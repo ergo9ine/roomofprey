@@ -95,6 +95,7 @@ declare module 'node:child_process' {
     env?: Record<string, string | undefined>;
     maxBuffer?: number;
     stdio?: string | string[];
+    timeout?: number;
     windowsHide?: boolean;
   }
   export interface SpawnSyncReturns {

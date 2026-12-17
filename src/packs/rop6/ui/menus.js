@@ -192,7 +192,7 @@ export const ROP6_MENU_REACH = Object.freeze([
   { formId: 27, lane: 'main-menu', verdict: 'wired-surface', why: '[P6-CI D1] PostboxMenu::Create @0x16d07c <- hub PostBoxBtn @0x1904d1 (mountRoP6PostboxMenu in postbox.js; T38 serves count 0, T39/T40 echo)' },
   { formId: 30, lane: 'main-menu', verdict: 'wired-surface', why: '[P6-CI D1] ShopMenu::Create @0x175f0c <- hub arm 3 @0x1910a2 (mountRoP6ShopMenu in shop.js; 8 slots local from SET_26 @0x17571a)' },
   { formId: 32, lane: '-', verdict: 'refused', why: 'server-fed: CPAMenu ad/CPI lane via NetMessagePopCB' },
-  { formId: 35, lane: '-', verdict: 'refused', why: 'local driver (VoiceDownloadForm::Create @0x16f655) but UNMOUNTABLE by touch: every one of the 10 controls on the shipped blob carries id-word 0x1 (bit14 clear), so nothing passes the Touchable test (id&0x1c000)==0x4000 @0x10f2f5-0x10f304 — measured 0 shown touchable controls; and its payload (optional voice packs) is absent offline' },
+  { formId: 35, lane: '-', verdict: 'refused', why: 'local driver (VoiceDownloadForm::Create @0x16f655) but UNMOUNTABLE by touch: the shipped blob has 14 controls — 9 controls carry idWord=0x1 and 5 controls carry idWord=0x0 — so none passes the Touchable test (id&0x1c000)==0x4000 @0x10f2f5-0x10f304 (measured 0 shown touchable controls); and its payload (optional voice packs) is absent offline' },
   { formId: 37, lane: 'main-menu', verdict: 'wired-surface', why: '[p6-EB step 2] RecommendMenu::Create @0x1725e8 <- MainMenu InviteBtn @0x190229 + EpisodeMenu AddBtn @0x186cf9 (form 37: r1=0x25 @0x172604); field [RM+0x14c] + submit (task 48 @0x171848) served by the offline bridge (coupon.js mount); SNS/Kakao twins refused by name (recommend-sns-linkN: cKakaoAccessor @0x1cfd85)' },
   { formId: 38, lane: '-', verdict: 'refused', why: 'server-fed: DrapOutMenu account withdrawal confirm lane' },
   { formId: 39, lane: '-', verdict: 'refused', why: 'server-fed: AccountRegisterMenu reached only from a purchase-success popup' },
@@ -224,6 +224,113 @@ export const ROP6_INGAMEMENU_SPRITE_BLOBS = Object.freeze([
   { mode: 4, act: 848, noAct: 800, sel: 1268 },
 ]);
 export const ROP6_INGAMEMENU_CHROME_BLOBS = Object.freeze({ bg: 104, cancelArt: 188, cancelTwin: 2516, saveArt: 1352, loadArt: 1436, artworkScreen: 2772 });
+
+/** [P6-UI-08] Left-rail captions and Save/Load chrome labels. The shipped
+ *  `1_16.bin` rail art bakes near-black ink over the charcoal backdrop
+ *  (measured 1.044:1), so the port overlays legible labels with a >=4.5:1
+ *  ratio. Mode order follows `ROP6_INGAMEMENU_CHILD_JOIN` (0..4). */
+export const ROP6_INGAMEMENU_RAIL_LABELS = Object.freeze(['임무', '줄거리', '인물', '수집품', '환경설정']);
+export const ROP6_INGAMEMENU_SAVE_LOAD_LABELS = Object.freeze({ save: '저장', load: '로드' });
+
+/** [P6-UI-08] Contrast palette. `text`/`saveText` are WCAG-AA legible over
+ *  `backdrop`; the active row adds a raised slate plate and white ink. */
+export const ROP6_INGAMEMENU_RAIL_STYLE = Object.freeze({
+  backdrop: 0xff14181e,
+  text: 0xfff2f6fa,
+  activeBg: 0xff2a3442,
+  activeText: 0xffffffff,
+  saveText: 0xffe8eef5,
+  loadText: 0xffe8eef5,
+});
+
+/** WCAG relative contrast for two ARGB colours (0xRRGGBB or 0xAARRGGBB). */
+export function rop6ContrastRatio(fg, bg) {
+  const asArgb = (color) => {
+    if (typeof color === 'string') {
+      const h = color.replace('#', '');
+      return parseInt(h.length === 6 ? `ff${h}` : h, 16) >>> 0;
+    }
+    return color >>> 0;
+  };
+  const luminance = (color) => {
+    const u = asArgb(color) & 0xffffff;
+    const channels = [(u >>> 16) & 0xff, (u >>> 8) & 0xff, u & 0xff].map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const a = luminance(fg);
+  const b = luminance(bg);
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const ROP6_IGM_RAIL_RECTS = Object.freeze(Array.from({ length: 5 }, (_, i) => Object.freeze({
+  x: -3, y: 108 + i * 132, w: 132, h: 128,
+})));
+const ROP6_IGM_SAVE_RECT = Object.freeze({ x: -3, y: 0, w: 132, h: 54 });
+const ROP6_IGM_LOAD_RECT = Object.freeze({ x: -3, y: 54, w: 132, h: 54 });
+
+function railLabelOps(rows, activeMode) {
+  const ops = [];
+  rows.forEach((row, i) => {
+    const rect = row.rect || row;
+    const mode = Number.isInteger(row.mode) ? row.mode : i;
+    const active = mode === activeMode;
+    // [P6-UI-08 wave-4b] The native 132x128 rail art bakes its caption into the
+    // BOTTOM band with a cyan glow that peaks ~6 px above the old 32 px pill.
+    // The raised 44 px plate (y+80..124) fully masks the caption while the
+    // icon art in the upper ~0..76 px stays uncovered.
+    ops.push({
+      t: 'text', area: `rail${mode}`, str: ROP6_INGAMEMENU_RAIL_LABELS[mode] ?? '',
+      x: rect.x + (rect.w >> 1), y: rect.y + rect.h - 26, w: rect.w,
+      plateY: rect.y + rect.h - 48, plateH: 44,
+      mode: 0x12, align: 'center',
+      color: active ? ROP6_INGAMEMENU_RAIL_STYLE.activeText : ROP6_INGAMEMENU_RAIL_STYLE.text,
+      slot: 1, alpha: 100, rectProof: 'blob',
+      bg: active ? ROP6_INGAMEMENU_RAIL_STYLE.activeBg : ROP6_INGAMEMENU_RAIL_STYLE.backdrop,
+    });
+  });
+  return ops;
+}
+
+/** [P6-UI-08] Paint plan for the InGameMenu rail + Save/Load corner labels.
+ *  Accepts the mounted screen (`rows`, `chrome`, optional `menu.curMode`) or
+ *  runs on the anchored defaults; every op carries a >=4.5:1 colour pair. */
+export function rop6InGameMenuRailPlan(screen) {
+  const rows = screen && Array.isArray(screen.rows) && screen.rows.length > 0 ? screen.rows : ROP6_IGM_RAIL_RECTS;
+  const activeMode = Number.isInteger(screen?.activeMode) ? screen.activeMode
+    : (Number.isInteger(screen?.menu?.curMode) ? screen.menu.curMode : 0);
+  const ops = railLabelOps(rows, activeMode);
+  const saveRect = screen?.chrome?.saveArt || ROP6_IGM_SAVE_RECT;
+  const loadRect = screen?.chrome?.loadArt || ROP6_IGM_LOAD_RECT;
+  ops.push({
+    t: 'text', area: 'save', str: ROP6_INGAMEMENU_SAVE_LOAD_LABELS.save,
+    x: saveRect.x + (saveRect.w >> 1), y: saveRect.y + saveRect.h - 16, w: saveRect.w,
+    plateY: saveRect.y + saveRect.h - 30, plateH: 28,
+    mode: 0x12, align: 'center', color: ROP6_INGAMEMENU_RAIL_STYLE.saveText,
+    slot: 1, alpha: 100, rectProof: 'blob', bg: ROP6_INGAMEMENU_RAIL_STYLE.backdrop,
+  });
+  ops.push({
+    t: 'text', area: 'load', str: ROP6_INGAMEMENU_SAVE_LOAD_LABELS.load,
+    x: loadRect.x + (loadRect.w >> 1), y: loadRect.y + loadRect.h - 16, w: loadRect.w,
+    plateY: loadRect.y + loadRect.h - 30, plateH: 28,
+    mode: 0x12, align: 'center', color: ROP6_INGAMEMENU_RAIL_STYLE.loadText,
+    slot: 1, alpha: 100, rectProof: 'blob', bg: ROP6_INGAMEMENU_RAIL_STYLE.backdrop,
+  });
+  const style = ROP6_INGAMEMENU_RAIL_STYLE;
+  return {
+    ops,
+    contrast: {
+      rail: rop6ContrastRatio(style.text, style.backdrop),
+      railActive: rop6ContrastRatio(style.activeText, style.activeBg),
+      save: rop6ContrastRatio(style.saveText, style.backdrop),
+      load: rop6ContrastRatio(style.loadText, style.backdrop),
+    },
+  };
+}
 
 /* P6-C26 [B010] The device InGameMenu object as a pure state model. THEATER
  * guest cites (T = libmyst2.theater.5579f076; O twins are instruction-identical
@@ -797,6 +904,17 @@ export function mountRoP6MenuScreen(form, opts) {
       cancelArt: chromeRect(ROP6_INGAMEMENU_CHROME_BLOBS.cancelArt),
       saveArt: chromeRect(ROP6_INGAMEMENU_CHROME_BLOBS.saveArt),
       loadArt: chromeRect(ROP6_INGAMEMENU_CHROME_BLOBS.loadArt),
+    },
+    /** [P6-UI-08] High-contrast rail + Save/Load label plan (overlay paint). */
+    railPaint() {
+      return rop6InGameMenuRailPlan({
+        rows,
+        chrome: {
+          saveArt: chromeRect(ROP6_INGAMEMENU_CHROME_BLOBS.saveArt),
+          loadArt: chromeRect(ROP6_INGAMEMENU_CHROME_BLOBS.loadArt),
+        },
+        menu,
+      });
     },
     submenus: ROP6_INGAME_SUBMENUS.map((s) => s.formId),
     drivers: ROP6_INGAME_SUBMENUS.map((s) => rop6FormClassById(s.formId).driver),

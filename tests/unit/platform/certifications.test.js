@@ -72,8 +72,11 @@ test('pack 1 has exactly 18 ending lanes covering endings 0..17', () => {
   assert.equal(frozen.pack1.totalEndingLanes, 18);
 });
 
-test('pack 2 browser lane is exactly the frozen 81 ids (not 29)', () => {
+test('pack 2 browser lane is exactly the frozen 108 ids (not 29)', () => {
   const live = cases.map((c) => c.id).filter((id) => id.includes('rop2-')).sort();
+  // 108 since Pre-Wave-0 fd787ac3e added 27 fresh-chain-rop2-ending*-canvas
+  // lanes (plus fresh-chain-rop2-ending10-native) on the 81 below. The frozen
+  // 71-case sweep still vouches for none of them; see the sweep test below.
   // 81 since the 2026-09-21 title drawBack round added rop2-title-options-
   // backdrop-live and rop2-title-start-backdrop-live (GameMenu_drawBack
   // repaints the title backdrop under the blend every frame and its
@@ -86,11 +89,11 @@ test('pack 2 browser lane is exactly the frozen 81 ids (not 29)', () => {
   // headless-upgrades surface cases on the 76 the headless-upgrades job built
   // — four surface cases on the 72 that rop2-select-touch completed). The
   // "29" in this title is the old transposition, kept as the thing NOT to
-  // revert to. Move-back-means: a count below 81 is a dropped case (name it
+  // revert to. Move-back-means: a count below 108 is a dropped case (name it
   // in the failure), never a tighter lane — re-add the case, not the pin.
-  assert.equal(live.length, 81, 'pack-2 lane width is 81; the "29/29 pack 2" attribution was transposed');
+  assert.equal(live.length, 108, 'pack-2 lane width is 108; the "29/29 pack 2" attribution was transposed');
   assert.deepEqual(live, [...frozen.pack2.laneIds].sort());
-  assert.equal(frozen.pack2.laneWidth, 81);
+  assert.equal(frozen.pack2.laneWidth, 108);
   const fastLive = live.filter((id) => id.startsWith('fresh-chain-rop2-fast-ending')).sort();
   assert.deepEqual(
     fastLive,
@@ -151,8 +154,10 @@ test('frozen pack-2 sweep: 71/71 on POST-FIX code, not merely the last clean one
   assert.ok(ev.note.includes('does NOT prove the overlay ART'),
     'the sweep must not be read as proof the overlay art appeared');
   assert.equal(ev.game, 2);
-  // The sweep covered the 71 lanes that EXISTED when it ran. The lane is 81
-  // now (79 + the two title drawBack cases of 2026-09-21): rop2-select-touch plus the four headless-upgrades surface cases, the
+  // The sweep covered the 71 lanes that EXISTED when it ran. The lane is 108
+  // now (81 + the 27 Pre-Wave-0 fresh-chain ending canvas/native cases from
+  // fd787ac3e; 81 was 79 + the two title drawBack cases of 2026-09-21):
+  // rop2-select-touch plus the four headless-upgrades surface cases, the
   // options-leaf case, and the two pack-2 integration round cases
   // (rop2-title-rows, rop2-options-audio-roundtrip). Forcing equality here
   // would mean either falsifying
@@ -168,8 +173,46 @@ test('frozen pack-2 sweep: 71/71 on POST-FIX code, not merely the last clean one
   }
   assert.deepEqual(
     laneIds.filter((id) => !sweptIds.includes(id)),
-    ['rop2-gameover-script-resume', 'rop2-minigame-timer', 'rop2-options-audio-roundtrip', 'rop2-options-leaf-rows', 'rop2-quit-to-main-menu', 'rop2-select-touch', 'rop2-timer-hud-visible', 'rop2-title-options-backdrop-live', 'rop2-title-rows', 'rop2-title-start-backdrop-live'],
-    'exactly ten pack-2 lanes postdate the frozen sweep (the two title drawBack cases of 2026-09-21 included), and the sweep does not vouch for them',
+    [
+      'fresh-chain-rop2-ending0-canvas',
+      'fresh-chain-rop2-ending1-canvas',
+      'fresh-chain-rop2-ending10-native',
+      'fresh-chain-rop2-ending11-canvas',
+      'fresh-chain-rop2-ending12-canvas',
+      'fresh-chain-rop2-ending13-canvas',
+      'fresh-chain-rop2-ending14-canvas',
+      'fresh-chain-rop2-ending15-canvas',
+      'fresh-chain-rop2-ending16-canvas',
+      'fresh-chain-rop2-ending17-canvas',
+      'fresh-chain-rop2-ending18-canvas',
+      'fresh-chain-rop2-ending19-canvas',
+      'fresh-chain-rop2-ending2-canvas',
+      'fresh-chain-rop2-ending20-canvas',
+      'fresh-chain-rop2-ending21-canvas',
+      'fresh-chain-rop2-ending22-canvas',
+      'fresh-chain-rop2-ending23-canvas',
+      'fresh-chain-rop2-ending24-canvas',
+      'fresh-chain-rop2-ending25-canvas',
+      'fresh-chain-rop2-ending26-canvas',
+      'fresh-chain-rop2-ending3-canvas',
+      'fresh-chain-rop2-ending4-canvas',
+      'fresh-chain-rop2-ending5-canvas',
+      'fresh-chain-rop2-ending6-canvas',
+      'fresh-chain-rop2-ending7-canvas',
+      'fresh-chain-rop2-ending8-canvas',
+      'fresh-chain-rop2-ending9-canvas',
+      'rop2-gameover-script-resume',
+      'rop2-minigame-timer',
+      'rop2-options-audio-roundtrip',
+      'rop2-options-leaf-rows',
+      'rop2-quit-to-main-menu',
+      'rop2-select-touch',
+      'rop2-timer-hud-visible',
+      'rop2-title-options-backdrop-live',
+      'rop2-title-rows',
+      'rop2-title-start-backdrop-live',
+    ],
+    'exactly thirty-seven pack-2 lanes postdate the frozen sweep (the ten prior lanes plus the 27 Pre-Wave-0 fresh-chain ending canvas/native cases from fd787ac3e, title drawBack cases included), and the sweep does not vouch for them',
   );
   assert.equal(ev.cases.length, 71);
   assert.ok(ev.cases.every((c) => c.status === 'PASS'), 'every frozen per-case status is PASS');

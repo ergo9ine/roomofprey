@@ -150,6 +150,20 @@ export function touchPoint(clientX, clientY, rect, w, h) {
   return { x, y };
 }
 
+/**
+ * [P4-G06] The live Redeem keypad frame when the front end's top frame is
+ * Redeem (frame 29) in keypad mode — the only frame that consumes physical
+ * character keys. Identity is the `cGVar.redeem` cell `createRedeem` stores
+ * (`CreateFrame @0x98338`), with the class-name arm for harnesses.
+ * @param {any} fe @returns {any|null}
+ */
+export function redeemKeyFrame(fe) {
+  const frame = fe?.frame ?? null;
+  if (!frame) return null;
+  if (frame === fe?.host?.cGVar?.redeem) return frame;
+  return frame.constructor?.name === 'Redeem' && typeof frame.physicalKey === 'function' ? frame : null;
+}
+
 const keyMask = (event) => {
   const k = event.key;
   if (k === 'Escape' || k === 'Backspace' || k === 'Clear' || k === 'CLR') return 0x80000; // MENU_KEY.CANCEL
@@ -183,6 +197,7 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
   let episodeModal = null;
   let episodeBase = null;
   const listeners = [];
+  const redeemHeldKeys = new Set(); // [P4-G06] physical keys consumed by Redeem on keydown (their keyup must not reach fe.key)
   const keyTarget = typeof document !== 'undefined' ? document : globalThis;
   const inputLive = () => active && fe !== null && (hooks.inputLive?.() ?? true)
     && (typeof document === 'undefined' || document.hidden !== true);
@@ -342,6 +357,18 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
     if (!inputLive()) return;
     // v6 lambda188 (@0x3cea8) drops key DOWN/UP while a pause is requested.
     if (typeof document !== 'undefined' && document.hidden === true) return;
+    // [P4-G06] in Redeem keypad mode, physical character keys type into the
+    // keypad directly (before the native-mask early-out: letters/digits have
+    // no MENU_KEY mask) and are never delivered as OK/CANCEL to the frame.
+    if (!episodeModal && !event.repeat) {
+      const redeem = redeemKeyFrame(fe);
+      if (redeem && redeem.physicalKey(event.key, event.code ?? null)) {
+        redeemHeldKeys.add(`${event.key}|${event.code ?? ''}`);
+        event.preventDefault?.(); event.stopImmediatePropagation?.();
+        dispatchRequests();
+        return;
+      }
+    }
     const code = keyMask(event);
     if (code === null || event.repeat) return;
     if (episodeModal) {
@@ -360,6 +387,9 @@ export function createFrontMount({ canvas, shell, fetchJson, font = null, servic
     if (!inputLive()) return;
     // v6 lambda188 (@0x3cea8): a hidden key UP is dropped, never delivered.
     if (typeof document !== 'undefined' && document.hidden === true) return;
+    // [P4-G06] a keyup whose keydown Redeem consumed never reaches fe.key.
+    const heldId = `${event.key}|${event.code ?? ''}`;
+    if (!episodeModal && redeemHeldKeys.has(heldId)) { redeemHeldKeys.delete(heldId); return; }
     const code = keyMask(event);
     if (code === null) return;
     if (episodeModal) return;

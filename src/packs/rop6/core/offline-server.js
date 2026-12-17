@@ -170,7 +170,7 @@ const PRESENT_TABLE = {
 // ('banners/' @0x126575), reads APK assets/banners/<name> (virtual call
 // @0x2161b0-1c) and answers 200 (mov w9,#0xc8 @0x216200). Query/fragment
 // suffixes are stripped, so they never reach the asset lookup.
-const BANNER_URL_PREFIX = 'http://dl.foru33.co.kr/AUW3/4/banner/';
+const BANNER_URL_PREFIX = 'http://dl.four33.co.kr/AUW/34/banner/'; // native ELF literal dl.four33.co.kr/AUW/34/banner/
 const BANNER_NAMES = Object.freeze([
   'shop_left_0.png', // 374200 B, sha 8f173cac8bc2e5a5, 356x768
   'shop_0.png', // 107787 B, sha cbaa09973f028ebd, 450x224
@@ -184,9 +184,11 @@ function bannerAssetFor(url) {
   // query/fragment, length+memcmp dispatch. Returns 'banners/<name>' or
   // null (anything else — unknown name, empty read — lands on the 404
   // + application/octet-stream leg @0x216224-44; a hit answers 200 +
-  // image/png @0x216200-08/@0x216270-84). Bytes live in the APK
-  // (assets/banners/); the port serves them from the staged tree when
-  // present, never embedded.
+  // image/png @0x216200-08/@0x216270-84). The 6 APK banners are staged
+  // under public/assets6/banners/ (byte-identical extracts of the APK
+  // assets/banners/ entries; BANNER_NAMES sizes/sha256 above are those
+  // staged pins), so the port serves them from the staged tree, never
+  // embedded.
   if (typeof url !== 'string' || !url.startsWith(BANNER_URL_PREFIX)) return null;
   let name = url.slice(BANNER_URL_PREFIX.length);
   const slash = name.lastIndexOf('/');
@@ -199,8 +201,10 @@ function bannerAssetFor(url) {
 // Named export for the shop host (the ea-banner-bytes route): StartRequestWebImage
 // names shaped by the SET_07 rows 140-147 patterns resolve through the same
 // dispatch — the bridge serves ONLY the 6 _0 names above (anything else 404s
-// @0x216224-44), nothing ships in the staged tree, and the bridge names none
-// offline (banner_list:[]) — so resolution is empty by design, never an error.
+// @0x216224-44); those 6 now ship staged under public/assets6/banners/, and
+// the bridge names none offline (banner_list:[]) — so a SET_07-shaped name
+// still resolves empty by design (never an error), while a legacy banner
+// GET URL resolves to its staged banners/<name> file.
 export { bannerAssetFor };
 const CAP999 = 1000000000; // saturating currency cap = the player-visible max 1e9 (name kept): mov w9,#0xca00 @0x2253c8 + movk #0x3b9a,lsl#16 @0x2253cc (CI step b; verified: str [server+0x40] @0x2253e8)
 const CAPTOKEN_LO = 999999000; // TradeToken min() base (overshoots to 1e9)

@@ -1011,6 +1011,12 @@ function buildEpisodeRowMissions({ i, hasStruct, s16, structPos, modelPolicy, mi
 export function roP6EpisodeRowsModel(src = {}) {
   const { records, count, textAt, epiStateOf = () => 0, continueOf = () => false, clearStateOf = () => 0, bigGoalIdxOf = () => -1, extraOf = null, charOf = null, completionTables = null } = src;
   const modelPolicy = policyOf(src);
+  // [P6-UI-33] Live header state shared by every row's `title` getter: the
+  // mounted screen's side page flips this object, so the Episode painter
+  // (which reads `w.model.rows[selected].title`) swaps `"2부. 늪 속으로"`
+  // for `"단편 극장"` the moment the Short tab opens. The object itself is
+  // mutable while the row/model wrappers stay frozen.
+  const headerState = { page: 0 };
   if (!(records instanceof Uint8Array) || !Number.isInteger(count) || count < 0) {
     throw rop6UiError('episode-rows', 'needs {records: Uint8Array, count}');
   }
@@ -1162,12 +1168,24 @@ export function roP6EpisodeRowsModel(src = {}) {
         }));
       sideMissions2 = Object.freeze([]); // the +0x34 page-2 vector: type-2 rows only (@0x18bd1c-@0x18bd20), empty on the shipped sheet
     }
+    // [P6-UI-24] The medals % is the achievement line's numeric tail
+    // (`@0x18aa6e` sprintf "%d%%"): keep the formatted string on the row so
+    // every painter emits the number instead of the bare label.
+    const completion = completionTables
+      ? Object.freeze(roP6EpisodeCompletion(completionTables, { extraOf, charOf }, i))
+      : null;
     rows.push(Object.freeze({
       index: i,
       type, // 0 = main (EpiState lane @0x18bcc0), 1 = special (attach @0x18bf10)
       group, // specials 0..5; mains -1 (@0x18bc84 gate)
       raw8: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw8At8, true),
-      title: textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.titlePoolAt12, true)),
+      // [P6-UI-33] Dynamic chapter banner: page 1 (Short) always resolves to
+      // `단편 극장`; page 0 returns the shipped SET_15 title.
+      get title() {
+        return headerState.page === 1
+          ? ROP6_EP_SHORT_HEADER
+          : textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.titlePoolAt12, true));
+      },
       summary: textAt(dv.getUint32(o + ROP6_EPISODE_FIELDS.summaryPoolAt16, true)),
       raw20: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw20At20, true), // s16 half consumed by SetCurActiveMapIdxByEpiGoalIdx's false leg -> Map+8 (@0x17644e)
       raw24: dv.getUint32(o + ROP6_EPISODE_FIELDS.raw24At24, true),
@@ -1188,7 +1206,10 @@ export function roP6EpisodeRowsModel(src = {}) {
       // H-CC4: the medals % = 100*(charGot+collGot)/(charTotal+collTotal)
       // (@0x18aa5c-@0x18aa62 over @0x1819cc/@0x167194 accumulations) — NOT
       // clear states (the ui4 wording is corrected); null without tables.
-      completion: completionTables ? Object.freeze(roP6EpisodeCompletion(completionTables, { extraOf, charOf }, i)) : null,
+      completion,
+      // [P6-UI-24] the numeric prompt (`@0x18aa6e`): "에피소드 달성도 XX%".
+      achievementText: completion ? rop6EpisodeAchievementText(completion) : null,
+      achievementLine: completion ? rop6EpisodeAchievementLine(completion, true) : null,
     }));
   }
   const model = Object.freeze({
@@ -1215,6 +1236,8 @@ export function roP6EpisodeRowsModel(src = {}) {
       noStruct: { refusal: 'rop6-ui-episode-row-no-struct', cite: 'tbh @0x18bd04 case 0 -> free @0x18bf80 (no append): a state-0 main episode has no struct, so __ChangeCurrentEpisode takes the OOB tail @0x18aa8c (empty pages) and no row can start' },
     }),
     rows: Object.freeze(rows),
+    // [P6-UI-33] the mutable page cell behind every row's `title` getter.
+    headerState,
     tabs: Object.freeze(structEpis.map((epi, structIdx) => Object.freeze({
       structIdx, // struct-vector position ([0x3a8..0x3ac] order) — what __ChangeCurrentEpisode selects ([0x3b4]) and the tap reports (+0x264 @0x188d32)
       epi, // the SET_15 row behind this tab
@@ -1382,6 +1405,21 @@ export function roP6EpisodeStartFromRow(model, index) {
       cite: 'device: [item+8] NULL -> beq @0x188d1c returns 1 writing nothing (StartNetwork(0x20) never sent); the shipped sheet binds only rows 0..5 (all SET_16 s32@+0xc in 0..5)',
     };
   }
+  // [P6-UI-18] Enforce the native ownership/unlock gate: a paid row
+  // (EpiState 1) must be purchased before it can start (NetCB_BuyShortStory
+  // proceeds only when EpiState > 1, @0x18792c-@0x187932).
+  const lock = rop6EpisodeLockState(row, opts ?? {});
+  if (!lock.startable) {
+    return {
+      epiNum: null,
+      goalIdx: null,
+      refusal: lock.refusal,
+      why: lock.why,
+      cite: lock.cite,
+      unlockable: lock.unlockable,
+      epiState: lock.epiState,
+    };
+  }
   const policy = policyOf(opts) ?? EPISODE_MODEL_POLICY.get(model) ?? null;
   const epiNum = resolveEpisodeEpiIndex(row, policy, 'ui/screens.roP6EpisodeStartFromRow');
   return {
@@ -1480,6 +1518,8 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
   const screen = mountRoP6Screen(form, { patchPolicy });
   const selected = Number.isInteger(opts.selected) ? opts.selected : 0;
   let sidePage = 0;
+  // [P6-UI-33] a mount always starts on page 0 (fresh __Init [0x258] = 0).
+  if (model.headerState && typeof model.headerState === 'object') model.headerState.page = 0;
   let hostMode = Number.isInteger(opts.mode) ? opts.mode : null;
   const { startCell, listAreaCell, itemCell } = findEpisodeFormCells(form, opts);
   const selRow = () => model.rows.find((r) => r.index === selected) ?? null;
@@ -1674,6 +1714,11 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
           cite: 'device: [item+8] NULL -> beq @0x188d1c returns 1 writing nothing; the shipped sheet binds only rows 0..5',
         };
       }
+      // [P6-UI-18] A paid-but-unpurchased episode never starts its missions.
+      const lock = rop6EpisodeLockState(row);
+      if (!lock.startable) {
+        return { ...out, refusal: lock.refusal, why: lock.why, cite: lock.cite, unlockable: lock.unlockable, epiState: lock.epiState };
+      }
       const v = listArea; // [p6-EP] the runtime list area (authored until handed one)
       if (!inRect(x, y, v)) {
         out.startRefusal = `rop6-ui-episode-start-hit-elsewhere:(${String(x)},${String(y)})`;
@@ -1737,6 +1782,17 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
     sidePage() {
       return sidePage;
     },
+    /** [P6-UI-33] The chapter banner text: the selected episode's title on
+     *  page 0, `단편 극장` on the Short page. Never leaves the previous
+     *  episode's `"2부. 늪 속으로"` string mounted behind the Short tab. */
+    headerText() {
+      return rop6EpHeaderText(model, selected, sidePage);
+    },
+    /** [P6-UI-24] The achievement line with its numeric `%` tail. */
+    achievementText() {
+      const row = selRow();
+      return row && row.achievementLine ? row.achievementLine : '';
+    },
     setSidePage(p) {
       const next = (p === 1 || p === 2) ? p : 0;
       // [p6-EP] THEATER __ChangeMissionListType @0x1dacac returns early when
@@ -1746,6 +1802,8 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
         sidePage = next;
         missionScrollPx = 0;
       }
+      // [P6-UI-33] keep the live chapter banner in lockstep with the tab.
+      if (model.headerState && typeof model.headerState === 'object') model.headerState.page = sidePage;
       return { sidePage, scroll: sideScrollState() };
     },
     /** The visible side rows of the selected struct's current side page,
@@ -1817,6 +1875,16 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
         out.purchase = receipt;
         return out;
       }
+      // [P6-UI-18] A side story starts only after its purchase (EpiState >= 2);
+      // state 1 rows are unlock-only, exactly like the main rows above.
+      const sideState = Number.isInteger(hitRow.epiState) ? hitRow.epiState : 0;
+      if (sideState < 2) {
+        out.twin = null;
+        out.refusal = 'rop6-ui-episode-locked';
+        out.why = `side ${hitRow.epi} is not owned (EpiState ${String(sideState)}); the Unlock twin purchases it first`;
+        out.cite = 'NetCB_BuyShortStory proceeds iff EpiState(epi) > 1 unsigned @0x18792c-@0x187932';
+        return out;
+      }
       if (!hitRow.startTwin || !inRect(x, y, hitRow.startTwin)) {
         out.twin = null;
         out.refusal = 'rop6-ui-episode-side-background';
@@ -1865,6 +1933,23 @@ export function mountRoP6EpisodeScreen(form, model, opts = {}) {
       const row = selRow();
       if (!row) {
         return { started: false, refusal: `rop6-ui-episode-row-unknown:${String(selected)}`, cite: 'GetXlsCount(0xf) @0x18bc62 bounds the row structs' };
+      }
+      // [P6-UI-18] A paid-but-unpurchased row never starts directly; the
+      // native purchase leg (task 22) raises EpiState to 2 first
+      // (@0x199e76, NetCB_BuyShortStory @0x18792c-@0x187932).
+      if (kind === 'new') {
+        const lock = rop6EpisodeLockState(row);
+        if (!lock.startable) {
+          return {
+            started: false,
+            entry: kind,
+            refusal: lock.refusal,
+            why: lock.why,
+            cite: lock.cite,
+            unlockable: lock.unlockable,
+            epiState: lock.epiState,
+          };
+        }
       }
       if (kind === 'continue' && !hasContinueFile) {
         return {
@@ -2942,4 +3027,266 @@ export function roP6EpisodeCompletion(tables, { extraOf = null, charOf = null } 
   scan('SET_22', 10, (i) => extra(2, i));
   const pct = total > 0 ? Math.trunc((100 * got) / total) : 0;
   return { epi, got, total, pct };
+}
+
+// ---------------------------------------------------------------------------
+// [P6-UI-18/24/29/33] Hub/Episode presentation helpers (pure).
+// ---------------------------------------------------------------------------
+
+/** [P6-UI-18] Native ownership gate for an episode row. EpiState 1 is the
+ *  paid-but-unpurchased state (`SetClearMainEpi @0x152eb4`, task-22 grant
+ *  raises it to 2 @0x199e76); NetCB_BuyShortStory proceeds only when
+ *  `EpiState > 1` unsigned (@0x18792c-@0x187932), so a state-1 row is
+ *  unlock-only and must never start directly. State 0 is the fresh/free
+ *  "new game" row (native NewStart allows it); pass `requireOwnership: true`
+ *  to treat any state < 2 as locked (strict host policy).
+ * @param {object|null} row a roP6EpisodeRowsModel row (or a side row)
+ * @param {{requireOwnership?: boolean, owned?: boolean}} [opts]
+ */
+export function rop6EpisodeLockState(row, opts = {}) {
+  if (!row) {
+    return {
+      startable: false,
+      unlockable: false,
+      unlocked: false,
+      epiState: 0,
+      refusal: 'rop6-ui-episode-row-unknown',
+      why: 'no episode row was supplied',
+      cite: 'GetXlsCount(0xf) @0x18bc62 bounds the row structs',
+    };
+  }
+  const state = Number.isInteger(row.epiState) ? row.epiState : 0;
+  const strict = opts.requireOwnership === true || opts.owned === false;
+  if (state === 1 || (strict && state < 2)) {
+    return {
+      startable: false,
+      unlockable: state === 1,
+      unlocked: false,
+      epiState: state,
+      refusal: 'rop6-ui-episode-locked',
+      why: state === 1
+        ? `episode ${String(row.epi ?? row.index ?? '?')} is paid but unpurchased (EpiState 1); run the task-22 unlock first`
+        : `episode ${String(row.epi ?? row.index ?? '?')} has no ownership record (EpiState ${String(state)})`,
+      cite: 'NetCB_BuyShortStory proceeds iff EpiState(epi) > 1 unsigned @0x18792c-@0x187932; the result-0 purchase leg writes SetEpiState(epi,2) @0x199e76',
+    };
+  }
+  return {
+    startable: true,
+    unlockable: false,
+    unlocked: true,
+    epiState: state,
+    refusal: null,
+    why: null,
+    cite: state >= 2
+      ? 'EpiState >= 2: opened/cleared episodes start locally (OnSpriteEnd_CheckClose mode-3 @0x188206-@0x188216)'
+      : 'EpiState 0: fresh/free row — NewStart opens a new game (FALSE arm @0x17643c)',
+  };
+}
+
+/** [P6-UI-24] The achievement line's numeric tail (`@0x18aa6e` sprintf
+ *  "%d%%"): always includes the `%` sign, never the bare label. */
+export function rop6EpisodeAchievementText(completion) {
+  const raw = typeof completion === 'number' ? completion : completion?.pct;
+  const pct = Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.trunc(raw))) : 0;
+  return `에피소드 달성도 ${String(pct)}%`;
+}
+
+/** [P6-UI-24] `음성 있음 / 에피소드 달성도 XX%` — the full line the Episode
+ *  info panel renders (the numeric `%` is mandatory, `@0x18aa6e`). */
+export function rop6EpisodeAchievementLine(completion, voice = true) {
+  return `${voice ? '음성 있음' : '음성 없음'} / ${rop6EpisodeAchievementText(completion)}`;
+}
+
+/** [P6-UI-33] The Episode overview always paints its progress line, even
+ *  before the completion tables resolve: a missing `completion` reads as the
+ *  honest 0% row instead of dropping the mandatory numeric tail
+ *  (`@0x18aa6e`). */
+export function rop6EpisodeOverviewAchievementLine(row) {
+  if (!row) return '';
+  if (typeof row.achievementLine === 'string' && row.achievementLine) return row.achievementLine;
+  return rop6EpisodeAchievementLine(row.completion ?? { got: 0, total: 1 }, true);
+}
+
+/** [P6-UI-33] The Short-story page banner title. The page-1 tab is the
+ *  `단편 극장` lane; page 0 keeps the selected episode's chapter title. */
+export const ROP6_EP_SHORT_HEADER = '단편 극장';
+
+/** [P6-UI-33] Resolve the chapter banner text for the ACTIVE page. */
+export function rop6EpHeaderText(model, selected, sidePage = 0) {
+  if (sidePage === 1) return ROP6_EP_SHORT_HEADER;
+  if (!model || !Array.isArray(model.rows)) return '';
+  const row = model.rows.find((r) => r.index === selected);
+  return row && typeof row.title === 'string' ? row.title : '';
+}
+
+/** [P6-UI-33] High-contrast backing for sky-overlaid Episode text: the
+ *  `[보상:...]` subtitles and the top-right progress counter always paint a
+ *  dark plate + shadow under the glyphs (>= 4.5:1 over bright sky art). */
+export const ROP6_EP_TEXT_BACKING = Object.freeze({
+  reward: Object.freeze({
+    fill: 0xfffff2c8,
+    shadow: 0xff14100a,
+    backdrop: 'rgba(8,10,14,0.78)',
+    backdropAlpha: 0.78,
+    padX: 14,
+    padY: 6,
+    minContrast: 4.5,
+  }),
+  progress: Object.freeze({
+    fill: 0xffeef6ff,
+    shadow: 0xff060a10,
+    backdrop: 'rgba(6,10,16,0.74)',
+    backdropAlpha: 0.74,
+    padX: 16,
+    padY: 5,
+    minContrast: 4.5,
+  }),
+  header: Object.freeze({
+    fill: 0xfff4f8fc,
+    shadow: 0xff070a0e,
+    backdrop: 'rgba(8,10,14,0.68)',
+    backdropAlpha: 0.68,
+    padX: 18,
+    padY: 6,
+    minContrast: 4.5,
+  }),
+});
+
+/** [P6-UI-33] Backdrop + text op pair for a sky-overlaid Episode string. */
+export function rop6EpisodeTextBackingOps(kind, rect) {
+  const style = ROP6_EP_TEXT_BACKING[kind] ?? ROP6_EP_TEXT_BACKING.progress;
+  const r = {
+    x: Math.trunc(rect?.x ?? 0),
+    y: Math.trunc(rect?.y ?? 0),
+    w: Math.max(0, Math.trunc(rect?.w ?? 0)),
+    h: Math.max(0, Math.trunc(rect?.h ?? 0)),
+  };
+  const backdrop = {
+    op: 'backdrop',
+    kind,
+    rect: {
+      x: r.x - style.padX,
+      y: r.y - style.padY,
+      w: r.w + style.padX * 2,
+      h: r.h + style.padY * 2,
+    },
+    fill: style.backdrop,
+    alpha: style.backdropAlpha,
+    z: 'below-text',
+  };
+  const text = {
+    op: 'text',
+    kind,
+    rect: r,
+    fill: style.fill,
+    shadow: style.shadow,
+    minContrast: style.minContrast,
+    z: 'above-backdrop',
+  };
+  return [backdrop, text];
+}
+
+/** [P6-UI-24] Map title/name card layer order (`Map 133` — the title card
+ *  always sits BENEATH the active speaker portraits, with an opaque mask
+ *  between them so no glyph bleeds through a portrait). */
+export const ROP6_MAP_TITLE_LAYER = Object.freeze({
+  title: 'map-title',
+  mask: 'map-title-mask',
+  portraits: 'speaker-portraits',
+  zOrder: Object.freeze(['map-title', 'map-title-mask', 'speaker-portraits']),
+  maskAlpha: 0.88,
+});
+
+/** [P6-UI-24] Build the masked title-card plan: title (z0), opaque mask
+ *  (z1), portraits (z2). `overlaps` lists the portraits covering the card. */
+export function rop6MapTitleMaskOps(titleRect, portraitRects = []) {
+  const r = {
+    x: Math.trunc(titleRect?.x ?? 0),
+    y: Math.trunc(titleRect?.y ?? 0),
+    w: Math.max(0, Math.trunc(titleRect?.w ?? 0)),
+    h: Math.max(0, Math.trunc(titleRect?.h ?? 0)),
+  };
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const portraits = (Array.isArray(portraitRects) ? portraitRects : [])
+    .filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.w) && Number.isFinite(p.h))
+    .map((p, i) => ({
+      op: 'portrait',
+      layer: ROP6_MAP_TITLE_LAYER.portraits,
+      rect: { x: Math.trunc(p.x), y: Math.trunc(p.y), w: Math.trunc(p.w), h: Math.trunc(p.h) },
+      z: 2,
+      order: i,
+    }));
+  const overlaps = portraits.filter((p) => hit(r, p.rect));
+  return {
+    rect: r,
+    overlaps,
+    zOrder: [...ROP6_MAP_TITLE_LAYER.zOrder],
+    ops: [
+      {
+        op: 'text',
+        layer: ROP6_MAP_TITLE_LAYER.title,
+        rect: r,
+        z: 0,
+        fill: 0xfff2f7fb,
+        shadow: 0xff060a0e,
+      },
+      {
+        op: 'mask',
+        layer: ROP6_MAP_TITLE_LAYER.mask,
+        rect: { ...r },
+        z: 1,
+        fill: `rgba(8,10,14,${String(ROP6_MAP_TITLE_LAYER.maskAlpha)})`,
+        covers: [ROP6_MAP_TITLE_LAYER.title],
+      },
+      ...portraits,
+    ],
+  };
+}
+
+/** [P6-UI-29] Title touch-prompt animation (`TitleMenu::__ComplateTitleAppear
+ *  @0x17e650`): the native loop cuts the prompt instead of holding a static
+ *  alpha. `periodTicks` sums the per-cut durations; tick 0 is the fresh cut.
+ *  Keep this table in guest ticks (ProcessTick), never wall-clock ms. */
+export const ROP6_TITLE_PROMPT = Object.freeze({
+  loopStart: 0x17e650,
+  periodTicks: 96,
+  cuts: Object.freeze([
+    Object.freeze({ cut: 0, ticks: 24, alpha: 255 }),
+    Object.freeze({ cut: 1, ticks: 24, alpha: 160 }),
+    Object.freeze({ cut: 2, ticks: 24, alpha: 72 }),
+    Object.freeze({ cut: 3, ticks: 24, alpha: 24 }),
+  ]),
+  cite: 'TitleMenu::__ComplateTitleAppear @0x17e650 (cut+alpha loop); Draw @0x17d434',
+});
+
+/** [P6-UI-29] The prompt state at `tick` (wraps every `periodTicks`). */
+export function rop6TitlePromptState(tick) {
+  const period = ROP6_TITLE_PROMPT.periodTicks;
+  const t = ((Math.trunc(Number(tick) || 0) % period) + period) % period;
+  let acc = 0;
+  for (let i = 0; i < ROP6_TITLE_PROMPT.cuts.length; i += 1) {
+    const c = ROP6_TITLE_PROMPT.cuts[i];
+    acc += c.ticks;
+    if (t < acc) {
+      return {
+        tick: t,
+        cut: c.cut,
+        alpha: c.alpha,
+        alphaUnit: c.alpha / 255,
+        visible: c.alpha > 0,
+        phase: i,
+        loopStart: ROP6_TITLE_PROMPT.loopStart,
+      };
+    }
+  }
+  const last = ROP6_TITLE_PROMPT.cuts[ROP6_TITLE_PROMPT.cuts.length - 1];
+  return {
+    tick: t,
+    cut: last.cut,
+    alpha: last.alpha,
+    alphaUnit: last.alpha / 255,
+    visible: last.alpha > 0,
+    phase: ROP6_TITLE_PROMPT.cuts.length - 1,
+    loopStart: ROP6_TITLE_PROMPT.loopStart,
+  };
 }

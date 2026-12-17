@@ -85,8 +85,8 @@ import {
   OUTCOME as ROP2_MG_OUTCOMES, exitSwitch,
   bgRecord as mgBgRecord, imbRecord as mgImbRecord, roomBackRecord as mgRoomBackRecord,
 } from './minigames/contract.js';
-import { ROP2_SELECT, rop2SelectTimerValue } from '../render/select.js';
-import { resolveEffectDrawnFrame, resolveEffectStoredFrame, rop2Change255Alpha } from '../render/effects.js';
+import { ROP2_SELECT, rop2SelectTimerValue } from './select-rules.js';
+import { resolveEffectDrawnFrame, resolveEffectStoredFrame, rop2Change255Alpha } from './effect-math.js';
 import { createRoP2Sky, loadRoP2Sky, freeRoP2Sky, stepRoP2Sky, rop2SkyBusy, rop2SkyHoldByte, rop2SkyIgnoresHash } from './sky.js';
 // Pack-owned option RAM policy (the OptMenu leaf model + its codec live in
 // ./options.js + ./saves.js; this session only OWNS the live bytes). Imported
@@ -217,6 +217,10 @@ function ensurePendingBagPickups(g) {
   if (!Array.isArray(g.pendingBagPickups)) g.pendingBagPickups = [];
   return g.pendingBagPickups;
 }
+
+const isRoP2TimeResetItem = (id) => Number.isInteger(id) && (id & 0xff) >= 16 && (id & 0xff) <= 51;
+const hasPendingBagItem = (g, itemId) => Array.isArray(g?.pendingBagPickups)
+  && g.pendingBagPickups.some((e) => Number.isInteger(e?.itemId) && (e.itemId & 0xff) === (itemId & 0xff));
 
 function removeItemRoP2(g, packedU8) {
   const type = packedU8 & 0xff;
@@ -996,13 +1000,13 @@ export class RoP2GameSession {
         const b = toSigned16(op[2], op[3]);
         const c = toSigned16(op[4], op[5]);
         for (const id of [a, b, c]) {
-          // `EventMgr_onCondDefaultSw @0x3b170` (tail-called from case 2
-          // @0x3f2c0) does `cmp r0,#0; beq false` on GameData_getSwitchEvent —
-          // NON-ZERO passes, not ===1 (native event switches are 2-bit banks).
-          // The port's event bank is 1-bit (state.js readBit1), so `!== 0` and
-          // the old `!== 1` are IDENTICAL in-engine; a full replay of all 30
-          // frozen routes through the instrumented case-2 reads observed only
-          // {0,1}. Cosmetic fidelity for a future 2-bit bank.
+          // `EventMgr_onCondDefaultSw @0x3b170`, reached from condition 2 at
+          // `@0x3f2c0`, fails on zero and accepts nonzero for each non-sentinel id.
+          // The byte load at `0x405dc` in `GameData_getSwitchEvent @0x405b8`
+          // reads the bank at index `id >> 3`, shifts at `0x405ec`, and masks with 1
+          // at `0x405f0`, so native event switches return one bit.
+          // `src/game/state.js` `getSwitchEvent` via `readBit1` also returns one bit.
+          // This differs from the separate 2-bit `GameData_getSwitch @0x3fec0` helper.
           if (id !== -1 && getSwitchEvent(g, id) === 0) return false;
         }
         return true;
@@ -1548,7 +1552,7 @@ export class RoP2GameSession {
       case 31:
         return this._execOp31Acquire(g, operands[0]);
       case 32:
-        return this._execOp32Acquire(g, operands[0]);
+        return this._execOp32Acquire(g, operands[0], entry);
       case 34: { // EventMgr_setObjScript op34 → DOOR STATE @0x3af10 (jump
                   // table base 0x3ae30, cross-checked against
                   // FUNCTION_WIDTHS_ROP2[34] = 2): 2 signed operand bytes.
@@ -2458,10 +2462,14 @@ export class RoP2GameSession {
     return this._openRoP2Popup(0, { itemId: subject }, { arg: 0 });
   }
 
-  _execOp32Acquire(g, operand) {
+  _execOp32Acquire(g, operand, entry = null) {
+    const itemId = operand & 0xff;
+    if (this.mapId === 15 && entry?.id === 3 && itemId === 16 && getSwitchEvent(g, 37) !== 0 && hasPendingBagItem(g, 16)
+      && applyRoP2Patch(this.patchPolicy, 'ROP2-B18', 'EventMgr_op32:skip-duplicate-pending-16', { mapId: this.mapId, chunkId: entry.id, itemId })) {
+      return 1;
+    }
     const inserted = insertItemRoP2(g, operand);
     const packed = toSigned8(operand);
-    const itemId = operand & 0xff;
     // Approved ROP2-B18 (S11-R7-01): queue op32 acquisitions when the 12-slot bag is full.
     if (!inserted && applyRoP2Patch(this.patchPolicy, 'ROP2-B18', 'EventMgr_op32:queue-full-bag', { mapId: this.mapId, itemId })) {
       ensurePendingBagPickups(g).push({ itemId, via: 'op32', mapId: this.mapId });
@@ -5712,7 +5720,17 @@ export class RoP2GameSession {
     // @0x436e0-0x43704: r0 is loaded from the PRE-decrement r4, so the
     // Item_removeItemIndex @0x57110 arguments run 51, 50, ..., 16 (the loop
     // exits when the decremented r4 reaches 15) — item TYPES 16..51.
-    g.itemSlots = g.itemSlots.filter((type) => !(Number.isInteger(type) && (type & 0xff) >= 16 && (type & 0xff) <= 51));
+    g.itemSlots = g.itemSlots.filter((type) => !isRoP2TimeResetItem(type));
+    if (Array.isArray(g.pendingBagPickups) && g.pendingBagPickups.length > 0) {
+      const kept = g.pendingBagPickups.filter((entry) => !isRoP2TimeResetItem(entry?.itemId));
+      if (kept.length !== g.pendingBagPickups.length
+        && applyRoP2Patch(this.patchPolicy, 'ROP2-B18', 'GameFrame_freeGameOver:filter-pending-ch2-items', {
+          mapId: this.mapId,
+          removed: g.pendingBagPickups.length - kept.length,
+        })) {
+        g.pendingBagPickups = kept;
+      }
+    }
     this._timerOffRoP2();
   }
 

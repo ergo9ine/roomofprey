@@ -7,65 +7,6 @@ tools/rop-audit/*.workflow.js text eol=lf
 # the fixture's pinned bytes are reproduced after checkout.
 tests/fixtures/rop3-keyword-list-model/table.json text eol=lf
 
-# Reusable audit source and published receipts retain the reviewed raw bytes.
-tools/rop-audit/rop1-parity-*.mjs -text
-tools/rop-audit/rop1-winjob-supervisor.py -text whitespace=blank-at-eol,-blank-at-eof,space-before-tab,cr-at-eol
-tools/rop-audit/rop1-mini-action-pixel-audit.mjs -text
-tools/rop-audit/README.md -text
-tests/rop-audit-parity-*.test.js -text
-tests/rop-audit-winjob-policy.test.js -text
-tests/rop-audit-rop1-mini-action-pixel.test.js -text
-tools/rop-audit/rop1-mini-popup-pixel-cpu-audit.mjs -text
-tools/rop-audit/rop1-popup-evidence.mjs -text
-tests/rop-audit-popup-*.test.js -text
-
-# Full-lock saved verification binds collector, protocol and receipt bytes.
-tools/rop-audit/rop1-lock-repeat-cpu-audit.mjs -text
-tools/rop-audit/rop1-lock-cpu-evidence.mjs -text
-tests/rop-audit-lock-*.test.js -text
-tests/rop-audit-preflight-receipt.test.js -text
-
-# Earned normal-start modules, controls and published evidence keep exact bytes.
-tools/rop-audit/rop1-normal-*.mjs -text
-tools/rop-audit/rop1_normal_start_cpu.py -text
-tests/rop-audit-normal-*.test.js -text
-tests/test_rop1_normal_start_cpu.py -text
-tests/test_rop1_preflight_telemetry.py -text
-
-# Byte-sealed reusable boot diagnostics and synthetic-call receipts.
-tools/rop-audit/rop1-unicorn-call-* -text
-tests/rop-audit-unicorn-call-evidence.test.js -text
-tests/test_rop1_unicorn_call_probe.py -text
-tests/rop-audit-boot-suite-integration.test.js -text
-
-# Preserve new ImageData diagnostic code and its exact raw publication.
-tools/rop-audit/rop1-image-data-interop-audit.mjs -text
-tests/rop-audit-image-data-interop.test.js -text
-
-# New literal-order/timer tools and immutable audit evidence: preserve bytes.
-tools/rop-audit/rop1-render-observation-order.mjs -text
-tools/rop-audit/rop1-unicorn-timer-* -text
-tools/rop-audit/rop1_process_timer.py -text
-tests/rop-audit-render-observation-order.test.js -text
-tests/rop-audit-unicorn-timer-evidence.test.js -text
-tests/test_rop1_unicorn_timer_probe.py -text
-tests/test_rop1_process_timer.py -text
-
-# Complete room-title capsules and root publication: never normalize raw bytes.
-tools/rop-audit/rop1-room-title-*.mjs -text
-tests/rop-audit-room-title-*.test.js -text
-
-# Normal mini input foundations and missing-resource preflight: exact bytes.
-tools/rop-audit/rop1_normal_public_touch_cpu.py -text
-tools/rop-audit/rop1-required-inputs.mjs -text
-tests/test_rop1_normal_public_touch_cpu.py -text
-tests/rop-audit-required-inputs.test.js -text
-tests/rop-audit-required-suite.test.js -text
-
-# Saved-only exact coordinate diagnostics and all941 paired mini screenshots.
-tools/rop-audit/rop1-mini-difference-sets.mjs -text
-tests/rop1-mini-difference-sets.test.mjs -text
-
 # Extracted runtime assets must retain the bytes pinned by their manifests.
 public/assets/** -text
 public/assets2/** -text

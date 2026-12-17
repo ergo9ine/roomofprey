@@ -4,7 +4,7 @@ import { rop6HotImageDoc, rop6HotImageRel } from '../../../scripts/rop6-stage.mj
 import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
 import { createRoP6AudioController, ROP6_AUDIO_REFUSALS, ROP6_BUS_BGM, ROP6_BUS_FX, ROP6_BUS_VOICE, ROP6_BUSES, ROP6_CORPUS_PLAY, ROP6_DUCK, ROP6_FIRST_BGM, ROP6_LOOP_OPERAND, ROP6_OPT_VIB, ROP6_ROW_LOOP, ROP6_SOUND_OPS, ROP6_SOUND_SHEET, ROP6_SOUNDMODE, ROP6_UI_SOUND_SHEET, ROP6_UI_SOUNDS, ROP6_VOLUME_DEFAULTS, rop6ChannelOk, rop6ClampVol, rop6DuckDown, rop6ElementVolume, rop6LinkedUiSounds, rop6LoopFromOperand, rop6MixVol, rop6QteTouchSeId, rop6SoundAction, rop6SoundActionFromBytes, rop6TheaterSoundAction } from '../../../src/packs/rop6/core/audio.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
-import { createRoP6Boot, createRoP6PlayLoop, createRoP6TitleHosts, ROP6_BOOT_FORMAT, ROP6_DATA_BASE, ROP6_SCRIPT_BLOCKS, ROP6_SCRIPT_CHUNKS, ROP6_SCRIPT_COMMANDS, ROP6_SOUND_ROWS, ROP6_STALE_ENTRY_TARGET, ROP6_TITLE_FORM_ID, ROP6_TITLE_SPRITE_SET, rop6BootEntryProof, rop6DecodeScript, rop6FieldRecord, roP6FullViewFrame, rop6SpriteGroupSlots, rop6SurfaceSize } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, createRoP6TitleHosts, ROP6_BOOT_FORMAT, ROP6_DATA_BASE, ROP6_SCRIPT_BLOCKS, ROP6_SCRIPT_CHUNKS, ROP6_SCRIPT_COMMANDS, ROP6_SOUND_ROWS, ROP6_STALE_ENTRY_TARGET, ROP6_TITLE_FORM_ID, ROP6_TITLE_SPRITE_SET, rop6BootEntryProof, rop6DecodeScript, rop6FieldRecord, roP6FullViewFrame, rop6SpriteGroupSlots, rop6SurfaceSize } from '../../../src/packs/rop6/host/boot.js';
 import { answerRoP6Net, ROP6_NET_BYTE_OFF, ROP6_NET_BYTE_SITES, ROP6_NET_REFUSALS, ROP6_NETCBS, ROP6_SCRIPT_NET } from '../../../src/packs/rop6/core/net.js';
 import { ROP6_OPCODES } from '../../../src/packs/rop6/core/opcodes.js';
 import { createRoP6GameSwitch, readRoP6Save, rop6EventBitLoc, writeRoP6Save } from '../../../src/packs/rop6/core/save.js';
@@ -145,9 +145,10 @@ test('census: manifest sha256 is the tracked P6-AN pin', () => {
   // + EvtPlaySound FX gate slot>2 @T 0x18e5ee). ONLY delivery.audioDecision.census.lanes.
   // scriptSoundOps moved (542/104179309 + 72-char note); all 14,972 file pins byte-identical,
   // size stable at 1,751,980 B (docs/EXTRACTED_ASSETS.md + build pins untouched by design).
+  // [Wave 0 MOVE-BACK]: 6 APK banners staged under `public/assets6/banners/` (900,144 B total; 14,978 listed files; `manifest.json` 1,752,763 B).
   assert.equal(
     sha256(fs.readFileSync(path.join(ASSETS6, 'manifest.json'))),
-    'f895e6c0e9844d7699e7a97f6217d02c035fe5f14341d01e015097f668126916',
+    '2c946dd48d11413918335400a471ab75bc8f024f28deeb16b1945e70d187592d',
   );
 });
 
@@ -1574,9 +1575,15 @@ test('AUA vibration: PlayVib swallows a start while the vib option byte is 0 and
 test('AUA facade: every audio verb the host (app.js) and the play loop (boot.js) call exists on the title-hosts facade', async () => {
   const { hosts } = await loopRig();
   const app = fs.readFileSync(path.join(ROOT, 'src/packs/rop6/index.js'), 'utf8');
-  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop6/core/boot.js'), 'utf8');
+  const hostDir = path.join(ROOT, 'src/packs/rop6/host');
+  const hostSources = fs.readdirSync(hostDir)
+    .filter((name) => name.endsWith('.js'))
+    .map((name) => fs.readFileSync(path.join(hostDir, name), 'utf8'))
+    .join('\n');
+  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop6/host/boot.js'), 'utf8');
   const verbs = new Set();
   for (const m of app.matchAll(/\b(?:titleHosts|play)\.audio\.([A-Za-z]\w*)/g)) verbs.add(m[1]);
+  for (const m of hostSources.matchAll(/\b(?:titleHosts|play)\.audio\.([A-Za-z]\w*)/g)) verbs.add(m[1]);
   for (const m of boot.matchAll(/\baudio\?\.([A-Za-z]\w*)\?\.\(/g)) verbs.add(m[1]);
   for (const m of boot.matchAll(/\baudio\.(on[A-Z]\w*)\(/g)) verbs.add(m[1]);
   assert.ok(verbs.has('chPlaySound') && verbs.has('initFirstVolValue') && verbs.has('tick'), `scan found the AUA verbs (${[...verbs].join(',')})`);

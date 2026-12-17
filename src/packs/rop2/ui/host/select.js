@@ -25,9 +25,10 @@
  */
 import {
   rop2SelectGeometryFromTexts, selectRowAt, selectTapOutcome,
-  selectBackZoneAt, rop2SelectTimerValue, describeRoP2SelectDraw,
-  describeRoP2SelectClrMenu, paintRoP2SelectPlan, ROP2_SELECT,
+  selectBackZoneAt, describeRoP2SelectDraw,
+  describeRoP2SelectClrMenu, paintRoP2SelectPlan,
 } from '../../render/select.js';
+import { ROP2_SELECT, rop2SelectTimerValue } from '../../core/select-rules.js';
 import { makePublisher, callSeam, clientPointer, jsonCap } from '../../../../platform/shell/surface-contract.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../../core/patches/policy.js';
 

@@ -9,6 +9,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus, instructionProvenanceSites } from './rop1-vm-boundaries-fast-audit.mjs';
+import { storyContactAt } from './rop1-story-cursor.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -40,7 +41,10 @@ export function applyStoryAction(m, s, step) {
   if (a.transfer) return m.actions.transferItemTo(s, snap, m.catalogs, slot(a.transfer.item), a.transfer.row);
   if (a.combine) return m.actions.combineItems(s, m.catalogs, slot(a.combine[0]), slot(a.combine[1]));
   if (a.disassemble !== undefined) return m.actions.disassembleItem(s, m.catalogs, slot(a.disassemble));
-  if (a.clear === true) return m.actions.clearUse(s);
+  // The plan's clear action represents native key 49 (GameData_initOtherUser):
+  // resetUseActor clears only the actor byte ([43,1,0] -> [43,1,-1] under
+  // strict-original), unlike clearUse's whole-tuple clear / B129 init.
+  if (a.clear === true) return m.actions.resetUseActor(s, snap);
   if (a.edge !== undefined) {
     assert.equal(a.edge, 2, 'Only reviewed down-edge plans');
     let steps = 0;
@@ -49,14 +53,22 @@ export function applyStoryAction(m, s, step) {
     const out = m.actions.tryRoomEdge(s, s.snapshot()); assert.equal(out.dispatched, true); return { ...out, movement_steps: steps };
   }
   assert.ok(Number.isInteger(a.inspect), 'An inspect action is required');
-  const map = m.mapsJson.maps.find(r => r.id === s.mapId); assert.ok(map);
-  const defs = new Map(m.spritesJson.sprites.map(r => [r.name, r]));
-  const hit = m.actions.hitTest(step.world, snap, map, defs);
-  assert.equal(hit?.eventId, a.inspect, `Non-live hotspot at ${JSON.stringify(step.world)}`);
+  // Real Pack 1 cursor contact at the authored coordinate (signed extents),
+  // computed before any item arming below (the audited probe/native-job order).
+  const { hit } = storyContactAt(s, step.world);
+  if (!hit) {
+    // A miss dispatches nothing. It is recordable only for a plain inspect;
+    // a use/transfer requirement on empty ground fails closed.
+    assert.equal(a.use, undefined, `Non-live hotspot at ${JSON.stringify(step.world)}: use requires a live contact`);
+    assert.equal(a.transferRow, undefined, `Non-live hotspot at ${JSON.stringify(step.world)}: transfer requires a live contact`);
+    assert.notEqual(a.transferred, true, `Non-live hotspot at ${JSON.stringify(step.world)}: transferred use requires a live contact`);
+    return { hit: null, dispatched: false };
+  }
+  assert.equal(hit.eventId, a.inspect, `Non-live hotspot at ${JSON.stringify(step.world)}: live event ${hit.eventId} != guided ${a.inspect}`);
   if (a.transferRow !== undefined) m.actions.transferItemTo(s, s.snapshot(), m.catalogs, slot(a.use), a.transferRow);
   else if (a.use !== undefined && !a.transferred) return { hit, ...m.actions.useItemOn(s, slot(a.use), hit.eventId) };
   if (a.transferred || a.transferRow !== undefined) return { hit, ...m.actions.useTransferredItemOn(s, hit.eventId) };
-  return m.actions.inspectAt(s, step.world, s.snapshot(), map, defs);
+  return { hit, dispatched: s.inspect(hit.eventId) };
 }
 export function playStoryMini(m, s, action) {
   const id = action.mini; assert.equal(s.wait, 'minigame'); assert.deepEqual(s.pendingRequest, { type: 'minigame', id });
@@ -146,7 +158,7 @@ export async function runStoryRouteReview(root) {
     not_checked: ['Historical web-model tuples are regression expectations, not an independent native VM oracle',
       'No browser, OS events, host menus, actual painting/audio, elapsed room timer or native CPU execution',
       'Choices use the existing facade with default option0; animation/title paint receipts and steam 50ms clock are supplied',
-      'Hotspots are hit-tested against acquired state; scene coordinates are supplied, not screen-mapped physical cursor input',
+      'Hotspots use live Pack 1 cursor contact at the authored coordinates (floored to the integer cursor API) against acquired state; scene coordinates are supplied, not screen-mapped physical cursor input, and a plain-inspect miss is recorded with no dispatch',
       'Minigame results are earned by actual rule dispatches, not supplied success; host onMiniExit and final scene paint are outside this runner',
       'Only one first-cycle plan; no full ending/branch coverage or conclusion that every recorded action is playable on native'],
     duration_ms: Math.round(performance.now() - start) };

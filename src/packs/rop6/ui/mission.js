@@ -126,7 +126,9 @@ export const ROP6_MISSION_TEXT = Object.freeze({
   // m_pnlMissionTitleArea__OnDraw @0x16fa3d: slot 0, DrawString(0,H/2,W,0x10).
   title: Object.freeze({ color: 0xffc9e5e5, slot: 0, ax: 0, align: 0x10 }),
   // m_pnlCurrentChapterArea__OnDraw @0x16f98d: slot 1, DrawString(0,H/2,W,0x11).
-  chapter: Object.freeze({ color: 0xff435959, slot: 1, ax: 0, align: 0x11 }),
+  // [P6-UI-20] Lifted from 0xff435959 so the chapter reads on the dark bottom
+  // strip at the same >=7:1 contrast as the location/`정은창의 숙소` ink.
+  chapter: Object.freeze({ color: 0xffa8c2c2, slot: 1, ax: 0, align: 0x11 }),
   // m_pnlLocationTextArea__OnDraw @0x16f9e5: slot 1, DrawString(W,H/2,W,0x14).
   location: Object.freeze({ color: 0xff779797, slot: 1, ax: 'w', align: 0x14 }),
   // OnDraw_SubMissionInfo @0x1704cd: slot 1, DrawString(indent,H/2+3,W,0x10).
@@ -155,7 +157,9 @@ export function rop6MissionAlignDecode(mode) {
   return { h, v };
 }
 
-/** The 28 member<->element joins (lookups @0x11eb7d+; rect = absolute == authored).
+/** The 28 member<->element joins (lookups @0x11eb7d+; rect = the RAW authored
+ *  `rop6AbsoluteRects(form18)` over `1_17.bin`, byte-exact — runtime rendering
+ *  uses ROP6_MISSION_ANCHORED_RECTS below).
  *  `mem` = cBaseFormMissionMenu member; `off` = blob offset; `id16` = the
  *  link word; `touch` only on the hint viewport (idw 0x4001). */
 export const ROP6_MISSION_MEMBERS = Object.freeze([
@@ -189,16 +193,52 @@ export const ROP6_MISSION_MEMBERS = Object.freeze([
   Object.freeze({ mem: 0x110, name: 'm_pnlCurrentChapterArea', id16: 28, off: 1524, kind: 'Panel', rect: Object.freeze({ x: 169, y: 14, w: 465, h: 35 }) }),
 ]);
 
-/** Hint-row part offsets relative to the row box origin (template abs minus
- *  BaseHintBox abs (0,385); measured @0x16f818-@0x16f934 into +0x160..+0x194). */
+/** Anchored `rop6AdjustFormTree(1280, 768)` rects over `1_17.bin`, keyed by
+ *  member name (computed from the adjusted form tree). Runtime rendering and
+ *  hit-tests use these; ROP6_MISSION_MEMBERS keeps the raw authored bytes. */
+export const ROP6_MISSION_ANCHORED_RECTS = Object.freeze({
+  m_sgBackGround: Object.freeze({ x: -2, y: -2, w: 1284, h: 772 }),
+  m_sgMissionBG: Object.freeze({ x: 126, y: -61, w: 1154, h: 768 }),
+  m_sgMissionInfoAreaBG: Object.freeze({ x: 126, y: 0, w: 1350, h: 384 }),
+  m_pnlMissionTitleArea: Object.freeze({ x: 178, y: 20, w: 882, h: 64 }),
+  m_sgMissionTitleBoundLine: Object.freeze({ x: 147, y: 84, w: 888, h: 9 }),
+  m_pnlSubMissionArea0: Object.freeze({ x: 198, y: 103, w: 862, h: 35 }),
+  m_pnlSubMissionArea1: Object.freeze({ x: 198, y: 141, w: 862, h: 35 }),
+  m_pnlSubMissionArea2: Object.freeze({ x: 198, y: 179, w: 862, h: 35 }),
+  m_pnlSubMissionArea3: Object.freeze({ x: 198, y: 217, w: 862, h: 35 }),
+  m_pnlSubMissionArea4: Object.freeze({ x: 198, y: 255, w: 862, h: 35 }),
+  m_pnlSubMissionArea5: Object.freeze({ x: 198, y: 293, w: 862, h: 35 }),
+  m_pnlSubMissionArea6: Object.freeze({ x: 198, y: 331, w: 862, h: 35 }),
+  m_pnlHintArea: Object.freeze({ x: 126, y: 384, w: 1154, h: 323 }),
+  m_pnlBaseHintBox: Object.freeze({ x: 126, y: 384, w: 1154, h: 117 }),
+  m_sgBaseHintBoundLine: Object.freeze({ x: 126, y: 384, w: 1416, h: 117 }),
+  m_pnlBaseHintIndexBG: Object.freeze({ x: 266, y: 409, w: 66, h: 55 }),
+  m_pnlBaseHintIndexNumber: Object.freeze({ x: 277, y: 419, w: 44, h: 35 }),
+  m_sgBaseHintMark: Object.freeze({ x: 189, y: 415, w: 63, h: 42 }),
+  m_pnlBaseHintText: Object.freeze({ x: 369, y: 402, w: 741, h: 70 }),
+  m_sgBaseHintNewMark: Object.freeze({ x: 142, y: 411, w: 73, h: 52 }),
+  m_sgBaseHintClearMark: Object.freeze({ x: 1085, y: 408, w: 129, h: 60 }),
+  m_pnlHintAreaScrollBar: Object.freeze({ x: 1232, y: 393, w: 34, h: 300 }),
+  m_sprHintScrollBar_Upper: Object.freeze({ x: 1232, y: 393, w: 34, h: 10 }),
+  m_pnlHintAreaScrollBar_Body: Object.freeze({ x: 1232, y: 402, w: 34, h: 282 }),
+  m_sprHintScrollBar_Lower: Object.freeze({ x: 1232, y: 683, w: 34, h: 10 }),
+  m_sgBottomInfoAreaBG: Object.freeze({ x: -2, y: 707, w: 1284, h: 61 }),
+  m_pnlLocationTextArea: Object.freeze({ x: 636, y: 719, w: 628, h: 35 }),
+  m_pnlCurrentChapterArea: Object.freeze({ x: 169, y: 719, w: 464, h: 35 }),
+});
+
+/** Hint-row part offsets relative to the anchored row box origin (template
+ *  anchored abs minus BaseHintBox anchored abs (126,384) from `1_17.bin`;
+ *  measured @0x16f818-@0x16f934 into +0x160..+0x194). Absolute x = row x
+ *  (126) + dx, so clearMark lands at x=1085 (dx 959), never over the rail. */
 export const ROP6_MISSION_HINT_PARTS = Object.freeze({
-  bound: Object.freeze({ dx: 0, dy: 0, w: 1417, h: 117 }), // +0x160/+0x164 (+0xdc)
+  bound: Object.freeze({ dx: 0, dy: 0, w: 1416, h: 117 }), // +0x160/+0x164 (+0xdc)
   indexBg: Object.freeze({ dx: 140, dy: 25, w: 66, h: 55 }), // +0x168/+0x16c (+0xe0)
   indexNum: Object.freeze({ dx: 151, dy: 35, w: 44, h: 35 }), // +0x170/+0x174 (+0xe4)
   mark: Object.freeze({ dx: 63, dy: 31, w: 63, h: 42 }), // +0x178/+0x17c (+0xe8)
-  text: Object.freeze({ dx: 243, dy: 18, w: 742, h: 70 }), // +0x180/+0x184 (+0xec)
+  text: Object.freeze({ dx: 243, dy: 18, w: 741, h: 70 }), // +0x180/+0x184 (+0xec)
   newMark: Object.freeze({ dx: 16, dy: 27, w: 73, h: 52 }), // +0x188/+0x18c (+0xf0)
-  clearMark: Object.freeze({ dx: 36, dy: 24, w: 129, h: 60 }), // +0x190/+0x194 (+0xf4)
+  clearMark: Object.freeze({ dx: 959, dy: 24, w: 129, h: 60 }), // +0x190/+0x194 (+0xf4)
 });
 
 /** The 6 base binds (sites @0x11eff4-@0x11f06a; ids: 3 = OnDraw, 1 = OnKeypress)
@@ -515,18 +555,16 @@ export function rop6MissionHintScroll(count, scroll) {
   return { first, last, y0: first * rowH - s, max, count: n, scroll: s };
 }
 
-function missionMember(name) {
-  return ROP6_MISSION_MEMBERS.find((m) => m.name === name);
-}
-
-/** Hint row slot's rect at scroll state `sc` (x = 0; y0 + k*rowH @0x1704b0). */
+/** Hint row slot's rect at scroll state `sc` (x = anchored HintArea x = 126,
+ *  clear of the Pause rail; y0 + k*rowH @0x1704b0). Anchored runtime rects —
+ *  the raw member rects keep their authored (0, 385) seat. */
 export function rop6MissionHintRowRect(slot, sc) {
   const { rowH } = ROP6_MISSION_HINT_LIST;
-  const box = missionMember('m_pnlHintArea').rect;
+  const box = ROP6_MISSION_ANCHORED_RECTS.m_pnlHintArea;
   return {
-    x: 0,
+    x: box.x,
     y: box.y + sc.y0 + (slot - sc.first) * rowH,
-    w: missionMember('m_pnlBaseHintBox').rect.w,
+    w: ROP6_MISSION_ANCHORED_RECTS.m_pnlBaseHintBox.w,
     h: rowH,
   };
 }
@@ -586,7 +624,7 @@ export function mountRoP6MissionScreen(model, opts) {
     scroll: rop6MissionHintScroll(model.hints.length, scroll0),
     badge: model.newCount, // SetNewItemCount(count, 0); decremented live below
     tap(x, y) {
-      const vp = missionMember('m_pnlHintArea').rect;
+      const vp = ROP6_MISSION_ANCHORED_RECTS.m_pnlHintArea;
       if (inRect(vp, x, y)) {
         // ScrollContainer::InputProc @0x19d35c: a tap without drag is a no-op.
         return { intent: 'mission-hint-tap', scroll: screen.scroll.scroll, released: [] };

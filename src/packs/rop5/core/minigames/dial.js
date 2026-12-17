@@ -96,12 +96,146 @@
  *
  * @module ui/rop5/mg-dial
  */
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 import { roP5MinigameDim, roP5MinigameSprite } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
+}
+
+const DIAL_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
+
+function dialCutIndexFromFrames(data, dataIdx, frames) {
+  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
+  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
+  const cutData = data?.cuts?.length
+    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
+    : null;
+  if (cutData) {
+    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
+    let anim = freshRoP5Anim(dataIdx);
+    const steps = cycle > 0 ? ticks % cycle : 0;
+    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
+    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
+  }
+  const count = DIAL_CANCEL_CUTS[dataIdx] ?? 1;
+  return count > 0 ? ticks % count : 0;
+}
+
+function dialSet263Set(geometry) {
+  const sets = geometry ? geometry.sets : null;
+  if (sets && sets[263]) return sets[263];
+  const raw = geometry ? geometry.cutData : null;
+  if (raw && raw.spriteDatas) return raw;
+  if (raw && raw[263]) return raw[263];
+  if (geometry && geometry.setNo === 263) return geometry.set;
+  return null;
+}
+
+function dialSet263Data(source, dataIdx) {
+  const geometry = source ? source.geometry : null;
+  const set = dialSet263Set(geometry);
+  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(set)) return set[dataIdx] ?? null;
+  if (set && set.cuts) return set;
+  const cut = source ? source.cutData : null;
+  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
+  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
+  return null;
+}
+
+function resolveDialCancelRect(opts) {
+  const geometry = opts?.geometry;
+  if (opts?.cancelRect) return opts.cancelRect;
+  if (geometry?.cancelRect) return geometry.cancelRect;
+  const regs = geometry?.layout?.reg;
+  return regs?.[41] ?? regs?.[35] ?? null;
+}
+
+function dialCancelRect(st) {
+  const geometry = st?.geometry;
+  if (st?.cancelRect) return st.cancelRect;
+  return resolveDialCancelRect({ geometry });
+}
+
+function clearDialCancelPress(st) {
+  return st.cancelPressed === true || st.cancelDown === true
+    ? { ...st, cancelPressed: false, cancelDown: false }
+    : st;
+}
+
+function moveDialNotDragging(st, x, y) {
+  if (st.cancelDown === true) {
+    const pressed = dialInCancel(st, x, y) && !st.finished;
+    const state = pressed === (st.cancelPressed === true) ? st : { ...st, cancelPressed: pressed };
+    return { state, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
+  }
+  if (st.cancelPressed === true && !dialInCancel(st, x, y)) {
+    return { state: { ...st, cancelPressed: false }, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
+  }
+  return { state: st, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
+}
+
+function dialRectHit(rect, x, y) {
+  return !!rect && Number.isFinite(x) && Number.isFinite(y)
+    && x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+}
+
+function dialInCancel(st, x, y) {
+  return dialRectHit(dialCancelRect(st), x, y);
+}
+
+function dialCancelDataIdx(surface) {
+  if (surface.cancelPressed === true) return 4;
+  if (surface.closing === true || surface.state === ROP5_DIAL_STATE.FADE_OUT) return 2;
+  if (surface.opening === true || surface.state === ROP5_DIAL_STATE.FADE_IN) return 1;
+  return 0;
+}
+
+function dialCancelVisible(surface) {
+  return surface.state === ROP5_DIAL_STATE.INPUT
+    || surface.state === ROP5_DIAL_STATE.FADE_IN
+    || surface.state === ROP5_DIAL_STATE.FADE_OUT;
+}
+
+function dialCancelOp(surface, rect) {
+  if (!rect) return null;
+  const dataIdx = dialCancelDataIdx(surface);
+  const frames = surface.stateFrames ?? surface.frames ?? 0;
+  const cutIdx = dialCutIndexFromFrames(dialSet263Data(surface, dataIdx), dataIdx, frames);
+  return roP5MinigameSprite(263, dataIdx, cutIdx, rect.x, rect.y, 'dial-cancel');
+}
+
+const DIAL_NUMBER_BOX_INTRO_CUTS = 9;
+
+function stepDialNumberBoxIntro(st) {
+  if (st.state !== ROP5_DIAL_STATE.INPUT) return st;
+  const tick = Number.isFinite(st.numBoxIntroTick) ? st.numBoxIntroTick : 0;
+  if (tick >= DIAL_NUMBER_BOX_INTRO_CUTS) return st;
+  return { ...st, numBoxIntroTick: tick + 1 };
+}
+
+function startDialFrame(st) {
+  return {
+    ...st,
+    frames: Number.isFinite(st.frames) ? st.frames + 1 : 1,
+    stateFrames: Number.isFinite(st.stateFrames) ? st.stateFrames + 1 : 1,
+  };
+}
+
+function finishDialStep(prevState, next) {
+  let out = next;
+  if (out.state !== prevState) {
+    out = { ...out, stateFrames: 0, opening: out.state === ROP5_DIAL_STATE.FADE_IN,
+      closing: out.state === ROP5_DIAL_STATE.FADE_OUT };
+  }
+  if (out.state !== ROP5_DIAL_STATE.INPUT && (out.cancelPressed === true || out.cancelDown === true)) {
+    out = { ...out, cancelPressed: false, cancelDown: false };
+  }
+  return out;
 }
 
 export const ROP5_DIAL_FORM = 42;
@@ -192,6 +326,7 @@ export function createRoP5DialLock(params = {}, opts = {}) {
   const cx = Number.isFinite(opts.cx) ? opts.cx : null;
   const cy = Number.isFinite(opts.cy) ? opts.cy : null;
   const radius = Number.isFinite(opts.radius) && opts.radius > 0 ? opts.radius : null;
+  const cancelRect = resolveDialCancelRect(opts);
   return {
     kind: 'dial_lock',
     formId: ROP5_DIAL_FORM,
@@ -230,6 +365,15 @@ export function createRoP5DialLock(params = {}, opts = {}) {
     cy,
     radius,
     geometry: opts.geometry ?? null,
+    cancelRect,
+    cutData: opts.cutData,
+    cancelPressed: false,
+    cancelDown: false,
+    opening: false,
+    closing: false,
+    frames: 0,
+    stateFrames: 0,
+    numBoxIntroTick: 0,
     patchPolicy: opts.patchPolicy ?? null,
     numberSprites: Array.from({ length: targets.length * 2 }, () => ({ mode: 1, digit: -1, cut: 0, tick: 0 })),
   };
@@ -297,21 +441,28 @@ function geometryRefusal(st) {
 /** Pointer down: begin a held rotation when inside the dial. */
 export function pressRoP5DialLock(st, x, y) {
   if (!st || typeof st !== 'object') fail('dial-shape', 'dial state required');
-  const refusal = geometryRefusal(st);
-  if (refusal) return { state: st, fx: [{ type: 'refusal', reason: refusal }] };
-  if (st.state !== ROP5_DIAL_STATE.INPUT || st.finished) {
-    return { state: st, fx: [{ type: 'ignored', reason: 'not-input-state' }] };
+  if (!st.finished && dialInCancel(st, x, y)) {
+    return {
+      state: { ...st, cancelPressed: true, cancelDown: true, dragging: false },
+      fx: [{ type: 'dial-press', x, y, cancel: true }],
+    };
   }
-  if (!inAnnulus(st, x, y)) {
+  const cleared = clearDialCancelPress(st);
+  const refusal = geometryRefusal(cleared);
+  if (refusal) return { state: cleared, fx: [{ type: 'refusal', reason: refusal }] };
+  if (cleared.state !== ROP5_DIAL_STATE.INPUT || cleared.finished) {
+    return { state: cleared, fx: [{ type: 'ignored', reason: 'not-input-state' }] };
+  }
+  if (!inAnnulus(cleared, x, y)) {
     // [0x1e1] stays 0 outside 60..160 (@0x162c92-b0): no capture, and
     // the matching release will commit nothing (@0x162c0c).
-    return { state: st, fx: [{ type: 'ignored', reason: 'outside-annulus' }] };
+    return { state: cleared, fx: [{ type: 'ignored', reason: 'outside-annulus' }] };
   }
   return {
     state: {
-      ...st,
+      ...cleared,
       dragging: true,
-      lastPointerDeg: pointerDeg(st, x, y),
+      lastPointerDeg: pointerDeg(cleared, x, y),
       deadzoneRawX: x,
       deadzoneRawY: y,
       accumDeg: 0, // [0x164]=0 @0x162cbc
@@ -333,8 +484,8 @@ export function pressRoP5DialLock(st, x, y) {
  */
 export function moveRoP5DialLock(st, x, y, opts = null) {
   if (!st || typeof st !== 'object') fail('dial-shape', 'dial state required');
-  if (!st.dragging) return { state: st, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
-  const seen = { ...st, idleFrames: 0, movedThisFrame: true };
+  if (!st.dragging) return moveDialNotDragging(st, x, y);
+  const seen = { ...clearDialCancelPress(st), idleFrames: 0, movedThisFrame: true };
   if (seen.deadzone > 0) {
     let chord;
     if (applyRoP5Patch(opts?.patchPolicy ?? seen.patchPolicy, 'ROP5-B19', 'dial.deadzoneChord', { x, y })) {
@@ -392,9 +543,20 @@ export function moveRoP5DialLock(st, x, y, opts = null) {
  */
 export function releaseRoP5DialLock(st) {
   if (!st || typeof st !== 'object') fail('dial-shape', 'dial state required');
-  if (!st.dragging) return { state: st, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
+  if (!st.dragging) {
+    if (st.cancelPressed !== true && st.cancelDown !== true) {
+      return { state: st, fx: [{ type: 'ignored', reason: 'not-dragging' }] };
+    }
+    return {
+      state: { ...st, cancelPressed: false, cancelDown: false },
+      fx: [{ type: 'ignored', reason: 'not-dragging' }],
+    };
+  }
   // [0x1e0]/[0x1e1] cleared after the commit call (@0x162c1e-22).
-  let next = { ...st, dragging: false, baselined: false, lastPointerDeg: null, accumDeg: 0 };
+  let next = {
+    ...st, dragging: false, baselined: false, lastPointerDeg: null, accumDeg: 0,
+    cancelPressed: false, cancelDown: false,
+  };
   if (next.state !== ROP5_DIAL_STATE.INPUT || next.finished) {
     return { state: next, fx: [{ type: 'ignored', reason: 'not-input-state' }] };
   }
@@ -420,6 +582,7 @@ export function releaseRoP5DialLock(st) {
       {
         ...next, state: ROP5_DIAL_STATE.SUCCESS, result: next.successScript,
         resultPhase: 'sprite-a', resultTicks: 0, holdFrame: 0,
+        opening: false, closing: false, stateFrames: 0,
       },
       [ROP5_DIAL_SOUND.SUCCESS],
     );
@@ -429,6 +592,7 @@ export function releaseRoP5DialLock(st) {
     {
       ...next, state: ROP5_DIAL_STATE.FAIL, result: next.cancelScript,
       resultPhase: 'sprite-a', resultTicks: 0, holdFrame: 0,
+      opening: false, closing: false, stateFrames: 0,
     },
     [ROP5_DIAL_SOUND.FAIL],
   );
@@ -442,7 +606,11 @@ export function cancelRoP5DialLock(st) {
     return { state: st, fx: [{ type: 'ignored', reason: 'not-input-state' }] };
   }
   const next = withSounds(
-    { ...st, state: ROP5_DIAL_STATE.FADE_OUT, fade: 0, result: st.cancelScript, dragging: false },
+    {
+      ...st, state: ROP5_DIAL_STATE.FADE_OUT, fade: 0, result: st.cancelScript,
+      dragging: false, cancelPressed: false, cancelDown: false,
+      opening: false, closing: true, stateFrames: 0,
+    },
     [ROP5_DIAL_SOUND.CANCEL],
   );
   return { state: next, fx: [{ type: 'dial-cancel', result: next.result }] };
@@ -461,7 +629,8 @@ export function cancelRoP5DialLock(st) {
 export function stepRoP5DialLock(st0) {
   if (!st0 || typeof st0 !== 'object') fail('dial-shape', 'dial state required');
   if (st0.finished) return st0;
-  let st = st0;
+  const prevState = st0.state;
+  let st = startDialFrame(st0);
   if (st.matchLatched) {
     // BG modifies the selected number GROUP'S y ([0x170]+0x20).
     st = { ...st, numberOffsetY: st.numberOffsetY + ([-2, 2, 2, -2][st.shakeFrame] ?? 0) };
@@ -476,43 +645,44 @@ export function stepRoP5DialLock(st0) {
       : { ...st, idleFrames: idle };
   }
   st = { ...st, movedThisFrame: false };
+  st = stepDialNumberBoxIntro(st);
   st = stepDialNumberSprites(st);
   if (st.state === ROP5_DIAL_STATE.FADE_IN) {
     // Test before step (@0x1624a4-b0): fade already <= 0 -> INPUT.
-    if (st.fade <= 0) return { ...st, fade: 0, state: ROP5_DIAL_STATE.INPUT };
-    return { ...st, fade: Math.max(st.fade - 10, 0) }; // @0x1624b6-c0
+    if (st.fade <= 0) return finishDialStep(prevState, { ...st, fade: 0, state: ROP5_DIAL_STATE.INPUT });
+    return finishDialStep(prevState, { ...st, fade: Math.max(st.fade - 10, 0) }); // @0x1624b6-c0
   }
   if (st.state === ROP5_DIAL_STATE.SUCCESS || st.state === ROP5_DIAL_STATE.FAIL) {
     const phase = st.resultPhase ?? 'sprite-a';
     if (phase === 'sprite-a') {
       const ticks = st.resultTicks + 1;
-      return ticks >= ROP5_DIAL_RESULT_FRAMES.spriteA
+      return finishDialStep(prevState, ticks >= ROP5_DIAL_RESULT_FRAMES.spriteA
         ? { ...st, resultPhase: 'hold', resultTicks: 0 }
-        : { ...st, resultTicks: ticks };
+        : { ...st, resultTicks: ticks });
     }
     if (phase === 'hold') {
       // Counter test before increment (@0x16230e-42): > 29 starts B.
       const holdFrame = st.holdFrame + 1;
-      return st.holdFrame > 29
+      return finishDialStep(prevState, st.holdFrame > 29
         ? { ...st, resultPhase: 'sprite-b', resultTicks: 0, holdFrame }
-        : { ...st, holdFrame };
+        : { ...st, holdFrame });
     }
     const ticks = st.resultTicks + 1;
-    return ticks >= ROP5_DIAL_RESULT_FRAMES.spriteB
+    return finishDialStep(prevState, ticks >= ROP5_DIAL_RESULT_FRAMES.spriteB
       ? { ...st, state: ROP5_DIAL_STATE.FADE_OUT, fade: 0, resultPhase: null, resultTicks: 0 }
-      : { ...st, resultTicks: ticks };
+      : { ...st, resultTicks: ticks });
   }
   if (st.state === ROP5_DIAL_STATE.FADE_OUT) {
     // Test before step (@0x1624ca-d0): fade already > 99 -> fire.
     if (st.fade > 99) {
-      return {
+      return finishDialStep(prevState, {
         ...st, fade: 100, finished: true,
         fired: st.result >= 0 ? st.result : null, // @0x1624d2-e8
-      };
+      });
     }
-    return { ...st, fade: Math.min(st.fade + 10, 100) }; // @0x1624f6-502
+    return finishDialStep(prevState, { ...st, fade: Math.min(st.fade + 10, 100) }); // @0x1624f6-502
   }
-  return st;
+  return finishDialStep(prevState, st);
 }
 
 /** The frozen surface a presenter reads (never mutates the state). */
@@ -554,10 +724,16 @@ export function roP5DialSurface(st) {
     geometry: st.geometry, numberSprites: st.numberSprites,
     resultTicks: st.resultTicks, matchLatched: st.matchLatched,
     numberOffsetY: st.numberOffsetY, cancelPressed: st.cancelPressed === true,
+    opening: st.opening === true || st.state === ROP5_DIAL_STATE.FADE_IN,
+    closing: st.closing === true || st.state === ROP5_DIAL_STATE.FADE_OUT,
+    frames: st.frames ?? 0, stateFrames: st.stateFrames ?? 0,
+    numBoxIntroTick: Number.isFinite(st.numBoxIntroTick) ? st.numBoxIntroTick : 0,
+    cutData: st.cutData ?? null, cancelRect: dialCancelRect(st),
   });
 }
 
 const DIAL_NUMBER_BASE = [0, 1, 2, 3, 4, 14, 38]; // SET_40 +0x47a..0x492
+const DIAL_NUMBER_BOX_STATIC = Object.freeze({ 2: 26, 3: 28, 4: 30 });
 function setDialNumberSprites(st, index, number) {
   const digits = roP5DialDigits(number);
   return { ...st, numberSprites: st.numberSprites.map((n, i) => {
@@ -565,6 +741,14 @@ function setDialNumberSprites(st, index, number) {
     const digit = digits[i & 1];
     return n.mode === 5 && n.digit === digit ? n : { mode: 5, digit, cut: 0, tick: 0 };
   }) };
+}
+
+function nextDialNumberMode(mode, current) {
+  if (mode === 1) return current ? 3 : 0;
+  if (mode === 2) return 5;
+  if (mode === 5) return current ? 6 : 4;
+  if (mode === 6 && !current) return 4;
+  return mode;
 }
 
 function stepDialNumberSprites(st) {
@@ -580,12 +764,98 @@ function stepDialNumberSprites(st) {
     // __DrawNumberData @0x162774 tbb = 03 0d 34 34 13 29.
     if (prev >= count - 1) {
       const current = (i >> 1) === st.index;
-      const mode = n.mode === 1 ? current ? 3 : 0 : n.mode === 2 ? 5
-        : n.mode === 5 ? current ? 6 : 4 : n.mode === 6 && !current ? 4 : n.mode;
+      const mode = nextDialNumberMode(n.mode, current);
       if (mode !== n.mode) next = { mode, digit: n.digit, cut: 0, tick: 0 };
     }
     return next;
   }) };
+}
+
+/** Form-42 frame art (gameui `1_41.bin`, set 459): the outer card 24 and
+ *  the rotary ring 25, in form draw order under the number strip. */
+export const ROP5_DIAL_FORM_PLATES = Object.freeze([
+  Object.freeze({ dataIdx: 24, role: 'dial-frame', x: 257, y: 143 }),
+  Object.freeze({ dataIdx: 25, role: 'dial-ring', x: 257, y: 143 }),
+]);
+export const ROP5_DIAL_SPRITE_SET = 459;
+
+const DIAL_PLATE_DATA = new Set(ROP5_DIAL_FORM_PLATES.map((p) => p.dataIdx));
+
+function dialPlateRole(dataIdx, rect, n) {
+  const plate = ROP5_DIAL_FORM_PLATES.find((p) => p.dataIdx === dataIdx
+    && p.x === Math.round(rect.x) && p.y === Math.round(rect.y));
+  return plate?.role ?? `dial-plate-${dataIdx}-${n}`;
+}
+
+function collectDialPlateControl(control, rects, out) {
+  const tail = control?.tail;
+  if (control?.kind === 3 && tail && tail.spriteSetId === ROP5_DIAL_SPRITE_SET
+    && DIAL_PLATE_DATA.has(tail.spriteIndex)) {
+    const rect = rects?.get(control);
+    if (rect) {
+      out.push(roP5MinigameSprite(ROP5_DIAL_SPRITE_SET, tail.spriteIndex, 0,
+        Math.round(rect.x), Math.round(rect.y), dialPlateRole(tail.spriteIndex, rect, out.length)));
+    }
+  }
+  for (const child of control?.children ?? []) collectDialPlateControl(child, rects, out);
+}
+
+/** The native frame and ring plates of form 42. Only a parsed form-42
+ *  geometry can place them; minimal fixtures keep the live dial face. */
+export function rop5DialFormPlates(surface) {
+  const geometry = surface?.geometry;
+  if (geometry?.form?.formId !== ROP5_DIAL_FORM || !geometry?.layout?.rects) return Object.freeze([]);
+  const out = [];
+  for (const top of geometry.form.children ?? []) collectDialPlateControl(top, geometry.layout.rects, out);
+  return Object.freeze(out);
+}
+
+function dialFramePlates(surface) {
+  return rop5DialFormPlates(surface).filter((plate) => plate.role === 'dial-frame');
+}
+
+function dialRingPlates(surface) {
+  return rop5DialFormPlates(surface).filter((plate) => plate.role === 'dial-ring');
+}
+
+function dialNumberBoxIntroTick(surface) {
+  if (surface.state !== ROP5_DIAL_STATE.INPUT) return DIAL_NUMBER_BOX_INTRO_CUTS;
+  const tick = Number.isFinite(surface.numBoxIntroTick) ? surface.numBoxIntroTick : 0;
+  return Math.max(0, Math.min(Math.trunc(tick), DIAL_NUMBER_BOX_INTRO_CUTS));
+}
+
+function dialNumberOps(surface, rects) {
+  const group = { 2: 2, 3: 9, 4: 18 }[surface.count];
+  if (group === undefined) return [];
+  const bg = rects[group + 1];
+  const staticData = DIAL_NUMBER_BOX_STATIC[surface.count];
+  const introTick = dialNumberBoxIntroTick(surface);
+  const intro = introTick < DIAL_NUMBER_BOX_INTRO_CUTS;
+  const out = [roP5MinigameSprite(459, intro ? staticData + 1 : staticData,
+    intro ? introTick : 0, bg.x, bg.y + (surface.numberOffsetY ?? 0), 'dial-number-frame')];
+  if (intro) return out; // 9-cut number-box intro hides the digit slots until it ends
+  for (const [i, n] of surface.numberSprites.entries()) {
+    const r = rects[group + 3 + i];
+    const dataIdx = DIAL_NUMBER_BASE[n.mode] + (n.mode >= 4 ? n.digit : 0);
+    out.push(roP5MinigameSprite(459, dataIdx, n.cut, r.x,
+      r.y + (surface.numberOffsetY ?? 0), 'dial-number'));
+  }
+  return out;
+}
+
+function dialResultDataIdx(surface, base) {
+  if (surface.resultPhase === 'sprite-a') return base + 1;
+  if (surface.resultPhase === 'sprite-b') return base + 2;
+  return base;
+}
+
+function dialResultOp(surface, rects) {
+  const S = ROP5_DIAL_STATE;
+  if (surface.state !== S.SUCCESS && surface.state !== S.FAIL) return null;
+  const base = surface.state === S.SUCCESS ? 32 : 35;
+  const r = rects[29 + base - 32];
+  const cutIdx = surface.resultPhase === 'hold' ? 0 : surface.resultTicks;
+  return roP5MinigameSprite(459, dialResultDataIdx(surface, base), cutIdx, r.x, r.y, 'dial-result');
 }
 
 /**
@@ -598,34 +868,21 @@ function stepDialNumberSprites(st) {
 export function roP5DialPlan(surface, viewW = 960, viewH = 640) {
   if (!surface || typeof surface !== 'object') fail('dial-shape', 'surface required');
   const ops = [roP5MinigameDim(viewW, viewH)];
+  ops.push(...dialFramePlates(surface));
   const geometry = surface.geometry;
   const rects = geometry?.layout.reg;
   // _pnlDialDrawArea @0x161f64: DrawImgWithRotate(501,1, align9).
   if (surface.center) ops.push({ kind: 'dial-image', stage: 'uiOverlay', role: 'dial-face',
     setNo: 501, imageIdx: 1, x: surface.center.x, y: surface.center.y,
     angle: Math.trunc(surface.angle + 0.5) });
+  ops.push(...dialRingPlates(surface)); // SET_459:25 stationary pointer sits above the wheel
   if (rects) {
-    const group = { 2: 2, 3: 9, 4: 18 }[surface.count];
-    if (group !== undefined) {
-      const bg = rects[group + 1];
-      const data = { 2: 26, 3: 28, 4: 30 }[surface.count];
-      ops.push(roP5MinigameSprite(459, data, 0, bg.x, bg.y + (surface.numberOffsetY ?? 0), 'dial-number-frame'));
-      for (const [i, n] of surface.numberSprites.entries()) {
-        const r = rects[group + 3 + i];
-        const dataIdx = DIAL_NUMBER_BASE[n.mode] + (n.mode >= 4 ? n.digit : 0);
-        ops.push(roP5MinigameSprite(459, dataIdx, n.cut, r.x, r.y + (surface.numberOffsetY ?? 0), 'dial-number'));
-      }
-    }
-    if (surface.state === ROP5_DIAL_STATE.SUCCESS || surface.state === ROP5_DIAL_STATE.FAIL) {
-      const base = surface.state === ROP5_DIAL_STATE.SUCCESS ? 32 : 35;
-      const r = rects[29 + base - 32];
-      const dataIdx = base + (surface.resultPhase === 'sprite-a' ? 1 : surface.resultPhase === 'sprite-b' ? 2 : 0);
-      ops.push(roP5MinigameSprite(459, dataIdx, surface.resultPhase === 'hold' ? 0 : surface.resultTicks,
-        r.x, r.y, 'dial-result'));
-    }
-    if (surface.state === ROP5_DIAL_STATE.INPUT) {
-      const r = rects[35];
-      ops.push(roP5MinigameSprite(263, surface.cancelPressed ? 4 : 0, 0, r.x, r.y, 'dial-cancel'));
+    ops.push(...dialNumberOps(surface, rects));
+    const result = dialResultOp(surface, rects);
+    if (result) ops.push(result);
+    if (dialCancelVisible(surface)) {
+      const cancel = dialCancelOp(surface, rects[35]);
+      if (cancel) ops.push(cancel);
     }
   }
   if (surface.phase === 'fade-in' || surface.phase === 'fade-out') ops.push(roP5MinigameDim(viewW, viewH, surface.fade / 100, 'dial-fade'));

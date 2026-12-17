@@ -6,10 +6,11 @@
  *    `onPatchFired` telemetry.
  *  - `patched`: applies the approved fix and emits the exact `ROP3-Bxx` event.
  *
- * The few host-wiring helpers that live as closures inside the pack entry
- * module are exercised by evaluating their EXACT source slices from that real
- * module (the same technique the existing Pack 3 suites use); all decision
- * logic below that layer is imported from the production modules directly.
+ * The host-wiring seams are exercised through the REAL extracted host modules:
+ * `createRop3HostState()` + `createRop3FrameLoopHost(c)` for the hide/show and
+ * notebook lanes, and the public `createRoP3Boot().paintDialogue` facade for
+ * the cold-speaker S01-V02 side. No pack-entry source is read or evaluated;
+ * all decision logic is imported from the production modules directly.
  *
  * Pure JavaScript only: no ARM32 emulation, no APK, no analysis tree, no browser,
  * no skips, no policy leakage.
@@ -24,8 +25,20 @@ import {
   createRoP3PatchPolicy,
   setActiveRoP3PatchPolicy,
   STRICT_ROP3_PATCH_POLICY,
-  applyRoP3Patch,
 } from '../../../src/packs/rop3/core/patches/policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+import {
+  clampRoP3ClockDelta,
+  createRop3HostState,
+  guardKdscAct15000Pages,
+  handleBlockedSaveTouch,
+  recoverGatedItemPause,
+  resetRop3PlayClockPause,
+  shouldSkipRop3CleanupFrame,
+  syncRoP3CharTouchPage,
+  syncRoP3KdscTouchPage,
+} from '../../../src/packs/rop3/host/state.js';
 
 import {
   createRoP3World, CAM, CUR, __bytes,
@@ -92,117 +105,135 @@ after(() => setActiveRoP3PatchPolicy(null));
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
-const packIndexText = readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index' + '.js'), 'utf8');
-const packBootText = readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot' + '.js'), 'utf8');
 
-function sourceSlice(text, startMarker, endMarker) {
-  const start = text.indexOf(startMarker);
-  assert.ok(start >= 0, `source seam start not found: ${startMarker}`);
-  const end = text.indexOf(endMarker, start);
-  assert.ok(end > start, `source seam end not found: ${endMarker}`);
-  return text.slice(start, end);
+/**
+ * Install the real frame-clock / hide-show / notebook lane on a minimal host
+ * context. Every clock seam below is the production `host/frame-loop.js`
+ * implementation over the canonical `createRop3HostState()` containers; no
+ * pack-entry source is read or evaluated.
+ * @param {any} policy
+ * @returns {any}
+ */
+function createHostHarness(policy) {
+  const c = {
+    patchPolicy: policy,
+    canvas: { dataset: {} },
+    rop3: { session: null },
+    state: createRop3HostState(),
+  };
+  createRop3FrameLoopHost(c);
+  return c;
 }
-
-const CORE_HELPER_FNS = new Function('applyRoP3Patch', `
-${sourceSlice(packIndexText, 'function clampRoP3ClockDelta(delta, policy) {', '/** GAME-PACK 3 in-game boot')}
-return {
-  clampRoP3ClockDelta, handleBlockedSaveTouch, shouldSkipRop3CleanupFrame,
-  resetRop3PlayClockPause, syncRoP3CharTouchPage, syncRoP3KdscTouchPage,
-  guardKdscAct15000Pages, recoverGatedItemPause,
-};
-`)(applyRoP3Patch);
-
-const HIDE_HELPER_SRC = sourceSlice(
-  packIndexText,
-  'let rop3HiddenLoadPlayPaused = false;',
-  'let rop3SelectFrameNo = 0;',
-);
 
 function makeHideHarness(policy, init = {}) {
-  const env = {
-    policy,
-    mini: init.mini ?? null,
-    shell: init.shell ?? { leaf: null },
-    rop3State: init.rop3State ?? {
-      session: {
-        game: { playTimeMs: 0, swMissionBytes: [0, 0, 0] },
-        wait: null,
-        funcQueue: [],
-      },
+  const c = createHostHarness(policy);
+  const rop3State = init.rop3State ?? {
+    session: {
+      game: { playTimeMs: 0, swMissionBytes: [0, 0, 0] },
+      wait: null,
+      funcQueue: [],
     },
-    started: init.started ?? true,
-    loading: init.loading ?? false,
-    playClock: init.playClock ?? { paused: 0, runMs: 0, started: true },
-    playWall: init.playWall ?? 0,
   };
-  const api = new Function('ENV', `
-    const applyRoP3Patch = ENV.applyRoP3Patch;
-    const miniPauseTimer = ENV.miniPauseTimer;
-    const playtimePauseRoP3 = ENV.playtimePauseRoP3;
-    let rop3PatchPolicy = ENV.policy;
-    let rop3Mini = ENV.mini;
-    let rop3Shell = ENV.shell;
-    let rop3 = ENV.rop3State;
-    let rop3GameStarted = ENV.started;
-    let rop3LoadingRes = ENV.loading;
-    let rop3PlayClock = ENV.playClock;
-    let rop3PlayWallPendingMs = ENV.playWall;
-    ${HIDE_HELPER_SRC}
-    return {
-      hide: handleRoP3AppHideClocks,
-      show: handleRoP3AppShowClocks,
-      resumeRoom: resumeShowRoomTimersIfAllowed,
-      flags: () => ({
-        loadPlay: rop3HiddenLoadPlayPaused,
-        eventPlay: rop3HiddenEventPlayPaused,
-        select: rop3HiddenSelectPaused,
-      }),
-      pendingWall: () => rop3PlayWallPendingMs,
-    };
-  `)({ ...env, applyRoP3Patch, miniPauseTimer, playtimePauseRoP3 });
-  return { api, env };
+  c.rop3.session = rop3State.session;
+  c.state.session.gameStarted = init.started ?? true;
+  c.state.session.loadingRes = init.loading ?? false;
+  c.state.mini.active = init.mini ?? null;
+  if (init.shell) c.state.shell.shell = init.shell;
+  c.state.frame.playClock = init.playClock ?? createRoP3PlayClock();
+  c.state.frame.playWallPendingMs = init.playWall ?? 0;
+  const api = {
+    hide: () => c.handleRoP3AppHideClocks(),
+    show: (hiddenGap) => c.handleRoP3AppShowClocks(hiddenGap),
+    resumeRoom: (sess) => c.resumeShowRoomTimersIfAllowed(sess),
+    flags: () => ({
+      loadPlay: c.state.frame.hiddenLoadPlayPaused,
+      eventPlay: c.state.frame.hiddenEventPlayPaused,
+      select: c.state.frame.hiddenSelectPaused,
+    }),
+    pendingWall: () => c.state.frame.playWallPendingMs,
+  };
+  const env = {
+    get playClock() { return c.state.frame.playClock; },
+    started: c.state.session.gameStarted,
+  };
+  return { api, env, c, rop3State };
 }
-
-const NOTEBOOK_HELPER_SRC = sourceSlice(
-  packIndexText,
-  'function clearRop3NotebookHold() {',
-  'function applyTimelineKey',
-);
 
 function makeNotebookHarness(policy, init = {}) {
-  const env = {
-    policy,
-    hold: init.hold ?? null,
-    shell: init.shell ?? null,
-    shellPending: init.shellPending ?? null,
-    collPending: init.collPending ?? null,
-    host: init.host ?? { audio: { handle() {} } },
+  const c = createHostHarness(policy);
+  c.state.nb.hold = init.hold ?? null;
+  if (init.shell) c.state.shell.shell = init.shell;
+  c.state.shell.shellPendingTap = init.shellPending ?? null;
+  c.state.shell.collTapPending = init.collPending ?? null;
+  c.state.session.host = init.host ?? { audio: { handle() {} } };
+  const api = {
+    clearHold: () => c.clearRop3NotebookHold(),
+    restoreBgm: () => c.restoreCloseFrontBgm(),
+    clearNbPending: () => c.clearNbPendingOnRelease(),
+    clearCollPending: () => c.clearCollPendingOnRelease(),
+    hold: () => c.state.nb.hold,
+    pending: () => ({ nb: c.state.shell.shellPendingTap, coll: c.state.shell.collTapPending }),
   };
-  const api = new Function('ENV', `
-    const applyRoP3Patch = ENV.applyRoP3Patch;
-    let rop3PatchPolicy = ENV.policy;
-    let rop3NbHold = ENV.hold;
-    let rop3Shell = ENV.shell;
-    let rop3ShellPendingTap = ENV.shellPending;
-    let rop3CollTapPending = ENV.collPending;
-    let rop3Host = ENV.host;
-    ${NOTEBOOK_HELPER_SRC}
-    return {
-      clearHold: clearRop3NotebookHold,
-      restoreBgm: restoreCloseFrontBgm,
-      clearNbPending: clearNbPendingOnRelease,
-      clearCollPending: clearCollPendingOnRelease,
-      hold: () => rop3NbHold,
-      pending: () => ({ nb: rop3ShellPendingTap, coll: rop3CollTapPending }),
-    };
-  `)({ ...env, applyRoP3Patch });
-  return { api, env };
+  return { api, c };
 }
 
-const resolveColdSpeakerPdir = new Function('applyRoP3Patch', `
-${sourceSlice(packBootText, 'function resolveColdSpeakerPdir(pd, policy) {', 'function applyLiveSpeakerTag')}
-return resolveColdSpeakerPdir;
-`)(applyRoP3Patch);
+/**
+ * S01-V02: drive the REAL boot controller's dialogue painter to observe the
+ * cold-boot speaker side. `resolveColdSpeakerPdir` is a private boot closure;
+ * its public effect is the name-box side of the first op52 speaker (id 0):
+ * strict-original keeps side 0 (left), patched starts at pdir -1 -> side 1.
+ * @param {any} policy
+ * @returns {Promise<number|null>}
+ */
+async function coldSpeakerSide(policy) {
+  const assets = path.join(ROOT, 'public', 'assets3');
+  const readJson = (name) => JSON.parse(readFileSync(path.join(assets, name), 'utf8'));
+  const manifestJson = readJson('manifest.json');
+  const dimensions = new Map(manifestJson.images.map((image) => [image.src, { width: image.width, height: image.height }]));
+  const renderer = {
+    ctx: {
+      canvas: { width: 240, height: 400 },
+      globalAlpha: 1,
+      fillStyle: '#000000',
+      strokeStyle: '#000000',
+      lineWidth: 1,
+      save() {},
+      restore() {},
+      beginPath() {},
+      rect() {},
+      roundRect() {},
+      clip() {},
+      translate() {},
+      scale() {},
+      fill() {},
+      fillRect() {},
+      drawImage() {},
+      getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+      putImageData() {},
+    },
+    async loadImage(src) {
+      const dims = dimensions.get(src) ?? { width: 240, height: 320 };
+      return { __id: src, width: dims.width, height: dims.height, px: new Uint8ClampedArray(dims.width * dims.height * 4) };
+    },
+  };
+  const boot = await createRoP3Boot({
+    renderer,
+    fetchJson: async (name) => readJson(name),
+    href: 'http://localhost/?game=3',
+    setStatus: () => {},
+  });
+  const session = boot.session;
+  session.wait = 'dialogue';
+  session.dialogue = { rawText: 'x', opcode: 52, mode: 0 };
+  session.game.printPDir = 0;
+  session.patchPolicy = policy;
+  boot.paintDialogue('x', { opcode: 52, revealed: null }); // first pass schedules i/MGR_GUI
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  const plan = boot.paintDialogue('x', { opcode: 52, revealed: null });
+  const side = plan?.name?.side ?? null;
+  boot.dispose();
+  return side;
+}
 
 const STRICT_MODE = 'strict-original';
 const PATCHED_MODE = 'patched';
@@ -545,8 +576,8 @@ test('ROP3-B24: non-negative elapsed deltas and a 00:00 countdown HUD clamp', ()
       assertFired(patched, 'ROP3-B24', 'timer HUD clamp');
 
       // S18-07: backward wall clocks in the scheduler, playtime, select timer, particles.
-      assert.equal(CORE_HELPER_FNS.clampRoP3ClockDelta(-5, strict.policy), -5);
-      assert.equal(CORE_HELPER_FNS.clampRoP3ClockDelta(-5, patched.policy), 0);
+      assert.equal(clampRoP3ClockDelta(-5, strict.policy), -5);
+      assert.equal(clampRoP3ClockDelta(-5, patched.policy), 0);
       assertFired(patched, 'ROP3-B24', 'scheduler clamp');
 
       const strictClock = { paused: 0, runMs: 100 };
@@ -622,7 +653,7 @@ test('ROP3-B25: silent-room BGM latches, freed-BGM reload, SFX tails, options ex
       assert.deepEqual(patchedCharMenu.intents, [], 'patched CharMenu stays silent out of game');
 
       // S16-05: closing Sound options must not resurrect script-released BGM.
-      const released = { ...base, requestedBgmIdx: -1, clipLoaded: false, bgmArmed: false, playingBgmIdx: null };
+      const released = { ...base, requestedBgmIdx: -1, bgmSilencedByScript: true, clipLoaded: false, bgmArmed: false, playingBgmIdx: null };
       const strictClose = advanceRoP3Audio(released, { type: 'menu', menu: 'options', phase: 'close' }, { policy: strict.policy });
       assert.deepEqual(strictClose.intents, [{ play: 'bgm', id: 1, loop: 1 }], 'strict options close restores the freed loaded latch');
       const patchedClose = advanceRoP3Audio(released, { type: 'menu', menu: 'options', phase: 'close' }, { policy: patched.policy });
@@ -831,10 +862,10 @@ test('ROP3-B26: DPY centering, LAST_DIR order, double-click clear, edge bag paus
       // The gated-item arm resumes the timers it paused.
       {
         let strictResumed = 0;
-        CORE_HELPER_FNS.recoverGatedItemPause('gated', { pauseRoP3Timers: () => { strictResumed += 1; } }, strict.policy);
+        recoverGatedItemPause('gated', { pauseRoP3Timers: () => { strictResumed += 1; } }, strict.policy);
         assert.equal(strictResumed, 0);
         let patchedResumed = 0;
-        CORE_HELPER_FNS.recoverGatedItemPause('gated', { pauseRoP3Timers: () => { patchedResumed += 1; } }, patched.policy);
+        recoverGatedItemPause('gated', { pauseRoP3Timers: () => { patchedResumed += 1; } }, patched.policy);
         assert.equal(patchedResumed, 1);
         assert.ok(patched.events.some((e) => e.id === 'ROP3-B26' && e.site === 'index:key33GatedSkipPause'));
       }
@@ -927,12 +958,12 @@ test('ROP3-B28: notebook touch pages, KeywordDsc guard, keyword footer, Pascal l
       // S12-06: keyboard paging syncs the touch page.
       const strictNbs = { char: { mm: { cur: 21, perPage: 21 } }, charTouchPage: 4 };
       const strictCss = { char: { mm: { cur: 21, perPage: 21 } }, charTouchPage: 0x10 };
-      assert.equal(CORE_HELPER_FNS.syncRoP3CharTouchPage(strictNbs, strictCss, strict.policy, 'move'), false);
+      assert.equal(syncRoP3CharTouchPage(strictNbs, strictCss, strict.policy, 'move'), false);
       assert.equal(strictNbs.charTouchPage, 4, 'strict leaves the in-game CharMenu touch page stale');
       assert.equal(strictCss.charTouchPage, 0x10, 'strict leaves the collection CharMenu touch page stale');
       const patchedNbs = { char: { mm: { cur: 21, perPage: 21 } }, charTouchPage: 4 };
       const patchedCss = { char: { mm: { cur: 21, perPage: 21 } }, charTouchPage: 0x10 };
-      assert.equal(CORE_HELPER_FNS.syncRoP3CharTouchPage(patchedNbs, patchedCss, patched.policy, 'move'), true);
+      assert.equal(syncRoP3CharTouchPage(patchedNbs, patchedCss, patched.policy, 'move'), true);
       assert.equal(patchedNbs.charTouchPage, 5, 'patched syncs the in-game CharMenu page');
       assert.equal(patchedCss.charTouchPage, 0x11, 'patched syncs the collection CharMenu page');
       assertFired(patched, 'ROP3-B28', 'CharMenu page sync');
@@ -940,24 +971,24 @@ test('ROP3-B28: notebook touch pages, KeywordDsc guard, keyword footer, Pascal l
       // S12-15: close-up exit syncs the KeywordDsc touch page.
       const strictDscNb = { kdscTouchPage: 0 };
       const strictDscCs = { kdscTouchPage: 0 };
-      assert.equal(CORE_HELPER_FNS.syncRoP3KdscTouchPage(strictDscNb, strictDscCs, strict.policy, 'imgclose'), false);
+      assert.equal(syncRoP3KdscTouchPage(strictDscNb, strictDscCs, strict.policy, 'imgclose'), false);
       assert.equal(strictDscNb.kdscTouchPage, 0);
       const patchedDscNb = { kdscTouchPage: 0 };
       const patchedDscCs = { kdscTouchPage: 0 };
-      assert.equal(CORE_HELPER_FNS.syncRoP3KdscTouchPage(patchedDscNb, patchedDscCs, patched.policy, 'imgclose'), true);
+      assert.equal(syncRoP3KdscTouchPage(patchedDscNb, patchedDscCs, patched.policy, 'imgclose'), true);
       assert.equal(patchedDscNb.kdscTouchPage, 0xa);
       assert.equal(patchedDscCs.kdscTouchPage, 0xb);
       assertFired(patched, 'ROP3-B28', 'KeywordDsc page sync');
 
       // S12-R4-01: act 15000 must not overwrite the parent KeywordMenu page 8/9 set.
       const strictGuard = { view: 'keyword', kdscTouchPage: 0xa, kwTouchPages: [8, 9] };
-      CORE_HELPER_FNS.guardKdscAct15000Pages(strictGuard, strict.policy);
+      guardKdscAct15000Pages(strictGuard, strict.policy);
       assert.deepEqual(strictGuard.kwTouchPages, [0xa], 'strict collapses the parent keyword pages');
       const patchedGuard = { view: 'keyword', kdscTouchPage: 0xa, kwTouchPages: [8, 9] };
-      CORE_HELPER_FNS.guardKdscAct15000Pages(patchedGuard, patched.policy);
+      guardKdscAct15000Pages(patchedGuard, patched.policy);
       assert.deepEqual(patchedGuard.kwTouchPages, [8, 9], 'patched keeps the parent KeywordMenu pages');
       const patchedCloseUp = { view: 'keyword', kdscTouchPage: 0xb, kwTouchPages: [8, 9] };
-      CORE_HELPER_FNS.guardKdscAct15000Pages(patchedCloseUp, patched.policy);
+      guardKdscAct15000Pages(patchedCloseUp, patched.policy);
       assert.deepEqual(patchedCloseUp.kwTouchPages, [0xa], 'the close-up page still restores the list page');
       assertFired(patched, 'ROP3-B28', 'KeywordDsc act guard');
 
@@ -1115,23 +1146,23 @@ test('ROP3-B29: full-bag guards, blocked-save touch, opt-net save, stride-2 surv
       assertFired(patched, 'ROP3-B29', 'survey stride');
 
       // S17-03: non-death QuickSave cleanup skips the spurious black frame.
-      assert.equal(CORE_HELPER_FNS.shouldSkipRop3CleanupFrame(4, 'dialogue', strict.policy), false);
-      assert.equal(CORE_HELPER_FNS.shouldSkipRop3CleanupFrame(4, 'dialogue', patched.policy), true);
-      assert.equal(CORE_HELPER_FNS.shouldSkipRop3CleanupFrame(4, 'gameover', patched.policy), false, 'death keeps the cleanup frame');
-      assert.equal(CORE_HELPER_FNS.shouldSkipRop3CleanupFrame(3, 'dialogue', patched.policy), false, 'only type 4 is skipped');
+      assert.equal(shouldSkipRop3CleanupFrame(4, 'dialogue', strict.policy), false);
+      assert.equal(shouldSkipRop3CleanupFrame(4, 'dialogue', patched.policy), true);
+      assert.equal(shouldSkipRop3CleanupFrame(4, 'gameover', patched.policy), false, 'death keeps the cleanup frame');
+      assert.equal(shouldSkipRop3CleanupFrame(3, 'dialogue', patched.policy), false, 'only type 4 is skipped');
       assertFired(patched, 'ROP3-B29', 'non-death cleanup');
 
       // S15-R4-01 helper and load pause reset.
       for (const c of [strict, patched]) {
         const saves = { handleKey: () => ({ closed: true }) };
-        const r = CORE_HELPER_FNS.handleBlockedSaveTouch(saves, c.policy);
+        const r = handleBlockedSaveTouch(saves, c.policy);
         assert.equal(r, c.mode === STRICT_MODE ? 'quicksave:blocked-ignore' : 'quicksave:ok-close');
       }
       const strictPaused = { paused: 1, runMs: 0 };
-      CORE_HELPER_FNS.resetRop3PlayClockPause(strictPaused, strict.policy);
+      resetRop3PlayClockPause(strictPaused, strict.policy);
       assert.equal(strictPaused.paused, 1);
       const patchedPaused = { paused: 1, runMs: 0 };
-      CORE_HELPER_FNS.resetRop3PlayClockPause(patchedPaused, patched.policy);
+      resetRop3PlayClockPause(patchedPaused, patched.policy);
       assert.equal(patchedPaused.paused, 0);
       assertFired(patched, 'ROP3-B29', 'play clock reset');
     });
@@ -1305,9 +1336,9 @@ test('ROP3-B30: camera tone terminal, skip color/target, scroll frame, sao freez
 
 /* --------------------------------------------------------------- ROP3-B31 -- */
 
-test('ROP3-B31: text wrap/width/centering, select sizing, outline RGB, alpha domain, cold side, and OOB glyph', () => {
+test('ROP3-B31: text wrap/width/centering, select sizing, outline RGB, alpha domain, cold side, and OOB glyph', async () => {
   try {
-    dual('ROP3-B31', (strict, patched) => {
+    const { strict, patched } = dual('ROP3-B31', (strict, patched) => {
       // S09-R4-01: controls are skipped BEFORE the wrap width comparison.
       const strictWalk = rop3DrawWalk(rop3Cells('a#0x'), { width: 13, policy: strict.policy });
       assert.equal(strictWalk.lines, 2, 'strict wraps on the look-control bytes');
@@ -1457,14 +1488,6 @@ test('ROP3-B31: text wrap/width/centering, select sizing, outline RGB, alpha dom
       }
       assertFired(patched, 'ROP3-B31', 'textbox page reset');
 
-      // S01-V02: cold-boot speaker side starts at pdir -1 in patched mode.
-      for (const c of [strict, patched]) {
-        const pd = { last: null, side: 0 };
-        resolveColdSpeakerPdir(pd, c.policy);
-        assert.equal(pd.last, c.mode === STRICT_MODE ? 0 : -1, `${c.mode}: cold speaker pdir`);
-      }
-      assertFired(patched, 'ROP3-B31', 'cold speaker side');
-
       // S07-R4-03 / S09-08: authentic a6 69 glyph.
       assert.throws(
         () => rop3Cp949GlyphIndex(0xa6, 0x69, strict.policy),
@@ -1482,6 +1505,14 @@ test('ROP3-B31: text wrap/width/centering, select sizing, outline RGB, alpha dom
       assert.deepEqual(Array.from(glyph), Array.from(ROP3_OOB_JJOCH_BYTES_RAW));
       assertFired(patched, 'ROP3-B31', 'OOB glyph');
     });
+
+    // S01-V02: cold-boot speaker side. The real boot controller keeps the
+    // first op52 speaker on the left under strict-original (zero-initialised
+    // pdir) and starts it at pdir -1 -> right under patched.
+    assert.equal(await coldSpeakerSide(strict.policy), 0, 'strict-original keeps the cold speaker on the left');
+    assert.equal(await coldSpeakerSide(patched.policy), 1, 'patched ROP3-B31 starts the cold speaker at pdir -1');
+    assertFired(patched, 'ROP3-B31', 'cold speaker side');
+    assertStrictClean(strict, 'ROP3-B31 cold speaker side');
   } finally {
     setActiveRoP3PatchPolicy(null);
   }

@@ -1,8 +1,8 @@
 // Consolidated unit suite (3 source files): tests/unit/rop6/rop6-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { createRoP6AudioController, rop6LinkedUiSounds } from '../../../src/packs/rop6/core/audio.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/core/boot.js';
-import { createRoP6Minigame } from '../../../src/packs/rop6/core/minigames/minigame.js';
+import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
+import { createRoP6Minigame, roP6MinigameSpec } from '../../../src/packs/rop6/core/minigames/minigame.js';
 import { createRoP6ScratchRaster, ROP6_SCRATCH_COMPLETE_AT, ROP6_SCRATCH_ORIGIN, ROP6_SCRATCH_STEP, ROP6_SCRATCH_TILES, roP6ScratchDabAlpha, roP6ScratchDabPoints } from '../../../src/packs/rop6/core/minigames/scratch.js';
 import { createRoP6Net } from '../../../src/packs/rop6/core/net.js';
 import { createRoP6OfflineServer } from '../../../src/packs/rop6/core/offline-server.js';
@@ -20,14 +20,14 @@ import { fanFadeRate, fanSetAction, freshRoP6Fan, stepRoP6FadeChange, stepRoP6Fa
 import { parseRoP6Field, parseRoP6SlmIndex } from '../../../src/packs/rop6/render/field.js';
 import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { roP6SpriteSlots7 } from '../../../src/packs/rop6/render/spritestate.js';
+import { ROP6_KEYPAD_CHAR_IDS, ROP6_MORSE_SET } from '../../../src/packs/rop6/render/inplay-art.js';
 import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
 import { ROP6_BACKLOG_COLOR_OTHER } from '../../../src/packs/rop6/ui/backlog.js';
-import { ROP6_TALENT_MEMBERS, ROP6_TALENT_PAIR, ROP6_TALENT_STATE_SHOW, rop6UiFormElements } from '../../../src/packs/rop6/ui/binder.js';
+import { ROP6_KEYPAD_CELL_JOIN, ROP6_KEYPAD_EXTRA_JOIN, ROP6_TALENT_MEMBERS, ROP6_TALENT_PAIR, ROP6_TALENT_STATE_SHOW, roP6KeypadCellKey, rop6UiFormElements } from '../../../src/packs/rop6/ui/binder.js';
 import { createRoP6CostumeStore, mountRoP6CostumeScreen, ROP6_COS, ROP6_COS_ROLES, ROP6_COSTUME_FORM, roP6CostumeViewProbe, roP6CosUiState } from '../../../src/packs/rop6/ui/costume.js';
 import { placeRoP6ChoiceRows, ROP6_CHOICE_ART, ROP6_SELECT_THREE_FORM, ROP6_SELECT_TWO_FORM, ROP6_TALK_ADVANCE_OFFSET, ROP6_TALK_FORM, roP6ChoiceModel, roP6ChoiceRows, roP6DialogueSurface, roP6HitChoice, roP6TalkAdvanceTarget, roP6TalkLayout, stripRoP6TagBytes } from '../../../src/packs/rop6/ui/dialogue.js';
 import { rop6UiError } from '../../../src/packs/rop6/ui/errors.js';
 import { parseRoP6Forms, rop6FormMapCensus } from '../../../src/packs/rop6/ui/forms.js';
-import { createRoP6KeypadModel, ROP6_KEYPAD_FORM, ROP6_KEYPAD_KEYS, ROP6_KEYPAD_MAX_ANSWER, ROP6_KEYPAD_MODES, ROP6_KEYPAD_MORSE_CELLS, ROP6_KEYPAD_OPS } from '../../../src/packs/rop6/ui/keypad.js';
 import { createRoP6InGameMenu, mountRoP6MenuScreen, mountRoP6OptionScreen, ROP6_INGAME_SUBMENUS, ROP6_INGAMEMENU_ANIM_TICKS, ROP6_INGAMEMENU_CHILD_JOIN, ROP6_INGAMEMENU_CHROME_BLOBS, ROP6_INGAMEMENU_CLOSE, ROP6_INGAMEMENU_CREATE_SITES, ROP6_INGAMEMENU_DEVICE, ROP6_INGAMEMENU_LINKS, ROP6_INGAMEMENU_MODE_SHOW, ROP6_INGAMEMENU_SLOT0_NONE, ROP6_INGAMEMENU_SPRITE_BLOBS, ROP6_INGAMEMENU_STEADY, ROP6_MENU_REACH, roP6InGameMenuCloseApply, roP6InGameMenuOpenMode, roP6InGameMenuRows, roP6MenuReachCensus, roP6SummaryMainMenuGate } from '../../../src/packs/rop6/ui/menus.js';
 import { createRoP6PopupHost, mountRoP6BacklogOverlay, mountRoP6BannerSurface, mountRoP6CommonSurface, mountRoP6EpisodeScreen, mountRoP6EventPopupRoute, mountRoP6ItemPopSurface, mountRoP6MainMenuScreen, mountRoP6NarrSurface, mountRoP6OnlySkipSurface, mountRoP6Screen, mountRoP6SummaryStandalone, mountRoP6TalkCells, openRoP6Seam, ROP6_EP_CLOSE, ROP6_EPI_STATE, ROP6_EPISODE_ENTRY_RECTS, ROP6_EPISODE_FORM, ROP6_EPISODE_GOAL_EPI_AT, ROP6_EPISODE_GOAL_FIRST_SCRIPT_AT, ROP6_EPISODE_GOAL_LABEL_AT, ROP6_EPISODE_GOAL_ORDINAL_AT, ROP6_EPISODE_GOAL_RECORD_SIZE, ROP6_EPISODE_GOAL_SET, ROP6_EPISODE_GOAL_TYPE_AT, ROP6_EPISODE_MENU_STATE, ROP6_EPISODE_RECORD_SIZE, ROP6_EPISODE_SET, ROP6_EPISODESTART_CONTRACT, ROP6_MAINMENU_CONTINUE_CELL, ROP6_MAINMENU_FORM, ROP6_MINIGAME_OP_FORM, ROP6_MISSION_LIST, ROP6_POPUP_ORIGIN_POLICY, ROP6_QTE_KINDS, ROP6_SCRIPT_SURFACE_OPS, ROP6_SEAM_SCREENS, ROP6_TALENT_FINGER_ROUTE, rop6AbsoluteRects, rop6EpCloseHit, roP6EpisodeCompletion, rop6EpisodeEntryHit, roP6EpisodeRowsModel, roP6EpisodeStartApply, roP6EpisodeStartFromRow, rop6FindTapPointFor, rop6MinigameFormForOp, rop6MissionRowRect, rop6MissionScroll, rop6MissionTwinRect, rop6OpenableSeams, roP6QteSurface, rop6ScreenControls, roP6ScreenRateRoute, roP6ScriptSurfaceForOp, rop6ShownIdWord, roP6TalentSurface } from '../../../src/packs/rop6/ui/screens.js';
 import { rop6AdjustFormTree } from '../../../src/packs/rop6/ui/summary.js';
@@ -1547,89 +1547,99 @@ test('P6-AX: the [InGameMenu+0x1dc] child join is settled — mode -> submenu Cr
 });
 
 // ------------------------------------------------------- P6-X keypad digit lane
+// The canonical live lane: roP6MinigameSpec decodes the Create args and
+// createRoP6Minigame owns the engine rule; two intro ticks reach input mode 0.
+function keypadCreateArgs(win = 101, lose = 99) {
+  const args = new Uint8Array(12);
+  const dv = new DataView(args.buffer);
+  dv.setInt16(4, win, true);
+  dv.setInt16(6, lose, true);
+  return args;
+}
+function liveKeypad(op, keyText) {
+  const spec = roP6MinigameSpec(op, keypadCreateArgs(), { keyText });
+  const mg = createRoP6Minigame(spec);
+  mg.state.tick();
+  mg.state.tick();
+  return { spec, mg, state: mg.state };
+}
+
 test('the keypad key->digit join is settled: 12 engine keys -> chars, 1..6 answer guard, append/back rules byte-faithful', () => {
-  assert.equal(ROP6_KEYPAD_FORM, 11);
-  assert.equal(ROP6_KEYPAD_KEYS.map((k) => k.char).join(''), '0123456789*#', '[this+0x174+key] table @0x1a91b6/@0x1a9252-0x1a9290');
-  assert.deepEqual(ROP6_KEYPAD_KEYS.map((k) => k.key), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  // the engine __Init guard (len-1)<=5 refuses a 7-digit answer the same way
-  // its bhi leg @0x1a9790 does.
-  assert.equal(ROP6_KEYPAD_MAX_ANSWER, 6);
-  const bad = createRoP6KeypadModel({ answer: '1234567' });
-  assert.equal(bad.ok, false);
-  assert.equal(bad.refusal, 'rop6-ui-keypad-answer-length');
-  const empty = createRoP6KeypadModel({ answer: '' });
-  assert.equal(empty.refusal, 'rop6-ui-keypad-answer-length', 'len 0 fails the guard too: subs #1 -> 0xffffffff, UNSIGNED bhi @0x1a96de');
-  const kp = createRoP6KeypadModel({ answer: '12ab' });
-  assert.equal(kp.ok, true);
-  assert.equal(kp.answerLength, 4);
-  // press rules: only release-inside appends; key>11 is refused like @0x1a9370
-  assert.equal(kp.pressKey(12).accepted, false, 'key > 0xb handled with no input @0x1a9370');
-  assert.equal(kp.pressKey(1).accepted, true);
-  kp.pressKey(2);
-  kp.pressKey(10); // '*'
-  kp.pressKey(11); // '#'
-  assert.equal(kp.entered(), '12*#');
-  assert.equal(kp.count, 4);
-  const overflow = kp.pressKey(5);
+  assert.equal(rop6MinigameFormForOp(228), 11);
+  assert.equal(ROP6_MINIGAME_OP_FORM[228], 11);
+  assert.equal(ROP6_KEYPAD_CHAR_IDS, '0123456789*#', 'KEYPAD_CHARS (minigame.js) + the ctor table @0x1a91b6/@0x1a9252-0x1a9290');
+  assert.deepEqual(ROP6_KEYPAD_CELL_JOIN.map((k) => k.char), [...ROP6_KEYPAD_CHAR_IDS]);
+  assert.deepEqual(ROP6_KEYPAD_CELL_JOIN.map((k) => k.key), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  // the engine __Init guard (len-1)<=5 refuses a 7-digit answer; the spec drops
+  // the key with the SetDead(1) reason @0x1ff622-@0x1ff626.
+  const bad = createRoP6Minigame(roP6MinigameSpec(228, keypadCreateArgs(), { keyText: '1234567' }));
+  assert.match(bad.state.refused, /key len 7.*SetDead/);
+  const empty = createRoP6Minigame(roP6MinigameSpec(228, keypadCreateArgs(), { keyText: '' }));
+  assert.match(empty.state.refused, /keypad key unresolved|key len 0/, 'len 0 fails the guard too: subs #1 -> 0xffffffff, UNSIGNED bhi');
+  assert.equal(roP6MinigameSpec(228, keypadCreateArgs(), { keyText: '123456' }).keyTextWhy, undefined, '6 digits is the maximum accepted');
+  const { state: kp } = liveKeypad(228, '12ab');
+  assert.equal(kp.key, '12ab');
+  assert.equal(kp.mode, 0, 'two intro ticks leave T input mode 0');
+  // press rules: key>11 refused like @0x1a9370; only digits append
+  assert.equal(kp.digit(12).accepted, false, 'key > 0xb handled with no input @0x1a9370');
+  assert.equal(kp.digit(1).accepted, true);
+  kp.digit(2);
+  kp.digit(10); // '*'
+  kp.digit(11); // '#'
+  assert.equal(kp.read().input.join(''), '12*#');
+  assert.equal(kp.read().inputLen, 4, '[this+0x1e0] count');
+  const overflow = kp.digit(5);
   assert.equal(overflow.accepted, false, 'full pad: PlayUISoundFx, nothing written @0x1a93c0');
-  assert.equal(kp.entered(), '12*#', 'a rejected press changes nothing');
+  assert.equal(kp.read().input.join(''), '12*#', 'a rejected press changes nothing');
   // back pops @0x1a9418-0x1a9486
-  const back = kp.back();
-  assert.equal(back.at, 3);
-  assert.equal(kp.entered(), '12*');
-  while (kp.count > 0) kp.back();
-  assert.equal(kp.back().popped, null, 'empty back is the engine no-op @0x1a9462');
-  // enter is a NAMED refusal, never a computed verdict (P6-R owns the rule)
+  assert.equal(kp.back().accepted, true);
+  assert.equal(kp.read().input.join(''), '12*');
+  while (kp.read().inputLen > 0) kp.back();
+  assert.equal(kp.back().accepted, false, 'empty back is the engine no-op @0x1a9462');
+  // ENTER runs the canonical byte compare: a mismatch LOSES @0x1ff216.
   const e = kp.enter();
-  assert.equal(e.refusal, 'rop6-ui-keypad-verdict-unresolved');
-  assert.equal(e.cite.includes('0x1a964a'), true);
-  // P6-AD: the cell join is SETTLED (was rop6-ui-keypad-cell-key-unresolved).
-  assert.equal(kp.cellJoin.settled, true);
-  assert.ok(kp.cellJoin.cite.includes('0x1a8dcc') && kp.cellJoin.cite.includes('0x93d8e0'), 'the join cites the key store + fn slot');
-  // pressCell reaches the digit lane THROUGH the join (name -> engine key):
-  const pc = kp.pressCell('m_pnlTouch_Key0');
+  assert.equal(e.judged, true);
+  assert.equal(e.won, false, 'byte-exact full compare (@0x1ff1d8-@0x1ff1e8) is the rule');
+  // the cell join: name -> engine key -> the same digit lane.
+  assert.equal(roP6KeypadCellKey('m_pnlTouch_Key0').key, 0);
+  assert.equal(roP6KeypadCellKey('m_pnlTouch_KeyStar').char, '*');
+  assert.equal(roP6KeypadCellKey('not-a-cell'), null, 'unknown names are a miss, never a guess');
+  assert.deepEqual(ROP6_KEYPAD_EXTRA_JOIN.map((r) => [r.name, r.action]), [['m_pnlTouch_KeyBack', 'back'], ['m_pnlTouch_KeyEnter', 'enter'], ['m_sgCancelBtn', 'cancel']]);
+  const { state: kp2 } = liveKeypad(228, '1234');
+  const pc = kp2.digit(roP6KeypadCellKey('m_pnlTouch_Key0').key);
   assert.equal(pc.accepted, true, 'Key0 joins to engine key 0 (@0x1a8e28 bind, [control+0x30]=0)');
-  assert.equal(pc.char, '0');
-  assert.equal(kp.entered(), '0');
-  assert.equal(kp.pressCell('not-a-cell').refusal, 'rop6-ui-keypad-cell-unknown', 'unknown names are a named miss, never a guess');
-  kp.back();
-  const named = kp.pressNamedCell('m_pnlTouch_KeyStar');
-  assert.equal(named.char, '*', 'Star joins to key 10 -> * (@0x1a8e1e/@0x1a9288)');
-  kp.back();
-  const eb = kp.pressNamedCell('m_pnlTouch_KeyBack');
-  assert.equal(eb.popped, null, 'the named Back cell runs the engine no-op on an empty pad');
-  const ee = kp.pressNamedCell('m_pnlTouch_KeyEnter');
-  assert.equal(ee.refusal, 'rop6-ui-keypad-verdict-unresolved', 'the named Enter cell still refuses its verdict');
+  assert.equal(kp2.read().input.join(''), '0', 'the joined char is the ctor table entry');
+  assert.equal(kp2.back().accepted, true);
+  const ee = kp2.enter();
+  assert.equal(ee.judged, true, 'the named Enter cell still runs the canonical compare');
+  assert.equal(ee.won, false, 'an empty pad cannot match a 4-digit key');
 });
 
 test('PG6-29 keypad Type-2 and Morse modes enforce per-mode length caps and skin metadata', () => {
-  assert.deepEqual({ ...ROP6_KEYPAD_OPS }, { type1: 228, type2: 229, morse: 230 });
-  assert.equal(ROP6_KEYPAD_MODES.type2.enforceLengthCap, false);
-  assert.equal(ROP6_KEYPAD_MODES.morse.morseSkin, true);
-  assert.equal(ROP6_KEYPAD_MORSE_CELLS.length, 12);
-  assert.equal(ROP6_KEYPAD_MORSE_CELLS[0].spriteCell, 'm_sprKeyPush_Morse_0');
-  const longType2 = createRoP6KeypadModel({ answer: '82871061101', mode: 'type2' });
-  assert.equal(longType2.ok, true, 'Type-2 bypasses the 1..6 length cap (@T 0x1ff7d0)');
-  assert.equal(longType2.op, 229);
-  assert.equal(longType2.lengthCapped, false);
-  assert.equal(longType2.answerLength, 11);
-  for (const ch of '82871061101') assert.equal(longType2.pressKey(ch === '*' ? 10 : ch === '#' ? 11 : Number(ch)).accepted, true);
-  assert.equal(longType2.entered(), '82871061101');
-  const morseBad = createRoP6KeypadModel({ answer: '1234567', mode: 'morse' });
-  assert.equal(morseBad.ok, false);
-  assert.equal(morseBad.refusal, 'rop6-ui-keypad-answer-length', 'Morse keeps the 1..6 cap');
-  const morseOk = createRoP6KeypadModel({ answer: '1358', mode: 'morse' });
-  assert.equal(morseOk.ok, true);
-  assert.equal(morseOk.op, 230);
-  assert.equal(morseOk.morseSkin, true);
-  assert.equal(morseOk.skinSet, 877);
-  assert.throws(() => createRoP6KeypadModel({ answer: '1234', mode: 'bad' }), (e) => e.code === 'rop6-ui-keypad-mode');
+  assert.deepEqual([228, 229, 230].map((op) => ROP6_MINIGAME_OP_FORM[op]), [11, 11, 11]);
+  const type2Spec = roP6MinigameSpec(229, keypadCreateArgs(), { keyText: '82871061101' });
+  assert.equal(type2Spec.variant, 'type2');
+  assert.equal(type2Spec.keyTextWhy, undefined, 'Type-2 bypasses the 1..6 length cap (@T 0x1ff7d0)');
+  const { state: longType2 } = liveKeypad(229, '82871061101');
+  assert.equal(longType2.variant, 'type2');
+  assert.equal(longType2.key.length, 11);
+  for (const ch of '82871061101') assert.equal(longType2.digit(ch === '*' ? 10 : ch === '#' ? 11 : Number(ch)).accepted, true);
+  assert.equal(longType2.read().input.join(''), '82871061101');
+  const morseSpec = roP6MinigameSpec(230, keypadCreateArgs(), { keyText: '1234567' });
+  assert.match(morseSpec.keyTextWhy, /key len 7/);
+  const morseBad = createRoP6Minigame(morseSpec);
+  assert.match(morseBad.state.refused, /SetDead/);
+  const { state: morseOk } = liveKeypad(230, '1358');
+  assert.equal(morseOk.variant, 'morse');
+  assert.equal(morseOk.keypadBool, true, 'T230 bool=TRUE selects the Morse skin @0x1ff604');
+  assert.equal(ROP6_MORSE_SET, 877, 'SetSprite(877,0) @0x1ff7a0');
+  assert.equal(morseOk.read().key, '1358');
 });
 
-test('the keypad form (real blob) mounts with 15 shown cells and the digit model runs under a real tap', () => {
+test('the keypad form (real blob) mounts with 15 shown cells and the canonical model consumes the joined digit', () => {
   const screen = mountRoP6Screen(byId(11));
   assert.equal(screen.controls.length, 15);
-  const kp = createRoP6KeypadModel({ answer: '1234' });
+  const { state: kp } = liveKeypad(228, '1234');
   // walk to the first cell the REAL hit-test resolves at its own rect
   let tap = null;
   for (const c of screen.controls) {
@@ -1639,16 +1649,20 @@ test('the keypad form (real blob) mounts with 15 shown cells and the digit model
     if (tap.activated) break;
   }
   assert.ok(tap && tap.activated, 'the pad activates a cell under a real press+release');
-  // P6-AD: the cell -> key join means a RESOLVED cell name reaches the model.
+  // the cell -> key join means a RESOLVED cell name reaches the canonical model.
   const els = rop6UiFormElements(blobs[10], UIINFO, byId(11));
   const byOff = new Map(els.map((e) => [e.offset, e.name]));
   const hitName = byOff.get(tap.hit) ?? null;
-  if (hitName !== null) {
-    const m = kp.pressNamedCell(hitName);
-    assert.ok(m.accepted === true || m.popped !== undefined || m.refusal === 'rop6-ui-keypad-verdict-unresolved' || m.attempted === false, 'joined cells reach a digit-lane rule');
+  const cell = hitName === null ? null : roP6KeypadCellKey(hitName);
+  if (cell !== null) {
+    assert.equal(kp.digit(cell.key).accepted, true, `${hitName} reaches the digit lane through the join`);
+    assert.equal(kp.read().input[0], cell.char);
+  } else {
+    assert.ok(hitName !== null, 'the hit offset maps to a named form element');
   }
-  const m3 = kp.pressKey(3);
+  const m3 = kp.digit(3);
   assert.equal(m3.accepted, true);
+  assert.equal(kp.read().input.at(-1), '3');
 });
 
 // -------------------------------------------------------------- composability
@@ -2837,17 +2851,26 @@ test('P6-AX round 10: structless entries fall back to the selected row; the [0x2
 });
 
 test('P6-AX §15: the backlog mount — ONE app call site; real session lines in, two audio verbs + talk resume out', () => {
-  // (1) THE STRUCTURAL PIN: mountRoP6BacklogOverlay has exactly ONE live call
-  // site in src/packs/rop6/index.js (AV3b: zero before §15), inside the [p6-AX] hunk.
-  const appLines = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8').split('\n');
+  // (1) THE STRUCTURAL PIN: mountRoP6BacklogOverlay has ZERO live call sites in
+  // src/packs/rop6/index.js (the entrypoint only forwards) and exactly ONE live
+  // call site in src/packs/rop6/host/overlays.js, inside the [p6-AX] hunk.
+  const indexLines = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8').split('\n');
+  const liveIndex = [];
+  indexLines.forEach((ln, i) => {
+    const t = ln.trim();
+    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('import ')) return;
+    if (/mountRoP6BacklogOverlay\s*\(/.test(ln)) liveIndex.push(i + 1);
+  });
+  assert.deepEqual(liveIndex.length, 0, 'zero live mount call sites remain in the entrypoint');
+  const overlaysLines = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'overlays.js'), 'utf8').split('\n');
   const live = [];
-  appLines.forEach((ln, i) => {
+  overlaysLines.forEach((ln, i) => {
     const t = ln.trim();
     if (t.startsWith('//') || t.startsWith('*') || t.startsWith('import ')) return;
     if (/mountRoP6BacklogOverlay\s*\(/.test(ln)) live.push(i + 1);
   });
   assert.deepEqual(live.length, 1, 'exactly ONE live mount call site');
-  assert.ok(appLines.slice(Math.max(0, live[0] - 45), live[0]).join('\n').includes('[p6-AX step 15]'), 'the call site lives in the [p6-AX] hunk');
+  assert.ok(overlaysLines.slice(Math.max(0, live[0] - 45), live[0]).join('\n').includes('[p6-AX step 15]'), 'the call site lives in the [p6-AX] hunk');
 
   // (2) OPEN FROM THE TALK CELL with the loop's REAL backlog: drive block
   // 2009 to its SECOND text wait (motion-only; text waits stay parked).
@@ -3232,7 +3255,7 @@ test('P6-C26: the router honours the saved createArg (mode-0 gate + the Option [
   const bar = /^m_sg(DefaultBtn|DefaultBtn_Center|MainMenuBtn)$/;
   const states = (o) => Object.fromEntries(o.paint({ mode: 'ingame' })
     .filter((op) => op.t === 'sprite-state' && bar.test(op.name)).map((op) => [op.name, [op.visible, op.state]]));
-  const boxes = (o) => o.paint({ mode: 'ingame' })
+  const boxes = (o) => o.paint({ mode: 'ingame', debugMarkers: true })
     .filter((op) => op.t === 'marker' && /^(defaultBtn|defaultCenter|mainMenu)-touch-box/.test(op.cite)).map((op) => op.cite.split('-touch-box')[0]);
   assert.deepEqual(states(opt(0)), { m_sgDefaultBtn: [true, 1], m_sgDefaultBtn_Center: [false, 0], m_sgMainMenuBtn: [true, 1] });
   assert.deepEqual(boxes(opt(0)), ['defaultBtn', 'mainMenu']);

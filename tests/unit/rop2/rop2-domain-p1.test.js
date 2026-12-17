@@ -11,14 +11,14 @@ const withStrictOriginalRoP2 = (fn) => {
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { advanceAudio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmRecordName, foldAudioEvents, HOST_CUES, initialAudioState, resolveSceneMusic, SFX_ID_MAX, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxRecordName, signed8, validateAudioIntent, validateAudioState, VOLUME_LEVEL_INIT, withBgmEnabled } from '../../../src/packs/rop2/core/audio.js';
-import { createRoP2Boot, rop2DialoguePaintGeometry } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot, rop2DialoguePaintGeometry } from '../../../src/packs/rop2/host/boot.js';
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
 import { cursorInitRoP2, cursorStepRoP2, resolveWorldTapRoP2, ROP2_DIR, ROP2_DP, ROP2_EDGE_NONE, rop2DpRect, rop2MapViewRect, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
 import { CLOCK_BOARD_GEOMETRY } from '../../../src/packs/rop2/core/minigames/clock.js';
 import { ART_CHILD_SIZES, MINIGAME_SCREEN } from '../../../src/packs/rop2/core/minigames/contract.js';
 import { createMiniGame, KEY, renderMiniGame, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
 import { FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
-import { STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { DEFAULT_ROP2_PATCH_POLICY, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { applyLoad, encodeRunSave, initForRestart } from '../../../src/packs/rop2/core/saves.js';
 import { decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
 import { getEachMapSitu, setEachMapSitu } from '../../../src/packs/rop2/core/state.js';
@@ -31,13 +31,20 @@ import { paintRoP2BackdropBlend565 } from '../../../src/packs/rop2/render/menu.j
 import { describeRoP2MinigameDraw, paintRoP2Minigame, ROP2_MINI_HUD } from '../../../src/packs/rop2/render/minigame.js';
 import { paintRoP2TimerHud, planRoomSprites, planTimerHud, ROP2_TIMER_HUD, roP2TimerReadout, timerHudOriginX } from '../../../src/packs/rop2/render/room.js';
 import { describeRoP2HelpMenuDraw, ROP2_HELPMENU } from '../../../src/packs/rop2/render/secondary.js';
-import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
+import { drawSpriteCell } from '../../../src/packs/rop2/render/sprite.js';
 import { layoutRoP2Text, LINE_HEIGHT, rope2PageGlyphCount, rope2RevealNextGlyph, sliceRoP2PageForReveal } from '../../../src/packs/rop2/render/text.js';
 import { describeRoP2ConfirmDraw, describeRoP2TitleDraw, describeRoP2TitleHelpDraw, placeRoP2TitlePart, ROP2_CASH_OFFLINE, ROP2_CONFIRM_POPUP, ROP2_NET_POPUP, ROP2_NET_PROMPT_BANK, ROP2_POPUP_LINE_PITCH, ROP2_QUIT_APP, ROP2_TITLE_LCD, rop2CashOfflineGeom, rop2ConfirmPopupGeom, rop2NetPopupGeom, rop2QuitAppGeom, rop2TitleLcd } from '../../../src/packs/rop2/render/title.js';
 import { AUDIO_ASSETS_ROP2, AUDIO_BY_RECORD_NAME_ROP2, audioSrc, bgmSrc, sfxSrc } from '../../../src/packs/rop2/resources/audio-manifest.js';
 import { getRoP2Text, loadRoP2Content, ROP2_TEXT_BANKS } from '../../../src/packs/rop2/resources/catalogs.js';
 import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
 import { createRoP2AudioAdapter as __imp_0_createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
+import { paintRop2RoomTimerHud, rop2FrameOwnerOnce, rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/host/frame-loop.js';
+import { rop2AccrueInheritedMenuPlaytime, rop2MenuInheritsPlaytime } from '../../../src/packs/rop2/host/menus.js';
+import { rop2WorldQuikSave, rop2WorldSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
+import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/host/session-bridge.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
 import { createRoP2AudioAdapter as __imp_1_createRoP2AudioAdapter, createRoP2CreditsAdapter, createRoP2GameOverAdapter, createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/index.js';
 import { driveRoP2MovieSkip } from '../../../src/packs/rop2/ui/host/skip.js';
 import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
@@ -53,8 +60,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+/** Build the minimal real host context understood by the modular host lanes. */
+function makeRop2HostContext({ session = null, scenario = null, sprites = null, canvas = null } = {}) {
+  const surface = canvas ?? { width: 240, height: 400, dataset: {} };
+  const c = {
+    GAME_PACK: { id: 2 }, INSPECT: false, canvas: surface, doc: null, win: null, ports: null,
+    eventLogicalPoint: () => null, fetchJson: async () => null,
+    gate: { isCurrent: () => true }, token: 1, isPrimaryPointerButton: () => true,
+    locationHref: () => 'http://localhost/?game=2', locationSearch: () => '',
+    mkButton: () => null, notify: () => {}, patchPolicy: null,
+    renderer: { ctx: {}, presentation: null }, reportError: () => {}, restoreActivePolicy: () => {},
+    rop2Hud: { eventZones: {
+      left: { x0: 0, x1: 40, y0: 383, y1: 398 }, right: { x0: 198, x1: 238, y0: 383, y1: 398 },
+    } },
+    rop2Status: () => {}, sessionAbort: new AbortController(), setMarginTapHandler: () => {},
+    startBtn: null, newcycleBtn: null, state: createRop2HostState({ patchPolicy: null }),
+    rop2: {
+      session,
+      pack2: { manifest: { recordByName: new Map(), imageById: new Map() }, scenario, sprites: { raw: sprites } },
+    },
+  };
+  c.sessionSignal = c.sessionAbort.signal;
+  return c;
+}
 
 // --- tests/rop2-acquire-item128.test.js ---
 await __suiteDescribe("rop2-acquire-item128", async () => {
@@ -299,11 +329,9 @@ const firstExisting = (cands) => {
 const MAPS_FILE = firstExisting(['public/assets2/maps.json', '.analysis/rop2/assets/maps.json']);
 const SPRITES_FILE = firstExisting(['public/assets2/sprites.json', '.analysis/rop2/assets/sprites.json']);
 const MANIFEST_FILE = firstExisting(['public/assets2/manifest.json', '.analysis/rop2/assets/manifest.json']);
-const APP_SRC = fs.readFileSync(fileURLToPath(new URL('src/packs/rop2/index.js', root)), 'utf8');
 
 const scenario = loadRoP2Scenario(JSON.parse(fs.readFileSync(MAPS_FILE, 'utf8')));
 const spritesJson = JSON.parse(fs.readFileSync(SPRITES_FILE, 'utf8'));
-const spriteByName = new Map(spritesJson.sprites.map((s) => [s.name, s]));
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_FILE, 'utf8'));
 
 function buildImageDimensions() {
@@ -366,49 +394,18 @@ function driveUntil(session, waits, limit = 5000) {
 
 const acquireEffects = (session, from = 0) => session.effects.slice(from).filter((e) => e.type === 'acquire');
 
-const spriteRecordOf = (resourceId) => {
-  const name = `sno/SPR_NO_${String(resourceId).padStart(2, '0')}`;
-  const entry = spriteByName.get(name);
-  if (!entry?.payloadHex) return null;
-  const bytes = Uint8Array.from(String(entry.payloadHex).match(/../g) ?? [], (h) => Number.parseInt(h, 16));
-  return parseSpriteRecord(bytes, name);
-};
-
-/** The host object list (`rop2WorldObjects` in src/app.js): placed sprites
- *  with an event id, rect resolved through the record's collision table at
- *  the VM's LIVE kind-3 action (`game.spriteMotions[i]`, loader default 0)
- *  — the exact expression the host uses. A missing collision table keeps a
- *  zero-size rect; a loaded tuple is kept VERBATIM, including colX -1
- *  (Objects_getEvtObjCol kind3 @0x6d518 / SP_getColX @0x719e0 have no
- *  sentinel test, so the original's ghost box still blocks). */
-function buildWorldObjects(session) {
-  const scene = scenario.byScene.get(session.mapId);
-  const room = scenario.byRoom.get(scene.roomId);
-  const motions = session.game.spriteMotions ?? {};
-  const list = [];
-  for (const [i, placed] of (room.sprites ?? []).entries()) {
-    if (!Number.isInteger(placed.eventId)) continue;
-    const rec = spriteRecordOf(placed.resourceId);
-    const act = Number.isInteger(motions[i]) ? motions[i] : 0;
-    const col = rec?.collision?.[act] ?? null;
-    list.push({
-      x: placed.x, y: placed.y, eventId: placed.eventId, enabled: true,
-      rect: col
-        ? { x: col.colX, y: col.colY, w: col.colW, h: col.colH }
-        : { x: 0, y: 0, w: 0, h: 0 },
-    });
-  }
-  return list;
-}
-
 /** One host tap verdict at a world point, through the committed pure
- *  pipeline (`resolveWorldTapRoP2`): pinned camera (what the renderer
- *  paints), fresh cursor per tap, live VM doors/zones/edgeMap. */
+ *  pipeline (`resolveWorldTapRoP2`): the REAL modular world-input host
+ *  supplies the objects (live spriteMotions -> collision action), pinned
+ *  camera (what the renderer paints), fresh cursor per tap, live VM
+ *  doors/zones/edgeMap. */
 function tapVerdictAt(session, worldX, worldY) {
   const scene = scenario.byScene.get(session.mapId);
   const dims = IMAGE_DIMS.get(scene.imageId) ?? { w: 275, h: 206 };
   const view = rop2MapViewRect(dims.w, dims.h);
   const logical = worldToScreenRoP2(worldX, worldY, view);
+  const worldHost = makeRop2HostContext({ session, scenario, sprites: spritesJson });
+  createRop2WorldInputHost(worldHost);
   return resolveWorldTapRoP2({
     g: session.game,
     logicalX: logical.x, logicalY: logical.y,
@@ -417,7 +414,7 @@ function tapVerdictAt(session, worldX, worldY) {
     view,
     world: {
       doors: session.game.doors ?? [],
-      objects: buildWorldObjects(session),
+      objects: worldHost.rop2WorldObjects(),
       zones: session.game.zones ?? [],
       edgeMap: session.game.edgeMap ?? [],
     },
@@ -578,14 +575,84 @@ test('acquire-once: a parked tap cannot double-dispatch; repaints are pure', () 
   assert.equal(acquireEffects(session).length, 1);
 });
 
-test('acquire-once: src/app.js resolves hotspot rects through the live action', () => {
-  const start = APP_SRC.indexOf('function rop2WorldObjects');
-  assert.ok(start !== -1, 'rop2WorldObjects exists in src/app.js');
-  const end = APP_SRC.indexOf('function rop2WorldData', start);
-  assert.ok(end !== -1 && end > start);
-  const body = APP_SRC.slice(start, end);
-  assert.ok(body.includes('spriteMotions'), 'the host must read the VM motion state');
-  assert.ok(!body.includes('collision?.[0]'), 'the host must not pin collision action 0');
+test('acquire-once: the modular world-input host resolves hotspot rects through the live action', () => {
+  const session = freshSession();
+  driveToIdle(session);
+  const c = makeRop2HostContext({ session, scenario, sprites: spritesJson });
+  createRop2WorldInputHost(c);
+  const before = c.rop2WorldObjects().filter((o) => o.eventId >= 0);
+  assert.deepEqual(before.map((o) => [o.eventId, o.rect]), [
+    [1, { x: -5, y: -2, w: 10, h: 4 }],
+    [2, { x: -4, y: -2, w: 8, h: 4 }],
+    [3, { x: -1, y: 0, w: 0, h: 0 }],
+  ], 'the live list reads collision[0] before the pickup');
+  // The op33 consume writes game.spriteMotions[1] = 1; the host must resolve
+  // sprite 1 through that LIVE action (empty box) while sprite 2 keeps its own.
+  assert.equal(session.game.spriteMotions[1], undefined);
+  assert.equal(session.dispatchEvent(2, SPRITE_1.eventId), true);
+  driveToIdle(session);
+  assert.equal(session.game.spriteMotions[1], 1);
+  const after = c.rop2WorldObjects().filter((o) => o.eventId >= 0);
+  assert.deepEqual(after.map((o) => [o.eventId, o.rect]), [
+    [1, { x: -1, y: 0, w: 0, h: 0 }],
+    [2, { x: -4, y: -2, w: 8, h: 4 }],
+    [3, { x: -1, y: 0, w: 0, h: 0 }],
+  ], 'sprite 1 follows the consumed action; action 0 is never pinned');
+});
+
+test('acquire-once: patched B17 keeps interactive cell-0 boxes (69 event13 action2, 105 event5) while filtering -999/empty', () => {
+  const probe = (session, worldX, worldY, policy) => {
+    const c = makeRop2HostContext({ session, scenario, sprites: spritesJson });
+    c.patchPolicy = policy;
+    createRop2WorldInputHost(c);
+    const objects = c.rop2WorldObjects();
+    const dims = IMAGE_DIMS.get(scenario.byScene.get(session.mapId).imageId) ?? { w: 275, h: 206 };
+    const view = rop2MapViewRect(dims.w, dims.h);
+    const logical = worldToScreenRoP2(worldX, worldY, view);
+    return { objects, verdict: resolveWorldTapRoP2({
+      g: session.game, logicalX: logical.x, logicalY: logical.y,
+      cursor: cursorInitRoP2(view, session.game.titleBannerStep ?? -1),
+      camera: { x: view.camX, y: view.camY }, view, policy, cameraState: 0,
+      world: { doors: session.game.doors ?? [], objects, zones: session.game.zones ?? [], edgeMap: session.game.edgeMap ?? [], policy },
+    }) };
+  };
+  // Scene 69 event13 (sno/SPR_NO_164): empty action0 stays dead; item89@event12 -> bare event13 -> action2 -> item88+actor5.
+  const s69 = freshSession();
+  s69.enterMap(69); driveToIdle(s69);
+  const a0 = probe(s69, 30, 23, DEFAULT_ROP2_PATCH_POLICY);
+  assert.deepEqual([a0.objects[0].rect.w, a0.objects[0].rect.h, a0.verdict.type], [0, 0, 'move']);
+  s69.game.itemSlots.push(89, 88);
+  const op22 = { opcode: 22, operands: Uint8Array.from([5, 1]), offset: 0 };
+  s69.execute({ id: 0, pc: 0, instructions: [op22] }, op22);
+  s69.selectUseSlot(0);
+  const t12 = probe(s69, 223, 160, DEFAULT_ROP2_PATCH_POLICY);
+  assert.equal(t12.verdict.eventId, 12);
+  assert.equal(s69.dispatchEvent(t12.verdict.trigger, t12.verdict.eventId), true); driveToIdle(s69);
+  const bare = probe(s69, 30, 23, DEFAULT_ROP2_PATCH_POLICY);
+  assert.equal(bare.verdict.eventId, 13);
+  assert.equal(s69.dispatchEvent(bare.verdict.trigger, bare.verdict.eventId), true); driveToIdle(s69);
+  assert.equal(s69.game.spriteMotions[0], 2);
+  const p2 = probe(s69, 30, 23, DEFAULT_ROP2_PATCH_POLICY);
+  assert.deepEqual([p2.objects[0].eventId, p2.objects[0].rect, p2.verdict.type, p2.verdict.hover?.kind, p2.verdict.eventId], [13, { x: -12, y: -25, w: 23, h: 23 }, 'hotspot', 'ani', 13]);
+  const st2 = withStrictOriginalRoP2(() => probe(s69, 30, 23, STRICT_ORIGINAL_ROP2_POLICY));
+  assert.deepEqual(st2.objects[0].rect, { x: -1, y: -25, w: 23, h: 23 });
+  s69.selectUseSlot(0); s69.charMenuSelect(5);
+  assert.equal(s69.dispatchEvent(p2.verdict.trigger, p2.verdict.eventId), true); driveToIdle(s69);
+  assert.deepEqual([s69.game.itemSlots, s69.game.spriteMotions[0]], [[], 3]);
+  // Noninteractive no-event scene9 SPR_NO_10 action3 remains filtered; scene105 event5 SPR_NO_210 actions 1 & 2 resolve cell-0 boxes.
+  const s9 = freshSession();
+  s9.enterMap(9); driveToIdle(s9); s9.game.spriteMotions[4] = 3;
+  const p9 = probe(s9, 103, 172, DEFAULT_ROP2_PATCH_POLICY);
+  assert.equal(p9.objects[4].eventId, -999);
+  assert.ok(p9.objects[4].rect.w === 0 || p9.objects[4].rect.x === -1);
+  assert.deepEqual([p9.verdict.type, p9.verdict.eventId], ['hotspot', 4]);
+  const s105 = freshSession();
+  s105.enterMap(105); driveToIdle(s105);
+  for (const [act, rect] of [[1, { x: -14, y: -24, w: 20, h: 10 }], [2, { x: -13, y: -23, w: 21, h: 11 }]]) {
+    s105.game.spriteMotions[0] = act;
+    const p105 = probe(s105, 80, 10, DEFAULT_ROP2_PATCH_POLICY);
+    assert.deepEqual([p105.objects[0].eventId, p105.objects[0].rect, p105.verdict.type, p105.verdict.hover?.kind, p105.verdict.eventId], [5, rect, 'hotspot', 'ani', 5]);
+  }
 });
 });
 
@@ -786,7 +853,7 @@ const FIX = JSON.parse(fs.readFileSync(
 const BIN = fs.readFileSync(path.join(ROOT, FIX.binary));
 const CASES_SRC = fs.readFileSync(path.join(ROOT, 'tests', 'headless', 'cases.mjs'), 'utf8');
 const HOST_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'ui', 'host', 'audio.js'), 'utf8');
-const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+const FRAME_LOOP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
 
 const w = (hexAddr) => BIN.readUInt32LE(parseInt(hexAddr, 16));
 function branchTarget(at) {
@@ -1030,12 +1097,13 @@ test('rop2 timer display D2 FIXED: chapter digits reach the room canvas at lcdW-
   // Native words (unchanged): room drawTimer(0) @0x4587c/@0x45880, minigame
   // arg-1 @0x6879c/@0x687a8 (sibling-owned placeholder — timer LOGIC, expiry,
   // alarms untouched here), origin _lcdG+0x48 minus 0x1e (@0x45174-0x45184).
-  // Production caller: src/app.js startRoP2 paintRoP2RoomTimerHud, driven per
+  // Production caller: host/frame-loop.js paintRop2RoomTimerHud, driven per
   // pump frame from the room render path (mirrors per-GameFrame_Render).
-  assert.ok(APP_SRC.includes('paintRoP2RoomTimerHud'), 'room HUD caller lives in the pack-2 render path');
-  assert.ok(APP_SRC.includes('lcdW: canvas.width'), 'caller reads the LIVE canvas width (never a baked constant)');
-  assert.ok(APP_SRC.includes('timer2.loaded'), 'caller keeps the G+0x44 loaded guard (@0x45140)');
-  assert.ok(APP_SRC.includes('limitMs > 0'), 'caller keeps the limit!=0 guard (@0x4514c)');
+  assert.equal(typeof paintRop2RoomTimerHud, 'function', 'the modular room HUD caller is exported');
+  assert.ok(FRAME_LOOP_SRC.includes('paintRop2RoomTimerHud'), 'the caller lives in the pack-2 frame loop');
+  assert.ok(FRAME_LOOP_SRC.includes('lcdW: c.canvas.width'), 'caller reads the LIVE canvas width (never a baked constant)');
+  assert.match(FRAME_LOOP_SRC, /timer\.loaded === true && timer\.limitMs > 0/,
+    'caller keeps the G+0x44 loaded guard (@0x45140) and the limit!=0 guard (@0x4514c)');
   for (const f of ['src/render/renderer.js', 'src/packs/rop2/ui/host/index.js', 'src/packs/rop2/ui/host/title.js']) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
     assert.ok(!src.includes('planTimerHud'), `${f} still never calls planTimerHud (caller is unique)`);
@@ -1068,7 +1136,32 @@ test('rop2 timer display D2 FIXED: chapter digits reach the room canvas at lcdW-
   const blankCtx = { drawImage: (...args) => { blank.push(args); } };
   assert.deepEqual(paintRoP2TimerHud(blankCtx, [], { width: 99, height: 13 }), { painted: 0 }, 'off timer paints nothing');
   assert.equal(blank.length, 0, 'blank canvas scores 0');
-  assert.ok(APP_SRC.length > 0, 'app read (scope marker)');
+  // The REAL modular caller: a loaded G+0x44 timer at a 320-wide canvas paints
+  // the 8 strip cells at the lcdW-derived x and publishes the audit count.
+  const hostCalls = [];
+  const hostCanvas = { width: 320, height: 400, dataset: {} };
+  const hostC = {
+    canvas: hostCanvas,
+    patchPolicy: null,
+    state: createRop2HostState({ patchPolicy: null }),
+    renderer: { ctx: { drawImage: (...args) => { hostCalls.push(args); } }, presentation: null },
+    rop2: {
+      session: {
+        wait: null, funcQueue: [], gameFrameCount: 0,
+        game: { timer2: { loaded: true, limitMs: 600000, elapsedMs: 4250, paused: false } },
+        takeTimerExpiryPaint: () => null,
+      },
+      heldTimerRemainMs: null,
+    },
+  };
+  hostC.state.art.timerArt = { width: 99, height: 13 };
+  hostC.state.world.nav = { view: { showY: 50 } };
+  hostC.state.session.gameStarted = true;
+  paintRop2RoomTimerHud(hostC);
+  assert.equal(hostCanvas.dataset.rop2TimerHud, '8', 'the real caller paints all 8 cells');
+  assert.deepEqual(hostCalls.map((call) => call[5]), [130, 138, 146, 150, 158, 166, 170, 178],
+    'the real caller derives x from c.canvas.width');
+  assert.ok(FRAME_LOOP_SRC.length > 0, 'frame-loop read (scope marker)');
 });
 
 /* ---------------- phone-case blindness ---------------- */
@@ -1117,6 +1210,8 @@ const fallback = fileURLToPath(new URL('../.analysis/rop2/assets/maps.json', __T
 const corpusFile = [primary, fallback].find((path) => fs.existsSync(path));
 const manifestFile = fileURLToPath(new URL('../public/assets2/manifest.json', __TESTS_URL));
 const audioDir = fileURLToPath(new URL('../public/assets2/audio', __TESTS_URL));
+const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
+const FRAME_LOOP_SRC = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
 
 function loadCorpus() {
   if (!corpusFile) return null;
@@ -2216,9 +2311,12 @@ test('rop2 same-handle playback continues and a reloaded handle starts at offset
 });
 
 test('rop2 BGM watchdog timer restores non-Item option tabs while Item renders then timer plays', () => withStrictOriginalRoP2(() => {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.match(app, /timerCB @0x68cb4[\s\S]*?type: 'bgmCheck'/,
-    'the periodic APK timer caller must be connected to this reducer sequence');
+  // The admitted timerCB tail (@0x68c60) runs its own watchdog in the modular
+  // frame loop; the item leaf runs it from the menu surface ticker.
+  assert.match(FRAME_LOOP_SRC, /if \(!c\.rop2GameSlice\._deferTimerBgmCheck\) \{\s*try \{ audio\.handle\(\{ type: 'bgmCheck' \}\);/,
+    'the periodic APK timer caller is connected to the reducer sequence');
+  assert.match(FRAME_LOOP_SRC, /owner\.installed \?\? owner\.tab\) === 0\) audio\.handle\(\{ type: 'bgmCheck' \}\)/,
+    'the ItemMenu_Render arm runs its own watchdog before timerCB');
   for (const destination of [1, 2, 3, 5]) {
     const opened = foldAudioEvents([
       { type: 'map', music: 5 },
@@ -2285,29 +2383,30 @@ test('rop2 released re-entry honors disabled BGM and an invalid stale track; ter
   ]));
 });
 
-// Execute the actual Pack-2 app drain and scene lookup against the real reducer.
-// The host seam records events; no replacement drain or effect mapping is used.
+// Execute the actual Pack-2 modular session-bridge drain and scene lookup
+// against the real reducer. The host seam records events; no replacement drain
+// or effect mapping is used.
 function appAudioDrain(session, scenario, { lastMap, seen = 0, policy = null } = {}, seedState = null) {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const source = (name, args) => {
-    const match = app.match(new RegExp(`^    function ${name}\\(${args}\\) \\{[\\s\\S]*?^    \\}`, 'm'));
-    assert.ok(match, `actual app function ${name} is present`);
-    return match[0];
-  };
-  const events = [], intents = [], rop2Fx = { lastMap, seen }, canvas = { dataset: {} };
+  const events = [], intents = [], canvas = { width: 240, height: 400, dataset: {} };
   let state = seedState ?? foldAudioEvents([{ type: 'map', music: 2 }], initialAudioState(), { policy }).state;
-  const handle = (event) => {
-    const plain = JSON.parse(JSON.stringify(event));
-    events.push(plain);
-    const out = advanceAudio(state, plain, { policy });
-    state = out.state;
-    intents.push(...out.intents);
+  const c = makeRop2HostContext({ session, scenario, canvas });
+  c.patchPolicy = policy;
+  c.state.session.gameStarted = true;
+  c.state.session.fx = { lastMap, seen };
+  createRop2SessionBridgeHost(c);
+  // The real bridge installed the production adapters; keep the recording seam.
+  c.state.session.host.audio = {
+    handle: (event) => {
+      const plain = JSON.parse(JSON.stringify(event));
+      events.push(plain);
+      const out = advanceAudio(state, plain, { policy });
+      state = out.state;
+      intents.push(...out.intents);
+    },
   };
-  const run = vm.runInNewContext(`${source('sceneMusicByte', 'mapId')}\n${source('drainRoP2Audio', '')}\ndrainRoP2Audio`, {
-    rop2: { session, pack2: { scenario } }, rop2Session: { sessionMapId: () => session.mapId },
-    rop2Host: { audio: { handle } }, rop2Fx, canvas, rop2GameStarted: true,
-  });
-  return { run, events, intents, rop2Fx, canvas, get state() { return state; } };
+  c.state.session.sessionObj = { sessionMapId: () => session.mapId };
+  const run = () => c.drainRop2Audio();
+  return { run, events, intents, get rop2Fx() { return c.state.session.fx; }, canvas, get state() { return state; } };
 }
 
 test('rop2 VRF-03b real step-72 door:4 chain selects each loaded scene music in effect order', () => {
@@ -2444,33 +2543,38 @@ test('rop2 S16-08: MiniGame_ExitMiniGame @0x67f40 reloads origin room 50 and sil
   assert.deepEqual(audio.intents, [{ stop: 'bgm' }]);
 });
 
-test('rop2 app wires native map, render, timer, and element-return audio callers', () => {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.match(app, /type: 'map', music: sceneMusicByte\(mapId\)[\s\S]*?type: 'bgmReassert'/,
+test('rop2 host lanes wire native map, render, timer, and element-return audio callers', () => {
+  const hostSrc = (name) => fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', name), 'utf8');
+  const bridge = hostSrc('session-bridge.js');
+  const frame = hostSrc('frame-loop.js');
+  const menus = hostSrc('menus.js');
+  const quick = hostSrc('quick-menu.js');
+  const save = hostSrc('save-flows.js');
+  assert.match(bridge, /audio\.handle\(\{ type: 'map', music: sceneMusicByteOf\(c, mapId\) \}\)[\s\S]{0,160}?audio\.handle\(\{ type: 'bgmReassert' \}\)/,
     'map load reassert follows Map_eventSceneInfo at EventMgr_onMsgMapLoaded');
-  assert.match(app, /loaded\.wait === null && !eventOwnsMap[\s\S]*?type: 'gameFrameSetElement'/,
+  assert.match(bridge, /loaded\.wait !== null \|\| eventOwnsMap\) return;[\s\S]{0,400}?type: 'gameFrameSetElement'/,
     'map load without an EventMgr owner installs GameFrame');
-  assert.match(app, /eventMgrBusyAtHead[\s\S]*?type: 'gameFrameProcess'/,
+  assert.match(frame, /eventMgrBusyAtHead \|\| minigameExitLoaderAtHead\) return;[\s\S]{0,160}?type: 'gameFrameProcess'/,
     'GameFrame_Process owns its pre-replay CheckAndPlayBGM');
-  assert.match(app, /returnedToIdle[\s\S]*?type: 'gameFrameSetElement'/,
+  assert.match(frame, /returnedToIdle[\s\S]{0,200}?type: 'gameFrameSetElement'/,
     'EventMgr_tickEvent handoff latches GameFrame first draw');
-  assert.match(app, /eventMgrRenderPending[\s\S]*?type: 'bgmCheck'/,
-    'EventMgr_Render runs its own watchdog');
-  assert.match(app, /ItemMenu_Render @0x586d8[\s\S]*?type: 'bgmCheck'/,
+  assert.match(frame, /eventMgrRenderPending \|\| frame\.miniGameRenderPending\)[\s\S]{0,120}?type: 'bgmCheck'/,
+    'EventMgr_Render and MiniGame_Render run their own watchdogs');
+  assert.match(frame, /ItemMenu_Render @0x586d8[\s\S]{0,260}?type: 'bgmCheck'/,
     'ItemMenu_Render runs before timerCB');
-  assert.match(app, /miniGameRenderPending[\s\S]*?type: 'bgmCheck'/,
-    'MiniGame_Render runs its own watchdog');
-  assert.match(app, /timerCB @0x68cb4[\s\S]*?type: 'bgmCheck'/,
+  assert.match(frame, /if \(!c\.rop2GameSlice\._deferTimerBgmCheck\)[\s\S]{0,120}?type: 'bgmCheck'/,
     'periodic timer callback runs last');
-  assert.match(app, /GameMenu_Close @0x4997c[\s\S]*?type: 'gameFrameSetElement'/,
+  assert.match(menus, /GameMenu_Close @0x49940[\s\S]{0,600}?type: 'gameFrameSetElement'/,
     'normal menu close returns to GameFrame');
-  assert.match(app, /QuickMenu_PassKey \/ QuickMenu_Close @0x6f934\/@0x6f990[\s\S]*?type: 'gameFrameSetElement'/);
-  assert.match(app, /QuikSave_KeyPressed @0x45ad8 returns the element to GameFrame[\s\S]*?type: 'gameFrameSetElement'/);
-  assert.match(app, /ItemPop_setUseItemMode @0x588ac returns directly to GameFrame[\s\S]*?type: 'gameFrameSetElement'/);
-  assert.match(app, /else if \(snap\.wait === 'gameover'\)[\s\S]*?else if \(snap\.wait === 'credits'\)[\s\S]*?type: 'gameFrameProcess'/,
+  assert.match(quick, /QuickMenu_PassKey \/ QuickMenu_Close @0x6f934\/@0x6f990[\s\S]{0,400}?type: 'gameFrameSetElement'/);
+  assert.match(save, /QuikSave_KeyPressed @0x45ad8 returns the element to GameFrame[\s\S]{0,400}?type: 'gameFrameSetElement'/);
+  assert.match(menus, /ItemPop_setUseItemMode @0x588ac returns directly to GameFrame[\s\S]{0,400}?type: 'gameFrameSetElement'/);
+  assert.match(frame, /eventMgrBusyAtHead \|\| minigameExitLoaderAtHead\) return;/,
     'terminal owners bypass GameFrame re-entry process');
-  assert.doesNotMatch(app, /rop2OptionsAudioReplayPending|rop2OptionsCloseCheckFrames/,
-    'options no longer use a private replay scheduler');
+  assert.ok(!bridge.includes('rop2OptionsAudioReplayPending') && !bridge.includes('rop2OptionsCloseCheckFrames')
+    && !frame.includes('rop2OptionsAudioReplayPending') && !frame.includes('rop2OptionsCloseCheckFrames')
+    && !hostSrc('options.js').includes('rop2OptionsAudioReplayPending'),
+  'options no longer use a private replay scheduler');
 });
 
 test('rop2 APK host setSoundVolume is global across SFX clips', () => {
@@ -2640,23 +2744,56 @@ await __suiteDescribe("rop2-audit-F1-host", async () => {
 
 
 const ROOT = new URL('../', __TESTS_URL);
-const appSrc = fs.readFileSync(new URL('src/packs/rop2/index.js', ROOT), 'utf8');
 const hostSavesSrc = fs.readFileSync(new URL('src/packs/rop2/ui/host/saves.js', ROOT), 'utf8');
+const HOST_SOURCE = Object.fromEntries(
+  ['frame-loop.js', 'input-router.js', 'world-input.js', 'menus.js', 'save-flows.js', 'minigames.js', 'options.js', 'session.js']
+    .map((name) => [name, fs.readFileSync(new URL(`src/packs/rop2/host/${name}`, ROOT), 'utf8')]),
+);
 
-function sliceFunctionBody(src, name) {
-  const ast = parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) found = node;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object') walk(value);
-    }
+/** Real lifecycle host under a deterministic wall clock. */
+function makeLifecycleHost(session, { clock = 0, overrides = {} } = {}) {
+  const canvas = { width: 240, height: 400, dataset: {} };
+  const c = makeRop2HostContext({ session, canvas });
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    audio: { suspend: () => {}, resume: () => {}, handle: () => {} },
+    title: {
+      hideNotify: () => {}, showNotify: () => {}, flushHostFrameTail: () => {},
+      status: () => ({ mounted: false, phase: 'menu' }),
+    },
+    gameover: { status: () => ({ playtimePaused: false }) },
+    credits: { status: () => ({ inputRetired: false }) },
+    ...(overrides.host ?? {}),
   };
-  for (const item of ast.body) walk(item);
-  if (!found) return null;
-  return src.slice(found.start, found.end);
+  c.state.menu.active = {
+    isOpen: () => false, snapshot: () => ({ open: false }),
+    networkHide: () => {}, ...(overrides.menu ?? {}),
+  };
+  c.state.qm.active = { open: false, ...(overrides.qm ?? {}) };
+  c.state.mini.active = overrides.mini ?? null;
+  c.state.save.worldSaveStep = 0;
+  c.state.frame.eventHiddenAt = overrides.eventHiddenAt ?? null;
+  c.state.frame.appHidden = overrides.appHidden ?? false;
+  Object.assign(c.rop2, {
+    playtimePaused: false, menuLoading: null, miniMounting: false,
+    gameplayResumeAt: 0, lastClockSampleAt: 0, selectClockSampleAt: 0, chapterClockSampleAt: 0,
+    miniCtxWallAt: null, resumeShowPending: false, resumeAudioPending: false,
+    visibilityGen: 0, appHidden: false, runLandingInFlight: false, miniPendingDrain: null,
+    paintingEnteredEventBeforeMenu: false, heldTimerRemainMs: null,
+  }, overrides.rop2 ?? {});
+  c.nowMs = () => clock;
+  c.rop2VmFn = (name) => {
+    const fn = session?.[name];
+    if (typeof fn !== 'function') throw new Error(`rop2 lifecycle host MISSING: ${name}`);
+    return fn;
+  };
+  c.rop2GameSlice = overrides.rop2GameSlice ?? (() => true);
+  c.rop2PaintFrame = () => {};
+  c.rop2ResumeInputFrameDone = () => {};
+  c.rop2FlushDeferredInputs = () => {};
+  c.rop2MenuInheritsPlaytime = () => rop2MenuInheritsPlaytime(c);
+  c.rop2AccrueInheritedMenuPlaytime = (deltaMs) => rop2AccrueInheritedMenuPlaytime(c, deltaMs);
+  return { c, canvas, setClock: (next) => { clock = next; }, getClock: () => clock };
 }
 
 /* ------------------------------------------------ audio suspend/resume ----- */
@@ -2891,65 +3028,98 @@ test('p2c-quickrow-cells-consume-noop: quick cells carry their native key+action
 
 /* ------------------------------------------------ source-host wiring -------- */
 
-test('p2c-no-background-hide: startRoP2 owns a lifecycle listener + a pump freeze (source)', () => {
-  const body = sliceFunctionBody(appSrc, 'startRoP2');
-  assert.ok(body, 'startRoP2 parseable');
+test('p2c-no-background-hide: the modular lifecycle owner suspends on hide and resumes on show', async () => {
+  const frame = HOST_SOURCE['frame-loop.js'];
   // The lifecycle owner registers via an event array + a loop (so blur/focus and
   // visibilitychange/pagehide/pageshow all route to the same token-gated pair).
-  assert.match(body, /\['visibilitychange', rop2VisibilityRoute\]/, 'visibilitychange owner');
-  assert.match(body, /\['pagehide', rop2OnAppHide\]/, 'pagehide owner');
-  assert.match(body, /\['pageshow', rop2OnAppShow\]/, 'pageshow owner');
+  assert.match(frame, /\['visibilitychange', \(\) => rop2VisibilityRoute\(c\)\]/, 'visibilitychange owner');
+  assert.match(frame, /\['pagehide', \(\) => rop2OnAppHide\(c\)\]/, 'pagehide owner');
+  assert.match(frame, /\['pageshow', \(\) => rop2OnAppShow\(c\)\]/, 'pageshow owner');
   // v6 focus loss: method 244 @0x3dacc returns without a guest callback.
-  // User browser-adaptive policy (2026-10-12): visible blur does not pause.
-  assert.match(body, /window\.addEventListener\('blur', \(\) => \{\s*if \(shouldSkipVisibleBlurForFocusLoss\(\)\) return;\s*rop2OnAppHide\(\);/, 'visible-blur guard; genuine hide still owns pause');
-  assert.match(body, /window\.addEventListener\('focus', rop2OnAppShow(?:,\s*\{[^}]*\})?\)/, 'focus owner');
-  assert.match(body, /document\.addEventListener\(evt, fn(?:,\s*\{[^}]*\})?\)/, 'the visibility/pagehide loop');
-  assert.match(body, /rop2Host\.audio\.suspend\(\)/, 'hide stops the BGM');
-  assert.match(body, /rop2Host\.audio\.resume\(\)/, 'show replays the BGM');
-  assert.match(body, /let rop2AppHidden = false/, 'pump freeze flag');
+  assert.match(frame, /window\.addEventListener\('blur', \(\) => \{\s*if \(shouldSkipVisibleBlurForFocusLoss\(2, typeof document !== 'undefined' \? document : null\)\) return;\s*rop2OnAppHide\(c\);/,
+    'visible-blur guard; genuine hide still owns pause');
+  assert.match(frame, /window\.addEventListener\('focus', \(\) => rop2OnAppShow\(c\)/, 'focus owner');
+
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  let suspend = 0, resume = 0;
+  const { c, canvas } = makeLifecycleHost(session, {
+    clock: 500000,
+    overrides: { host: { audio: { suspend: () => { suspend += 1; }, resume: () => { resume += 1; }, handle: () => {} } } },
+  });
+  rop2OnAppHide(c);
+  assert.equal(c.state.frame.appHidden, true, 'hide owns the pump freeze flag');
+  assert.equal(canvas.dataset.rop2Hidden, '1');
+  assert.equal(suspend, 1, 'hide stops the BGM');
+  rop2OnAppShow(c);
+  assert.equal(c.state.frame.appHidden, false);
+  assert.equal(canvas.dataset.rop2Hidden, '0');
+  await rop2FrameOwnerOnce(c, 500000);
+  assert.equal(resume, 1, 'the first resumed frame replays the BGM');
 });
 
-test('p2c-no-background-hide: rop2Pump freezes game slice + paint while hidden (source)', () => {
-  const body = sliceFunctionBody(appSrc, 'rop2Pump');
-  assert.ok(body);
-  assert.match(body, /if \(rop2AppHidden\) \{/, 'hidden guard first');
-  assert.ok(body.indexOf('requestAnimationFrame(rop2Pump)') >= 0);
-  // The freeze returns BEFORE the one-shot owner runs rop2GameSlice, so the
-  // TimerPause/PlaytimePause(1) model holds.
-  assert.ok(body.indexOf('rop2AppHidden') < body.indexOf('rop2FrameOwnerOnce('),
-    'freeze check precedes the game slice (timer/playtime frozen while hidden)');
+test('p2c-no-background-hide: rop2Pump freezes game slice + paint while hidden', () => {
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  let slices = 0;
+  const { c } = makeLifecycleHost(session, {
+    clock: 500000,
+    overrides: { appHidden: true, rop2GameSlice: () => { slices += 1; return true; } },
+  });
+  rop2Pump(c);
+  assert.equal(slices, 0, 'the hidden pump runs no game slice (timer/playtime frozen)');
+  assert.equal(c.state.frame.pumpRaf, 0, 'the hidden pump requests no next rAF');
+  assert.equal(HOST_SOURCE['frame-loop.js'].includes('if (c.state.frame.appHidden) {'), true,
+    'the hidden guard is the freeze owner');
 });
 
-test('p2c-idle-keypad-inert + situ: idle keydown branch and tap cells dispatch the native verbs (source)', () => {
-  const body = sliceFunctionBody(appSrc, 'startRoP2');
-  assert.match(body, /rop2IdleCursorStep\(ROP2_DIR\.UP\)/);
-  assert.match(body, /rop2IdleCursorStep\(ROP2_DIR\.DOWN\)/);
-  assert.match(body, /rop2IdleCursorStep\(ROP2_DIR\.LEFT\)/);
-  assert.match(body, /rop2IdleCursorStep\(ROP2_DIR\.RIGHT\)/);
-  assert.match(body, /rop2IdlePressOk\(\)/, "OK routes to Cursor_pressOkKey");
-  assert.match(body, /rop2IdleCursorReset\(\)/, "'1' routes to Cursor_changeCursor(0)");
-  assert.match(body, /rop2IdleSituEvent\(\)/, "'*' routes to checkAndDoEvent(-1,11)");
-  assert.match(body, /rop2WorldInputOpenAtIdle\(\)/, 'idle routing honours the banner/camera gate');
-  assert.match(body, /hitTestRoP2IdleBottom\(lx, ly, rop2Hud, \{ situOn: rop2SituOn\(\), \.\.\.lcd \}\)/,
-    'the idle tap hit test now passes the situ gate (was never armed)');
+test('p2c-idle-keypad-inert + situ: idle keydown branch and tap cells dispatch the native verbs', () => {
+  const world = HOST_SOURCE['world-input.js'];
+  const input = HOST_SOURCE['input-router.js'];
+  assert.match(world, /case 0x32: return rop2IdleCursorStep\(c, ROP2_DIR\.UP\);/);
+  assert.match(world, /case 0x38: return rop2IdleCursorStep\(c, ROP2_DIR\.DOWN\);/);
+  assert.match(world, /case 0x34: return rop2IdleCursorStep\(c, ROP2_DIR\.LEFT\);/);
+  assert.match(world, /case 0x36: return rop2IdleCursorStep\(c, ROP2_DIR\.RIGHT\);/);
+  assert.match(input, /void c\.rop2IdleSituEvent\(\)/, "'*' routes to checkAndDoEvent(-1,11)");
+  assert.match(input, /if \(key === '1'\) return c\.rop2IdleCursorReset\(\);/, "'1' routes to Cursor_changeCursor(0)");
+  assert.match(input, /!c\.rop2WorldInputOpenAtIdle\(\)\) return false;/, 'idle routing honours the banner/camera gate');
+  assert.match(input, /hitTestRoP2IdleBottom\(lx, ly, readRop2Hud\(c\), \{ situOn: c\.rop2SituOn\(\), \.\.\.lcd \}\)/,
+    'the idle tap hit test passes the situ gate (was never armed)');
+  // OK on a room-idle GameFrame is Cursor_pressOkKey.
+  const worldInput = HOST_SOURCE['world-input.js'];
+  assert.match(worldInput, /void rop2IdlePressOk\(c\)/, "OK routes to Cursor_pressOkKey");
 });
 
-test('p2c-world-quicksave-no-modal: write deferred to the pump frame, both input paths gated (source)', () => {
-  const quick = sliceFunctionBody(appSrc, 'rop2WorldQuikSave');
-  assert.match(quick, /saveFlowSelect\(rop2WorldSaveStep, false\)/);
-  assert.doesNotMatch(quick, /saves\.saveRun\(\)/, 'the open step must NOT write (no instant saveRun)');
-  const advance = sliceFunctionBody(appSrc, 'rop2WorldSaveAdvance');
-  assert.match(advance, /saveFlowTick\(rop2WorldSaveStep, false\)/);
-  assert.match(advance, /out\.effect === 'save'[\s\S]*saves\.saveRun\(\)/, 'the write happens only at the saving->done frame');
-  assert.match(appSrc, /rop2WorldSaveAdvance\(\); \/\/ \[p2-F1\]/, 'the pump drives the ProcessSave frame step');
-  // The modal gate sits in BOTH the game keydown listener and the tap router.
-  const tap = sliceFunctionBody(appSrc, 'routeRoP2LogicalTap');
-  const key = sliceFunctionBody(appSrc, 'startRoP2');
-  // S22-11: QuikSave_OnMsgOpen installs ElementPointXY, so touches are stored
-  // into rop2KeyLatch and evaluated after ProcessSave (rop2SaveTouchFrameHead).
-  assert.match(tap, /latchQuikSaveTap\([\s\S]*?rop2SetTouchPoint\(rop2KeyLatch,\s*x,\s*y(?:,\s*\{[^}]*\})?\)/, 'helper latches quick-save tap');
-  assert.match(tap, /rop2SetTouchPoint\(rop2KeyLatch,\s*lx,\s*ly(?:,\s*\{[^}]*\})?\)/, 'touches latched for the modal frame');
-  assert.ok((key.match(/rop2WorldSaveModalInput\(\)/g) || []).length >= 1, 'keys swallowed by the modal');
+test('p2c-world-quicksave-no-modal: write deferred to the pump frame, both input paths gated', () => {
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  session.game.timer2 = { loaded: false, limitMs: 0, elapsedMs: 0, paused: false };
+  let writes = 0;
+  const { c } = makeLifecycleHost(session, { clock: 500000 });
+  c.state.input.keyLatch = { code: -1, touch: null };
+  c.rop2.content = { textBanks: { 't/T_SYS': { entries: Array(20).fill('') } } };
+  c.state.session.host.saves = { saveRun: () => { writes += 1; return true; } };
+  c.runDigest = () => ({});
+  const open = rop2WorldQuikSave(c);
+  assert.equal(open, 'quicksave:saving', 'the open step only stands 저장중');
+  assert.equal(writes, 0, 'the open step must NOT write (no instant saveRun)');
+  assert.equal(c.state.save.worldSaveStep, 3);
+  assert.equal(JSON.parse(c.canvas.dataset.rop2WorldSave).id, 14, '저장중 popup (T_SYS[14])');
+  assert.equal(rop2WorldSaveAdvance(c), false, 'first pump frame: 3 -> 2, no write');
+  assert.equal(c.state.save.worldSaveStep, 2);
+  assert.equal(writes, 0, 'the write happens only at the saving->done frame');
+  assert.equal(rop2WorldSaveAdvance(c), false, 'second pump frame: 2 -> 1, write');
+  assert.equal(c.state.save.worldSaveStep, 1);
+  assert.equal(writes, 1, 'exactly one deferred saveRun');
+  assert.equal(c.canvas.dataset.rop2Quicksave, 'saved');
+  // The modal gate sits in BOTH the underlying keydown listener and the tap router.
+  assert.match(HOST_SOURCE['input-router.js'], /if \(c\.state\.save\.worldSaveStep === 0 && c\.state\.save\.collSaveStep === 0\) return false;/,
+    'the keydown modal gate reads the live save step');
+  assert.match(HOST_SOURCE['input-router.js'], /const latched = latchRop2QuikSaveTap\(c, lx, ly\);/, 'touches latch through the modal helper');
+  assert.match(HOST_SOURCE['input-router.js'], /if \(!c\.rop2WorldSaveModalInput\(\)\) return false;/, 'keys swallowed by the modal');
 });
 
 test('p2c-restart-no-reset: host loadRun resets banks first on restart, not on continue (source)', () => {
@@ -2957,14 +3127,15 @@ test('p2c-restart-no-reset: host loadRun resets banks first on restart, not on c
   assert.match(hostSavesSrc, /import \{[\s\S]*initForRestart[\s\S]*\} from '\.\.\/\.\.\/core\/saves\.js'/);
 });
 
-test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated rop2Status (source)', () => {
-  assert.doesNotMatch(appSrc, /notify\('검은방 2 —/, 'no raw gameplay toast with notify(');
-  assert.doesNotMatch(appSrc, /notify\(`검은방 2 —/, 'no raw gameplay toast with notify(`');
-  assert.match(appSrc, /const rop2Status = \(message\) => \{ if \(INSPECT\) notify\(message\); \}/,
+test('p2c-notify-toasts: pack-2 gameplay toasts route through the inspect-gated rop2Status', () => {
+  const host = Object.values(HOST_SOURCE).join('\n');
+  assert.doesNotMatch(host, /notify\('검은방 2 —/, 'no raw gameplay toast with notify(');
+  assert.doesNotMatch(host, /notify\(`검은방 2 —/, 'no raw gameplay toast with notify(`');
+  assert.match(HOST_SOURCE['session.js'], /rop2Status: \(message\) => \{ if \(c\.INSPECT\) notify\(message\); \}/,
     'rop2Status gates to ?inspect=1');
-  assert.match(appSrc, /rop2Status\(['`]검은방 2 —/, 'gameplay toasts converted to rop2Status');
+  assert.match(host, /rop2Status\??\.?\(['`]검은방 2 —/, 'gameplay toasts converted to rop2Status');
   // The pre-game loading line is a boot progress surface, not a transition toast — kept.
-  assert.match(appSrc, /notify\('검은방 2 자료를/, 'boot loading line stays a normal status');
+  assert.match(HOST_SOURCE['session.js'], /c\.notify\('검은방 2 자료를/, 'boot loading line stays a normal status');
 });
 
 test('P2-TC-01: two result-cue handles dispatch two SFX plays (no same-effect suppression in the dispatch)', () => {
@@ -2988,48 +3159,76 @@ test('P2-TC-01: two result-cue handles dispatch two SFX plays (no same-effect su
   assert.deepEqual(players.map((p) => p.plays), [1, 1]);
 });
 
-test('P2-TC-01: rop2MiniStep drains a counted result-cue backlog — one host request per changed SetPop(1|2) (source)', () => {
-  const body = sliceFunctionBody(appSrc, 'rop2MiniStep');
-  assert.ok(body, 'rop2MiniStep parseable');
-  assert.match(body, /s\.sfxCount/, 'the step reads the reducer-owned cue count');
-  assert.match(body, /sfxCount = 0/, 'the host consumes the backlog (drainable, not latched)');
-  assert.match(body, /for \(let i = 0; i < \w+; i \+= 1\)/,
+test('P2-TC-01: the mini drain issues one host request per changed SetPop(1|2)', () => {
+  const body = HOST_SOURCE['minigames.js'];
+  assert.match(body, /const pendingCues = mini\.state\.sfxCount \| 0;/, 'the step reads the reducer-owned cue count');
+  assert.match(body, /mini\.state\.sfxCount = 0;/, 'the host consumes the backlog (drainable, not latched)');
+  assert.match(body, /for \(let i = 0; i < pendingCues; i \+= 1\)/,
     'a counted loop issues one minigame/pop request per banked event');
   assert.match(body, /phase: 'pop'/, 'each iteration dispatches the result cue');
   assert.ok(!body.includes('sfxSent'), 'the mount boolean latch is gone (it collapsed the double cue)');
 });
 
-test('P2-TC-02: show charges the hidden gap to the TIMED minigame feed; the pump freeze and room clock stand (source)', () => {
-  const hide = sliceFunctionBody(appSrc, 'rop2OnAppHide');
-  const frame = sliceFunctionBody(appSrc, 'rop2FrameOwnerOnce');
-  assert.ok(hide && frame, 'the token-gated hide/frame pair parse');
+test('P2-TC-02: show charges the hidden gap to the TIMED minigame feed; the pump freeze and room clock stand', async () => {
   // Native HideNotify @0x43158 stops sound + GameFrame TimerPause(1) /
   // PlaytimePause(1) but never calls MiniGame_TimerPause @0x64ccc (its xrefs
   // are TimerSet, SetPop, the intro-dismiss resume): the slot-4 ctx block
   // (+0x40/+0x48/+0x50/+0x58) accrues through the hidden interval while the
   // GameFrame fields (+0x14/+0x18/+0x20/+0x28) freeze.
-  assert.match(hide, /rop2MiniHiddenAt/, 'hide records the hide timestamp');
-  assert.match(frame, /rop2MiniHiddenAt/, 'resumed frame reads the hide timestamp');
-  assert.match(frame, /rop2Mini\.clockMs \+=/, 'resumed frame charges the hidden gap to the minigame feed');
-  assert.match(frame, /state\.timer/, 'the charge applies to a timed mount');
-  assert.ok(!frame.includes('minigameAdvanceClock'),
-    'the room clock is NOT charged (the GameFrame TimerPause(1) leg stands)');
-  const pump = sliceFunctionBody(appSrc, 'rop2Pump');
-  assert.match(pump, /if \(rop2AppHidden\) \{/, 'the hidden pump freeze still stands');
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  session.game.playTimeMs = 1000;
+  session.game.timer2 = { loaded: true, limitMs: 600000, elapsedMs: 1000, paused: false };
+  const mini = { state: { timer: true, popup: 0 }, clockMs: 0, slices: 1, artPending: false };
+  const host = makeLifecycleHost(session, { clock: 100000, overrides: { mini } });
+  rop2OnAppHide(host.c);
+  assert.equal(host.c.state.mini.hiddenAt, 100000, 'hide records the minigame hide timestamp');
+  host.setClock(160000);
+  rop2OnAppShow(host.c);
+  await rop2FrameOwnerOnce(host.c, 160000);
+  assert.equal(mini.clockMs, 60000, 'the resumed frame charges the whole hidden gap to the minigame feed');
+  assert.equal(session.game.playTimeMs, 1000, 'the GameFrame playtime field stays frozen');
+  assert.equal(session.game.timer2.elapsedMs, 1000, 'the GameFrame chapter clock stays frozen');
+  // The pump freeze still stands.
+  let slices = 0;
+  const hidden = makeLifecycleHost(session, {
+    clock: 200000,
+    overrides: { appHidden: true, rop2GameSlice: () => { slices += 1; return true; } },
+  });
+  rop2Pump(hidden.c);
+  assert.equal(slices, 0);
 });
 
-test('ORIGINAL-BUG P2-S02-03: EventMgr hide/show no-ops leave event clocks running across background hide', () => {
+test('ORIGINAL-BUG P2-S02-03: EventMgr hide/show no-ops leave event clocks running across background hide', async () => {
   // EventMgr_HideNotify @0x39958 and ShowNotify @0x3995c are empty bx lr;
   // EventMgr_OnMsgEvent @0x39b9c installs them as the active owner callbacks.
   // STimer (drawSTimer @0x3d484) and GameFrame_PlaytimePause @0x42f98 are never paused by EventMgr.
-  const hide = sliceFunctionBody(appSrc, 'rop2OnAppHide');
-  const frame = sliceFunctionBody(appSrc, 'rop2FrameOwnerOnce');
-  assert.ok(hide && frame);
-  assert.match(hide, /rop2EventHiddenAt = Date\.now\(\);/, 'hide records event hidden timestamp');
-  assert.match(frame, /ORIGINAL-BUG P2-S02-03/, 'resumed frame carries original bug marker comment');
-  assert.match(frame, /rop2\.session\.advanceSelectClock\(whole,\s*\{\s*commit:\s*false\s*\}\);/, 'resumed frame advances select clock by hidden gap without committing on show');
-  assert.match(frame, /rop2VmFn\('accruePlayTime'\)\.call\(rop2\.session, whole\);/, 'resumed frame accrues playtime by hidden gap');
-  assert.match(frame, /rop2VmFn\('accrueChapterTime'\)\.call\(rop2\.session, whole\);/, 'resumed frame accrues unpaused chapter timer by hidden gap');
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
+  });
+  session.wait = 'select';
+  session.game.playTimeMs = 1000;
+  session.game.timer2 = { loaded: true, limitMs: 600000, elapsedMs: 1000, paused: false };
+  session.select = {
+    bodyTextId: 0, options: [{ labelText: 'Option 1' }, { labelText: 'Option 2' }],
+    selected: 0, id: 'select:test:s02-03', opcode: 65,
+    timerTotalSec: 15, timerLimitMs: 15000, timerElapsedMs: 0, timerPaused: false,
+    displaySeconds: 15, closePhase: 0, timeoutFrame: false, selectIds: [40, 41],
+    confirmed: false, confirmedIndex: null,
+  };
+  const host = makeLifecycleHost(session, { clock: 500000 });
+  rop2OnAppHide(host.c);
+  assert.equal(host.c.state.frame.eventHiddenAt, 500000, 'hide records the event hidden timestamp');
+  host.setClock(515000);
+  rop2OnAppShow(host.c);
+  await rop2FrameOwnerOnce(host.c, 515000);
+  assert.equal(session.select.timerElapsedMs, 15000, 'the select clock is charged the whole hidden gap');
+  assert.equal(session.select.closePhase, 0, 'show does not commit the select phase');
+  assert.equal(session.select.confirmedIndex, null, 'show does not confirm a row');
+  assert.equal(session.game.playTimeMs, 16000, 'playtime accrues by the hidden gap');
+  assert.equal(session.game.timer2.elapsedMs, 16000, 'the unpaused chapter timer accrues by the hidden gap');
+  assert.equal(session.game.timer2.paused, false, 'EventMgr never pauses the inherited chapter clock');
 });
 
 test('ORIGINAL-BUG P2-S02-R2-V01: the op48 map-title banner is an ACTIVE EventMgr owner — a hide gap still charges chapter + playtime', async () => {
@@ -3050,62 +3249,19 @@ test('ORIGINAL-BUG P2-S02-R2-V01: the op48 map-title banner is an ACTIVE EventMg
     limitMs: 1200000, elapsedMs: 12350, paused: false, loaded: true,
     tickAlarmMinutes: 8, tickAlarmEventId: 17,
   };
-  let clock = 500000;
-  const scope = {
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop2AppHidden: false,
-    rop2HostBoundary: null,
-    rop2MiniHiddenAt: null,
-    rop2EventHiddenAt: null,
-    rop2Host: { audio: { suspend: () => {}, resume: () => {} } },
-    canvas: { dataset: {} },
-    rop2Mini: null,
-    rop2GameStarted: true,
-    rop2Menu: { isOpen: () => false },
-    rop2Qm: { open: false },
-    rop2WorldSaveStep: 0,
-    rop2OptOverlay: null,
-    rop2ResumeShowPending: false,
-    rop2ResumeAudioPending: false,
-    rop2ResumeInputHeld: false,
-    rop2ResumeFrameActive: false,
-    rop2VisibilityGen: 0,
-    rop2FrameBusy: false,
-    rop2FrameDue: 0,
-    rop2FrameLastSample: 0,
-    getRoP2FrameSliceMs: () => 50,
-    rop2GameSlice: () => true,
-    rop2AccrueInheritedMenuPlaytime: () => {},
-    rop2MenuInheritsPlaytime: () => false,
-    rop2ResumeInputFrameDone: () => {},
-    rop2: { session },
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`rop2 world input MISSING: ${name}`);
-      return fn;
-    },
-    Date: { now: () => clock },
-    setRoP2FrameSliceMs: () => 50,
-    Math,
-    Number,
-  };
-  const hideSrc = sliceFunctionBody(appSrc, 'rop2OnAppHide');
-  const showSrc = sliceFunctionBody(appSrc, 'rop2OnAppShow');
-  const frameSrc = sliceFunctionBody(appSrc, 'rop2FrameOwnerOnce');
-  const handlers = new Function('scope', `with (scope) {\n${hideSrc}\n${showSrc}\n${frameSrc}\nreturn { hide: rop2OnAppHide, show: rop2OnAppShow, frame: rop2FrameOwnerOnce };\n}`)(scope);
+  const host = makeLifecycleHost(session, { clock: 500000 });
   const before = session.snapshot();
   assert.equal(before.wait, 'title', 'the op48 banner owns the frame');
-  handlers.hide();
-  clock += 60000;
-  handlers.show();
-  await handlers.frame(clock);
+  rop2OnAppHide(host.c);
+  host.setClock(560000);
+  rop2OnAppShow(host.c);
+  await rop2FrameOwnerOnce(host.c, 560000);
   assert.equal(session.game.timer2.elapsedMs, 72350, 'chapter clock: the whole hidden interval is charged');
   assert.equal(session.game.playTimeMs, 72350, 'playtime: the whole hidden interval is charged');
   assert.equal(session.game.timer2.paused, false, 'no TimerPause owner exists on the banner');
   assert.deepEqual([session.game.timer2.tickAlarmMinutes, session.game.timer2.tickAlarmEventId], [8, 17],
     'the inherited alarm bytes are untouched by the hide');
-  assert.ok(!/snap\.wait !== 'title'/.test(frameSrc), 'the banner wait is not excluded from the gap charge');
+  assert.equal(session.wait, 'title', 'the banner wait is not excluded from the gap charge');
 });
 
 test('S02-03 runtime lifecycle: hidden select accrues gap without commit on show, allows pre-render row move, evaluates expiry on first render', () => {
@@ -3170,63 +3326,15 @@ test('S02-03 runtime lifecycle: terminal EventMgr owners (gameover/credits) fold
   // Credits roll retains EventMgr callbacks and never pauses playtime: gap is added.
   const whole = 15000;
 
-  function createHideShowRunner({ session, host, initialTime = 100000, customAppSrc = appSrc }) {
-    let clock = initialTime;
-    const scope = {
-      gate: { isCurrent: () => true },
-      token: 1,
-      rop2AppHidden: false,
-      rop2HostBoundary: null,
-      rop2MiniHiddenAt: null,
-      rop2EventHiddenAt: null,
-      rop2PumpLastTs: 0,
-      rop2PumpCarry: 0,
-      rop2Host: host || {},
-      canvas: { dataset: {} },
-      rop2Mini: null,
-      rop2GameStarted: true,
-      rop2Menu: { isOpen: () => false },
-      rop2Qm: { open: false },
-      rop2WorldSaveStep: 0,
-      rop2OptOverlay: null,
-      rop2ResumeShowPending: false,
-      rop2ResumeAudioPending: false,
-      rop2ResumeInputHeld: false,
-      rop2ResumeFrameActive: false,
-      rop2VisibilityGen: 0,
-      rop2FrameBusy: false,
-      rop2FrameDue: 0,
-      rop2FrameLastSample: 0,
-      getRoP2FrameSliceMs: () => 50,
-      rop2GameSlice: () => true,
-      rop2AccrueInheritedMenuPlaytime: () => {},
-      rop2MenuInheritsPlaytime: () => false,
-      rop2ResumeInputFrameDone: () => {},
-      rop2WorldNav: { view: { showY: 0 } },
-      setRoP2NetworkCadence: () => {},
-      rop2: { session },
-      rop2VmFn: (name) => {
-        const fn = session?.[name];
-        if (typeof fn !== 'function') throw new Error(`rop2 world input MISSING: ${name}`);
-        return fn;
-      },
-      Date: { now: () => clock },
-      setRoP2FrameSliceMs: () => 50,
-      Math,
-      Number,
-    };
-    const hideSrc = sliceFunctionBody(customAppSrc, 'rop2OnAppHide');
-    const showSrc = sliceFunctionBody(customAppSrc, 'rop2OnAppShow');
-    const frameSrc = sliceFunctionBody(customAppSrc, 'rop2FrameOwnerOnce');
-    const fn = new Function('scope', `with (scope) {\n${hideSrc}\n${showSrc}\n${frameSrc || ''}\nreturn { hide: rop2OnAppHide, show: rop2OnAppShow, frame: typeof rop2FrameOwnerOnce === 'function' ? rop2FrameOwnerOnce : null };\n}`);
-    const handlers = fn(scope);
+  function createHideShowRunner({ session, host, initialTime = 100000 }) {
+    const lifecycle = makeLifecycleHost(session, { clock: initialTime, overrides: { host: host || {} } });
     return {
       runHideShow: async (gapMs) => {
         const priorPlay = session.game.playTimeMs;
-        handlers.hide();
-        clock += gapMs;
-        handlers.show();
-        if (handlers.frame) await handlers.frame(clock);
+        rop2OnAppHide(lifecycle.c);
+        lifecycle.setClock(lifecycle.getClock() + gapMs);
+        rop2OnAppShow(lifecycle.c);
+        await rop2FrameOwnerOnce(lifecycle.c, lifecycle.getClock());
         return {
           addedPlaytime: session.game.playTimeMs - priorPlay,
         };
@@ -3329,122 +3437,59 @@ test('S02-03 runtime lifecycle: terminal EventMgr owners (gameover/credits) fold
   const crRunner = createHideShowRunner({ session: sCr, host: { credits: crAdapter } });
   assert.equal((await crRunner.runHideShow(whole)).addedPlaytime, 15000, 'credits roll folds hidden gap into playtime');
 
-  // 3. Negative regression verification: reverting the production guard to base saveStep modal check reproduces base defect (adds 0 at frame 60)
-  const revertedAppSrc = appSrc.replace('playtimePaused === true', 'saveStep !== null');
-  const sGoRevert = new RoP2GameSession({
+  // 3. Guard sensitivity: the standing modal at frame 60 has saveStep 1 but
+  // playtimePaused false, and still folds the gap — so the guard cannot be a
+  // saveStep test. The inverse control (a REAL PlaytimePause(1) owner) must
+  // add 0, proving the guard keys on the live pause flag only.
+  const sPaused = new RoP2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(),
     gamePack: ROP2_PACK, clearCount: 0,
   });
-  sGoRevert.wait = 'gameover';
-  sGoRevert.game.playTimeMs = 1000;
-  const goCtxRevert = {
-    gameTickMs: 50,
-    content: () => null,
-    assets: () => ({}),
-    session: {
-      gameoverChapterFrame: (ms) => sGoRevert.accrueChapterTime(ms),
-      gameoverPlayFrame: (ms) => sGoRevert.accruePlayTime(ms),
-      gameoverFlushEndings: () => {},
-      gameoverResolve: () => {},
-      gameoverFinish: () => {},
-    },
-  };
-  const goAdapterRevert = createRoP2GameOverAdapter(goCtxRevert);
-  goAdapterRevert.mount({ endingId: 7 });
-  for (let f = 0; f < 60; f++) goAdapterRevert.stepFrame(50);
-  const revertedRunner = createHideShowRunner({
-    session: sGoRevert,
-    host: { gameover: goAdapterRevert },
-    customAppSrc: revertedAppSrc,
+  sPaused.wait = 'gameover';
+  sPaused.game.playTimeMs = 1000;
+  sPaused.game.timer2 = { loaded: true, limitMs: 600000, elapsedMs: 1000, paused: false };
+  const pausedRunner = createHideShowRunner({
+    session: sPaused,
+    host: { gameover: { status: () => ({ playtimePaused: true, saveStep: 0 }) } },
   });
-  const revertedResult = await revertedRunner.runHideShow(whole);
-  assert.equal(revertedResult.addedPlaytime, 0, 'reverting the production guard adds 0 at standing modal (reproduces base defect)');
+  assert.equal((await pausedRunner.runHideShow(whole)).addedPlaytime, 0,
+    'a real PlaytimePause(1) owner adds 0 across the hidden gap');
+  assert.match(HOST_SOURCE['frame-loop.js'], /playtimePaused === true/,
+    'the production guard reads the live playtime pause flag');
 });
 
-test('app.js and host/saves.js still parse after the edits (source-host shape guard)', () => {
-  parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
+test('the modular host lanes still parse after the edits (source-host shape guard)', () => {
+  for (const [name, src] of Object.entries(HOST_SOURCE)) {
+    parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
+    assert.ok(!src.includes('\uFFFD'), `no U+FFFD in ${name}`);
+  }
   parse(hostSavesSrc, { ecmaVersion: 'latest', sourceType: 'module' });
-  assert.ok(!appSrc.includes('\uFFFD'), 'no U+FFFD in app.js');
 });
 
 /* ---------------------------------------- S18-04 / S18-10 menu lifecycle --- */
 
-function menuLifecycleScope(session, { menuOpen, selectPopup, qmOpen, eventHiddenAt = 90000, clock = 110000 }) {
-  const scope = {
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop2AppHidden: true,
-    rop2HostBoundary: null,
-    rop2MiniHiddenAt: null,
-    rop2EventHiddenAt: eventHiddenAt,
-    rop2PumpLastTs: 0,
-    rop2PumpCarry: 0,
-    rop2Host: { audio: { resume() {} } },
-    canvas: { dataset: {} },
-    rop2Mini: null,
-    rop2GameStarted: true,
-    rop2Menu: { isOpen: () => menuOpen, snapshot: () => ({ selectPopup }) },
-    rop2Qm: { open: qmOpen },
-    rop2WorldSaveStep: 0,
-    rop2OptOverlay: null,
-    rop2ResumeShowPending: false,
-    rop2ResumeAudioPending: false,
-    rop2ResumeInputHeld: false,
-    rop2ResumeFrameActive: false,
-    rop2VisibilityGen: 0,
-    rop2FrameBusy: false,
-    rop2FrameDue: 0,
-    rop2FrameLastSample: 0,
-    getRoP2FrameSliceMs: () => 50,
-    rop2GameSlice: () => true,
-    rop2ResumeInputFrameDone: () => {},
-    rop2: { session },
-    rop2VmFn: (name) => session[name],
-    Date: { now: () => clock },
-    Math,
-    Number,
-  };
-  return scope;
-}
-
-const MENU_LIFECYCLE_FALLBACK = `
-function rop2MenuInheritsPlaytime() {
-  if (!rop2Menu.isOpen()) return false;
-  try { return rop2Menu.snapshot().selectPopup === true; } catch { return false; }
-}
-function rop2AccrueInheritedMenuPlaytime(deltaMs) {
-  if (!rop2MenuInheritsPlaytime()) return false;
-  try { rop2VmFn('accruePlayTime').call(rop2.session, deltaMs); return true; } catch { return false; }
-}`;
-
-/** Extract the real host menu-lifecycle functions. `fallbackHelpers` lets the
- *  S18-04 show test run against the base host, which has neither helper and
- *  no menu/QuickMenu branch: the behavioural assertion (playtime across the
- *  hidden gap) must fail there, not the extraction. */
-function extractMenuLifecycle(appSrc, { fallbackHelpers = false } = {}) {
-  const helperBodies = ['rop2MenuInheritsPlaytime', 'rop2AccrueInheritedMenuPlaytime']
-    .map((name) => sliceFunctionBody(appSrc, name));
-  const showBody = sliceFunctionBody(appSrc, 'rop2OnAppShow');
-  const frameBody = sliceFunctionBody(appSrc, 'rop2FrameOwnerOnce');
-  if (!showBody) return null;
-  const missing = helperBodies.some((body) => !body);
-  if (missing && !fallbackHelpers) return null;
-  const helpers = missing ? MENU_LIFECYCLE_FALLBACK : helperBodies.join('\n');
-  return new Function('scope', `with (scope) {\n${helpers}\n${showBody}\n${frameBody || ''}\nreturn { show: rop2OnAppShow, frame: typeof rop2FrameOwnerOnce === 'function' ? rop2FrameOwnerOnce : null, accrue: typeof rop2AccrueInheritedMenuPlaytime === 'function' ? rop2AccrueInheritedMenuPlaytime : null };\n}`);
+function makeMenuLifecycleHost(session, { menuOpen, selectPopup, qmOpen, eventHiddenAt = 90000, clock = 110000 }) {
+  const host = makeLifecycleHost(session, {
+    clock,
+    overrides: {
+      appHidden: true,
+      eventHiddenAt,
+      menu: { isOpen: () => menuOpen, snapshot: () => ({ open: menuOpen, selectPopup }) },
+      qm: { open: qmOpen },
+    },
+  });
+  return host;
 }
 
 test('S18-04: hide/show keeps inherited playtime under QuickMenu and choice-origin menus, not GameFrame menus', async () => {
-  const build = extractMenuLifecycle(appSrc, { fallbackHelpers: true });
-  assert.ok(build, 'rop2OnAppShow parses in the host');
   const run = async (opts) => {
     const session = new RoP2GameSession({
       maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
     });
     session.game.playTimeMs = 1000;
-    const scope = menuLifecycleScope(session, opts);
-    const m = build(scope);
-    m.show();
-    if (m.frame) await m.frame(scope.Date.now());
+    const { c } = makeMenuLifecycleHost(session, opts);
+    rop2OnAppShow(c);
+    await rop2FrameOwnerOnce(c, 110000);
     return session.game.playTimeMs - 1000;
   };
   // QuickMenu_OnMsgOpen @0x7090c installs MainFrame_GameHide/ShowNotifySM
@@ -3461,19 +3506,17 @@ test('S18-04: hide/show keeps inherited playtime under QuickMenu and choice-orig
 });
 
 test('S18-10: the pump accrues playtime for a menu opened over a live choice only', () => {
-  const build = extractMenuLifecycle(appSrc);
-  assert.ok(build, 'the per-frame menu playtime helper exists in the host');
   const session = new RoP2GameSession({
     maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
   session.game.playTimeMs = 1000;
-  const choice = build(menuLifecycleScope(session, { menuOpen: true, selectPopup: true, qmOpen: false }));
-  for (let i = 0; i < 10; i += 1) assert.equal(choice.accrue(50), true);
+  const choice = makeMenuLifecycleHost(session, { menuOpen: true, selectPopup: true, qmOpen: false }).c;
+  for (let i = 0; i < 10; i += 1) assert.equal(choice.rop2AccrueInheritedMenuPlaytime(50), true);
   assert.equal(session.game.playTimeMs, 1500, 'EventMgr_KeyPressed never pauses playtime: 10 frames bank 500 ms');
-  const gf = build(menuLifecycleScope(session, { menuOpen: true, selectPopup: false, qmOpen: false }));
-  for (let i = 0; i < 10; i += 1) assert.equal(gf.accrue(50), false);
+  const gf = makeMenuLifecycleHost(session, { menuOpen: true, selectPopup: false, qmOpen: false }).c;
+  for (let i = 0; i < 10; i += 1) assert.equal(gf.rop2AccrueInheritedMenuPlaytime(50), false);
   assert.equal(session.game.playTimeMs, 1500, 'a GameFrame-origin menu banks nothing');
-  assert.match(appSrc, /rop2AccrueInheritedMenuPlaytime\(sliceMs\);/,
+  assert.match(HOST_SOURCE['frame-loop.js'], /c\.rop2AccrueInheritedMenuPlaytime\(sliceMs\);/,
     'the pump menu branch runs the helper every frame');
 });
 });

@@ -25,7 +25,7 @@
  * in z-order; the host resolves each `child` to its container child canvas.
  */
 import { applyObjectEffect as platformApplyObjectEffect } from '../../../platform/primitives/raster565.js';
-import { parseSpriteRecord, drawSpriteCell, stepSprite, createLoadedMotionState, nativeRoomDrawOrder } from './sprite.js';
+import { parseSpriteRecord, resolvePlacedSpriteCollision, drawSpriteCell, stepSprite, createLoadedMotionState, nativeRoomDrawOrder } from './sprite.js';
 import { ROP2_VIEWPORT, rop2MapView, rop2WorldToScreen, rop2ScreenToWorld } from '../../../render/viewport.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../core/patches/policy.js';
 
@@ -199,7 +199,7 @@ export function planRoomSprites(room, deps = {}) {
   function recordOf(defName) {
     if (records.has(defName)) return records.get(defName);
     const bytes = parseDefinition(defName);
-    const rec = bytes ? parseSpriteRecord(bytes, defName) : null;
+    const rec = bytes ? parseSpriteRecord(bytes, defName, { policy: resolvedPolicy }) : null;
     records.set(defName, rec);
     return rec;
   }
@@ -373,7 +373,7 @@ export function planRoomSprites(room, deps = {}) {
         // Map_drawMap @0x5f450 → Objects_getEvtObjCol(0..3, 3, idx): the
         // record's collision box of its LIVE action (SP_getColX/Y/W/H).
         const rec = recordOf(names.definition);
-        const col = rec?.collision?.[live] ?? null;
+        const col = resolvePlacedSpriteCollision(rec, live, s.eventId, resolvedPolicy);
         if (rop2ObjectCulled(rop2ObjectCullBounds(3, s.x, s.y, col), cull)) continue;
       }
       const p = planPlacement(key, names.definition, names.container, s.x, s.y, 'object', live, { kind: 3, index: i, resourceId: s.resourceId });

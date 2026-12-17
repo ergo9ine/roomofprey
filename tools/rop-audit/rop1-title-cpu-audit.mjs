@@ -4,8 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas, runCpuJob, NATIVE_BOOT, nativeFrameBytes, compare565, sha, saveNativeFrame, verifyCpuRuntime } from './rop1-cpu-render-harness.mjs';
 import { compareExpanded565, verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
 
@@ -48,15 +47,17 @@ export async function compareTitleCpu(root, native, imagePrefix = null, gammaCon
     const manifest = m.assets.loadManifest(canvasEnv.manifest, { base: '/' });
     const sprites = new Map(JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'))).sprites.map(s => [s.name, s]));
     const childItems = name => m.assets.groupChildren(manifest, name).map(i => ({ url: i.src, format: i.format }));
-    const source = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), ['titleOps']);
-    const titleOps = vm.runInNewContext(`${source.source}\ntitleOps`, { sprites, childItems, ...m.title, directionParts: m.sprites.directionParts });
+    const titleHost = createRop1AuditContext({
+      sprites, childItems, ...m.title, directionParts: m.sprites.directionParts, manifest,
+    });
     const canvas = canvasEnv.createCanvas(240, 400), renderer = new m.renderer.Renderer(canvas);
     renderer.setFont(m.font.createBitmapFont(JSON.parse(readFileSync(resolve(root, 'public/assets/font.json')))));
+    const titleHostSource = extractHostFunctions(readRop1HostSources(root), ['titleOps']);
     const background = m.assets.singleImage(manifest, 'i/RTBP'), corner = m.assets.singleImage(manifest, 's/RPA');
     const rows = [];
     for (let frame = 0; frame < 42; frame++) {
       const state = { screen: 'title', bgm: null, background: { url: background.src, format: background.format }, backgroundAnchor: m.title.titleLayout.background,
-        group: childItems('s/RMT'), corner: { url: corner.src, format: corner.format }, ops: titleOps(frame % 41) };
+        group: childItems('s/RMT'), corner: { url: corner.src, format: corner.format }, ops: titleHost.titleOps(frame % 41) };
       assert.equal(await renderer.render(state), 'painted');
       const rgba = canvas.getContext('2d').getImageData(0, 0, 240, 400).data;
       rows.push({ frame, ...compare565(nativeFrameBytes(frames[frame]), rgba), exported_rgba_control: compareExpanded565(nativeFrameBytes(frames[frame]), rgba) });
@@ -66,7 +67,7 @@ export async function compareTitleCpu(root, native, imagePrefix = null, gammaCon
       }
     }
     return { rows, asset_requests: canvasEnv.requests, software_canvas_runtime: canvasEnv.runtime, software_canvas_package_sha256: canvasEnv.package_sha256,
-      title_host_sha256: sha(source.source), summary: { frames: rows.length, equal_frames: rows.filter(r => r.different_pixels === 0).length,
+      title_host_sha256: sha(titleHostSource.source), summary: { frames: rows.length, equal_frames: rows.filter(r => r.different_pixels === 0).length,
         differing_pixels: rows.reduce((s, r) => s + r.different_pixels, 0), max_component_delta: Math.max(...rows.map(r => r.max_component_delta)),
         exported_rgba_equal: rows.filter(r => r.exported_rgba_control.different_pixels === 0).length,
         exported_rgba_differing_pixels: rows.reduce((n, r) => n + r.exported_rgba_control.different_pixels, 0) } };

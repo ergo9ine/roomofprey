@@ -34,6 +34,7 @@
 
 import { directionParts } from '../resources/sprites.js';
 import { paintNativeAlphaRect } from './native-alpha.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import {
   ALPHA_SKY_HOLD,
   BACKDROP_RGB,
@@ -85,6 +86,44 @@ function alphaField(alpha) {
   return { skip: false, alpha: alpha / 255 };
 }
 
+function gameOverPolicy(state, options) {
+  return options?.patchPolicy ?? state?.patchPolicy ?? getActivePatchPolicy();
+}
+
+/**
+ * ROP1-B61: the native -6 tick still draws the full REC0 caption under the
+ * white cover with the alpha low byte 250. The approved port omits both so
+ * the held last frame stays black; strict-original restores the native pair.
+ */
+function pushState9LastFrame(ops, state, rec0, policy) {
+  if (state.alpha > 0) {
+    const inherited = alphaField(state.alpha).alpha ?? 1;
+    ops.push({
+      op: 'sprite', group: 'rec0', seq: REC0_ORIGIN.seq, direction: REC0_ORIGIN.direction,
+      frame: state.rec0Frame,
+      parts: directionParts(rec0, REC0_ORIGIN.seq, state.rec0Frame, REC0_ORIGIN.direction),
+      x: REC0_ORIGIN.x, y: REC0_ORIGIN.y, alpha: inherited,
+    });
+    ops.push({ op: 'fill-white', alpha: state.alpha / 255 });
+    return;
+  }
+  if (!policy.isEnabled('ROP1-B61')) {
+    ops.push({
+      op: 'sprite', group: 'rec0', seq: REC0_ORIGIN.seq, direction: REC0_ORIGIN.direction,
+      frame: state.rec0Frame,
+      parts: directionParts(rec0, REC0_ORIGIN.seq, state.rec0Frame, REC0_ORIGIN.direction),
+      x: REC0_ORIGIN.x, y: REC0_ORIGIN.y, alpha: 1,
+    });
+    ops.push({ op: 'fill-white', alpha: alphaLow8(state.alpha) / 255 });
+    return;
+  }
+  policy.patchFired({
+    id: 'ROP1-B61',
+    site: 'gameOver.state9.lastFrame',
+    detail: { alpha: state.alpha, rec0Frame: state.rec0Frame },
+  });
+}
+
 function planHeader(state) {
   if (!state || typeof state !== 'object' || !state.owner || typeof state.owner !== 'object') {
     throw new TypeError('native-gameover-render: plans require a state with an opaque owner identity');
@@ -110,137 +149,117 @@ function planHeader(state) {
   };
 }
 
+function pushRem0Image(ops, spec, alpha) {
+  ops.push({
+    op: 'image', group: 'rem0', child: spec.child,
+    x: spec.x, y: spec.y, anchor: spec.anchor, alpha,
+  });
+}
+
+function pushFlowerFaded(ops, flower) {
+  if (flower.skip) return;
+  ops.push({
+    op: 'image', group: 'rem0', child: FLOWER.child,
+    x: FLOWER.x, y: FLOWER.y, anchor: FLOWER.anchor, alpha: flower.alpha,
+    // First kind1 alpha8 paint matches ARM RGB565 only through the native
+    // integer image blend, not Canvas RGBA8 source-over. Other art stays
+    // on its existing path until separately paired native evidence exists.
+    nativeAlpha: true,
+  });
+}
+
+function pushChildFaded(ops, spec, flower) {
+  if (flower.skip) return;
+  pushRem0Image(ops, spec, flower.alpha);
+}
+
 /**
- * Pure game-over plan for a controller snapshot.
- * `sprites` is `{ rec0, rec1 }` sprite entries (from loadSprites);
- * REC parts are required exactly when the state draws them.
+ * Native GameOver_Render 0x3ec88..90: the dispatch passes
+ * drawFlower(state==2 ? 0 : 1). State2 draws the flower with NO
+ * alpha (full, from the frame-start reset); child7 alone consumes
+ * the current tick alpha. State3 draws both with the current alpha.
  */
-export function gameOverPlan(state, sprites = {}) {
-  const header = planHeader(state);
-  const ops = [{ op: 'reset-alpha' }, { op: 'fill' }];
-  const st = state.nativeState;
+function pushCharacterStateOps(ops, st, state) {
+  const flower = alphaField(state.alpha);
+  if (st === 0 || st === 1 || st === 3 || st === 6 || st === 7) pushFlowerFaded(ops, flower);
+  else if (st === 2) pushRem0Image(ops, FLOWER, 1);
+  if (st === 2 || st === 3) pushChildFaded(ops, CHILD7, flower);
+  else if (st === 4 || st === 5) pushChildFaded(ops, CHILD6, flower);
+}
 
-  if (st <= 9) {
-    const rec0 = (st === 8 || st === 9) ? requireEntry(sprites, 'rec0') : null;
-    const flower = alphaField(state.alpha);
-    const pushFlower = () => {
-      if (flower.skip) return;
-      ops.push({
-        op: 'image', group: 'rem0', child: FLOWER.child,
-        x: FLOWER.x, y: FLOWER.y, anchor: FLOWER.anchor, alpha: flower.alpha,
-        // First kind1 alpha8 paint matches ARM RGB565 only through the native
-        // integer image blend, not Canvas RGBA8 source-over. Other art stays
-        // on its existing path until separately paired native evidence exists.
-        nativeAlpha: true,
-      });
-    };
-    // Native GameOver_Render 0x3ec88..90: the dispatch passes
-    // drawFlower(state==2 ? 0 : 1). State2 draws the flower with NO
-    // alpha (full, from the frame-start reset); child7 alone consumes
-    // the current tick alpha. State3 draws both with the current alpha.
-    const pushFlowerFull = () => {
-      ops.push({
-        op: 'image', group: 'rem0', child: FLOWER.child,
-        x: FLOWER.x, y: FLOWER.y, anchor: FLOWER.anchor, alpha: 1,
-      });
-    };
-    if (st === 0 || st === 1 || st === 3 || st === 6 || st === 7) pushFlower();
-    else if (st === 2) pushFlowerFull();
-    if (st === 2 || st === 3) {
-      if (!flower.skip) {
-        ops.push({
-          op: 'image', group: 'rem0', child: CHILD7.child,
-          x: CHILD7.x, y: CHILD7.y, anchor: CHILD7.anchor, alpha: flower.alpha,
-        });
-      }
-    } else if (st === 4 || st === 5) {
-      if (!flower.skip) {
-        ops.push({
-          op: 'image', group: 'rem0', child: CHILD6.child,
-          x: CHILD6.x, y: CHILD6.y, anchor: CHILD6.anchor, alpha: flower.alpha,
-        });
-      }
-    } else if (st === 8) {
-      pushFlower();
-      ops.push({ op: 'reset-alpha' });
-      ops.push({
-        op: 'sprite', group: 'rec0', seq: REC0_ORIGIN.seq, direction: REC0_ORIGIN.direction,
-        frame: state.rec0Frame,
-        parts: directionParts(rec0, REC0_ORIGIN.seq, state.rec0Frame, REC0_ORIGIN.direction),
-        x: REC0_ORIGIN.x, y: REC0_ORIGIN.y, alpha: 1,
-      });
-    } else if (st === 9) {
-      // Native 0x3eba0..0x3ebd0: faded flower, then REC0 with no alpha
-      // reset (only state8 resets at 0x3ec28). The sprite inherits
-      // setAlpha: blend for 1..254, full after the frame-start reset
-      // when GameOver_setAlpha 0x3e730 returns 0 for alpha<=0.
-      // 0x3ebe4 then passes ldrb(alpha) to the white fill, so the drawn
-      // -6 frame is that full REC0 under white 250.
-      // Approved ROP1-B61 (S17-02): APK draws that full REC0 under white 250; the port omits both so the held last frame stays black.
-      pushFlower();
-      if (state.alpha > 0) {
-        const inherited = flower.alpha ?? 1;
-        ops.push({
-          op: 'sprite', group: 'rec0', seq: REC0_ORIGIN.seq, direction: REC0_ORIGIN.direction,
-          frame: state.rec0Frame,
-          parts: directionParts(rec0, REC0_ORIGIN.seq, state.rec0Frame, REC0_ORIGIN.direction),
-          x: REC0_ORIGIN.x, y: REC0_ORIGIN.y, alpha: inherited,
-        });
-        ops.push({ op: 'fill-white', alpha: state.alpha / 255 });
-      }
-    }
-    return Object.freeze({ view: 'gameover', ...header, ops: Object.freeze(ops) });
-  }
+function pushState8Ops(ops, state, rec0) {
+  pushFlowerFaded(ops, alphaField(state.alpha));
+  ops.push({ op: 'reset-alpha' });
+  ops.push({
+    op: 'sprite', group: 'rec0', seq: REC0_ORIGIN.seq, direction: REC0_ORIGIN.direction,
+    frame: state.rec0Frame,
+    parts: directionParts(rec0, REC0_ORIGIN.seq, state.rec0Frame, REC0_ORIGIN.direction),
+    x: REC0_ORIGIN.x, y: REC0_ORIGIN.y, alpha: 1,
+  });
+}
 
-  const rec1 = requireEntry(sprites, 'rec1');
-  const skyY = state.skyY;
-  if (!Number.isInteger(skyY)) throw new TypeError('native-gameover-render: sky plan needs integer skyY');
-  const pushSky1 = () => {
-    ops.push({
-      op: 'image', group: 'rem2', child: SKY_REM2_A.child, x: 120, y: skyY, anchor: SKY_REM2_A.anchor, alpha: 1,
-    });
-    ops.push({
-      op: 'image', group: 'rem2', child: SKY_REM2_B.child, x: 120, y: skyY, anchor: SKY_REM2_B.anchor, alpha: 1,
-    });
-    ops.push({
-      op: 'sprite', group: 'rec1-rem2', seq: 0, direction: 1, frame: 0,
-      parts: directionParts(rec1, 0, 0, 1), x: 120, y: skyY, alpha: 1,
-    });
-    ops.push({
-      op: 'sprite', group: 'rec1-rem2', seq: 1, direction: 1, frame: state.skyFrameREM2,
-      parts: directionParts(rec1, 1, state.skyFrameREM2, 1), x: 120, y: skyY, alpha: 1,
-    });
-  };
-  const pushSky0 = () => {
-    ops.push({
-      op: 'image', group: 'rem1', child: SKY_REM1.child, x: 120, y: skyY, anchor: SKY_REM1.anchor, alpha: 1,
-    });
-    ops.push({
-      op: 'sprite', group: 'rec1-rem1', seq: 0, direction: 1, frame: 0,
-      parts: directionParts(rec1, 0, 0, 1), x: 120, y: skyY, alpha: 1,
-    });
-    ops.push({
-      op: 'sprite', group: 'rec1-rem1', seq: 1, direction: 1, frame: state.skyFrameREM1,
-      parts: directionParts(rec1, 1, state.skyFrameREM1, 1), x: 120, y: skyY, alpha: 1,
-    });
-  };
-  const pushCover = () => {
-    ops.push({ op: 'cover', x: 0, y: 0, w: 240, h: SKY_COVER_H });
-    ops.push({ op: 'cover', x: 0, y: 400 - SKY_COVER_H, w: 240, h: SKY_COVER_H });
-  };
+function pushState9Ops(ops, state, rec0, policy) {
+  // Native 0x3eba0..0x3ebd0: faded flower, then REC0 with no alpha
+  // reset (only state8 resets at 0x3ec28). The sprite inherits
+  // setAlpha: blend for 1..254, full after the frame-start reset
+  // when GameOver_setAlpha 0x3e730 returns 0 for alpha<=0.
+  // 0x3ebe4 then passes ldrb(alpha) to the white fill, so the drawn
+  // -6 frame is that full REC0 under white 250.
+  // Approved ROP1-B61 (S17-02): APK draws that full REC0 under white 250; the port omits both so the held last frame stays black.
+  pushFlowerFaded(ops, alphaField(state.alpha));
+  pushState9LastFrame(ops, state, rec0, policy);
+}
 
-  if (st === 10 || st === 11) {
-    pushSky1();
-    pushCover();
+function pushSky1Ops(ops, state, rec1, skyY) {
+  ops.push({
+    op: 'image', group: 'rem2', child: SKY_REM2_A.child, x: 120, y: skyY, anchor: SKY_REM2_A.anchor, alpha: 1,
+  });
+  ops.push({
+    op: 'image', group: 'rem2', child: SKY_REM2_B.child, x: 120, y: skyY, anchor: SKY_REM2_B.anchor, alpha: 1,
+  });
+  ops.push({
+    op: 'sprite', group: 'rec1-rem2', seq: 0, direction: 1, frame: 0,
+    parts: directionParts(rec1, 0, 0, 1), x: 120, y: skyY, alpha: 1,
+  });
+  ops.push({
+    op: 'sprite', group: 'rec1-rem2', seq: 1, direction: 1, frame: state.skyFrameREM2,
+    parts: directionParts(rec1, 1, state.skyFrameREM2, 1), x: 120, y: skyY, alpha: 1,
+  });
+}
+
+function pushSky0Ops(ops, state, rec1, skyY) {
+  ops.push({
+    op: 'image', group: 'rem1', child: SKY_REM1.child, x: 120, y: skyY, anchor: SKY_REM1.anchor, alpha: 1,
+  });
+  ops.push({
+    op: 'sprite', group: 'rec1-rem1', seq: 0, direction: 1, frame: 0,
+    parts: directionParts(rec1, 0, 0, 1), x: 120, y: skyY, alpha: 1,
+  });
+  ops.push({
+    op: 'sprite', group: 'rec1-rem1', seq: 1, direction: 1, frame: state.skyFrameREM1,
+    parts: directionParts(rec1, 1, state.skyFrameREM1, 1), x: 120, y: skyY, alpha: 1,
+  });
+}
+
+function pushCoverOps(ops) {
+  ops.push({ op: 'cover', x: 0, y: 0, w: 240, h: SKY_COVER_H });
+  ops.push({ op: 'cover', x: 0, y: 400 - SKY_COVER_H, w: 240, h: SKY_COVER_H });
+}
+
+/** Kind2 sky states; returns the plan skyMode (1 for 10/11, 0 otherwise). */
+function pushSkyStateOps(ops, state, rec1, skyY) {
+  if (state.nativeState === 10 || state.nativeState === 11) {
+    pushSky1Ops(ops, state, rec1, skyY);
+    pushCoverOps(ops);
     ops.push({ op: 'bars', mode: 1, height: MOVIE_BAR_HEIGHT_400 });
     if (state.alpha < 255) {
       ops.push({ op: 'fill-white', alpha: (255 - state.alpha) / 255 });
     }
-    return Object.freeze({ view: 'gameover-sky', skyMode: 1, ...header, ops: Object.freeze(ops) });
+    return 1;
   }
 
-  pushSky0();
-  pushCover();
+  pushSky0Ops(ops, state, rec1, skyY);
+  pushCoverOps(ops);
   // RenderSky 0x3eec4..cc skips both fades once alpha exceeds 254.
   if (state.alpha < 255) {
     ops.push({ op: 'bars', mode: 0, height: MOVIE_BAR_HEIGHT_400, alpha: movieBarAlpha(state.alpha) / 255 });
@@ -260,7 +279,32 @@ export function gameOverPlan(state, sprites = {}) {
   }
   void SKY_FOOTER_Y;
   void ALPHA_SKY_HOLD;
-  return Object.freeze({ view: 'gameover-sky', skyMode: 0, ...header, ops: Object.freeze(ops) });
+  return 0;
+}
+
+/**
+ * Pure game-over plan for a controller snapshot.
+ * `sprites` is `{ rec0, rec1 }` sprite entries (from loadSprites);
+ * REC parts are required exactly when the state draws them.
+ */
+export function gameOverPlan(state, sprites = {}, options = {}) {
+  const header = planHeader(state);
+  const effectivePolicy = gameOverPolicy(state, options);
+  const ops = [{ op: 'reset-alpha' }, { op: 'fill' }];
+  const st = state.nativeState;
+
+  if (st <= 9) {
+    if (st === 8) pushState8Ops(ops, state, requireEntry(sprites, 'rec0'));
+    else if (st === 9) pushState9Ops(ops, state, requireEntry(sprites, 'rec0'), effectivePolicy);
+    else pushCharacterStateOps(ops, st, state);
+    return Object.freeze({ view: 'gameover', ...header, ops: Object.freeze(ops) });
+  }
+
+  const rec1 = requireEntry(sprites, 'rec1');
+  const skyY = state.skyY;
+  if (!Number.isInteger(skyY)) throw new TypeError('native-gameover-render: sky plan needs integer skyY');
+  const skyMode = pushSkyStateOps(ops, state, rec1, skyY);
+  return Object.freeze({ view: 'gameover-sky', skyMode, ...header, ops: Object.freeze(ops) });
 }
 
 /**

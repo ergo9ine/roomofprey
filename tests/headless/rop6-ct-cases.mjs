@@ -486,12 +486,12 @@ const rop6CtContinueCarry = {
     }, 15000, 'the restored slot publishes');
     assert.equal(parked.t.script, 340015);
     assert.equal(parked.t.running, false, 'restored PAUSED (StartTimer @0x1b3bc4 starts paused)');
-    assert.equal(parked.t.remainingMs, 6000, 'whole seconds: 6,700 ms -> 6 s');
+    assert.equal(parked.t.remainingMs, 6700, 'ROP6-B11 patched mode preserves sub-second 6,700 ms remaining');
     const frontier = await tapTextsUntil(page, (o) => {
       const t = timerSlot(o, 2);
       return t && t.running && t.on && waitsOf(o).length === 0;
     }, 80, 'the resumed scene drains and the HUD resumes the countdown');
-    assert.ok(timerSlot(frontier, 2).remainingMs <= 6000);
+    assert.ok(timerSlot(frontier, 2).remainingMs <= 6700);
     const fired = await poll(page, async () => {
       const o = await oracle(page);
       return /^2:340015@\d+$/.test(String(o.ds.rop6TimerFired || '')) ? { ok: true, value: o } : { ok: false, detail: `fired=${o.ds.rop6TimerFired} timer=${o.ds.rop6Timer}` };

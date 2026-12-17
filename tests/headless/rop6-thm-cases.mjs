@@ -154,8 +154,24 @@ async function formCells(formId, modPath, mountFn) {
   return byName;
 }
 
+/** [P6-G05] Seed episode 0 cleared on the boot gameSwitch before hub entry,
+ *  exactly as rop6-cases.mjs `desktop/rop6-tm-author-play` does: the hub's
+ *  MainMenu gate reads T5 theatre_onoff, so the offline lobby/status carry
+ *  (episode_cleared=1,0,...) sets mistCount > 0 and shows the anchored twin
+ *  m_pnlTouch_MistTheaterBtn that enterTheater taps. */
+async function seedOfflineClearedEpisode(page) {
+  await page.evaluate(() => {
+    const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
+    if (gs) {
+      const cleared64 = [1, ...new Array(63).fill(0)].join(',');
+      gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
+    }
+  });
+}
+
 async function driveToHub(page, base, input) {
   await bootFresh(page, base, '');
+  await seedOfflineClearedEpisode(page);
   await tapDesign(page, 640, 384, input, 700);
   const s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {

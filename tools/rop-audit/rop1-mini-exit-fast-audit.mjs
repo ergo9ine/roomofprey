@@ -9,10 +9,14 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { installHostInputState } from '../../tests/helpers/host-input-source.js';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import {
+  createRop1AuditContext,
+  disposeRop1AuditContext,
+  extractHostFunctions,
+  loadRop1AuditHostModules,
+  readRop1HostSources,
+} from './rop1-audio-fast-audit.mjs';
 import { extractDomHarness } from './rop1-input-fast-audit.mjs';
 import { loadRoomModules } from './rop1-room-effects-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
@@ -133,7 +137,15 @@ export async function loadMiniExitModules(root) {
   const m=await loadRoomModules(root);
   for(const [k,p] of Object.entries({state:'src/game/state.js',miniView:'src/minigames/view.js',mini:'src/minigames/index.js',nativeRandom:'src/game/native-random.js'}))
     m[k]=await import(pathToFileURL(resolve(root,p)).href);
+  // The audited lane modules must come from the same root as the harness;
+  // createRop1AuditContext installs these live modules instead of source text.
+  m.hostModules=await loadRop1AuditHostModules(root);
   return m;
+}
+
+/** Extract the reviewed Pack-1 host surface for evidence hashes. */
+export function extractMiniExitHost(source=readRop1HostSources()) {
+  return extractHostFunctions(source,HOST_NAMES);
 }
 const flags=(s,m)=>Array.from({length:256},(_,i)=>i).filter(i=>m.state.getSwitchEvent(s.game,i)===1);
 function driveOriginal(s,stop) {
@@ -163,12 +175,12 @@ export function prepareOriginalMini(m,id,{nativeRandom=m.nativeRandom.createPack
 
 export function createMiniExitDomFactory(root) {
   const shim=extractDomHarness(readFileSync(resolve(root,'tests/minigames-view.test.js'),'utf8'));
-  const script=new vm.Script(`${shim.source}\n({docState,El,makeDom,walk,byClass})`);
+  const makeSupport=new Function(`${shim.source}\nreturn {docState,El,makeDom,walk,byClass};`);
   const shimHash=sha(shim.source.replace(/\r\n/g,'\n'));
   // Compile the exact fixture once per audit, but give every row fresh globals,
   // capture state and listeners. No process-wide source/ESM cache is introduced.
   const create=({rasterSources=new Map(),imageDims=new Map(),preserveImageDraw=false}={})=>{
-  const support=script.runInNewContext({Uint8ClampedArray});
+  const support=makeSupport();
   const old=new Map(['document','window','Image'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
   const dom=support.makeDom({rasterSources,imageDims}),create=dom.document.createElement;
   dom.document.createElement=tag=>{const e=create(tag);if(tag==='canvas'){
@@ -207,8 +219,106 @@ export function createMiniExitDom(root){return createMiniExitDomFactory(root)();
 // before the FIRST scheduled paint, which is then the first complete frame that
 // paints the countdown. It does not claim real art decode or its timing.
 // keepTimerArtGate=true leaves the real closed gate for fixtures that load art.
+function auditMiniGameAssets(c){
+  const mini=c.state.minigame;
+  if(c.state.timers.timerRun.minutes>0)c.api.minigameTimerStrip?.();
+  return {font:c.state.assets.bitmapFont,frame:()=>c.state.screen.gameFrame,
+    groupChildren:name=>{try{return (typeof c.childItems==='function'?c.childItems(name):c.api.childItems?.(name))??[];}catch{return[];}},
+    timerStrip:()=>c.api.minigameTimerStrip?.(),
+    timerStripReady:mini.mgTimerStripTask,
+    sprite:name=>{const def=c.state.assets.sprites?.get?.(name)??null;
+      if(!def)throw new Error(`minigame assets: sprite ${name} unavailable`);return def;}};
+}
+
+/**
+ * Mount the shipped view with this fixture's controlled clock/scheduler.
+ * The real minigames lane calls the ESM `mountMiniGame` directly, so the
+ * harness seam is the lane entry `c.api.mountMinigame` the frame loop calls.
+ */
+function mountAuditMiniGame(c,m,env,spec){
+  const {id,container,scheduler,now,keepTimerArtGate,events,exitDeliveries,nativeRandom}=spec;
+  const session=c.state.session.session,token=c.state.session.request,pack1=session?.gamePack?.id===1;
+  c.api.destroyMinigame?.();c.api.closeNativeMenuSilent?.();c.api.pauseTimer?.();
+  let miniSession;
+  try{miniSession=new m.mini.MiniGameSession({id,slateLimits:c.api.slateLimits?.()});}
+  catch(error){c.api.pauseWithBoundary?.(error,token);return undefined;}
+  const owner={sessionRef:session,token,miniSession,id,timer:c.state.timers.timerRun,
+    mounted:false,presented:false,pending:null,consumed:false,failed:false};
+  const audioOwner=c.api.getAudioOwner?.()??c.audioOwner??null;
+  if(pack1){
+    try{
+      if(id===0||id===2)audioOwner?.markRoomTransition?.({nativePack1:true,inherit:true,preserveLive:c.state.options.bgmEnabled===true});
+      else if(typeof audioOwner?.markRoomTransition==='function')audioOwner.markRoomTransition({nativePack1:true,key:id===1?'bgm:3':'bgm:2',preserveLive:c.state.options.bgmEnabled===true});
+      else audioOwner?.stopBgm?.();
+    }catch{/* expected: host audio is best-effort */}
+  }
+  let view,assets;
+  try{
+    assets=auditMiniGameAssets(c);
+    view=m.miniView.mountMiniGame(container,{session:miniSession,assets,nativeRandom,
+      nativeKeyRender:pack1&&[0,2,3,4,5,6].includes(id),nativeDryerInput:pack1&&id===1,
+      gesture:pack1&&c.api.pack1Gesture?c.api.pack1Gesture:undefined,
+      frame:pack1&&c.api.pack1FrameDelivery?c.api.pack1FrameDelivery:undefined,
+      hostInputLive:pack1&&c.api.pack1FrameDelivery&&typeof c.api.pack1InputLive==='function'?()=>c.api.pack1InputLive():undefined,
+      nativeRgb565Presentation:pack1,scheduler,now,hudUi:env.hudUi,
+      onFrame:()=>{const screen=c.state.screen;
+        screen.gameFrame=screen.gameFrame>1000?0:screen.gameFrame+1;
+        screen.flashlightPhase=((typeof screen.flashlightPhase==='number'?screen.flashlightPhase:0)+1)&3;},
+      onExit:(result,receipt)=>{
+        // Observe the actual view delivery before the real host tears down its owner.
+        exitDeliveries.push({result,receipt,controller:c.state.minigame.mg?.controller,miniSession:c.state.minigame.mg?.session,
+          canvas:c.state.minigame.mg?.view?.currentCanvas?.(),mainFrame:c.state.screen.gameFrame});
+        return c.api.onMiniExit?.(result,null,{owner,receipt});
+      },
+      timerRemainingMs:()=>{owner.timer=c.state.timers.timerRun;
+        return c.state.timers.timerRun.minutes>0?c.api.timerRemainingMs?.(true):null;},
+      timerExpiryRemainingMs:pack1?()=>{const timer=c.state.timers.timerRun;
+        return timer.minutes>0?c.api.timerRemainingMs?.(true):null;}:undefined,
+      onTimerPaint:receipt=>c.api.handleMiniTimerPaint?.(owner,receipt),
+      onTimerPause:paused=>{
+        const mini=c.state.minigame.mg;
+        if(!mini||mini.timerPaintOwner!==owner||owner.consumed||owner.failed)return;
+        if(paused===true&&pack1&&mini.controller?._nativeAppInactive===true)return;
+        mini.miniPaused=paused===true;
+        if(paused)c.api.pauseTimer?.();else c.api.resumeTimer?.();
+        c.state.chrome.lastPanelSig=null;c.api.syncChrome?.();
+      },
+      onEffects:fx=>{for(const effect of fx??[])
+        if(effect?.type==='sound'&&Number.isInteger(effect.id))c.api.playEffectSound?.(effect.id,token);},
+    });
+  }catch(error){c.api.pauseWithBoundary?.(error,token);return undefined;}
+  // The view keeps this very assets object; lift the art gate only now, after
+  // the mount-time paints (see keepTimerArtGate above).
+  if(!keepTimerArtGate)assets.timerStripReady=undefined;
+  const mg={view,controller:view.controller??null,session:view.session??miniSession,id,miniPaused:true,timerPaintOwner:owner};
+  c.state.minigame.mg=mg;owner.mounted=true;
+  const destroy=view.destroy.bind(view);let restored=false;
+  view.destroy=()=>{if(!restored){restored=true;events.push('restore-room-surface');}return destroy();};
+  const panel=c.state.dom.panelMinigame;
+  if(panel){
+    panel.hidden=false;
+    mg.presentation=c.api.presentMini?.({frameWrap:c.state.dom.frameWrap,gameCanvas:c.state.dom.canvas,
+      panels:c.state.dom.panels,miniPanel:panel})??null;
+    const miniCanvas=view.currentCanvas?.();
+    if(miniCanvas&&typeof c.attachRop1Display==='function')c.attachRop1Display(miniCanvas);
+    // The view may paint synchronously before returning its handle. Publish the
+    // real surface, then consume any buffered expiry from that same paint.
+    owner.presented=true;
+    if(c.api.consumeMiniTimerPaint?.(owner))return view;
+    if(typeof panel.scrollIntoView==='function'){try{panel.scrollIntoView({block:'start'});}catch{/* expected: host scrolling is best-effort */}}
+  }
+  c.state.chrome.lastPanelSig=null;c.api.syncChrome?.();
+  return view;
+}
+
 export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,nativeRandom=m.nativeRandom.createPack1NativeRandom(),keepTimerArtGate=false}={}) {
   const prepared=prepareOriginalMini(m,id,{nativeRandom,beforeLoader:true}),s=prepared.session,events=[],effects=[],entries=[],resolves=[],keySteps=[],exitDeliveries=[],audioCalls=[];
+  // The frame-loop loader receipt compares the pendingLoader object it stored
+  // against the snapshot's pendingLoader. Snapshots clone that record; keep the
+  // live record on the controlled read-only snapshot so the receipt identity
+  // stays coherent without stubbing any lane function.
+  const snapshotSession=s.snapshot.bind(s);
+  s.snapshot=()=>{const snap=snapshotSession();if(s.pendingLoader)snap.pendingLoader=s.pendingLoader;return snap;};
   let time=100000,next=1;const pending=new Map(),noop=()=>{};
   const scheduler={requestFrame:fn=>{const n=next++;pending.set(n,fn);return n;},cancelFrame:n=>pending.delete(n)};
   const container=new env.support.El('div');env.support.docState.capture=null;
@@ -219,10 +329,17 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
     events.push('copy-mini-surface');
   };
   let mounted;
-  const c={...m.actions,session:s,maps:s.mapsById,lastSnap:s.snapshot(),request:1,screen:'game',appHidden:false,paused:false,halt:false,
-    secondary:null,mg:null,miniLoaderOwner:null,choiceOwner:null,consumeNativeChoicePoint:noop,pendingRoomTimerResume:null,pendingNativeMenuOpen:null,
+  const audioOwner={stopBgm:()=>events.push('stop-mini-bgm'),markRoomTransition:()=>events.push('room-audio-transition'),
+    serviceNativeBgm:opts=>{assert.deepEqual(Object.keys(opts),['roomProcess']);assert.equal(typeof opts.roomProcess,'boolean');
+      audioCalls.push({call:'serviceNativeBgm',roomProcess:opts.roomProcess});},
+    snapshot:()=>({bgmKey:null,ok:true}),
+    markNativeRoomReturn:()=>{audioCalls.push({call:'markNativeRoomReturn'});}};
+  const c=createRop1AuditContext({...m.actions,
+    doc:env.dom.document,win:env.dom.window,
+    session:s,maps:s.mapsById,lastSnap:s.snapshot(),request:1,screen:'game',appHidden:false,paused:false,halt:false,
+    secondary:null,mg:null,miniLoaderOwner:null,choiceOwner:null,pendingRoomTimerResume:null,pendingNativeMenuOpen:null,
     pendingNativeQuickSave:null,pendingNativeTitleReturn:null,quickSaveState:null,
-    timerExpired:false,timerRun:{running:false,remainingMs:0,endsAt:0,minutes:0},Date:{now:()=>time},
+    timerExpired:false,timerRun:{running:false,remainingMs:0,endsAt:0,minutes:0},Date:{now:()=>time},performance:{now:()=>time},
     // frameLoop reads only GAME_PACK.id (title/splash/gameover pack policy); this
     // audit is the Pack1 native-mini family.
     GAME_PACK:{id:1},
@@ -231,55 +348,42 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
     // starts running (not paused) with no checkpoint resume receipt.
     retainedNativePlaytimePaused:false,retainedNativePlaytimeAnchor:0,pendingCheckpointPlaytimeResume:null,
     lastTick:time,lastPlaytimeTick:time,playtimeMs:0,lastMenuTick:0,lastQuickRetry:0,gameTickMs:50,gameFrame:0,
-    nativeMenu:{isOpen:()=>false},minimapController:{isOpen:()=>false},quickSaveOwnsInput:()=>false,frameErrorOwnsGameplay:()=>false,
-    requestAnimationFrame:noop,gate:{isCurrent:t=>t===1},paintOwner:{busy:()=>false},INSPECT:false,
+    requestAnimationFrame:noop,gate:{issue:()=>1,isCurrent:t=>t===1},INSPECT:false,
     // This fixture ends its claim at the typed GameOver handoff. It has
     // no terminal presenter/assets/receipt: a later frame must stay held,
     // not accidentally service the old mini or claim a terminal paint.
     ensureGameOverOwner:()=>null,
-    panelMinigame:container,document:env.dom.document,frameWrap:{},canvas,panelsEl:{},
+    dom:{canvas,panelMinigame:container,panels:{},frameWrap:{}},
     renderer:{invalidate:()=>events.push('invalidate-room-render')},
-    MiniGameSession:m.mini.MiniGameSession,GameHaltError:m.core.GameHaltError,manifest:m.manifest,
-    attachRop1Display,native565RasterCanvas,
-    singleImage:m.assets.singleImage,bitmapFont:m.bitmapFont,childItems:()=>[],sprites:new Map(),mgTimerStripDecoded:{width:107,height:11},mgTimerStripTask:null,
-    slateLimits:()=>m.mini.slateLimitsFromAssets(m.mini.slateChildDims(m.assets.groupChildren(m.manifest,'i/_IMG_M_3'))),
+    manifest:m.manifest,bitmapFont:m.bitmapFont,sprites:new Map(),mgTimerStripDecoded:{width:107,height:11},mgTimerStripTask:null,
+    attachRop1Display,native565RasterCanvas,audioOwner,
+    muted:false,bgmEnabled:true,playingBgmKey:null,bgmPlayOk:false,
+    lastPlacedMapId:null,lastPanelSig:null,lastDialogueKey:null,lastMapId:null,pageIndex:0,revealShown:0,pendingScriptBgm:null,
+    armedUseSlot:null,armedCombineSlot:null,transferDraft:null,useCursorArmed:false,
+    dialogueKeyOf:v=>v.dialogue?`${v.mapId}:${v.dialogue.textId}`:null,
+    ports:{paintOwner:{busy:()=>false},placedSprites:{reset:()=>events.push('reset-placed-bank')},portraits:{reset:noop}},
     // BGM owner double: the real owner (createAudioOwner) needs browser audio and is
     // out of this family's scope, exactly like the no-op ensureTrack/playEffectSound.
-    // Calls the extracted host makes on it are recorded in audioCalls, never in `events`
+    // Calls the lanes make on it are recorded in audioCalls, never in `events`
     // (rows compare `events`), and malformed calls fail closed.
-    //  - serviceNativeBgm({roomProcess}): serviceNativeMapBgm() after its pack/gate/
-    //    mute/screen guards (the guard inputs below are the live-run defaults).
-    //  - markNativeRoomReturn(): gameStep() re-arms the native room-return BGM call
-    //    when a retired event/loader hands the room back (543ce62e).
-    audioOwner:{stopBgm:()=>events.push('stop-mini-bgm'),markRoomTransition:()=>events.push('room-audio-transition'),
-      serviceNativeBgm:opts=>{assert.deepEqual(Object.keys(opts),['roomProcess']);assert.equal(typeof opts.roomProcess,'boolean');
-        audioCalls.push({call:'serviceNativeBgm',roomProcess:opts.roomProcess});},
-      snapshot:()=>({bgmKey:null,ok:true}),
-      markNativeRoomReturn:()=>{audioCalls.push({call:'markNativeRoomReturn'});}},
-    muted:false,bgmEnabled:true,playingBgmKey:null,bgmPlayOk:false,
-    ensureTrack:noop,playEffectSound:noop,closeNativeMenuSilent:noop,syncChrome:noop,
-    presentMini:()=>({}),restoreMini:()=>events.push('restore-room-surface'),
-    placedSprites:{reset:()=>events.push('reset-placed-bank')},portraits:{reset:noop},lastPlacedMapId:null,
-    lastPanelSig:null,lastDialogueKey:null,lastMapId:null,pageIndex:0,revealShown:0,pendingScriptBgm:null,
-    armedUseSlot:null,armedCombineSlot:null,transferDraft:null,useCursorArmed:false,
-    dialogueKeyOf:v=>v.dialogue?`${v.mapId}:${v.dialogue.textId}`:null,dialogueLayout:()=>null,
-    syncPlacedBank:noop,mapTitleText:()=>null,notify:noop,trackKeyFor:()=>null,
-    renderGame:()=>{events.push('room-render-request');return Promise.resolve();},wrapHalt:e=>new Error(e?.message??String(e)),pauseWithBoundary:e=>{throw e;},reportError:e=>{throw e;},
-    mountMiniGame:(el,deps)=>{const view=m.miniView.mountMiniGame(el,{...deps,now:()=>time,scheduler,hudUi:deps.hudUi??env.hudUi,
-      onExit:(result,receipt)=>{
-        // Observe the actual view delivery before the real host tears down
-        // its owner. A mode flag alone does not say which API caused exit.
-        exitDeliveries.push({result,receipt,controller:c.mg?.controller,miniSession:c.mg?.session,
-          canvas:c.mg?.view?.currentCanvas?.(),mainFrame:c.gameFrame});
-        return deps.onExit(result,receipt);
-      }});
-      // The view keeps this very assets object; lift the art gate only now, after the
-      // mount-time paints (see keepTimerArtGate above).
-      if(!keepTimerArtGate)deps.assets.timerStripReady=undefined;
-      return mounted=view;},
+    api:{childItems:()=>[],syncChrome:noop,ensureTrack:noop,playEffectSound:noop,closeNativeMenuSilent:noop,
+      presentMini:()=>({}),restoreMini:()=>events.push('restore-room-surface'),notify:noop,trackKeyFor:()=>null,
+      syncPlacedBank:noop,mapTitleText:()=>null,dialogueLayout:()=>null,reportError:e=>{throw e;},pauseWithBoundary:e=>{throw e;},
+      wrapHalt:e=>new Error(e?.message??String(e)),renderGame:()=>{events.push('room-render-request');return Promise.resolve();},
+      getAudioOwner:()=>audioOwner,
+      nativeMenu:{isOpen:()=>false,isTransferLatched:()=>false,snapshot:()=>({open:false,tab:0,leaf:false,popupOpen:false,choiceRef:false,
+        notice:null,noticeKind:null,epoch:0,rev:0})},
+      minimapController:{isOpen:()=>false},
+      quickSaveOwnsInput:()=>false,frameErrorOwnsGameplay:()=>false,consumeNativeChoicePoint:noop},
+  },m.hostModules??null);
+  // The frame loop calls c.api.mountMinigame (never a lexical ESM import), so
+  // this lane entry is the audit seam for the controlled clock/scheduler.
+  c.api.mountMinigame=requestedId=>{
+    mounted=mountAuditMiniGame(c,m,env,{id:requestedId,container,scheduler,now:()=>time,keepTimerArtGate,
+      events,exitDeliveries,nativeRandom});
+    return mounted;
   };
-  vm.createContext(c);installHostInputState(c);vm.runInContext(host.source,c);
-  const originalEffects=c.processEffects;c.processEffects=(fx,t)=>{effects.push(...plain(fx));return originalEffects(fx,t);};
+  const originalEffects=c.api.processEffects;c.api.processEffects=(fx,t)=>{effects.push(...plain(fx));return originalEffects(fx,t);};
   const originalEnter=s.enterMap.bind(s);s.enterMap=map=>{entries.push({map,flags_before_entry:flags(s,m)});return originalEnter(map);};
   const originalResolve=s.resolveMinigame.bind(s);s.resolveMinigame=result=>{
     resolves.push({result:plain(result),flags_before:flags(s,m)});
@@ -333,8 +437,8 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
     keySteps.push({type,key,before,after});
     assert.deepEqual(after,before,'native press/release must not mutate mini state before its Render');
   };
-  const h={ctx:c,session:s,mounted,container,events,effects,entries,resolves,surfaceCopies,keySteps,exitDeliveries,audioCalls,entry:prepared.evidence,
-    now:()=>time,frame:()=>c.frameLoop(time),pending:()=>pending.size,click,walk,
+  const h={ctx:c,session:s,mounted,container,scheduler,events,effects,entries,resolves,surfaceCopies,keySteps,exitDeliveries,audioCalls,entry:prepared.evidence,
+    now:()=>time,frame:()=>c.api.frameLoop(time),pending:()=>pending.size,click,walk,
     // Exactly one scheduler callback generation, including a zero-time sample.
     // advance(55) intentionally subdivides; pixel audits must not count that as
     // one native frame. This never injects mini state or invokes session.tick.
@@ -351,11 +455,12 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
     processDueFrame(){
       // One existing outer cadence, computed from the host's own anchor.
       // No injected session.tick, extra phase assignment or elapsed padding.
-      time=Math.max(time,c.lastTick+c.gameTickMs);c.frameLoop(time);assertNoViewError();
+      time=Math.max(time,c.lastTick+c.gameTickMs);c.api.frameLoop(time);assertNoViewError();
     },
     advance(ms,{mini=true}={}){assert.ok(Number.isInteger(ms)&&ms>=0);let left=ms;while(left>0){const dt=Math.min(50,left);time+=dt;
       if(mini){const jobs=[...pending.values()];pending.clear();for(const fn of jobs)fn(time);}left-=dt;}assertNoViewError();},
-    flags:()=>flags(s,m),close(){c.destroyMinigame();assert.equal(pending.size,0);env.support.docState.capture=null;},
+    flags:()=>flags(s,m),close(){try{c.api.destroyMinigame();assert.equal(pending.size,0);env.support.docState.capture=null;}
+      finally{disposeRop1AuditContext(c,m.hostModules??null);}},
   };
   return h;
 }
@@ -713,7 +818,7 @@ export async function runMiniExitAudit(root,{measureSource=true}={}) {
     'rop1-dialogue-choice-fast-audit.mjs','rop1-cursor-fast-audit.mjs','rop1-checkpoint-fast-audit.mjs','source-fingerprint.mjs'];
   const hashes=names.map(n=>sha(readFileSync(resolve(HERE,n)))),before=measureSource?fingerprint(root):null;
   const native=readMiniExitContract(readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32'))),m=await loadMiniExitModules(root);
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES),corpus=readVmCorpus(root,m);
+  const host=extractMiniExitHost(readRop1HostSources(root)),corpus=readVmCorpus(root,m);
   const sites=corpus.sites.filter(s=>s.opcode===19).sort((a,b)=>a.operands[0]-b.operands[0]);
   assert.deepEqual(sites,ENTRY.map(e=>({map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[e.id]})));
   const timerSites=corpus.sites.filter(s=>s.opcode===22);

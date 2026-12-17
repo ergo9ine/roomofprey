@@ -58,12 +58,14 @@ import {
   waitForInventoryNames,
 } from './helpers.mjs';
 import {
+  advanceDialogueEnterOnce,
   armItemUse,
   awaitTerminalGameoverKindUi,
   chooseExactOption,
   clickPopupControl,
   combinePair,
   confirmTransferByRow,
+  dialogueIdentityOf,
   disassembleByName,
   driveEdgeToMap,
   driveToGameoverBoundary,
@@ -748,17 +750,34 @@ export async function chooseChainedPair(ctx, label, first, second) {
       throw new Error(`${label}: chained second select (body ${second.body}) not reached within 120000ms`);
     }
     const live = await needSnapshot(page, `${label}:chained-drain`);
-    if (live.wait === 'select' && live.select?.bodyTextId === second.body) {
+    if (live.wait === 'select') {
+      // Stale first select (confirm still settling) is only observed;
+      // any other select must be the exact unconfirmed second select.
+      if (live.select?.id === firstId) {
+        await page.waitForTimeout(100);
+        continue;
+      }
+      assert.equal(
+        live.select?.bodyTextId, second.body,
+        `${label}: chained select body ${second.body} (got ${live.select?.bodyTextId ?? 'missing'})`,
+      );
+      assert.notEqual(live.select?.confirmed, true, `${label}: chained second select prematurely confirmed`);
+      assert.equal(live.select?.confirmedIndex ?? null, null, `${label}: chained second select prematurely confirmed (index ${live.select?.confirmedIndex})`);
       secondSnap = live;
       break;
     }
-    if (live.wait === 'select') {
-      await page.waitForTimeout(100);
-      continue;
-    }
     if (live.wait === 'dialogue') {
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(80);
+      // One released Enter synchronized on its published reveal/advance
+      // effect: never queue a repeat from a stale dialogue read, which
+      // would cross (confirm) the second select before it is answered.
+      const identity = dialogueIdentityOf(live);
+      assert.ok(identity, `${label}: chained dialogue identity required`);
+      const fresh = await needSnapshot(page, `${label}:chained-drain-commit`);
+      if (dialogueIdentityOf(fresh) !== identity) continue;
+      const settledSnap = await advanceDialogueEnterOnce(page, label, identity);
+      if (settledSnap.wait === 'select' && settledSnap.select?.confirmed === true) {
+        throw new Error(`${label}: chained second select prematurely confirmed during dialogue advance`);
+      }
       continue;
     }
     if (live.wait === 'popup') {

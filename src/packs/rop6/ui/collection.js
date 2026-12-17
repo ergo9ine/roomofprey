@@ -127,8 +127,11 @@ export const ROP6_COLLECTION_TABTOUCH = Object.freeze([
   { x: 840, y: -8, w: 154, h: 84, off: 8144, id16: 0x79 },
 ]);
 
-/** Per-tab new marks (m_sgTabBtn{N}_NewMark): shown ⟺ the tab's ==1 counter
- *  > 0 (loop @0x169076-9c). Same reversed visual order as the tab buttons. */
+/** Per-tab new marks (m_sgTabBtn{N}_NewMark @7696/7780/7864/7948): shown ⟺
+ *  the tab's ==1 counter > 0 (loop @0x169076-9c). RAW authored `1_20.bin`
+ *  element order/rects (blob-exact; visual tab v sits at TABMARKS[v]; sub s
+ *  shows on visual catCount-1-s). Runtime rendering must use
+ *  ROP6_COLLECTION_TABMARKS_ANCHORED instead. */
 export const ROP6_COLLECTION_TABMARKS = Object.freeze([
   { x: 729, y: -19, w: 114, h: 69, off: 7696 },
   { x: 574, y: -19, w: 114, h: 69, off: 7780 },
@@ -136,11 +139,21 @@ export const ROP6_COLLECTION_TABMARKS = Object.freeze([
   { x: 266, y: -19, w: 114, h: 69, off: 7948 },
 ]);
 
+/** Anchored `rop6AdjustFormTree(1280, 768)` tab-mark rects over `1_20.bin`,
+ *  in visual 0..3 order (offsets 7696/7780/7864/7948). Runtime painters use
+ *  these; ROP6_COLLECTION_TABMARKS keeps the raw authored bytes. */
+export const ROP6_COLLECTION_TABMARKS_ANCHORED = Object.freeze([
+  { x: 438, y: -20, w: 114, h: 69, off: 7696 },
+  { x: 593, y: -20, w: 114, h: 69, off: 7780 },
+  { x: 747, y: -20, w: 114, h: 69, off: 7864 },
+  { x: 901, y: -20, w: 114, h: 69, off: 7948 },
+]);
+
 /** Screen furniture rects from the form-21 blob. */
 export const ROP6_COLLECTION_RECTS = Object.freeze({
   cancel: { x: 5, y: -7, w: 135, h: 106, off: 8304, id16: 0x7e }, // m_pnlTouch_CancelBtn -> OnAction @0x16a448
-  eachRate: { x: 169, y: 14, w: 465, h: 35, off: 5896, id16: 0x60 }, // m_pnlEachModeCompRateArea
-  totalRate: { x: 16, y: 14, w: 669, h: 35, off: 5864, id16: 0x5f }, // m_pnlTotalCompRateArea
+  eachRate: { x: 169, y: 719, w: 464, h: 35, off: 5896, id16: 0x60 }, // m_pnlEachModeCompRateArea (anchored 1_20.bin)
+  totalRate: { x: 596, y: 719, w: 668, h: 35, off: 5864, id16: 0x5f }, // m_pnlTotalCompRateArea (anchored 1_20.bin)
   artworkScreen: { x: 0, y: 0, w: 1281, h: 769, off: 8336, id16: 0x7f }, // m_pnlArtworkScreen
   // Row-button touch rects, ROW-LOCAL (anchored Form 21 abs minus FileBase origin):
   claimBtn: { x: 722, y: 52, w: 127, h: 101, off: 2892 }, // m_pnlTouch_TrophyFile_Reword_AcceptBtn (1099,138)-(377,86)
@@ -162,7 +175,7 @@ export const ROP6_COLLECTION_RECTS = Object.freeze({
     index: { x: 157, y: 54, w: 66, h: 35, off: 4436 }, title: { x: 224, y: 49, w: 602, h: 45, off: 4468 },
     locked: { x: 60, y: 49, w: 734, h: 35, off: 4836 },
   },
-  sbar: { x: 16, y: 131, w: 34, h: 551, off: 3040 }, // m_pnlTrophyFile_SBar (ending/art twins share x/w)
+  sbar: { x: 1230, y: 131, w: 34, h: 550, off: 3040 }, // m_pnlTrophyFile_SBar (anchored; ending/art twins share it)
   // m_sgSoundPlayingMark @5732 (bound to menu+0x214): a GLOBAL static mark —
   // no position writes exist (5 readers: Show(1) @0x169d40 on play, Show(0)
   // @0x169f5c on stop / @0x16a048 on restore / @0x16afde at init,
@@ -175,16 +188,16 @@ export const ROP6_COLLECTION_RECTS = Object.freeze({
   // right-aligned rule (geometry exact, mapping inferred).
   updateCounts: Object.freeze([
     Object.freeze([
-      { x: 930, y: 82, w: 22, h: 35, off: 6452 }, { x: 915, y: 82, w: 37, h: 35, off: 6548 }, { x: 901, y: 82, w: 51, h: 35, off: 6644 },
+      { x: 361, y: 82, w: 22, h: 35, off: 6452 }, { x: 346, y: 82, w: 37, h: 35, off: 6548 }, { x: 332, y: 82, w: 51, h: 35, off: 6644 },
     ]),
     Object.freeze([
-      { x: 930, y: 186, w: 22, h: 35, off: 6780 }, { x: 915, y: 186, w: 37, h: 35, off: 6876 }, { x: 901, y: 186, w: 51, h: 35, off: 6972 },
+      { x: 361, y: 186, w: 22, h: 35, off: 6780 }, { x: 346, y: 186, w: 37, h: 35, off: 6876 }, { x: 332, y: 186, w: 51, h: 35, off: 6972 },
     ]),
     Object.freeze([
-      { x: 930, y: 291, w: 22, h: 35, off: 7108 }, { x: 915, y: 291, w: 37, h: 35, off: 7204 }, { x: 901, y: 291, w: 51, h: 35, off: 7300 },
+      { x: 361, y: 290, w: 22, h: 35, off: 7108 }, { x: 346, y: 290, w: 37, h: 35, off: 7204 }, { x: 332, y: 290, w: 51, h: 35, off: 7300 },
     ]),
     Object.freeze([
-      { x: 930, y: 395, w: 22, h: 35, off: 7436 }, { x: 915, y: 395, w: 37, h: 35, off: 7532 }, { x: 901, y: 395, w: 51, h: 35, off: 7628 },
+      { x: 361, y: 394, w: 22, h: 35, off: 7436 }, { x: 346, y: 394, w: 37, h: 35, off: 7532 }, { x: 332, y: 394, w: 51, h: 35, off: 7628 },
     ]),
   ]),
 });

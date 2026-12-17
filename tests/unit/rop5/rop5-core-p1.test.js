@@ -2,20 +2,22 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
-import { classifyRoP5Flick, createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_BOOT_CHAIN, ROP5_BOOT_FORMAT, ROP5_DATA_BASE, ROP5_INTRO_FORM_ID, ROP5_PLAY_FONTS, ROP5_PLAY_PANEL_RECTS, ROP5_SEAMS, rop5RouterForms, rop5SeamUnavailable, rop5SurfaceSize } from '../../../src/packs/rop5/core/boot.js';
+import { classifyRoP5Flick, createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_BOOT_CHAIN, ROP5_BOOT_FORMAT, ROP5_DATA_BASE, ROP5_INTRO_FORM_ID, ROP5_PLAY_ENTRY_BLOCK, ROP5_PLAY_FONTS, ROP5_PLAY_PANEL_RECTS, ROP5_SEAMS, rop5RouterForms, rop5SeamUnavailable, rop5SurfaceSize } from '../../../src/packs/rop5/host/boot.js';
 import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
 import { getRoP5SoundFileName, getRoP5Text, parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { paintRoP5Backlog, planRoP5Backlog } from '../../../src/packs/rop5/render/backlog-paint.js';
-import { clampRoP5FieldCamera, createRoP5FieldCamera, createRoP5FieldView, createRoP5FlashLight, createRoP5MapEdgeTable, hitTestRoP5Field, moveRoP5FieldCamera, paintRoP5Field, paintRoP5FlashLight, parseRoP5Field, parseRoP5SlmIndex, parseRoP5SlmRecord, planRoP5Field, planRoP5FlashLight, ROP5_CLUE_ALPHA_MAX, ROP5_CLUE_DIM_COLOR, ROP5_CLUE_FADE_STEP, ROP5_CLUE_REVEAL_SCALE, ROP5_FIELD_FADE_STEP, ROP5_FIELD_VIEW_H, ROP5_FIELD_VIEW_W, ROP5_FLASH_EDGE_NUM, ROP5_FLASH_HOLE_NUM, ROP5_FLASH_RADIUS_BIG, ROP5_FLASH_RADIUS_SMALL, ROP5_FLASH_RADIUS_STEP, ROP5_FLASH_TEX_SIZE, ROP5_TRIGGER_TOLERANCE, rop5ArmDefOffset, roP5ClueDrawFx, roP5ClueIconArt, roP5ClueIconLayout, roP5ClueSlotImage, roP5ClueStripDim, roP5ClueStripEntries, roP5ClueStripFx, roP5FieldCameraFocus, roP5FieldFadeObject, roP5FieldObjectIndex, roP5FieldPendingObjects, roP5FieldPollDone, roP5FieldSceneView, roP5FieldSetObjectMotion, roP5FieldSetObjectVisible, roP5FieldSetShake, roP5FieldShakeOffsets, roP5FieldStepObjects, rop5FieldTouchTarget, roP5FieldViewPlan, roP5FlashActivate, roP5FlashPollDone, roP5WorldMapRows, stepRoP5FlashLight } from '../../../src/packs/rop5/render/field.js';
+import { clampRoP5FieldCamera, createRoP5FieldCamera, createRoP5FieldView, createRoP5MapEdgeTable, hitTestRoP5Field, moveRoP5FieldCamera, paintRoP5Field, paintRoP5FlashLight, parseRoP5Field, parseRoP5SlmIndex, parseRoP5SlmRecord, planRoP5Field, planRoP5FlashLight, ROP5_CLUE_ALPHA_MAX, ROP5_CLUE_DIM_COLOR, ROP5_CLUE_FADE_STEP, ROP5_FIELD_FADE_STEP, ROP5_FIELD_VIEW_H, ROP5_FIELD_VIEW_W, ROP5_FLASH_EDGE_NUM, ROP5_FLASH_HOLE_NUM, ROP5_FLASH_TEX_SIZE, ROP5_TRIGGER_TOLERANCE, rop5ArmDefOffset, roP5ClueDrawFx, roP5ClueIconArt, roP5ClueIconLayout, roP5ClueSlotImage, roP5ClueStripDim, roP5ClueStripEntries, roP5ClueStripFx, roP5FieldCameraFocus, roP5FieldFadeObject, roP5FieldObjectIndex, roP5FieldPendingObjects, roP5FieldPollDone, roP5FieldSceneView, roP5FieldSetObjectMotion, roP5FieldSetObjectVisible, roP5FieldSetShake, roP5FieldShakeOffsets, roP5FieldStepObjects, rop5FieldTouchTarget, roP5FieldViewPlan, roP5WorldMapRows } from '../../../src/packs/rop5/render/field.js';
+import { createRop5FlashLight, rop5FlashActivate, stepRop5FlashLight, rop5FlashPollDone, ROP5_CLUE_REVEAL_SCALE, ROP5_FLASH_RADIUS_BIG, ROP5_FLASH_RADIUS_SMALL, ROP5_FLASH_RADIUS_STEP } from '../../../src/packs/rop5/core/field-state.js';
 import { paintRoP5Scene, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
 import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import { createRop5AssetLoader } from '../../../src/packs/rop5/resources/assets.js';
 import { createRoP5ArtMount } from '../../../src/packs/rop5/resources/mount.js';
 import { createRoP5Backlog, createRoP5BacklogCache, measureRoP5BacklogRecords, ROP5_BACKLOG_APPEAR_TICKS, ROP5_BACKLOG_ART_DEFAULTS, ROP5_BACKLOG_FORM, ROP5_BACKLOG_IMG, roP5BacklogArtCfg, roP5BacklogGeometry, roP5BacklogNameOf, roP5BacklogTouch, roP5BacklogView, stepRoP5Backlog } from '../../../src/packs/rop5/ui/backlog.js';
-import { roP5AnchoredLayout } from '../../../src/packs/rop5/ui/coords.js';
+import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
 import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { createRgbaRaster, firstOpaqueTexel } from '../../fixtures/rop5-scene/raster.mjs';
+import { bootRoP5Host } from '../../helpers/rop5-host-fixture.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -1162,18 +1164,21 @@ test('seams: named contract, unknown seam throws', () => {
   assert.throws(() => rop5SeamUnavailable('saves'), /unknown seam/);
 });
 
-test('registry wiring: src/packs/rop5/index.js, src/entry.js & host-shell carry the [p5-H] pack-5 mount', () => {
+test('registry wiring: the thin Pack 5 entrypoint keeps the lazy mount and host modules', () => {
   const host = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop5', 'index.js'), 'utf8');
+  const session = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop5', 'host', 'session.js'), 'utf8');
   const entry = fs.readFileSync(path.join(ROOT, 'src', 'entry.js'), 'utf8');
   const shell = fs.readFileSync(path.join(ROOT, 'src', 'platform', 'shell', 'host-shell.js'), 'utf8');
-  const markers = host.match(/\[p5-H\]/g) ?? [];
-  assert.ok(markers.length >= 2, `at least 2 [p5-H] markers (got ${markers.length})`);
-  assert.ok(host.includes("from './core/boot.js'"), 'pack-5 boot import present');
-  assert.ok(host.includes('export async function startRoP5('), 'startRoP5 defined');
-  assert.ok(host.includes('createHostShell({ pack: ROP5_DESCRIPTOR'), 'uses shared host shell with ROP5_DESCRIPTOR');
+  assert.ok(host.includes('export async function bootPack5('), 'bootPack5 defined');
+  assert.ok(host.includes('createPackPlugin({'), 'plugin declared');
+  assert.ok(!host.includes('startRoP5'), 'zero legacy startRoP5 entrypoint');
+  assert.ok(host.includes("from '../../runtime/runtime.js'"), 'the entrypoint rides the shared runtime');
+  assert.ok(session.includes("mountInspectShell('rop5-shell'"), 'pack-5-owned shell present');
+  assert.ok(session.includes('ROP5_PLAY_NEWGAME_MENU'), 'offline intro menu policy wired');
+  assert.ok(session.includes('createRoP5PlayLoop'), 'play loop mounted');
+  assert.ok(session.includes('createRoP5FormRouter'), 'router mounted');
   assert.ok(entry.includes("await import('./packs/rop5/index.js')"), 'entry.js lazily imports Pack 5');
   assert.ok(shell.includes("setAttribute('data-pack', String(pack.id))"), 'shared host shell stamps data-pack');
-  assert.ok(host.includes('rop5-shell'), 'pack-5-owned shell present');
 });
 
 test('census: manifest + image-index load and cross-check', async () => {
@@ -1433,54 +1438,46 @@ test('rop5RouterForms: the X-H2 six router screens parse from blobs/gameui.png (
 // (0x101038/0x101084); the app mirrors that with a transition flag.
 // ==========================================================================
 
-test('wiring [p5-A01 C74]: pack 5 suspends on hide and resumes on show', () => {
-  const host = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const body = host.slice(host.indexOf('export async function startRoP5('), host.indexOf('export async function bootPack5('));
-  // One lifecycle pair per side, idempotent on the transition flag.
-  assert.ok(body.includes('function rop5OnAppHide()'), 'the hide owner exists');
-  assert.ok(body.includes('function rop5OnAppShow()'), 'the show owner exists');
-  assert.ok(body.includes('|| rop5Hidden) return'), 'hide runs once per hide (idempotent)');
-  assert.ok(body.includes('|| !rop5Hidden) return'), 'show runs once per show (idempotent)');
-  // Subscriptions on both targets (a single switch can emit several).
-  for (const evt of ['visibilitychange', 'pagehide', 'pageshow', 'blur', 'focus']) {
-    assert.ok(body.includes(`'${evt}'`), `pack 5 subscribes ${evt}`);
-  }
-  assert.ok(body.includes('document.hidden'), 'the visibility route reads document.hidden');
-  // Hide: suspend the guest (audio pauses through the forwards), release the
-  // in-flight contact at its last tracked point (cancelActiveTouches), stop
-  // the pump (no GL frames while paused). Show: reset the pace anchor
-  // (lastFrame = 0), resume, restart the pump.
-  const hide = body.slice(body.indexOf('function rop5OnAppHide()'), body.indexOf('function rop5OnAppShow()'));
-  assert.ok(hide.includes('boot.suspend()'), 'hide suspends the guest');
-  assert.ok(hide.includes('boot.touchCancel()'), 'hide cancels the in-flight contact without firing release clicks');
-  assert.ok(hide.includes('rop5PressPoint'), 'hide checks the tracked press point');
-  const show = body.slice(body.indexOf('function rop5OnAppShow()'));
-  assert.ok(show.includes('boot.resume()'), 'show resumes the guest');
-  assert.ok(show.includes('rop5PumpLastTs = 0'), 'show resets the pace anchor (next step unpaced)');
-  assert.ok(show.includes('rop5PumpStart()'), 'show restarts the pump');
-  // [mfix] (sonnet A-03) show resumes only when visible: a stray
-  // focus/pageshow in a hidden tab is swallowed (native onResume runs
-  // only once the activity is visible).
-  const showFn = body.slice(body.indexOf('function rop5OnAppShow()'), body.indexOf('const rop5VisibilityRoute'));
-  assert.ok(showFn.includes('document.hidden'), 'show guards on visibility');
-  // [mfix] (sonnet A-02) the initial visibility is probed once after
-  // wiring, so a background-loaded tab starts suspended (no-op visible).
-  assert.equal((body.match(/rop5VisibilityRoute\(\)/g) ?? []).length, 1,
-    'exactly one initial visibility probe');
-  // [mfix] (muse A-01b) the play arm never splices while suspended: the
-  // held step publishes without draining (queued input drains on resume).
-  assert.ok(body.includes('if (boot.suspendedOf()) {'), 'the play arm checks suspended before splicing');
-  assert.ok(body.includes(':held:'), 'the held step publishes its held tick');
-  // Inputs while hidden are dropped app-side (onTouchEvent 0015-001b):
-  // every ingress arm guards on the flag before it enqueues (5 DOM arms
-  // return void; the 7 shell oracles return null like a consumed event —
-  // [mfix] (muse A-01d) the state-transition legs joined tap/key).
-  const drops = body.match(/if \(rop5Hidden\) return/g) ?? [];
-  assert.ok(drops.length >= 12, `all 12 ingress arms drop while hidden (got ${drops.length})`);
-  const nulls = body.match(/if \(rop5Hidden\) return null;/g) ?? [];
-  assert.equal(nulls.length, 7, 'the 7 shell oracles answer null while hidden');
-  assert.ok(body.includes("dataset.rop5Hidden = '1'"), 'the hidden state publishes (hide)');
-  assert.ok(body.includes("dataset.rop5Hidden = '0'"), 'the hidden state publishes (show)');
+test('lifecycle [p5-A01 C74]: hide/show through the runtime suspends once, drops input, and boots hidden', async () => {
+  const { runtime, mock, handle } = await bootRoP5Host();
+  const boot = handle.boot();
+  let suspends = 0;
+  let resumes = 0;
+  const originalSuspend = boot.suspend;
+  const originalResume = boot.resume;
+  boot.suspend = () => { suspends += 1; return originalSuspend(); };
+  boot.resume = () => { resumes += 1; return originalResume(); };
+
+  handle.playEnterBlock(ROP5_PLAY_ENTRY_BLOCK);
+  mock.setHidden(true);
+  assert.equal(mock.canvas.dataset.rop5Hidden, '1');
+  assert.equal(suspends, 1, 'hide suspends the guest');
+  mock.doc.dispatch('visibilitychange');
+  mock.win.dispatch('pagehide');
+  assert.equal(suspends, 1, 'one app switch emits one suspend (idempotent flag)');
+  assert.equal(handle.tap(480, 320), null);
+  assert.equal(handle.key(4), null);
+  assert.equal(handle.playTap(480, 320), null);
+  assert.equal(handle.playSave(0), null);
+  assert.equal(handle.playRestore([0]), null);
+  assert.equal(handle.playResume(), null);
+  assert.equal(handle.playEnterBlock(ROP5_PLAY_ENTRY_BLOCK), null);
+  handle.frame();
+  assert.match(mock.canvas.dataset.rop5Tick ?? '', /:held:/, 'the play arm holds the queue while suspended');
+
+  mock.setHidden(false);
+  assert.equal(mock.canvas.dataset.rop5Hidden, '0');
+  assert.equal(resumes, 1, 'show resumes the guest once');
+  mock.win.dispatch('focus');
+  assert.equal(resumes, 1, 'a visible focus does not resume twice');
+  runtime.dispose();
+  mock.dispose();
+
+  const hiddenBoot = await bootRoP5Host({ hidden: true });
+  assert.equal(hiddenBoot.mock.canvas.dataset.rop5Hidden, '1', 'a background-loaded tab starts suspended');
+  assert.equal(hiddenBoot.handle.boot().status().suspended, true);
+  hiddenBoot.runtime.dispose();
+  hiddenBoot.mock.dispose();
 });
 
 test('suspend boundary [p5-A01 C74]: the model still queues while suspended; the APP drops', async () => {
@@ -1833,7 +1830,7 @@ function realSpriteAssets() {
 }
 
 describe('rop5-field: P5-Z real art paint', () => {
-  test('field 0 real blob paints 8 sprites / 13 triggers / 13 sprite parts', () => {
+  test('field 0 real blob paints 8 sprites / 13 triggers / 11 sprite parts', () => {
     const field = parseRoP5Field(fs.readFileSync(path.join(SLM_DIR, '1_0.bin')));
     const cam = createRoP5FieldCamera(field.initialX, field.initialY, { fieldW: field.width, fieldH: field.height });
     const plan = planRoP5Field(field, cam);
@@ -1843,8 +1840,10 @@ describe('rop5-field: P5-Z real art paint', () => {
     const ctx = makeRecorder();
     const painted = paintRoP5Field(ctx, plan, realSpriteAssets());
     const draws = ctx.shots.filter((s) => s.op === 'drawImage');
-    assert.equal(painted, 13); // parts of the real records of sets 72..83/919
-    assert.equal(draws.length, 13);
+    // cflSlmSprite::Construct @0x196b2c-34 reads int32 setNo at +0x20 and int32 motion at +0x24,
+    // so EP.1 map 0 uid 29/30/31 decode setNo=919, motion=10 (0 cuts) — no duplicate magnifier parts.
+    assert.equal(painted, 11); // parts of the real records of sets 72..83/919
+    assert.equal(draws.length, 11);
     // Real geometry: every part landed at a finite design-pixel position.
     for (const s of draws) {
       assert.ok(Number.isFinite(s.a[1]) && Number.isFinite(s.a[2]), 'part coords');
@@ -1909,14 +1908,14 @@ describe('rop5-field: P5-Z real art paint', () => {
     assert.ok(clueOp);
     assert.equal(clueOp.setNo, undefined);
     const ctx1 = makeRecorder();
-    assert.equal(paintRoP5Field(ctx1, bare, realSpriteAssets()), 13); // clue adds nothing
+    assert.equal(paintRoP5Field(ctx1, bare, realSpriteAssets()), 11); // clue adds nothing
     const withArt = planRoP5Field(field, cam, {
       clues: [{ id: 1, x: 300, y: 200, sprite: { setNo: 79, dataIdx: 0, cutIdx: 0 } }],
       cursor: { x: 480, y: 320, sprite: { setNo: 79, dataIdx: 0, cutIdx: 0 } },
     });
     const ctx2 = makeRecorder();
     const painted = paintRoP5Field(ctx2, withArt, realSpriteAssets());
-    assert.equal(painted, 15); // 13 + clue part + cursor part (real set 79: 1 part/frame)
+    assert.equal(painted, 13); // 11 + clue part + cursor part (real set 79: 1 part/frame)
   });
 
   test('cursor/clue without art are silent no-ops, never throws', () => {
@@ -1935,7 +1934,7 @@ describe('rop5-field: P5-Z real art paint', () => {
     // engine's NULL-frame skip @0x192aac), not a crash in the frame loop.
     const base = realSpriteAssets();
     const assets = { ...base, spriteSet: (s) => (s === 99999 ? null : base.spriteSet(s)) };
-    assert.equal(paintRoP5Field(ctx2, missingSet, assets), 13);
+    assert.equal(paintRoP5Field(ctx2, missingSet, assets), 11);
   });
 });
 
@@ -1950,74 +1949,74 @@ describe('rop5-field: P5-AB flashlight op247 (GameFlashLightEffect opened)', () 
   });
 
   test('activate mirrors @0x117818: 1=small fresh, 2=big fresh, re-arm transitions, 0=release', () => {
-    let f = createRoP5FlashLight();
+    let f = createRop5FlashLight();
     assert.equal(f.instance, false);
     assert.equal(f.state, -1);
-    f = roP5FlashActivate(f, 1, { x: 480, y: 320 });
+    f = rop5FlashActivate(f, 1, { x: 480, y: 320 });
     assert.equal(f.instance, true); // ctor @0x1176ec CreateInstance
     assert.equal(f.state, 0); // fresh -> ChangeState(0) @0x117850
     assert.equal(f.radius, 230);
     assert.deepEqual({ cx: f.cx, cy: f.cy }, { cx: 480, cy: 320 }); // @0x11789e/a4
     // big request while live -> transition to big (@0x117854 r1=2... wait
     // a1==2 with state != -1 arms state 3 @0x117878)
-    let g = roP5FlashActivate(f, 2);
+    let g = rop5FlashActivate(f, 2);
     assert.equal(g.state, 3);
     assert.equal(g.mode, 2); // [inst+0x18]
     // a small request while live arms the shrink transition (@0x117854)
-    assert.equal(roP5FlashActivate(g, 1).state, 2);
+    assert.equal(rop5FlashActivate(g, 1).state, 2);
     // op247(0) releases (@0x11782e-40 dtor + null)
-    const dead = roP5FlashActivate(g, 0);
+    const dead = rop5FlashActivate(g, 0);
     assert.equal(dead.instance, false);
     assert.equal(dead.state, -1);
     // a1 outside {0,1,2} does nothing (@0x11782c bne @0x1178c0)
-    const noop = roP5FlashActivate(f, 5);
+    const noop = rop5FlashActivate(f, 5);
     assert.deepEqual(noop, f);
     // s8 sign: 255 reads as -1 -> still a no-op
-    assert.deepEqual(roP5FlashActivate(f, 255), f);
+    assert.deepEqual(rop5FlashActivate(f, 255), f);
   });
 
   test('transitions run +/-10 per frame and settle into the idle states', () => {
-    let f = roP5FlashActivate(createRoP5FlashLight(), 2); // fresh big: idle
+    let f = rop5FlashActivate(createRop5FlashLight(), 2); // fresh big: idle
     assert.equal(f.state, 1);
     assert.equal(f.radius, 330);
-    f = roP5FlashActivate(f, 1); // shrink transition
+    f = rop5FlashActivate(f, 1); // shrink transition
     assert.equal(f.state, 2);
     let steps = 0;
-    while (f.state === 2) { f = stepRoP5FlashLight(f); steps += 1; assert.ok(steps < 20); }
+    while (f.state === 2) { f = stepRop5FlashLight(f); steps += 1; assert.ok(steps < 20); }
     assert.equal(steps, 10); // (330-230)/10 ticks; the 10th lands on 230
     assert.equal(f.radius, 230);
     assert.equal(f.state, 0);
     // grow back
-    f = roP5FlashActivate(f, 2); // live -> state 3
+    f = rop5FlashActivate(f, 2); // live -> state 3
     assert.equal(f.state, 3);
     let grown = 0;
-    while (f.state === 3) { f = stepRoP5FlashLight(f); grown += 1; assert.ok(grown < 20); }
+    while (f.state === 3) { f = stepRop5FlashLight(f); grown += 1; assert.ok(grown < 20); }
     assert.equal(grown, 10);
     assert.equal(f.radius, 330);
     assert.equal(f.state, 1);
     // the [event+8] shortcut SNAPS (no gradual frames) @0x11779e-@0x1177a2
-    let snap = roP5FlashActivate(roP5FlashActivate(createRoP5FlashLight(), 1), 2);
+    let snap = rop5FlashActivate(rop5FlashActivate(createRop5FlashLight(), 1), 2);
     assert.equal(snap.state, 3);
-    snap = stepRoP5FlashLight(snap, { eventFlag8: 1 });
+    snap = stepRop5FlashLight(snap, { eventFlag8: 1 });
     assert.equal(snap.state, 1);
     assert.equal(snap.radius, 330);
     // idle states step unchanged
-    assert.deepEqual(stepRoP5FlashLight(snap), snap);
+    assert.deepEqual(stepRop5FlashLight(snap), snap);
   });
 
   test('poll (@0x117354) is done for idle/released, busy during transitions', () => {
-    assert.equal(roP5FlashPollDone(createRoP5FlashLight()), true); // no instance
-    let f = roP5FlashActivate(createRoP5FlashLight(), 1);
-    assert.equal(roP5FlashPollDone(f), true); // state 0 -> Dummy fn
-    f = roP5FlashActivate(f, 2); // live -> transition 3
-    assert.equal(roP5FlashPollDone(f), false);
-    f = stepRoP5FlashLight(f, { eventFlag8: 1 });
-    assert.equal(roP5FlashPollDone(f), true); // settled -> Dummy
-    assert.equal(roP5FlashPollDone(roP5FlashActivate(f, 0)), true); // released
+    assert.equal(rop5FlashPollDone(createRop5FlashLight()), true); // no instance
+    let f = rop5FlashActivate(createRop5FlashLight(), 1);
+    assert.equal(rop5FlashPollDone(f), true); // state 0 -> Dummy fn
+    f = rop5FlashActivate(f, 2); // live -> transition 3
+    assert.equal(rop5FlashPollDone(f), false);
+    f = stepRop5FlashLight(f, { eventFlag8: 1 });
+    assert.equal(rop5FlashPollDone(f), true); // settled -> Dummy
+    assert.equal(rop5FlashPollDone(rop5FlashActivate(f, 0)), true); // released
   });
 
   test('plan: geometry from the texture math (tile 2.56R, hole 0.8R, edge 0.99R)', () => {
-    assert.equal(planRoP5FlashLight(createRoP5FlashLight()), null); // no instance
+    assert.equal(planRoP5FlashLight(createRop5FlashLight()), null); // no instance
     assert.equal(
       planRoP5FlashLight({ instance: true, state: -1, radius: 230, cx: 1, cy: 1 }),
       null,
@@ -2117,9 +2116,9 @@ describe('rop5-field: P5-AB flashlight op247 (GameFlashLightEffect opened)', () 
     };
 
     const frames = [];
-    let f = createRoP5FlashLight();
+    let f = createRop5FlashLight();
     for (const s8 of seq) {
-      f = roP5FlashActivate(f, s8, { x: 480, y: 320 });
+      f = rop5FlashActivate(f, s8, { x: 480, y: 320 });
       for (let guard = 0; ; guard += 1) {
         assert.ok(guard < 50, 'the transition settles (10 frames)');
         const op = planRoP5FlashLight(f, 960, 640);
@@ -2159,8 +2158,8 @@ describe('rop5-field: P5-AB flashlight op247 (GameFlashLightEffect opened)', () 
         const expected = 1 / (0.19 * op.radius);
         assert.ok(Math.abs(slope - expected) < 1e-12, 'slope == 255/19 per texel @ scale radius/100');
         frames.push({ radius: op.radius, state: op.state });
-        if (roP5FlashPollDone(f)) break; // @0x117354: idle/release completes
-        f = stepRoP5FlashLight(f);
+        if (rop5FlashPollDone(f)) break; // @0x117354: idle/release completes
+        f = stepRop5FlashLight(f);
       }
     }
     // 1 idle frame + five 11-frame transitions (330..230 inclusive) = 56.
@@ -2178,7 +2177,7 @@ describe('rop5-field: P5-AB flashlight op247 (GameFlashLightEffect opened)', () 
   test('released / never-armed flashlight paints NOTHING (silent, no throw)', () => {
     const ctx = makeRecorder();
     ctx.createRadialGradient = () => { throw new Error('must not be called'); };
-    assert.equal(planRoP5FlashLight(createRoP5FlashLight(), 960, 640), null); // @0x11782e release
+    assert.equal(planRoP5FlashLight(createRop5FlashLight(), 960, 640), null); // @0x11782e release
     assert.equal(paintRoP5FlashLight(ctx, null), 0);
     assert.equal(ctx.shots.length, 0);
   });
@@ -2997,7 +2996,7 @@ describe('rop5-hb: the mounted field frame paints real bytes (texel-exact)', () 
     await hbWarm(m, plan);
     const r = createRgbaRaster(960, 640);
     const painted = paintRoP5Scene(r.ctx, plan, { ...m.assets, measure: () => 10 });
-    assert.ok(painted >= 14, `painted ${painted} (room 6 + objects + cursor parts)`);
+    assert.ok(painted >= 12, `painted ${painted} (room 6 + objects + cursor parts)`);
     // Set 72 frame 0 = six 512x512 tiles at part offsets (0,0),(512,0),(1024,0),
     // (0,512),(512,512),(1024,512), link 0 (the parse below re-reads the blob);
     // an opaque texel of tile 1 at (x,y) lands UNMIXED at (512+x, y).

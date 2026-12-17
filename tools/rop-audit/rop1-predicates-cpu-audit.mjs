@@ -10,42 +10,13 @@ import { fileURLToPath } from 'node:url';
 import { loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { readEndingPlans, replayEnding } from './rop1-all-endings-review.mjs';
-import { forkSession } from './rop1-route-branches-review.mjs';
+import { createPredicateCaseCollector, BANKS } from './rop1-predicate-projection.mjs';
 import { choiceStateKey } from './rop1-earned-actions-review.mjs';
 import { runCpuJob, sha } from './rop1-cpu-render-harness.mjs';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 
+export { predicateReadBytes, predicateState } from './rop1-predicate-projection.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BANKS = { eventBytes: ['_switchEvent', 27], underBytes: ['_switchUnder', 3], charBytes: ['_switchChar', 7], questBytes: ['_switchQuest', 14] };
-export function predicateState(s) {
-  const g = s.game, state = {};
-  for (const [key, [, size]] of Object.entries(BANKS)) {
-    assert.ok(g[key].length <= size, `Earned ${key} exceeds original object`);
-    state[key] = Array.from({ length: size }, (_, n) => g[key][n] ?? 0);
-  }
-  assert.ok(g.itemSlots.length <= 15 && g.itemSlots.every(i => Number.isInteger(i) && i >= 0 && i < 100));
-  state.itemSlots = [...g.itemSlots]; state.useData = [...g.useData]; state.useCursorIdx = g.useCursorIdx;
-  state.cursorType = g.cursorType; state.clearCount = g.clearCount; state.triggerType = g.triggerType;
-  return state;
-}
-export function predicateReadBytes(state, code, operands) {
-  const byteAt = (bank, at) => { assert.ok(Number.isInteger(at) && at >= 0 && at < state[bank].length, 'Predicate reads beyond declared bank'); return state[bank][at]; };
-  // Raw bytes, not model getters/booleans: a bad bit mask in the web model
-  // must not collapse two native-distinguishable cases into the same key.
-  switch (code) {
-    case 5: assert.ok(operands[0] < 128); return [byteAt('charBytes', operands[0] >> 2)];
-    case 6: return [state.cursorType];
-    case 7: return [state.clearCount];
-    case 8: return [...state.itemSlots];
-    case 9: return [state.useData[2]];
-    case 10: return [byteAt('questBytes', operands[0] >> 2)];
-    case 11: return operands.filter(i => i !== 255).map(i => byteAt('eventBytes', i >> 3));
-    case 12: return operands.filter(i => i !== 255).map(i => byteAt('underBytes', i >> 3));
-    case 13: return [state.triggerType];
-    case 14: return [state.cursorType, state.useData[0]];
-    default: throw new Error('Only original pure predicates 5..14');
-  }
-}
 export function nativePredicateStateCommands(state) {
   const hex = list => Buffer.from(list.map(i => i & 255)).toString('hex');
   return [...Object.entries(BANKS).map(([key, [symbol]]) => ({ write: { symbol, hex: hex(state[key]) } })),
@@ -75,33 +46,26 @@ export function comparePredicateResults(cases, states, native) {
 }
 export async function buildPredicateCases(root) {
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m), { plans, prefix, inputs } = await readEndingPlans(root);
-  const checkpoints = new Map(), predicates = new Map(), states = [], stateIds = new Map(), cases = new Map();
+  const predicates = new Map();
   for (const site of corpus.conditions.filter(c => c.code >= 5 && c.code <= 14)) {
     const key = JSON.stringify([site.code, site.operands]);
     if (!predicates.has(key)) predicates.set(key, { code: site.code, operands: site.operands, sites: [] });
     predicates.get(key).sites.push(site);
   }
+  // Process each checkpoint inside the replay callback (QA-05): only the
+  // projected state/read-byte cases are retained, never a session clone.
+  const collector = createPredicateCaseCollector(predicates);
   for (let id = 0; id < 18; id++) {
     const r = replayEnding(m, corpus, id, plans.get(id), prefix, { onBeforeAction(s, source) {
-      const key = choiceStateKey(s); if (!checkpoints.has(key)) checkpoints.set(key, { s: forkSession(s), source });
+      const before = choiceStateKey(s);
+      const added = collector.add(s, source, before, p => s.evaluateCondition({ code: p.code, operands: p.operands, offset: 0 }, 0));
+      if (added) assert.equal(choiceStateKey(s), before, 'Predicate must not mutate checkpoint');
     } }); assert.equal(r.review, null);
   }
-  for (const { s, source } of checkpoints.values()) {
-    const state = predicateState(s), stateKey = JSON.stringify(state), before = choiceStateKey(s);
-    if (!stateIds.has(stateKey)) { stateIds.set(stateKey, states.length); states.push(state); }
-    const stateId = stateIds.get(stateKey);
-    for (const [sig, p] of predicates) {
-      const read = predicateReadBytes(state, p.code, p.operands), key = JSON.stringify([sig, read]);
-      const expected = s.evaluateCondition({ code: p.code, operands: p.operands, offset: 0 }, 0);
-      assert.equal(typeof expected, 'boolean');
-      if (!cases.has(key)) cases.set(key, { id: cases.size, predicate: sig, code: p.code, operands: p.operands, read_bytes: read, state: stateId, source, expected, represented_checkpoints: 0 });
-      const c = cases.get(key); assert.equal(c.expected, expected, 'Read-byte projection omitted model-relevant state'); c.represented_checkpoints++;
-    }
-    assert.equal(choiceStateKey(s), before, 'Predicate must not mutate checkpoint');
-  }
+  const { states, cases, checkpoints } = collector.result();
   assert.ok([...inputs].every(([p, h]) => sha(readFileSync(resolve(root, p))) === h));
-  return { original_map_digest: corpus.raw_map_digest, input_sha256: Object.fromEntries(inputs), states, cases: [...cases.values()],
-    predicates: [...predicates.values()], checkpoints: checkpoints.size, corpus_predicate_sites: [...predicates.values()].reduce((n, p) => n + p.sites.length, 0) };
+  return { original_map_digest: corpus.raw_map_digest, input_sha256: Object.fromEntries(inputs), states, cases,
+    predicates: [...predicates.values()], checkpoints, corpus_predicate_sites: [...predicates.values()].reduce((n, p) => n + p.sites.length, 0) };
 }
 const fingerprint = root => JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '1'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
 const runnerDigest = () => sha(JSON.stringify(readdirSync(HERE, { withFileTypes: true }).filter(e => e.isFile() && /\.(mjs|js|py)$/.test(e.name)).map(e => e.name).sort().map(p => [p, sha(readFileSync(resolve(HERE, p)))])));
@@ -125,6 +89,7 @@ async function main() {
   const result = { schema_version: 1, pack: 1, audit_kind: 'original-arm-predicates-on-earned-model-state', full_pack_parity: 'NOT_PROVEN',
     status: !sealed ? 'INCOMPLETE' : differences.length ? 'DIFFERENCES_FOUND' : 'DECLARED_PREDICATE_DOMAIN_MATCHED',
     source_before: before, source_after: after, runner_sha256_before: runner, runner_sha256_after: runnerAfter,
+    streamed: true, cursor_input_mapping: 'foot contact supplied as native temporary type 2; ordinary cursor unchanged',
     ...plan, native_jobs: nativeJobs, rows, differences,
     summary: { checkpoints: plan.checkpoints, native_states: plan.states.length, original_predicate_sites: plan.corpus_predicate_sites,
       distinct_predicates: plan.predicates.length, native_comparisons: rows.length, differences: differences.length },

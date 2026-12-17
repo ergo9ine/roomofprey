@@ -81,6 +81,108 @@ import {
   scrollBarPlan,
 } from '../ui/native-secondary-menu.js';
 import { getKeywordSubject } from '../resources/catalogs.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
+const COLOR_DESCRIPTION_NATIVE_GRAY = Object.freeze({ r: 74, g: 74, b: 74 });
+
+function planPolicy(context) {
+  return context?.patchPolicy ?? getActivePatchPolicy();
+}
+
+/**
+ * ROP1-B36 native scan: HF_DrawTextAnchorH3 0x47b9c..0x47c38 starts the
+ * colour pre-scan at body index 1 only while the event flag 0x829d1 is set,
+ * so row18's length byte 0x24 executes HF_GetColorBy 0x476e8 as gray 0x4a49.
+ * The approved port scans from the text start and renders every description
+ * white; strict-original restores the native gray row18 frame.
+ */
+function characterDescriptionColor(detail, context, policy) {
+  const nativeGray = (context?.packId ?? 1) === 1
+    && detail.row === 18 && context?.checkColorPrv === true;
+  if (!policy.isEnabled('ROP1-B36')) {
+    return nativeGray ? { ...COLOR_DESCRIPTION_NATIVE_GRAY } : { r: 255, g: 255, b: 255 };
+  }
+  if (nativeGray) {
+    policy.patchFired({
+      id: 'ROP1-B36',
+      site: 'secondaryMenu.charDetail.description',
+      detail: { row: detail.row },
+    });
+  }
+  return { r: 255, g: 255, b: 255 };
+}
+
+function keywordCategoryArrowsEnabled(context, policy) {
+  if (context?.packId !== 1 || !policy.isEnabled('ROP1-B211')) return false;
+  policy.patchFired({ id: 'ROP1-B211', site: 'secondaryMenu.keyword.categoryArrows' });
+  return true;
+}
+
+function keywordCellUnionZone(state, cell, keywordStates, badge, mark) {
+  const base = keywordCellZone(cell);
+  let left = base.x, top = base.y;
+  let right = base.x + base.w, bottom = base.y + base.h;
+  const listIndex = (state?.page ?? 0) * KEYWORD_PER_PAGE + cell;
+  if (mark && listIndex === state?.selectedIndex && state?.focus === 'grid') {
+    left = Math.min(left, base.x - 4);
+    top = Math.min(top, base.y - 4);
+    right = Math.max(right, base.x + 5);
+    bottom = Math.max(bottom, base.y + 5);
+  }
+  const id = state?.enabledIds?.[listIndex];
+  if (badge && keywordStates && keywordStates[id] === 2) {
+    left = Math.min(left, base.x - 2);
+    right = Math.max(right, base.x + 15);
+    bottom = Math.max(bottom, base.y + 15);
+  }
+  return Object.freeze({ x: left, y: top, w: right - left, h: bottom - top });
+}
+
+/** ROP1-B212 (NEW badge union) and ROP1-B219 (selected mark union) stay independent. */
+function keywordCellTarget(state, cell, keywordStates, context, policy) {
+  if (context?.packId !== 1) return keywordCellZone(cell);
+  const badge = policy.isEnabled('ROP1-B212');
+  const mark = policy.isEnabled('ROP1-B219');
+  const listIndex = (state?.page ?? 0) * KEYWORD_PER_PAGE + cell;
+  const id = state?.enabledIds?.[listIndex];
+  if (badge && keywordStates?.[id] === 2) {
+    policy.patchFired({
+      id: 'ROP1-B212',
+      site: 'secondaryMenu.keyword.cellBadge',
+      detail: { cell, id },
+    });
+  }
+  if (mark && listIndex === state?.selectedIndex && state?.focus === 'grid') {
+    policy.patchFired({
+      id: 'ROP1-B219',
+      site: 'secondaryMenu.keyword.cellMark',
+      detail: { cell },
+    });
+  }
+  if (badge && mark) return keywordCellTouchZone(state, cell, keywordStates);
+  return keywordCellUnionZone(state, cell, keywordStates, badge, mark);
+}
+
+function keywordPageBarEnabled(context, policy) {
+  if (context?.packId !== 1 || !policy.isEnabled('ROP1-B214')) return false;
+  policy.patchFired({ id: 'ROP1-B214', site: 'secondaryMenu.keyword.pageBar' });
+  return true;
+}
+
+/** ROP1-B274 masks a state-1 keyword subject; B338 keeps the shared subject source. */
+function keywordDescriptionText(state, context, keywordStates, catalogs, policy) {
+  const id = state.enabledIds[state.selectedIndex];
+  if (context?.packId !== 1) return catalogs.groups['6'].rows[id].subject;
+  if (keywordStates[id] === 1 && policy.isEnabled('ROP1-B274')) {
+    policy.patchFired({
+      id: 'ROP1-B274',
+      site: 'secondaryMenu.keyword.subjectMask',
+      detail: { id },
+    });
+    return catalogs.rtgm.entries[20].text;
+  }
+  return getKeywordSubject(catalogs, id);
+}
 
 function freezePlan(kind, state, ops, extra = {}) {
   return Object.freeze({
@@ -168,6 +270,7 @@ export function characterListPlan(state, w = LOGICAL_WIDTH, h = LOGICAL_HEIGHT, 
 /** Profile detail: portrait + right-aligned fields + row description. */
 export function characterDetailPlan(detail, w = LOGICAL_WIDTH, h = LOGICAL_HEIGHT, context = {}) {
   if (!detail || detail.kind !== 'char-detail') throw new TypeError('native-secondary-render: char-detail required');
+  const effectivePolicy = planPolicy(context);
   const ops = [];
   if (detail.portraitAvailable) {
     ops.push({
@@ -188,7 +291,7 @@ export function characterDetailPlan(detail, w = LOGICAL_WIDTH, h = LOGICAL_HEIGH
   // S09-V03: the APK scans the length byte only while the event flag 0x829d1 is set; eight more strings (char rows 6/8/13/24 length 0x26, keyword 13/22/37/60 lengths 0x7d/0x7c/0x7b/0x7c) carry colour-code length bytes with no visible change.
   ops.push({
     op: 'text', text: detail.dsc, x: DSCR_TEXT.x, y: DSCR_TEXT.y,
-    color: { r: 255, g: 255, b: 255 }, align: 'left', width: DSCR_TEXT.w,
+    color: characterDescriptionColor(detail, context, effectivePolicy), align: 'left', width: DSCR_TEXT.w,
   });
   ops.push(...cancelOps(w, h));
   ops.push({ op: 'touch-zone', x: 0, y: 0, w: 240, h: 400, action: 'detail-any-touch' });
@@ -199,17 +302,7 @@ export function characterDetailPlan(detail, w = LOGICAL_WIDTH, h = LOGICAL_HEIGH
 // Keyword plans
 // ---------------------------------------------------------------------------
 
-/**
- * Category tabs + 25-cell grid page + footer + scrollbar + cancel.
- * `context` supplies `{ keywordStates, catalogs }` for per-cell state.
- */
-export function keywordMenuPlan(state, context, w = LOGICAL_WIDTH, h = LOGICAL_HEIGHT) {
-  if (!state || state.kind !== 'keyword-menu') throw new TypeError('native-secondary-render: keyword-menu required');
-  if (!context || !context.keywordStates || !context.catalogs) throw new TypeError('native-secondary-render: keyword context required');
-  state = keywordRenderState(state, context);
-  const { keywordStates, catalogs } = context;
-  const ops = [];
-  const activeGrid = state.focus === 'grid';
+function pushCategoryTabs(ops, state) {
   for (let i = 0; i < 3; i++) {
     ops.push({
       op: 'image', art: 'p/RMKW', child: state.category === i ? 6 + i : 3 + i,
@@ -217,19 +310,26 @@ export function keywordMenuPlan(state, context, w = LOGICAL_WIDTH, h = LOGICAL_H
     });
     ops.push({ op: 'touch-zone', x: KEYWORD_TAB_ORIGIN.x + 20 * i, y: KEYWORD_TAB_ORIGIN.y, w: 13, h: 13, action: 'category', category: i });
   }
+}
+
+function pushCategoryArrows(ops, state, context, policy) {
   const arrowColor = state.focus === 'category' ? { ...COLOR_CATEGORY_RED } : { ...COLOR_CATEGORY_DIM };
   ops.push({ op: 'lines', segments: arrowLines(3, 83, 121), color: arrowColor });
   ops.push({ op: 'lines', segments: arrowLines(4, 161, 121), color: arrowColor });
   // Approved ROP1-B211 (S05-T04): Pack 1 makes both painted category arrows
   // actionable with the exact 7x5 drawArrow 0x3a978 extent.
-  if (context.packId === 1) {
-    for (const arrow of KEYWORD_CATEGORY_ARROW_ZONES) {
-      ops.push({
-        op: 'touch-zone', x: arrow.x, y: arrow.y, w: arrow.w, h: arrow.h,
-        action: arrow.delta < 0 ? 'category-prev' : 'category-next', delta: arrow.delta,
-      });
-    }
+  if (!keywordCategoryArrowsEnabled(context, policy)) return;
+  for (const arrow of KEYWORD_CATEGORY_ARROW_ZONES) {
+    ops.push({
+      op: 'touch-zone', x: arrow.x, y: arrow.y, w: arrow.w, h: arrow.h,
+      action: arrow.delta < 0 ? 'category-prev' : 'category-next', delta: arrow.delta,
+    });
   }
+}
+
+function pushKeywordGrid(ops, state, context, policy) {
+  const keywordStates = context.keywordStates;
+  const activeGrid = state.focus === 'grid';
   const pageStart = state.page * KEYWORD_PER_PAGE;
   const cellsOnPage = Math.min(KEYWORD_PER_PAGE, state.enabledIds.length - pageStart);
   for (let cell = 0; cell < cellsOnPage; cell++) {
@@ -255,51 +355,72 @@ export function keywordMenuPlan(state, context, w = LOGICAL_WIDTH, h = LOGICAL_H
     // Approved ROP1-B212 (S05-T05) / ROP1-B219 (S05-T12): Pack 1 declares the
     // union of the cell, the NEW badge and the selected cursor mark; the plan
     // and the canvas/DOM hit tests share this geometry.
-    const touchZone = context.packId === 1
-      ? keywordCellTouchZone(state, cell, keywordStates)
-      : keywordCellZone(cell);
+    const touchZone = keywordCellTarget(state, cell, keywordStates, context, policy);
     ops.push({ op: 'touch-zone', ...touchZone, action: selected ? 'confirm' : 'select', id, listIndex });
   }
-  if (state.pageCount > 1) {
-    ops.push(...scrollBarOps(KEYWORD_SCROLLBAR.x, KEYWORD_SCROLLBAR.y, state.pageCount, state.page + 1, KEYWORD_SCROLLBAR.length));
-    if (context.packId === 1) {
-      // Approved ROP1-B214 (S05-T07): Pack 1 declares only the painted page
-      // bar parts (drawArrow 0x3a978/drawScrollBar 0x3aab8 at 175,138,42):
-      // up arrow x175..179 y135..141, track 176,145,3,42 (upper rows page up,
-      // lower rows page down at the MainFrame_checkScrollBar 0x4de3c split
-      // y159) and down arrow x175..179 y191..197. Packs 2-6 keep the native
-      // display-only bar.
-      ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.up, action: 'page-up' });
-      ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.track, action: 'page-track' });
-      ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.down, action: 'page-down' });
-    } else {
-      ops.push({ op: 'scrollbar-display-only', x: KEYWORD_SCROLLBAR.x, y: KEYWORD_SCROLLBAR.y, length: KEYWORD_SCROLLBAR.length });
-    }
+}
+
+function pushKeywordScroll(ops, state, context, policy) {
+  if (!(state.pageCount > 1)) return;
+  ops.push(...scrollBarOps(KEYWORD_SCROLLBAR.x, KEYWORD_SCROLLBAR.y, state.pageCount, state.page + 1, KEYWORD_SCROLLBAR.length));
+  if (!keywordPageBarEnabled(context, policy)) {
+    ops.push({ op: 'scrollbar-display-only', x: KEYWORD_SCROLLBAR.x, y: KEYWORD_SCROLLBAR.y, length: KEYWORD_SCROLLBAR.length });
+    return;
   }
-  ops.push(...dscrFrameOps());
+  // Approved ROP1-B214 (S05-T07): Pack 1 declares only the painted page
+  // bar parts (drawArrow 0x3a978/drawScrollBar 0x3aab8 at 175,138,42):
+  // up arrow x175..179 y135..141, track 176,145,3,42 (upper rows page up,
+  // lower rows page down at the MainFrame_checkScrollBar 0x4de3c split
+  // y159) and down arrow x175..179 y191..197. Packs 2-6 keep the native
+  // display-only bar.
+  ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.up, action: 'page-up' });
+  ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.track, action: 'page-track' });
+  ops.push({ op: 'touch-zone', ...KEYWORD_PAGE_BAR.down, action: 'page-down' });
+}
+
+function pushKeywordFooter(ops, state, context, policy) {
+  const { keywordStates, catalogs } = context;
   if (state.focus === 'category') {
     ops.push({
       op: 'text', text: catalogs.rtgm.entries[31 + state.category].text,
       x: DSCR_TEXT.x, y: DSCR_TEXT.y, color: { ...COLOR_FOOTER_HINT }, align: 'left', width: DSCR_TEXT.w,
     });
+    return;
+  }
   // Approved ROP1-B98 (S12-V01, round 8): the APK read _enAbledKeywordIdx[sel] unchecked in drawBg; the port shows RTGM25 when selection is out of range.
-  } else if (state.enabledIds.length === 0
-    || (context.packId === 1
-      && (!Number.isInteger(state.selectedIndex) || state.selectedIndex < 0 || state.selectedIndex >= state.enabledIds.length))) {
+  const invalidSelection = !Number.isInteger(state.selectedIndex)
+    || state.selectedIndex < 0 || state.selectedIndex >= state.enabledIds.length;
+  if (state.enabledIds.length === 0 || (context.packId === 1 && invalidSelection)) {
     ops.push({
       op: 'text', text: catalogs.rtgm.entries[25].text,
       x: DSCR_TEXT.x, y: DSCR_TEXT.y, color: { r: 255, g: 255, b: 255 }, align: 'left', width: DSCR_TEXT.w,
     });
-  } else {
-    const id = state.enabledIds[state.selectedIndex];
-    // Approved ROP1-B274 (S12-01): the APK draws KeywordData_getSubject for every state (KeywordMenu_drawBg 0x4ccb4 bl 0x4a854 with no state test), so the port shows the shipped '미입수 키워드' (RTGM 20) for a state-1 keyword instead of the real subject.
-    // Approved ROP1-B338 (S12-02): the lower box is drawn by KeywordMenu_drawBg 0x4ccb4 bl KeywordData_getSubject 0x4a854; Pack 1 routes it through getKeywordSubject so list/popup/heading stay equal, packs 2-6 keep the raw row.
-    const masked = context.packId === 1 && keywordStates[id] === 1;
-    ops.push({
-      op: 'text', text: masked ? catalogs.rtgm.entries[20].text : (context.packId === 1 ? getKeywordSubject(catalogs, id) : catalogs.groups['6'].rows[id].subject),
-      x: DSCR_TEXT.x, y: DSCR_TEXT.y, color: { r: 255, g: 255, b: 255 }, align: 'left', width: DSCR_TEXT.w,
-    });
+    return;
   }
+  // Approved ROP1-B274 (S12-01): the APK draws KeywordData_getSubject for every state (KeywordMenu_drawBg 0x4ccb4 bl 0x4a854 with no state test), so the port shows the shipped '미입수 키워드' (RTGM 20) for a state-1 keyword instead of the real subject.
+  // Approved ROP1-B338 (S12-02): the lower box is drawn by KeywordMenu_drawBg 0x4ccb4 bl KeywordData_getSubject 0x4a854; Pack 1 routes it through getKeywordSubject so list/popup/heading stay equal, packs 2-6 keep the raw row.
+  ops.push({
+    op: 'text', text: keywordDescriptionText(state, context, keywordStates, catalogs, policy),
+    x: DSCR_TEXT.x, y: DSCR_TEXT.y, color: { r: 255, g: 255, b: 255 }, align: 'left', width: DSCR_TEXT.w,
+  });
+}
+
+/**
+ * Category tabs + 25-cell grid page + footer + scrollbar + cancel.
+ * `context` supplies `{ keywordStates, catalogs }` for per-cell state.
+ */
+export function keywordMenuPlan(state, context, w = LOGICAL_WIDTH, h = LOGICAL_HEIGHT) {
+  if (!state || state.kind !== 'keyword-menu') throw new TypeError('native-secondary-render: keyword-menu required');
+  if (!context || !context.keywordStates || !context.catalogs) throw new TypeError('native-secondary-render: keyword context required');
+  state = keywordRenderState(state, context);
+  const effectivePolicy = planPolicy(context);
+  const ops = [];
+  pushCategoryTabs(ops, state);
+  pushCategoryArrows(ops, state, context, effectivePolicy);
+  pushKeywordGrid(ops, state, context, effectivePolicy);
+  pushKeywordScroll(ops, state, context, effectivePolicy);
+  ops.push(...dscrFrameOps());
+  pushKeywordFooter(ops, state, context, effectivePolicy);
   ops.push(...cancelOps(w, h));
   return freezePlan('keyword-menu', state, ops, {
     renderState: state,

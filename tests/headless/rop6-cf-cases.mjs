@@ -207,8 +207,8 @@ export const cases = [
       assert.deepEqual(await surf('sh.talkAutoToggle()'), { auto: 1, sound: 'event_press_auto_btn' });
       const sAuto = await poll(page, async () => {
         const s = await cfOracle(page);
-        return s.rop6Talk === '1,1,0' ? { ok: true, value: s.rop6Talk } : { ok: false, detail: `talk=${s.rop6Talk}` };
-      }, { timeoutMs: 20000, describe: 'the auto toggle published rop6Talk=1,1,0' });
+        return s.rop6Talk === '1,1,30' ? { ok: true, value: s.rop6Talk } : { ok: false, detail: `talk=${s.rop6Talk}` };
+      }, { timeoutMs: 20000, describe: 'the auto toggle published rop6Talk=1,1,30 (ROP6-B14 patched reset)' });
       ctx.record({ helper: 'cfAuto', talk: sAuto });
 
       // [p6-INT6] Backlog twin release routes; the form-29 mount OPENS on the

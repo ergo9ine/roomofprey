@@ -11,7 +11,8 @@
  *  What it proves, browser-live: ?game=4 boots the title shell, new game
  *  enters a real scene (scene 163 via the default F0 arm), the canvas
  *  mounts at the registry landscape 400x240, the committed draw-call list
- *  paints staged pixels (bg; the colAni records stay hidden until their show bits are set, 0xF81F key), a door tap
+ *  paints staged pixels (bg + the five scene-163 colAni records, whose New Game
+ *  show bits start ON via FS_InitDGameData, 0xF81F key), a door tap
  *  routes through input4 to a cond-23 dispatch, dialogue lays out with a
  *  real caption, and the staged Ogg tracks serve bytes.
  *
@@ -558,15 +559,18 @@ const rop4SceneBoot = {
     assert.equal(gamed.rop4Calls, '30', 'scene 163 draw list: bg + 5 sprites + 24 hotspots');
     assert.equal(gamed.rop4Painted, 'true', 'staged pixels composite to the canvas');
     // [rop4-parity-room] the object layer is `Objects::DrawObjects @0xbc4bc` over the LIVE records: a colAni draws only while
-    // its show cell (`AniObj +0xa`, loaded by `Scene::ObjectAutoSet @0xa7ba0` from GameData bank 0x38d, `> 0`) is set. A fresh
-    // profile has every show bit 0 on scene 163, so the 5 colAni records exist but NONE composites (the legacy "all 5 sprites"
-    // painted every placement regardless of the bits; tests/rop4-parity-room-objects.test.js replays this against the ARM).
+    // its show cell (`AniObj +0xa`, loaded by `Scene::ObjectAutoSet @0xa7ba0` from GameData bank 0x38d, `> 0`) is set. A New Game
+    // runs `FS_InitDGameData @0x8f8e8` (`memset(gd+0x38d, 0xff, 0x1c3)` @0x8fa88-0x8faa0) BEFORE the opening drain, so every 0x38d
+    // show bit starts 1: scene 163's 5 colAni records are all SHOWN and composite. (Phase A `GameData::InitGameData @0x93810` alone
+    // still leaves the lane 0 — the objset parity vectors pin exactly that; the old "every show bit 0 on a fresh profile" comment
+    // described the pre-fix state, where the New Game lane memset was missing.) tests/rop4-parity-room-objects.test.js replays this
+    // against the ARM.
     const objs = await page.evaluate(() => {
       const o = document.getElementById('rop4-shell')._rop4Boot.session.objects4;
       return { col: o.col.map((r) => r.show), ncol: o.ncol.length };
     });
-    assert.deepEqual(objs, { col: [0, 0, 0, 0, 0], ncol: 0 }, 'scene 163 holds 5 colAni records, every show bit clear on a fresh profile');
-    assert.equal(gamed.rop4Sprites, '0', 'no hidden colAni composites (DrawObjects draws the shown records only)');
+    assert.deepEqual(objs, { col: [1, 1, 1, 1, 1], ncol: 0 }, 'scene 163 holds 5 colAni records, all shown after FS_InitDGameData');
+    assert.equal(gamed.rop4Sprites, '7', 'the 5 shown colAni records composite 7 sprite parts (two defs carry a second part)');
     // [p4-H3] `live-drain-eats-dialogue-and-select`: the funnel PARKS the
     // entry line for the player (TickMovie BUSY terminus @0x86dd0 returns 1
     // = STAY PARKED, released only by the OK path @0x86d30 /
@@ -682,7 +686,7 @@ const rop4SceneBoot = {
  * A real tap drives a real transition: scene 115's door #0
  * (70,92,21,90) tapped at (80,137) routes trigger 2 / cond 8 through
  * F10 (op109 + op1 + op89 + op16[5] + op80@12 -> 116) and the mapId
- * changes 115 -> 116, repainted live (12 calls, 2 shown of 7 sprites).
+ * changes 115 -> 116, repainted live (12 calls, all 7 placements shown after the New Game lane init).
  *
  * Second leg (negative proof, same browser VM): scene 51's colAni #1
  * placement (208,187) taps RESOLVE (stepped-cursor CheckObject @0x5ea0c
@@ -764,14 +768,15 @@ const rop4DoorTransition = {
     assert.equal(tapped.rop4Painted, 'true', 'scene 116 paints staged pixels after arrival');
     assert.equal(tapped.rop4Calls, '12', 'scene 116 draw list is 12 calls');
     // `Objects::DrawObjects @0xbc4bc` composites the SHOWN records only (show cell loaded by `Scene::ObjectAutoSet @0xa7ba0`,
-    // then written live by the arrival chunk's ops 50 / 54): scene 116 holds 7 placements but the arrival leaves 2 shown
-    // (the legacy "7 sprites" painted every placement regardless of the show bits).
+    // then written live by the arrival chunk's ops 50 / 54): scene 116 holds 7 placements, and a New Game's
+    // `FS_InitDGameData @0x8f8e8` memset leaves the whole 0x38d colAni lane shown, so the arrival keeps all 7 shown
+    // unless the chunk hides one (the old "2 shown" counted the pre-fix lane default of 0).
     const shown116 = await page.evaluate(() => {
       const o = document.getElementById('rop4-shell')._rop4Boot.session.objects4;
       return { placed: o.col.length + o.ncol.length, shown: [...o.col, ...o.ncol].filter((r) => r.show).length };
     });
-    assert.deepEqual(shown116, { placed: 7, shown: 2 }, 'scene 116 holds 7 object placements, 2 of them shown after the arrival');
-    assert.equal(tapped.rop4Sprites, '2', 'scene 116 composites exactly its shown objects (2 of 7)');
+    assert.deepEqual(shown116, { placed: 7, shown: 7 }, 'scene 116 holds 7 object placements, all 7 shown after the arrival');
+    assert.equal(tapped.rop4Sprites, '7', 'scene 116 composites all 7 shown objects (one part per record)');
     assert.equal(tapped.canvasW, 400, 'canvas stays landscape width after the transition');
     assert.equal(tapped.canvasH, 240, 'canvas stays landscape height after the transition');
     const transitions = JSON.parse(tapped.rop4Transitions ?? '[]');

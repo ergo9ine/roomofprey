@@ -2,15 +2,14 @@
  *
  *  OptMenu row 7 opens NetMenu_OnStateMsgOpen @0x6c934 with state 4
  *  (`mov r1,#4` @0x476a8, `bl` @0x476ac) from both the title and the
- *  in-game Options. The browser port implements the offline-reachable
- *  states:
+ *  in-game Options. The browser port implements the full offline
+ *  state chain 4 -> 5 -> 7 -> 8 plus 6/20/23/24:
  *
  *    4  drawBox(T_SKT[0]) + cancel — OK runs NetMenu_select @0x6ca30:
- *       GameData_isExistKGData @0x40cd0 returns 0 in the browser (no
- *       carrier data), so `cmp r0,#0 / beq` (@0x6ca90/@0x6ca94) always
- *       lands on state 6. (The KGData-present arm to state 5 — and its
- *       5 -> 7 -> 8 upload chain — is unreachable offline and not
- *       modelled.) CLR exits to Options (OptMenu_OnMsgOpen(1,7) @0x6c8dc).
+ *       GameData_isExistKGData @0x40cd0 present -> ChangeNetState(5)
+ *       (@0x6ca98), absent -> state 6 (@0x6cbf4). State 5 OK Yes ->
+ *       state 7 -> OK Yes -> state 8 (DSP upload), No -> back to 4.
+ *       CLR exits to Options (OptMenu_OnMsgOpen(1,7) @0x6c8dc).
  *    6  drawBox(T_SKT[2]) + cancel — OK opens state 20
  *       (NetMenu_OnStateMsgOpen(1,0x14) @0x6cbf4); CLR exits to the menu
  *       root (NetMenu_FreeRes + MenuFrame_OnMsgOpen(1) @0x6c900).
@@ -26,7 +25,7 @@
  *    23 drawOk(T_MAINM[35]) — OK exits to the menu root (@0x6ce44);
  *       CLR is IGNORED (@0x6ce30 arm).
  *
- *  States 4/6/20/23/24 never call drawSubMenuTitle, and only 4/6 call
+ *  States 4/5/6/7/8/20/23/24 never call drawSubMenuTitle, and only 4/6 call
  *  drawCancel (drawOkCancel/drawOk @0x6ad74/@0x6ac60 paint no cancel
  *  corner). Touch: state-20 rows two-tap (select, then confirm — the
  *  shared NetMenu TwoSel convention); the state-23 OK row single-taps.

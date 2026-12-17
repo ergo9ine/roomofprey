@@ -9,10 +9,11 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
+import { ROP2_PACK, getActiveGamePack, setActiveGamePack } from '../../src/game/registry.js';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
-import { HOST_NAMES as MENU_HOST_NAMES, createMenuReturnHost, loadMenuModules } from './rop1-menu-return-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
+import { checkpointMemory } from './rop1-checkpoint-fast-audit.mjs';
+import { HOST_NAMES as MENU_HOST_NAMES, loadMenuModules } from './rop1-menu-return-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -101,9 +102,13 @@ export async function loadTitlePolicyModules(root) {
   for (const [key, file] of Object.entries({ title: 'src/ui/native-title-menu.js', startup: 'src/ui/native-startup-splash.js',
     network: 'src/ui/native-network-menu.js', networkRender: 'src/render/native-network-menu.js',
     networkText: 'src/resources/native-network-text.js', menuText: 'src/resources/native-menu-text.js',
-    renderer: 'src/render/renderer.js', titleRender: 'src/render/title.js', overlayScale: 'src/ui/native-overlay-scale.js' })) {
+    renderer: 'src/render/renderer.js', titleRender: 'src/render/title.js', overlayScale: 'src/ui/native-overlay-scale.js',
+    spriteModule: 'src/resources/sprites.js', fontModule: 'src/render/font.js' })) {
     modules[key] = await import(pathToFileURL(resolve(root, file)).href);
   }
+  const json = (name) => JSON.parse(readFileSync(resolve(root, `public/assets/${name}.json`), 'utf8'));
+  modules.sprites = modules.spriteModule.loadSprites(json('sprites'));
+  modules.bitmapFont = modules.fontModule.createBitmapFont(json('font'));
   modules.dom = extractHostFunctions(readFileSync(resolve(root, 'tests/native-network-menu.test.js'), 'utf8'), ['stubDoc']);
   return modules;
 }
@@ -117,40 +122,192 @@ function planFor(modules, state) {
     networkText: modules.networkText.getNetworkText, rtcm: modules.menuText.getRtcm,
   });
 }
+/** Minimal 2D surface for title/splash composition and menu paint adapters. */
+function titleSurface() {
+  const noop = () => {};
+  return {
+    canvas: null, save: noop, restore: noop, drawImage: noop, fillRect: noop, strokeRect: noop,
+    beginPath: noop, closePath: noop, rect: noop, clip: noop, arc: noop, fill: noop, stroke: noop,
+    translate: noop, scale: noop, rotate: noop, setTransform: noop, clearRect: noop,
+    fillText: noop, measureText: () => ({ width: 10 }), putImageData: noop,
+    globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', font: '',
+    getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+  };
+}
+
+/**
+ * Reuse the network-test DOM helper without a vm sandbox and add the two
+ * lookup seams the modular title/overlay lanes use (`getElementById`, canvas
+ * contexts). Rejected controlled paints fail before touching the document.
+ * @param {any} modules
+ * @param {{ paintAccepted: boolean }} controls
+ * @returns {any}
+ */
+function titleDom(modules, controls) {
+  const create = new Function(`return (${modules.dom.source});`)();
+  const dom = create(), doc = dom.doc;
+  const baseCreate = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    if (tag === 'canvas' && !controls.paintAccepted) throw new Error('controlled rejected paint');
+    const element = baseCreate(tag);
+    if (tag === 'canvas') element.getContext = () => titleSurface();
+    return element;
+  };
+  doc.getElementById = (id) => {
+    const walk = (element) => {
+      if (!element) return null;
+      if ((element.id ?? element.attrs?.id) === id) return element;
+      for (const child of element.children ?? []) {
+        const hit = walk(child);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    return walk(dom.root);
+  };
+  return dom;
+}
+
+/** Run one synchronous title operation with the browser globals the lanes expect. */
+function withTitleGlobals(h, fn) {
+  const previous = {
+    document: globalThis.document,
+    window: globalThis.window,
+    localStorage: globalThis.localStorage,
+  };
+  globalThis.document = h.dom.doc;
+  globalThis.window = h.window;
+  globalThis.localStorage = h.storage;
+  try {
+    return fn();
+  } finally {
+    restoreTitleGlobals(previous);
+  }
+}
+
+/** Async variant for owner ticks that settle title/ranking paint promises. */
+async function withTitleGlobalsAsync(h, fn) {
+  const previous = {
+    document: globalThis.document,
+    window: globalThis.window,
+    localStorage: globalThis.localStorage,
+  };
+  globalThis.document = h.dom.doc;
+  globalThis.window = h.window;
+  globalThis.localStorage = h.storage;
+  try {
+    return await fn();
+  } finally {
+    restoreTitleGlobals(previous);
+  }
+}
+
+/** @param {{ document: any, window: any, localStorage: any }} previous */
+function restoreTitleGlobals(previous) {
+  for (const key of ['document', 'window', 'localStorage']) {
+    if (previous[key] === undefined) delete globalThis[key];
+    else globalThis[key] = previous[key];
+  }
+}
+
+/** Network overlays consult the registry's active pack for their owner id. */
+function withNeutralActivePack(fn) {
+  const previous = getActiveGamePack();
+  setActiveGamePack(ROP2_PACK);
+  try {
+    return fn();
+  } finally {
+    setActiveGamePack(previous);
+  }
+}
+
 export function titlePolicyHost(host, modules, { muted = false } = {}) {
-  const h = createMenuReturnHost(host, modules, { phase: 'nogame', muted }), c = h.ctx;
-  new vm.Script(modules.dom.source).runInContext(c);
-  const dom = c.stubDoc(), doc = dom.doc, listeners = new Map(), titleRenders = [], rendererRequests = [], plans = [], intents = [], pending = [];
-  const time = { now: 0 }, controls = { paintAccepted: true };
-  doc.addEventListener = (type, fn) => { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); };
-  const rankingLayer = doc.createElement('div'), exitLayer = doc.createElement('div'); dom.root.append(rankingLayer); dom.root.append(exitLayer);
-  const canvas = { width: 999, height: 777, getContext: () => ({ save() {}, restore() {}, drawImage() {} }) };
+  void host; // Hash/extraction identity only; execution uses the installed modular lanes.
+  const players = [], events = [], storage = checkpointMemory();
+  const profile = modules.profile.storeProfile(storage, { format: 'roomofprey-profile-v1', version: 1,
+    options: [5, 0, 0, 0, 0], endings: [0, 0, 0] });
+  storage.writes.length = 0;
+  const controls = { paintAccepted: true }, time = { now: 0 };
+  const dom = titleDom(modules, controls), doc = dom.doc;
+  const listeners = new Map(), titleRenders = [], rendererRequests = [], plans = [], intents = [], pending = [];
+  doc.addEventListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, []);
+    listeners.get(type).push(fn);
+  };
+  const canvas = { width: 999, height: 777, getContext: () => titleSurface() };
   const renderer = new modules.renderer.Renderer(canvas);
   renderer.setEffectsHost({ playBg: id => rendererRequests.push(id) });
   renderer.renderTitle = async state => { titleRenders.push({ bgm: state.bgm, ops: state.ops.length }); return 'painted'; };
-  Object.assign(c, modules.startup, {
-    // This audit characterises the pack-neutral web title (immediate dismiss/continue). The menu-return
-    // host it is built on is Pack1 (id 1) for the room Process; the Pack1 title's deferred loader4/continue
-    // reservations (processNativeTitleDismiss/Continue) are a different flow and are NOT audited here,
-    // so the title keeps the registry-neutral pack the recorded expectations were written against.
-    GAME_PACK: { audio: null }, pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
-    ...modules.network, document: doc, window: { matchMedia: () => ({ matches: false }) }, renderer,
-    linkedText: {}, RUN_SLOT: modules.saves.RUN_SLOT, fingerprint: 'controlled-empty-checkpoint',
-    createNativeTitleMenu: options => modules.title.createNativeTitleMenu({ ...options, createdAt: time.now, now: () => time.now }),
-    titleMenu: null, titleMount: null, titleMountSig: null, titleCheckpoint: null, titlePaintWanted: false,
-    pendingFreshCommit: null, deletedCheckpointPreview: null, ensureTitleLayer: () => null, syncTitleLayer: () => {}, refreshTitleMount: () => {},
-    rankingOverlay: null, exitOverlay: null, ensureRankingLayer: () => rankingLayer, ensureExitLayer: () => exitLayer,
-    paintRankingOverlay: () => { if (c.rankingOverlay) plans.push(plain(planFor(modules, c.rankingOverlay.controller.state))); },
-    splash: null, splashArt: null, splashTitleReady: false, splashShownThisBoot: false, lastSplashTick: 0,
-    titleFrame: 0, startBtn: { disabled: true }, INSPECT: false, titleLayout: modules.titleRender.titleLayout,
-    singleImage: modules.assets.singleImage, groupChildren: modules.assets.groupChildren,
-    titleOps: () => [], // Composition content excluded; actual Renderer.render audio dispatch still executes.
-    composeStartupSplashFrame: () => { if (!controls.paintAccepted) throw new Error('controlled rejected paint'); return {}; },
+  renderer.present = () => false; // Display presentation is an explicit double.
+  renderer.font = modules.bitmapFont;
+  renderer.loadImage = async (url, format) => ({ url, format, width: 8, height: 8,
+    getContext: () => ({ getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) }) });
+  const win = { matchMedia: () => ({ matches: false }) };
+  // The retired menu-return host ran a Pack-neutral title shell. Keep the
+  // dispatcher pack neutral (id 0, not 1) so the Pack-1 deferred loader4/
+  // continue reservation flow stays outside this audit exactly as before.
+  const options = {
+    screen: 'title', session: null, request: 1, gate: { issue: () => 1, isCurrent: (n) => n === 1 }, muted,
+    profile, localStorage: storage, catalogs: {}, linkedText: {}, manifest: modules.manifest,
+    bgmAudio: modules.assets.bgmAudio, GAME_PACK: { id: 0, audio: null }, fingerprint: 'controlled-empty-checkpoint',
+    nativeMenu: modules.nativeMenu.createNativeMenu(), timerRun: { running: true, endsAt: 1060000, remainingMs: 60000, minutes: 1 },
+    Date: { now: () => 1000000 }, gameFrame: 0, lastMapId: null, lastDialogueKey: null,
+    pageIndex: 0, revealShown: 0, pagesCache: { key: null, pages: [] }, INSPECT: false,
+    startBtn: { disabled: true }, document: doc, window: win, sprites: modules.sprites,
+    bitmapFont: modules.bitmapFont, iconItems: [], iconAdvances: null,
+    dom: { frameWrap: dom.root, canvas }, doc, win, renderer,
+    notify: text => events.push({ type: 'notice', text }),
+    reportError: e => { throw e; },
+    pauseWithBoundary: error => { throw error; },
+    renderGame: () => events.push({ type: 'supplied-render', frame: c.gameFrame, menu: c.nativeMenu.isOpen() }),
+    ports: { createPlayer(src) {
+      const p = { originalSrc: src, src, currentTime: 37, playCalls: 0, playTimes: [], pauseCalls: 0,
+        play() { this.playCalls += 1; this.playTimes.push(this.currentTime); }, pause() { this.pauseCalls += 1; },
+        removeAttribute(name) { if (name === 'src') this.src = ''; }, load() {} };
+      players.push(p);
+      return p;
+    } },
+  };
+  let c;
+  withTitleGlobals({ dom, window: win, storage }, () => {
+    c = createRop1AuditContext(options);
+    // The boot lane installs its inert effects host; keep this audit's BGM
+    // request recorder instead, exactly as the retired host did.
+    renderer.setEffectsHost({ playBg: id => rendererRequests.push(id) });
+    c.pack = { id: 0, audio: null };
+    c.dom = c.state.dom;
+    c.dom.frameWrap = dom.root;
+    c.dom.canvas = canvas;
+    Object.assign(c, modules.startup, {
+      GAME_PACK: { id: 0, audio: null }, pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
+      ...modules.network, document: doc, window: win, renderer,
+      linkedText: {}, RUN_SLOT: modules.saves.RUN_SLOT, fingerprint: 'controlled-empty-checkpoint',
+      createNativeTitleMenu: create => modules.title.createNativeTitleMenu({ ...create, createdAt: time.now, now: () => time.now }),
+      titleMenu: null, titleMount: null, titleMountSig: null, titleCheckpoint: null, titlePaintWanted: false,
+      pendingFreshCommit: null, deletedCheckpointPreview: null,
+      ensureTitleLayer: () => null, syncTitleLayer: () => {}, refreshTitleMount: () => {},
+      rankingOverlay: null, exitOverlay: null,
+      paintRankingOverlay: () => {
+        if (c.rankingOverlay) plans.push(plain(planFor(modules, c.rankingOverlay.controller.state)));
+      },
+      splash: null, splashArt: null, splashTitleReady: false, splashShownThisBoot: false, lastSplashTick: 0,
+      titleFrame: 0, startBtn: { disabled: true }, INSPECT: false, titleLayout: modules.titleRender.titleLayout,
+      singleImage: modules.assets.singleImage, groupChildren: modules.assets.groupChildren,
+    });
+    // The audio lane registered this host's gesture hooks from
+    // createAudioOwner; each host context owns its state, so only the
+    // duplicate explicit install is refused.
+    assert.equal(c.installFirstGestureHooks(c.audioOwner), false, 'Duplicate hook registration refused');
   });
-  const actualDraw = c.drawTitle; c.drawTitle = (...args) => { const p = actualDraw(...args); pending.push(p); return p; };
-  const actualIntent = c.handleTitleIntent; c.handleTitleIntent = intent => { intents.push(plain(intent)); return actualIntent(intent); };
-  assert.equal(c.installFirstGestureHooks(c.audioOwner), true);
-  return { ...h, dom, time, controls, titleRenders, rendererRequests, plans, intents, canvas,
+  const actualDraw = c.drawTitle;
+  c.drawTitle = (...args) => { const p = actualDraw(...args); pending.push(p); return p; };
+  const actualIntent = c.handleTitleIntent;
+  c.handleTitleIntent = intent => { intents.push(plain(intent)); return actualIntent(intent); };
+  return { ctx: c, dom, window: win, time, controls, titleRenders, rendererRequests, plans, intents, canvas,
+    players, events, storage, audio: () => plain(c.audioOwner.snapshot()),
+    playerRows: () => players.map(p => ({ src: p.src, originalSrc: p.originalSrc, time: p.currentTime,
+      plays: p.playCalls, playTimes: [...p.playTimes], pauses: p.pauseCalls })),
     activate: (type = 'click', isTrusted = true) => { for (const fn of listeners.get(type) ?? []) fn({ type, isTrusted }); },
     settle: async () => { await Promise.all(pending); await Promise.resolve(); } };
 }
@@ -160,36 +317,45 @@ export async function replayTitleEntry(host, modules, { artTick = 0, titleTick =
   for (const n of [artTick, titleTick, paintTick]) assert.ok(Number.isInteger(n) && n >= 0 && n <= 160);
   assert.ok(['none', 'activation', 'dismiss'].includes(action));
   const h = titlePolicyHost(host, modules, { muted }), c = h.ctx, trace = [];
-  c.enterStartupSplash(1);
-  h.controls.paintAccepted = paintTick === 0;
-  if (artTick === 0) c.splashArt = { controlled: true };
-  c.splashTitleReady = titleTick === 0;
-  if (earlyActivation) h.activate();
-  const firstStatus = c.commitSplashPaint(1), owner = c.splash;
-  let nativeCounter = 0, nativeFinishTick = 0, webFinishTick = null;
-  do { nativeCounter = nativeSplashStep(nativeCounter); nativeFinishTick++; } while (nativeCounter <= 50);
-  for (let tick = 1; tick <= 160; tick++) {
-    h.time.now = tick * 50;
-    if (tick >= artTick) c.splashArt = { controlled: true };
-    c.splashTitleReady = tick >= titleTick; h.controls.paintAccepted = tick >= paintTick;
-    const status = c.splashOwnerTick(1);
-    trace.push({ tick, counter: owner.counter, titleReady: c.splashTitleReady, status, screen: c.screen });
-    if (c.screen === 'title') { webFinishTick = tick; break; }
-  }
-  await h.settle();
-  const atTitle = { screen: c.screen, view: c.titleMenu?.state.view ?? null, players: h.players.length,
-    rendererRequests: [...h.rendererRequests], titleRenders: [...h.titleRenders], counter: owner.counter, retired: owner.retired };
-  if (action === 'activation') h.activate();
-  else if (action === 'dismiss') { h.time.now += 500; c.dispatchTitleKey('ok'); }
-  else assert.equal(action, 'none');
-  await h.settle();
-  assert.equal(h.storage.writes.length, 0, 'Title-entry probe never writes a checkpoint');
-  return { input: { artTick, titleTick, paintTick, earlyActivation, action, muted }, firstStatus,
-    native_rule_finish_tick: nativeFinishTick, web_finish_tick: webFinishTick,
-    web_stop_reason: webFinishTick === null ? 'tick-limit' : 'handoff',
-    same_rule_handoff_tick: nativeFinishTick === webFinishTick, atTitle,
-    native_first_render_play_call: 1, first_title_request_observed: atTitle.players > 0 || atTitle.rendererRequests.length > 0,
-    afterAction: { screen: c.screen, view: c.titleMenu?.state.view ?? null, players: h.playerRows(), intents: h.intents }, trace };
+  return withTitleGlobalsAsync(h, async () => {
+    c.enterStartupSplash(1);
+    h.controls.paintAccepted = paintTick === 0;
+    if (artTick === 0) c.splashArt = { ea: { width: 1, height: 1 }, mobile: { width: 1, height: 1 } };
+    c.splashTitleReady = titleTick === 0;
+    if (earlyActivation) h.activate();
+    const firstStatus = c.commitSplashPaint(1), owner = c.splash;
+    let nativeCounter = 0, nativeFinishTick = 0, webFinishTick = null;
+    do { nativeCounter = nativeSplashStep(nativeCounter); nativeFinishTick++; } while (nativeCounter <= 50);
+    for (let tick = 1; tick <= 160; tick++) {
+      h.time.now = tick * 50;
+      if (tick >= artTick) c.splashArt = { ea: { width: 1, height: 1 }, mobile: { width: 1, height: 1 } };
+      c.splashTitleReady = tick >= titleTick; h.controls.paintAccepted = tick >= paintTick;
+      const status = c.splashOwnerTick(1);
+      trace.push({ tick, counter: owner.counter, titleReady: c.splashTitleReady, status, screen: c.screen });
+      if (c.screen === 'title') { webFinishTick = tick; break; }
+    }
+    await h.settle();
+    const atTitle = { screen: c.screen, view: c.titleMenu?.state.view ?? null, players: h.players.length,
+      rendererRequests: [...h.rendererRequests], titleRenders: [...h.titleRenders], counter: owner.counter, retired: owner.retired };
+    if (action === 'activation') h.activate();
+    else if (action === 'dismiss') {
+      h.time.now += 500;
+      // The retired title shell had no live frame gate; the modular title
+      // gate is a separate input-latency owner. This action audits the
+      // immediate dismiss handoff, so open the reviewed gate explicitly.
+      c.titleMenu?.skipTitleGate?.();
+      c.dispatchTitleKey('ok');
+    }
+    else assert.equal(action, 'none');
+    await h.settle();
+    assert.equal(h.storage.writes.length, 0, 'Title-entry probe never writes a checkpoint');
+    return { input: { artTick, titleTick, paintTick, earlyActivation, action, muted }, firstStatus,
+      native_rule_finish_tick: nativeFinishTick, web_finish_tick: webFinishTick,
+      web_stop_reason: webFinishTick === null ? 'tick-limit' : 'handoff',
+      same_rule_handoff_tick: nativeFinishTick === webFinishTick, atTitle,
+      native_first_render_play_call: 1, first_title_request_observed: atTitle.players > 0 || atTitle.rendererRequests.length > 0,
+      afterAction: { screen: c.screen, view: c.titleMenu?.state.view ?? null, players: h.playerRows(), intents: h.intents }, trace };
+  });
 }
 
 export function replayTitleKeyMatrix(modules) {
@@ -212,30 +378,32 @@ export function replayTitleOverlays(host, modules) {
   const rows = [];
   for (const row of [3, 4]) {
     const h = titlePolicyHost(host, modules), c = h.ctx;
-    assert.equal(c.buildTitleMenu(), true); c.titleMenu.skipTitleGate(); c.dispatchTitleKey('ok');
-    for (let i = 0; i < row; i++) c.dispatchTitleKey('down');
-    c.dispatchTitleKey('ok');
-    const opened = { ranking: !!c.rankingOverlay, exit: !!c.exitOverlay, view: c.titleMenu.state.view,
-      selection: c.titleMenu.state.mainSelected, bgmKey: h.audio().bgmKey };
-    const states = [], offlineIntents = [];
-    if (row === 3) {
-      const overlay = c.rankingOverlay, controller = overlay.controller;
-      // Real mounted activateControl routes through touch; observe returned intents there.
-      const touch = controller.touch; controller.touch = (...args) => { const r = touch(...args); if (r.intent) offlineIntents.push(plain(r.intent)); return r; };
-      states.push(controller.state.netState);
-      overlay.mount.activateControl('network-ok'); states.push(controller.state.netState);
-      overlay.mount.activateControl('network-opt-0'); states.push(controller.state.netState);
-      overlay.mount.activateControl('network-opt-0'); states.push(controller.state.netState);
-      overlay.mount.activateControl('network-opt-1'); overlay.mount.activateControl('network-opt-1');
-    } else {
-      const button = h.dom.buttons().find(b => b.getAttribute('data-control') === 'exit-return'); assert.ok(button); button.click();
-    }
-    assert.equal(h.storage.writes.length, 0);
-    rows.push({ row, native_request: row === 3 ? 'FSAD-request-and-NetMenu_OnMsgOpen(0)' : 'MC_knlExit-to-AndroidService-exitApp',
-      opened, states, offline_intents: offlineIntents, exit_panel: row === 4 ? plain(modules.network.describeExitPanel()) : null,
-      after_return: { ranking: !!c.rankingOverlay, exit: !!c.exitOverlay, view: c.titleMenu.state.view,
-        selection: c.titleMenu.state.mainSelected, bgmKey: h.audio().bgmKey }, intents: h.intents, notices: h.events,
-      canvas_logical_size: [h.canvas.width, h.canvas.height], plans: h.plans });
+    withTitleGlobals(h, () => withNeutralActivePack(() => {
+      assert.equal(c.buildTitleMenu(), true); c.titleMenu.skipTitleGate(); c.dispatchTitleKey('ok');
+      for (let i = 0; i < row; i++) c.dispatchTitleKey('down');
+      c.dispatchTitleKey('ok');
+      const opened = { ranking: !!c.rankingOverlay, exit: !!c.exitOverlay, view: c.titleMenu.state.view,
+        selection: c.titleMenu.state.mainSelected, bgmKey: h.audio().bgmKey };
+      const states = [], offlineIntents = [];
+      if (row === 3) {
+        const overlay = c.rankingOverlay, controller = overlay.controller;
+        // Real mounted activateControl routes through touch; observe returned intents there.
+        const touch = controller.touch; controller.touch = (...args) => { const r = touch(...args); if (r.intent) offlineIntents.push(plain(r.intent)); return r; };
+        states.push(controller.state.netState);
+        overlay.mount.activateControl('network-ok'); states.push(controller.state.netState);
+        overlay.mount.activateControl('network-opt-0'); states.push(controller.state.netState);
+        overlay.mount.activateControl('network-opt-0'); states.push(controller.state.netState);
+        overlay.mount.activateControl('network-opt-1'); overlay.mount.activateControl('network-opt-1');
+      } else {
+        const button = h.dom.buttons().find(b => b.getAttribute('data-control') === 'exit-return'); assert.ok(button); button.click();
+      }
+      assert.equal(h.storage.writes.length, 0);
+      rows.push({ row, native_request: row === 3 ? 'FSAD-request-and-NetMenu_OnMsgOpen(0)' : 'MC_knlExit-to-AndroidService-exitApp',
+        opened, states, offline_intents: offlineIntents, exit_panel: row === 4 ? plain(modules.network.describeExitPanel()) : null,
+        after_return: { ranking: !!c.rankingOverlay, exit: !!c.exitOverlay, view: c.titleMenu.state.view,
+          selection: c.titleMenu.state.mainSelected, bgmKey: h.audio().bgmKey }, intents: h.intents, notices: h.events,
+        canvas_logical_size: [h.canvas.width, h.canvas.height], plans: h.plans });
+    }));
   }
   return rows;
 }
@@ -243,14 +411,16 @@ export function replayAdSites(host, modules) {
   const rows = [];
   for (const hasCheckpoint of [false, true]) for (const row of [0, 1, 2]) {
     const h = titlePolicyHost(host, modules), c = h.ctx;
-    c.titleMenu = modules.title.createNativeTitleMenu({ hasCheckpoint,
-      checkpointPreview: hasCheckpoint ? { mapTitle: 'controlled', playtime: '', route: 0 } : null, createdAt: 0, now: () => 500 });
-    c.dispatchTitleKey('ok'); c.dispatchTitleKey('ok');
-    for (let i = 0; i < 3 && c.titleMenu.state.newSelected !== row; i++) c.dispatchTitleKey('down');
-    assert.equal(c.titleMenu.state.newSelected, row, 'NewGame row must be reachable within one navigation cycle');
-    c.dispatchTitleKey('ok');
-    rows.push({ scope: 'new-row-before-confirm', row, hasCheckpoint, native_ad_api_pair: true,
-      actual_view: c.titleMenu.state.view, actual_intents: h.intents, storage_writes: h.storage.writes.length });
+    withTitleGlobals(h, () => {
+      c.titleMenu = modules.title.createNativeTitleMenu({ hasCheckpoint,
+        checkpointPreview: hasCheckpoint ? { mapTitle: 'controlled', playtime: '', route: 0 } : null, createdAt: 0, now: () => 500 });
+      c.dispatchTitleKey('ok'); c.dispatchTitleKey('ok');
+      for (let i = 0; i < 3 && c.titleMenu.state.newSelected !== row; i++) c.dispatchTitleKey('down');
+      assert.equal(c.titleMenu.state.newSelected, row, 'NewGame row must be reachable within one navigation cycle');
+      c.dispatchTitleKey('ok');
+      rows.push({ scope: 'new-row-before-confirm', row, hasCheckpoint, native_ad_api_pair: true,
+        actual_view: c.titleMenu.state.view, actual_intents: h.intents, storage_writes: h.storage.writes.length });
+    });
   }
   return rows;
 }
@@ -278,7 +448,7 @@ export async function runTitlePolicyAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop1-menu-return-fast-audit.mjs', 'rop1-checkpoint-fast-audit.mjs',
     'rop1-audio-fast-audit.mjs', 'rop1-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))], hashes = files.map(f => sha(readFileSync(f)));
   const proof = readTitlePolicyContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const modules = await loadTitlePolicyModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const modules = await loadTitlePolicyModules(root), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const entry = [];
   for (const input of [{}, { action: 'activation' }, { action: 'dismiss' }, { earlyActivation: true, action: 'activation' },
     { muted: true, action: 'activation' }, { titleTick: 80 }, { artTick: 20 }, { paintTick: 20 }, { artTick: 20, titleTick: 90 }]) {

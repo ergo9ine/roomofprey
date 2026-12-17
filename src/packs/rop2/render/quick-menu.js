@@ -22,7 +22,8 @@ import {
   dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2MenuFrameArrow, rop2MenuFrameRoundLineRect, rop2MenuFrameMenuSelRect,
 } from './prim565.js';
 import { hfAnchorX, ROP2_MENU_GEOMETRY } from './menu.js';
-import { paintWidePartOp, rop2Change255Alpha } from './effects.js';
+import { paintWidePartOp } from './effects.js';
+import { rop2Change255Alpha } from '../core/effect-math.js';
 
 const canReadPixels = (c) => typeof c?.getImageData === 'function' && typeof c?.putImageData === 'function';
 

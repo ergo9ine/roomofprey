@@ -16,6 +16,8 @@
  * module owns validation, bit semantics, and merge rules.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 export const PROFILE_VERSION = 1;
 
 /** Ending bank size in bytes (24 bits). */
@@ -268,9 +270,10 @@ export function sortRank(
   rankData,
   newSeconds,
   maxRankSeconds = MAX_RANK_SECONDS,
-  { nativeRankSlots = false } = {},
+  { nativeRankSlots = false, policy = null, patchPolicy = null } = {},
 ) {
   const current = rankData ?? createRankData();
+  const effectivePolicy = policy ?? patchPolicy ?? getActivePatchPolicy();
   // GameFrame_PlaytimeForRank 0x3c4c0 leaves signed negative inputs intact.
   const clamped = Math.min(maxRankSeconds, nativeRankSlots
     ? Math.trunc(newSeconds) : Math.max(0, Math.floor(newSeconds)));
@@ -279,15 +282,31 @@ export function sortRank(
     ? Math.min(maxRankSeconds, value) : value));
   records[0] = clamped;
   // Approved ROP1-B49 (S15-02): The APK drops slower clears at empty lower ranks; the port fills those slots.
-  const fillEmptySlots = true;
+  const fillEmptySlots = effectivePolicy.isEnabled('ROP1-B49');
+  const fillRank2 = fillEmptySlots && records[2] === -1;
+  const fillRank3 = fillEmptySlots && records[3] === -1;
   if (records[1] === -1 || clamped <= records[1]) {
     records[3] = records[2];
     records[2] = records[1];
     records[1] = clamped;
-  } else if ((fillEmptySlots && records[2] === -1) || clamped <= records[2]) {
+  } else if (fillRank2 || clamped <= records[2]) {
+    if (fillRank2 && clamped > records[2]) {
+      effectivePolicy.patchFired({
+        id: 'ROP1-B49',
+        site: 'profile.sortRank',
+        detail: Object.freeze({ rank: 2, seconds: clamped }),
+      });
+    }
     records[3] = records[2];
     records[2] = clamped;
-  } else if ((fillEmptySlots && records[3] === -1) || clamped <= records[3]) {
+  } else if (fillRank3 || clamped <= records[3]) {
+    if (fillRank3 && clamped > records[3]) {
+      effectivePolicy.patchFired({
+        id: 'ROP1-B49',
+        site: 'profile.sortRank',
+        detail: Object.freeze({ rank: 3, seconds: clamped }),
+      });
+    }
     records[3] = clamped;
   }
   return {

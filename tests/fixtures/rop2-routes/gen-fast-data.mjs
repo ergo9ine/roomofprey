@@ -66,7 +66,9 @@ const NOT_DERIVED = new Set(ids.filter((id) => {
   const doc = JSON.parse(fs.readFileSync(new URL(`ending-${id}.json`, HERE), 'utf8'));
   return doc.status === 'NOT-DERIVED';
 }));
-{
+// derived.json is gitignored scratch, absent on a clean checkout; only a
+// NOT-DERIVED marker needs it as evidence, so skip the read when there is none.
+if (NOT_DERIVED.size > 0) {
   const derived = JSON.parse(fs.readFileSync(new URL('derived.json', HERE), 'utf8'));
   for (const id of NOT_DERIVED) {
     const d = derived[String(id)];

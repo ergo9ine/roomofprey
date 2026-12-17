@@ -44,7 +44,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { listZipEntries, localDataOffset } from './lib/zip-reader.mjs';
 import { verifySfntHeader } from './lib/stage-pack.mjs';
-import { ROP5_SCRIPT_BYTES } from '../src/packs/rop5/core/boot.js';
+import { ROP5_SCRIPT_BYTES } from '../src/packs/rop5/host/boot.js';
 import {
   parseFttContainer,
   decodeFttEntry,

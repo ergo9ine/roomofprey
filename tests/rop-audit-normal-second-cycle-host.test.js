@@ -2,11 +2,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { NORMAL_EARNED_ID0_LIMITS, NORMAL_SECOND_CYCLE_LIMITS,
   normalEarnedInputOrdinal, normalSecondCycleInputOrdinal, runNormalEarnedSecondCycleHost }
   from '../tools/rop-audit/rop1-normal-gameplay-host.mjs';
 import { NORMAL_FIRST_ENDING_APP_OBSERVER, NORMAL_SECOND_CYCLE_APP_OBSERVER,
   validateNormalObserver } from '../tools/rop-audit/rop1-normal-realm.mjs';
+import { ROP1_HOST_FILES } from '../tools/rop-audit/pack-config.mjs';
+
+const root = resolve(import.meta.dirname, '..');
 
 test('two-cycle admission is separate and all original ordinal caps remain fixed', () => {
   assert.equal(NORMAL_EARNED_ID0_LIMITS.max_pulses, 18000);
@@ -36,11 +40,11 @@ test('two-cycle entry rejects caller state, retries and budget overrides before 
 
 test('new observer adds only existing choice owner reference, not actions or old-suffix changes', () => {
   assert.equal(NORMAL_SECOND_CYCLE_APP_OBSERVER.replace('terminalGo, choiceOwner,', 'terminalGo,'), NORMAL_FIRST_ENDING_APP_OBSERVER);
-  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  const a = validateNormalObserver(app, true, true), b = validateNormalObserver(app, true, true, true);
+  const packSources = ROP1_HOST_FILES.map(path => ({ path, source: readFileSync(resolve(root, path), 'utf8') }));
+  const a = validateNormalObserver(packSources, true, true), b = validateNormalObserver(packSources, true, true, true);
   assert.deepEqual(b.names.filter(name => !a.names.includes(name)), ['choiceOwner']);
   assert.equal(b.state_writes, false); assert.notEqual(a.observer_sha256, b.observer_sha256);
-  assert.throws(() => validateNormalObserver(app, true, false, true));
+  assert.throws(() => validateNormalObserver(packSources, true, false, true));
 });
 
 test('second-cycle host retains one bridge, real continuation and final mini owner receipts', () => {

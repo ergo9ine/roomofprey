@@ -56,7 +56,8 @@
 import { decodeTextBank } from './font.js';
 import { ROP4_MARKUP_COLOR_INDEX, ROP4_MARKUP_PALETTE } from './markup.js';
 import { wrapRoP4TextToWidth } from './dialogue.js';
-import { drawSDKString, getLineCount } from './efont.js';
+import { getLineCount } from '../core/efont-metrics.js';
+import { drawSDKString } from './efont.js';
 import { paintOps565 } from './mxtext.js';
 import { fillRectAlpha4 } from './prim565.js';
 

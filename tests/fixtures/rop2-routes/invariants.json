@@ -1,6 +1,6 @@
 {
  "note": "VM-INDEPENDENT static invariants per ending (native scenario bytes + parsers only, NEVER a VM replay). Regenerate: npm run rop2:regen",
- "parserHash": "26d88a06764dad483a53d58d95b39bd30faee7ac502de23cce90dd2b98b98e6a",
+ "parserHash": "4ace07c41db0f6313fcefd4352b5579b9acae87f4b4c15b999123dcf58ceba12",
  "endings": {
   "0": {
    "ending": 0,

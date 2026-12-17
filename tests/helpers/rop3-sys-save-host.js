@@ -1,11 +1,18 @@
 /** Shared host harness for the S08-V01 review-followup tests.
  *
  *  Runs the REAL production pieces for the manual System save input path:
- *  the real tap router (routeRoP3LogicalTap), the real keyboard save branch,
- *  the real pump save phase (SysMenu_ProcessSave + render-tail touch consume),
- *  the real onSysDispatchKey callback, the real shell defer/slice/leaf
- *  functions, the real saves adapter and the shipped td/T_D_GM touch layouts.
- *  Only drawing, text measurement and storage transport are substituted.
+ *  the real tap router (routeRoP3LogicalTap), the real keyboard owner
+ *  (handleRoP3Keydown -> session menuKey), the real pump save phase
+ *  (SysMenu_ProcessSave + render-tail touch consume through the real saves
+ *  adapter + `rop3GameMenuSlice`), the real onSysDispatchKey callback, the real
+ *  shell defer/slice/leaf functions, the real saves adapter and the shipped
+ *  td/T_D_GM touch layouts. Only drawing, text measurement and storage
+ *  transport are substituted.
+ *
+ *  The host context is the shipped twelve-lane stack
+ *  (`createRop3HostState` + `installRop3HostStack`); the fake VM session only
+ *  supplies the save seam the adapter writes through, exactly like the former
+ *  vm-extraction fixture.
  *
  *  Native rules exercised (libroomofprey3.arm32, ARM):
  *   - MainFrame_PointPress @0x6e464 runs stuOnEvent(0x13,x,y) @0x6e498 for
@@ -27,61 +34,35 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP3SavesAdapter } from '../../src/packs/rop3/ui/saves.js';
+import { STRICT_ROP3_PATCH_POLICY } from '../../src/packs/rop3/core/patches/policy.js';
+import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
+import { installRop3HostStack } from '../../src/packs/rop3/host/stack.js';
 import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
-import { ROP3_SYS_ROWS, leafPagePlan, ROP3_QUITGAME_TAP } from '../../src/packs/rop3/render/secondary.js';
-import { isMovingPaperMot, rop3HelpKey, rop3HelpTap, rop3HelpPageScroll } from '../../src/packs/rop3/render/menu.js';
+import { createRoP3SavesAdapter } from '../../src/packs/rop3/ui/saves.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
-const SOURCE = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 const SHELL_RECORDS = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'shell-records.json'), 'utf8'));
 const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'content.json'), 'utf8'));
+const noop = () => {};
 
-const require = createRequire(import.meta.resolve('eslint'));
-const ast = require('espree').parse(SOURCE, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-const nodes = [];
-{
-  const walk = (n) => {
-    if (!n?.type) return;
-    nodes.push(n);
-    for (const v of Object.values(n)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v?.type) walk(v);
-    }
-  };
-  walk(ast);
+/**
+ * @param {any} c
+ * @param {string} key
+ * @param {() => any} get
+ * @param {(value: any) => void} set
+ * @returns {void}
+ */
+function bindField(c, key, get, set) {
+  Object.defineProperty(c, key, {
+    configurable: true,
+    enumerable: true,
+    get,
+    set,
+  });
 }
-const text = (n) => SOURCE.slice(...n.range);
-function fn(name) {
-  const n = nodes.find((v) => v.type === 'FunctionDeclaration' && v.id?.name === name);
-  assert.ok(n, `${name} found in app.js`);
-  return text(n);
-}
-function prop(name) {
-  const n = nodes.find((v) => v.type === 'Property' && v.key?.name === name);
-  assert.ok(n, `${name} found in app.js`);
-  const s = text(n.value);
-  return n.method ? `function ${s}` : s;
-}
-const keyNode = nodes.find((n) => n.type === 'IfStatement'
-  && text(n.test) === 'rop3Host.saves.quickSavePopup'
-  && text(n.consequent).includes('const manualSys'));
-assert.ok(keyNode, 'keyboard quickSavePopup branch found in app.js');
-const pump = fn('rop3Pump');
-const savePhase = pump.slice(pump.indexOf('const sysPaperMoving'), pump.indexOf('rop3QuickMenuSlice(menuSliceMs)'));
-assert.ok(savePhase.includes('consumePendingTouch'), 'pump save phase consumes pending touch');
-
-const DEFER_FNS = ['rop3BankAct', 'rop3LeafBankAct', 'rop3SysActivate', 'mountRoP3SysHelp', 'rop3HelpSetText',
-  'rop3SysHelpKeyNative', 'rop3SysSubLeafTap', 'rop3LeafTap', 'rop3DeferShellTap', 'rop3ShellMenuSettled',
-  'rop3GameMenuSlice', 'routeRoP3LogicalTap', 'rop3PreGameSysKey', 'rop3PreGameSysTap'];
-const FN_SRC = Object.fromEntries(DEFER_FNS.map((name) => [name, fn(name)]));
-const DISPATCH_SYS_SRC = prop('onSysDispatchKey');
-const MENU_KEY_SRC = prop('menuKey');
-const KEYBOARD_SRC = text(keyNode.consequent);
 
 export function touchLayouts() {
   return loadTouchLayouts(SHELL_RECORDS);
@@ -114,69 +95,132 @@ export function createSysSaveHost() {
   };
   const paper = { paperMot: 13, changePaperState(v) { this.paperMot = v; } };
   const ui = { gmUiState: 9, changeGmUiState(v) { this.gmUiState = v; } };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3GameStarted: true,
-    rop3GameMenuBusy: false,
-    rop3ShellPendingTap: null,
-    rop3Shell: { menu: { tab: 4, box: { tab: 4 }, paper, ui, snapshot: {} }, leaf: { kind: 'sys', cursor: 1, cm: { action: 1, cell: 0 } } },
-    rop3TouchLayouts: layouts,
-    ROP3_SYS_ROWS,
-    leafPagePlan,
-    ROP3_QUITGAME_TAP,
-    isMovingPaperMot,
-    rop3HelpKey,
-    rop3HelpTap,
-    rop3HelpPageScroll,
-    // Presentation-only seams: text length and rasterization do not drive the tested input routes.
-    rop3HelpLines: () => 50,
-    rop3OptionCells: () => Array(8).fill(0),
-    rop3ShellText: () => '',
-    rop3: { session, paintGameMenuFrame: async () => ({ events: [], state: ui.gmUiState, paperMot: paper.paperMot }) },
-    rop3Host: { audio: { noteGesture() {} } },
-    publishRoP3VmState() {},
-    rop3RepaintAfterTap: async () => {},
-    rop3StageQuitToMainMenu() {},
-    rop3MenuEntryAllows: () => true,
-    isRoP3SkipPoint: () => false,
-    rop3SkipEntryAllows: () => false,
-    ROP3_OPT_NATIVE_KEY: { OK: -5, CLR: -16, up: -1, down: -2, left: -3, right: -4 },
-  });
-  for (const name of DEFER_FNS) vm.runInContext(FN_SRC[name], ctx);
-  vm.runInContext(`globalThis.dispatchSys=${DISPATCH_SYS_SRC}; globalThis.menuKey=${MENU_KEY_SRC};
-    globalThis.keyboard=function(mapped){let verdict; ${KEYBOARD_SRC} return verdict;};
-    globalThis.renderSavePhase=function(){${savePhase}};`, ctx);
+  const c = {
+    canvas: { dataset: {}, width: 240, height: 400 },
+    gate: { isCurrent: () => true },
+    token: 1,
+    performance: { now: () => 1000 },
+    requestAnimationFrame: noop,
+    renderer: { ctx: {} },
+    isEditableKeyTarget: () => false,
+    rop3: {
+      session,
+      paintGameMenuFrame: async () => ({ events: [], state: ui.gmUiState, paperMot: paper.paperMot }),
+    },
+  };
+  c.state = createRop3HostState();
+  installRop3HostStack(c);
+  const shell = c.state.shell.shell;
+  c.state.session.gameStarted = true;
+  shell.menu = { tab: 4, box: { tab: 4 }, paper, ui, snapshot: {} };
+  shell.leaf = { kind: 'sys', cursor: 1, cm: { action: 1, cell: 0 } };
+  c.state.art.touchLayouts = layouts;
+  c.state.art.content = { textBanks: {} };
+  // Presentation-only seams: text length and rasterization do not drive the
+  // tested input routes.
+  c.rop3HelpLines = () => 50;
+  c.rop3OptionCells = () => Array(8).fill(0);
+  c.rop3ShellText = () => '';
+  c.publishRoP3VmState = () => {};
+  c.rop3RepaintAfterTap = async () => {};
+  c.rop3StageQuitToMainMenu = () => {};
+  c.rop3MenuEntryAllows = () => true;
+  c.ensureRoP3HostArt = async () => ({ banks: {}, font: null });
+  bindField(c, 'rop3ShellPendingTap', () => c.state.shell.shellPendingTap, v => { c.state.shell.shellPendingTap = v; });
+  bindField(c, 'rop3GameMenuBusy', () => c.state.shell.gameMenuBusy, v => { c.state.shell.gameMenuBusy = v; });
+  bindField(c, 'rop3GameStarted', () => c.state.session.gameStarted, v => { c.state.session.gameStarted = v; });
+  bindField(c, 'rop3Shell', () => c.state.shell.shell, v => { c.state.shell.shell = v; });
+  bindField(c, 'rop3Host', () => c.state.session.host, v => { c.state.session.host = v; });
+  bindField(c, 'rop3Mini', () => c.state.mini.active, v => { c.state.mini.active = v; });
+  bindField(c, 'rop3PendingOpening', () => c.state.session.pendingOpening, v => { c.state.session.pendingOpening = v; });
+  bindField(c, 'rop3Fx', () => c.state.session.fx, v => { c.state.session.fx = v; });
+  bindField(c, 'rop3PumpLastTs', () => c.state.frame.pumpLastTs, v => { c.state.frame.pumpLastTs = v; });
+  bindField(c, 'rop3FramePeriodMs', () => c.state.frame.periodMs, v => { c.state.frame.periodMs = v; });
+  bindField(c, 'rop3SliceBusy', () => c.state.frame.sliceBusy, v => { c.state.frame.sliceBusy = v; });
+  bindField(c, 'rop3BannerRenderBusy', () => c.state.frame.bannerRenderBusy, v => { c.state.frame.bannerRenderBusy = v; });
+  bindField(c, 'rop3Content', () => c.state.art.content, v => { c.state.art.content = v; });
   const saves = createRoP3SavesAdapter({
     session,
     content: () => CONTENT,
+    policy: STRICT_ROP3_PATCH_POLICY,
     storage: {
       getItem: (k) => store.get(k) ?? null,
       setItem: (k, v) => store.set(k, v),
       removeItem: (k) => store.delete(k),
     },
-    onSysDispatchKey: ctx.dispatchSys,
-    getCurrentSysRow: () => ctx.rop3Shell.leaf?.cursor ?? 0,
+    onSysDispatchKey: (payload) => c.state.session.hostCtx.onSysDispatchKey(payload),
+    getCurrentSysRow: () => c.state.session.hostCtx.getCurrentSysRow(),
+    lcdWidth: () => c.canvas.width,
   });
-  ctx.rop3Host.saves = saves;
-  ctx.rop3Host.menu = { status: () => ({ popup: null }), handleKey: ctx.menuKey, handlePointer: (x, y) => ctx.rop3LeafTap(x, y) };
-  ctx.requestRoP3QuickSave = (e) => saves.requestQuickSave(e);
+  c.state.session.host.saves = saves;
+  // The adapter set stays the shipped stack except for this surface pair: the
+  // menu adapter's unmounted gate is bypassed (the helper drives raw logical
+  // keys; the save adapter owns the manual notice) and its seam is the real
+  // session menuKey.
+  c.state.session.host.menu = {
+    status: () => ({ popup: false }),
+    handleKey: (key) => c.state.session.sessionObj.menuKey(key),
+    handlePointer: (x, y) => c.rop3LeafTap(x, y),
+  };
+  c.requestRoP3QuickSave = (e) => saves.requestQuickSave(e);
+  vm.createContext(c);
   const state = () => ({
     step: saves.saveStep,
     writes: saves.quickSave.writeCount,
     popup: !!saves.quickSavePopup,
     point: saves.pendingPoint,
     pending: saves.pendingTouch,
-    row: ctx.rop3Shell.leaf?.cursor,
-    sub: ctx.rop3Shell.leaf?.subLeaf ?? null,
-    page: ctx.rop3Shell.leaf?.help?.page ?? null,
+    row: c.state.shell.shell.leaf?.cursor,
+    sub: c.state.shell.shell.leaf?.subLeaf ?? null,
+    page: c.state.shell.shell.leaf?.help?.page ?? null,
     paper: paper.paperMot,
     ui: ui.gmUiState,
   });
+  /**
+   * The pump's save phase (SysMenu_ProcessSave gate + the System touch consume
+   * after `rop3GameMenuSlice`) over the live host state.
+   * @returns {{ canAdvanceSave: boolean, sysPaperMoving: boolean }}
+   */
+  const saveGate = () => {
+    const live = c.state.shell.shell;
+    const mot = live.menu?.paper?.paperMot ?? live.leaf?.paper?.paperMot;
+    const sysPaperMoving = Boolean(live.leaf?.kind === 'sys' && !live.leaf.subLeaf
+      && mot !== undefined && mot !== 0x0d);
+    const sysSubLeafOwnsFrame = Boolean(live.leaf?.kind === 'sys' && live.leaf.subLeaf);
+    const savesHost = c.state.session.host.saves;
+    const savePopup = savesHost?.quickSavePopup;
+    let manualSave = false;
+    if (savePopup && typeof savesHost.status === 'function') {
+      let reported = null;
+      try { reported = savesHost.status(); } catch { reported = null; }
+      manualSave = reported?.quickSaveState === 0;
+    }
+    const sysOwnsFrame = live.leaf?.kind === 'sys' && !live.leaf.subLeaf;
+    const shellElement = Boolean(live.menu || live.leaf || live.titleLeaf);
+    const canAdvanceSave = Boolean(savePopup && savePopup.deferred !== true && !sysPaperMoving
+      && !sysSubLeafOwnsFrame && (!manualSave || sysOwnsFrame || !shellElement));
+    return { canAdvanceSave, sysPaperMoving };
+  };
   const frame = async () => {
-    ctx.renderSavePhase();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    const gateInfo = saveGate();
+    const savesHost = c.state.session.host.saves;
+    if (gateInfo.canAdvanceSave) {
+      try { savesHost.advanceSave(); } catch (error) {
+        c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+      }
+    }
+    c.rop3GameMenuSlice(); // GameMenu_drawDefaultBg (in-game menu frame)
+    const live = c.state.shell.shell;
+    const isSysLeaf = Boolean(live?.leaf?.kind === 'sys' && !live.leaf.subLeaf && !gateInfo.sysPaperMoving);
+    if (gateInfo.canAdvanceSave || (savesHost?.pendingTouch && isSysLeaf)) {
+      try {
+        const res = savesHost.consumePendingTouch();
+        if (res?.closed === true) c.publishRoP3VmState();
+      } catch (error) {
+        c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
+      }
+    }
+    for (let i = 0; i < 8; i += 1) await Promise.resolve();
     return state();
   };
   const complete = async () => {
@@ -185,9 +229,21 @@ export function createSysSaveHost() {
     await frame();
     assert.equal(saves.saveStep, 1, 'setup: manual save completes to step 1');
   };
+  const keyMap = {
+    down: 'ArrowDown', up: 'ArrowUp', left: 'ArrowLeft', right: 'ArrowRight',
+    OK: 'Enter', CLR: 'Escape', 1: '1', 3: '3',
+  };
   return {
-    ctx, saves, layouts, paper, ui, state, frame, complete,
-    tap: (x, y) => ctx.routeRoP3LogicalTap(x, y),
-    key: (mapped) => ctx.keyboard(mapped),
+    c, saves, layouts, paper, ui, state, frame, complete,
+    tap: (x, y) => c.routeRoP3LogicalTap(x, y),
+    key: (mapped) => {
+      c.handleRoP3Keydown({
+        key: keyMap[mapped] ?? mapped,
+        target: null,
+        preventDefault() {},
+        stopPropagation() {},
+      });
+      return c.canvas.dataset.rop3SoftkeyTap;
+    },
   };
 }

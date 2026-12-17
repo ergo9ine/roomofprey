@@ -1,4 +1,6 @@
 // Saved source/RAF receipts only. No producer, realm, DOM, game or runtime runs.
+// Pack 1's modular host lanes are the current RAF owner. The legacy single app
+// module remains accepted only for saved/synthetic pre-cutover fixtures.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve, isAbsolute } from 'node:path';
@@ -14,7 +16,38 @@ export const NORMAL_EARNED_ID0_RAF_LIMITS = Object.freeze({ ...NORMAL_RAF_EVIDEN
   max_events: 200000, max_pulses: 18000, max_checkpoints: 36032 });
 const HASH = /^[0-9a-f]{64}$/;
 const ROLES = ['app', 'imported-mini'];
+// Canonical saved role-module candidates without any live file read. Modular
+// Pack-1 host lanes own the current registrations; the legacy app.js path is a
+// fallback for already-saved and synthetic pre-cutover fixtures.
+const ROLE_PATHS = Object.freeze({
+  app: Object.freeze(['src/packs/rop1/host/frame-loop.js', 'src/packs/rop1/host/boot.js', 'src/app.js']),
+  'imported-mini': Object.freeze(['src/minigames/controller.js']),
+});
 const hash = value => createHash('sha256').update(value).digest('hex');
+
+/** Fixed saved role-module candidate paths for one ownership role.
+ * @param {string} root
+ * @param {'app' | 'imported-mini'} role
+ * @returns {string[]} */
+export function normalRafRolePaths(root, role) {
+  assert.equal(typeof root, 'string'); assert.ok(ROLES.includes(role), 'Known RAF ownership role');
+  return ROLE_PATHS[role].map(relative => resolve(root, relative));
+}
+
+/** Select the first admitted candidate module for each role from saved module
+ * records. Paths are compared structurally; no live file is read.
+ * @param {string} root
+ * @param {Array<{ path: string, identifier: string }>} modules
+ * @returns {Map<string, any>} role -> admitted module record */
+export function normalRafRoleModules(root, modules) {
+  assert.ok(Array.isArray(modules), 'Saved RAF module array');
+  const byPath = new Map(modules.map(module => [resolve(module.path), module])), selected = new Map();
+  for (const role of ROLES) {
+    const module = normalRafRolePaths(root, role).map(path => byPath.get(path)).find(Boolean);
+    if (module) selected.set(role, module);
+  }
+  return selected;
+}
 function data(value, names, label) {
   assert.ok(value && Object.getPrototypeOf(value) === Object.prototype, label + ' plain record');
   assert.deepEqual(Reflect.ownKeys(value).sort(), [...names].sort(), label + ' exact fields');
@@ -42,8 +75,38 @@ function siteFor(node, operation, role, functionName, source) {
     sha256: hash(source.slice(node.start, node.end)), function_name: functionName };
 }
 
+function namedIdentifier(node, name) { return node?.type === 'Identifier' && node.name === name; }
+function hasTopLevelFunction(ast, name) {
+  return ast.body.some(statement => {
+    const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    return declaration?.type === 'FunctionDeclaration' && declaration.id?.name === name;
+  });
+}
+function legacyAppRequest(callee, functionName, args) {
+  return (functionName === 'frameLoop' || functionName === 'boot')
+    && namedIdentifier(callee, 'requestAnimationFrame') && args.length === 1
+    && namedIdentifier(args[0], 'frameLoop');
+}
+function modularLoopRequest(callee, functionName, args) {
+  return functionName === 'frameLoopBody' && namedIdentifier(callee, 'rop1RequestFrame')
+    && args.length === 2 && namedIdentifier(args[0], 'c') && namedIdentifier(args[1], 'loop');
+}
+const MODULAR_BOOT_FUNCTIONS = new Set(['requestFrameOf', 'startRop1BootPump', 'startFramePump', 'startBootSplash', 'bootRop1Host']);
+function modularBootRequest(callee, stack, args) {
+  if (stack.length < 1 || stack.length > 2) return false;
+  const immediate = stack.at(-1), owner = stack.length === 2 ? stack[0] : immediate, name = immediate ?? owner;
+  const callbackArgument = args[0];
+  return MODULAR_BOOT_FUNCTIONS.has(name) && namedIdentifier(callee, 'requestAnimationFrame') && args.length === 1
+    && (namedIdentifier(callbackArgument, 'frameLoop') || namedIdentifier(callbackArgument, 'callback')
+      || callbackArgument?.type === 'ArrowFunctionExpression' || callbackArgument?.type === 'FunctionExpression');
+}
+
 /** Regenerate only the fixed product RAF registration/cancellation call sites.
- * The source is a saved caller-admitted string, never read from current files. */
+ * The source is a saved caller-admitted string, never read from current files.
+ * Pack-1 app sites are the modular `frameLoopBody`/`rop1RequestFrame` lane, the
+ * boot `requestFrameOf` wrapper, or the legacy single-module `frameLoop`/`boot`
+ * fixture; the mini sites are the controller factory or its extracted
+ * `createFrameMethods` method group in the same saved module. */
 export function deriveNormalRafSites(source, role) {
   assert.equal(typeof source, 'string'); assert.ok(Buffer.byteLength(source) > 0 && Buffer.byteLength(source) <= NORMAL_RAF_EVIDENCE_LIMITS.max_module_bytes);
   assert.ok(ROLES.includes(role)); const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', locations: true }), sites = [];
@@ -58,18 +121,22 @@ export function deriveNormalRafSites(source, role) {
       && c.object.type === 'ThisExpression' && c.property.name === '_frame' && call.arguments.length === 1
       && call.arguments[0].type === 'Identifier' && call.arguments[0].name === node.params[0].name;
   }
+  const miniFactory = hasTopLevelFunction(ast, 'createMiniGameController');
   function walk(node, parent = null, functions = []) {
     if (!node || typeof node !== 'object') return;
     let next = functions;
     if (/^(FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(node.type)) {
       next = [...functions, node.id?.name ?? (parent?.type === 'Property' && parent.method && !parent.computed ? parent.key.name ?? parent.key.value : null)];
     }
-    if (node.type === 'CallExpression' && !node.optional && node.arguments.length === 1) {
-      const c = node.callee, functionName = next.at(-1), arg = node.arguments[0];
-      if (role === 'app' && next.length === 1 && ['frameLoop', 'boot'].includes(functionName) && c.type === 'Identifier'
-        && c.name === 'requestAnimationFrame' && arg.type === 'Identifier' && arg.name === 'frameLoop') {
+    if (node.type === 'CallExpression' && !node.optional) {
+      const c = node.callee, functionName = next.at(-1), args = node.arguments, arg = args[0];
+      if (role === 'app' && next.length === 1 && (legacyAppRequest(c, functionName, args) || modularLoopRequest(c, functionName, args))) {
         sites.push(siteFor(node, 'request', role, functionName, source));
-      } else if (role === 'imported-mini' && next.length === 2 && next[0] === 'createMiniGameController') {
+      } else if (role === 'app' && modularBootRequest(c, next, args)) {
+        sites.push(siteFor(node, 'request', role, functionName, source));
+      } else if (role === 'imported-mini' && next.length === 2 && args.length === 1
+        && (next[0] === 'createMiniGameController'
+          || (next[0] === 'createFrameMethods' && miniFactory))) {
         if (functionName === '_schedule' && member(c, 'scheduler', 'requestFrame') && callback(arg)) sites.push(siteFor(node, 'request', role, functionName, source));
         else if (functionName === '_stopFrames' && member(c, 'scheduler', 'cancelFrame') && frameId(arg)) sites.push(siteFor(node, 'cancel', role, functionName, source));
       }
@@ -98,9 +165,10 @@ function admission(value, limits) {
     array(m.sites, NORMAL_RAF_EVIDENCE_LIMITS.max_events, 'Caller-admitted clock sites');
     modules.set(identifier, m);
   }
-  const roleSources = new Map(ROLES.map(role => [role, pathToFileURL(resolve(a.root, role === 'app' ? 'src/app.js' : 'src/minigames/controller.js')).href]));
-  assert.ok(modules.has(roleSources.get('app')), 'Admitted original app RAF module');
-  const sites = new Map(); for (const [role, identifier] of roleSources) if (modules.has(identifier)) sites.set(identifier, deriveNormalRafSites(modules.get(identifier).source, role));
+  const roleModules = normalRafRoleModules(a.root, [...modules.values()]);
+  assert.ok(roleModules.has('app'), 'Admitted original app RAF module');
+  const roleSources = new Map([...roleModules].map(([role, module]) => [role, module.identifier]));
+  const sites = new Map([...roleModules].map(([role, module]) => [module.identifier, deriveNormalRafSites(module.source, role)]));
   const owners = array(a.realm_raf_ledger, limits.max_events, 'Realm RAF ownership ledger');
   let context = null;
   function validateOwnership(value, operation, role) {

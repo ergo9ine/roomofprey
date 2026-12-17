@@ -24,8 +24,8 @@
  * parsed-set contract matches `boot.js`'s ART_NONE exactly.
  *
  * Blob provenance: `sprite.png` child `1_<set>.bin` parses with
- * `parseRoP5SpriteSet` (E-render.md; set 969 carries trailing bytes the engine
- * walk ignores — the same `allowTrailing` exception `boot.js` pins), and image
+ * `parseRoP5SpriteSet` (E-render.md; runtime-mounted sets tolerate trailing
+ * bytes the engine walk ignores via `allowTrailing`, e.g. set 969), and image
  * sets decode through `createRop5AssetLoader.loadImage` (V-assets.md).
  *
  * @module render/rop5/mount
@@ -37,6 +37,14 @@ import { BoundedAssetCache, PACK_MEMORY_BUDGETS, releaseDrawable } from '../../.
 export const ROP5_MOUNT_ART_NONE = Object.freeze({
   spriteDatas: [], frames: [], header: {}, links: [], areas: [],
 });
+
+/** Parse one runtime-mounted sprite set. Trailing padding bytes are
+ *  tolerated for every mounted set (the engine walk never checks EOF);
+ *  `parseRoP5SpriteSet` stays strict by default for other callers. */
+function parseSetBytes(setNo, bytes) {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return parseRoP5SpriteSet(u8, setNo, { allowTrailing: true });
+}
 
 /**
  * @param {object} opts
@@ -105,11 +113,6 @@ export function createRoP5ArtMount(opts = {}) {
     const parsedSet = sets.get(setNo);
     const imgSet = parsedSet?.header?.imageSetNo;
     return Number.isInteger(imgSet) && imgSet >= 0 ? imgSet : null;
-  }
-
-  function parseSetBytes(setNo, bytes) {
-    const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return parseRoP5SpriteSet(u8, setNo, setNo === 969 ? { allowTrailing: true } : undefined);
   }
 
   function requestSet(setNo) {

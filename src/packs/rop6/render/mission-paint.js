@@ -15,7 +15,7 @@
  * chapter 0xFF435959, location/sub 0xFF779797, hint 0xFF336162 / shown
  * 0xFFA2C2C2, number 0xFF2F2F34), DrawString (x, y, w, align) per area,
  * bullet sets+frames (sub: set 138 frame cleared?0:1; hint: set 94 frame
- * byte5==1?2:1), the hint-row part offsets, rows at x = 0 stepping 117.
+ * byte5==1?2:1), the hint-row part offsets, rows at anchored x = 126 stepping 117.
  *
  * ROUND 10 — bullet anchors PROVEN (rectProof 'byte'; the old readings are
  *  corrected): the wrapper takes r3 = X, [sp] = Y, r2 = art index,
@@ -50,6 +50,7 @@
  */
 
 import {
+  ROP6_MISSION_ANCHORED_RECTS,
   ROP6_MISSION_HINT_PARTS,
   ROP6_MISSION_MEMBERS,
   ROP6_MISSION_TEXT,
@@ -64,6 +65,17 @@ function memberByName(name) {
   return ROP6_MISSION_MEMBERS.find((m) => m.name === name) || null;
 }
 
+/** [P6-UI-20] Runtime bottom-bar rects after `rop6AdjustFormTree` anchors the
+ *  three band members on the 1280x768 frame (the authored member rects above
+ *  keep their unadjusted y=0/14 seats). The plan uses these for the band blob
+ *  and its two captions, so chapter/location sit in the bottom bar and never
+ *  collide with the title or the sub rows. */
+export const ROP6_MISSION_BOTTOM_RECTS = Object.freeze({
+  m_sgBottomInfoAreaBG: Object.freeze({ x: -2, y: 707, w: 1284, h: 61 }),
+  m_pnlLocationTextArea: Object.freeze({ x: 636, y: 719, w: 628, h: 35 }),
+  m_pnlCurrentChapterArea: Object.freeze({ x: 169, y: 719, w: 464, h: 35 }),
+});
+
 /**
  * Build the paint plan for a mounted mission screen. `opts.indent` = the
  * measured sub-text indent (+0x144 rule: maxW(set 138 frames 0,1) + 8).
@@ -76,12 +88,13 @@ export function planRoP6MissionPaint(screen, opts) {
   const ops = [];
   const model = screen.model;
   const alpha = Number.isInteger(o.alpha) ? o.alpha : 100;
-  const byName = (name) => memberByName(name).rect;
+  const rectOf = (m) => (typeof o.rectOf === 'function' ? o.rectOf(m.off) : null) || ROP6_MISSION_ANCHORED_RECTS[m.name] || ROP6_MISSION_BOTTOM_RECTS[m.name] || m.rect;
+  const byName = (name) => rectOf(memberByName(name));
 
   // Background bands, regOrder paint order (ids 1..3, 5, 26).
   for (const name of ['m_sgBackGround', 'm_sgMissionBG', 'm_sgMissionInfoAreaBG', 'm_sgMissionTitleBoundLine', 'm_sgBottomInfoAreaBG']) {
     const m = memberByName(name);
-    ops.push({ t: 'blob', name, off: m.off, ...m.rect, rectProof: 'blob' });
+    ops.push({ t: 'blob', name, off: m.off, ...rectOf(m), rectProof: 'blob' });
   }
   if (model.empty) return { ops, refused };
   // Title text (menu+0x11c; empty string draws nothing, strlen @0x16fa43).
@@ -99,7 +112,7 @@ export function planRoP6MissionPaint(screen, opts) {
   if (indent === null && model.shownSubs > 0) refused.push('rop6-mission-indent-missing');
   for (let pos = 0; pos < model.shownSubs; pos += 1) {
     const sub = model.subs[pos];
-    const r = memberByName(`m_pnlSubMissionArea${pos}`).rect;
+    const r = byName(`m_pnlSubMissionArea${pos}`);
     ops.push({
       t: 'blit', area: `sub${pos}-bullet`, set: 138, frame: missionSubFrame(sub.cleared),
       x: r.x, y: r.y, h: r.h, anchor: 'left-center', alpha, rectProof: 'byte',
@@ -115,15 +128,16 @@ export function planRoP6MissionPaint(screen, opts) {
       refused.push(`rop6-mission-subtext-unplaced-${pos}`);
     }
   }
-  // Hint rows in the drawable window (x = 0, y0 + k*117).
+  // Hint rows in the drawable window (anchored x = 126, y0 + k*117).
   const sc = screen.scroll;
   const P = ROP6_MISSION_HINT_PARTS;
   for (let slot = sc.first; slot <= sc.last; slot += 1) {
     const h = model.hints[slot];
     if (!h) continue;
-    const y = rop6MissionHintRowRect(slot, sc).y;
+    const rowRect = rop6MissionHintRowRect(slot, sc);
+    const y = rowRect.y;
     const rowTag = `hint${slot}`;
-    const at = (part) => ({ x: part.dx, y: y + part.dy, w: part.w, h: part.h });
+    const at = (part) => ({ x: rowRect.x + part.dx, y: y + part.dy, w: part.w, h: part.h });
     // Bound-line + mark clones ([st+0xc]/[st+0x10] — always cloned).
     for (const [part, name, off] of [[P.bound, 'm_sgBaseHintBoundLine', 812], [P.mark, 'm_sgBaseHintMark', 960]]) {
       ops.push({ t: 'blob', area: `${rowTag}-${name}`, name, off, ...at(part), rectProof: 'byte' });
@@ -138,14 +152,14 @@ export function planRoP6MissionPaint(screen, opts) {
     const num = ROP6_MISSION_TEXT.hintNum;
     ops.push({
       t: 'text', area: `${rowTag}-num`, str: h.number,
-      x: P.indexNum.dx + (P.indexNum.w >> 1), y: y + P.indexNum.dy + (P.indexNum.h >> 1),
+      x: rowRect.x + P.indexNum.dx + (P.indexNum.w >> 1), y: y + P.indexNum.dy + (P.indexNum.h >> 1),
       w: P.indexNum.w, mode: num.align, align: rop6MissionAlignDecode(num.align),
       color: num.color, slot: num.slot, alpha, rectProof: 'byte',
     });
     // Hint text: pale iff byte5==1 else teal; y = text-rel + box-H/2.
     ops.push({
       t: 'text', area: `${rowTag}-text`, str: h.text,
-      x: P.text.dx, y: y + P.text.dy + (P.text.h >> 1),
+      x: rowRect.x + P.text.dx, y: y + P.text.dy + (P.text.h >> 1),
       w: P.text.w, mode: ROP6_MISSION_TEXT.hint.align,
       align: rop6MissionAlignDecode(ROP6_MISSION_TEXT.hint.align),
       color: missionHintColor(h.rowByte5), slot: 1, alpha, rectProof: 'byte',
@@ -157,7 +171,7 @@ export function planRoP6MissionPaint(screen, opts) {
       ops.push({ t: 'blob', area: `${rowTag}-clear`, name: 'm_sgBaseHintClearMark', off: 1160, ...at(P.clearMark), rectProof: 'byte' });
     }
   }
-  // Chapter + location (both draw when present; rects overlap by authorship).
+  // Chapter + location (both draw when present; the bottom bar splits at x=636).
   if (model.chapter) {
     const r = byName('m_pnlCurrentChapterArea');
     const st = ROP6_MISSION_TEXT.chapter;

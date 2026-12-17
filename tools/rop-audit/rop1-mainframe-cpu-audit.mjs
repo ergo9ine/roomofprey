@@ -4,12 +4,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
-import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from './rop1-dialogue-choice-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { HOST_NAMES } from './rop1-dialogue-choice-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 
 const fingerprint = root => JSON.parse(execFileSync(process.execPath,
   [resolve(root, 'tools/rop-audit/source-fingerprint.mjs'), '--root', root, '--pack', '1'],
@@ -25,6 +26,52 @@ export function mainframeCommands() {
   return commands;
 }
 
+/**
+ * One quiet room fixture: the counter advances on a plain Process tick.
+ * @returns {any}
+ */
+function mainframeMap() {
+  return {
+    id: 0, musicId: 0, imageId: 0, doors: [],
+    conditions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: '' }] },
+    functions: { chunks: [] }, strings: { entries: [] },
+  };
+}
+
+/**
+ * Run one tick loop on a live modular host context.
+ * @param {any} c
+ * @returns {number[]}
+ */
+function mainframeCounters(c) {
+  const counters = [];
+  for (let tick = 1; tick <= 1004; tick++) {
+    c.gameStep(1);
+    if (tick >= 999) counters.push(c.gameFrame);
+  }
+  return counters;
+}
+
+/**
+ * Isolated negative-control box: execute only the mutated counter extract
+ * against a one-field screen shim, never the product singleton or a live host.
+ * @param {string} source
+ * @returns {number[]}
+ */
+function runMainframeCounterControl(source) {
+  const screen = { gameFrame: 0 };
+  const advance = vm.runInNewContext(`${source}\nadvanceMainFrameCounter`, {
+    screenBucket: () => screen,
+    MAIN_FRAME_WRAP: 1000,
+  });
+  const counters = [];
+  for (let tick = 1; tick <= 1004; tick++) {
+    advance({});
+    if (tick >= 999) counters.push(screen.gameFrame);
+  }
+  return counters;
+}
+
 export async function compareMainframe(root, native) {
   verifyNativeCommands(native, mainframeCommands()); verifyCpuRuntime(native);
   assert.equal(native.apk_sha256, sha(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk'))));
@@ -32,25 +79,44 @@ export async function compareMainframe(root, native) {
   const expected = native.observations.filter(r => r.read?.symbol === 'mainFrame')
     .map(r => Buffer.from(r.hex, 'hex').readUInt32LE());
   assert.deepEqual(expected, [999, 1000, 1001, 0, 1, 2]);
-  const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-  const host = extractHostFunctions(source, HOST_NAMES), modules = await loadDialogueChoiceModules(root);
-  const run = candidate => {
-    // Production gameStep with an unchanged, waiting textbox: no observed
-    // native counter is fed to this host. Fixture ticks from its initial zero.
-    const h = makeDialogueChoiceHost(candidate, modules, { opcode: 37, command: [37, 255, 7], text: 'ABCD' });
-    const counters = [];
-    for (let tick = 1; tick <= 1004; tick++) { h.step(); if (tick >= 999) counters.push(h.ctx.gameFrame); }
-    return counters;
-  };
-  const actual = run(host);
-  assert.deepEqual(actual, expected, 'Live host must reproduce original MainFrame wrap');
-  const needle = 'gameFrame > 1000';
-  assert.equal(host.source.split(needle).length, 2, 'One production room wrap guard');
-  const unbounded = run({ ...host, source: host.source.replace(needle, 'false') });
+  const sources = readRop1HostSources(root);
+  // Hashes/pinning only: the live host below is the real modular lane stack.
+  const host = extractHostFunctions(sources, HOST_NAMES);
+  const core = await import(pathToFileURL(resolve(root, 'src/game/vm.js')).href);
+  const session = new core.GameSession({
+    mapsJson: { maps: [mainframeMap()] }, spritesJson: { sprites: [] },
+    imageDimensions: { 0: { w: 240, h: 320 } },
+  });
+  const c = createRop1AuditContext({
+    session, screen: 'game', request: 1, paused: false, halt: null, GAME_PACK: { id: 1, audio: null },
+    gate: { issue: () => 1, isCurrent: (token) => token === 1 },
+    ports: {
+      createPlayer(src) {
+        return {
+          src, currentTime: 0,
+          play() {}, pause() {}, load() {},
+          removeAttribute(name) { if (name === 'src') this.src = ''; },
+        };
+      },
+    },
+    renderer: null, canvas: null, dom: { canvas: null },
+    queueNativeFrameLoad: () => null, notify: () => {}, pauseWithBoundary: (error) => { throw error; },
+    bgmEnabled: true, muted: false, playingBgmKey: null, bgmPlayOk: false, pendingScriptBgm: null,
+    lastSnap: null, lastMapId: null, gameFrame: 0, pageIndex: 0, revealShown: 0,
+    lastDialogueKey: null, lastPlacedMapId: null,
+  });
+  session.loadMap(0);
+  const actual = mainframeCounters(c);
+  assert.deepEqual(actual, expected, 'Live modular host must reproduce original MainFrame wrap');
+  const counter = extractHostFunctions(sources, ['advanceMainFrameCounter']);
+  const needle = 'screen.gameFrame > MAIN_FRAME_WRAP';
+  assert.equal(counter.source.split(needle).length, 2, 'One production room wrap guard');
+  const unbounded = runMainframeCounterControl(counter.source.replace(needle, 'false'));
   assert.deepEqual(unbounded, [999, 1000, 1001, 1002, 1003, 1004]);
   assert.notDeepEqual(unbounded, expected, 'Removing the product guard must fail');
   return { native: expected, web: actual, unbounded_negative_control: unbounded, ticks: 1004,
-    compared_counter_observations: expected.length, host_function_lf_sha256: host.hashes_lf };
+    compared_counter_observations: expected.length, host_function_lf_sha256: host.hashes_lf,
+    counter_guard: { module: 'src/packs/rop1/host/frame-loop.js', guard: needle, control: 'isolated-mutated-extract' } };
 }
 
 export async function runMainframeAudit(root, output, nativePath = null) {

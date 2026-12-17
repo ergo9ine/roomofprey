@@ -34,6 +34,7 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { getCreditsCloser, getCreditsLines } from '../resources/linked-text.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import {
   ENDING_IDS,
   canStartNewCycle,
@@ -109,8 +110,9 @@ export function describeInventory(snapshot, catalogs) {
 
 export function mountInventory(doc, el, model, actions = {}) {
   clear(el);
+  const patchPolicy = actions.patchPolicy ?? getActivePatchPolicy();
   // Approved ROP1-B381 (S08-02): the APK serves RTGM 6 '아이템가방' verbatim (drawDscBox 0x4add8); the port serves '아이템 가방' via getUiText and here in the fallback.
-  el.append(h(doc, 'h2', { text: `${getUiTextSafe(actions.catalogs, 6, '아이템 가방')} (${model.occupied}/${model.capacity})` }));
+  el.append(h(doc, 'h2', { text: `${inventoryBagTitle(actions.catalogs, patchPolicy)} (${model.occupied}/${model.capacity})` }));
   if (model.selectedSlot !== null && model.selectedSlot !== undefined && model.selectedSlot >= 0) {
     const recipient = model.selectedProfileName ?? '인물 미선택';
     const itemLabel = model.selectedItemName ?? '아이템';
@@ -142,7 +144,7 @@ export function mountInventory(doc, el, model, actions = {}) {
       doc.createTextNode(' '),
       h(doc, 'button', { type: 'button', 'data-action': 'pick-use', 'data-slot': String(entry.slot), onclick: () => actions.onPickUse?.(entry.slot), text: '사용선택' }),
       doc.createTextNode(' '),
-      h(doc, 'button', { type: 'button', 'data-action': 'transfer', 'data-slot': String(entry.slot), onclick: () => actions.onTransfer?.(entry.slot), text: getUiTextSafe(actions.catalogs, 10, '전달') }),
+      h(doc, 'button', { type: 'button', 'data-action': 'transfer', 'data-slot': String(entry.slot), onclick: () => actions.onTransfer?.(entry.slot), text: getUiTextSafe(actions.catalogs, 10, '전달', patchPolicy) }),
       doc.createTextNode(' '),
       h(doc, 'button', { type: 'button', 'data-action': 'combine', 'data-slot': String(entry.slot), onclick: () => actions.onCombine?.(entry.slot), text: '조합' }),
       doc.createTextNode(' '),
@@ -182,7 +184,8 @@ export function describeTransfer(snapshot, catalogs, draft) {
 export function mountTransfer(doc, el, model, actions = {}) {
   clear(el);
   if (!model) return;
-  el.append(h(doc, 'h2', { text: `${getUiTextSafe(actions.catalogs, 10, '전달')}: ${model.name}` }));
+  const patchPolicy = actions.patchPolicy ?? getActivePatchPolicy();
+  el.append(h(doc, 'h2', { text: `${getUiTextSafe(actions.catalogs, 10, '전달', patchPolicy)}: ${model.name}` }));
   el.append(h(doc, 'p', { text: '사용하게 할 인물을 고르세요. 확인 전까지 아이템·인물 선택이 바뀌지 않습니다.' }));
   if (model.recipients.length === 0) {
     el.append(h(doc, 'p', { text: '등록된 인물이 없습니다.' }));
@@ -217,12 +220,35 @@ export function mountTransfer(doc, el, model, actions = {}) {
   }
 }
 
-function getUiTextSafe(catalogs, id, fallback) {
+function getUiTextSafe(catalogs, id, fallback, policy = null) {
   try {
-    return catalogs ? getUiText(catalogs, id) : fallback;
+    return catalogs ? getUiText(catalogs, id, { policy }) : fallback;
   } catch {
     return fallback;
   }
+}
+
+/**
+ * RTGM 6 bag title (Approved ROP1-B381, S08-02). Catalog text is
+ * policy-scoped; the native unspaced fallback is served in strict-original
+ * and the spaced correction only emits PatchPolicy telemetry when it is
+ * actually used in place of an absent catalog.
+ */
+function inventoryBagTitle(catalogs, policy) {
+  let text = null;
+  try {
+    text = catalogs ? getUiText(catalogs, 6, { policy }) : null;
+  } catch {
+    text = null;
+  }
+  if (typeof text === 'string') return text;
+  if (!policy.isEnabled('ROP1-B381')) return '아이템가방';
+  policy.patchFired({
+    id: 'ROP1-B381',
+    site: 'panels.mountInventory.bagTitleFallback',
+    detail: { id: 6, fallback: true },
+  });
+  return '아이템 가방';
 }
 
 /**

@@ -10,13 +10,15 @@ import { drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/rende
 import { drawRoP2Page, layoutRoP2Text, rop2HfGetWidth, rope2TextWidth } from '../../../src/packs/rop2/render/text.js';
 import { describeRoP2CashDetailDraw, describeRoP2NetConnectingDraw, paintRoP2TitlePlan, ROP2_CASH_OFFLINE, ROP2_CASH_SHOP, ROP2_MAIN_MENU_ROWS, ROP2_NET_CONNECTING, ROP2_SUBTITLE } from '../../../src/packs/rop2/render/title.js';
 import * as TITLE from '../../../src/packs/rop2/render/title.js';
+import { createRop2FrameLoopHost } from '../../../src/packs/rop2/host/frame-loop.js';
+import { createRop2OptionsHost } from '../../../src/packs/rop2/host/options.js';
+import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/host/state.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
 import { rop2HostBackdropDraws } from '../../../src/packs/rop2/ui/host/backdrop.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2KeyLatch, ROP2_GF_DEFERRED_KEYS, ROP2_NOKEY, rop2GameFrameKeyGate, rop2GameFrameKeyPressed, rop2GameFrameKeyProcTail, rop2GameFrameKeyReleased, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { createRoP2NetManage, netManageBodyPen, netManageFrame, netManageKey, ROP2_NETMANAGE_TOUCH } from '../../../src/packs/rop2/ui/net-manage.js';
 import { createBitmapFont } from '../../../src/render/font.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -949,34 +951,10 @@ test('S23-09: left-edge cancel strip touch at (0, 398) cancels purchase shop to 
 
 const root = new URL('..', __TESTS_URL);
 const read = (p) => fs.readFileSync(new URL(p, root), 'utf8');
-const appSrc = read('src/packs/rop2/index.js');
 const content = loadRoP2Content(JSON.parse(read('public/assets2/content.json')));
 const manifest = JSON.parse(read('public/assets2/manifest.json'));
 const spritesJson = JSON.parse(read('public/assets2/sprites.json'));
 const glyphsJson = JSON.parse(read('public/assets2/font-glyphs.json'));
-
-function sliceFunctionBody(source, fnName) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  (function walk(node) {
-    if (!node || found) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === fnName) {
-      found = node;
-      return;
-    }
-    for (const k of Object.keys(node)) {
-      const v = node[k];
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v.type === 'string') walk(v);
-    }
-  })(ast);
-  assert.ok(found, `missing function ${fnName} in src/app.js`);
-  return source.slice(found.start, found.end);
-}
-
-const sliceSrc = sliceFunctionBody(appSrc, 'rop2GameSlice');
-const ownerSrc = sliceFunctionBody(appSrc, 'rop2FrameOwnerOnce');
-const applyNetSrc = sliceFunctionBody(appSrc, 'rop2ApplyNetworkCadence');
 
 function payloadRec(name) {
   const e = spritesJson.sprites.find((x) => x.name === name);
@@ -1038,60 +1016,51 @@ function makeHarness() {
       return true;
     },
   };
-  const scope = {
+  const state = createRop2HostState({ patchPolicy: null });
+  const rop2 = { session, dialogueInputBlocked: () => false };
+  initRop2RuntimeFields(rop2);
+  const c = {
+    state,
+    canvas: { dataset: {}, width: 240, height: 400 },
+    renderer: { ctx: makeCtxDraw(), present: () => {} },
     gate: { isCurrent: () => true },
     token: 1,
-    Date: { now: () => clock },
-    Math,
-    Number,
-    Promise,
-    Array,
-    String,
-    canvas: { dataset: {} },
-    rop2: { session, dialogueInputBlocked: () => false },
+    patchPolicy: null,
+    nowMs: () => clock,
+    rop2,
     rop2VmFn: (fnName) => session[fnName],
-    rop2KeyLatch: { code: 0 },
     rop2EventTouchFrameHead: () => {},
     rop2PreGameTouchFrameHead: () => {},
-    rop2SessionTickedThisSlice: false,
-    rop2GameStarted: false,
-    rop2WorldSaveStep: 0,
-    rop2CollSaveStep: 0,
-    rop2Mini: null,
-    rop2Menu: { isOpen: () => false },
-    rop2Qm: { open: false },
-    rop2OptOverlay: null,
-    ROP2_DRAW_BACK,
+    rop2Status: () => {},
     rop2DrawBackStep: () => {},
-    getRoP2FrameSliceMs,
-    setRoP2NetworkCadence,
-    installRoP2NetFrameRate,
-    installRoP2MenuFrameRate,
-    rop2FrameDue: 1000,
-    rop2FrameLastSample: 950,
-    rop2FrameBusy: false,
-    rop2RepaintChain: Promise.resolve(),
-    rop2PaintFrame: () => {},
-    rop2CollectionHub: { tick: () => {} },
-    drainRoP2Audio: () => {},
-    syncRoP2SurfaceTransitions: () => {},
+    ROP2_DRAW_BACK,
+    rop2RepaintNow: () => {},
+    rop2RepaintScheduled: () => Promise.resolve(),
+    rop2RepaintAfterTap: () => Promise.resolve(),
+    rop2MenuScheduledStep: () => {},
+    rop2MenuRenderTailTouch: () => {},
+    rop2CollectionTouchRenderTail: () => {},
+    drainRop2Audio: () => {},
     rop2FinishWorldDispatchJournal: () => {},
-    rop2WorldSaveAdvance: () => {},
+    rop2WorldSaveAdvance: () => false,
     rop2CollectionSaveAdvance: () => {},
     rop2SaveTouchFrameHead: () => {},
     rop2ConsumeMenuHandoff: () => false,
-    rop2Host: null,
+    rop2PublishWaitState: () => {},
+    ensureRop2GameOverMount: () => {},
+    ensureRop2CreditsMount: () => {},
+    ensureRoP2MenuArt: () => Promise.resolve(),
+    paintRop2WorldSavePopupHud: () => {},
+    paintRop2QuickMenuPanel: () => {},
   };
+  state.session.gameStarted = false;
+  state.session.collectionHub = { tick: () => {}, status: () => ({ mounted: false }) };
+  state.menu.active = { isOpen: () => false, advanceNetManage: () => {} };
+  state.qm.active = { open: false };
+  state.frame.lastSample = 950;
 
-  const api = new Function(
-    'scope',
-    `with (scope) {
-      ${applyNetSrc}
-      ${sliceSrc}
-      ${ownerSrc}
-      return { rop2ApplyNetworkCadence, rop2FrameOwnerOnce };
-    }`,
-  )(scope);
+  createRop2FrameLoopHost(c);
+  createRop2OptionsHost(c);
 
   const adapter = createRoP2TitleAdapter({
     ctx: makeCtxDraw(),
@@ -1101,21 +1070,25 @@ function makeHarness() {
     now: () => clock,
     gameplayCadence: () => getRoP2FrameSliceMs(),
     networkCadence: (on) => {
-      api.rop2ApplyNetworkCadence(on);
+      c.rop2ApplyNetworkCadence(on);
       cadenceLog.push(getRoP2FrameSliceMs());
     },
     session,
   });
-  scope.rop2PaintFrame = () => {
-    const painted = adapter.paint({ scheduled: true });
-    paintedFrames.push(painted);
+  const titleHost = {
+    ...adapter,
+    paint(opts) {
+      const painted = adapter.paint(opts);
+      paintedFrames.push(painted);
+      return painted;
+    },
   };
-  scope.rop2Host = {
-    title: adapter,
+  state.session.host = {
+    title: titleHost,
     select: { tick: () => {} },
     acquisition: { tick: () => {} },
-    gameover: { stepFrame: () => {} },
-    credits: { stepFrame: () => {} },
+    gameover: { status: () => ({ mounted: false, running: false }), stepFrame: () => {} },
+    credits: { status: () => ({ mounted: false, running: false }), stepFrame: () => {} },
     audio: { handle: () => [] },
   };
   adapter.mount();
@@ -1126,18 +1099,18 @@ function makeHarness() {
   adapter.handleKey('OK');
   assert.equal(adapter.status().phase, 'cash');
   assert.equal(adapter.status().cash.screen, 'shop');
-  scope.rop2FrameDue = clock;
+  state.frame.due = clock;
   return {
     adapter,
     purchases,
     cadenceLog,
     paintedFrames,
     getHostSliceMs: () => getRoP2FrameSliceMs(),
-    getDue: () => scope.rop2FrameDue,
+    getDue: () => state.frame.due,
     stepHostFrame: async (dtMs) => {
       clock += dtMs;
       const beforeLen = paintedFrames.length;
-      const admitted = await api.rop2FrameOwnerOnce(clock);
+      const admitted = await c.rop2FrameOwnerOnce(clock);
       return {
         admitted,
         painted: paintedFrames.length > beforeLen ? paintedFrames[paintedFrames.length - 1] : null,

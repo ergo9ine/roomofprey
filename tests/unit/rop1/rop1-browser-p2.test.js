@@ -2,12 +2,13 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
-import { loadFunctions } from '../../helpers/host-input-source.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import { inputBrowser } from '../../helpers/rop1-s22-browser.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
+import { createRop1FlatView, createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
+import { createHelpMenu, createMenuOwner, createOptionsMenu, createQuitMenu } from '../../../src/ui/native-secondary-menu.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -16,7 +17,6 @@ import { createServer } from 'node:http';
 import path, { extname, resolve } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { chromium } from 'playwright-core';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -52,6 +52,58 @@ function __restoreGlobals(snap) {
   for (const [k, v] of Object.entries(snap.env)) {
     if (process.env[k] !== v) process.env[k] = v;
   }
+}
+
+/**
+ * Install the Pack-1 host observation seam through
+ * `globalThis.__ROP1_ON_HOST_CONTEXT__` (called by
+ * src/packs/rop1/host/session.js after `installRop1HostStack` + input binding,
+ * before boot). The probe runs with a live flat view over `c.state` plus the
+ * `c.api`/`c.ports`/`c.dom` seams the former app module exposed as free names.
+ * @param {any} page Playwright page
+ * @param {string} probe probe source executed with the host scope
+ * @returns {Promise<void>}
+ */
+async function installRop1HostProbe(page, probe) {
+  await page.addInitScript(({ flatViewSrc, probeSrc }) => {
+    const createRop1FlatView = eval('(' + flatViewSrc + ')');
+    globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+      const view = createRop1FlatView(c);
+      const api = c.api ?? {};
+      const overrides = {
+        nativeMenu: () => api.nativeMenu?.() ?? null,
+        paintOwner: () => api.paintOwner?.() ?? null,
+        canvas: () => c.dom?.canvas ?? null,
+        GAME_PACK: () => c.ports?.gamePack ?? c.runtime?.gamePack ?? null,
+        gate: () => c.gate ?? null,
+        syncChrome: () => () => api.syncChrome?.(),
+        requestMenuPaint: () => token => api.requestMenuPaint?.(token),
+        closeTitleMenuSilent: () => () => api.closeTitleMenuSilent?.(),
+        closeNativeMenuSilent: () => () => api.closeNativeMenuSilent?.(),
+        closeSecondary: () => () => api.closeSecondary?.(),
+        hideFrameError: () => () => api.hideFrameError?.(),
+        commitNativeMenuOpen: () => (...args) => api.commitNativeMenuOpen?.(...args),
+        pack1FrameDelivery: () => api.pack1FrameDelivery ?? null,
+        frameLoop: () => api.frameLoop ?? null,
+      };
+      const scope = new Proxy(Object.create(null), {
+        has: () => true,
+        get(_target, name) {
+          if (typeof name !== 'string') return undefined;
+          if (Object.prototype.hasOwnProperty.call(overrides, name)) return overrides[name]();
+          if (name in view) return view[name];
+          return globalThis[name];
+        },
+        set(_target, name, value) {
+          if (typeof name !== 'string') return true;
+          if (name in view) { view[name] = value; return true; }
+          globalThis[name] = value;
+          return true;
+        },
+      });
+      new Function('__scope', 'with (__scope) {\n' + probeSrc + '\n}')(scope);
+    };
+  }, { flatViewSrc: createRop1FlatView.toString(), probeSrc: probe });
 }
 
 // --- tests/rop1-minigame-loading-presentation.test.js ---
@@ -417,7 +469,7 @@ for (const id of [0, 1, 2, 3, 4, 5, 6]) {
   });
 }
 
-test('S14-V01: production app.js Pack-1 minigame mount paints no hover outline on cells or ghost controls', async t => {
+test('S14-V01: production Pack-1 host minigame mount paints no hover outline on cells or ghost controls', async t => {
   const miniProbe = `
 globalThis.s14AppProbe = {
   enterAndLaunch(id) {
@@ -506,7 +558,7 @@ globalThis.s14AppProbe = {
 //   secondary mouse-button concept.
 // - MainFrame_setTouchPointTime (0x4e140): stores _tPointX/_tPointY
 //   (0x4e168..0x4e180) solely from touch press coordinates.
-// - Mirrors isPrimaryPointerButton (FACT 4 in src/app.js) across S14 surfaces.
+// - Mirrors isPrimaryPointerButton (FACT 4 in the Pack-1 host) across S14 surfaces.
 
 
 let browser;
@@ -725,7 +777,7 @@ for (const id of [4, 5, 6]) {
   });
 }
 
-test('S14-V02: production app.js Pack-1 minigame and letterbox bezel drop right/middle presses', async t => {
+test('S14-V02: production Pack-1 host minigame and letterbox bezel drop right/middle presses', async t => {
   const miniProbe = `
 globalThis.s14V02App = {
   enterAndLaunch(id) {
@@ -1053,25 +1105,62 @@ test('S08-R3-03 APK float projection excludes x66 and accepts the adjacent x67 o
 });
 
 test('S08-R3-03 production secondary mounts inject the live eventLogicalPoint adapter for pack1 only', () => {
-  for (const pack of [1, 2]) for (const kind of ['options', 'quit', 'help']) {
-    const { doc, layer } = menuDocument();
-    let actions;
-    const mount = (_doc, _layer, _state, value) => { actions = value; return {}; };
-    const c = vm.createContext({ GAME_PACK: { id: pack }, document: doc,
-      secondary: { kind, leaf: {}, owner: {} }, secondaryMount: null, secondaryMountSig: null,
-      ensureSecondaryLayer: () => layer, secondarySignature: () => kind,
-      mountOptionsMenu: mount, mountQuitMenu: mount, mountHelpMenu: mount, quitRowLabels: () => [],
-      canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 576, height: 960 }),
-        rop1DisplayPoint: () => ({ x: 66, y: 118 }) },
-    });
-    loadFunctions(c, ['syncSecondaryLayer', 'eventLogicalPoint']);
-    c.syncSecondaryLayer();
-    if (pack !== 1) { assert.equal(actions.pointForEvent, undefined); continue; }
-    assert.deepEqual(actions.pointForEvent({}), { x: 66, y: 118 });
-    c.canvas.rop1DisplayPoint = () => ({ x: 67, y: 118 });
-    assert.deepEqual(actions.pointForEvent({}), { x: 67, y: 118 }, 'adapter is read on DOWN, not captured at mount');
-    const captured = { x: 66, y: 118 };
-    assert.equal(actions.pointForEvent({ rop1GuestPoint: captured }), captured, 'reuse the host capture projection');
+  const previousDocument = globalThis.document;
+  try {
+    for (const pack of [1, 2]) for (const kind of ['options', 'quit', 'help']) {
+      const { doc, layer } = menuDocument();
+      globalThis.document = doc;
+      const owner = createMenuOwner(`s08-${pack}-${kind}`);
+      const leaf = kind === 'options'
+        ? createOptionsMenu({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0], phase: 'ingame' })
+        : kind === 'quit' ? createQuitMenu({})
+          : createHelpMenu({ phase: 'ingame', renderCached: true });
+      const canvas = {
+        getBoundingClientRect: () => ({ left: 0, top: 0, width: 576, height: 960 }),
+        rop1DisplayPoint: () => ({ x: 66, y: 118 }),
+      };
+      const c = createRop1HostContext({ GAME_PACK: { id: pack }, doc, dom: { canvas } });
+      c.state.assets.catalogs = { rtgm: { entries: [0, 1, 2, 3].map(id => ({ id, text: `row ${id}` })) } };
+      c.state.secondary.secondary = { kind, phase: 'ingame', leaf, owner, detail: null,
+        renderPoint: null, returnTo: { type: 'overview' }, rows: null, ids: null };
+      c.state.secondary.secondaryLayer = layer;
+      c.state.secondary.secondaryMount = null;
+      c.state.secondary.secondaryMountSig = null;
+      const calls = [];
+      const realPoint = c.api.eventLogicalPoint;
+      c.api.eventLogicalPoint = event => { calls.push(event); return realPoint(event); };
+      c.syncSecondaryLayer();
+      const wrap = layer.children[0];
+      assert.ok(wrap, `${kind}/${pack} production mount`);
+      const down = (extra = {}) => {
+        const event = { pointerType: 'touch', pointerId: 1, button: 0, clientX: 1, clientY: 1,
+          detail: 1, preventDefault() {}, stopPropagation() {}, ...extra };
+        wrap.fire('pointerdown', event);
+        return event;
+      };
+      if (pack !== 1) {
+        down();
+        assert.equal(calls.length, 0, `${kind}/${pack} mount supplies no host adapter`);
+        assert.equal(c.state.secondary.secondary.renderPoint, null, `${kind}/${pack} DOWN stays unprojected`);
+        disposeRop1HostContext(c);
+        continue;
+      }
+      down();
+      assert.equal(calls.length, 1, `${kind} DOWN resolves the production adapter`);
+      assert.deepEqual({ ...c.state.secondary.secondary.renderPoint }, { x: 66, y: 118 });
+      canvas.rop1DisplayPoint = () => ({ x: 67, y: 118 });
+      c.state.secondary.secondary.renderPoint = null;
+      down();
+      assert.deepEqual({ ...c.state.secondary.secondary.renderPoint }, { x: 67, y: 118 },
+        'adapter is read on DOWN, not captured at mount');
+      c.state.secondary.secondary.renderPoint = null;
+      down({ rop1GuestPoint: { x: 62, y: 129 } });
+      assert.deepEqual({ ...c.state.secondary.secondary.renderPoint }, { x: 62, y: 129 },
+        'reuse the host capture projection');
+      disposeRop1HostContext(c);
+    }
+  } finally {
+    globalThis.document = previousDocument;
   }
 });
 
@@ -1083,8 +1172,9 @@ test('S08-R3-03 real letterboxed DOM DOWN uses the canvas projection in all five
       const menus = await import('/src/ui/native-secondary-menu.js');
       const acquisition = await import('/src/ui/native-acquisition.js');
       const notebook = await import('/src/ui/native-menu.js');
-      const { eventLogicalPoint } = await import('/src/app.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const canvas = globalThis.document.getElementById('game');
+      const source = { ports: { gamePack: { id: 1 } }, dom: { canvas } };
       const result = [];
       for (const kind of ['options', 'quit', 'help', 'acquisition', 'overview']) {
         // S22-01 review: fused bridge drawX at 640x960 is 31, so the x67
@@ -1097,7 +1187,7 @@ test('S08-R3-03 real letterboxed DOM DOWN uses the canvas projection in all five
           let activations = 0;
           const options = menus.createOptionsMenu({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0], phase: 'ingame' });
           const actions = { nativePointerPress: true, pressOnPointerDown: true,
-            pointForEvent: event => eventLogicalPoint(event),
+            pointForEvent: event => eventLogicalPoint(event, source),
             onTouch: (x, y) => points.push({ x, y }),
             onPointDown: point => { points.push(point); return true; },
             onAck: () => { activations++; }, onKey: key => keys.push(key),
@@ -1175,35 +1265,80 @@ test('S08-R3-03 APK projection and ARM hit tests distinguish mounted recipient/s
 });
 
 test('S08-R3-03 production notebook mount supplies a live projector for all pack1 owners only', () => {
+  const findButton = (node) => {
+    for (const child of node.children ?? []) {
+      if (child.tagName === 'BUTTON') return child;
+      const nested = findButton(child);
+      if (nested) return nested;
+    }
+    return null;
+  };
+  const previousDocument = globalThis.document;
   const wiring = [];
-  for (const pack of [1, 2, 3, 4, 5, 6]) for (const owner of ['overview', 'slot', 'recipient']) {
-    const { c, session, menu } = inventoryHost({ pack });
-    session.gamePack = { ...session.gamePack, id: pack };
-    const { doc, layer } = menuDocument();
-    if (owner === 'overview') { menu.close(); menu.open(0); }
-    if (owner === 'recipient') { c.transferDraft = { slot: 0 }; menu.syncExternal({ transferOpen: true }); }
-    let handlers, livePoint = { x: 67, y: 125 };
-    Object.assign(c, { document: doc, nativeMenuLayer: layer, ensureNativeMenuLayer: () => layer,
-      mountNativeMenuLayer: (...args) => { handlers = args[5]; }, syncFrameErrorOwnership() {},
-      canvas: { getBoundingClientRect: () => layer.getBoundingClientRect(), rop1DisplayPoint: () => livePoint },
-    });
-    loadFunctions(c, ['syncNativeMenuLayer', 'eventLogicalPoint']);
-    c.syncNativeMenuLayer();
-    wiring.push({ pack, owner, adapter: typeof handlers.pointForEvent === 'function' });
-    if (!handlers.pointForEvent) continue;
-    assert.equal(handlers.pointForEvent({}), livePoint);
-    livePoint = { x: 68, y: 125 };
-    assert.equal(handlers.pointForEvent({}), livePoint, 'read the current adapter on DOWN');
-    const captured = { x: 62, y: 129 };
-    assert.equal(handlers.pointForEvent({ rop1GuestPoint: captured }), captured);
+  try {
+    for (const pack of [1, 2, 3, 4, 5, 6]) for (const owner of ['overview', 'slot', 'recipient']) {
+      const { c, session, menu } = inventoryHost({ pack });
+      session.gamePack = { ...session.gamePack, id: pack };
+      const { doc, layer } = menuDocument();
+      globalThis.document = doc;
+      if (owner === 'overview') { menu.close(); menu.open(0); }
+      if (owner === 'recipient') { c.transferDraft = { slot: 0 }; menu.syncExternal({ transferOpen: true }); }
+      let livePoint = { x: 67, y: 125 };
+      c.doc = doc;
+      c.state.menu.nativeMenuLayer = layer;
+      c.canvas = { getBoundingClientRect: () => layer.getBoundingClientRect(), rop1DisplayPoint: () => livePoint };
+      const calls = [];
+      const realPoint = c.api.eventLogicalPoint;
+      c.api.eventLogicalPoint = event => { calls.push(event); return realPoint(event); };
+      c.syncNativeMenuLayer();
+      const button = findButton(layer);
+      assert.ok(button, `${pack}/${owner} production mount`);
+      const down = (extra = {}) => {
+        const event = { pointerType: 'touch', pointerId: 81, button: 0, clientX: 194.3, clientY: 300.1,
+          detail: 1, preventDefault() {}, stopPropagation() {}, ...extra };
+        button.fire('pointerdown', event);
+        return event;
+      };
+      const pending = () => owner === 'overview' ? c.state.menu.pendingOverviewMenuPoint
+        : owner === 'slot' ? c.state.menu.pendingItemMenuPoint : c.state.menu.pendingCharSelPoint;
+      const clearPending = () => {
+        if (owner === 'overview') c.state.menu.pendingOverviewMenuPoint = null;
+        else if (owner === 'slot') c.state.menu.pendingItemMenuPoint = null;
+        else c.state.menu.pendingCharSelPoint = null;
+      };
+      if (pack !== 1) {
+        down();
+        assert.equal(calls.length, 0, `${pack}/${owner} mount supplies no host projector`);
+        assert.equal(pending(), null, `${pack}/${owner} DOWN stays unprojected`);
+        wiring.push({ pack, owner, adapter: false });
+        disposeRop1HostContext(c);
+        continue;
+      }
+      down();
+      assert.equal(calls.length, 1, `${owner} DOWN resolves the production projector`);
+      assert.deepEqual({ x: pending().x, y: pending().y }, livePoint);
+      livePoint = { x: 68, y: 125 };
+      clearPending();
+      down();
+      assert.deepEqual({ x: pending().x, y: pending().y }, livePoint, 'read the current adapter on DOWN');
+      clearPending();
+      const captured = { x: 62, y: 129 };
+      down({ rop1GuestPoint: captured });
+      assert.deepEqual({ x: pending().x, y: pending().y }, captured, 'reuse the host capture projection');
+      wiring.push({ pack, owner, adapter: true });
+      disposeRop1HostContext(c);
+    }
+  } finally {
+    globalThis.document = previousDocument;
   }
   assert.deepEqual(wiring, [1, 2, 3, 4, 5, 6].flatMap(pack =>
     ['overview', 'slot', 'recipient'].map(owner => ({ pack, owner, adapter: pack === 1 }))));
 });
 
-// Only controlled menu setup/readback is appended to the actual app module.
-// syncNativeMenuLayer, its handlers, the installed display adapter and the
-// scheduled menu Render are production code; this seam supplies no projector.
+// Only controlled menu setup/readback is installed through the Pack-1 host
+// hook. syncNativeMenuLayer, its handlers, the installed display adapter and
+// the scheduled menu Render are production code; this seam supplies no
+// projector and no menu owner.
 // S22-01 review: fused bridge drawX at 640x960 is 31 (DEX float 32), so the
 // shared-origin edges are at physical 31+68*2.4=194.2 and 31+63*2.4=182.2;
 // the browser DOWN points bracket those edges (193.9000064 stays x67 inert,
@@ -1222,7 +1357,13 @@ const probeSource = `
       pendingRecipient: pendingCharSelPoint && { x: pendingCharSelPoint.x, y: pendingCharSelPoint.y },
       busy: paintOwner.busy(), paintSeq: menuPaintIdentity.seq, halt: halt?.message ?? null }),
     prepare: async owner => {
-      const { insertItem, setSwitchChar } = await import('/src/game/state.js');
+      const [{ GameSession }, { trackNativeNotebookColor }, { openTransferSlot }, { insertItem, setSwitchChar }]
+        = await Promise.all([
+          import('/src/game/vm.js'),
+          import('/src/game/native-notebook-color.js'),
+          import('/src/game/player-actions.js'),
+          import('/src/game/state.js'),
+        ]);
       session = trackNativeNotebookColor(new GameSession({ mapsJson: mapsJsonRaw,
         spritesJson: spritesJsonRaw, imageDimensions, characterData, gamePack: GAME_PACK }));
       session.loadMap(0);
@@ -1270,14 +1411,14 @@ test('S08-R3-03 real production ItemMenu/CharSel mounts queue adapter DOWN point
     page.setDefaultTimeout(15000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await installRop1HostProbe(page, probeSource);
     await page.route('http://s08.test/**', route => {
       const path = new URL(route.request().url()).pathname;
       const local = path === '/' ? 'public/index.html' : path === '/styles.css' ? 'public/styles.css'
         : /^\/(assets|icons)\//.test(path) ? `public${path}` : path.slice(1);
       if (local.includes('..') || !/^(src|public)\//.test(local)) return route.fulfill({ status: 404, body: '' });
       try {
-        let body = readFileSync(resolve(__TESTS_DIR, '..', local));
-        if (local === 'src/app.js') body = Buffer.from(body.toString('utf8') + probeSource);
+        const body = readFileSync(resolve(__TESTS_DIR, '..', local));
         const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
           '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' };
         return route.fulfill({ contentType: mime[extname(local)] ?? 'application/octet-stream', body });
@@ -1342,14 +1483,16 @@ test('S08-R3-03 real production ItemMenu/CharSel mounts queue adapter DOWN point
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s10-selection-release", async () => {
-// Appended to the served app module only: stage a live CharSel owner, then
-// let the actual host's RAF, Render, input routing and DOM mounting run.
+// Staged through the Pack-1 host hook only: a live CharSel owner, then the
+// actual host's RAF, Render, input routing and DOM mounting run untouched.
 // No inspect mode, fake clicks, substituted callbacks or scratch fixtures.
 const probe = `
 globalThis.s10 = {
   ready: () => !!catalogs && !!spritesJsonRaw && !!manifest,
   stage: async () => {
-    const { insertItem, setSwitchChar } = await import('./game/state.js');
+    const [{ insertItem, setSwitchChar }, { GameSession }, { openTransferSlot }] = await Promise.all([
+      import('/src/game/state.js'), import('/src/game/vm.js'), import('/src/game/player-actions.js'),
+    ]);
     request = gate.issue();
     closeTitleMenuSilent();
     closeNativeMenuSilent();
@@ -1399,6 +1542,7 @@ async function openHost(browser) {
     hasTouch: true, isMobile: true, serviceWorkers: 'block' });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
+  await installRop1HostProbe(page, probe);
   await page.route('http://s10.test/**', async route => {
     const path = new URL(route.request().url()).pathname;
     const local = path === '/' ? 'public/index.html'
@@ -1411,7 +1555,7 @@ async function openHost(browser) {
     const contentType = path.endsWith('.js') ? 'text/javascript'
       : path.endsWith('.css') ? 'text/css' : path.endsWith('.json') ? 'application/json'
         : path.endsWith('.png') ? 'image/png' : path === '/' ? 'text/html' : 'application/octet-stream';
-    const body = path === '/src/app.js' ? readFileSync(file, 'utf8') + probe : readFileSync(file);
+    const body = readFileSync(file);
     return route.fulfill({ contentType, body });
   });
   await page.goto('http://s10.test/?game=1');

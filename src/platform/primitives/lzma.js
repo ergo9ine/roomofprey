@@ -171,67 +171,6 @@ function decodeTree(ctx, base, limit, symInit) {
   return m - limit;
 }
 
-function decodeRevTree(ctx, base, numBits) {
-  const { probs, src, srcLen, rc } = ctx;
-  let range = rc[0];
-  let code = rc[1];
-  let sp = rc[2];
-  let rm = 1;
-  let rsym = 0;
-  for (let i = 0; i < numBits; i += 1) {
-    const pi = base + rm;
-    const prob = probs[pi];
-    const bound = Math.imul(range >>> 11, prob);
-    if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
-      range = bound;
-      probs[pi] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
-      rm <<= 1;
-    } else {
-      range = (range - bound) | 0;
-      code = (code - bound) | 0;
-      probs[pi] = prob - (prob >> PROB_MOVE_BITS);
-      rm = (rm << 1) | 1;
-      rsym |= 1 << i;
-    }
-    if ((range & RANGE_TOP_MASK) === 0) {
-      if (sp >= srcLen) failTruncated(sp, rc[3]);
-      range <<= 8;
-      code = (code << 8) | src[sp++];
-    }
-  }
-  rc[0] = range;
-  rc[1] = code;
-  rc[2] = sp;
-  return rsym >>> 0;
-}
-
-function decodeDirectBits(ctx, dBits) {
-  const { src, srcLen, rc } = ctx;
-  let range = rc[0];
-  let code = rc[1];
-  let sp = rc[2];
-  let dres = 0;
-  for (let i = 0; i < dBits; i += 1) {
-    range >>>= 1;
-    code = (code - range) | 0;
-    const t = code >> 31;
-    code = (code + (range & t)) | 0;
-    if (code === range) {
-      throw lzmaError('lzma: corrupted direct bits', { produced: rc[3] });
-    }
-    if ((range & RANGE_TOP_MASK) === 0) {
-      if (sp >= srcLen) failTruncated(sp, rc[3]);
-      range <<= 8;
-      code = (code << 8) | src[sp++];
-    }
-    dres = (dres << 1) | (t + 1);
-  }
-  rc[0] = range;
-  rc[1] = code;
-  rc[2] = sp;
-  return dres >>> 0;
-}
-
 function decodeMatchedLiteral(ctx, litBase, matchByteInit) {
   const { probs, src, srcLen, rc } = ctx;
   let range = rc[0];
@@ -239,7 +178,7 @@ function decodeMatchedLiteral(ctx, litBase, matchByteInit) {
   let sp = rc[2];
   let matchByte = matchByteInit;
   let sym = 1;
-  do {
+  while (sym < 0x100) {
     const matchBit = (matchByte >> 7) & 1;
     matchByte = (matchByte << 1) & 0xff;
     const pi = litBase + 0x100 + (matchBit << 8) + sym;
@@ -263,37 +202,209 @@ function decodeMatchedLiteral(ctx, litBase, matchByteInit) {
     }
     sym = (sym << 1) | bit;
     if (matchBit !== bit) break;
-  } while (sym < 0x100);
+  }
+  while (sym < 0x100) {
+    const pi = litBase + sym;
+    const prob = probs[pi];
+    const bound = Math.imul(range >>> 11, prob);
+    if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
+      range = bound;
+      probs[pi] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
+      sym <<= 1;
+    } else {
+      range = (range - bound) | 0;
+      code = (code - bound) | 0;
+      probs[pi] = prob - (prob >> PROB_MOVE_BITS);
+      sym = (sym << 1) | 1;
+    }
+    if ((range & RANGE_TOP_MASK) === 0) {
+      if (sp >= srcLen) failTruncated(sp, rc[3]);
+      range <<= 8;
+      code = (code << 8) | src[sp++];
+    }
+  }
   rc[0] = range;
   rc[1] = code;
   rc[2] = sp;
-  return sym < 0x100 ? decodeTree(ctx, litBase, 0x100, sym) : sym - 0x100;
+  return sym - 0x100;
 }
 
-function decodeLen(ctx, coderBase, layout, posState) {
-  if (decodeBit(ctx, coderBase) === 0) {
-    return decodeTree(ctx, coderBase + 2 + (posState << 3), 8, 1) + MATCH_MIN_LEN;
+function decodeLen(ctx, coderBase, lenLowSize, lenLowMidSize, posState) {
+  const { probs, src, srcLen, rc } = ctx;
+  let range = rc[0];
+  let code = rc[1];
+  let sp = rc[2];
+  let prob = probs[coderBase];
+  let bound = Math.imul(range >>> 11, prob);
+  let bit;
+  if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
+    range = bound;
+    probs[coderBase] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
+    bit = 0;
+  } else {
+    range = (range - bound) | 0;
+    code = (code - bound) | 0;
+    probs[coderBase] = prob - (prob >> PROB_MOVE_BITS);
+    bit = 1;
   }
-  if (decodeBit(ctx, coderBase + 1) === 0) {
-    return 8 + decodeTree(ctx, coderBase + 2 + layout.lenLowSize + (posState << 3), 8, 1) + MATCH_MIN_LEN;
+  if ((range & RANGE_TOP_MASK) === 0) {
+    if (sp >= srcLen) failTruncated(sp, rc[3]);
+    range <<= 8;
+    code = (code << 8) | src[sp++];
   }
-  return 16 + decodeTree(ctx, coderBase + 2 + layout.lenLowSize + layout.lenMidSize, 256, 1) + MATCH_MIN_LEN;
+  let treeBase;
+  let limit;
+  let baseAdd;
+  if (bit === 0) {
+    treeBase = coderBase + 2 + (posState << 3);
+    limit = 8;
+    baseAdd = MATCH_MIN_LEN;
+  } else {
+    const pi2 = coderBase + 1;
+    prob = probs[pi2];
+    bound = Math.imul(range >>> 11, prob);
+    if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
+      range = bound;
+      probs[pi2] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
+      bit = 0;
+    } else {
+      range = (range - bound) | 0;
+      code = (code - bound) | 0;
+      probs[pi2] = prob - (prob >> PROB_MOVE_BITS);
+      bit = 1;
+    }
+    if ((range & RANGE_TOP_MASK) === 0) {
+      if (sp >= srcLen) failTruncated(sp, rc[3]);
+      range <<= 8;
+      code = (code << 8) | src[sp++];
+    }
+    if (bit === 0) {
+      treeBase = coderBase + 2 + lenLowSize + (posState << 3);
+      limit = 8;
+      baseAdd = 8 + MATCH_MIN_LEN;
+    } else {
+      treeBase = coderBase + 2 + lenLowMidSize;
+      limit = 256;
+      baseAdd = 16 + MATCH_MIN_LEN;
+    }
+  }
+  let m = 1;
+  while (m < limit) {
+    const pi = treeBase + m;
+    const p = probs[pi];
+    const b = Math.imul(range >>> 11, p);
+    if ((code ^ SIGN_BIT) < (b ^ SIGN_BIT)) {
+      range = b;
+      probs[pi] = p + ((0x800 - p) >> PROB_MOVE_BITS);
+      m <<= 1;
+    } else {
+      range = (range - b) | 0;
+      code = (code - b) | 0;
+      probs[pi] = p - (p >> PROB_MOVE_BITS);
+      m = (m << 1) | 1;
+    }
+    if ((range & RANGE_TOP_MASK) === 0) {
+      if (sp >= srcLen) failTruncated(sp, rc[3]);
+      range <<= 8;
+      code = (code << 8) | src[sp++];
+    }
+  }
+  rc[0] = range;
+  rc[1] = code;
+  rc[2] = sp;
+  return baseAdd + (m - limit);
 }
 
-function decodeDistance(ctx, layout, len) {
+function decodeDistance(ctx, posSlotBase, specPosBase, alignBase, len) {
+  const { probs, src, srcLen, rc } = ctx;
+  let range = rc[0];
+  let code = rc[1];
+  let sp = rc[2];
   const lenState = len < 6 ? len - 2 : 3;
-  const posSlotSym = decodeTree(ctx, layout.posSlot + (lenState << 6), 64, 1);
-  ctx.rc[4] = posSlotSym;
-  if (posSlotSym < 4) return posSlotSym;
+  const slotBase = posSlotBase + (lenState << 6);
+  let m = 1;
+  while (m < 64) {
+    const pi = slotBase + m;
+    const prob = probs[pi];
+    const bound = Math.imul(range >>> 11, prob);
+    if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
+      range = bound;
+      probs[pi] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
+      m <<= 1;
+    } else {
+      range = (range - bound) | 0;
+      code = (code - bound) | 0;
+      probs[pi] = prob - (prob >> PROB_MOVE_BITS);
+      m = (m << 1) | 1;
+    }
+    if ((range & RANGE_TOP_MASK) === 0) {
+      if (sp >= srcLen) failTruncated(sp, rc[3]);
+      range <<= 8;
+      code = (code << 8) | src[sp++];
+    }
+  }
+  const posSlotSym = m - 64;
+  rc[4] = posSlotSym;
+  if (posSlotSym < 4) {
+    rc[0] = range;
+    rc[1] = code;
+    rc[2] = sp;
+    return posSlotSym;
+  }
   const numDirectBits = (posSlotSym >> 1) - 1;
   let dist = ((2 | (posSlotSym & 1)) << numDirectBits) >>> 0;
+  let revBase;
+  let revBits;
   if (posSlotSym < 14) {
-    const rsym = decodeRevTree(ctx, layout.specPos + dist - posSlotSym - 1, numDirectBits);
-    return (dist | rsym) >>> 0;
+    revBase = specPosBase + dist - posSlotSym - 1;
+    revBits = numDirectBits;
+  } else {
+    let dres = 0;
+    for (let i = 0; i < numDirectBits - 4; i += 1) {
+      range >>>= 1;
+      code = (code - range) | 0;
+      const t = code >> 31;
+      code = (code + (range & t)) | 0;
+      if (code === range) {
+        throw lzmaError('lzma: corrupted direct bits', { produced: rc[3] });
+      }
+      if ((range & RANGE_TOP_MASK) === 0) {
+        if (sp >= srcLen) failTruncated(sp, rc[3]);
+        range <<= 8;
+        code = (code << 8) | src[sp++];
+      }
+      dres = (dres << 1) | (t + 1);
+    }
+    dist = (dist | (dres << 4)) >>> 0;
+    revBase = alignBase;
+    revBits = 4;
   }
-  const dres = decodeDirectBits(ctx, numDirectBits - 4);
-  dist = (dist | (dres << 4)) >>> 0;
-  const rsym = decodeRevTree(ctx, layout.align, 4);
+  let rm = 1;
+  let rsym = 0;
+  for (let i = 0; i < revBits; i += 1) {
+    const pi = revBase + rm;
+    const prob = probs[pi];
+    const bound = Math.imul(range >>> 11, prob);
+    if ((code ^ SIGN_BIT) < (bound ^ SIGN_BIT)) {
+      range = bound;
+      probs[pi] = prob + ((0x800 - prob) >> PROB_MOVE_BITS);
+      rm <<= 1;
+    } else {
+      range = (range - bound) | 0;
+      code = (code - bound) | 0;
+      probs[pi] = prob - (prob >> PROB_MOVE_BITS);
+      rm = (rm << 1) | 1;
+      rsym |= 1 << i;
+    }
+    if ((range & RANGE_TOP_MASK) === 0) {
+      if (sp >= srcLen) failTruncated(sp, rc[3]);
+      range <<= 8;
+      code = (code << 8) | src[sp++];
+    }
+  }
+  rc[0] = range;
+  rc[1] = code;
+  rc[2] = sp;
   return (dist | rsym) >>> 0;
 }
 
@@ -368,8 +479,7 @@ function copyMatchBytes(out, pos, rep0, len) {
   return cur;
 }
 
-function ensureOutSpace(out, pos, addLen, cfg) {
-  const { unpackSize, unknownSize, maxOut } = cfg;
+function ensureOutSpace(out, pos, addLen, unpackSize, unknownSize, maxOut) {
   if (unknownSize) {
     if (pos + addLen > maxOut) checkOutputBounds(pos, addLen, unpackSize, unknownSize, maxOut);
     if (pos + addLen > out.length) return ensureCapacity(out, pos + addLen, maxOut);
@@ -379,9 +489,8 @@ function ensureOutSpace(out, pos, addLen, cfg) {
   return out;
 }
 
-function decodeLiteralByte(ctx, st, out, pos, prevByte, cfg) {
-  const lpMask = (1 << cfg.lp) - 1;
-  const litBase = (((pos & lpMask) << cfg.lc) | (cfg.lc ? (prevByte >> (8 - cfg.lc)) : 0)) * 0x300;
+function decodeLiteralByte(ctx, st, out, pos, prevByte) {
+  const litBase = (((pos & ctx.lpMask) << ctx.lc) | (ctx.lc ? (prevByte >> (8 - ctx.lc)) : 0)) * 0x300;
   if (st[0] < 7) return decodeTree(ctx, litBase, 0x100, 1);
   const rep0 = st[1];
   if (rep0 > pos || rep0 === 0) {
@@ -429,12 +538,20 @@ function decodeCore(src, startPos, cfg) {
   rc[0] = -1;
   rc[1] = primed.code;
   rc[2] = primed.sp;
-  const ctx = { probs, src, srcLen: src.length, rc };
+  const ctx = { probs, src, srcLen: src.length, rc, lc, lpMask: (1 << lp) - 1 };
 
   // st: [state, rep0, rep1, rep2, rep3]
   const st = new Uint32Array([0, 1, 1, 1, 1]);
   const pbMask = (1 << pb) - 1;
+  const isMatchBase = layout.isMatch;
+  const isRepBase = layout.isRep;
+  const lenCoderBase = layout.lenCoder;
   const repLenCoderBase = layout.lenCoder + layout.lenOne;
+  const lenLowSize = layout.lenLowSize;
+  const lenLowMidSize = layout.lenLowSize + layout.lenMidSize;
+  const posSlotBase = layout.posSlot;
+  const specPosBase = layout.specPos;
+  const alignBase = layout.align;
   const trace = typeof onConstruct === 'function';
   let pos = 0;
   let prevByte = 0;
@@ -444,10 +561,10 @@ function decodeCore(src, startPos, cfg) {
     rc[3] = pos;
     const posState = pos & pbMask;
 
-    if (decodeBit(ctx, layout.isMatch + (st[0] << 4) + posState) === 0) {
-      const byte = decodeLiteralByte(ctx, st, out, pos, prevByte, cfg);
+    if (decodeBit(ctx, isMatchBase + (st[0] << 4) + posState) === 0) {
+      const byte = decodeLiteralByte(ctx, st, out, pos, prevByte);
       if (trace) onConstruct({ pos, kind: 'lit', len: 1, dist: 0, state: st[0], sp: rc[2] });
-      out = ensureOutSpace(out, pos, 1, cfg);
+      out = ensureOutSpace(out, pos, 1, unpackSize, unknownSize, maxOut);
       out[pos] = byte;
       prevByte = byte;
       pos += 1;
@@ -459,10 +576,10 @@ function decodeCore(src, startPos, cfg) {
     let len;
     let traceKind = '';
     let traceSub = '';
-    if (decodeBit(ctx, layout.isRep + st[0]) === 0) {
+    if (decodeBit(ctx, isRepBase + st[0]) === 0) {
       st[0] = st[0] < 7 ? 7 : 10;
-      len = decodeLen(ctx, layout.lenCoder, layout, posState);
-      const rawDist = decodeDistance(ctx, layout, len);
+      len = decodeLen(ctx, lenCoderBase, lenLowSize, lenLowMidSize, posState);
+      const rawDist = decodeDistance(ctx, posSlotBase, specPosBase, alignBase, len);
       if (handleMatchDist(rawDist, pos, len, st, cfg)) break;
       if (trace) {
         traceKind = 'match';
@@ -470,7 +587,7 @@ function decodeCore(src, startPos, cfg) {
       }
     } else {
       const repTag = decodeRepState(ctx, layout, st, posState);
-      len = repTag === 1 ? 1 : decodeLen(ctx, repLenCoderBase, layout, posState);
+      len = repTag === 1 ? 1 : decodeLen(ctx, repLenCoderBase, lenLowSize, lenLowMidSize, posState);
       if (st[1] > pos || st[1] === 0) {
         throw lzmaError('lzma: rep distance overflow', { produced: pos, dist: st[1], len });
       }
@@ -483,7 +600,7 @@ function decodeCore(src, startPos, cfg) {
     if (trace) {
       onConstruct({ pos, kind: traceKind, len, dist: st[1], state: st[0], sp: rc[2], sub: traceSub });
     }
-    out = ensureOutSpace(out, pos, len, cfg);
+    out = ensureOutSpace(out, pos, len, unpackSize, unknownSize, maxOut);
     pos = copyMatchBytes(out, pos, st[1], len);
     prevByte = out[pos - 1];
   }

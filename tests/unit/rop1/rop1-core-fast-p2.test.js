@@ -7,33 +7,24 @@ import { GameSession } from '../../../src/game/vm.js';
 import { rop4FillRectBlendingAlpha } from '../../../src/packs/rop4/render/prim565.js';
 import { rop5TransferIsAllowedPayload, rop5TransferReadAndValidate, rop5TransferWriteSave, rop5TransferZipList, rop5TransferZipReadEntry, rop5TransferZipWrite } from '../../../src/packs/rop5/core/save-archive.js';
 import { rop6ArchiveExportSave, rop6ArchiveIsAllowedPayload, rop6ArchiveReadAndValidate, rop6ArchiveZipList, rop6ArchiveZipReadEntry, rop6ArchiveZipWrite } from '../../../src/packs/rop6/core/save-archive.js';
-import { createBrowserHostPort, resolveAssetUrl } from '../../../src/platform/adapters/browser-host.js';
-import { createCanvas2DRenderPort } from '../../../src/platform/adapters/canvas2d-render.js';
-import { createRafClockPort, createRafPump } from '../../../src/platform/adapters/clock-raf.js';
-import { createDecodePool } from '../../../src/platform/adapters/decode-pool.js';
-import { createDiagnosticDomPort } from '../../../src/platform/adapters/diagnostic-dom.js';
-import { createDomInputPort } from '../../../src/platform/adapters/dom-input.js';
 import { BoundedAssetCache, PACK_MEMORY_BUDGET_BYTES, releaseDrawable, ResourceScope } from '../../../src/platform/adapters/resource-scope.js';
 import { createLocalStoragePort, createMemoryStorage, isQuotaError, probeBrowserStorage } from '../../../src/platform/adapters/storage-local.js';
-import { createWebAudioPort } from '../../../src/platform/adapters/web-audio.js';
 import { createPackDescriptor, createPackPlugin, validatePackDescriptor, validatePackPlugin } from '../../../src/platform/contracts/pack-plugin.js';
-import { createAudioPort, createClockPort, createDiagnosticPort, createHostPort, createHostPorts, createInputPort, createNoopDiagnosticPort, createOfflineServicePort, createRenderPort, createStoragePort, PORT_NAMES, validateHostPorts } from '../../../src/platform/contracts/ports.js';
-import { cloudSaveCacheKey, isCloudSaveKey, packIdForSaveKey } from '../../../src/platform/contracts/save-keys.js';
+import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
+import { RUNTIME_PORT_NAMES, createStoragePort, validateRuntimePorts } from '../../../src/runtime/ports.js';
+import { createPackRuntime, resolvePackSelection } from '../../../src/runtime/runtime.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { base64ToU8, base64UrlToU8, u8ToBase64, u8ToBase64Url } from '../../../src/platform/primitives/base64.js';
 import { BinaryReader, bytesToHex, hexToBytes, inRect, readS16LE, readU16BE, readU16LE, readU32BE, readU32LE } from '../../../src/platform/primitives/binary.js';
 import { bits1LsbGet, bits1LsbSet, bits2MsbGet, bits2MsbSet, doorIndexMod100 } from '../../../src/platform/primitives/bitbank.js';
 import { isPackError, PackError, wrapPackError } from '../../../src/platform/primitives/errors.js';
 import { makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
-import { createLogger, LOG_LEVELS } from '../../../src/platform/primitives/logger.js';
 import { decodeLzmaRaw, decompressLzmaAlone, parseLzmaAloneHeader } from '../../../src/platform/primitives/lzma.js';
 import { blendTableValue565, changeHsb565, createBlendTable565, createCanvasFb565, expand565, pack565Rgb, procPixelBlending565, wordToCss565 } from '../../../src/platform/primitives/rgb565.js';
 import { crc32, deflateRaw, inflateRaw, isValidArchivePath, pumpTransformStream, sha256Hex, zipList, zipReadEntry, zipWrite } from '../../../src/platform/primitives/save-archive-zip.js';
 import { clampCamera, clientToLogical, computeFitBox } from '../../../src/platform/primitives/viewport.js';
-import { bootPack, packEntrySpecifier, resolvePackSelection } from '../../../src/platform/shell/boot.js';
 import { createDialoguePager } from '../../../src/platform/shell/dialogue-pager.js';
-import { createAudioGuard, createAudioOwner, isAutoplayBlockError, mediaErrorOf, releaseAudioElement, trackKeyFor } from '../../../src/platform/shell/host-audio.js';
-import { applyPackDocumentAttributes, boundaryMessage, clampTouchToFrame, createGate as __imp_0_createGate, createHostShell, eventLogicalPoint, isEditableKeyTarget, isPrimaryPointerButton, shouldSkipVisibleBlurForFocusLoss } from '../../../src/platform/shell/host-shell.js';
+import { applyPackDocumentAttributes, boundaryMessage, clampTouchToFrame, createGate, createHostShell, eventLogicalPoint, isEditableKeyTarget, isPrimaryPointerButton, shouldSkipVisibleBlurForFocusLoss } from '../../../src/platform/shell/host-shell.js';
 import { bankText, callSeam, clientPointer, jsonCap, makePublisher, validateSurfaceAdapter } from '../../../src/platform/shell/surface-contract.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { bgmKeyForSnapshot, centerLaidOutPage, createGate as __imp_1_createGate, dialogueLayout, effectImagePlacement, exactIconAdvances, faceY, KEYWORD_SUBJECTS, NAME_TEXT_LEFT, NAME_TEXT_RIGHT, NAMEBOX_FILL_ALPHA, NAMEBOX_LEFT, NAMEBOX_RIGHT, NAMEBOX_SLANT_LEFT, NAMEBOX_SLANT_RIGHT, overlayForSnapshot, POPUP_HEADING, popupNotice, portraitPlacement, PROFILE_NAMES, RENDER_ORDER, speakerInfo, STANDARD_FRAME, STANDARD_TEXT } from '../../../src/render/scene.js';
@@ -51,10 +42,9 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/platform-contracts.test.js ---
 await __suiteDescribe("platform-contracts", async () => {
-  const createGate = __imp_0_createGate;
 /**
  * Phase 2A Platform Core Contracts, Architecture Invariants, Consolidated
- * Primitives (LZMA / ZIP / RGB565 / Binary), and Adapters test suite.
+ * Primitives (LZMA / ZIP / RGB565 / Binary), and Shared Runtime Kernel.
  */
 
 
@@ -93,67 +83,8 @@ function sampleDescriptor(overrides = {}) {
 }
 
 function samplePorts(desc = sampleDescriptor()) {
-  const noop = () => {};
-  return createHostPorts({
-    host: {
-      pack: desc,
-      inspect: false,
-      searchParams: new URLSearchParams('?game=5'),
-      fetchJson: async () => ({}),
-      fetchBytes: async () => new Uint8Array(0),
-      lockOrientation: async () => false,
-      toggleFullscreen: async () => false,
-      showFrameError: noop,
-      hideFrameError: noop,
-      setStatusText: noop,
-      setLiveDialogue: noop,
-    },
-    clock: {
-      now: () => 0,
-      requestFrame: () => 1,
-      cancelFrame: noop,
-      scheduleDeferred: () => noop,
-    },
-    input: {
-      subscribe: () => noop,
-      toLogical: () => null,
-      flushGestures: noop,
-      getFocusModality: () => 'pointer',
-    },
-    audio: {
-      play: noop,
-      stop: noop,
-      setBusVolume: noop,
-      setMuted: noop,
-      unlock: noop,
-      suspend: noop,
-      resume: noop,
-      snapshot: () => ({ muted: false, unlocked: false, suspended: false, bgmKey: null, ok: true }),
-    },
-    storage: {
-      getItem: () => null,
-      setItem: noop,
-      removeItem: noop,
-      flush: async () => {},
-      isQuotaError: () => false,
-    },
-    render: {
-      logicalWidth: desc.logical.width,
-      logicalHeight: desc.logical.height,
-      getPrimaryContext: () => ({}),
-      createOffscreenSurface: () => ({ width: 1, height: 1, getContext2D: () => ({}), dispose: noop }),
-      decodeImage: async () => ({ width: 1, height: 1, close: noop }),
-      present: noop,
-    },
-    offline: {
-      request: async () => ({ ok: true }),
-      readRecords: async () => [],
-      recordResult: noop,
-    },
-    diag: createNoopDiagnosticPort(),
-  });
+  return createMockPorts({ descriptor: desc }).ports;
 }
-
 /**
  * Minimal standard LZMA raw range encoder for literal-only & EOS-terminated
  * test payloads (validates real `lc/lp/pb` decoding + unknown-size EOS).
@@ -375,6 +306,7 @@ test('architecture: 0 Tarjan SCC import cycles across all src/**/*.js', () => {
 test('architecture: zero export * shims in platform/consolidated modules and legacy files removed', () => {
   const checkedDirs = [
     path.join(SRC_DIR, 'platform'),
+    path.join(SRC_DIR, 'runtime'),
     path.join(SRC_DIR, 'packs', 'rop2'),
     path.join(SRC_DIR, 'packs', 'rop3'),
     path.join(SRC_DIR, 'packs', 'rop4'),
@@ -401,12 +333,30 @@ test('architecture: zero export * shims in platform/consolidated modules and leg
     'src/render/rop5/lzma.js',
     'src/render/rop6/lzma.js',
     'src/render/rop4/ui-prim565.js',
+    'src/platform/contracts/ports.js',
+    'src/platform/contracts/save-keys.js',
+    'src/platform/shell/boot.js',
+    'src/platform/shell/lifecycle.js',
+    'src/platform/shell/host-audio.js',
+    'src/platform/adapters/browser-host.js',
+    'src/platform/adapters/canvas2d-render.js',
+    'src/platform/adapters/clock-raf.js',
+    'src/platform/adapters/decode-pool.js',
+    'src/platform/adapters/diagnostic-dom.js',
+    'src/platform/adapters/dom-input.js',
+    'src/platform/adapters/web-audio.js',
+    'src/platform/primitives/logger.js',
+    'src/storage/rop1-storage.js',
+    'src/storage/rop1-worker-ready.js',
+    'src/ui/account-input.js',
+    'src/ui/account-session.js',
+    'src/ui/account.js',
   ]) {
     assert.equal(fs.existsSync(path.join(ROOT, removed)), false, `${removed} must remain deleted`);
   }
 });
 
-test('architecture: src/platform/{primitives,contracts} are 100% browser-global-free', () => {
+test('architecture: src/platform/{primitives,contracts} and src/runtime/ports.js are 100% browser-global-free', () => {
   const forbidden = new Set([
     'window',
     'document',
@@ -427,28 +377,30 @@ test('architecture: src/platform/{primitives,contracts} are 100% browser-global-
     path.join(SRC_DIR, 'platform', 'contracts'),
   ];
   const violations = [];
-  for (const dir of pureDirs) {
-    for (const file of walkJs(dir)) {
-      const code = fs.readFileSync(file, 'utf8');
-      const ast = espree.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
-      const visit = (node, parent) => {
-        if (!node || typeof node !== 'object') return;
-        if (node.type === 'Identifier' && forbidden.has(node.name)) {
-          const isPropKey = parent?.type === 'Property' && parent.key === node && !parent.computed;
-          const isMemberProp = parent?.type === 'MemberExpression' && parent.property === node && !parent.computed;
-          if (!isPropKey && !isMemberProp) {
-            violations.push(`${path.relative(ROOT, file).replace(/\\/g, '/')}:${node.name}`);
-          }
+  const pureFiles = [
+    ...pureDirs.flatMap((dir) => walkJs(dir)),
+    path.join(SRC_DIR, 'runtime', 'ports.js'),
+  ];
+  for (const file of pureFiles) {
+    const code = fs.readFileSync(file, 'utf8');
+    const ast = espree.parse(code, { ecmaVersion: 'latest', sourceType: 'module' });
+    const visit = (node, parent) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'Identifier' && forbidden.has(node.name)) {
+        const isPropKey = parent?.type === 'Property' && parent.key === node && !parent.computed;
+        const isMemberProp = parent?.type === 'MemberExpression' && parent.property === node && !parent.computed;
+        if (!isPropKey && !isMemberProp) {
+          violations.push(`${path.relative(ROOT, file).replace(/\\/g, '/')}:${node.name}`);
         }
-        for (const key of Object.keys(node)) {
-          if (key === 'start' || key === 'end' || key === 'loc' || key === 'range') continue;
-          const val = node[key];
-          if (Array.isArray(val)) val.forEach((child) => visit(child, node));
-          else if (val && typeof val.type === 'string') visit(val, node);
-        }
-      };
-      visit(ast, null);
-    }
+      }
+      for (const key of Object.keys(node)) {
+        if (key === 'start' || key === 'end' || key === 'loc' || key === 'range') continue;
+        const val = node[key];
+        if (Array.isArray(val)) val.forEach((child) => visit(child, node));
+        else if (val && typeof val.type === 'string') visit(val, node);
+      }
+    };
+    visit(ast, null);
   }
   assert.deepEqual(violations, [], `browser globals leaked into pure platform layer: ${violations.join(', ')}`);
 });
@@ -457,26 +409,45 @@ test('architecture: src/platform/{primitives,contracts} are 100% browser-global-
 /* 2. Frozen Ports, PackDescriptor, PackPlugin & Boot Kernel                  */
 /* -------------------------------------------------------------------------- */
 
-test('contracts: all 8 Frozen Ports construct, validate, freeze, and reject invalid inputs', () => {
-  assert.deepEqual(PORT_NAMES, ['host', 'clock', 'input', 'audio', 'storage', 'render', 'offline', 'diag']);
-  const ports = samplePorts();
+test('runtime: six frozen ports validate, freeze, preserve dynamic length, and reject account storage', () => {
+  assert.deepEqual(RUNTIME_PORT_NAMES, ['media', 'input', 'surface', 'storage', 'net', 'diag']);
+  const bundle = createMockPorts();
+  const { ports } = bundle;
   assert.equal(Object.isFrozen(ports), true);
-  for (const name of PORT_NAMES) {
+  for (const name of RUNTIME_PORT_NAMES) {
     assert.equal(Object.isFrozen(ports[name]), true, `${name} port must be frozen`);
   }
-  assert.equal(validateHostPorts(ports), ports);
-
-  assert.throws(() => createHostPort({ ...ports.host, inspect: 'yes' }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createClockPort({ now: () => 0 }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createInputPort({ subscribe: () => () => {} }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createAudioPort({ play: () => {} }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createStoragePort({ getItem: () => null }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createRenderPort({ ...ports.render, logicalWidth: 0 }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createOfflineServicePort({ request: async () => ({}) }), (e) => isPackError(e, 'PORT_INVALID'));
-  assert.throws(() => createDiagnosticPort({ enabled: 'true', publish() {}, emitTrace() {} }), (e) => isPackError(e, 'PORT_INVALID'));
+  assert.equal(validateRuntimePorts(ports), ports);
+  assert.equal(typeof Object.getOwnPropertyDescriptor(ports.storage, 'length')?.get, 'function');
+  bundle.storage.setItem('a', '1');
+  assert.equal(bundle.storage.length, 1);
+  bundle.storage.setItem('b', '2');
+  assert.equal(bundle.storage.length, 2);
+  assert.equal(bundle.storage.key(0), 'a');
+  assert.deepEqual(ports.media.snapshot().channels, []);
+  const offlineImpl = {
+    ready: Promise.resolve({ mode: 'memory', ready: true }),
+    length: 0,
+    account: { getState() {}, subscribe() {}, retry() {} },
+    getItem: () => null,
+    setItem: () => true,
+    removeItem() {},
+    keys: () => [],
+    key: () => null,
+    flush: async () => {},
+    close() {},
+    status: () => ({}),
+    isQuotaError: () => false,
+  };
+  assert.throws(
+    () => createStoragePort(offlineImpl),
+    (e) => isPackError(e, 'PORT_INVALID') && /offline-only/.test(e.message),
+  );
+  assert.throws(() => createStoragePort({ ...offlineImpl, account: null, ready: null }), (e) => isPackError(e, 'PORT_INVALID'));
+  bundle.dispose();
 });
 
-test('contracts: PackDescriptor, PackPlugin, save-keys, and lazy bootPack lifecycle', async () => {
+test('contracts: PackDescriptor, PackPlugin, and createPackRuntime lifecycle', async () => {
   const desc = sampleDescriptor();
   assert.equal(Object.isFrozen(desc), true);
   assert.equal(Object.isFrozen(desc.logical), true);
@@ -488,31 +459,22 @@ test('contracts: PackDescriptor, PackPlugin, save-keys, and lazy bootPack lifecy
   assert.throws(() => createPackDescriptor({ ...desc, audioBuses: ['bgm', 'bgm'] }), (e) => isPackError(e, 'PACK_DESCRIPTOR_INVALID'));
   assert.throws(() => createPackDescriptor({ ...desc, orientation: 'square' }), (e) => isPackError(e, 'PACK_DESCRIPTOR_INVALID'));
 
-  assert.equal(isCloudSaveKey('roomofprey5.sfa'), true);
-  assert.equal(isCloudSaveKey('roomofprey6.save'), true);
-  assert.equal(isCloudSaveKey('rop6.theater.dat.v1'), true);
-  assert.equal(isCloudSaveKey('roomofprey.cloud-cache.u1'), false);
-  assert.equal(cloudSaveCacheKey('u1', 'main'), 'roomofprey.cloud-cache.u1.scope.main');
-  assert.equal(packIdForSaveKey('roomofprey.profile'), 1);
-  assert.equal(packIdForSaveKey('roomofprey5.sfa'), 5);
-  assert.equal(packIdForSaveKey('rop6.theater.dat.v1'), 6);
-  assert.equal(packIdForSaveKey('unknown_key'), null);
-
   const sel = resolvePackSelection('?game=5&inspect=1&patch=strict-original');
   assert.equal(sel.gameId, 5);
   assert.equal(sel.select, false);
   assert.equal(sel.inspect, true);
   assert.equal(sel.patchMode, 'strict-original');
   assert.equal(resolvePackSelection('?game=99').select, true);
-  assert.equal(packEntrySpecifier(5), '../../packs/rop5/index.js');
 
   const events = [];
-  let loadedCount = 0;
   let disposed = 0;
   const plugin = createPackPlugin({
     descriptor: desc,
     create(ports, options) {
       assert.equal(options.patchMode, 'strict-original');
+      assert.equal(options.inspect, true);
+      assert.equal(options.runtimeScope instanceof ResourceScope, true);
+      assert.equal(validateRuntimePorts(ports), ports);
       return {
         async boot() { events.push('boot'); },
         step() {},
@@ -526,42 +488,26 @@ test('contracts: PackDescriptor, PackPlugin, save-keys, and lazy bootPack lifecy
   });
   validatePackPlugin(plugin);
 
-  const docListeners = new Map();
-  const winListeners = new Map();
-  const doc = {
-    hidden: false,
-    addEventListener(type, fn) { docListeners.set(type, fn); },
-    removeEventListener(type) { docListeners.delete(type); },
-  };
-  const win = {
-    addEventListener(type, fn) { winListeners.set(type, fn); },
-    removeEventListener(type) { winListeners.delete(type); },
-  };
-
-  const booted = await bootPack({
-    packId: 5,
-    patchMode: 'strict-original',
-    loaders: {
-      5: async () => { loadedCount += 1; return { default: plugin }; },
-      6: async () => { throw new Error('pack 6 must not load when booting pack 5'); },
-    },
-    createPorts: (d) => samplePorts(d),
-    win,
-    doc,
+  const mock = createMockPorts({ descriptor: desc });
+  const runtime = createPackRuntime({
+    plugin,
+    ports: mock.ports,
+    options: { patchMode: 'strict-original', search: '?game=5&inspect=1' },
+    win: mock.win,
+    doc: mock.doc,
   });
-  assert.equal(loadedCount, 1);
-  doc.hidden = true;
-  docListeners.get('visibilitychange')();
-  doc.hidden = false;
-  docListeners.get('visibilitychange')();
-  winListeners.get('resize')();
-  winListeners.get('pagehide')();
-  booted.dispose();
-  booted.dispose();
+  assert.deepEqual(await runtime.boot(), { ok: true });
+  mock.doc.hidden = true;
+  mock.doc.dispatch('visibilitychange');
+  mock.doc.hidden = false;
+  mock.doc.dispatch('visibilitychange');
+  mock.win.dispatch('resize');
+  mock.win.dispatch('pagehide');
+  runtime.dispose();
+  runtime.dispose();
   assert.equal(disposed, 1);
   assert.deepEqual(events, ['boot', 'life:hidden', 'life:visible', 'life:resize', 'life:hidden', 'life:pagehide', 'dispose']);
 
-  // Failed boot triggers deterministic teardown + wraps cause in PackError.
   let failedDisposed = 0;
   const failingPlugin = createPackPlugin({
     descriptor: desc,
@@ -577,12 +523,9 @@ test('contracts: PackDescriptor, PackPlugin, save-keys, and lazy bootPack lifecy
       };
     },
   });
+  const failing = createPackRuntime({ plugin: failingPlugin, ports: createMockPorts({ descriptor: desc }).ports });
   await assert.rejects(
-    () => bootPack({
-      packId: 5,
-      loaders: { 5: async () => failingPlugin },
-      createPorts: (d) => samplePorts(d),
-    }),
+    () => failing.boot(),
     (err) => isPackError(err, 'BOOT_INIT_FAILED') && err.cause?.message === 'boom',
   );
   assert.equal(failedDisposed, 1);
@@ -664,7 +607,7 @@ test('resource-scope: LIFO cleanup, child propagation, drawable release, and LRU
   assert.equal(cache.bytes, 0);
 });
 
-test('primitives: PackError & createLogger structured contracts', () => {
+test('primitives: PackError structured contracts', () => {
   const rootCause = new TypeError('bad arg');
   const err = new PackError('ASSET_MISSING', 'missing asset', { cause: rootCause, detail: { id: 42 } });
   assert.equal(err.name, 'PackError');
@@ -676,30 +619,6 @@ test('primitives: PackError & createLogger structured contracts', () => {
   assert.equal(isPackError(err, 'OTHER'), false);
   const wrapped = wrapPackError('WRAPPED', 'outer', err);
   assert.equal(wrapped.cause, err);
-
-  const silentLog = createLogger('silent-test');
-  assert.equal(silentLog.info('ignored without sink'), false);
-
-  const records = [];
-  let tick = 100;
-  const log = createLogger('platform', {
-    sink: (entry) => records.push(entry),
-    minLevel: 'warn',
-    clock: () => { tick += 1; return tick; },
-  });
-  assert.equal(LOG_LEVELS.warn, 30);
-  assert.equal(log.debug('nope'), false);
-  assert.equal(log.info('nope'), false);
-  assert.equal(log.warn('heads up', { n: 1 }), true);
-  const child = log.child('boot');
-  child.setLevel('debug');
-  assert.equal(child.debug('detail'), true);
-  assert.equal(records.length, 2);
-  assert.equal(records[0].scope, 'platform');
-  assert.equal(records[0].level, 'warn');
-  assert.equal(Object.isFrozen(records[0]), true);
-  assert.equal(records[1].scope, 'platform:boot');
-  assert.equal(records[1].level, 'debug');
 });
 
 /* -------------------------------------------------------------------------- */
@@ -926,7 +845,7 @@ test('save-archive-zip: CRC-32, SHA-256, ZIP bomb cap (BUG-01 zero unhandledReje
 /* 7. Platform Adapters & Shell Helpers                                       */
 /* -------------------------------------------------------------------------- */
 
-test('adapters: storage-local, browser-host, clock-raf, dom-input, canvas2d, web-audio, decode-pool, diag, shell', async () => {
+test('adapters: storage-local and shared shell surface contracts', async () => {
   // storage-local: SecurityError degrades cleanly to memory storage.
   const deniedWin = {};
   Object.defineProperty(deniedWin, 'localStorage', {
@@ -945,173 +864,18 @@ test('adapters: storage-local, browser-host, clock-raf, dom-input, canvas2d, web
   assert.equal(fallbackProbe.kind, 'denied');
   storagePort.setItem('k', 'v');
   assert.equal(storagePort.getItem('k'), 'v');
+  assert.equal(storagePort.length, 1);
+  assert.deepEqual(storagePort.keys(), ['k']);
+  assert.equal(storagePort.key(0), 'k');
   storagePort.removeItem('k');
   assert.equal(storagePort.getItem('k'), null);
+  assert.equal(storagePort.length, 0);
   assert.equal(isQuotaError({ name: 'QuotaExceededError' }), true);
   const mem = createMemoryStorage({ length: 1, key: () => 'a', getItem: () => '1' });
   assert.equal(mem.getItem('a'), '1');
 
-  // browser-host: subpath resolution, Range header, HTTP failure -> PackError.
-  assert.equal(resolveAssetUrl('/maps/1.json', 'https://example.test/sub/assets5/'), 'https://example.test/sub/assets5/maps/1.json');
-  const seenFetches = [];
-  const hostPort = createBrowserHostPort({
-    pack: sampleDescriptor(),
-    fetcher: async (url, init) => {
-      seenFetches.push({ url, init });
-      if (url.endsWith('bad.json')) return { ok: false, status: 404 };
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ loaded: true }),
-        arrayBuffer: async () => new Uint8Array([9, 8]).buffer,
-      };
-    },
-  });
-  assert.deepEqual(await hostPort.fetchJson('index.json'), { loaded: true });
-  assert.deepEqual(await hostPort.fetchBytes('blob.bin', { range: [0, 1] }), new Uint8Array([9, 8]));
-  assert.equal(seenFetches[1].init.headers.Range, 'bytes=0-1');
-  await assert.rejects(() => hostPort.fetchJson('bad.json'), (e) => isPackError(e, 'HOST_FETCH_FAILED'));
-
-  // clock-raf: hidden-tab pump stops scheduling (BUG-20).
-  let rafQueue = [];
-  let hidden = false;
-  const clockPort = createRafClockPort({
-    now: () => 10,
-    raf: (cb) => { rafQueue.push(cb); return rafQueue.length; },
-    caf: () => { rafQueue = []; },
-  });
-  const ticks = [];
-  const pump = createRafPump({ clock: clockPort, onFrame: (dt) => ticks.push(dt), isHidden: () => hidden });
-  pump.start();
-  assert.equal(rafQueue.length, 1);
-  rafQueue.shift()(100);
-  rafQueue.shift()(116);
-  hidden = true;
-  pump.pause();
-  assert.equal(rafQueue.length, 0);
-  hidden = false;
-  pump.resume();
-  assert.equal(rafQueue.length, 1);
-  rafQueue.shift()(5000); // first frame after resume resets dt to 0 (no catch-up spike)
-  pump.stop();
-  assert.deepEqual(ticks, [0, 16, 0]);
-
-  // dom-input: 0x0 rect ignored (BUG-24) + ResourceScope cleanup.
-  const scope = new ResourceScope();
-  const handlers = new Map();
-  let rect = { left: 0, top: 0, width: 0, height: 0 };
-  const fakeEl = {
-    getBoundingClientRect: () => rect,
-    addEventListener(type, fn, opts) {
-      handlers.set(type, fn);
-      opts?.signal?.addEventListener('abort', () => handlers.delete(type));
-    },
-  };
-  const { port: inputPort } = createDomInputPort({
-    target: fakeEl,
-    logicalWidth: 240,
-    logicalHeight: 320,
-    now: () => 50,
-    scope,
-  });
-  const received = [];
-  inputPort.subscribe((ev) => received.push(ev));
-  handlers.get('pointerdown')({ clientX: 10, clientY: 10, pointerId: 1 });
-  assert.equal(received.length, 0, '0x0 rect pointerdown must be ignored');
-  rect = { left: 0, top: 0, width: 240, height: 320 };
-  handlers.get('pointerdown')({ clientX: 12, clientY: 34, pointerId: 1 });
-  handlers.get('keydown')({ code: 'Tab', key: 'Tab', repeat: false, shiftKey: false });
-  assert.equal(received.length, 2);
-  assert.deepEqual({ lx: received[0].lx, ly: received[0].ly }, { lx: 12, ly: 34 });
-  assert.equal(inputPort.getFocusModality(), 'tab');
-  scope.dispose();
-  assert.equal(handlers.size, 0);
-
-  // canvas2d-render: null context throws PackError (BUG-16); surfaces tracked in scope.
-  const badRender = createCanvas2DRenderPort({
-    canvas: { getContext: () => null },
-    logicalWidth: 240,
-    logicalHeight: 320,
-  });
-  assert.throws(() => badRender.getPrimaryContext(), (e) => isPackError(e, 'RENDER_NO_CONTEXT'));
-
-  // web-audio: 3 buses + AbortError safety + suspend/resume.
-  const createdAudio = [];
-  const audioPort = createWebAudioPort({
-    createElement(src) {
-      const el = {
-        src,
-        muted: false,
-        volume: 1,
-        loop: false,
-        currentTime: 0,
-        paused: true,
-        play() {
-          this.paused = false;
-          const err = new Error('aborted');
-          err.name = 'AbortError';
-          return Promise.reject(err);
-        },
-        pause() { this.paused = true; },
-      };
-      createdAudio.push(el);
-      return el;
-    },
-  });
-  audioPort.play('bgm', 'track01.ogg', { loop: true, volume: 0.5 });
-  await Promise.resolve();
-  assert.equal(audioPort.snapshot().ok, true, 'AbortError must not poison audio ok flag');
-  assert.equal(createdAudio[0].volume, 0.5);
-  audioPort.suspend();
-  assert.equal(createdAudio[0].paused, true);
-  audioPort.setMuted(true);
-  assert.equal(createdAudio[0].volume, 0);
-
-  // decode-pool: worker crash replays on main thread without detaching caller buffers; terminate clears timers.
-  const callerBuf = new Uint8Array([10, 20, 30, 40]);
-  let timersActive = 0;
-  class CrashingWorker {
-    constructor() {
-      this.onmessage = null;
-      this.onerror = null;
-    }
-    postMessage() {
-      this.onerror?.({ message: 'crash' });
-    }
-    terminate() {}
-  }
-  const pool = createDecodePool({
-    mode: 'auto',
-    maxWorkers: 1,
-    workerUrl: 'fake.js',
-    WorkerCtor: CrashingWorker,
-    fallbackHandler: (msg) => ({ ok: true, sum: msg.bytes.reduce((a, b) => a + b, 0) }),
-    setTimer: () => { timersActive += 1; return timersActive; },
-    clearTimer: () => { timersActive = Math.max(0, timersActive - 1); },
-  });
-  const pendingBeforeTerm = pool.submit('decode', { bytes: callerBuf });
-  pool.terminate();
-  await assert.rejects(() => pendingBeforeTerm, (e) => isPackError(e, 'DECODE_POOL_TERMINATED'));
-  assert.equal(timersActive, 0, 'terminate() must clear all pending ready timers');
-  assert.deepEqual(callerBuf, new Uint8Array([10, 20, 30, 40]), 'caller buffer must remain intact');
-
-  // diagnostic-dom: no-op when disabled, bounded traces when enabled.
-  const fakeNode = { dataset: {} };
-  const diagOff = createDiagnosticDomPort({ enabled: false, element: fakeNode });
-  diagOff.port.publish('state', 'live');
-  diagOff.port.emitTrace('boot', { ok: true });
-  assert.equal(fakeNode.dataset.state, undefined);
-  assert.equal(diagOff.getTraces().length, 0);
-
-  const diagOn = createDiagnosticDomPort({ enabled: true, element: fakeNode, traceLimit: 2 });
-  diagOn.port.publish('state', 'live');
-  diagOn.port.emitTrace('t1');
-  diagOn.port.emitTrace('t2');
-  diagOn.port.emitTrace('t3');
-  assert.equal(fakeNode.dataset.state, 'live');
-  assert.deepEqual(diagOn.getTraces().map((t) => t.event), ['t2', 't3']);
-
   // surface-contract & dialogue-pager.
+  const fakeNode = { dataset: {} };
   const pub = makePublisher({ canvas: fakeNode });
   pub('page', 2);
   assert.equal(fakeNode.dataset.page, '2');
@@ -1135,7 +899,7 @@ test('adapters: storage-local, browser-host, clock-raf, dom-input, canvas2d, web
   assert.equal(pager.pageIndex, 0);
 });
 
-test('host-shell & host-audio: shared pack host shell and audio owner contracts', () => {
+test('host-shell: shared pack host shell contracts', () => {
   // applyPackDocumentAttributes: sets data-inspect and data-pack (omitted when setDataPack === false).
   const attrs = new Map();
   const fakeDoc = {
@@ -1196,37 +960,8 @@ test('host-shell & host-audio: shared pack host shell and audio owner contracts'
   assert.equal(shell.isCurrent(req1), true);
   assert.equal(typeof shell.bindPackHostInput, 'function');
   assert.equal(typeof shell.setMarginTapHandler, 'function');
-
-  // host-audio helpers + createAudioOwner
-  assert.equal(isAutoplayBlockError({ name: 'NotAllowedError' }), true);
-  assert.equal(isAutoplayBlockError(new Error('decode failed')), false);
-  assert.match(mediaErrorOf({ error: { code: 3 } }).message, /code 3/);
-  const released = { paused: false, src: 'a.mp3', loaded: false, pause() { this.paused = true; }, load() { this.loaded = true; } };
-  releaseAudioElement(released);
-  assert.equal(released.paused, true);
-  assert.equal(released.src, '');
-  assert.equal(released.loaded, true);
-
-  const audioGuard = createAudioGuard();
-  const g1 = audioGuard.begin();
-  assert.equal(audioGuard.isCurrent(g1), true);
-  audioGuard.invalidate();
-  assert.equal(audioGuard.isCurrent(g1), false);
-
-  assert.equal(trackKeyFor({ bgm: { id: 7, enabled: 1 } }), 'bgm:7');
-  assert.equal(trackKeyFor({ bgm: { id: 7, enabled: 0 } }), 'stop');
-  assert.equal(trackKeyFor({}), null);
-
-  const owner = createAudioOwner({
-    createPlayer: (src) => ({ pause() {}, play: () => Promise.resolve(), load() {}, volume: 1, loop: false, src }),
-  });
-  assert.equal(owner.setVolume(3), 3);
-  assert.throws(() => owner.setVolume(6), RangeError);
-  assert.equal(owner.snapshot().muted, false);
-  assert.equal(owner.snapshot().volume, 3);
-  owner.setMuted(true);
-  assert.equal(owner.snapshot().muted, true);
 });
+
 });
 
 // --- tests/player-actions-hittest.test.js ---

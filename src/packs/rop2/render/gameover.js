@@ -200,7 +200,7 @@ export function rop2EndingBit(endingId) {
 /** The two native terminal families op15 vs op70 (event ids arrive through
  *  EITHER; the family comes from the opcode the VM decoded, never the id). */
 export const ROP2_TERMINAL_FAMILIES = Object.freeze({
-  gameoverScreen: Object.freeze({ opcode: 15, cite: 'EventMgr_onFunctions case15 0x3ed9c → GameFrame_loadGameOver 0x43c98', sites: 78, ids: Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 20, 21, 22, 24, 27]) }),
+  gameoverScreen: Object.freeze({ opcode: 15, cite: 'EventMgr_onFunctions case15 0x3ed9c → GameFrame_loadGameOver 0x43c98', sites: 79, ids: Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 27]) }),
   quicksavePrompt: Object.freeze({ opcode: 70, cite: 'EventMgr_setSwitch 0x3a964: setSwitchEndOn + QuikSave_OnMsgOpen(1) — NO gameover screen at all', sites: 6, ids: Object.freeze([12, 23, 25, 26, 28, 29]) }),
 });
 

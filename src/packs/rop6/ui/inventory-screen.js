@@ -249,16 +249,7 @@ export function rop6InvenSlotCells(slot) {
   };
 }
 
-function s16Pair(raw, at) {
-  const a = raw[at] | (raw[at + 1] << 8);
-  const b = raw[at + 2] | (raw[at + 3] << 8);
-  return {
-    set: a > 0x7fff ? a - 0x10000 : a,
-    data: b > 0x7fff ? b - 0x10000 : b,
-  };
-}
-
-/** Resting (state, set, data) per art cell from kind-4 leaf tails. */
+/** Resting (state, set, data) per art cell from kind-4 decoded slots. */
 function invenFrames(form, cells) {
   const byOff = new Map();
   const walk = (cs) => {
@@ -276,9 +267,10 @@ function invenFrames(form, cells) {
   for (const name of names) {
     const cell = cells[name];
     const c = cell ? byOff.get(cell.offset) : null;
-    const raw = c && c.kind === 4 && c.tail && c.tail.raw ? c.tail.raw : null;
-    frames[name] = raw && raw.length >= 8
-      ? { state: ROP6_INVEN_FRAME_STATE, ...s16Pair(raw, 4) }
+    const slots = c && c.kind === 4 && Array.isArray(c.tail?.slots) ? c.tail.slots : null;
+    const slot = slots ? slots[1] : null;
+    frames[name] = slot
+      ? { state: ROP6_INVEN_FRAME_STATE, set: slot.set, data: slot.data }
       : null;
   }
   return frames;

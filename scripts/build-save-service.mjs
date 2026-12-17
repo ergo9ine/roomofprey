@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const output = join(root, '.analysis', 'cloud-save-service');
-for (const relative of ['server/save-worker.js', 'server/save-api.js', 'src/storage/cloud-saves.js', 'src/storage/rop1-storage.js', 'src/storage/rop1-worker-ready.js', 'src/ui/account.js']) {
+for (const relative of ['server/save-worker.js', 'server/save-api.js', 'src/storage/cloud-saves.js']) {
   const result = spawnSync(process.execPath, ['--check', join(root, relative)], { stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`Syntax check failed: ${relative}`);
 }

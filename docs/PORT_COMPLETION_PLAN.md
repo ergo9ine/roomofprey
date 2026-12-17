@@ -1,7 +1,24 @@
 # 전 6개 팩 포팅 완료 및 현대화 마스터 계획 (`PORT_COMPLETION_PLAN`)
 
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+
+> **Post-Wave-4 Executive Completion Banner — 두 완료 시대 구분 (역사 기록 보존)**
+>
+> 본 문서는 **Phase 0–5 현대화 계획의 역사 기록을 지우지 않고**, 그 위에 **Architecture Rewrite Wave 0–4 완료 상태**를 정본으로 얹는다. 아래 §1–§8은 `master @ 27416be15` 기준선의 Phase 0–5 계획·실행 기록이며, 현행 완료 판정은 [§9 Architecture Rewrite Wave 0–4 Completion Summary](#9-architecture-rewrite-wave-04-completion-summary)를 따른다.
+>
+> - **Phase 0–5 Modernization (up to `1da5b575f`)**: 6-pack separation foundation, `createEventVmCore()`, `esbuild` single bundle, `pack-manifest.v2.json`, T0–T4 `qa-gate.mjs`.
+> - **Architecture Rewrite Waves 0–4 (`wave-0-done` `59e3ddf2b` → `wave-4-done` `d47a9d04c`)**:
+>   - **`Wave 0` (`59e3ddf2b`)**: Unified `PatchPolicy`, `ROP1-B*` 403-entry catalog, hardened QA gates, legacy-v1 pruning.
+>   - **`Wave 1` (`24a9f09b5`)**: Shared `src/runtime/` kernel + CSS design tokens + Pack 4/5 cutover + RW-4 test migrations.
+>   - **`Wave 2` (`5e610c143`, `d2d12a3bb`, `f5fd683b5`)**: `src/platform/ui-stack/`, `FormTree`/`TreePainter` in Packs 5–6, 0 layer inversions in Pack 6, modular host stack in Pack 6.
+>   - **`Wave 3` (`f62421b90`, `e13c95ddf`, `d0e90bdc6`)**: Eliminated all 49 Pack 2–3 layer inversions (`49 → 0`) and cut over Pack 2 (`15` host lanes) and Pack 3 (`16` host lanes).
+>   - **`Wave 3.5` (`cd6af6eb3`)**: Gated all **88** non-`app.js` `ROP1-B*` behavioral patches under `PatchPolicy`.
+>   - **`Wave 4` (`d47a9d04c`)**: Extracted and gated all remaining **126** `app.js` `ROP1-B*` sites into `src/packs/rop1/{descriptor.js,index.js}` + 19 `src/packs/rop1/host/*.js` lanes, **deleted `src/app.js`**, moved `src/resources/vfs.js` → `scripts/lib/vfs.js`, eliminated remaining layer inversions & unreachable modules (`scripts/arch-baseline.json`: `layerInversions: 0`, `unreachableSrc: 0`), and achieved Pack 2 + Pack 6 browser parity.
+>
+> 현행 지표 요약: `675` files / `432,551` lines (`src/`), `78` modular host lanes across 6 packs, `322` JS / `14` Python / `181` headless test·gate metrics — 상세는 §9 참조 ([QA·검증](QA_AND_VERIFICATION.md), [아키텍처](ARCHITECTURE.md)).
+
 > **기준선**: `master @ 27416be15` (`C:\Users\ergo9\Documents\ChatGPT\roomofprey`) · **최종 목표**: **검은방 1~4 + 회색도시 1~2 전 6개 게임 팩의 포팅 완료, 교차 팩 아키텍처 현대화, 자동화 검증 정착 및 단일 번들 릴리스 완결**  
-> **진행 상태**: **Phase 0–5 실행 완료** (상세 커밋·실측 지표·정직한 범위 조정 및 불변 가드레일 검증 결과는 [§8 실행 완료 현황 (Phase 0–5)](#8-실행-완료-현황-phase-05) 참조)
+> **진행 상태**: **Phase 0–5 실행 완료** (`1da5b575f`까지) + **Architecture Rewrite Wave 0–4 완료** (`wave-4-done` `d47a9d04c`) (상세 커밋·실측 지표·정직한 범위 조정 및 불변 가드레일 검증 결과는 [§8 실행 완료 현황 (Phase 0–5)](#8-실행-완료-현황-phase-05) 및 [§9 Architecture Rewrite Wave 0–4 Completion Summary](#9-architecture-rewrite-wave-04-completion-summary) 참조)
 > **동반 문서**: [잘린 게임 컨텐츠 복원 카탈로그](CUT_CONTENT_CATALOG.md) (6개 팩 43건 영구 보존) · [개발 가이드](DEVELOPMENT.md) · [추출 자산 계약](EXTRACTED_ASSETS.md) · [Pack 1 클라우드 세이브 명세](ROP1_CLOUD_SAVES.md) · [문서 인덱스](README.md)
 
 ---
@@ -14,12 +31,12 @@
 
 ### 1.2 전면 재설계 vs. 국소 리팩터 vs. 타깃 서브시스템 재설계 판정
 
-현재 저장소는 팩별 도메인 코어(~270,000+ LOC의 ARM 역공학 검증 오피코드·디코더·렌더러·미니게임·오프라인 서버 코어 및 139.32 MB 골든 픽스처)가 견고한 반면, 6개 팩을 가로지르는 **7대 구조 결함(`D1`–`D7`)** — ① 56,819줄 단일 호스트 [`src/app.js`](../src/app.js)와 270개 정적 import 팬아웃, ② [`src/game/vm.js`](../src/game/vm.js) 구체 슈퍼클래스 상속과 팩 2·3 `vm-stamp.json` 연쇄 오염, ③ 47개 파일 1,191곳에 산재한 `ROP1-B` 명령형 패치·문구 코드(~7,000+ LOC), ④ 6중 복제 호스트 배관과 미배선 클라우드 세이브, ⑤ 3개 Tarjan SCC 순환 참조와 219개 계층 역전, ⑥ 24개 이질적 자산 스크립트·이중 매니페스트·1.55 GiB 정적 배포 한도(`SITE_LIMIT` 1 GiB) 초과·`esbuild` 미선언, ⑦ 이원화된 QA 게이트와 `app.js` AST 스크래핑 테스트 부하 — 은 국소 수정으로 해결할 수 없다.
+현재 저장소는 팩별 도메인 코어(~270,000+ LOC의 ARM 역공학 검증 오피코드·디코더·렌더러·미니게임·오프라인 서버 코어 및 139.32 MB 골든 픽스처)가 견고한 반면, 6개 팩을 가로지르는 **7대 구조 결함(`D1`–`D7`)** — ① 56,819줄 단일 호스트 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))와 270개 정적 import 팬아웃, ② [`src/game/vm.js`](../src/game/vm.js) 구체 슈퍼클래스 상속과 팩 2·3 `vm-stamp.json` 연쇄 오염, ③ 47개 파일 1,191곳에 산재한 `ROP1-B` 명령형 패치·문구 코드(~7,000+ LOC), ④ 6중 복제 호스트 배관과 미배선 클라우드 세이브, ⑤ 3개 Tarjan SCC 순환 참조와 219개 계층 역전, ⑥ 24개 이질적 자산 스크립트·이중 매니페스트·1.55 GiB 정적 배포 한도(`SITE_LIMIT` 1 GiB) 초과·`esbuild` 미선언, ⑦ 이원화된 QA 게이트와 `app.js` AST 스크래핑 테스트 부하 — 은 국소 수정으로 해결할 수 없다.
 
 | 전략 대안 | 적용 범위 | 패리티·회귀 위험 | 12~24개월 유지보수 ROI | 최종 판정 |
 |---|---|---|---|---|
 | **대안 A: 전면 그린필드 재작성** | `src/` 598파일(365,624 LOC) + `scripts/` + `tests/` 100% 재작성 | **치명적**: 2,265개 테스트·139.32 MB 픽스처·ARM vaddr 패리티 전면 파괴 | **극단적 음수** (6~12개월+ 매몰 비용, 팩 1 릴리스 무기한 중단) | **명시적 NO-GO** |
-| **대안 B: 순수 국소 점진 리팩터** | [`src/app.js`](../src/app.js)·[`src/game/vm.js`](../src/game/vm.js)·[`scripts/build.mjs`](../scripts/build.mjs) 제자리 패치 + `if (packId === N)` 분기 누적 | **중~높음**: 팩 1 수정이 팩 2·3 스탬프 지속 오염, 145개 전역 `let` 비동기 경합 지속 | **음수**: 437개 타팩 죽은 페이로드, 1.55 GiB 한도 초과, 38라운드 수동 감사 피로 해소 불가 | **명시적 NO-GO** |
+| **대안 B: 순수 국소 점진 리팩터** | `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))·[`src/game/vm.js`](../src/game/vm.js)·[`scripts/build.mjs`](../scripts/build.mjs) 제자리 패치 + `if (packId === N)` 분기 누적 | **중~높음**: 팩 1 수정이 팩 2·3 스탬프 지속 오염, 145개 전역 `let` 비동기 경합 지속 | **음수**: 437개 타팩 죽은 페이로드, 1.55 GiB 한도 초과, 38라운드 수동 감사 피로 해소 불가 | **명시적 NO-GO** |
 | **대안 C: 6대 횡단 플랫폼 서브시스템 타깃 재설계 + 검증된 팩 코어 보존** | **6대 플랫폼 서브시스템** 재설계·단일 컷오버 + **검증된 팩 코어**(VM 오피코드·바이너리 디코더·네이티브 렌더러·55개 미니게임·오프라인 서버 코어·골든 픽스처) **원형 보존** | **통제됨/낮음**: ARM 검증 코어와 픽스처 100% 유지, `strict-original` 차등 검증으로 오히려 강화 | **매우 높음**: O(1) 전 팩 플랫폼 수정, `vm-stamp` 오염 영구 종식, 서브초 단위 팩별 번들, `< 1 GiB` 선택 배포 | **GO (확정)** |
 
 **타깃 재설계 6대 서브시스템 vs. 보존 영역**:
@@ -36,7 +53,7 @@
    - 팩 2·3의 라우트 스탬프 계산기(`vm-hash.mjs`)를 `src/platform/event-vm/vm-core.js` + 해당 팩 `core/**` + 승격된 `src/platform/primitives/` 의존성만 해시하도록 재지정하여 **팩 1 수정이 팩 2·3 `vm-stamp.json`을 오염시키는 구조적 원인을 영구 제거**한다.
 2. **호스트 추출 및 팩 컷오버 순서 — Phase 0 안정화·팩 1 마감 후 `Pack 5 → 6 → 4 → 3 → 2 → 1` 단일 컷오버**
    - **`Phase 0`**에서 ① `master`의 깨진 4대 기준 게이트 복구, ② `P0`/`P1` 런타임·보안 버그 안정화, ③ 팩 1 클라우드 세이브 배선, ④ 2026-11-25 동작 결함 한정 기준에 따른 팩 1 잔여 동작/UX 결함 마감을 완료한다.
-   - **`Phase 2`**에서 [`src/app.js`](../src/app.js)로부터 호스트를 **결합도 오름차순 `Pack 5 → Pack 6 → Pack 4 → Pack 3 → Pack 2 → Pack 1`**으로 추출해 단일 정본 트리(`src/platform/{primitives,contracts,event-vm,adapters,shell}/` + `src/packs/rop1..6/` + `tests/unit/{platform,rop1..rop6,audit}/`)로 **각 파일을 정확히 1회만 이동**한다(`E2`/`E4`/`E5`/`E7`/`E10` 원자 결합). 레거시 호환 심이나 재내보내기 배럴은 **0개**이며, 마지막 팩 1 컷오버와 함께 [`src/app.js`](../src/app.js)와 [`src/game/vm.js`](../src/game/vm.js)를 영구 삭제한다.
+   - **`Phase 2`**에서 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))로부터 호스트를 **결합도 오름차순 `Pack 5 → Pack 6 → Pack 4 → Pack 3 → Pack 2 → Pack 1`**으로 추출해 단일 정본 트리(`src/platform/{primitives,contracts,event-vm,adapters,shell}/` + `src/packs/rop1..6/` + `tests/unit/{platform,rop1..rop6,audit}/`)로 **각 파일을 정확히 1회만 이동**한다(`E2`/`E4`/`E5`/`E7`/`E10` 원자 결합). 레거시 호환 심이나 재내보내기 배럴은 **0개**이며, 마지막 팩 1 컷오버와 함께 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))와 [`src/game/vm.js`](../src/game/vm.js)를 영구 삭제한다.
 3. **프로덕션 번들러(`esbuild`) 정식 승격 및 전 팩 클라우드 세이브 일반화**
    - `esbuild@0.28.2` (및 팬텀 의존성 3종 `acorn@8.18.0`, `espree@11.2.0`, `eslint-scope@9.1.2`)를 [`package.json`](../package.json) `devDependencies`에 명시 선언(`3 → 7`개, 런타임 의존성 `0`개 유지)하고, `dist/b/*.js` 팩별 코드분할 ESM 번들을 `npm run build`의 단일 정본 산출물로 확정한다. 전 6팩이 헤드리스/Pages 프리뷰 게이트를 통과하는 `Phase 5`에서 무음 미번들 폴백(`$ROP_ESBUILD`/PATH 탐색)과 중복 `dist/src/` 통복사를 폐지한다(`npm run dev`는 계속 원본 ESM 직접 서빙).
    - `Phase 0`에서 팩 1 클라우드 세이브를 런타임에 배선해 [ROP1_CLOUD_SAVES.md](ROP1_CLOUD_SAVES.md)와 실코드를 일치시키고, `Phase 2`~`Phase 3`에서 `StoragePort` + `src/platform/contracts/save-keys.js` 허용 목록 + 쿼터/사생활보호 메모리 폴백을 **Packs 1–6 전 팩**으로 일반화한다.
@@ -47,7 +64,7 @@
 | 영역 | 현재 실측 기준선 (`master`) | 목표 상태 (`Phase 5` 완료) | 출처 |
 |---|---|---|---|
 | **추적 저장소 / `src/`** | `36,639` 파일 (`1.90 GiB`) · `src/` `598` 파일 (`365,624` LOC / `17.70 MiB` = `18,559,014 B`) | 단일 정본 트리(`src/platform/` + `src/packs/rop1..6/`), 순환 `0`, 계층 역전 `0`, 타팩 import `30 → 0` | `E1`, `E5`, `E10`, `E17` |
-| **호스트 모놀리스 [`src/app.js`](../src/app.js)** | `56,819` LOC (`2.99 MiB` / `3,136,457 B`), 정적 import `270`, 전역 `let` `145`, 정적 팬아웃 `525/598` (`16.71 MiB`, 타팩 죽은 코드 `437`파일/`11.62 MiB`) | **영구 삭제** (`src/entry.js` + 동적 `import()` 팩별 `index.js` ~150–300 LOC, 팩별 번들 로드) | `E2`, `E4`, `E5` |
+| **호스트 모놀리스 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))** | `56,819` LOC (`2.99 MiB` / `3,136,457 B`), 정적 import `270`, 전역 `let` `145`, 정적 팬아웃 `525/598` (`16.71 MiB`, 타팩 죽은 코드 `437`파일/`11.62 MiB`) | **영구 삭제** (`src/entry.js` + 동적 `import()` 팩별 `index.js` ~150–300 LOC, 팩별 번들 로드) | `E2`, `E4`, `E5` |
 | **자산 (`public/assets*` & `reference/`)** | `public/assets*` `26,822` 파일 (`1.665 GB` / `1.55 GiB`, `SITE_LIMIT` 1 GiB 초과 `591.4 MB`) · `reference/assets/` `4,948` 파일 (`75.8 MB`) | 통합 매니페스트 v2 + `--packs`/`--audio=reachable` 빌드 배포 필터로 웹 배포 `< 1 GiB` 충족 (원본/잘린 컨텐츠 100% 보존) | `E1`, `E4`, `E17`, `E18` |
 | **테스트 스위트 (`tests/`)** | 최상위 `2,265` `.test.js` (+미추적 `1` = `2,266`, `19,904` 테스트 / `138,088` 어서션) + 누락 봉인 `.test.mjs` `1` (`45` 테스트) + `.py` `14` (`6` 봉인) + 리플레이 `.mjs` `6` | **`268` `.test.js` + `1` 봉인 `.test.mjs` = `269`** 무손실 통합 (`19,904+45` 테스트 / `138,088` 어서션 **100% 유지**, `T1` 팩별 `< 10 s`, 전체 JS 실행 `~2.3×–2.6×` 가속) | `E3`, `E17` |
 | **스탬프·봉인 경계** | `vm-stamp.json` **`56`개 고유 파일** (팩 2 `26` + 팩 3 `31` − 공유 `vm.js` `1`) · `.gitattributes` `113` 규칙 (`31,885`개 보호 파일) | `.gitattributes` **`113 → 50`** 규칙 (`-56` 구식, `-7` 중복, `31,885`개 보호 파일 `0` 드리프트) · 팩 1 수정 시 팩 2·3 스탬프 오염 `0` | `E2`, `E14`, `E16`, `E17` |
@@ -64,7 +81,7 @@
 
 | 팩 | 작품명 (원본 APK · 해상도) | 코드/자산 규모 (`src/` · `public/assets*`) | 현재 검증·감사 상태 | 핵심 잔여 갭 (포팅 완결 조건) |
 |---:|---|---|---|---|
-| **1** | **검은방** (`roomofprey1_64bit_v6.apk` · `240×400` 세로) | `94` 파일 + [`app.js`](../src/app.js)`1–23328` · `719`파일 / `7.91 MB` (`522` VFS) | 클린룸 38라운드([rop1-cleanroom-audit.md](rop1-cleanroom-audit.md)), 승인 `ROP1-B` **`400`건**(`B01`–`B408`, `1,191` 히트/`1,175` L/`47` 파일), 미결 후보 `0`, `rop-audit` 137파일 | ① 미종결 감사 셀 **`29`개**(R35–38 `22` + 이전 `7`) 중 **2026-11-25 컷오프** 적용해 비동작 문구 교정 분리 후 실동작 결함만 마감 ② 클라우드 세이브 미배선(`BUG-03`) 및 `pagehide` 64 KiB `keepalive`(`BUG-04`) 해결 ③ `ROP1-B` ~7,000+ L 선언적 오버레이 분리 및 `strict-original` 차등 퍼징 전환 |
+| **1** | **검은방** (`roomofprey1_64bit_v6.apk` · `240×400` 세로) | `94` 파일 + `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))`1–23328` · `719`파일 / `7.91 MB` (`522` VFS) | 클린룸 38라운드([rop1-cleanroom-audit.md](rop1-cleanroom-audit.md)), 승인 `ROP1-B` **`400`건**(`B01`–`B408`, `1,191` 히트/`1,175` L/`47` 파일), 미결 후보 `0`, `rop-audit` 137파일 | ① 미종결 감사 셀 **`29`개**(R35–38 `22` + 이전 `7`) 중 **2026-11-25 컷오프** 적용해 비동작 문구 교정 분리 후 실동작 결함만 마감 ② 클라우드 세이브 미배선(`BUG-03`) 및 `pagehide` 64 KiB `keepalive`(`BUG-04`) 해결 ③ `ROP1-B` ~7,000+ L 선언적 오버레이 분리 및 `strict-original` 차등 퍼징 전환 |
 | **2** | **검은방 2** (`roomofprey2_64bit_v6.apk` · `240×400` 세로) | `69` 파일 + `startRoP2` `8,905` L · `1,358`파일 / `11.70 MB` (`1,111` VFS) | 5라운드 중단([rop2-cleanroom-audit.md](rop2-cleanroom-audit.md)), 승인 `ROP2-B` `4`건(`25` L/`10` 파일), `vm-stamp.json` `26`파일, `rop-audit` 19파일 | ① R5 미완 **`17`개 영역**(`S06` 반영 대기 + `S09`–`S24` 판정 대기) 차등 하네스로 완결 ② 재현된 **`126`건 `ORIGINAL-BUG`**([rop2-original-bug-candidates.md](rop2-original-bug-candidates.md)) 정책 판정 ③ NetMenu 오프라인 정책 확정 ④ `BUG-02`/`BUG-05`/`BUG-20` 해결 및 `vm.js` 상속 분리 |
 | **3** | **검은방 3** (`roomofprey3_64bit_v6.apk` · `240×400` 세로) | `83` 파일 + `startRoP3` `9,717` L · `1,712`파일 / `15.12 MB` (`1,411` VFS) | 2라운드 중단([rop3-cleanroom-audit.md](rop3-cleanroom-audit.md): `22/24` 반영), 승인 `D1`(오프라인 서비스), `vm-stamp.json` `31`파일, `rop-audit` 38파일 | ① R2 **`보류` 4건**(`S09`:3, `S10`:1) 및 R3 미수행 구간 완결 ② 재현된 **`76`건 `ORIGINAL-BUG`**([rop3-original-bug-candidates.md](rop3-original-bug-candidates.md)) 중 치명적 세이브 손상(`P3L3-01`/`S07-19`)·널 역참조(`S07-R2-09`) 우선 처리 ③ `ROP3_PACK.hud: null` 확정 ④ `BUG-02`/`05`/`06`/`17`/`20` 및 죽은 미니게임 9파일 정리 |
 | **4** | **검은방 4** (`roomofprey4_64bit_v6.apk` · `400×240` 가로) | `197` 파일 + `startRoP4` `4,319` L · `2,056`파일 / `45.69 MB` (`2,206` VFS) | Unicorn ARM32 하네스 **`68`개**, `309` `.test.js`, `13` 헤드리스, 온라인 프레임 5종·오프라인 서비스 구현, `GameSession` 상속 | ① **부재한 팩 4 자산 완결성 검증기**(`tools/apk-kb/verify.mjs` 팩 4 모듈) 신설 및 미스테이징 `sprites.json` 완결 ② 정식 `docs/rop4-cleanroom-audit.md` 및 `docs/rop4-original-bug-fixes.md`(`cond.js:23` `ROP4-B01` 참조 실체화) 수립 ③ `op34` fail-closed(`app.js:42388`)·v6 터치 투영(`app.js:42330`)·`titleflow` 정리 ④ 38개 구형 v1 모듈(13,024 L) 이관 정리 및 `PERF-01`(52.33 ms → `≤0.50 ms`) 해결 |
@@ -79,7 +96,7 @@
 2. **`npm run qa:fuzz` 즉시 실패 (`exit 1`, 102 ms)**: [`scripts/qa-fuzz.mjs`](../scripts/qa-fuzz.mjs)`L251`이 `drain: unknown wait kind loader`로 0/3 실패하여 `qa:regression`과 `qa:release`를 상시 적색으로 만든다.
 3. **미추적 `tests/rop1-account-input.test.js` 1/6 실패**: `L20`(`pointercancel blocked account control`)에서 실패한다. [`src/ui/gesture-gate.js`](../src/ui/gesture-gate.js)`L160, 244`의 `installHostGestureBoundary`에 `.rop-account` 예외용 `ignore` 술어가 없기 때문이다(`BUG-03`).
 4. **`tests/rop6-coupon.test.js``L264` 미등록 실패 (7/8 통과)**: `fresh menu is empty (J1)`가 `{ tabs: 6, listed: 0 }` vs `{ tabs: 0, listed: 0 }`로 실패하며 [`scripts/lib/rop6-gate/known-red.json`](../scripts/lib/rop6-gate/known-red.json)에도 등록되어 있지 않다.
-5. **팩 1 클라우드 세이브 런타임 미배선 (`BUG-03`)**: [`src/storage/rop1-storage.js`](../src/storage/rop1-storage.js), [`src/ui/account-session.js`](../src/ui/account-session.js), [`src/ui/account.js`](../src/ui/account.js), [`src/ui/account-input.js`](../src/ui/account-input.js)는 `master`의 [`src/entry.js`](../src/entry.js)/[`src/ui/game-select.js`](../src/ui/game-select.js)/[`src/app.js`](../src/app.js)에서 **호출자 0곳** 상태다(서버 [`server/save-api.js`](../server/save-api.js)와 [`public/sw.js`](../public/sw.js) 측은 이미 활성).
+5. **팩 1 클라우드 세이브 런타임 미배선 (`BUG-03`)**: `src/storage/rop1-storage.js` (기준선 당시 경로; Wave 1에서 삭제), `src/ui/account-session.js` (기준선 당시 경로; 현행 트리에 링크 없음), `src/ui/account.js` (기준선 당시 경로; Wave 1에서 삭제), `src/ui/account-input.js` (기준선 당시 경로; 현행 트리에 링크 없음)는 `master`의 [`src/entry.js`](../src/entry.js)/[`src/ui/game-select.js`](../src/ui/game-select.js)/`src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))에서 **호출자 0곳** 상태다(서버 [`server/save-api.js`](../server/save-api.js)와 [`public/sw.js`](../public/sw.js) 측은 이미 활성).
 
 ### 2.3 오래된 문서·코드 불일치 교정 및 2026-11-25 팩 1 컷오프 기준
 
@@ -89,7 +106,7 @@
 | [ROP1_CLOUD_SAVES.md](ROP1_CLOUD_SAVES.md)`L73–75`: `rop1-quicksave-process-render.test.js` `null.pointerDown` 실패 | 실측 **34/34 통과** (`38.5 s`, AST 슬라이싱 때문에 느릴 뿐) | 문서 주석 갱신 + `Phase 0` 메모이제이션 / `Phase 2` 직접 import로 `< 1 s`화 |
 | [`src/game/registry.js`](../src/game/registry.js)`L340–347`: 팩 4 에셋·온라인 프레임 미비 암시 | `public/assets4/` 2,056파일 완비, 온라인 프레임 5종(`buycollection`, `community`, `contact`, `minigamepage`, `redeem`) 구현 완료 | `Phase 0`/`Phase 2`에서 레지스트리 메타데이터·`bootFiles` 실측 갱신 |
 | [EXTRACTED_ASSETS.md](EXTRACTED_ASSETS.md)`L22`: 팩 6 완결성 도구 누락 · `public/assets{,2,3,4}/manifest.json` 구식 `v4` 출처 | `tools/asset-completeness-rop6.mjs` 실존 · 추적 APK는 `v6` | `Phase 1` KB 구축 시 문서·매니페스트 출처 일괄 갱신 |
-| `src/game/rop4/cond.js``L23` `docs/rop4-original-bug-fixes.md` · `docs/MULTI_GAME.md`(21건) · `docs/PORTING_PLAN.md`(4건) | 모두 저장소에 **존재하지 않는 파일** | `Phase 0`/`Phase 4`에서 비봉인 파일 참조 일괄 교정 및 팩 4 대장 실체화 |
+| `src/game/rop4/cond.js` (기준선 당시 경로; 현재 [`src/packs/rop4/core/cond.js`](../src/packs/rop4/core/cond.js))`L23` `docs/rop4-original-bug-fixes.md` · 구 `docs/MULTI_GAME.md`(21건) · 구 `docs/PORTING_PLAN.md`(4건) (모두 기준선 당시 부재한 역사적 참조; 현행 정본은 [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md)) | 기준선 시점에는 모두 저장소에 **존재하지 않는 파일**이었음 (Phase 0–5 당시 기록) | `Phase 0`/`Phase 4`에서 비봉인 파일 참조 일괄 교정 및 팩 4 대장 실체화 |
 
 > **2026-11-25 팩 1 동작 결함 한정 기준 ([rop1-original-bug-fixes.md](rop1-original-bug-fixes.md))**: 팩 1의 승인 항목 400건 중 전체 약 **77~81건**, 특히 R35–38의 **27/37건(73%)**은 띄어쓰기·맞춤법 등 비동작 문구 교정이다. `Phase 0` 마감에서는 **2026-11-25 컷오프**를 엄격 적용하여 비동작 문구 교정 신규 발의를 중단하고, R35–38 및 이전 미종결 29개 셀 가운데 **실동작·렌더·입력·세이브·UX 결함만 종결**하며 기존 승인 문구 교정은 `Phase 2`에서 선언적 텍스트 오버레이 JSON으로 분리한다.
 
@@ -185,7 +202,7 @@ roomofprey/
 
 | 구분 | 구체 대상 | 정책 |
 |---|---|---|
-| **내부 호환 심 (엄격 금지)** | 구 [`src/app.js`](../src/app.js)·[`src/game/vm.js`](../src/game/vm.js) 재내보내기 배럴, `export * from` 패스스루, `src/render/rop6/lzma.js`·`src/game/rop3/minigames/timer.js`·`src/render/rop{2,3}/alpha-domains.js`·`src/render/rop{3,4}/hsb565.js` 별칭 파일, 구 `scripts/qa-maintain.mjs`·`scripts/rop6-gate.mjs` 래퍼, `tests/` 루트 포워더 | **0개 허용**. 호출자를 단일 정본 경로로 원자 전환 후 원본 삭제. |
+| **내부 호환 심 (엄격 금지)** | 구 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))·[`src/game/vm.js`](../src/game/vm.js) 재내보내기 배럴, `export * from` 패스스루, `src/render/rop6/lzma.js`·`src/game/rop3/minigames/timer.js`·`src/render/rop{2,3}/alpha-domains.js`·`src/render/rop{3,4}/hsb565.js` 별칭 파일 (기준선 당시 구 `src/{ui,render,game}/rop*` 경로 — Wave 0–4 컷오버 후 각 팩 `src/packs/ropN/`로 이관; 현행 구조는 [아키텍처](ARCHITECTURE.md) 참조), 구 `scripts/qa-maintain.mjs`·`scripts/rop6-gate.mjs` 래퍼, `tests/` 루트 포워더 | **0개 허용**. 호출자를 단일 정본 경로로 원자 전환 후 원본 삭제. |
 | **진성 외부 계약 (바이트 호환 필수)** | URL 파라미터(`?game=1..6`, `?select`, `?inspect=1`), `localStorage` 키·세이브 인벨로프·ZIP 아카이브 포맷, `/api/session`·`/api/saves` HTTP/D1 계약, `html[data-pack]` 속성(`1,2,4,5,6` 설정 / `3` 생략), [`public/index.html`](../public/index.html)`L6–13` `S24-08` 핀(봉인 해제 전) | **100% 보존**. 외부 데이터 마이그레이션 없이 기존 저장·북마크·배포 호환 유지. |
 
 ### 3.3 코딩·오류·ESLint·타입·Python 표준 규약
@@ -223,22 +240,22 @@ flowchart LR
 1. **깨진 기준 게이트 4건 즉시 복구**
    - **[`scripts/qa-static.mjs`](../scripts/qa-static.mjs) V8 OOM 해소 (`PERF-23`)**: `walkJs()`(`L70–83`)에서 `scratch/`, `public/`, `dist/`, `.venv-audit/`, `.analysis/`, `.cache/`, `node_modules/`를 재귀 전 프루닝하고, `phaseLinkage()`(`L317–358`)에서 단일 `Linter` 인스턴스 재사용 및 파일별 `{ imports, dynImports, exports }` 추출 직후 AST 참조 즉시 해제. `server/**/*.js`를 린트 대상에 편입하고 `--changed`·`--pack N` 플래그 추가.
    - **[`scripts/qa-fuzz.mjs`](../scripts/qa-fuzz.mjs) 복구**: `L251`에 `wait === 'loader'` 정상 처리 분기를 추가(미지의 wait는 계속 fail-closed).
-   - **팩 1 제스처 경계 & 클라우드 세이브 배선 (`BUG-03`, `BUG-04`)**: [`src/ui/gesture-gate.js`](../src/ui/gesture-gate.js)`L160–254` `installHostGestureBoundary`에 `ignore` 술어 추가(`down`/`move`/`up`/`cancel`/`click` 모두 검사) 후 [`src/ui/account-input.js`](../src/ui/account-input.js) `isAccountPanelEvent` 전달(미추적 `tests/rop1-account-input.test.js` 6/6 통과 후 추적 편입). [`src/entry.js`](../src/entry.js)에 `connectRoP1Storage({ mountPanel: true })`, [`src/ui/game-select.js`](../src/ui/game-select.js)에 `createAccountSession`+`mountAccountPanel` 배선 및 [`src/app.js`](../src/app.js) 팩 1 저장 호출을 `getRoP1Storage()`로 단일화. [`src/storage/rop1-storage.js`](../src/storage/rop1-storage.js)`L74–80` 및 `src/storage/cloud-saves.js:504–540`에서 `pagehide`/`hidden` 시 `keepalive: true` + `60 KiB` 배치 상한 적용(64 KiB 초과 시 로컬 저널 보존). *(2026-11-25 유예 메모: 클라우드 세이브 배선(`BUG-03`/`BUG-04` 및 전 팩 클라우드 세이브 일반화)은 별도 후속 트랙으로 분리 유예; Phase 0에서는 [`src/ui/gesture-gate.js`](../src/ui/gesture-gate.js)의 `ignore` 지원만 반영해 기존 테스트 호환을 유지한다.)*
+   - **팩 1 제스처 경계 & 클라우드 세이브 배선 (`BUG-03`, `BUG-04`)**: [`src/ui/gesture-gate.js`](../src/ui/gesture-gate.js)`L160–254` `installHostGestureBoundary`에 `ignore` 술어 추가(`down`/`move`/`up`/`cancel`/`click` 모두 검사) 후 `src/ui/account-input.js` (기준선 당시 경로; 현행 트리에 링크 없음) `isAccountPanelEvent` 전달(미추적 `tests/rop1-account-input.test.js` 6/6 통과 후 추적 편입). [`src/entry.js`](../src/entry.js)에 `connectRoP1Storage({ mountPanel: true })`, [`src/ui/game-select.js`](../src/ui/game-select.js)에 `createAccountSession`+`mountAccountPanel` 배선 및 `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/)) 팩 1 저장 호출을 `getRoP1Storage()`로 단일화. `src/storage/rop1-storage.js` (기준선 당시 경로; Wave 1에서 삭제)`L74–80` 및 `src/storage/cloud-saves.js:504–540`에서 `pagehide`/`hidden` 시 `keepalive: true` + `60 KiB` 배치 상한 적용(64 KiB 초과 시 로컬 저널 보존). *(2026-11-25 유예 메모: 클라우드 세이브 배선(`BUG-03`/`BUG-04` 및 전 팩 클라우드 세이브 일반화)은 별도 후속 트랙으로 분리 유예; Phase 0에서는 [`src/ui/gesture-gate.js`](../src/ui/gesture-gate.js)의 `ignore` 지원만 반영해 기존 테스트 호환을 유지한다.)*
    - **`tests/rop6-coupon.test.js``L264` 해소**: `fresh menu is empty (J1)`의 `{ tabs: 6, listed: 0 }` vs `{ tabs: 0, listed: 0 }` 드리프트 원인 규명 및 수정(제품/테스트 중 정본 일치화, 무등록 red 0건 달성).
 2. **`P0`/`P1` 핵심 런타임·보안·코덱 버그 선행 수정 (`E8`, `Phase 2` 중복 통합 필수 선행 조건 포함)**
-   - **`BUG-01` (`P0`, ZIP 통합 선행 필수)**: `src/game/rop6/savearchive.js:706–780, 914–916, 1015–1025`에 스트리밍 `maxBytes` 유계 인플레이트(`ROP6_ARCHIVE_MAX_MANIFEST`/`FILE`/`TOTAL`) 도입 및 `catch` 경로 `await pump.catch(() => {})` 추가.
-   - **`BUG-02` (`P0`)**: 팩 2–4(`src/ui/rop2/host/saves.js:319`, `src/ui/rop3/saves.js:266`, `src/ui/rop3/offline-service.js:134`, `src/game/rop4/boot.js:2028`)의 비보호 `typeof localStorage` 접근을 안전 storage 프로브(`try/catch` + 메모리 폴백)로 교체.
+   - **`BUG-01` (`P0`, ZIP 통합 선행 필수)**: `src/game/rop6/savearchive.js:706–780, 914–916, 1015–1025` (기준선 당시 구 `src/game/rop*` 경로 — Wave 0–4 컷오버 후 이관)에 스트리밍 `maxBytes` 유계 인플레이트(`ROP6_ARCHIVE_MAX_MANIFEST`/`FILE`/`TOTAL`) 도입 및 `catch` 경로 `await pump.catch(() => {})` 추가.
+   - **`BUG-02` (`P0`)**: 팩 2–4(`src/ui/rop2/host/saves.js:319`, `src/ui/rop3/saves.js:266`, `src/ui/rop3/offline-service.js:134`, `src/game/rop4/boot.js:2028` — 인용 경로는 기준선 당시 구 `src/{ui,game}/rop*` 경로이며 Wave 0–4 컷오버 후 `src/packs/ropN/`로 이관됨)의 비보호 `typeof localStorage` 접근을 안전 storage 프로브(`try/catch` + 메모리 폴백)로 교체.
    - **`BUG-05` (`P1`)**: 팩 2–4 루트 절대 오디오 경로(`/assets{2,3,4}/audio/*.ogg`)를 `resolveAssetSrc(src, siteBase)` 기반으로 수정하고 `scripts/preview-pages.mjs:80–83`에 `--strict-subpath` 강제 추가.
-   - **`BUG-06` (`P1`)**: 팩 3·4 오프라인 서비스(`src/ui/rop3/offline-service.js:82–95,162–168`, `src/ui/rop4/offline-service.js:50,74`) `JSON.parse`/storage `try/catch` 및 랭킹 타이머 `deliver()` 보장.
-   - **`BUG-07` (`P1`)**: 팩 5 `src/game/rop5/save.js:607–627,638` 다중 키 저장 전 사전 스냅샷·`QuotaExceededError` 시 원자 롤백 및 `readRoP5Save` 보호.
-   - **`BUG-08` (`P1`) & `BUG-25` (`P3`, LZMA 통합 선행 필수)**: `src/game/rop5/lzma.js:150–296`에 unknown-size EOS `0xFFFFFFFF` 정상 종료와 매치 복사 전 `unpackSize`/`maxOut` 272 B 오버런 차단 추가; `src/render/rop5/lzma.js:220`의 `litState`에 누락된 `prevByte` 복원.
+   - **`BUG-06` (`P1`)**: 팩 3·4 오프라인 서비스(`src/ui/rop3/offline-service.js:82–95,162–168`, `src/ui/rop4/offline-service.js:50,74` — 기준선 당시 구 `src/ui/rop*` 경로, Wave 0–4 컷오버 후 이관) `JSON.parse`/storage `try/catch` 및 랭킹 타이머 `deliver()` 보장.
+   - **`BUG-07` (`P1`)**: 팩 5 `src/game/rop5/save.js:607–627,638` (기준선 당시 구 `src/game/rop*` 경로, Wave 0–4 컷오버 후 이관) 다중 키 저장 전 사전 스냅샷·`QuotaExceededError` 시 원자 롤백 및 `readRoP5Save` 보호.
+   - **`BUG-08` (`P1`) & `BUG-25` (`P3`, LZMA 통합 선행 필수)**: `src/game/rop5/lzma.js:150–296` (기준선 당시 구 `src/{game,render}/rop*` 경로, Wave 0–4 컷오버 후 이관)에 unknown-size EOS `0xFFFFFFFF` 정상 종료와 매치 복사 전 `unpackSize`/`maxOut` 272 B 오버런 차단 추가; `src/render/rop5/lzma.js:220`의 `litState`에 누락된 `prevByte` 복원.
    - **`BUG-09`–`BUG-13` (`P1`, 팩 6 런타임 안정화)**: `decode-client.js:157` `terminate()` 시 `readyTimer` 해제+대기 프로미스 즉시 reject & `decode-core.js:72` `errorOf()` 안전화(`BUG-09`); `ui/rop6/transfer.js:465–556` 재진입 뮤텍스·`rop6DcPickFile` `window.focus` 폴백·`clipboardWrite` 실제 `await` 반환(`BUG-10`); `asset-transport.js:132–144` 미드스트림 백오프+페치 타임아웃+`rop6Rb.net` 보고(`BUG-11`); `app.js:55897` 외부 부트 `catch`에 `rop6DpLoadingStop()` 추가(`BUG-12`); `audiohost.js:105–169` 동기 `play()` 가드·`AbortError` 루프 차단·`install()` 멱등성(`BUG-13`).
 3. **팩 1 잔여 동작 결함 마감 (2026-11-25 컷오프 적용)**
    - [rop1-cleanroom-audit.md](rop1-cleanroom-audit.md) 미종결 `29`개 셀(R35–38 `22` + 이전 `7`)을 동작 결함 vs. 비동작 문구 교정(R35–38 `27/37`)으로 전수 분류·동결하고, 잔여 실동작·렌더·입력·세이브 결함만 마감하여 팩 1 클린룸 보드를 종결 상태로 전환한다.
 4. **무위험 저장소 위생 정리 (`E15`, `E17`, `E18`)**
    - **[`.gitattributes`](../.gitattributes) `113 → 50` 규칙 정리**: 죽은 `docs/` 규칙 `56`줄 + `L73`/`L75` 중복 `7`줄 삭제 (`git check-attr` 전후 `31,885`개 보호 파일 0 변화 검증).
-   - **Tier-A Wave 1 진성 데드코드 삭제 (`~665` LOC)**: 미호출 6개 모듈 중 비스탬프 `src/render/rop3/hftext.js` 포함, 죽은 export 25개·지역함수 35개·죽은 import 134개·죽은 변수 45개·CSS `.linklike` 1개·불필요 catch/return/루프 제거(비스탬프 한정; 스탬프 ~122 L는 `Phase 2` 동시 처리).
-   - **비게임 클러터 `21`개 파일(`101,974 B` / `2,403 L`) 정리**: `scripts/lib/rop6-gate/baseline-landing-aa66f6b3.json`, `scripts/rop4-stage-sprite-defs-extra.mjs`, `tests/fixtures/rop1-menu-options-faithful/words.json`, `tests/headless/native-inputs.mjs`, `tools/extract/rop4/staged/resources-rop4/ui-data.js`, `tools/extract/rop2/tools/` 실험 스크립트 11개, `tools/extract/rop3/tools/widthsolve3_free.py`, 미등록 `rop1-*-cpu-audit.mjs` 3개, 빈 대장 [rop1-original-bug-candidates.md](rop1-original-bug-candidates.md)(4개 문서 링크 선행 갱신 후). 비봉인 파일의 깨진 삭제 문서 참조(`docs/MULTI_GAME.md` 21건, `docs/PORTING_PLAN.md` 4건 등) 교정.
+   - **Tier-A Wave 1 진성 데드코드 삭제 (`~665` LOC)**: 미호출 6개 모듈 중 비스탬프 `src/render/rop3/hftext.js` (기준선 당시 구 `src/render/rop*` 경로, Wave 0–4 컷오버 후 이관) 포함, 죽은 export 25개·지역함수 35개·죽은 import 134개·죽은 변수 45개·CSS `.linklike` 1개·불필요 catch/return/루프 제거(비스탬프 한정; 스탬프 ~122 L는 `Phase 2` 동시 처리).
+   - **비게임 클러터 `21`개 파일(`101,974 B` / `2,403 L`) 정리**: `scripts/lib/rop6-gate/baseline-landing-aa66f6b3.json`, `scripts/rop4-stage-sprite-defs-extra.mjs`, `tests/fixtures/rop1-menu-options-faithful/words.json`, `tests/headless/native-inputs.mjs`, `tools/extract/rop4/staged/resources-rop4/ui-data.js`, `tools/extract/rop2/tools/` 실험 스크립트 11개, `tools/extract/rop3/tools/widthsolve3_free.py`, 미등록 `rop1-*-cpu-audit.mjs` 3개, 빈 대장 [rop1-original-bug-candidates.md](rop1-original-bug-candidates.md)(4개 문서 링크 선행 갱신 후). 비봉인 파일의 깨진 삭제 문서 참조(구 `docs/MULTI_GAME.md` 21건, 구 `docs/PORTING_PLAN.md` 4건 등 — 기준선 당시 역사적 참조; 현행 정본은 [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md)) 교정.
    - **선행 테스트 수정 후 `public/assets6.next/`(`1.07 GiB`) 및 `.analysis/` 누수 정리**: **`tests/rop6-stage.test.js``L306–325, 468–469`를 `fs.mkdtempSync()`로 선행 수정**한 뒤 미추적 `public/assets6.next/`와 빈 `public/assets6/images/` 삭제(`public/assets6/audio/`의 587개 잘린 MP3는 절대 삭제 금지!). `tests/rop5-asset-completeness.test.js:200–202`를 `os.tmpdir()`로 이관하고 누수된 27개 `.analysis/rop5-completeness-*` 디렉터리 삭제. [`.gitignore`](../.gitignore)에 `.cache/` 추가.
    - **테스트 AST 병목 즉시 14.1× 가속**: `tests/helpers/host-input-source.js:21–46`에 쿼리별 `Map` 메모이제이션과 파일별 지연 파싱을 적용해 `rop1-s06-popup-repeat.test.js` 등 199개 테스트의 중복 38.6 ms/walk 비용을 0.01 ms로 절감.
 
@@ -320,7 +337,7 @@ flowchart LR
 
 **Phase 2 검증 명령어 및 Exit Gate**:
 - 명령: `npm run qa:static && npm run qa:regression && git grep -E "export \* from" -- src/ && npm run build`.
-- **Exit Gate**: ① [`src/app.js`](../src/app.js)·[`src/game/vm.js`](../src/game/vm.js) 파일 부재(영구 삭제), ② `src/` Tarjan SCC `0`, 계층 역전 `0`, 타팩 import `30 → 0`, `export *` 심 `0`, ③ `DUP-01..22` 누계 `≥ 9,787` 순 LOC 절감 & `FF-01..11` 100% 보존, ④ 팩 1–6 각각 동적 `import()` 단독 부팅 및 전 팩 클라우드/오프라인 세이브 동작 확인, ⑤ `BUG-01..25` 25/25 전수 해결 및 회귀 테스트 통과.
+- **Exit Gate**: ① `src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))·[`src/game/vm.js`](../src/game/vm.js) 파일 부재(영구 삭제), ② `src/` Tarjan SCC `0`, 계층 역전 `0`, 타팩 import `30 → 0`, `export *` 심 `0`, ③ `DUP-01..22` 누계 `≥ 9,787` 순 LOC 절감 & `FF-01..11` 100% 보존, ④ 팩 1–6 각각 동적 `import()` 단독 부팅 및 전 팩 클라우드/오프라인 세이브 동작 확인, ⑤ `BUG-01..25` 25/25 전수 해결 및 회귀 테스트 통과.
 
 ---
 
@@ -369,7 +386,7 @@ flowchart LR
    - `ROP3_PACK.hud` 정식 기술 및 헤드리스 35+케이스 완주 검증.
 3. **Pack 4 (`검은방 4`) 포팅 마감**
    - `Phase 1`에 구축한 팩 4 자산 완결성 검증(`tools/apk-kb/verify.mjs --pack 4`) 통과 + 미스테이징 `sprites.json` 정식 스테이징.
-   - 68개 Unicorn ARM32 하네스를 `tools/diff-harness/` 팩 4 어댑터로 통합 실행해 공식 `docs/rop4-cleanroom-audit.md` 및 `docs/rop4-original-bug-fixes.md`(`src/game/rop4/cond.js``L23` `ROP4-B01` 포함) 수립.
+   - 68개 Unicorn ARM32 하네스를 `tools/diff-harness/` 팩 4 어댑터로 통합 실행해 공식 `docs/rop4-cleanroom-audit.md` 및 `docs/rop4-original-bug-fixes.md`(`src/game/rop4/cond.js` (기준선 당시 경로; 현재 [`src/packs/rop4/core/cond.js`](../src/packs/rop4/core/cond.js))`L23` `ROP4-B01` 포함) 수립.
    - `op34` fail-closed 대기·v6 터치 투영·`titleflow.js` 구식 메타데이터 마감, Bucket B(`109`개 라이브 프레임 자산) 중 미연결 온라인/컬렉션 UI 완전 배선, 40개 엔딩·배틀/QTE/미니게임 6계열 전수 검증.
 4. **Pack 5 (`회색도시`) 포팅 마감**
    - **~11 MB 다챕터 저장 쿼터 초과 해소**: `StoragePort` 하위 IndexedDB 영속 백엔드(또는 무손실 청크 압축+IndexedDB)로 5 MB `localStorage` 한도를 구조적으로 제거(기존 소규모 키 외부 호환 마이그레이션 포함).
@@ -451,7 +468,7 @@ flowchart LR
 | 목표 ID | 목표 영역 | 근거 트랙 (로컬 증거 파일) | 주 실행 Phase | 핵심 산출물·정량 기준 |
 |---|---|---|---|---|
 | **기준선** | 전 6팩 완료도·갭·클라우드 세이브 실측 | `E1` (`.analysis/port-plan/evidence/E1-all-packs-baseline.md`) | `Phase 0`, `Phase 4` | 6팩 갭 해소, 팩 1 2026-11-25 컷오프, 클라우드 세이브 배선 |
-| **`G1`** | 호스트 모놀리스([`src/app.js`](../src/app.js)) 해체 | `E2` (`.analysis/port-plan/evidence/E2-host-vm-and-patch-layer.md`) | `Phase 2` | `Pack 5→6→4→3→2→1` 추출 후 `src/app.js` 영구 삭제 (심 0) |
+| **`G1`** | 호스트 모놀리스(`src/app.js` (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/))) 해체 | `E2` (`.analysis/port-plan/evidence/E2-host-vm-and-patch-layer.md`) | `Phase 2` | `Pack 5→6→4→3→2→1` 추출 후 `src/app.js` 영구 삭제 (심 0) |
 | **`G2`** | 공용 VM 분리 및 `vm-stamp.json` 비오염 | `E2` (`.analysis/port-plan/evidence/E2-host-vm-and-patch-layer.md`) | `Phase 2` | `createEventVmCore()` 직접 조합, 56고유파일 스탬프 1회 갱신 |
 | **`G3`** | 네이티브 코어 vs. 패치·오버레이 분리 | `E2` (`.analysis/port-plan/evidence/E2-host-vm-and-patch-layer.md`) | `Phase 2` | `ROP1-B` ~7,000+ L 선언적 오버레이 + `strict-original`/`patched` |
 | **`G4`** | 자동 ARM32/Thumb-2 차등 감사 하네스 | `E3` (`.analysis/port-plan/evidence/E3-diff-audit-and-test-tiers.md`) | `Phase 1`, `Phase 4` | `tools/diff-harness/` (`< 0.5 s` 스냅샷, 4채널, 자동 축소기) |
@@ -488,7 +505,7 @@ flowchart LR
 
 ## 8. 실행 완료 현황 (Phase 0–5)
 
-아래 기록은 `master @ 27416be15` 기준선에서 **Phase 0부터 Phase 5까지 실제 구현·독립 검증된 결과**, 커밋 이력, 실측 지표, 계획 대비 정직한 범위 조정 및 불변 가드레일 보존 결과를 요약한다.
+아래 기록은 `master @ 27416be15` 기준선에서 **Phase 0부터 Phase 5까지 실제 구현·독립 검증된 결과**, 커밋 이력, 실측 지표, 계획 대비 정직한 범위 조정 및 불변 가드레일 보존 결과를 요약한다. (Phase 0–5 시대 기록 — 이후 Architecture Rewrite Wave 0–4에서 `src/app.js`가 폐지·삭제되는 등 일부 결과가 §9로 대체되었으며, 대체 지점은 각 항목에 명시한다.)
 
 ### 8.1 Phase별 커밋 및 검증 결과
 
@@ -508,7 +525,7 @@ flowchart LR
 
 | 항목 | 기준선 (`27416be15`) | Phase 5 완료 실측 |
 |---|---|---|
-| **호스트·VM 분리** | `src/app.js` `56,819 L` (6팩 혼재), `src/game/vm.js` `7,375 L` (구체 상속) | `src/app.js` `22,689 L`·`src/game/vm.js` `3,553 L` (**팩 1 전용 정본**), 팩 2~6 자립 `src/packs/rop2..6/`, 순환 `0`, 타팩 import `0`, `export *` 심 `0` |
+| **호스트·VM 분리** | `src/app.js` `56,819 L` (6팩 혼재), `src/game/vm.js` `7,375 L` (구체 상속) | (Phase 5 당시) `src/app.js` `22,689 L`·`src/game/vm.js` `3,553 L` (**팩 1 전용 정본** — Wave 4에서 `src/app.js` 폐지·삭제, §9 참조), 팩 2~6 자립 `src/packs/rop2..6/`, 순환 `0`, 타팩 import `0`, `export *` 심 `0` |
 | **정적 빌드 (`npm run build`)** | `41.41 s`, `dist/src/` 중복(`18.8 MB`), `$ROP_ESBUILD` 비번들 폴백 | **`11.86 s`** (`3.49×` 가속), `esbuild@0.28.2` 단일 번들(`dist/b/` 28파일, 6개 독립 팩 청크), `dist/src/` `0`, `dist/pack-manifest.v2.json` |
 | **`< 1 GiB` 6팩 프로파일** | `1.55 GiB` (`SITE_LIMIT` 초과) | `--packs=1,2,3,4,5,6 --audio=core`: **`1,041.28 MB`** (`96.98%` of `1 GiB`, `+32.46 MB` 여유, 원본 삭제 `0`) |
 | **테스트 스위트** | 추적 JS `2,286`파일(루트 산재), Python 루트 `14`파일 | 추적 JS **`279`파일**(`-87.8%`, `tests/unit/` `221` + 봉인 `56` + 정본 루트 `2`), `24,073` 런타임 TAP 테스트(`140,277` 정적 AST 어서션), Python `6` 봉인 + `8` `tests/python/`, `qa-gate --list` `0` 미분류 |
@@ -517,7 +534,7 @@ flowchart LR
 
 ### 8.3 계획 대비 정직한 범위 조정 및 보존 불변식
 
-1. **`src/app.js` / `src/game/vm.js` 팩 1 전용 정본 보존 및 추적 JS 테스트 `279`파일**:
+1. **`src/app.js` / `src/game/vm.js` 팩 1 전용 정본 보존 및 추적 JS 테스트 `279`파일** (Phase 0–5 당시 결정 — `src/app.js` 팩 1 전용 정본 보존은 Wave 4 (`d47a9d04c`)에서 폐지·삭제되어 [`src/packs/rop1/host/`](../src/packs/rop1/host/) 19개 모듈로 대체됨; §9 참조):
    - 초기 로드맵(§1.3·§4 Phase 2 Wave 6)은 `src/app.js`·`src/game/vm.js` 삭제와 JS 테스트 `269`파일을 상정했으나, `.gitattributes` `-text`로 바이트 봉인된 Pack 1 감사 테스트(`14`개 `app.js` + `10`개 `vm.js` 직접 참조)와 봉인 `tools/rop-audit/rop1-required-inputs.mjs`의 루트 테스트 경로 핀(`tests/minigames-view.test.js`, `tests/native-network-menu.test.js`)을 봉인 해제 없이 존중하기 위해 `src/app.js`·`src/game/vm.js`를 **팩 1 전용 정본 호스트**(팩 2~6 코드·심 `0`건)로 보존하고 정본 루트 테스트 2파일을 유지했다.
 2. **클라우드 세이브 엔트리·UI 배선 의도적 유예**:
    - 2026-11-25 사용자 지시에 따라 `src/storage/{rop1-storage,cloud-saves,rop1-worker-ready}.js`, `src/ui/{account,account-session,account-input}.js`, `server/*`는 독립 모듈·로컬 SQLite API로 보존·검증하되 `src/entry.js`/`src/app.js` 런타임 배선은 후속 트랙으로 분리 유예했다([ROP1_CLOUD_SAVES.md](ROP1_CLOUD_SAVES.md)).
@@ -527,3 +544,39 @@ flowchart LR
    - 자동화된 Domain A/B/C 검증 통과는 실물 Android/iOS 단말의 OpenGL 1px 표시, 물리 터치, 하드웨어 스피커 PCM 파형 실측을 대체하지 않으며 별도 수동 검증 영역으로 유지한다.
 5. **절대 가드레일 보존 확인**:
    - `.gitattributes` `-text` 바이트 봉인 파일 수정 **`0`건**, `public/assets*/manifest.json` 및 `public/index.html:6–13` `S24-08` 핀 무수정, `tests/fixtures/rop{2,3}-routes/ending-*.json` `50/50` `0`-byte diff, `11`개 False-Friend(`FF-01..11`) 보존, [CUT_CONTENT_CATALOG.md](CUT_CONTENT_CATALOG.md) 전 6팩 **43건 잘린 컨텐츠 영구 보존**(`public/assets6/audio/` 미참조 MP3 587곡 포함 `12,982`곡 삭제 `0`건).
+
+---
+
+## 9. Architecture Rewrite Wave 0–4 Completion Summary
+
+> **기준점**: `wave-4-done` `d47a9d04c` (HEAD) · 직전 시대 구분점: Phase 0–5 Modernization `1da5b575f` · 범위: `git log --oneline fd787ac3e..HEAD` (Wave 0 `59e3ddf2b` ~ Wave 4 `d47a9d04c`). §1–§8의 Phase 0–5 계획·실행 기록은 역사 기록으로 보존하고, 현행 완료 판정은 본 §9를 따른다. 현행 구조·검증 절차의 정본은 [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) 참조.
+
+### 9.1 Wave별 완료 커밋과 산출물
+
+| Wave | 커밋 | 완료 산출물 |
+|---|---|---|
+| **Wave 0** | `59e3ddf2b` (`wave-0-done`) | Unified `PatchPolicy`, `ROP1-B*` 403-entry catalog ([`rop1-b-catalog.json`](rewrite/rop1-b-catalog.json)), hardened QA gates, legacy-v1 pruning |
+| **Wave 1** | `24a9f09b5` | Shared `src/runtime/` kernel + CSS design tokens + Pack 4/5 cutover + RW-4 test migrations |
+| **Wave 2** | `5e610c143`, `d2d12a3bb`, `f5fd683b5` | `src/platform/ui-stack/`, `FormTree`/`TreePainter` in Packs 5–6, 0 layer inversions in Pack 6, modular host stack in Pack 6 |
+| **Wave 3** | `f62421b90`, `e13c95ddf`, `d0e90bdc6` | Eliminated all 49 Pack 2–3 layer inversions (`49 → 0`); Pack 2 cutover (`15` host lanes), Pack 3 cutover (`16` host lanes) |
+| **Wave 3.5** | `cd6af6eb3` | Gated all **88** non-`app.js` `ROP1-B*` behavioral patches under `PatchPolicy` (`ungated_non_app_js` 88/88) |
+| **Wave 4** | `d47a9d04c` (`wave-4-done`) | Extracted and gated all remaining **126** `app.js` `ROP1-B*` sites into [`src/packs/rop1/descriptor.js`](../src/packs/rop1/descriptor.js) + [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) + 19 [`src/packs/rop1/host/*.js`](../src/packs/rop1/host/) lanes; **deleted `src/app.js`**; moved `src/resources/vfs.js` → [`scripts/lib/vfs.js`](../scripts/lib/vfs.js); eliminated remaining layer inversions & unreachable modules; Pack 2 + Pack 6 browser parity |
+
+`ROP1-B*` 게이팅의 최종 검증 근거는 [ROP1-B 복원 계획](rewrite/rop1-b-restoration-plan.md)과 [`rop1-wave4-policy-gating.test.js`](../tests/unit/rop1/rop1-wave4-policy-gating.test.js) (403/403 catalog integrity + 126/126 `ungated_app_js` host quoting + `src/app.js` 부재 단언)이다.
+
+### 9.2 최종 실측 지표 (Wave 4 완료 시점)
+
+| 항목 | 실측 |
+|---|---|
+| **`src/` 규모** | **`675` files / `432,551` lines** (`scripts/arch-baseline.json`: `srcFiles: 675`) |
+| **아키텍처 베이스라인** | `layerInversions: 0`, `unreachableSrc: 0` (`packCoreFiles: 168`, `reachableModules: 741`) — [`scripts/arch-baseline.json`](../scripts/arch-baseline.json) |
+| **모듈러 호스트 레인** | **`78` modular host lanes across 6 packs** — Pack 1 `19` (`src/packs/rop1/host/*.js`) · Pack 2 `15` · Pack 3 `16` · Pack 4 `9` · Pack 5 `5` · Pack 6 `14` |
+| **`ROP1-B*` 카탈로그** | `403` entries (`already_gated_overlay_or_vm` `189` + `ungated_non_app_js` `88`→Wave 3.5 완료 + `ungated_app_js` `126`→Wave 4 Option A 완료); hardware-constrained `29` IDs는 Wave 0 스냅샷 그대로 보존 |
+| **테스트·게이트 지표** | **`322` JS** (`321` `.test.js` + `1` `.test.mjs`) / **`14` Python** (`tests/python/` `8` + 봉인 루트 `6`) / **`181` headless** (`tests/headless/*.mjs` `181`) |
+| **삭제·이동** | `src/app.js` 삭제 (Wave 4에서 폐지 → 현재 [`src/packs/rop1/host/`](../src/packs/rop1/host/)); `src/resources/vfs.js` → `scripts/lib/vfs.js` 이동 |
+
+### 9.3 시대 구분 메모
+
+- **Phase 0–5 Modernization (up to `1da5b575f`)**가 남긴 것: 6-pack separation foundation, `createEventVmCore()` 조합 코어, `esbuild` single bundle, `pack-manifest.v2.json`, T0–T4 `qa-gate.mjs`. §8.3의 "팩 1 전용 정본 보존" 결정은 이 시대의 기록이며, Wave 4에서 `src/app.js` 삭제·19개 호스트 모듈 추출로 대체되었다.
+- **Architecture Rewrite Waves 0–4 (`wave-0-done` `59e3ddf2b` → `wave-4-done` `d47a9d04c`)**가 남긴 것: 통합 `PatchPolicy` 아래 전 `ROP1-B*` (Wave 3.5 `88` + Wave 4 `126`) 게이팅 완료, 6팩 전수 모듈러 호스트 컷오버 (`78` lanes), 계층 역전·도달 불가 모듈 `0` (`scripts/arch-baseline.json`), Pack 2 + Pack 6 browser parity.
+- 본 문의 역사적 인용 경로(기준선 당시 구 `src/{ui,render,game}/rop*`, 구 `docs/MULTI_GAME.md` / `docs/PORTING_PLAN.md` 등)는 각 인용 지점에서 역사 라벨로 구분하며, 현행 live 구조 주장으로 읽지 않는다. 현행 구조는 [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md)를 정본으로 한다.

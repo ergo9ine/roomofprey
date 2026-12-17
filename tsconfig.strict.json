@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "types/ambient.d.ts",
+    "scripts/lib/qa-static-arch.mjs",
+    "src/platform/contracts/patch-policy.js",
+    "src/platform/ui-stack/form-stack.js",
+    "src/platform/ui-stack/prefetch-gate.js",
+    "src/platform/ui-stack/text-layout.js",
+    "src/packs/rop5/core/field-state.js",
+    "src/packs/rop5/core/sprite-anim.js",
+    "src/packs/rop5/ui/form-tree.js",
+    "src/packs/rop5/render/tree-painter.js",
+    "src/packs/rop6/ui/form-tree.js",
+    "src/packs/rop6/render/tree-painter.js",
+    "src/packs/rop6/host/state.js",
+    "src/packs/rop1/descriptor.js",
+    "src/packs/rop2/host/state.js",
+    "src/packs/rop3/host/state.js",
+    "src/runtime/ports.js",
+    "src/runtime/shell.js",
+    "src/runtime/lifecycle.js",
+    "src/runtime/browser-ports.js",
+    "src/runtime/runtime.js",
+    "tests/helpers/runtime-mock-ports.js"
+  ]
+}

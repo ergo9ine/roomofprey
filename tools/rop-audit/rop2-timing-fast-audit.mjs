@@ -8,7 +8,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 
@@ -134,20 +133,23 @@ function nativeRow(state, wire) {
   return { state: s, draws };
 }
 
-export function extractTimingHost(source) {
-  const wanted = new Set(['rop2MiniStep', 'rop2GameSlice', 'paintRoP2MiniFrame']), found = new Map();
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-      if (found.has(node.id.name)) throw new Error(`Duplicate host function ${node.id.name}`);
-      found.set(node.id.name, source.slice(...node.range));
-    }
-    for (const child of Object.values(node)) {
-      if (Array.isArray(child)) { for (const item of child) if (item?.type) visit(item); }
-      else if (child?.type) visit(child);
-    }
-  };
-  visit(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+export function extractTimingHost(source, extraSources = []) {
+  const texts = Array.isArray(source) ? source : [source, ...extraSources];
+  const wanted = new Set(['rop2MiniStep', 'runRop2GameSlice', 'paintRop2MiniFrame']), found = new Map();
+  for (const text of texts) {
+    const visit = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
+        if (found.has(node.id.name)) throw new Error(`Duplicate host function ${node.id.name}`);
+        found.set(node.id.name, text.slice(...node.range));
+      }
+      for (const child of Object.values(node)) {
+        if (Array.isArray(child)) { for (const item of child) if (item?.type) visit(item); }
+        else if (child?.type) visit(child);
+      }
+    };
+    visit(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
   for (const name of wanted) if (!found.has(name)) throw new Error(`Missing host seam ${name}`);
   return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([name, code]) => [name, sha(code.replace(/\r\n/g, '\n'))])) };
 }
@@ -183,45 +185,83 @@ function recordingContext() {
   };
 }
 
-function hostHarness(host, rules, painter, art, slot, value, latch) {
-  const noop = () => {}, surface = { tick: noop, stepFrame: noop }, ctx = recordingContext();
+function hostHarness(host, rules, painter, art, slot, value, latch, modules) {
+  void host;
+  const noop = () => {}, surface = { tick: noop, stepFrame: noop, status: () => ({ mounted: false }) }, ctx = recordingContext();
   const canvas = { width: 240, height: 400, dataset: {} };
-  const keyLatch = latch.createRoP2KeyLatch();
   let plan;
-  const bindings = {
-    rop2Mini: { state: rules.createMiniGame(slot, { rng: () => value, nowMs: 0 }), clockMs: 0, sfxSent: false, art, env: {} },
-    canvas, renderer: { ctx }, stepMiniGame: rules.stepMiniGame, ROP2_MG_POPUP: rules.POPUP,
-    // The real frame input stage (src/ui/rop2/keylatch.js): a key only
-    // latches (MiniGame_KeyPressed @0x640d4); the next rop2GameSlice frame's
-    // KeyProc (@0x67f98, via MiniGame_Process @0x68604) consumes it BEFORE
-    // that frame's renderer (MiniGame_Render @0x68620).
-    rop2KeyLatch: keyLatch, rop2MiniGameProcessFrame: latch.rop2MiniGameProcessFrame,
-    applyPointer: rules.applyPointer, miniKeyProcClearsLatch: rules.miniKeyProcClearsLatch,
-    rop2EventTouchFrameHead: noop, rop2QmClosedTapFrameHead: noop, rop2VmFn: () => noop,
-    rop2: { session: { snapshot: () => ({ wait: 'minigame' }) } }, rop2GameStarted: true, rop2WorldNav: { view: {} },
-    rop2Menu: { isOpen: () => false }, rop2Qm: { open: false }, rop2OptOverlay: false,
-    rop2Session: { minigameAdvanceClock: noop },
-    getRoP2FrameSliceMs: () => 50,
-    rop2FirstDrawPending: false,
-    rop2Host: { audio: { handle: noop }, title: surface, select: surface, acquisition: surface, gameover: surface, credits: surface },
-    rop2CollectionHub: surface, publishRoP2MiniState: noop, resolveRoP2Minigame: noop,
-    drainRoP2Audio: noop, syncRoP2SurfaceTransitions: noop, rop2FinishWorldDispatchJournal: noop, rop2WorldSaveAdvance: noop, rop2WorldSaveStep: 0, rop2CollectionSaveAdvance: noop, rop2ConsumeMenuHandoff: noop,
-    describeRoP2MinigameDraw: (...args) => { plan = painter.describeRoP2MinigameDraw(...args); return plan; },
-    validateRoP2MinigameArt: painter.validateRoP2MinigameArt, paintRoP2Minigame: painter.paintRoP2Minigame,
+  let clock = 0;
+  const c = {
+    canvas,
+    gate: { isCurrent: () => true },
+    token: 1,
+    state: modules.hostState.createRop2HostState(),
   };
-  const actual = vm.runInNewContext(`${host.source}\n({ key: rop2MiniStep, tick: rop2GameSlice, paint: paintRoP2MiniFrame, state: () => rop2Mini.state })`, bindings);
-  actual.key(-5); // seeded start: the intro card closed (no frame rendered yet)
-  return { ...actual,
+  c.state.session.gameStarted = true;
+  c.rop2 = {
+    session: { snapshot: () => ({ wait: 'minigame' }), minigameAdvanceClock: noop },
+    content: null,
+    appHidden: false,
+    menuLoading: null,
+  };
+  c.state.session.sessionObj = { minigameAdvanceClock: noop };
+  c.state.session.host = {
+    audio: { handle: noop },
+    title: surface, select: surface, acquisition: surface, gameover: surface, credits: surface,
+  };
+  c.state.session.collectionHub = surface;
+  c.state.world.nav = { view: {} };
+  c.state.menu.active = { isOpen: () => false };
+  c.state.qm.active = null;
+  // The real frame input stage (src/ui/rop2/keylatch.js): a key only
+  // latches (MiniGame_KeyPressed @0x640d4); the next rop2GameSlice frame's
+  // KeyProc (@0x67f98, via MiniGame_Process @0x68604) consumes it BEFORE
+  // that frame's renderer (MiniGame_Render @0x68620).
+  const keyLatch = latch.createRoP2KeyLatch();
+  c.state.input.keyLatch = keyLatch;
+  c.rop2EventTouchFrameHead = noop;
+  c.rop2QmClosedTapFrameHead = noop;
+  c.rop2VmFn = () => noop;
+  c.rop2PublishWaitState = noop;
+  c.rop2ConsumeMenuHandoff = noop;
+  c.rop2WorldSaveAdvance = noop;
+  c.rop2CollectionSaveAdvance = noop;
+  c.rop2FinishWorldDispatchJournal = noop;
+  c.syncRoP2SurfaceTransitions = noop;
+  c.drainRop2Audio = noop;
+  c.renderer = { ctx };
+  c.describeRoP2MinigameDraw = (...args) => { plan = painter.describeRoP2MinigameDraw(...args); return plan; };
+  c.validateRoP2MinigameArt = painter.validateRoP2MinigameArt;
+  c.paintRoP2Minigame = painter.paintRoP2Minigame;
+  c.nowMs = () => clock;
+  c.state.mini.active = {
+    state: rules.createMiniGame(slot, { rng: () => value, nowMs: 0 }),
+    clockMs: 0, sfxSent: false, art, env: {}, firstRenderDone: false, slices: 0,
+  };
+  modules.minigames.createRop2MinigamesHost(c);
+  modules.frameLoop.createRop2FrameLoopHost(c);
+  c.rop2MiniStep(-5); // seeded start: the intro card closed (no frame rendered yet)
+  const flushPending = () => {
+    const mini = c.state.mini.active;
+    const pending = mini?.renderPending;
+    if (!pending) return;
+    mini.renderPending = null;
+    c.rop2MiniStep({ ...pending, draw: noop });
+  };
+  return {
     /** The keydown path's latch (the extracted app listener calls the same
      *  rop2MiniGameKeyPressed); returns whether the key latched. */
     press(key) { return latch.rop2MiniGameKeyPressed(keyLatch, key); },
+    tick() { clock += 50; c.rop2GameSlice(50); flushPending(); },
     paint() {
-    ctx.calls.length = 0;
-    actual.paint();
-    assert.equal(canvas.dataset.rop2MiniError, undefined);
-    assert.equal(canvas.dataset.rop2MiniArt, 'painted');
-    return { plan, calls: [...ctx.calls] };
-  } };
+      ctx.calls.length = 0;
+      c.paintRop2MiniFrame();
+      assert.equal(canvas.dataset.rop2MiniError, undefined);
+      assert.equal(canvas.dataset.rop2MiniArt, 'painted');
+      return { plan, calls: [...ctx.calls] };
+    },
+    state: () => c.state.mini.active.state,
+  };
 }
 
 export async function runTimingAudit(root, { measureSource = true } = {}) {
@@ -237,10 +277,18 @@ export async function runTimingAudit(root, { measureSource = true } = {}) {
   assert.ok(raw, 'Timing wire record exists');
   const bytes = Buffer.from(raw.payloadHex, 'hex'), wire = readReviewedTimingSprite(bytes);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
-  const [rules, painter, sprite, latch] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js')]);
+  const [rules, painter, sprite, latch, stateHost, minigamesHost, frameLoopHost] = await Promise.all([
+    load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'),
+    load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js'),
+    load('src/packs/rop2/host/state.js'), load('src/packs/rop2/host/minigames.js'), load('src/packs/rop2/host/frame-loop.js'),
+  ]);
   const parsed = sprite.parseSpriteRecord(bytes, SPRITE);
   const art = makeArt(JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8')), parsed);
-  const host = extractTimingHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
+  const host = extractTimingHost([
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8'),
+    readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8'),
+  ]);
+  const modules = { hostState: stateHost, minigames: minigamesHost, frameLoop: frameLoopHost };
   const checks = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
@@ -275,7 +323,7 @@ export async function runTimingAudit(root, { measureSource = true } = {}) {
   const looping = check('host-current-glyph-loop', 'Two real slots x12 initial glyphs x33 controlled 50ms frames (rop2GameSlice = Process+Render, then the paint of what that Render drew); compare only first current glyph cell, not native cadence or mismatched row layout');
   const hostTraces = [];
   for (const slot of [4, 8]) for (let value = 0; value < 12; value += 1) {
-    const live = hostHarness(host, rules, painter, art, slot, value, latch);
+    const live = hostHarness(host, rules, painter, art, slot, value, latch, modules);
     let originalFrame = 0;
     const trace = [];
     for (let step = 0; step <= 32; step += 1) {
@@ -313,7 +361,7 @@ export async function runTimingAudit(root, { measureSource = true } = {}) {
   const staggered = check('staggered-first-two-keys', 'Same seeded variant: latch key -> frame (KeyProc then Render) -> paint, twice, then three key-free frames; first two positions only; no round rollover or wall-clock claim');
   const staggeredTraces = [];
   for (const slot of [4, 8]) {
-    const live = hostHarness(host, rules, painter, art, slot, 0, latch);
+    const live = hostHarness(host, rules, painter, art, slot, 0, latch, modules);
     const portStart = live.state();
     let original = { ...portStart, command: [...portStart.command], flags: [...portStart.flags], frames: portStart.command.map(() => 0) };
     const trace = [];

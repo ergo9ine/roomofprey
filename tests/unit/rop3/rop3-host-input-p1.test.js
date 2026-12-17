@@ -1,7 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-host-input-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
@@ -13,7 +13,8 @@ import { ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, r
 import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { createRoP3HudAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
-import { exprSource, fnSource, hostContext, invoke, listenerSource, loadFunctions } from '../../helpers/host-input-source.js';
+import { ROP3_QM_NATIVE_KEY, rop3SkipEntryAllows } from '../../../src/packs/rop3/host/state.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import { createLivePump, installBootGameMenuPainter } from '../../helpers/rop3-s06-live-pump.js';
 import assert from 'node:assert/strict';
@@ -21,8 +22,57 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+/* ---------------------- real host context fixtures ------------------------ */
+
+/** Build a headless Pack-3 host context with the REAL installed stack. */
+function rop3TestHost(overrides = {}) {
+  const { cOverrides = {}, ...rest } = overrides;
+  const { c } = createRop3HostContext({
+    ...rest,
+    cOverrides: {
+      isEditableKeyTarget: () => false,
+      publishRoP3VmState: () => {},
+      ...cOverrides,
+    },
+  });
+  return c;
+}
+
+function keyEvent(key) {
+  return {
+    key,
+    target: null,
+    defaultPrevented: false,
+    preventDefault() { this.defaultPrevented = true; },
+    stopPropagation() { this.propagationStopped = true; },
+  };
+}
+
+function withPerformanceNow(now, fn) {
+  const original = performance.now;
+  performance.now = () => now;
+  try { return fn(); } finally { performance.now = original; }
+}
+
+/**
+ * The real app HUD seam (`sessionObj.hudKey`) over the real pack-3 VM: the
+ * production HUD setter (keyboard latch or band coordinate) with its
+ * `world3Hooks.keyArm` at the frame's KeyProc. Caller-provided world3 hooks
+ * (`hudTouch`, `keyArm`, `now`) survive the session-bridge install.
+ */
+function buildRealHudHarness(s) {
+  const hooksBefore = s.world3Hooks ?? {};
+  const c = rop3TestHost({ rop3: { session: s }, canvas: { dataset: {} } });
+  s.world3Hooks = { ...s.world3Hooks, ...hooksBefore };
+  c.state.session.gameStarted = true;
+  c.state.world.nav = { mapId: s.mapId };
+  return {
+    context: c,
+    hudKey: (k, point) => c.state.session.sessionObj.hudKey(k, point),
+  };
+}
 
 // --- tests/rop3-s05-input-parity.test.js ---
 await __suiteDescribe("rop3-s05-input-parity", async () => {
@@ -30,8 +80,8 @@ await __suiteDescribe("rop3-s05-input-parity", async () => {
  *
  *  Every case drives the production owner named by the finding:
  *   - the real pack-3 VM (setters, frame process, map load, dialogue box),
- *   - the real host keydown listener / room-key leg / HUD seam extracted from
- *     src/app.js by tests/helpers/host-input-source.js (no logic copies).
+ *   - the real host keydown listener / room-key leg / HUD seam installed by
+ *     the modular Pack-3 host stack (no logic copies).
  *
  *  Native addresses are re-derived from scratch/apk during the audit; the
  *  committed test cites the routines only.
@@ -43,7 +93,6 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 const A3 = path.join(ROOT, 'public', 'assets3');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const LAYOUTS = loadTouchLayouts(readJson(path.join(A3, 'shell-records.json')));
@@ -95,178 +144,109 @@ function idleScene(id) {
   return s;
 }
 
-/* --------------------------- host source helpers -------------------------- */
+/* --------------------------- host input fixtures -------------------------- */
 
-/** Extract one method of the rop3Session object literal by brace matching. */
-function rop3MethodSource(name) {
-  const marker = `      ${name}(`;
-  const start = APP.indexOf(marker);
-  assert.ok(start >= 0, `app.js rop3Session.${name} found`);
-  let depth = 0;
-  let i = APP.indexOf('{', start);
-  for (; i < APP.length; i += 1) {
-    if (APP[i] === '{') depth += 1;
-    else if (APP[i] === '}') {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-  }
-  assert.ok(depth === 0, `app.js rop3Session.${name} braces close`);
-  return APP.slice(start, i + 1);
-}
-
-function optionalRop3MethodSource(name) {
-  try { return rop3MethodSource(name); } catch { return null; }
-}
-
-function installRop3SessionMethods(context, methods) {
-  context.rop3Session = {};
-  for (const [name, source] of Object.entries(methods)) {
-    vm.runInContext(`rop3Session.${name} = (${`({ ${source} }).${name}`});`, context);
-  }
-  return context.rop3Session;
-}
-
-/** A raw-key listener harness with the real app keydown closure. */
+/** The real installed keydown owner over a stub VM snapshot/host adapter set. */
 function keyHarness(snap, extra = {}) {
   const calls = [];
-  const state = { acked: extra.popupAcked === true };
+  const ack = { acked: extra.popupAcked === true };
   const session = {
     wait: snap.wait ?? null,
+    mapId: snap.mapId ?? 1,
     funcQueue: snap.queue ?? [],
+    world3: W3.createRoP3World(),
+    game: {},
     snapshot: () => ({ error: null, ...snap }),
     releaseCloseUp() { calls.push('releaseCloseUp'); },
     dismissPopup() { calls.push('dismissPopup'); return { error: null, ...snap }; },
     setSkipEvent(v) { calls.push(['setSkipEvent', v]); },
     world3KeyDown(key, now) { calls.push(['world3KeyDown', key, now]); return true; },
     _world3KeyProc() { calls.push('keyProc'); return true; },
-    popupAckedThisFrame: () => state.acked,
+    popupAckedThisFrame: () => ack.acked,
     select: extra.select ?? null,
   };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
+  const c = rop3TestHost({
     rop3: { session },
-    rop3Shell: { menu: extra.menu ?? null, leaf: extra.leaf ?? null },
-    rop3Mini: null,
-    rop3Host: {
-      audio: { noteGesture() {} },
+    hostAdapters: {
+      audio: { noteGesture() {}, handle() {}, poll() {} },
       menu: { status: () => ({ popup: false }), handleKey: (k) => { calls.push(['menuKey', k]); return 'menu'; } },
-      saves: { quickSavePopup: false, handleKey: () => null },
-      gameover: { handleKey: (k) => { calls.push(['gameoverKey', k]); return 'gameover'; } },
-      credits: { handleKey: (k) => { calls.push(['creditsKey', k]); return 'credits'; } },
-      front: {}, title: {},
+      saves: { quickSavePopup: false, quickSaveState: 1, status: () => ({ quickSaveState: 1 }), handleKey: () => null },
+      gameover: { handleKey: (k) => { calls.push(['gameoverKey', k]); return 'gameover'; }, status: () => ({ freed: false }), tick() {}, paint() {} },
+      credits: { handleKey: (k) => { calls.push(['creditsKey', k]); return 'credits'; }, status: () => ({ freed: false }), tick() {}, paint() {} },
+      title: { handleKey: () => 'none' },
     },
-    rop3Session: { hudKey: (k) => { calls.push(['hudKey', k]); }, hudKeyArm: (k) => { calls.push(['hudKeyArm', k]); } },
-    rop3RoomKeyGateOpen: () => extra.gateOpen !== false,
-    rop3RoomIdleKeySync: () => { calls.push('roomIdleKey'); return 'room'; },
-    rop3RepaintAfterTap: async () => {},
-    publishRoP3VmState() { calls.push('publish'); },
-    rop3SkipTaps: 0,
-    rop3DialoguePaging: {},
-    ensureRoP3GameOverMount() {}, ensureRoP3CreditsMount() {},
-    requestRoP3QuickSave: (effect) => { calls.push(['quickSave', effect]); },
-    rop3QuickSaveAliasRefusal: () => null,
-    isEditableKeyTarget: () => false,
-    performance: { now: () => 1000 },
     canvas: { dataset: {} },
+    cOverrides: {
+      publishRoP3VmState() { calls.push('publish'); },
+      rop3RepaintAfterTap: async () => {},
+      ensureRoP3GameOverMount() {}, ensureRoP3CreditsMount() {},
+      rop3RoomKeyGateOpen: () => extra.gateOpen !== false,
+      rop3RoomIdleKeySync: () => { calls.push('roomIdleKey'); return 'room'; },
+    },
   });
-  loadFunctions(context, ['rop3SkipEntryAllows']);
-  loadFunctions(context, ['rop3WaitKeySync']);
-  const source = listenerSource('keydown', 'rop3Host.audio.noteGesture');
-  const key = (k) => {
-    const event = { key: k, target: {}, preventDefault() {}, stopPropagation() {} };
-    vm.runInContext(`(${source})`, context)(event);
+  c.state.session.gameStarted = true;
+  c.state.shell.shell.menu = extra.menu ?? null;
+  c.state.shell.shell.leaf = extra.leaf ?? null;
+  const key = (k) => withPerformanceNow(1000, () => {
+    const event = keyEvent(k);
+    c.handleRoP3Keydown(event);
     return event;
-  };
-  return { calls, key, session, context, isAcked: () => state.acked, setAcked: (v) => { state.acked = v; } };
+  });
+  return { calls, key, session, context: c, isAcked: () => ack.acked, setAcked: (v) => { ack.acked = v; } };
 }
 
 function roomKeyContext({ gateOpen = true, latchAccepted = true, keyProc = true } = {}) {
   const calls = [];
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3WorldNav: { mapId: 0, cursor: { edgeDir: 100, eventId: -999, mot: 0 } },
-    rop3: {
-      session: {
-        mapId: 0,
-        wait: null,
-        funcQueue: [],
-        game: { titleBannerStep: -1 },
-        world3KeyDown: (key, now) => { calls.push(['keyDown', key, now]); return latchAccepted; },
-        ...(keyProc ? { _world3KeyProc: () => { calls.push('keyProc'); return true; } } : {}),
-        world3: {},
-      },
-    },
-    rop3Session: { hudKey: (k) => { calls.push(['hudKey', k]); }, hudKeyArm: (k) => { calls.push(['hudKeyArm', k]); } },
-    rop3RoomKeyGateOpen: () => gateOpen,
-    rop3WorldCameraState: () => 0,
-    rop3PublishIdleNav: () => {},
-    rop3ResetWorldNav: () => {},
-    rop3PublishWorldGate: () => {},
-    ROP3W: { rop3WorldView: () => ({ cursor: { edgeDir: 100, eventId: -999 } }) },
-    ROP3_EDGE_NONE: 100,
-    performance: { now: () => 1000 },
+  const session = {
+    mapId: 0,
+    wait: null,
+    funcQueue: [],
+    game: { titleBannerStep: -1 },
+    world3: W3.createRoP3World(),
+    world3KeyDown(key, now) { calls.push(['keyDown', key, now]); return latchAccepted; },
+    ...(keyProc ? { _world3KeyProc: () => { calls.push('keyProc'); return true; } } : {}),
+    snapshot: () => ({ error: null, wait: null, mapId: 0 }),
+  };
+  const c = rop3TestHost({
+    rop3: { session },
+    rop3WallNow: () => 1000,
     canvas: { dataset: {} },
+    cOverrides: { rop3RoomKeyGateOpen: () => gateOpen },
   });
-  loadFunctions(context, ['rop3RoomIdleKeySync']);
-  return { calls, run: (mapped) => vm.runInContext('rop3RoomIdleKeySync', context)(mapped), context };
+  c.state.session.gameStarted = true;
+  c.state.world.nav = { mapId: 0 };
+  return { calls, run: (mapped) => c.rop3RoomIdleKeySync(mapped), context: c };
 }
 
 function hudHarness({ gateOpen = true, latchAccepted = true } = {}) {
   const calls = [];
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
-    rop3: {
-      session: {
-        wait: null,
-        funcQueue: [],
-        world3KeyDown: (key, now) => { calls.push(['keyDown', key, now]); return latchAccepted; },
-        _world3KeyProc: () => { calls.push('keyProc'); return true; },
-      },
-    },
-    rop3RoomKeyGateOpen: () => gateOpen,
-    rop3OpenLeaf: (...a) => { calls.push(['openLeaf', ...a]); return 'leaf'; },
-    rop3CloseLeaf: (...a) => { calls.push(['closeLeaf', ...a]); },
-    rop3NotebookKeyNative: (...a) => { calls.push(['notebook', ...a]); },
-    rop3SituationKey: () => 'off',
-    rop3IdleCursorReset: () => { calls.push('cursorReset'); return 'reset'; },
-    rop3OpenGameMenu: () => { calls.push('openMenu'); },
-    rop3FadeCloseGameMenu: () => { calls.push('closeMenu'); },
-    rop3CloseGameMenu: () => { calls.push('closeGameMenu'); },
-    rop3QmKeyNative: (...a) => { calls.push(['qmKey', ...a]); },
-    rop3MenuEntryAllows: () => true,
-    rop3Host: { menu: { status: () => null }, saves: {} },
-    performance: { now: () => 1000 },
+  const session = {
+    mapId: 0,
+    wait: null,
+    funcQueue: [],
+    world3: W3.createRoP3World(),
+    game: {},
+    world3KeyDown(key, now) { calls.push(['keyDown', key, now]); return latchAccepted; },
+    _world3KeyProc: () => { calls.push('keyProc'); return true; },
+    snapshot: () => ({ error: null, wait: null }),
+  };
+  const c = rop3TestHost({
+    rop3: { session },
     canvas: { dataset: {} },
+    cOverrides: { rop3RoomKeyGateOpen: () => gateOpen },
   });
-  const methods = { hudKey: rop3MethodSource('hudKey') };
-  const arm = optionalRop3MethodSource('hudKeyArm');
-  if (arm) methods.hudKeyArm = arm;
-  installRop3SessionMethods(context, methods);
-  return { calls, context, hudKey: (k) => vm.runInContext('rop3Session.hudKey', context)(k) };
+  c.state.session.gameStarted = true;
+  c.state.world.nav = { mapId: 0 };
+  return {
+    calls,
+    context: c,
+    hudKey: (k) => withPerformanceNow(1000, () => c.state.session.sessionObj.hudKey(k)),
+  };
 }
 
-/** The real app `hudKey` method over the real pack-3 VM: the production HUD
- *  setter (keyboard latch or band coordinate) without the adapter shell. */
+/** The real app `hudKey` seam over the real pack-3 VM. */
 function realHudHarness(s) {
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
-    rop3: { session: s },
-    rop3Session: { hudKeyArm: () => null },
-    rop3RoomKeyGateOpen: () => true,
-    rop3WorldNav: { mapId: s.mapId },
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    performance: { now: () => 1000 },
-    canvas: { dataset: {} },
-  });
-  installRop3SessionMethods(context, { hudKey: rop3MethodSource('hudKey') });
-  return {
-    context,
-    hudKey: (k, point) => vm.runInContext('rop3Session.hudKey', context)(k, point),
-  };
+  return buildRealHudHarness(s);
 }
 
 /** The live decoded td/T_D_IG bank through the VM's GameFrame_checkTouchPoint
@@ -326,18 +306,12 @@ test('S05-04: # and the skip softkey arm fast-forward on skippable non-dialogue 
   const h = keyHarness({ wait: 'title', mapId: 1, skipping: false });
   h.key('#');
   assert.deepEqual(h.calls, [['setSkipEvent', true], 'publish'], 'EventMgr_KeyPressed @0x49740-@0x49778 stores the skip byte');
-  const titleAllowed = vm.runInNewContext('rop3SkipEntryAllows', loadSkipPredicateContext());
+  const titleAllowed = rop3SkipEntryAllows;
   assert.equal(titleAllowed({ wait: 'title', skipping: false, error: null }), true,
     'EventMgr_checkTouchPoint @0x498f4 asks the skip softkey for every non-select event');
   assert.equal(titleAllowed({ wait: 'popup', skipping: false, error: null }), false);
   assert.equal(titleAllowed({ wait: 'select', skipping: false, error: null }), false);
 });
-
-function loadSkipPredicateContext() {
-  const context = vm.createContext({});
-  loadFunctions(context, ['rop3SkipEntryAllows']);
-  return context;
-}
 
 test('S05-05: Cursor_initValue reads cash slot 0 and draws the alert cursor', () => {
   const map = { id: 0, imageId: 0, doors: [], conditions: { count: 0, chunks: [] }, functions: { count: 0, chunks: [] }, strings: { count: 0, entries: [] } };
@@ -819,7 +793,6 @@ after(() => setActiveRoP3PatchPolicy(null));
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 const A3 = path.join(ROOT, 'public', 'assets3');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const LAYOUTS = loadTouchLayouts(readJson(path.join(A3, 'shell-records.json')));
@@ -868,48 +841,8 @@ function idleScene(id) {
   return s;
 }
 
-function rop3MethodSource(name) {
-  const marker = `      ${name}(`;
-  const start = APP.indexOf(marker);
-  assert.ok(start >= 0, `app.js rop3Session.${name} found`);
-  let depth = 0;
-  let i = APP.indexOf('{', start);
-  for (; i < APP.length; i += 1) {
-    if (APP[i] === '{') depth += 1;
-    else if (APP[i] === '}') {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-  }
-  assert.ok(depth === 0, `app.js rop3Session.${name} braces close`);
-  return APP.slice(start, i + 1);
-}
-
-function installRop3SessionMethods(context, methods) {
-  const code = `Object.assign(rop3Session, {
-    ${Object.entries(methods).map(([name, src]) => `${src}`).join(',\n')}
-  });`;
-  vm.runInContext(code, context);
-}
-
 function realHudHarness(s) {
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
-    rop3: { session: s },
-    rop3Session: { hudKeyArm: () => null },
-    rop3RoomKeyGateOpen: () => true,
-    rop3WorldNav: { mapId: s.mapId },
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    performance: { now: () => 1000 },
-    canvas: { dataset: {} },
-  });
-  installRop3SessionMethods(context, { hudKey: rop3MethodSource('hudKey') });
-  return {
-    context,
-    hudKey: (k, point) => vm.runInContext('rop3Session.hudKey', context)(k, point),
-  };
+  return buildRealHudHarness(s);
 }
 
 function installHudTouch(s) {
@@ -977,21 +910,15 @@ test('S05-03: alternating digit 4 and ArrowLeft within 199 ms preserves distinct
   // so each accepted frame takes moveX(-6) @0x36f98 without double-click motion.
   const s = idleScene(1);
   let wallTime = 1000;
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     rop3: { session: s },
-    rop3WorldNav: { mapId: s.mapId },
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    ROP3W: W3,
-    ROP3_EDGE_NONE: 100,
     canvas: { dataset: {} },
     rop3WallNow: () => wallTime,
-    performance: { now: () => wallTime },
   });
-  loadFunctions(context, ['rop3RoomIdleKeySync']);
-  const roomKeySync = (mapped, rawKey) => vm.runInContext('rop3RoomIdleKeySync', context)(mapped, rawKey);
+  context.state.session.gameStarted = true;
+  context.state.world.nav = { mapId: s.mapId };
+  const roomKeySync = (mapped, rawKey) => context.rop3RoomIdleKeySync(mapped, rawKey);
 
   const initialX = W3.rop3WorldView(s.world3).cursor.x;
   // 1) Press digit '4' at t = 1000
@@ -1013,21 +940,15 @@ test('S05-03: repeating the same direction key within 199 ms triggers double-cli
   // Control: equal codes within <= 199 ms trigger double click (moveX(-40) @0x36dd0).
   const s = idleScene(1);
   let wallTime = 1000;
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     rop3: { session: s },
-    rop3WorldNav: { mapId: s.mapId },
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    ROP3W: W3,
-    ROP3_EDGE_NONE: 100,
     canvas: { dataset: {} },
     rop3WallNow: () => wallTime,
-    performance: { now: () => wallTime },
   });
-  loadFunctions(context, ['rop3RoomIdleKeySync']);
-  const roomKeySync = (mapped, rawKey) => vm.runInContext('rop3RoomIdleKeySync', context)(mapped, rawKey);
+  context.state.session.gameStarted = true;
+  context.state.world.nav = { mapId: s.mapId };
+  const roomKeySync = (mapped, rawKey) => context.rop3RoomIdleKeySync(mapped, rawKey);
 
   const initialX = W3.rop3WorldView(s.world3).cursor.x;
   roomKeySync('left', 'ArrowLeft');
@@ -1082,22 +1003,20 @@ test('S05-06: QuickMenu failure notice dismisses on 0, 7, 9, *, #', () => {
   for (const [keyStr, nativeCode] of Object.entries(expectedCodes)) {
     const qm = { state: 6, menuCur: 2, sel: 0, items: [0], count: 1 };
     const qmKeyCalls = [];
-    const context = hostContext(3, {
-      rop3GameStarted: true,
-      rop3Shell: { menu: null, leaf: { kind: 'item', qm } },
+    const context = rop3TestHost({
+      rop3: { session: { wait: null, funcQueue: [], snapshot: () => ({ error: null, wait: null }) } },
       canvas: { dataset: {} },
-      rop3QmKeyNative: (code, via) => {
-        qmKeyCalls.push([code, via]);
-        // QuickMenu_KeyPressed @0x89a4c: state 6 dismisses to state 0 on any key
-        qm.state = 0;
-        return 'notice:dismiss';
-      },
-      rop3Session: {},
     });
-    vm.runInContext(`const ROP3_QM_NATIVE_KEY = (${exprSource('ROP3_QM_NATIVE_KEY')});`, context);
-    installRop3SessionMethods(context, { menuKey: rop3MethodSource('menuKey') });
+    context.state.session.gameStarted = true;
+    context.state.shell.shell.leaf = { kind: 'item', qm };
+    context.rop3QmKeyNative = (code, via) => {
+      qmKeyCalls.push([code, via]);
+      // QuickMenu_KeyPressed @0x89a4c: state 6 dismisses to state 0 on any key
+      qm.state = 0;
+      return 'notice:dismiss';
+    };
 
-    const verdict = vm.runInContext(`rop3Session.menuKey('${keyStr}')`, context);
+    const verdict = context.state.session.sessionObj.menuKey(keyStr);
     assert.notEqual(verdict, 'none', `menuKey('${keyStr}') must not return 'none'`);
     assert.deepEqual(qmKeyCalls, [[nativeCode, `key:${keyStr}`]], `menuKey('${keyStr}') maps to native code 0x${nativeCode.toString(16)}`);
     assert.equal(qm.state, 0, `key '${keyStr}' dismisses QuickMenu notice state 6 to state 0`);
@@ -1109,31 +1028,31 @@ test('S05-06: keydown listener forwards 0, 7, 9, *, # to rop3Host.menu when bag 
   const session = {
     snapshot: () => ({ wait: null, mapId: 1, skipping: false, error: null }),
     setSkipEvent: () => {},
+    funcQueue: [],
+    world3: W3.createRoP3World(),
+    game: {},
   };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
+  const context = rop3TestHost({
     rop3: { session },
-    rop3Shell: { menu: null, leaf: { kind: 'item', qm: { state: 6 } } },
-    rop3Mini: null,
-    rop3QmKeyNative: (code) => { if (code === 0x30) handledKeys.push('0'); },
-    rop3Host: {
-      audio: { noteGesture() {} },
+    hostAdapters: {
+      audio: { noteGesture() {}, handle() {}, poll() {} },
       menu: { status: () => ({ popup: false }), handleKey: (k) => { handledKeys.push(k); return 'menu'; } },
-      saves: { quickSavePopup: false, handleKey: () => null },
-      gameover: { handleKey: () => 'gameover' },
-      credits: { handleKey: () => 'credits' },
+      saves: { quickSavePopup: false, quickSaveState: 1, status: () => ({ quickSaveState: 1 }), handleKey: () => null },
+      gameover: { handleKey: () => 'gameover', status: () => ({ freed: false }) },
+      credits: { handleKey: () => 'credits', status: () => ({ freed: false }) },
+      title: { handleKey: () => 'none' },
     },
-    rop3Session: { hudKey: () => {} },
-    isEditableKeyTarget: () => false,
     canvas: { dataset: {} },
-    performance: { now: () => 1000 },
   });
-  loadFunctions(context, ['rop3SkipEntryAllows']);
-  const source = listenerSource('keydown', 'rop3Host.audio.noteGesture');
-  const fireKey = (k) => {
-    const event = { key: k, target: {}, preventDefault() {}, stopPropagation() {} };
-    vm.runInContext(`(${source})`, context)(event);
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.leaf = { kind: 'item', qm: { state: 6 } };
+  // The leaf-level QuickMenu key owner (its state machine is exercised by the
+  // S11 suites); this case pins the keydown listener's forwarding.
+  context.rop3QmKeyNative = (code, via) => {
+    if (code === 0x30) handledKeys.push('0');
+    return `qm:${via}`;
   };
+  const fireKey = (k) => context.handleRoP3Keydown(keyEvent(k));
 
   for (const k of ['0', '7', '9', '*', '#']) {
     fireKey(k);
@@ -1200,29 +1119,23 @@ test('S05-08: QuickMenu collapses two DOWN taps before render into one state tra
   // transitioning state 1 -> state 0 (Main command row), NOT confirming into state 2.
   const qm = { state: 1, menuCur: 1, sel: 0, items: [54, 0], count: 2, loop: 0 };
   const leaf = { kind: 'item', qm, qmSnapshot: { ...qm } };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf },
-    canvas: { dataset: {} },
-    rop3QmBusy: false,
-    rop3QmPendingTap: null,
-    rop3QuickMenuPendingTap: null,
-    rop3Content: { textBanks: {} },
+  const context = rop3TestHost({
     rop3: {
-      session: { mainFrameProcess: () => 1, wait: null },
+      session: { mainFrameProcess: () => 1, mainFrameReset: () => {}, wait: null },
       paintQuickMenu: async () => ({ calls: [] }),
     },
-    rop3Session: {},
-    rop3LeafTap: () => {
-      // State 1 -> DOWN selects command row (state 0). State 0 -> second DOWN enters merge (state 2).
-      if (qm.state === 1) qm.state = 0;
-      else if (qm.state === 0) qm.state = 2;
-    },
+    canvas: { dataset: {} },
   });
-  loadFunctions(context, ['rop3DeferQmTap', 'rop3QuickMenuSlice']);
-  installRop3SessionMethods(context, { menuTap: rop3MethodSource('menuTap') });
-  const menuTap = (x, y) => vm.runInContext('rop3Session.menuTap', context)(x, y);
-  const qmSlice = () => vm.runInContext('rop3QuickMenuSlice()', context);
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.leaf = leaf;
+  context.state.art.content = { textBanks: {} };
+  context.rop3LeafTap = () => {
+    // State 1 -> DOWN selects command row (state 0). State 0 -> second DOWN enters merge (state 2).
+    if (qm.state === 1) qm.state = 0;
+    else if (qm.state === 0) qm.state = 2;
+  };
+  const menuTap = (x, y) => context.rop3DeferQmTap(x, y);
+  const qmSlice = () => context.rop3QuickMenuSlice();
 
   // Two DOWN taps at (120, 60) before render
   menuTap(120, 60);
@@ -1267,29 +1180,25 @@ test('S05-08: tap during moving GameMenu sheet is retained until paper settles',
   let leafTapCount = 0;
   const menu = { paper: { paperMot: 9 }, snapshot: {}, ui: { changeGmUiFrm: () => [] } }; // paperMot 9 is moving
   const leaf = { kind: 'sys', touchGen: 0 };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu, leaf },
-    canvas: { dataset: {} },
-    rop3LeafBankAct: () => ({ act: 15000 }),
-    rop3LeafTap: () => {
-      leafTapCount += 1;
-      return menu.paper.paperMot === 0x0d ? 'acted' : 'paper-moving';
-    },
-    rop3GameMenuTap: () => 'acted',
-    isMovingPaperMot: (m) => m !== 0x0d,
-    rop3GameMenuBusy: false,
-    rop3Host: { saves: { quickSavePopup: null } },
-    rop3ShellText: () => '',
-    rop3Session: { menuTap: null },
+  const context = rop3TestHost({
     rop3: {
+      session: { mainFrameProcess: () => 1, mainFrameReset: () => {}, wait: null },
       paintGameMenuFrame: async () => ({ events: [], state: 3, paperMot: menu.paper.paperMot }),
     },
+    canvas: { dataset: {} },
   });
-  loadFunctions(context, ['rop3DeferShellTap', 'rop3GameMenuSlice']);
-  installRop3SessionMethods(context, { menuTap: rop3MethodSource('menuTap') });
-  const menuTap = (x, y) => vm.runInContext('rop3Session.menuTap', context)(x, y);
-  const gmSlice = () => vm.runInContext('rop3GameMenuSlice()', context);
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.menu = menu;
+  context.state.shell.shell.leaf = leaf;
+  context.rop3LeafBankAct = () => ({ act: 15000 });
+  context.rop3LeafTap = () => {
+    leafTapCount += 1;
+    return menu.paper.paperMot === 0x0d ? 'acted' : 'paper-moving';
+  };
+  context.rop3GameMenuTap = () => 'acted';
+  context.rop3ShellText = () => '';
+  const menuTap = (x, y) => context.state.session.sessionObj.menuTap(x, y);
+  const gmSlice = () => context.rop3GameMenuSlice();
 
   // Tap while paper is moving (paperMot = 9)
   const verdict = menuTap(100, 200);
@@ -1313,30 +1222,26 @@ test('S05-V01: resume drops room keys until the first resumed frame runs (DEX gu
   // Native rule: classes.dex resumeGuestForActivity @0x3d224 sets guestResumeRequested while leaving
   // guestPaused true until resumeGuestOnGlThreadIfNeeded @0x3d254 clears it on the first onDrawFrame.
   // During that window lambda$queueKey$2 @0x3cea8 rejects every room key.
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3AppHidden: false,
-    rop3ResumePending: false,
-    rop3PumpWallLastMs: 0,
-    rop3PumpPerfLastMs: 0,
-    rop3PumpLastTs: 0,
-    rop3FramePeriodMs: 50,
-    rop3WallNow: () => 1000,
-    rop3MonotonicNow: () => 1000,
-    rop3PlaytimeSlice: () => {},
-    isEditableKeyTarget: () => false,
-    keyActionFor: () => null,
-    rop3Shell: { menu: null, leaf: null },
+  const context = rop3TestHost({
     rop3: { session: { snapshot: () => ({ wait: null }), _hostPumpDeadline: 0 } },
     canvas: { dataset: {} },
-    requestAnimationFrame: () => {},
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} },
+    nowMs: () => 1000,
+    perfNowMs: () => 1000,
+    rop3WallNow: () => 1000,
+    rop3MonotonicNow: () => 1000,
   });
-  loadFunctions(context, ['rop3OnAppHide', 'rop3OnAppShow', 'rop3Pump']);
+  context.state.session.gameStarted = true;
 
-  const isLive = () => vm.runInContext('rop3InputLive()', context);
-  const onHide = () => vm.runInContext('rop3OnAppHide()', context);
-  const onShow = () => vm.runInContext('rop3OnAppShow()', context);
-  const pump = (ts) => vm.runInContext('rop3Pump', context)(ts);
+  const isLive = () => context.rop3InputLive();
+  const onHide = () => context.rop3OnAppHide();
+  const onShow = () => context.rop3OnAppShow();
+  const pump = (ts) => {
+    // Keep the pump out of the game slice: this case only observes the
+    // input-live latch the pump frame head clears.
+    context.rop3.session._hostPumpDeadline = 5000;
+    return context.rop3Pump(ts);
+  };
 
   // 1) Running normally: input is live
   assert.equal(isLive(), true, 'input is live initially');
@@ -1400,20 +1305,10 @@ test('S06-09: manual save completed notice allows DOWN then OK to activate Help 
   let menuKeyCall = null;
   let savesKeyCall = null;
   const leaf = { kind: 'sys', cursor: 1, subLeaf: null };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    gate: { isCurrent: () => true },
-    token: 7,
-    isEditableKeyTarget: () => false,
-    rop3InputLive: () => true,
-    rop3Shell: { menu: {}, leaf },
-    rop3: {
-      session: {
-        snapshot: () => ({}),
-      },
-    },
-    rop3Host: {
-      audio: { noteGesture() {}, handle() {} },
+  const context = rop3TestHost({
+    rop3: { session: { snapshot: () => ({}) } },
+    hostAdapters: {
+      audio: { noteGesture() {}, handle() {}, poll() {} },
       saves: {
         quickSavePopup: { deferred: false },
         status: () => ({ quickSaveState: 0 }),
@@ -1434,12 +1329,14 @@ test('S06-09: manual save completed notice allows DOWN then OK to activate Help 
         },
       },
     },
+    canvas: { dataset: {} },
   });
-
-  const listener = listenerSource('keydown', 'manualSys');
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.menu = {};
+  context.state.shell.shell.leaf = leaf;
 
   // Send DOWN: moves cursor from 1 to 2
-  invoke(context, listener, { key: 'ArrowDown', preventDefault() {}, stopPropagation() {} });
+  context.handleRoP3Keydown(keyEvent('ArrowDown'));
   assert.equal(menuKeyCall, 'down');
   assert.equal(leaf.cursor, 2, 'cursor moved to Help row (2)');
   assert.equal(savesKeyCall, null, 'saves.handleKey not called for DOWN');
@@ -1447,7 +1344,7 @@ test('S06-09: manual save completed notice allows DOWN then OK to activate Help 
   // Send OK: should activate Help (row 2), not be intercepted by saves.handleKey
   menuKeyCall = null;
   savesKeyCall = null;
-  invoke(context, listener, { key: 'Enter', preventDefault() {}, stopPropagation() {} });
+  context.handleRoP3Keydown(keyEvent('Enter'));
 
   assert.equal(savesKeyCall, null, 'SysMenu_KeyPressed @0x59600 tails SysMenu_select without _iSaveStep interception for row 2');
   assert.equal(menuKeyCall, 'OK', 'menu.handleKey receives OK for current row');
@@ -1458,20 +1355,10 @@ test('S06-09: manual save completed notice with cursor on row 1 closes the save 
   let menuKeyCall = null;
   let savesKeyCall = null;
   const leaf = { kind: 'sys', cursor: 1, subLeaf: null };
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    gate: { isCurrent: () => true },
-    token: 7,
-    isEditableKeyTarget: () => false,
-    rop3InputLive: () => true,
-    rop3Shell: { menu: {}, leaf },
-    rop3: {
-      session: {
-        snapshot: () => ({}),
-      },
-    },
-    rop3Host: {
-      audio: { noteGesture() {}, handle() {} },
+  const context = rop3TestHost({
+    rop3: { session: { snapshot: () => ({}) } },
+    hostAdapters: {
+      audio: { noteGesture() {}, handle() {}, poll() {} },
       saves: {
         quickSavePopup: { deferred: false },
         status: () => ({ quickSaveState: 0 }),
@@ -1490,12 +1377,14 @@ test('S06-09: manual save completed notice with cursor on row 1 closes the save 
         },
       },
     },
+    canvas: { dataset: {} },
   });
-
-  const listener = listenerSource('keydown', 'manualSys');
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.menu = {};
+  context.state.shell.shell.leaf = leaf;
 
   // Direct OK on row 1 reaches SysMenu_select through the live menu handler
-  invoke(context, listener, { key: 'Enter', preventDefault() {}, stopPropagation() {} });
+  context.handleRoP3Keydown(keyEvent('Enter'));
   assert.equal(menuKeyCall, 'OK', 'SysMenu_KeyPressed @0x59768 dispatches OK to SysMenu_select(curSel)');
   assert.equal(savesKeyCall, 'OK', 'SysMenu_select row 1 closes the save notice');
   assert.equal(context.canvas.dataset.rop3SoftkeyTap, 'key:OK:menu:sys:save:close');
@@ -1515,6 +1404,10 @@ await __suiteDescribe("rop3-s06-timeline-deferred-key", async () => {
  *  - ORIGINAL-BUG P3-S06-R2-10: native TimeLine_KeyPressed latches left/right/tab/CLR and executes them only in KeyProc; KeyReleased clears the latch to -9999, discarding short physical presses
  */
 
+// Native ARM32 parity suite: exercise strict-original behavior (bypassing Phase 4 patched defaults).
+setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY);
+before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
+after(() => setActiveRoP3PatchPolicy(null));
 
 function setup(quick = false) {
   const s = new RoP3GameSession({
@@ -1522,26 +1415,18 @@ function setup(quick = false) {
   });
   s.mapId = 0;
   const tl = NB.nbTimeLineOpen({ quick, charCurIdx: 0, timeCurIdx: 3 });
-  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl } };
+  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl }, paper: { paperMot: 0x0d } };
   let closed = false;
   let tabSwitched = false;
-  const context = hostContext(3, {
-    performance,
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     canvas: { dataset: {} },
-    rop3Shell: { leaf },
     rop3: { session: s },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    rop3NbPublish: () => {},
-    rop3CloseLeaf: () => { closed = true; },
-    rop3LeafLeftRight: () => { tabSwitched = true; },
+    rop3WallNow: () => 1000,
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
+  context.state.shell.shell.leaf = leaf;
+  context.rop3CloseLeaf = () => { closed = true; };
+  context.rop3LeafLeftRight = () => { tabSwitched = true; };
 
   return { s, tl, leaf, context, getClosed: () => closed, getTabSwitched: () => tabSwitched };
 }
@@ -1614,27 +1499,25 @@ test('S06-10: rop3GameMenuSlice re-reads liveLeaf after rop3NbHoldStep to avoid 
   let paintedArgs = null;
   const menu = { snapshot: {}, outOfGame: false, firstPaint: false, ui: { changeGmUiFrm: () => [] }, paper: { paperMot: 0 } };
   const leaf = { kind: 'timeline', nb: { view: 'timeline' } };
-  const ctx = {
-    rop3Shell: { menu, leaf },
-    rop3GameMenuBusy: false,
-    rop3WallNow: () => 1000,
-    rop3NbHoldStep: () => {
-      // Deferred CLR inside KeyProc closes the timeline
-      ctx.rop3Shell.leaf = null;
-    },
-    rop3NbLeafPlan: (l) => ({ kind: 'nb', leaf: l }),
+  const ctx = rop3TestHost({
     rop3: {
-      session: { mainFrameProcess: () => 1 },
+      session: { mainFrameProcess: () => 1, mainFrameReset: () => {} },
       paintGameMenuFrame: async (args) => {
         paintedArgs = args;
         return { paperMot: 0, events: [] };
       },
     },
     canvas: { dataset: {} },
-    rop3SelectPopupLive: () => null,
+    rop3WallNow: () => 1000,
+  });
+  ctx.state.shell.shell.menu = menu;
+  ctx.state.shell.shell.leaf = leaf;
+  ctx.rop3NbHoldStep = () => {
+    // Deferred CLR inside KeyProc closes the timeline
+    ctx.state.shell.shell.leaf = null;
   };
-  vm.runInContext(`${fnSource('rop3GameMenuSlice')}\nglobalThis.slice = rop3GameMenuSlice;`, vm.createContext(ctx));
-  ctx.slice();
+  ctx.rop3NbLeafPlan = (l) => ({ kind: 'nb', leaf: l });
+  ctx.rop3GameMenuSlice();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(paintedArgs.leaf, null, 'GameMenu render must not paint stale leaf after deferred close');
   assert.equal(paintedArgs.isMain, true, 'GameMenu render must paint main menu after deferred close');
@@ -1684,26 +1567,24 @@ test('S06-10: held timeline 3 with skipped menu animation paints the options she
 test('S06-10: rop3PreGameTimeLineSlice re-reads liveLeaf after rop3NbHoldStep to avoid painting stale timeline on deferred close', async () => {
   let painted = false;
   const leaf = { kind: 'timeline', paper: { paperMot: 0 } };
-  const ctx = {
-    rop3Shell: { leaf },
-    rop3PreGameTimeLineBusy: false,
-    rop3WallNow: () => 1000,
-    rop3NbHoldStep: () => {
-      ctx.rop3Shell.leaf = null;
-    },
-    rop3NbLeafPlan: () => ({ kind: 'nb', describe: () => [] }),
+  const ctx = rop3TestHost({
     rop3: {
+      session: { game: {} },
       paintCollectionFrame: async () => {
         painted = true;
         return { paperMot: 0 };
       },
     },
     canvas: { dataset: {} },
-    rop3NotebookTextOf: () => '',
-    rop3Catalogs: null,
+    rop3WallNow: () => 1000,
+    cOverrides: { rop3NotebookTextOf: () => '', rop3Catalogs: null },
+  });
+  ctx.state.shell.shell.leaf = leaf;
+  ctx.rop3NbHoldStep = () => {
+    ctx.state.shell.shell.leaf = null;
   };
-  vm.runInContext(`${fnSource('rop3PreGameTimeLineSlice')}\nglobalThis.slice = rop3PreGameTimeLineSlice;`, vm.createContext(ctx));
-  const res = ctx.slice();
+  ctx.rop3NbLeafPlan = () => ({ kind: 'nb', describe: () => [] });
+  const res = ctx.rop3PreGameTimeLineSlice();
   assert.equal(res, undefined, 'slice returns undefined when timeline closed in holdStep');
   assert.equal(painted, false, 'paintCollectionFrame must not be called after timeline closed in holdStep');
 });
@@ -1770,21 +1651,14 @@ test('S06-08: timeline keyboard navigation preserves script position (_iTimeChar
   assert.equal(tl.charMenu.cur, 0);
   assert.equal(tl.timeMenu.cur, 3);
 
-  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl } };
-  const context = hostContext(3, {
-    performance,
+  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl }, paper: { paperMot: 0x0d } };
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     canvas: { dataset: {} },
-    rop3Shell: { leaf },
     rop3: { session: s },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    rop3NbPublish: () => {},
+    rop3WallNow: () => 1000,
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
+  context.state.shell.shell.leaf = leaf;
 
   // Navigate RIGHT (-4 / 0x36): latches deferred move, executed during Process (rop3NbHoldStep)
   const res = context.rop3NbKey(-4, 'key');
@@ -1807,20 +1681,14 @@ test('S12-01: timeline keyboard navigation in rop3NbKey does not overwrite scrip
   assert.equal(s.game.timeTimeCurIdx, 3);
 
   const tl = nbTimeLineOpen({ quick: false, charCurIdx: s.game.timeCharCurIdx, timeCurIdx: s.game.timeTimeCurIdx });
-  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl } };
-  const context = hostContext(3, {
+  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl }, paper: { paperMot: 0x0d } };
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     rop3: { session: s },
-    rop3Shell: { leaf, menu: null },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbTimeLineKey,
-    nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame,
-    rop3NbPublish: () => {},
     rop3WallNow: () => 1000,
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
+  context.state.shell.shell.leaf = leaf;
+  context.state.shell.shell.menu = null;
 
   // Navigate right (queued for KeyProc per S12-06) and down in the timeline
   context.rop3NbKey(-4, 'key'); // ArrowRight
@@ -1878,27 +1746,26 @@ test('S12-V01: out-of-game timeline uses td/T_D_MM touch bank and dispatches tab
   const leaf = { kind: 'timeline', nb: { view: 'timeline', tl }, paper: { paperMot: 0xd } };
   let preGameTabSelected = null;
 
-  const context = hostContext(3, {
+  const context = rop3TestHost({
     canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: null },
-    rop3GameStarted: false,
-    rop3TouchLayouts: touchLayouts,
-    rop3BankAct: (bank, page, lx, ly) => {
-      const pg = touchLayouts?.[bank]?.pages?.[page];
-      if (!pg || !Array.isArray(pg.zones)) return -1;
-      const ox = pg.originX ?? 0;
-      const oy = pg.originY ?? 0;
-      const z = pg.zones.find((zn) => lx - ox >= zn.x1 && lx - ox < zn.x2 && ly - oy >= zn.y1 && ly - oy < zn.y2);
-      return z ? z.act : -1;
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3BankAct: (bank, page, lx, ly) => {
+        const pg = touchLayouts?.[bank]?.pages?.[page];
+        if (!pg || !Array.isArray(pg.zones)) return -1;
+        const ox = pg.originX ?? 0;
+        const oy = pg.originY ?? 0;
+        const z = pg.zones.find((zn) => lx - ox >= zn.x1 && lx - ox < zn.x2 && ly - oy >= zn.y1 && ly - oy < zn.y2);
+        return z ? z.act : -1;
+      },
+      rop3PreGameSelectTab: (tab, via) => { preGameTabSelected = { tab, via }; return `pregame:tab:${tab}`; },
+      rop3OpenTabLeaf: () => { throw new Error('rop3OpenTabLeaf should not be called when the menu is null'); },
+      isMovableSelect: () => true,
+      rop3SelectPopupLive: () => false,
     },
-    rop3NbPublish: () => {},
-    rop3PreGameSelectTab: (tab, via) => { preGameTabSelected = { tab, via }; return `pregame:tab:${tab}`; },
-    rop3OpenTabLeaf: () => { throw new Error('rop3OpenTabLeaf should not be called when rop3Shell.menu is null'); },
-    isMovableSelect: () => true,
-    rop3SelectPopupLive: () => false,
-    nbTimeLineTap,
   });
-  vm.runInContext(fnSource('rop3NbTap'), context);
+  context.state.shell.shell.leaf = leaf;
+  context.state.shell.shell.menu = null;
 
   // Taps at (35, 20), (10, 65), (200, 316), (221, 389) open characters via act 15000 -> tab 0
   const charPoints = [[35, 20], [10, 65], [200, 316], [221, 389]];
@@ -2009,44 +1876,26 @@ function setupKeywordCollectionContext() {
     cashRec: { cash: [0, 0, 0, 0, 0], collItem: [] },
   };
 
-  const viewsVisited = [];
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { collection: cs },
-    rop3CollHold: null,
-    rop3NbHold: null,
-    rop3Mini: null,
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     rop3: { startPaperMot: () => 0x11, session: { game: {} } },
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    nbCollKey: NB.nbCollKey,
-    nbCollOpen: NB.nbCollOpen,
-    rop3CollSetView: (v) => {
-      viewsVisited.push(v);
-      cs.view = v;
-    },
-    rop3CollPublish: () => {},
-    rop3CloseCollection: () => 'closed',
+    canvas: { dataset: {} },
     rop3WallNow: () => 1000,
   });
+  context.state.shell.shell.collection = cs;
+  context.rop3CloseCollection = () => 'closed';
 
-  vm.runInContext(fnSource('rop3CollKey'), context);
-  vm.runInContext(fnSource('rop3CollHoldStep'), context);
-  vm.runInContext(fnSource('rop3CollKeyRelease'), context);
-
-  return { context, cs, viewsVisited };
+  return { context, cs };
 }
 
 test('S07-R2-07: Quick OK followed by release before Process does NOT open keyword detail', () => {
-  const { context, cs, viewsVisited } = setupKeywordCollectionContext();
+  const { context, cs } = setupKeywordCollectionContext();
 
   // Press OK (-5)
   const res = context.rop3CollKey(-5, 'key:OK');
   assert.equal(res, 'queued', 'Pressing OK must latch queued key without opening screen');
   assert.equal(cs.view, 'KeywordMenu', 'View must remain KeywordMenu immediately after key press');
-  assert.equal(viewsVisited.length, 0, 'rop3CollSetView must not be called on key press');
+  assert.equal(cs.gen ?? 0, 0, 'rop3CollSetView must not be called on key press');
 
   // Release OK before Process
   context.rop3CollKeyRelease();
@@ -2055,11 +1904,11 @@ test('S07-R2-07: Quick OK followed by release before Process does NOT open keywo
   // Process runs (rop3CollHoldStep)
   context.rop3CollHoldStep(1050);
   assert.equal(cs.view, 'KeywordMenu', 'View must remain KeywordMenu when released before Process');
-  assert.equal(viewsVisited.length, 0, 'No screen change must occur');
+  assert.equal(cs.gen ?? 0, 0, 'No screen change must occur');
 });
 
 test('S07-R2-07: Held OK across Process opens keyword detail (keyworddsc)', () => {
-  const { context, cs, viewsVisited } = setupKeywordCollectionContext();
+  const { context, cs } = setupKeywordCollectionContext();
 
   // Press OK (-5)
   const res = context.rop3CollKey(-5, 'key:OK');
@@ -2069,17 +1918,17 @@ test('S07-R2-07: Held OK across Process opens keyword detail (keyworddsc)', () =
   // Process runs while key is still held
   context.rop3CollHoldStep(1050);
   assert.equal(cs.view, 'keyworddsc', 'Held OK must open keyworddsc at Process');
-  assert.deepEqual(viewsVisited, ['keyworddsc']);
+  assert.equal(cs.gen, 1, 'rop3CollSetView opened keyworddsc');
 });
 
 test('S07-R2-07: Quick CLR followed by release before Process does NOT exit to collection main', () => {
-  const { context, cs, viewsVisited } = setupKeywordCollectionContext();
+  const { context, cs } = setupKeywordCollectionContext();
 
   // Press CLR (-16)
   const res = context.rop3CollKey(-16, 'key:CLR');
   assert.equal(res, 'queued', 'Pressing CLR must latch queued key without opening screen');
   assert.equal(cs.view, 'KeywordMenu');
-  assert.equal(viewsVisited.length, 0);
+  assert.equal(cs.gen ?? 0, 0);
 
   // Release CLR before Process
   context.rop3CollKeyRelease();
@@ -2088,11 +1937,11 @@ test('S07-R2-07: Quick CLR followed by release before Process does NOT exit to c
   // Process runs
   context.rop3CollHoldStep(1050);
   assert.equal(cs.view, 'KeywordMenu', 'View must remain KeywordMenu when released before Process');
-  assert.equal(viewsVisited.length, 0);
+  assert.equal(cs.gen ?? 0, 0);
 });
 
 test('S07-R2-07: Held CLR across Process returns to collection main', () => {
-  const { context, cs, viewsVisited } = setupKeywordCollectionContext();
+  const { context, cs } = setupKeywordCollectionContext();
 
   // Press CLR (-16)
   const res = context.rop3CollKey(-16, 'key:CLR');
@@ -2102,7 +1951,7 @@ test('S07-R2-07: Held CLR across Process returns to collection main', () => {
   // Process runs while key is still held
   context.rop3CollHoldStep(1050);
   assert.equal(cs.view, 'main', 'Held CLR must return to main at Process');
-  assert.deepEqual(viewsVisited, ['main']);
+  assert.equal(cs.gen, 1, 'rop3CollSetView returned to collection main');
 });
 
 test('S07-R2-07: Second key is rejected while a key is latched', () => {
@@ -2138,31 +1987,22 @@ await __suiteDescribe("rop3-s08-leaf-digit-tabs", async () => {
  */
 
 
-const callback = listenerSource('keydown', 'rop3SkipEntryAllows');
-
 function press(key, shell) {
   const calls = [];
-  const context = vm.createContext({
-    gate: { isCurrent: () => true },
-    token: 7,
-    rop3InputLive: () => true,
-    isEditableKeyTarget: () => false,
-    rop3Host: {
-      audio: { noteGesture() {} },
-      saves: { quickSavePopup: null },
-      menu: { handleKey: (k) => { calls.push(k); return `key:${k}`; } },
-    },
-    rop3GameStarted: true,
-    rop3Mini: null,
-    rop3Shell: shell,
+  const context = rop3TestHost({
     rop3: { session: { snapshot: () => ({ error: false, wait: null }) } },
-    rop3RoomKeyGateOpen: () => true,
+    hostAdapters: {
+      audio: { noteGesture() {}, handle() {}, poll() {} },
+      saves: { quickSavePopup: null, quickSaveState: 1, status: () => ({ quickSaveState: 1 }) },
+      menu: { status: () => ({ popup: false }), handleKey: (k) => { calls.push(k); return `key:${k}`; } },
+    },
     canvas: { dataset: {} },
-    rop3Session: { hudKey() {} },
-    rop3IdleCursorReset: () => 'idle',
+    cOverrides: { rop3IdleCursorReset: () => 'idle' },
   });
-  const event = { key, preventDefault() {}, stopPropagation() {}, target: null };
-  vm.runInContext(`(${callback})`, context)(event);
+  context.state.session.gameStarted = true;
+  context.state.shell.shell.menu = shell.menu;
+  context.state.shell.shell.leaf = shell.leaf;
+  context.handleRoP3Keydown(keyEvent(key));
   return { calls, dataset: context.canvas.dataset };
 }
 
@@ -2231,30 +2071,24 @@ test('guest words: KeywordMenu_KeyPressed latches non-direction keys; KeyRelease
 
 function createKeywordHostContext() {
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
   const actions = {
     closed: null,
-    viewSet: null,
     tabSwitched: null,
   };
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { leaf },
-    rop3NbHold: null,
-    rop3CollHold: null,
-    rop3Mini: null,
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    rop3NbPublish: () => {},
-    rop3CloseLeaf: (why) => { actions.closed = why; },
-    rop3NbSetView: (_l, v) => { actions.viewSet = v; },
-    rop3LeafLeftRight: (left) => { actions.tabSwitched = left; },
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: {
+      session: {
+        game: {}, wait: null, funcQueue: [], world3: W3.createRoP3World(),
+        snapshot: () => ({ error: null, wait: null }),
+      },
+    },
+    canvas: { dataset: {} },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
+  context.state.shell.shell.leaf = leaf;
+  context.rop3CloseLeaf = (why) => { actions.closed = why; };
+  context.rop3LeafLeftRight = (left) => { actions.tabSwitched = left; };
   return { context, kw, leaf, actions };
 }
 
@@ -2295,11 +2129,11 @@ test('S10-08: uncancelled CLR, OK, and tab keys execute on KeyProc frame', () =>
 
   // Test OK execution on KeyProc frame
   {
-    const { context, actions } = createKeywordHostContext();
+    const { context, leaf } = createKeywordHostContext();
     context.rop3NbKey(-5, 'key:Enter');
-    assert.equal(actions.viewSet, null);
+    assert.equal(leaf.nb.view, 'keyword');
     context.rop3NbHoldStep(100);
-    assert.equal(actions.viewSet, 'keyworddsc', 'KeyProc frame executes dsc view change when uncancelled');
+    assert.equal(leaf.nb.view, 'keyworddsc', 'KeyProc frame executes dsc view change when uncancelled');
     assert.equal(context.rop3NbHold, null, 'KeyProc clears hold latch');
   }
 
@@ -2316,22 +2150,14 @@ test('S10-08: uncancelled CLR, OK, and tab keys execute on KeyProc frame', () =>
 
 test('S10-08: collection tab key 1/3 consumes non-repeat latch on KeyProc frame (native KeyProc 0x6d028 -> -9999)', () => {
   const kw = NB.nbKeywordOpen({ inGame: false, getSwitchKeyword: () => 0, categoryOf: () => 0 });
-  let collPublished = 0;
-  const context = hostContext(3, {
-    rop3: { startPaperMot: () => 0x11 },
-    rop3Shell: { collection: { view: 'KeywordMenu', kw } },
-    rop3CollHold: null,
-    rop3CollPublish: () => { collPublished += 1; },
-    rop3CollSetView: () => {},
-    rop3CloseCollection: () => 'close',
+  const context = rop3TestHost({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { startPaperMot: () => 0x11, session: { game: {} } },
+    canvas: { dataset: {} },
     rop3WallNow: () => 1000,
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
   });
-  vm.runInContext(fnSource('rop3CollHoldStep'), context);
-  vm.runInContext(fnSource('rop3CollKey'), context);
+  context.state.shell.shell.collection = { view: 'KeywordMenu', kw, coll: NB.nbCollCreate() };
+  context.rop3CloseCollection = () => 'close';
 
   // Press digit '1' in collection: returns 'none' and latches hold
   const latch = NB.nbKeywordLatchAfterPress(kw, 0x31, 1000);
@@ -2372,7 +2198,7 @@ await __suiteDescribe("rop3-s11-01-notice-tap-render-dispatch", async () => {
  *     a miss, so the switch must not re-derive an act from the older latched
  *     coordinates.
  *
- *  The port's src/app.js rop3QuickMenuSlice used to clear the latches and then
+ *  The port's earlier QuickMenu slice used to clear the latches and then
  *  require `act !== -1`, dropping every notice touch and every latched miss.
  *  This test drives the real host path: session menuTap -> rop3DeferQmTap ->
  *  rop3QuickMenuSlice -> rop3LeafTap -> rop3QmExec/rop3QmKeyNative with the real
@@ -2392,7 +2218,6 @@ function harness({ notice }) {
     mergeItem: -1, partner: -1, cursorItem: -1, disasm: -1, loop: 0, passCur: 0, pages: 1, roster: [],
   };
   const leaf = { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 };
-  const shell = { leaf };
   const keys = [];
   const used = [];
   const closed = [];
@@ -2401,6 +2226,7 @@ function harness({ notice }) {
     popup: notice ? { type: 0, itemId: 6 } : null,
     game: { itemSlots: [...q.bag] },
     mainFrameProcess: () => 1,
+    mainFrameReset: () => {},
     confirmItemUseSlot: (...args) => used.push(args),
     setItemCursor: () => {},
     initUseChar: () => {},
@@ -2409,39 +2235,32 @@ function harness({ notice }) {
     confirmItemMerge: () => null,
     confirmItemDisassemble: () => null,
     confirmItemTransfer: () => ({ transferred: false, notice: 0 }),
-    menuTap(lx, ly) { return context.rop3DeferQmTap(lx, ly); },
   };
-  const dataset = {};
-  const rop3 = {
-    session,
-    paintQuickMenu: async () => ({ calls: [] }),
-  };
-  const context = vm.createContext({
-    canvas: { dataset }, rop3Shell: shell, rop3, rop3TouchLayouts: layouts,
-    rop3QmBusy: false, rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    rop3ShellText: () => 'A',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`, getRoP3ItemDsc: () => 'D', getCharName: () => 'C', getCharJob: () => 'J',
-    getKeywordSubect: () => 'K', getProfileSubect: () => 'P',
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmClose: (via) => { closed.push(via); shell.leaf = null; return 'closed'; },
-    rop3QmMergeDisasmSuc: () => {},
-    rop3ChangeHandCursor: () => {},
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3ItemEventOccur: false, rop3GameStarted: true,
-    ROP3_QM_TD_PAGES,
+  const context = rop3TestHost({
+    rop3: { session, paintQuickMenu: async () => ({ calls: [] }) },
+    canvas: { dataset: {} },
   });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative', 'rop3BankAct', 'rop3LeafTap',
-    'rop3DeferQmTap', 'rop3QuickMenuSlice']) {
-    vm.runInContext(fnSource(name), context);
-  }
-  const nativeKey = context.rop3QmKeyNative;
-  context.rop3QmKeyNative = (key, via) => { keys.push(key); return nativeKey(key, via); };
-  rop3QmOpen(q, 1, 1, { disasmOf: () => -1 });
+  const dataset = context.canvas.dataset;
+  const shell = context.state.shell.shell;
+  context.state.session.gameStarted = true;
+  shell.leaf = leaf;
+  context.state.art.touchLayouts = layouts;
+  context.state.art.content = { textBanks: { 't/T_GM': { entries: [] } } };
+  context.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  const nativeExec = context.rop3QmExec.bind(context);
+  context.rop3QmExec = (calls, via) => {
+    for (const call of calls) if (call[0] === 'MainFrame_KeyPressed') keys.push(call[1]);
+    return nativeExec(calls, via);
+  };
+  const nativeClose = context.rop3CloseLeaf.bind(context);
+  context.rop3CloseLeaf = (via) => { closed.push(via); return nativeClose(via); };
+  context.rop3QmMergeDisasmSuc = () => {};
+  context.rop3ChangeHandCursor = () => {};
+  session.menuTap = (lx, ly) => context.rop3DeferQmTap(lx, ly);
+  rop3QmOpen(q, 1, 1, context.rop3QmCtx(q));
   // State 2 (merge/disasm page) holds the result notice on pages 4/6; on the
   // shipped T_D_IG layout (120,18) hits OK and (120,160) has no zone.
-  rop3QmSetState(q, 2, 0, { disasmOf: () => -1 });
+  rop3QmSetState(q, 2, 0, context.rop3QmCtx(q));
   return { q, leaf, shell, session, dataset, keys, used, closed, context };
 }
 
@@ -2526,13 +2345,15 @@ test('S11-01 native words: PointPress latches touch; QuickMenu_Render consumes a
   assert.equal(BIN.readUInt32LE(0x89c94), 0xeafff797, 'b QuickMenu_checkTouchPoint @0x89c94');
 });
 
-test('S11-01: menuTap defers action until QuickMenu_Render slice tail', async () => {
+/** A live QuickMenu bag over the installed host stack, with the equip/close
+ *  VM verbs and the paint counter recorded. */
+function touchTimingHarness() {
   const q = {
     bag: [1, 2, 3, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1], sel: 0, cur0: 0, held6: 0,
     init8: 0, state: 1, anim: 0, frame: 0, menuCur: 0, count4: 3, cm: [[0, 0], [0, 0]], chars: 0,
     mergeItem: -1, partner: -1, cursorItem: -1, disasm: -1, loop: 0, passCur: 0, pages: 1, roster: [],
   };
-  const shell = { leaf: { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 } };
+  const leaf = { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 };
   const used = [];
   const closed = [];
   let painted = 0;
@@ -2540,6 +2361,7 @@ test('S11-01: menuTap defers action until QuickMenu_Render slice tail', async ()
     wait: null, popup: null,
     game: { itemSlots: [...q.bag] },
     mainFrameProcess: () => 1,
+    mainFrameReset: () => {},
     confirmItemUseSlot: (...args) => used.push(args),
     setItemCursor: () => {},
     initUseChar: () => {},
@@ -2548,47 +2370,34 @@ test('S11-01: menuTap defers action until QuickMenu_Render slice tail', async ()
     confirmItemMerge: () => null,
     confirmItemDisassemble: () => null,
     confirmItemTransfer: () => ({ transferred: false, notice: 0 }),
-    menuTap(lx, ly) {
-      if (context.rop3DeferQmTap) return context.rop3DeferQmTap(lx, ly);
-      return context.rop3LeafTap(lx, ly);
-    },
   };
-  const dataset = {};
-  const rop3 = {
-    session,
-    paintQuickMenu: async () => {
-      painted += 1;
-      return { calls: [] };
+  const context = rop3TestHost({
+    rop3: {
+      session,
+      paintQuickMenu: async () => {
+        painted += 1;
+        return { calls: [] };
+      },
     },
-  };
-  const context = vm.createContext({
-    canvas: { dataset }, rop3Shell: shell, rop3, rop3TouchLayouts: layouts,
-    rop3QmBusy: false, rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    rop3ShellText: () => 'A',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`, getRoP3ItemDsc: () => 'D', getCharName: () => 'C', getCharJob: () => 'J',
-    getKeywordSubect: () => 'K', getProfileSubect: () => 'P',
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmClose: (via) => { closed.push(via); shell.leaf = null; return 'closed'; },
-    rop3QmMergeDisasmSuc: () => {},
-    rop3ChangeHandCursor: () => {},
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3ItemEventOccur: false, rop3GameStarted: true,
-    ROP3_QM_TD_PAGES,
+    canvas: { dataset: {} },
   });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative', 'rop3BankAct', 'rop3LeafTap']) {
-    vm.runInContext(fnSource(name), context);
-  }
-  try {
-    vm.runInContext(fnSource('rop3DeferQmTap'), context);
-  } catch {
-    // at base rop3DeferQmTap does not exist
-  }
-  vm.runInContext(fnSource('rop3QuickMenuSlice'), context);
+  const shell = context.state.shell.shell;
+  context.state.session.gameStarted = true;
+  shell.leaf = leaf;
+  context.state.art.touchLayouts = layouts;
+  context.state.art.content = { textBanks: { 't/T_GM': { entries: [] } } };
+  context.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  const nativeClose = context.rop3CloseLeaf.bind(context);
+  context.rop3CloseLeaf = (via) => { closed.push(via); return nativeClose(via); };
+  context.rop3QmMergeDisasmSuc = () => {};
+  context.rop3ChangeHandCursor = () => {};
+  session.menuTap = (lx, ly) => context.rop3DeferQmTap(lx, ly);
+  rop3QmOpen(q, 1, 1, context.rop3QmCtx(q));
+  return { context, q, shell, session, used, closed, dataset: context.canvas.dataset, getPainted: () => painted };
+}
 
-  // Open the bag
-  rop3QmOpen(q, 1, 1, { disasmOf: () => -1 });
+test('S11-01: menuTap defers action until QuickMenu_Render slice tail', async () => {
+  const { context, shell, session, used, getPainted } = touchTimingHarness();
 
   // Center tap on item in Inven state (120, 18) - equipping the item
   const tapResult = session.menuTap(120, 18);
@@ -2599,7 +2408,7 @@ test('S11-01: menuTap defers action until QuickMenu_Render slice tail', async ()
   // Next render slice executes the queued touch at render tail
   context.rop3QuickMenuSlice();
   await new Promise((done) => setTimeout(done, 50));
-  assert.equal(painted, 1, 'QuickMenu rendered');
+  assert.equal(getPainted(), 1, 'QuickMenu rendered');
   assert.equal(shell.leaf, null, 'bag closed at render tail');
   assert.deepEqual(used, [[2]], 'item slot 2 was equipped at render tail');
 });
@@ -2608,57 +2417,7 @@ test('S11-01: multiple taps before render retain positive X coordinates but over
   // Native rule (MainFrame_PointPress @0x6e464, stuOnEvent @0x8fc5c, MainFrame_setTouchPoint @0x6e0f4, QuickMenu_Render @0x89b6c):
   // 1. stuOnEvent overwrites stu_info+0x10 on every press.
   // 2. MainFrame_setTouchPoint latches only if signed X <= 0; positive X rejects subsequent coordinates.
-  const q = {
-    bag: [1, 2, 3, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1], sel: 0, cur0: 0, held6: 0,
-    init8: 0, state: 1, anim: 0, frame: 0, menuCur: 0, count4: 3, cm: [[0, 0], [0, 0]], chars: 0,
-    mergeItem: -1, partner: -1, cursorItem: -1, disasm: -1, loop: 0, passCur: 0, pages: 1, roster: [],
-  };
-  const shell = { leaf: { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 } };
-  const used = [];
-  const closed = [];
-  const session = {
-    wait: null, popup: null,
-    game: { itemSlots: [...q.bag] },
-    mainFrameProcess: () => 1,
-    confirmItemUseSlot: (...args) => used.push(args),
-    setItemCursor: () => {},
-    initUseChar: () => {},
-    setCursorMot: () => {},
-    dismissPopup: () => {},
-    confirmItemMerge: () => null,
-    confirmItemDisassemble: () => null,
-    confirmItemTransfer: () => ({ transferred: false, notice: 0 }),
-    menuTap(lx, ly) {
-      if (context.rop3DeferQmTap) return context.rop3DeferQmTap(lx, ly);
-      return context.rop3LeafTap(lx, ly);
-    },
-  };
-  const dataset = {};
-  const rop3 = {
-    session,
-    paintQuickMenu: async () => ({ calls: [] }),
-  };
-  const context = vm.createContext({
-    canvas: { dataset }, rop3Shell: shell, rop3, rop3TouchLayouts: layouts,
-    rop3QmBusy: false, rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    rop3ShellText: () => 'A',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`, getRoP3ItemDsc: () => 'D', getCharName: () => 'C', getCharJob: () => 'J',
-    getKeywordSubect: () => 'K', getProfileSubect: () => 'P',
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmClose: (via) => { closed.push(via); shell.leaf = null; return 'closed'; },
-    rop3QmMergeDisasmSuc: () => {},
-    rop3ChangeHandCursor: () => {},
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3ItemEventOccur: false, rop3GameStarted: true,
-    ROP3_QM_TD_PAGES,
-  });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative', 'rop3BankAct', 'rop3LeafTap', 'rop3DeferQmTap', 'rop3QuickMenuSlice']) {
-    vm.runInContext(fnSource(name), context);
-  }
-
-  rop3QmOpen(q, 1, 1, { disasmOf: () => -1 });
+  const { context, q, shell, session, used, closed, dataset } = touchTimingHarness();
 
   // Case 1: Taps (10,18) [act 15000 / LEFT] then (120,18) [act 15006 / OK] before render.
   // Native: coordinates stay (10,18), action overwritten to 15006 (OK).
@@ -2739,24 +2498,17 @@ test('S11-02: warning screens dismiss on phone keys 7, 9, * and #', () => {
     init8: 0, state: 5, anim: 0, frame: 0, menuCur: 0, count4: 3, cm: [[0, 0], [0, 0]], chars: 0,
     mergeItem: -1, partner: -1, cursorItem: -1, disasm: -1, loop: 0, passCur: 0, pages: 1, roster: [],
   };
-  const shell = { leaf: { kind: 'item', qm: q, cursor: 0 } };
-  const dataset = {};
-  const context = vm.createContext({
-    canvas: { dataset }, rop3Shell: shell,
-    rop3: { session: { wait: null } },
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmMergeDisasmSuc: () => {},
-    ROP3_QM_TD_PAGES,
+  const context = rop3TestHost({
+    rop3: { session: { wait: null, funcQueue: [], game: {} } },
+    canvas: { dataset: {} },
   });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative']) {
-    vm.runInContext(fnSource(name), context);
-  }
-  context.ROP3_QM_NATIVE_KEY = vm.runInContext(exprSource('ROP3_QM_NATIVE_KEY'), context);
+  context.state.shell.shell.leaf = { kind: 'item', qm: q, cursor: 0 };
+  context.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  context.rop3QmMergeDisasmSuc = () => {};
 
   // Helper simulating session.menuKey(key) for item QuickMenu leaf
   function menuKey(key) {
-    const native = context.ROP3_QM_NATIVE_KEY[key];
+    const native = ROP3_QM_NATIVE_KEY[key];
     if (native === undefined) return 'none';
     return context.rop3QmKeyNative(native, `key:${key}`);
   }
@@ -2822,7 +2574,6 @@ test('S11-04: rop3QuickMenuSlice passes MainFrame q.frame as popupFrameNo, not a
     bag: [1, 2, 3], sel: 0, cur0: 0, state: 1, anim: 0, frame: 0,
     roster: [],
   };
-  const shell = { leaf: { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 } };
   let capturedOptions = null;
 
   const session = {
@@ -2832,12 +2583,11 @@ test('S11-04: rop3QuickMenuSlice passes MainFrame q.frame as popupFrameNo, not a
       mainFrameCount += 1;
       return mainFrameCount;
     },
+    mainFrameReset: () => {},
     menuTap: () => {},
   };
 
-  const context = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
+  const context = rop3TestHost({
     rop3: {
       session,
       paintQuickMenu: async (opts) => {
@@ -2845,24 +2595,14 @@ test('S11-04: rop3QuickMenuSlice passes MainFrame q.frame as popupFrameNo, not a
         return { calls: [] };
       },
     },
-    rop3TouchLayouts: { bagPages: { 1: {} } },
-    rop3QmBusy: false,
-    rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    rop3ShellText: () => '',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`,
-    getRoP3ItemDsc: () => '',
-    getCharName: () => '',
-    getCharJob: () => '',
-    getKeywordSubect: () => '',
-    getProfileSubect: () => '',
-    rop3QmExec: () => {},
-    rop3BankAct: () => null,
-    rop3LeafTap: () => 'none',
+    canvas: { dataset: {} },
   });
-
-  vm.runInContext(fnSource('rop3QuickMenuSlice'), context);
+  context.state.shell.shell.leaf = { kind: 'item', qm: q, qmSnapshot: { width: 240 }, cursor: 0 };
+  context.state.art.touchLayouts = { bagPages: { 1: {} } };
+  context.state.art.content = { textBanks: { 't/T_GM': { entries: [] } } };
+  context.rop3QmExec = () => {};
+  context.rop3BankAct = () => null;
+  context.rop3LeafTap = () => 'none';
 
   // Advance idle inventory frames: frame counter advances to 4
   for (let i = 0; i < 4; i += 1) {
@@ -2903,42 +2643,23 @@ test('S11-04: room acquisition frames advance MainFrame once per frame (5,6,7 fr
       return session.mainFrameProcess();
     },
   };
-  const shell = { leaf: null, front: null, collection: null, menu: null };
-  const context = vm.createContext({
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3RoomWallPendingMs: 50,
-    rop3RoomWallFracMs: 0,
-    rop3PumpLastTs: 0,
-    rop3Shell: shell,
-    rop3Host: { saves: {}, audio: { poll() {} } },
-    rop3Fx: {},
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    canvas: { dataset: {} },
-    rop3ShellCatalog: () => '',
-    getRoP3ItemName: () => '',
-    getCharName: () => '',
-    getKeywordSubect: () => '',
-    getProfileSubect: () => '',
-    syncRoP3SelectMount: () => {},
-    rop3PublishWorld3Dispatch: () => {},
-    drainRoP3Audio: () => {},
-    rop3ConsumeMainMenuHandoff: () => false,
-    rop3FinishWorldDispatchJournal: () => {},
-    publishRoP3VmState: () => {},
-    rop3PaintWaitOverlays: () => {},
-    rop3RenderRoomWithBand: async () => {
-      session.heldRenderFrame();
-    },
+  const context = rop3TestHost({
     rop3: {
       session,
       paintAcquisition: (p, catalog, { frameNo }) => {
         recordedPopupFrames.push(frameNo);
       },
     },
+    canvas: { dataset: {} },
+    cOverrides: {
+      rop3RenderRoomWithBand: async () => {
+        session.heldRenderFrame();
+      },
+      rop3PaintWaitOverlays: () => {},
+    },
   });
-
-  vm.runInContext(fnSource('rop3GameSlice'), context);
+  context.state.session.gameStarted = true;
+  context.state.art.content = { textBanks: { 't/T_GM': { entries: [] } } };
 
   // Execute 3 room acquisition frames starting at mainFrameCount = 4
   for (let i = 0; i < 3; i += 1) {

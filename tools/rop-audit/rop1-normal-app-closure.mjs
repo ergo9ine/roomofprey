@@ -1,4 +1,7 @@
-// Source compilation only: importing this module does not import or run the app.
+// Source compilation only: importing this module never imports or runs a pack
+// host. A saved single-module string is the synthetic/pre-cutover fixture
+// shape; the modular Pack-1 host is admitted as an array of `{ path, source }`
+// records, each compiled in its own original lexical realm.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { parse } from 'acorn';
@@ -13,6 +16,9 @@ const GLOBALS = new Set(['Object', 'Array', 'Number', 'String', 'Boolean', 'Math
   'isNaN', 'isFinite', 'encodeURIComponent', 'decodeURIComponent', 'URL', 'URLSearchParams', 'AbortController',
   'setTimeout', 'clearTimeout', 'queueMicrotask', 'structuredClone']);
 
+// Single-module fixture roots. Modular Pack-1 callers pass each host lane's
+// own roots because the former app declarations are split across
+// `src/packs/rop1/index.js` and `src/packs/rop1/host/*.js`.
 export const NORMAL_APP_ROOTS = Object.freeze(['boot', 'buildTitleMenu', 'drawTitle', 'frameLoop', 'createPaintOwner', 'currentProfile',
   'applyOptionsLive', 'titleFreshFlow', 'enterGame', 'syncTitleLayer', 'refreshTitleMount', 'syncChrome', 'syncPanels',
   'renderGame', 'commitMenuComposition', 'preflightMenuComposition', 'openNativeMenu', 'closeNativeMenu',
@@ -167,20 +173,69 @@ function fullSourceClockInventory(source, ast) {
     }
   }
   visit(ast, null, []);
-  return { scope: 'FULL_CURRENT_APP_SOURCE_NOT_ONLY_SELECTED_UNITS', clock_references: clockReferences,
+  return { scope: 'FULL_CURRENT_MODULE_SOURCE_NOT_ONLY_SELECTED_UNITS', clock_references: clockReferences,
     scheduler_references: schedulingReferences, calls: clockCalls, async_functions: asyncFunctions, awaits,
     unknown_async_boundaries: 'Every await requires runtime settlement evidence; source presence is not proof of completion.',
-    imported_module_clocks: 'NOT_ANALYZED_BY_THIS_APP_SOURCE_INVENTORY; the host must inventory linked module sources independently.' };
+    imported_module_clocks: 'NOT_ANALYZED_BY_THIS_MODULE_SOURCE_INVENTORY; the host must inventory linked module sources independently.' };
 }
 
 /**
- * Compile the current source's dependency closure without evaluating any app
- * initializer or import. Options support source-only unit fixtures; a real host
- * uses the boot-first-room default roots/registrations and validates with those
- * same defaults. The original series-entry unit (not an invented boot call)
- * drives boot; successful compilation is not a runtime boot receipt.
+ * Compile saved module source dependency closures without evaluating any app
+ * initializer or import. A single string keeps the synthetic/pre-cutover
+ * fixture contract byte-for-byte; an array of `{ path, source }` records admits
+ * the modular Pack-1 host as separate provenance-preserving modules. Options
+ * support source-only unit fixtures; a real host uses the boot-first-room
+ * default roots/registrations and validates with those same defaults. The
+ * original series-entry unit (not an invented boot call) drives boot;
+ * successful compilation is not a runtime boot receipt.
  */
-export function extractNormalAppClosure(source, { roots = NORMAL_APP_ROOTS, includeRegistrations = true } = {}) {
+export function extractNormalAppClosure(source, options = {}) {
+  const sources = packSourceRecords(source);
+  if (sources) return extractPackClosure(sources, options);
+  return extractSourceClosure(source, options);
+}
+
+function packSourceRecords(source) {
+  if (typeof source === 'string') return null;
+  assert.ok(Array.isArray(source) && source.length > 0 && source.length <= 64, 'Application source string or bounded Pack-1 source records');
+  assert.equal(Object.getPrototypeOf(source), Array.prototype, 'Plain Pack-1 source list');
+  const paths = new Set();
+  return source.map(value => {
+    assert.ok(value && Object.getPrototypeOf(value) === Object.prototype, 'Plain Pack-1 source record');
+    assert.deepEqual(Reflect.ownKeys(value).sort(), ['path', 'source'], 'Exact Pack-1 source fields');
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    for (const name of ['path', 'source']) assert.ok(Object.hasOwn(descriptors[name], 'value') && descriptors[name].enumerable, 'Own Pack-1 source field ' + name);
+    assert.equal(typeof value.path, 'string'); assert.ok(value.path.length > 0 && value.path.length <= 512, 'Bounded Pack-1 source path');
+    assert.equal(typeof value.source, 'string'); assert.ok(value.source.length > 0, 'Non-empty Pack-1 source');
+    assert.ok(!paths.has(value.path), 'Duplicate Pack-1 source path'); paths.add(value.path);
+    return { path: value.path, source: value.source };
+  });
+}
+
+function extractPackClosure(sources, options) {
+  const modules = sources.map(({ path, source }) => {
+    const closure = extractSourceClosure(source, options);
+    return { path, source_sha256: closure.source_sha256, source_bytes: closure.source_bytes,
+      source_utf16_length: closure.source_utf16_length, closure };
+  });
+  return {
+    schema: 'rop1-normal-pack-closure-v1', status: 'SOURCE_CLOSURES_COMPILED_NOT_EXECUTED',
+    sources: modules.map(row => ({ path: row.path, source_sha256: row.source_sha256, source_bytes: row.source_bytes })),
+    source_bytes: modules.reduce((total, row) => total + row.source_bytes, 0), modules,
+    lexical_binding_policy: 'EACH_MODULE_COMPILED_IN_ITS_OWN_ORIGINAL_LEXICAL_REALM',
+    boot_boundary: {
+      entry: 'MODULAR_PACK1_HOST_SOURCES_NOT_YET_EXECUTED',
+      original_boot_executed: false, splash_handoff_proven: false, audio_playback_proven: false,
+      functions: 'Retain each modular Pack-1 source path with its original offsets; never concatenate modules into an anonymous app bundle.',
+      initializers: 'Compile every module declaration in its own original source order; imports stay separate module edges.',
+      registrations: 'Install each module\'s exact registrations in its own lexical realm; execute the modular entrypoint, never a synthetic host call.',
+      prohibited: ['save/load/replacement writes', 'minigame execution', 'terminal owner execution', 'other-pack execution'],
+      not_proven: ['boot and splash until runtime receipts', 'omitted top-level statements', 'physical browser/OS input', 'audio', 'whole-game or 1px parity'],
+    },
+  };
+}
+
+function extractSourceClosure(source, { roots = NORMAL_APP_ROOTS, includeRegistrations = true } = {}) {
   assert.equal(typeof source, 'string');
   assert.ok(source.length > 0 && Array.isArray(roots) && roots.length > 0 && roots.every(n => typeof n === 'string' && n.length > 0));
   assert.equal(new Set(roots).size, roots.length, 'Duplicate closure root');
@@ -267,10 +322,20 @@ export function extractNormalAppClosure(source, { roots = NORMAL_APP_ROOTS, incl
   };
 }
 
-/** Regenerate from authoritative source and independently compare every field. */
+/** Regenerate from authoritative source and independently compare every field.
+ * A modular Pack-1 source list returns per-module totals instead of pretending
+ * the split host lanes are one anonymous application module. */
 export function validateNormalAppClosure(source, manifest, options = {}) {
   const expected = extractNormalAppClosure(source, options);
   assert.deepEqual(manifest, expected, 'Application source-extraction manifest differs from current exact closure');
+  if (expected.schema === 'rop1-normal-pack-closure-v1') {
+    const closures = expected.modules.map(row => row.closure);
+    return { status: 'SOURCE_CLOSURE_REGENERATED_AND_MATCHED', schema: expected.schema,
+      sources: expected.modules.length, units: closures.reduce((n, row) => n + row.units.length, 0),
+      imports: closures.reduce((n, row) => n + row.imports.length, 0),
+      registrations: closures.reduce((n, row) => n + row.registrations.length, 0),
+      game_execution_proven: false, boot_proven: false };
+  }
   return { status: 'SOURCE_CLOSURE_REGENERATED_AND_MATCHED', source_sha256: expected.source_sha256,
     units: expected.units.length, imports: expected.imports.length, registrations: expected.registrations.length,
     game_execution_proven: false, boot_proven: false };

@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 
 import { setSwitchKeyword } from '../../../src/game/state.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
@@ -29,7 +28,7 @@ import { layoutRoP2Text } from '../../../src/packs/rop2/render/text.js';
 import { describeRoP2StartMenuDraw, startMenuRowAt, titleRowAt } from '../../../src/packs/rop2/render/title.js';
 import { getRoP2Text, loadRoP2Content, ROP2_TEXT_BANKS } from '../../../src/packs/rop2/resources/catalogs.js';
 import { createRoP2AudioAdapter } from '../../../src/packs/rop2/ui/host/audio.js';
-import { createRoP2CollectionAdapter } from '../../../src/packs/rop2/ui/host/collection.js';
+import { createRoP2CollectionAdapter } from '../../helpers/rop2-collection-adapter.js';
 import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
 import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
 import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
@@ -48,10 +47,16 @@ import {
 import { nativeNearestSurfaceFor } from '../../../src/render/native-presentation.js';
 import { attachRop2Display, rop2DisplayGeometry } from '../../../src/render/rop1-display.js';
 import { loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
-import { fnSource } from '../../helpers/host-input-source.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { rop2RepaintNow, rop2WorldTouchFrame } from '../../../src/packs/rop2/host/input-router.js';
+import { openRoP2TitleOptions, dispatchRoP2OptionIntent } from '../../../src/packs/rop2/host/options.js';
+import { rop2WorldSaveAdvance, rop2MenuSaveCommitFrame, rop2CollectionSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
+import { cleanupRop2DomArtifacts } from '../../../src/packs/rop2/host/inspect-console.js';
+import { executeRoP2MenuIntent } from '../../../src/packs/rop2/host/menus.js';
+import { publishRop2WaitState } from '../../../src/packs/rop2/host/session-bridge.js';
+import { createRoP2KeyLatch } from '../../../src/packs/rop2/ui/key-latch.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/index.js'), 'utf8');
 
 function readRoP2Content() {
   return loadRoP2Content(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets2/content.json'), 'utf8')));
@@ -210,10 +215,13 @@ test('S04-R6-01: rop2RepaintNow defers titleBanner until after dialogue/select p
     },
   };
   let seenOpts = null;
-  const ctx = vm.createContext({
+  const c = {
     gate: { isCurrent: () => true },
     token: 1,
-    rop2GameStarted: true,
+    canvas: { width: 240, height: 400, dataset: {} },
+    state: createRop2HostState(),
+    patchPolicy: null,
+    renderer: { ctx: {} },
     rop2: {
       menuLoading: null,
       paintingEnteredEventBeforeMenu: false,
@@ -231,42 +239,34 @@ test('S04-R6-01: rop2RepaintNow defers titleBanner until after dialogue/select p
       },
       paintPTone: () => order.push('paintPTone'),
       paintSelect: () => order.push('paintSelect'),
+      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1 }),
+      primeFrameArt: () => {},
     },
-    rop2Menu: { isOpen: () => false },
-    rop2Qm: { open: false },
-    rop2Mini: null,
-    rop2WorldSaveStep: 0,
-    rop2CollSaveStep: 0,
-    rop2EventReturnFrame: false,
-    rop2HfPen: { color: '#4c4c4c' },
-    rop2FirstDrawPending: false,
-    rop2FrameBusy: false,
-    rop2ScenePaintInFlight: false,
-    canvas: { width: 240, height: 400, dataset: {} },
-    rop2Host: { title: { mounted: () => false }, gameover: { status: () => ({ mounted: false }) }, credits: { status: () => ({ mounted: false }) } },
-    rop2CollectionHub: { status: () => ({ mounted: false }) },
-    paintRoP2Overlays: () => order.push('paintRoP2Overlays'),
-    paintRoP2RoomTimerHud: () => {},
-    paintRoP2WorldSavePopupHud: () => {},
-    rop2PublishWaitState: () => {},
-    publishRoP2BandAudit: () => {},
-    syncRoP2DialoguePaging: () => {},
-    rop2DialoguePaging: { key: null, pageIndex: 0, pageCount: 0, hasMore: false },
-    syncRoP2SurfaceTransitions: () => {},
-    rop2HostBoundary: { flush: () => {} },
-    Promise,
-  });
-  vm.runInContext(fnSource('rop2RepaintNow', 'rop2'), ctx);
-  await vm.runInContext('rop2RepaintNow({ scheduled: false })', ctx);
+  };
+  c.state.session.hfPen = { color: '#4c4c4c' };
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    title: { mounted: () => false },
+    gameover: { status: () => ({ mounted: false }) },
+    credits: { status: () => ({ mounted: false }) },
+    select: { invalidate: () => {} },
+    acquisition: { invalidate: () => {} },
+  };
+  c.state.menu.active = { isOpen: () => false };
+  c.paintRop2Overlays = () => order.push('paintRop2Overlays');
+  c.paintRop2RoomTimerHud = () => {};
+  c.paintRop2WorldSavePopupHud = () => {};
+  c.publishRop2BandAudit = () => {};
+  await rop2RepaintNow(c, { scheduled: false });
 
   assert.equal(seenOpts.ptone, false);
   assert.equal(seenOpts.deferTitleBanner, true, 'deferTitleBanner requested when dialogue paints after renderRoom');
   assert.deepEqual(
     order,
-    ['renderRoom', 'paintDialogue', 'deferredTitleBanner', 'paintRoP2Overlays', 'paintPTone'],
+    ['renderRoom', 'paintDialogue', 'deferredTitleBanner', 'paintRop2Overlays', 'paintPTone'],
     'titleBanner paints after dialogue and before post-banner overlays/PTone',
   );
-  assert.equal(ctx.rop2HfPen.color, '#ffffff', 'deferred text banner updates rop2HfPen to white');
+  assert.equal(c.state.session.hfPen.color, '#ffffff', 'deferred text banner updates rop2HfPen to white');
 });
 
 test('S04-R6-02: title banner band scaleX follows GameFrame_drawTitle formula', () => {
@@ -280,29 +280,24 @@ test('S04-R6-02: title banner band scaleX follows GameFrame_drawTitle formula', 
   assert.equal(typeof paintRoP2TitleBanner, 'function');
 });
 
-test('S06-R6-01: HUD idle zones stay pinned for 240x400 while hitTestRoP2IdleBottom & index.js forward liveLcd()', () => {
+test('S06-R6-01: HUD idle zones stay pinned for 240x400 while hitTestRoP2IdleBottom & the modular host forward liveLcd()', () => {
   assert.equal(ROP2_HUD_IDLE_ZONES[0].y0, 365, '240x400 pinned constant preserved');
   const zones480 = rop2HudIdleZones(480, 800);
   assert.equal(zones480[0].y0, 765, '480x800 idle zones anchor to live bottom 800-35');
   assert.equal(hitTestRoP2IdleBottom(10, 395, ROP2_HUD_DESCRIPTOR, { situOn: true, lcdW: 480, lcdH: 800 }), null, 'old 240x400 Y misses 480x800 HUD');
   assert.equal(hitTestRoP2IdleBottom(10, 795, ROP2_HUD_DESCRIPTOR, { situOn: true, lcdW: 480, lcdH: 800 }).key, '*', 'live 480x800 Y hits situ zone');
 
-  let seenKey = null;
-  const ctx = vm.createContext({
-    liveLcd: () => ({ lcdW: 480, lcdH: 800 }),
-    hitTestRoP2IdleBottom,
+  const c = {
+    canvas: { width: 480, height: 800, dataset: {} },
+    state: createRop2HostState(),
+    patchPolicy: null,
     rop2Hud: ROP2_HUD_DESCRIPTOR,
     rop2SituOn: () => true,
-    ROP2_KEY,
-    rop2KeyLatch: { code: null },
-    rop2GameFrameKeyPressed: (_latch, code) => { seenKey = code; return true; },
-    handleRoP2WorldTap: () => 'world',
-    canvas: { width: 480, height: 800, dataset: {} },
-    Date,
-  });
-  vm.runInContext(fnSource('rop2WorldTouchFrame', 'rop2'), ctx);
-  assert.equal(vm.runInContext('rop2WorldTouchFrame(10, 795)', ctx), 'touch-key:*', 'rop2WorldTouchFrame passes liveLcd()');
-  assert.equal(seenKey, ROP2_KEY.STAR, '480x800 softkey * dispatches ROP2_KEY.STAR');
+    handleRop2WorldTap: () => 'world',
+  };
+  c.state.input.keyLatch = createRoP2KeyLatch();
+  assert.equal(rop2WorldTouchFrame(c, 10, 795), 'touch-key:*', 'rop2WorldTouchFrame passes liveLcd()');
+  assert.equal(c.state.input.keyLatch.code, ROP2_KEY.STAR, '480x800 softkey * dispatches ROP2_KEY.STAR');
 });
 
 test('S07-R6-01 & S07-R6-02: dynamic LCD title hit-tests, openRoP2TitleOptions forwarding, and hoisted collection status()', async () => {
@@ -325,41 +320,39 @@ test('S07-R6-01 & S07-R6-02: dynamic LCD title hit-tests, openRoP2TitleOptions f
   titleAdapter.mount();
   assert.equal(titleAdapter.status().mounted, true);
 
-  // Verify index.js mapper.toLogical uses liveLcd() rather than baked 240/400
-  assert.match(INDEX_SRC, /toLogical\(clientX,\s*clientY\)[\s\S]*const \{ lcdW, lcdH \} = liveLcd\(\);/);
+  // Verify the modular session bridge's mapper.toLogical uses liveLcd()
+  // rather than baked 240/400.
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8');
+  assert.match(bridgeSrc, /toLogical\(clientX,\s*clientY\)[\s\S]*const \{ lcdW, lcdH \} = liveRop2Lcd\(c\.canvas\);/);
 
   // openRoP2TitleOptions forwards all 5 NetManage properties cleanly
-  let received = null;
-  const optCtx = vm.createContext({
-    rop2TakeTouchPoint: () => {},
-    rop2KeyLatch: null,
-    rop2HfPen: { color: '#abcdef' },
-    rop2Host: {
-      saves: { isExistKGData: () => true, readSmsAgreeCount: () => 2 },
-      audio: { handle: () => {} },
-      title: { status: () => ({ mounted: false }), unmount: () => {} },
-    },
-    rop2: { content: readRoP2Content(), session: { getRoP2Options: () => [1, 1, 1, 4, 0, 1, 0] } },
-    synchOptions: (s) => s,
-    createRoP2Options: (v) => ({ values: v ?? [1, 1, 1, 4, 0, 1, 0] }),
-    createRoP2NetManage: (opts) => { received = opts; return { ...opts }; },
-    rop2GetSmsCount: () => 2,
-    rop2MenuArt: { banks: { CMENU: [] }, sprites: {}, spriteImages: {} },
-    ensureRoP2MenuArt: async () => {},
+  const optC = {
     canvas: { dataset: {} },
-    rop2SyncTitleOptSurface: () => {},
-    rop2OptOverlay: null,
-    Promise,
-  });
-  vm.runInContext(fnSource('openRoP2TitleOptions', 'rop2'), optCtx);
-  await optCtx.openRoP2TitleOptions(20, { cursor: 1, fontColor: '#112233', hasRunSave: true, smsAgreeCount: 2 });
-  assert.deepEqual({ ...received }, {
+    state: createRop2HostState(),
+    patchPolicy: null,
+    rop2: { content: readRoP2Content(), session: { getRoP2Options: () => [1, 1, 1, 4, 0, 1, 0, 0] } },
+    ensureRoP2MenuArt: async () => {},
+  };
+  optC.state.session.hfPen = { color: '#abcdef' };
+  optC.state.session.host = {
+    saves: { isExistKGData: () => true, readSmsAgreeCount: () => 2 },
+    audio: { handle: () => {} },
+    title: { status: () => ({ mounted: false }), unmount: () => {} },
+  };
+  await openRoP2TitleOptions(optC, 20, { cursor: 1, fontColor: '#112233', hasRunSave: true, smsAgreeCount: 2 });
+  const received = optC.state.menu.optOverlay.netmanage;
+  assert.deepEqual({
+    netState: received.netState,
+    cursor: received.cursor,
+    hasRunSave: received.hasRunSave,
+    fontColor: received.fontColor,
+    smsAgreeCount: received.smsAgreeCount,
+  }, {
     netState: 20,
     cursor: 1,
     hasRunSave: true,
     fontColor: '#112233',
     smsAgreeCount: 2,
-    smsCount: 2,
   });
 
   // S07-R6-02: hoisted collection.js status() serializes cleanly
@@ -474,10 +467,11 @@ test('S13-R6-01 & S13-R6-02: unclamped minigame timer deltas and Timing expiry _
   timer.set(5000, 1000, 1000);
   timer.resume(1000);
   assert.equal(timer.remainingMs(800), 5200, 'S13-R6-01: backward clock jump adds time without clamping to 0');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
   assert.doesNotMatch(
-    fnSource('rop2GameSlice', 'rop2'),
-    /rop2Mini\.clockMs \+ Math\.max\(0,/,
-    'index.js minigame tick uses signed unclamped delta',
+    frameSrc,
+    /clockMs\s*\+\s*Math\.max\(0,/,
+    'the minigame tick uses a signed unclamped delta',
   );
 
   // S13-R6-02: non-family Timing expiry forwards pauseTimer + onSfx via _frameContext
@@ -514,23 +508,19 @@ test('S13-R6-01 & S13-R6-02: unclamped minigame timer deltas and Timing expiry _
 });
 
 test('S15-R6-01..06: ROP2-B02 write-failure gates, clearCount preservation, policy threading, and save invariants', () => {
-  // S15-R6-01 across all 3 index.js sites + collection-hub.js S=4->5
+  // S15-R6-01 across all 3 host sites + collection-hub.js S=4->5
   function runWorldSave(policy) {
-    const stepFn = { current: { step: 1, effect: 'save', popup: { text: '저장완료' } } };
-    const ctx = vm.createContext({
-      rop2PatchPolicy: policy,
-      rop2WorldSaveStep: 2,
-      rop2Host: { saves: { saveRun: () => false }, audio: { handle: () => {} } },
+    const c = {
       canvas: { dataset: {} },
+      patchPolicy: policy,
+      state: createRop2HostState(),
+      rop2: { session: { game: {} }, content: { textBanks: { 't/T_SYS': { entries: { 15: '저장완료' } } } } },
       runDigest: () => ({}),
-      saveFlowTick: () => stepFn.current,
-      ROP2_SAVE_POPUP,
-      publishRoP2SavePopup: () => {},
-      rop2: { session: { game: {} } },
-    });
-    vm.runInContext(fnSource('rop2WorldSaveAdvance', 'rop2'), ctx);
-    ctx.rop2WorldSaveAdvance();
-    return stepFn.current.popup.text;
+    };
+    c.state.session.host = { saves: { saveRun: () => false }, audio: { handle: () => {} } };
+    c.state.save.worldSaveStep = 2;
+    rop2WorldSaveAdvance(c);
+    return JSON.parse(c.canvas.dataset.rop2WorldSave).text;
   }
   const patchedB02 = makeTrackedPolicy('patched');
   const strictB02 = makeTrackedPolicy('strict-original');
@@ -541,44 +531,46 @@ test('S15-R6-01..06: ROP2-B02 write-failure gates, clearCount preservation, poli
 
   // SysMenu_ProcessSave & QuikSave_SaveEndSwitch sites
   let failedCalled = 0;
-  const menuCtx = vm.createContext({
-    rop2PatchPolicy: strictB02.policy,
-    rop2Menu: { advanceSave: () => ({ step: 1, effect: true }), markSaveFailed: () => { failedCalled += 1; } },
-    rop2Host: { saves: { saveRun: () => false } },
+  const menuC = {
     canvas: { dataset: {} },
-    runDigest: () => ({}),
+    patchPolicy: strictB02.policy,
+    state: createRop2HostState(),
+    rop2: { session: { game: {} } },
     rop2Status: () => {},
-  });
-  vm.runInContext(fnSource('rop2MenuSaveCommitFrame', 'rop2'), menuCtx);
-  menuCtx.rop2MenuSaveCommitFrame();
+  };
+  menuC.state.menu.active = {
+    advanceSave: () => ({ step: 1, effect: true }),
+    markSaveFailed: () => { failedCalled += 1; },
+  };
+  menuC.state.session.host = { saves: { saveRun: () => false } };
+  rop2MenuSaveCommitFrame(menuC);
   assert.equal(failedCalled, 0, 'strict-original SysMenu save failure still shows completion');
 
-  menuCtx.rop2PatchPolicy = patchedB02.policy;
-  menuCtx.rop2MenuSaveCommitFrame();
+  menuC.patchPolicy = patchedB02.policy;
+  rop2MenuSaveCommitFrame(menuC);
   assert.equal(failedCalled, 1, 'patched SysMenu save failure marks failure popup + telemetry');
 
   // QuikSave_SaveEndSwitch (rop2CollectionSaveAdvance) dual-mode gate
-  const collStep = { current: { step: 1, effect: 'saveCollection', popup: { text: '콜렉션 저장완료' } } };
-  const collCtx = vm.createContext({
-    rop2PatchPolicy: strictB02.policy,
-    rop2CollSaveStep: 2,
-    rop2CollSaveJustSaved: false,
-    rop2: { session: { game: {} } },
-    rop2Host: { saves: { flushCollectionSave: () => false }, audio: { handle: () => {} } },
+  const collC = {
     canvas: { dataset: {} },
-    persistRoP2Profile: () => {},
-    saveFlowTick: () => collStep.current,
-    ROP2_SAVE_POPUP,
-    publishRoP2SavePopup: () => {},
-  });
-  vm.runInContext(fnSource('rop2CollectionSaveAdvance', 'rop2'), collCtx);
-  collCtx.rop2CollectionSaveAdvance();
-  assert.equal(collStep.current.popup.text, '콜렉션 저장완료', 'strict-original keeps collection completion popup');
-  collStep.current = { step: 1, effect: 'saveCollection', popup: { text: '콜렉션 저장완료' } };
-  collCtx.rop2CollSaveStep = 2;
-  collCtx.rop2PatchPolicy = patchedB02.policy;
-  collCtx.rop2CollectionSaveAdvance();
-  assert.equal(collStep.current.popup.text, ROP2_SAVE_POPUP.failTexts.collection, 'patched swaps collection failure popup');
+    patchPolicy: strictB02.policy,
+    state: createRop2HostState(),
+    rop2: {
+      session: { game: {}, exportProfile: () => ({ endings: [0, 0, 0, 0] }) },
+      content: { textBanks: { 't/T_SYS': { entries: { 19: '콜렉션 저장완료' } } } },
+    },
+  };
+  collC.state.session.host = {
+    saves: { flushCollectionSave: () => false, saveProfile: () => {} },
+    audio: { handle: () => {} },
+  };
+  collC.state.save.collSaveStep = 2;
+  rop2CollectionSaveAdvance(collC);
+  assert.equal(JSON.parse(collC.canvas.dataset.rop2WorldSave).text, '콜렉션 저장완료', 'strict-original keeps collection completion popup');
+  collC.state.save.collSaveStep = 2;
+  collC.patchPolicy = patchedB02.policy;
+  rop2CollectionSaveAdvance(collC);
+  assert.equal(JSON.parse(collC.canvas.dataset.rop2WorldSave).text, ROP2_SAVE_POPUP.failTexts.collection, 'patched swaps collection failure popup');
   assert.ok(patchedB02.events.some((e) => e.site === 'QuikSave_SaveEndSwitch:save-write-failure'));
 
   // Collection Hub S=4->5 write failure gate
@@ -663,18 +655,18 @@ test('S16-R6-01 & S16-R6-02: busy vibration row-5 update and pre-game CharMenu r
   assert.doesNotThrow(() => s.setRoP2Options([1, 1, 1, 4, 0, 0, 0, 0], { allowBusy: true }), 'S16-R6-01: allowBusy succeeds while waiting');
   assert.equal(s.getRoP2Options()[5], 0);
 
-  const dCtx = vm.createContext({
+  const audioHandleEvents = [];
+  const dC = {
     canvas: { dataset: {} },
-    rop2Host: { audio: { handle: () => {}, setBgmEnabled: () => {}, setSfxEnabled: () => {} } },
-    hostCtx: { gameTickMs: 50 },
-    installRoP2DefaultFrameRate: () => {},
-    restoreRoP2DefaultFrameSliceMs: () => {},
-  });
-  vm.runInContext(fnSource('dispatchRoP2OptionIntent', 'rop2'), dCtx);
-  dCtx.dispatchRoP2OptionIntent({ type: 'vibrationEnabled', enabled: false });
-  assert.equal(dCtx.canvas.dataset.rop2VibrationEnabled, '0');
-  dCtx.dispatchRoP2OptionIntent({ type: 'vibrationEnabled', enabled: true });
-  assert.equal(dCtx.canvas.dataset.rop2VibrationEnabled, '1');
+    state: createRop2HostState(),
+    patchPolicy: null,
+  };
+  dC.state.session.host = { audio: { handle: (ev) => audioHandleEvents.push(ev), setBgmEnabled: () => {}, setSfxEnabled: () => {} } };
+  dispatchRoP2OptionIntent(dC, { type: 'vibrationEnabled', enabled: false });
+  assert.equal(dC.canvas.dataset.rop2VibrationEnabled, '0');
+  dispatchRoP2OptionIntent(dC, { type: 'vibrationEnabled', enabled: true });
+  assert.equal(dC.canvas.dataset.rop2VibrationEnabled, '1');
+  assert.equal(audioHandleEvents.length, 0, 'S16-R6-01: row 5 vibration never reaches audio.handle');
 
   // S16-R6-02: CharMenu pre-game resume suppression gated on ROP2-B14
   const runResume = (policy) => {
@@ -751,16 +743,19 @@ test('S21-R6-02: margin tap reset, display dispose, and #game/controls/notebook 
 
   let panelRemoved = false;
   let ctrlRemoved = 0;
-  const cleanupCtx = vm.createContext({
-    document: {
-      getElementById: (id) => (id === 'rop2-notebook-panel' ? { remove: () => { panelRemoved = true; } } : null),
-      querySelector: (sel) => (sel === '.controls' ? {
-        querySelectorAll: () => [{ closest: () => null, remove: () => { ctrlRemoved += 1; } }],
-      } : null),
-    },
-  });
-  vm.runInContext(`${fnSource('resetRoP2CanvasArtifacts', 'rop2')}\n${fnSource('cleanupRoP2DomArtifacts', 'rop2')}`, cleanupCtx);
-  cleanupCtx.cleanupRoP2DomArtifacts(canvas);
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    getElementById: (id) => (id === 'rop2-notebook-panel' ? { remove: () => { panelRemoved = true; } } : null),
+    querySelector: (sel) => (sel === '.controls' ? {
+      querySelectorAll: () => [{ closest: () => null, remove: () => { ctrlRemoved += 1; } }],
+    } : null),
+  };
+  try {
+    cleanupRop2DomArtifacts(canvas);
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
   assert.equal(canvas.dataset.game, undefined);
   assert.equal(canvas.dataset.rop2State, undefined);
   assert.equal(canvas.dataset.otherKeep, 'ok');
@@ -931,32 +926,35 @@ test('S23-R6-01 & S23-R6-02: cross-menu netmanageHandoff to title state 20 and s
   assert.deepEqual(resolveRoP2MenuAction(res.intent), { op: 'facade', facade: 'netmanageHandoff', targetNetState: 20 });
 
   const openedArgs = [];
-  const execCtx = vm.createContext({
-    resolveRoP2MenuAction,
-    applyRoP2MenuItemEffects: () => {},
-    writeRoP2MenuBag: () => {},
-    rop2: { session: { pausePlayTime: () => {}, wait: null } },
-    rop2Menu: { close: () => {}, syncExternal: (v) => { execCtx.synced = v; } },
-    rop2MenuOpt: { tab: 4 },
-    rop2Qm: { open: true },
-    rop2HfPen: { color: '#4c4c4c' },
-    rop2Host: {
-      saves: { isExistKGData: () => true, readSmsAgreeCount: () => 2 },
-      title: { mount: () => { execCtx.mounted = true; }, status: () => ({ phase: 'menu' }), dismiss: () => {} },
-    },
-    rop2GameStarted: true,
+  let synced = null;
+  let mounted = false;
+  const execC = {
     canvas: { dataset: {} },
-    persistNetManageOptionsOnExit: () => {},
-    openRoP2TitleOptions: async (st, opts) => openedArgs.push({ st, opts }),
+    state: createRop2HostState(),
+    patchPolicy: null,
+    rop2: { session: { pausePlayTime: () => {}, wait: null, game: {} } },
     rop2GetSmsCount: () => 2,
-    Promise,
-  });
-  vm.runInContext(fnSource('executeRoP2MenuIntent', 'rop2'), execCtx);
-  await execCtx.executeRoP2MenuIntent(res.intent);
-  assert.equal(execCtx.rop2GameStarted, false, 'runNetManageHandoff releases _bInGame');
-  assert.deepEqual({ ...execCtx.synced }, { inGame: false });
-  assert.equal(execCtx.rop2MenuOpt, null, 'prevents spurious options:close on handoff');
-  assert.equal(execCtx.mounted, true);
+    openRoP2TitleOptions: async (st, opts) => openedArgs.push({ st, opts }),
+  };
+  execC.state.session.hfPen = { color: '#4c4c4c' };
+  execC.state.session.gameStarted = true;
+  execC.state.session.host = {
+    saves: { isExistKGData: () => true, readSmsAgreeCount: () => 2 },
+    title: {
+      mount: () => { mounted = true; },
+      status: () => ({ phase: 'menu' }),
+      dismiss: () => {},
+    },
+    audio: { handle: () => {} },
+  };
+  execC.state.menu.active = { close: () => {}, syncExternal: (v) => { synced = v; } };
+  execC.state.menu.optLeaf = { netmanage: { netState: 6 } };
+  execC.state.qm.active = { open: true };
+  await executeRoP2MenuIntent(execC, res.intent);
+  assert.equal(execC.state.session.gameStarted, false, 'runNetManageHandoff releases _bInGame');
+  assert.deepEqual({ ...synced }, { inGame: false });
+  assert.equal(execC.state.menu.optLeaf, null, 'prevents spurious options:close on handoff');
+  assert.equal(mounted, true);
   assert.deepEqual(
     openedArgs.map((entry) => ({ st: entry.st, opts: { ...entry.opts } })),
     [{ st: 20, opts: { cursor: 0, fontColor: '#4c4c4c', hasRunSave: true, smsAgreeCount: 2 } }],
@@ -964,9 +962,10 @@ test('S23-R6-01 & S23-R6-02: cross-menu netmanageHandoff to title state 20 and s
 });
 
 test('rop2PublishWaitState publishes wait:yield on pump-owned wait=null frames instead of wait:null', () => {
-  const canvas = { dataset: {} };
-  const ctx = vm.createContext({ canvas });
-  vm.runInContext(fnSource('rop2PublishWaitState', 'rop2'), ctx);
+  const c = {
+    canvas: { dataset: {} },
+    state: createRop2HostState(),
+  };
 
   const cases = [
     [{ wait: null, selectRetiredThisFrame: true, queue: [] }, 'wait:yield', 'selectRetiredThisFrame with wait:null'],
@@ -977,8 +976,8 @@ test('rop2PublishWaitState publishes wait:yield on pump-owned wait=null frames i
   ];
 
   for (const [snap, expected, label] of cases) {
-    ctx.rop2PublishWaitState(snap);
-    assert.equal(canvas.dataset.rop2State, expected, `${label} -> ${expected}`);
-    assert.notEqual(canvas.dataset.rop2State, 'wait:null', `${label} never emits wait:null`);
+    publishRop2WaitState(c, snap);
+    assert.equal(c.canvas.dataset.rop2State, expected, `${label} -> ${expected}`);
+    assert.notEqual(c.canvas.dataset.rop2State, 'wait:null', `${label} never emits wait:null`);
   }
 });

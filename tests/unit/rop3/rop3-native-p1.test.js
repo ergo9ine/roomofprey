@@ -22,6 +22,7 @@ import { charInfoTapOutcome, charPercentXY, charTapOutcome, describeCharDraw, de
 import { getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
 import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LINE_HEIGHT as P3_LH, ROP3_BATTLE_WRAP_WIDTH, ROP3_DIALOGUE_LINES_PER_OP, ROP3_TEXTBOX_MARKER, ROP3_TEXTBOX_SHEET, ROP3_WRAP_SUB, rop3BattleWrapWidth, rop3DialogueLinesPerPage, rop3Mode0WrapWidth, rop3Mode2WrapWidth, rop3Mode4WrapWidth, rop3Mode9aWrapWidth, rop3WrapWidthForDialogue, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
 import { parObjNames } from '../../../src/packs/rop3/resources/sprites.js';
+import { isRoP3SkipPoint, rop3SkipZone } from '../../../src/packs/rop3/host/state.js';
 import { createRoP3NetAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3OfflineService, createRoP3RankingStore, ROP3_OFFLINE_POLICY } from '../../../src/packs/rop3/ui/offline-service.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
@@ -618,14 +619,8 @@ test('P3-G1 fx: snapshot().mapFx carries the renderer view', () => {
 // The LESSON-FROM-PACK-2 check: the effect must actually land on the canvas via
 // boot.renderRoom (the region this job owns), not just be modelled in the VM.
 
-test('P3-G1 render: boot.renderRoom paints a covered frame black + a tone overlay (Map_drawMap order)', async (t) => {
-  let mod;
-  try {
-    mod = await import("../../../src/packs/rop3/core/boot.js");
-  } catch (error) {
-    t.skip(`boot.js unloadable in this tree (concurrent edit): ${error.message}`);
-    return;
-  }
+test('P3-G1 render: boot.renderRoom paints a covered frame black + a tone overlay (Map_drawMap order)', async () => {
+  const mod = await import("../../../src/packs/rop3/host/boot.js");
   const base = path.join(ROOT, 'public', 'assets3');
   const fetchJson = async (name) => JSON.parse(fs.readFileSync(path.join(base, name), 'utf8'));
   const c = makeSoftwareCanvas(LCD_W, LCD_H);
@@ -1078,12 +1073,12 @@ test('P3-G4 popup cards: the intro/result card reads t/T_TOUCH_MINI (bank 0xb) w
   assert.equal(rt[0].y, OY - 0x2d + 0x16, 'result title at oy−0x2d+0x16');
 });
 
-test('P3-G4 host wiring: app.js reads both text banks and drives the native frame seam', () => {
-  const src = fs.readFileSync(fileURLToPath(new URL('src/packs/rop3/index.js', root)), 'utf8');
-  assert.ok(/rop3MiniTexts = parseRoP3MiniTexts\(await fetchJson\('linked-text.json'\)\)/.test(src), 'the mount reads /assets3/linked-text.json');
+test('P3-G4 host wiring: the minigames lane reads both text banks and drives the native frame seam', () => {
+  const src = fs.readFileSync(fileURLToPath(new URL('src/packs/rop3/host/minigames.js', root)), 'utf8');
+  assert.ok(/c\.state\.art\.miniTexts = parseRoP3MiniTexts\(await fetchJson\('linked-text\.json'\)\)/.test(src), 'the mount reads /assets3/linked-text.json');
   assert.ok(/'t\/T_TOUCH_MINI'/.test(src), 'the touch bank (DrawPopUp bank 0xb) is parsed');
-  assert.ok(/rop3MiniFrame\(rop3Mini\.state, input\.nowMs, rop3MiniTextFn\)/.test(src), 'one MiniGame_Render frame per pump tick');
-  assert.ok(/rop3MiniKeyPressed\(/.test(src) && /rop3MiniKeyReleased\(/.test(src), 'KeyPressed/KeyReleased seam');
+  assert.ok(/rop3MiniFrame\(mini\.state, input\.nowMs, rop3MiniTextFn\.bind\(null, c\)\)/.test(src), 'one MiniGame_Render frame per pump tick');
+  assert.ok(/rop3MiniKeyPressed\(mini\.state, input\.key, eventNowMs\)/.test(src) && /rop3MiniKeyReleased\(mini\.state\)/.test(src), 'KeyPressed/KeyReleased seam');
 });
 
 test('P3-G4 digital lock: lamps (FillRectRGB 19×19) then the imb, then the i/MGR_MINI_04 faces/strip per phase', () => {
@@ -1542,11 +1537,9 @@ test('S12-K01 (KEEP-NATIVE): KeywordMenu_drawBg overwrites highlight color with 
 
 /* ============ 6. collection-view wiring in app.js (pins moved forward) ===== */
 
-test('app.js collection view: char child taps and page swap wired (pins moved forward)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const start = src.indexOf('function handleRoP3CollectionTap');
-  assert.ok(start > 0);
-  const body = src.slice(start, src.indexOf('collectionActivate', start));
+test('host collection view: char child taps and page swap wired (pins moved forward)', () => {
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
+  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
   // The HUB tap itself is wired and correct (CollMain cursor model):
   assert.equal(collMainTapOutcome(15003, { cursor: 0 }).to, 2, 'hub row act moves cursor to row 2');
   assert.equal(collMainTapOutcome(15003, { cursor: 2 }).route.leaf, 'EndingMenu', 'row2 confirm routes to EndingMenu');
@@ -1560,21 +1553,29 @@ test('app.js collection view: char child taps and page swap wired (pins moved fo
   // [S12-V01] The page map moved into rop3CollTouchPage so a queued pointer act
   // can be bound to the page it was resolved against; it still reads the same
   // explicit CharMenu page.
-  const pageFnStart = src.indexOf('function rop3CollTouchPage');
+  const pageFnStart = collSrc.indexOf('function rop3CollTouchPage');
   assert.ok(pageFnStart > 0);
-  const pageFn = src.slice(pageFnStart, src.indexOf('function rop3CollSetView', pageFnStart));
+  const pageFn = collSrc.slice(pageFnStart, collSrc.indexOf('function setCollViewChar', pageFnStart));
   assert.match(pageFn, /CharMenu: cs\.charTouchPage \?\? 0x10/);
-  assert.ok(/const page = rop3CollTouchPage\(cs\)/.test(body), 'the tap path resolves its page through the shared stu-page helper');
-  assert.ok(/v === 'CharMenu'\) \{\s*out = nbCharTap\(cs\.char, act\)/.test(body), 'CharMenu acts resolved via the native nbCharTap');
+  assert.ok(/const page = rop3CollTouchPage\(cs\)/.test(collSrc), 'the tap path resolves its page through the shared stu-page helper');
+  const charTapStart = collSrc.indexOf('function collTapChar(');
+  assert.ok(charTapStart > 0);
+  const charTap = collSrc.slice(charTapStart, collSrc.indexOf('function collTapCharInfo', charTapStart));
+  assert.match(charTap, /const out = nbCharTap\(cs\.char, act\);/, 'CharMenu acts resolved via the native nbCharTap');
+  assert.match(collSrc, /CharMenu: collTapChar,/, 'the collection tap table dispatches CharMenu to the native char arm');
   // The in-game twin (rop3NbTap, T_D_GM page 3 + 4/5) uses the same explicit
   // stu page: [3, charTouchPage], moved only by acts 15012/15013.
-  const nbTapStart = src.indexOf('function rop3NbTap(');
+  const nbTapStart = nbSrc.indexOf('function rop3NbTap(');
   assert.ok(nbTapStart > 0);
-  const nbTap = src.slice(nbTapStart, src.indexOf('function rop3LeafTap', nbTapStart));
+  const nbTap = nbSrc.slice(nbTapStart, nbSrc.indexOf('function rop3LeafTap', nbTapStart));
   assert.match(nbTap, /\[3, nb\.charTouchPage \?\? 4\]/, 'in-game CharMenu scans the explicit attached page 4/5');
   assert.match(nbTap, /act === 15012\) nb\.charTouchPage = 5/, 'touch next attaches page 5 (@0x33ddc-@0x33dec)');
   assert.match(nbTap, /act === 15013\) nb\.charTouchPage = 4/, 'touch previous attaches page 4 (@0x33e18-@0x33e24)');
-  assert.ok(body.includes('nbEndingTap(cs.end, act)'), 'ending gallery is wired (native EndingMenu_checkTouchPoint)');
+  const endTapStart = collSrc.indexOf('function collTapEnding(');
+  assert.ok(endTapStart > 0);
+  const endTap = collSrc.slice(endTapStart, collSrc.indexOf('function collTapEndDsc', endTapStart));
+  assert.ok(endTap.includes('nbEndingTap(cs.end, act)'), 'ending gallery is wired (native EndingMenu_checkTouchPoint)');
+  assert.match(collSrc, /ending: collTapEnding,/, 'the collection tap table dispatches the ending gallery');
   // Hub cite: ROP3_COLLMAIN.percent cites @0x8ccc0
   assert.match(ROP3_COLLMAIN.percent.cite, /@0x8ccc0/);
   // move back means: cite @0x8d244 in ROP3_COLLMAIN.percent
@@ -1913,7 +1914,7 @@ test('FIXED (was DEFECT): line pitch 16, not the RoP1 15', () => {
 });
 
 test('FIXED (was DEFECT): text origin (10, lcdH-70); boot.js off STANDARD_TEXT', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.ok(!bootSrc.includes('STANDARD_TEXT'), 'boot.js no longer imports/passes the RoP1 STANDARD_TEXT');
   assert.ok(bootSrc.includes('ROP3_TEXTBOX_SHEET') || bootSrc.includes('rop3TextBoxDrawPlan'), 'boot.js paints through the RoP3 frame recipe');
   assert.equal(ROP3_TEXTBOX_SHEET.textOrigin(400).x, 10, 'textX = 0xa @0x474c0');
@@ -1926,7 +1927,7 @@ test('FIXED (was DEFECT): text origin (10, lcdH-70); boot.js off STANDARD_TEXT',
 });
 
 test('FIXED (was DEFECT): backdrop #4b4a4a blend level 3 painted (50/50), both sizes', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.ok((bootSrc.includes('ROP3_TEXTBOX_SHEET') || bootSrc.includes('rop3TextBoxDrawPlan')) && (bootSrc.includes('dmFillRectBlendingRGB3') || bootSrc.includes('fillRect')), 'boot.js paints the backdrop rect');
   assert.equal(ROP3_TEXTBOX_SHEET.rgb, '#4b4a4a');
   assert.equal(ROP3_TEXTBOX_SHEET.rgbWord, 0x004b4a4a, 'literal @0x479ac');
@@ -1953,7 +1954,7 @@ test('FIXED (was DEFECT): op49/50 face = operand[0] % 12, textId = operand[2]', 
 });
 
 test('FIXED (was DEFECT): next-page marker children 17/18 blink in boot.js', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.ok(bootSrc.includes('drawDnArrow'), 'marker draw present');
   assert.ok(bootSrc.includes('ROP3_TEXTBOX_MARKER'), 'marker recipe wired to boot paint');
   assert.equal(ROP3_TEXTBOX_MARKER.record, 'i/MGR_GUI', 'served record (manifest rec 82), children 17/18');
@@ -1973,18 +1974,25 @@ test('FIXED (was DEFECT): next-page marker children 17/18 blink in boot.js', () 
     'a LIVE box reads the reset-aware MainFrame counter (evtClock) — the host paint counter did not reset on initTextBox (S09-13); frameNo stays the observation override');
 });
 
-test('FIXED (was DEFECT): ROP3_SKIP_ZONE derived from lcdH (app.js)', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.ok(appSrc.includes('export function rop3SkipZone('), 'zone is a function of the live LCD, not a frozen constant');
-  assert.ok(!/ROP3_SKIP_ZONE = Object\.freeze\(\{\s*x0: 0,\s*x1: 51,\s*y0: 380/.test(appSrc), 'the baked 380..398 constant is gone');
-  assert.ok(appSrc.includes('y0: lcdH - 20, y1: lcdH - 2'), 'native derivation y0=lcdH-20, y1=lcdH-2 (@0x6de9c)');
-  assert.ok(appSrc.includes('isRoP3SkipPoint(x, y, lcdW'), 'hit test takes the live lcdW/lcdH');
+test('FIXED (was DEFECT): ROP3_SKIP_ZONE derived from lcdH (host state lane)', () => {
+  const stateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
+  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
+  assert.ok(hudSrc.includes('export function rop3SkipZone('), 'zone is a function of the live LCD, not a frozen constant');
+  assert.ok(!/ROP3_SKIP_ZONE = Object\.freeze\(\{\s*x0: 0,\s*x1: 51,\s*y0: 380/.test(stateSrc + hudSrc), 'the baked 380..398 constant is gone');
+  assert.ok(hudSrc.includes('y0: lcdH - 20, y1: lcdH - 2'), 'native derivation y0=lcdH-20, y1=lcdH-2 (@0x6de9c)');
+  assert.ok(stateSrc.includes('isRoP3SkipPoint(x, y, lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT)'), 'hit test takes the live lcdW/lcdH');
+  assert.deepEqual({ ...rop3SkipZone(240, 400) }, { x0: 0, x1: 51, y0: 380, y1: 398 }, 'the shipped 240x400 zone');
+  assert.deepEqual({ ...rop3SkipZone(320, 480) }, { x0: 0, x1: 51, y0: 460, y1: 478 }, 'derived on a taller LCD');
+  assert.equal(isRoP3SkipPoint(10, 390), true);
+  assert.equal(isRoP3SkipPoint(10, 370), false);
   assert.notEqual(400 - 20, 380 + 80, 'move-back-means: baking 380..398 is correct on exactly one 400-tall LCD');
 });
 
-test('FIXED (was DEFECT): tap during a fade is consumed (app.js consume-fade)', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.ok(appSrc.includes("verdict = 'consume-fade';"), 'screenFx/delay/yield taps consume with no state change');
+test('FIXED (was DEFECT): tap during a fade is consumed (host input-router consume-fade)', () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'input-router.js'), 'utf8');
+  assert.ok(appSrc.includes("return 'consume-fade';"), 'screenFx/delay/yield taps consume with no state change');
+  assert.match(appSrc, /if \(snap\.wait === 'screenFx' \|\| snap\.wait === 'delay' \|\| snap\.wait === 'yield'\) \{/,
+    'the fade owner arm dispatches the verdict');
   assert.equal(branchTarget(0x4c02c), 0x4c248, 'beq @0x4c02c exits EventMgr_Render while tickEvent == 0 (fade)');
 });
 

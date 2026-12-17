@@ -333,7 +333,7 @@ function createRoP1Core(session, options, initialize = true) {
     initialize,
     options: options ?? {},
     state: {
-      createGameState,
+      createGameState: ({ clearCount } = {}) => createPack1GameState(session, { clearCount }),
       snapshotState,
       edgeEventFor,
       setUseItemSlot,
@@ -353,7 +353,7 @@ function createRoP1Core(session, options, initialize = true) {
       onResetTransient: () => session._resetPack1Transient(),
       isLoadMapBusy: () => session.gamePack.id === 1 && session.pendingLoader != null,
       onNewGameState: () => {
-        // Approved ROP1-B129 (S11-02, round 14): APK retains stale _useData across new game; port starts new game from reset tuple.
+        // Approved ROP1-B129 (S11-02, round 14): port starts new game from the reset tuple.
         if (session.patchEnabled('ROP1-B129')) {
           initUseData(session.game);
           session.firePatch('ROP1-B129', 'vm.startNewGame');
@@ -403,6 +403,27 @@ function createRoP1Core(session, options, initialize = true) {
         : null),
     },
   });
+}
+
+/**
+ * Pack 1 game-state factory supplied to the shared core as
+ * `state.createGameState`. The core calls it before replacing
+ * `session.game`, so the prior runtime tuple is still reachable through
+ * the session closure. Approved ROP1-B129: with the correction on the
+ * fresh reset tuple stands (the onNewGameState hook receipts it); with
+ * it off the native tuple survives — the prior tuple when one exists,
+ * else the cold {0,0,0}. Non-Pack-1 sessions keep the fresh state.
+ * @param {GameSession} session
+ * @param {{ clearCount?: number }} [options]
+ * @returns {any} fresh game state
+ */
+function createPack1GameState(session, { clearCount } = {}) {
+  const priorUseData = session.game?.useData;
+  const fresh = createGameState({ clearCount });
+  if (session.gamePack?.id === 1 && !session.patchEnabled('ROP1-B129')) {
+    fresh.useData = Array.isArray(priorUseData) ? copyNativeUseData(priorUseData) : [0, 0, 0];
+  }
+  return fresh;
 }
 
 function copyCheckpointBytes(value, label) {
@@ -493,10 +514,13 @@ export class GameSession {
     SESSION_CORES.set(this, createRoP1Core(this, options, true));
     const spritesInput = spritesJson ?? sprites;
     this.nativeCursorSpriteDefs = this.gamePack.id === 1 ? normalizeCursorSpriteDefs(spritesInput) : null;
-    // Approved ROP1-B129 (S11-02, round 14): APK leaves cold .bss {0,0,0} so first key 3 arms slot 1; port starts _useData as {-1,-1,-1} at boot.
-    // A replacement host session passes the existing process tuple here.
+    // Approved ROP1-B129 (S11-02, round 14): the approved correction boots
+    // _useData at the reset tuple {-1,-1,-1}; strict-original mirrors the
+    // native cold .bss {0,0,0} (first key 3 then arms slot 1). A
+    // replacement host session passes the current process tuple here.
     if (this.gamePack.id === 1) {
-      this.game.useData = copyNativeUseData(nativeUseData === undefined ? [-1, -1, -1] : nativeUseData);
+      const coldUseData = this.patchEnabled('ROP1-B129') ? [-1, -1, -1] : [0, 0, 0];
+      this.game.useData = copyNativeUseData(nativeUseData === undefined ? coldUseData : nativeUseData);
     }
     this.resetTransient();
   }
@@ -538,8 +562,16 @@ export class GameSession {
 
   /** Emit structured `patchFired` telemetry for an inline Pack 1 behavioral patch. */
   firePatch(id, site, detail = null, visual = false) {
+    // WEB-09: opcode 15 requests its receipt as B74. When B74 is off but
+    // the aliased B12 correction is the one enabled, record B12 instead;
+    // B74 keeps precedence when enabled, and the policy still filters
+    // disabled ids (both-off records nothing).
+    const receiptId = id === 'ROP1-B74' && site === 'vm.execute.op15'
+      && this.gamePack?.id === 1
+      && !this.patchEnabled('ROP1-B74') && this.patchEnabled('ROP1-B12')
+      ? 'ROP1-B12' : id;
     this.effectivePatchPolicy().patchFired({
-      id,
+      id: receiptId,
       site,
       detail,
       channels: visual ? PATCH_VISUAL_CHANNELS : PATCH_STATE_CHANNELS,
@@ -557,7 +589,8 @@ export class GameSession {
     this.nativeSkipKeepReplace = false;
     // Host-owned transient GameFrame touch/key/OK presentation, never saved.
     this.nativeCursorInput = null;
-    this.nativeDirectionKeys = this.gamePack.id === 1 ? new NativeDirectionKeyState() : null;
+    this.nativeDirectionKeys = this.gamePack.id === 1
+      ? new NativeDirectionKeyState(this.effectivePatchPolicy()) : null;
     this.nativeCursorNeedsCheck = false;
     this.nativeCursorRoomActive = false;
     // Pack1 Cursor_moveX/Y option 1 reserves camera state 1 without effOn.
@@ -763,8 +796,16 @@ export class GameSession {
       this.progressCursorCamera();
       // Approved ROP1-B230 (S05-V01): finish the one-shot Cursor_CheckObject refresh cleanly.
       if (this.nativeCursorNeedsCheck) {
+        const hadConfirmation = this.nativeCursorInput?.confirmation != null;
         this.refreshNativeCursorContact(this.game.cursor, false);
         this.nativeCursorNeedsCheck = false;
+        // Patched divergence: the native ChangeFootCursor path resets motion 0
+        // and strands this OK; the port keeps the confirmation and completes it.
+        // Strict-original lets NativeCursorInput.syncMovementMode strand it.
+        if (hadConfirmation && this.nativeCursorInput?.visualMode === 'foot'
+          && this.nativeCursorInput?.confirmation != null && this.patchEnabled('ROP1-B230')) {
+          this.firePatch('ROP1-B230', 'vm.tickBeforeWait.nativeCursorCheck', { mapId: this.mapId });
+        }
       }
     }
     return null;
@@ -1721,11 +1762,19 @@ export class GameSession {
       ...(profile !== undefined && profile !== null ? { profile } : {}),
       ...(characterData !== undefined && characterData !== null ? { characterData } : {}),
     });
+    const carriedUseData = [...session.game.useData];
     session.game = createGameState({ clearCount: data.route });
-    // Approved ROP1-B129 (S11-02, round 14): the APK restores the saved _useData tuple on Continue (GameData_LoadGame, record bytes 222..224); the port starts Continue from the reset tuple.
+    // Approved ROP1-B129 (S11-02, round 14): the port starts Continue from the reset tuple.
+    // Strict-original (B129 off): Continue never reads a tuple from the
+    // save record — native saves re-enabled at {0,0,0} regardless of the
+    // tuple held at save time — so the process tuple carried into
+    // construction (cold {0,0,0} or the warm runtime tuple) survives the
+    // fresh game state instead.
     if (session.patchEnabled('ROP1-B129')) {
       initUseData(session.game);
       session.firePatch('ROP1-B129', 'vm.importCheckpoint');
+    } else {
+      session.game.useData = copyNativeUseData(carriedUseData);
     }
     session.game.eventBytes = validated.eventBytes;
     session.game.underBytes = validated.underBytes;
@@ -3364,11 +3413,12 @@ export class GameSession {
 
   refreshNativeCursorContact(cursor = this.game.cursor, checkEdge = true) {
     if (this.gamePack.id !== 1 || this.viewport === null || this.mapId === null) return null;
-    this.nativeCursorInput ??= new NativeCursorInput(this.nativeDirectionKeys);
+    const policy = this.effectivePatchPolicy();
+    this.nativeCursorInput ??= new NativeCursorInput(this.nativeDirectionKeys, policy);
     const snapshot = this.snapshot();
     snapshot.cursor = { ...snapshot.cursor, ...cursor };
     return checkNativeCursorContact(this.nativeCursorInput, snapshot,
-      this.mapsById.get(this.mapId), this.nativeCursorSpriteDefs, { checkEdge });
+      this.mapsById.get(this.mapId), this.nativeCursorSpriteDefs, { checkEdge, policy });
   }
 
   progressCursorCamera() {

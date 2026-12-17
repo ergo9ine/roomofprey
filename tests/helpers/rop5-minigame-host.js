@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { createRoP5Boot, createRoP5PlayLoop } from '../../src/packs/rop5/core/boot.js';
+import { createRoP5Boot, createRoP5PlayLoop } from '../../src/packs/rop5/host/boot.js';
 import { createRop5AssetLoader } from '../../src/packs/rop5/resources/assets.js';
 import { createRoP5ArtMount } from '../../src/packs/rop5/resources/mount.js';
 

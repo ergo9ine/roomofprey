@@ -2,7 +2,10 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { normalizeGeometry, ScriptDecodeError } from '../../../src/game/script.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
+import { handleRop2Keydown } from '../../../src/packs/rop2/host/input-router.js';
+import { rop2TitleOptionsTap } from '../../../src/packs/rop2/host/options.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { applyRoP2FrameRateIntent, getRoP2DefaultFrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, installRoP2MenuFrameRate, installRoP2NetFrameRate, setRoP2FrameSliceMs, stageRoP2FrameRateIntent } from '../../../src/packs/rop2/core/cadence.js';
 import { checkMapEdgeRoP2, cursorInitRoP2, cursorMoveToRoP2, cursorStartPointRoP2, cursorStepRoP2, edgeGateOpenRoP2, hitTestRoP2, resolveWorldTapRoP2, ROP2_DP, ROP2_EDGE_BAND, ROP2_EDGE_NONE, ROP2_EDGE_PRIORITY, ROP2_EVENT_NONE, ROP2_TRIGGER_ENTRY, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldInputEnabledRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
 import { CONDITION_WIDTHS_ROP2, FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTH_VARIANTS_ROP2, FUNCTION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
@@ -25,7 +28,8 @@ import { describeRoP2MenuDraw, paintRoP2Menu, rop2HelpPageLines } from '../../..
 import { rop2Css565 } from '../../../src/packs/rop2/render/prim565.js';
 import { planRoomSprites } from '../../../src/packs/rop2/render/room.js';
 import { describeRoP2HelpMenuDraw, describeRoP2NetManageDraw, describeRoP2OptMenuDraw, describeRoP2PopupMsgDraw, describeRoP2QuikSaveDraw, describeRoP2QuitConfirmDraw, describeRoP2SysMenuDraw, ROP2_HELP_PRODUCT, ROP2_HELP_VERSION, ROP2_HELPMENU, ROP2_LEAF_TABS, ROP2_NETMANAGE, ROP2_OPT_TAB, ROP2_OPTMENU, ROP2_QUIT_CONFIRM, ROP2_SAVE_POPUP, ROP2_SECONDARY_ART_SIZES, ROP2_SECONDARY_CANCEL_ZONES, ROP2_SECONDARY_SURFACES, ROP2_SUBTITLE_ZONE, ROP2_SYS_TAB, ROP2_SYSMENU, rop2HelpMaxPage, rop2LevelSegments, rop2OptRowY, rop2OptValueText, rop2PopupMsgFrame, validateRoP2SecondaryAssets } from '../../../src/packs/rop2/render/secondary.js';
-import { describeRoP2SelectDraw, paintRoP2SelectPlan, ROP2_SELECT, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/render/select.js';
+import { describeRoP2SelectDraw, paintRoP2SelectPlan, rop2SelectGeometryFromTexts } from '../../../src/packs/rop2/render/select.js';
+import { ROP2_SELECT } from '../../../src/packs/rop2/core/select-rules.js';
 import { parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
 import { describeRoP2TitleHelpDraw, ROP2_SEL_RECT_COLORS } from '../../../src/packs/rop2/render/title.js';
 import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
@@ -38,14 +42,32 @@ import { helpKeyOutcome, helpTabAt, helpTabOutcome, leafTabOutcome, optMenuArrow
 import { cases } from '../../headless/cases.mjs';
 import { ROP2_SELECT_TOUCH_EXPECT as EXPECT, ROP2_SELECT_TOUCH_PROFILE as PROFILE, rop2SelectTouch } from '../../headless/rop2-select-touch.mjs';
 import { roP2SceneString } from '../../headless/rop2-surface-menu.mjs';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+/** Clean host context for the title OptMenu NetManage tier (states 4/6/23). */
+function createTitleNetHost(netState) {
+  const c = {
+    state: createRop2HostState(),
+    canvas: { dataset: {} },
+    patchPolicy: null,
+    rop2SetSmsCount() {},
+    rop2ApplyNetworkCadence() {},
+    persistRoP2Profile() {},
+    rop2: { session: { exportProfile: () => ({}) } },
+  };
+  c.state.menu.optOverlay = { sel: 7, netmanage: { netState, cursor: 1 } };
+  c.state.session.host = {
+    audio: { noteGesture() {}, handle() {} },
+    title: { mount: () => { c.titleMounted = true; } },
+    saves: { saveSmsAgreeCount() {} },
+  };
+  return c;
+}
 
 // --- tests/rop2-resources.test.js ---
 await __suiteDescribe("rop2-resources", async () => {
@@ -684,7 +706,7 @@ await __suiteDescribe("rop2-save-faithful", async () => {
  * Pack 3's live defect was invisible to every codec test because the codec was
  * byte-exact and the CALLER fed it the wrong object (202 zero bytes). Pack 2
  * had the same architecture — codec `src/game/rop2/saves.js` plus the seam
- * `saveGameState() { return rop2.session.game; }` (`src/app.js:13193`) feeding
+ * `saveGameState() { return rop2.session.game; }` (the host session lane) feeding
  * `encodeRunSave` (`src/ui/rop2/host/saves.js`) — and the FIRST version of this
  * suite pinned that defect: the live `session.game` missed 15 of the 27 codec
  * fields, all silent-zero, and the restore landed on dead keys.
@@ -692,7 +714,7 @@ await __suiteDescribe("rop2-save-faithful", async () => {
  * Verdict (FIXED — these tests now assert the CORRECT behaviour, one
  * "a move back would mean" line per pin so the defect cannot be reintroduced
  * quietly): the encode shape is `projectRoP2RunRecord(session)`
- * (`src/ui/rop2/host/saves.js`, pure, shared by `src/app.js` and these tests) —
+ * (`src/ui/rop2/host/saves.js`, pure, shared by the modular host lanes and these tests) —
  * ALL 27 fields sourced (the 8 once-absent fields landed as real lanes on
  * 2026-09-19, .analysis/rop2/sweep-gameover-saves.md; writers the VM still
  * does not model stay fail closed BY NAME, never invented zeros-over). The
@@ -750,7 +772,7 @@ function playedRoP2() {
 /* ------------------------------------------------- seam field coverage --- */
 
 test('SEAM: saveRunRecord projection carries all 27 codec fields from live state', () => {
-  // The seam under test is src/app.js saveRunRecord() → projectRoP2RunRecord.
+  // The seam under test is the host saveRunRecord() lane → projectRoP2RunRecord.
   // A move back (handing session.game raw to encodeRunSave) would mean 15 of
   // these 27 keys missing and every one silent-zero.
   const session = playedRoP2();
@@ -861,7 +883,7 @@ test('RESTORE: importRoP2RunRecord installs the VM-read keys; dead game.* writes
   assert.equal(session.game.heroChar, decoded.heroChar, 'applyLoad still owns the 12 carried banks');
   // The map travels ONLY via the landing handoff (applyRoP2RunLanding →
   // enterScene), which this pins as a contract, not a VM call:
-  assert.equal(decoded.mapId, 89, 'decoded.run.mapId feeds enterScene (src/app.js landing)');
+  assert.equal(decoded.mapId, 89, 'decoded.run.mapId feeds enterScene (the modular landing lane)');
   assert.equal(session.game.timerRemainingMs, decoded.timerRemainingMs,
     'applyLoad dead write coexists harmlessly — nothing reads game.timerRemainingMs');
   // A move back (dropping the import call) would mean timer2/doorSwitchBytes/
@@ -999,13 +1021,13 @@ test('NATIVE ANCHOR: record names live at spec file offsets in libroomofprey2.ar
 /* ------------------------------------------- seams that are NOT broken --- */
 
 test('SEAM (control): item seam carries both codec fields; profile seam degrades to sms 0', () => {
-  // src/app.js saveItemState -> { itemSlots, collSwitch }: complete.
+  // The host saveItemState seam -> { itemSlots, collSwitch }: complete.
   const session = freshRoP2();
   session.game.itemSlots = [104, 26];
   session.game.collSwitch = 3;
   const item = { itemSlots: session.game.itemSlots ?? [], collSwitch: session.game.collSwitch ?? 0 };
   assert.equal(encodeItemSave(item).length, 25);
-  // src/app.js saveProfileState -> exportProfile() = { version, endings[4],
+  // The host saveProfileState seam -> exportProfile() = { version, endings[4],
   // options[7] } (vm-rop2.js:2042): no smsAgreeCount key, but the adapter calls
   // encodeOptionSave({ smsAgreeCount: 0, ...p }) (host/saves.js), and the
   // codec defaults a missing sms byte to 0 = native _iDidAgreeSmsCnt EXCLUDED.
@@ -1182,7 +1204,7 @@ test('applyItemLoad round-trips a hand-built native-convention record (slots >= 
 });
 
 test('regression: applyRoP2RunLanding alone cannot restore the bag — loadRun must (map-only digest passes without it)', () => {
-  // Mirror of the landing function's proof surface (src/app.js:13289 reads
+  // Mirror of the landing function's proof surface (the landing lane reads
   // ONLY decoded.run.mapId): a run whose bag was dropped still "passes" a
   // map-digest check. This pins that the adapter — not the landing — owns
   // the inventory install: with NO saveItemState and NO installRunSave seam
@@ -1690,11 +1712,14 @@ test('D7 (proven): importCheckpoint installs the banks BEFORE enterMap', () => {
     npcBytes: packNpcSwitchBank([{ row: 2 * 20 + 1, value: 3 }]), // slot 2 (room 2), npc idx 1
     doors: [{ stale: true }], shake: { stale: true }, npcSwitches: { 99: { 0: 1 } },
     liveCursorType: 1,
+    objMotion: { '3:1': { action: 99, hold: 99, gen: 9999 } },
   });
   assert.deepEqual(state.eventBytes, [0x81]);
   assert.deepEqual(state.doors, [], 'transient doors come FRESH (entry rebuild owns them)');
   assert.equal(state.shake, null, 'transient shake comes FRESH');
   assert.equal(state.liveCursorType, null, 'transient liveCursorType comes FRESH (null, ignores 1)');
+  assert.equal(Object.keys(state.objMotion).length, 0, 'poisoned legacy objMotion is ignored on load (transient op33 RAM, state.js:94)');
+  assert.equal(state.objMotion['3:1'], undefined, 'the poisoned motion never lands in the imported state');
   assert.equal(state.npcBytes.length, 251, 'the raw bank, not the legacy container, wins');
   assert.equal(getSwitchNpcRow(state, 2 * 20 + 1), 3);
   assert.equal(getSwitchNpcRow(state, 99 * 20), 0, 'the legacy container is ignored when a raw bank is present');
@@ -1716,7 +1741,11 @@ test('D8 (proven): exportCheckpoint stops persisting the 32 transient containers
     doors: [1, 2], zones: [3], liveCursorType: 1,
   });
   setSwitchNpcRow(session.game, 2 * 20 + 4, 2); // the op33 kind-3 write for room 2, npc 4
+  session._objSetMotion2(3, 4, 2, 7); // the live op33 motion record for the same write
   const exported = session._exportRunState();
+  assert.equal(exported.objMotion, undefined, 'transient objMotion is dropped on export (no gen leaks into the checkpoint)');
+  assert.equal(session._objMotionGen, 1, 'export does not reset the session-monotonic _objMotionGen');
+  assert.equal(session.game.objMotion['3:4'].gen, 1, 'the live motion itself survives export for real rendering');
   assert.equal(exported.shake, undefined, 'RUN_SAVE_NOT_PERSISTED fields are dropped');
   assert.equal(exported.doors, undefined);
   assert.equal(exported.liveCursorType, undefined, 'transient liveCursorType is dropped on export');
@@ -1729,9 +1758,57 @@ test('D8 (proven): exportCheckpoint stops persisting the 32 transient containers
   // (covered, useCursorIdx — the pack-1 fields the 508-byte @0x41750 record has
   // no slot for — and mapDrawEffect, the [em+0x3b1] interpreter struct), and
   // S05-15 added liveCursorType (the transient live cursor type mirror), so the
-  // native-omitted set is 32 -> 36. MOVE-BACK-MEANS (35): drop liveCursorType from
-  // RUN_SAVE_NOT_PERSISTED.
-  assert.equal(RUN_SAVE_NOT_PERSISTED.length, 36, 'native omits exactly 36 transient containers');
+  // native-omitted set was 32 -> 36. objMotion adds one more (36 -> 37): the
+  // transient op33 motion RAM (state.js:94) has no lane in the 508-byte
+  // GameData_SaveGame @0x41750 record, enterMap clears/replays it (vm.js:819),
+  // and the session _objMotionGen must never reset. MOVE-BACK-MEANS (36): drop
+  // objMotion from RUN_SAVE_NOT_PERSISTED.
+  assert.equal(RUN_SAVE_NOT_PERSISTED.length, 37, 'native omits exactly 37 transient containers');
+});
+
+test('objMotion transient: export drops it, poisoned legacy import is ignored, and a used session replays entry motions without resetting _objMotionGen', () => {
+  // Native GameData_SaveGame @0x41750 writes a fixed 508-byte record with no
+  // objMotion lane; state.js:94 marks it TRANSIENT interpreter RAM, enterMap
+  // clears it on room entry (vm.js:819) and the entry/loader replay rewrites
+  // the motions (loader hold 1). The session _objMotionGen (vm.js:624) is
+  // monotonic for real rendering and must NEVER reset — a persisted gen
+  // would drift by the replay count on an existing-session re-import.
+  const session = freshRoP2();
+  withMaps(session, { 3: { imageId: 2, roomId: 2 } });
+  // A USED session: real op33 writes have already advanced the counter.
+  session._objSetMotion2(3, 4, 2, 7);
+  session._objSetMotion2(1, 0, 1, 1);
+  const genBefore = session._objMotionGen;
+  assert.ok(genBefore >= 2, 'the session is used: _objMotionGen has advanced');
+  assert.equal(session.game.objMotion['3:4'].gen, genBefore - 1);
+  // Export drops objMotion wholesale and leaves the live session untouched.
+  const exported = session._exportRunState();
+  assert.equal(exported.objMotion, undefined, 'objMotion (and its gen) never enter the checkpoint');
+  assert.equal(session._objMotionGen, genBefore, 'export must not reset _objMotionGen');
+  assert.equal(session.game.objMotion['3:4'].action, 2, 'live motions survive export for rendering');
+  // A poisoned pre-fix envelope carrying objMotion is ignored on load.
+  const state = session._importRunState({
+    clearCount: 0, eventBytes: [0x81], itemSlots: [5],
+    npcBytes: packNpcSwitchBank([{ row: 2 * 20 + 1, value: 3 }]), // slot 2 (room 2), npc idx 1
+    objMotion: { '3:1': { action: 99, hold: 99, gen: 9999 }, '1:0': { action: 98, hold: 98, gen: 9998 } },
+  });
+  assert.equal(session._objMotionGen, genBefore, 'import must not reset or adopt the poisoned gen');
+  assert.equal(Object.keys(state.objMotion).length, 0, 'poisoned legacy objMotion is ignored on load');
+  assert.equal(state.objMotion['3:1'], undefined);
+  // Real entry replay on the used session: install the imported state (the
+  // importCheckpoint order — banks first, then the entry) and replay the
+  // kind-3 motion from the restored bank through the real op33 writer with
+  // the loader hold 1, exactly as the room-entry replay does after vm.js:819
+  // clears the live records. (A full corpus enterMap is not feasible with
+  // this suite's stub maps; _objSetMotion2 is the real op33 writer the
+  // entry-chunk replay path takes.)
+  session.game = state;
+  session._objSetMotion2(3, 1, getSwitchNpcRow(state, 2 * 20 + 1), 1);
+  assert.equal(session.game.objMotion['3:1'].action, 3, 'the replayed motion comes from the restored bank, not the poison');
+  assert.equal(session.game.objMotion['3:1'].hold, 1, 'the replay passes the loader hold 1');
+  assert.ok(session.game.objMotion['3:1'].gen > genBefore, 'replay gen continues the session counter — never reset, never poisoned');
+  assert.equal(session._objMotionGen, session.game.objMotion['3:1'].gen);
+  assert.equal(session._exportRunState().objMotion, undefined, 're-export after replay still carries no objMotion (fixed point)');
 });
 
 test('MODAL metadata control: collection flush patches "at" and preserves stored "ia" at zero elapsed time', () => {
@@ -2205,11 +2282,15 @@ test('RUN_SAVE_NOT_PERSISTED: names every over-covered container, disjoint from 
     assert.match(e.cite, /@0x|not in|record/, `${e.field} needs the evidence cite`);
     assert.ok(['entry-chunk', 'loader', 'host', 'transient', 'not-in-format'].includes(e.rebuild), e.field);
   }
-  for (const f of ['doors', 'zones', 'edgeMap', 'cursor', 'objShow', 'objPos', 'spriteMotions',
+  for (const f of ['doors', 'zones', 'edgeMap', 'cursor', 'objShow', 'objPos', 'spriteMotions', 'objMotion',
     'blind', 'cover', 'flash', 'shake', 'screenAlpha', 'focus', 'titleCounter', 'flashlight',
     'mapInverted', 'bgInvertCount', 'bgImageId', 'npcSwitches']) {
     assert.ok(listed.includes(f), `${f} must be listed as rebuilt-from-entry-chunk, never restored`);
   }
+  const objMotion = RUN_SAVE_NOT_PERSISTED.find((e) => e.field === 'objMotion');
+  assert.equal(objMotion.rebuild, 'transient', 'objMotion is listed as transient (state.js:94)');
+  assert.match(objMotion.cite, /GameData_SaveGame @0x41750/, 'objMotion cite anchors the native 508-byte record');
+  assert.match(objMotion.cite, /_objMotionGen/, 'objMotion cite records that the session gen is never reset');
 });
 
 /* ------------------------------------------------------- fail-closed I/O --- */
@@ -2370,75 +2451,37 @@ await __suiteDescribe("rop2-scene-loading-key-gate", async () => {
  * keyboard handler lacked it, so '#' executed the queued entry event while
  * the first room paint was still pending.
  *
- * The test extracts and executes the production document keydown callback
- * from src/app.js with the loading gate live.
+ * The test drives the production host keydown router (input-router.js) with
+ * the loading gate live.
  */
-
-const source = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-
-function extractKeydownHandler() {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const handlers = [];
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'CallExpression'
-      && node.callee?.type === 'MemberExpression'
-      && node.callee.object?.type === 'Identifier' && node.callee.object.name === 'document'
-      && node.callee.property?.name === 'addEventListener'
-      && node.arguments?.[0]?.value === 'keydown') {
-      handlers.push(source.slice(node.arguments[1].start, node.arguments[1].end));
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  ast.body.forEach(walk);
-  const handler = handlers.find((code) => code.includes('rop2GameFrameKeyPressed'));
-  if (!handler) throw new Error('missing pack-2 document keydown handler');
-  return handler;
-}
 
 function runKey(eventKey, pending) {
   const rec = { prevented: 0, stopped: 0, skipArmed: 0, tapped: [], deferred: [] };
-  const scope = {
+  const c = {
     gate: { isCurrent: () => true },
     token: 's21',
     rop2InputLive: () => true,
-    rop2MenuKeyConsumed: false,
-    rop2Host: { audio: { noteGesture() {}, handle() {} } },
-    rop2Menu: { isOpen: () => false },
-    isEditableKeyTarget: () => false,
-    rop2GameStarted: true,
-    rop2DialogueInputBlocked: () => false,
+    state: createRop2HostState(),
+    canvas: { dataset: new Proxy({}, { set(obj, key, value) { rec.tapped.push([key, value]); obj[key] = value; return true; } }) },
     rop2: {
       isScenePaintPending: () => pending,
       session: { wait: 'screenFx', snapshot: () => ({ error: null, wait: 'screenFx', queue: [], skipping: false }) },
     },
-    rop2WorldSaveModalInput: () => false,
-    rop2Qm: { open: false },
-    rop2QmNativeKeyForEvent: () => null,
-    rop2QmKey: () => Promise.resolve(''),
-    rop2Mini: null,
-    rop2NativeKeyForBrowserKey: () => 0x23,
-    rop2KeyIntent: () => '#',
-    rop2KeyLatch: { code: -1 },
-    rop2GameFrameOwnsKeys: () => false,
-    rop2MovieSkipArm: () => { rec.skipArmed += 1; return Promise.resolve('start-skip'); },
     rop2DeferInput: (entry) => { rec.deferred.push(entry); },
-    ROP2_GF_DEFERRED_KEYS: new Set(),
-    canvas: { dataset: new Proxy({}, { set(obj, key, value) { rec.tapped.push([key, value]); obj[key] = value; return true; } }) },
+    rop2MovieSkipArm: () => { rec.skipArmed += 1; return Promise.resolve('start-skip'); },
+    rop2GameFrameOwnsKeys: () => false,
+    rop2DialogueInputBlocked: () => false,
   };
-  const code = extractKeydownHandler();
-  const factory = new Function('scope', `with (scope) { return ${code}; }`);
-  const handler = factory(scope);
+  c.state.session.gameStarted = true;
+  c.state.session.host = { audio: { noteGesture() {}, handle() {} } };
+  c.state.menu.active = { isOpen: () => false };
   const event = {
     key: eventKey,
     target: null,
     preventDefault: () => { rec.prevented += 1; },
     stopPropagation: () => { rec.stopped += 1; },
   };
-  handler(event);
+  handleRop2Keydown(c, event);
   return rec;
 }
 
@@ -3200,10 +3243,14 @@ test('S07-25: NetMenu_checkTouchPoint @0x6a368 states 4/6/23 advance on taps in 
   const tap23 = netManageTap({ netState: 23, cursor: 1 }, subPt[0], subPt[1]);
   assert.equal(tap23.effect, 'exit-root', 'state 23 tap in subtitle band exits to root');
 
-  // In app.js, rop2TitleOptionsTap must not return options:netmanage-ignore for NetManage subtitle touches:
-  const appSrc = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const hasSubtitleEarlyReturn = /if\s*\(\s*secondarySubtitleAt\(lx,\s*ly\)\s*\)\s*return\s*['"]options:netmanage-ignore['"]/.test(appSrc);
-  assert.equal(hasSubtitleEarlyReturn, false, 'app.js must not early-return netmanage-ignore on subtitle touch');
+  // The modular title tap must not early-return options:netmanage-ignore for
+  // NetManage subtitle touches: states 4/6/23 post OK for ANY point.
+  for (const netState of [4, 6, 23]) {
+    const c = createTitleNetHost(netState);
+    const result = rop2TitleOptionsTap(c, subPt[0], subPt[1]);
+    assert.notEqual(result, 'options:netmanage-ignore',
+      `state ${netState} subtitle touch posts OK, not an ignore`);
+  }
 });
 
 test('F-01 title-dialect NetManage plan: box/okcancel/ok screens, no subtitle', () => {
@@ -3580,61 +3627,25 @@ test('S06-24: NetMenu states 4, 6, 23 post OK on screen corners and subtitles in
   // 2. Title Options host:
   // NetMenu_checkTouchPoint @0x6a368 branches directly to 0x6a654 (MainFrame_KeyPressed(-5))
   // for states 4, 6, 23 without coordinate or _bInGame checks.
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const ast = parse(app, { ecmaVersion: 'latest', sourceType: 'module' });
-  let tapNode = null;
-  let applyNode = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration') {
-      if (node.id?.name === 'rop2TitleOptionsTap') tapNode = node;
-      if (node.id?.name === 'applyRoP2TitleNetManage') applyNode = node;
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(tapNode && applyNode, 'rop2TitleOptionsTap and applyRoP2TitleNetManage found');
-  const code = app.slice(applyNode.start, applyNode.end) + '\n' + app.slice(tapNode.start, tapNode.end);
-
-  let optOverlay = { sel: 7, netmanage: { netState: 4, cursor: 1 } };
-  let closeCalled = false;
-  const sandbox = {
-    get rop2OptOverlay() { return optOverlay; },
-    set rop2OptOverlay(v) { optOverlay = v; },
-    rop2Host: { audio: { noteGesture() {} } },
-    closeRoP2TitleOptions() { closeCalled = true; optOverlay = null; },
-    paintRoP2TitleOptions() {},
-    secondaryCancelZoneAt,
-    secondarySubtitleAt,
-    optMenuTapOutcome,
-    netManageTap,
-    createRoP2NetManage,
-    rop2GetSmsCount: () => 0,
-    rop2SetSmsCount() {},
-    cycleRoP2TitleOption() {},
-  };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(code, context);
-
   // State 4: corner tap (239, 399) must advance to state 6 (at base, it returned 'options:netmanage-back' and cleared netmanage)
-  const titleRes4 = vm.runInContext('rop2TitleOptionsTap(239, 399)', context);
+  const c4 = createTitleNetHost(4);
+  const titleRes4 = rop2TitleOptionsTap(c4, 239, 399);
   assert.equal(titleRes4, 'options:netmanage');
-  assert.equal(optOverlay?.netmanage?.netState, 6, 'title state 4 corner tap advances to state 6');
+  assert.equal(c4.state.menu.optOverlay?.netmanage?.netState, 6, 'title state 4 corner tap advances to state 6');
 
   // State 6: subtitle tap (120, 110) must advance to state 20 (at base, it returned 'options:netmanage-ignore')
-  const titleRes6 = vm.runInContext('rop2TitleOptionsTap(120, 110)', context);
+  const c6 = createTitleNetHost(6);
+  const titleRes6 = rop2TitleOptionsTap(c6, 120, 110);
   assert.equal(titleRes6, 'options:netmanage');
-  assert.equal(optOverlay?.netmanage?.netState, 20, 'title state 6 subtitle tap advances to state 20');
+  assert.equal(c6.state.menu.optOverlay?.netmanage?.netState, 20, 'title state 6 subtitle tap advances to state 20');
 
   // State 23: corner tap (239, 399) must return 'options:netmanage-root' and close overlay
-  optOverlay.netmanage = { netState: 23, cursor: 1 };
-  closeCalled = false;
-  const titleRes23 = vm.runInContext('rop2TitleOptionsTap(239, 399)', context);
+  const c23 = createTitleNetHost(23);
+  const titleRes23 = rop2TitleOptionsTap(c23, 239, 399);
   assert.equal(titleRes23, 'options:netmanage-root');
-  assert.equal(closeCalled, true, 'title state 23 corner tap closes title options overlay');
+  assert.equal(c23.state.menu.optOverlay, null, 'title state 23 corner tap closes title options overlay');
+  assert.equal(c23.canvas.dataset.rop2OptOverlay, 'closed', 'the close marks the overlay dataset closed');
+  assert.equal(c23.titleMounted, true, 'the close restores the title menu');
 });
 });
 

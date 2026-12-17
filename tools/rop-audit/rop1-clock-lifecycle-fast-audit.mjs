@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import {
+  createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources,
+} from './rop1-audio-fast-audit.mjs';
 import { loadRoomModules } from './rop1-room-effects-fast-audit.mjs';
 import { armDirectReferences } from './rop1-room-visibility-fast-audit.mjs';
 import { readVmCorpus, executeOne } from './rop1-vm-boundaries-fast-audit.mjs';
@@ -80,9 +81,64 @@ export function readClockContract(bytes) {
 
 function walk(n, fn) { if (!n || typeof n !== 'object') return; if(n.type)fn(n); for(const v of Object.values(n)) if(Array.isArray(v))v.forEach(x=>walk(x,fn));else if(v&&typeof v==='object')walk(v,fn); }
 function contains(n, fn) { let found=false; walk(n,x=>{if(fn(x))found=true;});return found; }
-export function extractClockHost(source) {
+const unwrap = n => n.type === 'ExportNamedDeclaration' ? n.declaration : n;
+const moduleText = (sources, file) => {
+  const entry = sources.find((source) => basename(typeof source === 'string' ? '' : source.name) === file);
+  assert.ok(entry, `Missing reviewed host module ${file}`);
+  return typeof entry === 'string' ? entry : entry.text;
+};
+const topFunction = (ast, name) => {
+  const node = ast.body.map(unwrap).find((entry) => entry?.type === 'FunctionDeclaration' && entry.id.name === name);
+  assert.ok(node, `Missing reviewed host function ${name}`);
+  return node;
+};
+/**
+ * Modular-lane clock extraction: the real FPS-periods constant, the visibility
+ * lifecycle installer and the chrome button/live-region owners live in
+ * `options-saves.js` / `chrome-frame.js`, not in a single legacy closure.
+ * @param {{ name: string, text: string }[]} sources
+ * @returns {any}
+ */
+function extractModularClockHost(sources) {
+  const host = extractHostFunctions(sources, HOST_NAMES);
+  const savesText = moduleText(sources, 'options-saves.js');
+  const chromeText = moduleText(sources, 'chrome-frame.js');
+  const savesAst = parse(savesText, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+  const chromeAst = parse(chromeText, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+  const options = savesAst.body.map(unwrap).filter(n => n?.type === 'VariableDeclaration')
+    .flatMap(n => n.declarations).filter(d => d.id?.name === 'OPTION_FPS_PERIODS');
+  assert.equal(options.length, 1, 'Review the FPS period owner');
+  const init = options[0].init;
+  assert.equal(init?.callee?.object?.name, 'Object'); assert.equal(init?.callee?.property?.name, 'freeze');
+  assert.equal(init.arguments[0]?.type, 'ArrayExpression');
+  const periods = init.arguments[0].elements.map(n => { assert.equal(n.type, 'Literal'); assert.ok(Number.isInteger(n.value) && n.value > 0); return n.value; });
+  const lifecycle = topFunction(chromeAst, 'installAppVisibilityLifecycle');
+  assert.ok(contains(lifecycle, x => x.type === 'Identifier' && x.name === 'onAppHidden'), 'Review the visibility lifecycle owner');
+  for (const callee of ['addDocListener', 'addWinListener']) {
+    assert.ok(contains(lifecycle, x => x.type === 'CallExpression' && x.callee?.name === callee),
+      `Review changed lifecycle ${callee} registration`);
+  }
+  const pause = topFunction(chromeAst, 'syncChromeActionButtons');
+  assert.ok(contains(pause, x => x.type === 'MemberExpression' && x.object?.name === 'pauseBtn' && x.property?.name === 'hidden'),
+    'Review the pause button visibility owner');
+  const hideBank = topFunction(chromeAst, 'hideNativeBankChrome');
+  const liveRegion = topFunction(chromeAst, 'syncChromeLiveRegion');
+  const syncChrome = topFunction(chromeAst, 'syncChrome');
+  assert.ok(contains(syncChrome, x => x.type === 'Identifier' && x.name === 'isInspectMode'), 'Review changed inspect-mode gate');
+  assert.ok(contains(liveRegion, x => x.type === 'Identifier' && x.name === 'waitingPopup'), 'Review changed live-region owner');
+  const pieces = {
+    lifecycle: chromeText.slice(...lifecycle.range),
+    pause: chromeText.slice(...pause.range),
+    chrome: [syncChrome, hideBank, liveRegion].map(n => chromeText.slice(...n.range)).join('\n'),
+  };
+  return { ...host, pieces, option_periods: periods,
+    option_periods_lf_sha256: sha(savesText.slice(...options[0].range).replace(/\r\n/g, '\n')),
+    piece_hashes_lf: Object.fromEntries(Object.entries(pieces).map(([k, v]) => [k, sha(v.replace(/\r\n/g, '\n'))])) };
+}
+export function extractClockHost(source = readRop1HostSources()) {
+  if (Array.isArray(source)) return extractModularClockHost(source);
+  assert.equal(typeof source, 'string', 'extractClockHost expects a single source string or readRop1HostSources() entries');
   const host = extractHostFunctions(source, HOST_NAMES), ast=parse(source,{ecmaVersion:'latest',sourceType:'module',range:true});
-  const unwrap=n=>n.type==='ExportNamedDeclaration'?n.declaration:n;
   const options=ast.body.map(unwrap).filter(n=>n?.type==='VariableDeclaration').flatMap(n=>n.declarations).filter(n=>n.id?.name==='OPTION_FPS_PERIODS');
   assert.equal(options.length,1);const init=options[0].init;
   assert.equal(init?.callee?.object?.name,'Object');assert.equal(init?.callee?.property?.name,'freeze');
@@ -124,31 +180,42 @@ function isolatedOriginalMap(m,mapId) {
 export function createClockHost(host,m,{wait=null,inspect=false,period=55}={}) {
   let time=100000;const events=[],listeners=new Map(), controls={};
   const on=(surface,type,fn)=>{const k=surface+':'+type;if(!listeners.has(k))listeners.set(k,[]);listeners.get(k).push(fn);};
-  const button=name=>({hidden:false,tabIndex:0,attributes:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(t,fn){on(name,t,fn);}});
+  const off=(surface,type,fn)=>{const key=surface+':'+type;const list=listeners.get(key);if(list)listeners.set(key,list.filter(fn2=>fn2!==fn));};
+  const button=name=>({hidden:false,tabIndex:0,attributes:{},setAttribute(k,v){this.attributes[k]=v;},addEventListener(t,fn){on(name,t,fn);},removeEventListener(t,fn){off(name,t,fn);}});
   for(const n of ['startBtn','newcycleBtn','titleBtn','nextBtn','soundBtn','fullBtn','pauseBtn','bagBtn','charsBtn','keywordsBtn','quicksaveBtn','minimapBtn'])controls[n]=button(n);
-  const snapshot={wait,error:null,queue:[],mapId:17},c={...controls,...m.actions,Date:{now:()=>time},document:{hidden:false,addEventListener:(t,f)=>on('document',t,f)},window:{addEventListener:(t,f)=>on('window',t,f)},
+  const live={textContent:''},status={textContent:''};
+  const doc={hidden:false,addEventListener:(t,f)=>on('document',t,f),removeEventListener:(t,f)=>off('document',t,f)};
+  const win={addEventListener:(t,f)=>on('window',t,f),removeEventListener:(t,f)=>off('window',t,f)};
+  const canvas={width:240,height:400,ownerDocument:doc,getContext:()=>null,setAttribute(){},addEventListener(){},removeEventListener(){}};
+  const snapshot={wait,error:null,queue:[],mapId:17,status:'done',dialogue:null,select:null,skipping:false,pendingLoader:null};
+  // One Process tick of the controlled room session records the admission; the
+  // real frame-loop owns cadence, timer re-arm and chrome calls around it.
+  const session={gamePack:{id:1},dialogue:null,nativeDialogueServiceCount:0,
+    snapshot:()=>snapshot,tick(){events.push('game-step');},drainEffects(){return [];}};
+  const c=createRop1AuditContext({
+    ...controls,doc,win,document:doc,window:win,dom:{...controls,canvas,live,status},search:inspect?'?inspect=1':'',GAME_PACK:{id:1},
     screen:'game',appHidden:false,paused:false,halt:false,secondary:null,mg:null,timerExpired:false,
     // Pack1 identity + process-level native playtime pause byte/anchor read by the real Hide/Show
     // block and gameover-resolve clock (fresh run: running, no checkpoint resume receipt).
-    GAME_PACK:{id:1},retainedNativePlaytimePaused:false,retainedNativePlaytimeAnchor:0,pendingCheckpointPlaytimeResume:null,pendingNativeTitleReturn:null,quickSaveState:null,pendingRoomTimerResume:null,pendingAppTimerResume:null,pendingNativeQuickSave:null,pendingNativeMenuOpen:null,
+    retainedNativePlaytimePaused:false,retainedNativePlaytimeAnchor:0,pendingCheckpointPlaytimeResume:null,pendingNativeTitleReturn:null,quickSaveState:null,pendingRoomTimerResume:null,pendingAppTimerResume:null,pendingNativeQuickSave:null,pendingNativeMenuOpen:null,
     shouldSkipVisibleBlurForFocusLoss:()=>false,
     timerRun:{running:false,endsAt:0,remainingMs:0,minutes:0},lastTick:100000,lastPlaytimeTick:100000,playtimeMs:0,lastMenuTick:0,lastQuickRetry:0,
-    gameTickMs:period,request:1,lastSnap:snapshot,session:{snapshot:()=>snapshot},gate:{isCurrent:t=>t===1},
-    nativeMenu:{isOpen:()=>false},minimapController:{isOpen:()=>false},quickSaveOwnsInput:()=>false,frameErrorOwnsGameplay:()=>false,
-    audioOwner:{snapshot:()=>({ok:false}),pauseBgm:()=>{},markRoomTransition:()=>{}},ensureTrack:()=>{},
+    gameTickMs:period,request:1,lastSnap:snapshot,session,gate:{issue:()=>1,isCurrent:t=>t===1},
+    nativeMenu:{isOpen:()=>false,snapshot:()=>({open:false,epoch:1,rev:0,choiceRef:false,tab:0})},minimapController:{isOpen:()=>false},quickSaveOwnsInput:()=>false,frameErrorOwnsGameplay:()=>false,
+    ports:{createPlayer(src){return {src,currentTime:0,play(){},pause(){},removeAttribute(name){if(name==='src')this.src='';},load(){}};}},ensureTrack:()=>{},
     requestAnimationFrame:()=>{},paintOwner:{busy:()=>false,begin:()=>true,finish:()=>{}},
     ensureGameOverOwner:()=>({ready:true}),ensureCreditsOwner:()=>({ready:true}),stepGameOverOwner:()=>events.push('gameover-step'),stepCreditsOwner:()=>events.push('credits-step'),
-    drainGameOverCompletion:()=>{},drainCreditsCompletion:()=>{},syncChrome:()=>{},gameStep:()=>events.push('game-step'),
-    reportError:e=>{throw e;},INSPECT:inspect,waitingPopup:false,waitingDialogue:false,inGame:true,liveEl:{textContent:''},statusEl:{textContent:''},noticeSeq:0,
+    drainGameOverCompletion:()=>{},drainCreditsCompletion:()=>{},
+    reportError:e=>{throw e;},INSPECT:inspect,waitingPopup:false,waitingDialogue:false,inGame:true,liveEl:live,statusEl:status,noticeSeq:0,
     mapTitleText:()=>null,localStorage:{},recordHappyEndClear:()=>events.push('ranking-adapter-not-executed'),
     placedSprites:{reset:()=>{}},lastPlacedMapId:null,pendingScriptBgm:null,lastPanelSig:null,
     syncPlacedBank:()=>{},trackKeyFor:()=>null,renderGame:()=>{events.push('render');return Promise.resolve();},
-  };
-  vm.createContext(c);vm.runInContext(host.source+'\n'+host.pieces.lifecycle+'\n'+host.pieces.pause,c);
+    Date:{now:()=>time},performance:{now:()=>time},
+  },host?.hostModules??null);
   const dispatch=(surface,type)=>{for(const fn of listeners.get(surface+':'+type)??[])fn();};
   return {ctx:c,events,listeners,advance:ms=>{assert.ok(Number.isInteger(ms)&&ms>=0);time+=ms;},now:()=>time,
     dispatch,visibility(hidden){c.document.hidden=hidden;dispatch('document','visibilitychange');},
-    chrome(){vm.runInContext(host.pieces.chrome,c);},frame(){c.frameLoop(time);}};
+    chrome(){c.syncChrome();},frame(){c.frameLoop(time);}};
 }
 
 export function replayLifecycle(host,m) {
@@ -162,6 +229,9 @@ export function replayLifecycle(host,m) {
     n.lifecycle(owner,true);if(route==='visibility')h.visibility(true);else h.dispatch(route==='focus'?'window':'document',route==='focus'?'blur':'pagehide');
     h.advance(7000);n.advance(7000);n.lifecycle(owner,false);
     if(route==='visibility')h.visibility(false);else h.dispatch(route==='focus'?'window':'document',route==='focus'?'focus':'pageshow');
+    // The real ShowNotify is delivered on the next frame reservation; same
+    // supplied clock, no elapsed time between the DISPATCH and this frame.
+    h.frame();
     h.advance(3000);n.advance(3000);
     const expected={remaining:n.remaining(),running:!n.state.paused},actual={remaining:h.ctx.timerRemainingMs(),running:h.ctx.timerRun.running};
     rows.push({route,owner,initialPaused,before,expected,actual,equal:equal(expected,actual),
@@ -309,7 +379,8 @@ export async function runClockAudit(root,{measureSource=true}={}) {
     'rop1-vm-boundaries-fast-audit.mjs','rop1-cursor-fast-audit.mjs','rop1-dialogue-choice-fast-audit.mjs','rop1-audio-fast-audit.mjs','rop1-npc-fast-audit.mjs','rop1-checkpoint-fast-audit.mjs','source-fingerprint.mjs'];
   const hashes=names.map(n=>sha(readFileSync(resolve(HERE,n)))),before=measureSource?fingerprint(root):null;
   const proof=readClockContract(readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32'))),m=await loadRoomModules(root),corpus=readVmCorpus(root,m);
-  const host=extractClockHost(readFileSync(resolve(root,'src/app.js'),'utf8'));
+  const hostModules=await loadRop1AuditHostModules(root);
+  const host={...extractClockHost(readRop1HostSources(root)),root,hostModules};
   const lifecycle=replayLifecycle(host,m),rearm=replayRearm(host,m,corpus),cadence=replayCadence(host,m),terminal=replayTerminalClocks(host,m,corpus),chrome=replayChrome(host,m,root);
   const originalTails=await replayOriginalTimerTail(host,m,corpus),expiry=replayOriginalExpiry(host,m);
   const summary={maps:corpus.maps,raw_map_digest:corpus.raw_map_digest,timer_sites:corpus.sites.filter(s=>s.opcode===22).length,

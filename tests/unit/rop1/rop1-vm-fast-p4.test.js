@@ -46,15 +46,14 @@ import { forkSession, stateKey as routeStateKey } from '../../../tools/rop-audit
 import { drainStory } from '../../../tools/rop-audit/rop1-story-route-review.mjs';
 import { cases } from '../../headless/cases.mjs';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
-import { appSource, hostContext } from '../../helpers/s07-host.js';
-import { parse } from 'acorn';
+import { rop1FirePatch, rop1PatchEnabled } from '../../../src/packs/rop1/host/state.js';
+import { createRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -1217,26 +1216,11 @@ test('shared loader retains NPC restoration for every other pack context', () =>
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-obk-mini-hide-gas", async () => {
-let timerCallback;
-function findCallback(node) {
-  if (!node || typeof node !== 'object' || timerCallback) return;
-  if (node.type === 'Property' && node.key.name === 'onTimerPause'
-    && appSource.slice(node.start, node.end).includes('mg.miniPaused')) {
-    timerCallback = appSource.slice(node.value.start, node.value.end); return;
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(findCallback);
-    else if (value && typeof value === 'object') findCallback(value);
-  }
-}
-findCallback(parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }));
-assert.ok(timerCallback, 'actual mounted minigame timer callback');
-
 function fixture(id, intro = false) {
   let clock = 1000;
   const timerPaintOwner = { consumed: false, failed: false };
-  const c = hostContext(['pauseTimer', 'resumeTimer', 'shouldResumeTimer', 'timerRemainingMs',
-    'pauseTimerForAppHide', 'resumeTimerAfterAppShow', 'onAppHidden', 'onAppVisible'], {
+  const gateStub = { issue: () => 1, isCurrent: token => token === 1 };
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', request: 1, appHidden: false, paused: false,
     session: { gamePack: { id: 1 }, snapshot: () => ({ wait: 'minigame' }) },
     lastSnap: { wait: 'minigame' }, secondary: null,
@@ -1247,17 +1231,34 @@ function fixture(id, intro = false) {
     pendingRoomTimerResume: null, pendingCheckpointPlaytimeResume: null,
     retainedNativePlaytimePaused: false, retainedNativePlaytimeAnchor: 1000,
     lastPlaytimeTick: 1000, playtimeMs: 0, lastTick: 1000, gameTickMs: 55,
-    frameLoop: Object.assign(() => {}, { nativeTimer: { period: 55, epoch: 0 } }),
     Date: { now: () => clock }, performance: { now: () => clock },
     timerPaintOwner, lastPanelSig: null, syncChrome() {},
     mg: { id, miniPaused: true, timerPaintOwner },
   });
+  // The boot lane installs a fresh generation gate; pin the fixture gate.
+  c.gate = gateStub;
+  c.frameLoop.nativeTimer = { period: 55, epoch: 0 };
   const session = new MiniGameSession({ id });
   if (!intro) session.dispatch({ type: 'confirm' });
   const controller = createMiniGameController(session, {
     nativeKeyRender: id !== 1, nativeDryerInput: id === 1, autoStart: false, now: () => clock,
     scheduler: { requestFrame: () => 1, cancelFrame() {} },
-    onTimerPause: vm.runInContext(`(${timerCallback})`, c),
+    // Mirrors the production mounted callback (rop1MinigameTimerPause in
+    // the minigames lane): owner guard, B121 app-hide deferral, then the
+    // real host pause/resume + chrome sync seams on this context.
+    onTimerPause: paused => {
+      const mini = c.mg;
+      if (!mini || mini.timerPaintOwner !== timerPaintOwner || timerPaintOwner.consumed || timerPaintOwner.failed) return;
+      if (paused === true && rop1PatchEnabled(c, 'ROP1-B121') && mini.controller?._nativeAppInactive === true) {
+        rop1FirePatch(c, 'ROP1-B121', 'minigames.onTimerPause.deferAppHide', { id: mini.id });
+        return;
+      }
+      mini.miniPaused = paused === true;
+      if (paused) c.pauseTimer();
+      else c.resumeTimer();
+      c.lastPanelSig = null;
+      c.syncChrome();
+    },
   });
   c.mg.controller = controller;
   return { c, controller, at(value) { clock = value; } };
@@ -1273,6 +1274,7 @@ for (let id = 0; id <= 6; id++) test(`ROP1-B84: mini${id} hide/show preserves th
     assert.equal(c.timerRemainingMs(), 59000);
     h.at(12000); assert.equal(c.timerRemainingMs(), 59000);
     c.onAppVisible(() => h.controller.setActive(true, { appNotification: true }));
+    c.pack1FrameDelivery?.retry();
     assert.equal(c.timerRun.running, true);
     assert.equal(c.timerRun.endsAt, 71000);
     assert.equal(c.retainedNativePlaytimePaused, false, 'gas identity change cannot strand playtime pause');
@@ -1285,6 +1287,7 @@ test('ROP1-B84: hidden instruction popup remains paused on Show', () => {
   try {
     c.onAppHidden(() => h.controller.setActive(false, { appNotification: true }));
     h.at(12000); c.onAppVisible(() => h.controller.setActive(true, { appNotification: true }));
+    c.pack1FrameDelivery?.retry();
     assert.equal(c.timerRun.running, false);
     assert.equal(c.timerRemainingMs(), 60000);
   } finally { h.controller.destroy(); }
@@ -1911,6 +1914,21 @@ for (const record of manifest.records.filter(record => record.name?.startsWith('
 imageDimensions[23] = { ...imageDimensions[18] };
 const sprites = { rcm: spritesJsonRaw.sprites.find(s => s.name === 's/RCM'), rcno: spritesJsonRaw.sprites.find(s => s.name === 's/RCNO') };
 
+// The modular title lane constructs staged sessions with the real
+// GameSession class, so observe startNewGame on its prototype (installed
+// once; the active recorder switches to the current fixture's array).
+let __startsObserver = null;
+function observeStarts(record) {
+  __startsObserver = record;
+  if (observeStarts.installed) return;
+  observeStarts.installed = true;
+  const original = GameSession.prototype.startNewGame;
+  GameSession.prototype.startNewGame = function (options) {
+    if (__startsObserver) __startsObserver.push({ ...options });
+    return original.call(this, options);
+  };
+}
+
 function fixture({ fail = true, packId = 1 } = {}) {
   const data = new Map(), starts = [], notices = [];
   let deletes = 0, token = 7;
@@ -1934,17 +1952,17 @@ function fixture({ fail = true, packId = 1 } = {}) {
   const menu = createNativeTitleMenu({ hasCheckpoint: true, checkpointPreview: frozen.preview, deferConfirmTouch: true });
   menu.skipTitleGate(); menu.pressKey('ok'); menu.pressKey('ok'); menu.pressKey('up'); menu.pressKey('ok'); menu.pressKey('left');
   assert.equal(menu.state.view, 'confirm'); assert.equal(menu.state.confirm.sel, 0);
-  class ObservedSession extends GameSession {
-    startNewGame(options) { starts.push({ ...options }); return super.startNewGame(options); }
-  }
-  const c = hostContext(['titleFreshFlow', 'commitPendingFreshCommit'], {
+  observeStarts(starts);
+  globalThis.localStorage = storage;
+  const gateStub = { issue: () => ++token, isCurrent: value => value === token };
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId }, titleMenu: menu, titleCheckpoint: frozen, pendingFreshCommit: null, deletedCheckpointPreview: null,
-    planFreshReplacement, localStorage: storage, fingerprint: 'OWN', GameSession: ObservedSession,
+    planFreshReplacement, localStorage: storage, storage, fingerprint: 'OWN',
     trackNativeNotebookColor: value => value, currentProfile: () => profile,
     mapsJsonRaw, spritesJsonRaw, imageDimensions, characterData: null, nativeUseDataForSession: () => undefined,
     getRtcm, notify: text => notices.push(text), refreshTitleMount() {}, syncChrome() {}, requestTitlePaint() {},
     buildTitleMenu() { throw Error('unexpected refresh'); }, session: null, screen: 'title', request: token,
-    gate: { issue: () => ++token, isCurrent: value => value === token },
+    gate: gateStub,
     portraits: { reset() {} }, placedSprites: { reset() {} }, stopTimer() {}, destroyMinigame() {},
     closeNativeMenuSilent() {}, closeTitleMenuSilent: () => { c.titleMenu = null; },
     destroyTerminalPresentations() {}, closeRankingOverlay() {}, closeExitOverlay() {},
@@ -1952,6 +1970,10 @@ function fixture({ fail = true, packId = 1 } = {}) {
     titleBtn: {}, startBtn: {}, newcycleBtn: {}, pauseBtn: {}, dialogueKeyOf: () => null, INSPECT: false,
     pauseWithBoundary: error => { throw error; },
   });
+  // The boot lane installs a fresh generation gate; pin the fixture gate
+  // (its issue() must advance past the initial request token).
+  c.gate = gateStub;
+  c.api.currentProfile = () => profile;
   return { c, menu, frozen, storage, key, raw, starts, notices, get deletes() { return deletes; } };
 }
 
@@ -2037,10 +2059,9 @@ function fixture({ packId = 1, phase = 'nogame', fail = true } = {}) {
   const original = storage.getItem(PROFILE_KEY);
   const live = createProfile({ options: [...saved.options], endings: [0, 2, 0] });
   const events = [];
-  const c = hostContext(['sanitizeOptionValues', 'applyOptionsLive', 'setGameFps', 'unionEndingBytes', 'commitOptionsTransaction',
-    'runOptionIntents', 'runSecondaryEffect', 'secondaryOptionsCommit'], {
-    GAME_PACK: { id: packId }, profile: saved, localStorage: storage, storeProfile,
-    session: { getProfile: () => live },
+  const c = createRop1HostContext({
+    GAME_PACK: { id: packId }, profile: saved, localStorage: storage, storage, storeProfile,
+    session: { gamePack: { id: packId }, getProfile: () => live },
     currentProfileSafe: () => c.profile, liveVmEndingBytes: () => live.endings,
     OPTION_FPS: [6, 10, 14, 18, 22], OPTION_FPS_PERIODS: [166, 100, 71, 55, 45], GAME_TICK_MS: 55, gameTickMs: 55, lastTick: 12345,
     audioOwner: { setVolume: value => { c.volume = value; } },

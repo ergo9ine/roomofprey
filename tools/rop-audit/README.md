@@ -1,10 +1,22 @@
 # ROP parallel audit workflow
 
+## Pack 1 Option A modular host (Wave 4)
+
+Pack 1 now boots through `src/packs/rop1/index.js` and implements its host in
+the lanes under `src/packs/rop1/host/*.js` (`boot`, `frame-loop`,
+`choice-terminal`, `audio`, `options-saves`, `minigames`, ...). The normal audit
+tools below consume saved evidence only. They resolve the Pack-1 RAF/clock
+owner from those modular lanes instead of requiring a live monolithic app read;
+the legacy single-module path remains accepted only for pre-cutover saved
+fixtures and synthetic unit tests. `rop1-normal-app-closure.mjs` admits either a
+single saved module string (fixture shape) or a `{ path, source }` list so each
+modular host lane keeps its own original path, offsets and hash.
+
 ## 소스 에포크는 출처 기록이지 관문이 아니다 (2026-10-04)
 
 `rop1-normal-gameplay-host.mjs`의 전체 파일 해시 표(`FIRST_ENDING_*_SOURCE_SHA256` /
 `*_PRODUCT_SHA256`, `FIRST_ENDING_SOURCE_EPOCH_CHAIN`)는 "어떤 정확한 바이트 묶음에 대해
-재생·픽셀 검증을 기록했는가"를 남기는 문서이며, `src/app.js`·`src/game/vm.js` 등 일상적인 수정을
+재생·픽셀 검증을 기록했는가"를 남기는 문서이며, `src/packs/rop1/host/*.js`·`src/game/vm.js` 등 일상적인 수정을
 막는 관문이 아니다. 작업 트리 해시가 검토된 에포크와 정확히 하나로 일치하면 `source_epoch.status`는
 `reviewed`, 일치하는 표가 없으면(수정, 또는 두 에포크 파일의 혼합) `unreviewed`이며 실패하지 않는다.
 어느 쪽이든 실제 해시는 `ending_scene_source_pins` / `native_key_product_source_pins` /
@@ -18,7 +30,7 @@
 
 ## 커밋 대기 함수의 클럭 승인은 구조 기준이다 (2026-10-04)
 
-`rop1-normal-realm.mjs`는 `src/app.js`의 `ensureQuickSaveCommit`(게임 논리 시계)과 `ensureSavingCommit`(호스트 벽시계)에서
+`rop1-normal-realm.mjs`는 `src/packs/rop1/host/options-saves.js`의 `ensureQuickSaveCommit`(게임 논리 시계)과 `ensureSavingCommit`(호스트 벽시계)에서
 두 개의 `Date.now`만 비동기 클럭으로 승인한다: 마감 계산 `const D = Date.now() + …`과 폴링 비교 `if (Date.now() >= D)`.
 예전에는 함수 전체 SHA-256이 검토된 값과 같을 때만 승인해서, 소스 에포크 표와 똑같이 함수를 한 글자만 고쳐도 첫 저장
 경로에서 `NORMAL_CLOCK_UNSUPPORTED`로 감사가 죽었다. 이제 같은 계약을 쓴다.
@@ -26,7 +38,7 @@
 - 검토된 해시(`COMMIT_WAITERS[*].reviewed_sha256`)는 문서일 뿐 관문이 아니다. 승인은 구조로 한다: 함수 본문 직속의 마감
   초기화 하나와 `if` 조건 안의 폴링 비교 하나(중첩 클로저 제외). 문장 위치는 고정하지 않으므로 줄을 끼워 넣거나 변수 이름을
   바꾸거나 기본 timeout을 고치는 수정은 실패가 아니다.
-- `commitWaiterReview(source)`가 함수별 실제 해시와 상태를 돌려주고 `realm.inventory()`의 app.js 행 `commit_waiters`로
+- `commitWaiterReview(source)`가 함수별 실제 해시와 상태를 돌려주고 `realm.inventory()`의 `src/packs/rop1/host/options-saves.js` 행 `commit_waiters`로
   증거에 남는다. 상태: `reviewed`(검토된 바이트), `unreviewed`(수정됨, 같은 두 역할이 있어 계속 승인), `unadmitted`(역할이
   없거나 모호함: 아무것도 승인하지 않음), `missing`(최상위 선언 없음). `unreviewed`/`unadmitted`는 realm당 콘솔 경고 한 번
   (실브리지 앱의 `missing`도), `unreviewed`이면 `summary().async_clock_ownership` 끝에 `_UNREVIEWED_COMMIT_WAITER_BYTES`가
@@ -34,7 +46,7 @@
   바이트 단위로 같아서 이미 저장된 증거가 그대로 재도출된다.
 - 닫혀 있는 것: 수정된 함수 안에 새로 생긴 다른 `Date.now`/`performance.now`(중첩 클로저 포함)는 승인되지 않고
   `unadmitted_clock_sites`로 보고되며, 실제로 읽는 순간 `NORMAL_CLOCK_UNSUPPORTED`로 거부된다. 마감 초기화나 폴링 비교가
-  0개 또는 2개 이상이면 모호함으로 보고 그 함수에서 아무것도 승인하지 않는다. 선언이 없거나(이름이 바뀐 경우 포함) app.js가
+  0개 또는 2개 이상이면 모호함으로 보고 그 함수에서 아무것도 승인하지 않는다. 선언이 없거나(이름이 바뀐 경우 포함) Pack-1 host lane이
   아닌 파일에 있거나 파싱이 되지 않으면 승인하지 않거나 그대로 실패한다.
 
 ## 원본 전체 경로 재실행과 수명 기록 (2026-10-02)
@@ -293,8 +305,9 @@ title keys -> opening maps 105/106 -> first stable map 0, and the entire exact
 web app module graph -> actual boot JSON/resource initialization -> splash ->
 DOM Enter events -> opening -> a fresh actual room render. The original module
 bytes/initializers/imports are preserved; only a read-only owner observer is
-appended to app.js in memory. The app-closure extraction is source metadata,
-not a substitute executable or a blanket closure proof. Module clocks share
+appended to the loaded modular Pack-1 host (`src/packs/rop1/index.js` plus
+`src/packs/rop1/host/*.js`) in memory. The app-closure extraction is per-module
+source metadata, not a substitute executable or a blanket closure proof. Module clocks share
 one logical provider with source/VM callsite receipts, while metadata deadlines
 and resource settling use host wall time. Native/web absolute clocks and input
 counts are distinct and never silently aligned. The fixed supervisor alone adds
@@ -2704,30 +2717,12 @@ const selected = await readEvidenceArchive({
 메모리가 충분한 기존 빠른 JSON 검산을 대체하지 않는 선택 기능이고,
 어떤 방식도 게임 진행·원본 대조·픽셀 일치의 추가 증거가 되지는 않는다.
 
-### 고정 원본 전체 경로의 읽기 전용 타이머 관측
+### 고정 원본 전체 경로의 읽기 전용 타이머 관측 (역사적 메모)
 
-`rop1_native_timer_observer.py`는 원본 ARM 타이머4함수의 진입과 기존
-driver 호출 반환 때 mainFrame+8의56바이트를 읽는다. 원본 시계·메모리·입력은
-수정하지 않는다. timer 함수가 실제 사용한 호출에서만 필드를 해석하고,
-그 외에는 원시 바이트를 보존한다. ABI·코드·주소·상한 오류는 증거를 무효화한다.
-
-`rop1_native_timer_observed_route.py`는 **현재 로컬에 보존된 고정 증거용**
-wrapper다. `D:/rop1-publish-20261002`의 runner/job과 기존 런타임을 SHA로
-고정하므로 일반 설치에서 자동 실행되는 도구가 아니다. 기존168개 suffix와
-미니게임6 오답000·복귀·재진입·정답415 경로를 그대로 사용한다. 출력은 이
-checkout의 `scratch/rop1-native-timer-observed/` 아래 새 경로만 허용한다.
-
-```powershell
-python -B tools/rop-audit/rop1_native_timer_observed_route.py --prepare-only --job scratch/rop1-native-timer-observed/NEW/job.json
-python -B tools/rop-audit/rop1_native_timer_observed_route.py --check-only --job scratch/rop1-native-timer-observed/NEW/job.json
-# 실제 실행은 별도 감독 프로세스·중복 방지 예약을 갖춘 root에서만 수행한다.
-```
-
-prepare/check는 guest를 실행하지 않는다. 실제 실행은 별도 `--execute`와
-`--output-dir`가 필요하며 원본90분 상한을 유지한다. sidecar의 valid/closed,
-기존 source/runtime/input/allocator/process-timer 봉인, 외부 terminal/정리를
-모두 검산한 뒤에만 비교한다. 최대40만 행·직렬화256MiB는 RSS 상한이 아니다.
-이 도구의 통과만으로 물리 화면·음향·전체 팩 일치를 주장하지 않는다.
+2026-10-02의 외부 드라이브 기반 타이머 관측 wrapper와 그 Python 테스트는
+퇴역했다. 해당 외부 디렉터리는 더 이상 존재하지 않으며, 런타임·빌드·활성
+감사 경로에 대한 의존도 없었다. 정식(clock parity) 검증은 현재 활성 JS
+스위트(예: `tests/unit/audit/audit-rop1-fast-p1.test.js`)가 담당한다.
 
 ### 미니게임6 오답·재진입·정답의 같은 세션 검사
 

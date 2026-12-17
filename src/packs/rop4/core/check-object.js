@@ -16,7 +16,7 @@
  *   3. zones: SHOWN (lane 0x1131) zones; style := 1, event := the zone's event id.
  *  No hit: style := 0, event := -1 (@0x5ef98).
  */
-import { spriteColRect } from '../render/spritedef.js';
+import { spriteColRect } from './sprite-col.js';
 import { getObjSwitch4 } from './state.js';
 import { objectBit4 } from './object-state.js';
 import {

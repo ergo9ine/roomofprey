@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { loadManifest, groupChildren } from '../../src/resources/assets.js';
+import { listenLocalhost, isChromeRestrictedPort } from '../../scripts/qa-headless.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const html = `<!doctype html><meta charset="utf-8">
@@ -92,6 +93,40 @@ state.snapshot = () => state.session.snapshot();
 state.ready = true;
 </script>`;
 
+function closeServerQuietly(server) {
+  return new Promise(resolveClose => {
+    try { server.close(() => resolveClose()); } catch { resolveClose(); }
+  });
+}
+
+/**
+ * Listen on an ephemeral loopback port that Chromium will navigate to:
+ * listenLocalhost retries restricted ports, and past its maxAttempts it
+ * returns the last port instead of failing, so a still-restricted port
+ * (or a listen failure / undetermined binding) fails closed here —
+ * server closed, clear error — before any browser is launched.
+ */
+export async function listenS14Server(server, { maxAttempts = 25 } = {}) {
+  try {
+    await listenLocalhost(server, { maxAttempts });
+    // Validate the actual bound port, never a parsed/normalized URL
+    // string (URL drops the default HTTP port 80 to "", which must not
+    // be guessed as port 0). Every failure below takes the same
+    // close-then-throw path.
+    const addr = server.address();
+    if (!addr || typeof addr === 'string' || !Number.isInteger(addr.port) || addr.port < 0 || addr.port > 65535) {
+      throw new Error(`s14 browser server binding is invalid (port ${String(addr?.port)}); refusing to launch browser`);
+    }
+    if (isChromeRestrictedPort(addr.port)) {
+      throw new Error(`s14 browser server landed on Chrome-restricted port ${addr.port} after ${maxAttempts} attempts; refusing to launch browser`);
+    }
+    return `http://127.0.0.1:${addr.port}`;
+  } catch (error) {
+    await closeServerQuietly(server);
+    throw error;
+  }
+}
+
 export async function createS14Browser() {
   const server = createServer(async (req, res) => {
     try {
@@ -105,7 +140,7 @@ export async function createS14Browser() {
       res.end(bytes);
     } catch { res.writeHead(404); res.end(); }
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const baseUrl = await listenS14Server(server);
   let browser;
   try { browser = await chromium.launch({ channel: 'chrome', headless: true }); }
   catch (error) { await new Promise(resolve => server.close(resolve)); throw error; }
@@ -126,7 +161,7 @@ export async function createS14Browser() {
             await route.continue();
           });
         }
-        await page.goto(`http://127.0.0.1:${server.address().port}/?id=${id}&native=${options.native !== false}&timer=${options.holdTimer ? 'deferred' : ''}&shared=${options.sharedGesture ? '1' : ''}`, { waitUntil: 'domcontentloaded' });
+        await page.goto(`${baseUrl}/?id=${id}&native=${options.native !== false}&timer=${options.holdTimer ? 'deferred' : ''}&shared=${options.sharedGesture ? '1' : ''}`, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.s14?.ready);
         if (!options.holdImages && !options.holdRecord) await page.waitForLoadState('networkidle');
         return { page, errors, release, async close() { release(); await page.close(); } };

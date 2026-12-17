@@ -15,12 +15,18 @@ import {
   describeCflBlit as describeRoP5Blit,
   paintCflBlit as paintRoP5Blit,
 } from '../../../platform/primitives/cfl-draw.js';
-import { layoutRoP5Text, lineHeightRoP5, paintRoP5Text } from './text.js';
+import {
+  ROP5_FONT_SLOTS,
+  measureRop5Text,
+  paintRop5TextBlock,
+  wrapRop5TextLines,
+} from './typography.js';
 import {
   describeRoP5Cut,
   describeRoP5Frame,
   paintRoP5Frame,
 } from './sprite.js';
+import { paintRoP5Qte } from './qte-paint.js';
 import {
   ROP5_CHARACTER_ROWS,
   ROP5_CHOICE_ALIGN,
@@ -50,7 +56,14 @@ import {
   planRoP5Cursor,
   planRoP5FlashLight,
   paintRoP5FlashLight,
+  planRoP5CameraSpotlight,
+  paintRoP5CameraSpotlight,
+  paintRoP5ObserveHotspot,
+  paintRoP5TutorialIcon,
+  planRoP5TutorialIcon,
   planRoP5TimerFx,
+  planRoP5ChoiceTimerFx,
+  roP5TimerArt,
 } from './field.js';
 import {
   planRoP5Staff,
@@ -71,6 +84,21 @@ function fail(kind, message) {
 const UTF8_ENCODER = new TextEncoder();
 const ROWS_VIEW_CACHE = new WeakMap();
 const SCRATCH_FORE_CACHE = new WeakMap();
+
+/** Brown cinematic vignette (the Node#24 `y=320px` band). The gradient spans
+ *  the WHOLE log-area height (0..viewH): top/bottom edges shade, the middle
+ *  stays clear, so no hard half-screen cut can appear. */
+export const ROP5_VIGNETTE_COLOR = '#2a1608';
+export function rop5VignetteStops(viewH = 640) {
+  const h = Number.isFinite(viewH) && viewH > 0 ? viewH : 640;
+  return Object.freeze([
+    Object.freeze({ y: 0, alpha: 0.82 }),
+    Object.freeze({ y: Math.round(h * 0.18), alpha: 0.46 }),
+    Object.freeze({ y: Math.round(h * 0.5), alpha: 0.12 }),
+    Object.freeze({ y: Math.round(h * 0.82), alpha: 0.46 }),
+    Object.freeze({ y: h, alpha: 0.82 }),
+  ]);
+}
 
 function rowsView(rows) {
   let dv = ROWS_VIEW_CACHE.get(rows);
@@ -140,36 +168,71 @@ export function charLayoutVariant(viewH) {
   return 0;
 }
 
+function charYOffset(viewH) {
+  return viewH > 680 ? -120 : (viewH < 600 ? 140 : 0);
+}
+
+function seededShakeRand(seed) {
+  let t = (seed >>> 0) + 0x6d2b79f5;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function shakeBaseSeed(shake, opts) {
+  if (Number.isFinite(shake.seed)) return shake.seed;
+  if (Number.isFinite(opts.seed)) return opts.seed;
+  if (Number.isFinite(opts.phase)) return opts.phase;
+  return 0;
+}
+
+function charShakeOffset(shake, index, tick, opts, axis) {
+  if (!shake || shake.on !== true) return 0;
+  const amp = axis === 'x' ? shake.x : shake.y;
+  if (!Number.isFinite(amp) || amp === 0) return 0;
+  const injected = opts.rand ?? opts.rng;
+  let rand;
+  if (typeof injected === 'function') {
+    const raw = Number(injected());
+    rand = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999999, raw)) : 0;
+  } else {
+    const base = shakeBaseSeed(shake, opts);
+    const salt = axis === 'x' ? 0x9e3779b1 : 0x85ebca77;
+    const seed = (Math.trunc(base) + index * 97 + Math.trunc(tick) * 131
+      + (shake.frame ?? 0) * 17) ^ salt;
+    rand = seededShakeRand(seed);
+  }
+  return Math.trunc(rand * amp);
+}
+
 /**
  * Slot draw position. `slot` = {a1, tick, action} (a1 = enter-state,
  * tick = [0x79] 0..5, action = [0x77] motion, only read when a1==2 and
- * the slot index is 2); `shake` = injected per-frame {x,y} (engine:
- * `RandN` when u8[0x92+i]).
+ * the slot index is 2); `shake` = injected per-frame {on,x,y} (op138:
+ * `RandN(amp)` only when `on === true`).
  */
 export function charSlotXY(index, viewW, viewH, opts = {}) {
   if (!Number.isInteger(index) || index < 0 || index >= ROP5_CHAR_SLOTS) {
     fail('scene/char-slot', `slot ${index}`);
   }
   const variant = opts.variant ?? charLayoutVariant(viewH);
+  if (variant !== 0 && variant !== 1 && variant !== 2) fail('scene/char-variant', `variant ${variant}`);
   let x = Math.trunc((ROP5_CHAR_PCT[index] * viewW) / 100);
-  let y = viewH + 5;
-  if (variant === 1) y -= 120;
-  else if (variant === 2) y += 140;
-  else if (variant !== 0) fail('scene/char-variant', `variant ${variant}`);
-  const shake = opts.shake ?? { x: 0, y: 0 };
-  x += shake.x;
-  y += shake.y;
+  let y = viewH + 5 + charYOffset(viewH);
+  if (opts.variant !== undefined) y = viewH + 5 + (variant === 1 ? -120 : variant === 2 ? 140 : 0);
+  const tick = opts.slot?.tick ?? 0;
+  x += charShakeOffset(opts.shake, index, tick, opts, 'x');
+  y += charShakeOffset(opts.shake, index, tick, opts, 'y');
   const a1 = opts.slot?.a1 ?? -1;
-  const t = opts.slot?.tick ?? 0;
   if (a1 === 0) {
-    if (index <= 1) x += 3 * t - 15;
-    else if (index === 2) y += -3 * t + 15;
-    else x += -3 * t + 15;
+    if (index <= 1) x += 3 * tick - 15;
+    else if (index === 2) y += -3 * tick + 15;
+    else x += -3 * tick + 15;
   } else if (a1 === 2) {
     const action = opts.slot?.action ?? 0;
-    if (index <= 1) x += -3 * t;
-    else if (index === 2) x += action > 27 ? -3 * t : 3 * t;
-    else x += 3 * t;
+    if (index <= 1) x += -3 * tick;
+    else if (index === 2) x += action > 27 ? -3 * tick : 3 * tick;
+    else x += 3 * tick;
   }
   return { x, y };
 }
@@ -495,53 +558,795 @@ const FOCUS_LINE_SPRITES = Object.freeze([
   [211, 0], [214, 0], [211, 1],
 ]);
 
+// GameScreenEffectMgr::Draw slot order (types 0..5: gray, flashback,
+// blur, negative, frame, oldFilm). Flashback (ARM32 @0x1011ea59) paints
+// its white full-screen rect three times through the Photoshop
+// `overlay` blend while entering/leaving, then once `source-over`
+// (and only the `source-over` rect in `hold`); Negative (@0x1011ec95)
+// paints one white full-screen rect through `difference` at its fade
+// value. Event trace f0 (t=0): 3x overlay alpha 0 + source-over alpha 0
+// (Flashback), difference alpha 0 (Negative), then the zero-height
+// Frame bars; f1/f2 (`hold`): source-over 255, difference 255, Frame
+// bars at h=48 (t=15) / h=60 (t=45).
 const SCREENFX_OVERLAY_KINDS = Object.freeze([
+  ['gray', 'gray'],
   ['flashback', 'flashback'],
-  ['frame', 'frame'],
   ['blur', 'blur'],
   ['negative', 'negative'],
-  ['gray', 'gray'],
+  ['frame', 'frame'],
 ]);
+
+function monoSlotByteArray(slot) {
+  const raw = slot?.bytes;
+  if (raw instanceof Uint8Array) return raw.length > 0 ? raw : null;
+  if (Array.isArray(raw)) return raw.length > 0 ? Uint8Array.from(raw) : null;
+  if (typeof raw === 'string') return raw.length > 0 ? UTF8_ENCODER.encode(raw) : null;
+  return null;
+}
+
+function activeMonoSlots(m) {
+  const raw = Array.isArray(m?.slots) ? m.slots : [];
+  const slots = [];
+  for (const slot of raw) {
+    if (!slot || typeof slot !== 'object') continue;
+    const hasText = typeof slot.text === 'string' && slot.text.length > 0;
+    const bytes = monoSlotByteArray(slot);
+    if (!hasText && !bytes) continue;
+    slots.push({
+      ...slot,
+      ...(hasText ? { text: slot.text } : {}),
+      ...(bytes ? { bytes } : {}),
+    });
+    if (slots.length >= 2) break;
+  }
+  if (slots.length > 0) return slots;
+  const text = m?.text ?? (typeof m?.args?.[0] === 'string' ? m.args[0] : '');
+  if (text) return [{ text: String(text) }];
+  const bytes = monoSlotByteArray(m);
+  if (bytes) return [{ bytes }];
+  return [];
+}
 
 function pushMonoOps(ops, st, view) {
   const m = view.mono;
   if (!m || m.active === false) return;
-  const text = m.text ?? (typeof m.args?.[0] === 'string' ? m.args[0] : '');
-  if (!text) return;
-  ops.push({ stage: st.stage, addr: st.addr, kind: 'mono', mono: { ...m, text }, patchPolicy: view.patchPolicy ?? null });
+  const slots = activeMonoSlots(m);
+  if (slots.length === 0) return;
+  const patchPolicy = view.patchPolicy ?? null;
+  for (let i = 0; i < slots.length; i += 1) {
+    const slot = slots[i];
+    const text = slot.text ?? (slot.bytes instanceof Uint8Array ? new TextDecoder().decode(slot.bytes) : '');
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'mono',
+      mono: {
+        ...m,
+        text,
+        ...(slot.bytes instanceof Uint8Array ? { bytes: slot.bytes } : {}),
+        slots,
+        slot: i,
+        slotCount: slots.length,
+      },
+      patchPolicy,
+    });
+  }
+}
+
+/** Native truncating halve (`truncHalf` in core/coords.js): the centred
+ *  `0x44` anchors land on `(W-462)/2`-style truncations, not `Math.round`. */
+function truncHalfRoP5(value) {
+  return value >= 0 ? Math.floor(value / 2) : -Math.floor(-value / 2);
+}
+
+function clampPercentRoP5(value, fallback = 100) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(0, Math.min(100, value));
+}
+
+/** Form 26 MapName state: 0 appear / 1 hold / 2 close (default hold). */
+function mapNameStateIndex(mn) {
+  const raw = mn?.state ?? mn?.phase;
+  if (Number.isInteger(raw)) return Math.max(0, Math.min(2, raw));
+  if (typeof raw === 'string') {
+    const key = raw.toLowerCase();
+    if (key === 'appear' || key === 'in' || key === 'show') return 0;
+    if (key === 'close' || key === 'out' || key === 'hide') return 2;
+    return 1;
+  }
+  return 1;
+}
+
+/** Form 26 CalcAlphaValue @0x143484 (stateTicks is PER-STATE, never cumulative). */
+function mapNameStateTicks(mn) {
+  const raw = mn?.stateTicks ?? mn?.counter ?? mn?.cutIdx ?? 0;
+  return Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0;
+}
+
+function mapNameAlpha(mn, state) {
+  const ticks = mapNameStateTicks(mn);
+  if (state === 0) return 0;
+  if (state === 1) return Math.min(100, (ticks + 1) * 10);
+  return Math.max(0, (6 - ticks) * 10);
+}
+
+// Form 26 (`1_25.bin`, anchor `0x44`): TWO stacked centre-anchored ribbons.
+// Upper `UTxt` (`SET_07[map]+0`): appear `70:1` / hold `70:0` / close `70:2`.
+// Lower `DTxt` (`SET_07[map]+4`, only when sub text is non-empty):
+// appear `70:4` / hold `70:3` / close `70:5`.
+const MAPNAME_UPPER_DATA_IDX = Object.freeze([1, 0, 2]);
+const MAPNAME_LOWER_DATA_IDX = Object.freeze([4, 3, 5]);
+const MAPNAME_DATA_CUTS = Object.freeze([1, 16, 10, 1, 16, 10]);
+
+function mapNameCutIndex(dataIdx, ticks) {
+  const count = MAPNAME_DATA_CUTS[dataIdx] ?? 1;
+  return count > 0 ? ticks % count : 0;
+}
+
+function mapNameSubText(mn) {
+  if (typeof mn?.subName === 'string' && mn.subName.length > 0) return mn.subName;
+  if (typeof mn?.dText === 'string' && mn.dText.length > 0) return mn.dText;
+  return '';
+}
+
+function mapNameTextRect(W, H, lower) {
+  return lower
+    ? { x: (W >> 1) - 152, y: (H >> 1) - 18, w: 355, h: 30 }
+    : { x: (W >> 1) - 164, y: (H >> 1) - 67, w: 355, h: 43 };
 }
 
 function pushMapNameOps(ops, st, view) {
   const mn = view.mapName;
   if (!mn || mn.active === false) return;
-  const name = mn.name ?? mn.text ?? '';
-  if (!name) return;
-  const small = isRoP5SmallUi(view.viewW, view.viewH);
-  const state = mn.state ?? 2;
-  const dataIdx = mn.dataIdx ?? (small ? Math.min(2, state) : Math.min(5, 3 + state));
-  const x = mn.x ?? 24;
-  const y = mn.y ?? 24;
-  ops.push({
-    stage: st.stage,
-    addr: st.addr,
-    kind: 'sprite',
-    x,
-    y,
-    sprite: { setNo: mn.setNo ?? 70, dataIdx, cutIdx: mn.cutIdx ?? 0, tick: mn.tick ?? 0 },
-  });
-  const alpha = mn.alpha ?? (Number.isInteger(mn.counter) ? Math.min(100, mn.counter * 10) : 100);
-  ops.push({
-    stage: st.stage,
-    addr: st.addr,
-    kind: 'mapname',
-    text: String(name),
-    rect: small ? { x: x - 70, y: y + 17, w: 355, h: 43 } : { x: x + 22, y: y + 21, w: 355, h: 30 },
-    alpha,
-  });
+  const name = mn.name ?? mn.text ?? mn.uText ?? '';
+  const sub = mapNameSubText(mn);
+  if (!name && !sub) return;
+  const W = view.viewW;
+  const H = view.viewH;
+  const state = mapNameStateIndex(mn);
+  const stateTicks = mapNameStateTicks(mn);
+  const tick = mn.tick ?? 0;
+  const setNo = mn.setNo ?? 70;
+  const alpha = mapNameAlpha(mn, state);
+  const upperDataIdx = MAPNAME_UPPER_DATA_IDX[state];
+  const lowerDataIdx = MAPNAME_LOWER_DATA_IDX[state];
+  const upperCut = mapNameCutIndex(upperDataIdx, stateTicks);
+  const lowerCut = mapNameCutIndex(lowerDataIdx, stateTicks);
+  const upperX = mn.x ?? (truncHalfRoP5(W - 462) + 7);
+  const upperY = mn.y ?? (truncHalfRoP5(H - 76) - 46);
+  const lowerX = truncHalfRoP5(W - 421) + 37;
+  const lowerY = truncHalfRoP5(H - 72) - 3;
+  const smallUi = isRoP5SmallUi(W, H);
+  if (name) {
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'sprite',
+      role: 'mapname-upper',
+      x: upperX,
+      y: upperY,
+      sprite: { setNo, dataIdx: upperDataIdx, cutIdx: upperCut, tick },
+    });
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'mapname',
+      role: 'mapname-upper-text',
+      part: 'upper',
+      fontSlot: 0,
+      text: String(name),
+      uText: String(name),
+      rect: mapNameTextRect(W, H, false),
+      fill: '#ffb400',
+      outline: '#390200',
+      align: 'center',
+      valign: 'middle',
+      alpha,
+      state,
+      fontSize: smallUi ? 28 : 38,
+    });
+  }
+  if (sub) {
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'sprite',
+      role: 'mapname-lower',
+      x: lowerX,
+      y: lowerY,
+      sprite: { setNo, dataIdx: lowerDataIdx, cutIdx: lowerCut, tick },
+    });
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'mapname',
+      role: 'mapname-lower-text',
+      part: 'lower',
+      fontSlot: 1,
+      text: String(sub),
+      dText: String(sub),
+      subText: String(sub),
+      rect: mapNameTextRect(W, H, true),
+      fill: '#ffffff',
+      outline: '#353535',
+      align: 'center',
+      valign: 'top',
+      alpha,
+      state,
+      fontSize: 20,
+    });
+  }
 }
 
-function pushSlmBgOps(ops, st, view, pushStageFx, hasStageFx) {
+/**
+ * Paint one centred banner/badge string with the canonical RoP5 font slot
+ * (Slot 0 `RoP5Yba` for MapName upper / BigGoal, Slot 1 `RoP5NanumGothic`
+ * for MapName lower / HUD fallback) and a 2px round-joined black outline.
+ * @returns {number} 1 when painted, 0 when skipped.
+ */
+function paintCenteredBannerText(ctx, text, rect, opts = {}) {
+  const str = String(text ?? '');
+  if (!str || !rect || typeof ctx?.fillText !== 'function') return 0;
+  const alphaPct = clampPercentRoP5(
+    Number.isFinite(opts.alphaPct) ? opts.alphaPct : 100,
+  );
+  if (alphaPct <= 0) return 0;
+  const font = opts.font && typeof opts.font === 'object' ? opts.font : ROP5_FONT_SLOTS.slot1;
+  const stroke = typeof ctx.strokeText === 'function' ? (opts.stroke ?? '#000000') : null;
+  const lines = paintRop5TextBlock(ctx, {
+    text: str,
+    font,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    align: opts.align ?? 'center',
+    valign: opts.valign ?? 'middle',
+    fill: opts.fill ?? '#ffffff',
+    outline: stroke,
+    strokeWidth: 2,
+    alpha: alphaPct / 100,
+    clip: false,
+  });
+  return lines > 0 ? 1 : 0;
+}
+
+// Form 27 (`1_26.bin`) `BigGoal` sprites (`SET_70`), indexed by state
+// 0 = appear / 1 = hold / 2 = close.
+const BIGGOAL_BG_DATA_IDX = Object.freeze([7, 6, 8]);
+const BIGGOAL_DIVIDER_DATA_IDX = Object.freeze([10, 9, 11]);
+const BIGGOAL_LABEL_DATA_IDX = Object.freeze([13, 12, 14]);
+const BIGGOAL_EMBLEM_DATA_IDX = Object.freeze([16, 15, 17]);
+// SET_70 data 0..17 cut counts (hold divider 9 / label 12 are 20-cut loops).
+const BIGGOAL_DATA_CUTS = Object.freeze([
+  1, 16, 10, 1, 16, 10, 1, 9, 10, 20, 20, 11, 20, 20, 11, 1, 79, 10,
+]);
+const BIGGOAL_STATE_INDEX_BY_NAME = new Map([
+  ['appear', 0],
+  ['in', 0],
+  ['show', 0],
+  ['intro', 0],
+  ['close', 2],
+  ['out', 2],
+  ['hide', 2],
+  ['outro', 2],
+]);
+
+function bigGoalStateIndex(banner) {
+  const raw = banner?.state ?? banner?.phase;
+  if (Number.isInteger(raw)) return Math.max(0, Math.min(2, raw));
+  if (typeof raw === 'string') return BIGGOAL_STATE_INDEX_BY_NAME.get(raw.toLowerCase()) ?? 1;
+  return bigGoalFlagStateIndex(banner) ?? bigGoalTimingStateIndex(banner);
+}
+
+function bigGoalFlagStateIndex(banner) {
+  if (banner?.closing === true) return 2;
+  if (banner?.appearing === true) return 0;
+  return null;
+}
+
+function bigGoalTimingStateIndex(banner) {
+  const ticks = banner?.ticks;
+  const duration = banner?.duration;
+  if (Number.isFinite(ticks) && Number.isFinite(duration) && duration > 0) {
+    const left = Number.isFinite(banner.ticksLeft) ? banner.ticksLeft : duration - ticks;
+    if (ticks < 10) return 0;
+    if (left <= 12) return 2;
+  }
+  return 1;
+}
+
+function bigGoalAlphaPct(banner) {
+  if (Number.isFinite(banner?.alphaPct)) return clampPercentRoP5(banner.alphaPct);
+  const alpha = banner?.alpha;
+  if (Number.isFinite(alpha)) return clampPercentRoP5(alpha > 0 && alpha < 1 ? alpha * 100 : alpha);
+  return 100;
+}
+
+function bigGoalText(banner) {
+  return String(banner?.text ?? banner?.goal ?? banner?.goalText ?? banner?.label ?? banner?.name ?? '');
+}
+
+function bigGoalSpriteOp({ role, dataIdx, cutIdx, x, y, alphaPct, tick }) {
+  return {
+    stage: 'uiOverlay',
+    kind: 'sprite',
+    role,
+    x,
+    y,
+    alpha: alphaPct,
+    alphaPct,
+    sprite: { setNo: 70, dataIdx, cutIdx, tick },
+  };
+}
+
+/** Per-state tick counter (0-based; never the cumulative banner.ticks value). */
+function bigGoalDerivedTicks(banner, state) {
+  const ticksRaw = banner?.ticks;
+  const ticks = Number.isFinite(ticksRaw) ? Math.max(0, Math.trunc(ticksRaw)) : null;
+  const leftRaw = banner?.ticksLeft;
+  const durationRaw = banner?.duration;
+  if (state === 0) return ticks;
+  if (state === 1) return ticks === null ? null : Math.max(0, ticks - 10);
+  if (Number.isFinite(leftRaw)) return Math.max(0, 12 - Math.trunc(leftRaw));
+  if (ticks !== null && Number.isFinite(durationRaw)) {
+    return Math.max(0, ticks - (Math.trunc(durationRaw) - 12));
+  }
+  if (Number.isFinite(durationRaw) && ticks === null) {
+    return Math.max(0, 12 - Math.trunc(durationRaw));
+  }
+  return null;
+}
+
+function bigGoalStateTicks(banner, state) {
+  if (Number.isFinite(banner?.stateTicks)) return Math.max(0, Math.trunc(banner.stateTicks));
+  const derived = bigGoalDerivedTicks(banner, state);
+  if (derived !== null) return derived;
+  if (Number.isFinite(banner?.counter)) return Math.max(0, Math.trunc(banner.counter));
+  if (Number.isFinite(banner?.tick)) return Math.max(0, Math.trunc(banner.tick));
+  return 0;
+}
+
+function bigGoalCutIndex(dataIdx, stateTicks) {
+  const count = BIGGOAL_DATA_CUTS[dataIdx] ?? 1;
+  return count > 0 ? stateTicks % count : 0;
+}
+
+/**
+ * Form 27 `BigGoal` sprite plan (`1_26.bin` `SET_70`): 1280x179 band centred
+ * on the surface (offset -22), its divider, the 42px label sprite, and the
+ * category emblem at (91,60) only for achieved (op238) banners. On 960x640 the
+ * anchors are band (-159,208), divider (204,276), label (459,253).
+ */
+export function planRoP5BigGoalOps(banner, viewW, viewH) {
+  if (!banner || banner.active === false) return [];
+  const size = bigGoalSurfaceSize(
+    viewW && typeof viewW === 'object' ? viewW : { width: viewW, height: viewH },
+  );
+  const W = size.w;
+  const H = size.h;
+  const state = bigGoalStateIndex(banner);
+  const stateTicks = bigGoalStateTicks(banner, state);
+  const tick = banner.tick ?? 0;
+  const alphaPct = bigGoalAlphaPct(banner);
+  const bandY = truncHalfRoP5(H - 179);
+  const add = (role, x, y, dataIdx) => bigGoalSpriteOp({
+    role, x, y, dataIdx,
+    cutIdx: bigGoalCutIndex(dataIdx, stateTicks),
+    tick,
+    alphaPct,
+  });
+  const ops = [
+    add('biggoal-bg', truncHalfRoP5(W - 1280) + 1, bandY - 22, BIGGOAL_BG_DATA_IDX[state]),
+    add('biggoal-divider', truncHalfRoP5(W - 553) + 1, bandY + 46, BIGGOAL_DIVIDER_DATA_IDX[state]),
+    add('biggoal-label', Math.round(W / 2) - 21, bandY + 23, BIGGOAL_LABEL_DATA_IDX[state]),
+  ];
+  if (Boolean(banner.achieved)) {
+    ops.push(add('biggoal-emblem', 91, 60, BIGGOAL_EMBLEM_DATA_IDX[state]));
+  }
+  return ops;
+}
+
+function bigGoalSurfaceSize(surface) {
+  const w = surface?.width ?? surface?.viewW ?? surface?.w;
+  const h = surface?.height ?? surface?.viewH ?? surface?.h;
+  return {
+    w: Number.isFinite(w) && w > 0 ? w : 960,
+    h: Number.isFinite(h) && h > 0 ? h : 640,
+  };
+}
+
+/**
+ * Paint a Form 27 `BigGoal` banner: the `SET_70` band/divider/label (and
+ * emblem for `kind: 'big'`) plus the centred goal text at `alphaPct`.
+ * Falls back to a subtle dark band only when `assets` has no `spriteSet(70)`
+ * (headless/null mocks); a missing sprite set never throws.
+ */
+export function paintRoP5BigGoal(ctx, banner, assets, surface) {
+  if (!ctx || !banner || banner.active === false) return 0;
+  const { w: W, h: H } = bigGoalSurfaceSize(surface);
+  const ops = planRoP5BigGoalOps(banner, W, H);
+  const alphaPct = bigGoalAlphaPct(banner);
+  let hasSet70 = false;
+  try {
+    hasSet70 = typeof assets?.spriteSet === 'function' && Boolean(assets.spriteSet(70));
+  } catch {
+    hasSet70 = false;
+  }
+  let painted = 0;
+  if (hasSet70) {
+    for (const op of ops) {
+      try {
+        painted += paintSpriteOp(ctx, op, assets);
+      } catch {
+        /* expected: a sprite miss paints nothing; the text below still lands */
+      }
+    }
+  } else if (typeof ctx.fillRect === 'function' && ops[0]) {
+    const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+    if (canSave) ctx.save();
+    try {
+      ctx.globalAlpha = (alphaPct / 100) * 0.45;
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(ops[0].x, ops[0].y, 1280, 179);
+    } finally {
+      if (canSave) ctx.restore();
+      else ctx.globalAlpha = 1;
+    }
+    painted += 1;
+  }
+  const text = bigGoalText(banner);
+  if (text) {
+    const slot0 = isRoP5SmallUi(W, H) ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
+    painted += paintCenteredBannerText(ctx, text, { x: 0, y: (H >> 1) - 43, w: W, h: 66 }, {
+      font: slot0,
+      fill: '#ffffff',
+      stroke: '#000000',
+      align: 'center',
+      valign: 'top',
+      alphaPct,
+    });
+  }
+  return painted;
+}
+
+function smallGoalFirstFinite(values) {
+  for (const value of values) {
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function smallGoalTextWidth(view, toast, text) {
+  const direct = smallGoalFirstFinite([
+    toast.textW, toast.textWidth, toast.labelW, toast.measuredW, toast.measureW,
+  ]);
+  if (direct !== null) return Math.max(0, Math.trunc(direct));
+  const measure = typeof view?.measure === 'function' ? view.measure
+    : (typeof view?.measureBytes === 'function' ? view.measureBytes : null);
+  if (measure) {
+    try {
+      const bytes = text instanceof Uint8Array ? text : UTF8_ENCODER.encode(String(text));
+      const measured = Number(measure(bytes, 0, bytes.length));
+      if (Number.isFinite(measured)) return Math.max(0, Math.round(measured));
+    } catch { /* expected: an unset measurer falls back to the Slot 1 metric */ }
+  }
+  let width = 0;
+  for (const ch of Array.from(String(text))) {
+    width += ch.codePointAt(0) > 0x7f ? 20 : 10;
+  }
+  return width;
+}
+
+function smallGoalSource(view) {
+  if (Array.isArray(view)) return view;
+  if (!view || typeof view !== 'object') return [];
+  if (Array.isArray(view.smallGoals)) return view.smallGoals;
+  if (view.smallGoals && typeof view.smallGoals === 'object') return [view.smallGoals];
+  if (view.smallGoal && typeof view.smallGoal === 'object') return [view.smallGoal];
+  return [];
+}
+
+function smallGoalTextOf(toast) {
+  const text = toast.text ?? toast.label ?? toast.name ?? toast.title ?? '';
+  return String(text);
+}
+
+function smallGoalActive(toast) {
+  if (!toast || typeof toast !== 'object') return false;
+  if (toast.active === false || toast.shown === false || toast.visible === false) return false;
+  if (toast.kind === 'big') return false;
+  return smallGoalTextOf(toast).length > 0;
+}
+
+function smallGoalStateFlags(toast) {
+  const state = toast.state ?? toast.status ?? toast.phase ?? toast.mode;
+  const stateName = typeof state === 'string' ? state.toLowerCase() : '';
+  const checked = toast.checked === true || toast.done === true || toast.completed === true
+    || toast.achieved === true || toast.isChecked === true || toast.check === true
+    || ['checked', 'done', 'complete', 'completed', 'achieved'].includes(stateName)
+    || toast.kind === 'checked' || toast.kind === 'done';
+  const counter = toast.counter === true || toast.isCounter === true || toast.counting === true
+    || toast.timer === true || ['counter', 'count', 'counting', 'timer', 'timed'].includes(stateName)
+    || toast.kind === 'counter';
+  return { checked, counter };
+}
+
+function smallGoalAlphaPct(toast) {
+  const raw = toast.alphaPct ?? toast.alpha;
+  if (!Number.isFinite(raw)) return 100;
+  if (raw > 0 && raw <= 1) return clampPercentRoP5(raw * 100);
+  return clampPercentRoP5(raw);
+}
+
+function smallGoalCheckboxDataIdx(toast, flags) {
+  const direct = smallGoalFirstFinite([
+    toast.checkboxDataIdx, toast.checkDataIdx, toast.stateDataIdx,
+    toast.checkbox?.dataIdx, toast.sprite?.dataIdx,
+  ]);
+  if (direct !== null) return Math.trunc(direct);
+  if (flags.checked) return 8;
+  if (flags.counter) return 15;
+  return 6;
+}
+
+function smallGoalGeometry(view, toast, text) {
+  const rect = toast.rect && typeof toast.rect === 'object' ? toast.rect
+    : (toast.box && typeof toast.box === 'object' ? toast.box : null);
+  const x = Math.trunc(smallGoalFirstFinite([toast.x, rect?.x, 0]));
+  const y = Math.trunc(smallGoalFirstFinite([toast.y, rect?.y, 0]));
+  let boxW = smallGoalFirstFinite([toast.boxW, toast.boxWidth, toast.w, toast.width, rect?.w]);
+  let textW = smallGoalFirstFinite([toast.textW, toast.textWidth, toast.labelW, toast.measuredW]);
+  if (textW === null) {
+    if (boxW !== null) textW = Math.max(0, Math.trunc(boxW) - 41);
+    else textW = smallGoalTextWidth(view, toast, text);
+  }
+  if (boxW === null) boxW = Math.max(0, Math.trunc(textW) + 41);
+  return {
+    x,
+    y,
+    boxW: Math.max(0, Math.trunc(boxW)),
+    textW: Math.max(0, Math.trunc(textW)),
+  };
+}
+
+function smallGoalTickAndCut(view, toast, dataIdx) {
+  const tickRaw = smallGoalFirstFinite([toast.tick, view.tick, view.phase, 0]);
+  const tick = Math.max(0, Math.trunc(tickRaw));
+  let cutIdx = 0;
+  if (Number.isInteger(toast.cutIdx)) cutIdx = Math.max(0, toast.cutIdx);
+  else if (dataIdx === 8) cutIdx = tick % 10;
+  return { tick, cutIdx };
+}
+
+/**
+ * Form-27 small-goal toast plan (`DrawSmallGoal @0x14fba9`): black 34px strip,
+ * Slot 1 white/black-outline label at (+10,+5), and the `SET_10` checkbox at
+ * `x + textW + 10, y + 3` (6 active / 15 counter / 8 checked animation).
+ */
+export function planSmallGoalOps(view) {
+  const source = smallGoalSource(view);
+  const ctxView = Array.isArray(view) || !view || typeof view !== 'object' ? {} : view;
+  const ops = [];
+  for (const toast of source) {
+    if (!smallGoalActive(toast)) continue;
+    const text = smallGoalTextOf(toast);
+    const geom = smallGoalGeometry(ctxView, toast, text);
+    const alphaPct = smallGoalAlphaPct(toast);
+    const flags = smallGoalStateFlags(toast);
+    const dataIdx = smallGoalCheckboxDataIdx(toast, flags);
+    const { tick, cutIdx } = smallGoalTickAndCut(ctxView, toast, dataIdx);
+    const cbX = geom.x + geom.textW + 10;
+    const cbY = geom.y + 3;
+    const box = { x: geom.x, y: geom.y, w: geom.boxW, h: 34 };
+    const sprite = { setNo: 10, dataIdx, cutIdx, tick };
+    ops.push({
+      stage: 'uiOverlay',
+      kind: 'small-goal',
+      role: 'small-goal',
+      x: geom.x,
+      y: geom.y,
+      w: geom.boxW,
+      h: 34,
+      box,
+      rect: box,
+      el: { box, color: 0xff000000, alpha: alphaPct / 100 },
+      alphaPct,
+      alpha: alphaPct / 100,
+      text,
+      textW: geom.textW,
+      textX: geom.x + 10,
+      textY: geom.y + 5,
+      textRect: { x: geom.x + 10, y: geom.y + 5, w: Math.max(1, geom.textW), h: 23 },
+      textBox: { x: geom.x + 10, y: geom.y + 5, w: Math.max(1, geom.textW), h: 23 },
+      fill: '#ffffff',
+      outline: '#000000',
+      fontSlot: 1,
+      fontSize: 20,
+      checkbox: { setNo: 10, dataIdx, cutIdx, tick, x: cbX, y: cbY },
+      checkboxX: cbX,
+      checkboxY: cbY,
+      checkboxDataIdx: dataIdx,
+      sprite,
+      tick,
+      cutIdx,
+      state: toast.state ?? toast.status ?? null,
+      checked: flags.checked,
+      counter: flags.counter,
+    });
+  }
+  return ops;
+}
+
+function resolveSmallGoalRect(op) {
+  if (op.rect) return op.rect;
+  if (op.box) return op.box;
+  if (op.el?.box) return op.el.box;
+  return { x: op.x ?? 0, y: op.y ?? 0, w: op.w ?? 0, h: 34 };
+}
+
+function smallGoalAlpha01Of(op) {
+  const pct = Number.isFinite(op.alphaPct) ? op.alphaPct : (Number.isFinite(op.alpha) ? op.alpha * 100 : 100);
+  return Math.max(0, Math.min(1, pct / 100));
+}
+
+function paintSmallGoalRect(ctx2d, rect, alpha01) {
+  if (typeof ctx2d.fillRect !== 'function') return 0;
+  const prevAlpha = ctx2d.globalAlpha;
+  try {
+    ctx2d.globalAlpha = alpha01;
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(rect.x, rect.y, rect.w, rect.h);
+  } finally {
+    ctx2d.globalAlpha = prevAlpha;
+  }
+  return 1;
+}
+
+function smallGoalTextRectOf(op, rect) {
+  if (op.textRect) return op.textRect;
+  const w = op.textW ?? Math.max(0, rect.w - 41);
+  return { x: rect.x + 10, y: rect.y + 5, w: Math.max(1, w), h: 23 };
+}
+
+function paintSmallGoalText(ctx2d, op, rect, alpha01) {
+  if (op.text == null || String(op.text).length === 0) return 0;
+  if (typeof ctx2d.fillText !== 'function') return 0;
+  const textRect = smallGoalTextRectOf(op, rect);
+  const lines = paintRop5TextBlock(ctx2d, {
+    text: String(op.text),
+    font: ROP5_FONT_SLOTS.slot1,
+    x: textRect.x,
+    y: textRect.y,
+    w: Math.max(1, textRect.w),
+    h: textRect.h ?? 23,
+    align: 'left',
+    valign: 'top',
+    fill: op.fill ?? '#ffffff',
+    outline: typeof ctx2d.strokeText === 'function' ? (op.outline ?? '#000000') : null,
+    strokeWidth: 2,
+    alpha: alpha01,
+    clip: false,
+    wrap: false,
+  });
+  return lines > 0 ? 1 : 0;
+}
+
+function smallGoalCheckboxOf(op, rect) {
+  if (op.checkbox) return op.checkbox;
+  const w = op.textW ?? Math.max(0, rect.w - 41);
+  return {
+    x: op.checkboxX ?? rect.x + w + 10,
+    y: op.checkboxY ?? rect.y + 3,
+    sprite: op.sprite,
+  };
+}
+
+function smallGoalCheckboxSprite(cb, op) {
+  if (cb.sprite) return cb.sprite;
+  if (op.sprite) return op.sprite;
+  if (Number.isInteger(cb.setNo)) {
+    return {
+      setNo: cb.setNo,
+      dataIdx: cb.dataIdx ?? op.checkboxDataIdx ?? 6,
+      cutIdx: cb.cutIdx ?? op.cutIdx ?? 0,
+      tick: cb.tick ?? op.tick ?? 0,
+    };
+  }
+  return null;
+}
+
+function paintSmallGoalCheckbox(ctx2d, op, rect, assets) {
+  const cb = smallGoalCheckboxOf(op, rect);
+  const sprite = smallGoalCheckboxSprite(cb, op);
+  if (sprite?.setNo == null) return 0;
+  if (!assets || typeof assets.spriteSet !== 'function') return 0;
+  try {
+    return paintSpriteOp(ctx2d, {
+      x: cb.x ?? op.checkboxX ?? 0,
+      y: cb.y ?? op.checkboxY ?? 0,
+      sprite,
+    }, assets);
+  } catch {
+    return 0;
+  }
+}
+
+export function paintSmallGoalOp(ctx2d, op, assets) {
+  if (!ctx2d || !op) return 0;
+  const rect = resolveSmallGoalRect(op);
+  const alpha01 = smallGoalAlpha01Of(op);
+  let painted = paintSmallGoalRect(ctx2d, rect, alpha01);
+  painted += paintSmallGoalText(ctx2d, op, rect, alpha01);
+  painted += paintSmallGoalCheckbox(ctx2d, op, rect, assets);
+  return painted;
+}
+
+const SLM_PASSTHROUGH_KINDS = new Set([
+  'observe-hotspot', 'tutorial-icon', 'camera-spotlight', 'spotlight', 'bgeffect-cover',
+]);
+
+function sceneObserveSpriteState(view) {
+  const base = view.observeSprite ?? null;
+  const rawTick = Number.isFinite(view.phase) ? view.phase
+    : (Number.isFinite(view.tick) ? view.tick : 0);
+  const tick = Math.max(0, Math.trunc(rawTick));
+  const cutCountRaw = base?.cutCount ?? view.observeCutCount;
+  const cutCount = Number.isFinite(cutCountRaw) && cutCountRaw > 0 ? Math.trunc(cutCountRaw) : 127;
+  const explicitCut = view.observeCutIdx;
+  const baseCut = Number.isFinite(explicitCut)
+    ? Math.trunc(explicitCut)
+    : (Number.isFinite(base?.cutIdx) ? Math.trunc(base.cutIdx) : 0);
+  const rawCut = Number.isFinite(explicitCut) ? baseCut : baseCut + tick;
+  const cutIdx = Math.max(0, Math.min(cutCount - 1, rawCut));
+  const observeDone = cutIdx >= Math.max(0, cutCount - 2);
+  const sprite = {
+    ...(base ?? {}),
+    setNo: base?.setNo ?? view.observeSetNo ?? 919,
+    dataIdx: base?.dataIdx ?? 8,
+    cutIdx,
+    tick,
+  };
+  return { tick, cutIdx, observeDone, sprite };
+}
+
+function pushObserveSceneOps(ops, st, view) {
+  if (!view.observeActive) return;
+  if ((view.fx ?? []).some((f) => f.kind === 'observe-hotspot')) return;
+  const state = sceneObserveSpriteState(view);
   for (const el of view.field?.elements ?? []) {
+    if (SLM_PASSTHROUGH_KINDS.has(el.kind)) continue;
+    if (el.action === 0 || el.observable === false || el.visible === false) continue;
+    const box = el.box ?? {
+      x: el.screenX ?? el.x ?? 0, y: el.screenY ?? el.y ?? 0, w: el.w ?? 64, h: el.h ?? 64,
+    };
+    const isTrigger = el.kind === 'trigger' || el.type === 5;
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'observe-hotspot',
+      x: isTrigger ? cx : box.x,
+      y: isTrigger ? cy : box.y,
+      w: box.w,
+      h: box.h,
+      box,
+      cx,
+      cy,
+      tick: state.tick,
+      phase: state.tick,
+      cutIdx: state.cutIdx,
+      observeDone: state.observeDone,
+      uid: el.uid ?? null,
+      elemIndex: el.index ?? el.elemIndex ?? null,
+      sprite: el.observeSprite ?? state.sprite,
+    });
+  }
+}
+
+function pushFieldElementsOps(ops, st, elements) {
+  for (const el of elements ?? []) {
     if (el.kind === 'sprite') {
       const sprite = el.sprite ?? { setNo: el.setNo, dataIdx: el.dataIdx ?? 0, cutIdx: 0, tick: 0 };
       const alpha = el.alpha ?? sprite.alpha;
@@ -552,31 +1357,116 @@ function pushSlmBgOps(ops, st, view, pushStageFx, hasStageFx) {
         x: el.screenX ?? 0,
         y: el.screenY ?? 0,
         ...(alpha !== undefined ? { alpha } : {}),
+        ...(el.zoomPct != null ? { zoomPct: el.zoomPct } : {}),
         sprite,
       });
-    } else if (el.kind === 'bgeffect-rect') {
+    } else if (el.kind === 'bgeffect-rect' || SLM_PASSTHROUGH_KINDS.has(el.kind)) {
       ops.push({ stage: st.stage, addr: st.addr, ...el });
     } else {
-      ops.push({ stage: st.stage, addr: st.addr, kind: el.kind === 'rect' ? 'rect' : 'blit', el });
+      ops.push({
+        stage: st.stage,
+        addr: st.addr,
+        kind: el.kind === 'rect' ? 'rect' : 'blit',
+        el,
+        ...(el.ring ? { ring: el.ring } : {}),
+      });
     }
   }
-  pushStageFx(st.stage, st.addr);
-  if (view.bgeffect && !hasStageFx(st.stage)) {
+}
+
+function subFieldElements(view) {
+  const src = view.subField ?? view.subfield ?? view.field?.subField ?? view.field?.subfield;
+  if (Array.isArray(src)) return src;
+  if (Array.isArray(src?.elements)) return src.elements;
+  const direct = view.subFieldElements ?? view.field?.subElements ?? view.field?.subfieldElements;
+  return Array.isArray(direct) ? direct : [];
+}
+
+const SLM_BG_FX_STAGES = Object.freeze([
+  'slmField', 'slmSubField', 'slmFire', 'slmVignette', 'slmBg',
+]);
+
+function slmEffectEntry(view, key) {
+  const sfx = view.screenfx ?? view.screenFx ?? {};
+  const direct = key === 'fire' ? view.slmFire ?? view.fire : view.slmVignette ?? view.vignette;
+  const entry = sfx[key] ?? direct;
+  if (!entry || entry === false || entry.active === false) return null;
+  return entry === true ? {} : entry;
+}
+
+function pushSlmEffectSprite(ops, st, view, key, spec) {
+  const entry = slmEffectEntry(view, key);
+  if (!entry) return;
+  ops.push({
+    stage: st.stage,
+    addr: st.addr,
+    kind: 'sprite',
+    x: spec.x,
+    y: spec.y,
+    sprite: {
+      setNo: entry.setNo ?? spec.setNo,
+      dataIdx: entry.dataIdx ?? spec.dataIdx,
+      cutIdx: entry.cutIdx ?? 0,
+      tick: entry.tick ?? 0,
+    },
+  });
+}
+
+/** SLM field effects (Fire `1035:0` + Vignette `775:0`) in the field layer. */
+function pushSlmFieldFxOnly(ops, st, view) {
+  pushSlmEffectSprite(ops, st, view, 'fire', { setNo: 1035, dataIdx: 0, x: view.viewW >> 1, y: 0 });
+  pushSlmEffectSprite(ops, st, view, 'vignette', {
+    setNo: 775, dataIdx: 0, x: view.viewW >> 1, y: view.viewH >> 1,
+  });
+}
+
+function stageSlmBg(scene, st) {
+  const view = scene.view;
+  pushFieldElementsOps(scene.ops, st, view.field?.elements ?? []);
+  pushObserveSceneOps(scene.ops, st, view);
+  pushFieldElementsOps(scene.ops, st, subFieldElements(view));
+  pushSlmFieldFxOnly(scene.ops, st, view);
+  for (const fxStage of SLM_BG_FX_STAGES) {
+    const list = scene.fxByStage?.get(fxStage);
+    if (!list) continue;
+    for (const fx of list) {
+      if (fx.external === true) continue;
+      scene.ops.push({ ...fx, stage: st.stage, addr: st.addr });
+    }
+  }
+  if (!scene.hasStageFx('slmBg') && view.bgeffect) {
     for (const bgOp of planRoP5BgEffectOps(view.bgeffect, view.viewW, view.viewH, view.tables)) {
-      ops.push({ ...bgOp, stage: st.stage, addr: st.addr });
+      scene.ops.push({ ...bgOp, stage: st.stage, addr: st.addr });
     }
   }
 }
 
 function focusLineSpec(fl) {
   if (!fl || fl.active === false) return null;
-  if (fl.horizontal) return [211, 0];
+  if (fl.horizontal) return [276, 0];
   const size = Math.max(0, Math.min(2, (fl.size ?? 0) | 0));
   const lineType = Math.max(0, Math.min(2, (fl.lineType ?? fl.type ?? 0) | 0));
   return FOCUS_LINE_SPRITES[size * 3 + lineType] ?? [209, 0];
 }
 
 function pushScreenFxSprites(ops, st, sfx, cx, cy) {
+  // MgrDraw slot order: OldFilm (type 5) draws before FocusLine (6/7).
+  const entry = sfx.oldFilm;
+  if (entry && entry.active !== false) {
+    ops.push({
+      stage: st.stage,
+      addr: st.addr,
+      kind: 'sprite',
+      x: cx,
+      y: cy,
+      sprite: {
+        setNo: entry.setNo ?? 200,
+        dataIdx: oldFilmDataIdx(entry),
+        cutIdx: entry.cutIdx ?? 0,
+        tick: entry.tick ?? 0,
+      },
+    });
+  }
   const flSpec = focusLineSpec(sfx.focusLine);
   if (flSpec) {
     ops.push({
@@ -588,39 +1478,33 @@ function pushScreenFxSprites(ops, st, sfx, cx, cy) {
       sprite: { setNo: flSpec[0], dataIdx: flSpec[1], cutIdx: sfx.focusLine.cutIdx ?? 0, tick: sfx.focusLine.tick ?? 0 },
     });
   }
-  const sprFX = [
-    ['oldFilm', 276, 0],
-    ['fire', 1035, 0],
-    ['vignette', 775, 0],
-  ];
-  for (const [key, setNo, dataIdx] of sprFX) {
-    const entry = sfx[key];
-    if (entry && entry.active !== false) {
-      ops.push({
-        stage: st.stage,
-        addr: st.addr,
-        kind: 'sprite',
-        x: cx,
-        y: cy,
-        sprite: { setNo: entry.setNo ?? setNo, dataIdx: entry.dataIdx ?? dataIdx, cutIdx: entry.cutIdx ?? 0, tick: entry.tick ?? 0 },
-      });
-    }
-  }
+}
+
+function oldFilmDataIdx(entry) {
+  const state = String(entry?.state ?? entry?.phase ?? 'hold').toLowerCase();
+  if (state === 'in' || state === 'appear' || state === 'show') return 1;
+  if (state === 'out' || state === 'close' || state === 'hide') return 2;
+  return 0;
 }
 
 function pushScreenFxOps(ops, st, view, pushStageFx) {
-  pushStageFx(st.stage, st.addr);
   const sfx = view.screenfx ?? view.screenFx;
-  if (!sfx) return;
-  const cx = view.viewW >> 1;
-  const cy = view.viewH >> 1;
-  pushScreenFxSprites(ops, st, sfx, cx, cy);
-  for (const [key, mode] of SCREENFX_OVERLAY_KINDS) {
-    const entry = sfx[key];
-    if (entry && entry.active !== false) {
-      ops.push({ stage: st.stage, addr: st.addr, kind: 'screenfx-overlay', mode, fx: entry });
+  if (sfx) {
+    const cx = view.viewW >> 1;
+    const cy = view.viewH >> 1;
+    // GameScreenEffectMgr::Draw order (native staging trace): the Frame
+    // letterbox bars (and the other full-screen overlays) paint BEFORE the
+    // OldFilm sprite, which is drawn last. Caller screenfx-stage fx ops
+    // ride after the built-in overlays/sprites for the same reason.
+    for (const [key, mode] of SCREENFX_OVERLAY_KINDS) {
+      const entry = sfx[key];
+      if (entry && entry.active !== false) {
+        ops.push({ stage: st.stage, addr: st.addr, kind: 'screenfx-overlay', mode, fx: entry });
+      }
     }
+    pushScreenFxSprites(ops, st, sfx, cx, cy);
   }
+  pushStageFx(st.stage, st.addr);
 }
 
 function pushCursorMotOps(ops, st, view, pushStageFx, hasStageFx) {
@@ -659,159 +1543,294 @@ function pushUiOverlayOps(ops, st, view, uiSize, pushStageFx) {
   }
   pushMonoOps(ops, st, view);
   pushMapNameOps(ops, st, view);
+  for (const sg of planSmallGoalOps(view)) ops.push({ ...sg, stage: st.stage, addr: st.addr });
   pushStageFx(st.stage, st.addr);
 }
+
+function isSpotlightOpKind(kind) {
+  return kind === 'camera-spotlight' || SPOTLIGHT_OP_KINDS.has(kind);
+}
+
+function pushCameraSpotlightOps(ops, st, view) {
+  let pushedFx = false;
+  for (const fx of view.fx ?? []) {
+    if (!fx || fx.external === true || !isSpotlightOpKind(fx.kind)) continue;
+    if (fx.stage !== st.stage) continue;
+    ops.push({ ...fx, stage: st.stage, addr: st.addr });
+    pushedFx = true;
+  }
+  if (pushedFx) return;
+  const spotState = view.cameraSpotlight ?? view.spotlight ?? null;
+  if (!spotState) return;
+  const spot = planRoP5CameraSpotlight(spotState, view.viewW, view.viewH, view.camera ?? null);
+  if (spot) ops.push({ ...spot, stage: st.stage, addr: st.addr });
+}
+
+function pushTutorialSceneOp(ops, st, view) {
+  if (!view.tutorial) return;
+  if ((view.fx ?? []).some((f) => f.kind === 'tutorial-icon')) return;
+  const tutOp = planRoP5TutorialIcon(view.tutorial, {
+    objects: view.objects ?? view.field?.elements ?? [],
+    camera: view.camera ?? null,
+    tick: view.phase ?? view.tick ?? 0,
+  });
+  if (tutOp) ops.push({ stage: st.stage, addr: st.addr, ...tutOp });
+}
+
+function scenePlanZoomFields(view) {
+  let zoomPct = null;
+  if (Number.isFinite(view.zoomPct)) zoomPct = view.zoomPct;
+  else if (Number.isFinite(view.camera?.zoomPct)) zoomPct = view.camera.zoomPct;
+  if (zoomPct == null || zoomPct === 100) return {};
+  const fields = { zoomPct };
+  if (view.zoomApplied === true) fields.zoomApplied = true;
+  return fields;
+}
+
+function buildFxByStage(fxList) {
+  if (!fxList || fxList.length === 0) return null;
+  const byStage = new Map();
+  for (let i = 0; i < fxList.length; i += 1) {
+    const fx = fxList[i];
+    // FormTree sprite ops carry the `uiForm` stage; in a composed scene
+    // they are HUD/form overlay ops, so they land on `uiOverlay`
+    // (between `slmBg` and the deferred `screenfx` pass) instead of
+    // dropping out of the plan entirely.
+    const stage = fx?.stage === 'uiForm' ? 'uiOverlay' : fx?.stage;
+    let bucket = byStage.get(stage);
+    if (!bucket) {
+      bucket = [];
+      byStage.set(stage, bucket);
+    }
+    bucket.push(fx);
+  }
+  return byStage;
+}
+
+function sceneStageGate(view, name) {
+  if (name === 'state1') return view.state1 === true;
+  if (name === 'slm') return view.slm === true;
+  if (name === 'fight') return view.fight === true && view.state1 === true;
+  return true;
+}
+
+function stageClear(scene, st) {
+  if (scene.view.clear) scene.ops.push({ stage: st.stage, addr: st.addr, kind: 'clear', color: scene.view.clear.color });
+}
+
+function stageFlashlight(scene, st) {
+  const view = scene.view;
+  const mask = view.flashlight ? planRoP5FlashLight(view.flashlight, view.viewW, view.viewH) : null;
+  if (mask) scene.ops.push({ stage: st.stage, addr: st.addr, ...mask });
+  pushCameraSpotlightOps(scene.ops, st, view);
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function inquiryAlphaAmount(value) {
+  const obj = value && typeof value === 'object' ? value : null;
+  const el = obj?.el && typeof obj.el === 'object' ? obj.el : null;
+  const pct = Number(obj?.alphaPct ?? el?.alphaPct);
+  if (Number.isFinite(pct)) return Math.max(0, Math.min(1, pct / 100));
+  const raw = Number(obj ? (obj.alpha ?? el?.alpha) : value);
+  if (!Number.isFinite(raw) || raw <= 0) return 0;
+  return raw > 1 ? Math.max(0, Math.min(1, raw / 100)) : Math.min(1, raw);
+}
+
+const ROP5_INQUIRY_ALPHA_COLOR = 0xff271748;
+
+function inquiryAlphaColor(value) {
+  return Number.isInteger(value) ? value >>> 0 : ROP5_INQUIRY_ALPHA_COLOR;
+}
+
+function normalizeInquiryAlphaFx(fx, view) {
+  const alpha = inquiryAlphaAmount(fx);
+  if (!(alpha > 0)) return null;
+  const color = inquiryAlphaColor(fx?.el?.color ?? fx?.color);
+  return {
+    ...fx,
+    kind: 'rect',
+    el: {
+      box: { x: 0, y: 0, w: view.viewW, h: view.viewH },
+      color,
+      alpha,
+    },
+  };
+}
+
+function stageInquiryAlpha(scene, st) {
+  scene.pushStageFx(st.stage, st.addr);
+  const view = scene.view;
+  const existing = (view.fx ?? []).some((f) => f && f.stage === st.stage && f.external !== true);
+  const source = view.inquiryAlpha ?? view.inquiryFlash ?? null;
+  const alpha = inquiryAlphaAmount(source);
+  if (existing || !(alpha > 0)) return;
+  const color = inquiryAlphaColor(source?.color);
+  scene.ops.push({
+    stage: st.stage,
+    addr: st.addr,
+    kind: 'rect',
+    el: { box: { x: 0, y: 0, w: view.viewW, h: view.viewH }, color, alpha },
+  });
+}
+
+function stageChars(scene, st) {
+  const view = scene.view;
+  const chars = view.chars ?? [];
+  for (let i = 0; i < ROP5_CHAR_SLOTS; i += 1) {
+    const c = chars[i];
+    if (!c) continue;
+    const pos = charSlotXY(i, view.viewW, view.viewH, { slot: { a1: c.a1, tick: c.tick, action: c.action }, shake: c.shake });
+    scene.ops.push({ stage: st.stage, addr: st.addr, kind: 'char', slot: i, x: pos.x, y: pos.y, sprite: c });
+  }
+}
+
+// Two independent fade layers (`GetFadeValueAddress` @0x13fcec): 'fade0' draws
+// layer 0 (op165/166/167), 'fade1' layer 1 (op168/169) — they sandwich the
+// event render, so one view.fade must NOT paint on both passes (P5-CB).
+function stageFade(scene, st) {
+  const view = scene.view;
+  const src = st.stage === 'fade0' ? view.fade0 : view.fade1;
+  const layer = fadeLayerOp(src, view.viewW, view.viewH);
+  if (layer) scene.ops.push({ stage: st.stage, addr: st.addr, ...layer });
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function stageCutin(scene, st) {
+  const view = scene.view;
+  for (const op of view.cutin ? planRoP5CutIn(view.cutin, view.viewW, view.viewH, view.patchPolicy ?? null) : []) {
+    scene.ops.push({ stage: st.stage, addr: st.addr, ...op });
+  }
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function stageCloseup(scene, st) {
+  const view = scene.view;
+  for (const op of view.closeup ? planRoP5Closeup(view.closeup, view.viewW, view.viewH) : []) {
+    scene.ops.push({ stage: st.stage, addr: st.addr, ...op });
+  }
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function stageFxOnly(scene, st) {
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function stageTutorial(scene, st) {
+  pushTutorialSceneOp(scene.ops, st, scene.view);
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+// [p5-S03] P5-C20: DrawTimer(1) @0x1511cc — view.timer publishes the motion
+// sprite + mm:ss:cc digit clips (both native call sites paint this one plan).
+function stageTimer(scene, st) {
+  const view = scene.view;
+  if (view.timer) {
+    for (const fx of planRoP5TimerFx(view.timer.main, view.timer.art, view.viewW, view.timer.tick ?? 0)) {
+      scene.ops.push({ stage: st.stage, addr: st.addr, ...fx });
+    }
+  }
+  if (view.choiceTimer) {
+    const art = view.timer?.art ?? (view.tables ? roP5TimerArt(view.tables) : null);
+    const tick = view.timer?.tick ?? view.phase ?? view.tick ?? 0;
+    for (const fx of planRoP5ChoiceTimerFx(view.choiceTimer, art, view.viewW, tick, view.patchPolicy ?? null)) {
+      scene.ops.push({ stage: st.stage, addr: st.addr, ...fx });
+    }
+  }
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+function stageStaff(scene, st) {
+  const view = scene.view;
+  if (view.staff) {
+    for (const op of planRoP5Staff(view.staff, view.viewW, view.viewH).ops) {
+      scene.ops.push({ stage: st.stage, addr: st.addr, ...op });
+    }
+  }
+  scene.pushStageFx(st.stage, st.addr);
+}
+
+const SCENE_STAGE_HANDLERS = {
+  clear: stageClear,
+  slmBg: stageSlmBg,
+  flashlight: stageFlashlight,
+  chars: stageChars,
+  fade0: stageFade,
+  fade1: stageFade,
+  inquiryAlpha: stageInquiryAlpha,
+  closeup: stageCloseup,
+  dead: stageFxOnly,
+  fight: stageFxOnly,
+  cutin: stageCutin,
+  effsprite: stageFxOnly,
+  tutorial: stageTutorial,
+  staff: stageStaff,
+  fixedEff: stageFxOnly,
+  clue: stageFxOnly,
+  qte: stageFxOnly,
+  scratch: stageFxOnly,
+  screenfx: (scene, st) => pushScreenFxOps(scene.ops, st, scene.view, scene.pushStageFx),
+  slmDoor: stageFxOnly,
+  cursorMot: (scene, st) => pushCursorMotOps(scene.ops, st, scene.view, scene.pushStageFx, scene.hasStageFx),
+  autoMark: stageFxOnly,
+  voiceMark: stageFxOnly,
+  timer: stageTimer,
+  uiOverlay: (scene, st) => pushUiOverlayOps(scene.ops, st, scene.view, scene.uiSize, scene.pushStageFx),
+};
 
 export function planRoP5Scene(view) {
   need(view && Number.isFinite(view.viewW) && Number.isFinite(view.viewH), 'scene/view', 'viewW/viewH');
   const uiSize = isRoP5SmallUi(view.viewW, view.viewH) ? 'small' : 'big';
   const ops = [];
-  let fxByStage = null;
-  if (view.fx && view.fx.length > 0) {
-    fxByStage = new Map();
-    for (let i = 0; i < view.fx.length; i += 1) {
-      const fx = view.fx[i];
-      let bucket = fxByStage.get(fx.stage);
-      if (!bucket) {
-        bucket = [];
-        fxByStage.set(fx.stage, bucket);
-      }
-      bucket.push(fx);
-    }
-  }
+  const fxByStage = buildFxByStage(view.fx);
   const hasStageFx = (stage) => (fxByStage?.get(stage)?.length ?? 0) > 0;
   const pushStageFx = (stage, addr) => {
     const list = fxByStage?.get(stage);
     if (!list) return;
     for (let i = 0; i < list.length; i += 1) {
-      const fx = list[i];
+      let fx = list[i];
       if (fx.external === true) continue;
       if (fx.role === 'chapter-clear-direction' && (view.routerOpen === true || view.chapterClearExternal === true)) continue;
-      ops.push({ stage, addr, ...fx });
+      if (stage === 'flashlight' && isSpotlightOpKind(fx.kind)) continue;
+      if (stage === 'inquiryAlpha') {
+        fx = normalizeInquiryAlphaFx(fx, view);
+        if (!fx) continue;
+      }
+      // Canonical stage label wins over the caller's fx stage (e.g.
+      // `uiForm` ops bucketed onto `uiOverlay` above).
+      ops.push({ ...fx, stage, addr });
     }
   };
-  const gate = (name) => {
-    if (name === 'state1') return view.state1 === true;
-    if (name === 'slm') return view.slm === true;
-    if (name === 'fight') return view.fight === true && view.state1 === true;
-    return true;
-  };
+  const scene = { ops, view, pushStageFx, hasStageFx, fxByStage, uiSize };
+  const cutsceneBgOps = view.slm !== true && view.bgeffect
+    ? planRoP5BgEffectOps(view.bgeffect, view.viewW, view.viewH, view.tables)
+      .map((bgOp) => ({ ...bgOp, stage: 'slmBg', addr: 0x15163a }))
+    : [];
+  let screenFxStage = null;
   for (const st of ROP5_SCENE_STAGES) {
-    if (st.gate && !gate(st.gate)) continue;
-    switch (st.stage) {
-      case 'clear':
-        if (view.clear) ops.push({ stage: st.stage, addr: st.addr, kind: 'clear', color: view.clear.color });
-        break;
-      case 'slmBg':
-        pushSlmBgOps(ops, st, view, pushStageFx, hasStageFx);
-        break;
-      case 'flashlight': {
-        const mask = view.flashlight
-          ? planRoP5FlashLight(view.flashlight, view.viewW, view.viewH)
-          : null;
-        if (mask) ops.push({ stage: st.stage, addr: st.addr, ...mask });
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'chars': {
-        const chars = view.chars ?? [];
-        for (let i = 0; i < ROP5_CHAR_SLOTS; i += 1) {
-          const c = chars[i];
-          if (!c) continue;
-          const pos = charSlotXY(i, view.viewW, view.viewH, {
-            slot: { a1: c.a1, tick: c.tick, action: c.action },
-            shake: c.shake,
-          });
-          ops.push({ stage: st.stage, addr: st.addr, kind: 'char', slot: i, x: pos.x, y: pos.y, sprite: c });
-        }
-        break;
-      }
-      case 'fade0':
-      case 'fade1': {
-        // Two independent fade layers (GetFadeValueAddress @0x13fcec): the
-        // 'fade0' pass @0x1498de draws layer 0 (view.fade0, op165/166/167)
-        // and 'fade1' @0x149926 draws layer 1 (view.fade1, op168/169). They
-        // sandwich the event render, so a single view.fade must NOT paint on
-        // both passes (that double-drew layer 0 before P5-CB).
-        const src = st.stage === 'fade0' ? view.fade0 : view.fade1;
-        const layer = fadeLayerOp(src, view.viewW, view.viewH);
-        if (layer) ops.push({ stage: st.stage, addr: st.addr, ...layer });
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'cutin': {
-        // `cGameInGameEvent::DrawCutIn` @0x141bd5 (stage addr 0x149908).
-        for (const op of view.cutin ? planRoP5CutIn(view.cutin, view.viewW, view.viewH, view.patchPolicy ?? null) : []) {
-          ops.push({ stage: st.stage, addr: st.addr, ...op });
-        }
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'closeup': {
-        // `cGameInGameEvent::DrawCloseup` @0x141e35 (stage addr 0x1498ea).
-        for (const op of view.closeup ? planRoP5Closeup(view.closeup, view.viewW, view.viewH) : []) {
-          ops.push({ stage: st.stage, addr: st.addr, ...op });
-        }
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'screenfx': {
-        pushScreenFxOps(ops, st, view, pushStageFx);
-        break;
-      }
-      case 'cursorMot': {
-        pushCursorMotOps(ops, st, view, pushStageFx, hasStageFx);
-        break;
-      }
-      case 'effsprite':
-      case 'fixedEff':
-      case 'clue':
-      case 'qte':
-      case 'scratch':
-      case 'fight':
-      case 'dead':
-      case 'tutorial':
-      case 'inquiryAlpha':
-      case 'slmDoor':
-      case 'autoMark':
-      case 'voiceMark': {
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'timer': {
-        // [p5-S03] P5-C20: DrawTimer(1) @0x1511cc — the session publishes
-        // vmTimerState().main + the SET_40 art (view.timer); the pure field
-        // planner lays out the motion sprite + mm:ss:cc digit clips. Both
-        // native call sites (state Draw, form afterdraw) paint this one plan.
-        if (view.timer) {
-          for (const fx of planRoP5TimerFx(
-            view.timer.main, view.timer.art, view.viewW, view.timer.tick ?? 0,
-          )) {
-            ops.push({ stage: st.stage, addr: st.addr, ...fx });
-          }
-        }
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'staff': {
-        if (view.staff) {
-          const roll = planRoP5Staff(view.staff, view.viewW, view.viewH);
-          for (const op of roll.ops) {
-            ops.push({ stage: st.stage, addr: st.addr, ...op });
-          }
-        }
-        pushStageFx(st.stage, st.addr);
-        break;
-      }
-      case 'uiOverlay': {
-        pushUiOverlayOps(ops, st, view, uiSize, pushStageFx);
-        break;
-      }
-      default:
-        fail('scene/stage', `unplanned stage ${st.stage}`);
+    if (st.stage === 'fade0' && cutsceneBgOps.length > 0) ops.push(...cutsceneBgOps);
+    if (st.gate && !sceneStageGate(view, st.gate)) {
+      // SLM fire/vignette are field-layer effects: even without a live SLM
+      // stage they still paint in the field position (before fx/uiForm).
+      if (st.stage === 'slmBg') pushSlmFieldFxOnly(ops, st, view);
+      continue;
     }
+    // GameScreenEffectMgr::Draw runs after the Form-1 UI pass
+    // (cSlmEngineController::Draw -> cflUi::Draw -> GameScreenEffectMgr::Draw):
+    // defer the screenfx stage until after the uiOverlay (HUD fx) pass.
+    if (st.stage === 'screenfx') {
+      screenFxStage = st;
+      continue;
+    }
+    const handler = SCENE_STAGE_HANDLERS[st.stage];
+    if (!handler) fail('scene/stage', `unplanned stage ${st.stage}`);
+    handler(scene, st);
   }
-  return { ops, uiSize, viewW: view.viewW, viewH: view.viewH };
+  if (screenFxStage) {
+    const handler = SCENE_STAGE_HANDLERS[screenFxStage.stage];
+    if (!handler) fail('scene/stage', `unplanned stage ${screenFxStage.stage}`);
+    handler(scene, screenFxStage);
+  }
+  return { ops, uiSize, viewW: view.viewW, viewH: view.viewH, ...scenePlanZoomFields(view) };
 }
 
 // ---------------------------------------------------------------------------
@@ -824,6 +1843,44 @@ function css(argb) {
   const b = argb & 0xff;
   const hex = (v) => v.toString(16).padStart(2, '0');
   return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+
+function paintRectEl(ctx, el) {
+  const prev = ctx.globalAlpha;
+  try {
+    if (el.alpha !== undefined) ctx.globalAlpha = el.alpha;
+    ctx.fillStyle = css(el.color);
+    ctx.fillRect(el.box.x, el.box.y, el.box.w, el.box.h);
+  } finally {
+    ctx.globalAlpha = prev;
+  }
+}
+
+/**
+ * Outline for a `kind: 'rect'` op carrying a `ring` (the TalkS held-control
+ * highlight emitted by `rop5TalkPressOp`): tint + unmistakable outline while
+ * 자동/지난글/건너뛰기 stay pressed.
+ */
+function paintRectRing(ctx, ring) {
+  if (!ring?.box || ring.color === undefined || typeof ctx.strokeRect !== 'function') return 0;
+  const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+  const prev = { alpha: ctx.globalAlpha, stroke: ctx.strokeStyle, width: ctx.lineWidth };
+  if (canSave) ctx.save();
+  try {
+    if (ring.alpha !== undefined) ctx.globalAlpha = ring.alpha;
+    ctx.strokeStyle = css(ring.color);
+    ctx.lineWidth = Number.isFinite(ring.lineWidth) ? ring.lineWidth : 2;
+    ctx.strokeRect(ring.box.x, ring.box.y, ring.box.w, ring.box.h);
+  } finally {
+    if (canSave) {
+      ctx.restore();
+    } else {
+      ctx.globalAlpha = prev.alpha;
+      ctx.strokeStyle = prev.stroke;
+      ctx.lineWidth = prev.width;
+    }
+  }
+  return 1;
 }
 
 /**
@@ -850,6 +1907,83 @@ function applyOpAlphaToFrame(framePlan, alphaPct) {
   };
 }
 
+function withZoomOrigin(ctx, x, y, scale, paint) {
+  if (!Number.isFinite(scale) || scale === 1 || typeof ctx?.translate !== 'function'
+    || typeof ctx?.scale !== 'function') return paint();
+  const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+  if (canSave) {
+    ctx.save();
+    try {
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.translate(-x, -y);
+      return paint();
+    } finally {
+      ctx.restore();
+    }
+  }
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -y);
+  try {
+    return paint();
+  } finally {
+    ctx.translate(x, y);
+    ctx.scale(1 / scale, 1 / scale);
+    ctx.translate(-x, -y);
+  }
+}
+
+function zoomSceneBox(box, scale, cx, cy) {
+  if (!box) return box;
+  return {
+    x: Math.round(cx + (box.x - cx) * scale),
+    y: Math.round(cy + (box.y - cy) * scale),
+    w: Math.round(box.w * scale),
+    h: Math.round(box.h * scale),
+  };
+}
+
+function zoomSceneOp(op, zoomPct, viewW, viewH) {
+  if (op.stage !== 'slmBg' && op.stage !== 'flashlight') return op;
+  const scale = zoomPct / 100;
+  const cx = viewW / 2;
+  const cy = viewH / 2;
+  const next = { ...op, zoomPct };
+  if (Number.isFinite(next.x)) next.x = Math.round(cx + (next.x - cx) * scale);
+  if (Number.isFinite(next.y)) next.y = Math.round(cy + (next.y - cy) * scale);
+  if (Number.isFinite(next.cx)) next.cx = Math.round(cx + (next.cx - cx) * scale);
+  if (Number.isFinite(next.cy)) next.cy = Math.round(cy + (next.cy - cy) * scale);
+  if (Number.isFinite(next.w)) next.w = Math.round(next.w * scale);
+  if (Number.isFinite(next.h)) next.h = Math.round(next.h * scale);
+  if (Number.isFinite(next.r)) next.r = Math.round(next.r * scale);
+  if (Number.isFinite(next.radius)) next.radius = Math.round(next.radius * scale);
+  if (Number.isFinite(next.rInner)) next.rInner = Math.round(next.rInner * scale);
+  if (next.box) next.box = zoomSceneBox(next.box, scale, cx, cy);
+  if (next.el?.box) {
+    next.el = { ...next.el, box: zoomSceneBox(next.el.box, scale, cx, cy), zoomPct: next.el.zoomPct ?? zoomPct };
+  }
+  return next;
+}
+
+function applyScenePlanZoom(op, plan) {
+  if (!Number.isFinite(plan?.zoomPct) || plan.zoomPct === 100 || plan.zoomApplied === true) return op;
+  return zoomSceneOp(op, plan.zoomPct, plan.viewW, plan.viewH);
+}
+
+/**
+ * An op may carry a clip rect (e.g. the TalkBox bottom clipped cleanly at
+ * the surface height so the left bar never bleeds past it); only honour it
+ * when the context can actually clip.
+ */
+function spriteOpClipOf(op, ctx) {
+  if (!op.clip) return null;
+  for (const method of ['save', 'restore', 'beginPath', 'rect', 'clip']) {
+    if (typeof ctx?.[method] !== 'function') return null;
+  }
+  return op.clip;
+}
+
 function paintSpriteOp(ctx, op, assets) {
   const s = op.sprite;
   const parsed = assets.spriteSet(s.setNo);
@@ -865,7 +1999,9 @@ function paintSpriteOp(ctx, op, assets) {
   if (!data) return 0;
   const cut = data.cuts?.[s.cutIdx];
   if (!cut) return 0;
-  const cutPlan = describeRoP5Cut(parsed, { x: op.x, y: op.y }, cut, { set: s.setNo });
+  // Integer destination origin: half-pixel portrait placement resamples the
+  // base face and leaves a darker rectangle where the mouth/eye patch lands.
+  const cutPlan = describeRoP5Cut(parsed, { x: Math.round(op.x), y: Math.round(op.y) }, cut, { set: s.setNo, dataUnknown1: data.unknown1 });
   if (!cutPlan || cutPlan.frameIdx < 0) return 0;
   const images = new Map();
   const frame = parsed.frames[cutPlan.frameIdx];
@@ -886,9 +2022,29 @@ function paintSpriteOp(ctx, op, assets) {
     }),
     op.alpha ?? s.alpha ?? 100,
   );
-  return paintRoP5Frame(ctx, framePlan, {
+  const paintFrame = () => paintRoP5Frame(ctx, framePlan, {
     image: (i) => assets.spriteImage(s.setNo, i),
   });
+  const zoomPct = op.zoomPct ?? s.zoomPct;
+  const paintOnce = () => {
+    if (Number.isFinite(zoomPct) && zoomPct !== 100) {
+      // Field-plan zoom already moved the origin around the viewport centre;
+      // scale the art around that origin here.
+      return withZoomOrigin(ctx, Math.round(op.x), Math.round(op.y), zoomPct / 100, paintFrame);
+    }
+    return paintFrame();
+  };
+  const clip = spriteOpClipOf(op, ctx);
+  if (!clip) return paintOnce();
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx.clip();
+    return paintOnce();
+  } finally {
+    ctx.restore();
+  }
 }
 
 /**
@@ -912,6 +2068,43 @@ function paintSpriteOp(ctx, op, assets) {
  * the controller's revealed-alpha grid. Without an offscreen-capable
  * context (recording stubs) this is a silent skip, never a throw.
  */
+function scratchBlendPct(op) {
+  const raw = Number.isFinite(op.blendPct) ? op.blendPct : op.blend;
+  const n = Number.isFinite(raw) ? raw : 0;
+  return Math.max(0, Math.min(100, n));
+}
+
+function scratchApplyAlphaGrid(px, baseAlpha, opAlpha, total) {
+  const len = opAlpha.length < total ? opAlpha.length : total;
+  for (let i = 0; i < len; i += 1) {
+    px[i * 4 + 3] = Math.min(baseAlpha[i], Math.trunc((baseAlpha[i] * opAlpha[i]) / 255));
+  }
+  for (let i = len; i < total; i += 1) {
+    px[i * 4 + 3] = baseAlpha[i];
+  }
+}
+
+function scratchTintOffscreen(octx, w, h, blendPct) {
+  if (!(blendPct > 0) || typeof octx.fillRect !== 'function') return;
+  const canSave = typeof octx.save === 'function' && typeof octx.restore === 'function';
+  const prevGco = octx.globalCompositeOperation;
+  const prevAlpha = octx.globalAlpha;
+  if (canSave) octx.save();
+  try {
+    octx.globalCompositeOperation = 'source-atop';
+    octx.globalAlpha = blendPct / 100;
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, w, h);
+  } finally {
+    if (canSave) {
+      octx.restore();
+    } else {
+      octx.globalCompositeOperation = prevGco ?? 'source-over';
+      octx.globalAlpha = prevAlpha ?? 1;
+    }
+  }
+}
+
 function paintScratchFore(ctx, op, assets) {
   const img = assets.imageAt?.(op.setNo, op.imageIdx) ?? assets.spriteImage?.(op.setNo, op.imageIdx);
   const drawable = img?.drawable ?? img;
@@ -935,22 +2128,28 @@ function paintScratchFore(ctx, op, assets) {
     if (cacheable) SCRATCH_FORE_CACHE.set(drawable, entry);
   }
   const { off, octx, data, baseAlpha } = entry;
-  const px = data.data;
-  const len = op.alpha.length < total ? op.alpha.length : total;
-  for (let i = 0; i < len; i += 1) {
-    px[i * 4 + 3] = op.alpha[i]; // native overwrites the alpha byte @0x168330
-  }
-  for (let i = len; i < total; i += 1) {
-    px[i * 4 + 3] = baseAlpha[i];
-  }
+  scratchApplyAlphaGrid(data.data, baseAlpha, op.alpha, total);
   octx.putImageData(data, 0, 0);
+  const blendPct = scratchBlendPct(op);
+  scratchTintOffscreen(octx, w, h, blendPct);
   ctx.save();
-  // AddParamBlending(0x400,ramp,0,0) @0x168728 writes FX alpha byte
-  // @0x1b297e; the parameter node itself is inert (sprite.js).
-  if (op.blend > 0) ctx.globalAlpha = op.blend / 100;
-  ctx.drawImage(off, op.rect.x, op.rect.y);
-  ctx.restore();
+  try {
+    // Base fore always draws at full opacity; the blend ramp is a SECOND
+    // additive pass, never fading the base art down.
+    ctx.globalAlpha = 1;
+    ctx.drawImage(off, op.rect.x, op.rect.y);
+    if (blendPct > 0) paintScratchBlendPass(ctx, off, op.rect, blendPct);
+  } finally {
+    ctx.restore();
+  }
   return 1;
+}
+
+function paintScratchBlendPass(ctx, off, rect, blend) {
+  const ramp = Math.max(0, Math.min(1, blend / 100));
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = ramp;
+  ctx.drawImage(off, rect.x, rect.y);
 }
 
 function paintChoiceOp(ctx, op, plan, assets) {
@@ -981,209 +2180,207 @@ function paintChoiceOp(ctx, op, plan, assets) {
   }
 }
 
-export function paintRoP5Scene(ctx, plan, assets) {
+// [p5-HB] A missing image is the engine's silent skip; an el {setNo,imgNo,box,fx}
+// draws the WHOLE image at the box origin (`DrawImg @0x18161d` native-size shape).
+function paintSceneBlitOp(ctx, op, _plan, assets) {
+  const img = assets.imageAt(op.el.setNo, op.el.imgNo);
+  if (!img) return 0;
+  const blit = describeRoP5Blit({
+    imgW: img.w,
+    imgH: img.h,
+    set: op.el.setNo,
+    imgNo: op.el.imgNo,
+    sx: 0,
+    sy: 0,
+    sw: img.w,
+    sh: img.h,
+    dx: op.el.box.x,
+    dy: op.el.box.y,
+    align: op.el.align ?? 0,
+    fx: op.el.fx,
+  });
+  if (Number.isFinite(op.el.zoomPct) && op.el.zoomPct !== 100) {
+    withZoomOrigin(ctx, op.el.box.x, op.el.box.y, op.el.zoomPct / 100,
+      () => paintRoP5Blit(ctx, blit, img.drawable));
+  } else {
+    paintRoP5Blit(ctx, blit, img.drawable);
+  }
+  return 1;
+}
+
+function paintClearOp(ctx, op, plan) {
+  ctx.fillStyle = css(op.color);
+  ctx.fillRect(0, 0, plan.viewW, plan.viewH);
+  return 1;
+}
+
+function paintRectSceneOp(ctx, op, plan) {
+  let el = op.el;
+  if (!el) {
+    const box = op.box ?? (op.stage === 'inquiryAlpha' && plan
+      ? { x: 0, y: 0, w: plan.viewW, h: plan.viewH } : null);
+    if (!box) return 0;
+    el = { box, color: op.color ?? ROP5_INQUIRY_ALPHA_COLOR, alpha: op.alpha };
+  }
+  paintRectEl(ctx, el);
+  return 1 + paintRectRing(ctx, el.ring ?? op.ring);
+}
+
+function paintDialImageOp(ctx, op, _plan, assets) {
+  const image = assets.imageAt(op.setNo, op.imageIdx);
+  if (!image?.drawable) return 0;
+  ctx.save();
+  ctx.translate(op.x, op.y);
+  ctx.rotate(op.angle * Math.PI / 180);
+  ctx.drawImage(image.drawable, -(image.w >> 1), -(image.h >> 1));
+  ctx.restore();
+  return 1;
+}
+
+// [p5-S03] DrawImgClip @0x1817a4 (DrawTimerNumber strip): a source-rect blit;
+// a missing image is the engine's silent skip.
+function paintClipOp(ctx, op, _plan, assets) {
+  const img = assets.imageAt(op.el.setNo, op.el.imgNo);
+  if (!img) return 0;
+  const blit = describeRoP5Blit({
+    imgW: img.w, imgH: img.h, set: op.el.setNo, imgNo: op.el.imgNo,
+    sx: op.el.sx, sy: op.el.sy, sw: op.el.sw, sh: op.el.sh,
+    dx: op.el.box.x, dy: op.el.box.y, align: op.el.align ?? 0, fx: op.el.fx,
+  });
+  paintRoP5Blit(ctx, blit, img.drawable);
+  return 1;
+}
+
+function paintSpriteSceneOp(ctx, op, _plan, assets) {
+  return paintSpriteOp(ctx, {
+    x: op.x, y: op.y, sprite: op.sprite, alpha: op.alpha, zoomPct: op.zoomPct, clip: op.clip,
+  }, assets);
+}
+
+function rop5BlockAlign(align) {
+  const a = Number.isInteger(align) ? align : 0;
+  return {
+    align: (a & 0x02) ? 'center' : ((a & 0x04) ? 'right' : 'left'),
+    valign: (a & 0x10) ? 'middle' : ((a & 0x20) ? 'bottom' : 'top'),
+  };
+}
+
+// Native form labels (montage): canonical EFont Slot 1 (`RoP5NanumGothic`
+// 20px, height 23, baselineOffset 18, letterSpace 0) via typography.js.
+function paintMinigameLabelOp(ctx, op) {
+  const rect = op.rect;
+  if (!rect || op.bytes === undefined || op.bytes === null) return 0;
+  const { align, valign } = rop5BlockAlign(op.align);
+  return paintRop5TextBlock(ctx, {
+    text: op.bytes,
+    font: ROP5_FONT_SLOTS.slot1,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    align,
+    valign,
+    fill: css(op.color),
+    outline: css(op.outline),
+    strokeWidth: 2,
+    alpha: 1,
+    clip: false,
+    wrap: false,
+  });
+}
+
+function paintFadeRectOp(ctx, op) {
+  const prev = ctx.globalAlpha;
+  try {
+    ctx.globalAlpha = op.alpha ?? 1;
+    ctx.fillStyle = css(op.color);
+    ctx.fillRect(op.rect.x, op.rect.y, op.rect.w, op.rect.h);
+  } finally {
+    ctx.globalAlpha = prev;
+  }
+  return 1;
+}
+
+function paintStaffSceneOp(ctx, op, _plan, assets) {
+  return paintRoP5Staff(ctx, { ops: [op] }, assets);
+}
+
+function paintChoiceSceneOp(ctx, op, plan, assets) {
+  paintChoiceOp(ctx, op, plan, assets);
+  return 1;
+}
+
+// Time-up plan ops (screens.js roP5TimeUpPlan): dim rects + centred strings
+// through the dialogue painter; a missing string paints nothing.
+function paintTimeupOp(ctx, op, _plan, assets) {
   let painted = 0;
-  for (const op of plan.ops) {
-    switch (op.kind) {
-      case 'clear': {
-        ctx.fillStyle = css(op.color);
-        ctx.fillRect(0, 0, plan.viewW, plan.viewH);
-        painted += 1;
-        break;
+  for (const p of op.timeup.ops ?? []) {
+    if (p.kind === 'rect') {
+      const prev = ctx.globalAlpha;
+      try {
+        ctx.globalAlpha = p.alpha ?? 1;
+        ctx.fillStyle = css(p.color);
+        ctx.fillRect(p.rect.x, p.rect.y, p.rect.w, p.rect.h);
+      } finally {
+        ctx.globalAlpha = prev;
       }
-      case 'rect': {
-        const prev = ctx.globalAlpha;
-        try {
-          if (op.el.alpha !== undefined) ctx.globalAlpha = op.el.alpha;
-          ctx.fillStyle = css(op.el.color);
-          ctx.fillRect(op.el.box.x, op.el.box.y, op.el.box.w, op.el.box.h);
-        } finally {
-          ctx.globalAlpha = prev;
-        }
-        painted += 1;
-        break;
-      }
-      case 'dial-image': {
-        const image = assets.imageAt(op.setNo, op.imageIdx);
-        if (!image?.drawable) break;
-        ctx.save();
-        ctx.translate(op.x, op.y);
-        ctx.rotate(op.angle * Math.PI / 180);
-        ctx.drawImage(image.drawable, -(image.w >> 1), -(image.h >> 1));
+      painted += 1;
+    } else if (p.kind === 'text' && typeof p.text === 'string' && p.text.length > 0) {
+      const raw = UTF8_ENCODER.encode(p.text);
+      const layout = layoutRoP5Dialogue(raw, { maxWidth: p.rect.w, measure: assets.measure });
+      ctx.save();
+      try {
+        ctx.translate(p.rect.x, p.rect.y);
+        paintRoP5Dialogue(ctx, {
+          bytes: raw,
+          layout,
+          anchor: { x: p.rect.w >> 1, y: p.rect.h >> 1, align: ROP5_CHOICE_ALIGN },
+          font: op.timeup.font,
+          style: { fill: p.color, outline: 0xff000000 },
+        });
+      } finally {
         ctx.restore();
-        painted += 1;
-        break;
       }
-      case 'blit': {
-        const img = assets.imageAt(op.el.setNo, op.el.imgNo);
-        // A missing (uncached) image is the engine's silent skip (`cflGraphics::
-        // DrawImage` @0x195ce0 resolves a NULL set to nothing), never a throw out
-        // of the frame loop (P5-GB; INVARIANT).
-        if (!img) break;
-        // [p5-HB] The frozen blit planner takes sx/sy/sw/sh/dx/dy (draw.js
-        // `describeRoP5Blit`); an el published as {setNo,imgNo,box,fx} draws the
-        // WHOLE image at the box origin — the engine's `DrawImg @0x18161d`
-        // native-size shape (the FX scale applies to the whole source,
-        // `scaleRoP5Size @0x181654`). Feeding `box` into the planner left every
-        // field `image` element and every clue-layer blit painting NOTHING
-        // (req.sw undefined -> a degenerate empty draw), so the layer looked
-        // mounted while it silently drew zero pixels.
-        const blit = describeRoP5Blit({
-          imgW: img.w,
-          imgH: img.h,
-          set: op.el.setNo,
-          imgNo: op.el.imgNo,
-          sx: 0,
-          sy: 0,
-          sw: img.w,
-          sh: img.h,
-          dx: op.el.box.x,
-          dy: op.el.box.y,
-          align: op.el.align ?? 0,
-          fx: op.el.fx,
-        });
-        paintRoP5Blit(ctx, blit, img.drawable);
-        painted += 1;
-        break;
-      }
-      case 'clip': {
-        // [p5-S03] DrawImgClip @0x1817a4 (the DrawTimerNumber digit strip):
-        // a source-rect blit; a missing image is the engine's silent skip.
-        const img = assets.imageAt(op.el.setNo, op.el.imgNo);
-        if (!img) break;
-        const blit = describeRoP5Blit({
-          imgW: img.w,
-          imgH: img.h,
-          set: op.el.setNo,
-          imgNo: op.el.imgNo,
-          sx: op.el.sx,
-          sy: op.el.sy,
-          sw: op.el.sw,
-          sh: op.el.sh,
-          dx: op.el.box.x,
-          dy: op.el.box.y,
-          align: op.el.align ?? 0,
-          fx: op.el.fx,
-        });
-        paintRoP5Blit(ctx, blit, img.drawable);
-        painted += 1;
-        break;
-      }
-      case 'char':
-      case 'marker': {
-        painted += paintSpriteOp(ctx, op, assets);
-        break;
-      }
-      case 'sprite': {
-        painted += paintSpriteOp(ctx, { x: op.x, y: op.y, sprite: op.sprite, alpha: op.alpha }, assets);
-        break;
-      }
-      case 'minigame-label': {
-        // Native form labels (montage): EFont slot 1 (@0x181a28) whose
-        // loaded size is not byte-pinned; layout + paint share the
-        // proven default size (flSetSize(0) -> 14 @0x1d3830) so the
-        // boot measure (14px canvas) centres exactly as laid out.
-        const rect = op.rect;
-        const font = { height: 14, lineHeight: 0, letterSpace: 0 };
-        const centered = op.align === 0x12;
-        const text = layoutRoP5Text(op.bytes, rect.x + (centered ? rect.w >> 1 : 0),
-          rect.y + (centered ? rect.h >> 1 : 0), op.align, font, assets.measure, rect.w);
-        painted += paintRoP5Text(ctx, text, {
-          size: 14, family: 'RoP5NanumGothic, sans-serif',
-          fill: css(op.color), stroke: css(op.outline),
-        });
-        break;
-      }
-      case 'fore': {
-        painted += paintScratchFore(ctx, op, assets);
-        break;
-      }
-      case 'fade': {
-        const prev = ctx.globalAlpha;
-        try {
-          ctx.globalAlpha = op.alpha ?? 1;
-          ctx.fillStyle = css(op.color);
-          ctx.fillRect(op.rect.x, op.rect.y, op.rect.w, op.rect.h);
-        } finally {
-          ctx.globalAlpha = prev;
-        }
-        painted += 1;
-        break;
-      }
-      case 'flashlight': {
-        painted += paintRoP5FlashLight(ctx, op);
-        break;
-      }
-      case 'cutin-art': {
-        painted += paintRoP5CutInArt(ctx, op, assets);
-        break;
-      }
-      case 'closeup-art': {
-        painted += paintRoP5CloseupArt(ctx, op, assets);
-        break;
-      }
-      case 'staffLine': {
-        painted += paintRoP5Staff(ctx, { ops: [op] }, assets);
-        break;
-      }
-      case 'print': {
-        painted += paintPrintOp(ctx, op, assets);
-        break;
-      }
-      case 'name': {
-        painted += paintNameOp(ctx, op, plan, assets);
-        break;
-      }
-      case 'choice': {
-        paintChoiceOp(ctx, op, plan, assets);
-        painted += 1;
-        break;
-      }
-      case 'timeup': {
-        // The plan ops (screens.js roP5TimeUpPlan): a dim rect + centred
-        // strings in the hit rects. Text paints through the dialogue
-        // painter (the engine's DrawString @0x1415a0 shape); a missing
-        // string paints nothing, never a throw out of the frame loop.
-        for (const p of op.timeup.ops ?? []) {
-          if (p.kind === 'rect') {
-            const prev = ctx.globalAlpha;
-            try {
-              ctx.globalAlpha = p.alpha ?? 1;
-              ctx.fillStyle = css(p.color);
-              ctx.fillRect(p.rect.x, p.rect.y, p.rect.w, p.rect.h);
-            } finally {
-              ctx.globalAlpha = prev;
-            }
-            painted += 1;
-          } else if (p.kind === 'text' && typeof p.text === 'string' && p.text.length > 0) {
-            const raw = UTF8_ENCODER.encode(p.text);
-            const layout = layoutRoP5Dialogue(raw, { maxWidth: p.rect.w, measure: assets.measure });
-            ctx.save();
-            try {
-              ctx.translate(p.rect.x, p.rect.y);
-              paintRoP5Dialogue(ctx, {
-                bytes: raw,
-                layout,
-                anchor: { x: p.rect.w >> 1, y: p.rect.h >> 1, align: ROP5_CHOICE_ALIGN },
-                font: op.timeup.font,
-                style: { fill: p.color, outline: 0xff000000 },
-              });
-            } finally {
-              ctx.restore();
-            }
-            painted += 1;
-          }
-        }
-        break;
-      }
-      default:
-        painted += paintExtendedSceneOp(ctx, op, plan, assets);
+      painted += 1;
     }
   }
   return painted;
 }
 
-const SCENE_MEASURE_FALLBACK = (_b, _pos, len) => (len >= 3 ? 16 : 8);
+const PAINT_OP_HANDLERS = {
+  clear: paintClearOp,
+  rect: paintRectSceneOp,
+  'dial-image': paintDialImageOp,
+  blit: paintSceneBlitOp,
+  clip: paintClipOp,
+  char: (ctx, op, _plan, assets) => paintSpriteOp(ctx, op, assets),
+  marker: (ctx, op, _plan, assets) => paintSpriteOp(ctx, op, assets),
+  sprite: paintSpriteSceneOp,
+  'minigame-label': paintMinigameLabelOp,
+  fore: (ctx, op, _plan, assets) => paintScratchFore(ctx, op, assets),
+  fade: paintFadeRectOp,
+  flashlight: (ctx, op) => paintRoP5FlashLight(ctx, op),
+  'cutin-art': (ctx, op, _plan, assets) => paintRoP5CutInArt(ctx, op, assets),
+  'closeup-art': (ctx, op, _plan, assets) => paintRoP5CloseupArt(ctx, op, assets),
+  staffLine: paintStaffSceneOp,
+  staffSkip: paintStaffSceneOp,
+  print: (ctx, op, _plan, assets) => paintPrintOp(ctx, op, assets),
+  name: (ctx, op, plan, assets) => paintNameOp(ctx, op, plan, assets),
+  choice: paintChoiceSceneOp,
+  timeup: paintTimeupOp,
+  'small-goal': paintSmallGoalOp,
+  'hud-badge-text': paintHudBadgeTextOp,
+};
+
+export function paintRoP5Scene(ctx, plan, assets) {
+  let painted = 0;
+  for (let op of plan.ops) {
+    op = applyScenePlanZoom(op, plan);
+    const handler = PAINT_OP_HANDLERS[op.kind];
+    painted += handler ? handler(ctx, op, plan, assets) : paintExtendedSceneOp(ctx, op, plan, assets);
+  }
+  return painted;
+}
 
 function normalizePercentAlpha(val, unit = 'pct') {
   if (!Number.isFinite(val)) return 100;
@@ -1266,77 +2463,442 @@ function paintNameOp(ctx, op, plan, assets) {
   return 1;
 }
 
-function paintMonoOp(ctx, op, plan, assets) {
-  const m = op.mono;
-  if (typeof ctx.fillText !== 'function') return 0;
-  const fullBytes = UTF8_ENCODER.encode(String(m.text ?? ''));
-  const bytes = m.charCount != null ? sliceVisibleTaggedBytesRoP5(fullBytes, Math.max(0, m.charCount | 0)) : fullBytes;
-  if (bytes.length === 0) return 0;
-  const alphaUnit = m.alphaPct != null ? 'pct' : (Number.isFinite(m.alpha) && m.alpha >= 0 && m.alpha <= 1 ? 'unit01' : 'pct');
-  const alpha = normalizePercentAlpha(m.alphaPct ?? m.alpha, alphaUnit);
-  if (alpha <= 0) return 0;
-  const h = m.font?.height ?? 14;
-  const lh = m.font?.lineHeight ?? 0;
-  const font = { height: h, lineHeight: lh, size: h, family: m.font?.family ?? 'RoP5NanumGothic, sans-serif' };
-  const measure = assets.measure ?? SCENE_MEASURE_FALLBACK;
-  const layout = layoutRoP5Dialogue(bytes, { maxWidth: plan.viewW - 40, measure, patchPolicy: op.patchPolicy });
-  if (layout.lines.length === 0) return 0;
-  const totalH = lineHeightRoP5(h, lh, layout.lines.length);
-  const y0 = m.y ?? Math.max(0, (plan.viewH >> 1) - (totalH >> 1));
-  return paintRoP5Dialogue(ctx, {
-    bytes,
-    layout,
-    anchor: { x: m.x ?? (plan.viewW >> 1), y: y0, align: 0x0a },
-    font,
-    style: { fill: 0xffffffff, outline: 0xff000000 },
-    alpha,
-    measure,
-    patchPolicy: op.patchPolicy,
-  }) > 0 ? 1 : 0;
+function monoSlotBytes(m, slot, index) {
+  const bytes = monoSlotByteArray(slot);
+  if (bytes) return bytes;
+  const text = slot?.text ?? (index === 0 ? m.text : '') ?? '';
+  return UTF8_ENCODER.encode(String(text));
 }
 
-function paintMapNameOp(ctx, op, assets) {
-  if (typeof ctx.fillText !== 'function' || !op.text || op.alpha <= 0) return 0;
-  const measure = assets.measure ?? SCENE_MEASURE_FALLBACK;
-  const font = { height: 16, lineHeight: 0, letterSpace: 0 };
-  const r = op.rect;
-  const bytes = UTF8_ENCODER.encode(op.text);
-  const layout = layoutRoP5Text(bytes, r.x + (r.w >> 1), r.y, 0x0a, font, measure, r.w);
-  paintRoP5Text(ctx, layout, {
-    size: font.height,
-    family: 'RoP5NanumGothic, sans-serif',
+function monoSlotAlphaPct(m, slot) {
+  const pct = slot?.alphaPct ?? m.alphaPct;
+  if (Number.isFinite(pct)) return normalizePercentAlpha(pct, 'pct');
+  const raw = slot?.alpha ?? m.alpha;
+  const unit = Number.isFinite(raw) && raw >= 0 && raw <= 1 ? 'unit01' : 'pct';
+  return normalizePercentAlpha(raw, unit);
+}
+
+function monoSlotVisibleBytes(m, slot, index) {
+  const full = monoSlotBytes(m, slot, index);
+  const charCount = slot?.charCount ?? (index === 0 ? m.charCount : null);
+  if (charCount == null) return full;
+  return sliceVisibleTaggedBytesRoP5(full, Math.max(0, charCount | 0));
+}
+
+function monoSlotHeight(ctx, bytes, fontSpec, viewW) {
+  if (bytes.length === 0) return 0;
+  const lines = wrapRop5TextLines(ctx, bytes, viewW, fontSpec);
+  return Math.max(1, lines.length) * fontSpec.height;
+}
+
+function monoSlotClips(m, slot) {
+  if (m?.mode !== undefined && m.mode !== 0) return null;
+  const clips = slot?.clips ?? m?.clips;
+  return Array.isArray(clips) ? clips : null;
+}
+
+function paintMonoClippedSlot(ctx, slotPaint, fontSpec, viewW) {
+  const lines = wrapRop5TextLines(ctx, slotPaint.bytes, viewW, fontSpec);
+  if (lines.length === 0) return 0;
+  const lineH = fontSpec.height;
+  const fullH = lines.length * lineH;
+  const canClip = ['save', 'restore', 'beginPath', 'rect', 'clip']
+    .every((name) => typeof ctx[name] === 'function');
+  if (!canClip) {
+    const paintedLines = paintRop5TextBlock(ctx, {
+      text: slotPaint.bytes,
+      font: fontSpec,
+      x: 0,
+      y: slotPaint.y,
+      w: viewW,
+      h: fullH,
+      align: 'center',
+      valign: 'top',
+      fill: '#ffffff',
+      outline: '#000000',
+      strokeWidth: 2,
+      alpha: slotPaint.alphaPct / 100,
+      clip: false,
+      wrap: true,
+    });
+    return paintedLines > 0 ? 1 : 0;
+  }
+  const pad = 2;
+  ctx.save();
+  try {
+    ctx.beginPath();
+    for (let i = 0; i < lines.length; i += 1) {
+      const lineW = measureRop5Text(ctx, lines[i], fontSpec);
+      const lineX = (viewW - lineW) / 2;
+      const rawClip = Number(slotPaint.clips[i]);
+      const clipW = Number.isFinite(rawClip) ? Math.max(0, rawClip) : 0;
+      const lineY = slotPaint.y + i * lineH;
+      ctx.rect(lineX - pad, lineY - pad, clipW + pad, lineH + pad * 2);
+    }
+    ctx.clip();
+    paintRop5TextBlock(ctx, {
+      text: slotPaint.bytes,
+      font: fontSpec,
+      x: 0,
+      y: slotPaint.y,
+      w: viewW,
+      h: fullH,
+      align: 'center',
+      valign: 'top',
+      fill: '#ffffff',
+      outline: '#000000',
+      strokeWidth: 2,
+      alpha: slotPaint.alphaPct / 100,
+      clip: false,
+      wrap: true,
+    });
+  } finally {
+    ctx.restore();
+  }
+  return 1;
+}
+
+function paintMonoSlot(ctx, slotPaint, fontSpec, viewW) {
+  if (slotPaint.bytes.length === 0 || slotPaint.alphaPct <= 0) return 0;
+  if (slotPaint.clips) return paintMonoClippedSlot(ctx, slotPaint, fontSpec, viewW);
+  const lines = paintRop5TextBlock(ctx, {
+    text: slotPaint.bytes,
+    font: fontSpec,
+    x: 0,
+    y: slotPaint.y,
+    w: viewW,
+    h: slotPaint.height,
+    align: 'center',
+    valign: 'top',
     fill: '#ffffff',
-    stroke: '#353535',
-    alpha: op.alpha,
+    outline: '#000000',
+    strokeWidth: 2,
+    alpha: slotPaint.alphaPct / 100,
+    clip: false,
+    wrap: true,
   });
+  return lines > 0 ? 1 : 0;
+}
+
+function paintMonoOp(ctx, op, plan) {
+  const m = op.mono ?? {};
+  if (typeof ctx.fillText !== 'function') return 0;
+  const viewW = plan?.viewW ?? 960;
+  const viewH = plan?.viewH ?? 640;
+  const smallUi = plan?.uiSize === 'small' || isRoP5SmallUi(viewW, viewH);
+  const fontSpec = smallUi ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
+  const allSlots = activeMonoSlots(m);
+  if (allSlots.length === 0) return 0;
+  const entries = allSlots.map((slot, index) => {
+    const clips = monoSlotClips(m, slot);
+    const bytes = clips ? monoSlotBytes(m, slot, index) : monoSlotVisibleBytes(m, slot, index);
+    return { bytes, clips, alphaPct: monoSlotAlphaPct(m, slot), height: monoSlotHeight(ctx, bytes, fontSpec, viewW) };
+  });
+  const totalH = entries.reduce((sum, entry) => sum + entry.height, 0);
+  const baseY = Number.isFinite(m.y) ? m.y : ((viewH - totalH) >> 1);
+  const selected = Number.isInteger(m.slot) ? m.slot : null;
+  let painted = 0;
+  let offsetY = 0;
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (selected === null || selected === i) {
+      painted += paintMonoSlot(ctx, {
+        bytes: entry.bytes,
+        clips: entry.clips,
+        alphaPct: entry.alphaPct,
+        y: baseY + offsetY,
+        height: entry.height,
+      }, fontSpec, viewW);
+    }
+    offsetY += entry.height;
+  }
+  return painted;
+}
+
+function paintMapNameOp(ctx, op, plan) {
+  const isLower = op.part === 'lower' || Boolean(op.subText) || Boolean(op.dText && op.text === op.dText);
+  const text = op.text ?? op.uText ?? (isLower ? op.dText : undefined) ?? '';
+  if (!text || !op.rect) return 0;
+  const alphaPct = clampPercentRoP5(
+    Number.isFinite(op.alphaPct) ? op.alphaPct : op.alpha,
+    100,
+  );
+  const smallUi = plan?.uiSize === 'small' || (plan && isRoP5SmallUi(plan.viewW, plan.viewH));
+  const upperFont = smallUi ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
+  let painted = paintCenteredBannerText(ctx, String(text), op.rect, {
+    font: isLower ? ROP5_FONT_SLOTS.slot1 : upperFont,
+    fill: op.fill ?? '#ffffff',
+    stroke: op.outline ?? '#000000',
+    align: op.align,
+    valign: op.valign,
+    alphaPct,
+  });
+  const subRect = op.subRect ?? op.lowerRect;
+  const sub = op.subText ?? op.dText;
+  if (sub && sub !== text && subRect) {
+    painted += paintCenteredBannerText(ctx, String(sub), subRect, {
+      font: ROP5_FONT_SLOTS.slot1,
+      fill: op.fill ?? '#ffffff',
+      stroke: op.outline ?? '#000000',
+      align: op.align,
+      valign: op.valign,
+      alphaPct,
+    });
+  }
+  return painted;
+}
+
+function firstRoP5Int(values) {
+  for (const value of values) {
+    if (Number.isInteger(value)) return value;
+  }
+  return null;
+}
+
+function hudDigitArtSpec(op, assets) {
+  const digits = op.digits ?? op.digitStrip ?? null;
+  const setNo = firstRoP5Int([op.digitSetNo, op.setNo, digits?.setNo, assets?.digitSetNo, assets?.setNo]);
+  const imgNo = firstRoP5Int([op.digitImgNo, op.imgNo, digits?.imgNo, assets?.digitImgNo, assets?.imgNo]);
+  if (setNo === null || imgNo === null) return null;
+  const width = firstRoP5Int([op.digitWidth, op.width, op.w, digits?.width, digits?.w]) ?? 11;
+  const height = firstRoP5Int([op.digitHeight, op.height, op.h, digits?.height, digits?.h]) ?? 16;
+  return { setNo, imgNo, width, height };
+}
+
+function hudTextArtOf(op, _assets) {
+  const digits = op.digits ?? op.digitStrip ?? null;
+  const plusIdx = firstRoP5Int([
+    op.plusImageIdx, digits?.plusImageIdx, op.plusArt?.imageIdx, op.plusArt?.imgNo,
+  ]);
+  const rawText = String(op.text ?? '');
+  const trailingPlus = rawText.endsWith('+');
+  let core = trailingPlus ? rawText.slice(0, -1) : rawText;
+  const plusRequested = trailingPlus || op.plus === true || op.showPlus === true
+    || (plusIdx !== null && Number.isFinite(op.count) && op.count > 99);
+  if (!/^[0-9]+$/.test(core)) return null;
+  const numeric = Number(core);
+  const wantPlus = plusRequested || (plusIdx !== null && numeric > 99);
+  if (wantPlus && (numeric > 99 || core.length > 2)) core = '99';
+  const plusSetNo = firstRoP5Int([op.plusSetNo, op.plusArt?.imageSetNo, digits?.setNo]);
+  return { chars: Array.from(core), plusIdx, wantPlus, plusSetNo };
+}
+
+function paintHudBadgeDigits(ctx, op, assets, alphaPct) {
+  const art = hudDigitArtSpec(op, assets);
+  if (!art || typeof assets?.imageAt !== 'function') return -1;
+  const img = assets.imageAt(art.setNo, art.imgNo);
+  if (!img) return -1;
+  const parsed = hudTextArtOf(op, assets);
+  if (!parsed || parsed.chars.length === 0) return 0;
+  if (!img.drawable) return 0;
+  const { chars, plusIdx, wantPlus, plusSetNo } = parsed;
+  const { width: w, height: h } = art;
+  const plusImg = wantPlus && plusIdx !== null
+    ? assets.imageAt(plusSetNo ?? art.setNo, plusIdx)
+    : null;
+  const plusW = plusImg && Number.isFinite(plusImg.w) ? plusImg.w : 0;
+  const totalW = chars.length * w + plusW;
+  const startX = Math.trunc(op.box.x + (op.box.w - totalW) / 2);
+  const y = Math.trunc(op.box.y + (op.box.h - h) / 2);
+  const strip = img.w >= w * 10;
+  let painted = 0;
+  for (let i = 0; i < chars.length; i += 1) {
+    const digit = chars[i].charCodeAt(0) - 0x30;
+    const blit = describeRoP5Blit({
+      imgW: img.w,
+      imgH: img.h,
+      set: art.setNo,
+      imgNo: art.imgNo,
+      sx: strip ? digit * w : 0,
+      sy: 0,
+      sw: w,
+      sh: h,
+      dx: startX + i * w,
+      dy: y,
+      align: 0,
+      fx: {
+        flags: 0, scaleX: 100, scaleY: 100, rot: 0, alpha: alphaPct,
+        blend: null, gray: 0, tintColor: null, transforms: [],
+      },
+    });
+    painted += paintRoP5Blit(ctx, blit, img.drawable);
+  }
+  if (plusImg?.drawable) {
+    const pw = Number.isFinite(plusImg.w) && plusImg.w > 0 ? plusImg.w : w;
+    const ph = Number.isFinite(plusImg.h) && plusImg.h > 0 ? plusImg.h : h;
+    const blit = describeRoP5Blit({
+      imgW: pw,
+      imgH: ph,
+      set: plusSetNo ?? art.setNo,
+      imgNo: plusIdx,
+      sx: 0,
+      sy: 0,
+      sw: pw,
+      sh: ph,
+      dx: startX + chars.length * w,
+      dy: y,
+      align: 0,
+      fx: {
+        flags: 0, scaleX: 100, scaleY: 100, rot: 0, alpha: alphaPct,
+        blend: null, gray: 0, tintColor: null, transforms: [],
+      },
+    });
+    painted += paintRoP5Blit(ctx, blit, plusImg.drawable);
+  }
+  return painted;
+}
+
+/** Form-1 HUD badge digits (`UpdateCount::OnDraw @0x18b8f0`): SET_40 11x16
+ *  bitmap digit slices when the art is mounted; Slot 1 fallback otherwise. */
+function paintHudBadgeTextOp(ctx, op, _plan, assets) {
+  if (!op?.box || op.text == null || String(op.text) === '') return 0;
+  const rawAlpha = Number.isFinite(op.alphaPct) ? op.alphaPct : op.alpha;
+  const alphaPct = Number.isFinite(rawAlpha)
+    ? clampPercentRoP5(rawAlpha > 0 && rawAlpha < 1 ? rawAlpha * 100 : rawAlpha)
+    : 100;
+  const bitmap = paintHudBadgeDigits(ctx, op, assets, alphaPct);
+  if (bitmap >= 0) return bitmap > 0 ? 1 : 0;
+  return paintCenteredBannerText(ctx, String(op.text), op.box, {
+    font: ROP5_FONT_SLOTS.slot1,
+    fill: '#ffffff',
+    stroke: '#000000',
+    alphaPct,
+  });
+}
+
+function paintBlurOverlay(ctx, cfg, alpha01, W, H) {
+  const canFilter = 'filter' in ctx;
+  if (canFilter) {
+    ctx.save();
+    try {
+      ctx.filter = 'blur(3px)';
+      if (ctx.canvas && typeof ctx.drawImage === 'function') {
+        ctx.globalAlpha = 1;
+        ctx.drawImage(ctx.canvas, 0, 0, W, H);
+      } else if (typeof ctx.fillRect === 'function') {
+        ctx.globalAlpha = cfg.alpha;
+        ctx.globalCompositeOperation = cfg.op;
+        ctx.fillStyle = cfg.color;
+        ctx.fillRect(0, 0, W, H);
+      }
+    } finally {
+      ctx.restore();
+    }
+    return 1;
+  }
+  if (typeof ctx.fillRect !== 'function') return 0;
+  ctx.save();
+  try {
+    ctx.globalAlpha = cfg.alpha;
+    ctx.globalCompositeOperation = cfg.op;
+    ctx.fillStyle = cfg.color;
+    ctx.fillRect(0, 0, W, H);
+  } finally {
+    ctx.restore();
+  }
+  return 1;
+}
+
+function screenFxStateIsHold(fx) {
+  const state = fx?.state ?? fx?.phase;
+  return state === 2 || String(state ?? '').toLowerCase() === 'hold';
+}
+
+function screenFxFadeVal(fx, alpha01) {
+  const direct = Number.isFinite(fx.val) ? fx.val : (Number.isFinite(fx.level) ? fx.level : null);
+  if (direct !== null) return Math.max(0, Math.min(255, direct));
+  if (Number.isFinite(fx.tick) && Number.isFinite(fx.total) && fx.total > 0) {
+    const ratio = Math.max(0, Math.min(1, fx.tick / fx.total));
+    const state = String(fx.state ?? fx.phase ?? '').toLowerCase();
+    const amount = state === 'out' || state === 'close' ? 1 - ratio : ratio;
+    return Math.max(0, Math.min(255, Math.round(amount * 255)));
+  }
+  return Math.max(0, Math.min(255, Math.round(alpha01 * 255)));
+}
+
+function paintFrameOverlay(ctx, fx, alpha01, W, H) {
+  const rawH = fx.h ?? fx.size ?? 60;
+  const h = Math.max(0, Math.min(60, Number.isFinite(rawH) ? rawH : 60));
+  // Native Frame::Draw paints both bars unconditionally (zero-height
+  // rects at counter 0 included); only a released entry never plans.
+  ctx.save();
+  try {
+    ctx.globalAlpha = alpha01;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, h);
+    ctx.fillRect(0, H - h, W, h);
+  } finally {
+    ctx.restore();
+  }
+  return 1;
+}
+
+function paintFlashbackOverlay(ctx, fx, alpha01, W, H) {
+  // Native Flashback::Draw @0x1011ea59 (ARM32): in `hold` (state 2) it
+  // emits only the one `source-over` FillFullAlphaRect at alpha 255.
+  // While entering (`in`/0) or leaving (`out`/1), `flDrawFx` first
+  // paints the full-screen white rect three times through
+  // `AddParamPhotoshopBlend(mode=6='overlay')` at `val/255`, then the
+  // same rect once more `source-over` (event f0 counter 0: 3x overlay
+  // alpha 0 followed by 1x source-over alpha 0).
+  const hold = screenFxStateIsHold(fx);
+  const val = hold ? 255 : screenFxFadeVal(fx, alpha01);
+  ctx.save();
+  try {
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = val / 255;
+    if (!hold) {
+      ctx.globalCompositeOperation = 'overlay';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillRect(0, 0, W, H);
+  } finally {
+    ctx.restore();
+  }
+  return 1;
+}
+
+function paintNegativeOverlay(ctx, fx, alpha01, W, H) {
+  // Native Negative::Draw @0x1011ec95 (ARM32): one `flDrawFx` white
+  // full-screen rect through `AddParamPhotoshopBlend(7='difference',
+  // alpha_pct, color=0xffffffff)` at `val/255` — alpha 0 at counter 0
+  // (event f0), 255 in `hold` (f1/f2).
+  const val = screenFxStateIsHold(fx) ? 255 : screenFxFadeVal(fx, alpha01);
+  ctx.save();
+  try {
+    ctx.fillStyle = '#ffffff';
+    ctx.globalCompositeOperation = 'difference';
+    ctx.globalAlpha = val / 255;
+    ctx.fillRect(0, 0, W, H);
+  } finally {
+    ctx.restore();
+  }
   return 1;
 }
 
 function paintScreenFxOverlay(ctx, op, plan) {
   const { viewW: W, viewH: H } = plan;
   const fx = op.fx ?? {};
-  const unit = Number.isFinite(fx.alpha) && fx.alpha > 0 && fx.alpha < 1 ? 'unit01' : 'pct';
+  // Fade entries (flashback/negative from boot) carry alpha in 0..1
+  // even at exactly 1 (hold); percent entries (frame/gray/blur, alpha
+  // 100) keep the pct reading. A bare alpha in (0,1) is unit01 either way.
+  const isFadeEntry = Number.isFinite(fx.total) && fx.total > 0;
+  const unit01 = Number.isFinite(fx.alpha) && fx.alpha >= 0 && fx.alpha <= 1
+    && (fx.alpha < 1 || isFadeEntry);
+  const unit = unit01 ? 'unit01' : 'pct';
   const alpha01 = normalizePercentAlpha(fx.alpha, unit) / 100;
-  if (op.mode === 'frame') {
-    const h = Math.max(0, Math.min(H >> 1, fx.size ?? 60));
-    ctx.save();
-    try {
-      ctx.globalAlpha = alpha01;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, W, h);
-      ctx.fillRect(0, H - h, W, h);
-    } finally {
-      ctx.restore();
-    }
-    return 1;
-  }
+  if (op.mode === 'frame') return paintFrameOverlay(ctx, fx, alpha01, W, H);
+  if (op.mode === 'flashback') return paintFlashbackOverlay(ctx, fx, alpha01, W, H);
+  if (op.mode === 'negative') return paintNegativeOverlay(ctx, fx, alpha01, W, H);
   const styles = {
-    flashback: { op: 'overlay', color: '#ffffff', alpha: alpha01 * 0.75 },
-    negative: { op: 'difference', color: '#ffffff', alpha: alpha01 },
     gray: { op: 'saturation', color: '#808080', alpha: alpha01 },
     blur: { op: 'lighter', color: '#d8e0ec', alpha: Math.min(0.28, alpha01 * 0.18) },
   };
   const cfg = styles[op.mode];
+  if (op.mode === 'blur') return paintBlurOverlay(ctx, cfg, alpha01, W, H);
   if (!cfg || cfg.alpha <= 0) return 0;
   ctx.save();
   try {
@@ -1350,19 +2912,36 @@ function paintScreenFxOverlay(ctx, op, plan) {
   return 1;
 }
 
+const SPOTLIGHT_OP_KINDS = new Set(['spotlight', 'camera-focus', 'cameraFocus']);
+
 function paintExtendedSceneOp(ctx, op, plan, assets) {
-  switch (op.kind) {
+  let kind = op.kind;
+  if (SPOTLIGHT_OP_KINDS.has(kind)) kind = 'camera-spotlight';
+  if (kind === 'bgeffect-cover') kind = 'bgeffect-rect';
+  switch (kind) {
+    case 'camera-spotlight':
+      return paintRoP5CameraSpotlight(ctx, op);
+    case 'observe-hotspot':
+      return paintRoP5ObserveHotspot(ctx, op, assets);
+    case 'tutorial-icon':
+      return paintRoP5TutorialIcon(ctx, op, assets);
     case 'bgeffect-rect':
       return paintRoP5BgEffectOp(ctx, op);
     case 'item-cursor':
     case 'cursor':
       return paintRoP5Cursor(ctx, op, assets);
     case 'mono':
-      return paintMonoOp(ctx, op, plan, assets);
+      return paintMonoOp(ctx, op, plan);
     case 'mapname':
-      return paintMapNameOp(ctx, op, assets);
+      return paintMapNameOp(ctx, op, plan);
     case 'screenfx-overlay':
       return paintScreenFxOverlay(ctx, op, plan);
+    case 'qte-dim':
+    case 'qte-state-sprite':
+    case 'qte-indicator':
+      // `planRoP5Qte` ops (GameQuickTimeEvent::Draw record shape) paint
+      // through the extracted QTE record painter.
+      return paintRoP5Qte(ctx, { ops: [op] }, assets);
     default:
       fail('scene/op', `unpaintable op ${op.kind}`);
       return 0;

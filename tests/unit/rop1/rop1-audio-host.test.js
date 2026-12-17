@@ -7,14 +7,15 @@ import { FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
 import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
 import { classifyRoP4AudioId, resolveRoP4BgmOperand, resolveRoP4SfxOperand, ROP4_AUDIO_COUNT, ROP4_AUDIO_FIRST_ASSET, ROP4_AUDIO_LAST_ASSET, ROP4_BGM_ASSET_BASE, ROP4_BGM_ID_MAX, ROP4_BGM_RESTORE_ID, ROP4_SFX_ASSET_BASE, ROP4_SFX_ID_MAX } from '../../../src/packs/rop4/resources/audio.js';
 import { createRoP4AudioPlayer } from '../../../src/packs/rop4/ui/audio-host.js';
-import { parse } from 'acorn';
+import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { SFX_GATED_BY_SFX_OPTION } from '../../../src/packs/rop1/host/state.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, readRop1HostFile, settle as flush } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/audio-audit.test.js ---
@@ -483,13 +484,11 @@ test('audio audit: background-tab behaviour described — pause in place, gestur
 await __suiteDescribe("audio-lifecycle", async () => {
 /** PKG-G audio + background lifecycle (R17/R57/R58/R59/R60/R20).
  *
- * Real production behavior, never source-string checks: the ACTUAL
- * `createAudioOwner` / `installFirstGestureHooks` / `toggleFullscreen` /
- * `playEffectSound` / `previewMenuSound` bodies are extracted from
- * `src/app.js` (never re-typed, never imported — the app module boots on
- * import) and executed in a `node:vm` sandbox with controlled fakes, plus
- * the ACTUAL background-lifecycle listener block. Fails closed on shape
- * change (exactly-one-match assertions, no fallbacks).
+ * Real production behavior over the modular Pack-1 lanes: the ACTUAL
+ * `createAudioOwner` (direct import), `installFirstGestureHooks` /
+ * `toggleFullscreen` / `playEffectSound` / `previewMenuSound` (through
+ * `createRop1HostContext`), and the ACTUAL chrome/frame-loop visibility
+ * lifecycle listeners installed on fake document/window seams.
  *
  * Native evidence: GameFrame_HideNotify 0x3d768 (SM_StopSound,
  * PlaytimePause(1), TimerPause(1)), MainFrame_HideNotify 0x4e294
@@ -501,133 +500,52 @@ await __suiteDescribe("audio-lifecycle", async () => {
  * portrait screenOrientation=1.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
-}
-const topLevel = (() => {
-  const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
-  const fns = new Map();
-  const consts = new Map();
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name) {
-      if (fns.has(node.id.name)) throw new Error(`ambiguous source function ${node.id.name}`);
-      fns.set(node.id.name, node);
-    } else if (node?.type === 'VariableDeclaration') {
-      for (const decl of node.declarations) {
-        if (decl.id?.type === 'Identifier') consts.set(decl.id.name, node);
-      }
-    }
-  }
-  return { fns, consts };
-})();
-function fnSource(name) {
-  const node = topLevel.fns.get(name);
-  assert.ok(node, `missing actual source function ${name}`);
-  return appSource.slice(node.start, node.end);
-}
-function constSource(name) {
-  const node = topLevel.consts.get(name);
-  assert.ok(node, `missing actual source const ${name}`);
-  return appSource.slice(node.start, node.end);
-}
-// Exactly one background-lifecycle guard block (the visibilitychange owner).
-function lifecycleBlockSource() {
-  const marker = "document.addEventListener('visibilitychange'";
-  const at = appSource.indexOf(marker);
-  assert.ok(at > 0, 'lifecycle marker present');
-  const guard = 'if (typeof document !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  assert.ok(start >= 0 && start < at, 'lifecycle guard present');
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error('lifecycle block unbalanced');
-}
-
-const OWNER_DEFS = [
-  'createAudioGuard',
-  'isAutoplayBlockError',
-  'releaseAudioElement',
-  'mediaErrorOf',
-  'installFirstGestureHooks',
-  'createAudioOwner',
-].map(fnSource).join('\n')
-  + `\n${constSource('NATIVE_EFFECT_HANDLES')}\n${constSource('SFX_GATED_BY_SFX_OPTION')}`;
-
-// Cross-realm helpers (players + optional AudioContext factory) installed
-// before creating the owner inside the sandbox.
+// Direct modular owner with fake players (+ optional AudioContext factory).
 function ownerFixtureWithHelpers({ withGain = false, suspended = false, nativeSoundPool = false } = {}) {
   const log = { created: [], plays: [], notices: [] };
   const gains = [];
   const ctxState = { resumes: 0 };
-  const sandbox = {
-    __log: log,
-    __gains: gains,
-    __ctxState: ctxState,
-    __suspended: suspended,
-    __withGain: withGain,
-    __nativeSoundPool: nativeSoundPool,
+  const makePlayer = (src) => {
+    const el = {
+      src, volume: 1, currentTime: 7.5, loop: false, paused: false,
+      removed: false, loads: 0, onended: null, onerror: null,
+      play() { el.paused = false; log.plays.push(el); return Promise.resolve(); },
+      pause() { el.paused = true; },
+      load() { el.loads += 1; },
+      removeAttribute() { el.removed = true; },
+    };
+    log.created.push(el);
+    return el;
   };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(OWNER_DEFS, context);
-  vm.runInContext(
-    `function __makePlayer(src) {
-      const el = {
-        src, volume: 1, currentTime: 7.5, loop: false, paused: false,
-        removed: false, loads: 0, onended: null, onerror: null,
-        play() { el.paused = false; __log.plays.push(el); return Promise.resolve(); },
-        pause() { el.paused = true; },
-        load() { el.loads += 1; },
-        removeAttribute() { el.removed = true; },
-      };
-      __log.created.push(el);
-      return el;
-    }
-    function __audioContextFactory() {
-      const ctx = {
-        state: __suspended ? 'suspended' : 'running',
-        destination: {},
-        createMediaElementSource(el) {
-          return { connect() {} };
-        },
-        createGain() {
-          const gain = { gain: { value: -1 }, connect() {} };
-          __gains.push(gain);
-          return gain;
-        },
-        resume() {
-          __ctxState.resumes += 1;
-          ctx.state = 'running';
-          return Promise.resolve();
-        },
-      };
-      return ctx;
-    }
-    var owner = createAudioOwner({
-      createPlayer: (src) => __makePlayer(src),
-      notify: (message) => { __log.notices.push(String(message)); },
-      noticeSeqOf: () => 0,
-      createAudioContext: __withGain ? __audioContextFactory : undefined,
-      nativeSoundPool: __nativeSoundPool,
-    });`,
-    context,
-  );
-  const owner = vm.runInContext('owner', context);
-  return { log, gains, ctxState, context, owner };
+  const audioContextFactory = withGain ? () => {
+    const ctx = {
+      state: suspended ? 'suspended' : 'running',
+      destination: {},
+      createMediaElementSource() {
+        return { connect() {} };
+      },
+      createGain() {
+        const gain = { gain: { value: -1 }, connect() {} };
+        gains.push(gain);
+        return gain;
+      },
+      resume() {
+        ctxState.resumes += 1;
+        ctx.state = 'running';
+        return Promise.resolve();
+      },
+    };
+    return ctx;
+  } : undefined;
+  const owner = createAudioOwner({
+    createPlayer: makePlayer,
+    notify: (message) => { log.notices.push(String(message)); },
+    noticeSeqOf: () => 0,
+    createAudioContext: audioContextFactory,
+    nativeSoundPool,
+  });
+  return { log, gains, ctxState, owner };
 }
-const flush = async (rounds = 5) => {
-  for (let i = 0; i < rounds; i += 1) await Promise.resolve();
-};
 
 test('same-key re-request coalesces without a new element', async () => {
   const { log, owner } = ownerFixtureWithHelpers();
@@ -666,14 +584,13 @@ for (const route of [0, 1]) test(`ROP1-B58 / ROP1-B75: shipped opening route ${r
     mapsJson: JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL))),
     spritesJson: JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL))),
   });
-  const { owner, log, context } = ownerFixtureWithHelpers();
-  context.session = s;
-  vm.runInContext(fnSource('nativeMapBgmKey'), context);
+  const { owner, log } = ownerFixtureWithHelpers();
+  const c = createRop1HostContext({ session: s, screen: 'game', request: 1 });
   const transitions = [];
   async function service() {
     const effects = s.drainEffects();
     for (const entry of effects.filter(e => e.type === 'mapEnter')) {
-      const key = context.nativeMapBgmKey(effects, entry);
+      const key = c.nativeMapBgmKey(effects, entry);
       const reload = owner.markRoomTransition({ nativePack1: true, key });
       owner.startBgm(key, `${key}.ogg`, { nativeRoom: true, nativeMapLoad: true });
       await flush();
@@ -702,6 +619,7 @@ for (const route of [0, 1]) test(`ROP1-B58 / ROP1-B75: shipped opening route ${r
   assert.deepEqual(log.plays.map(player => player.src), ['bgm:7.ogg', 'bgm:7.ogg', 'bgm:2.ogg']);
   assert.equal(log.created.length, 3);
   assert.equal(log.created[0].removed, true, 'the map105 clip was actually freed');
+  disposeRop1HostContext(c);
 });
 
 // SM_CheckReloadBg 0x5c2e0 returns 0 for a same index in the APK.
@@ -794,61 +712,68 @@ test('gesture retry resumes a suspended audio graph (R59)', async () => {
   assert.equal(ctxState.resumes, 1, 'context resumed inside the gesture path');
 });
 
-function runPlayEffect({ gated, sfxOn = true, muted = false, gateCurrent = true, entry = { src: 's.ogg' } } = {}) {
+function runPlayEffect({ sfxOn = true, muted = false, gateCurrent = true, entry = { src: 's.ogg' } } = {}) {
   const played = [];
   const notices = [];
-  const runner = new Function(
-    'soundId', 'token', 'muted', 'SFX_GATED_BY_SFX_OPTION', 'sfxEnabled',
-    'gate', 'sfxEntry', 'notify', 'audioOwner',
-    `${fnSource('playEffectSound')}\nreturn playEffectSound(soundId, token);`,
-  );
-  runner(
-    4, 'tok', muted, gated, sfxOn,
-    { isCurrent: () => gateCurrent },
-    () => entry,
-    (message) => { notices.push(String(message)); },
-    { playSfx: (src) => { played.push(src); return 'pending'; } },
-  );
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    gate: { issue: () => 'tok', isCurrent: () => gateCurrent },
+    muted,
+    sfxEnabled: sfxOn,
+    manifest: entry ? { audioByName: new Map([['snd/_S_EFF_04.ogg', entry]]) } : { audioByName: new Map() },
+    notify: (message) => { notices.push(String(message)); },
+    audioOwner: { playSfx: (src) => { played.push(src); return 'pending'; } },
+  });
+  try {
+    c.playEffectSound(4, 'tok');
+  } finally {
+    disposeRop1HostContext(c);
+  }
   return { played, notices };
 }
-function runPreviewMenu({ gated, sfxOn = true, muted = false, entry = { src: 'm.ogg' } } = {}) {
+function runPreviewMenu({ sfxOn = true, muted = false, entry = { src: 'm.ogg' } } = {}) {
   const played = [];
   const notices = [];
-  const runner = new Function(
-    'muted', 'SFX_GATED_BY_SFX_OPTION', 'sfxEnabled',
-    'sfxEntry', 'notify', 'audioOwner',
-    `${fnSource('previewMenuSound')}\nreturn previewMenuSound();`,
-  );
-  runner(
-    muted, gated, sfxOn,
-    () => entry,
-    (message) => { notices.push(String(message)); },
-    { playSfx: (src) => { played.push(src); return 'pending'; } },
-  );
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    muted,
+    sfxEnabled: sfxOn,
+    sfxEntry: () => entry,
+    notify: (message) => { notices.push(String(message)); },
+    audioOwner: { playSfx: (src) => { played.push(src); return 'pending'; } },
+  });
+  c.api.sfxEntry = () => entry;
+  try {
+    c.previewMenuSound();
+  } finally {
+    disposeRop1HostContext(c);
+  }
   return { played, notices };
 }
 
 test('SFX row honors the approved Pack1 effect-off correction (ROP1-B51)', () => {
-  const valueSrc = constSource('SFX_GATED_BY_SFX_OPTION');
-  assert.ok(/SFX_GATED_BY_SFX_OPTION\s*=\s*true/.test(valueSrc), 'the approved correction is unconditional');
-  // The native citation lives in the comment owning the declaration
-  // (comments are outside the VariableDeclaration range by spec).
-  const declAt = appSource.indexOf('export const SFX_GATED_BY_SFX_OPTION');
+  assert.equal(SFX_GATED_BY_SFX_OPTION, true, 'the approved correction is unconditional');
+  // The native citation lives in the comment owning the declaration.
+  const stateSrc = readRop1HostFile('src/packs/rop1/host/state.js');
+  const declAt = stateSrc.indexOf('export const SFX_GATED_BY_SFX_OPTION');
   assert.ok(declAt > 0, 'single policy declaration present');
   assert.ok(
-    appSource.slice(Math.max(0, declAt - 900), declAt).includes('0x5c280'),
-    'native address cited at the policy switch',
+    stateSrc.slice(Math.max(0, declAt - 900), declAt).includes('SM_SetPlayEff'),
+    'native setter cited at the policy switch',
   );
-  const gated = new Function(`return ${valueSrc.match(/= ([^;]+);/)[1]}`)();
-  assert.deepEqual(runPlayEffect({ gated, sfxOn: false }).played, []);
-  assert.deepEqual(runPlayEffect({ gated, muted: true }).played, []);
-  assert.deepEqual(runPlayEffect({ gated, gateCurrent: false }).played, []);
-  assert.deepEqual(runPreviewMenu({ gated, sfxOn: false }).played, []);
-  assert.deepEqual(runPreviewMenu({ gated, muted: true }).played, []);
-  assert.deepEqual(runPlayEffect({ gated, sfxOn: true }).played, ['s.ogg']);
-  assert.deepEqual(runPreviewMenu({ gated, sfxOn: true }).played, ['m.ogg']);
+  assert.ok(
+    readRop1HostFile('src/packs/rop1/host/audio.js').includes('ROP1-B51'),
+    'the approved gate is cited at the Pack1 playback site',
+  );
+  assert.deepEqual(runPlayEffect({ sfxOn: false }).played, []);
+  assert.deepEqual(runPlayEffect({ muted: true }).played, []);
+  assert.deepEqual(runPlayEffect({ gateCurrent: false }).played, []);
+  assert.deepEqual(runPreviewMenu({ sfxOn: false }).played, []);
+  assert.deepEqual(runPreviewMenu({ muted: true }).played, []);
+  assert.deepEqual(runPlayEffect({ sfxOn: true }).played, ['s.ogg']);
+  assert.deepEqual(runPreviewMenu({ sfxOn: true }).played, ['m.ogg']);
   // Missing assets stay truthful instead of inventing sound.
-  const missing = runPlayEffect({ gated, entry: null });
+  const missing = runPlayEffect({ entry: null });
   assert.deepEqual(missing.played, []);
   assert.ok(missing.notices.some((text) => /효과음 4번 자료가 없습니다/.test(text)));
 });
@@ -856,47 +781,56 @@ test('SFX row honors the approved Pack1 effect-off correction (ROP1-B51)', () =>
 function gestureFixture({ coarse = true, withDocument = true } = {}) {
   const listeners = {};
   const calls = { full: 0, unlock: 0, resume: 0 };
-  const sandbox = {
-    __calls: calls,
-    __listeners: listeners,
-    __coarse: coarse,
-  };
+  const order = [];
+  // Create the context without a document so the audio lane's own
+  // registration stays inert; the fixture then binds its fake document
+  // and registers exactly once through the per-context seam.
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    toggleFullscreen: () => { calls.full += 1; order.push('immersive'); return null; },
+    unlockAudio: () => { calls.unlock += 1; order.push('unlock'); },
+  });
+  const owner = { resumeAudio() { calls.resume += 1; order.push('resume'); return true; } };
+  let installed = false;
+  let reinstalled = true;
   if (withDocument) {
-    sandbox.document = {
+    const fakeDoc = {
       addEventListener: (type, fn) => {
         (listeners[type] ??= []).push(fn);
       },
+      removeEventListener: (type, fn) => {
+        const list = listeners[type];
+        if (!list) return;
+        const at = list.indexOf(fn);
+        if (at >= 0) list.splice(at, 1);
+      },
     };
-    sandbox.window = {
+    const fakeWin = {
       matchMedia: () => ({ matches: coarse }),
     };
+    c.doc = fakeDoc;
+    c.win = fakeWin;
+    c.runtime.document = fakeDoc;
+    c.runtime.window = fakeWin;
+    installed = c.installFirstGestureHooks(owner);
+    reinstalled = c.installFirstGestureHooks(owner);
+  } else {
+    installed = c.installFirstGestureHooks(owner);
+    reinstalled = installed;
   }
-  const context = vm.createContext(sandbox);
-  vm.runInContext(
-    `${fnSource('installFirstGestureHooks')}
-    function toggleFullscreen() { __calls.full += 1; return null; }
-    function unlockAudio() { __calls.unlock += 1; }
-    var __owner = { resumeAudio() { __calls.resume += 1; return true; } };
-    var __installed = installFirstGestureHooks(__owner);
-    var __reinstalled = installFirstGestureHooks(__owner);`,
-    context,
-  );
   const fire = (type, event) => {
-    const fns = vm.runInContext(`__listeners[${JSON.stringify(type)}] ?? []`, context);
-    // Listeners close over the sandbox realm; invoke them from inside it.
-    vm.runInContext(
-      `(__listeners[${JSON.stringify(type)}] ?? []).forEach((fn) => fn(__event))`,
-      Object.assign(context, { __event: event }),
-    );
+    const fns = listeners[type] ?? [];
+    for (const fn of [...fns]) fn(event);
     return fns.length;
   };
-  return { calls, listeners, context, fire };
+  return { calls, listeners, c, owner, order, installed, reinstalled, fire };
 }
 
-test('first gesture unlocks audio and attempts fullscreen once (R20/R60)', () => {
+test('first gesture unlocks audio and attempts fullscreen once (R20/R60)', (t) => {
   const fix = gestureFixture({ coarse: true });
-  assert.equal(vm.runInContext('__installed', fix.context), true, 'hooks register');
-  assert.equal(vm.runInContext('__reinstalled', fix.context), false, 'exactly once per page');
+  t.after(() => disposeRop1HostContext(fix.c));
+  assert.equal(fix.installed, true, 'hooks register');
+  assert.equal(fix.reinstalled, false, 'exactly once per page');
   assert.ok((fix.listeners.pointerup ?? []).length >= 1, 'pointerup wired (activation event)');
   assert.ok((fix.listeners.click ?? []).length >= 1, 'document click delegates overlay buttons');
   assert.ok((fix.listeners.keydown ?? []).length >= 1, 'keydown wired');
@@ -918,119 +852,153 @@ test('first gesture unlocks audio and attempts fullscreen once (R20/R60)', () =>
   assert.equal(fix.calls.full, 1, 'untrusted event never fullscreens');
 });
 
-test('handled native Enter reuses the trusted gesture callback before owner activation', () => {
+test('handled native Enter reuses the trusted gesture callback before owner activation', (t) => {
   const fix = gestureFixture({ coarse: true });
-  assert.equal(vm.runInContext(
-    'installFirstGestureHooks.activate === __listeners.pointerup[0] && installFirstGestureHooks.activate === __listeners.click[0]',
-    fix.context,
-  ), true, 'the seam is the existing callback, with its existing owner and latches');
-  vm.runInContext(`
-    var __order = [];
-    __owner.resumeAudio = () => { __order.push('resume'); __calls.resume += 1; return true; };
-    unlockAudio = () => { __order.push('unlock'); __calls.unlock += 1; };
-    toggleFullscreen = () => { __order.push('immersive'); __calls.full += 1; return null; };
-    installFirstGestureHooks.activate({ key: 'Enter', isTrusted: false });
-  `, fix.context);
+  t.after(() => disposeRop1HostContext(fix.c));
+  assert.equal(fix.listeners.pointerup[0], fix.listeners.click[0],
+    'pointerup and click share the existing activation callback');
+  fix.owner.resumeAudio = () => { fix.order.push('resume'); fix.calls.resume += 1; return true; };
+  fix.c.unlockAudio = () => { fix.order.push('unlock'); fix.calls.unlock += 1; };
+  fix.c.toggleFullscreen = () => { fix.order.push('immersive'); fix.calls.full += 1; return null; };
+  fix.c.activateFirstGesture({ key: 'Enter', isTrusted: false });
   assert.deepEqual(fix.calls, { full: 0, unlock: 0, resume: 0 }, 'synthetic Enter stays inert');
-  vm.runInContext('installFirstGestureHooks.activate({ key: "Enter", isTrusted: true });', fix.context);
+  fix.c.activateFirstGesture({ key: 'Enter', isTrusted: true });
   assert.deepEqual(fix.calls, { full: 1, unlock: 1, resume: 1 });
-  assert.deepEqual(Array.from(vm.runInContext('__order', fix.context)), ['resume', 'unlock', 'immersive']);
+  assert.deepEqual(fix.order, ['resume', 'unlock', 'immersive']);
   fix.fire('pointerup', { isTrusted: true });
   assert.deepEqual(fix.calls, { full: 1, unlock: 2, resume: 2 }, 'existing pointer path and fullscreen latch remain live');
 });
 
-test('fine-pointer devices keep audio unlock but never auto-fullscreen', () => {
+test('fine-pointer devices keep audio unlock but never auto-fullscreen', (t) => {
   const fix = gestureFixture({ coarse: false });
+  t.after(() => disposeRop1HostContext(fix.c));
   fix.fire('pointerup', { isTrusted: true });
   assert.equal(fix.calls.unlock, 1, 'audio still retried');
   assert.equal(fix.calls.full, 0, 'desktop keeps the F alias only');
 });
 
-test('gesture hooks are inert without a DOM', () => {
+test('gesture hooks are inert without a DOM', (t) => {
   const fix = gestureFixture({ withDocument: false });
-  assert.equal(vm.runInContext('__installed', fix.context), false);
+  t.after(() => disposeRop1HostContext(fix.c));
+  assert.equal(fix.installed, false);
 });
 
 function fullscreenFixture({ docOver = {}, elOver = {}, orientOver } = {}) {
   const calls = { request: 0, webkitRequest: 0, exit: 0, locked: [], notices: [] };
-  const sandbox = {
-    __calls: calls,
-    notify: (message) => { calls.notices.push(String(message)); },
-    document: {
-      fullscreenElement: null,
-      webkitFullscreenElement: undefined,
-      fullscreenEnabled: true,
-      exitFullscreen: () => { calls.exit += 1; return Promise.resolve(); },
-      documentElement: {
-        requestFullscreen: () => { calls.request += 1; return Promise.resolve(); },
-        ...elOver,
-      },
-      ...docOver,
+  const statusEl = {};
+  Object.defineProperty(statusEl, 'textContent', {
+    configurable: true,
+    enumerable: true,
+    get() { return ''; },
+    set(value) { calls.notices.push(String(value)); },
+  });
+  const fakeDoc = {
+    fullscreenElement: null,
+    webkitFullscreenElement: undefined,
+    fullscreenEnabled: true,
+    exitFullscreen: () => { calls.exit += 1; return Promise.resolve(); },
+    documentElement: {
+      requestFullscreen: () => { calls.request += 1; return Promise.resolve(); },
+      ...elOver,
     },
-    window: {
-      screen: {
-        orientation: {
-          lock: (mode) => { calls.locked.push(mode); return Promise.resolve(); },
-        },
-      },
-    },
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: (id) => (id === 'status' ? statusEl : null),
+    ...docOver,
   };
-  if (orientOver === null) sandbox.window.screen.orientation = undefined;
-  const context = vm.createContext(sandbox);
-  vm.runInContext(`${fnSource('toggleFullscreen')}\nvar __out = toggleFullscreen();`, context);
-  return { calls, context };
+  const fakeWin = {
+    screen: {
+      orientation: {
+        lock: (mode) => { calls.locked.push(mode); return Promise.resolve(); },
+      },
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  if (orientOver === null) fakeWin.screen.orientation = undefined;
+  const canvas = makeStubCanvas({ ownerDocument: fakeDoc });
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    canvas,
+    doc: fakeDoc,
+    win: fakeWin,
+    runtime: { window: fakeWin, document: fakeDoc },
+  });
+  const out = c.toggleFullscreen();
+  return { calls, c, out };
 }
 
-test('toggleFullscreen enters fullscreen then portrait-locks (R20)', async () => {
+test('toggleFullscreen enters fullscreen then portrait-locks (R20)', async (t) => {
   const fix = fullscreenFixture();
-  await fix.context.__out;
+  t.after(() => disposeRop1HostContext(fix.c));
+  await fix.out;
   await flush();
   assert.equal(fix.calls.request, 1, 'unprefixed API used');
   assert.deepEqual(fix.calls.locked, ['portrait'], 'portrait locked after entry');
   assert.deepEqual(fix.calls.notices, [], 'no error surface on success');
 });
 
-test('toggleFullscreen failures notify instead of the reload-only error panel', async () => {
+test('toggleFullscreen failures notify instead of the reload-only error panel', async (t) => {
   const denied = fullscreenFixture({
     elOver: {
       requestFullscreen: () => Promise.reject(new Error('denied')),
     },
   });
-  await denied.context.__out.catch(() => {});
+  t.after(() => disposeRop1HostContext(denied.c));
+  await denied.out.catch(() => {});
   await flush();
   assert.ok(denied.calls.notices.length >= 1, 'failure surfaced as a notice');
   assert.deepEqual(denied.calls.locked, [], 'no lock after a denial');
   const webkitCalls = { request: 0, webkitRequest: 0, exit: 0, locked: [], notices: [] };
-  const webkitSandbox = {
-    notify: (message) => { webkitCalls.notices.push(String(message)); },
-    document: {
-      fullscreenElement: null,
-      fullscreenEnabled: false,
-      documentElement: {
-        requestFullscreen: undefined,
-        webkitRequestFullscreen: () => { webkitCalls.webkitRequest += 1; },
-      },
+  const webkitStatusEl = {};
+  Object.defineProperty(webkitStatusEl, 'textContent', {
+    configurable: true,
+    enumerable: true,
+    get() { return ''; },
+    set(value) { webkitCalls.notices.push(String(value)); },
+  });
+  const webkitDoc = {
+    fullscreenElement: null,
+    fullscreenEnabled: false,
+    documentElement: {
+      requestFullscreen: undefined,
+      webkitRequestFullscreen: () => { webkitCalls.webkitRequest += 1; },
     },
-    window: {
-      screen: { orientation: { lock: (mode) => { webkitCalls.locked.push(mode); } } },
-    },
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: (id) => (id === 'status' ? webkitStatusEl : null),
   };
-  const webkitContext = vm.createContext(webkitSandbox);
-  vm.runInContext(`${fnSource('toggleFullscreen')}\ntoggleFullscreen();`, webkitContext);
+  const webkitWin = {
+    screen: { orientation: { lock: (mode) => { webkitCalls.locked.push(mode); } } },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const webkitCanvas = makeStubCanvas({ ownerDocument: webkitDoc });
+  const webkitC = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    canvas: webkitCanvas,
+    doc: webkitDoc,
+    win: webkitWin,
+    runtime: { window: webkitWin, document: webkitDoc },
+  });
+  t.after(() => disposeRop1HostContext(webkitC));
+  webkitC.toggleFullscreen();
   await flush();
   assert.equal(webkitCalls.webkitRequest, 1, 'prefixed iOS API used when unprefixed is absent');
   assert.deepEqual(webkitCalls.locked, ['portrait'], 'portrait lock still attempted');
   assert.deepEqual(webkitCalls.notices, [], 'prefixed success never notifies');
 });
 
-test('toggleFullscreen exits when already fullscreen and hints when unavailable', async () => {
+test('toggleFullscreen exits when already fullscreen and hints when unavailable', async (t) => {
   const fix = fullscreenFixture({ docOver: { fullscreenElement: {} } });
+  t.after(() => disposeRop1HostContext(fix.c));
   await flush();
   assert.equal(fix.calls.exit, 1, 'exit path used');
   const none = fullscreenFixture({
     docOver: { fullscreenEnabled: false, webkitFullscreenEnabled: false },
     elOver: { requestFullscreen: undefined },
   });
+  t.after(() => disposeRop1HostContext(none.c));
   await flush();
   assert.equal(none.calls.request, 0, 'nothing attempted');
   assert.ok(none.calls.notices.length >= 1, 'unavailability hinted, never reportError');
@@ -1042,88 +1010,141 @@ function lifecycleFixture({ bgmLive = true, packId = 1, secondary = null, screen
   };
   const docListeners = {};
   const winListeners = {};
-  const sandbox = {
-    __calls: calls,
+  const record = (table) => (type, fn) => {
+    (table[type] ??= []).push(fn);
+  };
+  const unrecord = (table) => (type, fn) => {
+    const list = table[type];
+    if (!list) return;
+    const at = list.indexOf(fn);
+    if (at >= 0) list.splice(at, 1);
+  };
+  const fakeDoc = {
+    hidden: false,
+    fullscreenElement: null,
+    documentElement: {},
+    addEventListener: record(docListeners),
+    removeEventListener: unrecord(docListeners),
+    getElementById: () => null,
+  };
+  const fakeWin = {
+    addEventListener: record(winListeners),
+    removeEventListener: unrecord(winListeners),
+    screen: { orientation: { lock: () => Promise.resolve() } },
+    matchMedia: () => ({ matches: false }),
+  };
+  const lastSnap = {
+    error: null,
+    queue: [],
+    wait: minigameId === null ? wait : 'minigame',
+    pendingLoader: null,
+  };
+  const sessionStub = {
+    gamePack: { id: packId },
+    wait: minigameId === null ? wait : 'minigame',
+    pendingLoader: null,
+    snapshot: () => lastSnap,
+  };
+  let clock = 17000;
+  let live = bgmLive;
+  const stubOwner = {
+    snapshot: () => ({ ok: live, pending: false, nativeRoomKey: retainedBgmKey }),
+    pauseBgm: () => { calls.pauseBgm += 1; calls.order.push('pauseBgm'); live = false; return 'paused'; },
+    resumeAudio: () => true,
+  };
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId },
-    pack1HostBoundary: null,
+    canvas: makeStubCanvas({ ownerDocument: fakeDoc }),
+    doc: fakeDoc,
+    win: fakeWin,
+    runtime: { window: fakeWin, document: fakeDoc },
+    screen,
+    request: 7,
+    session: sessionStub,
+    lastSnap,
+    secondary,
+    mg: minigameId === null
+      ? null
+      : { id: minigameId, controller: { setActive: (active) => { calls.setActive.push(active); calls.order.push('setActive'); } } },
+    nativeMenu: { isOpen: () => secondary !== null, snapshot: () => ({ open: false }) },
+    minimapController: { isOpen: () => false },
+    quickSaveOwnsInput: () => false,
     retainedNativePlaytimePaused: false,
     retainedNativePlaytimeAnchor: 0,
     pendingCheckpointPlaytimeResume: null,
     pendingAppTimerResume: null,
-    session: { gamePack: { id: packId }, snapshot: () => sandbox.lastSnap },
-    lastSnap: { wait: minigameId === null ? wait : 'minigame' },
-    nativeMenu: { isOpen: () => secondary !== null }, minimapController: { isOpen: () => false }, quickSaveOwnsInput: () => false,
-    Date: { now: () => sandbox.clock }, playtimeMs: 0,
+    playtimeMs: 0,
+    lastPlaytimeTick: 12345,
+    lastTick: 12345,
     timerRun: { running: timerRunning, remainingMs: 299395, endsAt: 316395, minutes: 5 },
-    clock: 17000,
-    gameTouchClock: () => sandbox.clock,
     gameTickMs: 55,
     TITLE_CADENCE_MS: 50,
     appHidden: false,
-    lastTick: 12345,
-    document: {
-      hidden: false,
-      addEventListener: (type, fn) => {
-        (docListeners[type] ??= []).push(fn);
-      },
-    },
-    window: {
-      addEventListener: (type, fn) => {
-        (winListeners[type] ??= []).push(fn);
-      },
-    },
-    pauseTimer: () => {
-      calls.pauseTimer += 1; calls.order.push('pauseTimer');
-      if (sandbox.timerRun.running) sandbox.timerRun = { ...sandbox.timerRun, running: false };
-    },
-    resumeTimer: () => {
-      calls.resumeTimer += 1;
-      sandbox.timerRun = { ...sandbox.timerRun, running: true, endsAt: sandbox.clock + sandbox.timerRun.remainingMs };
-    },
-    audioOwner: {
-      snapshot: () => ({ ok: bgmLive, pending: false, nativeRoomKey: retainedBgmKey }),
-      pauseBgm: () => { calls.pauseBgm += 1; calls.order.push('pauseBgm'); bgmLive = false; return 'paused'; },
-    },
-    mg: minigameId === null
-      ? null
-      : { id: minigameId, controller: { setActive: (active) => { calls.setActive.push(active); calls.order.push('setActive'); } } },
     paused: false,
-    screen,
-    secondary,
-    request: 7,
-    lastPlaytimeTick: 12345,
-    ensureTrack: (key, token, opts) => { calls.ensureTrack.push([key, token, opts]); bgmLive = true; },
+    Date: { now: () => clock },
+    performance: { now: () => clock },
+    gameTouchClock: () => clock,
     desiredTrackKey: () => 'bgm:1',
+    ensureTrack: (key, token, opts) => { calls.ensureTrack.push([key, token, opts]); live = true; },
+  });
+  // Drive the visibility boundary directly instead of through the mounted
+  // frame-delivery mirror (the fixture has no in-flight guest callback).
+  for (const holder of [c.runtime, c.ports]) {
+    if (holder && Object.prototype.hasOwnProperty.call(holder, 'pack1FrameDelivery')) delete holder.pack1FrameDelivery;
+  }
+  c.pack1FrameDelivery = null;
+  c.document = fakeDoc;
+  Object.defineProperty(c, 'clock', {
+    configurable: true,
+    enumerable: true,
+    get() { return clock; },
+    set(value) { clock = value; },
+  });
+  c.audioOwner = stubOwner;
+  c.api.audioOwner = stubOwner;
+  if (c.runtime && typeof c.runtime === 'object') c.runtime.audioOwner = stubOwner;
+  // Count only effective gas-clock transitions: the chrome and frame-loop
+  // lanes both deliver the same Hide/Show, and the real receipts make the
+  // second delivery a no-op (the original sandbox counted the one pause).
+  const realPauseForHide = c.pauseTimerForAppHide;
+  c.pauseTimerForAppHide = () => {
+    const wasRunning = c.timerRun?.running === true;
+    const result = realPauseForHide();
+    if (wasRunning && c.timerRun?.running !== true) {
+      calls.pauseTimer += 1;
+      calls.order.push('pauseTimer');
+    }
+    return result;
   };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(['isOptionsAudioHeld', 'pack1MinigameTrackKey', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow', 'onAppHidden', 'onAppVisible',
-    'shouldSkipVisibleBlurForFocusLoss', 'shouldSkipKeyReleaseOnBlur']
-    .map(fnSource).join('\n') + '\n' + lifecycleBlockSource(), context);
+  const realResumeAfterShow = c.resumeTimerAfterAppShow;
+  c.resumeTimerAfterAppShow = () => {
+    const wasRunning = c.timerRun?.running === true;
+    const result = realResumeAfterShow();
+    if (!wasRunning && c.timerRun?.running === true) {
+      calls.resumeTimer += 1;
+      calls.order.push('resumeTimer');
+    }
+    return result;
+  };
   const fire = (target, type, hidden, event) => {
-    if (hidden !== undefined) context.document.hidden = hidden;
+    if (hidden !== undefined) fakeDoc.hidden = hidden;
     const table = target === 'document' ? docListeners : winListeners;
     assert.ok((table[type] ?? []).length >= 1, `${target} ${type} wired`);
-    vm.runInContext(
-      `__fireTable[${JSON.stringify(type)}].forEach((fn) => fn(__fireEvent))`,
-      Object.assign(context, {
-        __fireTable: table,
-        __fireEvent: event,
-      }),
-    );
+    for (const fn of [...table[type]]) fn(event);
   };
-  return { calls, context, fire, docListeners, winListeners };
+  return { calls, context: c, c, fire, docListeners, winListeners };
 }
 
 test('hidden freezes clocks and BGM; visible resumes through the gesture-safe path (R17)', () => {
   const fix = lifecycleFixture({ bgmLive: true });
   fix.fire('document', 'visibilitychange', true);
   assert.equal(fix.calls.pauseTimer, 1, 'gas timer paused (TimerPause(1))');
-  assert.equal(vm.runInContext('lastPlaytimeTick', fix.context), 17000, 'room Hide banks the wall-clock partial interval');
+  assert.equal(fix.context.lastPlaytimeTick, 17000, 'room Hide banks the wall-clock partial interval');
   assert.equal(fix.calls.pauseBgm, 1, 'BGM paused (SM_StopSound)');
   assert.deepEqual(fix.calls.setActive, [], 'the GameFrame fixture has no minigame owner');
   fix.fire('document', 'visibilitychange', false);
   assert.equal(fix.calls.resumeTimer, 1, 'gas timer resumed (TimerPause(0))');
-  assert.equal(vm.runInContext('lastPlaytimeTick', fix.context), 17000, 'room Show uses its wall-clock anchor');
+  assert.equal(fix.context.lastPlaytimeTick, 17000, 'room Show uses its wall-clock anchor');
   assert.equal(fix.calls.ensureTrack.length, 1, 'BGM restarted (SM_PlayBg(1))');
   // Cross-realm option object: compare structurally, not by prototype.
   assert.equal(fix.calls.ensureTrack[0][0], 'bgm:1', 'desired track key re-issued');

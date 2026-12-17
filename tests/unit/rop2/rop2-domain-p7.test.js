@@ -11,10 +11,12 @@ function withStrictOriginalRoP2(fn) {
 }
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent, setEdgeMap, setSwitchEvent } from '../../../src/game/state.js';
-import { createRoP2Boot, drainSkipDrive } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot, drainSkipDrive } from '../../../src/packs/rop2/host/boot.js';
+import { rop2MiniStep } from '../../../src/packs/rop2/host/minigames.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { applyRoP2FrameRateIntent, getDefaultRoP2FrameSliceMs, getRoP2FrameSliceMs, installRoP2DefaultFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
 import { KEY } from '../../../src/packs/rop2/core/minigames/contract.js';
-import { createMiniGame, disposeMiniGame, FAIL_SWITCH, POPUP as ROP2_MG_POPUP, stepMiniGame, SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
+import { createMiniGame, stepMiniGame, SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
 import { decodeRunSave, encodeRunSave } from '../../../src/packs/rop2/core/saves.js';
 import { decodeRoP2Function, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
 import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/core/sky.js';
@@ -37,8 +39,8 @@ import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anc
 import { ASCII_ROWS, createBitmapFont } from '../../../src/render/font.js';
 import { rop2MapView, rop2WorldToScreen } from '../../../src/render/viewport.js';
 import { ROP2_FAST_ENDINGS, ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
-import { fastRouteSkipNeutrality, loadRoP2StagedModel, roP2PackState } from '../../headless/rop2-scene-model.mjs';
-import { APP_SRC, buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
+import { fastRouteSkipNeutrality, loadRoP2StagedModel, pumpMirror, roP2PackState } from '../../headless/rop2-scene-model.mjs';
+import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -133,6 +135,52 @@ test('skip-drive neutrality: all 30 fast plans replay with byte-identical per-st
     }
   }
   assert.ok(comparedSteps >= 30, `per-step banks compared across all 30 plans (${comparedSteps} steps)`);
+});
+
+test('skip-drive neutrality: pump entry never re-arms skip over yield/screenFx/credits parks (op54 boundary)', () => {
+  // OP54 (vm.js case 54) clears +0x17 natively and parks 'screenFx' via
+  // _parkCameraArm; timer-expiry endings #3/#6 enter F35/F27 through it.
+  // Re-arming at pump entry tick-skipped the terminal dialogue unseen
+  // (glyphs 0 with plan.fast.skip=true) -- the Node mirror pump must treat
+  // it (and 'yield'/'credits') as a no-arm stop, exactly like boot.js
+  // pumpRoute; behavior only, no source pinning.
+  const fakeSession = (parkedWait) => {
+    const calls = [];
+    return {
+      calls,
+      wait: parkedWait, skipping: false, error: null, funcQueue: [{}], pendingRequest: null,
+      setSkipEvent(v) { calls.push(['setSkipEvent', v]); this.skipping = v; },
+      tick() {
+        calls.push(['tick', this.skipping]);
+        if (this.skipping) { this.wait = null; this.funcQueue = []; }
+        else this.wait = 'dialogue';
+      },
+      advanceDialogue() { calls.push(['advanceDialogue']); this.wait = null; this.funcQueue = []; },
+      dismissPopup() { this.wait = null; this.funcQueue = []; },
+      respondSelect() { this.wait = null; this.funcQueue = []; },
+      resolveMinigame() { this.wait = null; this.funcQueue = []; },
+      resolveCredits() { calls.push(['resolveCredits', this.skipping]); this.wait = null; this.funcQueue = []; },
+    };
+  };
+  for (const parkedWait of ['screenFx', 'yield']) {
+    const session = fakeSession(parkedWait);
+    pumpMirror(session, [], { skipArmed: true, limit: 50 });
+    assert.ok(!session.calls.some(([name, v]) => name === 'setSkipEvent' && v === true),
+      `${parkedWait}: pump entry must keep the script-cancelled skip cancelled`);
+    assert.ok(session.calls.some(([name]) => name === 'advanceDialogue'),
+      `${parkedWait}: the following dialogue must drain unskipped so it can be seen`);
+    assert.equal(session.wait, null, `${parkedWait}: fake drain terminates at idle`);
+  }
+  const credits = fakeSession('credits');
+  pumpMirror(credits, [], { skipArmed: true, limit: 50 });
+  assert.deepEqual(credits.calls, [['resolveCredits', false]],
+    'credits: the roll releases unskipped, exactly like the boot entry guard');
+  assert.equal(credits.wait, null, 'credits: fake drain terminates at idle');
+  const control = fakeSession(null);
+  pumpMirror(control, [], { skipArmed: true, limit: 50 });
+  assert.ok(control.calls.some(([name, v]) => name === 'setSkipEvent' && v === true),
+    'control: a plain idle entry still arms the fast-forward');
+  assert.equal(control.wait, null, 'control: fake drain terminates at idle');
 });
     });
   } finally {
@@ -287,17 +335,7 @@ test('S01-02: drainSkipDrive does not synchronously drain post-stop effects', ()
   assert.equal(session.wait, 'yield', 'post-stop yield wait is preserved across real frames');
 });
 
-function extractRoP2MovieSkipArm(src) {
-  const start = src.indexOf('async function rop2MovieSkipArm(snap)');
-  const end = src.indexOf('async function handleRoP2SoftkeyTap(event)', start);
-  const fnBody = src.slice(start, end);
-  return new Function(
-    'rop2', 'rop2SkyIgnoresHash', 'canvas',
-    `let rop2DialoguePaging = null;\nreturn (${fnBody});`
-  );
-}
-
-function setupSkipPaceHost(customSrc = APP_SRC, latchOverrides = {}) {
+function setupSkipPaceHost(latchOverrides = {}) {
   const session = loadTestScenario();
   session.loadMap(0);
   while (session.wait !== 'delay') session.tick();
@@ -322,7 +360,7 @@ function setupSkipPaceHost(customSrc = APP_SRC, latchOverrides = {}) {
       right: { x0: 198, x1: 238, y0: 383, y1: 398 },
     },
   };
-  const factory = buildHostHarness(customSrc, latchOverrides);
+  const factory = buildHostHarness(latchOverrides);
   const host = factory(
     rop2, canvas, rop2KeyLatch, rop2Host, rop2Hud,
     { isOpen: () => false }, { open: false }, 0, rop2SkyIgnoresHash, { isCurrent: () => true }, 1,
@@ -333,9 +371,12 @@ function setupSkipPaceHost(customSrc = APP_SRC, latchOverrides = {}) {
 }
 
 test('S01-02: host key and touch skip arming executes zero input-time ticks and one scheduled tick', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.doesNotMatch(appSrc, /driveRoP2MovieSkip\s*\(/, 'rop2MovieSkipArm never calls driveRoP2MovieSkip synchronously');
-  const makeSkipArm = extractRoP2MovieSkipArm(appSrc);
+  const routerSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
+  const armStart = routerSrc.indexOf('async function rop2MovieSkipArm(');
+  assert.ok(armStart >= 0, 'rop2MovieSkipArm lives in the input router');
+  const armBody = routerSrc.slice(armStart, routerSrc.indexOf('async function handleRoP2SoftkeyTap(', armStart));
+  assert.doesNotMatch(armBody, /driveRoP2MovieSkip\s*\(/, 'rop2MovieSkipArm never calls driveRoP2MovieSkip synchronously');
+  assert.doesNotMatch(routerSrc, /driveRoP2MovieSkip\s*\(/, 'the host input router never imports the skip drive');
 
   // 1. Production keydown '#' through actual onKeydown and rop2GameSlice
   {
@@ -399,11 +440,17 @@ test('S01-02: host key and touch skip arming executes zero input-time ticks and 
 
   // 3. Killer check: Mutant that doubles VM tick in rop2GameSlice MUST FAIL
   {
-    const tickCall = "rop2VmFn('tick').call(rop2.session, sliceMs, () => Date.now() - wallAt, { deferPoll: true, selectRenderMs });";
-    const doubleTickSrc = APP_SRC.replace(tickCall, `${tickCall} ${tickCall}`);
-    assert.notEqual(doubleTickSrc, APP_SRC, 'mutant applied');
+    const { session: mSession, host: mHost } = setupSkipPaceHost();
+    const origVmFn = mHost.c.rop2VmFn;
+    mHost.c.rop2VmFn = (name) => {
+      const origFn = origVmFn(name);
+      if (name !== 'tick') return origFn;
+      return function doubledTick(...args) {
+        origFn.apply(this, args);
+        return origFn.apply(this, args);
+      };
+    };
 
-    const { session: mSession, host: mHost } = setupSkipPaceHost(doubleTickSrc);
     mHost.onKeydown({ key: '#', target: null, preventDefault() {}, stopPropagation() {} });
     mHost.rop2GameSlice();
     // Under doubled tick, scheduled frame reaches byte 99 instead of byte 77!
@@ -411,10 +458,9 @@ test('S01-02: host key and touch skip arming executes zero input-time ticks and 
     assert.equal(offset, 99, 'MUTANT KILLED: doubled tick jumped past byte 77 to byte 99!');
   }
 
-  // 4. Killer check: Production-latch mutant (dropping touches via rop2SetTouchPoint => false) MUST FAIL
+  // 4. Killer check: Production-latch mutant (dropping touches via c.setTouchPoint => false) MUST FAIL
   {
     const { session: mTouchDropSession, host: mTouchDropHost, rop2KeyLatch: mTouchDropLatch } = setupSkipPaceHost(
-      APP_SRC,
       { setTouchPoint: () => false }
     );
     await mTouchDropHost.routeRoP2LogicalTap(220, 390);
@@ -426,25 +472,18 @@ test('S01-02: host key and touch skip arming executes zero input-time ticks and 
     assert.equal(mTouchDropSession.funcQueue[0].instructions[mTouchDropSession.funcQueue[0].pc].offset, 19, 'MUTANT KILLED: touch-drop mutant did not reach byte 77!');
   }
 
-  // 5. Negative control: eager skip ticking in rop2MovieSkipArm
+  // 5. Negative control: eager skip ticking around the real rop2MovieSkipArm
   {
-    const eagerBody = appSrc.slice(
-      appSrc.indexOf('async function rop2MovieSkipArm(snap)'),
-      appSrc.indexOf('async function handleRoP2SoftkeyTap(event)')
-    ).replace("return 'start-skip';", "session.tick(50);\nreturn 'start-skip';");
+    const { session, host } = setupSkipPaceHost();
+    assert.equal(session.funcQueue[0].pc, 4, 'delay starts on op12 byte 19');
 
-    const makeEagerSkipArm = new Function(
-      'rop2', 'rop2SkyIgnoresHash', 'canvas',
-      `let rop2DialoguePaging = null;\nreturn (${eagerBody});`
-    );
+    await host.c.rop2MovieSkipArm(session.snapshot());
+    assert.equal(session.funcQueue[0].pc, 4, 'real rop2MovieSkipArm leaves PC at op12 byte 19');
 
-    const session = loadTestScenario();
-    session.loadMap(0);
-    while (session.wait !== 'delay') session.tick();
-
-    const canvas = { dataset: {} };
-    const rop2 = { session };
-    const eagerArm = makeEagerSkipArm(rop2, rop2SkyIgnoresHash, canvas);
+    const eagerArm = async (snap) => {
+      await host.c.rop2MovieSkipArm(snap);
+      session.tick(50);
+    };
 
     // Under eager skip arm, PC moves eagerly at input time
     await eagerArm(session.snapshot());
@@ -452,16 +491,16 @@ test('S01-02: host key and touch skip arming executes zero input-time ticks and 
     assert.equal(session.funcQueue[0].pc, 19, 'eager skip arm jumped to byte 77 at input time');
   }
 
-  // 5. Production host wiring assertions in src/app.js
+  // 6. Production host wiring assertions in the modular input router
   assert.match(
-    appSrc,
-    /if \(hashSnap && !hashSnap\.error && hashSnap\.skipping !== true\) \{[\s\S]*?void rop2MovieSkipArm\(hashSnap\)/,
-    'src/app.js keydown # invokes rop2MovieSkipArm'
+    routerSrc,
+    /if \(!hashSnap \|\| hashSnap\.error \|\| hashSnap\.skipping === true\) return false;[\s\S]*?void c\.rop2MovieSkipArm\(hashSnap\)/,
+    'input-router keydown # invokes c.rop2MovieSkipArm'
   );
   assert.match(
-    appSrc,
-    /if \(isPointInRoP2Zone\(hudEvent\.right, lx, ly\)\) \{[\s\S]*?verdict = await rop2MovieSkipArm\(snap\);/,
-    'src/app.js touch right softkey invokes rop2MovieSkipArm'
+    routerSrc,
+    /if \(isPointInRoP2Zone\(hudEvent\.right, lx, ly\)\) \{[\s\S]*?return c\.rop2MovieSkipArm\(snap\);/,
+    'input-router touch right softkey invokes c.rop2MovieSkipArm'
   );
 });
 
@@ -1838,19 +1877,20 @@ test('census: dispatch tables fixture matches the words pinned above', () => {
 // charging elapsed wall clock time once per outer frame (50ms per frame).
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+const runLifecycleSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'run-lifecycle.js'), 'utf8');
 
 test('S01-06: app.js mounts gameover and credits immediately after session tick', () => {
-  const sliceStart = appSrc.indexOf('function rop2GameSlice(');
-  assert.ok(sliceStart >= 0, 'rop2GameSlice exists in src/app.js');
-  const sliceEnd = appSrc.indexOf('function syncRoP2SurfaceTransitions()', sliceStart);
-  assert.ok(sliceEnd > sliceStart, 'syncRoP2SurfaceTransitions follows rop2GameSlice');
-  const sliceBody = appSrc.slice(sliceStart, sliceEnd);
+  const sliceStart = frameLoopSrc.indexOf('function applyRop2IdleRenderVerdicts(');
+  assert.ok(sliceStart >= 0, 'applyRop2IdleRenderVerdicts exists in the modular frame loop');
+  const sliceEnd = frameLoopSrc.indexOf('function runRop2IdleProcessFrame(', sliceStart);
+  assert.ok(sliceEnd > sliceStart, 'runRop2IdleProcessFrame follows applyRop2IdleRenderVerdicts');
+  const sliceBody = frameLoopSrc.slice(sliceStart, sliceEnd);
 
   // Assert that after session.tick(), animSnap checks mount gameover and credits
   assert.match(
     sliceBody,
-    /if \(animSnap\.wait === 'gameover'\) \{\s*ensureRoP2GameOverMount\(\);\s*\} else if \(animSnap\.wait === 'credits'\) \{\s*ensureRoP2CreditsMount\(\);\s*\}/,
+    /if \(animSnap\.wait === 'gameover'\) \{\s*c\.ensureRop2GameOverMount\?\.\(\);\s*\} else if \(animSnap\.wait === 'credits'\) \{\s*c\.ensureRop2CreditsMount\?\.\(\);\s*\}/,
     'newly created gameover and credits owners must be mounted immediately after the VM tick'
   );
 });
@@ -1890,6 +1930,9 @@ function createSession(instructions) {
 }
 
 test('S01-06: immediate gameover mount starts animation at frame 1 and charges play time once (50ms, not 100ms)', () => {
+  // This lock pins the 50 ms native tick; pin the shared cadence so an earlier
+  // suite's frame period cannot leak into the adapter's frame clock.
+  setRoP2FrameSliceMs(50);
   // op10 delay 1 -> op15 gameover (ending 11)
   const instructions = [
     { opcode: 10, operands: Uint8Array.from([1]), offset: 0 },
@@ -1939,6 +1982,9 @@ test('S01-06: immediate gameover mount starts animation at frame 1 and charges p
 });
 
 test('S01-06: immediate credits mount starts animation at y 397 / progress 1 and charges play time once (50ms, not 100ms)', () => {
+  // This lock pins the 50 ms native tick; pin the shared cadence so an earlier
+  // suite's frame period cannot leak into the adapter's frame clock.
+  setRoP2FrameSliceMs(50);
   // op10 delay 1 -> op26 staff roll
   const instructions = [
     { opcode: 10, operands: Uint8Array.from([1]), offset: 0 },
@@ -2006,7 +2052,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
   }));
   const imgDims = new Map(Array.from({ length: 150 }, (_, i) => [i, { w: 275, h: 206 }]));
 
-  function setupGameOverHost(periodMs, initialPlayTimeMs, customSrc = APP_SRC, hooks = {}) {
+  function setupGameOverHost(periodMs, initialPlayTimeMs, hooks = {}) {
     const session = new RoP2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
@@ -2031,7 +2077,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
       audio: { noteGesture() {}, handle() {} },
     };
     const rop2Hud = { eventZones: {} };
-    const factory = buildHostHarness(customSrc);
+    const factory = buildHostHarness();
     const host = factory(
       rop2, canvas, rop2KeyLatch, rop2Host, rop2Hud,
       { isOpen: () => false }, { open: false }, 0, () => false, { isCurrent: () => true }, 1,
@@ -2060,7 +2106,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
     return { session, host, rop2Host, canvas };
   }
 
-  function setupTrueEndingCreditsHost(periodMs, initialPlayTimeMs, customSrc = APP_SRC, hooks = {}) {
+  function setupTrueEndingCreditsHost(periodMs, initialPlayTimeMs, hooks = {}) {
     const session = new RoP2GameSession({
       maps: vmMaps, sprites: [], imageDimensions: imgDims, gamePack: ROP2_PACK, clearCount: 0,
     });
@@ -2093,7 +2139,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
       audio: { noteGesture() {}, handle() {} },
     };
     const rop2Hud = { eventZones: {} };
-    const factory = buildHostHarness(customSrc);
+    const factory = buildHostHarness();
     const host = factory(
       rop2, canvas, rop2KeyLatch, rop2Host, rop2Hud,
       { isOpen: () => false }, { open: false }, 0, () => false, { isCurrent: () => true }, 1,
@@ -2181,7 +2227,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
       { period: 50,  init: 2900, expectedFinal: 37000 },
     ]) {
       let creditsFinishedCalled = false;
-      const { session, host, rop2Host } = setupTrueEndingCreditsHost(tc.period, tc.init, APP_SRC, {
+      const { session, host, rop2Host } = setupTrueEndingCreditsHost(tc.period, tc.init, {
         onFinished: () => { creditsFinishedCalled = true; },
       });
       // Slice 1: mounts credits adapter
@@ -2222,7 +2268,7 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
       let savedGame = null;
       let resolvedSeamCalled = false;
       let finishedDestination = null;
-      const { session, host, rop2Host } = setupGameOverHost(tc.period, tc.init, APP_SRC, {
+      const { session, host, rop2Host } = setupGameOverHost(tc.period, tc.init, {
         onFlush: (ms, game) => { savedAt = ms; savedGame = { ...game, playTimeMs: ms }; },
         onResolve: () => { resolvedSeamCalled = true; },
         onFinish: (endingId, dest) => { finishedDestination = dest; },
@@ -2321,30 +2367,29 @@ test('S01-06: selectable frame rates (142, 100, 76, 62, 52, 50ms) charge exactly
     assert.equal(crAdapter.status().frame, 1);
   }
 
-  // 6. Killer check: Mutant with rop2SessionTickedThisSlice = false after tick MUST FAIL
+  // 6. Killer check: Mutant that forces rop2SessionTickedThisSlice = false after tick MUST FAIL
   {
-    const mutantSrc = APP_SRC.replace(
-      /rop2SessionTickedThisSlice = true;/,
-      'rop2SessionTickedThisSlice = false;'
-    );
-    assert.notEqual(mutantSrc, APP_SRC, 'mutant applied');
-
-    const { session: mSession, host: mHost } = setupGameOverHost(100, 900, mutantSrc);
+    const { session: mSession, host: mHost } = setupGameOverHost(100, 900);
+    const origEnsureGameOverMount = mHost.c.ensureRop2GameOverMount;
+    mHost.c.ensureRop2GameOverMount = (...args) => {
+      mHost.c.state.frame.sessionTickedThisSlice = false;
+      return origEnsureGameOverMount.apply(mHost.c, args);
+    };
     mHost.rop2GameSlice();
     // Under the mutant, slice 1 charged duplicate 100ms (900 -> 1100 instead of 1000)
     assert.equal(mSession.game.playTimeMs, 1100, 'MUTANT KILLED: host-flag mutant charged duplicate 100ms on mount slice!');
   }
 
-  // 7. Assert host mount wiring in src/app.js
+  // 7. Assert host mount wiring in the modular run-lifecycle lane
   assert.match(
-    APP_SRC,
-    /function ensureRoP2GameOverMount[\s\S]*?mount\(\{\s*endingId:\s*id,\s*skipInitialClockCharge:\s*rop2SessionTickedThisSlice/,
-    'src/app.js ensureRoP2GameOverMount passes skipInitialClockCharge: rop2SessionTickedThisSlice'
+    runLifecycleSrc,
+    /function ensureRoP2GameOverMount[\s\S]*?mount\(\{\s*endingId:\s*id,\s*skipInitialClockCharge:\s*c\.state\.frame\.sessionTickedThisSlice/,
+    'run-lifecycle ensureRoP2GameOverMount passes skipInitialClockCharge: c.state.frame.sessionTickedThisSlice'
   );
   assert.match(
-    APP_SRC,
-    /function ensureRoP2CreditsMount[\s\S]*?mount\(\{\s*skipInitialClockCharge:\s*rop2SessionTickedThisSlice/,
-    'src/app.js ensureRoP2CreditsMount passes skipInitialClockCharge: rop2SessionTickedThisSlice'
+    runLifecycleSrc,
+    /function ensureRop2CreditsMount[\s\S]*?mount\(\{\s*skipInitialClockCharge:\s*c\.state\.frame\.sessionTickedThisSlice/,
+    'run-lifecycle ensureRop2CreditsMount passes skipInitialClockCharge: c.state.frame.sessionTickedThisSlice'
   );
 });
     });
@@ -2706,6 +2751,30 @@ const NATIVE_LIB = path.join(ROOT, '.analysis', 'rop2', 'native', 'assets', 'gue
 const BIN = fs.readFileSync(NATIVE_LIB);
 const u32 = (va) => BIN.readUInt32LE(va);
 const hx = (n) => `0x${n.toString(16).padStart(8, '0')}`;
+const ROP2_HOST_SRC = {
+  frameLoop: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8'),
+  minigames: fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8'),
+};
+
+/**
+ * Extract one function declaration's exact source from a modular host lane.
+ * @param {string} src
+ * @param {string} name
+ * @returns {string | null}
+ */
+function readHostFunction(src, name) {
+  const start = src.search(new RegExp(`(?:async )?function ${name}\\(`));
+  if (start < 0) return null;
+  const braceStart = src.indexOf('{', src.indexOf(')', start));
+  let depth = 1;
+  let i = braceStart + 1;
+  while (depth > 0 && i < src.length) {
+    if (src[i] === '{') depth += 1;
+    else if (src[i] === '}') depth -= 1;
+    i += 1;
+  }
+  return src.slice(start, i);
+}
 
 function freshRoP2() {
   return new RoP2GameSession({
@@ -3369,20 +3438,20 @@ test('S18-02/S18-05: the pack-2 pump feeds each admitted frame the real wall int
   // MyTimer_setTimerAfterPaint @0x68b64 re-arms from the completed cost and
   // timerLoop @0x80a48 never drains a backlog. The wall clocks sample
   // MC_knlCurrentTime @0x79b6c (no 250 ms cap) through the same frame.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /async function rop2FrameOwnerOnce\(nowMs\)/,
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.match(frameLoop, /async function rop2FrameOwnerOnce\(c, nowMs\)/,
     'one-shot frame owner');
-  assert.match(appSrc, /if \(!\(nowMs \+ 10 > rop2FrameDue\)\) return false;/,
+  assert.match(frameLoop, /if \(!\(now \+ 10 > c\.state\.frame\.due\)\) return false;/,
     'kernel strict now+10 > due admission');
-  assert.match(appSrc, /const elapsed = rop2FrameLastSample > 0 \? Math\.max\(0, frameStart - rop2FrameLastSample\) : period;/,
+  assert.match(frameLoop, /const elapsed = c\.state\.frame\.lastSample > 0 \? Math\.max\(0, frameStart - c\.state\.frame\.lastSample\) : period;/,
     'the frame clock samples the uncapped wall interval between admitted frames');
-  assert.match(appSrc, /rop2GameSlice\(elapsed\)/, 'the slice receives that interval');
-  assert.match(appSrc, /const delayMs = Math\.max\(10, period - (?:\(after - frameStart\)|clampFrameWallDelta\(after - frameStart,\s*'MyTimer_setTimerAfterPaint:clamp-negative-wall-delta'\))\);/,
+  assert.match(frameLoop, /c\.rop2GameSlice\(elapsed\)/, 'the slice receives that interval');
+  assert.match(frameLoop, /const delayMs = Math\.max\(10, period - clampFrameWallDelta\(c, after - frameStart, 'MyTimer_setTimerAfterPaint:clamp-negative-wall-delta'\)\);/,
     'signed after-paint cost: only the delay is floored at 10 ms (@0x68b84/@0x68bc8)');
-  assert.match(appSrc, /rop2FrameDue = armAt \+ delayMs;/,
+  assert.match(frameLoop, /const armAt = readRop2WallMs\(c\);\s*\n\s*c\.state\.frame\.due = armAt \+ delayMs;/,
     'MC_knlSetTimer @0x79bb4 anchors the deadline on a second clock read');
-  assert.doesNotMatch(appSrc, /rop2ChargeStallSpillover/, 'the old spillover branch is gone');
-  assert.match(appSrc, /rop2FrameDue = 0;\s*\n\s*rop2FrameLastSample = 0;/,
+  assert.doesNotMatch(frameLoop, /rop2ChargeStallSpillover/, 'the old spillover branch is gone');
+  assert.match(frameLoop, /c\.state\.frame\.due = 0;\s*\n\s*c\.state\.frame\.lastSample = 0;/,
     'hide/show re-anchors both the deadline and the sample (hidden gap never charged as frames)');
 });
 
@@ -3510,32 +3579,31 @@ test('ANA-03-HOST: the pack-2 pump tears the minigame down when the VM converts 
   // delayed until lock exit) and the late resolve threw into outcome
   // 'error'. The fixed pump disposes and clears rop2Mini the same frame,
   // without resolving.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /const onPostRoomTimer = [\s\S]{0,600}?pollTimer'\)[\s\S]{0,460}?abortRoP2Minigame\('timerExpiry'\)/,
+  const minigames = ROP2_HOST_SRC.minigames;
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.match(minigames, /function onPostRoomTimer\(\)[\s\S]{0,900}?pollTimer'\)[\s\S]{0,460}?abortRop2Minigame\(c, 'timerExpiry'\)/,
     'the post-digit mode-1 poll aborts when it converts the wait');
-  assert.equal((appSrc.match(/rop2Session\.minigameAdvanceClock\(/g) ?? []).length, 1,
+  assert.equal((frameLoop.match(/\.minigameAdvanceClock\(/g) ?? []).length, 1,
     'the single admitted frame owns the only minigame clock charge');
-  assert.match(appSrc, /snapshot\(\)\?\.wait !== 'minigame'[\s\S]{0,180}abortRoP2Minigame/,
+  assert.match(minigames, /snapshot\(\)\?\.wait !== 'minigame'[\s\S]{0,180}abortRop2Minigame/,
     'the check is wait-based (fresh snapshot): every timed slot aborts, not only slot 7');
-  const abortFn = appSrc.match(/function abortRoP2Minigame\(via\) \{([\s\S]*?)\n    \}\n/);
+  const abortFn = readHostFunction(minigames, 'abortRop2Minigame');
   assert.ok(abortFn, 'the teardown helper exists');
-  assert.match(abortFn[1], /disposeMiniGame\(s\)/, 'the abort disposes the element (Finalize @0x67db4)');
-  assert.match(abortFn[1], /rop2Mini = null/, 'the abort clears the host element');
-  assert.match(abortFn[1], /d\.rop2MiniOutcome = 'aborted'/, 'the abort publishes a verdict-free outcome (never success/failure/error)');
-  assert.equal(abortFn[1].includes('minigameResolve'), false, 'the abort never resolves (no SUC/FAIL write, no origin re-entry)');
+  assert.match(abortFn, /disposeMiniGame\(mini\.state\)/, 'the abort disposes the element (Finalize @0x67db4)');
+  assert.match(abortFn, /clearRop2MiniActive\(c\)/, 'the abort clears the host element');
+  assert.match(abortFn, /d\.rop2MiniOutcome = 'aborted'/, 'the abort publishes a verdict-free outcome (never success/failure/error)');
+  assert.equal(abortFn.includes('minigameResolve'), false, 'the abort never resolves (no SUC/FAIL write, no origin re-entry)');
 });
 
 test('S02-01: OptMenu_setValue @0x46788 speed cadence charges real sliceMs to chapter/playtime clocks', () => {
   // OptMenu_setValue @0x46788, MyTimer_setFrameRate @0x68aec (1000/fps: 142, 100, 76, 62, 52 ms).
   // GameFrame_getCurRemainTime @0x43058 computes remaining time based on real elapsed time.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  const sliceFn = appSrc.slice(appSrc.indexOf('function rop2GameSlice'));
-  const sliceBody = sliceFn.slice(0, sliceFn.indexOf('function syncRoP2SurfaceTransitions'));
-  assert.ok(sliceBody.includes('const sliceMs = Number.isFinite(frameElapsedMs) && frameElapsedMs > 0'),
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.ok(frameLoop.includes('const sliceMs = Number.isFinite(frameElapsedMs) && frameElapsedMs > 0'),
     'host rop2GameSlice charges the real admitted-frame interval (S18-02/S18-05)');
-  assert.ok(sliceBody.includes("rop2VmFn('tick').call(rop2.session, sliceMs,"),
+  assert.ok(frameLoop.includes("c.rop2VmFn('tick').call(session, clocks.sliceMs,"),
     'host rop2GameSlice passes actual sliceMs (plus the second clock sample) to session tick');
-  assert.match(appSrc, /rop2Session\.minigameAdvanceClock\(sliceMs, null, \{ prePollMs: 0, deferPoll: true \}\);/,
+  assert.match(frameLoop, /\.minigameAdvanceClock\(sliceMs, null, \{ prePollMs: 0, deferPoll: true \}\);/,
     'minigame Process accrues actual sliceMs while Render owns the two clock reads');
 
   const s = freshRoP2();
@@ -3558,9 +3626,9 @@ test('S02-01: terminal cadence separates native animation frame from actual wall
   // MyTimer_setFrameRate 0x68aec..0x68afc sets 1000/FPS (142, 100, 76, 62, 52 ms).
   // Each native GameFrame_drawGameOver @0x437c8 / EventMgr_drawStaff @0x3b874 advances exactly 1 animation frame
   // per timer tick, while chapter/playtime clocks accrue the real wall-time delta.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /rop2Host\.gameover\.stepFrame\(sliceMs, \(rop2\.session\?\.gameFrameCount \| 0\) & 1\);/);
-  assert.match(appSrc, /rop2Host\.credits\.stepFrame\(sliceMs\);/);
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.match(frameLoop, /c\.state\.session\.host\.gameover\.stepFrame\(frame\.sliceMs, \(c\.rop2\.session\?\.gameFrameCount \| 0\) & 1\);/);
+  assert.match(frameLoop, /c\.state\.session\.host\.credits\.stepFrame\(frame\.sliceMs\);/);
 
   const SPEEDS = [142, 100, 76, 62, 52];
   const EXPECTED_MS = [1420, 1000, 760, 620, 520];
@@ -3681,12 +3749,12 @@ test('S13-03: minigame deadline frame count scales with getRoP2FrameSliceMs (MC_
   // At 13 fps (76 ms): ceil(24001 / 76) = 316 frames (24016 ms).
   // At 16 fps (62 ms): ceil(24001 / 62) = 388 frames (24056 ms).
   // At 19 fps (52 ms): ceil(24001 / 52) = 462 frames (24024 ms).
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.ok(appSrc.includes('function rop2GameSlice(frameElapsedMs = getRoP2FrameSliceMs())'),
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.ok(frameLoop.includes('function runRop2GameSlice(c, frameElapsedMs = getRoP2FrameSliceMs())'),
     'rop2GameSlice reads the live getRoP2FrameSliceMs period');
-  assert.ok(appSrc.includes('rop2Mini.clockMs += sliceMs;'),
+  assert.ok(frameLoop.includes('mini.clockMs += sliceMs;'),
     'rop2Mini.clockMs advances by the live getRoP2FrameSliceMs period');
-  assert.match(appSrc, /rop2Session\.minigameAdvanceClock\(sliceMs/,
+  assert.match(frameLoop, /\.minigameAdvanceClock\(sliceMs/,
     'minigameAdvanceClock advances by the live getRoP2FrameSliceMs period');
 
   const CADENCE_TESTS = [
@@ -3717,14 +3785,15 @@ test('S13-06: minigame popup pauses chapter timer and freezes result dwell until
   // GameFrame_TimerPause @0x43100-0x4311c banks now-start before setting the paused result.
   // Dwell frames during result do NOT accrue chapter time (freezes at banked time).
   // Only a subsequent ShowNotify (GameFrame_ShowNotify @0x4314c) unpauses the timer to accrue time.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /onPopup: pauseChapter/,
+  const minigames = ROP2_HOST_SRC.minigames;
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  assert.match(minigames, /onPopup: \(\) => pauseRop2MiniChapter\(c, input\)/,
     'SetPop invokes the host chapter pause at the family transition');
-  assert.match(appSrc, /const pauseChapter = [\s\S]{0,1600}accrueChapterTime'\)\.call\(rop2\.session,\s*unchargedMs\);[\s\S]{0,200}pauseGameTimer'\)\.call\(rop2\.session, true\)/,
+  assert.match(minigames, /function pauseRop2MiniChapter\(c, input\)[\s\S]{0,1600}accrueChapterTime'\)\.call\(c\.rop2\.session,\s*unchargedMs\);[\s\S]{0,200}pauseGameTimer'\)\.call\(c\.rop2\.session, true\)/,
     'the shared popup/exit pause banks through the actual transition before pausing');
-  assert.match(appSrc, /ORIGINAL-BUG P2-S13-06[\s\S]{0,180}pauseGameTimer'\)\.call\(rop2\.session,\s*false\)/,
+  assert.match(frameLoop, /ORIGINAL-BUG P2-S13-06[\s\S]{0,900}pauseGameTimer'\)\.call\(c\.rop2\.session,\s*false\)/,
     'rop2OnAppShow unpauses the chapter timer when rop2Mini is active');
-  assert.match(appSrc, /ORIGINAL-BUG P2-S13-06[\s\S]{0,180}accrueChapterTime'\)\.call\(rop2\.session,\s*sliceMs\)/,
+  assert.match(frameLoop, /function accrueRop2MiniDwellClocks\(c, sliceMs\)[\s\S]{0,240}accrueChapterTime'\)\.call\(c\.rop2\.session, sliceMs\)/,
     'rop2GameSlice accrues chapter time behind minigame popups');
 
   // Helper to solve slot-7 tile puzzle through actual host mount/pump/slice/lifecycle bodies
@@ -3783,7 +3852,7 @@ test('S13-06: minigame popup pauses chapter timer and freezes result dwell until
   s1.pendingRequest = { type: 'minigame', slot: 7 };
   s1.wait = 'minigame';
 
-  const h1 = createRealRoP2HostContext({ src: appSrc, session: s1 });
+  const h1 = createRealRoP2HostContext({ session: s1 });
   await h1.mount();
   assert.equal(s1.game.timer2.paused, true, 'mount pauses chapter timer (MiniGame_LoadMiniGame @0x67cf4)');
 
@@ -3826,7 +3895,7 @@ test('S13-06: minigame popup pauses chapter timer and freezes result dwell until
   s2.pendingRequest = { type: 'minigame', slot: 7 };
   s2.wait = 'minigame';
 
-  const h2 = createRealRoP2HostContext({ src: appSrc, session: s2 });
+  const h2 = createRealRoP2HostContext({ session: s2 });
   await h2.mount();
   assert.equal(s2.game.timer2.paused, true);
 
@@ -3869,7 +3938,7 @@ test('S13-06: minigame popup pauses chapter timer and freezes result dwell until
     runOp(s, 28, [3]);
     s.pendingRequest = { type: 'minigame', slot: 7 };
     s.wait = 'minigame';
-    const h = createRealRoP2HostContext({ src: appSrc, session: s });
+    const h = createRealRoP2HostContext({ session: s });
     await h.mount();
     await solveSlot7(h, { finalDropGap: gap });
     assert.equal(s.game.timer2.elapsedMs, expected, `final-drop gap ${gap} ms banks native ${expected} ms`);
@@ -3878,13 +3947,16 @@ test('S13-06: minigame popup pauses chapter timer and freezes result dwell until
   // Demonstrate failure on the broken actual-pump path: replacing the REAL
   // admitted interval with the nominal 50 ms slice banks 4350 instead of the
   // native 4400 (GameFrame_TimerPause @0x43100 banks now-start).
-  const mutantSrc = appSrc.replace('rop2Mini.lastSliceMs = sliceMs;', 'rop2Mini.lastSliceMs = getRoP2FrameSliceMs();');
-  assert.notEqual(mutantSrc, appSrc, 'interval mutant applied');
   const sMut = freshRoP2();
   runOp(sMut, 28, [3]);
   sMut.pendingRequest = { type: 'minigame', slot: 7 };
   sMut.wait = 'minigame';
-  const hMut = createRealRoP2HostContext({ src: mutantSrc, session: sMut });
+  const hMut = createRealRoP2HostContext({ session: sMut });
+  const origMiniStep = hMut.c.rop2MiniStep;
+  hMut.c.rop2MiniStep = (input) => {
+    if (hMut.c.state.mini.active) hMut.c.state.mini.active.lastSliceMs = getRoP2FrameSliceMs();
+    return origMiniStep(input);
+  };
   await hMut.mount();
   await solveSlot7(hMut, { finalDropGap: 100 });
   assert.equal(sMut.game.timer2.elapsedMs, 4350, 'mutant masking pump carry banks 4350 instead of native 4400');
@@ -3900,17 +3972,18 @@ test('S13-V01: returning to a minigame forces 20 fps (50ms) frame slice on resum
   // touches _mTimer: MyTimer_setFrameRateDefault @0x68b2c has a single caller in the entire ELF,
   // GameFrame_SetElementFunc+0x10 @0x43304, so the inherited 50 ms persists across LoadFrame(4)
   // and any origin-room entry event until GameFrame_SetElementFunc installs GameFrame idle.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /ORIGINAL-BUG P2-S13-V01[\s\S]{0,180}setRoP2FrameSliceMs\(50\)/,
+  const frameLoop = ROP2_HOST_SRC.frameLoop;
+  const minigames = ROP2_HOST_SRC.minigames;
+  assert.match(frameLoop, /P2-S13-V01[\s\S]{0,900}setRoP2FrameSliceMs\(50\)/,
     'rop2OnAppShow forces 20 fps (50ms) frame slice when rop2Mini is active');
-  const resolveBody = appSrc.match(/async function resolveRoP2Minigame\(s\) \{([\s\S]*?)\n    \}\n/);
-  const abortBody = appSrc.match(/function abortRoP2Minigame\(via\) \{([\s\S]*?)\n    \}\n/);
-  assert.ok(resolveBody && abortBody, 'resolveRoP2Minigame and abortRoP2Minigame exist in src/app.js');
-  assert.doesNotMatch(resolveBody[1], /restoreRoP2DefaultFrameSliceMs|installRoP2DefaultFrameRate/,
+  const resolveBody = readHostFunction(minigames, 'resolveRop2Minigame');
+  const abortBody = readHostFunction(minigames, 'abortRop2Minigame');
+  assert.ok(resolveBody && abortBody, 'resolveRop2Minigame and abortRop2Minigame exist in the minigame lane');
+  assert.doesNotMatch(resolveBody, /restoreRoP2DefaultFrameSliceMs|installRoP2DefaultFrameRate/,
     'resolveRoP2Minigame (MiniGame_ExitMiniGame @0x67ee8) never restores saved cadence before LoadFrame(4)');
-  assert.doesNotMatch(abortBody[1], /restoreRoP2DefaultFrameSliceMs|installRoP2DefaultFrameRate/,
+  assert.doesNotMatch(abortBody, /restoreRoP2DefaultFrameSliceMs|installRoP2DefaultFrameRate/,
     'abortRoP2Minigame (MiniGame_Finalize @0x67db4) never restores saved cadence');
-  assert.match(appSrc, /\(minigameExitLoaderAtHead\s*&&\s*returnedToIdle\)\s*\|\|\s*\(eventMgrBusyAtHead\s*&&\s*returnedToIdle\)[\s\S]{0,400}installRoP2DefaultFrameRate\(\)/,
+  assert.match(frameLoop, /\(head\.minigameExitLoaderAtHead\s*&&\s*returnedToIdle\)\s*\|\|\s*\(head\.eventMgrBusyAtHead\s*&&\s*returnedToIdle\)[\s\S]{0,400}installRoP2DefaultFrameRate\(\)/,
     'GameFrame_SetElementFunc return to idle restores default frame rate (0x43304)');
 
   // Verify cadence behavior and ownership boundary through the real host functions:
@@ -3925,22 +3998,7 @@ test('S13-V01: returning to a minigame forces 20 fps (50ms) frame slice on resum
     const session = freshRoP2();
     session.pendingRequest = { type: 'minigame', slot: 2 };
     session.wait = 'minigame';
-    return createRealRoP2HostContext({
-      src: appSrc,
-      session,
-      extraFunctions: ['resolveRoP2Minigame', 'abortRoP2Minigame'],
-      extraScope: {
-        disposeMiniGame,
-        getSwitchEvent,
-        ROP2_MG_SUC_SWITCH: SUC_SWITCH,
-        ROP2_MG_FAIL_SWITCH: FAIL_SWITCH,
-        rop2Status: () => {},
-        getRoP2FrameSliceMs,
-        setRoP2FrameSliceMs,
-        installRoP2DefaultFrameRate,
-        restoreRoP2DefaultFrameSliceMs,
-      },
-    });
+    return createRealRoP2HostContext({ session });
   };
 
   // App resume during minigame forces 50ms active period over a previously installed 100ms rate:
@@ -3956,14 +4014,14 @@ test('S13-V01: returning to a minigame forces 20 fps (50ms) frame slice on resum
   assert.equal(getDefaultRoP2FrameSliceMs(), 100, 'saved default remains 100ms');
 
   // Timer expires during minigame (via='timerExpiry'): abort disposes element without restoring frame rate:
-  assert.equal(hAbort.sandbox.abortRoP2Minigame('timerExpiry'), true);
+  assert.equal(hAbort.c.abortRop2Minigame('timerExpiry'), true);
   assert.equal(getRoP2FrameSliceMs(), 50, 'timerExpiry abort leaves 50ms active period for EventMgr dialogue');
   assert.equal(getDefaultRoP2FrameSliceMs(), 100, 'saved default remains 100ms');
 
   // Normal exit (resolveRoP2Minigame -> LoadFrame(4)) also preserves inherited 50ms until GameFrame idle:
   const hResolve = mkHost();
   await hResolve.mount();
-  await hResolve.sandbox.resolveRoP2Minigame(hResolve.getMini().state);
+  await hResolve.c.resolveRop2Minigame(hResolve.getMini().state);
   assert.equal(hResolve.session.wait, 'loader');
   assert.equal(getRoP2FrameSliceMs(), 50, 'MiniGame_ExitMiniGame @0x67ee8 leaves 50ms active period across LoadFrame(4) and entry event');
   assert.equal(getDefaultRoP2FrameSliceMs(), 100, 'saved default remains 100ms');
@@ -3985,9 +4043,8 @@ test('P2-S06-18: every pack-2 app resume forces 20 fps (50 ms), not only a minig
   // MyTimer_setFrameRateMenu @0x68b4c: mov r0,#0x14 (20 fps) -> 50 ms. The
   // call is unconditional — MiniGame_SetElementFunc is not consulted — so a
   // plain room/title resume overwrites the Options row-3 speed too.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
   const session = freshRoP2();
-  const h = createRealRoP2HostContext({ src: appSrc, session });
+  const h = createRealRoP2HostContext({ session });
   // The player selected row-3 10 fps (100 ms) before backgrounding.
   applyRoP2FrameRateIntent({ type: 'frameRate', row: 3, fps: 10, periodMs: 100 });
   h.sandbox.setRoP2FrameSliceMs(100); // sandbox mirror of the active cadence
@@ -4010,8 +4067,8 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
   // MiniGame_SetPop @0x65bbc: 0x65bf8 calls GameFrame_TimerPause(1) on transition to non-PLAY.
   // MiniGame_ExitMiniGame @0x67ee8: 0x67f28 calls GameFrame_TimerPause(1) before loading origin room.
   // GameFrame_TimerPause @0x430c0..0x4311c adds currentTime - start to accumulated elapsed time.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /MiniGame_SetPop @0x65bbc[\s\S]{0,1200}accrueChapterTime[\s\S]{0,400}pauseGameTimer/,
+  const minigames = ROP2_HOST_SRC.minigames;
+  assert.match(minigames, /MiniGame_SetPop @0x65bbc[\s\S]{0,2500}accrueChapterTime[\s\S]{0,400}pauseGameTimer/,
     'rop2MiniStep banks elapsed chapter time and pauses timer on minigame transition out of PLAY');
 
   // Verify host rop2MiniStep execution with Puzzle cancellation (CLR):
@@ -4021,19 +4078,30 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
   assert.equal(s.game.timer2.limitMs, 180000);
   assert.equal(s.game.timer2.elapsedMs, 0);
 
-  // Set up host step context using real rop2MiniStep extracted from app.js:
-  const match = appSrc.match(/function rop2MiniStep\(input\) \{([\s\S]*?)\n    \}\n/);
-  assert.ok(match, 'rop2MiniStep extracted');
-  const rop2 = { session: s };
-  const rop2VmFn = (name) => s[name];
-  const rop2Host = { audio: { handle: () => {} } };
-  const publishRoP2MiniState = () => {};
   let resolvedOutcome = null;
-  const resolveRoP2Minigame = (st) => {
-    resolvedOutcome = st.success ? 'success' : 'failure';
-    s.pauseGameTimer(true);
-    ref.val = null;
+  const makeMiniStepContext = (session, mini) => {
+    const c = {
+      patchPolicy: null,
+      canvas: { dataset: {}, width: 240, height: 400 },
+      rop2: { session },
+      rop2VmFn: (name) => session[name],
+      rop2PublishWaitState: () => {},
+      rop2Status: () => {},
+      state: createRop2HostState({ patchPolicy: null }),
+    };
+    c.state.session.host = { audio: { handle: () => {} } };
+    c.state.session.sessionObj = {
+      minigameResolve: ({ outcome }) => {
+        resolvedOutcome = outcome;
+        session.pauseGameTimer(true);
+      },
+    };
+    c.state.mini.active = mini;
+    return c;
   };
+  // A tick here is the Render half of the real host's split Process/paint path.
+  const runHostStep = (c, input) => rop2MiniStep(c, input.type === 'tick' ? { ...input, draw() {} } : input);
+
   const rop2Mini = {
     slot: 7,
     state: stepMiniGame(createMiniGame(7, { nowMs: 0 }), { type: 'key', key: KEY.OK, nowMs: 100 }).state,
@@ -4041,21 +4109,7 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
   };
   assert.equal(rop2Mini.state.popup, 'play');
   s.pauseGameTimer(false); // resumed in PLAY
-
-  const stepFn = new Function(
-    'input', 'stepMiniGame', 'getRoP2FrameSliceMs', 'rop2VmFn', 'rop2', 'rop2Host',
-    'publishRoP2MiniState', 'resolveRoP2Minigame', 'rop2MiniRef', 'ROP2_MG_POPUP',
-    `let rop2Mini = rop2MiniRef.val;
-     ${match[0]}
-     // A tick here is the Render half of the real host's split Process/paint path.
-     rop2MiniStep(input.type === 'tick' ? { ...input, draw() {} } : input);
-     rop2MiniRef.val = rop2Mini;`
-  );
-  const ref = { val: rop2Mini };
-  const runHostStep = (input) => stepFn(
-    input, stepMiniGame, getRoP2FrameSliceMs, rop2VmFn, rop2, rop2Host,
-    publishRoP2MiniState, resolveRoP2Minigame, ref, ROP2_MG_POPUP
-  );
+  const c1 = makeMiniStepContext(s, rop2Mini);
 
   // Run 7 in-play frames (150ms to 450ms): each running frame advances chapter clock by 50ms
   for (let t = 150; t <= 450; t += 50) {
@@ -4065,7 +4119,7 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
 
   // Frame 8 at 500ms: player cancels with CLR.
   // The final 50ms interval must be banked before exit!
-  runHostStep({ type: 'key', key: KEY.CLR, nowMs: 500 });
+  runHostStep(c1, { type: 'key', key: KEY.CLR, nowMs: 500 });
   assert.equal(resolvedOutcome, 'failure');
   assert.equal(s.game.timer2.elapsedMs, 400, 'the final 50ms interval was banked on cancellation (180000 - 400 = 179600 remain)');
   assert.equal(s.game.timer2.limitMs - s.game.timer2.elapsedMs, 179600);
@@ -4082,11 +4136,8 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
     state: stepMiniGame(createMiniGame(6, { rng: () => 10, nowMs: 0 }), { type: 'key', key: KEY.OK, nowMs: 100 }).state,
     clockMs: 100,
   };
-  const refB = { val: rop2MiniB };
-  const runHostStepB = (input) => stepFn(
-    input, stepMiniGame, getRoP2FrameSliceMs, (name) => s2[name], { session: s2 }, rop2Host,
-    publishRoP2MiniState, resolveRoP2Minigame, refB, ROP2_MG_POPUP
-  );
+  const c2 = makeMiniStepContext(s2, rop2MiniB);
+  const runHostStepB = (input) => runHostStep(c2, input);
   for (let t = 150; t <= 9100; t += 50) s2.accrueChapterTime(50);
   assert.equal(s2.game.timer2.elapsedMs, 9000);
   runHostStepB({ type: 'tick', nowMs: 9150, frames: 1 });
@@ -4120,11 +4171,8 @@ test('S14-07: minigame final interval is banked onto chapter timer on result or 
     state: stepMiniGame(createMiniGame(6, { rng: () => 10, nowMs: 0 }), { type: 'key', key: KEY.OK, nowMs: 100 }).state,
     clockMs: 100,
   };
-  const refC = { val: rop2MiniC };
-  const runHostStepC = (input) => stepFn(
-    input, stepMiniGame, getRoP2FrameSliceMs, (name) => s3[name], { session: s3 }, rop2Host,
-    publishRoP2MiniState, resolveRoP2Minigame, refC, ROP2_MG_POPUP
-  );
+  const c3 = makeMiniStepContext(s3, rop2MiniC);
+  const runHostStepC = (input) => runHostStep(c3, input);
   for (let t = 150; t <= 9100; t += 50) s3.accrueChapterTime(50);
   runHostStepC({ type: 'tick', nowMs: 9150, frames: 1 });
   assert.equal(s3.game.timer2.elapsedMs, 9050);
@@ -4607,16 +4655,16 @@ test('banner paint: pixel lane runs the exact 565 leaves without throwing', () =
 /* ------------------------------------------------------- the host pump arm */
 
 test('banner pump: the title wait repaints every slice like a screenFx wait', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  const start = app.indexOf('function syncRoP2SurfaceTransitions()');
+  const frameLoop = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const start = frameLoop.indexOf('function syncRop2SurfaceTransitions(c)');
   assert.ok(start > 0, 'the pack-2 transition pump exists');
-  const body = app.slice(start, app.indexOf('function rop2PaintFrame()', start));
+  const body = frameLoop.slice(start, frameLoop.indexOf('function classifyRop2Transition(', start));
   assert.ok(body.length > 0);
   assert.match(body, /if \(snap\.wait === 'screenFx' \|\| snap\.wait === 'title'\) \{/,
     'same-wait title frames repaint every slice (drawTitle steps per RENDERED frame @0x44060)');
   assert.match(
-    app,
-    /(?:\(advanced \|\| situMoved \|\| timerPolled\) && animSnap\.wait !== 'screenFx' && animSnap\.wait !== 'title'\)|function finishIdleSliceRepaint\(ctx\)[\s\S]*?if \(snapObj\.wait === 'screenFx' \|\| snapObj\.wait === 'title' \|\| idleQueued\) return;[\s\S]*?needActionRepaint = \(isAdvanced \|\| isSituMoved \|\| isTimerPolled(?:\s*\|\|\s*isDelivered)?\)[\s\S]*?finishIdleSliceRepaint\(\{[\s\S]*?isAdvanced:\s*advanced,[\s\S]*?isSituMoved:\s*situMoved,[\s\S]*?isTimerPolled:\s*timerPolled,[\s\S]*?snapObj:\s*animSnap)/,
+    frameLoop,
+    /function finishRop2IdleSliceRepaint\(c, ctx\)[\s\S]*?if \(snapObj\.wait === 'screenFx' \|\| snapObj\.wait === 'title' \|\| idleQueued\) return;[\s\S]*?const needActionRepaint = \(isAdvanced \|\| isSituMoved \|\| isTimerPolled \|\| isDelivered\) && !prevYield;[\s\S]*?finishRop2IdleSliceRepaint\(c, \{[\s\S]*?isAdvanced: frameProcess\.advanced,[\s\S]*?isSituMoved: frameProcess\.situMoved,[\s\S]*?isTimerPolled: timerPolled,[\s\S]*?snapObj: animSnap/,
     'the cell-move arm skips title (the transition arm already repaints — no duplicate)',
   );
 });

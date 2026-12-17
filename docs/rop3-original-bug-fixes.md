@@ -1,4 +1,7 @@
 # ROP3 승인된 원본 동작 개선 (Pack 3 Patch Policy & 105-Candidate Disposition)
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
 
 검은방 3(`Pack 3`)에서 **선언적 패치 정책(`src/packs/rop3/core/patches/policy.js`)** 하에 원본 ARM32 APK(`roomofprey3_64bit_v6.apk` / `assets/guest/libroomofprey3.arm32`)와 다르게 처리하는 승인된 동작 개선(`ROP3-B01`..`ROP3-B32`, `D1`)과, 클린룸 감사에서 수집된 105개 `ORIGINAL-BUG` 후보 전체의 행동-전용(behavioral-only) 분류 판정(2026-11-25 76건 + 2026-11-26 3차 2건 + 2026-11-28 4차 27건)을 기록한다.
 

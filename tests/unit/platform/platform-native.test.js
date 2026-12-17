@@ -8,10 +8,10 @@ import { extractEntry as extractRop5Entry, readCentralDirectory as readRop5Cd } 
 import { runWorkStealingPool } from '../../../scripts/rop6-solve.mjs';
 import { safeReturnTo } from '../../../server/lib/http-redirect.js';
 import { createLocalSaveService } from '../../../server/local-save-service.js';
-import { ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/core/boot.js';
+import { ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
 import { DIALOGUE_WIDTH as W2, layoutRoP2Text, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
 import { DIALOGUE_WIDTH as W3, layoutRoP3Text, tokenizeRoP3 } from '../../../src/packs/rop3/render/text.js';
-import { createRoP5Boot, createRoP5PlayLoop, rop5HudFormGeometry, rop5RouterForms } from '../../../src/packs/rop5/core/boot.js';
+import { createRoP5Boot, createRoP5PlayLoop, rop5HudFormGeometry, rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
 import { createRoP5EmptyPayload, ROP5_SAVE_NS, ROP5_SAVE_SIZES, rop5ListSavedChapters, writeRoP5Agree, writeRoP5Dg, writeRoP5SfA } from '../../../src/packs/rop5/core/save.js';
 import { createRoP5GameSwitch } from '../../../src/packs/rop5/core/vm.js';
 import { placeRoP5ChoiceRows, ROP5_SELECT_THREE, ROP5_SELECT_TWO } from '../../../src/packs/rop5/ui/dialogue.js';
@@ -1082,11 +1082,8 @@ test('check_py_resources.py rejects unmanaged open/Path.open/ZipFile/Image.open/
 const ROOT = resolve(__TESTS_DIR, '..');
 
 const EXPECTED_WAVE_A = [
-  'src/platform/contracts/ports.js',
   'src/platform/contracts/pack-plugin.js',
-  'src/platform/contracts/save-keys.js',
   'src/platform/primitives/errors.js',
-  'src/platform/primitives/logger.js',
   'src/platform/primitives/base64.js',
   'src/platform/primitives/bitbank.js',
   'src/platform/primitives/frame-clock.js',
@@ -1100,19 +1097,15 @@ const EXPECTED_WAVE_A = [
   'src/platform/primitives/cfl-script.js',
   'src/platform/primitives/cp949.js',
   'src/platform/primitives/hnf-font.js',
-  'src/platform/shell/boot.js',
-  'src/platform/shell/lifecycle.js',
   'src/platform/shell/surface-contract.js',
   'src/platform/shell/dialogue-pager.js',
   'src/platform/shell/host-shell.js',
-  'src/platform/shell/host-audio.js',
-  'src/platform/adapters/browser-host.js',
-  'src/platform/adapters/clock-raf.js',
-  'src/platform/adapters/dom-input.js',
-  'src/platform/adapters/canvas2d-render.js',
+  'src/runtime/ports.js',
+  'src/runtime/shell.js',
+  'src/runtime/lifecycle.js',
+  'src/runtime/browser-ports.js',
+  'src/runtime/runtime.js',
   'src/platform/adapters/storage-local.js',
-  'src/platform/adapters/web-audio.js',
-  'src/platform/adapters/diagnostic-dom.js',
   'src/platform/adapters/ftt-asset-loader.js',
 ];
 
@@ -1148,7 +1141,7 @@ const EXPECTED_WAVE_C = [
 
 const ALL_EXPECTED = [...EXPECTED_WAVE_A, ...EXPECTED_WAVE_B, ...EXPECTED_WAVE_C];
 
-test('tsconfig.check.json covers all 56 Wave A-C modules with // @ts-check', () => {
+test(`tsconfig.check.json covers all ${ALL_EXPECTED.length} Wave A-C modules with // @ts-check`, () => {
   const cfgPath = join(ROOT, 'tsconfig.check.json');
   assert.ok(existsSync(cfgPath), 'tsconfig.check.json must exist at repo root');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
@@ -1505,7 +1498,7 @@ test('[p4-pack5] storage adapter falls back to in-memory + player notice when ID
 });
 
 test('[p4-pack5] source audit: all 4 boot.js stubs removed and native voice-stub preserved', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/core/boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/boot.js'), 'utf8');
   const hudSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/hud.js'), 'utf8');
   const dlgSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/dialogue.js'), 'utf8');
   const routerSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/ui/router.js'), 'utf8');
@@ -1583,19 +1576,19 @@ test('[p4-pack5] closed stubs runtime: op252 tutorial bits, Form-1 HUD, anchored
     router.press(cx, cy);
     return router.release(cx, cy);
   };
-  for (const [panel, screen] of [
-    ['ExtraBtn', 'extra'],
-    ['ShopBtn', 'shop'],
-    ['InvitationBtn', 'invitation'],
-    ['FriendBtn', 'friend'],
+  for (const [panel, screen, closePanel] of [
+    ['ExtraBtn', 'extra', 'ExtraCancel'],
+    ['ShopBtn', 'shop', 'CancelBtn'],
+    ['InvitationBtn', 'invitation', 'CancelBtn'],
+    ['FriendBtn', 'friend', 'CancelBtn'],
   ]) {
     const row = router.rowsOf('route').find((r) => r.panel === panel);
     assert.ok(row, `route row ${panel} present`);
     tapRect(row.rect);
     assert.deepEqual(router.stackOf().map((f) => f.screen), [screen], `${panel} opens ${screen}`);
-    const cancel = router.rowsOf(screen).find((r) => r.panel === 'CancelBtn');
+    const cancel = router.rowsOf(screen).find((r) => r.panel === closePanel);
     tapRect(cancel.rect);
-    assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], `${screen} CancelBtn returns to route`);
+    assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], `${screen} ${closePanel} returns to route`);
   }
 
   // Boasting form (selector 7, form 67) opens and returns cleanly to route on CancelBtn
@@ -1680,7 +1673,7 @@ test('[p4-pack5] Thumb-2 cflScript/GameSwitch/anchor VM sub-oracle (--probe) pas
  *  via .analysis/rop2|3/assets/manifest.json, frozen ending routes under
  *  tests/fixtures/rop2|3-routes/ending-N.json, and the committed renderers
  *  src/packs/rop2/render/text.js + src/packs/rop3/render/text.js (+ the pack-2 host paging
- *  API in src/packs/rop2/core/boot.js). No browser, no sweep, no src/ edits.
+ *  API in src/packs/rop2/host/boot.js). No browser, no sweep, no src/ edits.
  *
  *  WHAT THE BYTE COMPARISON PROVES (honest scope): each served string is
  *  compared against a fresh walk of the RAW record bytes under the documented

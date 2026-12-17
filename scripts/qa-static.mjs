@@ -26,7 +26,7 @@
 //     Door entries validate only their resourceIndex range (object art
 //     pairing is UNPROVEN by design, artProven stays false).
 //
-// CLI: node scripts/qa-static.mjs [--out DIR] [--changed] [--pack N] [--complexity-strict] [--complexity-baseline FILE] [--update-complexity-baseline]
+// CLI: node scripts/qa-static.mjs [--out DIR] [--changed] [--pack N] [--complexity-strict] [--complexity-baseline FILE] [--update-complexity-baseline] [--arch-baseline FILE] [--update-arch-baseline]
 // Exit: 0 pass | 1 findings fail | 2 blocked (eslint/globals missing).
 // Temp data always under .analysis/ (default .analysis/qa-static/latest).
 import { execFileSync } from 'node:child_process';
@@ -38,6 +38,14 @@ import { join, dirname, resolve, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import { STRICT_BUG_RULES } from '../eslint.config.mjs';
+import {
+  ARCH_BASELINE_SCHEMA,
+  analyzeArchitecture,
+  buildArchBaseline,
+  evaluateArchRatchet,
+  isValidArchBaseline,
+  runArchCanary,
+} from './lib/qa-static-arch.mjs';
 import {
   analyzeComplexityAst,
   buildComplexityBaseline,
@@ -51,6 +59,7 @@ const GATE_RULES = new Set(Object.keys(STRICT_BUG_RULES));
 const GATE_ROOTS = ['src', 'server', 'scripts', 'tests'];
 const COMPLEXITY_ROOTS = ['src/', 'server/', 'scripts/'];
 const DEFAULT_COMPLEXITY_BASELINE = join(ROOT, 'scripts', 'complexity-baseline.json');
+const DEFAULT_ARCH_BASELINE = join(ROOT, 'scripts', 'arch-baseline.json');
 const SKIP_DIRS = new Set([
   'node_modules', '.git', '__pycache__', '.serena', 'dist', '.analysis',
   'scratch', 'public', '.venv-audit', '.cache', 'reference',
@@ -61,6 +70,38 @@ const EXTRACT_HELP = 'Recovered assets are intentionally excluded from git (.git
   + 'see scripts/extract_assets.py and docs/PORTING_PLAN.md), then re-run node scripts/qa-static.mjs. '
   + 'This failure is explicit, never a green skip.';
 
+const BOOL_OPTIONS = Object.freeze({
+  '--changed': 'changed',
+  '--complexity-strict': 'complexityStrict',
+  '--update-complexity-baseline': 'updateComplexityBaseline',
+  '--update-arch-baseline': 'updateArchBaseline',
+});
+
+const VALUE_OPTIONS = Object.freeze({
+  '--out': (opts, value) => { opts.out = resolve(ROOT, value); },
+  '--complexity-baseline': (opts, value) => { opts.complexityBaseline = resolve(ROOT, value); },
+  '--arch-baseline': (opts, value) => { opts.archBaseline = resolve(ROOT, value); },
+  '--pack': (opts, value) => {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 6) {
+      console.error('qa-static: --pack needs an integer 1..6');
+      process.exit(2);
+    }
+    opts.pack = n;
+  },
+});
+
+function optionValue(arg, argv, i, flag) {
+  const eq = arg.indexOf('=');
+  if (eq !== -1) return { value: arg.slice(eq + 1), advance: 0 };
+  const value = argv[i + 1];
+  if (!value) {
+    console.error(`qa-static: ${flag} needs a value`);
+    process.exit(2);
+  }
+  return { value, advance: 1 };
+}
+
 function parseArgs(argv) {
   const opts = {
     out: join(ROOT, '.analysis', 'qa-static', 'latest'),
@@ -69,39 +110,28 @@ function parseArgs(argv) {
     complexityStrict: false,
     complexityBaseline: DEFAULT_COMPLEXITY_BASELINE,
     updateComplexityBaseline: false,
+    archBaseline: DEFAULT_ARCH_BASELINE,
+    updateArchBaseline: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === '--out') {
-      const v = argv[i + 1];
-      if (!v) { console.error('qa-static: --out needs a directory'); process.exit(2); }
-      i += 1;
-      opts.out = resolve(ROOT, v);
-    } else if (arg === '--changed') {
-      opts.changed = true;
-    } else if (arg === '--complexity-strict') {
-      opts.complexityStrict = true;
-    } else if (arg === '--update-complexity-baseline') {
-      opts.updateComplexityBaseline = true;
-    } else if (arg === '--complexity-baseline' || arg.startsWith('--complexity-baseline=')) {
-      const raw = arg === '--complexity-baseline' ? argv[++i] : arg.slice('--complexity-baseline='.length);
-      if (!raw) { console.error('qa-static: --complexity-baseline needs a file path'); process.exit(2); }
-      opts.complexityBaseline = resolve(ROOT, raw);
-    } else if (arg === '--pack' || arg.startsWith('--pack=')) {
-      const raw = arg === '--pack' ? argv[++i] : arg.slice('--pack='.length);
-      const n = Number(raw);
-      if (!Number.isInteger(n) || n < 1 || n > 6) {
-        console.error('qa-static: --pack needs an integer 1..6');
-        process.exit(2);
-      }
-      opts.pack = n;
-    } else if (arg === '--help' || arg === '-h') {
-      console.log('qa-static — permanent static maintenance gate\nUsage: node scripts/qa-static.mjs [--out DIR] [--changed] [--pack N] [--complexity-strict] [--complexity-baseline FILE] [--update-complexity-baseline]');
+    if (arg === '--help' || arg === '-h') {
+      console.log('qa-static — permanent static maintenance gate\nUsage: node scripts/qa-static.mjs [--out DIR] [--changed] [--pack N] [--complexity-strict] [--complexity-baseline FILE] [--update-complexity-baseline] [--arch-baseline FILE] [--update-arch-baseline]');
       process.exit(0);
-    } else {
+    }
+    if (Object.hasOwn(BOOL_OPTIONS, arg)) {
+      opts[BOOL_OPTIONS[arg]] = true;
+      continue;
+    }
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    if (!Object.hasOwn(VALUE_OPTIONS, flag)) {
       console.error(`qa-static: unknown argument ${arg}`);
       process.exit(2);
     }
+    const { value, advance } = optionValue(arg, argv, i, flag);
+    VALUE_OPTIONS[flag](opts, value);
+    i += advance;
   }
   return opts;
 }
@@ -667,6 +697,74 @@ function phaseComplexity(complexityByFile, espree, opts, { filtered = false } = 
   };
 }
 
+// ---- architecture ratchet (pack core -> render/ui + src reachability) ----
+function phaseArchitecture(espree, opts) {
+  if (!espree) {
+    phases.architecture = 'blocked';
+    return null;
+  }
+  const canary = runArchCanary(espree);
+  if (!canary.ok) {
+    fail('architecture', 'canary-blind', 'scripts/lib/qa-static-arch.mjs',
+      `architecture negative canary NOT flagged (inversionCaught=${canary.inversionCaught}, unreachableCaught=${canary.unreachableCaught})`);
+  }
+  const startedAt = Date.now();
+  const analysis = analyzeArchitecture({ root: ROOT, espree });
+  const elapsedMs = Date.now() - startedAt;
+  const baselineRel = relative(ROOT, opts.archBaseline).split(sep).join('/');
+  /** @type {any} */
+  let baselineDoc = null;
+  if (opts.updateArchBaseline) {
+    baselineDoc = buildArchBaseline(analysis);
+    writeFileSync(opts.archBaseline, `${JSON.stringify(baselineDoc, null, 2)}\n`, 'utf8');
+  }
+  if (!baselineDoc && existsSync(opts.archBaseline)) {
+    try {
+      baselineDoc = JSON.parse(readFileSync(opts.archBaseline, 'utf8'));
+    } catch (error) {
+      fail('architecture', 'invalid-baseline', baselineRel, `cannot parse architecture baseline: ${error.message}`);
+    }
+  } else if (!baselineDoc) {
+    fail('architecture', 'missing-baseline', baselineRel,
+      'architecture baseline missing; run node scripts/qa-static.mjs --update-arch-baseline');
+  }
+  if (baselineDoc && !isValidArchBaseline(baselineDoc)) {
+    fail('architecture', 'invalid-baseline', baselineRel,
+      `baseline schema must be '${ARCH_BASELINE_SCHEMA}' with layerInversions[] and unreachableSrc[]`);
+    baselineDoc = null;
+  }
+  const ratchet = baselineDoc
+    ? evaluateArchRatchet(analysis, baselineDoc)
+    : {
+      legacyInversions: analysis.layerInversions.length,
+      newInversions: [],
+      legacyUnreachable: analysis.unreachableSrc.length,
+      newUnreachable: [],
+      totalFindings: 0,
+    };
+  for (const inversion of ratchet.newInversions) {
+    fail('architecture', 'layer-inversion', inversion.from,
+      `line ${inversion.line}: pack core imports '${inversion.spec}' -> ${inversion.target} (core must not depend on render/ui)`);
+  }
+  for (const rel of ratchet.newUnreachable) {
+    fail('architecture', 'unreachable', rel,
+      'no static path from the entry-root union (src/entry.js, src/packs/rop6/resources/decode-worker.js, server/, scripts/)');
+  }
+  phases.architecture = findings.some((f) => f.phase === 'architecture') ? 'fail' : 'pass';
+  return {
+    canary,
+    baseline: baselineRel,
+    elapsedMs,
+    ...analysis.summary,
+    legacyInversions: ratchet.legacyInversions,
+    newInversions: ratchet.newInversions.length,
+    legacyUnreachable: ratchet.legacyUnreachable,
+    newUnreachable: ratchet.newUnreachable.length,
+    newInversionDetails: ratchet.newInversions.slice(0, 50),
+    newUnreachableDetails: ratchet.newUnreachable.slice(0, 50),
+  };
+}
+
 // ---- asset graph integrity (alias-aware, extraction-honest) ----
 async function phaseAssets(ctx) {
   if (!ctx) { phases.assets = 'blocked'; return; }
@@ -767,17 +865,24 @@ function phaseRoP2Pack() {
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const startedAt = new Date().toISOString();
-  const files = gateFiles(opts);
   const filtered = opts.changed || opts.pack !== null;
+  if (opts.updateArchBaseline && filtered) {
+    console.error('qa-static: --update-arch-baseline refuses --changed/--pack filtered runs (the graph must be walked in full)');
+    process.exit(2);
+  }
+  const files = gateFiles(opts);
   const rop2Pack = phaseRoP2Pack();
   const [boot, eslintOut] = await Promise.all([phaseBootJson(), phaseEslint(files)]);
   let complexityOut = null;
+  let architectureOut = null;
   if (phases.eslint !== 'blocked') {
     const [linkageOut] = await Promise.all([phaseLinkage(files, { filtered }), phaseAssets(boot)]);
     complexityOut = phaseComplexity(linkageOut.complexityByFile, linkageOut.espree, opts, { filtered });
+    architectureOut = phaseArchitecture(linkageOut.espree, opts);
   } else {
     phases.linkage = 'blocked';
     phases.complexity = 'blocked';
+    phases.architecture = 'blocked';
     await phaseAssets(boot);
   }
   if (!phases['boot-json']) phases['boot-json'] = 'pass';
@@ -794,6 +899,7 @@ async function main() {
     phases,
     rop2Pack,
     complexity: complexityOut,
+    architecture: architectureOut,
     counts: { files: files.length, findings: findings.length, eslintErrors: eslintOut?.errorCount ?? null },
     eslintFiles: eslintOut?.fileSummaries ?? null,
     findings,
@@ -807,6 +913,9 @@ async function main() {
   for (const [phase, state] of Object.entries(phases)) console.log(`  ${phase}: ${state}`);
   if (complexityOut) {
     console.log(`  complexity: ${complexityOut.filesAnalyzed} files, ${complexityOut.functionsAnalyzed} fns, ${complexityOut.exceededCount} legacy-over, ${complexityOut.regressionCount} regressed, ${complexityOut.newViolationCount} new-over, rss ${complexityOut.rssMb} MiB${complexityOut.strict ? ' [strict]' : ''}`);
+  }
+  if (architectureOut) {
+    console.log(`  architecture ratchet: inversions ${architectureOut.legacyInversions} legacy / ${architectureOut.newInversions} new, unreachable ${architectureOut.legacyUnreachable} legacy / ${architectureOut.newUnreachable} new (${architectureOut.elapsedMs} ms)`);
   }
   console.log(`  rop2 pack: ${rop2Pack.staged ? 'staged (public/assets2 complete)' : `missing ${rop2Pack.missing.join(',') || 'public/assets2'}`}`);
   if (rop2Pack.hint) console.log(`  rop2 pack: ${rop2Pack.hint}`);

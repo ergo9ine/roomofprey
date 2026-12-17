@@ -17,7 +17,8 @@ import { rop3BlendTableValue as blendTable, rop3Expand565 } from '../../../src/p
 import { planRoomSprites3 } from '../../../src/packs/rop3/render/room.js';
 import { describeRoP3SelectDraw, paintRoP3SelectPlan, ROP3_PAINT, rop3ClockGate, rop3SelectGeometry } from '../../../src/packs/rop3/render/select.js';
 import { drawRoP3Page, drawRoP3PageAligned, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
-import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits, rop3ClockStripRead } from '../../../src/packs/rop3/render/timerhud.js';
+import { paintRoP3TimerHud, planRoP3TimerHud, ROP3_TIMER_HUD, rop3ClockDigits } from '../../../src/packs/rop3/render/timerhud.js';
+import { rop3ClockStripRead } from '../../../src/packs/rop3/core/clock-strip.js';
 import { describeRoP3TitleDraw, paintRoP3TitlePlan, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
 import { getCell3, getMaxFrame3, parseSpriteRecord3 } from '../../../src/packs/rop3/resources/sprites.js';
 import { applyProfileSave, createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';

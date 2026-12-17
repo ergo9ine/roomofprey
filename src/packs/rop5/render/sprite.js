@@ -292,8 +292,67 @@ const ROP5_PS_BLEND_COMPOSITE = Object.freeze({
   'hard-light': 'hard-light',
   'color-burn': 'color-burn',
   overlay: 'overlay',
+  // Selector 7 in the screen-effect manager (`Negative::Draw` @0x1011ec95,
+  // `AddParamPhotoshopBlend(7, …, 0xffffffff)`) is the Photoshop
+  // `difference` composite; Canvas2D has a native `difference` operation.
+  // This map entry is additive only: `ROP5_PS_BLEND_MODES[7]` stays
+  // `vivid-light` (the unit-pinned link-blend selector name).
+  difference: 'difference',
+  // Canvas2D has no native vivid-light composite; the engine's Photoshop
+  // selector 7 is pinned to hard-light by PG-30/31.
   'vivid-light': 'hard-light',
 });
+
+/** Split an ABGR tint word (`0xAABBGGRR`, `FillSpriteFx @0x1911fe`) into [r,g,b]. */
+export function rop5TintChannels(tintColor) {
+  const c = Number.isFinite(tintColor) ? tintColor >>> 0 : 0;
+  return [c & 0xff, (c >>> 8) & 0xff, (c >>> 16) & 0xff];
+}
+
+/** Multiply one RGB triple by a packed ABGR tint (alpha ignored). Pure. */
+export function rop5TintPixel(r, g, b, tintColor) {
+  const [tr, tg, tb] = rop5TintChannels(tintColor);
+  return [
+    Math.round((r * tr) / 255),
+    Math.round((g * tg) / 255),
+    Math.round((b * tb) / 255),
+  ];
+}
+
+/** Apply the ABGR tint multiply to a pixel buffer in place (RGBA, alpha kept). */
+export function rop5ApplyTintToPixels(data, tintColor) {
+  const [tr, tg, tb] = rop5TintChannels(tintColor);
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    data[i] = Math.round((data[i] * tr) / 255);
+    data[i + 1] = Math.round((data[i + 1] * tg) / 255);
+    data[i + 2] = Math.round((data[i + 2] * tb) / 255);
+  }
+  return data;
+}
+
+/** Photoshop vivid-light channel (blend = source). Exposed for the seam
+ *  painter/tests; Canvas2D has no native vivid-light composite. */
+export function rop5VividLightChannel(base, blend) {
+  const b = Math.max(0, Math.min(1, base));
+  const s = Math.max(0, Math.min(1, blend));
+  if (s <= 0.5) {
+    const denom = 2 * s;
+    return denom <= 0 ? 0 : Math.max(0, Math.min(1, 1 - (1 - b) / denom));
+  }
+  const inv = 2 * (1 - s);
+  return inv <= 0 ? 1 : Math.max(0, Math.min(1, b / inv));
+}
+
+/** Integer-snap a rect and optionally bleed it outward by whole pixels so
+ *  adjacent mosaic tiles/patches overlap instead of leaving a hairline seam. */
+export function rop5PixelBleedRect(rect, bleed = 1) {
+  const x = Math.round(rect?.x ?? 0);
+  const y = Math.round(rect?.y ?? 0);
+  const w = Math.max(0, Math.round(rect?.w ?? 0));
+  const h = Math.max(0, Math.round(rect?.h ?? 0));
+  const b = Math.max(0, Math.floor(bleed));
+  return { x: x - b, y: y - b, w: w + 2 * b, h: h + 2 * b };
+}
 
 /** Fresh FX scalars (ctor `@0x19133d` + `Clear @0x14ee8d` defaults). */
 export function freshRoP5Fx() {
@@ -458,53 +517,6 @@ export function describeRoP5IndexWithActionID(datas, actionId) {
 }
 
 /**
- * Fresh `cGameSprite` animation state (field map from `NextCut @0x192977`).
- * `fxArmed/fxLimit/fxTick` = +0x1c/+0x40/+0x42 secondary timer (mechanics
- * exact, role unknown — it clears sprite FX on expiry).
- */
-export function freshRoP5Anim(dataIdx) {
-  return { dataIdx, cutIdx: 0, tick: 0, countA: 0, prevCut: 0, prevCount: 0, prevTick: 0, endFlag: 0, fxArmed: 0, fxLimit: 0, fxTick: 0 };
-}
-
-/**
- * One animation step (`NextCut @0x192977`, pure on (data, state)).
- * Cut advances iff ++tick > duration (u8); cut list wraps with endFlag=1.
- * @returns {{state, advanced, wrapped, ended}} `ended` mirrors the u8 return
- *   (1 = wrapped or data missing, 0 = same cut).
- */
-export function describeRoP5NextCut(data, st) {
-  if (!data) return { state: st, advanced: false, wrapped: false, ended: true };
-  const s = { ...st };
-  let fxCleared = false;
-  if (s.fxArmed !== 0) { // @0x19298e
-    s.fxTick = (s.fxTick + 1) & 0xffff;
-    const a = s.fxTick >= 0x8000 ? s.fxTick - 0x10000 : s.fxTick;
-    const b = s.fxLimit >= 0x8000 ? s.fxLimit - 0x10000 : s.fxLimit;
-    if (a >= b) { s.fxTick = 0; s.fxLimit = 0; fxCleared = true; }
-  }
-  const cut = data.cuts[s.cutIdx];
-  if (!cut) return { state: s, advanced: false, wrapped: false, ended: true, fxCleared };
-  s.prevCount = s.countA; // @0x1929c4
-  s.countA = (s.countA + 1) & 0xffff;
-  s.prevTick = s.tick; // @0x1929ce
-  s.tick = (s.tick + 1) & 0xffff;
-  const tickS = s.tick >= 0x8000 ? s.tick - 0x10000 : s.tick;
-  if (tickS <= cut.duration) { // @0x1929da: stay
-    return { state: s, advanced: false, wrapped: false, ended: false, fxCleared };
-  }
-  s.prevCut = s.cutIdx; // @0x1929de: advance
-  s.cutIdx = (s.cutIdx + 1) & 0xffff;
-  s.tick = 0;
-  if (((s.cutIdx >= 0x8000 ? s.cutIdx - 0x10000 : s.cutIdx)) < data.cutCount) {
-    return { state: s, advanced: true, wrapped: false, ended: false, fxCleared };
-  }
-  s.cutIdx = 0; // @0x1929f2: wrap
-  s.countA = 0;
-  s.endFlag = 1;
-  return { state: s, advanced: true, wrapped: true, ended: true, fxCleared };
-}
-
-/**
  * Plan one cut draw (`DrawCut @0x192205`, pure).
  * @returns {null} on the engine's early-outs (bad frame, set disabled, no pt),
  *   else `{pushMatrix, fx, frameIdx, origin}` where `origin` already includes
@@ -516,7 +528,7 @@ export function describeRoP5Cut(parsed, pt, cut, opts) {
   if (!cut || cut.frame >= parsed.frames.length) return null; // GetFrameData NULL
   if (o.setEnabled === false) return null; // [set,#0xc] == 0 @0x192220
   if (!pt) return null; // @0x192228
-  const fx = cloneRoP5Fx(fxIn);
+  const fx = applyRoP5DataBlend(fxIn, o.dataUnknown1 ?? 0).fx;
   if ((o.flipArg & 1) !== 0) fx.flags ^= 0x4; // toggle flipX @0x19224e
   const pushMatrix = (fx.flags & ROP5_DRAWCUT_PUSH_MASK) !== 0; // @0x192276
   let notes = [];
@@ -589,15 +601,26 @@ export function describeRoP5Frame(parsed, frameIdx, plan) {
 /**
  * Paint a planned frame. `assets.image(i)` -> drawable | null.
  * Returns the number of part draws executed.
+ *
+ * Multi-part frames under a scaled/rotated destination transform are
+ * composited onto a pooled 1:1 offscreen canvas first and blitted once, so
+ * Canvas2D bilinear sampling cannot bleed transparent tile edges across
+ * internal part boundaries. Single-part frames, identity/mock contexts
+ * (no `getTransform`), and parts that cannot composite onto scratch keep
+ * the direct per-part path.
  */
 export function paintRoP5Frame(ctx, plan, assets) {
-  let n = 0;
-  for (const part of plan.parts) {
-    const drawable = assets.image(part.image);
-    if (!drawable) continue;
-    n += paintRoP5Part(ctx, part, drawable);
+  const parts = Array.isArray(plan?.parts) ? plan.parts : [];
+  const entries = resolveFramePartEntries(parts, assets);
+  const visible = entries.filter(isVisibleFramePart);
+  if (parts.length > 1 && visible.length > 1 && isScaledOrRotatedTransform(ctx)) {
+    const bounds = computeFramePartBounds(visible);
+    if (bounds && visible.every((entry) => canCompositePart(entry.part))) {
+      const painted = paintFrameViaScratch(ctx, visible, bounds);
+      if (painted !== null) return painted;
+    }
   }
-  return n;
+  return paintFrameEntriesDirectly(ctx, entries);
 }
 
 function applyRoP5PartTransforms(ctx, part, fx, { cx, cy, flipX, flipY }) {
@@ -617,6 +640,73 @@ function applyRoP5PartTransforms(ctx, part, fx, { cx, cy, flipX, flipY }) {
   }
 }
 
+const TINT_CANVAS_CACHE = new WeakMap();
+
+function scratchCanvasSource(ctx) {
+  if (typeof OffscreenCanvas !== 'undefined') return OffscreenCanvas;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') return document;
+  const doc = ctx?.canvas?.ownerDocument;
+  return doc && typeof doc.createElement === 'function' ? doc : null;
+}
+
+function createScratchCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  try {
+    const canvas = typeof source === 'function' ? new source(w, h) : source.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
+function scratchCanvas(w, h, ctx) {
+  return createScratchCanvas(w, h, ctx);
+}
+
+let pooledScratchCanvas = null;
+let pooledScratchSource = null;
+
+/** Reusable pooled scratch canvas; a changed factory (e.g. a fresh test
+ *  double) invalidates the pool instead of aliasing the old canvas. */
+function acquireScratchCanvas(w, h, ctx) {
+  const source = scratchCanvasSource(ctx);
+  if (!source) return null;
+  if (pooledScratchCanvas && pooledScratchSource === source) {
+    pooledScratchCanvas.width = w;
+    pooledScratchCanvas.height = h;
+    return pooledScratchCanvas;
+  }
+  pooledScratchCanvas = createScratchCanvas(w, h, ctx);
+  pooledScratchSource = pooledScratchCanvas ? source : null;
+  return pooledScratchCanvas;
+}
+
+function tintDrawable(drawable, w, h, tintColor, ctx) {
+  if (!Number.isFinite(tintColor) || w <= 0 || h <= 0) return drawable;
+  if (typeof drawable !== 'object' || drawable === null) return drawable;
+  const key = `${w}x${h}:${tintColor >>> 0}`;
+  let entry = TINT_CANVAS_CACHE.get(drawable);
+  if (entry?.key === key) return entry.canvas;
+  const canvas = scratchCanvas(w, h, ctx);
+  const c = canvas && typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
+  if (!c) return drawable;
+  c.clearRect(0, 0, w, h);
+  c.drawImage(drawable, 0, 0, w, h);
+  const [r, g, b] = rop5TintChannels(tintColor);
+  c.globalCompositeOperation = 'multiply';
+  c.fillStyle = `rgb(${r},${g},${b})`;
+  c.fillRect(0, 0, w, h);
+  c.globalCompositeOperation = 'destination-in';
+  c.drawImage(drawable, 0, 0, w, h);
+  c.globalCompositeOperation = 'source-over';
+  entry = { key, canvas };
+  TINT_CANVAS_CACHE.set(drawable, entry);
+  return canvas;
+}
+
 function paintRoP5Part(ctx, part, drawable) {
   const fx = part.fx;
   if (fx.alpha <= 0) return 0; // BlitBlendComplex @0x1ae806: alpha 0 skips blit
@@ -632,12 +722,153 @@ function paintRoP5Part(ctx, part, drawable) {
     const flipY = (part.flip & 2) !== 0 || (fx.flags & 0x8) !== 0;
     // Anchor = dst top-left; engine flips, scales (0x100), and rotates (0x04000002)
     // about destination center (rect + size * 0.5 @0x1bdad0..@0x1bdb0e, 0.5 @0x1bdbac).
-    const cx = part.x + part.imgW * 0.5;
-    const cy = part.y + part.imgH * 0.5;
-    applyRoP5PartTransforms(ctx, part, fx, { cx, cy, flipX, flipY });
-    ctx.drawImage(drawable, part.x, part.y, part.imgW, part.imgH);
+    const x = Math.round(part.x);
+    const y = Math.round(part.y);
+    const w = Math.max(0, Math.round(part.imgW));
+    const h = Math.max(0, Math.round(part.imgH));
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.5;
+    applyRoP5PartTransforms(ctx, { ...part, x, y }, fx, { cx, cy, flipX, flipY });
+    const art = tintDrawable(drawable, w, h, fx.tintColor, ctx);
+    // Exactly one destination blit per part: the tint (when present) is baked
+    // into the cached scratch canvas, never extra edge blits on the target.
+    ctx.drawImage(art, x, y, w, h);
     return 1;
   } finally {
     ctx.restore();
   }
+}
+
+// ---------------------------------------------------------------------------
+// multi-part seam composite: 1:1 offscreen pass under scaled transforms
+// ---------------------------------------------------------------------------
+
+function isScaledOrRotatedTransform(ctx) {
+  if (!ctx || typeof ctx.getTransform !== 'function') return false;
+  let transform;
+  try {
+    transform = ctx.getTransform();
+  } catch {
+    return false;
+  }
+  if (!transform) return false;
+  const a = Number.isFinite(transform.a) ? transform.a : 1;
+  const b = Number.isFinite(transform.b) ? transform.b : 0;
+  const c = Number.isFinite(transform.c) ? transform.c : 0;
+  const d = Number.isFinite(transform.d) ? transform.d : 1;
+  return a !== 1 || d !== 1 || b !== 0 || c !== 0;
+}
+
+function drawableSize(drawable) {
+  if (!drawable || typeof drawable !== 'object') return { w: undefined, h: undefined };
+  return { w: drawable.width ?? drawable.w, h: drawable.height ?? drawable.h };
+}
+
+function partDestRect(part, drawable) {
+  const size = drawableSize(drawable);
+  return {
+    x: Math.round(part.x),
+    y: Math.round(part.y),
+    w: Math.round(part.imgW ?? part.w ?? size.w),
+    h: Math.round(part.imgH ?? part.h ?? size.h),
+  };
+}
+
+function resolveFramePartEntries(parts, assets) {
+  const entries = [];
+  for (const part of parts) {
+    const drawable = assets.image(part.image);
+    if (!drawable) continue;
+    entries.push({ part, drawable, rect: partDestRect(part, drawable) });
+  }
+  return entries;
+}
+
+function isVisibleFramePart(entry) {
+  return !entry.part.fx || entry.part.fx.alpha > 0;
+}
+
+function computeFramePartBounds(entries) {
+  if (entries.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const entry of entries) {
+    const rect = entry.rect;
+    if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y)) return null;
+    if (!Number.isFinite(rect.w) || !Number.isFinite(rect.h) || rect.w <= 0 || rect.h <= 0) return null;
+    minX = Math.min(minX, rect.x);
+    minY = Math.min(minY, rect.y);
+    maxX = Math.max(maxX, rect.x + rect.w);
+    maxY = Math.max(maxY, rect.y + rect.h);
+  }
+  const w = maxX - minX;
+  const h = maxY - minY;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0 || w > 2048 || h > 2048) return null;
+  return { minX, minY, w, h };
+}
+
+function isBlockingPartTransform(transform) {
+  if (!transform || typeof transform !== 'object') return true;
+  if (transform.kind === 'rotate') return transform.deg !== 0;
+  if (transform.kind === 'scale') return transform.sx !== 100 || transform.sy !== 100;
+  return true;
+}
+
+function hasBlockingPartTransform(part) {
+  const transforms = part.fx?.transforms;
+  return Array.isArray(transforms) && transforms.some(isBlockingPartTransform);
+}
+
+function canCompositePart(part) {
+  // Any non-`source-over` Photoshop blend ('lighter', 'overlay',
+  // 'multiply', 'screen', 'difference', …) composites against the
+  // destination backdrop; a source-over blit of a scratch composite
+  // cannot reproduce it, so such parts stay on the direct path (which
+  // applies `ROP5_PS_BLEND_COMPOSITE` per part).
+  // Rotation / non-identity scale would outgrow the tight 1:1 bounds.
+  if (!part.fx || (part.fx.blend && part.fx.blend !== 'source-over')) return false;
+  return !hasBlockingPartTransform(part);
+}
+
+function paintFrameEntriesDirectly(ctx, entries) {
+  let n = 0;
+  for (const entry of entries) {
+    n += paintRoP5Part(ctx, entry.part, entry.drawable);
+  }
+  return n;
+}
+
+function paintFrameViaScratch(ctx, entries, bounds) {
+  const canvas = acquireScratchCanvas(bounds.w, bounds.h, ctx);
+  if (!canvas || typeof canvas.getContext !== 'function') return null;
+  const sctx = canvas.getContext('2d');
+  if (!sctx || typeof sctx.drawImage !== 'function') return null;
+  if (typeof sctx.save !== 'function' || typeof sctx.restore !== 'function') return null;
+  if (entries.some((entry) => entry.part.fx.gray > 0 && !('filter' in sctx))) return null;
+  if (typeof sctx.clearRect === 'function') sctx.clearRect(0, 0, bounds.w, bounds.h);
+  sctx.globalAlpha = 1;
+  sctx.globalCompositeOperation = 'source-over';
+  let n = 0;
+  for (const entry of entries) {
+    const shifted = {
+      ...entry.part,
+      x: entry.rect.x - bounds.minX,
+      y: entry.rect.y - bounds.minY,
+      imgW: entry.rect.w,
+      imgH: entry.rect.h,
+    };
+    n += paintRoP5Part(sctx, shifted, entry.drawable);
+  }
+  if (n <= 0) return n;
+  ctx.save();
+  try {
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(canvas, 0, 0, bounds.w, bounds.h, bounds.minX, bounds.minY, bounds.w, bounds.h);
+  } finally {
+    ctx.restore();
+  }
+  return n;
 }

@@ -124,6 +124,15 @@ function paintSelected(painter, plan, predicate, art) {
   return recorder.calls;
 }
 
+// A native blendFill in recorder vocabulary. The painter's recorder-only
+// fallback (minigame.js fillRectBlend) encodes mode 3/4 as multiply/screen
+// at alpha 1; wrong modes/colors/dimensions in genuine calls still differ.
+function recorderBlendFill(rect) {
+  return { kind: 'fill', x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+    color: `#${(rect.color & 0xffffff).toString(16).padStart(6, '0')}`, alpha: 1,
+    composite: rect.blendMode === 3 ? 'multiply' : rect.blendMode === 4 ? 'screen' : 'source-over' };
+}
+
 function fingerprint(root) {
   return JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '2'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
 }
@@ -154,15 +163,18 @@ export async function runPrimitiveAudit(root, { measureSource = true } = {}) {
   const blend = check('shared-blend-table-control', 'Modes3/4 x32 source x32 destination channels; library-only negative control, NOT minigame painter use');
   for (const mode of [3, 4]) for (let s = 0; s < 32; s += 1) for (let d = 0; d < 32; d += 1) blend({ mode, s, d }, nativeBlendEntry(c, mode, s, d), effects.effectBlendTableValue(mode, s, d));
   const base = rules.stepMiniGame(rules.createMiniGame(7), -5).state;
-  const cursor = check('puzzle-cursor-primitives', '16 PLAY cursor cells at held=-1/cmd0/default origin; raw geometry/style calls, not pixel equivalence or tile overlap/order');
+  // Puzzle frame roles (puzzle.js cursorOps/frame): cursor = the mode-4
+  // fillBlend ops, held = the mode-3 fillBlend op. Select by op tag + role
+  // blend mode from the native contract only — never by expected rects.
+  const cursor = check('puzzle-cursor-primitives', '16 PLAY cursor cells at held=-1/cmd0/default origin; mode-4 fillBlend geometry/style calls, not pixel equivalence or tile overlap/order');
   for (let at = 0; at < 16; at += 1) {
     const plan = painter.describeRoP2MinigameDraw({ ...base, cursor: at });
-    cursor({ cursor: at }, nativeCursorRects(c, at), paintSelected(painter, plan, (d) => d.op === 'brackets' || d.tag === 'Puzzle_drawCursor@0x65598', art));
+    cursor({ cursor: at }, nativeCursorRects(c, at).map(recorderBlendFill), paintSelected(painter, plan, (d) => d.op === 'fillBlend' && d.mode === c.cursorBlend, art));
   }
-  const held = check('puzzle-held-fill-primitives', '16 cursor x17 held states at PLAY/cmd0/default origin; selected tint primitive only, surrounding art not rasterized');
+  const held = check('puzzle-held-fill-primitives', '16 cursor x17 held states at PLAY/cmd0/default origin; selected mode-3 held fillBlend primitive only, surrounding art not rasterized');
   for (let at = 0; at < 16; at += 1) for (let picked = -1; picked < 16; picked += 1) {
     const plan = painter.describeRoP2MinigameDraw({ ...base, cursor: at, held: picked });
-    held({ cursor: at, held: picked }, nativeHeldRect(c, picked), paintSelected(painter, plan, (d) => d.op === 'tint', art));
+    held({ cursor: at, held: picked }, nativeHeldRect(c, picked).map(recorderBlendFill), paintSelected(painter, plan, (d) => d.op === 'fillBlend' && d.mode === c.heldBlend, art));
   }
   const digi = check('digi-all-prefix-clip-geometry', 'All820 prefixes incl repeats x2 slots; actual drawImage source/destination boxes ONLY, not blend/alpha/pixels');
   for (const slot of [2, 3]) {
@@ -186,7 +198,7 @@ export async function runPrimitiveAudit(root, { measureSource = true } = {}) {
       'Original CPU/device, full route or host input/tick/paint ordering; prior family audit is a separate pass',
       'Original image pixels, browser antialiasing, blending of full scenes, cursor occlusion by tiles; recorder has dimension-only images',
       'Primitive call equivalence is not pixel equivalence: equivalent alternate drawing implementations require fresh review, not automatic defect labels',
-      'Only selected current planner ops (brackets/tag, tint, Digi imageClip) are replayed through actual painter; other frame operations are excluded explicitly',
+      'Only selected current planner ops (mode-4 cursor fillBlend, mode-3 held fillBlend, Digi imageClip) are replayed through actual painter; other frame operations are excluded explicitly',
       'Digi blend4 rendering, transparency/mirror/alpha, finger/press overlays and other minigame art; correct clip boxes do not certify them',
       'Origins other than120,200, non-PLAY or pending-swap phases; seeded held/cursor contexts are not full-route reachability proof',
     ] };

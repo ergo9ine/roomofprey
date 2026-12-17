@@ -16,6 +16,7 @@
  * Browser-safe: no DOM at import time; DOM work stays in
  * mountNativeMenuLayer with an injected document.
  */
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import { scrollBarHalfRects } from './native-secondary-menu.js';
 import { logicalPointForEvent } from './native-overlay-scale.js';
 
@@ -330,8 +331,8 @@ export function menuQueueEntryValid(entry, session, epoch, rev) {
  * `rev` bumps on every selection-affecting mutation so a delayed paint
  * can stage the latest revision; `epoch` marks open/close generations.
  */
-export function createNativeMenu(host = {}) {
-  const state = {
+function createMenuState() {
+  return {
     open: false,
     tab: 0,
     leaf: false,
@@ -351,489 +352,605 @@ export function createNativeMenu(host = {}) {
     epoch: 0,
     rev: 0,
   };
-  const getSnap = () => (typeof host.getSnapshot === 'function' ? host.getSnapshot() : null);
-  const recipients = () => {
-    try {
-      return host.getTransferRecipients?.() ?? [];
-    } catch { return []; }
-  };
-  // Native _itemPopupEnable[3] (INV-002): setSelectItemIndex writes -2 on a
-  // zero enable-char count with no else arm; cleared only at boot. Kept
-  // outside `state` so snapshots are untouched; the single host instance
-  // makes it process-lifetime. Pack 1 only: other packs never set/consult.
-  // Approved ROP1-B29 (S11-01): the APK latches transfer disabled when opening popup with 0 recipients; the port recomputes latch on every popup open.
-  let transferLatch = false;
-  const pack1 = () => host.isPack1?.() === true;
-  const latchActive = () => transferLatch === true && pack1();
-  function isTransferLatched() { return latchActive(); }
-  function transferPageCount() { return Math.max(1, Math.ceil(recipients().length / 5)); }
-  // Approved ROP1-B221 (S12-V01, round 22): CharMenu_checkTouchPoint
-  // 0x2f654 -> Menu_ProcessTouchListPage 0x51b8c installs row zones only for
-  // getLinePerPage(menu, curPage) recipients; empty slots on the last page
-  // have no zone and the press falls through to MainFrame_checkScrollBar.
-  function transferRowsOnPage() {
-    const start = state.transferPage * 5;
-    return Math.max(0, Math.min(5, recipients().length - start));
-  }
+}
 
-  function inventorySlots() {
-    const snap = getSnap();
-    return Array.isArray(snap?.inventory) ? snap.inventory : [];
-  }
-  function occupied(slot) {
-    const slots = inventorySlots();
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 15) return false;
-    // Trailing slots past the compact host array are native -1 empties.
-    if (slot >= slots.length) return false;
-    return !isEmptyType(slots[slot]);
-  }
-  function bump() { state.rev += 1; }
+function menuSnapshot(state) {
+  return { ...state, noticeQueue: [...state.noticeQueue] };
+}
 
-  function open(tab = 0, { timerRunning = false, choiceRef = false } = {}) {
-    if (state.open) return snapshot();
-    state.open = true;
-    state.epoch += 1;
-    state.choiceRef = choiceRef === true;
-    if (state.choiceRef) {
-      // Original choice reference entry: only character1/keyword2 exist.
-      // CLR/7 arrive on tab 1, 9 on tab 2; anything else coerces to 1.
-      state.tab = tab === 2 ? 2 : 1;
-    } else {
-      state.tab = Number.isInteger(tab) && tab >= 0 && tab < 5 ? tab : 0;
-    }
-    // Native GMenuFrame_OnMsgGameMenu installs the OVERVIEW callback;
-    // no tab enters its leaf until OK confirms it.
-    state.leaf = false;
+function menuRecipients(host) {
+  try {
+    return host.getTransferRecipients?.() ?? [];
+  } catch { return []; }
+}
+
+function menuPack1(host) {
+  return host.isPack1?.() === true;
+}
+
+// Approved ROP1-B29 (S11-01): the APK latches transfer disabled on a
+// zero-recipient popup open and has no arm that clears it; the port
+// recomputes the latch on every popup open under the active policy.
+function menuApplyTransferLatch(ctx) {
+  if (!menuPack1(ctx.host)) return;
+  const count = menuRecipients(ctx.host).length;
+  if (!ctx.patchPolicy.isEnabled('ROP1-B29')) {
+    if (count === 0) ctx.transferLatch = true;
+    return;
+  }
+  if (ctx.transferLatch && count > 0) {
+    ctx.patchPolicy.patchFired({
+      id: 'ROP1-B29',
+      site: 'native-menu.confirm.itemPopupOpen',
+      detail: { recipients: count, clearedLatch: true },
+    });
+  }
+  ctx.transferLatch = count === 0;
+}
+
+function menuLatchActive(ctx) {
+  return ctx.transferLatch === true && menuPack1(ctx.host);
+}
+
+function menuTransferPageCount(ctx) {
+  return Math.max(1, Math.ceil(menuRecipients(ctx.host).length / 5));
+}
+
+// Approved ROP1-B221 (S12-V01, round 22): CharMenu_checkTouchPoint
+// 0x2f654 -> Menu_ProcessTouchListPage 0x51b8c installs row zones only for
+// getLinePerPage(menu, curPage) recipients; empty slots on the last page
+// have no zone and the press falls through to MainFrame_checkScrollBar.
+function menuTransferRowsOnPage(ctx) {
+  const start = ctx.state.transferPage * 5;
+  return Math.max(0, Math.min(5, menuRecipients(ctx.host).length - start));
+}
+
+function menuInventorySlots(host) {
+  const snap = typeof host.getSnapshot === 'function' ? host.getSnapshot() : null;
+  return Array.isArray(snap?.inventory) ? snap.inventory : [];
+}
+
+function menuOccupied(host, slot) {
+  const slots = menuInventorySlots(host);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= 15) return false;
+  // Trailing slots past the compact host array are native -1 empties.
+  if (slot >= slots.length) return false;
+  return !isEmptyType(slots[slot]);
+}
+
+function menuBump(state) {
+  state.rev += 1;
+}
+
+function menuOpen(ctx, tab = 0, { timerRunning = false, choiceRef = false } = {}) {
+  const state = ctx.state;
+  if (state.open) return menuSnapshot(state);
+  state.open = true;
+  state.epoch += 1;
+  state.choiceRef = choiceRef === true;
+  if (state.choiceRef) {
+    // Original choice reference entry: only character1/keyword2 exist.
+    // CLR/7 arrive on tab 1, 9 on tab 2; anything else coerces to 1.
+    state.tab = tab === 2 ? 2 : 1;
+  } else {
+    state.tab = Number.isInteger(tab) && tab >= 0 && tab < 5 ? tab : 0;
+  }
+  // Native GMenuFrame_OnMsgGameMenu installs the OVERVIEW callback;
+  // no tab enters its leaf until OK confirms it.
+  state.leaf = false;
+  state.bagSel = 0;
+  state.popupOpen = false;
+  state.popupSel = 0;
+  // Approved ROP1-B33 (S11-R4-01): the APK retains armed combine ingredient on menu initialize; the port clears it.
+  state.mergeFirst = null;
+  state.transferPage = 0;
+  state.transferSel = 0;
+  state.notice = null;
+  state.noticeQueue = [];
+  state.noticeReturn = null;
+  state.noticeKind = null;
+  state.noticeWidth = null;
+  state.timerWasRunning = timerRunning === true;
+  menuBump(state);
+  ctx.host.onOpen?.({ ...state });
+  return menuSnapshot(state);
+}
+
+function menuClose(ctx, restore = true) {
+  const state = ctx.state;
+  if (!state.open) return menuSnapshot(state);
+  state.open = false;
+  state.choiceRef = false;
+  state.leaf = false;
+  state.popupOpen = false;
+  state.notice = null;
+  state.noticeQueue = [];
+  state.noticeReturn = null;
+  state.noticeKind = null;
+  state.noticeWidth = null;
+  // Approved ROP1-B33 (S11-R4-01): the APK retains armed combine ingredient on menu finalize; the port clears it.
+  state.mergeFirst = null;
+  state.epoch += 1;
+  menuBump(state);
+  if (restore) ctx.host.onClose?.({ ...state });
+  return menuSnapshot(state);
+}
+
+/**
+ * Side-effect-free tab-availability query for host pre-checks (final D
+ * integration gate): in choice reference mode only icons 1/2 may open —
+ * forbidden tabs 0/3/4 must be rejected BEFORE any secondary
+ * teardown/reset. Outside an open reference menu everything is allowed.
+ */
+function menuTabAvailable(ctx, tab) {
+  const state = ctx.state;
+  if (state.open !== true || state.choiceRef !== true) return true;
+  return tab === 1 || tab === 2;
+}
+
+function menuSelectTab(ctx, tab) {
+  const state = ctx.state;
+  if (state.choiceRef === true && tab !== 1 && tab !== 2) return menuSnapshot(state);
+  state.tab = ((tab % 5) + 5) % 5;
+  // Switching a tab returns to its overview; leaf detail for the old
+  // tab is left behind, never double-activated with the new one.
+  state.leaf = false;
+  state.popupOpen = false;
+  state.notice = null;
+  state.noticeQueue = [];
+  state.noticeReturn = null;
+  state.noticeKind = null;
+  state.noticeWidth = null;
+  // Keyboard selectTab keeps pack 1's armed ingredient. Packs 2-6 clear it here.
+  // Pointer tab changes clear pack 1 in touchTab (Approved ROP1-B32).
+  if (!menuPack1(ctx.host)) state.mergeFirst = null;
+  menuBump(state);
+  return menuSnapshot(state);
+}
+
+function menuMoveBag(ctx, delta) {
+  const state = ctx.state;
+  state.bagSel = (((state.bagSel + delta) % 15) + 15) % 15;
+  menuBump(state);
+  return menuSnapshot(state);
+}
+
+function menuMovePopup(ctx, delta) {
+  const state = ctx.state;
+  state.popupSel = (((state.popupSel + delta) % 4) + 4) % 4;
+  menuBump(state);
+  return menuSnapshot(state);
+}
+
+function menuMoveTransfer(ctx, delta) {
+  const state = ctx.state;
+  const list = menuRecipients(ctx.host);
+  if (list.length === 0) return menuSnapshot(state);
+  const abs = state.transferPage * 5 + state.transferSel + delta;
+  const wrapped = ((abs % list.length) + list.length) % list.length;
+  state.transferPage = Math.floor(wrapped / 5);
+  state.transferSel = wrapped % 5;
+  menuBump(state);
+  return menuSnapshot(state);
+}
+
+function menuMoveOverview(ctx, dir) {
+  const state = ctx.state;
+  if (menuPack1(ctx.host) && state.tab === 0 && (dir === 'up' || dir === 'down')) {
+    // GMenuFrame_KeyPressed 0x3b184..0x3b188 initializes the OLD
+    // tab; ItemMenu_InitTemp 0x4ab1c clears its active merge state.
+    state.mergeFirst = null;
+    ctx.host.onItemInitTemp?.();
+  }
+  // Overview tab list is vertical: up/down move the tab selection.
+  // Choice reference overview toggles only 1<->2 (EventMgr_isSelectPopup
+  // gate in GMenuFrame_KeyPressed 0x3b18c..1a8); bag0/options3/quit4
+  // are unreachable there.
+  if (state.choiceRef === true) {
+    if (dir === 'up' || dir === 'down') menuSelectTab(ctx, state.tab === 1 ? 2 : 1);
+    return;
+  }
+  if (dir === 'up') menuSelectTab(ctx, state.tab - 1);
+  else if (dir === 'down') menuSelectTab(ctx, state.tab + 1);
+}
+
+function menuMovePopupDir(ctx, dir) {
+  if (dir === 'left') menuMovePopup(ctx, -1);
+  else if (dir === 'right') menuMovePopup(ctx, 1);
+  else if (dir === 'up') menuMovePopup(ctx, -2);
+  else if (dir === 'down') menuMovePopup(ctx, 2);
+}
+
+function menuMoveTransferDir(ctx, dir) {
+  if (dir === 'up') menuMoveTransfer(ctx, -1);
+  else if (dir === 'down') menuMoveTransfer(ctx, 1);
+}
+
+function menuMoveBagDir(ctx, dir) {
+  if (dir === 'left') menuMoveBag(ctx, -1);
+  else if (dir === 'right') menuMoveBag(ctx, 1);
+  else if (dir === 'up') menuMoveBag(ctx, -5);
+  else if (dir === 'down') menuMoveBag(ctx, 5);
+}
+
+function menuMove(ctx, dir) {
+  const state = ctx.state;
+  if (!state.open) return menuSnapshot(state);
+  if (state.notice) return menuSnapshot(state);
+  if (!state.leaf) menuMoveOverview(ctx, dir);
+  else if (state.popupOpen) menuMovePopupDir(ctx, dir);
+  else if (menuIsTransfer(ctx)) menuMoveTransferDir(ctx, dir);
+  else menuMoveBagDir(ctx, dir);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return menuSnapshot(state);
+}
+
+function menuIsTransfer(ctx) {
+  const state = ctx.state;
+  return state.tab === 0 && state.leaf && ctx.host.transferDraft?.() != null;
+}
+
+function menuInMerge(ctx) {
+  const state = ctx.state;
+  return state.tab === 0 && state.leaf && state.mergeFirst !== null;
+}
+
+function menuConfirm(ctx) {
+  const state = ctx.state;
+  if (!state.open) return { effect: 'none', ...menuSnapshot(state) };
+  if (state.notice) return menuConfirmNotice(ctx);
+  if (!state.leaf) return menuConfirmOverview(ctx);
+  if (menuIsTransfer(ctx)) return menuConfirmTransfer(ctx);
+  if (menuInMerge(ctx)) return menuConfirmMerge(ctx);
+  if (state.popupOpen) return menuConfirmPopup(ctx);
+  return menuConfirmSlot(ctx);
+}
+
+function menuConfirmNotice(ctx) {
+  const state = ctx.state;
+  // Save states 3/2 consume every input: the real write must finish
+  // (and replace this with the completed notice) before anything
+  // can acknowledge.
+  if (state.noticeKind === 'save-saving') return { effect: 'none', ...menuSnapshot(state) };
+  menuAckNotice(ctx);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return { effect: 'dismiss-notice', ...menuSnapshot(state) };
+}
+
+function menuConfirmOverview(ctx) {
+  const state = ctx.state;
+  // Overview: OK enters the selected tab's handler. Item tab enters
+  // its leaf; other tabs use existing functional fallbacks until the
+  // secondary native bundle replaces their visuals. Choice reference
+  // overviews never confirm bag0/options3/quit4 (unreachable tabs).
+  if (state.choiceRef === true && state.tab !== 1 && state.tab !== 2) {
+    return { effect: 'none', ...menuSnapshot(state) };
+  }
+  if (state.tab === 0) {
+    // GMenuFrame_select 0x3b0dc -> ItemMenu_OnMsgOpen(1) ->
+    // ItemMenu_init 0x4b2e4: every bag entry re-initializes
+    // (selection 0, substate 0, popup reset), never resumes a stale
+    // cursor or action popup.
+    state.leaf = true;
     state.bagSel = 0;
     state.popupOpen = false;
     state.popupSel = 0;
-    // Approved ROP1-B33 (S11-R4-01): the APK retains armed combine ingredient on menu initialize; the port clears it.
-    state.mergeFirst = null;
+    if (menuPack1(ctx.host)) state.mergeFirst = null;
+    menuBump(state);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'enter-bag', ...menuSnapshot(state) };
+  }
+  if (state.tab === 1) return { effect: 'open-chars-fallback', tab: 1, ...menuSnapshot(state) };
+  if (state.tab === 2) return { effect: 'open-keywords-fallback', tab: 2, ...menuSnapshot(state) };
+  if (state.tab === 3) return { effect: 'tab-option-info', tab: 3, ...menuSnapshot(state) };
+  return { effect: 'open-saves-fallback', tab: 4, ...menuSnapshot(state) };
+}
+
+function menuConfirmTransfer(ctx) {
+  const state = ctx.state;
+  const list = menuRecipients(ctx.host);
+  const abs = state.transferPage * 5 + state.transferSel;
+  const entry = list[abs] ?? null;
+  if (!entry) return { effect: 'none', ...menuSnapshot(state) };
+  // Never pass row as profile: host maps row -> profile.
+  return { effect: 'transfer-confirm', row: entry.row, ...menuSnapshot(state) };
+}
+
+function menuConfirmMerge(ctx) {
+  const state = ctx.state;
+  // keyPressed_SelectMerger ignores the already selected ingredient.
+  if (state.bagSel === state.mergeFirst) return { effect: 'none', ...menuSnapshot(state) };
+  if (!menuOccupied(ctx.host, state.bagSel)) return { effect: 'none', ...menuSnapshot(state) };
+  return { effect: 'combine-confirm', secondSlot: state.bagSel, ...menuSnapshot(state) };
+}
+
+function menuPopupAction(ctx, effect) {
+  const state = ctx.state;
+  if (!menuOccupied(ctx.host, state.bagSel)) return { effect: 'none', ...menuSnapshot(state) };
+  state.popupOpen = false;
+  menuBump(state);
+  return { effect, slot: state.bagSel, ...menuSnapshot(state) };
+}
+
+function menuConfirmPopup(ctx) {
+  const state = ctx.state;
+  if (state.popupSel === 0) return menuPopupAction(ctx, 'use');
+  if (state.popupSel === 1) return menuPopupAction(ctx, 'combine-arm');
+  if (state.popupSel === 2) return menuPopupAction(ctx, 'disassemble');
+  const list = menuRecipients(ctx.host);
+  if (menuLatchActive(ctx) || list.length === 0) return { effect: 'transfer-disabled', ...menuSnapshot(state) };
+  if (!menuOccupied(ctx.host, state.bagSel)) return { effect: 'none', ...menuSnapshot(state) };
+  state.popupOpen = false;
+  menuBump(state);
+  return { effect: 'transfer-open', slot: state.bagSel, ...menuSnapshot(state) };
+}
+
+function menuConfirmSlot(ctx) {
+  const state = ctx.state;
+  // Empty slot confirm does nothing (ItemMenu_existItem).
+  if (!menuOccupied(ctx.host, state.bagSel)) return { effect: 'none', ...menuSnapshot(state) };
+  state.popupOpen = true;
+  state.popupSel = 0;
+  // Native setSelectItemIndex runs on every popup open (initItemPopupList
+  // r0=1): a zero recipient count latched transfer disabled in APK (INV-002),
+  // improved to recompute latch dynamically per ROP1-B29.
+  // Approved ROP1-B114 (S11-02, round 10): the APK overwrites the shared _enAbledCharIdx list with state-1 transfer rows on item-popup open without restoring mode-1 rows after combine/disassemble; the port keeps transfer recipients separate and rebuilds state-1/state-2 character rows cleanly.
+  menuApplyTransferLatch(ctx);
+  menuBump(state);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return { effect: 'open-popup', ...menuSnapshot(state) };
+}
+
+function menuCancel(ctx) {
+  const state = ctx.state;
+  if (!state.open) return { effect: 'none', ...menuSnapshot(state) };
+  if (state.notice) {
+    if (state.noticeKind === 'save-saving') return { effect: 'none', ...menuSnapshot(state) };
+    menuAckNotice(ctx);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'dismiss-notice', ...menuSnapshot(state) };
+  }
+  if (menuIsTransfer(ctx)) return { effect: 'transfer-cancel', ...menuSnapshot(state) };
+  if (menuInMerge(ctx)) return { effect: 'combine-cancel', ...menuSnapshot(state) };
+  if (state.popupOpen) {
+    state.popupOpen = false;
+    menuBump(state);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'close-popup', ...menuSnapshot(state) };
+  }
+  if (state.leaf) {
+    state.leaf = false;
+    menuBump(state);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'to-overview', ...menuSnapshot(state) };
+  }
+  return { effect: 'close-menu', ...menuSnapshot(state) };
+}
+
+function menuSelectSlot(ctx, slot) {
+  const state = ctx.state;
+  state.bagSel = slot;
+  menuBump(state);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return { effect: 'select-slot', slot, ...menuSnapshot(state) };
+}
+
+function menuTouchMergeSlot(ctx, slot) {
+  const state = ctx.state;
+  // Preserve other packs' existing rejection unless the host opts in
+  // to Pack1's generic touch-table selection of the armed ingredient.
+  if (slot === state.mergeFirst && ctx.host.allowIngredientReselect?.() !== true) {
+    return { effect: 'none', ...menuSnapshot(state) };
+  }
+  if (slot !== state.bagSel) return menuSelectSlot(ctx, slot);
+  if (slot === state.mergeFirst) return { effect: 'none', ...menuSnapshot(state) };
+  if (!menuOccupied(ctx.host, slot)) return { effect: 'none', ...menuSnapshot(state) };
+  return { effect: 'combine-confirm', secondSlot: slot, ...menuSnapshot(state) };
+}
+
+function menuTouchSlot(ctx, slot) {
+  const state = ctx.state;
+  if (!state.open || !state.leaf || menuIsTransfer(ctx) || state.notice) return { effect: 'none', ...menuSnapshot(state) };
+  if (!Number.isInteger(slot) || slot < 0 || slot >= 15) return { effect: 'none', ...menuSnapshot(state) };
+  if (state.popupOpen) return { effect: 'none', ...menuSnapshot(state) };
+  if (menuInMerge(ctx)) return menuTouchMergeSlot(ctx, slot);
+  if (slot !== state.bagSel) return menuSelectSlot(ctx, slot);
+  return menuConfirm(ctx);
+}
+
+function menuTouchPopup(ctx, index) {
+  const state = ctx.state;
+  if (!state.open || !state.popupOpen || state.notice) return { effect: 'none', ...menuSnapshot(state) };
+  if (!Number.isInteger(index) || index < 0 || index >= 4) return { effect: 'none', ...menuSnapshot(state) };
+  if (index !== state.popupSel) {
+    state.popupSel = index;
+    menuBump(state);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'select-popup', index, ...menuSnapshot(state) };
+  }
+  return menuConfirm(ctx);
+}
+
+function menuTouchTransfer(ctx, absIndex) {
+  const state = ctx.state;
+  if (!state.open || !menuIsTransfer(ctx) || state.notice) return { effect: 'none', ...menuSnapshot(state) };
+  const list = menuRecipients(ctx.host);
+  if (!Number.isInteger(absIndex) || absIndex < 0 || absIndex >= list.length) {
+    return { effect: 'none', ...menuSnapshot(state) };
+  }
+  const cur = state.transferPage * 5 + state.transferSel;
+  if (absIndex !== cur) {
+    state.transferPage = Math.floor(absIndex / 5);
+    state.transferSel = absIndex % 5;
+    menuBump(state);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'select-transfer', index: absIndex, ...menuSnapshot(state) };
+  }
+  return menuConfirm(ctx);
+}
+
+function menuTouchTab(ctx, tab) {
+  const state = ctx.state;
+  if (!state.open || state.notice) return { effect: 'none', ...menuSnapshot(state) };
+  if (!Number.isInteger(tab) || tab < 0 || tab >= 5) return { effect: 'none', ...menuSnapshot(state) };
+  // Choice reference gate (GMenuFrame_checkPointGameMenuIcon 0x3b324..338):
+  // only icon 1/2 while a select popup exists; bag0/options3/quit4 inert.
+  if (state.choiceRef === true && tab !== 1 && tab !== 2) return { effect: 'none', ...menuSnapshot(state) };
+  // Approved ROP1-B32 (S11-R3-02): the APK retains the armed combine ingredient on pointer tab changes; the port clears it.
+  if (tab !== state.tab) state.mergeFirst = null;
+  if (!state.leaf) {
+    if (tab !== state.tab) {
+      menuSelectTab(ctx, tab);
+      ctx.host.onChange?.(menuSnapshot(state));
+      return { effect: 'select-tab', tab, ...menuSnapshot(state) };
+    }
+    return menuConfirm(ctx);
+  }
+  // In a leaf, tab-icon taps switch tabs back to overview — except
+  // while the action popup owns input: ItemMenu_checkTouchPoint
+  // 0x4ab74 routes substate 1 straight to
+  // ItemPopupList_checkTouchPoint 0x4b93c (label zones only), so tab
+  // icons are inert until the popup closes.
+  if (state.popupOpen) return { effect: 'none', ...menuSnapshot(state) };
+  if (tab !== state.tab) {
+    menuSelectTab(ctx, tab);
+    ctx.host.onChange?.(menuSnapshot(state));
+    return { effect: 'switch-tab', tab, ...menuSnapshot(state) };
+  }
+  return { effect: 'none', ...menuSnapshot(state) };
+}
+
+/**
+ * Current notice text with one acknowledgment per queued output.
+ *
+ * `kind` selects the native acknowledgment rule (see
+ * native-common-notice-contract.md); it never changes the shared
+ * painter, only input ownership:
+ * - 'general': item general notice. Keyboard OK-only closes; any
+ *   delivered game-frame touch closes (forced -5 before coordinates).
+ * - 'save-saving': save states 3/2 while the real write runs. Every
+ *   input is consumed; nothing acknowledges (completion replaces it
+ *   only after actual storage success, never before the write).
+ * - 'save-done': completed save state 1. The ONE subsequent native
+ *   key or game-frame touch acknowledges (never two user acks).
+ * - 'combine-instruction': Approved ROP1-B128 (S11-01, round 14,
+ *   narrowed round 27 S11-V01 round 3): only a confirming input (OK /
+ *   current-cell tap) dismisses it alone; tab-icon and other-cell taps
+ *   continue to tab/cursor routing after the close, cancel cancels.
+ */
+function menuShowNotice(ctx, text, ret = 'leaf', kind = 'general', width = null) {
+  const state = ctx.state;
+  assertNoticeKind(kind);
+  assertNoticeWidth(width);
+  state.noticeQueue = [];
+  state.notice = String(text ?? '');
+  state.noticeReturn = ret;
+  state.noticeKind = kind;
+  state.noticeWidth = width;
+  menuBump(state);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return menuSnapshot(state);
+}
+
+/** Ordered output notices: each confirm/OK acknowledges exactly one. */
+function menuShowNoticeQueue(ctx, texts, ret = 'leaf', kind = 'general', width = null) {
+  const state = ctx.state;
+  assertNoticeKind(kind);
+  assertNoticeWidth(width);
+  const queue = (Array.isArray(texts) ? texts : []).map((t) => String(t ?? ''));
+  state.notice = queue.length > 0 ? queue[0] : null;
+  state.noticeQueue = queue.slice(1);
+  state.noticeReturn = ret;
+  state.noticeKind = queue.length > 0 ? kind : null;
+  state.noticeWidth = queue.length > 0 ? width : null;
+  menuBump(state);
+  ctx.host.onChange?.(menuSnapshot(state));
+  return menuSnapshot(state);
+}
+
+function menuAckNotice(ctx) {
+  const state = ctx.state;
+  if (state.noticeQueue.length > 0) {
+    state.notice = state.noticeQueue[0];
+    state.noticeQueue = state.noticeQueue.slice(1);
+  } else {
+    state.notice = null;
+    state.noticeReturn = null;
+    state.noticeKind = null;
+    state.noticeWidth = null;
+  }
+  menuBump(state);
+  return menuSnapshot(state);
+}
+
+function menuSetBagSel(ctx, slot) {
+  const state = ctx.state;
+  if (Number.isInteger(slot) && slot >= 0 && slot < 15) {
+    state.bagSel = slot;
+    menuBump(state);
+  }
+  return menuSnapshot(state);
+}
+
+function menuSyncExternal(ctx, { mergeFirst = null, transferOpen = false } = {}) {
+  const state = ctx.state;
+  const before = state.mergeFirst;
+  state.mergeFirst = mergeFirst;
+  if (before !== mergeFirst) menuBump(state);
+  if (!transferOpen) {
+    if (state.transferPage !== 0 || state.transferSel !== 0) menuBump(state);
     state.transferPage = 0;
     state.transferSel = 0;
-    state.notice = null;
-    state.noticeQueue = [];
-    state.noticeReturn = null;
-    state.noticeKind = null;
-    state.noticeWidth = null;
-    state.timerWasRunning = timerRunning === true;
-    bump();
-    host.onOpen?.({ ...state });
-    return snapshot();
   }
-  function close(restore = true) {
-    if (!state.open) return snapshot();
-    state.open = false;
-    state.choiceRef = false;
-    state.leaf = false;
-    state.popupOpen = false;
-    state.notice = null;
-    state.noticeQueue = [];
-    state.noticeReturn = null;
-    state.noticeKind = null;
-    state.noticeWidth = null;
-    // Approved ROP1-B33 (S11-R4-01): the APK retains armed combine ingredient on menu finalize; the port clears it.
-    state.mergeFirst = null;
-    state.epoch += 1;
-    bump();
-    if (restore) host.onClose?.({ ...state });
-    return snapshot();
-  }
-  function snapshot() {
-    return { ...state, noticeQueue: [...state.noticeQueue] };
-  }
-  function isOpen() { return state.open; }
+  return menuSnapshot(state);
+}
 
-  /**
-   * Side-effect-free tab-availability query for host pre-checks (final D
-   * integration gate): in choice reference mode only icons 1/2 may open —
-   * forbidden tabs 0/3/4 must be rejected BEFORE any secondary
-   * teardown/reset. Outside an open reference menu everything is allowed.
-   */
-  function tabAvailable(tab) {
-    if (state.open !== true || state.choiceRef !== true) return true;
-    return tab === 1 || tab === 2;
-  }
-
-  function selectTab(tab) {
-    if (state.choiceRef === true && tab !== 1 && tab !== 2) return snapshot();
-    state.tab = ((tab % 5) + 5) % 5;
-    // Switching a tab returns to its overview; leaf detail for the old
-    // tab is left behind, never double-activated with the new one.
-    state.leaf = false;
-    state.popupOpen = false;
-    state.notice = null;
-    state.noticeQueue = [];
-    state.noticeReturn = null;
-    state.noticeKind = null;
-    state.noticeWidth = null;
-    // Keyboard selectTab keeps pack 1's armed ingredient. Packs 2-6 clear it here.
-    // Pointer tab changes clear pack 1 in touchTab (Approved ROP1-B32).
-    if (!pack1()) state.mergeFirst = null;
-    bump();
-    return snapshot();
-  }
-
-  function moveBag(delta) {
-    state.bagSel = (((state.bagSel + delta) % 15) + 15) % 15;
-    bump();
-    return snapshot();
-  }
-  function movePopup(delta) {
-    state.popupSel = (((state.popupSel + delta) % 4) + 4) % 4;
-    bump();
-    return snapshot();
-  }
-  function moveTransfer(delta) {
-    const list = recipients();
-    if (list.length === 0) return snapshot();
-    const abs = state.transferPage * 5 + state.transferSel + delta;
-    const wrapped = ((abs % list.length) + list.length) % list.length;
-    state.transferPage = Math.floor(wrapped / 5);
-    state.transferSel = wrapped % 5;
-    bump();
-    return snapshot();
-  }
-
-  function move(dir) {
-    if (!state.open) return snapshot();
-    if (state.notice) return snapshot();
-    if (!state.leaf) {
-      if (pack1() && state.tab === 0 && (dir === 'up' || dir === 'down')) {
-        // GMenuFrame_KeyPressed 0x3b184..0x3b188 initializes the OLD
-        // tab; ItemMenu_InitTemp 0x4ab1c clears its active merge state.
-        state.mergeFirst = null;
-        host.onItemInitTemp?.();
-      }
-      // Overview tab list is vertical: up/down move the tab selection.
-      // Choice reference overview toggles only 1<->2 (EventMgr_isSelectPopup
-      // gate in GMenuFrame_KeyPressed 0x3b18c..1a8); bag0/options3/quit4
-      // are unreachable there.
-      if (state.choiceRef === true) {
-        if (dir === 'up' || dir === 'down') selectTab(state.tab === 1 ? 2 : 1);
-        host.onChange?.(snapshot());
-        return snapshot();
-      }
-      if (dir === 'up') selectTab(state.tab - 1);
-      else if (dir === 'down') selectTab(state.tab + 1);
-    } else if (state.popupOpen) {
-      if (dir === 'left') movePopup(-1);
-      else if (dir === 'right') movePopup(1);
-      else if (dir === 'up') movePopup(-2);
-      else if (dir === 'down') movePopup(2);
-    } else if (isTransfer()) {
-      if (dir === 'up') moveTransfer(-1);
-      else if (dir === 'down') moveTransfer(1);
-    } else {
-      if (dir === 'left') moveBag(-1);
-      else if (dir === 'right') moveBag(1);
-      else if (dir === 'up') moveBag(-5);
-      else if (dir === 'down') moveBag(5);
-    }
-    host.onChange?.(snapshot());
-    return snapshot();
-  }
-
-  function isTransfer() {
-    return state.tab === 0 && state.leaf && host.transferDraft?.() != null;
-  }
-  function inMerge() {
-    return state.tab === 0 && state.leaf && state.mergeFirst !== null;
-  }
-
-  function confirm() {
-    if (!state.open) return { effect: 'none', ...snapshot() };
-    if (state.notice) {
-      // Save states 3/2 consume every input: the real write must finish
-      // (and replace this with the completed notice) before anything
-      // can acknowledge.
-      if (state.noticeKind === 'save-saving') return { effect: 'none', ...snapshot() };
-      ackNotice();
-      host.onChange?.(snapshot());
-      return { effect: 'dismiss-notice', ...snapshot() };
-    }
-    if (!state.leaf) {
-      // Overview: OK enters the selected tab's handler. Item tab enters
-      // its leaf; other tabs use existing functional fallbacks until the
-      // secondary native bundle replaces their visuals. Choice reference
-      // overviews never confirm bag0/options3/quit4 (unreachable tabs).
-      if (state.choiceRef === true && state.tab !== 1 && state.tab !== 2) {
-        return { effect: 'none', ...snapshot() };
-      }
-      if (state.tab === 0) {
-        // GMenuFrame_select 0x3b0dc -> ItemMenu_OnMsgOpen(1) ->
-        // ItemMenu_init 0x4b2e4: every bag entry re-initializes
-        // (selection 0, substate 0, popup reset), never resumes a stale
-        // cursor or action popup.
-        state.leaf = true;
-        state.bagSel = 0;
-        state.popupOpen = false;
-        state.popupSel = 0;
-        if (pack1()) state.mergeFirst = null;
-        bump();
-        host.onChange?.(snapshot());
-        return { effect: 'enter-bag', ...snapshot() };
-      }
-      if (state.tab === 1) return { effect: 'open-chars-fallback', tab: 1, ...snapshot() };
-      if (state.tab === 2) return { effect: 'open-keywords-fallback', tab: 2, ...snapshot() };
-      if (state.tab === 3) return { effect: 'tab-option-info', tab: 3, ...snapshot() };
-      return { effect: 'open-saves-fallback', tab: 4, ...snapshot() };
-    }
-    if (isTransfer()) {
-      const list = recipients();
-      const abs = state.transferPage * 5 + state.transferSel;
-      const entry = list[abs] ?? null;
-      if (!entry) return { effect: 'none', ...snapshot() };
-      // Never pass row as profile: host maps row -> profile.
-      return { effect: 'transfer-confirm', row: entry.row, ...snapshot() };
-    }
-    if (inMerge()) {
-      // keyPressed_SelectMerger ignores the already selected ingredient.
-      if (state.bagSel === state.mergeFirst) return { effect: 'none', ...snapshot() };
-      if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-      return { effect: 'combine-confirm', secondSlot: state.bagSel, ...snapshot() };
-    }
-    if (state.popupOpen) {
-      const idx = state.popupSel;
-      if (idx === 0) {
-        if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-        state.popupOpen = false;
-        bump();
-        return { effect: 'use', slot: state.bagSel, ...snapshot() };
-      }
-      if (idx === 1) {
-        if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-        state.popupOpen = false;
-        bump();
-        return { effect: 'combine-arm', slot: state.bagSel, ...snapshot() };
-      }
-      if (idx === 2) {
-        if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-        state.popupOpen = false;
-        bump();
-        return { effect: 'disassemble', slot: state.bagSel, ...snapshot() };
-      }
-      const list = recipients();
-      if (latchActive() || list.length === 0) return { effect: 'transfer-disabled', ...snapshot() };
-      if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-      state.popupOpen = false;
-      bump();
-      return { effect: 'transfer-open', slot: state.bagSel, ...snapshot() };
-    }
-    // Empty slot confirm does nothing (ItemMenu_existItem).
-    if (!occupied(state.bagSel)) return { effect: 'none', ...snapshot() };
-    state.popupOpen = true;
-    state.popupSel = 0;
-    // Native setSelectItemIndex runs on every popup open (initItemPopupList
-    // r0=1): a zero recipient count latched transfer disabled in APK (INV-002),
-    // improved to recompute latch dynamically per ROP1-B29.
-    // Approved ROP1-B114 (S11-02, round 10): the APK overwrites the shared _enAbledCharIdx list with state-1 transfer rows on item-popup open without restoring mode-1 rows after combine/disassemble; the port keeps transfer recipients separate and rebuilds state-1/state-2 character rows cleanly.
-    if (pack1()) transferLatch = recipients().length === 0;
-    bump();
-    host.onChange?.(snapshot());
-    return { effect: 'open-popup', ...snapshot() };
-  }
-
-  function cancel() {
-    if (!state.open) return { effect: 'none', ...snapshot() };
-    if (state.notice) {
-      if (state.noticeKind === 'save-saving') return { effect: 'none', ...snapshot() };
-      ackNotice();
-      host.onChange?.(snapshot());
-      return { effect: 'dismiss-notice', ...snapshot() };
-    }
-    if (isTransfer()) return { effect: 'transfer-cancel', ...snapshot() };
-    if (inMerge()) return { effect: 'combine-cancel', ...snapshot() };
-    if (state.popupOpen) {
-      state.popupOpen = false;
-      bump();
-      host.onChange?.(snapshot());
-      return { effect: 'close-popup', ...snapshot() };
-    }
-    if (state.leaf) {
-      state.leaf = false;
-      bump();
-      host.onChange?.(snapshot());
-      return { effect: 'to-overview', ...snapshot() };
-    }
-    return { effect: 'close-menu', ...snapshot() };
-  }
-
-  function touchSlot(slot) {
-    if (!state.open || !state.leaf || isTransfer() || state.notice) return { effect: 'none', ...snapshot() };
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 15) return { effect: 'none', ...snapshot() };
-    if (state.popupOpen) return { effect: 'none', ...snapshot() };
-    if (inMerge()) {
-      // Preserve other packs' existing rejection unless the host opts in
-      // to Pack1's generic touch-table selection of the armed ingredient.
-      if (slot === state.mergeFirst && host.allowIngredientReselect?.() !== true) return { effect: 'none', ...snapshot() };
-      if (slot !== state.bagSel) {
-        state.bagSel = slot;
-        bump();
-        host.onChange?.(snapshot());
-        return { effect: 'select-slot', slot, ...snapshot() };
-      }
-      if (slot === state.mergeFirst) return { effect: 'none', ...snapshot() };
-      if (!occupied(slot)) return { effect: 'none', ...snapshot() };
-      return { effect: 'combine-confirm', secondSlot: slot, ...snapshot() };
-    }
-    if (slot !== state.bagSel) {
-      state.bagSel = slot;
-      bump();
-      host.onChange?.(snapshot());
-      return { effect: 'select-slot', slot, ...snapshot() };
-    }
-    return confirm();
-  }
-
-  function touchPopup(index) {
-    if (!state.open || !state.popupOpen || state.notice) return { effect: 'none', ...snapshot() };
-    if (!Number.isInteger(index) || index < 0 || index >= 4) return { effect: 'none', ...snapshot() };
-    if (index !== state.popupSel) {
-      state.popupSel = index;
-      bump();
-      host.onChange?.(snapshot());
-      return { effect: 'select-popup', index, ...snapshot() };
-    }
-    return confirm();
-  }
-
-  function touchTransfer(absIndex) {
-    if (!state.open || !isTransfer() || state.notice) return { effect: 'none', ...snapshot() };
-    const list = recipients();
-    if (!Number.isInteger(absIndex) || absIndex < 0 || absIndex >= list.length) {
-      return { effect: 'none', ...snapshot() };
-    }
-    const cur = state.transferPage * 5 + state.transferSel;
-    if (absIndex !== cur) {
-      state.transferPage = Math.floor(absIndex / 5);
-      state.transferSel = absIndex % 5;
-      bump();
-      host.onChange?.(snapshot());
-      return { effect: 'select-transfer', index: absIndex, ...snapshot() };
-    }
-    return confirm();
-  }
-
-  function touchTab(tab) {
-    if (!state.open || state.notice) return { effect: 'none', ...snapshot() };
-    if (!Number.isInteger(tab) || tab < 0 || tab >= 5) return { effect: 'none', ...snapshot() };
-    // Choice reference gate (GMenuFrame_checkPointGameMenuIcon 0x3b324..338):
-    // only icon 1/2 while a select popup exists; bag0/options3/quit4 inert.
-    if (state.choiceRef === true && tab !== 1 && tab !== 2) return { effect: 'none', ...snapshot() };
-    // Approved ROP1-B32 (S11-R3-02): the APK retains the armed combine ingredient on pointer tab changes; the port clears it.
-    if (tab !== state.tab) state.mergeFirst = null;
-    if (!state.leaf) {
-      if (tab !== state.tab) {
-        selectTab(tab);
-        host.onChange?.(snapshot());
-        return { effect: 'select-tab', tab, ...snapshot() };
-      }
-      return confirm();
-    }
-    // In a leaf, tab-icon taps switch tabs back to overview — except
-    // while the action popup owns input: ItemMenu_checkTouchPoint
-    // 0x4ab74 routes substate 1 straight to
-    // ItemPopupList_checkTouchPoint 0x4b93c (label zones only), so tab
-    // icons are inert until the popup closes.
-    if (state.popupOpen) return { effect: 'none', ...snapshot() };
-    if (tab !== state.tab) {
-      selectTab(tab);
-      host.onChange?.(snapshot());
-      return { effect: 'switch-tab', tab, ...snapshot() };
-    }
-    return { effect: 'none', ...snapshot() };
-  }
-
-  /**
-   * Current notice text with one acknowledgment per queued output.
-   *
-   * `kind` selects the native acknowledgment rule (see
-   * native-common-notice-contract.md); it never changes the shared
-   * painter, only input ownership:
-   * - 'general': item general notice. Keyboard OK-only closes; any
-   *   delivered game-frame touch closes (forced -5 before coordinates).
-   * - 'save-saving': save states 3/2 while the real write runs. Every
-   *   input is consumed; nothing acknowledges (completion replaces it
-   *   only after actual storage success, never before the write).
-   * - 'save-done': completed save state 1. The ONE subsequent native
-   *   key or game-frame touch acknowledges (never two user acks).
-   * - 'combine-instruction': Approved ROP1-B128 (S11-01, round 14,
-   *   narrowed round 27 S11-V01 round 3): only a confirming input (OK /
-   *   current-cell tap) dismisses it alone; tab-icon and other-cell taps
-   *   continue to tab/cursor routing after the close, cancel cancels.
-   */
-  function showNotice(text, ret = 'leaf', kind = 'general', width = null) {
-    assertNoticeKind(kind);
-    assertNoticeWidth(width);
-    state.noticeQueue = [];
-    state.notice = String(text ?? '');
-    state.noticeReturn = ret;
-    state.noticeKind = kind;
-    state.noticeWidth = width;
-    bump();
-    host.onChange?.(snapshot());
-    return snapshot();
-  }
-
-  /** Ordered output notices: each confirm/OK acknowledges exactly one. */
-  function showNoticeQueue(texts, ret = 'leaf', kind = 'general', width = null) {
-    assertNoticeKind(kind);
-    assertNoticeWidth(width);
-    const queue = (Array.isArray(texts) ? texts : []).map((t) => String(t ?? ''));
-    state.notice = queue.length > 0 ? queue[0] : null;
-    state.noticeQueue = queue.slice(1);
-    state.noticeReturn = ret;
-    state.noticeKind = queue.length > 0 ? kind : null;
-    state.noticeWidth = queue.length > 0 ? width : null;
-    bump();
-    host.onChange?.(snapshot());
-    return snapshot();
-  }
-
-  function ackNotice() {
-    if (state.noticeQueue.length > 0) {
-      state.notice = state.noticeQueue[0];
-      state.noticeQueue = state.noticeQueue.slice(1);
-    } else {
-      state.notice = null;
-      state.noticeReturn = null;
-      state.noticeKind = null;
-      state.noticeWidth = null;
-    }
-    bump();
-    return snapshot();
-  }
-
-  function setBagSel(slot) {
-    if (Number.isInteger(slot) && slot >= 0 && slot < 15) {
-      state.bagSel = slot;
-      bump();
-    }
-    return snapshot();
-  }
-
-  function syncExternal({ mergeFirst = null, transferOpen = false } = {}) {
-    const before = state.mergeFirst;
-    state.mergeFirst = mergeFirst;
-    if (before !== mergeFirst) bump();
-    if (!transferOpen) {
-      if (state.transferPage !== 0 || state.transferSel !== 0) bump();
-      state.transferPage = 0;
-      state.transferSel = 0;
-    }
-    return snapshot();
-  }
-
+function createMenuContext(host) {
   return {
-    state, snapshot, isOpen, open, close, selectTab, move,
-    moveBag, movePopup, moveTransfer, confirm, cancel,
-    touchSlot, touchPopup, touchTransfer, touchTab,
-    showNotice, showNoticeQueue, ackNotice, setBagSel,
-    syncExternal, isTransfer, inMerge, isTransferLatched, transferPageCount,
-    transferRowsOnPage,
+    state: createMenuState(),
+    host,
+    // Native _itemPopupEnable[3] (INV-002): setSelectItemIndex writes -2 on a
+    // zero enable-char count with no else arm; cleared only at boot. Kept
+    // outside `state` so snapshots are untouched; the single host instance
+    // makes it process-lifetime. Pack 1 only: other packs never set/consult.
+    // Approved ROP1-B29 (S11-01): the APK latches transfer disabled when opening popup with 0 recipients; the port recomputes latch on every popup open.
+    transferLatch: false,
+    patchPolicy: host.patchPolicy ?? getActivePatchPolicy(),
+  };
+}
+
+export function createNativeMenu(host = {}) {
+  const ctx = createMenuContext(host);
+  const state = ctx.state;
+  return {
+    state,
+    snapshot: () => menuSnapshot(state),
+    isOpen: () => state.open,
+    open: (tab = 0, opts = {}) => menuOpen(ctx, tab, opts),
+    close: (restore = true) => menuClose(ctx, restore),
+    selectTab: (tab) => menuSelectTab(ctx, tab),
+    move: (dir) => menuMove(ctx, dir),
+    moveBag: (delta) => menuMoveBag(ctx, delta),
+    movePopup: (delta) => menuMovePopup(ctx, delta),
+    moveTransfer: (delta) => menuMoveTransfer(ctx, delta),
+    confirm: () => menuConfirm(ctx),
+    cancel: () => menuCancel(ctx),
+    touchSlot: (slot) => menuTouchSlot(ctx, slot),
+    touchPopup: (index) => menuTouchPopup(ctx, index),
+    touchTransfer: (absIndex) => menuTouchTransfer(ctx, absIndex),
+    touchTab: (tab) => menuTouchTab(ctx, tab),
+    showNotice: (text, ret = 'leaf', kind = 'general', width = null) => menuShowNotice(ctx, text, ret, kind, width),
+    showNoticeQueue: (texts, ret = 'leaf', kind = 'general', width = null) => menuShowNoticeQueue(ctx, texts, ret, kind, width),
+    ackNotice: () => menuAckNotice(ctx),
+    setBagSel: (slot) => menuSetBagSel(ctx, slot),
+    syncExternal: (opts = {}) => menuSyncExternal(ctx, opts),
+    isTransfer: () => menuIsTransfer(ctx),
+    inMerge: () => menuInMerge(ctx),
+    isTransferLatched: () => menuLatchActive(ctx),
+    transferPageCount: () => menuTransferPageCount(ctx),
+    transferRowsOnPage: () => menuTransferRowsOnPage(ctx),
     slotPos, slotAt, popupAt, transferRowAt,
-    tabAvailable,
+    tabAvailable: (tab) => menuTabAvailable(ctx, tab),
   };
 }
 

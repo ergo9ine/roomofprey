@@ -64,6 +64,7 @@ export const SERIES_GAME_IDS = Object.freeze(SERIES_LIST.map((entry) => entry.id
 
 export const DEFAULT_GAME_ID = 1;
 
+/** @param {any} pack @returns {any} */
 function basePack(pack) {
   return Object.freeze({
     logical: Object.freeze({ width: LOGICAL_WIDTH, height: LOGICAL_HEIGHT }),
@@ -135,7 +136,9 @@ export const ROP1_PACK = basePack(Object.freeze({
 
 /** Coming-soon skeleton: no data base, no fetch, boots nothing. Unknown
  * ids resolve to a placeholder so a hand-typed ?game=N shows the skeleton
- * instead of crashing or silently booting another game. */
+ * instead of crashing or silently booting another game.
+ * @param {any} id
+ * @returns {any} */
 function placeholderPack(id) {
   return basePack(Object.freeze({
     id,
@@ -493,7 +496,9 @@ export function resolveGamePackFromSearch(search = '') {
 let activeGamePack = ROP1_PACK;
 
 /** Boot-time context: the host resolves the pack once from the URL and
- * publishes it here; getActiveGamePack() never returns null (game-1 default). */
+ * publishes it here; getActiveGamePack() never returns null (game-1 default).
+ * @param {any} pack
+ * @returns {any} */
 export function setActiveGamePack(pack) {
   if (!pack || !Number.isInteger(pack.id)) {
     throw new TypeError('setActiveGamePack: registered pack required');

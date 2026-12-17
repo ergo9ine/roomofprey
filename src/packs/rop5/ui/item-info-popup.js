@@ -87,7 +87,7 @@
  * @module ui/rop5/info
  */
 import { getRoP5CharIndex, getRoP5Text } from '../core/tables.js';
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 
 /** form ids (`cBaseFormInfoPopup::ID` @0x2b60c0, `cBaseFormItemPopup::ID` @0x2b60c4). */
 export const ROP5_FORM_INFOPOPUP = 29; // ID word @0x2b60c0 = 29 (0x1d), 1_28.bin
@@ -190,6 +190,102 @@ function frozen(value) {
   return value;
 }
 
+function infoPopupTitle(tables, titleRow, refusals) {
+  const s39 = tables.sheets.SET_39;
+  if (!s39 || titleRow >= s39.count) {
+    refusals.push(`rop5-info-popup-title:SET_39 row ${titleRow} missing`);
+    return null;
+  }
+  try {
+    const dv39 = new DataView(s39.rows.buffer, s39.rows.byteOffset + titleRow * s39.stride, s39.stride);
+    return getRoP5Text(tables, 'pool', dv39.getUint32(0, true));
+  } catch (err) {
+    refusals.push(`rop5-info-popup-title:${String(err?.message ?? err).slice(0, 80)}`);
+    return null;
+  }
+}
+
+function infoPopupImage(tables, page, refusals) {
+  const s40 = tables.sheets.SET_40;
+  if (!s40 || s40.count <= ROP5_INFO_POPUP_IMG_ROW || s40.stride < 4) {
+    refusals.push('rop5-info-popup-img:SET_40 row 65 missing');
+    return null;
+  }
+  const dv40 = new DataView(s40.rows.buffer, s40.rows.byteOffset + ROP5_INFO_POPUP_IMG_ROW * s40.stride, s40.stride);
+  return {
+    set: dv40.getUint16(0, true),
+    frame: dv40.getInt16(2, true) + (page <= 3 ? page : 0),
+  };
+}
+
+/** Normalize an image ref to both `img:{set,frame}` and flat
+ *  `imgSet`/`imgNo` (the fields `frameInfoPayload`/`prefetchFrameAssets` and
+ *  the native popup painter read). Invalid/negative refs become null. */
+function normalizeInfoImage(raw, refusals = null) {
+  const set = raw?.set;
+  const frame = raw?.frame;
+  if (!Number.isInteger(set) || set < 0 || !Number.isInteger(frame) || frame < 0) {
+    if (raw && Array.isArray(refusals)) {
+      refusals.push(`rop5-info-popup-img-invalid:${String(set)}:${String(frame)}`);
+    }
+    return { img: null, imgSet: null, imgNo: null };
+  }
+  return {
+    img: { set, frame },
+    imgSet: set,
+    imgNo: frame,
+  };
+}
+
+function infoPopupCharText(tables, sheet, id, refusals) {
+  const dv17 = new DataView(sheet.rows.buffer, sheet.rows.byteOffset + id * sheet.stride, sheet.stride);
+  const code = dv17.getInt8(0);
+  const ci = getRoP5CharIndex(tables, code);
+  if (ci < 0) {
+    refusals.push(`rop5-info-popup-no-char:${code} (GetCharIndex @0x18d478 miss; nothing drawn @0x143ec8)`);
+    return null;
+  }
+  try {
+    const s6 = tables.sheets.SET_06;
+    const dv6 = new DataView(s6.rows.buffer, s6.rows.byteOffset + ci * s6.stride, s6.stride);
+    const charName = getRoP5Text(tables, 'pool', dv6.getUint32(4, true));
+    const entryText = getRoP5Text(tables, 'pool', dv17.getUint32(4, true));
+    return `${charName}${ROP5_INFO_POPUP_JOIN}${entryText}`;
+  } catch (err) {
+    refusals.push(`rop5-info-popup-text:${String(err?.message ?? err).slice(0, 80)}`);
+    return null;
+  }
+}
+
+function infoPopupSlotText(tables, spec, sheet, id, refusals) {
+  try {
+    const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset + id * sheet.stride, sheet.stride);
+    return getRoP5Text(tables, 'pool', dv.getUint32(spec.slotOff, true));
+  } catch (err) {
+    refusals.push(`rop5-info-popup-text:${String(err?.message ?? err).slice(0, 80)}`);
+    return null;
+  }
+}
+
+function infoPopupText(tables, page, id, spec, refusals) {
+  if (!Number.isInteger(id)) {
+    refusals.push(`rop5-info-popup-id:${String(id)}`);
+    return null;
+  }
+  const sheet = tables.sheets[spec.sheet];
+  if (!sheet) {
+    refusals.push(`rop5-info-popup-sheet:${spec.sheet}`);
+    return null;
+  }
+  if (id < 0 || id >= sheet.count) {
+    refusals.push(`rop5-info-popup-id-oob:${page}:${id} (${spec.sheet} count ${sheet.count})`);
+    return null;
+  }
+  return page === 0
+    ? infoPopupCharText(tables, sheet, id, refusals)
+    : infoPopupSlotText(tables, spec, sheet, id, refusals);
+}
+
 /**
  * Resolve one form-29 info-card record (`_pnlFileNameTxt__OnDraw` @0x143fd8,
  * `_pnlFileDscTxt__OnDraw` @0x143e78, `_pnlImg__OnDraw` @0x143d24).
@@ -206,6 +302,8 @@ export function rop5InfoPopupContent(tables, page, id) {
       title: null,
       text: null,
       img: null,
+      imgSet: null,
+      imgNo: null,
       pageFrameShown: page !== ROP5_INFO_PAGE_CHAR,
       refusals: [`rop5-info-popup-page-oob:${String(page)}`],
     });
@@ -213,71 +311,18 @@ export function rop5InfoPopupContent(tables, page, id) {
   const spec = ROP5_INFO_POPUP_PAGES[page];
   const refusals = [];
   const titleRow = page <= 3 ? 50 + page : 54;
-  let title = null;
-  const s39 = tables.sheets.SET_39;
-  if (!s39 || titleRow >= s39.count) {
-    refusals.push(`rop5-info-popup-title:SET_39 row ${titleRow} missing`);
-  } else {
-    try {
-      const dv39 = new DataView(s39.rows.buffer, s39.rows.byteOffset + titleRow * s39.stride, s39.stride);
-      title = getRoP5Text(tables, 'pool', dv39.getUint32(0, true));
-    } catch (err) {
-      refusals.push(`rop5-info-popup-title:${String(err?.message ?? err).slice(0, 80)}`);
-    }
-  }
-  let img = null;
-  const s40 = tables.sheets.SET_40;
-  if (!s40 || s40.count <= ROP5_INFO_POPUP_IMG_ROW || s40.stride < 4) {
-    refusals.push('rop5-info-popup-img:SET_40 row 65 missing');
-  } else {
-    const dv40 = new DataView(s40.rows.buffer, s40.rows.byteOffset + ROP5_INFO_POPUP_IMG_ROW * s40.stride, s40.stride);
-    img = {
-      set: dv40.getUint16(0, true),
-      frame: dv40.getInt16(2, true) + (page <= 3 ? page : 0),
-    };
-  }
-  let text = null;
-  if (!Number.isInteger(id)) {
-    refusals.push(`rop5-info-popup-id:${String(id)}`);
-  } else {
-    const sheet = tables.sheets[spec.sheet];
-    if (!sheet) {
-      refusals.push(`rop5-info-popup-sheet:${spec.sheet}`);
-    } else if (id < 0 || id >= sheet.count) {
-      refusals.push(`rop5-info-popup-id-oob:${page}:${id} (${spec.sheet} count ${sheet.count})`);
-    } else if (page === 0) {
-      const dv17 = new DataView(sheet.rows.buffer, sheet.rows.byteOffset + id * sheet.stride, sheet.stride);
-      const code = dv17.getInt8(0);
-      const ci = getRoP5CharIndex(tables, code);
-      if (ci < 0) {
-        refusals.push(`rop5-info-popup-no-char:${code} (GetCharIndex @0x18d478 miss; nothing drawn @0x143ec8)`);
-      } else {
-        const s6 = tables.sheets.SET_06;
-        try {
-          const dv6 = new DataView(s6.rows.buffer, s6.rows.byteOffset + ci * s6.stride, s6.stride);
-          const charName = getRoP5Text(tables, 'pool', dv6.getUint32(4, true));
-          const entryText = getRoP5Text(tables, 'pool', dv17.getUint32(4, true));
-          text = `${charName}${ROP5_INFO_POPUP_JOIN}${entryText}`;
-        } catch (err) {
-          refusals.push(`rop5-info-popup-text:${String(err?.message ?? err).slice(0, 80)}`);
-        }
-      }
-    } else {
-      try {
-        const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset + id * sheet.stride, sheet.stride);
-        text = getRoP5Text(tables, 'pool', dv.getUint32(spec.slotOff, true));
-      } catch (err) {
-        refusals.push(`rop5-info-popup-text:${String(err?.message ?? err).slice(0, 80)}`);
-      }
-    }
-  }
+  const title = infoPopupTitle(tables, titleRow, refusals);
+  const image = normalizeInfoImage(infoPopupImage(tables, page, refusals), refusals);
+  const text = infoPopupText(tables, page, id, spec, refusals);
   return frozen({
     page,
     id,
     titleRow,
     title,
     text,
-    img,
+    img: image.img,
+    imgSet: image.imgSet,
+    imgNo: image.imgNo,
     pageFrameShown: page !== ROP5_INFO_PAGE_CHAR,
     refusals,
   });
@@ -323,15 +368,63 @@ export function rop5ItemPopupContent(tables, itemIdx) {
   return frozen({ itemIdx, name, desc, refusals });
 }
 
+/** Form-29 acquisition card safe margins (`x >= 16`, never clipped at x=0). */
+export const ROP5_INFO_POPUP_MARGIN = 16;
+export const ROP5_INFO_POPUP_ACQUIRE_LABEL = '컬렉션입수';
+export const ROP5_INFO_POPUP_SKIP_LABEL = '건너뛰기';
+
+/** Native Form 28/29 header-ribbon labels baked into SET_85/86 (1_27/1_28.bin). */
+export const ROP5_ACQUIRE_HEADER_LABELS = Object.freeze({
+  item: '아이템 획득',
+  info: '사건파일 획득',
+  char: '인물정보 획득',
+});
+
+/**
+ * Resolve the F29 modal banner geometry. The acquisition caption is always
+ * anchored at `x >= 16` and the skip prompt is a styled in-canvas pill; no
+ * internal `pnlTouchSkip` identifier ever reaches the painter.
+ */
+export function rop5InfoPopupBanner(view, surfW, surfH, opts = {}) {
+  const W = Number.isFinite(surfW) && surfW > 0 ? surfW : 960;
+  const H = Number.isFinite(surfH) && surfH > 0 ? surfH : 640;
+  const requested = Number.isFinite(opts.margin) ? opts.margin : 24;
+  const margin = Math.max(ROP5_INFO_POPUP_MARGIN, Math.min(requested, Math.floor(W / 4)));
+  const h = 64;
+  const y = Number.isFinite(opts.y)
+    ? Math.max(64, Math.min(opts.y, H - h - 56))
+    : Math.max(96, Math.round(H * 0.18));
+  const skipW = Math.max(96, Math.min(140, Math.round(W * 0.14)));
+  const skipH = 40;
+  return Object.freeze({
+    x: margin,
+    y,
+    w: Math.max(64, W - margin * 2),
+    h,
+    acquire: ROP5_INFO_POPUP_ACQUIRE_LABEL,
+    title: typeof view?.title === 'string' ? view.title : '',
+    text: typeof view?.text === 'string' ? view.text : '',
+    skip: Object.freeze({
+      x: Math.max(margin, W - margin - skipW),
+      y: Math.max(margin, H - margin - skipH),
+      w: skipW,
+      h: skipH,
+      label: ROP5_INFO_POPUP_SKIP_LABEL,
+    }),
+  });
+}
+
 export function createRoP5InfoPopupView(model = {}) {
   const page = Number.isInteger(model.page) ? model.page : ROP5_INFO_PAGE_CHAR;
   const id = Number.isInteger(model.id) ? model.id : null;
   const titleRow = Number.isInteger(model.titleRow) ? model.titleRow : (page >= 0 && page <= 3 ? 50 + page : 54);
   const title = typeof model.title === 'string' ? model.title : null;
   const text = typeof model.text === 'string' ? model.text : null;
-  const img = model.img && Number.isInteger(model.img.set) && Number.isInteger(model.img.frame)
-    ? { set: model.img.set, frame: model.img.frame }
-    : null;
+  const rawImg = model.img
+    ?? (Number.isInteger(model.imgSet) && Number.isInteger(model.imgNo)
+      ? { set: model.imgSet, frame: model.imgNo }
+      : null);
+  const image = normalizeInfoImage(rawImg, null);
   const pageFrameShown = typeof model.pageFrameShown === 'boolean'
     ? model.pageFrameShown
     : page !== ROP5_INFO_PAGE_CHAR;
@@ -342,7 +435,9 @@ export function createRoP5InfoPopupView(model = {}) {
     titleRow,
     title,
     text,
-    img,
+    img: image.img,
+    imgSet: image.imgSet,
+    imgNo: image.imgNo,
     pageFrameShown,
     refusals,
     closed: false,

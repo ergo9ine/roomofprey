@@ -3,6 +3,8 @@
  * Browser-safe: no DOM/Audio/Buffer/process/fs.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 export const MINIGAME_IDS = Object.freeze([0, 1, 2, 3, 4, 5, 6]);
 
 /** Popup states: 0 instructions, -1 interaction, 2 success, 3 failure. */
@@ -65,23 +67,55 @@ export const APPROVED_POPUP_TEXT_OVERRIDES = Object.freeze({
   18: Object.freeze({ corrected: '도어록 해제', approved: 'ROP1-B318' }),
 });
 
+/**
+ * Native t/_T_M_TOUCH rows (MiniGame_DrawPopUp 0x5390c) for the entries the
+ * approved overrides replace. `'strict-original'` serves these verbatim.
+ */
+const NATIVE_POPUP_TEXTS = Object.freeze({
+  8: '흩어진 블럭을 순서대로 배열하라',
+  9: '화면터치:블럭이동;확인:완료',
+  16: '세자리 숫자로 된 암호를 입력하라',
+  18: '도어락 해제',
+});
+
+/**
+ * Policy-aware popup row lookup (`textId` is the linked-text index, not the
+ * minigame id). The exported INSTRUCTION_TEXTS table keeps the approved
+ * corrected rows for audits/tests; only this resolver switches them.
+ */
+export function popupTextFor(textId, policy = null) {
+  const patchedText = INSTRUCTION_TEXTS[textId];
+  const override = APPROVED_POPUP_TEXT_OVERRIDES[textId];
+  if (!override) return patchedText;
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  if (!effectivePolicy.isEnabled(override.approved)) {
+    return NATIVE_POPUP_TEXTS[textId] ?? patchedText;
+  }
+  effectivePolicy.patchFired({
+    id: override.approved,
+    site: 'minigame.popupText',
+    detail: Object.freeze({ textId }),
+  });
+  return patchedText;
+}
+
 /** Base text index for MiniGame_DrawPopUp: id*4 for 0..4, 16 for 5/6. */
 export function textBaseFor(id) {
   validateId(id);
   return id <= 4 ? id * 4 : 16;
 }
 
-export function instructionFor(id) {
-  return INSTRUCTION_TEXTS[textBaseFor(id)];
+export function instructionFor(id, policy = null) {
+  return popupTextFor(textBaseFor(id), policy);
 }
-export function controlTextFor(id) {
-  return INSTRUCTION_TEXTS[textBaseFor(id) + 1];
+export function controlTextFor(id, policy = null) {
+  return popupTextFor(textBaseFor(id) + 1, policy);
 }
-export function successTextFor(id) {
-  return INSTRUCTION_TEXTS[textBaseFor(id) + 2];
+export function successTextFor(id, policy = null) {
+  return popupTextFor(textBaseFor(id) + 2, policy);
 }
-export function failureTextFor(id) {
-  return INSTRUCTION_TEXTS[textBaseFor(id) + 3];
+export function failureTextFor(id, policy = null) {
+  return popupTextFor(textBaseFor(id) + 3, policy);
 }
 
 // ID0 wall breaking: BREAK_CNT [4,9,14], ORDER_DRAW, cap 15.
@@ -134,6 +168,33 @@ export const SLATE_LIMITS_FALLBACK = Object.freeze([
 ]);
 export const SLATE_BASE_W = 120;
 export const SLATE_BASE_H = 146;
+
+/**
+ * Native fallback limits: y = baseH - pieceW. The approved table above keeps
+ * y = baseH - pieceH (x stays baseW - pieceW, so pieceW = baseW - x).
+ */
+const NATIVE_SLATE_LIMITS_FALLBACK = Object.freeze(SLATE_LIMITS_FALLBACK.map((limit) => Object.freeze({
+  x: limit.x,
+  y: SLATE_BASE_H - (SLATE_BASE_W - limit.x),
+})));
+
+/**
+ * Policy-aware ID3 fallback limits for callers that have no asset dimensions.
+ * `'strict-original'` returns the native width-based y limits; the exported
+ * SLATE_LIMITS_FALLBACK constant stays the approved (height-based) table.
+ */
+export function slateLimitsFallback(policy = null) {
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  if (effectivePolicy.isEnabled('ROP1-B44')) {
+    effectivePolicy.patchFired({
+      id: 'ROP1-B44',
+      site: 'minigame.slateLimitsFallback',
+      detail: null,
+    });
+    return SLATE_LIMITS_FALLBACK.map((limit) => ({ x: limit.x, y: limit.y }));
+  }
+  return NATIVE_SLATE_LIMITS_FALLBACK.map((limit) => ({ x: limit.x, y: limit.y }));
+}
 export const SLATE_HOLD_MS = 500;
 
 // ID4/5/6 lock answers (bytes are reversed native order 09 03 01 etc).

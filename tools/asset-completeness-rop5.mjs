@@ -72,7 +72,7 @@ import {
   ROP5_TITLE_FONTS,
   ROP5_DATA_BASE,
   ROP5_INTRO_FORM_INDEX,
-} from '../src/packs/rop5/core/boot.js';
+} from '../src/packs/rop5/host/boot.js';
 import { resolveDelivery } from '../scripts/build.mjs';
 import { inventoryMp3 } from '../scripts/rop5-pack.mjs';
 import { withFileDescriptor } from '../scripts/lib/node-resources.mjs';
@@ -1351,16 +1351,16 @@ async function sectionSources(rep, ctx) {
     return out;
   };
 
-  await rep.check('sources.paths', 'every literal asset path the pack-5 sources (and packs/rop5/index.js fetchBytes5/fetchJson5 calls) request resolves to a delivered file/family', (t) => {
+  await rep.check('sources.paths', 'every literal asset path the pack-5 sources (and host/session.js fetchBytes5/fetchJson5 calls) request resolves to a delivered file/family', (t) => {
     const seen = new Map();
     const note = (norm, where) => { const e = seen.get(norm) ?? []; e.push(where); seen.set(norm, e); };
     for (const f of listSources(ctx.root)) for (const norm of familiesIn(fs.readFileSync(f, 'utf8'))) note(norm, path.relative(ctx.root, f));
-    // Pack-5 host entry (src/packs/rop5/index.js) transports:
-    const hostEntry = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'index.js'), 'utf8'));
+    // Pack-5 host session transports (src/packs/rop5/host/session.js):
+    const hostEntry = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'host', 'session.js'), 'utf8'));
     let appCalls = 0;
     for (const mm of hostEntry.matchAll(/fetch(?:Bytes|Json)5\(\s*(['"`][^'"`\n]*['"`])/g)) {
       appCalls += 1;
-      for (const norm of familiesIn(mm[1])) note(norm, 'src/packs/rop5/index.js');
+      for (const norm of familiesIn(mm[1])) note(norm, 'src/packs/rop5/host/session.js');
     }
     const resolved = [];
     for (const [norm, where] of seen) {
@@ -1375,17 +1375,34 @@ async function sectionSources(rep, ctx) {
       'images/set*_img*.json', 'image-index.json', 'manifest.json']) {
       t.expect(seen.has(need), `the sources request ${need} (scan saw ${[...seen.keys()].join(', ')})`);
     }
-    t.equal(appCalls, 4, 'packs/rop5/index.js fetchBytes5/fetchJson5 calls with a literal first argument (sprite set, slm index, slm edge record, slm map)');
+    t.equal(appCalls, 4, 'packs/rop5/host/session.js fetchBytes5/fetchJson5 calls with a literal first argument (sprite set, slm index, slm edge record, slm map)');
     t.equal(m.delivery.containerDir, 'containers/', 'assets.js containerDir (containers are addressed as ${containerDir}${name})');
     t.expect(ROP5_DATA_BASE === 'assets5/', 'ROP5_DATA_BASE');
     return { families: resolved.sort(), appCalls };
   });
 
-  await rep.check('sources.app-and-css', 'src/packs/rop5/index.js pack-5 fetchers + public/styles.css @font-face URLs resolve (and are base-path safe)', (t) => {
-    const app = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'index.js'), 'utf8'));
-    const fetches = [...app.matchAll(/ROP5_DATA_BASE\}\$\{rel\}/g)].length;
-    t.equal(fetches, 2, 'packs/rop5/index.js pack-5 fetchers (fetchJson5 + fetchBytes5, both via ROP5_DATA_BASE + rel)');
-    t.expect(!/['"`]\/?assets5\//.test(app), 'packs/rop5/index.js carries no literal assets5/ path outside ROP5_DATA_BASE');
+  await rep.check('sources.app-and-css', 'the runtime net port resolves pack-5 fetches against dataBase, the host carries no literal assets5/ path, and public/styles.css @font-face URLs resolve (base-path safe)', (t) => {
+    const browserPorts = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'runtime', 'browser-ports.js'), 'utf8'));
+    const netStart = browserPorts.indexOf('export function buildNetPort');
+    const netEnd = browserPorts.indexOf('export function buildDiagPort');
+    t.expect(netStart >= 0 && netEnd > netStart, 'src/runtime/browser-ports.js exposes buildNetPort');
+    const netFn = netStart >= 0 && netEnd > netStart ? browserPorts.slice(netStart, netEnd) : '';
+    const fetchMethods = [...netFn.matchAll(/async function fetch(?:Json|Bytes)\(/g)].length;
+    t.expect(fetchMethods >= 2, `buildNetPort resolves fetchJson/fetchBytes (${fetchMethods} methods)`);
+    t.expect(/new URL\(dataBase, href\)/.test(netFn), 'buildNetPort resolves paths against dataBase (base-path safe)');
+    t.expect(/function resolveUrl\(/.test(netFn), 'buildNetPort exposes resolveUrl');
+    const hostFiles = [
+      path.join(ctx.root, 'src', 'packs', 'rop5', 'index.js'),
+      ...fs.readdirSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'host'))
+        .filter((name) => name.endsWith('.js'))
+        .map((name) => path.join(ctx.root, 'src', 'packs', 'rop5', 'host', name)),
+    ];
+    for (const file of hostFiles) {
+      const rel = path.relative(ctx.root, file);
+      const src = stripComments(fs.readFileSync(file, 'utf8'))
+        .replace(/export const ROP5_DATA_BASE = 'assets5\/';/g, '');
+      t.expect(!/['"`]\/?assets5\//.test(src), `${rel} carries no literal assets5/ path outside ROP5_DATA_BASE`);
+    }
     const css = fs.readFileSync(path.join(ctx.root, 'public', 'styles.css'), 'utf8');
     const urls = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((x) => x[1]).filter((u) => u.includes('assets5/'));
     t.equal(urls.length, ROP5_TITLE_FONTS.length, '@font-face assets5 URLs');

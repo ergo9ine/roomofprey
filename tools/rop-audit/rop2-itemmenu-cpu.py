@@ -545,7 +545,7 @@ def main():
     with open(OUT, 'w') as f:
         json.dump({
             'format': 'rop2-itemmenu-native-vectors-v2',
-            'elf': os.path.relpath(BIN, ROOT),
+            'elf': os.path.relpath(BIN, ROOT).replace(os.sep, '/'),
             'generator': 'tools/rop-audit/rop2-itemmenu-cpu.py',
             'fields': FIELDS,
             'cases': [{'bag': c['bag'], 'chars': c['chars'], 'events': c['events'],

@@ -1,8 +1,8 @@
 // Consolidated unit suite (4 source files): tests/unit/rop5/rop5-core-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { rop5UiSoundFromTable } from '../../../src/packs/rop5/core/audio.js';
-import { handleRoP5EscapeKey } from '../../../src/packs/rop5/index.js';
-import { createRoP5PlayLoop, rop5DecodeScript, rop5DialFormGeometry, rop5RouterForms } from '../../../src/packs/rop5/core/boot.js';
+import { handleRoP5EscapeKey } from '../../../src/packs/rop5/host/input-bridge.js';
+import { createRoP5PlayLoop, rop5DecodeScript, rop5DialFormGeometry, rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
 import { cancelRoP5DialLock, createRoP5DialLock, moveRoP5DialLock, pressRoP5DialLock, releaseRoP5DialLock, ROP5_DIAL_STATE, roP5DialAngleFromNumber, roP5DialDigits, roP5DialNumberFromAngle, roP5DialPlan, roP5DialSurface, rotateRoP5DialLock, stepRoP5DialLock } from '../../../src/packs/rop5/core/minigames/dial.js';
 import { cancelRoP5Jigsow, createRoP5Jigsow, moveRoP5Jigsow, planRoP5Jigsow, pressRoP5Jigsow, releaseRoP5Jigsow, ROP5_JIGSOW_FORM, ROP5_JIGSOW_SNAP, ROP5_JIGSOW_SOUNDS, ROP5_JIGSOW_STATE, roP5JigsowFormGeometry, roP5JigsowPieceBox, roP5JigsowRow, roP5JigsowTargetBox, stepRoP5Jigsow, takeRoP5JigsowSounds } from '../../../src/packs/rop5/core/minigames/jigsaw.js';
 import { createRoP5Minigame, handleRoP5MinigameInput } from '../../../src/packs/rop5/core/minigames/minigame.js';
@@ -10,7 +10,8 @@ import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { createRoP5Session } from '../../../src/packs/rop5/core/vm.js';
 import { paintRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
-import { describeRoP5NextCut, freshRoP5Anim, parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../../../src/packs/rop5/core/sprite-anim.js';
+import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import { createRoP5ExtraPop, ROP5_EXTRAPOP } from '../../../src/packs/rop5/ui/extra-unlock-popup.js';
 import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import { ROP5_HUD_FORM_ID, ROP5_HUD_MENUBUT, rop5HudControlGate, rop5HudControlRect, rop5HudControlVerdict, roP5HudFormOps, rop5HudHitTest, roP5HudLayout, roP5HudMenuButFx, roP5HudMenuButGate, roP5HudMenuButRect, roP5HudMenuButVerdict, rop5HudTouchStep, roP5HudTouchType, rop5HudUnreadVariant } from '../../../src/packs/rop5/ui/hud.js';
@@ -70,12 +71,13 @@ test('[p5-S07] P5-C52 extra popup timing, drawn cuts, net legs, queue, and reset
     assert.equal(states[51], null);
     assert.equal(states[52], null);
     assert.equal(ep.holdsCallback(), false);
-    assert.deepEqual(drawn[0], { set: 295, action: base + 1, cut: 0, state: 1, kind, idx: 51 });
-    assert.deepEqual(drawn[21], { set: 295, action: base + 1, cut: 21, state: 1, kind, idx: 51 });
-    assert.deepEqual(drawn[22], { set: 295, action: base, cut: 0, state: 2, kind, idx: 51 });
-    assert.deepEqual(drawn[41], { set: 295, action: base, cut: kind === 3 ? 1 : 0, state: 2, kind, idx: 51 });
-    assert.deepEqual(drawn[42], { set: 295, action: base + 2, cut: 0, state: 4, kind, idx: 51 });
-    assert.deepEqual(drawn[51], { set: 295, action: base + 2, cut: 9, state: 4, kind, idx: 51 });
+    // DrawExtraPopSpr @0x10b264 anchors at (0, 320); titles resolve per queue entry.
+    assert.deepEqual(drawn[0], { set: 295, action: base + 1, cut: 0, state: 1, kind, idx: 51, title: null, x: 0, y: 320 });
+    assert.deepEqual(drawn[21], { set: 295, action: base + 1, cut: 21, state: 1, kind, idx: 51, title: null, x: 0, y: 320 });
+    assert.deepEqual(drawn[22], { set: 295, action: base, cut: 0, state: 2, kind, idx: 51, title: null, x: 0, y: 320 });
+    assert.deepEqual(drawn[41], { set: 295, action: base, cut: kind === 3 ? 1 : 0, state: 2, kind, idx: 51, title: null, x: 0, y: 320 });
+    assert.deepEqual(drawn[42], { set: 295, action: base + 2, cut: 0, state: 4, kind, idx: 51, title: null, x: 0, y: 320 });
+    assert.deepEqual(drawn[51], { set: 295, action: base + 2, cut: 9, state: 4, kind, idx: 51, title: null, x: 0, y: 320 });
     assert.equal(drawn[52], null);
   }
 
@@ -198,6 +200,7 @@ test('[p5-S12] verdicts: type 3 closes, 1 presses, 2/4 return to rest', () => {
   assert.deepEqual(roP5HudMenuButFx('pressed'), {
     kind: 'sprite', stage: 'uiOverlay', role: 'hud-menubut', x: 851, y: 0,
     sprite: { setNo: 231, dataIdx: 3, cutIdx: 0 },
+    clip: { x: 851, y: 0, w: 109, h: 110 },
   });
 });
 
@@ -219,8 +222,9 @@ test('[p5-P4] Form-1 HUD anchors MenuBut top-right and builds full Form-1 sprite
     talkVisible: true,
     unreadCount: 1,
   });
+  // Wave 2: the unread badge count digit rides right after its oval.
   assert.deepEqual(ops.map((o) => o.role), [
-    'hud-pass', 'hud-item', 'hud-menubut', 'hud-unread', 'hud-back', 'hud-observe', 'hud-talk',
+    'hud-pass', 'hud-item', 'hud-menubut', 'hud-unread', 'hud-unread-count', 'hud-back', 'hud-observe', 'hud-talk',
   ]);
   assert.equal(ops.find((o) => o.role === 'hud-menubut').x, 851);
 });
@@ -248,7 +252,7 @@ test('PG-15/16: Form-1 HUD non-MenuBut buttons gate/hit-test/verdict and profile
     ['itemBut', (s) => s.verdict.closeThisForm === 3 && s.verdict.art === 'open'],
     ['backBtn', (s) => s.verdict.closeThisForm === 1 && s.verdict.mapBackScp === 77],
     ['talkBtn', (s) => s.verdict.talkEvent === 88 && s.verdict.art === 'disappear'],
-    ['observeBtn', (s) => s.verdict.refusal === 'rop5-offline-net:hud-observe-req-0x13'],
+    ['observeBtn', (s) => s.verdict.refusal === null && s.verdict.observeOn === true], // [P5-G26] offline grant request
   ]) {
     const [cx, cy] = centerOf(ctrl);
     assert.equal(rop5HudHitTest(cx, cy, surface, form, baseState), ctrl);

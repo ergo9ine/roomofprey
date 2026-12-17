@@ -1,8 +1,8 @@
 // Consolidated unit suite (18 source files): tests/unit/rop3/rop3-host-input-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
+import { createRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import * as M from '../../../src/packs/rop3/core/minigames/index.js';
 import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
@@ -12,18 +12,41 @@ import { createNetMenu } from '../../../src/packs/rop3/render/netmenu.js';
 import { nbCmEffState, nbMissionOpen, nbMissionTap } from '../../../src/packs/rop3/render/notebook.js';
 import * as NB from '../../../src/packs/rop3/render/notebook.js';
 import { describeRoP3QuickMenu, ROP3_QM_TD_PAGES, rop3QmCount, rop3QmKey, rop3QmOpen, rop3QmSetState, rop3QmTap } from '../../../src/packs/rop3/render/quickmenu.js';
+import { createRoP3OptState } from '../../../src/packs/rop3/render/optmenu.js';
 import { createRoP3Stu, loadTouchLayouts, TOUCH_PRESS } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { createRoP3FrontAdapter, createRoP3HudAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from '../../../src/resources/maps.js';
-import { exprSource, fnSource, hostContext, invoke, listenerSource, loadFunctions } from '../../helpers/host-input-source.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
 import assert from 'node:assert/strict';
-import fs, { readFileSync } from 'node:fs';
+import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+/**
+ * Minimal live GameMenu frame double: the notebook OnMsgOpen arms call the
+ * paper machine and the CMEff face exactly like the boot-owned menu record.
+ * @param {number} [mot]
+ * @returns {any}
+ */
+function makePaperMenu(mot = 0x0d) {
+  return {
+    paper: { paperMot: mot, changePaperState(next) { this.paperMot = next; } },
+    ui: { changeGmUiState() {} },
+    uiFrom: 0,
+  };
+}
+
+/**
+ * Minimal CollMain record (`cs.coll`): the collection OnMsgOpen arms write
+ * the menu cursor and the CMEff cell.
+ * @returns {any}
+ */
+function makeCollBag() {
+  return { state: 0, mm: { cur: 0 }, pct: 0, cm: [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]] };
+}
 
 // --- tests/rop3-s11-quickmenu-loop-touch.test.js ---
 await __suiteDescribe("rop3-s11-quickmenu-loop-touch", async () => {
@@ -43,16 +66,14 @@ await __suiteDescribe("rop3-s11-quickmenu-loop-touch", async () => {
  *  The port's touch handler runs between frames, so it used to act on the
  *  centre tap while `q.loop` was still nonzero: it equipped the intermediate
  *  carousel slot and closed the bag before the remaining automatic move.
- *  This test drives the real extracted rop3LeafTap/rop3QmExec/rop3QmKeyNative
- *  (with the real rop3QmTap/rop3QmKey and the real T_D_IG layouts) and the
- *  real QuickMenu frame plan.
+ *  This test drives the real installed rop3LeafTap/rop3QmExec/
+ *  rop3QmKeyNative (with the real rop3QmTap/rop3QmKey and the real T_D_IG
+ *  layouts) and the real QuickMenu frame plan.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const BIN_PATH = path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32');
 const BIN = fs.existsSync(BIN_PATH) ? fs.readFileSync(BIN_PATH) : null;
-const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-const layouts = loadTouchLayouts(readJson(path.join(ROOT, 'public', 'assets3', 'shell-records.json')));
 
 function menuCtx(nt = false) {
   return {
@@ -82,23 +103,21 @@ function harness() {
     confirmItemMerge: () => null,
     confirmItemDisassemble: () => null,
     confirmItemTransfer: () => ({ transferred: false, notice: 0 }),
+    mainFrameReset: () => 0,
+    mainFrameProcess: () => 0,
   };
-  const context = vm.createContext({
-    canvas: { dataset: {} }, rop3Shell: shell, rop3: { session }, rop3TouchLayouts: layouts,
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmClose: (via) => { closed.push(via); shell.leaf = null; return 'closed'; },
-    rop3QmMergeDisasmSuc: () => {},
-    rop3ChangeHandCursor: () => {},
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3ItemEventOccur: false, rop3GameStarted: true,
-    ROP3_QM_TD_PAGES,
+  const { c } = createRop3HostContext({
+    rop3: { session },
+    canvas: { dataset: {} },
+    cOverrides: { rop3Shell: shell, rop3SetElementFrameRate: () => {}, rop3RenderRoomWithBand: async () => ({}) },
   });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative', 'rop3BankAct', 'rop3LeafTap']) {
-    vm.runInContext(fnSource(name), context);
-  }
+  c.state.art.touchLayouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'shell-records.json'), 'utf8')));
+  c.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  c.state.session.gameStarted = true;
+  c.rop3CloseLeaf = (via) => { closed.push(via); shell.leaf = null; return 'closed'; };
   // Open the bag exactly as GameFrame_KeyProc '3' does (@0x5111c).
   rop3QmOpen(q, 1, 1, { disasmOf: () => -1 });
-  return { q, shell, used, closed, context };
+  return { q, shell, used, closed, c };
 }
 
 test('S11-05 native words: Quick_checkLoop consumes the pending touch before the touch read', (t) => {
@@ -115,25 +134,25 @@ test('S11-05 native words: Quick_checkLoop consumes the pending touch before the
 
 test('S11-05: a centre tap during the queued carousel move is discarded, not equipped', () => {
   const h = harness();
-  const { q, shell, used, context } = h;
+  const { q, shell, used, c } = h;
   assert.equal(q.state, 1, 'bag open in Inven state');
   assert.equal(q.sel, 15, 'full open selects the last slot');
 
   // Tap the outer-right carousel slot (act 15008, T_D_IG page 1).
-  const outer = context.rop3LeafTap.call(null, 191, 20);
+  const outer = c.rop3LeafTap(191, 20);
   assert.equal(outer, 'qm:tap:15008');
   assert.equal(q.loop, 2, 'QuickMenu_checkTouchPoint queues two one-step moves (@0x87b78+)');
 
   // Frame 1: Quick_checkLoop consumes one step and clears the pending touch.
   const step = describeRoP3QuickMenu(q, menuCtx());
   assert.deepEqual(step.calls, [['MainFrame_KeyPressed', -4]], 'one injected step');
-  context.rop3QmExec(step.calls, 'loop');
+  c.rop3QmExec(step.calls, 'loop');
   assert.equal(q.loop, 1, 'one step remains');
   assert.equal(q.sel, 0, 'carousel moved to the intermediate slot');
 
   // A centre tap arrives with loop == 1: the native render clears it and
   // returns before QuickMenu_checkTouchPoint.
-  const verdict = context.rop3LeafTap.call(null, 120, 18);
+  const verdict = c.rop3LeafTap(120, 18);
   assert.equal(verdict, 'loop', 'the pending touch is dropped for this frame');
   assert.equal(shell.leaf?.kind, 'item', 'the bag stays open');
   assert.deepEqual(used, [], 'no intermediate slot is equipped');
@@ -141,9 +160,9 @@ test('S11-05: a centre tap during the queued carousel move is discarded, not equ
 
   // The remaining step finishes; afterwards the same centre tap acts.
   const step2 = describeRoP3QuickMenu(q, menuCtx());
-  context.rop3QmExec(step2.calls, 'loop');
+  c.rop3QmExec(step2.calls, 'loop');
   assert.equal(q.loop, 0, 'the carousel settles');
-  const verdict2 = context.rop3LeafTap.call(null, 120, 18);
+  const verdict2 = c.rop3LeafTap(120, 18);
   assert.equal(verdict2, 'closed');
   assert.equal(shell.leaf, null, 'the settled centre tap closes the bag');
   assert.deepEqual(used, [[1]], 'the settled centre slot is equipped');
@@ -172,10 +191,10 @@ await __suiteDescribe("rop3-s11-quickmenu-notice-order", async () => {
  *  The port's pure plan places the evtPopup placeholder after the preceding
  *  menu elements (carousel, downMenu) and before the label. boot.paintQuickMenu
  *  paints each preceding batch immediately at the placeholder, then the popup,
- *  then the action label. The test drives the real host slice (src/app.js
- *  rop3QuickMenuSlice) with the real boot paintQuickMenu/paintAcquisition over a
- *  software framebuffer and asserts both popup and label pixels and the entire
- *  painter order.
+ *  then the action label. The test drives the real host slice (host
+ *  quick-menu.js rop3QuickMenuSlice) with the real boot paintQuickMenu/
+ *  paintAcquisition over a software framebuffer and asserts both popup and
+ *  label pixels and the entire painter order.
  */
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
@@ -313,20 +332,28 @@ test('S11-03: the real host slice paints the notice at its placeholder, before t
   const externalPopup = [];
   let paintArgs = null;
   const rop3 = {
-    session: { wait: 'popup', popup, mainFrameProcess: () => 0 },
+    session: { wait: 'popup', popup, game: {}, mainFrameProcess: () => 0 },
     paintQuickMenu: (args) => { paintArgs = args; return boot.paintQuickMenu(args); },
     paintAcquisition: (...args) => { externalPopup.push(args); return boot.paintAcquisition(...args); },
   };
-  const context = vm.createContext({
-    canvas: { dataset: {} }, rop3Shell: shell, rop3, rop3QmBusy: false, rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: ['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', '획득'] } } },
-    rop3QmExec: () => 'exec', rop3ShellText: () => 'A',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`, getRoP3ItemDsc: () => 'D', getCharName: () => 'C', getCharJob: () => 'J',
-    getKeywordSubect: () => 'K', getProfileSubect: () => 'P',
+  const { c } = createRop3HostContext({
+    rop3,
+    canvas: { dataset: {} },
+    cOverrides: {
+      rop3Shell: shell,
+      rop3QmBusy: false,
+      rop3SelectFrameNo: 0,
+      rop3Content: { textBanks: { 't/T_GM': { entries: ['m0', 'm1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9', 'm10', '획득'] } } },
+      rop3QmExec: () => 'exec',
+      rop3ShellText: () => 'A',
+      // The notice font renders the ASCII item name as white glyph pixels.
+      rop3ShellCatalog: (fn, id) => `Item ${id}`,
+      getRoP3ItemName: (id) => `Item ${id}`, getRoP3ItemDsc: () => 'D', getCharName: () => 'C', getCharJob: () => 'J',
+      getKeywordSubect: () => 'K', getProfileSubect: () => 'P',
+    },
   });
-  vm.runInContext(fnSource('rop3QuickMenuSlice'), context);
-  context.rop3QuickMenuSlice();
+  c.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  c.rop3QuickMenuSlice();
   await new Promise((done) => setTimeout(done, 500));
   assert.ok(paintArgs, 'QuickMenu_Render ran');
   assert.equal(paintArgs.popup, popup, 'the notice is painted inside the QuickMenu frame @0x89cfc');
@@ -375,7 +402,7 @@ await __suiteDescribe("rop3-s11-quickmenu-notice-tap", async () => {
  *     (@0x6e1a8-@0x6e1c8), so any valid screen touch qualifies.
  *
  *  The port returned `miss` as soon as no T_D_IG zone matched and never
- *  reached rop3QmTap's ctx.nt shortcut. The test drives the real extracted
+ *  reached rop3QmTap's ctx.nt shortcut. The test drives the real installed
  *  rop3LeafTap/rop3QmExec/rop3QmKeyNative with the real rop3QmTap/rop3QmKey
  *  over the real T_D_IG layouts: (120,160) has no zone on the item pages
  *  (0/2 use 3/5 and 4/6) yet must advance/dismiss the notice.
@@ -394,6 +421,7 @@ function harness({ notice }) {
     mergeItem: -1, partner: -1, cursorItem: -1, disasm: -1, loop: 0, passCur: 0, pages: 1, roster: [],
   };
   const shell = { leaf: { kind: 'item', qm: q, cursor: 0 } };
+  const dataset = {};
   const session = {
     wait: notice ? 'popup' : null,
     popup: notice ? { type: 0, itemId: 3 } : null,
@@ -406,24 +434,25 @@ function harness({ notice }) {
     confirmItemMerge: () => null,
     confirmItemDisassemble: () => null,
     confirmItemTransfer: () => ({ transferred: false, notice: 0 }),
+    mainFrameReset: () => 0,
+    mainFrameProcess: () => 0,
   };
-  const dataset = {};
-  const context = vm.createContext({
-    canvas: { dataset }, rop3Shell: shell, rop3: { session }, rop3TouchLayouts: layouts,
-    rop3QmTap, rop3QmKey, rop3QmCount, rop3QmSetState,
-    rop3QmClose: () => { shell.leaf = null; return 'closed'; },
-    rop3QmMergeDisasmSuc: () => {},
-    rop3ChangeHandCursor: () => {},
-    rop3ItemData: { itemById: new Map(), recipeById: new Map(), disasmById: new Map() },
-    rop3ItemEventOccur: false, rop3GameStarted: true,
-    ROP3_QM_TD_PAGES,
+  const { c } = createRop3HostContext({
+    rop3: { session },
+    canvas: { dataset },
+    cOverrides: {
+      rop3Shell: shell,
+      rop3SetElementFrameRate: () => {},
+      rop3RenderRoomWithBand: async () => ({}),
+    },
   });
-  for (const name of ['rop3QmCtx', 'rop3QmExec', 'rop3QmKeyNative', 'rop3BankAct', 'rop3LeafTap']) {
-    vm.runInContext(fnSource(name), context);
-  }
+  c.state.art.touchLayouts = layouts;
+  c.state.art.itemData = { itemById: new Map(), recipeById: new Map(), disasmById: new Map() };
+  c.state.session.gameStarted = true;
+  c.rop3CloseLeaf = () => { shell.leaf = null; return 'closed'; };
   rop3QmOpen(q, 1, 1, { disasmOf: () => -1 });
   rop3QmSetState(q, 2, 0, { disasmOf: () => -1 }); // merge state holding the result notice
-  return { q, shell, session, dataset, context };
+  return { q, shell, session, dataset, c };
 }
 
 test('S11-V01 native words: checkTouchPoint tests the notice before the act switch', (t) => {
@@ -438,13 +467,13 @@ test('S11-V01 native words: checkTouchPoint tests the notice before the act swit
 
 test('S11-V01: a no-act touch dismisses the result notice; a bare zone miss stays inert', () => {
   const hit = harness({ notice: true });
-  const verdict = hit.context.rop3LeafTap.call(null, 120, 160);
+  const verdict = hit.c.rop3LeafTap(120, 160);
   assert.equal(verdict, 'closed', 'the notice consumes the OK and closes the bag');
   assert.equal(hit.shell.leaf, null, 'GameFrame_SetElementFunc ran');
   assert.equal(hit.session.wait, null, 'the notice popup was dismissed');
 
   const miss = harness({ notice: false });
-  assert.equal(miss.context.rop3LeafTap.call(null, 120, 160), 'miss', 'no notice: a zone miss stays inert');
+  assert.equal(miss.c.rop3LeafTap(120, 160), 'miss', 'no notice: a zone miss stays inert');
   assert.equal(miss.shell.leaf?.kind, 'item', 'the bag is untouched');
   assert.equal(miss.dataset.rop3MenuKey, 'leaf:item:miss');
 });
@@ -500,6 +529,7 @@ test('S11-V01: opening inventory renders frame 0 first, preserving y=-103 entry 
   const session = {
     wait: null,
     popup: null,
+    game: {},
     frameCount: () => mainFrameCount,
     mainFrameProcess: () => {
       mainFrameCount += 1;
@@ -511,38 +541,38 @@ test('S11-V01: opening inventory renders frame 0 first, preserving y=-103 entry 
     menuTap: () => {},
   };
 
-  const context = vm.createContext({
-    canvas: { dataset },
-    rop3Shell: shell,
+  const { c } = createRop3HostContext({
     rop3: {
       session,
       paintQuickMenu: async () => ({ calls: [] }),
     },
-    rop3TouchLayouts: { bagPages: { 1: {} } },
-    rop3QmPendingTap: null,
-    rop3QmBusy: false,
-    rop3SelectFrameNo: 0,
-    rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
-    rop3ShellText: () => '',
-    rop3ShellCatalog: (fn, id) => fn(id),
-    getRoP3ItemName: (id) => `Item ${id}`,
-    getRoP3ItemDsc: () => '',
-    getCharName: () => '',
-    getCharJob: () => '',
-    getKeywordSubect: () => '',
-    getProfileSubect: () => '',
-    rop3QmExec: () => {},
-    rop3BankAct: () => null,
-    rop3LeafTap: () => 'none',
+    canvas: { dataset },
+    cOverrides: {
+      rop3Shell: shell,
+      rop3TouchLayouts: { bagPages: { 1: {} } },
+      rop3QmPendingTap: null,
+      rop3QmBusy: false,
+      rop3SelectFrameNo: 0,
+      rop3Content: { textBanks: { 't/T_GM': { entries: [] } } },
+      rop3ShellText: () => '',
+      rop3ShellCatalog: (fn, id) => fn(id),
+      getRoP3ItemName: (id) => `Item ${id}`,
+      getRoP3ItemDsc: () => '',
+      getCharName: () => '',
+      getCharJob: () => '',
+      getKeywordSubect: () => '',
+      getProfileSubect: () => '',
+      rop3QmExec: () => {},
+      rop3BankAct: () => null,
+      rop3LeafTap: () => 'none',
+    },
   });
-
-  vm.runInContext(fnSource('rop3QuickMenuSlice'), context);
 
   // Bag just opened: mainFrameCount is 0, q.firstPaint is true
   assert.equal(q.firstPaint, true, 'firstPaint flag is set on bag open');
 
   // First render slice
-  context.rop3QuickMenuSlice();
+  c.rop3QuickMenuSlice();
   await new Promise((done) => setTimeout(done, 50));
 
   assert.equal(
@@ -566,7 +596,7 @@ test('S11-V01: opening inventory renders frame 0 first, preserving y=-103 entry 
   assert.ok(!d0.draws.some((d) => d.kind === 'fillBlendAlpha' && d.y === 5), 'frame 0 has no inven icons');
 
   // Second render slice: advances to frame 1
-  context.rop3QuickMenuSlice();
+  c.rop3QuickMenuSlice();
   await new Promise((done) => setTimeout(done, 50));
   assert.equal(dataset.rop3QmFrame, '1', 'second slice advances to frame 1');
   assert.equal(q.frame, 1, 'q.frame is 1 on second slice');
@@ -614,6 +644,7 @@ test('S11-V02: room shortcuts are blocked while an acknowledged acquisition even
   const session = {
     wait: null,
     popup: null,
+    game: {},
     _tickSeq: 1,
     _popupAckedSeq: 1,
     _popupRetirePending: true,
@@ -630,31 +661,32 @@ test('S11-V02: room shortcuts are blocked while an acknowledged acquisition even
     world3KeyDown: () => false,
   };
 
-  const context = vm.createContext({
-    canvas: { dataset, width: 240, height: 400 },
-    rop3Shell: shell,
+  const { c } = createRop3HostContext({
     rop3: { session },
-    rop3GameStarted: true,
-    rop3WorldNav: null,
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    rop3RoomKeyGateOpen: () => true,
-    rop3NotebookKeyNative: () => {},
-    rop3CloseGameMenu: () => {},
-    rop3OpenLeaf: (kind) => {
-      shell.leaf = { kind };
-    },
-    rop3CloseLeaf: () => {},
-    rop3WaitKeySync: (snap, mapped) => {
-      if (session._popupRetirePending || session.popupAckedThisFrame?.()) {
-        return mapped === 'OK' ? 'popup:ack-wait' : 'event-blocked';
-      }
-      return null;
+    canvas: { dataset, width: 240, height: 400 },
+    cOverrides: {
+      rop3Shell: shell,
+      rop3GameStarted: true,
+      rop3WorldNav: null,
+      rop3ResetWorldNav: () => {},
+      rop3PublishIdleNav: () => {},
+      rop3RoomKeyGateOpen: () => true,
+      rop3NotebookKeyNative: () => {},
+      rop3CloseGameMenu: () => {},
+      rop3OpenLeaf: (kind) => {
+        shell.leaf = { kind };
+      },
+      rop3CloseLeaf: () => {},
+      rop3WaitKeySync: (snap, mapped) => {
+        if (session._popupRetirePending || session.popupAckedThisFrame?.()) {
+          return mapped === 'OK' ? 'popup:ack-wait' : 'event-blocked';
+        }
+        return null;
+      },
     },
   });
 
-  const rop3SessionObj = vm.runInContext(`(${exprSource('rop3Session')})`, context);
-  context.rop3Session = rop3SessionObj;
+  const rop3SessionObj = c.state.session.sessionObj;
 
   // Simulate popup acknowledgement
   session.dismissPopup();
@@ -684,52 +716,45 @@ await __suiteDescribe("rop3-s13-01-press-clock", async () => {
 
 function createHostHarness(slot, initialWall = 1000) {
   let wallTime = initialWall;
-  const context = hostContext(3, {
-    rop3Mini: {
-      slot,
-      state: M.createMiniGame(slot, { nowMs: 0, rng: () => 0 }),
-      art: {},
-      clockMs: initialWall,
-      wallPendingMs: 0,
-      loading: false,
-    },
-    ROP3_MG_KEY: M.KEY,
-    ROP3_MG_POPUP: M.POPUP,
-    ROP3_MG_SUC_SWITCH: M.SUC_SWITCH,
-    ROP3_MG_FAIL_SWITCH: M.FAIL_SWITCH,
-    rop3MiniKeyPressed: M.miniKeyPressed,
-    rop3MiniKeyReleased: M.miniKeyReleased,
-    rop3MiniTouch: M.miniTouch,
-    rop3MiniFrame: M.miniFrame,
-    rop3MiniTextFn: () => '',
+  const { c } = createRop3HostContext({
     rop3WallNow: () => wallTime,
-    rop3PumpWallLastMs: initialWall,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3Session: { minigameBankClock() {}, minigameAdvanceClock() {}, pauseRoP3Timers() {} },
-    rop3Host: { audio: { handle() {} } },
-    publishRoP3MiniState() {},
-    publishRoP3VmState() {},
-    resolveRoP3Minigame() {},
+    rop3: {
+      session: { minigameBankClock() {}, minigameAdvanceClock() {}, pauseRoP3Timers() {} },
+    },
+    cOverrides: {
+      rop3Mini: {
+        slot,
+        state: M.createMiniGame(slot, { nowMs: 0, rng: () => 0 }),
+        art: {},
+        clockMs: initialWall,
+        wallPendingMs: 0,
+        loading: false,
+      },
+      rop3PumpWallLastMs: initialWall,
+      rop3PlayWallPendingMs: 0,
+      rop3RoomWallPendingMs: 0,
+      rop3RoomWallFracMs: 0,
+      publishRoP3MiniState() {},
+      publishRoP3VmState() {},
+      resolveRoP3Minigame() {},
+    },
   });
-  loadFunctions(context, ['rop3MiniStep']);
 
   return {
-    context,
-    get state() { return context.rop3Mini.state; },
+    c,
+    get state() { return c.state.mini.active.state; },
     setWall(ms) { wallTime = ms; },
     getWall() { return wallTime; },
     stepKey(key, ms) {
       if (Number.isFinite(ms)) wallTime = ms;
-      context.rop3MiniStep({ type: 'key', key });
+      c.rop3MiniStep({ type: 'key', key });
     },
     pumpFrame(toMs) {
       const dt = toMs - wallTime;
       wallTime = toMs;
-      context.rop3PumpWallLastMs = toMs;
-      context.rop3Mini.clockMs += dt;
-      context.rop3MiniStep({ type: 'tick', nowMs: context.rop3Mini.clockMs, frames: 1, wallMs: dt, roomMs: dt, roomWallMs: dt });
+      c.rop3PumpWallLastMs = toMs;
+      c.state.mini.active.clockMs += dt;
+      c.rop3MiniStep({ type: 'tick', nowMs: c.state.mini.active.clockMs, frames: 1, wallMs: dt, roomMs: dt, roomWallMs: dt });
     },
   };
 }
@@ -776,29 +801,27 @@ await __suiteDescribe("rop3-s14-key-release", async () => {
  *
  * MainFrame_KeyReleased @0x6dab0 (0x6dabc-0x6dad0) loads the installed
  * nBASE_KeyReleased and invokes it directly; MiniGame_SetElementFunc
- * @0x7d3e0-0x7d3f0 installs MiniGame_KeyReleased @0x78ce8, whose body at
+ * @0x7d3e0-@0x7d3f0 installs MiniGame_KeyReleased @0x78ce8, whose body at
  * 0x78d08-0x78d18 clears _lMouseCTime and writes -9999 to _iKeyCode at the
  * event. Nothing defers the release to MiniGame_Render / KeyProc @0x7d774.
  *
- * The harness executes the REAL rop3MiniStep extracted from src/app.js and
- * the real minigame reducers.
+ * The harness executes the real installed rop3MiniStep and the real
+ * minigame reducers.
  */
 
 function fixture(slot) {
-  const context = hostContext(3, {
-    rop3Mini: { slot, state: M.createMiniGame(slot, { nowMs: 0 }), art: {}, clockMs: 0, loading: false },
-    ROP3_MG_KEY: M.KEY,
-    rop3MiniKeyPressed: M.miniKeyPressed, rop3MiniKeyReleased: M.miniKeyReleased,
-    rop3MiniTouch: M.miniTouch, rop3MiniFrame: M.miniFrame, rop3MiniTextFn: () => '',
-    rop3Session: { minigameBankClock() {}, pauseRoP3Timers() {} }, rop3Host: { audio: { handle() {} } },
-    publishRoP3MiniState() {}, publishRoP3VmState() {}, resolveRoP3Minigame() {},
+  const { c } = createRop3HostContext({
+    rop3: { session: { minigameBankClock() {}, pauseRoP3Timers() {} } },
+    cOverrides: {
+      rop3Mini: { slot, state: M.createMiniGame(slot, { nowMs: 0 }), art: {}, clockMs: 0, loading: false },
+      publishRoP3MiniState() {}, publishRoP3VmState() {}, resolveRoP3Minigame() {},
+    },
   });
-  loadFunctions(context, ['rop3MiniStep']);
   const tick = () => {
-    context.rop3Mini.clockMs += 50;
-    context.rop3MiniStep({ type: 'tick', nowMs: context.rop3Mini.clockMs, wallMs: 50 });
+    c.state.mini.active.clockMs += 50;
+    c.rop3MiniStep({ type: 'tick', nowMs: c.state.mini.active.clockMs, wallMs: 50 });
   };
-  return { context, tick };
+  return { c, tick };
 }
 
 test('[S14-03] a key released between frames is cleared before MiniGame_KeyProc', () => {
@@ -806,24 +829,24 @@ test('[S14-03] a key released between frames is cleared before MiniGame_KeyProc'
   // ARM callback replay with RIGHT down at 1110 ms, UP at 1120 ms and a frame
   // at 1150 ms keeps cursor 0 for both families.
   for (const slot of [10, 14]) {
-    const { context, tick } = fixture(slot);
-    assert.equal(context.rop3Mini.state.cursor, 0, `slot ${slot}: initial cursor`);
-    context.rop3MiniStep({ type: 'key', key: M.KEY.RIGHT });
-    context.rop3MiniStep({ type: 'keyup', key: M.KEY.RIGHT });
-    assert.equal(context.rop3Mini.state.keyCode, M.NOKEY, `slot ${slot}: _iKeyCode cleared at the UP`);
+    const { c, tick } = fixture(slot);
+    assert.equal(c.state.mini.active.state.cursor, 0, `slot ${slot}: initial cursor`);
+    c.rop3MiniStep({ type: 'key', key: M.KEY.RIGHT });
+    c.rop3MiniStep({ type: 'keyup', key: M.KEY.RIGHT });
+    assert.equal(c.state.mini.active.state.keyCode, M.NOKEY, `slot ${slot}: _iKeyCode cleared at the UP`);
     tick();
-    assert.equal(context.rop3Mini.state.cursor, 0, `slot ${slot}: RIGHT down+up between frames never moves the cursor`);
-    assert.equal(context.rop3Mini.state.keyCode, M.NOKEY, `slot ${slot}: _iKeyCode stays NOKEY`);
+    assert.equal(c.state.mini.active.state.cursor, 0, `slot ${slot}: RIGHT down+up between frames never moves the cursor`);
+    assert.equal(c.state.mini.active.state.keyCode, M.NOKEY, `slot ${slot}: _iKeyCode stays NOKEY`);
   }
 });
 
 test('[S14-03] a held key still reaches the frame it is held across', () => {
-  const { context, tick } = fixture(10);
-  context.rop3MiniStep({ type: 'key', key: M.KEY.RIGHT });
+  const { c, tick } = fixture(10);
+  c.rop3MiniStep({ type: 'key', key: M.KEY.RIGHT });
   tick();
-  assert.equal(context.rop3Mini.state.cursor, 1, 'RIGHT held across the frame moves the Grasp cursor');
-  context.rop3MiniStep({ type: 'keyup', key: M.KEY.RIGHT });
-  assert.equal(context.rop3Mini.state.keyCode, M.NOKEY, 'the later UP clears the latch');
+  assert.equal(c.state.mini.active.state.cursor, 1, 'RIGHT held across the frame moves the Grasp cursor');
+  c.rop3MiniStep({ type: 'keyup', key: M.KEY.RIGHT });
+  assert.equal(c.state.mini.active.state.keyCode, M.NOKEY, 'the later UP clears the latch');
 });
 });
 
@@ -843,112 +866,88 @@ test('S22-05: notebook touch arrow down latches direction repeat, ignores double
   // KeywordMenu_KeyPressed @0x6b958 only accepts when _iKeyCode == -9999, stamps _lMouseCTime
   // KeywordMenu_KeyProc @0x6cdfc repeats after 500 ms; MainFrame_PointRelease @0x6dae4 calls KeywordMenu_KeyReleased @0x6b7ec
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { leaf },
-    rop3NbHold: null,
-    rop3CollHold: null,
-    rop3Mini: null,
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    rop3NbPublish: () => {},
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: { rop3Shell: { leaf } },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3DeliverTouchUp'), context);
 
   // Initial touch arrow tap (via: 'tap:15009')
-  const out1 = context.rop3NbKey(-2, 'tap:15009');
+  const out1 = c.rop3NbKey(-2, 'tap:15009');
   assert.equal(out1, 'move');
-  assert.notEqual(context.rop3NbHold, null, 'S22-05: touch arrow down must create rop3NbHold latch');
-  assert.equal(context.rop3NbHold.key, -2);
-  assert.equal(context.rop3NbHold.view, 'keyword');
+  assert.notEqual(c.state.nb.hold, null, 'S22-05: touch arrow down must create rop3NbHold latch');
+  assert.equal(c.state.nb.hold.key, -2);
+  assert.equal(c.state.nb.hold.view, 'keyword');
   assert.equal(kw.mm.cur, 7, 'first press moves cursor by 7');
 
   // Second press while latched is rejected as 'latched'
-  const out2 = context.rop3NbKey(-2, 'tap:15009');
+  const out2 = c.rop3NbKey(-2, 'tap:15009');
   assert.equal(out2, 'latched', 'KeywordMenu_KeyPressed @0x6b988 ignores DOWN while latched');
   assert.equal(kw.mm.cur, 7, 'cursor did not move on rejected press');
 
   // Hold step before 500 ms does not repeat
-  context.rop3NbHold.t0 = 1000;
-  context.rop3NbHoldStep(1400);
+  c.state.nb.hold.t0 = 1000;
+  c.rop3NbHoldStep(1400);
   assert.equal(kw.mm.cur, 7, 'no repeat before 500 ms (0x1f4)');
 
   // Hold step after 500 ms repeats every frame
-  context.rop3NbHoldStep(1501);
+  c.rop3NbHoldStep(1501);
   assert.equal(kw.mm.cur, 14, 'KeywordMenu_KeyProc @0x6cfb0 repeats at >500 ms');
-  context.rop3NbHoldStep(1550);
+  c.rop3NbHoldStep(1550);
   assert.equal(kw.mm.cur, 21, 'KeywordMenu_KeyProc repeats on subsequent frame');
 
   // Tracked touch release clears hold
-  const delivered = context.rop3DeliverTouchUp({ id: 1 });
+  const delivered = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(delivered, true);
-  assert.equal(context.rop3NbHold, null, 'MainFrame_PointRelease clears hold');
+  assert.equal(c.state.nb.hold, null, 'MainFrame_PointRelease clears hold');
 
   // Subsequent frame does not repeat
-  context.rop3NbHoldStep(1600);
+  c.rop3NbHoldStep(1600);
   assert.equal(kw.mm.cur, 21, 'cursor remains at 21 after lift');
 });
 
 test('S22-05: collection KeywordMenu direction latches, repeats past 500ms, and releases on pointerup or keyup', () => {
   // Collection KeywordMenu uses same KeywordMenu.c native handlers as in-game
   const kw = NB.nbKeywordOpen({ inGame: false, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const cs = { view: 'KeywordMenu', kw };
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { collection: cs },
-    rop3CollHold: null,
-    rop3NbHold: null,
-    rop3Mini: null,
-    rop3: { startPaperMot: () => 0x11 },
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    rop3CollPublish: () => {},
+  const cs = { view: 'KeywordMenu', kw, coll: makeCollBag() };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} }, startPaperMot: () => 0x11 },
+    cOverrides: { rop3Shell: { collection: cs } },
   });
-  vm.runInContext(fnSource('rop3CollKey'), context);
-  vm.runInContext(fnSource('rop3CollHoldStep'), context);
-  vm.runInContext(fnSource('rop3CollKeyRelease'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3DeliverTouchUp'), context);
 
   // Initial tap on down arrow (act 15005)
-  const out1 = context.rop3CollKey(-2, 'tap:15005');
+  const out1 = c.rop3CollKey(-2, 'tap:15005');
   assert.equal(out1, 'move');
-  assert.notEqual(context.rop3CollHold, null, 'S22-05: collection KeywordMenu must create hold latch');
-  assert.equal(context.rop3CollHold.key, -2);
+  assert.notEqual(c.state.shell.collHold, null, 'S22-05: collection KeywordMenu must create hold latch');
+  assert.equal(c.state.shell.collHold.key, -2);
   assert.equal(kw.mm.cur, 7);
 
   // Second press while latched is rejected
-  const out2 = context.rop3CollKey(-2, 'tap:15005');
+  const out2 = c.rop3CollKey(-2, 'tap:15005');
   assert.equal(out2, 'latched');
   assert.equal(kw.mm.cur, 7);
 
   // Repeat past 500 ms
-  context.rop3CollHold.t0 = 1000;
-  context.rop3CollHoldStep(1501);
+  c.state.shell.collHold.t0 = 1000;
+  c.rop3CollHoldStep(1501);
   assert.equal(kw.mm.cur, 14, 'collection KeywordMenu repeats past 500 ms');
 
   // Pointerup releases hold
-  const delivered = context.rop3DeliverTouchUp({ id: 1 });
+  const delivered = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(delivered, true);
-  assert.equal(context.rop3CollHold, null, 'pointerup clears collection hold');
+  assert.equal(c.state.shell.collHold, null, 'pointerup clears collection hold');
 
   // Keyboard press also latches
-  const out3 = context.rop3CollKey(-2, 'key:down');
+  const out3 = c.rop3CollKey(-2, 'key:down');
   assert.equal(out3, 'move');
-  assert.notEqual(context.rop3CollHold, null);
+  assert.notEqual(c.state.shell.collHold, null);
   assert.equal(kw.mm.cur, 21);
 
   // Keyup releases collection hold
-  context.rop3CollKeyRelease();
-  assert.equal(context.rop3CollHold, null, 'keyup clears collection hold');
+  c.rop3CollKeyRelease();
+  assert.equal(c.state.shell.collHold, null, 'keyup clears collection hold');
 });
 
 test('S22-05: mixed pointer and keyboard: horizontal hold survives pointerup, vertical hold releases, active owner respected', () => {
@@ -956,73 +955,59 @@ test('S22-05: mixed pointer and keyboard: horizontal hold survives pointerup, ve
   // horizontal key codes (-3, -4, 0x34, 0x36) survive touch release.
   // KeywordMenu_KeyProc @0x6cdfc repeats after 500 ms; MainFrame_KeyReleased @0x6dab0 releases unconditionally on mapped keyup.
   const kw = NB.nbKeywordOpen({ inGame: false, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const cs = { view: 'KeywordMenu', kw };
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { collection: cs },
-    rop3CollHold: null,
-    rop3NbHold: null,
-    rop3Mini: null,
-    rop3: { startPaperMot: () => 0x11 },
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    nbKeywordPressUDLR: NB.nbKeywordPressUDLR,
-    rop3CollPublish: () => {},
+  const cs = { view: 'KeywordMenu', kw, coll: makeCollBag() };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} }, startPaperMot: () => 0x11 },
+    cOverrides: { rop3Shell: { collection: cs } },
   });
-  vm.runInContext(fnSource('rop3CollKey'), context);
-  vm.runInContext(fnSource('rop3CollHoldStep'), context);
-  vm.runInContext(fnSource('rop3CollKeyRelease'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3DeliverTouchUp'), context);
 
   // Press ArrowRight (-4) via keyboard: moves cursor 0 -> 1
-  const out1 = context.rop3CollKey(-4, 'key:right');
+  const out1 = c.rop3CollKey(-4, 'key:right');
   assert.equal(out1, 'move');
-  assert.notEqual(context.rop3CollHold, null);
-  assert.equal(context.rop3CollHold.key, -4);
+  assert.notEqual(c.state.shell.collHold, null);
+  assert.equal(c.state.shell.collHold.key, -4);
   assert.equal(kw.mm.cur, 1, 'cursor at 1 after initial ArrowRight press');
 
   // Tracked pointer UP (e.g. tap blank (5, 90))
-  context.rop3CollHold.t0 = 1000;
-  const deliveredH = context.rop3DeliverTouchUp({ id: 1 });
+  c.state.shell.collHold.t0 = 1000;
+  const deliveredH = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(deliveredH, false, 'pointerup does not release horizontal hold');
-  assert.notEqual(context.rop3CollHold, null, 'S22-05: horizontal hold -4 must survive tracked pointerup');
-  assert.equal(context.rop3CollHold.key, -4);
+  assert.notEqual(c.state.shell.collHold, null, 'S22-05: horizontal hold -4 must survive tracked pointerup');
+  assert.equal(c.state.shell.collHold.key, -4);
 
   // At 1501 ms (> 500 ms), KeywordMenu_KeyProc @0x6cdfc repeats horizontal hold
-  context.rop3CollHoldStep(1501);
+  c.rop3CollHoldStep(1501);
   assert.equal(kw.mm.cur, 2, 'cursor moves 1->2 at 1501 ms because hold survived');
 
   // Physical keyup releases horizontal hold unconditionally
-  context.rop3CollKeyRelease();
-  assert.equal(context.rop3CollHold, null, 'physical keyup releases hold');
-  context.rop3CollHoldStep(1550);
+  c.rop3CollKeyRelease();
+  assert.equal(c.state.shell.collHold, null, 'physical keyup releases hold');
+  c.rop3CollHoldStep(1550);
   assert.equal(kw.mm.cur, 2, 'cursor remains at 2 after physical keyup');
 
   // Vertical direction key (-2) IS released by pointerup
-  const out2 = context.rop3CollKey(-2, 'tap:15005');
+  const out2 = c.rop3CollKey(-2, 'tap:15005');
   assert.equal(out2, 'move');
-  assert.notEqual(context.rop3CollHold, null);
-  assert.equal(context.rop3CollHold.key, -2);
-  const deliveredV = context.rop3DeliverTouchUp({ id: 1 });
+  assert.notEqual(c.state.shell.collHold, null);
+  assert.equal(c.state.shell.collHold.key, -2);
+  const deliveredV = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(deliveredV, true, 'pointerup releases vertical hold');
-  assert.equal(context.rop3CollHold, null, 'vertical hold -2 cleared by pointerup');
+  assert.equal(c.state.shell.collHold, null, 'vertical hold -2 cleared by pointerup');
 
   // Active owner routing: active collection must not release notebook hold
-  context.rop3NbHold = { key: -2, view: 'keyword', t0: 1000 };
-  const deliveredActive = context.rop3DeliverTouchUp({ id: 1 });
+  c.state.nb.hold = { key: -2, view: 'keyword', t0: 1000 };
+  const deliveredActive = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(deliveredActive, false);
-  assert.notEqual(context.rop3NbHold, null, 'active collection does not release notebook hold');
+  assert.notEqual(c.state.nb.hold, null, 'active collection does not release notebook hold');
 
   // Active owner routing: active notebook must not release collection hold
-  context.rop3Shell = { leaf: { nb: { view: 'keyword' } } };
-  context.rop3CollHold = { key: -2, view: 'KeywordMenu', t0: 1000 };
-  const deliveredActiveNb = context.rop3DeliverTouchUp({ id: 1 });
+  c.rop3Shell = { leaf: { nb: { view: 'keyword' } } };
+  c.state.shell.collHold = { key: -2, view: 'KeywordMenu', t0: 1000 };
+  const deliveredActiveNb = c.rop3DeliverTouchUp({ id: 1 });
   assert.equal(deliveredActiveNb, true, 'active notebook releases its own vertical hold');
-  assert.notEqual(context.rop3CollHold, null, 'active notebook does not release collection hold');
-  assert.equal(context.rop3NbHold, null);
+  assert.notEqual(c.state.shell.collHold, null, 'active notebook does not release collection hold');
+  assert.equal(c.state.nb.hold, null);
 });
 
 test('S22-06: unmapped keyup (Shift/Ctrl/Alt) does not release room idle direction; mapped UP releases it', () => {
@@ -1033,27 +1018,28 @@ test('S22-06: unmapped keyup (Shift/Ctrl/Alt) does not release room idle directi
   assert.equal(session._world3Key, -2);
   assert.equal(session.world3.mouseCTime, 1000);
 
-  const context = hostContext(3, {
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3Shell: null,
-    rop3GameStarted: true,
-    rop3NbKeyRelease: () => {},
+  const { c } = createRop3HostContext({
     rop3: { session },
+    cOverrides: {
+      rop3AppHidden: false,
+      rop3Mini: null,
+      rop3Shell: { menu: null, leaf: null },
+      rop3GameStarted: true,
+      rop3NbKeyRelease: () => {},
+    },
   });
-  const src = listenerSource('keyup', 'rop3MiniKeyForEvent');
 
   // Releasing Shift (unmapped) must not release room direction
-  invoke(context, src, { key: 'Shift', target: {} });
+  c.handleRoP3Keyup({ key: 'Shift', target: {} });
   assert.equal(session._world3Key, -2, 'S22-06: Shift keyup must not clear _world3Key');
   assert.equal(session.world3.mouseCTime, 1000, 'S22-06: Shift keyup must not zero mouseCTime');
 
   // Releasing Control (unmapped) must not release room direction
-  invoke(context, src, { key: 'Control', target: {} });
+  c.handleRoP3Keyup({ key: 'Control', target: {} });
   assert.equal(session._world3Key, -2, 'S22-06: Control keyup must not clear _world3Key');
 
   // Releasing ArrowDown (mapped) releases room direction
-  invoke(context, src, { key: 'ArrowDown', target: {} });
+  c.handleRoP3Keyup({ key: 'ArrowDown', target: {} });
   assert.equal(session._world3Key, null, 'mapped ArrowDown keyup must call GameFrame_KeyReleased');
   assert.equal(session.world3.mouseCTime, 0, 'mapped ArrowDown keyup zeroes mouseCTime');
 });
@@ -1061,26 +1047,29 @@ test('S22-06: unmapped keyup (Shift/Ctrl/Alt) does not release room idle directi
 test('S22-06: unmapped keyup does not release notebook hold; mapped UP releases notebook hold', () => {
   let nbHoldReleased = false;
   let roomReleased = false;
-  const context = hostContext(3, {
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3Shell: { leaf: { nb: { view: 'keyword' } } },
-    rop3NbHold: { key: -2, view: 'keyword', t0: 1000 },
-    rop3NbKeyRelease: () => { nbHoldReleased = true; context.rop3NbHold = null; },
-    rop3: { session: { world3KeyUp: () => { roomReleased = true; } } },
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {}, world3KeyUp: () => { roomReleased = true; } } },
+    cOverrides: {
+      rop3AppHidden: false,
+      rop3Mini: null,
+      rop3Shell: { leaf: { nb: { view: 'keyword' } } },
+      rop3NbHold: { key: -2, view: 'keyword', t0: 1000 },
+    },
   });
-  const src = listenerSource('keyup', 'rop3MiniKeyForEvent');
+  const realNbKeyRelease = c.rop3NbKeyRelease.bind(c);
+  c.rop3NbKeyRelease = () => { nbHoldReleased = true; return realNbKeyRelease(); };
 
   // Releasing Shift (unmapped) must not release notebook hold
-  invoke(context, src, { key: 'Shift', target: {} });
+  c.handleRoP3Keyup({ key: 'Shift', target: {} });
   assert.equal(nbHoldReleased, false, 'S22-06: Shift keyup must not call rop3NbKeyRelease');
-  assert.notEqual(context.rop3NbHold, null, 'rop3NbHold survives Shift keyup');
+  assert.notEqual(c.state.nb.hold, null, 'rop3NbHold survives Shift keyup');
   assert.equal(roomReleased, false, 'Shift keyup must not call world3KeyUp');
 
   // Releasing ArrowDown (mapped) releases active notebook hold, not room
-  invoke(context, src, { key: 'ArrowDown', target: {} });
+  c.handleRoP3Keyup({ key: 'ArrowDown', target: {} });
   assert.equal(nbHoldReleased, true, 'mapped ArrowDown keyup releases notebook hold');
-  assert.equal(context.rop3NbHold, null);
+  assert.equal(c.state.nb.hold, null);
   assert.equal(roomReleased, false, 'active notebook owner does not call world3KeyUp');
 });
 
@@ -1088,36 +1077,35 @@ test('S22-06: menu open, mapped keyup under menu, pointer close resets room latc
   // GameMenu_Close @0x56740 tail-calls GameFrame_SetElementFunc @0x503a8.
   // GameFrame_SetElementFunc @0x503d8..0x503e8 sets _iKeyCode = -9999 unconditionally,
   // preserving _lMouseCTime (stamp 1000) and accepting the subsequent DOWN key at 2000.
-  // In the EventMgr select-return path (@0x56728-0x56748), GameFrame_SetElementFunc is bypassed.
+  // In the EventMgr select-return path (@0x56728-@0x56748), GameFrame_SetElementFunc is bypassed.
   const session = new RoP3GameSession({ maps: [], sprites: [], gamePack: { id: 3 }, clearCount: 0 });
   session.world3KeyDown(-4, 1000);
   assert.equal(session._world3Key, -4);
   assert.equal(session.world3.mouseCTime, 1000);
 
-  const context = hostContext(3, {
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3Shell: { menu: { closing: false } },
-    rop3GameStarted: true,
-    rop3ItemEventOccur: false,
-    rop3NbKeyRelease: () => {},
-    rop3CollKeyRelease: () => {},
-    rop3SetElementFrameRate: () => {},
-    rop3RenderRoomWithBand: async () => {},
+  const { c } = createRop3HostContext({
     rop3: { session },
+    cOverrides: {
+      rop3AppHidden: false,
+      rop3Mini: null,
+      rop3Shell: { menu: { closing: false } },
+      rop3GameStarted: true,
+      rop3ItemEventOccur: false,
+      rop3NbKeyRelease: () => {},
+      rop3CollKeyRelease: () => {},
+      rop3SetElementFrameRate: () => {},
+      rop3RenderRoomWithBand: async () => {},
+      rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    },
   });
-  const keyupSrc = listenerSource('keyup', 'rop3MiniKeyForEvent');
-  vm.runInContext(fnSource('rop3SelectPopupLive'), context);
-  vm.runInContext(fnSource('rop3GameFrameSetElement'), context);
-  vm.runInContext(fnSource('rop3CloseGameMenu'), context);
 
   // ArrowRight keyup released while menu is open: active-owner routing suppresses room key release
-  invoke(context, keyupSrc, { key: 'ArrowRight', target: {} });
+  c.handleRoP3Keyup({ key: 'ArrowRight', target: {} });
   assert.equal(session._world3Key, -4, 'keyup under menu preserves room key in VM');
   assert.equal(session.world3.mouseCTime, 1000, 'mouseCTime preserved');
 
   // Menu closed by pointer: rop3CloseGameMenu runs rop3GameFrameSetElement / situReenter
-  context.rop3CloseGameMenu('pointer');
+  c.rop3CloseGameMenu('pointer');
 
   // Native rule (0x503d8..0x503e8): _iKeyCode reset to NOKEY (null in port), timestamp preserved
   assert.equal(session._world3Key, null, 'S22-06: returning to GameFrame resets _world3Key to null');
@@ -1133,114 +1121,117 @@ test('S22-06: menu open, mapped keyup under menu, pointer close resets room latc
   // returning through rop3GameFrameSetElement preserves the room latch (SetElementFunc bypassed)
   session._world3Key = -4;
   session.wait = 'select';
-  context.rop3GameFrameSetElement();
+  c.rop3GameFrameSetElement();
   assert.equal(session._world3Key, -4, 'EventMgr select-return path preserves _world3Key');
 });
 
 test('S22-06: rop3CloseLeaf stays a host-contract helper when the optional rop3Host binding is absent', () => {
   // DetailMenu_Close @0x59224 / every leaf exit runs GameFrame_SetElementFunc
-  // @0x503a8, whose @0x503d8..0x503e8 stores -9999 in the key global. The
+  // @0x503a8, whose @0x503d8..@0x503e8 stores -9999 in the key global. The
   // deferred-notice park is an optional host courtesy: an extracted host that
   // supplies no rop3Host must still perform the native close (no ReferenceError).
   const session = new RoP3GameSession({ maps: [], sprites: [], gamePack: { id: 3 }, clearCount: 0 });
   session.world3KeyDown(-4, 1000);
   assert.equal(session._world3Key, -4);
   const shell = { leaf: { kind: 'mission', nb: {} }, menu: null };
-  const context = hostContext(3, {
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3Shell: shell,
-    rop3GameStarted: true,
+  const { c } = createRop3HostContext({
     rop3: { session },
-    ROP3W: { cursorSetShow() {}, CUR: { SHOW: 0 } },
-    rop3GameFrameSetElement: () => {},
-    rop3RenderRoomWithBand: async () => {},
+    cOverrides: {
+      rop3AppHidden: false,
+      rop3Mini: null,
+      rop3Shell: shell,
+      rop3GameStarted: true,
+      rop3Host: undefined,
+      ROP3W: { cursorSetShow() {}, CUR: { SHOW: 0 } },
+      rop3GameFrameSetElement: () => {},
+      rop3SetElementFrameRate: () => {},
+      rop3RenderRoomWithBand: async () => {},
+    },
   });
-  vm.runInContext(fnSource('rop3CloseLeaf'), context);
-  assert.equal(context.rop3CloseLeaf('key:-16'), 'closed-leaf');
+  assert.equal(c.rop3CloseLeaf('key:-16'), 'closed-leaf');
   assert.equal(shell.leaf, null, 'the leaf still closes without rop3Host');
-  assert.equal(context.canvas.dataset.rop3Leaf, 'closed');
+  assert.equal(c.canvas.dataset.rop3Leaf, 'closed');
 });
 
 test('S12-06: KeywordMenu commands (OK, CLR) and TimeLine horizontal keys queue for KeyProc; release before Proc cancels them (KeywordMenu_KeyPressed @0x6b958, TimeLine_KeyPressed @0x54180)', () => {
   // KeywordMenu: OK queues for KeyProc, release before Proc cancels
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
   let viewSet = null;
   let leafClosed = null;
-  const context = hostContext(3, {
-    performance,
-    rop3Shell: { leaf, menu: { paper: { paperMot: 13 } } },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    rop3NbSetView: (l, v) => { viewSet = v; },
-    rop3CloseLeaf: (via) => { leafClosed = via; },
-    rop3LeafLeftRight: () => {},
-    rop3NbPublish: () => {},
+  let leafView = leaf.nb.view;
+  Object.defineProperty(leaf.nb, 'view', {
+    configurable: true,
+    enumerable: true,
+    get: () => leafView,
+    set: (value) => { leafView = value; viewSet = value; },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(13) },
+      rop3CloseLeaf: (via) => { leafClosed = via; },
+      rop3LeafLeftRight: () => {},
+    },
+  });
 
   // Press OK (-5): queued into latch, does not immediately open keyworddsc
-  const out1 = context.rop3NbKey(-5, 'key');
+  const out1 = c.rop3NbKey(-5, 'key');
   assert.equal(out1, 'queued');
   assert.equal(viewSet, null, 'OK does not open description immediately on KeyPressed');
-  assert.notEqual(context.rop3NbHold, null);
-  assert.equal(context.rop3NbHold.key, -5);
+  assert.notEqual(c.state.nb.hold, null);
+  assert.equal(c.state.nb.hold.key, -5);
 
   // Competing key while OK is pending is rejected as latched
-  const outReject = context.rop3NbKey(-16, 'key');
+  const outReject = c.rop3NbKey(-16, 'key');
   assert.equal(outReject, 'latched');
 
   // KeyReleased before KeyProc clears the latch and cancels OK
-  context.rop3NbKeyRelease();
-  assert.equal(context.rop3NbHold, null);
-  context.rop3NbHoldStep(1050);
+  c.rop3NbKeyRelease();
+  assert.equal(c.state.nb.hold, null);
+  c.rop3NbHoldStep(1050);
   assert.equal(viewSet, null, 'KeyProc does not open description after release');
 
   // Press OK again and let KeyProc run: description opens
-  context.rop3NbKey(-5, 'key');
-  context.rop3NbHoldStep(1100);
+  c.rop3NbKey(-5, 'key');
+  c.rop3NbHoldStep(1100);
   assert.equal(viewSet, 'keyworddsc', 'KeyProc @0x6cf84 opens keyworddsc on unreleased OK');
   assert.equal(leafClosed, null);
 
   // Empty keyword list: held direction retains latch, rejecting subsequent CLR
   const emptyKw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 0, categoryOf: () => 0 });
   leaf.nb.kw = emptyKw;
+  leaf.nb.view = 'keyword';
+  // KeywordMenu_OnMsgOpen @0x6c94c re-settles the sheet to 0x0d.
+  c.state.shell.shell.menu.paper.paperMot = 0x0d;
   assert.equal(emptyKw.mm.count, 0);
-  context.rop3NbHold = null;
-  context.rop3NbKey(-4, 'key');
-  assert.notEqual(context.rop3NbHold, null, 'held RIGHT retains latch even when count <= 0');
-  const outEmptyClr = context.rop3NbKey(-16, 'key');
+  c.state.nb.hold = null;
+  c.rop3NbKey(-4, 'key');
+  assert.notEqual(c.state.nb.hold, null, 'held RIGHT retains latch even when count <= 0');
+  const outEmptyClr = c.rop3NbKey(-16, 'key');
   assert.equal(outEmptyClr, 'latched', 'CLR is rejected while RIGHT is latched on empty list');
 
   // TimeLine: RIGHT (-4) queues for KeyProc, does not move immediately
   const tl = NB.nbTimeLineOpen({ quick: false, charCurIdx: 0, timeCurIdx: 3 });
   leaf.kind = 'timeline';
   leaf.nb = { view: 'timeline', tl };
-  context.rop3NbHold = null;
+  c.state.nb.hold = null;
   assert.equal(tl.charMenu.cur, 0);
-  const outTlRight = context.rop3NbKey(-4, 'key');
+  const outTlRight = c.rop3NbKey(-4, 'key');
   assert.equal(outTlRight, 'queued');
   assert.equal(tl.charMenu.cur, 0, 'column remains 0 before KeyProc');
 
   // Release before KeyProc cancels horizontal move
-  context.rop3NbKeyRelease();
-  context.rop3NbHoldStep(1200);
+  c.rop3NbKeyRelease();
+  c.rop3NbHoldStep(1200);
   assert.equal(tl.charMenu.cur, 0, 'column remains 0 after cancelled RIGHT');
 
   // Unreleased RIGHT moves on KeyProc
-  context.rop3NbKey(-4, 'key');
-  context.rop3NbHoldStep(1250);
+  c.rop3NbKey(-4, 'key');
+  c.rop3NbHoldStep(1250);
   assert.equal(tl.charMenu.cur, 1, 'KeyProc @0x5a140 moves character column to 1');
-  assert.equal(context.rop3NbHold, null, 'horizontal key latch cleared after single move');
+  assert.equal(c.state.nb.hold, null, 'horizontal key latch cleared after single move');
 });
 
 test('S12-08: closing notebook over a choice bypasses GameFrame_SetElementFunc and retains 20 fps / 50 ms cadence (GameMenu_Close @0x5671c, EventMgr_OnMsgEvent @0x41f54)', () => {
@@ -1253,29 +1244,32 @@ test('S12-08: closing notebook over a choice bypasses GameFrame_SetElementFunc a
   const session = new RoP3GameSession({ maps: [], sprites: [], gamePack: { id: 3 }, clearCount: 0 });
   session.wait = 'select';
 
-  const context = hostContext(3, {
-    rop3Shell: { menu: { closing: false }, leaf: null },
-    rop3GameStarted: true,
-    rop3SelectPopupLive: () => true,
-    rop3GameFrameSetElement: () => { frameRateCalls++; },
-    rop3RenderRoomWithBand: async () => {},
+  const { c } = createRop3HostContext({
     rop3: {
       session,
       selectCmEff: (val) => { selectCmEffVal = val; },
+      renderRoom: async () => {},
+    },
+    cOverrides: {
+      rop3Shell: { menu: { closing: false }, leaf: null },
+      rop3GameStarted: true,
+      rop3SelectPopupLive: () => true,
+      rop3GameFrameSetElement: () => { frameRateCalls++; },
+      rop3RenderRoomWithBand: async () => {},
+      rop3SetElementFrameRate: () => {},
     },
   });
-  vm.runInContext(fnSource('rop3CloseGameMenu'), context);
 
   // Close over live select popup: branches to EventMgr_OnMsgEvent, resets CM eff to 9,
   // and NEVER calls rop3GameFrameSetElement / rop3SetElementFrameRate
-  context.rop3CloseGameMenu('key:CLR');
+  c.rop3CloseGameMenu('key:CLR');
   assert.equal(selectCmEffVal, 9, 'select CM eff reset to 9 on EventMgr_OnMsgEvent branch');
   assert.equal(frameRateCalls, 0, 'S12-08: rop3GameFrameSetElement must NOT be called when closing over select popup');
 
   // Close outside select popup: calls rop3GameFrameSetElement
-  context.rop3Shell.menu = { closing: false };
-  context.rop3SelectPopupLive = () => false;
-  context.rop3CloseGameMenu('key:CLR');
+  c.rop3Shell.menu = { closing: false };
+  c.rop3SelectPopupLive = () => false;
+  c.rop3CloseGameMenu('key:CLR');
   assert.equal(frameRateCalls, 1, 'rop3GameFrameSetElement called when closing outside select popup');
 });
 
@@ -1289,35 +1283,26 @@ test('S12-09: changing notebook tabs retains horizontal key APK preserves across
   // - KeywordMenu_KeyPressed @0x6b958 checks _iKeyCode == NOKEY; since _iKeyCode is still -4,
   //   subsequent CLR is rejected.
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
   let leafClosed = false;
 
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf },
-    rop3Mini: null,
-    rop3GameStarted: true,
-    rop3NbHold: null,
-    rop3NbPublish: () => {},
-    rop3NbSetView: (l, v) => { l.nb.view = v; },
-    rop3CloseLeaf: () => { leafClosed = true; },
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    nbKeywordPressUDLR: NB.nbKeywordPressUDLR,
-    nbCharKey: NB.nbCharKey,
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf },
+      rop3Mini: null,
+      rop3GameStarted: true,
+      rop3CloseLeaf: () => { leafClosed = true; },
+      rop3NbSetView: (l, v) => { l.nb.view = v; },
+    },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
 
   // 1. Press RIGHT on keyword list: latches horizontal key hold
-  const out1 = context.rop3NbKey(-4, 'key');
+  const out1 = c.rop3NbKey(-4, 'key');
   assert.equal(out1, 'move');
-  assert.notEqual(context.rop3NbHold, null);
-  assert.equal(context.rop3NbHold.key, -4);
+  assert.notEqual(c.state.nb.hold, null);
+  assert.equal(c.state.nb.hold.key, -4);
 
   // 2. Touch character tab: view switches to 'char'
   leaf.kind = 'char';
@@ -1325,31 +1310,30 @@ test('S12-09: changing notebook tabs retains horizontal key APK preserves across
   leaf.nb.char = NB.nbCharOpen({ ids: [0, 1, 2], inGame: true });
 
   // Hold step under char: hold must NOT be cleared
-  context.rop3NbHoldStep(1050);
-  assert.notEqual(context.rop3NbHold, null, 'S12-09: hold must survive view switch to char');
+  c.rop3NbHoldStep(1050);
+  assert.notEqual(c.state.nb.hold, null, 'S12-09: hold must survive view switch to char');
 
   // 3. Physical keyup under char: CharMenu installs MainFrame_NullKey, so keyup does NOT release hold
-  const keyupSrc = listenerSource('keyup', 'rop3MiniKeyForEvent');
-  invoke(context, keyupSrc, { key: 'ArrowRight', target: {} });
-  assert.notEqual(context.rop3NbHold, null, 'S12-09: keyup under CharMenu must NOT release notebook hold');
+  c.handleRoP3Keyup({ key: 'ArrowRight', target: {} });
+  assert.notEqual(c.state.nb.hold, null, 'S12-09: keyup under CharMenu must NOT release notebook hold');
 
   // 4. Touch back to keywords: view switches back to 'keyword'
   leaf.kind = 'keyword';
   leaf.nb.view = 'keyword';
 
   // 5. Subsequent CLR press on keyword list: rejected because stale RIGHT survives in _iKeyCode
-  const outClr = context.rop3NbKey(-16, 'key');
+  const outClr = c.rop3NbKey(-16, 'key');
   assert.equal(outClr, 'latched', 'S12-09: CLR must be rejected with latched while stale RIGHT survives');
   assert.equal(leafClosed, false, 'S12-09: notebook must NOT close on rejected CLR');
 
   // 6. Physical release under KeywordMenu releases the hold
-  invoke(context, keyupSrc, { key: 'ArrowRight', target: {} });
-  assert.equal(context.rop3NbHold, null, 'keyup under KeywordMenu releases the hold');
+  c.handleRoP3Keyup({ key: 'ArrowRight', target: {} });
+  assert.equal(c.state.nb.hold, null, 'keyup under KeywordMenu releases the hold');
 
   // 7. Now CLR closes the notebook
-  const outClr2 = context.rop3NbKey(-16, 'key');
+  const outClr2 = c.rop3NbKey(-16, 'key');
   assert.equal(outClr2, 'queued');
-  context.rop3NbHoldStep(1100);
+  c.rop3NbHoldStep(1100);
   assert.equal(leafClosed, true, 'CLR processed after hold released');
 });
 
@@ -1359,41 +1343,32 @@ test('S12-06: TimeLine_KeyPressed latches every admitted key and KeyProc clears 
   // default TimeLine_KeyProc arm 0x5a0e0 clears a key it does not handle.
   const tl = NB.nbTimeLineOpen({ quick: false, charCurIdx: 0, timeCurIdx: 3 });
   const leaf = { kind: 'timeline', nb: { view: 'timeline', tl } };
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 13 } } },
-    rop3GameStarted: true,
-    rop3NbHold: null,
-    rop3NbPublish: () => {},
-    rop3NbSetView: () => {},
-    rop3CloseLeaf: () => {},
-    rop3LeafLeftRight: () => {},
-    isMovingPaperMot: () => false,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(13) },
+      rop3GameStarted: true,
+      rop3CloseLeaf: () => {},
+      rop3LeafLeftRight: () => {},
+    },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
 
   // Digit 0 is admitted and occupies the one native slot.
-  const zero = context.rop3NbKey(0x30, 'key:0');
+  const zero = c.rop3NbKey(0x30, 'key:0');
   assert.equal(zero, 'queued', 'TimeLine_KeyPressed @0x541c8 stores 0x30');
-  assert.notEqual(context.rop3NbHold, null);
-  assert.equal(context.rop3NbHold.key, 0x30);
+  assert.notEqual(c.state.nb.hold, null);
+  assert.equal(c.state.nb.hold.key, 0x30);
 
   // A competing RIGHT is refused while 0x30 is latched.
-  const right = context.rop3NbKey(-4, 'key:RIGHT');
+  const right = c.rop3NbKey(-4, 'key:RIGHT');
   assert.equal(right, 'latched', 'TimeLine_KeyPressed @0x5419c refuses the competitor');
   assert.equal(tl.charMenu.cur, 0, 'no horizontal move on the refused press');
 
   // KeyProc clears the unused 0x30 at 0x5a0e0 without moving the cursor.
-  context.rop3NbHoldStep(1050);
+  c.rop3NbHoldStep(1050);
   assert.equal(tl.charMenu.cur, 0, 'the default KeyProc arm consumes 0x30 at 0x5a0e0');
-  assert.equal(context.rop3NbHold, null, 'the shared key is back to NOKEY');
+  assert.equal(c.state.nb.hold, null, 'the shared key is back to NOKEY');
 });
 
 test('S12-06: out-of-game timeline commands wait for KeyProc and a release cancels them (0x54180, 0x5a0bc, 0x5a168)', () => {
@@ -1403,64 +1378,55 @@ test('S12-06: out-of-game timeline commands wait for KeyProc and a release cance
   // KeyReleased before the Proc cancels them and a latched key refuses them.
   const tl = NB.nbTimeLineOpen({ quick: false, charCurIdx: 0, timeCurIdx: 3 });
   const leaf = { kind: 'timeline', paper: { paperMot: 0xd }, nb: { view: 'timeline', tl } };
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: null },
-    rop3GameStarted: false,
-    rop3NbHold: null,
-    rop3WallNow: () => 1000,
-    rop3NbPublish: () => {},
-    rop3NbSetView: () => {},
-    rop3CloseLeaf: () => 'closed-leaf',
-    rop3LeafLeftRight: () => 'none',
-    rop3GameMenuTabSelect: (goRight, via) => { context.tab = { goRight, via }; return 'tab'; },
-    rop3DetailMenuClose: (via) => { context.closed = via; return 'menu:open'; },
-    ROP3_NB_NATIVE_KEY: {
-      up: -1, down: -2, left: -3, right: -4, OK: -5, CLR: -16,
-      0: 0x30, 1: 0x31, 2: 0x32, 3: 0x33, 4: 0x34, 5: 0x35, 6: 0x36, 7: 0x37, 8: 0x38, 9: 0x39,
+  let tab = null;
+  let closed = null;
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: null },
+      rop3GameStarted: false,
+      rop3CloseLeaf: () => 'closed-leaf',
+      rop3LeafLeftRight: () => 'none',
+      rop3GameMenuTabSelect: (goRight, via) => { tab = { goRight, via }; return 'tab'; },
+      rop3DetailMenuClose: (via) => { closed = via; return 'menu:open'; },
+      ROP3_NB_NATIVE_KEY: {
+        up: -1, down: -2, left: -3, right: -4, OK: -5, CLR: -16,
+        0: 0x30, 1: 0x31, 2: 0x32, 3: 0x33, 4: 0x34, 5: 0x35, 6: 0x36, 7: 0x37, 8: 0x38, 9: 0x39,
+      },
     },
-    isMovingPaperMot: () => false,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3PreGameTimeLineKey'), context);
 
   // RIGHT is latched: the native KeyPressed refuses the 3 tab command.
-  const right = context.rop3PreGameTimeLineKey('right');
+  const right = c.rop3PreGameTimeLineKey('right');
   assert.equal(right, 'leaf:queued');
-  const refused = context.rop3PreGameTimeLineKey('3');
+  const refused = c.rop3PreGameTimeLineKey('3');
   assert.equal(refused, 'leaf:latched', 'a competing tab key is refused while RIGHT is latched');
-  assert.equal(context.tab, undefined, 'no GameMenu_LeftRight on the refused press');
+  assert.equal(tab, null, 'no GameMenu_LeftRight on the refused press');
 
   // Release cancels the pending RIGHT; a fresh 3 press is keydown only.
-  context.rop3NbKeyRelease();
-  assert.equal(context.rop3PreGameTimeLineKey('3'), 'leaf:queued');
-  assert.equal(context.tab, undefined, 'TimeLine_KeyPressed only latches; no keydown transition');
-  context.rop3NbKeyRelease();
-  context.rop3NbHoldStep(1100);
-  assert.equal(context.tab, undefined, 'KeyReleased before Proc cancels the tab command');
+  c.rop3NbKeyRelease();
+  assert.equal(c.rop3PreGameTimeLineKey('3'), 'leaf:queued');
+  assert.equal(tab, null, 'TimeLine_KeyPressed only latches; no keydown transition');
+  c.rop3NbKeyRelease();
+  c.rop3NbHoldStep(1100);
+  assert.equal(tab, null, 'KeyReleased before Proc cancels the tab command');
 
   // Unreleased 3 executes GameMenu_LeftRight in the next Proc.
-  context.rop3PreGameTimeLineKey('3');
-  context.rop3NbHoldStep(1200);
-  assert.deepEqual(context.tab, { goRight: true, via: 'timeline:key:3' }, 'KeyProc dispatches the tab at 0x5a0bc');
+  c.rop3PreGameTimeLineKey('3');
+  c.rop3NbHoldStep(1200);
+  assert.deepEqual(tab, { goRight: true, via: 'timeline:key:3' }, 'KeyProc dispatches the tab at 0x5a0bc');
 
   // CLR behaves the same: release cancels, held CLR reaches DetailMenu_Close.
-  context.rop3PreGameTimeLineKey('CLR');
-  assert.equal(context.closed, undefined, 'CLR does not close on keydown');
-  context.rop3NbKeyRelease();
-  context.rop3NbHoldStep(1300);
-  assert.equal(context.closed, undefined, 'released CLR invokes no transition');
+  c.rop3PreGameTimeLineKey('CLR');
+  assert.equal(closed, null, 'CLR does not close on keydown');
+  c.rop3NbKeyRelease();
+  c.rop3NbHoldStep(1300);
+  assert.equal(closed, null, 'released CLR invokes no transition');
 
-  context.rop3PreGameTimeLineKey('CLR');
-  context.rop3NbHoldStep(1400);
-  assert.equal(context.closed, 'leaf:timeline:close', 'unreleased CLR reaches DetailMenu_Close at 0x5a188');
+  c.rop3PreGameTimeLineKey('CLR');
+  c.rop3NbHoldStep(1400);
+  assert.equal(closed, 'leaf:timeline:close', 'unreleased CLR reaches DetailMenu_Close at 0x5a188');
 });
 
 test('S12-09: the shared notebook key is consumed by the current owner (keyword -> timeline, timeline -> keyword)', () => {
@@ -1469,33 +1435,22 @@ test('S12-09: the shared notebook key is consumed by the current owner (keyword 
   // clears at 0x5a0e0-0x5a0ec. The latch therefore belongs to the owner that
   // currently runs Proc, not to the view that admitted the press.
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 13 } } },
-    rop3GameStarted: true,
-    rop3NbHold: null,
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
     rop3WallNow: () => 1000,
-    rop3NbPublish: () => {},
-    rop3NbSetView: () => {},
-    rop3CloseLeaf: () => {},
-    rop3LeafLeftRight: () => {},
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(13) },
+      rop3GameStarted: true,
+      rop3CloseLeaf: () => {},
+      rop3LeafLeftRight: () => {},
+    },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
 
   // KeywordMenu_KeyPressed -4 latches the shared key.
-  assert.equal(context.rop3NbKey(-4, 'key:RIGHT'), 'move');
-  assert.notEqual(context.rop3NbHold, null);
+  assert.equal(c.rop3NbKey(-4, 'key:RIGHT'), 'move');
+  assert.notEqual(c.state.nb.hold, null);
   assert.equal(kw.mm.cur, 1);
 
   // KeywordMenu_checkTouchPoint -> GameMenu_select(TimeLine) keeps _iKeyCode;
@@ -1503,9 +1458,9 @@ test('S12-09: the shared notebook key is consumed by the current owner (keyword 
   const tl = NB.nbTimeLineOpen({ quick: false, charCurIdx: 0, timeCurIdx: 3 });
   leaf.kind = 'timeline';
   leaf.nb = { view: 'timeline', tl };
-  context.rop3NbHoldStep(1050);
+  c.rop3NbHoldStep(1050);
   assert.equal(tl.charMenu.cur, 1, 'TimeLine_KeyProc moves the character column at 0x5a140');
-  assert.equal(context.rop3NbHold, null, 'TimeLine_KeyProc clears the shared key at 0x5a0e0');
+  assert.equal(c.state.nb.hold, null, 'TimeLine_KeyProc clears the shared key at 0x5a0e0');
 
   // Reverse owner change: a timeline RIGHT that has not run Proc yet is then
   // consumed by KeywordMenu_KeyProc. It waits for the shared 500 ms stamp and
@@ -1514,17 +1469,17 @@ test('S12-09: the shared notebook key is consumed by the current owner (keyword 
   leaf.kind = 'timeline';
   leaf.nb = { view: 'timeline', tl: tl2 };
   const kw2 = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  assert.equal(context.rop3NbKey(-4, 'key:RIGHT'), 'queued');
-  assert.equal(context.rop3NbHold.key, -4);
+  assert.equal(c.rop3NbKey(-4, 'key:RIGHT'), 'queued');
+  assert.equal(c.state.nb.hold.key, -4);
 
   leaf.kind = 'keyword';
   leaf.nb = { view: 'keyword', kw: kw2 };
-  context.rop3NbHoldStep(1200);
+  c.rop3NbHoldStep(1200);
   assert.equal(kw2.mm.cur, 0, 'a fresh shared stamp does not repeat before 500 ms');
-  assert.notEqual(context.rop3NbHold, null, 'KeywordMenu_KeyProc keeps the held key');
-  context.rop3NbHoldStep(1600);
+  assert.notEqual(c.state.nb.hold, null, 'KeywordMenu_KeyProc keeps the held key');
+  c.rop3NbHoldStep(1600);
   assert.equal(kw2.mm.cur, 1, 'KeywordMenu_KeyProc repeats RIGHT past 500 ms');
-  assert.notEqual(context.rop3NbHold, null, 'a repeated direction keeps _iKeyCode set');
+  assert.notEqual(c.state.nb.hold, null, 'a repeated direction keeps _iKeyCode set');
 });
 });
 
@@ -1570,25 +1525,61 @@ function stageCanvas() {
   return canvas;
 }
 
+/**
+ * The Pack-3 host point seam (`session.js` `eventLogicalPoint`): the DOWN-time
+ * guest point is stamped once and reused; without the presenter the CSS quad
+ * floor projects the logical frame.
+ */
+function hostPoint(canvas) {
+  return (event) => {
+    if (event.rop3GuestPoint) return event.rop3GuestPoint;
+    const displayPoint = canvas.rop3DisplayPoint;
+    if (typeof displayPoint === 'function') {
+      const point = displayPoint(event);
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+      if (event.type === 'pointerdown' && Object.isExtensible(event)) {
+        Object.defineProperty(event, 'rop3GuestPoint', { value: Object.freeze({ x: point.x, y: point.y }) });
+      }
+      return point;
+    }
+    const rect = canvas.getBoundingClientRect();
+    if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+    return {
+      x: Math.floor(((event.clientX - rect.left) / rect.width) * 240),
+      y: Math.floor(((event.clientY - rect.top) / rect.height) * 400),
+    };
+  };
+}
+
 function host(canvas) {
   const taps = [];
-  const context = vm.createContext({
-    GAME_PACK: { id: 3 },
+  const snap = { error: false, wait: 'screenFx', skipping: false, dialogue: null };
+  const { c } = createRop3HostContext({
+    rop3: { session: { game: {}, snapshot: () => snap } },
     canvas,
-    Math,
-    Number,
-    Object,
-    clampTouchToFrame(x, y) {
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-      return {
-        x: Math.min(239, Math.max(0, Math.floor(x))),
-        y: Math.min(399, Math.max(0, Math.floor(y))),
-      };
+    cOverrides: {
+      rop3GameStarted: true,
+      rop3Shell: { menu: null, leaf: null },
+      eventLogicalPoint: hostPoint(canvas),
+      clampTouchToFrame(x, y) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        return {
+          x: Math.min(239, Math.max(0, Math.floor(x))),
+          y: Math.min(399, Math.max(0, Math.floor(y))),
+        };
+      },
     },
-    routeRoP3LogicalTap: async (x, y) => { taps.push({ x, y }); },
   });
-  loadFunctions(context, ['eventLogicalPoint', 'handleRoP3SoftkeyTap']);
-  return { context, taps };
+  // Drive the real installed softkey owner; the live route publishes the
+  // projected point on every DOWN (screen-effect wait consumes it inertly).
+  const handle = c.handleRoP3SoftkeyTap.bind(c);
+  c.handleRoP3SoftkeyTap = async (event) => {
+    c.canvas.dataset.rop3SoftkeyTap = '';
+    await handle(event);
+    const m = /^(\d+),(\d+):consume-fade$/.exec(c.canvas.dataset.rop3SoftkeyTap ?? '');
+    if (m) taps.push({ x: Number(m[1]), y: Number(m[2]) });
+  };
+  return { c, taps };
 }
 
 test('S22-02: pack-3 DOWN, MOVE and UP use the float32 full-surface point', async () => {
@@ -1603,25 +1594,25 @@ test('S22-02: pack-3 DOWN, MOVE and UP use the float32 full-surface point', asyn
     if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error;
   }
 
-  const { context, taps } = host(canvas);
+  const { c, taps } = host(canvas);
   const down = { type: 'pointerdown', clientX: 166, clientY: 444, button: 0 };
-  await context.handleRoP3SoftkeyTap(down);
+  await c.handleRoP3SoftkeyTap(down);
   assert.deepEqual(taps, [{ x: 124, y: 370 }]);
   // DOWN stamps the guest point; a later read of the same event does not recompute.
   down.clientX = 0;
-  await context.handleRoP3SoftkeyTap(down);
+  await c.handleRoP3SoftkeyTap(down);
   assert.deepEqual(taps[1], { x: 124, y: 370 });
 
-  const move = context.eventLogicalPoint({ type: 'pointermove', clientX: 166, clientY: 444 });
-  const up = context.eventLogicalPoint({ type: 'pointerup', clientX: 166, clientY: 444 });
+  const move = c.eventLogicalPoint({ type: 'pointermove', clientX: 166, clientY: 444 });
+  const up = c.eventLogicalPoint({ type: 'pointerup', clientX: 166, clientY: 444 });
   assert.deepEqual(move, { x: 124, y: 370 });
   assert.deepEqual(up, { x: 124, y: 370 });
 });
 
 test('S22-02: a pack-3 canvas without the presenter keeps the CSS quad floor', async () => {
   const canvas = stageCanvas();
-  const { context, taps } = host(canvas);
-  await context.handleRoP3SoftkeyTap({ type: 'pointerdown', clientX: 166, clientY: 444, button: 0 });
+  const { c, taps } = host(canvas);
+  await c.handleRoP3SoftkeyTap({ type: 'pointerdown', clientX: 166, clientY: 444, button: 0 });
   assert.deepEqual(taps, [{ x: 125, y: 370 }]);
 });
 
@@ -1634,7 +1625,7 @@ test('S22-02: a pack-3 canvas without the presenter keeps the CSS quad floor', a
 // guest (29, 2), hitting inventory left-arrow act 15000 ([0, 30) x [2, 45)).
 test('S22-02: DEX float32 touch margins stay separate from ARM64 FMADD draw margins on shipped IG page 1', async () => {
   const { rop3DisplayGeometry, attachRop3Display } = await import("../../../src/render/rop1-display.js");
-  const shell = JSON.parse(readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8'));
+  const shell = JSON.parse(fs.readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8'));
   const layouts = loadTouchLayouts(shell);
   const stu = createRoP3Stu();
   stu.initWithResource(layouts['td/T_D_IG']);
@@ -1643,13 +1634,13 @@ test('S22-02: DEX float32 touch margins stay separate from ARM64 FMADD draw marg
 
   const canvas = stageCanvas();
   assert.ok(attachRop3Display(canvas));
-  const { context, taps } = host(canvas);
-  await context.handleRoP3SoftkeyTap({ type: 'pointerdown', clientX: 52, clientY: 3, button: 0 });
+  const { c, taps } = host(canvas);
+  await c.handleRoP3SoftkeyTap({ type: 'pointerdown', clientX: 52, clientY: 3, button: 0 });
   assert.deepEqual(taps, [{ x: 29, y: 2 }]);
   assert.equal(stu.onEvent(TOUCH_PRESS, taps[0].x, taps[0].y), 15000);
 
   const boundaryXs = [34, 46, 52, 76, 82, 88, 136, 142].map(
-    (clientX) => context.eventLogicalPoint({ type: 'pointermove', clientX, clientY: 3 }).x,
+    (clientX) => c.eventLogicalPoint({ type: 'pointermove', clientX, clientY: 3 }).x,
   );
   assert.deepEqual(boundaryXs, [14, 24, 29, 49, 54, 59, 99, 104]);
 
@@ -1688,31 +1679,8 @@ await __suiteDescribe("rop3-s22-r2-04-event-latch", async () => {
 function host(wait) {
   const calls = [];
   const snap = { error: false, wait, skipping: false, dialogue: { rawText: 'line', dwell: null } };
-  const ctx = vm.createContext({
-    calls,
-    snap,
-    rop3EventTouchPending: null,
-    rop3DialogueTouchPending: null,
-    rop3SelectTouchPending: null,
-    rop3SkipTaps: 0,
-    rop3DialoguePaging: { key: null, pageIndex: 0 },
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
-    canvas: { dataset: {} },
-    publishRoP3VmState() {},
-    LOGICAL_WIDTH,
-    LOGICAL_HEIGHT,
-    rop3AdvanceDialogueTap() { calls.push('advanceDialogue'); return 'reveal'; },
-    rop3RepaintAfterTap: async () => {},
-    rop3PaintRoomAndDialogue: async () => {},
-    rop3Host: {
-      audio: { noteGesture() {} },
-      menu: { status: () => ({ popup: false }) },
-      saves: {},
-      select: { handlePointer() { calls.push('select'); return 'confirm'; } },
-    },
+  const { c } = createRop3HostContext({
     rop3: {
-      dialogueTouchPending: null,
       session: {
         snapshot: () => snap,
         setSkipEvent() { calls.push('setSkipEvent'); snap.skipping = true; },
@@ -1721,89 +1689,99 @@ function host(wait) {
         popupAckedThisFrame: () => false,
       },
     },
-    console,
-    Math,
+    cOverrides: {
+      rop3Shell: { menu: null, leaf: null },
+      rop3GameStarted: true,
+      publishRoP3VmState() {},
+      LOGICAL_WIDTH,
+      LOGICAL_HEIGHT,
+      rop3AdvanceDialogueTap() { calls.push('advanceDialogue'); return 'reveal'; },
+      rop3RepaintAfterTap: async () => {},
+      rop3PaintRoomAndDialogue: async () => {},
+      rop3Host: {
+        audio: { noteGesture() {} },
+        menu: { status: () => ({ popup: false }) },
+        saves: {},
+        select: { handlePointer() { calls.push('select'); return 'confirm'; } },
+      },
+    },
   });
-  loadFunctions(ctx, ['rop3SkipZone', 'isRoP3SkipPoint', 'rop3SkipEntryAllows']);
-  try {
-    loadFunctions(ctx, ['rop3EventPointHeld', 'queueRoP3EventTouch', 'consumeRoP3EventTouch', 'routeRoP3LogicalTap']);
-  } catch (error) {
-    if (!String(error?.message ?? error).includes('rop3EventPointHeld')) throw error;
-    loadFunctions(ctx, ['routeRoP3LogicalTap']);
-  }
-  return ctx;
+  c.__eventCalls = calls;
+  return c;
 }
 
 test('S22-04 two skip DOWNs call setSkipEvent once, at EventMgr_Proc', async () => {
-  const ctx = host('dialogue');
-  await ctx.routeRoP3LogicalTap(26, 389);
-  await ctx.routeRoP3LogicalTap(30, 390);
-  assert.deepEqual(ctx.calls, []);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '30,390:skip:busy');
-  assert.equal(ctx.consumeRoP3EventTouch(), 'skip:0x23');
-  assert.deepEqual(ctx.calls, ['setSkipEvent']);
-  assert.equal(ctx.canvas.dataset.rop3Skip, 'skip:0x23:1');
-  assert.equal(ctx.consumeRoP3EventTouch(), null);
-  assert.match(fnSource('rop3GameSlice'), /consumeRoP3EventTouch\(\)/);
+  const c = host('dialogue');
+  await c.routeRoP3LogicalTap(26, 389);
+  await c.routeRoP3LogicalTap(30, 390);
+  assert.deepEqual(callsOf(c), []);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '30,390:skip:busy');
+  assert.equal(c.consumeRoP3EventTouch(), 'skip:0x23');
+  assert.deepEqual(callsOf(c), ['setSkipEvent']);
+  assert.equal(c.canvas.dataset.rop3Skip, 'skip:0x23:1');
+  assert.equal(c.consumeRoP3EventTouch(), null);
+  // The modular game slice consumes the latched point at EventMgr_Proc.
+  const frameSrc = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
+  assert.match(frameSrc, /consumeRoP3EventTouch\(\)/);
 });
 
 test('S22-04 two popup DOWNs dismiss once at EventMgr_Proc', async () => {
-  const ctx = host('popup');
-  await ctx.routeRoP3LogicalTap(120, 200);
-  await ctx.routeRoP3LogicalTap(130, 210);
-  assert.deepEqual(ctx.calls, []);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '130,210:popup:busy');
-  assert.equal(ctx.consumeRoP3EventTouch(), 'popup');
-  assert.deepEqual(ctx.calls, ['dismissPopup']);
+  const c = host('popup');
+  await c.routeRoP3LogicalTap(120, 200);
+  await c.routeRoP3LogicalTap(130, 210);
+  assert.deepEqual(callsOf(c), []);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '130,210:popup:busy');
+  assert.equal(c.consumeRoP3EventTouch(), 'popup');
+  assert.deepEqual(callsOf(c), ['dismissPopup']);
 });
 
 test('S22-04 two close-up DOWNs release once at EventMgr_Proc', async () => {
-  const ctx = host('closeUp');
-  await ctx.routeRoP3LogicalTap(120, 200);
-  await ctx.routeRoP3LogicalTap(121, 201);
-  assert.deepEqual(ctx.calls, []);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '121,201:closeUp:busy');
-  assert.equal(ctx.consumeRoP3EventTouch(), 'closeUp');
-  assert.deepEqual(ctx.calls, ['releaseCloseUp']);
+  const c = host('closeUp');
+  await c.routeRoP3LogicalTap(120, 200);
+  await c.routeRoP3LogicalTap(121, 201);
+  assert.deepEqual(callsOf(c), []);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '121,201:closeUp:busy');
+  assert.equal(c.consumeRoP3EventTouch(), 'closeUp');
+  assert.deepEqual(callsOf(c), ['releaseCloseUp']);
 });
 
 test('S22-04 a textbox DOWN keeps the slot, so a later skip zone does not arm 0x23', async () => {
-  const ctx = host('dialogue');
-  await ctx.routeRoP3LogicalTap(120, 200);
-  await ctx.routeRoP3LogicalTap(26, 389);
-  assert.deepEqual(ctx.calls, []);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '26,389:skip:busy');
-  assert.equal(ctx.rop3DialogueTouchPending.lx, 120);
-  assert.equal(ctx.consumeRoP3EventTouch(), null);
-  assert.deepEqual(ctx.calls, []);
+  const c = host('dialogue');
+  await c.routeRoP3LogicalTap(120, 200);
+  await c.routeRoP3LogicalTap(26, 389);
+  assert.deepEqual(callsOf(c), []);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '26,389:skip:busy');
+  assert.equal(c.rop3.dialogueTouchPending.lx, 120);
+  assert.equal(c.consumeRoP3EventTouch(), null);
+  assert.deepEqual(callsOf(c), []);
 });
 
 // MainFrame_isTouchState @0x6e198 (0x6e1bc..0x6e1c4: ldrsh, mvn, lsr #31)
 // returns 1 for signed X >= 0, so EventMgr_Proc @0x49948 consumes X = 0 touches
-// for popup, close-up and skip, whereas MainFrame_setTouchPoint @0x6e11c..0x6e120
+// for popup, close-up and skip, whereas MainFrame_setTouchPoint @0x6e11c..@0x6e120
 // (cmp ip, #0; bxgt lr) rejects replacement only when stored X > 0.
 test('S22-04 zero-X points are consumed at EventMgr_Proc while replacement rejection stays X > 0', async () => {
   const popupCtx = host('popup');
   await popupCtx.routeRoP3LogicalTap(0, 200);
   assert.equal(popupCtx.canvas.dataset.rop3SoftkeyTap, '0,200:popup:latched');
-  assert.deepEqual(popupCtx.calls, []);
+  assert.deepEqual(callsOf(popupCtx), []);
   assert.equal(popupCtx.consumeRoP3EventTouch(), 'popup');
-  assert.deepEqual(popupCtx.calls, ['dismissPopup']);
-  assert.equal(popupCtx.rop3EventTouchPending, null);
+  assert.deepEqual(callsOf(popupCtx), ['dismissPopup']);
+  assert.equal(popupCtx.state.frame.eventTouchPending, null);
 
   const closeUpCtx = host('closeUp');
   await closeUpCtx.routeRoP3LogicalTap(0, 200);
   assert.equal(closeUpCtx.canvas.dataset.rop3SoftkeyTap, '0,200:closeUp:latched');
   assert.equal(closeUpCtx.consumeRoP3EventTouch(), 'closeUp');
-  assert.deepEqual(closeUpCtx.calls, ['releaseCloseUp']);
-  assert.equal(closeUpCtx.rop3EventTouchPending, null);
+  assert.deepEqual(callsOf(closeUpCtx), ['releaseCloseUp']);
+  assert.equal(closeUpCtx.state.frame.eventTouchPending, null);
 
   const skipCtx = host('dialogue');
   await skipCtx.routeRoP3LogicalTap(0, 389);
   assert.equal(skipCtx.canvas.dataset.rop3SoftkeyTap, '0,389:skip:latched');
   assert.equal(skipCtx.consumeRoP3EventTouch(), 'skip:0x23');
-  assert.deepEqual(skipCtx.calls, ['setSkipEvent']);
-  assert.equal(skipCtx.rop3EventTouchPending, null);
+  assert.deepEqual(callsOf(skipCtx), ['setSkipEvent']);
+  assert.equal(skipCtx.state.frame.eventTouchPending, null);
 
   // Stored X = 0 does not block replacement before Proc (cmp ip, #0; bxgt lr),
   // whereas stored X = 1 (> 0) rejects replacement.
@@ -1813,10 +1791,14 @@ test('S22-04 zero-X points are consumed at EventMgr_Proc while replacement rejec
   assert.equal(replaceCtx.canvas.dataset.rop3SoftkeyTap, '1,205:popup:latched');
   await replaceCtx.routeRoP3LogicalTap(120, 210);
   assert.equal(replaceCtx.canvas.dataset.rop3SoftkeyTap, '120,210:popup:busy');
-  assert.equal(replaceCtx.rop3EventTouchPending.lx, 1);
+  assert.equal(replaceCtx.state.frame.eventTouchPending.lx, 1);
   assert.equal(replaceCtx.consumeRoP3EventTouch(), 'popup');
-  assert.deepEqual(replaceCtx.calls, ['dismissPopup']);
+  assert.deepEqual(callsOf(replaceCtx), ['dismissPopup']);
 });
+
+function callsOf(c) {
+  return c.__eventCalls;
+}
 });
 
 // --- tests/rop3-s22-r2-05-hud-act.test.js ---
@@ -1826,7 +1808,7 @@ await __suiteDescribe("rop3-s22-r2-05-hud-act", async () => {
  *
  * MainFrame_PointPress @0x6e464 calls stuOnEvent @0x6e498 on every DOWN, then
  * MainFrame_setTouchPoint @0x6e0f4 keeps the coordinate only while X > 0
- * (cmp/bxgt @0x6e11c..0x6e120). Act 15002 is key 0x37 at @0x4f898 and act
+ * (cmp/bxgt @0x6e11c..@0x6e120). Act 15002 is key 0x37 at @0x4f898 and act
  * 15003 is key 0x39 at @0x4f8a4. Shipped td/T_D_IG page 0: (140,380) is
  * Mission 15002 and (175,380) is Map 15003. The two DOWNs leave XY=(140,380)
  * and act 15003, so the Process injects key 57.
@@ -1841,7 +1823,6 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 const A3 = path.join(ROOT, 'public', 'assets3');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const LAYOUTS = loadTouchLayouts(readJson(path.join(A3, 'shell-records.json')));
@@ -1871,46 +1852,31 @@ function idleScene() {
   throw new Error(`settle stall (wait=${s.wait})`);
 }
 
-function hudKeySource() {
-  const marker = '      hudKey(';
-  const start = APP.indexOf(marker);
-  assert.ok(start >= 0, 'app.js rop3Session.hudKey found');
-  let depth = 0;
-  let i = APP.indexOf('{', start);
-  for (; i < APP.length; i += 1) {
-    if (APP[i] === '{') depth += 1;
-    else if (APP[i] === '}') {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-  }
-  return APP.slice(start, i + 1);
-}
-
 test('S22-05 Mission then Map keeps the first point and injects key 57', () => {
   const s = idleScene();
   s.world3Hooks = { ...(s.world3Hooks ?? {}), hudTouch: () => LAYOUTS['td/T_D_IG'] };
   const arms = [];
-  s.world3Hooks.keyArm = (k) => arms.push(k);
-  const context = hostContext(3, {
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null },
+  const { c } = createRop3HostContext({
     rop3: { session: s },
-    rop3Session: { hudKeyArm: () => null },
-    rop3RoomKeyGateOpen: () => true,
-    rop3WorldNav: { mapId: s.mapId },
-    rop3ResetWorldNav: () => {},
-    rop3PublishIdleNav: () => {},
-    rop3OpenLeaf() {},
-    rop3CloseGameMenu() {},
-    rop3NotebookKeyNative() {},
-    performance: { now: () => 1000 },
-    canvas: { dataset: {} },
+    cOverrides: {
+      rop3GameStarted: true,
+      rop3Shell: { menu: null, leaf: null },
+      rop3RoomKeyGateOpen: () => true,
+      rop3WorldNav: { mapId: s.mapId },
+      rop3ResetWorldNav: () => {},
+      rop3PublishIdleNav: () => {},
+      rop3OpenLeaf() {},
+      rop3CloseGameMenu() {},
+      rop3NotebookKeyNative() {},
+      performance: { now: () => 1000 },
+      canvas: { dataset: {} },
+    },
   });
-  vm.runInContext(`Object.assign(rop3Session, { ${hudKeySource()} });`, context);
-  const hudKey = vm.runInContext('rop3Session.hudKey', context);
+  // Install AFTER the host stack (the session bridge composes its own keyArm).
+  s.world3Hooks.keyArm = (k) => arms.push(k);
+  const hudKey = (k, pt) => c.state.session.sessionObj.hudKey(k, pt);
   const adapter = createRoP3HudAdapter({
-    session: { hudKey: (k, pt) => hudKey(k, pt) },
+    session: { hudKey },
     hudTouch: () => LAYOUTS['td/T_D_IG'],
   });
   adapter.mount();
@@ -1941,39 +1907,45 @@ await __suiteDescribe("rop3-s22-r2-06-timer", async () => {
 
 function pumpHost(elapsed) {
   let clock = 1000;
-  const ctx = vm.createContext({
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: false,
-    rop3PumpLastTs: 0, rop3FramePeriodMs: 50, rop3PumpCarry: 0,
+  const snap = { error: false, wait: null, queue: [], mapId: 0, eventCleanupState: 0xff, skipping: false };
+  const session = {
+    game: {}, wait: null, funcQueue: [], mapId: 0, _hostPumpDeadline: 1000,
+    snapshot: () => snap,
+    situView: () => ({ on: 0, mode: 0, count: 0, gameFrame: false }),
+    tick() { clock = 1000 + elapsed; },
+    pauseRoP3Timers() {},
+    bankRoP3Timers() {},
+    advanceParticleClock() {},
+  };
+  const { c } = createRop3HostContext({
+    rop3: { session },
     canvas: { dataset: {} },
-    rop3GameStarted: true, rop3SliceBusy: false,
-    rop3: { session: { _hostPumpDeadline: 1000 } },
-    rop3Mini: null, rop3RoomWallPendingMs: 0, rop3PlayWallPendingMs: 0,
-    rop3PlaytimeSlice() {}, rop3GameMenuSlice() {}, rop3QuickMenuSlice() {},
-    rop3NotebookSlice() {}, rop3MissionPopSlice() {}, rop3QuickSaveBandSlice() {},
-    rop3Host: { saves: {} },
-    rop3GameSlice() { clock = 1000 + elapsed; },
-    rop3PaintFrame() {},
-    requestAnimationFrame() {},
-    performance: { now: () => clock },
-    console,
-    Math,
-    Number,
-    Boolean,
+    perfNowMs: () => clock,
+    cOverrides: {
+      rop3WallNow: undefined,
+      rop3PlaytimeSlice() {}, rop3GameMenuSlice() {}, rop3QuickMenuSlice() {},
+      rop3NotebookSlice() {}, rop3MissionPopSlice() {}, rop3QuickSaveBandSlice() {},
+      rop3PaintFrame() {},
+      rop3RenderRoomWithBand: async () => ({}),
+    },
   });
-  loadFunctions(ctx, ['rop3Pump']);
-  return ctx;
+  c.state.session.gameStarted = true;
+  c.state.frame.periodMs = 50;
+  return c;
 }
 
-test('S22-06 a 45 ms sync slice arms the timer at 1055', () => {
-  const ctx = pumpHost(45);
-  ctx.rop3Pump(1000);
-  assert.equal(ctx.rop3.session._hostPumpDeadline, 1055);
+test('S22-06 a 45 ms sync slice arms the timer at 1055', async () => {
+  const c = pumpHost(45);
+  c.rop3Pump(1000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(c.rop3.session._hostPumpDeadline, 1055);
 });
 
-test('S22-06 an 86 ms sync slice arms the timer at 1096', () => {
-  const ctx = pumpHost(86);
-  ctx.rop3Pump(1000);
-  assert.equal(ctx.rop3.session._hostPumpDeadline, 1096);
+test('S22-06 an 86 ms sync slice arms the timer at 1096', async () => {
+  const c = pumpHost(86);
+  c.rop3Pump(1000);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(c.rop3.session._hostPumpDeadline, 1096);
 });
 });
 
@@ -1990,129 +1962,104 @@ await __suiteDescribe("rop3-s22-r2-07-paper", async () => {
  * the point until motion 0x0d.
  */
 
-function loadRoute(ctx, names) {
-  try {
-    loadFunctions(ctx, names);
-  } catch (error) {
-    if (!String(error?.message ?? error).includes('rop3DeferNbTap')) throw error;
-    loadFunctions(ctx, ['routeRoP3LogicalTap', 'rop3LeafTap', 'rop3NbTap']);
-  }
-}
-
 function host(leaf, menu) {
-  const ctx = vm.createContext({
-    rop3GameStarted: true,
-    rop3NotebookPendingTap: null,
-    rop3ShellPendingTap: null,
-    rop3NotebookBusy: false,
-    rop3Mini: null,
-    rop3FramePeriodMs: 50,
-    rop3Catalogs: null,
-    rop3Shell: { menu, leaf },
-    canvas: { dataset: {} },
-    isRoP3SkipPoint: () => false,
-    rop3Host: {
-      audio: { noteGesture() {} },
-      menu: {
-        status: () => ({ popup: false }),
-        handlePointer(lx, ly) { return ctx.rop3LeafTap(lx, ly); },
-      },
-      saves: {},
-    },
+  const { c } = createRop3HostContext({
     rop3: {
-      session: { snapshot: () => ({ error: false, wait: null, skipping: false }), game: {} },
+      session: { game: {}, funcQueue: [], snapshot: () => ({ error: false, wait: null, skipping: false, dialogue: null }) },
       paintNotebookHud: () => Promise.resolve({ calls: [] }),
     },
-    rop3BankAct: () => 15004,
-    nbMissionTap,
-    rop3NotebookTextOf() { return ''; },
-    rop3ShellCatalog() { return null; },
-    getMissionTitle() { return null; },
-    getSwitchMissionRop3() { return 0; },
-    rop3SafeSwitch(fn) { try { return fn(); } catch { return 0; } },
-    console,
-    Math,
-    Number,
+    cOverrides: {
+      rop3GameStarted: true,
+      rop3NotebookPendingTap: null,
+      rop3ShellPendingTap: null,
+      rop3NotebookBusy: false,
+      rop3Mini: null,
+      rop3FramePeriodMs: 50,
+      rop3Catalogs: null,
+      rop3Shell: { menu, leaf },
+      rop3BankAct: () => 15004,
+      nbMissionTap,
+      rop3NotebookTextOf() { return ''; },
+      rop3ShellCatalog() { return null; },
+      getMissionTitle() { return null; },
+      getSwitchMissionRop3() { return 0; },
+      rop3SafeSwitch(fn) { try { return fn(); } catch { return 0; } },
+    },
   });
-  loadRoute(ctx, ['rop3DeferNbTap', 'rop3DeferShellTap', 'rop3MissionSync', 'rop3LeafTap', 'rop3NbTap', 'rop3NotebookSlice', 'routeRoP3LogicalTap']);
-  return ctx;
+  return c;
 }
 
 test('S22-07 a Mission tap during paper 15 selects cursor 1 on the settled frame', async () => {
   const nb = nbMissionOpen({ getSwitch: () => 1, inGame: true });
   const leaf = { kind: 'mission', nb, paper: { paperMot: 0x0f }, firstPaint: false };
-  const ctx = host(leaf, null);
+  const c = host(leaf, null);
   assert.equal(nb.mm.cur, 0);
-  await ctx.routeRoP3LogicalTap(75, 193);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '75,193:shell:queued');
-  assert.equal(ctx.rop3ShellPendingTap.lx, 75);
-  assert.equal(ctx.rop3ShellPendingTap.ly, 193);
+  await c.routeRoP3LogicalTap(75, 193);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '75,193:shell:queued');
+  assert.equal(c.state.shell.shellPendingTap.lx, 75);
+  assert.equal(c.state.shell.shellPendingTap.ly, 193);
   assert.equal(nb.mm.cur, 0);
   leaf.paper.paperMot = 0x11;
-  ctx.rop3NotebookSlice();
+  c.rop3NotebookSlice();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(nb.mm.cur, 1);
-  assert.equal(ctx.rop3ShellPendingTap, null);
+  assert.equal(c.state.shell.shellPendingTap, null);
 });
 
 test('S22-07 a Keyword tap during opening motion 9 stays queued', async () => {
   const leaf = { kind: 'keyword', nb: { view: 'keyword' }, paper: { paperMot: 9 } };
   const menu = { paper: { paperMot: 9 } };
-  const ctx = host(leaf, menu);
-  await ctx.routeRoP3LogicalTap(20, 40);
-  assert.equal(ctx.canvas.dataset.rop3SoftkeyTap, '20,40:shell:queued');
-  assert.equal(ctx.rop3ShellPendingTap.lx, 20);
-  assert.equal(ctx.rop3ShellPendingTap.ly, 40);
+  const c = host(leaf, menu);
+  await c.routeRoP3LogicalTap(20, 40);
+  assert.equal(c.canvas.dataset.rop3SoftkeyTap, '20,40:shell:queued');
+  assert.equal(c.state.shell.shellPendingTap.lx, 20);
+  assert.equal(c.state.shell.shellPendingTap.ly, 40);
 });
 
 test('S22-07 an Options row tap during the opening sheet is consumed at the settled Render', () => {
-  const menu = { paper: { paperMot: 0x09 } };
-  const leaf = { kind: 'opt', st: { page: 'main' }, touchGen: 0 };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: { menu, leaf },
+  const menu = { paper: { paperMot: 0x09, changePaperState(next) { this.paperMot = next; } }, ui: { changeGmUiState() {} } };
+  const leaf = { kind: 'opt', st: createRoP3OptState({ inGame: true }), touchGen: 0 };
+  const { c } = createRop3HostContext({
     rop3: { session: { game: {} } },
-    rop3LeafBankAct: () => ({ act: 15004, page: 14 }),
-    rop3BankAct: () => 15004,
-    rop3OptTap: () => [],
-    rop3OptExec: () => 'opt-tap',
-    rop3CloseLeaf: () => 'closed',
-    rop3LeafLeftRight: () => 'tabbed',
-    rop3CloseSysSheet: () => 'closed-sheet',
+    cOverrides: {
+      rop3Shell: { menu, leaf },
+      rop3LeafBankAct: () => ({ act: 15004, page: 14 }),
+      rop3BankAct: () => 15004,
+      rop3OptExec: () => 'opt-tap',
+      rop3CloseLeaf: () => 'closed',
+      rop3LeafLeftRight: () => 'tabbed',
+      rop3CloseSysSheet: () => 'closed-sheet',
+    },
   });
-  loadFunctions(ctx, ['rop3DeferShellTap', 'rop3LeafTap']);
   // OptMainMenu_Render returns before its touch scan until motion 0x0d.
-  assert.equal(ctx.rop3DeferShellTap(10, 20), 'queued', 'MainFrame_setTouchPoint stores the act');
-  assert.equal(ctx.rop3LeafTap(10, 20, 15004), 'paper-moving', 'the Render gate returns without consuming it');
+  assert.equal(c.rop3DeferShellTap(10, 20), 'queued', 'MainFrame_setTouchPoint stores the act');
+  assert.equal(c.rop3LeafTap(10, 20, 15004), 'paper-moving', 'the Render gate returns without consuming it');
   menu.paper.paperMot = 0x0d;
-  assert.equal(ctx.rop3LeafTap(10, 20, 15004), 'opt-tap', 'the first settled Render consumes it');
+  assert.equal(c.rop3LeafTap(10, 20, 15004), 'opt-tap', 'the first settled Render consumes it');
 });
 
 test('S22-07 a System help cancel during the opening sheet is consumed at the settled Render', () => {
-  const menu = { paper: { paperMot: 0x09 } };
+  const menu = { paper: { paperMot: 0x09, changePaperState(next) { this.paperMot = next; } }, ui: { changeGmUiState() {} } };
   const leaf = { kind: 'sys', subLeaf: 'help' };
   let key = null;
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: { menu, leaf },
+  const { c } = createRop3HostContext({
     rop3: { session: { game: {} } },
-    rop3LeafBankAct: () => ({ act: 15004, page: 22 }),
-    rop3BankAct: () => 15004,
-    leafPagePlan: () => ({ bank: 'td/T_D_GM', pages: [0x16] }),
-    rop3HelpTap: () => ({ kind: 'key', key: -16 }),
-    rop3HelpSetText: (h) => h,
-    rop3SysHelpKeyNative: (k) => { key = k; return 'help-close'; },
-    rop3CloseLeaf: () => 'closed',
-    rop3LeafLeftRight: () => 'tabbed',
-    rop3CloseSysSheet: () => 'closed-sheet',
+    cOverrides: {
+      rop3Shell: { menu, leaf },
+      rop3BankAct: () => 15004,
+      rop3HelpSetText: (h) => h,
+      rop3CloseSysHelp: () => { key = -16; return 'help-close'; },
+      rop3CloseLeaf: () => 'closed',
+      rop3LeafLeftRight: () => 'tabbed',
+      rop3CloseSysSheet: () => 'closed-sheet',
+    },
   });
-  loadFunctions(ctx, ['rop3DeferShellTap', 'rop3SysSubLeafTap', 'rop3LeafTap']);
   // HelpMenu_Render @0x56ee8 returns before its touch scan until motion 0x0e.
-  assert.equal(ctx.rop3DeferShellTap(10, 20), 'queued');
-  assert.equal(ctx.rop3LeafTap(10, 20, 15004), 'paper-moving');
+  assert.equal(c.rop3DeferShellTap(10, 20), 'queued');
+  assert.equal(c.rop3LeafTap(10, 20, 15004), 'paper-moving');
   assert.equal(key, null, 'no key at the moving frame');
   menu.paper.paperMot = 0x0e;
-  assert.equal(ctx.rop3LeafTap(10, 20, 15004), 'help-close');
+  assert.equal(c.rop3LeafTap(10, 20, 15004), 'help-close');
   assert.equal(key, -16, 'HelpMenu_checkTouchPoint @0x529e8 sends the cancel once the sheet settled');
 });
 });
@@ -2133,79 +2080,51 @@ await __suiteDescribe("rop3-s22-r2-08-render-tail", async () => {
  */
 
 
-const APP = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
 const LAYOUTS = loadTouchLayouts(JSON.parse(fs.readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8')));
-
-function methodSource(name) {
-  const marker = `      ${name}(`;
-  const start = APP.indexOf(marker);
-  assert.ok(start >= 0, `app.js rop3Session.${name} found`);
-  let depth = 0;
-  let i = APP.indexOf('{', start);
-  for (; i < APP.length; i += 1) {
-    if (APP[i] === '{') depth += 1;
-    else if (APP[i] === '}') {
-      depth -= 1;
-      if (depth === 0) break;
-    }
-  }
-  assert.ok(depth === 0, `app.js rop3Session.${name} braces close`);
-  return APP.slice(start, i + 1);
-}
-
-function installRouter(context) {
-  vm.runInContext(`rop3Session = { ${methodSource('menuTap')} };`, context);
-}
-
-function loadDeferrals(context) {
-  // The base tree predates the Render-queue latches; the router test then
-  // reaches the immediate production tap and fails its first assertion.
-  try {
-    vm.runInContext([fnSource('rop3DeferQmTap'), fnSource('rop3DeferNbTap')].join('\n'), context);
-  } catch { /* base has no deferred slots */ }
-}
 
 test('S22-08 an inventory DOWN is queued for QuickMenu_Render, not executed at the pointer', () => {
   const taps = [];
   const leaf = { kind: 'item', qm: { firstPaint: false, loop: 0 }, qmSnapshot: {} };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { menu: null, leaf },
-    rop3QuickMenuPendingTap: null,
-    rop3LeafTap: (lx, ly) => { taps.push([lx, ly]); return 'tap'; },
-    rop3Host: { menu: { handlePointer: () => 'none' } },
+  const { c } = createRop3HostContext({
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      canvas: { dataset: {} },
+      rop3Shell: { menu: null, leaf },
+      rop3QuickMenuPendingTap: null,
+      rop3LeafTap: (lx, ly) => { taps.push([lx, ly]); return 'tap'; },
+      rop3Host: { menu: { handlePointer: () => 'none' } },
+    },
   });
-  loadDeferrals(context);
-  installRouter(context);
 
-  assert.equal(context.rop3Session.menuTap(224, 23), 'queued', 'MainFrame_ElementPointXY latches the DOWN');
-  assert.equal(context.rop3Session.menuTap(224, 23), 'queued', 'the second DOWN replaces the stored point');
+  assert.equal(c.state.session.sessionObj.menuTap(224, 23), 'queued', 'MainFrame_ElementPointXY latches the DOWN');
+  assert.equal(c.state.session.sessionObj.menuTap(224, 23), 'queued', 'the second DOWN replaces the stored point');
   assert.deepEqual(taps, [], 'QuickMenu_checkTouchPoint @0x87af8 never runs in the pointer callback');
-  assert.equal(context.rop3QuickMenuPendingTap.lx, 224);
-  assert.equal(context.rop3QuickMenuPendingTap.ly, 23);
+  assert.equal(c.state.qm.pendingTap.lx, 224);
+  assert.equal(c.state.qm.pendingTap.ly, 23);
 });
 
 test('S22-08 two inventory DOWNs before one Render produce one tap', async () => {
   const taps = [];
   const q = { firstPaint: true, loop: 0 };
   const leaf = { kind: 'item', qm: q, qmSnapshot: {} };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { menu: null, leaf },
-    rop3QmBusy: false,
-    rop3QuickMenuPendingTap: null,
-    rop3Content: { textBanks: {} },
+  const { c } = createRop3HostContext({
     rop3: {
-      session: { wait: null, mainFrameProcess: () => 1 },
+      session: { wait: null, game: {}, mainFrameProcess: () => 1 },
       paintQuickMenu: async () => ({ calls: [] }),
     },
-    rop3LeafTap: (lx, ly) => { taps.push([lx, ly]); return 'tap'; },
+    cOverrides: {
+      canvas: { dataset: {} },
+      rop3Shell: { menu: null, leaf },
+      rop3QmBusy: false,
+      rop3QuickMenuPendingTap: null,
+      rop3Content: { textBanks: {} },
+      rop3LeafTap: (lx, ly) => { taps.push([lx, ly]); return 'tap'; },
+    },
   });
-  vm.runInContext([fnSource('rop3DeferQmTap'), fnSource('rop3QuickMenuSlice')].join('\n'), context);
-  context.rop3DeferQmTap(224, 23);
-  context.rop3DeferQmTap(224, 23);
+  c.rop3DeferQmTap(224, 23);
+  c.rop3DeferQmTap(224, 23);
   assert.deepEqual(taps, [], 'no key before the Render');
-  context.rop3QuickMenuSlice();
+  c.rop3QuickMenuSlice();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(taps, [[224, 23]], 'one key-4 at the QuickMenu_Render tail @0x89c94');
 });
@@ -2214,29 +2133,33 @@ test('S22-08 a minimap DOWN is queued and consumed after MiniMap_Render draws', 
   const taps = [];
   const paints = [];
   const leaf = { kind: 'minimap', nb: { tdPage: 12, shown: true, resLoaded: true, floor: null }, paper: { paperMot: 0x11 } };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { menu: null, leaf },
-    rop3GameStarted: true,
-    rop3Mini: null,
-    rop3NotebookBusy: false,
-    rop3NotebookPendingTap: null,
-    rop3FramePeriodMs: 50,
-    rop3NotebookTextOf: () => '',
-    rop3ShellText: () => '',
-    rop3Catalogs: null,
-    rop3CatNs: { ROP3_TEXT_BANKS: {} },
-    ROP3_MINIMAP_RES_HOLDERS: [],
+  const { c } = createRop3HostContext({
     rop3: {
       session: { game: {} },
       paintNotebookHud: async () => { paints.push('draw'); return { calls: [] }; },
     },
-    rop3LeafTap: (lx, ly) => { taps.push([lx, ly]); return 'tap'; },
+    cOverrides: {
+      canvas: { dataset: {} },
+      rop3Shell: { menu: null, leaf },
+      rop3GameStarted: true,
+      rop3Mini: null,
+      rop3NotebookBusy: false,
+      rop3NotebookPendingTap: null,
+      rop3FramePeriodMs: 50,
+      rop3NotebookTextOf: () => '',
+      rop3ShellText: () => '',
+      rop3Catalogs: null,
+      rop3CatNs: { ROP3_TEXT_BANKS: {} },
+      ROP3_MINIMAP_RES_HOLDERS: [],
+      // The leaf tap is owned by the notebook lane; record the act scan point
+      // the MiniMap_Render tail uses, then miss (the tap itself is asserted by
+      // the point the scan received).
+      rop3BankAct: (bank, page, lx, ly) => { taps.push([lx, ly]); return -1; },
+    },
   });
-  vm.runInContext([fnSource('rop3DeferNbTap'), fnSource('rop3NotebookSlice')].join('\n'), context);
-  context.rop3DeferNbTap(120, 50);
+  c.rop3DeferNbTap(120, 50);
   assert.deepEqual(taps, [], 'MiniMap_checkTouchPoint @0x86604 waits for the Render tail');
-  context.rop3NotebookSlice();
+  c.rop3NotebookSlice();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(paints, ['draw'], 'the map frame draws first');
   assert.deepEqual(taps, [[120, 50]], 'the close act runs once after the draw @0x86c74');
@@ -2255,71 +2178,60 @@ test('S22-08 final positive and negative Quick_checkLoop frames (+1->0 and -1->0
       disasm: -1, mergeItem: -1, partner: -1, menuCur: 1, chars: 0, passCur: 0,
       frame: 8, loop: 0, cm: [[7, 0], [0, 0]], firstPaint: false,
     };
-    const c = {
+    const qmCtx = {
       lcd: { W: 240, H: 400, CX: 120, CY: 200 }, nt: false, maxFrame: () => 8,
       text: () => '', itemName: () => '', itemDsc: () => '',
       charAt: () => 0, charName: () => '', charJob: () => '', disasmOf: () => -1,
     };
-    const keys = [];
     const leaf = { kind: 'item', qm: q, qmSnapshot: {} };
-    const context = hostContext(3, {
-      canvas: { dataset: {} },
-      rop3Shell: { leaf, menu: null },
-      rop3QmBusy: false,
-      rop3QuickMenuPendingTap: null,
-      rop3Content: { textBanks: {} },
+    const { c } = createRop3HostContext({
       rop3: {
         session: { wait: null, game: {}, mainFrameProcess: () => 9 },
-        paintQuickMenu: async () => describeRoP3QuickMenu(q, c),
+        paintQuickMenu: async () => describeRoP3QuickMenu(q, qmCtx),
       },
-      rop3QmCtx: () => c,
-      rop3QmTap,
-      ROP3_QM_TD_PAGES,
-      rop3QmExec(calls) {
-        for (const call of calls) {
-          if (call[0] === 'MainFrame_KeyPressed') {
-            keys.push(call[1]);
-            rop3QmKey(q, call[1], c);
-          }
-        }
-        return 'key';
-      },
-      rop3BankAct(bank, page, x, y) {
-        const p = LAYOUTS[bank].pages[page];
-        return p.zones.find((z) => x >= z.absX1 && x < z.absX2 && y >= z.absY1 && y < z.absY2)?.act ?? -1;
+      cOverrides: {
+        canvas: { dataset: {} },
+        rop3Shell: { leaf, menu: null },
+        rop3QmBusy: false,
+        rop3QuickMenuPendingTap: null,
+        rop3Content: { textBanks: {} },
+        rop3QmCtx: () => qmCtx,
+        rop3QmTap,
+        ROP3_QM_TD_PAGES,
+        rop3BankAct(bank, page, x, y) {
+          const p = LAYOUTS[bank].pages[page];
+          return p.zones.find((z) => x >= z.absX1 && x < z.absX2 && y >= z.absY1 && y < z.absY2)?.act ?? -1;
+        },
       },
     });
-    vm.runInContext([fnSource('rop3DeferQmTap'), fnSource('rop3QuickMenuSlice'), fnSource('rop3LeafTap')].join('\n'), context);
-    return { q, keys, context };
+    return { q, c };
   }
 
   // Positive final step (+1 -> 0): adjacent right carousel icon (156, 14) act 15007,
   // then right arrow (224, 23) act 15001 queued before next Render.
   const pos = loopHarness(0);
-  pos.context.rop3LeafTap(156, 14);
+  pos.c.rop3LeafTap(156, 14);
   assert.equal(pos.q.loop, 1);
-  pos.context.rop3DeferQmTap(224, 23);
-  pos.context.rop3QuickMenuSlice();
+  pos.c.rop3DeferQmTap(224, 23);
+  pos.c.rop3QuickMenuSlice();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(pos.keys, [-4], 'final +1 -> 0 loop frame emits RIGHT once');
-  assert.equal(pos.q.sel, 1, 'cursor advances one step (0 -> 1), not two');
+  assert.equal(pos.q.sel, 1, 'final +1 -> 0 loop frame emits RIGHT once (cursor advances one step)');
   assert.equal(pos.q.loop, 0);
-  assert.equal(pos.context.rop3QuickMenuPendingTap, null, 'MainFrame_initTouchPoint @0x86824 clears the queued arrow');
+  assert.equal(pos.c.state.qm.pendingTap, null, 'MainFrame_initTouchPoint @0x86824 clears the queued arrow');
 
   // Negative final step (-1 -> 0): adjacent left carousel icon act 15005,
   // then left arrow act 15000 queued before next Render.
   const leftIcon = LAYOUTS['td/T_D_IG'].pages[1].zones.find((z) => z.act === 15005);
   const leftArrow = LAYOUTS['td/T_D_IG'].pages[1].zones.find((z) => z.act === 15000);
   const neg = loopHarness(2);
-  neg.context.rop3LeafTap(Math.floor((leftIcon.absX1 + leftIcon.absX2) / 2), Math.floor((leftIcon.absY1 + leftIcon.absY2) / 2));
+  neg.c.rop3LeafTap(Math.floor((leftIcon.absX1 + leftIcon.absX2) / 2), Math.floor((leftIcon.absY1 + leftIcon.absY2) / 2));
   assert.equal(neg.q.loop, -1);
-  neg.context.rop3DeferQmTap(Math.floor((leftArrow.absX1 + leftArrow.absX2) / 2), Math.floor((leftArrow.absY1 + leftArrow.absY2) / 2));
-  neg.context.rop3QuickMenuSlice();
+  neg.c.rop3DeferQmTap(Math.floor((leftArrow.absX1 + leftArrow.absX2) / 2), Math.floor((leftArrow.absY1 + leftArrow.absY2) / 2));
+  neg.c.rop3QuickMenuSlice();
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(neg.keys, [-3], 'final -1 -> 0 loop frame emits LEFT once');
-  assert.equal(neg.q.sel, 1, 'cursor steps left once (2 -> 1), not twice');
+  assert.equal(neg.q.sel, 1, 'final -1 -> 0 loop frame emits LEFT once (cursor steps left one)');
   assert.equal(neg.q.loop, 0);
-  assert.equal(neg.context.rop3QuickMenuPendingTap, null, 'MainFrame_initTouchPoint @0x86844 clears the queued arrow');
+  assert.equal(neg.c.state.qm.pendingTap, null, 'MainFrame_initTouchPoint @0x86844 clears the queued arrow');
 });
 });
 
@@ -2342,133 +2254,121 @@ await __suiteDescribe("rop3-s22-r2-09-keyword-proc", async () => {
 
 function setupKeyword() {
   const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw } };
-  const state = { closed: 0, view: 'keyword', tabbed: 0 };
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 0x0d } } },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    rop3NbPublish: () => {},
-    rop3CloseLeaf: () => { state.closed += 1; },
-    rop3LeafLeftRight: () => { state.tabbed += 1; },
-    rop3NbSetView: (_leaf, view) => { state.view = view; },
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
+  const state = { closed: 0, tabbed: 0 };
+  Object.defineProperty(state, 'view', {
+    configurable: true,
+    enumerable: true,
+    get: () => leaf.nb.view,
+    set: (value) => { leaf.nb.view = value; },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  return { kw, state, context };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(0x0d) },
+      rop3CloseLeaf: () => { state.closed += 1; },
+      rop3LeafLeftRight: () => { state.tabbed += 1; },
+    },
+  });
+  return { kw, leaf, state, c };
 }
 
 function setupCollectionKeyword() {
   const kw = NB.nbKeywordOpen({ inGame: false, getSwitchKeyword: () => 1, categoryOf: () => 0 });
-  const cs = { view: 'KeywordMenu', kw };
+  const cs = { view: 'KeywordMenu', kw, coll: makeCollBag() };
   const views = [];
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { collection: cs },
-    rop3CollHold: null,
-    rop3: { startPaperMot: () => 0x11 },
-    isMovingPaperMot: () => false,
-    nbKeywordKey: NB.nbKeywordKey,
-    nbKeywordLatchAfterPress: NB.nbKeywordLatchAfterPress,
-    nbKeywordHoldFrame: NB.nbKeywordHoldFrame,
-    rop3CollPublish: () => {},
-    rop3CollSetView: (view) => { views.push(view); cs.view = view; },
+  let view = cs.view;
+  Object.defineProperty(cs, 'view', {
+    configurable: true,
+    enumerable: true,
+    get: () => view,
+    set: (value) => { views.push(value); view = value; },
   });
-  vm.runInContext(fnSource('rop3CollKey'), context);
-  vm.runInContext(fnSource('rop3CollHoldStep'), context);
-  vm.runInContext(fnSource('rop3CollKeyRelease'), context);
-  return { kw, cs, views, context };
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} }, startPaperMot: () => 0x11 },
+    cOverrides: { rop3Shell: { collection: cs } },
+  });
+  return { kw, cs, views, c };
 }
 
 test('S22-09 two CLR DOWNs before Proc close the keyword sheet once, at KeyProc', () => {
-  const { state, context } = setupKeyword();
-  assert.equal(context.rop3NbKey(-16, 'key:clr'), 'queued', 'KeyPressed latches CLR, KeyProc owns the close');
+  const { state, c } = setupKeyword();
+  assert.equal(c.rop3NbKey(-16, 'key:clr'), 'queued', 'KeyPressed latches CLR, KeyProc owns the close');
   assert.equal(state.closed, 0, 'no close at DOWN (@0x6b958)');
-  assert.equal(context.rop3NbKey(-16, 'key:clr'), 'latched', 'the first pending raw key rejects the second');
+  assert.equal(c.rop3NbKey(-16, 'key:clr'), 'latched', 'the first pending raw key rejects the second');
   assert.equal(state.closed, 0, 'the second DOWN is not dispatched');
-  context.rop3NbHoldStep(1000);
+  c.rop3NbHoldStep(1000);
   assert.equal(state.closed, 1, 'KeywordMenu_KeyProc @0x6cff0 closes once');
-  assert.equal(context.rop3NbHold, null, 'the latch clears after Proc (@0x6cf88)');
+  assert.equal(c.state.nb.hold, null, 'the latch clears after Proc (@0x6cf88)');
 });
 
 test('S22-09 a CLR released before Proc never reaches KeywordMenu_KeyProc', () => {
-  const { state, context } = setupKeyword();
-  context.rop3NbKey(-16, 'key:clr');
-  context.rop3NbKeyRelease(); // KeywordMenu_KeyReleased @0x6b7ec
-  context.rop3NbHoldStep(1000);
+  const { state, c } = setupKeyword();
+  c.rop3NbKey(-16, 'key:clr');
+  c.rop3NbKeyRelease(); // KeywordMenu_KeyReleased @0x6b7ec
+  c.rop3NbHoldStep(1000);
   assert.equal(state.closed, 0, 'KeyReleased clears _iKeyCode before Proc');
 });
 
 test('S22-09 OK opens the keyword detail only at Proc, and a short press is discarded', () => {
-  const { state, context } = setupKeyword();
-  assert.equal(context.rop3NbKey(-5, 'key:ok'), 'queued', 'KeyProc @0x6cf6c owns the detail open');
+  const { state, c } = setupKeyword();
+  assert.equal(c.rop3NbKey(-5, 'key:ok'), 'queued', 'KeyProc @0x6cf6c owns the detail open');
   assert.equal(state.view, 'keyword', 'no detail at DOWN');
-  context.rop3NbKeyRelease();
-  context.rop3NbHoldStep(1000);
+  c.rop3NbKeyRelease();
+  c.rop3NbHoldStep(1000);
   assert.equal(state.view, 'keyword', 'released before Proc: no detail');
-  context.rop3NbKey(-5, 'key:ok');
-  context.rop3NbHoldStep(1100);
+  c.rop3NbKey(-5, 'key:ok');
+  c.rop3NbHoldStep(1100);
   assert.equal(state.view, 'keyworddsc', 'sustained OK opens the detail in Proc');
 });
 
 test('S22-09 keyword directions still move at DOWN; a second DOWN is latched', () => {
-  const { kw, context } = setupKeyword();
-  assert.equal(context.rop3NbKey(-4, 'key:right'), 'move', 'pressUDLRKey @0x6b834 moves at DOWN');
+  const { kw, c } = setupKeyword();
+  assert.equal(c.rop3NbKey(-4, 'key:right'), 'move', 'pressUDLRKey @0x6b834 moves at DOWN');
   assert.equal(kw.mm.cur, 1);
-  assert.equal(context.rop3NbKey(-4, 'key:right'), 'latched', 'KeyPressed @0x6b988 refuses a second key');
+  assert.equal(c.rop3NbKey(-4, 'key:right'), 'latched', 'KeyPressed @0x6b988 refuses a second key');
   assert.equal(kw.mm.cur, 1, 'no second move before KeyProc');
-  context.rop3NbHold.t0 = 1000;
-  context.rop3NbHoldStep(1400);
+  c.state.nb.hold.t0 = 1000;
+  c.rop3NbHoldStep(1400);
   assert.equal(kw.mm.cur, 1, 'no repeat before 500 ms');
-  context.rop3NbHoldStep(1501);
+  c.rop3NbHoldStep(1501);
   assert.equal(kw.mm.cur, 2, 'KeyProc @0x6cfb0 repeats after 500 ms');
 });
 
 test('S22-09 two Timeline RIGHT DOWNs before Proc move one character column', () => {
   const tl = NB.nbTimeLineOpen({ quick: false, charCurIdx: 0, timeCurIdx: 3 });
   const leaf = { kind: 'timeline', nb: { view: 'timeline', tl } };
-  const context = hostContext(3, {
-    performance,
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 0x0d } } },
-    rop3NbHold: null,
-    isMovingPaperMot: () => false,
-    nbTimeLineKey: NB.nbTimeLineKey,
-    nbTimeLineLatchAfterPress: NB.nbTimeLineLatchAfterPress,
-    nbTimeLineHoldFrame: NB.nbTimeLineHoldFrame,
-    rop3NbPublish: () => {},
-    rop3CloseLeaf: () => {},
-    rop3LeafLeftRight: () => {},
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(0x0d) },
+      rop3CloseLeaf: () => {},
+      rop3LeafLeftRight: () => {},
+    },
   });
-  vm.runInContext(fnSource('rop3NbKey'), context);
-  vm.runInContext(fnSource('rop3NbHoldStep'), context);
-  assert.equal(context.rop3NbKey(-4, 'key:right'), 'queued', 'TimeLine_KeyPressed only latches RIGHT');
+  assert.equal(c.rop3NbKey(-4, 'key:right'), 'queued', 'TimeLine_KeyPressed only latches RIGHT');
   assert.equal(tl.charMenu.cur, 0, 'no move at DOWN');
-  assert.equal(context.rop3NbKey(-4, 'key:right'), 'latched', 'the pending raw key rejects the second DOWN');
+  assert.equal(c.rop3NbKey(-4, 'key:right'), 'latched', 'the pending raw key rejects the second DOWN');
   assert.equal(tl.charMenu.cur, 0);
-  context.rop3NbHoldStep(1000);
+  c.rop3NbHoldStep(1000);
   assert.equal(tl.charMenu.cur, 1, 'TimeLine_KeyProc @0x59f6c moves once');
 });
 
 test('S22-09 collection KeywordMenu CLR waits for Proc and a short press is cancelled', () => {
-  const { views, context } = setupCollectionKeyword();
-  assert.equal(context.rop3CollKey(-16, 'key:clr'), 'queued');
+  const { views, c } = setupCollectionKeyword();
+  assert.equal(c.rop3CollKey(-16, 'key:clr'), 'queued');
   assert.deepEqual(views, [], 'no view change at DOWN');
-  assert.equal(context.rop3CollKey(-16, 'key:clr'), 'latched');
-  context.rop3CollHoldStep(1000);
+  assert.equal(c.rop3CollKey(-16, 'key:clr'), 'latched');
+  c.rop3CollHoldStep(1000);
   assert.deepEqual(views, ['main'], 'the collection KeywordMenu KeyProc closes once');
 
   const second = setupCollectionKeyword();
-  second.context.rop3CollKey(-16, 'key:clr');
-  second.context.rop3CollKeyRelease();
-  second.context.rop3CollHoldStep(1000);
+  second.c.rop3CollKey(-16, 'key:clr');
+  second.c.rop3CollKeyRelease();
+  second.c.rop3CollHoldStep(1000);
   assert.deepEqual(second.views, [], 'KeywordMenu_KeyReleased @0x6b7ec cancels the short press');
 });
 });
@@ -2490,69 +2390,74 @@ await __suiteDescribe("rop3-s22-r2-10-release-clears-tap", async () => {
 
 test('S22-10 a Timeline vertical release clears the queued second contact', () => {
   const leaf = { kind: 'timeline', nb: { view: 'timeline' } };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 0x0d } } },
-    rop3Mini: null,
-    rop3NbHold: { key: -2, t0: 1000, view: 'timeline' },
-    rop3ShellPendingTap: { menu: { paper: { paperMot: 0x0d } }, leaf, gen: 0, act: 15035, lx: 17, ly: 282 },
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(0x0d) },
+      rop3Mini: null,
+      rop3NbHold: { key: -2, t0: 1000, view: 'timeline' },
+      rop3ShellPendingTap: { menu: { paper: { paperMot: 0x0d } }, leaf, gen: 0, act: 15035, lx: 17, ly: 282 },
+    },
   });
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3DeliverTouchUp'), context);
 
-  assert.equal(context.rop3DeliverTouchUp({ id: 1, x: 223, y: 277 }), true, 'PointRelease delivers to the active owner');
-  assert.equal(context.rop3NbHold, null, 'the vertical hold clears');
-  assert.equal(context.rop3ShellPendingTap, null, 'stuInitActCode @0x8fe18 clears the stored act of the other contact');
+  assert.equal(c.rop3DeliverTouchUp({ id: 1, x: 223, y: 277 }), true, 'PointRelease delivers to the active owner');
+  assert.equal(c.state.nb.hold, null, 'the vertical hold clears');
+  assert.equal(c.state.shell.shellPendingTap, null, 'stuInitActCode @0x8fe18 clears the stored act of the other contact');
 });
 
 test('S22-10 KeyReleased clears the stored act as well as the raw-key latch', () => {
   const leaf = { kind: 'keyword', nb: { view: 'keyword' } };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { leaf, menu: { paper: { paperMot: 0x0d } } },
-    rop3NbHold: { key: -2, t0: 1000, view: 'keyword' },
-    rop3ShellPendingTap: { menu: { paper: { paperMot: 0x0d } }, leaf, gen: 0, act: 15035, lx: 17, ly: 282 },
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(0x0d) },
+      rop3NbHold: { key: -2, t0: 1000, view: 'keyword' },
+      rop3ShellPendingTap: { menu: { paper: { paperMot: 0x0d } }, leaf, gen: 0, act: 15035, lx: 17, ly: 282 },
+    },
   });
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  context.rop3NbKeyRelease();
-  assert.equal(context.rop3NbHold, null, 'KeywordMenu_KeyReleased @0x6b818 clears _iKeyCode/_lMouseCTime');
-  assert.equal(context.rop3ShellPendingTap, null, 'stuInitActCode @0x8fe18 clears the stored act');
+  c.rop3NbKeyRelease();
+  assert.equal(c.state.nb.hold, null, 'KeywordMenu_KeyReleased @0x6b818 clears _iKeyCode/_lMouseCTime');
+  assert.equal(c.state.shell.shellPendingTap, null, 'stuInitActCode @0x8fe18 clears the stored act');
 });
 
 test('S22-10 the deferred shell tap produced by the pointer path is discarded', () => {
-  const menu = { paper: { paperMot: 0x0d } };
+  const menu = makePaperMenu(0x0d);
   const leaf = { kind: 'timeline', nb: { view: 'timeline' }, touchGen: 0 };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { menu, leaf },
-    rop3Mini: null,
-    rop3NbHold: { key: -2, t0: 1000, view: 'timeline' },
-    rop3ShellPendingTap: null,
-    rop3LeafBankAct: () => ({ act: 15035, page: 13 }),
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { menu, leaf },
+      rop3Mini: null,
+      rop3NbHold: { key: -2, t0: 1000, view: 'timeline' },
+      rop3ShellPendingTap: null,
+      rop3BankAct: () => 15035,
+    },
   });
-  vm.runInContext(fnSource('rop3DeferShellTap'), context);
-  vm.runInContext(fnSource('rop3NbKeyRelease'), context);
-  vm.runInContext(fnSource('rop3DeliverTouchUp'), context);
 
-  assert.equal(context.rop3DeferShellTap(17, 282), 'queued', 'the second DOWN is stored for the Render tail');
-  assert.equal(context.rop3ShellPendingTap.act, 15035, 'MainFrame_PointPress @0x6e498 stores the act');
-  context.rop3DeliverTouchUp({ id: 1, x: 223, y: 277 });
-  assert.equal(context.rop3ShellPendingTap, null, 'the release clears the stored act before the Render consumes it');
+  assert.equal(c.rop3DeferShellTap(17, 282), 'queued', 'the second DOWN is stored for the Render tail');
+  assert.equal(c.state.shell.shellPendingTap.act, 15035, 'MainFrame_PointPress @0x6e498 stores the act');
+  c.rop3DeliverTouchUp({ id: 1, x: 223, y: 277 });
+  assert.equal(c.state.shell.shellPendingTap, null, 'the release clears the stored act before the Render consumes it');
 });
 
 test('S22-10 the collection KeywordMenu release clears its queued tap', () => {
   const cs = { view: 'KeywordMenu', kw: {} };
-  const context = hostContext(3, {
-    canvas: { dataset: {} },
-    rop3Shell: { collection: cs },
-    rop3Mini: null,
-    rop3CollHold: { key: -2, t0: 1000, view: 'KeywordMenu' },
-    rop3CollTapPending: { cs, lx: 20, ly: 40, view: 'KeywordMenu', page: 8 },
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { collection: cs },
+      rop3Mini: null,
+      rop3CollHold: { key: -2, t0: 1000, view: 'KeywordMenu' },
+      rop3CollTapPending: { cs, lx: 20, ly: 40, view: 'KeywordMenu', page: 8 },
+    },
   });
-  vm.runInContext(fnSource('rop3CollKeyRelease'), context);
-  context.rop3CollKeyRelease();
-  assert.equal(context.rop3CollHold, null);
-  assert.equal(context.rop3CollTapPending, null, 'KeywordMenu_KeyReleased @0x6b824 clears stuInitActCode');
+  c.rop3CollKeyRelease();
+  assert.equal(c.state.shell.collHold, null);
+  assert.equal(c.state.shell.collTapPending, null, 'KeywordMenu_KeyReleased @0x6b824 clears stuInitActCode');
 });
 });
 
@@ -2582,31 +2487,31 @@ function dspFront() {
 
 function keyHarness(front, { started = false } = {}) {
   const room = [];
-  const context = hostContext(3, {
-    rop3GameStarted: started,
-    rop3Shell: { front: {}, menu: null, leaf: null },
-    rop3Host: {
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    rop3: { session: { snapshot: () => ({ error: null, wait: null, skipping: false }), funcQueue: [] } },
+    hostAdapters: {
       front,
       audio: { noteGesture() {} },
       saves: { quickSavePopup: false },
       title: {},
       menu: { status: () => ({ popup: false }), handleKey() { return 'menu'; } },
     },
-    rop3: { session: { snapshot: () => ({ error: null, wait: null, skipping: false }), funcQueue: [] } },
-    rop3Mini: null,
-    rop3RoomIdleKeySync: (mapped) => { room.push(mapped); return 'room'; },
-    isEditableKeyTarget: () => false,
+    cOverrides: {
+      rop3GameStarted: started,
+      rop3Shell: { front: {}, menu: null, leaf: null },
+      rop3RoomIdleKeySync: (mapped) => { room.push(mapped); return 'room'; },
+      isEditableKeyTarget: () => false,
+    },
   });
-  vm.runInContext(`const ROP3_OPT_NATIVE_KEY = (${exprSource('ROP3_OPT_NATIVE_KEY')});`, context);
-  const source = listenerSource('keydown', 'rop3Host.audio.noteGesture');
   const fire = (key) => {
-    context.canvas.dataset.rop3SoftkeyTap = '';
-    context.canvas.dataset.rop3HostError = '';
+    c.canvas.dataset.rop3SoftkeyTap = '';
+    c.canvas.dataset.rop3HostError = '';
     const event = { key, target: {}, preventDefault() { event.prevented = true; }, stopPropagation() {} };
-    vm.runInContext(`(${source})`, context)(event);
+    c.handleRoP3Keydown(event);
     return {
-      tap: context.canvas.dataset.rop3SoftkeyTap,
-      error: context.canvas.dataset.rop3HostError,
+      tap: c.canvas.dataset.rop3SoftkeyTap,
+      error: c.canvas.dataset.rop3HostError,
       prevented: event.prevented === true,
     };
   };
@@ -2831,30 +2736,233 @@ test('front frameToken retires a changed frame, ignores a no-op key, and rop3Fro
 
   const shellFront = { from: null };
   let read = null;
-  const context = vm.createContext({
-    rop3Shell: { front: shellFront },
-    rop3Host: { front, title: { status: () => ({ menuSel: 0 }) } },
-    rop3FrontPending: null,
-    rop3NotebookTextOf: () => '',
-    rop3Catalogs: {},
-    canvas: { dataset: {} },
+  const { c } = createRop3HostContext({
     rop3: {
+      session: { game: {} },
       paintFrontFrame: async (opts) => {
         read = opts.ownerToken;
         return { dropped: true };
       },
     },
+    hostAdapters: { front, title: { status: () => ({ menuSel: 0 }) } },
+    cOverrides: {
+      rop3Shell: { front: shellFront },
+      rop3FrontPending: null,
+      rop3NotebookTextOf: () => '',
+      rop3Catalogs: {},
+    },
   });
-  vm.runInContext(fnSource('rop3FrontSlice'), context);
-  await context.rop3FrontSlice();
+  await c.rop3FrontSlice();
   assert.equal(typeof read, 'function', 'rop3FrontSlice passes the production ownerToken');
   const live = read();
   assert.equal(live, front.frameToken());
-  context.rop3Shell.front = { other: true };
+  c.rop3Shell.front = { other: true };
   assert.equal(read(), null, 'a replaced shell owner is not the frame that built the calls');
-  context.rop3Shell.front = shellFront;
+  c.rop3Shell.front = shellFront;
   assert.equal(read(), live);
   front.handleKey(-16); // state 30 CLR @0x83248 -> NetMenu_dspClear, surface leaves
   assert.notEqual(read(), live);
+});
+});
+
+// --- tests/rop3-g02-keyword-short-release.test.js ---
+await __suiteDescribe("rop3-g02-keyword-short-release", async () => {
+/** P3-G02 — a short KeywordMenu OK/CLR/1/3 survives the physical release.
+ *
+ *  Native re-derivation (guest3.arm32):
+ *   - KeywordMenu_KeyPressed @0x6b958 stores every admitted code in the shared
+ *     _iKeyCode slot and returns; KeywordMenu_KeyProc @0x6cdfc consumes it on
+ *     the next element frame (cancel 0x6cff0, OK 0x6cf6c, tab 0x6d028).
+ *   - KeywordMenu_KeyReleased @0x6b7ec-@0x6b824 resets the slot before that
+ *     frame, so a <50 ms OK/CLR/1/3 tap is lost in strict-original.
+ *   - ROP3-B28 already gives TimeLine a deferred one-shot path. The keyword
+ *     route reuses the same latch shape ({ key, t0, deferred }) and executes
+ *     the deferred action exactly once when the release arrives first.
+ *
+ *  These tests drive the real installed rop3NbKey/rop3NbHoldStep/
+ *  rop3NbKeyRelease and rop3CollKey/rop3CollHoldStep/rop3CollKeyRelease with
+ *  the real notebook reducers and explicit patched / strict policies.
+ */
+
+const PATCHED = createRoP3PatchPolicy('patched');
+const STRICT = STRICT_ROP3_PATCH_POLICY;
+
+function inGameKeyword(policy) {
+  const kw = NB.nbKeywordOpen({ inGame: true, getSwitchKeyword: () => 1, categoryOf: () => 0 });
+  const leaf = { kind: 'keyword', nb: { view: 'keyword', kw }, paper: { paperMot: 0x0d } };
+  const calls = { close: [], tabs: [], timeline: 0, dsc: 0 };
+  let view = leaf.nb.view;
+  Object.defineProperty(leaf.nb, 'view', {
+    configurable: true,
+    enumerable: true,
+    get: () => view,
+    set: (value) => { if (value === 'keyworddsc') calls.dsc += 1; view = value; },
+  });
+  const { c } = createRop3HostContext({
+    patchPolicy: policy,
+    rop3WallNow: () => 1000,
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf, menu: makePaperMenu(13) },
+      releaseTimelineDeferredHold: () => { calls.timeline += 1; },
+      rop3CloseLeaf: (via) => { calls.close.push(via); leaf.closed = true; return 'closed'; },
+      rop3LeafLeftRight: (left) => { calls.tabs.push(left); return 'tab'; },
+    },
+  });
+  return { kw, leaf, calls, c };
+}
+
+function collectionKeyword(policy) {
+  const kw = NB.nbKeywordOpen({ inGame: false, getSwitchKeyword: () => 1, categoryOf: () => 0 });
+  const cs = { view: 'KeywordMenu', kw, coll: makeCollBag() };
+  const calls = { main: 0, dsc: 0 };
+  let view = cs.view;
+  Object.defineProperty(cs, 'view', {
+    configurable: true,
+    enumerable: true,
+    get: () => view,
+    set: (value) => {
+      if (value === 'main') calls.main += 1;
+      if (value === 'keyworddsc') calls.dsc += 1;
+      view = value;
+    },
+  });
+  const { c } = createRop3HostContext({
+    patchPolicy: policy,
+    rop3WallNow: () => 1000,
+    rop3: { session: { game: {} }, startPaperMot: () => 0x11 },
+    cOverrides: {
+      rop3Shell: { collection: cs },
+      rop3CollTapPending: null,
+    },
+  });
+  return { kw, cs, calls, c };
+}
+
+test('P3-G02 patched in-game: short OK/CLR/1/3 release dispatches each action once', () => {
+  const ok = inGameKeyword(PATCHED);
+  assert.equal(ok.c.rop3NbKey(-5, 'key'), 'queued');
+  assert.equal(ok.c.state.nb.hold.deferred, 'deferred-dsc', 'ROP3-B28 defers the OK one-shot');
+  ok.c.rop3NbKeyRelease();
+  assert.equal(ok.calls.dsc, 1, 'release executes KeywordMenu_KeyProc OK @0x6cf6c once');
+  assert.equal(ok.calls.timeline, 0, 'keyword release never enters the TimeLine dispatcher');
+  ok.c.rop3NbHoldStep(1100);
+  assert.equal(ok.calls.dsc, 1, 'the consumed one-shot does not run again');
+
+  const clr = inGameKeyword(PATCHED);
+  assert.equal(clr.c.rop3NbKey(-16, 'key'), 'queued');
+  clr.c.rop3NbKeyRelease();
+  assert.deepEqual(clr.calls.close, ['key:-16'], 'short CLR closes through DetailMenu_Close once');
+  clr.c.rop3NbHoldStep(1100);
+  assert.deepEqual(clr.calls.close, ['key:-16'], 'menu exit is not repeated by KeyProc');
+
+  const left = inGameKeyword(PATCHED);
+  assert.equal(left.c.rop3NbKey(0x31, 'key'), 'queued');
+  left.c.rop3NbKeyRelease();
+  assert.deepEqual(left.calls.tabs, [true], 'short 1 reaches GameMenu_LeftRight(left) once');
+
+  const right = inGameKeyword(PATCHED);
+  assert.equal(right.c.rop3NbKey(0x33, 'key'), 'queued');
+  right.c.rop3NbKeyRelease();
+  assert.deepEqual(right.calls.tabs, [false], 'short 3 reaches GameMenu_LeftRight(right) once');
+});
+
+test('P3-G02 patched in-game: a long-held OK dispatches on KeyProc and the release does not repeat it', () => {
+  const h = inGameKeyword(PATCHED);
+  assert.equal(h.c.rop3NbKey(-5, 'key'), 'queued');
+  h.c.rop3NbHoldStep(1100);
+  assert.equal(h.calls.dsc, 1, 'unreleased OK answers on the next KeyProc frame');
+  assert.equal(h.c.state.nb.hold, null, 'the one-shot latch clears after dispatch');
+  h.c.rop3NbKeyRelease();
+  assert.equal(h.calls.dsc, 1, 'the later key release is a no-op');
+});
+
+test('P3-G02 strict-original in-game: the native KeyReleased still discards the queued OK', () => {
+  const h = inGameKeyword(STRICT);
+  assert.equal(h.c.rop3NbKey(-5, 'key'), 'queued');
+  assert.equal(h.c.state.nb.hold.action, 'dsc', 'strict keeps the native { key, t0, action } latch');
+  h.c.rop3NbKeyRelease();
+  assert.equal(h.calls.dsc, 0, 'strict-original reproduces the native short-press loss');
+  h.c.rop3NbHoldStep(1100);
+  assert.equal(h.calls.dsc, 0, 'no deferred action survives the release');
+});
+
+test('P3-G02 patched in-game: direction repeat and release matching are unchanged', () => {
+  const h = inGameKeyword(PATCHED);
+  assert.equal(h.c.rop3NbKey(-4, 'key:right'), 'move');
+  const afterPress = h.kw.mm.cur;
+  h.c.rop3NbHoldStep(1400);
+  assert.equal(h.kw.mm.cur, afterPress, 'no repeat before the shared 500 ms stamp');
+  h.c.rop3NbHoldStep(1501);
+  assert.equal(h.kw.mm.cur, afterPress + 1, 'held RIGHT repeats after 500 ms');
+  h.c.rop3NbKeyRelease();
+  assert.equal(h.c.state.nb.hold, null, 'physical keyup clears the direction latch');
+  h.c.rop3NbHoldStep(1600);
+  assert.equal(h.kw.mm.cur, afterPress + 1, 'no repeat after the release');
+});
+
+test('P3-G02 patched collection: short OK/CLR release dispatches once', () => {
+  const ok = collectionKeyword(PATCHED);
+  assert.equal(ok.c.rop3CollKey(-5, 'key'), 'queued');
+  assert.equal(ok.c.state.shell.collHold.deferred, 'deferred-dsc');
+  ok.c.rop3CollKeyRelease();
+  assert.equal(ok.calls.dsc, 1, 'collection release opens KeywordDscMenu once');
+  assert.equal(ok.cs.view, 'keyworddsc');
+  ok.c.rop3CollHoldStep(1100);
+  assert.equal(ok.calls.dsc, 1, 'the consumed collection one-shot does not run again');
+
+  const clr = collectionKeyword(PATCHED);
+  assert.equal(clr.c.rop3CollKey(-16, 'key'), 'queued');
+  clr.c.rop3CollKeyRelease();
+  assert.equal(clr.calls.main, 1, 'collection CLR returns to the hub once');
+  assert.equal(clr.cs.view, 'main');
+});
+
+test('P3-G02 patched collection: a long-held OK dispatches on the hold frame once', () => {
+  const h = collectionKeyword(PATCHED);
+  assert.equal(h.c.rop3CollKey(-5, 'key'), 'queued');
+  h.c.rop3CollHoldStep(1100);
+  assert.equal(h.calls.dsc, 1);
+  assert.equal(h.c.state.shell.collHold, null);
+  h.c.rop3CollKeyRelease();
+  assert.equal(h.calls.dsc, 1, 'the later release is a no-op');
+});
+
+test('P3-G02 strict-original collection: release discards the queued OK', () => {
+  const h = collectionKeyword(STRICT);
+  assert.equal(h.c.rop3CollKey(-5, 'key'), 'queued');
+  assert.equal(h.c.state.shell.collHold.pending, true, 'strict keeps the native pending latch');
+  h.c.rop3CollKeyRelease();
+  assert.equal(h.calls.dsc, 0);
+  h.c.rop3CollHoldStep(1100);
+  assert.equal(h.calls.dsc, 0, 'the native latch is gone before the next Proc');
+});
+
+test('P3-G02 patched collection: out-of-game 1/3 stays a no-op latch', () => {
+  const h = collectionKeyword(PATCHED);
+  assert.equal(h.c.rop3CollKey(0x33, 'key'), 'queued');
+  assert.equal(h.c.state.shell.collHold.deferred, 'deferred-none');
+  h.c.rop3CollKeyRelease();
+  assert.equal(h.calls.main, 0);
+  assert.equal(h.calls.dsc, 0);
+  assert.equal(h.cs.view, 'KeywordMenu', 'out-of-game tab keys never leave the keyword list');
+});
+
+test('P3-G02: a TimeLine release still routes to the TimeLine deferred dispatcher', () => {
+  const leaf = { kind: 'timeline', nb: { view: 'timeline', tl: {} } };
+  let released = null;
+  const { c } = createRop3HostContext({
+    rop3: { session: { game: {} } },
+    cOverrides: {
+      rop3Shell: { leaf },
+      rop3NbHold: { key: 0x33, t0: 1000, view: 'timeline', tlDeferred: 'deferred-tab' },
+      releaseTimelineDeferredHold: (nb, l, hold) => { released = hold?.key; return 'tab'; },
+      rop3CloseLeaf: () => {},
+      rop3LeafLeftRight: () => {},
+    },
+  });
+  c.rop3NbKeyRelease();
+  assert.equal(released, 0x33, 'the timeline dispatcher owns the timeline latch');
+  assert.equal(c.state.nb.hold, null);
 });
 });

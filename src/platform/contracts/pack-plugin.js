@@ -52,7 +52,7 @@ const INSTANCE_METHODS = Object.freeze([
  * }} PackInstance
  * @typedef {Readonly<{
  *   descriptor: PackDescriptor,
- *   create: (ports: import('./ports.js').HostPorts, options?: { inspect?: boolean, patchMode?: 'strict-original' | 'patched' }) => PackInstance,
+ *   create: (ports: import('../../runtime/ports.js').RuntimePorts, options?: { inspect?: boolean, patchMode?: 'strict-original' | 'patched', runtimeScope?: any, hostOptions?: Record<string, any> }) => PackInstance,
  * }>} PackPlugin
  */
 
@@ -66,6 +66,7 @@ function fail(code, message, detail = null) {
   throw new PackError(code, message, { detail });
 }
 
+/** @param {any} buses @returns {void} */
 function validateAudioBuses(buses) {
   if (!Array.isArray(buses) || buses.length === 0) {
     fail('PACK_DESCRIPTOR_INVALID', 'audioBuses must be a non-empty array');
@@ -189,7 +190,7 @@ export function validatePackPlugin(plugin) {
 /**
  * Create a frozen `PackPlugin` enforcing descriptor validity and instance
  * contract checks on creation.
- * @param {{ descriptor: any, create: (ports: import('./ports.js').HostPorts, options?: { inspect?: boolean, patchMode?: 'strict-original' | 'patched' }) => PackInstance }} spec
+ * @param {{ descriptor: any, create: (ports: import('../../runtime/ports.js').RuntimePorts, options?: { inspect?: boolean, patchMode?: 'strict-original' | 'patched', runtimeScope?: any, hostOptions?: Record<string, any> }) => PackInstance }} spec
  * @returns {PackPlugin}
  */
 export function createPackPlugin({ descriptor, create }) {

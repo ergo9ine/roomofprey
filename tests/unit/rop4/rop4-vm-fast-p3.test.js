@@ -18,7 +18,7 @@ import { createTitleFlow, evalScene0Entry } from '../../../src/packs/rop4/core/t
 import { ROP4_FUNCTION_ROUTES, ROP4_SELECT_SWITCH_GUARD, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { layoutRoP4Dialogue, layoutRoP4Select, resolveRoP4SelectSlot, ROP4_DIALOGUE_UNKNOWN, ROP4_SELECT_BARS, ROP4_SELECT_GEOMETRY, rop4SelectOrigin } from '../../../src/packs/rop4/render/dialogue.js';
 import { applyUnlock, createUnlockState, creditsReachable, isDeathEnding, isGalleryEnding, ROP4_CREDITS_PAIRED_ID, ROP4_ENDING_COUNT, RoP4EndingScreen } from '../../../src/packs/rop4/render/endingscreen.js';
-import { describeRoP4ItemPopupDraw, describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, paintRoP4ItemPopup, paintRoP4ItemPopupIcon, popupDrawsIcon, popupIconPlacement, popupKind3Geometry, popupTextOrigin, resolvePopupIconPixels, resolveRoP4PopupStruct, ROP4_ITEMPOPUP_ICON } from '../../../src/packs/rop4/render/itempopup.js';
+import { describeRoP4ItemPopupDraw, describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, paintRoP4ItemPopup, paintRoP4ItemPopupIcon, popupDrawsIcon, popupIconPlacement, popupKind3Geometry, popupTextOrigin, resolvePopupIconPixels, resolveRoP4PopupStruct, ROP4_ITEMPOPUP_ICON } from '../../helpers/rop4-itempopup.js';
 import { compositePopupIcon, countRop4PaintedPixels, displayHalves } from '../../../src/packs/rop4/render/layout-helpers.js';
 import { parseRoP4Markup } from '../../../src/packs/rop4/render/markup.js';
 import { buildRoP4RoomDrawList } from '../../../src/packs/rop4/render/scene.js';
@@ -425,8 +425,8 @@ test('rop4 playthrough: QTE-door extension answers by real tap only (resolveQte 
 });
 
 test('rop4 playthrough: product QTE branch releases through the region/timeout resolveQte with the shared tail', async () => {
-  const code = stripComments(read(path.join(ROOT, 'src', 'packs', 'rop4', 'index.js')));
-  assert.ok(/rop4Boot\.session\.wait === 'qte'/.test(code), 'product tap handler owns a qte-wait branch');
+  const code = stripComments(read(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'surfaces.js')));
+  assert.ok(/\.wait (?:===|!==) 'qte'/.test(code), 'the host surface lane owns a qte-wait branch');
   // H4 `qte-tap-anywhere-always-wins-no-timeout`: the release now rides the
   // driver commit `(bool) => session.resolveQte(bool)` (an IN-REGION tap
   // latches true, an UNTAPPED window times out to false) — the old forced
@@ -570,7 +570,7 @@ test('rop4 popup proof: text-only popup uses y=58, image popup uses y=40, both u
 });
 
 test('rop4 popup proof: renders popup to canvas at two display sizes and scores > 0', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2159,7 +2159,7 @@ test('rop4 option host: boot owns the row, feeds the audio gates, survives save 
   const fs = await import('node:fs');
   const path = await import('node:path');
   const { fileURLToPath } = await import('node:url');
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const { ROP4_OPTION_DEFAULTS } = await import("../../../src/packs/rop4/core/save.js");
   const ROOT = fileURLToPath(new URL('./', __TESTS_URL));
   const A4 = path.join(ROOT, '..', 'public', 'assets4');

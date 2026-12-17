@@ -10,17 +10,13 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { loadRoomModules } from './rop1-room-effects-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { stepNpcScene } from './rop1-npc-fast-audit.mjs';
 import { createDexBridgeFactory } from './rop1-mini-lifecycle-fast-audit.mjs';
-import { createGestureGate } from '../../src/ui/gesture-gate.js';
-import { attachRop1Display } from '../../src/render/rop1-display.js';
-import { native565RasterCanvas } from '../../src/render/native-presentation.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = x => createHash('sha256').update(x).digest('hex');
@@ -141,15 +137,52 @@ export function readFitDex(apk) {
     round_method:'java/lang/Math.round(D)J',touch_clamps:[239,399]};
 }
 
-export function extractOpeningResourceHost(source) {
-  const h=extractHostFunctions(source,['enterGame','gameTouchClock','nativeUseDataForSession','notify','minigameTimerStrip','minigameAssets','mountMinigame',
-    'pauseTimer','resumeTimer','shouldResumeTimer','timerRemainingMs','stopTimer',
-    'miniTimerPaintIsCurrent','retainMiniTimerSurface','consumeMiniTimerPaint','handleMiniTimerPaint']);
+const OPENING_HOST_NAMES=Object.freeze(['enterGame','gameTouchClock','nativeUseDataForSession','notify','minigameTimerStrip','minigameAssets','mountMinigame',
+  'pauseTimer','resumeTimer','shouldResumeTimer','timerRemainingMs','stopTimer',
+  'miniTimerPaintIsCurrent','retainMiniTimerSurface','consumeMiniTimerPaint','handleMiniTimerPaint']);
+const OPENING_TIMER_NAMES=Object.freeze(['mgTimerStripDecoded','mgTimerStripTask']);
+
+function openingModuleText(entry,index){
+  const text=typeof entry==='string'?entry:entry?.text;
+  if(typeof text!=='string')throw new TypeError(`extractOpeningResourceHost source[${index}] requires a string or { name, text }`);
+  return text;
+}
+
+function walkOpeningAst(node,visit){
+  if(!node||typeof node!=='object'||typeof node.type!=='string')return;
+  visit(node);
+  for(const [key,value]of Object.entries(node)){
+    if(key==='loc'||key==='range'||key==='start'||key==='end')continue;
+    if(Array.isArray(value))value.forEach(child=>walkOpeningAst(child,visit));
+    else if(value&&typeof value==='object'&&typeof value.type==='string')walkOpeningAst(value,visit);
+  }
+}
+
+export function extractOpeningResourceHost(source=readRop1HostSources()) {
+  const h=extractHostFunctions(source,[...OPENING_HOST_NAMES]);
+  if(Array.isArray(source)){
+    const declarations=[];let openingImports=0;
+    for(const [index,entry]of source.entries()){
+      const text=openingModuleText(entry,index);
+      const ast=parse(text,{ecmaVersion:'latest',sourceType:'module'});
+      openingImports+=ast.body.filter(n=>n.type==='ImportDeclaration'&&String(n.source.value).endsWith('opening.js')).length;
+      walkOpeningAst(ast,node=>{
+        if(node.type!=='Property'||node.computed)return;
+        const name=node.key?.name;
+        if(!OPENING_TIMER_NAMES.includes(name))return;
+        // state.js creates the minigame bucket: mgTimerStripDecoded/Task: null.
+        assert.equal(node.value?.type,'Literal');assert.equal(node.value.value,null);
+        declarations.push(text.slice(node.start,node.end));
+      });
+    }
+    assert.equal(openingImports,0,'Production host sources must not import ./game/opening.js');
+    assert.equal(declarations.length,2,'Review the state.js minigame timer-cache owner');
+    return {...h,opening_import:null,timer_cache_declarations:declarations};
+  }
   const ast=parse(source,{ecmaVersion:'latest',sourceType:'module',range:true});
   const openings=ast.body.filter(n=>n.type==='ImportDeclaration'&&n.source.value==='./game/opening.js');
   assert.equal(openings.length,0);
-  const names=['mgTimerStripDecoded','mgTimerStripTask'];
-  const decls=ast.body.filter(n=>n.type==='VariableDeclaration').flatMap(n=>n.declarations).filter(n=>names.includes(n.id.name));
+  const decls=ast.body.filter(n=>n.type==='VariableDeclaration').flatMap(n=>n.declarations).filter(n=>OPENING_TIMER_NAMES.includes(n.id.name));
   assert.equal(decls.length,2);for(const d of decls)assert.equal(d.init.value,null);
   return {...h,opening_import:null,timer_cache_declarations:decls.map(d=>source.slice(...d.range))};
 }
@@ -157,19 +190,29 @@ export function extractOpeningResourceHost(source) {
 export function makeOpeningHost(host,m,route=0) {
   const profile=m.profile.createProfile();if(route)m.profile.setSwitchEndOn(profile,1);
   const notices=[],noop=()=>{},statusEl={set textContent(v){notices.push(v);},get textContent(){return notices.at(-1)??'';}};
-  let token=0;const c={...m.core,manifest:m.manifest,sprites:m.sprites,maps:new Map(m.mapsJson.maps.map(x=>[x.id,x])),
+  let token=0;
+  const c=createRop1AuditContext({
+    manifest:m.manifest,sprites:m.sprites,maps:new Map(m.mapsJson.maps.map(x=>[x.id,x])),
     bitmapFont:m.bitmapFont,catalogs:m.catalogs,mapsJsonRaw:m.originalContext.mapsJson,spritesJsonRaw:m.originalContext.spritesJson,
     imageDimensions:m.originalContext.imageDimensions,characterData:m.originalContext.characterData,GAME_PACK:m.registry.ROP1_PACK,
-    currentProfile:()=>profile,canStartNewCycle:m.profile.canStartNewCycle,screen:'title',INSPECT:false,halt:null,noticeSeq:0,statusEl,
+    profile,screen:'title',INSPECT:false,halt:null,noticeSeq:0,
     gate:{issue:()=>++token,isCurrent:t=>t===token},request:0,quickSaveGen:0,quickSaveState:null,terminalOccurrence:0,
-    portraits:{reset:noop},placedSprites:{reset:noop},minimapController:{forceClose:noop},titleBtn:{},startBtn:{},newcycleBtn:{},pauseBtn:{},
-    session:null,retainedNativeUseData:[-1,-1,-1],lastSnap:null,lastMapId:null,pageIndex:0,pagesCache:{},lastGeometry:null,pendingActions:[],menuRepaintWanted:null,
-    gameFrame:0,lastDialogueKey:null,lastPlacedMapId:null,revealShown:0,paused:false,playtimeMs:0,lastPlaytimeTick:0,
-    armedUseSlot:null,armedCombineSlot:null,transferDraft:null,useCursorArmed:false,lastPanelSig:null,lastTick:0,performance:{now:()=>100000},
-    dialogueKeyOf:s=>s.dialogue?`${s.mapId}:${s.dialogue.textId}`:null,trackKeyFor:()=>null,pauseWithBoundary:e=>{throw e;}};
-  for(const n of ['detachChoiceOwner','hideFrameError','stopTimer','destroyMinigame','closeNativeMenuSilent','closeTitleMenuSilent',
-    'destroyTerminalPresentations','closeRankingOverlay','closeExitOverlay','syncChrome','ensureTrack','buildInspector'])c[n]=noop;
-  vm.createContext(c);vm.runInContext(extractHostFunctions(host.source,['enterGame','gameTouchClock','nativeUseDataForSession','notify']).source,c);
+    session:null,retainedNativeUseData:[-1,-1,-1],lastSnap:null,lastMapId:null,pageIndex:0,pagesCache:{},lastGeometry:null,
+    pendingActions:[],menuRepaintWanted:null,gameFrame:0,lastDialogueKey:null,lastPlacedMapId:null,revealShown:0,paused:false,
+    playtimeMs:0,lastPlaytimeTick:0,armedUseSlot:null,armedCombineSlot:null,transferDraft:null,useCursorArmed:false,
+    lastPanelSig:null,lastTick:0,performance:{now:()=>100000},Date:{now:()=>100000},
+    dialogueKeyOf:s=>s.dialogue?`${s.mapId}:${s.dialogue.textId}`:null,
+    dom:{status:statusEl},
+    ports:{portraits:{reset:noop},placedSprites:{reset:noop},
+      minimapController:{forceClose:noop,isOpen:()=>false}},
+    api:{detachChoiceOwner:noop,hideFrameError:noop,stopTimer:noop,destroyMinigame:noop,closeNativeMenuSilent:noop,
+      closeTitleMenuSilent:noop,destroyTerminalPresentations:noop,closeRankingOverlay:noop,closeExitOverlay:noop,
+      syncChrome:noop,ensureTrack:noop,buildInspector:noop,trackKeyFor:()=>null,
+      pauseWithBoundary:e=>{throw e;},reportError:e=>{throw e;}},
+  },m.hostModules??null);
+  // Boot-captured DOM handles are lane lookups too; this fixture only needs
+  // the title/game chrome words to be writable objects.
+  Object.assign(c.dom,{titleBtn:{},startBtn:{},newcycleBtn:{},pauseBtn:{},nextBtn:{},live:{textContent:''}});
   return {ctx:c,notices};
 }
 
@@ -239,6 +282,9 @@ export async function replayMountedTimer(root,host,m) {
         const ctx=e.getContext('2d'),draw=ctx.drawImage.bind(ctx);
         ctx.fillText=(text,x,y)=>ops.push({kind:'text',text,x,y,color:ctx.fillStyle});
         ctx.drawImage=(image,...args)=>{ops.push({kind:'image',timer:image?.timerAudit===true,args});return draw(image,...args);};
+        // attachRop1Display is invoked by the real minigames lane after the
+        // presentation commit; count the actual adapter entry, no pixels.
+        e.closest=()=>{displayAdapterCalls++;return null;};e.style=e.style??{};
       }return e;};
       const record=m.assets.singleImage(m.manifest,'i/_IMG_TN');assert.deepEqual([record.width,record.height],[107,11]);
       const strip=env.raster.createCanvas(107,11);strip.timerAudit=true;
@@ -246,26 +292,27 @@ export async function replayMountedTimer(root,host,m) {
       let resolveImage;const delayed=new Promise(r=>{resolveImage=r;});
       const transport=scenario==='pending-renderer'?delayed:scenario==='rejected-renderer'?Promise.reject(new Error('supplied decode failure')):Promise.resolve(strip);
       transport.catch(()=>{});renderer.cache.set(record.src,transport);
-      let nextFrame=1;const pendingFrames=new Map(),ck={now:()=>0,scheduler:{requestFrame:fn=>{const n=nextFrame++;pendingFrames.set(n,fn);return n;},cancelFrame:n=>pendingFrames.delete(n)}},container=new env.support.El('div');
-      const empty=()=>{},c={manifest:m.manifest,singleImage:m.assets.singleImage,bitmapFont:m.bitmapFont,gameFrame:0,renderer,
-        attachRop1Display:canvas=>{displayAdapterCalls++;return attachRop1Display(canvas);},native565RasterCanvas,mgTimerStripDecoded:scenario==='predecoded-host'?strip:null,
+      const container=new env.support.El('div'),empty=()=>{};
+      // The real modular lanes own the timer-strip cache, mountMinigame and the
+      // timer receipts; only the clock, renderer-cache promise and audio/layout
+      // hosts are supplied doubles.
+      const c=createRop1AuditContext({
+        manifest:m.manifest,bitmapFont:m.bitmapFont,sprites:m.sprites,renderer,
+        mgTimerStripDecoded:scenario==='predecoded-host'?strip:null,mgTimerStripTask:null,
         session:new m.core.GameSession({...m.originalContext,nativeRandom:createPack1NativeRandom()}),
-        mgTimerStripTask:null,childItems:name=>m.assets.groupChildren(m.manifest,name).map(i=>({url:i.src,format:i.format})),
-        sprites:m.sprites,request:1,mg:null,MiniGameSession:m.miniSession.MiniGameSession,
-        GameHaltError:m.core.GameHaltError,Date:{now:()=>100000},timerRun:{running:scenario!=='no-timer',minutes:scenario==='no-timer'?0:1,endsAt:159990,remainingMs:0},
+        request:1,gameFrame:0,mg:null,timerRun:{running:scenario!=='no-timer',minutes:scenario==='no-timer'?0:1,endsAt:159990,remainingMs:0},
         timerExpired:false,pendingRoomTimerResume:null,pendingNativeMenuOpen:null,
-        screen:'game',halt:null,gate:{isCurrent:token=>token===1},pack1Gesture:createGestureGate(),
-        panelMinigame:container,document:env.dom.document,frameWrap:{},canvas:renderer.canvas,panelsEl:{},lastPanelSig:null,paused:false,secondary:null,
-        nativeMenu:{isOpen:()=>false},minimapController:{isOpen:()=>false},quickSaveOwnsInput:()=>false,
-        audioOwner:{stopBgm:empty},ensureTrack:empty,playEffectSound:empty,presentMini:()=>({}),onMiniExit:empty,
-        destroyMinigame:empty,closeNativeMenuSilent:empty,slateLimits:()=>undefined,syncChrome:empty,pauseWithBoundary:e=>{throw e;},
-        mountMiniGame:(element,deps)=>m.miniView.mountMiniGame(element,{...deps,now:ck.now,scheduler:ck.scheduler})};
-      vm.createContext(c);vm.runInContext(extractHostFunctions(host.source,['minigameTimerStrip','minigameAssets','mountMinigame',
-        'pauseTimer','resumeTimer','shouldResumeTimer','timerRemainingMs','stopTimer',
-        'miniTimerPaintIsCurrent','retainMiniTimerSurface','consumeMiniTimerPaint','handleMiniTimerPaint']).source,c);
+        screen:'game',halt:null,paused:false,secondary:null,lastPanelSig:null,
+        gate:{issue:()=>1,isCurrent:token=>token===1},Date:{now:()=>100000},performance:{now:()=>100000},
+        dom:{canvas:renderer.canvas,panelMinigame:container,frameWrap:{},panels:{}},
+        ports:{paintOwner:{busy:()=>false},minimapController:{isOpen:()=>false}},
+        api:{ensureTrack:empty,playEffectSound:empty,closeNativeMenuSilent:empty,
+          syncChrome:empty,onMiniExit:empty,pauseWithBoundary:e=>{throw e;},reportError:e=>{throw e;},
+          quickSaveOwnsInput:()=>false,frameErrorOwnsGameplay:()=>false,getAudioOwner:()=>({stopBgm:empty})},
+      },m.hostModules??null);
       const take=()=>{const copy=ops.splice(0);return {text:copy.filter(x=>x.kind==='text'&&x.x===178&&x.y===17),
         clips:copy.filter(x=>x.kind==='image'&&x.timer).map(x=>x.args)};};
-      c.mountMinigame(id);handle=c.mg?.view;assert.ok(handle,'Actual host did not mount view');
+      c.api.mountMinigame(id);handle=c.state.minigame.mg?.view;assert.ok(handle,'Actual host did not mount view');
       const initial=take();await env.raster.settle();handle.controller.sync();const afterImport=take();
       await env.raster.settle();handle.controller.sync();const afterPromise=take();
       if(scenario==='pending-renderer')resolveImage(strip);
@@ -378,7 +425,8 @@ export async function runOpeningResourceAudit(root,{measureSource=true,apkPath=r
   const m=await loadRoomModules(root);
   for(const[k,p]of Object.entries({opening:'src/game/opening.js',miniView:'src/minigames/view.js',miniSession:'src/minigames/session.js',profile:'src/game/profile.js',
     registry:'src/game/registry.js',frameShell:'src/ui/frame-shell.js',hud:'src/render/native-hud.js'}))m[k]=await import(pathToFileURL(resolve(root,p)).href);
-  const host=extractOpeningResourceHost(readFileSync(resolve(root,'src/app.js'),'utf8')),corpus=readVmCorpus(root,m);
+  m.hostModules=await loadRop1AuditHostModules(root);
+  const host=extractOpeningResourceHost(readRop1HostSources(root)),corpus=readVmCorpus(root,m);
   const opening=await replayOpening(host,m,corpus),timer=await replayMountedTimer(root,host,m);
   const chrome=reviewHostChrome(readFileSync(resolve(root,'public/styles.css'),'utf8'),readFileSync(resolve(root,'public/index.html'),'utf8'));
   const fit=replayFit(m.frameShell,readPack1Dex(readFileSync(apkPath))),candidates=classifyOpeningResource(opening,timer,chrome),after=measureSource?fingerprint(root):null;

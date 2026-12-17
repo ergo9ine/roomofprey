@@ -10,7 +10,7 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, GAS_SOURCE, loadMiniExitModules, createMiniExitDom, createMiniExitHost }
   from './rop1-mini-exit-fast-audit.mjs';
@@ -210,7 +210,7 @@ export async function runSteamClockAudit(root,{measureSource=true}={}){
     'rop1-npc-fast-audit.mjs','rop1-dialogue-choice-fast-audit.mjs','rop1-cursor-fast-audit.mjs','rop1-checkpoint-fast-audit.mjs','source-fingerprint.mjs'];
   const hashes=names.map(n=>sha(readFileSync(resolve(HERE,n)))),before=measureSource?fingerprint(root):null;
   const native=readSteamClockContract(readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32'))),m=await loadMiniExitModules(root);
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES),corpus=readVmCorpus(root,m),e=ENTRY[1];
+  const host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES),corpus=readVmCorpus(root,m),e=ENTRY[1];
   const entry=corpus.sites.find(s=>s.opcode===19&&s.operands[0]===1);assert.deepEqual(entry,{map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[1]});
   assert.deepEqual(corpus.sites.find(s=>s.map===17&&s.chunk===26&&s.opcode===22),GAS_SOURCE);
   const rules=compareSteamRules(m.mini.MiniGameSession),playback=await replaySteamClocks(root,host,m),after=measureSource?fingerprint(root):null;

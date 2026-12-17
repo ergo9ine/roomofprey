@@ -1,7 +1,7 @@
 // Consolidated unit suite (2 source files): tests/unit/rop5/rop5-core-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
-import { rop5MinigameFormGeometry, rop5MontageFormGeometry } from '../../../src/packs/rop5/core/boot.js';
+import { rop5MinigameFormGeometry, rop5MontageFormGeometry } from '../../../src/packs/rop5/host/boot.js';
 import { createRoP5Keypad, hitTestRoP5Keypad, pressRoP5Keypad, ROP5_KEYPAD_CANCEL_INTRO_TICKS, ROP5_KEYPAD_CHARS, ROP5_KEYPAD_DISPLAY, ROP5_KEYPAD_KEYS, ROP5_KEYPAD_SOUNDS, ROP5_KEYPAD_STATE, ROP5_KEYPAD_VERDICT_ANIM_TICKS, roP5KeypadDigitArt, roP5KeypadDone, roP5KeypadFx, roP5KeypadSurface, takeRoP5KeypadSounds, tickRoP5Keypad } from '../../../src/packs/rop5/core/minigames/keypad.js';
 import { createRoP5Minigame, handleRoP5MinigameInput } from '../../../src/packs/rop5/core/minigames/minigame.js';
 import { createRoP5Montage, ROP5_MONTAGE_CORRECT, ROP5_MONTAGE_PARTS, ROP5_MONTAGE_STATE, roP5MontageAction, roP5MontageControlAt, roP5MontageControls, roP5MontagePaintOps, roP5MontagePress, roP5MontageSurface, roP5MontageTick } from '../../../src/packs/rop5/core/minigames/montage.js';
@@ -10,7 +10,8 @@ import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { createRoP5Session, ROP5_VM_UNIMPLEMENTED, ROP5_VM_WAITS } from '../../../src/packs/rop5/core/vm.js';
 import { paintRoP5Scene, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
-import { describeRoP5NextCut, freshRoP5Anim, parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../../../src/packs/rop5/core/sprite-anim.js';
+import { parseRoP5SpriteSet } from '../../../src/packs/rop5/render/sprite.js';
 import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { roP5FormBlobIndex } from '../../../src/packs/rop5/ui/router.js';
 import { loadGameui } from '../../fixtures/rop5-ui/regen.mjs';
@@ -1126,7 +1127,7 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
   const readAssetJson = async (rel) => JSON.parse(fs.readFileSync(path.join(assetsRoot, rel), 'utf8'));
 
   it('Form 44 single-state visibility activates at most one sprite per ROP5_INTRO_VIS_GROUPS group', async () => {
-    const { ROP5_INTRO_VIS_GROUPS } = await import('../../../src/packs/rop5/core/boot.js');
+    const { ROP5_INTRO_VIS_GROUPS } = await import('../../../src/packs/rop5/host/boot.js');
     const { rop5IntroActiveRegs } = await import('../../../src/packs/rop5/render/title-paint.js');
     for (const b22c of [1, 2, 3]) {
       for (const b22d of [0, 1]) {
@@ -1145,9 +1146,9 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
   });
 
   it('Form 44 visible anchored controls fit inside [0..960, 0..640] with non-zero OnDraw panel paints & uniform scaling', async () => {
-    const { createRoP5Boot, createRoP5TitleHosts } = await import('../../../src/packs/rop5/core/boot.js');
+    const { createRoP5Boot, createRoP5TitleHosts } = await import('../../../src/packs/rop5/host/boot.js');
     const { parseRoP5Form } = await import('../../../src/packs/rop5/ui/forms.js');
-    const { roP5AnchoredLayout } = await import('../../../src/packs/rop5/ui/coords.js');
+    const { roP5AnchoredLayout } = await import('../../../src/packs/rop5/core/coords.js');
     const boot = await createRoP5Boot({
       fetchJson: readAssetJson, fetchBytes: readAsset, surface: { width: 960, height: 640 },
     });
@@ -1209,13 +1210,13 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
       anchoredRoP5NamePlate,
       anchoredRoP5TalkBox,
       paintRoP5RouterStack,
-      planRoP5RouterStack,
+      buildRop5FormPaintPlan,
       planRoP5TalkChrome,
     } = await import('../../../src/packs/rop5/render/form-paint.js');
     const { planRoP5Scene } = await import('../../../src/packs/rop5/render/scene.js');
     const { roP5HudFormOps } = await import('../../../src/packs/rop5/ui/hud.js');
     const { createRoP5FormRouter } = await import('../../../src/packs/rop5/ui/router.js');
-    const { rop5RouterForms } = await import('../../../src/packs/rop5/core/boot.js');
+    const { rop5RouterForms } = await import('../../../src/packs/rop5/host/boot.js');
     const talkBox = anchoredRoP5TalkBox('S', 'big', 960, 640);
     assert.deepEqual(talkBox.origin, { x: 78, y: 473 }, 'TalkS big text origin anchors inside bottom TalkBox (y=395..640)');
     const namePlate = anchoredRoP5NamePlate('L', 'big', 960, 640);
@@ -1228,9 +1229,12 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
       surface: { width: 960, height: 640 },
     });
     const roles = talkOps.map((o) => o.role);
-    for (const want of ['talk-box', 'talk-nameplate', 'talk-skip', 'talk-auto', 'talk-backlog', 'choice-band']) {
+    for (const want of ['talk-box', 'talk-nameplate', 'talk-skip', 'talk-auto', 'talk-backlog']) {
       assert.ok(roles.includes(want), `TalkChrome emits '${want}'`);
     }
+    // Wave 2: choices paint through the native SET_32 chrome, not a band rect.
+    assert.ok(talkOps.some((o) => o.sprite?.setNo === 32), "TalkChrome emits native SET_32 choice chrome");
+    assert.ok(!roles.includes('choice-band'), 'no wireframe choice band');
     const plan = planRoP5Scene({
       viewW: 960,
       viewH: 640,
@@ -1254,7 +1258,9 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
         strokeText() {},
       };
       const count = paintRoP5RouterStack(ctx, router, null, { surface: { width: 960, height: 640 } });
-      assert.ok(count > 0 && fills > 0 && texts > 0, `router screen '${screen}' paints non-zero ops (${count})`);
+      // Wave 2: the native GameMenu painter is text-only headless (no plates).
+      const fillsOk = screen === 'gameMenu' ? true : fills > 0;
+      assert.ok(count > 0 && fillsOk && texts > 0, `router screen '${screen}' paints non-zero ops (${count})`);
       router.close();
     }
 
@@ -1262,7 +1268,7 @@ describe('rop5 visual contracts (P5-1..P5-5)', () => {
     router.open('confirm', {
       model: { callback: 'BackToMainMenu', text: 'PG20 테스트 본문', labels: { yes: '예', no: '아니오' } },
     });
-    const plan59 = planRoP5RouterStack(router, { surface: { width: 960, height: 640 } });
+    const plan59 = buildRop5FormPaintPlan(router, { surface: { width: 960, height: 640 } });
     assert.equal(plan59.frames[0].formId, 59);
     assert.equal(plan59.frames[0].body, 'PG20 테스트 본문');
     assert.deepEqual(

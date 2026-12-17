@@ -4,22 +4,53 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import vm from 'node:vm';
 import { extractNormalAppClosure, validateNormalAppClosure, freeNames,
-  NORMAL_APP_ROOTS, NORMAL_APP_EXCLUDED, NORMAL_APP_AUDIO_EFFECTS } from '../tools/rop-audit/rop1-normal-app-closure.mjs';
+  NORMAL_APP_EXCLUDED, NORMAL_APP_AUDIO_EFFECTS } from '../tools/rop-audit/rop1-normal-app-closure.mjs';
+import { ROP1_HOST_FILES } from '../tools/rop-audit/pack-config.mjs';
+import { extractNormalPackSourceClosure, validateNormalPackSourceClosure } from '../tools/rop-audit/rop1-normal-realm.mjs';
 
 const sha = text => createHash('sha256').update(text).digest('hex');
 const fixtureOptions = roots => ({ roots, includeRegistrations: false });
-const actualSource = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-let actualManifest;
-const actual = () => actualManifest ??= extractNormalAppClosure(actualSource);
+const root = resolve(import.meta.dirname, '..');
+const packSource = path => readFileSync(resolve(root, path), 'utf8');
+const laneClosure = (path, roots) => extractNormalAppClosure(packSource(path), fixtureOptions(roots));
 
 test('actual keyboard release owner is included and missing or duplicated registration fails closed', () => {
-  const keyup = actual().registrations.find(unit => unit.name === 'global-keyup');
-  assert.ok(keyup.text.includes('releaseNativeRoomKey(action, event)'), 'keyup releases the stored native room key when the released code matches (GameFrame_KeyReleased)');
-  assert.throws(() => extractNormalAppClosure(actualSource.replace(keyup.text, '')),
+  const lanePath = 'src/packs/rop1/host/keyboard-router.js', laneSource = packSource(lanePath);
+  const manifest = laneClosure(lanePath, ['installRop1KeyboardRouterLane']);
+  const keyup = manifest.units.find(unit => unit.name === 'handleDocumentKeyUp');
+  assert.ok(keyup, 'Actual modular keyboard keyup owner extracted');
+  assert.ok(keyup.text.includes("callLane(c, 'releaseNativeRoomKey', action, event)"), 'keyup releases the stored native room key when the released code matches (GameFrame_KeyReleased)');
+  assert.equal(keyup.text, laneSource.slice(keyup.start, keyup.end));
+  assert.equal(keyup.sha256, sha(keyup.text));
+  assert.ok(laneSource.includes("listenDocument(c, doc, 'keyup', (event) => handleDocumentKeyUp(c, event));"));
+  const actualRegistrations = `function root() { return boot; }
+const canvas = { addEventListener() {} };
+const renderer = { setEffectsHost() {} };
+const GAME_SELECTION = { selector: false };
+function boot() {}
+function installBackGestureClr() {}
+function installMarginTouchClamp() {}
+function installGhostClickFilter() {}
+function installFocusModality() {}
+document.addEventListener('keydown', function keydown() {});
+document.addEventListener('keyup', function release() {});
+canvas.addEventListener('pointerdown', function pointer() {});
+installBackGestureClr();
+installMarginTouchClamp();
+installGhostClickFilter();
+try { installFocusModality(); } catch (error) {}
+renderer.setEffectsHost({});
+if (GAME_SELECTION.selector) { boot(); } else { startRoP2(); }
+`;
+  const synthetic = extractNormalAppClosure(actualRegistrations, { roots: ['root'] });
+  assert.equal(synthetic.registrations.length, 9);
+  const registration = synthetic.registrations.find(unit => unit.name === 'global-keyup');
+  assert.throws(() => extractNormalAppClosure(actualRegistrations.replace(registration.text, ''), { roots: ['root'] }),
     /Exactly one actual registration required: global-keyup/);
-  assert.throws(() => extractNormalAppClosure(actualSource + '\n' + keyup.text),
+  assert.throws(() => extractNormalAppClosure(actualRegistrations + '\n' + registration.text, { roots: ['root'] }),
     /Exactly one actual registration required: global-keyup/);
 });
 
@@ -122,32 +153,57 @@ test('cross-pack imports, mixed boundary declarations and invalid compiler optio
 });
 
 test('actual boot profile keeps resource declarations, renderer and real startup owners', () => {
-  const manifest = actual();
-  assert.equal(manifest.status, 'SOURCE_CLOSURE_COMPILED_NOT_EXECUTED');
-  assert.equal(manifest.configuration.profile, 'boot-first-room');
-  assert.deepEqual(manifest.configuration.roots, NORMAL_APP_ROOTS);
-  const names = new Set(manifest.units.flatMap(u => u.names));
-  for (const name of ['boot', 'fetchJson', 'splashOwnerTick', 'enterStartupSplash', 'handoffSplashToTitle',
-    'renderer', 'manifest', 'maps', 'sprites', 'bitmapFont', 'screen', 'request', 'session', 'titleFreshFlow', 'enterGame'])
-    assert.ok(names.has(name), `Missing real app declaration ${name}`);
-  assert.equal(manifest.supplied.includes('renderer'), false);
-  assert.equal(manifest.excluded.includes('boot'), false);
-  assert.equal(manifest.boot_boundary.original_boot_executed, false);
-  for (const unit of [...manifest.units, ...manifest.registrations]) {
-    assert.equal(unit.text, actualSource.slice(unit.start, unit.end));
-    assert.equal(unit.sha256, sha(unit.text));
+  const lanes = {
+    boot: ['src/packs/rop1/host/boot.js', ['bootRop1Host', 'installRop1BootLane']],
+    titleFront: ['src/packs/rop1/host/title-front.js', ['installRop1TitleFrontLane']],
+    sessionActions: ['src/packs/rop1/host/session-actions.js', ['installRop1SessionActionsLane']],
+    state: ['src/packs/rop1/host/state.js', ['createRop1HostState', 'createRop1HostContextBase']],
+  };
+  const sources = {}, manifests = {};
+  for (const [key, [path, roots]] of Object.entries(lanes)) {
+    sources[key] = packSource(path);
+    manifests[key] = extractNormalAppClosure(sources[key], fixtureOptions(roots));
   }
-  assert.ok(manifest.initializers.every((u, i, rows) => i === 0 || rows[i - 1].start < u.start));
+  for (const [key, manifest] of Object.entries(manifests)) {
+    assert.equal(manifest.status, 'SOURCE_CLOSURE_COMPILED_NOT_EXECUTED');
+    assert.equal(manifest.configuration.profile, 'boot-first-room');
+    assert.equal(manifest.boot_boundary.original_boot_executed, false);
+    assert.equal(manifest.lexical_binding_policy, 'EXECUTE_EXACT_DECLARATIONS_IN_SHARED_LEXICAL_REALM_NOT_CTX_PROPERTIES');
+    for (const unit of [...manifest.units, ...manifest.registrations]) {
+      assert.equal(unit.text, sources[key].slice(unit.start, unit.end));
+      assert.equal(unit.sha256, sha(unit.text));
+    }
+    assert.ok(manifest.initializers.every((u, i, rows) => i === 0 || rows[i - 1].start < u.start));
+  }
+  const names = new Set(Object.values(manifests).flatMap(manifest => manifest.units.flatMap(unit => unit.names)));
+  for (const name of ['bootRop1Host', 'fetchBootJson', 'splashOwnerTick', 'enterStartupSplash', 'handoffSplashToTitle', 'titleFreshFlow'])
+    assert.ok(names.has(name), `Missing real modular startup owner ${name}`);
+  const corpus = Object.values(sources).join('\n');
+  for (const name of ['renderer', 'manifest', 'maps', 'sprites', 'bitmapFont', 'screen', 'request', 'session', 'enterGame'])
+    assert.match(corpus, new RegExp(`\\b${name}\\b`, 'u'), `Missing real modular resource/state declaration ${name}`);
+  assert.equal(manifests.state.supplied.includes('renderer'), false);
+  assert.equal(manifests.boot.excluded.includes('bootRop1Host'), false);
 });
 
 test('actual DOM owners and installers are exact registered units, not invented handlers/boot calls', () => {
-  const manifest = actual();
-  assert.deepEqual(manifest.registrations.map(u => u.name), ['renderer-effects-host', 'canvas-pointerdown',
-    'installBackGestureClr', 'installMarginTouchClamp', 'installGhostClickFilter', 'installFocusModality', 'global-keydown', 'global-keyup', 'series-entry-gate']);
-  const entry = manifest.registrations.find(u => u.name === 'series-entry-gate');
-  assert.match(entry.text, /^if \(GAME_SELECTION\.selector\)/);
-  assert.match(entry.text, /boot\(\);/);
-  assert.ok(entry.dependencies.includes('boot'));
+  const registrations = [
+    ['renderer-effects-host', 'src/packs/rop1/host/boot.js', 'renderer.setEffectsHost({'],
+    ['canvas-pointerdown', 'src/packs/rop1/host/session.js', "canvas.addEventListener('pointerdown', onPointerDown);"],
+    ['installBackGestureClr', 'src/packs/rop1/host/input-router.js', 'installBackGestureClr(c);'],
+    ['installMarginTouchClamp', 'src/packs/rop1/host/input-router.js', 'installMarginTouchClamp(c);'],
+    ['installGhostClickFilter', 'src/packs/rop1/host/input-router.js', 'installGhostClickFilter(c);'],
+    ['installFocusModality', 'src/packs/rop1/host/chrome-frame.js', 'installFocusModality(docOf(c), c);'],
+    ['global-keydown', 'src/packs/rop1/host/keyboard-router.js', "listenDocument(c, doc, 'keydown', (event) => handleDocumentKeyDown(c, event));"],
+    ['global-keyup', 'src/packs/rop1/host/keyboard-router.js', "listenDocument(c, doc, 'keyup', (event) => handleDocumentKeyUp(c, event));"],
+    ['series-entry-gate', 'src/entry.js', 'await bootPack1({ search: location.search, patchMode });'],
+  ];
+  const corpusPaths = new Set([...ROP1_HOST_FILES, 'src/entry.js']), sources = new Map();
+  assert.equal(registrations.length, 9);
+  for (const [name, path, snippet] of registrations) {
+    assert.ok(corpusPaths.has(path), `Unowned registration target for ${name}: ${path}`);
+    const source = sources.get(path) ?? packSource(path); sources.set(path, source);
+    assert.equal(source.split(snippet).length - 1, 1, `Exactly one actual modular registration required: ${name}`);
+  }
   assert.throws(() => extractNormalAppClosure('function root() {}', { roots: ['root'] }), /Exactly one actual registration/);
 });
 
@@ -179,11 +235,39 @@ test('regeneration independently rejects source, offset, text, hash, option and 
 });
 
 test('actual regenerated manifest is bounded source evidence, never a game/boot/pixel success receipt', () => {
-  const receipt = validateNormalAppClosure(actualSource, actual());
-  assert.ok(receipt.units > 0 && receipt.imports > 0 && receipt.registrations === 9);
-  assert.equal(receipt.game_execution_proven, false); assert.equal(receipt.boot_proven, false);
-  const clocks = actual().clock_inventory;
-  assert.ok(clocks.clock_references.length > 0 && clocks.async_functions.length > 0 && clocks.awaits.length > 0);
-  assert.equal(actual().boot_boundary.splash_handoff_proven, false);
-  assert.equal(actual().boot_boundary.audio_playback_proven, false);
+  const rows = ROP1_HOST_FILES.map(path => {
+    const bytes = readFileSync(resolve(root, path));
+    const source = bytes.toString('utf8');
+    assert.ok(Buffer.from(source).equals(bytes), `Exact UTF8 modular Pack-1 source required: ${path}`);
+    return { path: path.replace(/^src\//, ''), bytes: bytes.length, sha256: sha(source) };
+  });
+  const manifest = extractNormalPackSourceClosure(rows);
+  const receipt = validateNormalPackSourceClosure(manifest, rows);
+  assert.equal(receipt.status, 'MODULAR_PACK1_SOURCE_METADATA_MATCHED');
+  assert.equal(receipt.files, 21);
+  assert.equal(manifest.files.length, 21);
+  assert.equal(manifest.entry, 'packs/rop1/index.js');
+  for (const row of manifest.files) {
+    const source = readFileSync(resolve(root, 'src', row.path), 'utf8');
+    assert.equal(row.bytes, Buffer.byteLength(source));
+    assert.equal(row.sha256, sha(source));
+  }
+  const bootSource = packSource('src/packs/rop1/host/boot.js'), stateSource = packSource('src/packs/rop1/host/state.js');
+  const bootOptions = fixtureOptions(['bootRop1Host', 'installRop1BootLane']);
+  const stateOptions = fixtureOptions(['createRop1HostState', 'createRop1HostContextBase']);
+  const bootClosure = extractNormalAppClosure(bootSource, bootOptions);
+  const stateClosure = extractNormalAppClosure(stateSource, stateOptions);
+  const bootReceipt = validateNormalAppClosure(bootSource, bootClosure, bootOptions);
+  const stateReceipt = validateNormalAppClosure(stateSource, stateClosure, stateOptions);
+  assert.ok(bootReceipt.units > 0 && bootReceipt.imports > 0 && stateReceipt.units > 0 && stateReceipt.imports > 0);
+  assert.ok(stateClosure.clock_inventory.clock_references.length > 0);
+  assert.ok(bootClosure.clock_inventory.async_functions.length > 0 && bootClosure.clock_inventory.awaits.length > 0);
+  for (const entry of [bootReceipt, stateReceipt]) {
+    assert.equal(entry.game_execution_proven, false); assert.equal(entry.boot_proven, false);
+  }
+  for (const closure of [bootClosure, stateClosure]) {
+    assert.equal(closure.boot_boundary.original_boot_executed, false);
+    assert.equal(closure.boot_boundary.splash_handoff_proven, false);
+    assert.equal(closure.boot_boundary.audio_playback_proven, false);
+  }
 });

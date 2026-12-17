@@ -11,6 +11,12 @@ import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { applyEndingUnlock } from '../../../src/storage/profile.js';
 import { fingerprintOf, loadGame, QUICK_SLOT, RUN_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
+import { canLeaveToMenu, focusPanelButton, focusTransferButton } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { placedDrawsForScene } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { isEditableKeyTarget, keyActionFor, keyContextAllows } from '../../../src/packs/rop1/host/input-router.js';
+import { tapUsesItem } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { chooseTitleCheckpoint } from '../../../src/packs/rop1/host/title-front.js';
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
 import { planFreshReplacement } from '../../../src/ui/native-title-transaction.js';
 import { describeCharacters, describeInventory, describeTransfer, mountInventory, mountTransfer } from '../../../src/ui/panels.js';
@@ -342,7 +348,7 @@ test('p3 native sentinels round-trip through the codec [NEW]', () => {
 });
 
 test('p3 SEAM (write): saveGameState hands the codec live banks, so kg_h carries in-run knowledge', () => {
-  // The defect this replaced: src/app.js saveGameState handed encodeProfileSave
+  // The defect this replaced: the host saveGameState handed encodeProfileSave
   // the {version,endings,options} profile object, which shares no codec key,
   // so the stored 202-byte kg_h was ALL ZEROS. The seam now projects live
   // banks via projectProfileSave (src/packs/rop3/ui/saves.js — the SAME function the
@@ -361,7 +367,7 @@ test('p3 SEAM (write): saveGameState hands the codec live banks, so kg_h carries
   const stored = encodeProfileSave(src);
   assert.equal(stored.length, 0xca);
   assert.ok(stored.some((b) => b !== 0),
-    'REGRESSION PIN: an all-zero kg_h means the seam is handing the codec an endings-only profile again (src/app.js saveGameState)');
+    'REGRESSION PIN: an all-zero kg_h means the seam is handing the codec an endings-only profile again (host saveGameState)');
   // Anchored on the NATIVE record layout (not on the port's own field list).
   assert.equal(stored[0x00], 1); // clearCnt <- game.clearCount
   assert.deepEqual([...stored.subarray(0x0e, 0x12)], liveProfile.endings); // endings @0x0E
@@ -654,7 +660,7 @@ async function importApp(storage) {
   globalThis.requestAnimationFrame = () => 0;
   globalThis.fetch = () => new Promise(() => {}); // park boot silently
   globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=1");
+  return { chooseTitleCheckpoint };
 }
 
 function driveIdle(session, maxSteps = 30000) {
@@ -962,7 +968,7 @@ test('transfer end-to-end on legal route: draft item + row0 profile1 visible', (
 
 test('keyboard dispatch: focus, modifiers, repeat, Korean physical code', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=2");
+  const app = { keyActionFor, isEditableKeyTarget, keyContextAllows };
   // Editable / modified / composing inputs never trigger gameplay.
   assert.equal(app.keyActionFor({ key: 'Enter', code: 'Enter', target: { tagName: 'INPUT' } }), null);
   assert.equal(app.keyActionFor({ key: 'Enter', code: 'Enter', target: { tagName: 'TEXTAREA' } }), null);
@@ -1099,7 +1105,7 @@ test('session movePlayer refuses busy/scripted states without mutating', () => {
 
 test('skipMap scenes plan no sprite draws or phase advances', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=2");
+  const app = { placedDrawsForScene };
   const tracker = { calls: [], storedFor() { return 0; }, commit(resourceId, rendered) { this.calls.push([resourceId, rendered]); } };
   // Skipped map: layout with sprites present still yields nothing to commit.
   const skipped = [];
@@ -1140,7 +1146,7 @@ test('state-2 reference rows are visible but never transferable', async () => {
 
 test('tap mode follows use-arming, not slot memory alone', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=2");
+  const app = { tapUsesItem };
   assert.equal(app.tapUsesItem(0, true), true); // armed transfer/direct use
   assert.equal(app.tapUsesItem(0, false), false); // key-1 reset: ordinary inspect
   assert.equal(app.tapUsesItem(null, true), false);
@@ -1150,7 +1156,7 @@ test('tap mode follows use-arming, not slot memory alone', async () => {
 
 test('menu-leave contract: idle/gameover/credits pass, busy waits refuse', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=2");
+  const app = { canLeaveToMenu };
   const base = { error: null, wait: null, queue: [], pendingRequest: null, pendingMapId: null };
   assert.equal(app.canLeaveToMenu(null), false);
   assert.equal(app.canLeaveToMenu({ ...base, error: { message: 'x' } }), false);
@@ -1168,7 +1174,7 @@ test('menu-leave contract: idle/gameover/credits pass, busy waits refuse', async
 
 test('focus lands on real controls: buttons, transfer slot, fallback section', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=2");
+  const app = { focusPanelButton, focusTransferButton };
   const button = (attrs) => {
     const el = { attrs, focused: false };
     el.focus = () => { el.focused = true; };
@@ -1254,9 +1260,8 @@ test('host contract: repeated normal use re-arms the same slot with actor 0 (no 
 
 test('host entry armUseSlot never toggles same-slot to clear (source contract)', async () => {
   ensureAppDomStub();
-  await import("../../../src/app.js?__m=2");
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const block = source.slice(source.indexOf('function armUseSlot'));
+  const source = readRop1HostFile('src/packs/rop1/host/session-actions.js');
+  const block = source.slice(source.indexOf('function armUseSlotAction'));
   const entry = block.slice(0, block.indexOf('\n/** Open the'));
   assert.ok(entry.includes('pickUseSlot(session, slot)'), 'normal 使用 always arms the slot');
   assert.ok(!entry.includes('armedUseSlot === slot'), 'no same-slot toggle branch remains');
@@ -1264,9 +1269,9 @@ test('host entry armUseSlot never toggles same-slot to clear (source contract)',
 });
 
 test('applyEndingUnlock import fixed; out-of-range legacy ids rejected', async () => {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const source = readRop1HostFile('src/packs/rop1/host/options-saves.js');
   assert.ok(source.includes('applyEndingUnlock'));
-  assert.match(source, /from '\.\/storage\/profile\.js'/);
+  assert.match(source, /from '[^']*storage\/profile\.js'/);
   const stubStorage = { data: new Map(), getItem(k) { return this.data.has(k) ? this.data.get(k) : null; }, setItem(k, v) { this.data.set(k, String(v)); }, removeItem(k) { this.data.delete(k); } };
   assert.throws(() => applyEndingUnlock(stubStorage, 24), RangeError);
   assert.throws(() => applyEndingUnlock(stubStorage, -1), RangeError);

@@ -22,13 +22,13 @@
 
 import {
   SEL_TIMER_STRIP, stimerRead4, stimerFields4, stimerShown4, stimerExpired4, stimerCells4,
-} from '../render/select-timer.js';
+} from './select-timer.js';
 
 export const SEL_OPS = Object.freeze([0x68, 0x69, 0x6a, 0x6b]);
 /** SoundMgr ids played by onReleasedComponent: 0x66a on a cursor move (@0x865bc), 0x656 on the answer (@0x8670c). */
 export const SEL_SFX_MOVE = 0x66a;
 export const SEL_SFX_OK = 0x656;
-/** df2120 digit strip of the countdown (the clock model and its cells: src/render/rop4/select-timer.js). */
+/** df2120 digit strip of the countdown (the clock model and its cells: src/packs/rop4/core/select-timer.js). */
 export { SEL_TIMER_STRIP };
 /** DrawSelect text row pitch (`add r8,r8,#0x1f` @0x860ec). */
 export const SEL_ROW_PITCH = 31;

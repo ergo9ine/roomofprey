@@ -8,9 +8,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
-import vm from 'node:vm';
 import { readPack1Dex, readPack1ApkMember } from './rop1-opening-resource-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { extractClockHost, readClockContract } from './rop1-clock-lifecycle-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, GAS_SOURCE, loadMiniExitModules, createMiniExitDom, createMiniExitDomFactory, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { nativeLockHit } from './rop1-input-fast-audit.mjs';
@@ -221,10 +220,16 @@ export function createLifecycleHost(root,host,m,id,{createDom=null}={}){
   const add=env.dom.window.addEventListener.bind(env.dom.window);
   env.dom.window.addEventListener=(type,fn,options)=>{registrations.push('window:'+type);return add(type,fn,options);};
   let h;try{h=createMiniExitHost(host,m,env,id,{gasMs:60000,beforeMount(c){
+    // createRop1AuditContext installed the real chrome-frame visibility
+    // lifecycle against c.doc/c.win before this hook ran, so these are only
+    // controlled owner values, never a second source-extracted listener pass.
     c.window=env.dom.window;c.audioOwner.snapshot=()=>({ok:false});c.audioOwner.pauseBgm=()=>{};
     c.pendingAppTimerResume=null;c.shouldSkipVisibleBlurForFocusLoss=()=>false;
     c.pack1HostBoundary=null;
-    vm.runInContext(host.lifecycle,c);
+    // This lifecycle fixture drives hide/show directly. The production busy
+    // frame delivery would queue a synthetic DOM pointerup into the shim;
+    // leaving it unset is the same no-delivery seam the previous harness used.
+    c.pack1FrameDelivery=null;if(c.runtime)c.runtime.pack1FrameDelivery=null;if(c.ports)c.ports.pack1FrameDelivery=null;
   }});}catch(e){env.restore();throw e;}
   return {...h,registrations,
     visibility(hidden){doc.hidden=hidden;for(const fn of events.get('visibilitychange')??[])fn();},
@@ -233,7 +238,7 @@ export function createLifecycleHost(root,host,m,id,{createDom=null}={}){
   };
 }
 
-export function extractMiniLifecycleHost(source){
+export function extractMiniLifecycleHost(source=readRop1HostSources()){
   const host=extractHostFunctions(source,[...HOST_NAMES,'onAppHidden','onAppVisible','pauseTimerForAppHide','resumeTimerAfterAppShow']);
   const clock=extractClockHost(source);return {...host,lifecycle:clock.pieces.lifecycle,lifecycle_lf_sha256:clock.piece_hashes_lf.lifecycle};
 }
@@ -410,6 +415,23 @@ function steamState(s,native){
     cooling:s.heat.map((v,i)=>v>0&&(native?s.release[i]!==0:s.releasedAt[i]!==null))};
 }
 
+// QA-11: v6 pauseGuestForActivity cancels tracked touches before pause, so
+// bridge.pause() itself emits touch 20 (UP) in order ahead of pause. Forward
+// only those actually-emitted pre-pause 20 events (the caller passes just
+// the slice emitted by that one pause) to the steam reference, at the pause
+// stamp. A keyboard hold emits no bridge touch here and stays held in the
+// reference, retaining the distinct strict ROP1-B113 behaviour; the web
+// pointer flush on app hide is the healthy runtime behaviour this mirrors.
+export function forwardBridgePauseTouches(events,steam,nowMs){
+  if(!steam)return 0;
+  let forwarded=0;
+  for(const ev of events??[]){
+    if(ev?.name==='pause')break;
+    if(ev?.name==='touch'&&ev.args?.[0]===20){steam.releaseKey(nowMs);forwarded++;}
+  }
+  return forwarded;
+}
+
 // Explicitly paired owner callbacks, not OS event scheduling. Native first lock
 // touch changes one digit; after HideNotify clears dir=-1 all repeat calls return.
 // No native repeat-cadence oracle is used or asserted by these interrupted rows.
@@ -449,7 +471,9 @@ export async function replayMiniLifecycle(root,host,m,dex){
           native_release_stamp:n?.release[0]?n.release[0]-base:null,web_release_stamp:n?h.mounted.session.releasedAt[0]:null});
       };
       const hide=(route,duration)=>{
-        row.checkpoints.push({label:'before-hide',...sample()});bridge.pause();
+        row.checkpoints.push({label:'before-hide',...sample()});
+        const from=bridge.native.length;bridge.pause();
+        forwardBridgePauseTouches(bridge.native.slice(from),n,h.now());
         if(route==='visibility')h.visibility(true);else h.dispatch('document','pagehide');
         assert.equal(h.pending(),0);assert.equal(h.mounted.controller.active,false);
         const beforeClock=h.mounted.controller.now(),beforeHidden=JSON.stringify(h.mounted.session.snapshot());
@@ -505,7 +529,7 @@ export async function runMiniLifecycleAudit(root,{measureSource=true}={}){
   const guest=readPack1ApkMember(apk,'assets/guest/libroomofprey1.arm32'),hostBytes=readPack1ApkMember(apk,'lib/arm64-v8a/libmidas_bridge.so');
   assert.deepEqual(guest,readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32')),'APK embeds the audited guest');
   const native=readMiniLifecycleContract(guest,hostBytes),java=auditDexBridge(dex),m=await loadMiniExitModules(root);
-  const host=extractMiniLifecycleHost(readFileSync(resolve(root,'src/app.js'),'utf8')),corpus=readVmCorpus(root,m);
+  const host=extractMiniLifecycleHost(readRop1HostSources(root)),corpus=readVmCorpus(root,m);
   for(const id of [1,4,5]){const e=ENTRY[id];assert.deepEqual(corpus.sites.find(s=>s.opcode===19&&s.operands[0]===id),
     {map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[id]});}
   assert.deepEqual(corpus.sites.find(s=>s.map===17&&s.chunk===26&&s.opcode===22),GAS_SOURCE);

@@ -10,10 +10,11 @@
  * (its only storage access is getItem('roomofprey.series.last')).
  *
  * Lazy per-pack dispatch (Phase 2C): static-literal dynamic `import()` arms
- * allow `esbuild --splitting` to emit 6 independent per-pack chunks (Pack 1
- * host `./app.js` plus Packs 2–6 `./packs/rop{2..6}/index.js`). Unregistered
- * canonical `?game=7..99` mounts the coming-soon page directly without loading
- * any pack.
+ * allow `esbuild --splitting` to emit 6 independent per-pack chunks, one per
+ * canonical `./packs/rop{1..6}/index.js` entrypoint. Pack 1 boots through
+ * its `bootPack1` launcher like Packs 2–6 (Wave 4 Option A Stage 4B-2b).
+ * Unregistered canonical `?game=7..99` mounts the coming-soon page directly
+ * without loading any pack.
  *
  * Timing: the chosen pack/host is loaded with a dynamic import after this
  * module runs, so DOMContentLoaded fires BEFORE the game boots; the
@@ -61,15 +62,16 @@ if (shouldShowFrontDoor(location.search)) {
       search: location.search,
     });
   } else {
-    // Set the shared Pack 1 policy before the legacy host boots.
-    const [{ resolvePackSelection }, policy] = await Promise.all([
-      import('./platform/shell/boot.js'),
+    // Boot the canonical Pack-1 host on the shared runtime kernel.
+    const [{ resolvePackSelection }, policy, { bootPack1 }] = await Promise.all([
+      import('./runtime/runtime.js'),
       import('./packs/rop1/core/patches/policy.js'),
+      import('./packs/rop1/index.js'),
     ]);
     const { patchMode } = resolvePackSelection(location.search);
     policy.setActivePatchPolicy(
       patchMode === 'strict-original' ? policy.STRICT_ORIGINAL_POLICY : policy.DEFAULT_PATCH_POLICY,
     );
-    await import('./app.js');
+    await bootPack1({ search: location.search, patchMode });
   }
 }

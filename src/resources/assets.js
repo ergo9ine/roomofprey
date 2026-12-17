@@ -16,6 +16,8 @@
  *   verbatim, never deduplicated or re-sorted.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 /**
  * Directory path of a page URL, always ending with '/'.
  * '/roomofprey/index.html' -> '/roomofprey/', '/index.html' -> '/'.
@@ -97,17 +99,30 @@ export function rgb565Of(r, g, b) {
 }
 
 /**
+ * Resolve the Pack 1 alpha-preserving flag. Explicit callers keep their
+ * boolean; policy-backed callers fall back to the active `ROP1-B143` flag.
+ *
+ * @param {boolean | undefined} preserveAlpha
+ * @param {{ isEnabled: (id: string) => boolean } | null} policy
+ * @returns {boolean}
+ */
+function resolvePreserveAlpha(preserveAlpha, policy) {
+  if (typeof preserveAlpha === 'boolean') return preserveAlpha;
+  return policy ? policy.isEnabled('ROP1-B143') : false;
+}
+
+/**
  * Apply the native PNG rule to RGBA pixels in place: every pixel whose
  * RGB565 quantization equals magenta becomes transparent; when
  * `preserveAlpha` is false (default, Packs 2-6), everything else becomes
  * fully opaque.
  */
 // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; for Pack 1 (preserveAlpha: true) the port preserves decoded tRNS alpha while still keying 0xF81F magenta transparent.
-export function applyPngColorkey(pixels, { preserveAlpha = false } = {}) {
+export function applyPngColorkey(pixels, { preserveAlpha, policy = null } = {}) {
   if (!(pixels instanceof Uint8ClampedArray) || pixels.length % 4 !== 0) {
     throw new TypeError('colorkey expects RGBA bytes');
   }
-  if (preserveAlpha) {
+  if (resolvePreserveAlpha(preserveAlpha, policy)) {
     for (let i = 0; i < pixels.length; i += 4) {
       if (rgb565Of(pixels[i], pixels[i + 1], pixels[i + 2]) === 0xf81f) {
         pixels[i + 3] = 0;
@@ -128,13 +143,17 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
  * enabled (Pack 1 per Approved ROP1-B143).
  * discardGamma is opt-in for the audited RoP1 title path: its original
  * decoder ignores gAMA. Defaults and source files remain unchanged.
+ * The optional `policy` fallback applies only when `keepTrns` is omitted.
  */
 // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 reads and discards tRNS (0x63600-0x63628); for Pack 1 (keepTrns: true) the port retains tRNS chunks while preserving PNG validation and optional gAMA removal.
-export function stripPngTrns(bytes, { discardGamma = false, keepTrns = false } = {}) {
+export function stripPngTrns(bytes, { discardGamma = false, keepTrns, policy = null } = {}) {
   const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
   for (let i = 0; i < 8; i++) {
     if (data[i] !== PNG_SIGNATURE[i]) throw new Error('png: missing signature');
   }
+  const keep = typeof keepTrns === 'boolean'
+    ? keepTrns
+    : (policy ? policy.isEnabled('ROP1-B143') : false);
   const kept = [data.slice(0, 8)];
   let offset = 8;
   let stripped = 0;
@@ -145,7 +164,7 @@ export function stripPngTrns(bytes, { discardGamma = false, keepTrns = false } =
     const kind = String.fromCharCode(data[offset + 4], data[offset + 5], data[offset + 6], data[offset + 7]);
     const end = offset + 12 + length;
     if (end > data.length) throw new Error(`png: truncated ${kind} chunk`);
-    if ((!keepTrns && kind === 'tRNS') || (discardGamma && kind === 'gAMA')) stripped += 1;
+    if ((!keep && kind === 'tRNS') || (discardGamma && kind === 'gAMA')) stripped += 1;
     else kept.push(data.slice(offset, end));
     if (kind === 'IEND') {
       if (end !== data.length) throw new Error('png: trailing bytes after IEND');
@@ -446,17 +465,11 @@ function encodeRgbaPng(ihdrPayload, width, height, rgba) {
 }
 
 /**
- * Restore genuine RGB565 black (0x0000) pixels in extracted RGBA packed PNGs.
- * Extraction encodes the first 0xF81F magenta key entry as [255,0,255,0] and
- * genuine 0x0000 black entries as [0,0,0,0]. Rewriting [0,0,0,0] -> [0,0,0,255]
- * before browser premultiplication keeps only the magenta key transparent while
- * leaving every unaffected image byte-identical.
+ * Parse the RGBA8 IHDR + IDAT chunks needed by the Pack 1 opaque-black
+ * restore. Returns null for unsupported PNG shapes (same early return as
+ * the original inline decoder) and throws on truncated/trailing bytes.
  */
-export function restorePackedOpaqueBlack(bytes) {
-  const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
-  for (let i = 0; i < 8; i += 1) {
-    if (data[i] !== PNG_SIGNATURE[i]) throw new Error('png: missing signature');
-  }
+function readRgbaPngChunks(data) {
   let offset = 8;
   let ihdrPayload = null;
   let width = 0;
@@ -474,14 +487,7 @@ export function restorePackedOpaqueBlack(bytes) {
       ihdrPayload = data.subarray(offset + 8, offset + 21);
       width = (ihdrPayload[0] * 2 ** 24 + ihdrPayload[1] * 2 ** 16 + ihdrPayload[2] * 2 ** 8 + ihdrPayload[3]) >>> 0;
       height = (ihdrPayload[4] * 2 ** 24 + ihdrPayload[5] * 2 ** 16 + ihdrPayload[6] * 2 ** 8 + ihdrPayload[7]) >>> 0;
-      const bitDepth = ihdrPayload[8];
-      const colorType = ihdrPayload[9];
-      const compression = ihdrPayload[10];
-      const filterMethod = ihdrPayload[11];
-      const interlace = ihdrPayload[12];
-      if (bitDepth !== 8 || colorType !== 6 || compression !== 0 || filterMethod !== 0 || interlace !== 0) {
-        return { bytes: data, restored: 0 };
-      }
+      if (!isRgba8Ihdr(ihdrPayload)) return null;
     } else if (kind === 'IDAT') {
       idats.push(data.subarray(offset + 8, offset + 8 + length));
     } else if (kind === 'IEND') {
@@ -490,17 +496,28 @@ export function restorePackedOpaqueBlack(bytes) {
     }
     offset = end;
   }
-  if (!ihdrPayload || width === 0 || height === 0 || idats.length === 0) {
-    return { bytes: data, restored: 0 };
+  if (!ihdrPayload || width === 0 || height === 0 || idats.length === 0) return null;
+  return { ihdrPayload, width, height, idats };
+}
+
+function isRgba8Ihdr(ihdrPayload) {
+  return ihdrPayload[8] === 8 && ihdrPayload[9] === 6
+    && ihdrPayload[10] === 0 && ihdrPayload[11] === 0 && ihdrPayload[12] === 0;
+}
+
+function concatIdats(idats) {
+  if (idats.length === 1) return idats[0];
+  const joined = new Uint8Array(idats.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of idats) {
+    joined.set(part, at);
+    at += part.length;
   }
-  const zlibBytes = idats.length === 1 ? idats[0] : (() => {
-    const joined = new Uint8Array(idats.reduce((sum, p) => sum + p.length, 0));
-    let at = 0;
-    for (const part of idats) { joined.set(part, at); at += part.length; }
-    return joined;
-  })();
+  return joined;
+}
+
+function unfilterPngRgba(rawScan, width, height) {
   const stride = width * 4;
-  const rawScan = inflateZlib(zlibBytes, height * (1 + stride));
   const rgba = new Uint8Array(width * height * 4);
   for (let y = 0; y < height; y += 1) {
     const rowIn = y * (1 + stride);
@@ -519,16 +536,52 @@ export function restorePackedOpaqueBlack(bytes) {
       else throw new Error(`png: unsupported filter ${filter}`);
     }
   }
+  return rgba;
+}
+
+// Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; the port keeps only the first 0xF81F magenta key transparent and draws genuine 0x0000 entries opaque black.
+function restoreOpaqueBlackPixels(rgba) {
   let restored = 0;
-  // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; the port keeps only the first 0xF81F magenta key transparent and draws genuine 0x0000 entries opaque black.
   for (let i = 0; i < rgba.length; i += 4) {
     if (rgba[i + 3] === 0 && rgba[i] === 0 && rgba[i + 1] === 0 && rgba[i + 2] === 0) {
       rgba[i + 3] = 255;
       restored += 1;
     }
   }
+  return restored;
+}
+
+/**
+ * Restore genuine RGB565 black (0x0000) pixels in extracted RGBA packed PNGs.
+ * Extraction encodes the first 0xF81F magenta key entry as [255,0,255,0] and
+ * genuine 0x0000 black entries as [0,0,0,0]. Rewriting [0,0,0,0] -> [0,0,0,255]
+ * before browser premultiplication keeps only the magenta key transparent while
+ * leaving every unaffected image byte-identical.
+ *
+ * `policy` gates the rewrite: `'strict-original'` / `ROP1-B142: false` returns
+ * the extracted bytes unchanged so every 0x0000 word stays transparent.
+ */
+export function restorePackedOpaqueBlack(bytes, { policy = null } = {}) {
+  const data = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+  for (let i = 0; i < 8; i += 1) {
+    if (data[i] !== PNG_SIGNATURE[i]) throw new Error('png: missing signature');
+  }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  if (!effectivePolicy.isEnabled('ROP1-B142')) return { bytes: data, restored: 0 };
+  const chunks = readRgbaPngChunks(data);
+  if (!chunks) return { bytes: data, restored: 0 };
+  const zlibBytes = concatIdats(chunks.idats);
+  const stride = chunks.width * 4;
+  const rawScan = inflateZlib(zlibBytes, chunks.height * (1 + stride));
+  const rgba = unfilterPngRgba(rawScan, chunks.width, chunks.height);
+  const restored = restoreOpaqueBlackPixels(rgba);
   if (restored === 0) return { bytes: data, restored: 0 };
-  return { bytes: encodeRgbaPng(ihdrPayload, width, height, rgba), restored };
+  effectivePolicy.patchFired({
+    id: 'ROP1-B142',
+    site: 'assets.restorePackedOpaqueBlack',
+    detail: { restored, width: chunks.width, height: chunks.height },
+  });
+  return { bytes: encodeRgbaPng(chunks.ihdrPayload, chunks.width, chunks.height, rgba), restored };
 }
 
 /** Title BGM: SM_PlayBg(8) on first title render -> snd/_S_BG_08.ogg.

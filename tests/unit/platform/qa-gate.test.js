@@ -37,9 +37,9 @@ test('qa-gate classifier classifies 100% of tests/ with 0 unclassified files', (
   assert.equal(miniDiff.tier, 'T3');
   assert.equal(miniDiff.runner, 'node-test-vm-modules');
 
-  // All 14 Python unittest files are classified under python / T3
+  // All 12 Python unittest files are classified under python / T3
   const pyTests = res.tests.filter((t) => t.pack === 'python');
-  assert.equal(pyTests.length, 14);
+  assert.equal(pyTests.length, 12);
   for (const py of pyTests) {
     assert.equal(py.tier, 'T3');
     assert.equal(py.runner, 'python-unittest');
@@ -108,7 +108,7 @@ test('selectClassifiedTests supports pack, fast, shared, native, audit-tools, py
   assert.ok(audit.some((t) => t.path === 'tests/rop1-mini-difference-sets.test.mjs'));
 
   const py = selectClassifiedTests(classified, { python: true });
-  assert.equal(py.length, 14);
+  assert.equal(py.length, 12);
 });
 
 test('qa-gate known-red.json passes strict single-consumption validation', () => {
@@ -148,7 +148,7 @@ test('qa-gate CLI --list --json exits 0 with 0 unclassified files and --help / b
   assert.equal(doc.tool, 'qa-gate');
   assert.equal(doc.counts.unclassified, 0);
   assert.deepEqual(doc.unclassified, []);
-  assert.equal(doc.counts.python, 14);
+  assert.equal(doc.counts.python, 12);
   assert.ok(doc.counts.total >= 260);
 
   const helpRun = spawnSync(process.execPath, [join(ROOT, 'scripts', 'qa-gate.mjs'), '--help'], {

@@ -24,7 +24,8 @@ import {
   createTextBox, initTextBox, setTextBox as tbSetTextBox, tickTextBox, keyPressedInTextBox, isTalkState,
   setTextSpeed, setTalkerMotion, pauseText, pauseInit, talkPlacement,
 } from '../core/textbox.js';
-import { drawSDKString, EFONT_OUT_COLOR_TYPES } from '../render/efont.js';
+import { drawSDKString } from '../render/efont.js';
+import { EFONT_OUT_COLOR_TYPES } from '../core/efont-metrics.js';
 import { createFaceMachine, realCharImgIdx, SLOT } from './facemachine.js';
 import { createBattleHost } from './battlehost.js';
 import { createQteHost } from './qtehost.js';

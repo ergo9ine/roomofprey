@@ -13,7 +13,7 @@ import { parse } from 'espree';
 import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
 import { loadOriginalArt } from './rop3-digi-grasp-render-fast-audit.mjs';
 import { recordingContext } from './rop2-primitive-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost } from './rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, loadRop3AuditHostModules, readRop3HostSources, rop3SourceTexts } from './rop3-gauge-clock-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set(), SLOTS = [0, 13, 14, 15], ART = 'i/MGR_MINI_00';
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -163,30 +163,47 @@ export function webAnaContent(painter, state, art, env = {}) {
   return { marks: boxes.filter((b) => b.child === 0), cursor: cursors[0] };
 }
 
-export function inspectAnaMount(source) {
-  const found = [], envs = [], ctxKeys = [];
-  const visit = (node, inMount = false) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'mountRoP3Minigame') { found.push(node); inMount = true; }
-    if (inMount && node.type === 'AssignmentExpression' && node.left?.name === 'rop3Mini') {
-      assert.equal(node.right.type, 'ObjectExpression');
-      envs.push(node.right.properties.find((p) => p.key?.name === 'env')?.value);
-    }
-    if (inMount && node.type === 'AssignmentExpression' && node.left?.object?.name === 'createCtx') ctxKeys.push(node.left.property?.name);
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) { for (const child of v) if (child?.type) visit(child, inMount); }
-      else if (v?.type) visit(v, inMount);
-    }
+export function inspectAnaMount(source, extraSources = []) {
+  const texts = rop3SourceTexts(source, extraSources), functions = [], envs = [];
+  for (const text of texts) {
+    const walk = (node, inside) => {
+      if (!node || typeof node !== 'object') return;
+      const inMount = inside || (node.type === 'FunctionDeclaration' && ['mountRoP3Minigame', 'createRop3MiniRecord'].includes(node.id?.name));
+      if (node.type === 'FunctionDeclaration' && ['mountRoP3Minigame', 'createRop3MiniRecord'].includes(node.id?.name)) {
+        functions.push({ node, text });
+      }
+      if (node.type === 'Property' && node.key?.name === 'env' && node.value?.type === 'CallExpression'
+        && node.value.callee?.name === 'rop3MiniRoomEnv') envs.push(node.value);
+      for (const v of Object.values(node)) {
+        if (Array.isArray(v)) { for (const child of v) if (child?.type) walk(child, inMount); }
+        else if (v?.type) walk(v, inMount);
+      }
+    };
+    walk(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }), false);
+  }
+  const ctxAssignments = (node) => {
+    const keys = [];
+    const scan = (child) => {
+      if (!child || typeof child !== 'object') return;
+      if (child.type === 'AssignmentExpression' && child.left?.type === 'MemberExpression'
+        && child.left.object?.name === 'createCtx') keys.push(child.left.property?.name);
+      for (const v of Object.values(child)) {
+        if (Array.isArray(v)) { for (const x of v) if (x?.type) scan(x); }
+        else if (v?.type) scan(v);
+      }
+    };
+    scan(node);
+    return keys;
   };
-  visit(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  assert.equal(found.length, 1, 'One actual Ana mount declaration required'); assert.equal(envs.length, 1);
+  const mounts = functions.filter(({ node }) => ctxAssignments(node).length > 0);
+  assert.equal(mounts.length, 1, 'One actual Ana mount declaration required');
+  assert.equal(envs.length, 1, 'One actual Ana painter environment required');
+  const mount = mounts[0], keys = ctxAssignments(mount.node);
   // 2026-10-01: the mount hands MiniGame_Initialize its native inputs through
   // the create ctx (backImgIdx, Map_getDPY, Map_getShowY, _isTouchPhone) and
   // the painter env is the ctx+0x30 room image (rop3MiniRoomEnv()).
-  assert.equal(envs[0]?.type, 'CallExpression'); assert.equal(envs[0].callee?.name, 'rop3MiniRoomEnv');
-  const keys = [...ctxKeys];
   assert.deepEqual(keys, ['backImgIdx', 'dpy', 'showY', 'touch'], 'Mount environment changed; review DPY/origin propagation');
-  return { sha256: sha(source.slice(...found[0].range).replace(/\r\n/g, '\n')), environment_keys: keys, scope: 'AST-checked actual mount environment; async asset loading NOT executed' };
+  return { sha256: sha(mount.text.slice(...mount.node.range).replace(/\r\n/g, '\n')), environment_keys: keys, scope: 'AST-checked actual mount environment; async asset loading NOT executed' };
 }
 async function census(root, load) {
   const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
@@ -230,8 +247,9 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
   const art = loadOriginalArt(root, [ANA_ART_PIN]), load = (f) => import(pathToFileURL(resolve(root, f)).href);
   const [rules, nativeMg, painter, artContract, state3, vm3, registry] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js',
     'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js'].map(load));
-  const app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), host = extractGaugeHost(app), mount = inspectAnaMount(app);
-  const live = createRop3MiniHost(host, rules, painter, artContract), scriptSites = await census(root, load), checks = [], traces = [];
+  const hostSources = readRop3HostSources(root), hostModules = await loadRop3AuditHostModules(load);
+  const host = extractGaugeHost(hostSources), mount = inspectAnaMount(hostSources);
+  const live = createRop3MiniHost(host, rules, painter, artContract, hostModules), scriptSites = await census(root, load), checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
     return (expected, actual, sample = () => ({})) => { row.cases += 1; if (equal(expected, actual)) return; row.mismatches += 1;
@@ -316,6 +334,7 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
       'No game implementation changed; matched finite rules do not prove whole-family or whole-game parity',
     ] };
 }
+
 async function main() {
   let root = process.cwd(), output; const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i += 1) {

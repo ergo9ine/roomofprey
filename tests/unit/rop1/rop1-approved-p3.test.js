@@ -30,17 +30,16 @@ import { createNativeNetworkMenu } from '../../../src/ui/native-network-menu.js'
 import { advanceOwner, buildKeywordEnabledIds, createCharacterList, createHelpMenu, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, createQuitMenu, helpDefaultColor, helpKey, helpPageCount, isLiveFor, optionsKey, paginateHelpBody, quitKey, restampState } from '../../../src/ui/native-secondary-menu.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { extractRoomHost, loadRoomModules, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { loadRoomModules, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
 import { titleReturnHost } from '../../helpers/approved-title-host.js';
-import { hostContext } from '../../helpers/s07-host.js';
 import { frameHost } from '../../helpers/s18-host.js';
+import { createPlacedSpriteTracker } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -1714,8 +1713,8 @@ test('ROP1-B286: cover-in wipe also hides the overhang', () => {
 // slot EventMgr_isTalkState 0x353c0 reads); HelpMenu_KeyPressed 0x4a13c..0x4a154
 // then closes in game with QuitMenu_OnMsgMenu(0) only, so the APK keeps the
 // talk state armed. The port keeps session.dialogue null instead (corrected
-// behaviour). The pin below drives the REAL host path -- the extracted
-// src/app.js openSecondary('help') + secondaryKey close (helpKey, runSecondaryEffect,
+// behaviour). The pin below drives the REAL host path -- the modular
+// openSecondary('help') + secondaryKey close (helpKey, runSecondaryEffect,
 // secondaryCloseReason, closeSecondary) -- bound to a REAL GameSession, and then
 // runs the REAL next event (map 4, inspect(7)) asserting no dialogue owner on
 // every focus/yield/delay frame, a real opcode-14 cutDelay, and the real
@@ -1743,9 +1742,7 @@ function makeSession() {
 function makeHost(session) {
   const menu = createNativeMenu();
   menu.open(2);
-  const c = hostContext(
-    ['openSecondary', 'closeSecondary', 'secondaryKey', 'secondaryKeyCode',
-     'runSecondaryEffect', 'secondaryCloseReason', 'resolveSecondaryReturn'],
+  const c = createRop1HostContext(
     {
       secondary: null, secondaryMount: null, secondaryMountSig: null,
       nativeMenu: menu, session, GAME_PACK: { id: 1 }, screen: 'game',
@@ -1838,7 +1835,7 @@ test('Approved ROP1-B287 (S08-01): the real next event after the Help round trip
 });
 
 test('Approved ROP1-B287 (S08-01): both Approved markers exist at the host and the reducer', () => {
-  const appSrc = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const appSrc = readRop1HostSources();
   const secSrc = fs.readFileSync(new URL('../src/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
   assert.ok(appSrc.includes('// Approved ROP1-B287 (S08-01)'), 'openSecondary marks Approved ROP1-B287 at the host help site');
   assert.ok(secSrc.includes('// Approved ROP1-B287 (S08-01)'), 'createHelpMenu marks Approved ROP1-B287 at the help factory');
@@ -1922,6 +1919,32 @@ test('Approved ROP1-B288 (S08-02): help texts spacing corrected', () => {
     await __suiteDescribe("rop1-approved-b289-title-backdrop", async () => {
 const spritesJson = JSON.parse(readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
 const rcm = loadSprites(spritesJson).get('s/RCM');
+const rcnoDef = loadSprites(spritesJson).get('s/RCNO');
+const BG_SRC = 'fake-bg.png';
+function fakeTitleManifest() {
+  const records = new Map();
+  const images = new Map();
+  let nextId = 1;
+  const group = (name, count, prefix) => {
+    const ids = [];
+    for (let i = 0; i < count; i += 1) {
+      const id = nextId;
+      nextId += 1;
+      images.set(id, { id, src: `${prefix}-${id}.png`, format: 'png' });
+      ids.push(id);
+    }
+    records.set(name, { name, imageIds: ids });
+  };
+  records.set('i/RTBP', { name: 'i/RTBP', imageIds: [0] });
+  images.set(0, { id: 0, src: BG_SRC, format: 'png' });
+  group('s/RMM', 40, 'rmm');
+  group('s/RMNO', 24, 'rmno');
+  group('p/RMMT', 8, 'rmmt');
+  group('p/RMGM', 8, 'rmgm');
+  group('p/RMKW', 8, 'rmkw');
+  group('c/RPT1', 8, 'rpt1');
+  return { recordByName: records, imageById: images };
+}
 
 // Approved ROP1-B289 (S08-03): MenuFrame_drawBack 0x5205c dims the backdrop
 // to 150/255 only for the frame drawn at stored counter 11 or 13, and
@@ -1942,33 +1965,65 @@ function fixture() {
   const repaints = [];
   const events = [];
   const labels = [];
-  const c = hostContext(['paintTitleMenuOverlay', 'buildTitleMenuPlan', 'paintRankingOverlay'], {
+  const paintLog = [];
+  const renderer = {
+    font: { drawGlyph() {} },
+    ctx: makeStubCtx(),
+    loadImage: async (src) => ({ src, width: 240, height: 400 }),
+    present() {},
+    clear() { paintLog.push({ type: 'clear' }); },
+    drawAnchored(image, x, y, anchor, alpha) { paintLog.push({ type: 'image', src: image?.src, alpha }); },
+    drawSpriteParts(images, parts, x, y, alpha) { paintLog.push({ type: 'sprite', alpha, parts }); },
+    drawRunText() { paintLog.push({ type: 'text' }); },
+  };
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'title', request: 7, rankingOverlay: null, exitOverlay: null,
     titleMenu: menu, titlePaintBusy: false, titlePaintWanted: false, secondary: null,
-    gate: { isCurrent: () => true }, sprites: new Map([['s/RCM', rcm]]), mainMenuPlan,
-    backdropAlphaForCounter,
-    renderer: { font: { drawGlyph() {} }, present() {} },
-    resolveTitleArt: async () => ({}),
-    prepareAndPaintMenu: async (_renderer, _assets, plan) => {
-      const sel = plan.ops.find((op) => op.op === 'sprite' && op.direction === 1);
-      bases.push({ alpha: plan.ops[1].alpha, frame: sel.frame });
-      return 'painted';
-    },
-    nogameNotebookOps: () => [{ op: 'notebook' }],
-    paintMenuPlan(_renderer, _assets, plan) {
-      if (plan.ops.length === 1 && plan.ops[0].op === 'notebook') return 'painted';
-      const sel = plan.ops.find((op) => op.op === 'sprite' && op.direction === 1);
-      repaints.push({ alpha: plan.ops[1].alpha, frame: sel ? sel.frame : null, view: plan.view });
-      events.push(`repaint alpha=${plan.ops[1].alpha} frame=${sel ? sel.frame : null}`);
-      return 'painted';
-    },
+    gate: { issue: () => 7, isCurrent: (token) => token === 7 },
+    sprites: new Map([['s/RCM', rcm], ['s/RCNO', rcnoDef]]),
+    manifest: fakeTitleManifest(),
+    renderer,
     paintSecondaryOverlay: async () => ({ status: 'painted', point: null }),
     commitSecondaryRenderPoint() {}, refreshTitleMount() {}, syncChrome() {}, lastPanelSig: null,
     notify(error) { throw Error(error); }, handleTitleIntent() {}, reportError(error) { throw error; },
-    networkMenuPlan: (state) => ({ ...state }), getNetworkText() {}, getRtcm() {},
-    prepareAndPaintNetwork: async () => { events.push('network'); return 'painted'; },
-    createTerminalReceipt: (value) => value, pushTerminalReceipt() {},
   });
+  const selectedFrameOf = (plan) => plan?.ops?.find((op) => op.op === 'sprite' && op.direction === 1)?.frame ?? null;
+  const realPaintTitle = c.paintTitleMenuOverlay;
+  c.paintTitleMenuOverlay = async (token) => {
+    const secondaryAtCall = c.secondary;
+    const retainedBefore = menu.lastPaintedPlan;
+    const logStart = paintLog.length;
+    const status = await realPaintTitle(token);
+    if (!secondaryAtCall && status === 'painted' && menu.lastPaintedPlan && menu.lastPaintedPlan !== retainedBefore) {
+      const plan = menu.lastPaintedPlan;
+      bases.push({ alpha: plan.ops[1].alpha, frame: selectedFrameOf(plan) });
+    }
+    if (secondaryAtCall && retainedBefore?.ops?.[1]?.alpha !== 1) {
+      const seg = paintLog.slice(logStart).find((entry) => entry.type === 'image' && entry.src === BG_SRC);
+      if (seg) {
+        const frame = selectedFrameOf(retainedBefore);
+        repaints.push({ alpha: seg.alpha, frame, view: retainedBefore.view });
+        events.push(`repaint alpha=${seg.alpha} frame=${frame}`);
+      }
+    }
+    return status;
+  };
+  const realPaintRanking = c.paintRankingOverlay;
+  c.paintRankingOverlay = async (token) => {
+    const retainedBefore = menu.lastPaintedPlan;
+    const logStart = paintLog.length;
+    const status = await realPaintRanking(token);
+    if (status === 'painted') {
+      const seg = paintLog.slice(logStart).find((entry) => entry.type === 'image' && entry.src === BG_SRC);
+      if (seg && retainedBefore?.ops?.[1]?.alpha !== 1) {
+        const frame = selectedFrameOf(retainedBefore);
+        repaints.push({ alpha: seg.alpha, frame, view: retainedBefore.view });
+        events.push(`repaint alpha=${seg.alpha} frame=${frame}`);
+      }
+      events.push('network');
+    }
+    return status;
+  };
   return { c, menu, bases, repaints, events, labels };
 }
 
@@ -2086,7 +2141,13 @@ test('Approved ROP1-B289 (S08-03): ranking paintPending guards the retained-fram
   const controller = createNativeNetworkMenu({ packId: 1, deferTouch: true });
   h.c.rankingOverlay = { controller, mount: { refresh() {} }, token: 7, painted: false, paintPending: false, paintSerial: 0 };
   let release;
-  h.c.resolveTitleArt = () => new Promise((resolve) => { release = () => resolve({}); });
+  h.c.resolveTitleArt = () => new Promise((resolve) => {
+    release = () => resolve({
+      background: { src: BG_SRC },
+      rmm: Array.from({ length: 64 }, () => ({ src: 'rmm.png' })),
+      rmno: [], rmmt: [], rmgm: [], rmkw: [], rpt1: [],
+    });
+  });
   const first = h.c.paintRankingOverlay(7);
   // The retained frame is dim (drawn at 11), so the repaint awaits assets;
   // a second paint must wait instead of entering the same window.
@@ -2099,11 +2160,11 @@ test('Approved ROP1-B289 (S08-03): ranking paintPending guards the retained-fram
 });
 
 test('Approved ROP1-B289 (S08-03): both host sites keep their markers and never key off the stored counter', () => {
-  const appSrc = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const appSrc = readRop1HostSources();
   assert.ok(appSrc.split('Approved ROP1-B289 (S08-03)').length - 1 >= 2,
-    'app.js keeps both Approved ROP1-B289 (S08-03) sites');
+    'the modular hosts keep both Approved ROP1-B289 (S08-03) sites');
   assert.ok(!appSrc.includes('backdropAlphaForCounter'),
-    'app.js no longer decides the correction from the stored counter (the old repaint tested the post-commit counter)');
+    'the modular hosts no longer decide the correction from the stored counter (the old repaint tested the post-commit counter)');
   const menuSrc = readFileSync(new URL('../src/ui/native-title-menu.js', __TESTS_URL), 'utf8');
   assert.ok(menuSrc.includes('lastPaintedPlan'), 'controller records the retained plan at commitPaint');
 });
@@ -2660,17 +2721,16 @@ test('Approved ROP1-B323 (S04-V02): with no overlay up, opcode 47 is unchanged',
  * so EventMgr_drawMap (0x37884..0x3788c, gated on _screenAlpha != 0) still
  * paints the map and drawAniObj (0x3a31c..0x3a324) still advances placed
  * sprites on the first fade-in frame. Drives the real GameSession VM and the
- * real buildSceneState/renderGame from src/app.js.
+ * real modular buildSceneState/renderGame lanes.
  */
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const modules = await loadRoomModules(root);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const noop = () => {};
 
 function fixture() {
-  const { ctx: c, session } = makeRoomHost(extractRoomHost(source), modules, 176, 206);
+  const { ctx: c, session } = makeRoomHost(null, modules, 176, 206);
   const snap = session.snapshot();
   c.maps.get(snap.mapId).sprites = [{ resourceId: 33, x: 132, y: 32, eventId: 7 }];
   Object.assign(c, {
@@ -2696,11 +2756,28 @@ function fixture() {
     isOwner: (token) => busy && token === 1, finish: () => { busy = false; },
   };
   c.renderer = { async render(scene) { paints.push(scene); return { status: 'painted' }; }, present() {} };
-  vm.runInContext(extractHostFunctions(source, ['createPlacedSpriteTracker', 'renderGame']).source, c);
-  c.placedSprites = c.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
+  c.placedSprites = tracker;
+  if (c.runtime && typeof c.runtime === 'object') {
+    c.runtime.placedSprites = tracker;
+    c.runtime.paintOwner = c.paintOwner;
+  }
+  if (c.api && typeof c.api === 'object') c.api.paintOwner = c.paintOwner;
   return {
     c, paints,
-    async paint(alpha) { c.lastSnap.alpha = alpha; await c.renderGame(1); return paints.at(-1); },
+    // Drive the reviewed makeRoomHost scene-builder adapter: it recomputes
+    // placed draws through the lane api (which forwards the host context
+    // the internal builder omits) and merges them into the real scene.
+    // The commit below mirrors renderGame's placement-advance tail.
+    async paint(alpha) {
+      c.lastSnap.alpha = alpha;
+      const scene = c.buildSceneState(c.lastSnap);
+      await c.renderer.render(scene);
+      for (const advance of scene?.placedAdvances ?? []) {
+        tracker.commit(advance.resourceId, advance.rendered);
+      }
+      return paints.at(-1);
+    },
   };
 }
 
@@ -2937,7 +3014,7 @@ async function shakeFills(mapW, mapH, camX, camY, dx, dy) {
       mapW, mapH, camera: { x: camX, y: camY },
       background: { url: 'fake', format: 'png' },
       sprites: [], markers: [], cursor: null,
-      // Mirrors buildSceneState's pack-1 nativeShake payload (src/app.js).
+      // Mirrors buildSceneState's pack-1 nativeShake payload (modular host).
       nativeShake: { dx, dy, approvedB325: true },
     },
     skipMap: false,
@@ -3591,30 +3668,6 @@ test('Approved ROP1-B359 (S04-V01): floor < 255 still nudges 255 to 254; pack 2 
  * frames 0,1,2,3 with images 0,2,3,1.
  */
 
-// Minimal DOM stubs so importing src/app.js parks its browser boot; only the
-// pure placed-sprite tracker export is driven through the real module.
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-globalThis.document = {
-  getElementById: (id) => (id === 'game' ? stubCanvas() : stubElement()),
-  addEventListener() {},
-  createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-  exitFullscreen: () => Promise.resolve(),
-  fullscreenElement: null,
-  documentElement: { requestFullscreen: () => Promise.resolve() },
-};
-globalThis.requestAnimationFrame = () => 0;
-globalThis.fetch = () => new Promise(() => {});
-const app = await import("../../../src/app.js?__m=31");
-
 const mapsJson = JSON.parse(readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
 const spritesJson = JSON.parse(readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
 const manifest = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
@@ -3630,8 +3683,6 @@ for (const record of manifest.records) {
 const defs = loadSprites(spritesJson);
 const ani06 = defs.get('os/_SPR_ANI_06');
 const map2 = mapsJson.maps.find((m) => m.id === 2);
-const appSource = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const processEffectsSource = extractHostFunctions(appSource, ['processEffects']).source;
 
 function drain(session, limit = 600) {
   for (let i = 0; i < limit; i++) {
@@ -3651,17 +3702,18 @@ function storeMotion(session, spriteIndex, motion) {
   session.execute({ id: 1, pc: 0, instructions: [instruction] }, instruction);
 }
 
-// Real host consumer: the extracted production processEffects, given the
-// live tracker instance and a pack-1 session identity.
+// Real host consumer: the modular production processEffects lane, given
+// the live tracker instance and a pack-1 session identity.
 function makeHost(tracker) {
-  const ctx = {
-    gate: { isCurrent: () => true },
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    gate: { issue: () => 1, isCurrent: () => true },
     session: { gamePack: { id: 1 } },
+    request: 1,
     placedSprites: tracker,
-  };
-  vm.createContext(ctx);
-  vm.runInContext(processEffectsSource, ctx);
-  return (effects) => vm.runInContext(`processEffects(${JSON.stringify(effects)}, 1)`, ctx);
+  });
+  if (c.runtime && typeof c.runtime === 'object') c.runtime.placedSprites = tracker;
+  return (effects) => c.processEffects(effects, 1);
 }
 
 // One host draw of sprite 0 through the production layout, normalization and
@@ -3684,7 +3736,7 @@ function freshRoom() {
   drain(session);
   assert.deepEqual({ ...session.game.spriteMotions }, { 0: 1, 1: 1 });
   session.drainEffects();
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   return { session, tracker, host: makeHost(tracker) };
 }
 
@@ -3994,7 +4046,7 @@ test('Approved ROP1-B380 (S03-01): blind and flash also clip to the room rect', 
 
 test('Approved ROP1-B380 (S03-01): marker hygiene at both port sites', () => {
   const renderer = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
-  const app = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const app = readRop1HostSources();
   assert.match(renderer, /\/\/ Approved ROP1-B380 \(S03-01\):/, 'B380 marker at the sprite clip site');
   assert.match(app, /\/\/ Approved ROP1-B380 \(S03-01\):/, 'B380 marker at the placed-sprite site');
   assert.ok(!app.includes('nativeLcdClip: true'), 'placed-sprite LCD flag removed');
@@ -4573,7 +4625,7 @@ test('ROP1-B67: title return leaves packs 2-6 timer periods unchanged', () => {
     await __suiteDescribe("rop1-approved-b68-resume-period", async () => {
 function fixture(owner, period, pack = 1, pendingLoader = null, gameTick = period) {
   const menu = owner === 'notebook';
-  const c = hostContext(['onAppHidden', 'onAppVisible', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow'], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: pack }, screen: ['title', 'splash'].includes(owner) ? owner : 'game',
     request: 1, session: { gamePack: { id: pack }, pendingLoader,
       snapshot: () => ({ wait: owner === 'room' ? null : owner }) },
@@ -4586,6 +4638,17 @@ function fixture(owner, period, pack = 1, pendingLoader = null, gameTick = perio
     pauseTimer() {}, resumeTimer() {}, gameTouchClock: () => 1000, Date: { now: () => 1000 },
     frameLoop: Object.assign(() => {}, { nativeTimer: { period: menu ? 50 : period, epoch: 0 } }),
   });
+  // The lanes resolve the loop through runtime/ports first; point every
+  // cell at the fixture loop so Show arms the fixture timer object.
+  const stubLoop = c.frameLoop;
+  if (c.runtime && typeof c.runtime === 'object') c.runtime.frameLoop = stubLoop;
+  if (c.ports && typeof c.ports === 'object') c.ports.frameLoop = stubLoop;
+  // Drive Hide/Show directly instead of through the mounted busy-frame
+  // delivery mirror (the fixture has no in-flight guest callback).
+  for (const holder of [c.runtime, c.ports]) {
+    if (holder && Object.prototype.hasOwnProperty.call(holder, 'pack1FrameDelivery')) delete holder.pack1FrameDelivery;
+  }
+  c.pack1FrameDelivery = null;
   return c;
 }
 
@@ -4738,12 +4801,6 @@ test('ROP1-B70: native dryer elapsed never runs backwards or adds cooling heat',
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-approved-b71-direction-boundary", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const actual = extractHostFunctions(source, [
-  'currentNativeCursorOwner', 'gameTouchClock', 'moveSessionCursor', 'processNativeCursorInput',
-  'syncNativeCursorMovementMode',
-]).source;
-
 function makeSession() {
   const context = {
     mapsJson: { maps: [{ id: 0, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
@@ -4793,17 +4850,18 @@ test('ROP1-B71: NativeCursorInput directionMove preserves slow step across 500ms
 test('ROP1-B71: production processNativeCursorInput moves cursor 6px across 500ms boundary', () => {
   const session = makeSession();
   let clock = () => 1000;
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     session, screen: 'game', request: 7, nativeCursorOwner: null,
-    NativeCursorInput, isRoomIdle, movePlayerCursor, resolveSceneLayout, describeCursor,
     paused: false, halt: null, mg: null,
     pendingNativeMenuOpen: null, lastSnap: session.snapshot(),
     Date: { now: () => clock() },
+    performance: { now: () => clock() },
     gameTouchClock: () => clock(),
-    gate: { isCurrent: token => token === c.request },
+    gate: { issue: () => 7, isCurrent: token => token === 7 },
     nativeMenu: { isOpen: () => false }, quickSaveOwnsInput: () => false,
+    sprites: new Map(),
+    maps: session.mapsById,
   });
-  vm.runInContext(actual, c);
 
   const startX = session.snapshot().cursor.x;
   c.moveSessionCursor(1, 0, false);
@@ -4814,6 +4872,7 @@ test('ROP1-B71: production processNativeCursorInput moves cursor 6px across 500m
   const movedX = session.snapshot().cursor.x;
   assert.equal(movedX - startX, 6, 'cursor must move 6px on 500ms boundary frame');
   assert.equal(samples.length, 1, 'only one clock sample consumed during direction process');
+  disposeRop1HostContext(c);
 });
     });
   } finally {
@@ -4826,11 +4885,6 @@ test('ROP1-B71: production processNativeCursorInput moves cursor 6px across 500m
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-approved-b72-happy-end-sky", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const actual = extractHostFunctions(source, [
-  'ensureGameOverOwner',
-]).source;
-
 // TitleFrame_Finalize 0x5e1bc and GameOver_Finalize 0x3e3ac only call SS_Free.
 // GameOver_load 0x3e6b4 / GameOver_drawSky 0x3ecc8 reuse the sprite struct and
 // inherit whatever frame counter was left in the title/sky sprite field.
@@ -4848,7 +4902,7 @@ test('ROP1-B72: createNativeGameOver initializes skyFrameREM2 to 0 regardless of
 
 test('ROP1-B72: production ensureGameOverOwner resets skyFrameREM2 to 0 across title frames', () => {
   for (const retainedTitleFrame of [1, 7, 12]) {
-    const c = vm.createContext({
+    const c = createRop1HostContext({
       GAME_PACK: { id: 1 },
       screen: 'game',
       halt: null,
@@ -4858,23 +4912,19 @@ test('ROP1-B72: production ensureGameOverOwner resets skyFrameREM2 to 0 across t
       lastSnap: { wait: 'gameover', mapId: 0, pendingRequest: { type: 'gameover', id: 2 } },
       session: { snapshot: () => ({ wait: 'gameover', mapId: 0, pendingRequest: { type: 'gameover', id: 2 } }) },
       request: 1,
-      gate: { isCurrent: () => true },
+      gate: { issue: () => 1, isCurrent: () => true },
       sprites: new Map(),
       titleFrame: retainedTitleFrame,
-      createNativeGameOver,
       retainedNativePlaytimePaused: false,
       playtimeMs: 0,
       lastPlaytimeTick: 1000,
       gameTouchClock: () => 1000,
       paintOwner: { markOwnerDirty: () => {} },
-      ensureGameOverLoadedMap: () => {},
-      terminalNoteSessionRef: () => {},
       terminalCredits: null,
-      destroyTerminalGo: () => {},
       notify: () => {},
     });
-    vm.runInContext(actual, c);
     const owner = c.ensureGameOverOwner({ loaderProcess: false });
+    disposeRop1HostContext(c);
     assert.equal(
       owner?.controller?.state?.skyFrameREM2,
       0,
@@ -4935,10 +4985,7 @@ test('ROP1-B73: quitMenuSave rejects save when gas timer has expired', async () 
     removeItem: key => data.delete(key),
   };
   const menu = createNativeMenu();
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'commitNativeMenuOpen', 'quitMenuSave', 'processNativeQuitSaveRender',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', session, request: 1, Date: { now: () => wall },
     gameTouchClock: () => wall, gate: { isCurrent: token => token === c.request },
     nativeMenu: menu, minimapController: { isOpen: () => false },
@@ -4988,10 +5035,7 @@ test('ROP1-B73: quitMenuSave still permits save when gas timer has remaining tim
     removeItem: key => data.delete(key),
   };
   const menu = createNativeMenu();
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'commitNativeMenuOpen', 'quitMenuSave', 'processNativeQuitSaveRender',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', session, request: 1, Date: { now: () => wall },
     gameTouchClock: () => wall, gate: { isCurrent: token => token === c.request },
     nativeMenu: menu, minimapController: { isOpen: () => false },

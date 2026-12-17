@@ -25,7 +25,7 @@ import {
   STRICT_ORIGINAL_ROP6_POLICY,
 } from '../../../src/packs/rop6/core/patches/policy.js';
 import { createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6Minigame, ROP6_LOCKPICK_SET23 } from '../../../src/packs/rop6/core/minigames/minigame.js';
 import { createRoP6QteModel } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { createRoP6ConsoleHooks, createRoP6Net } from '../../../src/packs/rop6/core/net.js';

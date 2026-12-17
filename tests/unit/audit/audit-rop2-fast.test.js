@@ -34,7 +34,7 @@ const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 await __suiteDescribe("rop-audit-fast-rop2-collection-save", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack2 ELF unavailable' };
-const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8'), extract = () => extractEndSaveHost(app());
+const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'), extract = () => extractEndSaveHost(app());
 const host = (extracted = extract()) => createEndSaveHost(extracted, { core, registry, saves, gameover });
 const state = overrides => ({ clearCount: 0, keywordBytes: [], profileSwitchBytes: [], listUpCharBytes: [], playTimeMs: 0, rankTimeMs: 0, ...overrides });
 
@@ -109,7 +109,7 @@ test('Native reference refuses malformed banks/records instead of coercing them 
 
 test('App extraction selects actual seven methods and refuses missing/duplicate owners', () => {
   const e = extract(); assert.deepEqual(Object.keys(e.hashes_lf), END_SAVE_HOST_NAMES);
-  assert.match(e.source, /projectRoP2RunRecord\(rop2.session\)/);
+  assert.match(e.source, /projectRoP2RunRecord\(c\.rop2\.session\)/);
   for (const name of END_SAVE_HOST_NAMES) assert.throws(() => extractEndSaveHost(app().replace(`${name}(`, `unreviewed_${name}(`)));
   assert.throws(() => extractEndSaveHost(`${app()}\nconst other = { saveRunRecord() {} };`), /unique/);
 });
@@ -145,8 +145,9 @@ test('Real op15 and gameover adapter invoke the extracted collection-save method
 });
 
 test('Mutating the real app seam to profile-only is detected by run-record comparison', () => {
-  const e = extract(), mutated = { ...e, source: e.source.replace('flushCollectionSave()', 'saveProfile()') };
-  assert.notEqual(e.source, mutated.source);
+  const e = extract();
+  const mutated = { ...e, overrideSeams: (seams, { c }) => ({ ...seams,
+    gameoverFlushEndings() { c.state.session.host.saves.saveProfile(seams.saveProfileState()); return false; } }) };
   const h = host(mutated); assert.equal(h.saves.saveRun(), true); const old = h.readAt();
   h.session.game.keywordBytes = [128]; h.beginGameover(3);
   const expected = nativeEndSaveRecord(old, h.session.game, h.session.exportProfile().endings); h.persistGameover();
@@ -438,11 +439,11 @@ test('Family oracle rejects unsupported domains rather than certifying arbitrary
 });
 
 test('Family host extraction includes real pump and painter and fails on missing/duplicate functions', () => {
-  const names = ['rop2MiniStep', 'rop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap', 'handleRoP2SoftkeyTap',
+  const names = ['rop2MiniStep', 'runRop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap', 'handleRoP2SoftkeyTap',
     'routeRoP2LogicalTap', 'clampTouchToFrame', 'isPrimaryPointerButton',
-    'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive', 'rop2FrameOwnerOnce', 'rop2Pump', 'rop2PaintFrame', 'paintRoP2MiniFrame'];
+    'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive', 'handleRop2Keydown', 'rop2FrameOwnerOnce', 'rop2Pump', 'rop2PaintFrame', 'paintRop2MiniFrame'];
   const source = names.map((n) => `function ${n}(){}`).join('\n') + '\ndocument.addEventListener("keydown",e=>rop2MiniKeyForEvent(e));';
-  assert.equal(Object.keys(extractFamilyHost(source).hashes).length, 16);
+  assert.equal(Object.keys(extractFamilyHost(source).hashes).length, 17);
   for (const dependency of ['hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive']) {
     assert.throws(() => extractFamilyHost(source.replace(`function ${dependency}`, 'function absent')), /Missing/);
   }
@@ -576,15 +577,14 @@ test('Native key latch and independent digit handler consume only first key befo
 });
 
 test('Input extraction includes actual listener and busy wrapper, rejecting ambiguity', () => {
-  const source = ['rop2MiniStep', 'rop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap', 'handleRoP2SoftkeyTap',
+  const source = ['rop2MiniStep', 'runRop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap', 'handleRoP2SoftkeyTap',
     'routeRoP2LogicalTap', 'clampTouchToFrame', 'isPrimaryPointerButton',
-    'hostKeyDeliveryAllowed', 'eventLogicalPoint'].map((name) => `function ${name}(){}`).join('\n')
-    + '\nconst rop2InputLive = () => true;'
+    'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive', 'handleRop2Keydown'].map((name) => `function ${name}(){}`).join('\n')
     + '\ndocument.addEventListener("keydown", (e) => rop2MiniKeyForEvent(e));';
   const extracted = extractInputHost(source);
-  assert.equal(Object.keys(extracted.hashes).length, 12);
+  assert.equal(Object.keys(extracted.hashes).length, 13);
   for (const helper of ['hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive']) assert.ok(extracted.hashes[helper]);
-  assert.match(extracted.source, /const actualKeydown/);
+  assert.match(extracted.source, /handleRop2Keydown/);
   assert.throws(() => extractInputHost(source.replace('function runRoP2SoftkeyTap', 'function other')), /Missing/);
   assert.throws(() => extractInputHost(source + '\nfunction extra(){function rop2MiniStep(){}}'), /Duplicate/);
   assert.throws(() => extractInputHost(source + '\ndocument.addEventListener("keydown", (e) => rop2MiniKeyForEvent(e));'), /found 2/);
@@ -637,7 +637,7 @@ test('Input CLI rejects unknown flags and never overwrites earlier evidence', fi
 await __suiteDescribe("rop-audit-fast-rop2-inventory-save", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack2 ELF unavailable' }, sha = b => createHash('sha256').update(b).digest('hex');
-const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8'), extracted = () => extractItemHost(app());
+const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'), extracted = () => extractItemHost(app());
 const host = e => createItemHost(e ?? extracted(), { core, registry, saves, gameover });
 function sceneRecord(id) {
   const scene = JSON.parse(readFileSync(resolve(ROOT, 'public/assets2/maps.json'), 'utf8')).scenes.find(s => s.id === id);
@@ -701,9 +701,9 @@ test('Scene reader binds original chunk bytes, offsets and hash before trusting 
 
 test('Release host extracts actual app resolve/finish methods, not replacement game behavior', () => {
   const e = extracted(); assert.equal(Object.keys(e.hashes_lf).length, 4);
-  assert.match(e.source, /rop2VmFn\('resolveGameOver'\)/);
+  assert.match(e.source, /rop2VmFnOf\(c,\s*'resolveGameOver'\)/);
   assert.throws(() => extractItemHost(app().replace('gameoverResolve()', 'missingGameoverResolve()')));
-  assert.throws(() => extractItemHost(`${app()}\nconst duplicate = { saveRunRecord() {} };`));
+  assert.throws(() => extractItemHost(`${app()}\nconst duplicate = { saveRunRecord() {} };`), /unique/);
 });
 
 test('Unchanged saved/live bag is a matching collection-save control, not a forced discrepancy', () => {
@@ -724,8 +724,9 @@ test('Gameover confirmation calls actual VM resolve and captures post-resolve st
 });
 
 test('A broken resolve seam cannot masquerade as a successful gameover release', () => {
-  const e = extracted(); e.source = e.source.replace("return rop2VmFn('resolveGameOver').call(rop2.session);", "throw new Error('mutated resolve');");
-  const h = host(e); assert.equal(h.saves.saveRun(), true); h.begin({ opcode: 15, offset: 0, operands: [0] }); h.persist();
+  const e = extracted(), mutated = { ...e, overrideSeams: (seams) => ({ ...seams,
+    gameoverResolve() { throw new Error('mutated resolve'); } }) };
+  const h = host(mutated); assert.equal(h.saves.saveRun(), true); h.begin({ opcode: 15, offset: 0, operands: [0] }); h.persist();
   assert.throws(() => h.finish(), /mutated resolve/);
 });
 
@@ -879,8 +880,11 @@ test('Primitive CLI never overwrites earlier evidence', fixture, () => {
 await __suiteDescribe("rop-audit-fast-rop2-profile-save", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack2 ELF unavailable' };
-const app = () => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-const host = (source = app()) => createProfileHost(extractProfileHost(source), { core, registry, saves, gameover, options, cadence });
+const hostSource = name => readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', `${name}.js`), 'utf8');
+const app = () => ({ saveFlowsSrc: hostSource('save-flows'), optionsSrc: hostSource('options'),
+  sessionSrc: hostSource('session'), sessionBridgeSrc: hostSource('session-bridge') });
+const host = (source = app(), extra = {}) => createProfileHost({ ...extractProfileHost(source), ...extra },
+  { core, registry, saves, gameover, options, cadence });
 
 test('Profile proof binds boot mode, raw memcpy, file-default write, both different dead-mode seeds and GOT targets', fixture, () => {
   const p = readProfileContract(readFileSync(ELF)); assert.equal(p.reviewed.length, 16);
@@ -930,9 +934,9 @@ test('Original transition reference distinguishes toggle, modular cycling, risin
 
 test('AST extraction includes the actual boot try/catch and both option-dispatch functions', () => {
   const e = extractProfileHost(app()); assert.equal(Object.keys(e.hashes_lf).length, 4);
-  assert.match(e.boot, /savedProfile\.via !== 'default'/); assert.match(e.functions, /rop2Host\.audio\.handle/);
-  assert.throws(() => extractProfileHost(app().replace('const savedProfile = rop2Host.saves.loadProfile()', 'const missingProfile = rop2Host.saves.loadProfile()')));
-  assert.throws(() => extractProfileHost(`${app()}\nfunction persistRoP2Profile() {}`));
+  assert.match(e.boot, /savedProfile\.via !== 'default'/); assert.match(e.functions, /host\.audio\.setBgmEnabled|host\.audio\.handle/);
+  assert.throws(() => extractProfileHost({ ...app(), sessionSrc: app().sessionSrc.replace('const savedProfile = host.saves.loadProfile()', 'const missingProfile = host.saves.loadProfile()') }));
+  assert.throws(() => extractProfileHost({ ...app(), saveFlowsSrc: `${app().saveFlowsSrc}\nfunction persistRoP2Profile() {}` }));
 });
 
 test('Actual app persist round-trip uses the real session/adapter, not a replacement save seam', () => {
@@ -957,7 +961,7 @@ test('Missing storage boot checks actual live defaults, not the adapter default 
 });
 
 test('Deliberately broken boot import is caught by the actual app error boundary and is not a passing install', () => {
-  const h = host(app().replace('rop2.session.importRoP2Profile(savedProfile)', '(() => { throw new Error("mutated import"); })()'));
+  const h = host(app(), { overrideImport: () => { throw new Error('mutated import'); } });
   h.seed({ options: BOOT_OPTIONS, endings: [1, 0, 0, 0] }); const out = h.boot();
   assert.match(out.error, /mutated import/); assert.equal(out.applied, null); assert.deepEqual(out.endings, [0, 0, 0, 0]);
 });
@@ -1238,9 +1242,9 @@ test('Timing seeds go through the native calloc(0x64) bytes the port executes, n
 });
 
 test('Timing extraction includes actual paint and clock seams and fails on duplicates', () => {
-  const source = 'function outer(){ function rop2MiniStep(){} function rop2GameSlice(){} function paintRoP2MiniFrame(){} }';
+  const source = 'function outer(){ function rop2MiniStep(){} function runRop2GameSlice(){} function paintRop2MiniFrame(){} }';
   assert.equal(Object.keys(extractTimingHost(source).hashes).length, 3);
-  assert.throws(() => extractTimingHost(source.replace('paintRoP2MiniFrame', 'other')), /Missing host seam/);
+  assert.throws(() => extractTimingHost(source.replace('paintRop2MiniFrame', 'other')), /Missing host seam/);
   assert.throws(() => extractTimingHost(source + 'function rop2MiniStep(){}'), /Duplicate/);
 });
 
@@ -1354,7 +1358,7 @@ test('balance model state graph closes and stays clear of signed-byte overflow',
 });
 
 test('host extraction supports nested declarations but refuses missing or duplicate names', () => {
-  const source = 'function outer(){function rop2MiniStep(){} function rop2GameSlice(){}}';
+  const source = 'function outer(){function rop2MiniStep(){} function runRop2GameSlice(){}}';
   assert.equal(Object.keys(extractMiniHost(source).hashes).length, 2);
   assert.throws(() => extractMiniHost(source.replace('rop2MiniStep', 'renamed')), /Missing host seam/);
   assert.throws(() => extractMiniHost(source + 'function rop2MiniStep(){}'), /Duplicate host function/);

@@ -242,7 +242,10 @@ export function qteOf(ds) {
 
 /** [TXF] The page's own record of the last timing-QTE touch-down (rop6TqPress, written at pointerdown by TQ's
  *  rop6TqDown): `${n}:tk${tick}:ph${phase}:pos${pos}:inw${0|1}:frm${frames}:${verdicts JSON}`. `verdict` = the first
- *  QTE verdict the down produced (1 win, 2 lose; null when the press was not judged). */
+ *  QTE verdict the down produced (1 win, 2 lose; null when the press was not judged). [PG6-30] the down only
+ *  ENTERS the 30-frame ResultCommon hold, so the synchronous record carries `verdicts: []` (verdict null) and
+ *  the verdict fires ~30 ticks later (`verdict:qte:<block>` in rop6Cross) — winQte waits that out and fills
+ *  `verdict` in from the judged landing (inw) plus the fresh cross fire. */
 export function parseTqPress(raw) {
   const m = /^(\d+):tk(\d+):ph(-?\d+):pos(-?\d+):inw([01]):frm(\d+):(.*)$/.exec(String(raw || ''));
   if (!m) return null;
@@ -1174,7 +1177,10 @@ export function createToucher(page, opts = {}) {
 
   /** [TXF] THE TIMING QTE IS JUDGED AT THE TOUCH-DOWN (TQ1: QTEElementTiming::__ResultCheck @0x1fbc9c reads
    *  cflInputSingleTouchParser::BeenTouchDown @0x27b844 = vtbl+0x5c of cflInput[+0x80]; the page feeds the press at
-   *  pointerdown, rop6TqDown, and spends the lift). So the finger goes DOWN at the chosen moment and lifts at once (a
+   *  pointerdown, rop6TqDown, and spends the lift). [PG6-30] frames 1..9 are the 9-cut appear phase, which
+   *  ignores input before phase 1 — the poll ignores frames < 10 (the `frm >= 10` guard, as in rop6-tq-cases),
+   *  and the down then enters the 30-frame ResultCommon hold (its verdict lands ~30 ticks later; winQte waits
+   *  for it). So the finger goes DOWN at the chosen moment and lifts at once (a
    *  tap). The moment is read off the DRAWN widget (`rop6TqTiming`: window x/w, marker x/dir/step, inw), polled in the
    *  page on every animation frame; the poll keeps its state in its own closure (nothing is written into the page):
    *   'win'  = a fresh window-ENTRY edge (inw 0 -> 1 seen by this poll; a poll that starts inside waits for the next
@@ -1191,8 +1197,8 @@ export function createToucher(page, opts = {}) {
       const frame = () => {
         const raw = String((c && c.dataset.rop6TqTiming) || '');
         const live = String((c && c.dataset.rop6Verdict) || '') === 'qte:timing:0';
-        const m = /^x0:(-?\d+):bar:(-?\d+):win:(-?\d+),(\d+):mk:(-?\d+):dir:(-?1):step:(\d+):inw:([01]):/.exec(raw);
-        if (live && m) {
+        const m = /^x0:(-?\d+):bar:(-?\d+):win:(-?\d+),(\d+):mk:(-?\d+):dir:(-?1):step:(\d+):inw:([01]):art:(\d+):stand:(\d+):draws:(\d+):frm:(\d+)$/.exec(raw);
+        if (live && m && +m[12] >= 10) { // PG6-30: 9-cut appear phase (frames 1..9) ignores input before phase 1
           const winX = +m[3]; const winW = +m[4]; const mk = +m[5]; const dir = +m[6]; const step = +m[7]; const inw = m[8] === '1';
           if (w === 'win') {
             if (!inw) sawOutside = true;
@@ -1212,10 +1218,14 @@ export function createToucher(page, opts = {}) {
     }), { w: want, passes: o.passes ?? 3, timeoutMs: o.timeoutMs ?? 30000 }).catch((e) => ({ ok: false, why: `navigation: ${String(e && e.message ? e.message : e).slice(0, 80)}`, raw: '' }));
   }
   /** [TXF] One timing tap: the finger goes down at the timingMoment and lifts at once; returns the page's OWN judged
-   *  record of that down (rop6TqPress, written by rop6TqDown: the model state the down met + its verdict). The point
+   *  record of that down (rop6TqPress, written by rop6TqDown: the model state the down met + its verdict). [PG6-30]
+   *  the synchronous record's verdict is null (the down enters the 30f ResultCommon hold; winQte waits for the
+   *  `verdict:qte:` fire and fills it in — `cross0` here is the baseline that fire is told from). The point
    *  is position-free (the judge passes NULL,NULL @0x1fbca4): (640,560), clear of the HUD twins and the talk cells. */
   async function timingTap(want) {
-    const n0 = (parseTqPress((await dsOf()).rop6TqPress) || { n: 0 }).n;
+    const ds0 = await dsOf();
+    const n0 = (parseTqPress(ds0.rop6TqPress) || { n: 0 }).n;
+    const cross0 = crossOf(ds0).length; // [PG6-30] baseline for the verdict:qte: fire that ends the 30f hold
     const pt = await clientPoint(640, 560);
     if (pt.top !== 'game') throw new Divergence('tap lands on the canvas', 'game', pt.top, { dx: 640, dy: 560 });
     if (mode === 'mouse') await page.mouse.move(pt.x, pt.y); // pre-positioned: only the down+up wait for the moment
@@ -1237,7 +1247,7 @@ export function createToucher(page, opts = {}) {
     // (the model frame the page recorded at pointerdown): 0 = the down met the very tick the entry edge was drawn on
     const frmAt = /:frm:(\d+)$/.exec(String(mo.raw || ''));
     const afterTicks = frmAt ? press.frames - Number(frmAt[1]) : null;
-    return { want, moment: mo.raw, entries: mo.entries, twoTick: mo.twoTick, press, afterTicks };
+    return { want, moment: mo.raw, entries: mo.entries, twoTick: mo.twoTick, press, afterTicks, cross0 };
   }
   /** [p6-INT5] H-QX-TXF item 2 (exact handoff text, QX1 §10): the release hold is a STILL
    *  finger inside the published circle, lifted once the element leaves CURRENT. Since QX the page
@@ -1458,7 +1468,11 @@ export function createToucher(page, opts = {}) {
    *  the port's stale held point pre-filled a release QTE, TX1 F6) = {prefill %, finger: whether ANY executor finger touched
    *  it}; such a QTE is a port artefact, not a gesture win. `timing` = the page's own judged record of the timing down. A
    *  timing down whose verdict contradicts the wanted outcome stops by name (`timing-latency-miss` when the down met the
-   *  marker outside the window): never a silent loss carried into the next step. */
+   *  marker outside the window): never a silent loss carried into the next step. [PG6-30] the timing down's own
+   *  verdict lands ~30 ticks after the down (the ResultCommon hold): the synchronous press is validated as
+   *  phase 1 + the wanted window state, then this waits for the fresh `verdict:qte:` cross fire (or the settled
+   *  play/verdict state) and fills the press verdict in — for the partial drain caller and the desktop mouse
+   *  path alike (the mouse down writes the same rop6TqPress record). */
   async function winQte(o = {}) {
     const seen = [];
     let f6 = null;
@@ -1523,10 +1537,56 @@ export function createToucher(page, opts = {}) {
         timing = g.timing;
         const p = g.timing.press;
         const wantV = o.lose === true ? 2 : 1;
-        if (p && p.verdict !== wantV) {
-          throw new Divergence(`the timing down ${o.lose === true ? 'misses' : 'meets'} the window (judged at the touch-down, TQ)`, `verdict ${wantV}`,
-            `verdict ${p.verdict} (down met inw${p.inw ? 1 : 0}, pos ${p.pos}, tick ${p.tick})`,
-            { gap: p.verdict == null ? 'timing-unjudged' : p.inw === (wantV === 1) ? 'timing-judge' : 'timing-latency-miss', press: p, moment: g.timing.moment, entries: g.timing.entries, twoTick: g.timing.twoTick, afterTicks: g.timing.afterTicks });
+        if (p) {
+          // [PG6-30] the synchronous press contract: phase 1 (past the 9-cut appear) and the window state at
+          // the down. The verdict itself lands ~30 ticks later (the ResultCommon hold), leaving the sync
+          // record's verdict null with verdicts [] — wait that out below instead of failing as unjudged.
+          if (p.phase !== 1) {
+            throw new Divergence('the timing down meets active phase 1 (past the 9-cut appear, TQ)', 'phase 1',
+              `phase ${p.phase} (down met inw${p.inw ? 1 : 0}, pos ${p.pos}, tick ${p.tick})`,
+              { gap: 'timing-appear-phase', press: p, moment: g.timing.moment, entries: g.timing.entries, twoTick: g.timing.twoTick, afterTicks: g.timing.afterTicks });
+          }
+          if (p.verdict == null) {
+            const cross0 = Number.isInteger(g.timing.cross0) ? g.timing.cross0 : crossOf(await dsOf()).length;
+            let res;
+            try {
+              res = await poll(async () => {
+                const d = await dsOf();
+                const fresh = crossOf(d).slice(cross0).find((e) => /^verdict:qte:/.test(e)) || null;
+                const q2 = qteOf(d);
+                const settled = !waitsOf(d).includes('qte') || (q2 && q2.verdict !== 0);
+                return fresh || settled
+                  ? { ok: true, value: { fire: fresh, tick: Number(d.rop6TqTick) || null } }
+                  : { ok: false, detail: `verdict=${d.rop6Verdict || '-'} waits=${d.rop6Waits || '-'} cross=${String(d.rop6Cross || '').split('>').slice(-3).join('>')}` };
+              }, 60000, 'the timing verdict lands after the 30f ResultCommon hold');
+            } catch (e) {
+              if (e instanceof Divergence) {
+                throw new Divergence('the timing down is judged after the 30f ResultCommon hold (PG6-30)', `verdict ${wantV}`,
+                  `verdict null unresolved (down met inw${p.inw ? 1 : 0}, pos ${p.pos}, tick ${p.tick})`,
+                  { gap: 'timing-unjudged', press: p, moment: g.timing.moment, entries: g.timing.entries, twoTick: g.timing.twoTick, afterTicks: g.timing.afterTicks });
+              }
+              throw e;
+            }
+            // the down's window state is the judged outcome (phase 1: inw -> win, else lose); a fresh cross
+            // fire also carries its scp (fired % 1000, the tq shape).
+            p.verdict = p.inw ? 1 : 2;
+            if (res.fire) {
+              const fired = Number(String(res.fire).split(':')[2]);
+              if (Number.isFinite(fired)) p.scp = fired % 1000;
+            }
+            timing.verdictFire = res.fire;
+            timing.verdictTick = res.tick;
+          }
+          if (p.inw !== (wantV === 1)) {
+            throw new Divergence(`the timing down ${o.lose === true ? 'misses' : 'meets'} the window (judged at the touch-down, TQ)`, `verdict ${wantV}`,
+              `verdict ${p.verdict} (down met inw${p.inw ? 1 : 0}, pos ${p.pos}, tick ${p.tick})`,
+              { gap: 'timing-latency-miss', press: p, moment: g.timing.moment, entries: g.timing.entries, twoTick: g.timing.twoTick, afterTicks: g.timing.afterTicks });
+          }
+          if (p.verdict !== wantV) {
+            throw new Divergence(`the timing down ${o.lose === true ? 'misses' : 'meets'} the window (judged at the touch-down, TQ)`, `verdict ${wantV}`,
+              `verdict ${p.verdict} (down met inw${p.inw ? 1 : 0}, pos ${p.pos}, tick ${p.tick})`,
+              { gap: 'timing-judge', press: p, moment: g.timing.moment, entries: g.timing.entries, twoTick: g.timing.twoTick, afterTicks: g.timing.afterTicks });
+          }
         }
       }
     }
@@ -2655,6 +2715,20 @@ export function createToucher(page, opts = {}) {
       throw e;
     }
   }
+  /** PG6-31 Form-36 tutorial overlay pauses Talent clocks until dismissed by tap: whenever the page
+   *  publishes a tutorial (`rop6Tutorial`, e.g. `talent:15` over the state-6 talk), tap the design
+   *  centre through the real gesture path (touch or mouse, by mode) and wait until it clears — the
+   *  shape of rop6-ing-cases' dismissTutorialIfShown. Every Talent poll below calls it first, so a
+   *  tutorial pause never stalls a select-open / fire / settle wait. Returns true when it dismissed. */
+  async function dismissTutorialIfShown(ds) {
+    if (String(ds.rop6Tutorial || '') === '') return false;
+    await tap(640, 384, { settle: 50 });
+    await poll(async () => {
+      const d = await dsOf();
+      return String(d.rop6Tutorial || '') === '' ? { ok: true, value: d } : { ok: false, detail: `tutorial=${d.rop6Tutorial}` };
+    }, 10000, 'Form 36 tutorial dismisses');
+    return true;
+  }
   /** [FGR] v1.1 `talent` (TL production form 23): TRUE(0)/LIE(1) = one real tap on the live pair's
    *  panel (`rop6TalentHits` TRUE/LIE cells; the page routes the release to play.talentPress and publishes
    *  `rop6TalentTap=true|lie:pressed`); answer 2 = the countdown X leg (no press: the question resolves itself).
@@ -2673,7 +2747,8 @@ export function createToucher(page, opts = {}) {
     // ~700 ticks (~23 s at full rate) between the map-8 belt's Q2 and Q3; a loaded box ticks slower. The
     // poll resolves the moment the select opens, so a big budget costs nothing when the device is fast.
     const live = await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const t = talentOf(d);
       const cells = t ? t.hits : [];
       const open = t && t.sel && t.sel.ph === 'open' && cells.some((h) => h.name === 'TRUE') && cells.some((h) => h.name === 'LIE');
@@ -2687,7 +2762,8 @@ export function createToucher(page, opts = {}) {
     const leg = answer === 0 ? 'true' : 'lie';
     if (rec !== `${leg}:pressed`) throw new Divergence('the talent press lands on its panel', `${leg}:pressed`, rec, { answer });
     const fresh = await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const p = crossOf(d);
       const f = p.length > len0 ? p.slice(len0) : [];
       const fired = f.some((e) => e.startsWith('verdict:talent:')) || String(d.rop6Block) !== block0;
@@ -2704,7 +2780,8 @@ export function createToucher(page, opts = {}) {
     if (want === null) return;
     let stable = 0;
     await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const w = asSet(waitsOf(d).join(','));
       const q = asSet(want);
       const match = w === q && (w !== '' || !popupOf(d));
@@ -2717,7 +2794,8 @@ export function createToucher(page, opts = {}) {
   async function talentCountdown(expect) {
     const len0 = crossOf(await dsOf()).length;
     const fresh = await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const p = crossOf(d);
       const f = p.length > len0 ? p.slice(len0) : [];
       return f.length ? { ok: true, value: f } : { ok: false, detail: `waits=${d.rop6Waits} block=${d.rop6Block}` };
@@ -2738,7 +2816,8 @@ export function createToucher(page, opts = {}) {
     const len0 = crossOf(await dsOf()).length;
     const block0 = String((await dsOf()).rop6Block);
     await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const t = talentOf(d);
       const stop = t && t.talk ? t.talk.stop : null;
       return stop === 'armed' ? { ok: true, value: d } : { ok: false, detail: `waits=${d.rop6Waits} block=${d.rop6Block} stop=${stop}` };
@@ -2749,7 +2828,8 @@ export function createToucher(page, opts = {}) {
     const rec = String((await dsOf()).rop6TalentTap || '');
     if (rec !== 'swipe:stopped') throw new Divergence('the swipe stops the talk', 'swipe:stopped', rec, { dx, dy });
     const fresh = await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const p = crossOf(d);
       const f = p.length > len0 ? p.slice(len0) : [];
       const fired = f.some((e) => e.startsWith('verdict:talent:')) || String(d.rop6Block) !== block0;
@@ -2762,7 +2842,8 @@ export function createToucher(page, opts = {}) {
    *  runs). Polls until the window closes; an act meanwhile is a divergence (someone swiped). */
   async function stepTalentSkip(step) {
     await poll(async () => {
-      const d = await dsOf();
+      let d = await dsOf();
+      if (await dismissTutorialIfShown(d)) d = await dsOf();
       const t = talentOf(d);
       const stop = t && t.talk ? t.talk.stop : null;
       if (stop === 'act') throw new Divergence('the stop window passes unswiped', 'no STOP act', 'act');
@@ -2921,7 +3002,7 @@ export function createToucher(page, opts = {}) {
   /** [TXF] The compact form of a timing tap for the step log: where the finger went down and what the page judged. */
   function timingSummary(t) {
     const p = t.press || {};
-    return { want: t.want, entries: t.entries, twoTick: t.twoTick, inw: p.inw, verdict: p.verdict, scp: p.scp, tick: p.tick, pos: p.pos, afterTicks: t.afterTicks, moment: String(t.moment || '').split(':art:')[0] };
+    return { want: t.want, entries: t.entries, twoTick: t.twoTick, inw: p.inw, verdict: p.verdict, scp: p.scp, tick: p.tick, pos: p.pos, afterTicks: t.afterTicks, ...(t.verdictFire ? { verdictFire: t.verdictFire, verdictTick: t.verdictTick } : {}), moment: String(t.moment || '').split(':art:')[0] };
   }
   async function stepMinigame(step) {
     await awaitConsumerWait('minigame');

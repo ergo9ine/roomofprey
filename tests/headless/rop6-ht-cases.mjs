@@ -519,10 +519,10 @@ const rop6HtTalkLabelOnly = {
   timeoutMs: rop6HtTalkMap22.timeoutMs,
   run: async (ctx) => {
     let removed = false;
-    await ctx.page.route('**/src/packs/rop6/index.js', async (route) => {
+    await ctx.page.route('**/src/packs/rop6/host/ingame-menus.js', async (route) => {
       const response = await route.fetch();
       let body = await response.text();
-      const statement = 'const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: rop6TkRun });';
+      const statement = 'const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: c.tkRun });';
       assert.equal(body.split(statement).length, 2, 'canary removes exactly one HUD paint statement');
       body = body.replace(statement, 'const hudRes = { drawn: 0, total: 1 }; /* HUD sprite art canary */');
       removed = true;

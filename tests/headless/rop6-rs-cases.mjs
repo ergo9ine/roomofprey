@@ -32,7 +32,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rop6FieldRecord } from '../../src/packs/rop6/core/boot.js';
+import { rop6FieldRecord } from '../../src/packs/rop6/host/boot.js';
 import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js'; // [P6-C09] the v1 projection of the default episode's D file
 import { createRoP6SlmResolver } from '../../src/packs/rop6/render/field.js';
 
@@ -331,7 +331,9 @@ export const cases = [
         const h = parseHits(v.ds.rop6FieldHits || '').find((x) => x.name === 'uid3' && x.w > 0);
         return h ? { ok: true, value: { v, h } } : { ok: false, detail: 'hits=' + (v.ds.rop6FieldHits || '-') + ' fire=' + (v.ds.rop6Fire || '-') };
       }, 15000, 'uid3’s live rect is published');
-      assert.equal(String(f.v.ds.rop6Fire || '').indexOf('tap:field:'), -1, `the refresh tap fired nothing (${f.v.ds.rop6Fire || '-'})`);
+      // [P6-UI-11] the refresh tap on empty sky is the clean miss `tap:field:rop6-field-tap-miss` —
+      // still "fired nothing": assert no NUMERIC field block fired (`tap:field:<digits>`), not the prefix.
+      assert.ok(!/^tap:field:\d+/.test(String(f.v.ds.rop6Fire || '')), `the refresh tap fired no field block (${f.v.ds.rop6Fire || '-'})`);
       const cam = /^(-?\d+),(-?\d+)$/.exec(String(f.v.ds.rop6FieldCam || '0,0'));
       const cx = cam ? +cam[1] : 0, cy = cam ? +cam[2] : 0;
       await tapDesign(page, f.h.x + (f.h.w >> 1) - cx, f.h.y + (f.h.h >> 1) - cy, 'touch', 500);

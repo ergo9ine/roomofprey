@@ -5,6 +5,11 @@
  * arrive as explicit arguments.
  */
 
+/**
+ * @param {number} value
+ * @param {string} label
+ * @returns {void}
+ */
 function assertNonNegInt(value, label) {
   if (!Number.isInteger(value) || value < 0) {
     throw new RangeError(`${label} must be a non-negative integer`);
@@ -47,9 +52,9 @@ export function computeFitBox(viewportW, viewportH, logicalW, logicalH, options 
   if (!Number.isFinite(lw) || !Number.isFinite(lh) || lw <= 0 || lh <= 0) return null;
   const aspect = lw / lh;
   if (options.inspect === true) {
-    const padding = Number.isFinite(options.padding) ? options.padding : 24;
-    const maxWidth = Number.isFinite(options.maxWidth) ? options.maxWidth : 360;
-    const widthRatio = Number.isFinite(options.widthRatio) ? options.widthRatio : 0.92;
+    const padding = Number.isFinite(options.padding) ? Number(options.padding) : 24;
+    const maxWidth = Number.isFinite(options.maxWidth) ? Number(options.maxWidth) : 360;
+    const widthRatio = Number.isFinite(options.widthRatio) ? Number(options.widthRatio) : 0.92;
     const usableH = Math.max(0, vh - padding);
     const width = Math.min(vw * widthRatio, usableH * aspect, maxWidth);
     if (!(width > 0)) return null;
@@ -111,11 +116,18 @@ export function clientToLogical(clientX, clientY, rect, logicalW, logicalH) {
   return { x, y };
 }
 
-/** Create a reusable `{ toLogical(clientX, clientY) }` mapper over a rect reader. */
+/**
+ * Create a reusable `{ toLogical(clientX, clientY) }` mapper over a rect reader.
+ * @param {() => any} getRect
+ * @param {number} logicalW
+ * @param {number} logicalH
+ * @returns {{ logicalWidth: number, logicalHeight: number, toLogical: (clientX: number, clientY: number) => { x: number, y: number } | null }}
+ */
 export function createViewportMapper(getRect, logicalW, logicalH) {
   return Object.freeze({
     logicalWidth: logicalW,
     logicalHeight: logicalH,
+    /** @param {number} clientX @param {number} clientY @returns {{ x: number, y: number } | null} */
     toLogical(clientX, clientY) {
       const rect = typeof getRect === 'function' ? getRect() : null;
       return clientToLogical(clientX, clientY, rect, logicalW, logicalH);
@@ -123,7 +135,13 @@ export function createViewportMapper(getRect, logicalW, logicalH) {
   });
 }
 
-/** Clamp a camera axis offset into `[0, max(0, mapSize - viewSize)]`. */
+/**
+ * Clamp a camera axis offset into `[0, max(0, mapSize - viewSize)]`.
+ * @param {number} requested
+ * @param {number} mapSize
+ * @param {number} viewSize
+ * @returns {number}
+ */
 export function clampCamera(requested, mapSize, viewSize) {
   return Math.min(Math.max(requested, 0), Math.max(0, mapSize - viewSize));
 }
@@ -155,10 +173,22 @@ export function computeMapViewport(mapW, mapH, viewRect, camera = {}) {
   return { mapW, mapH, camX, camY, originX, originY, displayedW, displayedH };
 }
 
+/**
+ * @param {number} worldX
+ * @param {number} worldY
+ * @param {MapViewportGeometry} geometry
+ * @returns {{ x: number, y: number }}
+ */
 export function worldToScreen(worldX, worldY, geometry) {
   return { x: worldX + geometry.originX, y: worldY + geometry.originY };
 }
 
+/**
+ * @param {number} screenX
+ * @param {number} screenY
+ * @param {MapViewportGeometry} geometry
+ * @returns {{ x: number, y: number }}
+ */
 export function screenToWorld(screenX, screenY, geometry) {
   return { x: screenX - geometry.originX, y: screenY - geometry.originY };
 }

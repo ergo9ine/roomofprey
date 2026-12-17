@@ -17,8 +17,8 @@
  *  [p6-SFB] rop6-dp-title-raster-null: the title raster canvas refuses a 2d
  *  context (a lost context answers null) — the title still paints direct with
  *  the same rop6Paint and no frame fault. RED on the pre-fix host
- *  (SFB_APP_REF=0c83de65 serves the int3 src/app.js: paintTitle throws, the
- *  title stays black).
+ *  (SFB_APP_REF=<ref> serves the pre-fix pack-6 host entry at that ref:
+ *  paintTitle throws, the title stays black).
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,10 +29,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 /** [p6-SFB] RED/GREEN A/B for the title-raster fallback (off by default):
- *  SFB_APP_REF=<ref> serves src/app.js at that ref through page.route. */
+ *  SFB_APP_REF=<ref> serves the pack-6 host entry (src/packs/rop6/index.js)
+ *  at that ref through page.route. */
 const SFB_APP_REF = process.env.SFB_APP_REF ? String(process.env.SFB_APP_REF) : null;
 const SFB_APP_SRC = SFB_APP_REF
-  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/app.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
+  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/packs/rop6/index.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
   : null;
 async function installSfbBaseline(page) {
   if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
@@ -277,7 +278,7 @@ function collectErrors(page) {
 
 const rop6DpBacking = {
   id: 'rop6-dp-backing-dpr',
-  title: 'P6-DP PH-15: phone backing = CSS x min(dpr,2) (780x468 for 390x234); the title raster is drawn design->backing (a=0.609375) and blitted 1:1; rotation re-mounts 1300x780 and a hub tap still lands',
+  title: 'P6-DP PH-15: phone backing = CSS x min(dpr,2) (780x468 for 390x234); the title raster is drawn design->backing (a=0.609375) and blitted 1:1; rotation under ScreenRate type 1 (fullview=1, [P6-UI-25]) re-mounts the full 844x390 surface / 1688x780@2 backing and a hub tap still lands',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'dp', 'dpr'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -304,13 +305,18 @@ const rop6DpBacking = {
     assert.ok(!drawA.some((s) => /^main:.*:(?!1$)/.test(s) && s !== 'main:780x468:0.609375'), `the main canvas only takes 1:1 blits at the title (${drawA.join(',')})`);
     const h = await toHub(page);
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
+    // [P6-UI-25] toHub chose ScreenRate type 1 (fullview=1): landscape rotation
+    // expands to the FULL 844x390 surface (no 5:3 650x390 letterbox), so the
+    // backing is css x min(dpr,2) = 1688x780@2. The portrait 390x234 5:3
+    // containment asserted above is unchanged.
     await page.setViewportSize({ width: 844, height: 390 });
     const l = await poll(page, async () => {
       const o = await oracle(page);
-      return o.ds.rop6Surface === '650x390' ? { ok: true, value: o } : { ok: false, detail: `surface=${o.ds.rop6Surface} backing=${o.ds.rop6Backing}` };
+      return o.ds.rop6Surface === '844x390' ? { ok: true, value: o } : { ok: false, detail: `surface=${o.ds.rop6Surface} backing=${o.ds.rop6Backing}` };
     }, 20000, 'rotation re-mounts the backing');
-    assert.deepEqual([l.cw, l.ch], [1300, 780], 'landscape backing 1300x780');
-    assert.equal(l.ds.rop6Backing, '1300x780@2');
+    assert.deepEqual([l.cw, l.ch], [1688, 780], 'landscape fullview backing 1688x780 (844x390 @2)');
+    assert.equal(l.ds.rop6Backing, '1688x780@2');
+    assert.equal(l.ds.rop6Surface, '844x390', 'fullview landscape surface is the full viewport (P6-UI-25)');
     const e = await tapUntil(page, 247, 340, (o) => o.ds.rop6State === 'episode', 'episode button after rotation');
     assert.equal(e.ds.rop6Fire, 'tap:hub:episode', 'the hub tap lands after rotation (baseline value)');
     assert.deepEqual(errs, [], 'no page errors');
@@ -508,7 +514,7 @@ const rop6DpTapsFieldHud = {
 
 const rop6DpTapsSprite = {
   id: 'rop6-dp-taps-sprite',
-  title: 'P6-DP taps still land (field SPRITE): staged 4034 -> field-5 frontier; a frontier tap (640,30) refires tap:fire:5000 and streams the sprite sets; the first resolver-validated visible sprite uid3 -> tap:field:5030 (baseline)',
+  title: 'P6-DP taps still land (field SPRITE): staged 4034 -> field-5 frontier; a frontier tap (640,30) on the drained field-5 scene is a clean miss (tap:field:rop6-field-tap-miss, [P6-UI-11] \u2014 no band refire) and streams the sprite sets; the first resolver-validated visible sprite uid3 -> tap:field:5030 (baseline)',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'dp', 'taps', 'field', 'sprite'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -519,7 +525,7 @@ const rop6DpTapsSprite = {
     await enterStaged(page, baseUrl, 4034);
     await drainFrontier(page);
     const s0 = await tapUntil(page, 640, 30, fireChanged, 'the frontier tap answers');
-    assert.equal(s0.ds.rop6Fire, 'tap:fire:5000', 'a clean miss on the drained field-5 scene refires its band (baseline)');
+    assert.equal(s0.ds.rop6Fire, 'tap:field:rop6-field-tap-miss', 'a clean miss on the drained field-5 scene answers tap:field:rop6-field-tap-miss ([P6-UI-11]: no map-first-band refire)');
     await drainFrontier(page);
     // the prefetch the frontier tap started lands asynchronously (the host's sprite map = the view's map)
     const t = await poll(page, async () => {
@@ -727,8 +733,8 @@ const rop6DpTitleCost = {
     await page.addInitScript(PROBE);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
-    const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'core', 'boot.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+    const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'boot.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
     const memoLine = 'framePixels += opaqueOf(im.rgba);';
     const cacheFrom = '      const key = rop6DpTitleKey(list);\n';
     const cacheTo = '      return rop6DpTitleRaster.pr;\n';
@@ -739,15 +745,15 @@ const rop6DpTitleCost = {
     // draw every part into the live canvas under the scene transform, every frame.
     const bootBefore = bootSrc.replace(memoLine, 'framePixels += countOpaque(im.rgba);');
     const appBefore = appSrc.slice(0, i0)
-      + '      rop6DpSetScene(); // [before leg] direct per-frame paint\n'
+      + '      const vBefore = rop6DpSceneView(); ctx2d.setTransform(canvas.width / Math.max(1, vBefore.w), 0, 0, canvas.height / Math.max(1, vBefore.h), 0, 0); // [before leg] direct per-frame paint\n'
       + '      const prBefore = titleHosts.painters.paint(ctx2d, list);\n'
       + '      ctx2d.setTransform(1, 0, 0, 1, 0, 0);\n'
       + '      return prBefore;\n'
       + appSrc.slice(i1 + cacheTo.length);
     const measure = async (variant) => {
       if (variant === 'before') {
-        await page.route('**/src/packs/rop6/core/boot.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: bootBefore }));
-        await page.route('**/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: appBefore }));
+        await page.route('**/src/packs/rop6/host/boot.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: bootBefore }));
+        await page.route('**/src/packs/rop6/host/frame-input.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: appBefore }));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const t = await bootFresh(page, baseUrl);
@@ -757,7 +763,7 @@ const rop6DpTitleCost = {
       const w = await titleWindow(page, cdp, 6000);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const paint = (await oracle(page)).ds.rop6Paint;
-      if (variant === 'before') { await page.unroute('**/src/packs/rop6/core/boot.js'); await page.unroute('**/src/packs/rop6/index.js'); }
+      if (variant === 'before') { await page.unroute('**/src/packs/rop6/host/boot.js'); await page.unroute('**/src/packs/rop6/host/frame-input.js'); }
       return { ...w, paint };
     };
     const base = await measure('before');

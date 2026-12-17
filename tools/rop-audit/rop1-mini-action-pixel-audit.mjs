@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, loadMiniExitModules, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { createRasterMiniEnvironment } from './rop1-ui-cpu-audit.mjs';
 import { cycleMiniPlan } from './rop1-native-cycle-review.mjs';
@@ -416,7 +416,7 @@ export function dispatchMiniPanelKey(host, event, type) {
 async function compareCase(root, plan, native, directory, { allShots = false, inputReceipts = [] } = {}) {
   const invalidSpec = invalidCaseSpec(plan);
   const phaseSpec = wrongAnswerPhaseSpec(plan);
-  const m = await loadMiniExitModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const m = await loadMiniExitModules(root), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const env = createRasterMiniEnvironment(root); let h;
   try {
     h = createMiniExitHost(host, m, env, plan.id, { beforeMount(c) {

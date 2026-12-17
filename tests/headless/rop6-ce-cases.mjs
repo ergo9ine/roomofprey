@@ -201,7 +201,7 @@ const ceMix = (optByte, vol) => Math.trunc((((optByte << 24) >> 24) * vol) / 100
 export const cases = [
   {
     id: 'rop6-ce-option-sample',
-    title: 'Game pack 6 [p6-CE]: the sound row R-tap plays the option sample (PlayUISoundFxForOption @0x13e188 — bus = edited row, NEW opt byte, FX2 one-shot, double mix recomputed off shipped SET_03)',
+    title: 'Game pack 6 [p6-CE]: the sound row R-tap plays the option sample (PlayUISoundFxForOption @0x13e188 — bus = edited row, NEW opt byte, FX2 one-shot, ROP6-B21 patched single-scale live recomputed off shipped SET_03)',
     layer: 'browser-live',
     tags: ['options', 'audio', 'input', 'rop6', 'game6'],
     run: async (ctx) => {
@@ -268,9 +268,11 @@ export const cases = [
       assert.equal(sp.slot, 2, 'the sample plays DIRECT on the FX2 media cell (eng+0x4c @0x13e1d6)');
       assert.equal(sp.loop, false, 'one-shot (loop operand 1, not a loop)');
       assert.equal(sp.loopOperand, 1, 'loop operand 1 @0x13e1d6');
-      // The double mix, recomputed IN THE CASE: mix1 = mix(rowOpt-NEW,
-      // recVol) @0x13e1b4, live = mix(FXopt, mix1) @0x13e1e0-0x13e1f4, with
-      // the NEW bytes off the live snapshot and recVol off shipped SET_03.
+      // The mix, recomputed IN THE CASE: mix1 = mix(rowOpt-NEW, recVol)
+      // @0x13e1b4. Under default patched mode (ROP6-B21
+      // audio.playOptionSampleSingleScale) live = mix1 (single scale: 60),
+      // NOT the strict-original double mix mix(FXopt, mix1) @0x13e1e0-0x13e1f4
+      // (36). NEW bytes off the live snapshot, recVol off shipped SET_03.
       const after = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Options.screen().snapshot());
       const v0 = before.sound[0].value;
       const v1 = after.sound[0].value;
@@ -282,12 +284,13 @@ export const cases = [
         return new DataView(s3.rows.buffer, s3.rows.byteOffset, s3.rows.byteLength).getInt16(60 * 12 + 10, true);
       });
       const mix1 = ceMix(newBgm, recVol);
-      const live = ceMix(fxOpt, mix1);
+      const nativeLive = ceMix(fxOpt, mix1);
+      const live = mix1; // ROP6-B21 patched single-scale (audio.playOptionSampleSingleScale)
       ctx.record({
-        case: 'rop6-ce-option-sample', sample: sp.file, bus: sp.bus, newBgm, fxOpt, recVol, mix1, live,
+        case: 'rop6-ce-option-sample', sample: sp.file, bus: sp.bus, newBgm, fxOpt, recVol, mix1, live, nativeLive,
       });
       assert.equal(sp.mix1, mix1, `mix1 = mix(NEW bgm ${newBgm}, recVol ${recVol}) = ${mix1} (@0x13e1b4)`);
-      assert.equal(sp.volume, live, `live = mix(FXopt ${fxOpt}, mix1 ${mix1}) = ${live} (@0x13e1e0-0x13e1f4)`);
+      assert.equal(sp.volume, live, `patched live = mix1 (single-scale ${live}), not the strict-original double mix(FXopt ${fxOpt}, mix1 ${mix1}) = ${nativeLive} (@0x13e1e0-0x13e1f4)`);
       return { sample: sp.file, bus: sp.bus, mix1: sp.mix1, volume: sp.volume };
     },
   },

@@ -256,7 +256,32 @@ html[data-pack="5"][data-inspect="1"] .frame-wrap {
 }
 
 html[data-pack="5"] canvas#game {
+  /* Pack 5 renders crisp TrueType glyphs, not nearest-neighbour LCD art. */
+  image-rendering: auto;
   aspect-ratio: 960 / 640;
+}
+
+html[data-pack="5"]:not([data-inspect="1"]) canvas#game {
+  border: 0;
+}
+
+/* Wave 1 pack-neutral shell tokens (RW-3): custom properties only, no
+   geometry change. The neutral default mirrors the shared 240:400 portrait
+   frame; Packs 4/5 declare their own landscape stage ratios so the runtime
+   shell can read one token instead of re-deriving per-pack geometry. */
+.frame-wrap {
+  --rop-stage-aspect: 240 / 400;
+  --rop-inspect-max-width: 360px;
+}
+
+html[data-pack="4"] {
+  --rop-stage-aspect: 400 / 240;
+  --rop-inspect-max-width: 480px;
+}
+
+html[data-pack="5"] {
+  --rop-stage-aspect: 960 / 640;
+  --rop-inspect-max-width: 720px;
 }
 
 /* Pack-5 faces (P5-I): the staged APK TTFs (scripts/rop5-stage.mjs pass 4b).
@@ -267,12 +292,16 @@ html[data-pack="5"] canvas#game {
 @font-face {
   font-family: "RoP5NanumGothic";
   src: url("assets5/fonts/NanumGothic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
   font-display: swap;
 }
 
 @font-face {
   font-family: "RoP5Yba";
   src: url("assets5/fonts/yba.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
   font-display: swap;
 }
 
@@ -848,15 +877,15 @@ html:not([data-inspect="1"]) #status {
   white-space: nowrap;
 }
 
-/* S24-08: visible boot indication over the black 240x400 frame, from
+/* S24-08 / X-05: visible boot indication over the black 240x400 frame, from
  * the first paint until enterStartupSplash or the error panel removes
- * it. Pack 1 only and self-retiring: hidden by default, shown only
- * under html[data-pack="1"], so packs 2-6 never see it. Plain centred
- * text only; the clipped #status above remains the live region. */
+ * it. Cross-pack and self-retiring: hidden by default, shown only
+ * under html[data-pack], so every pack's boot sees it until cleared.
+ * Plain centred text only; the clipped #status above remains live. */
 #boot-loading {
   display: none;
 }
-html[data-pack="1"] #boot-loading {
+html[data-pack] #boot-loading {
   position: absolute;
   inset: 0;
   display: grid;
@@ -881,14 +910,6 @@ html:not([data-inspect="1"]) #panel-minimap {
 
 html:not([data-inspect="1"]) .frame-wrap #panel-minigame:not([hidden]) {
   display: block;
-}
-
-/* [p4-H2] cursor-reticle-never-painted: the pack-4 room shows the game
-   reticle (Cursor::DrawCursor @0x5e7d8 staged via Cursor::LoadRes @0x60508)
-   and composited every frame by the host painter — the OS pointer is the
-   device cursor the handheld never had over the playfield. */
-canvas[data-game="4"] {
-  cursor: none;
 }
 
 /* Series front door (src/ui/game-select.js; mounted by src/entry.js for a
@@ -1501,6 +1522,7 @@ html[data-pack="6"][data-inspect="1"] .frame-wrap {
   width: min(92vw, calc((100vh - 24px) * (1280 / 768)), 720px);
   max-width: 720px;
   min-width: 0;
+  aspect-ratio: 1280 / 768;
   max-height: calc(100vh - 24px);
   margin: 0;
 }
@@ -1524,4 +1546,211 @@ html[data-pack="6"][data-inspect="1"] .stage {
 html[data-pack="6"][data-inspect="1"] #rop6-shell {
   min-width: 0;
   max-width: 100%;
+}
+
+/* ---------------------------------------------------------------------------
+   [P6-UI-25] Pack-6 present geometry in normal player mode (no ?inspect=1)
+   ---------------------------------------------------------------------------
+   rop6ApplyFullView (src/packs/rop6/index.js:2524) mirrors the device present
+   computed by roP6FullViewFrame: fullview 0 is the 5:3 (1280x768) frame,
+   fullview 1 is the whole surface (the design stretched to it). On fullview 1
+   the function clears the canvas inline box and expects the stylesheet to own
+   the geometry, so both presents are defined here. The runtime [p6-PP] fit
+   style (index.js:600-605) restates the same 5:3 width; this is the canonical
+   stylesheet copy and the only definition of the fullview present.
+
+   Scoped with :not([data-inspect="1"]) on purpose: the bounded diagnostic
+   layout stays the html[data-pack="6"][data-inspect="1"] rules above. */
+html[data-pack="6"]:not([data-inspect="1"]) .frame-wrap {
+  width: min(100vw, calc(100svh * (1280 / 768)));
+  min-width: 0;
+  max-width: none;
+  aspect-ratio: 1280 / 768;
+}
+
+@supports (width: min(100vw, calc(100dvh * (1280 / 768)))) {
+  html[data-pack="6"]:not([data-inspect="1"]) .frame-wrap {
+    width: min(100vw, calc(100dvh * (1280 / 768)));
+  }
+}
+
+html[data-pack="6"]:not([data-inspect="1"]) canvas#game {
+  aspect-ratio: 1280 / 768;
+}
+
+/* 화면 전체 (ScreenRate type 1). rop6ApplyFullView writes
+   canvas.dataset.rop6OptFullview, i.e. the DOM attribute
+   data-rop6-opt-fullview="1" on canvas#game (there is no html-level
+   data-rop6-fullview flag). The engine's fullview present is the whole
+   surface, so on landscape / widescreen viewports the stage, wrapper and
+   canvas take the live viewport exactly. Keeping the canvas box equal to its
+   live rect keeps the pointer projection exact: rop6 canvasPoint ->
+   rop6ToDesign maps (clientX - rect.left) / rect.width * 1280 and the same
+   per-axis on Y, so no aspect compensation (object-fit / transform) may be
+   introduced here.
+
+   The fill is LANDSCAPE-ONLY on purpose. A portrait phone must never stretch
+   the 1280x768 present to 412x915: the Title/ScreenRate boot can publish
+   fullview 1 before the player picks 5:3, and the narrow-portrait block below
+   must keep the uniform 1280/768 containment in that case. */
+@media (orientation: landscape) {
+  html[data-pack="6"]:not([data-inspect="1"]) .stage:has(canvas#game[data-rop6-opt-fullview="1"]) {
+    width: 100vw;
+    max-width: none;
+    height: 100vh;
+    height: 100svh;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  @supports (height: 100dvh) {
+    html[data-pack="6"]:not([data-inspect="1"]) .stage:has(canvas#game[data-rop6-opt-fullview="1"]) {
+      height: 100dvh;
+    }
+  }
+
+  html[data-pack="6"]:not([data-inspect="1"]) .frame-wrap:has(canvas#game[data-rop6-opt-fullview="1"]) {
+    width: 100vw;
+    max-width: none;
+    min-width: 0;
+    min-height: 0;
+    height: 100vh;
+    height: 100svh;
+    height: 100dvh;
+    aspect-ratio: auto;
+    margin: 0;
+  }
+
+  html[data-pack="6"]:not([data-inspect="1"]) canvas#game[data-rop6-opt-fullview="1"] {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    aspect-ratio: auto;
+    margin: 0;
+    border: 0;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   [P5-UI-06 / P6-UI-25] Narrow portrait phones (412x915)
+   ---------------------------------------------------------------------------
+   The 960:640 / 1280:768 canvases stay UNIFORM on portrait phones: the stage
+   fills the visual viewport, but the wrapper is width-bound and derives its
+   height from the native aspect ratio, so the live canvas box keeps the
+   design ratio (boxAspect === 960/640 or 1280/768) and is centered with black
+   bars. Stretching the box to the whole 412x915 surface applies
+   scaleY ~ 2.14 * scaleX, and both packs project pointer coordinates per axis
+   (rop5 clientToLogical, rop6 canvasPoint -> rop6ToDesign), so every touch
+   target would land off the painted control. max-height keeps the frame
+   inside the small/dynamic viewport; max-width: 100vw + zero stage padding
+   keep scrollWidth <= innerWidth. Scoped to data-pack 5/6, so packs 1-4 keep
+   their verified 240:400 geometry and the ?inspect=1 layout is untouched. */
+@media (max-width: 767px) and (orientation: portrait) {
+  html[data-pack="5"]:not([data-inspect="1"]) .stage,
+  html[data-pack="6"]:not([data-inspect="1"]) .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100vw;
+    height: 100vh;
+    height: 100svh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 0;
+    gap: 0;
+    overflow: hidden;
+  }
+
+  html[data-pack="5"]:not([data-inspect="1"]) .frame-wrap {
+    width: 100%;
+    max-width: 100vw;
+    min-width: 0;
+    height: auto;
+    max-height: 100svh;
+    max-height: 100dvh;
+    aspect-ratio: 960 / 640;
+    margin: 0;
+  }
+
+  html[data-pack="6"]:not([data-inspect="1"]) .frame-wrap {
+    width: 100%;
+    max-width: 100vw;
+    min-width: 0;
+    height: auto;
+    max-height: 100svh;
+    max-height: 100dvh;
+    aspect-ratio: 1280 / 768;
+    margin: 0;
+  }
+
+  html[data-pack="5"]:not([data-inspect="1"]) canvas#game {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    aspect-ratio: 960 / 640;
+    margin: 0;
+    border: 0;
+  }
+
+  html[data-pack="6"]:not([data-inspect="1"]) canvas#game {
+    width: 100%;
+    max-width: 100%;
+    height: 100%;
+    aspect-ratio: 1280 / 768;
+    margin: 0;
+    border: 0;
+  }
+
+  /* [P5-G13] Portrait rotation hint: a non-blocking pill below the
+     canvas (a flex item after .frame-wrap in the column stage) tells
+     portrait-phone players that landscape plays larger. It never
+     sizes or moves the canvas, so touch projection is unchanged. */
+  html[data-pack="5"]:not([data-inspect="1"]) .stage::after,
+  html[data-pack="6"]:not([data-inspect="1"]) .stage::after {
+    content: '가로 화면으로 돌리면 더 크게 플레이할 수 있습니다';
+    flex: 0 0 auto;
+    max-width: calc(100vw - 24px);
+    margin-top: 12px;
+    padding: 6px 12px;
+    border: 1px solid #333;
+    border-radius: 999px;
+    background: rgba(13, 13, 13, 0.85);
+    color: var(--fg);
+    font-size: 12px;
+    line-height: 1.4;
+    text-align: center;
+    word-break: keep-all;
+    pointer-events: none;
+  }
+}
+
+/* Pure-player keyboard focus (X-06 / P4-G11): the canvas is the only
+   tabbable play surface (#rop4-shell/#rop5-shell/#rop6-shell stay
+   display:none outside ?inspect=1, so their diagnostic buttons never
+   enter the Tab order). An inset ring is painted inside the live
+   canvas box, so it is crisp on the black letterbox and cannot
+   overflow the viewport or move the canvas rect. Packs 2-6 get the
+   ring; Pack 1 keeps its outline:none rule above. */
+html[data-pack="2"]:not([data-inspect="1"]) canvas#game:focus-visible,
+html[data-pack="3"]:not([data-inspect="1"]) canvas#game:focus-visible,
+html[data-pack="4"]:not([data-inspect="1"]) canvas#game:focus-visible,
+html[data-pack="5"]:not([data-inspect="1"]) canvas#game:focus-visible,
+html[data-pack="6"]:not([data-inspect="1"]) canvas#game:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+/* [P1-G04] Pack 1 horizontal sub-1.0x readability: at a viewport height
+   below 400px (e.g. 844x390 landscape) the 240x400 frame fits to
+   234x390 (0.975x), where nearest-neighbour pixelated strokes drop
+   out. Smooth rendering keeps 1px Korean glyph strokes intact at
+   that downscale; at >= 400px the base canvas#game rule above keeps
+   image-rendering: pixelated. Geometry is unchanged. */
+@media (max-height: 399px) {
+  html[data-pack="1"]:not([data-inspect="1"]) canvas#game {
+    image-rendering: auto;
+  }
 }

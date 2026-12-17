@@ -13,7 +13,7 @@ import { parse } from 'espree';
 import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
 import { rawStream } from './rop3-ana-fast-audit.mjs';
 import { loadOriginalArt } from './rop3-digi-grasp-render-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost } from './rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, loadRop3AuditHostModules, readRop3HostSources, rop3SourceTexts } from './rop3-gauge-clock-fast-audit.mjs';
 import { recordingContext } from './rop2-primitive-fast-audit.mjs';
 import { imageBox, lightReachableGraph, readStaticContract, solvePuzzleStarts } from './rop3-static-render-fast-audit.mjs';
 
@@ -80,15 +80,22 @@ export function readPopupText(bytes, pin) {
     return decoder.decode(bytes.subarray(at, end - 1));
   });
 }
-export function extractPopupTextParser(source) {
-  const found = [], walk = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && n.id?.name === 'parseRoP3MiniTexts') found.push(n);
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && walk(x)); else if (v?.type) walk(v); }
-  };
-  walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true })); assert.equal(found.length, 1, 'Actual text parser declaration');
-  const text = source.slice(...found[0].range);
-  return { sha256: sha(text.replace(/\r\n/g, '\n')), parse: vm.runInNewContext(`(${text})`) };
+export function extractPopupTextParser(source, extraSources = []) {
+  const texts = rop3SourceTexts(source, extraSources), found = [], helpers = [];
+  let parserText = null, helperText = null;
+  for (const text of texts) {
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.type === 'FunctionDeclaration' && n.id?.name === 'parseRoP3MiniTexts') found.push({ node: n, text });
+      if (n.type === 'FunctionDeclaration' && n.id?.name === 'readRop3MiniTextEntry') helpers.push({ node: n, text });
+      for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && walk(x)); else if (v?.type) walk(v); }
+    };
+    walk(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
+  assert.equal(found.length, 1, 'Actual text parser declaration');
+  parserText = found[0].text.slice(...found[0].node.range);
+  if (helpers.length > 0) helperText = helpers[0].text.slice(...helpers[0].node.range);
+  return { sha256: sha(parserText.replace(/\r\n/g, '\n')), parse: vm.runInNewContext(`${helperText ? `${helperText}\n` : ''}(${parserText})`) };
 }
 function domain(slot, popup) {
   if (!Number.isInteger(slot) || slot < 0 || slot > 15 || !PHASES.includes(popup)) throw new RangeError('Reviewed popup domain');
@@ -165,7 +172,7 @@ export async function runPopupAudit(root, { measureSource = true } = {}) {
     'rop3-gauge-clock-fast-audit.mjs', 'rop3-static-render-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), bytes = readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')), c = readPopupContract(bytes);
   const art = loadOriginalArt(root, [POP_ART_PIN]), textBanks = POP_TEXT_PINS.map((p) => readPopupText(readFileSync(resolve(root, '.analysis/rop3/analysis/records', p.file)), p));
-  const linked = JSON.parse(readFileSync(resolve(root, 'public/assets3/linked-text.json'))), app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), parser = extractPopupTextParser(app);
+  const linked = JSON.parse(readFileSync(resolve(root, 'public/assets3/linked-text.json'))), hostSources = readRop3HostSources(root), parser = extractPopupTextParser(hostSources);
   const selectedTexts = parser.parse(linked), load = (f) => import(pathToFileURL(resolve(root, f)).href);
   const [rules, painter, artContract, session, registry, state] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
     'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js', 'src/packs/rop3/core/state.js'].map(load));
@@ -214,7 +221,7 @@ export async function runPopupAudit(root, { measureSource = true } = {}) {
       { flagSet: event.flagSet, set: bit === null ? null : state.getSwitchEventRop3(g.game, bit), mapId: g.mapId, miniIdx: g.game.miniIdx,
         wait: g.wait, switchBytes: popupSwitchBytes(g.game.swEventBytes) }, { slot, success });
   }
-  const host = extractGaugeHost(app), live = createRop3MiniHost(host, rules, painter, artContract), sc = readStaticContract(bytes);
+  const hostModules = await loadRop3AuditHostModules(load), host = extractGaugeHost(hostSources), live = createRop3MiniHost(host, rules, painter, artContract, hostModules), sc = readStaticContract(bytes);
   const liveImages = check('actual-host-popup-frame', '13 fresh intros,6 original Puzzle successes,8 Light success/failure routes; actual keyboard/pump/painter, stop BEFORE result confirmation');
   const routes = [];
   for (let slot = 0; slot < 16; slot += 1) if (rules.createMiniGame(slot, makeCtx()).popup === 'intro') routes.push({ slot, ctx: makeCtx(), keys: [], target: 'intro' });

@@ -9,7 +9,7 @@
  * Record: `.analysis/rop5/audit/F-ui.md` §8.
  * @module ui/rop5/hittest
  */
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_MODAL_MASK, ROP5_ID_SELF_HIT, ROP5_ID_SWALLOW } from './forms.js';
 
 const KIND_SPLIT_CONTAINER = 9;

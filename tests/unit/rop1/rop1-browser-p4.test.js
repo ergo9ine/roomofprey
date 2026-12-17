@@ -1,18 +1,17 @@
 // Consolidated unit suite (2 source files): tests/unit/rop1/rop1-browser-p4.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { trackNativeNotebookColor } from '../../../src/game/native-notebook-color.js';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
 import { canStartNewCycle, createProfile, setSwitchEndOn } from '../../../src/game/profile.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { fnSource } from '../../helpers/host-input-source.js';
+import {
+  createRop1FlatView,
+  createRop1HostContext,
+  disposeRop1HostContext,
+} from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 import { chromium } from 'playwright-core';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 
@@ -71,21 +70,13 @@ function __restoreGlobals(snap) {
 // Drives the production functions syncFrameErrorOwnership, showFrameError,
 // hideFrameError and secondaryTouchAt with the real mountQuitMenu in Chromium.
 
-const APP_EXTRACTED_FNS = [
-  'frameErrorResaveDecision',
-  'isFrameErrorVisible',
-  'frameErrorOwnsGameplay',
-  'syncFrameErrorOwnership',
-  'showFrameError',
-  'hideFrameError',
-  'secondaryTouchAt',
-].map((name) => fnSource(name)).join('\n');
-
 function buildHarnessModule() {
   return `
 import { createNativeMenu } from '/src/ui/native-menu.js';
 import * as secondaryModel from '/src/ui/native-secondary-menu.js';
-import { frameErrorText } from '/src/ui/frame-shell.js';
+import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
+import { installRop1ChromeFrameLane } from '/src/packs/rop1/host/chrome-frame.js';
+import { installRop1MenusSecondaryLane } from '/src/packs/rop1/host/menus-secondary.js';
 
 const {
   createMenuOwner,
@@ -118,13 +109,7 @@ globalThis.createQuitErrorHost = function createQuitErrorHost() {
   while (secondaryLayer.firstChild) secondaryLayer.removeChild(secondaryLayer.firstChild);
 
   const GAME_PACK = { id: 1 };
-  let screen = 'game';
-  let request = 1;
-  let halt = null;
-  let secondary = null;
-  let lastPanelSig = null;
-  let frameErrorRetryMode = 'reload';
-  let frameErrorOwner = null;
+  let generation = 1;
   let quitSaveCalls = 0;
   let renderCalls = 0;
   let cancelCalls = 0;
@@ -132,35 +117,65 @@ globalThis.createQuitErrorHost = function createQuitErrorHost() {
   const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 0 }) };
   const nativeMenu = createNativeMenu();
   nativeMenu.open(4);
-  const gate = { isCurrent: token => token === request };
-  const paintOwner = { busy: () => false };
-  const notify = () => {};
-  const reportError = () => {};
-  const requestQuickSave = () => {};
-  const quitMenuSave = () => { quitSaveCalls += 1; };
-  const renderGame = () => { renderCalls += 1; };
-  const requestMenuPaint = () => {};
-  const requestTitlePaint = () => {};
-  const syncChrome = () => {};
-  const menuUiText = (_id, fallback) => fallback;
+  const gate = { issue: () => ++generation, isCurrent: token => token === generation };
 
   const owner = createMenuOwner('quit');
   const leaf = restampState(createQuitMenu({}), owner);
-  secondary = {
+  const secondary = {
     kind: 'quit', owner, phase: 'ingame',
     returnTo: { type: 'overview' }, leaf, detail: null, rows: null, ids: null,
   };
 
-  mountQuitMenu(document, secondaryLayer, secondary.leaf, {
+  // Real modular Pack-1 host over this page's DOM: chrome/frame owns
+  // showFrameError/hideFrameError/syncFrameErrorOwnership, menus-secondary owns
+  // secondaryTouchAt and menuUiText. The test-only seams below are the same
+  // host owners the former app module exposed.
+  const c = createRop1HostContextBase({
+    dom: {
+      canvas: document.getElementById('game'),
+      frameWrap,
+      frameError,
+      nativeMenuLayer,
+      secondaryLayer,
+      retry,
+      cont,
+    },
+    doc: document,
+    win: globalThis,
+    ports: { gamePack: GAME_PACK, nativeMenu },
+  });
+  c.gate = gate;
+  c.state.session.gamePackId = 1;
+  c.state.session.session = session;
+  c.state.session.request = 1;
+  c.state.screen.screen = 'game';
+  c.state.secondary.secondary = secondary;
+
+  installRop1ChromeFrameLane(c);
+  installRop1MenusSecondaryLane(c);
+
+  c.api.nativeMenu = () => nativeMenu;
+  c.api.paintOwner = () => ({ busy: () => false });
+  c.api.paintOwnerBusy = () => false;
+  c.api.quitMenuSave = () => { quitSaveCalls += 1; };
+  c.api.renderGame = () => { renderCalls += 1; };
+  c.api.requestQuickSave = () => {};
+  c.api.requestMenuPaint = () => {};
+  c.api.requestTitlePaint = () => {};
+  c.api.syncChrome = () => {};
+  c.api.reportError = () => {};
+
+  const menuUiText = (id, fallback) => c.api.menuUiText(id, fallback);
+  const liveSecondary = () => c.state.secondary.secondary;
+
+  mountQuitMenu(document, secondaryLayer, c.state.secondary.secondary.leaf, {
     nativePointerPress: true,
     pointForEvent: () => ({ x: 0, y: 0 }),
     onNativePointerPress: () => {},
-    onTouch: (x, y) => secondaryTouchAt(x, y),
+    onTouch: (x, y) => c.api.secondaryTouchAt(x, y),
     onCancel: () => { cancelCalls += 1; },
   // Approved ROP1-B381 (S08-02) retarget: production quitRowLabels() now serves spaced rows.
   }, owner, ['게임 복귀', '저장하기', '도움말', '게임 종료']);
-
-  ${APP_EXTRACTED_FNS}
 
   const styleOf = (node) => ({
     pointerEvents: globalThis.getComputedStyle(node).pointerEvents,
@@ -179,9 +194,9 @@ globalThis.createQuitErrorHost = function createQuitErrorHost() {
       layerStyle: styleOf(secondaryLayer),
       rowStyle: styleOf(secondaryLayer.querySelector('[data-row="0"]')),
       cancelStyle: styleOf(secondaryLayer.querySelector('[data-action="cancel"]')),
-      selectedIndex: secondary?.leaf?.selectedIndex ?? null,
-      renderPoint: secondary?.renderPoint ?? null,
-      secondaryLive: Boolean(secondary && secondary.owner.isLive()),
+      selectedIndex: liveSecondary()?.leaf?.selectedIndex ?? null,
+      renderPoint: liveSecondary()?.renderPoint ?? null,
+      secondaryLive: Boolean(liveSecondary() && liveSecondary().owner.isLive()),
       notice: nativeMenu.snapshot().notice,
       noticeKind: nativeMenu.snapshot().noticeKind,
       quitSaveCalls,
@@ -200,7 +215,7 @@ globalThis.createQuitErrorHost = function createQuitErrorHost() {
       // Approved ROP1-B381 (S08-02) retarget: the fallback mirrors the spaced production text.
       nativeMenu.showNotice(menuUiText(29, '저장 중'), 'leaf', 'save-saving', 80);
       nativeMenu.ackNotice();
-      showFrameError('저장 실패: quota', { retryAction: 'resave-quit', showContinue: true });
+      c.api.showFrameError('저장 실패: quota', { retryAction: 'resave-quit', showContinue: true });
     },
   };
 };
@@ -422,56 +437,79 @@ test('S15-04: 계속하기 leaves the QuitMenu exactly as before the failed save
 
 const root = resolve(__TESTS_DIR, '..');
 
-const BROWSER_PROBE = `
-globalThis.s19Probe = (() => {
-  const isBusy = () => Boolean(
-    (typeof pack1FrameDelivery !== 'undefined' && pack1FrameDelivery?.busy)
-    || frameLoop?.nativeTimer?.busy
-    || paintOwner?.busy?.()
-    || (typeof titlePaintBusy !== 'undefined' && titlePaintBusy)
-  );
-  return {
-    state: () => ({
-      screen,
-      request,
-      busy: isBusy(),
-      live: typeof pack1InputLive === 'function' ? pack1InputLive() : true,
-      titleView: titleMenu?.state?.view ?? null,
-      titleRow: titleMenu?.state?.mainSelected ?? null,
-      newRow: titleMenu?.state?.newSelected ?? null,
-      freshChoice: titleMenu?.state?.confirm?.sel ?? null,
-      deleteNotice: titleMenu?.state?.view === 'delete-notice' ? (titleMenu?.state?.confirm?.text ?? null) : null,
-      deleteNoticeArmed: Boolean(titleMenu?.isDeleteNoticeArmed?.() ?? (titleMenu?.state?.view === 'delete-notice')),
-      titleGateOpen: Boolean(titleMenu?.isTitleInputOpen?.()),
-      pendingLoader: session?.pendingLoader ? { ...session.pendingLoader } : null,
-      room: session ? session.snapshot() : null,
-      menuOpen: Boolean(nativeMenu?.isOpen?.()),
-      menuTab: nativeMenu?.snapshot?.()?.tab ?? null,
-      noticeKind: nativeMenu?.snapshot?.()?.noticeKind ?? null,
-      secondaryKind: secondary?.kind ?? null,
-      selectedRow: secondary?.leaf?.selectedIndex ?? null,
-      pendingTitleReturn: pendingNativeTitleReturn !== null,
-      playtimeMs,
-      lastPlaytimeTick,
-      retainedNativePlaytimePaused,
-      retainedNativePlaytimeAnchor,
-      hasPendingCheckpointPlaytimeResume: pendingCheckpointPlaytimeResume !== null,
-      now: globalThis.s19Time,
-      halt: halt ? String(halt.message ?? halt) : null,
-    }),
-    async advanceIdle(deltaMs) {
-      globalThis.s19Time += deltaMs;
-      globalThis.s19Wall += deltaMs;
-      const callbacks = globalThis.s19Rafs.splice(0);
-      for (const fn of callbacks) fn(globalThis.s19Time);
-      for (let guard = 0; guard < 5000 && isBusy(); guard += 1) {
-        await new Promise(r => { globalThis.setTimeout(r, 0); });
-      }
-      return this.state();
-    },
-  };
-})();
-`;
+// The pack-1 session host calls `__ROP1_ON_HOST_CONTEXT__(c)` after installing
+// the real lane stack and before boot. The browser-safe flat view exposes every
+// live `c.state.*` leaf (screen, session, title menu, timers, ...) plus the
+// `c.api` seams the former app module kept as bindings.
+async function installS19Probe(page) {
+  await page.addInitScript(({ flatViewSrc }) => {
+    const createRop1FlatView = eval(`(${flatViewSrc})`);
+    globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+      const view = createRop1FlatView(c);
+      const api = c.api ?? {};
+      // Pre-paint notebook-art gate: the legacy app module read its manifest
+      // and sprite banks directly; publish the same availability decision on
+      // the host seam room-paint consults while the notebook holds the frame.
+      api.nativeMenuArtAvailable = () => {
+        const manifest = c.state.assets.manifest;
+        const sprites = c.state.assets.sprites;
+        if (!manifest?.recordByName?.has || !sprites?.has) return false;
+        for (const name of ['p/RMGM', 'p/RMNI', 'p/RMNT', 'p/RMI', 'p/RMGC', 'c/RPT1', 's/RMNO']) {
+          if (!manifest.recordByName.has(name)) return false;
+        }
+        return sprites.has('s/RCNO');
+      };
+      const nativeMenu = () => api.nativeMenu?.() ?? null;
+      const paintOwner = () => api.paintOwner?.() ?? null;
+      const isBusy = () => Boolean(
+        api.pack1FrameDelivery?.busy
+        || api.frameLoop?.nativeTimer?.busy
+        || paintOwner()?.busy?.()
+        || view.titlePaintBusy
+      );
+      globalThis.s19Probe = {
+        state: () => ({
+          screen: view.screen,
+          request: view.request,
+          busy: isBusy(),
+          live: typeof api.pack1InputLive === 'function' ? api.pack1InputLive() : true,
+          titleView: view.titleMenu?.state?.view ?? null,
+          titleRow: view.titleMenu?.state?.mainSelected ?? null,
+          newRow: view.titleMenu?.state?.newSelected ?? null,
+          freshChoice: view.titleMenu?.state?.confirm?.sel ?? null,
+          deleteNotice: view.titleMenu?.state?.view === 'delete-notice' ? (view.titleMenu?.state?.confirm?.text ?? null) : null,
+          deleteNoticeArmed: Boolean(view.titleMenu?.isDeleteNoticeArmed?.() ?? (view.titleMenu?.state?.view === 'delete-notice')),
+          titleGateOpen: Boolean(view.titleMenu?.isTitleInputOpen?.()),
+          pendingLoader: view.session?.pendingLoader ? { ...view.session.pendingLoader } : null,
+          room: view.session ? view.session.snapshot() : null,
+          menuOpen: Boolean(nativeMenu()?.isOpen?.()),
+          menuTab: nativeMenu()?.snapshot?.()?.tab ?? null,
+          noticeKind: nativeMenu()?.snapshot?.()?.noticeKind ?? null,
+          secondaryKind: view.secondary?.kind ?? null,
+          selectedRow: view.secondary?.leaf?.selectedIndex ?? null,
+          pendingTitleReturn: view.pendingNativeTitleReturn !== null,
+          playtimeMs: view.playtimeMs,
+          lastPlaytimeTick: view.lastPlaytimeTick,
+          retainedNativePlaytimePaused: view.retainedNativePlaytimePaused,
+          retainedNativePlaytimeAnchor: view.retainedNativePlaytimeAnchor,
+          hasPendingCheckpointPlaytimeResume: view.pendingCheckpointPlaytimeResume !== null,
+          now: globalThis.s19Time,
+          halt: view.halt ? String(view.halt.message ?? view.halt) : null,
+        }),
+        async advanceIdle(deltaMs) {
+          globalThis.s19Time += deltaMs;
+          globalThis.s19Wall += deltaMs;
+          const callbacks = globalThis.s19Rafs.splice(0);
+          for (const fn of callbacks) fn(globalThis.s19Time);
+          for (let guard = 0; guard < 5000 && isBusy(); guard += 1) {
+            await new Promise(r => { globalThis.setTimeout(r, 0); });
+          }
+          return this.state();
+        },
+      };
+    };
+  }, { flatViewSrc: createRop1FlatView.toString() });
+}
 
 async function launchS19Browser(t) {
   const executablePath = [
@@ -504,6 +542,8 @@ async function launchS19Browser(t) {
     globalThis.cancelAnimationFrame = () => {};
   });
 
+  await installS19Probe(page);
+
   await page.route('http://s19-app.test/**', async route => {
     const urlPath = new URL(route.request().url()).pathname;
     const file = urlPath === '/'
@@ -511,10 +551,7 @@ async function launchS19Browser(t) {
       : resolve(root, urlPath.startsWith('/src/') ? `.${urlPath}` : `public${urlPath}`);
     if (!file.startsWith(root + '/') && !file.startsWith(root + '\\')) return route.abort();
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'missing' });
-    let body = readFileSync(file);
-    if (urlPath === '/src/app.js') {
-      body = Buffer.from(body.toString('utf8') + '\n' + BROWSER_PROBE);
-    }
+    const body = readFileSync(file);
     const contentType = {
       '.js': 'text/javascript',
       '.html': 'text/html',
@@ -790,9 +827,11 @@ test('Approved ROP1-B120 (S19-01) browser: checkpoint-overwrite NewGame (delete 
   assert.deepEqual(h.errors, []);
 });
 
-test('Approved ROP1-B120 (S19-01) host: unlocked 2nd-cycle NewGameSub (route 1) clears inherited happy-end pause at loader6 while preserving S17-01, ROP1-B63, early-RAF hold, and Packs 2-6', async () => {
-  const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-  const noop = () => {};
+test('Approved ROP1-B120 (S19-01) host: unlocked 2nd-cycle NewGameSub (route 1) clears inherited happy-end pause at loader6 while preserving S17-01, ROP1-B63, early-RAF hold, and Packs 2-6', async (t) => {
+  const hosts = [];
+  t.after(() => {
+    for (const host of hosts) disposeRop1HostContext(host);
+  });
 
   function makeHost(pack = 1) {
     const map105 = {
@@ -802,171 +841,48 @@ test('Approved ROP1-B120 (S19-01) host: unlocked 2nd-cycle NewGameSub (route 1) 
       strings: { entries: [] },
     };
     let monotonic = 50_000;
-    let generation = 1;
     let raf = null;
     const profile = createProfile();
     setSwitchEndOn(profile, 1);
     assert.equal(canStartNewCycle(profile), true);
 
-    const c = vm.createContext({
-      Math,
-      Number,
-      Boolean,
-      String,
-      Array,
-      Object,
-      Map,
-      Set,
-      Promise,
-      Error,
-      RangeError,
-      GameSession,
-      trackNativeNotebookColor,
-      isRoomIdle,
-      canStartNewCycle,
+    // Genuine modular Pack-1 host: createRop1HostContextBase + every real lane
+    // (the same stack session.js boots) with the legacy flat names this test
+    // drives, plus deterministic wall/monotonic/RAF seams.
+    const c = createRop1HostContext({
       GAME_PACK: { id: pack },
-      INSPECT: false,
-      TITLE_CADENCE_MS: 50,
-      SPLASH_CADENCE_MS: 50,
-      manifest: {},
-      session: null,
-      screen: 'title',
-      sprites: new Map([
-        ['s/REC0', { parsed: {} }],
-        ['s/REC1', { parsed: { sequences: [null, { frameCount: 36 }] } }],
-      ]),
-      maps: new Map([[105, map105]]),
-      bitmapFont: {},
-      catalogs: {},
-      mapsJsonRaw: { maps: [map105] },
-      spritesJsonRaw: { sprites: [] },
-      imageDimensions: { 0: { w: 240, h: 206 } },
-      characterData: null,
-      nativeUseDataForSession: () => [0, 0, 0],
-      currentProfile: () => profile,
-      currentProfileSafe: () => profile,
-      request: 1,
-      gate: { issue: () => ++generation, isCurrent: token => token === generation },
       Date: { now: () => 1_791_000_000_000 + monotonic },
       performance: { now: () => monotonic },
-      monotonicNow: () => monotonic,
-      gameTickMs: 55,
-      lastTick: 50_000,
-      lastPlaytimeTick: 50_000,
-      lastMenuTick: 0,
-      lastSplashTick: 0,
-      lastQuickRetry: 0,
-      gameFrame: 4,
-      playtimeMs: 3200,
-      timerRun: { running: false, endsAt: 0, remainingMs: 0, minutes: 0 },
-      timerExpired: false,
-      retainedNativePlaytimePaused: false,
-      retainedNativePlaytimeAnchor: 46_800,
-      pendingCheckpointPlaytimeResume: null,
-      pendingAppTimerResume: null,
-      pendingRoomTimerResume: null,
-      pendingNativeQuickSave: null,
-      pendingNativeTitleReturn: null,
-      pendingNativeMenuOpen: null,
-      pendingScriptBgm: null,
-      miniLoaderOwner: null,
-      choiceOwner: null,
-      secondary: null,
-      appHidden: false,
-      halt: null,
-      paused: false,
-      mg: null,
-      mgTimerStripTask: null,
-      quickSaveGen: 0,
-      quickSaveState: null,
-      terminalGo: null,
-      terminalCredits: null,
-      terminalOccurrence: 0,
-      terminalSessionToken: 0,
-      terminalSessionRef: null,
-      nativeFramePrepareAtStart: null,
-      PACK1_NATIVE_MAX_RANK_SECONDS: 359_999,
-      localStorage: {},
-      recordHappyEndClear: noop,
-      createNativeGameOver,
-      resolveGameOverAssets: () => Promise.resolve({}),
-      lastSnap: null,
-      lastMapId: null,
-      lastPlacedMapId: null,
-      lastDialogueKey: null,
-      lastGeometry: null,
-      lastPanelSig: null,
-      pageIndex: 0,
-      pagesCache: { key: null, pages: [] },
-      revealShown: 0,
-      armedUseSlot: null,
-      armedCombineSlot: null,
-      transferDraft: null,
-      useCursorArmed: false,
-      pendingActions: [],
-      menuRepaintWanted: null,
-      pendingFreshCommit: null,
-      titleBtn: { hidden: true },
-      startBtn: { hidden: false },
-      newcycleBtn: { hidden: false },
-      pauseBtn: { hidden: true },
-      terminalBlocksSessionReplacement: () => false,
-      minimapController: { forceClose: noop, isOpen: () => false },
-      nativeMenu: { isOpen: () => false },
-      paintOwner: { busy: () => false, reset: noop },
-      audioOwner: {
-        stopBgm: noop,
-        pauseBgm: noop,
-        markRoomTransition: noop,
-        markNativeRoomReturn: noop,
-        serviceNativeBgm: noop,
-        finishBgmRender: noop,
-        snapshot: () => ({ ok: true, pending: false, bgmKey: null }),
-      },
       requestAnimationFrame: cb => { raf = cb; return 1; },
-      detachChoiceOwner: noop,
-      hideFrameError: noop,
-      destroyMinigame: noop,
-      closeNativeMenuSilent: noop,
-      closeTitleMenuSilent: noop,
-      destroyTerminalPresentations: noop,
-      closeRankingOverlay: noop,
-      closeExitOverlay: noop,
-      placedSprites: { reset: noop },
-      portraits: { reset: noop },
-      quickSaveOwnsInput: () => false,
-      frameErrorOwnsGameplay: () => false,
-      processNativeTitleContinue: () => false,
-      dialogueKeyOf: () => null,
-      ensureTrack: noop,
-      trackKeyFor: () => null,
-      syncPlacedBank: noop,
-      mapTitleText: () => null,
-      tickDialogueReveal: () => false,
-      queueEntryRecordLoad: noop,
-      nativeMapBgmKey: () => null,
-      serviceNativeMapBgm: noop,
-      drawTitle: noop,
-      titleMenu: null,
-      syncChrome: noop,
-      notify: noop,
-      pauseWithBoundary: err => { throw err; },
-      reportError: err => { throw err; },
-      renderGame: async () => {},
-      muted: false,
-      bgmEnabled: true,
-      bgmHiddenLive: false,
+      cancelAnimationFrame: () => {},
     });
+    hosts.push(c);
 
-    vm.runInContext(extractHostFunctions(source, [
-      'enterGame', 'titleNewCycleFlow', 'frameLoop', 'gameStep', 'processEffects',
-      'gameTouchClock', 'nextTickAnchor',
-      'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer', 'tickTimer',
-      'timerRemainingMs', 'pendingQuickSaveIsCurrent', 'processNativeTitleReturn',
-      'nativeTitleReturnOwnsInput', 'ensureGameOverOwner', 'terminalNoteSessionRef',
-      'destroyTerminalGo', 'destroyTerminalCredits', 'pauseTimerForAppHide',
-      'resumeTimerAfterAppShow', 'isNewCycleGameoverResolve', 'handleGameoverResolveClock',
-    ]).source, c);
+    c.screen = 'title';
+    c.gameFrame = 4;
+    c.playtimeMs = 3200;
+    c.lastTick = 50_000;
+    c.lastPlaytimeTick = 50_000;
+    c.lastMenuTick = 0;
+    c.lastSplashTick = 0;
+    c.retainedNativePlaytimePaused = false;
+    c.retainedNativePlaytimeAnchor = 46_800;
+    c.pendingCheckpointPlaytimeResume = null;
+    c.state.session.request = 1;
+    c.state.session.profile = profile;
+    c.state.session.retainedNativeUseData = [0, 0, 0];
+    c.state.session.characterData = null;
+    c.state.assets.manifest = { records: [], imageById: new Map(), audioByName: new Map() };
+    c.state.assets.sprites = new Map([
+      ['s/REC0', { parsed: {} }],
+      ['s/REC1', { parsed: { sequences: [null, { frameCount: 36 }] } }],
+    ]);
+    c.state.assets.maps = new Map([[105, map105]]);
+    c.state.assets.bitmapFont = {};
+    c.state.assets.catalogs = {};
+    c.state.assets.mapsJsonRaw = { maps: [map105] };
+    c.state.assets.spritesJsonRaw = { sprites: [] };
+    c.state.assets.imageDimensions = { 0: { w: 240, h: 206 } };
     c.requestAnimationFrame(c.frameLoop);
 
     return {

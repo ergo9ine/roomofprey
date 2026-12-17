@@ -14,7 +14,8 @@
  *  The UI art (panel, face, name box, next arrow) is NOT here: it is drawn by UICore (UI_DrawSingleComponent).
  */
 import { sceneView, createTextBox, initTextBox, setTextBox, talkPlacement, openPlate } from '../core/textbox.js';
-import { getByteLenPrintable, drawSDKString } from './efont.js';
+import { getByteLenPrintable } from '../core/efont-metrics.js';
+import { drawSDKString } from './efont.js';
 import { paintOpsCtx } from './mxtext.js';
 import { decodeCp949Lossy } from '../../../platform/primitives/cp949.js';
 

@@ -2,7 +2,11 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/game/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { createRop2SessionBridgeHost } from '../../../src/packs/rop2/host/session-bridge.js';
+import { createRop2SaveFlowsHost, rop2WorldSaveAdvance } from '../../../src/packs/rop2/host/save-flows.js';
+import { createRop2RunLifecycleHost } from '../../../src/packs/rop2/host/run-lifecycle.js';
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
 import { cursorInitRoP2, cursorScreenOriginRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, cursorVisualPressRoP2, resolveWorldTapRoP2, ROP2_CURSOR_ART, ROP2_EDGE_NONE as EDGE_NONE, ROP2_TRIGGER_OK, rop2MapViewRect, screenToWorldRoP2, worldToScreenRoP2 } from '../../../src/packs/rop2/core/cursor.js';
 import { FUNCTION_WIDTH_VARIANTS_ROP2, ROP2_GEOMETRY, rop2GeometryFor } from '../../../src/packs/rop2/core/opcode.js';
@@ -21,15 +25,13 @@ import { loadRoP2Content } from '../../../src/packs/rop2/resources/catalogs.js';
 import { createRoP2SavesAdapter, projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
-import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
+import { saveFlowGate } from '../../../src/packs/rop2/ui/secondary.js';
 import { createBitmapFont } from '../../../src/render/font.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import zlib from 'node:zlib';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -72,7 +74,6 @@ const P2BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop2', 'native', 'as
 const u32 = (va) => P2BIN.readUInt32LE(va);
 const ASSETS = path.join(ROOT, 'public', 'assets2');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
 
 /* ------------------------------------------------------------ native words */
 
@@ -283,20 +284,37 @@ test('boot renderRoom paints with the live camera; a Map_initVar (map re-load) r
 });
 
 test('host wiring: the tap applies and publishes the live camera; the camera gate reads camFx.state; OK re-runs checkObject', () => {
-  const tapStart = appSrc.indexOf('async function handleRoP2WorldTap(');
-  const tapBody = appSrc.slice(tapStart, appSrc.indexOf('\n    }\n', tapStart));
+  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'world-input.js'), 'utf8');
+  const tapBody = worldInputSrc.slice(
+    worldInputSrc.indexOf('function applyRop2WorldTapMove('),
+    worldInputSrc.indexOf('function publishRop2WorldGatedTap(')
+  );
   assert.match(tapBody, /nav\.camera = \{ x: verdict\.camera\.x, y: verdict\.camera\.y \}/, 'Map_moveCameraX result applied');
-  assert.match(tapBody, /rop2PublishRoomCamera\(nav\)/, 'handed to the room painter');
-  assert.match(tapBody, /rop2WorldOkLatch = \{ mapId: nav\.mapId \}/, 'camera-gated OK latched');
-  assert.doesNotMatch(tapBody, /camX: nav\.view\.camX/, 'never the pinned seed');
-  const camStart = appSrc.indexOf('function rop2WorldCameraState(');
-  const camBody = appSrc.slice(camStart, appSrc.indexOf('\n    }\n', camStart));
+  assert.match(tapBody, /rop2PublishRoomCamera\(c, nav\)/, 'handed to the room painter');
+  const gatedBody = worldInputSrc.slice(
+    worldInputSrc.indexOf('async function publishRop2WorldGatedTap('),
+    worldInputSrc.indexOf('async function publishRop2WorldOutsideTap(')
+  );
+  assert.match(gatedBody, /c\.state\.world\.okLatch = \{ mapId: nav\.mapId \}/, 'camera-gated OK latched');
+  assert.doesNotMatch(worldInputSrc, /camX: nav\.view\.camX/, 'never the pinned seed');
+  const camBody = worldInputSrc.slice(
+    worldInputSrc.indexOf('function rop2WorldCameraState('),
+    worldInputSrc.indexOf('function rop2WorldNavStale(')
+  );
   assert.match(camBody, /s\.camFx\?\.state/, 'Map_getCameraState = the camFx state byte');
-  const okStart = appSrc.indexOf('async function rop2IdlePressOk(');
-  const okBody = appSrc.slice(okStart, appSrc.indexOf('\n    }\n', okStart));
+  const okBody = worldInputSrc.slice(
+    worldInputSrc.indexOf('async function rop2IdlePressOk('),
+    worldInputSrc.indexOf('function foldRop2OkDoneChapterClock(')
+  );
   assert.doesNotMatch(okBody, /nav\.hover \?\?/, 'no stale cached hover');
   assert.match(okBody, /const hover = hitTestRoP2\(nav\.cursor/, 'pressOkKey @0x30c50 re-runs checkObject');
-  assert.match(appSrc, /rop2ReplayLatchedWorldOk\(animSnap\);/, 'the pump presses a latched OK once the gate opens');
+  const replayBody = worldInputSrc.slice(
+    worldInputSrc.indexOf('function rop2ReplayLatchedWorldOk('),
+    worldInputSrc.indexOf('async function deliverRop2DrainIdlePickup(')
+  );
+  assert.match(replayBody, /void rop2IdlePressOk\(c\)/, 'the pump presses a latched OK once the gate opens');
+  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(frameLoopSrc, /rop2ReplayLatchedWorldOk\(animSnap\)/, 'the pump presses a latched OK once the gate opens');
 });
 
 /* ------------------------------------------------------ the cursor sprite */
@@ -402,7 +420,6 @@ await __suiteDescribe("rop2-parity-saves-lifecycle", async () => {
 
 const ROOT = new URL('../', __TESTS_URL);
 const BIN = fs.readFileSync(new URL('.analysis/rop2/native/assets/guest/libroomofprey2.arm32', ROOT));
-const appSrc = fs.readFileSync(new URL('src/packs/rop2/index.js', ROOT), 'utf8');
 
 const u32 = (va) => BIN.readUInt32LE(va); // .text is mapped at file offset == VA
 const branchTarget = (va) => {
@@ -908,16 +925,18 @@ test('SP3: host-owned slices accrue _lPlayTime — quickmenu, minigame dwell, cr
   // under these owners, so each host slice accrues explicitly.
   const creditsSrc = fs.readFileSync(new URL('../src/packs/rop2/ui/host/credits.js', __TESTS_URL), 'utf8');
   const gameoverSrc = fs.readFileSync(new URL('../src/packs/rop2/ui/host/gameover.js', __TESTS_URL), 'utf8');
-  assert.match(appSrc, /rop2QmTick\(\); \/\/ MainFrame_Process \+ QuickMenu_Render @0x70bfc[\s\S]{0,500}accruePlayTime/,
+  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
+  const sessionBridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
+  assert.match(frameLoopSrc, /c\.rop2QmTick\(\);[\s\S]{0,500}accruePlayTime/,
     'quickmenu slice accrues playtime');
-  assert.match(appSrc, /rop2Session\.minigameAdvanceClock\(sliceMs, null, \{ prePollMs: 0, deferPoll: true \}\);[\s\S]{0,600}accruePlayTime/,
+  assert.match(frameLoopSrc, /c\.state\.session\.sessionObj\.minigameAdvanceClock\(sliceMs, null, \{ prePollMs: 0, deferPoll: true \}\);[\s\S]{0,900}accruePlayTime/,
     'minigame non-PLAY slices accrue playtime (PLAY rides mode-1)');
   assert.ok(creditsSrc.includes("'creditsPlayFrame'"), 'credits frames accrue playtime');
   assert.ok(creditsSrc.includes("'creditsChapterFrame'"), 'credits frames accrue the chapter');
   assert.ok(gameoverSrc.includes("'gameoverChapterFrame'"), 'gameover frames accrue the chapter');
-  assert.ok(appSrc.includes('creditsPlayFrame(ms)'), 'facade serves the credits playtime seam');
-  assert.ok(appSrc.includes('creditsChapterFrame(ms)'), 'facade serves the credits chapter seam');
-  assert.ok(appSrc.includes('gameoverChapterFrame(ms)'), 'facade serves the gameover chapter seam');
+  assert.ok(sessionBridgeSrc.includes('creditsPlayFrame(ms)'), 'the session seam serves the credits playtime path');
+  assert.ok(sessionBridgeSrc.includes('creditsChapterFrame(ms)'), 'the session seam serves the credits chapter path');
+  assert.ok(sessionBridgeSrc.includes('gameoverChapterFrame(ms)'), 'the session seam serves the gameover chapter path');
 });
 
 test('VM: a resumed death tail (op15 then op24) ends in the main-menu hand-off', () => {
@@ -941,63 +960,62 @@ test('VM: a resumed death tail (op15 then op24) ends in the main-menu hand-off',
   assert.ok(s.effects.some((e) => e.type === 'mapLoad' && e.loadWhat === 5 && e.targetMapId === null));
 });
 
-/* ===================== 4. host wiring (app.js sandbox) ==================== */
+/* ===================== 4. host wiring (modular host lanes) =============== */
 
-function functionSource(name) {
-  const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object' || found) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) { found = node; return; }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  walk(ast);
-  assert.ok(found, `app.js function ${name} present`);
-  return appSrc.slice(found.start, found.end);
-}
-
-function hostSandbox() {
+function hostLanes() {
   const calls = [];
   const dataset = {};
-  const session = { effects: [], endEventToIdle() { calls.push('initTemp'); } };
   let titlePhase = 'start';
-  const sandbox = {
-    calls, dataset,
+  const c = {
+    state: createRop2HostState(),
     canvas: { dataset },
-    rop2: { session, content: { textBanks: { 't/T_SYS': { entries: Array.from({ length: 20 }, (_, i) => `sys${i}`) } } } },
-    rop2Menu: { isOpen: () => false, close() { calls.push('menu.close'); } },
-    rop2Fx: { seen: 0, lastMap: 7 },
-    rop2Host: {
-      gameover: { unmount() { calls.push('gameover.unmount'); } },
-      credits: { status: () => ({ mounted: false }), unmount() { calls.push('credits.unmount'); } },
-      saves: { flushCollectionSave() { calls.push('flushCollectionSave'); return true; } },
-      audio: { handle(e) { calls.push(`audio:${e.type}:${e.phase}`); } },
-      title: {
-        mount() { calls.push('title.mount'); },
-        status: () => ({ phase: titlePhase }),
-        dismiss() { calls.push('title.dismiss'); titlePhase = 'menu'; },
-        paint() {},
-      },
+    renderer: { ctx: {} },
+    patchPolicy: null,
+    ports: null,
+    win: null,
+    rop2: {
+      session: { effects: [], endEventToIdle() { calls.push('initTemp'); } },
+      content: { textBanks: { 't/T_SYS': { entries: Array.from({ length: 20 }, (_, i) => `sys${i}`) } } },
+      menuLoading: null,
+      collSaveBusy: false,
+      collSavePopup: null,
     },
-    saveFlowSelect, saveFlowTick, saveFlowGate,
-    installRoP2MenuFrameRate() { calls.push('installMenuFrameRate'); },
-    installRoP2DefaultFrameRate() { calls.push('installDefaultFrameRate'); },
-    drainRoP2Audio() { calls.push('drainRoP2Audio'); },
-    persistRoP2Profile() { calls.push('persistRoP2Profile'); },
     rop2Status() {},
   };
-  const names = ['rop2ReleaseRunInterpreter', 'publishRoP2SavePopup', 'rop2CollectionQuikSaveOpen',
-    'rop2CollectionSaveAdvance', 'rop2ReturnToMainMenu', 'rop2ConsumeMenuHandoff', 'rop2WorldSaveModalInput'];
-  const src = [
-    'var rop2GameStarted = true; var rop2WorldSaveStep = 0; var rop2CollSaveStep = 0; var rop2RunFxSeen = 0;',
-    ...names.map(functionSource),
-    'this.api = { rop2ConsumeMenuHandoff, rop2CollectionSaveAdvance, rop2WorldSaveModalInput, state: () => ({ rop2GameStarted, rop2CollSaveStep, rop2RunFxSeen }) };',
-  ].join('\n');
-  vm.runInNewContext(src, sandbox);
-  return { ...sandbox, api: sandbox.api, session };
+  // The real session bridge owns rop2ReleaseRunInterpreter (GameFrame_ReleaseRes:
+  // endEventToIdle + the pending script/latch clears) — the hand-off calls it.
+  createRop2SessionBridgeHost(c);
+  c.state.session.host = {
+    gameover: { unmount() { calls.push('gameover.unmount'); } },
+    credits: { status: () => ({ mounted: false }), unmount() { calls.push('credits.unmount'); } },
+    saves: { flushCollectionSave() { calls.push('flushCollectionSave'); return true; } },
+    audio: { handle(e) { calls.push(`audio:${e.type}:${e.phase}`); } },
+    title: {
+      mount() { calls.push('title.mount'); },
+      status: () => ({ phase: titlePhase }),
+      dismiss() { calls.push('title.dismiss'); titlePhase = 'menu'; },
+      paint() {},
+    },
+  };
+  const drain = c.drainRop2Audio;
+  c.drainRop2Audio = () => { calls.push('drainRop2Audio'); drain(); };
+  c.state.session.gameStarted = true;
+  c.state.session.fx.lastMap = 7;
+  createRop2SaveFlowsHost(c);
+  createRop2RunLifecycleHost(c);
+  const api = {
+    rop2ConsumeMenuHandoff: () => c.rop2ConsumeMenuHandoff(),
+    rop2CollectionSaveAdvance: () => c.rop2CollectionSaveAdvance(),
+    rop2WorldSaveModalInput: () => c.rop2WorldSaveModalInput(),
+    state: () => ({
+      rop2GameStarted: c.state.session.gameStarted,
+      rop2CollSaveStep: c.state.save.collSaveStep,
+      // runFxSeen is the op24 hand-off cursor; fx.seen is the audio-drain cursor.
+      rop2RunFxSeen: c.state.session.runFxSeen,
+      rop2AudioFxSeen: c.state.session.fx.seen,
+    }),
+  };
+  return { ...c, calls, dataset, api, rop2Fx: c.state.session.fx, session: c.rop2.session };
 }
 
 test('host: op70 QuikSave writes and its EventMgr lw5 tail hands off WITHOUT a key ack', () => {
@@ -1010,7 +1028,7 @@ test('host: op70 QuikSave writes and its EventMgr lw5 tail hands off WITHOUT a k
   assert.equal(branchTarget(0x4667c), 0x3fb08, 'QuikSave_Render type 1 calls EventMgr_Render @0x4667c');
   assert.equal(u32(0x3fac0), 0xe5d3345a, 'ldrb r3,[r3,#0x45a] @0x3fac0 (menu-return flag)');
   assert.equal(branchTarget(0x3fad0), 0x5b598, 'bl LoadFrame_setLoadWhat @0x3fad0 (r0=5)');
-  const h = hostSandbox();
+  const h = hostLanes();
   h.session.effects.push(
     { type: 'ending', endingId: 25 },
     { type: 'quicksavePrompt', endingId: 25 },
@@ -1051,7 +1069,7 @@ test('host: op70 QuikSave writes and its EventMgr lw5 tail hands off WITHOUT a k
 });
 
 test('host: a plain lw5 effect returns to the menu immediately; no effect, no hand-off', () => {
-  const h = hostSandbox();
+  const h = hostLanes();
   assert.equal(h.api.rop2ConsumeMenuHandoff(), false);
   h.session.effects.push({ type: 'gameoverResolve' }, { type: 'bgmStop' });
   assert.equal(h.api.rop2ConsumeMenuHandoff(), false);
@@ -1089,47 +1107,110 @@ test('host: world quicksave writes only the run envelope — no sob/profile (nat
     publish() {},
   });
   let profilePersists = 0;
-  const sandbox = {
-    saveFlowTick,
-    rop2Host: { saves },
-    persistRoP2Profile() { profilePersists += 1; },
-    publishRoP2SavePopup() {},
+  const c = {
+    state: createRop2HostState(),
     canvas: { dataset: {} },
-    runDigest() { return {}; },
+    rop2: {
+      session,
+      content: { textBanks: { 't/T_SYS': { entries: [] } } },
+      collSaveBusy: false,
+      collSavePopup: null,
+    },
+    runDigest: () => ({}),
+    persistRoP2Profile() { profilePersists += 1; },
   };
-  vm.runInNewContext(`var rop2WorldSaveStep = 3; ${functionSource('rop2WorldSaveAdvance')}; this.invoke = rop2WorldSaveAdvance;`, sandbox);
-  sandbox.invoke(); // pending 3 -> 2: the popup stands, nothing written
+  c.state.session.host = { saves };
+  c.state.save.worldSaveStep = 3;
+  rop2WorldSaveAdvance(c); // pending 3 -> 2: the popup stands, nothing written
   assert.deepEqual(writes, []);
-  sandbox.invoke(); // saving 2 -> 1: the kind-0 write
+  rop2WorldSaveAdvance(c); // saving 2 -> 1: the kind-0 write
   const keys = saves.envelopeKeys;
   assert.equal(profilePersists, 0, 'move back means the world quicksave rewrites sob/profile');
   assert.deepEqual(writes, [keys.runKey], 'kind-0 writes the at+ia run envelope only');
 });
 
 test('host source: the GMenu save row writes the run pair only — no profile persist (native kind-0)', () => {
-  const start = appSrc.indexOf("case 'saveProfile':");
+  const menusSrc = fs.readFileSync(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL), 'utf8');
+  const saveFlowsSrc = fs.readFileSync(new URL('../src/packs/rop2/host/save-flows.js', __TESTS_URL), 'utf8');
+  const start = menusSrc.indexOf("case 'saveProfile':");
   assert.ok(start >= 0, 'the GMenu save case exists');
-  const block = appSrc.slice(start, appSrc.indexOf("case '", start + 1));
-  assert.ok(block.includes('saves.saveRun()'), 'the row saves the at+ia run pair');
+  const block = menusSrc.slice(start, menusSrc.indexOf("case '", start + 1));
+  assert.ok(block.includes('applyRop2MenuSaveProfile(c)'), 'the row installs the save runner');
   assert.ok(!block.includes('persistRoP2Profile'), 'move back means the GMenu save rewrites sob/profile');
+  const runnerBlock = menusSrc.slice(
+    menusSrc.indexOf('function applyRop2MenuSaveProfile('),
+    menusSrc.indexOf('function applyRop2MenuItemFacade(')
+  );
+  assert.ok(runnerBlock.includes('c.rop2MenuSaveCommitFrame()'), 'the runner commits through the save lane');
+  assert.ok(!runnerBlock.includes('persistRoP2Profile'), 'the runner never rewrites the profile');
+  const commitBlock = saveFlowsSrc.slice(
+    saveFlowsSrc.indexOf('function rop2MenuSaveCommitFrame('),
+    saveFlowsSrc.indexOf('function shouldUseRop2SaveFailUi(')
+  );
+  assert.ok(commitBlock.includes('c.state.session.host.saves.saveRun()'), 'the row saves the at+ia run pair');
+  assert.ok(!commitBlock.includes('persistRoP2Profile'), 'move back means the GMenu save rewrites sob/profile');
 });
 
 test('host source: landings never auto-drain; world save freezes the VM; New Game/Restart run the native loaders', () => {
-  const runLanding = functionSource('applyRoP2RunLanding');
-  const goLanding = functionSource('applyRoP2GameOverLanding');
+  const runLifecycleSrc = fs.readFileSync(new URL('../src/packs/rop2/host/run-lifecycle.js', __TESTS_URL), 'utf8');
+  const frameLoopSrc = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
+  const sessionSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session.js', __TESTS_URL), 'utf8');
+  const runLanding = runLifecycleSrc.slice(
+    runLifecycleSrc.indexOf('async function applyRop2RunLanding('),
+    runLifecycleSrc.indexOf('function startRop2NewRun(')
+  );
+  const goLanding = runLifecycleSrc.slice(
+    runLifecycleSrc.indexOf('async function applyRop2GameOverLanding('),
+    runLifecycleSrc.indexOf('function resetRop2ReturnPen(')
+  );
   assert.doesNotMatch(runLanding, /runToIdle/, 'Continue: the entry chunk plays through the pump');
   assert.doesNotMatch(goLanding, /runToIdle/, 'the rewind / resumed tail plays through the pump');
-  assert.match(goLanding, /rop2ConsumeMenuHandoff\(\)/, 'a resumed op24 tail hands off to the menu');
-  assert.match(runLanding, /options\.full === false[\s\S]*beginRoP2Opening\(\)/, 'Restart lands on map 0');
-  const start = functionSource('startRoP2Run');
-  assert.match(start, /saves\.beginNewGame\(rop2\.session\.profile\)/);
-  assert.match(start, /saves\.loadForMainMenu\(\)/);
-  const slice = functionSource('rop2GameSlice');
-  const freeze = slice.indexOf('rop2WorldSaveStep !== 0');
-  const tick = slice.indexOf("rop2VmFn('tick')");
-  assert.ok(freeze > 0 && tick > freeze, 'the world-save branch owns the frame before the VM tick');
-  assert.match(slice, /rop2CollectionSaveAdvance\(\);[\s\S]*rop2ConsumeMenuHandoff\(\);/);
-  assert.match(appSrc, /applyRoP2OptionIntents\(null\);\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*persistRoP2Profile\(\);/,
+  assert.match(goLanding, /rop2ConsumeMenuHandoff\(c\)/, 'a resumed op24 tail hands off to the menu');
+  assert.match(runLanding, /options\.full === false[\s\S]*beginRop2Opening\(c\)/, 'Restart lands on map 0');
+  const start = runLifecycleSrc.slice(
+    runLifecycleSrc.indexOf('async function startRop2Run('),
+    runLifecycleSrc.indexOf('function ensureRoP2GameOverMount(')
+  );
+  assert.match(start, /startRop2NewRun\(c\)/);
+  assert.match(start, /startRop2ResumeRun\(c, mode\)/);
+  const newRun = runLifecycleSrc.slice(
+    runLifecycleSrc.indexOf('function startRop2NewRun('),
+    runLifecycleSrc.indexOf('function startRop2ResumeRun(')
+  );
+  const resumeRun = runLifecycleSrc.slice(
+    runLifecycleSrc.indexOf('function startRop2ResumeRun('),
+    runLifecycleSrc.indexOf('async function startRop2Run(')
+  );
+  assert.match(newRun, /host\.saves\.beginNewGame\(c\.rop2\.session\.profile\)/);
+  assert.match(resumeRun, /host\.saves\.loadForMainMenu\(\)/);
+  const dispatch = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function dispatchRop2SliceOwner('),
+    frameLoopSrc.indexOf('function runRop2MenuOwnerSlice(')
+  );
+  const freeze = dispatch.indexOf('if (c.state.save.worldSaveStep !== 0)');
+  const idleOwner = dispatch.indexOf('runRop2IdleOwnerSlice(c, {');
+  assert.ok(freeze > 0 && idleOwner > freeze, 'the world-save branch owns the frame before the VM tick');
+  const idleOwnerBlock = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function runRop2IdleOwnerSlice('),
+    frameLoopSrc.indexOf('function headGuardedFrameAudio(')
+  );
+  assert.match(idleOwnerBlock, /runRop2IdleClockTick\(c, \{ frameHeadAt, sliceMs, pumpWallAnchored \}\);/);
+  const tickBlock = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function runRop2IdleClockTick('),
+    frameLoopSrc.indexOf('function applyRop2IdleRenderVerdicts(')
+  );
+  assert.match(tickBlock, /c\.rop2VmFn\('tick'\)\.call\(session, clocks\.sliceMs/, 'the idle slice ends in the VM tick');
+  const tail = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function finishRop2GameSliceTail('),
+    frameLoopSrc.indexOf('function flushRop2ClosedMenuRepaint(')
+  );
+  assert.match(tail, /c\.rop2WorldSaveAdvance\(\);[\s\S]*c\.rop2CollectionSaveAdvance\(\);/);
+  const slice = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function runRop2GameSlice('),
+    frameLoopSrc.indexOf('function returnRop2MenuAtLoadWhat5(')
+  );
+  assert.match(slice, /finishRop2GameSliceTail\(c, snap\);[\s\S]*c\.rop2ConsumeMenuHandoff\(\);/);
+  assert.match(sessionSrc, /applyRoP2OptionIntents\(null\);\s*c\.persistRoP2Profile\(\);/,
     'first boot writes the default sob (OptMenu_setFirst -> OptMenu_saveFile)');
 });
 });

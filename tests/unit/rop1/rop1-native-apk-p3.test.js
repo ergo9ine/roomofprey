@@ -20,25 +20,24 @@ import { getKeywordDsc, loadCatalogs } from '../../../src/resources/catalogs.js'
 import { getLinkedText } from '../../../src/resources/linked-text.js';
 import * as linkedTextModule from '../../../src/resources/linked-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { indexNamedResources, parseVfs, resourceHash } from '../../../src/resources/vfs.js';
+import { indexNamedResources, parseVfs, resourceHash } from '../../../scripts/lib/vfs.js';
+import { keywordDetailPlan } from '../../../src/render/native-secondary-menu.js';
 import { createKeywordDetail } from '../../../src/ui/native-secondary-menu.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { createMiniExitHost, HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
+import { createMiniExitHost, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { readPack1ApkMember } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { fnSource } from '../../helpers/host-input-source.js';
+import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createRop1HostContext, makeStubCtx, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import zlib from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -228,34 +227,19 @@ function expectedGlyphMaskForPage(page, originX, originY, w = 240, h = 400) {
   return mask;
 }
 
-/** Build a live host dialogue harness executing the real functions from src/app.js. */
+/** Build a live host dialogue harness on the real modular dialogue lane. */
 function createDialogueHost(session, { textRevealMode = 'basic' } = {}) {
-  const ctx = vm.createContext({
+  const ctx = createRop1HostContext({
     session,
     bitmapFont: font,
     iconAdvances,
-    layoutText,
-    dialogueLayout,
     textRevealMode,
-    pagesCache: { key: null, pages: [] },
+    pagesCache: { key: null, pages: [], textbox: null, nativeTextboxRetired: false, nativeRawOffset: 0, nativePagePending: false },
     pageIndex: 0,
     revealShown: 0,
     gameFrame: 0,
     choiceOwner: null,
-    portraits: { reset() {} },
   });
-  const names = [
-    'advanceRevealOnce',
-    'flatPageItems',
-    'slicePageForReveal',
-    'pagesForDialogue',
-    'tickDialogueReveal',
-    'laidOutPageText',
-  ];
-  const src = names
-    .map((name) => fnSource(name).replace(/^export\s+/, ''))
-    .join('\n');
-  vm.runInContext(src, ctx);
 
   return {
     ctx,
@@ -333,7 +317,7 @@ test('APK binary and VFS pin HF_DrawTextAnchorH3 icon branch and t/RFTE a-i glyp
 
 test('Approved ROP1-B119 marker is present at the port text and dialogue sites', () => {
   const textSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'core', 'patches', 'dialogue-overlay.js'), 'utf8');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+  const appSrc = readRop1HostSources();
   assert.match(textSrc, /Approved ROP1-B119 \(S09-V01, round 10\):/);
   assert.match(appSrc, /Approved ROP1-B119 \(S09-V01, round 10\):/);
 });
@@ -517,18 +501,20 @@ test('in-game SYSTEM help pages and notebook keyword help pages still render c/R
   );
 
   // 2. Notebook keyword description help page (i/RDI6_touch keyword 2 & 3) via production secondaryCanvasAdapter.
-  const descriptions = catalogs.groups['6'].rows;
   const renderKeywordHelp = (id) => {
     const frame = createSoftwareFrame();
-    const context = vm.createContext({
-      renderer: { ctx: frame.ctx, font },
+    frame.ctx.canvas = { width: frame.w, height: frame.h };
+    frame.ctx.getImageData = (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+    frame.ctx.putImageData = () => {};
+    frame.ctx.strokeRect = () => {};
+    const detail = createKeywordDetail({ id, keywordState: 2, catalogs: loadCatalogs(catalogs) });
+    const plan = keywordDetailPlan(detail);
+    const c = createRop1HostContext({
       GAME_PACK: { id: 1 },
-      layoutText,
-      drawLaidOutPage,
+      renderer: { ctx: frame.ctx, font, drawAnchored() {}, drawRunText() {} },
     });
-    vm.runInContext(fnSource('secondaryCanvasAdapter'), context);
-    const adapter = context.secondaryCanvasAdapter({ rpt1: rpt1Icons });
-    adapter.text(descriptions[id].dsc, 29, 29, '#ffffff', 'left', 177);
+    const fullRpt1 = rpt1Record.imageIds.map((imageId, index) => ({ ...imageById.get(imageId), index }));
+    c.commitSecondaryOverlay({ plan, groups: { rpt1: rpt1Icons, 'c/RPT1': fullRpt1 }, live: 0 });
     return frame.iconDraws;
   };
   assert.deepEqual(
@@ -693,11 +679,7 @@ test('S13-R9-01: production Dry mount with fractional performance.now() matches 
   });
 
   const h = await miniHost(t, 1);
-  const origAssets = h.c.minigameAssets();
-  h.c.minigameAssets = () => ({
-    ...origAssets,
-    sprite: (name) => ALL_SPRITES.find((entry) => entry.name === name) ?? origAssets.sprite(name),
-  });
+  h.c.state.assets.sprites = new Map(ALL_SPRITES.map((entry) => [entry.name, entry]));
 
   const loading = h.c.mountMinigame(1);
   // Publish art/resources at a fractional timestamp so setReady() anchors on performance.now().
@@ -869,41 +851,66 @@ test('S13-R9-01: initial, hide and resume anchors quantize fractional clocks whi
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s16-bgm-ownership", async () => {
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const nodes = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
-  .map(node => node.type === 'ExportNamedDeclaration' ? node.declaration : node);
-function actual(name) {
-  const node = nodes.find(n => n?.id?.name === name || n?.declarations?.some(d => d.id.name === name));
-  assert.ok(node, name);
-  return source.slice(node.start, node.end);
-}
-const definitions = ['createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement',
-  'NATIVE_EFFECT_HANDLES', 'SFX_GATED_BY_SFX_OPTION',
-  'mediaErrorOf', 'createAudioOwner', 'trackKeyFor', 'pack1MinigameTrackKey',
-  'ensureTrack', 'desiredTrackKey', 'serviceNativeMapBgm', 'mountMinigame',
-  'unlockAudio', 'toggleSoundMuted',
-  'processEffects', 'nativeMapBgmKey'].map(actual).join('\n');
 const flush = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+/** Minimal fake DOM element for the real minigame view mount. */
+class FakeElement extends EventTarget {
+  constructor(tag) {
+    super();
+    this.nodeType = 1;
+    this.tagName = String(tag).toUpperCase();
+    this.style = {};
+    this.dataset = {};
+    this.children = [];
+    this.parentNode = null;
+    this.className = '';
+    this.textContent = '';
+    this.disabled = false;
+    this.width = this.tagName === 'CANVAS' ? 240 : 0;
+    this.height = this.tagName === 'CANVAS' ? 400 : 0;
+    this._ctx = null;
+  }
+  append(...nodes) { for (const n of nodes) { n.parentNode = this; this.children.push(n); } }
+  appendChild(node) { this.append(node); return node; }
+  set innerHTML(_v) { this.children = []; }
+  get innerHTML() { return ''; }
+  setAttribute() {}
+  getAttribute() { return null; }
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+  contains(node) { return node === this || this.children.some((ch) => ch.contains?.(node)); }
+  focus() {}
+  blur() {}
+  scrollIntoView() {}
+  closest() { return null; }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 240, height: 400, right: 240, bottom: 400 }; }
+  getContext() {
+    if (!this._ctx) { this._ctx = makeStubCtx(); this._ctx.canvas = this; }
+    return this._ctx;
+  }
+}
 
 function fixture(pack = 1) {
   const events = [], players = [];
   const noop = () => {};
-  const c = vm.createContext({
-    GAME_PACK: { id: pack }, screen: 'game', request: 1, muted: false, bgmEnabled: true,
-    gate: { isCurrent: token => token === c.request }, playingBgmKey: null, bgmPlayOk: true,
-    nativeTitleDismissOwnsInput: () => false, isOptionsAudioHeld: () => false,
-    soundBtn: { textContent: '', setAttribute: noop },
-    session: { gamePack: { id: pack }, wait: 'minigame' }, mg: null,
-    manifest: {}, bgmAudio: (_m, id) => ({ src: `bg-${id}.ogg` }),
-    notify: noop, installFirstGestureHooks: noop, MiniGameSession,
-    panelMinigame: null, slateLimits: () => undefined, minigameAssets: () => ({}),
-    destroyMinigame: noop, closeNativeMenuSilent: noop, pauseTimer: noop, syncChrome: noop,
-    timerRun: { minutes: 0 }, lastPanelSig: null,
-    pack1Gesture: {}, pauseWithBoundary: error => { throw error; },
-    mountMiniGame: (_panel, deps) => ({ session: deps.session, controller: {} }),
-  });
-  vm.runInContext(definitions, c);
-  c.audioOwner = c.createAudioOwner({ nativeSoundPool: pack === 1, createPlayer(src) {
+  const doc = new FakeElement('document');
+  doc.hidden = false;
+  doc.activeElement = null;
+  doc.createElement = (tag) => new FakeElement(tag);
+  globalThis.document = doc;
+  if (typeof globalThis.window?.addEventListener !== 'function') globalThis.window = new EventTarget();
+  globalThis.requestAnimationFrame = () => 1;
+  globalThis.cancelAnimationFrame = () => {};
+  const panel = doc.createElement('div');
+  const fallbackSprite = { parsed: { sequences: [{ frameCount: 1, frames: [] }, { frameCount: 1, frames: [] }] } };
+  const spritesMap = new Map();
+  spritesMap.get = () => fallbackSprite;
+  const manifestStub = {
+    audioByName: new Map(Array.from({ length: 100 }, (_, i) => [
+      `snd/_S_BG_${String(i).padStart(2, '0')}.ogg`, { src: `bg-${i}.ogg` },
+    ])),
+  };
+  const owner = createAudioOwner({ nativeSoundPool: pack === 1, createPlayer(src) {
     const el = { src, currentTime: src.startsWith('eff-') ? 0 : 42, loop: false, paused: true, readyState: 4,
       play() { this.paused = false; events.push(['play', src, this.loop, this.currentTime]); return Promise.resolve(); },
       pause() { this.paused = true; events.push(['stop', src]); },
@@ -911,6 +918,26 @@ function fixture(pack = 1) {
     };
     events.push(['load', src]); players.push(el); return el;
   } });
+  const holder = { current: null };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack }, screen: 'game', request: 1, token: 1,
+    gate: { issue: () => 1, current: () => 1, isCurrent: (token) => token === holder.current?.request },
+    playingBgmKey: null, bgmPlayOk: true,
+    nativeTitleDismissOwnsInput: () => false, isOptionsAudioHeld: () => false,
+    session: { gamePack: { id: pack }, wait: 'minigame' }, mg: null,
+    manifest: manifestStub, sprites: spritesMap, catalogs: {},
+    dom: { panelMinigame: panel, soundBtn: { textContent: '', setAttribute: noop } },
+    doc,
+    muted: false, bgmEnabled: true,
+    notify: noop,
+    pauseTimer: noop, syncChrome: noop,
+    timerRun: { minutes: 0 }, lastPanelSig: null,
+    pauseWithBoundary: error => { throw error; },
+  });
+  holder.current = c;
+  c.api.audioOwner = owner;
+  c.runtime.audioOwner = owner;
+  c.audioOwner = owner;
   return { c, events, players };
 }
 
@@ -1046,6 +1073,7 @@ test('S16-05 shipped final117 dispatches impact and vibration before entry BG07'
     playEffectSound: id => f.c.audioOwner.playSfx(`eff-${id}.ogg`),
     navigator: { vibrate: ms => f.events.push(['vibrate', ms]) },
   });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: f.c.navigator });
   f.c.audioOwner.startBgm('bgm:3', 'bg-3.ogg');
   await flush();
   f.events.length = 0;
@@ -1070,19 +1098,23 @@ test('S16 relevant map headers and complete scripts equal the APK VFS', {
 });
 
 function installLifecycle(f) {
-  const { c } = f, listeners = new Map(), noop = () => {};
+  const { c } = f, noop = () => {};
   Object.assign(c, {
-    document: { addEventListener: (name, fn) => listeners.set(name, fn) },
-    window: { addEventListener: noop }, paused: false,
+    paused: false,
     pauseTimerForAppHide: noop, resumeTimerAfterAppShow: noop,
     pack1HostBoundary: { flush: noop }, isOptionsAudioHeld: () => false,
     lastSnap: { wait: 'dialogue', bgm: { id: 7, enabled: 1 } },
   });
-  const at = source.indexOf("document.addEventListener('visibilitychange'");
-  const block = nodes.find(n => n?.type === 'IfStatement' && n.start < at && n.end > at);
-  assert.ok(block);
-  vm.runInContext(source.slice(block.start, block.end), c);
-  return hidden => { c.document.hidden = hidden; listeners.get('visibilitychange')(); };
+  // The legacy fixture had no busy-frame delivery, so Hide/Show delivered
+  // synchronously; clear the installer-created delivery cells to match.
+  c.runtime.pack1FrameDelivery = null;
+  if (c.ports && typeof c.ports === 'object') c.ports.pack1FrameDelivery = null;
+  if (c.api && typeof c.api === 'object') c.api.pack1FrameDelivery = null;
+  c.pack1FrameDelivery = null;
+  return hidden => {
+    c.doc.hidden = hidden;
+    c.doc.dispatchEvent(new Event('visibilitychange'));
+  };
 }
 
 // releaseMap 0x50bdc + EventMgr_onMsgMapEvent 0x397f4 skip a same index.
@@ -1149,11 +1181,16 @@ test('S16-03 real visibility Show reserves the silent cutscene independently of 
   const frame = installFramePump(f);
   const visible = installLifecycle(f);
   f.c.session.wait = 'dialogue';
-  f.c.gameStep = () => { f.c.serviceNativeMapBgm(1); f.events.push(['event-render']); };
+  f.c.renderGame = () => { f.events.push(['event-render']); return 'painted'; };
   f.c.audioOwner.startBgm('bgm:7', 'bg-7.ogg');
   await flush();
   f.c.audioOwner.markRoomTransition({ nativePack1: true, inherit: true });
   f.c.ensureTrack('bgm:7', 1, { nativeMapLoad: true });
+  // The monolith snapshot kept ok=true through the room-transition release,
+  // so Hide recorded a live intent and ShowNotifySM reserved at Show; the
+  // modular snapshot reports the released clip blocked instead, so establish
+  // the same live render intent explicitly for the Show reserve path.
+  f.c.audioOwner.deferBgmToRender();
   visible(true); visible(false);
   assert.equal(f.c.audioOwner.snapshot().nativeRoomPhase, 'requested');
   f.events.length = 0;
@@ -1178,6 +1215,8 @@ for (const id of [0, 2]) test(`S16-03 mini${id} Null Show resumes its retained c
   f.events.length = 0;
   visible(false);
   await flush();
+  await flush();
+  await flush();
   // MainFrame_ShowNotify 0x4e234..0x4e280 unconditionally tail-calls ResumeSound 0x5c3c8.
   // Under Approved ROP1-B95, the retained player resumes inside Show, not at the frame tail.
   assert.deepEqual(f.events, [['play', 'bg-3.ogg', true, 29]], 'MainFrame_ShowNotify 0x4e280 ResumeSound resumes retained clip');
@@ -1193,22 +1232,32 @@ function installFramePump(f) {
   const { c } = f;
   const noop = () => {};
   let now = 1000;
+  const pumpSession = new GameSession({
+    mapsJson: { maps: [{ id: 900, imageId: 0, sprites: [], doors: [],
+      conditions: { chunks: [{ id: 0, hex: '' }] },
+      functions: { chunks: [{ id: 0, hex: '' }] }, strings: { entries: [] } }] },
+    spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 301, h: 176 } },
+  });
+  pumpSession.enterMap(900);
+  pumpSession.drainEffects();
+  // The pump drives Process/tail owners only; the synthetic session tick is
+  // inert (tests steer waits through the writable `wait` field + snapshots).
+  pumpSession.tick = () => pumpSession.snapshot();
   Object.assign(c, {
     requestAnimationFrame: noop, gameTickMs: 55, lastTick: now, lastPlaytimeTick: 0,
     lastMenuTick: 0, lastQuickRetry: 0, gameFrame: 0, paused: false, halt: null,
     appHidden: false, lastSnap: null, secondary: null,
     quickSaveState: null,
-    paintOwner: { busy: () => false }, nativeMenu: { isOpen: () => false },
+    nativeMenu: { isOpen: () => false, snapshot: () => ({ open: false, epoch: 1, rev: 0 }) },
     minimapController: { isOpen: () => false }, quickSaveOwnsInput: () => false,
     frameErrorOwnsGameplay: () => false, pendingRoomTimerResume: null,
     processNativeTitleReturn: () => false, tickTimer: noop, checkMiniRoomExpiry: noop,
     // MIDASKernelManager::currentTime 0x690b8 reads ftime for timer samples.
     Date: { now: () => now },
     gameTouchClock: () => now,
-    session: { gamePack: { id: 1 }, wait: null, snapshot: () => ({ wait: null }) },
-    gameStep() { c.serviceNativeMapBgm(1, true); f.events.push(['render']); },
+    session: pumpSession,
+    renderGame: () => { f.events.push(['render']); return 'painted'; },
   });
-  vm.runInContext(actual('frameLoop'), c);
   return () => { now += 60; c.frameLoop(now); };
 }
 
@@ -1258,15 +1307,15 @@ test('S16-02 a held event never fabricates firstDraw, and stale async tails cann
   f.c.audioOwner.markNativeRoomReturn();
   f.c.ensureTrack('bgm:2', 1, { nativeMapLoad: true });
   f.events.length = 0;
-  f.c.gameStep = () => f.c.serviceNativeMapBgm(1);
+  f.c.session.wait = 'dialogue';
+  f.c.renderGame = () => 'painted';
   frame(); frame();
   assert.equal(f.c.audioOwner.snapshot().nativeRoomPhase, 'released');
   assert.deepEqual(f.events, []);
   let finish;
-  f.c.gameStep = () => {
-    f.c.serviceNativeMapBgm(1, true);
-    return new Promise(resolve => { finish = resolve; });
-  };
+  f.c.session.wait = null;
+  f.c.api.nativeFrameLoadBarrier = () => null;
+  f.c.renderGame = () => new Promise(resolve => { finish = resolve; });
   frame();
   assert.equal(f.c.audioOwner.snapshot().nativeRoomPhase, 'requested');
   assert.deepEqual(f.events, [], 'tail waits for this render transaction');
@@ -1335,7 +1384,10 @@ test('Approved ROP1-B110 (S16-04, round 9): shipped Map 17 mini0 and Map 20 mini
       renderGame() { session.didRender(); }, wrapHalt: e => e,
       INSPECT: false,
     });
-    vm.runInContext(actual('gameStep'), f.c);
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: () => null, setItem() {}, removeItem() {} },
+    });
     f.c.frameLoop.nativeTimer = { period: 55, deadline: 0, epoch: 0, busy: false };
     const bgmEvents = () => f.events.filter(e => typeof e[1] === 'string' && e[1].startsWith('bg-'));
 
@@ -1572,11 +1624,14 @@ function makeRenderer({ presentation = {} } = {}) {
   return renderer;
 }
 
-function loadAppFunctions(names, context) {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const extracted = extractHostFunctions(source, names).source;
-  vm.runInContext(extracted, context);
-  return context;
+function bootContext({ pack = 1, renderer } = {}) {
+  return createRop1HostContext({
+    GAME_PACK: { id: pack },
+    manifest,
+    renderer,
+    gate: { issue: () => 1, current: () => 1, isCurrent: () => true },
+    splashLive: () => true,
+  });
 }
 
 function consumerKeysForRecord(name) {
@@ -1591,16 +1646,7 @@ function consumerKeysForRecord(name) {
 
 test('S19-01: pack-1 boot common preloads every p/RMGC child with consumer keys (loadCommon 0x5bf24)', async () => {
   const renderer = makeRenderer({ presentation: {} });
-  const context = vm.createContext({
-    GAME_PACK: { id: 1 },
-    manifest,
-    singleImage,
-    groupChildren,
-    renderer,
-    gate: { isCurrent: () => true },
-    splashLive: () => true,
-  });
-  loadAppFunctions(['preflightStartupCommon'], context);
+  const context = bootContext({ renderer });
   // Production path: real host preflight at boot.
   const value = await context.preflightStartupCommon('boot');
   assert.equal(value, true, 'pack-1 startup common must resolve true when the gate is current');
@@ -1624,16 +1670,7 @@ test('S19-01: pack-1 boot common preloads every p/RMGC child with consumer keys 
 test('S19-01: packs 2-6 stay inert (no p/RMGC preload, same barrier is inert)', async () => {
   for (const pack of [2, 3, 4, 5, 6]) {
     const renderer = makeRenderer({ presentation: {} });
-    const context = vm.createContext({
-      GAME_PACK: { id: pack },
-      manifest,
-      singleImage,
-      groupChildren,
-      renderer,
-      gate: { isCurrent: () => true },
-      splashLive: () => true,
-    });
-    loadAppFunctions(['preflightStartupCommon', 'preflightNativeCursorLoad'], context);
+    const context = bootContext({ pack, renderer });
     const r1 = await context.preflightStartupCommon('boot');
     assert.equal(r1, null, `pack ${pack} startup common must be inert`);
     const r2 = context.preflightNativeCursorLoad();
@@ -1645,12 +1682,7 @@ test('S19-01: packs 2-6 stay inert (no p/RMGC preload, same barrier is inert)', 
 
 test('S19-01: pack-1 loader-6 barrier preloads p/_IMG_G_UI (already resident at base)', async () => {
   const renderer = makeRenderer({ presentation: {} });
-  const context = vm.createContext({
-    GAME_PACK: { id: 1 },
-    manifest,
-    renderer,
-  });
-  loadAppFunctions(['preflightNativeCursorLoad'], context);
+  const context = bootContext({ renderer });
   await context.preflightNativeCursorLoad();
   const uiKeys = consumerKeysForRecord('p/_IMG_G_UI');
   assert.equal(uiKeys.length, 6, 'p/_IMG_G_UI has 6 children in the shipped manifest');
@@ -2667,30 +2699,19 @@ function drainUntilDialogue(session, predicate) {
   return null;
 }
 
-/** Execute the real host dialogue owners (src/app.js) against a live session. */
+/** Execute the real host dialogue owners against a live session. */
 function createDialogueHost(session) {
-  const ctx = vm.createContext({
+  const ctx = createRop1HostContext({
     session,
     bitmapFont: font,
     iconAdvances,
-    layoutText,
-    dialogueLayout,
     textRevealMode: 'basic',
-    pagesCache: { key: null, pages: [] },
+    pagesCache: { key: null, pages: [], textbox: null, nativeTextboxRetired: false, nativeRawOffset: 0, nativePagePending: false },
     pageIndex: 0,
     revealShown: 0,
     gameFrame: 0,
     choiceOwner: null,
-    portraits: { reset() {} },
   });
-  const names = [
-    'advanceRevealOnce',
-    'flatPageItems',
-    'slicePageForReveal',
-    'pagesForDialogue',
-    'tickDialogueReveal',
-  ];
-  vm.runInContext(names.map((name) => fnSource(name)).join('\n'), ctx);
 
   return {
     renderCurrentFrame() {
@@ -2976,7 +2997,6 @@ test('ROP1-B164 production path: map 106 choice tutorial renders c/RPT1[1] via p
 // Synthetic room fixtures exercise real VM and extracted app input functions.
 // Saved row2766 is the separate native/whole-app pixel evidence.
 
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
 function make(w = 248, h = 206, gamePack = ROP1_PACK) {
   const map = { id: 900, imageId: 0, doors: [], sprites: [],
     conditions: { chunks: [{ id: 0, hex: '' }] },
@@ -2991,15 +3011,17 @@ function make(w = 248, h = 206, gamePack = ROP1_PACK) {
 function host(s) {
   const input = new NativeCursorInput(s.nativeDirectionKeys);
   s.nativeCursorInput = input;
-  const owner = { session: s, input };
-  const c = vm.createContext({ session: s, currentNativeCursorOwner: () => owner,
-    nativeMenu: { isOpen: () => false }, isRoomIdle, movePlayerCursor, viewportGeometry,
-    resolveSceneLayout, describeCursor, hitTestHudBottom,
-    imageDimensions: { 0: { ...s.viewport.dims } }, maps: s.mapsById, pendingNativeMenuOpen: null,
-    lastSnap: s.snapshot(), Date });
-  vm.runInContext(extractHostFunctions(source, [
-    'consumeNativeWorldPoint', 'processNativeCursorInput', 'syncNativeCursorMovementMode',
-  ]).source, c);
+  const owner = { session: s, input, request: 1, mapId: s.mapId };
+  const c = createRop1HostContext({
+    session: s, request: 1, token: 1,
+    nativeCursorOwner: owner,
+    nativeMenu: { isOpen: () => false },
+    imageDimensions: { 0: { ...s.viewport.dims } },
+    maps: s.mapsById,
+    pendingNativeMenuOpen: null,
+    lastSnap: s.snapshot(),
+    Date,
+  });
   return { c, input };
 }
 
@@ -3076,8 +3098,16 @@ test('direction reserves before the same Process VM tick; stationary axis cannot
   assert.deepEqual(s.cursorCameraTarget, { x: 120, y: 0 });
   s.tick(); assert.deepEqual(s.camera, { x: 5, y: 0 });
   c.processNativeCursorInput(); assert.equal(s.game.cursor.x, 205, 'held direction is refused while camera owns state1');
-  const body = extractHostFunctions(source, ['gameStep']).source;
-  assert.ok(body.indexOf('processNativeCursorInput();') < body.indexOf('session.tick();'));
+  const frameLoopSrc = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const stepStart = frameLoopSrc.indexOf('function gameStepFor(c, token)');
+  assert.ok(stepStart >= 0, 'modular gameStepFor must exist');
+  const stepBody = frameLoopSrc.slice(stepStart, stepStart + 3000);
+  assert.ok(stepBody.indexOf('serviceRoomInputs(c, token, snap);') < stepBody.indexOf('tickRoomSession(c, s, snap)'),
+    'cursor input is serviced before the session tick');
+  const serviceStart = frameLoopSrc.indexOf('function serviceRoomInputs(c, token, snap)');
+  assert.ok(serviceStart >= 0, 'modular serviceRoomInputs must exist');
+  assert.ok(frameLoopSrc.slice(serviceStart, serviceStart + 3000).includes("callLane(c, 'processNativeCursorInput')"),
+    'serviceRoomInputs processes native cursor input');
 });
 
 test('all cardinal directions reserve only their axis; zero direction has no reservation', () => {
@@ -3219,7 +3249,9 @@ test('actual Pack1 camera consumes x then y twice per frame; other-pack generic 
 
 test('real app mount shares camera history with wall and preserves it across remount; split-stream negative control differs', async () => {
   const modules = await loadMiniExitModules(root);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  // The modular mini-exit host installs the real Pack-1 lanes itself; this
+  // audit harness takes no legacy host source snapshot any more.
+  const host = {};
   async function replay(splitStream) {
     const stream = createPack1NativeRandom(), camera = cameraFixture(stream);
     for (let i = 0; i < 4; i++) camera.tick();

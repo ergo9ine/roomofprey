@@ -1,7 +1,7 @@
 // Consolidated unit suite (4 source files): tests/unit/rop6/rop6-core-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
-import { createRoP6Boot } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6Console } from '../../../src/packs/rop6/core/console.js';
 import { createRoP6Minigame, ROP6_LOCKPICK_AREAS22, ROP6_LOCKPICK_CUTS22, ROP6_LOCKPICK_FORM8, ROP6_LOCKPICK_PICK_H, ROP6_LOCKPICK_SET23, roP6MinigameSpec } from '../../../src/packs/rop6/core/minigames/minigame.js';
 import { createRoP6ConsoleHooks, createRoP6Net, ROP6_NET_TABLE, ROP6_SCRIPT_NET_TASKS, roP6GameScriptNetCB, roP6NetParams, roP6NetSnapshots, roP6NetTableFromTables } from '../../../src/packs/rop6/core/net.js';
@@ -655,8 +655,16 @@ test('P6-AW jigsaw: op226 re-census is still ZERO (independent walk)', () => {
     { 225: 15, 227: 1, 228: 11, 229: 1, 230: 3, 231: 3, 232: 1, 233: 5 },
     'the T minigame band: 40 rows, op226 absent',
   );
+  // [P6-UI-03] SET_24 row 0 ships the canonical 4x3 layout: a real machine.
   const m = createRoP6Minigame(roP6MinigameSpec(226, new Uint8Array([0, 0, 0, 0])));
-  assert.match(m.state.refused, /ships 0 commands/, 'refused-inert, never crashes');
+  const js = m.state.read();
+  assert.equal(m.state.refused, undefined, 'row 0 never refuses');
+  assert.equal(js.count, 12, 'row 0 builds the 4x3 Jigsaw (12 pieces)');
+  assert.equal(js.mode, 3, '__Init tail ChangeState(3) @0x1a1dc6');
+  assert.equal(js.pieceSet, 31, 'SET_24 row 0 piece set 31');
+  // Unarmed row 1 (pieceSet -1) takes SetDead(1) and refuses by name.
+  const dead = createRoP6Minigame(roP6MinigameSpec(226, new Uint8Array([1, 0, 0, 0])));
+  assert.match(dead.state.refused, /SET_24 row 1/, 'refused-inert, never crashes');
 });
 
 test('P6-AW API: the verifier-facing player actions exist with the settled names', () => {
@@ -3493,15 +3501,29 @@ test('theater status echoes live cash; .dat persists next to the EA save', () =>
   assert.ok(s.serialize().indexOf('MODERNCITY_OFFLINE_STATE_V1') === 0, 'the EA state file shape is untouched');
 });
 
-test('banner route: 6 _0 names resolve, _%d names 404, no bytes ship', () => {
+test('banner route: 6 _0 names resolve, _%d names 404, and all 6 staged APK banners ship on disk', () => {
+  assert.equal(BANNER_URL_PREFIX, 'http://dl.four33.co.kr/AUW/34/banner/', 'native ELF literal prefix (dl.four33.co.kr/AUW/34/banner/)');
+  assert.deepEqual([...BANNER_NAMES].sort(), ['coupon_0.png', 'epi_0.png', 'free_0.png', 'movie_0.png', 'shop_0.png', 'shop_left_0.png'], 'the six legacy _0 banner names');
   assert.equal(bannerAssetFor(`${BANNER_URL_PREFIX}shop_0.png`), 'banners/shop_0.png');
   assert.equal(bannerAssetFor(`${BANNER_URL_PREFIX}deep/shop_left_0.png?x=1#y`), 'banners/shop_left_0.png', 'last segment + strip @0x216014-78');
   assert.equal(bannerAssetFor(`${BANNER_URL_PREFIX}shop_1.png`), null, 'SET_07-pattern _%d names hit the 404 leg @0x216224-44');
   assert.equal(bannerAssetFor(`${BANNER_URL_PREFIX}episelect_1.png`), null);
   assert.equal(bannerAssetFor('https://other/path/shop_0.png'), null, 'prefix gate @0x215d7c');
   const root = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-  for (const n of [...BANNER_NAMES, 'shop_1.png', 'episelect_1.png']) {
-    assert.equal(fs.existsSync(path.join(root, 'public', 'assets6', 'banners', n)), false, `${n}: no staged bytes -> stand-in`);
+  const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const BANNER_BYTES = { 'coupon_0.png': 82113, 'epi_0.png': 128782, 'free_0.png': 95937, 'movie_0.png': 111325, 'shop_0.png': 107787, 'shop_left_0.png': 374200 };
+  let bannerTotal = 0;
+  for (const n of BANNER_NAMES) {
+    const p = path.join(root, 'public', 'assets6', 'banners', n);
+    assert.equal(fs.existsSync(p), true, `${n}: staged APK banner exists on disk`);
+    const head = fs.readFileSync(p).subarray(0, 8);
+    assert.deepEqual([...head], PNG_MAGIC, `${n}: valid PNG header`);
+    assert.equal(fs.statSync(p).size, BANNER_BYTES[n], `${n}: exact staged byte length`);
+    bannerTotal += BANNER_BYTES[n];
+  }
+  assert.equal(bannerTotal, 900144, 'the six staged banners total 900,144 B');
+  for (const n of ['shop_1.png', 'episelect_1.png']) {
+    assert.equal(fs.existsSync(path.join(root, 'public', 'assets6', 'banners', n)), false, `${n}: no staged bytes (404 leg)`);
   }
 });
 });

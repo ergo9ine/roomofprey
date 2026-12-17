@@ -73,6 +73,23 @@ export const ROP6_BACKLOG_LINE_STEP = 60; // [menu+0xdc] @0x15d084 (S=100)
 export const ROP6_BACKLOG_TEXT_X = 12; // [menu+0xe0] @0x15d078
 export const ROP6_BACKLOG_TEXT_W = 1120; // [menu+0xe4] = 1144-24 @0x15d09c
 export const ROP6_BACKLOG_VOICE_DY = -6; // [menu+0xec] = (60-72)/2 @0x15d0b4
+
+/** [P6-UI-09] The form-29 left frame (`gameui.png/1_28.bin` @76/@112) is
+ *  83 px wide. The live backlog lane anchors that red `지난글` frame at the
+ *  contents origin (x=90), so its visible spine reaches x=173 while the native
+ *  text x [0xe0]=12 starts at x=102 — beneath the strip. Rows now start right
+ *  of `SPINE_MIN_X` with a clean gutter and wrap to the same right margin. */
+export const ROP6_BACKLOG_SPINE_W = 83; // left-frame art width (form 29 @112)
+export const ROP6_BACKLOG_SPINE_MIN_X = 173; // contents 90 + frame 83
+export const ROP6_BACKLOG_TEXT_PAD = 24; // clean gutter right of the spine
+export const ROP6_BACKLOG_TEXT_LEFT = ROP6_BACKLOG_SPINE_MIN_X + ROP6_BACKLOG_TEXT_PAD; // 197
+export const ROP6_BACKLOG_TEXT_VIEW_W = 1013; // contents right 1234 - 24 - 197
+export const ROP6_BACKLOG_BOTTOM_GUARD = 12; // keep 34 px between the last row and 닫기 (contents bottom 683)
+
+/** [P6-UI-09] Full-screen modal veil (the device's 80% black FillAlphaRect). */
+export const ROP6_BACKLOG_DIM = Object.freeze({
+  op: 'dim', x: 0, y: 0, w: 1280, h: 768, alpha: 0.80, css: 'rgba(0,0,0,0.80)',
+});
 export const ROP6_BACKLOG_COLOR_SAME = 0xff94b8c0; // same-character + mono @0x163dc0/@0x163a1c
 export const ROP6_BACKLOG_COLOR_OTHER = 0xff627fa2; // other speaker @0x163dba
 export const ROP6_BACKLOG_BODY_COLOR = -1; // both callers pass -1 @0x163da2/@0x163a20 (= white)
@@ -84,6 +101,7 @@ export const ROP6_BACKLOG_VOICE_TOUCH_OFF = -13; // [0x1a8]/[0x1ac] template dif
  *  gameui `1_28.bin`). */
 export const ROP6_BACKLOG_RECTS = Object.freeze({
   contents: Object.freeze({ x: 90, y: 21, w: 1144, h: 662 }), // @160 0x00
+  text: Object.freeze({ x: ROP6_BACKLOG_TEXT_LEFT, y: 21, w: ROP6_BACKLOG_TEXT_VIEW_W, h: 662 }), // [P6-UI-09] right of the spine
   scrollBase: Object.freeze({ x: 1232, y: 21, w: 34, h: 662 }), // @228 0x80 right
   scrollBody: Object.freeze({ x: 1232, y: 30, w: 34, h: 644 }), // @332 rel (0,9,h=644)
   scrollTop: Object.freeze({ x: 1232, y: 21, w: 34, h: 10 }), // @304 cap
@@ -104,6 +122,13 @@ export function rop6BacklogSameCharacter(a, b) {
 /** Name colour for a talk line (PrintTextStart @0x163dba-62). */
 export function rop6BacklogNameColor(speaker, leadId) {
   return rop6BacklogSameCharacter(speaker, leadId) ? ROP6_BACKLOG_COLOR_SAME : ROP6_BACKLOG_COLOR_OTHER;
+}
+
+/** [P6-UI-09] Clamp a row rect to the visible contents bottom (null when the
+ *  whole rect sits under the 닫기 bar). */
+function clampRoP6BacklogRect(rect, bottom) {
+  const h = Math.min(rect.h, bottom - rect.y);
+  return h > 0 ? { ...rect, h } : null;
 }
 
 function inRect(r, x, y) {
@@ -145,9 +170,9 @@ export function mountRoP6BacklogScreen({ tables, lines = [], leadId = -1, measur
         // [p6-TXT] RC2-06: the device line count - the tag dispatch
         // (CalculateLine theater @0x23ba58) at slot 0 over w 1120 ([0xe4]);
         // `advance(cp)` = the host's device glyph advance (text.js).
-        textLines = Math.max(1, layoutRoP6DeviceText(enc.encode(text), { slot: 0, maxWidth: ROP6_BACKLOG_TEXT_W, advance }).totalLines);
+        textLines = Math.max(1, layoutRoP6DeviceText(enc.encode(text), { slot: 0, maxWidth: ROP6_BACKLOG_TEXT_VIEW_W, advance }).totalLines);
       } else {
-        const plan = layoutRoP6Text(enc.encode(text), 0, 0, 0, font, adv, ROP6_BACKLOG_TEXT_W, undefined, { allowTags: true });
+        const plan = layoutRoP6Text(enc.encode(text), 0, 0, 0, font, adv, ROP6_BACKLOG_TEXT_VIEW_W, undefined, { allowTags: true });
         textLines = Math.max(1, plan.lines.length);
       }
     } catch {
@@ -189,40 +214,44 @@ export function mountRoP6BacklogScreen({ tables, lines = [], leadId = -1, measur
       return { first, last, y0: yOfLine(first) };
     },
     /** Row paint list: each entry's absolute name/body/voice rects (the
-     *  DrawLogData @0x15dae9 / @T 0x1ae9d2 placements, contents-origin added). */
+     *  DrawLogData @0x15dae9 / @T 0x1ae9d2 placements, contents-origin added).
+     *  [P6-UI-09] Rects start right of the red spine and are clamped to the
+     *  contents viewport so no glyph/voice clone reaches the 닫기 bar. */
     paintRows() {
       const c = ROP6_BACKLOG_RECTS.contents;
+      const bounce = c.y + c.h - ROP6_BACKLOG_BOTTOM_GUARD;
       const out = [];
       let line = 0;
       for (const r of rows) {
         const top = yOfLine(line);
         const voiceShift = r.hasVoice ? ROP6_BACKLOG_VOICE_W : 0;
+        const bodyTop = top + (r.speaker >= 0 ? ROP6_BACKLOG_LINE_STEP : 0);
         const entry = {
           index: r.index, speaker: r.speaker, voice: r.voice, name: r.name, color: r.color,
           text: r.text, top, height: r.height, hasVoice: r.hasVoice,
           nameRect: r.speaker >= 0
-            ? {
-              x: c.x + ROP6_BACKLOG_TEXT_X + voiceShift,
+            ? clampRoP6BacklogRect({
+              x: ROP6_BACKLOG_TEXT_LEFT + voiceShift,
               y: top,
-              w: ROP6_BACKLOG_TEXT_W - voiceShift,
+              w: ROP6_BACKLOG_TEXT_VIEW_W - voiceShift,
               h: ROP6_BACKLOG_LINE_STEP,
-            }
+            }, bounce)
             : null,
-          bodyRect: {
-            x: c.x + ROP6_BACKLOG_TEXT_X, y: top + (r.speaker >= 0 ? ROP6_BACKLOG_LINE_STEP : 0),
-            w: ROP6_BACKLOG_TEXT_W, h: r.textLines * ROP6_BACKLOG_LINE_STEP,
-          },
+          bodyRect: clampRoP6BacklogRect({
+            x: ROP6_BACKLOG_TEXT_LEFT, y: bodyTop,
+            w: ROP6_BACKLOG_TEXT_VIEW_W, h: r.textLines * ROP6_BACKLOG_LINE_STEP,
+          }, bounce),
           voiceRect: null,
           voiceSpriteRect: null,
         };
-        if (r.hasVoice) { // [btn+0x1c]=x, [btn+0x20]=y+[0xec] @0x15db2a-30 + el offset
+        if (r.hasVoice && top + ROP6_BACKLOG_VOICE_DY + ROP6_BACKLOG_VOICE_W <= bounce) { // [btn+0x1c]=x, [btn+0x20]=y+[0xec] @0x15db2a-30 + el offset
           entry.voiceSpriteRect = {
-            x: c.x + ROP6_BACKLOG_TEXT_X,
+            x: ROP6_BACKLOG_TEXT_LEFT,
             y: top + ROP6_BACKLOG_VOICE_DY,
             w: ROP6_BACKLOG_VOICE_W, h: ROP6_BACKLOG_VOICE_W,
           };
           entry.voiceRect = {
-            x: c.x + ROP6_BACKLOG_TEXT_X + ROP6_BACKLOG_VOICE_TOUCH_OFF,
+            x: ROP6_BACKLOG_TEXT_LEFT + ROP6_BACKLOG_VOICE_TOUCH_OFF,
             y: top + ROP6_BACKLOG_VOICE_DY + ROP6_BACKLOG_VOICE_TOUCH_OFF,
             w: ROP6_BACKLOG_VOICE_TOUCH, h: ROP6_BACKLOG_VOICE_TOUCH,
           };

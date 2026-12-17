@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK as __imp_1_ROP3_PACK } from '../../../src/game/registry.js';
 import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot, createRoP3TerminalWait, ROP3_TERMINAL_WAITS, rop3TickMovieBusy } from '../../../src/packs/rop3/core/boot.js';
+import { classifyRoP3Effect, createRoP3Boot, createRoP3TerminalWait, ROP3_TERMINAL_WAITS, rop3TickMovieBusy } from '../../../src/packs/rop3/host/boot.js';
 import { computeRoP3CompPercent as __imp_14_computeRoP3CompPercent, exportRoP3Checkpoint, ROP3_COMP_PERCENT_DENOMINATOR as __imp_15_ROP3_COMP_PERCENT_DENOMINATOR } from '../../../src/packs/rop3/core/checkpoint.js';
 import { createEvtLayers3, evtFreeGradation3, evtGradationFrame3, evtGradationGeometry3, evtReleaseLayers3, evtSetGradation3 } from '../../../src/packs/rop3/core/event-layers.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
@@ -24,15 +24,14 @@ import { guardHolds } from '../../fixtures/rop3-routes/guards.mjs';
 import { bankView, dispatchOptions, drain, drainToBoundary, endingSites, GATE_CODES, loadWorld, needsOfFunc, newSession, producersOf, refsToFunc, sceneFunctions, toS16, toS8 } from '../../fixtures/rop3-routes/lib.mjs';
 import { decodeRoP3RunStorage, ROP3_PROFILE_KEY, ROP3_RUN_FORMAT, ROP3_RUN_KEY, ROP3_TITLE_BGM_ID, rop3ItemBagIds, rop3MainMenuStartPoint, rop3StartMenuRowPoint, rop3TitleBgmUrl } from '../../headless/rop3-host-play.mjs';
 import { changedBox as __imp_4_changedBox, decodeStaged as __imp_3_decodeStaged, LCD_H, LCD_W, makeSoftwareCanvas as __imp_0_makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { rop3WaitVerdictKind } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
-import fs, { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/rop3-ending-menu-return.test.js ---
@@ -776,7 +775,7 @@ function makeBoot(t) {
       if (canvas.ctx.fillStyle === '#000') canvas.ctx.fillStyle = '#000000';
       return fillRect(x, y, w, h);
     };
-    const { createRoP3Boot } = await import("../../../src/packs/rop3/core/boot.js");
+    const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
     const base = path.join(ROOT, 'public', 'assets3');
     const fetchJson = async (name) => JSON.parse(fs.readFileSync(path.join(base, name), 'utf8'));
     const renderer = {
@@ -1127,7 +1126,7 @@ await __suiteDescribe("rop3-font-atlas", async () => {
 /** RoP3 SERVED glyph-atlas oracles — independent of the extraction script.
  *
  * These read the served `public/assets3/font-glyphs.json` directly (the exact
- * artifact src/packs/rop3/core/boot.js feeds createBitmapFont), so a stale staged
+ * artifact src/packs/rop3/host/boot.js feeds createBitmapFont), so a stale staged
  * atlas or a rotated row byte order can never pass them. The three oracles
  * mirror tests/rop2-font-atlas.test.js, adapted to what RoP3 actually is
  * (measured, not assumed):
@@ -1625,24 +1624,34 @@ test('S17-V01: collection autosave preserves opening bank without re-banking mod
 });
 
 test('S17-V01: host foldPlaytimeForSave preserves zero-parameter signature while accepting options', () => {
-  const appSrc = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-  const match = appSrc.match(/foldPlaytimeForSave\(\) \{[\s\S]*?\n {6}\},/);
-  assert.ok(match, 'foldPlaytimeForSave definition found in src/app.js');
+  // Source-level invariant: the seam lives in the session-bridge lane now.
+  const laneSrc = fs.readFileSync(
+    fileURLToPath(new URL('../src/packs/rop3/host/session-bridge.js', __TESTS_URL)), 'utf8',
+  );
+  assert.match(
+    laneSrc,
+    /foldPlaytimeForSave:\s*\(opts = true\) => rop3FoldPlaytimeForSave\(c, opts\)/,
+    'foldPlaytimeForSave definition found in the session-bridge host lane',
+  );
 
   let paused = 0;
   let folded = 0;
-  const playtimePauseRoP3 = () => { paused += 1; };
-  const foldPlaytimeForSaveRoP3 = () => { folded += 1; };
-  const rop3PlayClock = {};
-  const rop3 = { session: { game: {} } };
-  const canvas = { dataset: {} };
-
-  // Evaluate the extracted method in a factory context
-  const factory = new Function(
-    'playtimePauseRoP3', 'foldPlaytimeForSaveRoP3', 'rop3PlayClock', 'rop3', 'canvas',
-    `return { ${match[0]} };`,
-  );
-  const host = factory(playtimePauseRoP3, foldPlaytimeForSaveRoP3, rop3PlayClock, rop3, canvas);
+  const playClock = {
+    get paused() { return paused; },
+    set paused(value) { if (value === 1) paused += 1; },
+    runMs: 100,
+    started: true,
+  };
+  let rankTimeMs = 0;
+  const game = {
+    playTimeMs: 64000,
+    clearCount: 1, // the fold also writes rankTimeMs on a cleared profile
+    get rankTimeMs() { return rankTimeMs; },
+    set rankTimeMs(value) { folded += 1; rankTimeMs = value; },
+  };
+  const { c } = createRop3HostContext({ rop3: { session: { game } } });
+  c.state.frame.playClock = playClock;
+  const host = c.rop3Session;
 
   assert.equal(host.foldPlaytimeForSave.length, 0, 'seam must declare zero formal parameters');
 
@@ -1650,11 +1659,13 @@ test('S17-V01: host foldPlaytimeForSave preserves zero-parameter signature while
   host.foldPlaytimeForSave({ pause: false });
   assert.equal(paused, 0, 'host foldPlaytimeForSave({ pause: false }) does not pause/re-bank clock');
   assert.equal(folded, 1, 'host foldPlaytimeForSave({ pause: false }) folds game playtime');
+  assert.equal(game.playTimeMs, 64000, 'pause:false keeps the live playtime bank untouched');
 
   // 2. With no args, playtimePauseRoP3 is invoked:
   host.foldPlaytimeForSave();
   assert.equal(paused, 1, 'host foldPlaytimeForSave() pauses/banks clock by default');
   assert.equal(folded, 2, 'host foldPlaytimeForSave() folds game playtime');
+  assert.equal(game.playTimeMs, 64100, 'the default pause banked the running 100 ms');
 });
 });
 
@@ -2419,40 +2430,30 @@ const WORDS = JSON.parse(fs.readFileSync(
   fileURLToPath(new URL('fixtures/rop3-itemuse-gameover-faithful/native-words.json', __TESTS_URL)), 'utf8',
 ));
 
-/* [P3-C20/EG-004] extract the production terminal refresh and run it against the
- * real VM. It must re-anchor + repaint only: a thrower stands in for runToIdle. */
-const appSource = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/index.js', __TESTS_URL)), 'utf8');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const refreshFn = (() => {
-  let text = null;
-  (function walk(node) {
-    if (!node?.type) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'refreshRoP3RoomAfterTerminal') text = appSource.slice(...node.range);
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value?.type) walk(value);
-    }
-  })(parse(appSource, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  assert.ok(text, 'missing production function refreshRoP3RoomAfterTerminal');
-  return text;
-})();
+/* [P3-C20/EG-004] run the PRODUCTION terminal refresh against the real VM.
+ * It must re-anchor + repaint only: a thrower stands in for runToIdle. */
 const noop = () => {};
 function refreshHost(s) {
-  const c = {
-    canvas: { dataset: {} },
-    rop3: { session: s, syncSceneFromVm: noop, runToIdle() { throw new Error('[P3-C20] a live terminal refresh must never drain'); } },
-    rop3RenderRoomWithBand: async () => ({}),
-    // The refresh paints a resumed text box in the same slice (native
-    // EventMgr_Render @0x4c024 tickEvent -> drawText @0x4c284): the paint leg
-    // spies below observe it; the no-drain control still stands (runToIdle
-    // throws, and no tick/pump runs here).
-    rop3DialoguePaging: { pageIndex: 0 },
-    syncRoP3DialoguePaging: noop,
-    rop3PaintRoomAndDialogue: async (text, opts) => { c.painted.push({ text, opts }); },
-    painted: [],
-    rop3Fx: {}, rop3ResetWorldNav: noop, publishRoP3VmState: noop,
-  };
-  vm.runInContext(`${refreshFn}\nglobalThis.refresh = refreshRoP3RoomAfterTerminal;`, vm.createContext(c), { timeout: 10000 });
+  const painted = [];
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: s,
+      syncSceneFromVm: noop,
+      runToIdle() { throw new Error('[P3-C20] a live terminal refresh must never drain'); },
+    },
+    cOverrides: {
+      rop3RenderRoomWithBand: async () => ({}),
+      // The refresh paints a resumed text box in the same slice (native
+      // EventMgr_Render @0x4c024 tickEvent -> drawText @0x4c284): the paint leg
+      // spies below observe it; the no-drain control still stands (runToIdle
+      // throws, and no tick/pump runs here).
+      syncRoP3DialoguePaging: noop,
+      rop3PaintRoomAndDialogue: async (text, opts) => { painted.push({ text, opts }); },
+      rop3ResetWorldNav: noop,
+    },
+  });
+  c.painted = painted;
+  c.refresh = () => c.refreshRoP3RoomAfterTerminal();
   return c;
 }
 
@@ -3102,10 +3103,11 @@ test('[P3-C20] rop3WaitVerdictKind classifies every literal producer', () => {
   }
 });
 
-test('[P3-C20] app.js still publishes the exact softkey verdict literals the walker classifies', () => {
-  const source = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/index.js', __TESTS_URL)), 'utf8');
-  assert.ok(source.includes('canvas.dataset.rop3SoftkeyTap = `key:${mapped}:${verdict}`'), 'the keydown verdict producer');
-  assert.ok(source.includes("'advance-page'"), 'the page verdict literal');
+test('[P3-C20] the input lanes still publish the exact softkey verdict literals the walker classifies', () => {
+  const keySrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL)), 'utf8');
+  const worldSrc = fs.readFileSync(fileURLToPath(new URL('../src/packs/rop3/host/world-input.js', __TESTS_URL)), 'utf8');
+  assert.ok(keySrc.includes('c.canvas.dataset.rop3SoftkeyTap = `key:${keyLabel}:${verdict}`'), 'the keydown verdict producer');
+  assert.ok(worldSrc.includes("'advance-page'"), 'the page verdict literal');
 });
 });
 
@@ -3375,9 +3377,10 @@ await __suiteDescribe("rop3-host-player-waits", async () => {
   const ROP3_PACK = __imp_1_ROP3_PACK;
 /** [P3-C20] production host slices with the real VM.
  *
- *  Executes exact AST slices of `src/app.js`'s `rop3GameSlice` (the one rAF
- *  pump's per-frame body) against a real `RoP3GameSession` on synthetic one-
- *  chunk maps. Every rule is pinned to `.analysis/rop3/native/guest3.arm32`:
+ *  Executes the real modular host `rop3GameSlice` lane (the one rAF pump's
+ *  per-frame body, `src/packs/rop3/host/frame-loop.js`) against a real
+ *  `RoP3GameSession` on synthetic one-chunk maps. Every rule is pinned to
+ *  `.analysis/rop3/native/guest3.arm32`:
  *
  *   - a tap text box is BUSY every frame and only the OK key closes it
  *     (EventMgr_KeyPressed @0x4964c is key-gated; tickMovie @0x49f94);
@@ -3387,24 +3390,6 @@ await __suiteDescribe("rop3-host-player-waits", async () => {
  *     (KeyPressed @0x497dc-@0x497f4) and frees on the NEXT frame's close-up
  *     class (tickMovie @0x4a060/@0x4a06c -> @0x4a070).
  */
-
-const source = readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-
-const EXTRACT = new Set(['rop3GameSlice', 'applyRoP3RunLanding']);
-const found = new Map();
-(function walk(node) {
-  if (!node?.type) return;
-  if (node.type === 'FunctionDeclaration' && EXTRACT.has(node.id?.name)) {
-    assert.equal(found.has(node.id.name), false, `duplicate ${node.id.name}`);
-    found.set(node.id.name, source.slice(...node.range));
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value?.type) walk(value);
-  }
-})(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-for (const name of EXTRACT) assert.ok(found.has(name), `missing production function ${name}`);
 
 const noop = () => {};
 
@@ -3423,29 +3408,45 @@ function session(chunk, strings = ['text']) {
 
 const marker = (s) => s.effects.filter((e) => e.type === 'sound' && e.a === 7).length; // op92 0x07 marker
 
-/** The exact `rop3GameSlice` host closure with the bindings the design
- *  verified; every missing binding would publish rop3HostError. */
+/** The real `rop3GameSlice` lane over a live VM; the presentation seams the
+ *  design isolates are recorders, every wait rule is production code. */
 function makeGameSlice(s) {
-  const c = {
+  const paints = [];
+  const { c } = createRop3HostContext({
     rop3: { session: s, syncSceneFromVm: noop },
-    canvas: { dataset: {} },
-    rop3SliceBusy: false, rop3GameStarted: true,
-    rop3RoomWallPendingMs: 50, rop3RoomWallFracMs: 0,
-    rop3Shell: { menu: null, leaf: null, collection: null },
-    rop3Host: { saves: {}, audio: { handle: noop } },
-    rop3Mini: null, rop3Fx: {},
-    syncRoP3SelectMount: noop, rop3PublishWorld3Dispatch: noop, drainRoP3Audio: noop,
-    rop3PublishWorldTouchResult: noop, rop3HudPendingStep: () => 'none',
-    rop3WorldNav: null, rop3PublishIdleNav: noop,
-    rop3FinishWorldDispatchJournal: noop, publishRoP3VmState: noop, rop3PaintWaitOverlays: noop,
-    rop3ResetWorldNav: noop, syncRoP3DialoguePaging: noop,
-    rop3ConsumeMainMenuHandoff: () => false, rop3DialoguePaging: { pageIndex: 0 },
-    rop3RenderRoomWithBand: async () => { c.paints.push('room'); },
-    rop3PaintRoomAndDialogue: async (t) => { c.paints.push(`dlg:${t}`); },
-    paints: [],
+    cOverrides: {
+      rop3RenderRoomWithBand: async () => { paints.push('room'); },
+      rop3PaintRoomAndDialogue: async (t) => { paints.push(`dlg:${t}`); },
+      syncRoP3SelectMount: noop,
+      rop3PublishWorld3Dispatch: noop,
+      drainRoP3Audio: noop,
+      rop3PublishWorldTouchResult: noop,
+      rop3ConsumeMainMenuHandoff: () => false,
+      rop3FinishWorldDispatchJournal: noop,
+      publishRoP3VmState: noop,
+      rop3PaintWaitOverlays: noop,
+      rop3ResetWorldNav: noop,
+      publishRoP3RoomStats: noop,
+      rop3PaintFrame: noop,
+      rop3PlaytimeSlice: noop,
+      rop3GameMenuSlice: noop,
+      rop3QuickMenuSlice: noop,
+      rop3NotebookSlice: noop,
+      rop3MissionPopSlice: noop,
+      rop3QuickSaveBandSlice: noop,
+    },
+  });
+  c.state.session.host = {
+    saves: { quickSavePopup: null, status: () => ({ quickSaveState: -1 }) },
+    audio: { handle: noop, poll: noop, suspend: noop, resume: noop },
+    gameover: { status: () => ({}) },
+    credits: { status: () => ({}) },
+    select: { status: () => ({ mounted: false }), mount: noop, unmount: noop },
+    title: { status: () => ({}), tick: () => 0 },
+    front: {},
   };
-  vm.runInContext(`${found.get('rop3GameSlice')}\nglobalThis.gameSlice = rop3GameSlice;`,
-    vm.createContext(c), { timeout: 10000 });
+  c.rop3GameStarted = true;
+  c.paints = paints;
   c.check = () => {
     assert.equal(c.canvas.dataset.rop3HostError, undefined, `host error: ${c.canvas.dataset.rop3HostError}`);
   };
@@ -3454,23 +3455,29 @@ function makeGameSlice(s) {
 
 async function slice(c, ms = 50) {
   c.rop3RoomWallPendingMs = ms;
-  await c.gameSlice();
+  await c.rop3GameSlice();
   await Promise.resolve();
   c.check();
 }
 
 /** [P3-C20] the production run-landing seam with a thrower for runToIdle. */
 function makeRunLanding(s) {
-  const c = {
-    canvas: { dataset: {} },
-    rop3: { session: s, enterScene: (id) => s.loadMap(id), runToIdle() { throw new Error('[P3-C20] a live run landing must never drain'); } },
-    importRoP3RunRecord: noop, rop3RenderRoomWithBand: async () => ({}),
-    rop3Fx: {}, rop3ResetWorldNav: noop, rop3Host: { audio: { handle: noop } },
-    drainRoP3Audio: noop, // S16-02: the landing drains the landed header/tick before the repaint
-    publishRoP3VmState: noop, notify: noop,
-  };
-  vm.runInContext(`${found.get('applyRoP3RunLanding')}\nglobalThis.applyLanding = applyRoP3RunLanding;`,
-    vm.createContext(c), { timeout: 10000 });
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: s,
+      enterScene: (id) => s.loadMap(id),
+      runToIdle() { throw new Error('[P3-C20] a live run landing must never drain'); },
+    },
+    cOverrides: {
+      importRoP3RunRecord: noop,
+      rop3RenderRoomWithBand: async () => ({}),
+      rop3ResetWorldNav: noop,
+      drainRoP3Audio: noop, // S16-02: the landing drains the landed header/tick before the repaint
+      publishRoP3VmState: noop,
+      notify: noop,
+    },
+  });
+  c.applyLanding = (decoded, options) => c.applyRoP3RunLanding(decoded, options);
   return c;
 }
 

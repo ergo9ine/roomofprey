@@ -127,6 +127,7 @@
   },
   "exclusive": [
     "tests/unit/rop6/rop6-build.test.js",
+    "tests/unit/rop6/rop6-build-profile.test.js",
     "tests/unit/platform/asset-completeness-rop123.test.js",
     "tests/unit/rop5/rop5-asset-completeness.test.js",
     "tests/unit/rop6/rop6-asset-completeness.test.js"
@@ -263,8 +264,15 @@
     "tests/unit/rop6/rop6-core-p7.test.js",
     "tests/unit/rop6/rop6-core-p8.test.js",
     "tests/unit/rop6/rop6-play.test.js",
-    "tests/unit/rop6/rop6-solve.test.js",
-    "tests/unit/rop6/rop6-stage.test.js"
+    "tests/unit/rop6/rop6-solve-p1.test.js",
+    "tests/unit/rop6/rop6-solve-p2.test.js",
+    "tests/unit/rop6/rop6-solve-p3.test.js",
+    "tests/unit/rop6/rop6-solve-p4.test.js",
+    "tests/unit/rop6/rop6-stage.test.js",
+    "tests/unit/rop6/rop6-wave1-fixes.test.js",
+    "tests/unit/rop6/rop6-wave2-fixes.test.js",
+    "tests/unit/rop6/rop6-wave3-fixes.test.js",
+    "tests/unit/rop6/rop6-wave4-fixes.test.js"
   ],
   "packRules": [
     {
@@ -305,7 +313,7 @@
     },
     {
       "pack": "shared",
-      "match": "^(?:qa-|drift-watch|certifications|mobile-parity|series-select|game-registry|game-select|app-boot|app-host|dev-server|local-save-service|save-api|cloud-save|account-|build-|asset-completeness|packs\\d+-|rop\\d{2,}-|p\\d+-|apk-kb|diff-harness|gesture-gate|viewport|binary|vfs|profile|frame-shell|busy-frame|basepath|anchors|room-touch-input|seam-key-agreement).*\\.test\\.js$"
+      "match": "^(?:qa-|drift-watch|certifications|mobile-parity|series-select|game-registry|game-select|app-boot|app-host|dev-server|local-save-service|save-api|cloud-save|account-|build-|asset-completeness|packs\\d+-|rop\\d{2,}-|runtime-|p\\d+-|apk-kb|diff-harness|gesture-gate|viewport|binary|vfs|profile|frame-shell|busy-frame|basepath|anchors|room-touch-input|ui-stack|patch-policy-|seam-key-agreement).*\\.test\\.js$"
     },
     {
       "pack": "pack1",
@@ -336,9 +344,9 @@
       "\\.analysis\\b"
     ],
     "hostAstContentPatterns": [
-      "host-input-source",
-      "src/app\\.js",
-      "src/packs/rop[2-6]/index\\.js"
+      "rop1-host-test-harness",
+      "src/packs/rop[1-6]/index\\.js",
+      "src/packs/rop[1-6]/host/"
     ],
     "vmStampContentPatterns": [
       "vm-stamp\\.json"

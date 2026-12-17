@@ -1,5 +1,9 @@
 # 팩5 클린룸 감사 현황
 
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop5/index.js` 진입점 아래 `host/` (5 lanes)로 모듈화되고 공유 `src/platform/ui-stack/` 및 `FormTree`/`TreePainter`를 사용하며 (layer inversion 0건), 선언적 패치는 `core/patches/policy.js` (`ROP5-B01..B22`)에 모여 있다.
+
 회색도시(팩5, Gray City 1) 웹 포팅(`src/packs/rop5/**`)을 원본 APK(`회색도시_64bit_v5.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop5-original-bug-candidates.md)는 감사 및 포트 검증 기록에서 정리된다.
 
 ## 방법
@@ -82,7 +86,7 @@ Pack 5는 `roomofprey5.sfa`(`SfA` 인벨로프), 챕터별 체크포인트 `room
   - `op252` (`SetTutorialSwitch @0x113892`): `idx` (`s16`)와 `val` (`s8`)을 해석해 `GameSwitch::SetTutorialSwitch(int idx, signed char val) @0x11a6e4`를 호출한다.
   - `SetTutorialSwitch @0x11a6e4`: 무부호 가드 `idx <= 99`; `idx === 6`이고 `GameUtilDraw::IsUseSmallUi() @0x18135a`가 0이 아니면 `idx = 7`로 재매핑; `SetBitSwitch @0x119c04`로 `GS+0x2c1b1` (`13` B = `100`비트) 기록; `Tutorial::SetTutorialIdx @0x121c30` 갱신(`val > 0`이면 `idx`, `val === 0`이면 `-1` 후 `CheckAndSetCurTutorial @0x11a6b0` 오름차순 스캔).
   - `AvailableTouchForTuto(int idx) @0x11a750`: 소형 UI 시 `6 -> 7` 재매핑; `GetTutorialSwitch(idx) > 0`이면 `1`, 아니면 `0..99` 중 하나라도 켜져 있으면 `0`, 모두 0이면 `1` 반환. HUD MenuBut(`@0x14b792`)이 `AvailableTouchForTuto(-1)`을 조회한다.
-- **구현**: [`src/packs/rop5/core/vm.js`](../src/packs/rop5/core/vm.js) (`createRoP5GameSwitch` + `case 252`) 및 [`src/packs/rop5/core/boot.js`](../src/packs/rop5/core/boot.js) (`hudTutoAvailable` + `status().hud.tuto`).
+- **구현**: [`src/packs/rop5/core/vm.js`](../src/packs/rop5/core/vm.js) (`createRoP5GameSwitch` + `case 252`) 및 [`src/packs/rop5/host/boot.js`](../src/packs/rop5/host/boot.js) (`hudTutoAvailable` + `status().hud.tuto`).
 
 #### 2.2 Form-1 HUD 실페인터 (`cFormInGame`, `1_0.bin`) — `PAINT STUB` 마감
 - **네이티브 데이터 (`public/assets5/blobs/gameui.png/1_0.bin`, 헤더 `800x640`, 등록 컨트롤 91개)**:
@@ -90,7 +94,7 @@ Pack 5는 `roomofprey5.sfa`(`SfA` 인벨로프), 챕터별 체크포인트 `room
     - 좌상단 Pass/Item 프레임: regs `44..48` (`set 3`, `249x123` @ `(0,0)`) + 아이템 슬롯 regs `0..19` (`set 3`, 큰 슬롯 `dataIdx 5` / 작은 슬롯 `dataIdx 21`).
     - 우상단 MenuBut: 아트 regs `49..53` (`set 231`, `dataIdx 0/1/2/4/3`, anchor `0x80` -> `(W - 109, 0)` = `960x640` 기준 `(851, 0)`); 터치 `_pnlMenuBut` reg `86` (`0x4001`, anchor `0x80` -> `(W - 100, 0)` = `(860, 0, 100, 100)`).
     - 미확인 배지 regs `54..56` (`set 30`, anchor `0x80`), BackButton reg `57`/`87` (`set 6`, anchor `0x78`), Observe reg `62`/`88` (`set 919`, anchor `0x08`), Talk/Action reg `72`/`90` (`set 8`, anchor `0x88`).
-- **구현**: [`src/packs/rop5/ui/hud.js`](../src/packs/rop5/ui/hud.js) (`roP5HudLayout`, `roP5HudMenuButRect`, `roP5HudFormOps`, `roP5HudMenuButFx`), [`src/packs/rop5/core/boot.js`](../src/packs/rop5/core/boot.js) (`rop5HudFormGeometry`, 앵커 `hudMenuButTouch`, 실 Form-1 `hudFx`), [`src/packs/rop5/index.js`](../src/packs/rop5/index.js).
+- **구현**: [`src/packs/rop5/ui/hud.js`](../src/packs/rop5/ui/hud.js) (`roP5HudLayout`, `roP5HudMenuButRect`, `roP5HudFormOps`, `roP5HudMenuButFx`), [`src/packs/rop5/host/boot.js`](../src/packs/rop5/host/boot.js) (`rop5HudFormGeometry`, 앵커 `hudMenuButTouch`, 실 Form-1 `hudFx`), [`src/packs/rop5/index.js`](../src/packs/rop5/index.js).
 
 #### 2.3 네이티브 앵커 선택지 및 루트 레이아웃 원점 — `rop5-play-choice-origin-unpinned` 마감
 - **네이티브 역어셈블**:
@@ -161,7 +165,7 @@ Pack 5는 `roomofprey5.sfa`(`SfA` 인벨로프), 챕터별 체크포인트 `room
 - [`src/packs/rop5/render/sprite.js`](../src/packs/rop5/render/sprite.js): `tBLIT_FX` 효과 체인(`ROP5_ROTTAG_ORIGIN`, `sel 0..4` 표준 블렌드, `flags: 0x30` RGB `tintColor`, `sel 8` `_ZTV8tBLIT_FX` **`AddParamGray @0x1b2a98`** 실동작 그레이스케일 변환, `alpha 50`, `applyRoP5DataBlend`) 완결 및 1차 문서의 `AddParamFont` 오기 정정.
 - [`src/packs/rop5/render/field.js`](../src/packs/rop5/render/field.js) · [`src/packs/rop5/render/scene.js`](../src/packs/rop5/render/scene.js): `planRoP5BgEffectOps` (`{ 1: 'multiply', 2: 'lighter' }`), `pushCursorMotOps`, `normalizePercentAlpha`, `sliceVisibleTaggedBytesRoP5`, `paintPrintOp`/`paintNameOp`/`paintMonoOp` 정합 수정.
 - [`src/packs/rop5/core/vm.js`](../src/packs/rop5/core/vm.js) · [`src/packs/rop5/core/net.js`](../src/packs/rop5/core/net.js) · [`src/packs/rop5/core/audio.js`](../src/packs/rop5/core/audio.js): `snapRoP5FadeLayer`(`flag === 2` 유지), `runOp236BigGoal`(`startShown`), `pollThreadOp(69)`, `answerRoP5Net`(`eq0else` -> `0`), `createRoP5ServerData().getItem`, `freshChannel(100)`(voice 4/5), `op97` `isLoop = lp === -1 ? 1 : 0`, `SetBgmVolDown` (`baseVol > 0`).
-- [`src/packs/rop5/core/boot.js`](../src/packs/rop5/core/boot.js) · [`src/packs/rop5/index.js`](../src/packs/rop5/index.js) · [`src/packs/rop5/core/save.js`](../src/packs/rop5/core/save.js) · [`src/packs/rop5/core/save-archive.js`](../src/packs/rop5/core/save-archive.js): `dispatchAudio`/`playAudioEvent` 2번째 인자 정책 전달(오디오 이벤트 페이로드 비변이), `rop5StepDialPointer` `else if` 우선순위 복원(`cancel -> up && dragging -> down -> move`), `rop5DrainScratchPointerQueue` (`i < recs.length - 1 && rec.phase === 'move'`), `b64ToBytes`/`rop5ListSavedChapters`/`installRoP5Save`/`rop5PlayPositionEdOverlay`, 전송 롤백(`rop5TransferFlushLive`/`applyImport` 실패 시 `ROP5_XFER_UNDO_KEY === null`), `onRoP5CanvasCancel`/`rop5OnAppHide` `boot.touchCancel()` 교정.
+- [`src/packs/rop5/host/boot.js`](../src/packs/rop5/host/boot.js) · [`src/packs/rop5/index.js`](../src/packs/rop5/index.js) · [`src/packs/rop5/core/save.js`](../src/packs/rop5/core/save.js) · [`src/packs/rop5/core/save-archive.js`](../src/packs/rop5/core/save-archive.js): `dispatchAudio`/`playAudioEvent` 2번째 인자 정책 전달(오디오 이벤트 페이로드 비변이), `rop5StepDialPointer` `else if` 우선순위 복원(`cancel -> up && dragging -> down -> move`), `rop5DrainScratchPointerQueue` (`i < recs.length - 1 && rec.phase === 'move'`), `b64ToBytes`/`rop5ListSavedChapters`/`installRoP5Save`/`rop5PlayPositionEdOverlay`, 전송 롤백(`rop5TransferFlushLive`/`applyImport` 실패 시 `ROP5_XFER_UNDO_KEY === null`), `onRoP5CanvasCancel`/`rop5OnAppHide` `boot.touchCancel()` 교정.
 - [`src/packs/rop5/ui/{hud,router,screens,qte}.js`](../src/packs/rop5/ui/router.js): `rop5HudTouchStep` (`cancelled` 시 `nextCaptured` 초기화), `router.peekVmVerbs`/`bindCollection`/`cancel` (`origin: 'route'`), `ROP5_OPTION_LEVEL_MAX = 10`, `ROP5_QTE_DIM_ALPHA / 100` 정합 수정.
 
 ### 3. 네이티브 고유 특이점 및 도달 불가 항목 확인

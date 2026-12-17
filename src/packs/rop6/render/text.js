@@ -71,6 +71,7 @@
 
 import { alignCflX as alignRoP6X, alignCflY as alignRoP6Y } from '../../../platform/primitives/cfl-draw.js';
 import { PackError } from '../../../platform/primitives/errors.js';
+import { advanceCursor, totalLineHeight, utf8Step, wrapUtf8Bytes } from '../../../platform/ui-stack/text-layout.js';
 import { applyRoP6Patch, resolveRoP6PatchPolicy } from '../core/patches/policy.js';
 
 function rop6TextPolicy(opts) {
@@ -237,35 +238,28 @@ export function parseRoP6TagRuns(bytes, opts) {
 /**
  * One UTF-8 step (`GetByteLenPrintable @0x192d59`, `@0x192d98`): lead & 0xE0
  * == 0xE0 -> 3 bytes, else 1. No 2-byte case (U+0080..U+07FF = two 1-byte
- * steps) — the wrap stepper's quirk, carried pack-6-side.
+ * steps) — the shared `cflQuirk` stepper carries it for both packs.
  */
 export function utf8RoP6Step(bytes, pos) {
-  return (bytes[pos] & 0xe0) === 0xe0 ? 3 : 1;
+  return utf8Step(bytes, pos, { cflQuirk: true });
 }
 
 /**
  * Greedy wrap (`GetByteLenPrintable @0x192d59`, byte-exact).
  * `measure(slice, start, len)` returns the pixel width of bytes
  * [start, start+len) as a 1/3-byte unit. Break only when acc > maxWidth
- * (carry the current char's width to the next line); an exact fit continues.
+ * (carry the current char's width to the next line); an exact fit continues
+ * (`breakOnExactFit: false` — the pack-6 libmyst2 difference from pack 5).
  * @returns {{bytes, lines}} bytes consumed from `start`, line breaks taken.
  */
 export function wrapRoP6Bytes(bytes, start, end, maxWidth, maxLines, measure) {
-  let pos = start;
-  let acc = 0;
-  let lines = 0;
-  while (lines < maxLines && pos < end) {
-    const len = utf8RoP6Step(bytes, pos);
-    const w = measure(bytes, pos, len);
-    pos += len;
-    acc += w;
-    if (acc > maxWidth) { // @0x192dc8: break with carry (acc = current w)
-      lines += 1;
-      acc = w;
-    }
-    // DIFFERS pack 5: no separate `acc === maxWidth` clean break.
-  }
-  return { bytes: pos - start, lines };
+  return wrapUtf8Bytes(bytes, start, end, {
+    maxWidth,
+    maxLines,
+    measure,
+    breakOnExactFit: false,
+    cflQuirk: true,
+  });
 }
 
 /**
@@ -292,16 +286,13 @@ export function nextLenRoP6(bytes, start, end, count) {
  * pure (line/page counters live on the font object, the caller owns rows).
  */
 export function advanceRoP6(st, charWidth, letterSpace) {
-  const x = st.x + 1 + letterSpace + charWidth; // @0x1da390/@0x1da394
-  if (x > st.maxX) return { x: 0, wrapped: true }; // @0x1da39e
-  return { x, wrapped: false };
+  return advanceCursor(st, charWidth, letterSpace);
 }
 
 /** Block height (`GetTxtLineHeightPixel @0x192bcd`): height*lines +
  *  lineHeight*(lines-1); 0 when lines <= 0. */
 export function lineHeightRoP6(height, lineHeight, lines) {
-  if (lines <= 0) return 0;
-  return height * lines + lineHeight * (lines - 1);
+  return totalLineHeight(lines, height, lineHeight);
 }
 
 /** Line pitch inside `DrawString @0x192f79`: render height + lineHeight. */
@@ -1001,7 +992,8 @@ export function roP6ArgbCss(argb) {
  * `x`,`y` = the DrawString anchor in design units, `align` = the DrawString
  * align byte (`GetXByAlign @0x1e4ce8`: bit2 right, bit1 centre;
  * `GetYByAlign @0x1e4d00`: bit5 bottom, bit4 centre), `fill` = the default
- * (NOL) ARGB, `alpha` 0..100 (`SetFontAlpha @0x1e49f8`).
+ * (NOL) ARGB, `alpha` 0..100 (`SetFontAlpha @0x1e49f8`), `shadow` = optional
+ * ARGB/CSS shadow ink painted as a +1px offset pass under each glyph.
  * [P6-C50] optional `place.blockLines` overrides the page line count used for
  * the y anchor and block height (@0x1e5122-@0x1e5144); a plan from
  * `planRoP6TypingFrame` carries its own `blockLines`, and a plan line's
@@ -1038,13 +1030,25 @@ export function paintRoP6DeviceText(ctx, plan, place) {
     ctx.textBaseline = 'alphabetic';
     ctx.globalAlpha = Math.max(0, Math.min(100, Number.isFinite(place.alpha) ? place.alpha : 100)) / 100;
     const deflt = typeof place.fill === 'string' ? place.fill : roP6ArgbCss(Number.isFinite(place.fill) ? place.fill : 0xffffffff);
+    // [P1-14] optional shadow ink (ARGB or CSS string): an offset pass under
+    // each glyph so light HUD/mission runs stay legible on dark plates.
+    const shadowCss = place.shadow === undefined || place.shadow === null || place.shadow === 0
+      ? null
+      : (typeof place.shadow === 'string' ? place.shadow : roP6ArgbCss(place.shadow));
     plan.lines.forEach((ln, i) => {
       const lx = alignRoP6X(align, place.x | 0, ln.width);
       const ly = y0 + (Number.isInteger(ln.row) ? ln.row : i) * slot.height; // [P6-C50] sl steps only on a line step
       for (const g of ln.glyphs) {
         if (g.sp) continue; // a space/tab is pure advance (no ink on the device either)
+        const ch = String.fromCodePoint(g.cp);
+        const gx = (lx + g.x) * sx;
+        const gy = (ly + slot.ascent) * sy;
+        if (shadowCss) {
+          ctx.fillStyle = shadowCss;
+          ctx.fillText(ch, gx + sx, gy + sy); // +1 design px shadow pass (never counted as ink)
+        }
         ctx.fillStyle = g.color === null || g.color === undefined ? deflt : ROP6_TEXT_PALETTE[g.color];
-        ctx.fillText(String.fromCodePoint(g.cp), (lx + g.x) * sx, (ly + slot.ascent) * sy);
+        ctx.fillText(ch, gx, gy);
         drawn += 1;
         bx0 = Math.min(bx0, lx + g.x);
         bx1 = Math.max(bx1, lx + g.x + g.w);

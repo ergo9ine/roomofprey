@@ -6,9 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { ROOM_BOOT, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
 import { nativeFrameBytes, compare565, sha, verifyCpuRuntime, currentCpuRuntimeEvidence, canvasRuntimeEvidence, saveNativeFrame } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
 import { analyzeRgb565Representation } from './rop1-parity-evidence.mjs';
@@ -79,8 +77,9 @@ export function roomTitleCoverage(rows, rawFrames) {
     all_raw_frames_exported: rawFrames === 168 && rows.length === rawFrames };
 }
 async function prepareRoomHost(root, h) {
+  // The modular host already exposes the real roomFloorForMap/mapTitleText
+  // lane seams; bind the minimap address table used by the floor badge.
   h.c.minimapAddress = (await import(pathToFileURL(resolve(root, 'src/game/minimap.js')).href)).minimapAddress;
-  vm.runInContext(extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), ['roomFloorForMap', 'mapTitleText']).source, h.c);
 }
 /** Same native recipe/argv as runCpuJob. Only terminal byte preservation is
  * added; no local retry, guest timeout/count change or WinJob claim. The suite

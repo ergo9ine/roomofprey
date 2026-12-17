@@ -2113,7 +2113,7 @@ describe('published print + choice state (K-scene §8)', () => {
   });
   it('ROP5_VM_WAITS carries every published kind with its verb', () => {
     const kinds = Object.keys(ROP5_VM_WAITS);
-    assert.equal(kinds.length, 46); // 24 J-vm + 8 round-N + 3 round-Q + 2 round-BA (clue, staff) + 1 p5-CA (flashlight) + 7 p5-S01 (minigame-*) + 1 p5-S04 (subs-damage)
+    assert.equal(kinds.length, 47); // 24 J-vm + 8 round-N + 3 round-Q + 2 round-BA (clue, staff) + 1 p5-CA (flashlight) + 7 p5-S01 (minigame-*) + 1 p5-S04 (subs-damage) + 1 P5-G06 (worldmap)
     assert.ok(['clue', 'staff'].every((k) => typeof ROP5_VM_WAITS[k] === 'string'), 'round-BA parks named'); // [p5-BA]
     assert.equal(ROP5_VM_WAITS['minigame-jigsow'], 'resolveMinigameJigsow', 'P5-C31/S01 op240 park named (poll @0x110454)');
     assert.ok(typeof ROP5_VM_WAITS.flashlight === 'string', 'p5-CA flashlight park named');

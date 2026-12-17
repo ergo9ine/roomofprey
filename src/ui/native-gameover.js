@@ -29,6 +29,8 @@
  *   Do not claim 20ms/50ms from these routines alone.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 export const LOGICAL_WIDTH = 240;
 export const LOGICAL_HEIGHT = 400;
 export const SCREEN_CENTER_X = 120;
@@ -147,11 +149,47 @@ export function alphaLow8(alpha) {
 }
 
 /**
+ * Approved ROP1-B72 (S18-21): APK reuses old title/sky counter across
+ * Free/Load; the port resets skyFrameREM2 to 0 on gameover entry. The host
+ * supplies its live title/sprite counter so strict-original can inherit it.
+ */
+function initialSkyFrameForPolicy(previous, policy) {
+  if (!policy.isEnabled('ROP1-B72')) return previous;
+  policy.patchFired({
+    id: 'ROP1-B72',
+    site: 'nativeGameOver.entry.skyFrameREM2',
+    detail: { inheritedSkyFrameREM2: previous },
+  });
+  return 0;
+}
+
+/**
+ * Approved ROP1-B61 (S17-02): APK still draws the -6 frame as full REC0 under
+ * white 250; this tick keeps that frame and the plan omits both. The state
+ * transition itself is native in both modes; the patched arm only reports the
+ * held black frame the renderer drops.
+ */
+function holdFadeAlpha(alpha, state, policy) {
+  if (alpha < 0) return null;
+  const next = alpha - ALPHA_STEP;
+  if (state === 9 && next <= 0 && policy.isEnabled('ROP1-B61')) {
+    policy.patchFired({
+      id: 'ROP1-B61',
+      site: 'nativeGameOver.step.state9BlackFrame',
+      detail: { alpha: next },
+    });
+  }
+  return next;
+}
+
+/**
  * Create the isolated automatic game-over controller.
  *
  * Options: `{ kind, onComplete }`. `onComplete({ kind })` is called at
  * most once, exactly at the automatic sequence boundary; the host then
- * calls the existing typed resolver. `rec0MaxFrames` (sprite seq0 frame
+ * calls the existing typed resolver. `initialSkyFrameREM2` carries the live
+ * title/sprite frame counter into gameover entry (ROP1-B72 inheritance in
+ * strict-original). `rec0MaxFrames` (sprite seq0 frame
  * count, native s/REC0 proves 36) bounds the state8 advance; when absent
  * the REC0 frame is pinned (never guessed) while alpha/counter still
  * follow native tick semantics. Optional `rec1MaxFrames` supplies the actual
@@ -159,288 +197,328 @@ export function alphaLow8(alpha) {
  * draw-frame+1 (out-of-range input draws frame0), not an unbounded count.
  * Omission preserves the existing unbounded sky-counter contract.
  */
-export function createNativeGameOver(options = {}) {
+function assertRec0MaxFrames(value) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new RangeError(`native-gameover: rec0MaxFrames must be >= 1, got ${String(value)}`);
+  }
+}
+
+// SS_DrawSpriteFrame resolves >=max to0; drawSky stores its returned frame+1.
+function nextSkyFrame(frame, rec1MaxFrames) {
+  return (rec1MaxFrames !== null && frame >= rec1MaxFrames ? 0 : frame) + 1;
+}
+
+function gameOverBump(ctx) {
+  ctx.revision += 1;
+  ctx.generation += 1;
+}
+
+function gameOverSnapshot(ctx, draft) {
+  const next = Object.freeze({
+    owner: ctx.owner,
+    kind: draft.kind,
+    nativeState: draft.nativeState,
+    counter: draft.counter,
+    alpha: draft.alpha,
+    skyY: draft.skyY,
+    rec0Frame: draft.rec0Frame,
+    skyFrameREM1: draft.skyFrameREM1,
+    skyFrameREM2: draft.skyFrameREM2,
+    done: draft.done,
+    revision: draft.revision,
+    generation: draft.generation,
+  });
+  ctx.current = next;
+  return next;
+}
+
+function gameOverIsCurrentPlan(ctx, plan) {
+  return Boolean(plan)
+    && plan.owner === ctx.owner && plan.revision === ctx.revision && ctx.destroyed !== true;
+}
+
+function gameOverInvalidate(ctx) {
+  gameOverBump(ctx);
+  return gameOverSnapshot(ctx, {
+    kind: ctx.current.kind,
+    nativeState: ctx.current.nativeState,
+    counter: ctx.current.counter,
+    alpha: ctx.current.alpha,
+    skyY: ctx.current.skyY,
+    rec0Frame: ctx.current.rec0Frame,
+    skyFrameREM1: ctx.current.skyFrameREM1,
+    skyFrameREM2: ctx.current.skyFrameREM2,
+    done: ctx.current.done,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+}
+
+function gameOverDestroy(ctx) {
+  if (ctx.destroyed) return ctx.current;
+  ctx.destroyed = true;
+  return gameOverInvalidate(ctx);
+}
+
+function gameOverInertResult(ctx) {
+  return { next: ctx.current, intent: null, changed: false, drew: false };
+}
+
+/** GO touch is inert (MainFrame_Null/NullKey). */
+function gameOverTouch(ctx, x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new TypeError('native-gameover: touch coordinates must be finite');
+  }
+  return gameOverInertResult(ctx);
+}
+
+/** Host supplies the real s/REC0 seq0 frame count once art is known. */
+function gameOverSetRec0MaxFrames(ctx, value) {
+  assertRec0MaxFrames(value);
+  ctx.rec0MaxFrames = value;
+  return ctx.current;
+}
+
+function gameOverFadeInTick(current, draft) {
+  draft.alpha = current.alpha + ALPHA_STEP;
+  if (draft.alpha > 255) {
+    draft.alpha = 255;
+    return false;
+  }
+  return true;
+}
+
+function gameOverState1Tick(current) {
+  return current.counter <= THRESHOLD_STATE1;
+}
+
+function gameOverFadeWaitTick(current, draft) {
+  if (current.counter > THRESHOLD_FADE_WAIT) return false;
+  draft.alpha = Math.min(255, current.alpha + ALPHA_STEP);
+  return true;
+}
+
+function gameOverFadeOutTick(current, draft, ctx) {
+  // Approved ROP1-B61 (S17-02): APK still draws the -6 frame as full REC0 under white 250; this tick keeps that frame and the plan omits both.
+  const held = holdFadeAlpha(current.alpha, current.nativeState, ctx.policy);
+  if (held === null) return false;
+  draft.alpha = held;
+  return true;
+}
+
+function gameOverSkyHoldTick(current, draft) {
+  if (current.alpha <= ALPHA_SKY_HOLD) return false;
+  draft.alpha = current.alpha - ALPHA_STEP;
+  return true;
+}
+
+function gameOverRec0Tick(current, draft, ctx) {
+  if (current.counter > THRESHOLD_REC0) return false;
+  if (ctx.rec0MaxFrames !== null && current.rec0Frame < ctx.rec0MaxFrames - 1) {
+    draft.rec0Frame = current.rec0Frame + 1;
+  }
+  return true;
+}
+
+function gameOverSkyTick(current, draft) {
+  if (current.counter > THRESHOLD_SKY) return false;
+  draft.skyY = current.skyY + 1;
+  return true;
+}
+
+const GAMEOVER_TICK_BY_STATE = Object.freeze({
+  0: gameOverFadeInTick,
+  1: gameOverState1Tick,
+  2: gameOverFadeWaitTick,
+  3: gameOverFadeOutTick,
+  4: gameOverFadeWaitTick,
+  5: gameOverFadeOutTick,
+  6: gameOverFadeOutTick,
+  7: gameOverSkyHoldTick,
+  8: gameOverRec0Tick,
+  9: gameOverFadeOutTick,
+  10: gameOverFadeInTick,
+  11: gameOverSkyTick,
+  12: gameOverFadeWaitTick,
+});
+
+function gameOverApplyTick(current, draft, ctx) {
+  const tick = GAMEOVER_TICK_BY_STATE[current.nativeState];
+  if (!tick) return true;
+  return tick(current, draft, ctx);
+}
+
+function gameOverEmitComplete(ctx) {
+  if (ctx.completedEmitted) return false;
+  ctx.completedEmitted = true;
+  if (typeof ctx.onComplete === 'function') ctx.onComplete(Object.freeze({ kind: ctx.kind }));
+  return true;
+}
+
+function gameOverTransition(ctx, draft, st) {
+  const advance = nextStateForKind(ctx.kind, st);
+  gameOverBump(ctx);
+  if (advance.done) {
+    ctx.done = true;
+    const next = gameOverSnapshot(ctx, { ...draft, done: true, revision: ctx.revision, generation: ctx.generation });
+    const completed = gameOverEmitComplete(ctx);
+    return { next, display: null, drew: false, completed, changed: true };
+  }
+  draft.nativeState = advance.next;
+  if (!advance.direct) {
+    draft.counter = 0;
+    draft.alpha = alphaForNewState(advance.next, draft.alpha);
+  }
+  const next = gameOverSnapshot(ctx, { ...draft, revision: ctx.revision, generation: ctx.generation });
+  return { next, display: null, drew: false, completed: false, changed: true };
+}
+
+function gameOverFramesAfterDraw(ctx, current, st) {
+  let postREM1 = current.skyFrameREM1;
+  let postREM2 = current.skyFrameREM2;
+  if (ctx.kind === 2 && (st === 10 || st === 11)) {
+    postREM2 = nextSkyFrame(current.skyFrameREM2, ctx.rec1MaxFrames);
+  } else if (ctx.kind === 2 && st === 12) {
+    postREM1 = nextSkyFrame(current.skyFrameREM1, ctx.rec1MaxFrames);
+  }
+  return { postREM1, postREM2 };
+}
+
+function gameOverDraw(ctx, draft, st) {
+  const current = ctx.current;
+  const post = gameOverFramesAfterDraw(ctx, current, st);
+  gameOverBump(ctx);
+  const display = Object.freeze({
+    owner: ctx.owner,
+    kind: draft.kind,
+    nativeState: draft.nativeState,
+    counter: current.counter,
+    alpha: draft.alpha,
+    skyY: draft.skyY,
+    rec0Frame: draft.rec0Frame,
+    skyFrameREM1: current.skyFrameREM1,
+    skyFrameREM2: current.skyFrameREM2,
+    done: false,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+  const next = gameOverSnapshot(ctx, {
+    ...draft,
+    counter: current.counter + 1,
+    skyFrameREM1: post.postREM1,
+    skyFrameREM2: post.postREM2,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+  return { next, display, drew: true, completed: false, changed: true };
+}
+
+/**
+ * Commit exactly one native frame (tick + conditional counter advance).
+ * `cadence` is an opaque host frame label (the absolute native fps is
+ * unproven; this input is recorded, never used for timing). Stale or
+ * destroyed owners never advance, paint, or emit completion. A
+ * transitioning tick returns drew=false with the state already moved
+ * (native tick semantics, `display:null`, nothing to paint). A drawing
+ * tick returns drew=true with BOTH a `display` snapshot (tick-updated
+ * alpha/skyY/rec0Frame plus the PRE-increment counter/skyFrames that
+ * the native draw path actually consumed) and a `next` snapshot
+ * (post-draw counter+1 and skyFrame+1 storage for the following frame).
+ * The host MUST build its `gameOverPlan` from `display`, never from
+ * `next`: native `drawSky 0x3ed78` draws the currently stored sky
+ * frame before `returnedFrame+1` is stored at `0x3ed7c..80`, and
+ * `RenderSky` tests `counter>20` before the post-draw increment at
+ * `0x3eee0`. `display` and `next` share the same `{ owner, revision,
+ * generation }`, so the owner guard accepts a display-derived plan
+ * against the live `next` state. Completion fires the `{ kind }`
+ * callback exactly once at the automatic boundary (a no-paint tick).
+ */
+function gameOverStep(ctx, cadence = null) {
+  if (ctx.destroyed || ctx.done) return { next: ctx.current, display: null, drew: false, completed: false, changed: false };
+  ctx.lastCadence = cadence;
+  const draft = {
+    kind: ctx.current.kind,
+    nativeState: ctx.current.nativeState,
+    counter: ctx.current.counter,
+    alpha: ctx.current.alpha,
+    skyY: ctx.current.skyY,
+    rec0Frame: ctx.current.rec0Frame,
+    skyFrameREM1: ctx.current.skyFrameREM1,
+    skyFrameREM2: ctx.current.skyFrameREM2,
+    done: false,
+    revision: 0,
+    generation: 0,
+  };
+  const st = ctx.current.nativeState;
+  if (!gameOverApplyTick(ctx.current, draft, ctx)) return gameOverTransition(ctx, draft, st);
+  return gameOverDraw(ctx, draft, st);
+}
+
+function createGameOverContext(options) {
   const kind = assertKind(options.kind);
   const onComplete = options.onComplete ?? null;
   if (onComplete !== null && typeof onComplete !== 'function') {
     throw new TypeError('native-gameover: onComplete must be a function or null');
   }
-  let rec0MaxFrames = options.rec0MaxFrames ?? null;
-  if (rec0MaxFrames !== null) setRec0MaxFramesCheck(rec0MaxFrames);
+  const policy = options.patchPolicy ?? options.policy ?? getActivePatchPolicy();
+  const inheritedSkyFrameREM2 = options.initialSkyFrameREM2 ?? 0;
+  if (!Number.isInteger(inheritedSkyFrameREM2) || inheritedSkyFrameREM2 < 0) {
+    throw new RangeError(`native-gameover: initialSkyFrameREM2 must be a nonnegative integer, got ${String(inheritedSkyFrameREM2)}`);
+  }
+  const rec0MaxFrames = options.rec0MaxFrames ?? null;
+  if (rec0MaxFrames !== null) assertRec0MaxFrames(rec0MaxFrames);
   const rec1MaxFrames = options.rec1MaxFrames ?? null;
   if (rec1MaxFrames !== null && (!Number.isInteger(rec1MaxFrames) || rec1MaxFrames < 1)) {
     throw new RangeError(`native-gameover: rec1MaxFrames must be >= 1, got ${String(rec1MaxFrames)}`);
   }
-  // SS_DrawSpriteFrame resolves >=max to0; drawSky stores its returned frame+1.
-  const nextSkyFrame = frame => (rec1MaxFrames !== null && frame >= rec1MaxFrames ? 0 : frame) + 1;
-
   const spec = resourceSpecForKind(kind);
   const owner = Object.freeze({ kind: 'native-gameover-owner' });
-  let revision = 0;
-  let generation = 0;
-  let destroyed = false;
-  let done = false;
-  let completedEmitted = false;
-  let lastCadence = null;
-  const bump = () => { revision += 1; generation += 1; };
-
-  const startAlpha = alphaForNewState(spec.startState, 0);
-  let current = Object.freeze({
-    owner,
+  return {
     kind,
-    nativeState: spec.startState,
-    counter: 0,
-    alpha: startAlpha,
-    skyY: spec.skyY,
-    rec0Frame: 0,
-    skyFrameREM1: 0,
-    // Approved ROP1-B72 (S18-21): APK reuses old title/sky counter across Free/Load; port resets skyFrameREM2 to 0 on gameover entry.
-    skyFrameREM2: 0,
+    onComplete,
+    policy,
+    rec0MaxFrames,
+    rec1MaxFrames,
+    owner,
+    revision: 0,
+    generation: 0,
+    destroyed: false,
     done: false,
-    revision,
-    generation,
-  });
-
-  const snapshot = (draft) => {
-    const next = Object.freeze({
+    completedEmitted: false,
+    lastCadence: null,
+    current: Object.freeze({
       owner,
-      kind: draft.kind,
-      nativeState: draft.nativeState,
-      counter: draft.counter,
-      alpha: draft.alpha,
-      skyY: draft.skyY,
-      rec0Frame: draft.rec0Frame,
-      skyFrameREM1: draft.skyFrameREM1,
-      skyFrameREM2: draft.skyFrameREM2,
-      done: draft.done,
-      revision: draft.revision,
-      generation: draft.generation,
-    });
-    current = next;
-    return next;
-  };
-
-  function setRec0MaxFramesCheck(value) {
-    if (!Number.isInteger(value) || value < 1) {
-      throw new RangeError(`native-gameover: rec0MaxFrames must be >= 1, got ${String(value)}`);
-    }
-  }
-
-  /** Host supplies the real s/REC0 seq0 frame count once art is known. */
-  const setRec0MaxFrames = (value) => {
-    setRec0MaxFramesCheck(value);
-    rec0MaxFrames = value;
-    return current;
-  };
-
-  const isCurrentPlan = (plan) => Boolean(plan)
-    && plan.owner === owner && plan.revision === revision && destroyed !== true;
-
-  const paintIdentity = () => ({ owner, revision });
-
-  const invalidate = () => {
-    bump();
-    return snapshot({
-      kind: current.kind,
-      nativeState: current.nativeState,
-      counter: current.counter,
-      alpha: current.alpha,
-      skyY: current.skyY,
-      rec0Frame: current.rec0Frame,
-      skyFrameREM1: current.skyFrameREM1,
-      skyFrameREM2: current.skyFrameREM2,
-      done: current.done,
-      revision,
-      generation,
-    });
-  };
-
-  const destroy = () => {
-    if (destroyed) return current;
-    destroyed = true;
-    bump();
-    return snapshot({
-      kind: current.kind,
-      nativeState: current.nativeState,
-      counter: current.counter,
-      alpha: current.alpha,
-      skyY: current.skyY,
-      rec0Frame: current.rec0Frame,
-      skyFrameREM1: current.skyFrameREM1,
-      skyFrameREM2: current.skyFrameREM2,
-      done: current.done,
-      revision,
-      generation,
-    });
-  };
-
-  /** GO input is inert: keys never change state or complete. */
-  const pressKey = () => ({ next: current, intent: null, changed: false, drew: false });
-  /** GO touch is inert (MainFrame_Null/NullKey). */
-  const touch = (x, y) => {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new TypeError('native-gameover: touch coordinates must be finite');
-    }
-    return { next: current, intent: null, changed: false, drew: false };
-  };
-
-  /**
-   * Commit exactly one native frame (tick + conditional counter advance).
-   * `cadence` is an opaque host frame label (the absolute native fps is
-   * unproven; this input is recorded, never used for timing). Stale or
-   * destroyed owners never advance, paint, or emit completion. A
-   * transitioning tick returns drew=false with the state already moved
-   * (native tick semantics, `display:null`, nothing to paint). A drawing
-   * tick returns drew=true with BOTH a `display` snapshot (tick-updated
-   * alpha/skyY/rec0Frame plus the PRE-increment counter/skyFrames that
-   * the native draw path actually consumed) and a `next` snapshot
-   * (post-draw counter+1 and skyFrame+1 storage for the following frame).
-   * The host MUST build its `gameOverPlan` from `display`, never from
-   * `next`: native `drawSky 0x3ed78` draws the currently stored sky
-   * frame before `returnedFrame+1` is stored at `0x3ed7c..80`, and
-   * `RenderSky` tests `counter>20` before the post-draw increment at
-   * `0x3eee0`. `display` and `next` share the same `{ owner, revision,
-   * generation }`, so the owner guard accepts a display-derived plan
-   * against the live `next` state. Completion fires the `{ kind }`
-   * callback exactly once at the automatic boundary (a no-paint tick).
-   */
-  const step = (cadence = null) => {
-    if (destroyed || done) return { next: current, display: null, drew: false, completed: false, changed: false };
-    lastCadence = cadence;
-    const draft = {
-      kind: current.kind,
-      nativeState: current.nativeState,
-      counter: current.counter,
-      alpha: current.alpha,
-      skyY: current.skyY,
-      rec0Frame: current.rec0Frame,
-      skyFrameREM1: current.skyFrameREM1,
-      skyFrameREM2: current.skyFrameREM2,
+      kind,
+      nativeState: spec.startState,
+      counter: 0,
+      alpha: alphaForNewState(spec.startState, 0),
+      skyY: spec.skyY,
+      rec0Frame: 0,
+      skyFrameREM1: 0,
+      // Approved ROP1-B72 (S18-21): APK reuses old title/sky counter across Free/Load; port resets skyFrameREM2 to 0 on gameover entry.
+      skyFrameREM2: initialSkyFrameForPolicy(inheritedSkyFrameREM2, policy),
       done: false,
       revision: 0,
       generation: 0,
-    };
-    const st = current.nativeState;
-    let drew = true;
-
-    if (st === 0 || st === 10) {
-      draft.alpha = current.alpha + ALPHA_STEP;
-      if (draft.alpha > 255) {
-        draft.alpha = 255;
-        drew = false;
-      }
-    } else if (st === 1) {
-      if (current.counter > THRESHOLD_STATE1) drew = false;
-    } else if (st === 2 || st === 4 || st === 12) {
-      if (current.counter > THRESHOLD_FADE_WAIT) {
-        drew = false;
-      } else {
-        draft.alpha = Math.min(255, current.alpha + ALPHA_STEP);
-      }
-    } else if (st === 3 || st === 5 || st === 6 || st === 9) {
-      // Approved ROP1-B61 (S17-02): APK still draws the -6 frame as full REC0 under white 250; this tick keeps that frame and the plan omits both.
-      if (current.alpha < 0) {
-        drew = false;
-      } else {
-        draft.alpha = current.alpha - ALPHA_STEP;
-      }
-    } else if (st === 7) {
-      if (current.alpha <= ALPHA_SKY_HOLD) {
-        drew = false;
-      } else {
-        draft.alpha = current.alpha - ALPHA_STEP;
-      }
-    } else if (st === 8) {
-      if (current.counter > THRESHOLD_REC0) {
-        drew = false;
-      } else if (rec0MaxFrames !== null && current.rec0Frame < rec0MaxFrames - 1) {
-        draft.rec0Frame = current.rec0Frame + 1;
-      }
-    } else if (st === 11) {
-      if (current.counter > THRESHOLD_SKY) {
-        drew = false;
-      } else {
-        draft.skyY = current.skyY + 1;
-      }
-    }
-
-    if (!drew) {
-      const advance = nextStateForKind(kind, st);
-      bump();
-      if (advance.done) {
-        done = true;
-        const next = snapshot({ ...draft, done: true, revision, generation });
-        let completed = false;
-        if (!completedEmitted && typeof onComplete === 'function') {
-          completedEmitted = true;
-          completed = true;
-          onComplete(Object.freeze({ kind }));
-        } else if (!completedEmitted) {
-          completed = true;
-          completedEmitted = true;
-        }
-        return { next, display: null, drew: false, completed, changed: true };
-      }
-      if (advance.direct) {
-        draft.nativeState = advance.next;
-      } else {
-        draft.nativeState = advance.next;
-        draft.counter = 0;
-        draft.alpha = alphaForNewState(advance.next, draft.alpha);
-      }
-      const next = snapshot({ ...draft, revision, generation });
-      return { next, display: null, drew: false, completed: false, changed: true };
-    }
-
-    const preCounter = current.counter;
-    const preREM1 = current.skyFrameREM1;
-    const preREM2 = current.skyFrameREM2;
-    const postCounter = current.counter + 1;
-    let postREM1 = current.skyFrameREM1;
-    let postREM2 = current.skyFrameREM2;
-    if (kind === 2 && (st === 10 || st === 11)) {
-      postREM2 = nextSkyFrame(current.skyFrameREM2);
-    } else if (kind === 2 && st === 12) {
-      postREM1 = nextSkyFrame(current.skyFrameREM1);
-    }
-    bump();
-    const display = Object.freeze({
-      owner,
-      kind: draft.kind,
-      nativeState: draft.nativeState,
-      counter: preCounter,
-      alpha: draft.alpha,
-      skyY: draft.skyY,
-      rec0Frame: draft.rec0Frame,
-      skyFrameREM1: preREM1,
-      skyFrameREM2: preREM2,
-      done: false,
-      revision,
-      generation,
-    });
-    const next = snapshot({
-      ...draft,
-      counter: postCounter,
-      skyFrameREM1: postREM1,
-      skyFrameREM2: postREM2,
-      revision,
-      generation,
-    });
-    return { next, display, drew: true, completed: false, changed: true };
+    }),
   };
+}
 
+export function createNativeGameOver(options = {}) {
+  const ctx = createGameOverContext(options);
   return {
-    get state() { return current; },
-    get owner() { return owner; },
-    get destroyed() { return destroyed; },
-    get lastCadence() { return lastCadence; },
-    pressKey,
-    touch,
-    step,
-    setRec0MaxFrames,
-    isCurrentPlan,
-    paintIdentity,
-    invalidate,
-    destroy,
+    get state() { return ctx.current; },
+    get owner() { return ctx.owner; },
+    get destroyed() { return ctx.destroyed; },
+    get lastCadence() { return ctx.lastCadence; },
+    /** GO input is inert: keys never change state or complete. */
+    pressKey: () => gameOverInertResult(ctx),
+    touch: (x, y) => gameOverTouch(ctx, x, y),
+    step: (cadence = null) => gameOverStep(ctx, cadence),
+    setRec0MaxFrames: (value) => gameOverSetRec0MaxFrames(ctx, value),
+    isCurrentPlan: (plan) => gameOverIsCurrentPlan(ctx, plan),
+    paintIdentity: () => ({ owner: ctx.owner, revision: ctx.revision }),
+    invalidate: () => gameOverInvalidate(ctx),
+    destroy: () => gameOverDestroy(ctx),
   };
 }

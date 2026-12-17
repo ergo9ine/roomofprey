@@ -3,7 +3,7 @@ import { describe as __suiteDescribe } from 'node:test';
 import { ROP4_PACK } from '../../../src/game/registry.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { advanceAudio, initialAudioState } from '../../../src/packs/rop2/core/audio.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { ROP2_ACQ } from '../../../src/packs/rop2/render/acquisition.js';
 import { createRoP2CreditsState, describeRoP2CreditsDraw, ROP2_CREDITS_ART, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits } from '../../../src/packs/rop2/render/credits.js';
 import { ROP2_ENDING_TITLE, rop2GameOverDestination } from '../../../src/packs/rop2/render/gameover.js';
@@ -11,17 +11,17 @@ import { dmFillRectAlphaRGB, dmFillRoundRectRGB, rop2ArrayFb565, rop2Expand565 }
 import { rope2LineCount } from '../../../src/packs/rop2/render/text.js';
 import { describeRoP2TitleDraw, ROP2_MAIN_MENU_MOTION, ROP2_MAIN_MENU_ORDER, ROP2_MAIN_MENU_ROWS, ROP2_MAIN_MENU_X, ROP2_MAIN_MENU_Y, ROP2_TITLE_ART, ROP2_TITLE_LCD, ROP2_TITLE_MOTIONS, ROP2_TITLE_OVERLAYS, ROP2_TITLE_TICK, roP2TitleTap, stepRoP2Title } from '../../../src/packs/rop2/render/title.js';
 import { advanceRoP3Audio, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { createRoP3CreditsState, describeRoP3CreditsDraw, ROP3_CREDITS_ART, ROP3_CREDITS_EM, ROP3_CREDITS_TIMING, rop3CreditsThreshold, stepRoP3Credits } from '../../../src/packs/rop3/render/credits.js';
 import { modEndingId, ROP3_GAMEOVER_TIMING } from '../../../src/packs/rop3/render/gameover.js';
 import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
 import { describeRoP3TitleDraw, describeRoP3TitleUDGra, ROP3_TITLE_ART, ROP3_TITLE_LAYOUT, ROP3_TITLE_LCD, ROP3_TITLE_MOT, stepRoP3Title, titleGoNext, titleKeyPress } from '../../../src/packs/rop3/render/title.js';
-import { rop4LogicalSize } from '../../../src/packs/rop4/core/boot.js';
+import { rop4LogicalSize } from '../../../src/packs/rop4/host/boot.js';
 import { evalScene0Entry } from '../../../src/packs/rop4/core/titleflow.js';
 import { MOVIE_SKIP_ARM_ROP4, movieSkipArm4 } from '../../../src/packs/rop4/render/controls.js';
 import { createRoP4CreditsState, describeRoP4CreditsDraw, paintRoP4CreditsPlan, resolveRoP4CreditsRoll, ROP4_CREDITS_SKIP_KEY, scoreRoP4CreditsRows } from '../../../src/packs/rop4/render/credits.js';
 import { creditsReachable, ROP4_CREDITS_OP, ROP4_GALLERY_FIRST_ID, RoP4EndingScreen } from '../../../src/packs/rop4/render/endingscreen.js';
-import { describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, popupDrawsIcon, popupIconPlacement, ROP4_ITEMPOPUP_ICON } from '../../../src/packs/rop4/render/itempopup.js';
+import { describeRoP4ItemPopupIcon, layoutRoP4ItemPopup, popupDrawsIcon, popupIconPlacement, ROP4_ITEMPOPUP_ICON } from '../../helpers/rop4-itempopup.js';
 import { CollectPopup } from '../../../src/packs/rop4/ui/frames/collection-popup.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { creditsPlan } from '../../../src/render/native-credits.js';
@@ -835,20 +835,20 @@ test('pack2 FIXED (move-back-means line): gameover terminal carries script dialo
   // Was DIVERGENCE (green-doc): the browser/headless harness painted
   // `엔딩N [title]` (boot.js routeFinish/endingLine over content.endings)
   // as a dialogue line while GameFrame_drawGameOver 0x437c8 draws
-  // mosaic+logo+modal only. Fixed in the product (src/packs/rop2/core/boot.js
+  // mosaic+logo+modal only. Fixed in the product (src/packs/rop2/host/boot.js
   // routeFinish): the gameover line is the last drained script dialogue
   // text tracked across pumpRoute, and the terminal carries the native
   // freeGameOver landing (destination: rewind map 15/loadWhat 4 for ids
   // 3..9, script-resume otherwise). The catalog title below still names
   // the row — it is just never the gameover line anymore.
   // Move-back-means line: if `엔딩N [title]` returns on the gameover
-  // terminal, routeFinish regressed — fix src/packs/rop2/core/boot.js, not this
+  // terminal, routeFinish regressed — fix src/packs/rop2/host/boot.js, not this
   // assertion.
   assert.equal(ROP2_ENDING_TITLE.drawnByNativeGameOver, false);
   const row25 = content2.endings.find((e) => e.id === 25);
   assert.equal(row25.title, '상처 자국');
   assert.ok(row25.dsc.startsWith('{[트루엔딩]&'));
-  const bootSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop2', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop2', 'host', 'boot.js'), 'utf8');
   assert.doesNotMatch(bootSrc, /endingLine\(gameoverEffect/, 'gameover line never comes from the catalog title');
   assert.match(bootSrc, /lastScriptDialogue/, 'gameover line is the last drained script dialogue');
 });
@@ -2375,6 +2375,20 @@ window.l11Geometry = {
   state: () => ({ busy: pack1FrameDelivery.busy, selected: titleMenu.paintState.mainSelected }),
 };`;
 
+// Bounded numeric layout wait for INT-11: setViewportSize can return
+// while #game/#title-layer still carry the previous frame size, so a
+// point measured then arrives at different guest XY after the layout
+// lands. Poll the real inner viewport and both frame rects (within
+// 1 layout px) instead of sleeping or measuring optimistically.
+const waitForTitleFrame = async (page, viewportWidth, viewportHeight, frameWidth, frameHeight) => {
+  await page.waitForFunction(({ viewportWidth, viewportHeight, frameWidth, frameHeight }) => {
+    if (window.innerWidth !== viewportWidth || window.innerHeight !== viewportHeight) return false;
+    const withinFrame = (rect) => rect && Math.abs(rect.width - frameWidth) <= 1 && Math.abs(rect.height - frameHeight) <= 1;
+    return withinFrame(document.getElementById('game')?.getBoundingClientRect())
+      && withinFrame(document.getElementById('title-layer')?.getBoundingClientRect());
+  }, { viewportWidth, viewportHeight, frameWidth, frameHeight }, { polling: 10 });
+};
+
 // GameSurface.onTouchEvent invokes FixedRenderGeometry.touchX at DEX
 // 0x3c992 and touchY at 0x3c9aa, storing integer results in v6/v13 BEFORE
 // queueTouch at 0x3c9d0 captures them. GL delivery cannot remap on resize.
@@ -2384,10 +2398,30 @@ test('INT-11: a physically hit-tested title DOWN keeps arrival guest XY while it
   const page = h.page;
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.evaluate(() => window.l11Geometry.setup());
+  await waitForTitleFrame(page, 1280, 900, 540, 900);
   const box = await page.locator('#game').boundingBox();
   assert.ok(box?.width > 0);
   const point = { x: box.x + box.width * 120 / 240, y: box.y + box.height * 150 / 400 };
   const hit = await page.evaluate(p => {
+    // Window capture runs before the document busy-frame interceptor:
+    // it sees the trusted physical pointerdown (and later the
+    // untrusted busy-frame replay carrying rop1GuestPoint) for the
+    // same pointer. Read-only recording only.
+    window.__int11Arrival ??= [];
+    window.addEventListener('pointerdown', ev => {
+      const canvas = document.getElementById('game');
+      const rect = canvas?.getBoundingClientRect();
+      window.__int11Arrival.push({
+        isTrusted: ev.isTrusted, clientX: ev.clientX, clientY: ev.clientY,
+        rectWidth: rect?.width ?? null, rectHeight: rect?.height ?? null,
+        canvasWidth: canvas?.width ?? null, canvasHeight: canvas?.height ?? null,
+        inTitleLayer: !!ev.target?.closest?.('#title-layer'),
+        guestXY: rect && rect.width > 0
+          ? [Math.floor((ev.clientX - rect.x) * 240 / rect.width), Math.floor((ev.clientY - rect.y) * 400 / rect.height)]
+          : null,
+        rop1GuestPoint: ev.rop1GuestPoint ?? null,
+      });
+    }, true);
     const target = document.elementFromPoint(p.x, p.y);
     return { title: !!target?.closest('#title-layer'), id: target?.id, className: target?.className,
       layer: document.getElementById('title-layer')?.getBoundingClientRect().toJSON() };
@@ -2399,9 +2433,24 @@ test('INT-11: a physically hit-tested title DOWN keeps arrival guest XY while it
   await page.mouse.down();
   assert.equal(await page.evaluate(() => window.l11Geometry.state().selected), 0);
   await page.setViewportSize({ width: 480, height: 500 });
+  await waitForTitleFrame(page, 480, 500, 300, 500);
+  const queuedState = await page.evaluate(() => window.l11Geometry.state());
+  assert.equal(queuedState.busy, true);
+  assert.equal(queuedState.selected, 0);
   await page.evaluate(() => window.l11Geometry.releasePaint('painted'));
   await page.waitForFunction(() => !window.l11Geometry.state().busy, undefined, { polling: 10 });
   assert.equal(await page.evaluate(() => window.l11Geometry.state().selected), native.rows[0]);
+  const arrival = await page.evaluate(() => window.__int11Arrival ?? []);
+  const trustedDown = arrival.find(entry => entry.isTrusted);
+  assert.ok(trustedDown, JSON.stringify(arrival));
+  assert.deepEqual([trustedDown.clientX, trustedDown.clientY], [point.x, point.y]);
+  assert.deepEqual(trustedDown.guestXY, native.points[0]);
+  assert.equal(trustedDown.inTitleLayer, true);
+  assert.deepEqual([Math.round(trustedDown.rectWidth), Math.round(trustedDown.rectHeight)], [540, 900]);
+  const replayDown = arrival.find(entry => !entry.isTrusted && entry.rop1GuestPoint);
+  assert.ok(replayDown, JSON.stringify(arrival));
+  assert.deepEqual([replayDown.rop1GuestPoint.x, replayDown.rop1GuestPoint.y], native.points[0]);
+  assert.deepEqual([Math.round(replayDown.rectWidth), Math.round(replayDown.rectHeight)], [300, 500]);
   await page.mouse.up();
   assert.deepEqual(h.errors, []);
 });

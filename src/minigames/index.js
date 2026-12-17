@@ -91,6 +91,8 @@ export {
   validateId,
   successFlagFor,
   textBaseFor,
+  popupTextFor,
+  slateLimitsFallback,
   instructionFor,
   controlTextFor,
   successTextFor,
@@ -177,6 +179,7 @@ export {
 } from './popup.js';
 
 import { validateId, ORIGIN_MAPS, successFlagFor } from './constants.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /**
  * Translate a taken minigame result into the host/VM handoff.
@@ -212,14 +215,24 @@ export function buildHostResolution(result) {
  * the port uses x = baseW - pieceW and y = baseH - pieceH.
  * children: [{w,h} x9]; layers are indices 3, 5, 7 over base index 2.
  */
-export function slateLimitsFromAssets(children) {
+export function slateLimitsFromAssets(children, policy = null) {
   if (!Array.isArray(children) || children.length < 9) {
     throw new TypeError('minigame: slate children dims required (9)');
   }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const patchedLimits = effectivePolicy.isEnabled('ROP1-B44');
   const base = children[2];
   const pieces = [children[3], children[5], children[7]];
   // Approved ROP1-B44 (S14-02): the APK subtracts piece width from base height for slate y-limits; the port subtracts piece height.
-  return pieces.map((p) => ({ x: base.w - p.w, y: base.h - p.h }));
+  const limits = pieces.map((p) => ({ x: base.w - p.w, y: base.h - (patchedLimits ? p.h : p.w) }));
+  if (patchedLimits) {
+    effectivePolicy.patchFired({
+      id: 'ROP1-B44',
+      site: 'minigame.slateLimitsFromAssets',
+      detail: Object.freeze({ pieces: limits.length }),
+    });
+  }
+  return limits;
 }
 
 /**

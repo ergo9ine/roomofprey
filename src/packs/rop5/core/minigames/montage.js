@@ -80,7 +80,7 @@
  * @module ui/rop5/mg-montage
  */
 
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 import { roP5MinigameSprite, roP5MinigameDim } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
 
@@ -129,6 +129,17 @@ export const ROP5_MONTAGE_STATE = Object.freeze({
 const FADE_STEP = 10; // [0x26c] step in _pnlForeLayer__OnDraw
 const FADE_MAX = 100; // fire gate `cmp #0x63` (99) @0x1662aa
 
+/** Slot-1 label font metadata (`RoP5NanumGothic` 20px, baseline/layout
+ *  fields matching the native EFont slot 1). */
+const MONTAGE_LABEL_FONT = Object.freeze({
+  id: 1, family: 'RoP5NanumGothic', size: 20, height: 23,
+  baselineOffset: 18, letterSpace: 0,
+});
+
+function clearMontageCancelState(view) {
+  return view.cancelPressed === true ? { ...view, cancelPressed: false } : view;
+}
+
 const s8byte = (v) => ((v & 0xff) ^ 0x80) - 0x80;
 
 /* ----- mounted form-39 element model (geometry path only) -----
@@ -165,6 +176,17 @@ const GEO_TEXT = Object.freeze({ // @0x181aa8 fill / @0x181ab8 outline literals
   part: Object.freeze({ color: 0xffafa879, outline: 0xff1f1e16 }), // @0x166f14
   body: Object.freeze({ color: 0xffd9d093, outline: 0xff1f1e16 }), // @0x1657bc
 });
+
+/** Form-39 decorative plates (gameui `1_38.bin`, set 455), form draw
+ *  order: the card frame 1, the two looping glints 17/18 and the final
+ *  ornamental frame 0. Selector/portrait art is runtime-driven. */
+export const ROP5_MONTAGE_SPRITE_SET = 455;
+export const ROP5_MONTAGE_FORM_PLATES = Object.freeze([
+  Object.freeze({ dataIdx: 1, role: 'montage-frame', x: 89, y: 92 }),
+  Object.freeze({ dataIdx: 17, role: 'montage-glint-a', x: 89, y: 92 }),
+  Object.freeze({ dataIdx: 18, role: 'montage-glint-b', x: 89, y: 92 }),
+  Object.freeze({ dataIdx: 0, role: 'montage-ornament', x: 33, y: 58 }),
+]);
 const geoPartGroup = (part, dir) => part * 2 + (dir ? 1 : 0);
 const geoPartTouch = (part, dir) => 76 + part * 2 + (dir ? 1 : 0);
 
@@ -203,8 +225,6 @@ function geoInitialUi() {
   return {
     groups,
     shown: { [GEO_CONTAINER.edit]: true, [GEO_CONTAINER.fore]: true },
-    portraitCut: null, // [0x267] flag + live cut of the [0x268] sprite
-    portraitTick: 0,
     pressedGroup: null,
   };
 }
@@ -212,8 +232,6 @@ function geoCloneUi(ui) {
   return {
     groups: ui.groups.map((g) => ({ ...g })),
     shown: { ...ui.shown },
-    portraitCut: ui.portraitCut,
-    portraitTick: ui.portraitTick,
     pressedGroup: ui.pressedGroup,
   };
 }
@@ -327,6 +345,22 @@ function geoActionLive(view, action) {
   return !!ui.shown[container] && !!ui.shown[touch];
 }
 
+/** Static form-39 frame plates (`geometry.backdrops`), geometry-anchored. */
+export function rop5MontageFormPlates(view) {
+  const g = view?.geometry;
+  if (!g?.layout || !Array.isArray(g.backdrops)) return Object.freeze([]);
+  return Object.freeze(g.backdrops.map((p) => roP5MinigameSprite(
+    p.set, p.data, 0, p.rect.x, p.rect.y, 'montage-frame')));
+}
+
+/** Animated form-39 overlays (data 17/18 loops and the final frame 0). */
+export function rop5MontageFormOverlays(view) {
+  const g = view?.geometry;
+  if (!g?.layout || !Array.isArray(g.overlays)) return Object.freeze([]);
+  return Object.freeze(g.overlays.map((p) => roP5MinigameSprite(
+    p.set, p.data, geoLoopCut(g, p.set, p.data, view.frames), p.rect.x, p.rect.y, 'montage-frame')));
+}
+
 /** Authored form39 sprites, portrait layers and SET_39 strings. */
 function nativeMontageOps(view, width, height) {
   const g = view.geometry;
@@ -349,10 +383,9 @@ function nativeMontageOps(view, width, height) {
     kind: 'minigame-label', stage: 'uiOverlay',
     rect: { ...rects[reg], y: rects[reg].y + dy },
     bytes: enc.encode(text), align, color: style.color, outline: style.outline,
+    font: MONTAGE_LABEL_FONT,
   });
-  const panel = (p, role) => ops.push(roP5MinigameSprite(
-    p.set, p.data, geoLoopCut(g, p.set, p.data, view.frames), p.rect.x, p.rect.y, role));
-  for (const p of g.backdrops) panel(p, 'montage-frame'); // sprite data1
+  for (const plate of rop5MontageFormPlates(view)) ops.push(plate);
   for (let grp = 0; grp < 10; grp += 1) groupSprite(grp, 'montage-arrow');
   for (let i = 0; i < 5; i += 1) {
     const name = g.texts.parts[i]; // __DrawMontagePartText @0x166e41
@@ -373,9 +406,13 @@ function nativeMontageOps(view, width, height) {
     for (const data of layers) {
       ops.push(roP5MinigameSprite(g.portraitSet, data, 0, r.x, r.y, 'montage-portrait'));
     }
-    if (ui.portraitCut !== null) {
-      ops.push(roP5MinigameSprite(g.change.set, g.change.data, ui.portraitCut, r.x, r.y, 'montage-part-change'));
-    }
+  }
+  if (view.partChangeFx?.active) {
+    ops.push({
+      kind: 'sprite', stage: 'uiOverlay', role: 'montage-part-change',
+      x: 341, y: 69,
+      sprite: { setNo: 455, dataIdx: 19, cutIdx: view.partChangeFx.cutIdx },
+    });
   }
   groupSprite(12, 'montage-control');
   if (ui.shown[48]) label(48, g.texts.testimony, GEO_TEXT.button);
@@ -399,7 +436,7 @@ function nativeMontageOps(view, width, height) {
     groupSprite(17, 'montage-control');
     if (ui.shown[73]) label(73, g.texts.check, GEO_TEXT.button);
   }
-  for (const p of g.overlays) panel(p, 'montage-frame'); // data17/18 loops + data0
+  for (const plate of rop5MontageFormOverlays(view)) ops.push(plate); // data17/18 loops + data0
   if (view.alpha > 0) { // ForeLayer @0x16625c, drawn every frame at [0x26c]
     ops.push(roP5MinigameDim(width, height, view.alpha / 100, 'montage-fade'));
   }
@@ -437,14 +474,23 @@ export function createRoP5Montage({ match, mismatch, cancel, geometry = null } =
     finished: false, // Proc @0x165a8c done (instance gone)
     fired: null, // RunEventScript id once the close fade lands
     geometry, frames: 0,
+    partChangeFx: { cutIdx: 0, tick: 0, active: false },
     ui: geometry ? geoInitialUi() : null, // OnConstruct @0x16669d
     pressedControl: null,
+    cancelPressed: false,
+    opening: false,
+    closing: false,
   };
 }
 
 function changeState(view, next) {
   if (view.state === next) return view;
-  const entered = { ...view, prev: view.state, state: next };
+  const entered = {
+    ...view, prev: view.state, state: next,
+    opening: next === ROP5_MONTAGE_STATE.OPEN_FADE,
+    closing: next === ROP5_MONTAGE_STATE.CLOSE_FADE,
+    cancelPressed: false,
+  };
   if (next === ROP5_MONTAGE_STATE.EDIT) {
     // Entering 0 clamps every unset (-1) pick to 0 (@0x1661c0..0x166206).
     entered.picks = view.picks.map((p) => (p < 0 ? 0 : p));
@@ -483,85 +529,103 @@ function closeMontageTestimonyGeo(view, action) {
   return next;
 }
 
+function montageActionContext(view) {
+  const st = view.state;
+  const geo = view.geometry ? view : null;
+  return {
+    st,
+    geo,
+    edit: st === ROP5_MONTAGE_STATE.EDIT || st === ROP5_MONTAGE_STATE.INTRO,
+    leaveEdit: st === ROP5_MONTAGE_STATE.EDIT ? [ROP5_MONTAGE_SOUNDS.leaveEdit] : [],
+    toState: (v, next) => (geo ? changeStateGeo(v, next) : changeState(v, next)),
+  };
+}
+
+function montagePartAction(view, action, ctx) {
+  if (!ctx.edit) return { state: view, sounds: [] };
+  const part = action.part;
+  if (!Number.isInteger(part) || part < 0 || part >= ROP5_MONTAGE_PARTS.length) {
+    fail('montage-part', `part index ${String(part)} outside 0..4`);
+  }
+  const picks = [...view.picks];
+  picks[part] = stepPick(picks[part], action.dir ? 1 : 0, ROP5_MONTAGE_PARTS[part].count);
+  let next = { ...view, picks, partChangeFx: { cutIdx: 0, tick: 0, active: true } };
+  if (ctx.geo) { // __ChangeMotagePart restarts the [0x268] sprite
+    next = { ...next, ui: geoCloneUi(view.ui) };
+  }
+  if (ctx.st === ROP5_MONTAGE_STATE.INTRO) next = ctx.toState(next, ROP5_MONTAGE_STATE.EDIT);
+  return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.part] };
+}
+
+function montageEditNavAction(view, ctx, nextState, sound) {
+  if (!ctx.edit) return { state: view, sounds: [] };
+  return { state: ctx.toState(view, nextState), sounds: [...ctx.leaveEdit, sound] };
+}
+
+function montageCheckAction(view, action, ctx) {
+  if (ctx.st !== ROP5_MONTAGE_STATE.TESTIMONY) return { state: view, sounds: [] };
+  const back = view.prev >= 0 ? view.prev : ROP5_MONTAGE_STATE.EDIT;
+  // CheckBtn @0x1660d1: close clip + hide Check/texts, sound 50;
+  // the state return rides the close end @0x16642e. The touch
+  // panel stays shown, so a re-press restarts the close clip.
+  if (ctx.geo) {
+    return { state: closeMontageTestimonyGeo(view, action), sounds: [ROP5_MONTAGE_SOUNDS.check] };
+  }
+  return { state: changeState(view, back), sounds: [ROP5_MONTAGE_SOUNDS.check] };
+}
+
+function montageYesAction(view, _action, ctx) {
+  const st = ctx.st;
+  if (st !== ROP5_MONTAGE_STATE.ACCEPT_OK && st !== ROP5_MONTAGE_STATE.ACCEPT_CANCEL) {
+    return { state: view, sounds: [] };
+  }
+  // @0x167110: state 2 verdicts by memcmp; any other state takes p3.
+  const result = st === ROP5_MONTAGE_STATE.ACCEPT_OK
+    ? (view.picks.every((p, i) => s8byte(p) === ROP5_MONTAGE_CORRECT[i]) ? view.match : view.mismatch)
+    : view.cancel;
+  const closed = { ...view, result, dlg: 2 };
+  if (ctx.geo) {
+    const next = { ...closed, ui: geoCloneUi(view.ui) };
+    geoCloseAccept(next.ui);
+    return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.yes] };
+  }
+  return { state: changeState(closed, ROP5_MONTAGE_STATE.CLOSE_FADE), sounds: [ROP5_MONTAGE_SOUNDS.yes] };
+}
+
+function montageNoAction(view, _action, ctx) {
+  const st = ctx.st;
+  if (st !== ROP5_MONTAGE_STATE.ACCEPT_OK && st !== ROP5_MONTAGE_STATE.ACCEPT_CANCEL) {
+    return { state: view, sounds: [] };
+  }
+  const back = view.prev >= 0 ? view.prev : ROP5_MONTAGE_STATE.EDIT;
+  if (ctx.geo) {
+    const next = { ...view, dlg: 0, ui: geoCloneUi(view.ui) };
+    geoCloseAccept(next.ui);
+    return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.no] };
+  }
+  return { state: changeState({ ...view, dlg: 0 }, back), sounds: [ROP5_MONTAGE_SOUNDS.no] };
+}
+
+const MONTAGE_ACTION_HANDLERS = Object.freeze({
+  part: montagePartAction,
+  ok: (view, _action, ctx) => montageEditNavAction(view, ctx, ROP5_MONTAGE_STATE.ACCEPT_OK, ROP5_MONTAGE_SOUNDS.ok),
+  cancel: (view, _action, ctx) => montageEditNavAction(view, ctx, ROP5_MONTAGE_STATE.ACCEPT_CANCEL, ROP5_MONTAGE_SOUNDS.cancel),
+  testimony: (view, _action, ctx) => montageEditNavAction(view, ctx, ROP5_MONTAGE_STATE.TESTIMONY, ROP5_MONTAGE_SOUNDS.testimony),
+  'testimony-check': montageCheckAction,
+  yes: montageYesAction,
+  no: montageNoAction,
+});
+
 export function roP5MontageAction(view, action) {
   if (!view || typeof view !== 'object') fail('montage-shape', 'montage state required');
+  view = clearMontageCancelState(view);
   if (view.finished) return { state: view, sounds: [] };
-  const st = view.state;
-  const edit = st === ROP5_MONTAGE_STATE.EDIT || st === ROP5_MONTAGE_STATE.INTRO;
-  const leaveEdit = st === ROP5_MONTAGE_STATE.EDIT ? [ROP5_MONTAGE_SOUNDS.leaveEdit] : [];
-  const geo = view.geometry ? view : null;
-  const toState = (v, next) => (geo ? changeStateGeo(v, next) : changeState(v, next));
+  const ctx = montageActionContext(view);
   // A hidden touch panel never delivers its handler (mounted path).
-  if (geo && !geoActionLive(view, action)) return { state: view, sounds: [] };
-  switch (action?.type) {
-    case 'part': {
-      if (!edit) return { state: view, sounds: [] };
-      const part = action.part;
-      if (!Number.isInteger(part) || part < 0 || part >= ROP5_MONTAGE_PARTS.length) {
-        fail('montage-part', `part index ${String(part)} outside 0..4`);
-      }
-      const picks = [...view.picks];
-      picks[part] = stepPick(picks[part], action.dir ? 1 : 0, ROP5_MONTAGE_PARTS[part].count);
-      let next = { ...view, picks };
-      if (geo) { // __ChangeMotagePart restarts the [0x268] sprite
-        next = { ...next, ui: geoCloneUi(view.ui) };
-        next.ui.portraitCut = 0;
-        next.ui.portraitTick = 0;
-      }
-      if (st === ROP5_MONTAGE_STATE.INTRO) next = toState(next, ROP5_MONTAGE_STATE.EDIT);
-      return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.part] };
-    }
-    case 'ok':
-      if (!edit) return { state: view, sounds: [] };
-      return { state: toState(view, ROP5_MONTAGE_STATE.ACCEPT_OK), sounds: [...leaveEdit, ROP5_MONTAGE_SOUNDS.ok] };
-    case 'cancel':
-      if (!edit) return { state: view, sounds: [] };
-      return { state: toState(view, ROP5_MONTAGE_STATE.ACCEPT_CANCEL), sounds: [...leaveEdit, ROP5_MONTAGE_SOUNDS.cancel] };
-    case 'testimony':
-      if (!edit) return { state: view, sounds: [] };
-      return { state: toState(view, ROP5_MONTAGE_STATE.TESTIMONY), sounds: [...leaveEdit, ROP5_MONTAGE_SOUNDS.testimony] };
-    case 'testimony-check': {
-      if (st !== ROP5_MONTAGE_STATE.TESTIMONY) return { state: view, sounds: [] };
-      const back = view.prev >= 0 ? view.prev : ROP5_MONTAGE_STATE.EDIT;
-      // CheckBtn @0x1660d1: close clip + hide Check/texts, sound 50;
-      // the state return rides the close end @0x16642e. The touch
-      // panel stays shown, so a re-press restarts the close clip.
-      if (geo) {
-        return { state: closeMontageTestimonyGeo(view, action), sounds: [ROP5_MONTAGE_SOUNDS.check] };
-      }
-      return { state: changeState(view, back), sounds: [ROP5_MONTAGE_SOUNDS.check] };
-    }
-    case 'yes': {
-      if (st !== ROP5_MONTAGE_STATE.ACCEPT_OK && st !== ROP5_MONTAGE_STATE.ACCEPT_CANCEL) {
-        return { state: view, sounds: [] };
-      }
-      // @0x167110: state 2 verdicts by memcmp; any other state takes p3.
-      const result = st === ROP5_MONTAGE_STATE.ACCEPT_OK
-        ? (view.picks.every((p, i) => s8byte(p) === ROP5_MONTAGE_CORRECT[i]) ? view.match : view.mismatch)
-        : view.cancel;
-      const closed = { ...view, result, dlg: 2 };
-      if (geo) {
-        const next = { ...closed, ui: geoCloneUi(view.ui) };
-        geoCloseAccept(next.ui);
-        return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.yes] };
-      }
-      return { state: changeState(closed, ROP5_MONTAGE_STATE.CLOSE_FADE), sounds: [ROP5_MONTAGE_SOUNDS.yes] };
-    }
-    case 'no': {
-      if (st !== ROP5_MONTAGE_STATE.ACCEPT_OK && st !== ROP5_MONTAGE_STATE.ACCEPT_CANCEL) {
-        return { state: view, sounds: [] };
-      }
-      const back = view.prev >= 0 ? view.prev : ROP5_MONTAGE_STATE.EDIT;
-      if (geo) {
-        const next = { ...view, dlg: 0, ui: geoCloneUi(view.ui) };
-        geoCloseAccept(next.ui);
-        return { state: next, sounds: [ROP5_MONTAGE_SOUNDS.no] };
-      }
-      return { state: changeState({ ...view, dlg: 0 }, back), sounds: [ROP5_MONTAGE_SOUNDS.no] };
-    }
-    default:
-      return { state: view, sounds: [] };
-  }
+  if (ctx.geo && !geoActionLive(view, action)) return { state: view, sounds: [] };
+  const handler = MONTAGE_ACTION_HANDLERS[action?.type];
+  if (!handler) return { state: view, sounds: [] };
+  return handler(view, action, ctx);
 }
 
 /**
@@ -571,43 +635,38 @@ export function roP5MontageAction(view, action) {
  * (negative skipped, @0x1662b4) and marks the form dead — the point
  * Montage::Proc @0x165a8c starts returning done.
  */
+function stepMontagePartChangeFx(view) {
+  const fx = view.partChangeFx;
+  if (!fx?.active) return view;
+  const cutIdx = fx.cutIdx + 1;
+  return { ...view, partChangeFx: { cutIdx, tick: fx.tick + 1, active: cutIdx <= 3 } };
+}
+
+function stepMontageAnimRegs(view) {
+  for (const reg of GEO_ANIMS) {
+    const cont = GEO_ANIM_CONTAINER[reg];
+    if (cont !== undefined && !view.ui.shown[cont]) continue;
+    const grp = view.ui.groups[GEO_REG_GROUP.get(reg)];
+    if (!grp || grp.el !== reg) continue;
+    grp.frame += 1;
+    const { set, data } = geoSpriteOfReg(view.geometry, reg);
+    if (grp.frame >= geoClipTicks(view.geometry, set, data)) {
+      view = geoAnimEnd(view, reg);
+    }
+  }
+  return view;
+}
+
 export function roP5MontageTick(view) {
   if (!view || typeof view !== 'object') fail('montage-shape', 'montage state required');
   if (view.finished) return view;
   view = { ...view, frames: view.frames + 1 };
+  view = stepMontagePartChangeFx(view);
   if (view.geometry) {
     view = { ...view, ui: geoCloneUi(view.ui) };
     // Element ProcessTick traversal: ascending regs, so a clip an end
     // action starts on a LATER element still ticks this same frame.
-    for (const reg of GEO_ANIMS) {
-      const cont = GEO_ANIM_CONTAINER[reg];
-      if (cont !== undefined && !view.ui.shown[cont]) continue;
-      const grp = view.ui.groups[GEO_REG_GROUP.get(reg)];
-      if (!grp || grp.el !== reg) continue;
-      grp.frame += 1;
-      const { set, data } = geoSpriteOfReg(view.geometry, reg);
-      if (grp.frame >= geoClipTicks(view.geometry, set, data)) {
-        view = geoAnimEnd(view, reg);
-      }
-    }
-    // The [0x268] part-change sprite lives in the area draw: it ends
-    // once the cut painted last frame was the last (@0x165a70).
-    const ui = view.ui;
-    if (ui.portraitCut !== null) {
-      const spr = view.geometry.sets[view.geometry.change.set]
-        ?.spriteDatas?.[view.geometry.change.data];
-      const count = spr?.cutCount ?? 1;
-      if (ui.portraitCut >= count - 1) {
-        ui.portraitCut = null;
-        ui.portraitTick = 0;
-      } else {
-        ui.portraitTick += 1;
-        if (ui.portraitTick > (spr.cuts[ui.portraitCut].duration ?? 0)) {
-          ui.portraitTick = 0;
-          ui.portraitCut += 1;
-        }
-      }
-    }
+    view = stepMontageAnimRegs(view);
   }
   if (view.state === ROP5_MONTAGE_STATE.OPEN_FADE) {
     if (view.alpha <= 0) return changeState(view, ROP5_MONTAGE_STATE.INTRO);
@@ -688,8 +747,11 @@ export function roP5MontageControls(view, width = DESIGN_W, height = DESIGN_H) {
  */
 export function roP5MontagePress(view, controlId) {
   if (!view || typeof view !== 'object') fail('montage-shape', 'montage state required');
-  if (!view.geometry) return { ...view, pressedControl: controlId ?? null };
-  const next = { ...view, pressedControl: controlId ?? null, ui: geoCloneUi(view.ui) };
+  const cancelPressed = controlId === 'cancel';
+  if (!view.geometry) return { ...view, pressedControl: controlId ?? null, cancelPressed };
+  const next = {
+    ...view, pressedControl: controlId ?? null, cancelPressed, ui: geoCloneUi(view.ui),
+  };
   const ui = next.ui;
   const prev = ui.pressedGroup;
   if (prev !== null && ui.groups[prev].el === GEO_GROUPS[prev][2]) {
@@ -741,6 +803,8 @@ export function roP5MontagePaintOps(view, width = DESIGN_W, height = DESIGN_H) {
   if (!view || typeof view !== 'object') fail('montage-shape', 'montage state required');
   if (view.finished) return [];
   if (view.geometry) return nativeMontageOps(view, width, height);
+  // Headless unit-test fallback: production boot always supplies montageGeometry
+  // (rop5MontageFormGeometry), so the rect board below is never the shipped path.
   const sx = width / DESIGN_W;
   const sy = height / DESIGN_H;
   const box = (x, y, w, h) => Object.freeze({
@@ -793,6 +857,9 @@ export function roP5MontageSurface(view, width = DESIGN_W, height = DESIGN_H) {
     result: view.result,
     finished: view.finished,
     fired: view.fired,
+    cancelPressed: view.cancelPressed === true,
+    opening: view.opening === true || view.state === ROP5_MONTAGE_STATE.OPEN_FADE,
+    closing: view.closing === true || view.state === ROP5_MONTAGE_STATE.CLOSE_FADE,
     controls: Object.freeze(roP5MontageControls(view, width, height)),
   });
 }

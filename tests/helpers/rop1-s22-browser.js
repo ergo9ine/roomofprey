@@ -3,7 +3,10 @@ import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright-core';
 
 // Serve the real application in-process. Only the observation/mount seam is
-// appended in memory; input listeners, presentation and controllers are intact.
+// installed in memory through the pack-1 host boot hook
+// (globalThis.__ROP1_ON_HOST_CONTEXT__, called by
+// src/packs/rop1/host/session.js before the boot lane starts); input listeners,
+// presentation and controllers are intact.
 export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
   const executablePath = [process.env.ROP_CHROME,
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -18,49 +21,73 @@ export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
     page.setDefaultTimeout(45000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => {
+      globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+        const mini = () => c.state?.minigame?.mg ?? null;
+        const nativeMenu = () => c.api?.nativeMenu?.() ?? null;
+        const paintOwner = () => c.api?.paintOwner?.() ?? null;
+        globalThis.s22 = {
+          state: () => ({
+            screen: c.state?.screen?.screen ?? 'loading',
+            title: c.state?.title?.titleMenu?.state ?? null,
+            frame: c.state?.screen?.gameFrame ?? 0,
+            secondary: c.state?.secondary?.secondary?.kind ?? null,
+            mini: mini()?.session?.snapshot() ?? null,
+            miniReady: mini()?.controller?.ready ?? false,
+            miniPresented: Boolean(mini()?.presentation),
+            busy: Boolean(
+              c.api?.pack1FrameDelivery?.busy
+              || c.api?.frameLoop?.nativeTimer?.busy
+              || paintOwner()?.busy?.()
+              || c.state?.title?.titlePaintBusy
+            ),
+            halt: c.state?.session?.halt?.message ?? null,
+          }),
+          mountMini: id => c.api?.mountMinigame?.(id),
+          openOptions: () => { nativeMenu()?.open?.(3); c.api?.openSecondary?.('options'); },
+          popup: value => { mini()?.session?.openPopup?.(value); mini()?.controller?.sync?.(); },
+          miniFrame: () => mini()?.view?.currentCanvas?.()?.getBoundingClientRect().toJSON(),
+          room: () => c.state?.session?.session?.snapshot?.() ?? null,
+          notebookOpen: () => nativeMenu()?.isOpen?.() === true,
+          observeRoomPoints: () => {
+            globalThis.s22RoomPoints = [];
+            if (globalThis.s22RoomPointsInstalled === true) return;
+            globalThis.s22RoomPointsInstalled = true;
+            const route = c.api?.routeCanvasPointer;
+            if (typeof route === 'function') {
+              c.api.routeCanvasPointer = (point, event) => {
+                globalThis.s22RoomPoints?.push(point);
+                return route(point, event);
+              };
+            }
+            // Margin taps bypass c.api.routeCanvasPointer: input-router's
+            // handleMarginPointerDown calls routeCanvasPointerFor directly, so
+            // claim the pack-agnostic margin seam and forward to the same router.
+            c.api?.setMarginTapHandler?.((point, event) => {
+              globalThis.s22RoomPoints?.push(point);
+              route?.(point, event);
+            });
+          },
+          observeMiniPoints: () => {
+            const mg = mini();
+            if (!mg?.view) return;
+            const down = mg.view.pointerDown.bind(mg.view);
+            globalThis.s22MiniPoints = [];
+            mg.view.pointerDown = (point, event) => {
+              globalThis.s22MiniPoints?.push(point);
+              return down(point, event);
+            };
+          },
+        };
+      };
+    });
     await page.route('http://s22.test/**', route => {
       const path = new URL(route.request().url()).pathname;
       const local = path === '/' ? 'public/index.html' : path === '/styles.css' ? 'public/styles.css'
         : /^\/(assets|icons)\//.test(path) ? `public${path}` : path.slice(1);
       if (local.includes('..') || !/^(src|public)\//.test(local)) return route.fulfill({ status: 404, body: '' });
       try {
-        let body = readFileSync(resolve(import.meta.dirname, '../..', local));
-        if (local === 'src/app.js') body = Buffer.from(`${body.toString('utf8')}\n
-          globalThis.s22 = {
-            state: () => ({ screen, title: titleMenu?.state, frame: gameFrame,
-              secondary: secondary?.kind ?? null,
-              mini: mg?.session?.snapshot() ?? null, miniReady: mg?.controller?.ready ?? false,
-              miniPresented: Boolean(mg?.presentation),
-              busy: Boolean(
-                (typeof pack1FrameDelivery !== 'undefined' && pack1FrameDelivery?.busy)
-                || frameLoop?.nativeTimer?.busy
-                || paintOwner.busy()
-                || (typeof titlePaintBusy !== 'undefined' && titlePaintBusy)
-              ),
-              halt: halt?.message ?? null }),
-            mountMini: id => mountMinigame(id),
-            openOptions: () => { nativeMenu.open(3); openSecondary('options'); },
-            popup: value => { mg.session.openPopup(value); mg.controller.sync(); },
-            miniFrame: () => mg?.view?.currentCanvas?.()?.getBoundingClientRect().toJSON(),
-            room: () => session?.snapshot(),
-            notebookOpen: () => nativeMenu.isOpen(),
-            observeRoomPoints: () => {
-              const route = routeCanvasPointer;
-              globalThis.s22RoomPoints = [];
-              routeCanvasPointer = (point, event) => {
-                globalThis.s22RoomPoints.push(point);
-                return route(point, event);
-              };
-            },
-            observeMiniPoints: () => {
-              const down = mg.view.pointerDown.bind(mg.view);
-              globalThis.s22MiniPoints = [];
-              mg.view.pointerDown = (point, event) => {
-                globalThis.s22MiniPoints.push(point);
-                return down(point, event);
-              };
-            },
-          };`);
+        const body = readFileSync(resolve(import.meta.dirname, '../..', local));
         const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
           '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' };
         return route.fulfill({ contentType: mime[extname(local)] ?? 'application/octet-stream', body });
@@ -69,7 +96,8 @@ export async function inputBrowser(run, { deviceScaleFactor, viewport } = {}) {
     await page.goto('http://s22.test/?game=1');
     // TitleFrame_KeyPressed 0x5e1e8..0x5e204 returns while the Process
     // counter is <= 9; input is inert, not queued. Wait for the real gate
-    // (app.js getProcessFrame: () => gameFrame) instead of a fixed delay.
+    // (host getProcessFrame: () => c.state.screen.gameFrame) instead of a
+    // fixed delay.
     await page.waitForFunction(() => {
       const state = globalThis.s22?.state();
       return state?.screen === 'title' && state.title && state.frame > 9 && !state.busy;

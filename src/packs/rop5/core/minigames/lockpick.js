@@ -66,11 +66,117 @@
  *
  * @module ui/rop5/mg-lockpick
  */
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 import { roP5MinigameLayout, roP5MinigameSprite, roP5MinigameDim, roP5SpriteArea } from './form.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
+}
+
+const LOCKPICK_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
+
+function lockPickCutIndex(data, dataIdx, frames) {
+  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
+  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
+  const cutData = data?.cuts?.length
+    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
+    : null;
+  if (cutData) {
+    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
+    let anim = freshRoP5Anim(dataIdx);
+    const steps = cycle > 0 ? ticks % cycle : 0;
+    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
+    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
+  }
+  const count = LOCKPICK_CANCEL_CUTS[dataIdx] ?? 1;
+  return count > 0 ? ticks % count : 0;
+}
+
+function lockPickSet263Set(geometry) {
+  const sets = geometry ? geometry.sets : null;
+  if (sets && sets[263]) return sets[263];
+  const raw = geometry ? geometry.cutData : null;
+  if (raw && raw.spriteDatas) return raw;
+  if (raw && raw[263]) return raw[263];
+  if (geometry && geometry.setNo === 263) return geometry.set;
+  return null;
+}
+
+function lockPickSet263Data(game, dataIdx) {
+  const geometry = game ? game.geometry : null;
+  const set = lockPickSet263Set(geometry);
+  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(set)) return set[dataIdx] ?? null;
+  if (set && set.cuts) return set;
+  const cut = game ? game.cutData : null;
+  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
+  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
+  return null;
+}
+
+function lockPickCancelRect(game) {
+  const geometry = game?.geometry;
+  return geometry?.cancelRect ?? geometry?.cancel ?? geometry?.cancelBox ?? null;
+}
+
+function lockPickRectHit(rect, x, y) {
+  return !!rect && Number.isFinite(x) && Number.isFinite(y)
+    && x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+}
+
+function lockPickCancelDataIdx(game) {
+  if (game.cancelPressed === true) return 4;
+  if (game.closing === true || game.state === ROP5_LOCKPICK_STATE.OUTRO) return 2;
+  if (game.opening === true || game.state === ROP5_LOCKPICK_STATE.INTRO) return 1;
+  return 0;
+}
+
+function lockPickCancelOps(game) {
+  const rect = lockPickCancelRect(game);
+  if (!rect) return [];
+  const dataIdx = lockPickCancelDataIdx(game);
+  const frames = game.stateFrames ?? game.frames ?? 0;
+  const cutIdx = lockPickCutIndex(lockPickSet263Data(game, dataIdx), dataIdx, frames);
+  return [roP5MinigameSprite(263, dataIdx, cutIdx, rect.x, rect.y, 'lockpick-cancel')];
+}
+
+function handleLockPickCancel(game, input) {
+  if (Array.isArray(input.press)) {
+    const [tx, ty] = input.press;
+    const hit = lockPickRectHit(lockPickCancelRect(game), tx, ty);
+    game.cancelDown = hit;
+    game.cancelPressed = hit;
+    if (hit) game.grabbed = false;
+  }
+  if (Array.isArray(input.pointer)) {
+    const [px, py] = input.pointer;
+    const hit = lockPickRectHit(lockPickCancelRect(game), px, py);
+    if (game.cancelDown === true) game.cancelPressed = hit;
+    else if (game.cancelPressed === true && !hit) game.cancelPressed = false;
+  }
+  if (input.released || input.clear || input.cancelled) {
+    game.cancelPressed = false;
+    game.cancelDown = false;
+  }
+}
+
+function lockPickCanGrab(game, input, grabBox) {
+  return Array.isArray(input.press) && !!grabBox && game.cancelDown !== true;
+}
+
+function beginLockPickFrame(game) {
+  game.frames = Number.isFinite(game.frames) ? game.frames + 1 : 1;
+}
+
+function finishLockPickFrame(game, prevState) {
+  if (game.state === prevState) {
+    game.stateFrames = Number.isFinite(game.stateFrames) ? game.stateFrames + 1 : 1;
+  } else {
+    game.stateFrames = 0;
+  }
+  return game;
 }
 
 export const ROP5_LOCKPICK_OP = 239;
@@ -91,6 +197,20 @@ export const ROP5_LOCKPICK_STATE = Object.freeze({
   FAIL_B: 3, // result = scrB ([0x10c])
   INTRO: 4, // alpha starts at 100
   OUTRO: 5, // alpha starts at 0; fires at 100
+});
+
+/** UI sounds emitted by __ChangeState @0x164e98 on entering a state
+ *  (guest immediates re-read): PLAY `movs r1,#37` @0x164ef0 (0x25),
+ *  SUCCESS `movs r1,#40` @0x164f8a (0x28), FAIL_A `movs r1,#39`
+ *  @0x164fd0 (0x27), FAIL_B `movs r1,#41` @0x165016 (0x29). INTRO/OUTRO
+ *  emit none. This is the ONLY sound lane: no other lockpick leg plays a
+ *  UI sound (the f1 `ui_sound 37` in `event_lockpick_play_and_sound` is
+ *  the INTRO->PLAY transition at tick 10). */
+export const ROP5_LOCKPICK_STATE_SOUNDS = Object.freeze({
+  [ROP5_LOCKPICK_STATE.PLAY]: 0x25,
+  [ROP5_LOCKPICK_STATE.SUCCESS]: 0x28,
+  [ROP5_LOCKPICK_STATE.FAIL_A]: 0x27,
+  [ROP5_LOCKPICK_STATE.FAIL_B]: 0x29,
 });
 
 /** SET_40 is loaded at singleton +0x94 @0x18d2c8. These offsets are
@@ -156,7 +276,9 @@ export function roP5LockPickCylinders(row) {
       type: a >= 3 ? 1 : a, // movs r2,#1 @0x164c06 for a>=3
       rawType: a,
       period,
-      speed: period !== 0 ? ROP5_LOCKPICK_SPEED_NUM / period : 0, // 30.0/b @0x164c44
+      // Native speed is ARM32 f32 (@0x164c44 vmov.f32): fround the 30.0/b
+      // quotient so accumulation matches the guest bit-for-bit.
+      speed: period !== 0 ? Math.fround(ROP5_LOCKPICK_SPEED_NUM / period) : 0, // 30.0/b @0x164c44
       phase: 0, // [slot+0x18] @0x164c3e
       subState: 0, // [slot+6]: 1 = retracted (collision skipped @0x165178)
       cut: 0, // [slot+2] pin cut index (DrawCylinder @0x164c64)
@@ -200,6 +322,8 @@ export function createRoP5LockPick(params = {}, opts = {}) {
       state: ROP5_LOCKPICK_STATE.INTRO, alpha: 0, pickX: 0, pickY: 0,
       grabbed: false, grabOffset: 0, progress: 0, resultScript: null,
       fired: null, dead: true, done: true, refusals: Object.freeze([]),
+      cancelPressed: false, cancelDown: false, opening: false, closing: false,
+      frames: 0, stateFrames: 0, cutData: opts.cutData,
     };
   }
   if (!Array.isArray(opts.row)) {
@@ -208,27 +332,7 @@ export function createRoP5LockPick(params = {}, opts = {}) {
   const cylinders = roP5LockPickCylinders(opts.row);
   const geo = opts.geometry ?? {};
   const home = geo.pickHome ?? { x: 0, y: 0 };
-  const refusals = [];
-  if (!geo.pickFrame && !geo.pickGrabFrame) refusals.push('rop5-lockpick-pick-frame-host-published (GetLockPickCollisionArea frame @0x164e00)');
-  if (!geo.endBox) refusals.push('rop5-lockpick-endbox-host-published (end-zone element [0xf4] @0x1651d4)');
-  for (const c of cylinders) {
-    const cg = geo.cylinders?.[c.index];
-    if (!cg) {
-      refusals.push(`rop5-lockpick-cylinder-${c.index}-geometry-host-published (__GetCylinderCollisionArea @0x164e42)`);
-      c.cuts = [1, 1, 1];
-    } else {
-      // Clip cut counts per sprite variant (type/type+1/type+2); the
-      // native reads GetCutCount of the live sprite @0x164c8a.
-      const raw = cg.cuts;
-      c.cuts = Array.isArray(raw)
-        ? [raw[0] | 0 || 1, raw[1] | 0 || 1, raw[2] | 0 || 1]
-        : [raw | 0 || 1, raw | 0 || 1, raw | 0 || 1];
-      if (raw == null) refusals.push(`rop5-lockpick-cylinder-${c.index}-cuts-host-published (GetCutCount @0x192a96)`);
-    }
-  }
-  if (geo.clipFrames == null && geo.clipFramesSuccess == null && geo.clipFramesFail == null) {
-    refusals.push('rop5-lockpick-clip-frames-host-published (outro sprite cuts @0x1653cc/@0x165466)');
-  }
+  const refusals = lockPickCylinderRefusals(geo, cylinders);
   return {
     kind: 'lockpick', formId: ROP5_LOCKPICK_FORM, op: ROP5_LOCKPICK_OP,
     rowIndex, successScript, failScript, // [0x108] / [0x10c] @0x165288/8e
@@ -245,9 +349,34 @@ export function createRoP5LockPick(params = {}, opts = {}) {
     fired: null, // RunEventScript id, set once in OUTRO at alpha 100
     dead: false, done: false,
     sounds: [], hint: false, hintFrame: 0, hintTick: 0, clipFrame: 0, clipTick: 0,
+    cancelPressed: false, cancelDown: false, opening: false, closing: false,
+    frames: 0, stateFrames: 0, cutData: opts.cutData,
     geometry: geo,
     refusals: Object.freeze(refusals),
   };
+}
+
+function lockPickCylinderRefusals(geo, cylinders) {
+  const refusals = [];
+  if (!geo.pickFrame && !geo.pickGrabFrame) refusals.push('rop5-lockpick-pick-frame-host-published (GetLockPickCollisionArea frame @0x164e00)');
+  if (!geo.endBox) refusals.push('rop5-lockpick-endbox-host-published (end-zone element [0xf4] @0x1651d4)');
+  for (const c of cylinders) {
+    const cg = geo.cylinders?.[c.index];
+    if (!cg) {
+      refusals.push(`rop5-lockpick-cylinder-${c.index}-geometry-host-published (__GetCylinderCollisionArea @0x164e42)`);
+      c.cuts = [1, 1, 1];
+      continue;
+    }
+    const raw = cg.cuts;
+    c.cuts = Array.isArray(raw)
+      ? [raw[0] | 0 || 1, raw[1] | 0 || 1, raw[2] | 0 || 1]
+      : [raw | 0 || 1, raw | 0 || 1, raw | 0 || 1];
+    if (raw == null) refusals.push(`rop5-lockpick-cylinder-${c.index}-cuts-host-published (GetCutCount @0x192a96)`);
+  }
+  if (geo.clipFrames == null && geo.clipFramesSuccess == null && geo.clipFramesFail == null) {
+    refusals.push('rop5-lockpick-clip-frames-host-published (outro sprite cuts @0x1653cc/@0x165466)');
+  }
+  return refusals;
 }
 
 /** __ChangeState @0x164e98: same-state no-op; 1->{scrA}, 2/3->{scrB}. */
@@ -255,7 +384,12 @@ export function roP5LockPickChangeState(game, next) {
   if (!game || typeof game !== 'object') fail('lockpick-shape', 'game required');
   if (game.state === next) return game; // cmp/beq @0x164ea6
   game.state = next;
-  const sound = { 0: 0x25, 1: 0x28, 2: 0x27, 3: 0x29 }[next];
+  game.stateFrames = 0;
+  game.opening = next === ROP5_LOCKPICK_STATE.INTRO;
+  game.closing = next === ROP5_LOCKPICK_STATE.OUTRO;
+  game.cancelPressed = false;
+  game.cancelDown = false;
+  const sound = ROP5_LOCKPICK_STATE_SOUNDS[next];
   if (sound !== undefined) game.sounds.push(sound);
   if (next === ROP5_LOCKPICK_STATE.PLAY) game.hint = true;
   if (next >= 1 && next <= 3) { game.clipFrame = 0; game.clipTick = 0; game.outcome = next; }
@@ -316,9 +450,79 @@ function resolveLockPickFiredScript(resultScript) {
   return Number.isInteger(resultScript) && resultScript >= 0 ? resultScript : null;
 }
 
+function lockPickOverlayActive(game) {
+  const S = ROP5_LOCKPICK_STATE;
+  return game.hint === true || game.outcome === S.FAIL_A || game.outcome === S.FAIL_B
+    || game.state === S.FAIL_A || game.state === S.FAIL_B;
+}
+
+function advanceLockPickHint(game) {
+  if (!lockPickOverlayActive(game) || !game.geometry.set) return;
+  const data = game.geometry.set.spriteDatas?.[game.geometry.sprites.finger];
+  if (!data || !data.cutCount) return;
+  game.hintTick += 1;
+  const duration = Number.isFinite(data.cuts?.[game.hintFrame]?.duration)
+    ? data.cuts[game.hintFrame].duration : 0;
+  if (game.hintTick > duration) {
+    game.hintTick = 0;
+    game.hintFrame = (game.hintFrame + 1) % data.cutCount;
+  }
+}
+
+function stepLockPickIntro(game) {
+  const S = ROP5_LOCKPICK_STATE;
+  if (game.state !== S.INTRO) return false;
+  // alpha = max(alpha-10, 0); at 0 the next frame enters PLAY
+  // (@0x16548e-96: alpha<=0 -> ChangeState(0)).
+  if (game.alpha <= 0) roP5LockPickChangeState(game, S.PLAY);
+  else game.alpha = Math.max(game.alpha - ROP5_LOCKPICK_FADE_STEP, 0);
+  return true;
+}
+
+function stepLockPickVerdict(game) {
+  const S = ROP5_LOCKPICK_STATE;
+  if (game.state !== S.SUCCESS && game.state !== S.FAIL_A && game.state !== S.FAIL_B) return false;
+  // Clip plays [0x244] (success) / [0x230] (fail); at its end
+  // ChangeState(5) (@0x1653d6/@0x16546e frame>=cuts-1 legs). Host
+  // owns the cut counts; success and fail clips are distinct
+  // sprites, so their lengths are published separately.
+  const geo = game.geometry ?? {};
+  const sprite = game.state === S.SUCCESS ? geo.sprites?.successEnd
+    : game.state === S.FAIL_A ? geo.sprites?.failA : geo.sprites?.failB;
+  const data = geo.set?.spriteDatas[sprite];
+  const cuts = data?.cutCount ?? (game.state === S.SUCCESS
+    ? (geo.clipFramesSuccess ?? geo.clipFrames ?? 1)
+    : (geo.clipFramesFail ?? geo.clipFrames ?? 1));
+  // OnDraw tests the cut saved BEFORE DrawSprite. The last cut's
+  // duration is never waited; earlier cuts use NextCut @0x1929c6.
+  if (game.clipFrame >= cuts - 1) {
+    roP5LockPickChangeState(game, S.OUTRO);
+    return false;
+  }
+  game.clipTick += 1;
+  if (game.clipTick > (data?.cuts[game.clipFrame]?.duration ?? 0)) {
+    game.clipTick = 0;
+    game.clipFrame += 1;
+  }
+  return true;
+}
+
+function stepLockPickOutro(game) {
+  // At alpha 100: FireScript(result) + SetDead(1) @0x1654ac-c8.
+  if (game.alpha >= 100) {
+    game.fired = resolveLockPickFiredScript(game.resultScript); // [0x110]; host adds the scene band
+    game.dead = true;
+    game.done = true; // Proc @0x164acc: instance gone
+    return;
+  }
+  game.alpha = Math.min(game.alpha + ROP5_LOCKPICK_FADE_STEP, 100); // @0x1654cc
+}
+
 export function stepRoP5LockPick(game, input = {}) {
   if (!game || typeof game !== 'object') fail('lockpick-shape', 'game required');
   if (game.done) return game;
+  const prevState = game.state;
+  beginLockPickFrame(game);
   const S = ROP5_LOCKPICK_STATE;
 
   // __Update runs only in the play state (OnDraw head @0x165386).
@@ -327,68 +531,30 @@ export function stepRoP5LockPick(game, input = {}) {
   // __DrawCylinder runs for every cylinder on every OnDraw, in every
   // state (@0x165392-96 loop before the state legs).
   advancePins(game);
-  if (game.hint && game.geometry.set) {
-    const data = game.geometry.set.spriteDatas[game.geometry.sprites.finger];
-    game.hintTick += 1;
-    if (game.hintTick > data.cuts[game.hintFrame].duration) {
-      game.hintTick = 0;
-      game.hintFrame = (game.hintFrame + 1) % data.cutCount;
-    }
-  }
+  advanceLockPickHint(game);
+  if (stepLockPickIntro(game)) return finishLockPickFrame(game, prevState);
+  if (stepLockPickVerdict(game)) return finishLockPickFrame(game, prevState);
+  if (game.state === S.OUTRO) stepLockPickOutro(game);
+  return finishLockPickFrame(game, prevState);
+}
 
-  if (game.state === S.INTRO) {
-    // alpha = max(alpha-10, 0); at 0 the next frame enters PLAY
-    // (@0x16548e-96: alpha<=0 -> ChangeState(0)).
-    if (game.alpha <= 0) roP5LockPickChangeState(game, S.PLAY);
-    else game.alpha = Math.max(game.alpha - ROP5_LOCKPICK_FADE_STEP, 0);
-    return game;
-  }
-
-  if (game.state === S.SUCCESS || game.state === S.FAIL_A || game.state === S.FAIL_B) {
-    // Clip plays [0x244] (success) / [0x230] (fail); at its end
-    // ChangeState(5) (@0x1653d6/@0x16546e frame>=cuts-1 legs). Host
-    // owns the cut counts; success and fail clips are distinct
-    // sprites, so their lengths are published separately.
-    const geo = game.geometry ?? {};
-    const sprite = game.state === S.SUCCESS ? geo.sprites?.successEnd
-      : game.state === S.FAIL_A ? geo.sprites?.failA : geo.sprites?.failB;
-    const data = geo.set?.spriteDatas[sprite];
-    const cuts = data?.cutCount ?? (game.state === S.SUCCESS
-      ? (geo.clipFramesSuccess ?? geo.clipFrames ?? 1)
-      : (geo.clipFramesFail ?? geo.clipFrames ?? 1));
-    // OnDraw tests the cut saved BEFORE DrawSprite. The last cut's
-    // duration is never waited; earlier cuts use NextCut @0x1929c6.
-    if (game.clipFrame >= cuts - 1) roP5LockPickChangeState(game, S.OUTRO);
-    else {
-      game.clipTick += 1;
-      if (game.clipTick > (data?.cuts[game.clipFrame]?.duration ?? 0)) {
-        game.clipTick = 0;
-        game.clipFrame += 1;
-      }
-      return game;
-    }
-  }
-
-  if (game.state === S.OUTRO) {
-    // At alpha 100: FireScript(result) + SetDead(1) @0x1654ac-c8.
-    if (game.alpha >= 100) {
-      game.fired = resolveLockPickFiredScript(game.resultScript); // [0x110]; host adds the scene band
-      game.dead = true;
-      game.done = true; // Proc @0x164acc: instance gone
-      return game;
-    }
-    game.alpha = Math.min(game.alpha + ROP5_LOCKPICK_FADE_STEP, 100); // @0x1654cc
-    return game;
-  }
-
-  return game;
+function lockPickEndZone(game, hitBox) {
+  const S = ROP5_LOCKPICK_STATE;
+  if (!hitBox || game.state !== S.PLAY || game.progress < game.cylinders.length) return;
+  const end = game.geometry?.endBox;
+  if (!end || !roP5LockPickBoxesOverlap(hitBox, end)) return;
+  // Pick X is capped at the end element's centre @0x16522a-3c.
+  const centre = game.geometry.endCapCentre ?? (end.x + (end.w >> 1));
+  if (game.pickX > centre) game.pickX = centre;
+  roP5LockPickChangeState(game, S.SUCCESS); // @0x165240 -> result=scrA
 }
 
 // __Update @0x16504c (play state only).
 function updatePlay(game, input) {
   const S = ROP5_LOCKPICK_STATE;
   const grabBox = pickBox(game, 'grab');
-  if (Array.isArray(input.press) && grabBox) {
+  handleLockPickCancel(game, input);
+  if (lockPickCanGrab(game, input, grabBox)) {
     const [tx, ty] = input.press;
     // Point-in-pick-box grab test @0x165098-c0 -> [0x238] / [0x23a].
     game.grabbed = tx >= grabBox.x && tx < grabBox.x + grabBox.w
@@ -433,15 +599,7 @@ function updatePlay(game, input) {
   }
   // The end-zone leg re-tests in the SAME call @0x1651be (no else):
   // the frame that passes the last pin can already succeed.
-  if (hitBox && game.state === S.PLAY && game.progress >= game.cylinders.length) {
-    const end = game.geometry?.endBox;
-    if (end && roP5LockPickBoxesOverlap(hitBox, end)) {
-      // Pick X is capped at the end element's centre @0x16522a-3c.
-      const centre = game.geometry.endCapCentre ?? (end.x + (end.w >> 1));
-      if (game.pickX > centre) game.pickX = centre;
-      roP5LockPickChangeState(game, S.SUCCESS); // @0x165240 -> result=scrA
-    }
-  }
+  lockPickEndZone(game, hitBox);
 }
 
 function advancePins(game) {
@@ -454,11 +612,13 @@ function advancePins(game) {
   for (const [slot, cyl] of game.cylinders.entries()) {
     const cuts = (cyl.cuts?.[cyl.subState] | 0) || 1;
     const prevCut = cyl.cut;
-    cyl.phase += cyl.speed;
+    // Native phase/speed are ARM32 f32 (vadd.f32 @0x164cdc): round each
+    // accumulation to f32 so boundary steps (e.g. 1.2f x 15 >= 18) match.
+    cyl.phase = Math.fround(cyl.phase + cyl.speed);
     if (cyl.phase >= 1) {
       const adv = Math.trunc(cyl.phase);
       cyl.cut = Math.min(cyl.cut + adv, cuts - 1);
-      cyl.phase -= adv;
+      cyl.phase = Math.fround(cyl.phase - adv);
     }
     if (prevCut < cuts - 1) continue;
     if (cyl.subState === 0) {
@@ -478,7 +638,7 @@ function advancePins(game) {
     } else {
       cyl.subState = 0;
       cyl.cut = 0;
-      cyl.speed = cyl.period !== 0 ? ROP5_LOCKPICK_SPEED_NUM / cyl.period : 0; // @0x164dac-ca
+      cyl.speed = cyl.period !== 0 ? Math.fround(ROP5_LOCKPICK_SPEED_NUM / cyl.period) : 0; // f32 @0x164dac-ca
       cyl.phase = 0;
     }
   }
@@ -491,30 +651,115 @@ export function roP5LockPickProcDone(game) {
   return game.done === true;
 }
 
-/** Native OnDraw @0x165380 plus the form's rail/end sprite children. */
+/** Form-36 frame/body art (gameui `1_35.bin`, set 449): the rail 0 and the
+ *  static lock body 1; data 2 is the lit success body. */
+export const ROP5_LOCKPICK_SPRITE_SET = 449;
+export const ROP5_LOCKPICK_FORM_PLATES = Object.freeze([
+  Object.freeze({ dataIdx: 0, role: 'lockpick-rail', x: 132, y: 332 }),
+  Object.freeze({ dataIdx: 1, role: 'lockpick-body', x: 679, y: 223 }),
+  Object.freeze({ dataIdx: 2, role: 'lockpick-body-active', x: 679, y: 223 }),
+]);
+
+const LOCKPICK_PLATE_DATA = new Set(ROP5_LOCKPICK_FORM_PLATES.map((p) => p.dataIdx));
+
+function lockPickPlateRole(dataIdx, rect, n) {
+  const plate = ROP5_LOCKPICK_FORM_PLATES.find((p) => p.dataIdx === dataIdx
+    && p.x === Math.round(rect.x) && p.y === Math.round(rect.y));
+  return plate?.role ?? `lockpick-plate-${dataIdx}-${n}`;
+}
+
+function collectLockPickPlateControl(control, rects, setNo, out) {
+  const tail = control?.tail;
+  if (control?.kind === 3 && tail && tail.spriteSetId === setNo
+    && LOCKPICK_PLATE_DATA.has(tail.spriteIndex)) {
+    const rect = rects?.get(control);
+    if (rect) {
+      out.push(roP5MinigameSprite(setNo, tail.spriteIndex, 0,
+        Math.round(rect.x), Math.round(rect.y), lockPickPlateRole(tail.spriteIndex, rect, out.length)));
+    }
+  }
+  for (const child of control?.children ?? []) collectLockPickPlateControl(child, rects, setNo, out);
+}
+
+/** The native form-36 rail and lock body; the success leg swaps the body
+ *  data 1 for the lit data 2 exactly like the result clip. */
+export function rop5LockPickFormPlates(game) {
+  const g = game?.geometry;
+  if (g?.form?.formId !== ROP5_LOCKPICK_FORM || !g?.layout?.rects) return Object.freeze([]);
+  const setNo = g.setNo ?? ROP5_LOCKPICK_SPRITE_SET;
+  const active = game.outcome === ROP5_LOCKPICK_STATE.SUCCESS;
+  const out = [];
+  for (const top of g.form.children ?? []) collectLockPickPlateControl(top, g.layout.rects, setNo, out);
+  const activeCut = Math.min(
+    Math.max(0, Number.isInteger(game.clipFrame) ? game.clipFrame : 0),
+    Math.max(0, (g.set?.spriteDatas?.[2]?.cutCount ?? 1) - 1),
+  );
+  return Object.freeze(out.filter((op) => (op.sprite.dataIdx === 2 ? active
+    : !(active && op.sprite.dataIdx === 1)))
+    .map((op) => (op.sprite.dataIdx === 2 && activeCut > 0
+      ? { ...op, sprite: { ...op.sprite, cutIdx: activeCut } }
+      : op)));
+}
+
+/** Native form-36 plates, falling back to the proven rail when a minimal
+ *  host supplies no parsed form tree. */
+function lockPickPlateOps(game) {
+  const plates = rop5LockPickFormPlates(game);
+  if (plates.length > 0) return plates;
+  const g = game.geometry;
+  return [roP5MinigameSprite(g.setNo, 0, 0, g.pickHome.x, g.pickHome.y, 'lockpick-rail')];
+}
+
+function lockPickPickData(game, sprites, success) {
+  if (success) return sprites.successPick;
+  if (game.outcome === undefined) return sprites.pick;
+  if (game.outcome === ROP5_LOCKPICK_STATE.FAIL_B) return sprites.failB;
+  return sprites.failA;
+}
+
+function lockPickOverlayOp(game) {
+  if (!lockPickOverlayActive(game)) return null;
+  const data = game.geometry?.set?.spriteDatas?.[game.geometry.sprites.finger];
+  const count = data?.cutCount ?? 1;
+  const hintFrame = Number.isFinite(game.hintFrame) ? game.hintFrame : 0;
+  const cutIdx = count > 0 ? hintFrame % count : 0;
+  return roP5MinigameSprite(game.geometry.setNo, game.geometry.sprites.finger,
+    cutIdx, game.pickX, game.pickY, 'lockpick-finger');
+}
+
+/** Native OnDraw @0x165380 plus the form's rail/body/end sprite children. */
 export function roP5LockPickPlan(game, width, height) {
   const g = game.geometry;
   if (!g?.set) return [];
   const S = ROP5_LOCKPICK_STATE;
   const ops = [roP5MinigameDim(width, height)];
-  ops.push(roP5MinigameSprite(g.setNo, 0, 0, g.pickHome.x, g.pickHome.y, 'lockpick-rail'));
+  for (const plate of lockPickPlateOps(game)) ops.push(plate);
   for (const c of game.cylinders) {
     const pin = g.cylinders[c.index];
     ops.push(roP5MinigameSprite(g.setNo, pin.variants[c.subState], c.cut, pin.x, pin.y, 'lockpick-pin'));
   }
-  const end = g.layout.reg[28];
   const success = game.outcome === S.SUCCESS;
-  ops.push(roP5MinigameSprite(g.setNo, success ? 2 : 1, success ? Math.min(game.clipFrame, 15) : 0,
-    end.x, end.y, 'lockpick-end'));
-  const pickData = success ? g.sprites.successPick : game.outcome !== undefined
-    ? game.outcome === S.FAIL_B ? g.sprites.failB : g.sprites.failA
-    : g.sprites.pick;
+  const pickData = lockPickPickData(game, g.sprites, success);
   const pickCut = Math.min(game.clipFrame, g.set.spriteDatas[pickData].cutCount - 1);
   ops.push(roP5MinigameSprite(g.setNo, pickData, pickCut, game.pickX, game.pickY, 'lockpick-pick'));
-  if (game.hint) ops.push(roP5MinigameSprite(g.setNo, g.sprites.finger,
-    game.hintFrame % g.set.spriteDatas[g.sprites.finger].cutCount, game.pickX, game.pickY, 'lockpick-finger'));
+  const overlay = lockPickOverlayOp(game);
+  if (overlay) ops.push(overlay);
   if (success) ops.push(roP5MinigameSprite(g.setNo, g.sprites.successEnd, game.clipFrame,
     g.endClipHome.x, g.endClipHome.y, 'lockpick-success'));
-  if (game.state === S.INTRO || game.state === S.OUTRO) ops.push(roP5MinigameDim(width, height, game.alpha / 100, 'lockpick-fade'));
+  ops.push(...lockPickCancelOps(game));
+  // [w4c-live] Native OnDraw updates the fade THEN emits it in the same
+  // draw (state 4: alpha=max(alpha-10,0) @0x16549c, then FillRect;
+  // state 5: alpha=min(alpha+10,100)). The web step+plan split paints
+  // the frame the step advanced into (the next native draw's shown
+  // state, exactly like the pins), so the intro dim shows one more
+  // decrement and the outro one more increment than the stored alpha:
+  // after 2 steps (alpha 80) the captured draw emits 70% (178), not 80%.
+  if (game.state === S.INTRO) {
+    ops.push(roP5MinigameDim(width, height,
+      Math.max(0, game.alpha - ROP5_LOCKPICK_FADE_STEP) / 100, 'lockpick-fade'));
+  } else if (game.state === S.OUTRO) {
+    ops.push(roP5MinigameDim(width, height,
+      Math.min(100, game.alpha + ROP5_LOCKPICK_FADE_STEP) / 100, 'lockpick-fade'));
+  }
   return ops;
 }

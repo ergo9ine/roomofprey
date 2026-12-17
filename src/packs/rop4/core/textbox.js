@@ -17,7 +17,7 @@
  */
 import {
   getByteLenPrintable, getLineCount, getNextLenEvent, getNextWordEvent,
-} from '../render/efont.js';
+} from './efont-metrics.js';
 import { applyRoP4Patch } from './patches/policy.js';
 
 /** TALK_SPEED @0xf2f40 (the 16 bytes behind it are read for speed digits > 3: `ldrb r3,[r1,r3]` @0x84930). */

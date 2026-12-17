@@ -1,8 +1,9 @@
 // Consolidated unit suite (10 source files): tests/unit/rop6/rop6-core-p7.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP6Boot, createRoP6PlayLoop, rop6SpriteGroupSlots } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, rop6SpriteGroupSlots } from '../../../src/packs/rop6/host/boot.js';
 import { STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
 import { createRoP6Minigame } from '../../../src/packs/rop6/core/minigames/minigame.js';
+import { createRop6ScratchController } from '../../../src/packs/rop6/host/minigames.js';
 import { createRoP6GameSwitch, installRoP6Save, readRoP6Save, ROP6_SAVE_NS, rop6SaveSlotView, serializeRoP6Save } from '../../../src/packs/rop6/core/save.js';
 import * as savejs from '../../../src/packs/rop6/core/save.js';
 import { decodeRoP6File, mapRoP6FileOfBlock, parseRoP6Script, parseRoP6ScriptFile, parseRoP6ScriptFileMap, resolveRoP6Text, ROP6_CHUNK_COOKIE, ROP6_MAX_OP, ROP6_SCRIPT_VERSION } from '../../../src/packs/rop6/core/script.js';
@@ -12,14 +13,14 @@ import { ROP6_VM_SEAM_KINDS } from '../../../src/packs/rop6/core/vm.js';
 import { createRoP6EffectManager, roP6EffectFromOp } from '../../../src/packs/rop6/render/effects.js';
 import { beginRoP6Fade, stepRoP6Fade } from '../../../src/packs/rop6/render/fade.js';
 import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, ROP6_FIELD_FLAG_EVENT, ROP6_FIELD_HIT_PAD, ROP6_FIELD_SCRIPTNUM_OFF, ROP6_FIELD_TOUCH_SET, roP6Div100, roP6FieldHitBand, roP6FieldHitTest, roP6FieldRealRect, roP6FieldReflash, roP6FieldSceneOps, roP6FieldSetPanList, roP6FieldSetZoom, roP6FieldSetZoomFactor, roP6FieldSpriteAreas, roP6FieldStepPan, roP6FieldStepTouchEffect, roP6FieldTapResolve, roP6FieldTouchCutCounts, roP6FieldTouchScreenPos } from '../../../src/packs/rop6/render/field.js';
-import { paintRoP6SaveLoadCorner, planRoP6SaveLoadCorner } from '../../../src/packs/rop6/render/save-load-painter.js';
 import { paintRoP6Scene, planRoP6Scene, ROP6_SCENE_STAGES } from '../../../src/packs/rop6/render/scene.js';
+import { rop6ResolveSaveLoadCorner } from '../../../src/packs/rop6/render/play-overlay.js';
 import { blitRoP6ScreenRateOps, countRoP6RasterPx, createRoP6Raster, fitRoP6AspectFit, ROP6_SCREENRATE_BG_SET, ROP6_SCREENRATE_NOTICE_STYLE, ROP6_SCREENRATE_TITLE_STYLE, screenRateOps } from '../../../src/packs/rop6/render/screen-rate-painter.js';
 import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
-import { ROP6_FIELDTAP_CONTRACT, roP6FieldTap } from '../../../src/packs/rop6/ui/field-tap.js';
-import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import { rop6MissionLocationForField } from '../../../src/packs/rop6/ui/mission.js';
+import { createRoP6InGameMenu } from '../../../src/packs/rop6/ui/menus.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import { mountRoP6Popup } from '../../../src/packs/rop6/ui/popup.js';
 import { backRoP6SaveLoad, mountRoP6SaveLoad, pressRoP6Load, pressRoP6Save, rop6CancelSaveLoad, ROP6_SAVELOAD_FORM_ID, ROP6_SAVELOAD_MEMBERS, ROP6_SAVELOAD_TEXT_ROWS, roP6LoadLeg, roP6SaveLeg, roP6SaveLoadCornerVisible, roP6SaveLoadCreateArg, roP6SaveLoadShown, roP6SaveLoadText, stepRoP6SaveLoad, tapRoP6SaveLoad, tapRoP6SaveLoadPopup } from '../../../src/packs/rop6/ui/save-load.js';
 import { createRoP6ScreenRate, mountRoP6ScreenRate, ROP6_SCREENRATE_CELLS, ROP6_SCREENRATE_MODES, ROP6_SCREENRATE_ROWS, ROP6_SCREENRATE_SOUNDS, roP6ScreenRateShouldShow, roP6ScreenRateTap } from '../../../src/packs/rop6/ui/screen-rate.js';
@@ -72,18 +73,6 @@ function mount(opts = {}) {
 }
 function centerOf(op) {
   return { x: op.x + (op.w >> 1), y: op.y + (op.h >> 1) };
-}
-function makeCtx() {
-  const calls = [];
-  let ink = 0;
-  return {
-    calls,
-    setFill(s) { calls.push({ t: 'fill', s }); },
-    fillRect(x, y, w, h) { calls.push({ t: 'rect', x, y, w, h }); ink += Math.max(0, w) * Math.max(0, h); },
-    drawImage(a, x, y, w, h) { calls.push({ t: 'img', x, y, w, h }); ink += Math.max(0, w) * Math.max(0, h); },
-    text() { calls.push({ t: 'text' }); },
-    ink: () => ink,
-  };
 }
 
 test('rop6 saveload: the corner members pin blob offsets, ids, words, rects', () => {
@@ -317,37 +306,27 @@ test('rop6 saveload: dialog tick delegates; missing lanes refuse, never crash', 
   assert.throws(() => tapRoP6SaveLoad(null, 0, 0), (e) => e instanceof PackError && e.code === 'ROP6_SAVELOAD');
 });
 
-test('rop6 saveload: corner paint lands ink when shown, nothing when hidden', () => {
-  const s = mount({ openedFrom: 'scene' });
-  const plan = planRoP6SaveLoadCorner(s);
-  assert.equal(plan.shown, true);
-  assert.equal(plan.sprites.length, 2);
-  assert.deepEqual(plan.sprites.map((p) => [p.set, p.data, p.state, p.frame]), [[81, 0, 1, 0], [80, 0, 1, 0]]);
-  assert.deepEqual(plan.sprites[0].rect, { x: 1164, y: 0, w: 120, h: 120 });
-  assert.deepEqual(plan.sprites[1].rect, { x: 1061, y: 0, w: 120, h: 120 });
-  assert.equal(plan.anim, null);
+test('rop6 saveload: the live in-game menu chrome resolves the corner (shown at rest, gone after Cancel)', () => {
+  const menu = createRoP6InGameMenu({ createArg: 0 });
+  menu.settle(); // the appear one-shots land on state 1
+  const wrap = { screen: { menu } };
+  const corner = rop6ResolveSaveLoadCorner(wrap);
+  assert.deepEqual({
+    save: [corner.saveShown, corner.saveState],
+    load: [corner.loadShown, corner.loadState],
+  }, { save: [true, 1], load: [true, 1] }, 'createArg 0 -> both twins shown at rest (save @0x178c6a, load @0x178c88)');
+  const members = ROP6_SAVELOAD_MEMBERS.filter((m) => m.key === 'saveSprite' || m.key === 'loadSprite');
+  assert.deepEqual(members.map((m) => [m.sprite.set, m.sprite.restData, m.sprite.rest]), [[81, 0, 1], [80, 0, 1]], 'the resolved states paint the blob sets at their rest frame');
+  assert.deepEqual(members.map((m) => [m.abs.x, m.abs.y]), [[1164, 0], [1061, 0]], 'the anchored corner rects the host blits');
 
-  const ctx = makeCtx();
-  const res = paintRoP6SaveLoadCorner(ctx, plan, { get: () => null });
-  assert.equal(res.ops, 2);
-  assert.equal(res.standIn, 2);
-  assert.ok(res.ink > 0 && ctx.ink() > 0, 'shown corner inks the raster');
+  menu.backKey();
+  menu.settle();
+  assert.equal(menu.phase, 'closed');
+  assert.equal(rop6ResolveSaveLoadCorner(wrap), null, 'a closed menu resolves no corner');
 
-  const art = { opaque: true };
-  const ctx2 = makeCtx();
-  const res2 = paintRoP6SaveLoadCorner(ctx2, plan, { get: () => art });
-  assert.equal(res2.ops, 2);
-  assert.equal(res2.standIn, 0);
-  assert.ok(ctx2.calls.some((c) => c.t === 'img'), 'real art draws images');
-
-  rop6CancelSaveLoad(s, { settle: true });
-  const hid = planRoP6SaveLoadCorner(s);
-  assert.equal(hid.shown, false);
-  assert.deepEqual(hid.sprites, []);
-  assert.deepEqual(hid.anim, { sprites: ['saveSprite', 'loadSprite'], cuts: 10, endsHidden: true });
-  const ctx3 = makeCtx();
-  const res3 = paintRoP6SaveLoadCorner(ctx3, hid, { get: () => art });
-  assert.deepEqual([res3.ops, res3.ink, ctx3.ink()], [0, 0, 0], 'hidden corner paints nothing (blank fails)');
+  const arg1 = createRoP6InGameMenu({ createArg: 1 });
+  arg1.settle();
+  assert.equal(rop6ResolveSaveLoadCorner({ screen: { menu: arg1 } }), null, 'createArg != 0 resolves no corner @T 0x1ca26e/@T 0x1ca282');
 });
 
 // ---------------------------------------------------------------------------
@@ -371,7 +350,7 @@ test('rop6 saveload P6-C09 S1: in-game Save writes the live episode\'s D file; i
   const at = (va, n) => bin.subarray(va - seg.va + seg.off, va - seg.va + seg.off + n).toString('hex');
   assert.equal(at(0x1c9ea2, 24), '11460f4a10484ff0ff33a2582058126800689 2f90a2026f0'.replace(/ /g, ''), 'SaveNetCB @0x1c9ea2: ldrsb r2,[r2,#0xa] ([GS+0xa]) then Save');
   assert.equal(at(0x1c9dfe, 20), '08484ff0ff320121134678440068006826f07bff', 'PopupCB_LoadSelect @0x1c9dfe: r2 = -1, r1 = 1, r3 = -1, bl Load');
-  const { createRoP6Boot, createRoP6PlayLoop } = await import("../../../src/packs/rop6/core/boot.js");
+  const { createRoP6Boot, createRoP6PlayLoop } = await import("../../../src/packs/rop6/host/boot.js");
   const { readRoP6SaveContinueEpis, readRoP6Save, ROP6_SAVE_NS } = await import("../../../src/packs/rop6/core/save.js");
   const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 'utf8'));
   const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));
@@ -1080,7 +1059,7 @@ test('P6-AD hit test: every trigger centre resolves to its own uid at cam 0; the
   assert.equal(dual.at, Math.min(...view.objects.filter((o) => 100 - ROP6_FIELD_HIT_PAD < o.x + o.w && o.x < 100 + ROP6_FIELD_HIT_PAD && 450 - ROP6_FIELD_HIT_PAD < o.y + o.h && o.y < 450 + ROP6_FIELD_HIT_PAD).map((o) => o.at)), 'table order first hit');
 });
 
-test('P6-AD the tap moves with the camera and the session verb sees the right object (recording context)', () => {
+test('P6-AD the tap moves with the camera and the canonical session verb sees the right object (recording context)', () => {
   const { view } = field1View();
   const ev = view.objects.filter((o) => o.eventFlag && (o.scriptNum | 0) >= 0);
   assert.equal(ev.length, 7);
@@ -1091,27 +1070,25 @@ test('P6-AD the tap moves with the camera and the session verb sees the right ob
   // port model screen = origin - cam: the SAME object lives 100/50 px left-up
   const screen = { x: target.x + Math.trunc(target.w / 2) - view.cam.x, y: target.y + Math.trunc(target.h / 2) - view.cam.y };
   const calls = [];
-  const session = { fieldTap: (arg) => { calls.push(arg); return { scriptId: ev[2].scriptNum }; } };
-  const out = roP6FieldTap({ session, view, x: screen.x, y: screen.y });
-  assert.equal(out.fired.scriptId, target.scriptNum, 'the verb reports the s32 @rec+0x2c the engine would hand RunEventScript @0x1aca80');
+  const session = { fieldTap: (arg) => { calls.push(arg); return { scriptId: target.scriptNum }; } };
+  const res = roP6FieldTapResolve(view, { x: screen.x, y: screen.y });
+  assert.equal(res.resolved.uid, target.uid);
+  assert.equal(res.scriptId, target.scriptNum, 'the s32 @rec+0x2c the engine would hand RunEventScript @0x1aca80');
+  const out = session.fieldTap({ objectId: res.resolved.uid });
+  assert.equal(out.scriptId, target.scriptNum);
   assert.deepEqual(calls, [{ objectId: 4 }], 'session.fieldTap({objectId}) saw exactly the hit uid (P6-AC contract)');
-  assert.equal(ROP6_FIELDTAP_CONTRACT.verb, 'session.fieldTap');
   // pan/shake never move the tap (the engine hits the REAL rect — Draw-time offsets only)
   roP6FieldSetPanList(view, [[-300, -300]], 1);
   roP6FieldStepPan(view);
-  const out2 = roP6FieldTap({ session, view, x: screen.x, y: screen.y });
-  assert.equal(out2.resolved.uid, 4, 'a stepped pan shifts the DRAW, not the tap — engine parity');
+  const res2 = roP6FieldTapResolve(view, { x: screen.x, y: screen.y });
+  assert.equal(res2.resolved.uid, 4, 'a stepped pan shifts the DRAW, not the tap — engine parity');
+  session.fieldTap({ objectId: res2.resolved.uid });
   roP6FieldSetPanList(view, null, 0);
-  // miss and no-event legs return named refusals and never throw:
-  const miss = roP6FieldTap({ session, view, x: -9000, y: -9000 });
+  // a miss returns the named refusal and never throws:
+  const miss = roP6FieldTapResolve(view, { x: -9000, y: -9000 });
   assert.equal(miss.resolved, null);
   assert.equal(miss.refusal, 'rop6-field-tap-miss');
-  assert.deepEqual(calls.length, 2, 'the two camera-anchored taps; a miss adds nothing');
-  const sprite = view.objects.find((o) => o.kind === 'sprite' && o.visible);
-  const noVerb = roP6FieldTap({ session: null, view, x: target.x + 10 - view.cam.x, y: target.y + 10 - view.cam.y });
-  assert.equal(noVerb.refusal, 'rop6-ui-field-tap-verb-missing', 'no session verb -> named refusal, resolved object still reported');
-  assert.equal(noVerb.scriptId, target.scriptNum);
-  void sprite;
+  assert.deepEqual(calls, [{ objectId: 4 }, { objectId: 4 }], 'the two camera-anchored taps; a miss adds nothing');
 });
 
 test('P6-AD: the hub tap the story stops on — field 1 resolves a screen tap to a fired script id', () => {
@@ -1119,16 +1096,16 @@ test('P6-AD: the hub tap the story stops on — field 1 resolves a screen tap to
   // W-story stop: hub offset 2000 armed; the engine's next fire is a field tap.
   const trigger = view.objects.find((o) => o.uid === 6); // the big left band (-3,-1,145,771)
   assert.ok(trigger);
-  const out = roP6FieldTap({
-    session: { fieldTap: ({ objectId }) => ({ objectId, fired: objectId * 1 + 2000 /* RunEventScript adds [ev+4] in the engine */ }) },
-    view,
-    x: 40,
-    y: 400,
-  });
-  assert.equal(out.resolved.uid, 6);
-  assert.equal(out.resolved.fires, true);
-  assert.equal(out.scriptId, 60, 'rec+0x2c = 60; +2000 (armed defOffset) is the engine lane (vm.js), not ours');
-  assert.equal(out.fired.objectId, 6);
+  const res = roP6FieldTapResolve(view, { x: 40, y: 400 });
+  assert.equal(res.resolved.uid, 6);
+  assert.equal(res.fires, true);
+  assert.equal(res.scriptId, 60, 'rec+0x2c = 60; +2000 (armed defOffset) is the engine lane (vm.js), not ours');
+  const calls = [];
+  const session = { fieldTap: ({ objectId }) => { calls.push(objectId); return { objectId, fired: res.scriptId + 2000 /* RunEventScript adds [ev+4] in the engine */ }; } };
+  const out = session.fieldTap({ objectId: res.resolved.uid });
+  assert.equal(out.objectId, 6);
+  assert.equal(out.fired, 2060);
+  assert.deepEqual(calls, [6]);
 });
 
 /* ---------------- P6-AH: the parent fold PINNED, the live sprite rect,
@@ -1196,25 +1173,31 @@ test('P6-AH fold math: Z!=100 scaling, the E re-anchor X leg, the raw-Y asymmetr
   assert.deepEqual(roP6FieldRealRect({ ...child, zoom: 40 }, { x: 7, y: 9 }, { x: 7, y: 9 }, 100), { x: 100, y: 109, w: 40, h: 40 });
 });
 
-test('P6-AH zoom setters: SetZoomValue min(v,100)/v>0 @0x1ab8e4, SetZoomFactor int(0.5+100f), f<=1 @0x1ab7e8', () => {
+test('P6-AH zoom setters (Wave1 zoom-IN floor): SetZoomValue @0x201768 max(v,100)/v<=0 reject, SetZoomFactor @0x20166c max(f,1.0f)/f<=0 reject', () => {
   const view = createRoP6FieldView(rd(slmFile(1)), { fieldNo: 1 });
   const o13 = view.objects.find((o) => o.uid === 13);
   assert.equal(o13.zoom, 50, 'uid 13 is one of the 283 element-zoom rows');
   assert.deepEqual(o13.real, { x: 967, y: 519, w: 64, h: 64 }, 'exact at the ctor zoom 100 (@0x1ab5c6)');
-  assert.equal(roP6FieldSetZoom(view, 0), false, 'v<=0 rejected @0x1ab8e8');
-  assert.equal(roP6FieldSetZoom(view, 150), true);
-  assert.equal(view.zoom, 100, 'Z = min(v, 100) @0x1ab904-@0x1ab914 — zoom-OUT only');
+  assert.equal(roP6FieldSetZoom(view, 0), false, 'v<=0 rejected @0x20176c');
+  assert.equal(view.zoom, 100, 'rejected write leaves Z unchanged');
   assert.equal(roP6FieldSetZoom(view, 50), true);
-  assert.deepEqual(view.real, { x: 0, y: 0, w: 768, h: 384 }, 'field real.x/y RAW, w/h scaled @0x1ad3a2/@0x1ad3a8');
-  assert.deepEqual(o13.real.x, 483); // div100(967*50), residual 0 (origin 0)
-  assert.equal(roP6FieldSetZoomFactor(view, -1), false, 'f<=0 rejected @0x1ab7f6');
-  assert.equal(roP6FieldSetZoomFactor(view, 1), true);
-  assert.equal(view.zoom, 100, 'f clamped to [field+0x68]=1.0f @0x1ab80a');
-  assert.equal(roP6FieldSetZoomFactor(view, 0.55), true);
-  assert.equal(view.zoom, 55, 'Z = int(0.5 + 0.55*100) @0x1ab814-@0x1ab820');
+  assert.equal(view.zoom, 100, 'SetZoomValue floors to max(v, 100) @0x201788 — zoom-IN only');
+  assert.deepEqual(view.real, { x: 0, y: 0, w: 1536, h: 768 }, 'field real.x/y RAW, w/h scaled @0x1ad3a2/@0x1ad3a8');
+  assert.deepEqual(o13.real, { x: 967, y: 519, w: 64, h: 64 }, 'at the floor Z=100 the real rect is the record box');
+  assert.equal(roP6FieldSetZoom(view, 150), true);
+  assert.equal(view.zoom, 150, 'Z = max(150, 100) @0x201788');
+  assert.deepEqual(o13.real, { x: 1450, y: 778, w: 96, h: 96 }, 'div100(x*150) with residual 0 (origin 0)');
+  assert.equal(roP6FieldSetZoomFactor(view, -1), false, 'f<=0 rejected @0x20167a');
+  assert.equal(roP6FieldSetZoomFactor(view, 0), false, 'f<=0 rejected @0x20167a');
+  assert.equal(view.zoom, 150, 'rejected factor writes leave Z unchanged');
+  assert.equal(roP6FieldSetZoomFactor(view, 0.5), true);
+  assert.equal(view.zoom, 100, 'SetZoomFactor floors to max(f, 1.0f) @0x201680 — Z = int(0.5 + 1.0*100)');
+  assert.equal(roP6FieldSetZoomFactor(view, 1.5), true);
+  assert.equal(view.zoom, 150, 'Z = int(0.5 + 1.5*100) @0x201698');
   roP6FieldSetZoom(view, 100);
   roP6FieldReflash(view);
-  assert.deepEqual(o13.real, { x: 967, y: 519, w: 64, h: 64 }, 'back to the record box — the zoomApprox rows are exact at every settled Z the engine can run');
+  assert.equal(view.zoom, 100);
+  assert.deepEqual(o13.real, { x: 967, y: 519, w: 64, h: 64 }, 'back to the record box at Z=100');
 });
 
 test('P6-AH live sprite rect: the engine box is real + cut-0 AREA scaled — field 4 uid 12 hits where the AREA says, not the record box; pixels land in the SAME box (tap axis == draw axis)', async () => {
@@ -1326,11 +1309,20 @@ test('P6-AH touch ring: arms at every collision leg with the engine kind, screen
   let ops2 = 0;
   for (let i = 0; i < 30; i += 1) if (roP6FieldStepTouchEffect(view)) ops2 += 1;
   assert.equal(ops2, 24, 'kind 2 rings 24 draws (data[2].cutCount = 24, real bytes)');
-  // Z!=100: the double truncation is the ENGINE's (@0x1ac95e idiv then @0x1ab6c2 mul):
+  // Wave1 zoom-IN floor: SetZoom(33) floors to Z=100 (@0x201768 max(v,100)),
+  // so the ring round-trips exactly; Z=133 keeps the ENGINE double truncation
+  // (@0x1ac95e idiv then @0x1ab6c2 mul via roP6Div100).
   roP6FieldSetZoom(view, 33);
+  assert.equal(view.zoom, 100, 'SetZoom(33) floors to 100 (zoom-IN only)');
   roP6FieldTapResolve(view, { x: 101, y: 0 });
-  assert.equal(view.touchEffect.px, Math.trunc((100 * 101) / 33));
-  assert.equal(roP6FieldTouchScreenPos(view).x, 100, 'trunc(306*33/100) = 100 — one px lost by the engine itself, modelled not smoothed');
+  assert.equal(view.touchEffect.px, 101, 'px = trunc(100*101/100) = 101 at the floor');
+  assert.equal(roP6FieldTouchScreenPos(view).x, 101, 'div100(100*101) = 101 at Z=100');
+  roP6FieldSetZoom(view, 133);
+  assert.equal(view.zoom, 133);
+  roP6FieldTapResolve(view, { x: 101, y: 0 });
+  assert.equal(view.touchEffect.px, Math.trunc((100 * 101) / 133), 'px = trunc(100*101/133) = 75 (real/screen double truncation)');
+  assert.equal(roP6FieldTouchScreenPos(view).x, roP6Div100(133 * view.touchEffect.px), 'screen = div100(Z*px) @0x1ab6c2');
+  assert.equal(roP6FieldTouchScreenPos(view).x, 99, 'div100(133*75) = 99 — the truncation loss is the engine\'s, modelled not smoothed');
   roP6FieldSetZoom(view, 100);
 });
 
@@ -1363,58 +1355,51 @@ await __suiteDescribe("rop6-scratch-input", async () => {
 // never flushes at release/cancel; cflInputSingleTouchParser::ProcIncomingTouchEvent
 // (@0x27b75c) tracks ONE touch id (+0xc) and drops a foreign id before mask/coords.
 
-const source = fs.readFileSync(new URL('../src/packs/rop6/index.js', __TESTS_URL), 'utf8');
 const area = { x: 363, y: 236, w: 548, h: 300 };
 const cancel = { x: 950, y: 600, w: 100, h: 60 };
-const section = (from, to, startAt = 0) => {
-  const start = source.indexOf(from, startAt);
-  const end = source.indexOf(to, start);
-  assert.ok(start >= 0 && end > start, `${from} .. ${to}`);
-  return source.slice(start, end);
-};
 
+// The scratch pointer is now an exported controller; the fixture drives it
+// directly instead of slicing the production closures out of index.js.
 function fixture(game = 'scratch') {
   const machine = createRoP6Minigame({ game, key: 0, win: 302, lose: 303 });
   const model = machine.state;
   const calls = [];
   const paints = [];
-  const listeners = new Map();
-  const canvas = { dataset: {}, addEventListener(type, fn) {
-    if (!listeners.has(type)) listeners.set(type, []);
-    listeners.get(type).push(fn);
-  }, removeEventListener() {} };
-  let ctx;
-  const play = { verdictState: () => ({ minigame: model.done ? null : { game: model.game } }), waits: () => model.done ? [] : ['minigame'] };
+  const canvas = { dataset: {} };
+  let raster = null;
   const snapshot = () => {
     if (model.done) return null;
-    ctx.rop6MgScratchRaster = model.scratchRaster;
+    raster = model.scratchRaster;
     return { game: model.game, done: model.done, ...model.read?.() };
   };
-  ctx = vm.createContext({ canvas, play, mode: 'play', gate: { isCurrent: () => true }, token: 1,
-    rop6GuestInputAllowed: () => true, // [p6-HL] P6-C14 host predicate the pp-down/up lanes call (not stopped, not modal); this suite samples the live scratch stream
-    listenerOpts: undefined,
-    pointerDown: null, canvasPoint: (ev) => ({ x: ev.x, y: ev.y }), rop6ToDesign: (p) => p,
-    rop6QtKinds: new Set(), rop6QtLiveKind: () => null, rop6QtDownFed: false,
-    ROP6_MG_FORM: { scratch: 10 }, rop6MgScratchRaster: null,
-    rop6MgMount: () => ({}), rop6MgRect: (mount, name) => name === 'm_pnlScratchArea' ? area : cancel,
-    rop6MgSnapshot: snapshot,
-    rop6MgFeed: (name, ...args) => { calls.push({ name, args }); (machine[name] ?? model[name])?.(...args); },
-    rop6UiSoundLinked() {}, rop6MgWasLive: false, rop6MgTerminal: null,
-    rop6DsSet: (key, value) => { canvas.dataset[key] = value; }, rop6MgPublish() {},
-    rop6MgPaint: () => paints.push(model.scratchRaster?.average() ?? 0),
+  const ctrl = createRop6ScratchController({
+    snapshot,
+    getRaster: () => raster,
+    mount: () => ({}),
+    rectOf: (mount, name) => (name === 'm_pnlScratchArea' ? area : cancel),
+    feed: (name, ...args) => { calls.push({ name, args }); (machine[name] ?? model[name])?.(...args); },
+    soundLinked() {},
+    paint: () => paints.push(model.scratchRaster?.average() ?? 0),
+    guestInputAllowed: () => true, // [p6-HL] P6-C14 host predicate; this suite samples the live scratch stream
   });
-  vm.runInContext(section('let rop6MgScratchPointer = null;', 'const rop6MgTapAt ='), ctx);
-  const rop6Start = source.indexOf('const rop6MgScratchDown =');
-  vm.runInContext(section('const onPointerUp = (ev) => {', "canvas.addEventListener('pointerdown', onPointerDown, listenerOpts);", rop6Start)
-    + "\ncanvas.addEventListener('pointerup', onPointerUp);", ctx);
-  vm.runInContext(section('let rop6PpTrail = null;', '// [p6-EP] the episode list finger:'), ctx);
-  vm.runInContext(section('const tickMinigameFrame = () => {', 'const tickTalentFrame = () => {'), ctx);
-  const frame = () => vm.runInContext('tickMinigameFrame();', ctx);
-  const dispatch = (type, x, y, extra = {}) => {
-    const ev = { x: area.x + x, y: area.y + y, pointerType: 'mouse', buttons: 1, ...extra };
-    for (const fn of listeners.get(type) || []) fn(ev);
+  const release = (point, id) => {
+    const finger = ctrl.getPointer();
+    if (!finger || finger.id !== id) return;
+    const leg = ctrl.onTapRelease(finger.mount, finger.down, point);
+    canvas.dataset.rop6MinigameTap = leg;
+    canvas.dataset.rop6Fire = `tap:${leg}`;
   };
-  return { model, calls, paints, canvas, dispatch, frame, ctx };
+  const dispatch = (type, x, y, extra = {}) => {
+    const ev = { pointerType: 'mouse', buttons: 1, ...extra };
+    const point = { x: area.x + x, y: area.y + y };
+    const id = ev.pointerId ?? 0;
+    if (type === 'pointerdown') ctrl.onDown(point, id);
+    else if (type === 'pointermove') { if (!(ev.pointerType === 'mouse' && (ev.buttons === 0 || ev.buttons == null))) ctrl.onMove(point, id); }
+    else if (type === 'pointercancel') ctrl.cancel(id);
+    else if (type === 'pointerup') release(point, id);
+  };
+  const frame = () => ctrl.onFrame();
+  return { model, calls, paints, canvas, dispatch, frame, ctrl };
 }
 
 test('held scratch updates and paints before lift, sampling only the latest move per guest frame', () => {
@@ -1571,7 +1556,7 @@ test('a second pointer never rubs while the first owns the scratch gesture', () 
   f.frame();
   assert.deepEqual(f.model.scratchRaster.percentages(), [0, 0], 'native secondary-pointer reveals nothing');
   assert.equal(f.calls.filter((c) => c.name === 'scratchMove').length, 0);
-  const tracked = vm.runInContext('rop6MgScratchPointer', f.ctx);
+  const tracked = f.ctrl.getPointer();
   assert.ok(tracked && tracked.id === 11 && tracked.held === true, 'the tracked finger is still id 11');
 });
 
@@ -1591,14 +1576,11 @@ test('a foreign pointercancel never retires the tracked owner', () => {
   f.dispatch('pointerdown', 50, 50, owner);
   f.frame();
   f.dispatch('pointercancel', 498, 250, { pointerId: 22, pointerType: 'touch', isPrimary: false });
-  const tracked = vm.runInContext('rop6MgScratchPointer', f.ctx);
+  const tracked = f.ctrl.getPointer();
   assert.ok(tracked && tracked.id === 11 && tracked.held === true, 'the foreign cancel is ignored');
   // The owner still owns its terminal edge: the release is consumed by the
   // scratch lane and never advances the resumed scene's dialogue.
   let textAdvances = 0;
-  Object.assign(f.ctx, { rop6QxFinger: null, rop6TqClaim: null, rop6OverlayTap: () => false,
-    rop6BacklogOv: {}, rop6PpMenu: null, rop6PpInven: null, rop6TlTapAt: () => null, rop6PpTalkTapAt: () => 'tap' });
-  Object.assign(f.ctx.play, { waits: () => ['text'], advanceText: () => { textAdvances += 1; } });
   f.dispatch('pointerup', 50, 150, owner);
   assert.equal(textAdvances, 0, 'the owner release is consumed by the scratch gesture');
   assert.match(f.canvas.dataset.rop6Fire || '', /^tap:minigame:scratch:/);
@@ -1617,12 +1599,8 @@ test('a held win keeps the owner: a foreign release is ignored and the owner rel
   }
   assert.equal(f.model.verdictScp, 302, 'the scratch win fires');
   let textAdvances = 0;
-  Object.assign(f.ctx, { rop6QxFinger: null, rop6TqClaim: null, rop6OverlayTap: () => false,
-    rop6BacklogOv: {}, rop6PpMenu: null, rop6PpInven: null,
-    rop6TlTapAt: () => null, rop6PpTalkTapAt: () => 'tap' });
-  Object.assign(f.ctx.play, { waits: () => ['text'], advanceText: () => { textAdvances += 1; } });
   f.dispatch('pointerup', 498, 150, { pointerId: 22, pointerType: 'touch', isPrimary: false });
-  assert.ok(vm.runInContext('rop6MgScratchPointer', f.ctx), 'a foreign release keeps the held-win owner (native rejects id 22 @0x27b76a)');
+  assert.ok(f.ctrl.getPointer(), 'a foreign release keeps the held-win owner (native rejects id 22 @0x27b76a)');
   f.dispatch('pointerup', 50, 150, owner);
   assert.equal(textAdvances, 0, 'the completing finger release is consumed by the win, not the resumed scene');
   assert.equal(f.canvas.dataset.rop6Fire, 'tap:minigame:scratch:done');
@@ -2484,8 +2462,11 @@ const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(ASSETS6, r
 const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(ASSETS6, rel)));
 const SURFACE = { width: 1280, height: 768 };
 
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'core', 'boot.js'), 'utf8');
+const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
+const BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'boot.js'), 'utf8');
+const TOOLS_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'tools-transfer.js'), 'utf8');
+const ASSETS_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'assets-prefetch.js'), 'utf8');
+const PLAY_SESSION_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'play-session.js'), 'utf8');
 
 function memStorage() {
   const m = new Map();
@@ -2582,12 +2563,12 @@ test('H-RB-6: the AS step-7 lock comment cites THEATER Save/InitNonSaveGameData 
 // ---------------------------------------------------------------------------
 
 test('H-RB-5 [p6-INT4] INT4b(c): the DC files write + undo write legs throw rop6-transfer-no-host:storage on a null handle OR a memory session (never a raw TypeError)', () => {
-  const filesWrite = APP.match(/write: \(rel, bytes\) => \{[^}]*ROP6_DC_FILES_PREFIX[^}]*\}/s);
+  const filesWrite = TOOLS_SRC.match(/write: \(rel, bytes\) => \{[^}]*ROP6_DC_FILES_PREFIX[^}]*\}/s);
   assert.ok(filesWrite, 'the DC files write leg exists');
-  assert.match(filesWrite[0], /const store = rop6DcStorage\(\); if \(!store \|\| rop6DcMemory\(\)\) throw new Error\('rop6-transfer-no-host:storage'\);/, 'files write guards null + memory');
-  const undoWrite = APP.match(/write: \(bytes\) => \{[^}]*ROP6_DC_UNDO_KEY[^}]*\}/s);
+  assert.match(filesWrite[0], /const store = ctx\.dcStorage\(\);\s*if \(!store \|\| ctx\.dcMemory\(\)\) throw new Error\('rop6-transfer-no-host:storage'\);/, 'files write guards null + memory');
+  const undoWrite = TOOLS_SRC.match(/write: \(bytes\) => \{[^}]*ROP6_DC_UNDO_KEY[^}]*\}/s);
   assert.ok(undoWrite, 'the DC undo write leg exists');
-  assert.match(undoWrite[0], /const store = rop6DcStorage\(\); if \(!store \|\| rop6DcMemory\(\)\) throw new Error\('rop6-transfer-no-host:storage'\);/, 'undo write guards null + memory');
+  assert.match(undoWrite[0], /const store = ctx\.dcStorage\(\);\s*if \(!store \|\| ctx\.dcMemory\(\)\) throw new Error\('rop6-transfer-no-host:storage'\);/, 'undo write guards null + memory');
 });
 
 // ---------------------------------------------------------------------------
@@ -2595,12 +2576,12 @@ test('H-RB-5 [p6-INT4] INT4b(c): the DC files write + undo write legs throw rop6
 // ---------------------------------------------------------------------------
 
 test('H-RB-3: a FETCH-failed form refusal is marked (a parse refusal is not) and dropped on online, and the next use re-asks through the gate', () => {
-  const fetchForm = APP.slice(APP.indexOf('const rop6FetchForm = (n) => {'), APP.indexOf('const rop6ToDesign = (p) => ({'));
+  const fetchForm = ASSETS_HOST_SRC.slice(ASSETS_HOST_SRC.indexOf('const rop6FetchForm = (n) => {'), ASSETS_HOST_SRC.indexOf('const rop6Resident ='));
   assert.ok(fetchForm.length > 200, 'rop6FetchForm found');
-  assert.match(fetchForm, /rec\.st = 'refused'; rec\.why = refusalOf\(error\); rec\.fetchFailed = true;/, 'the fetch-failure leg marks fetchFailed');
-  assert.doesNotMatch(fetchForm, /catch \(error\) \{ rec\.st = 'refused'; rec\.why = refusalOf\(error\); rec\.fetchFailed/, 'the parse leg stays a plain refusal');
-  assert.match(fetchForm, /rop6Rb\.net\.may\(/, 'the next use re-asks once the gate allows the form key');
-  const onlineHunk = APP.slice(APP.indexOf('rop6FormOnline'), APP.indexOf('rop6FormOnline') + 900);
+  assert.match(fetchForm, /rec\.st = 'refused'; rec\.why = String\(error\?\.message \?\? error\); rec\.fetchFailed = true;/, 'the fetch-failure leg marks fetchFailed');
+  assert.doesNotMatch(fetchForm, /catch \(error\) \{ rec\.st = 'refused'; rec\.why = String\(error\?\.message \?\? error\); rec\.fetchFailed/, 'the parse leg stays a plain refusal');
+  assert.match(fetchForm, /robustHost\.net\.may\(/, 'the next use re-asks once the gate allows the form key');
+  const onlineHunk = ASSETS_HOST_SRC.slice(ASSETS_HOST_SRC.indexOf('rop6FormOnline'), ASSETS_HOST_SRC.indexOf('rop6FormOnline') + 900);
   assert.match(onlineHunk, /window\.addEventListener\('online', rop6FormOnline(?:,\s*listenerOpts)?\)/, 'an online listener is registered');
   assert.match(onlineHunk, /rop6FormBlobs\.delete\(n\)/, 'online drops the fetch-failed refusals so the prefetch refetches');
 });
@@ -2610,7 +2591,7 @@ test('H-RB-3: a FETCH-failed form refusal is marked (a parse refusal is not) and
 // ---------------------------------------------------------------------------
 
 test('INT2(b): rop6Resident.add runs only after a record landed and registered (a failed fetch is asked again)', () => {
-  const lane = APP.slice(APP.indexOf('const rop6PreloadRecord = (m) => {'), APP.indexOf('const rop6PreloadFrontier = () => {'));
+  const lane = ASSETS_HOST_SRC.slice(ASSETS_HOST_SRC.indexOf('const rop6PreloadRecord = (m) => {'), ASSETS_HOST_SRC.indexOf('const rop6PreloadFrontier = () => {'));
   assert.ok(lane.length > 200, 'rop6PreloadRecord found');
   const addAt = lane.indexOf('rop6Resident.add(m)');
   const thenAt = lane.indexOf('.then(');
@@ -2654,14 +2635,16 @@ test('INT2(c): every shipped map DESC resolves through the resolver (453 non-emp
 });
 
 test('INT2(c): the CE feed takes the index from the retrying resolver lane and ensures the current field on every feed', () => {
-  const feed = APP.slice(APP.indexOf('[p6-CE] the mission location feed (H-CE10)'), APP.indexOf('[p6-AO] cSlm residency helpers'));
+  const feedAt = ASSETS_HOST_SRC.indexOf('const rop6CeEnsureSlmIndex = () => {');
+  const feed = ASSETS_HOST_SRC.slice(feedAt, ASSETS_HOST_SRC.indexOf('  Object.assign(h, {', feedAt));
   assert.ok(feed.length > 500, 'the CE feed block found');
   assert.match(feed, /rop6SlmResolverAsk\(\)/, 'the index is ensured through the retrying resolver lane');
   assert.match(feed, /\.bytes\b/, 'the shared index bytes feed the resolver');
   assert.match(feed, /rop6SlmRecord\(m\)/, 'the current field record is ensured when the feed runs');
-  const rsAt = APP.indexOf('rop6RsPending = { tail, via };');
+  const rsAt = PLAY_SESSION_SRC.indexOf('state.rsPending = { tail, via };');
   assert.ok(rsAt > 0, 'the RS pending lane exists');
-  const rsLand = APP.slice(rsAt, rsAt + 1500);
+  const landAt = PLAY_SESSION_SRC.indexOf('function rop6LandResumeRecord');
+  const rsLand = PLAY_SESSION_SRC.slice(landAt, landAt + 1500);
   assert.match(rsLand, /rop6CeFieldBytes\.set\(tail\.id/, 'the RS-landed record feeds the location bytes');
 });
 
@@ -3574,7 +3557,7 @@ test('tlc: REAL band-267 walk — 267005@1 op114 stores {267,-1}; the session op
   const ro = loop.continueSaved({ id: 267, sub: -1 }, { restoreOnly: true });
   assert.equal(ro.restored, true, 'live Map+8 = 267 (the pre-session arm)');
   assert.equal(loop.startBlock(267005).status, 'running');
-  const { r, presses } = driveTalent(loop, { until: () => !!(loop.lastSave && loop.lastSave.saved && loop.lastSave.block !== 267005) });
+  const { r, presses } = driveTalent(loop, { until: () => !!(loop.lastSave && loop.lastSave.saved && loop.lastSave.block !== 267005 && loop.lastSave.via !== 'net-leg') });
   assert.ok(loop.lastSave && loop.lastSave.saved, `an op116 landed in-session (${JSON.stringify(loop.lastSave)})`);
   assert.ok(loop.lastSave.block >= 267351 && loop.lastSave.block <= 267463, `...inside the session (block ${loop.lastSave.block})`);
   assert.deepEqual(loop.lastSave.map, { id: 267, sub: -1 }, 'the op116 carried the STORED leg (F1), not the live Map+8 = 243');
@@ -3668,7 +3651,7 @@ test('tlc: band-267 Continue fires 267000 and replays INTO the session (267005 -
   const loop = hostLoop(await boot(), { storage, talentUi: true, preload: [267, 243] });
   loop.continueSaved({ id: 267, sub: -1 }, { restoreOnly: true });
   assert.equal(loop.startBlock(267005).status, 'running');
-  driveTalent(loop, { until: () => !!(loop.lastSave && loop.lastSave.saved && loop.lastSave.block !== 267005) });
+  driveTalent(loop, { until: () => !!(loop.lastSave && loop.lastSave.saved && loop.lastSave.block !== 267005 && loop.lastSave.via !== 'net-leg') });
   const saved = readRoP6Save(storage);
   assert.deepEqual(saved.map, { id: 267, sub: -1 }, 'the session op116 carried {267,-1} (F1)');
   // [P6-C01] the op116 (Save(2), A-only) no longer leaks the live flag

@@ -43,12 +43,14 @@ import {
   switch2bit,
 } from './helpers.mjs';
 import {
+  advanceDialogueEnterOnce,
   armItemUse,
   awaitTerminalGameoverKindUi,
   chooseExactOption,
   clickPopupControl,
   combinePair,
   confirmTransferByRow,
+  dialogueIdentityOf,
   disassembleByName,
   driveEdgeToMap,
   driveToGameoverBoundary,
@@ -186,6 +188,33 @@ export function noteEnding7Sighting(seen, text) {
  */
 export function isEnding7ChoiceBody(select, body) {
   return select?.bodyTextId === body;
+}
+
+/**
+ * Pure chained-select classification (testable): judge one observed
+ * snapshot against the NEXT expected blocking choice after an answered
+ * select. `'stale-answered'` means the answered select is still the
+ * pending one (confirm still settling — never judge it as the next
+ * choice); `'prematurely-confirmed'` means the exact next labels/body
+ * arrived already committed (`confirmed === true` or non-null
+ * `confirmedIndex`, including 0), which the drain must fail closed on
+ * before answering; `'next'` means the exact next labels (with declared
+ * served corrections applied) and body arrived unconfirmed; `'wrong'`
+ * means some other choice arrived, which the drain must refuse loudly
+ * instead of answering the wrong branch; `'not-select'` for any
+ * non-select wait.
+ */
+export function classifyChainedSelect(snap, { answeredId, nextLabels, nextBody } = {}) {
+  if (!snap || snap.wait !== 'select') return 'not-select';
+  if (snap.select?.id === answeredId) return 'stale-answered';
+  const labels = (snap.select?.options ?? []).map((o) => o.labelText);
+  const servedNext = servedChoiceLabels(snap.mapId, nextLabels ?? []);
+  if (JSON.stringify(labels) === JSON.stringify(servedNext) && isEnding7ChoiceBody(snap.select, nextBody)) {
+    const committed = snap.select?.confirmed === true
+      || (snap.select?.confirmedIndex !== null && snap.select?.confirmedIndex !== undefined);
+    return committed ? 'prematurely-confirmed' : 'next';
+  }
+  return 'wrong';
 }
 
 /**
@@ -604,6 +633,18 @@ async function chooseExactOptionToSelect(ctx, label, { expectLabels, pickText, n
     assert.equal(selectedOnly.select?.id, choiceId, `${label}: same pending id after select`);
     assert.equal(selectedOnly.select?.confirmed ?? false, false, `${label}: no quest commit on select`);
   }
+  // Re-bind the target immediately before confirming (same guard as the
+  // shared chooseExactOption): this layer must still own THIS pending
+  // select, and the picked row must still be its enabled selected row.
+  const preConfirm = await readNativeChoice();
+  assert.ok(preConfirm, `${label}: native choice layer still open before confirm`);
+  assert.equal(preConfirm.choiceId, choiceId, `${label}: native layer still owns the pending select before confirm`);
+  const preRow = preConfirm.rows[pickIndex];
+  assert.ok(
+    preRow && preRow.index === String(pickIndex) && preRow.disabled === false && preRow.aria.includes(servedPick),
+    `${label}: picked row ${pickIndex} is the enabled ${servedPick} row before confirm`,
+  );
+  assert.equal(await selectedIndex(), pickIndex, `${label}: picked row still selected before confirm`);
   const tChoice = Date.now();
   await page.click(`#native-choice-layer >> button[data-choice-action="row"][data-index="${pickIndex}"]`);
   ctx.record({ choiceClick: label, picked: servedPick, t: tChoice, options: [...servedExpect], via: 'native-choice-layer' });
@@ -621,11 +662,15 @@ async function chooseExactOptionToSelect(ctx, label, { expectLabels, pickText, n
 
 /**
  * Drain real dialogue/popup waits to the next blocking choice with the
- * exact expected labels/body. One native Enter per stable dialogue
- * identity, one real popup control per stable popup identity; transient
- * non-blocking waits are only observed with stall detection. Never
- * acknowledges past a gameover/minigame/credits boundary, never settles
- * to idle, never accepts a wrong select.
+ * exact expected labels/body. Dialogue advances by exactly one released
+ * Enter per dialogue identity, synchronized on that Enter's observable
+ * reveal/advance effect (`advanceDialogueEnterOnce`) before any next
+ * Enter — so the Enter that lands on the next choice is the last input
+ * sent and cannot cross it (QA-08). One real popup control per stable
+ * popup identity; transient non-blocking waits are only observed with
+ * stall detection. Never acknowledges past a
+ * gameover/minigame/credits boundary, never settles to idle, never
+ * accepts a wrong select.
  */
 async function drainToChainedSelect(ctx, label, { answeredId, nextLabels, nextBody, timeoutMs = 300000 } = {}) {
   const { page } = ctx;
@@ -643,14 +688,18 @@ async function drainToChainedSelect(ctx, label, { answeredId, nextLabels, nextBo
       throw new Error(`${label}: halt boundary: ${detail.message ?? 'blocked'}`);
     }
     if (snap.wait === 'select') {
-      if (snap.select?.id === answeredId) continue; // confirm still settling; never judge the stale select
+      const verdict = classifyChainedSelect(snap, { answeredId, nextLabels, nextBody });
+      if (verdict === 'stale-answered') continue; // confirm still settling; never judge the stale select
+      if (verdict === 'next') return snap;
       const labels = (snap.select?.options ?? []).map((o) => o.labelText);
-      // Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS
-      // in src/game/vm.js): the shipped nextLabels map to their declared
-      // served strings; every other label must match verbatim.
       const servedNext = servedChoiceLabels(snap.mapId, nextLabels);
-      if (JSON.stringify(labels) === JSON.stringify(servedNext) && isEnding7ChoiceBody(snap.select, nextBody)) {
-        return snap;
+      if (verdict === 'prematurely-confirmed') {
+        throw new Error(
+          `${label}: BLOCKED at prematurely confirmed chained choice: ${labels.join('/')} `
+          + `body=${snap.select?.bodyTextId ?? 'missing'} confirmed=${snap.select?.confirmed === true} `
+          + `confirmedIndex=${JSON.stringify(snap.select?.confirmedIndex ?? null)} `
+          + `questId=${JSON.stringify(snap.select?.questId ?? null)} (want unconfirmed ${servedNext.join('/')} body=${nextBody})`,
+        );
       }
       throw new Error(`${label}: BLOCKED at wrong choice: ${labels.join('/')} body=${snap.select?.bodyTextId ?? 'missing'} (want ${servedNext.join('/')} body=${nextBody})`);
     }
@@ -661,15 +710,25 @@ async function drainToChainedSelect(ctx, label, { answeredId, nextLabels, nextBo
       throw new Error(`${label}: reached room idle on map ${snap.mapId} instead of the chained choice`);
     }
     if (snap.wait === 'dialogue') {
-      const identity = `${snap.mapId}:${snap.funcId}:${snap.dialogue?.profileId ?? ''}:${snap.dialogue?.textId ?? ''}`;
+      const identity = dialogueIdentityOf(snap);
+      assert.ok(identity, `${label}: dialogue identity required`);
       const live = await needSnapshot(page, `${label}:dialogue-barrier`);
-      const liveIdentity = `${live.mapId}:${live.funcId}:${live.dialogue?.profileId ?? ''}:${live.dialogue?.textId ?? ''}`;
-      if (live.wait === 'select' || live.wait !== 'dialogue' || liveIdentity !== identity) continue;
+      if (live.wait === 'select' || dialogueIdentityOf(live) !== identity) continue;
       const fresh = await needSnapshot(page, `${label}:dialogue-commit`);
-      const freshIdentity = `${fresh.mapId}:${fresh.funcId}:${fresh.dialogue?.profileId ?? ''}:${fresh.dialogue?.textId ?? ''}`;
-      if (fresh.wait === 'select' || fresh.wait !== 'dialogue' || freshIdentity !== identity) continue;
-      await page.keyboard.press('Enter');
-      ctx.record({ chainedDrain: label, advance: 'dialogue-enter', identity });
+      if (fresh.wait === 'select' || dialogueIdentityOf(fresh) !== identity) continue;
+      // Exactly ONE Enter, key released, then deterministic sync on its
+      // real effect (reveal completion via the visible dialogue text, or
+      // advance to the next wait/identity). Never send a second Enter
+      // from a stale read of this identity: a queued/repeated Enter is
+      // what crossed the next choice (map102, QA-08) and confirmed its
+      // first row before the driver could pick the verified target.
+      // The settled snapshot is re-classified by the loop head above, so
+      // landing on the next select returns without any further Enter.
+      const settled = await advanceDialogueEnterOnce(page, label, identity);
+      ctx.record({
+        chainedDrain: label, advance: 'dialogue-enter', identity,
+        settledWait: settled.wait ?? null, settledIdentity: dialogueIdentityOf(settled),
+      });
       continue;
     }
     if (snap.wait === 'popup') {

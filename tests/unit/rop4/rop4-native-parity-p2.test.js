@@ -18,7 +18,8 @@ import { createRoP4CameraFx, setParamValue4, setSwitchKeyword4, setSwitchSelect4
 import * as TB from '../../../src/packs/rop4/core/textbox.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { createRoP4CreditsState, paintRoP4CreditsFrame565, rop4CreditsBandRects, rop4CreditsLayout, rop4CreditsNativeLineCount, rop4CreditsRollFromText, rop4CreditsThreshold, stepRoP4Credits } from '../../../src/packs/rop4/render/credits.js';
-import { drawSDKString, EFONT_COLOR_CHARS, EFONT_COLOR_TYPES, EFONT_ENG_WIDTHS, EFONT_OUT_COLOR_TYPES, getByteLenPrintable, getLineCount, getNextLenEvent, getNextWordEvent, getWidth } from '../../../src/packs/rop4/render/efont.js';
+import { drawSDKString } from '../../../src/packs/rop4/render/efont.js';
+import { EFONT_COLOR_CHARS, EFONT_COLOR_TYPES, EFONT_ENG_WIDTHS, EFONT_OUT_COLOR_TYPES, getByteLenPrintable, getLineCount, getNextLenEvent, getNextWordEvent, getWidth } from '../../../src/packs/rop4/core/efont-metrics.js';
 import { resolveRoP4GameOverFrame, ROP4_GAMEOVER_PUMPS, rop4GameOverMaxFrames, startRoP4GameOverRoll, stepRoP4GameOverRoll } from '../../../src/packs/rop4/render/gameover.js';
 import { createCp949Encoder, createMxFont, paintOps565 } from '../../../src/packs/rop4/render/mxtext.js';
 import { createOpPainter } from '../../../src/packs/rop4/render/op-painter.js';
@@ -972,10 +973,10 @@ test('QuickSave mode 0 is refused under the save lock, every other mode ignores 
   assert.deepEqual([writes, q.snapshot().wrote, n], [0, false, 38]);
   // rop4QuickSaveBegin (QuickSave::Init) checks gd+0x187b via rop4QuickSaveRefused and gates ROP4_COUNTER_SAVE under rop4PatchPolicy (ROP4-B32)
   assert.equal(rop4QuickSaveShouldBumpCounter(0, 1, STRICT_ORIGINAL_ROP4_POLICY), true);
-  const APP = fs.readFileSync(new URL('src/packs/rop4/index.js', ROOT), 'utf8');
-  const begin = APP.slice(APP.indexOf('async function rop4QuickSaveBegin('), APP.indexOf('async function rop4QuickSaveMount('));
+  const bridge = fs.readFileSync(new URL('src/packs/rop4/host/storage-bridge.js', ROOT), 'utf8');
+  const begin = bridge.slice(bridge.indexOf('host.quickSaveBegin = async ('), bridge.indexOf('host.quickSaveMount = async ('));
   assert.match(begin, /rop4QuickSaveRefused\(mode,\s*lockByte\)/);
-  assert.match(begin, /rop4QuickSaveShouldBumpCounter\(mode,\s*lockByte,\s*rop4PatchPolicy\)/);
+  assert.match(begin, /rop4QuickSaveShouldBumpCounter\(mode,\s*lockByte,\s*host\.rop4PatchPolicy\)/);
   assert.ok(begin.indexOf('bumpCounter4(ROP4_COUNTER_SAVE)') > -1 && begin.indexOf('bumpCounter4(ROP4_COUNTER_SAVE)') < begin.indexOf('createRoP4QuickSave('));
   assert.match(begin, /createRoP4QuickSave\(\{ mode, optAnim, noSave, slot, maxFrames: frames, perform \}\)/);
 });

@@ -3,7 +3,6 @@ import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { fnSource, listenerSource } from '../../helpers/host-input-source.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import { back, inputBrowser, repeatKey, startGame } from '../../helpers/rop1-s22-browser.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
@@ -71,35 +70,18 @@ function __restoreGlobals(snap) {
 //   Enter activate Retry across Packs 1-6.
 
 
-const APP_EXTRACTED_FNS = [
-  'frameErrorResaveDecision',
-  'isFrameErrorVisible',
-  'frameErrorOwnsGameplay',
-  'syncFrameErrorOwnership',
-  'showFrameError',
-  'hideFrameError',
-  'openSecondary',
-  'closeSecondary',
-  'secondarySignature',
-  'syncSecondaryLayer',
-  'syncNativeMenuLayer',
-  'closeNativeMenuSilent',
-  'keyActionFor',
-  'isEditableKeyTarget',
-  'isAcquisitionConfirmEvent',
-  'ackFocusedItemNoticeEnter',
-  'ackFocusedCombineInstructionEnter',
-  'combineInstructionHashKeyRoute',
-  'itemNoticeKeyDecision',
-].map((name) => fnSource(name)).join('\n');
+// The recovery harness installs the genuine modular Pack-1 host stack on a
+// context built from the page's real DOM, instead of extracting former app.js
+// functions into the served module.
 
-const KEYDOWN_LISTENER_SOURCE = listenerSource('keydown', 'hasTypedTerminalPending()');
 
 function buildHarnessModule() {
   return `
 import { createNativeMenu, mountNativeMenuLayer } from '/src/ui/native-menu.js';
 import * as secondaryModel from '/src/ui/native-secondary-menu.js';
 import { frameErrorText } from '/src/ui/frame-shell.js';
+import { createRop1HostContextBase } from '/src/packs/rop1/host/state.js';
+import { disposeRop1HostStack, installRop1HostStack } from '/src/packs/rop1/host/stack.js';
 import { isNativeActivatableTarget } from '/src/ui/native-title-menu.js';
 
 const {
@@ -137,29 +119,6 @@ globalThis.createRecoveryHost = function createRecoveryHost(packId) {
   secondaryLayer.inert = false;
   while (secondaryLayer.firstChild) secondaryLayer.removeChild(secondaryLayer.firstChild);
 
-  const GAME_PACK = { id: packId };
-  let screen = 'game';
-  let request = 1;
-  let halt = null;
-  let paused = false;
-  let mg = null;
-  let titleMenu = null;
-  let titleMount = null;
-  let secondary = null;
-  let secondaryMount = null;
-  let secondaryMountSig = null;
-  let transferDraft = null;
-  let lastPanelSig = null;
-  let frameErrorRetryMode = 'reload';
-  let frameErrorOwner = null;
-  let pendingNativeTitleReturn = null;
-  let pendingRoomTimerResume = null;
-  let pendingNativeMenuOpen = null;
-  let pendingNativeQuickSave = null;
-  let pendingOverviewMenuPoint = null;
-  let menuRepaintWanted = null;
-  let bgmEnabled = false;
-  let muted = true;
   let quickSaveCalls = 0;
   let retryClicks = 0;
 
@@ -171,94 +130,78 @@ globalThis.createRecoveryHost = function createRecoveryHost(packId) {
     gamePack: { id: packId },
     snapshot: () => ({ wait: null, mapId: 0, inventory: [13] }),
   };
-  let lastSnap = session.snapshot();
+  const lastSnap = session.snapshot();
   const catalogs = {};
-  const notify = () => {};
-  const gate = { isCurrent: (token) => token === request };
-  const paintOwner = { busy: () => false };
-  const renderer = { invalidate() {} };
-  const menuAcquireQueue = [];
-  const minimapController = { isOpen: () => false };
 
   const nativeMenu = createNativeMenu({
     isPack1: () => packId === 1,
     getSnapshot: () => lastSnap,
     getTransferRecipients: () => [],
-    transferDraft: () => transferDraft,
+    transferDraft: () => null,
     allowIngredientReselect: () => packId === 1,
   });
 
-  const ensureNativeMenuLayer = () => nativeMenuLayer;
-  const ensureSecondaryLayer = () => secondaryLayer;
-  const ensureTitleLayer = () => null;
-  const selectedControlId = () => null;
-  const clearMenuDrafts = () => { transferDraft = null; };
-  const menuTransferDisabled = () => true;
-  const commonNoticeFrame = (w = 80) => ({ x: Math.floor((240 - w) / 2), y: 186, w, h: 27 });
-  const listInventory = () => [{ slot: 0, type: 13, name: '커터칼' }];
-  const menuRecipients = () => [];
-  const overviewMenuOwnsPoint = () => false;
-  const queueOverviewMenuPoint = () => false;
-  const itemMenuOwnsPoint = () => false;
-  const queueItemMenuPoint = () => false;
-  const charSelOwnsPoint = () => false;
-  const queueCharSelPoint = () => false;
-  const eventLogicalPoint = () => ({ x: 120, y: 200 });
-  const handleNativeMenuPointer = () => {};
-  const ackMenuAcquire = () => {};
-  const handleMenuEffect = () => {};
-  const requestMenuPaint = () => {};
-  const unlockAudio = () => {};
-  const stopBgmPlayback = () => {};
-  const requestTitlePaint = () => {};
-  const secondaryTouchAt = () => {};
-  const closeSecondaryDetail = () => {};
-  const selectCharacterRow = () => {};
-  const selectKeywordRow = () => {};
-  const stepOptionRow = () => {};
-  const selectHelpTopic = () => {};
-  const stepHelpPage = () => {};
-  const selectQuitRow = () => {};
-  const secondaryCloseReason = () => null;
-  // Approved ROP1-B381 (S08-02) retarget: production quitRowLabels() now serves spaced rows.
-  const quitRowLabels = () => ['게임 복귀', '저장하기', '도움말', '게임 종료'];
-  const secondarySourceIngame = () => ({
-    charStates: new Array(25).fill(0),
-    keywordStates: new Array(80).fill(0),
-    options: [5, 0, 0, 3, 0],
-    endings: [0, 0, 0],
+  const c = createRop1HostContextBase({
+    dom: {
+      canvas: document.getElementById('game'),
+      frameWrap,
+      frameError,
+      nativeMenuLayer,
+      secondaryLayer,
+    },
+    runtime: { document, window },
+    ports: { gamePack: { id: packId }, nativeMenu },
+    gate: {
+      next: 2,
+      issue() { this.next += 1; return this.next; },
+      isCurrent: (token) => token === 1,
+    },
   });
-  const secondarySourceNogame = () => secondarySourceIngame();
-  const focusSecondaryLeaf = () => {};
-  const requestQuickSave = () => { quickSaveCalls += 1; };
-  const reportError = () => {};
-  const renderGame = () => {};
-  const toggleSoundMuted = () => {};
-  const toggleFullscreen = () => {};
-  const pack1InputLive = () => true;
-  const hostKeyDeliveryAllowed = () => true;
-  const nativeTitleReturnOwnsInput = () => pendingNativeTitleReturn !== null;
-  const quickSaveOwnsInput = () => false;
-  const terminalOwnsCanvas = () => false;
-  const hasTypedTerminalPending = () => false;
-  const isOrdinaryPopupAckEvent = () => false;
-  const isRoomIdle = () => true;
-  const keyContextAllows = () => true;
-  const secondaryKey = () => true;
-  const playerKeyInput = () => {};
+  c.doc = document;
+  c.win = window;
+  installRop1HostStack(c);
+  c.state.screen.screen = 'game';
+  c.state.session.request = 1;
+  c.state.session.session = session;
+  c.state.session.lastSnap = lastSnap;
+  c.state.session.gamePackId = packId;
+  c.state.assets.catalogs = catalogs;
+  c.state.menu.nativeMenuLayer = nativeMenuLayer;
+  c.state.secondary.secondaryLayer = secondaryLayer;
+
+  c.api.nativeMenu = () => nativeMenu;
+  c.api.requestQuickSave = () => { quickSaveCalls += 1; };
+  c.api.renderGame = () => {};
+  c.api.reportError = () => {};
+  c.api.toggleSoundMuted = () => {};
+  c.api.toggleFullscreen = () => {};
+  c.api.pack1InputLive = () => true;
+  c.api.hostKeyDeliveryAllowed = () => true;
+  c.api.isRoomIdle = () => true;
+  c.api.secondaryKey = () => true;
+  c.api.playerKeyInput = () => {};
+  c.api.quitRowLabels = () => ['게임 복귀', '저장하기', '도움말', '게임 종료'];
+  c.api.menuUiText = (_id, fallback) => fallback;
+  c.api.syncChrome = () => {
+    c.api.syncNativeMenuLayer();
+    c.api.syncSecondaryLayer();
+  };
+
+  const syncNativeMenuLayer = () => c.api.syncNativeMenuLayer();
+  const syncSecondaryLayer = () => c.api.syncSecondaryLayer();
+  const syncFrameErrorOwnership = () => c.api.syncFrameErrorOwnership();
+  const showFrameError = (message, options) => c.api.showFrameError(message, options);
+  const hideFrameError = () => c.api.hideFrameError();
+  const openSecondary = (kind, options) => c.api.openSecondary(kind, options);
+  const closeSecondary = () => c.api.closeSecondary();
+  const closeNativeMenuSilent = () => c.api.closeNativeMenuSilent();
 
   function syncChrome() {
     syncNativeMenuLayer();
     syncSecondaryLayer();
   }
 
-  ${APP_EXTRACTED_FNS}
-  const isEditingTarget = isEditableKeyTarget;
-  const keydown = (${KEYDOWN_LISTENER_SOURCE});
-  if (globalThis.__s21PrevKeydown) {
-    window.removeEventListener('keydown', globalThis.__s21PrevKeydown);
-  }
-  globalThis.__s21PrevKeydown = keydown;
+  const keydown = (event) => c.api.handleDocumentKeyDown(event);
   window.addEventListener('keydown', keydown);
 
   return {
@@ -281,7 +224,11 @@ globalThis.createRecoveryHost = function createRecoveryHost(packId) {
     closeNativeMenuSilent,
     focusRetry: () => retry.focus(),
     setFrameErrorHidden: (hidden) => { frameError.hidden = hidden; },
-    cleanup: () => { retry.removeEventListener('click', countClick); },
+    cleanup: () => {
+      retry.removeEventListener('click', countClick);
+      window.removeEventListener('keydown', keydown);
+      disposeRop1HostStack(c);
+    },
     state: () => ({
       activeId: document.activeElement?.id ?? '',
       activeTag: document.activeElement?.tagName ?? '',
@@ -1527,14 +1474,18 @@ test('S22-V01 rounded-buffer pointer projection never moves backwards', () => {
 // delivers the pointer on physical column 872 as clientX 697.5999755859375.
 // The real attachRop1Display adapter and app.js eventLogicalPoint must deliver
 // logical (152,390), and GameFrame_checkTouchPoint 0x3c700 dispatches key
-// 0x30 ('0' quick save) for x 152..172 inside the y 380..400 band.
-test('S22-V01 real 1280x720 DPR 1.25 click on physical column 872 opens the quick save', async () => {
+// 0x30 ('0' quick save) for x 152..171 inside the y 380..399 band, while the
+// adjacent physical column 871 delivers logical (151,390), the consumed gap
+// just left of that icon. Both outcomes are proven from real game state:
+// map-0 idle readiness, the quick-save phase readback, and the persisted
+// `roomofprey.save.quick:0` blob (QA-03).
+test('S22-V01 real 1280x720 DPR 1.25 clicks on physical columns 871/872 at y 878 diverge: 872 persists a quick save', async () => {
   await inputBrowser(async (page, errors) => {
     page.setDefaultTimeout(90000);
     await page.waitForFunction(() => globalThis.innerWidth === 1280
       && globalThis.innerHeight === 720 && globalThis.devicePixelRatio === 1.25);
     const direct = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/app.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const canvas = globalThis.document.getElementById('game');
       const rect = canvas.getBoundingClientRect();
       return {
@@ -1561,26 +1512,115 @@ test('S22-V01 real 1280x720 DPR 1.25 click on physical column 872 opens the quic
       await page.waitForTimeout(100);
     }
     assert.ok(visited.has(105) && visited.has(106) && visited.has(0));
-    // S24-03: the map-load status is only the drawn room banner (no
-    // '탐색 중' exploration instruction any more).
-    await page.waitForFunction(() => !globalThis.s22.state().busy
-      && ((globalThis.document.getElementById('status')?.textContent ?? '').length > 0)
-      && !(globalThis.document.getElementById('status')?.textContent ?? '').includes('자료를'));
-    await page.waitForTimeout(150);
-    const status = () => page.evaluate(() => globalThis.document.getElementById('status')?.textContent ?? '');
-    // Approved ROP1-B381 (S08-02) retarget: the status mirror publishes exactly the spaced popup text.
-    // Negative oracle (S08-02 review): a stale completion notice in joined
-    // or spaced form before the save gesture must fail.
-    assert.equal(/저장 ?완료/.test(await status()), false);
-    await page.evaluate(() => globalThis.s22.observeRoomPoints());
-    // page.mouse click at CSS 872/1.25 = 697.6, the first physical column of
-    // logical 152; Chromium reports clientX 697.5999755859375 here.
+    // QA-03: readiness is the real room state (map 0 idle), never the
+    // transient #status mirror — chrome clears that mirror back to empty
+    // at idle, so waiting for non-empty status text races the clear and
+    // times out on a ready room. No fixed sleep either.
+    const waitForMap0Idle = () => page.waitForFunction(() => {
+      const room = globalThis.s22.room();
+      const state = globalThis.s22.state();
+      return room?.mapId === 0 && room?.status === 'done' && room?.wait === null
+        && state?.screen === 'game' && !state?.busy && !state?.halt;
+    });
+    await waitForMap0Idle();
+    const readQuickState = () => page.evaluate(() => {
+      const room = globalThis.s22.room() ?? {};
+      const state = globalThis.s22.state() ?? {};
+      const saved = globalThis.localStorage.getItem('roomofprey.save.quick:0');
+      return {
+        mapId: room.mapId ?? null,
+        roomStatus: room.status ?? null,
+        wait: room.wait ?? null,
+        screen: state.screen ?? null,
+        busy: state.busy ?? null,
+        halt: state.halt ?? null,
+        phase: globalThis.document.getElementById('game')?.getAttribute('data-quicksave-phase') ?? null,
+        saved,
+        savedLength: saved?.length ?? 0,
+        status: globalThis.document.getElementById('status')?.textContent ?? '',
+        statusChanges: [...(globalThis.__s22StatusChanges ?? [])],
+        frameErrorHidden: globalThis.document.getElementById('frame-error')?.hidden ?? null,
+      };
+    });
+    // Observation only: the room-point recorder plus a #status mutation log
+    // capture the transient saving/done texts even after the mirror clears.
+    await page.evaluate(() => {
+      globalThis.s22.observeRoomPoints();
+      globalThis.__s22StatusChanges = [];
+      const statusEl = globalThis.document.getElementById('status');
+      new MutationObserver(() => {
+        const text = statusEl?.textContent ?? '';
+        if (globalThis.__s22StatusChanges.at(-1) !== text) globalThis.__s22StatusChanges.push(text);
+      }).observe(statusEl, { subtree: true, childList: true, characterData: true });
+    });
+    const assertMap0Idle = (actual, label) => {
+      assert.equal(actual.mapId, 0, `${label}: still on map 0`);
+      assert.equal(actual.roomStatus, 'done', `${label}: room done`);
+      assert.equal(actual.wait, null, `${label}: no wait`);
+      assert.equal(actual.screen, 'game', `${label}: game screen`);
+      assert.equal(actual.busy, false, `${label}: frame delivery idle`);
+      assert.equal(actual.halt, null, `${label}: no halt`);
+      assert.equal(actual.frameErrorHidden, true, `${label}: no frame error`);
+    };
+    // Advance through real MainFrame ticks (counter wraps 1001 -> 0, so
+    // compare by change, not magnitude) until a queued tap is consumed.
+    const waitForGameFrames = async (count) => {
+      for (let i = 0; i < count; i += 1) {
+        const before = await page.evaluate(() => globalThis.s22.state().frame);
+        await page.waitForFunction((frame) => globalThis.s22.state().frame !== frame, before);
+      }
+    };
+    const baseline = await readQuickState();
+    assertMap0Idle(baseline, 'baseline');
+    assert.equal(baseline.savedLength, 0, 'baseline: no persisted quick save yet');
+    assert.equal(/저장 ?완료/.test(baseline.status), false,
+      'negative oracle: no stale completion notice before the save gesture');
+
+    // Physical column 871 -> logical (151,390): the consumed HUD gap left
+    // of the quick-save icon must not save.
+    await page.mouse.click(871 / 1.25, 878 / 1.25);
+    await page.waitForFunction(() => globalThis.s22RoomPoints.length > 0);
+    assert.deepEqual(await page.evaluate(() => globalThis.s22RoomPoints.splice(0)), [{ x: 151, y: 390 }]);
+    await waitForGameFrames(3);
+    await waitForMap0Idle();
+    const outside = await readQuickState();
+    assertMap0Idle(outside, 'physical 871');
+    assert.equal(outside.savedLength, 0, 'physical 871: nothing persisted');
+    assert.ok(outside.phase === null || outside.phase === '0',
+      `physical 871: no quick-save phase entered, got ${outside.phase}`);
+    assert.deepEqual(outside.statusChanges.filter((text) => /저장/.test(text)), [],
+      'physical 871: no saving/done status text');
+
+    // Physical column 872 -> logical (152,390): CSS 872/1.25 = 697.6, the
+    // first physical column of logical 152; Chromium reports clientX
+    // 697.5999755859375 here. Completion is proven by the persisted blob
+    // and the DONE phase readback, not by polling transient status text.
     await page.mouse.click(872 / 1.25, 878 / 1.25);
     await page.waitForFunction(() => globalThis.s22RoomPoints.length > 0);
     assert.deepEqual(await page.evaluate(() => globalThis.s22RoomPoints.splice(0)), [{ x: 152, y: 390 }]);
-    // Approved ROP1-B381 (S08-02) retarget: the status mirror publishes exactly the spaced popup text.
-    await page.waitForFunction(() => /저장 완료/.test(
-      globalThis.document.getElementById('status')?.textContent ?? ''));
+    await page.waitForFunction(() => (globalThis.localStorage.getItem('roomofprey.save.quick:0')?.length ?? 0) > 0
+      && globalThis.document.getElementById('game')?.getAttribute('data-quicksave-phase') === '1');
+    const savedState = await readQuickState();
+    assertMap0Idle(savedState, 'physical 872 done');
+    assert.equal(savedState.phase, '1', 'physical 872: quick-save DONE phase');
+    assert.ok(savedState.savedLength > 0, 'physical 872: quick save persisted');
+    const persisted = JSON.parse(savedState.saved);
+    assert.ok(persisted && typeof persisted === 'object', 'physical 872: persisted quick save parses');
+    const savingAt = savedState.statusChanges.indexOf('저장 중');
+    const doneAt = savedState.statusChanges.indexOf('저장 완료');
+    assert.ok(savingAt >= 0 && doneAt > savingAt,
+      `physical 872: saving precedes done in the status mirror: ${JSON.stringify(savedState.statusChanges)}`);
+
+    // Acknowledgement closes the popup owner: phase readback clears to 0
+    // and the mirror empties, while the persisted blob remains.
+    await page.keyboard.press('5');
+    await page.waitForFunction(() => globalThis.document.getElementById('game')?.getAttribute('data-quicksave-phase') === '0'
+      && (globalThis.document.getElementById('status')?.textContent ?? '') === '');
+    const acked = await readQuickState();
+    assertMap0Idle(acked, 'quick-save ack');
+    assert.equal(acked.phase, '0', 'ack: quick-save phase cleared');
+    assert.equal(acked.status, '', 'ack: status mirror cleared');
+    assert.ok(acked.savedLength > 0, 'ack: persisted quick save remains');
     assert.deepEqual(errors, []);
   }, { deviceScaleFactor: 1.25, viewport: { width: 1280, height: 720 } });
 });
@@ -1596,7 +1636,7 @@ test('S22-V01 real 1463x823 DPR 1.75 rounded buffer never moves backwards', asyn
     await page.waitForFunction(() => globalThis.innerWidth === 1463
       && globalThis.innerHeight === 823 && globalThis.devicePixelRatio === 1.75);
     const measured = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/app.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const plane = globalThis.document.querySelector('[data-rop1-presentation="nearest"]');
       const rect = plane.getBoundingClientRect();
       return {

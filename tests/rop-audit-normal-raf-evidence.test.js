@@ -137,13 +137,23 @@ test('RAF queue-only evidence makes absent checkpoint and retirement proof expli
 });
 
 test('RAF original source files are parsed without importing or executing product modules', () => {
-  const app = readFileSync(resolve('src/app.js'), 'utf8'), mini = readFileSync(resolve('src/minigames/controller.js'), 'utf8');
-  const appSites = deriveNormalRafSites(app, 'app'), miniSites = deriveNormalRafSites(mini, 'imported-mini');
-  assert.deepEqual(appSites.map(s => s.function_name), ['frameLoop', 'boot']);
+  const frameLoop = readFileSync(resolve('src/packs/rop1/host/frame-loop.js'), 'utf8');
+  const boot = readFileSync(resolve('src/packs/rop1/host/boot.js'), 'utf8');
+  const mini = readFileSync(resolve('src/minigames/controller.js'), 'utf8');
+  const loopSites = deriveNormalRafSites(frameLoop, 'app'), bootSites = deriveNormalRafSites(boot, 'app'),
+    miniSites = deriveNormalRafSites(mini, 'imported-mini');
+  assert.deepEqual(loopSites.map(s => [s.operation, s.function_name]), [['request', 'frameLoopBody']]);
+  assert.deepEqual(bootSites.map(s => [s.operation, s.function_name]), [['request', null]]);
   assert.deepEqual(miniSites.map(s => [s.operation, s.function_name]), [['cancel', '_stopFrames'], ['request', '_schedule']]);
-  for (const [source, sites] of [[app, appSites], [mini, miniSites]]) for (const site of sites) {
-    assert.equal(site.sha256, sha(source.slice(site.start, site.end))); assert.equal(Object.isFrozen(site), true);
-    assert.equal(source.slice(site.start, site.end).includes(site.operation === 'cancel' ? 'cancelFrame' : 'request'), true);
+  for (const [source, sites, slices] of [
+    [frameLoop, loopSites, ['rop1RequestFrame(c, loop)']],
+    [boot, bootSites, ['requestAnimationFrame(callback)']],
+    [mini, miniSites, ['scheduler.cancelFrame(this._frameId)', 'scheduler.requestFrame((t) => this._frame(t))']],
+  ]) {
+    assert.deepEqual(sites.map(s => source.slice(s.start, s.end)), slices);
+    for (const site of sites) {
+      assert.equal(site.sha256, sha(source.slice(site.start, site.end))); assert.equal(Object.isFrozen(site), true);
+    }
   }
 });
 

@@ -3571,18 +3571,10 @@ test('P6-C09: collect exports one game/d_%03d per episode file; apply restores e
 });
 
 test('P6-C09 fixer (A-01): failed archive rollback through the production DC game store and createRoP6SafeStorage preserves every episode checkpoint and its D-tail metadata (rollback @045aa0 -> renameTo @045b0c, LoadDData @0x1f0260)', async () => {
-  const fs = await import('node:fs');
-  const path = await import('node:path');
-  const { fileURLToPath } = await import('node:url');
   const save = await import("../../../src/packs/rop6/core/save.js");
   const archive = await import("../../../src/packs/rop6/core/save-archive.js");
   const { createRoP6SafeStorage } = await import("../../../src/packs/rop6/core/session-resilience.js");
-  const root = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-  const source = fs.readFileSync(path.join(root, 'src/packs/rop6/index.js'), 'utf8');
-  const start = source.indexOf('    const rop6DcMemory =');
-  const end = source.indexOf('    // [p6-DC end] stores', start);
-  assert.ok(start > 0 && end > start, 'production DC store block found in src/app.js');
-  const bindings = { ...save, ...archive };
+  const { createRop6DcStores } = await import("../../../src/packs/rop6/host/tools-transfer.js");
   const data = new Map();
   let rejected = false;
   let inject = false;
@@ -3619,13 +3611,12 @@ test('P6-C09 fixer (A-01): failed archive rollback through the production DC gam
       { map: { id: 20 + epi, sub: -1 }, vars, inv },
     );
   }
-  const makeStores = new Function(
-    ...Object.keys(bindings),
-    'rop6DcStorage',
-    'rop6Rb',
-    `${source.slice(start, end)}\nreturn rop6DcStores();`,
-  );
-  const stores = makeStores(...Object.values(bindings), () => storage, { storage: safeStorage });
+  const makeStores = () => createRop6DcStores({
+    storage: () => storage,
+    storageState: () => safeStorage.state(),
+    getPlay: () => null,
+  });
+  const stores = makeStores();
   const observe = (epi = null) => {
     const r = save.readRoP6Save(storage, Number.isInteger(epi) ? { epi } : {});
     return {

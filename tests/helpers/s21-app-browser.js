@@ -4,23 +4,6 @@ import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const root = resolve(import.meta.dirname, '../..');
-const probe = `
-window.s21App = {
-  snapshot: () => ({ screen, appHidden, guestPaused: pack1FrameDelivery.guestPaused,
-    busy: pack1FrameDelivery.busy, counter: splash?.counter ?? null,
-    loadWhat: splash?.loadWhat ?? null, halt: !!halt }),
-  visibility(hidden) {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
-    document.dispatchEvent(new Event('visibilitychange'));
-  },
-  halt(value) { halt = value ? new Error('test readiness boundary') : null; },
-  pump() {
-    window.s21Time = Math.max(window.s21Time ?? 0, performance.now()) + 60;
-    window.s21Wall += 60;
-    const callbacks = window.s21Rafs.splice(0);
-    for (const fn of callbacks) fn(window.s21Time);
-  },
-};`;
 
 export async function appBrowser(t, { holdBoot = false, extraProbe = '' } = {}) {
   const executablePath = [process.env.ROP_CHROME,
@@ -50,6 +33,134 @@ export async function appBrowser(t, { holdBoot = false, extraProbe = '' } = {}) 
     globalThis.requestAnimationFrame = fn => globalThis.s21Rafs.push(fn);
     globalThis.cancelAnimationFrame = () => {};
   });
+  if (typeof extraProbe === 'function') {
+    await page.addInitScript({ content: `globalThis.__ROP1_EXTRA_PROBE__ = (${extraProbe.toString()});` });
+  }
+  await page.addInitScript(({ probe }) => {
+    // Test-only module bridge for identifiers the former app module imported
+    // but the host exposes only inside lane closures. Never used by host code.
+    const bridge = (path, names) => import(path).then(namespace => {
+      for (const name of names) {
+        if (namespace?.[name] !== undefined) globalThis[name] = namespace[name];
+      }
+    }).catch(() => {});
+    bridge('/src/game/vm.js', ['GameSession']);
+    bridge('/src/game/native-notebook-color.js', ['trackNativeNotebookColor']);
+    bridge('/src/game/player-actions.js', ['isRoomIdle', 'openTransferSlot']);
+    bridge('/src/resources/assets.js', ['groupChildren']);
+    bridge('/src/ui/native-title-menu.js', ['createNativeTitleMenu']);
+    bridge('/src/ui/native-secondary-menu.js', ['OPTION_FPS']);
+
+    const normalizeProbe = source => source.replace(
+      /\bimport\s*\(\s*(['"])\.\/([^'"]*)\1\s*\)/g,
+      (_match, _quote, path) => `import("/src/${path}")`,
+    );
+    const report = error => {
+      try { globalThis.console?.error?.('[rop1 extraProbe]', error); } catch { /* page closing */ }
+    };
+
+    globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+      const state = c?.state ?? {};
+      const dom = c?.dom ?? {};
+      const ports = c?.ports ?? {};
+      const api = c?.api ?? {};
+      const hasOwn = (bank, key) => Object.prototype.hasOwnProperty.call(bank, key);
+      const fields = new Map();
+      const domains = new Set();
+      for (const [domainName, domain] of Object.entries(state)) {
+        if (!domain || typeof domain !== 'object') continue;
+        domains.add(domainName);
+        for (const key of Object.keys(domain)) {
+          if (!fields.has(key)) fields.set(key, { domainName, key });
+        }
+      }
+      const hostKeys = new Set([...fields.keys(), ...domains]);
+      for (const bank of [dom, ports, api]) {
+        for (const key of Object.keys(bank)) hostKeys.add(key);
+      }
+      const readHost = name => {
+        const field = fields.get(name);
+        if (field) return state[field.domainName]?.[field.key];
+        if (hasOwn(dom, name)) return dom[name];
+        if (hasOwn(ports, name)) return ports[name];
+        if (hasOwn(api, name)) return api[name];
+        if (domains.has(name)) return state[name];
+        if (name === 'GAME_PACK') return ports.gamePack ?? state.session?.gamePack ?? globalThis.GAME_PACK;
+        if (name === 'gate') return c?.gate ?? globalThis.gate;
+        return globalThis[name];
+      };
+      const writeHost = (name, value) => {
+        const field = fields.get(name);
+        if (field) {
+          state[field.domainName][field.key] = value;
+          return true;
+        }
+        if (hasOwn(dom, name)) {
+          dom[name] = value;
+          return true;
+        }
+        if (hasOwn(ports, name)) {
+          ports[name] = value;
+          return true;
+        }
+        if (hasOwn(api, name)) {
+          api[name] = value;
+          return true;
+        }
+        if (domains.has(name)) {
+          state[name] = value;
+          return true;
+        }
+        globalThis[name] = value;
+        return true;
+      };
+      const scope = new Proxy(Object.create(null), {
+        has(_target, name) {
+          if (typeof name !== 'string') return false;
+          return hostKeys.has(name) || name === 'GAME_PACK' || name === 'gate' || name in globalThis;
+        },
+        get(_target, name) {
+          if (typeof name !== 'string') return undefined;
+          return readHost(name);
+        },
+        set(_target, name, value) {
+          if (typeof name !== 'string') return true;
+          return writeHost(name, value);
+        },
+      });
+
+      const delivery = () => ports.pack1FrameDelivery ?? api.pack1FrameDelivery ?? null;
+      const splash = () => state.screen?.splash ?? state.title?.splash ?? null;
+      const app = {
+        snapshot: () => ({ screen: state.screen?.screen, appHidden: state.chrome?.appHidden,
+          guestPaused: delivery()?.guestPaused, busy: delivery()?.busy,
+          counter: splash()?.counter ?? null,
+          loadWhat: splash()?.loadWhat ?? null,
+          halt: !!state.session?.halt }),
+        visibility(hidden) {
+          Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+          document.dispatchEvent(new Event('visibilitychange'));
+        },
+        halt(value) { state.session.halt = value ? new Error('test readiness boundary') : null; },
+        pump() {
+          globalThis.s21Time = Math.max(globalThis.s21Time ?? 0, performance.now()) + 60;
+          globalThis.s21Wall += 60;
+          const callbacks = globalThis.s21Rafs.splice(0);
+          for (const fn of callbacks) fn(globalThis.s21Time);
+        },
+      };
+      globalThis.s21App = app;
+
+      try {
+        if (typeof globalThis.__ROP1_EXTRA_PROBE__ === 'function') {
+          const result = globalThis.__ROP1_EXTRA_PROBE__(c);
+          if (result && typeof result.then === 'function') result.catch(report);
+        } else if (typeof probe === 'string' && probe.trim()) {
+          new Function('__scope', 'with (__scope) {\n' + normalizeProbe(probe) + '\n}')(scope);
+        }
+      } catch (error) { report(error); }
+    };
+  }, { probe: typeof extraProbe === 'string' ? extraProbe : '' });
   let releaseBoot;
   const boot = new Promise(resolveBoot => { releaseBoot = resolveBoot; });
   await page.route('http://s21-app.test/**', async route => {
@@ -59,8 +170,7 @@ export async function appBrowser(t, { holdBoot = false, extraProbe = '' } = {}) 
       : resolve(root, path.startsWith('/src/') ? `.${path}` : `public${path}`);
     if (!file.startsWith(root + '/') && !file.startsWith(root + '\\')) return route.abort();
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'missing' });
-    let body = readFileSync(file);
-    if (path === '/src/app.js') body = Buffer.from(body.toString('utf8') + probe + extraProbe);
+    const body = readFileSync(file);
     const contentType = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
       '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
       '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg' }[extname(file)] ?? 'application/octet-stream';

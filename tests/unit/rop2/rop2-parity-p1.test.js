@@ -2,13 +2,14 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { setSwitchChar } from '../../../src/game/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { decodeItemSave, decodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
 import { createRoP2CameraFx, setSwitchListUpChar } from '../../../src/packs/rop2/core/state.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
 import { describeRoP2CollectionDraw } from '../../../src/packs/rop2/render/collection.js';
-import { fillRectAlphaRGB565, paintCameraFxOverlay, paintMaskShape, paintRoomBackground, planCameraFxOverlays, planShakeBars, rop2Change255Alpha, rop2PercentToAlpha255 } from '../../../src/packs/rop2/render/effects.js';
+import { fillRectAlphaRGB565, paintCameraFxOverlay, paintMaskShape, paintRoomBackground, planCameraFxOverlays, planShakeBars, rop2PercentToAlpha255 } from '../../../src/packs/rop2/render/effects.js';
+import { rop2Change255Alpha } from '../../../src/packs/rop2/core/effect-math.js';
 import { describeRoP2MenuDraw, ROP2_DRAW_BACK, ROP2_MENU_GEOMETRY } from '../../../src/packs/rop2/render/menu.js';
 import { describeRoP2MinigameDraw, paintRoP2Minigame } from '../../../src/packs/rop2/render/minigame.js';
 import { rop2Css565 } from '../../../src/packs/rop2/render/prim565.js';
@@ -1771,28 +1772,42 @@ test('H-001 host: while the QuickMenu owns the frame the room paints the map und
 });
 
 test('H-001 host wiring: rop2RepaintNow threads QuickMenu ownership into renderRoom', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
   // S11-05 adds the optional frameOwnerHold flag for the confirming GameFrame
   // pass; gameFrame/ptone ownership is unchanged.
-  assert.match(appSrc, /await rop2\.renderRoom\(\{\s*gameFrame:\s*!rop2Qm\.open,\s*ptone:\s*false(?:,\s*frameOwnerHold:\s*[^}]*)?\s*\}\)/,
+  const roomBlock = inputRouterSrc.slice(
+    inputRouterSrc.indexOf('async function paintRop2RepaintRoom('),
+    inputRouterSrc.indexOf('function publishRop2RoomPaintAudit(')
+  );
+  assert.match(roomBlock, /await c\.rop2\.renderRoom\(\{\s*gameFrame: !c\.state\.qm\.active\?\.open,\s*ptone: false(?:,\s*frameOwnerHold: [^}]*)?\s*\}\)/,
     'the repaint passes gameFrame:false and ptone:false while the QuickMenu element owns the frame (QuickMenu_Render replaces GameFrame_Render)');
   // S04-05: pin host order renderRoom -> dialogue/overlays -> paintPTone
   // (native EventMgr_Render: Map_drawMap @0x3fbb8 -> drawText @0x3fdf4 -> overlays -> PTone @0x3fc30)
-  const repaintBlock = appSrc.slice(
-    appSrc.indexOf('async function rop2RepaintNow('),
-    appSrc.indexOf('async function rop2MovieSkipArm(')
+  const repaintBlock = inputRouterSrc.slice(
+    inputRouterSrc.indexOf('async function rop2RepaintNow('),
+    inputRouterSrc.indexOf('function deferRop2RepaintForWait(')
   );
-  const renderRoomIdx = repaintBlock.indexOf('await rop2.renderRoom');
-  const dialogueIdx = repaintBlock.indexOf('rop2.paintDialogue(');
-  const overlaysIdx = repaintBlock.indexOf('paintRoP2Overlays()');
+  const dialogueBlock = inputRouterSrc.slice(
+    inputRouterSrc.indexOf('async function paintRop2DialogueHold('),
+    inputRouterSrc.indexOf('function paintRop2DialogueIdleOrSelect(')
+  );
+  const eventLayerBlock = inputRouterSrc.slice(
+    inputRouterSrc.indexOf('async function paintRop2RepaintEventLayer('),
+    inputRouterSrc.indexOf('async function paintRop2DialogueHold(')
+  );
+  const renderRoomIdx = repaintBlock.indexOf('await paintRop2RepaintRoom(c, snap, deferEventLayer)');
+  const eventLayerIdx = repaintBlock.indexOf('await paintRop2RepaintEventLayer(c, snap, room, deferEventLayer, quikSaveFrameHold)');
   const ptoneIdx = repaintBlock.indexOf('rop2.paintPTone()');
-  assert.ok(renderRoomIdx !== -1, 'renderRoom called');
-  assert.ok(dialogueIdx !== -1, 'paintDialogue called');
+  const dialogueIdx = eventLayerBlock.indexOf('await paintRop2DialogueHold(c, snap)');
+  const overlaysIdx = eventLayerBlock.indexOf('c.paintRop2Overlays()');
+  assert.ok(roomBlock.includes('await c.rop2.renderRoom'), 'renderRoom called');
+  assert.ok(dialogueBlock.includes('c.rop2.paintDialogue('), 'paintDialogue called');
   assert.ok(overlaysIdx !== -1, 'paintRoP2Overlays called');
   assert.ok(ptoneIdx !== -1, 'paintPTone called');
-  assert.ok(renderRoomIdx < dialogueIdx, 'host order: renderRoom before paintDialogue');
-  assert.ok(dialogueIdx < overlaysIdx, 'host order: paintDialogue before overlays');
-  assert.ok(overlaysIdx < ptoneIdx, 'host order: overlays before paintPTone');
+  assert.ok(renderRoomIdx !== -1 && eventLayerIdx !== -1, 'the repaint calls the room and event layers');
+  assert.ok(renderRoomIdx < eventLayerIdx, 'host order: renderRoom before paintDialogue');
+  assert.ok(dialogueIdx !== -1 && dialogueIdx < overlaysIdx, 'host order: paintDialogue before overlays');
+  assert.ok(eventLayerIdx < ptoneIdx, 'host order: overlays before paintPTone');
 });
 
 /* ------------- HUD-03: the strip fade freezes under the QuickMenu -------- */
@@ -2876,9 +2891,13 @@ test('NMM-001: the same-room indicator compares the ROOM id; the host passes Map
   const scene = describeRoP2MenuDraw(base, {}, c, { ...extra, mapIndex: 7 }).draws.find((d) => d.kind === 'kw-rect');
   assert.equal(room.rgb, '#cea35d', 'room 3 == roomIdx 3: same-room');
   assert.equal(scene.rgb, '#959595', 'scene 7 != roomIdx 3: other-room styling (the shipped bug)');
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(app, /mapIndex: rop2\.session\.rop2RoomId \?\? sessionSnap\?\.mapId/, 'the notebook passes the scene-header room id (Map_getMapIndex @0x5d204), keeping scene ids for scene-keyed lookups');
-  assert.ok(!/mapIndex: sessionSnap\?\.mapId/.test(app), 'no scene-keyed mapIndex remains on the notebook path');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  const planBlock = menusSrc.slice(
+    menusSrc.indexOf('function describeRop2MenuFramePlan('),
+    menusSrc.indexOf('function applyRop2MenuFramePen(')
+  );
+  assert.match(planBlock, /mapIndex: c\.rop2\.session\.rop2RoomId \?\? sessionSnap\?\.mapId/, 'the notebook passes the scene-header room id (Map_getMapIndex @0x5d204), keeping scene ids for scene-keyed lookups');
+  assert.ok(!/mapIndex: sessionSnap\?\.mapId/.test(menusSrc), 'no scene-keyed mapIndex remains on the notebook path');
 });
 
 test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unseen hero (wins), else 22', async () => {
@@ -2902,8 +2921,19 @@ test('F-H: the profile portrait action is 23 for sw==2 in-game, 24 for the unsee
   assert.equal(portrait(23).action, 23);
   assert.equal(portrait(24).action, 24);
   assert.equal(portrait(undefined).action, 22, 'unset stays 22 (hub default)');
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(app, /roP2ProfilePortraitAction\(\{ inGame: true, charId/, 'the host computes the in-game action and passes extra.charAction');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  const readActionBlock = menusSrc.slice(
+    menusSrc.indexOf('function readRop2ProfilePortraitAction('),
+    menusSrc.indexOf('function getSwitchCharForMenu(')
+  );
+  assert.match(readActionBlock, /roP2ProfilePortraitAction\(\{ inGame: true, charId, switchChar: getSwitchCharForMenu\(game, charId\), showHero \}\)/,
+    'the host computes the in-game action and passes extra.charAction');
+  const planBlock = menusSrc.slice(
+    menusSrc.indexOf('function describeRop2MenuFramePlan('),
+    menusSrc.indexOf('function applyRop2MenuFramePen(')
+  );
+  assert.match(planBlock, /charAction: profileAction/, 'the host passes extra.charAction');
+  assert.match(planBlock, /describeRoP2MenuDraw\(menuSnap, sessionSnap, c\.rop2\.content, ext\)/, 'the painter receives the host action');
 });
 
 test('F-G: strip->grid entry keeps the grid cursor; strip L/R and category taps still reset it', () => {
@@ -3020,21 +3050,59 @@ test('F-K REFUTED: a closed+empty grid-focus tab draws the bare dsc-box natively
 });
 
 test('host wiring (source): quick cells and 7/9 keys open the short menus; the menu over a select carries the popup flag', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(app, /if \(code === 0x37 \|\| code === 0x39\) return later\([\s\S]{0,100}?openRoP2ShortMenu/, 'quick cells 7/9 open short menus via KeyProc');
-  assert.match(app, /\(key === '7' \|\| key === '9'\)\)[\s\S]{0,700}?openRoP2ShortMenu\(key\)/, "'7'/'9' keys, idle and over a select");
-  assert.match(app, /async function openRoP2ShortMenu\(key\)[\s\S]{0,1400}?setSelectTimerPaused'\)\.call\(rop2\.session, true\)[\s\S]{0,200}?openRoP2SelectMenuOverSelect\(tab, \{ quick: true \}\)/);
-  assert.match(app, /rop2Menu\.open\(tab, \{ quick, selectPopup: true \}\)/, 'the menu over a select knows it (isSelectPopup)');
-  assert.match(app, /rop2Menu\.beginRender\(\{ scheduled \}(?:,\s*\{\s*policy:\s*framePolicyOpt\s*\})?\);[\s\S]{0,2000}?const ops = describeRoP2MenuDraw\(/, 'the Render prologue runs before every drawn menu frame');
+  const worldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'world-input.js'), 'utf8');
+  const inputRouterSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  assert.match(worldInputSrc, /case 0x37:\s*case 0x39: \{\s*const key = code === 0x37 \? '7' : '9';\s*return later\(key, Promise\.resolve\(c\.openRoP2ShortMenu\?\.\(key\)/,
+    'quick cells 7/9 open short menus via KeyProc');
+  assert.match(inputRouterSrc, /if \(key === '7' \|\| key === '9'\) return handleRop2ShortMenuKey\(c, event, key\);/,
+    "'7'/'9' keys route to the short-menu handler");
+  const shortKeyBlock = inputRouterSrc.slice(
+    inputRouterSrc.indexOf('function handleRop2ShortMenuKey('),
+    inputRouterSrc.indexOf('function handleRop2IdleCommandKey(')
+  );
+  assert.match(shortKeyBlock, /const idleOk = [^;]*wait === null[^;]*;[\s\S]{0,200}?const selectOk = [^;]*wait === 'select'[^;]*;[\s\S]{0,300}?void c\.openRoP2ShortMenu\(key\)/,
+    "'7'/'9' keys, idle and over a select");
+  const shortMenuBlock = menusSrc.slice(
+    menusSrc.indexOf('async function openRop2ShortMenu('),
+    menusSrc.indexOf('async function openRop2SelectMenuOverSelect(')
+  );
+  assert.match(shortMenuBlock, /if \(snap\.wait === 'select'\) return openRop2ShortMenuOverSelect\(c, tab\);[\s\S]{0,600}?c\.rop2VmFn\('setSelectTimerPaused'\)\.call\(c\.rop2\.session, true\);[\s\S]{0,300}?openRop2SelectMenuOverSelect\(c, tab, \{ quick: true \}\)/);
+  const selectMenuBlock = menusSrc.slice(
+    menusSrc.indexOf('async function openRop2SelectMenuOverSelect('),
+    menusSrc.indexOf('function readRop2SelectMenuOpenRefs(')
+  );
+  assert.match(selectMenuBlock, /menu\.open\(tab, \{ quick, selectPopup: true \}\)/, 'the menu over a select knows it (isSelectPopup)');
+  const framePlanBlock = menusSrc.slice(
+    menusSrc.indexOf('function beginRop2MenuFramePlan('),
+    menusSrc.indexOf('function applyRoP2MenuItemEffects(')
+  );
+  assert.match(framePlanBlock, /c\.state\.menu\.active\.beginRender\(\{ scheduled \}, \{ policy: menuPolicyOpt \}\);[\s\S]{0,1200}?const ops = describeRop2MenuFramePlan\(/,
+    'the Render prologue runs before every drawn menu frame');
+  const describePlanBlock = menusSrc.slice(
+    menusSrc.indexOf('function describeRop2MenuFramePlan('),
+    menusSrc.indexOf('function applyRop2MenuFramePen(')
+  );
+  assert.match(describePlanBlock, /return describeRoP2MenuDraw\(menuSnap, sessionSnap, c\.rop2\.content, ext\);/);
 });
 
 test('host wiring: [S03-05] in-game menu advances room tick on each frame (GameMenu_drawBack @0x4803c-0x48048)', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  const frameLoopSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  const menuSlice = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function runRop2MenuOwnerSlice('),
+    frameLoopSrc.indexOf('function runRop2QuickMenuSlice(')
+  );
   assert.match(
-    app,
-    /if\s*\(\s*rop2Menu\.isOpen\(\)\s*\)\s*\{[\s\S]{0,900}?if\s*\(\s*rop2GameStarted\s*\)\s*rop2\.advanceRoomTick\(\)/,
+    menuSlice,
+    /if \(c\.state\.session\.gameStarted\) rop2\.advanceRoomTick\(\);/,
     'menu frame advances room tick under in-game flag (Map_drawMap @0x48048)',
   );
+  const dispatchSlice = frameLoopSrc.slice(
+    frameLoopSrc.indexOf('function dispatchRop2SliceOwner('),
+    frameLoopSrc.indexOf('function runRop2MenuOwnerSlice(')
+  );
+  assert.match(dispatchSlice, /if \(menu\.isOpen\(\)\) runRop2MenuOwnerSlice\(c, snap, sliceMs\);/,
+    'the open-menu owner slice runs every frame');
 });
 
 test('S12-02: Keyword scrollbar hit zones and page movement differ (MenuFrame_touchScrollBar @0x61820 & KeywordMenu_checkTouchPoint @0x5a580)', () => {

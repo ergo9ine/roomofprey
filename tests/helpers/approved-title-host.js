@@ -1,12 +1,18 @@
-import vm from 'node:vm';
 import { frameHost } from './s18-host.js';
-import { hostFunctions } from './s07-host.js';
 
+/**
+ * Production title-return path over the real modular host stack:
+ * `c.backToTitle` is already installed by `options-saves.js`, so only the
+ * fixture-owned session/paint/Timer seams are stubbed here.
+ * @param {number} [pack]
+ * @param {number} [period]
+ * @returns {ReturnType<typeof frameHost>}
+ */
 export function titleReturnHost(pack = 1, period = 166) {
   const h = frameHost(pack);
   const noop = () => {};
   Object.assign(h.c, {
-    session: { snapshot: () => ({ clearCount: 0, useData: [] }) },
+    session: { gamePack: { id: pack }, snapshot: () => ({ clearCount: 0, useData: [] }) },
     gate: { issue: () => 2 }, quickSaveGen: 0, quickSaveState: null,
     detachChoiceOwner: noop, halt: null, lastSnap: null, hideFrameError: noop,
     paintOwner: { reset: noop }, pendingActions: [], menuRepaintWanted: null,
@@ -20,6 +26,5 @@ export function titleReturnHost(pack = 1, period = 166) {
     titleMenu: null, INSPECT: false, retainedLiveRoute: 0, retainedNativeUseData: [],
   });
   h.c.frameLoop.nativeTimer.period = period;
-  vm.runInContext(hostFunctions(['backToTitle']), h.c);
   return h;
 }

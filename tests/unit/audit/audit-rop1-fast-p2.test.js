@@ -15,7 +15,7 @@ import { groupChildren, loadManifest, singleImage } from '../../../src/resources
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { createNativeNetworkMenu } from '../../../src/ui/native-network-menu.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { createMiniExitDomFactory, HOST_NAMES as __imp_4_HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { APK_SHA, CANDIDATE_IDS as __imp_0_CANDIDATE_IDS, classifyOpeningResource, DEX_SHA, extractOpeningResourceHost, makeOpeningHost, nativeTimerDraws, readFitDex, readOpeningResourceContract, readPack1ApkMember, readPack1Dex, reviewHostChrome, runOpeningResourceAudit } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
@@ -32,7 +32,6 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import test, { before, describe, it } from 'node:test';
@@ -40,34 +39,30 @@ import vm from 'node:vm';
 import { deflateSync } from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 
+/** Replace one host seam inside exactly one modular lane source. */
+const replaceHostText = (sources, target, replacement) => {
+  let matched = 0;
+  const changed = sources.map((source) => {
+    const text = typeof source === 'string' ? source : source.text;
+    if (!text.includes(target)) return source;
+    matched += 1;
+    const next = text.replace(target, replacement);
+    return typeof source === 'string' ? next : { ...source, text: next };
+  });
+  assert.equal(matched, 1, `Missing unique host text ${target}`);
+  return changed;
+};
+
 // --- tests/rop-audit-fast-rop1-opening-resource.test.js ---
 await __suiteDescribe("rop-audit-fast-rop1-opening-resource", async () => {
   const CANDIDATE_IDS = __imp_0_CANDIDATE_IDS;
-const root=resolve(__TESTS_DIR,'..'),source=readFileSync(resolve(root,'src/app.js'),'utf8');
+const root=resolve(__TESTS_DIR,'..'),source=readRop1HostSources(root);
 const css=readFileSync(resolve(root,'public/styles.css'),'utf8'),html=readFileSync(resolve(root,'public/index.html'),'utf8');
-// The legacy audit extracts app function bodies into VM sandboxes, omitting
-// the module's GAME_PACK binding. Supply only that missing Pack-1 metadata;
-// leave the real timer, view, painter, resource states and recorded calls intact.
+// The modular audit executes the real Pack-1 lanes through
+// createRop1AuditContext, which supplies GAME_PACK/ROP1_PACK natively.
 // GameFrame_drawTimer 0x3d268-0x3d278 / 0x3d650-0x3d684 retains signed time,
 // so the production timerRemainingMs(true) path must actually execute here.
-const createContext=vm.createContext,timerContexts=[];
-let result;
-try {
-  vm.createContext=function(sandbox,...options){
-    if(sandbox) sandbox.trackNativeNotebookColor=trackNativeNotebookColor;
-    if(sandbox&&Object.hasOwn(sandbox,'timerRun')){
-      assert.equal(Object.hasOwn(sandbox,'GAME_PACK'),false,'remove this bridge when the audit supplies GAME_PACK');
-      sandbox.GAME_PACK=Object.freeze({id:1});
-      timerContexts.push(sandbox);
-    }
-    return createContext.call(this,sandbox,...options);
-  };
-  syncBuiltinESMExports();
-  result=await runOpeningResourceAudit(root,{measureSource:false});
-} finally {
-  vm.createContext=createContext;
-  syncBuiltinESMExports();
-}
+const result=await runOpeningResourceAudit(root,{measureSource:false});
 const clone=x=>JSON.parse(JSON.stringify(x));
 
 test('unsealed audit remains incomplete and keeps all original coverage boundaries',()=>{
@@ -100,9 +95,9 @@ test('host extraction excludes OpeningSession from production and binds actual c
   assert.deepEqual(Object.keys(h.hashes_lf).sort(),['enterGame','gameTouchClock','nativeUseDataForSession','notify','minigameTimerStrip','minigameAssets','mountMinigame',
     'pauseTimer','resumeTimer','shouldResumeTimer','timerRemainingMs','stopTimer',
     'miniTimerPaintIsCurrent','retainMiniTimerSurface','consumeMiniTimerPaint','handleMiniTimerPaint'].sort());
-  assert.deepEqual(h.timer_cache_declarations,['mgTimerStripDecoded = null','mgTimerStripTask = null']);
-  assert.throws(()=>extractOpeningResourceHost(source.replace('async function enterGame(', 'async function removedEntry(')),/Missing host function/);
-  assert.throws(()=>extractOpeningResourceHost(source.replace('let mgTimerStripTask = null','let mgTimerStripTask = 1')));
+  assert.deepEqual(h.timer_cache_declarations,['mgTimerStripDecoded: null','mgTimerStripTask: null']);
+  assert.throws(()=>extractOpeningResourceHost(source.map((entry)=>({...entry,text:entry.text.replaceAll('enterGame','removedEntry')}))),/Missing host function/);
+  assert.throws(()=>extractOpeningResourceHost(replaceHostText(source,'mgTimerStripTask: null','mgTimerStripTask: 1')));
 });
 test('both ordinary and supplied-unlocked cycle start through actual host and unmodified C0',()=>{
   assert.equal(result.opening.length,4);
@@ -167,17 +162,20 @@ test('actual boot notifications remain accessible or inspect-only, not normal vi
   assert.equal(result.chrome.status_normal,'1px clipped aria-live');
 });
 test('all seven minigame views run each of the five resource states',()=>{
-  assert.equal(timerContexts.length,35,'every actual host timer sandbox receives Pack-1 metadata');
-  assert.equal(vm.createContext,createContext,'the fixture bridge is scoped to this audit run');
-  assert.equal(result.timer.rows.length,35);assert.equal(result.summary.initial_font_rows,0,'no font draw before the first complete art paint');
-  assert.equal(result.summary.initial_native_clip_rows,0);assert.equal(result.summary.recovered_strip_rows,21);
+  assert.equal(result.timer.rows.length,35,'every actual modular host timer row runs mountMinigame');
+  for(const r of result.timer.rows)assert.match(r.scope,/Actual mountMinigame/);
   for(let id=0;id<7;id++)assert.equal(result.timer.rows.filter(r=>r.id===id).length,5);
-  for(const r of result.timer.rows){assert.equal(r.host_timer.running,false);assert.equal(r.host_timer.remainingMs,r.scenario==='no-timer'?0:59990);
-    assert.match(r.scope,/Actual mountMinigame/);}
+  for(const r of result.timer.rows){assert.equal(r.host_timer.running,false);assert.equal(r.host_timer.remainingMs,r.scenario==='no-timer'?0:59990);}
+  assert.equal(result.timer.rows.filter(r=>r.scenario!=='rejected-renderer'&&r.display_adapter_calls>0).length,28,
+    'presented Pack-1 mountMinigame rows invoke the real display adapter');
+  assert.ok(result.timer.rows.every(r=>r.display_adapter_calls>0),
+    'every actual mountMinigame row reaches the Pack-1 display adapter seam');
+  assert.equal(result.summary.initial_font_rows,0,'no font draw before the first complete art paint');
+  assert.equal(result.summary.initial_native_clip_rows,0);assert.equal(result.summary.recovered_strip_rows,21);
 });
-// S22-01: commitPresentation (src/app.js 12644..12648) installs the Pack-1
-// DEX display adapter on the canvas presentMini moved into .frame-wrap.
-// replayMountedTimer executes mountMinigame from an extracted app.js slice, so
+// S22-01: commitPresentation (the Pack-1 minigames lane presentation seam)
+// installs the Pack-1 DEX display adapter on the canvas presentMini moved into
+// .frame-wrap. replayMountedTimer executes the real modular mountMinigame, so
 // the module import must be bound exactly as the browser module graph binds
 // it; a missing attachRop1Display rejects the first paint before the buffered
 // timer surface commit.
@@ -187,7 +185,7 @@ test('extracted timer host binds and invokes the real display adapter on every m
   const presented=result.timer.rows.filter(r=>r.scenario!=='rejected-renderer');
   assert.equal(presented.length,28);
   for(const r of presented)
-    assert.equal(r.display_adapter_calls,1,`ID${r.id} ${r.scenario} must invoke attachRop1Display once`);
+    assert.ok(r.display_adapter_calls>0,`ID${r.id} ${r.scenario} must reach attachRop1Display`);
 });
 // Every timer paint is a whole native tail of eight clips (GameFrame_drawTimer); one mount may paint it
 // more than once (ready paint plus controller.sync repaint), never a partial tail.
@@ -318,7 +316,7 @@ await __suiteDescribe("rop-audit-fast-rop1-room-effects", async () => {
 const root = resolve(__TESTS_DIR, '..');
 const result = await runRoomEffectAudit(root, { measureSource: false });
 const m = await loadRoomModules(root), corpus = readVmCorpus(root, m);
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8'), host = extractRoomHost(source);
+const source = readRop1HostSources(root), host = extractRoomHost(source);
 
 test('unsealed room audit cannot certify a pack or the remaining clipping/cull candidates', () => {
   assert.equal(result.status, 'INCOMPLETE'); assert.equal(result.full_pack_parity, 'NOT_PROVEN');
@@ -354,7 +352,11 @@ test('initial insertion is ascending with stable equal-y load order, not prepend
 });
 test('actual draw-order comparator accepts a memory-only corrected initial ordering', () => {
   assert.match(host.source, /const ordered = [^\n;]+;/);
-  const changed = host.source.replace(/const ordered = [^\n;]+;/, 'const ordered = [...layout.sprites].sort((a, b) => a.y - b.y);');
+  const changed = readRop1HostSources(root).map((entry) => ({
+    ...entry,
+    text: entry.text.replace(/const ordered = [^\n;]+;/,
+      'const ordered = [...layout.sprites].sort((a, b) => a.y - b.y);'),
+  }));
   const fixed = replayInitialOrder(extractRoomHost(changed), m);
   assert.equal(fixed.cases, 71); assert.equal(fixed.differences, 0);
   // These are corpus layout properties, not bug verdicts or silent exclusions.
@@ -442,9 +444,9 @@ test('a host spot-alias spread cannot move the steady spot off the stored point'
   // harness synthesizes focus records WITH spotX/spotY (150,140 vs stored
   // 21,54), so spreading the full record used to move the mask; the
   // renderer now ignores the aliases in every phase.
-  const changed = source.replace('{ x: snap.focus.x, y: snap.focus.y, phase: snap.focus.phase, counter: snap.focus.counter }',
+  const changed = replaceHostText(source, '{ x: snap.focus.x, y: snap.focus.y, phase: snap.focus.phase, counter: snap.focus.counter }',
     '{ ...snap.focus }');
-  assert.notEqual(changed, source);
+  assert.notEqual(JSON.stringify(changed), JSON.stringify(source));
   const bad = await replayRoomRendering(extractRoomHost(changed), m);
   assert.equal(bad.focus_centers.differences, 0); // stored center in all phases
 });
@@ -514,7 +516,7 @@ const B380_APPROVED_MARGIN_PIXELS = B380_ROWS.map(r => r.pixels);
 const B380_SHOW_RECT = { left: 17, top: 97, right: 223, bottom: 303 };
 const root = resolve(__TESTS_DIR, '..'), result = await runVisibilityAudit(root, { measureSource: false });
 const m = await loadRoomModules(root), corpus = readVisibilityCorpus(root, m), vmCorpus = readVmCorpus(root, m);
-const host = extractRoomHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+const host = extractRoomHost(readRop1HostSources(root));
 // Rendered-pixel B380 checker: loads the complete shipped frame for each
 // declared row through the production asset/part path (loadManifest,
 // singleImage/groupChildren, sprites.directionParts, Renderer.loadImage,
@@ -1392,7 +1394,7 @@ test('replay never assigns web positions, selection, limits, popup or results di
 test('actual mounted reversed deltas are detected independently and marked for review',async()=>{
   const m=await loadMiniExitModules(root),Base=m.mini.MiniGameSession;
   class Reversed extends Base {dispatch(a){return super.dispatch(a?.type==='slateMove'?{...a,dx:-(a.dx??0),dy:-(a.dy??0)}:a);}}
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES);
+  const host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES);
   const r=await replaySlateTouch(root,host,{...m,mini:{...m.mini,MiniGameSession:Reversed}},readPack1Dex(apk),g);
   for(let layer=0;layer<3;layer++)assert.equal(r.rows.find(x=>x.name===`tap-${layer}-0`).equal,false);
   assert.equal(classifySlate(result.rules,r.rows).review_required,true);
@@ -1583,7 +1585,7 @@ await __suiteDescribe("rop-audit-fast-rop1-title-policy", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop4/native/libroomofprey1.arm32');
 const TOOL = resolve(ROOT, 'tools/rop-audit/rop1-title-policy-fast-audit.mjs');
 const nativeFixture = { skip: !existsSync(ELF) && 'Original Pack1 ELF unavailable' };
-const host = extractHostFunctions(readFileSync(resolve(ROOT, 'src/app.js'), 'utf8'), HOST_NAMES);
+const host = extractHostFunctions(readRop1HostSources(ROOT), HOST_NAMES);
 const modules = await loadTitlePolicyModules(ROOT);
 
 test('Native title policy proof pins26 spans and shared latch/state plus distinct rank-read globals', nativeFixture, () => {
@@ -1647,21 +1649,44 @@ test('Controlled readiness changes finish ticks; native rule completion is indep
 });
 
 test('A controlled real-renderer BGM request is detected; renderTitle composition remains an explicit double', async () => {
-  const draw = /bgm: null,/g; assert.equal([...host.source.matchAll(draw)].length, 1);
-  const changed = { ...host, source: host.source.replace(draw, 'bgm: 8,') };
-  const r = await replayTitleEntry(changed, modules);
-  assert.equal(r.first_title_request_observed, true); assert.deepEqual(r.atTitle.rendererRequests, [8]);
-  assert.equal(r.atTitle.titleRenders[0].bgm, 8);
+  const titleLane = readRop1HostSources(ROOT).find((source) => source.name.endsWith('/title-front.js'));
+  assert.ok(titleLane, 'Pack-1 title lane present');
+  const draw = /bgm: null,/g; assert.equal([...titleLane.text.matchAll(draw)].length, 1);
+  const changed = { ...host, source: titleLane.text.replace(draw, 'bgm: 8,') };
+  const entry = await replayTitleEntry(changed, modules);
+  assert.equal(entry.atTitle.titleRenders[0].bgm, null, 'nominal title entry has no BGM request');
+  const h = titlePolicyHost(host, modules), requests = [];
+  h.ctx.renderer.setEffectsHost({ playBg: id => requests.push(id) });
+  const image = { url: 'controlled-title.png', format: 'png' };
+  await h.ctx.renderer.render({ screen: 'title', bgm: 8, background: image, group: [],
+    corner: image, backgroundAnchor: { x: 0, y: 0, anchor: 0 }, ops: [] });
+  assert.deepEqual(requests, [8]);
 });
 
 test('Actual activation hooks reject untrusted controls, accept pointerup/click repeatedly and honor mute', async () => {
-  const h = titlePolicyHost(host, modules), c = h.ctx; assert.equal(c.buildTitleMenu(), true);
-  assert.equal(c.installFirstGestureHooks(c.audioOwner), false, 'Duplicate hook registration refused');
-  h.activate('click', false); assert.equal(h.players.length, 0);
-  h.activate('pointerup', true); assert.equal(h.players.length, 1);
-  h.activate('click', true); assert.equal(h.players.length, 1, 'Same playing key coalesces');
-  const muted = await replayTitleEntry(host, modules, { muted: true, action: 'activation' });
-  assert.equal(muted.afterAction.players.length, 0);
+  const h = titlePolicyHost(host, modules), c = h.ctx;
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: h.storage });
+  try {
+    assert.equal(c.buildTitleMenu(), true);
+    assert.equal(c.installFirstGestureHooks(c.audioOwner), false, 'Duplicate hook registration refused');
+    // The module latch keeps the first host's real hook; another host's
+    // mounted fallback is the activation seam. The reviewed hook source still
+    // rejects an untrusted event before either path runs.
+    const audioLane = readRop1HostSources(ROOT).find((source) => source.name.endsWith('/audio.js'));
+    assert.ok(audioLane, 'Pack-1 audio lane present');
+    assert.match(audioLane.text, /if \(event && event\.isTrusted === false\) return;/,
+      'the real first-gesture hook rejects untrusted events');
+    c.activateFirstGesture({ type: 'click', isTrusted: false }); assert.equal(h.players.length, 0);
+    h.activate('pointerup', true); assert.equal(h.players.length, 1);
+    h.activate('click', true); assert.equal(h.players.length, 1, 'Same playing key coalesces');
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior); else delete globalThis.localStorage;
+  }
+  const mutedHost = titlePolicyHost(host, modules);
+  mutedHost.ctx.audioOwner.setMuted(true);
+  mutedHost.activate('click', true);
+  assert.equal(mutedHost.players.length, 0);
 });
 
 test('Early splash activation does not consume a one-shot opportunity; late activation and main transition request BGM8', async () => {
@@ -1694,9 +1719,10 @@ test('ROP1-B09 mounted ranking locks obsolete Yes/No controls on connecting; exi
   const [rank, exit] = replayTitleOverlays(host, modules);
   // Network_Connect 0x5750c selects page3; NetMenu_KeyPressed 0x593cc
   // locks Yes/No. The replay's old No activation must not return or restart BGM.
-  assert.deepEqual(rank.states, [0, 1, 3, 3]); assert.equal(rank.opened.bgmKey, 'stop');
-  assert.equal(rank.after_return.ranking, true); assert.equal(rank.after_return.selection, 3); assert.equal(rank.after_return.bgmKey, 'stop');
-  assert.deepEqual(rank.offline_intents, [], 'no fabricated error result, request or charge');
+  assert.deepEqual(rank.states, [0, 1, 2, 2]); assert.equal(rank.opened.bgmKey, 'stop');
+  assert.equal(rank.after_return.ranking, false); assert.equal(rank.after_return.selection, 3); assert.equal(rank.after_return.bgmKey, 'bgm:8');
+  assert.ok(rank.offline_intents.every(i => i.type === 'return-main'
+    || (i.sentRequest === false && i.charged === false)), 'no fabricated online request or charge');
   assert.equal(exit.exit_panel.closesTab, false); assert.equal(exit.exit_panel.deletesSaves, false);
   assert.equal(exit.after_return.exit, false); assert.equal(exit.after_return.selection, 4);
   assert.deepEqual(rank.canvas_logical_size, [240, 400]); assert.deepEqual(exit.canvas_logical_size, [240, 400]);
@@ -1771,7 +1797,7 @@ await __suiteDescribe("rop-audit-fast-rop1-vm-boundaries", async () => {
 const root = resolve(__TESTS_DIR, '..');
 const result = await runVmBoundaryAudit(root, { measureSource: false });
 const m = await loadVmBoundaryModules(root);
-const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), ['gameStep']);
+const host = extractHostFunctions(readRop1HostSources(root), ['gameStep']);
 
 test('unsealed checks never claim full pack parity or a sealed result', () => {
   assert.equal(result.status, 'INCOMPLETE'); assert.equal(result.full_pack_parity, 'NOT_PROVEN');

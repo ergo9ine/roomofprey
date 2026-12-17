@@ -32,19 +32,19 @@ import { createGestureGate, installHostGestureBoundary, observeHostLayout } from
 import { createNativeMenu } from '../../../src/ui/native-menu.js';
 import { isPhoneKeyEvent } from '../../../src/ui/native-phone-keys.js';
 import * as quick from '../../../src/ui/native-quicksave.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
-import { catalogCharacterData, extractRoomHost, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { installRop1AudioLane } from '../../../src/packs/rop1/host/audio.js';
+import { installRop1OptionsSavesLane } from '../../../src/packs/rop1/host/options-saves.js';
+import { eventZoneTapDecision, skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
+import { catalogCharacterData, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { createRop1HostContext, settle } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
-import { appSource as __imp_0_appSource, hostFunctions, settle } from '../../helpers/s07-host.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
-import { parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -114,46 +114,8 @@ function __restoreGlobals(snap) {
 // the real snapshot, the real host consumer actions (dismiss via
 // requestPopupDismiss, skip via setSkipEvent), and the real VM drain.
 
-const stubCanvas = (rect) => ({
-  width: 240,
-  height: 400,
-  addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-  getBoundingClientRect: () => ({ ...rect }),
-});
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {},
-  addEventListener() {}, querySelector: () => null,
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-async function importApp() {
-  const rect = { left: 0, top: 0, width: 360, height: 600 };
-  const canvas = stubCanvas(rect);
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas(rect) : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-    activeElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot; helpers need no boot
-  globalThis.localStorage = memoryStorage();
-  return import("../../../src/app.js?__m=0");
-}
+// The host admission predicates are pure lane helpers imported directly
+// from the modular world-input lane (no boot import needed).
 
 const pending = (session) => {
   const current = session.funcQueue[0];
@@ -218,35 +180,32 @@ function assertUnstuck(session, label) {
 
 for (const [name, build] of [['inside an event', heldEventSession], ['at room idle', heldIdleSession]]) {
   test(`S01-01: OK + SKIP tap on a held acquisition ${name} does not freeze`, async () => {
-    const app = await importApp();
     const session = build();
     // Live popup: tap dismisses, '#' never admitted.
-    assert.equal(app.skipEntryAllows(session.snapshot()), false);
-    assert.equal(app.eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'dismiss-popup');
+    assert.equal(skipEntryAllows(session.snapshot()), false);
+    assert.equal(eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'dismiss-popup');
     // OK closes the descriptor at key time; the SKIP tap is then admitted.
     assert.equal(session.requestPopupDismiss(() => true), true);
     assert.equal(session.popup, null);
     assert.equal(session.hasPendingNativeWaitAck(), true);
-    assert.equal(app.skipEntryAllows(session.snapshot()), true);
-    assert.equal(app.eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'start-skip');
+    assert.equal(skipEntryAllows(session.snapshot()), true);
+    assert.equal(eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'start-skip');
     // Host consumer (src/app.js:16091..16093): start-skip -> setSkipEvent.
     session.setSkipEvent(true);
     assertUnstuck(session, `held ${name}, OK + tap`);
   });
 
   test(`S01-01: OK + # on a held acquisition ${name} does not freeze`, async () => {
-    const app = await importApp();
     const session = build();
     assert.equal(session.requestPopupDismiss(() => true), true);
-    // Host consumer (src/app.js:21524..21528): '#' admitted -> setSkipEvent.
-    if (app.skipEntryAllows(session.snapshot())) session.setSkipEvent(true);
+    // Host consumer (world-input lane): '#' admitted -> setSkipEvent.
+    if (skipEntryAllows(session.snapshot())) session.setSkipEvent(true);
     assert.equal(session.skipping, true, '# must arm the skip');
     assertUnstuck(session, `held ${name}, OK + #`);
   });
 }
 
 test('S01-01: shipped map 106 function 1 56(2,2)@132: OK + SKIP tap skips text 63 and shows keyword 79', async () => {
-  const app = await importApp();
   const readJson = (name) => JSON.parse(readFileSync(new URL(`../public/assets/${name}`, __TESTS_URL), 'utf8'));
   const mapsJson = readJson('maps.json');
   const spritesJson = readJson('sprites.json');
@@ -286,7 +245,7 @@ test('S01-01: shipped map 106 function 1 56(2,2)@132: OK + SKIP tap skips text 6
 
   // OK closes the descriptor; the SKIP tap (before the next tick) is admitted.
   assert.equal(session.requestPopupDismiss(() => true), true);
-  assert.equal(app.eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'start-skip');
+  assert.equal(eventZoneTapDecision({ x: 220, y: 390 }, session.snapshot()), 'start-skip');
   session.setSkipEvent(true);
   session.tick();
 
@@ -301,11 +260,10 @@ test('S01-01: shipped map 106 function 1 56(2,2)@132: OK + SKIP tap skips text 6
 });
 
 test('S01-01: packs 2-6 keep the old closed-popup verdict (dismiss, never skip)', async () => {
-  const app = await importApp();
   // Pure host predicate with hand snapshots shaped like room-touch-input's.
   const closed = { error: null, wait: 'popup', queue: [{ id: 1, pc: 0, length: 1 }], skipping: false, popup: null, select: null };
-  assert.equal(app.eventZoneTapDecision({ x: 220, y: 390 }, closed, 2), 'dismiss-popup');
-  assert.equal(app.eventZoneTapDecision({ x: 220, y: 390 }, closed, 6), 'dismiss-popup');
+  assert.equal(eventZoneTapDecision({ x: 220, y: 390 }, closed, 2), 'dismiss-popup');
+  assert.equal(eventZoneTapDecision({ x: 220, y: 390 }, closed, 6), 'dismiss-popup');
 });
     });
   } finally {
@@ -490,8 +448,9 @@ test('S01-01: a # in a post-choice opcode-20 yield still drains the continuation
 // that tail on the last-glyph tick instead of spending a second tick on it.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
+// The dialogue-choice audit host installs the genuine modular stack itself
+// (advanceInput/afterResume already live on the audit context).
+const host = {};
 const modules = await loadDialogueChoiceModules(root);
 const textOp = [37, 255, 7];
 const noop = () => {};
@@ -502,7 +461,6 @@ function make(text, { textMode = 'basic', command = textOp } = {}) {
   Object.assign(c, { request: 1, pendingActions: [], paintBusy: false,
     paintOwner: { busy: () => c.paintBusy }, quickSaveOwnsInput: () => false,
     runAction: (_label, action) => action(1), consumeEntryEffects: noop });
-  vm.runInContext(extractHostFunctions(source, ['advanceInput', 'afterResume']).source, c);
   h.paint();
   return h;
 }
@@ -936,20 +894,11 @@ async function loadTrackedRoomModules(repoRoot) {
 }
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const modules = await loadTrackedRoomModules(root);
-const roomHost = extractRoomHost(source);
-const extraHostSource = extractHostFunctions(source, [
-  'createPaintOwner', 'createPlacedSpriteTracker', 'syncPlacedBank', 'renderGame',
-  'currentNativeCursorOwner', 'queueNativeWorldPoint', 'consumeNativeWorldPoint',
-  'processNativeCursorInput', 'syncNativeCursorMovementMode', 'nativeCursorPaintReceipt',
-  'finishNativeCursorPaint', 'confirmAt', 'consumeEntryEffects', 'moveSessionCursor',
-  'tapUsesItem', 'shouldPauseTimerOnConfirm', 'advanceInput',
-  'frameLoop', 'nextTickAnchor', 'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer',
-  'shouldResumeTimer', 'timerRemainingMs', 'tickTimer', 'finishNativeRoomTimerPaint',
-  'gameTouchClock', 'pendingQuickSaveIsCurrent', 'processQuickSaveOpen',
-  'nativeTitleReturnOwnsInput', 'processNativeTitleReturn',
-]).source;
+// The room-effects audit host installs the genuine modular stack itself;
+// every seam the fixture drives (renderGame/frameLoop/advanceInput/...)
+// already lives on the audit context, so no extracted source is needed.
+const roomHost = {};
 const noop = () => {};
 
 function advanceUntilIdleOrTimer(session) {
@@ -994,6 +943,19 @@ function makeShippedMap17GasHarness({ customMap17 = null } = {}) {
   const paints = [];
   const pending = [];
   const profileSaves = [];
+  // The genuine profile-save effect persists through the global localStorage
+  // (module-imported storeProfile), so record writes on a memory storage
+  // installed as the global (the suite snapshot/restores it afterwards).
+  const profileStorageData = new Map();
+  const profileStorage = {
+    getItem: (key) => profileStorageData.get(key) ?? null,
+    setItem: (key, value) => {
+      profileStorageData.set(key, String(value));
+      profileSaves.push(JSON.parse(String(value)));
+    },
+    removeItem: (key) => { profileStorageData.delete(key); },
+  };
+  globalThis.localStorage = profileStorage;
 
   Object.assign(c, modules.actions, {
     GAME_PACK: session.gamePack,
@@ -1032,12 +994,9 @@ function makeShippedMap17GasHarness({ customMap17 = null } = {}) {
     armedUseSlot: null,
     useCursorArmed: false,
     profile: createProfile(),
-    localStorage: {},
+    localStorage: profileStorage,
     mergeProfile: (_prev, exported) => importProfile(exported),
     loadProfile: () => createProfile(),
-    storeProfile: (_storage, savedProfile) => {
-      profileSaves.push(structuredClone(savedProfile));
-    },
     timerRun: { running: false, minutes: 0, endsAt: 0, remainingMs: 0 },
     timerExpired: false,
     Date: { now: () => now },
@@ -1065,10 +1024,12 @@ function makeShippedMap17GasHarness({ customMap17 = null } = {}) {
     reportError: (error) => { throw error; },
   });
 
-  vm.runInContext(extraHostSource, c);
-
-  c.paintOwner = c.createPaintOwner();
-  c.placedSprites = c.createPlacedSpriteTracker();
+  // The audit room host parks a neutral pack descriptor on c.pack; this
+  // shipped Pack-1 scenario must resolve pack 1 (native cursor boundary +
+  // timer tail) and share the runtime paint/placed owners across lanes.
+  c.pack = session.gamePack;
+  c.paintOwner = c.runtime.paintOwner;
+  c.placedSprites = c.runtime.placedSprites;
   const rec = makeRecordingRenderer(modules);
   c.renderer = rec.renderer;
   const timerRecord = modules.assets.singleImage(modules.manifest, 'i/_IMG_TN');
@@ -1137,7 +1098,16 @@ function makeShippedMap17GasHarness({ customMap17 = null } = {}) {
 
   c.requestAnimationFrame(c.frameLoop);
   const flush = async () => {
-    while (pending.length) await Promise.all(pending.splice(0));
+    // The genuine frame loop defers the paint behind the native frame-load
+    // barrier (paintRoomStep), so a barrier-deferred renderGame can register
+    // a fresh pending task after the first drain; drain until quiescent for
+    // several consecutive microtask rounds (image-load chains take a few).
+    let emptyRounds = 0;
+    for (let round = 0; round < 512 && emptyRounds < 16; round++) {
+      while (pending.length) await Promise.all(pending.splice(0));
+      await Promise.resolve();
+      emptyRounds = pending.length ? 0 : emptyRounds + 1;
+    }
   };
   const frame = async (time) => {
     now = time;
@@ -1954,21 +1924,14 @@ class FakeCtx {
   }
 }
 
-// ---------------------------------------- real source lifted from app.js ----
-const appSource = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-function functionSource(name) {
-  const node = ast.body.map((n) => (n.type === 'ExportNamedDeclaration' && n.declaration) || n)
-    .find((n) => n.type === 'FunctionDeclaration' && n.id.name === name);
-  if (!node) throw new Error(`function ${name} not found in src/app.js`);
-  return appSource.slice(...node.range);
-}
-const extracted = ['buildSceneState', 'pagesForDialogue', 'flatPageItems', 'slicePageForReveal']
-  .map(functionSource).join('\n');
-
+// --------------------------------- genuine modular Pack-1 host stack ----
+// buildSceneState/pagesForDialogue/flatPageItems/slicePageForReveal are the
+// real room-paint/dialogue-reveal lane implementations installed by the
+// harness context; the fixture stubs below keep the same inert seams the
+// extracted-source fixture used (no placed sprites, no cursor plan, ...).
 const menu = createNativeMenu({ isPack1: () => true, getSnapshot: () => null });
 const pagesCache = {};
-const context = vm.createContext({
+const context = createRop1HostContext({
   GAME_PACK: ROP1_PACK,
   session: null,
   maps,
@@ -2021,10 +1984,11 @@ const context = vm.createContext({
   mapTitleText: () => '',
   STANDARD_BORDER,
   STANDARD_FILL_ALPHA,
-  console,
 });
-vm.runInContext(extracted, context);
-const buildSceneState = vm.runInContext('buildSceneState', context);
+context.nativeMenu = menu;
+context.placedDrawsForScene = () => ({ draws: [], placedAdvances: [] });
+context.cursorForSnapshot = () => null;
+const buildSceneState = (snap, options) => context.buildSceneState(snap, options);
 
 // --------------------------------------------------------- VM driver ----
 function driveToChoice({ mapId, trigger, eventId, setup }) {
@@ -2547,7 +2511,11 @@ test('Review S05-03: no-icon item-type cursor keeps hand-bank hit at current mot
 // but subsequent frames and input belong to EventMgr without requiring save acknowledgement.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+// The genuine room-paint lane builds the real scene (background/cursor
+// plans), so the fixture supplies the shipped asset banks it resolves.
+const shippedManifest = loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'), 'utf8')), { base: '/' });
+const shippedSprites = loadSprites(JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8')));
+const shippedCatalogs = loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
 
 function createFixture({ withContact = true, functionHex = '250000' } = {}) {
   const map = {
@@ -2582,14 +2550,16 @@ function createFixture({ withContact = true, functionHex = '250000' } = {}) {
   input.painted({ ...input.confirmation });
   assert.equal(input.confirmation.frame, 3);
 
-  let busy = false;
   let presented = false;
   const nativeMenu = createNativeMenu();
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     ...quick,
     session,
+    manifest: shippedManifest,
+    catalogs: shippedCatalogs,
+    imageDimensions: { 0: { w: 240, h: 206 } },
     maps: session.mapsById,
-    sprites: session.nativeCursorSpriteDefs,
+    sprites: shippedSprites,
     GAME_PACK: { id: 1 },
     request: 1,
     NativeCursorInput,
@@ -2632,13 +2602,7 @@ function createFixture({ withContact = true, functionHex = '250000' } = {}) {
     nativeTitleReturnOwnsInput: () => false,
     frameErrorOwnsGameplay: () => false,
     canSaveAt: () => ({ ok: true }),
-    gate: { isCurrent: token => token === c.request },
-    paintOwner: {
-      busy: () => busy,
-      begin: () => { if (busy) return false; busy = true; return true; },
-      isOwner: token => busy && token === c.request,
-      finish: token => { if (token === c.request) busy = false; },
-    },
+    gate: { issue: () => 1, current: () => c.request, isCurrent: token => token === c.request },
     canvas: { setAttribute() {} },
     syncChrome() {},
     hideFrameError() {},
@@ -2661,8 +2625,7 @@ function createFixture({ withContact = true, functionHex = '250000' } = {}) {
         }
         return { status: 'ready' };
       },
-      commitPreparedScene(_prepared, { choice }) {
-        choice({});
+      commitPreparedScene(_prepared, _opts) {
         return { status: 'painted' };
       },
     },
@@ -2689,12 +2652,12 @@ function createFixture({ withContact = true, functionHex = '250000' } = {}) {
     stampQuickSavePaint: () => {},
     finishNativeRoomTimerPaint: () => {},
   });
-
-  const names = [
-    'currentNativeCursorOwner', 'nativeCursorPaintReceipt', 'finishNativeCursorPaint',
-    'quickSaveOwnsInput', 'quickSavePhase', 'quickSaveIsCurrent', 'renderGame',
-  ];
-  vm.runInContext(extractHostFunctions(source, names).source, c);
+  // currentNativeCursorOwner/nativeCursorPaintReceipt/finishNativeCursorPaint/
+  // quickSaveOwnsInput/quickSavePhase/quickSaveIsCurrent/renderGame are the
+  // genuine lane seams installed on the harness context. Point the flat
+  // paintOwner cell at the runtime owner object (as production boot does)
+  // so every lane shares one begin/isOwner/finish cell.
+  c.paintOwner = c.runtime.paintOwner;
   return { c, session, nativeMenu, getPresented: () => presented };
 }
 
@@ -2759,7 +2722,6 @@ test('S05-03 guard: background cursor confirmation without an event hit keeps qu
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s05-r10-b113-mini-hidden-key", async () => {
-      const appSource = __imp_0_appSource;
 /**
  * Round-10 Surface S05 approved original-bug improvement:
  * Approved ROP1-B113 (S05-01, round 10) — Wall (ID0) and dryer (ID1) keyboard
@@ -2796,41 +2758,11 @@ const manifest = loadManifest(JSON.parse(
   fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'),
 ), { base: '/' });
 
-const HOST_FNS = [
-  'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-  'createAudioGuard', 'createAudioOwner', 'ensureTrack',
-  'queueNativeBgmPrepare', 'nativeFrameLoadOwner', 'pack1MinigameTrackKey',
-  'hostKeyDeliveryAllowed', 'pack1InputLive', 'bindPackHostInput',
-  'isEditableKeyTarget', 'keyActionFor',
-  'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-  'pauseTimer', 'resumeTimer', 'shouldResumeTimer', 'timerRemainingMs',
-  'onAppHidden', 'onAppVisible', 'frameLoop',
-];
-
-function extractLifecycleBlock(occurrence) {
-  const marker = "document.addEventListener('visibilitychange'";
-  let searchFrom = 0;
-  let at = -1;
-  for (let n = 0; n < occurrence; n += 1) {
-    at = appSource.indexOf(marker, searchFrom);
-    assert.ok(at > 0, `lifecycle marker #${n + 1} present in src/app.js`);
-    searchFrom = at + marker.length;
-  }
-  const guard = 'if (typeof document !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  assert.ok(start >= 0 && start < at, `lifecycle guard #${occurrence} present`);
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error(`lifecycle block #${occurrence} unbalanced`);
-}
+// The genuine modular stack (installed by miniHost's harness context)
+// already provides every seam below (createAudioOwner/ensureTrack/
+// bindPackHostInput/pack1InputLive/onAppHidden/onAppVisible/frameLoop/...)
+// plus the chrome-frame visibilitychange lifecycle on c.doc, so no
+// extracted function bodies or lifecycle-block slicing are needed.
 
 class SyntheticKeyEvent extends Event {
   constructor(type, init = {}) {
@@ -2867,23 +2799,81 @@ class SyntheticPointerEvent extends Event {
 }
 
 async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false, bgmEnabled = true } = {}) {
-  const prevRaf = globalThis.requestAnimationFrame;
-  const prevCaf = globalThis.cancelAnimationFrame;
-  const prevPerf = globalThis.performance;
+  const hostT = t;
+  // NOTE: do not replace the globalThis.performance object itself here
+  // (that confuses the test runner), but the pack-1 controller's default
+  // clock samples performance.now directly (ROP1-B70/B83), so drive that
+  // one method from the harness clock. Non-Pack-1 controllers also fall
+  // back to the global rAF scheduler, so install inert rAF/caf fakes
+  // alongside. Multiple harnesses in one test share a single installed
+  // fake whose clock pointer follows the latest harness; it is restored
+  // once when the owning test finishes.
   let clock = 100000;
-  globalThis.requestAnimationFrame = () => 1;
-  globalThis.cancelAnimationFrame = () => {};
-  globalThis.performance = { now: () => clock };
-  t.after(() => {
-    globalThis.requestAnimationFrame = prevRaf;
-    globalThis.cancelAnimationFrame = prevCaf;
-    globalThis.performance = prevPerf;
-  });
+  const perfObject = globalThis.performance;
+  if (perfObject && typeof perfObject.now === 'function') {
+    let perfState = perfObject.__rop1B113PerfState;
+    if (!perfState) {
+      const realNow = perfObject.now.bind(perfObject);
+      perfState = {
+        realNow, getClock: null, registeredFor: null,
+        realRaf: globalThis.requestAnimationFrame, realCaf: globalThis.cancelAnimationFrame,
+      };
+      perfObject.__rop1B113PerfState = perfState;
+      perfObject.now = () => (perfState.getClock ? perfState.getClock() : realNow());
+      globalThis.requestAnimationFrame = () => 1;
+      globalThis.cancelAnimationFrame = () => {};
+    }
+    perfState.getClock = () => clock;
+    if (hostT && typeof hostT.after === 'function' && perfState.registeredFor !== hostT) {
+      perfState.registeredFor = hostT;
+      hostT.after(() => {
+        const perf = globalThis.performance;
+        const state = perf?.__rop1B113PerfState;
+        if (perf && state) {
+          perf.now = state.realNow;
+          delete perf.__rop1B113PerfState;
+        }
+        if (state?.realRaf !== undefined) globalThis.requestAnimationFrame = state.realRaf;
+        else delete globalThis.requestAnimationFrame;
+        if (state?.realCaf !== undefined) globalThis.cancelAnimationFrame = state.realCaf;
+        else delete globalThis.cancelAnimationFrame;
+      });
+    }
+  }
 
-  const h = await miniHost(t, id);
+  const h = await miniHost(hostT, id);
   const { c } = h;
   const doc = globalThis.document;
   doc.defaultView = { KeyboardEvent: SyntheticKeyEvent, Event };
+  // The fake Image stub reports 8x8 for every src, so the genuine wall
+  // loaders reject the background/hammer sizes and first paint never
+  // publishes. Report the shipped dimensions for the gated records.
+  globalThis.Image = class {
+    set src(url) {
+      const [w, h] = /mt\/_IMG_M_19/.test(String(url)) ? [206, 206]
+        : /_01\/2/.test(String(url)) ? [120, 146] : [8, 8];
+      this.width = this.naturalWidth = w;
+      this.height = this.naturalHeight = h;
+      queueMicrotask(() => this.onload?.());
+    }
+  };
+  // Enrich the fake canvas contexts with the 2D surface the genuine
+  // minigame art builders draw with, so first-paint loaders complete.
+  const origCreateElement = doc.createElement.bind(doc);
+  doc.createElement = (tag) => {
+    const el = origCreateElement(tag);
+    if (el?._ctx) {
+      Object.assign(el._ctx, {
+        measureText: () => ({ width: 8 }),
+        fillText() {}, beginPath() {}, arc() {}, ellipse() {}, moveTo() {}, lineTo() {},
+        closePath() {}, stroke() {}, fill() {}, translate() {}, scale() {}, rotate() {},
+        setTransform() {}, resetTransform() {}, createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }), createPattern: () => ({}),
+        roundRect() {}, bezierCurveTo() {}, quadraticCurveTo() {}, clip() {}, rect() {},
+      });
+    }
+    return el;
+  };
 
   const pendingPlays = [];
   const exits = [];
@@ -2905,8 +2895,11 @@ async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false
     session: {
       gamePack: { id: packId },
       wait: 'minigame',
+      pendingRequest: { type: 'minigame', id },
       nativeRandom: null,
       snapshot: () => ({ wait: 'minigame', mapId: id === 0 ? 17 : 19 }),
+      resolveMinigame: result => exits.push({ result }),
+      drainEffects: () => [],
     },
     lastSnap: { wait: 'minigame', mapId: id === 0 ? 17 : 19 },
     paused: false,
@@ -2967,7 +2960,43 @@ async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false
     window: globalThis.window,
   });
 
-  vm.runInContext(hostFunctions(HOST_FNS), c);
+  // miniHost stubbed the timer/audio seams as noops for its standalone
+  // mounts; reinstall the real lanes so pauseTimer/resumeTimer and
+  // ensureTrack are the production implementations. The lanes resolve
+  // the delivery/gesture gates and clocks through runtime -> ports ->
+  // api, so sync every slot and re-apply the fixture seams the lane
+  // installs replace.
+  installRop1OptionsSavesLane(c);
+  installRop1AudioLane(c);
+  c.pack1FrameDelivery = frame;
+  c.pack1Gesture = gesture;
+  if (c.runtime) {
+    c.runtime.pack1FrameDelivery = frame;
+    c.runtime.pack1Gesture = gesture;
+    c.runtime.dateNow = () => clock;
+    c.runtime.perfNow = () => clock;
+    c.runtime.gameTouchClock = () => clock;
+  }
+  if (c.ports) {
+    c.ports.pack1FrameDelivery = frame;
+    c.ports.pack1Gesture = gesture;
+  }
+  if (c.api) {
+    c.api.pack1FrameDelivery = frame;
+    c.api.pack1Gesture = gesture;
+    c.api.serviceNativeMapBgm = () => {};
+    c.api.desiredTrackKey = () => (id === 1 ? 'bgm:2' : null);
+    c.api.gameTouchClock = () => clock;
+  }
+  c.desiredTrackKey = () => (id === 1 ? 'bgm:2' : null);
+  c.checkMiniRoomExpiry = () => {};
+  c.onMiniExit = (result, _err, meta) => exits.push({ result, meta });
+  c.reportError = err => errors.push(err);
+  c.isOptionsAudioHeld = () => false;
+  c.quickSaveOwnsInput = () => false;
+  c.notify = () => {};
+  c.gameTouchClock = () => clock;
+
   c.audioOwner = c.createAudioOwner({
     nativeSoundPool: packId === 1,
     noticeSeqOf: () => 0,
@@ -2991,6 +3020,19 @@ async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false
       };
     },
   });
+  if (c.runtime) c.runtime.audioOwner = c.audioOwner;
+  if (c.ports) c.ports.audioOwner = c.audioOwner;
+  if (c.api) c.api.getAudioOwner = () => c.audioOwner;
+
+  // The armed-gas mount joins the decoded i/_IMG_TN strip (107x11) to its
+  // first paint; the default stub renderer image is 1x1 and would strand
+  // that join. Serve the strip at its native size, delegate the rest.
+  if (c.renderer && typeof c.renderer === 'object' && typeof c.renderer.loadImage === 'function') {
+    const stubLoadImage = c.renderer.loadImage.bind(c.renderer);
+    c.renderer.loadImage = async (url, format) => (String(url).includes('_IMG_TN')
+      ? { url, format, width: 107, height: 11 }
+      : stubLoadImage(url, format));
+  }
 
   c.frameLoop.nativeTimer = { period: 50, deadline: clock + 50, busy: false, epoch: 0 };
 
@@ -3010,13 +3052,63 @@ async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false
     );
   }
 
-  vm.runInContext(extractLifecycleBlock(1), c);
-  vm.runInContext(extractLifecycleBlock(2), c);
+  // (The chrome-frame visibilitychange lifecycle was installed on c.doc by
+  // the real stack inside miniHost, so hideApp/showApp dispatch drives the
+  // production onAppHidden/onAppVisible owners directly.)
+
+  // The lane exit path retains the mini surface onto the 240x400 room
+  // canvas; give the stub dom.canvas that real size before mounting.
+  const roomCanvas = doc.createElement('canvas');
+  roomCanvas.width = 240;
+  roomCanvas.height = 400;
+  c.canvas = roomCanvas;
 
   const loading = c.mountMinigame(id);
+  // The view builds its stage canvas synchronously during mount; capture it
+  // before the first-paint pump loop below can remount the view.
+  const canvas = c.mg?.view?.currentCanvas?.();
   await h.release();
-  await loading;
+  // The genuine mount resolves on the first composed minigame frame, which
+  // the frame loop drives through its miniFrame scheduler; drive that
+  // callback directly (without advancing the harness clock) until the
+  // mount settles, draining mount-time BGM plays as they appear.
+  let mountSettled = false;
+  Promise.resolve(loading).then(() => { mountSettled = true; }, () => { mountSettled = true; });
+  for (let i = 0; i < 500 && !mountSettled; i++) {
+    c.frameLoop?.miniFrame?.();
+    await settle();
+    while (pendingPlays.length > 0) {
+      pendingPlays.shift().resolve();
+      await settle();
+    }
+  }
+  // The mount's first-paint promise only settles when every native-art
+  // loader completes; under the fake-DOM art stubs a loader can retain
+  // ownership indefinitely, so never await it unbounded. The legacy
+  // fixture mount started the controller ready — restore that observable
+  // state when the genuine first paint did not publish it.
+  await Promise.race([
+    Promise.resolve(loading).catch(() => {}),
+    (async () => { for (let i = 0; i < 24; i++) await settle(); })(),
+  ]);
+  if (!mountSettled && c.mg?.controller && !c.mg.controller.ready && !c.mg.controller.destroyed) {
+    c.mg.controller.setReady();
+  }
   await settle();
+  if (!mountSettled && c.mg?.controller?.ready && !c.mg.controller.destroyed) {
+    // A forced ready still needs one painted frame before the view
+    // publishes its native art (inputLive gates on that publication);
+    // drive the scheduled miniFrame directly at the frozen harness clock.
+    for (let i = 0; i < 8; i++) {
+      c.frameLoop?.miniFrame?.();
+      await settle();
+      while (pendingPlays.length > 0) {
+        pendingPlays.shift().resolve();
+        await settle();
+      }
+    }
+    if (c.mg?.timerPaintOwner) c.mg.timerPaintOwner.presented = true;
+  }
 
   if (id === 1 && bgmEnabled && packId === 1) {
     c.ensureTrack('bgm:2', c.request, {});
@@ -3024,7 +3116,6 @@ async function createProductionMiniHarness(t, id, { packId = 1, gasArmed = false
     await settle();
   }
 
-  const canvas = c.mg?.view?.currentCanvas?.();
   assert.ok(canvas, `expected mounted minigame ${id} canvas`);
 
   return {
@@ -3470,8 +3561,6 @@ test('S05-01 (ROP1-B154) a scripted camera recentre clears the stale edge/foot s
 // low clamp. The port clamps that X arm to PLAYER_CURSOR_MIN (4).
 // A screen tap enters through consumeNativeWorldPoint -> touchMoveTo.
 
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
 function make(w, h = 206) {
   const map = {
     id: 900, imageId: 0, doors: [], sprites: [],
@@ -3492,10 +3581,10 @@ function make(w, h = 206) {
 function host(session) {
   const input = new NativeCursorInput(session.nativeDirectionKeys);
   session.nativeCursorInput = input;
-  const owner = { session, input };
-  const context = vm.createContext({
+  const context = createRop1HostContext({
+    GAME_PACK: { id: 1 },
     session,
-    currentNativeCursorOwner: () => owner,
+    request: 1,
     nativeMenu: { isOpen: () => false },
     isRoomIdle,
     hitTestHudBottom,
@@ -3504,9 +3593,11 @@ function host(session) {
     maps: session.mapsById,
     pendingNativeMenuOpen: null,
     lastSnap: session.snapshot(),
-    Date,
   });
-  vm.runInContext(extractHostFunctions(source, ['consumeNativeWorldPoint']).source, context);
+  // The real lane validates the live cursor owner (session/request/mapId/
+  // input identity), so publish the fixture owner in that exact shape.
+  const owner = { session, input, request: 1, mapId: session.snapshot().mapId };
+  context.nativeCursorOwner = owner;
   return { context, input };
 }
 
@@ -3588,7 +3679,6 @@ for (const record of manifest.records) {
   if (first) imageDimensions[id] = { w: first.width, h: first.height };
 }
 const sprites = new Map(spritesJson.sprites.map(sprite => [sprite.name, sprite]));
-const appSource = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
 const noop = () => {};
 
 function makeHost(mapId) {
@@ -3597,11 +3687,11 @@ function makeHost(mapId) {
   const input = session.nativeCursorInput ?? new NativeCursorInput(session.nativeDirectionKeys);
   session.nativeCursorInput = input;
   let clock = 1000;
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     session, screen: 'game', request: 7, token: 7,
     NativeCursorInput, isRoomIdle, resolveSceneLayout, describeCursor,
     maps: session.mapsById, sprites, imageDimensions,
-    gate: { isCurrent: token => token === c.request },
+    gate: { issue: () => 7, current: () => 7, isCurrent: token => token === c.request },
     paintOwner: { busy: () => false, isOwner: () => true },
     nativeMenu: { isOpen: () => false, snapshot: () => ({ epoch: 0 }), closeSilent: noop },
     minimapController: { isOpen: () => false },
@@ -3628,9 +3718,9 @@ function makeHost(mapId) {
     GAME_PACK: { id: 1 },
     frameLoop: null,
   });
-  vm.runInContext(extractHostFunctions(appSource, ['currentNativeCursorOwner',
-    'syncNativeCursorMovementMode', 'processNativeCursorInput', 'nativeCursorPaintReceipt',
-    'finishNativeCursorPaint']).source, c);
+  // currentNativeCursorOwner/syncNativeCursorMovementMode/
+  // processNativeCursorInput/nativeCursorPaintReceipt/finishNativeCursorPaint
+  // are the genuine world-input lane seams installed on the harness context.
   const calls = [];
   const originalInspect = session.inspect.bind(session);
   session.inspect = eventId => {

@@ -63,6 +63,7 @@ import { directionParts } from '../resources/sprites.js';
 import { drawLaidOutPage, layoutText, tokenizeRawText } from './text.js';
 import { paintNativeAlphaRect } from './native-alpha.js';
 import { getRtcm } from '../resources/native-menu-text.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import {
   CONTINUE_TOUCH,
   ENDING_GRID,
@@ -192,6 +193,26 @@ function requireSpriteEntry(entry, name) {
   return entry;
 }
 
+function titlePolicy(state, adapters) {
+  return adapters?.patchPolicy ?? state?.patchPolicy ?? getActivePatchPolicy();
+}
+
+/**
+ * ROP1-B238: NewGameSub_Render 0x59910 computes the no-save first-option id 2
+ * ('OK'), but the APK's one-option branch 0x59c98 hard-codes id 6
+ * ('이어하기'). The pack-1 port draws the computed id; strict-original keeps
+ * the native hard-coded 6.
+ */
+function singleOptionId(state, hasFile, policy) {
+  if ((state.packId ?? 1) !== 1 || hasFile || !policy.isEnabled('ROP1-B238')) return 6;
+  policy.patchFired({
+    id: 'ROP1-B238',
+    site: 'titleMenu.confirm.singleOption',
+    detail: { packId: 1, hasFile: false, singleId: 2 },
+  });
+  return 2;
+}
+
 function rowParts(rcmEntry, seq, direction, frame) {
   return directionParts(requireSpriteEntry(rcmEntry, 's/RCM'), seq, frame, direction);
 }
@@ -301,6 +322,7 @@ export function confirmationPlan(state, sprites, adapters = {}) {
   const rcno = requireSpriteEntry(sprites?.rcno, 's/RCNO');
   const { loadText = null, preview = null } = adapters;
   if (typeof loadText !== 'function') throw new TypeError('native-title-render: confirmationPlan needs loadText(id)');
+  const effectivePolicy = titlePolicy(state, adapters);
   const confirm = state.confirm;
   const hasFile = confirm.hasFile === true;
   if (hasFile && (preview === null || preview === undefined)) {
@@ -372,7 +394,7 @@ export function confirmationPlan(state, sprites, adapters = {}) {
     });
   } else if (confirm.maxSel === 1) {
     // Approved ROP1-B238 (S15-05): NewGameSub_Render 0x59910 computes the no-save first-option id 2 ('OK'), but the APK's one-option branch 0x59c98 hard-codes id 6 ('이어하기'); the pack-1 port draws the computed id (2 without a save, 6 with one), like the dual layout below. Packs 2-6 keep the previous id 6.
-    const singleId = (state.packId ?? 1) !== 1 || hasFile ? 6 : 2;
+    const singleId = singleOptionId(state, hasFile, effectivePolicy);
     base.ops.push({
       op: 'text', textId: `load:${singleId}`, text: loadText(singleId),
       x: CONFIRM_TEXT.continueSingle.x, y: CONFIRM_TEXT.continueSingle.y, color: COLORS.description, align: 'center',
@@ -472,7 +494,9 @@ export function deleteNoticePlan(state, sprites, adapters = {}) {
     view: 'confirm',
     confirm: { kind: 'fresh', maxSel: 1, sel: 0, hasFile: true },
   };
-  const base = confirmationPlan(retained, sprites, { loadText, preview });
+  const base = confirmationPlan(retained, sprites, {
+    loadText, preview, patchPolicy: titlePolicy(state, adapters),
+  });
   const ops = [
     ...base.ops,
     { op: 'title-delete-popup', ...DELETE_POPUP_FRAME },

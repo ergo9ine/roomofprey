@@ -1,5 +1,9 @@
 # 원본 버그 후보 (팩4 클린룸 감사)
 
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop4/index.js` 진입점 아래 `host/` (9 lanes)·`core/` (58)·`render/` (35)·`ui/` (51)·`resources/` (7)로 모듈화되어 있고, 선언적 패치는 `core/patches/policy.js` (35 rules)에 모여 있다.
+
 팩4(검은방 4) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. 정책상 포트는 `strict-original` 모드에서 49개 항목 모두를 원본 그대로 재현하며, 보정 여부는 사용자가 정한다.
 
 - 보정하기로 하면 해당 항목을 [승인된 원본 동작 개선](rop4-original-bug-fixes.md) 표에 `ROP4-Bxx`로 올리고, `src/packs/rop4/core/patches/policy.js`에 등록한다.

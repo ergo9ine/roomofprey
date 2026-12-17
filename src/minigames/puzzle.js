@@ -16,6 +16,8 @@
  * Rules (board, moves, answer check) stay in session.js.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 /** Logical picture base (native centered 120x146 at (60,127)). */
 export const PUZZLE_BASE_X = 60;
 export const PUZZLE_BASE_Y = 127;
@@ -84,6 +86,19 @@ export const PUZZLE_APPROVED_ROP1_B179 = Object.freeze({
   }),
 });
 
+// Native touch geometry behind the approved corrections above. PatchPolicy
+// ('strict-original' or per-ID overrides) replays these values; the default
+// 'patched' mode keeps the drawn corrections.
+const PUZZLE_NATIVE_CELL_X = PUZZLE_BASE_X + 22;
+const PUZZLE_NATIVE_CELL_Y = PUZZLE_BASE_Y + 21;
+const PUZZLE_NATIVE_CELL_RIGHT = PUZZLE_BASE_X + 100;
+const PUZZLE_NATIVE_CONFIRM = Object.freeze({
+  x: PUZZLE_BASE_X + 45,
+  y: PUZZLE_BASE_Y + 113,
+  w: 33,
+  h: 14,
+});
+
 export const PUZZLE_RECORD = 'i/_IMG_M_2';
 export const PUZZLE_BASE_CHILD = 0;
 
@@ -99,46 +114,95 @@ export function puzzleTileOrigin(cell) {
 }
 
 /** Logical bounding rect of one native 26x26 touch cell. */
-export function puzzleCellRect(cell) {
+export function puzzleCellRect(cell, policy = null) {
   if (!Number.isInteger(cell) || cell < 0 || cell > 8) {
     throw new RangeError(`puzzle visual: cell must be 0..8, got ${cell}`);
   }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const originX = effectivePolicy.isEnabled('ROP1-B102') ? PUZZLE_CELL_X : PUZZLE_NATIVE_CELL_X;
+  const originY = effectivePolicy.isEnabled('ROP1-B102') ? PUZZLE_CELL_Y : PUZZLE_NATIVE_CELL_Y;
   const col = cell % 3;
   const row = (cell / 3) | 0;
   return {
-    x: PUZZLE_CELL_X + col * PUZZLE_TILE,
-    y: PUZZLE_CELL_Y + row * PUZZLE_TILE,
+    x: originX + col * PUZZLE_TILE,
+    y: originY + row * PUZZLE_TILE,
     w: PUZZLE_TILE,
     h: PUZZLE_TILE,
   };
 }
 
-/**
- * Map one logical-screen point to a puzzle action (native 0x531f8..0x532a0):
- * inside the 26px cell area -> { kind:'cell', cell }; inside the 33x14
- * confirm zone -> { kind:'confirm' }; otherwise null.
- */
-export function puzzleHitFromPoint(x, y) {
-  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
-    return null;
-  }
+function puzzleInRect(x, y, r, inclusive) {
+  if (inclusive) return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+function puzzleHitFlags(policy) {
+  return {
+    b02: policy.isEnabled('ROP1-B02'),
+    b05: policy.isEnabled('ROP1-B05'),
+    b102: policy.isEnabled('ROP1-B102'),
+    b131: policy.isEnabled('ROP1-B131'),
+    b179: policy.isEnabled('ROP1-B179'),
+  };
+}
+
+function computePuzzleHit(x, y, flags) {
+  const originX = flags.b102 ? PUZZLE_CELL_X : PUZZLE_NATIVE_CELL_X;
+  const originY = flags.b102 ? PUZZLE_CELL_Y : PUZZLE_NATIVE_CELL_Y;
+  const right = flags.b179 ? PUZZLE_TOUCH_RIGHT : PUZZLE_NATIVE_CELL_RIGHT;
   // Approved ROP1-B102 (S14-02, round 9): the APK divides puzzle touch offsets from (82, 148); the port divides from drawn (81, 147). Approved ROP1-B179 ends the zone at the drawn right edge (158); the ROP1-B02 last-column clamp stays as the guard for the division.
-  if (x >= PUZZLE_CELL_X && x <= PUZZLE_TOUCH_RIGHT
-    && y >= PUZZLE_CELL_Y && y <= PUZZLE_TOUCH_BOTTOM) {
+  if (x >= originX && x <= right
+    && y >= originY && y <= PUZZLE_TOUCH_BOTTOM) {
     // Approved ROP1-B02: the APK's inclusive right edge selects the next row's first cell; the port stays in the last column. Approved ROP1-B179 ends the cell zone at x=158 (drawn grid edge), so this clamp now only guards the division inside the drawn grid.
-    const col = Math.min(2, ((x - PUZZLE_CELL_X) / PUZZLE_TILE) | 0);
-    const row = ((y - PUZZLE_CELL_Y) / PUZZLE_TILE) | 0;
+    const colRaw = ((x - originX) / PUZZLE_TILE) | 0;
+    const col = flags.b02 ? Math.min(2, colRaw) : colRaw;
+    const row = ((y - originY) / PUZZLE_TILE) | 0;
     const cell = row * 3 + col;
     // Approved ROP1-B05: the APK accepts y=226 as out-of-bounds cells 9..12, explicitly including cell 12 at (160,226); the port ignores non-0..8 cells.
-    if (cell < 0 || cell > 8) return null;
+    if (flags.b05 && (cell < 0 || cell > 8)) return null;
     return { kind: 'cell', cell };
   }
   // Approved ROP1-B131 (S14-02, round 14): the APK uses inclusive upper bounds (MainFrame_isPointInZone 0x4db3c); the port compares with strict upper bounds so confirm matches drawn art.
-  if (x >= PUZZLE_CONFIRM.x && x < PUZZLE_CONFIRM.x + PUZZLE_CONFIRM.w
-    && y >= PUZZLE_CONFIRM.y && y < PUZZLE_CONFIRM.y + PUZZLE_CONFIRM.h) {
+  const confirm = flags.b179 ? PUZZLE_CONFIRM : PUZZLE_NATIVE_CONFIRM;
+  if (puzzleInRect(x, y, confirm, !flags.b131)) {
     return { kind: 'confirm' };
   }
   return null;
+}
+
+function puzzleHitKey(hit) {
+  if (hit === null) return '';
+  return hit.kind === 'cell' ? `cell:${hit.cell}` : hit.kind;
+}
+
+const PUZZLE_HIT_SITES = Object.freeze([
+  Object.freeze(['ROP1-B02', 'b02', 'minigames.puzzle.cellRightClamp']),
+  Object.freeze(['ROP1-B05', 'b05', 'minigames.puzzle.cellOutOfBoard']),
+  Object.freeze(['ROP1-B102', 'b102', 'minigames.puzzle.cellOrigin']),
+  Object.freeze(['ROP1-B131', 'b131', 'minigames.puzzle.confirmBounds']),
+  Object.freeze(['ROP1-B179', 'b179', 'minigames.puzzle.cellRightEdge']),
+]);
+
+/**
+ * Map one logical-screen point to a puzzle action (native 0x531f8..0x532a0):
+ * inside the 26px cell area -> { kind:'cell', cell }; inside the 33x14
+ * confirm zone -> { kind:'confirm' }; otherwise null. Optional PatchPolicy
+ * replays the native geometry for disabled approved IDs.
+ */
+export function puzzleHitFromPoint(x, y, policy = null) {
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
+    return null;
+  }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const flags = puzzleHitFlags(effectivePolicy);
+  const hit = computePuzzleHit(x, y, flags);
+  const key = puzzleHitKey(hit);
+  for (const [id, flag, site] of PUZZLE_HIT_SITES) {
+    if (!flags[flag]) continue;
+    const nativeKey = puzzleHitKey(computePuzzleHit(x, y, { ...flags, [flag]: false }));
+    if (nativeKey !== key) effectivePolicy.patchFired({ id, site, detail: { x, y, hit } });
+  }
+  return hit;
 }
 
 /**

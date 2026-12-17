@@ -38,23 +38,62 @@ export const ROP6_EVENTPOPUP_CHROME = Object.freeze([
   'm_pnlScrollPageArea',
 ]);
 
+/** Chrome sprite cells with real staged SpriteGroup slots (`1_40.bin` kind-4 tails). */
+export const ROP6_EVENTPOPUP_SPRITE_CELLS = Object.freeze([
+  'm_sgFormSkin',
+  'm_sgCloseBtn',
+  'm_sgScrollPrevBtn',
+  'm_sgScrollNextBtn',
+  'm_sgBannerSlot0_Frame',
+  'm_sgBannerSlot0_TimeBG',
+  'm_sgBannerSlot1_Frame',
+  'm_sgBannerSlot1_TimeBG',
+]);
+
+const SPRITE_CELLS = new Set(ROP6_EVENTPOPUP_SPRITE_CELLS);
+
+/** Cells the current op list paints (visibility filter: authored-hidden twins never appear, P6-UI-28). */
+export function rop6EventPopupVisibleCells(ops) {
+  const out = [];
+  for (const op of ops || []) {
+    if (!op || op.t !== 'sprite' || !op.cell || out.includes(op.cell)) continue;
+    out.push(op.cell);
+  }
+  return out;
+}
+
 /**
  * EventPopup draw ops. `cells` = name→rect; `popup` = the popup state.
  * `banners` = optional banner-index→image-ref map for ONLINE use only
  * (offline: omit → every slot draws nothing, exactly like the device).
+ * Chrome sprite groups emit real staged-slot descriptors (`t:'sprite'`);
+ * the marker entries remain pure geometry (never `#232323` stand-in ink).
  */
 export function eventPopupOps(popup, cells, banners = null) {
   const ops = [];
   for (const name of ROP6_EVENTPOPUP_CHROME) {
     const r = cells[name];
     if (!r) continue;
-    if ((name === 'm_sgScrollPrevBtn' || name === 'm_sgScrollNextBtn') && !popupArrowsVisible(popup)) {
-      continue;
+    const arrow = name === 'm_sgScrollPrevBtn' || name === 'm_sgScrollNextBtn';
+    if (arrow && !popupArrowsVisible(popup)) continue;
+    const staged = SPRITE_CELLS.has(name);
+    if (staged) {
+      ops.push({
+        t: 'sprite', cell: name, name,
+        x: r.x, y: r.y, w: r.w, h: r.h,
+        state: 1,
+        disabled: arrow && popup && popup.count <= 0,
+        cite: 'cBaseFormEventPopup paint path (form 41 kind-4 SpriteGroup)',
+      });
     }
     ops.push({
       t: 'marker', x: r.x, y: r.y, w: r.w, h: r.h,
-      color: 0x232323, label: name,
-      frameRefusal: 'rop6-eventpopup-sprite-frame (chrome frames via the sprite path)',
+      label: name,
+      staged,
+      disabled: arrow && popup && popup.count <= 0,
+      frameRefusal: staged
+        ? 'rop6-eventpopup-sprite-frame (chrome frames ride the staged sprite slots)'
+        : 'rop6-eventpopup-panel (panel cells have no staged sprite frame)',
     });
   }
   if (popup && popup.slots) {
@@ -64,7 +103,7 @@ export function eventPopupOps(popup, cells, banners = null) {
       const ref = banners ? banners[idx] : null;
       if (!ref) {
         ops.push({
-          t: 'marker', x: 0, y: 0, w: 0, h: 0, color: 0, label: `slot${slot}:empty`,
+          t: 'marker', x: 0, y: 0, w: 0, h: 0, label: `slot${slot}:empty`,
           frameRefusal: `rop6-eventpopup-banner-art (banner ${idx}: server/web art; no offline payload)`,
         });
         return;

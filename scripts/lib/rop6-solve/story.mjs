@@ -294,13 +294,16 @@ export function nameWall(facts, res) {
   return null;
 }
 
-/**
- * Solve the map `start` shows, forward along the spine: kit + spine target, spine target, spine target with the
- * census subgoals, then any new map (plain, then with subgoals), and only after every on-map attempt failed the
- * episode-menu abandon (mission rows the device lists now — a story boundary, never a wall skip: rows are not
- * tried past a named wall). Returns `{ res, attempt, tried, wall }`.
- */
-export async function solveForward({ env, facts, solveMap, start, visited = new Set(), cursor = -1, budget = {}, log = null, extra = null, fast = false }) {
+/** The tried twin attempt (same goal, no subgoal ordering) that already failed exhaustively or by a
+ *  cutscene hop: its last pass saw every reachable state / crossed the spine target mid-drain, so the
+ *  plain re-run cannot find more and is skipped. */
+function twinHitFor(attempt, tried) {
+  return attempt.twin ? tried.find((t) => t.attempt === attempt.twin && (t.reason === 'exhausted' || t.reason === 'cutscene-hop')) : null;
+}
+
+/** The forward context of one map: where the spine is, whether it is a direct exit or a ladder
+ *  hop, and the kit/bits the attempt goals must conjoin. */
+function forwardContext({ env, facts, start, visited, cursor, extra }) {
   const probe = makeRoot(env, start)();
   const map = probe.fieldNo();
   const held = probe.slots();
@@ -314,11 +317,17 @@ export async function solveForward({ env, facts, solveMap, start, visited = new 
   const kit = facts.kitFor(map, spine.pos).filter((x) => held.includes(x) || facts.bandGrants.get(facts.bandOfMap(map))?.has(x));
   const needKit = [...new Set([...kit, ...(extra?.kit ?? [])])];
   const needBits = extra?.bits ?? [];
-  // the ladder: the census subgoals order the search first (they cost nothing when the exit is plain), the
-  // plain search second; the kit (+ backtracking extras) is a goal conjunct; the spine target before any new map
+  return { probe, map, held, spine, direct, hop, prefer, avoid, kit, needKit, needBits };
+}
+
+/** The attempt ladder of a forward solve: the census subgoals order the search first (they cost
+ *  nothing when the exit is plain), the plain search second; the kit (+ backtracking extras) is a
+ *  goal conjunct; the spine target before any new map; the episode-menu rows last. `twin`: the
+ *  attempt with the SAME goal and the subgoal ordering; when it ended 'exhausted' its last pass (an
+ *  exhaustive BFS over every candidate) saw every reachable state, so the plain re-run cannot
+ *  find more: skipped (see runForwardAttempts). */
+function buildForwardAttempts({ facts, map, spine, prefer, avoid, needKit, needBits, extra }) {
   const attempts = [];
-  // `twin`: the attempt with the SAME goal and the subgoal ordering; when it ended 'exhausted' its last pass (an
-  // exhaustive BFS over every candidate) saw every reachable state, so the plain re-run cannot find more: skipped
   const add = (name, goal, subgoals = null, stage = 'spine', twin = null, rows = false) => attempts.push({ name, goal, subgoals, stage, twin, rows });
   const kitAtoms = [...needKit.map((x) => `i${x}`), ...needBits.map((b) => `b${b}`)];
   if (prefer.size) {
@@ -353,24 +362,58 @@ export async function solveForward({ env, facts, solveMap, start, visited = new 
     const sgAll = facts.subgoalsFor(map, null);
     add('forward+rows', forwardGoal({ avoid, kit: needKit, bits: needBits }), [...new Set([...sgAll, ...kitAtoms])], 'rows', null, true);
   }
+  return attempts;
+}
+
+function hopTriedEntry(spine) {
+  return { attempt: 'spine', goal: `to ${[...spine.prefer].join('|')}`, subgoals: [], solved: false, evals: 0, reason: 'skipped:spine-continues-by-a-hop (no spine target is an exit of this band)' };
+}
+
+function forwardTriedEntry(at, r) {
+  return { attempt: at.name, goal: at.goal.describe, subgoals: at.subgoals ?? [], solved: r.solved, evals: r.stats?.evals ?? null, reason: r.solved ? null : (r.stuck?.reason ?? null) };
+}
+
+/** A named wall on the spine target IS the story's next step: no detour to another map is looked
+ *  for (and no abandon past it: 'rows' breaks like 'forward'). */
+function wallBreaks(at, prefer, worst, facts) {
+  return (at.stage === 'forward' || at.stage === 'rows') && prefer.size > 0 && !!worst && !!nameWall(facts, worst);
+}
+
+/** Keep the most informative stuck result: one that names a wall beats one that does not. */
+function moreInformativeWorst(r, worst) {
+  return !worst || ((r.stuck?.walls?.length ?? 0) > (worst.stuck?.walls?.length ?? 0));
+}
+
+async function runForwardAttempts({ env, facts, solveMap, start, budget, log, fast, fc, attempts }) {
+  const { map, spine, hop, prefer, needKit } = fc;
   const tried = [];
-  if (hop) tried.push({ attempt: 'spine', goal: `to ${[...spine.prefer].join('|')}`, subgoals: [], solved: false, evals: 0, reason: 'skipped:spine-continues-by-a-hop (no spine target is an exit of this band)' });
+  if (hop) tried.push(hopTriedEntry(spine));
   let worst = null;
   for (const at of attempts) {
-    // a named wall on the spine target IS the story's next step: no detour to another map is looked for
-    // (and no abandon past it: 'rows' breaks like 'forward')
-    if ((at.stage === 'forward' || at.stage === 'rows') && prefer.size && worst && nameWall(facts, worst)) break;
-    if (at.twin && tried.some((t) => t.attempt === at.twin && t.reason === 'exhausted')) {
-      tried.push({ attempt: at.name, goal: at.goal.describe, subgoals: [], solved: false, evals: 0, reason: `skipped:${at.twin}-exhausted` });
+    if (wallBreaks(at, prefer, worst, facts)) break;
+    const twinHit = twinHitFor(at, tried);
+    if (twinHit) {
+      tried.push({ attempt: at.name, goal: at.goal.describe, subgoals: [], solved: false, evals: 0, reason: `skipped:${at.twin}-${twinHit.reason}` });
       continue;
     }
     const r = await solveMap({ env, startState: start, goal: at.goal, subgoals: at.subgoals, budget, log, fast, rows: at.rows });
-    tried.push({ attempt: at.name, goal: at.goal.describe, subgoals: at.subgoals ?? [], solved: r.solved, evals: r.stats?.evals ?? null, reason: r.solved ? null : (r.stuck?.reason ?? null) });
+    tried.push(forwardTriedEntry(at, r));
     if (r.solved) return { map, spinePos: spine.pos, spineNext: [...spine.prefer], hop, res: r, attempt: at.name, tried, kit: needKit };
-    // keep the most informative stuck result: one that names a wall beats one that does not
-    if (!worst || ((r.stuck?.walls?.length ?? 0) > (worst.stuck?.walls?.length ?? 0))) worst = r;
+    if (moreInformativeWorst(r, worst)) worst = r;
   }
   return { map, spinePos: spine.pos, spineNext: [...spine.prefer], hop, res: worst, attempt: null, tried, kit: needKit, wall: nameWall(facts, worst) };
+}
+
+/**
+ * Solve the map `start` shows, forward along the spine: kit + spine target, spine target, spine target with the
+ * census subgoals, then any new map (plain, then with subgoals), and only after every on-map attempt failed the
+ * episode-menu abandon (mission rows the device lists now — a story boundary, never a wall skip: rows are not
+ * tried past a named wall). Returns `{ res, attempt, tried, wall }`.
+ */
+export async function solveForward({ env, facts, solveMap, start, visited = new Set(), cursor = -1, budget = {}, log = null, extra = null, fast = false }) {
+  const fc = forwardContext({ env, facts, start, visited, cursor, extra });
+  const attempts = buildForwardAttempts({ facts, map: fc.map, spine: fc.spine, prefer: fc.prefer, avoid: fc.avoid, needKit: fc.needKit, needBits: fc.needBits, extra });
+  return runForwardAttempts({ env, facts, solveMap, start, budget, log, fast, fc, attempts });
 }
 
 // ---------------------------------------------------------------------------

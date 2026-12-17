@@ -1,11 +1,14 @@
 # 원본 버그 후보 (팩1 클린룸 감사)
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
 
 팩1(검은방 1) 1회차 클린룸 감사에서 확인된 **원본 APK(`roomofprey1_64bit_v6.apk`) 자체의 버그로 보이거나 원본 고유의 제약으로 판별된 동작**을 모은 문서다. 정책상 포트는 `strict-original` 모드에서 이 동작을 원본 그대로 재현하며, 보정 승인과 원작 유지(`keep-native`) 판정을 구분해 기록한다.
 
 - 2026-10-28 사용자 결정과 2026-11-25 행동-전용(behavioral-only) 분리 기준에 따라 실제 동작·UX 결함으로 승인된 항목은 [승인된 원본 동작 개선](rop1-original-bug-fixes.md) 표에 `ROP1-Bxx`로 올리고 `PatchPolicy`(`src/packs/rop1/core/patches/policy.js`)로 제어한다.
 - 이미 기존 라운드에서 승인되어 `ROP1-B01..B408`로 반영된 400개 항목은 이 문서에 중복 등재하지 않는다. 모두 [승인된 원본 동작 개선](rop1-original-bug-fixes.md)에 기록되어 있다.
 - 원본 코드에는 있지만 출하된 게임 데이터로는 일어나지 않는 동작(도달 불가)은 단순 비파괴 특성으로 분류한 항목 외에는 이 문서에 넣지 않는다. 그 판정과 근거는 감사 기록에만 남긴다.
-- 이 문서는 1회차 클린룸 감사 및 Phase-2 검증·분류 기록에서 생성된다.
+- 위 분류와 아래 후보 6건은 1회차 클린룸 감사 및 Phase-2 검증 기록을 따른다. [2026-12-16 재검토 결과](#review-20261216)와 [‘태현의 비밀’ 판정](#orig-01)을 뒤에 덧붙였다.
 
 > **1회차 클린룸 감사 신규 후보 6건 — 승인 보정 2건 (ROP1-B409, ROP1-B410) + 원본 유지(keep-native) 4건 = 6건, 잔여 미결정 0건** (기존 승인 항목 `ROP1-B01..B408` 400건은 [승인된 원본 동작 개선](rop1-original-bug-fixes.md)에 이미 등재). 상세 보정 위치·정책은 [승인된 원본 동작 개선](rop1-original-bug-fixes.md) 및 `src/packs/rop1/core/patches/policy.js` 참고.
 
@@ -23,14 +26,14 @@
 ### S04-R1-01 세로 화면 흔들림(`drawMap` state 4) 검은 여백 띠가 카메라 스크롤 여유분을 빼지 않고 \|shakeY\| 전체를 채움
 
 - 원본 위치: `drawMap` @0x4f71c (`0x4fea0..0x4ff1c`, `0x50364..0x503c4`)
-- 포트 재현 지점: `src/render/renderer.js:1844-1867` (`paintVerticalShakeStrip`), `src/app.js:10083-10089` (`buildSceneState`) — `strict-original` 모드에서 원본 \|shakeY\| 전체 채움 재현
+- 포트 재현 지점: `src/render/renderer.js:2085` (`paintVerticalShakeStrip`), `src/packs/rop1/host/room-paint.js:1486` (`buildSceneState`, 구 `src/app.js:10083-10089`에서 이관) — `strict-original` 모드에서 원본 \|shakeY\| 전체 채움 재현
 - 보정 방법: `patched` 모드(`ROP1-B410`)에서 상단 띠는 `dy - cameraY`, 하단 띠는 `cameraY - dy - maxY`만큼 실제로 배경이 덮지 않는 노출 행만 검은색으로 채우고, 높이가 줄어든 경우 `patchFired('ROP1-B410', ...)`를 발행한다.
 - 상태: `Approved (ROP1-B410)` — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-R1-01 `Cursor_moveY`가 세로 스크롤 중(`camY != 0`) 커서 상단 하한(`>= 4`) 클램프를 생략함
 
 - 원본 위치: `Cursor_moveY` @0x30f48..0x30fd0 (`0x30f4c..0x30f5c`)
-- 포트 재현 지점: `src/game/vm.js:3325-3359` (`applyScriptedCursorDelta`) — `strict-original` 모드에서 `camY != 0`일 때 `>= 4` 하한 클램프 생략 재현
+- 포트 재현 지점: `src/game/vm.js:3338` (`applyScriptedCursorDelta`) — `strict-original` 모드에서 `camY != 0`일 때 `>= 4` 하한 클램프 생략 재현
 - 보정 방법: `patched` 모드(`ROP1-B409`)에서 `axis === 'y'`일 때도 `camera !== 0`에서 `candidate < PLAYER_CURSOR_MIN(4)`이면 `4`로 보정하고 `patchFired('ROP1-B409', ...)`를 발행한다.
 - 상태: `Approved (ROP1-B409)` — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
@@ -44,7 +47,7 @@
 ### S09-R1-01 `HF_GetLineWidth`가 `pos > 0`(`startOffset != 0`)일 때 시작 오프셋 `r7`을 더하지 않고 인덱스 `0`부터 폭을 계산
 
 - 원본 위치: `HF_GetLineWidth` @0x47490..0x474f8, `HF_GetByteLenPrintable` @0x473c0
-- 포트 재현 지점: `src/app.js:680-682` (`slicePageForReveal`는 `ROP1-B299`에 따라 줄별 `line.items` 폭을 직접 합산하며, APK `align == 2` 호출부는 모두 `startOffset = 0`)
+- 포트 재현 지점: `src/packs/rop1/host/dialogue-reveal.js:167` (`slicePageForReveal`, 구 `src/app.js:680-682`에서 이관)는 `ROP1-B299`에 따라 줄별 `line.items` 폭을 직접 합산하며, APK `align == 2` 호출부는 모두 `startOffset = 0`
 - 보정 방법: `HF_GetLineWidth`가 `pos > 0`일 때 `r7`을 더하도록 보정하는 안이 있으나 출하 데이터에서 도달 불가능하다.
 - 상태: `keep-native` (출하 호출 경로 도달 불가)
 
@@ -61,3 +64,22 @@
 - 포트 재현 지점: `src/render/native-hud.js:130-145` (`timerDigitDraws`, `TIMER_CLIP_X = [178, 187, 196, 199, 208, 217, 222, 231]`, `Math.trunc((ms % 3600000) / 60000)`)
 - 보정 방법: 8슬롯 HUD 자산(`i/_IMG_TN`) 구조상 시(hour) 자릿수가 없고 출하 타이머가 모두 60분 미만이므로 단위 테스트(`rop1-render-fast.test.js`, `audit-rop1-fast-p2.test.js`)로 고정된 원작 동작을 유지한다.
 - 상태: `keep-native` (물리 HUD 8슬롯 기하 제약·단위 테스트 고정)
+
+<a id="review-20261216"></a>
+
+## 2026-12-16 원본 후보 재검토
+
+기존 후보 6건의 판정을 유지한다. `S04-R1-01`과 `S05-R1-01`은 각각 [ROP1-B410과 ROP1-B409](rop1-original-bug-fixes.md)로 이미 보정했다. 나머지 네 건은 아래 조건에서 다시 확인했다. 이번 [포팅 회귀 감사](rop1-cleanroom-audit.md#review-20261216)에서 새로 확정한 원작 버그는 없다.
+
+| 원본 유지 항목 | 재확인한 근거 | 다시 확인할 조건 |
+|---|---|---|
+| `S05-R1-02` 문 충돌 영역 | 맵 71개의 문 69개가 모두 기본 경로(`imageIndex = -1`)를 사용한다. 출하 데이터에서는 이미지 문 조회 실패가 발생하지 않았다. | 이미지 문을 추가하거나 문 리소스를 바꿀 때 |
+| `S09-R1-01` 오른쪽 정렬 | 자막 명령 51곳의 서로 다른 문구 39개를 폭 218로 원본 ARM에서 그렸다. `HF_GetLineWidth` 호출 67회 모두 시작 인덱스가 0이었고 원본 재현 모드의 39개 화면이 일치했다. | 오른쪽 정렬을 0보다 큰 오프셋에서 시작할 때 |
+| `S09-R1-02` 문장 안의 아이콘 | 폭 218에서 원본 재현 모드의 아이콘 62개와 기본 모드의 12개가 첫 폭 7px, 아이콘마다 그리기 위치 −3px인 원래 규칙을 따랐다. | 아이콘 폭이나 줄바꿈 규칙을 변경할 때 |
+| `S18-R1-01` 시간 표시 | 0ms와 3,600,000ms가 같은 8칸으로 표시된다. 출하 명령의 타이머 설정은 맵 17의 10·5·5분과 맵 21의 0분뿐이다. | 한 시간 이상의 타이머가 도입될 때 |
+
+<a id="orig-01"></a>
+
+### ORIG-01 · ‘태현의 비밀’은 게임 오버로 끝나는 이스터 에그
+
+맵 50에서 ‘태현의 비밀’을 두 번 선택하면 `F8@73`에서 게임 오버 3으로 이어진 뒤 메인 메뉴로 돌아간다. 새 엔딩 비트는 기록하지 않는다. 2026-12-15에 의도된 이스터 에그로 확인해 동작을 유지했다. 원본 후보 6건과 승인 보정 수에는 포함하지 않는다.

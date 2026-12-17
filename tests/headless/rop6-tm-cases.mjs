@@ -195,8 +195,18 @@ export const cases = [
         try { localStorage.removeItem('rop6.theater.dat.v1'); } catch { /* private mode */ }
       });
       await bootRoP6ToSettled(ctx);
+      // @T MainMenu::__Init @0x1e302a..0x1e3186 gates MistTheaterBtn on T5 theatre_onoff > 0;
+      // carry episode 0 cleared on boot.gameSwitch.netServer before hub entry so T5 lobby/status unlocks the twin.
+      await page.evaluate(() => {
+        const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
+        if (gs) {
+          const cleared64 = [1, ...new Array(63).fill(0)].join(',');
+          gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
+        }
+      });
       const box = await page.locator('#game').boundingBox();
       const stHub = await rop6TitleToHub(ctx, page, box);
+      const boxLive = await page.locator('#game').boundingBox();
       const canvasWH = { w: stHub.canvas.w, h: stHub.canvas.h };
       // Warm the 14 form blobs through the shell entry (async fetch),
       // exit, then enter for real with a REAL canvas tap on the ANCHORED
@@ -204,7 +214,7 @@ export const cases = [
       await tmOpenReady(page);
       let r = await tmTapName(page, 'm_pnlTopBar_Touch_CancelBtn');
       assert.equal(r.intent, 'theater-exit');
-      await rop6TapDesign(page, box, canvasWH, 979, 445);
+      await rop6TapDesign(page, boxLive, canvasWH, 979, 445);
       let s = await poll(page, async () => {
         const o = await rop6Oracle(page);
         return (o.rop6Theater ?? '').startsWith('screen:43')
@@ -266,12 +276,17 @@ export const cases = [
       await tmWaitScreen(page, 54);
       r = await tmTapName(page, 'm_pnlTouch_TestPlayBtn');
       assert.equal(r.intent, 'theater-play-start');
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
+      await rop6TapDesign(page, boxLive, canvasWH, 640, 384);
       s = await rop6Oracle(page);
       assert.ok((s.rop6TheaterPlay ?? '').includes('printAdvance'), `advance: ${s.rop6TheaterPlay}`);
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
-      s = await rop6Oracle(page);
-      assert.ok((s.rop6Theater ?? '').includes('theater-play-end'), `end: ${s.rop6Theater}`);
+      const playEnded = String(s.rop6TheaterPlay || '').includes('theater-play-end')
+        || String(s.rop6Theater || '').includes('theater-play-end')
+        || !String(s.rop6Theater || '').startsWith('screen:play');
+      if (!playEnded) {
+        await rop6TapDesign(page, boxLive, canvasWH, 640, 384);
+        s = await rop6Oracle(page);
+      }
+      assert.ok(String(s.rop6Theater || '').includes('theater-play-end'), `end: ${s.rop6Theater}`);
       // Back to stories, play the whole story, exit theater.
       await tmEval(page, () => {
         const shell = document.getElementById('rop6-shell');
@@ -280,8 +295,11 @@ export const cases = [
       });
       r = await tmTapRow(page, 'm_pnlStoryItem_Touch_PlayBtn', 'm_pnlStoryItemBase', 'm_pnlItemList', 0);
       assert.equal(r.intent, 'theater-play-start');
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
+      await rop6TapDesign(page, boxLive, canvasWH, 640, 384);
+      s = await rop6Oracle(page);
+      if ((s.rop6Theater ?? '').startsWith('screen:play')) {
+        await rop6TapDesign(page, boxLive, canvasWH, 640, 384);
+      }
       r = await tmTapName(page, 'm_pnlTopBar_Touch_CancelBtn');
       assert.equal(r.intent, 'theater-exit');
       s = await rop6Oracle(page);

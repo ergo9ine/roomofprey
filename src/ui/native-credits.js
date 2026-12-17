@@ -65,6 +65,7 @@
  *   guesses no default 20/50ms.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import { getLinkedText } from '../resources/linked-text.js';
 
 export const LOGICAL_WIDTH = 240;
@@ -185,11 +186,57 @@ export function phase0ThresholdForLineCount(lineCount) {
  * @0x3e100) after the draw, so the counter-407 frame is the last roll draw.
  */
 // Approved ROP1-B229 (S17-V01): APK cuts the 55-line roll at 335 ticks with nine staff rows on screen; the port exits at 407 ticks once the last 15px row has cleared the top.
-export function phase0ClearThresholdForLineCount(lineCount) {
+export function phase0ClearThresholdForLineCount(lineCount, policy = null) {
   if (!Number.isInteger(lineCount) || lineCount < 1) {
     throw new RangeError(`native-credits: lineCount must be >= 1, got ${String(lineCount)}`);
   }
-  return Math.ceil((PHASE0_Y0 - creditsRollEndYForLineCount(lineCount)) / NORMAL_STEP);
+  const active = policy ?? getActivePatchPolicy();
+  const nativeThreshold = phase0ThresholdForLineCount(lineCount);
+  if (!active.isEnabled('ROP1-B229')) return nativeThreshold;
+  const clearThreshold = Math.ceil((PHASE0_Y0 - creditsRollEndYForLineCount(lineCount)) / NORMAL_STEP);
+  if (clearThreshold !== nativeThreshold) {
+    active.patchFired({
+      id: 'ROP1-B229',
+      site: 'nativeCredits.phase0ClearThreshold',
+      detail: { lineCount, nativeThreshold, patchedThreshold: clearThreshold },
+    });
+  }
+  return clearThreshold;
+}
+
+/**
+ * Approved ROP1-B07 native arm: GameOver_StepLoad 0x3e1b8 passes the fixed
+ * 1000-byte HF_GetLineCount window from the roll text start. Only the
+ * contiguous linked-text record is observable in the port (roll NUL then
+ * THE END); the out-of-allocation heap tail is unavailable, so the
+ * documented native low case (N=55..56) is reconstructed exactly.
+ */
+function creditsNativeLineCount(rollText, endText) {
+  return creditsLineCount(`${rollText}\u0000${endText}`, CREDITS_LINE_WIDTH);
+}
+
+/** B07 policy arm: patched counts the real roll lines, native the 1000-byte window. */
+function creditsLineCountForPolicy(rollText, endText, policy) {
+  const nativeCount = creditsNativeLineCount(rollText, endText);
+  if (!policy.isEnabled('ROP1-B07')) return nativeCount;
+  const patchedCount = creditsLineCount(rollText, CREDITS_LINE_WIDTH);
+  policy.patchFired({
+    id: 'ROP1-B07',
+    site: 'nativeCredits.lineCount',
+    detail: { nativeCount, patchedCount },
+  });
+  return patchedCount;
+}
+
+/**
+ * Approved ROP1-B291 (S17-01): APK leaves step 15 armed through the
+ * phase1->2 switch so the first fade jumps +5; the port stores NORMAL_STEP
+ * on the ack so the fade runs counters 1..10.
+ */
+function acknowledgedStep(policy, detail) {
+  if (!policy.isEnabled('ROP1-B291')) return FAST_STEP;
+  policy.patchFired({ id: 'ROP1-B291', site: 'nativeCredits.pressKey.ackStep', detail });
+  return NORMAL_STEP;
 }
 
 /**
@@ -234,8 +281,253 @@ export function isCreditsRollCleared(y, lineCount) {
  * provided. Destroyed/done states never paint (`drew:false`) and never
  * complete.
  */
+function creditsBump(ctx) {
+  ctx.revision += 1;
+  ctx.generation += 1;
+}
+
+function creditsSnapshot(ctx, draft) {
+  const next = Object.freeze({
+    owner: ctx.owner,
+    phase: draft.phase,
+    y: draft.y,
+    counter: draft.counter,
+    threshold: draft.threshold,
+    step: draft.step,
+    lineCount: draft.lineCount,
+    done: draft.done,
+    revision: draft.revision,
+    generation: draft.generation,
+  });
+  ctx.current = next;
+  return next;
+}
+
+function creditsIsCurrentPlan(ctx, plan) {
+  return Boolean(plan)
+    && plan.owner === ctx.owner && plan.revision === ctx.revision && ctx.destroyed !== true;
+}
+
+function creditsDestroy(ctx) {
+  if (ctx.destroyed) return ctx.current;
+  ctx.destroyed = true;
+  ctx.awaitingPaint = false;
+  ctx.awaitingRevision = -1;
+  creditsBump(ctx);
+  return creditsSnapshot(ctx, {
+    phase: ctx.current.phase,
+    y: ctx.current.y,
+    counter: ctx.current.counter,
+    threshold: ctx.current.threshold,
+    step: ctx.current.step,
+    lineCount: ctx.current.lineCount,
+    done: ctx.current.done,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+}
+
+/**
+ * Commit the terminal phase2 counter==10 fade AFTER its paint.
+ * Call exactly once with the terminal `next` state (or a plan
+ * derived from it) AFTER `paintCreditsPlanGuarded` returns
+ * `'painted'`. Stale/destroyed/done/failed preparations must NOT
+ * call this: it returns `{ completed:false }` and emits nothing
+ * unless the supplied identity still matches the live terminal
+ * revision. On success it marks `done`, emits `onComplete` once,
+ * and returns `{ completed:true }`.
+ */
+function creditsConfirmPainted(ctx, planOrState = null) {
+  if (ctx.destroyed || ctx.done || !ctx.awaitingPaint) return { next: ctx.current, completed: false, changed: false };
+  if (!planOrState || typeof planOrState.owner !== 'object') return { next: ctx.current, completed: false, changed: false };
+  if (planOrState.owner !== ctx.owner || planOrState.revision !== ctx.awaitingRevision) {
+    return { next: ctx.current, completed: false, changed: false };
+  }
+  if (planOrState.owner !== ctx.current.owner || planOrState.revision !== ctx.current.revision) {
+    return { next: ctx.current, completed: false, changed: false };
+  }
+  ctx.awaitingPaint = false;
+  ctx.awaitingRevision = -1;
+  creditsBump(ctx);
+  ctx.done = true;
+  const next = creditsSnapshot(ctx, {
+    phase: ctx.current.phase,
+    y: ctx.current.y,
+    counter: PHASE2_THRESHOLD,
+    threshold: ctx.current.threshold,
+    step: ctx.current.step,
+    lineCount: ctx.current.lineCount,
+    done: true,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+  let completed = false;
+  if (!ctx.emitted && typeof ctx.onComplete === 'function') {
+    ctx.emitted = true;
+    completed = true;
+    ctx.onComplete(Object.freeze({ creditsComplete: true }));
+  } else if (!ctx.emitted) {
+    ctx.emitted = true;
+    completed = true;
+  }
+  return { next, completed, changed: true };
+}
+
+/**
+ * Native StepKeyPress (0x3de60): every key sets the one-frame impulse
+ * step15 (unless already phase2, which is inert). Only phase1 exactly
+ * at center200 acks into phase2 (counter0/threshold10). Before center
+ * the key only accelerates. Any-point touch shares this path. Approved
+ * ROP1-B291 (S17-01): the APK stores p[6]=p[5]=15 at 0x3de88 BEFORE the
+ * phase test and leaves p[6]=15 through the phase1->2 switch
+ * (0x3dea8..0x3debc), so the first phase-2 draw jumps counter +5; the
+ * port stores NORMAL_STEP on the acknowledging press so the fade runs
+ * counters 1..10 (alpha 25..250 over 10 frames).
+ */
+function creditsPressKey(ctx) {
+  if (ctx.destroyed || ctx.done) return { next: ctx.current, intent: null, changed: false };
+  if (ctx.current.phase === 2) return { next: ctx.current, intent: null, changed: false };
+  const atCenterAck = ctx.current.phase === 1 && ctx.current.y === SCREEN_CENTER_Y;
+  creditsBump(ctx);
+  const next = creditsSnapshot(ctx, {
+    phase: atCenterAck ? 2 : ctx.current.phase,
+    y: ctx.current.y,
+    counter: atCenterAck ? 0 : ctx.current.counter,
+    threshold: atCenterAck ? PHASE2_THRESHOLD : ctx.current.threshold,
+    // Approved ROP1-B291 (S17-01): APK leaves step 15 armed through the phase1->2 switch so the first fade jumps +5; the port stores NORMAL_STEP on the ack so the fade runs counters 1..10.
+    step: atCenterAck ? acknowledgedStep(ctx.policy, { phase: ctx.current.phase, y: ctx.current.y }) : FAST_STEP,
+    lineCount: ctx.current.lineCount,
+    done: false,
+    revision: ctx.revision,
+    generation: ctx.generation,
+  });
+  return { next, intent: null, changed: true, acked: atCenterAck };
+}
+
+function creditsTouch(ctx, x, y) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    throw new TypeError('native-credits: touch coordinates must be finite');
+  }
+  return creditsPressKey(ctx);
+}
+
+/**
+ * Commit exactly one StepDraw frame: y-=step (nonzero phases clamp at
+ * center200), counter+1 at normal step or +5 with step reset3 at impulse
+ * step, then draw text0/text1 by the entry phase. The native threshold
+ * comparison runs AFTER that paint, inside the SAME StepDraw call
+ * (0x3e0f4..0x3e100 -> 0x3e180..0x3e1a4). At phase0's threshold this
+ * returns the final roll display as `next` with `drew:true`, while the
+ * live controller state is already phase1/y400/counter0/threshold136.
+ * There is no empty transition tick. The following step draws THE END
+ * at y397. Fast impulses advance y and counter proportionally
+ * (y = 400-3*counter): with the Approved ROP1-B229 threshold of 407 the
+ * 82nd impulse (counter 410) draws the last roll frame, already fully
+ * cleared, and leaves the controller in phase1. Reaching
+ * phase2 counter==10 does NOT complete here: it returns
+ * `{ drew:true, completed:false, pendingComplete:true }` with the
+ * terminal fade state to paint; the host paints it and then calls
+ * `confirmCreditsPainted` to emit completion. Destroyed/done states
+ * return `drew:false` (nothing to repaint). `cadence` is an opaque
+ * host frame label (GO/credits inherit defaultFPS; host gameTickMs is
+ * the starting interval; AfterPaint minimum 30ms; recorded only,
+ * never timed here).
+ */
+function creditsStep(ctx, cadence = null) {
+  if (ctx.destroyed || ctx.done) return { next: ctx.current, drew: false, completed: false, changed: false };
+  if (ctx.awaitingPaint) return { next: ctx.current, drew: false, completed: false, changed: false };
+  ctx.lastCadence = cadence;
+  const draft = {
+    phase: ctx.current.phase,
+    y: ctx.current.y - ctx.current.step,
+    counter: ctx.current.counter,
+    threshold: ctx.current.threshold,
+    step: ctx.current.step,
+    lineCount: ctx.current.lineCount,
+    done: false,
+    revision: 0,
+    generation: 0,
+  };
+  if (draft.phase !== 0 && draft.y < SCREEN_CENTER_Y) draft.y = SCREEN_CENTER_Y;
+
+  if (ctx.current.step === FAST_STEP) {
+    draft.counter = ctx.current.counter + 5;
+    draft.step = NORMAL_STEP;
+  } else {
+    draft.counter = ctx.current.counter + 1;
+  }
+
+  if (draft.phase === 2 && draft.counter >= PHASE2_THRESHOLD) {
+    creditsBump(ctx);
+    ctx.awaitingPaint = true;
+    ctx.awaitingRevision = ctx.revision;
+    const next = creditsSnapshot(ctx, {
+      phase: 2, y: draft.y, counter: PHASE2_THRESHOLD, threshold: draft.threshold,
+      step: draft.step, lineCount: draft.lineCount, done: false, revision: ctx.revision, generation: ctx.generation,
+    });
+    return { next, drew: true, completed: false, changed: true, pendingComplete: true };
+  }
+  creditsBump(ctx);
+  // Native GameOver_StepDraw (0x3df28..0x3e1a4): after drawing the last
+  // roll frame (counter >= threshold), phase0 switches to phase=1 / y=H /
+  // counter=0 / threshold=(H+9)/3 inside the same step, returning the roll
+  // frame for display while setting the controller state ready for the next
+  // step to draw THE END at y=397.
+  if (draft.phase === 0 && draft.counter >= draft.threshold) {
+    // The returned roll frame is a display plan too: it carries the same
+    // opaque owner identity every snapshot carries (planHeader refuses a
+    // state without one).
+    const next = Object.freeze({ ...draft, owner: ctx.owner, revision: ctx.revision, generation: ctx.generation });
+    creditsSnapshot(ctx, {
+      phase: 1,
+      y: PHASE0_Y0,
+      counter: 0,
+      threshold: PHASE1_THRESHOLD,
+      step: NORMAL_STEP,
+      lineCount: ctx.current.lineCount,
+      done: false,
+      revision: ctx.revision,
+      generation: ctx.generation,
+    });
+    return { next, drew: true, completed: false, changed: true, pendingComplete: false };
+  }
+  const next = creditsSnapshot(ctx, { ...draft, revision: ctx.revision, generation: ctx.generation });
+  return { next, drew: true, completed: false, changed: true, pendingComplete: false };
+}
+
+function createCreditsContext({ onComplete, policy, lineCount, initialThreshold }) {
+  const owner = Object.freeze({ kind: 'native-credits-owner' });
+  return {
+    owner,
+    onComplete,
+    policy,
+    revision: 0,
+    generation: 0,
+    destroyed: false,
+    done: false,
+    emitted: false,
+    lastCadence: null,
+    awaitingPaint: false,
+    awaitingRevision: -1,
+    lineCount,
+    current: Object.freeze({
+      owner,
+      phase: 0,
+      y: PHASE0_Y0,
+      counter: 0,
+      threshold: initialThreshold,
+      step: NORMAL_STEP,
+      lineCount,
+      done: false,
+      revision: 0,
+      generation: 0,
+    }),
+  };
+}
+
 export function createNativeCredits(options = {}) {
   const { linked = null, onComplete = null, onBgmIntent = null } = options;
+  const effectivePolicy = options.patchPolicy ?? options.policy ?? getActivePatchPolicy();
   if (!linked || typeof linked !== 'object') throw new TypeError('native-credits: linked text handle required');
   if (onComplete !== null && typeof onComplete !== 'function') {
     throw new TypeError('native-credits: onComplete must be a function or null');
@@ -249,258 +541,26 @@ export function createNativeCredits(options = {}) {
   if (typeof text1 !== 'string' || text1.length === 0) throw new TypeError('native-credits: THE END text missing');
 
   // Approved ROP1-B07: GameOver_StepLoad counts 1000 bytes into heap memory; the port counts the actual 55 credit lines (335 ticks). The live exit below is Approved ROP1-B229.
-  const lineCount = creditsLineCount(text0, CREDITS_LINE_WIDTH);
+  const lineCount = creditsLineCountForPolicy(text0, text1, effectivePolicy);
   // Approved ROP1-B229 (S17-V01): the APK's 11px-per-line formula (335 ticks) cuts the roll with nine staff rows still on screen because HF_DrawTextAnchorH2 paints 15px rows; the port exits at the row-pitch boundary instead (407 ticks for 55 lines, last row cleared).
-  const initialThreshold = phase0ClearThresholdForLineCount(lineCount);
-
-  const owner = Object.freeze({ kind: 'native-credits-owner' });
-  let revision = 0;
-  let generation = 0;
-  let destroyed = false;
-  let done = false;
-  let emitted = false;
-  let lastCadence = null;
-  let awaitingPaint = false;
-  let awaitingRevision = -1;
-  const bump = () => { revision += 1; generation += 1; };
-
-  let current = Object.freeze({
-    owner,
-    phase: 0,
-    y: PHASE0_Y0,
-    counter: 0,
-    threshold: initialThreshold,
-    step: NORMAL_STEP,
-    lineCount,
-    done: false,
-    revision,
-    generation,
-  });
-
-  const snapshot = (draft) => {
-    const next = Object.freeze({
-      owner,
-      phase: draft.phase,
-      y: draft.y,
-      counter: draft.counter,
-      threshold: draft.threshold,
-      step: draft.step,
-      lineCount: draft.lineCount,
-      done: draft.done,
-      revision: draft.revision,
-      generation: draft.generation,
-    });
-    current = next;
-    return next;
-  };
+  const initialThreshold = phase0ClearThresholdForLineCount(lineCount, effectivePolicy);
+  const ctx = createCreditsContext({ onComplete, policy: effectivePolicy, lineCount, initialThreshold });
 
   if (typeof onBgmIntent === 'function') onBgmIntent(creditsBgmIntent());
 
-  const isCurrentPlan = (plan) => Boolean(plan)
-    && plan.owner === owner && plan.revision === revision && destroyed !== true;
-
-  const paintIdentity = () => ({ owner, revision });
-
-  const destroy = () => {
-    if (destroyed) return current;
-    destroyed = true;
-    awaitingPaint = false;
-    awaitingRevision = -1;
-    bump();
-    return snapshot({
-      phase: current.phase,
-      y: current.y,
-      counter: current.counter,
-      threshold: current.threshold,
-      step: current.step,
-      lineCount: current.lineCount,
-      done: current.done,
-      revision,
-      generation,
-    });
-  };
-
-  /**
-   * Commit the terminal phase2 counter==10 fade AFTER its paint.
-   * Call exactly once with the terminal `next` state (or a plan
-   * derived from it) AFTER `paintCreditsPlanGuarded` returns
-   * `'painted'`. Stale/destroyed/done/failed preparations must NOT
-   * call this: it returns `{ completed:false }` and emits nothing
-   * unless the supplied identity still matches the live terminal
-   * revision. On success it marks `done`, emits `onComplete` once,
-   * and returns `{ completed:true }`.
-   */
-  const confirmCreditsPainted = (planOrState = null) => {
-    if (destroyed || done || !awaitingPaint) return { next: current, completed: false, changed: false };
-    if (!planOrState || typeof planOrState.owner !== 'object') return { next: current, completed: false, changed: false };
-    if (planOrState.owner !== owner || planOrState.revision !== awaitingRevision) {
-      return { next: current, completed: false, changed: false };
-    }
-    if (planOrState.owner !== current.owner || planOrState.revision !== current.revision) {
-      return { next: current, completed: false, changed: false };
-    }
-    awaitingPaint = false;
-    awaitingRevision = -1;
-    bump();
-    done = true;
-    const next = snapshot({
-      phase: current.phase,
-      y: current.y,
-      counter: PHASE2_THRESHOLD,
-      threshold: current.threshold,
-      step: current.step,
-      lineCount: current.lineCount,
-      done: true,
-      revision,
-      generation,
-    });
-    let completed = false;
-    if (!emitted && typeof onComplete === 'function') {
-      emitted = true;
-      completed = true;
-      onComplete(Object.freeze({ creditsComplete: true }));
-    } else if (!emitted) {
-      emitted = true;
-      completed = true;
-    }
-    return { next, completed, changed: true };
-  };
-
-  /**
-   * Native StepKeyPress (0x3de60): every key sets the one-frame impulse
-   * step15 (unless already phase2, which is inert). Only phase1 exactly
-   * at center200 acks into phase2 (counter0/threshold10). Before center
-   * the key only accelerates. Any-point touch shares this path. Approved
-   * ROP1-B291 (S17-01): the APK stores p[6]=p[5]=15 at 0x3de88 BEFORE the
-   * phase test and leaves p[6]=15 through the phase1->2 switch
-   * (0x3dea8..0x3debc), so the first phase-2 draw jumps counter +5; the
-   * port stores NORMAL_STEP on the acknowledging press so the fade runs
-   * counters 1..10 (alpha 25..250 over 10 frames).
-   */
-  const pressKey = () => {
-    if (destroyed || done) return { next: current, intent: null, changed: false };
-    if (current.phase === 2) return { next: current, intent: null, changed: false };
-    const atCenterAck = current.phase === 1 && current.y === SCREEN_CENTER_Y;
-    bump();
-    const next = snapshot({
-      phase: atCenterAck ? 2 : current.phase,
-      y: current.y,
-      counter: atCenterAck ? 0 : current.counter,
-      threshold: atCenterAck ? PHASE2_THRESHOLD : current.threshold,
-      // Approved ROP1-B291 (S17-01): APK leaves step 15 armed through the phase1->2 switch so the first fade jumps +5; the port stores NORMAL_STEP on the ack so the fade runs counters 1..10.
-      step: atCenterAck ? NORMAL_STEP : FAST_STEP,
-      lineCount: current.lineCount,
-      done: false,
-      revision,
-      generation,
-    });
-    return { next, intent: null, changed: true, acked: atCenterAck };
-  };
-
-  const touch = (x, y) => {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) {
-      throw new TypeError('native-credits: touch coordinates must be finite');
-    }
-    return pressKey();
-  };
-
-  /**
-   * Commit exactly one StepDraw frame: y-=step (nonzero phases clamp at
-   * center200), counter+1 at normal step or +5 with step reset3 at impulse
-   * step, then draw text0/text1 by the entry phase. The native threshold
-   * comparison runs AFTER that paint, inside the SAME StepDraw call
-   * (0x3e0f4..0x3e100 -> 0x3e180..0x3e1a4). At phase0's threshold this
-   * returns the final roll display as `next` with `drew:true`, while the
-   * live controller state is already phase1/y400/counter0/threshold136.
-   * There is no empty transition tick. The following step draws THE END
-   * at y397. Fast impulses advance y and counter proportionally
-   * (y = 400-3*counter): with the Approved ROP1-B229 threshold of 407 the
-   * 82nd impulse (counter 410) draws the last roll frame, already fully
-   * cleared, and leaves the controller in phase1. Reaching
-   * phase2 counter==10 does NOT complete here: it returns
-   * `{ drew:true, completed:false, pendingComplete:true }` with the
-   * terminal fade state to paint; the host paints it and then calls
-   * `confirmCreditsPainted` to emit completion. Destroyed/done states
-   * return `drew:false` (nothing to repaint). `cadence` is an opaque
-   * host frame label (GO/credits inherit defaultFPS; host gameTickMs is
-   * the starting interval; AfterPaint minimum 30ms; recorded only,
-   * never timed here).
-   */
-  const step = (cadence = null) => {
-    if (destroyed || done) return { next: current, drew: false, completed: false, changed: false };
-    if (awaitingPaint) return { next: current, drew: false, completed: false, changed: false };
-    lastCadence = cadence;
-    const draft = {
-      phase: current.phase,
-      y: current.y - current.step,
-      counter: current.counter,
-      threshold: current.threshold,
-      step: current.step,
-      lineCount: current.lineCount,
-      done: false,
-      revision: 0,
-      generation: 0,
-    };
-    if (draft.phase !== 0 && draft.y < SCREEN_CENTER_Y) draft.y = SCREEN_CENTER_Y;
-
-    if (current.step === FAST_STEP) {
-      draft.counter = current.counter + 5;
-      draft.step = NORMAL_STEP;
-    } else {
-      draft.counter = current.counter + 1;
-    }
-
-    if (draft.phase === 2 && draft.counter >= PHASE2_THRESHOLD) {
-      bump();
-      awaitingPaint = true;
-      awaitingRevision = revision;
-      const next = snapshot({
-        phase: 2, y: draft.y, counter: PHASE2_THRESHOLD, threshold: draft.threshold,
-        step: draft.step, lineCount: draft.lineCount, done: false, revision, generation,
-      });
-      return { next, drew: true, completed: false, changed: true, pendingComplete: true };
-    }
-    bump();
-    // Native GameOver_StepDraw (0x3df28..0x3e1a4): after drawing the last
-    // roll frame (counter >= threshold), phase0 switches to phase=1 / y=H /
-    // counter=0 / threshold=(H+9)/3 inside the same step, returning the roll
-    // frame for display while setting the controller state ready for the next
-    // step to draw THE END at y=397.
-    if (draft.phase === 0 && draft.counter >= draft.threshold) {
-      // The returned roll frame is a display plan too: it carries the same
-      // opaque owner identity every snapshot carries (planHeader refuses a
-      // state without one).
-      const next = Object.freeze({ ...draft, owner, revision, generation });
-      snapshot({
-        phase: 1,
-        y: PHASE0_Y0,
-        counter: 0,
-        threshold: PHASE1_THRESHOLD,
-        step: NORMAL_STEP,
-        lineCount: current.lineCount,
-        done: false,
-        revision,
-        generation,
-      });
-      return { next, drew: true, completed: false, changed: true, pendingComplete: false };
-    }
-    const next = snapshot({ ...draft, revision, generation });
-    return { next, drew: true, completed: false, changed: true, pendingComplete: false };
-  };
-
   return {
-    get state() { return current; },
-    get owner() { return owner; },
-    get destroyed() { return destroyed; },
-    get lastCadence() { return lastCadence; },
+    get state() { return ctx.current; },
+    get owner() { return ctx.owner; },
+    get destroyed() { return ctx.destroyed; },
+    get lastCadence() { return ctx.lastCadence; },
     get rollText() { return text0; },
     get endText() { return text1; },
-    pressKey,
-    touch,
-    step,
-    confirmCreditsPainted,
-    isCurrentPlan,
-    paintIdentity,
-    destroy,
+    pressKey: () => creditsPressKey(ctx),
+    touch: (x, y) => creditsTouch(ctx, x, y),
+    step: (cadence = null) => creditsStep(ctx, cadence),
+    confirmCreditsPainted: (planOrState = null) => creditsConfirmPainted(ctx, planOrState),
+    isCurrentPlan: (plan) => creditsIsCurrentPlan(ctx, plan),
+    paintIdentity: () => ({ owner: ctx.owner, revision: ctx.revision }),
+    destroy: () => creditsDestroy(ctx),
   };
 }

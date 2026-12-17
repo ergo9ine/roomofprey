@@ -119,7 +119,7 @@ import {
 } from '../../../game/state.js';
 import { minimapAddress } from '../../../game/minimap.js';
 import {
-  createObjects4, objectIndex4, objectBitsFor4, applyObjShow4, applyObjMotion4, applyDoorBit4,
+  createObjects4, objectIndex4, objectBitsFor4, objectAutoSet4, applyObjShow4, applyObjMotion4, applyDoorBit4,
 } from './object-state.js';
 import { launchMinigame, QteSession, KEYPAD_SWITCH_ANSWERS } from './minigames/host.js';
 import {
@@ -167,6 +167,7 @@ import {
   ROP4_KEYWORD_SWITCH_GUARD,
   ROP4_PASSCHAR_CELL_COUNT,
   ROP4_ENDING_LAYOUT,
+  ROP4_COLANI_DEFAULT_ON_KEY,
   createRoP4CameraFx,
   createRoP4InsTimer,
   createRoP4InsTimerB,
@@ -618,6 +619,12 @@ export class RoP4GameSession {
     // DrawText (@0x8a674-0x8a688) draws every frame while it is up, `{ textId, hex, mapId }`; null once an InitTextBox ran
     // (`initTextBox4`) or another display op replaced the box (`showText4`). boot.js paints it.
     this.plate4 = null;
+    // [P4-G01] The live op75 icon bank (`SetIconImg @0x8024c`: at most 3 entries
+    // `{child, x, y}` while the count cell +0x7b2 is <= 2; `FreeIconImg` on
+    // RemoveUI(0x4e) zeroes it). boot.js paints this bank (falling back to the
+    // effect queue for synthetic harnesses); it is cleared on dialogue advance,
+    // scene load and transient reset so icons never linger across dialogues.
+    this.icons75 = [];
     this.cutin = null;
     this.minigame = null;
     this.qte = null;
@@ -651,6 +658,7 @@ export class RoP4GameSession {
     // rebuilds its particle layer whenever this serial moves, even for a reload of the scene already on screen
     this.mapLoads4 = ((this.mapLoads4 | 0) + 1) | 0;
     this.rop4RoomId = mapId;
+    if (Array.isArray(this.icons75)) this.icons75.length = 0; // [P4-G01] icons never cross a scene load
     // op119's situ-B selector = the CURRENT scene's A-band map file id
     // (`Map::GetMapFileIdx @0xa70d8` reads `[gctx+0x94]+0xa` — the map-record
     // byte 3 the boot stage carries as `map.mapFile`, boot.js:639).
@@ -1129,6 +1137,7 @@ export class RoP4GameSession {
     const bankEntry = findById(map?.strings?.entries, textId);
     if (this.skipping) {
       this.dialogue = null;
+      if (Array.isArray(this.icons75)) this.icons75.length = 0; // [P4-G01] a discarded (skipped) box shows no icons
       this.effects.push({ type: 'dialogue', mapId: this.mapId, opcode: op, operands, textId, mode, via: 'skip' });
       return 1;
     }
@@ -2622,6 +2631,7 @@ export class RoP4GameSession {
     this.titleFlag4 = 0; // [P4-C08] a fresh EventMgr: `strb 0,[ev+0xb8]` @0x8c024 / @0x8c500 (super cleared pendingRequest)
     this.f328_4 = 0; // [P4-C10] the constructors zero +0x328 (@0x8c15c / @0x8c638) and the text box is closed
     this.plate4 = null;
+    if (Array.isArray(this.icons75)) this.icons75.length = 0; // [P4-G01] a fresh EventMgr holds no icons
     this.epBuyPart4 = 0;
     this.rop4PendingGoto = null;
     this.route = null;
@@ -3711,6 +3721,25 @@ export class RoP4GameSession {
       r = this._randIn4(0, 2);
     }
     setSwitchEvent(this.game, 0x320 + r, 1);
+    // FS_InitDGameData @0x8f8e8 `memset(gd + 0x38d, 0xff, 0x1c3)` (`@0x8fa88-0x8faa0`):
+    // a New Game turns EVERY colAni show bit ON (unlike GameData::InitGameData @0x93810,
+    // which leaves 0x38d at 0 — the parity vm/boot shape `extendRoP4State` still models).
+    // The lane is modelled compactly by the marker entry inside the existing objSwitch4
+    // Map (a ROP4_SAVED_LANES member), so no lane key is added and every explicit
+    // `0x38d:<bit>` script write still wins (getObjSwitch4 checks it first). The memset
+    // rewrites the whole lane, so earlier explicit hides are cleared here.
+    const bank = this.game.objSwitch4;
+    for (const key of [...bank.keys()]) if (key.startsWith('0x38d:')) bank.delete(key);
+    bank.set(ROP4_COLANI_DEFAULT_ON_KEY, 1);
+    // `Scene::ObjectAutoSet @0xa7ba0` loads the live colAni / ncolAni records from the
+    // GameData bits at every scene load, i.e. AFTER FS_InitDGameData on the New Game path.
+    // When a scene is already materialised (a test/host that built Objects before this
+    // call), refresh its records from the freshly initialised bits.
+    const map = this.mapsById?.get?.(this.mapId);
+    if (this.objects4 && map && Number.isInteger(map.mapFile)
+      && (this.game.contextFlag | 0) === 0 && map.mapFile <= 0xb4) {
+      objectAutoSet4(this.objects4, objectBitsFor4(this.game, map.mapFile));
+    }
     // FS_InitDGameData @0x8f8e8 also zeroes gd+2..0x2b: the event costume bank (Unicorn: tests/rop4-parity-notebook-costume-save); the mode
     // bytes gd+0x187f.. are in none of the Init functions (a New Game keeps them)
     this.game.eventCostume4.fill(0);
@@ -4134,7 +4163,14 @@ export class RoP4GameSession {
   cutDelay() { return this.core.cutDelay(); }
   didRender() { return this.core.didRender(); }
   advanceFrame() { return this.didRender(); }
-  advanceDialogue() { return this.core.advanceDialogue(); }
+  advanceDialogue() {
+    // [P4-G01] turning the dialogue page releases the op78 box
+    // (`RemoveUI(0x4e)` -> `FreeIconImg @0x800e4`): the live icon bank dies
+    // with the page, BEFORE the core pumps on (the next chunk's op75s, if
+    // any, refill it for the next box). Icons never linger across dialogues.
+    if (this.wait === 'dialogue' && Array.isArray(this.icons75)) this.icons75.length = 0;
+    return this.core.advanceDialogue();
+  }
   dismissPopup() { return this.core.dismissPopup(); }
   returnToMenu(kind) { return this.core.returnToMenu(kind); }
   inspect(eventId) { return this.core.inspect(eventId); }
@@ -6121,6 +6157,23 @@ function execOp74({ operands, diag, op }) {
   return this.showText4(op, operands, u8(operands[0]), null, diag);
 }
 
+/**
+ * Decode an op75 operand row: the native 5-byte form
+ * `[child, xLo, xHi, yLo, yHi]` (two `UM_ByteToInt16 @0xd2818` decodes),
+ * plus the legacy synthetic 3-element `[child, x, y]` harness form.
+ * Returns `{ child, x, y }` or null when the row is not decodable.
+ */
+function decodeIcon75Operands(operands) {
+  if (!Array.isArray(operands) || !Number.isInteger(operands[0])) return null;
+  if (operands.length >= 5 && operands.slice(1, 5).every((v) => Number.isInteger(v))) {
+    return { child: operands[0], x: s16(operands[1], operands[2]), y: s16(operands[3], operands[4]) };
+  }
+  if (operands.length === 3 && Number.isInteger(operands[1]) && Number.isInteger(operands[2])) {
+    return { child: operands[0], x: operands[1], y: operands[2] };
+  }
+  return null;
+}
+
 function execOp75({ operands, op }) {
   // Slot @0x8a0a4: two UM_ByteToInt16 decodes + u8 id tail-call
   // SetIconImg @0x8024c — an ICON image op, not a text display (shares
@@ -6128,6 +6181,12 @@ function execOp75({ operands, op }) {
   // TickMovie case 75 -> DEFAULT @0x86d30 (release next frame): exact
   // one-frame yield.
   this.effects.push({ type: 'iconImage', mapId: this.mapId, opcode: op, operands });
+  // [P4-G01] the live 3-slot bank (`cmp [+0x7b2],#2; bgt` drop @0x80290):
+  // boot.js paints THIS bank; the append-only effect above is the record.
+  const decoded = decodeIcon75Operands(operands);
+  if (decoded && Array.isArray(this.icons75) && this.icons75.length <= 2) {
+    this.icons75.push({ ...decoded, mapId: this.mapId });
+  }
   // [p4-vm] SetTextScript returns at @0x89f20-28 while skipping (the skip
   // check precedes every arm but 0x4a/0x4f), then the case epilogue
   // `ldrb r5,[+0x7c5] @0x8b064` yields the skip flag: CONTINUE while

@@ -325,9 +325,25 @@ function collectErrors(page) {
   return errs;
 }
 
+/** [P6-G05] Seed episode 0 cleared on the boot gameSwitch before hub entry,
+ *  exactly as rop6-cases.mjs `desktop/rop6-tm-author-play` does: the hub's
+ *  MainMenu gate reads T5 theatre_onoff, so the offline lobby/status carry
+ *  (episode_cleared=1,0,...) sets mistCount > 0 and shows the anchored twin
+ *  m_pnlTouch_MistTheaterBtn. Opt-in: only the theater case asks for it. */
+async function seedOfflineClearedEpisode(page) {
+  await page.evaluate(() => {
+    const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
+    if (gs) {
+      const cleared64 = [1, ...new Array(63).fill(0)].join(',');
+      gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
+    }
+  });
+}
+
 /** Fresh boot -> title -> ScreenRate -> hub (production, caller input). */
-async function driveToHub(page, base, input) {
+async function driveToHub(page, base, input, { seedClearedEpisode = false } = {}) {
   await bootFresh(page, base, '');
+  if (seedClearedEpisode) await seedOfflineClearedEpisode(page);
   await tapDesign(page, 640, 384, input, 700);
   let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
@@ -726,8 +742,15 @@ async function continueWalk(page, base, saveBytes, answerRow) {
     const a = await oracle(page);
     const pa = await pixels(page);
     const key2 = `${a.ds.rop6Block || '?'}|${(a.ds.rop6Text || '').slice(0, 40)}|${a.ds.rop6Waits || ''}`;
-    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && a.ds.rop6Fire === 'tap:fire:' + block))) deadTaps += 1; else deadTaps = 0;
+    // [P6-UI-11] a drained scene (4000 on map 4, uid14's idle sprite keeps pa.changed > 0) answers an
+    // empty-floor tap with the clean miss `tap:field:rop6-field-tap-miss`, never a `tap:fire:` refire —
+    // count it dead too, so the 12-point sweep runs now and finds the live field sprites (uid12's pickup).
+    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && (a.ds.rop6Fire === 'tap:fire:' + block || a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss')))) deadTaps += 1; else deadTaps = 0;
     if (deadTaps >= 4) {
+      if (block === '4000' && waits.length === 0 && a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss') {
+        out.dead = `${block}:${waits.join(',')}`;
+        break;
+      }
       // H-LX1-4: sweep ALL 12 points and record every hit (no first-hit
       // break — the break hid uid3 behind the first touch). Text drains
       // between taps so each tap meets the field.
@@ -787,7 +810,10 @@ const rop6PpRow1ReleaseMenu = {
     // op72, neither calls the other). The hands' own receipts must show the wins too.
     assert.ok(out.blocks.includes('3014') && out.blocks.includes('3018'), `3012 slide WON to 3014 and 3016 release WON to 3018 (${out.blocks.join('>')})`);
     qxHandsWon((out.qx || []).filter((h) => h.indexOf('slide@') === 0 || h.indexOf('release@') === 0), 'row1');
-    assert.ok(/(^|:)4000(:|$)/.test(out.loop || ''), `walk reaches the 4000 wall loop (${out.loop}; ${out.blocks.join('>')})`);
+    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
+    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
+    // the same clean arrival at the map-4 frontier the wall legs below start from.
+    assert.ok(/(^|:)4000(:|$)/.test(out.loop || '') || (out.blocks.includes('4000') && String(out.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${out.loop || '-'} dead=${out.dead || '-'}; ${out.blocks.join('>')})`);
     // Frontier: HUD twins -> menu open -> all rows -> cancel strip -> toggle on/off.
     await tapDesign(page, 640, 700, 'touch', 500);
     let f0 = await oracle(page);
@@ -832,12 +858,61 @@ const rop6PpRow1ReleaseMenu = {
     await tapDesign(page, cancelX, cancelY, 'touch', 400);
     m1 = await oracle(page);
     assert.equal(m1.ds.rop6MenuScreen || '', 'closed', 'menu closes by Cancel-strip tap');
-    const tog = hits.find((h) => h.name === '_pnlTItemTogOff');
-    assert.ok(tog, 'item toggle twin published');
-    await tapDesign(page, tog.x + (tog.w >> 1), tog.y + (tog.h >> 1), 'touch', 500);
-    await tapDesign(page, 160, 150, 'touch', 400);
-    const t1 = await oracle(page);
-    assert.ok((t1.ds.rop6HudHits || '').indexOf('_pnlTItemTogOn') >= 0, 'toggle flips off->on live');
+    // Native IngameGame::OnConstruct @0x15e2fc publishes the item toggle twin
+    // only while an item is armed (armedSlot >= 0 && armedItem >= 0): pick up
+    // Map-4 item 1 (uid4 -> 4040), arm it through inventory USE, then verify
+    // live toggle on -> off -> on.
+    assert.ok(!hits.some((h) => h.name === '_pnlTItemTogOff' || h.name === '_pnlTItemTogOn'), 'item toggle hidden before arming');
+    const camM = /^(\d+),(\d+)$/.exec(m1.ds.rop6FieldCam || '');
+    const [cx4, cy4] = camM ? [+camM[1], +camM[2]] : [0, 0];
+    const u4 = parseHits(m1.ds.rop6FieldHits || '').find((h) => h.name === 'uid4');
+    assert.ok(u4 && u4.w > 0, `uid4 live rect published (${m1.ds.rop6FieldHits || ''})`);
+    await tapDesign(page, u4.x + (u4.w >> 1) - cx4, u4.y + (u4.h >> 1) - cy4, 'touch', 500);
+    let p4 = await oracle(page);
+    assert.equal(p4.ds.rop6Fire || '', 'tap:field:4040', 'uid4 fires item-1 pickup');
+    for (let dd = 0; dd < 40; dd += 1) {
+      const dw = (p4.ds.rop6Waits || '').split(',').filter(Boolean);
+      if (dw.length === 0) break;
+      if (dw.length === 1 && dw[0] === 'delay') await page.waitForTimeout(250 * TK_SLOW);
+      else await tapDesign(page, 640, 384, 'touch', 250);
+      p4 = await oracle(page);
+    }
+    assert.equal(p4.ds.rop6Waits || '', '', 'item-1 pickup drains to empty');
+    const itemBtn = await poll(page, async () => {
+      const v = await oracle(page);
+      const b = parseHits(v.ds.rop6HudHits || '').find((h) => h.name === '_pnlTItemBut');
+      return b ? { ok: true, value: b } : { ok: false, detail: v.ds.rop6HudHits || 'none' };
+    }, 10000 * TK_SLOW, 'ItemBut publishes after pickup');
+    await tapDesign(page, itemBtn.x + (itemBtn.w >> 1), itemBtn.y + (itemBtn.h >> 1), 'touch', 500);
+    let inv = await oracle(page);
+    assert.ok((inv.ds.rop6Inven || '').startsWith('shown:'), `inven opens (${inv.ds.rop6Inven || ''})`);
+    const s0 = parseHits(inv.ds.rop6InvenHits || '').find((h) => /^slot\di1$/.test(h.name));
+    assert.ok(s0, `item-1 slot published (${inv.ds.rop6InvenHits || ''})`);
+    await tapDesign(page, s0.x + (s0.w >> 1), s0.y + (s0.h >> 1), 'touch', 450);
+    inv = await oracle(page);
+    const useBtn = parseHits(inv.ds.rop6InvenHits || '').find((h) => /use/i.test(h.name));
+    assert.ok(useBtn && useBtn.x >= 0, `USE twin published (${inv.ds.rop6InvenHits || ''})`);
+    await tapDesign(page, useBtn.x + (useBtn.w >> 1), useBtn.y + (useBtn.h >> 1), 'touch', 500);
+    inv = await oracle(page);
+    assert.equal(inv.ds.rop6InvenTap || '', 'use:0:armed', 'USE arms item 1');
+    assert.equal(inv.ds.rop6Inven || '', 'closed', 'USE closes inventory without disarming');
+    const togOn0 = await poll(page, async () => {
+      const v = await oracle(page);
+      const t = parseHits(v.ds.rop6HudHits || '').find((h) => h.name === '_pnlTItemTogOn');
+      return t ? { ok: true, value: t } : { ok: false, detail: v.ds.rop6HudHits || 'none' };
+    }, 10000 * TK_SLOW, 'item toggle-on twin published when armed');
+    await tapDesign(page, togOn0.x + (togOn0.w >> 1), togOn0.y + (togOn0.h >> 1), 'touch', 400);
+    const togOff = await poll(page, async () => {
+      const v = await oracle(page);
+      const t = parseHits(v.ds.rop6HudHits || '').find((h) => h.name === '_pnlTItemTogOff');
+      return t ? { ok: true, value: t } : { ok: false, detail: v.ds.rop6HudHits || 'none' };
+    }, 10000 * TK_SLOW, 'toggle flips on->off live');
+    await tapDesign(page, togOff.x + (togOff.w >> 1), togOff.y + (togOff.h >> 1), 'touch', 400);
+    await poll(page, async () => {
+      const v = await oracle(page);
+      const t = parseHits(v.ds.rop6HudHits || '').find((h) => h.name === '_pnlTItemTogOn');
+      return t ? { ok: true, value: t } : { ok: false, detail: v.ds.rop6HudHits || 'none' };
+    }, 10000 * TK_SLOW, 'toggle flips off->on live');
     assert.deepEqual(errs, [], 'no page errors on the row-1 path');
     return { coverage: { maps: [], endings: [], features: ['rop6-pp-row1-release-menu'] }, choice: out.choice, loop: out.loop, taps: out.taps };
   },
@@ -982,7 +1057,9 @@ const rop6PpHubCollection = {
     const h = await driveToHubInspect(page, baseUrl);
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await openHubScreen(page, 'collection', 'collection:mounted');
-    await tapDesign(page, 915, 396, 'touch', 600, false);
+    // Form 21 anchoring (ROP6_COLLECTION_MODES): the mode rail is on the LEFT (x 158..378);
+    // the sound button {158,390,220,104} centres at (268,442) — the old right-side rail point is gone.
+    await tapDesign(page, 268, 442, 'touch', 600, false);
     let s = await poll(page, async () => {
       const v = await oracle(page);
       return v.ds.rop6CollectionTap ? { ok: true, value: v } : { ok: false, detail: 'no-tap-yet' };
@@ -1153,7 +1230,7 @@ const rop6PpMenuModes = {
         } else if (driver === 'CharacterMenu') {
           const b0 = parseHits(s.ds.rop6MenuModeHits || '').find((c) => c.name !== 'cancel' && c.w > 0);
           if (b0) pt = [b0.x + (b0.w >> 1), b0.y + (b0.h >> 1)];
-        } else if (driver === 'CollectionMenu') { pt = [915, 396]; } else if (driver === 'OptionMenu') { pt = [482, 43]; }
+        } else if (driver === 'CollectionMenu') { pt = [268, 442]; } else if (driver === 'OptionMenu') { pt = [482, 43]; } // Form 21: collection mode rail is LEFT-anchored (sound {158,390,220,104} centre)
         await tapDesign(page, pt[0], pt[1], 'touch', 500, false);
         s = await oracle(page);
         assert.ok(s.ds.rop6MenuModeTap || s.ds.rop6MenuModeRefused, `${driver} tap routes (${s.ds.rop6MenuModeTap || s.ds.rop6MenuModeRefused || ''})`);
@@ -1184,13 +1261,13 @@ const rop6PpShopTheater = {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
     const errs = collectErrors(page);
-    let h = await driveToHub(page, baseUrl, 'touch');
+    let h = await driveToHub(page, baseUrl, 'touch', { seedClearedEpisode: true });
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await tapDesign(page, 250, 570, 'touch', 700);
     let s = await oracle(page);
     assert.equal(s.ds.rop6MainmenuHit || '', 'shop', 'deep-shop point hits the shop twin');
     assert.ok((s.ds.rop6MainmenuScreen || '').indexOf('shop:') === 0, `shop mounts (${s.ds.rop6MainmenuScreen || ''})`);
-    h = await driveToHub(page, baseUrl, 'touch');
+    h = await driveToHub(page, baseUrl, 'touch', { seedClearedEpisode: true });
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached again');
     const t0 = Date.now();
     let entered = '';
@@ -1223,7 +1300,10 @@ const rop6PpWall4000Staging = {
     const errs = collectErrors(page);
     const save = await mintSave2013(page, baseUrl);
     const out = await continueWalk(page, baseUrl, save, 1);
-    assert.ok(/(^|:)4000(:|$)/.test(out.loop || ''), `walk reaches the 4000 wall loop (${out.loop}; ${out.blocks.join('>')})`);
+    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
+    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
+    // the same clean arrival at the map-4 frontier the wall legs below start from.
+    assert.ok(/(^|:)4000(:|$)/.test(out.loop || '') || (out.blocks.includes('4000') && String(out.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${out.loop || '-'} dead=${out.dead || '-'}; ${out.blocks.join('>')})`);
     const drainFrontier = async (pickRow) => {
       const noteCross = (ds) => { // [p6-HX] retain every cross entry while fresh (see crossSeen)
         for (const e of String((ds || {}).rop6Cross || '').split('>').filter(Boolean)) crossSeen.add(e);
@@ -1398,16 +1478,18 @@ const rop6PpWall4000Staging = {
       // uid12 is a sprite: wait for set residency (live area replaces the
       // @set-pending mark once the prefetch lands), then tap it.
       let u12 = null;
+      let u12Cam = [0, 0];
       for (let w12 = 0; w12 < 30; w12 += 1) {
         await tapDesign(page, 640, 30, 'touch', 200);
         const fh = await oracle(page);
         u12 = parseHits(fh.ds.rop6FieldHits || '').find((h) => h.name === 'uid12');
-        if (u12 && u12.w > 0) break;
+        if (u12 && u12.w > 0) { u12Cam = camOf(fh.ds); break; }
         u12 = null;
         await page.waitForTimeout(400);
       }
       assert.ok(u12, 'uid12 live area resolves after prefetch');
-      await tapDesign(page, u12.x + (u12.w >> 1), u12.y + (u12.h >> 1), 'touch', 500);
+      // Field-space rect, screen-space tap (uidCenter's rule): field - cam.
+      await tapDesign(page, u12.x + (u12.w >> 1) - u12Cam[0], u12.y + (u12.h >> 1) - u12Cam[1], 'touch', 500);
       f = await oracle(page);
       assert.equal(f.ds.rop6Fire || '', 'tap:field:4120', 'uid12 fires the item-2 pickup (live area)');
       f = await drainFrontier();
@@ -1468,11 +1550,20 @@ const rop6PpWall4000Staging = {
     // phantom field tap which crossed this quiet gap; without it the
     // drain stops at 4039. One frontier tap advances (or fires
     // drainable chatter if already home) — the 5053-gap rule.
-    if ((f.ds.rop6Block || '') !== '4000') {
+    // Bounded retry: the first tap can land before the frontier is due
+    // (fieldIdle < 30 and play not yet done -> a no-op advance tap), so
+    // re-tap after a settle wait until the hub frontier reads back. Since
+    // [P6-UI-11] a drained frontier miss no longer re-fires the map-first
+    // script (4000) from an empty pixel (reshow gate: loadState 5/6 only),
+    // the chain's return reads block 4039 (last script run), waits empty —
+    // the plain uid3 tap below fires from there exactly as on device.
+    for (let gap = 0; gap < 8 && !['4000', '4039'].includes(f.ds.rop6Block || ''); gap += 1) {
       await tapDesign(page, 640, 384, 'touch', 300);
       f = await drainFrontier();
+      await page.waitForTimeout(400 * TK_SLOW);
+      f = await oracle(page);
     }
-    assert.equal(f.ds.rop6Block || '', '4000', 'chain returns to the 4000 band head');
+    assert.ok((f.ds.rop6Block || '') === '4000' || (f.ds.rop6Block || '') === '4039', `chain returns to the hub frontier (block=${f.ds.rop6Block || '-'} waits=${f.ds.rop6Waits || '-'} fire=${f.ds.rop6Fire || '-'} cam=${f.ds.rop6FieldCam || '-'} hits=${f.ds.rop6FieldHits || '-'} hold=${f.ds.rop6Hold || '-'} trace=${wallTrace.slice(-6).join(' ; ')})`);
     slots = await held();
     assert.deepEqual(slots, ['slot0i2'], `item 2 still held (${slots.join(',')})`);
     // Plain uid3: the 4030 band fires, 4034 runs interiorly -> map 5.
@@ -1576,9 +1667,14 @@ const rop6PpWall4000Staging = {
     // arming: a foreign band while armed is the op211 denial wedge).
     // The tap stays a real production touch — only the POINT comes
     // from the resolver (same as live rects).
+    // sweepCam records the cam the last swept point was projected at:
+    // a camera-focus pan can still be animating when fireLive taps, so
+    // the point is re-projected (field point preserved) at tap time.
+    let sweepCam = null;
     const sweepUid = async (nm, uid) => {
       const g = await oracle(page);
       const [sx, sy] = camOf(g.ds);
+      sweepCam = [sx, sy];
       const all = parseHits(g.ds.rop6FieldHits || '');
       const t = all.find((h) => h.name === nm);
       if (!t || t.w <= 0) return null;
@@ -1781,14 +1877,20 @@ const rop6PpWall4000Staging = {
     const fireLive = async (uid, want, pt, finalDrain) => {
       await settleMotion();
       f = await drainFrontier();
+      let preTap = null;
       const tapLive = async () => {
+        const g = await oracle(page);
+        preTap = g;
         if (pt) {
           // Caller-swept screen point (armed legs sweep BEFORE arming;
           // the fire assert below verifies the hit — no blind faith).
-          await tapDesign(page, pt[0], pt[1], 'touch', 500);
+          // Re-project if the cam panned since the sweep (focus pans
+          // animate over ticks; the field point must not drift).
+          const [tx, ty] = camOf(g.ds);
+          const adj = sweepCam ? [pt[0] + sweepCam[0] - tx, pt[1] + sweepCam[1] - ty] : pt;
+          await tapDesign(page, adj[0], adj[1], 'touch', 500);
           return oracle(page);
         }
-        const g = await oracle(page);
         const c = parseHits(g.ds.rop6FieldHits || '').find((h) => h.name === uid);
         assert.ok(c && c.w > 0, `${uid} live (${g.ds.rop6FieldHits || ''})`);
         const [lx, ly] = camOf(g.ds);
@@ -1803,7 +1905,7 @@ const rop6PpWall4000Staging = {
         f = await drainFrontier();
         f = await tapLive();
       }
-      assert.equal(f.ds.rop6Fire || '', want, `${uid} fires ${want}`);
+      assert.equal(f.ds.rop6Fire || '', want, `${uid} fires ${want} (pt=${pt} preCam=${(preTap && preTap.ds.rop6FieldCam) || '-'} preBlock=${(preTap && preTap.ds.rop6Block) || '-'} preHits=${(preTap && preTap.ds.rop6FieldHits) || '-'})`);
       return (finalDrain || drainFrontier)();
     };
     const heldQuiet = async () => {
@@ -1909,15 +2011,29 @@ const rop6PpWall4000Staging = {
     f = await fireUid(11, 'tap:field:7110');
     slots = await heldQuiet();
     assert.ok(slots.some((n) => /i13$/.test(n)), `item 13 held (${slots.join(',')})`);
-    for (const [gx, gy, want] of [[1120, 350, 'tap:field:7020'], [160, 150, 'tap:field:7000']]) {
+    // The plain-band scenes camera-focus pan the view (cam 256 by the
+    // uid11 leg): the grid points below are cam-0 design points (field
+    // (1120,350) is uid2's rect; at cam 256 it lands on uid5/7050), so
+    // drag the cam home first (drag right by the live cam offset).
+    f = await oracle(page);
+    const homeX = camOf(f.ds)[0];
+    if (homeX > 0) {
+      await settleMotion();
+      await cdpDrag(page, 300, 384, 300 + homeX, 384, 20);
+      f = await oracle(page);
+    }
+    // The old second grid point (160,150)->7000 relied on the pre-[P6-UI-11]
+    // empty-pixel re-show refire of the map-first script; the gate now
+    // allows that only from loadState 5/6, and at this hub the point
+    // slop-snaps to uid21 (7080 flavour). Block 7000 itself is asserted at
+    // the map-7 entry above ('6023 exits to map 7'), so only the 7020 grid
+    // leg remains here.
+    for (const [gx, gy, want] of [[1120, 350, 'tap:field:7020']]) {
       await settleMotion();
       await tapDesign(page, gx, gy, 'touch', 500);
       f = await oracle(page);
-      // (160,150): once set 69 lands, resident decor covers the point and
-      // the tap misses into the device-true re-show refire — which runs
-      // the SAME block 7000 (mapFirstScript defOffset leg), so accept it.
       const gfire = f.ds.rop6Fire || '';
-      assert.ok(gfire === want || (want === 'tap:field:7000' && gfire === 'tap:fire:7000'), `@${gx},${gy} fires ${want} (${gfire})`);
+      assert.ok(gfire === want, `@${gx},${gy} fires ${want} (${gfire}; block=${f.ds.rop6Block || '-'} waits=${f.ds.rop6Waits || '-'} cam=${f.ds.rop6FieldCam || '-'} hits=${f.ds.rop6FieldHits || '-'})`);
       f = await drainFrontier();
     }
     await residentUid('uid6');
@@ -1985,10 +2101,13 @@ const rop6PpWall4000Staging = {
       return f;
     };
     const useArmedAt = async (slotName, useName, wantTap, nm, uid, band) => {
-      const pt = await sweepUid(nm, uid);
-      assert.ok(pt, `sweep finds ${nm} (cam-aware)`);
+      await residentUid(nm);
       f = await openInvenQuiet();
       await armSlot(slotName, useName, wantTap);
+      await settleMotion();
+      await panUidIntoView(uid);
+      const pt = await sweepUid(nm, uid);
+      assert.ok(pt, `sweep finds ${nm} (cam-aware)`);
       f = await fireLive(nm, `tap:field:${band}`, pt);
       return f;
     };
@@ -2157,14 +2276,13 @@ const rop6PpWall4000Staging = {
       assert.equal(term.game, 'rollNumber', 'terminal names the game');
       return waitMgRelease(15000, 'roll win releases the park');
     };
-    // USE item 5 at a map-8 uid: sweep BEFORE arming (the round-13
-    // rule), resolve the USE twin generically (slot-0 twin name
-    // unpinned — the map-4 legs match /use/i), arm, fire at the
-    // swept point, then drain careful (an armed USE can route a
-    // verdict leg drainFrontier would tap blind).
+    // USE item 5 at a map-8 uid: ensure sprite residency while unarmed,
+    // open inven & arm (draining any corner-tap camera focus), then pan
+    // into view and run read-only sweepUid at live cam before fireLive
+    // (both pan and read-only sweep are arm-safe). Resolve the USE twin
+    // generically (`slot0` twin name unpinned — map-4 legs match /use/i).
     const useArmedAt5 = async (nm, uid, band, drain) => {
-      const pt = await sweepUid(nm, uid);
-      assert.ok(pt, `sweep finds ${nm} (cam-aware)`);
+      await residentUid(nm);
       f = await openInvenQuiet();
       const s = parseHits(f.ds.rop6InvenHits || '').find((h) => h.name === 'slot0i5');
       assert.ok(s, `slot0i5 published (${f.ds.rop6InvenHits || ''})`);
@@ -2176,6 +2294,10 @@ const rop6PpWall4000Staging = {
       f = await oracle(page);
       assert.equal(f.ds.rop6InvenTap || '', 'use:0:armed', 'USE tap arms item 5');
       assert.equal(f.ds.rop6Inven || '', 'closed', 'USE closes without disarming');
+      await settleMotion();
+      await panUidIntoView(uid);
+      const pt = await sweepUid(nm, uid);
+      assert.ok(pt, `sweep finds ${nm} (cam-aware)`);
       f = await fireLive(nm, `tap:field:${band}`, pt, drain);
       return f;
     };

@@ -6,11 +6,17 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { loadRoomModules, extractRoomHost, makeRoomHost } from './rop1-room-effects-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
+import { HOST_NAMES, loadDialogueChoiceModules } from './rop1-dialogue-choice-fast-audit.mjs';
+import { readCursorCorpus } from './rop1-cursor-fast-audit.mjs';
 import { runAuditPool } from './rop1-recheck-batch.mjs';
 import { createSoftwareCanvas, runCpuJob, NATIVE_BOOT, nativeFrameBytes, compare565, sha, saveNativeFrame } from './rop1-cpu-render-harness.mjs';
+
+const ROOM_HOST_NAMES = Object.freeze([...HOST_NAMES, 'mapSpriteDraws', 'placedDrawsForScene', 'normalizePlacedFrame', 'cursorForSnapshot',
+  // Pack1 room input is owned by the room's NativeCursorInput contact and the
+  // scheduled Process; these real owners execute, never a stub.
+  'currentNativeCursorOwner', 'consumeNativeWorldPoint', 'processNativeCursorInput', 'syncNativeCursorMovementMode',
+  'nativeCursorPaintReceipt', 'releaseNativeRoomKey']);
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const fingerprint = root => JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '1'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
@@ -34,9 +40,36 @@ export function entryCommands(ids, frameCount = 12) {
   }
   return commands;
 }
+/**
+ * Load the room fixture modules without the retired product singleton source.
+ * @param {string} root
+ * @returns {Promise<any>}
+ */
+async function loadSoftwareRoomModules(root) {
+  const m = await loadDialogueChoiceModules(root);
+  for (const [key, path] of Object.entries({
+    renderer: 'src/render/renderer.js',
+    cursor: 'src/render/native-cursor.js',
+    catalog: 'src/resources/catalogs.js',
+  })) {
+    m[key] = await import(pathToFileURL(resolve(root, path)).href);
+  }
+  m.spritesJson = JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8'));
+  m.catalogs = m.catalog.loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
+  // Match the app constructor and checkpoint-load dependency. Its absence
+  // silently disables same-profile row clearing.
+  m.originalContext = {
+    ...readCursorCorpus(root).context,
+    characterData: {
+      profileOfRow: (rowId) => m.catalog.getCharacterProfile(m.catalogs, rowId),
+      profileName: (id) => m.catalog.getProfileName(m.catalogs, id),
+    },
+  };
+  return m;
+}
+
 export async function makeSoftwareRoom(root) {
-  const m = await loadRoomModules(root), source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-  const host = extractRoomHost(source), base = makeRoomHost(host, m), c = base.ctx;
+  const m = await loadSoftwareRoomModules(root);
   const hud = await import(pathToFileURL(resolve(root, 'src/render/native-hud.js')).href);
   const { createPack1NativeRandom } = await import(pathToFileURL(resolve(root, 'src/game/native-random.js')).href);
   const session = new m.core.GameSession({ ...m.originalContext, clearCount: 0, nativeRandom: createPack1NativeRandom() });
@@ -45,14 +78,40 @@ export async function makeSoftwareRoom(root) {
   // resource bytes or game methods on disk are changed. Report this seam.
   session.evaluateAndQueue = (_map, _chunk, id) => { deferred.push({ map: session.mapId, chunk: id }); return []; };
   session.pump = () => {};
-  Object.assign(c, hud, { session, maps: session.mapsById, imageDimensions: Object.fromEntries(session.imageDims),
-    manifest: m.manifest, sprites: m.sprites, catalogs: m.catalogs,
-    iconItems: m.assets.groupChildren(m.manifest, 'c/RPT1').map(i => ({ url: i.src, format: i.format })),
-    resolveSceneLayout: m.actions.resolveSceneLayout, gameFrame: 0 });
-  vm.runInContext(extractHostFunctions(source, ['createPlacedSpriteTracker']).source, c);
-  c.placedSprites = c.createPlacedSpriteTracker();
   const env = createSoftwareCanvas(root), canvas = env.createCanvas(240, 400), renderer = new m.renderer.Renderer(canvas);
   renderer.setFont(m.bitmapFont);
+  const c = createRop1AuditContext({
+    session, screen: 'game', request: 1, paused: false, halt: null,
+    gate: { issue: () => 1, isCurrent: (token) => token === 1 },
+    // Real modular audio/room lanes execute; only browser media I/O is doubled
+    // so no Audio object, DOM or audible output is required.
+    ports: {
+      createPlayer(src) {
+        return {
+          src, currentTime: 0,
+          play() {}, pause() {}, load() {},
+          removeAttribute(name) { if (name === 'src') this.src = ''; },
+        };
+      },
+    },
+    renderer, canvas, dom: { canvas },
+    // Display/time/gesture I/O and asynchronous frame loading stay inert.
+    queueNativeFrameLoad: () => null,
+    notify: () => {}, pauseWithBoundary: (error) => { throw error; },
+    bgmEnabled: true, muted: false, playingBgmKey: null, bgmPlayOk: false, pendingScriptBgm: null,
+    lastSnap: null, lastMapId: null, gameFrame: 0, pageIndex: 0, revealShown: 0,
+    lastDialogueKey: null, lastPlacedMapId: null,
+    maps: session.mapsById, imageDimensions: Object.fromEntries(session.imageDims),
+    manifest: m.manifest, sprites: m.sprites, catalogs: m.catalogs, bitmapFont: m.bitmapFont,
+    iconItems: m.assets.groupChildren(m.manifest, 'c/RPT1').map((i) => ({ url: i.src, format: i.format })),
+    resolveSceneLayout: m.actions.resolveSceneLayout,
+    ...hud,
+  });
+  // The real portrait/placed-sprite trackers live on the lane runtime; expose
+  // the same handles the former app closure read as flat globals.
+  c.portraits = c.runtime.portraits;
+  c.placedSprites = c.runtime.placedSprites;
+  const host = extractHostFunctions(readRop1HostSources(root), ROOM_HOST_NAMES);
   return { m, c, session, deferred, env, canvas, renderer, host_sha256: sha(host.source) };
 }
 export async function compareRooms(root, natives, imagePrefix = null) {

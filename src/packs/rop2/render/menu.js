@@ -53,8 +53,8 @@ import { drawSpriteCell,
   resolveDrawnCell,
   computeCellExtents } from './sprite.js';
 import { effectBlendTableValue,
-  paintWidePartOp,
-  rop2Change255Alpha } from './effects.js';
+  paintWidePartOp } from './effects.js';
+import { rop2Change255Alpha } from '../core/effect-math.js';
 import { layoutRoP2Text,
   rop2HfGetWidth,
   rop2HfGetWidthCapped,
@@ -1760,7 +1760,7 @@ export function paintRoP2BackdropBlend565(ctx, d) {
 
 const canReadPixels = (c) => typeof c?.getImageData === 'function' && typeof c?.putImageData === 'function';
 
-export function paintRoP2Menu(ctx, ops, assets) {
+function createRoP2MenuPaintContext(ctx, ops, assets) {
   const audit = { tab: ops.tab, tabKey: ops.tabKey, covers: [], tabs: [], cells: [], icons: [], text: [], sprites: [], pills: [], bars: [], art: [], rects: [], lines: [], cancel: null, title: null, subTitle: null, backdrop: null, scanlines: null, scanlines2: null, sweep: null, wave: null, leaf: null,
     // The global HF pen this painted frame leaves for the next owner (see
     // paintText). null = the frame draws no text and the pen stands.
@@ -1804,412 +1804,445 @@ export function paintRoP2Menu(ctx, ops, assets) {
     if (ok && record) (record === 'icons' ? audit.icons : audit.art).push({ kind: d.kind, bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
     return ok;
   };
+  return { ctx, ops, assets, audit, bankImage, alphaFrac, paintText, plainFill, roundFill, anchoredBlit };
+}
+
+function menuAlpha255(d) {
+  if (d.alpha255 !== undefined) return d.alpha255 & 0xff;
+  if (d.alphaPct !== undefined) return rop2Change255Alpha(d.alphaPct);
+  return 255;
+}
+
+function paintMenuBackdropBlend(p, d) {
+  // DM_FillRectBlendingRGB @0x33a68 (GameMenu_drawBack 0x4807c): FULL
+  // coverage, blend-mode index 3 — there is NO native alpha argument.
+  // DM_SetBlendingTable565 @0x35094 is decoded in effects.js; mode 3 is
+  // multiplicative, not the former CSS 50/50 alpha approximation.
+  const exact = paintRoP2BackdropBlend565(p.ctx, d);
+  if (!exact) {
+    // Test/fallback contexts without a readable framebuffer retain a
+    // deterministic paint, but the audit makes the boundary explicit.
+    p.ctx.globalAlpha = assertAlphaPct(d.blendPct, 'backdrop-blend.blendPct');
+    p.ctx.fillStyle = d.rgb;
+    p.ctx.fillRect(d.x, d.y, d.w, d.h);
+    p.ctx.globalAlpha = 1;
+  }
+  p.audit.backdrop = { blendMode: d.blendMode, rgb: d.rgb, w: d.w, h: d.h, blendPct: d.blendPct, exact };
+}
+
+function paintMenuBackdropScanlines(p, d) {
+  // 0x480b8..0x480dc: DM_FillRectAlphaRGB(0, 3k, 240, 1, PERCENT 10,
+  // white) for k = 0..floor(H/3)-1 = 133 lines (0..396 step 3).
+  assertAlphaPct(d.alphaPct, 'backdrop-scanlines');
+  for (let i = 0; i < d.count; i += 1) dmFillRectAlphaRGB(p.ctx, d.x, d.y + d.step * i, d.w, d.h, d.alphaPct, d.rgb);
+  p.audit.scanlines = { count: d.count, step: d.step, rgb: d.rgb, alphaPct: d.alphaPct };
+}
+
+function paintMenuBackdropScanlines2(p, d) {
+  // 0x48104..0x48180: the 2px-pitch white PERCENT-10 pass, first row 0
+  // or 1 by the frame word (flicker); floor(H/2) = 200 lines.
+  assertAlphaPct(d.alphaPct, 'backdrop-scanlines2');
+  for (let i = 0; i < d.count; i += 1) dmFillRectAlphaRGB(p.ctx, d.x, d.y + d.offset + d.step * i, d.w, d.h, d.alphaPct, d.rgb);
+  p.audit.scanlines2 = { count: d.count, step: d.step, offset: d.offset, rgb: d.rgb, alphaPct: d.alphaPct };
+}
+
+function paintMenuSweep(p, d) {
+  // 0x48184..0x4820c: three black PERCENT-20 bands riding _iSlowLineY
+  // (2 / 16 / 9 px tall at y, y+55, y+101).
+  assertAlphaPct(d.alphaPct, 'backdrop-sweep');
+  for (const b of d.bands) dmFillRectAlphaRGB(p.ctx, d.x, d.y + b.dy, d.w, b.h, d.alphaPct, d.rgb);
+  p.audit.sweep = { y: d.y, bands: d.bands.map((b) => [d.y + b.dy, b.h]), alphaPct: d.alphaPct };
+}
+
+function paintMenuWave(p, d) {
+  // 0x48210..0x48374: three 1px 0x324130 PERCENT-100 lines at
+  // CY + _iWaveLineYn[_iLineFrm % 10].
+  assertAlphaPct(d.alphaPct, 'backdrop-wave');
+  for (const y of d.ys) dmFillRectAlphaRGB(p.ctx, d.x, ((y & 0xffff) << 16) >> 16, d.w, d.h, d.alphaPct, d.rgb); // s16 @0x482ac
+  p.audit.wave = { lineFrm: d.lineFrm, ys: [...d.ys], rgb: d.rgb };
+}
+
+function paintMenuCover(p, d) {
+  if (!p.anchoredBlit(d, false)) return;
+  const img = p.assets.banks.CMENU[d.child];
+  const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
+  p.audit.covers.push({ child: d.child, x: Math.round(x), y: Math.round(y) });
+}
+
+function paintMenuStripEdge(p, d) {
+  alphaFraction(d, 'strip-edge');
+  dmFillRectAlphaRGB(p.ctx, 0, d.y, 240, 1, d.alphaPct, d.color);
+}
+
+function paintMenuTabIcon(p, d) {
+  const img = p.assets.banks.GMEM[d.child];
+  if (!img) return;
+  if (d.alpha255 !== undefined && canReadPixels(p.ctx) && (img.px || typeof document !== 'undefined')) {
+    paintWidePartOp(p.ctx, {
+      left: Math.round(d.x), top: Math.round(d.y), boxW: img.width, boxH: img.height,
+      scale: 0, alpha255: d.alpha255 & 0xff, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
+    }, img, undefined, 'menu');
+    p.audit.tabs.push({ kind: d.kind, child: d.child, x: d.x, y: d.y, alpha255: d.alpha255 });
+    return;
+  }
+  const prevAlpha = p.ctx.globalAlpha;
+  if (d.alpha255 !== undefined) p.ctx.globalAlpha = prevAlpha * assertAlpha255(d.alpha255, 'select-popup dimmed menu icon'); // DM_DrawEffect byte alpha
+  if (blit(p.ctx, img, d.x, d.y)) p.audit.tabs.push({ kind: d.kind, child: d.child, x: d.x, y: d.y, ...(d.alpha255 !== undefined ? { alpha255: d.alpha255 } : {}) });
+  p.ctx.globalAlpha = prevAlpha;
+}
+
+function paintMenuTabMark(p, d) {
+  blit(p.ctx, p.assets.banks.CMENU?.[d.child], d.x, d.y);
+}
+
+function paintMenuArrow(p, d) {
+  blit(p.ctx, p.assets.banks.GMEM?.[d.child], d.x, d.y);
+}
+
+function paintMenuUpPill(p, d) {
+  alphaFraction(d, 'up-pill');
+  dmFillRoundRectRGB(p.ctx, d.x, d.y, d.w, d.h, d.radius, d.alphaPct, d.rgb); // drawUpSel 0x47e50
+}
+
+function paintMenuTitleSpritePart(ctx, part, surface) {
+  if (!surface) return 0;
+  if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) return 0; // box unresolved
+  if (part.op === 'drawEffect') {
+    paintWidePartOp(ctx, part, surface, undefined, 'menu'); // wide parts of GM_T/M_SUB: native DM_DrawEffect, not a blit
+    return 1;
+  }
+  if (part.op === 'drawImageMirror') {
+    ctx.save();
+    if (part.mode === 4) { // V mirror (mode 8 is H)
+      ctx.translate(part.left, part.top + surface.height);
+      ctx.scale(1, -1);
+    } else {
+      ctx.translate(part.left + surface.width, part.top);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(surface, 0, 0);
+    ctx.restore();
+    return 1;
+  }
+  if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = assertAlpha255(part.alpha255, 'GM_T effect part alpha');
+  blit(ctx, surface, part.left, part.top);
+  ctx.globalAlpha = 1;
+  return 1;
+}
+
+function paintMenuTitleMotion(p, d) {
+  const rec = p.assets.sprites?.[d.sprite];
+  const images = d.sprite === 'GM_T' ? p.assets.spriteImages?.GM_T : p.assets.spriteImages?.M_SUB;
+  if (!rec || !images) return;
+  const reqCell = Number.isInteger(d.cell) ? d.cell : (p.assets.tick | 0);
+  const drawn = resolveDrawnCell(rec, d.action, 0, reqCell);
+  const containers = [{ children: images.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
+  const extents = computeCellExtents(rec, containers, d.action, 0, drawn.drawnCell);
+  // GameMenu_drawTitleIcon 0x47b04 & GameMenu_drawSubMenuTitle 0x46ea0 pass flags 0x11
+  const frame = drawSpriteCell(rec, containers, {
+    action: d.action,
+    dir: 0,
+    cell: drawn.drawnCell,
+    x: d.anchor.x,
+    y: d.anchor.y,
+    flags: 0x11,
+    extents,
+  });
+  let n = 0;
+  for (const part of frame?.parts ?? []) {
+    n += paintMenuTitleSpritePart(p.ctx, part, images[part.child]);
+  }
+  if (d.kind === 'title-motion') p.audit.title = { sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n };
+  else p.audit.subTitle = { sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n };
+  p.audit.sprites.push({ sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n });
+}
+
+function paintMenuStrip(p, d) {
+  p.plainFill(d);
+  if (d.kind === 'rect') p.audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, rgb: d.rgb });
+}
+
+function paintMenuRoundCell(p, d) {
+  p.roundFill(d);
+  if (d.kind === 'cell') p.audit.cells.push({ x: d.x, y: d.y, selected: false });
+}
+
+function paintMenuCiSep(p, d) {
+  dmFillRectRGB(p.ctx, d.x, d.y, d.w, d.h, d.rgb); // CharInfoMenu_drawBg 0x2efec DM_FillRectRGB
+}
+
+function paintMenuCellSelArt(p, d) {
+  if (p.anchoredBlit(d, 'art')) p.audit.cells.push({ x: d.x, y: d.y, selected: true });
+}
+
+function paintMenuSlotIcon(p, d) {
+  const img = p.bankImage(d.bank, d.child);
+  if (!img) return;
+  const [x, y] = applyAnchor(d.cx, d.cy, img.width, img.height, d.anchor);
+  const alpha255 = menuAlpha255(d);
+  if (canReadPixels(p.ctx) && (img.px || typeof document !== 'undefined')) {
+    paintWidePartOp(p.ctx, {
+      left: Math.round(x), top: Math.round(y), boxW: img.width, boxH: img.height,
+      scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
+    }, img, undefined, 'menu');
+    p.audit.icons.push({ bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y), cx: d.cx, cy: d.cy });
+    return;
+  }
+  p.ctx.globalAlpha = alphaFraction(d, 'slot-icon');
+  if (blit(p.ctx, img, x, y)) p.audit.icons.push({ bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y), cx: d.cx, cy: d.cy });
+  p.ctx.globalAlpha = 1;
+}
+
+function paintMenuMergeGlow(p, d) {
+  // ItemMenu_drawBg @0x58588-0x585fc: GM_DrawEffect (image CMENU[2],
+  // cell origin, anchor 9, scale 100%, angle 0, blend/mode 0, flip
+  // 0x10, raw alpha 0xc8) -> GM_DrawEffectClip @0x4bcc0 -> the guest
+  // RGB565 blend (channel truncation and 5-bit lerp), NOT a canvas
+  // source-over at 200/255.
+  const img = p.bankImage(d.bank, d.child);
+  if (!img) return;
+  const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? 9);
+  const alpha255 = menuAlpha255(d);
+  if (canReadPixels(p.ctx) && (img.px || typeof document !== 'undefined')) {
+    paintWidePartOp(p.ctx, {
+      left: Math.round(x), top: Math.round(y), boxW: img.width, boxH: img.height,
+      scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
+    }, img, undefined, 'menu');
+  } else {
+    p.ctx.globalAlpha = p.alphaFrac(d, d.kind);
+    blit(p.ctx, img, x, y);
+    p.ctx.globalAlpha = 1;
+  }
+  p.audit.art.push({ kind: d.kind, bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
+}
+
+function paintMenuKwImg(p, d) {
+  const img = p.assets.kwImages?.[d.img] ?? null;
+  dmFillRectAlphaRGB(p.ctx, 0, 0, 240, 400, 0x50, 0); // @0x599d8 (0,0,W,H) PERCENT 80 black
+  if (!img) return;
+  const x = d.cx - (img.width >> 1);
+  const y = d.cy - (img.height >> 1);
+  blit(p.ctx, img, x, y);
+  for (const [rx, ry, rw, rh] of [[x - 3, y - 3, 0x77, 3], [x - 3, y - 3, 3, 0x77], [x - 3 + 0x74, y - 3, 3, 0x77], [x - 3, y - 3 + 0x74, 0x77, 3]]) dmFillRectRGB(p.ctx, rx, ry, rw, rh, d.frameRgb); // @0x59a98..0x59aec
+  p.audit.art.push({ kind: 'kw-img', img: d.img, x, y });
+}
+
+function paintMenuPlainFill(p, d) {
+  p.plainFill(d);
+}
+
+function paintMenuDscArrow(p, d) {
+  if (d.visible) p.anchoredBlit(d, 'art');
+}
+
+function paintMenuEdgeBox(p, d) {
+  paintEdgeBox(p.ctx, d);
+}
+
+function paintMenuNamePlate(p, d) {
+  paintEdgeBox(p.ctx, d);
+  const w = hfWidth(d.text);
+  p.paintText(d.text, hfAnchorX(d.textX, d.text, d.textAnchor), d.textY, { color: '#ffffff' });
+  p.audit.text.push({ kind: d.kind, x: d.textX - (w >> 1), y: d.textY, text: String(d.text ?? '').slice(0, 24) });
+}
+
+function paintMenuDscBox(p, d) {
+  // MenuFrame_drawItemDscBox 0x628cc draw order at alpha 0x3c: side +
+  // bottom edges (0x4B4D4B), three top lines, then the body fill.
+  // The rows sit at y, y+1, y+2 and the body starts at y+3 with height
+  // H-y (@0x62910..0x62a24; the old port drew the rows one pixel low).
+  const db = ROP2_LEAF_GEOMETRY.dscBox;
+  assertAlphaPct(db.alphaPct, 'dsc-box@0x628cc'); // drawItemDscBox: every part PERCENT 0x3c
+  if (Number.isInteger(d.y)) rop2MenuFrameItemDscBox(p.ctx, d.y); // no integer y = plan defect: paint nothing (never a box at 0)
+}
+
+function paintMenuDesc(p, d) {
+  p.paintText(d.text, d.x, d.y, { color: d.color ?? '#ffffff', width: d.width ?? 220, maxLines: d.maxLines ?? 4 });
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 24) });
+}
+
+function paintMenuCharText(p, d) {
+  // CharMenu_drawChar 0x2ede4: name/job centred text at (nameX/jobX,
+  // rowY+2) — the plan carries anchor 1 + the row colour; without this
+  // case the switch fell through to `default` and the CHARACTER leaf
+  // painted blank pills (found by the RoP2 surface job: every other
+  // text kind audits, these two never reached the canvas).
+  p.paintText(d.text, hfAnchorX(d.x, d.text, d.anchor), d.y, { color: d.color ?? '#ffffff' });
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, anchor: d.anchor ?? 0, text: String(d.text ?? '').slice(0, 24) });
+}
+
+function paintMenuText(p, d) {
+  p.paintText(d.text, hfAnchorX(d.x, d.text, d.anchor), d.y, { color: d.color ?? '#ffffff', width: d.width ?? 240 });
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, color: d.color, anchor: d.anchor ?? 0, text: String(d.text ?? '').slice(0, 24) });
+}
+
+function paintMenuNumTitle(p, d) {
+  // ORIGINAL-BUG P2-S10-R4-05: KeywordMenu_drawTitle @0x59504 adds 1 then @0x59508 masks & 0xff before sprintf '%02d.' @0x862e0, so cursor 255 prints as '00.'
+  const numVal = ((d.number | 0) + 1) & 0xff;
+  const num = `${String(numVal).padStart(2, '0')}.`; // sprintf '%02d.' @0x862e0 on (sel+1)&0xff (0x59504 add #1 / 0x59508 and #0xff)
+  const w1 = hfWidth(num);
+  const w2 = hfWidth(d.text ?? '');
+  const x0 = d.cx - ((w1 + w2) >> 1);
+  p.paintText(num, x0, d.y, { color: d.color ?? '#ffffff' });
+  p.paintText(d.text, x0 + w1, d.y, { color: d.color ?? '#ffffff', width: 240 - w1 });
+  p.audit.text.push({ kind: d.kind, number: d.number | 0, x: d.cx, y: d.y, color: d.color ?? '#ffffff', text: String(d.text ?? '').slice(0, 24), catalog: Boolean(d.catalog) });
+}
+
+function paintMenuSelPill(p, d) {
+  const box = paintRoP2MenuSelRect(p.ctx, d);
+  p.audit.pills.push({ ...box, selected: Boolean(d.selected) });
+}
+
+function paintMenuPopupFrame(p, d) {
+  // MenuFrame_drawPopupFrame_XYWH @0x62520: the band colours are the
+  // routine's own literals for EVERY caller (style 1: 0x898989 /
+  // 0x575757 / 0x292929 / black / mirrored; style 2: 0x383838 rows
+  // around a black body) — any `lines`/`bottom`/`edge`/`body` on the op
+  // are descriptive only and never reach the framebuffer.
+  const pct = d.alphaPct ?? 0x64;
+  assertAlphaPct(pct, 'popup-frame');
+  rop2MenuFramePopupXYWH(p.ctx, d.x, d.y, d.w, d.h, d.mode ?? 2, pct);
+}
+
+function paintMenuPopupCursor(p, d) {
+  alphaFraction(d, 'popup-cursor');
+  dmFillRoundRectRGB(p.ctx, d.x, d.y, d.w, d.h, 4, d.alphaPct, d.rgb); // DM_FillRoundRectRGB r4 @0x57644
+}
+
+function paintMenuPopupLabel(p, d) {
+  p.paintText(d.text, d.x, d.y, { color: d.color }); // HF anchor 0 (left) @0x57594
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, text: d.text });
+}
+
+function paintMenuScrollbar(p, d) {
+  paintScrollbar(p.ctx, d, p.audit);
+}
+
+function paintMenuLine(p, d) {
+  // DM_DrawLine @0x37db0 — the port only emits axis-aligned 1px
+  // lines; endpoints inclusive (the help grid's far ends are the
+  // native x2/y2 words, e.g. 214/315/256).
+  dmFillRectRGB(p.ctx, Math.min(d.x1, d.x2), Math.min(d.y1, d.y2),
+    Math.abs(d.x2 - d.x1) + 1, Math.abs(d.y2 - d.y1) + 1, d.color);
+  p.audit.lines.push({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color });
+}
+
+function paintMenuSprite(p, d) {
+  paintAnchoredSprite(p.ctx, p.assets, d, p.audit);
+}
+
+function paintMenuCiField(p, d) {
+  p.paintText(d.text, d.x, d.y, { color: d.color ?? '#ffffff' });
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, anchor: d.anchor, text: String(d.text ?? '').slice(0, 24) });
+}
+
+function paintMenuOptRow(p, d) {
+  // drawMenuSelRect like every other row pill (was a flat unanchored
+  // #7b7e6e fill): anchored at d.anchor (9 for the pre-anchored quit
+  // buttons, 0x11 for opt/sys rows), selected/unselected colours.
+  // Audit-silent (matches the old behaviour — pills are not audited).
+  paintRoP2MenuSelRect(p.ctx, { anchor: 9, selected: true, ...d });
+}
+
+function paintMenuOptLabel(p, d) {
+  const labelX = Number.isFinite(d.centreWidth) ? d.x - (d.centreWidth >> 1) : hfAnchorX(d.x, d.text, 1);
+  p.paintText(d.text, labelX, d.y, { color: d.color });
+  p.audit.text.push({ kind: d.kind, x: d.x, y: d.y, text: d.text });
+}
+
+function paintMenuNotice(p, d) {
+  alphaFraction(d, 'notice');
+  dmFillRectAlphaRGB(p.ctx, d.frame.x, d.frame.y, d.frame.w, d.frame.h, d.alphaPct, 0x0c0e0c);
+  p.paintText(d.text, d.frame.x + 8, d.frame.y + 8);
+  p.audit.text.push({ kind: d.kind, text: d.text });
+}
+
+function paintMenuCancelBand(p, d) {
+  alphaFraction(d, 'cancel-band');
+  dmFillRectAlphaRGB(p.ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb); // drawCancel 0x473d4
+  p.audit.cancel = { band: { x: d.x, y: d.y, w: d.w, h: d.h } };
+}
+
+function paintMenuCancelLabel(p, d) {
+  const img = p.assets.banks.CMENU[d.child];
+  if (!img) return;
+  const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
+  if (blit(p.ctx, img, x, y)) p.audit.cancel = { ...p.audit.cancel, label: { child: d.child, x: Math.round(x), y: Math.round(y), w: img.width, h: img.height } };
+}
+
+const ROP2_MENU_ART_BLIT_KINDS = Object.freeze(new Set(['kw-icon', 'kw-badge', 'kw-cursor', 'cell-cursor', 'kw-tab', 'kw-tab-cursor', 'ci-label', 'ci-icon', 'ci-grid-icon', 'ci-grid-badge', 'ci-cursor', 'kw-img-hint', 'dsc-dot', 'dsc-dot-sep', 'help-tab', 'opt-arrow']));
+
+const ROP2_MENU_DRAW_HANDLERS = Object.freeze({
+  'strip': paintMenuStrip,
+  'ci-band': paintMenuStrip,
+  'rect': paintMenuStrip,
+  'backdrop-blend': paintMenuBackdropBlend,
+  'backdrop-scanlines': paintMenuBackdropScanlines,
+  'backdrop-scanlines2': paintMenuBackdropScanlines2,
+  'backdrop-sweep': paintMenuSweep,
+  'backdrop-wave': paintMenuWave,
+  'cover': paintMenuCover,
+  'strip-edge': paintMenuStripEdge,
+  'tab-icon': paintMenuTabIcon,
+  'up-tab-icon': paintMenuTabIcon,
+  'tab-mark': paintMenuTabMark,
+  'arrow': paintMenuArrow,
+  'up-pill': paintMenuUpPill,
+  'title-motion': paintMenuTitleMotion,
+  'sub-title': paintMenuTitleMotion,
+  'cell': paintMenuRoundCell,
+  'kw-rect': paintMenuRoundCell,
+  'ci-cell': paintMenuRoundCell,
+  'round-rect': paintMenuRoundCell,
+  'ci-sep': paintMenuCiSep,
+  'cell-sel-art': paintMenuCellSelArt,
+  'slot-icon': paintMenuSlotIcon,
+  'merge-glow': paintMenuMergeGlow,
+  'kw-img': paintMenuKwImg,
+  'kw-strip-fill': paintMenuPlainFill,
+  'dsc-arrow': paintMenuDscArrow,
+  'edge-box': paintMenuEdgeBox,
+  'name-plate': paintMenuNamePlate,
+  'dsc-box': paintMenuDscBox,
+  'desc': paintMenuDesc,
+  'char-name': paintMenuCharText,
+  'char-job': paintMenuCharText,
+  'text': paintMenuText,
+  'num-title': paintMenuNumTitle,
+  'char-row': paintMenuSelPill,
+  'sel-pill': paintMenuSelPill,
+  'popup-frame': paintMenuPopupFrame,
+  'popup-cursor': paintMenuPopupCursor,
+  'popup-label': paintMenuPopupLabel,
+  'scrollbar': paintMenuScrollbar,
+  'line': paintMenuLine,
+  'ci-portrait': paintMenuSprite,
+  'sprite-anchor': paintMenuSprite,
+  'sprite': paintMenuSprite,
+  'ci-field': paintMenuCiField,
+  'opt-row': paintMenuOptRow,
+  'opt-label': paintMenuOptLabel,
+  'notice': paintMenuNotice,
+  'cancel-band': paintMenuCancelBand,
+  'cancel-label': paintMenuCancelLabel,
+});
+
+/** Table-driven replay of the frozen plan; see the audit shape above. */
+export function paintRoP2Menu(ctx, ops, assets) {
+  const p = createRoP2MenuPaintContext(ctx, ops, assets);
   ctx.save();
   ctx.globalAlpha = 1;
   for (const d of ops.draws) {
-    switch (d.kind) {
-      case 'strip':
-      case 'ci-band':
-      case 'rect': {
-        plainFill(d);
-        if (d.kind === 'rect') audit.rects.push({ x: d.x, y: d.y, w: d.w, h: d.h, rgb: d.rgb });
-        break;
-      }
-      case 'backdrop-blend': {
-        // DM_FillRectBlendingRGB @0x33a68 (GameMenu_drawBack 0x4807c): FULL
-        // coverage, blend-mode index 3 — there is NO native alpha argument.
-        // DM_SetBlendingTable565 @0x35094 is decoded in effects.js; mode 3 is
-        // multiplicative, not the former CSS 50/50 alpha approximation.
-        const exact = paintRoP2BackdropBlend565(ctx, d);
-        if (!exact) {
-          // Test/fallback contexts without a readable framebuffer retain a
-          // deterministic paint, but the audit makes the boundary explicit.
-          ctx.globalAlpha = assertAlphaPct(d.blendPct, 'backdrop-blend.blendPct');
-          ctx.fillStyle = d.rgb;
-          ctx.fillRect(d.x, d.y, d.w, d.h);
-          ctx.globalAlpha = 1;
-        }
-        audit.backdrop = { blendMode: d.blendMode, rgb: d.rgb, w: d.w, h: d.h, blendPct: d.blendPct, exact };
-        break;
-      }
-      case 'backdrop-scanlines': {
-        // 0x480b8..0x480dc: DM_FillRectAlphaRGB(0, 3k, 240, 1, PERCENT 10,
-        // white) for k = 0..floor(H/3)-1 = 133 lines (0..396 step 3).
-        assertAlphaPct(d.alphaPct, 'backdrop-scanlines');
-        for (let i = 0; i < d.count; i += 1) dmFillRectAlphaRGB(ctx, d.x, d.y + d.step * i, d.w, d.h, d.alphaPct, d.rgb);
-        audit.scanlines = { count: d.count, step: d.step, rgb: d.rgb, alphaPct: d.alphaPct };
-        break;
-      }
-      case 'backdrop-scanlines2': {
-        // 0x48104..0x48180: the 2px-pitch white PERCENT-10 pass, first row 0
-        // or 1 by the frame word (flicker); floor(H/2) = 200 lines.
-        assertAlphaPct(d.alphaPct, 'backdrop-scanlines2');
-        for (let i = 0; i < d.count; i += 1) dmFillRectAlphaRGB(ctx, d.x, d.y + d.offset + d.step * i, d.w, d.h, d.alphaPct, d.rgb);
-        audit.scanlines2 = { count: d.count, step: d.step, offset: d.offset, rgb: d.rgb, alphaPct: d.alphaPct };
-        break;
-      }
-      case 'backdrop-sweep': {
-        // 0x48184..0x4820c: three black PERCENT-20 bands riding _iSlowLineY
-        // (2 / 16 / 9 px tall at y, y+55, y+101).
-        assertAlphaPct(d.alphaPct, 'backdrop-sweep');
-        for (const b of d.bands) dmFillRectAlphaRGB(ctx, d.x, d.y + b.dy, d.w, b.h, d.alphaPct, d.rgb);
-        audit.sweep = { y: d.y, bands: d.bands.map((b) => [d.y + b.dy, b.h]), alphaPct: d.alphaPct };
-        break;
-      }
-      case 'backdrop-wave': {
-        // 0x48210..0x48374: three 1px 0x324130 PERCENT-100 lines at
-        // CY + _iWaveLineYn[_iLineFrm % 10].
-        assertAlphaPct(d.alphaPct, 'backdrop-wave');
-        for (const y of d.ys) dmFillRectAlphaRGB(ctx, d.x, ((y & 0xffff) << 16) >> 16, d.w, d.h, d.alphaPct, d.rgb); // s16 @0x482ac
-        audit.wave = { lineFrm: d.lineFrm, ys: [...d.ys], rgb: d.rgb };
-        break;
-      }
-      case 'cover': {
-        if (anchoredBlit(d, false)) {
-          const img = assets.banks.CMENU[d.child];
-          const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-          audit.covers.push({ child: d.child, x: Math.round(x), y: Math.round(y) });
-        }
-        break;
-      }
-      case 'strip-edge': {
-        alphaFraction(d, 'strip-edge');
-        dmFillRectAlphaRGB(ctx, 0, d.y, 240, 1, d.alphaPct, d.color);
-        break;
-      }
-      case 'tab-icon':
-      case 'up-tab-icon': {
-        const img = assets.banks.GMEM[d.child];
-        if (img) {
-          if (d.alpha255 !== undefined && canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
-            paintWidePartOp(ctx, {
-              left: Math.round(d.x), top: Math.round(d.y), boxW: img.width, boxH: img.height,
-              scale: 0, alpha255: d.alpha255 & 0xff, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
-            }, img, undefined, 'menu');
-            audit.tabs.push({ kind: d.kind, child: d.child, x: d.x, y: d.y, alpha255: d.alpha255 });
-          } else {
-            const prevAlpha = ctx.globalAlpha;
-            if (d.alpha255 !== undefined) ctx.globalAlpha = prevAlpha * assertAlpha255(d.alpha255, 'select-popup dimmed menu icon'); // DM_DrawEffect byte alpha
-            if (blit(ctx, img, d.x, d.y)) audit.tabs.push({ kind: d.kind, child: d.child, x: d.x, y: d.y, ...(d.alpha255 !== undefined ? { alpha255: d.alpha255 } : {}) });
-            ctx.globalAlpha = prevAlpha;
-          }
-        }
-        break;
-      }
-      case 'tab-mark': {
-        blit(ctx, assets.banks.CMENU?.[d.child], d.x, d.y);
-        break;
-      }
-      case 'arrow': {
-        blit(ctx, assets.banks.GMEM?.[d.child], d.x, d.y);
-        break;
-      }
-      case 'up-pill': {
-        alphaFraction(d, 'up-pill');
-        dmFillRoundRectRGB(ctx, d.x, d.y, d.w, d.h, d.radius, d.alphaPct, d.rgb); // drawUpSel 0x47e50
-        break;
-      }
-      case 'title-motion':
-      case 'sub-title': {
-        const rec = assets.sprites?.[d.sprite];
-        const images = d.sprite === 'GM_T' ? assets.spriteImages?.GM_T : assets.spriteImages?.M_SUB;
-        if (rec && images) {
-          const reqCell = Number.isInteger(d.cell) ? d.cell : (assets.tick | 0);
-          const drawn = resolveDrawnCell(rec, d.action, 0, reqCell);
-          const containers = [{ children: images.map((c) => ({ width: c?.width ?? null, height: c?.height ?? null })) }];
-          const extents = computeCellExtents(rec, containers, d.action, 0, drawn.drawnCell);
-          // GameMenu_drawTitleIcon 0x47b04 & GameMenu_drawSubMenuTitle 0x46ea0 pass flags 0x11
-          const frame = drawSpriteCell(rec, containers, {
-            action: d.action,
-            dir: 0,
-            cell: drawn.drawnCell,
-            x: d.anchor.x,
-            y: d.anchor.y,
-            flags: 0x11,
-            extents,
-          });
-          let n = 0;
-          for (const part of frame?.parts ?? []) {
-            const surface = images[part.child];
-            if (!surface) continue;
-            if (!Number.isInteger(part.left) || !Number.isInteger(part.top)) continue; // box unresolved
-            if (part.op === 'drawEffect') {
-              paintWidePartOp(ctx, part, surface, undefined, 'menu'); // wide parts of GM_T/M_SUB: native DM_DrawEffect, not a blit
-              n += 1;
-              continue;
-            }
-            if (part.op === 'drawImageMirror') {
-              ctx.save();
-              if (part.mode === 4) { // V mirror (mode 8 is H)
-                ctx.translate(part.left, part.top + surface.height);
-                ctx.scale(1, -1);
-              } else {
-                ctx.translate(part.left + surface.width, part.top);
-                ctx.scale(-1, 1);
-              }
-              ctx.drawImage(surface, 0, 0);
-              ctx.restore();
-            } else {
-              if (part.alpha255 !== undefined && part.alpha255 !== 255) ctx.globalAlpha = assertAlpha255(part.alpha255, 'GM_T effect part alpha');
-              blit(ctx, surface, part.left, part.top);
-              ctx.globalAlpha = 1;
-            }
-            n += 1;
-          }
-          if (d.kind === 'title-motion') audit.title = { sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n };
-          else audit.subTitle = { sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n };
-          audit.sprites.push({ sprite: d.sprite, action: d.action, cell: drawn.drawnCell, parts: n });
-        }
-        break;
-      }
-      case 'cell':
-      case 'kw-rect':
-      case 'ci-cell':
-      case 'round-rect': {
-        roundFill(d);
-        if (d.kind === 'cell') audit.cells.push({ x: d.x, y: d.y, selected: false });
-        break;
-      }
-      case 'ci-sep': {
-        dmFillRectRGB(ctx, d.x, d.y, d.w, d.h, d.rgb); // CharInfoMenu_drawBg 0x2efec DM_FillRectRGB
-        break;
-      }
-      case 'cell-sel-art': {
-        if (anchoredBlit(d, 'art')) audit.cells.push({ x: d.x, y: d.y, selected: true });
-        break;
-      }
-      case 'slot-icon': {
-        const img = bankImage(d.bank, d.child);
-        if (img) {
-          const [x, y] = applyAnchor(d.cx, d.cy, img.width, img.height, d.anchor);
-          const alpha255 = d.alpha255 !== undefined
-            ? (d.alpha255 & 0xff)
-            : (d.alphaPct !== undefined ? rop2Change255Alpha(d.alphaPct) : 255);
-          if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
-            paintWidePartOp(ctx, {
-              left: Math.round(x), top: Math.round(y), boxW: img.width, boxH: img.height,
-              scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
-            }, img, undefined, 'menu');
-            audit.icons.push({ bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y), cx: d.cx, cy: d.cy });
-          } else {
-            ctx.globalAlpha = alphaFraction(d, 'slot-icon');
-            if (blit(ctx, img, x, y)) audit.icons.push({ bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y), cx: d.cx, cy: d.cy });
-            ctx.globalAlpha = 1;
-          }
-        }
-        break;
-      }
-      case 'merge-glow': {
-        // ItemMenu_drawBg @0x58588-0x585fc: GM_DrawEffect (image CMENU[2],
-        // cell origin, anchor 9, scale 100%, angle 0, blend/mode 0, flip
-        // 0x10, raw alpha 0xc8) -> GM_DrawEffectClip @0x4bcc0 -> the guest
-        // RGB565 blend (channel truncation and 5-bit lerp), NOT a canvas
-        // source-over at 200/255.
-        const img = bankImage(d.bank, d.child);
-        if (img) {
-          const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor ?? 9);
-          const alpha255 = d.alpha255 !== undefined
-            ? (d.alpha255 & 0xff)
-            : (d.alphaPct !== undefined ? rop2Change255Alpha(d.alphaPct) : 255);
-          if (canReadPixels(ctx) && (img.px || typeof document !== 'undefined')) {
-            paintWidePartOp(ctx, {
-              left: Math.round(x), top: Math.round(y), boxW: img.width, boxH: img.height,
-              scale: 0, alpha255, angle: 0, mode: 0x10, effectParams: {}, child: d.child,
-            }, img, undefined, 'menu');
-          } else {
-            ctx.globalAlpha = alphaFrac(d, d.kind);
-            blit(ctx, img, x, y);
-            ctx.globalAlpha = 1;
-          }
-          audit.art.push({ kind: d.kind, bank: d.bank, child: d.child, x: Math.round(x), y: Math.round(y) });
-        }
-        break;
-      }
-      case 'kw-icon':
-      case 'kw-badge':
-      case 'kw-cursor':
-      case 'cell-cursor':
-      case 'kw-tab':
-      case 'kw-tab-cursor':
-      case 'ci-label':
-      case 'ci-icon':
-      case 'ci-grid-icon':
-      case 'ci-grid-badge':
-      case 'ci-cursor':
-      case 'kw-img-hint':
-      case 'dsc-dot':
-      case 'dsc-dot-sep':
-      case 'help-tab':
-      case 'opt-arrow': {
-        anchoredBlit(d, 'art');
-        break;
-      }
-      case 'kw-img': {
-        const img = assets.kwImages?.[d.img] ?? null;
-        dmFillRectAlphaRGB(ctx, 0, 0, 240, 400, 0x50, 0); // @0x599d8 (0,0,W,H) PERCENT 80 black
-        if (img) {
-          const x = d.cx - (img.width >> 1);
-          const y = d.cy - (img.height >> 1);
-          blit(ctx, img, x, y);
-          for (const [rx, ry, rw, rh] of [[x - 3, y - 3, 0x77, 3], [x - 3, y - 3, 3, 0x77], [x - 3 + 0x74, y - 3, 3, 0x77], [x - 3, y - 3 + 0x74, 0x77, 3]]) dmFillRectRGB(ctx, rx, ry, rw, rh, d.frameRgb); // @0x59a98..0x59aec
-          audit.art.push({ kind: 'kw-img', img: d.img, x, y });
-        }
-        break;
-      }
-      case 'kw-strip-fill': {
-        plainFill(d);
-        break;
-      }
-      case 'dsc-arrow': {
-        if (d.visible) anchoredBlit(d, 'art');
-        break;
-      }
-      case 'edge-box': {
-        paintEdgeBox(ctx, d);
-        break;
-      }
-      case 'name-plate': {
-        paintEdgeBox(ctx, d);
-        const w = hfWidth(d.text);
-        paintText(d.text, hfAnchorX(d.textX, d.text, d.textAnchor), d.textY, { color: '#ffffff' });
-        audit.text.push({ kind: d.kind, x: d.textX - (w >> 1), y: d.textY, text: String(d.text ?? '').slice(0, 24) });
-        break;
-      }
-      case 'dsc-box': {
-        // MenuFrame_drawItemDscBox 0x628cc draw order at alpha 0x3c: side +
-        // bottom edges (0x4B4D4B), three top lines, then the body fill.
-        // The rows sit at y, y+1, y+2 and the body starts at y+3 with height
-        // H-y (@0x62910..0x62a24; the old port drew the rows one pixel low).
-        const db = ROP2_LEAF_GEOMETRY.dscBox;
-        assertAlphaPct(db.alphaPct, 'dsc-box@0x628cc'); // drawItemDscBox: every part PERCENT 0x3c
-        if (Number.isInteger(d.y)) rop2MenuFrameItemDscBox(ctx, d.y); // no integer y = plan defect: paint nothing (never a box at 0)
-        break;
-      }
-      case 'desc': {
-        paintText(d.text, d.x, d.y, { color: d.color ?? '#ffffff', width: d.width ?? 220, maxLines: d.maxLines ?? 4 });
-        audit.text.push({ kind: d.kind, x: d.x, y: d.y, text: String(d.text ?? '').slice(0, 24) });
-        break;
-      }
-      case 'char-name':
-      case 'char-job': {
-        // CharMenu_drawChar 0x2ede4: name/job centred text at (nameX/jobX,
-        // rowY+2) — the plan carries anchor 1 + the row colour; without this
-        // case the switch fell through to `default` and the CHARACTER leaf
-        // painted blank pills (found by the RoP2 surface job: every other
-        // text kind audits, these two never reached the canvas).
-        paintText(d.text, hfAnchorX(d.x, d.text, d.anchor), d.y, { color: d.color ?? '#ffffff' });
-        audit.text.push({ kind: d.kind, x: d.x, y: d.y, anchor: d.anchor ?? 0, text: String(d.text ?? '').slice(0, 24) });
-        break;
-      }
-      case 'text': {
-        paintText(d.text, hfAnchorX(d.x, d.text, d.anchor), d.y, { color: d.color ?? '#ffffff', width: d.width ?? 240 });
-        audit.text.push({ kind: d.kind, x: d.x, y: d.y, color: d.color, anchor: d.anchor ?? 0, text: String(d.text ?? '').slice(0, 24) });
-        break;
-      }
-      case 'num-title': {
-        // ORIGINAL-BUG P2-S10-R4-05: KeywordMenu_drawTitle @0x59504 adds 1 then @0x59508 masks & 0xff before sprintf '%02d.' @0x862e0, so cursor 255 prints as '00.'
-        const numVal = ((d.number | 0) + 1) & 0xff;
-        const num = `${String(numVal).padStart(2, '0')}.`; // sprintf '%02d.' @0x862e0 on (sel+1)&0xff (0x59504 add #1 / 0x59508 and #0xff)
-        const w1 = hfWidth(num);
-        const w2 = hfWidth(d.text ?? '');
-        const x0 = d.cx - ((w1 + w2) >> 1);
-        paintText(num, x0, d.y, { color: d.color ?? '#ffffff' });
-        paintText(d.text, x0 + w1, d.y, { color: d.color ?? '#ffffff', width: 240 - w1 });
-        audit.text.push({ kind: d.kind, number: d.number | 0, x: d.cx, y: d.y, color: d.color ?? '#ffffff', text: String(d.text ?? '').slice(0, 24), catalog: Boolean(d.catalog) });
-        break;
-      }
-      case 'char-row':
-      case 'sel-pill': {
-        const box = paintRoP2MenuSelRect(ctx, d);
-        audit.pills.push({ ...box, selected: Boolean(d.selected) });
-        break;
-      }
-      case 'popup-frame': {
-        // MenuFrame_drawPopupFrame_XYWH @0x62520: the band colours are the
-        // routine's own literals for EVERY caller (style 1: 0x898989 /
-        // 0x575757 / 0x292929 / black / mirrored; style 2: 0x383838 rows
-        // around a black body) — any `lines`/`bottom`/`edge`/`body` on the op
-        // are descriptive only and never reach the framebuffer.
-        const pct = d.alphaPct ?? 0x64;
-        assertAlphaPct(pct, 'popup-frame');
-        rop2MenuFramePopupXYWH(ctx, d.x, d.y, d.w, d.h, d.mode ?? 2, pct);
-        break;
-      }
-      case 'popup-cursor': {
-        alphaFraction(d, 'popup-cursor');
-        dmFillRoundRectRGB(ctx, d.x, d.y, d.w, d.h, 4, d.alphaPct, d.rgb); // DM_FillRoundRectRGB r4 @0x57644
-        break;
-      }
-      case 'popup-label': {
-        paintText(d.text, d.x, d.y, { color: d.color }); // HF anchor 0 (left) @0x57594
-        audit.text.push({ kind: d.kind, x: d.x, y: d.y, text: d.text });
-        break;
-      }
-      case 'scrollbar': {
-        paintScrollbar(ctx, d, audit);
-        break;
-      }
-      case 'line': {
-        // DM_DrawLine @0x37db0 — the port only emits axis-aligned 1px
-        // lines; endpoints inclusive (the help grid's far ends are the
-        // native x2/y2 words, e.g. 214/315/256).
-        dmFillRectRGB(ctx, Math.min(d.x1, d.x2), Math.min(d.y1, d.y2),
-          Math.abs(d.x2 - d.x1) + 1, Math.abs(d.y2 - d.y1) + 1, d.color);
-        audit.lines.push({ x1: d.x1, y1: d.y1, x2: d.x2, y2: d.y2, color: d.color });
-        break;
-      }
-      case 'ci-portrait':
-      case 'sprite-anchor':
-      case 'sprite': {
-        paintAnchoredSprite(ctx, assets, d, audit);
-        break;
-      }
-      case 'ci-field': {
-        paintText(d.text, d.x, d.y, { color: d.color ?? '#ffffff' });
-        audit.text.push({ kind: d.kind, x: d.x, y: d.y, anchor: d.anchor, text: String(d.text ?? '').slice(0, 24) });
-        break;
-      }
-      case 'opt-row': {
-        // drawMenuSelRect like every other row pill (was a flat unanchored
-        // #7b7e6e fill): anchored at d.anchor (9 for the pre-anchored quit
-        // buttons, 0x11 for opt/sys rows), selected/unselected colours.
-        // Audit-silent (matches the old behaviour — pills are not audited).
-        paintRoP2MenuSelRect(ctx, { anchor: 9, selected: true, ...d });
-        break;
-      }
-      case 'opt-label': {
-        const labelX = Number.isFinite(d.centreWidth) ? d.x - (d.centreWidth >> 1) : hfAnchorX(d.x, d.text, 1);
-        paintText(d.text, labelX, d.y, { color: d.color });
-        audit.text.push({ kind: d.kind, x: labelX, y: d.y, text: d.text });
-        break;
-      }
-      case 'notice': {
-        alphaFraction(d, 'notice');
-        dmFillRectAlphaRGB(ctx, d.frame.x, d.frame.y, d.frame.w, d.frame.h, d.alphaPct, 0x0c0e0c);
-        paintText(d.text, d.frame.x + 8, d.frame.y + 8);
-        audit.text.push({ kind: d.kind, text: d.text });
-        break;
-      }
-      case 'cancel-band': {
-        alphaFraction(d, 'cancel-band');
-        dmFillRectAlphaRGB(ctx, d.x, d.y, d.w, d.h, d.alphaPct, d.rgb); // drawCancel 0x473d4
-        audit.cancel = { band: { x: d.x, y: d.y, w: d.w, h: d.h } };
-        break;
-      }
-      case 'cancel-label': {
-        const img = assets.banks.CMENU[d.child];
-        if (img) {
-          const [x, y] = applyAnchor(d.x, d.y, img.width, img.height, d.anchor);
-          if (blit(ctx, img, x, y)) audit.cancel = { ...audit.cancel, label: { child: d.child, x: Math.round(x), y: Math.round(y), w: img.width, h: img.height } };
-        }
-        break;
-      }
-      default: break;
+    if (ROP2_MENU_ART_BLIT_KINDS.has(d.kind)) {
+      p.anchoredBlit(d, 'art');
+    } else {
+      const fn = ROP2_MENU_DRAW_HANDLERS[d.kind];
+      if (fn) fn(p, d);
     }
   }
-  audit.leaf = buildLeafAudit(ops, audit);
+  p.audit.leaf = buildLeafAudit(ops, p.audit);
   ctx.restore();
-  return audit;
+  return p.audit;
 }
 
 /** Leaf-state mirror for the browser harness on dataset.rop2MenuPaint:

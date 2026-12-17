@@ -47,6 +47,7 @@
  */
 
 import { applyAnchor } from '../platform/primitives/anchors.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import { native565SurfaceFor } from './native-presentation.js';
 import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../resources/assets.js';
 import { deriveInvertedRgba, validateInvertCount } from './background.js';
@@ -163,6 +164,38 @@ export function focusRadiusFor(focus) {
   return null;
 }
 
+function resolvePaintPolicy(policy) {
+  return policy ?? getActivePatchPolicy();
+}
+
+function b268DividerFades(policy, nativeRgb565) {
+  return nativeRgb565 === true && policy.isEnabled('ROP1-B268');
+}
+
+function fireB268Divider(policy, scaled, alpha) {
+  if (!scaled || alpha === 255) return;
+  policy.patchFired({
+    id: 'ROP1-B268',
+    site: 'renderer.titleBannerPlan.dividerGray',
+    detail: { alpha, gray: Math.round(163 * alpha / 255) },
+  });
+}
+
+function bannerSlideFor(counter) {
+  if (counter >= 22) return -4 * (23 - counter);
+  return counter >= 3 ? -8 : -4 * (5 - counter);
+}
+
+function bannerBandAlpha(counter) {
+  if (counter === 23 || counter === 1) return 50;
+  return counter === 22 || counter === 2 ? 130 : 190;
+}
+
+function bannerDecorAlpha(counter) {
+  if (counter === 3 || counter === 21) return 50;
+  return counter === 4 || counter === 20 ? 150 : 255;
+}
+
 /**
  * Map-title banner plan (EvetMgr_drawMapTitle 0x35dd0): the 31px band slides
  * 4px/frame on counters 22-23 (offset -4*(23-c)) and 1-2 (-4*(5-c)), holds
@@ -177,22 +210,25 @@ export function focusRadiusFor(focus) {
  * geometry policy remains the default for unverified callers/packs.
  * Counter 0/null draws nothing (the VM still acknowledges it).
  */
-export function titleBannerPlan(counter, showW, showBottom, floor = null, nativeRgb565 = false) {
+export function titleBannerPlan(counter, showW, showBottom, floor = null, nativeRgb565 = false, policy = null) {
   if (!Number.isInteger(counter) || counter < 1 || counter > 23) return null;
   if (!Number.isFinite(showW) || !Number.isFinite(showBottom)) {
     throw new TypeError('renderer: title banner needs finite showW/showBottom');
   }
-  const slide = counter >= 22 ? -4 * (23 - counter) : counter >= 3 ? -8 : -4 * (5 - counter);
+  const effectivePolicy = resolvePaintPolicy(policy);
+  const slide = bannerSlideFor(counter);
   // Pack1 _lcdG+0x4c/+0x50 are HALF framebuffer width/height, not
   // viewport width/bottom (DM_Initialize 0x34c2c/30). Keep other policies.
   const bandY = (nativeRgb565 ? LOGICAL_HEIGHT >> 1 : showBottom) - 31 + slide;
-  const bandAlpha = counter === 23 || counter === 1 ? 50 : counter === 22 || counter === 2 ? 130 : 190;
+  const bandAlpha = bannerBandAlpha(counter);
   const half = Math.floor((nativeRgb565 ? LOGICAL_WIDTH >> 1 : showW) / 2);
   const plan = { counter, bandY, bandAlpha, half, decor: null };
   if (counter >= 3 && counter <= 21) {
-    const a = counter === 3 || counter === 21 ? 50 : counter === 4 || counter === 20 ? 150 : 255;
+    const a = bannerDecorAlpha(counter);
     // Approved ROP1-B268 (S04-01): APK keeps badge opaque alpha 0xff and divider grey 0xa3 while DM_SetAlpha(r8) fades; port scales native left-divider grey to round(163*a/255) (32/96) so the banner fades together, legacy keeps rgb(163,163,163).
-    const grayLevel = nativeRgb565 ? Math.round(163 * a / 255) : 163;
+    const dividerScaled = b268DividerFades(effectivePolicy, nativeRgb565);
+    const grayLevel = dividerScaled ? Math.round(163 * a / 255) : 163;
+    fireB268Divider(effectivePolicy, dividerScaled, a);
     plan.decor = {
       alpha: a,
       gray: `rgb(${grayLevel},${grayLevel},${grayLevel})`,
@@ -258,6 +294,183 @@ function paintExactRgb565Fill(ctx, color) {
 
 const hasDocument = () => typeof document !== 'undefined';
 
+/** Decode one PNG byte response into a keyed canvas (Pack 1 tRNS policy). */
+async function decodePngCanvas(url, { discardGamma, keepTrns, nativePng565, policy, signal }) {
+  const response = await (signal ? fetch(url, { signal }) : fetch(url));
+  if (signal?.aborted) throw signal.reason;
+  if (!response.ok) throw new Error(`renderer: cannot fetch ${url}`);
+  const raw = new Uint8Array(await response.arrayBuffer());
+  if (signal?.aborted) throw signal.reason;
+  // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; for Pack 1 PNGs the port honours tRNS alpha while keeping the 0xF81F magenta key transparent.
+  const stripped = stripPngTrns(raw, { discardGamma, keepTrns }).bytes;
+  if (keepTrns) {
+    policy.patchFired({
+      id: 'ROP1-B143',
+      site: 'renderer.loadImage.pngTrns',
+      detail: { url, discardGamma },
+    });
+  }
+  const bitmap = await createImageBitmap(new Blob([stripped], { type: 'image/png' }));
+  try {
+    if (signal?.aborted) throw signal.reason;
+    return keyedCanvas(bitmap, { nativeRgb565: nativePng565, preserveAlpha: keepTrns, policy });
+  } finally {
+    closeBitmapSafe(bitmap);
+  }
+}
+
+/** Restore genuine 0x0000 palette entries to opaque black (Approved ROP1-B142). */
+async function decodePackedOpaqueCanvas(url, { policy, signal }) {
+  const response = await (signal ? fetch(url, { signal }) : fetch(url));
+  if (signal?.aborted) throw signal.reason;
+  if (!response.ok) throw new Error(`renderer: cannot fetch ${url}`);
+  const raw = new Uint8Array(await response.arrayBuffer());
+  if (signal?.aborted) throw signal.reason;
+  // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; for Pack 1 packed images the port restores genuine 0x0000 entries to opaque black while keeping the first 0xF81F key transparent.
+  const fixed = restorePackedOpaqueBlack(raw, { policy }).bytes;
+  const bitmap = await createImageBitmap(new Blob([fixed], { type: 'image/png' }));
+  try {
+    if (signal?.aborted) throw signal.reason;
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
+    return canvas;
+  } finally {
+    closeBitmapSafe(bitmap);
+  }
+}
+
+/** Plain `<img>` decode path for packed-origin art without the B142 rewrite. */
+async function decodePlainCanvas(url, signal) {
+  const bitmap = await (signal ? loadBitmap(url, signal) : loadBitmap(url));
+  try {
+    if (signal?.aborted) throw signal.reason;
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
+    return canvas;
+  } finally {
+    closeBitmapSafe(bitmap);
+  }
+}
+
+/** Pick the decode path for one requested format/policy combination. */
+async function decodeImageSource(url, format, options) {
+  const { discardGamma, keepTrns, nativePng565, restoreBlack, policy, signal } = options;
+  if (!hasDocument()) throw new Error('renderer: no document');
+  if (format === 'png') {
+    return decodePngCanvas(url, { discardGamma, keepTrns, nativePng565, policy, signal });
+  }
+  if (format === 'rgb565-indexed' && restoreBlack
+    && typeof fetch === 'function' && typeof createImageBitmap === 'function') {
+    return decodePackedOpaqueCanvas(url, { policy, signal });
+  }
+  return decodePlainCanvas(url, signal);
+}
+
+/** Apply the optional asset-load timeout around one decode task. */
+function loadWithTimeout(load, { timeoutMs, url, controller }) {
+  if (timeoutMs <= 0) return load;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    const settle = (finish, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== null) clearTimeout(timer);
+      finish(value);
+    };
+    timer = setTimeout(() => {
+      const error = new Error(`renderer: image load timed out after ${timeoutMs} ms: ${url}`);
+      error.name = 'TimeoutError';
+      try {
+        controller.abort(error);
+      } finally {
+        settle(reject, error);
+      }
+    }, timeoutMs);
+    load.then(value => settle(resolve, value), error => settle(reject, error));
+  });
+}
+
+/** Cache key for one decoded image; the policy suffixes keep modes separate. */
+function imageCacheKey(url, { discardGamma, nativePng565, packSuffix, policySuffix }) {
+  const gamma = discardGamma ? '::native-png-gamma' : '';
+  const native565 = nativePng565 ? '::native-png-565' : '';
+  return `${url}${gamma}${native565}${packSuffix}${policySuffix}`;
+}
+
+/** Strict-mode cache suffix: only the disabled Pack 1 policy adds one. */
+function imageStrictPolicySuffix({ usePack1, format, keepTrns, restoreBlack }) {
+  if (!usePack1) return '';
+  const strictTrns = format === 'png' && !keepTrns;
+  const strictBlack = format === 'rgb565-indexed' && !restoreBlack;
+  return `${strictTrns ? '::strict-b143' : ''}${strictBlack ? '::strict-b142' : ''}`;
+}
+
+/** Build a loadImage options bag from only the explicitly supplied fields;
+ *  an empty bag collapses to undefined so the caller keeps its defaults. */
+function imageLoadOptions({ discardGamma, policy } = {}) {
+  const options = {};
+  if (discardGamma !== undefined) options.discardGamma = discardGamma;
+  if (policy !== undefined && policy !== null) options.policy = policy;
+  return Object.keys(options).length > 0 ? options : undefined;
+}
+
+/** Load one optional manifest item, or null when the record is absent. */
+function loadImageItem(renderer, item, options) {
+  return item ? renderer.loadImage(item.url, item.format, options) : null;
+}
+
+/** Load every item of one optional manifest group in parallel. */
+function loadImageGroup(renderer, items, options) {
+  if (!items) return null;
+  return Promise.all(items.map(item => renderer.loadImage(item.url, item.format, options)));
+}
+
+/** Placed-sprite image options: an explicit nativePngGamma plus map policy. */
+function mapSpriteImageOptions(showMap) {
+  if (!showMap) return undefined;
+  const gamma = typeof showMap.nativePngGamma === 'boolean' ? showMap.nativePngGamma : undefined;
+  return imageLoadOptions({ discardGamma: gamma, policy: showMap.patchPolicy });
+}
+
+/** The composed-scene map, unless this build skips the map layer. */
+function sceneMapFor(state) {
+  if (!state.map || state.skipMap) return null;
+  return state.map;
+}
+
+/** Shaken show geometry for the composed-scene path (Pack 1 supplies it). */
+function sceneMapGeometry(showMap) {
+  if (!showMap) return null;
+  const geometry = viewportGeometry(showMap.mapW, showMap.mapH, showMap.camera?.x, showMap.camera?.y);
+  // Only the Pack1 host supplies nativeShake. Other packs/callers keep
+  // their existing geometry; the still show-box clip is not displaced.
+  if (showMap.nativeShake) {
+    geometry.originX += Number.isInteger(showMap.nativeShake.dx) ? showMap.nativeShake.dx : 0;
+    geometry.originY += Number.isInteger(showMap.nativeShake.dy) ? showMap.nativeShake.dy : 0;
+  }
+  return geometry;
+}
+
+/** Map-title badge: a URL decodes, an already-decoded canvas passes through. */
+function titleBadgeAsset(renderer, titleBadge) {
+  if (!titleBadge) return null;
+  if (titleBadge.url) return renderer.loadImage(titleBadge.url, titleBadge.format, undefined);
+  return typeof titleBadge.width === 'number' ? titleBadge : null;
+}
+
+/** Sprite image grids for one map, resolving every part image in parallel. */
+function loadMapSpriteImages(renderer, showMap, options) {
+  if (!showMap) return [];
+  return Promise.all(showMap.sprites.map(sprite => Promise.all(
+    sprite.images.map(item => renderer.loadImage(item.url, item.format, options)),
+  )));
+}
+
 export class Renderer {
   constructor(canvas, {
     nativeRgb565Presentation = false,
@@ -293,6 +506,7 @@ export class Renderer {
     this.font = null;
     this.lastBgm = null;
     this.generation = 0;
+    this.paintPolicy = null;
     // Derived (inverted) backgrounds: immutable source cache entries are
     // never mutated; conversions are cached per source URL + op count.
     this.bgDerived = new Map();
@@ -393,13 +607,21 @@ export class Renderer {
    * Approved ROP1-B143 (S20-02)), then given the native RGB565 magenta key.
    * Packed-origin art carries alpha from extraction; Pack 1 restores genuine
    * 0x0000 palette entries to opaque black per Approved ROP1-B142 (S20-01).
+   * Both Pack 1 branches honour the active or explicit PatchPolicy. The
+   * default `'patched'` keys stay byte-identical (`...::native-png-gamma`);
+   * only the disabled policy adds `::strict-b143`/`::strict-b142`, so a policy
+   * toggle can never return a canvas decoded under the other mode.
    */
-  loadImage(url, format, { discardGamma = false, nativeRgb565 = false, pack1 } = {}) {
+  loadImage(url, format, { discardGamma = false, nativeRgb565 = false, pack1, policy = null } = {}) {
     const nativePng565 = format === 'png' && nativeRgb565;
     const defaultPack1 = isPack1AssetUrl(url);
     const usePack1 = typeof pack1 === 'boolean' ? pack1 : defaultPack1;
+    const effectivePolicy = resolvePaintPolicy(policy);
+    const keepTrns = usePack1 && format === 'png' && effectivePolicy.isEnabled('ROP1-B143');
+    const restoreBlack = usePack1 && format === 'rgb565-indexed' && effectivePolicy.isEnabled('ROP1-B142');
     const packSuffix = usePack1 === defaultPack1 ? '' : (usePack1 ? '::pack1' : '::legacy-pack');
-    const key = `${url}${discardGamma ? '::native-png-gamma' : ''}${nativePng565 ? '::native-png-565' : ''}${packSuffix}`;
+    const policySuffix = imageStrictPolicySuffix({ usePack1, format, keepTrns, restoreBlack });
+    const key = imageCacheKey(url, { discardGamma, nativePng565, packSuffix, policySuffix });
     const cached = this.cache.get(key);
     if (cached) {
       // Refresh LRU position so hot sprites/UI/active-room art stay resident.
@@ -409,81 +631,16 @@ export class Renderer {
     }
     const timeoutMs = this.assetLoadTimeoutMs;
     const controller = timeoutMs > 0 ? new AbortController() : null;
-    const signal = controller?.signal;
-    const load = (async () => {
-      if (!hasDocument()) throw new Error('renderer: no document');
-      if (format === 'png') {
-        const response = await (signal ? fetch(url, { signal }) : fetch(url));
-        if (signal?.aborted) throw signal.reason;
-        if (!response.ok) throw new Error(`renderer: cannot fetch ${url}`);
-        const raw = new Uint8Array(await response.arrayBuffer());
-        if (signal?.aborted) throw signal.reason;
-        // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; for Pack 1 PNGs the port honours tRNS alpha while keeping the 0xF81F magenta key transparent.
-        const stripped = stripPngTrns(raw, { discardGamma, keepTrns: usePack1 }).bytes;
-        const bitmap = await createImageBitmap(new Blob([stripped], { type: 'image/png' }));
-        try {
-          if (signal?.aborted) throw signal.reason;
-          return keyedCanvas(bitmap, { nativeRgb565: nativePng565, preserveAlpha: usePack1 });
-        } finally {
-          closeBitmapSafe(bitmap);
-        }
-      }
-      // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; for Pack 1 packed images the port restores genuine 0x0000 entries to opaque black while keeping the first 0xF81F key transparent.
-      if (format === 'rgb565-indexed' && usePack1
-        && typeof fetch === 'function' && typeof createImageBitmap === 'function') {
-        const response = await (signal ? fetch(url, { signal }) : fetch(url));
-        if (signal?.aborted) throw signal.reason;
-        if (!response.ok) throw new Error(`renderer: cannot fetch ${url}`);
-        const raw = new Uint8Array(await response.arrayBuffer());
-        if (signal?.aborted) throw signal.reason;
-        const fixed = restorePackedOpaqueBlack(raw).bytes;
-        const bitmap = await createImageBitmap(new Blob([fixed], { type: 'image/png' }));
-        try {
-          if (signal?.aborted) throw signal.reason;
-          const canvas = document.createElement('canvas');
-          canvas.width = bitmap.width;
-          canvas.height = bitmap.height;
-          requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
-          return canvas;
-        } finally {
-          closeBitmapSafe(bitmap);
-        }
-      }
-      const bitmap = await (signal ? loadBitmap(url, signal) : loadBitmap(url));
-      try {
-        if (signal?.aborted) throw signal.reason;
-        const canvas = document.createElement('canvas');
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
-        return canvas;
-      } finally {
-        closeBitmapSafe(bitmap);
-      }
-    })();
-    let task = load;
-    if (timeoutMs > 0) {
-      task = new Promise((resolve, reject) => {
-        let settled = false;
-        let timer = null;
-        const settle = (finish, value) => {
-          if (settled) return;
-          settled = true;
-          if (timer !== null) clearTimeout(timer);
-          finish(value);
-        };
-        timer = setTimeout(() => {
-          const error = new Error(`renderer: image load timed out after ${timeoutMs} ms: ${url}`);
-          error.name = 'TimeoutError';
-          try {
-            controller.abort(error);
-          } finally {
-            settle(reject, error);
-          }
-        }, timeoutMs);
-        load.then(value => settle(resolve, value), error => settle(reject, error));
-      });
-    }
+    const load = decodeImageSource(url, format, {
+      discardGamma, keepTrns, nativePng565, restoreBlack, policy: effectivePolicy, signal: controller?.signal,
+    });
+    const task = loadWithTimeout(load, { timeoutMs, url, controller });
+    this.trackImageTask(key, task);
+    return task;
+  }
+
+  /** LRU bookkeeping for one decode task: byte budget plus failed-load eviction. */
+  trackImageTask(key, task) {
     const prevMeta = this.cacheMeta.get(key);
     if (prevMeta) {
       if (prevMeta.bytes > 0) this.cacheBytes = Math.max(0, this.cacheBytes - prevMeta.bytes);
@@ -514,7 +671,6 @@ export class Renderer {
         }
       } catch { /* eviction is best-effort */ }
     });
-    return task;
   }
 
   /**
@@ -689,10 +845,15 @@ export class Renderer {
   async renderMap(state, generation) {
     const geometry = viewportGeometry(state.mapW, state.mapH, state.camera?.x, state.camera?.y);
     // Resolve every asset first in parallel; the clip scope below holds no awaits.
-    const gammaOpt = state.nativePngGamma === true ? { discardGamma: true } : undefined;
+    // Keep the default gamma key unchanged and omit the bag entirely when
+    // neither the native gamma nor a policy is requested.
+    const imageOptions = imageLoadOptions({
+      discardGamma: state.nativePngGamma === true ? true : undefined,
+      policy: state.patchPolicy,
+    });
     const [background, spriteImages, cursor] = await Promise.all([
-      this.loadImage(state.background.url, state.background.format, gammaOpt),
-      Promise.all(state.sprites.map((sprite) => Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format, gammaOpt))))),
+      this.loadImage(state.background.url, state.background.format, imageOptions),
+      Promise.all(state.sprites.map((sprite) => Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format, imageOptions))))),
       this.loadCursor(state.cursor, {
         nativeRgb565: state.nativeCursorBoundary === true && !this.presentation,
       }),
@@ -731,7 +892,7 @@ export class Renderer {
   /** Synchronous map paint inside the viewport clip (no awaits). */
   // Approved ROP1-B285 (S04-01): APK DM_MaskShape 0x3473c blackens (cx+r,cy)/(cx,cy+r) via the half-open [cx-r,cx+r) square; pack 1 paints the closed disc instead, other packs keep closedDisc=false.
   paintMask(x, y, radius, clip, closedDisc = false) {
-    paintNativeMask(this.ctx, x, y, radius, clip, closedDisc);
+    paintNativeMask(this.ctx, x, y, radius, clip, { closedDisc, policy: this.paintPolicy ?? null });
   }
 
   paintMap(geometry, background, spriteImages, sprites, markers, options = {}) {
@@ -739,6 +900,8 @@ export class Renderer {
     // at 0x4fa9c while camera+0x4c (persistent cover) is set: no map, sprites,
     // cursor, or effects. The caller's clear() already owns the black frame.
     if (options.covered === true) return;
+    const priorPolicy = this.paintPolicy;
+    this.paintPolicy = resolvePaintPolicy(options.patchPolicy);
     this.ctx.save();
     try {
       const showX = geometry.mapW >= VIEWPORT.w ? VIEWPORT.x : VIEWPORT.x + ((VIEWPORT.w - geometry.displayedW) >> 1);
@@ -752,6 +915,14 @@ export class Renderer {
         this.ctx.save();
         try { clipShow(); paint(); } finally { this.ctx.restore(); }
       };
+      const placedClip = resolvePlacedSpriteClip({
+        effect: options.mapEffect,
+        nativeShake: options.nativeShake, shakeActive: shakeActiveFor(options.nativeShake, options.nativeShakeActive === true),
+        policy: this.paintPolicy,
+        spriteCount: sprites.length,
+        overhang: placedSpriteOverhangFor(options.nativeShake, options.nativeShakeActive === true, geometry, spriteImages, sprites,
+          { x: showX, y: showY, w: geometry.displayedW, h: geometry.displayedH }),
+      });
       const topLeft = worldToScreen(0, 0, geometry);
       // drawMap stores show-camera before applying +0x42/+0x43 shake;
       // DM_MaskShape uses that still origin (0x4fc48..60, 0x4fc9c..ccc).
@@ -789,7 +960,7 @@ export class Renderer {
         // Approved ROP1-B380 (S03-01): APK paints placed sprites with only the LCD clip so 8 sprites overhang into the margin; pack 1 clips them to the room picture at rest too. Delta is exactly the 11 rest rows [91,91,24,24,32,45,124,124,15,15,45] at show (17,97,206,206) for maps 17/3, 20/1, 20/4, 20/6, 21/1, 114/1, 115/0 (see tests/rop-audit-fast-rop1-room-visibility.test.js B380_ROWS).
         this.ctx.save();
         try {
-          clipShow();
+          if (placedClip.clip) clipShow();
           this.drawSpriteParts(spriteImages[index], sprite.parts, at.x, at.y, 1);
         } finally { this.ctx.restore(); }
       });
@@ -798,7 +969,7 @@ export class Renderer {
       // cover 0x4fe00..0x50258. Driven by the VM transient mapFx
       // (snapshot().mapEffect); null draws nothing.
       const paintMapSuffix = (mapEffect, focusSpot) => withShowClip(() => {
-        if (mapEffect) this.paintMapEffect(mapEffect, geometry, options.nativeCursorBoundary === true);
+        if (mapEffect) this.paintMapEffect(mapEffect, geometry, options.nativeCursorBoundary === true, this.paintPolicy);
         else if (options.nativeShake) {
           // drawMap state4 (0x4fe58, 0x50320..0x50460) covers the full
           // offset, not merely the source-image overflow. This runs after
@@ -889,6 +1060,7 @@ export class Renderer {
       }
     } finally {
       this.ctx.restore();
+      this.paintPolicy = priorPolicy;
     }
   }
 
@@ -943,12 +1115,9 @@ export class Renderer {
    *   showH/15 from camera+0x45, loadResource 0x50918-0x50934) past the frontier
    *   into the uncovered area.
    */
-  paintMapEffect(fx, geometry, nativeLcdClip = true) {
+  paintMapEffect(fx, geometry, nativeLcdClip = true, policy = null) {
     if (!fx || typeof fx !== 'object') return;
-    const showX = fx.showX ?? (geometry?.mapW != null ? (geometry.mapW >= VIEWPORT.w ? VIEWPORT.x : VIEWPORT.x + ((VIEWPORT.w - (geometry.displayedW ?? Math.min(geometry.mapW, VIEWPORT.w))) >> 1)) : (geometry?.originX ?? VIEWPORT.x));
-    const showY = fx.showY ?? (geometry?.mapH != null ? (geometry.mapH >= VIEWPORT.h ? VIEWPORT.y : VIEWPORT.y + ((VIEWPORT.h - (geometry.displayedH ?? Math.min(geometry.mapH, VIEWPORT.h))) >> 1)) : (geometry?.originY ?? VIEWPORT.y));
-    const showW = fx.showW ?? geometry?.displayedW ?? (geometry?.mapW != null ? Math.min(geometry.mapW, VIEWPORT.w) : VIEWPORT.w);
-    const showH = fx.showH ?? geometry?.displayedH ?? (geometry?.mapH != null ? Math.min(geometry.mapH, VIEWPORT.h) : VIEWPORT.h);
+    const { showX, showY, showW, showH } = effectShowRect(fx, geometry);
     const total = Number.isInteger(fx.total) && fx.total > 0 ? fx.total : 1;
     const counter = Number.isInteger(fx.counter) ? fx.counter : 0;
     const progress = Math.max(0, total - counter);
@@ -957,6 +1126,7 @@ export class Renderer {
     // Map_SetEffCoverOut 0x4e938 and incremented after each drawMap paint
     // (0x4fde8..0x4fdfc / 0x4ffd4..0x4fff8). IN states read cam[0x47].
     const outCount = Number.isInteger(fx.drawCount) ? Math.max(0, fx.drawCount) : progress;
+    const effectivePolicy = resolvePaintPolicy(policy);
     if (fx.kind === 'flash') {
       if ((counter & 1) !== 0) return;
       const mode = fx.mode | 0;
@@ -965,79 +1135,123 @@ export class Renderer {
       return;
     }
     if (fx.kind === 'blind') {
-      const type = Number.isInteger(fx.type) ? fx.type : 0;
-      const step = Number.isInteger(fx.step) ? fx.step : (type > 20 ? 1 : (type > 0 ? Math.floor(20 / type) : 20));
-      const h = fx.mode === 0
-        ? Math.max(0, Math.min(20, counter * step))
-        : Math.max(0, Math.min(20, outCount * step));
-      if (h <= 0) return;
-      this.ctx.fillStyle = '#000';
-      // Approved ROP1-B13 (S04-02): the APK's drawMap 0x4fd40 divides showH by 20 without covering remainder rows; the port rounds stripes up to cover all rows.
-      const stripes = Math.max(1, Math.ceil(showH / 20));
-      for (let i = 0; i < stripes; i += 1) {
-        this.ctx.fillRect(showX, showY + i * 20, showW, Math.min(h, 20, showH - i * 20));
-      }
+      this.paintBlindEffect(fx, { showX, showY, showW, showH }, counter, outCount, effectivePolicy);
       return;
     }
     if (fx.kind === 'coverIn' || fx.kind === 'coverOut') {
-      const dir = Number.isInteger(fx.speed) ? fx.speed : 0;
-      const horizontal = dir === 3 || dir === 4;
-      const span = horizontal ? showW : showH;
-      const type = Number.isInteger(fx.type) ? fx.type : 0;
-      const step = Number.isInteger(fx.step) ? fx.step : (type > 0 ? Math.floor(span / type) : span);
-      // Approved ROP1-B156 (S04-V02): Map_SetEffCoverIn 0x4e834 / Map_SetEffCoverOut
-      // 0x4e8d4 store step = floor(span/type) in camera+0x46 (0x4e8a4..0x4e8c0 /
-      // 0x4e950..0x4e968) and drawMap 0x4fe00..0x50258 paints step*k rows, so the
-      // APK's last effect frame leaves a span%type sliver. The port spreads the
-      // pack-1 body over the same span and timing (floor(span*k/type)); other
-      // packs keep the native step*k.
-      const progressed = fx.kind === 'coverIn' ? counter : outCount;
-      const covered = nativeLcdClip ? Math.floor(span * progressed / total) : step * progressed;
-      const L = Math.min(span, Math.max(0, covered));
-      this.ctx.fillStyle = '#000';
-      if (L > 0) {
-        if (dir === 2) this.ctx.fillRect(showX, showY + showH - L, showW, L);
-        else if (dir === 3) this.ctx.fillRect(showX, showY, L, showH);
-        else if (dir === 4) this.ctx.fillRect(showX + showW - L, showY, L, showH);
-        else this.ctx.fillRect(showX, showY, showW, L); // dir 1 top wipe; dir 0 plain rect
+      this.paintCoverEffect(fx, { showX, showY, showW, showH }, {
+        counter, outCount, total, nativeLcdClip, policy: effectivePolicy,
+      });
+    }
+  }
+
+  paintBlindEffect(fx, geo, counter, outCount, policy) {
+    const type = Number.isInteger(fx.type) ? fx.type : 0;
+    const step = blindStepFor(fx, type);
+    const h = fx.mode === 0
+      ? Math.max(0, Math.min(20, counter * step))
+      : Math.max(0, Math.min(20, outCount * step));
+    if (h <= 0) return;
+    this.ctx.fillStyle = '#000';
+    // Approved ROP1-B13 (S04-02): the APK's drawMap 0x4fd40 divides showH by 20 without covering remainder rows; the port rounds stripes up to cover all rows.
+    const patched = policy.isEnabled('ROP1-B13');
+    const nativeStripes = Math.floor(geo.showH / 20);
+    const stripes = patched ? Math.max(1, Math.ceil(geo.showH / 20)) : nativeStripes;
+    if (patched && stripes !== nativeStripes) {
+      policy.patchFired({
+        id: 'ROP1-B13',
+        site: 'renderer.paintMapEffect.blindStripes',
+        detail: { showH: geo.showH, stripes, nativeStripes },
+      });
+    }
+    for (let i = 0; i < stripes; i += 1) {
+      this.ctx.fillRect(geo.showX, geo.showY + i * 20, geo.showW, Math.min(h, 20, geo.showH - i * 20));
+    }
+  }
+
+  paintCoverEffect(fx, geo, { counter, outCount, total, nativeLcdClip, policy }) {
+    const dir = Number.isInteger(fx.speed) ? fx.speed : 0;
+    const horizontal = dir === 3 || dir === 4;
+    const span = horizontal ? geo.showW : geo.showH;
+    const type = Number.isInteger(fx.type) ? fx.type : 0;
+    const step = Number.isInteger(fx.step) ? fx.step : (type > 0 ? Math.floor(span / type) : span);
+    // Approved ROP1-B156 (S04-V02): Map_SetEffCoverIn 0x4e834 / Map_SetEffCoverOut
+    // 0x4e8d4 store step = floor(span/type) in camera+0x46 (0x4e8a4..0x4e8c0 /
+    // 0x4e950..0x4e968) and drawMap 0x4fe00..0x50258 paints step*k rows, so the
+    // APK's last effect frame leaves a span%type sliver. The port spreads the
+    // pack-1 body over the same span and timing (floor(span*k/type)); other
+    // packs keep the native step*k.
+    const progressed = fx.kind === 'coverIn' ? counter : outCount;
+    const spread = nativeLcdClip && policy.isEnabled('ROP1-B156');
+    const nativeCovered = step * progressed;
+    const patchedCovered = Math.floor(span * progressed / total);
+    if (spread && patchedCovered !== nativeCovered) {
+      policy.patchFired({
+        id: 'ROP1-B156',
+        site: 'renderer.paintMapEffect.coverSpread',
+        detail: { kind: fx.kind, span, type, progressed, nativeCovered, patchedCovered },
+      });
+    }
+    const L = Math.min(span, Math.max(0, spread ? patchedCovered : nativeCovered));
+    this.ctx.fillStyle = '#000';
+    this.paintCoverBody(geo, dir, L);
+    // 3-band soft edge past the frontier (uncovered side)
+    // Native band thickness from camera+0x45 is showH / 15 (loadResource 0x50918-0x50934)
+    const bandThickness = Math.max(nativeLcdClip ? 0 : 1, Math.floor(geo.showH / 15));
+    // drawMap 0x50044..0x50088 still draws all three soft bands when
+    // coverIn reaches counter 0; only the opaque body's length is zero.
+    // DM_FillRectAlphaRGB uses RGB565 integer /256, not Canvas /255.
+    // drawMap 0x50044/0x50174/0x500d4/0x50210 emits whole bands;
+    // DM_FillRectAlphaRGB 0x32b50..0x32bb4 clips only to the LCD,
+    // including sprites overhanging a small room. Other packs retain
+    // their show-rectangle intersections.
+    this.paintCoverBands({
+      showX: geo.showX,
+      showY: geo.showY,
+      showW: geo.showW,
+      showH: geo.showH,
+      clipX: nativeLcdClip ? 0 : geo.showX,
+      clipY: nativeLcdClip ? 0 : geo.showY,
+      clipRight: nativeLcdClip ? this.ctx.canvas.width : geo.showX + geo.showW,
+      clipBottom: nativeLcdClip ? this.ctx.canvas.height : geo.showY + geo.showH,
+      thickness: bandThickness,
+      L,
+      dir,
+    });
+    this.ctx.globalAlpha = 1;
+  }
+
+  paintCoverBody(geo, dir, L) {
+    if (L <= 0) return;
+    if (dir === 2) this.ctx.fillRect(geo.showX, geo.showY + geo.showH - L, geo.showW, L);
+    else if (dir === 3) this.ctx.fillRect(geo.showX, geo.showY, L, geo.showH);
+    else if (dir === 4) this.ctx.fillRect(geo.showX + geo.showW - L, geo.showY, L, geo.showH);
+    else this.ctx.fillRect(geo.showX, geo.showY, geo.showW, L); // dir 1 top wipe; dir 0 plain rect
+  }
+
+  paintCoverBands(band) {
+    const bands = [200, 140, 80];
+    const { showX, showY, showW, showH, clipX, clipY, clipRight, clipBottom, thickness, L, dir } = band;
+    for (let b = 0; b < 3; b += 1) {
+      if (dir === 2) {
+        const by = showY + showH - L - (b + 1) * thickness;
+        const bh = Math.max(0, Math.min(thickness, by + thickness - clipY));
+        const clampedY = Math.max(clipY, by);
+        if (bh > 0) paintNativeAlphaRect(this.ctx, { x: showX, y: clampedY, w: showW, h: bh }, bands[b]);
+      } else if (dir === 3) {
+        const bx = showX + L + b * thickness;
+        const bw = Math.max(0, Math.min(thickness, clipRight - bx));
+        if (bw > 0) paintNativeAlphaRect(this.ctx, { x: bx, y: showY, w: bw, h: showH }, bands[b]);
+      } else if (dir === 4) {
+        const bx = showX + showW - L - (b + 1) * thickness;
+        const bw = Math.max(0, Math.min(thickness, bx + thickness - clipX));
+        const clampedX = Math.max(clipX, bx);
+        if (bw > 0) paintNativeAlphaRect(this.ctx, { x: clampedX, y: showY, w: bw, h: showH }, bands[b]);
+      } else {
+        const by = showY + L + b * thickness;
+        const bh = Math.max(0, Math.min(thickness, clipBottom - by));
+        if (bh > 0) paintNativeAlphaRect(this.ctx, { x: showX, y: by, w: showW, h: bh }, bands[b]);
       }
-      // 3-band soft edge past the frontier (uncovered side)
-      // Native band thickness from camera+0x45 is showH / 15 (loadResource 0x50918-0x50934)
-      const bandThickness = Math.max(nativeLcdClip ? 0 : 1, Math.floor(showH / 15));
-      // drawMap 0x50044..0x50088 still draws all three soft bands when
-      // coverIn reaches counter 0; only the opaque body's length is zero.
-      // DM_FillRectAlphaRGB uses RGB565 integer /256, not Canvas /255.
-      // drawMap 0x50044/0x50174/0x500d4/0x50210 emits whole bands;
-      // DM_FillRectAlphaRGB 0x32b50..0x32bb4 clips only to the LCD,
-      // including sprites overhanging a small room. Other packs retain
-      // their show-rectangle intersections.
-      const clipX = nativeLcdClip ? 0 : showX;
-      const clipY = nativeLcdClip ? 0 : showY;
-      const clipRight = nativeLcdClip ? this.ctx.canvas.width : showX + showW;
-      const clipBottom = nativeLcdClip ? this.ctx.canvas.height : showY + showH;
-      const bands = [200, 140, 80];
-      for (let b = 0; b < 3; b += 1) {
-        if (dir === 2) {
-          const by = showY + showH - L - (b + 1) * bandThickness;
-          const bh = Math.max(0, Math.min(bandThickness, by + bandThickness - clipY));
-          const clampedY = Math.max(clipY, by);
-          if (bh > 0) paintNativeAlphaRect(this.ctx, { x: showX, y: clampedY, w: showW, h: bh }, bands[b]);
-        } else if (dir === 3) {
-          const bx = showX + L + b * bandThickness;
-          const bw = Math.max(0, Math.min(bandThickness, clipRight - bx));
-          if (bw > 0) paintNativeAlphaRect(this.ctx, { x: bx, y: showY, w: bw, h: showH }, bands[b]);
-        } else if (dir === 4) {
-          const bx = showX + showW - L - (b + 1) * bandThickness;
-          const bw = Math.max(0, Math.min(bandThickness, bx + bandThickness - clipX));
-          const clampedX = Math.max(clipX, bx);
-          if (bw > 0) paintNativeAlphaRect(this.ctx, { x: clampedX, y: showY, w: bw, h: showH }, bands[b]);
-        } else {
-          const by = showY + L + b * bandThickness;
-          const bh = Math.max(0, Math.min(bandThickness, clipBottom - by));
-          if (bh > 0) paintNativeAlphaRect(this.ctx, { x: showX, y: by, w: showW, h: bh }, bands[b]);
-        }
-      }
-      this.ctx.globalAlpha = 1;
     }
   }
 
@@ -1274,6 +1488,82 @@ export class Renderer {
     this.drawAnchored(ui[child], label.x, label.y, label.anchor);
   }
   /**
+   * EventMgr_drawAlpha 0x35844 overlay paint. Native 565 mode uses the exact
+   * held-colour fill for stored alpha 0 (Approved ROP1-B161); when the policy
+   * disables that ID the held colour is blended at alpha 255 like the APK.
+   */
+  paintSceneOverlay(overlay, policy = null) {
+    if (!overlay || !(overlay.opacity > 0)) return;
+    if (!overlay.nativeRgb565) {
+      this.ctx.globalAlpha = Math.min(1, Math.max(0, overlay.opacity));
+      // Other host policies retain their existing Canvas composition.
+      this.ctx.fillStyle = overlay.color || '#000';
+      this.ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      this.ctx.globalAlpha = 1;
+      return;
+    }
+    const opacity = Math.min(1, Math.max(0, overlay.opacity));
+    const effectivePolicy = resolvePaintPolicy(policy);
+    const held = overlay.storedAlpha === 0 || opacity === 1;
+    // Approved ROP1-B161 (S04-01): the APK's EventMgr_drawAlpha 0x35844 blends a held opaque colour (stored alpha 0) at alpha 255 over the exact DM_FillRectRGB, so a non-zero multiple of 8 lands one RGB565 step darker; the port fills that held colour at exact RGB565 truncation and keeps the /256 mix for stored alpha 1..254.
+    if (!held) {
+      paintNativeAlphaRect(this.ctx, { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT },
+        Math.round(opacity * 255), overlay.nativeRgb565);
+      return;
+    }
+    if (!effectivePolicy.isEnabled('ROP1-B161')) {
+      paintNativeAlphaRect(this.ctx, { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT },
+        255, overlay.nativeRgb565);
+      return;
+    }
+    paintExactRgb565Fill(this.ctx, overlay.nativeRgb565);
+    effectivePolicy.patchFired({
+      id: 'ROP1-B161',
+      site: 'renderer.paintSceneOverlay.exactFill',
+      detail: { storedAlpha: overlay.storedAlpha, opacity },
+    });
+  }
+
+  /**
+   * Map-title banner (EvetMgr_drawMapTitle 0x35dd0) paint. The plan resolves
+   * B268's divider grey; badge anchoring/alpha resolve B155/B268 here.
+   */
+  paintTitleBanner(title, floorBadgeImage, policy = null) {
+    const effectivePolicy = resolvePaintPolicy(policy);
+    const nativeTitle = title.nativeRgb565 === true;
+    const plan = titleBannerPlan(title.counter, title.showW, title.showBottom,
+      title.floor ?? null, nativeTitle, effectivePolicy);
+    if (!plan) return;
+    if (nativeTitle) {
+      paintNativeAlphaRect(this.ctx, { x: 0, y: plan.bandY, w: LOGICAL_WIDTH, h: 31 }, plan.bandAlpha);
+    } else {
+      this.ctx.globalAlpha = Math.min(1, Math.max(0, plan.bandAlpha / 255));
+      this.ctx.fillStyle = '#000';
+      this.ctx.fillRect(0, Math.round(plan.bandY), LOGICAL_WIDTH, 31);
+      this.ctx.globalAlpha = 1;
+    }
+    if (!plan.decor) return;
+    this.ctx.globalAlpha = nativeTitle ? 1 : Math.min(1, Math.max(0, plan.decor.alpha / 255));
+    if (floorBadgeImage) {
+      // Approved ROP1-B155 (S04-V01): GM_CalcAnchorR 0x3fb44 subtracts
+      // w>>1, then GM_DrawImageRotateClip's 0x12 blit (0x3fdfc/0x3fe00 ->
+      // GM_CalcAnchor 0x3fabc) subtracts it again, so the APK's odd-width
+      // badges land at 60 - 2*(w>>1), one pixel right of the right edge.
+      // The port keeps every badge's right edge at x=60 (left = 60 - w).
+      // Approved ROP1-B268 (S04-01): APK draws badge opaque alpha 0xff ignoring DM_SetAlpha(r8); port draws native badge at a/255 so the banner fades together.
+      const badge = titleBadgePlan(plan, floorBadgeImage, nativeTitle, plan.decor.alpha, effectivePolicy);
+      this.drawAnchored(floorBadgeImage, badge.x, plan.bandY + 2, 0x21, badge.alpha);
+    }
+    if (nativeTitle || title.text) {
+      this.ctx.fillStyle = plan.decor.gray;
+      this.ctx.fillRect(Math.round(plan.decor.line1.x), Math.round(plan.decor.line1.y0), 1, plan.decor.line1.y1 - plan.decor.line1.y0 + 1);
+      this.ctx.fillStyle = plan.decor.fade;
+      this.ctx.fillRect(Math.round(plan.decor.line2.x), Math.round(plan.decor.line2.y0), 1, plan.decor.line2.y1 - plan.decor.line2.y0 + 1);
+      if (title.text) this.drawRunText(title.text, plan.decor.text.x, plan.decor.text.y, plan.decor.fade, nativeTitle ? 'left' : 'center');
+    }
+    this.ctx.globalAlpha = 1;
+  }
+  /**
    * Authentic opening composition in native EventMgr_Render order.
    * State shape (geometry from `src/render/scene.js`, text pages from
    * `src/render/text.js` laid out over the recovered font):
@@ -1322,20 +1612,15 @@ export class Renderer {
    * the previous complete frame until it synchronously commits.
    */
   async resolveSceneAssets(state) {
-    const showMap = state.map && !state.skipMap ? state.map : null;
-    const geometry = showMap
-      ? viewportGeometry(showMap.mapW, showMap.mapH, showMap.camera?.x, showMap.camera?.y)
-      : null;
-    // Only the Pack1 host supplies nativeShake. Other packs/callers keep
-    // their existing geometry; the still show-box clip is not displaced.
-    if (geometry && showMap.nativeShake) {
-      geometry.originX += Number.isInteger(showMap.nativeShake.dx) ? showMap.nativeShake.dx : 0;
-      geometry.originY += Number.isInteger(showMap.nativeShake.dy) ? showMap.nativeShake.dy : 0;
-    }
+    const showMap = sceneMapFor(state);
+    const geometry = sceneMapGeometry(showMap);
     // Resolve every independent read-only asset in parallel; painting below is fully synchronous.
     const hud = state.hud ?? null;
     const hudGeo = hud?.descriptor ?? ROP1_HUD_DESCRIPTOR;
     const titleBadge = state.title?.badgeImage ?? state.title?.badge ?? null;
+    const sceneOptions = imageLoadOptions({ policy: state.patchPolicy });
+    const mapOptions = imageLoadOptions({ policy: showMap?.patchPolicy });
+    const spriteOptions = mapSpriteImageOptions(showMap);
     const [
       background,
       mapImages,
@@ -1352,38 +1637,23 @@ export class Renderer {
       badgeImage,
       floorBadgeImage,
     ] = await Promise.all([
-      showMap ? this.loadImage(showMap.background.url, showMap.background.format) : null,
-      showMap
-        ? Promise.all(showMap.sprites.map((sprite) => Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format,
-          { discardGamma: showMap.nativePngGamma === true })))))
-        : [],
-      state.effectSprite
-        ? Promise.all(state.effectSprite.images.map((item) => this.loadImage(item.url, item.format)))
-        : null,
-      state.effectImage
-        ? this.loadImage(state.effectImage.image.url, state.effectImage.image.format)
-        : null,
-      state.closeup
-        ? this.loadImage(state.closeup.image.url, state.closeup.image.format)
-        : null,
-      state.face
-        ? Promise.all(state.face.images.map((item) => this.loadImage(item.url, item.format)))
-        : null,
-      state.icons
-        ? Promise.all(state.icons.map((item) => this.loadImage(item.url, item.format)))
-        : null,
+      showMap ? this.loadImage(showMap.background.url, showMap.background.format, mapOptions) : null,
+      loadMapSpriteImages(this, showMap, spriteOptions),
+      loadImageGroup(this, state.effectSprite?.images, sceneOptions),
+      loadImageItem(this, state.effectImage?.image, sceneOptions),
+      loadImageItem(this, state.closeup?.image, sceneOptions),
+      loadImageGroup(this, state.face?.images, sceneOptions),
+      loadImageGroup(this, state.icons, sceneOptions),
       showMap
         ? this.loadCursor(showMap.cursor ?? null,
           { nativeRgb565: showMap.nativeCursorBoundary === true && !this.presentation })
         : null,
-      hud ? Promise.all(hud.ui.map((item) => this.loadImage(item.url, item.format))) : null,
-      hud && hud.touch ? this.loadImage(hud.touch.url, hud.touch.format) : null,
-      state.timerStrip ? this.loadImage(state.timerStrip.url, state.timerStrip.format) : null,
-      state.arrow?.image ? this.loadImage(state.arrow.image.url, state.arrow.image.format) : null,
-      state.badge?.image ? this.loadImage(state.badge.image.url, state.badge.image.format) : null,
-      titleBadge?.url
-        ? this.loadImage(titleBadge.url, titleBadge.format)
-        : (titleBadge && typeof titleBadge.width === 'number' ? titleBadge : null),
+      loadImageGroup(this, hud?.ui, undefined),
+      loadImageItem(this, hud?.touch, undefined),
+      loadImageItem(this, state.timerStrip, undefined),
+      loadImageItem(this, state.arrow?.image, undefined),
+      loadImageItem(this, state.badge?.image, undefined),
+      titleBadgeAsset(this, titleBadge),
     ]);
     if (hud) validateHudAssets(hudUi, hudTouch, { needTouch: hud.bottom === 'full', hud: hudGeo });
     return { state, showMap, geometry, background, mapImages, fxImages, fxImage, closeupImage, faceImages, iconImages, mapCursor, hud, hudUi, hudTouch, timerStrip, arrowImage, badgeImage, floorBadgeImage };
@@ -1494,57 +1764,72 @@ export class Renderer {
   paintComposedScene(resolved, { choice, acquire } = {}) {
     const { state, showMap, geometry, background, mapImages, fxImages, fxImage, closeupImage, faceImages, iconImages, mapCursor, hud, hudUi, hudTouch, timerStrip, arrowImage, badgeImage, floorBadgeImage } = resolved;
     const hudGeo = hud?.descriptor ?? ROP1_HUD_DESCRIPTOR;
+    const scenePolicy = resolvePaintPolicy(state.patchPolicy ?? showMap?.patchPolicy ?? null);
     this.clear();
     if (showMap) {
-      const paintBadge = () => {
-        if (state.badge && badgeImage) {
-          this.drawAnchored(badgeImage, 4, 55, 9);
-          this.drawRunText(state.badge.name, 17, 56, 'rgb(220,220,220)', 'left');
-        }
-      };
-      // Background-only cumulative inversion (opcode 27): the derived
-      // canvas is converted; sprite/effect/face/closeup art below paints
-      // from unconverted sources.
-      const bgForPaint = this.derivedBackground(background, showMap.background.url, this.invertCountOf(showMap));
-      this.paintMap(geometry, bgForPaint, mapImages, showMap.sprites, showMap.markers,
-        mapPaintOptions(showMap, mapCursor, paintBadge));
-      // Transfer-target badge (Map_drawImgSelPerson 0x4f5bc via drawMap
-      // 0x4fb3c..0x4fb60: after Cursor_drawCursor, before the outer HUD):
-      // p/_IMG_G_UI child 0 (10x12) at (DPX+4, DPY+3) = (4,55) anchor 9
-      // plus the CharInfo_getName 0x4a8a4 recipient name (CSV bank 4 col 5)
-      // in RGB(220,220,220) at (DPX+10+7, DPY+4) = (17,56), bitmap font.
-      // drawMap's covered early return also precedes this badge branch
-      // (0x4f7b0 -> 0x4fa9c); the separately composed outer HUD still runs.
-      if (showMap.covered !== true && showMap.nativeCursorBoundary !== true) paintBadge();
+      this.paintComposedMap(showMap, { state, geometry, background, mapImages, mapCursor, badgeImage, policy: scenePolicy });
     }
-    // Native owner order: outer immediately after map/cursor, full idle
-    // bottom right after outer (GameFrame map→outer→bottom→timer; the
-    // host countdown owns the timer separately).
+    this.paintComposedStatus(state, { hud, hudUi, hudTouch, hudGeo, timerStrip, policy: scenePolicy });
+    this.paintComposedEffects(state, { fxImages, fxImage, closeupImage });
+    this.paintComposedDialogue(state, { faceImages, iconImages, hud, hudUi, hudGeo });
+    if (state.popup) this.paintPopup(state.popup);
+    // Dn-arrow (EventMgr_drawTextFrame 0x36f34..0x36f68 via
+    // EventMgr_drawDnArrow 0x36114): p/RMGC child 4 (9x7) at
+    // (frame.x+218, frame.y+frame.h-8) anchor 9 once the page is fully
+    // revealed, 1px up when MainFrame%6==1. Painted after the text.
+    if (state.arrow && arrowImage) {
+      this.drawAnchored(arrowImage, state.arrow.x, state.arrow.up ? state.arrow.y - 1 : state.arrow.y, 9);
+    }
+    // Map-title banner (EvetMgr_drawMapTitle 0x35dd0) after text/select.
+    // The floor GM_DrawEffect call explicitly passes alpha255/mode5,
+    // ignoring DM_SetAlpha. Lines and font use their own opaque RGB colors.
+    // Native EventMgr_Render order (0x39798->0x3979c->0x39724): the genuine
+    // acquisition popup paints after arrow/choice and before the title.
+    if (typeof choice === 'function') choice(this);
+    if (typeof acquire === 'function') acquire(this);
+    if (state.title) this.paintTitleBanner(state.title, floorBadgeImage, scenePolicy);
+    return { status: 'painted', geometry };
+  }
+
+  /** Room base plus the transfer-target badge for one composed frame. */
+  paintComposedMap(showMap, { state, geometry, background, mapImages, mapCursor, badgeImage, policy }) {
+    const paintBadge = () => {
+      if (state.badge && badgeImage) {
+        this.drawAnchored(badgeImage, 4, 55, 9);
+        this.drawRunText(state.badge.name, 17, 56, 'rgb(220,220,220)', 'left');
+      }
+    };
+    // Background-only cumulative inversion (opcode 27): the derived
+    // canvas is converted; sprite/effect/face/closeup art below paints
+    // from unconverted sources.
+    const bgForPaint = this.derivedBackground(background, showMap.background.url, this.invertCountOf(showMap));
+    const paintOptions = mapPaintOptions(showMap, mapCursor, paintBadge);
+    paintOptions.patchPolicy = policy;
+    this.paintMap(geometry, bgForPaint, mapImages, showMap.sprites, showMap.markers, paintOptions);
+    // Transfer-target badge (Map_drawImgSelPerson 0x4f5bc via drawMap
+    // 0x4fb3c..0x4fb60: after Cursor_drawCursor, before the outer HUD):
+    // p/_IMG_G_UI child 0 (10x12) at (DPX+4, DPY+3) = (4,55) anchor 9
+    // plus the CharInfo_getName 0x4a8a4 recipient name (CSV bank 4 col 5)
+    // in RGB(220,220,220) at (DPX+10+7, DPY+4) = (17,56), bitmap font.
+    // drawMap's covered early return also precedes this badge branch
+    // (0x4f7b0 -> 0x4fa9c); the separately composed outer HUD still runs.
+    if (showMap.covered !== true && showMap.nativeCursorBoundary !== true) paintBadge();
+  }
+
+  /** Native owner order: outer → full idle bottom → timer → overlay. */
+  paintComposedStatus(state, { hud, hudUi, hudTouch, hudGeo, timerStrip, policy }) {
     if (hud && hud.outer) this.paintHudOuter(hudUi, hudGeo);
     if (hud && hud.bottom === 'full') this.paintHudFullBottom(hudUi, hudTouch, hudGeo, hud.mapId ?? null);
     // Countdown readout (GameFrame_drawTimer 0x3d240) after the bottom HUD.
     if (state.timer && timerStrip) {
       const remainingMs = typeof state.timer.sample === 'function' ? state.timer.sample() : state.timer.remainingMs;
-      if (remainingMs !== null) paintTimerReadout(this.ctx, timerStrip, remainingMs);
+      if (remainingMs !== null) paintTimerReadout(this.ctx, timerStrip, remainingMs, policy);
     }
-    if (state.overlay && state.overlay.opacity > 0) {
-      if (state.overlay.nativeRgb565) {
-        const opacity = Math.min(1, Math.max(0, state.overlay.opacity));
-        // Approved ROP1-B161 (S04-01): the APK's EventMgr_drawAlpha 0x35844 blends a held opaque colour (stored alpha 0) at alpha 255 over the exact DM_FillRectRGB, so a non-zero multiple of 8 lands one RGB565 step darker; the port fills that held colour at exact RGB565 truncation and keeps the /256 mix for stored alpha 1..254.
-        if (state.overlay.storedAlpha === 0 || opacity === 1) {
-          paintExactRgb565Fill(this.ctx, state.overlay.nativeRgb565);
-        } else {
-          paintNativeAlphaRect(this.ctx, { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT },
-            Math.round(opacity * 255), state.overlay.nativeRgb565);
-        }
-      } else {
-        this.ctx.globalAlpha = Math.min(1, Math.max(0, state.overlay.opacity));
-        // Other host policies retain their existing Canvas composition.
-        this.ctx.fillStyle = state.overlay.color || '#000';
-        this.ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-        this.ctx.globalAlpha = 1;
-      }
-    }
+    this.paintSceneOverlay(state.overlay, policy);
+  }
+
+  /** Transient effect sprite/image plus the opcode-36 closeup clue. */
+  paintComposedEffects(state, { fxImages, fxImage, closeupImage }) {
     if (state.effectSprite) this.drawSpriteParts(fxImages, state.effectSprite.parts, state.effectSprite.x, state.effectSprite.y,
       1, false, state.effectSprite.nativeGbm === true);
     if (state.effectImage) this.drawAnchored(fxImage, state.effectImage.x, state.effectImage.y, state.effectImage.anchor, 1);
@@ -1555,6 +1840,10 @@ export class Renderer {
       paintNativeAlphaRect(this.ctx, { x: 0, y: 0, w: LOGICAL_WIDTH, h: LOGICAL_HEIGHT }, 200);
       this.ctx.drawImage(closeupImage, Math.round(state.closeup.x), Math.round(state.closeup.y));
     }
+  }
+
+  /** Face/frame/name, then the framed-text right label, then the text page. */
+  paintComposedDialogue(state, { faceImages, iconImages, hud, hudUi, hudGeo }) {
     if (state.face) {
       const base = state.face.partsBase ?? state.face.partsStatic ?? [];
       const expr = state.face.partsExpr ?? [];
@@ -1588,70 +1877,22 @@ export class Renderer {
     if (hud && (hud.textRight === 'menu' || hud.textRight === 'skip')) {
       this.paintHudTextRight(hud.textRight, hudUi, hudGeo);
     }
-    if (state.text) {
-      if (!Number.isFinite(state.text.x) || !Number.isFinite(state.text.y)) {
-        throw new TypeError('renderer: text x/y must be finite');
-      }
-      // Icon art draws at the text.js `drawX` pen (the native pixelPen - 3
-      // offset already lives in text.js); never subtract 3 a second time.
-      const drawIcon = iconImages ? ((ctx, index, x, y) => {
-        const art = iconImages[index];
-        if (art) ctx.drawImage(art, Math.round(x), Math.round(y));
-      }) : null;
-      drawLaidOutPage(this.ctx, this.font, state.text.page, state.text.x, state.text.y, { drawIcon });
+    this.paintComposedText(state, iconImages);
+  }
+
+  /** Laid-out dialogue page with the native icon callback (no -3 twice). */
+  paintComposedText(state, iconImages) {
+    if (!state.text) return;
+    if (!Number.isFinite(state.text.x) || !Number.isFinite(state.text.y)) {
+      throw new TypeError('renderer: text x/y must be finite');
     }
-    if (state.popup) this.paintPopup(state.popup);
-    // Dn-arrow (EventMgr_drawTextFrame 0x36f34..0x36f68 via
-    // EventMgr_drawDnArrow 0x36114): p/RMGC child 4 (9x7) at
-    // (frame.x+218, frame.y+frame.h-8) anchor 9 once the page is fully
-    // revealed, 1px up when MainFrame%6==1. Painted after the text.
-    if (state.arrow && arrowImage) {
-      this.drawAnchored(arrowImage, state.arrow.x, state.arrow.up ? state.arrow.y - 1 : state.arrow.y, 9);
-    }
-    // Map-title banner (EvetMgr_drawMapTitle 0x35dd0) after text/select.
-    // The floor GM_DrawEffect call explicitly passes alpha255/mode5,
-    // ignoring DM_SetAlpha. Lines and font use their own opaque RGB colors.
-    // Native EventMgr_Render order (0x39798->0x3979c->0x39724): the genuine
-    // acquisition popup paints after arrow/choice and before the title.
-    if (typeof choice === 'function') choice(this);
-    if (typeof acquire === 'function') acquire(this);
-    if (state.title) {
-      const nativeTitle = state.title.nativeRgb565 === true;
-      const plan = titleBannerPlan(state.title.counter, state.title.showW, state.title.showBottom, state.title.floor ?? null, nativeTitle);
-      if (plan) {
-        if (nativeTitle) {
-          paintNativeAlphaRect(this.ctx, { x: 0, y: plan.bandY, w: LOGICAL_WIDTH, h: 31 }, plan.bandAlpha);
-        } else {
-          this.ctx.globalAlpha = Math.min(1, Math.max(0, plan.bandAlpha / 255));
-          this.ctx.fillStyle = '#000';
-          this.ctx.fillRect(0, Math.round(plan.bandY), LOGICAL_WIDTH, 31);
-          this.ctx.globalAlpha = 1;
-        }
-        if (plan.decor) {
-          this.ctx.globalAlpha = nativeTitle ? 1 : Math.min(1, Math.max(0, plan.decor.alpha / 255));
-          if (floorBadgeImage) {
-            // Approved ROP1-B155 (S04-V01): GM_CalcAnchorR 0x3fb44 subtracts
-            // w>>1, then GM_DrawImageRotateClip's 0x12 blit (0x3fdfc/0x3fe00 ->
-            // GM_CalcAnchor 0x3fabc) subtracts it again, so the APK's odd-width
-            // badges land at 60 - 2*(w>>1), one pixel right of the right edge.
-            // The port keeps every badge's right edge at x=60 (left = 60 - w).
-            // Approved ROP1-B268 (S04-01): APK draws badge opaque alpha 0xff ignoring DM_SetAlpha(r8); port draws native badge at a/255 so the banner fades together.
-            const badgeX = plan.half;
-            const badgeAlpha = nativeTitle ? Math.min(1, Math.max(0, plan.decor.alpha / 255)) : 1;
-            this.drawAnchored(floorBadgeImage, badgeX, plan.bandY + 2, 0x21, badgeAlpha);
-          }
-          if (nativeTitle || state.title.text) {
-            this.ctx.fillStyle = plan.decor.gray;
-            this.ctx.fillRect(Math.round(plan.decor.line1.x), Math.round(plan.decor.line1.y0), 1, plan.decor.line1.y1 - plan.decor.line1.y0 + 1);
-            this.ctx.fillStyle = plan.decor.fade;
-            this.ctx.fillRect(Math.round(plan.decor.line2.x), Math.round(plan.decor.line2.y0), 1, plan.decor.line2.y1 - plan.decor.line2.y0 + 1);
-            if (state.title.text) this.drawRunText(state.title.text, plan.decor.text.x, plan.decor.text.y, plan.decor.fade, nativeTitle ? 'left' : 'center');
-          }
-          this.ctx.globalAlpha = 1;
-        }
-      }
-    }
-    return { status: 'painted', geometry };
+    // Icon art draws at the text.js `drawX` pen (the native pixelPen - 3
+    // offset already lives in text.js); never subtract 3 a second time.
+    const drawIcon = iconImages ? ((ctx, index, x, y) => {
+      const art = iconImages[index];
+      if (art) ctx.drawImage(art, Math.round(x), Math.round(y));
+    }) : null;
+    drawLaidOutPage(this.ctx, this.font, state.text.page, state.text.x, state.text.y, { drawIcon });
   }
 
   async renderScene(state, generation) {
@@ -1814,14 +2055,14 @@ function loadBitmap(url, signal) {
 }
 
 /** Native PNG rule: RGB565-quantized magenta is transparent; Pack 1 also honours tRNS alpha (ROP1-B143). */
-export function keyedCanvas(source, { nativeRgb565 = false, preserveAlpha = false } = {}) {
+export function keyedCanvas(source, { nativeRgb565 = false, preserveAlpha, policy = null } = {}) {
   const canvas = document.createElement('canvas');
   canvas.width = source.width;
   canvas.height = source.height;
   const ctx = requireContext2d(canvas, { willReadFrequently: true }, 'renderer:keyedCanvas');
   ctx.drawImage(source, 0, 0);
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  applyPngColorkey(data.data, { preserveAlpha });
+  applyPngColorkey(data.data, { preserveAlpha, policy });
   if (nativeRgb565) {
     // RoP1 MC_grpGetPixelFromRGB (0x60408..0x60418) truncates PNG RGB
     // into 565. Texture2D (0x69be4..0x69bf8) presents those words as
@@ -1866,6 +2107,155 @@ function paintVerticalShakeStrip(ctx, geometry, { showX, showY, dy, cameraY, max
   }
 }
 
+/** Placed-sprite clip decision for one paintMap frame.
+ *
+ * Native drawMap paints placed sprites with the LCD clip only, so overhang
+ * stays visible. Approved Pack 1 layers clip per context:
+ * - ROP1-B286: clip while a coverIn/coverOut wipe runs
+ * - ROP1-B347: clip while the native shake effect is active (explicit marker, or legacy nonzero offsets)
+ * - ROP1-B380: clip at rest (including inert zero-offset shake metadata) and during the remaining effects
+ * Each ID is honoured only while the effective policy enables it; with every
+ * ID disabled the native (unclipped) overhang is drawn. ROP1-B347 reports
+ * only frames whose overhang actually changes pixels under the clip.
+ */
+/** B155 badge anchor point + B268 badge alpha for the title banner.
+ * The native right anchor subtracts `w>>1` twice for odd widths, landing one
+ * pixel right of the patched right edge; the native badge ignores DM_SetAlpha.
+ */
+function titleBadgePlan(plan, image, nativeTitle, decorAlpha, policy) {
+  const width = image.width;
+  const anchored = policy.isEnabled('ROP1-B155');
+  if (anchored && (width & 1) === 1) {
+    policy.patchFired({
+      id: 'ROP1-B155',
+      site: 'renderer.paintTitleBanner.badgeAnchor',
+      detail: { width, patchedX: plan.half, nativeX: plan.half + 1 },
+    });
+  }
+  const faded = nativeTitle && policy.isEnabled('ROP1-B268');
+  if (faded && decorAlpha !== 255) {
+    policy.patchFired({
+      id: 'ROP1-B268',
+      site: 'renderer.paintTitleBanner.badgeAlpha',
+      detail: { alpha: decorAlpha },
+    });
+  }
+  return {
+    x: anchored ? plan.half : plan.half + (width & 1),
+    alpha: faded ? Math.min(1, Math.max(0, decorAlpha / 255)) : 1,
+  };
+}
+
+function blindStepFor(fx, type) {
+  if (Number.isInteger(fx.step)) return fx.step;
+  if (type > 20) return 1;
+  if (type > 0) return Math.floor(20 / type);
+  return 20;
+}
+
+/** Map-effect show box: explicit fx overrides, else the map geometry. */
+function effectOriginX(geometry) {
+  if (geometry?.mapW == null) return geometry?.originX ?? VIEWPORT.x;
+  if (geometry.mapW >= VIEWPORT.w) return VIEWPORT.x;
+  const shown = geometry.displayedW ?? Math.min(geometry.mapW, VIEWPORT.w);
+  return VIEWPORT.x + ((VIEWPORT.w - shown) >> 1);
+}
+
+function effectOriginY(geometry) {
+  if (geometry?.mapH == null) return geometry?.originY ?? VIEWPORT.y;
+  if (geometry.mapH >= VIEWPORT.h) return VIEWPORT.y;
+  const shown = geometry.displayedH ?? Math.min(geometry.mapH, VIEWPORT.h);
+  return VIEWPORT.y + ((VIEWPORT.h - shown) >> 1);
+}
+
+function effectShowW(geometry) {
+  if (geometry?.displayedW != null) return geometry.displayedW;
+  return geometry?.mapW != null ? Math.min(geometry.mapW, VIEWPORT.w) : VIEWPORT.w;
+}
+
+function effectShowH(geometry) {
+  if (geometry?.displayedH != null) return geometry.displayedH;
+  return geometry?.mapH != null ? Math.min(geometry.mapH, VIEWPORT.h) : VIEWPORT.h;
+}
+
+function effectShowRect(fx, geometry) {
+  return {
+    showX: fx.showX ?? effectOriginX(geometry),
+    showY: fx.showY ?? effectOriginY(geometry),
+    showW: fx.showW ?? effectShowW(geometry),
+    showH: fx.showH ?? effectShowH(geometry),
+  };
+}
+
+/** True when a native-shake payload denotes a live shake effect. An explicit
+ * active marker wins, so zero-displacement shake ticks count; a legacy
+ * payload with real offsets is active; zero offsets without a marker are
+ * inert metadata (rest), never a shake. */
+function shakeActiveFor(nativeShake, active) {
+  if (!nativeShake) return false;
+  if (active === true || nativeShake.active === true) return true;
+  const dx = Number.isInteger(nativeShake.dx) ? nativeShake.dx : 0;
+  const dy = Number.isInteger(nativeShake.dy) ? nativeShake.dy : 0;
+  return dx !== 0 || dy !== 0;
+}
+
+function resolvePlacedSpriteClip({ effect, nativeShake, shakeActive, policy, spriteCount, overhang }) {
+  const wiping = effect?.kind === 'coverIn' || effect?.kind === 'coverOut';
+  if (wiping) {
+    const enabled = policy.isEnabled('ROP1-B286');
+    if (enabled && spriteCount > 0) {
+      policy.patchFired({
+        id: 'ROP1-B286',
+        site: 'renderer.paintMap.placedSpriteClip',
+        detail: { kind: effect.kind, sprites: spriteCount },
+      });
+    }
+    return { clip: enabled };
+  }
+  if (shakeActive) {
+    const enabled = policy.isEnabled('ROP1-B347');
+    // Approved ROP1-B347 telemetry only when the clip actually alters pixels
+    // this frame: a shake that leaves every placed sprite inside the show
+    // rect must not report the clip as fired.
+    if (enabled && spriteCount > 0 && overhang) {
+      const dx = Number.isInteger(nativeShake.dx) ? nativeShake.dx : 0;
+      const dy = Number.isInteger(nativeShake.dy) ? nativeShake.dy : 0;
+      policy.patchFired({
+        id: 'ROP1-B347',
+        site: 'renderer.paintMap.placedSpriteClip',
+        detail: { dx, dy, sprites: spriteCount },
+      });
+    }
+    return { clip: enabled };
+  }
+  return { clip: policy.isEnabled('ROP1-B380') };
+}
+
+/** Overhang probe for one map frame; shake-free frames need no scan. */
+function placedSpriteOverhangFor(nativeShake, nativeShakeActive, geometry, spriteImages, sprites, show) {
+  if (!shakeActiveFor(nativeShake, nativeShakeActive)) return false;
+  return placedSpriteOverhang(geometry, spriteImages, sprites, show);
+}
+
+/** True when any placed sprite part paints outside the room show rect. */
+function placedSpriteOverhang(geometry, spriteImages, sprites, show) {
+  const right = show.x + show.w;
+  const bottom = show.y + show.h;
+  for (let index = 0; index < sprites.length; index += 1) {
+    const sprite = sprites[index];
+    const images = spriteImages[index] ?? [];
+    const at = worldToScreen(sprite.x, sprite.y, geometry);
+    for (const part of sprite.parts ?? []) {
+      const image = images[part.image];
+      if (!image) continue;
+      const x = Math.round(at.x + part.x);
+      const y = Math.round(at.y + part.y);
+      if (x < show.x || y < show.y || x + image.width > right || y + image.height > bottom) return true;
+    }
+  }
+  return false;
+}
+
 function mapPaintOptions(showMap, cursor, nativeBadgePaint) {
   return {
     flipH: showMap.bgTransform?.flipH === true,
@@ -1879,6 +2269,7 @@ function mapPaintOptions(showMap, cursor, nativeBadgePaint) {
     nativeCursorPaint: showMap.nativeCursorPaint,
     nativeBadgePaint,
     nativeShake: showMap.nativeShake ?? null,
+    nativeShakeActive: showMap.nativeShakeActive === true,
     approvedB410: showMap.approvedB410 === true,
     patchPolicy: showMap.patchPolicy ?? null,
     covered: showMap.covered === true,

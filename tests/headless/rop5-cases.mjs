@@ -296,10 +296,12 @@ const rop5TitleLive = {
     assert.equal(st.game, '5');
     // The milestone is live-or-fail: a refusal here names the blocking leg.
     assert.equal(st.rop5State, 'title', `title blocked: ${st.rop5Refusal ?? st.rop5Title}`);
-    assert.ok(st.rop5Title && st.rop5Title.startsWith('ready:104/70/12/66'),
-      `title hosts mounted (104 regs / 70 sprites / 12 sets / 66 images): ${st.rop5Title}`);
+    assert.ok(st.rop5Title && st.rop5Title.startsWith('ready:104/70/15/114'),
+      `title hosts mounted (104 regs / 70 sprites / 15 sets / 114 images): ${st.rop5Title}`);
     assert.equal(st.rop5Font, 'loaded', `staged TTF is the loaded face: ${st.rop5Font}`);
-    assert.equal(st.rop5Form, '44');
+    // [P5-G02] boot lands on the native pre-title (53 big / 54 small surface);
+    // the neutral gesture tap below advances into Form 44.
+    assert.ok(['53', '54'].includes(st.rop5Form), `pre-title form at boot: ${st.rop5Form}`);
     assert.equal(st.rop5FormState, 'open');
     assert.equal(st.rop5Paint, 'painted');
 
@@ -360,6 +362,12 @@ const rop5TitleLive = {
       return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false };
     }, { timeoutMs: 15000, describe: 'deferred title BGM plays after the gesture' });
     assert.ok(String(bgmLive.src).includes('hc04d16.mp3'));
+    // [P5-G02] the neutral tap advanced the pre-title into the Intro (Form 44).
+    const advanced = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      return cur.rop5Form === '44' ? { ok: true, value: cur } : { ok: false };
+    }, { timeoutMs: 15000, describe: 'pre-title tap advances into Form 44' });
+    assert.equal(advanced.rop5Form, '44');
 
     // (5) A REAL tap on the anchored New-Game button (RBB1 design rect 621,556,339,59
     // in canonical 960x640 space): press+release travels the pointer path, fires touch
@@ -413,6 +421,7 @@ const rop5PlayLive = {
     const tapDesign = async (dx, dy) => {
       await page.mouse.click(box.x + (dx * box.width) / 960, box.y + (dy * box.height) / 640);
     };
+    await tapDesign(480, 320); // [P5-G02] pre-title advance tap (53/54 -> 44)
     await tapDesign(790, 585);
     const started = await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -519,6 +528,7 @@ const rop5ProgressionLive = {
   title: 'Game pack 5 progression: New Game plays chapter 1 to done, chapter 2 plays past the popup seam through the MOUNTED router (tap-answered), the checkpoint + position lane save, reload resumes through the PG-08 chapter map band (17000 -> 17003)',
   layer: 'browser-live',
   tags: ['play', 'progression', 'rop5', 'game5'],
+  timeoutMs: 300000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToSettled(ctx);
@@ -534,6 +544,7 @@ const rop5ProgressionLive = {
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
+    await page.mouse.click(box.x + (480 * box.width) / 960, box.y + (320 * box.height) / 640); // [P5-G02] advance
     await page.mouse.click(box.x + (790 * box.width) / 960, box.y + (585 * box.height) / 640);
     const TEXT1 = '차가운 장전음이 재차 울렸다.';
     await poll(page, async () => {
@@ -645,7 +656,10 @@ const rop5ProgressionLive = {
     }, POST_POPUP_LINE);
     assert.equal(ch2.lines[0], TEXT3_OLD,
       `the box keeps the prologue's last line until the scene's first print (M-play §8): ${ch2.lines[0]}`);
-    assert.deepEqual(ch2.lines.slice(1, 5), CH2_LINES, `chapter 2 played its four shipped lines (got ${JSON.stringify(ch2.lines.slice(0, 6))})`);
+    // The engine inserts soft-wrap newlines per browser font shaping; the
+    // shipped lines are the same bytes, so compare with soft wraps removed.
+    const squashWraps = (line) => String(line).replace(/\n/g, '');
+    assert.deepEqual(ch2.lines.slice(1, 5).map(squashWraps), CH2_LINES.map(squashWraps), `chapter 2 played its four shipped lines (got ${JSON.stringify(ch2.lines.slice(0, 6))})`);
     assert.ok(ch2.pastSeam, `the story continued PAST the popup seam (post-popup line published; refusal: ${ch2.refusal})`);
     assert.ok(ch2.lines.length >= 9, `the full carried walk published ${ch2.lines.length} lines (round 6 stopped at 4 + refusal)`);
     assert.equal(ch2.popupsAnswered, 1, `exactly one popup answered by tap (got ${ch2.popupsAnswered})`);
@@ -803,6 +817,7 @@ const rop5MountLive = {
     }, block);
 
     // (1) New Game (a real anchored RBB1 title tap) -> prologue to done.
+    await tapSurface(480, 320); // [P5-G02] pre-title advance tap (53/54 -> 44)
     await tapSurface(790, 585);
     await poll(page, async () => {
       const cur = await pump(1);
@@ -1089,7 +1104,7 @@ const rop5SeamsLive = {
   title: 'Game pack 5 seams: block 154004 plays one CONTINUOUS 100+ line scene to done browser-live (round-BA census win), zero refusals',
   layer: 'browser-live',
   tags: ['play', 'seams', 'rop5', 'game5'],
-  timeoutMs: 240000,
+  timeoutMs: 300000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToSettled(ctx);
@@ -1119,7 +1134,9 @@ const rop5SeamsLive = {
       let maxInk = 0;
       let refusal = null;
       let done = false;
-      for (let i = 0; i < 5000; i += 1) {
+      // Block 154004 walks past the old 5000-frame cap (188 text parks, each
+      // with its reveal + ack frame); 12000 leaves headroom without truncating.
+      for (let i = 0; i < 12000; i += 1) {
         const f = play.frame();
         frames += 1;
         if (typeof f.text === 'string' && f.text.length && f.text !== seen[seen.length - 1]) {

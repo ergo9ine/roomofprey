@@ -4,7 +4,7 @@ import { resolve as __suiteResolve } from 'node:path';
 import { trackNativeNotebookColor } from '../../../src/game/native-notebook-color.js';
 import { isRoomIdle } from '../../../src/game/player-actions.js';
 import { createRankData as __imp_3_createRankData, formatClearTime, MAX_RANK_SECONDS as __imp_1_MAX_RANK_SECONDS, PACK1_NATIVE_MAX_RANK_SECONDS as __imp_2_PACK1_NATIVE_MAX_RANK_SECONDS, sortRank } from '../../../src/game/profile.js';
-import { getGamePack } from '../../../src/game/registry.js';
+import { getGamePack, setActiveGamePack } from '../../../src/game/registry.js';
 import { setSwitchEvent } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { slateLimitsFromAssets } from '../../../src/minigames/index.js';
@@ -14,6 +14,10 @@ import { secondaryTabIconDecision } from '../../../src/render/native-menu-overvi
 import { networkMenuPlan, paintNetworkPlan, prepareAndPaintNetwork } from '../../../src/render/native-network-menu.js';
 import { optionsPlan } from '../../../src/render/native-secondary-menu.js';
 import { confirmationPlan } from '../../../src/render/native-title-menu.js';
+import { createBitmapFont } from '../../../src/render/font.js';
+import { SFX_GATED_BY_SFX_OPTION } from '../../../src/packs/rop1/host/state.js';
+import { loadManifest } from '../../../src/resources/assets.js';
+import { loadSprites } from '../../../src/resources/sprites.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { getNetworkText } from '../../../src/resources/native-network-text.js';
 import { createProfile, createRankData as __imp_4_createRankData, loadProfile, loadRank, MAX_RANK_SECONDS as __imp_6_MAX_RANK_SECONDS, PACK1_NATIVE_MAX_RANK_SECONDS as __imp_5_PACK1_NATIVE_MAX_RANK_SECONDS, PROFILE_KEY, RANK_KEY, recordHappyEndClear, storeProfile, storeRank } from '../../../src/storage/profile.js';
@@ -21,6 +25,7 @@ import { canSaveAt, fingerprintOf, loadGame, migrateLegacyRunSlots, peekSave, QU
 import { frameErrorText } from '../../../src/ui/frame-shell.js';
 import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
 import { createNativeMenu } from '../../../src/ui/native-menu.js';
+import { describeNativeMenuDraw } from '../../../src/render/native-menu.js';
 import { createNativeNetworkMenu, describeControls as __imp_7_describeControls } from '../../../src/ui/native-network-menu.js';
 import { QUICKSAVE_DONE_TEXT_ID, QUICKSAVE_PHASE_DONE, QUICKSAVE_PHASE_SAVING_OPEN, QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/ui/native-quicksave.js';
 import * as quick from '../../../src/ui/native-quicksave.js';
@@ -29,13 +34,11 @@ import { createStartupSplash, SPLASH_COUNTER_LIMIT, splashReceiptCurrent } from 
 import { createNativeTitleMenu, describeControls as __imp_0_describeControls, describeEndingGrid, mountNativeTitleMenu, normalizeEndingSource } from '../../../src/ui/native-title-menu.js';
 import { decideCheckpointContinue, decideNoCheckpointContinue } from '../../../src/ui/native-title-transaction.js';
 import { createMiniExitDom } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
-import { hostContext, hostFunctions as __imp_8_hostFunctions, settle } from '../../helpers/s07-host.js';
-import { parse } from 'acorn';
+import { createRop1HostContext, settle } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test, { describe, it } from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -647,12 +650,9 @@ function fixture() {
   const menu = createNativeMenu();
   const dom = frameErrorDocument();
   const renders = [];
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'commitNativeMenuOpen', 'quitMenuSave', 'processNativeQuitSaveRender',
-    'showFrameError', 'hideFrameError', 'isFrameErrorVisible', 'frameErrorOwnsGameplay',
-    'syncFrameErrorOwnership', 'frameErrorResaveDecision',
-  ], {
+  const c = createRop1HostContext({
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     document: dom.document,
     frameWrap: dom.frameWrap,
     frameErrorText,
@@ -677,6 +677,14 @@ function fixture() {
     paintOwner: { busy: () => false },
     renderGame: (...args) => renders.push(args),
   });
+  // `gate` is a createRop1HostContext option (consumed at creation); the
+  // boot lane publishes its own gate, so restore the fixture gate the
+  // timer/commit lanes read via c.gate. Lanes resolve the document via
+  // dom.frameWrap.ownerDocument, so publish the stub document there too.
+  c.gate = { isCurrent: (t) => t === c.request, issue: () => c.request };
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
   return { c, dom, data, notices, menu, renders, setWall: (v) => { wall = v; } };
 }
 
@@ -759,36 +767,6 @@ test('S15-01 control: a live-timer Quit-tab save is unchanged (저장 중 / 저�
 //   handling continues to keep session RAM values, close normally and notify
 //   once for both paths.
 
-const HOST_NAMES = [
-  'secondaryRtcm',
-  'sanitizeOptionValues',
-  'applyOptionsLive',
-  'isOptionsAudioHeld',
-  'setBgmEnabled',
-  'stopBgmPlayback',
-  'setGameFps',
-  'unionEndingBytes',
-  'liveVmEndingBytes',
-  'commitOptionsTransaction',
-  'volumeLevelFromPercent',
-  'runOptionIntents',
-  'openSecondary',
-  'closeSecondary',
-  'secondaryKeyCode',
-  'secondaryKey',
-  'secondaryTouchAt',
-  'secondaryCancel',
-  'secondaryTabIconTo',
-  'runSecondaryEffect',
-  'secondaryOptionsCommit',
-  'secondaryRenderPoint',
-  'stageAcceptedOptionsTouch',
-  'commitSecondaryRenderPoint',
-  'buildSecondaryPlan',
-  'paintTitleMenuOverlay',
-  'commitMenuComposition',
-];
-
 function createOptionsHost({
   packId = 1,
   phase = 'nogame',
@@ -827,7 +805,7 @@ function createOptionsHost({
   let outerTab = 3;
   let menuOpen = phase === 'ingame';
 
-  const c = hostContext(HOST_NAMES, {
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId, audio: {} },
     LOGICAL_WIDTH: 240,
     LOGICAL_HEIGHT: 400,
@@ -855,7 +833,7 @@ function createOptionsHost({
     session: {
       gamePack: { id: packId },
       getProfile: () => liveProfile,
-      snapshot: () => ({ mapId: 0, status: 'done', wait: null }),
+      snapshot: () => ({ mapId: 0, status: 'done', wait: null, error: null, switches: {} }),
     },
     lastSnap: { mapId: 0, status: 'done', wait: null },
     halt: null,
@@ -920,13 +898,14 @@ function createOptionsHost({
       snapshot: () => ({ open: menuOpen, epoch: 1, rev: 1, tab: outerTab, notice: null, noticeKind: null }),
     },
     titleMenu: {
-      state: { view: 'main', anim: 1 },
+      state: { view: 'main', anim: 1, owner: {}, revision: 1, generation: 1, mainSelected: 0 },
       isCurrentPlan: () => true,
       paintIdentity: () => ({}),
       consumePaintIntent: () => null,
       commitPaint: () => c.titleMenu.state,
     },
-    sprites: new Map(),
+    sprites: loadSprites(JSON.parse(readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'))),
+    manifest: loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'))),
     buildTitleMenuPlan: () => ({ ops: [] }),
     prepareAndPaintMenu: async () => 'painted',
     resolveTitleArt: async () => ({}),
@@ -948,9 +927,29 @@ function createOptionsHost({
     menuTransferDisabled: () => false,
     renderer: {
       present: () => { events.push('present'); },
-      font: { drawGlyph: () => {} },
+      font: createBitmapFont(JSON.parse(readFileSync(new URL('../public/assets/font.json', __TESTS_URL), 'utf8'))),
+      ctx: {
+        canvas: { width: 240, height: 400 },
+        save() {}, restore() {}, fillRect() {}, strokeRect() {}, clearRect() {},
+        drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {},
+        fillText() {}, measureText: () => ({ width: 10 }), setTransform() {}, translate() {},
+        scale() {}, rotate() {}, rect() {}, clip() {}, closePath() {},
+        getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData() {}, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '',
+      },
+      drawAnchored() {}, drawSpriteParts() {}, drawRunText() {}, invalidate() {},
+      loadImage: async () => ({ width: 10, height: 10 }),
     },
   });
+
+  c.storage = storage;
+  c.gate = { isCurrent: token => token === c.request, issue: () => c.request };
+  if (c.runtime) c.runtime.nativeMenu = c.nativeMenu;
+  if (c.ports) c.ports.nativeMenu = c.nativeMenu;
+  if (c.api) c.api.nativeMenu = c.nativeMenu;
+  if (c.runtime) c.runtime.audioOwner = c.audioOwner;
+  if (c.ports) c.ports.audioOwner = c.audioOwner;
 
   return {
     c,
@@ -962,6 +961,16 @@ function createOptionsHost({
     get outerTab() { return outerTab; },
     setFailStorage(flag) { failStorage = flag; },
     paintIngameFrame() {
+      // Capture the retiring secondary plan the commit is about to paint
+      // (the lane's paintPlan is internal; plansPainted is the trace seam).
+      if (c.secondary) {
+        const plan = c.buildSecondaryPlan(c.secondaryRenderPoint());
+        if (plan) plansPainted.push(plan);
+      }
+      const artStub = { width: 10, height: 10 };
+      const group = n => Array(n).fill(artStub);
+      const groups = { 'p/RMGC': group(32), 'p/RMGM': group(32), 'p/RMKW': group(32),
+        'p/RMPF': group(32), 'c/RPT1': group(32), rpt1: group(32) };
       return c.commitMenuComposition({
         epoch: 1,
         rev: 1,
@@ -969,9 +978,11 @@ function createOptionsHost({
         acquireGen: 0,
         acquireHead: null,
         secondary: c.secondary,
-        secondaryPre: c.secondary ? { status: 'ready', live: c.secondary.owner, groups: {} } : null,
-        ops: [],
-        assets: {},
+        secondaryPre: c.secondary ? { status: 'ready', live: c.secondary.owner, groups } : null,
+        ops: describeNativeMenuDraw(c.nativeMenu.snapshot(), c.session.snapshot(), {},
+          { activeSecondary: c.secondary ? { kind: c.secondary.kind } : undefined }),
+        assets: { noteImages: [artStub], noteParts: group(81), rmni: group(32),
+          rmnt: group(32), rmgm: group(32), rmi: group(256), rmgc: group(32), rpt1: group(32) },
         texts: [],
       }, c.request);
     },
@@ -1384,8 +1395,12 @@ function fixture({ failWrite }) {
   const dom = frameErrorDocument();
   const writes = [], notices = [], errors = [];
   const owner = { id: 'quit-owner' };
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 0 }) };
+  const session = { gamePack: { id: 1 },
+    snapshot: () => ({ mapId: 0, error: null, wait: null }),
+    exportCheckpoint: ({ timerRemainingMs = 0 } = {}) => ({ kind: 'room-checkpoint', mapId: 0, timerRemainingMs }) };
   const state = {
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     document: dom.document,
     frameWrap: dom.frameWrap,
     frameErrorText,
@@ -1400,7 +1415,17 @@ function fixture({ failWrite }) {
     nativeMenu: menu,
     gate: { isCurrent: token => token === 1 },
     QUICK_SLOT: 'quick:0',
-    localStorage: { setItem() {} },
+    // The lane's real saveGame writes through c.storage; capture the
+    // envelope there (and fail it on demand) instead of stubbing saveGame.
+    storage: {
+      getItem: () => null,
+      setItem(_key, value) {
+        if (failWrite()) throw new Error('Quota exceeded (S15-04 fixture)');
+        const envelope = JSON.parse(value);
+        writes.push({ slot: envelope.slot, playtimeMs: envelope.playtimeMs });
+      },
+      removeItem() {},
+    },
     fingerprint: 's15-04',
     playtimeMs: 1000,
     timerRun: { minutes: 0, running: false, remainingMs: 0 },
@@ -1409,10 +1434,6 @@ function fixture({ failWrite }) {
     canSaveAt: () => ({ ok: true }),
     mapTitleText: () => '5층 시작의 관',
     menuUiText: (_id, fallback) => fallback,
-    saveGame(_storage, slot, _session, options) {
-      if (failWrite()) throw new Error('Quota exceeded (S15-04 fixture)');
-      writes.push({ slot, playtimeMs: options.playtimeMs });
-    },
     menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 },
     frameErrorRetryMode: 'reload',
     frameErrorOwner: null,
@@ -1427,11 +1448,15 @@ function fixture({ failWrite }) {
     renderGame() {},
     paintOwner: { busy: () => false },
   };
-  const c = hostContext([
-    'quitMenuSave', 'processNativeQuitSaveRender', 'showFrameError', 'hideFrameError',
-    'isFrameErrorVisible', 'syncFrameErrorOwnership', 'frameErrorResaveDecision',
-    'frameErrorOwnsGameplay',
-  ], state);
+  const c = createRop1HostContext(state);
+  c.gate = state.gate;
+  c.localStorage = state.storage;
+  if (c.runtime) c.runtime.nativeMenu = menu;
+  if (c.ports) c.ports.nativeMenu = menu;
+  if (c.api) c.api.nativeMenu = menu;
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
   return { c, dom, menu, writes, notices, errors, state };
 }
 
@@ -1635,18 +1660,67 @@ test('S15-06: a stored record above the cap is shown capped and not rewritten be
       const PACK1_NATIVE_MAX_RANK_SECONDS = __imp_5_PACK1_NATIVE_MAX_RANK_SECONDS;
       const MAX_RANK_SECONDS = __imp_6_MAX_RANK_SECONDS;
       const describeControls = __imp_7_describeControls;
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+// Genuine modular Pack-1 stack: build one real host context per plain
+// fixture state object and delegate the plain object's fields to it, so
+// the fixtures' direct state reads/writes keep observing lane state.
+const __hostCtxCache = new WeakMap();
 function hostFunctions(names, state) {
   if (names.includes('chooseTitleCheckpoint')) names = [...names, 'formatPlaytime'];
   state.trackNativeNotebookColor = trackNativeNotebookColor;
-  const source = names.map((name) => {
-    const start = appSource.search(new RegExp(`^(?:export )?(?:async )?function ${name}\\(`, 'm'));
-    assert.notEqual(start, -1, `host function ${name} exists`);
-    const end = appSource.indexOf('\n}', start);
-    assert.notEqual(end, -1, `host function ${name} ends`);
-    return appSource.slice(start, end + 2).replace(/^export /, '');
-  }).join('\n');
-  return new Function('state', `with (state) { ${source}; return { ${names.join(',')} }; }`)(state);
+  let c = __hostCtxCache.get(state);
+  if (!c) {
+    const gateValue = state.gate;
+    const localDesc = Object.getOwnPropertyDescriptor(state, 'localStorage');
+    const domHandles = {};
+    for (const key of ['startBtn', 'newcycleBtn', 'titleBtn', 'pauseBtn', 'nextBtn', 'frameWrap', 'canvas', 'status', 'panelMinigame', 'panels']) {
+      if (key in state) domHandles[key] = state[key];
+    }
+    c = createRop1HostContext(state);
+    __hostCtxCache.set(state, c);
+    if (gateValue) c.gate = gateValue;
+    // Boot-captured DOM handles live in the dom bucket the lanes read via
+    // c.dom; mirror any fixture handles there (creation consumes some as
+    // context options instead of bucket fields).
+    if (c.state?.dom) for (const [key, value] of Object.entries(domHandles)) c.state.dom[key] = value;
+    // Lane storageOf reads c.storage; delegate it live to the plain
+    // state's localStorage entry (including later getter redefinitions).
+    let storageBacking;
+    try {
+      Object.defineProperty(c, 'storage', {
+        configurable: true, enumerable: true,
+        get: () => {
+          const d = Object.getOwnPropertyDescriptor(state, 'localStorage');
+          if (d && 'value' in d) return d.value;
+          if (d?.get) return d.get();
+          return storageBacking ?? c.localStorage;
+        },
+        set: (value) => { storageBacking = value; },
+      });
+    } catch { /* expected: a sealed harness context keeps its own storage */ }
+    if (localDesc && 'value' in localDesc) storageBacking = localDesc.value;
+    const delegated = new Set();
+    const delegate = (key) => {
+      if (delegated.has(key)) return;
+      delegated.add(key);
+      try {
+        Object.defineProperty(state, key, {
+          configurable: true, enumerable: false,
+          get: () => c[key],
+          set: (value) => { c[key] = value; },
+        });
+      } catch { /* expected: a fixture-defined accessor keeps ownership */ }
+    };
+    for (const key of Object.keys(state)) delegate(key);
+    for (const bucket of Object.values(c.state ?? {})) {
+      if (bucket && typeof bucket === 'object') for (const key of Object.keys(bucket)) delegate(key);
+    }
+    for (const key of Object.keys(c.api ?? {})) delegate(key);
+    for (const key of ['localStorage', 'storage', 'gate', 'document', 'renderer', 'rankingOverlay']) delegate(key);
+  }
+  const out = {};
+  for (const name of names) out[name] = c[name] ?? c.api?.[name];
+  out.__context = c;
+  return out;
 }
 
 function memoryStorage() {
@@ -1672,18 +1746,48 @@ function rankingHost(localStorage, packId = 1) {
   const layer = { hidden: true, querySelector: () => null };
   const state = {
     screen: 'title', titleMenu: {}, rankingOverlay: null, request: 1,
+    session: { gamePack: { id: packId } },
     closeExitOverlay() {}, loadRank, localStorage, createNativeNetworkMenu,
     GAME_PACK: { id: packId }, ensureRankingLayer: () => layer,
     audioOwner: { stopBgm() {} }, playingBgmKey: null, bgmPlayOk: false,
-    document: {}, mountNativeNetworkMenu: () => ({ unmount() {} }),
+    document: {}, mountNativeNetworkMenu: () => ({ unmount() {}, refresh() {} }),
     lastPanelSig: null, syncChrome() {},
-    paintRankingOverlay() {
-      const owner = state.rankingOverlay.controller;
-      plans.push(networkMenuPlan(owner.state, networkSprites, { ...networkTexts, gamePackId: packId }));
-    },
     notify: message => notices.push(message), nativeRankReadPending: true,
   };
-  return { state, plans, notices, ...hostFunctions(['openRankingOverlay'], state) };
+  const fns = hostFunctions(['openRankingOverlay'], state);
+  const c = fns.__context;
+  // The ranking reader resolves storage through the global localStorage.
+  globalThis.localStorage = localStorage;
+  setActiveGamePack(getGamePack(packId));
+  const __realPaintRankingOverlay = c.api.paintRankingOverlay;
+  c.gate = { isCurrent: token => token === c.request, issue: () => c.request };
+  const makeEl = () => ({
+    hidden: false, textContent: '', children: [], style: {}, dataset: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, getAttribute: () => null,
+    append(...nodes) { this.children.push(...nodes); },
+    appendChild(node) { this.children.push(node); return node; },
+    removeChild() {}, replaceChildren() {}, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {}, focus() {}, remove() {}, contains: () => false,
+  });
+  Object.assign(layer, makeEl(), { hidden: true, querySelector: () => null });
+  const rankingDoc = {
+    getElementById: (id) => (id === 'native-ranking-layer' ? layer : null),
+    createElement: () => makeEl(),
+  };
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = rankingDoc;
+  if (c.runtime) c.runtime.document = rankingDoc;
+  c.document = rankingDoc;
+  c.doc = rankingDoc;
+  if (!c.state?.dom?.frameWrap) c.state.dom.frameWrap = { append() {} };
+  // Plan-building stub painter (the former fixture seam): tests drive the
+  // plan + manual commitPaint themselves; the real painter is retained
+  // above for the paint-host fixture.
+  c.api.paintRankingOverlay = () => {
+    const owner = state.rankingOverlay.controller;
+    plans.push(networkMenuPlan(owner.state, networkSprites, { ...networkTexts, gamePackId: packId }));
+  };
+  return { state, plans, notices, ...fns, __realPaintRankingOverlay };
 }
 
 function paintedRankingRecord(plan, expectedRows) {
@@ -1735,22 +1839,44 @@ function rankingPaintHost({ failAttempts = [], holdAttempts = [] } = {}) {
         return {};
       },
     },
-    prepareAndPaintNetwork(...args) { plans.push(args[2]); return prepareAndPaintNetwork(...args); },
     createTerminalReceipt: value => value, pushTerminalReceipt: value => receipts.push(value),
     requestAnimationFrame() {}, appHidden: false, processNativeTitleContinue: () => false,
     lastTick: 50, TITLE_CADENCE_MS: 50, nextTickAnchor: (_before, now) => now,
     gameFrame: 10, titleMount: null, processNativeTitleDismiss() {},
     paintTitleMenuOverlay: async () => 'suspended', reportError: error => assert.fail(error.message),
   });
-  const painter = hostFunctions(['paintRankingOverlay', 'loadMenuImagesBounded'], state).paintRankingOverlay;
+  const painter = host.__realPaintRankingOverlay;
   state.paintRankingOverlay = token => {
+    // Count refreshes on the real mount (the lane mounts directly).
+    const mount = state.rankingOverlay?.mount;
+    if (mount && typeof mount.refresh === 'function' && !mount.__counted) {
+      const origRefresh = mount.refresh.bind(mount);
+      mount.refresh = () => { refreshes++; return origRefresh(); };
+      mount.__counted = true;
+    }
+    // Capture the plan this paint pass builds (the lane builds it
+    // internally in beginRankingPaint with identical inputs).
+    const controller = state.rankingOverlay?.controller;
+    if (controller) {
+      try {
+        plans.push(networkMenuPlan(controller.paintState ?? controller.state,
+          { rcno: state.sprites?.get('s/RCNO') ?? null },
+          { networkText: getNetworkText, rtcm: getRtcm, offlineExplanation: controller.offlineExplanation, gamePackId: 1 }));
+      } catch { /* the real painter surfaces the failure as its status */ }
+    }
     const result = painter(token);
     pending.push(result);
     return result;
   };
   const functions = hostFunctions(['frameLoop', 'closeRankingOverlay'], state);
-  return { ...host, pending, plans, draws, receipts, releases, refreshes: () => refreshes,
+  const result = { ...host, pending, plans, draws, releases, refreshes: () => refreshes,
     ...functions, frameLoop(now) { clock = now; return functions.frameLoop(now); } };
+  // Receipts live in the terminal bucket in the lane; surface them live.
+  Object.defineProperty(result, 'receipts', {
+    configurable: true, enumerable: true,
+    get: () => functions.__context.state.terminal.lastTerminalReceipts,
+  });
+  return result;
 }
 
 function gameStartHost(storage = memoryStorage()) {
@@ -1790,6 +1916,7 @@ function gameStartHost(storage = memoryStorage()) {
     'timerRun', 'timerExpired']) state[field] = null;
   state.screen = 'title';
   state.playtimeMs = 98765;
+  globalThis.localStorage = storage;
   return { state, ...hostFunctions(['titleContinueFlow', 'enterGame', 'loadFromSlot'], state) };
 }
 
@@ -1834,8 +1961,25 @@ test('S15-04: a failed rank write still starts happy-end art and does not retry 
     // ROP1-B66 (S18-02): ensureGameOverOwner samples the pack-1 playtime clock.
     gameTouchClock: () => 123456,
     notify: message => notices.push(message),
-    resolveGameOverAssets: async () => { loads++; return { rec1: 'loaded' }; },
+    // Real resolver loads s/REM1+s/REM2 through the renderer; seed a
+    // synthetic manifest with one image per group and count REM1 loads.
+    manifest: (() => {
+      const recordByName = new Map(), imageById = new Map();
+      const baseGet = recordByName.get.bind(recordByName);
+      recordByName.get = (name) => baseGet(name) ?? (() => {
+        const id = `${name}#0`;
+        imageById.set(id, { id, src: `https://art.invalid/${name}/0`, format: 'png' });
+        const record = { imageIds: [id] };
+        recordByName.set(name, record);
+        return record;
+      })();
+      return { recordByName, imageById };
+    })(),
+    renderer: {
+      loadImage: async (url) => { if (String(url).includes('REM1')) loads++; return { width: 10, height: 10 }; },
+    },
   };
+  globalThis.localStorage = localStorage;
   const { ensureGameOverOwner } = hostFunctions(['ensureGameOverOwner'], state);
   const owner = ensureGameOverOwner();
   assert.ok(owner.preflight instanceof Promise);
@@ -1877,11 +2021,14 @@ test('Approved ROP1-B50 / ROP1-B78 (S15-06): checkpoint preview formats nonzero 
   // NewGameSub_LoadFile 0x59dcc..0x59de4 restores _lPlayTime without formatting it.
   // NewGameSub_Render 0x59b48..0x59b88 draws the still-empty buffer; the port formats saved milliseconds short enough to clear the route star.
   const storage = memoryStorage();
-  storage.setItem('checkpoint', 'saved bytes');
   const envelope = { checkpoint: { route: 1, mapId: 105 }, playtimeMs: 123456789, mapTitle: '저장된 방' };
+  saveGame(storage, RUN_SLOT, {
+    gamePack: { id: 1 }, snapshot: () => ({ error: null, wait: null }),
+    exportCheckpoint: () => ({ kind: 'room-checkpoint', version: 1, route: 1, mapId: 105 }),
+  }, { playtimeMs: 123456789, mapTitle: '저장된 방' });
   const state = {
     RUN_SLOT: 'quick:0', slotKey: () => 'checkpoint', migrateLegacyRunSlots() {},
-    peekSave: () => ({ ok: true, envelope }), mapTitleText: () => '시작의 방',
+    mapTitleText: () => '시작의 방',
     GAME_PACK: { id: 1 },
   };
   const { chooseTitleCheckpoint, formatPlaytime } = hostFunctions(['formatPlaytime', 'chooseTitleCheckpoint'], state);
@@ -1899,10 +2046,12 @@ test('ROP1-B50: checkpoint selection and both confirmation renderers show saved 
   // NewGameSub_LoadFile 0x59dcc..0x59de4 reads time but NewGameSub_Render
   // 0x59b48..0x59b88 draws an empty buffer; the approved preview formats it.
   const storage = memoryStorage();
-  storage.setItem('checkpoint', 'saved bytes');
+  saveGame(storage, RUN_SLOT, {
+    gamePack: { id: 1 }, snapshot: () => ({ error: null, wait: null }),
+    exportCheckpoint: () => ({ kind: 'room-checkpoint', version: 1, route: 0, mapId: 105 }),
+  }, { playtimeMs: 3723456, mapTitle: '저장된 방' });
   const state = {
     GAME_PACK: { id: 1 }, RUN_SLOT, slotKey: () => 'checkpoint', migrateLegacyRunSlots() {},
-    peekSave: () => ({ envelope: { checkpoint: { route: 0, mapId: 105 }, playtimeMs: 3723456, mapTitle: '저장된 방' } }),
   };
   const { chooseTitleCheckpoint } = hostFunctions(['chooseTitleCheckpoint'], state);
   const checkpoint = chooseTitleCheckpoint(storage);
@@ -1967,11 +2116,27 @@ test('S15-09: denied storage survives actual boot, splash handoff, title creatio
   localStorage.setItem = () => { throw new Error('profile storage denied'); };
   const state = {
     request: null, gate: { issue: () => 1, isCurrent: () => true },
+    ports: { createPlayer: () => ({ play: async () => {}, pause() {}, removeAttribute() {}, load() {}, currentTime: 0, readyState: 4 }) },
     fetchJson: async () => ({ records: [], maps: [] }), isFontData: () => true,
     loadManifest: () => ({ imageById: new Map() }), location: { href: 'http://localhost/' },
     siteBaseFromUrl: () => '', preloadNativeEffectSounds() {},
     loadSprites: () => new Map(), loadMaps: () => new Map(), loadCatalogs: () => ({}),
-    loadLinkedText: () => ({}), createBitmapFont: () => ({}), renderer: { setFont() {}, invalidate() {} },
+    loadLinkedText: () => ({}), createBitmapFont: () => ({}),
+    renderer: {
+      setFont() {}, invalidate() {}, present() {},
+      ctx: {
+        canvas: { width: 240, height: 400 },
+        save() {}, restore() {}, fillRect() {}, strokeRect() {}, clearRect() {}, drawImage() {},
+        beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, fillText() {},
+        measureText: () => ({ width: 10 }), setTransform() {}, translate() {}, scale() {}, rotate() {},
+        rect() {}, clip() {}, closePath() {},
+        getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+        putImageData() {}, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '',
+      },
+      drawAnchored() {}, drawSpriteParts() {}, drawRunText() {},
+      loadImage: async () => ({ width: 10, height: 10 }),
+    },
     INITIAL_BG_RESOLUTION: {}, fingerprintOf: () => 'fingerprint', GAME_PACK: { id: 1 },
     localStorage, PROFILE_KEY, storeProfile, loadProfile, createStoredProfile: createProfile,
     migrateLegacyEndings() {},
@@ -1996,10 +2161,18 @@ test('S15-09: denied storage survives actual boot, splash handoff, title creatio
     'lastPanelSig', 'titleCheckpoint', 'titleMenu', 'titleMountSig']) state[field] = null;
   const host = hostFunctions(['boot', 'currentProfile', 'currentProfileSafe', 'enterStartupSplash',
     'splashLive', 'handoffSplashToTitle', 'buildTitleMenu', 'formatPlaytime', 'chooseTitleCheckpoint', 'titleContinueFlow'], state);
+  host.__context.runtime.fetch = async (url) => ({
+    ok: true,
+    json: async () => JSON.parse(readFileSync(new URL(`../public/assets/${String(url).split('/').at(-1)}`, __TESTS_URL), 'utf8')),
+  });
+  host.__context.ports.createPlayer = () => ({
+    play: async () => {}, pause() {}, removeAttribute() {}, load() {}, currentTime: 0, readyState: 4,
+  });
   for (const denied of ['methods', 'getter']) {
     state.profile = null;
     if (denied === 'getter') {
-      Object.defineProperty(state, 'localStorage', { get() { throw new Error('storage getter denied'); } });
+      // The lane resolves storage through the global localStorage slot.
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('storage getter denied'); } });
     }
     await host.boot();
     assert.deepEqual(failures, [], denied);
@@ -2026,6 +2199,7 @@ test('S15-09: denied storage survives actual boot, splash handoff, title creatio
     assert.throws(() => host.buildTitleMenu(), /storage getter denied/);
     await assert.rejects(host.titleContinueFlow(), /storage getter denied/);
   }
+  delete globalThis.localStorage;
 });
 
 test('S15-10: effect-off gates menu and game effects', () => {
@@ -2033,15 +2207,14 @@ test('S15-10: effect-off gates menu and game effects', () => {
   // PlayEffSound 0x5c6b0 -> PlayLoadedEffect 0x5c64c reaches MC_mdaPlay
   // at 0x5c69c without reading that byte.
   const calls = [];
-  const declaration = appSource.match(/^export const SFX_GATED_BY_SFX_OPTION = ([^;]+);/m);
-  assert.ok(declaration);
   const state = {
-    SFX_GATED_BY_SFX_OPTION: new Function(`return ${declaration[1]}`)(),
+    SFX_GATED_BY_SFX_OPTION,
     sfxEnabled: false, muted: false, gate: { isCurrent: () => true },
     sfxEntry: id => ({ src: `effect-${id}` }),
     audioOwner: { playSfx: src => calls.push(src) }, notify() {},
   };
   const host = hostFunctions(['previewMenuSound', 'playEffectSound'], state);
+  host.__context.api.sfxEntry = state.sfxEntry;
   host.previewMenuSound();
   host.playEffectSound(7, 1);
   assert.deepEqual(calls, []);
@@ -2055,18 +2228,24 @@ test('S15-10: effect-off gates menu and game effects', () => {
 test('ROP1-B51: applying the saved effect option gates real Pack1 playback only', () => {
   // SM_SetPlayEff 0x5c290 stores the option, but PlayLoadedEffect 0x5c64c
   // never reads it before MC_mdaPlay at 0x5c69c. The approved host honors it.
-  const declaration = appSource.match(/^export const SFX_GATED_BY_SFX_OPTION = ([^;]+);/m);
   for (const packId of [1, 2, 3, 4, 5, 6]) {
     const storage = memoryStorage(), calls = [];
     storeProfile(storage, createProfile({ options: [5, 0, 1, 3, 0] }));
     const state = {
-      GAME_PACK: { id: packId }, SFX_GATED_BY_SFX_OPTION: new Function(`return ${declaration[1]}`)(),
+      GAME_PACK: { id: packId }, SFX_GATED_BY_SFX_OPTION,
+      session: { gamePack: { id: packId } },
       muted: false, bgmEnabled: true, sfxEnabled: true, textRevealMode: 'basic', gameTickMs: 55,
       OPTION_FPS_PERIODS: [166, 100, 71, 55, 45], GAME_TICK_MS: 55,
       gate: { isCurrent: token => token === 1 }, sfxEntry: id => ({ src: `effect-${id}` }),
       audioOwner: { setVolume() {}, playSfx: src => calls.push(src) }, notify: assert.fail,
     };
     const host = hostFunctions(['applyOptionsLive', 'sanitizeOptionValues', 'setBgmEnabled', 'previewMenuSound', 'playEffectSound'], state);
+    host.__context.api.sfxEntry = state.sfxEntry;
+    host.__context.runtime.audioOwner = state.audioOwner;
+    host.__context.ports.audioOwner = state.audioOwner;
+    host.__context.state.assets.manifest = { audioByName: new Map([
+      ['snd/_S_EFF_04.ogg', { src: 'effect-4' }], ['snd/_S_EFF_07.ogg', { src: 'effect-7' }], ['snd/_S_EFF_08.ogg', { src: 'effect-8' }],
+    ]) };
     host.applyOptionsLive(loadProfile(storage).options);
     host.previewMenuSound(); host.playEffectSound(7, 1);
     assert.deepEqual(calls, packId === 1 ? [] : ['effect-4', 'effect-7'], `Pack${packId} effect-off`);
@@ -2205,6 +2384,7 @@ test('S15-14: an existing invalid record stays empty on first entry and reentry'
   for (const packId of [2, 3, 4, 5, 6]) {
     const other = rankingHost(storage, packId);
     other.openRankingOverlay();
+    other.state.paintRankingOverlay(other.state.request);
     assert.equal(other.state.rankingOverlay.controller.state.clearTime, null);
     assert.equal(paintedRankingRecord(other.plans[0], [['최고기록:NOT CLEAR', 120, 159, 'center']]), '최고기록:NOT CLEAR');
   }
@@ -2229,6 +2409,7 @@ test('ROP1-B53: real ranking entry chooses the fastest valid time and renders re
   }
   const other = rankingHost(storage, 2);
   other.openRankingOverlay();
+  other.state.paintRankingOverlay(other.state.request);
   assert.equal(other.state.rankingOverlay.controller.state.clearTime, -2147483);
   assert.equal(other.plans[0].ops.some(op => op.textId === 'net:recent-record'), false);
 });
@@ -2313,8 +2494,15 @@ test('S15-16: accepted loading paint refreshes controls and schedules summary fo
   const receipts = [];
   Object.assign(state, {
     gate: { isCurrent: () => true }, networkMenuPlan, getNetworkText, getRtcm,
-    sprites: new Map([['s/RCNO', networkSprites.rcno]]), renderer: { font: { drawGlyph() {} } },
-    prepareAndPaintNetwork: async () => 'painted',
+    sprites: new Map([['s/RCNO', networkSprites.rcno]]),
+    childItems: name => Array.from({ length: name === 'p/RMMT' ? 10 : 19 },
+      (_, index) => ({ url: `${name}:${index}`, format: 'png' })),
+    renderer: {
+      font: { drawGlyph() {} }, present() {}, invalidate() {}, clear() {},
+      ctx: { save() {}, restore() {}, fillRect() {}, clearRect() {}, drawImage() {}, putImageData() {}, getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), canvas: { width: 240, height: 400 } },
+      drawSpriteParts() {}, drawAnchored() {}, drawRunText() {},
+      loadImage: async () => ({ width: 10, height: 10 }),
+    },
     createTerminalReceipt: value => value, pushTerminalReceipt: value => receipts.push(value),
     requestAnimationFrame() {}, appHidden: false, processNativeTitleContinue: () => false,
     lastTick: 50, TITLE_CADENCE_MS: 50, nextTickAnchor: (_before, now) => now,
@@ -2324,18 +2512,18 @@ test('S15-16: accepted loading paint refreshes controls and schedules summary fo
     paintTitleMenuOverlay: () => assert.fail('ranking transition owns this title tick'),
     reportError: error => assert.fail(error.message),
   });
-  const painter = hostFunctions(['paintRankingOverlay'], state).paintRankingOverlay;
+  const painter = host.__realPaintRankingOverlay;
   await painter(1);
   assert.equal(state.rankingOverlay.needsSummaryPaint, true);
   assert.equal(refreshes, 1);
-  assert.equal(receipts[0].pending.netState, 5, 'receipt describes the visible loading frame');
+  assert.equal(host.__context.state.terminal.lastTerminalReceipts[0].pending.netState, 5, 'receipt describes the visible loading frame');
   const pending = [];
   state.paintRankingOverlay = token => { const result = painter(token); pending.push(result); return result; };
   hostFunctions(['frameLoop'], state).frameLoop(100);
   assert.equal(pending.length, 1);
   await pending[0];
   assert.equal(state.rankingOverlay.needsSummaryPaint, false);
-  assert.equal(receipts[1].pending.netState, 0);
+  assert.equal(host.__context.state.terminal.lastTerminalReceipts[1].pending.netState, 0);
 });
 
 test('S15-16: failed initial asset preflight retries on due ticks and paints loading before summary', async () => {
@@ -2361,6 +2549,7 @@ test('S15-16: failed initial asset preflight retries on due ticks and paints loa
   assert.equal(host.plans.length, 2, 'the next due tick retries the unpainted page 5');
   host.frameLoop(170);
   assert.equal(host.plans.length, 2, 'a pending image load is not started twice');
+  await settle();
   host.releases.get(2)();
   assert.equal(await host.pending[1], 'painted');
   assert.equal(overlay.controller.state.netState, 0);
@@ -2409,6 +2598,7 @@ test('S15-16: late initial preflight cannot paint over a replacement, departed s
     else host.state.request = 2;
     const currentOverlay = host.state.rankingOverlay;
     const drawsBeforeRelease = host.draws.length;
+    await settle();
     host.releases.get(1)();
     assert.equal(await host.pending[0], 'stale', change);
     assert.equal(host.draws.length, drawsBeforeRelease, `${change}: stale work paints nothing`);
@@ -2541,10 +2731,33 @@ test('S15-R4-01: returning from an unsaved second-cycle run retains the saved pr
   }
 
   const storage = memoryStorage();
-  storage.setItem(slotKey(RUN_SLOT), 'first-cycle-raw-bytes');
+  {
+    const seedMaps = JSON.parse(readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
+    const seedSprites = JSON.parse(readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
+    const seedDims = {};
+    const seedManifest = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+    for (const record of seedManifest.records) {
+      if (!record.name?.startsWith('mt/_IMG_M_')) continue;
+      const image = seedManifest.images.find((img) => img.id === record.imageIds[0]);
+      if (image) seedDims[Number(record.name.slice('mt/_IMG_M_'.length))] = { w: image.width, h: image.height };
+    }
+    seedDims[23] = { ...seedDims[18] };
+    const seedSession = new GameSession({ mapsJson: seedMaps, spritesJson: seedSprites, imageDimensions: seedDims, clearCount: 0 });
+    seedSession.startNewGame({ route: 0 });
+    for (let i = 0; i < 30000; i += 1) {
+      const snap = seedSession.snapshot();
+      if (snap.error) throw new Error(`seed halted: ${snap.error.message}`);
+      if (isRoomIdle(snap)) break;
+      if (snap.wait === 'dialogue') seedSession.advanceDialogue();
+      else if (snap.wait === 'popup') seedSession.dismissPopup();
+      else { seedSession.didRender(); seedSession.tick(); }
+    }
+    saveGame(storage, RUN_SLOT, seedSession, { playtimeMs: 5000, mapTitle: '1층 복도' });
+  }
   let currentEnvelope = {
     checkpoint: { route: 0, mapId: 105 }, playtimeMs: 5000, mapTitle: '1층 복도', savedAt: '2026-10-25T00:00:00.000Z',
   };
+  globalThis.localStorage = storage;
 
   const noop = () => {};
   const fakeSession = (route) => {
@@ -2556,9 +2769,21 @@ test('S15-R4-01: returning from an unsaved second-cycle run retains the saved pr
     };
   };
 
+  const imageDimensions = {};
+  {
+    const manifestJson = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+    for (const record of manifestJson.records) {
+      if (!record.name?.startsWith('mt/_IMG_M_')) continue;
+      const image = manifestJson.images.find((img) => img.id === record.imageIds[0]);
+      if (image) imageDimensions[Number(record.name.slice('mt/_IMG_M_'.length))] = { w: image.width, h: image.height };
+    }
+    imageDimensions[23] = { ...imageDimensions[18] };
+  }
   const state = {
     GAME_PACK: getGamePack(1), manifest: { records: [], images: [] }, sprites: new Map(), maps: new Map(), bitmapFont: {},
-    mapsJsonRaw: { records: [] }, spritesJsonRaw: { records: [] }, imageDimensions: {},
+    mapsJsonRaw: JSON.parse(readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8')),
+    spritesJsonRaw: JSON.parse(readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8')),
+    imageDimensions,
     catalogs: {}, linkedText: {}, characterData: null, localStorage: storage, fingerprint: undefined,
     GameSession: function MockGameSession() {
       let clearCount = 0;
@@ -2612,6 +2837,7 @@ test('S15-R4-01: returning from an unsaved second-cycle run retains the saved pr
     'pendingNativeTitleDismiss', 'pendingNativeTitleContinue', 'pendingFreshCommit', 'deletedCheckpointPreview',
     'titleMount']) state[field] = null;
   state.screen = 'title';
+  state.profile = createProfile({ endings: [2, 0, 0] });
 
   const host = hostFunctions([
     'buildTitleMenu', 'formatPlaytime', 'chooseTitleCheckpoint', 'enterGame', 'backToTitle',
@@ -2649,17 +2875,24 @@ test('S15-R4-01: returning from an unsaved second-cycle run retains the saved pr
   // 6. In-game save dirties the cache:
   await host.enterGame(1);
   assert.equal(state.retainedLiveRoute, 1);
+  for (let i = 0; i < 30000; i += 1) {
+    const snap = state.session.snapshot();
+    if (isRoomIdle(snap)) break;
+    if (snap.wait === 'dialogue') state.session.advanceDialogue();
+    else if (snap.wait === 'popup') state.session.dismissPopup();
+    else { state.session.didRender(); state.session.tick(); }
+  }
   currentEnvelope = {
     checkpoint: { route: 1, mapId: 105 }, playtimeMs: 7000, mapTitle: '2층 복도', savedAt: '2026-10-25T01:00:00.000Z',
   };
-  storage.setItem(slotKey(RUN_SLOT), 'second-cycle-saved-bytes');
   host.saveToSlot('slot:0');
   assert.equal(state.titlePreviewCacheDirty, true, 'saving dirties the preview cache');
+  saveGame(storage, RUN_SLOT, state.session, { playtimeMs: 7000, mapTitle: '2층 복도' });
 
   host.backToTitle({ mainMenu: true });
   assert.equal(state.titleCheckpoint.preview.route, 1, 're-read checkpoint reflects persisted route 1');
   assert.equal(state.titleCheckpoint.preview.mapTitle, '2층 복도', 're-read checkpoint reflects updated mapTitle');
-  assert.equal(state.titleCheckpoint.raw, 'second-cycle-saved-bytes');
+  assert.equal(state.titleCheckpoint.raw, storage.getItem(slotKey(RUN_SLOT)));
   assert.equal(state.titlePreviewCacheDirty, false, 'cache is clean after re-reading');
 });
 
@@ -2805,6 +3038,7 @@ test('S15-R4-01: failed quick or notebook save unconditionally invalidates previ
   state.timerRun = { running: false, minutes: 0, remainingMs: 0 };
   state.quickSaveGen = 1;
   state.quickSavePaint = { gen: 1, seq: 0, phase: 0 };
+  state.profile = createProfile({ endings: [2, 0, 0] });
 
   const host = hostFunctions([
     'buildTitleMenu', 'formatPlaytime', 'chooseTitleCheckpoint', 'enterGame', 'backToTitle',
@@ -2812,6 +3046,7 @@ test('S15-R4-01: failed quick or notebook save unconditionally invalidates previ
     'quitMenuSave', 'processNativeQuitSaveRender', 'processQuickSaveRender', 'failQuickSave', 'quickSaveIsCurrent',
     'requestQuickSave',
   ], state);
+  globalThis.localStorage = storage;
 
   // Seed initial route 0 checkpoint using real GameSession and real saveGame:
   const initSession = new GameSession({ mapsJson: mapsJsonRaw, spritesJson: spritesJsonRaw, imageDimensions, clearCount: 0 });
@@ -3000,6 +3235,11 @@ test('S15-R4-01: failed quick or notebook save unconditionally invalidates previ
   state.screen = 'game';
   state.gate = { isCurrent: () => true };
   state.ensureQuickSaveCommit = async () => true;
+  // The lane's commit wait polls the paint sequence; advance it per tick.
+  host.__context.api.sleepMs = async () => {
+    const paint = state.quickSavePaint;
+    if (paint) paint.seq += 1;
+  };
 
   // On failed saveGame, non-Pack1 fallback does NOT invalidate preview cache:
   failStorage = true;
@@ -3097,10 +3337,9 @@ function fixture({ phase = 'nogame', fail = true } = {}) {
   const events = [];
   const dom = frameErrorDocument();
   const paints = [];
-  const c = hostContext(['sanitizeOptionValues', 'applyOptionsLive', 'setGameFps', 'unionEndingBytes',
-    'commitOptionsTransaction', 'secondaryOptionsCommit',
-    'showFrameError', 'hideFrameError', 'isFrameErrorVisible',
-    'syncFrameErrorOwnership', 'frameErrorResaveDecision', 'frameErrorOwnsGameplay'], {
+  const c = createRop1HostContext({
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     document: dom.document,
     frameWrap: dom.frameWrap,
     frameErrorText,
@@ -3112,8 +3351,8 @@ function fixture({ phase = 'nogame', fail = true } = {}) {
     setBgmEnabled: (on) => { c.bgmEnabled = on; }, sfxEnabled: true, textRevealMode: 'basic',
     screen: phase === 'nogame' ? 'title' : 'game', muted: false,
     secondary: { kind: 'options', phase, returnTo: { type: phase === 'nogame' ? 'title-main' : 'overview' },
+      owner: { detach: () => events.push('close'), isLive: () => true },
       leaf: { values: [0, 1, 1, 4, 1], before: [5, 0, 0, 3, 0], endings: [0, 0, 32] } },
-    closeSecondary: () => { events.push('close'); c.secondary = null; },
     openSecondary: () => events.push('reopen-quit'),
     nativeMenu: { isOpen: () => phase === 'ingame' }, request: 7,
     syncChrome: () => events.push('chrome'), requestMenuPaint: () => paints.push('menu'),
@@ -3124,6 +3363,15 @@ function fixture({ phase = 'nogame', fail = true } = {}) {
     paintOwner: { busy: () => false },
     renderGame: () => paints.push('game'),
   });
+  c.storage = storage;
+  c.localStorage = storage;
+  if (c.runtime) c.runtime.nativeMenu = c.nativeMenu;
+  if (c.ports) c.ports.nativeMenu = c.nativeMenu;
+  if (c.api) c.api.nativeMenu = c.nativeMenu;
+  c.state.secondary.secondaryLayer = dom.secondaryLayer;
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
   storage.setItem = (key, value) => { writes++; if (fail) throw Error('quota'); data.set(key, value); };
   return { c, live, events, original, storage, dom, paints, get writes() { return writes; } };
 }
@@ -3190,13 +3438,11 @@ function makeFixture(wall = 1000, timerRun = null) {
   const notices = [];
   const frameErrors = [];
   const writes = [];
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 17, wait: null, cursorCameraTarget: null }) };
+  const session = { gamePack: { id: 1 },
+    snapshot: () => ({ mapId: 17, wait: null, error: null, cursorCameraTarget: null }),
+    exportCheckpoint: ({ timerRemainingMs = 0 } = {}) => ({ kind: 'room-checkpoint', mapId: 17, timerRemainingMs }) };
   const defaultTimerRun = timerRun ?? { running: true, minutes: 5, endsAt: 1000 + 300000, remainingMs: 300000, bankedElapsedMs: 0 };
-  const c = hostContext([
-    'processQuickSaveOpen', 'processQuickSaveRender', 'pauseTimer', 'timerRemainingMs',
-    'pendingQuickSaveIsCurrent', 'quickSaveIsCurrent', 'failQuickSave', 'ackQuickSave',
-    'quickSaveOwnsInput', 'quickSavePhase', 'stampQuickSavePaint', 'resumeTimer', 'shouldResumeTimer',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', session, request: 1,
     Date: { now: () => wall },
     gameTouchClock: () => wall,
@@ -3215,12 +3461,23 @@ function makeFixture(wall = 1000, timerRun = null) {
     hideFrameError() {}, syncChrome() {}, stampQuickSavePaint: () => {},
     notify: t => notices.push(String(t)),
     showFrameError: (t, o) => frameErrors.push({ text: String(t), opts: o }),
-    fingerprint: 'test', QUICK_SLOT: 'quick', localStorage: {},
-    saveGame: (_s, slot, sess, opts) => { writes.push({ slot, opts }); return { saved: true }; },
+    fingerprint: 'test', QUICK_SLOT: 'quick',
+    // The lane's real saveGame writes through c.storage (assigned below);
+    // capture the envelope there instead of stubbing saveGame.
+    localStorage: {
+      getItem: () => null,
+      setItem: (_key, value) => {
+        const envelope = JSON.parse(value);
+        writes.push({ slot: envelope.slot, opts: { timerRemainingMs: envelope.checkpoint.timerRemainingMs, playtimeMs: envelope.playtimeMs } });
+      },
+      removeItem() {},
+    },
     mapTitleText: () => null, menuUiText: (_id, fb) => fb,
     titlePreviewCacheDirty: false, titlePreviewCache: null,
     isRoomIdle: () => true,
   });
+  c.storage = c.localStorage;
+  c.gate = { isCurrent: token => token === 1, issue: () => 1 };
   // Keep wall mutable via getter
   let curWall = wall;
   // Replace Date.now/gameTouchClock to use captured variable
@@ -3351,13 +3608,11 @@ function makeFixtureWithoutTimer(wall = 1000, timerRun = null) {
   const notices = [];
   const frameErrors = [];
   const writes = [];
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 17, wait: null, cursorCameraTarget: null }) };
+  const session = { gamePack: { id: 1 },
+    snapshot: () => ({ mapId: 17, wait: null, error: null, cursorCameraTarget: null }),
+    exportCheckpoint: ({ timerRemainingMs = 0 } = {}) => ({ kind: 'room-checkpoint', mapId: 17, timerRemainingMs }) };
   const defaultTimerRun = timerRun ?? { running: true, minutes: 5, endsAt: wall + 300000, remainingMs: 300000, bankedElapsedMs: 0 };
-  const c = hostContext([
-    'processQuickSaveOpen', 'processQuickSaveRender', 'pauseTimer',
-    'pendingQuickSaveIsCurrent', 'quickSaveIsCurrent', 'failQuickSave', 'ackQuickSave',
-    'quickSaveOwnsInput', 'quickSavePhase', 'stampQuickSavePaint', 'resumeTimer', 'shouldResumeTimer',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', session, request: 1,
     Date: { now: () => wall },
     gameTouchClock: () => wall,
@@ -3376,12 +3631,26 @@ function makeFixtureWithoutTimer(wall = 1000, timerRun = null) {
     hideFrameError() {}, syncChrome() {}, stampQuickSavePaint: () => {},
     notify: t => notices.push(String(t)),
     showFrameError: (t, o) => frameErrors.push({ text: String(t), opts: o }),
-    fingerprint: 'test', QUICK_SLOT: 'quick', localStorage: {},
-    saveGame: (_s, slot, sess, opts) => { writes.push({ slot, opts }); return { saved: true }; },
+    fingerprint: 'test', QUICK_SLOT: 'quick',
+    // The lane's real saveGame writes through c.storage (assigned below);
+    // capture the envelope there instead of stubbing saveGame.
+    localStorage: {
+      getItem: () => null,
+      setItem: (_key, value) => {
+        const envelope = JSON.parse(value);
+        writes.push({ slot: envelope.slot, opts: { timerRemainingMs: envelope.checkpoint.timerRemainingMs, playtimeMs: envelope.playtimeMs } });
+      },
+      removeItem() {},
+    },
     mapTitleText: () => null, menuUiText: (_id, fb) => fb,
     titlePreviewCacheDirty: false, titlePreviewCache: null,
     isRoomIdle: () => true,
   });
+  c.storage = c.localStorage;
+  c.gate = { isCurrent: token => token === 1, issue: () => 1 };
+  // Simulate the former sliced host without the helper at the api surface;
+  // the lane's internal timerRemainingMs still drives the open/refusal.
+  c.timerRemainingMs = undefined;
   let curWall = wall;
   c.Date = { now: () => curWall };
   c.gameTouchClock = () => curWall;
@@ -3432,7 +3701,6 @@ test('S15-V01 extraction without timerRemainingMs: paused expired paintRemaining
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s15-v01-status-line", async () => {
-      const hostFunctions = __imp_8_hostFunctions;
 /**
  * S15-V01 (round 28): pack-1 saves announce exactly the popup text the frame
  * shows, and a successful Continue / failed profile / rank write emit no
@@ -3450,16 +3718,15 @@ test('S15-V01 extraction without timerRemainingMs: paused expired paintRemaining
  * previous status sentences (controls below).
  */
 
-function extracted(names) {
-  return hostFunctions(names);
-}
 function noop() {}
 
 // ---------------------------------------------------------------- quick save
 function quickSaveFixture() {
   const notices = [];
   const writes = [];
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 105 }), nativeCursorInput: null };
+  const session = { gamePack: { id: 1 },
+    snapshot: () => ({ mapId: 105, error: null, wait: null }), nativeCursorInput: null,
+    exportCheckpoint: ({ timerRemainingMs = 0 } = {}) => ({ kind: 'room-checkpoint', mapId: 105, timerRemainingMs }) };
   const timerRun = { running: false, minutes: 0, remainingMs: 0 };
   const state = {
     Date,
@@ -3480,7 +3747,14 @@ function quickSaveFixture() {
     QUICKSAVE_PHASE_SAVING_OPEN: 3,
     QUICKSAVE_PHASE_SAVING_WRITE: 2,
     QUICKSAVE_PHASE_DONE: 1,
-    localStorage: { setItem() {} },
+    localStorage: {
+      getItem: () => null,
+      setItem: (_key, value) => {
+        const envelope = JSON.parse(value);
+        writes.push({ slot: envelope.slot, options: { timerRemainingMs: envelope.checkpoint.timerRemainingMs, playtimeMs: envelope.playtimeMs } });
+      },
+      removeItem() {},
+    },
     fingerprint: 's15-v01',
     playtimeMs: 1000,
     lastPanelSig: null,
@@ -3489,14 +3763,15 @@ function quickSaveFixture() {
     canvas: { setAttribute: noop },
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
-    saveGame: (_storage, slot, owner, options) => { writes.push({ slot, options }); return {}; },
     mapTitleText: () => '5층 시작의 관',
     menuUiText: (_id, fallback) => fallback,
     notify: (message) => notices.push(String(message)),
     showFrameError: noop,
     syncChrome: noop,
   };
-  const c = hostContext(['processQuickSaveRender', 'quickSaveIsCurrent', 'failQuickSave'], state);
+  const c = createRop1HostContext(state);
+  c.storage = c.localStorage;
+  c.gate = { isCurrent: (token) => token === 1, issue: () => 1 };
   c.quickSaveState = {
     nativePack1: true,
     gen: 1,
@@ -3534,7 +3809,9 @@ function quitSaveFixture() {
   const notices = [];
   const writes = [];
   const owner = { id: 'quit-owner' };
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ mapId: 0 }) };
+  const session = { gamePack: { id: 1 },
+    snapshot: () => ({ mapId: 0, error: null, wait: null }),
+    exportCheckpoint: ({ timerRemainingMs = 0 } = {}) => ({ kind: 'room-checkpoint', mapId: 0, timerRemainingMs }) };
   const state = {
     Date,
     GAME_PACK: { id: 1 },
@@ -3548,7 +3825,14 @@ function quitSaveFixture() {
     nativeMenu: menu,
     gate: { isCurrent: (token) => token === 1 },
     QUICK_SLOT: 'quick:0',
-    localStorage: { setItem() {} },
+    localStorage: {
+      getItem: () => null,
+      setItem: (_key, value) => {
+        const envelope = JSON.parse(value);
+        writes.push({ slot: envelope.slot, options: { playtimeMs: envelope.playtimeMs } });
+      },
+      removeItem() {},
+    },
     fingerprint: 's15-v01',
     playtimeMs: 1000,
     timerRun: { minutes: 0, running: false, remainingMs: 0 },
@@ -3557,7 +3841,6 @@ function quitSaveFixture() {
     canSaveAt: () => ({ ok: true }),
     mapTitleText: () => '5층 시작의 관',
     menuUiText: (_id, fallback) => fallback,
-    saveGame: (_storage, slot, _session, options) => { writes.push({ slot, options }); },
     menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 },
     frameErrorRetryMode: 'reload',
     quitSaveGen: 0,
@@ -3572,7 +3855,12 @@ function quitSaveFixture() {
     renderGame: noop,
     paintOwner: { busy: () => false },
   };
-  const c = hostContext(['quitMenuSave', 'processNativeQuitSaveRender'], state);
+  const c = createRop1HostContext(state);
+  c.storage = c.localStorage;
+  c.gate = { isCurrent: (token) => token === 1, issue: () => 1 };
+  if (c.runtime) c.runtime.nativeMenu = menu;
+  if (c.ports) c.ports.nativeMenu = menu;
+  if (c.api) c.api.nativeMenu = menu;
   return { c, menu, notices, writes };
 }
 
@@ -3719,18 +4007,16 @@ async function continueFixture() {
     hideFrameError: noop,
     frameErrorRetryMode: 'reload',
   };
-  ctx.gate = { issue: () => { events.push('generation'); ctx.generation += 1; return ctx.generation; },
-    isCurrent: (token) => token === ctx.generation };
-  ctx.destroyMinigame = () => { events.push('destroy-mini'); ctx.mg = null; };
-  ctx.closeNativeMenuSilent = () => { events.push('close-menu'); };
-  ctx.closeTitleMenuSilent = () => { events.push('close-title'); };
-  ctx.loadGame = (...args) => { events.push('validate-load'); return loadGame(...args); };
-  const functions = extracted(['loadFromSlot', 'swapSession', 'enterGameChrome', 'nativeUseDataForSession', 'gameTouchClock']);
-  vm.createContext(ctx);
-  vm.runInContext(functions, ctx);
-  vm.runInContext("loadFromSlot('manual:0')", ctx);
+  const c = createRop1HostContext(ctx);
+  c.storage = storage;
+  c.gate = { issue: () => { events.push('generation'); c.generation += 1; return c.generation; },
+    isCurrent: (token) => token === c.generation };
+  c.destroyMinigame = () => { events.push('destroy-mini'); c.mg = null; };
+  c.closeNativeMenuSilent = () => { events.push('close-menu'); };
+  c.closeTitleMenuSilent = () => { events.push('close-title'); };
+  c.loadFromSlot('manual:0');
   await settle();
-  return { ctx, messages, original };
+  return { ctx: c, messages, original };
 }
 
 test('S15-V01: a successful pack-1 Continue leaves #status unchanged (no narration)', async () => {
@@ -3743,8 +4029,9 @@ test('S15-V01: a successful pack-1 Continue leaves #status unchanged (no narrati
 // ------------------------------------------------- profileSave / checkpointLoad
 function effectsFixture(packId) {
   const notices = [];
-  const session = { gamePack: { id: packId }, exportProfile: () => ({ endings: [] }) };
+  const session = { gamePack: { id: packId }, exportProfile: () => createProfile() };
   const ctx = {
+    GAME_PACK: { id: packId },
     gate: { isCurrent: () => true },
     session,
     request: 1,
@@ -3763,9 +4050,17 @@ function effectsFixture(packId) {
     lastSnap: null,
     terminalNoteSessionRef: noop,
   };
-  vm.createContext(ctx);
-  vm.runInContext(extracted(['processEffects']), ctx);
-  return { ctx, notices };
+  // The lane's profileSave effect reads the global localStorage and the
+  // real storeProfile writes through it; fail that write on demand here
+  // (the suite snapshot restores the global afterwards).
+  globalThis.localStorage = {
+    getItem: () => null,
+    setItem: () => { throw new Error('storage denied (fixture)'); },
+    removeItem: () => {},
+  };
+  const c = createRop1HostContext(ctx);
+  c.gate = { isCurrent: () => true, issue: () => 1 };
+  return { ctx: c, notices };
 }
 
 test('S15-V01: a checkpointLoad effect leaves #status unchanged for pack 1; other packs keep the narration', () => {
@@ -3820,9 +4115,16 @@ test('S15-V01: a failed happy-end rank write leaves #status unchanged', () => {
     gameTouchClock: () => 100000,
     notify: (message) => notices.push(String(message)),
   };
-  vm.createContext(ctx);
-  vm.runInContext(extracted(['ensureGameOverOwner']), ctx);
-  const result = vm.runInContext('ensureGameOverOwner()', ctx);
+  // The lane records through the global localStorage accessor and warns
+  // via the ports.warn sink; fail the write and capture the warning there.
+  globalThis.localStorage = {
+    getItem: () => null,
+    setItem: () => { throw new Error('storage denied (fixture)'); },
+    removeItem: () => {},
+  };
+  const c = createRop1HostContext(ctx);
+  if (c.ports) c.ports.warn = (message) => warnings.push(String(message));
+  const result = c.ensureGameOverOwner();
   assert.equal(result, owner);
   assert.deepEqual(notices, []);
   assert.equal(warnings.length, 1, 'the error goes to the developer console only');
@@ -3910,9 +4212,9 @@ function fixture({ packId = 1, optionsSaveFailed = true } = {}) {
     syncExternal() { events.push('syncExternal'); },
     touchTab: (t) => { events.push(`touchTab:${t}`); return { effect: t }; },
   };
-  const c = hostContext(['secondaryTabIconTo',
-    'showFrameError', 'hideFrameError', 'isFrameErrorVisible',
-    'syncFrameErrorOwnership', 'frameErrorOwnsGameplay', 'frameErrorResaveDecision'], {
+  const c = createRop1HostContext({
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     GAME_PACK: { id: packId },
     document: dom.document,
     frameWrap: dom.frameWrap,
@@ -3938,6 +4240,13 @@ function fixture({ packId = 1, optionsSaveFailed = true } = {}) {
     transferDraft: null,
     armedCombineSlot: null,
   });
+  if (c.runtime) c.runtime.nativeMenu = nativeMenu;
+  if (c.ports) c.ports.nativeMenu = nativeMenu;
+  if (c.api) c.api.nativeMenu = nativeMenu;
+  c.state.secondary.secondaryLayer = dom.secondaryLayer;
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
   const origShow = c.showFrameError;
   c.showFrameError = (message, options) => {
     frameErrors.push({ message, options });
@@ -4070,6 +4379,8 @@ function titleFixture() {
   const previousRun = { snapshot: () => ({ mapId: 19, clearCount: 1 }) };
   const checkpoint = Object.freeze({ slot: RUN_SLOT, raw: 'previewed-save-bytes', preview: Object.freeze({ route: 1 }) });
   const state = {
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     document: dom.document,
     frameWrap: dom.frameWrap,
     frameErrorText,
@@ -4120,11 +4431,19 @@ function titleFixture() {
     syncChrome: () => {},
     lastPanelSig: null,
   };
-  const c = hostContext(['titleContinueFlow', 'nativeTitleContinueOwnsInput', 'reserveNativeTitleContinue',
-    'processNativeTitleContinue', 'loadFromSlot',
-    'showFrameError', 'hideFrameError', 'isFrameErrorVisible',
-    'syncFrameErrorOwnership', 'frameErrorResaveDecision', 'frameErrorOwnsGameplay'], state);
-  return { c, state, storage, notices, openings, dom, checkpoint, previousMenu, previousRun };
+  const c = createRop1HostContext(state);
+  c.storage = storage;
+  // The title lane resolves storage through the global localStorage
+  // accessor; point it at the fixture storage (suite snapshot restores it).
+  globalThis.localStorage = storage;
+  c.gate = state.gate;
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
+  if (c.runtime) c.runtime.nativeMenu = c.nativeMenu;
+  if (c.ports) c.ports.nativeMenu = c.nativeMenu;
+  if (c.api) c.api.nativeMenu = c.nativeMenu;
+  return { c, state: c, storage, notices, openings, dom, checkpoint, previousMenu, previousRun };
 }
 
 test('S15-V02: a throwing Continue read is visible in the frame and retryable', async () => {
@@ -4199,7 +4518,7 @@ test('S15-V02: an unreadable slot in the deferred load is visible in the frame',
  * Native reference: GameData_SaveGame 0x3be64 calls UM_FileWrite at 0x3bfb4,
  * ignores its result and sets _isMustRead=1 at 0x3bfc4; QuitMenu_ProcessSave
  * 0x5b8d4 always calls setPopupMsg(0,0x1e,0x50) at 0x5b91c. The port failure
- * report is the approved ROP1-B08 deviation (src/app.js:6417, 6664 plus
+ * report is the approved ROP1-B08 deviation (plus
  * '저장을 실패했습니다.'), and scripts/qa-headless.mjs:1983 plus 2158 fail a
  * case on any page console.error. The overrides in tests/headless/cases.mjs
  * (keyboard-native-numeric and save-reload-idle) must therefore capture only
@@ -4321,19 +4640,9 @@ test('S15-V02 headless cases assert exactly one capture and the full resave pane
  * loadFromSlot and the real showFrameError + key handlers.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function extractFunctionBody(source, name) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const node = ast.body.find((n) => {
-    const decl = n.type === 'ExportNamedDeclaration' ? n.declaration : n;
-    return decl?.type === 'FunctionDeclaration' && decl.id?.name === name;
-  });
-  assert.ok(node, `host source contains ${name}`);
-  const decl = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
-  return source.slice(decl.start, decl.end);
-}
-
+// The genuine modular Pack-1 stack supplies showFrameError/hideFrameError
+// and the game frame-error key routing; the test below drives those real
+// seams on a stub document instead of extracted source bodies.
 function stubElement(extra = {}) {
   return {
     hidden: true,
@@ -4396,6 +4705,8 @@ function titleFixture() {
   const previousMenu = {};
   const previousRun = { snapshot: () => ({ mapId: 19, clearCount: 1 }) };
   const state = {
+    doc: dom.document,
+    dom: { frameWrap: dom.frameWrap },
     document: dom.document,
     frameWrap: dom.frameWrap,
     frameErrorText,
@@ -4448,10 +4759,19 @@ function titleFixture() {
     titlePreviewCacheDirty: false,
     titlePreviewCache: null,
   };
-  const c = hostContext(['titleContinueFlow', 'processNativeTitleContinue', 'loadFromSlot',
-    'showFrameError', 'hideFrameError', 'isFrameErrorVisible',
-    'syncFrameErrorOwnership', 'frameErrorResaveDecision', 'frameErrorOwnsGameplay'], state);
-  return { c, state, storage, notices, openings, dom, checkpoint, previousMenu, previousRun };
+  const c = createRop1HostContext(state);
+  c.storage = storage;
+  // The title lane resolves storage through the global localStorage
+  // accessor; point it at the fixture storage (suite snapshot restores it).
+  globalThis.localStorage = storage;
+  c.gate = state.gate;
+  dom.frameWrap.ownerDocument = dom.document;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = dom.document;
+  if (c.runtime) c.runtime.document = dom.document;
+  if (c.runtime) c.runtime.nativeMenu = c.nativeMenu;
+  if (c.ports) c.ports.nativeMenu = c.nativeMenu;
+  if (c.api) c.api.nativeMenu = c.nativeMenu;
+  return { c, state: c, storage, notices, openings, dom, checkpoint, previousMenu, previousRun };
 }
 
 test('S15-V02: Title Continue read failure shows fixed Korean, no raw exception', async () => {
@@ -4484,27 +4804,6 @@ test('S15-V02: loadFromSlot read failure shows fixed Korean, no raw exception', 
 });
 
 test('S15-V02: game dismiss panel answers OK and Escape (Digit5/Numpad5 and Escape)', () => {
-  function extractBlock(source, marker) {
-    const start = source.indexOf(marker);
-    assert.ok(start >= 0, `host source contains block: ${marker}`);
-    const open = source.indexOf('{', start);
-    assert.ok(open > start, 'block opens');
-    let depth = 0;
-    for (let i = open; i < source.length; i++) {
-      if (source[i] === '{') depth += 1;
-      else if (source[i] === '}') {
-        depth -= 1;
-        if (depth === 0) return source.slice(start, open) + source.slice(open, i + 1);
-      }
-    }
-    throw new Error('unbalanced body');
-  }
-  const visBody = extractFunctionBody(appSource, 'isFrameErrorVisible');
-  const ownBody = extractFunctionBody(appSource, 'frameErrorOwnsGameplay');
-  const syncBody = extractFunctionBody(appSource, 'syncFrameErrorOwnership');
-  const showBody = extractFunctionBody(appSource, 'showFrameError');
-  const hideBody = extractFunctionBody(appSource, 'hideFrameError');
-  const modalBlock = extractBlock(appSource, "if (screen === 'game' && frameErrorOwnsGameplay()) {");
   function fakeButton(name, documentStub) {
     return {
       hidden: false,
@@ -4541,56 +4840,23 @@ test('S15-V02: game dismiss panel answers OK and Escape (Digit5/Numpad5 and Esca
     if (id === 'native-menu-layer' || id === 'secondary-menu-layer' || id === 'title-layer') return layer;
     return null;
   };
-  const factory = new Function(
-    'document', 'frameWrap', 'GAME_PACK', 'frameErrorText',
-    'syncChrome', 'frameErrorResaveDecision', 'quitMenuSave', 'reportError',
-    'requestQuickSave', 'paintOwner', 'renderGame', 'requestTitlePaint',
-    'isEditableKeyTarget', 'isNativeActivatableTarget', 'toggleSoundMuted', 'toggleFullscreen',
-    'keyActionFor',
-    `
-    var session = { snapshot: () => ({ mapId: 0 }) };
-    var request = 1;
-    var screen = 'game';
-    var halt = null;
-    var secondary = null;
-    var nativeMenu = { isOpen: () => false, snapshot: () => null };
-    var gate = { isCurrent: () => true };
-    var location = { reload: () => {} };
-    var frameErrorRetryMode = 'reload';
-    var frameErrorOwner = null;
-    var lastPanelSig = null;
-    var frameErrorEl = null;
-    ${visBody}
-    ${ownBody}
-    ${syncBody}
-    ${hideBody}
-    ${showBody}
-    function runModalKey(event, mapped) {
-      var screen = 'game';
-      ${modalBlock}
-    }
-    return { showFrameError, hideFrameError, frameErrorOwnsGameplay, runModalKey, getMode: () => frameErrorRetryMode };
-    `,
-  );
-  const keyActionFor = (event) => {
-    if (!event) return null;
-    if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return null;
-    if (event.key === 'Enter' || event.key === ' ' || event.code === 'Enter' || event.code === 'Space') return { action: 'confirm' };
-    if (event.key === 'Escape' || event.code === 'Escape') return { action: 'cancel' };
-    if (event.code === 'Digit5' || event.code === 'Numpad5' || event.key === '5') return { action: 'confirm' };
-    if (event.key === 'ArrowLeft' || event.code === 'ArrowLeft') return { action: 'left' };
-    if (event.key === 'ArrowRight' || event.code === 'ArrowRight') return { action: 'right' };
-    if (event.key === 'ArrowUp' || event.code === 'ArrowUp') return { action: 'up' };
-    if (event.key === 'ArrowDown' || event.code === 'ArrowDown') return { action: 'down' };
-    return null;
+  const c = createRop1HostContext({
+    doc: documentStub,
+    dom: { frameWrap },
+    GAME_PACK: { id: 1 },
+    screen: 'game',
+    request: 1,
+    session: { snapshot: () => ({ mapId: 0 }) },
+    nativeMenu: { isOpen: () => false, snapshot: () => null },
+    gate: { isCurrent: () => true, issue: () => 1 },
+  });
+  c.state.dom.frameError = errEl;
+  if (c.state?.dom?.canvas) c.state.dom.canvas.ownerDocument = documentStub;
+  if (c.runtime) c.runtime.document = documentStub;
+  const api = {
+    showFrameError: (message, options) => c.showFrameError(message, options),
+    runModalKey: (event) => c.handleDocumentKeyDown(event),
   };
-  const api = factory(
-    documentStub, frameWrap, { id: 1 }, frameErrorText,
-    () => {}, () => 'resave', () => {}, () => {}, () => {},
-    { busy: () => false }, () => {}, () => {},
-    () => false, () => false, () => {}, () => {},
-    keyActionFor,
-  );
   const keyEvent = (over = {}) => ({
     key: '', code: '', target: { tagName: 'BODY' },
     ctrlKey: false, altKey: false, metaKey: false, isComposing: false,

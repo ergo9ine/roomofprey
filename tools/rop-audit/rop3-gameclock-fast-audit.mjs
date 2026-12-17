@@ -158,7 +158,7 @@ export async function runGameClockAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((p) => sha(readFileSync(p))), c = readGameClockContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
   const [{ RoP3GameSession: Session }, { ROP3_PACK: pack }, { getSwitchEventRop3: getBit }, { createRoP3Boot }, { decodeRoP3FunctionChunk: decode }] = await Promise.all([
-    'src/packs/rop3/core/vm.js', 'src/game/registry.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/boot.js', 'src/packs/rop3/core/opcode.js'].map(load));
+    'src/packs/rop3/core/vm.js', 'src/game/registry.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/host/boot.js', 'src/packs/rop3/core/opcode.js'].map(load));
   const checks = [], witnesses = {}, check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
     return (input, expected, actual, witness) => {

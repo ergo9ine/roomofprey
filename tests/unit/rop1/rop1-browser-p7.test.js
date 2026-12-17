@@ -4,7 +4,13 @@ import { resolve as __suiteResolve } from 'node:path';
 import { createRankData, loadRank, PACK1_NATIVE_MAX_RANK_SECONDS, recordHappyEndClear, storeRank } from '../../../src/storage/profile.js';
 import { createNativeNetworkMenu } from '../../../src/ui/native-network-menu.js';
 import { createS23Browser } from '../../helpers/rop1-s23-exit-browser.js';
-import { hostContext, hostFunctions } from '../../helpers/s07-host.js';
+import {
+  createRop1FlatView,
+  createRop1HostContext,
+  disposeRop1HostContext,
+  readRop1HostFile,
+  readRop1HostSources,
+} from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -81,6 +87,111 @@ async function withResumeBrowser(run, { mutateSource = null } = {}) {
     page.setDefaultTimeout(45000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    // Observation seam only: the pack-1 host calls
+    // globalThis.__ROP1_ON_HOST_CONTEXT__ after installing the modular lane
+    // stack (src/packs/rop1/host/session.js) and before boot, so this flat view
+    // reads the live host state/API without touching any guest source.
+    await page.addInitScript(({ flatViewSrc, mutate }) => {
+      const createRop1FlatView = eval(`(${flatViewSrc})`);
+      globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+        const api = c.api;
+        const view = createRop1FlatView(c);
+        if (mutate) {
+          // Approved ROP1-B106 (S22-V01, round 9) counterfactual: mutate the
+          // presented LCD texture exactly where the APK pause (0x65534 ->
+          // deleteTextures 0x68cd4) and resume (0x65580 -> createTextures
+          // 0x68d28 -> NULL texImage2D) do. The chrome.appHidden flag is the
+          // single Hide/Show lifecycle site, so each real transition invokes
+          // the presenter hook once, including a Show delivered behind a busy
+          // frame. The api wrappers below run the same hook when a real
+          // delivered Hide/Show changes the flag inside the call itself.
+          let presenterHidden = c.state?.chrome?.appHidden === true;
+          const noteAppVisibility = (hidden) => {
+            if (hidden === presenterHidden) return;
+            presenterHidden = hidden;
+            if (hidden) globalThis.s22ApkBugPresenter?.pauseDelete?.();
+            else globalThis.s22ApkBugPresenter?.resumeRecreateNullAndDraw?.();
+          };
+          const chromeState = c.state?.chrome;
+          if (chromeState && typeof chromeState === 'object') {
+            let stored = chromeState.appHidden;
+            Object.defineProperty(chromeState, 'appHidden', {
+              configurable: true,
+              enumerable: true,
+              get: () => stored,
+              set: (value) => {
+                stored = value;
+                noteAppVisibility(value === true);
+              },
+            });
+          }
+          for (const [name, hidden] of [['onAppHidden', true], ['onAppVisible', false]]) {
+            const original = api?.[name];
+            if (typeof original !== 'function') continue;
+            api[name] = function (...args) {
+              const before = c.state?.chrome?.appHidden === true;
+              const result = original.apply(this, args);
+              const after = c.state?.chrome?.appHidden === true;
+              if (before !== after) noteAppVisibility(after);
+              return result;
+            };
+          }
+        }
+        globalThis.s22V01 = {
+          state: () => ({
+            screen: view.screen,
+            splashPresented: Boolean(view.splash?.presented),
+            splashLoadWhat: view.splash?.loadWhat ?? null,
+            splashCounter: view.splash?.counter ?? null,
+            frame: view.gameFrame,
+            appHidden: view.appHidden,
+            titleView: view.titleMenu?.state?.view ?? null,
+            titleReady: Boolean(
+              view.screen === 'title'
+              && view.titleMenu?.state
+              && (typeof view.titleMenu.isTitleInputOpen !== 'function' || view.titleMenu.isTitleInputOpen())
+              && (typeof api.pack1InputLive !== 'function' || api.pack1InputLive())
+            ),
+            roomReady: Boolean(
+              view.screen === 'game'
+              && view.session
+              && !view.session.pendingLoader
+              && view.session.wait !== 'loader'
+              && view.lastSnap
+              && !view.lastSnap.pendingLoader
+            ),
+            timer: api.frameLoop?.nativeTimer ? {
+              deadline: api.frameLoop.nativeTimer.deadline,
+              period: api.frameLoop.nativeTimer.period,
+              epoch: api.frameLoop.nativeTimer.epoch,
+            } : null,
+            miniReady: view.mg?.controller?.ready ?? false,
+            miniPresented: Boolean(view.mg?.presentation),
+            busy: Boolean(
+              api.pack1FrameDelivery?.busy
+              || api.frameLoop?.nativeTimer?.busy
+              || api.paintOwner?.()?.busy?.()
+              || view.titlePaintBusy
+            ),
+          }),
+          setTimerDeadline: value => {
+            if (api.frameLoop?.nativeTimer) api.frameLoop.nativeTimer.deadline = value;
+          },
+          showPrepare: () => (
+            api.audioOwner && typeof api.audioOwner.nativeBgmPrepareProgress === 'function'
+              ? api.audioOwner.nativeBgmPrepareProgress()
+              : null
+          ),
+          mountMini: id => api.mountMinigame?.(id),
+          pollFrameNow: () => {
+            const origRaf = globalThis.requestAnimationFrame;
+            globalThis.requestAnimationFrame = () => 0;
+            try { api.frameLoop(0); } finally { globalThis.requestAnimationFrame = origRaf; }
+          },
+          now: () => (typeof api.gameTouchClock === 'function' ? api.gameTouchClock() : globalThis.Date.now()),
+        };
+      };
+    }, { flatViewSrc: createRop1FlatView.toString(), mutate: Boolean(mutateSource) });
     await page.route('http://s22v01.test/**', route => {
       const path = new URL(route.request().url()).pathname;
       const local = path === '/' ? 'public/index.html'
@@ -91,67 +202,7 @@ async function withResumeBrowser(run, { mutateSource = null } = {}) {
       }
       try {
         let body = readFileSync(resolve(ROOT, local));
-        if (local === 'src/app.js') {
-          let text = `${body.toString('utf8')}\n
-            globalThis.s22V01 = (() => {
-              const isBusy = () => Boolean(
-                (typeof pack1FrameDelivery !== 'undefined' && pack1FrameDelivery?.busy)
-                || frameLoop?.nativeTimer?.busy
-                || paintOwner.busy()
-                || (typeof titlePaintBusy !== 'undefined' && titlePaintBusy)
-              );
-              return {
-                state: () => ({
-                  screen,
-                  splashPresented: Boolean(splash?.presented),
-                  splashLoadWhat: splash?.loadWhat ?? null,
-                  splashCounter: splash?.counter ?? null,
-                  frame: gameFrame,
-                  appHidden,
-                  titleView: titleMenu?.state?.view ?? null,
-                  titleReady: Boolean(
-                    screen === 'title'
-                    && titleMenu?.state
-                    && (typeof titleMenu.isTitleInputOpen !== 'function' || titleMenu.isTitleInputOpen())
-                    && (typeof pack1InputLive !== 'function' || pack1InputLive())
-                  ),
-                  roomReady: Boolean(
-                    screen === 'game'
-                    && typeof session !== 'undefined' && session
-                    && !session.pendingLoader
-                    && session.wait !== 'loader'
-                    && typeof lastSnap !== 'undefined' && lastSnap
-                    && !lastSnap.pendingLoader
-                  ),
-                  timer: frameLoop?.nativeTimer ? {
-                    deadline: frameLoop.nativeTimer.deadline,
-                    period: frameLoop.nativeTimer.period,
-                    epoch: frameLoop.nativeTimer.epoch,
-                  } : null,
-                  miniReady: mg?.controller?.ready ?? false,
-                  miniPresented: Boolean(mg?.presentation),
-                  busy: isBusy(),
-                }),
-                setTimerDeadline: value => {
-                  if (frameLoop?.nativeTimer) frameLoop.nativeTimer.deadline = value;
-                },
-                showPrepare: () => (
-                  typeof audioOwner !== 'undefined' && typeof audioOwner?.nativeBgmPrepareProgress === 'function'
-                    ? audioOwner.nativeBgmPrepareProgress()
-                    : null
-                ),
-                mountMini: id => mountMinigame(id),
-                pollFrameNow: () => {
-                  const origRaf = globalThis.requestAnimationFrame;
-                  globalThis.requestAnimationFrame = () => 0;
-                  try { frameLoop(0); } finally { globalThis.requestAnimationFrame = origRaf; }
-                },
-                now: () => (typeof gameTouchClock === 'function' ? gameTouchClock() : globalThis.Date.now()),
-              };
-            })();`;
-          if (mutateSource) text = mutateSource(local, text);
-          body = Buffer.from(text, 'utf8');
-        } else if (mutateSource && local.endsWith('.js')) {
+        if (mutateSource && local.endsWith('.js')) {
           body = Buffer.from(mutateSource(local, body.toString('utf8')), 'utf8');
         }
         const mime = {
@@ -788,17 +839,37 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
     return { ...transition, beforeShot, afterShot, postTimerNonBlack };
   };
 
+  // Structural source checks over the modular hide/show lifecycle lane plus
+  // the presenter-hook counterfactual installed at runtime by the page init
+  // script. The one lifecycle write in each of onAppHidden/onAppVisible is the
+  // single counterfactual site, and createRop1ChromeState keeps the untouched
+  // `appHidden: false` default.
+  const frameLoopSource = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const hostStateSource = readRop1HostFile('src/packs/rop1/host/state.js');
+  const hideAnchor = /export function onAppHidden\b[\s\S]*?\r?\n  chrome\.appHidden = true;/g;
+  const showAnchor = /export function onAppVisible\b[\s\S]*?\r?\n  chromeBucket\(c\)\.appHidden = false;/g;
+  const hideMatches = [...frameLoopSource.matchAll(hideAnchor)];
+  const showMatches = [...frameLoopSource.matchAll(showAnchor)];
+  const onAppHiddenStart = frameLoopSource.indexOf('export function onAppHidden(');
+  const onAppVisibleStart = frameLoopSource.indexOf('export function onAppVisible(');
+  const isAppHiddenStart = frameLoopSource.indexOf('export function isAppHidden(');
+  const chromeDecl = /function createRop1ChromeState\(\) \{[\s\S]*?\r?\n  \};/.exec(hostStateSource);
+
   const mutation = {
     nearestLoads: 0,
     nearestMatches: 0,
     appLoads: 0,
-    hideMatches: 0,
-    hideInsideOnAppHidden: false,
-    hideSiteCount: 0,
-    showMatches: 0,
-    showInsideOnAppVisible: false,
-    showSiteCount: 0,
-    declUntouched: false,
+    hideMatches: hideMatches.length,
+    hideInsideOnAppHidden: hideMatches.length === 1
+      && hideMatches[0].index === onAppHiddenStart
+      && hideMatches[0].index + hideMatches[0][0].length < onAppVisibleStart,
+    hideSiteCount: (frameLoopSource.match(/chrome\.appHidden = true;/g) ?? []).length,
+    showMatches: showMatches.length,
+    showInsideOnAppVisible: showMatches.length === 1
+      && showMatches[0].index === onAppVisibleStart
+      && showMatches[0].index + showMatches[0][0].length < isAppHiddenStart,
+    showSiteCount: (frameLoopSource.match(/chromeBucket\(c\)\.appHidden = false;/g) ?? []).length,
+    declUntouched: Boolean(chromeDecl) && /\bappHidden: false,/.test(chromeDecl[0]),
   };
 
   let counterfactual;
@@ -816,12 +887,12 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
           globalThis.s22ApkBugPresenter = {
             pauseDelete() {
               globalThis.s22ApkBugLog.push('pauseDelete');
-              if (texture) { gl.deleteTexture(texture); texture = null; }
+              if (state.texture) { gl.deleteTexture(state.texture); state.texture = null; }
             },
             resumeRecreateNullAndDraw() {
               globalThis.s22ApkBugLog.push('resumeRecreateNullAndDraw');
-              texture = gl.createTexture();
-              gl.bindTexture(gl.TEXTURE_2D, texture);
+              state.texture = gl.createTexture();
+              gl.bindTexture(gl.TEXTURE_2D, state.texture);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
               gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -834,30 +905,12 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
           return (layout.presenter = { present, dispose });`,
         );
       }
-      if (local === 'src/app.js') {
+      if (local === 'src/packs/rop1/host/frame-loop.js') {
+        // The modular Hide/Show lifecycle lane is served once per page; the
+        // counterfactual presenter hook is installed by the host-context init
+        // script, never by rewriting guest source.
         mutation.appLoads += 1;
-        const hideAnchor = /export function onAppHidden\b[\s\S]*?\r?\n  appHidden = true;/g;
-        const showAnchor = /export function onAppVisible\b[\s\S]*?\r?\n  appHidden = false;/g;
-        const hideMatches = [...text.matchAll(hideAnchor)];
-        const showMatches = [...text.matchAll(showAnchor)];
-        const onAppHiddenStart = text.indexOf('export function onAppHidden(');
-        const onAppVisibleStart = text.indexOf('export function onAppVisible(');
-        const isAppHiddenStart = text.indexOf('export function isAppHidden(');
-        mutation.hideMatches = hideMatches.length;
-        mutation.hideInsideOnAppHidden = hideMatches.length === 1
-          && hideMatches[0].index === onAppHiddenStart
-          && hideMatches[0].index + hideMatches[0][0].length < onAppVisibleStart;
-        mutation.showMatches = showMatches.length;
-        mutation.showInsideOnAppVisible = showMatches.length === 1
-          && showMatches[0].index === onAppVisibleStart
-          && showMatches[0].index + showMatches[0][0].length < isAppHiddenStart;
-        const mutated = text
-          .replace(hideAnchor, match => `${match} globalThis.s22ApkBugPresenter?.pauseDelete();`)
-          .replace(showAnchor, match => `${match} globalThis.s22ApkBugPresenter?.resumeRecreateNullAndDraw();`);
-        mutation.hideSiteCount = (mutated.match(/pauseDelete\(\)/g) ?? []).length;
-        mutation.showSiteCount = (mutated.match(/resumeRecreateNullAndDraw\(\)/g) ?? []).length;
-        mutation.declUntouched = /^\s*let appHidden = false;\s*$/m.test(mutated);
-        return mutated;
+        return text;
       }
       return text;
     },
@@ -874,7 +927,7 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
     showInsideOnAppVisible: true,
     showSiteCount: 1,
     declUntouched: true,
-  }, 'counterfactual source mutation applies once inside onAppHidden and onAppVisible without touching module declaration');
+  }, 'counterfactual runtime hook binds the one hide/show lifecycle site in the modular frame-loop lane without touching the chrome appHidden default');
 
   assert.deepEqual(counterfactual.logBeforeHide, [], 'resume recreation hook does not run at module initialisation');
   assert.deepEqual(counterfactual.logAfterHide, ['pauseDelete'], 'pause deletes LCD texture on Hide');
@@ -952,7 +1005,7 @@ test('Approved ROP1-B106 (S22-V01): counterfactual APK NULL-recreation without i
 
 test('Approved ROP1-B106 (S22-V01, round 9): approval markers document both port sites while keeping pack-2 display intact', () => {
   const nearestSource = readFileSync(resolve(ROOT, 'src/platform/adapters/nearest-presenter.js'), 'utf8');
-  const appSource = readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
+  const appSource = readRop1HostSources();
   const displaySource = readFileSync(resolve(ROOT, 'src/render/rop1-display.js'), 'utf8');
 
   assert.match(
@@ -963,7 +1016,7 @@ test('Approved ROP1-B106 (S22-V01, round 9): approval markers document both port
   assert.match(
     appSource,
     /Approved ROP1-B106 \(S22-V01, round 9\)/,
-    'src/app.js marks Approved ROP1-B106 (S22-V01, round 9) on the hide/show lifecycle',
+    'src/packs/rop1/host/frame-loop.js marks Approved ROP1-B106 (S22-V01, round 9) on the hide/show lifecycle',
   );
   assert.match(
     displaySource,
@@ -1137,7 +1190,7 @@ test('S23-04: real ranking/title pointer edges reach the controller at every sca
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s23-ranking-presentation", async () => {
-// app.js host, real bitmap font, original extracted art and RGB565 display.
+// Pack-1 host lanes, real bitmap font, original extracted art and RGB565 display.
 // NetMenu_Render 0x587e8 draws pages 5/0/1/2 into the display buffer;
 // timerCB 0x56898 calls MainFrame_Render, then 0x568c4 flushes the full LCD
 // through CUSTOM_grpFlushLcd 0x2b808 -> MC_grpFlushLcd 0x64574.
@@ -1156,30 +1209,32 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
       return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : path.endsWith('.json') ? 'application/json' : 'image/png', body: readFileSync(file) });
     });
     await page.goto('http://s23.test/');
-    await page.evaluate(async source => {
-      const [{ Renderer }, { createBitmapFont }, network, render, { getNetworkText }, { getRtcm }] = await Promise.all([
+    await page.evaluate(async () => {
+      const [{ Renderer }, { createBitmapFont }, network,
+        { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }, { loadMenuImagesBounded }] = await Promise.all([
         import('/src/render/renderer.js'), import('/src/render/font.js'), import('/src/ui/native-network-menu.js'),
-        import('/src/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
+        import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
+        import('/src/packs/rop1/host/menus-secondary.js'),
       ]);
       const [manifest, spriteData, fontData] = await Promise.all(['manifest', 'sprites', 'font'].map(async name => (await fetch(`/assets/${name}.json`)).json()));
       const renderer = new Renderer(document.getElementById('game'), { nativeRgb565Presentation: true });
       renderer.setFont(createBitmapFont(fontData));
       renderer.ctx.fillStyle = '#294052'; renderer.ctx.fillRect(0, 0, 240, 400); renderer.present();
       const controller = network.createNativeNetworkMenu({ packId: 1, deferTouch: true, readLocalRank: () => 100 });
-      const receipts = [];
-      const state = {
-        GAME_PACK: { id: 1 }, screen: 'title', request: 7, gate: { isCurrent: token => token === 7 }, renderer,
-        rankingOverlay: { controller, token: 7, mount: { refresh() {} }, layer: {} },
-        sprites: new Map(spriteData.sprites.map(entry => [entry.name, entry])),
-        childItems: name => manifest.records.find(record => record.name === name).imageIds.map(id => {
-          const image = manifest.images.find(image => image.id === id); return { url: image.src, format: 'png' };
-        }),
-        MENU_IMAGE_LOAD_CONCURRENCY: 4, networkMenuPlan: render.networkMenuPlan, prepareAndPaintNetwork: render.prepareAndPaintNetwork,
-        getNetworkText, getRtcm, createTerminalReceipt: value => value, pushTerminalReceipt: value => receipts.push(value),
-        notify: message => { throw Error(message); },
-      };
-      window.host = new Function('state', `with (state) { ${source}; return { paintRankingOverlay }; }`)(state);
-      window.state = state; window.receipts = receipts;
+      const c = createRop1HostContextBase({ gate: { isCurrent: token => token === 7 }, renderer });
+      installRop1ChoiceTerminalLane(c);
+      c.api.childItems = name => manifest.records.find(record => record.name === name).imageIds.map(id => {
+        const image = manifest.images.find(image => image.id === id); return { url: image.src, format: 'png' };
+      });
+      c.api.loadMenuImagesBounded = loadMenuImagesBounded;
+      c.api.notify = message => { throw Error(message); };
+      c.api.syncChrome = () => {};
+      c.state.screen.screen = 'title';
+      c.state.session.request = 7;
+      c.state.assets.sprites = new Map(spriteData.sprites.map(entry => [entry.name, entry]));
+      c.state.terminal.rankingOverlay = { controller, token: 7, mount: { refresh() {} }, layer: {} };
+      window.host = c;
+      window.state = c.state;
       window.pixels = () => {
         const visible = renderer.canvas.getContext('2d').getImageData(0, 0, 240, 400).data;
         const raster = renderer.ctx.getImageData(0, 0, 240, 400).data;
@@ -1190,15 +1245,15 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
         }
         return mismatches;
       };
-    }, hostFunctions(['paintRankingOverlay', 'loadMenuImagesBounded']));
+    });
     let previous = await page.locator('canvas').screenshot();
     const pages = [];
     for (const expected of [5, 0, 1, 3]) {
       const result = await page.evaluate(async expected => {
-        const c = window.state.rankingOverlay.controller;
+        const c = window.state.terminal.rankingOverlay.controller;
         if (expected === 1 || expected === 3) c.pressKey('ok');
-        const status = await window.host.paintRankingOverlay(7);
-        return { status, mismatches: window.pixels(), page: window.receipts.at(-1)?.pending.netState };
+        const status = await window.host.api.paintRankingOverlay(7);
+        return { status, mismatches: window.pixels(), page: window.state.terminal.lastTerminalReceipts.at(-1)?.pending.netState };
       }, expected);
       const screenshot = await page.locator('canvas').screenshot();
       pages.push({ expected, ...result, screenshot: createHash('sha256').update(screenshot).digest('hex') });
@@ -1213,20 +1268,45 @@ test('S23-09: all ranking pages reach the visible canvas and browser screenshot'
 });
 
 test('S23-09: stale or failed ranking preparation never presents or accepts a frame', async () => {
+  // Real parsed s/RCNO is the notebook sprite the network plan composes; the
+  // modular lane paints it through the real prepareAndPaintNetwork pipeline.
+  const spriteBank = JSON.parse(readFileSync(resolve(__TESTS_DIR, '..', 'public/assets/sprites.json'), 'utf8'));
+  const rcnoEntry = spriteBank.sprites.find(entry => entry.name === 's/RCNO');
   for (const status of ['stale', 'failed', 'painted']) {
     const controller = createNativeNetworkMenu({ packId: 1, deferTouch: true });
-    let presents = 0, commits = 0;
-    const host = hostContext(['paintRankingOverlay'], {
-      GAME_PACK: { id: 1 }, screen: 'title', gate: { isCurrent: () => true },
-      rankingOverlay: { controller, mount: { refresh() {} } }, sprites: new Map(),
-      networkMenuPlan: state => ({ ...state }), getNetworkText() {}, getRtcm() {},
-      renderer: { font: { drawGlyph() {} }, present() { presents++; } },
-      prepareAndPaintNetwork: async () => status, notify: assert.fail,
-      createTerminalReceipt: value => value, pushTerminalReceipt() { commits++; },
+    let presents = 0;
+    const notices = [];
+    const host = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      renderer: {
+        font: { drawGlyph() {} },
+        ctx: { save() {}, restore() {}, fillRect() {}, globalAlpha: 1, fillStyle: '#000' },
+        clear() {}, drawSpriteParts() {}, drawAnchored() {}, drawRunText() {},
+        loadImage: async () => ({ width: 1, height: 1 }),
+        present() { presents++; },
+      },
+      api: {
+        childItems: () => Array.from({ length: 128 }, (_, index) => ({ url: `img:${index}`, format: 'png' })),
+        loadMenuImagesBounded: async (items, loadOne) => Promise.all(items.map(loadOne)),
+        notify: message => notices.push(message),
+        syncChrome() {},
+      },
     });
-    assert.equal(await host.paintRankingOverlay(7), status);
-    assert.equal(presents, status === 'painted' ? 1 : 0);
-    assert.equal(commits, status === 'painted' ? 1 : 0);
+    try {
+      host.gate = { isCurrent: () => true };
+      host.screen = status === 'stale' ? 'game' : 'title';
+      host.state.session.request = 7;
+      host.state.assets.sprites = status === 'failed' ? new Map() : new Map([['s/RCNO', rcnoEntry]]);
+      host.state.terminal.rankingOverlay = { controller, token: 7, mount: { refresh() {} }, layer: {} };
+      assert.equal(await host.paintRankingOverlay(7), status);
+      assert.equal(presents, status === 'painted' ? 1 : 0);
+      assert.equal(host.state.terminal.lastTerminalReceipts.length, status === 'painted' ? 1 : 0);
+      // Only the genuinely failed preparation reports the missing art; a
+      // stale owner and an accepted paint stay silent.
+      assert.equal(notices.length, status === 'failed' ? 1 : 0);
+    } finally {
+      disposeRop1HostContext(host);
+    }
   }
 });
     });
@@ -1284,7 +1364,7 @@ test('ROP1-B57: a throwing storage resolver publishes RAM but keeps the previous
   }
 });
 
-// Execute app.js host functions in Chromium's actual Window realm so the
+// Execute the modular Pack-1 host in Chromium's actual Window realm so the
 // localStorage property throws before any Storage method can be called.
 test('S23-05: real Window storage denial retains the ranking caption and later happy clears', async t => {
   const executablePath = [process.env.ROP_CHROME, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -1304,10 +1384,12 @@ test('S23-05: real Window storage denial retains the ranking caption and later h
             return route.fulfill({ contentType: path.endsWith('.js') ? 'text/javascript' : 'application/json', body: readFileSync(file) });
           });
           await page.goto('http://s23-storage.test/');
-          const result = await page.evaluate(async ({ source, scenario }) => {
-            const [storage, network, gameover, render, text, menuText] = await Promise.all([
-              import('/src/storage/profile.js'), import('/src/ui/native-network-menu.js'), import('/src/ui/native-gameover.js'),
+          const result = await page.evaluate(async ({ scenario }) => {
+            const [storage, render, text, menuText,
+              { createRop1HostContextBase }, { installRop1ChoiceTerminalLane }] = await Promise.all([
+              import('/src/storage/profile.js'),
               import('/src/render/native-network-menu.js'), import('/src/resources/native-network-text.js'), import('/src/resources/native-menu-text.js'),
+              import('/src/packs/rop1/host/state.js'), import('/src/packs/rop1/host/choice-terminal.js'),
             ]);
             const spriteData = await (await fetch('/assets/sprites.json')).json();
             const planSprites = { rcno: spriteData.sprites.find(entry => entry.name === 's/RCNO') };
@@ -1316,29 +1398,32 @@ test('S23-05: real Window storage denial retains the ranking caption and later h
             if (scenario === 'existing') storage.storeRank(backing, storage.createRankData([100, 100, -1, -1], true));
             const snap = { wait: 'gameover', pendingRequest: { type: 'gameover', id: 2 }, mapId: 105 };
             const notices = [];
-            const state = {
-              GAME_PACK: { id: 1 }, screen: 'title', titleMenu: {}, rankingOverlay: null, request: 7,
-              nativeRankReadPending: true, loadRank: storage.loadRank, createNativeNetworkMenu: network.createNativeNetworkMenu,
-              closeExitOverlay() {}, ensureRankingLayer: () => ({ querySelector: () => null }),
-              mountNativeNetworkMenu: () => ({ refresh() {} }), audioOwner: { stopBgm() {} },
-              playingBgmKey: null, bgmPlayOk: false, lastPanelSig: null, syncChrome() {}, paintRankingOverlay() {},
-              notify: message => notices.push(message),
-              session: { snapshot: () => snap }, halt: null, lastSnap: snap, terminalGo: null, terminalCredits: null,
-              terminalOccurrence: 0, terminalSessionToken: {}, terminalNoteSessionRef() {}, destroyTerminalCredits() {},
-              destroyTerminalGo() { state.terminalGo = null; }, gate: { isCurrent: () => true },
-              createNativeGameOver: gameover.createNativeGameOver,
-              sprites: new Map([['s/REC1', { parsed: { sequences: [null, { frameCount: 20 }] } }]]),
-              retainedNativePlaytimePaused: false, recordHappyEndClear: storage.recordHappyEndClear,
-              playtimeMs: 200000, PACK1_NATIVE_MAX_RANK_SECONDS: storage.PACK1_NATIVE_MAX_RANK_SECONDS,
-              // ROP1-B66 (S18-02): ensureGameOverOwner samples the pack-1 playtime clock.
-              gameTouchClock: () => 1000,
-              resolveGameOverAssets: async () => ({}),
-            };
-            const host = new Function('state', `with (state) { ${source}; return { openRankingOverlay, ensureGameOverOwner }; }`)(state);
+            const frameWrap = document.createElement('div');
+            document.body.append(frameWrap);
+            const c = createRop1HostContextBase({
+              gate: { isCurrent: () => true },
+              renderer: { loadImage: async () => ({ width: 1, height: 1 }) },
+              dom: { frameWrap },
+            });
+            installRop1ChoiceTerminalLane(c);
+            c.api.notify = message => notices.push(message);
+            c.api.syncChrome = () => {};
+            c.api.childItems = name => [{ url: `/assets/${name}.png`, format: 'png' }];
+            c.api.loadMenuImagesBounded = async (items, loadOne) => Promise.all(items.map(loadOne));
+            c.state.screen.screen = 'title';
+            c.state.title.titleMenu = {};
+            c.state.session.request = 7;
+            c.state.terminal.nativeRankReadPending = true;
+            c.state.session.session = { snapshot: () => snap, gamePack: { id: 1 } };
+            c.state.session.lastSnap = snap;
+            c.state.assets.sprites = new Map([['s/REC1', { parsed: { sequences: [null, { frameCount: 20 }] } }]]);
+            c.state.timers.playtimeMs = 200000;
+            c.state.timers.retainedNativePlaytimePaused = false;
+            const host = c.api;
             function open() {
-              state.screen = 'title'; state.rankingOverlay = null;
+              c.state.screen.screen = 'title'; c.state.terminal.rankingOverlay = null;
               if (!host.openRankingOverlay()) throw Error('ranking did not open');
-              const controller = state.rankingOverlay.controller;
+              const controller = c.state.terminal.rankingOverlay.controller;
               if (controller.state.netState === 5) controller.commitPaint(controller.paintIdentity());
               const plan = render.networkMenuPlan(controller.state, planSprites, {
                 networkText: text.getNetworkText, rtcm: menuText.getRtcm, gamePackId: 1,
@@ -1353,23 +1438,25 @@ test('S23-05: real Window storage denial retains the ranking caption and later h
             }
             if (scenario === 'denied-first-read') {
               denyProperty();
-              return { first: open(), later: open(), getterCalls, pending: state.nativeRankReadPending };
+              return { first: open(), later: open(), getterCalls, pending: c.state.terminal.nativeRankReadPending };
             }
             const first = open();
             Storage.prototype.setItem = () => { throw new DOMException('quota exhausted', 'QuotaExceededError'); };
-            state.screen = 'game';
+            c.state.screen.screen = 'game';
             const firstOwner = host.ensureGameOverOwner();
             const firstPreflight = await firstOwner.preflight;
             const afterWriteFailure = open();
             denyProperty();
             const afterGetterFailure = open(), reopenGetterCalls = getterCalls;
-            state.screen = 'game'; state.terminalGo = null; state.playtimeMs = 300000;
+            c.state.screen.screen = 'game';
+            c.state.terminal.terminalGo = null;
+            c.state.timers.playtimeMs = 300000;
             const secondOwner = host.ensureGameOverOwner();
             const secondPreflight = await secondOwner.preflight;
             const afterHappyClear = open();
             return { first, afterWriteFailure, afterGetterFailure, reopenGetterCalls, afterHappyClear, getterCalls,
               firstPreflight, secondPreflight, notices };
-          }, { source: hostFunctions(['openRankingOverlay', 'ensureGameOverOwner']), scenario });
+          }, { scenario });
           if (scenario === 'denied-first-read') {
             assert.deepEqual(result.first, { clearTime: null, caption: '최고기록:NOT CLEAR' });
             assert.deepEqual(result.later, result.first);

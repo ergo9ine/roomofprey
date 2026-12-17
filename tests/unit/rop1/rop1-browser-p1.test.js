@@ -6,11 +6,10 @@ import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-
 import { createBusyFrame } from '../../../src/ui/busy-frame.js';
 import { logicalPointForEvent } from '../../../src/ui/native-overlay-scale.js';
 import { createOptionsMenu, mountCharacterList, mountKeywordMenu, mountOptionsMenu, mountQuitMenu, optionsTouch } from '../../../src/ui/native-secondary-menu.js';
-import { exprSource } from '../../helpers/host-input-source.js';
 import { createProductionDryGame } from '../../helpers/rop1-s13-prod-browser.js';
-import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
+import { createS14Browser, listenS14Server } from '../../helpers/rop1-s14-browser.js';
 import { inputBrowser, startGame } from '../../helpers/rop1-s22-browser.js';
-import { hostFunctions, settle } from '../../helpers/s07-host.js';
+import { settle } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { frameHost } from '../../helpers/s18-host.js';
 import { nativeS18 } from '../../helpers/s18-native.js';
@@ -22,7 +21,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test, { after, before } from 'node:test';
-import vm from 'node:vm';
 import { chromium } from 'playwright-core';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -108,7 +106,7 @@ test('S22-01 execute original host and guest instructions from the repository AP
   }
 });
 
-test('S22-01 app.js mounts the drawing plane at the truncated integer margin after ordinary browser resize', async () => {
+test('S22-01 Pack-1 host mounts the drawing plane at the truncated integer margin after ordinary browser resize', async () => {
   await inputBrowser(async (page, errors) => {
     for (const [width, height] of [[391, 845], [288, 600], [845, 391]]) {
       await page.setViewportSize({ width, height });
@@ -149,7 +147,7 @@ function nativeGeometry() {
 // 0x699fc yields 256x512 + these UVs; update 0x69e38..0x69e70 draws one strip.
 // The oracle executes those constructor instructions; the comparison uses
 // the SAME normally booted title frame through an independent GL replay.
-test('S22-03 app.js presents the shipped title on the physical native nearest grid', async () => {
+test('S22-03 Pack-1 host presents the shipped title on the physical native nearest grid', async () => {
   const rows = nativeGeometry();
   await inputBrowser(async (page, errors) => {
     const cdp = await page.context().newCDPSession(page);
@@ -478,7 +476,7 @@ test('S22-V01 touch projection follows the DEX cases except the improved float b
   }
 });
 
-test('S22-V01 app.js uses the adapter for ordinary real browser points', async () => {
+test('S22-V01 Pack-1 host uses the adapter for ordinary real browser points', async () => {
   await inputBrowser(async (page, errors) => {
     await page.setViewportSize({ width: 288, height: 600 });
     // S22-01: the frame is anchored at the truncated integer draw margin
@@ -486,8 +484,9 @@ test('S22-V01 app.js uses the adapter for ordinary real browser points', async (
     await page.waitForFunction(() => Math.abs(globalThis.document.getElementById('game').getBoundingClientRect().top
       - 59) < 0.02);
     const points = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/app.js');
-      return [eventLogicalPoint({ clientX: 132, clientY: 530 }), eventLogicalPoint({ clientX: 6, clientY: 530 })];
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
+      const source = { ports: { gamePack: { id: 1 } }, dom: { canvas: globalThis.document.getElementById('game') } };
+      return [eventLogicalPoint({ clientX: 132, clientY: 530 }, source), eventLogicalPoint({ clientX: 6, clientY: 530 }, source)];
     });
     assert.deepEqual(points, [{ x: 110, y: 392 }, { x: 5, y: 392 }]);
     assert.deepEqual(errors, []);
@@ -621,14 +620,15 @@ test('S22-01 minigame frame canvas gets DEX adapter at mount and maps pre-presen
     for (let id = 0; id < 7; id++) {
       await page.waitForFunction(() => !globalThis.s22.state().busy);
       const result = await page.evaluate(async (id) => {
-        const { eventLogicalPoint } = await import('/src/app.js');
+        const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
         const paintPromise = globalThis.s22.mountMini(id);
         if (paintPromise) await paintPromise;
         await Promise.resolve();
         const canvas = globalThis.document.querySelector('#panel-minigame canvas');
         const hasAdapter = typeof canvas?.rop1DisplayPoint === 'function';
         const ev = new globalThis.PointerEvent('pointerdown', { clientX: 132, clientY: 590 });
-        const logical = eventLogicalPoint(ev);
+        const surface = canvas ?? globalThis.document.getElementById('game');
+        const logical = eventLogicalPoint(ev, { ports: { gamePack: { id: 1 } }, dom: { canvas: surface } });
         globalThis.s22.observeMiniPoints();
         return { id, hasAdapter, logical, guestPoint: ev.rop1GuestPoint };
       }, id);
@@ -716,13 +716,14 @@ test('FLK-02 busy-frame physical click calls active mini adapter once and delive
 test('S22-V01 fractional DPR real clicks keep the exact character HUD boundary', async () => {
   await inputBrowser(async (page, errors) => {
     const measured = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/app.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const rect = globalThis.document.getElementById('game').getBoundingClientRect();
+      const source = { ports: { gamePack: { id: 1 } }, dom: { canvas: globalThis.document.getElementById('game') } };
       return {
         dpr: globalThis.devicePixelRatio,
         rect: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         points: [109.5, 110, 130, 130.5, 131].map(x => ({ at: x,
-          point: eventLogicalPoint({ clientX: rect.left + x, clientY: rect.top + 392 }) })),
+          point: eventLogicalPoint({ clientX: rect.left + x, clientY: rect.top + 392 }, source) })),
       };
     });
     assert.ok(Math.abs(measured.dpr - 1.3) < 0.001, `devicePixelRatio ${measured.dpr}`);
@@ -799,12 +800,13 @@ test('S22-V01 fractional DPR real clicks keep the exact character HUD boundary',
 test('S22-V01 393x900 fractional DPR real room click keeps the exact character boundary', async () => {
   await inputBrowser(async (page, errors) => {
     const measured = await page.evaluate(async () => {
-      const { eventLogicalPoint } = await import('/src/app.js');
+      const { eventLogicalPoint } = await import('/src/packs/rop1/host/world-input.js');
       const plane = globalThis.document.querySelector('[data-rop1-presentation="nearest"]');
       const rect = plane.getBoundingClientRect();
       // The visible 240x400 plane lives inside the 393x900 content box; the
       // DOWN-time point is projected from the content box the adapter stores.
       const game = globalThis.document.getElementById('game').getBoundingClientRect();
+      const source = { ports: { gamePack: { id: 1 } }, dom: { canvas: globalThis.document.getElementById('game') } };
       const y = game.top + game.height * 392.5 / 400;
       return {
         dpr: globalThis.devicePixelRatio,
@@ -813,7 +815,7 @@ test('S22-V01 393x900 fractional DPR real room click keeps the exact character b
         css: { boundary: game.left + game.width * 110 / 240, left: game.left + game.width * 109.5 / 240,
           inside: game.left + game.width * 110.01 / 240, y },
         points: [109.5, 110, 110.01].map(x =>
-          eventLogicalPoint({ clientX: game.left + game.width * x / 240, clientY: y })),
+          eventLogicalPoint({ clientX: game.left + game.width * x / 240, clientY: y }, source)),
       };
     });
     assert.ok(Math.abs(measured.dpr - 1.3) < 0.001, `devicePixelRatio ${measured.dpr}`);
@@ -964,9 +966,9 @@ test('INT-11: deferred input observes the completed reservation with all S18 clo
 // through S21 resource loading and subsequent checker ticks.
 for (const id of [0, 2]) test(`INT-11: mini${id} retains S16 music ownership through S21 resource loading`, async t => {
   const h = await miniHost(t, id), c = h.c, events = [], players = [];
-  vm.runInContext(`const NATIVE_EFFECT_HANDLES = ${exprSource('NATIVE_EFFECT_HANDLES')};
-    const SFX_GATED_BY_SFX_OPTION = ${exprSource('SFX_GATED_BY_SFX_OPTION')};
-    ${hostFunctions(['createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf', 'createAudioOwner'])}`, c);
+  // `h.c` is the genuine modular Pack-1 host context: the installed audio lane
+  // already owns createAudioOwner/createAudioGuard and the native effect
+  // constants, so the extraction fixture is no longer needed here.
   c.bgmEnabled = true;
   c.audioOwner = c.createAudioOwner({ nativeSoundPool: true, createPlayer(src) {
     events.push(['load', src]);
@@ -977,6 +979,9 @@ for (const id of [0, 2]) test(`INT-11: mini${id} retains S16 music ownership thr
     players.push(el);
     return el;
   } });
+  // The minigame lane resolves the shared owner through the runtime handle
+  // first (installed by the audio lane), so point that cell at the test owner.
+  c.runtime.audioOwner = c.audioOwner;
   c.audioOwner.startBgm('bgm:3', 'retained.ogg'); await settle();
   players[0].currentTime = 18.5;
   c.ensureTrack = key => { if (key) c.audioOwner.startBgm(key, 'retained.ogg', { nativeRoom: true }); };
@@ -1261,6 +1266,64 @@ test('S08-R3-04: real DPR3 option hit boxes use the canvas adapter, including no
 // key/time, 0x53f94 stamps the current cell's release, 0x53fbc records the
 // 3000ms warm grace, so the released cell cannot keep heating.
 
+/** Minimal listen/address/close/on server with scripted bound addresses per attempt. */
+function scriptedS14Server(addresses) {
+  let i = -1;
+  return {
+    listens: 0,
+    closes: 0,
+    on() {},
+    listen(port, host, cb) {
+      i += 1;
+      this.listens += 1;
+      queueMicrotask(cb);
+    },
+    address() {
+      const scripted = addresses[Math.min(i, addresses.length - 1)];
+      if (scripted === null) return null;
+      return typeof scripted === 'object' ? scripted : { port: scripted };
+    },
+    close(cb) {
+      this.closes += 1;
+      queueMicrotask(cb);
+    },
+  };
+}
+
+test('S14 port: listenS14Server retries restricted 1723 and keeps the allowed port', async () => {
+  const server = scriptedS14Server([1723, 54321]);
+  assert.equal(await listenS14Server(server), 'http://127.0.0.1:54321');
+  assert.equal(server.listens, 2);
+  assert.equal(server.closes, 1);
+});
+
+test('S14 port: listenS14Server fails closed and cleans up when every attempt is restricted', async () => {
+  const server = scriptedS14Server([1723, 1723, 1723]);
+  await assert.rejects(() => listenS14Server(server, { maxAttempts: 2 }), /Chrome-restricted port 1723 after 2 attempts; refusing to launch browser/);
+  assert.equal(server.listens, 2);
+  assert.equal(server.closes, 2, 'restricted retry close plus final fail-closed close');
+});
+
+test('S14 port: listenS14Server fails closed and cleans up on invalid binding', async () => {
+  const server = scriptedS14Server([null]);
+  await assert.rejects(() => listenS14Server(server), /Could not determine local server port/);
+  assert.equal(server.closes, 1, 'undetermined binding is closed before the error propagates');
+});
+
+test('S14 port: listenS14Server fails closed and cleans up on a malformed bound port', async () => {
+  const server = scriptedS14Server([undefined]);
+  await assert.rejects(() => listenS14Server(server), /binding is invalid \(port undefined\); refusing to launch browser/);
+  assert.equal(server.listens, 1);
+  assert.equal(server.closes, 1, 'malformed bound port is closed before the error propagates');
+});
+
+test('S14 port: listenS14Server keeps the allowed default HTTP port 80', async () => {
+  const server = scriptedS14Server([80]);
+  assert.equal(await listenS14Server(server), 'http://127.0.0.1:80');
+  assert.equal(server.listens, 1);
+  assert.equal(server.closes, 0);
+});
+
 let browser;
 before(async () => { browser = await createS14Browser(); });
 after(async () => { await browser?.close(); });
@@ -1395,7 +1458,7 @@ test('S13-V01: asset-backed Break observes the visible wall canvas, not the hidd
 });
 
 test('S13-V01: a same-task resize sampled on the DOWN must not strand the hold', async () => {
-  // Production order: src/app.js installs pack1HostBoundary on document
+  // Production order: the Pack-1 host installs pack1HostBoundary on document
   // capture at boot, before any minigame mounts (installHostGestureBoundary
   // -> GameSurface.onTouchEvent 197 @0x3c878 admission). DEX 194 @0x3d070
   // runs cancelActiveTouches 181 @0x3cad0 from the layout callback, never

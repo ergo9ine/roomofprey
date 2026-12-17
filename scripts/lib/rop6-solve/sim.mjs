@@ -57,7 +57,7 @@
  * first-visited (shortest = minimal-penalty) arrival wins the dedupe, which
  * also cuts the automatic retry cycles (fewer stages is strictly worse).
  */
-import { createRoP6PlayLoop } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { rop6MakeLcg } from '../../../src/packs/rop6/core/vm.js';
 import { createRoP6TickClock } from '../../../src/packs/rop6/core/stepper.js';
 import { planTap, liveTapPoints, liveHitMatchesUid } from './env.mjs';

@@ -155,12 +155,6 @@ export default [
     },
   },
   {
-    files: ['src/platform/adapters/logger.js'],
-    rules: {
-      'no-console': 'off',
-    },
-  },
-  {
     files: ['server/**/*.js'],
     plugins: { 'rop-standards': ropStandardsPlugin },
     languageOptions: { ...PARSER, globals: { ...globals.node, ...SERVER_WEB_GLOBALS } },
@@ -177,9 +171,5 @@ export default [
       ...STANDARDS_RULES,
       'no-console': 'off',
     },
-  },
-  {
-    files: ['src/game/rop3/minigames/native.js'],
-    linterOptions: { reportUnusedDisableDirectives: 'off' },
   },
 ];

@@ -3,7 +3,7 @@ import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd } from '../../../src/game/profile.js';
 import { ROP4_PACK } from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { createRoP4Boot, ROP4_BANK_COUNT, ROP4_BOOT_FORMAT, rop4LogicalSize, rop4MapIdOfSystemAsset, rop4UnstagedBg } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot, ROP4_BANK_COUNT, ROP4_BOOT_FORMAT, rop4LogicalSize, rop4MapIdOfSystemAsset, rop4UnstagedBg } from '../../../src/packs/rop4/host/boot.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { condFuncRefs, DANGLE_ROP4, EVT_VTABLE_ROP4, reachableTransitions, resolveEvtIdx, tapPlacement, tapToResolution, TRIGGER_TAP_ROP4 } from '../../../src/packs/rop4/core/events.js';
 import { colAniOf, doorsOf, findOp80Targets, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
@@ -15,13 +15,6 @@ import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
 import { getSwitchSelect4, ROP4_ENDING_LAYOUT } from '../../../src/packs/rop4/core/state.js';
 import { ROP4_GALLERY_TABS as TITLEFLOW_TABS } from '../../../src/packs/rop4/core/titleflow.js';
 import { ROP4_EVTSPR_SEQS, ROP4_FUNCTION_ROUTES, rop4EvtSprMaxFrame, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { ACHIEVEMENT_BAR_ANCHOR_COMP, ACHIEVEMENT_BAR_ANCHOR_ROP4, ACHIEVEMENT_BAR_BASE_OFFSET_X, ACHIEVEMENT_BAR_BASE_OFFSET_Y, ACHIEVEMENT_BAR_FILL_ASSET, ACHIEVEMENT_BAR_HEIGHT, ACHIEVEMENT_BAR_TAIL_ASSET, achievementBarAnchor, calculateAchievementBudget, planAchievementBarForFrame, renderAchievementBarForFrame, resolveAchievementFrameState } from '../../../src/packs/rop4/legacy-v1/render/achievement.js';
-import { buildRoP4CollectionModel, getRoP4EndSwitch, ROP4_ENDING_BANK_BYTES, setRoP4EndSwitch } from '../../../src/packs/rop4/legacy-v1/render/collection.js';
-import { buildRoP4GalleryPage, GALLERY_SCENE8_BLOBS, hitRoP4Gallery, paintRoP4GalleryPage, ROP4_CE_TAB_BUTTONS, ROP4_GALLERY_COUNT_OFFSET } from '../../../src/packs/rop4/legacy-v1/render/gallery.js';
-import { buildKeywordFrame } from '../../../src/packs/rop4/legacy-v1/render/notebook.js';
-import { createRoP4CharHub, ROP4_CHARHUB_LANDINGS_ROP4, ROP4_CHARHUB_LOCKED_POPUP_ROP4, ROP4_CHARHUB_TOUCH_ROP4 } from '../../../src/packs/rop4/legacy-v1/ui/charhub.js';
-import { createRoP4CollectDetailController } from '../../../src/packs/rop4/legacy-v1/ui/collectdetail.js';
-import { createRoP4GalleryController } from '../../../src/packs/rop4/legacy-v1/ui/gallery.js';
 import { SCREEN_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
 import { evtSprPos4, evtSprUnitOps, paintEvtSprUnit565 } from '../../../src/packs/rop4/render/effect-sprites.js';
 import { cgImageGroupUrl, collectPopupCgAsset, effectCgAssetForImage, expandStagedChild, eyePlayCgAssets, iconThumbsCgAsset, mapSliverCgAsset, ROP4_CG_EFFECT_ASSETS, titlePlatesCgAsset } from '../../../src/packs/rop4/render/images.js';
@@ -531,169 +524,6 @@ test('rop4 buygate: cond 0 operand n tests bit n-1 of gd+0x1847 (GetBuyItem(2, o
   assert.equal(cond(session, 0, [1]), false, 'bit 0 clear -> operand 1 false');
   assert.equal(cond(session, 0, [2]), true, 'operand 2 reads bit 1');
   // Scene-0's C0 arms therefore test two different purchase bits (F1 / F1 / F0).
-});
-    });
-  } finally {
-    __restoreGlobals(__gSnap);
-  }
-}
-
-// --- tests/rop4-charhub-touch.test.js ---
-{
-  const __gSnap = __snapshotGlobals();
-  try {
-    await __suiteDescribe("rop4-charhub-touch", async () => {
-/** RoP4 CharMenu HUB (2,4) touch — tests/rop4-charhub-touch.test.js.
- *
- *  Taps every component of `CharMenu::onReleasedComponent @0x507cc` against
- *  `src/packs/rop4/legacy-v1/ui/charhub.js` and asserts its target / locked popup / back.
- *  The 19 table slots (@0x507fc = addls @0x507f4 + 8, PC+8 applied; +4 slot
- *  @0x507f8 is the DEFAULT) are re-decoded FROM THE BINARY in this file —
- *  the machine's arm map must match slot-for-slot, and the DEFAULT @0x50854
- *  is proven to be a bare `ldmfd` return (word e8bd81f0).
- */
-
-
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const P4BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
-const u32 = (va) => P4BIN.readUInt32LE(va);
-const hx = (n) => `0x${n.toString(16)}`;
-const branchTarget = (va) => {
-  let off = u32(va) & 0xffffff;
-  if (off & 0x800000) off -= 0x1000000;
-  return (va + 8 + off * 4) >>> 0;
-};
-
-const WANT_ARMS = {
-  5: 0x508a0, 6: 0x508d0, 7: 0x508dc, 8: 0x50848, 9: 0x508e8, 10: 0x5094c,
-  11: 0x509a8, 12: 0x508e8, 13: 0x50854, 14: 0x50854, 15: 0x50854, 16: 0x50854,
-  17: 0x50854, 18: 0x50854, 19: 0x50854, 20: 0x50854, 21: 0x50854, 22: 0x50854, 23: 0x50858,
-};
-
-test('charhub touch: PC+8 table @0x507fc — every one of the 19 slot arms matches the binary', () => {
-  assert.equal(u32(0x507ec), 0xe2413005, 'sub r3,r1,#5 @0x507ec');
-  assert.equal(u32(0x507f0), 0xe3530012, 'cmp r3,#0x12 @0x507f0 (comps 5..23)');
-  assert.equal(u32(0x507f4) >>> 8, 0x908ff1, 'addls pc,pc,r3,lsl#2 @0x507f4');
-  assert.equal(ROP4_CHARHUB_TOUCH_ROP4.tableBase, 0x507f4 + 8, 'base = addls+8 (PC+8 applied)');
-  assert.equal(branchTarget(0x507f8), 0x50854, '+4 fall-through slot is the DEFAULT -> @0x50854 (never case 0)');
-  assert.equal(u32(0x50854), 0xe8bd81f0, 'DEFAULT body is a bare ldmfd return (no-op)');
-  for (let comp = 5; comp <= 23; comp += 1) {
-    const slot = 0x507fc + (comp - 5) * 4;
-    assert.equal(branchTarget(slot), WANT_ARMS[comp], `comp ${comp} slot @${hx(slot)}`);
-  }
-  // The nine prolist slot comps (0xd prop_list .. 0x16 prolist9) are in-table
-  // but every arm is the DEFAULT return — display cells, never buttons.
-  for (let comp = 13; comp <= 22; comp += 1) assert.equal(WANT_ARMS[comp], 0x50854);
-});
-
-const ALL = [1, 1, 1, 1, 1, 1, 1, 1, 1];
-const CODES9 = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-
-test('charhub touch: comps 5/6/7 route to the SIBLING collection frames (5,7)/(5,8)/(5,9)', () => {
-  const hub = createRoP4CharHub({ bank: ALL, charCodes: CODES9, profileReader: () => 1 });
-  assert.deepEqual({ verb: 5, frame: 5, sub: 7 }, (() => { const r = hub.press(5); return { verb: r.verb, frame: r.frame, sub: r.sub }; })(), 'comp 5 -> Keyword (5,7)');
-  const r5 = hub.press(5);
-  assert.equal(r5.action, 'nav');
-  assert.match(r5.via, /mov r0,#5 \/ @508a4 mov r1,#7 -> ChangeFrame\(5,7\) @508a8/);
-  const r6 = hub.press(6);
-  assert.deepEqual([r6.verb, r6.frame, r6.sub], [5, 5, 8], 'comp 6 -> ColEnd gallery (5,8)');
-  const r7 = hub.press(7);
-  assert.deepEqual([r7.verb, r7.frame, r7.sub], [5, 5, 9], 'comp 7 -> Mission (5,9)');
-});
-
-test('charhub touch: every nav target is a NATIVE frame of the frame host (no placeholder landing any more)', () => {
-  // The five hub targets (CharMenu::onReleasedComponent @0x507cc arms: ChangeFrame(5, 7..9) @0x508a0.., ClosePage ChangeFrame(2, 0x11) @0x4fd64,
-  // ChangeFrame(2, 5) @0x506bc) are ported frames now - src/ui/rop4/frames/{keyword,colend,mission,costume,profilebase}.js, each replayed against
-  // the shipped frame under Unicorn (tests/rop4-parity-notebook-*.test.js) and mounted by src/ui/rop4/frontmount.js - so the old
-  // landing='placeholder' / absentInPort claims ("frame ABSENT in the port") pinned a state the binary does not have.
-  const hub = createRoP4CharHub({ bank: ALL, charCodes: CODES9, profileReader: () => 1 });
-  const cases = [[5, '5,7', 'Keyword'], [6, '5,8', 'ColEnd'], [7, '5,9', 'Mission'], [8, '2,17', 'CostumePageList'], [9, '2,5', 'ProfileBase']];
-  for (const [comp, key, frame] of cases) {
-    const r = hub.press(comp);
-    assert.equal(r.landing, 'native-frame', `comp ${comp} lands on a native frame`);
-    assert.equal(r.nativeFrame, frame);
-    assert.equal(r.absentInPort, undefined, `comp ${comp}: nothing is absent in the port`);
-    assert.equal(ROP4_CHARHUB_LANDINGS_ROP4[key].nativeFrame, frame);
-    assert.match(ROP4_CHARHUB_LANDINGS_ROP4[key].module, /^src\/ui\/rop4\/frames\/[a-z]+\.js$/);
-  }
-});
-
-test('charhub touch: comp 8 pushes (2,17) via ClosePage @0x4fd64', () => {
-  const hub = createRoP4CharHub({ bank: ALL, charCodes: CODES9 });
-  const r = hub.press(8);
-  assert.deepEqual([r.verb, r.frame, r.sub], [2, 2, 17], 'ChangeFrame(2,17) verb 2 (push)');
-  assert.match(r.via, /ClosePage @4fd64 mov r0,#2 \/ @4fd68 mov r1,#0x11/);
-});
-
-test('charhub touch: comps 9/12 are the READER gate — nonzero -> (2,5), zero -> locked popup @0x4fd80', () => {
-  const pass = createRoP4CharHub({ bank: ALL, charCodes: CODES9, profileReader: () => 3 });
-  for (const comp of [9, 12]) {
-    const r = pass.press(comp);
-    assert.deepEqual([r.action, r.verb, r.frame, r.sub], ['nav', 2, 2, 5], `comp ${comp} with profiles -> ProfileBase (2,5) @0x4fd10`);
-    assert.match(r.via, /GetCountEnableProfile @908f0 = 3/);
-  }
-  const shut = createRoP4CharHub({ bank: ALL, charCodes: CODES9, profileReader: () => 0 });
-  for (const comp of [9, 12]) {
-    const r = shut.press(comp);
-    assert.equal(r.action, 'locked-popup', `comp ${comp} with zero profiles -> the locked popup (state, not a dead button)`);
-    assert.equal(r.popup, ROP4_CHARHUB_LOCKED_POPUP_ROP4.popup);
-    assert.match(r.via, /@50904 @0x908f0 == 0 -> CM_PopupState\(1\) @0x4fd80/);
-  }
-  assert.equal(shut.snapshot().popup, 'charhub-profile-locked', 'popup is armed STATE');
-  shut.closePopup();
-  assert.equal(shut.snapshot().popup, null, 'dismissed — the reader will decide again next press');
-  assert.throws(() => createRoP4CharHub({ bank: ALL, charCodes: CODES9, profileReader: () => -1 }).press(9), /non-negative int/, 'a broken reader fails closed at the press, like the native bl-site consumer');
-});
-
-test('charhub touch: arrows 10/11 page next/prev over PERMITTED slots only (UI_ChangeCharacter @0x5075c)', () => {
-  const bank = [1, 0, 1, 1, 1, 1, 1, 1, 1]; // slot 1 locked (bank byte decides)
-  const codes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // 2 pages (9 + 3)
-  const hub = createRoP4CharHub({ bank, charCodes: codes, profileReader: () => 1 });
-  assert.deepEqual({ ...hub.snapshot() }, { page: 0, selection: 0, popup: null, enableCount: 10 },
-    '10 permitted of 12 rows: bank[1] locks BOTH pages (GetCountEnableChar folds to the same count)');
-  const next = hub.press(10);
-  assert.deepEqual([next.action, next.direction, next.selection, next.page], ['page', 'next', 2, 0], 'skips the LOCKED slot 1');
-  assert.match(next.via, /@0xab980\(8\).*UI_ChangeCharacter @5075c/, 'comp 10 -> bl @0xab980(8) @0x50954');
-  for (let i = 0; i < 6; i += 1) hub.press(10);
-  assert.equal(hub.snapshot().selection, 8, 'walks the rest of page 0');
-  const pageJump = hub.press(10);
-  assert.deepEqual([pageJump.selection, pageJump.page], [9, 1], 'past row 9 the band pages (page = floor(sel/9))');
-  const skipLocked = hub.press(10);
-  assert.deepEqual([skipLocked.selection, skipLocked.page], [11, 1], 'the locked slot-1 row is skipped on page 2 too');
-  const edgeNext = hub.press(10);
-  assert.equal(edgeNext.moved, false, 'clamped at the last permitted char (no invented wrap)');
-  const prev1 = hub.press(11);
-  assert.deepEqual([prev1.direction, prev1.selection, prev1.page], ['prev', 9, 1], 'comp 11 -> @0xab980(4) @0x509b0 prev, past the lock');
-  const prev2 = hub.press(11);
-  assert.deepEqual([prev2.selection, prev2.page], [8, 0], 'pages back below row 0');
-});
-
-test('charhub touch: comp 0x17 pops back to the title — both (3,0)/(3,2) arms are verb 3', () => {
-  const hub = createRoP4CharHub({ bank: ALL, charCodes: CODES9 });
-  const r = hub.press(0x17);
-  assert.equal(r.action, 'back');
-  assert.equal(r.verb, 3, 'ChangeFrame(3,*) is ReturnFrame (POP) @0x4a138 — back to the title');
-  assert.deepEqual(r.changeFrame, [3, 0], 'cmp r1,#0 @0x4fd28 equal -> (3,0) @0x4fd30');
-  const r2 = hub.press(0x17, { fromSecondState: true });
-  assert.deepEqual(r2.changeFrame, [3, 2], 'not-equal -> (3,2) @0x4fd3c/@0x4fd40');
-  assert.deepEqual([r.arms.eq.changeFrame, r.arms.ne.changeFrame], [[3, 0], [3, 2]], 'both binary arms recorded (tails b ChangeFrame @0x97bc8)');
-  assert.match(r.via, /@50858 arm -> bl @4fbd8/);
-  assert.match(r.lands, /title/);
-});
-
-test('charhub touch: slot comps 0xd..0x16 and out-of-window comps are the DEFAULT no-op @0x50854', () => {
-  const hub = createRoP4CharHub({ bank: ALL, charCodes: CODES9 });
-  for (let comp = 0xd; comp <= 0x16; comp += 1) {
-    const r = hub.press(comp);
-    assert.equal(r.action, 'inert', `prolist comp 0x${comp.toString(16)} is inert`);
-    assert.match(r.via, /-> @50854/, 'table slot branches to the DEFAULT return');
-  }
-  for (const comp of [0, 2, 3, 4, 24, 99]) {
-    const r = hub.press(comp);
-    assert.equal(r.action, 'inert', `comp ${comp} is out of the 5..23 window`);
-    assert.match(r.via, /DEFAULT slot @507f8 -> @50854/);
-  }
-  assert.equal(hub.press(null).action, 'inert', 'a non-integer comp id is the DEFAULT too');
 });
     });
   } finally {
@@ -1936,7 +1766,7 @@ test('[P4-C29] scene 6 F13: sprite 29 is drawn through the cut-in and the line t
  *  tests/rop4-drawarms.test.js + tests/rop4-drawarms2.test.js) sit staged
  *  in `public/assets4/images/cg.json` (38 assets / 169 children) with
  *  resolvers in `src/packs/rop4/render/images.js` — the boot loads them once
- *  per boot (`loadCgImageGroup`, `src/packs/rop4/core/boot.js`), and the new
+ *  per boot (`loadCgImageGroup`, `src/packs/rop4/host/boot.js`), and the new
  *  `src/packs/rop4/render/effect-sprites.js` draws three of the four opcode
  *  families at the reversed origins pinned by
  *  tests/rop4-sprite-positions.test.js:
@@ -2084,16 +1914,17 @@ test('rop4 effect-renderer: loadCgImageGroup is defined once and called once per
   // boot call) is unchanged.
   const norm = (arr) => arr.map((h) => h
     .replace(/^src\/packs\/rop4\/render\/images\.js:\d+:/, 'src/packs/rop4/render/images.js:<line>:')
-    .replace(/^src\/packs\/rop4\/core\/boot\.js:\d+:/, 'src/packs/rop4/core/boot.js:<line>:'));
+    .replace(/^src\/packs\/rop4\/core\/boot\.js:\d+:/, 'src/packs/rop4/host/boot.js:<line>:')
+    .replace(/^src\/packs\/rop4\/host\/boot\.js:\d+:/, 'src/packs/rop4/host/boot.js:<line>:'));
   assert.deepEqual(norm(hits), [
-    'src/packs/rop4/core/boot.js:<line>:const group = await loadCgImageGroup(fetchJsonImages);',
+    'src/packs/rop4/host/boot.js:<line>:const group = await loadCgImageGroup(fetchJsonImages);',
     'src/packs/rop4/render/images.js:<line>:export async function loadCgImageGroup(fetchJson) {',
   ], 'loadCgImageGroup has exactly two code mentions: its definition and the once-per-boot call in cgPixelsForBoot');
   // A move back to the definition-only single hit would mean the loader
   // wiring was reverted: pixelsForCurrent would serve room groups only and
   // all 38 staged effect assets would go inert again (staged files, zero
   // drawn pixels). That regression is this assertion failing.
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
   assert.ok(boot.includes('cgPixelsForBoot'), 'boot.js caches the CG group beside pixelCache (cgPixelsForBoot)');
   assert.ok(boot.includes('loadSceneImageGroup'), 'boot.js still loads scene groups (the contrast)');
   assert.ok(boot.includes('loadBankImageGroup'), 'boot.js still loads bank groups (the contrast)');
@@ -2105,7 +1936,7 @@ test('rop4 effect-renderer: boot loads the 38-asset CG group exactly once, room 
     if (p === 'images/cg.json') cgFetches += 1;
     return JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   };
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
   await boot.drainOpening();
   // Room list byte-identical: scene 163 renders the committed 30-call list
@@ -2268,7 +2099,7 @@ test('rop4 effect-renderer: effect-sprites.js exists and owns 20/21+93+25; rende
     'no effect-renderer module (that name stays unbuilt; positions spec pins its absence)');
   assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'render', 'cg-overlay.js')),
     'no cg-overlay module either');
-  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
   assert.ok(boot.includes('effect-sprites.js'), 'boot.js imports the effect-sprite module');
   assert.ok(boot.includes('resolveFocusChild'), 'boot.js resolves focus pixels from the cached CG group');
   assert.ok(boot.includes('focus93'), 'boot.js reports the op93 paint (focus93, null when the gate says no)');
@@ -2307,7 +2138,7 @@ test('rop4 effect-renderer: VM banks these as effect records with no pixel consu
 /* ---------------- 5. the pin, rewritten forward: 2 draw in boot, 26 at the renderer ---------------- */
 
 test('rop4 effect-renderer: 2 draw in boot (popup + focus), the 24 event sprites draw at the renderer (rop4-spritedef-build)', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   globalThis.ImageData = globalThis.ImageData ?? class {
@@ -2344,7 +2175,7 @@ function countPaintedRgba(rgba, count) {
 }
 
 async function cgMap() {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2382,12 +2213,12 @@ test('rop4 effect-renderer: df2124 child 1 is 373 painted pixels under pack-4 bl
     popupIconPlacement,
     resolvePopupIconPixels,
     describeRoP4ItemPopupIcon,
-  } = await import("../../../src/packs/rop4/render/itempopup.js");
+  } = await import("../../helpers/rop4-itempopup.js");
   const {
     compositePopupIcon,
     countRop4PaintedPixels,
   } = await import("../../../src/packs/rop4/render/layout-helpers.js");
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -2441,8 +2272,8 @@ test('rop4 effect-renderer: the collect card is the HUD frame\'s, not a room-fra
     constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
   };
   try {
-    const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
-    const { resolvePopupIconPixels } = await import("../../../src/packs/rop4/render/itempopup.js");
+    const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
+    const { resolvePopupIconPixels } = await import("../../helpers/rop4-itempopup.js");
     const fetchJson = async (p) => JSON.parse(
       fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
     const canvas = {
@@ -2660,54 +2491,6 @@ test('rop4 effect-renderer: op25 paints both arms (slot0 df1572_0: 2,421; slot1 
 
 /* ---------------- 7. fail-closed: the gate saying no draws nothing ---------------- */
 
-test('rop4 effect-renderer: ops 20/21 gates fail closed (states 0/1/4/5 draw nothing; missing words named)', async () => {
-  const {
-    evtSprPostRenderGate,
-    evtSprScreenPos,
-    evtSprChildIndex,
-  } = await import("../../../src/packs/rop4/render/effect-sprites.js");
-  for (const s of [0, 1, 4, 5]) {
-    assert.equal(evtSprPostRenderGate(s), false, `PostRender @0x8a6b8 skips state ${s}`);
-  }
-  for (const s of [2, 3, 6, 7]) {
-    assert.equal(evtSprPostRenderGate(s), true, `PostRender @0x8a6b8 draws state ${s}`);
-  }
-  // PIN MOVED FORWARD (battle-draw-build job): {0,1,4,5} are no longer a
-  // dead refusal. The native @0x8a690-@0x8a6ac routes those states to
-  // DrawBattle @0x89604 (`bl @0x8a6f0`), and the port now routes them
-  // through rop4BattlePostRenderArm -> compositeBattlePostRender
-  // (src/render/rop4/battle.js) instead of painting nothing. The evt-spr
-  // gate above is unchanged and still correct (DrawBattle owns that frame).
-  // move-back-means: deleting src/render/rop4/battle.js + the {0,1,4,5} arm
-  // and hook in effect-sprites.js restores the blank room frame this pinned;
-  // this import fails first.
-  const { rop4BattlePostRenderArm, compositeBattlePostRender } = await import("../../../src/packs/rop4/legacy-v1/render/battle.js");
-  for (const s of [0, 1, 4, 5]) {
-    assert.equal(rop4BattlePostRenderArm(s), true, `PostRender @0x8a6ac routes state ${s} to DrawBattle @0x89604 (was: painted nothing)`);
-  }
-  for (const s of [2, 3]) {
-    assert.equal(rop4BattlePostRenderArm(s), false, `state ${s} stays on the evt-spr/face/text path`);
-  }
-  assert.equal(typeof compositeBattlePostRender, 'function', 'the battle hook is the {0,1,4,5} arm');
-  // stub 2d ctx (a plain empty buffer): fixture data, never a live sample.
-  const noBattle = compositeBattlePostRender(
-    { getImageData: () => ({ data: new Uint8ClampedArray(400 * 240 * 4), width: 400, height: 240 }), putImageData: () => {} },
-    { w: 400, h: 240, battle: { state: 2 }, frame: 0 },
-  );
-  assert.equal(noBattle.visible, false, 'state 2 is not a battle arm (no battle paint)');
-  assert.throws(() => evtSprScreenPos({ d4: 0, d8: 240 }),
-    /evm394.*@0x81218/, 'missing X0 base names s16[evm+0x394] @0x81218');
-  assert.throws(() => evtSprScreenPos({ evm394: 0, d4: 0, d8: 240 }),
-    /evm3BE.*@0x811f4/, 'missing X0 stride names s16[evm+0x3BE] @0x811f4');
-  assert.throws(() => evtSprScreenPos({ evm394: 0, evm3BE: 0, d4: 0, d8: 240 }),
-    /extentX.*@0xca02c/, 'missing action-frame extent names the decoded width extent @0xca02c (leaf @0xd2818)');
-  // move back: the old refusal named the caller frame adjustment `frameAdjX
-  // @0xca144`; the def now supplies the extents, so a permitted record with no
-  // resolved extent names the extent read instead (the two blank-action defs
-  // and the banners still fail closed by name — @0x812c8 / [0x10C] @0x819ec).
-  assert.throws(() => evtSprChildIndex(7, 1),
-    /count gate @0xca19c/, 'child past the staged count names the count gate');
-});
 
 test('rop4 effect-renderer: op93 + op25 gates fail closed (0xff / 0 / missing named)', async () => {
   const {
@@ -2775,7 +2558,7 @@ test('rop4 effect-renderer: boot focus paints buffer-exact and counts the child 
     constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); }
   };
   try {
-    const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+    const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
     const { resolveFocusChild } = await import("../../../src/packs/rop4/render/effect-sprites.js");
     const { countRop4PaintedPixels } = await import("../../../src/packs/rop4/render/layout-helpers.js");
     const fetchJson = async (p) => JSON.parse(
@@ -2829,7 +2612,7 @@ test('rop4 effect-renderer: boot focus paints buffer-exact and counts the child 
 });
 
 test('[P4-C29] boot paints the VM\'s DrawEffSprite record on the room surface, with no battle gate; the event layer takes it when told', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   globalThis.ImageData = globalThis.ImageData ?? class {
@@ -2863,12 +2646,12 @@ test('[P4-C29] boot paints the VM\'s DrawEffSprite record on the room surface, w
   s.evtSprDraw4 = null;
   assert.equal((await boot.paintSceneFrame({})).evtSpr, null, 'op18 FreeAllSpr: nothing drawn');
   // the retired hook read the VM's effectImage effects; the VM owns the slots now (vm-rop4 evtSpr4 / evtSprDraw4)
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'core', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
   assert.ok(!src.includes("e?.type === 'effectImage'"), 'boot reads no effectImage effect');
 });
 
 test('rop4 effect-renderer: boot eye fails closed naming [0x10C]; applied:false parks nothing', async () => {
-  const { createRoP4Boot } = await import("../../../src/packs/rop4/core/boot.js");
+  const { createRoP4Boot } = await import("../../../src/packs/rop4/host/boot.js");
   const fetchJson = async (p) => JSON.parse(
     fs.readFileSync(path.join(ROOT, 'public', 'assets4', p), 'utf8'));
   const boot = await createRoP4Boot({ fetchJson, canvas: null });
@@ -4117,600 +3900,6 @@ test('rop4 fsrecord: nothing here changes port behaviour (save4.js untouched, se
   // ships as an unapplied diff with red-by-design probes, never a src/ write.
   assert.equal(layout.records.cash.size, 0x26, 'sibling layout pin undisturbed');
   assert.equal(layout.records.option.size, 0x0d, 'sibling layout pin undisturbed');
-});
-    });
-  } finally {
-    __restoreGlobals(__gSnap);
-  }
-}
-
-// --- tests/rop4-gallery-wired.test.js ---
-{
-  const __gSnap = __snapshotGlobals();
-  try {
-    await __suiteDescribe("rop4-gallery-wired", async () => {
-/** RoP4 gallery WIRED: paint (src/render/rop4/gallery.js) + touch (src/ui/rop4/
- *  gallery.js) against the native ColEnd (frame 8) contract — per-cell state
- *  1/0/4 from `GetSwitchEnd @0x90458` exactly as `CE_PageComponentSet @0xd2eb0`,
- *  12 cells/page comps 0x11..0x1c at the scene-8 blob positions resolved on the
- *  LIVE halves (never baked), tabs 9..12 -> CE_TabInit modes with title
- *  strings 198..201 and tab-release SFX 1622,
- *  the "n/m" count at live W/2-0x50, H/2-0x2d (@0xd3a6c/@0xd3a74), the
- *  achievement bar through the gauges job's planAchievementBarForFrame('colend',
- *  ...), and the cell-tap seen-write `SetSwitchEnd(id,2) @0xd4c8c` through the
- *  model. Art fail-closed by name: the UI-auto namespace (uiart.md §5) stages
- *  none of the gallery sprites, so the plan names them and paints NOTHING —
- *  a blank bank scores 0 pixels and even a full page only adds the bar.
- *
- *  Synthetic gd+0x100 bank: ids 0=1, 5=2, 29=3 (+ clear id 6=1 for the
- *  re-filter). No image is opened anywhere; no browser run; no git.
- */
-
-
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
-const IMG = path.join(ROOT, 'public', 'assets4', 'images');
-const fillRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2186_0.json'), 'utf8')).children[0]);
-const tailRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2187_0.json'), 'utf8')).children[0]);
-// [rop4-parity-saves] segment 0 of the frame bars is the df2185_0 head cap (CE_DrawAchievement @0xd3738; Unicorn: tests/rop4-parity-saves-achievement.test.js)
-const headRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2185_0.json'), 'utf8')).children[0]);
-
-function blankScreen(w = SCREEN_ROP4.w, h = SCREEN_ROP4.h) {
-  return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-}
-
-/** Synthetic live gd+0x100 bank through the model's own writer (@0x8fe70 arith). */
-function syntheticBank() {
-  const bank = new Array(ROP4_ENDING_BANK_BYTES).fill(0);
-  setRoP4EndSwitch(bank, 0, 1); // unseen death -> art state 1
-  setRoP4EndSwitch(bank, 5, 2); // seen death    -> art state 0
-  setRoP4EndSwitch(bank, 29, 3); // value 3       -> art state 4
-  setRoP4EndSwitch(bank, 6, 1); // clear (cat 1)  — hidden by the deaths32 filter
-  return bank;
-}
-
-function emptyModel() {
-  return buildRoP4CollectionModel({
-    endings: CONTENT.endings,
-    endingBank: new Array(ROP4_ENDING_BANK_BYTES).fill(0),
-  });
-}
-
-/* ---------------- 1. the page, two display sizes, reader-decided states ---------------- */
-
-test('page at 400x240: cells 0/5/29/6 list in row order with art states 1/0/4, no titles, count at live halves', () => {
-  const bank = syntheticBank();
-  const plan = buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3, page: 0, display: { w: 400, h: 240 } });
-  assert.deepEqual(plan.list, [0, 5, 6, 29], 'filtered-unlocked list in row order (CE_GetAttainmentCnt @0xd31bc loop)');
-  assert.equal(plan.cells.length, 12, '12 cells/page (mov #0xc @0xd2ee8)');
-  const byCell = Object.fromEntries(plan.cells.map((c) => [c.cell, c]));
-  assert.equal(byCell[0].id, 0);
-  assert.equal(byCell[0].display.state, 1, 'value 1 -> comp state 1 (cmp #1 @0xd2f9c)');
-  assert.equal(byCell[1].id, 5);
-  assert.equal(byCell[1].display.state, 0, 'value 2 -> state 0 (@0xd2f28 -> @0xd3038)');
-  assert.equal(byCell[2].id, 6);
-  assert.equal(byCell[2].display.state, 1);
-  assert.equal(byCell[3].id, 29);
-  assert.equal(byCell[3].display.state, 4, 'value 3 -> state 4 (@0xd2f40, r2=#4 @0xd2f34)');
-  for (let k = 4; k < 12; k += 1) {
-    assert.equal(byCell[k].id, null, 'page past the list: HIDDEN sprite, no placeholder (@0xd2e64)');
-    assert.equal(byCell[k].hidden, true);
-  }
-  for (const c of plan.cells) {
-    assert.equal(c.title, null, 'the native paints NO title on a cell — nothing invented');
-    assert.ok(c.artFailClosed.includes('tag_GbmData_for_UI') || c.hidden, 'cell art fails closed by NAME (unstaged UI-auto namespace)');
-  }
-  assert.ok(!/title/.test(JSON.stringify(plan.cells.map((c) => c.display))), 'no title survives on any cell display');
-  // Count "n/m" at the LIVE halves (device-derived, @0xd3a6c/@0xd3a74).
-  assert.equal(plan.countText.text, '4/40', '[this,#0x88]/[this,#0x9a] of the all-tab');
-  assert.equal(plan.countText.x, 400 / 2 - ROP4_GALLERY_COUNT_OFFSET.x);
-  assert.equal(plan.countText.y, 240 / 2 - ROP4_GALLERY_COUNT_OFFSET.y);
-  // Bar from the existing gauges-job plan, keyed to the live pair.
-  assert.equal(plan.achievement.scalar, 4);
-  assert.equal(plan.achievement.total, 40);
-  assert.match(plan.achievement.drawOrder, /@0xd3be8/);
-});
-
-test('page at 480x270: every rect re-derives from the LIVE halves — nothing baked', () => {
-  const bank = syntheticBank();
-  const small = buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3, display: { w: 400, h: 240 } });
-  const big = buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3, display: { w: 480, h: 270 } });
-  assert.equal(small.cells[0].rect.x, 115, 'cell0 X = -85 + 0 + trunc(50*400/100)');
-  assert.equal(small.cells[0].rect.y, 98, 'cell0 Y = -22 + 0 + trunc(50*240/100)');
-  assert.equal(big.cells[0].rect.x, -85 + Math.trunc(50 * 480 / 100));
-  assert.equal(big.cells[0].rect.y, -22 + Math.trunc(50 * 270 / 100));
-  assert.notEqual(small.cells[0].rect.x, big.cells[0].rect.x, 'the same cell lands elsewhere at another size — live halves, not a baked pair');
-  assert.equal(big.countText.x, 480 / 2 - 0x50);
-  assert.equal(big.countText.y, 270 / 2 - 0x2d);
-  assert.notEqual(small.countText.x, big.countText.x);
-  assert.throws(() => buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3 }),
-    /DEVICE-DERIVED.*never baked/, 'no display halves -> fail closed (no default size)');
-});
-
-/* ---------------- 2. tabs re-filter; seen-write; CollectDetail STATE ---------------- */
-
-test('tab tap re-filters: deaths32 keeps ids 0,5,29 only; count becomes 3/32; title strings 198..201, release SFX 1622', () => {
-  const bank = syntheticBank();
-  const ctl = createRoP4GalleryController({ model: emptyModel(), endingBank: bank, tab: 3 });
-  const hit = ctl.tapTab(10); // CE_TabInit: button 10 -> tab 0
-  assert.equal(hit.tab, 0);
-  assert.equal(hit.sfx, 1622, 'every tab release plays SFX 1622 (ColEnd::onReleasedComponent @0xd44ec)');
-  assert.equal(hit.stringId, 199, 'the title getString id stays 199');
-  assert.match(hit.via, /CE_TabInit @0xd4228/);
-  const plan = ctl.plan({ w: 400, h: 240 });
-  assert.deepEqual(plan.list, [0, 5, 29], 'the clear id 6 is filtered out (cat==1 arm @0xd3458 keeps it for e02 only)');
-  assert.equal(plan.cells[3].id, null);
-  assert.equal(plan.countText.text, '3/32');
-  assert.equal(plan.achievement.total, 32);
-  for (const t of ROP4_CE_TAB_BUTTONS) {
-    assert.equal(t.stringId, 198 + (t.button - 9), 'title getString ids 198..201 (@0xd4320/@0xd4308/@0xd42f0/@0xd4258)');
-    assert.equal(t.sfx, 1622, 'tab-release SFX 1622, not the string id');
-  }
-  assert.deepEqual(
-    TITLEFLOW_TABS.map((t) => [t.button, t.tab, t.sfx]),
-    ROP4_CE_TAB_BUTTONS.map((t) => [t.button, t.tab, t.stringId]),
-    'titleflow (getString ids) and the paint share ONE CE_TabInit contract',
-  );
-  // Move BACK means: restoring `sfx: 198..201` in the paint makes the two
-  // sfx columns diverge from titleflow's string ids and the tabs go silent.
-});
-
-test('cell tap marks SEEN: value-1 cell writes 2 into the bank (@0xd48f4 gate -> @0xd4c8c); value-2/3 cells keep the bank', () => {
-  const bank = syntheticBank();
-  const ctl = createRoP4GalleryController({ model: emptyModel(), endingBank: bank, tab: 0 });
-  const tap = ctl.tapCell(0); // list[0] = id 0, value 1
-  assert.equal(tap.action, 'collect-detail');
-  assert.equal(tap.id, 0);
-  assert.equal(tap.markedSeen, true);
-  assert.equal(tap.valueBefore, 1);
-  assert.equal(tap.valueAfter, 2, 'SetSwitchEnd(id,2) through the model');
-  assert.equal(getRoP4EndSwitch(bank, 0), 2, 'the live gd+0x100 record carries the seen bit');
-  const again = ctl.tapCell(1); // id 5, value 2 -> gate @0xd48f4 fails, no write
-  assert.equal(again.markedSeen, false);
-  assert.equal(again.valueAfter, 2);
-  const three = ctl.tapCell(2); // id 29, value 3 -> no write either
-  assert.equal(three.markedSeen, false);
-  assert.equal(getRoP4EndSwitch(bank, 29), 3);
-  const re = ctl.plan({ w: 400, h: 240 });
-  assert.equal(re.cells[0].display.state, 0, 'the repaint follows the READER: id 0 now paints state 0');
-  // CollectDetail (2,6) is LIVE here (collectDetail-build.md): the tap
-  // returns the detail route — ending id + the caller tab's ACTIVE list +
-  // the live bank — for createRoP4CollectDetailController. Move BACK means:
-  // restoring `paintFailClosed` re-swallows the tap (the gallery repaints,
-  // the detail never opens — collectdetail.md §5).
-  assert.deepEqual(tap.changeFrame, [2, 6]);
-  assert.equal(tap.detail.screen, 'CollectDetail');
-  assert.equal(tap.detail.caller, 8, 'Init arm 3 (caller frame 8 ColEnd) @0x54a30');
-  assert.equal(tap.detail.endingId, 0);
-  assert.deepEqual([...tap.detail.list], [...emptyModel().tabs[0].members], 'active tab list = tab members (detail prev/next clamp to it)');
-  assert.equal(tap.detail.listIndex, 0, 'id 0 heads the e01 members');
-  assert.equal(tap.detail.tab, 0);
-  assert.equal(tap.detail.page, 0);
-  assert.equal(tap.detail.bank, bank, 'the LIVE gd+0x100 record rides the route (shared ref)');
-  assert.ok(!('paintFailClosed' in tap), 'the named fail-closed is replaced by the live route');
-  assert.match(tap.detail.via, /PD_SetInfo @0x53558/);
-  const opened = createRoP4CollectDetailController({
-    bank: tap.detail.bank, endings: CONTENT.endings, chars: CONTENT.chars,
-    list: tap.detail.list, endingId: tap.detail.endingId, caller: 8, tab: tap.detail.tab, page: tap.detail.page,
-  });
-  assert.equal(opened.snapshot().endingId, 0);
-  assert.equal(opened.opened().markedSeen, false, 'the gallery tap already wrote 2 — the PD_SetInfo open (@0x5397c iff 1) sees 2');
-});
-
-test('nav comps answer with the named sibling frames; back pops to the title root; pages refuse out of range', () => {
-  const bank = syntheticBank();
-  const ctl = createRoP4GalleryController({ model: emptyModel(), endingBank: bank, tab: 3 });
-  const pro = ctl.tapNav(4);
-  assert.deepEqual([pro.verb, pro.frame, pro.screen], [5, 4, 'ProfileBase'], 'comp 4 -> ProfileBase (5,4) @0xd4588');
-  assert.match(pro.via, /@0xd4588/);
-  const key = ctl.tapNav(5);
-  assert.deepEqual([key.verb, key.frame, key.screen], [5, 7, 'Keyword'], 'comp 5 -> Keyword (5,7) @0xd4598');
-  const miss = ctl.tapNav(7);
-  assert.deepEqual([miss.verb, miss.frame, miss.screen], [5, 9, 'Mission'], 'comp 7 -> Mission (5,9) @0xd45a8');
-  assert.equal(ctl.tapNav(6).action, 'noop', 'comp 6 = self no-op');
-  const back = ctl.tapBack();
-  assert.equal(back.verb, 4, 'back comp 0x1d -> TopState(4,0) @0xd4548 — to the title');
-  assert.match(back.via, /@0xd4544/);
-  assert.equal(ctl.tapPage(0xd).action, 'page-refused', '1-page list: next refuses (no wrap, no clamp)');
-  assert.equal(ctl.tapPage(0xe).action, 'page-refused', 'prev below page 0 refuses');
-});
-
-/* ---------------- 3. geometry provenance: re-walk the staged blob ---------------- */
-
-test('scene-8 blob cells re-walked from record df1882_0 match the table the paint embeds', () => {
-  const blob = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records', '0980-e7806031.bin'));
-  assert.equal(crypto.createHash('sha256').update(blob).digest('hex'), UISCENE_BLOB_ROP4.recordSha256, 'record identity');
-  let p = 0;
-  const nlen = blob[p]; p += 1; p += nlen; p += 2;
-  const sceneCount = blob[p]; p += 1;
-  assert.equal(sceneCount, 27);
-  const want = new Map();
-  for (const [comp, cell] of Object.entries(GALLERY_SCENE8_BLOBS.cells)) want.set(Number(comp), cell);
-  for (const c of GALLERY_SCENE8_BLOBS.cellComps) want.set(c.comp, c);
-  const seen = new Map();
-  for (let s = 0; s < sceneCount; s += 1) {
-    const sl = blob[p]; p += 1; p += sl;
-    p += 1;
-    const compCount = blob[p]; p += 1;
-    for (let c = 0; c < compCount; c += 1) {
-      const at = p;
-      const cl = blob[p]; p += 1;
-      const label = blob.toString('latin1', p, p + cl).replace(/\x00+$/, ''); p += cl;
-      const x = blob.readInt16LE(p); const y = blob.readInt16LE(p + 2);
-      const wp = blob[p + 4]; const hp = blob[p + 5]; const art = blob[p + 6];
-      p += 8;
-      const nf = blob[p]; p += 1;
-      const frames = [];
-      for (let f = 0; f < nf; f += 1) {
-        frames.push({ dx: blob.readInt16LE(p + f * 8), dy: blob.readInt16LE(p + 2 + f * 8), w: blob.readInt16LE(p + 4 + f * 8), h: blob.readInt16LE(p + 6 + f * 8) });
-      }
-      p += nf * 8;
-      const subs = blob[p]; p += 1; p += subs * 0x56;
-      if (s === 8 && want.has(c)) seen.set(c, { at, label, x, y, wp, hp, art, frames });
-    }
-  }
-  assert.equal(p, blob.length, 'exact-EOF walk');
-  assert.equal(seen.size, 12 + 15, 'all 27 cited comps found in scene 8');
-  for (const [comp, cell] of want) {
-    const got = seen.get(comp);
-    assert.equal(got.at, cell.at, `comp ${comp.toString(16)} blob offset`);
-    assert.equal(got.label, cell.label);
-    assert.deepEqual({ x: got.x, y: got.y, wp: got.wp, hp: got.hp, art: got.art },
-      { x: cell.x, y: cell.y, wp: cell.wp, hp: cell.hp, art: cell.art },
-      `comp ${comp.toString(16)} cell values`);
-    if (cell.frame) assert.deepEqual(got.frames[0], cell.frame, `comp ${comp.toString(16)} state cell`);
-  }
-});
-
-/* ---------------- 4. pixels: only the bar paints; blank canvas scores 0 ---------------- */
-
-test('blank bank: the page paints ZERO pixels and every surface fails closed by name', () => {
-  const plan = buildRoP4GalleryPage({
-    model: emptyModel(), endingBank: new Array(ROP4_ENDING_BANK_BYTES).fill(0), tab: 3, display: { ...SCREEN_ROP4 },
-  });
-  assert.equal(plan.list.length, 0);
-  assert.equal(plan.countText.text, '0/40');
-  assert.equal(plan.achievement.budget, 0);
-  const target = blankScreen();
-  const receipt = paintRoP4GalleryPage(plan, { target }); // no strips needed at budget 0
-  assert.equal(receipt.paintedPixels, 0);
-  assert.equal(countRop4PaintedPixels(target.data, target.width * target.height), 0, 'blank canvas scores 0');
-});
-
-test('full page: exactly the bar strips land — cells/tabs/nav/back/chrome add NO invented pixels', () => {
-  const bank = syntheticBank();
-  const plan = buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3, display: { ...SCREEN_ROP4 } });
-  const target = blankScreen();
-  const receipt = paintRoP4GalleryPage(plan, { target, fillRgba, tailRgba, headRgba });
-  assert.equal(plan.achievement.budget, receipt.bar.budget);
-  assert.equal(countRop4PaintedPixels(target.data, target.width * target.height),
-    plan.achievement.budget * 12, 'pixels == budget columns x 12 rows — nothing else painted');
-  assert.throws(() => paintRoP4GalleryPage(plan, { target: blankScreen() }),
-    /fill and tail pixel bytes/, 'a non-empty bar without the staged strips fails closed (no guessed pixels)');
-  const names = JSON.stringify({
-    fail: plan.chromeFailClosed,
-    cells: plan.cells.map((c) => c.artFailClosed),
-    tabs: plan.tabs.map((t) => t.artFailClosed),
-    nav: plan.nav.map((n) => n.artFailClosed),
-    back: plan.back.artFailClosed,
-  });
-  for (const art of ['04_c_endbg', '04_c_chain', '04_c_scrollbar', '04_c_end01', '04_c_tep_all', '04_c_m_pro', '00_c_close']) {
-    assert.ok(names.includes(art), `${art} named in the fail-closed set`);
-  }
-});
-
-/* ---------------- 5. hit test on the live plan ---------------- */
-
-test('hit test: tab button, cell and back resolve from the LIVE rects (inclusive AABB @0x97e24)', () => {
-  const bank = syntheticBank();
-  const display = { w: 400, h: 240 };
-  const plan = buildRoP4GalleryPage({ model: emptyModel(), endingBank: bank, tab: 3, display });
-  const tab = plan.tabs.find((t) => t.button === 12);
-  assert.deepEqual(hitRoP4Gallery(plan, tab.rect.x + 5, tab.rect.y + 5), { kind: 'tab', button: 12, comp: 12 });
-  const cell = plan.cells[1];
-  assert.deepEqual(hitRoP4Gallery(plan, cell.rect.x + 1, cell.rect.y + 1), { kind: 'cell', cell: 1, comp: cell.comp, id: cell.id });
-  assert.equal(hitRoP4Gallery(plan, plan.back.rect.x + 2, plan.back.rect.y + 2).kind, 'back');
-  const ctl = createRoP4GalleryController({ model: emptyModel(), endingBank: bank, tab: 3 });
-  const res = ctl.tap(cell.rect.x + 1, cell.rect.y + 1, display);
-  assert.equal(res.action, 'collect-detail', 'a tap routes through the plan to the model write');
-  assert.equal(res.id, 5, 'cell 1 = id 5');
-  assert.equal(res.markedSeen, false, 'value 2 stays 2 (gate @0xd48f4)');
-});
-    });
-  } finally {
-    __restoreGlobals(__gSnap);
-  }
-}
-
-// --- tests/rop4-gauges-wired.test.js ---
-{
-  const __gSnap = __snapshotGlobals();
-  try {
-    await __suiteDescribe("rop4-gauges-wired", async () => {
-/** RoP4 achievement gauges WIRED into the frame renderers — per-frame paint proof.
- *
- *  The renderer (src/render/rop4/achievement.js) used to have a single importer: its own
- *  unit. This file proves the three frame call sites at the native wrapper BL addresses:
- *  - Keyword `buildKeywordFrame` (src/render/rop4/notebook.js) plans the bar where the
- *    native `Keyword` wrapper @0xa6b24 BLs KW_DrawAchievement @0xa6b68 (draw state 1,
- *    after the frame chrome, before the 12 cells), fed by the frame's own
- *    `summary.known` / 200 sweep of the gd+0x10b 2-bit bank.
- *  - ColEnd `buildRoP4CollectionModel` (src/render/rop4/collection.js) plans the bar where
- *    the native `ColEnd` wrapper @0xd3bac BLs CE_DrawAchievement @0xd3be8 (draw state 2),
- *    fed by the tab pairs (unlocked / tab total) — the exact [frame,#0x88]/[frame,#0x9a]
- *    outputs of `CE_GetAttainmentCnt @0xd31bc` (40-row bound `cmp #0x28`).
- *  - Mission: NO port renderer exists for the 9_COLLEC_MISS frame and cell [frame,#0x92]
- *    has no port-side open-count model (the ctor @0x53288 only zeroes it @0x532d0), so the
- *    bar FAILS CLOSED BY NAME at resolveAchievementFrameState — pinned here, never guessed.
- *
- *  Per-frame paint proof on a 400x240 buffer from the staged df2186_0/df2187_0 strips:
- *  tiled columns equal calculateAchievementBudget(scalar,total) at (compX + 0xa, compY + 0x1f)
- *  with the df2187 tail cap at budget-1, and a blank/zero-count frame paints no fill
- *  (an empty canvas scores 0). The component-8 anchor is never baked: this file re-walks
- *  record df1882_0 (pinned sha256) and re-derives the position from the blob cells.
- *  No image is opened anywhere.
- */
-
-
-
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const IMG = path.join(ROOT, 'public', 'assets4', 'images');
-const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
-
-const fillRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2186_0.json'), 'utf8')).children[0]);
-const tailRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2187_0.json'), 'utf8')).children[0]);
-// [rop4-parity-saves] segment 0 of the frame bars is the df2185_0 head cap (Unicorn: tests/rop4-parity-saves-achievement.test.js)
-const headRgba = expandStagedChild(JSON.parse(fs.readFileSync(path.join(IMG, 'df2185_0.json'), 'utf8')).children[0]);
-
-function blankScreen() {
-  return { width: SCREEN_ROP4.w, height: SCREEN_ROP4.h, data: new Uint8ClampedArray(SCREEN_ROP4.w * SCREEN_ROP4.h * 4) };
-}
-
-/** Every x with a fully-opaque pixel in the bar band rows [y, y+12). */
-function paintedColumns(target, y0, y1) {
-  const cols = [];
-  for (let x = 0; x < target.width; x += 1) {
-    for (let y = y0; y < y1; y += 1) {
-      const i = (y * target.width + x) * 4;
-      if (target.data[i + 3] > 127) { cols.push(x); break; }
-    }
-  }
-  return cols;
-}
-
-function columnBytes(target, x, y0) {
-  const out = [];
-  for (let row = 0; row < ACHIEVEMENT_BAR_HEIGHT; row += 1) {
-    const i = ((y0 + row) * target.width + x) * 4;
-    out.push(...target.data.slice(i, i + 4));
-  }
-  return out;
-}
-
-function expectedColumnBytes(col) {
-  const out = [];
-  for (let row = 0; row < ACHIEVEMENT_BAR_HEIGHT; row += 1) {
-    out.push(...col.subarray(row * 4, row * 4 + 4));
-  }
-  return out;
-}
-
-function paintScreenPlan(plan) {
-  const target = blankScreen();
-  const state = plan.frame === 'keyword'
-    ? { known: plan.scalar, total: plan.total }
-    : { unlocked: plan.scalar, total: plan.total };
-  const receipt = renderAchievementBarForFrame(plan.frame, state,
-    { anchorX: plan.x, anchorY: plan.y, target, fillRgba, tailRgba, headRgba });
-  return { target, receipt };
-}
-
-/* ---------------- 0. wiring pins (the frame renderers call the renderer) ---------------- */
-
-test('wired: notebook.js + collection.js call planAchievementBarForFrame (native BL sites)', () => {
-  const nb = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'legacy-v1', 'render', 'notebook.js'), 'utf8');
-  const co = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'legacy-v1', 'render', 'collection.js'), 'utf8');
-  assert.match(nb, /planAchievementBarForFrame\('keyword', \{ known: knownCount \+ reserved2Count \+ reserved3Count/,
-    'keyword frame plans the bar from its own open-count sweep (any non-zero field: GetCountAllOpenKeyword @0x90838; port site of wrapper BL @0xa6b68)');
-  assert.match(co, /planAchievementBarForFrame\('colend', \{ unlocked, total: members\.length \}\)/,
-    'colend frame plans the bar per tab, from the CE_GetAttainmentCnt pair (port site of wrapper BL @0xd3be8)');
-  assert.match(co, /planAchievementBarForFrame\('colend', \{[\s\S]*?summary:/,
-    'colend model carries the tep_all view too');
-});
-
-/* ---------------- 1. keyword frame: paint the model's plan ---------------- */
-
-test('keyword frame paints its bar: known 100/200 -> budget 108 tiled at (compX+0xa, compY+0x1f) with the tail cap last', () => {
-  const frame = buildKeywordFrame({ fieldOf: (id) => (id < 100 ? 1 : 0), keywords: CONTENT.keywords, page: 0 });
-  const bar = frame.achievement;
-  assert.equal(bar.frame, 'keyword');
-  assert.equal(bar.scalar, 100, 'scalar = the frame summary.known (gd+0x10b sweep), the reader-decided state');
-  assert.equal(bar.total, 200);
-  assert.equal(bar.budget, calculateAchievementBudget(100, 200), 'budget = calculateAchievementBudget(scalar, total)');
-  assert.equal(bar.budget, 108);
-  assert.match(bar.drawOrder, /@0xa6b68/, 'drawOrder cites the native wrapper BL site');
-  assert.equal(bar.startX, bar.x + ACHIEVEMENT_BAR_BASE_OFFSET_X, 'startX = compX + 0xa');
-  assert.equal(bar.startY, bar.y + ACHIEVEMENT_BAR_BASE_OFFSET_Y, 'startY = compY + 0x1f');
-
-  const { target, receipt } = paintScreenPlan(bar);
-  assert.equal(receipt.budget, 108);
-  assert.equal(receipt.placedAt.x, bar.startX);
-  assert.equal(receipt.placedAt.y, bar.startY);
-  const cols = paintedColumns(target, bar.startY, bar.startY + ACHIEVEMENT_BAR_HEIGHT);
-  assert.equal(cols.length, 108, 'exactly budget tiled columns painted');
-  assert.equal(cols[0], bar.startX, 'tiling starts at compX + 0xa');
-  assert.equal(cols[cols.length - 1], bar.startX + 107, 'tiling ends at startX + budget - 1 (cap at budget-1)');
-  assert.ok(!cols.includes(bar.startX - 1) && !cols.includes(bar.startX + 108), 'no spill outside the budget');
-  assert.deepEqual(columnBytes(target, cols[0], bar.startY), expectedColumnBytes(headRgba), 'first column = df2185 head cap (native segment 0)');
-  assert.deepEqual(columnBytes(target, cols[1], bar.startY), expectedColumnBytes(fillRgba), 'second column = df2186 fill');
-  assert.deepEqual(columnBytes(target, cols[106], bar.startY), expectedColumnBytes(fillRgba), 'column budget-2 = df2186 fill');
-  assert.deepEqual(columnBytes(target, cols[107], bar.startY), expectedColumnBytes(tailRgba), 'last column = df2187 tail cap');
-  assert.equal(countRop4PaintedPixels(target.data, target.width * target.height), 108 * ACHIEVEMENT_BAR_HEIGHT,
-    '1296 disciplined pixels');
-});
-
-test('keyword frame with a blank bank paints no fill (zero-count -> budget 0, empty canvas scores 0)', () => {
-  const frame = buildKeywordFrame({ fieldOf: () => 0, keywords: CONTENT.keywords, page: 0 });
-  assert.equal(frame.summary.known, 0);
-  assert.equal(frame.achievement.budget, 0);
-  assert.equal(frame.achievement.segments.length, 0);
-  const { target, receipt } = paintScreenPlan(frame.achievement);
-  assert.equal(receipt.segmentsPainted, 0, 'no fill, no tail cap at budget 0');
-  assert.equal(countRop4PaintedPixels(target.data, target.width * target.height), 0, 'blank canvas scores 0');
-});
-
-/* ---------------- 2. gallery (ColEnd) frame: paint the tab plans ---------------- */
-
-function bankOf(ids) {
-  const bank = new Array(11).fill(0);
-  for (const id of ids) bank[id >> 2] |= (1 << ((3 - (id & 3)) * 2)); // Set2BitSwitch value 1
-  return bank;
-}
-
-test('colend frame paints per-tab bars: e02 2/4 -> 108 px; tep_all view 2/40 -> 10 px; full -> 216 px', () => {
-  const model = buildRoP4CollectionModel({ endings: CONTENT.endings, endingBank: bankOf([6, 18]) });
-  const e02 = model.tabs.find((t) => t.id === 'e02');
-  assert.equal(e02.unlocked, 2);
-  assert.equal(e02.total, 4, 'CE_GetAttainmentCnt tab total [frame,#0x9a] (32/4/4/40 per mode)');
-  const bar = e02.achievement;
-  assert.equal(bar.scalar, 2);
-  assert.equal(bar.total, 4);
-  assert.equal(bar.budget, calculateAchievementBudget(2, 4));
-  assert.equal(bar.budget, 108);
-  assert.match(bar.drawOrder, /@0xd3be8/, 'drawOrder cites the native wrapper BL site');
-  assert.equal(bar.startX, bar.x + 10);
-  assert.equal(bar.startY, bar.y + 31);
-
-  let painted = paintScreenPlan(bar);
-  let cols = paintedColumns(painted.target, bar.startY, bar.startY + ACHIEVEMENT_BAR_HEIGHT);
-  assert.equal(cols.length, 108);
-  assert.deepEqual(columnBytes(painted.target, cols[107], bar.startY), expectedColumnBytes(tailRgba), 'cap at budget-1');
-  assert.equal(painted.receipt.paintedPixels, 108 * ACHIEVEMENT_BAR_HEIGHT);
-
-  const all = model.achievement;
-  assert.equal(all.scalar, 2, 'model-level bar = the tep_all (mode 3) reading');
-  assert.equal(all.total, 40);
-  assert.equal(all.budget, 10, 'floor(2*100/40)=5% -> floor(5*216/100)=10 px');
-  painted = paintScreenPlan(all);
-  cols = paintedColumns(painted.target, all.startY, all.startY + ACHIEVEMENT_BAR_HEIGHT);
-  assert.equal(cols.length, 10);
-  assert.equal(cols[9], all.startX + 9);
-  assert.deepEqual(columnBytes(painted.target, cols[9], all.startY), expectedColumnBytes(tailRgba));
-
-  const full = buildRoP4CollectionModel({ endings: CONTENT.endings, endingBank: bankOf([...Array(40).keys()]) });
-  assert.equal(full.achievement.budget, calculateAchievementBudget(40, 40));
-  assert.equal(full.achievement.budget, 216, 'all-40 unlocked -> full strip (head + 214 fill + tail cap)');
-  assert.equal(full.achievement.headCount, 1, 'segment 0 is the df2185 head cap (Unicorn: tests/rop4-parity-saves-achievement.test.js)');
-  assert.equal(full.achievement.fillCount, 214);
-  assert.equal(full.achievement.tailCount, 1);
-});
-
-test('colend frame with an empty bank paints no fill on every tab (zero-count, empty canvas scores 0)', () => {
-  const model = buildRoP4CollectionModel({ endings: CONTENT.endings, endingBank: new Array(11).fill(0) });
-  assert.deepEqual(model.tabs.map((t) => t.achievement.budget), [0, 0, 0, 0]);
-  assert.equal(model.achievement.budget, 0);
-  for (const bar of [...model.tabs.map((t) => t.achievement), model.achievement]) {
-    const { target, receipt } = paintScreenPlan(bar);
-    assert.equal(receipt.segmentsPainted, 0);
-    assert.equal(countRop4PaintedPixels(target.data, target.width * target.height), 0, 'blank canvas scores 0');
-  }
-});
-
-// Pin MOVED FORWARD by the mission build job (gallery-mount.md §6 / cea1620
-// hub-faithful precedent — the falsified-by-design shape): the 9_COLLEC_MISS
-// renderer is now BUILT and models [frame,#0x92] from the gd+0x167a bank, but
-// it composes the SEGMENT/PAINT helpers with the live comp-8 anchor and NEVER
-// calls the throwing resolver — the fail-closed pins above stay true.
-// Move BACK means: deleting src/render/rop4/mission.js (+ src/ui/rop4/
-// mission.js, tests/rop4-mission-frame-wired.test.js) restores the
-// renderer-absent state this pinned; the resolver throws are untouched.
-test('mission frame: resolver stays CLOSED by name (pin moved: renderer built, models +0x92 without the resolver)', () => {
-  const reason = /Mission frame state source \(cell \+0x92 @0x52660\) is unmodelled in the port \(fail closed\)/;
-  assert.throws(() => resolveAchievementFrameState('mission', { opened: 12 }), reason);
-  assert.throws(() => planAchievementBarForFrame('mission', { count: 12 }), reason,
-    'planning the bar for the mission frame refuses (never a guessed percent)');
-  assert.throws(() => renderAchievementBarForFrame('mission', {}, {}), reason);
-  assert.throws(() => planAchievementBarForFrame('mission', 12), reason,
-    'even a raw count is refused: mission must name its missing scalar, not consume a guess');
-
-  // The frame renderer is THERE now (was [] at gauges time): the mission job's
-  // buildRoP4MissionPage models the @0x51bc0 open-count from the bank itself.
-  const renderers = fs.readdirSync(path.join(ROOT, 'src', 'packs', 'rop4', 'legacy-v1', 'render'));
-  assert.deepEqual(renderers.filter((f) => /mission/i.test(f)), ['mission.js'],
-    'mission-frame renderer built at src/render/rop4/mission.js (bar via the helper primitives, resolver untouched)');
-  // And the bar never paints for it THROUGH THE RESOLVER: even the anchor is readable.
-  const anchor = achievementBarAnchor('mission');
-  assert.equal(anchor.scene, 9, 'the scene-9 comp-8 cell is known (CONSTANT-RAM)');
-});
-
-/* ---------------- 4. anchor provenance: blob cells, not a baked pair ---------------- */
-
-test('component-8 anchors are re-walked from record df1882_0 and DERIVED, never baked', () => {
-  const file = path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records', '0980-e7806031.bin');
-  const blob = fs.readFileSync(file);
-  const sha = crypto.createHash('sha256').update(blob).digest('hex');
-  assert.equal(sha, ACHIEVEMENT_BAR_ANCHOR_ROP4.recordSha256, 'record identity == the controls.js pin');
-  assert.equal(blob.length, 19718, 'record size pinned');
-
-  // UIData::load @0xcee3c walk (uiscene.md §2 framing).
-  let p = 0;
-  const nlen = blob[p]; p += 1; p += nlen; p += 2; // container name + u16 groupCount
-  const sceneCount = blob[p]; p += 1;
-  assert.equal(sceneCount, 27);
-  const want = { 7: 'keyword', 8: 'colend', 9: 'mission' };
-  let found = 0;
-  for (let s = 0; s < sceneCount; s += 1) {
-    const sl = blob[p]; p += 1; p += sl;
-    p += 1; // scene flag
-    const compCount = blob[p]; p += 1;
-    assert.ok(Number.isInteger(compCount) && compCount >= 0, 'scene comp count byte');
-    if (want[s]) assert.equal(compCount, 32, `${want[s]} scene ships 32 components`);
-    for (let c = 0; c < compCount; c += 1) {
-      const at = p;
-      const cl = blob[p]; p += 1;
-      const label = blob.toString('latin1', p, p + cl).replace(/\x00+$/, ''); p += cl;
-      const x = blob.readInt16LE(p); const y = blob.readInt16LE(p + 2);
-      const wp = blob[p + 4]; const hp = blob[p + 5]; const art = blob[p + 6];
-      p += 8;
-      const nf = blob[p]; p += 1; p += nf * 8;
-      const subs = blob[p]; p += 1; p += subs * 0x56;
-      if (want[s] && c === ACHIEVEMENT_BAR_ANCHOR_COMP) {
-        found += 1;
-        const cell = ACHIEVEMENT_BAR_ANCHOR_ROP4.frames[want[s]];
-        assert.equal(label, ACHIEVEMENT_BAR_ANCHOR_ROP4.label, `${want[s]}: blob comp 8 is 04_c_box`);
-        assert.deepEqual(
-          { at, baseX: x, baseY: y, wPct: wp, hPct: hp },
-          { at: cell.at, baseX: cell.baseX, baseY: cell.baseY, wPct: cell.wPct, hPct: cell.hPct },
-          `${want[s]}: cited blob cell matches the table`,
-        );
-        assert.equal(art, 36, 'wire art 36: state-cell-less box host');
-        assert.equal(nf, 0, 'no state cells — the achievement blit is its only painter (5.3 rule)');
-        const anchor = achievementBarAnchor(want[s]);
-        assert.equal(anchor.x, x + Math.trunc(wp * SCREEN_ROP4.w / 100), 'position DERIVED from the cells (UI_GetComponentPositionX r2!=0 arm @0xd0498)');
-        assert.equal(anchor.y, y + Math.trunc(hp * SCREEN_ROP4.h / 100), 'UI_GetComponentPositionY r2!=0 arm @0xd052c');
-        assert.equal(anchor.blobAt, cell.at, 'anchor cites its blob byte offset');
-      }
-    }
-  }
-  assert.equal(p, blob.length, 'exact-EOF walk (19718/19718)');
-  assert.equal(found, 3, 'all three frames comp-8 visited');
-});
-
-test('plans are frozen pure data: budget/cap invariants hold across the wired domain', () => {
-  for (const known of [0, 1, 33, 50, 99, 100, 137, 199, 200]) {
-    const frame = buildKeywordFrame({ fieldOf: (id) => (id < known ? 1 : 0), keywords: CONTENT.keywords, page: 0 });
-    const bar = frame.achievement;
-    assert.equal(bar.budget, calculateAchievementBudget(known, 200));
-    assert.equal(bar.segments.length, bar.budget);
-    // [rop4-parity-saves] the frame bars: head cap + fill + tail (a one-segment bar is unreachable: the smallest budget is 2)
-    assert.equal(bar.fillCount, Math.max(0, bar.budget - 2));
-    assert.equal(bar.headCount, bar.budget > 0 ? 1 : 0);
-    assert.equal(bar.tailCount, bar.budget > 0 ? 1 : 0);
-    if (bar.budget > 0) {
-      assert.equal(bar.segments[bar.budget - 1].asset, ACHIEVEMENT_BAR_TAIL_ASSET);
-      assert.equal(bar.segments[0].asset, 'df2185_0');
-    }
-  }
 });
     });
   } finally {

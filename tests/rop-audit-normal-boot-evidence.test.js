@@ -9,7 +9,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { verifyNormalBootEvidence } from '../tools/rop-audit/rop1-normal-boot-evidence.mjs';
 import { digest, createEvidenceBudget } from '../tools/rop-audit/rop1-parity-evidence.mjs';
-import { NORMAL_APP_OBSERVER, clockSites } from '../tools/rop-audit/rop1-normal-realm.mjs';
+import { NORMAL_APP_OBSERVER, NORMAL_PACK_OBSERVER, NORMAL_PACK_CLOSURE_USE, clockSites,
+  extractNormalPackSourceClosure, normalSourceRelative } from '../tools/rop-audit/rop1-normal-realm.mjs';
 import { extractNormalAppClosure, freeNames, NORMAL_APP_ROOTS } from '../tools/rop-audit/rop1-normal-app-closure.mjs';
 
 const START = 100000, STEP = 55, LIMITS = { start_ms: START, pulse_ms: STEP, max_pulses: 96, max_inputs: 0, max_rows: 128,
@@ -27,7 +28,10 @@ function pngBytes(rgba) {
 function rawWords(rgba) { const out = Buffer.alloc(192000); for (let p = 0; p < 96000; p++) out.writeUInt16LE((rgba[p * 4] >> 3) << 11 | (rgba[p * 4 + 1] >> 2) << 5 | rgba[p * 4 + 2] >> 3, p * 2); return out; }
 
 // Exported for another synthetic test's fixture composition, never for audits.
-export function buildSyntheticBootFixture(t) {
+export function buildSyntheticBootFixture(t) { return buildSyntheticWebBootFixture(t, false); }
+// Modular Pack-1 entrypoint branch: packs/rop1/index.js plus its pack lanes.
+export function buildSyntheticPackBootFixture(t) { return buildSyntheticWebBootFixture(t, true); }
+function buildSyntheticWebBootFixture(t, modularPack) {
   const directory = mkdtempSync(resolve(tmpdir(), 'rop-web-boot-evidence-test-'));
   t.after(() => { assert.ok(directory.startsWith(resolve(tmpdir(), 'rop-web-boot-evidence-test-'))); rmSync(directory, { recursive: true, force: true }); });
   const root = resolve(directory, 'synthetic-project'), inventory = [];
@@ -35,18 +39,38 @@ export function buildSyntheticBootFixture(t) {
   const save = (name, bytes) => { const path = resolve(directory, name); writeFileSync(path, bytes); return { path, bytes: bytes.length, sha256: digest(bytes) }; };
   const source = { fingerprint: digest('synthetic fp'), version: 1, pack: 1, head: 'a'.repeat(40), tracked_diff_sha256: digest('tracked'),
     untracked_sha256: digest('untracked'), untracked_files: [], ignored_inputs_sha256: digest('ignored'), ignored_input_files: 0 };
-  const existing = new Set([...NORMAL_APP_ROOTS, 'canvas', 'renderer']);
-  const moduleSource = 'import { dependency } from "./dep.js";\nexport function tick() { return Date.now() + dependency; }\n'
-    + NORMAL_APP_ROOTS.map(name => `function ${name}() {}`).join('\n')
-    + '\nconst canvas = document.getElementById("game"); const renderer = {}; const GAME_SELECTION = {selector:false};\n'
-    + 'let ' + freeNames(NORMAL_APP_OBSERVER).filter(name => !existing.has(name)).join(',') + ';\n'
-    + 'function installBackGestureClr() {} function installMarginTouchClamp() {} function installGhostClickFilter() {} function installFocusModality() {}\n'
-    + 'document.addEventListener("keydown", function key(){}); document.addEventListener("keyup", function release(){}); canvas.addEventListener("pointerdown", function pointer(){});\n'
-    + 'installBackGestureClr(); installMarginTouchClamp(); installGhostClickFilter(); try { installFocusModality(); } catch(error) {}\n'
-    + 'renderer.setEffectsHost({}); if (GAME_SELECTION.selector) { boot(); } else { startRoP2(); }\n';
-  const module = (path, text, app) => ({ ...pin(path, Buffer.from(text)), identifier: pathToFileURL(path).href, source: text,
-    compiled_sha256: digest(text + (app ? NORMAL_APP_OBSERVER : '')), observer_appended: app, sites: clockSites(text) });
-  const app = module(resolve(root, 'src/app.js'), moduleSource, true), dep = module(resolve(root, 'src/dep.js'), 'export const dependency = 0;\n', false);
+  const sourceRoot = resolve(root, 'src'), observerSuffix = modularPack ? NORMAL_PACK_OBSERVER : NORMAL_APP_OBSERVER;
+  const moduleRecord = (path, text, app) => ({ ...pin(path, Buffer.from(text)), identifier: pathToFileURL(path).href, source: text,
+    compiled_sha256: digest(text + (app ? observerSuffix : '')), observer_appended: app, sites: clockSites(text) });
+  let app, modules, appClosure, appClosureUse;
+  if (modularPack) {
+    const entrySource = 'import { isRoomIdle } from "../../game/player-actions.js";\n'
+      + 'import { hostLabel } from "./host/state.js";\n'
+      + 'export function bootPack1() { return Date.now() + (isRoomIdle() ? hostLabel : 0); }\n';
+    app = moduleRecord(resolve(sourceRoot, 'packs/rop1/index.js'), entrySource, true);
+    const packLane = moduleRecord(resolve(sourceRoot, 'packs/rop1/host/state.js'), 'export const hostLabel = 1;\n', false);
+    const playerActions = moduleRecord(resolve(sourceRoot, 'game/player-actions.js'), 'export function isRoomIdle() { return true; }\n', false);
+    modules = [app, packLane, playerActions];
+    const packRows = modules.map(row => ({ path: normalSourceRelative(row.path, sourceRoot), bytes: row.bytes, sha256: row.sha256 }))
+      .filter(row => row.path === 'packs/rop1/index.js' || row.path === 'packs/rop1/descriptor.js' || row.path.startsWith('packs/rop1/host/'));
+    appClosure = extractNormalPackSourceClosure(packRows);
+    appClosureUse = NORMAL_PACK_CLOSURE_USE;
+  } else {
+    const existing = new Set([...NORMAL_APP_ROOTS, 'canvas', 'renderer']);
+    const moduleSource = 'import { dependency } from "./dep.js";\nexport function tick() { return Date.now() + dependency; }\n'
+      + NORMAL_APP_ROOTS.map(name => `function ${name}() {}`).join('\n')
+      + '\nconst canvas = document.getElementById("game"); const renderer = {}; const GAME_SELECTION = {selector:false};\n'
+      + 'let ' + freeNames(NORMAL_APP_OBSERVER).filter(name => !existing.has(name)).join(',') + ';\n'
+      + 'function installBackGestureClr() {} function installMarginTouchClamp() {} function installGhostClickFilter() {} function installFocusModality() {}\n'
+      + 'document.addEventListener("keydown", function key(){}); document.addEventListener("keyup", function release(){}); canvas.addEventListener("pointerdown", function pointer(){});\n'
+      + 'installBackGestureClr(); installMarginTouchClamp(); installGhostClickFilter(); try { installFocusModality(); } catch(error) {}\n'
+      + 'renderer.setEffectsHost({}); if (GAME_SELECTION.selector) { boot(); } else { startRoP2(); }\n';
+    app = moduleRecord(resolve(sourceRoot, 'app.js'), moduleSource, true);
+    const dep = moduleRecord(resolve(sourceRoot, 'dep.js'), 'export const dependency = 0;\n', false);
+    modules = [app, dep];
+    appClosure = extractNormalAppClosure(moduleSource);
+    appClosureUse = 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX';
+  }
   const html = pin(resolve(root, 'public/index.html'), Buffer.from(publicHtml));
   const assetJson = ['manifest', 'sprites', 'maps', 'font', 'catalogs', 'linked-text'].map(name => {
     const text = name === 'manifest' ? JSON.stringify({ images: [{ src: '/assets/images/synthetic.png', id: digest('synthetic image') }] }) : '{}';
@@ -60,8 +84,8 @@ export function buildSyntheticBootFixture(t) {
   const rgbaSplash = Buffer.alloc(384000, 255), rgbaTitle = Buffer.alloc(384000); for (let p = 3; p < rgbaTitle.length; p += 4) rgbaTitle[p] = 255;
   const splashPng = save('splash.png', pngBytes(rgbaSplash)), titlePng = save('title.png', pngBytes(rgbaTitle));
   const w = { audit_kind: 'actual-product-module-web-boot-gate', status: 'WEB_BOOT_GATE_OBSERVED', full_pack_parity: 'NOT_PROVEN', limits: LIMITS,
-    rows: [], inputs: [], instructions: [], receipts: [], errors: [], modules: [app, dep],
-    app_closure: extractNormalAppClosure(moduleSource), app_closure_use: 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX',
+    rows: [], inputs: [], instructions: [], receipts: [], errors: [], modules,
+    app_closure: appClosure, app_closure_use: appClosureUse,
     dom: { html_sha256: html.sha256, html_source: publicHtml, ids: [...publicHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]).sort(), limits: ['Static CPU DOM, not browser HTML/CSS/GPU/OS proof'] },
     assets: assetJson.map((row, i) => ({ path: row.path, bytes: row.bytes, sha256: row.sha256, url: 'assets/' + ['manifest', 'sprites', 'maps', 'font', 'catalogs', 'linked-text'][i] + '.json' })),
     asset_json_sources: assetJson, lifecycle: [], clock_ledger: [], png_files: [splashPng, titlePng],
@@ -79,7 +103,7 @@ export function buildSyntheticBootFixture(t) {
     life('scheduled-product-raf', ms, { executed: { clock_ms: ms, started: [pulse], ran: [{ id: pulse, role: 'app' }], cancelled: [], pending: [{ id: pulse + 1, role: 'app' }] } });
   }
   life('realm-closed', START + 2 * STEP, { index: w.clock_ledger.length }, 'boot-title-gate');
-  w.clock = { reads: 3, denied: 0, modules: 2, timers: 0, logical_ms: STEP * 2, clock_ms: START + STEP * 2, closed: false,
+  w.clock = { reads: 3, denied: 0, modules: modules.length, timers: 0, logical_ms: STEP * 2, clock_ms: START + STEP * 2, closed: false,
     security_sandbox: 'NOT_PROVEN_NOT_SECURITY_SANDBOX', async_clock_ownership: 'LEXICAL_ASYNC_SITES_DENIED_HELPER_AFTER_AWAIT_NOT_PROVEN', physical_clock_parity: 'NOT_PROVEN' };
   for (let i = 0; i < 4; i++) { const splash = i === 0, final = i === 3, pulse = final ? 2 : i, rgba = splash ? rgbaSplash : rgbaTitle;
     w.rows.push({ index: i, observation_order: i, label: splash ? 'boot-surface' : final ? 'boot-title-gate' : 'startup-title-gate-' + (i - 1), stage: final ? 'boot-title-gate' : 'actual-module-boot',
@@ -111,6 +135,17 @@ test('complete synthetic stored boot fixture verifies only diagnostic; game/nati
   assert.equal(out.cursor_contamination, 'NOT_ASSESSED'); assert.equal(out.web_surfaces.length, 4); assert.equal(out.pins.length, 3);
   assert.equal(out.title_gate_semantics, 'RECORDED_PRODUCT_BOOLEAN_NOT_INDEPENDENTLY_TIMING_REDERIVED');
   assert.ok(out.web_surfaces.every(row => row.path === row.image.path && row.width === 240 && row.height === 400));
+});
+test('complete synthetic modular Pack-1 boot fixture verifies the packs/rop1/index.js branch, never legacy app.js', t => {
+  const f = buildSyntheticPackBootFixture(t), out = f.verify();
+  assert.equal(out.applicable, true); assert.equal(out.diagnostic_observed, true); assert.equal(out.game_pixel_credit, 0);
+  assert.equal(out.source_modules_verified, 3); assert.equal(out.web_png_rows_verified, 4); assert.equal(out.web_unique_pngs_verified, 2);
+  assert.equal(out.recorded_clock_reads_verified, 3); assert.equal(out.full_pack_parity, 'NOT_PROVEN');
+  assert.equal(f.w.app_closure_use, NORMAL_PACK_CLOSURE_USE);
+  assert.deepEqual(f.w.app_closure.files.map(row => row.path), ['packs/rop1/host/state.js', 'packs/rop1/index.js']);
+  assert.equal(f.w.modules.filter(module => module.observer_appended).length, 1);
+  assert.equal(f.w.modules.find(module => module.observer_appended).path, resolve(f.root, 'src/packs/rop1/index.js'));
+  assert.equal(f.w.modules.some(module => module.path.endsWith('app.js')), false);
 });
 test('other proof kind is nonapplicable without any file read', () => assert.deepEqual(verifyNormalBootEvidence({ audit_kind: 'other' }, 'missing'),
   { applicable: false, diagnostic_observed: false, game_pixel_credit: 0 }));

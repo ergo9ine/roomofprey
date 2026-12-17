@@ -35,6 +35,7 @@
 
 import { BREAK_ORDER_DRAW, breakMotion } from './constants.js';
 import { directionParts } from '../resources/sprites.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /** Logical framebuffer (native 240x400). */
 export const WALL_LOGICAL_W = 240;
@@ -206,67 +207,124 @@ function wallHammerCell(drawList) {
   return null;
 }
 
+/** One decoded image pixel: true/false for painted/transparent, null when untestable. */
+function wallImagePixelOpaque(img, dx, dy) {
+  if (!img) return null;
+  if (!Number.isInteger(img.width) || !Number.isInteger(img.height) || img.width <= 0 || img.height <= 0) return null;
+  if (dx < 0 || dx >= img.width || dy < 0 || dy >= img.height) return null;
+  if (img.rgba) {
+    const idx = (dy * img.width + dx) * 4 + 3;
+    return idx >= 0 && idx < img.rgba.length ? (img.rgba[idx] > 0) : false;
+  }
+  if (img.alpha) {
+    const idx = dy * img.width + dx;
+    return idx >= 0 && idx < img.alpha.length ? (img.alpha[idx] > 0) : false;
+  }
+  if (typeof img.isOpaque === 'function') return img.isOpaque(dx, dy);
+  return null;
+}
+
+/**
+ * Painted-hammer touch test used by the ROP1-B392 branch: the hammer cell
+ * wins only when the touch lands on an opaque pixel of the drawn hammer.
+ * Returns the struck cell 0..5 or null when no painted pixel matches.
+ */
+function wallHammerHitAt(x, y, drawCtx) {
+  const hammerImages = drawCtx.hammerImages ?? drawCtx.hamImages ?? drawCtx.hammerImgs;
+  if (!Array.isArray(hammerImages) || !drawCtx.drawList.hammer) return null;
+  try {
+    const h = drawCtx.drawList.hammer;
+    const selected = Number.isInteger(drawCtx.selected) && drawCtx.selected >= 0 && drawCtx.selected <= 5
+      ? drawCtx.selected
+      : (drawCtx.selected === undefined ? wallHammerCell(drawCtx.drawList) : null);
+    if (selected === null || !Array.isArray(h.parts) || h.parts.length === 0) return null;
+    const tx = Math.trunc(x);
+    const ty = Math.trunc(y);
+    for (const part of h.parts) {
+      const img = hammerImages[part.image];
+      const opaque = img ? wallImagePixelOpaque(img, tx - (h.x + part.x), ty - (h.y + part.y)) : null;
+      if (opaque) return selected;
+    }
+  } catch { /* expected: incomplete draw state falls through to the wall grid */ }
+  return null;
+}
+
+/** Draw-context branches: ROP1-B392 hammer first, then ROP1-B290 topmost wall. */
+function wallDrawnHit(x, y, drawCtx, flags) {
+  if (!drawCtx?.drawList) return null;
+  // Approved ROP1-B392 (S13-V01): APK MiniGame_Render 0x551b8..0x55228 draws the hammer LAST over the walls (seq Break[8], frame Break+0x34); port strikes the hammer's own selected cell on an opaque hammer pixel before the B290 wall test.
+  if (flags.b392) {
+    const hammer = wallHammerHitAt(x, y, drawCtx);
+    if (hammer !== null) return hammer;
+  }
+  if (flags.b290) {
+    // Approved ROP1-B290 (S13-01): APK MiniGame_checkTouchPoint 0x532a4..0x53350 maps Break[1]=row*2+col on a fixed 60x48 grid while MiniGame_Render 0x55140..0x551a4 draws six overlapping walls at (96,219) in ORDER_DRAW [1,0,2,3,5,4]; 1554 visible pixels (motions 1-2, 1652 motion 3) lie outside their own cell. Port strikes the topmost drawn wall on an opaque pixel, otherwise grid with B01/B131.
+    try {
+      const topmost = wallTopmostWallAt(x, y, drawCtx.drawList, drawCtx.images);
+      if (topmost !== null && Number.isInteger(topmost) && topmost >= 0 && topmost <= 5) return topmost;
+    } catch { /* expected: incomplete draw state falls through to the grid */ }
+  }
+  return null;
+}
+
+/** Native 60x48 grid with the ROP1-B131 gate and ROP1-B01 row clamp. */
+function wallGridHit(x, y, flags) {
+  // Approved ROP1-B131 (S14-02, round 14): the APK accepts the extra right column and bottom row (MiniGame_checkTouchRegion 0x52cbc..0x52cf4, x<=origin+w and y<=origin+h on the 120x146 ID0 picture); the port rejects x>=180 and y>=273 so the gate matches the drawn art. B01 still clamps y=271..272.
+  const inside = flags.b131
+    ? x < WALL_HIT_RIGHT && y < WALL_HIT_BOTTOM
+    : x <= WALL_HIT_RIGHT && y <= WALL_HIT_BOTTOM;
+  if (x < WALL_HIT_X || y < WALL_HIT_Y || !inside) {
+    return null;
+  }
+  const colRaw = ((x - WALL_HIT_X) / WALL_HIT_W) | 0;
+  // Approved ROP1-B01: the APK accepts y=271..273 as out-of-bounds wall cells 6/7; the port clamps to the last row cells 4/5.
+  const rowRaw = ((y - WALL_HIT_Y) / WALL_HIT_ROW_H) | 0;
+  const col = flags.b131 ? Math.min(1, colRaw) : colRaw;
+  const row = flags.b01 ? Math.min(2, rowRaw) : rowRaw;
+  return row * 2 + col;
+}
+
+function wallHitFlags(policy) {
+  return {
+    b01: policy.isEnabled('ROP1-B01'),
+    b131: policy.isEnabled('ROP1-B131'),
+    b290: policy.isEnabled('ROP1-B290'),
+    b392: policy.isEnabled('ROP1-B392'),
+  };
+}
+
+function wallHitResult(x, y, drawCtx, flags) {
+  const drawn = wallDrawnHit(x, y, drawCtx, flags);
+  return drawn !== null ? drawn : wallGridHit(x, y, flags);
+}
+
+const WALL_HIT_SITES = Object.freeze([
+  Object.freeze(['ROP1-B01', 'b01', 'minigames.wall.hitGridRow']),
+  Object.freeze(['ROP1-B131', 'b131', 'minigames.wall.hitGridBounds']),
+  Object.freeze(['ROP1-B290', 'b290', 'minigames.wall.hitTopmostWall']),
+  Object.freeze(['ROP1-B392', 'b392', 'minigames.wall.hitHammer']),
+]);
+
 /**
  * Map one logical-screen point to a wall region. With no draw context this is
  * the native 60x48 grid (col = x/60, row = y/48, index = row*2+col, B01/B131
  * clamps); with a draw context the opaque hammer is tested first, then the
- * topmost opaque wall, then the grid.
+ * topmost opaque wall, then the grid. Optional PatchPolicy replays the native
+ * geometry for disabled approved IDs.
  */
-export function wallHitFromPoint(x, y, drawCtx = null) {
+export function wallHitFromPoint(x, y, drawCtx = null, policy = null) {
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
     return null;
   }
-  // Approved ROP1-B290 (S13-01): APK MiniGame_checkTouchPoint 0x532a4..0x53350 maps Break[1]=row*2+col on a fixed 60x48 grid while MiniGame_Render 0x55140..0x551a4 draws six overlapping walls at (96,219) in ORDER_DRAW [1,0,2,3,5,4]; 1554 visible pixels (motions 1-2, 1652 motion 3) lie outside their own cell. Port strikes the topmost drawn wall on an opaque pixel, otherwise grid with B01/B131.
-  // Approved ROP1-B392 (S13-V01): APK MiniGame_Render 0x551b8..0x55228 draws the hammer LAST over the walls (seq Break[8], frame Break+0x34); port strikes the hammer's own selected cell on an opaque hammer pixel before the B290 wall test.
-  if (drawCtx?.drawList) {
-    const hammerImages = drawCtx.hammerImages ?? drawCtx.hamImages ?? drawCtx.hammerImgs;
-    if (Array.isArray(hammerImages) && drawCtx.drawList.hammer) {
-      try {
-        const h = drawCtx.drawList.hammer;
-        const selected = Number.isInteger(drawCtx.selected) && drawCtx.selected >= 0 && drawCtx.selected <= 5
-          ? drawCtx.selected
-          : (drawCtx.selected === undefined ? wallHammerCell(drawCtx.drawList) : null);
-        if (selected !== null && Array.isArray(h.parts) && h.parts.length > 0) {
-          const tx = Math.trunc(x);
-          const ty = Math.trunc(y);
-          for (const part of h.parts) {
-            const img = hammerImages[part.image];
-            if (!img || !Number.isInteger(img.width) || !Number.isInteger(img.height)) continue;
-            if (img.width <= 0 || img.height <= 0) continue;
-            const dx = tx - (h.x + part.x);
-            const dy = ty - (h.y + part.y);
-            if (dx < 0 || dx >= img.width || dy < 0 || dy >= img.height) continue;
-            let opaque;
-            if (img.rgba) {
-              const idx = (dy * img.width + dx) * 4 + 3;
-              opaque = idx >= 0 && idx < img.rgba.length ? (img.rgba[idx] > 0) : false;
-            } else if (img.alpha) {
-              const idx = dy * img.width + dx;
-              opaque = idx >= 0 && idx < img.alpha.length ? (img.alpha[idx] > 0) : false;
-            } else if (typeof img.isOpaque === 'function') {
-              opaque = img.isOpaque(dx, dy);
-            } else {
-              continue;
-            }
-            if (opaque) return selected;
-          }
-        }
-      } catch { /* fall through to wall */ }
-    }
-    try {
-      const topmost = wallTopmostWallAt(x, y, drawCtx.drawList, drawCtx.images);
-      if (topmost !== null && Number.isInteger(topmost) && topmost >= 0 && topmost <= 5) return topmost;
-    } catch { /* fall through to grid */ }
+  const effectivePolicy = policy ?? drawCtx?.patchPolicy ?? getActivePatchPolicy();
+  const flags = wallHitFlags(effectivePolicy);
+  const hit = wallHitResult(x, y, drawCtx, flags);
+  for (const [id, flag, site] of WALL_HIT_SITES) {
+    if (!flags[flag]) continue;
+    const nativeHit = wallHitResult(x, y, drawCtx, { ...flags, [flag]: false });
+    if (nativeHit !== hit) effectivePolicy.patchFired({ id, site, detail: { x, y, hit } });
   }
-  // Approved ROP1-B131 (S14-02, round 14): the APK accepts the extra right column and bottom row (MiniGame_checkTouchRegion 0x52cbc..0x52cf4, x<=origin+w and y<=origin+h on the 120x146 ID0 picture); the port rejects x>=180 and y>=273 so the gate matches the drawn art. B01 still clamps y=271..272.
-  if (x < WALL_HIT_X || x >= WALL_HIT_RIGHT || y < WALL_HIT_Y || y >= WALL_HIT_BOTTOM) {
-    return null;
-  }
-  const col = Math.min(1, ((x - WALL_HIT_X) / WALL_HIT_W) | 0);
-  // Approved ROP1-B01: the APK accepts y=271..273 as out-of-bounds wall cells 6/7; the port clamps to the last row cells 4/5.
-  const row = Math.min(2, ((y - WALL_HIT_Y) / WALL_HIT_ROW_H) | 0);
-  if (col < 0 || col > 1 || row < 0 || row > 2) return null;
-  return row * 2 + col;
+  return hit;
 }
 
 /**
@@ -279,7 +337,7 @@ export function wallHitFromPoint(x, y, drawCtx = null) {
  * shake stores 5 passes only on the threshold break (offsets refresh on
  * the next process pass, never here). Immutable: returns a new object.
  */
-export function wallVisualOnHit(visual, { newMotion, thresholdBreak = false, cell } = {}) {
+export function wallVisualOnHit(visual, { newMotion, thresholdBreak = false, cell, policy = null, patchPolicy = null } = {}) {
   if (!visual || typeof visual !== 'object') throw new TypeError('wall visual: visual state required');
   if (!Number.isInteger(newMotion) || newMotion < 1 || newMotion > 4) {
     throw new RangeError(`wall visual: newMotion must be 1..4, got ${newMotion}`);
@@ -287,6 +345,8 @@ export function wallVisualOnHit(visual, { newMotion, thresholdBreak = false, cel
   if (!Number.isInteger(cell) || cell < 0 || cell > 5) {
     throw new RangeError(`wall visual: struck cell must be 0..5, got ${cell}`);
   }
+  const effectivePolicy = policy ?? patchPolicy ?? getActivePatchPolicy();
+  const anchorPatched = effectivePolicy.isEnabled('ROP1-B257');
   const next = { ...visual, hammerSeq: 1, hammerFrame: 0 };
   // Approved ROP1-B257 (S13-Y02): MiniGame_KeyProc 0x549d8 starts the chip
   // burst by setting Break[0] only; MiniGame_Render 0x55730 draws it at
@@ -298,8 +358,15 @@ export function wallVisualOnHit(visual, { newMotion, thresholdBreak = false, cel
     if (!visual.debrisActive) {
       next.debrisActive = true;
       next.debrisFrame = 0;
-      next.debrisCell = cell;
-    } else {
+      if (anchorPatched) next.debrisCell = cell;
+    } else if (anchorPatched) {
+      if (visual.debrisCell !== cell) {
+        effectivePolicy.patchFired({
+          id: 'ROP1-B257',
+          site: 'minigames.wall.debrisRetarget',
+          detail: { from: visual.debrisCell ?? null, cell },
+        });
+      }
       next.debrisCell = cell;
     }
   }
@@ -380,6 +447,26 @@ export function wallVisualAdvanceAfterPaint(visual) {
   return next;
 }
 
+/** Debris draw entry for the current frame, honouring the ROP1-B257 anchor. */
+function wallDebrisSprite({ visual, selected, shakeX, shakeY, wallEntry, policy, anchorPatched }) {
+  if (!visual.debrisActive) return null;
+  const frame = wallNormalizeFrame(visual.debrisFrame, WALL_DEBRIS_FRAMES) ?? 0;
+  // Approved ROP1-B257 (S13-Y02): the burst stays on the struck wall; the
+  // cursor fallback only covers callers that never reported a hit cell.
+  const anchored = anchorPatched && Number.isInteger(visual.debrisCell) && visual.debrisCell >= 0
+    && visual.debrisCell <= 5;
+  const debrisCell = anchored ? visual.debrisCell : selected;
+  if (anchored && debrisCell !== selected) {
+    policy.patchFired({
+      id: 'ROP1-B257',
+      site: 'minigames.wall.debrisAnchor',
+      detail: { selected, debrisCell },
+    });
+  }
+  const origin = wallCursorOrigin(debrisCell, shakeX, shakeY);
+  return { frame, parts: directionParts(wallEntry, 6, frame, 1), x: origin.x, y: origin.y };
+}
+
 /**
  * Ordered pure draw list for one frame (native MiniGame_Render ID0 path):
  * base child2, six wall sequences in ORDER_DRAW (motion 4 draws nothing),
@@ -388,7 +475,7 @@ export function wallVisualAdvanceAfterPaint(visual) {
  * `wallEntry` is s/_SPR_M_0_00, `hammerEntry` is s/_SPR_M_0_01. Part
  * arrays are borrowed read-only (never copied, never mutated).
  */
-export function buildWallDrawList({ counters, selected, visual, wallEntry, hammerEntry }) {
+export function buildWallDrawList({ counters, selected, visual, wallEntry, hammerEntry, policy = null, patchPolicy = null }) {
   if (!Array.isArray(counters) || counters.length !== 6
     || !counters.every((c) => Number.isInteger(c) && c >= 0 && c <= 15)) {
     throw new TypeError('wall visual: counters must be 6x 0..15');
@@ -398,6 +485,8 @@ export function buildWallDrawList({ counters, selected, visual, wallEntry, hamme
   }
   if (!visual || typeof visual !== 'object') throw new TypeError('wall visual: visual state required');
   if (!wallEntry || !hammerEntry) throw new TypeError('wall visual: wall + hammer sprite entries required');
+  const effectivePolicy = policy ?? patchPolicy ?? getActivePatchPolicy();
+  const anchorPatched = effectivePolicy.isEnabled('ROP1-B257');
   const sx = Number.isInteger(visual.shakeX) ? visual.shakeX : 0;
   const sy = Number.isInteger(visual.shakeY) ? visual.shakeY : 0;
   const walls = [];
@@ -416,21 +505,15 @@ export function buildWallDrawList({ counters, selected, visual, wallEntry, hamme
     });
   }
   const cursor = wallCursorOrigin(selected, sx, sy);
-  let debris = null;
-  if (visual.debrisActive) {
-    const frame = wallNormalizeFrame(visual.debrisFrame, WALL_DEBRIS_FRAMES) ?? 0;
-    // Approved ROP1-B257 (S13-Y02): the burst stays on the struck wall; the
-    // cursor fallback only covers callers that never reported a hit cell.
-    const debrisCell = Number.isInteger(visual.debrisCell) && visual.debrisCell >= 0
-      && visual.debrisCell <= 5 ? visual.debrisCell : selected;
-    const debrisOrigin = wallCursorOrigin(debrisCell, sx, sy);
-    debris = {
-      frame,
-      parts: directionParts(wallEntry, 6, frame, 1),
-      x: debrisOrigin.x,
-      y: debrisOrigin.y,
-    };
-  }
+  const debris = wallDebrisSprite({
+    visual,
+    selected,
+    shakeX: sx,
+    shakeY: sy,
+    wallEntry,
+    policy: effectivePolicy,
+    anchorPatched,
+  });
   const hammerFrame = wallNormalizeFrame(visual.hammerFrame, WALL_HAMMER_FRAMES[visual.hammerSeq] ?? 0) ?? 0;
   const hammer = {
     seq: visual.hammerSeq,

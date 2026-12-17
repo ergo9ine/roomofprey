@@ -2,8 +2,8 @@
 import { setActiveRoP2PatchPolicy as __p2StrictSet, STRICT_ORIGINAL_ROP2_POLICY as __p2StrictPol } from '../../../src/packs/rop2/core/patches/policy.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP2_PACK } from '../../../src/game/registry.js';
-import { getRoP2FrameSliceMs, installRoP2DefaultFrameRate, restoreRoP2DefaultFrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
-import { applyPointer, createMiniGame, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
+import { restoreRoP2DefaultFrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
+import { applyPointer } from '../../../src/packs/rop2/core/minigames/index.js';
 import { STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { backgroundName, decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
 import { rop2SkyIgnoresHash } from '../../../src/packs/rop2/core/sky.js';
@@ -21,20 +21,19 @@ import { createRoP2CreditsAdapter } from '../../../src/packs/rop2/ui/host/credit
 import { createRoP2GameOverAdapter } from '../../../src/packs/rop2/ui/host/gameover.js';
 import { resolveRoP2InstalledElementOwner } from '../../../src/packs/rop2/ui/host/index.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
-import { createRoP2KeyLatch, rop2MiniGameProcessFrame, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
+import { createRoP2KeyLatch, rop2SetTouchPoint, rop2TakeTouchPoint } from '../../../src/packs/rop2/ui/key-latch.js';
 import { rop2KeyIntent, rop2NativeKeyForBrowserKey } from '../../../src/packs/rop2/ui/keys.js';
-import { saveFlowGate, saveFlowSelect, saveFlowTick } from '../../../src/packs/rop2/ui/secondary.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { loadManifest } from '../../../src/resources/assets.js';
-import { APP_SRC, buildHostHarness, extractFunction as __imp_0_extractFunction } from '../../helpers/rop2-host-test-harness.js';
-import { parse } from 'acorn';
+import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { createRop2HostState, initRop2RuntimeFields } from '../../../src/packs/rop2/host/state.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -68,6 +67,224 @@ function __restoreGlobals(snap) {
   for (const [k, v] of Object.entries(snap.env)) {
     if (process.env[k] !== v) process.env[k] = v;
   }
+}
+
+/**
+ * Minimal 2D context for the host lanes that paint through `ctx`.
+ * @returns {any}
+ */
+function makeStub2DContext() {
+  let alpha = 1;
+  let fill = '#000000';
+  return {
+    canvas: { width: 240, height: 400 },
+    get globalAlpha() { return alpha; },
+    set globalAlpha(v) { alpha = v; },
+    get fillStyle() { return fill; },
+    set fillStyle(v) { fill = v; },
+    strokeStyle: '#000000',
+    font: '11px sans-serif',
+    textBaseline: 'top',
+    textAlign: 'left',
+    save() {},
+    restore() {},
+    setTransform() {},
+    beginPath() {},
+    rect() {},
+    roundRect() {},
+    fill() {},
+    stroke() {},
+    clip() {},
+    translate() {},
+    scale() {},
+    rotate() {},
+    clearRect() {},
+    fillRect() {},
+    strokeRect() {},
+    fillText() {},
+    drawImage() { return true; },
+    getImageData(x, y, w, h) {
+      return { width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h) * 4) };
+    },
+    putImageData() {},
+    measureText(str) { return { width: String(str ?? '').length * 8 }; },
+  };
+}
+
+/**
+ * Minimal adapter set for the audited host lanes. Title/select/acquisition/
+ * gameover/credits/audio/saves are stubbed so the frame, input and save lanes
+ * own every asserted behaviour.
+ * @param {{ audio?: any }} [overrides]
+ * @returns {any}
+ */
+function makeRop2HostAdapterStub({ audio = null } = {}) {
+  const noop = () => {};
+  const idleStatus = () => ({ mounted: false, running: false, playtimePaused: false });
+  return {
+    pendingLoadWhat3: null,
+    pendingLoadWhat5: false,
+    pendingLoadWhat6: null,
+    saves: {
+      mount: noop,
+      loadProfile: () => null,
+      loadItemRecord: () => null,
+      saveItemRecord: () => true,
+      saveRun: () => true,
+      flushCollectionSave: () => true,
+      reloadTitleRun: noop,
+      beginNewGame: noop,
+      hasRunSave: () => false,
+      isExistKGData: () => false,
+      loadForMainMenu: noop,
+      loadRun: () => null,
+      markMustRead: noop,
+      peekRun: () => null,
+      readSmsAgreeCount: () => 0,
+      saveProfile: () => true,
+      saveSmsAgreeCount: noop,
+    },
+    audio: audio ?? {
+      handle: noop,
+      mount: noop,
+      noteGesture: noop,
+      resume: noop,
+      suspend: noop,
+      releaseMenuSnd: noop,
+      stopSfx: noop,
+      setBgmEnabled: noop,
+      setSfxEnabled: noop,
+      unmount: noop,
+      status: () => ({ bgmId: null, policy: {} }),
+    },
+    title: {
+      tick: noop,
+      mount: noop,
+      unmount: noop,
+      dismiss: noop,
+      paint: noop,
+      paintMenuFrameBack: () => false,
+      status: () => ({ mounted: false, phase: 'menu' }),
+      hideNotify: noop,
+      showNotify: noop,
+      networkHide: noop,
+      handleKey: () => 'none',
+      handlePointer: () => 'none',
+      hasStagedInput: () => false,
+      consumeRenderTailTouch: noop,
+      flushHostFrameTail: noop,
+    },
+    select: {
+      tick: noop,
+      mount: noop,
+      unmount: noop,
+      paint: noop,
+      invalidate: noop,
+      handleKey: () => 'none',
+      handlePointer: () => 'none',
+      timerPaused: () => false,
+    },
+    acquisition: {
+      tick: noop,
+      mount: noop,
+      unmount: noop,
+      paint: noop,
+      handleKey: () => 'none',
+      handlePointer: () => 'none',
+    },
+    gameover: {
+      tick: noop,
+      mount: noop,
+      unmount: noop,
+      paint: noop,
+      stepFrame: noop,
+      handleKey: () => 'none',
+      handlePointer: () => 'none',
+      status: idleStatus,
+    },
+    credits: {
+      tick: noop,
+      mount: noop,
+      unmount: noop,
+      paint: noop,
+      stepFrame: noop,
+      handleKey: () => 'none',
+      handlePointer: () => 'none',
+      status: idleStatus,
+    },
+  };
+}
+
+/**
+ * Build the real modular Pack-2 host context `c` used by the local harnesses.
+ * Every lane reads the wall clock through `readRop2WallMs`, so the simulated
+ * clock lives on `c.nowMs` instead of a patched global `Date.now`.
+ * @param {{
+ *   rop2: any,
+ *   canvas: any,
+ *   renderer: any,
+ *   nowMs: () => number,
+ *   gameStarted?: boolean,
+ *   patchPolicy?: any,
+ *   menu?: any,
+ *   qm?: any,
+ *   locationHref?: string,
+ *   ports?: any,
+ *   win?: any,
+ * }} options
+ * @returns {any}
+ */
+function createModularRop2Host(options) {
+  const {
+    rop2, canvas, renderer, nowMs, gameStarted = true, patchPolicy = null,
+    menu = null, qm = null, locationHref = 'http://127.0.0.1/?game=2', ports = null, win = null,
+  } = options;
+  initRop2RuntimeFields(rop2);
+  const sessionAbort = new AbortController();
+  const c = {
+    GAME_PACK: { id: 2 },
+    INSPECT: false,
+    canvas,
+    doc: null,
+    win,
+    ports,
+    shell: null,
+    eventLogicalPoint: () => null,
+    fetchJson: async () => null,
+    gate: { isCurrent: () => true, issue: () => 1 },
+    token: 1,
+    inspectorEl: null,
+    isPrimaryPointerButton: () => true,
+    locationHref: () => locationHref,
+    locationSearch: () => '',
+    mkButton: () => null,
+    notify: () => {},
+    patchPolicy,
+    renderer,
+    reportError: () => {},
+    restoreActivePolicy: () => {},
+    rop2,
+    rop2Status: () => {},
+    sessionAbort,
+    sessionSignal: sessionAbort.signal,
+    setMarginTapHandler: () => {},
+    startBtn: null,
+    newcycleBtn: null,
+    state: createRop2HostState({ patchPolicy }),
+    booted: false,
+    disposed: false,
+    nowMs,
+  };
+  c.state.input.keyLatch = createRoP2KeyLatch();
+  c.state.session.gameStarted = gameStarted;
+  c.state.menu.active = menu ?? {
+    isOpen: () => false,
+    snapshot: () => ({ overview: true, tab: 0, installed: 0, popupOpen: false, selectPopup: false }),
+    networkHide: () => {},
+  };
+  c.state.qm.active = qm ?? { open: false };
+  installRop2HostStack(c);
+  return c;
 }
 
 // --- tests/rop2-s16-r3-04-loader-resume-bgm.test.js ---
@@ -107,8 +324,6 @@ const BIN_PATH = path.join(ROOT, '.analysis', 'rop2', 'native', 'assets', 'guest
 const BIN = fs.existsSync(BIN_PATH) ? fs.readFileSync(BIN_PATH) : null;
 const BGM_SRCS = new Set(Array.from({ length: 16 }, (_, i) => bgmSrc(i)));
 
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-const appAst = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
 const mapsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'maps.json'), 'utf8'));
 const manifestJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'manifest.json'), 'utf8'));
 const scenario = loadRoP2Scenario(mapsJson);
@@ -129,24 +344,6 @@ const vmMaps = [...scenario.byScene.values()].map((s) => ({
   strings: s.strings,
 }));
 
-function extractFunction(name) {
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object' || found) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) {
-      found = node;
-      return;
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(appAst);
-  assert.ok(found, `Function ${name} not found in src/app.js`);
-  return appSrc.slice(found.start, found.end);
-}
-
 function makeLoaderResumeHarness() {
   const session = new RoP2GameSession({
     maps: vmMaps,
@@ -157,210 +354,69 @@ function makeLoaderResumeHarness() {
   });
 
   const dataset = {};
-  const keyLatch = createRoP2KeyLatch();
   const players = [];
   let nowMs = 10_000;
-  let sandbox = null;
-
-  const hostCtx = {
-    gameTickMs: 50,
-    publish(k, v) { dataset[k] = String(v); },
-    inGame: () => sandbox.rop2GameStarted && sandbox.rop2InstalledElementOwner() !== 'OptMenu',
-    elementOwner: () => sandbox.rop2InstalledElementOwner(),
-    createPlayer(src) {
-      const p = {
-        src,
-        initialSrc: src,
-        loop: false,
-        volume: 1,
-        paused: true,
-        playCalls: 0,
-        pauseCalls: 0,
-        onended: null,
-        onerror: null,
-        play() {
-          this.paused = false;
-          this.playCalls += 1;
-          return undefined;
-        },
-        pause() {
-          this.paused = true;
-          this.pauseCalls += 1;
-        },
-      };
-      players.push(p);
-      return p;
-    },
+  const miniImage = { width: 1, height: 1, px: new Uint8ClampedArray(4) };
+  const miniRecord = { name: 'stub/mini', imageIds: [0], imageFormat: 'rgba' };
+  const miniManifest = {
+    recordByName: { get: () => miniRecord },
+    imageById: { get: () => ({ src: 'stub/mini.png', format: 'rgba' }) },
   };
-
-  const audio = createRoP2AudioAdapter(hostCtx);
-  audio.mount();
-
   const rop2 = {
     session,
-    pack2: { scenario },
+    pack2: { scenario, manifest: miniManifest, sprites: { raw: { sprites: [] } } },
     content: { textBanks: { 't/T_MINI': { entries: [] } } },
-    menuLoading: null,
-    menuLoadSeq: 0,
-    playtimePaused: false,
-    gameplayResumeAt: 0,
-    lastClockSampleAt: nowMs,
-    lastSliceMs: 50,
-    eventRetiredToIdleThisSlice: false,
-    idleFirstRenderPending: false,
-    miniMounting: false,
-    miniMountInFlight: null,
-    collSaveBusy: false,
     advanceRoomTick: () => false,
-    syncSceneFromVm() {},
-    noteDialogueArt() {},
-    primeFrameArt() {},
-    isScenePaintPending: () => false,
-    tickGameFrameSitu() {},
-    noteGameFrameSetElement() {},
-    noteEventReturnFrame() {},
   };
 
-  const rop2Session = {
-    sessionMapId: () => session.mapId,
-    minigameCreateCtx: (slot) => session.minigameCreateCtx(slot),
-    minigameResolve: (pack) => session.resolveMinigame(pack),
-    minigameAdvanceClock: (deltaMs, clock) => {
-      try { session.advanceGameClock(deltaMs, 1, clock); } catch { /* idle */ }
-    },
-  };
-
-  sandbox = {
-    Number,
-    String,
-    Boolean,
-    Math,
-    JSON,
-    Promise,
-    Array,
-    Date: { now: () => nowMs },
-    gate: { isCurrent: () => true },
-    token: 1,
-    canvas: { width: 240, height: 400, dataset },
-    renderer: { present() {} },
-    hostCtx,
+  const c = createModularRop2Host({
     rop2,
-    rop2Session,
-    rop2VmFn: (name) => session[name],
-    resolveRoP2InstalledElementOwner,
-    getRoP2FrameSliceMs,
-    setRoP2FrameSliceMs,
-    installRoP2DefaultFrameRate,
-    ROP2_DRAW_BACK,
-    rop2DrawBackStep,
-    ROP2_MG_POPUP,
-    createMiniGame,
-    stepMiniGame,
-    applyPointer,
-    miniKeyProcClearsLatch,
-    rop2KeyLatch: keyLatch,
-    rop2TakeTouchPoint,
-    rop2MiniGameProcessFrame,
-    ensureRoP2MiniArt: async () => ({}),
-    rop2MiniStep: (ev) => {
-      if (sandbox.rop2Mini) sandbox.rop2Mini.state = stepMiniGame(sandbox.rop2Mini.state, ev);
-    },
-    abortRoP2Minigame: () => { sandbox.rop2Mini = null; },
-    rop2HostBoundary: { flush() {} },
-    rop2Fx: { seen: 0, lastMap: undefined },
-    rop2GameStarted: true,
-    rop2AppHidden: false,
-    rop2FrameBusy: false,
-    rop2FrameDue: nowMs,
-    rop2FrameLastSample: nowMs,
-    rop2RepaintChain: Promise.resolve(),
-    rop2MenuTailPending: Promise.resolve(),
-    rop2SessionTickedThisSlice: false,
-    rop2EventReturnFrame: false,
-    rop2FirstDrawPending: false,
-    rop2PrevWait: null,
-    rop2RouteBusy: false,
-    rop2ScenePaintInFlight: false,
-    rop2MenuAnimPending: false,
-    rop2MenuClosedRepaintPending: false,
-    rop2MiniMounting: false,
-    rop2Mini: null,
-    rop2MiniHiddenAt: null,
-    rop2EventHiddenAt: null,
-    rop2WorldSaveStep: 0,
-    rop2CollSaveStep: 0,
-    rop2OptOverlay: null,
-    rop2WorldNav: null,
-    rop2WorldNavPublished: null,
-    rop2WorldOkDue: false,
-    rop2WorldNavStale: () => false,
-    rop2ResetWorldNav() {},
-    rop2PublishNavCursor() {},
-    rop2PublishRoomCursor() {},
-    rop2GameFrameKeyProcFrame() {},
-    rop2ReplayLatchedWorldOk() {},
-    rop2RunWorldOkDone() {},
-    rop2PollRoomTimerAfterInput: () => false,
-    publishRoP2MiniState() {},
-    rop2PublishWaitState(snap) { dataset.rop2Wait = String(snap?.wait ?? 'idle'); },
-    rop2PaintFrame() {},
-    rop2RepaintScheduled: () => Promise.resolve(),
-    rop2RepaintAfterTap: () => Promise.resolve(session.snapshot()),
-    rop2MenuRenderTailTouch() {},
-    rop2MenuScheduledStep() {},
-    rop2AccrueInheritedMenuPlaytime: () => false,
-    rop2WorldSaveModalInput: () => false,
-    rop2WorldSaveAdvance() {},
-    rop2CollectionSaveAdvance() {},
-    rop2ConsumeMenuHandoff: () => false,
-    rop2EventTouchFrameHead() {},
-    rop2FinishWorldDispatchJournal() {},
-    syncRoP2SurfaceTransitions() {},
-    ensureRoP2GameOverMount() {},
-    ensureRoP2CreditsMount() {},
-    rop2CollectionHub: { status: () => ({ mounted: false, view: null }), tick() {} },
-    rop2Menu: {
-      isOpen: () => false,
-      snapshot: () => ({ overview: true, tab: 0, installed: 0 }),
-      networkHide() {},
-    },
-    rop2Qm: { open: false },
-    rop2Host: {
-      pendingLoadWhat3: null,
-      audio,
-      title: {
-        status: () => ({ mounted: false, phase: 'menu' }),
-        tick() {},
-        hideNotify() {},
-        showNotify() {},
-        networkHide() {},
-        flushHostFrameTail() {},
+    canvas: { width: 240, height: 400, dataset },
+    renderer: { ctx: makeStub2DContext(), present() {}, loadImage: async () => miniImage, presentation: { invalidate() {} } },
+    nowMs: () => nowMs,
+    ports: {
+      media: {
+        createElement(src) {
+          const p = {
+            src,
+            initialSrc: src,
+            loop: false,
+            volume: 1,
+            paused: true,
+            playCalls: 0,
+            pauseCalls: 0,
+            onended: null,
+            onerror: null,
+            play() {
+              this.paused = false;
+              this.playCalls += 1;
+              return undefined;
+            },
+            pause() {
+              this.paused = true;
+              this.pauseCalls += 1;
+            },
+          };
+          players.push(p);
+          return p;
+        },
       },
-      select: { tick() {}, invalidate() {} },
-      acquisition: { tick() {} },
-      gameover: { stepFrame() {}, status: () => ({ playtimePaused: false }) },
-      credits: { stepFrame() {} },
     },
-  };
-
-  const fns = [
-    'rop2InstalledElementOwner',
-    'sceneMusicByte',
-    'drainRoP2Audio',
-    'mountRoP2Minigame',
-    'rop2GameSlice',
-    'rop2FrameOwnerOnce',
-    'rop2OnAppHide',
-    'rop2OnAppShow',
-  ].map(extractFunction).join('\n\n');
-
-  vm.createContext(sandbox);
-  vm.runInContext(fns, sandbox);
+  });
+  const audio = c.state.session.host.audio;
+  audio.mount();
+  c.state.session.host = makeRop2HostAdapterStub({ audio });
+  c.state.frame.lastSample = nowMs;
+  c.rop2.lastClockSampleAt = nowMs;
+  // The loader-resume rules are audited through the frame/audio lanes; the
+  // minigame painter and art bundle are pinned by their own suites.
+  c.paintRop2MiniFrame = () => {};
+  c.applyPointer = applyPointer;
 
   async function stepFrame(advanceMs = 50) {
     nowMs += advanceMs;
-    sandbox.rop2FrameDue = nowMs;
-    const ran = await sandbox.rop2FrameOwnerOnce(nowMs);
+    c.state.frame.due = nowMs;
+    const ran = await c.rop2FrameOwnerOnce(nowMs);
     if (rop2.miniMountInFlight) {
       await rop2.miniMountInFlight;
       rop2.miniMountInFlight = null;
@@ -374,7 +430,7 @@ function makeLoaderResumeHarness() {
     players,
     bgmPlayers: () => players.filter((p) => BGM_SRCS.has(p.initialSrc)),
     dataset,
-    sandbox,
+    c,
     rop2,
     advanceClock(ms) { nowMs += ms; return nowMs; },
     now: () => nowMs,
@@ -468,11 +524,11 @@ test('S16-04 shipped SCR_M_16 -> SCR_M_17 same-BGM loader: ShowNotify starts 0 p
 
     // Background + foreground while LoadFrame(4) owns the screen:
     h.advanceClock(20);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     assert.equal(room16Player.pauseCalls, 1, 'MainFrame_HideNotify @0x5c0f4 stops live BGM player');
 
     h.advanceClock(400);
-    h.sandbox.rop2OnAppShow();
+    h.c.rop2OnAppShow();
     assert.equal(
       h.bgmPlayers().length,
       1,
@@ -480,7 +536,7 @@ test('S16-04 shipped SCR_M_16 -> SCR_M_17 same-BGM loader: ShowNotify starts 0 p
     );
     assert.equal(room16Player.playCalls, 1);
     assert.equal(
-      h.sandbox.rop2InstalledElementOwner(),
+      h.c.rop2InstalledElementOwner(),
       'LoadFrame',
       'installed op46 room loader resolves LoadFrame rather than EventMgr',
     );
@@ -488,13 +544,13 @@ test('S16-04 shipped SCR_M_16 -> SCR_M_17 same-BGM loader: ShowNotify starts 0 p
     assert.equal(ROP2_SHOW_NOTIFY_NOOP_OWNERS.has('LoadFrame'), false);
 
     // First resumed host frame executes ShowNotify and arms MyTimer (P2L9-NAT-01, classes.dex @0x3cfac):
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), false);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), false);
 
     // First resumed callback (armed at showAt + 10 ms by MyTimer_setTimer @0x5c078):
     // LoadFrame_Process arm 4 loads SCR_M_17 (header music 5, coalesced by SM_CheckReloadBg)
     // and timerCB @0x68cb4 CheckPlayBGM -> CheckAndPlayBGM @0x7189c starts fresh BGM 5.
     h.advanceClock(10);
-    const ran = await h.sandbox.rop2FrameOwnerOnce(h.now());
+    const ran = await h.c.rop2FrameOwnerOnce(h.now());
     assert.equal(ran, true, 'resumed 10 ms callback admitted');
     assert.equal(h.session.mapId, 17, 'LoadFrame_Process loaded destination SCR_M_17');
     const bgmAfterCallback = h.bgmPlayers();
@@ -527,25 +583,25 @@ test('S16-04 shipped SCR_M_05 -> SCR_M_06 loader to silent room: ShowNotify does
 
     // Hide + Show during LoadFrame(4) interval before SCR_M_06 (header music 255) loads:
     h.advanceClock(25);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     assert.equal(h.bgmPlayers()[0].pauseCalls, 1);
 
     h.advanceClock(300);
-    h.sandbox.rop2OnAppShow();
+    h.c.rop2OnAppShow();
     assert.equal(
       h.bgmPlayers().length,
       1,
       'ShowNotify during SCR_M_05 -> SCR_M_06 loader must NOT restart old BGM 2',
     );
-    assert.equal(h.sandbox.rop2InstalledElementOwner(), 'LoadFrame');
+    assert.equal(h.c.rop2InstalledElementOwner(), 'LoadFrame');
 
     // First resumed host frame executes ShowNotify and arms MyTimer (P2L9-NAT-01, classes.dex @0x3cfac):
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), false);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), false);
 
     // Resumed callback runs LoadFrame_Process -> SCR_M_06 header 255 (SM_ReleaseBgSnd),
     // cancelling the retained BGM 2 without ever creating a second player:
     h.advanceClock(10);
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), true);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), true);
     assert.equal(h.session.mapId, 6, 'destination SCR_M_06 loaded');
     assert.equal(h.bgmPlayers().length, 1, 'old BGM 2 is never replayed when destination header is 255');
     assert.equal(h.audio.status().bgmId, null, 'destination header 255 leaves audio silent');
@@ -572,59 +628,59 @@ test('S16-04 shipped op20 minigame loader (LoadFrame 6) defers resume until call
       else await h.stepFrame(50);
     }
     assert.equal(h.session.wait, 'minigame');
-    assert.equal(h.sandbox.rop2Mini, null, 'LoadFrame(6) precedes LoadFrame_Process mountRoP2Minigame');
+    assert.equal(h.c.state.mini.active, null, 'LoadFrame(6) precedes LoadFrame_Process mountRoP2Minigame');
 
     // Hide + Show during LoadFrame(6) before minigame mounts:
     h.advanceClock(20);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     h.advanceClock(250);
-    h.sandbox.rop2OnAppShow();
+    h.c.rop2OnAppShow();
     assert.equal(
       h.bgmPlayers().length,
       1,
       'LoadFrame(6) MainFrame_Null @0x5b884 emits 0 plays inside ShowNotify',
     );
     assert.equal(
-      h.sandbox.rop2InstalledElementOwner(),
+      h.c.rop2InstalledElementOwner(),
       'LoadFrame',
       'MiniGame_LoadMiniGame @0x67d18 installs LoadFrame(6) until MiniGame_SetElementFunc @0x67d40',
     );
 
     // First resumed host frame executes ShowNotify and arms MyTimer (P2L9-NAT-01, classes.dex @0x3cfac):
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), false);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), false);
 
     // First resumed callback runs LoadFrame_Process(6) -> mounts MiniGame + CheckPlayBGM:
     h.advanceClock(10);
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), true);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), true);
     if (h.rop2.miniMountInFlight) {
       await h.rop2.miniMountInFlight;
       h.rop2.miniMountInFlight = null;
     }
-    assert.ok(h.sandbox.rop2Mini, 'LoadFrame_Process(6) mounted slot-2 minigame');
-    assert.equal(h.sandbox.rop2InstalledElementOwner(), 'MiniGame');
+    assert.ok(h.c.state.mini.active, 'LoadFrame_Process(6) mounted slot-2 minigame');
+    assert.equal(h.c.rop2InstalledElementOwner(), 'MiniGame');
     assert.equal(h.bgmPlayers().length, 2, 'resumed callback replayed BGM 2 via CheckPlayBGM');
     assert.equal(h.bgmPlayers()[1].src, bgmSrc(2));
 
     // Once MiniGame_SetElementFunc @0x67d40 is installed (GameFrame_ShowNotify @0x43138),
     // S16-R4-01: stopped BGM remains silent inside rop2OnAppShow until the first resumed host frame:
     h.advanceClock(20);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     h.advanceClock(200);
-    h.sandbox.rop2OnAppShow();
+    h.c.rop2OnAppShow();
     assert.equal(
       h.bgmPlayers().length,
       2,
       'S16-R4-01: mounted MiniGame stopped BGM remains silent inside rop2OnAppShow before the resumed frame boundary',
     );
     // P2L9-NAT-01: first resumed host frame executes ShowNotify and restarts BGM 2:
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), false);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), false);
     assert.equal(
       h.bgmPlayers().length,
       3,
       'first resumed host frame restarts BGM 2 for mounted MiniGame',
     );
     h.advanceClock(10);
-    assert.equal(await h.sandbox.rop2FrameOwnerOnce(h.now()), true);
+    assert.equal(await h.c.rop2FrameOwnerOnce(h.now()), true);
     assert.equal(
       h.bgmPlayers().length,
       3,
@@ -907,7 +963,7 @@ test('S16-V01 adapter + owner resolution: out-of-game Collection view "char" arm
   adapter.unmount();
 });
 
-test('S16-V01 production app.js: out-of-game Collection KeywordMenu hide/show stays silent; CharMenu hide/show starts BGM 0 after two timer slices', { timeout: 120000 }, async () => {
+test('S16-V01 production host: out-of-game Collection KeywordMenu hide/show stays silent; CharMenu hide/show starts BGM 0 after two timer slices', { timeout: 120000 }, async () => {
   const elements = new Map();
   class FakeContext {
     constructor() {
@@ -997,18 +1053,40 @@ test('S16-V01 production app.js: out-of-game Collection KeywordMenu hide/show st
     };
     globalThis.Audio = class {
       constructor(src) {
+        this.attrs = new Map();
         this.src = src;
         this.initialSrc = src;
         this.loop = false;
         this.volume = 1;
+        this.muted = false;
         this.plays = 0;
         this.onended = null;
         this.onerror = null;
         audioPlayers.push(this);
       }
+      set src(v) {
+        const [w, h] = dimsFor(v);
+        this.width = w; this.height = h;
+        this.attrSrc = v;
+        queueMicrotask(() => this.onload?.());
+      }
+      get src() { return this.attrSrc; }
+      setAttribute(name, value) {
+        this.attrs.set(String(name), String(value));
+        if (name === 'src') this.src = String(value);
+      }
+      getAttribute(name) {
+        if (name === 'src') return this.attrSrc ?? null;
+        return this.attrs.has(String(name)) ? this.attrs.get(String(name)) : null;
+      }
+      removeAttribute(name) { this.attrs.delete(String(name)); }
+      load() {}
+      remove() {}
+      addEventListener() {}
       pause() {}
       play() { this.plays += 1; return Promise.resolve(); }
     };
+    if (globalThis.window) globalThis.window.Audio = globalThis.Audio;
 
     const { bootPack2 } = await import("../../../src/packs/rop2/index.js?__m=2");
     void bootPack2();
@@ -1356,8 +1434,6 @@ test('S17-15 a pending point owns the only slot: a cancel-band press is dropped 
 
 
 const ROOT = new URL('../', __TESTS_URL);
-const appSrc = fs.readFileSync(new URL('src/packs/rop2/index.js', ROOT), 'utf8');
-const appAst = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
 const content = loadRoP2Content(
   JSON.parse(fs.readFileSync(new URL('public/assets2/content.json', ROOT), 'utf8')),
 );
@@ -1407,62 +1483,6 @@ const hostAssets = {
   font: { font: createBitmapFont(glyphsJson), layout: layoutRoP2Text, drawPage: drawRoP2Page },
 };
 
-function extractFunction(src, ast, name) {
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object' || found) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) {
-      found = node;
-      return;
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(found, `Function ${name} not found in app.js`);
-  return src.slice(found.start, found.end);
-}
-
-function makeStub2DContext() {
-  let alpha = 1;
-  let fill = '#000000';
-  return {
-    canvas: { width: 240, height: 400 },
-    get globalAlpha() { return alpha; },
-    set globalAlpha(v) { alpha = v; },
-    get fillStyle() { return fill; },
-    set fillStyle(v) { fill = v; },
-    strokeStyle: '#000000',
-    font: '11px sans-serif',
-    textBaseline: 'top',
-    textAlign: 'left',
-    save() {},
-    restore() {},
-    setTransform() {},
-    beginPath() {},
-    rect() {},
-    roundRect() {},
-    fill() {},
-    stroke() {},
-    clip() {},
-    translate() {},
-    scale() {},
-    rotate() {},
-    clearRect() {},
-    fillRect() {},
-    strokeRect() {},
-    fillText() {},
-    drawImage() { return true; },
-    getImageData(x, y, w, h) {
-      return { width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h) * 4) };
-    },
-    putImageData() {},
-    measureText(str) { return { width: String(str ?? '').length * 8 }; },
-  };
-}
-
 function makePreGameHarness({ hasSave = false } = {}) {
   const dataset = {};
   const ctx2d = makeStub2DContext();
@@ -1476,7 +1496,7 @@ function makePreGameHarness({ hasSave = false } = {}) {
 
   let title = null;
   let collectionHub = null;
-  let rawSandbox = null;
+  let c = null;
   const subTitlePhase = { cell: 0 };
 
   const hostCtx = {
@@ -1490,17 +1510,17 @@ function makePreGameHarness({ hasSave = false } = {}) {
     subTitlePhase,
     keyLatch: latch,
     onClearTouchPoint: () => { rop2TakeTouchPoint(latch); },
-    onMenuFrameRenderHead: () => { rawSandbox.rop2PreGameTouchFrameHead?.({ menuHead: true }); },
+    onMenuFrameRenderHead: () => { c?.rop2PreGameTouchFrameHead?.({ menuHead: true }); },
     session: {
       titleActivate(target, row) {
         activateCalls.push({ target, row });
         if (target === 'collection') {
-          rawSandbox.openRoP2CollectionHub();
+          c.openRop2CollectionHub();
           return;
         }
         if (target === 'confirm:newGame:yes') {
           title.unmount();
-          rawSandbox.rop2GameStarted = true;
+          c.state.session.gameStarted = true;
         }
       },
       titleHasSave: () => savePresent,
@@ -1576,90 +1596,56 @@ function makePreGameHarness({ hasSave = false } = {}) {
     },
   });
 
-  rawSandbox = {
-    Number,
-    String,
-    Math,
-    Promise,
-    Date: { now: () => nowMs },
-    gate: { isCurrent: () => true },
-    token: 1,
-    canvas: { dataset, width: 240, height: 400 },
-    document: { getElementById: () => null },
-    rop2KeyLatch: latch,
-    rop2SetTouchPoint,
-    rop2TakeTouchPoint,
-    rop2GameStarted: false,
-    rop2FrameBusy: false,
-    rop2FrameDue: 0,
-    rop2FrameLastSample: 0,
-    rop2RepaintChain: Promise.resolve(),
-    rop2SessionTickedThisSlice: false,
-    rop2WorldSaveStep: 0,
-    rop2CollSaveStep: 0,
-    rop2WorldSaveModalInput: () => false,
-    rop2WorldSaveAdvance() {},
-    rop2CollectionSaveAdvance() {},
-    rop2ConsumeMenuHandoff() {},
-    rop2EventTouchFrameHead() {},
-    rop2FinishWorldDispatchJournal() {},
-    syncRoP2SurfaceTransitions() {},
-    drainRoP2Audio() {},
-    getRoP2FrameSliceMs: () => 50,
-    ROP2_DRAW_BACK,
-    rop2DrawBackStep,
-    rop2OptOverlay: null,
-    rop2TitleOptionsTap: () => 'none',
-    paintRoP2TitleOptions() {},
-    paintRoP2MiniFrame() {},
-    paintRoP2Overlays() {},
-    rop2Mini: null,
-    rop2Qm: { open: false },
-    rop2Menu: { isOpen: () => false },
-    rop2Hud: { eventZonesOf: () => ({}) },
-    rop2VmFn: (fn) => (fn === 'stepMainFrame'
-      ? function stepMainFrame() { mainFrameCount = (mainFrameCount + 1) % 1002; }
-      : function noop() {}),
-    rop2: {
-      dialogueInputBlocked: () => false,
-      session: {
-        get gameFrameCount() { return mainFrameCount; },
-        snapshot: () => ({ wait: null, queue: [] }),
-      },
+  const rop2 = {
+    content,
+    pack2: { scenario: null, manifest: null, sprites: { raw: { sprites: [] } } },
+    dialogueInputBlocked: () => false,
+    isScenePaintPending: () => false,
+    advanceRoomTick: () => false,
+    syncSceneFromVm() {},
+    noteDialogueArt() {},
+    primeFrameArt() {},
+    tickGameFrameSitu() {},
+    noteGameFrameSetElement() {},
+    noteEventReturnFrame() {},
+    session: {
+      mapId: 0,
+      wait: null,
+      effects: [],
+      funcQueue: [],
+      get gameFrameCount() { return mainFrameCount; },
+      stepMainFrame() { mainFrameCount = (mainFrameCount + 1) % 1002; },
+      snapshot: () => ({ mapId: 0, wait: null, queue: [], error: null, pendingLoader: null }),
+      clearPreSteppedMainFrame() {},
     },
-    rop2Host: {
-      title: wrappedTitle,
-      saves: { reloadTitleRun() {} },
-      select: { tick() {} },
-      acquisition: { tick() {} },
-      gameover: { status: () => ({ mounted: false, running: false }), stepFrame() {}, paint() {} },
-      credits: { status: () => ({ mounted: false, running: false }), stepFrame() {}, paint() {} },
-      audio: { noteGesture() {}, handle() {} },
-    },
-    rop2CollectionHub: wrappedHub,
   };
 
-  const fnNames = [
-    'rop2GameSlice',
-    'rop2PaintFrame',
-    'rop2PreGameTouchFrameHead',
-    'openRoP2CollectionHub',
-    'routeRoP2LogicalTap',
-    'rop2FrameOwnerOnce',
-  ];
-  if (appSrc.includes('function rop2CollectionTouchFrameTail')) {
-    fnNames.push('rop2CollectionTouchFrameTail');
-  }
-  if (appSrc.includes('function rop2StartMenuTouchFrameTail')) {
-    fnNames.push('rop2StartMenuTouchFrameTail');
-  }
-  const code = `${fnNames.map((n) => extractFunction(appSrc, appAst, n)).join('\n\n')}
-this.openRoP2CollectionHub = openRoP2CollectionHub;
-this.routeRoP2LogicalTap = routeRoP2LogicalTap;
-this.rop2FrameOwnerOnce = rop2FrameOwnerOnce;
-`;
-  const context = vm.createContext(rawSandbox);
-  vm.runInContext(code, context);
+  c = createModularRop2Host({
+    rop2,
+    canvas: { dataset, width: 240, height: 400 },
+    renderer: { ctx: ctx2d, present() {}, presentation: { invalidate() {} } },
+    nowMs: () => nowMs,
+    gameStarted: false,
+    menu: {
+      isOpen: () => false,
+      snapshot: () => ({ overview: true, tab: 0, installed: 0 }),
+      networkHide: () => {},
+    },
+    qm: { open: false },
+  });
+  const host = makeRop2HostAdapterStub();
+  host.title = wrappedTitle;
+  host.saves.reloadTitleRun = () => {};
+  host.audio = { noteGesture() {}, handle() {} };
+  c.state.input.keyLatch = latch;
+  c.state.session.host = host;
+  c.state.session.collectionHub = wrappedHub;
+  c.state.frame.lastSample = 0;
+  c.state.frame.due = 0;
+  c.rop2TitleOptionsTap = () => 'none';
+  c.paintRoP2TitleOptions = () => {};
+  c.paintRop2MiniFrame = () => {};
+  c.applyPointer = applyPointer;
 
   return {
     dataset,
@@ -1668,7 +1654,8 @@ this.rop2FrameOwnerOnce = rop2FrameOwnerOnce;
     hub: wrappedHub,
     paintOrder,
     activateCalls,
-    get gameStarted() { return rawSandbox.rop2GameStarted; },
+    c,
+    get gameStarted() { return c.state.session.gameStarted; },
     setHasSave(v) { savePresent = Boolean(v); },
     resetDrawBack() {
       ROP2_DRAW_BACK.sweepY = -109;
@@ -1690,11 +1677,11 @@ this.rop2FrameOwnerOnce = rop2FrameOwnerOnce;
       assert.equal(wrappedTitle.status().phase, 'start');
     },
     async tap(x, y) {
-      await rawSandbox.routeRoP2LogicalTap(x, y);
+      await c.routeRoP2LogicalTap(x, y);
     },
     async probeRejectedFrame(offsetMs) {
       const before = paintOrder.length;
-      const ran = await rawSandbox.rop2FrameOwnerOnce(nowMs + offsetMs);
+      const ran = await c.rop2FrameOwnerOnce(nowMs + offsetMs);
       assert.equal(ran, false, `callback at +${offsetMs}ms must not be admitted`);
       assert.equal(paintOrder.length, before, 'rejected callback must not paint');
       return ran;
@@ -1702,7 +1689,7 @@ this.rop2FrameOwnerOnce = rop2FrameOwnerOnce;
     async stepAdmittedFrame(deltaMs = 50) {
       const before = paintOrder.length;
       nowMs += deltaMs;
-      const ran = await rawSandbox.rop2FrameOwnerOnce(nowMs);
+      const ran = await c.rop2FrameOwnerOnce(nowMs);
       assert.equal(ran, true, `scheduled frame at +${deltaMs}ms must be admitted`);
       assert.equal(paintOrder.length, before + 1, 'scheduled frame must paint exactly one owner');
       return paintOrder[paintOrder.length - 1];
@@ -2453,7 +2440,6 @@ test('S17-04: early-admitted MenuFrame callbacks (49, 45, 41 ms via timerLoop @0
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets2/manifest.json', __TESTS_URL), 'utf8'));
 const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/sprites.json', __TESTS_URL), 'utf8'));
 const contentJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/content.json', __TESTS_URL), 'utf8'));
-const appSrc = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
 
 function spritePayload(name) {
   const entry = spritesJson.sprites.find((s) => s.name === name);
@@ -2522,22 +2508,6 @@ function advancePreModal(adapter) {
     adapter.stepFrame(50, i & 1);
     adapter.paint();
   }
-}
-
-function functionBody(source, name) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) found = node;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object') walk(value);
-    }
-  };
-  ast.body.forEach(walk);
-  assert.ok(found, `${name} exists in src/app.js`);
-  return source.slice(found.start, found.end);
 }
 
 test('S17-02 saving-frame tap (saveStep 2) latches and acknowledges render 59 after painting 저장완료 once', () => {
@@ -2649,43 +2619,45 @@ test('S17-02 pre-modal tap is wiped by QuikSave_OnMsgOpen(1) and keyboard stays 
   assert.equal(seam.resolved, 1);
 });
 
-test('S17-02 src/app.js routeRoP2LogicalTap routes game-over taps into shared rop2KeyLatch', async () => {
+test('S17-02 the modular host routeRoP2LogicalTap routes game-over taps into shared rop2KeyLatch', async () => {
   const { adapter, keyLatch, seam } = makeHarness();
-  const ensureBody = functionBody(appSrc, 'ensureRoP2GameOverMount');
-  const routeBody = functionBody(appSrc, 'routeRoP2LogicalTap');
   const canvas = { width: 240, height: 400, dataset: { rop2State: 'gameover' } };
-
-  const route = new Function(
-    'rop2Host', 'rop2Session', 'rop2', 'rop2KeyLatch', 'rop2SetTouchPoint',
-    'rop2WorldSaveStep', 'rop2CollSaveStep', 'rop2Qm', 'rop2Menu', 'rop2Hud',
-    'rop2GameStarted', 'canvas', 'document',
-    `let rop2SessionTickedThisSlice = false;\n${ensureBody}\n${routeBody}\nreturn routeRoP2LogicalTap;`,
-  )(
-    { gameover: adapter, audio: { noteGesture() {} } },
-    { gameoverId: () => 7 },
-    {
+  const session = {
+    mapId: 0,
+    wait: 'gameover',
+    effects: [],
+    funcQueue: [],
+    snapshot: () => ({ error: null, wait: 'gameover', queue: [] }),
+  };
+  let nowMs = 1000;
+  const c = createModularRop2Host({
+    rop2: {
+      session,
       dialogueInputBlocked: () => false,
       isScenePaintPending: () => false,
-      session: { snapshot: () => ({ error: null, wait: 'gameover', queue: [] }) },
+      advanceRoomTick: () => false,
+      noteDialogueArt() {},
+      primeFrameArt() {},
+      syncSceneFromVm() {},
     },
-    keyLatch,
-    rop2SetTouchPoint,
-    0,
-    0,
-    { open: false },
-    { isOpen: () => false },
-    { eventZones: {} },
-    true,
     canvas,
-    { getElementById: () => null },
-  );
+    renderer: { ctx: makeStub2DContext(), present() {}, presentation: { invalidate() {} } },
+    nowMs: () => nowMs,
+    gameStarted: true,
+    menu: { isOpen: () => false, snapshot: () => ({ overview: true, tab: 0, installed: 0 }) },
+    qm: { open: false },
+  });
+  const host = makeRop2HostAdapterStub();
+  host.gameover = adapter;
+  host.audio = { noteGesture() {}, handle() {} };
+  c.state.session.host = host;
 
   assert.equal(adapter.mount({ endingId: 7 }), true);
   advancePreModal(adapter);
   adapter.stepFrame(50, 0);
   assert.equal(adapter.paint().phase, 'saving');
 
-  await route(120, 200);
+  await c.routeRoP2LogicalTap(120, 200);
   assert.equal(canvas.dataset.rop2SoftkeyTap, '120,200:gameover:touch-pending');
   assert.deepEqual(keyLatch.touch, { x: 120, y: 200 });
 
@@ -2849,7 +2821,6 @@ const contentJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/conten
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/maps.json', __TESTS_URL), 'utf8'));
 const manifestJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/manifest.json', __TESTS_URL), 'utf8'));
 const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/sprites.json', __TESTS_URL), 'utf8'));
-const appSrc = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
 
 function spritePayload(name) {
   const entry = spritesJson.sprites.find((s) => s.name === name);
@@ -2896,22 +2867,6 @@ function makeTerminalAssets() {
       drawPage: () => 0,
     },
   };
-}
-
-function extractBody(source, name) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) found = node;
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  ast.body.forEach(walk);
-  assert.ok(found, `${name} exists in src/app.js`);
-  return source.slice(found.start, found.end);
 }
 
 test('S17-03 staff-roll 682nd release slice charges play-time and chapter clocks (34,100 ms at 50 ms)', () => {
@@ -3014,108 +2969,70 @@ test('S17-03 real rop2GameSlice charges release slice on shipped credits (scene 
   }));
   const imgDims = new Map(Array.from({ length: 150 }, (_, i) => [i, { w: 275, h: 206 }]));
 
-  const ensureGoBody = extractBody(appSrc, 'ensureRoP2GameOverMount');
-  const ensureCrBody = extractBody(appSrc, 'ensureRoP2CreditsMount');
-  const sliceBody = extractBody(appSrc, 'rop2GameSlice');
-
   function makeSliceHarness(session) {
     let sliceMs = 50;
     const canvas = { dataset: {} };
-    const rop2KeyLatch = createRoP2KeyLatch();
-    const rop2Host = {
-      title: { tick() {} },
-      select: { tick() {} },
-      acquisition: { tick() {} },
-      gameover: null,
-      credits: null,
-      audio: { noteGesture() {}, handle() {} },
+    let nowMs = 1000;
+    const rop2 = {
+      session,
+      pack2: { scenario: null, manifest: null, sprites: { raw: { sprites: [] } } },
+      dialogueInputBlocked: () => false,
+      isScenePaintPending: () => false,
+      advanceRoomTick: () => false,
+      syncSceneFromVm() {},
+      noteDialogueArt() {},
+      primeFrameArt() {},
+      tickGameFrameSitu() {},
+      noteGameFrameSetElement() {},
+      noteEventReturnFrame() {},
+      primeLoadedScene: async () => {},
+      ensureDialogueArt: async () => {},
+      paintDialogue: () => ({ pageIndex: 0, pageCount: 1, hasMore: false }),
+      paintPTone: () => {},
+      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1, hasMore: false, lastKey: null }),
+      completeDialogueReveal: () => null,
+      turnDialoguePage: () => null,
+      renderRoom: async () => ({
+        spritesDrawn: 0, partsDrawn: 0, mapId: session.mapId, bgW: 240, bgH: 400,
+        mapDeleted: false, mapFade: null, camFx: session.camFx ?? null, fx: null, cellsAdvanced: false,
+      }),
     };
-    const rop2Session = {
-      gameoverId: () => (session.wait === 'gameover' ? session.pendingRequest?.id ?? null : null),
-      gameoverFlushEndings: () => true,
-      gameoverPlayFrame: (ms) => session.accruePlayTime(ms),
-      gameoverChapterFrame: (ms) => session.accrueChapterTime(ms),
-      gameoverStepMainFrame: () => session.stepMainFrame(),
-      gameoverFrameCount: () => session.gameFrameCount | 0,
-      gameoverResolve: () => session.resolveGameOver(),
-      gameoverFinish: () => { rop2Host.gameover.unmount(); },
-      creditsPlayFrame: (ms) => session.accruePlayTime(ms),
-      creditsChapterFrame: (ms) => session.accrueChapterTime(ms),
-      creditsFinished: () => session.resolveCredits(),
-    };
-    rop2Host.gameover = createRoP2GameOverAdapter({
-      ctx: makeCtx2d(),
-      content: () => contentJson,
-      assets: () => makeTerminalAssets(),
-      gameplayCadence: () => sliceMs,
-      session: rop2Session,
-    });
-    rop2Host.credits = createRoP2CreditsAdapter({
-      ctx: makeCtx2d(),
-      content: () => contentJson,
-      assets: () => makeTerminalAssets(),
-      gameplayCadence: () => sliceMs,
-      session: rop2Session,
-    });
-    const runSlice = new Function(
-      'rop2', 'rop2Session', 'rop2Host', 'rop2KeyLatch', 'canvas',
-      'getRoP2FrameSliceMs', 'rop2NativeKeyForBrowserKey', 'rop2KeyIntent',
-      `
-      let rop2GameStarted = true;
-      let rop2SessionTickedThisSlice = false;
-      let rop2WorldSaveStep = 0;
-      let rop2CollSaveStep = 0;
-      let rop2Mini = null;
-      let rop2RouteBusy = false;
-      let rop2ScenePaintInFlight = false;
-      let rop2FirstDrawPending = false;
-      let rop2WorldNav = null;
-      let rop2WorldNavPublished = '';
-      let rop2WorldOkDue = false;
-      let rop2OptOverlay = null;
-      let rop2MenuAnimPending = false;
-      const ROP2_DRAW_BACK = {};
-      const rop2Menu = { isOpen: () => false };
-      const rop2Qm = { open: false };
-      const rop2CollectionHub = { tick() {} };
-      function rop2EventTouchFrameHead() {}
-      function rop2VmFn(name) { return rop2.session[name]; }
-      function installRoP2DefaultFrameRate() {}
-      function rop2WorldNavStale() { return false; }
-      function rop2PollRoomTimerAfterInput() { return false; }
-      function rop2DrawBackStep() {}
-      function drainRoP2Audio() {}
-      function syncRoP2SurfaceTransitions() {}
-      function rop2FinishWorldDispatchJournal() {}
-      function rop2WorldSaveAdvance() {}
-      function rop2CollectionSaveAdvance() {}
-      function rop2ConsumeMenuHandoff() { return false; }
-      function rop2GameFrameKeyProcFrame() {}
-      function rop2ReplayLatchedWorldOk() {}
-      ${ensureGoBody}
-      ${ensureCrBody}
-      ${sliceBody}
-      return (ms) => rop2GameSlice(ms);
-      `,
-    )(
-      { session, advanceRoomTick: () => false },
-      rop2Session,
-      rop2Host,
-      rop2KeyLatch,
+    const c = createModularRop2Host({
+      rop2,
       canvas,
-      () => sliceMs,
-      rop2NativeKeyForBrowserKey,
-      rop2KeyIntent,
-    );
+      renderer: { ctx: makeCtx2d(), present() {}, presentation: { invalidate() {} } },
+      nowMs: () => nowMs,
+      gameStarted: true,
+      menu: { isOpen: () => false, snapshot: () => ({ overview: true, tab: 0, installed: 0 }) },
+      qm: { open: false },
+    });
+    const host = makeRop2HostAdapterStub();
+    host.gameover = createRoP2GameOverAdapter({
+      ctx: makeCtx2d(),
+      content: () => contentJson,
+      assets: () => makeTerminalAssets(),
+      gameplayCadence: () => sliceMs,
+      session: c.state.session.sessionObj,
+    });
+    host.credits = createRoP2CreditsAdapter({
+      ctx: makeCtx2d(),
+      content: () => contentJson,
+      assets: () => makeTerminalAssets(),
+      gameplayCadence: () => sliceMs,
+      session: c.state.session.sessionObj,
+    });
+    c.state.session.host = host;
     return {
-      rop2Host,
+      rop2Host: host,
+      c,
       setSliceMs: (ms) => { sliceMs = ms; },
       stepAndPaint: (ms = sliceMs) => {
-        runSlice(ms);
-        const go = rop2Host.gameover.status();
-        if (go.mounted && go.running) rop2Host.gameover.paint();
-        const cr = rop2Host.credits.status();
-        if (cr.mounted && cr.running) rop2Host.credits.paint();
+        nowMs += ms;
+        c.rop2GameSlice(ms);
+        const go = host.gameover.status();
+        if (go.mounted && go.running) host.gameover.paint();
+        const cr = host.credits.status();
+        if (cr.mounted && cr.running) host.credits.paint();
       },
     };
   }
@@ -3210,104 +3127,74 @@ test('S17-03 real rop2GameSlice charges release slice on shipped credits (scene 
  *  - A corrected original would keep a valid completion-word snapshot or
  *    drop the message after close.
  *
- * Port: the real save-flow closures extracted from src/app.js and the real
- * paintRoP2WorldSavePopup renderer with the committed RoP2 glyph payload.
+ * Port: the real modular save-flow, run-lifecycle and input-router lanes on a
+ * shared host context, plus the real paintRoP2WorldSavePopup renderer with the
+ * committed RoP2 glyph payload.
  */
 
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
 const contentJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'content.json'), 'utf8'));
 const glyphsJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets2', 'font-glyphs.json'), 'utf8'));
 
-function extractDeclarations(src, names) {
-  const ast = parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
-  const wanted = new Set(names);
-  const found = new Map();
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-      found.set(node.id.name, src.slice(node.start, node.end));
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  ast.body.forEach(walk);
-  for (const name of names) if (!found.has(name)) throw new Error(`missing ${name} in src/app.js`);
-  return found;
-}
-
 function makeSaveEnv() {
   const keyLatch = createRoP2KeyLatch();
-  const scope = {
-    rop2CollSaveStep: 0,
-    rop2CollSaveJustSaved: false,
-    rop2WorldSaveStep: 0,
-    rop2RunFxSeen: 0,
-    rop2GameStarted: true,
-    rop2Mini: null,
-    rop2Menu: { isOpen: () => false },
-    rop2Qm: { open: false },
-    rop2KeyLatch: keyLatch,
-    rop2TakeTouchPoint: (latch) => {
-      if (!latch || !latch.touch) return null;
-      const t = latch.touch;
-      latch.touch = null;
-      return t;
-    },
-    rop2Host: {
-      saves: { flushCollectionSave: () => { scope.saved += 1; return true; } },
-      audio: { handle: () => {} },
-    },
-    rop2: {
-      session: { effects: [], snapshot: () => ({ wait: 'yield', error: null, queue: [] }) },
-      content: contentJson,
-      collSavePopup: null,
-      collSaveBusy: false,
-      preStepMainFrameForEventSlice: () => {},
-    },
-    canvas: { dataset: {} },
-    saveFlowSelect,
-    saveFlowTick,
-    saveFlowGate,
-    ROP2_SAVE_POPUP,
-    installRoP2DefaultFrameRate: () => {},
-    persistRoP2Profile: () => {},
-    saved: 0,
-    returned: 0,
-    eventTouchCalls: 0,
-    rop2EventOwnsTouch: () => true,
-    rop2EventTouchFrame: async () => { scope.eventTouchCalls += 1; return 'consumed'; },
-    rop2ReturnToMainMenu: () => {
-      scope.returned += 1;
-      scope.rop2CollSaveStep = 0;
-      scope.rop2CollSaveJustSaved = false;
-      scope.publishRoP2SavePopup({ closePopup: true });
-    },
+  let saved = 0;
+  let titleMounts = 0;
+  let eventTouchCalls = 0;
+  let nowMs = 1000;
+  const canvas = { dataset: {} };
+  const session = {
+    mapId: 0,
+    wait: 'yield',
+    effects: [],
+    funcQueue: [],
+    snapshot: () => ({ wait: 'yield', error: null, queue: [] }),
+    endEventToIdle() {},
   };
-  const decls = extractDeclarations(appSrc, [
-    'publishRoP2SavePopup',
-    'rop2CollectionQuikSaveOpen',
-    'rop2CollectionSaveAdvance',
-    'rop2ConsumeMenuHandoff',
-    'rop2WorldSaveModalInput',
-    'rop2SaveTouchFrameHead',
-    'rop2EventTouchFrameHead',
-  ]);
-  const code = [...decls.values()].join('\n\n');
-  const factory = new Function('scope', `with (scope) {
-    ${code}
-    return {
-      publishRoP2SavePopup, rop2CollectionQuikSaveOpen, rop2CollectionSaveAdvance,
-      rop2ConsumeMenuHandoff, rop2WorldSaveModalInput, rop2SaveTouchFrameHead,
-      rop2EventTouchFrameHead,
-    };
-  }`);
-  const fn = factory(scope);
-  scope.publishRoP2SavePopup = fn.publishRoP2SavePopup;
-  return { scope, fn, keyLatch };
+  const rop2 = {
+    session,
+    content: contentJson,
+    collSavePopup: null,
+    collSaveBusy: false,
+    dialogueInputBlocked: () => false,
+    isScenePaintPending: () => false,
+    advanceRoomTick: () => false,
+    syncSceneFromVm() {},
+    noteDialogueArt() {},
+    primeFrameArt() {},
+    tickGameFrameSitu() {},
+    noteGameFrameSetElement() {},
+    noteEventReturnFrame() {},
+    preStepMainFrameForEventSlice: () => {},
+  };
+  const c = createModularRop2Host({
+    rop2,
+    canvas,
+    renderer: { ctx: makeStub2DContext(), present() {}, presentation: { invalidate() {} } },
+    nowMs: () => nowMs,
+    gameStarted: true,
+    menu: { isOpen: () => false, snapshot: () => ({ overview: true, tab: 0, installed: 0 }) },
+    qm: { open: false },
+  });
+  const host = makeRop2HostAdapterStub();
+  host.saves.flushCollectionSave = () => { saved += 1; return true; };
+  host.audio = { handle: () => {} };
+  host.title = {
+    ...host.title,
+    mount: () => { titleMounts += 1; },
+    status: () => ({ mounted: titleMounts > 0, phase: 'menu' }),
+  };
+  c.state.input.keyLatch = keyLatch;
+  c.state.session.host = host;
+  c.rop2EventTouchFrame = async () => { eventTouchCalls += 1; return 'consumed'; };
+  return {
+    c,
+    keyLatch,
+    get saved() { return saved; },
+    get returned() { return titleMounts; },
+    get eventTouchCalls() { return eventTouchCalls; },
+  };
 }
 
 /** Real renderer, counting the bitmap font's 1x1 glyph pixels only. */
@@ -3351,16 +3238,17 @@ test('S17-R3-04 the native invalid-bank lookup resolves to the zero-row glyph ce
 });
 
 test('S17-R3-04 a saving-frame tap closes in ProcessSave order and keeps the closed wrapper draw', () => {
-  const { scope, fn, keyLatch } = makeSaveEnv();
-  scope.rop2.session.effects.push({ type: 'quicksavePrompt', mapId: 120 }, { type: 'mapLoad', loadWhat: 5, mapId: 0 });
-  assert.equal(fn.rop2ConsumeMenuHandoff(), false, 'op70 opens the collection modal');
-  assert.equal(scope.rop2CollSaveStep, 3, 'QuikSave_OnMsgOpen seeds saveStep 3');
-  assert.equal(scope.canvas.dataset.rop2WorldSave, 'idle',
+  const h = makeSaveEnv();
+  const { c, keyLatch } = h;
+  c.rop2.session.effects.push({ type: 'quicksavePrompt', mapId: 120 }, { type: 'mapLoad', loadWhat: 5, mapId: 0 });
+  assert.equal(c.rop2ConsumeMenuHandoff(), false, 'op70 opens the collection modal');
+  assert.equal(c.state.save.collSaveStep, 3, 'QuikSave_OnMsgOpen seeds saveStep 3');
+  assert.equal(c.canvas.dataset.rop2WorldSave, 'idle',
     'the op70 frame keeps the ordinary EventMgr background: no popup published/painted yet');
 
-  fn.rop2CollectionSaveAdvance();
-  assert.equal(scope.rop2CollSaveStep, 2, 'first QuikSave_Render: ProcessSave 3->2');
-  const saving = JSON.parse(scope.canvas.dataset.rop2WorldSave);
+  c.rop2CollectionSaveAdvance();
+  assert.equal(c.state.save.collSaveStep, 2, 'first QuikSave_Render: ProcessSave 3->2');
+  const saving = JSON.parse(c.canvas.dataset.rop2WorldSave);
   assert.equal(saving.id, ROP2_SAVE_POPUP.busyIds.collection,
     'the saving popup first appears on the frame after op70');
   assert.equal(saving.text, contentJson.textBanks['t/T_SYS'].entries[18]);
@@ -3369,40 +3257,40 @@ test('S17-R3-04 a saving-frame tap closes in ProcessSave order and keeps the clo
   // ElementPointXY, so the point parks and the generic EventMgr head must
   // not steal it before ProcessSave advances 2 -> 1.
   assert.equal(rop2SetTouchPoint(keyLatch, 120, 200), true);
-  fn.rop2EventTouchFrameHead();
+  c.rop2EventTouchFrameHead();
   assert.ok(keyLatch.touch, 'the generic EventMgr touch head must not steal a collection-save point');
-  assert.equal(scope.eventTouchCalls, 0);
+  assert.equal(h.eventTouchCalls, 0);
 
-  fn.rop2CollectionSaveAdvance();
-  assert.equal(scope.rop2CollSaveStep, 1);
-  assert.equal(scope.rop2CollSaveJustSaved, true);
-  assert.equal(scope.saved, 1);
-  fn.rop2SaveTouchFrameHead();
+  c.rop2CollectionSaveAdvance();
+  assert.equal(c.state.save.collSaveStep, 1);
+  assert.equal(c.state.save.collSaveJustSaved, true);
+  assert.equal(h.saved, 1);
+  c.rop2SaveTouchFrameHead();
   assert.equal(keyLatch.touch, null, 'QuikSave_checkTouchPoint consumes the parked point');
-  assert.equal(scope.rop2CollSaveStep, 0, 'QuikSave_KeyPressed acks the completed popup');
-  const closed = JSON.parse(scope.canvas.dataset.rop2WorldSave);
+  assert.equal(c.state.save.collSaveStep, 0, 'QuikSave_KeyPressed acks the completed popup');
+  const closed = JSON.parse(c.canvas.dataset.rop2WorldSave);
   assert.equal(closed.id, -1, 'MenuFrame_closePopupList clears the message id to -1');
   assert.equal(closed.bank, 't/T_SYS');
   assert.equal(closed.text, '', 'Text_getText(-1,-1) resolves the invalid 0x464c word, not t/T_SYS19');
   assert.equal(closed.nativeBlank, true, 'the closed wrapper keeps the native invalid-bank draw state');
   assert.notEqual(closed.text, '\uBD09', 'the valid-syllable stand-in must not come back');
-  assert.equal(scope.returned, 0, 'the wrapper still has its completion frame');
-  assert.equal(fn.rop2ConsumeMenuHandoff(), false, 'the op24 loader handoff waits one frame');
-  assert.equal(scope.returned, 0);
-  assert.equal(fn.rop2ConsumeMenuHandoff(), true, 'the following loader callback returns to the menu');
-  assert.equal(scope.returned, 1);
+  assert.equal(h.returned, 0, 'the wrapper still has its completion frame');
+  assert.equal(c.rop2ConsumeMenuHandoff(), false, 'the op24 loader handoff waits one frame');
+  assert.equal(h.returned, 0);
+  assert.equal(c.rop2ConsumeMenuHandoff(), true, 'the following loader callback returns to the menu');
+  assert.equal(h.returned, 1);
 });
 
 test('S17-R3-04 the closed wrapper paints the banner and zero glyph pixels', () => {
-  const { scope, fn, keyLatch } = makeSaveEnv();
-  scope.rop2.session.effects.push({ type: 'quicksavePrompt', mapId: 120 }, { type: 'mapLoad', loadWhat: 5, mapId: 0 });
-  fn.rop2ConsumeMenuHandoff();
-  fn.rop2CollectionSaveAdvance();
+  const { c, keyLatch } = makeSaveEnv();
+  c.rop2.session.effects.push({ type: 'quicksavePrompt', mapId: 120 }, { type: 'mapLoad', loadWhat: 5, mapId: 0 });
+  c.rop2ConsumeMenuHandoff();
+  c.rop2CollectionSaveAdvance();
   rop2SetTouchPoint(keyLatch, 120, 200);
-  fn.rop2EventTouchFrameHead();
-  fn.rop2CollectionSaveAdvance();
-  fn.rop2SaveTouchFrameHead();
-  const closed = JSON.parse(scope.canvas.dataset.rop2WorldSave);
+  c.rop2EventTouchFrameHead();
+  c.rop2CollectionSaveAdvance();
+  c.rop2SaveTouchFrameHead();
+  const closed = JSON.parse(c.canvas.dataset.rop2WorldSave);
   assert.equal(closed.nativeBlank, true);
 
   const { ctx, glyphPixels, fills } = makePixelCtx();
@@ -3450,35 +3338,14 @@ test('S17-R3-04 the closed wrapper paints the banner and zero glyph pixels', () 
  *    ALL wall time across a terminal hide/show, even when a second hide
  *    arrives before any resumed frame ran.
  *
- * Port: src/app.js rop2OnAppHide/rop2OnAppShow (the real production
- * closures, extracted from src/app.js and executed in a VM sandbox over a
- * real RoP2GameSession parked on the terminal wait). The S02 landing already
- * re-anchors the terminal clocks at showAt, so this pins the rule and the
- * repeated-notification edge the round-3 review named.
+ * Port: the real modular frame-loop lane (rop2OnAppHide / rop2OnAppShow /
+ * rop2FrameOwnerOnce over a real RoP2GameSession parked on the terminal wait).
+ * The S02 landing already re-anchors the terminal clocks at showAt, so this
+ * pins the rule and the repeated-notification edge the round-3 review named.
  */
 
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-
-function extractDeclarations(src, names) {
-  const ast = parse(src, { ecmaVersion: 'latest', sourceType: 'module' });
-  const wanted = new Set(names);
-  const found = new Map();
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-      found.set(node.id.name, src.slice(node.start, node.end));
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  ast.body.forEach(walk);
-  for (const name of names) if (!found.has(name)) throw new Error(`missing ${name} in src/app.js`);
-  return found;
-}
 
 function makeLifecycleHarness({ wait, gameoverPaused = false } = {}) {
   const session = new RoP2GameSession({
@@ -3500,71 +3367,41 @@ function makeLifecycleHarness({ wait, gameoverPaused = false } = {}) {
   const rop2 = {
     session,
     content: null,
-    menuLoading: null,
-    playtimePaused: false,
-    gameplayResumeAt: 0,
-    lastClockSampleAt: 1000,
-    collSaveBusy: false,
-    collSavePopup: null,
-    frameSampleAt: 0,
-    selectClockSampleAt: 0,
-    chapterClockSampleAt: 0,
+    advanceRoomTick: () => false,
   };
-  const sandbox = {
-    Date: { now: () => now },
-    Math,
-    Number,
-    String,
-    JSON,
-    Promise,
-    gate: { isCurrent: () => true },
-    token: 1,
-    canvas,
-    hostCtx: { gameTickMs: 50 },
+  const c = createModularRop2Host({
     rop2,
-    rop2VmFn: (name) => session[name],
-    rop2GameStarted: true,
-    rop2AppHidden: false,
-    rop2ResumeShowPending: false,
-    rop2ResumeAudioPending: false,
-    rop2ResumeInputHeld: false,
-    rop2ResumeFrameActive: false,
-    rop2VisibilityGen: 0,
-    rop2ResumeInputFrameDone: () => {},
-    rop2FrameBusy: false,
-    rop2Mini: null,
-    rop2MiniHiddenAt: null,
-    rop2EventHiddenAt: null,
-    rop2FrameDue: 0,
-    rop2FrameLastSample: 1000,
-    rop2WorldSaveStep: 0,
-    rop2CollSaveStep: 0,
-    rop2CollSaveJustSaved: false,
-    rop2Menu: { isOpen: () => false, networkHide: () => {} },
-    rop2Qm: { open: false },
-    rop2OptOverlay: null,
-    rop2Host: {
-      audio: { suspend: () => {}, resume: () => {} },
-      title: { hideNotify: () => {}, networkHide: () => {}, showNotify: () => {} },
-      gameover: { status: () => ({ playtimePaused: gameoverPaused }) },
-    },
-    rop2HostBoundary: { flush: () => {} },
-    setRoP2FrameSliceMs: () => {},
-    rop2AccrueInheritedMenuPlaytime: () => {},
-    rop2MenuInheritsPlaytime: () => false,
+    canvas,
+    renderer: { ctx: makeStub2DContext(), present() {}, presentation: { invalidate() {} } },
+    nowMs: () => now,
+    gameStarted: true,
+    menu: { isOpen: () => false, snapshot: () => ({ overview: true, tab: 0, installed: 0 }), networkHide: () => {} },
+    qm: { open: false },
+  });
+  const host = makeRop2HostAdapterStub();
+  host.audio = { suspend: () => {}, resume: () => {}, handle: () => {} };
+  host.title = {
+    ...host.title,
+    hideNotify: () => {},
+    showNotify: () => {},
+    networkHide: () => {},
   };
-  const decls = extractDeclarations(appSrc, ['rop2OnAppHide', 'rop2OnAppShow', 'rop2FrameOwnerOnce', 'rop2ResumeInputFrameDone']);
-  vm.createContext(sandbox);
-  vm.runInContext([...decls.values()].join('\n\n'), sandbox);
+  host.gameover = {
+    ...host.gameover,
+    status: () => ({ mounted: false, running: false, playtimePaused: gameoverPaused }),
+  };
+  c.state.session.host = host;
+  c.state.frame.lastSample = 1000;
+  c.rop2.lastClockSampleAt = 1000;
   return {
     session,
     rop2,
-    sandbox,
+    c,
     setNow: (ms) => { now = ms; },
     show: async (ms) => {
       now = ms;
-      sandbox.rop2OnAppShow();
-      await sandbox.rop2FrameOwnerOnce(ms);
+      c.rop2OnAppShow();
+      await c.rop2FrameOwnerOnce(ms);
     },
   };
 }
@@ -3573,7 +3410,7 @@ test('S17-R3-01 terminal hide banks the visible tail and show charges only the h
   for (const wait of ['credits', 'gameover']) {
     const h = makeLifecycleHarness({ wait });
     h.setNow(1040);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     assert.equal(h.session.game.playTimeMs, 40,
       `${wait}: hide banks the 40 ms visible tail (EventMgr_OnMsgEvent installs the sound-only hide callback)`);
     assert.equal(h.session.game.timer2.elapsedMs, 40,
@@ -3588,12 +3425,12 @@ test('S17-R3-01 repeated terminal hide/show without an intervening callback reta
   for (const wait of ['credits', 'gameover']) {
     const h = makeLifecycleHarness({ wait });
     h.setNow(1040);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     await h.show(2040);
     // The next hide arrives BEFORE any resumed terminal callback: the show
     // re-anchor must still carry the 2040..2045 visible span.
     h.setNow(2045);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     assert.equal(h.session.game.playTimeMs, 1045, `${wait}: second hide banks the 2040..2045 tail`);
     assert.equal(h.session.game.timer2.elapsedMs, 1045, `${wait}: chapter banks the 2040..2045 tail`);
     await h.show(3045);
@@ -3602,7 +3439,7 @@ test('S17-R3-01 repeated terminal hide/show without an intervening callback reta
 
     // A third notification pair keeps the same rule.
     h.setNow(3050);
-    h.sandbox.rop2OnAppHide();
+    h.c.rop2OnAppHide();
     assert.equal(h.session.game.playTimeMs, 2050);
     assert.equal(h.session.game.timer2.elapsedMs, 2050);
     await h.show(4050);
@@ -3614,7 +3451,7 @@ test('S17-R3-01 repeated terminal hide/show without an intervening callback reta
 test('S17-R3-01 gameover modal playtime pause leaves playtime frozen while the chapter runs', async () => {
   const h = makeLifecycleHarness({ wait: 'gameover', gameoverPaused: true });
   h.setNow(1040);
-  h.sandbox.rop2OnAppHide();
+  h.c.rop2OnAppHide();
   assert.equal(h.session.game.playTimeMs, 0, 'GameFrame_PlaytimePause(1) keeps the modal playtime frozen on hide');
   assert.equal(h.session.game.timer2.elapsedMs, 40, 'the chapter never pauses on the game-over path');
   await h.show(2040);
@@ -3652,9 +3489,9 @@ test('S17-R3-01 gameover modal playtime pause leaves playtime frozen while the c
  *    only stored; the next EventMgr_Render consumes it, so the tap taken
  *    after the final terminal paint must not advance the VM by itself.
  *
- * Port: the real host route (routeRoP2LogicalTap), the real EventMgr frame
- * head (rop2EventTouchFrameHead -> rop2EventTouchFrame -> rop2MovieSkipArm)
- * and the real credits/gameover adapters, extracted from src/app.js.
+ * Port: the real modular input-router route (routeRoP2LogicalTap), the real
+ * EventMgr frame head (rop2EventTouchFrameHead -> rop2EventTouchFrame ->
+ * rop2MovieSkipArm) and the real credits/gameover adapters.
  */
 
 
@@ -4004,6 +3841,62 @@ test('S17-R3-02 a live credits frame still goes to the roll adapter', async () =
     'before the threshold draw the staff roll owns the tap (keyStaff 0x395e8 impulse)');
   assert.equal(latch.touch ?? null, null, 'the roll adapter never parks the point');
 });
+
+test('S17-R3-02 a live gameover modal frame still goes to the gameover adapter', async () => {
+  const session = syntheticGameoverSession(5);
+  const { host, latch, canvas, rop2Host } = makeHost({ session });
+  const gameover = createRoP2GameOverAdapter({
+    ctx: makeCtx2d(),
+    gameTickMs: 50,
+    gameplayCadence: () => 50,
+    keyLatch: latch,
+    publish: (key, value) => { canvas.dataset[key] = String(value); },
+    content: () => contentJson,
+    assets: () => gameoverAssets,
+    session: {
+      gameoverId: () => (session.wait === 'gameover' ? session.pendingRequest?.id ?? 5 : null),
+      gameoverFlushEndings: () => true,
+      gameoverPlayFrame: (ms) => session.accruePlayTime(ms),
+      gameoverChapterFrame: (ms) => session.accrueChapterTime(ms),
+      gameoverResolve: () => session.resolveGameOver(),
+      gameoverFinish: () => {},
+    },
+  });
+  rop2Host.gameover = gameover;
+  assert.equal(gameover.mount({ endingId: 5 }), true);
+  for (let i = 1; i <= 59; i += 1) {
+    gameover.stepFrame(50, i & 1);
+    gameover.paint();
+  }
+  assert.equal(gameover.status().saveStep, 1);
+  assert.equal(gameover.status().inputRetired, false, 'live modal still owns its key until retirement');
+  await host.routeRoP2LogicalTap(120, 200);
+  assert.deepEqual(latch.touch, { x: 120, y: 200 });
+  assert.equal(canvas.dataset.rop2GameOverKey, '120,200:touch-pending');
+  const softBefore = canvas.dataset.rop2SoftkeyTap;
+  host.rop2EventTouchFrameHead();
+  assert.deepEqual(latch.touch, { x: 120, y: 200 },
+    'the EventMgr head must not steal a live gameover modal point');
+  assert.equal(canvas.dataset.rop2SoftkeyTap, softBefore);
+  assert.notEqual(canvas.dataset.rop2SoftkeyTap, '120,200:consume-fade');
+  gameover.stepFrame(50, 0);
+  assert.equal(latch.touch, null, 'the gameover modal consumed the latched point');
+  assert.equal(canvas.dataset.rop2GameOverKey, '120,200:accepted');
+  assert.equal(gameover.status().keyAccepted, true);
+});
+
+test('S17-R3-02 a live credits frame keeps its point from the EventMgr head', () => {
+  const session = shippedCreditsSession();
+  const credits = makeCredits(session);
+  for (let i = 0; i < 20; i += 1) { credits.stepFrame(50); credits.paint(); }
+  assert.equal(credits.status().inputRetired, false);
+  const { host, latch } = makeHost({ session, credits });
+  rop2SetTouchPoint(latch, 120, 200);
+  assert.deepEqual(latch.touch, { x: 120, y: 200 });
+  host.rop2EventTouchFrameHead();
+  assert.deepEqual(latch.touch, { x: 120, y: 200 },
+    'while credits is active (inputRetired !== true) the EventMgr head must not steal the point');
+});
     });
   } finally {
     __restoreGlobals(__gSnap);
@@ -4133,7 +4026,6 @@ test('S17-R4-01 gameover adapter: modal-open samples call-time playtime and fold
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop2-s17-r4-03-ok-edge-pause-clock", async () => {
-      const extractFunction = __imp_0_extractFunction;
 /**
  * S17-R4-03: Chapter-timer pauses discard the time between the frame sample
  * and the pause call.
@@ -4188,6 +4080,58 @@ function vaOff(buf, va) {
   return null;
 }
 
+/**
+ * The real world-input lane over a synthetic RoP2 session: `nowMs` carries the
+ * call-time wall clock the OK completion samples.
+ * @param {{ session: any, currentWall: number, pending: any }} options
+ * @returns {any}
+ */
+function makeWorldOkHost({ session, currentWall, pending }) {
+  const canvas = { dataset: {} };
+  const rop2 = {
+    session,
+    gameplayResumeAt: 0,
+    chapterClockSampleAt: 100450,
+    lastClockSampleAt: 100450,
+    menuLoading: null,
+    roomCursorVisual: () => null,
+    dialogueInputBlocked: () => false,
+    isScenePaintPending: () => false,
+    advanceRoomTick: () => false,
+    syncSceneFromVm() {},
+    noteDialogueArt() {},
+    primeFrameArt() {},
+    tickGameFrameSitu() {},
+    noteGameFrameSetElement() {},
+    noteEventReturnFrame() {},
+    capturePreRenderDispatch() {},
+    clearPreRenderDispatch() {},
+    noteSpaceFlash() {},
+  };
+  const c = createModularRop2Host({
+    rop2,
+    canvas,
+    renderer: { ctx: makeStub2DContext(), present() {}, presentation: { invalidate() {} } },
+    nowMs: () => currentWall,
+    gameStarted: true,
+    menu: { isOpen: () => false, snapshot: () => ({ overview: true, tab: 0, installed: 0 }) },
+    qm: { open: false },
+  });
+  const host = makeRop2HostAdapterStub();
+  host.audio = { handle: () => {}, noteGesture: () => {} };
+  c.state.session.host = host;
+  // initRop2RuntimeFields resets the clock anchors; the frame head under test
+  // is the 100450 ms sample the OK completion banks from.
+  c.rop2.chapterClockSampleAt = 100450;
+  c.rop2.lastClockSampleAt = 100450;
+  c.state.world.okPending = pending;
+  c.state.world.okDue = false;
+  c.state.input.softkeyTapBusy = false;
+  c.state.world.renderOwnedEventPending = false;
+  c.rop2RepaintAfterTap = async () => session.snapshot();
+  return c;
+}
+
 test('S17-R4-03 native instructions: GameFrame_TimerPause @0x430c0 banks elapsed + now - anchor', () => {
   const elfPath = locatePack2Elf(ROOT);
   if (!fs.existsSync(elfPath)) return;
@@ -4217,16 +4161,6 @@ test('S17-R4-03 host production route: hotspot OK completion folds intra-frame w
 
   // Frame head at 100450 ms; OK completion at 100457 ms (7 ms into the frame)
   const currentWall = 100457;
-  const mockDate = { now: () => currentWall };
-  const host = {
-    session,
-    gameplayResumeAt: 0,
-    chapterClockSampleAt: 100450,
-    lastClockSampleAt: 100450,
-    menuLoading: false,
-    roomCursorVisual: () => null,
-  };
-  const canvas = { dataset: {} };
 
   const pending = {
     okSeq: 1,
@@ -4237,31 +4171,10 @@ test('S17-R4-03 host production route: hotspot OK completion folds intra-frame w
     eventId: 10,
   };
 
-  const scope = {
-    rop2WorldOkPending: pending,
-    rop2WorldOkDue: false,
-    rop2SoftkeyTapBusy: false,
-    rop2RenderOwnedEventPending: false,
-    rop2: host,
-    canvas,
-    rop2DrainWorldDispatch: async () => {},
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`missing ${name}`);
-      return fn;
-    },
-    Date: mockDate,
-    Math,
-    Number,
-    Boolean,
-    String,
-  };
-
-  const fnSrc = extractFunction(APP_SRC, 'rop2RunWorldOkDone');
-  const runDone = new Function(...Object.keys(scope), `${fnSrc}; return rop2RunWorldOkDone;`)(...Object.values(scope));
+  const c = makeWorldOkHost({ session, currentWall, pending });
 
   // Run the production host completion path (no synthetic setWallClockNow)
-  runDone();
+  c.rop2RunWorldOkDone();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
 
   assert.equal(session.game.timer2.paused, true, 'hotspot OK completion pauses the chapter timer');
@@ -4288,16 +4201,6 @@ test('S17-R4-03 host production route: moveEdge completion folds intra-frame wal
 
   // Frame head at 100450 ms; edge completion at 100457 ms (7 ms into the frame)
   const currentWall = 100457;
-  const mockDate = { now: () => currentWall };
-  const host = {
-    session,
-    gameplayResumeAt: 0,
-    chapterClockSampleAt: 100450,
-    lastClockSampleAt: 100450,
-    menuLoading: false,
-    roomCursorVisual: () => null,
-  };
-  const canvas = { dataset: {} };
 
   const pending = {
     okSeq: 2,
@@ -4307,31 +4210,10 @@ test('S17-R4-03 host production route: moveEdge completion folds intra-frame wal
     edge: 1,
   };
 
-  const scope = {
-    rop2WorldOkPending: pending,
-    rop2WorldOkDue: false,
-    rop2SoftkeyTapBusy: false,
-    rop2RenderOwnedEventPending: false,
-    rop2: host,
-    canvas,
-    rop2DrainWorldDispatch: async () => {},
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`missing ${name}`);
-      return fn;
-    },
-    Date: mockDate,
-    Math,
-    Number,
-    Boolean,
-    String,
-  };
-
-  const fnSrc = extractFunction(APP_SRC, 'rop2RunWorldOkDone');
-  const runDone = new Function(...Object.keys(scope), `${fnSrc}; return rop2RunWorldOkDone;`)(...Object.values(scope));
+  const c = makeWorldOkHost({ session, currentWall, pending });
 
   // Run the production host completion path (no synthetic setWallClockNow)
-  runDone();
+  c.rop2RunWorldOkDone();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
 
   assert.equal(session.game.timer2.paused, true, 'moveEdge completion pauses the chapter timer');
@@ -4361,16 +4243,7 @@ test('S17-R4-03 host production route: hotspot OK completion banks a signed back
   session.game.timer2.paused = false;
   session._lastCallClockAnchors.chapterAt = 100450;
 
-  const mockDate = { now: () => 100443 };
-  const host = {
-    session,
-    gameplayResumeAt: 0,
-    chapterClockSampleAt: 100450,
-    lastClockSampleAt: 100450,
-    menuLoading: false,
-    roomCursorVisual: () => null,
-  };
-  const canvas = { dataset: {} };
+  const currentWall = 100443;
   const pending = {
     okSeq: 3,
     mapId: 0,
@@ -4379,29 +4252,9 @@ test('S17-R4-03 host production route: hotspot OK completion banks a signed back
     trigger: ROP2_PACK.triggers.ok,
     eventId: 10,
   };
-  const scope = {
-    rop2WorldOkPending: pending,
-    rop2WorldOkDue: false,
-    rop2SoftkeyTapBusy: false,
-    rop2RenderOwnedEventPending: false,
-    rop2: host,
-    canvas,
-    rop2DrainWorldDispatch: async () => {},
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`missing ${name}`);
-      return fn;
-    },
-    Date: mockDate,
-    Math,
-    Number,
-    Boolean,
-    String,
-  };
+  const c = makeWorldOkHost({ session, currentWall, pending });
 
-  const fnSrc = extractFunction(APP_SRC, 'rop2RunWorldOkDone');
-  const runDone = new Function(...Object.keys(scope), `${fnSrc}; return rop2RunWorldOkDone;`)(...Object.values(scope));
-  runDone();
+  c.rop2RunWorldOkDone();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
 
   assert.equal(session.game.timer2.paused, true, 'hotspot OK completion pauses the chapter timer');
@@ -4430,16 +4283,7 @@ test('S17-R4-03 host production route: hotspot OK completion keeps a negative el
   session.game.timer2.paused = false;
   session._lastCallClockAnchors.chapterAt = 100450;
 
-  const mockDate = { now: () => 99950 };
-  const host = {
-    session,
-    gameplayResumeAt: 0,
-    chapterClockSampleAt: 100450,
-    lastClockSampleAt: 100450,
-    menuLoading: false,
-    roomCursorVisual: () => null,
-  };
-  const canvas = { dataset: {} };
+  const currentWall = 99950;
   const pending = {
     okSeq: 4,
     mapId: 0,
@@ -4448,29 +4292,9 @@ test('S17-R4-03 host production route: hotspot OK completion keeps a negative el
     trigger: ROP2_PACK.triggers.ok,
     eventId: 10,
   };
-  const scope = {
-    rop2WorldOkPending: pending,
-    rop2WorldOkDue: false,
-    rop2SoftkeyTapBusy: false,
-    rop2RenderOwnedEventPending: false,
-    rop2: host,
-    canvas,
-    rop2DrainWorldDispatch: async () => {},
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`missing ${name}`);
-      return fn;
-    },
-    Date: mockDate,
-    Math,
-    Number,
-    Boolean,
-    String,
-  };
+  const c = makeWorldOkHost({ session, currentWall, pending });
 
-  const fnSrc = extractFunction(APP_SRC, 'rop2RunWorldOkDone');
-  const runDone = new Function(...Object.keys(scope), `${fnSrc}; return rop2RunWorldOkDone;`)(...Object.values(scope));
-  runDone();
+  c.rop2RunWorldOkDone();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
 
   assert.equal(session.game.timer2.paused, true, 'hotspot OK completion pauses the chapter timer');
@@ -4499,16 +4323,7 @@ test('S17-R4-03 host production route: moveEdge completion keeps a negative elap
   session._lastCallClockAnchors.chapterAt = 100450;
   session.game.edgeMap = [1, 2, 3, 4];
 
-  const mockDate = { now: () => 99950 };
-  const host = {
-    session,
-    gameplayResumeAt: 0,
-    chapterClockSampleAt: 100450,
-    lastClockSampleAt: 100450,
-    menuLoading: false,
-    roomCursorVisual: () => null,
-  };
-  const canvas = { dataset: {} };
+  const currentWall = 99950;
   const pending = {
     okSeq: 5,
     mapId: 0,
@@ -4516,29 +4331,9 @@ test('S17-R4-03 host production route: moveEdge completion keeps a negative elap
     type: 'edge',
     edge: 1,
   };
-  const scope = {
-    rop2WorldOkPending: pending,
-    rop2WorldOkDue: false,
-    rop2SoftkeyTapBusy: false,
-    rop2RenderOwnedEventPending: false,
-    rop2: host,
-    canvas,
-    rop2DrainWorldDispatch: async () => {},
-    rop2VmFn: (name) => {
-      const fn = session?.[name];
-      if (typeof fn !== 'function') throw new Error(`missing ${name}`);
-      return fn;
-    },
-    Date: mockDate,
-    Math,
-    Number,
-    Boolean,
-    String,
-  };
+  const c = makeWorldOkHost({ session, currentWall, pending });
 
-  const fnSrc = extractFunction(APP_SRC, 'rop2RunWorldOkDone');
-  const runDone = new Function(...Object.keys(scope), `${fnSrc}; return rop2RunWorldOkDone;`)(...Object.values(scope));
-  runDone();
+  c.rop2RunWorldOkDone();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
 
   assert.equal(session.game.timer2.paused, true, 'moveEdge completion pauses the chapter timer');

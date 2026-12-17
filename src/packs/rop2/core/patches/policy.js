@@ -14,11 +14,16 @@
  * Pure ES2022, browser-safe, zero DOM / Node / I/O dependencies.
  */
 
-export const ROP2_PATCH_MODES = Object.freeze(['strict-original', 'patched']);
-const CANONICAL_ID_RE = /ROP[1-6]-[BD]\d+/g;
-const SINGLE_ID_RE = /^ROP[1-6]-[BD]\d+$/;
+import {
+  PATCH_MODES,
+  applyPatchPolicy,
+  createActivePolicyStore,
+  createPatchPolicyFactory,
+  parseApprovedIds,
+} from '../../../../platform/contracts/patch-policy.js';
 
-const EMPTY_OVERRIDES = Object.freeze(Object.create(null));
+export const ROP2_PATCH_MODES = PATCH_MODES;
+export { parseApprovedIds };
 
 /**
  * Canonical catalog of approved Pack 2 behavioral patches (`ROP2-B01`..`ROP2-B25`).
@@ -184,7 +189,7 @@ export const ROP2_APPROVED_PATCHES = Object.freeze({
       'S07-V01 (4차)', 'S17-02 (2차)', 'S17-04 (3차)', 'S17-05 (2차)', 'S21-19', 'S22-11',
       'S15-R7-01 (7차)', 'S15-R7-02 (7차)', 'S15-R7-03 (7차)', 'S08-R7-01 (7차)',
     ]),
-    title: 'Save/load/collection reward integrity, New Game ia reset, Ending save showHero/dismissal & storage failure notices',
+    title: 'Save/load/collection reward integrity, native New Game item keep-test/latch carry, Ending save showHero/dismissal & storage failure notices',
     category: 'save-integrity',
     channels: Object.freeze(['state', 'ledgers', 'visual']),
     paths: Object.freeze(['state', 'ledgers.storage', 'visual']),
@@ -256,179 +261,44 @@ export const ROP2_APPROVED_PATCHES = Object.freeze({
   }),
 });
 
-/**
- * Parse a single, compound (`'ROP2-B05 + ROP2-B06'`), or array approvedId
- * into a frozen list of unique canonical `ROP*-Bxx` / `ROP*-Dxx` IDs.
- */
-export function parseApprovedIds(approvedId) {
-  if (Array.isArray(approvedId)) {
-    const out = [];
-    for (const item of approvedId) {
-      for (const id of parseApprovedIds(item)) {
-        if (!out.includes(id)) out.push(id);
-      }
-    }
-    return Object.freeze(out);
-  }
-  if (typeof approvedId !== 'string' || approvedId.length === 0) {
-    return Object.freeze([]);
-  }
-  if (SINGLE_ID_RE.test(approvedId)) {
-    return Object.freeze([approvedId]);
-  }
-  const matches = approvedId.match(CANONICAL_ID_RE);
-  if (!matches) return Object.freeze([]);
-  const unique = [];
-  for (const id of matches) {
-    if (!unique.includes(id)) unique.push(id);
-  }
-  return Object.freeze(unique);
-}
-
-function normalizeOverrides(overrides) {
-  if (overrides === null || overrides === undefined) return EMPTY_OVERRIDES;
-  const entries = overrides instanceof Map ? [...overrides.entries()] : Object.entries(overrides);
-  if (entries.length === 0) return EMPTY_OVERRIDES;
-  const map = Object.create(null);
-  for (const [id, flag] of entries) {
-    if (typeof id !== 'string' || !SINGLE_ID_RE.test(id)) {
-      throw new RangeError(`RoP2PatchPolicy: invalid override id '${String(id)}'`);
-    }
-    if (typeof flag !== 'boolean') {
-      throw new TypeError(`RoP2PatchPolicy: override for '${id}' must be a boolean`);
-    }
-    map[id] = flag;
-  }
-  return Object.freeze(map);
-}
-
-/**
- * Create an immutable Pack 2 PatchPolicy.
- *
- * Accepts either Pack 1's options object:
- *   `createRoP2PatchPolicy({ mode: 'patched' | 'strict-original', overrides, onPatchFired })`
- * or positional shorthand:
- *   `createRoP2PatchPolicy('patched' | 'strict-original', overrides, onPatchFired)`
- *
- * @param {string | {
- *   mode?: 'strict-original' | 'patched',
- *   overrides?: Record<string, boolean> | Map<string, boolean> | null,
- *   onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null,
- * }} [modeOrOptions]
- * @param {Record<string, boolean> | Map<string, boolean> | null} [positionalOverrides]
- * @param {((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null} [positionalOnPatchFired]
- */
-export function createRoP2PatchPolicy(
-  modeOrOptions = 'patched',
-  positionalOverrides = null,
-  positionalOnPatchFired = null,
-) {
-  const opts = typeof modeOrOptions === 'string'
-    ? { mode: modeOrOptions, overrides: positionalOverrides, onPatchFired: positionalOnPatchFired }
-    : (modeOrOptions ?? {});
-  const mode = opts.mode ?? 'patched';
-  const overrides = opts.overrides ?? null;
-  const onPatchFired = opts.onPatchFired ?? null;
-
-  if (!ROP2_PATCH_MODES.includes(mode)) {
-    throw new RangeError(`RoP2PatchPolicy: invalid mode '${String(mode)}'; expected one of ${ROP2_PATCH_MODES.join(', ')}`);
-  }
-  if (onPatchFired !== null && onPatchFired !== undefined && typeof onPatchFired !== 'function') {
-    throw new TypeError('RoP2PatchPolicy: onPatchFired must be a function or null');
-  }
-  const overrideTable = normalizeOverrides(overrides);
-  const overrideKeys = Object.keys(overrideTable);
-  const hasOverrides = overrideKeys.length > 0;
-  const hasTelemetry = typeof onPatchFired === 'function';
-  const defaultEnabled = mode === 'patched';
-  const isStrictOriginal = mode === 'strict-original' && !overrideKeys.some((k) => overrideTable[k] === true);
-
-  function isIdEnabled(id) {
-    if (hasOverrides && id in overrideTable) return overrideTable[id];
-    return defaultEnabled;
-  }
-
-  function isEnabled(approvedId) {
-    const ids = parseApprovedIds(approvedId);
-    if (ids.length === 0) return defaultEnabled;
-    if (!hasOverrides) return defaultEnabled;
-    return ids.some((id) => isIdEnabled(id));
-  }
-
-  function patchFired({
-    id,
-    site,
-    detail = null,
-    channels = null,
-    paths = null,
-  }) {
-    if (!hasTelemetry) return;
-    const ids = parseApprovedIds(id);
-    const activeIds = hasOverrides ? ids.filter((single) => isIdEnabled(single)) : ids;
-    for (const singleId of activeIds) {
-      const spec = ROP2_APPROVED_PATCHES[singleId] ?? null;
-      const event = {
-        id: singleId,
-        site: String(site ?? ''),
-        detail,
-      };
-      const resolvedChannels = channels ?? spec?.channels ?? null;
-      const resolvedPaths = paths ?? spec?.paths ?? null;
-      if (resolvedChannels) event.channels = resolvedChannels;
-      if (resolvedPaths) event.paths = resolvedPaths;
-      onPatchFired(Object.freeze(event));
-    }
-  }
-
-  return Object.freeze({
-    mode,
-    overrides: overrideTable,
-    isStrictOriginal,
-    hasTelemetry,
-    isIdEnabled,
-    isEnabled,
-    patchFired,
-  });
-}
+export const createRoP2PatchPolicy = createPatchPolicyFactory({
+  label: 'RoP2PatchPolicy',
+  argsStyle: 'positional-fn',
+  catalog: ROP2_APPROVED_PATCHES,
+  attachCatalogTelemetry: true,
+});
 
 export const DEFAULT_ROP2_PATCH_POLICY = createRoP2PatchPolicy({ mode: 'patched' });
 export const STRICT_ORIGINAL_ROP2_POLICY = createRoP2PatchPolicy({ mode: 'strict-original' });
 
-let activeRoP2Policy = DEFAULT_ROP2_PATCH_POLICY;
+const activePolicyStore = createActivePolicyStore({
+  label: 'RoP2PatchPolicy',
+  defaultPolicy: DEFAULT_ROP2_PATCH_POLICY,
+});
 
 /** Current process-wide Pack 2 PatchPolicy (used when callers omit explicit `policy`). */
-export function getActiveRoP2PatchPolicy() {
-  return activeRoP2Policy;
-}
+export const getActiveRoP2PatchPolicy = activePolicyStore.getActive;
 
 /** Set process-wide Pack 2 PatchPolicy (pass `null`/`undefined` to reset to `DEFAULT_ROP2_PATCH_POLICY`). */
-export function setActiveRoP2PatchPolicy(policy) {
-  if (policy === null || policy === undefined) {
-    activeRoP2Policy = DEFAULT_ROP2_PATCH_POLICY;
-    return activeRoP2Policy;
-  }
-  if (typeof policy !== 'object' || typeof policy.isEnabled !== 'function' || typeof policy.patchFired !== 'function') {
-    throw new TypeError('RoP2PatchPolicy: policy must be created by createRoP2PatchPolicy()');
-  }
-  activeRoP2Policy = policy;
-  return activeRoP2Policy;
-}
+export const setActiveRoP2PatchPolicy = activePolicyStore.setActive;
 
 /**
  * Helper to resolve a caller-provided policy or fall back to the active Pack 2 policy.
  * @param {ReturnType<typeof createRoP2PatchPolicy> | null | undefined} [policy]
  */
-export function resolveRoP2PatchPolicy(policy) {
-  return policy ?? activeRoP2Policy;
+export function resolveRoP2PatchPolicy(policy = null) {
+  return policy ?? activePolicyStore.getActive();
 }
 
 /**
  * Check whether an approved Pack 2 patch is active under `policy` and, when enabled,
  * emit a structured `patchFired` telemetry event.
+ * @param {ReturnType<typeof createRoP2PatchPolicy> | null | undefined} policy
+ * @param {string} id
+ * @param {string} site
+ * @param {unknown} [detail]
+ * @returns {boolean}
  */
 export function applyRoP2Patch(policy, id, site, detail = null) {
-  const active = policy ?? activeRoP2Policy;
-  if (!active.isEnabled(id)) return false;
-  active.patchFired({ id, site, detail });
-  return true;
+  return applyPatchPolicy(policy ?? activePolicyStore.getActive(), id, site, detail);
 }

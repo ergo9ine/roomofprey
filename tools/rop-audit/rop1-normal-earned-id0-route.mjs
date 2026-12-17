@@ -533,7 +533,7 @@ async function runNormalEarnedRoute(bridge, firstEnding = false, popupConfirmLan
           observationFact(o));
           terminalMountPulses++;
           const entry = { before: observationFact(o), after: null, input: 'NONE_ONE_SHARED_PRODUCTION_RAF_PULSE',
-            source: 'src/app.js:frameLoop terminal branch precedes ordinary gameStep; ensureGameOverOwner publishes owner before async preflight' };
+            source: 'src/packs/rop1/host/frame-loop.js + src/packs/rop1/host/choice-terminal.js:frameLoop terminal branch precedes ordinary gameStep; ensureGameOverOwner publishes owner before async loader completion' };
           report.ending_scene_segments.owner_mount_pulse = entry;
           await pulse('first-ending-source-owner-mount'); entry.after = observationFact(current);
           need(current.terminal_gameover !== null, 'FIRST_ENDING_OWNER_NOT_PUBLISHED_AFTER_MOUNT_PULSE', observationFact(current));

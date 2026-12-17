@@ -5,7 +5,7 @@ import { DEFAULT_GAME_ID, getGamePack, ROP1_PACK, ROP2_PACK, ROP3_PACK as __imp_
 import { CONDITION_CODE_MAX, CONDITION_WIDTHS, FUNCTION_OPCODE_MAX, FUNCTION_WIDTHS } from '../../../src/game/script.js';
 import { edgeEventFor } from '../../../src/game/state.js';
 import { CONDITION_WIDTHS_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { assertSources, checkOperandDomain, computeCondFingerprints } from '../../../src/packs/rop3/core/cond-probe.js';
 import { COND_DEAD_CODES, COND_FINGERPRINT_BASELINE, COND_JUMP_TABLE, COND_JUMP_TABLE_BASE, COND_SOURCES, ROP3_CAPACITIES } from '../../../src/packs/rop3/core/cond-sources.js';
 import { flattenCondNodes, parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
@@ -23,6 +23,7 @@ import { disassemblyOutputs as roP3DisassemblyOutputs, enabledProfileIds as roP3
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { loadManifest } from '../../../src/resources/assets.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -1082,18 +1083,25 @@ test('the mounted select keeps its fail-closed row contract (refused factor inpu
 
 /* ===================== (7) SOURCE-HOST wiring proofs ======================= */
 
-const appSrc = fs.readFileSync(path.join(root, 'src/packs/rop3/index.js'), 'utf8');
-const slice = (start, end) => {
-  const a = appSrc.indexOf(start);
-  assert.ok(a >= 0, `app.js marker "${start.slice(0, 48)}" found`);
-  const b = appSrc.indexOf(end, a);
-  assert.ok(b > a, `app.js marker "${end.slice(0, 48)}" after it`);
-  return appSrc.slice(a, b);
+const hostSrc = (name) => fs.readFileSync(path.join(root, 'src/packs/rop3/host', name), 'utf8');
+const hostFrame = hostSrc('frame-loop.js');
+const hostInput = hostSrc('input-router.js');
+const hostNotebook = hostSrc('notebook.js');
+const hostMini = hostSrc('minigames.js');
+const hostRoom = hostSrc('room-paint.js');
+const hostRun = hostSrc('run-lifecycle.js');
+const hostSession = hostSrc('session-bridge.js');
+const sliceHostSrc = (src, start, end) => {
+  const a = src.indexOf(start);
+  assert.ok(a >= 0, `host source marker "${start.slice(0, 48)}" found`);
+  const b = src.indexOf(end, a);
+  assert.ok(b > a, `host source marker "${end.slice(0, 48)}" after it`);
+  return src.slice(a, b);
 };
 
 test('[P3-C20] wiring: no pump epoch answers a player wait; the select arm paints and ticks the native countdown; the close-up arm runs its frame', () => {
-  const pump = slice('// ------------------------------ ONE rAF pump', 'function rop3PaintFrame(');
-  assert.ok(!appSrc.includes('rop3PumpDrainWaits'), 'the scripted-drain flag is gone');
+  const pump = hostFrame;
+  assert.ok(!pump.includes('rop3PumpDrainWaits'), 'the scripted-drain flag is gone');
   for (const v of ['advanceDialogue', 'respondSelect', 'dismissPopup', 'releaseCloseUp']) {
     assert.ok(!new RegExp(`rop3\\.session\\.${v}\\(`).test(pump), `the pump never answers a wait via ${v}`);
   }
@@ -1102,52 +1110,51 @@ test('[P3-C20] wiring: no pump epoch answers a player wait; the select arm paint
   // [P3-S21-18] The select paint carries THIS frame's draw instant:
   // EventMgr_drawSTimer @0x48ec0-0x48f18 samples the current clock before the
   // strip is drawn (bank + now - start), so paint and tick share sliceNow.
-  assert.ok(pump.includes('rop3Host.select.paint(sliceWallMs, sliceNow)'), 'the select frame paints the mounted surface with the draw timestamp (EventMgr_drawSelect inside the EventMgr frame)');
+  assert.ok(/select\.paint\((?:slice\.)?sliceWallMs, sliceNow\)/.test(pump), 'the select frame paints the mounted surface with the draw timestamp (EventMgr_drawSelect inside the EventMgr frame)');
   // The held select still TICKS (STimer countdown + answered close ride advanceGameTime through tick).
   // Native EventMgr_STimerPause/On/drawSTimer read MC_knlCurrentTime (bl 0x938e4 @0x428c8/0x428e4/0x42a1c/
   // 0x48ec0/0x48eec, pinned in rop3-parity-minigames P3-SELECT-PLAYTIME-WALL-CLOCK), so the tick carries the
   // slice's real whole ms (sliceWallMs; 50 only as the no-sample fallback) - never a baked 50.
-  const selArm = pump.slice(pump.indexOf("snap.wait === 'select'"));
-  const selHelper = slice('async function rop3HandleSelectSlice(', 'async function rop3HandlePopupSlice(');
-  const selSlice = `${selArm}\n${selHelper}`;
-  assert.ok(appSrc.includes('rop3.session.tick(sliceWallMs, sliceNow)'), 'the held select tick carries the draw timestamp (STimer bank + now - start @0x48ec0)');
-  assert.ok(/tick\(sliceWallMs(?:,\s*sliceNow)?\)/.test(selSlice), 'the held select ticks by the real ms (MC_knlCurrentTime)');
-  assert.ok(!/tick\(50\)/.test(selSlice), 'no baked 50 ms tick under the select');
+  const selHelper = sliceHostSrc(hostFrame, 'async function rop3HandleSelectSlice(', 'async function rop3HandlePopupSlice(');
+  assert.ok(pump.includes('session.tick(slice.sliceWallMs, sliceNow)'), 'the held select tick carries the draw timestamp (STimer bank + now - start @0x48ec0)');
+  assert.ok(/tick\(slice\.sliceWallMs(?:,\s*sliceNow)?\)/.test(selHelper), 'the held select ticks by the real ms (MC_knlCurrentTime)');
+  assert.ok(!/tick\(50\)/.test(selHelper), 'no baked 50 ms tick under the select');
   assert.ok(/const sliceWallMs = pendingMs === null \? 50 : Math\.floor\(pendingMs\)/.test(pump), 'integer real ms; 50 only before the first wall sample');
-  assert.ok(pump.includes("snap.wait === 'dialogue'") && /rop3DialoguePaging\.pageIndex/.test(pump), 'the held dialogue repaints the CURRENT page, not a restart');
-  const closeUpSlice = slice('async function rop3HandleCloseUpSlice()', 'function rop3HandleMiniSlice()');
-  assert.ok(/snap\.wait === 'closeUp'\) \{[\s\S]{0,700}?rop3HandleCloseUpSlice\(\)/.test(pump) && closeUpSlice.includes('rop3.session.tick(sliceWallMs)'), 'the close-up arm runs its frame (tickMovie @0x4a060 -> @0x4a070)');
-  const openArm = slice('async function beginRoP3Opening()', 'async function applyRoP3RunLanding(');
+  assert.ok(pump.includes("case 'dialogue':") && /c\.state\.dialogue\.pageIndex/.test(pump), 'the held dialogue repaints the CURRENT page, not a restart');
+  const closeUpSlice = sliceHostSrc(hostFrame, 'async function rop3HandleCloseUpSlice(', 'function rop3HandleMiniSlice(');
+  assert.ok(/case 'closeUp':\s*return await rop3HandleCloseUpSlice\(c, slice\);/.test(pump) && closeUpSlice.includes('session.tick(slice.sliceWallMs)'), 'the close-up arm runs its frame (tickMovie @0x4a060 -> @0x4a070)');
+  const openArm = sliceHostSrc(hostRun, 'async function beginRoP3Opening(', 'async function applyRoP3RunLanding(');
   assert.ok(openArm.includes('drainOpening({ holdDialogue: true })'), 'the live opening holds on its first player-owned wait');
   assert.ok(!openArm.includes('staticCapture'), 'the live path never sets the oracle static capture');
   // [P3-C20] No live host path drains: the minigame return and the terminal
   // refresh sync + repaint only (the pump and the input legs own the waits).
-  assert.ok(!appSrc.includes('rop3.runToIdle('), 'no live RoP3 path drains');
-  const miniReturn = slice('async function resolveRoP3Minigame(', 'function paintRoP3MiniFrame()');
+  assert.ok(![hostFrame, hostRun, hostMini, hostRoom].join('\n').includes('runToIdle('), 'no live RoP3 path drains');
+  const miniReturn = sliceHostSrc(hostMini, 'async function resolveRoP3Minigame(', 'function paintRoP3MiniFrame(');
   assert.ok(!miniReturn.includes('runToIdle'), 'the minigame return never drains');
-  const termRefresh = slice('async function refreshRoP3RoomAfterTerminal()', '// ---- minigame mount');
+  const termRefresh = sliceHostSrc(hostRoom, 'async function refreshRoP3RoomAfterTerminal(', 'export function createRop3RoomPaintHost(');
   assert.ok(!termRefresh.includes('runToIdle'), 'the terminal refresh never drains');
 });
 
 test('wiring: the tap arms inject OK into the quicksave modal and answer the select through the surface', () => {
-  const tap = slice('async function routeRoP3LogicalTap(', 'let rop3SoftkeyTapBusy');
+  const tap = sliceHostSrc(hostInput, 'function routeRop3PreGameSaveTap(', 'async function handleRoP3SoftkeyTap(');
   // [S15-07 / S08-V01] The branch calls the saves machine's tap(tapX, tapY, act):
   // the manual save latches coordinates and act for the render tail (SysMenu_checkTouchPoint @0x55cf8).
-  assert.ok(tap.includes('rop3Host.saves.tap('), 'the quicksave tap rides the saves machine');
-  assert.ok(tap.includes("r?.closed === true ? 'ok-close'"), 'the DONE notice still closes on a tap');
+  assert.ok(/host\.saves\.tap\(/.test(tap), 'the quicksave tap rides the saves machine');
+  assert.ok(hostInput.includes("if (r?.closed === true) return 'ok-close';"), 'the DONE notice still closes on a tap');
   assert.ok(!tap.includes('quicksave:swallow'), "the 'quicksave:swallow' soft-lock is gone");
-  assert.ok(tap.includes('rop3Host.select.handlePointer'), 'the select tap rides the mounted surface (back-zone-first + cursor-tap rule)');
+  assert.ok(hostFrame.includes('hostOf(c).select.handlePointer(pending.lx, pending.ly)'), 'the select tap rides the mounted surface (back-zone-first + cursor-tap rule)');
   assert.ok(!/snap\.wait === 'select'\) \{\s*\n\s*rop3\.session\.respondSelect\(0\);/.test(tap), 'the blind respondSelect(0) tap arm is GONE');
 });
 
 test('in-game keyword close-up touch page FIXED: KeywordDscMenu_checkTouchPoint @0x6ab08 scans page 0xb, not timeline page 0xc', () => {
-  const nbTap = slice('function rop3NbTap(', 'function rop3LeafTap(');
+  const nbTap = sliceHostSrc(hostNotebook, 'function rop3NbTap(', 'function rop3LeafTap(');
   // [S12-02] KeywordDscMenu_checkTouchPoint @0x6ab08 / @0x6aba4: in-game close-up scans page 0xb, not timeline page 0xc
   assert.ok(!nbTap.includes("nb.view === 'keyworddsc' ? [nb.imgShown ? 0xc"), 'rop3NbTap does not scan page 0xc for in-game close-up (0xc is timeline tabs)');
   assert.ok(
-    /nb\.view === 'keyworddsc'\s*\?\s*\[nb\.(?:imgShown\s*\?\s*0x0?b|kdscTouchPage)/.test(nbTap),
+    /if \(nb\.view === 'keyworddsc'\) return \[nb\.kdscTouchPage \?\? 0xa\];/.test(nbTap),
     'rop3NbTap scans page 0xb for in-game close-up',
   );
+  assert.match(hostNotebook, /nb\.kdscTouchPage = 0xb;/, 'the shown close-up image arms the page-0xb scan (@0x6ab08)');
 
   // Cross-check against td/T_D_GM touch layouts:
   const layouts = loadTouchLayouts(JSON.parse(fs.readFileSync(path.join(root, 'public/assets3/shell-records.json'), 'utf8')));
@@ -1168,40 +1175,42 @@ test('in-game keyword close-up touch page FIXED: KeywordDscMenu_checkTouchPoint 
 });
 
 test('wiring: the keydown carries the wait legs + room keypad legs; the only 0 owner is the QuickMenu notice; no in-room save key', () => {
-  const kb = slice('// ------------------- keyboard routing (native keypad aliases)', '// Release-family hold');
+  const kb = sliceHostSrc(hostInput, '/* ---------------------------- keyboard owners', ' * Release-family hold (slots 8/9)');
   // [S06-09] QuickMenu_KeyPressed @0x89a74 states 4..7 change state without
   // inspecting the key, so phone 0 must reach an ACTIVE bag notice. It must
   // not be a blanket intercept: the minigame pad, skip leg and dialogue leg
   // keep the keys they own.
-  const zeroArm = /if \(key === '0' && rop3Shell\.leaf\?\.kind === 'item' && rop3Shell\.leaf\.qm\)/.exec(kb);
+  const zeroArm = /if \(key !== '0' \|\| !rop3ItemQmOpen\(rop3ShellOf\(c\)\)\) return false;/.exec(kb);
   assert.ok(zeroArm, 'the 0 arm is gated on the QuickMenu owner (state 4..7 ignore the key)');
-  assert.ok(zeroArm.index > kb.indexOf('snap.wait === \'minigame\' || rop3Mini'), 'the minigame digit pad sees 0 first');
-  assert.ok(zeroArm.index > kb.indexOf('rop3Host.saves?.quickSavePopup'), 'the QuickSave notice owner sees 0 first');
+  const zeroCall = kb.indexOf('if (consumeRop3ItemZeroKey(c, event, key)) return;');
+  assert.ok(zeroCall > kb.indexOf("if (snap.wait === 'minigame' || c.state.mini.active)"), 'the minigame digit pad sees 0 first');
+  assert.ok(zeroCall > kb.indexOf('if (consumeRop3SavedRawKey(c, event, key)) return;'), 'the QuickSave notice owner sees 0 first');
   assert.ok(!kb.includes("key === '0' && snap.wait === 'dialogue'"), 'dialogue does not gain a 0 intercept');
   assert.ok(!kb.includes("key === '0' && snap.skipping"), 'the skip leg does not gain a 0 intercept');
   // [S12-05] key 0 routes to active notebook leaf (@0x6ca9c), not quicksave
   assert.ok(kb.includes("key === '0'"), "key 0 routes to active notebook leaf");
-  assert.ok(/rop3Shell\.collection && \(key === '0'/.test(kb), 'pre-game collection digit 0 is routed to native photo toggle (KeywordDscMenu_KeyPressed @0x6ca9c)');
+  assert.ok(/const phoneDigit = key === '0'/.test(kb) && /shell\.collection && phoneDigit/.test(kb), 'pre-game collection digit 0 is routed to native photo toggle (KeywordDscMenu_KeyPressed @0x6ca9c)');
   assert.ok(!kb.includes("quicksave:key:0"), "key 0 does not trigger quicksave");
   assert.ok(kb.includes("key === '#' && rop3SkipEntryAllows(snap)"), 'the skip key stays the native # (0x23)');
   assert.ok(!kb.includes("key === 'F5'"), 'no in-room F5 save shortcut exists (GameFrame_KeyProc has no save arm)');
   assert.ok(!kb.includes('rop3QuickSaveAliasRefusal'), 'the alias refusal guard is gone with the alias');
   assert.ok(kb.includes('rop3WaitKeySync'), 'the dialogue/select/popup/closeUp keydown leg exists');
   assert.ok(kb.includes('rop3RoomIdleKeySync'), 'the room-idle keydown leg exists');
-  assert.ok(kb.indexOf('rop3Shell.menu || rop3Shell.leaf') < kb.indexOf('rop3WaitKeySync'), 'the shell owns input above the wait legs (the parked-select-under-menu case)');
+  assert.ok(kb.indexOf('if (shell.menu || shell.leaf)') < kb.indexOf('c.rop3WaitKeySync'), 'the shell owns input above the wait legs (the parked-select-under-menu case)');
   assert.ok(kb.includes("key === '1' || key === '3'"), "the GameMenu digit tabs ride the keydown");
 });
 
 test('wiring: the host ctx feeds the select surface LIVE display words, and the saves machine got both native writers', () => {
-  const hostCtx = slice('const hostCtx = {', 'rop3Host = createRoP3HostAdapters(hostCtx)');
-  assert.ok(hostCtx.includes('deviceSize: () => ({ W: canvas.width, H: canvas.height })'), 'live _lcdG halves (never 240/400 baked)');
+  const hostCtx = sliceHostSrc(hostSession, 'function rop3SelectInputs(', 'function rop3SysDispatch(')
+    + sliceHostSrc(hostSession, 'function buildRop3HostCtx(', '/* =============================== run driver');
+  assert.ok(hostCtx.includes('deviceSize: () => ({ W: c.canvas.width, H: c.canvas.height })'), 'live _lcdG halves (never 240/400 baked)');
   assert.ok(hostCtx.includes('selectFrameNo'), 'the clock blink twin rides the pump counter');
-  assert.ok(hostCtx.includes('lcdWidth: () => canvas.width'), 'the quicksave done width reads the live lcdW');
-  const seam = slice('// ---- [p3-G3] select surface seam', '// ---- [p3-G3] no-incsavecnt-on-save');
+  assert.ok(hostCtx.includes('lcdWidth: () => c.canvas.width'), 'the quicksave done width reads the live lcdW');
+  const seam = sliceHostSrc(hostSession, 'function rop3SelectState(', '/* ============================ run-state seam');
   assert.ok(seam.includes('moveSelectCursor') && seam.includes('beginSelectConfirm'), 'the seams ride the VM OWN verbs');
   assert.ok(seam.includes('rop3OpenGameMenu'), 'selectBack opens the GameMenu over the parked select (@0x49804 -> @0x59108)');
   assert.ok(['timerLimitMs', 'timerElapsedMs', 'timerShow', 'timerLoaded'].every((k) => seam.includes(`${k}:`)), 'the live STimer words reach the adapter (drawSelect @0x49390 -> drawSTimer @0x48d64)');
-  assert.ok(hostCtx.includes('stimerImage: rop3StimerImage()'), 'the host supplies the i/IMG_STIMER sheet the clock clips read');
+  assert.ok(hostCtx.includes('stimerImage: c.rop3StimerImage()'), 'the host supplies the i/IMG_STIMER sheet the clock clips read');
   const savesSrc = fs.readFileSync(path.join(root, 'src/packs/rop3/ui/saves.js'), 'utf8');
   assert.ok(savesSrc.includes('flushCollectionSave: () => adapter.flushCollectionSave()'), 'the machine is wired BOTH saveType arms');
   assert.ok(savesSrc.includes('incSaveCnt MISSING'), 'a host without incSaveCnt fails LOUD, never silently skips the counter');
@@ -1210,21 +1219,22 @@ test('wiring: the host ctx feeds the select surface LIVE display words, and the 
 });
 
 test('wiring: the pack-3 lifecycle owner registers visibility/blur/focus and the pump freezes hidden', () => {
-  const start3 = slice('async function startRoP3(', 'export { startRoP3 };');
-  assert.ok(start3.includes("['visibilitychange', rop3VisibilityRoute]"), 'the visibilitychange route exists');
+  const start3 = hostFrame;
+  assert.ok(start3.includes("['visibilitychange', () => rop3VisibilityRoute(c)]"), 'the visibilitychange route exists');
   // v6 method 244 @0x3dacc focus loss returns without a guest callback;
   // browser-adaptive policy (2026-10-12) keeps visible blur silent.
-  assert.match(start3, /window\.addEventListener\('blur', \(\) => \{\s*if \(shouldSkipVisibleBlurForFocusLoss\(\)\) return;\s*rop3OnAppHide\(\);/, 'visible-blur guard preserves the real-hide route');
-  assert.ok(start3.includes("['pagehide', rop3OnAppHide]"), 'pagehide pauses');
-  assert.match(start3, /window\.addEventListener\('focus', rop3OnAppShow(?:,\s*listenerOpts)?\)/, 'focus registration retained');
-  assert.ok(start3.includes('rop3Host.audio.suspend()'), 'the HideNotify leg stops the BGM');
-  assert.ok(/(?:rop3Host|hostObj)\.audio\.resume\(\{ inGame: rop3GameStarted, callback: showCallback \}\)/.test(start3), 'the ShowNotify leg passes inGame and callback (S16-12, S12-07, S16-R2-01, S16-R2-05)');
-  const pump = start3.slice(start3.indexOf('function rop3Pump(ts)'));
-  const hiddenBranch = pump.match(/if \(rop3AppHidden\) \{([\s\S]{0,600}?)\}/);
+  assert.match(start3, /win\.addEventListener\('blur', \(\) => \{\s*if \(typeof c\.shouldSkipVisibleBlurForFocusLoss === 'function' && c\.shouldSkipVisibleBlurForFocusLoss\(\)\) return;\s*rop3OnAppHide\(c\);/, 'visible-blur guard preserves the real-hide route');
+  assert.ok(start3.includes("['pagehide', () => rop3OnAppHide(c)]"), 'pagehide pauses');
+  assert.match(start3, /win\.addEventListener\('focus', \(\) => rop3OnAppShow\(c\), c\.listenerOpts\)/, 'focus registration retained');
+  assert.ok(start3.includes('hostOf(c).audio.suspend()'), 'the HideNotify leg stops the BGM');
+  assert.ok(/host\.audio\.resume\(\{ inGame: c\.state\.session\.gameStarted, callback: showCallback \}\)/.test(start3), 'the ShowNotify leg passes inGame and callback (S16-12, S12-07, S16-R2-01, S16-R2-05)');
+  const pump = start3.slice(start3.indexOf('function rop3Pump(c, ts)'));
+  const hiddenBranch = pump.match(/if \(frame\.appHidden\) \{([\s\S]{0,600}?)\}/);
   assert.ok(hiddenBranch, 'rop3Pump guards on rop3AppHidden');
   assert.ok(!hiddenBranch[1].includes('requestAnimationFrame(rop3Pump)'), 'hidden rop3Pump stops spinning rAF (BUG-20)');
-  assert.ok(hiddenBranch[1].includes('return;'), 'hidden rop3Pump returns without advancing');
-  assert.ok(start3.slice(start3.indexOf('function rop3OnAppShow()')).includes('requestAnimationFrame(rop3Pump)'), 'rop3OnAppShow restarts rop3Pump on visibility restore');
+  assert.ok(hiddenBranch[1].includes('return undefined;'), 'hidden rop3Pump returns without advancing');
+  assert.ok(start3.slice(start3.indexOf('function rop3OnAppShow(c)')).includes('resumePumpLoop(c)'), 'rop3OnAppShow restarts rop3Pump on visibility restore');
+  assert.ok(start3.slice(start3.indexOf('function resumePumpLoop(c)')).includes('requestHostFrame(c, c.rop3Pump)'), 'resumePumpLoop re-arms the single rAF pump');
 });
     });
   } finally {
@@ -3821,9 +3831,11 @@ test('input OK between periodic frames does not advance the guest clock (native 
   }
   assert.equal(phases.join(''), '0000011111', 'marker phases follow native sequence 0000011111 (not 0000111110)');
 
-  // Verify that src/app.js routes input-only repaints without advancing guest clock
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.match(appSrc, /await rop3PaintRoomAndDialogue\(text,\s*\{\s*page:\s*rop3DialoguePaging\.pageIndex,\s*mode:\s*snap\.dialogue\?\.mode\s*\?\?\s*0,\s*opcode:\s*snap\.dialogue\?\.opcode\s*\?\?\s*null,\s*battleFace:\s*snap\.dialogue\?\.battleFace\s*===\s*true,\s*charId:\s*snap\.dialogue\?\.charId\s*\?\?\s*null,\s*animate:\s*false,\s*\}\);/);
+  // Verify that the frame-loop lane routes input-only repaints without advancing the guest clock
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+  assert.ok(frameSrc.includes('return rop3PaintDialogueTouchStep(c, c.rop3.session.snapshot(), { animate: false }).then(() => true);'),
+    'the dialogue touch page repaint rides the animate:false step');
+  assert.match(frameSrc, /await c\.rop3PaintRoomAndDialogue\(live\.dialogue\?\.rawText \?\? '', \{\s*page: c\.state\.dialogue\.pageIndex,\s*mode: live\.dialogue\?\.mode \?\? 0,\s*opcode: live\.dialogue\?\.opcode \?\? null,\s*battleFace: live\.dialogue\?\.battleFace === true,\s*charId: live\.dialogue\?\.charId \?\? null,\s*\.\.\.extraOpts,/);
 });
     });
   } finally {

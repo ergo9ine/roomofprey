@@ -388,8 +388,12 @@ const rop6FanWalkFadeNudge = {
       const arts = fs.map((e) => parseArt(e.art));
       if (!arts.every((a) => a && a.map !== null) || new Set(arts.map((a) => a.map)).size !== 1) { partialSkips += 1; continue; }
       const map = arts[0].map;
-      const w = fieldRecord(map).header.w;
-      const h = fieldRecord(map).header.h;
+      const rec = fieldRecord(map);
+      const w = rec.header.w;
+      const h = rec.header.h;
+      const rec0 = (rec.children || []).find((o) => o.uid === 0);
+      const base0x = rec0 ? rec0.x - rec.header.x : 0;
+      const base0y = rec0 ? rec0.y - rec.header.y : 0;
       const cams = fs.map((e) => parseCam(e.cam));
       if (!cams.every(Boolean)) { partialSkips += 1; continue; }
       if (isSide) {
@@ -417,7 +421,15 @@ const rop6FanWalkFadeNudge = {
         const got = cams[f + 1];
         if (got.x !== fake.cam.x || got.y !== fake.cam.y) {
           const jump = Math.max(Math.abs(got.x - cams[f].x), Math.abs(got.y - cams[f].y));
-          if (jump > 5) { panSkips += 1; ok = false; break; } // a host pan landed mid-wipe: not a nudge verdict
+          const uCur = parseUids(fs[f].uids).find((u) => u.uid === 0);
+          const uNext = parseUids(fs[f + 1].uids).find((u) => u.uid === 0);
+          const off0x = uCur ? (uCur.x + cams[f].x) - base0x : 0;
+          const off0y = uCur ? (uCur.y + cams[f].y) - base0y : 0;
+          const off1x = uNext ? (uNext.x + got.x) - base0x : 0;
+          const off1y = uNext ? (uNext.y + got.y) - base0y : 0;
+          const panActive = Math.max(Math.abs(off0x), Math.abs(off0y), Math.abs(off1x), Math.abs(off1y)) > 5
+            && (off1x !== off0x || off1y !== off0y || Math.abs(off1x) > 8 || Math.abs(off1y) > 8);
+          if (jump > 5 || panActive) { panSkips += 1; ok = false; break; } // a host/script pan landed mid-wipe (even into a clamp wall): not a nudge verdict
           assert.equal(`${got.x},${got.y}`, `${fake.cam.x},${fake.cam.y}`, `wipe run ${id} (${sg.sub}/${sg.speed}) f=${f}->${f + 1} on map ${map}: cam += MoveField step ${m}*(${sx},${sy}), clamped`);
         }
         checkedSteps += 1;

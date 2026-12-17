@@ -15,7 +15,7 @@ import { freshModelSites, unionModelSites, validateNativePredicates } from '../.
 import { runCpuJob } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { applyEarnedAction, choiceStateKey, earnedActions, earnedStateKey, probeEarnedAction } from '../../../tools/rop-audit/rop1-earned-actions-review.mjs';
 import { applyBoundaryAction, boundaryActions, reviewContinuations, stepContinuation } from '../../../tools/rop-audit/rop1-earned-continuations-review.mjs';
-import { compareEmptyNoevents, emptyNoeventCommands, emptyNoeventContract, isolationFixture, selectEmptyNoevents, TARGET_KEYS, ZONE_EVENT } from '../../../tools/rop-audit/rop1-empty-noevent-review.mjs';
+import { compareEmptyNoevents, emptyNoeventCommands, emptyNoeventContract, isolationFixture, legacyGenericCollisionModel, selectEmptyNoevents, TARGET_KEYS, ZONE_EVENT } from '../../../tools/rop-audit/rop1-empty-noevent-review.mjs';
 import { loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { COLLISION_CALLS, collisionCases } from '../../../tools/rop-audit/rop1-object-collision-cpu-audit.mjs';
 import { readPack1ApkMember } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
@@ -1321,9 +1321,12 @@ const root = resolve(__TESTS_DIR, '..');
 const fixture = (async () => {
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m);
   // Unit-test doubles are NOT native evidence; the CLI obtains new ARM outputs.
+  // Rows use the real post-QA-05 matched inputs: the native contact model
+  // equals the native rect (equal: true), including zero extents for the
+  // historical targets. Selection must not rely on a mismatch flag.
   const geometry = { original_map_digest: corpus.raw_map_digest, rows: collisionCases(m, corpus, m.mapsJson.maps.map(m => m.id)).map(c => {
     const k = `${c.map}/${c.index}/${c.motion}`, empty = TARGET_KEYS.includes(k), p = m.mapsJson.maps.find(m => m.id === c.map).sprites[c.index];
-    return { ...c, equal: !empty, native_zero_extent: empty, native: empty ? { x: p.x, y: p.y, w: 0, h: 0 } : { x: 33, y: 129, w: -1, h: -1 } };
+    return { ...c, equal: true, native_zero_extent: empty, native: empty ? { x: p.x, y: p.y, w: 0, h: 0 } : { x: 33, y: 129, w: -1, h: -1 } };
   }) };
   const records = readAssetVfs(readPack1ApkMember(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk')), 'assets/data.vfs.mp3'));
   const selected = selectEmptyNoevents(m, corpus, geometry, records), cases = selected.map(c => isolationFixture(m, c));
@@ -1366,6 +1369,58 @@ test('all 16 unresolved cases are tied to complete 0/1-frame original records, w
   assert.equal(selected.filter(c => c.resource_proof.frame_count === 0).length, 6);
   assert.equal(selected.filter(c => c.lane === 'empty-target' && c.resource_proof.frame_count === 1).length, 10);
   assert.equal(selected.at(-1).key, '32/3/0'); assert.deepEqual([selected.at(-1).native.w, selected.at(-1).native.h], [-1, -1]);
+  // Post-QA-05 matched geometry: contact model and native rect agree
+  // (zero extents), while the separate legacy generic sampling rect that
+  // the historical probe samples around stays positive.
+  for (const c of selected.filter(x => x.lane === 'empty-target')) {
+    assert.equal(c.equal, true, `${c.key} must be a matched contact row`);
+    assert.equal(c.native_zero_extent, true);
+    assert.ok(c.native.w === 0 || c.native.h === 0);
+    assert.ok(c.model && (c.model.w === 0 || c.model.h === 0), `${c.key} contact model must be zero-extent`);
+    assert.equal(c.model_mode, 'native-contact-empty-sequence');
+    assert.ok(c.generic_model && c.generic_model.w > 0 && c.generic_model.h > 0, `${c.key} legacy generic rect must be positive`);
+    assert.notDeepEqual(c.generic_model, c.model);
+  }
+  assert.equal(selected.at(-1).equal, true);
+});
+test('matched equal:true zero rows that lose any verified seal fail closed', async () => {
+  const { m, corpus, geometry, records } = await fixture;
+  const targetKey = TARGET_KEYS[0];
+  const mutateTarget = fn => {
+    const copy = structuredClone(geometry), row = copy.rows.find(r => `${r.map}/${r.index}/${r.motion}` === targetKey);
+    assert.ok(row); fn(row); return copy;
+  };
+  // A historical-style mismatch flag is no longer acceptable input.
+  assert.throws(() => selectEmptyNoevents(m, corpus, mutateTarget(r => { r.equal = false; }), records));
+  assert.throws(() => selectEmptyNoevents(m, corpus, mutateTarget(r => { r.native_zero_extent = false; }), records));
+  assert.throws(() => selectEmptyNoevents(m, corpus, mutateTarget(r => { r.native = { ...r.native, w: 5, h: 5 }; }), records));
+  assert.throws(() => selectEmptyNoevents(m, corpus, mutateTarget(r => { r.model = { ...r.model, w: 24, h: 24 }; }), records), /Geometry drift/);
+  assert.throws(() => selectEmptyNoevents(m, corpus, mutateTarget(r => { r.model_mode = 'explicit-current-frame'; }), records), /Geometry drift/);
+  const { cases } = await fixture;
+  assert.throws(() => isolationFixture(m, { ...cases[0], generic_model: { x: 0, y: 0, w: 0, h: 0 } }));
+  assert.throws(() => isolationFixture(m, { ...cases[0], generic_model: null }));
+});
+test('legacy generic model reproduces the pre-QA-05 frame-0 union, fallback and radius paths separately from contact geometry', async () => {
+  const { m } = await fixture;
+  const present = (x, y, width, height) => ({ present: true, x, y, width, height });
+  const absentRect = { present: false };
+  const seq = frames => ({ frameCount: frames.length, frames });
+  const frame = (a, b = absentRect) => ({ directions: [{ collisionA: a, collisionB: b }, { collisionA: absentRect, collisionB: absentRect }, { collisionA: absentRect, collisionB: absentRect }, { collisionA: absentRect, collisionB: absentRect }] });
+  const moduleFor = (sequences) => ({
+    ...m,
+    mapsJson: { maps: [{ id: 24, sprites: [{ resourceId: 7, x: 100, y: 80 }] }] },
+    sprites: new Map([[m.actions.mapSpriteName(7), { parsed: { sequences } }]]),
+  });
+  const at = (mod, motion) => ({ map: 24, index: 0, resource: 7, motion });
+  // Secondary-only: B present, A absent -> generic union is the B rect.
+  const secondary = moduleFor([seq([frame(absentRect, present(0, 0, 50, 50))])]);
+  assert.deepEqual(legacyGenericCollisionModel(secondary, at(secondary, 0)), { x: 100, y: 80, w: 50, h: 50 });
+  // Empty sequence: no frame -> sequence-0 fallback is also empty -> radius.
+  const emptyMod = moduleFor([{ frameCount: 0, frames: [] }]);
+  assert.deepEqual(legacyGenericCollisionModel(emptyMod, at(emptyMod, 0)), { x: 88, y: 68, w: 24, h: 24 });
+  // Explicit frame with every rect absent: generic model is null (no union).
+  const allAbsent = moduleFor([seq([frame(absentRect)])]);
+  assert.equal(legacyGenericCollisionModel(allAbsent, at(allAbsent, 0)), null);
 });
 test('actual web selection passes the supplied zone with the eventless sprite shown or hidden', async () => {
   const { cases } = await fixture;

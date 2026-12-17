@@ -1,22 +1,19 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/load-host-seam.test.js
-import { trackNativeNotebookColor } from '../../../src/game/native-notebook-color.js';
 import { isRoomIdle } from '../../../src/game/player-actions.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { fingerprintOf, loadGame, saveGame } from '../../../src/storage/saves.js';
-import { parse } from 'espree';
+import { fingerprintOf, saveGame } from '../../../src/storage/saves.js';
+import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
-/** Actual loadFromSlot/swapSession seam regressions: exact extracted host functions.
+/** Actual loadFromSlot/swapSession seam regressions over the real host stack.
  *
- * Adapts `.analysis/opencode/native-load-host-independent-root-reference.mjs`
- * to worktree paths. Executes the real `loadFromSlot`/`swapSession` source
- * (espree-extracted from `src/app.js`) in a vm sandbox with real
- * load/core/corpus dependencies and isolated memory storage. Isolated
- * memory fixtures only; not a browser/ending proof.
+ * Builds a genuine headless Pack-1 host context (`createRop1HostContext`) with
+ * real load/core/corpus dependencies and isolated memory storage, then drives
+ * the production `c.loadFromSlot('manual:0')` seam. Isolated memory fixtures
+ * only; not a browser/ending proof.
  *
  * Covers title/game x success/corrupt/unreadable/profile-error: exactly one
  * new generation and restored clocks on success, and no live mutation on
@@ -58,26 +55,18 @@ function driveIdle(session, maxSteps = 30000) {
   }
 }
 
-function extractedHostFunctions() {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  const names = new Set(['loadFromSlot', 'swapSession', 'enterGameChrome', 'nativeUseDataForSession', 'gameTouchClock']);
-  return ast.body
-    .filter((node) => node.type === 'FunctionDeclaration' && names.has(node.id.name))
-    .map((node) => source.slice(...node.range))
-    .join('\n');
-}
-
-const functions = extractedHostFunctions();
-
 async function runCase(screen, mode) {
   const original = new GameSession(deps);
   original.startNewGame();
   driveIdle(original);
   const data = new Map();
   let readFailure = false;
+  let reading = false;
+  const events = [];
+  const messages = [];
   const storage = {
     getItem: (key) => {
+      if (reading) events.push('validate-load');
       if (readFailure) throw new Error('fixture checkpoint read failed');
       return data.get(key) ?? null;
     },
@@ -90,37 +79,34 @@ async function runCase(screen, mode) {
   if (mode === 'corrupt') data.set([...data.keys()][0], '{broken');
   if (mode === 'unreadable') readFailure = true;
   const rawBefore = [...data.entries()];
-  const events = [];
-  const messages = [];
-  const ctx = {
-    Date: { now: () => 100000 },
-    GameSession,
-    trackNativeNotebookColor,
+  const gate = {
+    token: 7,
+    issue() { events.push('generation'); this.token += 1; return this.token; },
+    isCurrent(token) { return token === this.token; },
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
     screen,
     session: original,
-    GAME_PACK: { id: 1 },
-    retainedNativeUseData: [-1, -1, -1],
     request: 7,
-    generation: 7,
-    halt: null,
-    paused: false,
-    mg: null,
-    INSPECT: true,
-    localStorage: storage,
+    gate,
+    storage,
     mapsJsonRaw: mapsJson,
     spritesJsonRaw: spritesJson,
     imageDimensions,
     characterData,
     fingerprint,
+    dom: {
+      titleBtn: { hidden: true },
+      startBtn: { hidden: false },
+      newcycleBtn: { hidden: false },
+      pauseBtn: { hidden: true },
+    },
     playtimeMs: 4500,
     lastPlaytimeTick: 42,
     lastTick: 31,
     timerRun: { running: true, endsAt: 1230000, remainingMs: 654321, minutes: 10 },
     timerExpired: false,
-    titleBtn: { hidden: true },
-    startBtn: { hidden: false },
-    newcycleBtn: { hidden: false },
-    pauseBtn: { hidden: true },
     lastSnap: original.snapshot(),
     lastMapId: 0,
     lastDialogueKey: 'old',
@@ -140,10 +126,10 @@ async function runCase(screen, mode) {
     bgmPlayOk: true,
     portraits: { reset: () => events.push('portraits-reset') },
     placedSprites: { reset: () => events.push('placed-reset') },
-    paintOwner: { reset: () => events.push('paint-reset') },
+    paintOwner: { reset: () => events.push('paint-reset'), busy: () => false },
     audioOwner: { resetSession: () => events.push('audio-reset') },
-    minimapController: { forceClose: () => events.push('minimap-close') },
-    // Quicksave/terminal owners stay shut for every extracted case here
+    minimapController: { forceClose: () => events.push('minimap-close'), isOpen: () => false },
+    // Quicksave/terminal owners stay shut for every case here
     // (genuinely affected by the three-lane merge; behavior unchanged).
     quickSaveOwnsInput: () => false,
     quickSaveGen: 0,
@@ -152,9 +138,13 @@ async function runCase(screen, mode) {
     closeRankingOverlay: () => {},
     closeExitOverlay: () => {},
     terminalOccurrence: 0,
+    terminalBlocksSessionReplacement: () => false,
     // Notebook/title teardown owned by the same swap (closed menu, no
     // selection leak); the menu is shut for every extracted case.
-    nativeMenu: { isOpen: () => false },
+    nativeMenu: {
+      isOpen: () => false,
+      snapshot: () => ({ open: false, tab: 0, leaf: false, choiceRef: false }),
+    },
     menuRepaintWanted: null,
     dialogueKeyOf: () => 'restored',
     trackKeyFor: () => 'fixture-bgm',
@@ -162,63 +152,64 @@ async function runCase(screen, mode) {
     syncChrome: () => events.push('sync'),
     buildInspector: () => events.push('inspect'),
     notify: (message) => messages.push(message),
-    currentProfile: () => {
-      if (mode === 'profile-error') throw new Error('fixture profile rejected');
-      return profile;
-    },
-  };
-  ctx.gate = {
-    issue: () => { events.push('generation'); ctx.generation += 1; return ctx.generation; },
-    isCurrent: (token) => token === ctx.generation,
-  };
-  ctx.destroyMinigame = () => { events.push('destroy-mini'); ctx.mg = null; };
-  ctx.closeNativeMenuSilent = () => { events.push('close-menu'); };
-  ctx.closeTitleMenuSilent = () => { events.push('close-title'); };
-  ctx.stopTimer = () => {
-    events.push('stop-timer');
-    ctx.timerRun = { running: false, endsAt: 0, remainingMs: 0, minutes: 0 };
-  };
-  ctx.renderGame = (token) => events.push({
-    renderToken: token, remainingMs: ctx.timerRun.remainingMs, playtimeMs: ctx.playtimeMs,
+    Date: { now: () => 100000 },
+    performance: { now: () => 100000 },
+    gameTouchClock: () => 100000,
+    minigameTimerStrip: () => null,
+    renderGame: (token) => events.push({
+      renderToken: token, remainingMs: c.timerRun.remainingMs, playtimeMs: c.playtimeMs,
+    }),
+    ...(mode === 'profile-error' ? {} : { profile }),
   });
-  ctx.loadGame = (...args) => { events.push('validate-load'); return loadGame(...args); };
+  if (mode === 'profile-error') {
+    Object.defineProperty(c.state.session, 'profile', {
+      configurable: true,
+      get() { throw new Error('fixture profile rejected'); },
+    });
+  }
   const snapBefore = JSON.stringify({
-    screen: ctx.screen,
-    request: ctx.request,
-    timer: ctx.timerRun,
-    playtime: ctx.playtimeMs,
-    lastPlaytimeTick: ctx.lastPlaytimeTick,
-    buttons: [ctx.titleBtn, ctx.startBtn, ctx.newcycleBtn, ctx.pauseBtn],
+    screen: c.screen,
+    request: c.request,
+    timer: c.timerRun,
+    playtime: c.playtimeMs,
+    lastPlaytimeTick: c.lastPlaytimeTick,
+    buttons: [c.titleBtn, c.startBtn, c.newcycleBtn, c.pauseBtn],
   });
-  vm.createContext(ctx);
-  vm.runInContext(functions, ctx);
-  vm.runInContext("loadFromSlot('manual:0')", ctx);
+  reading = true;
+  try {
+    c.loadFromSlot('manual:0');
+  } finally {
+    reading = false;
+  }
   return {
-    ctx, events, messages, rawBefore, snapBefore, original,
+    c, events, messages, rawBefore, snapBefore, original,
     rawAfter: [...data.entries()],
+    dispose: () => disposeRop1HostContext(c),
   };
 }
 
 for (const screen of ['title', 'game']) {
   for (const mode of ['success', 'corrupt', 'unreadable', 'profile-error']) {
-    test(`load seam ${screen}/${mode}`, () => {
-      return runCase(screen, mode).then(({ ctx, events, messages, rawBefore, snapBefore, original, rawAfter }) => {
+    test(`load seam ${screen}/${mode}`, async () => {
+      const result = await runCase(screen, mode);
+      const { c, events, messages, rawBefore, snapBefore, original, rawAfter } = result;
+      try {
         assert.deepEqual(rawAfter, rawBefore, 'load must never rewrite stored bytes');
         if (mode === 'success') {
-          assert.notEqual(ctx.session, original, 'session must commit');
-          assert.equal(ctx.screen, 'game', 'screen must commit to game');
+          assert.notEqual(c.session, original, 'session must commit');
+          assert.equal(c.screen, 'game', 'screen must commit to game');
           assert.equal(events.filter((item) => item === 'generation').length, 1, 'exactly one new generation');
-          assert.equal(ctx.timerRun.remainingMs, 123456, 'restored paused timer');
-          assert.equal(ctx.timerRun.running, false, 'restored timer installs paused');
-          assert.equal(ctx.playtimeMs, 7890, 'restored playtime');
-          const live = ctx.session.exportProfile();
+          assert.equal(c.timerRun.remainingMs, 123456, 'restored paused timer');
+          assert.equal(c.timerRun.running, false, 'restored timer installs paused');
+          assert.equal(c.playtimeMs, 7890, 'restored playtime');
+          const live = c.session.exportProfile();
           assert.deepEqual(live.options, profile.options, 'current options preserved');
           assert.deepEqual(live.endings, profile.endings, 'current endings preserved');
-          assert.equal(ctx.session.characterData?.profileOfRow, characterData.profileOfRow, 'characterData callback identity');
-          assert.equal(ctx.session.characterData?.profileName, characterData.profileName, 'characterData callback identity');
+          assert.equal(c.session.characterData?.profileOfRow, characterData.profileOfRow, 'characterData callback identity');
+          assert.equal(c.session.characterData?.profileName, characterData.profileName, 'characterData callback identity');
           const renders = events.filter((item) => item?.renderToken !== undefined);
           assert.equal(renders.length, 1, 'one initial paint');
-          assert.equal(renders[0].renderToken, ctx.request, 'paint uses committed owner');
+          assert.equal(renders[0].renderToken, c.request, 'paint uses committed owner');
           assert.equal(renders[0].remainingMs, 123456, 'initial paint sees restored clock');
           // S15-V01 (round 28): a successful pack-1 Continue (LoadFrame_Process
           // 0x4d774 loader 6 -> GameData_LoadGame -> onMsgLoadMap) shows and
@@ -228,20 +219,22 @@ for (const screen of ['title', 'game']) {
           // Approved ROP1-B56 replaces the GameData_LoadGame 0x3be20
           // opening fallback with a retryable failure before host commit.
           const after = JSON.stringify({
-            screen: ctx.screen,
-            request: ctx.request,
-            timer: ctx.timerRun,
-            playtime: ctx.playtimeMs,
-            lastPlaytimeTick: ctx.lastPlaytimeTick,
-            buttons: [ctx.titleBtn, ctx.startBtn, ctx.newcycleBtn, ctx.pauseBtn],
+            screen: c.screen,
+            request: c.request,
+            timer: c.timerRun,
+            playtime: c.playtimeMs,
+            lastPlaytimeTick: c.lastPlaytimeTick,
+            buttons: [c.titleBtn, c.startBtn, c.newcycleBtn, c.pauseBtn],
           });
           assert.equal(after, snapBefore, 'failed loads must not mutate live state');
-          assert.equal(ctx.session, original, 'failed loads must keep the live session');
+          assert.equal(c.session, original, 'failed loads must keep the live session');
           assert.deepEqual(events, mode === 'profile-error' ? [] : ['validate-load'], 'only validation may run before failure');
           assert.ok(messages.some((item) => item.startsWith('불러오기 실패:')), 'failure must be reported');
           assert.ok(!messages.some((item) => item.startsWith('불러오기 완료.')), 'no success notice for a failed load');
         }
-      });
+      } finally {
+        result.dispose();
+      }
     });
   }
 }

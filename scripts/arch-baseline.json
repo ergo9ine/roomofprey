@@ -1,0 +1,13 @@
+{
+  "schema": "qa-static-arch-baseline/1",
+  "summary": {
+    "srcFiles": 675,
+    "packCoreFiles": 168,
+    "entryRoots": 67,
+    "reachableModules": 741,
+    "layerInversions": 0,
+    "unreachableSrc": 0
+  },
+  "layerInversions": [],
+  "unreachableSrc": []
+}

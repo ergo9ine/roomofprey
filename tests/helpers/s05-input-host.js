@@ -1,19 +1,102 @@
-import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { GameSession } from '../../src/game/vm.js';
-import { NativeCursorInput, isRoomIdle, resolveSceneLayout, resetUseActor, cycleUseItem } from '../../src/game/player-actions.js';
-import { describeCursor } from '../../src/render/native-cursor.js';
 import { createNativeMenu } from '../../src/ui/native-menu.js';
-import { isUnconfirmedChoiceSnapshot, shortMenuLeafFor } from '../../src/game/native-choice-host.js';
-import { installHostInputState, loadFunctions } from './host-input-source.js';
+import { createRop1HostContext } from './rop1-host-test-harness.js';
 
 const spriteData = JSON.parse(readFileSync(new URL('../../public/assets/sprites.json', import.meta.url), 'utf8'));
 
-// Real app input owners and real VM, with rendering/audio/browser scheduling
-// replaced by explicit calls. No earlier audit harness or evidence is loaded.
+const NOOP = () => {};
+
+/** Minimal mouse-action facades the production lanes resolve through `c.api`. */
+const AUDIO_OWNER_STUB = {
+  markNativeRoomReturn: NOOP, snapshot: () => ({ nativeRoomKey: null }),
+  deferBgmToRender: NOOP, resetSession: NOOP, stopBgm: NOOP, setVolume: NOOP,
+  setMuted: NOOP, resumeAudio: NOOP, markRoomTransition: NOOP, playSfx: NOOP,
+  finishBgmRender: NOOP,
+};
+
+/**
+ * Live fixture overrides shared by the input/touch/minimap hosts. Every name
+ * here is a host seam (not one of the extracted input owners): rendering,
+ * audio, paint requests and clock/policy facades stay inert so the real lane
+ * logic runs without a browser.
+ * @param {{ current: any }} host live host holder (for closure-backed seams)
+ * @param {any[]} paints recorded renderGame argument tuples
+ * @returns {Record<string, any>}
+ */
+function fixtureOverrides(host, paints) {
+  return {
+    renderGame: (...args) => { paints.push(args); },
+    pauseWithBoundary: error => { throw error; },
+    reportError: error => { throw error; },
+    audioOwner: AUDIO_OWNER_STUB,
+    syncChrome: NOOP,
+    unlockAudio: NOOP,
+    requestMenuPaint: NOOP,
+    notify: NOOP,
+    serviceNativeMapBgm: NOOP,
+    processEffects: NOOP,
+    syncPlacedBank: NOOP,
+    ensureTrack: NOOP,
+    trackKeyFor: () => null,
+    dialogueKeyOf: () => null,
+    syncChoiceOwner: () => host.current?.choiceOwner ?? null,
+    resetOverviewPresentation: NOOP,
+    hideFrameError: NOOP,
+    stampQuickSavePaint: NOOP,
+    closeNativeMenuSilent: NOOP,
+    hitTest: () => null,
+    eligibleRoomEdge: () => 0,
+    useTransferredItemOn: NOOP,
+    tryRoomEdge: NOOP,
+    runAction: (_name, action) => action(),
+  };
+}
+
+/** Single live cell shared by `c.nativeMenu`, `c.api.nativeMenu` and `ports.nativeMenu`. */
+function bindFixtureMenu(c, menu) {
+  const cell = { current: menu };
+  for (const target of [c.ports]) {
+    if (!target || typeof target !== 'object') continue;
+    Object.defineProperty(target, 'nativeMenu', {
+      configurable: true,
+      enumerable: true,
+      get: () => cell.current,
+      set: value => { cell.current = value; },
+    });
+  }
+  Object.defineProperty(c, 'nativeMenu', {
+    configurable: true,
+    enumerable: true,
+    get: () => cell.current,
+    set: value => { cell.current = value; },
+  });
+  if (c.api && typeof c.api === 'object') c.api.nativeMenu = () => cell.current;
+  return cell;
+}
+
+/** Keep a live `document` alias over the lane-visible `c.doc` seam. */
+function bindDocument(c) {
+  Object.defineProperty(c, 'document', {
+    configurable: true,
+    enumerable: true,
+    get: () => c.doc,
+    set: value => { c.doc = value; },
+  });
+}
+
+/**
+ * Real Pack-1 input/host fixture: the real VM session plus the real modular
+ * input/process owners (`currentNativeCursorOwner`, `gameStep`, `confirmAt`,
+ * `advanceInput`, the HUD/minimap actions, ...) installed by
+ * `createRop1HostContext`. Rendering, audio and browser scheduling are inert;
+ * state-only seams stay live so a test can override them per case.
+ * @param {any} [options]
+ * @returns {any}
+ */
 export function makeS05Host({
   w = 350, h = 206, pack = 1, script = '', strings = [], events = {},
-  map = null, imageDimensions = null, realTimer = false, hud = false,
+  map = null, imageDimensions = null, realTimer = false,
 } = {}) {
   // Extra event chunks: events = { [conditionId]: functionHex }. Each event
   // gets its own function chunk (2 + index) and a condition chunk that
@@ -33,72 +116,95 @@ export function makeS05Host({
   else session.enterMap(900);
   session.drainEffects();
   session.gamePack = { ...session.gamePack, id: pack };
-  const noop = () => {};
+
   const paints = [];
   const menu = createNativeMenu();
   const minimapOpen = { value: false, plans: [] };
-  const c = vm.createContext({ session, screen: 'game', request: 7,
-    nativeMenu: menu, nativeCursorOwner: null, choiceOwner: null,
-    NativeCursorInput, isRoomIdle, isUnconfirmedChoiceSnapshot, shortMenuLeafFor, resolveSceneLayout, describeCursor,
-    maps: session.mapsById, sprites: new Map(spriteData.sprites.map(s => [s.name, s])), imageDimensions: dims,
-    gate: { isCurrent: token => token === c.request }, paintOwner: { busy: () => false },
-    paused: false, halt: null, mg: null, secondary: null,
-    quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false,
-    terminalOwnsCanvas: () => false, hasTypedTerminalPending: () => false,
-    minimapController: {
-      isOpen: () => minimapOpen.value,
-      open: plan => { minimapOpen.value = true; minimapOpen.plans.push(plan); return true; },
-      repaint: () => true,
-    },
-    pendingNativeMenuOpen: null, pendingNativeQuickSave: null, pendingRoomTimerResume: null,
-    pendingCheckpointPlaytimeResume: null, pendingQuickSaveIsCurrent: () => false,
-    pendingOverviewMenuPoint: null, pendingItemMenuPoint: null, pendingCharSelPoint: null,
-    pendingActions: [], retainedNativePlaytimePaused: false, timerRun: { running: true, remainingMs: 10000 },
-    lastMenuTick: 0, lastPlaytimeTick: 0, gameTouchClock: () => 1000,
-    menuRepaintWanted: null, lastPanelSig: null, armedCombineSlot: null, transferDraft: null,
-    armedUseSlot: null, useCursorArmed: false, catalogs: {},
-    canSaveAt: () => ({ ok: true }), quickSaveState: null, quickSaveGen: 0,
-    quickSavePaint: { gen: 0, seq: 0, phase: 0 }, QUICK_SLOT: 'quick',
+  const minimapController = {
+    isOpen: () => minimapOpen.value,
+    open: plan => { minimapOpen.value = true; minimapOpen.plans.push(plan); return true; },
+    toggle: () => { minimapOpen.value = !minimapOpen.value; return minimapOpen.value; },
+    close: () => { minimapOpen.value = false; return true; },
+    repaint: () => true,
+    getPlan: () => minimapOpen.plans.at(-1) ?? null,
+  };
+  const host = { current: null };
+  const gate = {
+    generation: 7,
+    issue() { this.generation += 1; return this.generation; },
+    current() { return this.generation; },
+    isCurrent(token) { return token === host.current?.request; },
+  };
+  const pauseTimer = () => { if (host.current) host.current.timerRun = { ...host.current.timerRun, running: false }; };
+  const resumeTimer = () => { if (host.current) host.current.timerRun = { ...host.current.timerRun, running: true }; };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack },
+    gate,
+    token: 7,
+    performance: { now: () => 1000 },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    session,
+    screen: 'game',
+    request: 7,
+    maps: session.mapsById,
+    sprites: new Map(spriteData.sprites.map(entry => [entry.name, entry])),
+    imageDimensions: dims,
+    api: { minimapController },
+    timerRun: { running: true, remainingMs: 10000 },
+    lastMenuTick: 0,
+    lastPlaytimeTick: 0,
+    playtimeMs: 0,
+    gameFrame: 0,
+    lastSnap: session.snapshot(),
+    lastMapId: room.id,
+    lastDialogueKey: null,
+    paused: false,
+    halt: null,
+    mg: null,
+    secondary: null,
+    nativeCursorOwner: null,
+    choiceOwner: null,
+    pendingActions: [],
+    retainedNativePlaytimePaused: false,
+    pendingNativeMenuOpen: null,
+    pendingNativeQuickSave: null,
+    pendingRoomTimerResume: null,
+    pendingCheckpointPlaytimeResume: null,
+    pendingOverviewMenuPoint: null,
+    pendingItemMenuPoint: null,
+    pendingCharSelPoint: null,
+    menuRepaintWanted: null,
+    lastPanelSig: null,
+    armedCombineSlot: null,
+    transferDraft: null,
+    armedUseSlot: null,
+    useCursorArmed: false,
+    catalogs: {},
+    canSaveAt: () => ({ ok: true }),
+    quickSaveState: null,
+    quickSaveGen: 0,
+    quickSavePaint: { gen: 0, seq: 0, phase: 0 },
+    QUICK_SLOT: 'quick',
     QUICKSAVE_PHASE_SAVING_OPEN: 'saving-open',
-    stampQuickSavePaint: noop, hideFrameError: noop, playtimeMs: 0,
-    runAction: (_name, action) => action(),
-    resetUseActor, cycleUseItem, inspectItem: () => ({ name: 'item' }),
-    reportError: error => { throw error; },
-    resetOverviewPresentation: noop, syncChrome: noop, unlockAudio: noop,
-    // gameStep's Pack-1 room-return arm (retired event) calls
-    // audioOwner.markNativeRoomReturn; the production module owner is not
-    // part of the extracted input surface, so a silent stub stands in.
-    audioOwner: {
-      markNativeRoomReturn: noop, snapshot: () => ({ nativeRoomKey: null }),
-      deferBgmToRender: noop, resetSession: noop, stopBgm: noop, setVolume: noop,
-      setMuted: noop, resumeAudio: noop, markRoomTransition: noop, playSfx: noop,
-      finishBgmRender: noop,
-    },
-    requestMenuPaint: noop, notify: noop, serviceNativeMapBgm: noop,
-    consumeNativeChoicePoint: noop, processEffects: noop,
-    gameFrame: 0, lastSnap: session.snapshot(), lastMapId: room.id,
-    lastDialogueKey: null, dialogueKeyOf: () => null, portraits: { reset: noop },
-    syncPlacedBank: noop, ensureTrack: noop, trackKeyFor: () => null,
-    closeNativeMenuSilent: noop, hitTest: () => null, eligibleRoomEdge: () => 0,
-    useTransferredItemOn: noop, tryRoomEdge: noop,
-    renderGame: (...args) => { paints.push(args); },
-    pauseWithBoundary: error => { throw error; },
-    syncChoiceOwner: () => c.choiceOwner,
-    pauseTimer: () => { c.timerRun = { ...c.timerRun, running: false }; },
-    resumeTimer: () => { c.timerRun = { ...c.timerRun, running: true }; },
+    ...fixtureOverrides(host, paints),
+    // The historical fixture kept mock timer owners unless `realTimer` asked
+    // for the production options-saves pause/resume pair.
+    ...(realTimer ? {} : { pauseTimer, resumeTimer }),
   });
-  installHostInputState(c);
-  const names = ['currentNativeCursorOwner', 'openNativeMenu', 'commitNativeMenuOpen',
-    'confirmAt', 'advanceInput', 'processNativeCursorInput', 'releaseNativeRoomKey', 'gameStep',
-    'nativeCursorPaintReceipt', 'finishNativeCursorPaint', 'shouldPauseTimerOnConfirm',
-    'consumeEntryEffects', 'tapUsesItem', 'syncNativeCursorMovementMode'];
-  if (realTimer) names.push('pauseTimer', 'resumeTimer', 'shouldResumeTimer');
-  if (hud) names.push('dispatchHudAction', 'toggleMinimap', 'requestQuickSave', 'saveToSlot',
-    'resetActorAction', 'cycleItemAction', 'minimapToggleDecision', 'keyContextAllows',
-    'openReferenceShortcut', 'queueNativeWorldPoint',
-    'pendingQuickSaveIsCurrent', 'processQuickSaveOpen');
-  loadFunctions(c, names);
-  return { c, session, menu, paints, minimapOpen,
+  host.current = c;
+  // The live menu cell is shared by every owner lookup (`c.nativeMenu`,
+  // `c.api.nativeMenu`, `c.ports.nativeMenu`) so re-assignment stays visible.
+  bindFixtureMenu(c, menu);
+  bindDocument(c);
+  c.ports.minimapController = minimapController;
+
+  return {
+    c,
+    session,
+    menu,
+    paints,
+    minimapOpen,
     step() { return c.gameStep(c.request); },
     reserve() {
       session.moveCursorImmediate(250, 103, 'test');

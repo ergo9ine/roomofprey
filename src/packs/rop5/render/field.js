@@ -21,10 +21,17 @@ import {
   describeRoP5Cut,
   describeRoP5Frame,
   paintRoP5Frame,
+  rop5PixelBleedRect,
 } from './sprite.js';
 import { describeCflBlit as describeRoP5Blit, paintCflBlit as paintRoP5Blit } from '../../../platform/primitives/cfl-draw.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
+import {
+  ROP5_CAMERA_SPOT_RADIUS_BIG,
+  ROP5_CAMERA_SPOT_RADIUS_NORMAL,
+  rop5ProcObjEventDone,
+} from '../core/field-state.js';
 
 function fail(kind, message) {
   throw new PackError('ROP5_FIELD', `rop5-field/${kind}: ${message}`, { pack: 'rop5', kind });
@@ -39,17 +46,19 @@ export const ROP5_FIELD_VIEW_H = ROP5_VIEWPORT_H;
 /** Hit-test tolerance in pixels (`cflSlmEventable::CheckCollision` @0x193986). */
 export const ROP5_TRIGGER_TOLERANCE = 15;
 
+/** Field layers are 512px mosaic tiles; a 1px overlap hides the integer
+ *  camera/tile boundary (the reported `y=112px` sky/fence luminance seam). */
+export const ROP5_FIELD_TILE_BLEED = 1;
+
+/** Integer-snap + bleed a field layer/tile rect for seam-free tile joins. */
+export function rop5FieldLayerRect(rect, bleed = ROP5_FIELD_TILE_BLEED) {
+  return rop5PixelBleedRect(rect, bleed);
+}
+
 /** Clue icon FX fade ramp (`GameEvSpClue::UpdateState1` @0x17fb8a: `[0x2f] += 5`,
  * clamped at 0x32 = 50 @0x17fb9c; alpha arg to the icon FX @0x17fcbc). */
 export const ROP5_CLUE_FADE_STEP = 5;
 export const ROP5_CLUE_ALPHA_MAX = 50;
-
-/** [p5-S04] P5-C05 the state-2 revealed-icon SCALE LUT (.rodata @0x27dd1b, ten
- *  bytes `6b 69 67 64 62 60 5f 60 62 64`, indexed by sxtb[0x2d] @0x17fd2c; the
- *  next byte 0x31 starts the `15GameEvSpInquiry` typeinfo string, so the LUT
- *  ends at index 9). Passed as the SetTBLIT_FX scale arg @0x17fd42 (@0x18161c);
- *  != 100 sets SetScale2D @0x1b1728 -> fx flag 0x100 @0x1b1742. */
-export const ROP5_CLUE_REVEAL_SCALE = Object.freeze([107, 105, 103, 100, 98, 96, 95, 96, 98, 100]);
 
 /** [p5-S04] P5-C05 the clue dim colour: `FillFullAlphaRect(gfx,0xff,0xff,0xff,
  *  alpha)` @0x17fc80-90 — WHITE, only in state 2 with reveal <= 4; alpha is the
@@ -248,6 +257,91 @@ export const ROP5_SLM_TYPES = Object.freeze({
   10: 'FuncAnimation',
 });
 
+/** `cflSlmEventable::Construct` @0x196bee: event @+0x28, collision @+0x2c..+0x38. */
+function decodeSlmEventableCommon(elem, view, off, u8) {
+  if (off + 0x3c > u8.byteLength) return;
+  elem.event = view.getInt32(off + 0x28, true); // [0x6c] @0x196c1c-1e
+  elem.collision = Object.freeze([ // [0x70..0x7c] @0x196c20-2e: x/y inset, w/h shrink
+    view.getInt32(off + 0x2c, true), view.getInt32(off + 0x30, true),
+    view.getInt32(off + 0x34, true), view.getInt32(off + 0x38, true),
+  ]);
+}
+
+/** `cflSlmSprite::Construct` @0x196b22-0x196bec (record 0x54): calls
+ *  `cflSlmDrawable::Construct` @0x196a84, NOT the Eventable ctor, so no
+ *  `collision` is set — +0x28..+0x38 are animation/scale fields and
+ *  `CheckCollision` @0x193fe2 uses resolved sprite cut areas. */
+function decodeSlmSpriteElem(elem, view, off, u8) {
+  if (off + 0x28 <= u8.byteLength) {
+    elem.setNo = view.getInt32(off + 0x20, true); // @0x196b2c-34
+    elem.motion = view.getInt32(off + 0x24, true);
+  }
+  if (off + 0x48 <= u8.byteLength) elem.event = view.getInt32(off + 0x44, true); // [r4+0x6c] @0x196bae-b0
+  if (off + 0x54 <= u8.byteLength) {
+    elem.trigU44 = view.getUint16(off + 0x50, true) === 1; // [r4+0xc0] @0x196bb2-c0
+    elem.door = view.getUint16(off + 0x52, true) === 1; // [r4+0xc1]/[r4+0xc2] @0x196bc4-d8
+  }
+}
+
+/** `cflSlmTrigger::Construct` @0x196c32-0x196c68 (record 0x48). */
+function decodeSlmTriggerElem(elem, view, off, u8) {
+  decodeSlmEventableCommon(elem, view, off, u8);
+  elem.trigger = true;
+  if (off + 0x48 <= u8.byteLength) {
+    elem.trigU44 = view.getUint16(off + 0x44, true) === 1; // @0x196c3c-4c
+    elem.door = view.getUint16(off + 0x46, true) === 1; // @0x196c50-64
+  }
+}
+
+/** `cflSlmImage::Construct` @0x196c6a-0x196cae (record 0x4c): Eventable
+ *  fields, then image fields at +0x44.. (not the SimpleImage +0x20 offsets). */
+function decodeSlmImageElem(elem, view, off, u8) {
+  decodeSlmEventableCommon(elem, view, off, u8);
+  if (off + 0x48 <= u8.byteLength) {
+    elem.setNo = view.getInt16(off + 0x44, true); // @0x196c74-80
+    elem.imgNo = view.getInt16(off + 0x46, true);
+  }
+  if (off + 0x4a <= u8.byteLength) elem.stretch = view.getUint16(off + 0x48, true); // @0x196c84-88
+  if (off + 0x4c <= u8.byteLength) elem.p26 = view.getUint16(off + 0x4a, true); // @0x196c8c-a0
+}
+
+/** `cflSlmSimpleImage::Construct` @0x196aee-0x196b20: does NOT call the
+ *  Eventable ctor. Negative (setNo|imgNo) skips the draw
+ *  (`cflSlmSimpleImage::Draw` @0x195e4e -> DrawImage @0x195ce0). */
+function decodeSlmSimpleImageElem(elem, view, off, u8) {
+  if (off + 0x24 <= u8.byteLength) {
+    elem.setNo = view.getInt16(off + 0x20, true);
+    elem.imgNo = view.getInt16(off + 0x22, true);
+  }
+  if (off + 0x26 <= u8.byteLength) elem.stretch = view.getUint16(off + 0x24, true);
+  if (off + 0x28 <= u8.byteLength) elem.p26 = view.getUint16(off + 0x26, true);
+}
+
+/** Rect (`type === 7`): the two colours at +0x20/+0x24. */
+function decodeSlmRectElem(elem, view, off, u8) {
+  if (off + 0x28 <= u8.byteLength) {
+    elem.color1 = view.getUint32(off + 0x20, true);
+    elem.color2 = view.getUint32(off + 0x24, true);
+  }
+}
+
+const SLM_TYPE_DECODERS = Object.freeze({
+  3: decodeSlmImageElem,
+  4: decodeSlmSpriteElem,
+  5: decodeSlmTriggerElem,
+  7: decodeSlmRectElem,
+  8: decodeSlmSimpleImageElem,
+});
+
+function decodeSlmElementExtras(elem, view, off, u8, type) {
+  // [p5-S12] P5-C17: cflSlmElement::Construct copies word0 to [elem+0x10] (@0x196844-48); the type ctors
+  // derive the touch gates from it (Eventable ctors read event/collision per their own layouts above).
+  elem.word0 = elem.id; // NB: `id`/`eventId` above are this FLAG word, not the event id
+  elem.action = (elem.id >>> 15) & 7; // [0x54] ubfx #15,#3 @0x196bfa
+  elem.armed = (elem.id >>> 12) & 1; // [0x64] ubfx #12,#1 @0x196c10
+  SLM_TYPE_DECODERS[type]?.(elem, view, off, u8);
+}
+
 /**
  * Parse an SLM field binary blob (`1_<fieldId>.bin`).
  *
@@ -310,53 +404,7 @@ export function parseRoP5Field(input) {
       uid,
     };
 
-    // [p5-S12] P5-C17: cflSlmElement::Construct copies word0 to [elem+0x10] (@0x196844-48); cflSlmEventable::Construct
-    // @0x196bee derives the touch gates from it and reads the event/collision words (§1.5 of the S12 design).
-    elem.word0 = elemId; // NB: `id`/`eventId` above are this FLAG word, not the event id
-    elem.action = (elemId >>> 15) & 7; // [0x54] ubfx #15,#3 @0x196bfa
-    elem.armed = (elemId >>> 12) & 1; // [0x64] ubfx #12,#1 @0x196c10
-    if ((type === 3 || type === 4 || type === 5) && off + 0x3c <= u8.byteLength) {
-      elem.event = view.getInt32(off + 0x28, true); // [0x6c] @0x196c1c-1e
-      elem.collision = Object.freeze([ // [0x70..0x7c] @0x196c20-2e: x/y inset, w/h shrink
-        view.getInt32(off + 0x2c, true), view.getInt32(off + 0x30, true),
-        view.getInt32(off + 0x34, true), view.getInt32(off + 0x38, true),
-      ]);
-    }
-    if (type === 5 && off + 0x48 <= u8.byteLength) {
-      elem.trigU44 = view.getUint16(off + 0x44, true) === 1; // cflSlmTrigger [0x89] @0x196c3c-4c
-      elem.door = view.getUint16(off + 0x46, true) === 1; // [0x8a]/[0x8b] @0x196c50-64
-    }
-
-    if (type === 4) {
-      // Sprite: `cflSlmSprite::Construct` @0x196b22 (setNo @+0x20, motion @+0x22)
-      if (off + 0x24 <= u8.byteLength) {
-        elem.setNo = view.getInt16(off + 0x20, true);
-        elem.motion = view.getInt16(off + 0x22, true);
-      }
-    } else if (type === 5) {
-      // Trigger hitbox
-      elem.trigger = true;
-    } else if (type === 8 || type === 3) {
-      // SimpleImage / Image: `cflSlmSimpleImage::Construct` @0x196aee
-      // (`ldrh [r5,#0x20]` -> +0x5e, `ldrh [r5,#0x22]` -> +0x60; +0x24 -> +0x62,
-      // +0x26 -> +0x64/+0x68/+0x6c; [el+0x10] bits 0x15..0x17 -> +0x70
-      // `ubfx r3,r3,#0x15,#3` @0x196b1a). Negative (setNo|imgNo) skips the
-      // draw (`cflSlmSimpleImage::Draw` @0x195e4e -> DrawImage @0x195ce0).
-      if (off + 0x24 <= u8.byteLength) {
-        elem.setNo = view.getInt16(off + 0x20, true);
-        elem.imgNo = view.getInt16(off + 0x22, true);
-      }
-      if (off + 0x26 <= u8.byteLength) elem.stretch = view.getUint16(off + 0x24, true);
-      if (off + 0x28 <= u8.byteLength) elem.p26 = view.getUint16(off + 0x26, true);
-      // [el+0x10] bits 0x15..0x17 (@0x196b1a `ubfx r3,r3,#0x15,#3`) are the
-      // runtime element-word flag, not a raw tag byte — not modelled here.
-    } else if (type === 7) {
-      // Rect
-      if (off + 0x28 <= u8.byteLength) {
-        elem.color1 = view.getUint32(off + 0x20, true);
-        elem.color2 = view.getUint32(off + 0x24, true);
-      }
-    }
+    decodeSlmElementExtras(elem, view, off, u8, type);
 
     elements.push(elem);
   }
@@ -404,6 +452,9 @@ export function createRoP5FieldCamera(opts = {}, yArg = 0, extraOpts = {}) {
     fieldH = opts.fieldH;
   }
 
+  let zoomPct = Math.round((Number.isFinite(zoom) && zoom > 0 ? zoom : 1) * 100);
+  if (Number.isFinite(opts?.zoomPct)) zoomPct = opts.zoomPct;
+  if (Number.isFinite(extraOpts?.zoomPct)) zoomPct = extraOpts.zoomPct;
   const cam = {
     viewW,
     viewH,
@@ -411,7 +462,10 @@ export function createRoP5FieldCamera(opts = {}, yArg = 0, extraOpts = {}) {
     y,
     offsetX: 0,
     offsetY: 0,
-    zoom,
+    zoom: zoomPct / 100,
+    zoomPct,
+    zoomTarget: null,
+    zoomStep: 0,
   };
   if (fieldW != null && fieldH != null) {
     clampRoP5FieldCamera(cam, fieldW, fieldH);
@@ -476,9 +530,11 @@ export function planRoP5Field(field, camera, arg3 = {}, arg4 = undefined, arg5 =
   const plannedElements = [];
 
   for (const elem of field.elements) {
-    // Transform coordinates relative to camera
-    const vx = elem.x - camX;
-    const vy = elem.y - camY;
+    // Transform coordinates relative to camera. Integer-snap the screen origin:
+    // a fractional camera leaves a 1px luminance hairline at 512px tile rows
+    // (the y=112 sky/fence seam), so the field plane is always whole-pixel.
+    const vx = Math.round(elem.x - camX);
+    const vy = Math.round(elem.y - camY);
 
     // Viewport culling
     if (vx + elem.w < 0 || vx > viewW || vy + elem.h < 0 || vy > viewH) {
@@ -609,7 +665,7 @@ function paintSpriteRecord(ctx, assets, { setNo, dataIdx, cutIdx = 0, x, y, alph
   const data = parsed.spriteDatas?.[dataIdx] ?? parsed.datas?.[dataIdx];
   if (!data || !data.cuts?.[cutIdx]) return 0; // engine silent skip @0x192aac
   const cut = data.cuts[cutIdx];
-  const cutPlan = describeRoP5Cut(parsed, { x, y }, cut, { set: setNo });
+  const cutPlan = describeRoP5Cut(parsed, { x, y }, cut, { set: setNo, dataUnknown1: data.unknown1 });
   if (!cutPlan || cutPlan.frameIdx < 0) return 0;
   const images = new Map();
   const frame = parsed.frames[cutPlan.frameIdx];
@@ -680,70 +736,67 @@ function paintFieldClueOp(ctx, op, assets, opts) {
   return 0;
 }
 
+function fieldImageBox(box, img) {
+  if (img.w >= 256 && img.h >= 256) {
+    return rop5FieldLayerRect({ x: box.x, y: box.y, w: img.w, h: img.h });
+  }
+  return { x: Math.round(box.x), y: Math.round(box.y), w: img.w, h: img.h };
+}
+
+const FIELD_SPOTLIGHT_KINDS = new Set(['camera-spotlight', 'spotlight', 'camera-focus', 'cameraFocus']);
+
+function paintFieldHighlightOp(ctx, op, assets) {
+  if (op.kind === 'cursor') return paintRoP5Cursor(ctx, op, assets);
+  if (FIELD_SPOTLIGHT_KINDS.has(op.kind)) return paintRoP5CameraSpotlight(ctx, op);
+  if (op.kind === 'observe-hotspot') return paintRoP5ObserveHotspot(ctx, op, assets);
+  if (op.kind === 'tutorial-icon') return paintRoP5TutorialIcon(ctx, op, assets);
+  return null;
+}
+
+function paintFieldPrimaryOp(ctx, op, assets, opts) {
+  const highlightPainted = paintFieldHighlightOp(ctx, op, assets);
+  if (highlightPainted !== null) return highlightPainted;
+  switch (op.kind) {
+    case 'trigger': {
+      if (!opts.debugTriggers) return 0;
+      ctx.save();
+      ctx.strokeStyle = '#00ff00';
+      ctx.lineWidth = 1;
+      const b = op.box ?? op;
+      ctx.strokeRect(b.x ?? op.screenX ?? 0, b.y ?? op.screenY ?? 0, b.w ?? op.w ?? 0, b.h ?? op.h ?? 0);
+      ctx.restore();
+      return 1;
+    }
+    case 'sprite':
+      return paintSpriteRecord(ctx, assets, { setNo: op.setNo, dataIdx: op.dataIdx, cutIdx: op.cutIdx ?? 0, x: op.x, y: op.y, alpha: op.alpha ?? 100 });
+    case 'image': {
+      const img = assets?.imageAt?.(op.setNo, op.imgNo);
+      if (!img?.drawable) return 0;
+      const box = fieldImageBox(op.box, img);
+      const blitPlan = describeRoP5Blit({
+        imgW: box.w, imgH: box.h, sx: 0, sy: 0, sw: img.w, sh: img.h,
+        dx: box.x, dy: box.y, fx: op.fx ?? null,
+      });
+      return paintRoP5Blit(ctx, blitPlan, img.drawable);
+    }
+    case 'rect': {
+      const r = (op.color >>> 16) & 0xff;
+      const g = (op.color >>> 8) & 0xff;
+      const b = op.color & 0xff;
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.fillRect(op.box.x, op.box.y, op.box.w, op.box.h);
+      return 1;
+    }
+    case 'clue':
+      return paintFieldClueOp(ctx, op, assets, opts);
+    default:
+      return 0;
+  }
+}
+
 export function paintRoP5Field(ctx, plan, assets, opts = {}) {
   let painted = 0;
-  for (const op of plan?.ops ?? []) {
-    switch (op.kind) {
-      case 'trigger': {
-        if (opts.debugTriggers) {
-          ctx.save();
-          ctx.strokeStyle = '#00ff00';
-          ctx.lineWidth = 1;
-          const b = op.box ?? op;
-          ctx.strokeRect(b.x ?? op.screenX ?? 0, b.y ?? op.screenY ?? 0, b.w ?? op.w ?? 0, b.h ?? op.h ?? 0);
-          ctx.restore();
-          painted += 1;
-        }
-        break;
-      }
-      case 'sprite': {
-        painted += paintSpriteRecord(ctx, assets, { setNo: op.setNo, dataIdx: op.dataIdx, cutIdx: op.cutIdx ?? 0, x: op.x, y: op.y, alpha: op.alpha ?? 100 });
-        break;
-      }
-      case 'image': {
-        const img = assets?.imageAt?.(op.setNo, op.imgNo);
-        if (!img?.drawable) break;
-        const blitPlan = describeRoP5Blit({
-          imgW: img.w,
-          imgH: img.h,
-          sx: 0,
-          sy: 0,
-          sw: img.w,
-          sh: img.h,
-          dx: op.box.x,
-          dy: op.box.y,
-          fx: op.fx ?? null,
-        });
-        painted += paintRoP5Blit(ctx, blitPlan, img.drawable);
-        break;
-      }
-      case 'rect': {
-        const r = (op.color >>> 16) & 0xff;
-        const g = (op.color >>> 8) & 0xff;
-        const b = op.color & 0xff;
-        ctx.fillStyle = `rgb(${r},${g},${b})`;
-        ctx.fillRect(op.box.x, op.box.y, op.box.w, op.box.h);
-        painted += 1;
-        break;
-      }
-      case 'clue': {
-        painted += paintFieldClueOp(ctx, op, assets, opts);
-        break;
-      }
-      case 'cursor': {
-        // `DrawCursorMot` @0x14f2f4: sprite [state+0x6c] at s16[+0x64]/[+0x68],
-        // mode 1 -> the sprite ticks its own cuts (@0x192ae8 `NextCut`).
-        if (op.sprite && op.sprite.setNo != null) {
-          painted += paintSpriteRecord(ctx, assets, {
-            setNo: op.sprite.setNo, dataIdx: op.sprite.dataIdx ?? 0, cutIdx: op.sprite.cutIdx ?? 0, x: op.x, y: op.y,
-          });
-        }
-        break;
-      }
-      default:
-        break;
-    }
-  }
+  for (const op of plan?.ops ?? []) painted += paintFieldPrimaryOp(ctx, op, assets, opts);
   return painted;
 }
 
@@ -1046,21 +1099,10 @@ export function roP5TimerArt(tables) {
  * x += 34 after each of the first two groups and x += 9 before the next.
  * Negative remaining clamps to 0 (@0x1514ac). `main` is `vmTimerState().main`.
  */
-export function planRoP5TimerFx(main, art, viewW, tick = 0, policy = null) {
-  if (!main || !main.on || !main.show || !main.motion) return [];
+function pushTimerDigitsFx(fx, remainingMs, art, startX, y, policy = null) {
   const sx16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
-  const motionX = sx16(((viewW >> 1) - 92) & 0xffff); // uxth+sxth @0x151258-5a
-  const fx = [{
-    stage: 'timer',
-    kind: 'sprite',
-    x: motionX,
-    y: 0,
-    sprite: { setNo: main.motion.set, dataIdx: main.motion.action, cutIdx: 0, tick },
-  }];
-  if (main.motion.action !== 0) return fx; // visible action gate @0x151282
-  let value = main.remainingMs > 0 ? Math.trunc(main.remainingMs) : 0;
-  let x = (motionX + 30) & 0xffff; // @0x151288
-  const y = 7; // @0x15128e
+  let value = Number.isFinite(remainingMs) && remainingMs > 0 ? Math.trunc(remainingMs) : 0;
+  let x = startX & 0xffff;
   const divisors = [60000, 1000, 10];
   for (let g = 0; g < 3; g += 1) {
     if (g > 0) x = (x + 9) & 0xffff; // @0x15142c
@@ -1099,28 +1141,128 @@ export function planRoP5TimerFx(main, art, viewW, tick = 0, policy = null) {
   return fx;
 }
 
-/**
- * Per-element share of the op127-129 poll `cSlmEngineController::procEvent`
- * @0x10d35a: iterate field children ([field+0x44]/count +0x48); elements with
- * an event slot ([el+0x40] != 0) switch on type (tbb @0x10d382, table bytes
- * 03 06 0d 0e 0e 09):
- *   type 3 -> `cflSlmImage::ProcChangeFade` @0x1960d8
- *   type 4 -> `cflSlmSprite::ProcChangeMot` @0x1962cc
- *   type 5 -> `movs r4,#1` (trigger: instantly done @0x10d39c)
- *   type 6/7 -> loop continue unchanged (@0x10d39e)
- *   type 8 -> `cflSlmSimpleImage::ProcChangeFade` @0x196658
- * The AND at @0x10d398 (`ands r4, r0`) makes the whole poll complete only when
- * EVERY processed element reports done; no field (or NULL controller,
- * `cmp r6,#0` @0x110344) -> instantly done.
- * @param {Array<{type:number, done:boolean}>} pending processed elements with
- *   their per-element result (fade finished / motion reached end).
- * @returns {{done: boolean}} done <=> nothing pending (r4 stays 1).
- */
-export function roP5ProcObjEventDone(pending) {
-  for (const p of pending ?? []) {
-    if (p.done !== true) return { done: false };
+export function planRoP5TimerFx(main, art, viewW, tick = 0, policy = null) {
+  if (!main || !main.on || !main.show || !main.motion) return [];
+  const sx16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+  const motionX = sx16(((viewW >> 1) - 92) & 0xffff); // uxth+sxth @0x151258-5a
+  const fx = [{
+    stage: 'timer',
+    kind: 'sprite',
+    x: motionX,
+    y: 0,
+    sprite: { setNo: main.motion.set, dataIdx: main.motion.action, cutIdx: 0, tick },
+  }];
+  if (main.motion.action !== 0) return fx; // visible action gate @0x151282
+  return pushTimerDigitsFx(fx, main.remainingMs, art, (motionX + 30) & 0xffff, 7, policy); // @0x151288/8e
+}
+
+function choiceTimerRemainingMs(ct) {
+  const values = [
+    ct.remainingMs, ct.remainMs, ct.remaining, ct.ms, ct.timeLeftMs,
+    ct.leftMs, ct.remainingTimeMs, ct.left,
+  ];
+  for (const v of values) {
+    if (Number.isFinite(v)) return v;
   }
-  return { done: true };
+  if (Number.isFinite(ct.durationMs) && Number.isFinite(ct.elapsedMs)) {
+    return Math.max(0, ct.durationMs - ct.elapsedMs);
+  }
+  if (Number.isFinite(ct.duration) && Number.isFinite(ct.elapsed)) {
+    return Math.max(0, ct.duration - ct.elapsed);
+  }
+  return 0;
+}
+
+const CHOICE_TIMER_STATE_DATA = Object.freeze({
+  in: 1, appear: 1, show: 1, open: 1,
+  out: 2, close: 2, hide: 2,
+});
+
+function firstIntegerOf(values) {
+  for (const value of values) {
+    if (Number.isInteger(value)) return value;
+  }
+  return null;
+}
+
+function choiceTimerMotionRaw(ct) {
+  const motion = ct.motion;
+  if (motion && typeof motion === 'object') return firstIntegerOf([motion.action, motion.dataIdx, motion.index]);
+  if (Number.isInteger(motion)) return motion;
+  return null;
+}
+
+function choiceTimerStateRaw(ct) {
+  const state = ct.state ?? ct.phase ?? null;
+  if (typeof state === 'string') return CHOICE_TIMER_STATE_DATA[state.toLowerCase()] ?? 0;
+  if (Number.isInteger(state) && state >= 1 && state <= 2) return state;
+  return null;
+}
+
+function choiceTimerDataIdx(ct) {
+  let raw = choiceTimerMotionRaw(ct);
+  if (raw === null) raw = firstIntegerOf([ct.motionIdx, ct.dataIdx, ct.action, ct.motionState, ct.cut]);
+  if (raw === null) raw = choiceTimerStateRaw(ct);
+  if (raw === null) {
+    raw = Number.isInteger(ct.cutIdx) && ct.cutIdx >= 1 && ct.cutIdx <= 2 ? ct.cutIdx : 0;
+  }
+  return raw >= 0 && raw <= 3 ? raw : 0;
+}
+
+/**
+ * Choice/Select timer (`ETimerDraw(0)` lane): SET_11 motion at
+ * `((W>>1)-92, 0)` and the mm:ss:cc digit readout at `((W>>1)-61, 8)`
+ * (`SET_40` digit defaults 656/0/1).
+ */
+function resolveChoiceTimerInput(choiceTimer) {
+  const ct = choiceTimer?.main ?? choiceTimer;
+  if (!ct) return null;
+  if (typeof ct === 'object'
+    && (ct.active === false || ct.on === false || ct.show === false || ct.enabled === false)) {
+    return null;
+  }
+  return ct;
+}
+
+function choiceTimerArtUse(ct, art) {
+  return {
+    ...ROP5_TIMER_ART_DEFAULTS,
+    ...(ct && typeof ct === 'object' && ct.art ? ct.art : {}),
+    ...(art && typeof art === 'object' ? art : {}),
+  };
+}
+
+function choiceTimerSpriteData(ct, tick) {
+  const isObj = Boolean(ct) && typeof ct === 'object';
+  return {
+    dataIdx: isObj ? choiceTimerDataIdx(ct) : 0,
+    cutIdx: Number.isInteger(ct?.cutIdx) ? ct.cutIdx : 0,
+    tick: Number.isFinite(ct?.tick) ? ct.tick : tick,
+    remainingMs: isObj ? choiceTimerRemainingMs(ct) : 0,
+  };
+}
+
+export function planRoP5ChoiceTimerFx(choiceTimer, art, viewW, tick = 0, policy = null) {
+  const ct = resolveChoiceTimerInput(choiceTimer);
+  if (!ct) return [];
+  const W = Number.isFinite(viewW) && viewW > 0 ? viewW : ROP5_FIELD_VIEW_W;
+  const artUse = choiceTimerArtUse(ct, art);
+  const sprite = choiceTimerSpriteData(ct, tick);
+  const motionX = (W >> 1) - 92;
+  const fx = [{
+    stage: 'timer',
+    kind: 'sprite',
+    x: motionX,
+    y: 0,
+    sprite: {
+      setNo: 11,
+      dataIdx: sprite.dataIdx,
+      cutIdx: sprite.cutIdx,
+      tick: sprite.tick,
+    },
+  }];
+  pushTimerDigitsFx(fx, sprite.remainingMs, artUse, (W >> 1) - 61, 8, policy);
+  return fx;
 }
 
 // ---------------------------------------------------------------------------
@@ -1186,114 +1328,11 @@ export function roP5ProcObjEventDone(pending) {
 // claimed per-pixel-identical).
 // ---------------------------------------------------------------------------
 
-/** Idle radii (`__ChangeState` @0x117726 movs #0xe6 / @0x11773c mov #0x14a). */
-export const ROP5_FLASH_RADIUS_SMALL = 0xe6; // 230 px
-export const ROP5_FLASH_RADIUS_BIG = 0x14a; // 330 px
-/** Transition step per Update tick (@0x1177ac adds #0xa / @0x1177d8 subs #0xa). */
-export const ROP5_FLASH_RADIUS_STEP = 10;
 /** Light-texture geometry: hole to 80/128, opaque from 99/128 of the tile
  *  half (@0x11756c cmp #0x50 / @0x117570 cmp #0x63, 256-px texture). */
 export const ROP5_FLASH_HOLE_NUM = 80;
 export const ROP5_FLASH_EDGE_NUM = 99;
 export const ROP5_FLASH_TEX_SIZE = 256;
-
-/**
- * Fresh flashlight model: {mode 0, state -1, radius 0, cx 0, cy 0,
- * instance false}. `instance` mirrors the singleton at 0x2b6a4c (nothing is
- * allocated by op247 until ActivateFlashLight runs).
- */
-export function createRoP5FlashLight() {
-  return {
-    instance: false,
-    mode: 0, // [inst+0x18]
-    state: -1, // [inst+0x1c] s8
-    radius: 0, // [inst+0x1e] u16
-    cx: 0, // [inst+0x14] u16
-    cy: 0, // [inst+0x16] u16
-  };
-}
-
-/**
- * `GameFlashLightEffect::ActivateFlashLight(s8 a1)` @0x117818 — op247's
- * body. `center` = {x,y} the controller re-arms on activate (@0x117882-
- * @0x1178be: view centre or the field's live flash centre — runtime, fed by
- * the mount; absent keeps the current centre). Pure (returns the next
- * model). Unknown a1 -> untouched (@0x11782c).
- */
-export function roP5FlashActivate(f, a1, center = null) {
-  const s8 = a1 << 24 >> 24;
-  if (s8 === 0) return { ...f, instance: false, mode: 0, state: -1, radius: 0 };
-  if (s8 !== 1 && s8 !== 2) return { ...f };
-  if (!f.instance) {
-    const fresh = { ...f, instance: true, mode: s8 };
-    if (s8 === 1) {
-      fresh.state = 0;
-      fresh.radius = ROP5_FLASH_RADIUS_SMALL;
-    } else {
-      fresh.state = 1;
-      fresh.radius = ROP5_FLASH_RADIUS_BIG;
-    }
-    if (center) {
-      fresh.cx = center.x & 0xffff;
-      fresh.cy = center.y & 0xffff;
-    }
-    return fresh;
-  }
-  const next = { ...f, instance: true, mode: s8 };
-  next.state = s8 === 1 ? 2 : 3;
-  if (center) {
-    next.cx = center.x & 0xffff;
-    next.cy = center.y & 0xffff;
-  }
-  return next;
-}
-
-/**
- * One `Update` tick (@0x117390 calls the [0x20] state fn; [0x24] is always
- * 0 so the direct-call path is the only live one). `eventFlag8` =
- * u8[gClInGameEvent+8]: while != 0 a transition snaps to its idle state
- * (@0x11779e-@0x1177a2 / @0x1177ca-@0x1177d0, which also re-arms the idle
- * radius through the changeState arm).
- */
-export function stepRoP5FlashLight(f, { eventFlag8 = 0 } = {}) {
-  const next = { ...f };
-  if (next.state === 2) {
-    if (eventFlag8 !== 0) {
-      next.state = 0;
-      next.radius = ROP5_FLASH_RADIUS_SMALL;
-    } else {
-      next.radius = Math.max(0, (next.radius - ROP5_FLASH_RADIUS_STEP) & 0xffff);
-      if (next.radius <= ROP5_FLASH_RADIUS_SMALL) {
-        next.state = 0;
-        next.radius = ROP5_FLASH_RADIUS_SMALL;
-      }
-    }
-  } else if (next.state === 3) {
-    if (eventFlag8 !== 0) {
-      next.state = 1;
-      next.radius = ROP5_FLASH_RADIUS_BIG;
-    } else {
-      next.radius = (next.radius + ROP5_FLASH_RADIUS_STEP) & 0xffff; // uxth
-      if (next.radius >= ROP5_FLASH_RADIUS_BIG) {
-        next.state = 1;
-        next.radius = ROP5_FLASH_RADIUS_BIG;
-      }
-    }
-  }
-  return next;
-}
-
-/**
- * `ProcForScriptEvent` @0x117354 (op247's poll): done = no instance, or the
- * idle Dummy state fn (states 0/1) — transitions 2/3 keep the thread
- * running. (The [0x24]!=0 busy branch @0x11736c is unreachable here: the
- * field is 0 in the ctor @0x1176b2 and every changeState store zeroes it
- * @0x11777a-@0x11777c.)
- */
-export function roP5FlashPollDone(f) {
-  if (!f.instance) return true;
-  return f.state === 0 || f.state === 1;
-}
 
 /**
  * Plan the slm-layer flashlight mask (`Draw` @0x1173ac): returns null when
@@ -1542,6 +1581,502 @@ export function paintRoP5FlashLight(ctx, op) {
   return 1;
 }
 
+/**
+ * Plan the camera-focus spotlight iris (`GameCameraFocus::Draw` @0x116c44,
+ * op90/91): a field-space centre translated into viewport space, radius
+ * scaled by the spotlight state. Null when inactive.
+ */
+function spotlightOptsFrom(value) {
+  if (!value || typeof value !== 'object') return null;
+  if ('cam' in value || 'camera' in value || 'targetPos' in value) return value;
+  return null;
+}
+
+function spotlightSizeFromObject(value, W, H) {
+  if (!value || typeof value !== 'object') return { W, H };
+  let nw = W;
+  let nh = H;
+  if (Number.isFinite(value.viewW)) nw = value.viewW;
+  else if (Number.isFinite(value.width)) nw = value.width;
+  if (Number.isFinite(value.viewH)) nh = value.viewH;
+  else if (Number.isFinite(value.height)) nh = value.height;
+  return { W: nw, H: nh };
+}
+
+function spotlightFrameSize(state, viewOrW, viewH, opts) {
+  let W = ROP5_FIELD_VIEW_W;
+  let H = ROP5_FIELD_VIEW_H;
+  if (typeof viewOrW === 'number') W = viewOrW;
+  else ({ W, H } = spotlightSizeFromObject(viewOrW, W, H));
+  if (typeof viewH === 'number') H = viewH;
+  else if (!spotlightOptsFrom(viewH)) ({ W, H } = spotlightSizeFromObject(viewH, W, H));
+  if (Number.isFinite(state.viewW)) W = state.viewW;
+  if (Number.isFinite(state.viewH)) H = state.viewH;
+  if (Number.isFinite(opts?.viewW)) W = opts.viewW;
+  if (Number.isFinite(opts?.viewH)) H = opts.viewH;
+  return { W, H };
+}
+
+function spotlightFrameOpts(viewOrW, viewH, camera) {
+  const fromCamera = spotlightOptsFrom(camera);
+  if (fromCamera) return fromCamera;
+  const fromH = spotlightOptsFrom(viewH);
+  if (fromH) return fromH;
+  return spotlightOptsFrom(viewOrW);
+}
+
+function spotlightFrameCam(viewOrW, viewH, camera, opts) {
+  for (const value of [camera, viewH, viewOrW]) {
+    if (!value || typeof value !== 'object') continue;
+    if (value.cam) return value.cam;
+    if (value.camera) return value.camera;
+  }
+  if (opts) return null;
+  if (camera && typeof camera === 'object') return camera;
+  if (viewH && typeof viewH === 'object') return viewH;
+  if (viewOrW && typeof viewOrW === 'object') return viewOrW;
+  return null;
+}
+
+function resolveSpotlightFrame(state, viewOrW, viewH, camera) {
+  const opts = spotlightFrameOpts(viewOrW, viewH, camera);
+  const cam = spotlightFrameCam(viewOrW, viewH, camera, opts);
+  const { W, H } = spotlightFrameSize(state, viewOrW, viewH, opts);
+  return { W, H, cam, opts };
+}
+
+function spotlightZoom(cam) {
+  if (Number.isFinite(cam?.zoom) && cam.zoom > 0) return cam.zoom;
+  if (Number.isFinite(cam?.zoomPct) && cam.zoomPct > 0) return cam.zoomPct / 100;
+  return 1;
+}
+
+function spotFiniteCoord(primary, alternate) {
+  if (Number.isFinite(primary)) return primary;
+  if (Number.isFinite(alternate)) return alternate;
+  return null;
+}
+
+function spotTargetCoord(tgt, axis) {
+  if (!tgt) return null;
+  if (axis === 'x') return spotFiniteCoord(tgt.x, tgt.cx);
+  return spotFiniteCoord(tgt.y, tgt.cy);
+}
+
+function spotFallbackCoord(state, obj, axis) {
+  if (axis === 'x') return state.cx ?? state.x ?? obj?.x ?? null;
+  return state.cy ?? state.y ?? obj?.y ?? null;
+}
+
+function spotCenterForTarget(state, opts, axis) {
+  const tgt = opts?.targetPos ?? state.targetPos ?? null;
+  const obj = state.target && typeof state.target === 'object' ? state.target : null;
+  const direct = spotTargetCoord(tgt, axis);
+  if (direct != null) return direct;
+  return spotFallbackCoord(state, obj, axis);
+}
+
+function spotProjectCoord(coord, camPos, zoom) {
+  return Math.round((coord - camPos) * zoom);
+}
+
+function spotlightPoint(state, opts, cam, W, H, screen) {
+  const camX = Number.isFinite(cam?.x) ? cam.x : 0;
+  const camY = Number.isFinite(cam?.y) ? cam.y : 0;
+  const wxRaw = spotCenterForTarget(state, opts, 'x');
+  const wyRaw = spotCenterForTarget(state, opts, 'y');
+  const wx = wxRaw == null ? camX + W / 2 : wxRaw;
+  const wy = wyRaw == null ? camY + H / 2 : wyRaw;
+  if (screen) return { x: Math.round(wx), y: Math.round(wy), projected: false };
+  const zoom = spotlightZoom(cam);
+  return {
+    x: spotProjectCoord(wx, camX, zoom),
+    y: spotProjectCoord(wy, camY, zoom),
+    projected: zoom !== 1,
+  };
+}
+
+function spotlightRadius(state) {
+  let r = state.r ?? state.radius ?? null;
+  if (r == null) {
+    const base = state.big === true || state.state === 1 ? ROP5_CAMERA_SPOT_RADIUS_BIG : ROP5_CAMERA_SPOT_RADIUS_NORMAL;
+    let prog = 1;
+    if (Number.isFinite(state.progress)) prog = state.progress;
+    if (Number.isFinite(state.pct)) prog = state.pct / 100;
+    r = base * Math.max(0.05, Math.min(1, prog));
+  }
+  if (Number.isFinite(state.scale)) r *= state.scale;
+  return Math.max(1, Math.round(r));
+}
+
+function isNativeSpotlightState(state) {
+  return typeof state.state === 'string' || 'enabled' in state || 'radiusByte' in state;
+}
+
+function spotlightIsHidden(state) {
+  if (!state || state.active === false || state.on === false) return true;
+  if (!isNativeSpotlightState(state)) return false;
+  if (state.state === 'idle' || state.enabled === false) return true;
+  return !(Number.isFinite(state.radiusByte) && state.radiusByte > 0);
+}
+
+function spotlightAlpha(state) {
+  const raw = Number.isFinite(state.radiusByte) ? state.radiusByte / 100 : 0;
+  return Math.max(0, Math.min(0.8, raw));
+}
+
+export function planRoP5CameraSpotlight(state, viewOrW, viewH, camera) {
+  if (spotlightIsHidden(state)) return null;
+  const { W, H, cam, opts } = resolveSpotlightFrame(state, viewOrW, viewH, camera);
+  const screen = state.screenSpace === true || state.viewport === true;
+  const pt = spotlightPoint(state, opts, cam, W, H, screen);
+  const r = spotlightRadius(state);
+  return {
+    stage: 'flashlight', kind: 'camera-spotlight', cx: pt.x, cy: pt.y, r, radius: r,
+    rInner: Math.round(r * 0.8), viewW: W, viewH: H,
+    alpha: spotlightAlpha(state), progress: state.progress ?? null,
+  };
+}
+
+function opAxisCentre(op, axis, fallback) {
+  const direct = axis === 'x' ? op?.cx : op?.cy;
+  if (Number.isFinite(direct)) return direct;
+  const pos = axis === 'x' ? op?.x : op?.y;
+  const size = axis === 'x' ? op?.w : op?.h;
+  if (Number.isFinite(pos) && Number.isFinite(size)) return pos + size / 2;
+  if (op?.box) return (axis === 'x' ? op.box.x + op.box.w / 2 : op.box.y + op.box.h / 2);
+  return Number.isFinite(pos) ? pos : fallback;
+}
+
+function opTargetCentre(op, fallbackW, fallbackH) {
+  return { cx: opAxisCentre(op, 'x', fallbackW / 2), cy: opAxisCentre(op, 'y', fallbackH / 2) };
+}
+
+/**
+ * Paint the spotlight iris: transparent hole to `rInner`, opaque black
+ * from `r` (`GameCameraFocus::Draw` @0x116c44 radial ramp).
+ */
+export function paintRoP5CameraSpotlight(ctx, op) {
+  if (!ctx || !op) return 0;
+  const kinds = ['camera-spotlight', 'spotlight', 'camera-focus', 'cameraFocus'];
+  if (!kinds.includes(op.kind)) return 0;
+  const W = op.viewW ?? ctx.canvas?.width ?? ROP5_FIELD_VIEW_W;
+  const H = op.viewH ?? ctx.canvas?.height ?? ROP5_FIELD_VIEW_H;
+  const { cx, cy } = opTargetCentre(op, W, H);
+  const r = Math.max(1, op.r ?? op.radius ?? ROP5_CAMERA_SPOT_RADIUS_BIG);
+  const rInner = Math.max(0, op.rInner ?? op.innerRadius ?? r * 0.8);
+  const alphaRaw = Number.isFinite(op.alpha) ? op.alpha : 1;
+  const alpha = Math.max(0, Math.min(0.8, alphaRaw));
+  const black = `rgba(0,0,0,${alpha})`;
+  const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+  const prev = ctx.globalAlpha;
+  if (canSave) ctx.save();
+  try {
+    ctx.globalAlpha = 1;
+    if (typeof ctx.createRadialGradient === 'function') {
+      const grad = ctx.createRadialGradient(cx, cy, rInner, cx, cy, r);
+      if (grad && typeof grad.addColorStop === 'function') {
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, black);
+      }
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = black;
+    }
+    if (typeof ctx.fillRect !== 'function') return 0;
+    ctx.fillRect(0, 0, W, H);
+    return 1;
+  } finally {
+    if (canSave) ctx.restore();
+    else ctx.globalAlpha = prev;
+  }
+}
+
+function readSet40S16(assets, offset) {
+  const tables = assets?.tables ?? assets;
+  const rows = tables?.sheets?.SET_40?.rows;
+  if (!rows || rows.byteLength < offset + 2) return null;
+  const dv = new DataView(rows.buffer, rows.byteOffset, rows.byteLength);
+  const v = dv.getInt16(offset, true);
+  return v >= 0 ? v : null;
+}
+
+function pushHighlightCandidate(list, seen, setNo, dataIdx, cutIdx) {
+  if (!Number.isFinite(setNo) || setNo < 0) return;
+  const spec = { setNo: setNo | 0, dataIdx: dataIdx | 0, cutIdx: cutIdx | 0 };
+  const key = `${spec.setNo}:${spec.dataIdx}:${spec.cutIdx}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  list.push(spec);
+}
+
+function highlightSet40Candidates(assets, kind) {
+  const offsetsByKind = {
+    observe: [0x2e, 0x32, 0x36],
+    tutorial: [0x32, 0x36, 0x2e],
+    cursor: [0x36, 0x32, 0x2e],
+  };
+  const offsets = offsetsByKind[kind] ?? offsetsByKind.observe;
+  const out = [];
+  for (const off of offsets) {
+    const v = readSet40S16(assets, off);
+    if (v != null) out.push(v);
+  }
+  return out;
+}
+
+function highlightFallbackSets(kind) {
+  if (kind === 'tutorial') return [34, 36, 919, 762];
+  if (kind === 'cursor') return [79, 36, 34, 5, 919, 762];
+  return [919, 34, 36, 762];
+}
+
+function highlightSpriteCandidates(op, assets, kind) {
+  const list = [];
+  const seen = new Set();
+  const spr = op.sprite;
+  if (spr && spr.setNo != null) {
+    pushHighlightCandidate(list, seen, spr.setNo, spr.dataIdx ?? spr.data ?? 0, spr.cutIdx ?? 0);
+    return list;
+  }
+  if (op.setNo != null) {
+    pushHighlightCandidate(list, seen, op.setNo, op.dataIdx ?? 0, op.cutIdx ?? 0);
+    return list;
+  }
+  if (assets) {
+    for (const setNo of highlightSet40Candidates(assets, kind)) {
+      pushHighlightCandidate(list, seen, setNo, op.dataIdx ?? 0, op.cutIdx ?? 0);
+    }
+    for (const setNo of highlightFallbackSets(kind)) {
+      pushHighlightCandidate(list, seen, setNo, op.dataIdx ?? 0, op.cutIdx ?? 0);
+    }
+  }
+  return list;
+}
+
+function tryPaintHighlightSprite(ctx, op, assets, cx, cy) {
+  if (!assets) return 0;
+  const kind = op.kind === 'tutorial-icon' ? 'tutorial'
+    : op.kind === 'cursor' || op.kind === 'sprite' ? 'cursor' : 'observe';
+  const candidates = highlightSpriteCandidates(op, assets, kind);
+  for (const spec of candidates) {
+    let painted = 0;
+    try {
+      painted = paintSpriteRecord(ctx, assets, {
+        setNo: spec.setNo,
+        dataIdx: spec.dataIdx,
+        cutIdx: spec.cutIdx,
+        x: Number.isFinite(op.x) ? op.x : cx,
+        y: Number.isFinite(op.y) ? op.y : cy,
+        alpha: op.alpha ?? 100,
+      });
+    } catch { /* expected: unmounted/stub sprite cache skips silently */ painted = 0; }
+    if (painted > 0) return painted;
+  }
+  return 0;
+}
+
+function strokeHighlightCircle(ctx, cx, cy, r, style, width) {
+  if (typeof ctx.beginPath !== 'function' || typeof ctx.arc !== 'function'
+    || typeof ctx.stroke !== 'function') return false;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
+  ctx.stroke();
+  return true;
+}
+
+function withHighlightStyle(ctx, op, paint) {
+  const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+  const prev = { alpha: ctx.globalAlpha, stroke: ctx.strokeStyle, width: ctx.lineWidth, fill: ctx.fillStyle };
+  if (canSave) ctx.save();
+  try {
+    if (Number.isFinite(op.alpha)) ctx.globalAlpha = op.alpha > 1 ? op.alpha / 100 : op.alpha;
+    return paint();
+  } finally {
+    if (canSave) ctx.restore();
+    else {
+      ctx.globalAlpha = prev.alpha;
+      ctx.strokeStyle = prev.stroke;
+      ctx.lineWidth = prev.width;
+      ctx.fillStyle = prev.fill;
+    }
+  }
+}
+
+function paintRoP5DebugHighlight(ctx, op, cx, cy, kind) {
+  if (op.debugHighlight !== true && op.debugWireframe !== true) return 0;
+  const style = op.colorCss ?? op.css ?? 'rgba(255,255,255,0.6)';
+  const size = kind === 'tutorial'
+    ? (Number.isFinite(op.size) ? op.size : 20)
+    : Math.max(14, Number.isFinite(op.radius) ? op.radius : 24);
+  return withHighlightStyle(ctx, { ...op, alpha: op.alpha ?? 0.6 }, () => {
+    const tick = op.tick ?? op.phase ?? 0;
+    const pulse = kind === 'tutorial' ? ((tick % 8) + 8) % 8 : 0;
+    const painted = strokeHighlightCircle(ctx, cx, cy, size + pulse, style, 2);
+    return painted ? 1 : 0;
+  });
+}
+
+function highlightAssetsLive(assets, op, kind) {
+  if (!assets) return false;
+  if (typeof assets.drawSprite === 'function') return true;
+  if (typeof assets.spriteSet !== 'function') return false;
+  for (const spec of highlightSpriteCandidates(op, assets, kind)) {
+    try {
+      if (assets.spriteSet(spec.setNo) != null) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+function allowsHeadlessHighlight(op, assets, _kind) {
+  if (op.sprite) return false;
+  if (assets) return false;
+  return true;
+}
+
+function paintHeadlessObserveRing(ctx, op, cx, cy) {
+  const w = op.w ?? op.box?.w ?? 64;
+  const h = op.h ?? op.box?.h ?? 64;
+  const baseR = Number.isFinite(op.radius) ? op.radius
+    : Number.isFinite(op.r) ? op.r : Math.max(14, Math.max(w, h) / 2 + 4);
+  const tick = op.tick ?? op.phase ?? 0;
+  const pulse = ((tick % 8) + 8) % 8;
+  const style = op.colorCss ?? op.css ?? '#ffd84d';
+  return withHighlightStyle(ctx, op, () => {
+    const outer = strokeHighlightCircle(ctx, cx, cy, baseR + pulse, style, 2);
+    const inner = strokeHighlightCircle(ctx, cx, cy, Math.max(2, baseR * 0.62), style, 2);
+    return outer || inner ? 1 : 0;
+  });
+}
+
+function fillHeadlessPointer(ctx, cx, cy, size, bob, style) {
+  if (typeof ctx.beginPath !== 'function' || typeof ctx.moveTo !== 'function'
+    || typeof ctx.lineTo !== 'function' || typeof ctx.fill !== 'function') return false;
+  ctx.beginPath();
+  ctx.moveTo(cx - size, cy - size - 10 + bob);
+  ctx.lineTo(cx + size, cy - size - 10 + bob);
+  ctx.lineTo(cx, cy + bob);
+  if (typeof ctx.closePath === 'function') ctx.closePath();
+  ctx.fillStyle = style;
+  ctx.fill();
+  return true;
+}
+
+function paintHeadlessTutorialRing(ctx, op, cx, cy) {
+  const tick = op.tick ?? op.phase ?? 0;
+  const ph = ((tick % 16) + 16) % 16;
+  const bob = ph < 8 ? ph - 4 : 11 - ph;
+  const size = Number.isFinite(op.size) ? op.size : 20;
+  const style = op.colorCss ?? op.css ?? '#ffd84d';
+  return withHighlightStyle(ctx, op, () => {
+    const ring = strokeHighlightCircle(ctx, cx, cy, size + 8 + bob, style, 2);
+    const triangle = fillHeadlessPointer(ctx, cx, cy, size, bob, style);
+    return ring || triangle ? 1 : 0;
+  });
+}
+
+function paintRoP5Highlight(ctx, op, assets, kind) {
+  if (!ctx || !op) return 0;
+  const W = op.viewW ?? ctx.canvas?.width ?? ROP5_FIELD_VIEW_W;
+  const H = op.viewH ?? ctx.canvas?.height ?? ROP5_FIELD_VIEW_H;
+  const { cx, cy } = opTargetCentre(op, W, H);
+  const sprPainted = tryPaintHighlightSprite(ctx, op, assets, cx, cy);
+  if (sprPainted > 0) return sprPainted;
+  const debugPainted = paintRoP5DebugHighlight(ctx, op, cx, cy, kind);
+  if (debugPainted > 0) return debugPainted;
+  if (!allowsHeadlessHighlight(op, assets, kind)) return 0;
+  if (kind === 'tutorial') return paintHeadlessTutorialRing(ctx, op, cx, cy);
+  return paintHeadlessObserveRing(ctx, op, cx, cy);
+}
+
+/**
+ * Observe-mode highlight (`kind: 'observe-hotspot'`): native sprite when
+ * mounted or a live sprite cache exists; a minimal ring only in assetless
+ * headless stub contexts.
+ */
+export function paintRoP5ObserveHotspot(ctx, op, assets) {
+  return paintRoP5Highlight(ctx, op, assets, 'observe');
+}
+
+/**
+ * Tutorial pointer (op253, `kind: 'tutorial-icon'`): native sprite draw when
+ * mounted or a live sprite cache exists; a minimal ring + pointer only in
+ * assetless headless stub contexts.
+ */
+export function paintRoP5TutorialIcon(ctx, op, assets) {
+  return paintRoP5Highlight(ctx, op, assets, 'tutorial');
+}
+
+/**
+ * Plan the op253 tutorial pointer over a uid target or a field point.
+ * `source` = {objects?, plannedElements?, camera?|camX/camY, tick?/phase?}.
+ */
+function tutorialUid(tut) {
+  if (tut.uid != null) return tut.uid;
+  if (tut.targetUid != null) return tut.targetUid;
+  if (Number.isInteger(tut.target)) return tut.target;
+  return tut.target?.uid ?? null;
+}
+
+function tutorialObjectCentre(obj, planned, camX, camY) {
+  const pl = planned.find((e) => e.index === obj.index || e.uid === obj.uid) ?? null;
+  if (pl && Number.isFinite(pl.screenX)) {
+    return { cx: pl.screenX + (obj.w ?? pl.w ?? 0) / 2, cy: pl.screenY + (obj.h ?? pl.h ?? 0) / 2 };
+  }
+  if (Number.isFinite(obj.screenX) && !Number.isFinite(obj.x)) return { cx: obj.screenX, cy: obj.screenY };
+  return {
+    cx: (obj.x ?? 0) + (obj.w ?? 64) / 2 - camX,
+    cy: (obj.y ?? 0) + (obj.h ?? 64) / 2 - camY,
+  };
+}
+
+function tutorialPointCentre(tut, source, camX, camY) {
+  const scr = tut.screenSpace === true || source.screenSpace === true;
+  if (Number.isFinite(tut.cx) || Number.isFinite(tut.cy)) {
+    return { cx: scr ? tut.cx : tut.cx - camX, cy: scr ? tut.cy : tut.cy - camY };
+  }
+  if (Number.isFinite(tut.x) || Number.isFinite(tut.y)) {
+    return { cx: scr ? tut.x : tut.x - camX, cy: scr ? tut.y : tut.y - camY };
+  }
+  return null;
+}
+
+function tutorialIconOp(tut, source, uid, centre) {
+  const tick = tut.tick ?? source.tick ?? source.phase ?? 0;
+  return {
+    stage: 'tutorial',
+    kind: 'tutorial-icon',
+    x: Math.round(centre.cx),
+    y: Math.round(centre.cy),
+    cx: Math.round(centre.cx),
+    cy: Math.round(centre.cy),
+    uid: uid ?? null,
+    tick,
+    sprite: tut.sprite ?? null,
+    setNo: tut.sprite?.setNo ?? tut.setNo ?? null,
+  };
+}
+
+export function planRoP5TutorialIcon(tut, source = {}) {
+  if (!tut || tut.active === false) return null;
+  const objects = source.objects ?? source.field?.elements ?? [];
+  const planned = source.plannedElements ?? source.planned ?? [];
+  const camX = source.camX ?? source.camera?.x ?? 0;
+  const camY = source.camY ?? source.camera?.y ?? 0;
+  const uid = tutorialUid(tut);
+  const obj = uid != null ? objects.find((o) => o.uid === uid) : null;
+  const centre = obj
+    ? tutorialObjectCentre(obj, planned, camX, camY)
+    : tutorialPointCentre(tut, source, camX, camY);
+  if (!centre || !Number.isFinite(centre.cx) || !Number.isFinite(centre.cy)) return null;
+  return tutorialIconOp(tut, source, uid, centre);
+}
+
 /* ===========================================================================
  *  FIELD VIEW RUNTIME (P5-GB, round 13) — the investigation surface.
  *
@@ -1623,11 +2158,26 @@ export function createRoP5FieldView(fieldOrBytes, opts = {}) {
       // sprite motion / image imgNo are the same "which frame" slot per type
       motion: el.motion ?? el.imgNo ?? 0,
       baseMotion: el.motion ?? el.imgNo ?? 0,
+      loop: 1,
+      cutIdx: 0,
+      tick: 0,
+      motionDone: true,
       visible: true,
       fade: 100,
+      fadeTarget: 100,
+      fadeStep: 0,
+      fadeDone: true,
       fadeTo: 100,
+      shake: null,
+      doorOpen: false,
+      doorAnim: null,
+      observable: true,
+      pendingTicks: 0,
       animating: false,
       fading: false,
+      eventActive: false,
+      eventMode: null,
+      eventFramesLeft: 0,
       eventId: el.eventId ?? el.id,
       word0: el.word0 ?? 0,
       action: el.action ?? 0,
@@ -1659,7 +2209,12 @@ export function roP5FieldObjectIndex(view, target) {
   if (!view || !Number.isFinite(target)) return -1;
   const t = target | 0;
   if (view.byUid && view.byUid.has(t)) return view.byUid.get(t);
-  if (t >= 0 && t < view.objects.length) return t;
+  if (Array.isArray(view.objects)) {
+    for (let i = 0; i < view.objects.length; i += 1) {
+      if (view.objects[i]?.uid === t) return i;
+    }
+    if (t >= 0 && t < view.objects.length) return t;
+  }
   return -1;
 }
 
@@ -1695,7 +2250,11 @@ export function roP5FieldSetObjectMotion(view, target, motion) {
   const m = motion | 0;
   const cur = view.objects[i].motion;
   if (m === cur) return view; // no change -> nothing to poll
-  return withObject(view, i, { motion: m, animating: true });
+  // op127/op129 one-shot motions poll until the cut list ends: loop 0,
+  // cut/tick restart, motionDone cleared (stepRoP5FieldView drives them).
+  return withObject(view, i, {
+    motion: m, loop: 0, cutIdx: 0, tick: 0, pendingTicks: 0, motionDone: false, animating: true,
+  });
 }
 
 /**
@@ -1707,8 +2266,92 @@ export function roP5FieldFadeObject(view, target, level) {
   const i = roP5FieldObjectIndex(view, target);
   if (i < 0) return view;
   const to = Math.max(0, Math.min(100, level | 0));
-  if (view.objects[i].fade === to && !view.objects[i].fading) return view;
-  return withObject(view, i, { fadeTo: to, fading: true });
+  const fade = clampFieldFade(view.objects[i].fade ?? 100);
+  const fadeDone = fade === to;
+  if (fadeDone && !view.objects[i].fading && view.objects[i].fadeDone !== false) return view;
+  return withObject(view, i, {
+    fadeTarget: to, fadeTo: to, fadeStep: view.objects[i].fadeStep ?? 0, fadeDone, fading: !fadeDone,
+  });
+}
+
+function clampFieldFade(v) {
+  const n = Number.isFinite(v) ? v : 100;
+  return Math.max(0, Math.min(100, n));
+}
+
+function objMoveDataFromPayload(cur, payload) {
+  const x1 = Number.isFinite(payload.x1) ? payload.x1 : (cur.x ?? 0);
+  const y1 = Number.isFinite(payload.y1) ? payload.y1 : (cur.y ?? 0);
+  const x2 = Number.isFinite(payload.x2) ? payload.x2 : x1;
+  const y2 = Number.isFinite(payload.y2) ? payload.y2 : y1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  return {
+    x1, y1, x2, y2,
+    vx: dist > 0 ? dx / dist : 0,
+    vy: dist > 0 ? dy / dist : 0,
+    dist,
+    traveled: 0,
+    delay: Math.max(0, Math.trunc(Number.isFinite(payload.delay) ? payload.delay : 0)),
+    loop: payload.loop === 0 ? 0 : 1,
+    tick: 0,
+    done: dist <= 0,
+  };
+}
+
+/** op134 `SetEventMoveData`: arm/clear one object's 1px-per-cadence move. */
+export function rop5FieldSetObjMove(view, payload = {}) {
+  const idx = roP5FieldObjectIndex(view, payload?.uid);
+  if (idx < 0) return view;
+  if (payload?.enabled === 0 || payload?.enabled === false) {
+    return withObject(view, idx, { moveData: null });
+  }
+  const cur = view.objects[idx];
+  const moveData = objMoveDataFromPayload(cur, payload);
+  return withObject(view, idx, { x: moveData.x1, y: moveData.y1, moveData });
+}
+
+function stepFieldObjectMoveData(o) {
+  const md = o?.moveData;
+  if (!md || md.done) return o;
+  const delay = Math.max(0, Math.trunc(Number.isFinite(md.delay) ? md.delay : 0));
+  const tick = (Number.isFinite(md.tick) ? md.tick : 0) + 1;
+  if (tick < delay + 1) return { ...o, moveData: { ...md, tick } };
+  const traveled = (Number.isFinite(md.traveled) ? md.traveled : 0) + 1;
+  if (!(md.dist > 0) || traveled >= md.dist) {
+    if (md.loop !== 0 && md.dist > 0) {
+      return { ...o, x: md.x1, y: md.y1, moveData: { ...md, traveled: 0, tick: 0 } };
+    }
+    return {
+      ...o, x: md.x2, y: md.y2,
+      moveData: { ...md, traveled: md.dist, tick: 0, done: true },
+    };
+  }
+  return {
+    ...o,
+    x: md.x1 + md.vx * traveled,
+    y: md.y1 + md.vy * traveled,
+    moveData: { ...md, traveled, tick: 0 },
+  };
+}
+
+function isSpriteObject(o) {
+  return o?.type === 4 || o?.kind === 'sprite'
+    || (o?.type == null && o?.kind == null && o?.setNo != null);
+}
+
+function isFieldObjEventType(o) {
+  return o?.type === 3 || o?.type === 4 || o?.type === 8;
+}
+
+function fieldObjectEventCountdownPending(o) {
+  return o?.eventActive === true
+    || (Number.isInteger(o?.eventFramesLeft) && o.eventFramesLeft > 0);
+}
+
+function fieldObjectLegacyMotionPending(o) {
+  return isSpriteObject(o) && o.visible !== false && o.loop === 0 && fieldObjectMotionPending(o);
 }
 
 /**
@@ -1721,8 +2364,47 @@ export function roP5FieldFadeObject(view, target, level) {
 export function roP5FieldPendingObjects(view) {
   const pending = [];
   for (const o of view?.objects ?? []) {
-    if (o.animating) pending.push({ type: o.type, kind: 'motion', done: !o.animating });
-    if (o.fading) pending.push({ type: o.type, kind: 'fade', done: !o.fading });
+    if (!isFieldObjEventType(o)) continue;
+    if (fieldObjectEventCountdownPending(o)) {
+      const kind = o.eventMode === 0 || o.eventMode === 1 ? 'fade' : 'motion';
+      pending.push({ type: o.type, kind, done: false });
+      continue;
+    }
+    if (fieldObjectLegacyMotionPending(o)) pending.push({ type: o.type, kind: 'motion', done: false });
+    if (fieldObjectFadePending(o)) pending.push({ type: o.type, kind: 'fade', done: false });
+  }
+  return pending;
+}
+
+function fieldObjectMotionPending(o) {
+  return o?.animating === true || o?.motionDone === false;
+}
+
+function fieldObjectFadePending(o) {
+  return o?.fading === true || o?.fadeDone === false;
+}
+
+function fieldObjectPending(o) {
+  if (!isFieldObjEventType(o)) return false;
+  if (fieldObjectEventCountdownPending(o)) return true;
+  if (fieldObjectFadePending(o)) return true;
+  return fieldObjectLegacyMotionPending(o);
+}
+
+/**
+ * The `gs.objEventPending` shape for `pollObjEvent127` (procEvent
+ * @0x10d35a): one `{type, done}` per object still in motion or fade.
+ * Only types 3/4/8 can be pending (type 5 triggers are instantly done);
+ * the bounded `eventFramesLeft` countdown lane always counts, while the
+ * legacy direct setters count only a visible loop-0 sprite motion or a
+ * fade in flight.
+ */
+export function rop5FieldObjEventPending(view) {
+  const pending = [];
+  for (const o of view?.objects ?? []) {
+    if (fieldObjectPending(o)) {
+      pending.push({ type: o.type, done: false });
+    }
   }
   return pending;
 }
@@ -1741,18 +2423,18 @@ export function roP5FieldStepObjects(view, { settled = null } = {}) {
   const objects = view.objects.map((o) => {
     let next = o;
     if (o.animating && doneSet.has(o.index)) {
-      next = { ...next, animating: false };
+      next = { ...next, animating: false, motionDone: true };
       changed = true;
     }
     if (next.fading) {
       if (next.fade < next.fadeTo) {
         const f = Math.min(next.fadeTo, next.fade + ROP5_FIELD_FADE_STEP);
-        next = { ...next, fade: f, fading: f < next.fadeTo };
+        next = { ...next, fade: f, fading: f < next.fadeTo, fadeDone: f >= next.fadeTo };
       } else if (next.fade > next.fadeTo) {
         const f = Math.max(next.fadeTo, next.fade - ROP5_FIELD_FADE_STEP);
-        next = { ...next, fade: f, fading: f > next.fadeTo };
+        next = { ...next, fade: f, fading: f > next.fadeTo, fadeDone: f <= next.fadeTo };
       } else {
-        next = { ...next, fading: false };
+        next = { ...next, fading: false, fadeDone: true };
       }
       changed = true;
     }
@@ -1761,10 +2443,283 @@ export function roP5FieldStepObjects(view, { settled = null } = {}) {
   return changed ? { ...view, objects } : view;
 }
 
+/** Bounded fallback (ticks) while a sprite set is still loading
+ *  (`spriteSetLookup` -> undefined): a pending motion always settles. */
+export const ROP5_FIELD_OBJECT_PENDING_TICK_LIMIT = 30;
+
+function normalizeSpriteLookup(arg) {
+  if (arg && typeof arg === 'object' && !(arg instanceof Map)
+    && ('spriteSetLookup' in arg || 'spriteSet' in arg)) {
+    return arg.spriteSetLookup ?? arg.spriteSet ?? null;
+  }
+  return arg ?? null;
+}
+
+function lookupSpriteSetForStep(lookup, setNo) {
+  if (lookup == null) return { provided: false, set: null, loading: false };
+  let set;
+  if (typeof lookup === 'function') set = lookup(setNo);
+  else if (typeof lookup.get === 'function') set = lookup.get(setNo);
+  else set = lookup[setNo];
+  return { provided: true, set: set ?? null, loading: set === undefined };
+}
+
+function fieldSpriteCuts(set, o) {
+  const data = set?.spriteDatas?.[o.motion] ?? set?.datas?.[o.motion] ?? null;
+  return Array.isArray(data?.cuts) ? data.cuts : [];
+}
+
+function stepMultiCutFieldObject(o, cuts, loop) {
+  const len = cuts.length;
+  let cur = Number.isInteger(o.cutIdx) ? o.cutIdx : 0;
+  if (cur < 0 || cur >= len) cur = 0;
+  const durRaw = cuts[cur]?.duration;
+  const dur = Number.isFinite(durRaw) ? durRaw : 0;
+  const tick = (Number.isFinite(o.tick) ? o.tick : 0) + 1;
+  if (tick <= dur) return tick === o.tick ? o : { ...o, tick, cutIdx: cur, pendingTicks: 0 };
+  let nextIdx = cur + 1;
+  let { motionDone, animating } = o;
+  if (nextIdx >= len) {
+    if (loop === 0) {
+      nextIdx = len - 1;
+      motionDone = true;
+      animating = false;
+    } else {
+      nextIdx %= len;
+    }
+  } else if (loop === 0 && nextIdx === len - 1) {
+    motionDone = true;
+    animating = false;
+  }
+  return { ...o, cutIdx: nextIdx, tick: 0, pendingTicks: 0, motionDone, animating };
+}
+
+function stepFieldObjectMotion(o, lookup) {
+  if (o.visible === false) return o;
+  if (!isSpriteObject(o)) return o;
+  const pending = fieldObjectMotionPending(o);
+  const loop = o.loop === 0 ? 0 : 1;
+  const res = lookupSpriteSetForStep(lookup, o.setNo);
+  if (res.loading) {
+    if (!pending) return o;
+    const pendingTicks = (Number.isFinite(o.pendingTicks) ? o.pendingTicks : 0) + 1;
+    const done = pendingTicks >= ROP5_FIELD_OBJECT_PENDING_TICK_LIMIT;
+    return {
+      ...o,
+      tick: (Number.isFinite(o.tick) ? o.tick : 0) + 1,
+      pendingTicks,
+      motionDone: done ? true : o.motionDone,
+      animating: done ? false : o.animating,
+    };
+  }
+  const cuts = fieldSpriteCuts(res.set, o);
+  if (cuts.length > 1) return stepMultiCutFieldObject(o, cuts, loop);
+  if (!pending) return o;
+  return { ...o, cutIdx: 0, pendingTicks: 0, motionDone: true, animating: false };
+}
+
+function stepFieldObjectFade(o) {
+  const fade = clampFieldFade(o.fade ?? 100);
+  const target = clampFieldFade(o.fadeTarget ?? o.fadeTo ?? fade);
+  const active = fade !== target || o.fadeDone === false || o.fading === true;
+  if (!active) {
+    const settled = o.fade === fade && o.fadeTarget === target && o.fadeDone === true;
+    return settled ? o : { ...o, fade, fadeTarget: target, fadeTo: target, fadeDone: true, fading: false };
+  }
+  const stepRaw = o.fadeStep;
+  const step = Number.isFinite(stepRaw) && stepRaw > 0 ? stepRaw : ROP5_FIELD_FADE_STEP;
+  const f = fade < target ? Math.min(target, fade + step) : Math.max(target, fade - step);
+  const fadeDone = f === target;
+  let { visible } = o;
+  if (f === 0) visible = false;
+  else if (fade === 0 && f > 0) visible = true;
+  return {
+    ...o, fade: f, fadeTarget: target, fadeTo: target,
+    fadeStep: o.fadeStep ?? 0, fadeDone, fading: !fadeDone, visible,
+  };
+}
+
+function fieldObjEventFadeStep(next, orig) {
+  if (Number.isFinite(next.fadeStep) && next.fadeStep > 0) return next.fadeStep;
+  return Math.max(1, Math.trunc(100 / Math.max(1, orig)));
+}
+
+function stepFieldObjEventHide(next, left, orig) {
+  if (left <= 0) {
+    return {
+      ...next, visible: false, fade: 0, fadeTarget: 0, fadeTo: 0, fadeStep: 0, fadeDone: true,
+      fading: false, eventActive: false, eventMode: null, eventFramesLeft: 0, animating: false, motionDone: true,
+    };
+  }
+  const fade = clampFieldFade(next.fade ?? 100);
+  const nextFade = Math.max(0, fade - fieldObjEventFadeStep(next, orig));
+  return {
+    ...next, visible: true, fade: nextFade, fadeDone: false, fading: true, eventFramesLeft: left,
+  };
+}
+
+function stepFieldObjEventShow(next, left, orig) {
+  if (left <= 0) {
+    return {
+      ...next, visible: true, fade: 100, fadeTarget: 100, fadeTo: 100, fadeStep: 0, fadeDone: true,
+      fading: false, eventActive: false, eventMode: null, eventFramesLeft: 0, animating: false, motionDone: true,
+    };
+  }
+  const fade = clampFieldFade(next.fade ?? 100);
+  const nextFade = Math.min(100, fade + fieldObjEventFadeStep(next, orig));
+  return {
+    ...next, visible: true, fade: nextFade, fadeDone: false, fading: true, eventFramesLeft: left,
+  };
+}
+
+/**
+ * The bounded `[el+0xcc]` countdown lane (SetChangeObjMot @0x10d28c):
+ * runs BEFORE any `visible === false` bailout (the motion step above is
+ * not its gate), so a hidden or looping object still settles in exactly
+ * `fadeFrames` ticks. With no active countdown, the legacy fade sweep runs.
+ */
+function stepFieldObjEvent(next) {
+  if (!fieldObjectEventCountdownPending(next)) return stepFieldObjectFade(next);
+  const orig = Number.isFinite(next.eventFramesLeft) ? next.eventFramesLeft : 0;
+  const left = Math.max(0, orig - 1);
+  if (next.eventMode === 0) return stepFieldObjEventHide(next, left, orig);
+  if (next.eventMode === 1) return stepFieldObjEventShow(next, left, orig);
+  if (left <= 0) {
+    return {
+      ...next, fadeDone: true, fading: false, eventActive: false, eventMode: null,
+      eventFramesLeft: 0, animating: false, motionDone: true,
+    };
+  }
+  return { ...next, eventFramesLeft: left };
+}
+
+const FIELD_SHAKE_COUNT_KEYS = Object.freeze([
+  'timer', 'ticks', 'ticksLeft', 'remaining', 'count', 'frames', 'duration', 'left',
+]);
+
+function stepFieldObjectShake(o) {
+  const s = o.shake;
+  if (!s || typeof s !== 'object') return o;
+  let key = null;
+  for (const k of FIELD_SHAKE_COUNT_KEYS) {
+    if (Number.isFinite(s[k])) { key = k; break; }
+  }
+  if (!key) return o;
+  const nextVal = s[key] - 1;
+  if (nextVal <= 0) return { ...o, shake: null };
+  return { ...o, shake: { ...s, [key]: nextVal } };
+}
+
+function fieldObjectShakeOffset(o) {
+  const s = o?.shake;
+  if (!s) return { dx: 0, dy: 0 };
+  if (typeof s === 'number') return { dx: s, dy: s };
+  const dx = s.dx ?? s.x ?? s.amp ?? 0;
+  const dy = s.dy ?? s.y ?? s.amp ?? 0;
+  return {
+    dx: Number.isFinite(dx) ? dx : 0,
+    dy: Number.isFinite(dy) ? dy : 0,
+  };
+}
+
+const ROP5_DOOR_SPRITE_SET = 6;
+const ROP5_DOOR_ANIM = Object.freeze({
+  appear: Object.freeze({ phase: 'appear', dataIdx: 8, cutCount: 12 }),
+  loop: Object.freeze({ phase: 'loop', dataIdx: 7, cutCount: 36 }),
+  disappear: Object.freeze({ phase: 'disappear', dataIdx: 9, cutCount: 12 }),
+});
+
+function doorStartAnim(phase) {
+  const spec = ROP5_DOOR_ANIM[phase];
+  return {
+    phase: spec.phase,
+    state: spec.phase,
+    setNo: ROP5_DOOR_SPRITE_SET,
+    dataIdx: spec.dataIdx,
+    cutIdx: 0,
+    tick: 0,
+    cutCount: spec.cutCount,
+    count: spec.cutCount,
+  };
+}
+
+function doorCutsFor(dataIdx, lookup) {
+  const res = lookupSpriteSetForStep(lookup, ROP5_DOOR_SPRITE_SET);
+  const data = res.set?.spriteDatas?.[dataIdx] ?? res.set?.datas?.[dataIdx] ?? null;
+  return Array.isArray(data?.cuts) && data.cuts.length > 0 ? data.cuts : null;
+}
+
+function doorAnimPhase(anim) {
+  if (anim.phase) return anim.phase;
+  if (anim.state) return anim.state;
+  if (anim.dataIdx === 8) return 'appear';
+  if (anim.dataIdx === 7) return 'loop';
+  if (anim.dataIdx === 9) return 'disappear';
+  return null;
+}
+
+function advanceDoorAnim(anim, lookup) {
+  const phase = doorAnimPhase(anim);
+  const cuts = doorCutsFor(anim.dataIdx, lookup);
+  const count = cuts ? cuts.length : (anim.cutCount ?? anim.count ?? ROP5_DOOR_ANIM[phase]?.cutCount ?? 1);
+  const tick0 = Number.isFinite(anim.tick) ? anim.tick : 0;
+  const tick = tick0 + 1;
+  const durRaw = cuts ? cuts[anim.cutIdx ?? 0]?.duration : 0;
+  const dur = Number.isFinite(durRaw) ? durRaw : 0;
+  if (tick <= dur) return { ...anim, tick, cutCount: count, count };
+  const nextCut = (Number.isFinite(anim.cutIdx) ? anim.cutIdx : 0) + 1;
+  if (nextCut < count) {
+    return { ...anim, tick: 0, cutIdx: nextCut, cutCount: count, count };
+  }
+  if (phase === 'appear') return doorStartAnim('loop');
+  if (phase === 'loop') return { ...anim, tick: 0, cutIdx: 0, cutCount: count, count };
+  return null;
+}
+
+/** Advance one door object's open/close animation (`SET_6:8 -> 7 -> 9`). */
+export function stepRoP5DoorAnim(obj, lookup = null) {
+  if (!obj || obj.door !== true) return obj;
+  const open = obj.doorOpen === true;
+  let anim = obj.doorAnim && typeof obj.doorAnim === 'object' ? obj.doorAnim : null;
+  if (!anim) {
+    if (!open) return obj.doorAnim === null ? obj : { ...obj, doorAnim: null };
+    anim = doorStartAnim('appear');
+  } else {
+    const phase = doorAnimPhase(anim);
+    if (open && (phase === 'disappear' || phase === null)) anim = doorStartAnim('appear');
+    else if (!open && (phase === 'appear' || phase === 'loop')) anim = doorStartAnim('disappear');
+    else if (!open && phase !== 'disappear') return { ...obj, doorAnim: null };
+  }
+  const next = advanceDoorAnim(anim, normalizeSpriteLookup(lookup));
+  return { ...obj, doorAnim: next };
+}
+
+/**
+ * Advance the live field view ONE frame (pure): visible type-4 sprite
+ * motions walk their cut list (native durations, `NextCut` @0x192977),
+ * fades sweep to `fadeTarget`, shakes count down. A still-loading sprite
+ * set (`undefined` from the lookup) settles via the bounded pending tick.
+ */
+export function stepRoP5FieldView(view, spriteSetLookup) {
+  if (!view || !Array.isArray(view.objects)) return view;
+  const lookup = normalizeSpriteLookup(spriteSetLookup);
+  let changed = false;
+  const objects = view.objects.map((o) => {
+    let next = stepFieldObjectMotion(o, lookup);
+    next = stepFieldObjectMoveData(next);
+    next = stepFieldObjEvent(next);
+    next = stepFieldObjectShake(next);
+    next = stepRoP5DoorAnim(next, lookup);
+    if (next !== o) changed = true;
+    return next;
+  });
+  return changed ? { ...view, objects } : view;
+}
+
 /** The obj/field poll done flag (procEvent @0x10d35a / @0x110344, K §8,
  *  roP5ProcObjEventDone): done once nothing is in flight. */
 export function roP5FieldPollDone(view) {
-  return roP5ProcObjEventDone(roP5FieldPendingObjects(view)).done;
+  return rop5ProcObjEventDone(roP5FieldPendingObjects(view)).done;
 }
 
 // ---------------------------------------------------------------------------
@@ -1778,11 +2733,399 @@ export function roP5FieldPollDone(view) {
  */
 export function roP5FieldCameraFocus(view, tx, ty) {
   const cam = view.camera;
-  const next = { ...cam };
+  const next = { ...cam, focusTarget: null };
   next.x = Math.round(tx - cam.viewW / 2);
   next.y = Math.round(ty - cam.viewH / 2);
   clampRoP5FieldCamera(next, view.field.width, view.field.height);
   return { ...view, camera: next };
+}
+
+/** Per-frame camera pan step (px/axis) for a scripted focus move. */
+export const ROP5_FIELD_CAMERA_PAN_STEP = 48;
+
+/**
+ * Arm a smooth pan toward `tx,ty` (FIELD coords): the clamped destination
+ * camera origin is stored as `camera.focusTarget` and `rop5FieldCameraStep`
+ * walks the live camera there over successive frames (op90 `CameraFocusOn`
+ * @0x10d3c0 -> `ProcCameraFocus` @0x10d454 poll). Pure: fresh view.
+ */
+function scrollLockBoundsFor(view, mode, halfW, halfH) {
+  const cam = view.camera ?? {};
+  const viewW = cam.viewW ?? view.viewW ?? ROP5_FIELD_VIEW_W;
+  const viewH = cam.viewH ?? view.viewH ?? ROP5_FIELD_VIEW_H;
+  const fieldW = view.field?.width;
+  const fieldH = view.field?.height;
+  const cx = (cam.x ?? 0) + viewW / 2;
+  const cy = (cam.y ?? 0) + viewH / 2;
+  const hw = Math.abs(Number.isFinite(halfW) ? halfW : 0);
+  const hh = Math.abs(Number.isFinite(halfH) ? halfH : 0);
+  const lock = { mode, minX: null, maxX: null, minY: null, maxY: null };
+  if (mode & 1) {
+    let lo = cx - hw;
+    let hi = cx + hw;
+    if (Number.isFinite(fieldW)) {
+      lo = Math.max(0, Math.min(fieldW, lo));
+      hi = Math.max(0, Math.min(fieldW, hi));
+    }
+    lock.minX = lo;
+    lock.maxX = Math.max(lo, hi);
+  }
+  if (mode & 2) {
+    let lo = cy - hh;
+    let hi = cy + hh;
+    if (Number.isFinite(fieldH)) {
+      lo = Math.max(0, Math.min(fieldH, lo));
+      hi = Math.max(0, Math.min(fieldH, hi));
+    }
+    lock.minY = lo;
+    lock.maxY = Math.max(lo, hi);
+  }
+  return lock;
+}
+
+/** op254 `SetScrollLock`: structured per-axis camera range around the view centre. */
+export function rop5FieldSetScrollLock(view, mode, halfW, halfH) {
+  if (!view) return view;
+  const m = Number.isFinite(mode) ? (mode | 0) : 0;
+  if (m === 0) return { ...view, scrollLock: null };
+  return { ...view, scrollLock: scrollLockBoundsFor(view, m, halfW, halfH) };
+}
+
+function clampPointToScrollLock(lock, tx, ty) {
+  let x = tx;
+  let y = ty;
+  if (Number.isFinite(x) && Number.isFinite(lock?.minX)) x = Math.max(lock.minX, x);
+  if (Number.isFinite(x) && Number.isFinite(lock?.maxX)) x = Math.min(lock.maxX, x);
+  if (Number.isFinite(y) && Number.isFinite(lock?.minY)) y = Math.max(lock.minY, y);
+  if (Number.isFinite(y) && Number.isFinite(lock?.maxY)) y = Math.min(lock.maxY, y);
+  return { x, y };
+}
+
+function clampCameraToScrollLock(cam, lock, viewW, viewH) {
+  if (!lock) return cam;
+  const pt = clampPointToScrollLock(lock, (cam.x ?? 0) + viewW / 2, (cam.y ?? 0) + viewH / 2);
+  cam.x = Math.round(pt.x - viewW / 2);
+  cam.y = Math.round(pt.y - viewH / 2);
+  return cam;
+}
+
+function clampedCameraDest(view, tx, ty) {
+  const cam = view.camera;
+  const viewW = cam.viewW ?? view.viewW ?? ROP5_FIELD_VIEW_W;
+  const viewH = cam.viewH ?? view.viewH ?? ROP5_FIELD_VIEW_H;
+  const pt = clampPointToScrollLock(view.scrollLock, tx, ty);
+  const dest = {
+    x: Math.round(pt.x - viewW / 2), y: Math.round(pt.y - viewH / 2), viewW, viewH,
+  };
+  clampRoP5FieldCamera(dest, view.field.width, view.field.height);
+  return { x: dest.x, y: dest.y };
+}
+
+/** Drag the camera by (dx, dy) in camera-origin pixels, respecting scroll lock. */
+export function rop5FieldDragBy(view, dx, dy) {
+  if (!view?.camera || !view?.field) return view;
+  const cam = { ...view.camera };
+  const viewW = cam.viewW ?? view.viewW ?? ROP5_FIELD_VIEW_W;
+  const viewH = cam.viewH ?? view.viewH ?? ROP5_FIELD_VIEW_H;
+  cam.x = (cam.x ?? 0) + (Number.isFinite(dx) ? dx : 0);
+  cam.y = (cam.y ?? 0) + (Number.isFinite(dy) ? dy : 0);
+  cam.focusTarget = null;
+  clampRoP5FieldCamera(cam, view.field.width, view.field.height);
+  clampCameraToScrollLock(cam, view.scrollLock, viewW, viewH);
+  clampRoP5FieldCamera(cam, view.field.width, view.field.height);
+  return { ...view, camera: cam };
+}
+
+function cameraZoomPct(cam) {
+  if (Number.isFinite(cam?.zoomPct)) return cam.zoomPct;
+  if (Number.isFinite(cam?.zoom)) return cam.zoom * 100;
+  return 100;
+}
+
+function clampZoomPct(v) {
+  const n = Number.isFinite(v) ? v : 100;
+  return Math.max(1, Math.min(1000, Math.round(n)));
+}
+
+export function rop5FieldCameraFocusTarget(view, tx, ty) {
+  if (!view?.camera || !view?.field) return view;
+  const cam = { ...view.camera };
+  cam.focusTarget = clampedCameraDest(view, tx, ty);
+  return { ...view, camera: cam };
+}
+
+function normalizeFieldEaseMode(easeMode) {
+  const n = Number.isFinite(easeMode) ? Math.trunc(easeMode) : 0;
+  return n >= 0 && n <= 3 ? n : 0;
+}
+
+function initialEaseSpeed(mode) {
+  if (mode === 2) return 30;
+  if (mode === 1 || mode === 3) return 2;
+  return null;
+}
+
+/**
+ * Smooth pan (op84..87 `SetMoveFieldEvent`): arm `focusTarget` at the
+ * clamped destination for field point (tx, ty) with a per-frame `speed`
+ * (px/axis) and native easing mode 0..3; `rop5FieldCameraStep` walks
+ * the camera there. `speed <= 0` snaps on the first step.
+ */
+export function rop5FieldCameraMove(view, tx, ty, speed, easeMode = 0) {
+  if (!view?.camera || !view?.field) return view;
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return view;
+  const cam = { ...view.camera };
+  const mode = normalizeFieldEaseMode(easeMode);
+  const rawSpeed = Number.isFinite(speed) ? speed : ROP5_FIELD_CAMERA_PAN_STEP;
+  cam.focusTarget = clampedCameraDest(view, tx, ty);
+  cam.moveEase = mode;
+  cam.moveTick = 0;
+  cam.moveStart = { x: cam.x ?? 0, y: cam.y ?? 0 };
+  cam.moveSpeed = initialEaseSpeed(mode) ?? rawSpeed;
+  cam.moveSnap = Number.isFinite(speed) && speed <= 0;
+  return { ...view, camera: cam };
+}
+
+/**
+ * Instant snap (op88 `SetJumpFieldEvent`): place the camera so field point
+ * (tx, ty) sits at the viewport centre, clamped, clearing any armed pan.
+ */
+export function rop5FieldCameraJump(view, tx, ty) {
+  if (!view?.camera || !view?.field) return view;
+  if (!Number.isFinite(tx) || !Number.isFinite(ty)) return view;
+  const dest = clampedCameraDest(view, tx, ty);
+  const cam = {
+    ...view.camera, x: dest.x, y: dest.y, focusTarget: null,
+    moveSpeed: 0, moveEase: 0, moveTick: 0, moveSnap: false, moveStart: null,
+  };
+  return { ...view, camera: cam };
+}
+
+/** Per-frame zoom step (percent) when `SetZoom` carries no explicit speed. */
+export const ROP5_FIELD_ZOOM_STEP = 10;
+
+/**
+ * Zoom target + per-frame step (op89 `SetZoomFieldEvent`): records
+ * `zoomTarget`/`zoomStep` (% per frame); `rop5FieldCameraStep`
+ * interpolates `zoomPct`, snapping when speed <= 0 or skip is set.
+ */
+export function rop5FieldCameraSetZoom(view, zoomPct, speed) {
+  if (!view?.camera) return view;
+  const cam = { ...view.camera };
+  const target = clampZoomPct(zoomPct);
+  const explicit = Number.isFinite(speed);
+  if (explicit && speed <= 0) {
+    cam.zoomPct = target;
+    cam.zoom = target / 100;
+    cam.zoomTarget = null;
+    cam.zoomStep = 0;
+    cam.zoomSnap = false;
+    return { ...view, camera: cam };
+  }
+  cam.zoomPct = cameraZoomPct(cam);
+  cam.zoom = cam.zoomPct / 100;
+  cam.zoomTarget = target;
+  cam.zoomStep = explicit ? speed : 0;
+  cam.zoomSnap = false;
+  return { ...view, camera: cam };
+}
+
+/** True while a pan or zoom interpolation is in flight (the field poll). */
+export function rop5FieldCameraBusy(view) {
+  const cam = view?.camera;
+  return !!(cam?.focusTarget || cam?.zoomTarget != null);
+}
+
+function panAxisStep(cur, dest, step) {
+  const d = dest - cur;
+  if (Math.abs(d) <= step) return dest;
+  return cur + Math.sign(d) * step;
+}
+
+function movePassedTwoThirds(cam, target) {
+  const start = cam.moveStart;
+  if (!start) return false;
+  const total = Math.hypot(target.x - start.x, target.y - start.y);
+  if (!(total > 0)) return true;
+  const remain = Math.hypot(target.x - (cam.x ?? 0), target.y - (cam.y ?? 0));
+  return 1 - remain / total >= 2 / 3;
+}
+
+function updateFieldMoveEaseSpeed(cam, target) {
+  const mode = normalizeFieldEaseMode(cam.moveEase);
+  if (mode === 0) return;
+  const tick = Number.isFinite(cam.moveTick) ? cam.moveTick : 0;
+  if (tick % 3 !== 0) return;
+  const speed = Number.isFinite(cam.moveSpeed) ? cam.moveSpeed : 2;
+  if (mode === 1) cam.moveSpeed = Math.min(30, speed + 4);
+  else if (mode === 2) cam.moveSpeed = Math.max(2, speed - 1);
+  else if (movePassedTwoThirds(cam, target)) cam.moveSpeed = Math.max(2, speed - 2);
+  else cam.moveSpeed = Math.min(30, speed + 4);
+}
+
+function stepCameraPan(cam, view, target, opts) {
+  const hasSpeed = Number.isFinite(cam.moveSpeed);
+  if (opts?.skip === true || cam.moveSnap === true || (hasSpeed && cam.moveSpeed <= 0)) {
+    cam.x = target.x;
+    cam.y = target.y;
+    clampRoP5FieldCamera(cam, view.field.width, view.field.height);
+    cam.focusTarget = null;
+    cam.moveSpeed = 0;
+    cam.moveSnap = false;
+    cam.moveEase = 0;
+    cam.moveTick = 0;
+    cam.moveStart = null;
+    return;
+  }
+  const raw = hasSpeed ? cam.moveSpeed : (cam.focusSpeed ?? ROP5_FIELD_CAMERA_PAN_STEP);
+  const step = Number.isFinite(raw) && raw > 0 ? raw : ROP5_FIELD_CAMERA_PAN_STEP;
+  cam.x = panAxisStep(cam.x, target.x, step);
+  cam.y = panAxisStep(cam.y, target.y, step);
+  clampRoP5FieldCamera(cam, view.field.width, view.field.height);
+  const moveTick = (Number.isFinite(cam.moveTick) ? cam.moveTick : 0) + 1;
+  if (cam.x === target.x && cam.y === target.y) {
+    cam.focusTarget = null;
+    cam.moveSpeed = 0;
+    cam.moveEase = 0;
+    cam.moveTick = 0;
+    cam.moveSnap = false;
+    cam.moveStart = null;
+    return;
+  }
+  cam.moveTick = moveTick - 1;
+  updateFieldMoveEaseSpeed(cam, target);
+  cam.moveTick = moveTick;
+}
+
+function stepCameraZoom(cam, opts) {
+  const target = cam.zoomTarget;
+  if (target == null) return;
+  const cur = cameraZoomPct(cam);
+  if (opts?.skip === true || cam.zoomSnap === true) {
+    cam.zoomPct = target;
+    cam.zoom = target / 100;
+    cam.zoomTarget = null;
+    cam.zoomStep = 0;
+    cam.zoomSnap = false;
+    return;
+  }
+  const stepRaw = cam.zoomStep;
+  const step = Number.isFinite(stepRaw) && stepRaw > 0 ? stepRaw : ROP5_FIELD_ZOOM_STEP;
+  const next = cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
+  cam.zoomPct = next;
+  cam.zoom = next / 100;
+  if (next === target) {
+    cam.zoomTarget = null;
+    cam.zoomStep = 0;
+    cam.zoomSnap = false;
+  }
+}
+
+/**
+ * Advance an armed focus pan and zoom interpolation one frame
+ * (`ProcMove` @0x195448): move each axis by the current eased/constant
+ * speed toward the destination, clearing `focusTarget` on arrival; zoom
+ * steps toward `zoomTarget` by `zoomStep`. `opts.skip` snaps both in 1 tick.
+ */
+export function rop5FieldCameraStep(view, opts = {}) {
+  if (!view?.camera || !view?.field) return view;
+  const target = view.camera.focusTarget;
+  if (!target && view.camera.zoomTarget == null) return view;
+  const cam = { ...view.camera };
+  if (target) stepCameraPan(cam, view, target, opts);
+  stepCameraZoom(cam, opts);
+  return { ...view, camera: cam };
+}
+
+/** Advance objects and camera together for one frame. */
+export function rop5FieldStep(view, opts = {}) {
+  if (!view) return view;
+  const next = stepRoP5FieldView(view, opts?.spriteSetLookup);
+  return rop5FieldCameraStep(next, opts);
+}
+
+/** Release an armed focus pan in place (op91 `CameraFocusOff` @0x10d41c). */
+export function rop5FieldCameraReleaseFocus(view) {
+  if (!view?.camera?.focusTarget) return view;
+  return { ...view, camera: { ...view.camera, focusTarget: null } };
+}
+
+function normalizeFieldCameraEvent(eventOrOp, maybeArgs) {
+  if (eventOrOp && typeof eventOrOp === 'object') {
+    const op = Number.isFinite(eventOrOp.op) ? eventOrOp.op : null;
+    const args = Array.isArray(eventOrOp.args) ? eventOrOp.args : [];
+    return { op, args };
+  }
+  const op = Number.isFinite(eventOrOp) ? eventOrOp : null;
+  return { op, args: Array.isArray(maybeArgs) ? maybeArgs : [] };
+}
+
+function fieldObjectCentrePoint(view, raw) {
+  let o = null;
+  const idx = roP5FieldObjectIndex(view, raw);
+  if (idx >= 0) o = view.objects[idx];
+  if (!o && Array.isArray(view.objects) && Number.isFinite(raw)) {
+    o = view.objects.find((item) => item?.uid === (raw | 0)) ?? null;
+  }
+  if (!o || !Number.isFinite(o.x) || !Number.isFinite(o.y)) return null;
+  return {
+    tx: Math.round(o.x + (o.w ?? 0) / 2),
+    ty: Math.round(o.y + (o.h ?? 0) / 2),
+  };
+}
+
+function applyFieldCameraMoveEvent(view, event) {
+  const { op, args } = event;
+  if (op === 84) {
+    const target = fieldObjectCentrePoint(view, args[0]);
+    if (!target) return view;
+    return rop5FieldCameraMove(view, target.tx, target.ty, args[1], 0);
+  }
+  if (op === 85) {
+    return rop5FieldCameraMove(view, args[0], args[1], args[2], 0);
+  }
+  if (op === 86) {
+    const target = fieldObjectCentrePoint(view, args[0]);
+    if (!target) return view;
+    return rop5FieldCameraMove(view, target.tx, target.ty, 2, (args[1] | 0) + 1);
+  }
+  if (op === 87) {
+    return rop5FieldCameraMove(view, args[0], args[1], 2, (args[2] | 0) + 1);
+  }
+  return null;
+}
+
+function applyFieldCameraJumpZoomEvent(view, event) {
+  const { op, args } = event;
+  if (op === 88) {
+    const target = fieldObjectCentrePoint(view, args[0]);
+    if (target) return rop5FieldCameraJump(view, target.tx, target.ty);
+    if (Number.isFinite(args[0]) && Number.isFinite(args[1]) && args.length > 1) {
+      return rop5FieldCameraJump(view, args[0], args[1]);
+    }
+    return view;
+  }
+  if (op !== 89) return null;
+  let next = view;
+  const target = fieldObjectCentrePoint(view, args[0]);
+  if (target) next = rop5FieldCameraFocusTarget(next, target.tx, target.ty);
+  if (Number.isFinite(args[1])) next = rop5FieldCameraSetZoom(next, args[1], args[2]);
+  return next;
+}
+
+/**
+ * Apply one decoded field camera event (op84..89 SetMove/Jump/Zoom):
+ * speeds are px/frame (mode 0) and zoom speeds are %-per-frame;
+ * `speed <= 0` snaps on the first step.
+ */
+export function applyRoP5FieldCameraEvent(view, eventOrOp, maybeArgs) {
+  if (!view?.camera || !view?.field) return view;
+  const event = normalizeFieldCameraEvent(eventOrOp, maybeArgs);
+  if (!Number.isFinite(event.op)) return view;
+  const moved = applyFieldCameraMoveEvent(view, event);
+  if (moved) return moved;
+  const other = applyFieldCameraJumpZoomEvent(view, event);
+  return other ?? view;
 }
 
 /**
@@ -1814,6 +3157,15 @@ export function roP5FieldShakeOffsets(view, phase = 0) {
   return { x: Math.max(-s.amp, Math.min(s.amp, x)), y: Math.max(-s.amp, Math.min(s.amp, y)) };
 }
 
+function offsetOpByShake(op, dx, dy) {
+  if (dx === 0 && dy === 0) return op;
+  const next = { ...op };
+  if (Number.isFinite(next.x)) next.x += dx;
+  if (Number.isFinite(next.y)) next.y += dy;
+  if (next.box) next.box = { ...next.box, x: next.box.x + dx, y: next.box.y + dy };
+  return next;
+}
+
 function applyFieldViewRuntime(ops, view, opts) {
   const byIndex = new Map(view.objects.map((o) => [o.index, o]));
   const gate = typeof opts?.objShow === 'function' ? opts.objShow : null;
@@ -1821,24 +3173,219 @@ function applyFieldViewRuntime(ops, view, opts) {
   for (let i = 0; i < ops.length; i += 1) {
     const op = ops[i];
     const o = byIndex.get(op.elemIndex);
-    if (o) {
-      if (o.visible === false) continue;
-      if (gate && Number.isInteger(o.uid) && gate(o.uid) !== 1) continue;
-      if (o.fade < 100) {
-        const alpha = Math.max(0, Math.min(100, o.fade));
-        if (op.kind === 'image') {
-          out.push({ ...op, fx: { flags: 0, scaleX: 100, scaleY: 100, rot: 0, alpha, plain: -1, transforms: [] } });
-          continue;
-        }
-        if (op.kind === 'sprite') {
-          out.push({ ...op, alpha });
-          continue;
-        }
-      }
+    if (!o) { out.push(op); continue; }
+    if (o.visible === false) continue;
+    if (gate && Number.isInteger(o.uid) && gate(o.uid) !== 1) continue;
+    const { dx, dy } = fieldObjectShakeOffset(o);
+    const fade = clampFieldFade(o.fade ?? 100);
+    if (op.kind === 'sprite') {
+      const next = {
+        ...op,
+        dataIdx: o.motion ?? op.dataIdx ?? 0,
+        cutIdx: o.cutIdx ?? op.cutIdx ?? 0,
+      };
+      if (o.tick != null) next.tick = o.tick;
+      if (fade < 100) next.alpha = fade;
+      out.push(offsetOpByShake(next, dx, dy));
+      continue;
     }
-    out.push(op);
+    if (op.kind === 'image') {
+      const next = { ...op };
+      if (o.motion != null && (o.kind === 'image' || o.type === 8 || o.type === 3)) next.imgNo = o.motion;
+      if (fade < 100) {
+        const fx = {
+          flags: 0, scaleX: 100, scaleY: 100, rot: 0, alpha: fade, plain: -1, transforms: [],
+          ...(op.fx ?? {}),
+        };
+        fx.alpha = fade;
+        next.fx = fx;
+      }
+      out.push(offsetOpByShake(next, dx, dy));
+      continue;
+    }
+    out.push(offsetOpByShake(op, dx, dy));
   }
   return out;
+}
+
+function zoomFieldBox(box, scale, cx, cy) {
+  if (!box) return box;
+  return {
+    x: Math.round(cx + (box.x - cx) * scale),
+    y: Math.round(cy + (box.y - cy) * scale),
+    w: Math.round(box.w * scale),
+    h: Math.round(box.h * scale),
+  };
+}
+
+function zoomFieldOp(op, scale, cx, cy, zoomPct) {
+  const next = { ...op, zoomPct };
+  if (Number.isFinite(next.x)) next.x = Math.round(cx + (next.x - cx) * scale);
+  if (Number.isFinite(next.y)) next.y = Math.round(cy + (next.y - cy) * scale);
+  if (Number.isFinite(next.cx)) next.cx = Math.round(cx + (next.cx - cx) * scale);
+  if (Number.isFinite(next.cy)) next.cy = Math.round(cy + (next.cy - cy) * scale);
+  if (Number.isFinite(next.screenX)) next.screenX = Math.round(cx + (next.screenX - cx) * scale);
+  if (Number.isFinite(next.screenY)) next.screenY = Math.round(cy + (next.screenY - cy) * scale);
+  if (next.box) next.box = zoomFieldBox(next.box, scale, cx, cy);
+  if (Number.isFinite(next.w)) next.w = Math.round(next.w * scale);
+  if (Number.isFinite(next.h)) next.h = Math.round(next.h * scale);
+  if (Number.isFinite(next.r)) next.r = Math.round(next.r * scale);
+  if (Number.isFinite(next.radius)) next.radius = Math.round(next.radius * scale);
+  if (Number.isFinite(next.rInner)) next.rInner = Math.round(next.rInner * scale);
+  return next;
+}
+
+function applyFieldPlanZoom(plan, view) {
+  const zoomPct = clampZoomPct(cameraZoomPct(view.camera));
+  if (zoomPct === 100) return plan;
+  const scale = zoomPct / 100;
+  const cx = plan.viewW / 2;
+  const cy = plan.viewH / 2;
+  plan.ops = plan.ops.map((op) => (
+    op.kind === 'clue' || op.kind === 'cursor' ? op : zoomFieldOp(op, scale, cx, cy, zoomPct)
+  ));
+  plan.zoomPct = zoomPct;
+  plan.zoomApplied = true;
+  return plan;
+}
+
+function observeFirstFinite(values) {
+  for (const value of values) {
+    if (Number.isFinite(value)) return value;
+  }
+  return 0;
+}
+
+function observeHotspotState(view, opts) {
+  const baseSprite = opts.observeSprite ?? view.observeSprite ?? null;
+  const rawTick = observeFirstFinite([opts.phase, opts.tick, view.phase, view.tick, 0]);
+  const tick = Math.max(0, Math.trunc(rawTick));
+  const explicitCut = opts.observeCutIdx ?? opts.cutIdx ?? view.observeCutIdx;
+  const cutCountRaw = opts.observeCutCount ?? opts.cutCount ?? baseSprite?.cutCount ?? view.observeCutCount;
+  const cutCount = Number.isFinite(cutCountRaw) && cutCountRaw > 0 ? Math.trunc(cutCountRaw) : 127;
+  const baseCut = Number.isFinite(explicitCut)
+    ? Math.trunc(explicitCut)
+    : (Number.isFinite(baseSprite?.cutIdx) ? Math.trunc(baseSprite.cutIdx) : 0);
+  const rawCut = explicitCut != null ? baseCut : baseCut + tick;
+  const cutIdx = Math.max(0, Math.min(cutCount - 1, rawCut));
+  const observeDone = cutIdx >= Math.max(0, cutCount - 2);
+  const sprite = {
+    ...(baseSprite ?? {}),
+    setNo: baseSprite?.setNo ?? opts.observeSetNo ?? 919,
+    dataIdx: baseSprite?.dataIdx ?? opts.observeDataIdx ?? 8,
+    cutIdx,
+    tick,
+  };
+  return { tick, cutIdx, observeDone, sprite };
+}
+
+function observeHotspotPlan(view, plan, opts) {
+  if (!opts.observeActive) return { ops: [], cutIdx: 0, observeDone: false };
+  const plannedByIndex = new Map((plan.elements ?? []).map((e) => [e.index, e]));
+  const state = observeHotspotState(view, opts);
+  const ops = [];
+  for (const o of view.objects) {
+    const p = plannedByIndex.get(o.index);
+    if (!p) continue;
+    if (o.action === 0 || o.observable === false || o.visible === false) continue;
+    const w = o.w ?? p.w ?? 0;
+    const h = o.h ?? p.h ?? 0;
+    const cx = p.screenX + w / 2;
+    const cy = p.screenY + h / 2;
+    const isTrigger = o.kind === 'trigger' || o.type === 5;
+    const x = isTrigger ? cx : p.screenX;
+    const y = isTrigger ? cy : p.screenY;
+    ops.push({
+      kind: 'observe-hotspot',
+      elemIndex: o.index,
+      index: o.index,
+      uid: o.uid,
+      action: o.action,
+      x,
+      y,
+      screenX: p.screenX,
+      screenY: p.screenY,
+      w,
+      h,
+      box: { x: p.screenX, y: p.screenY, w, h },
+      cx,
+      cy,
+      tick: state.tick,
+      phase: state.tick,
+      cutIdx: state.cutIdx,
+      observeDone: state.observeDone,
+      sprite: state.sprite,
+      setNo: state.sprite.setNo,
+    });
+  }
+  return { ops, cutIdx: state.cutIdx, observeDone: state.observeDone };
+}
+
+function doorAnimSpriteSpec(o) {
+  const anim = o.doorAnim && typeof o.doorAnim === 'object' ? o.doorAnim : null;
+  if (!anim && o.doorOpen !== true) return null;
+  const phase = anim ? doorAnimPhase(anim) : 'appear';
+  const dataIdx = Number.isInteger(anim?.dataIdx)
+    ? anim.dataIdx
+    : (ROP5_DOOR_ANIM[phase]?.dataIdx ?? 8);
+  const cutIdx = Number.isFinite(anim?.cutIdx) ? Math.max(0, Math.trunc(anim.cutIdx)) : 0;
+  const tick = Number.isFinite(anim?.tick) ? Math.max(0, Math.trunc(anim.tick)) : 0;
+  return { dataIdx, cutIdx, tick };
+}
+
+function doorOpPosition(o, p) {
+  const w = o.w ?? p.w ?? 0;
+  const h = o.h ?? p.h ?? 0;
+  if (o.kind === 'trigger' || o.type === 5) {
+    return { x: p.screenX + w / 2, y: p.screenY + h / 2, w, h };
+  }
+  return { x: p.screenX, y: p.screenY, w, h };
+}
+
+function doorSpriteOpFor(o, p) {
+  const spec = doorAnimSpriteSpec(o);
+  if (!spec) return null;
+  const pos = doorOpPosition(o, p);
+  const sprite = { setNo: ROP5_DOOR_SPRITE_SET, dataIdx: spec.dataIdx, cutIdx: spec.cutIdx, tick: spec.tick };
+  return {
+    stage: 'slmDoor',
+    role: 'slmDoor',
+    kind: 'sprite',
+    elemIndex: o.index,
+    uid: o.uid,
+    door: true,
+    setNo: ROP5_DOOR_SPRITE_SET,
+    ...spec,
+    ...pos,
+    sprite,
+  };
+}
+
+function doorSpriteOps(view, plan, opts) {
+  const rawMode = opts.inGameMode ?? view.inGameMode ?? 0;
+  const mode = Number.isFinite(rawMode) ? (rawMode | 0) : 0;
+  if (mode !== 0) return [];
+  const plannedByIndex = new Map((plan.elements ?? []).map((e) => [e.index, e]));
+  const ops = [];
+  for (const o of view.objects ?? []) {
+    if (!o || o.door !== true || o.visible === false) continue;
+    const p = plannedByIndex.get(o.index);
+    if (!p) continue;
+    const op = doorSpriteOpFor(o, p);
+    if (op) ops.push(op);
+  }
+  return ops;
+}
+
+function tutorialFieldOp(view, plan, tut, opts) {
+  return planRoP5TutorialIcon(tut, {
+    objects: view.objects,
+    plannedElements: plan.elements ?? [],
+    camX: plan.camX ?? 0,
+    camY: plan.camY ?? 0,
+    tick: opts.phase ?? 0,
+    phase: opts.phase ?? 0,
+  });
 }
 
 /**
@@ -1870,10 +3417,35 @@ export function roP5FieldViewPlan(view, opts = {}) {
     debugClues: opts.debugClues,
   });
   plan.ops = applyFieldViewRuntime(plan.ops, view, opts);
+  const tut = opts.tutorial ?? opts.tutorialIcon ?? view.tutorial ?? view.tutorialIcon ?? null;
+  if (tut) {
+    const tutOp = tutorialFieldOp(view, plan, tut, opts);
+    if (tutOp) plan.ops.push(tutOp);
+  }
+  const observe = observeHotspotPlan(view, plan, opts);
+  plan.observeCutIdx = observe.cutIdx;
+  plan.observeDone = observe.observeDone;
+  plan.ops.push(...observe.ops);
+  plan.ops.push(...doorSpriteOps(view, plan, opts));
+  const spotState = opts.cameraSpotlight ?? view.cameraSpotlight
+    ?? opts.spotlight ?? view.spotlight ?? null;
+  if (spotState) {
+    const spotOp = planRoP5CameraSpotlight(spotState, plan.viewW, plan.viewH, {
+      x: plan.camX ?? 0, y: plan.camY ?? 0,
+    });
+    if (spotOp) plan.ops.push(spotOp);
+  }
+  applyFieldPlanZoom(plan, view);
+  const cursor = opts.cursor ?? view.cursor;
+  if (cursor && Number.isInteger(cursor.mode) && !cursor.sprite) {
+    plan.ops = plan.ops.filter((op) => op.kind !== 'cursor');
+    plan.ops.push(...planRoP5Cursor(cursor, opts));
+  }
   return plan;
 }
 
 function sceneElementFromFieldOp(op) {
+  const zoomFx = op.zoomPct != null ? { zoomPct: op.zoomPct } : {};
   if (op.kind === 'sprite') {
     const fadeFx = op.alpha != null && op.alpha < 100 ? { alpha: op.alpha } : {};
     return {
@@ -1882,16 +3454,47 @@ function sceneElementFromFieldOp(op) {
       screenX: op.x,
       screenY: op.y,
       ...fadeFx,
-      sprite: { setNo: op.setNo, dataIdx: op.dataIdx, cutIdx: op.cutIdx, tick: 0, ...fadeFx },
+      ...zoomFx,
+      sprite: {
+        setNo: op.setNo, dataIdx: op.dataIdx ?? op.motion ?? 0,
+        cutIdx: op.cutIdx ?? 0, tick: op.tick ?? 0, ...fadeFx,
+      },
     };
   }
   if (op.kind === 'image') {
-    return { kind: 'image', setNo: op.setNo, imgNo: op.imgNo, box: op.box, fx: op.fx };
+    return { kind: 'image', setNo: op.setNo, imgNo: op.imgNo, box: op.box, fx: op.fx, ...zoomFx };
   }
   if (op.kind === 'rect') {
-    return { kind: 'rect', box: op.box, color: op.color };
+    return { kind: 'rect', box: op.box, color: op.color, ...zoomFx };
   }
   return null;
+}
+
+function doorSceneFxFromFieldOp(op) {
+  const sprite = op.sprite ?? {
+    setNo: op.setNo ?? ROP5_DOOR_SPRITE_SET,
+    dataIdx: op.dataIdx ?? 8,
+    cutIdx: op.cutIdx ?? 0,
+    tick: op.tick ?? 0,
+  };
+  return {
+    stage: 'slmDoor',
+    kind: 'sprite',
+    x: op.x,
+    y: op.y,
+    sprite,
+    ...(op.zoomPct != null ? { zoomPct: op.zoomPct } : {}),
+  };
+}
+
+function observeFxFromFieldOp(op) {
+  return {
+    stage: 'fixedEff', kind: op.kind, x: op.x, y: op.y, cx: op.cx, cy: op.cy,
+    w: op.w, h: op.h, box: op.box, tick: op.tick ?? 0, phase: op.phase ?? op.tick ?? 0,
+    cutIdx: op.cutIdx ?? 0, observeDone: Boolean(op.observeDone),
+    uid: op.uid, elemIndex: op.elemIndex, sprite: op.sprite ?? null,
+    ...(op.zoomPct != null ? { zoomPct: op.zoomPct } : {}),
+  };
 }
 
 function sceneFxFromFieldOp(op) {
@@ -1915,6 +3518,21 @@ function sceneFxFromFieldOp(op) {
   } else if (op.kind === 'cursor' && op.sprite && op.sprite.setNo != null) {
     return { stage: 'cursorMot', kind: 'sprite', x: op.x, y: op.y, sprite: op.sprite };
   }
+  if (op.kind === 'observe-hotspot') return observeFxFromFieldOp(op);
+  if (op.kind === 'tutorial-icon') {
+    return {
+      stage: 'tutorial', kind: op.kind, x: op.x, y: op.y, cx: op.cx, cy: op.cy,
+      tick: op.tick ?? 0, uid: op.uid ?? null, sprite: op.sprite ?? null,
+      ...(op.zoomPct != null ? { zoomPct: op.zoomPct } : {}),
+    };
+  }
+  if (op.kind === 'camera-spotlight' || op.kind === 'spotlight') {
+    return {
+      stage: 'flashlight', kind: 'camera-spotlight', cx: op.cx, cy: op.cy,
+      r: op.r, radius: op.radius, rInner: op.rInner, viewW: op.viewW, viewH: op.viewH,
+      ...(op.alpha != null ? { alpha: op.alpha } : {}),
+    };
+  }
   return null;
 }
 
@@ -1927,6 +3545,16 @@ export function roP5FieldSceneView(view, opts = {}) {
   const elements = [];
   const fx = [];
   for (const op of plan.ops) {
+    if (op.stage === 'slmDoor' || op.role === 'slmDoor') {
+      fx.push(doorSceneFxFromFieldOp(op));
+      continue;
+    }
+    if (op.stage === 'cursorMot') {
+      fx.push(op.kind === 'item-cursor'
+        ? { ...op }
+        : { stage: 'cursorMot', kind: 'sprite', x: op.x, y: op.y, sprite: op.sprite });
+      continue;
+    }
     const el = sceneElementFromFieldOp(op);
     if (el) {
       elements.push(el);
@@ -1938,7 +3566,17 @@ export function roP5FieldSceneView(view, opts = {}) {
   for (const bgOp of planRoP5BgEffectOps(view.bgeffect, plan.viewW, plan.viewH, opts.tables)) {
     fx.push(bgOp);
   }
-  return { slm: true, field: { elements }, fx };
+  const bridge = {
+    slm: true,
+    field: { elements },
+    fx,
+    ...(plan.observeDone !== undefined ? { observeDone: plan.observeDone, observeCutIdx: plan.observeCutIdx } : {}),
+  };
+  if (plan.zoomPct != null) {
+    bridge.zoomPct = plan.zoomPct;
+    bridge.zoomApplied = true;
+  }
+  return bridge;
 }
 
 // ---------------------------------------------------------------------------
@@ -1992,6 +3630,7 @@ export function rop5ApplyAutoObjSetting(view, autoState, fieldId = view?.field?.
         fade: saved.fade ?? o.fade,
         fadeTo: saved.fade ?? o.fadeTo,
         motion: saved.motion ?? o.motion,
+        loop: saved.loop !== undefined ? saved.loop : o.loop,
       };
     });
     return { ...view, objects };
@@ -2024,18 +3663,105 @@ export function rop5ItemCursorPose(tick) {
   return alpha > 0 ? { scale: 100, alpha } : null;
 }
 
+export const ROP5_CURSOR_SPRITE_SET = 69;
+
+function cursorItemActive(cursor) {
+  return Number.isInteger(cursor?.itemSetNo) && cursor.itemSetNo >= 0
+    && Number.isInteger(cursor?.itemImgNo) && cursor.itemImgNo >= 0;
+}
+
+function normalizeCursorCutData(cutData, dataIdx) {
+  if (!cutData) return null;
+  let data = cutData;
+  if (typeof cutData === 'function') {
+    data = cutData.length === 1
+      ? cutData(dataIdx)
+      : cutData(ROP5_CURSOR_SPRITE_SET, dataIdx);
+  } else if (cutData.spriteDatas) data = cutData.spriteDatas[dataIdx] ?? cutData.spriteDatas[0] ?? null;
+  else if (Array.isArray(cutData)) data = cutData[dataIdx] ?? cutData[0] ?? null;
+  if (!data || !Array.isArray(data.cuts) || data.cuts.length === 0) return null;
+  return data.cutCount ? data : { ...data, cutCount: data.cuts.length };
+}
+
+/**
+ * Advance the cursor motion animation one tick with the native
+ * `NextCut` rule (`describeRoP5NextCut`, 69:0/1/2). `inGame` may be a cursor
+ * state or a bare animation record.
+ */
+export function stepRoP5CursorAnim(inGame, cutData) {
+  if (typeof inGame === 'number' && Number.isInteger(inGame)) {
+    return stepRoP5CursorAnim({ spriteDataIdx: inGame }, cutData);
+  }
+  if (!inGame || typeof inGame !== 'object') {
+    const anim = freshRoP5Anim(0);
+    return { anim, cutIdx: 0, tick: 0, spriteDataIdx: 0, ended: false, wrapped: false };
+  }
+  const dataIdxRaw = firstIntegerOf([
+    inGame.spriteDataIdx, inGame.cursorDataIdx, inGame.dataIdx, inGame.mot, inGame.mode,
+  ]);
+  const dataIdx = dataIdxRaw ?? 0;
+  const baseAnim = inGame.anim && typeof inGame.anim === 'object'
+    ? inGame.anim
+    : freshRoP5Anim(dataIdx);
+  const anim = { ...freshRoP5Anim(dataIdx), ...baseAnim, dataIdx };
+  const data = normalizeCursorCutData(cutData, dataIdx);
+  if (!data) {
+    return {
+      ...inGame,
+      spriteDataIdx: dataIdx,
+      cutIdx: anim.cutIdx,
+      tick: anim.tick,
+      anim,
+      advanced: false,
+      wrapped: false,
+      ended: false,
+    };
+  }
+  const res = describeRoP5NextCut(data, anim);
+  const nextAnim = res.state;
+  return {
+    ...inGame,
+    spriteDataIdx: dataIdx,
+    cutIdx: nextAnim.cutIdx,
+    tick: nextAnim.tick,
+    anim: nextAnim,
+    advanced: res.advanced,
+    wrapped: res.wrapped,
+    ended: res.ended,
+  };
+}
+
 export function createRoP5CursorState() {
   return {
     mode: -1,
     x: 0,
     y: 0,
     tick: 0,
+    cutIdx: 0,
+    anim: freshRoP5Anim(0),
     itemTick: 0,
     itemOnce: false,
     itemSetNo: null,
     itemImgNo: -1,
-    spriteSetNo: null,
+    spriteSetNo: ROP5_CURSOR_SPRITE_SET,
     spriteDataIdx: 0,
+  };
+}
+
+function nonNegativeIntOrNull(value) {
+  return Number.isInteger(value) && value >= 0 ? value : null;
+}
+
+function resolveCursorSpriteSpec(prev, mode, opts) {
+  const explicitSetNo = nonNegativeIntOrNull(opts.spriteSetNo);
+  const prevSetNo = nonNegativeIntOrNull(prev.spriteSetNo);
+  const spriteSetNo = explicitSetNo ?? prevSetNo ?? ROP5_CURSOR_SPRITE_SET;
+  const motData = Number.isInteger(mode) && mode >= 0 && mode <= 2 ? mode : prev.spriteDataIdx;
+  const spriteDataIdx = opts.spriteDataIdx !== undefined ? opts.spriteDataIdx : motData;
+  return {
+    spriteSetNo,
+    spriteDataIdx,
+    dataChanged: spriteDataIdx !== prev.spriteDataIdx,
   };
 }
 
@@ -2044,27 +3770,39 @@ export function setRoP5Cursor(cursor, mode, x, y, opts = {}) {
   const nextX = Number.isFinite(x) && x >= 0 ? x : prev.x;
   const nextY = Number.isFinite(y) && y >= 0 ? y : prev.y;
   const active = mode !== -1;
+  const modeChanged = mode !== prev.mode;
+  const spec = resolveCursorSpriteSpec(prev, mode, opts);
+  const resetAnim = modeChanged || spec.dataChanged;
   return {
     ...prev,
     mode,
     x: nextX,
     y: nextY,
-    tick: mode !== prev.mode ? 0 : prev.tick,
+    tick: resetAnim ? 0 : prev.tick,
+    cutIdx: resetAnim ? 0 : (prev.cutIdx ?? 0),
+    anim: resetAnim ? freshRoP5Anim(spec.spriteDataIdx) : (prev.anim ?? freshRoP5Anim(spec.spriteDataIdx)),
     itemTick: active ? 0 : prev.itemTick,
     itemOnce: active,
     itemSetNo: opts.itemSetNo !== undefined ? opts.itemSetNo : prev.itemSetNo,
     itemImgNo: opts.itemImgNo !== undefined ? opts.itemImgNo : prev.itemImgNo,
-    spriteSetNo: opts.spriteSetNo !== undefined ? opts.spriteSetNo : prev.spriteSetNo,
-    spriteDataIdx: opts.spriteDataIdx !== undefined ? opts.spriteDataIdx : prev.spriteDataIdx,
+    spriteSetNo: spec.spriteSetNo,
+    spriteDataIdx: spec.spriteDataIdx,
   };
 }
 
-export function stepRoP5Cursor(cursor, spriteEnd = false) {
-  if (!cursor || cursor.mode === -1) return cursor;
-  const itemActive = cursor.mode === 1 && cursor.itemImgNo >= 0;
-  const next = { ...cursor, tick: cursor.tick + 1 };
+export function stepRoP5Cursor(cursor, spriteEnd = false, cutData = null) {
+  if (!cursor) return cursor;
+  const itemActive = cursorItemActive(cursor);
+  if (cursor.mode === -1 && !itemActive) return cursor;
+  let next = { ...cursor, tick: (cursor.tick ?? 0) + 1 };
+  if (cutData) {
+    const stepped = stepRoP5CursorAnim(next, cutData);
+    next = { ...next, ...stepped };
+  } else if (Number.isInteger(cursor.cutCount) && cursor.cutCount > 0) {
+    next.cutIdx = ((cursor.cutIdx ?? 0) + 1) % cursor.cutCount;
+  }
   if (itemActive) {
-    next.itemTick += 1;
+    next.itemTick = (cursor.itemTick ?? 0) + 1;
     next.itemOnce = false;
     if (next.itemTick >= ROP5_CURSOR_ITEM_TICKS || spriteEnd) next.mode = -1;
   } else if (spriteEnd) {
@@ -2074,18 +3812,25 @@ export function stepRoP5Cursor(cursor, spriteEnd = false) {
 }
 
 export function planRoP5Cursor(cursor, opts = {}) {
-  if (!cursor || cursor.mode === -1) return [];
+  if (!cursor) return [];
+  const itemActiveEarly = cursorItemActive(cursor);
+  if (cursor.mode === -1 && !itemActiveEarly) return [];
   const ops = [];
-  const itemActive = cursor.mode === 1 && cursor.itemImgNo >= 0;
+  const itemActive = cursorItemActive(cursor);
   if (!itemActive || cursor.itemOnce) {
-    const setNo = opts.spriteSetNo ?? cursor.spriteSetNo;
+    const setNo = opts.spriteSetNo ?? cursor.spriteSetNo ?? ROP5_CURSOR_SPRITE_SET;
     if (Number.isInteger(setNo) && setNo >= 0) {
       ops.push({
         stage: 'cursorMot',
         kind: 'sprite',
         x: cursor.x,
         y: cursor.y,
-        sprite: { setNo, dataIdx: cursor.spriteDataIdx ?? 0, cutIdx: opts.cutIdx ?? 0, tick: cursor.tick },
+        sprite: {
+          setNo,
+          dataIdx: cursor.spriteDataIdx ?? 0,
+          cutIdx: opts.cutIdx ?? cursor.cutIdx ?? 0,
+          tick: cursor.tick,
+        },
       });
     }
   }
@@ -2110,14 +3855,8 @@ export function planRoP5Cursor(cursor, opts = {}) {
 
 export function paintRoP5Cursor(ctx, op, assets) {
   if (!ctx || !op) return 0;
-  if (op.kind === 'sprite' && op.sprite?.setNo != null) {
-    return paintSpriteRecord(ctx, assets, {
-      setNo: op.sprite.setNo,
-      dataIdx: op.sprite.dataIdx ?? 0,
-      cutIdx: op.sprite.cutIdx ?? 0,
-      x: op.x ?? 0,
-      y: op.y ?? 0,
-    });
+  if (op.kind === 'sprite' || op.kind === 'cursor') {
+    return tryPaintHighlightSprite(ctx, { ...op, kind: op.kind === 'cursor' ? 'cursor' : 'sprite' }, assets, op.x ?? 0, op.y ?? 0);
   }
   if (op.kind === 'item-cursor') {
     const img = assets?.imageAt?.(op.setNo, op.imgNo);
@@ -2144,6 +3883,10 @@ export function paintRoP5Cursor(ctx, op, assets) {
 // GameBackGroundEffect (op170/174/175/183/184/185, PG-35)
 // ---------------------------------------------------------------------------
 
+/** Native `PlayBGEffect_QuickScrollLine` duration: one 8-cut stripe pass. */
+export const ROP5_QUICK_SCROLL_FRAMES = 8;
+export const ROP5_IDENTIFY_SCOOP_MAX_CUTS = 22;
+
 /** Shipped `SET_40 @0x774..0x7de` & `@0x68` / `@0x7dc` sprite indices for SLM BGEffects. */
 export const ROP5_BGEFFECT_SPRITES = Object.freeze({
   quickScroll: Object.freeze([
@@ -2159,6 +3902,7 @@ export const ROP5_BGEFFECT_SPRITES = Object.freeze({
 export function createRoP5BgEffectState() {
   return {
     covered: false,
+    coverHoldBlack: false,
     coverTransition: null,
     blend: null,
     quickScroll: null,
@@ -2168,10 +3912,22 @@ export function createRoP5BgEffectState() {
 
 function applyBgCover(next, mode, typeArg, frames) {
   const dur = Math.max(0, (frames ?? 0) | 0);
+  const type = (typeArg ?? 0) | 0;
   if (mode === 'in') {
-    return { ...next, covered: dur === 0, coverTransition: dur > 0 ? { dir: 'in', type: (typeArg ?? 0) | 0, tick: 0, total: dur } : null };
+    if (dur === 0) {
+      return {
+        ...next, covered: true, coverHoldBlack: true, coverType: type, coverTransition: null,
+      };
+    }
+    return {
+      ...next, covered: false, coverHoldBlack: false, coverType: type,
+      coverTransition: { dir: 'in', type, tick: 0, total: dur },
+    };
   }
-  return { ...next, covered: false, coverTransition: dur > 0 ? { dir: 'out', type: (typeArg ?? 0) | 0, tick: 0, total: dur } : null };
+  return {
+    ...next, covered: false, coverHoldBlack: false, coverType: type,
+    coverTransition: dur > 0 ? { dir: 'out', type, tick: 0, total: dur } : null,
+  };
 }
 
 function applyBgBlend(next, args) {
@@ -2199,29 +3955,75 @@ function applyBgBlend(next, args) {
   };
 }
 
+function bgOffState(cur) {
+  return { ...cur, covered: false, coverHoldBlack: false, coverTransition: null };
+}
+
+function applyBgQuickScroll(cur, args) {
+  const idx = Math.max(0, Math.min(7, (args[0] ?? 0) | 0));
+  // [P5-G15] The native effect (`PlayEffect_QuickScroll` @0x116450) is an
+  // 8-frame scroll stripe: duration is HARDCODED 8 (@0x11647a), NOT
+  // args[1] (xSpeed — 200 in EP.1 block 2002, which froze one static cut
+  // for ~6.6s at 30fps). args[1]/args[2] are the x/y scroll speeds.
+  return {
+    ...cur,
+    quickScroll: {
+      type: idx, tick: 0, total: ROP5_QUICK_SCROLL_FRAMES,
+      xSpeed: (args[1] ?? 0) | 0, ySpeed: (args[2] ?? 0) | 0,
+    },
+  };
+}
+
+function applyBgIdentifyScoop(cur, evt, args) {
+  const argMode = Number.isFinite(args[0]) ? (args[0] | 0) : null;
+  const explicit = evt.enabled !== undefined ? evt.enabled : evt.on;
+  const on = explicit !== undefined ? Boolean(explicit) : (argMode !== 0);
+  const off = evt.op === 183 ? !on : on === false;
+  if (off) return { ...cur, identifyScoop: null };
+  const explicitMode = Number.isFinite(evt.mode) ? (evt.mode | 0) : null;
+  const argMode2 = Number.isFinite(args[1]) ? (args[1] | 0) : null;
+  let mode = explicitMode ?? (argMode === 2 ? 2 : argMode2);
+  if (mode == null && evt.oneShot === true) mode = 2;
+  if (mode === 0) return { ...cur, identifyScoop: null };
+  if (mode !== 2) mode = 1;
+  return { ...cur, identifyScoop: { tick: 0, mode, cutIdx: 0 } };
+}
+
+function applyBgDisableBlending(cur, args) {
+  if (!cur.blend) return cur;
+  const total = Math.max(0, (args[0] ?? 0) | 0);
+  if (total === 0) return { ...cur, blend: null };
+  return { ...cur, blend: { ...cur.blend, targetAlpha: 0, step: -cur.blend.alpha / total, tick: 0, total } };
+}
+
+const ROP5_BG_EVENT_HANDLERS = Object.freeze({
+  PlayBGEffect_QuickScrollLine: (cur, _evt, args) => applyBgQuickScroll(cur, args),
+  PlayBGEffect_CoverIn: (cur, _evt, args) => applyBgCover(cur, 'in', args[0], args[1]),
+  PlayBGEffect_CoverOut: (cur, _evt, args) => applyBgCover(cur, 'out', args[0], args[1]),
+  PlayBGEffect_Off: (cur) => bgOffState(cur),
+  PlayBGEffect_IdentifyScoop: (cur, evt, args) => applyBgIdentifyScoop(cur, evt, args),
+  PlayBGEffect_EnableBlending: (cur, _evt, args) => applyBgBlend(cur, args),
+  PlayBGEffect_DisableBlending: (cur, _evt, args) => applyBgDisableBlending(cur, args),
+});
+
+const ROP5_BG_EVENT_NAMES = Object.freeze({
+  170: 'PlayBGEffect_QuickScrollLine',
+  174: 'PlayBGEffect_CoverIn',
+  175: 'PlayBGEffect_CoverOut',
+  183: 'PlayBGEffect_IdentifyScoop',
+  184: 'PlayBGEffect_EnableBlending',
+  185: 'PlayBGEffect_DisableBlending',
+});
+
 export function applyRoP5BgEffectEvent(state, evt) {
   const cur = state ?? createRoP5BgEffectState();
   if (!evt) return cur;
-  const name = String(evt.name ?? '');
+  const name = String(evt.name ?? '') || ROP5_BG_EVENT_NAMES[evt.op] || '';
   const args = Array.isArray(evt.args) ? evt.args : [];
-  if (name === 'PlayBGEffect_QuickScrollLine') {
-    const idx = Math.max(0, Math.min(7, (args[0] ?? 0) | 0));
-    const total = Math.max(1, (args[1] ?? 30) | 0);
-    return { ...cur, quickScroll: { type: idx, tick: 0, total, speed: (args[2] ?? 0) | 0 } };
-  }
-  if (name === 'PlayBGEffect_CoverIn') return applyBgCover(cur, 'in', args[0], args[1]);
-  if (name === 'PlayBGEffect_CoverOut') return applyBgCover(cur, 'out', args[0], args[1]);
-  if (name === 'PlayBGEffect_IdentifyScoop') {
-    const on = evt.enabled !== undefined ? Boolean(evt.enabled) : ((args[0] ?? 0) | 0) !== 0;
-    return { ...cur, identifyScoop: on ? { tick: 0 } : null };
-  }
-  if (name === 'PlayBGEffect_EnableBlending') return applyBgBlend(cur, args);
-  if (name === 'PlayBGEffect_DisableBlending') {
-    if (!cur.blend) return cur;
-    const total = Math.max(0, (args[0] ?? 0) | 0);
-    if (total === 0) return { ...cur, blend: null };
-    return { ...cur, blend: { ...cur.blend, targetAlpha: 0, step: -cur.blend.alpha / total, tick: 0, total } };
-  }
+  if (evt.op === 183 && name !== 'PlayBGEffect_IdentifyScoop') return bgOffState(cur);
+  const handler = ROP5_BG_EVENT_HANDLERS[name];
+  if (handler) return handler(cur, evt, args);
+  if (/Off$/i.test(name) && name !== 'PlayBGEffect_CoverOut') return bgOffState(cur);
   return cur;
 }
 
@@ -2232,7 +4034,8 @@ export function stepRoP5BgEffect(state) {
     const ct = next.coverTransition;
     const tick = ct.tick + 1;
     if (tick >= ct.total) {
-      next = { ...next, covered: ct.dir === 'in', coverTransition: null };
+      const hold = ct.dir === 'in' ? true : false;
+      next = { ...next, covered: hold, coverHoldBlack: hold, coverTransition: null };
     } else {
       next = { ...next, coverTransition: { ...ct, tick } };
     }
@@ -2250,26 +4053,155 @@ export function stepRoP5BgEffect(state) {
     next = { ...next, quickScroll: tick >= qs.total ? null : { ...qs, tick } };
   }
   if (next.identifyScoop) {
-    next = { ...next, identifyScoop: { tick: next.identifyScoop.tick + 1 } };
+    const sc = next.identifyScoop;
+    const mode = Number.isFinite(sc.mode) ? (sc.mode | 0) : (sc.oneShot === true ? 2 : 1);
+    const tick = (Number.isFinite(sc.tick) ? sc.tick : 0) + 1;
+    if (mode === 0 || (mode === 2 && tick >= ROP5_IDENTIFY_SCOOP_MAX_CUTS)) {
+      next = { ...next, identifyScoop: null };
+    } else {
+      const cutIdx = mode === 2
+        ? Math.min(tick, ROP5_IDENTIFY_SCOOP_MAX_CUTS - 1)
+        : tick % ROP5_IDENTIFY_SCOOP_MAX_CUTS;
+      next = { ...next, identifyScoop: { ...sc, tick, mode, cutIdx } };
+    }
   }
   return next;
 }
 
+const ROP5_COVER_DIRS = Object.freeze([
+  [0, -1], [0, 1], [-1, 0], [1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1],
+]);
+
+function coverDirForType(type) {
+  let t = ((type | 0) % 10 + 10) % 10;
+  if (t === 8 || t === 9) t = 0; // side subtypes: fall back to the vertical sweep
+  return ROP5_COVER_DIRS[t] ?? [0, 1];
+}
+
+function coverBoxForProgress(W, H, dirX, dirY, p) {
+  const w = Math.round(W * p);
+  const h = Math.round(H * p);
+  return {
+    x: dirX > 0 ? 0 : dirX < 0 ? W - w : 0,
+    y: dirY > 0 ? 0 : dirY < 0 ? H - h : 0,
+    w: dirX !== 0 ? w : W,
+    h: dirY !== 0 ? h : H,
+  };
+}
+
+function coverPlaneValue(W, H, dirX, dirY, x, y) {
+  const u = dirX > 0 ? x / W : (W - x) / W;
+  const v = dirY > 0 ? y / H : (H - y) / H;
+  return u + v;
+}
+
+function clipCoverPolygon(pts, W, H, dirX, dirY, limit) {
+  if (!pts.length) return [];
+  const out = [];
+  let prev = pts[pts.length - 1];
+  let prevVal = coverPlaneValue(W, H, dirX, dirY, prev.x, prev.y) - limit;
+  let prevIn = prevVal <= 0;
+  for (const cur of pts) {
+    const curVal = coverPlaneValue(W, H, dirX, dirY, cur.x, cur.y) - limit;
+    const curIn = curVal <= 0;
+    if (curIn !== prevIn) {
+      const t = prevVal / (prevVal - curVal);
+      out.push({
+        x: Math.round(prev.x + (cur.x - prev.x) * t),
+        y: Math.round(prev.y + (cur.y - prev.y) * t),
+      });
+    }
+    if (curIn) out.push({ x: Math.round(cur.x), y: Math.round(cur.y) });
+    prev = cur;
+    prevVal = curVal;
+    prevIn = curIn;
+  }
+  return out;
+}
+
+function coverPolygonForProgress(W, H, dirX, dirY, progress) {
+  const p = Math.max(0, Math.min(1, progress));
+  const rect = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }];
+  return clipCoverPolygon(rect, W, H, dirX, dirY, 2 * p);
+}
+
+function coverBoundsFromPoints(pts, W, H) {
+  if (!pts.length) return { x: 0, y: 0, w: 0, h: 0 };
+  let minX = W;
+  let minY = H;
+  let maxX = 0;
+  let maxY = 0;
+  for (const pt of pts) {
+    minX = Math.min(minX, pt.x);
+    minY = Math.min(minY, pt.y);
+    maxX = Math.max(maxX, pt.x);
+    maxY = Math.max(maxY, pt.y);
+  }
+  return { x: minX, y: minY, w: Math.max(0, maxX - minX), h: Math.max(0, maxY - minY) };
+}
+
+function coverHoldBlackOp(state, W, H) {
+  const box = { x: 0, y: 0, w: W, h: H };
+  return {
+    stage: 'slmBg', kind: 'rect', progress: 1, dir: 'in', holdBlack: true, alpha: 1,
+    type: state.coverType ?? 0, dirX: 0, dirY: 0, box: { ...box },
+    el: { box: { ...box }, color: 0xff000000, alpha: 1 },
+  };
+}
+
+function coverProgressFor(ct) {
+  if (!ct || !(ct.total > 0)) return 1;
+  const raw = Math.min(1, (ct.tick + 1) / ct.total);
+  return ct.dir === 'in' ? raw : Math.max(0, 1 - raw);
+}
+
+function diagonalCoverOp(ct, geom) {
+  const { W, H, progress, type, dirX, dirY } = geom;
+  const polygon = coverPolygonForProgress(W, H, dirX, dirY, progress);
+  if (polygon.length < 3) return null;
+  const box = coverBoundsFromPoints(polygon, W, H);
+  return {
+    stage: 'slmBg', kind: 'bgeffect-cover', progress,
+    dir: ct?.dir ?? 'in', type, dirX, dirY,
+    polygon, points: polygon, clip: true, box,
+    el: { box: { ...box }, color: 0xff000000, alpha: 1, polygon },
+  };
+}
+
 function planBgCoverOp(state, W, H) {
+  if (state.coverHoldBlack && !state.coverTransition) return coverHoldBlackOp(state, W, H);
   if (!state.covered && !state.coverTransition) return null;
   const ct = state.coverTransition;
-  let alpha = 1;
-  if (ct) {
-    alpha = ct.dir === 'in'
-      ? Math.min(1, (ct.tick + 1) / ct.total)
-      : Math.max(0, 1 - (ct.tick + 1) / ct.total);
+  const progress = coverProgressFor(ct);
+  if (progress <= 0) return null;
+  const type = ct?.type ?? state.coverType ?? 0;
+  const [dirX, dirY] = coverDirForType(type);
+  if (dirX !== 0 && dirY !== 0) {
+    return diagonalCoverOp(ct, { W, H, progress, type, dirX, dirY });
   }
-  if (alpha <= 0) return null;
-  return { stage: 'slmBg', kind: 'rect', el: { box: { x: 0, y: 0, w: W, h: H }, color: 0xff000000, alpha } };
+  const box = coverBoxForProgress(W, H, dirX, dirY, progress);
+  return {
+    stage: 'slmBg',
+    kind: 'rect',
+    progress,
+    dir: ct?.dir ?? 'in',
+    type,
+    dirX,
+    dirY,
+    box: { ...box },
+    el: { box: { ...box }, color: 0xff000000, alpha: 1 },
+  };
+}
+
+function resolveBgTables(arg) {
+  if (!arg || typeof arg !== 'object') return null;
+  if (arg.sheets) return arg;
+  if (arg.tables && typeof arg.tables === 'object') return arg.tables;
+  return arg;
 }
 
 function resolveIdentifyScoopSprite(tables) {
-  const rows = tables?.sheets?.SET_40?.rows;
+  const rows = resolveBgTables(tables)?.sheets?.SET_40?.rows;
   let setNo = ROP5_BGEFFECT_SPRITES.identifyScoop.setNo;
   let dataIdx = ROP5_BGEFFECT_SPRITES.identifyScoop.dataIdx;
   if (rows && rows.byteLength >= 0x7ea + 2) {
@@ -2282,19 +4214,91 @@ function resolveIdentifyScoopSprite(tables) {
   return { setNo, dataIdx };
 }
 
-export function planRoP5BgEffectOps(state, viewW = ROP5_FIELD_VIEW_W, viewH = ROP5_FIELD_VIEW_H, tables = null) {
+function resolveCoverEdgeSprite(tablesArg) {
+  const rows = resolveBgTables(tablesArg)?.sheets?.SET_40?.rows;
+  let setNo = ROP5_BGEFFECT_SPRITES.coverTransition.setNo;
+  const dataIdx = ROP5_BGEFFECT_SPRITES.coverTransition.dataIdx;
+  if (rows && rows.byteLength >= 0x6a) {
+    const dv = new DataView(rows.buffer, rows.byteOffset, rows.byteLength);
+    const s = dv.getInt16(0x68, true);
+    if (s > 0) setNo = s;
+  }
+  return { setNo, dataIdx };
+}
+
+function coverEdgePose(W, H, dirX, dirY, progress, box) {
+  if (dirX !== 0 && dirY !== 0) {
+    const x = dirX > 0 ? W * progress : W * (1 - progress);
+    const y = dirY > 0 ? H * progress : H * (1 - progress);
+    return { x: Math.round(x), y: Math.round(y), rotation: Math.atan2(-dirY * H, dirX * W) };
+  }
+  if (dirX !== 0) {
+    return { x: Math.round(dirX > 0 ? box.x + box.w : box.x), y: Math.round(H / 2), rotation: Math.PI / 2 };
+  }
+  return { x: Math.round(W / 2), y: Math.round(dirY > 0 ? box.y + box.h : box.y), rotation: 0 };
+}
+
+function coverEdgeOp(tablesArg, W, H, coverOp, ct) {
+  const spec = resolveCoverEdgeSprite(tablesArg);
+  const pose = coverEdgePose(W, H, coverOp.dirX, coverOp.dirY, coverOp.progress, coverOp.box);
+  const tick = Math.max(0, (ct?.tick ?? 0) | 0);
+  return {
+    stage: 'slmBg', kind: 'sprite', edge: true,
+    x: pose.x, y: pose.y, rotation: pose.rotation, angleDeg: (pose.rotation * 180) / Math.PI,
+    sprite: { setNo: spec.setNo, dataIdx: spec.dataIdx, cutIdx: tick, tick },
+  };
+}
+
+function modWrap(value, span) {
+  if (!(span > 0)) return value;
+  return ((value % span) + span) % span;
+}
+
+function quickScrollAxisPositions(base, speed, span) {
+  if (!speed) return [base];
+  const wrapped = modWrap(base, span);
+  return [wrapped, wrapped - span];
+}
+
+function pushQuickScrollOps(ops, qs, W, H) {
+  const spec = ROP5_BGEFFECT_SPRITES.quickScroll[qs.type] ?? ROP5_BGEFFECT_SPRITES.quickScroll[0];
+  const total = Math.max(1, qs.total | 0);
+  const tick = qs.tick | 0;
+  const cutIdx = modWrap(tick, total);
+  const sx = qs.xSpeed ?? qs.speed ?? 0;
+  const sy = qs.ySpeed ?? 0;
+  const baseX = (W >> 1) + tick * sx;
+  const baseY = (H >> 1) + tick * sy;
+  const highSpeed = Math.abs(sx) >= W / 4 || Math.abs(sy) >= H / 4;
+  if (!highSpeed) {
+    ops.push({ stage: 'slmBg', kind: 'sprite', x: baseX, y: baseY, sprite: { ...spec, cutIdx, tick: qs.tick } });
+    return;
+  }
+  const spanX = Number.isFinite(qs.bgW) && qs.bgW > 0 ? qs.bgW : W;
+  const spanY = Number.isFinite(qs.bgH) && qs.bgH > 0 ? qs.bgH : H;
+  const xs = quickScrollAxisPositions(baseX, sx, spanX);
+  const ys = quickScrollAxisPositions(baseY, sy, spanY);
+  for (const y of ys) {
+    for (const x of xs) {
+      ops.push({ stage: 'slmBg', kind: 'sprite', x, y, tile: true, sprite: { ...spec, cutIdx, tick: qs.tick } });
+    }
+  }
+}
+
+export function planRoP5BgEffectOps(state, viewW = ROP5_FIELD_VIEW_W, viewH = ROP5_FIELD_VIEW_H, tablesOrAssets = null) {
   if (!state) return [];
   const ops = [];
   const W = Number.isFinite(viewW) && viewW > 0 ? viewW : ROP5_FIELD_VIEW_W;
   const H = Number.isFinite(viewH) && viewH > 0 ? viewH : ROP5_FIELD_VIEW_H;
-  if (state.quickScroll) {
-    const spec = ROP5_BGEFFECT_SPRITES.quickScroll[state.quickScroll.type] ?? ROP5_BGEFFECT_SPRITES.quickScroll[0];
-    ops.push({ stage: 'slmBg', kind: 'sprite', x: W >> 1, y: H >> 1, sprite: { ...spec, cutIdx: 0, tick: state.quickScroll.tick } });
-  }
+  if (state.quickScroll) pushQuickScrollOps(ops, state.quickScroll, W, H);
   const coverOp = planBgCoverOp(state, W, H);
   if (coverOp) ops.push(coverOp);
+  const ct = state.coverTransition;
+  if (coverOp && ct && coverOp.progress > 0 && coverOp.progress < 1) {
+    ops.push(coverEdgeOp(tablesOrAssets, W, H, coverOp, ct));
+  }
   if (state.blend && state.blend.alpha > 0) {
-    const comp = { 1: 'multiply', 2: 'lighter' }[state.blend.subType] ?? null;
+    const comp = BGEFFECT_BLEND_SUBTYPES[state.blend.subType] ?? null;
     ops.push({
       stage: 'slmBg',
       kind: 'bgeffect-rect',
@@ -2305,25 +4309,105 @@ export function planRoP5BgEffectOps(state, viewW = ROP5_FIELD_VIEW_W, viewH = RO
     });
   }
   if (state.identifyScoop) {
-    const { setNo, dataIdx } = resolveIdentifyScoopSprite(tables);
-    ops.push({ stage: 'slmBg', kind: 'sprite', x: W >> 1, y: H >> 1, sprite: { setNo, dataIdx, cutIdx: 0, tick: state.identifyScoop.tick } });
+    pushIdentifyScoopOps(ops, state.identifyScoop, W, H, tablesOrAssets);
   }
   return ops;
 }
 
+const BGEFFECT_BLEND_SUBTYPES = Object.freeze({
+  0: 'source-over',
+  1: 'multiply',
+  2: 'screen',
+  3: 'overlay',
+  4: 'hard-light',
+  5: 'color-burn',
+  6: 'color-dodge',
+  7: 'difference',
+});
+
+const IDENTIFY_SCOOP_PANES = Object.freeze([
+  Object.freeze({ dataIdx: 0, cuts: 22, x: (_W) => 0, y: (H) => H >> 1 }),
+  Object.freeze({ dataIdx: 1, cuts: 13, x: (W) => W, y: (H) => H >> 1 }),
+  Object.freeze({ dataIdx: 2, cuts: 10, x: (W) => W >> 1, y: (H) => H >> 1 }),
+  Object.freeze({ dataIdx: 3, cuts: 22, x: (W) => W >> 1, y: (H) => H >> 1 }),
+]);
+
+function pushIdentifyScoopOps(ops, scoop, W, H, tables) {
+  const mode = Number.isFinite(scoop.mode) ? (scoop.mode | 0) : (scoop.oneShot === true ? 2 : 1);
+  if (mode === 0) return;
+  const rawTick = Number.isFinite(scoop.tick) ? scoop.tick : scoop.cutIdx;
+  const tick = Math.max(0, Math.trunc(Number.isFinite(rawTick) ? rawTick : 0));
+  const { setNo } = resolveIdentifyScoopSprite(tables);
+  for (const pane of IDENTIFY_SCOOP_PANES) {
+    let cutIdx;
+    if (mode === 2) {
+      if (tick >= ROP5_IDENTIFY_SCOOP_MAX_CUTS) continue;
+      cutIdx = Math.min(tick, pane.cuts - 1);
+    } else {
+      cutIdx = modWrap(tick, pane.cuts);
+    }
+    ops.push({
+      stage: 'slmBg',
+      kind: 'sprite',
+      x: pane.x(W),
+      y: pane.y(H),
+      sprite: { setNo, dataIdx: pane.dataIdx, cutIdx, tick },
+    });
+  }
+}
+
+function paintBgPolygon(ctx, pts, box) {
+  if (!Array.isArray(pts) || pts.length < 3) return false;
+  if (typeof ctx.beginPath !== 'function' || typeof ctx.moveTo !== 'function'
+    || typeof ctx.lineTo !== 'function') return false;
+  const xy = (p) => (Array.isArray(p) ? p : [p.x, p.y]);
+  const first = xy(pts[0]);
+  ctx.beginPath();
+  ctx.moveTo(first[0], first[1]);
+  for (let i = 1; i < pts.length; i += 1) {
+    const pt = xy(pts[i]);
+    ctx.lineTo(pt[0], pt[1]);
+  }
+  if (typeof ctx.closePath === 'function') ctx.closePath();
+  if (typeof ctx.clip === 'function') {
+    ctx.clip();
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    return true;
+  }
+  if (typeof ctx.fill === 'function') {
+    ctx.fill();
+    return true;
+  }
+  return false;
+}
+
 export function paintRoP5BgEffectOp(ctx, op) {
-  if (!ctx || !op || op.kind !== 'bgeffect-rect') return 0;
-  const r = (op.color >>> 16) & 0xff;
-  const g = (op.color >>> 8) & 0xff;
-  const b = op.color & 0xff;
-  ctx.save();
+  if (!ctx || !op) return 0;
+  const kinds = ['bgeffect-rect', 'bgeffect-cover', 'rect'];
+  if (!kinds.includes(op.kind)) return 0;
+  const box = op.box ?? op.el?.box;
+  if (!box || typeof ctx.fillRect !== 'function') return 0;
+  const color = op.color ?? op.el?.color ?? 0xff000000;
+  const r = (color >>> 16) & 0xff;
+  const g = (color >>> 8) & 0xff;
+  const b = color & 0xff;
+  const alpha = Math.max(0, Math.min(1, op.alpha ?? op.el?.alpha ?? 1));
+  const canSave = typeof ctx.save === 'function' && typeof ctx.restore === 'function';
+  const prev = { alpha: ctx.globalAlpha, composite: ctx.globalCompositeOperation };
+  if (canSave) ctx.save();
   try {
-    ctx.globalAlpha = Math.max(0, Math.min(1, op.alpha ?? 1));
+    ctx.globalAlpha = alpha;
     if (op.composite) ctx.globalCompositeOperation = op.composite;
     ctx.fillStyle = `rgb(${r},${g},${b})`;
-    ctx.fillRect(op.box.x, op.box.y, op.box.w, op.box.h);
+    const pts = op.polygon ?? op.points ?? op.el?.polygon;
+    if (paintBgPolygon(ctx, pts, box)) return 1;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
     return 1;
   } finally {
-    ctx.restore();
+    if (canSave) ctx.restore();
+    else {
+      ctx.globalAlpha = prev.alpha;
+      ctx.globalCompositeOperation = prev.composite;
+    }
   }
 }

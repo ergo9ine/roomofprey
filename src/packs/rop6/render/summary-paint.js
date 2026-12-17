@@ -57,13 +57,20 @@ export function planRoP6Summary(screen) {
  *  handle, [node+4] filled @0x157382). Returns {texts, fills, frames}. */
 export function paintRoP6Summary(ctx, plan, images = { get: () => null }) {
   let texts = 0;
+  let tabTexts = 0;
   let fills = 0;
   let frames = 0;
+  // [P6-UI-18] opaque film card behind the strip (drawn before the stills).
+  ctx.setFill('film-backing');
+  ctx.fillRect(ROP6_SUMMARY_BACKING.x, ROP6_SUMMARY_BACKING.y, ROP6_SUMMARY_BACKING.w, ROP6_SUMMARY_BACKING.h);
+  fills += 1;
   for (const t of plan.tabs) {
     if (!t.shown) continue;
     ctx.setFill(t.active ? 'tab-act' : 'tab-noact');
     ctx.fillRect(t.rect.x, t.rect.y, t.rect.w, t.rect.h);
     fills += 1;
+    ctx.text(String(t.index + 1), t.rect.x, t.rect.y, t.rect.w, t.rect.h, 'tab-numeral');
+    tabTexts += 1;
   }
   for (const t of plan.texts) {
     if (!t.str) continue;
@@ -84,7 +91,7 @@ export function paintRoP6Summary(ctx, plan, images = { get: () => null }) {
   const b = plan.buttons;
   if (b.prev.shown) { ctx.setFill(b.prev.state === 2 ? 'btn-dis' : 'btn'); ctx.fillRect(ROP6_SUMMARY_RECTS.scrollPrev.x, ROP6_SUMMARY_RECTS.scrollPrev.y, ROP6_SUMMARY_RECTS.scrollPrev.w, ROP6_SUMMARY_RECTS.scrollPrev.h); fills += 1; }
   if (b.next.shown) { ctx.setFill(b.next.state === 2 ? 'btn-dis' : 'btn'); ctx.fillRect(ROP6_SUMMARY_RECTS.scrollNext.x, ROP6_SUMMARY_RECTS.scrollNext.y, ROP6_SUMMARY_RECTS.scrollNext.w, ROP6_SUMMARY_RECTS.scrollNext.h); fills += 1; }
-  return { texts, fills, frames };
+  return { texts, tabTexts, fills, frames };
 }
 
 /** [p6-VPF] F3: form-19 chrome sprite blobs (1_18.bin; rects = the
@@ -118,6 +125,20 @@ export const ROP6_SUMMARY_TEXT_STYLE = Object.freeze({
   body: Object.freeze({ slot: 1, align: 0x12 }),
 });
 
+/** [P6-UI-18] Bookmark tab numerals: the beige `tab0Act` block needs its
+ *  `"1"` label. Active tabs get dark ink (the Act art is beige); inactive
+ *  tabs keep pale ink over the NoAct art. */
+export const ROP6_SUMMARY_TAB_STYLE = Object.freeze({
+  active: 0xff2f2f34, inactive: 0xffc9e5e5, slot: 1, align: 0x12,
+});
+
+/** [P6-UI-18] Opaque film-area backing card drawn behind the stills. The
+ *  chrome `filmBg` sprite is translucent on the shipped sheet; this card
+ *  keeps the scene from bleeding through the filmstrip. */
+export const ROP6_SUMMARY_BACKING = Object.freeze({
+  x: 0, y: 112, w: 1280, h: 541, color: 0xff0e1116, off: 228,
+});
+
 /** [p6-VPF] F3: ops plan for the mode paint (mission-paint idiom): chrome
  *  blobs at anchored rects, film stills (set,img 0) at the fit boxes, the
  *  four centered strings. Pure over the mounted screen. */
@@ -126,6 +147,12 @@ export function planRoP6SummaryPaint(screen) {
   const ops = [];
   const R = ROP6_SUMMARY_RECTS;
   const C = ROP6_SUMMARY_CHROME;
+  ops.push({
+    t: 'backing', area: 'filmBacking', off: ROP6_SUMMARY_BACKING.off,
+    x: ROP6_SUMMARY_BACKING.x, y: ROP6_SUMMARY_BACKING.y,
+    w: ROP6_SUMMARY_BACKING.w, h: ROP6_SUMMARY_BACKING.h,
+    color: ROP6_SUMMARY_BACKING.color, rectProof: 'byte',
+  });
   for (const [name, off, r] of [
     ['filmBg', C.filmBg, { x: 0, y: 112 }],
     ['topBg', C.topBg, { x: 369, y: 0 }],
@@ -144,6 +171,13 @@ export function planRoP6SummaryPaint(screen) {
       t: 'blob', name: active ? `tab${i}Act` : `tab${i}NoAct`,
       off: active ? C.tabs[i].act : C.tabs[i].noAct,
       x: r.x, y: r.y, state: 1, rectProof: 'blob',
+    });
+    ops.push({
+      t: 'tabText', area: `tab${i}-numeral`, str: String(i + 1),
+      x: r.x + (r.w >> 1), y: r.y + (r.h >> 1), w: r.w,
+      mode: ROP6_SUMMARY_TAB_STYLE.align, align: 'center',
+      color: active ? ROP6_SUMMARY_TAB_STYLE.active : ROP6_SUMMARY_TAB_STYLE.inactive,
+      slot: ROP6_SUMMARY_TAB_STYLE.slot, alpha: 100, rectProof: 'byte',
     });
   }
   const strip = screen.filmstrip();
@@ -179,7 +213,7 @@ export function planRoP6SummaryPaint(screen) {
  *  `blob(off)->{}|null`). Returns paint counts + named refusals. */
 export function paintRoP6SummaryPlan(plan, target, art) {
   const refused = [...(plan.refused || [])];
-  const painted = { blob: 0, still: 0, text: 0, skipped: 0 };
+  const painted = { blob: 0, still: 0, text: 0, tabText: 0, backing: 0, skipped: 0 };
   const fail = (op, why) => {
     painted.skipped += 1;
     refused.push(why);
@@ -190,7 +224,27 @@ export function paintRoP6SummaryPlan(plan, target, art) {
       continue;
     }
     try {
-      if (op.t === 'text') {
+      if (op.t === 'tabText') {
+        if (!op.str) {
+          fail(op, `rop6-summary-empty-text-${op.area || '?'}`);
+          continue;
+        }
+        target.text(op.str, op.x, op.y, { w: op.w, mode: op.mode, align: op.align, color: op.color, slot: op.slot, alpha: op.alpha });
+        painted.tabText += 1;
+      } else if (op.t === 'backing') {
+        if (typeof target.fillRect === 'function') {
+          target.fillRect(op.x, op.y, op.w, op.h, op.color);
+          painted.backing += 1;
+          continue;
+        }
+        const b = art && typeof art.blob === 'function' ? art.blob(op.off) : null;
+        if (!b) {
+          fail(op, `rop6-summary-blob-missing-${op.off}`);
+          continue;
+        }
+        target.blitBlob(op.off, op.x, op.y, { state: 1 });
+        painted.backing += 1;
+      } else if (op.t === 'text') {
         if (!op.str) {
           fail(op, `rop6-summary-empty-text-${op.area || '?'}`);
           continue;

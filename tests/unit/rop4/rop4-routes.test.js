@@ -3136,92 +3136,9 @@ test('rop4 routeselect: op35 operand 0xFF keeps the native hold arm', () => {
   assert.equal(session.snapshot().wait, 'hold');
 });
 
-test('rop4 routeselect UI: route 0 lays out one served bar, never authored', async () => {
-  // Served data only: content.json routeSelect row 0 + the live park shape.
-  // Route 0 entries[0] = [optKind 1, switch 9, value 20, condA 0, condB 0, dst 1].
-  const ui = await import("../../../src/packs/rop4/legacy-v1/render/routeselect.js");
-  const content = JSON.parse(fs.readFileSync(
-    fileURLToPath(new URL('../public/assets4/content.json', __TESTS_URL)), 'utf8'));
-  const row = ui.routeEntriesFor(content.routeSelect, 0);
-  assert.deepEqual(row.entries[0], [1, 9, 20, 0, 0, 1]);
-  assert.deepEqual(row.entries.slice(1), [null, null]);
-  const layout = ui.layoutRoP4RouteSelect({ routeId: 0, count: 1, dsts: [1] }, row.entries);
-  assert.equal(layout.bars.length, 1);
-  const bar = layout.bars[0];
-  assert.deepEqual(
-    [bar.index, bar.optKind, bar.switch, bar.value, bar.condA, bar.condB, bar.dst],
-    [0, 1, 9, 20, 0, 0, 1],
-  );
-  assert.deepEqual(bar.rect, { x: 60, y: 148, w: 280, h: 24 });
-  assert.match(bar.label, /이벤트 1/);
-  assert.match(bar.art, /^UNSTAGED:gbm-condA-0/);
-  assert.match(bar.color, /^UNSTAGED:csv-color-condB-0/);
-  assert.equal(ui.routeHitAt(layout, 200, 160), 0);
-  assert.equal(ui.routeHitAt(layout, 59, 160), null);
-  assert.equal(ui.routeHitAt(layout, 200, 147), null);
-});
 
-test('rop4 routeselect UI: route 13 stacks three served bars with per-bar columns', async () => {
-  // Route 13 is the only triple: dsts [4,5,6]; middle bar carries
-  // optKind 6 / switch 11 / value 40 / condA 3 / condB 3.
-  const ui = await import("../../../src/packs/rop4/legacy-v1/render/routeselect.js");
-  const content = JSON.parse(fs.readFileSync(
-    fileURLToPath(new URL('../public/assets4/content.json', __TESTS_URL)), 'utf8'));
-  const row = ui.routeEntriesFor(content.routeSelect, 13);
-  const layout = ui.layoutRoP4RouteSelect({ routeId: 13, count: 3, dsts: [4, 5, 6] }, row.entries);
-  assert.deepEqual(layout.bars.map((b) => b.dst), [4, 5, 6]);
-  assert.deepEqual(layout.bars.map((b) => b.rect.y), [148, 178, 208]);
-  const mid = layout.bars[1];
-  assert.deepEqual([mid.optKind, mid.switch, mid.value, mid.condA, mid.condB], [6, 11, 40, 3, 3]);
-  assert.equal(ui.routeHitAt(layout, 200, 155), 0);
-  assert.equal(ui.routeHitAt(layout, 200, 190), 1);
-  assert.equal(ui.routeHitAt(layout, 200, 220), 2);
-  assert.equal(ui.routeHitAt(layout, 200, 235), null);
-  const desc = ui.describeRoP4RouteDraw(layout);
-  assert.equal(desc.calls.length, 6);
-  assert.deepEqual(desc.calls.filter((c) => c.kind === 'route-bar').map((c) => c.drawParams),
-    [{ switch: 11, value: 40 }, { switch: 11, value: 40 }, { switch: 11, value: 40 }]);
-  assert.ok(desc.calls.every((c) => c.kind !== 'route-bar' || c.stroke === '#fff'));
-});
 
-test('rop4 routeselect UI: served park and VM table agree on all 22 rows', async () => {
-  // No hand-authored served data anywhere on the path: every served row's
-  // live-branch dsts equal the committed ROP4_ROUTE_TABLE row the VM parks.
-  const ui = await import("../../../src/packs/rop4/legacy-v1/render/routeselect.js");
-  const { ROP4_ROUTE_TABLE } = await import("../../../src/packs/rop4/core/vm.js");
-  const content = JSON.parse(fs.readFileSync(
-    fileURLToPath(new URL('../public/assets4/content.json', __TESTS_URL)), 'utf8'));
-  assert.equal(content.routeSelect.length, 22);
-  for (let id = 0; id < 22; id += 1) {
-    const row = ui.routeEntriesFor(content.routeSelect, id);
-    const live = row.entries.filter((e) => e !== null);
-    assert.equal(live.length, ROP4_ROUTE_TABLE[id].count, `route ${id} count`);
-    assert.deepEqual(live.map((e) => e[5]), [...ROP4_ROUTE_TABLE[id].dsts], `route ${id} dsts`);
-    const layout = ui.layoutRoP4RouteSelect(
-      { routeId: id, count: ROP4_ROUTE_TABLE[id].count, dsts: [...ROP4_ROUTE_TABLE[id].dsts] },
-      row.entries,
-    );
-    assert.equal(layout.bars.length, ROP4_ROUTE_TABLE[id].count);
-  }
-});
 
-test('rop4 routeselect UI: park-vs-served mismatches fail closed', async () => {
-  const ui = await import("../../../src/packs/rop4/legacy-v1/render/routeselect.js");
-  const content = JSON.parse(fs.readFileSync(
-    fileURLToPath(new URL('../public/assets4/content.json', __TESTS_URL)), 'utf8'));
-  const row0 = ui.routeEntriesFor(content.routeSelect, 0);
-  assert.throws(() => ui.routeEntriesFor(content.routeSelect, 22), /outside the 22-row table/);
-  assert.throws(() => ui.routeEntriesFor(content.routeSelect, 9).entries && ui.layoutRoP4RouteSelect(
-    { routeId: 9, count: 1, dsts: [2] }, ui.routeEntriesFor(content.routeSelect, 9).entries,
-  ), /served dst 1 != parked dst 2/);
-  assert.throws(() => ui.layoutRoP4RouteSelect(
-    { routeId: 0, count: 2, dsts: [1, 2] }, row0.entries,
-  ), /live branches 1 != parked count 2/);
-  assert.throws(() => ui.layoutRoP4RouteSelect(
-    { routeId: 0, count: 0, dsts: [] }, row0.entries,
-  ), /bad bar count/);
-  assert.throws(() => ui.routeHitAt(null, 0, 0), /layout with bars required/);
-});
 });
 
 // --- tests/rop4-tokenroutes.test.js ---

@@ -11,6 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
+import { readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { loadRoomModules, extractRoomHost, makeRoomHost, makeRecordingRenderer, nativeCullDraw, nativeInitialOrder, readRoomHeader } from './rop1-room-effects-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { nativeViewport } from './rop1-cursor-fast-audit.mjs';
@@ -371,8 +372,10 @@ export async function replayClipRows(root, m, host, margins) {
     // Static original placement/frame, isolated from unrelated script effects.
     const original = s.mapsById.get(map.id); s.mapsById.set(map.id, { ...original, conditions: { chunks: [{ id: 0, hex: '' }] } }); s.enterMap(map.id);
     s.game.spriteMotions[input.index] = input.sequence;
-    const { ctx } = makeRoomHost(host, m); Object.assign(ctx, hud, { session: s, maps: s.mapsById, imageDimensions: m.originalContext.imageDimensions,
-      placedSprites: { storedFor: () => input.frame } });
+    const { ctx } = makeRoomHost(host, m); Object.assign(ctx, hud, { session: s, maps: s.mapsById, imageDimensions: m.originalContext.imageDimensions });
+    // The modular room lane owns the placed-frame bank on `runtime`, not as a
+    // flat `c.placedSprites` cell: supply the reviewed static frame there.
+    ctx.runtime.placedSprites = { storedFor: () => input.frame };
     const scene = ctx.buildSceneState(s.snapshot()), paint = await recordVisibilityPaint(m, scene);
     const url = m.manifest.imageById.get(input.image_id).src;
     const x = input.origin.x + input.view.origin.x - input.view.camera.x, y = input.origin.y + input.view.origin.y - input.view.camera.y;
@@ -448,7 +451,7 @@ export async function runVisibilityAudit(root, { measureSource = true } = {}) {
     'rop1-npc-fast-audit.mjs', 'rop1-checkpoint-fast-audit.mjs', 'source-fingerprint.mjs'];
   const hashes = names.map(n => sha(readFileSync(resolve(HERE, n)))), before = measureSource ? fingerprint(root) : null;
   const proof = readVisibilityContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))), m = await loadRoomModules(root);
-  const host = extractRoomHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), vmCorpus = readVmCorpus(root, m), corpus = readVisibilityCorpus(root, m);
+  const host = extractRoomHost(readRop1HostSources(root)), vmCorpus = readVmCorpus(root, m), corpus = readVisibilityCorpus(root, m);
   const headers = m.mapsJson.maps.map(map => readRoomHeader(readFileSync(resolve(root, '.analysis/rop1/analysis/records', map.path.replace('/', '_') + '.bin')), map));
   assert.ok(headers.every(h => Object.values(h.objects).flat().length === 0 && h.doors.every(d => d.resourceIndex === 0)));
   const culling = censusCulling(m, host, corpus, vmCorpus), margins = censusClipMargins(m, corpus, proof);

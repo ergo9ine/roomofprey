@@ -1,13 +1,40 @@
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+
 # ROP1 계정 세이브 (독립 모듈 · 로컬 API)
 
-> **현재 연결 상태 (의도적 유예)**
+> **⏸️ 영구 보류 (Permanently Deferred)**
 >
-> 사용자 지시에 따라 `src/entry.js`, `src/ui/game-select.js`, `src/app.js`로의 **클라우드 세이브 UI·엔트리 런타임 배선은 Phase 0–5 범위에서 의도적으로 유예(deferred)**되어 있다.
-> 아래에 문서화된 독립 클라이언트 모듈(`src/storage/*`, `src/ui/account*.js`), 로컬 SQLite/Worker HTTP API(`server/*`), 서비스 워커 비캐시 가드(`public/sw.js`), 제스처 경계 예외(`src/ui/gesture-gate.js`의 `ignore` 술어)는 저장소에 완비·검증된 상태로 보존되며, 후속 클라우드 세이브 배선 트랙에서 진입점에 연결한다.
+> 사용자 결정에 따라 **클라우드 세이브 UI·런타임 배선은 영구 보류**한다. 후속 트랙에서 다시 연결하지 않는다.
+> `src/app.js`는 Wave 4에서 폐지되어 ROP1 호스트가 [`src/packs/rop1/host/boot.js`](../src/packs/rop1/host/boot.js) 등 모듈들로 분해되었으며, 현재 진입점 [src/entry.js](../src/entry.js)와 선택 화면 [src/ui/game-select.js](../src/ui/game-select.js)에는 클라우드 세이브 배선이 없다. 아래 모듈·API·테스트는 디스크에 실재하는 독립 자산으로만 기록한다.
 
-## 설계 계약 (후속 배선 시 기준)
+## 현재 디스크 레이아웃 (Wave 4, 검증 완료)
 
-독립 모듈은 `?game=1`과 게임 번호 없는 `?inspect=1`이 저장소를 초기화한 뒤 기존 퀵세이브·종료 저장·이어하기·프로필·엔딩·랭킹을 동기화하도록 설계되어 있다. 저장 위치 선택창은 추가하지 않는다.
+| 모듈 | 역할 | 상태 |
+| --- | --- | --- |
+| [src/storage/cloud-saves.js](../src/storage/cloud-saves.js) | 계정 세이브 전송 코어: `isCloudSaveKey()` 허용 목록, `createCloudSaveStorage()`(계정별 캐시·지속 저널·리비전 CAS·충돌/오류 보존). 임포트만으로는 스토리지·네트워크에 접근하지 않는다. | 실재. 진입점에서 생성되지 않음(영구 보류) |
+| [src/storage/profile.js](../src/storage/profile.js) | ROP1 로컬 프로필 영속화(엔딩 비트·옵션의 브라우저 봉투) | 실재, 로컬 저장 경로에서 사용 |
+| [src/storage/saves.js](../src/storage/saves.js) | ROP1 로컬 퀵/수동 세이브 봉투(런 체크포인트) | 실재, 로컬 저장 경로에서 사용 |
+| [src/storage/safe-storage.js](../src/storage/safe-storage.js) | 브라우저 `localStorage` 접근 안전 판정 헬퍼 | 실재 |
+| [src/ui/game-select.js](../src/ui/game-select.js) | 시리즈 선택 화면(프론트 도어). 계정 패널·로그인 UI 없음 | 실재, 클라우드 배선 없음 |
+| [src/ui/gesture-gate.js](../src/ui/gesture-gate.js) | 호스트 제스처 경계. `installHostGestureBoundary()`의 `ignore` 술어 인자는 실재하나 계정 패널 예외는 전달되지 않음 | 실재 |
+| [src/entry.js](../src/entry.js) | 웹 진입점. `createCloudSaveStorage()`를 호출하지 않음 | 실재, 클라우드 배선 없음 |
+| [src/packs/rop1/host/options-saves.js](../src/packs/rop1/host/options-saves.js) · [src/packs/rop1/host/session.js](../src/packs/rop1/host/session.js) | Wave 4 ROP1 호스트의 로컬 옵션·세이브 표면 | 실재, 클라우드 동기화 없음 |
+| [server/save-api.js](../server/save-api.js) | `/api/session`·`/api/saves` 핸들러. `isCloudSaveKey`를 `src/storage/cloud-saves.js`에서 임포트 | 실재 |
+| [server/save-worker.js](../server/save-worker.js) | 독립 Worker 진입점(`handleSaveApi` 위임). 게임에 마운트되지 않음 | 실재 |
+| [server/local-save-service.js](../server/local-save-service.js) · [server/lib/sqlite-worker.js](../server/lib/sqlite-worker.js) · [server/lib/http-redirect.js](../server/lib/http-redirect.js) | 로컬 개발용 SQLite 단일 라이터 워커 HTTP 서비스와 안전 리다이렉트 | 실재 |
+| [server/migrations/0000_cloud_saves.sql](../server/migrations/0000_cloud_saves.sql) | 로컬 DB 스키마(체크섬 검증 후 적용) | 실재 |
+| [public/sw.js](../public/sw.js) | 서비스 워커. API/인증 경로 비캐시와 `rop-account-api-safe` 핸드셰이크 문자열을 포함하나, 현재 클라이언트(`src/`)에서 이를 호출하는 코드는 없음 | 실재, 클라이언트 미연결 |
+
+### 디스크에 없는 구 모듈 (링크하지 않음)
+
+Wave 4 저장소에는 다음 파일·심볼이 **존재하지 않는다**. 구 문서에 있던 링크는 제거했다.
+
+- 파일 없음: `src/storage/rop1-storage.js`, `src/storage/rop1-worker-ready.js`, `src/ui/account.js`, `src/ui/account-session.js`, `src/ui/account-input.js`, `src/packs/rop1/storage.js`, `src/platform/storage/cloud-saves.js`, `src/platform/auth/account-session.js`
+- 심볼 없음: `connectRoP1Storage()`, `createAccountSession()`, `isAccountPanelEvent()` (실재하는 진입점은 `createCloudSaveStorage()`뿐이다)
+
+## 설계 계약 (보류 중인 설계 기록)
+
+아래는 배선했다면 따랐을 계약을 보존한 기록이다. 현재 런타임 동작을 설명하지 않는다.
 
 - 비로그인 플레이는 기존 브라우저 세이브를 사용한다.
 - 로그인한 플레이는 ROP1 계정별 데이터를 읽고 변경 사항을 DB에 전송한다.
@@ -17,24 +44,7 @@
 - 다른 작품은 ROP1 계정 저장을 초기화하지 않는다.
 - 통신 실패·동일 키 충돌·로그인 변경 시 대기 사본과 오류 상태를 보존한다. 저장 위치 선택창과 충돌 해결 UI는 별도로 추가하지 않는다.
 
-## 독립 모듈 및 연결 구조
-
-| 모듈 | 역할 |
-|---|---|
-| [src/storage/rop1-storage.js](../src/storage/rop1-storage.js) | `connectRoP1Storage()` 진입 계약, ROP1 키 필터 및 별도 저널 네임스페이스 |
-| [src/storage/cloud-saves.js](../src/storage/cloud-saves.js) | 계정 세이브 동기화·저널·충돌/오류 보존 코어 |
-| [src/storage/rop1-worker-ready.js](../src/storage/rop1-worker-ready.js) | 안전한 서비스 워커 버전 확인 후 계정 API 통신 허용 |
-| [src/ui/account-session.js](../src/ui/account-session.js) | 선택 화면용 `createAccountSession()` (`/api/session` 조회) |
-| [src/ui/account.js](../src/ui/account.js) · [src/ui/account-input.js](../src/ui/account-input.js) | 선택 화면 계정 패널 UI 및 제스처 경계 판별(`isAccountPanelEvent`) |
-| [src/ui/gesture-gate.js](../src/ui/gesture-gate.js) | 호스트 제스처 경계의 `ignore` 술어 지원 (배선 시 `.rop-account` 예외 전달용) |
-| [server/local-save-service.js](../server/local-save-service.js) · [server/lib/sqlite-worker.js](../server/lib/sqlite-worker.js) | 로컬 개발용 SQLite 단일 라이터 워커 기반 HTTP 세이브 서비스 |
-| [server/save-api.js](../server/save-api.js) · [server/save-worker.js](../server/save-worker.js) | `/api/session`·`/api/saves` API 핸들러 및 독립 Worker 진입점 |
-
-배선 완료 시 호출 순서는 `src/entry.js` → `connectRoP1Storage()` → `src/app.js`의 기존 저장 함수다(현재 `src/entry.js`/`src/app.js`에는 의도적으로 미배선).
-
-대상 키는 `roomofprey.profile`, `roomofprey.rank`, `roomofprey.endings`, `roomofprey.save.quick:0`, `roomofprey.save.manual:0`부터 `manual:2`까지다. 수동 슬롯 키는 기존 데이터 호환용이며 새로운 슬롯 UI는 없다.
-
-[public/sw.js](../public/sw.js)는 API·인증 경로를 캐시하지 않고 이전 사본을 정리한다. 기존 서비스 워커가 있으면 안전한 버전인지 확인한 뒤 계정 API를 호출하며, 안전한 버전으로 갱신하지 못하면 API 통신을 중지하고 게스트 데이터를 보존한다.
+대상 키는 `roomofprey.profile`, `roomofprey.rank`, `roomofprey.endings`, `roomofprey.save.quick:0`, `roomofprey.save.manual:0`부터 `manual:2`까지이며, `isCloudSaveKey()`의 허용 목록이 이 키들을 포함한다(목록에는 타 팩 키도 함께 등재되어 있다). 수동 슬롯 키는 기존 데이터 호환용이며 새로운 슬롯 UI는 없다.
 
 ## 로컬 DB 실행
 
@@ -52,11 +62,11 @@ npm run dev
 ## 검증
 
 - **통합 단위·API 테스트**:
-  - [tests/unit/platform/platform-cloud-saves.test.js](../tests/unit/platform/platform-cloud-saves.test.js): `local-save-service`, `save-api`, `cloud-saves`, `account-session`, `account-ui` 및 실제 SQLite HTTP 서비스 왕복 검증.
-  - [tests/unit/rop1/rop1-vm-fast-p2.test.js](../tests/unit/rop1/rop1-vm-fast-p2.test.js): `rop1-cloud-storage`, `rop1-cloud-sw` 검증.
+  - [tests/unit/platform/platform-cloud-saves.test.js](../tests/unit/platform/platform-cloud-saves.test.js): `local-save-service`, `save-api` 및 실제 SQLite HTTP 서비스 왕복, 계정 바인딩·오리진·JSON·본문 제한 검증.
+  - [tests/unit/rop1/rop1-vm-fast-p2.test.js](../tests/unit/rop1/rop1-vm-fast-p2.test.js): `rop1-cloud-sw` 스위트 — [public/sw.js](../public/sw.js)의 API/인증 비캐시와 `rop-account-api-safe` 핸드셰이크 검증.
   - [tests/unit/platform/platform-native.test.js](../tests/unit/platform/platform-native.test.js): `safeReturnTo` 리다이렉트 자격증명 URL 차단 및 `local-save-service` SQLite 워커 종료 검증.
-- **참고 (이전 시점 브라우저 시나리오 기록)**: 2026-10-25 선택 화면 전용 로그인 연결 시점의 별도 브라우저 시나리오(`QA_HEADLESS_CASES=tests/headless/rop1-cloud-save-cases.mjs`, 단위·통합 110개 + 브라우저 3케이스 통과, `.analysis/qa/rop1-cloud-save-20261025-selector-final`)는 당시 배선 브랜치 기준 결과이며, 현재 `master`에서는 UI/엔트리 배선이 유예되어 있다. 또한 당시 메모에 남아 있던 `rop1-quicksave-process-render`([tests/unit/rop1/rop1-host-input-p1.test.js](../tests/unit/rop1/rop1-host-input-p1.test.js)) 및 `esbuild` 비번들 제약은 Phase 0–5에서 모두 해소되었다.
+- **참고 (이전 시점 브라우저 시나리오 기록)**: 2026-10-25 선택 화면 전용 로그인 연결 시점의 별도 브라우저 시나리오(`QA_HEADLESS_CASES=tests/headless/rop1-cloud-save-cases.mjs`, 단위·통합 110개 + 브라우저 3케이스 통과, `.analysis/qa/rop1-cloud-save-20261025-selector-final`)는 당시 배선 브랜치 기준 결과이며, 현재 Wave 4 `master`에서는 UI/엔트리 배선이 영구 보류되어 있다.
 
 ## 운영 상태
 
-저장소에 포함된 것은 독립 클라이언트 모듈과 로컬 개발용 SQLite API 서비스다. 제품 진입점(`src/entry.js`/`src/app.js`) 배선, 실제 ChatGPT 로그인·클라우드 저장 운영 전환(게임 에셋을 유지한 Worker 전환, Sites `DB` 바인딩, 호스팅용 마이그레이션 설정 및 배포)은 별도 후속 작업으로 남겨두었다. 로컬 모의 인증(`ROP_LOCAL_AUTH=1`)은 운영에 포함하지 않는다.
+저장소에 포함된 것은 독립 클라이언트 모듈(`src/storage/cloud-saves.js`)과 로컬 개발용 SQLite API 서비스(`server/*`)다. 제품 진입점([src/entry.js](../src/entry.js), [src/packs/rop1/host/boot.js](../src/packs/rop1/host/boot.js)) 배선과 실제 ChatGPT 로그인·클라우드 저장 운영 전환은 사용자 결정으로 **영구 보류**한다. 로컬 모의 인증(`ROP_LOCAL_AUTH=1`)은 운영에 포함하지 않는다.

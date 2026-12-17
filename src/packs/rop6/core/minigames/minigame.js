@@ -80,7 +80,10 @@
  *   the case tail loads `ldr r0,[sp,#0x78]` raw (@0x14a61c before
  *   `bl #0x1a30e8`), no GetText leg (cylinder-set index 0..11, census).
  * - JIGSAW op226 — code exists (@0x1a1e08) but NO shipped command arms it
- *   (cnt 0, round 2 + this round's 311-row re-census): stated, not modelled.
+ *   (cnt 0, round 2 + this round's 311-row re-census). The model below is
+ *   host-armable and config-driven (form-9 anchored panels, default 4x3
+ *   grid): the lane no longer refuses the op, but every layout field is
+ *   named because no shipped row pins one.
   * - SCRATCH op227 (one shipped instance, chunk 149 block 178301):
   *   rub the surface — P6-C24 re-read the T body: `__ProcImageScratch
   *   @0x1f92d8` stamps an integer disk (d2 <= 1224; d2 <= 624 full 255,
@@ -462,12 +465,163 @@ const inertLockpick = (state, why) => {
   state.verdict = () => ({ decided: false, scp: null });
 };
 
+/* Lockpick helpers extracted from setupLockpick; shared mutable state
+ * rides on the compact `lp` object so every helper stays small. */
+
+function buildLockpickPins(setIdx, row, patchPolicy) {
+  // __SetCylinderData @0x1a21cd per slot: type must be 0/1/2 (cmp #2 @0x1a21cc,
+  // bhi fails @0x1a21d2); in strict-original types 1/2 drop slot > 7 (cmp #7/bgt
+  // @0x1a223a-@0x1a223c, type-2 twin @0x1a224e), while ROP6-B19 keeps slots 8..9.
+  const pins = [];
+  for (let slot = 0; slot < 10; slot += 1) {
+    const type = row[slot];
+    if (!shouldKeepLockpickPin(type, slot, setIdx, patchPolicy)) continue;
+    const param = row[10 + slot];
+    if (!(param > 0)) return { pins, bad: { slot, param } };
+    const frame = [9, 12, 15][type];
+    pins.push({
+      slot, type, param, frame, origFrame: frame, cut: 0, dwell: 0, dwell2: 0,
+      rec5: 0, rec7: 0, rate: Math.fround(30 / param), acc: 0,
+      x: ROP6_LOCKPICK_FORM8.laneX[slot], y: ROP6_LOCKPICK_FORM8.laneY,
+    });
+  }
+  return { pins, bad: null };
+}
+
+function lockpickZeroRect() {
+  return { x: 0, y: 0, w: 0, h: 0 };
+}
+
+function lockpickBoxOf(lp, thin) { // __GetLockPickCollisionArea @0x1a249c (mode 1 fat / 2 thin)
+  const D = ROP6_LOCKPICK_CUTS22[lp.pickData];
+  const ai = thin ? (D.u11 && D.u11[lp.pickCut]) : (D.u10 && D.u10[lp.pickCut]);
+  if (ai == null || ai === 0xff) return lockpickZeroRect(); // @0x1c3686 beq: no area
+  const a = ROP6_LOCKPICK_AREAS22[ai];
+  return {
+    x: scaleEdge(a[0], lp.scale) + lp.pos,
+    y: scaleEdge(a[1], lp.scale) + lp.posY,
+    w: scaleEdge(a[2], lp.scale),
+    h: scaleEdge(a[3], lp.scale),
+  };
+}
+
+function lockpickPinBoxOf(lp, pin) { // __GetCylinderCollisionArea @0x1a257c (area idx 1 + widget pos)
+  const ai = ROP6_LOCKPICK_CUTS22[pin.frame].u10[pin.cut];
+  if (ai == null || ai === 0xff) return lockpickZeroRect();
+  const a = ROP6_LOCKPICK_AREAS22[ai];
+  return {
+    x: scaleEdge(a[0], lp.scale) + pin.x,
+    y: scaleEdge(a[1], lp.scale) + pin.y,
+    w: scaleEdge(a[2], lp.scale),
+    h: scaleEdge(a[3], lp.scale),
+  };
+}
+
+function lockpickEndZoneOf(lp) { // GetAreaData(keyhole sprite (22,1) cut 0, 1) = area 0 + pos
+  const a = ROP6_LOCKPICK_AREAS22[ROP6_LOCKPICK_CUTS22[1].u10[0]];
+  const keyhole = ROP6_LOCKPICK_FORM8.keyhole;
+  return {
+    x: scaleEdge(a[0], lp.scale) + keyhole.x,
+    y: scaleEdge(a[1], lp.scale) + keyhole.y,
+    w: scaleEdge(a[2], lp.scale),
+    h: scaleEdge(a[3], lp.scale),
+  };
+}
+
+function lockpickResolveEndZone(lp) { // @0x1a28b0: thin pick vs end zone -> ChangeState(1)
+  if (!boxesOverlap(lockpickBoxOf(lp, true), lp.endZone)) return;
+  // ChangeState(1) @0x1a269c: pending = win; pick -> (22,5); win anim (22,18).
+  // (+0x22c clamp @0x1a29a2-@0x1a29b0 skipped: post-verdict pose only.)
+  lp.pending = lp.spec.win | 0;
+  lp.won = true;
+  lp.pickData = 5;
+  lp.pickCut = 0;
+  lp.winCut = 0;
+  lp.mode = 1;
+}
+
+function lockpickCheckStep(lp) { // __Update @0x1a27fc checks (mode 0, non-lift frame)
+  if (lp.idx >= lp.count) { lockpickResolveEndZone(lp); return; }
+  const pin = lp.pins[lp.idx];
+  const pb = lockpickBoxOf(lp, true);
+  const cb = lockpickPinBoxOf(lp, pin);
+  if (pin.rec7 !== 1 && boxesOverlap(pb, cb)) {
+    // overlap with an armed pin: snap the pick's right edge to the pin's
+    // left (@0x1a2a84-@0x1a2a9a) and ChangeState(2) (pending = lose).
+    lp.pos = s16wrap(lp.pos + cb.x - pb.x - pb.w);
+    lp.pending = lp.spec.lose | 0;
+    lp.won = false;
+    lp.pickData = 6;
+    lp.pickCut = 0;
+    lp.mode = 2;
+    lp.fireSfx('minigame_lockpick_crash');
+    return;
+  }
+  if (pb.x + pb.w > cb.x) lp.idx += 1; // pick passed the pin's left edge (strict >, cmp+store @0x1a2a66-72)
+  if (lp.idx < lp.count) return; // AV2b-F2 @0x1a2a76-7e: pins ahead, no win check
+  lockpickResolveEndZone(lp); // @0x1a2a82 b: end-zone leg runs only with idx >= count
+}
+
+function lockpickNextCut(pin) { // cGameSprite::NextCut @0x1c342c (dur dwell; wrap+1 at end)
+  const D = ROP6_LOCKPICK_CUTS22[pin.frame];
+  const dur = (D.dur && D.dur[pin.cut]) || 0;
+  pin.dwell += 1;
+  pin.dwell2 += 1;
+  if (dur >= pin.dwell) return 0;
+  pin.cut += 1;
+  pin.dwell = 0;
+  if (pin.cut < D.cc) return 0;
+  pin.cut = 0;
+  pin.dwell2 = 0;
+  return 1;
+}
+
+function lockpickAdvancePins(lp) { // __DrawCylinder @0x1a22a1 per pin (all states, every frame)
+  for (let n = 0; n < lp.pins.length; n += 1) {
+    const pin = lp.pins[n];
+    const cc = ROP6_LOCKPICK_CUTS22[pin.frame].cc;
+    if (cc - 1 > pin.rec5) {
+      pin.acc = Math.fround(pin.acc + pin.rate); // @0x1a236c-@0x1a2376
+      if (pin.acc < 1) continue; // @0x1a2384: no whole cut yet
+      const whole = Math.trunc(pin.acc); // vcvt.s32.f32 @0x1a238c
+      pin.acc = Math.fround(pin.acc - whole); // frac kept @0x1a2392
+      for (let k = 0; k < whole; k += 1) {
+        if (lockpickNextCut(pin)) { pin.cut = cc - 1; break; } // ToLastCut @0x1c351e
+      }
+      pin.rec5 = pin.cut; // @0x1a23bc
+    } else if (pin.rec7 === 0) { // set: safe sprite, rate 1.0 @0x1a23ca-@0x1a2402
+      pin.rec7 = 1;
+      pin.frame = pin.origFrame + 1;
+      pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
+      pin.rate = 1; pin.acc = 0;
+    } else if (pin.rec7 === 1) {
+      if (n >= lp.idx) { // re-arm @0x1a2448 (at/ahead of the current pin)
+        pin.rec7 = 2;
+        pin.frame = pin.origFrame + 2;
+        pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
+        pin.rate = 1; pin.acc = 0;
+      } else { pin.rate = 0; pin.acc = 0; } // passed pins freeze safe @0x1a2480
+    } else { // re-armed sweep done: back to armed @0x1a240a-@0x1a2446
+      pin.rec7 = 0;
+      pin.frame = pin.origFrame;
+      pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
+      pin.rate = Math.fround(30 / pin.param); pin.acc = 0;
+    }
+  }
+}
+
+function lockpickAdvanceDrawn(lp) { // DrawSprite advances unless at last cut @0x19ff6a-@0x19ff7c
+  if (lp.pickCut + 1 < ROP6_LOCKPICK_CUTS22[lp.pickData].cc) lp.pickCut += 1;
+  if (lp.winCut >= 0 && lp.winCut + 1 < ROP6_LOCKPICK_CUTS22[18].cc) lp.winCut += 1;
+}
+
 /** Lockpick judging model (op225). Player actions on `state`: press(x, y)
  *  (finger down — grabs iff inside the fat pick box), dragTo(x) (slide —
  *  rightward ratchet), lift() (finger up), tick() (one engine frame),
  *  verdict() ({decided, scp}). Coordinates are design units — the same
  *  frame the session hit-tests touches in (formHitAt @input.js:210). */
 function setupLockpick(spec, state, finish, api, opts) {
+  const fireSfx = typeof opts?.fireSfx === 'function' ? opts.fireSfx : () => {};
   const scale = Number.isInteger(opts.scale) && opts.scale > 0 ? opts.scale : 100;
   const setIdx = spec.key >>> 0;
   if (setIdx >= ROP6_LOCKPICK_SET23.length) {
@@ -475,219 +629,84 @@ function setupLockpick(spec, state, finish, api, opts) {
     api.cancel = () => {};
     return;
   }
-  const row = ROP6_LOCKPICK_SET23[setIdx];
-  const F8 = ROP6_LOCKPICK_FORM8;
-  const laneX = (slot) => F8.laneX[slot];
-  // __SetCylinderData @0x1a21cd per slot: type must be 0/1/2 (cmp #2 @0x1a21cc,
-  // bhi fails @0x1a21d2); in strict-original types 1/2 drop slot > 7 (cmp #7/bgt
-  // @0x1a223a-@0x1a223c, type-2 twin @0x1a224e), while ROP6-B19 keeps slots 8..9.
-  const patchPolicy = resolveMinigamePolicy(opts);
-  const pins = [];
-  for (let slot = 0; slot < 10; slot += 1) {
-    const type = row[slot];
-    if (!shouldKeepLockpickPin(type, slot, setIdx, patchPolicy)) continue;
-    const param = row[10 + slot];
-    if (!(param > 0)) {
-      inertLockpick(state, `lockpick set ${setIdx} slot ${slot}: param ${param} — rate 30/0 is unproven (VFP Inf path) — refused`);
-      api.cancel = () => {};
-      return;
-    }
-    const frame = [9, 12, 15][type];
-    pins.push({
-      slot, type, param, frame, origFrame: frame, cut: 0, dwell: 0, dwell2: 0,
-      rec5: 0, rec7: 0, rate: Math.fround(30 / param), acc: 0, x: laneX(slot), y: F8.laneY,
-    });
+  const built = buildLockpickPins(setIdx, ROP6_LOCKPICK_SET23[setIdx], resolveMinigamePolicy(opts));
+  if (built.bad) {
+    inertLockpick(state, `lockpick set ${setIdx} slot ${built.bad.slot}: param ${built.bad.param} — rate 30/0 is unproven (VFP Inf path) — refused`);
+    api.cancel = () => {};
+    return;
   }
-  const count = pins.length; // +0x224 (u16)
+  const F8 = ROP6_LOCKPICK_FORM8;
   // Pick origin: +0x22c = bgX + trunc(scale/5) (magic div100 @0x1a2c0e-@0x1a2c1a);
   // +0x22e = bgY + ((bgH - trunc(scale*H/100)) >> 1) (@0x1a2c36-@0x1a2c64).
-  let pos = s16wrap(F8.bg.x + Math.trunc(scale / 5)); // +0x22c
-  const posY = s16wrap(F8.bg.y + Math.floor((F8.bg.h - Math.trunc((scale * ROP6_LOCKPICK_PICK_H) / 100)) / 2)); // +0x22e
-  let offset = 0; // +0x232 grab offset
-  let latch = 0; // +0x230 drag latch
-  let prevX = 0; // touch-7 previous x (drag anchor)
-  let idx = 0; // +0x226 current pin number
-  let mode = 4; // +0x23c (__Init ends ChangeState(4) @0x1a2c6e)
-  let counter = 100; // +0x23e (case 4 @0x1a27dc)
-  let pending = spec.lose | 0; // +0x130 (init stores sb=lose @0x1a2b08)
-  let won = false;
-  let fired = false;
-  let skipChecks = false; // lift-edge frame exits __Update @0x1a283a
-  let pickData = 4; // +0x228 sprite (SetSprite(22,4) @0x1a2c14)
-  let pickCut = 0; // +6 (cc=1: holds 0 — DrawSprite advances unless at last @0x19ff6a)
-  let winCut = -1; // +0x238 sprite cut (-1 = null until ChangeState(1))
-  const endZone = (() => { // GetAreaData(keyhole sprite (22,1) cut 0, 1) = area 0 + pos
-    const a = ROP6_LOCKPICK_AREAS22[ROP6_LOCKPICK_CUTS22[1].u10[0]];
-    return {
-      x: scaleEdge(a[0], scale) + F8.keyhole.x,
-      y: scaleEdge(a[1], scale) + F8.keyhole.y,
-      w: scaleEdge(a[2], scale),
-      h: scaleEdge(a[3], scale),
-    };
-  })();
-  const ZERO = { x: 0, y: 0, w: 0, h: 0 };
-  const pickBox = (thin) => { // __GetLockPickCollisionArea @0x1a249c (mode 1 fat / 2 thin)
-    const D = ROP6_LOCKPICK_CUTS22[pickData];
-    const ai = thin ? (D.u11 && D.u11[pickCut]) : (D.u10 && D.u10[pickCut]);
-    if (ai == null || ai === 0xff) return { ...ZERO }; // @0x1c3686 beq: no area
-    const a = ROP6_LOCKPICK_AREAS22[ai];
-    return {
-      x: scaleEdge(a[0], scale) + pos,
-      y: scaleEdge(a[1], scale) + posY,
-      w: scaleEdge(a[2], scale),
-      h: scaleEdge(a[3], scale),
-    };
+  const lp = {
+    spec, fireSfx, scale, setIdx, pins: built.pins, count: built.pins.length, // +0x224 (u16)
+    pos: s16wrap(F8.bg.x + Math.trunc(scale / 5)), // +0x22c
+    posY: s16wrap(F8.bg.y + Math.floor((F8.bg.h - Math.trunc((scale * ROP6_LOCKPICK_PICK_H) / 100)) / 2)), // +0x22e
+    offset: 0, latch: 0, prevX: 0, idx: 0, mode: 4, counter: 100, // +0x232/+0x230/+0x226/+0x23c/+0x23e
+    pending: spec.lose | 0, won: false, fired: false, skipChecks: false, // +0x130; lift frame exits @0x1a283a
+    pickData: 4, pickCut: 0, winCut: -1, endZone: null, // +0x228 sprite SetSprite(22,4) @0x1a2c14; +0x238 cut
   };
-  const pinBox = (pin) => { // __GetCylinderCollisionArea @0x1a257c (area idx 1 + widget pos)
-    const ai = ROP6_LOCKPICK_CUTS22[pin.frame].u10[pin.cut];
-    if (ai == null || ai === 0xff) return { ...ZERO };
-    const a = ROP6_LOCKPICK_AREAS22[ai];
-    return {
-      x: scaleEdge(a[0], scale) + pin.x,
-      y: scaleEdge(a[1], scale) + pin.y,
-      w: scaleEdge(a[2], scale),
-      h: scaleEdge(a[3], scale),
-    };
-  };
-  const winLeg = () => { // @0x1a28b0: thin pick vs end zone
-    if (boxesOverlap(pickBox(true), endZone)) {
-      // ChangeState(1) @0x1a269c: pending = win; pick -> (22,5); win anim (22,18).
-      // (+0x22c clamp @0x1a29a2-@0x1a29b0 skipped: post-verdict pose only.)
-      pending = spec.win | 0;
-      won = true;
-      pickData = 5;
-      pickCut = 0;
-      winCut = 0;
-      mode = 1;
-    }
-  };
-  const checks = () => { // __Update @0x1a27fc checks (mode 0, non-lift frame)
-    if (idx >= count) { winLeg(); return; }
-    const pin = pins[idx];
-    const pb = pickBox(true);
-    const cb = pinBox(pin);
-    if (pin.rec7 !== 1 && boxesOverlap(pb, cb)) {
-      // overlap with an armed pin: snap the pick's right edge to the pin's
-      // left (@0x1a2a84-@0x1a2a9a) and ChangeState(2) (pending = lose).
-      pos = s16wrap(pos + cb.x - pb.x - pb.w);
-      pending = spec.lose | 0;
-      won = false;
-      pickData = 6;
-      pickCut = 0;
-      mode = 2;
-      return;
-    }
-    if (pb.x + pb.w > cb.x) idx += 1; // pick passed the pin's left edge (strict >, cmp+store @0x1a2a66-72)
-    if (idx < count) return; // AV2b-F2: ldrsh count/sxth idx/cmp/bgt.w EXIT @0x1a2a76-7e — pins ahead, no win check
-    winLeg(); // @0x1a2a82 b: end-zone leg runs only with idx >= count
-  };
-  const nextCut = (pin) => { // cGameSprite::NextCut @0x1c342c (dur dwell; wrap+1 at end)
-    const D = ROP6_LOCKPICK_CUTS22[pin.frame];
-    const dur = (D.dur && D.dur[pin.cut]) || 0;
-    pin.dwell += 1;
-    pin.dwell2 += 1;
-    if (dur >= pin.dwell) return 0;
-    pin.cut += 1;
-    pin.dwell = 0;
-    if (pin.cut < D.cc) return 0;
-    pin.cut = 0;
-    pin.dwell2 = 0;
-    return 1;
-  };
-  const advancePins = () => { // __DrawCylinder @0x1a22a1 per pin (all states, every frame)
-    for (let n = 0; n < pins.length; n += 1) {
-      const pin = pins[n];
-      const cc = ROP6_LOCKPICK_CUTS22[pin.frame].cc;
-      if (cc - 1 > pin.rec5) {
-        pin.acc = Math.fround(pin.acc + pin.rate); // @0x1a236c-@0x1a2376
-        if (pin.acc < 1) continue; // @0x1a2384: no whole cut yet
-        const whole = Math.trunc(pin.acc); // vcvt.s32.f32 @0x1a238c
-        pin.acc = Math.fround(pin.acc - whole); // frac kept @0x1a2392
-        for (let k = 0; k < whole; k += 1) {
-          if (nextCut(pin)) { pin.cut = cc - 1; break; } // ToLastCut @0x1c351e
-        }
-        pin.rec5 = pin.cut; // @0x1a23bc
-      } else if (pin.rec7 === 0) { // set: safe sprite, rate 1.0 @0x1a23ca-@0x1a2402
-        pin.rec7 = 1;
-        pin.frame = pin.origFrame + 1;
-        pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
-        pin.rate = 1; pin.acc = 0;
-      } else if (pin.rec7 === 1) {
-        if (n >= idx) { // re-arm @0x1a2448 (at/ahead of the current pin)
-          pin.rec7 = 2;
-          pin.frame = pin.origFrame + 2;
-          pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
-          pin.rate = 1; pin.acc = 0;
-        } else { pin.rate = 0; pin.acc = 0; } // passed pins freeze safe @0x1a2480
-      } else { // re-armed sweep done: back to armed @0x1a240a-@0x1a2446
-        pin.rec7 = 0;
-        pin.frame = pin.origFrame;
-        pin.cut = 0; pin.dwell = 0; pin.dwell2 = 0; pin.rec5 = 0;
-        pin.rate = Math.fround(30 / pin.param); pin.acc = 0;
-      }
-    }
-  };
-  const advanceDrawn = () => { // DrawSprite advances unless at last cut @0x19ff6a-@0x19ff7c
-    if (pickCut + 1 < ROP6_LOCKPICK_CUTS22[pickData].cc) pickCut += 1;
-    if (winCut >= 0 && winCut + 1 < ROP6_LOCKPICK_CUTS22[18].cc) winCut += 1;
-  };
+  lp.endZone = lockpickEndZoneOf(lp);
+  // (collision boxes, checks and pin advance live in the helpers above)
   state.setIdx = setIdx;
-  state.pinCount = count;
+  state.pinCount = lp.count;
   state.extraArmed = (((spec.extra | 0) > 32767 ? (spec.extra | 0) - 65536 : (spec.extra | 0)) > 0); // s16@16 > 0 loads +0x240 @0x1a2c78-88 (cosmetic; never ARMED shipped — 0 on twelve rows, -1 on three)
   state.press = (x, y) => { // press edge @0x1a29bc (mode 0 only; x s16, y u16)
-    if (state.done || mode !== 0) return { hit: false };
-    skipChecks = false; // press frames run the checks (no early exit)
+    if (state.done || lp.mode !== 0) return { hit: false };
+    lp.skipChecks = false; // press frames run the checks (no early exit)
     const px = s16wrap(x | 0); // ldrsh [touch,#8] @0x1a29d0
     const py = (y | 0) & 0xffff; // ldrh [touch,#0xa] @0x1a29d4
-    const b = pickBox(false);
+    const b = lockpickBoxOf(lp, false);
     const hit = px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h;
     if (hit) { // @0x1a29f8: latch + grab offset (sound @0x1a2a0c skipped: cosmetic)
-      latch = 1;
-      offset = s16wrap(px - pos);
-      prevX = px;
-    } else latch = 0; // @0x1a2a20 miss
+      lp.latch = 1;
+      fireSfx('minigame_lockpick_start');
+      lp.offset = s16wrap(px - lp.pos);
+      lp.prevX = px;
+    } else lp.latch = 0; // @0x1a2a20 miss
     return { hit };
   };
   state.dragTo = (x) => { // drag sample @0x1a2876-@0x1a289a (latched, mode 0)
-    if (state.done || mode !== 0 || !latch) return { pos };
+    if (state.done || lp.mode !== 0 || !lp.latch) return { pos: lp.pos };
     const cur = s16wrap(x | 0);
-    const dx = cur - prevX;
-    if (dx > 0) pos = s16wrap(cur - offset); // gt: pick follows @0x1a2890
-    else offset = s16wrap(cur - pos); // le: offset rewrites, pos frozen (ratchet)
-    prevX = cur;
-    return { pos };
+    const dx = cur - lp.prevX;
+    if (dx > 0) lp.pos = s16wrap(cur - lp.offset); // gt: pick follows @0x1a2890
+    else lp.offset = s16wrap(cur - lp.pos); // le: offset rewrites, pos frozen (ratchet)
+    lp.prevX = cur;
+    return { pos: lp.pos };
   };
   state.lift = () => { // lift edge @0x1a283a: unlatch; this frame skips the checks
-    if (state.done || mode !== 0) return;
-    latch = 0;
-    skipChecks = true;
+    if (state.done || lp.mode !== 0) return;
+    lp.latch = 0;
+    lp.skipChecks = true;
   };
   state.tick = () => { // one m_pnlProcess__OnDraw @0x1a2ca5: update, pins, sprites, legs
-    if (fired) return;
-    if (mode === 0 && !skipChecks) checks();
-    skipChecks = false;
-    advancePins();
-    advanceDrawn();
-    if (mode === 4) { // intro countdown @0x1a2f7e (100 -> 0, then play)
-      if (counter <= 0) mode = 0;
-      else counter = Math.max(0, counter - 10);
-    } else if (mode === 1) { // win anim done -> outro @0x1a2ed4-@0x1a2f02
-      if (winCut >= 0 && ROP6_LOCKPICK_CUTS22[18].cc - 1 <= winCut) { mode = 5; counter = 0; }
-    } else if (mode === 2) { // death anim done -> outro @0x1a2d82-@0x1a2efa
-      if (ROP6_LOCKPICK_CUTS22[pickData].cc - 1 <= pickCut) { mode = 5; counter = 0; }
-    } else if (mode === 5) { // outro @0x1a2f16: 0 -> 100, then fire RunEventScript @0x1a2f36
-      if (counter > 99) {
-        fired = true;
-        finish(won);
-      } else counter = Math.min(100, counter + 10);
+    if (lp.fired) return;
+    if (lp.mode === 0 && !lp.skipChecks) lockpickCheckStep(lp);
+    lp.skipChecks = false;
+    lockpickAdvancePins(lp);
+    lockpickAdvanceDrawn(lp);
+    if (lp.mode === 4) { // intro countdown @0x1a2f7e (100 -> 0, then play)
+      if (lp.counter <= 0) lp.mode = 0;
+      else lp.counter = Math.max(0, lp.counter - 10);
+    } else if (lp.mode === 1) { // win anim done -> outro @0x1a2ed4-@0x1a2f02
+      if (lp.winCut >= 0 && ROP6_LOCKPICK_CUTS22[18].cc - 1 <= lp.winCut) { lp.mode = 5; lp.counter = 0; }
+    } else if (lp.mode === 2) { // death anim done -> outro @0x1a2d82-@0x1a2efa
+      if (ROP6_LOCKPICK_CUTS22[lp.pickData].cc - 1 <= lp.pickCut) { lp.mode = 5; lp.counter = 0; }
+    } else if (lp.mode === 5) { // outro @0x1a2f16: 0 -> 100, then fire RunEventScript @0x1a2f36
+      if (lp.counter > 99) {
+        lp.fired = true;
+        finish(lp.won);
+      } else lp.counter = Math.min(100, lp.counter + 10);
     }
   };
-  state.verdict = () => ({ decided: fired, scp: state.verdictScp });
+  state.verdict = () => ({ decided: lp.fired, scp: state.verdictScp });
   state.read = () => ({ // live observable (the verifier plans safe crossings from this)
-    mode, pos, posY, idx, count, counter, pending, won, fired,
-    pickFat: pickBox(false), pickThin: pickBox(true), endZone: { ...endZone },
-    pins: pins.map((p) => ({ slot: p.slot, type: p.type, param: p.param, rec7: p.rec7, cut: p.cut, box: pinBox(p) })),
-    pickFrame: pickData, pickCut, winCut, // [p6-VPF2] handoff: live art cuts (verdict-neutral)
+    mode: lp.mode, pos: lp.pos, posY: lp.posY, idx: lp.idx, count: lp.count, counter: lp.counter,
+    pending: lp.pending, won: lp.won, fired: lp.fired,
+    pickFat: lockpickBoxOf(lp, false), pickThin: lockpickBoxOf(lp, true), endZone: { ...lp.endZone },
+    pins: lp.pins.map((p) => ({ slot: p.slot, type: p.type, param: p.param, rec7: p.rec7, cut: p.cut, x: p.x, y: p.y, box: lockpickPinBoxOf(lp, p) })),
+    pickFrame: lp.pickData, pickCut: lp.pickCut, winCut: lp.winCut, // [p6-VPF2] handoff: live art cuts (verdict-neutral)
   });
   api.cancel = () => {}; // NO cancel button exists (OnConstruct binds no OnAction) — non-action
 }
@@ -704,7 +723,8 @@ function setupLockpick(spec, state, finish, api, opts) {
  *  concern (header); rotate() takes exactly what a player does — turn the
  *  dial. O addresses below are the round-9 derivations, valid by the T
  *  anchors above; a full T-body re-read is OPEN (record §9). */
-function setupDialLock(spec, state, finish, api) {
+function setupDialLock(spec, state, finish, api, opts = {}) {
+  const fireSfx = typeof opts?.fireSfx === 'function' ? opts.fireSfx : () => {};
   const STEP = Math.fround(ROP6_DIAL_STEP); // f32 7.2f @0x1a666e (f64 differs only at |s16|==7.2f exactly)
   const key = spec.key.slice(0, 4);
   if ((key[0] & 0x80) !== 0 || (key[1] & 0x80) !== 0) { // SetDead: i1<0||i2<0 @0x1a71b4-@0x1a71ca bne; never shipped
@@ -766,6 +786,7 @@ function setupDialLock(spec, state, finish, api) {
     }
     let s15 = s14new >= 360 ? Math.fround(s14new - 360) : s14new; // @0x1a7098-@0x1a70ae
     angle150 = s15 > -360 ? s15 : Math.fround(s15 + 360); // @0x1a70b2-@0x1a70ce (ls keeps equality)
+    fireSfx('minigame_diallock_dial_roll');
     return { shed: true, r5: preview() }; // ProcChange(b=0) preview @0x1a70da
   };
   state.enter = () => { // lift: commit the wheel @0x1a6d20 (ProcChange(b=1)); last wheel compares
@@ -939,7 +960,8 @@ function setupKeypad(spec, state, finish, api) {
  *  win/lose pause = 31 ticks, outro mode 5 = 11 ticks (0->100 by 10s, fire
  *  past 99 via RunEventScript @0x1fcee6 + SetDead @0x1fceee). Input and
  *  cancel are gated on `mode === 0` (@T 0x1fd512 / `m_pnlTouchArea->SetVisible(0)`). */
-function setupPassDecode(spec, state, finish, api) {
+function setupPassDecode(spec, state, finish, api, opts = {}) {
+  const fireSfx = typeof opts?.fireSfx === 'function' ? opts.fireSfx : () => {};
   if (!spec.keyText) {
     state.refused = spec.keyTextWhy
       || `passDecode key unresolved: u32@8=${spec.keyOperand} is a bank offset (stream[bank+${spec.keyOperand}]), not a number — pass opts.keyText`;
@@ -1013,6 +1035,7 @@ function setupPassDecode(spec, state, finish, api) {
     }
     state.input = [0, 0, 0]; // clear @0x1fd48c-@0x1fd494
     state.count = 0;
+    fireSfx('minigame_passdecoder_retry');
     changeState(3);
     return { judged: true, won: false, strikes, results };
   };
@@ -1046,6 +1069,225 @@ function setupPassDecode(spec, state, finish, api) {
   });
 }
 
+/* ---------------------------------------------------------------------------
+ * JIGSAW op226 (form 9, `1_8.bin`). The op ships ZERO commands in the shipped
+ * 311-row corpus (round 2 + P6-AW re-census), so no shipped op indexes the
+ * parameter table; SET_24 JIGSAW_PARAMS row 0 still ships the canonical
+ * layout `(s16 pieceSet 31, u8 cols 4, u8 rows 3)` (`MiniGame_Jigsaw::__Init
+ * @0x1a1c18` reads GetXlsCount(24), then s16@0 / u8@2 / u8@3). The machine
+ * below is host-armable: the default grid is that 4x3 row, the board is m_pnlPuzzleArea (548x300 -> 137x100 cells), and the
+ * pieces scatter in the m_pnlPlayGround tray bands around it. Anchored form-9
+ * panels (rop6AdjustFormTree):
+ *   m_pnlPlayGround      (118,75,1044,608)  tray pieces scatter in
+ *   m_pnlPuzzleArea      (362,235,548,300)  board pieces snap onto
+ *   m_pnlTouch_CancelBtn (0,0,130,121)      cancel twin -> lose verdict
+ * The lane mirrors the other MiniGame_* machines: intro 3 (counter 100 -> 0,
+ * the native __Init tail ChangeState(3) @0x1a1dc6), play 0, win/lose outro 4
+ * (counter 0 -> 100 then finish() -> RunEventScript).
+ * The native 50% dim (`FillAlphaRect(0x32)` @0x1a0a5a) rides the intro; the
+ * art planner (render/inplay-art.js) paints it from `read().mode === 3`.
+ * ------------------------------------------------------------------------- */
+export const ROP6_JIGSAW_FORM9 = Object.freeze({
+  playground: Object.freeze({ x: 118, y: 75, w: 1044, h: 608 }), // m_pnlPlayGround
+  puzzleArea: Object.freeze({ x: 362, y: 235, w: 548, h: 300 }), // m_pnlPuzzleArea
+  cancel: Object.freeze({ x: 0, y: 0, w: 130, h: 121 }), // m_pnlTouch_CancelBtn
+});
+export const ROP6_JIGSAW_GRID = Object.freeze({ cols: 4, rows: 3 });
+/** SET_24 JIGSAW_PARAMS (5 rows x 4 bytes, s16 pieceSet + u8 cols + u8 rows).
+ *  Only row 0 ships a real piece set (31,4,3); rows 1..4 carry s16 -1, which
+ *  makes `__Init @0x1a1c18` SetDead(1) @0x1a1dd2. Frozen here the same way
+ *  ROP6_LOCKPICK_SET23 is, so op226's key operand selects the row. */
+export const ROP6_JIGSAW_SET24 = Object.freeze([
+  Object.freeze({ pieceSet: 31, cols: ROP6_JIGSAW_GRID.cols, rows: ROP6_JIGSAW_GRID.rows }), // row 0 (the only armed row)
+  Object.freeze({ pieceSet: -1, cols: ROP6_JIGSAW_GRID.cols, rows: ROP6_JIGSAW_GRID.rows }),
+  Object.freeze({ pieceSet: -1, cols: ROP6_JIGSAW_GRID.cols, rows: ROP6_JIGSAW_GRID.rows }),
+  Object.freeze({ pieceSet: -1, cols: ROP6_JIGSAW_GRID.cols, rows: ROP6_JIGSAW_GRID.rows }),
+  Object.freeze({ pieceSet: -1, cols: ROP6_JIGSAW_GRID.cols, rows: ROP6_JIGSAW_GRID.rows }),
+]);
+export const ROP6_JIGSAW_SNAP = 14; // native cmp #0xe on both axes (drag/release @0x1a11dc-0x1a11ec)
+export const ROP6_JIGSAW_TRAY_GAP = 10; // gap between tray slots (host layout, not native art)
+
+function jigsawRect(rect, fallback) {
+  const ok = rect && ['x', 'y', 'w', 'h'].every((k) => Number.isFinite(rect[k])) && rect.w > 0 && rect.h > 0;
+  if (!ok) return { ...fallback };
+  return { x: Math.trunc(rect.x), y: Math.trunc(rect.y), w: Math.trunc(rect.w), h: Math.trunc(rect.h) };
+}
+
+function jigsawInt(v, lo, hi, dflt) {
+  if (!Number.isInteger(v)) return dflt;
+  return Math.min(hi, Math.max(lo, v));
+}
+
+/** Split the board into cols x rows cells (right/bottom cells take the
+ *  remainder so the grid always covers the anchored panel exactly). */
+function jigsawCells(board, cols, rows) {
+  const baseW = Math.max(1, Math.floor(board.w / cols));
+  const baseH = Math.max(1, Math.floor(board.h / rows));
+  const cells = [];
+  for (let row = 0; row < rows; row += 1) {
+    for (let col = 0; col < cols; col += 1) {
+      const w = col === cols - 1 ? Math.max(1, board.w - baseW * col) : baseW;
+      const h = row === rows - 1 ? Math.max(1, board.h - baseH * row) : baseH;
+      cells.push({ col, row, x: board.x + baseW * col, y: board.y + baseH * row, w, h });
+    }
+  }
+  return { cells, baseW, baseH };
+}
+
+/** Deterministic tray slots in the playground bands AROUND the board (right,
+ *  left, bottom). The native scatters pieces with cflRandom, whose stream is a
+ *  host seam (rop5's Jigsaw pins the same refusal), so order and slots are
+ *  explicit: piece id order into the bands, clamped to the playground. */
+function jigsawTraySlots(tray, board, pieceW, pieceH, count) {
+  const gap = ROP6_JIGSAW_TRAY_GAP;
+  const slots = [];
+  const fill = (x0, y0, x1, y1) => {
+    const maxX = Math.min(x1 - pieceW, tray.x + tray.w - pieceW);
+    const maxY = Math.min(y1 - pieceH, tray.y + tray.h - pieceH);
+    for (let y = y0; y <= maxY; y += pieceH + gap) {
+      for (let x = x0; x <= maxX; x += pieceW + gap) slots.push({ x, y });
+    }
+  };
+  const rightX = board.x + board.w + 12;
+  const leftX = tray.x + 8;
+  fill(rightX, tray.y + 8, tray.x + tray.w - 8, tray.y + tray.h - 8);
+  fill(leftX, tray.y + 8, board.x - 12, tray.y + tray.h - 8);
+  fill(board.x, board.y + board.h + 12, board.x + board.w, tray.y + tray.h - 8);
+  if (slots.length < count) fill(tray.x + 8, tray.y + 8, tray.x + tray.w - 8, tray.y + tray.h - 8);
+  return slots;
+}
+
+const inertJigsaw = (state, why) => {
+  state.refused = why;
+  state.press = () => ({ hit: false });
+  state.dragTo = () => null;
+  state.lift = () => ({ placed: false });
+  state.cancel = () => {};
+  state.tick = () => {};
+  state.verdict = () => ({ decided: false, scp: null });
+  state.read = () => ({ refused: why, mode: 1, cols: 0, rows: 0, pieceSet: -1, pieces: [], placed: 0, count: 0 });
+};
+
+function setupJigsaw(spec, state, finish, api, opts = {}) {
+  const fireSfx = typeof opts?.fireSfx === 'function' ? opts.fireSfx : () => {};
+  const rowIdx = (spec.key | 0) >>> 0;
+  const params = ROP6_JIGSAW_SET24[rowIdx] || null;
+  if (!params || params.pieceSet < 0) {
+    inertJigsaw(state, `jigsaw SET_24 row ${rowIdx}: ${params ? `piece set ${params.pieceSet}` : 'out of range'} — __Init SetDead(1) @0x1a1dd2`);
+    api.cancel = () => {};
+    return;
+  }
+  const board = jigsawRect(opts.board, ROP6_JIGSAW_FORM9.puzzleArea);
+  const tray = jigsawRect(opts.playground, ROP6_JIGSAW_FORM9.playground);
+  const cols = jigsawInt(opts.cols, 2, 4, params.cols); // SET_24 max 4
+  const rows = jigsawInt(opts.rows, 2, 3, params.rows); // SET_24 max 3 (<= 12 pieces)
+  const { cells, baseW, baseH } = jigsawCells(board, cols, rows);
+  const slots = jigsawTraySlots(tray, board, baseW, baseH, cells.length);
+  const pieces = cells.map((c, id) => {
+    const slot = slots[id];
+    const x = slot ? slot.x : tray.x + 8 + (id % cols) * (baseW + ROP6_JIGSAW_TRAY_GAP);
+    const y = slot ? slot.y : tray.y + 8 + Math.floor(id / cols) * (baseH + ROP6_JIGSAW_TRAY_GAP);
+    return {
+      id, col: c.col, row: c.row, w: c.w, h: c.h,
+      x, y, home: { x: c.x, y: c.y, w: c.w, h: c.h },
+      placed: false, order: id,
+    };
+  });
+  let mode = 3; // __Init tail ChangeState(3) (intro fade, counter 100 -> 0)
+  let counter = 100;
+  let pending = spec.lose | 0;
+  let won = false;
+  let grab = null;
+  let top = pieces.length;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const pieceAt = (x, y) => {
+    let hit = null;
+    for (const p of pieces) {
+      if (p.placed) continue;
+      if (x < p.x || y < p.y || x >= p.x + p.w || y >= p.y + p.h) continue;
+      if (!hit || p.order > hit.order) hit = p;
+    }
+    return hit;
+  };
+  const winLeg = () => {
+    pending = spec.win | 0;
+    won = true;
+    mode = 4;
+    counter = 0;
+  };
+  state.board = { ...board };
+  state.playground = { ...tray };
+  state.pieces = pieces;
+  state.press = (x, y) => { // press edge: grab the TOPMOST unplaced piece
+    if (state.done || mode !== 0) return { hit: false };
+    const p = pieceAt(x | 0, y | 0);
+    if (!p) { grab = null; return { hit: false }; }
+    grab = p;
+    fireSfx('minigame_jigsaw_piece_take');
+    p.order = top;
+    top += 1;
+    p.offX = (x | 0) - p.x;
+    p.offY = (y | 0) - p.y;
+    return { hit: true, id: p.id };
+  };
+  state.dragTo = (x, y) => { // move sample: clamp the piece inside the playground
+    if (state.done || mode !== 0 || !grab) return null;
+    grab.x = clamp((x | 0) - grab.offX, tray.x, tray.x + tray.w - grab.w);
+    grab.y = clamp((y | 0) - grab.offY, tray.y, tray.y + tray.h - grab.h);
+    return { id: grab.id, x: grab.x, y: grab.y };
+  };
+  state.lift = () => { // lift edge: snap iff both axes are within the tolerance
+    if (state.done || mode !== 0 || !grab) return { placed: false, won };
+    const p = grab;
+    grab = null;
+    const near = Math.abs(p.x - p.home.x) <= ROP6_JIGSAW_SNAP
+      && Math.abs(p.y - p.home.y) <= ROP6_JIGSAW_SNAP;
+    if (!near) return { placed: false, won };
+    p.x = p.home.x;
+    p.y = p.home.y;
+    p.placed = true;
+    fireSfx('minigame_jigsaw_piece_match');
+    p.order = -1; // locked pieces paint beneath the loose tray pieces
+    const complete = pieces.every((q) => q.placed);
+    if (complete) winLeg();
+    return { placed: true, won, complete };
+  };
+  state.cancel = () => { // m_pnlTouch_CancelBtn: pending = lose + outro
+    if (state.done || mode === 4) return;
+    pending = spec.lose | 0;
+    won = false;
+    grab = null;
+    mode = 4;
+    counter = 0;
+  };
+  api.cancel = () => state.cancel();
+  state.tick = () => { // one m_pnlProcess__OnDraw frame
+    if (state.done) return;
+    if (mode === 3) {
+      if (counter <= 0) mode = 0;
+      else counter = Math.max(0, counter - 10);
+      return;
+    }
+    if (mode !== 4) return;
+    if (counter > 99) {
+      finish(won);
+      return;
+    }
+    counter = Math.min(100, counter + 10);
+  };
+  state.verdict = () => ({ decided: state.done, scp: state.verdictScp });
+  state.read = () => ({
+    mode, cols, rows, pieceSet: params.pieceSet, counter, pending, won, fired: state.done,
+    board: { ...board }, playground: { ...tray },
+    pieces: pieces.map((p) => ({
+      id: p.id, col: p.col, row: p.row, placed: p.placed, order: p.order,
+      x: p.x, y: p.y, w: p.w, h: p.h, home: { ...p.home },
+    })),
+    placed: pieces.reduce((n, p) => n + (p.placed ? 1 : 0), 0),
+    count: pieces.length,
+  });
+}
+
 /**
  * One tickable minigame. `spec` from roP6MinigameSpec; the model emits
  * `verdict` {done, scp} when the engine's own rule fires — the host then
@@ -1056,6 +1298,11 @@ function setupPassDecode(spec, state, finish, api) {
  * Lockpick has no cancel button.
  */
 export function createRoP6Minigame(spec, opts = {}) {
+  const onSfx = typeof opts?.onSfx === 'function' ? opts.onSfx : null;
+  const fireSfx = (name) => {
+    if (!onSfx || !name) return;
+    try { onSfx(name); } catch { /* expected: host sfx optional */ }
+  };
   const state = {
     game: spec && spec.game,
     open: true,
@@ -1082,7 +1329,7 @@ export function createRoP6Minigame(spec, opts = {}) {
       break;
     }
     case 'passDecode': {
-      setupPassDecode(spec, state, finish, api); // T233 (header cites)
+      setupPassDecode(spec, state, finish, api, { ...opts, fireSfx }); // T233 (header cites)
       break;
     }
     case 'rollNumber': {
@@ -1099,6 +1346,7 @@ export function createRoP6Minigame(spec, opts = {}) {
       state.roll = (i, delta) => {
         if (state.done || !(i >= 0 && i < 4)) return;
         state.wheels[i] = ((state.wheels[i] + delta) % 10 + 10) % 10; // wrap wheel @0x1a8389 shape
+        if ((delta | 0) !== 0) fireSfx('minigame_rolllock_rolling');
         // __CheckMatchKeyNumber: Σ w_i*10^(3-i) == key @0x1a86ee-@0x1a8714
         const shown = state.wheels.reduce((a, w) => a * 10 + w, 0);
         if (shown === (spec.key | 0)) finish(true);
@@ -1106,7 +1354,7 @@ export function createRoP6Minigame(spec, opts = {}) {
       break;
     }
     case 'dialLock': {
-      setupDialLock(spec, state, finish, api); // P6-AW judging model (header cites)
+      setupDialLock(spec, state, finish, api, { ...opts, fireSfx }); // P6-AW judging model (header cites)
       break;
     }
     case 'scratch': {
@@ -1143,11 +1391,11 @@ export function createRoP6Minigame(spec, opts = {}) {
       break;
     }
     case 'lockpick': {
-      setupLockpick(spec, state, finish, api, opts); // P6-AW judging model (header cites)
+      setupLockpick(spec, state, finish, api, { ...opts, fireSfx }); // P6-AW judging model (header cites)
       break;
     }
     case 'jigsaw': {
-      state.refused = 'jigsaw op226 ships 0 commands (census 0/311; P6-AW re-census 0) — never armed';
+      setupJigsaw(spec, state, finish, api, { ...opts, fireSfx }); // form 9 (1_8.bin); see the constants above
       break;
     }
     default:

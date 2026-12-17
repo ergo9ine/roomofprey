@@ -101,7 +101,7 @@ import { PackError } from '../../../platform/primitives/errors.js';
 import {
   optRowFromAct, optionTapOutcome, optionRowValue, optionCellsOf,
   readOptionsLane, writeOptionsLane, optionCellsFromLane,
-} from '../ui/options.js';
+} from './options.js';
 import { isRoP3PatchEnabled, fireRoP3Patch, applyRoP3Patch } from './patches/policy.js';
 
 /* ------------------------------------------------------------- id space --- */
@@ -222,6 +222,12 @@ export function initialRoP3AudioState() {
                          // resurrection the polls service
     currentBgmIdx: -1,   // _currentBgmClipIdx (@0xb780a; Stop @0x8a3fc := -1)
     currentBgmLoop: 0,   // _isCurrentBgmClipLoop (@0xb7808)
+    bgmSilencedByScript: false, // ROP3-B25 bookkeeping: the last explicit
+                         // BGM request was setPlayBg(idx<0) (@0x451d8), so the
+                         // surviving _iBgIdx is a stale latch. Unlike a bare
+                         // requestedBgmIdx < 0 (Title/MainMenu clip 0 and the
+                         // initial boot both sit there), this marks the one
+                         // state Sound-options close must not resurrect.
     bgmEnabled: true,    // the BGM option gate (row 1, gate body @0x8a09c)
     sfxEnabled: true,    // the SFX option cell (row 2, SM_SetPlayEff @0x8a0bc;
                          // write-only: no playback path reads it — kept for o_g
@@ -245,6 +251,7 @@ export function validateRoP3AudioState(state) {
   }
   if (typeof state.clipLoaded !== 'boolean') throw rop3AudioError('audio: state.clipLoaded must be boolean');
   if (typeof state.bgmArmed !== 'boolean') throw rop3AudioError('audio: state.bgmArmed must be boolean (_bBgmPlaying @0xb7779)');
+  if (typeof state.bgmSilencedByScript !== 'boolean') throw rop3AudioError('audio: state.bgmSilencedByScript must be boolean (ROP3-B25 explicit-release latch)');
   if (!isInt(state.currentBgmIdx) || state.currentBgmIdx < -1 || state.currentBgmIdx > BGM_ID_MAX) {
     throw rop3AudioError(`audio: state.currentBgmIdx ${state.currentBgmIdx} not -1..${BGM_ID_MAX} (_currentBgmClipIdx @0xb780a)`);
   }
@@ -365,6 +372,7 @@ function startClip(s, rawIdx, loop, intents) {
 
 function playLoadedBgm(s, id) {
   if (!isBgmId(id)) throw rop3AudioError(`audio: playLoadedBgm(${id}) invalid`);
+  s.bgmSilencedByScript = false; // an explicit menu/title load supersedes a scripted silence
   if (!s.bgmEnabled) return [];
   const wasPlaying = s.playingBgmIdx === id;
   s.loadedBgmIdx = id;
@@ -383,9 +391,11 @@ function setPlayBg(s, rawIdx, intents, policy = null) {
   if (idx === BGM_SCENE_DEFAULT) idx = s.sceneBgmIdx; // cmp #0x64 @0x45170 → @0x451b8 copy
   s.requestedBgmIdx = idx; // strb _iBgmIdx @0x45188
   if (idx < 0) { // @0x4518c blt → @0x451d8 SM_ReleaseBgSnd — latch untouched
+    s.bgmSilencedByScript = true; // ROP3-B25: _iBgIdx is now a stale latch
     intents.push(...releaseBgm(s));
     return;
   }
+  s.bgmSilencedByScript = false; // an explicit track request clears the silence latch
   if (s.loadedBgmIdx === idx) { // SM_CheckReloadBg @0x8a068 == 0 -> straight to @0x4519c
     // ORIGINAL-BUG P3-S16-16: SM_CheckReloadBg compares only the loaded latch, not clip presence, so a released same-ID request only arms the stale ID; the post-flush poll reloads it and the next frame's poll plays it.
     if (!s.clipLoaded && isBgmId(idx) && applyRoP3Patch(policy, 'ROP3-B25', 'audio:reloadFreedSameId', { id: idx })) {
@@ -413,13 +423,14 @@ function setPlayBg(s, rawIdx, intents, policy = null) {
 function restoreLoadedBgm(s, intents) {
   const id = s.loadedBgmIdx;
   if (!s.bgmEnabled || !isBgmId(id)) return; // nothing loads, PlayBgmSound is gated
-  // ORIGINAL-BUG P3-S16-05: the restore reads the LOADED latch (_iBgIdx), which SM_ReleaseBgSnd never clears, so closing Sound options resurrects a track the script released for silence.
+  // ORIGINAL-BUG P3-S16-05: the restore reads the LOADED latch (_iBgIdx), which SM_ReleaseBgSnd never clears, so closing Sound options resurrects a track the script released for silence. The ROP3-B25 gate lives in isOptionsCloseSuppressed; reaching here means the latch is a valid current/loaded track.
   if (s.playingBgmIdx !== null) intents.push(...releaseBgm(s)); // a fresh load restarts (never a resume)
   s.clipLoaded = true;
   s.loadedBgmIdx = id;
   s.bgmArmed = true;
   s.currentBgmIdx = id;
   s.currentBgmLoop = 1;
+  s.bgmSilencedByScript = false; // the loaded track is intentionally active again
   s.playingBgmIdx = id;
   intents.push({ play: 'bgm', id, loop: 1 });
 }
@@ -450,6 +461,7 @@ function reloadBgm(s, id, intents) {
   s.clipLoaded = true;
   s.bgmArmed = false;    // res_loadBGMSound tail timeBgmInit @0x8a180
   s.currentBgmIdx = -1;  // StopBgmSound @0x8a3fc already did this
+  s.bgmSilencedByScript = false; // the reloaded track is the current request
 }
 
 /** ROP3-B25 S16-10 / S12-07 (2차): a show must not resurrect the stale loaded
@@ -464,14 +476,24 @@ function isShowSuppressed(s, event, policy) {
 }
 
 /** ROP3-B25 S16-05 (silent) + S16-R2-04 (coalesce): closing Sound options must
- *  not resurrect a silenced track, and a duplicate close must not double-
- *  restart an already-playing track. Fires the suppressing patch; true => skip
- *  the restore. */
+ *  not resurrect a track a script explicitly released (setPlayBg idx<0), and
+ *  the in-game Back trace's TWO SM_PlayBg calls (@0x59d70 + @0x59c00) must not
+ *  restart the track twice. Fires the suppressing patch; true => skip restore.
+ *
+ *  The silent arm keys off bgmSilencedByScript, not requestedBgmIdx: Title and
+ *  MainMenu load clip 0 while _iBgmIdx stays -1 (Title_SetElementFunc
+ *  @0x3fb44 / MainMenu_OnMsgOpen @0x712fc), and that valid bgm:0 must still
+ *  restore. Only the explicit release request marks _iBgIdx stale.
+ *
+ *  The coalesce arm compares the live player with the loaded latch: the first
+ *  close restores from silence (playingBgmIdx null), the second sees the same
+ *  track already audible and skips. duplicateCount alone cannot decide the
+ *  first event — the native in-game Back path always carries two. */
 function isOptionsCloseSuppressed(s, event, policy) {
-  if (s.requestedBgmIdx < 0
+  if (s.bgmSilencedByScript
     && applyRoP3Patch(policy, 'ROP3-B25', 'audio:optionsCloseSilent', { loadedBgmIdx: s.loadedBgmIdx })) return true;
   const duplicateCount = event.duplicateCount ?? event.opts?.duplicateCount ?? 0;
-  if ((s.playingBgmIdx === s.loadedBgmIdx || duplicateCount > 1)
+  if (s.playingBgmIdx !== null && s.playingBgmIdx === s.loadedBgmIdx
     && applyRoP3Patch(policy, 'ROP3-B25', 'audio:coalesceOptSndClose', { loadedBgmIdx: s.loadedBgmIdx, playingBgmIdx: s.playingBgmIdx, duplicateCount })) return true;
   return false;
 }

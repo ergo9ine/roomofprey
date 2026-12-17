@@ -49,8 +49,93 @@
  *
  * @module ui/rop5/mg-jigsow
  */
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 import { roP5MinigameLayout, roP5MinigameSprite } from './form.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
+
+const JIGSOW_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
+
+function jigsawCutIndex(data, dataIdx, frames) {
+  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
+  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
+  const cutData = data?.cuts?.length
+    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
+    : null;
+  if (cutData) {
+    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
+    let anim = freshRoP5Anim(dataIdx);
+    const steps = cycle > 0 ? ticks % cycle : 0;
+    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
+    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
+  }
+  const count = JIGSOW_CANCEL_CUTS[dataIdx] ?? 1;
+  return count > 0 ? ticks % count : 0;
+}
+
+function jigsawSet263Set(geometry) {
+  const sets = geometry ? geometry.sets : null;
+  if (sets && sets[263]) return sets[263];
+  const raw = geometry ? geometry.cutData : null;
+  if (raw && raw.spriteDatas) return raw;
+  if (raw && raw[263]) return raw[263];
+  if (geometry && geometry.setNo === 263) return geometry.set;
+  return null;
+}
+
+function jigsawSet263Data(game, dataIdx) {
+  const geometry = game ? game.geometry : null;
+  const set = jigsawSet263Set(geometry);
+  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(set)) return set[dataIdx] ?? null;
+  if (set && set.cuts) return set;
+  const cut = game ? game.cutData : null;
+  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
+  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
+  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
+  return null;
+}
+
+function jigsawCancelRect(game) {
+  const geometry = game?.geometry;
+  return geometry?.cancel ?? geometry?.cancelRect
+    ?? geometry?.layout?.reg?.[8] ?? geometry?.layout?.reg?.[4] ?? null;
+}
+
+function jigsawRectHit(rect, x, y) {
+  return !!rect && Number.isFinite(x) && Number.isFinite(y)
+    && x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+}
+
+function jigsawCancelDataIdx(game) {
+  if (game.cancelPressed === true) return 4;
+  if (game.closing === true || game.state === ROP5_JIGSOW_STATE.EXIT) return 2;
+  if (game.opening === true || game.state === ROP5_JIGSOW_STATE.INTRO) return 1;
+  return 0;
+}
+
+function jigsawCancelOp(game) {
+  const geometry = game?.geometry;
+  if (!geometry?.layout?.rects && !geometry?.layout?.reg && !geometry?.cancel && !geometry?.cancelRect) return null;
+  if (game.state === ROP5_JIGSOW_STATE.COMPLETE || game.state === ROP5_JIGSOW_STATE.SETTLE) return null;
+  const rect = geometry?.layout?.reg?.[4] ?? jigsawCancelRect(game);
+  if (!rect) return null;
+  const dataIdx = jigsawCancelDataIdx(game);
+  const frames = game.stateFrames ?? game.frames ?? 0;
+  const cutIdx = jigsawCutIndex(jigsawSet263Data(game, dataIdx), dataIdx, frames);
+  return roP5MinigameSprite(263, dataIdx, cutIdx, rect.x, rect.y, 'jigsow-cancel');
+}
+
+function beginJigsawFrame(game) {
+  game.frames = Number.isFinite(game.frames) ? game.frames + 1 : 1;
+}
+
+function finishJigsawFrame(game, prevState) {
+  if (game.state === prevState) {
+    game.stateFrames = Number.isFinite(game.stateFrames) ? game.stateFrames + 1 : 1;
+  } else {
+    game.stateFrames = 0;
+  }
+}
 
 export const ROP5_JIGSOW_FORM = 37; // cBaseFormMiniGame_JigsowPuzzle::ID @0x2b60a0
 export const ROP5_JIGSOW_RUN = 0x163df8; // cMiniGame_JigsowPuzzle::Run CODE
@@ -197,6 +282,14 @@ export function createRoP5Jigsow(opts = {}) {
     fired: null, // RunEventScript id once state 4 completes (relative)
     finished: false, // SetDead(1) @0x1a0634 reached
     sounds: [], // PlayUISoundFx ids queued for the host to play
+    geometry: opts.geometry ?? null,
+    cancelPressed: false,
+    cancelDown: false,
+    opening: false,
+    closing: false,
+    frames: 0,
+    stateFrames: 0,
+    cutData: opts.cutData ?? null,
   };
 }
 
@@ -221,6 +314,11 @@ export function roP5JigsowPieceBox(game, piece) {
 
 function changeState(game, next, sound) {
   game.state = next;
+  game.stateFrames = 0;
+  game.opening = next === ROP5_JIGSOW_STATE.INTRO;
+  game.closing = next === ROP5_JIGSOW_STATE.EXIT;
+  game.cancelPressed = false;
+  game.cancelDown = false;
   if (next === ROP5_JIGSOW_STATE.COMPLETE) {
     game.armedId = game.successId; // [0xf4]=[0xec] @0x163602
     game.fadeColor = -1; // @0x163606
@@ -245,8 +343,13 @@ function changeState(game, next, sound) {
  * the TOPMOST drawn piece wins; every press clears the old grab first
  * (str [0xdc]=0 @0x163788) and rescans. */
 export function pressRoP5Jigsow(game, tx, ty) {
-  if (!game || game.finished || game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
+  if (!game || game.finished) return game;
+  const cancelHit = jigsawRectHit(jigsawCancelRect(game), tx, ty);
+  game.cancelDown = cancelHit;
+  game.cancelPressed = cancelHit;
+  if (game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
   game.drag = null; // [0xdc]=0 @0x163788: a press always restarts the grab
+  if (cancelHit) return game;
   for (let i = game.order.length - 1; i >= 0; i -= 1) {
     const id = game.order[i];
     const piece = game.pieces[id];
@@ -266,7 +369,11 @@ export function pressRoP5Jigsow(game, tx, ty) {
  * post-clamp check @0x1639c4: touch still inside the clamped piece ->
  * grab offsets rewritten; touch outside -> drag cleared (no snap). */
 export function moveRoP5Jigsow(game, tx, ty) {
-  if (!game || !game.drag || game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
+  if (!game) return game;
+  const cancelHit = jigsawRectHit(jigsawCancelRect(game), tx, ty);
+  if (game.cancelDown === true) game.cancelPressed = cancelHit;
+  else if (game.cancelPressed === true && !cancelHit) game.cancelPressed = false;
+  if (!game.drag || game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
   const piece = game.pieces[game.drag.id];
   const lowX = game.tray.x - game.board.x;
   const lowY = game.tray.y - game.board.y;
@@ -286,7 +393,10 @@ export function moveRoP5Jigsow(game, tx, ty) {
 
 /** Release (__Update release leg @0x163844): snap within 14px or stay. */
 export function releaseRoP5Jigsow(game) {
-  if (!game || !game.drag) return game;
+  if (!game) return game;
+  game.cancelPressed = false;
+  game.cancelDown = false;
+  if (!game.drag) return game;
   const piece = game.pieces[game.drag.id];
   game.drag = null; // [0xdc]=0 @0x163a08 on every release outcome
   if (game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
@@ -310,6 +420,8 @@ export function releaseRoP5Jigsow(game) {
  * ChangeState(1) @0x1635f2, so it answers only in INTRO/PLAYING. */
 export function cancelRoP5Jigsow(game) {
   if (!game || game.finished) return game;
+  game.cancelPressed = false;
+  game.cancelDown = false;
   if (game.state !== ROP5_JIGSOW_STATE.PLAYING) return game;
   game.drag = null;
   game.armedId = game.cancelId; // [0xf4]=[0xf0] @0x163686
@@ -326,6 +438,8 @@ export function cancelRoP5Jigsow(game) {
  */
 export function stepRoP5Jigsow(game) {
   if (!game || game.finished) return game;
+  const prevState = game.state;
+  beginJigsawFrame(game);
   for (const piece of game.pieces) { // __DrawPuzzlePiece alpha legs
     if (piece.state === 2) {
       piece.alpha = Math.min(piece.alpha + 10, 100); // @0x16350e
@@ -361,12 +475,19 @@ export function stepRoP5Jigsow(game) {
       game.fade = Math.min(game.fade + 10, 100); // knee 90 + 10 @0x163b5e
     }
   }
+  finishJigsawFrame(game, prevState);
   return game;
 }
 
 /** Route one host input event into the controller (never throws). */
 export function handleRoP5JigsowInput(game, input = {}) {
-  if (!game || game.finished) return game;
+  if (!game) return game;
+  if (input.type === 'clear') {
+    game.cancelPressed = false;
+    game.cancelDown = false;
+    return game;
+  }
+  if (game.finished) return game;
   if (input.type === 'press') return pressRoP5Jigsow(game, input.x, input.y);
   if (input.type === 'move') return moveRoP5Jigsow(game, input.x, input.y);
   if (input.type === 'release') return releaseRoP5Jigsow(game);
@@ -380,15 +501,54 @@ export function takeRoP5JigsowSounds(game) {
   return game.sounds.splice(0, game.sounds.length);
 }
 
+/** Form-37 frame art (gameui `1_36.bin`, set 451 data 0): the 886x516
+ *  puzzle card behind the board/tray panels. */
+export const ROP5_JIGSOW_SPRITE_SET = 451;
+export const ROP5_JIGSOW_FORM_PLATES = Object.freeze([
+  Object.freeze({ dataIdx: 0, role: 'jigsow-frame', x: 37, y: 62 }),
+]);
+
+const JIGSOW_PLATE_DATA = new Set(ROP5_JIGSOW_FORM_PLATES.map((p) => p.dataIdx));
+
+function jigsowPlateRole(dataIdx, rect, n) {
+  const plate = ROP5_JIGSOW_FORM_PLATES.find((p) => p.dataIdx === dataIdx
+    && p.x === Math.round(rect.x) && p.y === Math.round(rect.y));
+  return plate?.role ?? `jigsow-plate-${dataIdx}-${n}`;
+}
+
+function collectJigsowPlateControl(control, rects, out) {
+  const tail = control?.tail;
+  if (control?.kind === 3 && tail && tail.spriteSetId === ROP5_JIGSOW_SPRITE_SET
+    && JIGSOW_PLATE_DATA.has(tail.spriteIndex)) {
+    const rect = rects?.get(control);
+    if (rect) {
+      out.push(roP5MinigameSprite(ROP5_JIGSOW_SPRITE_SET, tail.spriteIndex, 0,
+        Math.round(rect.x), Math.round(rect.y), jigsowPlateRole(tail.spriteIndex, rect, out.length)));
+    }
+  }
+  for (const child of control?.children ?? []) collectJigsowPlateControl(child, rects, out);
+}
+
+/** Native frame plates of form 37; empty without the mounted geometry. */
+export function rop5JigsowFormPlates(game) {
+  const geometry = game?.geometry;
+  if (geometry?.form?.formId !== ROP5_JIGSOW_FORM || !geometry?.layout?.rects) return Object.freeze([]);
+  const out = [];
+  for (const top of geometry.form.children ?? []) collectJigsowPlateControl(top, geometry.layout.rects, out);
+  return Object.freeze(out);
+}
+
 /**
- * Draw plan (_pnlProc__OnDraw order): placed pieces in array order,
- * then unplaced pieces in list order, then the fore-layer fade
- * (_pnlForeLayer__OnDraw @0x16316d, colour [0xe4] at alpha [0xe8]).
- * Piece art is the SET_28 image with the piece id as its cut.
+ * Draw plan (_pnlProc__OnDraw order): the form-37 frame plate, placed
+ * pieces in array order, then unplaced pieces in list order, then the
+ * fore-layer fade (_pnlForeLayer__OnDraw @0x16316d, colour [0xe4] at
+ * alpha [0xe8]). Piece art is the SET_28 image with the piece id as its
+ * cut.
  */
 export function planRoP5Jigsow(game) {
   if (!game) return { ops: [] };
   const ops = [{ kind: 'jigsow-dim', alpha: 0.5 }]; // BG layer fill @0x16314c (0x32)
+  for (const plate of rop5JigsowFormPlates(game)) ops.push(plate);
   const pushPiece = (piece) => {
     const box = roP5JigsowPieceBox(game, piece);
     // __DrawPuzzlePiece @0x16345c: the base draw is ALWAYS opaque (alpha
@@ -425,9 +585,9 @@ export function planRoP5Jigsow(game) {
     if (piece.state !== 0) pushPiece(piece);
   }
   for (const id of game.order) pushPiece(game.pieces[id]); // list leg @0x163a78
-  if (game.geometry?.layout && game.state === ROP5_JIGSOW_STATE.PLAYING) {
-    const rect = game.geometry.layout.reg[4];
-    ops.push(roP5MinigameSprite(263, game.cancelPressed ? 4 : 0, 0, rect.x, rect.y, 'jigsow-cancel'));
+  if (game.geometry) {
+    const cancel = jigsawCancelOp(game);
+    if (cancel) ops.push(cancel);
   }
   if (game.fade > 0) {
     ops.push({ kind: 'jigsow-fade', color: game.fadeColor, alpha: game.fade / 100 });

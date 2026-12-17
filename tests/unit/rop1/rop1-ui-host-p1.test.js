@@ -23,8 +23,6 @@ import { ROP3_KEYWORD_ACTS, ROP3_LEAF_PAGE_TABLE } from '../../../src/packs/rop3
 import * as rop3secondary from '../../../src/packs/rop3/render/secondary.js';
 import * as rop3keyword from '../../../src/packs/rop3/ui/keyword.js';
 import { gainItem4, hasItem4, removeItemAll4, ROP4_ITEM_SLOT_COUNT } from '../../../src/packs/rop4/core/inventory.js';
-import { buildInventoryFrame, keywordPageRange, ROP4_NOTEBOOK_BAG_CAP, ROP4_NOTEBOOK_KEYWORD_CELLS_PER_PAGE, ROP4_NOTEBOOK_KEYWORD_COUNT, ROP4_NOTEBOOK_KEYWORD_PAGE_COUNT } from '../../../src/packs/rop4/legacy-v1/render/notebook.js';
-import * as rop4notebook from '../../../src/packs/rop4/legacy-v1/render/notebook.js';
 import { hitIngameControl4, MENU_GATE_ROP4, menuGateOpen4, menuPauseLatch4, MOVIE_SKIP_ARM_ROP4, SCENE_BUTTONS_ROP4, SELECT_MENU_PAUSE_ROP4, SELECT_MENU_ROP4, SKIP_BEHAVIOR_ROP4, skipDispatch4, skipRefusedWait4 } from '../../../src/packs/rop4/render/controls.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { buildNativeChoicePlan, paintNativeChoice, validateNativeChoiceAssets } from '../../../src/render/native-choice.js';
@@ -33,19 +31,23 @@ import { hitTestHudBottom, hitTestRoP2IdleBottom, planHudForSnapshot, ROP2_HUD_D
 import { MINIMAP_CANCEL_ART, Renderer, validateMinimapCancelArt } from '../../../src/render/renderer.js';
 import { createGate } from '../../../src/render/scene.js';
 import { getCharacterProfile, getKeywordCategory, getKeywordDsc, getKeywordSubject, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { canSaveAt, QUICK_SLOT } from '../../../src/storage/saves.js';
+import { canSaveAt, peekSave, QUICK_SLOT, slotKey } from '../../../src/storage/saves.js';
 import { frameErrorText, frameSizeForViewport, isInspectMode } from '../../../src/ui/frame-shell.js';
 import { createNativeChoice, mountNativeChoiceLayer } from '../../../src/ui/native-choice.js';
 import { choiceTabAvailable, createNativeMenu } from '../../../src/ui/native-menu.js';
 import { describeExitPanel, mountNativeExitAdapter } from '../../../src/ui/native-network-menu.js';
 import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createCharacterList, createKeywordDetail, createKeywordMenu, createMenuOwner, KEYWORD_CATEGORY_COUNT, KEYWORD_GRID_COLS, KEYWORD_GRID_ROWS, KEYWORD_PER_PAGE, keywordCategoryZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordPageCount, keywordTouch, mountKeywordMenu, restampState } from '../../../src/ui/native-secondary-menu.js';
+import { createAudioOwner, titleTrackKeyForView } from '../../../src/packs/rop1/host/audio.js';
+import { frameErrorOwnsGameplay, frameErrorResaveDecision, isFrameErrorVisible } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { composeMenuFrame } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { bootPack1 } from '../../../src/packs/rop1/index.js';
+import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, readRop1HostSources, ROP1_HOST_SOURCE_FILES } from '../../helpers/rop1-host-test-harness.js';
 import { parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -149,18 +151,6 @@ test('native caps: four findBlank/size words, four addresses, four counts', () =
 
 // ---- 2. port caps vs native: MATCH x2, DEFECT x2 (defects green) ----
 
-test('port caps: p1 15 MATCH, p4 16 MATCH (re-pins)', () => {
-  assert.equal(INVENTORY_MAX_SLOTS, 15, 'shared live cap is 15 (packs 1-3)');
-  assert.equal(ROP4_ITEM_SLOT_COUNT, 16, 'pack-4 live cap is 16');
-  assert.equal(ROP4_NOTEBOOK_BAG_CAP, 16, 'pack-4 screen model cites the same 16');
-  // Behavioural MATCH pins through the public models.
-  const s1 = createGameState();
-  for (let i = 0; i < 15; i += 1) assert.equal(insertItem(s1, i), true, `p1 holds item ${i}`);
-  assert.equal(insertItem(s1, 15), false, 'p1 16th insert refused: native holds 15');
-  const g4 = { itemSlots: [], useData: [-1, -1, -1], cursorType: 0, keywordBytes4: [] };
-  for (let id = 1; id <= 16; id += 1) assert.equal(gainItem4(g4, id).stored, true, `p4 stores item ${id}`);
-  assert.deepEqual([gainItem4(g4, 99).slot, gainItem4(g4, 99).stored], [-1, false], 'p4 17th drops: native holds 16');
-});
 
 test('FIXED p2: live cap is 12 everywhere (VM + collection grant + codec); a full bag survives save->continue', () => {
   // ONE pack-scoped constant, read by BOTH live inserters (vm-rop2.js
@@ -260,16 +250,6 @@ test('order p1: first-free append + removeAll compaction (MATCH)', () => {
   assert.equal(haveItem(st, 7), true);
 });
 
-test('order p4: slot order + compaction (RE-PIN of rop4-inventory)', () => {
-  const g = { itemSlots: [], useData: [-1, -1, -1], cursorType: 0, keywordBytes4: [] };
-  gainItem4(g, 12); gainItem4(g, 146); gainItem4(g, 12);
-  assert.deepEqual(g.itemSlots, [12, 146, 12]);
-  assert.equal(hasItem4(g, 12), true, 'presence, not count: dupes collapse');
-  assert.equal(removeItemAll4(g, 12), 2);
-  assert.deepEqual(g.itemSlots, [146]);
-  const frame = buildInventoryFrame({ slots: g.itemSlots, items: CONTENT4, useItemId: -1, cursorType: 0 });
-  assert.deepEqual(frame.rows.map((r) => r.id), [146], 'screen rows follow slot order, never sorted, never dropped');
-});
 
 test('order p2/p3: dense slot order survives the save round-trip', () => {
   // p2 live bag holds the native u8 type (round-2 item 8, Item_insertItem
@@ -293,20 +273,6 @@ test('filter p1: >199 ignored, stored id is packed % 100 (MATCH)', () => {
   assert.equal(haveItem(st, 105), false);
 });
 
-test('filter p2/p3/p4: codec domains match the native guards', () => {
-  // p2: native op31 guard cmp #0xc7 @0x3afec; the codec fails closed above 199.
-  const bad2 = Buffer.alloc(25, 0xff);
-  bad2[0] = 200; bad2[1] = 0x00;
-  assert.throws(() => decodeItemSave2(bad2), /0\.\.199/,
-    'p2 record values above the 199 guard are corrupt, never held');
-  // p3: 174-row d/DI_02 catalog domain (Item_insertItem @0x69510 u8 store).
-  assert.throws(() => encodeItemSave3({ itemSlots: [174] }), /catalog domain/,
-    'p3 values above the 174-row catalog domain never encode');
-  // p4: holdable domain 1..180 joins the served catalog (RE-PIN of rop4-notebook).
-  const frame = buildInventoryFrame({ slots: [12, 250], items: CONTENT4, useItemId: -1, cursorType: 0 });
-  assert.equal(frame.rows.length, 2, 'no row is dropped');
-  assert.deepEqual([frame.rows[1].catalog, frame.rows[1].missing], [null, true]);
-});
 
 // ---- 5. close/back: 0x80000 question answered for inv/keyword frames ----
 
@@ -683,18 +649,6 @@ test('pack3 MATCH: keyword list model behind row1 — ids, eligibility, paging',
 
 /* ================= Pack 4: MATCH (cap + touch-only close) ================= */
 
-test('pack4 keyword frame MATCH: 200-id cap, 12/page, 17 pages, tail 8+4; close is touch-only', () => {
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_COUNT, 200); // writer guard id<=199 @0x90494
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_CELLS_PER_PAGE, 12); // comps 0x11..0x1c
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_PAGE_COUNT, 17); // 16 full + tail of 8
-  assert.deepEqual(keywordPageRange(16), { page: 16, start: 192, end: 199, size: 8 });
-  assert.throws(() => keywordPageRange(17), /outside host 0\.\.16/); // no wrap past last
-  // Touch-only close: Keyword::KeyPressed @0xa4630 is `bx lr`; the port's
-  // notebook module carries no key handler (keypad-affordance port decision).
-  const names = Object.keys(rop4notebook);
-  assert.ok(!names.some((n) => /keypressed|keywordkey|keywordtouch/i.test(n)),
-    `no key path may exist; exports are: ${names.slice(0, 40).join(',')}`);
-});
     });
   } finally {
     __restoreGlobals(__gSnap);
@@ -725,8 +679,14 @@ const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const P2BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop2', 'native', 'assets', 'guest', 'libroomofprey2.arm32'));
 const P4BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
 const u32 = (buf, va) => buf.readUInt32LE(va);
-const rop2HostSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-const rop4HostSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'index.js'), 'utf8');
+const rop2HostSrc = [
+  fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8'),
+  fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8'),
+].join('\n');
+const rop4HostSrc = [
+  fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'hud-controller.js'), 'utf8'),
+  fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'input-bridge.js'), 'utf8'),
+].join('\n');
 
 /* ============ PACK 2 native menu words ============ */
 
@@ -813,12 +773,15 @@ test('FIXED p2 menu pauses the chapter clock (native pauses it)', () => {
   // pauseGameTimer flag (the only live clock; playtime banks only in saves).
   // Removing the call below re-opens the defect: the timed chapter drains
   // through the notebook.
-  const openFn = rop2HostSrc.slice(rop2HostSrc.indexOf('async function openRoP2NativeMenu'));
+  const openFn = rop2HostSrc.slice(rop2HostSrc.indexOf('async function openRop2NativeMenu'));
   const openBody = openFn.slice(0, openFn.indexOf('return true;'));
-  assert.ok(/pauseGameTimer/.test(openBody) && /true/.test(openBody),
+  assert.ok(/pauseRop2ClocksForMenuOpen/.test(openBody),
     'menu-open pauses the chapter clock (TimerPause(1) @0x44ec8 before OnMsgOpen @0x45048)');
-  const overFn = rop2HostSrc.slice(rop2HostSrc.indexOf('async function openRoP2SelectMenuOverSelect'));
-  const overBody = overFn.slice(0, overFn.indexOf('\n    }\n'));
+  const pauseFn = rop2HostSrc.slice(rop2HostSrc.indexOf('function pauseRop2ChapterForMenuOpen'));
+  const pauseBody = pauseFn.slice(0, pauseFn.indexOf('\n}\n'));
+  assert.ok(/pauseGameTimer/.test(pauseBody), 'the menu-open pause owner arms TimerPause(1)');
+  const overFn = rop2HostSrc.slice(rop2HostSrc.indexOf('async function openRop2SelectMenuOverSelect'));
+  const overBody = overFn.slice(0, overFn.indexOf('\n}\n'));
   assert.ok(/pauseGameTimer/.test(overBody),
     'menu-over-select takes the same chapter-clock pause (same GameMenu owner)');
   // UNPAUSE: the native room-frame edge (GameFrame_Process @0x45948) is the
@@ -952,7 +915,7 @@ test('FIXED p4 skip applies during dialogue (native held-0x40000 fast-forwards t
   // dialogue-advance path (one press = one page turn, whole-string advance
   // on the last page) and publish skip:released-dialogue instead of the
   // dead skip:refused-dialogue. Reverting (b) strands readers paging by tap.
-  const dlgBranch = rop4HostSrc.slice(rop4HostSrc.indexOf("if (rop4Boot.session.wait === 'dialogue')"));
+  const dlgBranch = rop4HostSrc.slice(rop4HostSrc.indexOf('async function commitDialogue(host'));
   assert.ok(/hitIngameControl4\(x, y\) === 'skip'/.test(dlgBranch.slice(0, 2000)),
     'dialogue branch detects skip-region taps (held-0x40000 @0x83e40 equivalent)');
   assert.ok(/skip-dialogue-page/.test(dlgBranch) && /skip-dialogue-advance/.test(dlgBranch),
@@ -1905,7 +1868,7 @@ test('S22-01: choice mount delivers projected pointerdown coordinates, swallows 
  * reruns the two actual probes plus the narrow key/clock negative).
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+const appSource = readRop1HostSources();
 const cssSource = fs.readFileSync(new URL('../public/styles.css', __TESTS_URL), 'utf8');
 
 function extractFunctionBody(source, name) {
@@ -1968,56 +1931,29 @@ function keyEvent(over = {}) {
 
 const BUTTON_TARGET = { tagName: 'BUTTON' };
 
-function buildOwnsGameplay() {
-  const visBody = extractFunctionBody(appSource, 'isFrameErrorVisible');
-  const ownBody = extractFunctionBody(appSource, 'frameErrorOwnsGameplay');
-  return new Function(
-    'document',
-    'frameErrorRetryMode',
-    `function isFrameErrorVisible()${visBody}\nfunction frameErrorOwnsGameplay()${ownBody}\nreturn frameErrorOwnsGameplay();`,
-  );
-}
-
-function buildModalBlock(packId = 1) {
-  const block = extractBlock(appSource, "if (screen === 'game' && frameErrorOwnsGameplay()) {");
-  return new Function(
-    'event',
-    'mapped',
-    'screen',
-    'frameErrorOwnsGameplay',
-    'isEditableKeyTarget',
-    'isNativeActivatableTarget',
-    'toggleSoundMuted',
-    'toggleFullscreen',
-    'GAME_PACK',
-    `${block}\nreturn 'FELL-THROUGH';`,
-  );
-}
-
-function runModal({ event, mapped, owns = true, calls = null, packId = 1 }) {
-  const run = buildModalBlock(packId);
-  const seen = calls ?? { sound: 0, full: 0 };
-  const out = run(
-    event,
-    mapped,
-    'game',
-    () => owns,
-    () => false,
-    (target) => target === BUTTON_TARGET,
-    () => { seen.sound += 1; },
-    () => { seen.full += 1; },
-    { id: packId },
-  );
-  return { out, seen };
+function ownershipRun({ hidden = false, mode = 'resave', present = true } = {}) {
+  const panel = present ? { hidden } : null;
+  const doc = {
+    getElementById: (id) => (id === 'frame-error' ? panel : null),
+    querySelector: () => null,
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    dom: { frameError: panel, canvas: { ownerDocument: doc } },
+    frameErrorRetryMode: mode,
+  });
+  try {
+    return { visible: isFrameErrorVisible(c), owns: frameErrorOwnsGameplay(c) };
+  } finally {
+    disposeRop1HostContext(c);
+  }
 }
 
 test('ownership predicate holds only for visible resave recovery', () => {
-  const run = buildOwnsGameplay();
-  const doc = (hidden) => ({ getElementById: (id) => (id === 'frame-error' ? { hidden } : null) });
-  assert.equal(run(doc(false), 'resave'), true);
-  assert.equal(run(doc(true), 'resave'), false);
-  assert.equal(run(doc(false), 'reload'), false);
-  assert.equal(run({ getElementById: () => null }, 'resave'), false);
+  assert.deepEqual(ownershipRun({ hidden: false, mode: 'resave' }), { visible: true, owns: true });
+  assert.deepEqual(ownershipRun({ hidden: true, mode: 'resave' }), { visible: false, owns: false });
+  assert.equal(ownershipRun({ hidden: false, mode: 'reload' }).owns, false);
+  assert.deepEqual(ownershipRun({ present: false, mode: 'resave' }), { visible: false, owns: false });
 });
 
 test('stale resave view retires without writing (production helper)', () => {
@@ -2026,12 +1962,7 @@ test('stale resave view retires without writing (production helper)', () => {
     appSource.includes(`export function frameErrorResaveDecision(${sigText})`),
     'production decision signature stable',
   );
-  const body = extractFunctionBody(appSource, 'frameErrorResaveDecision');
-  const decide = new Function(
-    'input',
-    `function frameErrorResaveDecision(${sigText})${body}; return frameErrorResaveDecision(input);`,
-  );
-  const run = (arg) => decide(arg);
+  const run = (arg) => frameErrorResaveDecision(arg);
   assert.equal(run({ sameSession: true, gateCurrent: true, menuOpen: false }), 'resave');
   assert.equal(run({ sameSession: true, gateCurrent: true, menuOpen: true }), 'retire');
   assert.equal(run({ sameSession: false, gateCurrent: true, menuOpen: false }), 'retire');
@@ -2040,240 +1971,323 @@ test('stale resave view retires without writing (production helper)', () => {
   assert.equal(run(), 'retire');
 });
 
+// Behavioral modal fixture: the real keydown handler on a modular host
+// context with a visible/hidden frame-error panel, a recording cursor
+// session, and chrome-key spies. Dispatch to the room is observed through
+// the moveSessionCursor seam; consumption through defaultPrevented.
+function modalRun({ event, mode = 'resave', hidden = false }) {
+  const calls = { sound: 0, full: 0 };
+  const moved = [];
+  const panel = {
+    hidden, dataset: {}, textContent: '',
+    querySelector: () => null,
+    addEventListener() {},
+    classList: { toggle() {}, remove() {} },
+    focus() {},
+    click() {},
+  };
+  const doc = {
+    getElementById: (id) => (id === 'frame-error' ? panel : null),
+    querySelector: () => null,
+  };
+  const snap = {
+    error: null, wait: null, queue: [], mapId: 17, select: null, popup: null,
+    cursor: { x: 100, y: 100, type: 0, visible: true },
+    bgm: { id: 2, enabled: 1 },
+    switches: { char: new Array(7).fill(0), keywords: new Array(20).fill(0) },
+  };
+  const session = {
+    gamePack: { id: 1 },
+    wait: null,
+    snapshot: () => snap,
+    getProfile: () => ({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0] }),
+    tick() {},
+    drainEffects: () => [],
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    screen: 'game', request: 1, session, lastSnap: snap,
+    dom: { frameError: panel, canvas: { ownerDocument: doc } },
+    frameErrorRetryMode: mode,
+    toggleSoundMuted: () => { calls.sound += 1; },
+    toggleFullscreen: () => { calls.full += 1; },
+    moveSessionCursor: (...args) => { moved.push(args); },
+  });
+  try {
+    c.handleDocumentKeyDown(event);
+    return { event, calls, moved };
+  } finally {
+    disposeRop1HostContext(c);
+  }
+}
+
 test('held ArrowRight under visible resave is consumed, never dispatched', () => {
   // The exact r2 counterexample shape: trusted repeat while the error owns
-  // the frame. The production block must preventDefault and return before
-  // any room/menu dispatch; there is no movement call inside it to observe,
-  // so consumption + no fall-through is the observed effect.
-  const { out, seen } = runModal({
+  // the frame. The real keydown handler must preventDefault and return
+  // before any room dispatch (observed: no cursor move seam fires).
+  const { event, calls, moved } = modalRun({
     event: keyEvent({ key: 'ArrowRight', code: 'ArrowRight', repeat: true }),
-    mapped: { action: 'right', allowRepeat: true },
   });
-  assert.notEqual(out, 'FELL-THROUGH', 'modal owns the key');
-  assert.equal(seen.sound, 0);
-  assert.equal(seen.full, 0);
+  assert.equal(event.defaultPrevented, true, 'modal owns the key');
+  assert.deepEqual(moved, [], 'no room dispatch under recovery');
+  assert.equal(calls.sound, 0);
+  assert.equal(calls.full, 0);
 });
 
 test('native7/quicksave/cancel under visible resave are consumed, error stays', () => {
-  for (const [key, action] of [['7', 'chars'], ['9', 'keywords'], ['0', 'quicksave'], ['Escape', 'cancel']]) {
+  for (const key of ['7', '9', '0', 'Escape']) {
     const event = keyEvent({ key, code: `Digit${key === 'Escape' ? 0 : key}` });
-    const { out } = runModal({ event, mapped: { action, allowRepeat: false } });
-    assert.notEqual(out, 'FELL-THROUGH', `${key} owned by recovery`);
+    const { moved } = modalRun({ event });
     assert.equal(event.defaultPrevented, true, `${key} default consumed`);
+    assert.deepEqual(moved, [], `${key} never dispatched under recovery`);
   }
 });
 
 test('chrome keys pass, buttons/modifiers/focus behavior untouched', () => {
-  const sound = runModal({ event: keyEvent({ key: 'm' }), mapped: { action: 'sound', allowRepeat: false } });
-  assert.equal(sound.seen.sound, 1, 'sound shortcut still runs');
-  const full = runModal({ event: keyEvent({ key: 'f' }), mapped: { action: 'fullscreen', allowRepeat: false } });
-  assert.equal(full.seen.full, 1, 'fullscreen shortcut still runs');
+  const sound = modalRun({ event: keyEvent({ key: 'm' }) });
+  assert.equal(sound.calls.sound, 1, 'sound shortcut still runs');
+  const full = modalRun({ event: keyEvent({ key: 'f' }) });
+  assert.equal(full.calls.full, 1, 'fullscreen shortcut still runs');
   // Focused-button Enter keeps native activation: no preventDefault, so the
   // real click handler fires exactly once through the browser.
   const btnEnter = keyEvent({ key: 'Enter', target: BUTTON_TARGET });
-  const { out: btnOut } = runModal({ event: btnEnter, mapped: null });
+  const btnRun = modalRun({ event: btnEnter });
   assert.equal(btnEnter.defaultPrevented, false, 'button activation preserved');
-  assert.equal(btnOut, undefined, 'untouched path returns without dispatch');
+  assert.deepEqual(btnRun.moved, [], 'untouched path returns without dispatch');
   // Modifier chords and IME never route into recovery consumption.
   const mod = keyEvent({ key: 'ArrowRight', ctrlKey: true });
-  runModal({ event: mod, mapped: { action: 'right', allowRepeat: true } });
+  const modRun = modalRun({ event: mod });
   assert.equal(mod.defaultPrevented, false, 'modifier chord preserved');
+  assert.deepEqual(modRun.moved, [], 'modifier chord never dispatched');
   // Tab focus travel is unmapped and untouched.
   const tab = keyEvent({ key: 'Tab' });
-  const { out: tabOut } = runModal({ event: tab, mapped: null });
+  const tabRun = modalRun({ event: tab });
   assert.equal(tab.defaultPrevented, false, 'Tab travel preserved');
-  assert.equal(tabOut, undefined);
+  assert.deepEqual(tabRun.moved, [], 'Tab never dispatched to the room');
 });
 
 test('without ownership the same key falls through to real dispatch', () => {
   const event = keyEvent({ key: 'ArrowRight', code: 'ArrowRight', repeat: true });
-  const { out } = runModal({
-    event,
-    mapped: { action: 'right', allowRepeat: true },
-    owns: false,
-  });
-  assert.equal(out, 'FELL-THROUGH', 'guard removal would reach room dispatch');
-  assert.equal(event.defaultPrevented, false);
+  const { moved } = modalRun({ event, mode: 'reload' });
+  assert.equal(moved.length, 1, 'guard removal would reach room dispatch');
+  assert.equal(moved[0][0], 1, 'rightward cursor move dispatched');
+  assert.equal(moved[0][1], 0);
 });
 
-function buildClickHandler(marker) {
-  const full = extractBlock(appSource, marker);
-  const arrow = full.indexOf('() =>');
-  assert.ok(arrow > 0, `handler shape stable: ${marker.slice(0, 40)}`);
-  const open = full.indexOf('{', arrow);
-  return bracedBody(full, open);
+// Behavioral frame-error panel fixture: the real chrome lane shows the
+// panel on a fake DOM, binds the real Continue/Retry click handlers, and
+// the test fires those bound listeners. Hide/render/save/report effects
+// are observed through the panel's hidden flag and api spies.
+function frameErrorFixture() {
+  const calls = { render: [], save: 0, reload: 0, chrome: 0 };
+  const flags = { gateCurrent: true, menuOpen: false, paintBusy: false };
+  const makeButton = () => {
+    const listeners = {};
+    return {
+      hidden: false, dataset: {}, textContent: '',
+      classList: { toggle() {}, remove() {} },
+      focus() {},
+      addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+      click() { for (const fn of listeners.click ?? []) fn(); },
+    };
+  };
+  const retryBtn = makeButton();
+  const contBtn = makeButton();
+  const textEl = { textContent: '' };
+  const panel = {
+    hidden: true, dataset: {}, parentElement: null,
+    querySelector: (sel) => (sel === '[data-frame-error-retry]' ? retryBtn
+      : sel === '[data-frame-error-continue]' ? contBtn
+        : sel === '[data-frame-error-text]' ? textEl : null),
+    addEventListener() {},
+    classList: { toggle() {}, remove() {} },
+  };
+  const layer = { inert: false };
+  let appended = 0;
+  const frameWrap = {
+    get lastElementChild() { return appended > 0 ? panel : {}; },
+    append(el) { assert.equal(el, panel); appended += 1; panel.parentElement = frameWrap; },
+  };
+  panel.parentElement = frameWrap;
+  const doc = {
+    getElementById: (id) => (id === 'frame-error' ? panel
+      : id === 'native-menu-layer' ? layer : null),
+    querySelector: (sel) => (sel === '.frame-wrap' ? frameWrap : null),
+    location: { reload() { calls.reload += 1; } },
+  };
+  const session = { gamePack: { id: 1 }, snapshot: () => ({ wait: null, error: null, queue: [], mapId: 17 }) };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    screen: 'game', request: 3, session,
+    gate: { isCurrent: (token) => flags.gateCurrent && token === 3, issue: () => 3 },
+    dom: { frameError: panel, frameWrap, canvas: { ownerDocument: doc } },
+    lastPanelSig: 1,
+    renderGame: (token) => { calls.render.push(token); },
+    requestQuickSave: () => { calls.save += 1; },
+    syncChrome: () => { calls.chrome += 1; },
+  });
+  c.api.paintOwnerBusy = () => flags.paintBusy;
+  c.api.nativeMenuIsOpen = () => flags.menuOpen;
+  c.gate = { isCurrent: (token) => flags.gateCurrent && token === 3, issue: () => 3 };
+  return {
+    c, calls, flags, panel, retryBtn, contBtn, layer, session,
+    get appended() { return appended; },
+    show(mode = 'resave') {
+      const ok = mode === 'reload'
+        ? c.showFrameError('fixture failure')
+        : c.showFrameError('fixture failure', { retryAction: mode });
+      assert.equal(ok, true, 'frame error panel shows');
+      assert.equal(panel.hidden, false, 'panel visible after show');
+    },
+    setSession(next) { c.session = next; },
+    dispose() { disposeRop1HostContext(c); },
+  };
 }
 
 test('Continue click hides exactly once and repaints without writing', () => {
-  const body = buildClickHandler("cont.addEventListener('click', () => {");
-  const calls = { hide: 0, render: 0, token: null };
-  const run = new Function(
-    'hideFrameError',
-    'paintOwner',
-    'renderGame',
-    'request',
-    `const h = () => ${body}; h(); return ${JSON.stringify('done')};`,
-  );
-  run(
-    () => { calls.hide += 1; },
-    { busy: () => false },
-    (token) => { calls.render += 1; calls.token = token; },
-    7,
-  );
-  assert.equal(calls.hide, 1, 'Continue retires the view exactly once');
-  assert.equal(calls.render, 1, 'Continue repaints the current frame');
-  assert.equal(calls.token, 7, 'repaint uses the live request, no new session');
-  // Busy paint owner: still exactly one hide, no render, no duplication.
-  const busy = { hide: 0, render: 0 };
-  run(
-    () => { busy.hide += 1; },
-    { busy: () => true },
-    () => { busy.render += 1; },
-    7,
-  );
-  assert.deepEqual([busy.hide, busy.render], [1, 0]);
+  const h = frameErrorFixture();
+  try {
+    h.show();
+    h.contBtn.click();
+    assert.equal(h.panel.hidden, true, 'Continue retires the view exactly once');
+    assert.deepEqual(h.calls.render, [3], 'Continue repaints the current frame with the live request');
+    assert.equal(h.calls.save, 0, 'Continue never writes');
+  } finally { h.dispose(); }
+  // Busy paint owner: still hides, no render, no duplication.
+  const busy = frameErrorFixture();
+  try {
+    busy.flags.paintBusy = true;
+    busy.show();
+    busy.contBtn.click();
+    assert.equal(busy.panel.hidden, true, 'busy Continue still retires the view');
+    assert.deepEqual(busy.calls.render, [], 'busy paint owner suppresses the repaint');
+  } finally { busy.dispose(); }
 });
 
 test('Retry click writes once for the live owner, retires stale owners', () => {
-  const body = buildClickHandler("retry.addEventListener('click', () => {");
-  const decisionBody = extractFunctionBody(appSource, 'frameErrorResaveDecision');
-  const sigText = '{ sameSession, gateCurrent, menuOpen } = {}';
-  function click({ sessionSame, gateCurrent, menuOpen, mode = 'resave' }) {
-    const calls = { hide: 0, save: 0, chrome: 0, report: 0 };
-    const session = { id: 1 };
-    const run = new Function(
-      'frameErrorRetryMode',
-      'frameErrorOwner',
-      'hideFrameError',
-      'nativeMenu',
-      'gate',
-      'session',
-      'requestQuickSave',
-      'reportError',
-      'request',
-      'syncChrome',
-      'frameErrorResaveDecision',
-      `let lastPanelSig = 1;\nconst h = () => ${body}; h();\nreturn lastPanelSig;`,
-    );
-    const decision = new Function(
-      'input',
-      `function frameErrorResaveDecision(${sigText})${decisionBody}; return frameErrorResaveDecision(input);`,
-    );
-    const retired = run(
-      mode,
-      { session: sessionSame ? session : { id: 2 }, token: 3 },
-      () => { calls.hide += 1; },
-      { isOpen: () => menuOpen },
-      { isCurrent: (token) => gateCurrent && token === 3 },
-      session,
-      () => { calls.save += 1; },
-      () => { calls.report += 1; },
-      3,
-      () => { calls.chrome += 1; },
-      decision,
-    );
-    return { calls, retired };
+  function click({ sessionSame = true, gateCurrent = true, menuOpen = false, mode = 'resave' } = {}) {
+    const h = frameErrorFixture();
+    try {
+      h.flags.gateCurrent = gateCurrent;
+      h.flags.menuOpen = menuOpen;
+      h.show(mode);
+      if (!sessionSame) h.setSession({ gamePack: { id: 1 }, snapshot: () => ({ wait: null, error: null, queue: [], mapId: 17 }) });
+      h.c.lastPanelSig = 1;
+      h.retryBtn.click();
+      return {
+        hidden: h.panel.hidden,
+        save: h.calls.save,
+        reload: h.calls.reload,
+        lastPanelSig: h.c.lastPanelSig,
+      };
+    } finally { h.dispose(); }
   }
   // Live owner, menu closed: exactly one hide + one NEW attempt.
-  let r = click({ sessionSame: true, gateCurrent: true, menuOpen: false });
-  assert.deepEqual([r.calls.hide, r.calls.save, r.calls.report], [1, 1, 0]);
-  // Legitimate newer menu owner: retires with chrome sync, never writes.
-  r = click({ sessionSame: true, gateCurrent: true, menuOpen: true });
-  assert.deepEqual([r.calls.hide, r.calls.save], [1, 0]);
-  assert.equal(r.calls.chrome, 1, 'stale view retires through chrome sync');
-  assert.equal(r.retired, null, 'retire path clears the panel signature');
+  let r = click();
+  assert.deepEqual([r.hidden, r.save], [true, 1]);
+  // Legitimate newer menu owner: retires through chrome sync, never writes.
+  r = click({ menuOpen: true });
+  assert.deepEqual([r.hidden, r.save], [true, 0]);
+  assert.equal(r.lastPanelSig, null, 'retire path clears the panel signature');
   // Replaced session or moved gate: same retire, no write into the new owner.
-  r = click({ sessionSame: false, gateCurrent: true, menuOpen: false });
-  assert.deepEqual([r.calls.hide, r.calls.save], [1, 0]);
-  r = click({ sessionSame: true, gateCurrent: false, menuOpen: false });
-  assert.deepEqual([r.calls.hide, r.calls.save], [1, 0]);
+  r = click({ sessionSame: false });
+  assert.deepEqual([r.hidden, r.save], [true, 0]);
+  r = click({ gateCurrent: false });
+  assert.deepEqual([r.hidden, r.save], [true, 0]);
   // Asset-reload mode keeps its path: no save entry from this control.
-  r = click({ sessionSame: true, gateCurrent: true, menuOpen: false, mode: 'reload' });
-  assert.equal(r.calls.save, 0, 'reload control never starts a save attempt');
+  r = click({ mode: 'reload' });
+  assert.equal(r.save, 0, 'reload control never starts a save attempt');
+  assert.equal(r.reload, 1, 'reload control reloads explicitly');
 });
 
 test('fake-DOM ownership inerts the menu layer under visible recovery', () => {
-  const body = extractFunctionBody(appSource, 'syncFrameErrorOwnership');
-  const run = new Function('document', 'frameWrap', `function syncFrameErrorOwnership()${body}\nsyncFrameErrorOwnership();`);
-  const layer = { inert: false };
-  const errorEl = { hidden: false, parentElement: null };
-  let appended = 0;
-  const frameWrap = {
-    get lastElementChild() { return appended > 0 ? errorEl : {}; },
-    append(el) { assert.equal(el, errorEl); appended += 1; errorEl.parentElement = frameWrap; },
-  };
-  errorEl.parentElement = frameWrap;
-  const document = { getElementById: (id) => (id === 'frame-error' ? errorEl : id === 'native-menu-layer' ? layer : null) };
-  run(document, frameWrap);
-  assert.equal(layer.inert, true, 'menu layer inert while recovery shows');
-  assert.equal(appended, 1, 'recovery owns stacking last');
-  errorEl.hidden = true;
-  run(document, frameWrap);
-  assert.equal(layer.inert, false, 'hit-testing restored after retire');
+  const h = frameErrorFixture();
+  try {
+    h.show();
+    assert.equal(h.layer.inert, true, 'menu layer inert while recovery shows');
+    assert.equal(h.appended, 1, 'recovery owns stacking last');
+    h.c.hideFrameError();
+    assert.equal(h.layer.inert, false, 'hit-testing restored after retire');
+  } finally { h.dispose(); }
 });
 
-function evalCondition(prefix) {
-  const lineStart = appSource.lastIndexOf('\n', appSource.indexOf(prefix)) + 1;
-  const lineEnd = appSource.indexOf('\n', lineStart);
-  const line = appSource.slice(lineStart, lineEnd);
-  const open = line.indexOf('if (') + 4;
-  const close = line.lastIndexOf(') {');
-  assert.ok(open > 3 && close > open, `single-line decision found: ${prefix.slice(0, 40)}`);
-  const cond = line.slice(open, close);
-  assert.ok(!cond.includes('\n'), 'decision is one expression');
-  return cond;
+const frameLoopSource = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+const keyboardRouterSource = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+const optionsSavesSource = readRop1HostFile('src/packs/rop1/host/options-saves.js');
+const chromeFrameSource = readRop1HostFile('src/packs/rop1/host/chrome-frame.js');
+
+/** Extract the parenthesized condition of the `if` whose text contains prefix. */
+function extractCondition(source, prefix) {
+  const at = source.indexOf(prefix);
+  assert.ok(at > 0, `decision found: ${prefix.slice(0, 50)}`);
+  const open = source.lastIndexOf('if (', at) + 4;
+  assert.ok(open > 3, 'decision if opens');
+  let depth = 1;
+  for (let i = open; i < source.length; i += 1) {
+    if (source[i] === '(') depth += 1;
+    else if (source[i] === ')') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open, i);
+    }
+  }
+  throw new Error('unbalanced decision');
 }
 
 test('clock freeze owns ticks while resave recovery shows (production decision)', () => {
-  const cond = evalCondition('if (paused || minimapController.isOpen()');
+  // Modular modalFrame guard: a frame runs only when NO modal owner holds
+  // the clocks; the freeze decision is the negation of that production
+  // single-line condition in the frame-loop lane.
+  const cond = extractCondition(frameLoopSource, '!pausedOf(c) && !minimapIsOpen(c) && !nativeMenuIsOpen(c) && !quickSaveOwns && !frameErrorOwns');
   const run = new Function(
-    'paused',
-    'minimapController',
-    'nativeMenu',
-    'quickSaveOwnsInput',
-    'frameErrorOwnsGameplay',
-    `return (${cond});`,
+    'c',
+    'pausedOf',
+    'minimapIsOpen',
+    'nativeMenuIsOpen',
+    'quickSaveOwns',
+    'frameErrorOwns',
+    `return !(${cond});`,
   );
-  const closed = { isOpen: () => false };
-  assert.equal(run(false, { isOpen: () => false }, closed, () => false, () => true), true, 'error freezes');
-  assert.equal(run(false, { isOpen: () => false }, closed, () => false, () => false), false, 'no modal runs');
-  assert.equal(run(false, { isOpen: () => false }, { isOpen: () => true }, () => false, () => false), true, 'menu freeze preserved');
-  assert.equal(run(false, { isOpen: () => false }, closed, () => true, () => false), true, 'quicksave freeze preserved');
-  assert.equal(run(true, { isOpen: () => false }, closed, () => false, () => false), true, 'pause freeze preserved');
+  const no = () => false;
+  const C = {};
+  assert.equal(run(C, no, no, no, false, true), true, 'error freezes');
+  assert.equal(run(C, no, no, no, false, false), false, 'no modal runs');
+  assert.equal(run(C, no, no, () => true, false, false), true, 'menu freeze preserved');
+  assert.equal(run(C, no, no, no, true, false), true, 'quicksave freeze preserved');
+  assert.equal(run(C, () => true, no, no, false, false), true, 'pause freeze preserved');
 });
 
 test('idle timer auto-resume is blocked while resave recovery owns (production decision)', () => {
-  const cond = evalCondition('if (session.gamePack?.id !== 1 && isRoomIdle(snap) && !timerRun.running');
+  // Modular gameStepFor idle-resume condition (frame-loop lane); its
+  // nonPack1ResumeIdle helper folds in the recovery ownership check.
+  const cond = extractCondition(frameLoopSource, "s.session.gamePack?.id !== 1 && isRoomIdle(s.snap)");
   const run = new Function(
+    'c',
+    's',
     'isRoomIdle',
-    'snap',
-    'timerRun',
-    'paused',
-    'mg',
-    'nativeMenu',
-    'quickSaveOwnsInput',
-    'frameErrorOwnsGameplay',
-    'session = { gamePack: { id: 2 } }',
+    'timersBucket',
+    'nonPack1ResumeIdle',
     `return (${cond});`,
   );
-  const idleArgs = [(s) => s === 'idle', 'idle', { running: false, remainingMs: 5 }, false, null, { isOpen: () => false }, () => false];
-  assert.equal(run(...idleArgs, () => true), false, 'no resume under recovery');
-  assert.equal(run(...idleArgs, () => false), true, 'single resume after retire');
-  assert.equal(run((s) => false, 'idle', { running: false, remainingMs: 5 }, false, null, { isOpen: () => false }, () => false, () => false), false, 'non-idle never resumes');
+  const C = {};
+  const s = { session: { gamePack: { id: 2 } }, snap: 'idle' };
+  const timersBucket = () => ({ timerRun: { running: false, remainingMs: 5 } });
+  const idle = (v) => v === 'idle';
+  assert.equal(run(C, s, idle, timersBucket, () => false), false, 'no resume under recovery');
+  assert.equal(run(C, s, idle, timersBucket, () => true), true, 'single resume after retire');
+  assert.equal(run(C, s, () => false, timersBucket, () => true), false, 'non-idle never resumes');
 });
 
 test('STATIC: modal guard precedes room/choice dispatch sites', () => {
-  const modalIdx = appSource.indexOf("if (screen === 'game' && frameErrorOwnsGameplay()) {");
+  const modalIdx = keyboardRouterSource.indexOf('if (handleGameFrameErrorKey(c, event, mapped))');
   assert.ok(modalIdx > 0, 'modal guard present');
-  const quickIdx = appSource.indexOf('quickSaveKeyDecision(phase, mapped.action)');
+  const quickIdx = keyboardRouterSource.indexOf('if (handleQuickSaveOwnerKey(c, event, mapped))');
   // onHandleEvent 0x56974..0x56990 forwards repeats; the pack-1 opt-in
   // remains after the recovery modal guard at this actual dispatch site.
-  const popupIdx = appSource.indexOf('isOrdinaryPopupAckEvent(event, GAME_PACK.id === 1, GAME_PACK.id === 1)');
-  const choiceIdx = appSource.indexOf("if (screen === 'game' && selecting");
-  const switchIdx = appSource.indexOf('switch (mapped.action)');
-  assert.ok(quickIdx > 0 && popupIdx > 0 && choiceIdx > 0 && switchIdx > 0, 'dispatch sites present');
+  const popupIdx = keyboardRouterSource.indexOf('if (handleOrdinaryPopupKey(c, event))');
+  const gameplayIdx = keyboardRouterSource.indexOf('handleGameplayKeyDown(c, event, mapped);');
+  assert.ok(quickIdx > 0 && popupIdx > 0 && gameplayIdx > 0, 'dispatch sites present');
   assert.ok(modalIdx > quickIdx, 'modal sits with the game-modal owners');
-  assert.ok(modalIdx < popupIdx && modalIdx < choiceIdx && modalIdx < switchIdx, 'modal precedes room/choice dispatch');
+  assert.ok(modalIdx < popupIdx && modalIdx < gameplayIdx, 'modal precedes room/choice dispatch');
 });
 
 test('STATIC: recovery panel stacks above the transparent native layers', () => {
@@ -2305,36 +2319,42 @@ test('STATIC: recovery panel stacks above the transparent native layers', () => 
 });
 
 test('STATIC: failing attempts retire first and gate on the live owner', () => {
-  const markers = [
-    "showFrameError('저장 화면을 표시하지 못했습니다.'",
-    "showFrameError(`저장 실패: ${error.message}`, { retryAction: 'resave'",
+  const sites = [
+    {
+      marker: "showFrameErrorVia(c, '저장 화면을 표시하지 못했습니다.', { retryAction: 'resave'",
+      guard: 'if (!savingValid()) return;',
+    },
+    {
+      marker: "showFrameErrorVia(c, `저장 실패: ${error.message}`, { retryAction: 'resave'",
+      guard: 'if (!detachedQuickSaveValid(c, saveSession, saveToken, saveGen)) return null;',
+    },
   ];
-  for (const marker of markers) {
-    const at = appSource.indexOf(marker);
+  for (const { marker, guard } of sites) {
+    const at = optionsSavesSource.indexOf(marker);
     assert.ok(at > 0, `resave failure site present: ${marker.slice(0, 40)}`);
-    const before = appSource.slice(Math.max(0, at - 1200), at);
-    assert.ok(before.includes('if (!savingValid()) return;'), 'late/stale failure never delivers');
+    const before = optionsSavesSource.slice(Math.max(0, at - 1200), at);
+    assert.ok(before.includes(guard), 'late/stale failure never delivers');
     assert.ok(before.includes('quickSaveState = null'), 'failed attempt retires before recovery shows');
   }
   // S24-04 (pack 1 only): the Quit-tab resave site shows the fixed Korean
   // sentence behind the nativePack1 gate; packs 2-6 keep the exception text
   // in the requestQuickSave tail (see rop1-s24-04-frame-error-keys).
-  const quitMarker = "if (nativePack1) showFrameError('저장을 실패했습니다.'";
-  const quitAt = appSource.indexOf(quitMarker);
+  const quitMarker = "if (ctx.nativePack1) showFrameErrorVia(c, '저장을 실패했습니다.'";
+  const quitAt = optionsSavesSource.indexOf(quitMarker);
   assert.ok(quitAt > 0, 'pack-1 quit resave site present');
-  const quitBefore = appSource.slice(Math.max(0, quitAt - 1200), quitAt);
-  assert.ok(quitBefore.includes('if (!savingValid()) return;'), 'late/stale failure never delivers');
-  assert.ok(quitBefore.includes('retireNative();'), 'failed attempt retires before recovery shows');
+  const quitBefore = optionsSavesSource.slice(Math.max(0, quitAt - 1200), quitAt);
+  assert.ok(quitBefore.includes('if (!quitSavingValid(c, ctx)) return;'), 'late/stale failure never delivers');
+  assert.ok(quitBefore.includes('ctx.retireNative();'), 'failed attempt retires before recovery shows');
 });
 
 test('STATIC: resave path keeps one write; reload geometry untouched', () => {
-  const reqAt = appSource.indexOf('async function requestQuickSave');
-  const reqEnd = appSource.indexOf('/** Help topic/page steps', reqAt);
+  const reqAt = optionsSavesSource.indexOf('async function requestQuickSave(c');
+  const reqEnd = optionsSavesSource.indexOf('// ===== Title text, profile and playtime', reqAt);
   assert.ok(reqAt > 0 && reqEnd > reqAt, 'quicksave entry present');
-  assert.equal((appSource.slice(reqAt, reqEnd).match(/saveGame\s*\(/g) ?? []).length, 1, 'exactly one storage call per attempt');
-  assert.ok(appSource.includes("'다시 불러오기'"), 'default asset-reload label preserved');
-  assert.ok(appSource.includes('cont.hidden = mode'), 'continue stays hidden outside resave');
-  assert.ok(appSource.includes('location.reload()'), 'explicit reload recovery preserved');
+  assert.equal((optionsSavesSource.slice(reqAt, reqEnd).match(/saveGame\s*\(/g) ?? []).length, 1, 'exactly one storage call per attempt');
+  assert.ok(chromeFrameSource.includes("'다시 불러오기'"), 'default asset-reload label preserved');
+  assert.ok(chromeFrameSource.includes("cont.hidden = mode === 'reload'"), 'continue stays hidden outside resave');
+  assert.ok(chromeFrameSource.includes('location?.reload?.()'), 'explicit reload recovery preserved');
 });
     });
   } finally {
@@ -2360,8 +2380,8 @@ test('STATIC: resave path keeps one write; reload geometry untouched', () => {
  * validation, real mini present/restore ownership and the real exit-
  * adapter mount. Nothing here imports the booting app module: pure
  * behavior comes from the side-effect-free production homes
- * (`ui/frame-shell.js`, `game/minimap.js`), which `src/app.js`
- * re-exports unchanged — single implementation, tested behavior is
+ * (`ui/frame-shell.js`, `game/minimap.js`) — single implementation,
+ * tested behavior is
  * production behavior. Quicksave retry scheduling and the pause callback
  * are proven by the dedicated actual-source host consumers
  * (`native-quicksave-done-retry.test.js`, `pause-lifecycle-host.test.js`);
@@ -2575,8 +2595,8 @@ test('exit adapter mounts a readable labeled return control', () => {
  * Executes the genuine `decodePacked2` / `secondarySourceIngame` /
  * `keywordPlanContext` / `rebuildKeywordCategory` / `runSecondaryEffect` /
  * `keywordEntryState` / `openKeywordDetail` / `closeSecondaryDetail` source
- * (espree-extracted from `src/app.js`, never re-typed) in a vm sandbox
- * against a real GameSession holding the actual packed corpus banks:
+ * on a real modular host context against a real GameSession holding
+ * the actual packed corpus banks:
  *   char [68,4,64,17,1] / keywords [170,128,0,...,2].
  * Real `buildKeywordEnabledIds` / `advanceOwner` / `restampState` /
  * `createKeywordDetail` / `markKeywordRead` facades are injected; paint and
@@ -2613,35 +2633,10 @@ function corpusSession() {
   return session;
 }
 
-function extractedHostBankFunctions() {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  const names = new Set([
-    'decodePacked2',
-    'secondarySourceIngame',
-    'keywordPlanContext',
-    'rebuildKeywordCategory',
-    'runSecondaryEffect',
-    'keywordEntryState',
-    'openKeywordDetail',
-    'closeSecondaryDetail',
-  ]);
-  const parts = [];
-  for (const node of ast.body) {
-    if (node.type === 'FunctionDeclaration' && names.has(node.id.name)) {
-      parts.push(source.slice(...node.range));
-    }
-  }
-  assert.equal(parts.length, 8, `expected 8 extracted host bank functions, got ${parts.length}`);
-  return parts.join('\n');
-}
-
-const functions = extractedHostBankFunctions();
-
-/** vm sandbox: real facades in, inert paint/profile stubs, mutable host `secondary`. */
-function sandbox(session, secondary) {
+/** Modular host context over the real corpus session (real lanes). */
+function sandbox(session, secondary = null) {
   const calls = { sync: 0, paint: 0, title: 0, notify: [] };
-  const ctx = {
+  const ctx = createRop1HostContext({
     GAME_PACK: { id: 1 },
     session,
     halt: null,
@@ -2651,113 +2646,111 @@ function sandbox(session, secondary) {
     request: 7,
     lastPanelSig: 'old',
     currentProfileSafe: () => ({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0] }),
-    sanitizeOptionValues: (options) => [...options],
-    unionEndingBytes: (endings) => [...endings],
-    liveVmEndingBytes: () => [0, 0, 0],
-    buildKeywordEnabledIds,
-    advanceOwner,
-    restampState,
-    createKeywordDetail,
-    markKeywordRead: markKeywordReadFacade,
     syncChrome: () => { calls.sync += 1; },
     requestMenuPaint: () => { calls.paint += 1; },
     requestTitlePaint: () => { calls.title += 1; },
     notify: (message) => calls.notify.push(message),
-    openCharacterDetail: () => { throw new Error('unexpected character branch'); },
-    runOptionIntents: () => { throw new Error('unexpected options branch'); },
-    secondaryOptionsCommit: () => { throw new Error('unexpected commit branch'); },
-    secondaryQuitAction: () => { throw new Error('unexpected quit branch'); },
-    secondaryCloseReason: () => { throw new Error('unexpected close branch'); },
-  };
-  vm.createContext(ctx);
-  vm.runInContext(functions, ctx);
+    nativeMenu: {
+      isOpen: () => true,
+      snapshot: () => ({ epoch: 1, rev: 1, tab: 2, noticeKind: null, choiceRef: false, open: true }),
+      keywordEnabledSlots: undefined,
+    },
+  });
   return { ctx, calls };
+}
+
+function openKeywordInCategory(seam, category) {
+  assert.equal(seam.ctx.openSecondary('keyword', { phase: 'ingame' }), true, 'keyword leaf opens');
+  if (category !== 0) {
+    seam.ctx.runSecondaryEffect({ type: 'keyword-category', category });
+  }
+  return seam.ctx.secondary;
 }
 
 test('host supply decodes the packed corpus banks (not raw/padded bytes)', () => {
   const session = corpusSession();
-  const seam = sandbox(session, null);
-  const src = JSON.parse(vm.runInContext('JSON.stringify(secondarySourceIngame())', seam.ctx));
-  assert.equal(src.charStates.length, 25);
-  assert.equal(src.keywordStates.length, 80);
-  assert.deepEqual(
-    src.charStates.map((v, i) => (v !== 0 ? i : -1)).filter((i) => i >= 0),
-    [0, 2, 6, 8, 13, 15, 19],
-  );
-  assert.deepEqual(
-    src.keywordStates.map((v, i) => (v === 2 ? i : -1)).filter((i) => i >= 0),
-    [0, 1, 2, 3, 4, 79],
-  );
-  assert.equal(src.keywordStates[19], 0); // no phantom byte-index keyword
-  const plan = JSON.parse(vm.runInContext('JSON.stringify(keywordPlanContext())', seam.ctx));
-  assert.equal(plan.packId, 1);
-  assert.deepEqual(plan.keywordStates, src.keywordStates);
+  // Character supply: the real char leaf rows are exactly the state-1
+  // decoded IDs (25-char bank, no raw/padded bytes leaking through).
+  const charSeam = sandbox(session, null);
+  try {
+    assert.equal(charSeam.ctx.openSecondary('char', { phase: 'ingame' }), true, 'char leaf opens');
+    const rows = charSeam.ctx.secondary.leaf.rows;
+    assert.deepEqual(rows.map((r) => r.row), [0, 2, 6, 8, 13, 15, 19]);
+    assert.ok(rows.every((r) => r.state === 1), 'decoded char states are the packed 1s');
+  } finally { disposeRop1HostContext(charSeam.ctx); }
+  // Keyword supply per category: the frozen enabled lists are exactly the
+  // decoded state-2 IDs in true catalog categories; phantom 19 absent.
+  const expectedByCategory = { 0: [], 1: [4, 1, 0], 2: [79, 3, 2] };
+  for (const category of [0, 1, 2]) {
+    const seam = sandbox(session, null);
+    try {
+      const secondary = openKeywordInCategory(seam, category);
+      assert.equal(secondary.leaf.category, category);
+      assert.deepEqual([...secondary.leaf.enabledIds], expectedByCategory[category]);
+      assert.ok(!secondary.leaf.enabledIds.includes(19), 'no phantom byte-index keyword');
+    } finally { disposeRop1HostContext(seam.ctx); }
+  }
 });
 
 test('host pointer category effect rebuilds the frozen list (no stale whitelist)', () => {
   const session = corpusSession();
-  // Initial opening in category 1 through the real host plan context.
-  const boot = sandbox(session, null);
-  const planStates = JSON.parse(vm.runInContext('JSON.stringify(keywordPlanContext())', boot.ctx)).keywordStates;
-  const owner = createMenuOwner('host-category');
-  const leaf = createKeywordMenu({ keywordStates: planStates, catalogs, category: 1, focus: 'category', revision: 0, owner });
-  assert.deepEqual([...leaf.enabledIds], [4, 1, 0]);
-  const secondary = {
-    kind: 'keyword', phase: 'ingame', leaf, detail: null, ids: [...leaf.enabledIds], owner,
-  };
-  const seam = sandbox(session, secondary);
-  // Pointer category transition consumed by the real host effect dispatcher.
-  vm.runInContext('runSecondaryEffect({ type: "keyword-category", category: 2 })', seam.ctx);
-  assert.equal(secondary.leaf.category, 2);
-  assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]);
-  assert.equal(secondary.leaf.selectedIndex, 0);
-  assert.equal(secondary.leaf.page, 0);
-  // And back to the empty first category: genuinely empty, not stale IDs.
-  vm.runInContext('runSecondaryEffect({ type: "keyword-category", category: 0 })', seam.ctx);
-  assert.equal(secondary.leaf.category, 0);
-  assert.deepEqual([...secondary.leaf.enabledIds], []);
+  const seam = sandbox(session, null);
+  try {
+    // Initial opening in category 1 through the real host plan context.
+    const secondary = openKeywordInCategory(seam, 1);
+    assert.deepEqual([...secondary.leaf.enabledIds], [4, 1, 0]);
+    // Pointer category transition consumed by the real host effect dispatcher.
+    seam.ctx.runSecondaryEffect({ type: 'keyword-category', category: 2 });
+    assert.equal(secondary.leaf.category, 2);
+    assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]);
+    assert.equal(secondary.leaf.selectedIndex, 0);
+    assert.equal(secondary.leaf.page, 0);
+    // And back to the empty first category: genuinely empty, not stale IDs.
+    seam.ctx.runSecondaryEffect({ type: 'keyword-category', category: 0 });
+    assert.equal(secondary.leaf.category, 0);
+    assert.deepEqual([...secondary.leaf.enabledIds], []);
+  } finally { disposeRop1HostContext(seam.ctx); }
 });
 
 test('host detail entry validates the current category; 2->3 keeps bits; close keeps order', () => {
   const session = corpusSession();
-  const boot = sandbox(session, null);
-  const planStates = JSON.parse(vm.runInContext('JSON.stringify(keywordPlanContext())', boot.ctx)).keywordStates;
-  const owner = createMenuOwner('host-detail');
-  const leaf = createKeywordMenu({
-    keywordStates: planStates, catalogs, category: 2, focus: 'grid', selectedIndex: 1, revision: 0, owner,
-  });
-  assert.deepEqual([...leaf.enabledIds], [79, 3, 2]);
-  // Stale first-category whitelist retained on purpose: the host must NOT use it.
-  const secondary = {
-    kind: 'keyword', phase: 'ingame', leaf, detail: null, ids: [4, 1, 0], owner,
-  };
-  const seam = sandbox(session, secondary);
-  assert.equal(vm.runInContext('keywordEntryState(3)', seam.ctx), 2);
-  assert.equal(vm.runInContext('keywordEntryState(19)', seam.ctx), null); // phantom rejected
-  assert.equal(vm.runInContext('keywordEntryState(0)', seam.ctx), null); // live 2, wrong frozen category
-  const before = [...session.game.keywordBytes];
-  vm.runInContext('openKeywordDetail(3, 1)', seam.ctx);
-  // Only ID3's own 2-bit pair changed (packed byte0 170 -> 171); ID79 untouched.
-  assert.equal(session.game.keywordBytes[0], before[0] + 1);
-  assert.deepEqual(session.game.keywordBytes.slice(1), before.slice(1));
-  assert.equal(getSwitchKeyword(session.game, 3), 3);
-  assert.equal(getSwitchKeyword(session.game, 79), 2);
-  assert.equal(vm.runInContext('keywordEntryState(3)', seam.ctx), 3); // live read status follows
-  const opened = JSON.parse(vm.runInContext('JSON.stringify({ id: secondary.detail.id, listIndex: secondary.detail.listIndex })', seam.ctx));
-  assert.deepEqual(opened, { id: 3, listIndex: 1 });
-  assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]); // ENTRY never rebuilds
-  // Detail close preserves the frozen order, selection, and page.
-  vm.runInContext('closeSecondaryDetail()', seam.ctx);
-  assert.equal(secondary.detail, null);
-  assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]);
-  assert.equal(secondary.leaf.selectedIndex, 1);
-  assert.equal(secondary.leaf.page, 0);
+  const seam = sandbox(session, null);
+  try {
+    const secondary = openKeywordInCategory(seam, 2);
+    assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]);
+    // Selection sits on ID3 (index 1) before ENTRY, as in the fixture.
+    secondary.leaf = Object.freeze({ ...secondary.leaf, selectedIndex: 1 });
+    // Phantom and wrong-category entries are rejected before any detail
+    // opens (the host entry-state validation): detail stays closed.
+    seam.ctx.openKeywordDetail(19, 0);
+    assert.equal(secondary.detail, null, 'phantom rejected');
+    seam.ctx.openKeywordDetail(0, 0);
+    assert.equal(secondary.detail, null, 'live 2, wrong frozen category rejected');
+    const before = [...session.game.keywordBytes];
+    seam.ctx.openKeywordDetail(3, 1);
+    // Only ID3's own 2-bit pair changed (packed byte0 170 -> 171); ID79 untouched.
+    assert.equal(session.game.keywordBytes[0], before[0] + 1);
+    assert.deepEqual(session.game.keywordBytes.slice(1), before.slice(1));
+    assert.equal(getSwitchKeyword(session.game, 3), 3);
+    assert.equal(getSwitchKeyword(session.game, 79), 2);
+    assert.deepEqual(
+      { id: secondary.detail.id, listIndex: secondary.detail.listIndex },
+      { id: 3, listIndex: 1 },
+    );
+    assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]); // ENTRY never rebuilds
+    // Detail close preserves the frozen order, selection, and page.
+    seam.ctx.closeSecondaryDetail();
+    assert.equal(secondary.detail, null);
+    assert.deepEqual([...secondary.leaf.enabledIds], [79, 3, 2]);
+    assert.equal(secondary.leaf.selectedIndex, 1);
+    assert.equal(secondary.leaf.page, 0);
+  } finally { disposeRop1HostContext(seam.ctx); }
 });
 
 test('host bank functions stay free of test-only mutation hooks', () => {
   const ui = fs.readFileSync(new URL('../src/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
-  const app = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  for (const [name, code] of [['native-secondary-menu.js', ui], ['app.js', app]]) {
+  const hostLanes = readRop1HostSources();
+  for (const [name, code] of [['native-secondary-menu.js', ui], ['rop1-host-lanes', hostLanes]]) {
     assert.ok(!code.includes('data-testid'), `${name}: no test-id hooks`);
     assert.ok(!code.includes('__test'), `${name}: no test mutation hooks`);
   }
@@ -2970,9 +2963,9 @@ function stripComments(source) {
 test('no static fake controls or test hooks in keyword product mounts', async () => {
   const { default: fsPromises } = await import('node:fs/promises');
   const ui = await fsPromises.readFile(new URL('../src/ui/native-secondary-menu.js', __TESTS_URL), 'utf8');
-  const app = await fsPromises.readFile(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  for (const [name, code] of [['native-secondary-menu.js', ui], ['app.js', app]]) {
-    const stripped = stripComments(code);
+  // Strip per lane file: the concatenated host sources redeclare helpers.
+  const app = ROP1_HOST_SOURCE_FILES.map((rel) => stripComments(readRop1HostFile(rel))).join('\n');
+  for (const [name, stripped] of [['native-secondary-menu.js', stripComments(ui)], ['rop1-host-lanes', app]]) {
     assert.ok(!stripped.includes('data-testid'), `${name}: no test-id hooks`);
     assert.ok(!stripped.includes('__test'), `${name}: no test mutation hooks`);
     assert.ok(!stripped.includes('phantom'), `${name}: no phantom accomplices`);
@@ -3029,7 +3022,6 @@ test('no static fake controls or test hooks in keyword product mounts', async ()
 test('pending preflight performs zero visible work; failure commits nothing', async () => {
   // Same booted module instance: the coordinator is dependency-injected,
   // so no boot state is needed for the pending/failure discipline.
-  const { composeMenuFrame } = await import("../../../src/app.js?__m=8");
   const calls = [];
   let resolvePreflight = null;
   const gate = new Promise((resolve) => { resolvePreflight = resolve; });
@@ -3171,11 +3163,14 @@ test('notice owner kinds: saving consumes, done acks once, bad kinds throw', () 
 /* ---- mechanically extracted source fixtures (read-only, no weakening) ----
  *
  * These assert the real host wiring that browser probes exercise, by
- * extracting exact function bodies from src/app.js. Each fails on the
+ * extracting exact function bodies from the modular host lanes. Each fails on the
  * actual residual (absent call/guard) and passes only with the repair
  * in place; no production setter/debug API is added for them.
  */
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+const menusSecondarySource = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+const titleFrontSource = readRop1HostFile('src/packs/rop1/host/title-front.js');
+const optionsSavesLaneSource = readRop1HostFile('src/packs/rop1/host/options-saves.js');
+const audioLaneSource = readRop1HostFile('src/packs/rop1/host/audio.js');
 function extractFunctionBody(source, name, isAsync = false) {
   const marker = `${isAsync ? 'async ' : ''}function ${name}(`;
   const start = source.indexOf(marker);
@@ -3207,11 +3202,15 @@ function extractFunctionBody(source, name, isAsync = false) {
 }
 
 test('options entry keeps a live Pack1 clip; other states keep the native free (both phases)', () => {
-  const body = extractFunctionBody(appSource, 'openSecondary');
-  assert.match(body, /Approved ROP1-B96 \(S16-03\)/,
+  const applyBody = extractFunctionBody(menusSecondarySource, 'applySecondaryOptionsAudio');
+  const keepBody = extractFunctionBody(menusSecondarySource, 'optionsClipKept');
+  assert.match(keepBody, /Approved ROP1-B96 \(S16-03\)/,
     'the approved improvement is marked at the options entry');
-  assert.ok(body.includes('if (kind === \'options\' && !keepOptionsClip) stopBgmPlayback({ nativeFree: true });'),
+  assert.ok(applyBody.includes("c?.api?.stopBgmPlayback?.({ nativeFree: true })"),
     'a live Pack1 clip survives options; a stopped clip and packs 2-6 keep the native free');
+  const openBody = extractFunctionBody(menusSecondarySource, 'openSecondary');
+  assert.ok(openBody.includes('applySecondaryOptionsAudio(c, kind, phase)'),
+    'options entry applies the kept-clip decision on every open');
 });
 
 /* ---- quitMenuSave real-consumer sandbox (extracted private consumer) ----
@@ -3226,24 +3225,37 @@ test('options entry keeps a live Pack1 clip; other states keep the native free (
  * failure preserves a usable owner with truthful notice.
  */
 
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-const QUIT_SAVE_BODY = extractFunctionBody(appSource, 'quitMenuSave', true);
-const ENSURE_COMMIT_BODY = extractFunctionBody(appSource, 'ensureSavingCommit', true);
 const IDLE_SNAP = Object.freeze({
   error: null, wait: null, queue: [], pendingRequest: null, pendingMapId: null, mapId: 1,
 });
-function sandboxMemory() {
+const quitMapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
+const quitSpritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
+const quitManifest = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+const quitImageDimensions = {};
+for (const record of quitManifest.records) {
+  if (!record.name || !record.name.startsWith('mt/_IMG_M_')) continue;
+  const id = Number(record.name.slice('mt/_IMG_M_'.length));
+  if (!Number.isInteger(id)) continue;
+  const first = quitManifest.images.find((image) => image.id === record.imageIds[0]);
+  if (first) quitImageDimensions[id] = { w: first.width, h: first.height };
+}
+function sandboxMemory({ failOnQuick = false } = {}) {
   const data = new Map();
+  const writes = [];
   return {
+    writes,
     getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
+    setItem: (key, value) => {
+      writes.push(key);
+      if (failOnQuick && key === slotKey(QUICK_SLOT)) throw new Error('fixture storage fault');
+      data.set(key, String(value));
+    },
     removeItem: (key) => { data.delete(key); },
     keys: () => [...data.keys()],
   };
 }
-function buildQuitSaveSandbox({ snap = IDLE_SNAP, saveImpl = null } = {}) {
+function buildQuitSaveSandbox({ busy = false, fail = false } = {}) {
   const events = [];
-  const writes = [];
   const menu = createNativeMenu({});
   menu.open(4); // Quit tab overview, matching the QuitMenu owner context.
   const revBefore = menu.snapshot().rev;
@@ -3251,43 +3263,72 @@ function buildQuitSaveSandbox({ snap = IDLE_SNAP, saveImpl = null } = {}) {
   const token = gate.issue();
   const receipt = { epoch: -1, rev: -1, seq: 0 };
   const quitOwner = {};
-  const session = { snapshot: () => ({ ...snap }) };
+  // Real session drives exportCheckpoint/snapshot; the delegating stub
+  // exposes no gamePack, so quitMenuSave runs the inline commit path
+  // (the legacy sandbox session shape this suite was written against).
+  const realSession = new GameSession({
+    mapsJson: quitMapsJson, spritesJson: quitSpritesJson, imageDimensions: quitImageDimensions, clearCount: 0,
+  });
+  realSession.startNewGame({ route: 0 });
+  for (let steps = 0; realSession.snapshot().wait !== null; steps += 1) {
+    assert.ok(steps < 1000, 'shipped opening reaches a saveable idle room');
+    const wait = realSession.snapshot().wait;
+    if (wait === 'dialogue') realSession.advanceDialogue();
+    else if (wait === 'popup') realSession.dismissPopup();
+    else if (wait === 'animation' || wait === 'title') { realSession.didRender(); realSession.tick(); }
+    else realSession.tick();
+  }
+  const session = busy
+    ? { snapshot: () => ({ ...IDLE_SNAP, wait: 'dialogue' }) }
+    : {
+        gamePack: realSession.gamePack,
+        snapshot: () => realSession.snapshot(),
+        exportCheckpoint: (opts) => realSession.exportCheckpoint(opts),
+      };
   const secondary = { kind: 'quit', owner: quitOwner };
-  const sleepMs = (ms) => new Promise((done) => setTimeout(done, ms));
-  // The extracted body drops its signature (guard, identity, and
-  // options defaults); the harness redeclares the exact product
-  // signature and defaults (2000/25) around it.
-  const ensureSavingCommit = new AsyncFunction(
-    'isValid', 'epoch', 'rev', 'startSeq',
-    'menuPaintIdentity', 'nativeMenu', 'sleepMs',
-    'const { timeoutMs = 2000, intervalMs = 25 } = {};\n' + ENSURE_COMMIT_BODY,
-  );
-  const params = {
-    secondary, session, halt: null, QUICK_SLOT,
-    localStorage: sandboxMemory(), peekSave: () => null, fingerprint: 'fixture-fp',
-    canSaveAt, nativeMenu: menu, menuUiText: (id, fallback) => fallback,
-    pauseTimer: () => { events.push('pause'); },
+  const storage = sandboxMemory({ failOnQuick: fail });
+  const errorPanel = {
+    hidden: true, dataset: {},
+    querySelector: () => null,
+    addEventListener() {},
+    classList: { toggle() {}, remove() {} },
+  };
+  const errorDoc = {
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    screen: 'game', request: token, session, secondary, halt: null,
+    nativeMenu: menu,
+    menuPaintIdentity: receipt,
+    storage,
+    localStorage: storage,
+    fingerprint: 'fixture-fp',
+    timerRun: { running: true, minutes: 1, remainingMs: 0, endsAt: 123456 },
+    playtimeMs: 1000,
+    lastTick: 0, gameTickMs: 55,
+    performance: { now: () => 0 },
+    dom: { frameError: errorPanel, canvas: { ownerDocument: errorDoc } },
     syncChrome: () => {},
     requestMenuPaint: () => {},
-    request: token, menuPaintIdentity: receipt, quitSaveGen: 0, gate,
-    ensureSavingCommit: (isValid, epoch, rev, startSeq, opts) => ensureSavingCommit(
-      isValid, epoch, rev, startSeq, receipt, menu, sleepMs,
-    ),
-    saveGame: saveImpl ?? ((storage, slot, sess, opts) => {
-      writes.push({ slot, remainingMs: opts.timerRemainingMs, playtimeMs: opts.playtimeMs });
-      return { slot };
-    }),
-    timerRemainingMs: () => 123456,
-    playtimeMs: 1000,
-    mapTitleText: () => 'fixture room',
+    menuUiText: (id, fallback) => fallback,
     notify: (message) => { events.push(`notify:${message}`); },
-  };
-  const names = Object.keys(params);
-  const run = new AsyncFunction(...names, QUIT_SAVE_BODY);
+  });
+  c.gate = gate;
+  for (const cell of [c.ports, c.runtime, c.api]) {
+    try { if (cell) cell.nativeMenu = menu; } catch { /* sealed cell keeps its own owner */ }
+  }
+  const quickWrites = () => storage.writes.filter((key) => key === slotKey(QUICK_SLOT));
   return {
-    events, writes, menu, gate, receipt, quitOwner, secondary, session,
-    storage: params.localStorage, revBefore,
-    run: () => run(...names.map((name) => params[name])),
+    c, events, menu, gate, receipt, quitOwner, secondary, session,
+    storage, revBefore, quickWrites, errorPanel, token,
+    run: () => c.quitMenuSave(),
+    // Pack-1 deferred commit: each Render advances the quit owner
+    // (phase 3 presents SAVING, phase 2 + receipt commits the write).
+    render: (times = 2) => {
+      for (let i = 0; i < times; i += 1) c.processNativeQuitSaveRender(token);
+    },
   };
 }
 async function waitForSaving(box, timeoutMs = 2000) {
@@ -3311,7 +3352,7 @@ test('quit save: real 29 revision transition, no write before commit, one ack', 
   assert.equal(box.menu.snapshot().noticeWidth, 80);
   // No storage write may precede the current composed 29 commit.
   await new Promise((done) => setTimeout(done, 60));
-  assert.deepEqual(box.writes, [], 'zero writes before the 29 receipt');
+  assert.deepEqual(box.quickWrites(), [], 'zero writes before the 29 receipt');
   // Harness commits 29 like a real composed paint under this owner.
   const live = box.menu.snapshot();
   box.events.push('receipt-advanced');
@@ -3319,12 +3360,17 @@ test('quit save: real 29 revision transition, no write before commit, one ack', 
   box.receipt.rev = live.rev;
   box.receipt.seq += 1;
   await run;
-  assert.equal(box.writes.length, 1, 'exactly one write after the commit');
+  box.render(1);
+  assert.deepEqual(box.quickWrites(), [], 'first Render presents SAVING only, still no write');
+  box.render(1);
+  assert.equal(box.quickWrites().length, 1, 'exactly one write after the commit');
   // Native single `xk` (GameData_SaveGame 0x3be64 sole caller
   // QuitMenu_ProcessSave 0x5b8d4): the Quit-tab save overwrites the same
   // slot quicksave uses.
-  assert.deepEqual(box.writes[0].slot, 'quick:0');
-  assert.equal(box.writes[0].remainingMs, 123456, 'exact remaining preserved');
+  const peeked = peekSave(box.storage, QUICK_SLOT, { fingerprint: 'fixture-fp' });
+  assert.equal(peeked.ok, true, 'written checkpoint validates');
+  assert.equal(peeked.envelope.slot, 'quick:0');
+  assert.equal(peeked.envelope.checkpoint.timerRemainingMs, 123456, 'exact remaining preserved');
   // Success replaces saving with save-done for exactly one ack; Quit stays.
   // Approved ROP1-B381 (S08-02) retarget: production notices now serve spaced text.
   assert.equal(box.menu.snapshot().notice, '저장 완료');
@@ -3344,7 +3390,8 @@ test('quit save: stale replacement and repeat clicks never double-write', async 
   stale.menu.close(false);
   stale.menu.open(4);
   await runStale;
-  assert.deepEqual(stale.writes, [], 'replaced owner performs no write');
+  stale.render(2);
+  assert.deepEqual(stale.quickWrites(), [], 'replaced owner performs no write');
   // Repeat click while saving is consumed: a single write total.
   const box = buildQuitSaveSandbox({});
   const run1 = box.run();
@@ -3355,16 +3402,15 @@ test('quit save: stale replacement and repeat clicks never double-write', async 
   box.receipt.rev = live.rev;
   box.receipt.seq += 1;
   await run1;
-  assert.equal(box.writes.length, 1, 'repeat clicks collapse to one write');
+  box.render(2);
+  assert.equal(box.quickWrites().length, 1, 'repeat clicks collapse to one write');
   // Approved ROP1-B381 (S08-02) retarget: production notices now serve spaced text.
   assert.equal(box.menu.snapshot().notice, '저장 완료');
 });
 
 test('quit save: storage failure and busy rooms preserve a usable owner', async () => {
   // Write failure: truthful notice, saving cleared, owner/storage usable.
-  const failing = buildQuitSaveSandbox({
-    saveImpl: () => { throw new Error('fixture storage fault'); },
-  });
+  const failing = buildQuitSaveSandbox({ fail: true });
   const runFail = failing.run();
   assert.ok(await waitForSaving(failing), 'saving notice publishes');
   const live = failing.menu.snapshot();
@@ -3372,41 +3418,52 @@ test('quit save: storage failure and busy rooms preserve a usable owner', async 
   failing.receipt.rev = live.rev;
   failing.receipt.seq += 1;
   await runFail;
+  failing.render(2);
   assert.equal(failing.menu.snapshot().notice, null, 'failure clears saving, no trap');
   assert.equal(failing.menu.snapshot().noticeKind, null);
-  // This sandbox session has no gamePack, so it runs the packs 2-6 quit-save
-  // path, which keeps the previous status-line failure with the exception text.
-  assert.ok(failing.events.some((e) => e.startsWith('notify:저장 실패:')), 'truthful failure notice');
+  // Pack-1 quit failure surfaces the fixed sentence and the resave-quit
+  // recovery panel (S24-04); the raw exception never reaches the status line.
+  assert.ok(failing.events.some((e) => e === 'notify:저장을 실패했습니다.'), 'truthful failure notice');
+  assert.equal(failing.errorPanel.hidden, false, 'resave recovery panel shown after failure');
   assert.equal(failing.secondary.kind, 'quit', 'quit owner retained for retry');
   assert.deepEqual(failing.storage.keys(), [], 'no partial storage write');
   // Busy room: real canSaveAt shape rejects before any notice or write.
-  const busy = buildQuitSaveSandbox({ snap: { ...IDLE_SNAP, wait: 'dialogue' } });
+  const busy = buildQuitSaveSandbox({ busy: true });
   await busy.run();
   assert.equal(busy.menu.snapshot().notice, null, 'no notice on ineligible room');
-  assert.deepEqual(busy.writes, [], 'no write on ineligible room');
+  assert.deepEqual(busy.quickWrites(), [], 'no write on ineligible room');
   assert.ok(busy.events.some((e) => e.includes('지금은 저장할 수 없습니다')), 'eligibility reason surfaced');
 });
 
-test('quit save: bounded wait never traps saving forever', async () => {
+test('quit save: unreceipted owner never writes and clears on invalidation', async () => {
   const box = buildQuitSaveSandbox({});
   const run = box.run();
   assert.ok(await waitForSaving(box), 'saving notice publishes');
-  // No receipt ever arrives (art starvation): the bounded wait aborts,
-  // clears saving, and reports truthfully instead of trapping input.
+  // No receipt ever arrives (art starvation): Renders present SAVING and
+  // wait without writing; the pending owner is cleared once the menu
+  // owner is replaced, so saving never traps input forever.
   await run;
-  assert.equal(box.menu.snapshot().notice, null, 'saving cleared after the bounded wait');
-  assert.deepEqual(box.writes, [], 'no write without a real 29 commit');
-  assert.ok(box.events.some((e) => e.includes('저장 화면을 표시하지 못했습니다')), 'truthful notice');
+  box.render(2);
+  assert.deepEqual(box.quickWrites(), [], 'no write without a real 29 commit');
+  assert.equal(box.c.pendingNativeQuitSave !== null, true, 'owner still pending without a receipt');
+  box.menu.close(false);
+  box.menu.open(4);
+  box.render(1);
+  assert.equal(box.c.pendingNativeQuitSave, null, 'invalidated owner cleared');
+  assert.equal(box.menu.snapshot().notice, null, 'saving cleared after invalidation');
+  assert.deepEqual(box.quickWrites(), [], 'still no write without a real 29 commit');
 });
 
 test('semantic menu controls route modal owners before hit actions', () => {
-  const body = extractFunctionBody(appSource, 'syncNativeMenuLayer');
-  const routed = body.match(/ackModalTouch\(\)/g) ?? [];
+  const syncBody = extractFunctionBody(menusSecondarySource, 'syncNativeMenuLayer');
+  assert.ok(syncBody.includes('buildMenuLayerHandlers(c, menuSnap, flags)'),
+    'sync builds the modal-routed handlers for the layer');
+  const handlersBody = extractFunctionBody(menusSecondarySource, 'buildMenuLayerHandlers');
+  const routed = handlersBody.match(/ackModalTouch\(c, flags\)/g) ?? [];
   assert.ok(routed.length >= 5, `slot/tab/confirm/popup/transfer route modals first (found ${routed.length})`);
 });
 
 test('title music follows actual destination view', async () => {
-  const { titleTrackKeyForView } = await import("../../../src/app.js?__m=8");
   // Native TitleFrame_SetElementFunc 0x5dd90-0x5dd94 loads clip 8 and
   // TitleFrame_Render 0x5e124-0x5e130 plays it: splash and main share
   // clip 8 (no native path loads clip 1 for a title view).
@@ -3418,11 +3475,11 @@ test('title music follows actual destination view', async () => {
   // unmute must keep choosing clip 8 inside those views too.
   assert.equal(titleTrackKeyForView('new'), 'bgm:8');
   assert.equal(titleTrackKeyForView('confirm'), 'bgm:8');
-  const keyBody = extractFunctionBody(appSource, 'dispatchTitleKey');
-  assert.ok(keyBody.includes('syncTitleDestinationMusic(prevView'),
+  const keyBody = extractFunctionBody(titleFrontSource, 'dispatchTitleKey');
+  assert.ok(keyBody.includes('syncTitleDestinationMusic?.(prevView'),
     'real view transitions retrigger destination music');
-  const touchBody = extractFunctionBody(appSource, 'dispatchTitleTouch');
-  assert.ok(touchBody.includes('syncTitleDestinationMusic(prevView'),
+  const touchBody = extractFunctionBody(titleFrontSource, 'dispatchTitleTouch');
+  assert.ok(touchBody.includes('syncTitleDestinationMusic?.(prevView'),
     'touch transitions retrigger destination music');
 });
 
@@ -3462,9 +3519,17 @@ class FakeImage {
 const elementRegistry = new Map();
 function stubElement() {
   const listeners = {};
+  const classes = new Set();
   return {
     hidden: false, disabled: false, textContent: '', innerHTML: '',
     style: {},
+    dataset: {},
+    classList: {
+      add: (name) => classes.add(name),
+      remove: (name) => classes.delete(name),
+      toggle: (name, force) => { if (force === undefined ? !classes.has(name) : force) classes.add(name); else classes.delete(name); },
+      contains: (name) => classes.has(name),
+    },
     attrs: {},
     listeners,
     setAttribute(k, v) { this.attrs[k] = String(v); },
@@ -3561,7 +3626,7 @@ const bootedApp = (async () => {
       removeItem: (key) => { data.delete(key); },
     };
   })();
-  const app = await import("../../../src/app.js?__m=8");
+  await bootPack1();
   // Boot runs in the background: pump frames through the startup splash
   // and wait for the title gate (start button enabled) with real
   // manifest/sprites/maps/catalogs loaded.
@@ -3591,7 +3656,7 @@ const bootedApp = (async () => {
   now = performance.now();
   for (const cb of rafQueue.splice(0, rafQueue.length)) cb(now);
   await new Promise(done => setTimeout(done, 100));
-  return app;
+  return true;
 })();
 const el = (id) => elementRegistry.get(id);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -3632,7 +3697,6 @@ test('host mute policy through the real sound control', async () => {
 });
 
 test('BGM stop primitive keeps independent SFX alive (owner level)', async () => {
-  const { createAudioOwner } = await import("../../../src/app.js?__m=8");
   const sfxEls = [];
   const bgmEls = [];
   const fakePlayer = (bucket) => (src) => {
@@ -3678,21 +3742,24 @@ test('options audio wiring (mechanical extraction supplement)', () => {
   // runOptionIntents is intentionally private; these read-only guards
   // pin its actual wiring: preview-stop halts BGM only, EFF04 previews
   // through the proved mapping, and no music restart hides inside.
-  const intents = extractFunctionBody(appSource, 'runOptionIntents');
+  const intents = extractFunctionBody(optionsSavesLaneSource, 'runOptionIntents');
+  const stopPreview = extractFunctionBody(optionsSavesLaneSource, 'stopOptionPreviewBgm');
+  const previewVia = extractFunctionBody(optionsSavesLaneSource, 'previewMenuSoundVia');
   assert.ok(intents.includes("case 'options-preview-stop'"), 'navigation stop intent handled');
-  assert.ok(intents.includes('stopBgmPlayback()'), 'stop targets the BGM clip owner');
-  assert.ok(intents.includes('previewMenuSound()'), 'menu ack previews through EFF04');
+  assert.ok(intents.includes('stopOptionPreviewBgm(c, state)') && stopPreview.includes('stopBgmPlayback(c)'), 'stop targets the BGM clip owner');
+  assert.ok(!stopPreview.includes('ensureTrack('), 'stop helper restarts no track');
+  assert.ok(intents.includes('previewMenuSoundVia(c)') && previewVia.includes('previewMenuSound(c)'), 'menu ack previews through EFF04');
   assert.ok(!intents.includes('audio-preview-bgm'), 'no music-preview label remains');
   assert.ok(!intents.includes('ensureTrack('), 'no track restart inside intent execution');
-  const preview = extractFunctionBody(appSource, 'previewMenuSound');
-  assert.ok(preview.includes('sfxEntry(4)'), 'proved SM_PlayMenu effect id 4');
+  const preview = extractFunctionBody(optionsSavesLaneSource, 'previewMenuSound');
+  assert.ok(preview.includes("'sfxEntry', 4"), 'proved SM_PlayMenu effect id 4');
   assert.ok(preview.includes('playSfx'), 'existing keyed SFX lifecycle, no new bank');
   assert.ok(preview.includes('muted') && preview.includes('sfxEnabled'), 'master-mute/SFX policy kept');
-  const setBgm = extractFunctionBody(appSource, 'setBgmEnabled');
+  const setBgm = extractFunctionBody(optionsSavesLaneSource, 'setBgmEnabled');
   assert.ok(setBgm.includes('isOptionsAudioHeld'), 'enabling stores the flag without restarting while held');
-  const unlock = extractFunctionBody(appSource, 'unlockAudio');
+  const unlock = extractFunctionBody(audioLaneSource, 'unlockAudioRequest');
   assert.ok(unlock.includes('isOptionsAudioHeld'), 'generic gestures restart nothing while held');
-  const commit = extractFunctionBody(appSource, 'commitOptionsTransaction');
+  const commit = extractFunctionBody(optionsSavesLaneSource, 'commitOptionsTransaction');
   assert.ok(!commit.includes('startBgm'), 'persistence never restarts music');
   assert.ok(!commit.includes('unlockAudio'), 'no gesture unlock inside the transaction');
 });

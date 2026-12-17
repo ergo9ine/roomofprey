@@ -33,9 +33,12 @@ async function makeRoot() {
   }
   await writeFile(path.join(rootDir, 'public', 'assets5', 'manifest.json'), JSON.stringify({ kind: 'stub5', files: {} }));
   await writeFile(path.join(rootDir, 'public', 'assets6', 'manifest.json'), JSON.stringify({ kind: 'stub6', files: {} }));
-  await mkdir(path.join(rootDir, 'src'), { recursive: true });
-  await writeFile(path.join(rootDir, 'src', 'entry.js'), 'export const entry = 1;\nawait import("./app.js");\n');
-  await writeFile(path.join(rootDir, 'src', 'app.js'), 'export const boot = 1;\n');
+  await mkdir(path.join(rootDir, 'src', 'packs', 'rop1'), { recursive: true });
+  await writeFile(path.join(rootDir, 'src', 'entry.js'), 'export const entry = 1;\nawait import("./packs/rop1/index.js");\n');
+  await writeFile(
+    path.join(rootDir, 'src', 'packs', 'rop1', 'index.js'),
+    'export async function bootPack1() { return { pack: 1 }; }\n',
+  );
   return rootDir;
 }
 

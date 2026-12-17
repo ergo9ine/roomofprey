@@ -43,7 +43,7 @@ def used_codes():
     for bank in s['scenes'] + s['systemBanks']:
         for e in bank['strings']['entries']:
             add_bytes(bytes.fromhex(e['hex']))
-    for name in ('content.json', 'textbanks.json'):
+    for name in ('content.json', 'textbanks.json', 'ui/strings.json'):
         p = os.path.join(ROOT, 'public', 'assets4', name)
         txt = _Path(p).read_text(encoding='utf8')
         for ch in set(txt):

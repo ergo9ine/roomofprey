@@ -314,8 +314,15 @@ async function continueWalk(page, base, saveBytes, answerRow) {
     const a = await oracle(page);
     const pa = await pixels(page);
     const key2 = `${a.ds.rop6Block || '?'}|${(a.ds.rop6Text || '').slice(0, 40)}|${a.ds.rop6Waits || ''}`;
-    if (key2 === key && pa.changed === 0) deadTaps += 1; else deadTaps = 0;
+    // [P6-UI-11] (PP's rule): a drained scene (4000 on map 4, uid14's idle sprite keeps pa.changed > 0)
+    // answers an empty-floor tap with `tap:field:rop6-field-tap-miss`, never a `tap:fire:` refire —
+    // count either no-fire at an empty-waits frontier dead, so the 12-point sweep runs now (uid12 pickup).
+    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && (a.ds.rop6Fire === 'tap:fire:' + block || a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss')))) deadTaps += 1; else deadTaps = 0;
     if (deadTaps >= 4) {
+      if (block === '4000' && waits.length === 0 && a.ds.rop6Fire === 'tap:field:rop6-field-tap-miss') {
+        out.dead = `${block}:${waits.join(',')}`;
+        break;
+      }
       // H-LX1-4: sweep ALL 12 points and record every hit (no first-hit
       // break — the break hid uid3 behind the first touch). Text drains
       // between taps so each tap meets the field.
@@ -522,7 +529,10 @@ const rop6ReplayWall = {
     const t0 = Date.now();
     const save = await mintSave2013(page, baseUrl);
     const walk = await continueWalk(page, baseUrl, save, 1);
-    assert.ok(/(^|:)4000(:|$)/.test(walk.loop || ''), `walk reaches the 4000 wall loop (${walk.loop}; ${walk.blocks.join('>')})`);
+    // [P6-UI-11] drained 4000 no longer refires `tap:fire:4000`, so the alternating-block loop may
+    // never form; the sweep exhausting at drained 4000 (`dead` at the band head, saw 4000 en route) is
+    // the same clean arrival at the map-4 frontier planWall4000 below starts from (hands []/[1]/[1,2]).
+    assert.ok(/(^|:)4000(:|$)/.test(walk.loop || '') || (walk.blocks.includes('4000') && String(walk.dead || '').indexOf('4000:') === 0), `walk reaches map 4 drained at 4000 (loop=${walk.loop || '-'} dead=${walk.dead || '-'}; ${walk.blocks.join('>')})`);
     const tWalk = Date.now() - t0;
     const T = createToucher(page, { base: baseUrl });
     const d0 = await T.drain();

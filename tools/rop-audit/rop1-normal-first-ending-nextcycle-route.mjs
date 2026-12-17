@@ -9,7 +9,7 @@ export const NORMAL_FIRST_ENDING_NEXTCYCLE_LIMITS = Object.freeze({
   // The admitted first paint consumed one. app options have max166ms;
   // ceil(166/55)=4 shared pulses per remaining owner step. No retries,
   // preflight or failed-paint allowance; all original global caps remain.
-  source: 'src/ui/native-gameover.js:79-85,118-125,313-381; src/app.js:3705,2929-2933,10227-10246',
+  source: 'src/ui/native-gameover.js:79-85,118-125,313-381; src/packs/rop1/host/choice-terminal.js, frame-loop.js, audio.js',
 });
 // GameOver_end (@3e46c) only selects loader6/-3 and releases GO art. The next
 // LoadFrame_Process (@4d774/@4d82c) resets the run and enters map105, so the

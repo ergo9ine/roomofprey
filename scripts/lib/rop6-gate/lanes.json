@@ -18,7 +18,14 @@
       "tests/unit/rop6/rop6-stage.test.js",
       "tests/unit/rop6/rop6-play.test.js",
       "tests/unit/rop6/rop6-vm.test.js",
-      "tests/unit/rop6/rop6-solve.test.js"
+      "tests/unit/rop6/rop6-solve-p1.test.js",
+      "tests/unit/rop6/rop6-solve-p2.test.js",
+      "tests/unit/rop6/rop6-solve-p3.test.js",
+      "tests/unit/rop6/rop6-solve-p4.test.js",
+      "tests/unit/rop6/rop6-wave1-fixes.test.js",
+      "tests/unit/rop6/rop6-wave2-fixes.test.js",
+      "tests/unit/rop6/rop6-wave3-fixes.test.js",
+      "tests/unit/rop6/rop6-wave4-fixes.test.js"
     ],
     "exclusive": [
       "tests/unit/rop6/rop6-build.test.js"

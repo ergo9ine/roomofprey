@@ -108,7 +108,10 @@
   *     (direct index), divergent for 1/3/4 when evtIdx != position (KNOWN
   *     DIVERGENCE, behaviour-neutral in-VM: no cond, tick, or draw reader
   *     exists in the VM; a future Objects-runtime job closes it). Key is a
-  *     `Map` (re-created by cloneState, never JSON).
+  *     `Map` (re-created by cloneState, never JSON). Two-phase init: Phase A
+  *     `InitGameData @0x93810` leaves 0x38d at 0, Phase B New Game
+  *     `FS_InitDGameData @0x8f8e8` memsets the lane to 0xff; the latter rides
+  *     the `ROP4_COLANI_DEFAULT_ON_KEY` marker entry (see getObjSwitch4).
   *   - `objMotion4` — 4-bit mot nibble shadow for op50 (`Get4BitSwitch
   *     @0x8fdf8`/`Set4BitSwitch @0x8fe28`: byte `bank[bit>>1]`, even bit
   *     -> HIGH nibble, odd bit -> LOW nibble). Bases `0x550`/stride 20/
@@ -896,15 +899,34 @@ export function objLaneOpen4(lanes, base, bit) {
   return lane.exclusive ? bit < lane.guard : bit <= lane.guard;
 }
 
-/** Object show/state/exist bit read (0 when never written). */
+/**
+ * Compact New-Game marker for `FS_InitDGameData @0x8f8e8`:
+ * `memset(gd + 0x38d, 0xff, 0x1c3)` (`@0x8fa88-0x8faa0`) turns EVERY colAni show
+ * bit (lane base 0x38d, 450 bytes / 0xe10 bits) ON — unlike Phase A
+ * `GameData::InitGameData @0x93810`, which initialises the same lane to 0x00.
+ * The marker lives inside the existing `objSwitch4` Map (already carried by
+ * DGame / SlotEvent / cloneGameState) so `ROP4_SAVED_LANES` gains no key and
+ * every explicit script write still wins: `getObjSwitch4` checks the real
+ * `0x38d:<bit>` entry first and only then this lane default.
+ */
+export const ROP4_COLANI_DEFAULT_ON_KEY = '0x38d:*';
+
+/** Object show/state/exist bit read (explicit script write, then the New-Game
+ *  colAni lane default, then the InitGameData lane defaults). */
 export function getObjSwitch4(state, base, bit) {
-  return state.objSwitch4.get(objKey4(base, bit)) ?? (ROP4_OBJ_LANE_DEFAULT_ON.has(base) ? 1 : 0);
+  const stored = state.objSwitch4.get(objKey4(base, bit));
+  if (stored !== undefined) return stored;
+  if (base === 0x38d && state.objSwitch4.get(ROP4_COLANI_DEFAULT_ON_KEY) === 1) return 1;
+  return ROP4_OBJ_LANE_DEFAULT_ON.has(base) ? 1 : 0;
 }
 
 /** `GameData::InitGameData @0x93810` memsets these lanes to 0xff (@0x93a14 ncolAni show,
  *  @0x93a4c par show, @0x93a5c zone show, @0x93a8c door exist) and the rest to 0: new-game
  *  objects of those kinds are SHOWN / EXISTING until a script hides them; colAni show (0x38d)
- *  and the door state (0x14b6) start 0. */
+ *  and the door state (0x14b6) start 0. Phase B (`FS_InitDGameData @0x8f8e8`, the New Game
+ *  path) re-memsets colAni show to 0xff — `initNewGame4` records that with
+ *  `ROP4_COLANI_DEFAULT_ON_KEY` (NOT by changing this InitGameData-parity set: the
+ *  objset vectors replay `extendRoP4State(game)` alone and require 0x38d = 0). */
 export const ROP4_OBJ_LANE_DEFAULT_ON = Object.freeze(new Set([0xc59, 0x10c0, 0x1131, 0x1598]));
 
 /** Object show/state/exist bit write (`SetBitSwitch @0x8ff2c`: stored (v==1)?1:0). */

@@ -5,12 +5,12 @@
  * manifests. This tool asks the next question: is anything the ENGINE CAN REQUEST at run
  * time missing, unlisted, mis-derived or unreferenced? The APK (roomofprey6) is not in the
  * repository, so the authority is the pair of reviewed manifests:
- *   - public/assets6/manifest.json            (stager record, 14,972 pins + itself)
- *   - reference/assets/rop6/manifest.json     (13,191 original entries + `runtime` pins)
+ *   - public/assets6/manifest.json            (stager record, 14,978 pins + itself)
+ *   - reference/assets/rop6/manifest.json     (13,197 original entries + `runtime` pins)
  * Sections (each returns `{ ok, ... }`; hard failures land in `report.failures`):
  *   files      A. every manifest file exists with its size + sha256 (streamed, <= 2 readers),
  *                 the directory holds no unlisted file / symlink / case-fold twin.
- *   reference  B. both manifests agree pin-for-pin; EVERY one of the 13,191 original entries is
+ *   reference  B. both manifests agree pin-for-pin; EVERY one of the 13,197 original entries is
  *                 accounted (staged byte-identical at its runtime path, or preserved in
  *                 reference/assets/rop6/files); runtime files no original claims are derived.
  *   derived    C. the 1,786 blob children == the decoded children of their four containers,
@@ -175,11 +175,22 @@ export async function checkFiles(ctx, { hash = true, concurrency = MAX_CONCURREN
 export function runtimeRelOfEntry(entry) {
   const name = entry.name;
   if (name === 'assets/NanumBarunGothic.png') return 'fonts/NanumBarunGothic.ttf';
+  if (name.startsWith('assets/banners/') && name.endsWith('.png')) return name.slice('assets/'.length);
   if (name.endsWith('.mp3')) return `audio/${name}`;
   if (name === 'cmd.png' || name === 'script000.png' || name === 'xlsx.png') return `blobs/${name}/container.bin`;
   if (name.endsWith('.png')) return `containers/${name}`;
   return null;
 }
+
+/** The 6 staged APK banner originals, in reference-entry (sorted) order. */
+export const APK_BANNER_ENTRY_NAMES = Object.freeze([
+  'assets/banners/coupon_0.png',
+  'assets/banners/epi_0.png',
+  'assets/banners/free_0.png',
+  'assets/banners/movie_0.png',
+  'assets/banners/shop_0.png',
+  'assets/banners/shop_left_0.png',
+]);
 
 export async function checkReference(ctx, { hash = true } = {}) {
   const t0 = nowMs();
@@ -260,9 +271,13 @@ export async function checkReference(ctx, { hash = true } = {}) {
     }
   }
   klass['reference-only'] = refOnly.length;
-  if (entries.length !== manifest.packEntries + 1) bad.push(`entries ${entries.length} != packEntries ${manifest.packEntries} + 1 font`);
-  const last = entries[entries.length - 1];
-  if (!last || last.index !== manifest.packEntries || last.name !== 'assets/NanumBarunGothic.png') bad.push('last entry is not the APK font');
+  if (entries.length !== manifest.packEntries + 7) bad.push(`entries ${entries.length} != packEntries ${manifest.packEntries} + 1 font + 6 banners`);
+  const fontEntry = entries[manifest.packEntries];
+  if (!fontEntry || fontEntry.index !== manifest.packEntries || fontEntry.name !== 'assets/NanumBarunGothic.png') bad.push('font entry (packEntries) is not the APK font');
+  APK_BANNER_ENTRY_NAMES.forEach((name, k) => {
+    const e = entries[manifest.packEntries + 1 + k];
+    if (!e || e.index !== manifest.packEntries + 1 + k || e.name !== name) bad.push(`banner entry ${manifest.packEntries + 1 + k} is not ${name}`);
+  });
   for (const b of bad.slice(0, 20)) sec.fail(b);
   if (bad.length > 20) sec.fail(`... and ${bad.length - 20} more entry problem(s)`);
   const derived = [...mkeys].filter((k) => !claimed.has(k));
@@ -688,11 +703,11 @@ export async function checkLanes(ctx, { L = null, graph = null } = {}) {
     for (const c0 of form.children) {
       walkCtl(c0, (c) => {
         if (c.kind !== 4) return;
-        const raw = c.tail.raw;
-        for (let i = 0; i + 4 <= raw.length; i += 4) {
-          const set = raw[i] | (raw[i + 1] << 8);
-          const data = raw[i + 2] | (raw[i + 3] << 8);
-          if (set === 0xffff && data === 0xffff) break;
+        const slots = Array.isArray(c.tail?.slots) ? c.tail.slots : [];
+        for (const slot of slots) {
+          if (slot.set < 0 && slot.data < 0) break;
+          const set = slot.set & 0xffff;
+          const data = slot.data & 0xffff;
           if (data === 0xffff) dataUnset += 1;
           const p = spriteRefProblem(L, set, data);
           add(eUi, !p, `form ${form.formId}: ${p}`, 'sprite', set);
@@ -897,7 +912,7 @@ export async function checkCode(ctx, { L = null } = {}) {
   const files = (await Promise.all(roots.map(listJs))).flat();
   const lit = new Map(); // rel -> Set(files)
   const templ = new Map(); // family -> Set(files)
-  const re = /(blobs\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.${}-]+|containers\/[A-Za-z0-9_.${}-]+\.png|fonts\/[A-Za-z0-9_.-]+\.ttf|image-index\.json|manifest(?:\.boot)?\.json)/g;
+  const re = /(blobs\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.${}-]+|containers\/[A-Za-z0-9_.${}-]+\.png|banners\/[A-Za-z0-9_.${}-]+\.png|fonts\/[A-Za-z0-9_.-]+\.ttf|image-index\.json|manifest(?:\.boot)?\.json)/g;
   for (const f of files) {
     const text = await fsp.readFile(f, 'utf8');
     for (const m of text.matchAll(re)) {
@@ -1155,7 +1170,7 @@ export async function checkFonts(ctx) {
   for (const p of font.problems) sec.fail(`NanumBarunGothic.ttf: ${p}`);
   const raw = ctx.manifest.raw.find((r) => r.name === 'NanumBarunGothic.ttf');
   if (!raw || raw.tables !== font.numTables || raw.flavor !== 'CFF' || font.tag !== 'OTTO') sec.fail(`sfnt header ${font.tag}/${font.numTables} disagrees with the manifest raw record`);
-  const host = await loadRepoModule('src/packs/rop6/core/boot.js');
+  const host = await loadRepoModule('src/packs/rop6/host/boot.js');
   const wanted = (host.ROP6_TITLE_FONTS || []).map((f) => f.file);
   for (const f of wanted) if (!ctx.manifest.files[f]) sec.fail(`ROP6_TITLE_FONTS names ${f}: not staged`);
   const text = await loadRepoModule('src/packs/rop6/render/text.js');
@@ -1255,15 +1270,15 @@ export async function checkDelivery(ctx, { build = false } = {}) {
     assets5DistBytes: packs.assets5.recordBytes + packs.assets5.manifestBytes,
   };
   const pinned = {
-    assets6Delivered: /assert\.equal\(keep\.size, 14973,/.test(testText),
-    assets6RecordBytes: /assert\.equal\(bytes, 1163615555,/.test(testText),
-    assets6DistTree: /'assets6': \{ n: 14974, bytes: 1165392476 \}/.test(testText),
+    assets6Delivered: /assert\.equal\(keep\.size, 14979,/.test(testText),
+    assets6RecordBytes: /assert\.equal\(bytes, 1164515699,/.test(testText),
+    assets6DistTree: /'assets6': \{ n: 14980, bytes: 1166293403 \}/.test(testText),
     assets5Delivered: /assert\.equal\(keep\.size, 6004,/.test(testText),
     assets5DistTree: /'assets5': \{ n: 6004, bytes: 419390288 \}/.test(testText),
   };
-  if (expect.assets6Delivered !== 14973 || !pinned.assets6Delivered) sec.fail(`assets6 delivered ${expect.assets6Delivered} vs pin 14973 (pin present: ${pinned.assets6Delivered})`);
-  if (expect.assets6RecordBytes !== 1163615555 || !pinned.assets6RecordBytes) sec.fail(`assets6 record bytes ${expect.assets6RecordBytes} vs pin 1163615555 (pin present: ${pinned.assets6RecordBytes})`);
-  if (expect.assets6DistFiles !== 14974 || expect.assets6DistBytes !== 1165392476 || !pinned.assets6DistTree) sec.fail(`assets6 dist tree ${expect.assets6DistFiles} / ${expect.assets6DistBytes} vs pin 14974 / 1165392476 (pin present: ${pinned.assets6DistTree})`);
+  if (expect.assets6Delivered !== 14979 || !pinned.assets6Delivered) sec.fail(`assets6 delivered ${expect.assets6Delivered} vs pin 14979 (pin present: ${pinned.assets6Delivered})`);
+  if (expect.assets6RecordBytes !== 1164515699 || !pinned.assets6RecordBytes) sec.fail(`assets6 record bytes ${expect.assets6RecordBytes} vs pin 1164515699 (pin present: ${pinned.assets6RecordBytes})`);
+  if (expect.assets6DistFiles !== 14980 || expect.assets6DistBytes !== 1166293403 || !pinned.assets6DistTree) sec.fail(`assets6 dist tree ${expect.assets6DistFiles} / ${expect.assets6DistBytes} vs pin 14980 / 1166293403 (pin present: ${pinned.assets6DistTree})`);
   if (expect.assets5Delivered !== 6004 || expect.assets5DistBytes !== 419390288 || !pinned.assets5Delivered || !pinned.assets5DistTree) sec.fail(`assets5 ${expect.assets5Delivered} / ${expect.assets5DistBytes} vs pins 6004 / 419390288`);
   // sw.js: generic cache-first for same-origin GET; nothing path-specific can exclude pack 6
   const sw = await fsp.readFile(path.join(ctx.repo, 'public/sw.js'), 'utf8');
@@ -1336,7 +1351,6 @@ export function explainUnstaged(ctx) {
     { item: 'script000.png', ...keep('script000.png'), kind: 'script bytecode container (root tag 0x6f, not an ftt container)', nativeBehaviour: refused['script000.png'] || '', portNeed: 'REQUIRED: boot.js reads it as the VM corpus', substitute: 'staged raw: blobs/script000.png/container.bin (decodes 367 chunks / 39,618 blocks / 303,665 commands)' },
     { item: 'storage_align', ...keep('storage_align'), kind: '4 zero bytes (pack 5\'s `ua` entry held 02000000)', nativeBehaviour: 'the theater guest carries the literal @0x85f000 (tests/rop6-pack.test.js); the entry is a 4-byte word', portNeed: 'none: no port path reads it', substitute: 'bytes preserved in reference/assets/rop6/files' },
     { item: 'xlsx.png', ...keep('xlsx.png'), kind: 'tables container, magic 0 (opaque to the ftt walker: 5 span/read divergences)', nativeBehaviour: 'cResourceFile::LoadChunk tree (tables.js)', portNeed: 'REQUIRED: boot.js parses 34 sheets from it', substitute: 'staged whole: blobs/xlsx.png/container.bin' },
-    { item: 'APK assets/banners/{shop_left,shop,free,movie,coupon,epi}_0.png', kind: 'six legacy shop banners the bridge reads from the APK (356x768 .. 432x96; sizes + sha prefixes recorded in offline-server.js BANNER_NAMES); not in the offline pack and the APK is not in the repository', nativeBehaviour: 'StartRequestWebImage GET -> bridge serves assets/banners/<name> (@0x215d3c-0x216224) only for URLs the offline server names; it names none (banner_list:[])', portNeed: 'none: bannerAssetFor() resolution is empty by design, never an error', substitute: 'none staged; cannot be derived from the repo' },
     { item: 'APK res/drawable loading_00..08 + loading_ani', kind: 'APK resources (not in the offline pack; the APK is not in the repository)', nativeBehaviour: 'Java MyLoadingView draws them via the bridge', portNeed: 'cosmetic: the port draws a named stand-in (app.js refusal rop6-loading-art-unstaged)', substitute: 'stand-in loading bar; cannot be derived from the repo' },
   ];
 }

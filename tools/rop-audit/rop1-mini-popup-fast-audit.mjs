@@ -11,7 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { readPack1ApkMember } from './rop1-opening-resource-fast-audit.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { readAssetVfs, nameHash } from './rop1-assets-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, createMiniExitDomFactory, createMiniExitHost, loadMiniExitModules, prepareOutcome } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { APPROVED_POPUP_TEXT_OVERRIDES } from '../../src/minigames/constants.js';
@@ -212,7 +212,7 @@ export async function runMiniPopupAudit(root, { measureSource = true } = {}) {
     expected[Number(i)] = d.corrected;
   }
   assert.deepEqual([...constants.INSTRUCTION_TEXTS], expected, 'Source strings are a separate control');
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES), modules = await loadMiniExitModules(root);
+  const host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES), modules = await loadMiniExitModules(root);
   const corpus = readVmCorpus(root, modules), rows = await replayMiniPopups(root, host, modules, texts), after = measureSource ? fingerprint(root) : null;
   const unchanged = names.every((n, i) => sha(readFileSync(resolve(HERE, n))) === hashes[i]) && sha(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk'))) === sha(apk);
   const sealed = Boolean(before && after && before.fingerprint === after.fingerprint && unchanged), obs = rows.flatMap(r => r.observations);

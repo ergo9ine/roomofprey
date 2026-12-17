@@ -631,6 +631,32 @@ function rop6HandlePrintWindowHide(ctx) { // DERIVED @0x14a224: ShowPrintWindow(
   ctx.emit({ k: 'print-window', show: 0 });
 }
 
+/** [P6-G21] Waits that keep the print lane owned by live dialogue. */
+const ROP6_PRINT_DIALOGUE_WAITS = Object.freeze(['text', 'talk', 'printpopup', 'mono']);
+
+/**
+ * [P6-G21] Stale field-inspection fix: op69 is the only scripted print-window
+ * hide, so a finished inspection left `ev.print.text` on screen through idle
+ * field and Pause-menu close. The host loop calls this when execution settles
+ * to done / a non-dialogue mode closes; it hides the line exactly like op69
+ * (`rop6HandlePrintWindowHide`) only when no dialogue wait owns the lane and
+ * the backlog/popup overlays are closed. Explicit op69 behaviour is unchanged.
+ * @param {any} ev
+ * @param {string[]} activeWaits
+ * @param {(e: any) => void} emit
+ * @returns {boolean}
+ */
+function clearRop6IdlePrint(ev, activeWaits, emit) {
+  if (!ev.print.text || ev.print.popup || ev.backlogOpen) return false;
+  if ((activeWaits || []).some((k) => ROP6_PRINT_DIALOGUE_WAITS.includes(k))) return false;
+  ev.print.text = null;
+  ev.print.nameId = -1;
+  ev.print.typing = false;
+  ev.print.ack = false;
+  emit({ k: 'print-window', show: 0 });
+  return true;
+}
+
 function rop6HandleTextPopup(ctx, cmd) { // SetTextPopup @0x14a1fc -> @0x15f328 (text bank+u32@8); parks [obj+6]^1 @0x14808a
   // [p6-AS step 6] H-CA2 (re-derived: the ONLY script op whose legs
   // call ShowPopup_* — the 47-caller census @0x18f980 confirms the
@@ -652,7 +678,9 @@ function rop6HandleTextPopup(ctx, cmd) { // SetTextPopup @0x14a1fc -> @0x15f328 
 
 function rop6HandleMonoShow(ctx, cmd) { // SetMono @0x14a484/@0x14a43a/@0x14b7a8 -> @0x1639c4 / @T 0x1b4ac8
   // [p6-AS step 6] H-CF1 + @T 0x1999ce-0x199a18 -> EventTalkMono::SetMono @T 0x1b4ac8:
-  // op69 -> win 0, op70 -> win 1, op71 -> win 2 with BOTH strings (cmd+8 and cmd+20).
+  // op69 -> win 0, op70 -> win 1, op71 -> win 2 with BOTH strings (cmd+8 and cmd+20;
+  // the int getter's direct leg aligns imm 0xe down to 0xc — bic #3 @0x1990c4 — so opcodes.js
+  // records the EFFECTIVE u32@20, corpus-proven 54/54).
   const monoText = ctx.textAt(cmd, 8);
   if (monoText === null) return;
   const win = cmd.op === 71 ? 2 : cmd.op === 70 ? 1 : 0;
@@ -1225,13 +1253,15 @@ function rop6HandleEffectGray(ctx, cmd) { // PlayEffect_Gray @0x14b372: [obj] st
   ctx.emit({ k: 'effect', name: opName(cmd.op), enabled: cmdU16(cmd, 8) === 1 });
 }
 
-function rop6HandleFocusLineVib(ctx, cmd) { // T H2 @0x19b348: PlayEffect_FocusLine + CameraShake(0, u16@12) + UNCONDITIONAL PlayVib(1,500,0) @0x18d970 (@0x19b372-7e) — sync
+function rop6HandleFocusLineVib(ctx, cmd) { // T H2 @0x19b348: PlayEffect_FocusLine + SetEvent_CameraShake(1, s16@12) @0x19b360-6c (ldrsh [sp,#0x6c]) + UNCONDITIONAL PlayVib(1,500,0) @0x18d970 (@0x19b372-7e) — sync
   ctx.emit({ k: 'effect', name: 'PlayEffect_FocusLine', args: ctx.cmdArgsOut(cmd) });
+  ctx.emit({ k: 'field-shake', args: [1, s16(cmdU16(cmd, 12))] });
   ctx.emit({ k: 'vib', on: true, a: 500, b: 0 });
 }
 
-function rop6HandleDisableFocusLine(ctx, cmd) { // @0x14b5c6: DisableFocusLine + CameraShake(0, u16@12) — sync
+function rop6HandleDisableFocusLine(ctx, cmd) { // T H2 @0x19b32c: DisableFocusLine @0x1a6a8c + SetEvent_CameraShake(0, 0) @0x19b336-40 — sync
   ctx.emit({ k: 'effect', name: 'PlayEffect_DisableFocusLine', args: ctx.cmdArgsOut(cmd) });
+  ctx.emit({ k: 'field-shake', args: [0, 0] });
 }
 
 function rop6HandleEffSprite(ctx, cmd) { // LoadEffSpr @0x16062c / ChangeEffSprMot @0x160300 (effect sprite slots, host)
@@ -1332,6 +1362,7 @@ function rop6HandleRunExtraSave(ctx, cmd) { // @0x14b2f2: Run @0x1548b8 + SetSwi
   // park polls [[?]+0x10] AND netFlag @0x147fb8-012 — LOCAL release: the
   // request pending pointer is null offline, so the NetCB/error/resume legs
   // set [eng+0x36d] and resolveNet drives it (gate H6 wording fixed).
+  ctx.emit({ k: 'tutorial-run', args: [0x17] }); // [P2 #11] Tutorial::Run(0x17, 0, 0, 0) @0x19b556 -> @0x1a56ec runs FIRST (before the Extra unlock); boot's tutorial-run lane keys row 0x17
   if (ctx.gsState.setSwitchExtra) ctx.gsState.setSwitchExtra(0, s16(cmdU16(cmd, 8)), 1, ctx.gsState.extraCounts ?? null); // [p6-AS step 6] H-CC2: kind-0 leg (r1=r0=0, r3=1 @0x14b30c-10 — own re-read)
   // [P6-C10] THEATER case @0x19b54c (delta table @0x199544 entry 136): SetSwitchExtra bl @0x19b570,
   // THEN GameUtilSave::Save(2,-1,-1) @0x19b574-0x19b584 (movs r1,#2 @0x19b57c, the op116 shape
@@ -1710,21 +1741,14 @@ function rop6CreateRand32(rng) {
   return a === b && b === c ? rop6MakeLcg() : rng;
 }
 
-/**
- * The session. Engine/script/waiter state mirrors the byte layout cited in the
- * header; every observable behaviour carries its pack-6 address in comments.
- */
-export function createRoP6Session({ chunks, gameState = null, rng = null, gs = null } = {}) {
-  const sessionPatchPolicy = resolveVmPolicy(arguments[0], gs);
-  if (!(chunks instanceof Map)) fail('chunks must be a Map<idx,{stream,bank}>');
-  if (!chunks.has(1)) fail('chunk 1 (system blocks + range table) is required');
+function rop6VmBuildSetup(st) {
   // trap #5: a PINNED constant rng is replaced by an LCG (a frozen draw would
   // park every RandN arm forever); a real generator is used as given.
-  const rand32 = rop6CreateRand32(rng);
+  st.rand32 = rop6CreateRand32(st.rng);
 
   // ---- range table (MapScriptToFile @0x200785): chunk-1 databank head ----
-  const rangeTable = (() => {
-    const { stream, bank } = chunks.get(1);
+  st.rangeTable = (() => {
+    const { stream, bank } = st.chunks.get(1);
     const u16e = (o) => stream[bank + o] | (stream[bank + o + 1] << 8);
     const u32e = (o) => u32(stream[bank + o] | (stream[bank + o + 1] << 8) | (stream[bank + o + 2] << 16) | (stream[bank + o + 3] << 24));
     const total = u32e(0);
@@ -1739,17 +1763,17 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     }
     return entries;
   })();
-  const stagedMaxFile = Math.max(...chunks.keys()) - 1;
-  const mapScriptToFile = (id) => {
+  st.stagedMaxFile = Math.max(...st.chunks.keys()) - 1;
+  st.mapScriptToFile = (id) => {
     const sid = i32(id);
     if (sid < 1000) return 0; // @0x200790 bge — NO sign arm in p6 (p5 had negative-id lanes)
-    for (const e of rangeTable) if (sid >= e.lo && sid <= e.hi) return e.file;
+    for (const e of st.rangeTable) if (sid >= e.lo && sid <= e.hi) return e.file;
     return -1;
   };
-  const selectControl = (id) => (i32(id) >= 1000 ? 0 : 1); // @0x200179 ite ge
+  st.selectControl = (id) => (i32(id) >= 1000 ? 0 : 1); // @0x200179 ite ge
 
   // ---- per-chunk lazy parse (MapScriptMem @0x200615 + SearchScriptNo @0x200081) ----
-  const markerCount = (raw) => {
+  st.markerCount = (raw) => {
     const s = raw.stream;
     const bank = raw.bank;
     let n = 0;
@@ -1760,13 +1784,13 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     }
     return n;
   };
-  const parsed = new Map();
-  const ensure = (idx) => {
-    let p = parsed.get(idx);
+  st.parsed = new Map();
+  st.ensure = (idx) => {
+    let p = st.parsed.get(idx);
     if (p) return p;
-    const raw = chunks.get(idx);
+    const raw = st.chunks.get(idx);
     if (!raw) return null;
-    const { blocks } = parseRoP6Script(raw.stream, { bank: raw.bank, count: markerCount(raw), chunkIndex: idx });
+    const { blocks } = parseRoP6Script(raw.stream, { bank: raw.bank, count: st.markerCount(raw), chunkIndex: idx });
     for (const b of blocks) {
       const byAt = new Map();
       const cmds = b.commands;
@@ -1780,10 +1804,10 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     const byId = new Map();
     for (const b of blocks) if (b.id != null && !byId.has(b.id)) byId.set(b.id, b);
     p = { blocks, byId, bank: raw.bank, stream: raw.stream };
-    parsed.set(idx, p);
+    st.parsed.set(idx, p);
     return p;
   };
-  ensure(1); // InitScriptEngine loads file 0 (p5 boot-lane shape)
+  st.ensure(1); // InitScriptEngine loads file 0 (p5 boot-lane shape)
 
   // ---- local item table (Item singleton @0x14d968; a GameSwitch sibling) ----
   // InsertItem @0x14daa0 appends idx into the first of 9 i16 slots (+4..+0x24,
@@ -1811,53 +1835,56 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // challenge sub-slot at bytes 953..1078 (0x33+0x320+0x33+0x33 of preceding legs),
   // so writing the bit through `gs.challenge` round-trips with the save.
   // The insert leg is surfaced as an {k:'item-got', idx, first} event.
-  const ITEMGOT_MAX = 1000; // @0x150bdc cmp #0x3e8
-  const ITEMGOT_POOL_OFF = 953; // into gs.challenge: the @GS+0x31b0e leg's position
-  const itemGotBit = (idx) => ({ byte: ITEMGOT_POOL_OFF + (idx >> 3), mask: 1 << (7 - (idx & 7)) }); // MSB-first @0x1501aa
-  const itemSlots = []; // live i16 inventory (empty slot == absent; order is not observable)
+  st.ITEMGOT_MAX = 1000; // @0x150bdc cmp #0x3e8
+  st.ITEMGOT_POOL_OFF = 953; // into gs.challenge: the @GS+0x31b0e leg's position
+  st.itemGotBit = (idx) => ({ byte: st.ITEMGOT_POOL_OFF + (idx >> 3), mask: 1 << (7 - (idx & 7)) }); // MSB-first @0x1501aa
+  st.itemSlots = []; // live i16 inventory (empty slot == absent; order is not observable)
   // [p6-AO round 10] the per-slot first-got flags (u8 [Item+6+4i]): InitInven
   // zeroes them (@0x14d96c strb), InsertItem stores first=(1-IsItemGot)?1:0
   // with the `it lo` clamp (@0x14dad2-e4), RemoveSlotIdx compacts them with
   // the ids (@0x14d9b2 strb — the "no port carrier" note below is RETIRED),
   // SaveInven persists them (@0x14df1c-26) and LoadInven normalizes to
   // (b==1)?1:0 (@0x14df64-6a). Rides itemSlots 1:1 (same splice points).
-  const itemFirst = [];
+  st.itemFirst = [];
   // [p6-AS step 7] H-CH2/H-CH3: the Item cursor bytes (Item::Init @0x14d9e8 ->
   // InitCursorValue @0x14d9d4: [0x2a]=0xff, [0x29]=0, [0x28]=0xff; then
   // InitItemCursor @0x14dca4: [0x2b]=0). useFlag/armedSlot are the HUD/inven
   // arm; a28 lands on use/pass fire (UseItem @0x1598cc / PassItem @0x159862 —
   // [p6-AO round 10 step b]); b2b rides along unmodelled past init.
-  const itemCursor = { a28: 0xff, useFlag: 0, armedSlot: 0xff, b2b: 0 };
+  st.itemCursor = { a28: 0xff, useFlag: 0, armedSlot: 0xff, b2b: 0 };
   // [p6-AS step 7] H-CH2: the port's [InvenGame+0x4b4] mirror (the merge's
   // u32 SET_12+0xc script, `str.w [r5,#0x4b4]` @0x14dc74). Fresh -1 is
   // ASSUMED (the InvenGame ctor is unread — `rop6-merge-4b4-fresh`); it only
   // surfaces on the empty-slot 0-exit, which the guarded UI never reaches.
-  const lastMerge = { script: -1, row: -1, rc: 0 };
-  const itemModel = {
+  st.lastMerge = { script: -1, row: -1, rc: 0 };
+}
+
+function rop6VmBuildItemModel(st) {
+  st.itemModel = {
     insertItem: (idx) => {
       if (idx < 0) return { inserted: false, first: false, rc: 0 }; // @0x14daa6 blt
-      if (itemSlots.length >= 9) { // @0x14dab8 full -> no write, no got leg; native returns 1, ROP6-B05 returns 0
-        const fixed = applyRoP6Patch(sessionPatchPolicy, 'ROP6-B05', 'vm.insertItemFullReturn', { idx, count: itemSlots.length });
+      if (st.itemSlots.length >= 9) { // @0x14dab8 full -> no write, no got leg; native returns 1, ROP6-B05 returns 0
+        const fixed = applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B05', 'vm.insertItemFullReturn', { idx, count: st.itemSlots.length });
         return { inserted: false, first: false, rc: fixed ? 0 : 1 };
       }
-      itemSlots.push(idx); // @0x14dad0 strh
+      st.itemSlots.push(idx); // @0x14dad0 strh
       let first = false;
-      if (idx < ITEMGOT_MAX && defGs.challenge) {
-        const prev = itemModel.isItemGot(idx); // @0x150bd8 (fresh pool 0)
+      if (idx < st.ITEMGOT_MAX && st.defGs.challenge) {
+        const prev = st.itemModel.isItemGot(idx); // @0x150bd8 (fresh pool 0)
         first = prev === 0; // device: r0 = 1-prev, `it lo` clamps (2 from the -1 leg) to 0 @0x14dada-e0 — identical for prev in {0,1,-1}
-        itemFirst.push(first ? 1 : 0); // strb [r6,#6] @0x14dae4
+        st.itemFirst.push(first ? 1 : 0); // strb [r6,#6] @0x14dae4
       } else {
-        itemFirst.push(0); // no got pool (synthetic): the device always has one; fail-closed 0
+        st.itemFirst.push(0); // no got pool (synthetic): the device always has one; fail-closed 0
       }
       if (first) {
-        const { byte, mask } = itemGotBit(idx);
-        defGs.challenge[byte] |= mask; // SetBitSwitch @0x1501b8 (only when not yet got @0x151396)
+        const { byte, mask } = st.itemGotBit(idx);
+        st.defGs.challenge[byte] |= mask; // SetBitSwitch @0x1501b8 (only when not yet got @0x151396)
         // [p6-AS step 5] H-BE1: the first-got leg tails
         // b.w AddChallengeCnt @0x151194 @0x1513ce with challenge id
         // CONSTANT 18 (r1 = movs #0x12 @0x1513c0, r2 = movs #1
         // @0x1513c2 — re-read this round; the port's spray of the item
         // index was wrong — BE-challenges §1)
-        challengeModel.addChallengeCnt(18, 1);
+        st.challengeModel.addChallengeCnt(18, 1);
         // already-got: the engine's AddSendDataForServer @0x14ff94 leg is server-queue only.
       }
       return { inserted: true, first, rc: 1 };
@@ -1868,22 +1895,22 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // @0x19e1f2-4, useFlag UNTOUCHED) and compacts with it. Under ROP6-B05,
     // re-checks index `i` so consecutive duplicates are not skipped.
     removeItemIdx: (idx) => {
-      for (let i = 0; i < itemSlots.length; i += 1) { // the 0..8 scan @0x19e326-48
-        if (itemSlots[i] === idx) {
-          itemModel.removeSlotIdx(i);
-          if (i < itemSlots.length && itemSlots[i] === idx
-            && applyRoP6Patch(sessionPatchPolicy, 'ROP6-B05', 'vm.removeItemIdxConsecutiveDup', { idx, slot: i })) {
+      for (let i = 0; i < st.itemSlots.length; i += 1) { // the 0..8 scan @0x19e326-48
+        if (st.itemSlots[i] === idx) {
+          st.itemModel.removeSlotIdx(i);
+          if (i < st.itemSlots.length && st.itemSlots[i] === idx
+            && applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B05', 'vm.removeItemIdxConsecutiveDup', { idx, slot: i })) {
             i -= 1;
           }
         }
       }
     },
-    isHaveItemIdx: (idx) => (itemSlots.includes(idx) ? 1 : 0), // @0x14de70/@0x14de86
+    isHaveItemIdx: (idx) => (st.itemSlots.includes(idx) ? 1 : 0), // @0x14de70/@0x14de86
     isItemGot: (idx) => {
-      if (idx < 0 || idx >= ITEMGOT_MAX) return -1; // @0x150bee
-      if (!defGs.challenge) return -1;
-      const { byte, mask } = itemGotBit(idx);
-      return (defGs.challenge[byte] & mask) ? 1 : 0;
+      if (idx < 0 || idx >= st.ITEMGOT_MAX) return -1; // @0x150bee
+      if (!st.defGs.challenge) return -1;
+      const { byte, mask } = st.itemGotBit(idx);
+      return (st.defGs.challenge[byte] & mask) ? 1 : 0;
     },
     // [p6-AS step 7] H-CH2: Item::RemoveSlotIdx @0x14d978 — disarm when the
     // removed slot IS the armed one ([0x2a]==slot -> 0xff @0x14d9ca-cc); under
@@ -1891,24 +1918,24 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // compaction bounded to 0..8 with slot 8 cleared cleanly.
     removeSlotIdx: (slot) => {
       if (!Number.isInteger(slot)) return;
-      if (itemCursor.armedSlot === slot) {
-        itemCursor.armedSlot = 0xff;
-      } else if (slot >= 0 && slot < itemSlots.length && itemCursor.armedSlot !== 0xff && itemCursor.armedSlot > slot
-        && applyRoP6Patch(sessionPatchPolicy, 'ROP6-B05', 'vm.removeSlotIdxArmedDecrement', { slot, armedSlot: itemCursor.armedSlot })) {
-        itemCursor.armedSlot -= 1;
+      if (st.itemCursor.armedSlot === slot) {
+        st.itemCursor.armedSlot = 0xff;
+      } else if (slot >= 0 && slot < st.itemSlots.length && st.itemCursor.armedSlot !== 0xff && st.itemCursor.armedSlot > slot
+        && applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B05', 'vm.removeSlotIdxArmedDecrement', { slot, armedSlot: st.itemCursor.armedSlot })) {
+        st.itemCursor.armedSlot -= 1;
       }
       if (slot < 0 || slot > 8) return;
-      if (slot < itemSlots.length) { itemSlots.splice(slot, 1); itemFirst.splice(slot, 1); }
+      if (slot < st.itemSlots.length) { st.itemSlots.splice(slot, 1); st.itemFirst.splice(slot, 1); }
     },
     // [p6-AS step 7] H-CH3: Item::GetItemGotCnt @0x14de54 — slots scanned
     // from 0 until the first -1 (the beq @0x14de64 exits early; `cmp #9`
     // @0x14de66 caps). Removes compact, so the prefix length IS the count.
-    itemGotCount: () => itemSlots.length,
+    itemGotCount: () => st.itemSlots.length,
     // [p6-AS step 7] H-CH3: Item::GetSlotIdxByItemIdx @0x14de8c — the LAST
     // slot holding idx (no early exit; -1 default @0x14de8e).
     slotIdxByItemIdx: (idx) => {
       let at = -1;
-      for (let s = 0; s < itemSlots.length; s += 1) if (itemSlots[s] === idx) at = s;
+      for (let s = 0; s < st.itemSlots.length; s += 1) if (st.itemSlots[s] === idx) at = s;
       return at;
     },
     // [p6-AS step 7] H-CH3: Item::UseSpecificItem @0x14deb0 — idx==-1 (full
@@ -1923,30 +1950,30 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
       if (!Number.isInteger(idx)) return { armed: false };
       const w = idx | 0; // the device's r1 is 32-bit (the adds/beq @0x14deb2-4 sees the full word — u32 0xffffffff disarms)
       if (w === -1) {
-        itemCursor.useFlag = 0; itemCursor.armedSlot = 0xff; itemCursor.a28 = 0xff;
+        st.itemCursor.useFlag = 0; st.itemCursor.armedSlot = 0xff; st.itemCursor.a28 = 0xff;
         return { armed: false };
       }
       const id = (w << 16) >> 16; // sxth @0x14deba (the u32 operand narrows)
-      if (itemModel.isHaveItemIdx(id) !== 1) return { armed: false };
-      const slot = itemModel.slotIdxByItemIdx(id);
+      if (st.itemModel.isHaveItemIdx(id) !== 1) return { armed: false };
+      const slot = st.itemModel.slotIdxByItemIdx(id);
       if (slot === -1) return { armed: false };
-      itemCursor.armedSlot = slot;
-      itemCursor.useFlag = 1;
+      st.itemCursor.armedSlot = slot;
+      st.itemCursor.useFlag = 1;
       return { armed: true, slot };
     },
     // [p6-AS step 7] H-CH1: the ChangeItemToggleBut @0x15e44c store leg —
     // [Item+0x29] = button^1 (`eors r2,r1; strb [r3,#0x29]` @0x15e45e-60;
     // TogOn passes 1, TogOff 0). The anims + PlayUISoundFx are the UI's.
     setItemUseFlag: (button) => {
-      itemCursor.useFlag = (button ? 1 : 0) ^ 1;
-      return { useFlag: itemCursor.useFlag };
+      st.itemCursor.useFlag = (button ? 1 : 0) ^ 1;
+      return { useFlag: st.itemCursor.useFlag };
     },
     // [p6-AS step 7] H-CG1: Item::InitCursorValue @0x14d9d4 (the state-6
     // leg: [0x2a]=0xff, [0x29]=0, [0x28]=0xff @0x14d9d4-e0).
     initItemCursor: () => {
-      itemCursor.useFlag = 0; itemCursor.armedSlot = 0xff; itemCursor.a28 = 0xff;
+      st.itemCursor.useFlag = 0; st.itemCursor.armedSlot = 0xff; st.itemCursor.a28 = 0xff;
     },
-    itemCursorState: () => ({ ...itemCursor }),
+    itemCursorState: () => ({ ...st.itemCursor }),
     // [p6-AO round 11] H-LX1-1: the LIVE cursor queries (T re-reads this
     // round; O: @0x1483ed/@0x1484a8). Inside itemModel so they win the
     // gsState spread over the fresh-frozen pair — and they answer
@@ -1954,23 +1981,23 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // zero walker drift). Named deviation: the device indexes a fixed
     // 9-wide array; the port compacts — `undefined` fails closed (0).
     checkCursor: (arg) => { // GameScript::CheckCursor @0x198ab1
-      if (arg === -1) return (itemCursor.armedSlot === 0xff || itemCursor.useFlag === 0) ? 1 : 0; // @0x198ae8-0x198b0a (rsbs+`it lo` exact; the port's useFlag is 0/1 so the >1 leg never differs)
+      if (arg === -1) return (st.itemCursor.armedSlot === 0xff || st.itemCursor.useFlag === 0) ? 1 : 0; // @0x198ae8-0x198b0a (rsbs+`it lo` exact; the port's useFlag is 0/1 so the >1 leg never differs)
       if (arg < 0) return 0; // @0x198ab4-6
-      if (itemCursor.armedSlot === 0xff) return 0; // @0x198ac0-6
-      if (itemCursor.useFlag === 0) return 0; // @0x198ac8-4c
-      return (itemSlots[itemCursor.armedSlot] === arg) ? 1 : 0; // @0x198ace-4a, ADC ==, TRAP-1 CLEAN (sxtb+bx only after)
+      if (st.itemCursor.armedSlot === 0xff) return 0; // @0x198ac0-6
+      if (st.itemCursor.useFlag === 0) return 0; // @0x198ac8-4c
+      return (st.itemSlots[st.itemCursor.armedSlot] === arg) ? 1 : 0; // @0x198ace-4a, ADC ==, TRAP-1 CLEAN (sxtb+bx only after)
     },
     // [p6-HT] GameScript::CheckPassChar(short c) T @0x198b50: `ldrsb r0,
     // [Item+0x28]` @0x198b58 (slot 0x9ef7d8 -> Singleton<Item>::_pInstance
     // @0xa06910), `subs; rsbs; adc` @0x198b5c-60 = (a28 == c), then `bx lr`
     // (no remap, trap #1 clean). a28 = the pass char PassItem wrote
     // (GetPassCharIndex of the zone) or 0xff (-1) after a USE.
-    checkPassChar: (c) => ((itemCursor.a28 > 0x7f ? itemCursor.a28 - 0x100 : itemCursor.a28) === c ? 1 : 0),
+    checkPassChar: (c) => ((st.itemCursor.a28 > 0x7f ? st.itemCursor.a28 - 0x100 : st.itemCursor.a28) === c ? 1 : 0),
     checkUseCursor: (items) => { // GameScript::CheckUseCursor @0x198b6d (count=4 per the op211 g2 call shape)
-      if (itemCursor.armedSlot === 0xff) return 1; // @0x198b76-7c
-      if (itemCursor.useFlag === 0) return 1; // @0x198b7e-82
+      if (st.itemCursor.armedSlot === 0xff) return 1; // @0x198b76-7c
+      if (st.itemCursor.useFlag === 0) return 1; // @0x198b7e-82
       if (!Array.isArray(items)) return 0; // no list (never from op211 — always a 4-array): device-exact 0, the count<=0 leg @0x198b84-86 (AV52 D2)
-      const id = itemSlots[itemCursor.armedSlot]; // number|undefined (compacted; undefined fails closed)
+      const id = st.itemSlots[st.itemCursor.armedSlot]; // number|undefined (compacted; undefined fails closed)
       if (!Number.isInteger(id)) return 0;
       for (const it of items) { if (it === -1) continue; if (id === it) return 1; } // @0x198b96-0x198ba8
       return 0; // @0x198baa -> op211 fires block 10 absolute (the existing fire below)
@@ -1990,10 +2017,13 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // in-range id (never a win: 0 = "no medal"), read from the leg-1 pool
   // through defGs (faithful if a server-set save ever loads).
   // A host carrying real challenge state overrides getChallengeGrade via gameState.
-  const ROP6_CHALLENGE_GRADE_TOTAL = 99; // CHALLENGE 99 rows @0x150c88 (field 0x13)
-  const challengeCnt = []; // op199 AddChallengeCnt local writes (observed; grade stays fresh)
-  const challengeModel = {
-    getChallengeGrade: (id) => (id < 0 || id >= ROP6_CHALLENGE_GRADE_TOTAL ? -1 : (defGs.getChallengeGrade ? defGs.getChallengeGrade(id) : 0)),
+  st.ROP6_CHALLENGE_GRADE_TOTAL = 99; // CHALLENGE 99 rows @0x150c88 (field 0x13)
+  st.challengeCnt = []; // op199 AddChallengeCnt local writes (observed; grade stays fresh)
+}
+
+function rop6VmBuildChallengeState(st) {
+  st.challengeModel = {
+    getChallengeGrade: (id) => (id < 0 || id >= st.ROP6_CHALLENGE_GRADE_TOTAL ? -1 : (st.defGs.getChallengeGrade ? st.defGs.getChallengeGrade(id) : 0)),
     // [p6-AS step 5] H-BE2: the MEDAL COUNTER is written where the engine
     // writes it: the i32 at GS+0x31ca4 + 4*id (`add.w r3,r4,#0xc600;
     // add.w r3,#0x128` = id + 0xc728 @0x1511ba/@0x1511c0,
@@ -2009,56 +2039,56 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // (ShowChallPop @0x150e40, delta>0 only @0x1511e8-1f0) and the
     // server-post marker (StartNetwork kind 0x29 @0x151268-74) for the host.
     addChallengeCnt: (id, delta = 1) => {
-      challengeCnt.push(id);
-      if (!(id >= 0 && id < ROP6_CHALLENGE_GRADE_TOTAL) || !defGs.addChallengeCnt) return { refused: `rop6-challenge-cnt-id-${String(id)} (outside the 99-row sheet @0x150c88 / the 200-word leg @GS+0x31ca4 @0x150450)` };
-      const tiers = typeof gsState.challengeTiers === 'function' ? gsState.challengeTiers(id) : null;
-      const legs = defGs.addChallengeCnt(id, delta, tiers);
-      if (legs && legs.crossed && delta > 0) emit({ k: 'challenge-pop', id });
-      if (legs && legs.crossed) emit({ k: 'challenge-server-post', id });
+      st.challengeCnt.push(id);
+      if (!(id >= 0 && id < st.ROP6_CHALLENGE_GRADE_TOTAL) || !st.defGs.addChallengeCnt) return { refused: `rop6-challenge-cnt-id-${String(id)} (outside the 99-row sheet @0x150c88 / the 200-word leg @GS+0x31ca4 @0x150450)` };
+      const tiers = typeof st.gsState.challengeTiers === 'function' ? st.gsState.challengeTiers(id) : null;
+      const legs = st.defGs.addChallengeCnt(id, delta, tiers);
+      if (legs && legs.crossed && delta > 0) st.emit({ k: 'challenge-pop', id });
+      if (legs && legs.crossed) st.emit({ k: 'challenge-server-post', id });
       return legs;
     },
   };
 
   // ---- game state seam ----
-  const defGs = gs || createRoP6GameSwitch({ patchPolicy: sessionPatchPolicy });
-  const gsState = {
-    ...freshGameState(), ...itemModel, ...challengeModel, ...gameState,
+  st.defGs = st.gs || createRoP6GameSwitch({ patchPolicy: st.sessionPatchPolicy });
+  st.gsState = {
+    ...freshGameState(), ...st.itemModel, ...st.challengeModel, ...st.gameState,
   };
-  if (!gsState.getSwitchEvent) gsState.getSwitchEvent = (id) => defGs.getSwitchEvent(id);
-  if (!gsState.setSwitchEvent) gsState.setSwitchEvent = (id, v) => defGs.setSwitchEvent(id, v);
+  if (!st.gsState.getSwitchEvent) st.gsState.getSwitchEvent = (id) => st.defGs.getSwitchEvent(id);
+  if (!st.gsState.setSwitchEvent) st.gsState.setSwitchEvent = (id, v) => st.defGs.setSwitchEvent(id, v);
   // [p6-AS step 6] H-CB1/H-CC2/H-CD2/F-LOOP1: the save-lane fallbacks — the
   // typed pools live on defGs (the REAL save in play, a fresh store in the
   // census); host adapters ride gsState when the boot provides them.
-  if (!gsState.setSwitchSummary) gsState.setSwitchSummary = (idx, set18) => defGs.setSwitchSummary(idx, set18 ?? gsState.summarySet18 ?? null);
-  if (!gsState.setSwitchExtra) gsState.setSwitchExtra = (kind, id, v, counts) => defGs.setSwitchExtra(kind, id, v, counts ?? gsState.extraCounts ?? null);
+  if (!st.gsState.setSwitchSummary) st.gsState.setSwitchSummary = (idx, set18) => st.defGs.setSwitchSummary(idx, set18 ?? st.gsState.summarySet18 ?? null);
+  if (!st.gsState.setSwitchExtra) st.gsState.setSwitchExtra = (kind, id, v, counts) => st.defGs.setSwitchExtra(kind, id, v, counts ?? st.gsState.extraCounts ?? null);
   // [P6-C11] GameSwitch::GetSwitchExtra(kind, id) THEATER @0x1a1850 (O @0x150ad8): -1 when
   // kind > 2 (uxtb/cmp #2/bhi @0x1a185c-60), id < 0 (@0x1a1862-64) or id >= GetAllExtraCount(kind)
   // (@0x1a1866-68; GetXlsCount(kind + 0x14) @0x1a1830-46 = SET_20/21/22 rows, 103/30/30 shipped);
   // else the 2-bit pool GS+0x31c0e+51*kind (@0x1a186a-80) via Get2BitSwitch @0x1a0e68:
   // 0 fresh, 1 unlocked (op198), 2 viewed (CollectionMenu release @0x1bb3f4-0x1bb40a).
-  if (!gsState.getSwitchExtra) gsState.getSwitchExtra = (kind, id, counts) => defGs.getSwitchExtra(kind, id, counts ?? gsState.extraCounts ?? null);
-  if (!gsState.setHintShow) gsState.setHintShow = (id) => defGs.setHintShow(id);
-  if (!gsState.getGoalIdx) gsState.getGoalIdx = () => defGs.getGoalIdx();
+  if (!st.gsState.getSwitchExtra) st.gsState.getSwitchExtra = (kind, id, counts) => st.defGs.getSwitchExtra(kind, id, counts ?? st.gsState.extraCounts ?? null);
+  if (!st.gsState.setHintShow) st.gsState.setHintShow = (id) => st.defGs.setHintShow(id);
+  if (!st.gsState.getGoalIdx) st.gsState.getGoalIdx = () => st.defGs.getGoalIdx();
   // [p6-AO r10p2] T249/T250's send gates read defGs.getCosBuyState — the
   // STUBBED always-2 (@0x1a2e44), so on device both gates always skip. (The
   // pool + setCosBuyState stay as the T17 write side, unread.) A host fake
   // injected via gameState.getCosBuyState exercises the >0/>1 gate logic.
-  if (!gsState.getCosBuyState) gsState.getCosBuyState = (c, s, h) => defGs.getCosBuyState(c, s, h);
+  if (!st.gsState.getCosBuyState) st.gsState.getCosBuyState = (c, s, h) => st.defGs.getCosBuyState(c, s, h);
   // [p6-AO r10p2] T246's gate and T248's h/b read the live wear/data arrays
   // (GetCosData @0x1a2c40 / GetRealCosDataForNetwork @0x1a2cbc, story O-legs).
-  if (!gsState.getCosData) gsState.getCosData = (c, s, t) => defGs.getCosData(c, s, t);
-  if (!gsState.getRealCosDataForNetwork) gsState.getRealCosDataForNetwork = (c, s, t) => defGs.getRealCosDataForNetwork(c, s, t);
+  if (!st.gsState.getCosData) st.gsState.getCosData = (c, s, t) => st.defGs.getCosData(c, s, t);
+  if (!st.gsState.getRealCosDataForNetwork) st.gsState.getRealCosDataForNetwork = (c, s, t) => st.defGs.getRealCosDataForNetwork(c, s, t);
   // [p6-HT] op194's store had NO fallback (the pass slots never moved): T
   // case @0x19b4a6 sxtb's the fetched bytes 1/2/3 (sl/fp/sb @0x19b4a8-b0)
   // into SetSwitchPassChar(GS, c, on, mot) @0x1a1680; byte 0 is the popup
   // flag (ip). The SET_13 adapter rides gsState.passCharTable (boot seam).
-  if (!gsState.setSwitchPassChar && defGs.setSwitchPassChar) {
-    gsState.setSwitchPassChar = (pop, c, on, mot) => defGs.setSwitchPassChar(s8(c & 0xff), s8(on & 0xff), s8(mot & 0xff), gsState.passCharTable ?? null);
+  if (!st.gsState.setSwitchPassChar && st.defGs.setSwitchPassChar) {
+    st.gsState.setSwitchPassChar = (pop, c, on, mot) => st.defGs.setSwitchPassChar(s8(c & 0xff), s8(on & 0xff), s8(mot & 0xff), st.gsState.passCharTable ?? null);
   }
-  rop6BindDefaultGsSwitchSelect(gsState, defGs);
+  rop6BindDefaultGsSwitchSelect(st.gsState, st.defGs);
 
   // ---- engine singleton (ROP6_VM_ENG) ----
-  const eng = {
+  st.eng = {
     flags: 0, pending: 0, queue: [], stacked: [],
     groupOpen: false, // [eng+0x18]
     threadOps: [], // [eng+0x1c] u32 slots, [eng+0x33c] count
@@ -2066,11 +2096,11 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     netFlag: true, // [eng+0x36d] (GetInstance armed true; parks done iff true)
   };
   // ---- controls (ChangeControl @0x200131): control 1 = ids < 1000 ----
-  const controls = [
+  st.controls = [
     { file: 0, loaded: false },
     { file: 0, loaded: false },
   ];
-  const gstate = { defOffset: 0, defLocked: false }; // [ev+4]/[ev+8] @0x176461
+  st.gstate = { defOffset: 0, defLocked: false }; // [ev+4]/[ev+8] @0x176461
   // [p6-AJ] THE IngameEvent+4 ONE-SHOT STATE BYTE — Singleton<IngameEvent>::
   // _pInstance @0x9537e4 (`.dynsym` object, distinct from Singleton<Event>
   // @0x9538b0 whose +4 word is gstate.defOffset above). Arm writers on the
@@ -2086,9 +2116,9 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // run on): arm 1 = the field re-show / map-first fire (state 6 -> LoadIngame-
   // State @0x177638 -> Map::ShowField -> RunMapFirstScript tail @0x177ae6);
   // arms 2/3/4 = scene-EXIT transitions, NO field fire. Fresh = 0 per Init.
-  const ingame = { arm: 0 };
+  st.ingame = { arm: 0 };
   // ---- script object ----
-  const sc = {
+  st.sc = {
     cursor: -1, state: 0, sticky: 0, pump: 7, flag: 0, tfWord: 0,
     file16: 0, u12: 0, block: null, counter18: 0, counter6c: 0,
     control: 1, chunk: 1, stack: [], execMode: false,
@@ -2097,9 +2127,12 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     global: Array.from({ length: ROP6_VM_GLOBAL_SLOTS }, () => 0), // [this+0x108]
     locals: [], // frames of 8 u32 slots ([this+0x7c] chain)
   };
+}
+
+function rop6VmBuildEventState(st) {
   // ---- observable game-event state (p6 owner classes: PrintTalk / EventSelect /
   // EventFade / MiniGame_QTE / Talent / EventMapMission — one busy byte per kind) ----
-  const ev = {
+  st.ev = {
     skip: false, // SetSkip @0x15f380 call sites
     // [p6-AS step 6] H-CF1b: the auto mode (ChangeAutoMode @0x15f59c — the
     // toggle; ProcAutoMode @0x160e1e reads it, unmodelled), the backlog-UI
@@ -2136,7 +2169,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // NAME here, never auto-releases. Mirror of the loop's shadow (same
   // transition table; the form is never destroyed, so both persist across
   // fireBlocks within the session).
-  const talent = {
+  st.talent = {
     shadow: 0, // the +0x274 mirror (fresh 0; op145->7; fire->5; op151/152->0; op153->17; op154->15|16 by operand)
     // [p6-AO round 10] the op151 retry hold: RestartTalent @0x15c568 arms
     // [form+0x2ec] + SetState(0), and the park releases ONLY through
@@ -2148,29 +2181,29 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     retryHold: false,
     seen: false, // any talent op fired this session (the "prior talent" bit: fresh-hold vs stale-hold)
   };
-  const delayWaiter = { unit: 'none', frames: 0, ms: 0n, startMs: 0n };
-  const events = [];
-  const execHist = new Map(); // op -> dispatch count (census proof: executed, not emitted)
-  const execBlocks = []; // [p6-AO round 10] H-AT2: the executed-block ring (cap 64; pushed in loadBlock)
-  let finishedBlock = null;
-  let currentCmd = null;
-  let refusal = null;
+  st.delayWaiter = { unit: 'none', frames: 0, ms: 0n, startMs: 0n };
+  st.events = [];
+  st.execHist = new Map(); // op -> dispatch count (census proof: executed, not emitted)
+  st.execBlocks = []; // [p6-AO round 10] H-AT2: the executed-block ring (cap 64; pushed in loadBlock)
+  st.finishedBlock = null;
+  st.currentCmd = null;
+  st.refusal = null;
 
-  const where = () => `block:${sc.block ?? '-'}:at:${currentCmd ? currentCmd.at : '-'}`;
-  const caseAddrOf = (op) => {
+  st.where = () => `block:${st.sc.block ?? '-'}:at:${st.currentCmd ? st.currentCmd.at : '-'}`;
+  st.caseAddrOf = (op) => {
     const row = rop6Opcode(op);
     return row && row.g2 ? row.g2 : row && row.cs ? row.cs : null;
   };
-  const emit = (e) => {
-    events.push({ op: currentCmd ? currentCmd.op : -1, block: sc.block, at: currentCmd ? currentCmd.at : -1, ...e });
+  st.emit = (e) => {
+    st.events.push({ op: st.currentCmd ? st.currentCmd.op : -1, block: st.sc.block, at: st.currentCmd ? st.currentCmd.at : -1, ...e });
   };
   /** Refuse = PARK BY NAME — never a throw. */
-  const refusePark = (name, why, kind = 'refused') => {
-    const op = currentCmd ? currentCmd.op : -1;
-    refusal = { kind, name, op, caseAddr: caseAddrOf(op), why, where: where() };
-    emit({ k: 'refused', name, why, caseAddr: refusal.caseAddr });
-    sc.pump &= ~1;
-    sc.state = 1;
+  st.refusePark = (name, why, kind = 'refused') => {
+    const op = st.currentCmd ? st.currentCmd.op : -1;
+    st.refusal = { kind, name, op, caseAddr: st.caseAddrOf(op), why, where: st.where() };
+    st.emit({ k: 'refused', name, why, caseAddr: st.refusal.caseAddr });
+    st.sc.pump &= ~1;
+    st.sc.state = 1;
   };
 
   // [p6-AJ] AA-audio.md §6 hunk (1): the sound-band emit carries the byte-built
@@ -2180,7 +2213,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // reproduce; tick() NEVER throws, so such a window emits no action, never a
   // crash). The u8 target/loop bytes at +10/+14/+16 are NOT in cmdArgsOut —
   // audio.js reads them from the raw window at exactly those slots.
-  const soundActionOf = (cmd) => {
+  st.soundActionOf = (cmd) => {
     try { return rop6SoundActionFromBytes(cmd.bytes, cmd.at).action; }
     catch { return null; }
   };
@@ -2199,8 +2232,8 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // @0x199038 into r7, then ldr.w r0,[r3,r7,lsl#2] @0x19a626 feeds Create
   // @0x1fd9b4 — own T-blob re-read): all 5 shipped op233 keys resolve to
   // kept 3-char digits ("481"x2/"962"/"529"/"382").
-  const keyTextOf = (cmd) => {
-    const p = parsed.get(sc.chunk);
+  st.keyTextOf = (cmd) => {
+    const p = st.parsed.get(st.sc.chunk);
     if (!p) return null;
     const r = resolveRoP6Text(p.stream, p.bank, i32(cmdU32(cmd, 8)));
     return r && typeof r.text === 'string' ? r.text : null;
@@ -2210,46 +2243,46 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // SetTalk @0x1ad644; op149 SetTalkMono text = bank + u32@8 -> [ET+0x64+4*pos]
   // @0x1ad452; op152 SuccessTalent label = bank + u32@8 -> [ET+0x60]
   // @0x1ad376). Content only — never a verdict input; a bad run is null.
-  const talentTextOf = (cmd, off) => {
-    const p = parsed.get(sc.chunk);
+  st.talentTextOf = (cmd, off) => {
+    const p = st.parsed.get(st.sc.chunk);
     if (!p) return null;
     const r = resolveRoP6Text(p.stream, p.bank, i32(cmdU32(cmd, off)));
     return r && typeof r.text === 'string' ? r.text : null;
   };
 
   // ---- variables (p6: 4-byte value slots, NO sign words — @0x148a0c ldr [bank, idx<<2]) ----
-  const inRange = (bank, idx) => (bank === 1 ? idx >= 0 && idx < ROP6_VM_LOCAL_SLOTS : idx >= 0 && idx < ROP6_VM_GLOBAL_SLOTS);
-  const readVar = (bank, idx) => {
-    if (!inRange(bank, idx)) {
-      refusePark(`var-oob:read:${bank === 1 ? 'local' : 'global'}[${idx}]`, 'engine reads adjacent memory; port refuses', 'seam');
+  st.inRange = (bank, idx) => (bank === 1 ? idx >= 0 && idx < ROP6_VM_LOCAL_SLOTS : idx >= 0 && idx < ROP6_VM_GLOBAL_SLOTS);
+  st.readVar = (bank, idx) => {
+    if (!st.inRange(bank, idx)) {
+      st.refusePark(`var-oob:read:${bank === 1 ? 'local' : 'global'}[${idx}]`, 'engine reads adjacent memory; port refuses', 'seam');
       return 0;
     }
-    return bank === 1 ? sc.locals[sc.locals.length - 1][idx] : sc.global[idx];
+    return bank === 1 ? st.sc.locals[st.sc.locals.length - 1][idx] : st.sc.global[idx];
   };
-  const writeVar = (bank, idx, v) => {
-    if (!inRange(bank, idx)) {
-      refusePark(`var-oob:write:${bank === 1 ? 'local' : 'global'}[${idx}]`, 'engine writes adjacent memory; port refuses', 'seam');
+  st.writeVar = (bank, idx, v) => {
+    if (!st.inRange(bank, idx)) {
+      st.refusePark(`var-oob:write:${bank === 1 ? 'local' : 'global'}[${idx}]`, 'engine writes adjacent memory; port refuses', 'seam');
       return;
     }
-    if (bank === 1) sc.locals[sc.locals.length - 1][idx] = i32(v);
-    else sc.global[idx] = i32(v);
+    if (bank === 1) st.sc.locals[st.sc.locals.length - 1][idx] = i32(v);
+    else st.sc.global[idx] = i32(v);
   };
-  const pushLocalFrame = () => { // @0x2008ec
-    const parent = sc.locals[sc.locals.length - 1];
-    sc.locals.push(Array.from({ length: ROP6_VM_LOCAL_SLOTS }, (_, i) => (parent ? parent[i] : 0)));
+  st.pushLocalFrame = () => { // @0x2008ec
+    const parent = st.sc.locals[st.sc.locals.length - 1];
+    st.sc.locals.push(Array.from({ length: ROP6_VM_LOCAL_SLOTS }, (_, i) => (parent ? parent[i] : 0)));
   };
-  const popLocalFrame = () => { // @0x200884 (null-safe)
-    if (sc.locals.length) sc.locals.pop();
+  st.popLocalFrame = () => { // @0x200884 (null-safe)
+    if (st.sc.locals.length) st.sc.locals.pop();
   };
 
   // ---- game-op operand resolution (frozen opcodes.js `av` shapes) ----
-  const readArg = (cmd, [w, off]) => {
+  st.readArg = (cmd, [w, off]) => {
     if (cmdU8(cmd, 4) & 1) {
       // gated (engine strategy @0x148722/@0x148900): idx read at the aligned
       // operand; value = bank[idx] with the @5 bit-0 selector; zero corpus
       // occurrences for game ops, but proven from the bytes.
       const idx = (w === 'u32' ? cmdU32(cmd, off) : cmdU16(cmd, off & ~1)) >>> 0;
-      const val = readVar(bankBit(cmd, 0), idx);
+      const val = st.readVar(bankBit(cmd, 0), idx);
       if (w === 'u8') return val & 0xff;
       if (w === 'i8') return s8(val);
       if (w === 'u16') return val & 0xffff;
@@ -2262,7 +2295,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     if (w === 'i8') return s8(cmdU8(cmd, off));
     return cmdU8(cmd, off);
   };
-  const cmdArgsOut = (cmd) => (rop6Opcode(cmd.op).av ?? []).map((a) => readArg(cmd, a));
+  st.cmdArgsOut = (cmd) => (rop6Opcode(cmd.op).av ?? []).map((a) => st.readArg(cmd, a));
   /** RAW forward bytes from +8 (NOT the decoded av values): the model
    *  families' emits carry these so `src/render/rop6/{qte,talent,minigame}.js`
    *  specs (roP6QteSpec/roP6TalentSelectScripts/roP6MinigameSpec — the
@@ -2271,182 +2304,188 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
    *  immutable chunk stream — no copy, no mutation. ([p6-AS step 5] H-BB3:
    *  the k:'talent' emit is a machine event, not a verdict wait — the five
    *  talent ops park 'talk' motion; only qte/minigame still verdict-stop.) */
-  const cmdBytesOut = (cmd) => cmd.bytes.subarray(cmd.at + 8, cmd.at + 8 + fwdOf(cmd));
-  const textAt = (cmd, off) => {
-    const p = ensure(sc.chunk);
+  st.cmdBytesOut = (cmd) => cmd.bytes.subarray(cmd.at + 8, cmd.at + 8 + st.fwdOf(cmd));
+  st.textAt = (cmd, off) => {
+    const p = st.ensure(st.sc.chunk);
     const r = resolveRoP6Text(p.stream, p.bank, cmdU32(cmd, off));
     if (r.error) {
-      refusePark(`text:${r.error.kind}`, `op${cmd.op} text @${off}: ${r.error.detail}`, 'seam');
+      st.refusePark(`text:${r.error.kind}`, `op${cmd.op} text @${off}: ${r.error.detail}`, 'seam');
       return null;
     }
     return r.text;
   };
+}
+
+function rop6VmBuildCursorStack(st) {
 
   // ---- block/chunk/cursor ----
-  const activeChunk = () => {
-    const p = ensure(sc.chunk);
-    if (!p) refusePark('chunk-missing', `chunk ${sc.chunk} not staged`, 'seam');
+  st.activeChunk = () => {
+    const p = st.ensure(st.sc.chunk);
+    if (!p) st.refusePark('chunk-missing', `chunk ${st.sc.chunk} not staged`, 'seam');
     return p;
   };
-  const activeBlock = () => {
-    const p = activeChunk();
+  st.activeBlock = () => {
+    const p = st.activeChunk();
     if (!p) return null;
-    const blk = p.byId.get(sc.block);
+    const blk = p.byId.get(st.sc.block);
     if (!blk) {
-      refusePark(`unknown-block:${sc.block}`, `block ${sc.block} not in chunk ${sc.chunk}`, 'seam');
+      st.refusePark(`unknown-block:${st.sc.block}`, `block ${st.sc.block} not in chunk ${st.sc.chunk}`, 'seam');
       return null;
     }
     return blk;
   };
-  const cmdAtCursor = () => {
-    const blk = activeBlock();
+  st.cmdAtCursor = () => {
+    const blk = st.activeBlock();
     if (!blk) return null;
-    const idx = blk.byAt.get(sc.cursor);
+    const idx = blk.byAt.get(st.sc.cursor);
     const cmd = idx === undefined ? undefined : blk.commands[idx];
     if (!cmd) {
-      refusePark('cursor-oob', `no command at ${sc.cursor}`, 'seam');
+      st.refusePark('cursor-oob', `no command at ${st.sc.cursor}`, 'seam');
       return null;
     }
     return cmd;
   };
-  const fwdOf = (cmd) => cmd.bytes[cmd.at + 2];
-  const forwardCmd = (cmd) => { // @0x2000d1
-    sc.cursor += 8 + fwdOf(cmd);
-    return cmdAtCursor();
+  st.fwdOf = (cmd) => cmd.bytes[cmd.at + 2];
+  st.forwardCmd = (cmd) => { // @0x2000d1
+    st.sc.cursor += 8 + st.fwdOf(cmd);
+    return st.cmdAtCursor();
   };
-  const backwardCmd = (cmd) => { // @0x2000e5
-    sc.cursor -= 8 + cmd.bytes[cmd.at + 3];
-    if (sc.cursor < 0) {
-      refusePark('cursor-oob', 'BackwardCommand past stream start', 'seam');
+  st.backwardCmd = (cmd) => { // @0x2000e5
+    st.sc.cursor -= 8 + cmd.bytes[cmd.at + 3];
+    if (st.sc.cursor < 0) {
+      st.refusePark('cursor-oob', 'BackwardCommand past stream start', 'seam');
       return null;
     }
-    return cmdAtCursor();
+    return st.cmdAtCursor();
   };
 
   // ---- call stack (Push @0x2009c5 / Pop @0x20011d / ReturnFromBL @0x200adc) ----
-  const stackPush = (cursor, flag) => {
-    sc.sticky |= 1; // @0x2009d8-0xdc (write-only)
-    sc.stack.push({
+  st.stackPush = (cursor, flag) => {
+    st.sc.sticky |= 1; // @0x2009d8-0xdc (write-only)
+    st.sc.stack.push({
       cursor, flag,
-      state: sc.state, sticky: sc.sticky, pump: sc.pump, tf: sc.tfWord,
-      file: sc.file16, u12: sc.u12, block: sc.block, counter: sc.counter18,
-      control: sc.control, chunk: sc.chunk,
+      state: st.sc.state, sticky: st.sc.sticky, pump: st.sc.pump, tf: st.sc.tfWord,
+      file: st.sc.file16, u12: st.sc.u12, block: st.sc.block, counter: st.sc.counter18,
+      control: st.sc.control, chunk: st.sc.chunk,
     });
   };
-  const stackPop = () => {
-    const node = sc.stack.pop() ?? null;
-    if (node) sc.counter6c += 1; // @0x200126 (skip counter — NextCommand decrements; no cursor effect)
+  st.stackPop = () => {
+    const node = st.sc.stack.pop() ?? null;
+    if (node) st.sc.counter6c += 1; // @0x200126 (skip counter — NextCommand decrements; no cursor effect)
     return node;
   };
-  const returnFromBL = () => {
-    popLocalFrame(); // @0x200ae2
-    const doneBlock = sc.block;
-    const node = stackPop();
+  st.returnFromBL = () => {
+    st.popLocalFrame(); // @0x200ae2
+    const doneBlock = st.sc.block;
+    const node = st.stackPop();
     if (!node) {
-      sc.pump &= ~1; // @0x200b86
+      st.sc.pump &= ~1; // @0x200b86
       return 0;
     }
-    if (node.file !== sc.file16) {
+    if (node.file !== st.sc.file16) {
       // @0x200af2-200b1c: control/file swap + vtable+0x14 reload (chunk file+1)
-      sc.control = node.control;
-      sc.chunk = node.chunk;
-      sc.file16 = node.file;
-      controls[sc.control].file = node.file;
-      controls[sc.control].loaded = true;
-      activeChunk();
+      st.sc.control = node.control;
+      st.sc.chunk = node.chunk;
+      st.sc.file16 = node.file;
+      st.controls[st.sc.control].file = node.file;
+      st.controls[st.sc.control].loaded = true;
+      st.activeChunk();
     }
-    sc.cursor = node.cursor;
-    sc.state = node.state;
-    sc.pump = node.pump;
-    sc.tfWord = node.tf;
-    sc.file16 = node.file;
-    sc.u12 = node.u12;
-    sc.block = node.block;
-    sc.counter18 = node.counter;
-    sc.flag = node.flag;
-    controls[sc.control].file = sc.file16; // @0x200b26
+    st.sc.cursor = node.cursor;
+    st.sc.state = node.state;
+    st.sc.pump = node.pump;
+    st.sc.tfWord = node.tf;
+    st.sc.file16 = node.file;
+    st.sc.u12 = node.u12;
+    st.sc.block = node.block;
+    st.sc.counter18 = node.counter;
+    st.sc.flag = node.flag;
+    st.controls[st.sc.control].file = st.sc.file16; // @0x200b26
     if (node.flag !== 0) {
-      sc.pump &= ~4; // @0x200b56 ScriptCall return yield
-      if (sc.stack.length === 0) finishedBlock = doneBlock;
+      st.sc.pump &= ~4; // @0x200b56 ScriptCall return yield
+      if (st.sc.stack.length === 0) st.finishedBlock = doneBlock;
     }
-    if (sc.cursor < 0) sc.pump &= ~1; // @0x200b5e
+    if (st.sc.cursor < 0) st.sc.pump &= ~1; // @0x200b5e
     return 1;
   };
 
   // ---- Load / Call / Branch / Jump ----
-  const loadBlock = (id) => { // @0x20093d
-    const file = mapScriptToFile(id);
-    if (file < 0 || file > stagedMaxFile) return 0x100;
+  st.loadBlock = (id) => { // @0x20093d
+    const file = st.mapScriptToFile(id);
+    if (file < 0 || file > st.stagedMaxFile) return 0x100;
     const chunk = file + 1; // LoadScriptFile @0x13e3f5 -> LoadScript(chunk fileNo+1)
-    const p = ensure(chunk);
+    const p = st.ensure(chunk);
     if (!p || !p.byId.has(id)) return 0x100;
-    pushLocalFrame(); // @0x200956 BEFORE publishing state
-    sc.control = selectControl(id);
-    sc.chunk = chunk;
-    sc.file16 = file & 0xffff;
-    controls[sc.control].file = file & 0xffff;
-    controls[sc.control].loaded = true;
-    sc.tfWord = 0x10; // @0x20096e: TF bit0 clear, bit4 preset
-    sc.block = i32(id);
+    st.pushLocalFrame(); // @0x200956 BEFORE publishing state
+    st.sc.control = st.selectControl(id);
+    st.sc.chunk = chunk;
+    st.sc.file16 = file & 0xffff;
+    st.controls[st.sc.control].file = file & 0xffff;
+    st.controls[st.sc.control].loaded = true;
+    st.sc.tfWord = 0x10; // @0x20096e: TF bit0 clear, bit4 preset
+    st.sc.block = i32(id);
     // [p6-AO round 10] H-AT2: the ring-kept executed-block log (cap 64,
     // oldest-first out). loadBlock @0x20093d is the single choke point
     // (scriptCall @0x2009f5 / autoBranch @0x200a59 / autoJump @0x200979 all
     // funnel through it), so op3/invisible executions land here too and the
     // verifier can attribute a hold to the block that REALLY executed.
-    execBlocks.push(i32(id));
-    if (execBlocks.length > 64) execBlocks.splice(0, execBlocks.length - 64);
-    sc.cursor = p.byId.get(i32(id)).commands[0].at;
-    sc.state = 2; // @0x20096a
-    finishedBlock = null;
+    st.execBlocks.push(i32(id));
+    if (st.execBlocks.length > 64) st.execBlocks.splice(0, st.execBlocks.length - 64);
+    st.sc.cursor = p.byId.get(i32(id)).commands[0].at;
+    st.sc.state = 2; // @0x20096a
+    st.finishedBlock = null;
     return 0;
   };
-  const scriptCall = (id) => { // @0x2009f5 (flag 1)
-    stackPush(sc.cursor, 1);
-    const rc = loadBlock(id);
+}
+
+function rop6VmBuildCallWait(st) {
+  st.scriptCall = (id) => { // @0x2009f5 (flag 1)
+    st.stackPush(st.sc.cursor, 1);
+    const rc = st.loadBlock(id);
     if (rc !== 0) {
       // ROP6-B02: pop pushed return frame when target block load fails; in
       // strict-original, mirror native ScriptCall leaving the orphan frame.
-      if (applyRoP6Patch(sessionPatchPolicy, 'ROP6-B02', 'vm.scriptCallMissingTarget', { block: sc.block, target: i32(id) })) {
-        stackPop();
+      if (applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B02', 'vm.scriptCallMissingTarget', { block: st.sc.block, target: i32(id) })) {
+        st.stackPop();
       }
       return rc;
     }
     return 0;
   };
-  const autoBranch = (cmd, id) => { // @0x200a59
+  st.autoBranch = (cmd, id) => { // @0x200a59
     const target = i32(id);
-    const next = sc.cursor + 8 + fwdOf(cmd);
-    stackPush(next, 0);
-    if (loadBlock(target) !== 0
-      && applyRoP6Patch(sessionPatchPolicy, 'ROP6-B02', 'vm.autoBranchMissingTarget', { block: sc.block, target })) {
-      stackPop();
+    const next = st.sc.cursor + 8 + st.fwdOf(cmd);
+    st.stackPush(next, 0);
+    if (st.loadBlock(target) !== 0
+      && applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B02', 'vm.autoBranchMissingTarget', { block: st.sc.block, target })) {
+      st.stackPop();
     }
-    sc.tfWord &= ~0x10; // @0x200aa6
+    st.sc.tfWord &= ~0x10; // @0x200aa6
     return 1; // RunRunning advances; from the callee entry (hit) or past op3 (miss)
   };
-  const autoJump = (id) => { // @0x200979 (no push)
-    if (loadBlock(id) !== 0) sc.pump &= ~1; // @0x20099c terminate on miss
+  st.autoJump = (id) => { // @0x200979 (no push)
+    if (st.loadBlock(id) !== 0) st.sc.pump &= ~1; // @0x20099c terminate on miss
     return 1;
   };
 
   // ---- engine fire/stacked/queue (p5 @0x10c7xx lanes; same-named ScriptEngine trio @0x142c59/0x142d01/0x142ed9) ----
-  let gmFired = false;
-  const engineFireScript = (id) => {
-    if (eng.flags & 8) {
-      eng.queue.push(i32(id));
+  st.gmFired = false;
+  st.engineFireScript = (id) => {
+    if (st.eng.flags & 8) {
+      st.eng.queue.push(i32(id));
       return 0;
     }
-    if (!(eng.flags & 4)) {
-      scriptCall(i32(id));
-      eng.flags |= 2;
+    if (!(st.eng.flags & 4)) {
+      st.scriptCall(i32(id));
+      st.eng.flags |= 2;
       return 0;
     }
-    if (eng.pending !== i32(id)) {
-      eng.stacked.push(i32(id));
+    if (st.eng.pending !== i32(id)) {
+      st.eng.stacked.push(i32(id));
       return 0;
     }
-    scriptCall(i32(id));
-    eng.flags |= 2;
+    st.scriptCall(i32(id));
+    st.eng.flags |= 2;
     return 0;
   };
   // [p6-AO round 12] cflScriptEngine::ExecScript @0x193445 (T; reached
@@ -2464,64 +2503,67 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // resume rule: PUSH-PAST (never onto op211). The loop PP hit (700+
   // frozen taps) was the port running block 10 with parks honored across
   // ticks and returning onto op211.
-  const engineExecScript = (id) => {
-    scriptCall(id);
-    const prevExec = sc.execMode;
-    sc.execMode = true;
+  st.engineExecScript = (id) => {
+    st.scriptCall(id);
+    const prevExec = st.sc.execMode;
+    st.sc.execMode = true;
     let passes = 0;
-    while (scriptRun() === 0) {
+    while (st.scriptRun() === 0) {
       passes += 1;
       if (passes > ROP6_VM_EXEC_BUDGET) {
-        refusePark('exec-budget', `exec lane exceeded ${ROP6_VM_EXEC_BUDGET} scriptRun passes (a wait that never resolves inside sync-called content?)`, 'seam');
+        st.refusePark('exec-budget', `exec lane exceeded ${ROP6_VM_EXEC_BUDGET} scriptRun passes (a wait that never resolves inside sync-called content?)`, 'seam');
         break;
       }
     }
-    sc.execMode = prevExec;
-    sc.pump |= 4;
+    st.sc.execMode = prevExec;
+    st.sc.pump |= 4;
   };
-  const engineDequeue = () => {
-    if (eng.queue.length === 0) return 0;
-    const id = eng.queue.shift();
-    eng.flags &= ~8;
-    engineFireScript(id);
+  st.engineDequeue = () => {
+    if (st.eng.queue.length === 0) return 0;
+    const id = st.eng.queue.shift();
+    st.eng.flags &= ~8;
+    st.engineFireScript(id);
     return 1;
   };
-  const engineFireStacked = () => {
-    if (eng.stacked.length === 0) return 0;
-    const id = eng.stacked.shift();
-    const busy = eng.flags & 4;
-    eng.flags &= ~4;
-    engineFireScript(id);
-    eng.flags |= busy;
+  st.engineFireStacked = () => {
+    if (st.eng.stacked.length === 0) return 0;
+    const id = st.eng.stacked.shift();
+    const busy = st.eng.flags & 4;
+    st.eng.flags &= ~4;
+    st.engineFireScript(id);
+    st.eng.flags |= busy;
     return 1;
   };
 
   // ---- waiters (SetMultiTickCommand @0x201411; poll RunOneTickImpl @0x147d65) ----
-  const kindOf = (op) => PARK_KIND[op] ?? null;
-  const armPark = (cmd, kind) => {
+  st.kindOf = (op) => PARK_KIND[op] ?? null;
+  st.armPark = (cmd, kind) => {
     // [p6-AO round 12] the ExecScript lane publishes waits once WITHOUT
     // parking (cflScript::Run skips the waiter poll in execMode, T
     // @0x18eb92-98; installWaiter early-returns per the O cite @0x201414
     // the port already models): the script-level busy is never armed (the
     // device's busy stays proc-visual only), so NO leak accrues here.
-    if (sc.execMode) return;
-    ev.busy[kind] = (ev.busy[kind] ?? 0) + 1;
-    emit({ k: 'park', kind, name: opName(cmd.op), args: cmdArgsOut(cmd) });
+    if (st.sc.execMode) return;
+    st.ev.busy[kind] = (st.ev.busy[kind] ?? 0) + 1;
+    st.emit({ k: 'park', kind, name: opName(cmd.op), args: st.cmdArgsOut(cmd) });
   };
-  const installWaiter = () => {
-    if (sc.execMode) return; // @0x201414: exec lane runs the waiter Init once
-    const cmd = cmdAtCursor();
+  st.installWaiter = () => {
+    if (st.sc.execMode) return; // @0x201414: exec lane runs the waiter Init once
+    const cmd = st.cmdAtCursor();
     if (!cmd) return;
-    sc.cursor += 8 + fwdOf(cmd); // @0x201452-4a walk past the installer
-    sc.pump &= ~2; // @0x20145e: 7 -> 5
-    if (!sc.waiterHead) sc.waiterHead = { op: cmd.op };
+    st.sc.cursor += 8 + st.fwdOf(cmd); // @0x201452-4a walk past the installer
+    st.sc.pump &= ~2; // @0x20145e: 7 -> 5
+    if (!st.sc.waiterHead) st.sc.waiterHead = { op: cmd.op };
   };
-  const releaseKind = (kind) => {
-    if (ev.busy[kind] > 0) ev.busy[kind] -= 1;
-    if (refusal && refusal.kind === 'seam' && String(refusal.name).startsWith(`wait:${kind}`)) refusal = null;
+  st.releaseKind = (kind) => {
+    if (st.ev.busy[kind] > 0) st.ev.busy[kind] -= 1;
+    if (st.refusal && st.refusal.kind === 'seam' && String(st.refusal.name).startsWith(`wait:${kind}`)) st.refusal = null;
   };
-  const pollDelay = (nowMs) => {
-    if (delayWaiter.unit === 'frames') {
+}
+
+function rop6VmBuildWaiterPoll(st) {
+  st.pollDelay = (nowMs) => {
+    if (st.delayWaiter.unit === 'frames') {
       // [p6-VD] EventDelay::ProcDelayFrm THEATER @0x1b0774 (polled by
       // ProcDelay @0x1b0860 from RunOneTickImpl's delay case @0x198946):
       // [this+4] <= 0 is done at once (`cmp r1,#0; ble` @0x1b0778-7a ->
@@ -2531,37 +2573,37 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
       // or the NEW count is 0 (`cbz r1` @0x1b078c; [this+4] = 0 @0x1b0794).
       // An N-frame delay completes at the N-th poll — the old `< 0` test
       // took N+1 (TK1-clock.md F2; VD1-vm-time.md §2).
-      if (delayWaiter.frames <= 0) { delayWaiter.unit = 'none'; return true; }
-      delayWaiter.frames -= 1;
-      if (ev.skip || delayWaiter.frames === 0) { delayWaiter.frames = 0; delayWaiter.unit = 'none'; return true; }
+      if (st.delayWaiter.frames <= 0) { st.delayWaiter.unit = 'none'; return true; }
+      st.delayWaiter.frames -= 1;
+      if (st.ev.skip || st.delayWaiter.frames === 0) { st.delayWaiter.frames = 0; st.delayWaiter.unit = 'none'; return true; }
       return false;
     }
-    if (delayWaiter.unit === 'ms') {
-      if (ev.skip) { delayWaiter.unit = 'none'; return true; }
-      if ((BigInt(nowMs) - delayWaiter.startMs) >= delayWaiter.ms) {
-        delayWaiter.unit = 'none';
+    if (st.delayWaiter.unit === 'ms') {
+      if (st.ev.skip) { st.delayWaiter.unit = 'none'; return true; }
+      if ((BigInt(nowMs) - st.delayWaiter.startMs) >= st.delayWaiter.ms) {
+        st.delayWaiter.unit = 'none';
         return true;
       }
       return false;
     }
     return true;
   };
-  const pollThreadOp = (op, nowMs) => {
-    const kind = kindOf(op);
+  st.pollThreadOp = (op, nowMs) => {
+    const kind = st.kindOf(op);
     if (kind === null) return true; // tbh default @0x147fd2 done
     switch (kind) {
       case 'text':
-        if (ev.skip) { ev.print.typing = false; ev.print.ack = false; return true; }
-        if (!ev.print.ack) return false;
-        ev.print.typing = false;
-        ev.print.ack = false;
+        if (st.ev.skip) { st.ev.print.typing = false; st.ev.print.ack = false; return true; }
+        if (!st.ev.print.ack) return false;
+        st.ev.print.typing = false;
+        st.ev.print.ack = false;
         return true;
       case 'printpopup':
-        return !ev.print.popup;
+        return !st.ev.print.popup;
       case 'choice':
-        return !ev.select.open;
+        return !st.ev.select.open;
       case 'delay':
-        return pollDelay(nowMs);
+        return st.pollDelay(nowMs);
       case 'qte':
       case 'minigame':
       case 'network':
@@ -2571,73 +2613,83 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // AND the netFlag byte for the [eng+0x36d]-polling cases (@0x147f5e/@0x147fb8)
         // ([p6-AS step 5] H-BB3: no 'talent' case — the kind is retired, the
         // five talent ops poll the 'talk' motion leg below.)
-        return !ev.busy[kind] && (['clear', 'network', 'costume'].includes(kind) ? eng.netFlag : true);
+        return !st.ev.busy[kind] && (['clear', 'network', 'costume'].includes(kind) ? st.eng.netFlag : true);
       default:
-        return !ev.busy[kind]; // motion kinds
+        return !st.ev.busy[kind]; // motion kinds
     }
   };
-  const pollWaiter = (nowMs) => {
+  st.pollWaiter = (nowMs) => {
     let acc = 1;
-    for (let i = 0; i < eng.threadOps.length; i++) {
-      const op = eng.threadOps[i];
+    for (let i = 0; i < st.eng.threadOps.length; i++) {
+      const op = st.eng.threadOps[i];
       if (op < 0) continue;
-      if (pollThreadOp(op, nowMs)) eng.threadOps[i] = -1; // clear done slot (@0x147fd6 lane)
+      if (st.pollThreadOp(op, nowMs)) st.eng.threadOps[i] = -1; // clear done slot (@0x147fd6 lane)
       else acc = 0;
     }
     if (acc) {
-      eng.threadOps = [];
-      eng.sametimeOps = [];
-      eng.sametimeFlag = false;
+      st.eng.threadOps = [];
+      st.eng.sametimeOps = [];
+      st.eng.sametimeFlag = false;
     }
     return acc;
   };
-  const pollSametime = () => {
-    if (!eng.sametimeFlag) return;
-    if (!ev.busy.field) { // procEvent lane (@0x148338 -> cSlm proc)
-      eng.sametimeOps = [];
-      eng.sametimeFlag = false;
+  st.pollSametime = () => {
+    if (!st.eng.sametimeFlag) return;
+    if (!st.ev.busy.field) { // procEvent lane (@0x148338 -> cSlm proc)
+      st.eng.sametimeOps = [];
+      st.eng.sametimeFlag = false;
     }
   };
 
   // ---- NextCommand (@0x200b95): skip counter, walk, End lookahead ----
-  const nextCommand = () => {
-    if (sc.counter6c > 0) sc.counter6c -= 1; // @0x200ba0-bac decrement only
-    const blk = activeBlock();
+  st.nextCommand = () => {
+    if (st.sc.counter6c > 0) st.sc.counter6c -= 1; // @0x200ba0-bac decrement only
+    const blk = st.activeBlock();
     if (!blk) return null;
-    const idx = blk.byAt.get(sc.cursor);
+    const idx = blk.byAt.get(st.sc.cursor);
     if (idx === undefined) {
-      refusePark('cursor-oob', `no command at ${sc.cursor}`, 'seam');
+      st.refusePark('cursor-oob', `no command at ${st.sc.cursor}`, 'seam');
       return null;
     }
     const nxt = blk.commands[idx + 1];
     if (!nxt) {
-      refusePark('cursor-eof', `walk past block ${sc.block} end`, 'seam');
+      st.refusePark('cursor-eof', `walk past block ${st.sc.block} end`, 'seam');
       return null;
     }
     if (nxt.op === 26 || nxt.op === 2) {
-      returnFromBL(); // @0x200bd8: repositions cursor + block; empty stack finished
-      if (sc.block == null || sc.cursor < 0) return { op: -1, at: sc.cursor, bytes: null, args: null, flags4: 0, flags5: 0, rsv6: 0, argc: 0, fwd: 0, bwd: 0 };
-      return cmdAtCursor();
+      st.returnFromBL(); // @0x200bd8: repositions cursor + block; empty stack finished
+      if (st.sc.block == null || st.sc.cursor < 0) return { op: -1, at: st.sc.cursor, bytes: null, args: null, flags4: 0, flags5: 0, rsv6: 0, argc: 0, fwd: 0, bwd: 0 };
+      return st.cmdAtCursor();
     }
-    sc.cursor = nxt.at;
+    st.sc.cursor = nxt.at;
     return nxt;
   };
 
   // ---- reserved band (ops 0..59; p6 RunRunningReserved_0 @0x201605 cases;
   // meanings 1:1 with pack 5 per round 2 — the join notes cite both sides) ----
-  const RESERVED_DEFAULT = new Set([0, 1, 17, 35, 36, 58, 59]); // @0x2016de advance set
-  const runReserved = (cmd) => {
+  st.RESERVED_DEFAULT = new Set([0, 1, 17, 35, 36, 58, 59]); // @0x2016de advance set
+  st.runReserved = (cmd) => {
     const { op } = cmd;
     if (Object.prototype.hasOwnProperty.call(ROP6_VM_UNIMPLEMENTED, op)) {
-      refusePark(`opcode:${op}:${ROP6_VM_UNIMPLEMENTED[op]}`, `reserved op ${op} unimplemented`);
+      st.refusePark(`opcode:${op}:${ROP6_VM_UNIMPLEMENTED[op]}`, `reserved op ${op} unimplemented`);
       return 0;
     }
-    if (RESERVED_DEFAULT.has(op)) return 1;
+    if (st.RESERVED_DEFAULT.has(op)) return 1;
+    const head = st.runReservedHead(cmd);
+    return head === undefined ? st.runReservedTail(cmd) : head;
+  };
+}
+
+function rop6VmBuildReserved(st) {
+
+  // Reserved control-flow band (ops 2..13): `undefined` falls through to the tail.
+  st.runReservedHead = (cmd) => {
+    const { op } = cmd;
     switch (op) {
-      case 2: case 26: returnFromBL(); return 0; // @0x201692 (shared case; out=0, ppCmd repositioned)
+      case 2: case 26: st.returnFromBL(); return 0; // @0x201692 (shared case; out=0, ppCmd repositioned)
       case 3: // CallBlock @0x201908 — argc 1 in all 26,368 shipped commands
         if (cmd.argc !== 1) {
-          refusePark('op3-argc', `argc ${cmd.argc} (engine 0x20192e copy loop not ported)`, 'seam');
+          st.refusePark('op3-argc', `argc ${cmd.argc} (engine 0x20192e copy loop not ported)`, 'seam');
           return 0;
         }
         // [p6-AS step 6] H-CB2: reserved-op3 ALSO clears via RunRunningReserved
@@ -2647,200 +2699,209 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // is observationally moot — the log fills only via op64/mono (talk),
         // so a nonempty log implies PrintTalk exists — hence unconditional.
         // (The print-WINDOW half of the close stays unmodelled: no hunk.)
-        ev.backlog.length = 0;
-        ev.backlogOpen = false;
-        return autoBranch(cmd, i32(readArg(cmd, ['u32', 8])));
+        st.ev.backlog.length = 0;
+        st.ev.backlogOpen = false;
+        return st.autoBranch(cmd, i32(st.readArg(cmd, ['u32', 8])));
       case 4: case 5: { // JumpBlock @0x201ab8 (cnt 0)
-        const id = i32(readArg(cmd, ['u32', 8]));
-        popLocalFrame(); // @0x200884 lane (p5 op4/5 parity)
-        return autoJump(id);
+        const id = i32(st.readArg(cmd, ['u32', 8]));
+        st.popLocalFrame(); // @0x200884 lane (p5 op4/5 parity)
+        return st.autoJump(id);
       }
-      case 6: case 11: case 48: scriptIfElse(cmd); return 0; // @0x201aa8
-      case 7: scriptIfEnd(cmd); return 0; // @0x201a98
-      case 8: if (sc.tfWord & 1) scriptGoto(cmd); return 1; // @0x201a8c GotoIfNeg(TF)
-      case 9: if (!(sc.tfWord & 1)) scriptGoto(cmd); return 1; // @0x2016c2 GotoIfPos(TF)
-      case 10: scriptIfCompare(cmd); return 0; // @0x201a7c — ScriptIfCompare @0x200da5 = compare(bits 1,3 @+0xa)+ScriptIf (p5 ScriptCompare@10 renamed — the ONLY sound op kept number+shape)
-      case 12: scriptIfTrue(cmd); return 0; // @0x201b70
-      case 13: scriptIf(cmd); return 0; // @0x2016b2
-      case 14: scriptIfRand(cmd, rand32()); return 0; // router @0x13e46c
+      case 6: case 11: case 48: st.scriptIfElse(cmd); return 0; // @0x201aa8
+      case 7: st.scriptIfEnd(cmd); return 0; // @0x201a98
+      case 8: if (st.sc.tfWord & 1) st.scriptGoto(cmd); return 1; // @0x201a8c GotoIfNeg(TF)
+      case 9: if (!(st.sc.tfWord & 1)) st.scriptGoto(cmd); return 1; // @0x2016c2 GotoIfPos(TF)
+      case 10: st.scriptIfCompare(cmd); return 0; // @0x201a7c — ScriptIfCompare @0x200da5 = compare(bits 1,3 @+0xa)+ScriptIf (p5 ScriptCompare@10 renamed — the ONLY sound op kept number+shape)
+      case 12: st.scriptIfTrue(cmd); return 0; // @0x201b70
+      default: return undefined;
+    }
+  };
+
+  // Reserved data band (ops 13..50): unported ops refuse by name.
+  st.runReservedTail = (cmd) => {
+    const { op } = cmd;
+    switch (op) {
+      case 13: st.scriptIf(cmd); return 0; // @0x2016b2
+      case 14: st.scriptIfRand(cmd, st.rand32()); return 0; // router @0x13e46c
       case 15: { // RandAssign @0x13e48a: bank[(idx=u16@8)] = RandN(u16@10) full word
         const dest = cmdU16(cmd, 8);
         const n = cmdU16(cmd, 10);
-        const v = n === 0 ? 0 : rand32() % n; // @0x1e8b28 RandN
-        writeVar(bankBit(cmd, 0), dest, v);
+        const v = n === 0 ? 0 : st.rand32() % n; // @0x1e8b28 RandN
+        st.writeVar(bankBit(cmd, 0), dest, v);
         return 1;
       }
-      case 16: scriptGoto(cmd); return 1; // @0x2016ca
-      case 20: scriptNumericOper(cmd); return 1; // @0x201a64
-      case 21: scriptCompare(cmd, 0, 8); return 1; // @0x201b60
-      case 22: scriptNumericAssign(cmd); return 1; // @0x201b54
+      case 16: st.scriptGoto(cmd); return 1; // @0x2016ca
+      case 20: st.scriptNumericOper(cmd); return 1; // @0x201a64
+      case 21: st.scriptCompare(cmd, 0, 8); return 1; // @0x201b60
+      case 22: st.scriptNumericAssign(cmd); return 1; // @0x201b54
       case 37: case 38: // PlayVib (1|0, u16@8, u16@a) @0x13d338 — router @0x13e4b6/@0x13e458
-        emit({ k: 'vib', on: op === 37, a: op === 37 ? cmdU16(cmd, 8) : 0, b: op === 37 ? cmdU16(cmd, 10) : 0 });
+        st.emit({ k: 'vib', on: op === 37, a: op === 37 ? cmdU16(cmd, 8) : 0, b: op === 37 ? cmdU16(cmd, 10) : 0 });
         return 1;
-      case 39: emit({ k: 'text-color', color: cmdU8(cmd, 8) }); return 1; // @0x201bee
-      case 42: emit({ k: 'gfx-virt60' }); return 1; // @0x201bc4
-      case 49: pushLocalFrame(); return 1; // @0x2019ea
-      case 50: popLocalFrame(); return 1; // @0x20178e
+      case 39: st.emit({ k: 'text-color', color: cmdU8(cmd, 8) }); return 1; // @0x201bee
+      case 42: st.emit({ k: 'gfx-virt60' }); return 1; // @0x201bc4
+      case 49: st.pushLocalFrame(); return 1; // @0x2019ea
+      case 50: st.popLocalFrame(); return 1; // @0x20178e
       default:
-        refusePark(`opcode:${op}:${opName(op)}`, `reserved op ${op} not ported`);
+        st.refusePark(`opcode:${op}:${opName(op)}`, `reserved op ${op} not ported`);
         return 0;
     }
   };
 
   // ---- reserved handlers (p6 bodies re-read; positional gates) ----
-  const gate = (cmd, bit, off, wide) => {
+  st.gate = (cmd, bit, off, wide) => {
     if ((cmdU8(cmd, 4) >> bit) & 1) {
       const idx = (wide === 32 ? cmdU32(cmd, off) : cmdU16(cmd, off)) >>> 0;
-      return readVar(bankBit(cmd, bit), idx);
+      return st.readVar(bankBit(cmd, bit), idx);
     }
     return wide === 32 ? i32(cmdU32(cmd, off)) : cmdU16(cmd, off);
   };
-  const setTf = (on) => { // @0x200039: orr/bic #1 on [this+0xc]
-    sc.tfWord = (sc.tfWord & ~1) | (on ? 1 : 0);
+  st.setTf = (on) => { // @0x200039: orr/bic #1 on [this+0xc]
+    st.sc.tfWord = (st.sc.tfWord & ~1) | (on ? 1 : 0);
   };
-  const scriptCompare = (cmd, paintype, ptr) => { // @0x2003e8
-    const a = gate(cmd, paintype, ptr, 16);
+  st.scriptCompare = (cmd, paintype, ptr) => { // @0x2003e8
+    const a = st.gate(cmd, paintype, ptr, 16);
     const op = cmdU16(cmd, ptr + 2);
-    const b = gate(cmd, paintype + 2, ptr + 4, 16);
-    setTf(compareOp(op, a, b));
+    const b = st.gate(cmd, paintype + 2, ptr + 4, 16);
+    st.setTf(compareOp(op, a, b));
   };
-  const scriptIfCompare = (cmd) => { // @0x200da5: ScriptCompare(1, cmd+0xa) + ScriptIf
-    scriptCompare(cmd, 1, 10);
-    scriptIf(cmd);
+  st.scriptIfCompare = (cmd) => { // @0x200da5: ScriptCompare(1, cmd+0xa) + ScriptIf
+    st.scriptCompare(cmd, 1, 10);
+    st.scriptIf(cmd);
   };
-  const scriptIfTrue = (cmd) => { // @0x200ce9 (cnt 0, p5 shape)
-    const v = (cmdU8(cmd, 4) & 2) ? readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10);
-    setTf(v !== 0);
-    scriptIf(cmd);
+  st.scriptIfTrue = (cmd) => { // @0x200ce9 (cnt 0, p5 shape)
+    const v = (cmdU8(cmd, 4) & 2) ? st.readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10);
+    st.setTf(v !== 0);
+    st.scriptIf(cmd);
   };
-  const scriptIfRand = (cmd, r) => { // @T 0x29ced0 / @O 0x200c80: __aeabi_idivmod(signed rand, a)
-    let a = i32((cmdU8(cmd, 4) & 2) ? readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10));
-    const b = i32((cmdU8(cmd, 4) & 4) ? readVar(bankBit(cmd, 2), cmdU16(cmd, 12)) : cmdU16(cmd, 12));
+  st.scriptIfRand = (cmd, r) => { // @T 0x29ced0 / @O 0x200c80: __aeabi_idivmod(signed rand, a)
+    let a = i32((cmdU8(cmd, 4) & 2) ? st.readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10));
+    const b = i32((cmdU8(cmd, 4) & 4) ? st.readVar(bankBit(cmd, 2), cmdU16(cmd, 12)) : cmdU16(cmd, 12));
     if (a === 0) a = 1;
-    setTf(b <= ((i32(r) % a) | 0)); // @T 0x29cf1c signed __aeabi_idivmod remainder
-    scriptIf(cmd);
+    st.setTf(b <= ((i32(r) % a) | 0)); // @T 0x29cf1c signed __aeabi_idivmod remainder
+    st.scriptIf(cmd);
   };
-  const scriptCheckEvent = (cmd) => { // vtable+0x10 lane of ScriptIf (op48 arm)
-    const v = (cmdU8(cmd, 4) & 2) ? readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10);
-    setTf(i32(v) >= 0 && gsState.getSwitchEvent ? gsState.getSwitchEvent(i32(v)) !== 0 : false);
+  st.scriptCheckEvent = (cmd) => { // vtable+0x10 lane of ScriptIf (op48 arm)
+    const v = (cmdU8(cmd, 4) & 2) ? st.readVar(bankBit(cmd, 1), cmdU16(cmd, 10)) : cmdU16(cmd, 10);
+    st.setTf(i32(v) >= 0 && st.gsState.getSwitchEvent ? st.gsState.getSwitchEvent(i32(v)) !== 0 : false);
   };
-  const scriptIf = (cmd) => { // @0x200bec
-    if (sc.tfWord & 1) { // TRUE: NextCommand past the if (@0x200bfa-200c5c)
-      nextCommand();
+}
+
+function rop6VmBuildScriptControl(st) {
+  st.scriptIf = (cmd) => { // @0x200bec
+    if (st.sc.tfWord & 1) { // TRUE: NextCommand past the if (@0x200bfa-200c5c)
+      st.nextCommand();
       return 1;
     }
     const id = cmdU16(cmd, 8);
-    let cur = forwardCmd(cmdAtCursor()); // @0x200bfe
+    let cur = st.forwardCmd(st.cmdAtCursor()); // @0x200bfe
     for (let guard = 0; cur && guard < 4096; guard++) {
-      const blk = activeBlock();
+      const blk = st.activeBlock();
       const cmds = blk ? blk.commands : null;
       const idx = blk ? blk.byAt.get(cur.at) : undefined;
       if (idx === undefined || cmds[idx] !== cur) {
-        refusePark('if-scan-oob', `ScriptIf id ${id} scan left the block`, 'seam');
+        st.refusePark('if-scan-oob', `ScriptIf id ${id} scan left the block`, 'seam');
         return 0;
       }
       if (cur.op === 11 && cmdU16(cur, 8) === id) {
-        scriptCompare(cur, 1, 10); // elif re-compare @0x200c36
-        if (sc.tfWord & 1) { nextCommand(); return 1; }
+        st.scriptCompare(cur, 1, 10); // elif re-compare @0x200c36
+        if (st.sc.tfWord & 1) { st.nextCommand(); return 1; }
       } else if (cur.op === 48 && cmdU16(cur, 8) === id) {
-        scriptCheckEvent(cur); // @0x200c7a vtable+0x10
-        if (sc.tfWord & 1) { nextCommand(); return 1; }
+        st.scriptCheckEvent(cur); // @0x200c7a vtable+0x10
+        if (st.sc.tfWord & 1) { st.nextCommand(); return 1; }
       } else if ((cur.op === 6 || cur.op === 7) && cmdU16(cur, 8) === id) {
-        nextCommand(); // @0x200c54/@0x200c10
+        st.nextCommand(); // @0x200c54/@0x200c10
         return 1;
       }
       if (idx + 1 >= cmds.length) {
-        refusePark('if-scan-oob', `ScriptIf id ${id}: no chain close`, 'seam');
+        st.refusePark('if-scan-oob', `ScriptIf id ${id}: no chain close`, 'seam');
         return 0;
       }
-      cur = forwardCmd(cur);
+      cur = st.forwardCmd(cur);
     }
-    if (!cur) refusePark('if-scan-oob', `ScriptIf id ${id}: fell off the block`, 'seam');
+    if (!cur) st.refusePark('if-scan-oob', `ScriptIf id ${id}: fell off the block`, 'seam');
     return 0;
   };
-  const scriptIfElse = (cmd) => { // @0x200e58: skip to EndIf with the same id
+  st.scriptIfElse = (cmd) => { // @0x200e58: skip to EndIf with the same id
     const id = cmdU16(cmd, 8);
-    let cur = cmdAtCursor();
+    let cur = st.cmdAtCursor();
     for (let guard = 0; cur && guard < 4096; guard++) {
-      const blk = activeBlock();
+      const blk = st.activeBlock();
       const cmds = blk ? blk.commands : null;
       const idx = blk ? blk.byAt.get(cur.at) : undefined;
       if (idx === undefined || cmds[idx] !== cur || idx + 1 >= cmds.length) {
-        refusePark('if-scan-oob', `Else id ${id}`, 'seam');
+        st.refusePark('if-scan-oob', `Else id ${id}`, 'seam');
         return 0;
       }
-      cur = forwardCmd(cur);
+      cur = st.forwardCmd(cur);
       if (!cur) return 0;
-      if (cur.op === 7 && cmdU16(cur, 8) === id) { nextCommand(); return 0; }
+      if (cur.op === 7 && cmdU16(cur, 8) === id) { st.nextCommand(); return 0; }
     }
-    refusePark('if-scan-guard', 'else scan guard', 'seam');
+    st.refusePark('if-scan-guard', 'else scan guard', 'seam');
     return 0;
   };
-  const scriptIfEnd = () => { nextCommand(); return 0; }; // @0x200e44
-  const scriptGoto = (cmd) => { // @0x200dc1: dir u8@8, label u8@9
+  st.scriptIfEnd = () => { st.nextCommand(); return 0; }; // @0x200e44
+  // Shared goto label scan: walk `stepFn` from the cursor until the op-17
+  // label lands; `isDone(idx)` is the direction's end-of-block test.
+  st.scriptGotoScan = (cmds, byAt, label, stepFn, refuseName, isDone) => {
+    let cur = st.cmdAtCursor();
+    for (;;) {
+      const idx = byAt ? byAt.get(cur.at) : undefined;
+      if (idx === undefined || cmds[idx] !== cur || isDone(idx)) {
+        st.refusePark(refuseName, `label ${label}`, 'seam');
+        return 0;
+      }
+      cur = stepFn(cur);
+      if (!cur) return 0;
+      if (cur.op === 17 && cmdU8(cur, 8) === label) return 0;
+    }
+  };
+  st.scriptGoto = (cmd) => { // @0x200dc1: dir u8@8, label u8@9
     const dir = cmdU8(cmd, 8);
     const label = cmdU8(cmd, 9);
-    const blk = activeBlock();
+    const blk = st.activeBlock();
     const cmds = blk ? blk.commands : [];
     const byAt = blk ? blk.byAt : null;
     if (dir === 0) { // forward, bounded by hdrA (@0x200df6)
-      let cur = cmdAtCursor();
-      for (;;) {
-        const idx = byAt ? byAt.get(cur.at) : undefined;
-        if (idx === undefined || cmds[idx] !== cur || idx + 1 >= cmds.length) {
-          refusePark('goto-label-missing', `label ${label}`, 'seam');
-          return 0;
-        }
-        cur = forwardCmd(cur);
-        if (!cur) return 0;
-        if (cur.op === 17 && cmdU8(cur, 8) === label) return 0;
-      }
+      return st.scriptGotoScan(cmds, byAt, label, st.forwardCmd, 'goto-label-missing', (idx) => idx + 1 >= cmds.length);
     }
     if (dir === 1) { // backward (engine has no lower bound; the port refuses)
-      let cur = cmdAtCursor();
-      for (;;) {
-        const idx = byAt ? byAt.get(cur.at) : undefined;
-        if (idx === undefined || cmds[idx] !== cur || idx <= 0) {
-          refusePark('goto-backward-oob', `label ${label}`, 'seam');
-          return 0;
-        }
-        cur = backwardCmd(cur);
-        if (!cur) return 0;
-        if (cur.op === 17 && cmdU8(cur, 8) === label) return 0;
-      }
+      return st.scriptGotoScan(cmds, byAt, label, st.backwardCmd, 'goto-backward-oob', (idx) => idx <= 0);
     }
     // dir >= 2: NextCommand then restore cursor (@0x200dd4-e2)
-    const save = sc.cursor;
-    nextCommand();
-    sc.cursor = save;
+    const save = st.sc.cursor;
+    st.nextCommand();
+    st.sc.cursor = save;
     return 0;
   };
-  const scriptNumericAssign = (cmd) => { // @0x2002fd
+  st.scriptNumericAssign = (cmd) => { // @0x2002fd
     const dest = cmdU16(cmd, 8);
     const bank = (cmdU8(cmd, 4) & 1) ? bankBit(cmd, 0) : 0;
-    const a = (cmdU8(cmd, 4) & 1) ? readVar(bank, dest) : dest;
+    const a = (cmdU8(cmd, 4) & 1) ? st.readVar(bank, dest) : dest;
     const op = cmdU16(cmd, 10);
-    const b = gate(cmd, 2, 12, 32);
+    const b = st.gate(cmd, 2, 12, 32);
     const r = numericOperate(op, a, b);
     if (r === null) return; // p6: unknown subop = NO write (@0x20027a)
-    writeVar(bank, dest, r);
+    st.writeVar(bank, dest, r);
   };
-  const scriptNumericOper = (cmd) => { // @0x200369
+  st.scriptNumericOper = (cmd) => { // @0x200369
     const op = cmdU16(cmd, 10);
-    const a = gate(cmd, 2, 12, 32);
-    const b = gate(cmd, 3, 16, 32);
+    const a = st.gate(cmd, 2, 12, 32);
+    const b = st.gate(cmd, 3, 16, 32);
     const r = numericOperate(op, a, b);
     if (r === null) return;
     const bank = (cmdU8(cmd, 4) & 1) ? bankBit(cmd, 0) : 0;
-    writeVar(bank, cmdU16(cmd, 8), r);
+    st.writeVar(bank, cmdU16(cmd, 8), r);
   };
 
   // ---- game router (RunRunningGame @0x14ba41) ----
-  const isThreadOp = (op) => {
+  st.isThreadOp = (op) => {
     const row = rop6Opcode(op);
     return typeof row.park === 'number' && (row.park & 1) === 1;
   };
-  const isSametimeOp = (cmd) => { // @0x148795 (bands {80,82}@0xb, {81,83}@0xd, {90}@0xc) — [flag==1]
+}
+
+function rop6VmBuildGameBand(st) {
+  st.isSametimeOp = (cmd) => { // @0x148795 (bands {80,82}@0xb, {81,83}@0xd, {90}@0xc) — [flag==1]
     const { op } = cmd;
     let off = null;
     if (op === 80 || op === 82) off = 11;
@@ -2849,80 +2910,80 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     else return false;
     return s8(cmdU8(cmd, off)) === 1;
   };
-  const addThreadFunc = (cmd) => { // @0x148861
-    if (isSametimeOp(cmd)) return; // @0x148868 cbnz
-    if (eng.threadOps.includes(cmd.op)) return; // dedup @0x14887e
-    if (eng.threadOps.length >= ROP6_VM_THREAD_CAP) return;
-    eng.threadOps.push(cmd.op);
+  st.addThreadFunc = (cmd) => { // @0x148861
+    if (st.isSametimeOp(cmd)) return; // @0x148868 cbnz
+    if (st.eng.threadOps.includes(cmd.op)) return; // dedup @0x14887e
+    if (st.eng.threadOps.length >= ROP6_VM_THREAD_CAP) return;
+    st.eng.threadOps.push(cmd.op);
   };
-  const addSameTimeFunc = (cmd) => { // @0x148805
-    if (!isSametimeOp(cmd)) return;
-    if (!eng.sametimeOps.includes(cmd.op)) {
-      if (eng.sametimeOps.length >= ROP6_VM_SAMETIME_CAP) return;
-      eng.sametimeOps.push(cmd.op);
+  st.addSameTimeFunc = (cmd) => { // @0x148805
+    if (!st.isSametimeOp(cmd)) return;
+    if (!st.eng.sametimeOps.includes(cmd.op)) {
+      if (st.eng.sametimeOps.length >= ROP6_VM_SAMETIME_CAP) return;
+      st.eng.sametimeOps.push(cmd.op);
     }
-    eng.sametimeFlag = true;
+    st.eng.sametimeFlag = true;
   };
-  const runGame = (cmd) => {
+  st.runGame = (cmd) => {
     const { op } = cmd;
     if (Object.prototype.hasOwnProperty.call(ROP6_VM_UNIMPLEMENTED, op)) {
-      refusePark(`opcode:${op}:${ROP6_VM_UNIMPLEMENTED[op]}`, `game op ${op} unimplemented`);
+      st.refusePark(`opcode:${op}:${ROP6_VM_UNIMPLEMENTED[op]}`, `game op ${op} unimplemented`);
       return;
     }
-    if (eng.groupOpen && op !== 104 && op !== 105) addThreadFunc(cmd); // @0x14badc
+    if (st.eng.groupOpen && op !== 104 && op !== 105) st.addThreadFunc(cmd); // @0x14badc
     if (op === 104) {
-      eng.groupOpen = true; // @0x14baec strb 1
+      st.eng.groupOpen = true; // @0x14baec strb 1
     } else if (op === 105) {
-      installWaiter(); // @0x14bb1c-3c (the installer IS op105; walk past it)
-      eng.groupOpen = false; // CloseThread @0x147c84
+      st.installWaiter(); // @0x14bb1c-3c (the installer IS op105; walk past it)
+      st.eng.groupOpen = false; // CloseThread @0x147c84
     }
-    if (isSametimeOp(cmd)) { // @0x14ba6c runs FIRST
-      addSameTimeFunc(cmd);
-      runGameCase(cmd);
+    if (st.isSametimeOp(cmd)) { // @0x14ba6c runs FIRST
+      st.addSameTimeFunc(cmd);
+      st.runGameCase(cmd);
       return;
     }
-    if (isThreadOp(op)) {
-      if (eng.groupOpen) { runGameCase(cmd); return; } // sync inside a group (@0x14bb10)
-      if (eng.threadOps.length >= ROP6_VM_THREAD_CAP) {
-        refusePark('thread-overflow', 'parked-op list full', 'seam');
+    if (st.isThreadOp(op)) {
+      if (st.eng.groupOpen) { st.runGameCase(cmd); return; } // sync inside a group (@0x14bb10)
+      if (st.eng.threadOps.length >= ROP6_VM_THREAD_CAP) {
+        st.refusePark('thread-overflow', 'parked-op list full', 'seam');
         return;
       }
-      eng.threadOps = [op]; // [eng+0x1c]=op @0x14ba8c, count 1 @0x14ba9a
-      runGameCase(cmd); // the case runs BEFORE the waiter installs (@0x14ba9e)
-      installWaiter(); // SetMultiTickCommand @0x14baba
+      st.eng.threadOps = [op]; // [eng+0x1c]=op @0x14ba8c, count 1 @0x14ba9a
+      st.runGameCase(cmd); // the case runs BEFORE the waiter installs (@0x14ba9e)
+      st.installWaiter(); // SetMultiTickCommand @0x14baba
       return;
     }
-    runGameCase(cmd); // sync tail (@0x14bb10 b.w SetThreadFunc)
+    st.runGameCase(cmd); // sync tail (@0x14bb10 b.w SetThreadFunc)
   };
 
   // ---- RunRunning @0x200e89: dispatch loop (vtable+8 reserved / vtable+0x18
   // game; out != 0 -> NextCommand; park = pump != 7 stops; p5 parity shape) ----
-  const runRunning = () => {
+  st.runRunning = () => {
     for (;;) {
-      const cmd = cmdAtCursor();
+      const cmd = st.cmdAtCursor();
       if (!cmd) return;
-      currentCmd = cmd;
-      refusal = null;
-      execHist.set(cmd.op, (execHist.get(cmd.op) ?? 0) + 1);
+      st.currentCmd = cmd;
+      st.refusal = null;
+      st.execHist.set(cmd.op, (st.execHist.get(cmd.op) ?? 0) + 1);
       let out = 1;
       if (cmd.op <= 59) {
-        out = runReserved(cmd);
-        if (refusal) return;
+        out = st.runReserved(cmd);
+        if (st.refusal) return;
         if (out === 0) {
-          if (sc.pump !== 7) return; // @0x200eae
+          if (st.sc.pump !== 7) return; // @0x200eae
           // End/If family repositioned ppCmd; loop re-dispatches @0x200ee8
         } else {
-          nextCommand(); // @0x200ed0
-          if (sc.pump !== 7 || refusal) return;
+          st.nextCommand(); // @0x200ed0
+          if (st.sc.pump !== 7 || st.refusal) return;
         }
       } else {
-        runGame(cmd);
-        if (refusal) return;
-        if (sc.pump !== 7) return; // @0x200eca
-        nextCommand();
-        if (sc.pump !== 7 || refusal) return;
+        st.runGame(cmd);
+        if (st.refusal) return;
+        if (st.sc.pump !== 7) return; // @0x200eca
+        st.nextCommand();
+        if (st.sc.pump !== 7 || st.refusal) return;
       }
-      if (sc.state !== 2) return; // @0x200ee8
+      if (st.sc.state !== 2) return; // @0x200ee8
     }
   };
 
@@ -2933,65 +2994,66 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // cited stage-2 address. SYNC ops emit operands + the callee name: the callee
   // runs HOST state (renderer/scene) this job does not model — the emit carries
   // the resolved operands so the host lane can consume them (P6-J/P6-K).
-  let gameCaseCtx = null;
-  const getGameCaseCtx = () => (gameCaseCtx ??= {
-    ev, defGs, ingame, gsState, eng, delayWaiter, gstate, challengeModel, talent,
-    patchPolicy: sessionPatchPolicy,
-    getBlock: () => sc.block,
-    textAt, emit, armPark, readArg, cmdArgsOut, cmdBytesOut, setDefOffset, soundActionOf,
-    keyTextOf, talentTextOf, refusePark, writeVar, engineExecScript,
-    getClockNowMs: () => clockNowMs,
+  st.gameCaseCtx = null;
+  st.getGameCaseCtx = () => (st.gameCaseCtx ??= {
+    ev: st.ev, defGs: st.defGs, ingame: st.ingame, gsState: st.gsState, eng: st.eng, delayWaiter: st.delayWaiter, gstate: st.gstate, challengeModel: st.challengeModel, talent: st.talent,
+    patchPolicy: st.sessionPatchPolicy,
+    getBlock: () => st.sc.block,
+    textAt: st.textAt, emit: st.emit, armPark: st.armPark, readArg: st.readArg, cmdArgsOut: st.cmdArgsOut, cmdBytesOut: st.cmdBytesOut, setDefOffset: st.setDefOffset, soundActionOf: st.soundActionOf,
+    keyTextOf: st.keyTextOf, talentTextOf: st.talentTextOf, refusePark: st.refusePark, writeVar: st.writeVar, engineExecScript: st.engineExecScript,
+    getClockNowMs: () => st.clockNowMs,
   });
 
-  const runGameCase = (cmd) => {
+  st.runGameCase = (cmd) => {
     const handler = GAME_CASE_HANDLERS[cmd.op];
     if (handler) {
-      handler(getGameCaseCtx(), cmd);
+      handler(st.getGameCaseCtx(), cmd);
       return;
     }
-    runGameCaseQueries(cmd);
+    st.runGameCaseQueries(cmd);
   };
 
   // ---- query ops that WRITE var slots (dest s8@0xa/@0x14/@0x16, bank @5.0;
   // corpus @5 == 0 -> global — full-word stores @0x14a99e) ----
-  const runGameCaseQueries = (cmd) => {
+  // Shared CheckEvent AND-leg: fold the `count` flag halfwords at
+  // `8 + i*2` (i in [first, first+count)), -1 skipped, first 0 breaks.
+  st.runGameQueryAndLeg = (cmd, first, count) => {
+    let r = 1;
+    for (let i = first; i < first + count; i += 1) {
+      const v = s16(cmdU16(cmd, 8 + i * 2));
+      if (v === -1) continue;
+      r = st.gsState.getSwitchEvent(v);
+      if (r === 0) break;
+    }
+    return r;
+  };
+}
+
+function rop6VmBuildGameQueries(st) {
+  st.runGameCaseQueries = (cmd) => {
     const { op } = cmd;
     switch (op) {
       case 203: { // CheckEvent @0x148451 (g2 @0x14b234): AND7 — each -1 skipped
         // (@0x148468 beq), first 0 breaks (@0x148476 cbz), else r0=1; result sxtb.
         // p5's op216 lane renumbered; the @4=128 gate bit is NEVER read (bit 0 only).
-        const vals = [];
-        for (let i = 0; i < 7; i++) vals.push(s16(cmdU16(cmd, 8 + i * 2)));
-        let r = 1;
-        for (const v of vals) {
-          if (v === -1) continue;
-          r = gsState.getSwitchEvent(v);
-          if (r === 0) break;
-        }
+        let r = st.runGameQueryAndLeg(cmd, 0, 7);
         r = s8(r); // @0x148478 sxtb
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x16)), r); // dest @+0x16 (@0x14b246)
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x16)), r); // dest @+0x16 (@0x14b246)
         return;
       }
       case 206: { // CheckCursor @0x1483ed (g2 @0x14a97e): var[s8@0xa] = s8(result)
-        const r = gsState.checkCursor(s16(cmdU16(cmd, 8)));
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), s8(r));
+        const r = st.gsState.checkCursor(s16(cmdU16(cmd, 8)));
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), s8(r));
         return;
       }
       case 207: { // @0x14a948: CheckCursor(first); 0 -> var[s8@0x16] = 0; else
         // @0x14b956: CheckEvent(@sp+0x6a, 6) AND-leg -> 0/1 -> var[s8@0x16]
-        const gate = gsState.checkCursor(s16(cmdU16(cmd, 8)));
+        const cursorGate = st.gsState.checkCursor(s16(cmdU16(cmd, 8)));
         let r = 0;
-        if (gate !== 0) {
-          r = 1;
-          for (let i = 1; i < 7; i++) {
-            const v = s16(cmdU16(cmd, 8 + i * 2));
-            if (v === -1) continue;
-            r = gsState.getSwitchEvent(v);
-            if (r === 0) break;
-          }
-          r = r !== 0 ? 1 : 0; // @0x14b962 ite ne
+        if (cursorGate !== 0) {
+          r = st.runGameQueryAndLeg(cmd, 1, 6) !== 0 ? 1 : 0; // @0x14b962 ite ne
         }
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x16)), s8(r));
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x16)), s8(r));
         return;
       }
       case 208: { // [p6-HT] THEATER re-read (T g2 @0x19b22e, AND leg @0x19bfd4):
@@ -3002,31 +3064,24 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // else CheckEvent(&s16@12, 4) @0x198b14 (`bl @0x19bfea`: AND of the 4
         // flags, -1 skipped, GetSwitchEvent @0x1a179c) -> var = (r != 0)
         // (`ite ne` @0x19bff0-f4). The old model ANDed @10 as a flag.
-        const gate = gsState.checkCursor(s16(cmdU16(cmd, 8)));
+        const cursorGate = st.gsState.checkCursor(s16(cmdU16(cmd, 8)));
         let r = 0;
-        if (gate !== 0 && gsState.checkPassChar(s16(cmdU16(cmd, 10))) !== 0) {
-          r = 1;
-          for (let i = 2; i < 6; i++) {
-            const v = s16(cmdU16(cmd, 8 + i * 2));
-            if (v === -1) continue;
-            r = gsState.getSwitchEvent(v);
-            if (r === 0) break;
-          }
-          r = r !== 0 ? 1 : 0;
+        if (cursorGate !== 0 && st.gsState.checkPassChar(s16(cmdU16(cmd, 10))) !== 0) {
+          r = st.runGameQueryAndLeg(cmd, 2, 4) !== 0 ? 1 : 0;
         }
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x14)), s8(r));
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0x14)), s8(r));
         return;
       }
       case 209: { // IsHaveItemIdx @0x14de70 (g2 @0x14a8d8): var[s8@0xa] = s8(r0&0xff)
         // LOCAL 9-slot Item table (insert @0x14daa0 / remove @0x14daf8, read @0x14de70).
         // The session default answers it (fresh = empty = 0). The refusal below fires
         // ONLY if a host explicitly passes gameState:{isHaveItemIdx:undefined}.
-        if (typeof gsState.isHaveItemIdx !== 'function') {
-          refusePark('query:isHaveItemIdx', 'isHaveItemIdx disabled by the host (no item table supplied)', 'seam');
+        if (typeof st.gsState.isHaveItemIdx !== 'function') {
+          st.refusePark('query:isHaveItemIdx', 'isHaveItemIdx disabled by the host (no item table supplied)', 'seam');
           return;
         }
-        const r = gsState.isHaveItemIdx(s16(cmdU16(cmd, 8)));
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), s8(u32(r) & 0xff));
+        const r = st.gsState.isHaveItemIdx(s16(cmdU16(cmd, 8)));
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), s8(u32(r) & 0xff));
         return;
       }
       case 210: { // [P6-C11] THEATER: level 1 @0x19986e GetScriptValue<short>(cmd, 0) -> strh.w
@@ -3038,8 +3093,8 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // (O: case @0x14a8ac, kind movs @0x14a8bc, bl @0x14a8cc / @0x14b808.) Sole shipped site:
         // 322005 op210(102) -> global[1]; its op10 tests global[1] >= 1 -> the choice (Episode 6
         // = branch 3 / Hidden Ending = branch 6) when held, else op3(322006).
-        const r = gsState.getSwitchExtra(0, s16(cmdU16(cmd, 8)), gsState.extraCounts ?? null);
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), r);
+        const r = st.gsState.getSwitchExtra(0, s16(cmdU16(cmd, 8)), st.gsState.extraCounts ?? null);
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), r);
         return;
       }
       case 212: { // GetChallengeGrade @0x150d3c (g2 @0x14a856)
@@ -3047,16 +3102,16 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // @0x150c88). Session default: -1 out of range, else the fresh 0 (a medal
         // is earned by op199, whose threshold map is the CHALLENGE sheet and is not
         // read here — so no grade is ever invented). Fires ONLY if the host disables it.
-        if (typeof gsState.getChallengeGrade !== 'function') {
-          refusePark('query:getChallengeGrade', 'getChallengeGrade disabled by the host', 'seam');
+        if (typeof st.gsState.getChallengeGrade !== 'function') {
+          st.refusePark('query:getChallengeGrade', 'getChallengeGrade disabled by the host', 'seam');
           return;
         }
-        const r = gsState.getChallengeGrade(s16(cmdU16(cmd, 8)));
-        writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), r);
+        const r = st.gsState.getChallengeGrade(s16(cmdU16(cmd, 8)));
+        st.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), r);
         return;
       }
       default:
-        refusePark(`opcode:${op}:${opName(op)}`, `game op ${op} has no ported case`, 'seam');
+        st.refusePark(`opcode:${op}:${opName(op)}`, `game op ${op} has no ported case`, 'seam');
     }
   };
 
@@ -3069,117 +3124,120 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // true) left defLocked stuck after 2100's op73 even though 2101's op74
   // ran — caught THIS round by the goal-1 probe: every post-episode-0
   // ShowField replayed the stale band instead of arming the new map.
-  const setDefOffset = (v, lock) => {
-    gstate.defOffset = i32(v);
-    gstate.defLocked = !!lock;
+  st.setDefOffset = (v, lock) => {
+    st.gstate.defOffset = i32(v);
+    st.gstate.defLocked = !!lock;
   };
 
   // ---- per-frame pump (cflScript::Run @0x13e4d9 + ScriptEngine::Run @0x142ed9 lane) ----
-  let clockNowMs = 0;
-  const scriptRun = () => {
-    if (sc.state <= 1) return 0x100; // @0x13e4dc-e8
-    if (sc.waiterHead && !sc.execMode) { // @0x13e4ea-f4
-      if (!pollWaiter(clockNowMs)) return 0;
-      sc.waiterHead = null;
+  st.clockNowMs = 0;
+  st.scriptRun = () => {
+    if (st.sc.state <= 1) return 0x100; // @0x13e4dc-e8
+    if (st.sc.waiterHead && !st.sc.execMode) { // @0x13e4ea-f4
+      if (!st.pollWaiter(st.clockNowMs)) return 0;
+      st.sc.waiterHead = null;
     }
-    sc.pump = 7; // @0x13e512-514
-    runRunning();
-    if (!(sc.pump & 1)) { // finished @0x13e534
-      if (sc.block != null && sc.cursor < 0) finishedBlock = sc.block;
-      sc.cursor = -1; // @0x13e54c
-      sc.state = 1; // @0x13e550
+    st.sc.pump = 7; // @0x13e512-514
+    st.runRunning();
+    if (!(st.sc.pump & 1)) { // finished @0x13e534
+      if (st.sc.block != null && st.sc.cursor < 0) st.finishedBlock = st.sc.block;
+      st.sc.cursor = -1; // @0x13e54c
+      st.sc.state = 1; // @0x13e550
       return 0x100;
     }
-    return (sc.pump & 4) ? 0 : 0x1f21; // @0x13e556-62
+    return (st.sc.pump & 4) ? 0 : 0x1f21; // @0x13e556-62
   };
-  const engineRun = () => {
-    if (!(eng.flags & 2)) return 0;
+  st.engineRun = () => {
+    if (!(st.eng.flags & 2)) return 0;
     for (;;) {
-      if (eng.pending !== 0) {
-        const id = eng.pending;
-        eng.pending = 0;
-        engineFireScript(id);
+      if (st.eng.pending !== 0) {
+        const id = st.eng.pending;
+        st.eng.pending = 0;
+        st.engineFireScript(id);
       }
-      eng.flags |= 1;
-      if (scriptRun() === 0) return 0;
-      if (eng.pending !== 0) continue;
-      eng.flags &= ~3;
+      st.eng.flags |= 1;
+      if (st.scriptRun() === 0) return 0;
+      if (st.eng.pending !== 0) continue;
+      st.eng.flags &= ~3;
       return 1;
     }
   };
-  const status = (s) => ({
+  st.status = (s) => ({
     status: s,
-    block: sc.block,
-    waits: waits(),
-    refusal: refusal ? { ...refusal } : null,
+    block: st.sc.block,
+    waits: st.waits(),
+    refusal: st.refusal ? { ...st.refusal } : null,
   });
+}
+
+function rop6VmBuildRunState(st) {
   /**
    * One frame. Returns status 'idle'|'busy'|'yield'|'done'|'refused'|'seam' —
    * NEVER throws. 'refused'/'seam' carry refusal {name, op, caseAddr}.
    */
-  const tick = (nowMs = Date.now()) => {
-    clockNowMs = Math.trunc(Number(nowMs)); // integer ms at the door (p5 round-6 lesson)
-    pollSametime();
-    if (sc.state === 2) { gmFired = true; eng.flags |= 2; }
-    if (!gmFired && eng.pending === 0 && sc.state !== 2) return status('idle');
+  st.tick = (nowMs = Date.now()) => {
+    st.clockNowMs = Math.trunc(Number(nowMs)); // integer ms at the door (p5 round-6 lesson)
+    st.pollSametime();
+    if (st.sc.state === 2) { st.gmFired = true; st.eng.flags |= 2; }
+    if (!st.gmFired && st.eng.pending === 0 && st.sc.state !== 2) return st.status('idle');
     for (;;) {
-      if (engineRun() === 0) return status(refusal && refusal.kind === 'refused' ? 'refused' : refusal ? 'seam' : 'busy');
-      if (engineFireStacked()) return status('yield');
-      if (engineDequeue()) continue;
-      gmFired = false;
-      if (refusal) return status(refusal.kind === 'refused' ? 'refused' : 'seam');
-      return status(sc.state === 2 ? 'yield' : 'done');
+      if (st.engineRun() === 0) return st.status(st.refusal && st.refusal.kind === 'refused' ? 'refused' : st.refusal ? 'seam' : 'busy');
+      if (st.engineFireStacked()) return st.status('yield');
+      if (st.engineDequeue()) continue;
+      st.gmFired = false;
+      if (st.refusal) return st.status(st.refusal.kind === 'refused' ? 'refused' : 'seam');
+      return st.status(st.sc.state === 2 ? 'yield' : 'done');
     }
   };
 
   // ---- host API ----
-  const fireBlock = (id) => { // cflScriptEngine FireScript lane (p5 @0x10c775 shape; p6
+  st.fireBlock = (id) => { // cflScriptEngine FireScript lane (p5 @0x10c775 shape; p6
     // ScriptEngine::FireScript @0x142d01 name-parity — wrapper bytes not re-read)
     // [p6-AS step 6] H-CB2: FireScript always resets the STATIC LogData
     // (ClearLog @0x15d11c via the Reset @0x142d78 — own re-read; the "newest
     // first" quote is BackLogMenu's sort leg, not the store).
-    ev.backlog.length = 0;
-    ev.backlogOpen = false;
-    gmFired = true;
-    engineFireScript(i32(id));
+    st.ev.backlog.length = 0;
+    st.ev.backlogOpen = false;
+    st.gmFired = true;
+    st.engineFireScript(i32(id));
   };
-  const pendingBlock = (id) => {
-    if (eng.flags & 8) {
-      eng.queue.push(i32(id));
+  st.pendingBlock = (id) => {
+    if (st.eng.flags & 8) {
+      st.eng.queue.push(i32(id));
       return;
     }
-    if (!(eng.flags & 4) || !gmFired) {
-      gmFired = true;
-      eng.pending = i32(id);
-      eng.flags |= 2;
+    if (!(st.eng.flags & 4) || !st.gmFired) {
+      st.gmFired = true;
+      st.eng.pending = i32(id);
+      st.eng.flags |= 2;
       return;
     }
-    eng.stacked.push(i32(id));
+    st.eng.stacked.push(i32(id));
   };
-  const enableQueue = () => { eng.flags |= 8; };
-  const takeEvents = () => events.splice(0, events.length);
-  const waits = () => {
-    if (!sc.waiterHead) return [];
+  st.enableQueue = () => { st.eng.flags |= 8; };
+  st.takeEvents = () => st.events.splice(0, st.events.length);
+  st.waits = () => {
+    if (!st.sc.waiterHead) return [];
     const out = [];
-    for (const op of eng.threadOps) {
+    for (const op of st.eng.threadOps) {
       if (op < 0) continue;
-      const k = kindOf(op);
+      const k = st.kindOf(op);
       if (k !== null && !out.includes(k)) out.push(k);
     }
     return out;
   };
-  const state = () => ({
-    block: sc.block, cursor: sc.cursor, state: sc.state, pump: sc.pump,
-    control: sc.control, chunk: sc.chunk, file: sc.file16, tf: (sc.tfWord & 1) !== 0,
-    tfWord: sc.tfWord, sticky: sc.sticky, counter6c: sc.counter6c, counter18: sc.counter18,
-    groupOpen: eng.groupOpen, threadOps: [...eng.threadOps], sametimeOps: [...eng.sametimeOps],
-    sametimeFlag: eng.sametimeFlag, netFlag: eng.netFlag, gmFired, flags: eng.flags,
-    ingame: ingame.arm, // [p6-AJ] the IngameEvent+4 one-shot byte (@0x9537e4+4)
-    pending: eng.pending, queue: [...eng.queue], stacked: [...eng.stacked],
-    waiter: sc.waiterHead !== null, finishedBlock, skip: ev.skip,
-    stackDepth: sc.stack.length,
-    refusal: refusal ? { ...refusal } : null,
-    localsDepth: sc.locals.length,
+  st.state = () => ({
+    block: st.sc.block, cursor: st.sc.cursor, state: st.sc.state, pump: st.sc.pump,
+    control: st.sc.control, chunk: st.sc.chunk, file: st.sc.file16, tf: (st.sc.tfWord & 1) !== 0,
+    tfWord: st.sc.tfWord, sticky: st.sc.sticky, counter6c: st.sc.counter6c, counter18: st.sc.counter18,
+    groupOpen: st.eng.groupOpen, threadOps: [...st.eng.threadOps], sametimeOps: [...st.eng.sametimeOps],
+    sametimeFlag: st.eng.sametimeFlag, netFlag: st.eng.netFlag, gmFired: st.gmFired, flags: st.eng.flags,
+    ingame: st.ingame.arm, // [p6-AJ] the IngameEvent+4 one-shot byte (@0x9537e4+4)
+    pending: st.eng.pending, queue: [...st.eng.queue], stacked: [...st.eng.stacked],
+    waiter: st.sc.waiterHead !== null, finishedBlock: st.finishedBlock, skip: st.ev.skip,
+    stackDepth: st.sc.stack.length,
+    refusal: st.refusal ? { ...st.refusal } : null,
+    localsDepth: st.sc.locals.length,
   });
 
   // ---- wait release verbs (one per ROP6_VM_WAITS kind with a verb). Verbs flip
@@ -3194,48 +3252,48 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // arms behind it (the five talent ops park 'talk' motion).
   // The net-family parks (network/clear/costume) DO have one — resolveNet — because
   // the round-4 gate proved they are not network-bound (see ROP6_VM_SEAM_KINDS). ----
-  const advanceText = () => { ev.print.ack = true; }; // [ev+0xec] lane (PrintTalk proc)
+  st.advanceText = () => { st.ev.print.ack = true; }; // [ev+0xec] lane (PrintTalk proc)
   // [p6-AS step 6] H-CA2: the resume is the close pair the popup lane fired
   // (PopCloseCB @0x15e964 = strb 0,[r0,#6] releases the park; the pair
   // rides the event for QA — confirm = [0x1f1] bool @0x18e7d4, pressed =
   // [0x1f0] s8 @0x18e7e4). Argless = the legacy release (census/loop taps).
-  const resolvePrintPopup = (confirm = null, pressed = null) => {
-    ev.print.popup = false;
-    ev.print.popupText = null;
+  st.resolvePrintPopup = (confirm = null, pressed = null) => {
+    st.ev.print.popup = false;
+    st.ev.print.popupText = null;
     if (confirm !== null || pressed !== null) {
-      emit({ k: 'popup-close', confirm: confirm === true || confirm === 1, pressed: Number.isInteger(pressed) ? pressed : 0 });
+      st.emit({ k: 'popup-close', confirm: confirm === true || confirm === 1, pressed: Number.isInteger(pressed) ? pressed : 0 });
     }
   };
-  const closePopup = () => { releaseKind('itempop'); };
+  st.closePopup = () => { st.releaseKind('itempop'); };
   // ---- [P6-C03] EventSelect's answer lane (THEATER). A row release never fires by itself:
   // ChangeAnsMot's highlight leg stores [+0x31], its confirm leg locks [+0x33] and starts the close
   // motions, and the branch fires only at _sgTalkBack's motion-2 end (TalkBack_SpriteEnd -> SelectAns
   // ([+0x31])). `xref SelectAns` = 3 callers: @0x1b5824 (highlight store), @0x1b5978 (TalkBack fire),
   // @0x1b5ce0 (slot-0 expiry, SelectAns(-1) — no [+0x33] check, so it wins even mid-confirm).
-  const closeSelect = (answer) => { // InitSelect T @0x1b570c (SelectAns tail @0x1b579a)
-    ev.select.open = false; // [+0x30] = 0 @0x1b573e
-    ev.select.highlighted = -1; // [+0x31] = -1 @0x1b5738 ([+0x33] is NOT cleared — only op100 clears it)
-    ev.select.answer = answer;
+  st.closeSelect = (answer) => { // InitSelect T @0x1b570c (SelectAns tail @0x1b579a)
+    st.ev.select.open = false; // [+0x30] = 0 @0x1b573e
+    st.ev.select.highlighted = -1; // [+0x31] = -1 @0x1b5738 ([+0x33] is NOT cleared — only op100 clears it)
+    st.ev.select.answer = answer;
   };
   /** ChangeAnsMot(row, arg) T @0x1b57b0 — a release-inside on _pnlTAns{row} (forwarders @0x1b58c8-0x1b5952).
    *  The touch-type-3 gate (CheckAreaTouchTypeState @0x248cc4, release inside the pressed row) is the
    *  HOST's: call this only for such a release. The [+0x4]==2 gate (@0x1b57be-c4) is not modelled: op103
    *  opens straight into answering (the opening stagger is CHOICE-03, outside P6-C03). */
-  const releaseChoiceRow = (row) => {
-    if (!ev.select.open) return 'choice-not-open';
-    if (ev.select.confirmLocked) return 'choice-confirm-locked'; // ldrb [+0x33]; cbnz -> return @0x1b57b6-bc
-    if (!Number.isInteger(row) || row < 0 || row >= ev.select.answers.length) return `bad-choice:${row}:of${ev.select.answers.length}`;
-    const sel = ev.select.answers[row];
-    if (row !== ev.select.highlighted) { // highlight leg @0x1b57e0-0x1b5838
-      ev.select.highlighted = row; // SelectAns(row) @0x1b5824 -> strb [+0x31] @0x1b579e (no fire)
-      events.push({ op: 103, block: sc.block, at: sc.cursor, k: 'select-highlight', index: row, branch: sel.branch, sfx: ROP6_VM_SELECT_SFX.highlight });
+  st.releaseChoiceRow = (row) => {
+    if (!st.ev.select.open) return 'choice-not-open';
+    if (st.ev.select.confirmLocked) return 'choice-confirm-locked'; // ldrb [+0x33]; cbnz -> return @0x1b57b6-bc
+    if (!Number.isInteger(row) || row < 0 || row >= st.ev.select.answers.length) return `bad-choice:${row}:of${st.ev.select.answers.length}`;
+    const sel = st.ev.select.answers[row];
+    if (row !== st.ev.select.highlighted) { // highlight leg @0x1b57e0-0x1b5838
+      st.ev.select.highlighted = row; // SelectAns(row) @0x1b5824 -> strb [+0x31] @0x1b579e (no fire)
+      st.events.push({ op: 103, block: st.sc.block, at: st.sc.cursor, k: 'select-highlight', index: row, branch: sel.branch, sfx: ROP6_VM_SELECT_SFX.highlight });
       return null;
     }
-    ev.select.confirmLocked = true; // confirm leg: strb 1,[+0x33] @0x1b585c; SetSelectState(3) @0x1b586a; rows ChangeState(2)
-    const stopTimer = ev.select.seconds > 0
-      && applyRoP6Patch(sessionPatchPolicy, 'ROP6-B12', 'vm.choiceConfirmStopTimer', { selectId: ev.select.id, row, seconds: ev.select.seconds });
-    events.push({
-      op: 103, block: sc.block, at: sc.cursor, k: 'select-confirm', index: row, branch: sel.branch, sfx: ROP6_VM_SELECT_SFX.confirm,
+    st.ev.select.confirmLocked = true; // confirm leg: strb 1,[+0x33] @0x1b585c; SetSelectState(3) @0x1b586a; rows ChangeState(2)
+    const stopTimer = st.ev.select.seconds > 0
+      && applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B12', 'vm.choiceConfirmStopTimer', { selectId: st.ev.select.id, row, seconds: st.ev.select.seconds });
+    st.events.push({
+      op: 103, block: st.sc.block, at: st.sc.cursor, k: 'select-confirm', index: row, branch: sel.branch, sfx: ROP6_VM_SELECT_SFX.confirm,
       ...(stopTimer ? { stopTimer: true } : {}),
     });
     return null;
@@ -3243,98 +3301,101 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   /** TalkBack_SpriteEnd T @0x1b5954 (motion 2, `cmp #2` @0x1b595e) -> SelectAns(ldrsb [+0x31]) @0x1b5970-78
    *  -> RunEventScript([+0x24+row*4], 0) @0x1b5790 + InitSelect. Motion 2 only follows SetCloseMot
    *  @0x1b3fa0, reached only from the confirm leg's row motions. */
-  const choiceTalkBackEnd = () => {
-    if (!ev.select.open) return 'choice-not-open'; // InitSelect ran (an expiry won): the late SelectAns(-1) fires [+0x12]=-1 = nothing
-    if (!ev.select.confirmLocked) return 'choice-not-confirmed';
-    const index = ev.select.highlighted;
-    const sel = ev.select.answers[index];
-    if (gsState.setSwitchSelectCur) gsState.setSwitchSelectCur(ev.select.id, index, 1);
-    closeSelect({ index, branch: sel.branch });
-    events.push({ op: 103, block: sc.block, at: sc.cursor, k: 'select-answer', index, branch: sel.branch, text: sel.text });
-    releaseKind('choice');
+  st.choiceTalkBackEnd = () => {
+    if (!st.ev.select.open) return 'choice-not-open'; // InitSelect ran (an expiry won): the late SelectAns(-1) fires [+0x12]=-1 = nothing
+    if (!st.ev.select.confirmLocked) return 'choice-not-confirmed';
+    const index = st.ev.select.highlighted;
+    const sel = st.ev.select.answers[index];
+    if (st.gsState.setSwitchSelectCur) st.gsState.setSwitchSelectCur(st.ev.select.id, index, 1);
+    st.closeSelect({ index, branch: sel.branch });
+    st.events.push({ op: 103, block: st.sc.block, at: st.sc.cursor, k: 'select-answer', index, branch: sel.branch, text: sel.text });
+    st.releaseKind('choice');
     return null;
   };
+}
+
+function rop6VmBuildVerdicts(st) {
   /** DRIVER COMPOSITE (tests, census, regen-reachability, route-verify): the native sequence for one
    *  intended row with the close animation collapsed — highlight leg (unless `index` is already
    *  highlighted, e.g. timed row 0), confirm leg, TalkBack motion-2 end. The PLAYER lane is
    *  releaseChoiceRow + choiceTalkBackEnd (P6-B009); it must not call this. */
-  const answerChoice = (index) => {
-    if (!ev.select.open) return 'choice-not-open';
-    if (!Number.isInteger(index) || index < 0 || index >= ev.select.answers.length) return `bad-choice:${index}:of${ev.select.answers.length}`;
-    if (ev.select.confirmLocked) return 'choice-confirm-locked';
-    if (ev.select.highlighted !== index) { const h = releaseChoiceRow(index); if (h !== null) return h; }
-    const c = releaseChoiceRow(index);
+  st.answerChoice = (index) => {
+    if (!st.ev.select.open) return 'choice-not-open';
+    if (!Number.isInteger(index) || index < 0 || index >= st.ev.select.answers.length) return `bad-choice:${index}:of${st.ev.select.answers.length}`;
+    if (st.ev.select.confirmLocked) return 'choice-confirm-locked';
+    if (st.ev.select.highlighted !== index) { const h = st.releaseChoiceRow(index); if (h !== null) return h; }
+    const c = st.releaseChoiceRow(index);
     if (c !== null) return c;
-    return choiceTalkBackEnd();
+    return st.choiceTalkBackEnd();
   };
-  const timeoutChoice = () => {
-    if (!ev.select.open) return 'choice-not-open';
-    if (ev.select.confirmLocked
-      && applyRoP6Patch(sessionPatchPolicy, 'ROP6-B12', 'vm.timeoutChoiceAfterConfirm', { selectId: ev.select.id, highlighted: ev.select.highlighted })) {
+  st.timeoutChoice = () => {
+    if (!st.ev.select.open) return 'choice-not-open';
+    if (st.ev.select.confirmLocked
+      && applyRoP6Patch(st.sessionPatchPolicy, 'ROP6-B12', 'vm.timeoutChoiceAfterConfirm', { selectId: st.ev.select.id, highlighted: st.ev.select.highlighted })) {
       return 'choice-confirm-locked';
     }
     // DrawTimer slot-0 expiry @0x1b5cd4-e0: SelectAns(-1) -> `r3=(row==-1)` (@0x1b5768-6e) -> the DEFAULT
     // branch ldrsh [+0x12] @0x1b57a4, the same RunEventScript(id,0) lane @0x1b5790, then InitSelect;
     // InitTimer(0) @0x1b5ce8. No [+0x33] check: it also wins during a confirm's close animation.
-    const branch = Number.isInteger(ev.select.defaultBranch) ? ev.select.defaultBranch : -1;
-    closeSelect({ index: -1, branch });
-    events.push({ op: 103, block: sc.block, at: sc.cursor, k: 'select-timeout', index: -1, branch });
-    releaseKind('choice');
+    const branch = Number.isInteger(st.ev.select.defaultBranch) ? st.ev.select.defaultBranch : -1;
+    st.closeSelect({ index: -1, branch });
+    st.events.push({ op: 103, block: st.sc.block, at: st.sc.cursor, k: 'select-timeout', index: -1, branch });
+    st.releaseKind('choice');
     return null;
   };
-  const resolveMono = () => releaseKind('mono');
-  const resolveField = () => { releaseKind('field'); releaseKind('fieldzoom'); releaseKind('flashlightcam'); };
-  const resolveCamera = () => { releaseKind('camera'); releaseKind('camera2'); };
-  const resolveObj = () => releaseKind('obj');
-  const resolveFade = () => { ev.fades = [null, null]; releaseKind('fadestate'); };
-  const fadeLevel = (f) => {
+  st.resolveMono = () => st.releaseKind('mono');
+  st.resolveField = () => { st.releaseKind('field'); st.releaseKind('fieldzoom'); st.releaseKind('flashlightcam'); };
+  st.resolveCamera = () => { st.releaseKind('camera'); st.releaseKind('camera2'); };
+  st.resolveObj = () => st.releaseKind('obj');
+  st.resolveFade = () => { st.ev.fades = [null, null]; st.releaseKind('fadestate'); };
+  st.fadeLevel = (f) => {
     if (!f) return null;
     const limit = Math.max(0, i32(f.args?.[3] ?? 0));
     const covered = limit > 0 ? Math.min(100, Math.trunc((Math.min(f.counter ?? 0, limit) * 100) / limit)) : 100;
     return f.flag === 2 ? covered : 100 - covered; // @0x1607ac ramp model (p5 @0x13ff3e shape)
   };
-  const stepFades = () => {
+  st.stepFades = () => {
     let completed = false;
-    for (let i = 0; i < ev.fades.length; i += 1) {
-      const layer = ev.fades[i];
+    for (let i = 0; i < st.ev.fades.length; i += 1) {
+      const layer = st.ev.fades[i];
       if (!layer) continue;
       layer.counter = (layer.counter ?? 0) + 1;
       if (layer.counter >= Math.max(1, i32(layer.args?.[3] ?? 1))) {
-        ev.fades[i] = null;
+        st.ev.fades[i] = null;
         completed = true;
       }
     }
-    if (completed && !ev.fades[0] && !ev.fades[1]) releaseKind('fadestate');
+    if (completed && !st.ev.fades[0] && !st.ev.fades[1]) st.releaseKind('fadestate');
   };
-  const resolveEffect = () => releaseKind('effect');
-  const resolveCover = () => releaseKind('cover');
-  const resolveEffWait = () => releaseKind('effwait');
-  const resolveStaff = () => releaseKind('staff');
-  const resolveCutIn = () => releaseKind('cutin');
-  const resolveTalk = () => releaseKind('talk');
-  const resolveGoal = () => releaseKind('goal');
-  const resolveFlashLight = () => releaseKind('flashlight');
+  st.resolveEffect = () => st.releaseKind('effect');
+  st.resolveCover = () => st.releaseKind('cover');
+  st.resolveEffWait = () => st.releaseKind('effwait');
+  st.resolveStaff = () => st.releaseKind('staff');
+  st.resolveCutIn = () => st.releaseKind('cutin');
+  st.resolveTalk = () => st.releaseKind('talk');
+  st.resolveGoal = () => st.releaseKind('goal');
+  st.resolveFlashLight = () => st.releaseKind('flashlight');
   // GameScript::EndScript @0x1486bc — the engine's own resume path. It writes
   // strb.w r4(=1),[r0,#0x36d] @0x1486c4 (the net byte) and str.w r4,[r3,#0x1ac]
   // @0x1486ce (the ScriptPlay resume flag the engine reads itself). Reached by
   // IngameMain::NotifyResume via bl @0x17794a and by the NetCB error legs. Setting
   // [eng+0x36d] AND clearing the armed net-family waits releases Save/Run/clear/
   // costume parks — exactly the local release the round-4 gate proved exists.
-  const resolveNet = () => {
-    eng.netFlag = true; // strb.w 1,[r0,#0x36d] @0x1486c4
-    for (const k of ROP6_VM_NET_PARK_KINDS) if (ev.busy[k] > 0) ev.busy[k] = 0;
+  st.resolveNet = () => {
+    st.eng.netFlag = true; // strb.w 1,[r0,#0x36d] @0x1486c4
+    for (const k of ROP6_VM_NET_PARK_KINDS) if (st.ev.busy[k] > 0) st.ev.busy[k] = 0;
   };
-  const setSkip = (v) => { ev.skip = v !== false && v !== 0; };
+  st.setSkip = (v) => { st.ev.skip = v !== false && v !== 0; };
   // [p6-AS step 6] H-CF1b: the talk-cell verbs (loop targets for the router's
   // form-2/7 cells). changeAutoMode ALWAYS toggles (eor @0x15f5a0 — the arg
   // is ignored); openBacklog toggles auto AND opens the backlog UI; the open
   // state lives in backlogOpen (NOT ev.backlog=true — that would clobber the
   // H-CB3 log array). setStaffWord stores the PressStaff speed (fresh bss 0).
-  const changeAutoMode = (v) => { ev.auto = !ev.auto; return ev.auto; };
+  st.changeAutoMode = (_v) => { st.ev.auto = !st.ev.auto; return st.ev.auto; };
   // IngameEvent::StartBacklog @T 0x1b0538: only clears auto when it was ON (never toggles auto ON).
-  const openBacklog = () => { if (ev.auto) ev.auto = false; ev.backlogOpen = true; return true; };
-  const closeBacklog = () => { ev.backlogOpen = false; return true; };
-  const setStaffWord = (v) => { ev.staffWord = v | 0; return ev.staffWord; };
+  st.openBacklog = () => { if (st.ev.auto) st.ev.auto = false; st.ev.backlogOpen = true; return true; };
+  st.closeBacklog = () => { st.ev.backlogOpen = false; return true; };
+  st.setStaffWord = (v) => { st.ev.staffWord = v | 0; return st.ev.staffWord; };
 
   // ---- [p6-AC] the two VERDICT release verbs (R-verdict.md §4 handoff hunk (1)) ----
   // Thin wrappers over releaseKind mirroring resolveNet @0x1486c4, but the PLAYER
@@ -3358,13 +3419,13 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // the fire is recorded BEFORE the kind releases — and the WHOLE kind releases
   // (the singleton is destroyed, `IsActivated @0x1a9b34` goes false for every
   // parked Play_*/Set_TabRushNode, e.g. a tabRush block's op139+5x-op140 group).
-  const verdictRelease = (kind, scp) => {
+  st.verdictRelease = (kind, scp) => {
     if (!Number.isInteger(scp)) return { refusal: `rop6-${kind}-script-not-integer:${String(scp)}` }; // named, parks stay armed
     if (scp + 1 !== 0) { // -1 = run nothing (the @0x1779aa adds/beq sentinel)
-      events.push({ op: -1, block: sc.block, at: sc.cursor, k: 'verdict-fire', kind, id: scp });
+      st.events.push({ op: -1, block: st.sc.block, at: st.sc.cursor, k: 'verdict-fire', kind, id: scp });
     }
-    if (ev.busy[kind] > 0) ev.busy[kind] = 0; // destroy-after-run (release the whole kind)
-    if (refusal && refusal.kind === 'seam' && String(refusal.name).startsWith(`wait:${kind}`)) refusal = null;
+    if (st.ev.busy[kind] > 0) st.ev.busy[kind] = 0; // destroy-after-run (release the whole kind)
+    if (st.refusal && st.refusal.kind === 'seam' && String(st.refusal.name).startsWith(`wait:${kind}`)) st.refusal = null;
     return { fired: scp + 1 === 0 ? null : i32(scp) };
   };
   // MiniGame_QTE::Update @0x1a9b94 on the verdict byte +0xc (`__NoticeResult(i)`
@@ -3373,11 +3434,11 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // spec.lose. The caller (the loop's model) passes the verdict AND the id it
   // selected; a verdict outside {1,2} is NOTHING the engine ever stores, so it
   // refuses by name without releasing.
-  const resolveQte = (verdict, scp) => {
+  st.resolveQte = (verdict, scp) => {
     if (verdict !== ROP6_VM_QTE_WIN && verdict !== ROP6_VM_QTE_LOSE) {
       return { refusal: `rop6-qte-verdict-invalid:${String(verdict)} (+0xc only 1 win / 2 lose — @0x1a9ed8)` };
     }
-    return verdictRelease('qte', scp);
+    return st.verdictRelease('qte', scp);
   };
   // Talent::QuitSelectState @0x15bc9c: reads the answer byte +0x275 (@0x15bca4),
   // resolves GetSelectScpNum(answer) @0x15a5f8 (the op145 triple +0x38/+0x3c/
@@ -3392,7 +3453,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // (QuitSelectState @0x15bcc6 tail — unconditional, even the -1 leg; BB §2).
   // A host-garbage (non-integer) scp refuses with NO state change (named, parks
   // stay armed — the device has no counterpart, so the mirror must not move).
-  const resolveTalent = (scp) => { const r = verdictRelease('talent', scp); if (!r.refusal) { talent.seen = true; talent.shadow = 5; talent.retryHold = false; } return r; };
+  st.resolveTalent = (scp) => { const r = st.verdictRelease('talent', scp); if (!r.refusal) { st.talent.seen = true; st.talent.shadow = 5; st.talent.retryHold = false; } return r; };
   // [p6-AO round 10] the op151 RETRY verb: Talent::QuitGameStart @0x15bc54,
   // the player pressing retry after a talent bad end (bad-end blocks
   // 26357/68357 terminate in op151). Device order: SetState(5,-1) FIRST
@@ -3407,30 +3468,33 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // has no retry press with no form — fail-closed, never an invented fire).
   // -1 (armed-then-fired) still runs SetState(5) and releases, firing
   // nothing — exactly the beq leg. NEVER auto-called (trap #4).
-  const talentRetryHeld = () => talent.retryHold;
-  const talentRetryFire = (scp) => {
-    if (!talent.retryHold) return { refusal: 'rop6-talent-retry-unarmed (QuitGameStart @0x15bc54 runs only behind an armed op151 retry — no hold, no fire, no state change)' };
+  st.talentRetryHeld = () => st.talent.retryHold;
+  st.talentRetryFire = (scp) => {
+    if (!st.talent.retryHold) return { refusal: 'rop6-talent-retry-unarmed (QuitGameStart @0x15bc54 runs only behind an armed op151 retry — no hold, no fire, no state change)' };
     if (!Number.isInteger(scp)) return { refusal: `rop6-talent-script-not-integer:${String(scp)}` };
-    const r = verdictRelease('talent', scp); // the -1-guarded fire (RunEventScript(scp,0) @0x15bc74)
-    talent.seen = true;
-    talent.shadow = 5; // SetState(5,-1) @0x15bc54-5e (order vs the fire is unobservable at the script boundary)
-    talent.retryHold = false;
-    resolveTalk(); // the SetState(5) releases the kind (ProcessStart shadow>4 @0x15a68c)
+    const r = st.verdictRelease('talent', scp); // the -1-guarded fire (RunEventScript(scp,0) @0x15bc74)
+    st.talent.seen = true;
+    st.talent.shadow = 5; // SetState(5,-1) @0x15bc54-5e (order vs the fire is unobservable at the script boundary)
+    st.talent.retryHold = false;
+    st.resolveTalk(); // the SetState(5) releases the kind (ProcessStart shadow>4 @0x15a68c)
     return r;
   };
   // Minigame: the pending slot the game armed (keypad +0x1c0 @0x1a951c/@0x1a956c,
   // roll +0xf4 @0x1a893e, and the four other games' legs — R §3), consumed by the
   // panel OnDraw through the same RunEventScript @0x17799c.
-  const resolveMinigame = (scp) => verdictRelease('minigame', scp);
+  st.resolveMinigame = (scp) => st.verdictRelease('minigame', scp);
   // [p6-CT] the TIMER EXPIRY's force-exit (EventTimer::DrawTimer, THEATER:
   // MiniGame_QTE::IsActivated @0x1b5d76 -> ExitForced @0x1b5dcc = virtual
   // delete + slot 0 @0x1ffd64-@0x1ffd78, NO Update/NoticeResult; a live
   // MiniGame_* -> CloseMiniGame @0x1b5dc6 -> KillForced, e.g. Lockpick
   // @0x1f66e8). The owner is gone and NO verdict script runs: the park
   // releases with nothing fired = verdictRelease(kind, -1). Not a verdict.
-  const forceExitVerdict = (kind) => (kind === 'qte' || kind === 'minigame'
-    ? verdictRelease(kind, -1)
+  st.forceExitVerdict = (kind) => (kind === 'qte' || kind === 'minigame'
+    ? st.verdictRelease(kind, -1)
     : { refusal: `rop6-force-exit-kind:${String(kind)} (only the QTE singleton and the MiniGame_* owners are force-exited @0x1b5dcc/@0x1b5dc6)` });
+}
+
+function rop6VmBuildField(st) {
 
   // ---- [p6-AC] the field lanes (the playthrough's map layer; record fields
   // read from @0x1aca08's own legs THIS round, not inherited) ----
@@ -3470,7 +3534,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   //   Singleton<Event>::_pInstance @0x9538b0 (GOT @0x93d124 — resolved this
   //   round), r1 = r5, r2 = 0 -> RunEventScript(scriptNo, FALSE) -> the band add
   //   @0x177990 -> FireScript @0x13f5b0.
-  const fieldLane = {
+  st.fieldLane = {
     loaded: false,
     fieldNo: null,
     band: null, // record u32@+0x20 (@0x177ad2)
@@ -3485,7 +3549,7 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
    *  @0x176424 and cleared ONLY by RunMapFirstScript @0x177a4e) — so an
    *  already-armed firstScript SURVIVES the record load; pass firstScript
    *  explicitly (null = leave it). */
-  const loadField = ({ fieldNo = null, band = null, objects = [], firstScript = null } = {}) => {
+  st.loadField = ({ fieldNo = null, band = null, objects = [], firstScript = null } = {}) => {
     if (!Number.isInteger(fieldNo) || fieldNo < 0) return { refusal: `rop6-field-load-bad-map:${String(fieldNo)}` };
     if (band !== null && !Number.isInteger(band)) return { refusal: `rop6-field-load-bad-band:${String(band)}` };
     if (!Array.isArray(objects)) return { refusal: 'rop6-field-load-objects-not-array' };
@@ -3493,17 +3557,17 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
       if (!Number.isInteger(o?.uid) || !Number.isInteger(o?.scriptNo)) return { refusal: `rop6-field-load-bad-object:${JSON.stringify(o)}` };
     }
     if (firstScript !== null && !Number.isInteger(firstScript)) return { refusal: `rop6-field-load-bad-first-script:${String(firstScript)}` };
-    fieldLane.loaded = true;
-    ev.backlogOpen = false;
-    fieldLane.fieldNo = fieldNo;
-    fieldLane.band = band;
-    fieldLane.objects = objects.map((o) => ({ uid: o.uid, scriptNo: o.scriptNo }));
-    if (firstScript !== null) fieldLane.firstScript = i32(firstScript);
+    st.fieldLane.loaded = true;
+    st.ev.backlogOpen = false;
+    st.fieldLane.fieldNo = fieldNo;
+    st.fieldLane.band = band;
+    st.fieldLane.objects = objects.map((o) => ({ uid: o.uid, scriptNo: o.scriptNo }));
+    if (firstScript !== null) st.fieldLane.firstScript = i32(firstScript);
     // Map::ShowField @0x177ac4-@0x177adc: the lock byte gates the record arm.
-    if (band !== null && !gstate.defLocked) {
-      setDefOffset(band, false); // bl SetScriptOffset(band, 0) @0x177ad4 (@0x176460/@0x176462)
+    if (band !== null && !st.gstate.defLocked) {
+      st.setDefOffset(band, false); // bl SetScriptOffset(band, 0) @0x177ad4 (@0x176460/@0x176462)
     }
-    emit({ k: 'field-load', fieldNo, band, objects: fieldLane.objects.length, defOffset: gstate.defOffset, locked: gstate.defLocked });
+    st.emit({ k: 'field-load', fieldNo, band, objects: st.fieldLane.objects.length, defOffset: st.gstate.defOffset, locked: st.gstate.defLocked });
     return { loaded: true, fieldNo, band };
   };
   /** [p6-AS step 4] Map::ShowSubField's record arm (@0x1764ae-@0x1764c6 —
@@ -3513,11 +3577,11 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
    *  @0x1764be + the redundant `strb 0` @0x1764c6). The +0x50 fallback
    *  record (@0x1764ec) is unmodelled (the port keeps one band): with no
    *  record loaded this is a named no-op, never a throw. */
-  const armSubfieldBand = () => {
-    if (!fieldLane.loaded || fieldLane.band === null) return { armed: false, reason: 'rop6-subfield-no-record' };
-    if (gstate.defLocked) return { armed: false, reason: 'rop6-subfield-locked' };
-    setDefOffset(fieldLane.band, false);
-    return { armed: true, band: fieldLane.band };
+  st.armSubfieldBand = () => {
+    if (!st.fieldLane.loaded || st.fieldLane.band === null) return { armed: false, reason: 'rop6-subfield-no-record' };
+    if (st.gstate.defLocked) return { armed: false, reason: 'rop6-subfield-locked' };
+    st.setDefOffset(st.fieldLane.band, false);
+    return { armed: true, band: st.fieldLane.band };
   };
   /** RunMapFirstScript @0x177a28 — Map::ShowField's tail (`b.w @0x177ae6`): the
    *  slot -1 leg fires `RunEventScript(0, 0)` @0x177a70-@0x177a74 (`movs r1,#0`)
@@ -3525,28 +3589,28 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
    *  @0x177a42-@0x177a44 = the RAW armed id (the EpiGoal lane @0x176424 — the
    *  port only sees one through loadField({firstScript})). Either way the slot
    *  clears to -1 @0x177a4e. */
-  const mapFirstScript = () => {
-    if (!fieldLane.loaded) return { refusal: 'rop6-map-first-no-field (RunMapFirstScript runs on the shown field — call loadField first)' };
-    const slot = fieldLane.firstScript;
-    fieldLane.firstScript = -1; // @0x177a4e str -1 (the slot ONLY — [p6-AS step 4]: @0x177a28 stores nothing to +4/+8, so defLocked is never cleared here, exactly like the device)
-    const fired = slot + 1 === 0 ? gstate.defOffset : slot; // -1 -> 0+defOffset (@0x177a70); else RAW (flag-1 @0x177a42)
-    emit({ k: 'map-first', fieldNo: fieldLane.fieldNo, slot, fired });
+  st.mapFirstScript = () => {
+    if (!st.fieldLane.loaded) return { refusal: 'rop6-map-first-no-field (RunMapFirstScript runs on the shown field — call loadField first)' };
+    const slot = st.fieldLane.firstScript;
+    st.fieldLane.firstScript = -1; // @0x177a4e str -1 (the slot ONLY — [p6-AS step 4]: @0x177a28 stores nothing to +4/+8, so defLocked is never cleared here, exactly like the device)
+    const fired = slot + 1 === 0 ? st.gstate.defOffset : slot; // -1 -> 0+defOffset (@0x177a70); else RAW (flag-1 @0x177a42)
+    st.emit({ k: 'map-first', fieldNo: st.fieldLane.fieldNo, slot, fired });
     return { fired, via: slot + 1 === 0 ? 'map-first-band' : 'map-first-slot' };
   };
   /** The collision tap — the engine's fire from the object id INWARD (the
    *  screen-tap -> object resolution upstream is the field/screens lane).
    *  objectId = the eventable child's uid (record u16@+0x0e — the key HitTest
    *  @0x1ad6c4-@0x1ad6c6 returns and FindChildObject @0x1ab7b1 indexes by). */
-  const fieldTap = ({ objectId, objects = null } = {}) => {
+  st.fieldTap = ({ objectId, objects = null } = {}) => {
     if (!Number.isInteger(objectId)) return { refusal: `rop6-field-tap-bad-object:${String(objectId)}` };
-    if (!fieldLane.loaded) return { refusal: 'rop6-field-tap-no-field (cSlmObj_Field::__InputProc_Collision runs on the shown field — call loadField first)' };
+    if (!st.fieldLane.loaded) return { refusal: 'rop6-field-tap-no-field (cSlmObj_Field::__InputProc_Collision runs on the shown field — call loadField first)' };
     // [p6-FA] `objects` = the field lane's LIVE eventable list (the loop applies the
     // op122/123/124 runtime state, boot.js liveEventables); absent = the record list.
-    const child = (Array.isArray(objects) ? objects : fieldLane.objects).find((o) => o.uid === objectId);
-    if (!child) return { refusal: `rop6-field-tap-unknown-object:${objectId} (no eventable child with that uid on field ${fieldLane.fieldNo})` };
+    const child = (Array.isArray(objects) ? objects : st.fieldLane.objects).find((o) => o.uid === objectId);
+    if (!child) return { refusal: `rop6-field-tap-unknown-object:${objectId} (no eventable child with that uid on field ${st.fieldLane.fieldNo})` };
     if (child.scriptNo < 0) return { refusal: `rop6-field-tap-no-event:${objectId} (GetScriptNumber < 0 — the engine's cmp #0; blt @0x1aca70-72 fires nothing)` };
-    const fired = i32(child.scriptNo + gstate.defOffset); // RunEventScript(scriptNo, 0) @0x1aca80 -> the band add @0x177990
-    emit({ k: 'field-tap', objectId, scriptNo: child.scriptNo, fired, defOffset: gstate.defOffset });
+    const fired = i32(child.scriptNo + st.gstate.defOffset); // RunEventScript(scriptNo, 0) @0x1aca80 -> the band add @0x177990
+    st.emit({ k: 'field-tap', objectId, scriptNo: child.scriptNo, fired, defOffset: st.gstate.defOffset });
     // scriptId = the id the collision leg hands to RunEventScript (the P6-AD
     // ui contract ROP6_FIELDTAP_CONTRACT; fired = scriptId + band, the id the
     // engine actually executes after the @0x177990 add).
@@ -3560,20 +3624,23 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   /** Proc's consume (@0x1650e4 ldrsb [X,#4] -> tbb -> @0x165102 strb 0):
    *  returns the byte and clears it. 1 = the field re-show / map-first fire;
    *  2/3/4 = exit transitions (no fire); 0 = idle. */
-  const consumeIngameArm = () => { const a = ingame.arm; ingame.arm = 0; return a; };
+  st.consumeIngameArm = () => { const a = st.ingame.arm; st.ingame.arm = 0; return a; };
   /** Map+0x18 armed directly (the @0x176424 `str r3,[r0,#0x18]` leg's value;
    *  -1 = the @0x17643c false leg / Map::Init fresh state @0x17629c). */
-  const armMapFirstScript = (value) => {
+  st.armMapFirstScript = (value) => {
     if (!Number.isInteger(value)) return { refusal: `rop6-map-first-arm-not-integer:${String(value)}` };
-    fieldLane.firstScript = i32(value);
-    emit({ k: 'map-first-arm', slot: fieldLane.firstScript });
-    return { armed: fieldLane.firstScript };
+    st.fieldLane.firstScript = i32(value);
+    st.emit({ k: 'map-first-arm', slot: st.fieldLane.firstScript });
+    return { armed: st.fieldLane.firstScript };
   };
   /** GameSwitch::SetCurEpisodeIdx @0x15079c (`strh r1,[r0,#6]`) — the epi word
    *  SetSwitchClear reads back through the ldrsheq guard @0x1485b4. */
-  const setCurEpisodeIdx = (id) => ({ epiNum: defGs.setCurEpisodeIdx(id) });
+  st.setCurEpisodeIdx = (id) => ({ epiNum: st.defGs.setCurEpisodeIdx(id) });
   /** GameSwitch::GetEpiState @0x152c88 — read-only publish for host screens. */
-  const getEpiState = (id) => defGs.getEpiState(id);
+  st.getEpiState = (id) => st.defGs.getEpiState(id);
+}
+
+function rop6VmBuildMenuItems(st) {
 
   // ---- [p6-AO] THE IN-GAME MENU (IngameGame) — close-mode byte +0x114 ------
   // Re-read THIS round from THIS build. `IngameGame::SetIngameCloseMot(char)
@@ -3600,21 +3667,21 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // Mode 1 fires it (menu button's close path: _sgMenuBut motion-2 end ->
   // CheckCloseMot(1) @0x15e8ce-d0 -> IngameClose @0x15e180-8e), skipping on
   // -1 at the adds/beq @0x1779aa-@0x1779ac.
-  const menu = { mot: -1 }; // [IngameGame+0x114]; the port's closed sentinel is the ONLY value SetIngameCloseMot accepts (@0x15e510); OnConstruct @0x15e3e8 re-stores the build argument per form rebuild — the port's rebuild moment is startBlock (below) and the close itself (single-threaded scene).
-  const openIngameMenu = (mot) => { // SetIngameCloseMot @0x15e504
+  st.menu = { mot: -1 }; // [IngameGame+0x114]; the port's closed sentinel is the ONLY value SetIngameCloseMot accepts (@0x15e510); OnConstruct @0x15e3e8 re-stores the build argument per form rebuild — the port's rebuild moment is startBlock (below) and the close itself (single-threaded scene).
+  st.openIngameMenu = (mot) => { // SetIngameCloseMot @0x15e504
     if (!Number.isInteger(mot) || mot < -0x80 || mot > 0x7f) return { refusal: `rop6-menu-mot-invalid:${String(mot)} (char lane @0x15e52a strb)` };
-    if (menu.mot !== -1) return { armed: false, mot: menu.mot, why: `rop6-menu-already-open:${menu.mot} (adds #1/beq gate @0x15e510-@0x15e516 — the engine NO-OPS)` };
-    menu.mot = mot;
-    emit({ k: 'menu-open', mot });
+    if (st.menu.mot !== -1) return { armed: false, mot: st.menu.mot, why: `rop6-menu-already-open:${st.menu.mot} (adds #1/beq gate @0x15e510-@0x15e516 — the engine NO-OPS)` };
+    st.menu.mot = mot;
+    st.emit({ k: 'menu-open', mot });
     return { armed: true, mot };
   };
   /** IngameGame::IngameClose @0x15e13c — the dispatch above. Never throws; an
    *  unknown mode takes the @0x15e156 default leg. `fired` = the raw script
    *  number BEFORE the band add (RunEventScript flag 0 adds [Event+4] at
    *  @0x177990 — the LOOP chases it exactly like a verdict-fire). */
-  const closeIngameMenu = () => {
-    const mot = menu.mot;
-    menu.mot = -1; // the port's form-rebuild analogue (OnConstruct @0x15e3e8)
+  st.closeIngameMenu = () => {
+    const mot = st.menu.mot;
+    st.menu.mot = -1; // the port's form-rebuild analogue (OnConstruct @0x15e3e8)
     switch (mot) {
       case -1:
         // Never armed: the engine COULD only reach IngameClose through
@@ -3627,30 +3694,30 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // The byte leg would be the @0x15e156 DEFAULT (sxtb -1 matches no case
         // -> SetIngameState(4)); the port's scene has no menu surface to
         // close, so the dispatch is reported, nothing fires. Never throws.
-        emit({ k: 'menu-close', mode: -1, via: 'default leg @0x15e156 — port scene had no menu armed; nothing fires' });
+        st.emit({ k: 'menu-close', mode: -1, via: 'default leg @0x15e156 — port scene had no menu armed; nothing fires' });
         return { mode: -1, fired: null, state: null };
       case 0:
-        emit({ k: 'menu-close', mode: 0, via: 'SetIngameState(2) @0x15e168' });
+        st.emit({ k: 'menu-close', mode: 0, via: 'SetIngameState(2) @0x15e168' });
         return { mode: 0, fired: null, state: 2 };
       case 1: {
         // [p6-AO round 10] [Event+0x10] = op127's word (fresh -1 @0x17700a):
         // RunEventScript(id,0) @0x15e180-8e, skipping on -1 @0x1779aa — the
         // mode-2 mirror (rop6-hud-back-singleton CLOSED).
-        const id = ev.stores.obj10 ?? -1;
+        const id = st.ev.stores.obj10 ?? -1;
         if (id + 1 === 0) {
-          emit({ k: 'menu-close', mode: 1, via: 'RunEventScript(-1) skip @0x1779aa', fired: null });
+          st.emit({ k: 'menu-close', mode: 1, via: 'RunEventScript(-1) skip @0x1779aa', fired: null });
           return { mode: 1, fired: null, state: null };
         }
-        emit({ k: 'menu-fire', mode: 1, id });
+        st.emit({ k: 'menu-fire', mode: 1, id });
         return { mode: 1, fired: id, state: null };
       }
       case 2: {
-        const id = defGs.headSeq | 0; // [GS+0x330] @0x15e1a0 (op196's field; T: +0x334 @0x19b5c4)
+        const id = st.defGs.headSeq | 0; // [GS+0x330] @0x15e1a0 (op196's field; T: +0x334 @0x19b5c4)
         if (id + 1 === 0) { // fresh -1 (InitSaveDGameData @0x15356a) -> skip
-          emit({ k: 'menu-close', mode: 2, via: 'RunEventScript(-1) skip @0x1779aa', fired: null });
+          st.emit({ k: 'menu-close', mode: 2, via: 'RunEventScript(-1) skip @0x1779aa', fired: null });
           return { mode: 2, fired: null, state: null };
         }
-        emit({ k: 'menu-fire', mode: 2, id });
+        st.emit({ k: 'menu-fire', mode: 2, id });
         return { mode: 2, fired: id, state: null };
       }
       case 3:
@@ -3658,10 +3725,10 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
         // (raw when [Event+0xa] set @0x177978-@0x17797a, +band @0x177990).
         // The port's scene has no separate saved-script triple — a menu opened
         // and closed mid-block RESUMES the same running block in place. No fire.
-        emit({ k: 'menu-close', mode: 3, via: 'RunSavedScriptNum @0x177964 — port scene resumes in place' });
+        st.emit({ k: 'menu-close', mode: 3, via: 'RunSavedScriptNum @0x177964 — port scene resumes in place' });
         return { mode: 3, fired: null, state: null };
       default:
-        emit({ k: 'menu-close', mode: mot, via: 'SetIngameState(4) @0x15e15a' });
+        st.emit({ k: 'menu-close', mode: mot, via: 'SetIngameState(4) @0x15e15a' });
         return { mode: mot, fired: null, state: 4 };
     }
   };
@@ -3672,18 +3739,18 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // named refusal, never a throw). Returns { rc, row, mergeScript } with the
   // device's rc domain (-1 unmergeable/no-recipe, 0 result-less/empty-slot,
   // else the insert count); the [0x4b4] mirror (lastMerge) carries the script.
-  const mergeItems = (a, b) => {
-    const T = gsState.mergeTables ?? null;
+  st.mergeItems = (a, b) => {
+    const T = st.gsState.mergeTables ?? null;
     const noTables = { rc: -1, row: -1, mergeScript: -1, refused: 'rop6-merge-no-tables (SET_11/SET_12 ride the boot mergeTables seam — a synthetic session has no recipes)' };
     if (!T || !T.s11 || !T.s12 || !Number.isInteger(T.s11.count) || !Number.isInteger(T.s12.count)
       || !Number.isInteger(T.s11.stride) || !Number.isInteger(T.s12.stride)) return noTables;
-    const slotItem = (s) => (Number.isInteger(s) && s >= 0 && s < itemSlots.length ? itemSlots[s] : -1);
+    const slotItem = (s) => (Number.isInteger(s) && s >= 0 && s < st.itemSlots.length ? st.itemSlots[s] : -1);
     const ia = slotItem(a);
     const ib = slotItem(b);
     // The empty-slot 0-exits (`beq.w @0x14db3e/@0x14db4c -> @0x14dc82`): NO
     // consume, NO SetItemMergeSwitch, NO [0x4b4] write — the stale mirror
     // survives (unreachable via the guarded UI; modelled exactly anyway).
-    if (ia === -1 || ib === -1) return { rc: 0, row: -1, mergeScript: lastMerge.script };
+    if (ia === -1 || ib === -1) return { rc: 0, row: -1, mergeScript: st.lastMerge.script };
     // The (lo,hi) sort (@0x14db56-7c normalizes BOTH the slot pair into
     // (r5,r6) and the item pair into (r7,r8) — re-traced this round).
     const lo = Math.min(a, b);
@@ -3718,23 +3785,23 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // SetItemMergeSwitch(row,1) @0x151320 (@0x14dc06) + its tails (the
     // AddSendDataForServer(kind 6) queue-only marker + AddChallengeCnt(19,1)
     // @0x151194 — both run ONLY when the write landed).
-    const sw = defGs.setItemMergeSwitch(row, 1);
+    const sw = st.defGs.setItemMergeSwitch(row, 1);
     if (sw.written) {
-      challengeModel.addChallengeCnt(19, 1);
-      emit({ k: 'merge-server-post', row, kind: 6 });
+      st.challengeModel.addChallengeCnt(19, 1);
+      st.emit({ k: 'merge-server-post', row, kind: 6 });
     }
     // Consume hi-then-lo (RemoveSlotIdx @0x14d978 @0x14dc1a-24 with r1=r6
     // then r1=r5; the [slot+6] record-byte clear @0x14dc0c-16 has no port
     // carrier — slots carry ids only).
-    itemModel.removeSlotIdx(hi);
-    itemModel.removeSlotIdx(lo);
+    st.itemModel.removeSlotIdx(hi);
+    st.itemModel.removeSlotIdx(lo);
     // Results: InsertItem per non--1 + the UNCONDITIONAL count++ (@0x14dc62-66
     // backs the increment past the bl — the device counts even a full-slot
     // no-write @0x14dabc, and so does the port).
     let rc = 0;
     for (const res of results) {
       if (res === -1) continue;
-      itemModel.insertItem(res);
+      st.itemModel.insertItem(res);
       rc += 1;
     }
     // Merge-pop record + [0x4b4] (AddItemMergePopIdx @0x158c20 @0x14dc70 +
@@ -3742,12 +3809,15 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // the port mirrors the script). The SetState(4) ItemPop show (@0x14dc8c-90)
     // is the UI's (the device calls it even with a NULL form — the port
     // never crashes there; the host shows the popup from the rc>0 leg).
-    lastMerge.script = script;
-    lastMerge.row = row;
-    lastMerge.rc = rc;
-    emit({ k: 'merge', row, rc, script });
+    st.lastMerge.script = script;
+    st.lastMerge.row = row;
+    st.lastMerge.rc = rc;
+    st.emit({ k: 'merge', row, rc, script });
     return { rc, row, mergeScript: script };
   };
+}
+
+function rop6VmBuildInventory(st) {
   // [p6-AS step 7] H-CH2: InvenGame::SetState(7) use/pass fire legs — the
   // @0x1596ca-ea guard ([0x477]!=-1 @0x1596ca-d2 AND slot content!=-1
   // @0x1596d4-de) gates the arm ([0x29]=1 @0x1596e2, [0x2a]=slot @0x1596ea);
@@ -3756,8 +3826,8 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // (Guard-fail fires NOTHING here: the device's fallthrough depends on the
   // SetState-entry r2, which is unmapped — `rop6-inven-entry-r2`. The UI's
   // filled-slot gate makes the leg unreachable anyway.)
-  const invenFire = (kind, slot, script, charSlot) => {
-    if (!Number.isInteger(slot) || slot < 0 || slot >= 9 || slot >= itemSlots.length) {
+  st.invenFire = (kind, slot, script, charSlot) => {
+    if (!Number.isInteger(slot) || slot < 0 || slot >= 9 || slot >= st.itemSlots.length) {
       return { armed: false, fired: null, note: 'rop6-inven-slot-unfilled (@0x1596ca-ea guard — no arm, no fire)' };
     }
     // [p6-AO round 10 step b] CH handoff: the OnAction-side [Item+0x28]
@@ -3768,21 +3838,21 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // @0x159844; N = the pass slot 0/1 riding the intent; c>1 or a
     // missing char -> -1 = 0xff, exactly the @0x1509a8 function).
     if (kind === 'pass') {
-      const ci = defGs.getPassCharIndex(charSlot);
-      itemCursor.a28 = ci < 0 ? 0xff : ci & 0xff;
+      const ci = st.defGs.getPassCharIndex(charSlot);
+      st.itemCursor.a28 = ci < 0 ? 0xff : ci & 0xff;
     } else {
-      itemCursor.a28 = 0xff;
+      st.itemCursor.a28 = 0xff;
     }
-    itemCursor.useFlag = 1;
-    itemCursor.armedSlot = slot;
-    emit({ k: 'inven-arm', kind, slot, item: itemSlots[slot] });
+    st.itemCursor.useFlag = 1;
+    st.itemCursor.armedSlot = slot;
+    st.emit({ k: 'inven-arm', kind, slot, item: st.itemSlots[slot] });
     if (!Number.isInteger(script) || script === -1) return { armed: true, slot, fired: null };
-    const fired = i32(script + gstate.defOffset);
-    emit({ k: 'inven-fire', kind, slot, script, fired });
+    const fired = i32(script + st.gstate.defOffset);
+    st.emit({ k: 'inven-fire', kind, slot, script, fired });
     return { armed: true, slot, fired };
   };
-  const invenUse = (slot, script) => invenFire('use', slot, script); // u32 SET_11[slot]+8 (@0x1596be)
-  const invenPass = (slot, script, charSlot) => invenFire('pass', slot, script, charSlot); // u32 SET_11[slot]+0xc (@0x15973c)
+  st.invenUse = (slot, script) => st.invenFire('use', slot, script); // u32 SET_11[slot]+8 (@0x1596be)
+  st.invenPass = (slot, script, charSlot) => st.invenFire('pass', slot, script, charSlot); // u32 SET_11[slot]+0xc (@0x15973c)
   // [p6-AS step 7] H-CH2: InvenGame::AddItem(from,to) @0x1599ee — the inven
   // merge with the caller-side rc dispatch. Guards (got = GetItemGotCnt
   // @0x14de54 @0x1599ea): from/to -1 -> fail+popup (a DELIBERATE safe
@@ -3803,24 +3873,24 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // — the retired `inven-merge-fire-caller`; the port's leg is
   // invenMergePopClose). (The SetState(2) refresh @0x159a8e-92 after rc>0 is
   // the UI module's sequencing, not the loop's.)
-  const invenMerge = (from, to) => {
-    const got = itemModel.itemGotCount();
+  st.invenMerge = (from, to) => {
+    const got = st.itemModel.itemGotCount();
     if (from === -1 || to === -1) {
-      emit({ k: 'merge-popup', row: ROP6_MERGE_FAIL_ROW, via: 'explicit--1 (hunk deviation)' });
+      st.emit({ k: 'merge-popup', row: ROP6_MERGE_FAIL_ROW, via: 'explicit--1 (hunk deviation)' });
       return { rc: -1, row: -1, popup: { row: ROP6_MERGE_FAIL_ROW, short: 0, bool: 1 }, fired: null };
     }
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || !(from < got && to < got) || from === to) {
       return { rc: null, silent: true }; // the @0x159a66 exits (guard-fail + from==to)
     }
-    const m = mergeItems(from, to);
+    const m = st.mergeItems(from, to);
     if (m.rc === -1) {
-      emit({ k: 'merge-popup', row: ROP6_MERGE_FAIL_ROW, via: 'merge-rc--1 @0x159a20-24' });
+      st.emit({ k: 'merge-popup', row: ROP6_MERGE_FAIL_ROW, via: 'merge-rc--1 @0x159a20-24' });
       return { rc: -1, row: -1, popup: { row: ROP6_MERGE_FAIL_ROW, short: 0, bool: 1 }, fired: null, refused: m.refused ?? null };
     }
     if (m.rc === 0) {
       if (m.mergeScript === -1) return { rc: 0, fired: null };
-      const fired = i32(m.mergeScript + gstate.defOffset);
-      emit({ k: 'inven-fire', kind: 'merge', from, to, script: m.mergeScript, fired });
+      const fired = i32(m.mergeScript + st.gstate.defOffset);
+      st.emit({ k: 'inven-fire', kind: 'merge', from, to, script: m.mergeScript, fired });
       return { rc: 0, row: m.row, fired };
     }
     return { rc: m.rc, row: m.row, popup: { itempop: true }, mergeScript: m.mergeScript, fired: null };
@@ -3829,11 +3899,11 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // [0x4b4] merge script (@0x159426-36: +1==0 skips @0x15942a-2c, else
   // RunEventScript @0x17799c with r2=0). STICKY like the device (a second
   // SetState(5) re-fires until the next merge overwrites [0x4b4]).
-  const invenMergePopClose = () => {
-    const s = lastMerge.script;
+  st.invenMergePopClose = () => {
+    const s = st.lastMerge.script;
     if (s === -1) return { fired: null };
-    const fired = i32(s + gstate.defOffset);
-    emit({ k: 'inven-fire', kind: 'merge-pop', script: s, fired });
+    const fired = i32(s + st.gstate.defOffset);
+    st.emit({ k: 'inven-fire', kind: 'merge-pop', script: s, fired });
     return { fired, script: s };
   };
   // [p6-AS step 7] H-CH2: GoGame -> SetState(7) [0x476]==0 leg —
@@ -3841,28 +3911,107 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
   // @0x159404-18 — AV52 D3) + SetIngameState(0) (T bl @0x1aa27c).
   // (The state-0 MakeIngameForm scene leg is the host's — the loop has no
   // IngameMain machine; the app treats the close as overlay dismissal.)
-  const invenClose = () => {
-    itemCursor.useFlag = 0;
-    itemCursor.armedSlot = 0xff;
-    emit({ k: 'inven-close' });
+  st.invenClose = () => {
+    st.itemCursor.useFlag = 0;
+    st.itemCursor.armedSlot = 0xff;
+    st.emit({ k: 'inven-close' });
     return { closed: true };
   };
+}
+
+function rop6VmAssembleTail(st, api) {
+Object.assign(api, {
+    // [p6-AS step 7] H-CH1: the HUD toggle verb on the session surface (the
+    // hunk calls session.setItemUseFlag; the seam copy stays for op parity).
+    setItemUseFlag: (button) => st.itemModel.setItemUseFlag(button),
+    // [p6-AS step 7] H-CG1: the state-6 cursor leg on the session surface.
+    initItemCursor: () => st.itemModel.initItemCursor(),
+    // [p6-AS step 7] H-CH3: the Item singleton's native-public methods on
+    // the session surface (thin delegates — the UI/host paths call these:
+    // gotCnt @0x1599ea, slot lookups; insert/remove stay script-only so
+    // tests seed slots through REAL op108/109 blocks, never synthetically).
+    useSpecificItem: (idx) => st.itemModel.useSpecificItem(idx),
+    slotIdxByItemIdx: (idx) => st.itemModel.slotIdxByItemIdx(idx),
+    itemGotCount: () => st.itemModel.itemGotCount(),
+    removeSlotIdx: (slot) => st.itemModel.removeSlotIdx(slot),
+    fieldState: () => ({
+      loaded: st.fieldLane.loaded, fieldNo: st.fieldLane.fieldNo, band: st.fieldLane.band,
+      firstScript: st.fieldLane.firstScript, objects: st.fieldLane.objects.map((o) => ({ ...o })),
+    }),
+    // published state (the scene/UI seam — additive-only changes, record in I-vm.md)
+    vmPrintState: () => Object.freeze({
+      nameId: st.ev.print.nameId, text: st.ev.print.text, voice: st.ev.print.voice,
+      typing: st.ev.print.typing, align: st.ev.print.align, inputMode: st.ev.print.inputMode,
+      autoTimer: st.ev.print.autoTimer, popupText: st.ev.print.popup ? st.ev.print.popupText : null,
+      backlog: st.ev.backlog.map((e) => Object.freeze({ ...e })),
+      // [p6-AS step 6] H-CF1b: the talk-UI mode bits (additive-only).
+      skip: st.ev.skip, auto: st.ev.auto, backlogOpen: st.ev.backlogOpen,
+    }),
+    vmChoiceState: () => Object.freeze({
+      id: st.ev.select.id, open: st.ev.select.open, start: st.ev.select.start, defaultBranch: st.ev.select.defaultBranch,
+      // [P6-C03] the EventSelect bytes the host mounts / hit-tests / paints by (additive-only):
+      // [+0xc] form flag, [+0xd] rows, [+0x14] seconds, [+0x31] highlighted row, [+0x33] confirm lock.
+      formFlag: st.ev.select.formFlag, rowCount: st.ev.select.rowCount, seconds: st.ev.select.seconds,
+      highlighted: st.ev.select.highlighted, confirmLocked: st.ev.select.confirmLocked, isFirstAnsSel: rop6IsFirstAnsSel(st.ev.select),
+      question: st.ev.select.question,
+      answers: st.ev.select.answers.map((a, idx) => Object.freeze({ ...a, selectedBefore: st.gsState.getSwitchSelectBef?.(st.ev.select.id, idx) === 1 })),
+      answer: st.ev.select.answer ? Object.freeze({ ...st.ev.select.answer }) : null,
+    }),
+    getSwitchSelectBef: (id, row = null) => (st.gsState.getSwitchSelectBef?.(id, row) ?? -1),
+    getSwitchSelectCur: (id, row = null) => (st.gsState.getSwitchSelectCur?.(id, row) ?? -1),
+    isFirstAnsSel: () => rop6IsFirstAnsSel(st.ev.select),
+    vmFadeState: () => Object.freeze({
+      layer0: st.ev.fades[0] ? Object.freeze({ active: true, flag: st.ev.fades[0].flag, level: st.fadeLevel(st.ev.fades[0]), args: [...st.ev.fades[0].args] }) : null,
+      layer1: st.ev.fades[1] ? Object.freeze({ active: true, flag: st.ev.fades[1].flag, level: st.fadeLevel(st.ev.fades[1]), args: [...st.ev.fades[1].args] }) : null,
+    }),
+    defOffsetState: () => ({ ...st.gstate }),
+    loadDefOffset: (offset, locked) => {
+      if (!Number.isInteger(offset) || typeof locked !== 'boolean') return 'def lane wants {offset:i32, locked:bool}';
+      st.gstate.defOffset = i32(offset);
+      st.gstate.defLocked = locked;
+      return null;
+    },
+    readVar: (bank, idx) => st.readVar(bank === 'local' ? 1 : 0, idx),
+    writeVar: (bank, idx, v) => st.writeVar(bank === 'local' ? 1 : 0, idx, v),
+    // [p6-SF2] the script bank save/load pair (cflScript::SaveScpVariable
+    // @0x18ec85 / LoadScpVariable @0x18ec4d: 32 x i32 @ [this+0x108]).
+    // scriptVarsSave returns a COPY (Int32Array(32)) — the device writes
+    // all 32 words on every D save, zeros included. scriptVarsLoad
+    // restores verbatim (i32-normalized, the writeVar rule); null resets
+    // to the fresh all-zero bank; anything else refuses BY NAME with no
+    // state change.
+    scriptVarsSave: () => Int32Array.from(st.sc.global),
+    scriptVarsLoad: (bank) => {
+      st.ev.backlogOpen = false;
+      if (bank === null || bank === undefined) { st.sc.global.fill(0); return { loaded: true, fresh: true }; }
+      if (!(bank instanceof Int32Array) || bank.length !== ROP6_VM_GLOBAL_SLOTS) return { refusal: `rop6-vars-corrupt:${bank instanceof Int32Array ? bank.length : typeof bank} (LoadScpVariable @0x18ec4d reads 32 x i32 — no state change)` };
+      for (let i = 0; i < ROP6_VM_GLOBAL_SLOTS; i += 1) st.sc.global[i] = i32(bank[i]);
+      return { loaded: true, slots: ROP6_VM_GLOBAL_SLOTS };
+    },
+    executed: () => new Map(st.execHist), // op -> dispatch count
+    executedBlocks: () => [...st.execBlocks], // [p6-AO round 10] H-AT2: oldest-first executed block ids (ring cap 64)
+    gameSwitch: st.defGs,
+    gameState: st.gsState,
+});
+}
+
+function rop6VmAssembleHead(st) {
 
   return {
-    tick,
-    fireBlock,
-    pendingBlock,
-    enableQueue,
-    takeEvents,
-    waits,
-    state,
+    tick: st.tick,
+    fireBlock: st.fireBlock,
+    pendingBlock: st.pendingBlock,
+    enableQueue: st.enableQueue,
+    takeEvents: st.takeEvents,
+    waits: st.waits,
+    state: st.state,
     // release verbs (ROP6_VM_WAITS table maps kinds -> these names)
-    advanceText, resolvePrintPopup, closePopup, answerChoice, timeoutChoice, releaseChoiceRow, choiceTalkBackEnd,
-    resolveMono, resolveField, resolveCamera, resolveObj, resolveFade, stepFades,
-    resolveEffect, resolveCover, resolveEffWait, resolveStaff, resolveCutIn,
-    resolveTalk, resolveGoal, resolveFlashLight, resolveNet, setSkip,
+    advanceText: st.advanceText, clearIdlePrint: () => clearRop6IdlePrint(st.ev, st.waits(), st.emit), resolvePrintPopup: st.resolvePrintPopup, closePopup: st.closePopup, answerChoice: st.answerChoice, timeoutChoice: st.timeoutChoice, releaseChoiceRow: st.releaseChoiceRow, choiceTalkBackEnd: st.choiceTalkBackEnd,
+    resolveMono: st.resolveMono, resolveField: st.resolveField, resolveCamera: st.resolveCamera, resolveObj: st.resolveObj, resolveFade: st.resolveFade, stepFades: st.stepFades,
+    resolveEffect: st.resolveEffect, resolveCover: st.resolveCover, resolveEffWait: st.resolveEffWait, resolveStaff: st.resolveStaff, resolveCutIn: st.resolveCutIn,
+    resolveTalk: st.resolveTalk, resolveGoal: st.resolveGoal, resolveFlashLight: st.resolveFlashLight, resolveNet: st.resolveNet, setSkip: st.setSkip,
     // [p6-AS step 6] H-CF1b: the talk-cell verbs the router calls (play.*).
-    changeAutoMode, openBacklog, closeBacklog, setStaffWord,
+    changeAutoMode: st.changeAutoMode, openBacklog: st.openBacklog, closeBacklog: st.closeBacklog, setStaffWord: st.setStaffWord,
     // [p6-AC] player-lane verdict releases (ROP6_VM_VERDICT_RELEASES; the census
     // never wires them — see the ROP6_VM_WAITS null-tripwire comment), the
     // [p6-AS step 5] H-BB3 modeless talent fire verb (resolveTalent: QuitSelectState
@@ -3870,47 +4019,47 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // field lanes (loadField = Map::ShowField's record arm @0x177ac4-@0x177ad4,
     // mapFirstScript = RunMapFirstScript @0x177a28, fieldTap = the collision
     // fire @0x1aca80 from the object id inward).
-    resolveQte, resolveTalent, resolveMinigame,
-    forceExitVerdict, // [p6-CT] the timer expiry's ExitForced/KillForced (release, no fire)
-    talentRetryFire, talentRetryHeld, // [p6-AO round 10] the op151 retry verb (QuitGameStart @0x15bc54) + its hold read
-    loadField, mapFirstScript, fieldTap, armSubfieldBand,
+    resolveQte: st.resolveQte, resolveTalent: st.resolveTalent, resolveMinigame: st.resolveMinigame,
+    forceExitVerdict: st.forceExitVerdict, // [p6-CT] the timer expiry's ExitForced/KillForced (release, no fire)
+    talentRetryFire: st.talentRetryFire, talentRetryHeld: st.talentRetryHeld, // [p6-AO round 10] the op151 retry verb (QuitGameStart @0x15bc54) + its hold read
+    loadField: st.loadField, mapFirstScript: st.mapFirstScript, fieldTap: st.fieldTap, armSubfieldBand: st.armSubfieldBand,
     // [p6-AJ] the IngameEvent+4 one-shot byte (arm @0x15f30c/@0x15f324, consume
     // Proc @0x1650e4-@0x165102) + the EpiGoal arm + the epi lane publishes.
-    consumeIngameArm, ingameArm: () => ingame.arm,
-    armMapFirstScript, setCurEpisodeIdx, getEpiState,
+    consumeIngameArm: st.consumeIngameArm, ingameArm: () => st.ingame.arm,
+    armMapFirstScript: st.armMapFirstScript, setCurEpisodeIdx: st.setCurEpisodeIdx, getEpiState: st.getEpiState,
     // [p6-AO] the GameSwitch big-goal pointer (GetBigGoalIdxByEpiNum @0x1507d8).
-    getBigGoalIdxByEpiNum: (epi) => defGs.getBigGoalIdxByEpiNum(epi),
+    getBigGoalIdxByEpiNum: (epi) => st.defGs.getBigGoalIdxByEpiNum(epi),
     // [p6-AS] H-AX1: the GameSwitch clear-pool read (GetClearGoalState
     // @0x152458 — guards -> -1, read-only, no auto-win).
-    getClearGoalState: (idx) => defGs.getClearGoalState(idx),
+    getClearGoalState: (idx) => st.defGs.getClearGoalState(idx),
     // [p6-AS step 6] H-CD2: the mission-lane reads, rounded from the REAL
     // save (defGs — never the op args). setHintReadByGetIdx clears the
     // @0x1ab1 bit (SetHintRead @0x1524f4); the position<->id mapping is the
     // block1952 list (see save.js — the hunk's direct-byte shapes are
     // corrected there).
-    getGoalState: (idx) => defGs.getGoalState(idx),
-    smallGoalSlots: () => defGs.smallGoalSlots(),
-    hintSlots: () => defGs.hintSlots(),
-    getHintStateByGetIdx: (gi) => defGs.getHintStateByGetIdx(gi),
-    getHintNewByGetIdx: (gi) => defGs.getHintNewByGetIdx(gi),
-    setHintReadByGetIdx: (gi) => defGs.setHintReadByGetIdx(gi),
+    getGoalState: (idx) => st.defGs.getGoalState(idx),
+    smallGoalSlots: () => st.defGs.smallGoalSlots(),
+    hintSlots: () => st.defGs.hintSlots(),
+    getHintStateByGetIdx: (gi) => st.defGs.getHintStateByGetIdx(gi),
+    getHintNewByGetIdx: (gi) => st.defGs.getHintNewByGetIdx(gi),
+    setHintReadByGetIdx: (gi) => st.defGs.setHintReadByGetIdx(gi),
     // [p6-AO] the in-game menu lane (SetIngameCloseMot @0x15e504 / IngameClose
     // @0x15e13c): open arms the mode byte, close dispatches; the loop chases
     // `fired` through the band lane exactly like a verdict-fire.
-    openIngameMenu, closeIngameMenu,
-    backScript: () => ev.stores.obj10 ?? -1, // [p6-AO round 10] [Event+0x10] (fresh -1 @0x17700a; op127's word) — the HUD Back gate
-    resetMenu: () => { menu.mot = -1; }, // the per-scene form-rebuild analogue (OnConstruct @0x15e3e8)
-    menuState: () => ({ mot: menu.mot }),
+    openIngameMenu: st.openIngameMenu, closeIngameMenu: st.closeIngameMenu,
+    backScript: () => st.ev.stores.obj10 ?? -1, // [p6-AO round 10] [Event+0x10] (fresh -1 @0x17700a; op127's word) — the HUD Back gate
+    resetMenu: () => { st.menu.mot = -1; }, // the per-scene form-rebuild analogue (OnConstruct @0x15e3e8)
+    menuState: () => ({ mot: st.menu.mot }),
     // [p6-AS step 7] H-CH2: the inventory verbs (InvenGame::SetState @0x15936c
     // use/pass/merge legs + the SetState(5) merge-pop fire @0x159426-36).
     // `fired` ids chase through the band lane exactly like verdict-fires.
-    mergeItems, invenUse, invenPass, invenMerge, invenMergePopClose, invenClose,
+    mergeItems: st.mergeItems, invenUse: st.invenUse, invenPass: st.invenPass, invenMerge: st.invenMerge, invenMergePopClose: st.invenMergePopClose, invenClose: st.invenClose,
     // [p6-AS step 7] H-CH3: the live item read (slots prefix + cursor bytes;
     // copies — the UI reads, never writes, the Item singleton).
-    itemState: () => ({ slots: [...itemSlots], first: [...itemFirst], cursor: { ...itemCursor }, merge: { ...lastMerge },
+    itemState: () => ({ slots: [...st.itemSlots], first: [...st.itemFirst], cursor: { ...st.itemCursor }, merge: { ...st.lastMerge },
       // [p6-AO round 10 step b] CH handoff: the pass surface — count =
       // CheckCntExistPassChar @0x150810, chars = s8 GS+0x32068/69 (-1 empty).
-      pass: { count: defGs.checkCntExistPassChar(), chars: [defGs.getPassCharIndex(0), defGs.getPassCharIndex(1)] } }),
+      pass: { count: st.defGs.checkCntExistPassChar(), chars: [st.defGs.getPassCharIndex(0), st.defGs.getPassCharIndex(1)] } }),
     // [p6-AO round 10] the inventory save/load pair (Item::SaveInven
     // @0x14def0 / LoadInven @0x14df34, called from SaveDData @0x19be78):
     // 27 bytes = 9 x (i16LE id @0x14df0e + u8 first-flag @0x14df1c).
@@ -3922,100 +4071,59 @@ export function createRoP6Session({ chunks, gameState = null, rng = null, gs = n
     // flags to (b==1)?1:0 (@0x14df64-6a); null/undefined resets to fresh;
     // corrupt (length != 27) refuses BY NAME with no state change.
     inventorySave: () => {
-      if (itemSlots.length === 0) return null;
+      if (st.itemSlots.length === 0) return null;
       const out = new Uint8Array(27);
       const dv = new DataView(out.buffer);
       for (let s = 0; s < 9; s += 1) {
-        dv.setInt16(s * 3, s < itemSlots.length ? itemSlots[s] | 0 : -1, true);
-        out[s * 3 + 2] = s < itemFirst.length && itemFirst[s] === 1 ? 1 : 0;
+        dv.setInt16(s * 3, s < st.itemSlots.length ? st.itemSlots[s] | 0 : -1, true);
+        out[s * 3 + 2] = s < st.itemFirst.length && st.itemFirst[s] === 1 ? 1 : 0;
       }
       return out;
     },
     inventoryLoad: (bytes) => {
-      ev.backlogOpen = false;
-      if (bytes === null || bytes === undefined) { itemSlots.length = 0; itemFirst.length = 0; return { loaded: true, fresh: true }; }
+      st.ev.backlogOpen = false;
+      if (bytes === null || bytes === undefined) { st.itemSlots.length = 0; st.itemFirst.length = 0; return { loaded: true, fresh: true }; }
       if (!(bytes instanceof Uint8Array) || bytes.length !== 27) return { refusal: `rop6-inventory-corrupt:${bytes instanceof Uint8Array ? bytes.length : typeof bytes} (Item::LoadInven @0x14df34 reads 9 x 3 bytes — no state change)` };
       const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      itemSlots.length = 0;
-      itemFirst.length = 0;
+      st.itemSlots.length = 0;
+      st.itemFirst.length = 0;
       for (let s = 0; s < 9; s += 1) {
         const id = dv.getInt16(s * 3, true); // strh verbatim @0x14df5c
         if (id === -1) break; // GetItemGotCnt stops at the first -1 @0x14de64
-        itemSlots.push(id);
-        itemFirst.push(bytes[s * 3 + 2] === 1 ? 1 : 0); // the ==1 normalize @0x14df64-6a
+        st.itemSlots.push(id);
+        st.itemFirst.push(bytes[s * 3 + 2] === 1 ? 1 : 0); // the ==1 normalize @0x14df64-6a
       }
-      return { loaded: true, slots: itemSlots.length };
+      return { loaded: true, slots: st.itemSlots.length };
     },
-    // [p6-AS step 7] H-CH1: the HUD toggle verb on the session surface (the
-    // hunk calls session.setItemUseFlag; the seam copy stays for op parity).
-    setItemUseFlag: (button) => itemModel.setItemUseFlag(button),
-    // [p6-AS step 7] H-CG1: the state-6 cursor leg on the session surface.
-    initItemCursor: () => itemModel.initItemCursor(),
-    // [p6-AS step 7] H-CH3: the Item singleton's native-public methods on
-    // the session surface (thin delegates — the UI/host paths call these:
-    // gotCnt @0x1599ea, slot lookups; insert/remove stay script-only so
-    // tests seed slots through REAL op108/109 blocks, never synthetically).
-    useSpecificItem: (idx) => itemModel.useSpecificItem(idx),
-    slotIdxByItemIdx: (idx) => itemModel.slotIdxByItemIdx(idx),
-    itemGotCount: () => itemModel.itemGotCount(),
-    removeSlotIdx: (slot) => itemModel.removeSlotIdx(slot),
-    fieldState: () => ({
-      loaded: fieldLane.loaded, fieldNo: fieldLane.fieldNo, band: fieldLane.band,
-      firstScript: fieldLane.firstScript, objects: fieldLane.objects.map((o) => ({ ...o })),
-    }),
-    // published state (the scene/UI seam — additive-only changes, record in I-vm.md)
-    vmPrintState: () => Object.freeze({
-      nameId: ev.print.nameId, text: ev.print.text, voice: ev.print.voice,
-      typing: ev.print.typing, align: ev.print.align, inputMode: ev.print.inputMode,
-      autoTimer: ev.print.autoTimer, popupText: ev.print.popup ? ev.print.popupText : null,
-      backlog: ev.backlog.map((e) => Object.freeze({ ...e })),
-      // [p6-AS step 6] H-CF1b: the talk-UI mode bits (additive-only).
-      skip: ev.skip, auto: ev.auto, backlogOpen: ev.backlogOpen,
-    }),
-    vmChoiceState: () => Object.freeze({
-      id: ev.select.id, open: ev.select.open, start: ev.select.start, defaultBranch: ev.select.defaultBranch,
-      // [P6-C03] the EventSelect bytes the host mounts / hit-tests / paints by (additive-only):
-      // [+0xc] form flag, [+0xd] rows, [+0x14] seconds, [+0x31] highlighted row, [+0x33] confirm lock.
-      formFlag: ev.select.formFlag, rowCount: ev.select.rowCount, seconds: ev.select.seconds,
-      highlighted: ev.select.highlighted, confirmLocked: ev.select.confirmLocked, isFirstAnsSel: rop6IsFirstAnsSel(ev.select),
-      question: ev.select.question,
-      answers: ev.select.answers.map((a, idx) => Object.freeze({ ...a, selectedBefore: gsState.getSwitchSelectBef?.(ev.select.id, idx) === 1 })),
-      answer: ev.select.answer ? Object.freeze({ ...ev.select.answer }) : null,
-    }),
-    getSwitchSelectBef: (id, row = null) => (gsState.getSwitchSelectBef?.(id, row) ?? -1),
-    getSwitchSelectCur: (id, row = null) => (gsState.getSwitchSelectCur?.(id, row) ?? -1),
-    isFirstAnsSel: () => rop6IsFirstAnsSel(ev.select),
-    vmFadeState: () => Object.freeze({
-      layer0: ev.fades[0] ? Object.freeze({ active: true, flag: ev.fades[0].flag, level: fadeLevel(ev.fades[0]), args: [...ev.fades[0].args] }) : null,
-      layer1: ev.fades[1] ? Object.freeze({ active: true, flag: ev.fades[1].flag, level: fadeLevel(ev.fades[1]), args: [...ev.fades[1].args] }) : null,
-    }),
-    defOffsetState: () => ({ ...gstate }),
-    loadDefOffset: (offset, locked) => {
-      if (!Number.isInteger(offset) || typeof locked !== 'boolean') return 'def lane wants {offset:i32, locked:bool}';
-      gstate.defOffset = i32(offset);
-      gstate.defLocked = locked;
-      return null;
-    },
-    readVar: (bank, idx) => readVar(bank === 'local' ? 1 : 0, idx),
-    writeVar: (bank, idx, v) => writeVar(bank === 'local' ? 1 : 0, idx, v),
-    // [p6-SF2] the script bank save/load pair (cflScript::SaveScpVariable
-    // @0x18ec85 / LoadScpVariable @0x18ec4d: 32 x i32 @ [this+0x108]).
-    // scriptVarsSave returns a COPY (Int32Array(32)) — the device writes
-    // all 32 words on every D save, zeros included. scriptVarsLoad
-    // restores verbatim (i32-normalized, the writeVar rule); null resets
-    // to the fresh all-zero bank; anything else refuses BY NAME with no
-    // state change.
-    scriptVarsSave: () => Int32Array.from(sc.global),
-    scriptVarsLoad: (bank) => {
-      ev.backlogOpen = false;
-      if (bank === null || bank === undefined) { sc.global.fill(0); return { loaded: true, fresh: true }; }
-      if (!(bank instanceof Int32Array) || bank.length !== ROP6_VM_GLOBAL_SLOTS) return { refusal: `rop6-vars-corrupt:${bank instanceof Int32Array ? bank.length : typeof bank} (LoadScpVariable @0x18ec4d reads 32 x i32 — no state change)` };
-      for (let i = 0; i < ROP6_VM_GLOBAL_SLOTS; i += 1) sc.global[i] = i32(bank[i]);
-      return { loaded: true, slots: ROP6_VM_GLOBAL_SLOTS };
-    },
-    executed: () => new Map(execHist), // op -> dispatch count
-    executedBlocks: () => [...execBlocks], // [p6-AO round 10] H-AT2: oldest-first executed block ids (ring cap 64)
-    gameSwitch: defGs,
-    gameState: gsState,
-  };
+  }
+}
+
+/**
+ * The session. Engine/script/waiter state mirrors the byte layout cited in the
+ * header; every observable behaviour carries its pack-6 address in comments.
+ */
+export function createRoP6Session({ chunks, gameState = null, rng = null, gs = null } = {}) {
+  const sessionPatchPolicy = resolveVmPolicy(arguments[0], gs);
+  if (!(chunks instanceof Map)) fail('chunks must be a Map<idx,{stream,bank}>');
+  if (!chunks.has(1)) fail('chunk 1 (system blocks + range table) is required');
+  const st = { chunks, gameState, rng, gs, sessionPatchPolicy };
+  rop6VmBuildSetup(st);
+  rop6VmBuildItemModel(st);
+  rop6VmBuildChallengeState(st);
+  rop6VmBuildEventState(st);
+  rop6VmBuildCursorStack(st);
+  rop6VmBuildCallWait(st);
+  rop6VmBuildWaiterPoll(st);
+  rop6VmBuildReserved(st);
+  rop6VmBuildScriptControl(st);
+  rop6VmBuildGameBand(st);
+  rop6VmBuildGameQueries(st);
+  rop6VmBuildRunState(st);
+  rop6VmBuildVerdicts(st);
+  rop6VmBuildField(st);
+  rop6VmBuildMenuItems(st);
+  rop6VmBuildInventory(st);
+  const api = rop6VmAssembleHead(st);
+  rop6VmAssembleTail(st, api);
+  return api;
 }

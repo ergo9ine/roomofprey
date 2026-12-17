@@ -315,7 +315,7 @@ def canon(trace):
 def corpus_cases():
     script = r"""
 import fs from 'node:fs';
-import { decodeRoP2Function } from './src/game/rop2/scenario.js';
+import { decodeRoP2Function } from './src/packs/rop2/core/scenario.js';
 const m = JSON.parse(fs.readFileSync('public/assets2/maps.json', 'utf8'));
 const man = JSON.parse(fs.readFileSync('public/assets2/manifest.json', 'utf8'));
 const imgs = new Map(man.images.map((i) => [i.id, i]));

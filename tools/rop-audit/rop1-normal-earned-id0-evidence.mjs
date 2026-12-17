@@ -6,7 +6,7 @@ import { resolve, basename } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { createEvidenceBudget, containedFile, readEvidence, digest, decodePng } from './rop1-parity-evidence.mjs';
 import { verifySavedNormalEarnedSource } from './rop1-normal-boot-evidence.mjs';
-import { verifyNormalEarnedId0RafEvidence } from './rop1-normal-raf-evidence.mjs';
+import { verifyNormalEarnedId0RafEvidence, normalRafRoleModules } from './rop1-normal-raf-evidence.mjs';
 
 const KIND = 'actual-module-web-earned-id0-diagnostic';
 // Earned v1 retained 422,214,491 pretty-JSON bytes at route row 74. The fixed
@@ -194,7 +194,8 @@ function rafAndLifecycle(w, modules, state, budget) {
   assert.deepEqual(w.raf_admission.modules, w.modules); const raf = verifyNormalEarnedId0RafEvidence(w.raf_ownership,
     { expectedAdmission: w.raf_admission, requireMiniRetirement: true });
   assert.equal(w.raf_ownership.clock_start_ms, LIMITS.start_ms); assert.equal(w.raf_ownership.pulse_ms, LIMITS.pulse_ms); assert.equal(raf.pulses, state.advances);
-  const roles = new Map([...modules].filter(([, m]) => [resolve(w.raf_admission.root, 'src/app.js'), resolve(w.raf_admission.root, 'src/minigames/controller.js')].includes(resolve(m.path))));
+  const roles = new Map([...normalRafRoleModules(w.raf_admission.root, [...modules.values()])]
+    .map(([, module]) => [module.identifier, module]));
   const scripts = new Map(), ids = new Set(); assert.equal(array(w.raf_script_receipts, 2).length, roles.size);
   for (const receipt of w.raf_script_receipts) { record(receipt, ['identifier', 'source_sha256', 'compiled_sha256', 'script_id', 'execution_context_id']);
     assert.equal(Object.keys(receipt).length, 5); const m = roles.get(receipt.identifier); assert.ok(m && !scripts.has(receipt.identifier));

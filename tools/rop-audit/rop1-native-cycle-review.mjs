@@ -23,7 +23,8 @@ const plain = x => JSON.parse(JSON.stringify(x));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ARRAYS = ['calls', 'observations', 'observed_calls', 'instructions', 'frames', 'phases', 'inputs',
   'boot_banks', 'key_steps', 'resource_reads', 'storage_events', 'audio_events'];
-export const ENDING_INPUT_SHA256 = 'e397cbb21992cc30ded0aacfc6f8cfdd3a1bf143a793de8b0079441f068a1d8c';
+// Re-pin for 1da5b575f (ROP1-B342 steps 44 and 48 in tests/headless/first-chapter-data.mjs; same commit also refined ENDING1_ROUTE steps 115, 116 and 150).
+export const ENDING_INPUT_SHA256 = '702422db6cfb1dfce010e87f8bf4a11e8f69b7145891f232ba51358ce2dcfd12';
 export const ENDING_WATCHES = ['GameOver_OnMsgOpen', 'GameOver_SetElementFunc', 'GameOver_load',
   'GameOver_setState', 'GameOver_initGame', 'GameOver_end'];
 export async function loadCycleModules(root) {
@@ -149,6 +150,10 @@ export function replayCycleMini(m, id, ops, { stepMs = 55, initialMs = 100000, s
   assert.deepEqual(ops, cycleMiniPlan(id));
   const mini = new m.mini.MiniGameSession({ id, ...(id === 3 ? { slateLimits } : {}) }), steps = [];
   let now = initialMs;
+  // Guest boundary (phase 108): Initialize in Process, then Render, before the
+  // first KeyPressed. didRender is that render acknowledgement (no clock
+  // tick): ID1 derived stages become the post-render [-1,…] entry state.
+  mini.didRender();
   const entry = webCycleMini(mini);
   for (const op of ops) {
     const row = { op, before: webCycleMini(mini), ticks: [] }, key = op.key;
@@ -181,7 +186,16 @@ export function replayCycleMini(m, id, ops, { stepMs = 55, initialMs = 100000, s
       else { assert.ok([50, 56].includes(key)); mini.dispatch({ type: 'digit', index: mini.selectedDigit, dir: key === 50 ? 'up' : 'down' }); }
     }
     for (let frame = 0; frame < op.frames; frame++) { now += stepMs; mini.tick(now); mini.didRender(); row.ticks.push(webCycleMini(mini)); }
-    if (id === 1 && key === 53 && mini.popup === -1 && mini.holding) mini.dispatch({ type: 'release', atMs: now });
+    // Guest sends MiniGame_KeyReleased for every OK op whose last render is
+    // still live (validateCycleSuffix: rendered.id !== -1), including after
+    // the instruction popup is dismissed and after the success popup opens.
+    // Deliver it through the session API with keyRelease:true so the
+    // session's own B42 policy decides: strict stamps the selected cell even
+    // with no hold, patched stamps only a live/abandoned hold. Never release
+    // after exit (a completed session rejects further actions); non-OK keys
+    // carry no session stamp in the guest either.
+    if (id === 1 && key === 53 && mini.peekResult() === null)
+      mini.dispatch({ type: 'release', atMs: now, keyRelease: true });
     row.after = webCycleMini(mini); steps.push(row);
   }
   const result = mini.takeResult(); assert.equal(result?.outcome, id === 3 ? 'return' : 'success'); assert.equal(mini.takeResult(), null);
@@ -412,11 +426,17 @@ export function compareCycleStory(m, corpus, n, web, job) {
       if (native !== value) bankDifferences.push({ field: key, native, web: value });
     }
     assert.match(p.snapshot.banks._switchMap.slice(16), /^0{104}$/);
+    const nativeSelected = p.actual_world ? p.selected_event | 0 : null;
     if (p.actual_world) {
-      if (w.hit) equal(`${p.id}-selected-event`, p.selected_event, w.hit.eventId);
+      // A recorded web miss (hit:null) must face the guest's -999 selection:
+      // equal only when the guest also selected nothing (negative), never by
+      // substituting the guided plan event.
+      const selectedOk = w.hit ? nativeSelected === w.hit.eventId : nativeSelected < 0;
+      if (!selectedOk) equal(`${p.id}-selected-event`, nativeSelected, w.hit?.eventId ?? null);
       equal(`${p.id}-edge`, p.can_move_edge, w.edge === 2 ? 1 : 0);
     }
     return { id: p.id, map: w.map, target: w.target, native_instructions: actual.length, web_instructions: expected.length,
+      native_selected_event: nativeSelected, web_hit: w.hit ?? null,
       instruction_sequence_equal: same(actual, expected), banks_compared: 12, bank_differences: bankDifferences };
   });
   const minis = web.minis.map(w => ({ phase: w.phase, id: w.id, ...compareCycleMini(n.cycle_steps.filter(r => r.phase === w.phase), w) }));

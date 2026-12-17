@@ -345,6 +345,13 @@ def pack_vectors(g, rng):
     return [[c, g.call('MC_grpGetPixelFromRGB', (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff) & 0xffff] for c in colors]
 
 
+def _rel(path):
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:  # --out on another drive: relpath cannot cross drives
+        return os.path.abspath(path)
+
+
 def main():
     g = Guest()
     rng = random.Random(0x5eed2)
@@ -357,10 +364,10 @@ def main():
     pixels = pixel_vectors(g, rng)
     packs = pack_vectors(g, rng)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, 'w') as f:
+    with open(OUT, 'w', encoding='utf-8', newline='\n') as f:
         json.dump({
             'generator': 'tools/rop-audit/rop2-primitives-cpu.py',
-            'guest': os.path.relpath(BIN, ROOT),
+            'guest': _rel(BIN).replace(os.sep, '/'),
             'guestSha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
             'framebuffer': {'width': W, 'height': H, 'format': 'rgb565le', 'seed': 'xorshift32 13/17/5, word = state >>> 16'},
             'cases': out,
@@ -368,7 +375,7 @@ def main():
             'pack565': packs,
         }, f, separators=(',', ':'))
         f.write('\n')
-    print(f'{len(out)} cases -> {os.path.relpath(OUT, ROOT)}')
+    print(f'{len(out)} cases -> {_rel(OUT)}')
 
 
 if __name__ == '__main__':

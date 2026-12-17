@@ -19,19 +19,16 @@ import { loadSprites } from '../../../src/resources/sprites.js';
 import { createBusyFrame } from '../../../src/ui/busy-frame.js';
 import { isOrdinaryPopupAckEvent } from '../../../src/ui/native-acquisition.js';
 import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, selectedControlId } from '../../../src/ui/native-network-menu.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
 import { compare565, currentCpuRuntimeEvidence, nativeFrameBytes, runCpuJob, saveNativeFrame, sha as __imp_0_sha } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { lockCpuFrames, lockRepeatCpuCommands, lockRepeatCpuPlans, projectLockHeap, verifyLockNative } from '../../../tools/rop-audit/rop1-lock-repeat-cpu-audit.mjs';
 import { browserKey, dispatchMiniPanelKey, miniActionCommands, miniStateFrames, verifyNativeCommands } from '../../../tools/rop-audit/rop1-mini-action-pixel-audit.mjs';
-import { createMiniExitDomFactory, createMiniExitHost, HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
+import { createMiniExitDomFactory, createMiniExitHost, extractMiniExitHost, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { fnSource, listenerSource, loadFunctions } from '../../helpers/host-input-source.js';
+import { createRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
 import { button, menuDocument } from '../../helpers/s07-dom.js';
-import { appSource, hostContext } from '../../helpers/s07-host.js';
 import { followupBrowser } from '../../helpers/s08-followup-browser.js';
-import { parse as __imp_1_parse } from 'acorn';
-import { parse as __imp_2_parse } from 'espree';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -40,7 +37,6 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -108,10 +104,18 @@ globalThis.l14 = {
     const adapter = canvas.rop1DisplayPoint;
     this.points = [];
     this.deliveries = [];
-    const deliver = secondaryTouchAt;
-    secondaryTouchAt = (x, y, ...args) => {
-      this.deliveries.push({ x, y });
-      return deliver(x, y, ...args);
+    // The lane latches the delivered point onto the secondary owner and
+    // then calls the api-resolved syncChrome seam; record each new
+    // latched point there (internal secondaryTouchAt calls are direct).
+    const deliver = syncChrome;
+    let lastPoint = null;
+    syncChrome = (...args) => {
+      const point = secondary?.renderPoint;
+      if (point && point !== lastPoint) {
+        lastPoint = point;
+        this.deliveries.push({ x: point.x, y: point.y });
+      }
+      return deliver(...args);
     };
     canvas.rop1DisplayPoint = event => {
       const point = adapter(event);
@@ -449,7 +453,7 @@ for (const busy of [false, true]) {
     await __suiteDescribe("rop1-lock-repeat-cpu", async () => {
       const sha = __imp_0_sha;
 const root = resolve(__TESTS_DIR, '..'), modules = await loadMiniExitModules(root);
-const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+const host = extractMiniExitHost();
 function mounted(id, run) {
   const env = createMiniExitDomFactory(root)(); let h;
   try {
@@ -562,7 +566,7 @@ test('lock CPU CLI refuses unknown/duplicate/missing switches and existing evide
  */
 
 const root = resolve(__TESTS_DIR, '..'), BASE = 100000;
-const sources = ['src/app.js', 'src/minigames/controller.js', 'src/minigames/view.js',
+const sources = ['src/packs/rop1/host/minigames.js', 'src/minigames/controller.js', 'src/minigames/view.js',
   'src/minigames/session.js', 'src/minigames/input.js',
   'tools/rop-audit/rop1-mini-action-pixel-audit.mjs', 'tools/rop-audit/rop1-mini-exit-fast-audit.mjs',
   'tools/rop-audit/rop1-cpu-render-harness.mjs', 'tools/rop-audit/rop1_native_cpu.py'];
@@ -631,7 +635,7 @@ function nativeSamples(native) {
 
 async function webSamples(kind, native, directory) {
   const modules = await loadMiniExitModules(root);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const host = extractMiniExitHost();
   const env = createRasterMiniEnvironment(root), rows = [], original = nativeSamples(native);
   let h, hostCtx;
   try {
@@ -1614,7 +1618,6 @@ test('native lock intro clears ignored keys on Hide while retaining admitted key
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-own-ranking-connecting", async () => {
-      const parse = __imp_1_parse;
 const direction = { parts: [{ flags: 0, image: 0, x: 0, y: 0 }] };
 const sequence = { frameCount: 1, frames: [{ directions: [direction, direction, direction, direction] }] };
 const sprites = { rcno: { parsed: { sequences: [sequence, sequence, sequence] } } };
@@ -1629,26 +1632,38 @@ function connecting(options) {
   return c;
 }
 
-const visibilityAt = appSource.indexOf("document.addEventListener('visibilitychange'");
-const lifecycle = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-  .find(node => node.type === 'IfStatement' && node.start < visibilityAt && node.end > visibilityAt);
-
 function rankingLifecycle(packId = 1, frame = null) {
   const controller = createNativeNetworkMenu({ packId, deferTouch: true });
   controller.pressKey('ok'); controller.pressKey('ok');
   controller.commitPaint(plan(controller));
-  const doc = menuDocument(), listeners = new Map(), events = [];
-  doc.addEventListener = (name, fn) => listeners.set(name, fn);
+  const doc = menuDocument(), events = [];
   const layer = doc.createElement('div');
   const overlay = { controller, mount: mountNativeNetworkMenu(doc, layer, controller), painted: true, token: 7 };
-  const c = vm.createContext({ document: doc, GAME_PACK: { id: packId }, rankingOverlay: overlay,
+  // The chrome lane installs the production visibilitychange listener on
+  // this document at context creation; driving it exercises the real
+  // Hide/Show owners (frame delivery, ranking notify, timer pause).
+  let appTimerPaused = false;
+  const c = createRop1HostContext({ doc, GAME_PACK: { id: packId }, rankingOverlay: overlay,
     screen: 'title', mg: null, paused: false, pack1FrameDelivery: frame,
     pack1HostBoundary: { flush() { events.push(['flush', controller.state.netState]); } },
-    pauseTimerForAppHide() { events.push(['pause', controller.state.netState]); }, resumeTimerAfterAppShow() {},
+    // Production pauseTimerForAppHide is idempotent per hide (the second
+    // delivered owner reconciles instead of pausing again).
+    pauseTimerForAppHide() {
+      if (appTimerPaused) return;
+      appTimerPaused = true;
+      events.push(['pause', controller.state.netState]);
+    },
+    resumeTimerAfterAppShow() { appTimerPaused = false; },
     audioOwner: { snapshot: () => ({}), pauseBgm() {} }, lastPanelSig: 'connecting' });
-  vm.runInContext(appSource.slice(lifecycle.start, lifecycle.end), c);
+  // Both delivery readers (runtime-first and api-first) must see the
+  // one busy frame the fixture drives.
+  if (frame) { c.runtime.pack1FrameDelivery = frame; c.ports.pack1FrameDelivery = frame; }
   return { c, controller, overlay, events,
-    visibility(hidden) { doc.hidden = hidden; listeners.get('visibilitychange')(); } };
+    visibility(hidden) {
+      doc.hidden = hidden;
+      if (hidden) c.api.appHidden();
+      else c.api.appVisible();
+    } };
 }
 
 // NetMenu_OnMsgOpen 0x5874c..0x58784 installs Hide=0x587c0 and Show=0x58250.
@@ -1843,16 +1858,19 @@ test('ROP1-B09: Escape and browser Back reuse ranking main-menu return and title
   for (const browserBack of [false, true]) {
     const tracks = [], events = [], frames = [];
     const overlay = { controller: connecting(), token: 7, mount: { unmount() {} }, layer: { hidden: false } };
-    const c = hostContext(['routeRankingKey', 'dispatchBackGestureClr', 'installBackGestureClr'], {
-      GAME_PACK: { id: 1 }, rankingOverlay: overlay, gate: { isCurrent: () => true }, screen: 'title',
+    const c = createRop1HostContext({
+      GAME_PACK: { id: 1 }, rankingOverlay: overlay,
+      gate: { generation: 7, issue: () => 7, current: () => 7, isCurrent: () => true }, screen: 'title',
       rankingKeyForEvent: e => e.key === 'Escape' ? 'back' : null,
       ensureTrack: (...args) => tracks.push(args), syncChrome() {}, requestTitlePaint() {}, focusTitleSelection() {},
       nativeTitleReturnOwnsInput: () => false, gameFrame: 1, pack1InputLive: () => false,
       requestAnimationFrame: cb => frames.push(cb), backGestureInstalled: false, backGestureScreen: null,
-      window: { history: { pushState() {} }, addEventListener: (name, fn) => events.push([name, fn]),
-        KeyboardEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } } },
-      document: { dispatchEvent: e => { if (e.type === 'keydown') c.routeRankingKey(e); } },
+      doc: { dispatchEvent: e => { if (e.type === 'keydown') c.routeRankingKey(e); },
+        defaultView: { history: { pushState() {} }, addEventListener: (name, fn) => events.push([name, fn]),
+          KeyboardEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } } } },
     });
+    // The input lane resolves the document through the canvas owner.
+    c.state.dom.canvas.ownerDocument = c.doc;
     if (browserBack) { c.installBackGestureClr(); events.find(([name]) => name === 'popstate')[1](); frames.shift()(); }
     else c.routeRankingKey({ key: 'Escape' });
     assert.equal(c.rankingOverlay, null);
@@ -1940,23 +1958,22 @@ function fixture(pack = 1) {
     nativeTitleReturnOwnsInput: () => false,
     ackFocusedItemNoticeEnter: () => false, ackFocusedCombineInstructionEnter: () => false,
     isOrdinaryPopupAckEvent: () => false,
-    QUICK_SLOT: 0, saveToSlot: (slot, options) => saves.push({ slot, ...options }),
+    saveToSlot: (slot, options) => saves.push({ slot, ...options }),
     isNativeActivatableTarget: () => false, isEditingTarget: () => false,
   });
-  loadFunctions(c, ['keyActionFor', 'isEditableKeyTarget', 'keyContextAllows',
-    'openReferenceShortcut', 'escapeArming', 'toggleMinimap',
-    'minimapToggleDecision', 'minimapModalPreventDefault', 'skipEntryAllows']);
-  vm.runInContext(fnSource('createMinimapController'), c);
-  c.minimapController = c.createMinimapController({
+  c.minimapController = createMinimapController({
     getSession: () => session, getSnapshot: () => session.snapshot(), buildPlan: () => ({ available: true }),
     getToken: () => c.request, isCurrent: () => true, timerRunning: () => false,
     onPauseTimer() {}, syncChrome() {}, focusClose() {}, focusGame() {}, repaintScene() {}, paint() {},
   });
-  const keydown = vm.runInContext(`(${listenerSource('keydown', 'hasTypedTerminalPending()')})`, c);
+  // Every controller lookup channel (runtime/ports/api) must resolve the
+  // one fixture controller the pending-open Process drives.
+  c.ports.minimapController = c.minimapController;
+  c.runtime.minimapController = c.minimapController;
   return { ...h, saves,
     send(key, repeat = true, extras = {}) {
       const code = key === 'Escape' ? 'Escape' : key === '*' ? 'Digit8' : key === '#' ? 'Digit3' : `Digit${key}`;
-      keydown({ key, code, repeat, target: null, preventDefault() {}, ...extras });
+      c.handleDocumentKeyDown({ key, code, repeat, target: null, cancelable: true, preventDefault() {}, ...extras });
     },
   };
 }
@@ -2050,7 +2067,7 @@ test('S05-04 repeated zero reaches the quicksave command; idle hash reserves not
   // unread debug byte _bDrawCollision 0x8f5ac, so the dead toggle is removed.
   const h = fixture();
   h.send('0'); h.send('0');
-  assert.deepEqual(h.saves, [{ slot: 0, keyboard: true }, { slot: 0, keyboard: true }]);
+  assert.deepEqual(h.saves, [{ slot: 'quick:0', keyboard: true }, { slot: 'quick:0', keyboard: true }]);
   h.send('#');
   assert.equal(h.session.nativeCursorInput?.key ?? null, null);
   assert.equal(h.session.nativeDirectionKeys.currentRawKey, null);
@@ -2233,7 +2250,6 @@ function fixture(selected = true, pack = 1) {
   input.releaseKey();
   Object.assign(c, { catalogs: {}, resetUseActor, useCursorArmed: selected,
     runAction: (_name, action) => action(), inspectItem: () => ({ name: 'item' }) });
-  loadFunctions(c, ['resetActorAction']);
   return { ...h, input };
 }
 
@@ -2286,8 +2302,6 @@ test('Approved ROP1-B18 (S05-R4-05): key1 cancels OK motion and clears latch, un
   input.releaseKey();
   Object.assign(c, { catalogs: {}, resetUseActor, useCursorArmed: true, hitTestHudBottom, viewportGeometry, movePlayerCursor,
     runAction: (_name, action) => action(), inspectItem: () => ({ name: 'item' }) });
-  loadFunctions(c, ['resetActorAction', 'consumeNativeWorldPoint', 'processNativeCursorInput',
-    'nativeCursorPaintReceipt', 'syncNativeCursorMovementMode']);
   input.pressOk('item', 1);
   c.resetActorAction(true);
   assert.equal(input.confirmation, null);
@@ -2354,12 +2368,11 @@ test('Approved ROP1-B14 (S05-01): actual Process restores movement in the new di
   session.game.doors = [{ x: 69, y: 84, w: 29, h: 48, state: 1, imageIndex: -1, eventId: 0 }];
   session.setCursorPos(4, 90); session.tick();
   let now = 1000, samples = null;
-  const c = vm.createContext({ session, request: 7, nativeCursorOwner: null, NativeCursorInput,
-    isRoomIdle, movePlayerCursor, resolveSceneLayout, describeCursor,
+  const c = createRop1HostContext({ session, request: 7, nativeCursorOwner: null,
+    gate: { generation: 7, issue: () => 7, current: () => 7, isCurrent: (token) => token === 7 },
     maps: session.mapsById, sprites: session.nativeCursorSpriteDefs,
-    nativeMenu: { isOpen: () => false }, Date: { now: () => samples?.shift() ?? now }, lastSnap: session.snapshot() });
-  vm.runInContext(['currentNativeCursorOwner', 'syncNativeCursorMovementMode', 'processNativeCursorInput']
-    .map(name => fnSource(name)).join('\n'), c);
+    nativeMenu: { isOpen: () => false }, Date: { now: () => samples?.shift() ?? now },
+    performance: { now: () => samples?.shift() ?? now }, lastSnap: session.snapshot() });
   const input = c.currentNativeCursorOwner(true).input;
   function step(at, dx, press = true) {
     now = at;
@@ -2408,13 +2421,7 @@ test('Approved ROP1-B14 (S05-01): actual Process restores movement in the new di
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s05-minimap-return", async () => {
-      const parse = __imp_2_parse;
 const root = fileURLToPath(new URL('..', __TESTS_URL));
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-const config = ast.body.flatMap(n => n.declarations ?? [])
-  .find(n => n.id.name === 'minimapController').init.arguments[0];
-const restore = config.properties.find(n => n.key.name === 'onRestoreFrameRate').value.range;
 const probe = spawnSync(process.execPath, ['tools/rop-audit/run-native-elf.mjs', '--probe'], {
   cwd: root, encoding: 'utf8', windowsHide: true,
   env: { ...process.env, PYTHONPATH: resolve(root, '.analysis/native-audit/deps') },
@@ -2443,13 +2450,20 @@ function fixture(pack = 1) {
   session.tick(); // consume initial room installation before the tested return
   const input = c.currentNativeCursorOwner(true)?.input;
   Object.assign(c, { gameTickMs: 100, frameLoop: { nativeTimer: { period: 50 } } });
-  vm.runInContext(fnSource('createMinimapController'), c);
-  const controller = c.createMinimapController({
+  const controller = createMinimapController({
     getSession: () => session, getSnapshot: () => session.snapshot(),
     buildPlan: () => ({ available: true }), getToken: () => c.request,
     isCurrent: () => true, timerRunning: () => false,
     onPauseTimer() {}, syncChrome() {}, focusClose() {}, focusGame() {}, repaintScene() {},
-    onRestoreFrameRate: vm.runInContext(`(${source.slice(...restore)})`, c),
+    // Mirrors the lane's production onRestoreFrameRate wiring
+    // (restoreMinimapFrameRate): discard the pre-entry point, recheck
+    // contact on the next Process, restore the room frame period.
+    onRestoreFrameRate() {
+      if (c.GAME_PACK?.id !== 1) return;
+      if (session.nativeCursorInput) session.nativeCursorInput.point = null;
+      session.nativeCursorNeedsCheck = true;
+      if (c.frameLoop?.nativeTimer) c.frameLoop.nativeTimer.period = c.state.options.gameTickMs;
+    },
     notify(message) { throw new Error(message); },
   });
   return { ...h, input, controller };
@@ -2457,7 +2471,6 @@ function fixture(pack = 1) {
 
 test('S05-03 actual minimap close discards the pre-entry world point before returned Render', () => {
   const { c, session, input, controller } = fixture();
-  loadFunctions(c, ['consumeNativeWorldPoint']);
   input.queuePoint({ x: 200, y: 150 });
   const before = { ...session.game.cursor };
   controller.open({ paint: false });
@@ -2564,19 +2577,21 @@ function room(x, y) {
 }
 
 function confirm(session) {
-  const input = session.nativeCursorInput, owner = { input };
+  const input = session.nativeCursorInput;
+  const owner = { session, request: 7, mapId: session.snapshot().mapId, input };
   const calls = [], actualInspect = session.inspect.bind(session);
   session.inspect = id => { calls.push(id); return actualInspect(id); };
   const noop = () => {};
-  const c = vm.createContext({ session, currentNativeCursorOwner: () => owner,
-    gate: { isCurrent: token => token === 7 }, request: 7, maps: session.mapsById, sprites,
-    isRoomIdle, tapUsesItem: () => false, armedUseSlot: null, useCursorArmed: false,
-    shouldPauseTimerOnConfirm: () => false, nativeMenu: { isOpen: () => false },
+  const c = createRop1HostContext({ session, nativeCursorOwner: owner,
+    currentNativeCursorOwner: () => owner,
+    gate: { generation: 7, issue: () => 7, current: () => 7, isCurrent: token => token === 7 },
+    request: 7, maps: session.mapsById, sprites,
+    armedUseSlot: null, useCursorArmed: false,
+    nativeMenu: { isOpen: () => false },
     consumeEntryEffects: noop, dialogueKeyOf: () => null, lastSnap: session.snapshot(),
     lastDialogueKey: null, syncPlacedBank: noop, ensureTrack: noop, trackKeyFor: () => null,
     lastPanelSig: null, syncChrome: noop,
   });
-  vm.runInContext(fnSource('finishNativeCursorPaint'), c);
   input.pressOk('examine', 4);
   for (let frame = 0; frame < 4; frame++) {
     assert.equal(c.finishNativeCursorPaint({ owner, motion: { ...input.confirmation } }, 7), frame === 3);

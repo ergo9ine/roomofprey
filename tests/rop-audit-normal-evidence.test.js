@@ -8,7 +8,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 import { verifyNormalRouteEvidence } from '../tools/rop-audit/rop1-normal-evidence.mjs';
 import { createEvidenceBudget, digest, verifySavedPictures } from '../tools/rop-audit/rop1-parity-evidence.mjs';
-import { NORMAL_APP_OBSERVER, clockSites } from '../tools/rop-audit/rop1-normal-realm.mjs';
+import { NORMAL_APP_OBSERVER, NORMAL_PACK_OBSERVER, NORMAL_PACK_CLOSURE_USE, clockSites,
+  extractNormalPackSourceClosure, isNormalPackSourcePath, normalSourceRelative } from '../tools/rop-audit/rop1-normal-realm.mjs';
 import { extractNormalAppClosure, freeNames, NORMAL_APP_ROOTS } from '../tools/rop-audit/rop1-normal-app-closure.mjs';
 import { deriveNormalNativeSymbols } from '../tools/rop-audit/rop1-normal-elf-metadata.mjs';
 
@@ -56,7 +57,7 @@ function pngBytes(rgba) { const chunk = (name, data) => { const type = Buffer.fr
   const raw = Buffer.alloc(400 * 961); for (let y = 0; y < 400; y++) rgba.copy(raw, y * 961 + 1, y * 960, (y + 1) * 960);
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
-function fixture(t) {
+function fixture(t, modularPack = false) {
   const directory = mkdtempSync(resolve(tmpdir(), 'rop-normal-saved-test-')); t.after(() => { assert.ok(directory.startsWith(resolve(tmpdir(), 'rop-normal-saved-test-'))); rmSync(directory, { recursive: true, force: true }); });
   const root = resolve(directory, 'project'), inventory = [], addPin = (path, bytes, sha256 = digest('synthetic-original')) => { const p = { path, bytes, sha256 }; inventory.push(p); return p; };
   const source = { fingerprint: digest('fp'), version: 1, pack: 1, head: 'a'.repeat(40), tracked_diff_sha256: digest('tracked'), untracked_sha256: digest('untracked'),
@@ -128,16 +129,39 @@ function fixture(t) {
   const rgba = Buffer.alloc(384000); for (let p = 3; p < rgba.length; p += 4) rgba[p] = 255;
   const save = (name, bytes) => { const path = resolve(directory, name); writeFileSync(path, bytes); return { path, bytes: bytes.length, sha256: digest(bytes) }; };
   const image = save('web.png', pngBytes(rgba)), originalPng = save('native.png', pngBytes(rgba));
-  const moduleSource = 'import { dependency } from "./dep.js";\nexport function tick() { return Date.now() + dependency; }\n'
-    + NORMAL_APP_ROOTS.map(name => `function ${name}() {}`).join('\n')
-    + '\nconst canvas = document.getElementById("game"); const renderer = {}; const GAME_SELECTION = {selector:false};\n'
-    + 'let ' + freeNames(NORMAL_APP_OBSERVER).filter(name => !new Set([...NORMAL_APP_ROOTS, 'canvas', 'renderer']).has(name)).join(',') + ';\n'
-    + 'function installBackGestureClr() {} function installMarginTouchClamp() {} function installGhostClickFilter() {} function installFocusModality() {}\n'
-    + 'document.addEventListener("keydown", function key(){}); document.addEventListener("keyup", function release(){}); canvas.addEventListener("pointerdown", function pointer(){});\n'
-    + 'installBackGestureClr(); installMarginTouchClamp(); installGhostClickFilter(); try { installFocusModality(); } catch(error) {}\n'
-    + 'renderer.setEffectsHost({}); if (GAME_SELECTION.selector) { boot(); } else { startRoP2(); }\n';
-  const m = { path: resolve(root, 'src/app.js'), identifier: pathToFileURL(resolve(root, 'src/app.js')).href, bytes: Buffer.byteLength(moduleSource), sha256: digest(moduleSource),
-    compiled_sha256: digest(moduleSource + NORMAL_APP_OBSERVER), observer_appended: true, source: moduleSource, sites: clockSites(moduleSource) }; addPin(m.path, m.bytes, m.sha256);
+  const sourceRoot = resolve(root, 'src');
+  const moduleRecord = (path, text, observerSuffix = null) => ({ path, identifier: pathToFileURL(path).href,
+    bytes: Buffer.byteLength(text), sha256: digest(text), compiled_sha256: digest(text + (observerSuffix ?? '')),
+    observer_appended: observerSuffix !== null, source: text, sites: clockSites(text) });
+  let m, modules, appClosure, appClosureUse;
+  if (modularPack) {
+    const entrySource = 'import { isRoomIdle } from "../../game/player-actions.js";\n'
+      + 'import { hostLabel } from "./host/state.js";\n'
+      + 'export function bootPack1() { return Date.now() + (isRoomIdle() ? hostLabel : 0); }\n';
+    m = moduleRecord(resolve(sourceRoot, 'packs/rop1/index.js'), entrySource, NORMAL_PACK_OBSERVER);
+    modules = [m, moduleRecord(resolve(sourceRoot, 'packs/rop1/host/state.js'), 'export const hostLabel = 1;\n'),
+      moduleRecord(resolve(sourceRoot, 'game/player-actions.js'), 'export function isRoomIdle() { return true; }\n')];
+    for (const row of modules) addPin(row.path, row.bytes, row.sha256);
+    const packRows = modules.map(row => ({ path: normalSourceRelative(row.path, sourceRoot), bytes: row.bytes, sha256: row.sha256 }))
+      .filter(row => isNormalPackSourcePath(row.path));
+    appClosure = extractNormalPackSourceClosure(packRows);
+    appClosureUse = NORMAL_PACK_CLOSURE_USE;
+  } else {
+    const moduleSource = 'import { dependency } from "./dep.js";\nexport function tick() { return Date.now() + dependency; }\n'
+      + NORMAL_APP_ROOTS.map(name => `function ${name}() {}`).join('\n')
+      + '\nconst canvas = document.getElementById("game"); const renderer = {}; const GAME_SELECTION = {selector:false};\n'
+      + 'let ' + freeNames(NORMAL_APP_OBSERVER).filter(name => !new Set([...NORMAL_APP_ROOTS, 'canvas', 'renderer']).has(name)).join(',') + ';\n'
+      + 'function installBackGestureClr() {} function installMarginTouchClamp() {} function installGhostClickFilter() {} function installFocusModality() {}\n'
+      + 'document.addEventListener("keydown", function key(){}); document.addEventListener("keyup", function release(){}); canvas.addEventListener("pointerdown", function pointer(){});\n'
+      + 'installBackGestureClr(); installMarginTouchClamp(); installGhostClickFilter(); try { installFocusModality(); } catch(error) {}\n'
+      + 'renderer.setEffectsHost({}); if (GAME_SELECTION.selector) { boot(); } else { startRoP2(); }\n';
+    m = moduleRecord(resolve(sourceRoot, 'app.js'), moduleSource, NORMAL_APP_OBSERVER);
+    const dep = moduleRecord(resolve(sourceRoot, 'dep.js'), 'export const dependency = 0;\n');
+    for (const row of [m, dep]) addPin(row.path, row.bytes, row.sha256);
+    modules = [m, dep];
+    appClosure = extractNormalAppClosure(moduleSource);
+    appClosureUse = 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX';
+  }
   const html = addPin(resolve(root, 'public/index.html'), Buffer.byteLength(publicHtml), digest(publicHtml));
   const imageSource = addPin(resolve(root, 'public/assets/images/synthetic.png'), 15, digest('synthetic image'));
   const assetJsonSources = ['manifest', 'sprites', 'maps', 'font', 'catalogs', 'linked-text'].map(name => {
@@ -149,11 +173,9 @@ function fixture(t) {
     canvasFiles[name] = addPin(resolve(canvasBase, name), name.length, digest(name)).sha256;
   }
   const canvasRuntime = { node: 'v24.13.0', version: '1.0.9', files: canvasFiles };
-  const depSource = 'export const dependency = 0;\n', dep = { path: resolve(root, 'src/dep.js'), identifier: pathToFileURL(resolve(root, 'src/dep.js')).href,
-    bytes: Buffer.byteLength(depSource), sha256: digest(depSource), compiled_sha256: digest(depSource), observer_appended: false, source: depSource, sites: [] }; addPin(dep.path, dep.bytes, dep.sha256);
   const web = { audit_kind: 'actual-product-module-normal-start-web', status: 'WEB_NORMAL_START_OBSERVED', full_pack_parity: 'NOT_PROVEN',
     limits: { start_ms: START, pulse_ms: STEP, max_pulses: 2550, max_inputs: 256, max_rows: 4096, title_budget: 96, opening_budget: 1800, opening_confirm_every: 4, max_flush_rounds: 32, wall_timeout_ms: 180000 },
-    errors: [], modules: [m, dep], app_closure: extractNormalAppClosure(moduleSource), app_closure_use: 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX',
+    errors: [], modules, app_closure: appClosure, app_closure_use: appClosureUse,
     assets: [...assetJsonSources.map((row, i) => ({ path: row.path, bytes: row.bytes, sha256: row.sha256, url: 'assets/' + ['manifest', 'sprites', 'maps', 'font', 'catalogs', 'linked-text'][i] + '.json' })), { ...imageSource, url: '/assets/images/synthetic.png' }], asset_json_sources: assetJsonSources,
     dom: { ids: [...publicHtml.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]).sort(), html_sha256: html.sha256, html_source: publicHtml, limits: ['Static CPU DOM, not browser HTML/CSS/GPU/OS proof'] },
     cleanup: { error: null, errors: [], pending_raf: 0, pending_paint: 0, pending_decode: 0, wall_timers: 0, realm_closed: true, restored_forwarding_observers: 4,
@@ -161,8 +183,7 @@ function fixture(t) {
     instructions: [{ index: 0, stage: 'opening', clock_ms: START + STEP * 5, map: 105, chunk: 0, offset: 0, opcode: 0, operands: [] }], lifecycle: [], clock_ledger: [], png_files: [image] };
   const pulseStage = ms => ['actual-module-boot', 'actual-module-boot', 'title-accept', 'main-start', 'new-fresh', 'fresh-yes', 'first-stable-room'][(ms - START) / STEP];
   const clockRow = (kind, clock_ms, fields) => { const row = { index: web.clock_ledger.length, kind, clock_ms, ...fields }; web.clock_ledger.push(row); web.lifecycle.push({ ...clone(row), stage: pulseStage(clock_ms) }); };
-  clockRow('module-compiled', START, { ...m, source: undefined, original_prefix_exact: true });
-  clockRow('module-compiled', START, { ...dep, source: undefined, original_prefix_exact: true });
+  for (const moduleRecord of modules) clockRow('module-compiled', START, { ...moduleRecord, source: undefined, original_prefix_exact: true });
   const clockRead = ms => clockRow('clock-read', ms, { clock_kind: 'Date', value: ms, identifier: m.identifier, source_sha256: m.sha256, compiled_sha256: m.compiled_sha256,
     execution_context_id: 7, script_id: '21', site: m.sites[0] }); clockRead(START);
   const life = (kind, ms, fields = {}) => web.lifecycle.push({ index: web.lifecycle.length, kind, stage: pulseStage(ms), clock_ms: ms, ...fields });
@@ -194,7 +215,7 @@ function fixture(t) {
   web.rows.push(row('first-stable-room-scheduled', 6)); web.rows.push(row('first-stable-room', 6)); web.rows.forEach((row, index) => row.index = index);
   web.summary = { pulses: 6, input_pairs: 4, frames: web.rows.length, session_generations: 1, first_stable_room: web.rows.at(-1), source_normalization: 'NONE', boot: 'ACTUAL_MODULE_ENTRY',
     source_body_rewriting: 'NONE_READ_ONLY_OBSERVER_APPENDED', room_paint: 'FRESH_CAUSAL_SAME_OWNER_SESSION_REQUEST', physical_parity: 'NOT_PROVEN' };
-  web.clock = { modules: 2, reads: 7, timers: 0, denied: 0, clock_ms: START + STEP * 6, logical_ms: STEP * 6, closed: false, security_sandbox: 'NOT_PROVEN_NOT_SECURITY_SANDBOX',
+  web.clock = { modules: modules.length, reads: 7, timers: 0, denied: 0, clock_ms: START + STEP * 6, logical_ms: STEP * 6, closed: false, security_sandbox: 'NOT_PROVEN_NOT_SECURITY_SANDBOX',
     async_clock_ownership: 'LEXICAL_ASYNC_SITES_DENIED_HELPER_AFTER_AWAIT_NOT_PROVEN', physical_clock_parity: 'NOT_PROVEN' };
   const result = { audit_kind: 'actual-normal-first-room-semantic-boundary', source_before: source, source_after: source, source_sealed: true, status: 'CHECKED_DOMAINS_MATCH', failures: [], full_pack_parity: 'NOT_PROVEN',
     canvas_runtime_before: canvasRuntime, canvas_runtime_after: clone(canvasRuntime), canvas_runtime_unchanged: true,
@@ -273,6 +294,16 @@ test('synthetic complete saved boundary independently reconstructs pixels and ex
   assert.equal(v.native_named_state, 'OWNER_SYMBOLS_REDERIVED_FROM_PINNED_ORIGINAL_ELF_AND_CONTIGUOUS_RAW_READS'); assert.equal(v.full_rop1_parity, 'NOT_PROVEN'); assert.equal(v.all_frames_independently_verified, false);
   assert.notEqual(v.native_pulses, v.web_pulses, 'Independent finite lanes must not be falsely time-aligned');
 });
+test('synthetic modular Pack-1 saved boundary verifies packs/rop1/index.js without legacy app.js', t => {
+  const f = fixture(t, true), v = f.run();
+  assert.equal(v.status, 'SAVED_NORMAL_BOUNDARY_VERIFIED'); assert.equal(v.source_modules_verified, 3);
+  assert.equal(v.primary_rgb565.different_pixels, 0); assert.equal(v.all_frames_independently_verified, false);
+  assert.equal(f.web.app_closure_use, NORMAL_PACK_CLOSURE_USE);
+  assert.deepEqual(f.web.app_closure.files.map(row => row.path), ['packs/rop1/host/state.js', 'packs/rop1/index.js']);
+  assert.equal(f.web.modules.filter(module => module.observer_appended).length, 1);
+  assert.equal(f.web.modules.find(module => module.observer_appended).path, resolve(f.root, 'src/packs/rop1/index.js'));
+  assert.equal(f.web.modules.some(module => module.path.endsWith('app.js')), false);
+});
 const mutations = [
   ['missing host timing', f => { delete f.native.host_timing; }, /host timing receipt/],
   ['synthetic host timing', f => { f.native.host_timing.synthetic = true; }, /Synthetic timer/],
@@ -321,7 +352,7 @@ const mutations = [
   ['web exact Date now site credit removed', f => { f.web.clock_ledger.find(r => r.kind === 'clock-read').site = { ...f.m.sites[0], column: 1 }; }, /admitted synchronous exact AST/],
   ['web independent module prefix source absent from inventory', f => f.inventory.splice(f.inventory.findIndex(p => p.path === f.m.path), 1), /absent from original inventory/],
   ['web resource hash outside original inventory', f => { f.web.assets[0].sha256 = digest('other'); }, /Original inventory SHA/],
-  ['web resource path escapes Pack1 media', f => { f.web.assets[0].path = resolve(f.root, 'src/app.js'); }, /values|equal/],
+  ['web resource path escapes Pack1 media', f => { f.web.assets[0].path = resolve(f.root, 'src/not-pack-media.js'); }, /values|equal/],
   ['web final didRender journal removed', f => { f.web.lifecycle = f.web.lifecycle.filter(e => e.kind !== 'actual-core-didRender'); }, /same-session core didRender/],
   ['web didRender belongs to other session', f => { f.web.lifecycle.find(e => e.kind === 'actual-core-didRender').session_id = 2; }, /same-session core didRender/],
   ['web final renderer request belongs to replaced owner', f => { f.web.receipts[0].post_request++; }, /values|equal/],

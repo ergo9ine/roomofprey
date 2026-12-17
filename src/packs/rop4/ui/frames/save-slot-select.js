@@ -10,7 +10,8 @@
  *  - Init @0xc8cf8: comp 1 (action 6), rows 4 / 5 / 6 (actions 0 / 2 / 4), comps 2 / 0xb activated, NL_SetSlotData reads the slots;
  *  - rows: press -> pressed art (action 2i - 7), release -> cVar[0x11] = slot; a slot that may be saved (isSaveAbleSlot @0xc84d8: slot 0,
  *    or a bought slot with the purchase flag == 1) opens the warning (SetWarnPop @0xc8390: an empty slot saves at once); an unbought slot
- *    opens the store (ChangeFrame(2, 0x14)) unless its flag is non-zero; comp 0xb leaves (ChangeFrame(3, 2)); comp 3 has no release arm;
+ *    opens the store (ChangeFrame(2, 0x14)) unless its flag is non-zero; comp 0xb leaves (ChangeFrame(3, 2)); comp 3 has no release arm
+ *    natively (under `ROP4-B34` patched mode its release leaves exactly like comp 0xb);
  *  - SetWarnPop(true): comp 7 single, action 0 (1 = slide-in when the menu-effect byte cVar[0x1c] == 1), rows' collisions off; the buttons
  *    (9 yes, 10 no, 8 close) become single after the box finished (UI_OnSpriteEndFrame @0xc81fc); yes arms the save (ClosePop ->
  *    DoSaveSlot @0xc8160: cVar[0x10] = 1, ChangeFrame(2, 0xd) QuickSave);
@@ -18,6 +19,7 @@
  */
 
 import { BaseFrame } from '../framehost.js';
+import { applyRoP4Patch } from '../../core/patches/policy.js';
 import { Menu } from '../menu.js';
 import { setSlotData, drawSlotData } from './new-load.js';
 
@@ -157,6 +159,12 @@ export class SelSaveSlotFrame extends BaseFrame {
     if (this.warn) {
       if (i === 9) { this.saveNow = 1; this.setWarnPop(false); h.touchInitAll(); return; }
       if (i === 0xa || i === 8) { this.setWarnPop(false); h.touchInitAll(); }
+      return;
+    }
+    // [ROP4-B34] the bottom Back (comp 3) needs no release arm natively; patched mode returns like comp 0xb.
+    if (i === 3 && applyRoP4Patch(h.patchPolicy, 'ROP4-B34', 'saveSlotSelect.bottomBack', { comp: i })) {
+      h.changeFrame(3, 2);
+      h.touchInitAll();
       return;
     }
     if (i < 4) return;

@@ -8,7 +8,7 @@ import { miniActionCases, miniIdleCases, miniActionCommands, browserKey, project
   collectMiniCaseResult, emitMiniAuditPhase, guardMiniWrongAnswerCapturePhase } from '../tools/rop-audit/rop1-mini-action-pixel-audit.mjs';
 import * as hud from '../src/render/native-hud.js';
 import { HOST_NAMES, loadMiniExitModules, createMiniExitDom, createMiniExitHost } from '../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
-import { extractHostFunctions } from '../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from '../tools/rop-audit/rop1-audio-fast-audit.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 
@@ -448,7 +448,7 @@ test('native reuse rejects nonterminal status, runtime drift, reordered reads an
   }
 });
 test('single frame helper does not turn 55ms into two render acknowledgements', async () => {
-  const m = await loadMiniExitModules(root), env = createMiniExitDom(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const m = await loadMiniExitModules(root), env = createMiniExitDom(root), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const h = createMiniExitHost(host, m, env, 0); let renders = 0;
   try {
     const mini = h.mounted.session, original = mini.didRender.bind(mini);

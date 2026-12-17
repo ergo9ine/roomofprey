@@ -10,7 +10,7 @@
  * Record: `.analysis/rop5/audit/F-ui.md` §§5-6,8,11.
  * @module ui/rop5/input
  */
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 import { beenHit, formHitAt } from './hittest.js';
 import { ROP5_ID_HIDDEN, ROP5_ID_MODAL_MASK, ROP5_ID_SWALLOW } from './forms.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';

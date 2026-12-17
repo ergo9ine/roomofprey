@@ -2,35 +2,43 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { bgmSrc, createRoP3AudioAdapter, SFX_ID_MAX, sfxSrc } from '../../../src/packs/rop3/core/audio-policy.js';
-import { classifyRoP3Effect, createRoP3Boot, rop3DialogueAdvance, rop3DialoguePageView } from '../../../src/packs/rop3/core/boot.js';
+import { classifyRoP3Effect, createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop3/core/minigames/contract.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, playtimeAdvanceRoP3, playtimePauseRoP3, playtimeStartRoP3 } from '../../../src/packs/rop3/core/saves.js';
+import {
+  createRoP3PlayClock,
+  encodeProfileSave,
+  ITEM_SAVE_BYTES,
+  playtimeAdvanceRoP3,
+  playtimePauseRoP3,
+  playtimeStartRoP3,
+  PROFILE_SAVE_BYTES,
+  RUN_SAVE_BYTES,
+} from '../../../src/packs/rop3/core/saves.js';
 import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
 import { getSwitchEventRop3, setSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
-import { validateRoP3GameOverSprite } from '../../../src/packs/rop3/render/gameover.js';
 import { createGmUiMachine, createPaperMachine } from '../../../src/packs/rop3/render/menu.js';
 import { createRoP3OptState, rop3OptKey, rop3OptOpenSub } from '../../../src/packs/rop3/render/optmenu.js';
-import { ROP3_SYS_ROWS } from '../../../src/packs/rop3/render/secondary.js';
-import { parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
 import * as startconfirm from '../../../src/packs/rop3/render/startconfirm.js';
-import { drawRoP3Page, layoutRoP3HfText } from '../../../src/packs/rop3/render/text.js';
 import { loadTouchLayouts } from '../../../src/packs/rop3/resources/touch-layout.js';
 import { ROP3_KEYS } from '../../../src/packs/rop3/ui/frames.js';
 import { createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createYesNo, keyYesNo } from '../../../src/packs/rop3/ui/popup.js';
 import { SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
-import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
+import { createRoP3SavesAdapter, projectProfileSave } from '../../../src/packs/rop3/ui/saves.js';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
-import { createRoP3RepaintHost, extractRoP3RepaintSource } from '../../helpers/rop3-s04-host-repaint.js';
+import {
+  createRop3HostContext,
+  makeStubCanvas,
+  makeStubRenderer,
+} from '../../helpers/rop3-host-test-harness.js';
+import { createRoP3RepaintHost } from '../../helpers/rop3-s04-host-repaint.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -92,15 +100,6 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 
-const SOURCE = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-
-function slice(startText, endText) {
-  const start = SOURCE.indexOf(startText);
-  const end = SOURCE.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return SOURCE.slice(start, end);
-}
-
 function harness() {
   const data = {};
   const storage = {
@@ -123,31 +122,27 @@ function harness() {
   // The player just activated Save, so the System cursor is row 1.
   const leaf = { kind: 'sys', cursor: 1, cm: { action: 1, cell: 0 }, paper: { paperMot: 0x0d } };
   const shell = { menu: { paper: { paperMot: 0x0d }, ui: {}, tab: 4 }, leaf, titleLeaf: null };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3Host: { saves: adapter },
-    ROP3_SYS_ROWS,
-    rop3GameStarted: false,
-    isMovingPaperMot: () => false,
-    createYesNo: () => ({ isYesNoLSel: 0 }),
-    rop3CloseGameMenu: (via) => { calls.push(['close-menu', via]); return 'closed'; },
-    rop3ReturnToMainMenu: () => {},
-    rop3CloseSysHelp: () => 'help:close',
-    rop3SysHelpKeyNative: () => 'help',
-    rop3GameMenuTabSelect: () => 'tab',
-    rop3DetailMenuClose: () => 'menu:open',
-    requestRoP3QuickSave: (effect) => adapter.requestQuickSave(effect),
-    rop3OpenTitleLeaf: (kind) => { calls.push(['title-leaf', kind]); return `title:${kind}`; },
-    mountRoP3SysHelp: () => { if (shell.leaf) shell.leaf.subLeaf = 'help'; calls.push(['mount-help']); return 'subleaf:help'; },
-    mountRoP3SysQuitAsk: () => 'subleaf:quit',
+  const { c } = createRop3HostContext({
+    cOverrides: {
+      rop3Shell: shell,
+      rop3Host: { saves: adapter },
+      rop3GameStarted: false,
+      isMovingPaperMot: () => false,
+      createYesNo: () => ({ isYesNoLSel: 0 }),
+      rop3CloseGameMenu: (via) => { calls.push(['close-menu', via]); return 'closed'; },
+      rop3ReturnToMainMenu: () => {},
+      rop3CloseSysHelp: () => 'help:close',
+      rop3SysHelpKeyNative: () => 'help',
+      rop3GameMenuTabSelect: () => 'tab',
+      rop3DetailMenuClose: () => 'menu:open',
+      requestRoP3QuickSave: (effect) => adapter.requestQuickSave(effect),
+      rop3OpenTitleLeaf: (kind) => { calls.push(['title-leaf', kind]); return `title:${kind}`; },
+      mountRoP3SysHelp: () => { if (shell.leaf) shell.leaf.subLeaf = 'help'; calls.push(['mount-help']); return 'subleaf:help'; },
+      mountRoP3SysQuitAsk: () => 'subleaf:quit',
+    },
   });
-  const hasBind = SOURCE.includes('function rop3BindManualSaveTouch(');
-  const bindName = hasBind ? ', rop3BindManualSaveTouch' : '';
-  const code = `${slice('    function rop3SysActivate(r) {', '    /** [P3-C27 A-01]')}\n${slice('    function rop3PreGameSysKey(mapped) {', '    function rop3PreGameSysTap(')}\n${slice('    function rop3PreGameSysTap(', '    /* ---------------- [SB-19]')}\n({ rop3SysActivate, rop3PreGameSysKey, rop3PreGameSysTap${bindName} });`;
-  const api = vm.runInContext(code, ctx);
-  if (hasBind) api.rop3BindManualSaveTouch();
-  return { adapter, leaf, shell, calls, api };
+  c.rop3BindManualSaveTouch();
+  return { adapter, leaf, shell, calls, api: c, context: c };
 }
 
 function openToProcess(h) {
@@ -219,40 +214,36 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 
-const APP = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-
-function slice(startText, endText) {
-  const start = APP.indexOf(startText);
-  const end = APP.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return APP.slice(start, end);
-}
-
 function makeContext({ clock, game, gameStarted = true }) {
-  const ctx = vm.createContext({
-    rop3GameStarted: gameStarted,
-    rop3Shell: { menu: null, leaf: null, collection: null, titleLeaf: null, front: null },
-    rop3Host: {
-      saves: { quickSavePopup: null, saveStep: 0, status: () => ({ quickSaveState: 0 }) },
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: { game },
       gameover: { unmount() {} },
-      credits: { status: () => ({ mounted: false }), unmount() {} },
-      select: { status: () => ({ mounted: false }), unmount() {} },
-      audio: { handle() {} },
-      title: { openMainMenu() {} },
+      credits: { status: () => ({ mounted: false }) },
     },
-    rop3PlayClock: clock,
-    rop3: { session: { game }, gameover: { unmount() {} }, credits: { status: () => ({ mounted: false }) } },
-    rop3Mini: null,
-    rop3Fx: {},
-    rop3LeaveFxSeen: 0,
-    rop3WallNow: () => 1700000000000,
-    canvas: { dataset: {} },
-    notify: () => {},
-    playtimePauseRoP3, playtimeAdvanceRoP3,
+    nowMs: () => 1700000000000,
+    cOverrides: {
+      rop3GameStarted: gameStarted,
+      rop3Shell: { menu: null, leaf: null, collection: null, titleLeaf: null, front: null },
+      rop3Host: {
+        saves: { quickSavePopup: null, saveStep: 0, status: () => ({ quickSaveState: 0 }) },
+        gameover: { unmount() {} },
+        credits: { status: () => ({ mounted: false }), unmount() {} },
+        select: { status: () => ({ mounted: false }), unmount() {} },
+        audio: { handle() {} },
+        title: { openMainMenu() {} },
+      },
+      rop3PlayClock: clock,
+      rop3Mini: null,
+      rop3Fx: {},
+      rop3LeaveFxSeen: 0,
+      rop3WallNow: () => 1700000000000,
+      canvas: { dataset: {} },
+      notify: () => {},
+      playtimePauseRoP3, playtimeAdvanceRoP3,
+    },
   });
-  const code = `${slice('    function rop3PauseForTitleTimeline(g) {', '    function rop3PlaytimeSlice(dtMs) {')}\n${slice('    function rop3PlaytimeSlice(dtMs) {', '    let rop3RoomWallPendingMs;')}\n${slice('    function rop3ReturnToMainMenu(via) {', '    /** Walk new VM effects')}\n({ rop3PauseForTitleTimeline, rop3PlaytimeSlice, rop3ReturnToMainMenu });`;
-  ctx.api = vm.runInContext(code, ctx);
-  return ctx;
+  return c;
 }
 
 function setup(game) {
@@ -297,17 +288,17 @@ test('QuickSave_Render state 1 resumes on the first 3->2 render', () => {
   assert.equal(game.playTimeMs, 1000);
   assert.equal(adapter.saveStep, 3);
   assert.equal(adapter.status().quickSaveState, 1);
-  ctx.api.rop3PlaytimeSlice(50); // slice sees step 3, but state 1 already resumes
+  ctx.rop3PlaytimeSlice(50); // slice sees step 3, but state 1 already resumes
   adapter.advanceSave(); // ProcessSave 3 -> 2, same render as the resume
   assert.equal(adapter.saveStep, 2);
   assert.equal(clock.paused, 0, 'state 1 calls EventMgr_Render on the first 3->2 render (@0x53390)');
   assert.equal(clock.runMs, 0, 'PlaytimePause(0) @0x4c258 restamps; the resume slice is not charged');
-  ctx.api.rop3PlaytimeSlice(50);
+  ctx.rop3PlaytimeSlice(50);
   adapter.advanceSave();
   assert.equal(adapter.saveStep, 1);
   assert.equal(clock.runMs, 50);
-  ctx.api.rop3PlaytimeSlice(5000);
-  ctx.api.rop3PlaytimeSlice(1000);
+  ctx.rop3PlaytimeSlice(5000);
+  ctx.rop3PlaytimeSlice(1000);
   playtimePauseRoP3(clock, game, 1);
   assert.equal(game.playTimeMs, 7050, '1000 banked at open + 50 + 5000 + 1000 from the resume anchor');
 });
@@ -316,14 +307,14 @@ test('returning to the title adds no pause, so the title dwell keeps counting', 
   const game = { playTimeMs: 0, swMissionBytes: [] };
   const clock = setup(game);
   const ctx = makeContext({ clock, game });
-  ctx.api.rop3PlaytimeSlice(0); // the resume render re-stamps without charging
-  ctx.api.rop3PlaytimeSlice(7000); // notice dwell + ending tail
-  ctx.api.rop3ReturnToMainMenu('lw5:op28');
+  ctx.rop3PlaytimeSlice(0); // the resume render re-stamps without charging
+  ctx.rop3PlaytimeSlice(7000); // notice dwell + ending tail
+  ctx.rop3ReturnToMainMenu('lw5:op28');
   assert.equal(clock.paused, 0, 'loader5/MainMenu_initVal never touch frame+0x68');
   assert.equal(ctx.rop3GameStarted, false);
-  ctx.api.rop3PlaytimeSlice(1000); // title dwell
+  ctx.rop3PlaytimeSlice(1000); // title dwell
   assert.equal(clock.runMs, 8000, 'the out-of-game running latch keeps accruing');
-  ctx.api.rop3PauseForTitleTimeline(game); // TimeLine_OnMsgOpen @0x54fb4
+  ctx.rop3PauseForTitleTimeline(game); // TimeLine_OnMsgOpen @0x54fb4
   assert.equal(game.playTimeMs, 9000, 'TimeLine banks the whole running interval');
   assert.equal(clock.paused, 1);
 });
@@ -332,7 +323,7 @@ test('a never-started title clock still takes the P3-P3L3-01 epoch fold', () => 
   const game = { playTimeMs: 0, swMissionBytes: new Array(3).fill(0) };
   const clock = createRoP3PlayClock(); // cold title: stamp 0, latch 0
   const ctx = makeContext({ clock, game, gameStarted: false });
-  ctx.api.rop3PauseForTitleTimeline(game);
+  ctx.rop3PauseForTitleTimeline(game);
   assert.equal(game.playTimeMs, 1700000000000, 'unstamped +0x60 folds epoch time');
   assert.equal(clock.paused, 1);
 });
@@ -366,15 +357,10 @@ test('a never-started title clock still takes the P3-P3L3-01 epoch fold', () => 
  *  This test runs the real return-to-title, dgReinit and rop3PlaytimeSlice.
  */
 
-
-const APP = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-
-function slice(startText, endText) {
-  const start = APP.indexOf(startText);
-  const end = APP.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return APP.slice(start, end);
-}
+// Native ARM32 parity suite: exercise strict-original behavior (bypassing Phase 4 patched defaults).
+setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY);
+before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
+after(() => setActiveRoP3PatchPolicy(null));
 
 test('mode-2 restart keeps the menu pause through the title and excludes the opening gap', () => {
   const clock = createRoP3PlayClock();
@@ -384,50 +370,66 @@ test('mode-2 restart keeps the menu pause through the title and excludes the ope
   playtimePauseRoP3(clock, game, 1); // GameMenu_OnMsgOpen @0x59198
   assert.equal(clock.paused, 1);
   assert.equal(game.playTimeMs, 1000);
-  const ctx = vm.createContext({
-    rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null, collection: null, titleLeaf: null, front: null },
-    rop3Host: {
-      saves: { quickSavePopup: null, status: () => ({ quickSaveState: 0 }), saveStep: 0 },
-      gameover: { unmount() {} },
-      credits: { status: () => ({ mounted: false }), unmount() {} },
-      select: { status: () => ({ mounted: false }), unmount() {} },
-      audio: { handle() {} },
-      title: { openMainMenu() {} },
-    },
-    rop3PlayClock: clock,
+  const { c } = createRop3HostContext({
     rop3: {
-      session: { game, resetRoP3Run: () => {} },
+      session: { game, profile: {}, resetRoP3Run: () => {} },
       gameover: { unmount() {} },
       credits: { status: () => ({ mounted: false }) },
     },
-    rop3Mini: null,
-    rop3Fx: {},
-    rop3LeaveFxSeen: 0,
-    canvas: { dataset: {} },
-    notify: () => {},
-    playtimePauseRoP3,
-    playtimeAdvanceRoP3,
-    rop3MissionPopDrain: () => {},
+    cOverrides: {
+      rop3GameStarted: true,
+      rop3Shell: { menu: null, leaf: null, collection: null, titleLeaf: null, front: null },
+      rop3PlayClock: clock,
+      rop3Mini: null,
+      rop3Fx: {},
+      rop3LeaveFxSeen: 0,
+      canvas: { dataset: {} },
+      notify: () => {},
+      playtimePauseRoP3,
+      playtimeAdvanceRoP3,
+      rop3MissionPopDrain: () => {},
+    },
   });
-  const code = `${slice('    function rop3PlaytimeSlice(dtMs) {', '    let rop3RoomWallPendingMs;')}\n${slice('    function rop3ReturnToMainMenu(via) {', '    /** Walk new VM effects')}\n({ rop3PlaytimeSlice, rop3ReturnToMainMenu, ${slice('      dgReinit: () => {', '      audio: rop3Host.audio,')} });`;
-  const api = vm.runInContext(code, ctx);
+  // The run driver captured the real saves adapter at install time: give it a
+  // memory transport holding one valid mode-2 record (the saved 1000 ms ride
+  // its kg_h half), and replace the unrelated title/audio owners with silent
+  // doubles.
+  const data = new Map();
+  const zeroHex = (n) => '00'.repeat(n);
+  const hexOf = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const kg = encodeProfileSave(projectProfileSave(game, {}));
+  assert.equal(kg.length, PROFILE_SAVE_BYTES);
+  data.set('roomofprey3.save.run', JSON.stringify({
+    format: 'roomofprey3-native-save-v1',
+    savedAtMs: 0,
+    kg_h: hexOf(kg),
+    dg_u: zeroHex(RUN_SAVE_BYTES),
+    it_e: zeroHex(ITEM_SAVE_BYTES),
+  }));
+  c.state.session.hostCtx.storage = {
+    getItem: (k) => data.get(k) ?? null,
+    setItem: (k, v) => { data.set(k, String(v)); },
+    removeItem: (k) => { data.delete(k); },
+  };
+  const host = c.state.session.host;
+  host.audio = { handle() {} };
+  host.title = { openMainMenu() {} };
   // QuitGame yes -> loader5 -> title. The first title slice must leave +0x68.
-  api.rop3ReturnToMainMenu('lw5:quit');
-  assert.equal(ctx.rop3GameStarted, false);
-  api.rop3PlaytimeSlice(50);
+  c.rop3ReturnToMainMenu('lw5:quit');
+  assert.equal(c.rop3GameStarted, false);
+  c.rop3PlaytimeSlice(50);
   assert.equal(clock.paused, 1, 'MainMenu_initVal @0x6f730 does not resume a paused latch');
   assert.equal(game.playTimeMs, 1000, 'the title slice is not banked');
-  api.dgReinit();
+  c.rop3RunDriver.prepare('restart'); // GameData_loadDataType mode 2 -> dgReinit (initDGameData)
   assert.equal(clock.paused, 1, 'initDGameData @0x4d87c never writes frame+0x68');
   assert.equal(clock.runMs, 0);
   // LoadFrame lw3 -> PlaytimeStart writes only +0x60. The first opening
   // render (now in game) resumes and does not charge its 50 ms.
   playtimeStartRoP3(clock);
   assert.equal(clock.paused, 1, 'PlaytimeStart @0x4fd30 writes the stamp only');
-  ctx.rop3GameStarted = true;
-  api.rop3PlaytimeSlice(50);
-  api.rop3PlaytimeSlice(1000);
+  c.rop3GameStarted = true;
+  c.rop3PlaytimeSlice(50);
+  c.rop3PlaytimeSlice(1000);
   playtimePauseRoP3(clock, game, 1);
   assert.equal(game.playTimeMs, 2000, 'saved 1000 + 1000 ms of play; the 50 ms opening gap is excluded');
 });
@@ -464,15 +466,6 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 
-const SOURCE = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-
-function slice(startText, endText) {
-  const start = SOURCE.indexOf(startText);
-  const end = SOURCE.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return SOURCE.slice(start, end);
-}
-
 function harness() {
   const data = {};
   const storage = {
@@ -494,30 +487,38 @@ function harness() {
   const calls = [];
   const leaf = { kind: 'sys', cursor: 0, cm: { action: 1, cell: 0 }, paper: { paperMot: 0x0d } };
   const shell = { menu: { paper: { paperMot: 0x0d }, ui: {}, tab: 4 }, leaf, titleLeaf: null };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3Host: { saves: adapter, menu: { handleKey: (k) => { calls.push(['menu', k]); return `sys:${k}`; } } },
-    ROP3_SYS_ROWS,
-    rop3GameStarted: false,
-    isMovingPaperMot: () => false,
-    createYesNo: () => ({ isYesNoLSel: 0 }),
-    rop3CloseGameMenu: () => { calls.push(['close-menu']); return 'closed'; },
-    rop3ReturnToMainMenu: (via) => { calls.push(['return', via]); },
-    rop3CloseSysHelp: (via) => { calls.push(['close-help', via]); return 'help:close'; },
-    rop3SysHelpKeyNative: (code) => { calls.push(['help-key', code]); return `help:${code}`; },
-    rop3GameMenuTabSelect: (right, via) => { calls.push(['tab', right, via]); return `tab:${right ? 3 : 1}`; },
-    rop3DetailMenuClose: (via) => { calls.push(['detail-close', via]); return 'menu:open'; },
-    requestRoP3QuickSave: (effect) => adapter.requestQuickSave(effect),
-    rop3OpenTitleLeaf: (kind) => { calls.push(['title-leaf', kind]); return `title:${kind}`; },
-    mountRoP3SysHelp: () => { if (shell.leaf) shell.leaf.subLeaf = 'help'; calls.push(['mount-help']); return 'subleaf:help'; },
-    mountRoP3SysQuitAsk: () => { if (shell.leaf) shell.leaf.subLeaf = 'quit'; calls.push(['mount-quit']); return 'subleaf:quit'; },
-    rop3CloseLeaf: (via) => { calls.push(['close-leaf', via]); return 'closed-leaf'; },
-    rop3Session: { hudKey: (k) => { calls.push(['hud', k]); } },
+  const { c } = createRop3HostContext({
+    cOverrides: {
+      rop3Shell: shell,
+      rop3Host: {
+        saves: adapter,
+        menu: {
+          handleKey: (k) => { calls.push(['menu', k]); return `sys:${k}`; },
+          status: () => ({ popup: null }),
+        },
+      },
+      rop3GameStarted: false,
+      isMovingPaperMot: () => false,
+      createYesNo: () => ({ isYesNoLSel: 0 }),
+      rop3CloseGameMenu: () => { calls.push(['close-menu']); return 'closed'; },
+      rop3ReturnToMainMenu: (via) => { calls.push(['return', via]); },
+      rop3CloseSysHelp: (via) => { calls.push(['close-help', via]); return 'help:close'; },
+      rop3SysHelpKeyNative: (code) => { calls.push(['help-key', code]); return `help:${code}`; },
+      rop3PreGameSelectTab: (tab, via) => { calls.push(['tab', tab, via]); return `tab:${tab}`; },
+      rop3DetailMenuClose: (via) => { calls.push(['detail-close', via]); return 'menu:open'; },
+      requestRoP3QuickSave: (effect) => adapter.requestQuickSave(effect),
+      rop3OpenTitleLeaf: (kind) => { calls.push(['title-leaf', kind]); return `title:${kind}`; },
+      mountRoP3SysHelp: () => { if (shell.leaf) shell.leaf.subLeaf = 'help'; calls.push(['mount-help']); return 'subleaf:help'; },
+      mountRoP3SysQuitAsk: () => { if (shell.leaf) shell.leaf.subLeaf = 'quit'; calls.push(['mount-quit']); return 'subleaf:quit'; },
+      rop3CloseLeaf: (via) => { calls.push(['close-leaf', via]); return 'closed-leaf'; },
+      rop3Session: { hudKey: (k) => { calls.push(['hud', k]); } },
+      isEditableKeyTarget: () => false,
+    },
   });
-  const code = `${slice('    function rop3SysActivate(r) {', '    /** [P3-C27 A-01]')}\n${slice('    function rop3PreGameSysKey(mapped) {', '    function rop3PreGameSysTap(')}\n({ rop3SysActivate, rop3PreGameSysKey });`;
-  const api = vm.runInContext(code, ctx);
-  return { adapter, leaf, shell, calls, ctx, api };
+  // The persistent GameMenu tab strip starts on the middle tab so a
+  // right/left press selects tab 3/1 (the fixture the old seam encoded).
+  c.state.shell.gameMenu.cur = 2;
+  return { adapter, leaf, shell, calls, ctx: c, api: c };
 }
 
 function doneManual(h) {
@@ -554,11 +555,11 @@ test('digits 1/3 reach GameMenu_LeftRight during a manual notice', () => {
   const h = harness();
   doneManual(h);
   assert.equal(h.api.rop3PreGameSysKey('3'), 'tab:3');
-  assert.ok(h.calls.some((c) => c[0] === 'tab' && c[1] === true), '0x33 -> GameMenu_LeftRight(right)');
+  assert.ok(h.calls.some((c) => c[0] === 'tab' && c[1] === 3), '0x33 -> GameMenu_LeftRight(right)');
   const h2 = harness();
   doneManual(h2);
   assert.equal(h2.api.rop3PreGameSysKey('1'), 'tab:1');
-  assert.ok(h2.calls.some((c) => c[0] === 'tab' && c[1] === false), '0x31 -> GameMenu_LeftRight(left)');
+  assert.ok(h2.calls.some((c) => c[0] === 'tab' && c[1] === 1), '0x31 -> GameMenu_LeftRight(left)');
 });
 
 test('a scripted collection notice keeps QuickSave_KeyPressed ownership', () => {
@@ -578,27 +579,19 @@ test('the in-game keydown branch routes manual notices through the System handle
   const h = harness();
   h.ctx.rop3GameStarted = true;
   doneManual(h);
-  const start = SOURCE.indexOf('        else if (rop3Host.saves.quickSavePopup) {');
-  const end = SOURCE.indexOf("        else if (snap.wait === 'gameover')", start);
-  assert.ok(start >= 0 && end > start, 'mapped-key manual save branch found');
-  const branch = SOURCE.slice(start, end).replace('else if (rop3Host.saves.quickSavePopup)', 'if (rop3Host.saves.quickSavePopup)');
-  const ctx = vm.createContext({
-    rop3Host: h.ctx.rop3Host,
-    rop3Shell: h.shell,
-    rop3CloseLeaf: h.ctx.rop3CloseLeaf,
-    rop3Session: h.ctx.rop3Session,
-    canvas: h.ctx.canvas,
-    mapped: 'OK',
-    verdict: null,
+  const pressKey = (key) => h.ctx.handleRoP3Keydown({
+    key,
+    target: null,
+    preventDefault() {},
+    stopPropagation() {},
   });
-  vm.runInContext(`(function () {\n${branch}\n})()`, ctx);
-  assert.equal(ctx.verdict, 'menu:sys:OK', 'SysMenu_KeyPressed @0x59768 dispatches OK to SysMenu_select');
+  pressKey('Enter');
+  assert.equal(h.ctx.canvas.dataset.rop3SoftkeyTap, 'key:OK:menu:sys:OK',
+    'SysMenu_KeyPressed @0x59768 dispatches OK to SysMenu_select');
   assert.ok(h.calls.some((c) => c[0] === 'menu' && c[1] === 'OK'));
   // CLR keeps the existing marked S06-19 bypass.
-  ctx.mapped = 'CLR';
-  ctx.verdict = null;
-  vm.runInContext(`(function () {\n${branch}\n})()`, ctx);
-  assert.match(String(ctx.verdict), /^quicksave:clr:/);
+  pressKey('Escape');
+  assert.match(String(h.ctx.canvas.dataset.rop3SoftkeyTap), /^key:CLR:quicksave:clr:/);
   assert.equal(h.adapter.quickSavePopup.deferred, true);
 });
     });
@@ -631,16 +624,7 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 
-const ROOT = new URL('..', __TESTS_URL);
-const SOURCE = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
 const SHELL = JSON.parse(fs.readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8'));
-
-function slice(startText, endText) {
-  const start = SOURCE.indexOf(startText);
-  const end = SOURCE.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return SOURCE.slice(start, end);
-}
 
 function harness({ withSaves = false } = {}) {
   const data = {};
@@ -661,20 +645,19 @@ function harness({ withSaves = false } = {}) {
   const calls = [];
   const leaf = { kind: 'sys', cursor: 0, cm: { action: 1, cell: 0 }, paper: { paperMot: 0x0d } };
   const shell = { menu: null, leaf, titleLeaf: null };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3Host: withSaves ? { saves: adapter } : { saves: { quickSavePopup: null } },
-    rop3TouchLayouts: loadTouchLayouts(SHELL),
-    isMovingPaperMot: () => false,
-    rop3SysSubLeafTap: () => 'subl',
-    rop3DetailMenuClose: (via) => { calls.push(['close', via]); shell.leaf = null; return 'closed'; },
-    rop3PreGameSelectTab: (tab, via) => { calls.push(['tab', tab, via]); return `title-tab:${tab}`; },
-    rop3SysActivate: (row) => { calls.push(['row', row]); return `sys:${row}`; },
+  const { c } = createRop3HostContext({
+    cOverrides: {
+      rop3Shell: shell,
+      rop3Host: withSaves ? { saves: adapter } : { saves: { quickSavePopup: null } },
+      rop3TouchLayouts: loadTouchLayouts(SHELL),
+      isMovingPaperMot: () => false,
+      rop3SysSubLeafTap: () => 'subl',
+      rop3DetailMenuClose: (via) => { calls.push(['close', via]); shell.leaf = null; return 'closed'; },
+      rop3PreGameSelectTab: (tab, via) => { calls.push(['tab', tab, via]); return `title-tab:${tab}`; },
+      rop3SysActivate: (row) => { calls.push(['row', row]); return `sys:${row}`; },
+    },
   });
-  const code = `${slice('    function rop3BankAct(', '    function rop3CountMissionSwitches(')}\n${slice('    function rop3PreGameSysTap(', '    /* ---------------- [SB-19]')}\n({ rop3BankAct, rop3LeafBankAct, rop3PreGameSysTap });`;
-  const api = vm.runInContext(code, ctx);
-  return { adapter, calls, leaf, shell, ctx, api, data };
+  return { adapter, calls, leaf, shell, ctx: c, api: c, data };
 }
 
 test('a tap during a title-side manual save is retained and consumed by the completing render', () => {
@@ -695,33 +678,13 @@ test('a tap during a title-side manual save is retained and consumed by the comp
   assert.equal(h.adapter.quickSave.writeCount, 1, 'exactly one write');
 });
 
-test('the generic title tap branch also defers the manual touch', () => {
+test('the generic title tap branch also defers the manual touch', async () => {
   const h = harness({ withSaves: true });
   h.adapter.requestQuickSave({ mode: 0 });
   h.adapter.tick(50);
   assert.equal(h.adapter.saveStep, SAVE_STEP.PROCESS);
-  const fnStart = SOURCE.indexOf('    async function routeRoP3LogicalTap(');
-  assert.ok(fnStart >= 0, 'routeRoP3LogicalTap found');
-  const start = SOURCE.indexOf('      if (!rop3GameStarted) {', fnStart);
-  const end = SOURCE.indexOf('      if (rop3Host.menu.status().popup) {', start);
-  assert.ok(start >= 0 && end > start, 'routeRoP3LogicalTap title branch found');
-  const branch = SOURCE.slice(start, end);
-  const ctx = vm.createContext({
-    rop3GameStarted: false,
-    rop3PendingLoadWhat5: false,
-    rop3Host: { saves: h.adapter, front: null },
-    rop3Shell: h.shell,
-    rop3PreGameSysTap: h.api.rop3PreGameSysTap,
-    rop3CollKey: () => 'coll',
-    rop3NbTap: () => 'nb',
-    rop3HostTitle: null,
-    canvas: h.ctx.canvas,
-    lx: 120,
-    ly: 200,
-    verdict: null,
-  });
-  vm.runInContext(`(function () {\n${branch}\n})()`, ctx);
-  assert.equal(ctx.verdict, 'leaf:quicksave:ok-hold:2');
+  await h.ctx.routeRoP3LogicalTap(120, 200);
+  assert.equal(h.ctx.canvas.dataset.rop3SoftkeyTap, '120,200:leaf:quicksave:ok-hold:2');
   assert.equal(h.adapter.quickSave.pendingTouch, true);
   h.adapter.tick(50);
   assert.equal(h.adapter.saveStep, SAVE_STEP.IDLE);
@@ -755,35 +718,27 @@ test('the generic title tap branch also defers the manual touch', () => {
  */
 
 
-const SOURCE = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
 const SHELL = JSON.parse(fs.readFileSync(new URL('../public/assets3/shell-records.json', __TESTS_URL), 'utf8'));
-
-function slice(startText, endText) {
-  const start = SOURCE.indexOf(startText);
-  const end = SOURCE.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText.slice(0, 40)} slice`);
-  return SOURCE.slice(start, end);
-}
 
 function harness() {
   const calls = [];
   const leaf = { kind: 'sys', cursor: 0, cm: { action: 1, cell: 0 }, paper: { paperMot: 0x0d } };
   const shell = { menu: null, leaf, titleLeaf: null };
-  const ctx = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3GameStarted: true,
-    rop3Host: { saves: { quickSavePopup: null } },
-    rop3TouchLayouts: loadTouchLayouts(SHELL),
-    isMovingPaperMot: () => false,
-    rop3SysSubLeafTap: () => 'subl',
-    rop3DetailMenuClose: (via) => { calls.push(['close', via]); shell.leaf = null; return 'closed'; },
-    rop3PreGameSelectTab: (tab, via) => { calls.push(['tab', tab, via]); return `title-tab:${tab}`; },
-    rop3SysActivate: (row) => { calls.push(['row', row]); return `sys:${row}`; },
+  const { c } = createRop3HostContext({
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+    cOverrides: {
+      rop3Shell: shell,
+      rop3GameStarted: true,
+      rop3Host: { saves: { quickSavePopup: null } },
+      rop3TouchLayouts: loadTouchLayouts(SHELL),
+      isMovingPaperMot: () => false,
+      rop3SysSubLeafTap: () => 'subl',
+      rop3DetailMenuClose: (via) => { calls.push(['close', via]); shell.leaf = null; return 'closed'; },
+      rop3PreGameSelectTab: (tab, via) => { calls.push(['tab', tab, via]); return `title-tab:${tab}`; },
+      rop3SysActivate: (row) => { calls.push(['row', row]); return `sys:${row}`; },
+    },
   });
-  const code = `${slice('    function rop3BankAct(', '    function rop3CountMissionSwitches(')}\n${slice('    function rop3PreGameSysTap(', '    /* ---------------- [SB-19]')}\n({ rop3BankAct, rop3LeafBankAct, rop3PreGameSysTap });`;
-  const api = vm.runInContext(code, ctx);
-  return { calls, leaf, shell, ctx, api };
+  return { calls, leaf, shell, ctx: c, api: c };
 }
 
 test('a title-side System tap reads the inherited T_D_MM page 0x14 act, not T_D_GM', () => {
@@ -1386,38 +1341,25 @@ after(() => setActiveRoP3PatchPolicy(null));
 const here = path.dirname(fileURLToPath(__TESTS_URL));
 const ROOT = path.join(here, '..');
 
-/* ----------------------------------------------------- production slices -- */
+/* ----------------------------------------------------- production host -- */
 
-const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const PRODUCTION = new Set([
-  'sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding',
-  'resolveRoP3Minigame', 'rop3GameSlice', 'rop3OnAppShow', 'rop3OnAppHide',
-  'rop3TitleLeafSlice', 'rop3FrontSlice', 'rop3CollectionSlice',
-]);
-const slices = new Map();
-(function walk(node) {
-  if (!node?.type) return;
-  if (node.type === 'FunctionDeclaration' && PRODUCTION.has(node.id?.name)) {
-    // sceneMusicByte exists for pack 2 and pack 3; the pack-3 host closure is
-    // the later declaration, so keep the last occurrence.
-    slices.set(node.id.name, APP_SRC.slice(...node.range));
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value?.type) walk(value);
-  }
-})(parse(APP_SRC, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-for (const name of ['sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding', 'resolveRoP3Minigame', 'rop3GameSlice', 'rop3OnAppShow', 'rop3OnAppHide', 'rop3TitleLeafSlice', 'rop3FrontSlice', 'rop3CollectionSlice']) {
-  assert.ok(slices.has(name), `missing production function ${name}`);
-}
-
+/**
+ * Install the real modular host stack over the suite's seam context.
+ * @param {string[]} names installed lanes the fixture relies on
+ * @param {any} ctx seam object (stubs override the lane methods on `c`)
+ * @returns {any} the real host context `c`
+ */
 function runSlice(names, ctx) {
-  const code = [...names].filter((n) => slices.has(n)).map((n) => slices.get(n)).join('\n');
-  const exposed = [...names].filter((n) => slices.has(n));
-  vm.runInContext(`${code}\nglobalThis.__slice = { ${exposed.join(', ')} };`,
-    vm.createContext(ctx), { timeout: 10000 });
-  return ctx;
+  const { c } = createRop3HostContext({
+    rop3: ctx.rop3 ?? null,
+    canvas: ctx.canvas ?? makeStubCanvas(),
+    renderer: makeStubRenderer(),
+    cOverrides: ctx,
+  });
+  for (const name of names) {
+    assert.equal(typeof c[name], 'function', `missing production host lane ${name}`);
+  }
+  return c;
 }
 
 /* ------------------------------------------------------------ fixtures -- */
@@ -1490,8 +1432,8 @@ test('S16-02: a save landing stamps the scene header, runs the entry tick, then 
     importRoP3RunRecord() {}, rop3Host: { audio: adapter, saves: { saveProfile() {} } },
     requestRoP3QuickSave() {}, publishRoP3VmState() {}, notify() {},
   };
-  runSlice(['sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding'], ctx);
-  await ctx.__slice.applyRoP3RunLanding({ run: { mapId: 10 } }, {});
+  const host = runSlice(['sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding'], ctx);
+  await host.applyRoP3RunLanding({ run: { mapId: 10 } }, {});
   assert.equal(ctx.canvas.dataset.rop3SaveError, undefined, 'the landing must not fail');
   assert.equal(ctx.canvas.dataset.rop3AudioDrainError, undefined, 'the drain must not fail');
   assert.equal(s.mapId, 10);
@@ -1518,8 +1460,8 @@ test('S16-17: an entry op91 override is applied before the map assertion, preser
     importRoP3RunRecord() {}, rop3Host: { audio: adapter, saves: { saveProfile() {} } },
     requestRoP3QuickSave() {}, publishRoP3VmState() {}, notify() {},
   };
-  runSlice(['sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding'], ctx);
-  await ctx.__slice.applyRoP3RunLanding({ run: { mapId: 10 } }, {});
+  const host = runSlice(['sceneMusicByte', 'drainRoP3Audio', 'applyRoP3RunLanding'], ctx);
+  await host.applyRoP3RunLanding({ run: { mapId: 10 } }, {});
   for (let i = 0; i < 40 && s.wait !== null; i += 1) s.tick(50);
   assert.equal(s.wait, null, 'scene 10 reaches room idle');
   assert.equal(adapter.status().bgmId, 2);
@@ -1528,7 +1470,7 @@ test('S16-17: an entry op91 override is applied before the map assertion, preser
   // the normal room-door return then takes the f1 entry (op91(2) at byte 0).
   setSwitchEventRop3(s.game, 92, 1);
   s.loadMap(9);
-  ctx.__slice.drainRoP3Audio();
+  host.drainRoP3Audio();
   assert.equal(s.mapId, 9);
   assert.deepEqual(rec.log, [], 'header 255 -> entry 91(2) -> assert 2 never stops or restarts BG02');
   assert.equal(adapter.status().bgmId, 2);
@@ -1578,16 +1520,16 @@ test('S16-03: real scene 61 minigame 7 return scripts (success and failure) stay
       rop3PaintWaitOverlays() {}, syncRoP3DialoguePaging() {}, rop3ConsumeMainMenuHandoff: () => false,
       rop3PaintRoomAndDialogue: async () => {},
     };
-    runSlice(['sceneMusicByte', 'drainRoP3Audio', 'resolveRoP3Minigame', 'rop3GameSlice'], ctx);
+    const host = runSlice(['sceneMusicByte', 'drainRoP3Audio', 'resolveRoP3Minigame', 'rop3GameSlice'], ctx);
     rec.log.length = 0;
-    await ctx.__slice.resolveRoP3Minigame(ctx.rop3Mini.state);
+    await host.resolveRoP3Minigame(ctx.rop3Mini.state);
     assert.equal(s.mapId, 61);
     assert.equal(adapter.status().bgmId, 4, 'BG04 continues playing on resolve before loader frame (S13-02)');
     assert.equal(adapter.status().policy.requestedBgmIdx, 4, 'requested BGM remains 4 during acknowledgement');
 
     let sliceCount = 0;
     while (s.wait !== 'dialogue' && sliceCount < 20) {
-      await ctx.__slice.rop3GameSlice();
+      await host.rop3GameSlice();
       sliceCount += 1;
     }
     assert.equal(s.wait, 'dialogue', 'reached return dialogue');
@@ -1666,8 +1608,8 @@ test('S16-10: an in-game foreground after a scripted release re-arms the loaded 
     playtimePauseRoP3() {}, rop3PlayClock: {}, rop3: { session: { game: {} } },
     rop3Host: { audio: adapter },
   };
-  runSlice(['rop3OnAppShow'], ctx);
-  ctx.rop3OnAppShow();
+  const host = runSlice(['rop3OnAppShow'], ctx);
+  host.rop3OnAppShow();
   assert.equal(adapter.status().bgmId, null, 'ShowNotify arms the stale latch without a host play');
   assert.equal(adapter.status().policy.bgmArmed, true);
   assert.equal(adapter.status().policy.requestedBgmIdx, -1, '_iBgmIdx stays -1');
@@ -1730,8 +1672,8 @@ test('S16-12: timerCB Process->Render->Flush->Poll boundary (title paint before 
     rop3Shell: { front: null, collection: null, titleLeaf: null },
     rop3SliceBusy: false,
   };
-  runSlice(['rop3GameSlice'], mainCtx);
-  await mainCtx.__slice.rop3GameSlice();
+  const mainHost = runSlice(['rop3GameSlice'], mainCtx);
+  await mainHost.rop3GameSlice();
   const paintIndex = order.indexOf('paint:title');
   const playIndex = order.indexOf('play:bgm');
   assert.ok(paintIndex >= 0, 'title paint occurred');
@@ -1755,10 +1697,10 @@ test('S16-12: timerCB Process->Render->Flush->Poll boundary (title paint before 
     rop3SliceBusy: false,
     rop3TitleLeafSlice: async () => { leafOrder.push('paint:leaf'); },
   };
-  runSlice(['rop3OnAppShow', 'rop3GameSlice'], leafCtx);
-  leafCtx.__slice.rop3OnAppShow();
+  const leafHost = runSlice(['rop3OnAppShow', 'rop3GameSlice'], leafCtx);
+  leafHost.rop3OnAppShow();
   assert.equal(leafAdapter.status().bgmId, null, 'foreground notification itself issues no play');
-  await leafCtx.__slice.rop3GameSlice();
+  await leafHost.rop3GameSlice();
   assert.deepEqual(leafOrder, ['paint:leaf'], 'leaf painted');
   assert.equal(leafAdapter.status().bgmId, 0, 'post-flush poll after title leaf paint restarts BG00');
 });
@@ -1859,10 +1801,10 @@ function setupNonGameOwner(ownerName) {
     },
   };
 
-  runSlice(['rop3FrontSlice', 'rop3CollectionSlice', 'rop3TitleLeafSlice', 'rop3OnAppHide', 'rop3GameSlice'], ctx);
+  const ctxHost = runSlice(['rop3FrontSlice', 'rop3CollectionSlice', 'rop3TitleLeafSlice', 'rop3OnAppHide', 'rop3GameSlice'], ctx);
 
   return {
-    ctx, adapter, order,
+    ctx: ctxHost, adapter, order,
     getPollCount: () => pollCount,
     getPaintsStarted: () => paintsStarted,
     finishPaint: () => finishPaint && finishPaint(),
@@ -1943,10 +1885,10 @@ function setupGameOwner(ownerName, { armedUnloaded = false } = {}) {
     rop3: { session },
   };
 
-  runSlice(['drainRoP3Audio', 'rop3OnAppHide', 'rop3GameSlice'], ctx);
+  const ctxHost = runSlice(['drainRoP3Audio', 'rop3OnAppHide', 'rop3GameSlice'], ctx);
 
   return {
-    ctx, adapter,
+    ctx: ctxHost, adapter,
     getPollCount: () => pollCount,
     finishPaint: () => finishPaint && finishPaint(),
     invalidateToken: () => { tokenValid = false; },
@@ -1960,8 +1902,8 @@ test('S16-12 regression: overlapping frame delivery during pending paint seriali
   // Audio play must never occur before paint completes, and only one paint must be initiated.
   for (const owner of NON_GAME_OWNERS) {
     const h = setupNonGameOwner(owner);
-    const p1 = h.ctx.__slice.rop3GameSlice();
-    const p2 = h.ctx.__slice.rop3GameSlice();
+    const p1 = h.ctx.rop3GameSlice();
+    const p2 = h.ctx.rop3GameSlice();
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(h.getPaintsStarted(), 1, `${owner} overlap: exactly one paint started`);
     assert.equal(h.adapter.status().bgmId, null, `${owner} overlap: bgm null while paint in flight`);
@@ -1980,8 +1922,8 @@ test('S16-12 regression: overlapping frame delivery during pending paint seriali
     roomPaintCalls += 1;
     return origPaint();
   };
-  const p1Game = hGame.ctx.__slice.rop3GameSlice();
-  const p2Game = hGame.ctx.__slice.rop3GameSlice();
+  const p1Game = hGame.ctx.rop3GameSlice();
+  const p2Game = hGame.ctx.rop3GameSlice();
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(hGame.getPollCount(), 1, 'room-idle overlap: exactly one pre-poll while paint is held');
   assert.equal(roomPaintCalls, 1, 'room-idle overlap: rop3SliceBusy prevented concurrent room paint');
@@ -1996,9 +1938,9 @@ test('S16-12 regression: hide during in-flight paint suppresses post-flush poll 
   // awaited paint must recheck rop3AppHidden and never poll audio, keeping the port silent.
   for (const owner of NON_GAME_OWNERS) {
     const h = setupNonGameOwner(owner);
-    const p1 = h.ctx.__slice.rop3GameSlice();
+    const p1 = h.ctx.rop3GameSlice();
     await new Promise((r) => setTimeout(r, 10));
-    h.ctx.__slice.rop3OnAppHide();
+    h.ctx.rop3OnAppHide();
     assert.equal(h.ctx.rop3AppHidden, true);
     assert.equal(h.adapter.status().bgmId, null);
     h.finishPaint();
@@ -2016,7 +1958,7 @@ test('S16-12 regression: stale gate token and owner change during paint suppress
   for (const owner of NON_GAME_OWNERS) {
     // Stale gate token:
     const hToken = setupNonGameOwner(owner);
-    const p1Token = hToken.ctx.__slice.rop3GameSlice();
+    const p1Token = hToken.ctx.rop3GameSlice();
     await new Promise((r) => setTimeout(r, 10));
     hToken.invalidateToken();
     hToken.finishPaint();
@@ -2034,7 +1976,7 @@ test('S16-12 regression: stale gate token and owner change during paint suppress
       ];
       for (const t of takeovers) {
         const hTakeover = setupNonGameOwner(owner);
-        const pTakeover = hTakeover.ctx.__slice.rop3GameSlice();
+        const pTakeover = hTakeover.ctx.rop3GameSlice();
         await new Promise((r) => setTimeout(r, 10));
         t.apply(hTakeover.ctx);
         hTakeover.finishPaint();
@@ -2044,7 +1986,7 @@ test('S16-12 regression: stale gate token and owner change during paint suppress
       }
     } else {
       const hOwner = setupNonGameOwner(owner);
-      const p1Owner = hOwner.ctx.__slice.rop3GameSlice();
+      const p1Owner = hOwner.ctx.rop3GameSlice();
       await new Promise((r) => setTimeout(r, 10));
       if (owner === 'front') hOwner.ctx.rop3Shell.front = null;
       else if (owner === 'collection') hOwner.ctx.rop3Shell.collection = null;
@@ -2066,7 +2008,7 @@ test('S16-12 regression: game-started owners (room-idle, gameover, credits) supp
   for (const owner of GAME_OWNERS) {
     // Check 1: Normal completion
     const hNorm = setupGameOwner(owner);
-    const pNorm = hNorm.ctx.__slice.rop3GameSlice();
+    const pNorm = hNorm.ctx.rop3GameSlice();
     if (owner === 'room-idle') {
       await new Promise((r) => setTimeout(r, 10));
       hNorm.finishPaint();
@@ -2078,16 +2020,16 @@ test('S16-12 regression: game-started owners (room-idle, gameover, credits) supp
     // Check 2: Hidden during paint / frame
     const hHide = setupGameOwner(owner);
     if (owner === 'room-idle') {
-      const pHide = hHide.ctx.__slice.rop3GameSlice();
+      const pHide = hHide.ctx.rop3GameSlice();
       await new Promise((r) => setTimeout(r, 10));
       const beforePolls = hHide.getPollCount();
-      hHide.ctx.__slice.rop3OnAppHide();
+      hHide.ctx.rop3OnAppHide();
       hHide.finishPaint();
       await pHide;
       assert.equal(hHide.getPollCount(), beforePolls, `${owner} hidden during paint: no post-flush poll`);
     } else {
       hHide.ctx.rop3AppHidden = true;
-      await hHide.ctx.__slice.rop3GameSlice();
+      await hHide.ctx.rop3GameSlice();
       const expectedHidden = owner === 'gameover' ? 0 : 1;
       assert.equal(hHide.getPollCount(), expectedHidden, `${owner} hidden: only entry poll occurred for credits, 0 for gameover, post-await poll suppressed`);
     }
@@ -2095,7 +2037,7 @@ test('S16-12 regression: game-started owners (room-idle, gameover, credits) supp
     // Check 3: Stale token
     const hStale = setupGameOwner(owner);
     if (owner === 'room-idle') {
-      const pStale = hStale.ctx.__slice.rop3GameSlice();
+      const pStale = hStale.ctx.rop3GameSlice();
       await new Promise((r) => setTimeout(r, 10));
       const beforePolls = hStale.getPollCount();
       hStale.invalidateToken();
@@ -2104,7 +2046,7 @@ test('S16-12 regression: game-started owners (room-idle, gameover, credits) supp
       assert.equal(hStale.getPollCount(), beforePolls, `${owner} stale token: no post-flush poll`);
     } else {
       hStale.invalidateToken();
-      await hStale.ctx.__slice.rop3GameSlice();
+      await hStale.ctx.rop3GameSlice();
       const expectedStale = owner === 'gameover' ? 0 : 1;
       assert.equal(hStale.getPollCount(), expectedStale, `${owner} stale token: only entry poll occurred for credits, 0 for gameover, post-await poll suppressed`);
     }
@@ -2113,10 +2055,10 @@ test('S16-12 regression: game-started owners (room-idle, gameover, credits) supp
   // Check 4: Armed unloaded BGM in gameover (1 poll per frame: frame 1 reloads clip, frame 2 starts clip)
   const hArmed = setupGameOwner('gameover', { armedUnloaded: true });
   assert.equal(hArmed.adapter.status().bgmId, null);
-  await hArmed.ctx.__slice.rop3GameSlice();
+  await hArmed.ctx.rop3GameSlice();
   assert.equal(hArmed.getPollCount(), 1, 'gameover armed BGM frame 1: exactly 1 post-flush poll occurred');
   assert.equal(hArmed.adapter.status().bgmId, null, 'gameover armed BGM frame 1: clip reloaded but BGM not started yet');
-  await hArmed.ctx.__slice.rop3GameSlice();
+  await hArmed.ctx.rop3GameSlice();
   assert.equal(hArmed.getPollCount(), 2, 'gameover armed BGM frame 2: second post-flush poll occurred');
   assert.equal(hArmed.adapter.status().bgmId, 3, 'gameover armed BGM frame 2: BGM 3 starts playing');
 });
@@ -2135,7 +2077,7 @@ test('S16-11: an op92 request is issued during the tick, before the awaited room
   const { adapter, rec } = makeAdapter();
   const recPlayer = rec.createPlayer;
   const ctx = makeSliceCtx(s, adapter, order, recPlayer);
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   const play = order.findIndex((x) => x === `play:${path.basename(sfxSrc(21))}`);
   const paint = order.indexOf('paint:start');
   assert.ok(play >= 0, `effect 21 was requested (${order.join(',')})`);
@@ -2162,18 +2104,18 @@ test('S16-13: returning to room idle re-arms the loaded latch and two polls play
   // Establish BG03 through the production slice, then release it exactly as a
   // script op91(255) does (scene 131 f13/19 release at byte 76) and requeue the
   // native first draw of the next GameFrame entry.
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().bgmId, 3);
   adapter.handle({ type: 'opcode', opcode: 91, operand: 255 });
   assert.equal(adapter.status().bgmId, null);
   s.situReenter(); // EventMgr_tickEvent @0x4bfd0 -> GameFrame_SetElementFunc -> SetFirstDraw
   assert.equal(s._parFirstDraw, true);
   order.length = 0;
-  await ctx.__slice.rop3GameSlice(); // first room frame: firstDraw PlayBg + post-flush poll
+  await ctx.rop3GameSlice(); // first room frame: firstDraw PlayBg + post-flush poll
   assert.equal(adapter.status().bgmId, null, 'the first-draw frame does not start the clip');
   assert.equal(adapter.status().policy.bgmArmed, false);
   assert.equal(adapter.status().policy.clipLoaded, true, 'the post-flush poll reloaded the latch');
-  await ctx.__slice.rop3GameSlice(); // next room Process: entry poll
+  await ctx.rop3GameSlice(); // next room Process: entry poll
   assert.equal(adapter.status().bgmId, 3, 'the next room poll plays the stale loaded track');
   assert.equal(adapter.status().policy.requestedBgmIdx, -1, 'the requested cell was never re-set');
 });
@@ -2187,7 +2129,7 @@ test('S16-13: active events with _parFirstDraw do not resurrect until true room 
   const order = [];
   const { adapter, rec } = makeAdapter();
   const ctx = makeSliceCtx(s, adapter, order, rec.createPlayer);
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().bgmId, 3);
   adapter.handle({ type: 'opcode', opcode: 91, operand: 255 }); // silence
   assert.equal(adapter.status().bgmId, null);
@@ -2197,25 +2139,25 @@ test('S16-13: active events with _parFirstDraw do not resurrect until true room 
 
   // Active event frame with non-null wait: must NOT trigger firstDraw
   s.wait = 'yield';
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().policy.clipLoaded, false, 'active event wait suppresses firstDraw reload');
   assert.equal(adapter.status().bgmId, null, 'active event wait keeps silence');
 
   // Active event frame with queued function: must NOT trigger firstDraw
   s.wait = null;
   s.funcQueue.push(24);
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().policy.clipLoaded, false, 'active event queue suppresses firstDraw reload');
   assert.equal(adapter.status().bgmId, null, 'active event queue keeps silence');
 
   // Return to true room idle: firstDraw triggers and post-flush poll reloads
   s.funcQueue.length = 0;
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().policy.clipLoaded, true, 'room idle triggers firstDraw and reloads latch');
   assert.equal(adapter.status().bgmId, null, 'first-draw frame does not yet play');
 
   // Next room frame plays the resurrected latch
-  await ctx.__slice.rop3GameSlice();
+  await ctx.rop3GameSlice();
   assert.equal(adapter.status().bgmId, 3, 'resurrected latch plays at room idle');
   assert.equal(adapter.status().policy.requestedBgmIdx, -1, 'the requested cell remains -1');
 });
@@ -2437,9 +2379,7 @@ test('S16-UNREL: outside a battle the staging gate loads nothing', async () => {
   assert.equal(gate.requested, 0, 'the narrowed boot barrier stays narrow: no battle fetch outside a battle');
 });
 
-/** Slice the production pump + lifecycle callbacks out of src/app.js.
- *
- *  Native rule (libroomofprey3.arm32): MainFrame_HideNotify @0x6e5f4 runs the
+/** Native rule (libroomofprey3.arm32): MainFrame_HideNotify @0x6e5f4 runs the
  *  active element hide callback (@0x6e620), stops the timer
  *  (MyTimer_unSetTimer @0x7e9cc via bl @0x6e624), marks suspended (@0x6e628 /
  *  @0x6e62c) and tails SM_StopSound @0x8a434 (@0x6e640). A completed
@@ -2449,68 +2389,37 @@ test('S16-UNREL: outside a battle the staging gate loads nothing', async () => {
  *  no canvas operation and flips no frame flag or draw state. The held box
  *  itself survives for the next visible slice (the art is staged by then).
  */
-function extractProductionGameSlice() {
-  const source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-  const wanted = new Set(['rop3GameSlice', 'rop3OnAppHide']);
-  const found = new Map();
-  (function walk(node) {
-    if (!node?.type) return;
-    if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-      assert.equal(found.has(node.id.name), false, `duplicate ${node.id.name}`);
-      found.set(node.id.name, source.slice(...node.range));
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value?.type) walk(value);
-    }
-  }(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true })));
-  for (const name of wanted) assert.ok(found.has(name), `missing production function ${name}`);
-  return `${extractRoP3RepaintSource(source)}\n${[...found.values()].join('\n')}`;
-}
-
 test('S16-UNREL: a battle paint retired by the real app-hide callback commits nothing', async () => {
   const { boot, renderer, s } = await reachShippedBattle();
   const { gate, release } = holdBattleLoads(renderer, boot);
   const noop = () => {};
-  const canvas = { dataset: {} };
-  const c = {
-    rop3: boot, canvas, token: 1, gate: { isCurrent: () => true }, rop3AppHidden: false,
-    rop3DialoguePaging: { key: null, pageIndex: 0, pageCount: 0, hasMore: false },
-    rop3DialogueBlinkFrame: 0, rop3WaitFrameRepainted: false,
-    rop3DialoguePageView, rop3DialogueAdvance,
-    publishRoP3VmState: noop, publishRoP3RoomStats: noop, paintRoP3HudBandFromLoop: async () => {},
-    rop3ShellCatalog: () => null, getCharName: () => null,
-    rop3SliceBusy: false, rop3GameStarted: true,
-    rop3RoomWallPendingMs: 50, rop3RoomWallFracMs: 0, rop3PumpLastTs: 50,
-    rop3Shell: { menu: null, leaf: null, collection: null },
-    rop3Host: { saves: {}, audio: { poll: noop, suspend: noop }, front: {} },
-    rop3Mini: null, rop3Fx: {}, rop3HostBoundary: { flush: noop },
-    syncRoP3SelectMount: noop, rop3PublishWorld3Dispatch: noop, drainRoP3Audio: noop,
-    rop3PublishWorldTouchResult: noop, rop3HudPendingStep: () => 'none', rop3WorldNav: null, rop3PublishIdleNav: noop,
-    rop3FinishWorldDispatchJournal: noop, rop3PaintWaitOverlays: noop, rop3ResetWorldNav: noop,
-    rop3ConsumeMainMenuHandoff: () => false,
-  };
-  const context = vm.createContext(c);
-  vm.runInContext(`${extractProductionGameSlice()}\nthis.paint = rop3GameSlice; this.hide = rop3OnAppHide;`, context);
+  const repaint = createRoP3RepaintHost(boot);
+  const c = repaint.context;
+  c.state.session.gameStarted = true;
+  c.state.frame.roomWallPendingMs = 50;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.pumpLastTs = 50;
+  c.state.session.host.audio = { poll: noop, suspend: noop };
+  c.state.session.host.saves = {};
+  c.state.session.host.front = {};
   renderer.ops.length = 0;
   const dialogueBefore = s.dialogue;
   let settled = false;
-  const paint = context.paint().finally(() => { settled = true; });
+  const paint = c.rop3GameSlice().finally(() => { settled = true; });
   await waitForRequest(gate);
   assert.ok(gate.requested > 0, 'the production slice parks inside the held battle fetch');
   assert.equal(settled, false, 'the slice awaits the first battle paint');
   assert.equal(renderer.ops.length, 0, 'no partial room/face frame while the bank is held');
-  context.hide();
-  assert.equal(context.rop3AppHidden, true, 'the real production hide callback ran');
+  c.rop3OnAppHide();
+  assert.equal(c.rop3AppHidden, true, 'the real production hide callback ran');
   renderer.ops.length = 0;
   release();
   await paint;
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(canvas.dataset.rop3HostError ?? null, null, 'the retired slice raises no host error');
+  assert.equal(c.canvas.dataset.rop3HostError ?? null, null, 'the retired slice raises no host error');
   assert.equal(renderer.ops.length, 0, 'a battle paint retired by the real app-hide callback must commit no canvas operation');
-  assert.equal(context.rop3WaitFrameRepainted, false, 'no frame flag flips on the retired paint');
-  assert.equal(context.rop3DialogueBlinkFrame, 0, 'no draw-state advance on the retired paint');
+  assert.equal(c.rop3WaitFrameRepainted, false, 'no frame flag flips on the retired paint');
+  assert.equal(c.rop3DialogueBlinkFrame, 0, 'no draw-state advance on the retired paint');
   assert.equal(s.wait, 'dialogue', 'the held box survives for the next visible slice');
   assert.equal(s.dialogue, dialogueBefore, 'the live dialogue owner is untouched by the retire');
 });
@@ -2546,29 +2455,32 @@ before(() => setActiveRoP3PatchPolicy(STRICT_ROP3_PATCH_POLICY));
 after(() => setActiveRoP3PatchPolicy(null));
 
 
-const here = path.dirname(fileURLToPath(__TESTS_URL));
-const ROOT = path.join(here, '..');
-const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-
-function extractAppFunction(src, name) {
-  const lines = src.split(/\r?\n/);
-  const start = lines.findIndex((l) => l.includes(`function ${name}(`) || l.includes(`async function ${name}(`));
-  if (start < 0) throw new Error(`Could not find function ${name} in src/app.js`);
-  let end = start + 1;
-  while (end < lines.length && lines[end] !== '    }') end++;
-  return lines.slice(start, end + 1).join('\n');
+/**
+ * Install the real modular host stack over a boot fixture. The boot's own
+ * renderer is reused so the host-art lane and boot paint the same canvas.
+ * @param {any} boot `createRoP3Boot` handle
+ * @param {any} renderer the boot fixture renderer
+ * @param {any} [cOverrides]
+ * @returns {any} the installed host context
+ */
+function hostOverBoot(boot, renderer, cOverrides = {}) {
+  const { c } = createRop3HostContext({
+    rop3: boot,
+    canvas: { width: 240, height: 400, dataset: {} },
+    renderer,
+    cOverrides,
+  });
+  return c;
 }
 
-function extractTitleNativePaint(src) {
-  const match = src.match(/titleNative:\s*\{[\s\S]*?paint:\s*async\s*\(\)\s*=>\s*\{([\s\S]*?)\n\s*\},/);
-  if (!match) throw new Error('Could not find titleNative.paint in src/app.js');
-  return `async function paint() {${match[1]}}`;
-}
-
-function extractTitleNativePaintMenu(src) {
-  const match = src.match(/paintMenu:\s*\(curSel\)\s*=>\s*\{([\s\S]*?)\n\s*\},/);
-  if (!match) throw new Error('Could not find titleNative.paintMenu in src/app.js');
-  return `(curSel) => {${match[1]}}`;
+/**
+ * The bridged title-native owner (`Title_Render` / `MainMenu_Render`) the
+ * title adapter reads.
+ * @param {any} c host context
+ * @returns {any}
+ */
+function titleNativeOf(c) {
+  return c.state.session.hostCtx.titleNative;
 }
 
 function makeRecorder() {
@@ -2594,7 +2506,6 @@ test('S16-R2-01: out-of-game collection character roster installs MainFrame_Show
   // and installs it at 0x340fc as show callback for both in-game and collection entry.
   // MainFrame_ShowNotifySM @0x6e560: mov r0,#1; unconditional tail SM_PlayBg at 0x6e564 (no _bInGame check).
   // MainFrame_ShowNotify @0x6e594: invokes the callback at 0x6e5bc before MyTimer_setTimer at 0x6e5c4.
-  const fnCode = extractAppFunction(APP_SRC, 'rop3OnAppShow');
   const rec = makeRecorder();
   const adapter = createRoP3AudioAdapter({ createPlayer: rec.createPlayer, publish: () => {} });
   adapter.mount();
@@ -2608,13 +2519,16 @@ test('S16-R2-01: out-of-game collection character roster installs MainFrame_Show
   rec.log.length = 0;
 
   // Foreground while in collection CharMenu outside a run (rop3GameStarted: false)
-  const charCtx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: true, rop3PumpLastTs: 100,
-    rop3FramePeriodMs: 50, canvas: { dataset: {} }, rop3GameStarted: false,
-    rop3Shell: { collection: { view: 'CharMenu' } },
-    rop3Host: { audio: adapter },
-  };
-  vm.runInNewContext(`${fnCode}\nglobalThis.rop3OnAppShow = rop3OnAppShow;`, charCtx);
+  const charCtx = createRop3HostContext({
+    cOverrides: {
+      rop3AppHidden: true,
+      rop3PumpLastTs: 100,
+      rop3FramePeriodMs: 50,
+      rop3GameStarted: false,
+      rop3Shell: { collection: { view: 'CharMenu' } },
+      rop3Host: { audio: adapter },
+    },
+  }).c;
   charCtx.rop3OnAppShow();
 
   // MainFrame_ShowNotifySM @0x6e560 restarts BGM immediately during show, before timer/paint
@@ -2626,13 +2540,16 @@ test('S16-R2-01: out-of-game collection character roster installs MainFrame_Show
   // which gates on _bInGame, so out-of-game show does not restart BGM during show.
   adapter.suspend();
   rec.log.length = 0;
-  const mainCtx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: true, rop3PumpLastTs: 100,
-    rop3FramePeriodMs: 50, canvas: { dataset: {} }, rop3GameStarted: false,
-    rop3Shell: { collection: { view: 'main' } },
-    rop3Host: { audio: adapter },
-  };
-  vm.runInNewContext(`${fnCode}\nglobalThis.rop3OnAppShow = rop3OnAppShow;`, mainCtx);
+  const mainCtx = createRop3HostContext({
+    cOverrides: {
+      rop3AppHidden: true,
+      rop3PumpLastTs: 100,
+      rop3FramePeriodMs: 50,
+      rop3GameStarted: false,
+      rop3Shell: { collection: { view: 'main' } },
+      rop3Host: { audio: adapter },
+    },
+  }).c;
   mainCtx.rop3OnAppShow();
   assert.equal(adapter.status().bgmId, null, 'MainFrame_GameShowNotifySM @0x6e534 stays silent out-of-game');
 });
@@ -2732,8 +2649,6 @@ test('S16-R2-03: main-menu BGM opens after the real loader completes, never whil
   assert.equal(audio.status().bgmId, 0);
   rec.log.length = 0;
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const paintMenuCode = extractTitleNativePaintMenu(appSrc);
   for (const name of ['fillRect', 'drawImage', 'putImageData']) {
     const orig = renderer.ctx[name].bind(renderer.ctx);
     renderer.ctx[name] = (...args) => { rec.log.push(['draw', name]); return orig(...args); };
@@ -2753,15 +2668,13 @@ test('S16-R2-03: main-menu BGM opens after the real loader completes, never whil
     return originalLoad(...args);
   };
 
-  const ctx = {
-    rop3: boot,
-    rop3Host: { audio },
-    canvas: { dataset: {} },
-    rop3PendingMainMenuAudio: true,
-  };
-  vm.runInNewContext(`globalThis.paintMenu = ${paintMenuCode};`, ctx);
+  const host = hostOverBoot(boot, renderer);
+  host.state.session.host.audio = audio;
+  // Title_goNextState -> LoadFrame_Process: MainMenu_OnMsgOpen is deferred to
+  // the loader's art-ready boundary (titleOnPhase 'menu', deferAudio: true).
+  host.state.session.sessionObj.titleOnPhase('menu', { deferAudio: true });
 
-  const painting = ctx.paintMenu(0);
+  const painting = titleNativeOf(host).paintMenu(0);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(rec.log.map(([op]) => op), ['art-load-start'],
     'MainMenu_loadRes @0x712f8 must finish before SM_loadBgSoundClip(0) @0x71304 / SM_PlayBg(1) @0x6d864');
@@ -2776,52 +2689,16 @@ test('S16-R2-03: main-menu BGM opens after the real loader completes, never whil
   assert.ok(ops.indexOf('play') < ops.indexOf('draw'), 'MainMenu_Render @0x70c4c draws after SM_PlayBg @0x6d864');
 });
 
-function extractTitleOnPhase(src) {
-  // Two packs define titleOnPhase(phase, opts); the RoP3 seam lives inside
-  // startRoP3 (the earlier one belongs to another pack's title adapter).
-  const body = src.slice(src.indexOf('async function startRoP3('));
-  const match = body.match(/      titleOnPhase\(phase, opts\) \{([\s\S]*?)\n      \},/);
-  if (!match) throw new Error('Could not find titleOnPhase in src/app.js');
-  return `(phase, opts) => {${match[1]}}`;
-}
-
 // Real title boot driven with ordinary OK keys until the real title-to-menu
 // handoff defers the fresh main-menu open (pending flag set, theme kept).
-async function reachRealTitleMenu(appSrc) {
+async function reachRealTitleMenu() {
   const { boot, renderer } = await bootPack3();
   const rec = makeRecorder();
   const audio = createRoP3AudioAdapter({ createPlayer: rec.createPlayer, publish: () => {} });
   audio.mount();
-  const paintMenuCode = extractTitleNativePaintMenu(appSrc);
-  const paintCode = extractTitleNativePaint(appSrc);
-  const phaseCode = extractTitleOnPhase(appSrc);
-  const hideCode = extractAppFunction(appSrc, 'rop3OnAppHide');
-  const showCode = extractAppFunction(appSrc, 'rop3OnAppShow');
-  const ctx = {
-    gate: { isCurrent: () => true }, token: 1,
-    rop3AppHidden: false, rop3GameStarted: false,
-    rop3PumpLastTs: 0, rop3FramePeriodMs: 50,
-    rop3: boot, rop3Host: { audio, front: {} }, canvas: { dataset: {} },
-    rop3PendingMainMenuAudio: false, rop3TitleObserved: null,
-  };
-  vm.runInNewContext(
-    `${paintCode}\nglobalThis.paintTitle = paint;\n`
-    + `globalThis.paintMenu = ${paintMenuCode};\n`
-    + `globalThis.onPhase = ${phaseCode};\n`
-    + `${hideCode}\nglobalThis.hide = rop3OnAppHide;\n`
-    + `${showCode}\nglobalThis.show = rop3OnAppShow;`,
-    ctx,
-  );
-  const title = createRoP3TitleAdapter({
-    session: { titleOnPhase: (...args) => ctx.onPhase(...args) },
-    titleNative: {
-      paint: (...args) => ctx.paintTitle(...args),
-      key: boot.titleKey,
-      paintMenu: (...args) => ctx.paintMenu(...args),
-      resetMenu: boot.resetMainMenu,
-    },
-  });
-  ctx.rop3Host.title = title;
+  const host = hostOverBoot(boot, renderer);
+  host.state.session.host.audio = audio;
+  const title = host.rop3Host.title;
   title.mount();
   for (let n = 0; n < 200 && title.status().phase === 'title'; n++) {
     boot.stepMainFrame();
@@ -2830,7 +2707,7 @@ async function reachRealTitleMenu(appSrc) {
   }
   assert.equal(boot.titleStatus().loadWhat, 5, 'ordinary title OK input arms LoadFrame_setLoadWhat(5) for the real main-menu loader');
   assert.equal(audio.status().bgmId, 0, 'the real title paint started the theme');
-  return { boot, renderer, rec, audio, title, ctx };
+  return { boot, renderer, rec, audio, title, ctx: host };
 }
 
 test('S16-R2-03: hiding while main-menu artwork loads keeps the deferred open silent until a visible frame', async () => {
@@ -2841,8 +2718,7 @@ test('S16-R2-03: hiding while main-menu artwork loads keeps the deferred open si
   // @0x6e5f4 stops the timer @0x6e624 and tails SM_StopSound @0x8a434 ->
   // StopBgmSound @0x8a3c8 (clip stopped @0x8a3e8, id reset @0x8a3fc). The
   // deferred open is retained for the next visible menu frame.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const { renderer, rec, audio, title, ctx } = await reachRealTitleMenu(appSrc);
+  const { renderer, rec, audio, title, ctx } = await reachRealTitleMenu();
   let releaseArt;
   const artGate = new Promise((resolve) => { releaseArt = resolve; });
   const originalLoad = renderer.loadImage.bind(renderer);
@@ -2856,7 +2732,7 @@ test('S16-R2-03: hiding while main-menu artwork loads keeps the deferred open si
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(gated, true, 'the first main-menu artwork load is pending');
   assert.equal(rec.log.filter(([op]) => op === 'play').length, 0, 'no fresh play while the loader runs');
-  ctx.hide();
+  ctx.rop3OnAppHide();
   assert.equal(ctx.rop3AppHidden, true);
   assert.equal(audio.status().bgmId, null, 'MainFrame_HideNotify @0x6e5f4 stopped the theme');
   releaseArt();
@@ -2865,7 +2741,7 @@ test('S16-R2-03: hiding while main-menu artwork loads keeps the deferred open si
   assert.equal(audio.status().bgmId, null, 'the loader completion must not replay BGM while hidden');
   assert.equal(ctx.rop3PendingMainMenuAudio, true, 'the deferred open survives the hide');
   assert.equal(rec.log.filter(([op]) => op === 'play').length, 0, 'still no play while hidden');
-  ctx.show();
+  ctx.rop3OnAppShow();
   assert.equal(ctx.rop3AppHidden, false);
   await title.tick();
   assert.equal(ctx.rop3PendingMainMenuAudio, false, 'the next visible menu frame consumes the open');
@@ -2878,16 +2754,7 @@ test('S16-R2-03: main-menu BGM waits for the native i/MGR_GM load through the re
   // s/SPR_MMSPR + i/MGR_MMSPR (SP_loadSpResS @0x71214) and i/MGR_GM
   // (Gbm_CreateGbmData @0x71228) before MainMenu_OnMsgOpen @0x71304 loads
   // BGM clip 0. No fresh play may start while the MGR_GM fetch is pending.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const { boot, renderer, rec, audio, title, ctx } = await reachRealTitleMenu(appSrc);
-  Object.assign(ctx, {
-    renderer, Uint8Array, parseSpriteRecord3, validateRoP3GameOverSprite,
-    layoutRoP3HfText, drawRoP3Page, rop3HostArt: null, rop3HostArtPromise: null,
-  });
-  const builderCode = ['loadRoP3RecordImage', 'loadRoP3RecordImages', 'loadRoP3SpriteRecord',
-    'loadRoP3GameOverSprite', 'buildRoP3HostArt', 'ensureRoP3HostArt']
-    .map((name) => extractAppFunction(appSrc, name)).join('\n');
-  vm.runInNewContext(`${builderCode}\nglobalThis.ensureHostArt = ensureRoP3HostArt;`, ctx);
+  const { boot, renderer, rec, audio, title, ctx } = await reachRealTitleMenu();
   const gmRecord = boot.pack3.manifest.recordByName.get('i/MGR_GM');
   const gmImage = boot.pack3.manifest.imageById.get(gmRecord.imageIds[0]);
   let releaseGm;
@@ -2904,7 +2771,7 @@ test('S16-R2-03: main-menu BGM waits for the native i/MGR_GM load through the re
     return originalLoad(src, ...rest);
   };
   rec.log.length = 0;
-  const hostLoading = ctx.ensureHostArt();
+  const hostLoading = ctx.ensureRoP3HostArt();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(gmPending, true, 'the real host art builder reached i/MGR_GM');
   let menuFinished = false;
@@ -2929,7 +2796,6 @@ test('S16-R2-04: sound-menu close executes two native BGM restarts on Back in-ga
   // Both calls invoke SM_PlayBg(1). Native APK allocates a new MEDIAPLAYER clip on each load,
   // causing classes.dex playMusic to restart the track twice.
   // ORIGINAL-BUG P3-S16-R2-04: OptSndMenu_KeyPressed @0x59d70 and @0x59c00 both execute SM_PlayBg on Back in-game; do not coalesce.
-  const fnCode = extractAppFunction(APP_SRC, 'rop3OptExec');
   const rec = makeRecorder();
   const audio = createRoP3AudioAdapter({ createPlayer: rec.createPlayer, publish: () => {} });
   audio.mount();
@@ -2947,16 +2813,15 @@ test('S16-R2-04: sound-menu close executes two native BGM restarts on Back in-ga
   assert.equal(calls.filter(([name]) => name === 'SM_PlayBg').length, 2, 'native handler emits two SM_PlayBg calls');
 
   // Execute through real host rop3OptExec
-  const ctx = {
-    canvas: { dataset: {} },
-    rop3Shell: { menu: { paper: { changePaperState() {} }, ui: { changeGmUiState() {} } } },
-    rop3Host: { audio },
-    rop3OptionCells: () => [5, 1, 1, 1, 1, 1, 4, 1, 0, 1],
-    rop3OptSms: 0,
-    ROP3_CLOSE_PAPER: {},
-  };
-  vm.runInNewContext(`${fnCode}\nglobalThis.rop3OptExec = rop3OptExec;`, ctx);
-  ctx.rop3OptExec(calls, 'key:-16');
+  const { c } = createRop3HostContext({
+    cOverrides: {
+      rop3Shell: { menu: { paper: { changePaperState() {} }, ui: { changeGmUiState() {} } } },
+      rop3Host: { audio },
+      rop3OptionCells: () => [5, 1, 1, 1, 1, 1, 4, 1, 0, 1],
+      rop3OptSms: 0,
+    },
+  });
+  c.rop3OptExec(calls, 'key:-16');
 
   // Both restarts must be executed (two play calls, not deduplicated to one)
   const plays = rec.log.filter(([op]) => op === 'play');
@@ -2969,7 +2834,6 @@ test('S16-R2-05: foregrounding minigame loader installs MainFrame_Null and does 
   // LoadFrame_SetElementFunc @0x6d6f4 stores MainFrame_Null @0x6dad8 (bx lr) as show callback.
   // MainFrame_ShowNotify @0x6e594 invokes it at 0x6e5c0. Neither show nor subsequent polls arm/reload BGM.
   // When minigame loader is active (rop3Mini.loading === true), rop3OnAppShow selects callback 'null'.
-  const fnCode = extractAppFunction(APP_SRC, 'rop3OnAppShow');
   const rec = makeRecorder();
   const adapter = createRoP3AudioAdapter({ createPlayer: rec.createPlayer, publish: () => {} });
   adapter.mount();
@@ -2984,14 +2848,17 @@ test('S16-R2-05: foregrounding minigame loader installs MainFrame_Null and does 
   rec.log.length = 0;
 
   // Foreground app during minigame loading
-  const ctx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: true, rop3PumpLastTs: 100,
-    rop3FramePeriodMs: 50, canvas: { dataset: {} }, rop3GameStarted: true,
-    rop3RoomWallPendingMs: 0,
-    rop3Mini: { loading: true },
-    rop3Host: { audio: adapter },
-  };
-  vm.runInNewContext(`${fnCode}\nglobalThis.rop3OnAppShow = rop3OnAppShow;`, ctx);
+  const ctx = createRop3HostContext({
+    cOverrides: {
+      rop3AppHidden: true,
+      rop3PumpLastTs: 100,
+      rop3FramePeriodMs: 50,
+      rop3GameStarted: true,
+      rop3RoomWallPendingMs: 0,
+      rop3Mini: { loading: true },
+      rop3Host: { audio: adapter },
+    },
+  }).c;
   ctx.rop3OnAppShow();
 
   // Show must not arm or replay BGM
@@ -3011,10 +2878,6 @@ test('S16-R2-06: title BGM starts before first title draw, and foregrounding cle
   // sets [MainFrame, #4] = 1 @0x402c0, then returns to draw graphics body at 0x3ffa8.
   // Music starts BEFORE title graphics.
   // Title_ShowNotify @0x3f970: 0x3f97c clears MainFrame+4 (strb 0, [r0, #4]), re-arming the first-draw latch.
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const paintCode = extractTitleNativePaint(appSrc);
-  const showCode = extractAppFunction(appSrc, 'rop3OnAppShow');
-
   const orderLog = [];
   const rec = makeRecorder();
   const adapter = createRoP3AudioAdapter({ createPlayer: (src) => {
@@ -3053,15 +2916,20 @@ test('S16-R2-06: title BGM starts before first title draw, and foregrounding cle
   };
 
   const canvas = { dataset: { rop3State: 'title' } };
-  const ctx = {
+  const ctx = createRop3HostContext({
     rop3: mockRoP3,
-    rop3Host: { audio: adapter, title: { status: () => ({ phase: 'title' }) } },
     canvas,
-  };
-  vm.runInNewContext(`${paintCode}\nglobalThis.paint = paint;`, ctx);
+    cOverrides: {
+      rop3AppHidden: true,
+      rop3PumpLastTs: 100,
+      rop3FramePeriodMs: 50,
+      rop3GameStarted: false,
+      rop3Host: { audio: adapter, title: { status: () => ({ phase: 'title' }) } },
+    },
+  }).c;
 
   // 1. Initial title entry: paint() must start audio BEFORE drawing canvas graphics
-  await ctx.paint();
+  await titleNativeOf(ctx).paint();
   assert.deepEqual(orderLog, ['audio:play', 'canvas:draw'],
     'Title_Render @0x3ff88: SM_PlayBg(1) @0x402b4 must execute before drawing graphics');
 
@@ -3070,17 +2938,10 @@ test('S16-R2-06: title BGM starts before first title draw, and foregrounding cle
   orderLog.length = 0;
 
   // Foreground the app while title is visible
-  const showCtx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: true, rop3PumpLastTs: 100,
-    rop3FramePeriodMs: 50, canvas, rop3GameStarted: false,
-    rop3Host: { audio: adapter, title: { status: () => ({ phase: 'title' }) } },
-    rop3: mockRoP3,
-  };
-  vm.runInNewContext(`${showCode}\nglobalThis.rop3OnAppShow = rop3OnAppShow;`, showCtx);
-  showCtx.rop3OnAppShow();
+  ctx.rop3OnAppShow();
 
   // Title_ShowNotify @0x3f970 cleared latch: next title paint() starts audio BEFORE drawing
-  await ctx.paint();
+  await titleNativeOf(ctx).paint();
   assert.deepEqual(orderLog, ['audio:play', 'canvas:draw'],
     'Title_ShowNotify @0x3f970: foregrounding must re-arm pre-draw SM_PlayBg on next render');
 });
@@ -3108,38 +2969,26 @@ test('S16-R2-06: real title boot re-Plays BGM before drawing after hide/show', a
     renderer.ctx[name] = (...args) => { order.push('draw'); return orig(...args); };
   }
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const paintCode = extractTitleNativePaint(appSrc);
-  const showCode = extractAppFunction(appSrc, 'rop3OnAppShow');
-  const canvas = { dataset: {} };
-  const ctx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: false,
-    rop3GameStarted: false, canvas,
-    rop3: boot,
-    rop3Host: { audio, front: {}, title: { status: () => ({ phase: 'title' }) } },
-  };
-  vm.runInNewContext(
-    `${paintCode}\n${showCode}\nglobalThis.paint = paint;globalThis.show = rop3OnAppShow;`,
-    ctx,
-  );
+  const ctx = hostOverBoot(boot, renderer);
+  ctx.state.session.host.audio = audio;
+  ctx.state.session.host.title = { status: () => ({ phase: 'title' }) };
+  ctx.state.session.gameStarted = false;
 
-  await ctx.paint();
+  await titleNativeOf(ctx).paint();
   assert.deepEqual(order.slice(0, 2), ['play', 'draw'],
     'Title_Render @0x3ff88: the first-draw SM_PlayBg(1) @0x402b4 precedes drawing');
   assert.equal(order.filter((op) => op === 'play').length, 1, 'the title latch plays once');
   order.length = 0;
 
-  // MainFrame_HideNotify @0x6e5f4 -> SM_StopSound @0x8a434 (the host adapter's
-  // suspend that rop3OnAppHide performs)
-  audio.suspend();
-  ctx.rop3AppHidden = true; // the lifecycle state rop3OnAppHide sets with that suspend
+  // MainFrame_HideNotify @0x6e5f4 -> SM_StopSound @0x8a434
+  ctx.rop3OnAppHide();
   assert.equal(audio.status().bgmId, null, 'hide stops the title BGM');
   order.length = 0;
 
   // Title_ShowNotify @0x3f970: clears MainFrame+4 @0x3f97c
-  ctx.show();
+  ctx.rop3OnAppShow();
   assert.equal(ctx.rop3AppHidden, false);
-  await ctx.paint();
+  await titleNativeOf(ctx).paint();
   assert.deepEqual(order.slice(0, 2), ['play', 'draw'],
     'after foreground the cleared latch re-runs SM_PlayBg(1) @0x402b4 before drawing');
   assert.equal(order.filter((op) => op === 'play').length, 1, 'the resumed title plays exactly once');
@@ -3153,10 +3002,8 @@ test('S16-R2-07: in-game menu BGM recovery runs after the owner finishes drawing
   // timerCB @0x7ea48: MainFrame_Process @0x7ea68 -> MainFrame_Render @0x7ea6c ->
   // CUSTOM_grpFlushLcd @0x7ea98 -> CheckPlayBGM @0x7ea9c.
   // All owner drawing and LCD flushing complete before this universal BGM recovery poll.
-  // In the port, rop3GameSlice awaits rop3ActivePaintTail before calling rop3Host.audio.poll().
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const sliceCode = extractAppFunction(appSrc, 'rop3GameSlice');
-
+  // In the port, rop3GameSlice awaits the active paint tail before calling
+  // rop3Host.audio.poll().
   const orderLog = [];
   const rec = makeRecorder();
   const adapter = createRoP3AudioAdapter({ createPlayer: (src) => {
@@ -3189,45 +3036,41 @@ test('S16-R2-07: in-game menu BGM recovery runs after the owner finishes drawing
   orderLog.length = 0;
 
   // Frame 2: active owner painter (e.g. paintGameMenuFrame) is in flight asynchronously
-  let activePaintTail = null;
   const menuPaintPromise = new Promise((resolve) => {
     queueMicrotask(() => {
       orderLog.push('menu:draw-complete');
       resolve();
     });
   });
-  activePaintTail = menuPaintPromise;
 
-  const ctx = {
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3GameStarted: true,
-    rop3AppHidden: false,
-    rop3SliceBusy: false,
-    rop3Mini: null,
-    rop3Fx: null,
-    rop3Host: { audio: adapter },
-    rop3Shell: { menu: { snapshot: {} }, leaf: { kind: 'opt' } },
-    rop3: {
-      session: {
-        snapshot: () => ({ wait: null }),
-        clearPopupAckFrame() {},
-        retireAckedPopup() {},
-        lastFrameNoDraw: false,
+  const ctx = createRop3HostContext({
+    cOverrides: {
+      rop3GameStarted: true,
+      rop3AppHidden: false,
+      rop3SliceBusy: false,
+      rop3Mini: null,
+      rop3Fx: { seen: 0, lastMap: undefined },
+      rop3Host: { audio: adapter },
+      rop3Shell: { menu: { snapshot: {} }, leaf: { kind: 'opt' } },
+      rop3: {
+        session: {
+          snapshot: () => ({ wait: null }),
+          clearPopupAckFrame() {},
+          retireAckedPopup() {},
+          lastFrameNoDraw: false,
+        },
       },
+      syncRoP3SelectMount() {},
+      rop3PublishWorld3Dispatch() {},
+      rop3FinishWorldDispatchJournal() {},
+      drainRoP3Audio() {},
+      rop3ConsumeMainMenuHandoff: () => false,
+      publishRoP3VmState() {},
+      rop3PaintWaitOverlays() {},
     },
-    syncRoP3SelectMount() {},
-    rop3PublishWorld3Dispatch() {},
-    rop3FinishWorldDispatchJournal() {},
-    drainRoP3Audio() {},
-    rop3ConsumeMainMenuHandoff: () => false,
-    publishRoP3VmState() {},
-    rop3PaintWaitOverlays() {},
-    canvas: { dataset: {} },
-    get rop3ActivePaintTail() { return activePaintTail; },
-  };
+  }).c;
+  ctx.state.frame.activePaintTail = menuPaintPromise;
 
-  vm.runInNewContext(`${sliceCode}\nglobalThis.rop3GameSlice = rop3GameSlice;`, ctx);
   await ctx.rop3GameSlice();
   await menuPaintPromise;
 
@@ -3266,12 +3109,12 @@ test('S16-R2-07: a hide during a pending successful menu paint cannot restart BG
   const snapshot = renderer.ctx.getImageData(0, 0, 240, 400);
   const paintTail = boot.paintGameMenuFrame({ ui, paper, tab: 0, isMain: true, snapshot });
 
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const sliceCode = extractAppFunction(appSrc, 'rop3GameSlice');
-  const hideCode = extractAppFunction(appSrc, 'rop3OnAppHide');
-  const ctx = {
-    gate: { isCurrent: () => true }, token: 1, rop3GameStarted: true, rop3AppHidden: false,
-    rop3SliceBusy: false, rop3Mini: null, rop3Fx: null,
+  const ctx = hostOverBoot(boot, renderer, {
+    rop3GameStarted: true,
+    rop3AppHidden: false,
+    rop3SliceBusy: false,
+    rop3Mini: null,
+    rop3Fx: { seen: 0, lastMap: undefined },
     rop3Host: { audio, front: {}, saves: {} },
     rop3Shell: { menu: { snapshot }, leaf: null },
     rop3: { session: { snapshot: () => ({ wait: null }), clearPopupAckFrame() {}, retireAckedPopup() {} } },
@@ -3282,18 +3125,13 @@ test('S16-R2-07: a hide during a pending successful menu paint cannot restart BG
     rop3ConsumeMainMenuHandoff: () => false,
     publishRoP3VmState() {},
     rop3PaintWaitOverlays() {},
-    canvas: { dataset: {} },
-    get rop3ActivePaintTail() { return paintTail; },
-  };
-  vm.runInNewContext(
-    `${sliceCode}\n${hideCode}\nglobalThis.slice = rop3GameSlice;globalThis.hide = rop3OnAppHide;`,
-    ctx,
-  );
+  });
+  ctx.state.frame.activePaintTail = paintTail;
 
-  const frame = ctx.slice();
+  const frame = ctx.rop3GameSlice();
   await new Promise((resolve) => setImmediate(resolve)); // let the real GameMenu painter reach its first artwork load
   assert.ok(events.includes('asset-pending'), 'the successful first menu artwork load is pending');
-  ctx.hide();
+  ctx.rop3OnAppHide();
   assert.equal(ctx.rop3AppHidden, true);
   assert.equal(audio.status().bgmId, null, 'MainFrame_HideNotify @0x6e5f4 stopped BGM');
 

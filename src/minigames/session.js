@@ -38,6 +38,7 @@ import {
   successFlagFor,
   dryStage,
 } from './constants.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 export { SESSION_VERSION };
 export { SUCCESS_FLAGS };
@@ -72,9 +73,10 @@ function checkClock(nowMs, what, signed = false) {
 }
 
 export class MiniGameSession {
-  constructor({ id, slateLimits } = {}) {
+  constructor({ id, slateLimits, patchPolicy = null } = {}) {
     validateId(id);
     this.id = id;
+    this.patchPolicy = patchPolicy;
     this.popup = POPUP_INSTRUCTIONS;
     this.effects = [];
     this.result = null;
@@ -138,6 +140,42 @@ export class MiniGameSession {
     const pending = this.effects;
     this.effects = [];
     return pending;
+  }
+
+  /** Pack 1 PatchPolicy for this session (explicit constructor policy wins). */
+  effectivePatchPolicy() {
+    return this.patchPolicy ?? getActivePatchPolicy();
+  }
+
+  patchEnabled(id) {
+    return this.effectivePatchPolicy().isEnabled(id);
+  }
+
+  /** Emit one canonical patch event only while that ID is enabled. */
+  firePatch(id, site, detail = null) {
+    const policy = this.effectivePatchPolicy();
+    if (!policy.isEnabled(id)) return;
+    policy.patchFired({ id, site, detail });
+  }
+
+  /** True when the native wall-clock spans are patched (ROP1-B70/B83). */
+  _wallClockPatched() {
+    return this.nativeWallClock === true
+      && (this.patchEnabled('ROP1-B70') || this.patchEnabled('ROP1-B83'));
+  }
+
+  /**
+   * Resolve one native wall-clock span. Approved ROP1-B70 (S18-08) /
+   * ROP1-B83 (S21-23): patched mode excludes negative elapsed (clamped to
+   * 0, firing each enabled patch); `strict-original` keeps the APK's
+   * signed subtraction (negative spans preserved, no patch fired).
+   */
+  _nativeWallElapsed(sampledElapsed, site) {
+    if (!this._wallClockPatched()) return sampledElapsed;
+    if (sampledElapsed >= 0 || !Number.isFinite(sampledElapsed)) return sampledElapsed;
+    this.firePatch('ROP1-B70', site, { sampledElapsed });
+    this.firePatch('ROP1-B83', site, { sampledElapsed });
+    return 0;
   }
 
   snapshot() {
@@ -396,7 +434,16 @@ export class MiniGameSession {
       if (this.holding.index === index) {
         return this.snapshot();
       }
-      this.onRelease({ atMs: nowMs });
+      if (this.patchEnabled('ROP1-B43')) {
+        this.firePatch('ROP1-B43', 'dryer.onPress.switchCell', { from: this.holding.index, to: index });
+        this.onRelease({ atMs: nowMs });
+      } else {
+        // Strict original: KeyPressed 0x54010 returns while the latch is
+        // occupied, so the old start time carries over to the new cell and
+        // the old cell gets no release stamp.
+        this.holding = { index, startMs: this.holding.startMs };
+        return this.snapshot();
+      }
     }
     // Reheating continues from current heat (native start-time backdate).
     this.holding = { index, startMs: nowMs - this.heat[index] };
@@ -412,12 +459,21 @@ export class MiniGameSession {
     // MiniGame_KeyReleased 0x53f5c clears the latch for any key. A later OK
     // release (GameFrame_IsOkKey 0x3c47c, stamp 0x53f94) still cools the cell
     // that was heating. A release with no hold of either kind does not.
-    const index = this.holding !== null
-      ? this.holding.index
-      : (keyRelease ? this.abandonedHold : null);
+    const patchedB42 = this.patchEnabled('ROP1-B42');
+    let index;
+    if (patchedB42) {
+      if (this.holding !== null) index = this.holding.index;
+      else index = keyRelease ? this.abandonedHold : null;
+    } else {
+      index = this.selected;
+    }
     this.holding = null;
     this.abandonedHold = null;
-    if (index === null) return this.snapshot();
+    if (index === null) {
+      this.firePatch('ROP1-B42', 'dryer.onRelease.noHold', { selected: this.selected, keyRelease });
+      return this.snapshot();
+    }
+    this.firePatch('ROP1-B42', 'dryer.onRelease.stamp', { cell: index, keyRelease });
     this.releasedAt[index] = nowMs;
     this.decayDelay[index] = this.stages[index] === 2 ? DRY_DELAY_HOT_MS : DRY_DELAY_WARM_MS;
     return this.snapshot();
@@ -443,22 +499,7 @@ export class MiniGameSession {
   }
 
   updateHeat(nowMs, sampleNow = () => nowMs) {
-    if (this.holding !== null) {
-      const { index, startMs } = this.holding;
-      const sampledElapsed = sampleNow() - startMs;
-      const elapsed = this.nativeWallClock ? Math.max(0, sampledElapsed) : sampledElapsed;
-      if (elapsed < 0 && !this.nativeWallClock) throw new Error('minigame: clock moved backwards during hold');
-      // Native KeyProc begins updating once elapsed > 400ms, caps at 4000.
-      if (elapsed > DRY_HOLD_GATE_MS) {
-        // Approved ROP1-B107 (S13-R9-02, round 9): APK KeyProc 0x543dc..0x54424 resamples at 0x54408 without clamping so a rollover past 4000ms stores >4000; the port clamps the resampled write to DRY_HEAT_CAP (4000).
-        if (sampleNow() - startMs > DRY_HEAT_CAP) {
-          this.heat[index] = DRY_HEAT_CAP;
-        } else {
-          const writeElapsed = sampleNow() - startMs;
-          this.heat[index] = Math.min(DRY_HEAT_CAP, this.nativeWallClock ? Math.max(0, writeElapsed) : writeElapsed);
-        }
-      }
-    }
+    this._updateHeldHeat(sampleNow);
     // MiniGame_Render calls KeyProc (0x54dbc), then Process (0x54ddc).
     // Process checks LAST render's stages at 0x53ce8..0x53d38, before
     // cooling. Checking freshly derived stages in didRender won one frame
@@ -473,9 +514,10 @@ export class MiniGameSession {
       if (this.holding !== null && this.holding.index === i) continue;
       if (this.heat[i] <= 0 || this.releasedAt[i] === null) continue;
       const sampledElapsed = nowMs - this.releasedAt[i];
-      // Approved ROP1-B70 (S18-08): APK subtracts signed wall elapsed and can add heat; native-controller cooling excludes negative elapsed time.
-      // Approved ROP1-B83 (S21-23): APK signed wall elapsed can increase heat; exclude negative native decay spans.
-      const elapsed = this.nativeWallClock ? Math.max(0, sampledElapsed) : sampledElapsed;
+      // Approved ROP1-B70 (S18-08) / ROP1-B83 (S21-23): patched native
+      // cooling excludes negative elapsed; strict-original keeps the
+      // APK's signed subtraction (which can add heat), with no throw.
+      const elapsed = this._nativeWallElapsed(sampledElapsed, 'dryer.updateHeat.decayNegativeElapsed');
       if (elapsed < 0 && !this.nativeWallClock) throw new Error('minigame: clock moved backwards during decay');
       if (this.decayDelay[i] > 0) {
         if (elapsed < this.decayDelay[i]) continue;
@@ -488,9 +530,39 @@ export class MiniGameSession {
         continue;
       }
       this.heat[i] = Math.max(0, this.heat[i] - elapsed);
-      this.releasedAt[i] = this.heat[i] === 0 ? null : this.nativeWallClock ? Math.max(this.releasedAt[i], nowMs) : nowMs;
+      this.releasedAt[i] = this.heat[i] === 0 ? null : this._wallClockPatched() ? Math.max(this.releasedAt[i], nowMs) : nowMs;
       if (this.heat[i] === 0) this.decayDelay[i] = 0;
     }
+  }
+
+  _updateHeldHeat(sampleNow) {
+    if (this.holding === null) return;
+    const { index, startMs } = this.holding;
+    const sampledElapsed = sampleNow() - startMs;
+    // Approved ROP1-B70 (S18-08) / ROP1-B83 (S21-23): patched holds clamp
+    // negative wall spans to 0; strict-original preserves the signed span
+    // (it simply fails the >400ms gate below), with no throw.
+    const elapsed = this._nativeWallElapsed(sampledElapsed, 'dryer.updateHeat.holdNegativeElapsed');
+    if (elapsed < 0 && !this.nativeWallClock) throw new Error('minigame: clock moved backwards during hold');
+    // Native KeyProc begins updating once elapsed > 400ms, caps at 4000.
+    if (!(elapsed > DRY_HOLD_GATE_MS)) return;
+    // Approved ROP1-B107 (S13-R9-02, round 9): APK KeyProc 0x543dc..0x54424 resamples at 0x54408 without clamping so a rollover past 4000ms stores >4000; the port clamps the resampled write to DRY_HEAT_CAP (4000).
+    if (sampleNow() - startMs > DRY_HEAT_CAP) {
+      this.heat[index] = DRY_HEAT_CAP;
+      return;
+    }
+    const writeElapsed = this._nativeWallElapsed(sampleNow() - startMs, 'dryer.updateHeat.writeNegativeElapsed');
+    if (this.patchEnabled('ROP1-B107')) {
+      if (writeElapsed > DRY_HEAT_CAP) {
+        this.firePatch('ROP1-B107', 'dryer.updateHeat.resampleClamp', { writeElapsed });
+      }
+      this.heat[index] = Math.min(DRY_HEAT_CAP, writeElapsed);
+      return;
+    }
+    // Strict original: 0x54408 stores the second sample without a cap, so a
+    // 4000ms rollover between the two samples writes >4000ms. The B70/B83
+    // gate above already kept a negative second sample signed here.
+    this.heat[index] = writeElapsed;
   }
 
   // ---- ID2 sliding ----
@@ -574,13 +646,29 @@ export class MiniGameSession {
       throw new RangeError(`minigame: digit index must be 0..2, got ${index}`);
     }
     // Approved ROP1-B158 (S14-01): MiniGame_Lock_ReleaseTouch 0x52b38 writes only the digit byte at lock[sel+1] and leaves lock[0]; a hold repeat that steps its own wheel keeps the keyboard-moved selection.
-    if (action.keepSelection !== true) this.selectedDigit = index;
+    if (action.keepSelection !== true || !this.patchEnabled('ROP1-B158')) this.selectedDigit = index;
     if (action.dir === 'up' || action.dir === 1) {
       this.digits[index] = (this.digits[index] + 1) % 10;
     } else if (action.dir === 'down' || action.dir === -1) {
       this.digits[index] = (this.digits[index] + 9) % 10;
     } else {
       throw new RangeError(`minigame: digit dir must be up/down, got ${action.dir}`);
+    }
+    return this.snapshot();
+  }
+
+  /**
+   * Native lock repeat behind a popup (Strict ROP1-B04): MiniGame_Lock_ReleaseTouch
+   * 0x52b38 writes only the digit byte and never throws on a popup guard.
+   */
+  repeatNativeLockDigit(index, dir) {
+    if (this.id < 4 || this.result !== null) return this.snapshot();
+    const target = Number.isInteger(index) ? index : this.selectedDigit;
+    if (!isInt(target) || target < 0 || target > 2) return this.snapshot();
+    if (dir === 'up' || dir === 1) {
+      this.digits[target] = (this.digits[target] + 1) % 10;
+    } else if (dir === 'down' || dir === -1) {
+      this.digits[target] = (this.digits[target] + 9) % 10;
     }
     return this.snapshot();
   }

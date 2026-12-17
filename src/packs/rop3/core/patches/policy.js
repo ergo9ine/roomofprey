@@ -16,11 +16,15 @@
  * Pure ES2022, browser-safe, zero DOM / Node / I/O dependencies.
  */
 
-export const PATCH_MODES = Object.freeze(['strict-original', 'patched']);
-const CANONICAL_ID_RE = /ROP[1-6]-[BD]\d+/g;
-const SINGLE_ID_RE = /^ROP[1-6]-[BD]\d+$/;
+import {
+  PATCH_MODES,
+  applyPatchPolicy,
+  createActivePolicyStore,
+  createPatchPolicyFactory,
+  parseApprovedIds,
+} from '../../../../platform/contracts/patch-policy.js';
 
-const EMPTY_OVERRIDES = Object.freeze(Object.create(null));
+export { PATCH_MODES, parseApprovedIds };
 
 /**
  * Declarative registry of all approved Pack 3 behavioral fixes (`ROP3-B01..ROP3-B32`)
@@ -297,188 +301,66 @@ export const ROP3_BEHAVIORAL_PATCH_IDS = Object.freeze(
   Object.keys(ROP3_APPROVED_PATCHES).filter((id) => id.startsWith('ROP3-B')),
 );
 
-/**
- * Parse a single, compound (`'ROP3-B01 + ROP3-B02'`), or array approvedId
- * into a frozen list of unique canonical `ROP*-Bxx` / `ROP*-Dxx` IDs.
- */
-export function parseApprovedIds(approvedId) {
-  if (Array.isArray(approvedId)) {
-    const out = [];
-    for (const item of approvedId) {
-      for (const id of parseApprovedIds(item)) {
-        if (!out.includes(id)) out.push(id);
-      }
-    }
-    return Object.freeze(out);
-  }
-  if (typeof approvedId !== 'string' || approvedId.length === 0) {
-    return Object.freeze([]);
-  }
-  if (SINGLE_ID_RE.test(approvedId)) {
-    return Object.freeze([approvedId]);
-  }
-  const matches = approvedId.match(CANONICAL_ID_RE);
-  if (!matches) return Object.freeze([]);
-  const unique = [];
-  for (const id of matches) {
-    if (!unique.includes(id)) unique.push(id);
-  }
-  return Object.freeze(unique);
-}
-
-function normalizeOverrides(overrides) {
-  if (overrides === null || overrides === undefined) return EMPTY_OVERRIDES;
-  const entries = overrides instanceof Map ? [...overrides.entries()] : Object.entries(overrides);
-  if (entries.length === 0) return EMPTY_OVERRIDES;
-  const map = Object.create(null);
-  for (const [id, flag] of entries) {
-    if (typeof id !== 'string' || !SINGLE_ID_RE.test(id)) {
-      throw new RangeError(`RoP3PatchPolicy: invalid override id '${String(id)}'`);
-    }
-    if (typeof flag !== 'boolean') {
-      throw new TypeError(`RoP3PatchPolicy: override for '${id}' must be a boolean`);
-    }
-    map[id] = flag;
-  }
-  return Object.freeze(map);
-}
-
-function resolvePolicyArgs(modeOrOptions, overridesArg, onPatchFiredArg) {
-  if (modeOrOptions !== null && typeof modeOrOptions === 'object') {
-    return {
-      mode: modeOrOptions.mode ?? 'patched',
-      overrides: modeOrOptions.overrides ?? null,
-      onPatchFired: modeOrOptions.onPatchFired ?? null,
-    };
-  }
-  return {
-    mode: modeOrOptions ?? 'patched',
-    overrides: overridesArg ?? null,
-    onPatchFired: onPatchFiredArg ?? null,
-  };
-}
-
-/**
- * Create an immutable Pack 3 PatchPolicy.
- *
- * Accepts either:
- *   `createRoP3PatchPolicy('patched' | 'strict-original', overrides?, onPatchFired?)`
- * or:
- *   `createRoP3PatchPolicy({ mode?, overrides?, onPatchFired? })`
- *
- * @param {'strict-original' | 'patched' | {
- *   mode?: 'strict-original' | 'patched',
- *   overrides?: Record<string, boolean> | Map<string, boolean> | null,
- *   onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null,
- * }} [modeOrOptions]
- * @param {Record<string, boolean> | Map<string, boolean> | null} [overridesArg]
- * @param {((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null} [onPatchFiredArg]
- */
-export function createRoP3PatchPolicy(modeOrOptions = 'patched', overridesArg = null, onPatchFiredArg = null) {
-  const { mode, overrides, onPatchFired } = resolvePolicyArgs(modeOrOptions, overridesArg, onPatchFiredArg);
-  if (!PATCH_MODES.includes(mode)) {
-    throw new RangeError(`RoP3PatchPolicy: invalid mode '${String(mode)}'; expected one of ${PATCH_MODES.join(', ')}`);
-  }
-  if (onPatchFired !== null && onPatchFired !== undefined && typeof onPatchFired !== 'function') {
-    throw new TypeError('RoP3PatchPolicy: onPatchFired must be a function or null');
-  }
-  const overrideTable = normalizeOverrides(overrides);
-  const overrideKeys = Object.keys(overrideTable);
-  const hasOverrides = overrideKeys.length > 0;
-  const hasTelemetry = typeof onPatchFired === 'function';
-  const defaultEnabled = mode === 'patched';
-  const isStrictOriginal = mode === 'strict-original' && !overrideKeys.some((k) => overrideTable[k] === true);
-
-  function isIdEnabled(id) {
-    if (hasOverrides && id in overrideTable) return overrideTable[id];
-    return defaultEnabled;
-  }
-
-  function isEnabled(approvedId) {
-    const ids = parseApprovedIds(approvedId);
-    if (ids.length === 0) return defaultEnabled;
-    if (!hasOverrides) return defaultEnabled;
-    return ids.some((id) => isIdEnabled(id));
-  }
-
-  function patchFired({
-    id,
-    site,
-    detail = null,
-    channels = null,
-    paths = null,
-  }) {
-    if (!hasTelemetry) return;
-    const ids = parseApprovedIds(id);
-    const activeIds = hasOverrides ? ids.filter((single) => isIdEnabled(single)) : ids;
-    for (const singleId of activeIds) {
-      const meta = ROP3_APPROVED_PATCHES[singleId];
-      const event = {
-        id: singleId,
-        site: String(site ?? ''),
-        detail,
-      };
-      const resolvedChannels = channels ?? meta?.channels ?? null;
-      const resolvedPaths = paths ?? meta?.paths ?? null;
-      if (resolvedChannels) event.channels = resolvedChannels;
-      if (resolvedPaths) event.paths = resolvedPaths;
-      onPatchFired(Object.freeze(event));
-    }
-  }
-
-  return Object.freeze({
-    mode,
-    overrides: overrideTable,
-    isStrictOriginal,
-    hasTelemetry,
-    isIdEnabled,
-    isEnabled,
-    patchFired,
-  });
-}
+export const createRoP3PatchPolicy = createPatchPolicyFactory({
+  label: 'RoP3PatchPolicy',
+  argsStyle: 'object-or-mode',
+  catalog: ROP3_APPROVED_PATCHES,
+  attachCatalogTelemetry: true,
+});
 
 export const DEFAULT_ROP3_PATCH_POLICY = createRoP3PatchPolicy('patched');
 export const STRICT_ROP3_PATCH_POLICY = createRoP3PatchPolicy('strict-original');
 
-let activeRoP3Policy = DEFAULT_ROP3_PATCH_POLICY;
+const activePolicyStore = createActivePolicyStore({
+  label: 'RoP3PatchPolicy',
+  defaultPolicy: DEFAULT_ROP3_PATCH_POLICY,
+});
 
 /** Current process-wide Pack 3 PatchPolicy (used when callers omit explicit `policy`). */
-export function getActiveRoP3PatchPolicy() {
-  return activeRoP3Policy;
-}
+export const getActiveRoP3PatchPolicy = activePolicyStore.getActive;
 
 /** Set process-wide Pack 3 PatchPolicy (pass `null`/`undefined` to reset to `DEFAULT_ROP3_PATCH_POLICY`). */
-export function setActiveRoP3PatchPolicy(policy) {
-  if (policy === null || policy === undefined) {
-    activeRoP3Policy = DEFAULT_ROP3_PATCH_POLICY;
-    return activeRoP3Policy;
-  }
-  if (typeof policy !== 'object' || typeof policy.isEnabled !== 'function' || typeof policy.patchFired !== 'function') {
-    throw new TypeError('RoP3PatchPolicy: policy must be created by createRoP3PatchPolicy()');
-  }
-  activeRoP3Policy = policy;
-  return activeRoP3Policy;
-}
+export const setActiveRoP3PatchPolicy = activePolicyStore.setActive;
 
-/** Resolve an explicit policy or fall back to the active process-wide Pack 3 policy. */
+/**
+ * Resolve an explicit policy or fall back to the active process-wide Pack 3 policy.
+ * @param {ReturnType<typeof createRoP3PatchPolicy> | null} [policy]
+ * @returns {ReturnType<typeof createRoP3PatchPolicy>}
+ */
 export function resolveRoP3PatchPolicy(policy = null) {
-  return policy && typeof policy.isEnabled === 'function' ? policy : activeRoP3Policy;
+  return policy && typeof policy.isEnabled === 'function' ? policy : activePolicyStore.getActive();
 }
 
-/** Query whether an approved Pack 3 patch ID is active under `policy` (default: active policy). */
+/**
+ * Query whether an approved Pack 3 patch ID is active under `policy` (default: active policy).
+ * @param {unknown} approvedId
+ * @param {ReturnType<typeof createRoP3PatchPolicy> | null} [policy]
+ * @returns {boolean}
+ */
 export function isRoP3PatchEnabled(approvedId, policy = null) {
   return resolveRoP3PatchPolicy(policy).isEnabled(approvedId);
 }
 
-/** Emit structured patch telemetry if telemetry is attached to `policy` (default: active policy). */
+/**
+ * Emit structured patch telemetry if telemetry is attached to `policy` (default: active policy).
+ * @param {string} id
+ * @param {string} site
+ * @param {unknown} [detail]
+ * @param {ReturnType<typeof createRoP3PatchPolicy> | null} [policy]
+ * @returns {void}
+ */
 export function fireRoP3Patch(id, site, detail = null, policy = null) {
   resolveRoP3PatchPolicy(policy).patchFired({ id, site, detail });
 }
 
-/** Check whether `id` is enabled under `policy` (default: active policy) and emit telemetry when true. */
+/**
+ * Check whether `id` is enabled under `policy` (default: active policy) and emit telemetry when true.
+ * @param {ReturnType<typeof createRoP3PatchPolicy> | null} policy
+ * @param {string} id
+ * @param {string} site
+ * @param {unknown} [detail]
+ * @returns {boolean}
+ */
 export function applyRoP3Patch(policy, id, site, detail = null) {
-  const resolved = resolveRoP3PatchPolicy(policy);
-  if (!resolved.isEnabled(id)) return false;
-  resolved.patchFired({ id, site, detail });
-  return true;
+  return applyPatchPolicy(resolveRoP3PatchPolicy(policy), id, site, detail);
 }

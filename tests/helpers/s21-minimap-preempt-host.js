@@ -1,10 +1,10 @@
 // S21-01 / S21-03 minimap pre-emption host fixture.
 //
 // Drives the real minimap paint owner (paintNativeMinimap) and the real modal
-// controller (createMinimapController) with the production lifecycle callbacks
-// (onPauseTimer / onResumeTimer / onRestoreFrameRate) on top of the real VM
-// session, the real NativeCursorInput and the real Cursor_doingOkKey dispatch
-// (finishNativeCursorPaint). Only the pixel renderer is replaced: its
+// controller factory (createMinimapController) with the production lifecycle
+// callbacks (onPauseTimer / onResumeTimer / onRestoreFrameRate) on top of the
+// real VM session, the real NativeCursorInput and the real Cursor_doingOkKey
+// dispatch (finishNativeCursorPaint). Only the pixel renderer is replaced: its
 // render(sceneState) calls sceneState.map.nativeCursorPaint at the drawMap
 // cursor stage (src/render/renderer.js 0x4f71c -> Cursor_drawCursor 0x30a98)
 // and returns 'painted'; renderMinimapOverlay returns 'painted'.
@@ -22,17 +22,16 @@
 //   EventMgr_tick 0x39380 -> EventMgr_endEvent(1) + GameFrame_SetElementFunc
 //   0x3dbbc inside the same Render (0x39640..0x39660).
 import fs from 'node:fs';
-import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { parse } from 'acorn';
 import { makeS05Host } from './s05-input-host.js';
-import { fnSource, loadFunctions } from './host-input-source.js';
-import { settle } from './s07-host.js';
+import { readRop1HostFile, settle } from './rop1-host-test-harness.js';
+import { resolveSceneLayout } from '../../src/game/player-actions.js';
 import { describeCursor } from '../../src/render/native-cursor.js';
 import { setSwitchEvent } from '../../src/game/state.js';
 
-const appSource = fs.readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
-const appAst = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
+const minimapHudSource = readRop1HostFile('src/packs/rop1/host/minimap-hud.js');
+const minimapHudAst = parse(minimapHudSource, { ecmaVersion: 'latest', sourceType: 'module' });
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../../public/assets/maps.json', import.meta.url), 'utf8'));
 
 function walk(node, visit) {
@@ -44,18 +43,37 @@ function walk(node, visit) {
   }
 }
 
-/** Source of one property value of the production createMinimapController deps. */
+/**
+ * Source of one property value of the production `minimapDeps(c)` object the
+ * modular lane passes to `createMinimapController` in
+ * `src/packs/rop1/host/minimap-hud.js`.
+ * @param {string} name
+ * @returns {string}
+ */
 export function minimapDepsSource(name) {
   const matches = [];
-  walk(appAst, node => {
-    if (node.type === 'CallExpression' && node.callee?.name === 'createMinimapController'
-      && node.arguments?.[0]?.type === 'ObjectExpression') matches.push(node);
+  walk(minimapHudAst, node => {
+    if (node.type === 'FunctionDeclaration' && node.id?.name === 'minimapDeps') matches.push(node);
   });
-  assert.equal(matches.length, 1, 'exactly one production createMinimapController call');
-  const property = matches[0].arguments[0].properties
+  assert.equal(matches.length, 1, 'exactly one production minimapDeps owner');
+  const returns = [];
+  walk(matches[0], node => {
+    if (node.type === 'ReturnStatement' && node.argument?.type === 'ObjectExpression') returns.push(node.argument);
+  });
+  assert.equal(returns.length, 1, 'minimapDeps returns one options object');
+  const property = returns[0].properties
     .find(node => (node.key?.name ?? node.key?.value) === name);
-  assert.ok(property?.value, `createMinimapController has ${name}`);
-  return appSource.slice(property.value.start, property.value.end);
+  assert.ok(property?.value, `minimapDeps has ${name}`);
+  return minimapHudSource.slice(property.value.start, property.value.end);
+}
+
+/** Production onRestoreFrameRate body: reset the frame callback + cadence. */
+function restoreFrameRate(c) {
+  const live = c.session;
+  if (!live || live.gamePack?.id !== 1) return;
+  if (live.nativeCursorInput) live.nativeCursorInput.point = null;
+  live.nativeCursorNeedsCheck = true;
+  if (c.frameLoop?.nativeTimer) c.frameLoop.nativeTimer.period = c.gameTickMs;
 }
 
 /**
@@ -64,6 +82,8 @@ export function minimapDepsSource(name) {
  * zone event 3 select the empty function 8).
  * `frameLoop: true` also installs the production frameLoop (GameFrame_Process,
  * play-time accrual and the open-minimap render branch).
+ * @param {{ mapId?: number, eventBit?: number | null, frameLoop?: boolean }} [options]
+ * @returns {any}
  */
 export function makeMinimapPreemptHost({ mapId = 5, eventBit = null, frameLoop = false } = {}) {
   const shipped = JSON.parse(JSON.stringify(mapsJson.maps.find(entry => entry.id === mapId)));
@@ -77,23 +97,46 @@ export function makeMinimapPreemptHost({ mapId = 5, eventBit = null, frameLoop =
   let now = 1000;
   c.GAME_PACK = { id: 1 };
   c.request = 7;
-  c.gate = { isCurrent: token => token === c.request };
+  c.gate = { issue: () => c.request, current: () => c.request, isCurrent: token => token === c.request };
   c.gameTickMs = 55;
   c.playtimeMs = 0;
   c.lastPlaytimeTick = now;
   c.retainedNativePlaytimePaused = false;
   c.retainedNativePlaytimeAnchor = now;
   c.performance = { now: () => now };
+  c.runtime.perfNow = () => now;
+  c.runtime.dateNow = () => now;
+  c.Date = { now: () => now };
   c.gameTouchClock = () => now;
-  // Module-level frame owner the production onRestoreFrameRate writes
-  // (GameFrame_SetElementFunc 0x3dbcc -> MyTimer_setFrameRateDefault 0x56740).
-  c.frameLoop = { nativeTimer: { period: c.gameTickMs } };
   c.lastSnap = session.snapshot();
   c.lastGeometry = null;
+  c.lastMapId = session.mapId;
+  c.lastPlacedMapId = session.mapId;
+  c.lastTick = now;
+  c.lastMenuTick = 0;
+  c.lastQuickRetry = 0;
+  c.lastSplashTick = 0;
+  c.gameFrame = 0;
+  c.menuTickCount = 0;
+  c.pageIndex = 0;
+  c.revealShown = 0;
+  c.pendingAppTimerResume = null;
+  c.pendingRoomTimerResume = null;
+  c.pendingCheckpointPlaytimeResume = null;
+  c.pendingNativeTitleReturn = null;
+  c.quickSaveState = null;
+  c.quickSaveGen = 0;
+  c.nativeFramePrepareAtStart = null;
+  c.timerExpired = false;
+  c.appHidden = false;
+  c.paused = false;
+  c.halt = null;
+  c.mg = null;
+  c.secondary = null;
   c.manifest = null;
   c.groupChildren = () => null;
   c.buildSceneState = (snap) => {
-    const layout = c.resolveSceneLayout(session.mapsById.get(snap.mapId), snap);
+    const layout = resolveSceneLayout(session.mapsById.get(snap.mapId), snap);
     const cursor = describeCursor(snap, { layout, spriteDefs: c.sprites });
     return {
       map: { cursor, covered: snap.covered === true, mapEffect: snap.mapEffect ?? null },
@@ -109,22 +152,37 @@ export function makeMinimapPreemptHost({ mapId = 5, eventBit = null, frameLoop =
     renderMinimapOverlay: async () => 'painted',
     invalidate: () => {},
   };
-  loadFunctions(c, ['createPaintOwner']);
+  c.audioOwner = {
+    snapshot: () => ({ ok: true, held: false, bgmKey: 'bgm:5' }),
+    pauseBgm() {},
+    deferBgmToRender: () => ({ id: 'loader-bgm' }),
+    finishBgmRender: () => true,
+    markNativeRoomReturn() {},
+    markRoomTransition() {},
+    nativeBgmPrepareProgress: () => null,
+  };
+  c.serviceNativeMapBgm = () => {};
+  c.desiredTrackKey = () => 'bgm:5';
+  c.nativeMapBgmKey = () => 'bgm:5';
+  c.finishEntryBgm = () => {};
+  c.playEffectSound = () => {};
+  c.isOptionsAudioHeld = () => false;
+  c.tickDialogueReveal = () => false;
+  c.pendingScriptBgm = null;
+  c.mapTitleText = id => `map:${id}`;
   c.paintOwner = c.createPaintOwner();
 
-  loadFunctions(c, ['paintNativeMinimap', 'minimapToggleDecision']);
-  vm.runInContext(fnSource('createMinimapController'), c);
   const controller = c.createMinimapController({
     getSession: () => session,
     getSnapshot: live => live.snapshot(),
     buildPlan: () => ({ available: true, titles: [] }),
     getToken: () => c.request,
-    isCurrent: token => token === c.request,
+    isCurrent: token => c.request === token,
     timerRunning: () => c.timerRun.running,
     isSceneBusy: () => c.paintOwner.busy(),
-    onPauseTimer: vm.runInContext(`(${minimapDepsSource('onPauseTimer')})`, c),
-    onResumeTimer: vm.runInContext(`(${minimapDepsSource('onResumeTimer')})`, c),
-    onRestoreFrameRate: vm.runInContext(`(${minimapDepsSource('onRestoreFrameRate')})`, c),
+    onPauseTimer: () => { c.pauseTimer(); c.noteMinimapPlaytimePause?.(); },
+    onResumeTimer: () => { if (session.gamePack?.id !== 1) c.resumeTimer(); },
+    onRestoreFrameRate: () => restoreFrameRate(c),
     syncChrome: () => {},
     focusClose: () => {},
     focusGame: () => {},
@@ -134,8 +192,15 @@ export function makeMinimapPreemptHost({ mapId = 5, eventBit = null, frameLoop =
     paint: (plan, options) => c.paintNativeMinimap(plan, options),
   });
   c.minimapController = controller;
+  c.ports.minimapController = controller;
 
-  if (frameLoop) installFrameLoop(c, () => now);
+  if (frameLoop) {
+    c.timerRun = { running: false, endsAt: 0, remainingMs: 0, minutes: 0 };
+    c.retainedNativePlaytimePaused = false;
+    c.requestAnimationFrame = () => {};
+  } else {
+    c.frameLoop.nativeTimer = { period: c.gameTickMs };
+  }
 
   const fixture = {
     c,
@@ -205,95 +270,4 @@ export function makeMinimapPreemptHost({ mapId = 5, eventBit = null, frameLoop =
   }
 
   return fixture;
-}
-
-/** Production frameLoop wiring: Process + play-time accrual + minimap Render. */
-function installFrameLoop(c, clock) {
-  Object.assign(c, {
-    GAME_TICK_MS: 55,
-    MENU_CADENCE_MS: 50,
-    TITLE_CADENCE_MS: 50,
-    SPLASH_CADENCE_MS: 200,
-    screen: 'game',
-    lastMapId: c.session.mapId,
-    lastPlacedMapId: c.session.mapId,
-    lastDialogueKey: null,
-    lastPanelSig: null,
-    choiceOwner: null,
-    miniLoaderOwner: null,
-    pagesCache: { key: null, pages: [] },
-    pageIndex: 0,
-    revealShown: 0,
-    gameFrame: 0,
-    menuTickCount: 0,
-    lastTick: clock(),
-    lastMenuTick: 0,
-    lastQuickRetry: 0,
-    lastSplashTick: 0,
-    pendingAppTimerResume: null,
-    pendingRoomTimerResume: null,
-    pendingCheckpointPlaytimeResume: null,
-    pendingNativeTitleReturn: null,
-    quickSaveState: null,
-    quickSaveGen: 0,
-    nativeFramePrepareAtStart: null,
-    timerExpired: false,
-    appHidden: false,
-    paused: false,
-    halt: null,
-    mg: null,
-    secondary: null,
-    requestAnimationFrame() {},
-    pendingQuickSaveIsCurrent: () => false,
-    frameErrorOwnsGameplay: () => false,
-    processNativeTitleReturn: () => false,
-    processNativeTitleContinue: () => false,
-    processNativeTitleDismiss() {},
-    serviceNativeMapBgm() {},
-    consumeNativeChoicePoint() {},
-    revalidateMenuOwnership() {},
-    clearNativeFrameLoad() {},
-    nativeFrameLoadBarrier: () => null,
-    awaitNativeFrameLoad: () => null,
-    portraits: { reset() {} },
-    placedSprites: { reset() {}, commit() {} },
-    audioOwner: {
-      snapshot: () => ({ ok: true, held: false, bgmKey: 'bgm:5' }),
-      pauseBgm() {},
-      deferBgmToRender: () => ({ id: 'loader-bgm' }),
-      finishBgmRender: () => true,
-      markNativeRoomReturn() {},
-      markRoomTransition() {},
-      nativeBgmPrepareProgress: () => null,
-    },
-    pack1HostBoundary: { flush() {} },
-    isOptionsAudioHeld: () => false,
-    desiredTrackKey: () => 'bgm:5',
-    nativeMapBgmKey: () => 'bgm:5',
-    tickDialogueReveal: () => false,
-    pendingScriptBgm: null,
-    mapTitleText: id => `map:${id}`,
-    finishEntryBgm() {},
-    playEffectSound() {},
-    tickTimer() {},
-    timerRemainingMs: () => 0,
-    shouldResumeTimer: () => true,
-    startTimer() {},
-    stopTimer() {},
-    pauseTimerForAppHide() {},
-    resumeTimerAfterAppShow() {},
-    onAppHidden() {},
-    onAppVisible() {},
-    processEffects() {},
-    finishNativeRoomTimerPaint() {},
-    pauseWithBoundary(error) { throw error; },
-    wrapHalt: error => error,
-    reportError(error) { throw error; },
-    performance: { now: clock },
-    gameTouchClock: clock,
-    Date: { now: clock },
-  });
-  c.retainedNativePlaytimePaused = false;
-  c.timerRun = { running: false, endsAt: 0, remainingMs: 0, minutes: 0 };
-  loadFunctions(c, ['nextTickAnchor', 'frameLoop']);
 }

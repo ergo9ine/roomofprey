@@ -12,10 +12,16 @@
  * matches `/^ROP[1-6]-[BD]\d+$/`. Pure ES2022, browser-safe, zero DOM/I/O deps.
  */
 
-export const ROP6_PATCH_MODES = Object.freeze(['strict-original', 'patched']);
-const CANONICAL_ID_RE = /ROP[1-6]-[BD]\d+/g;
-const SINGLE_ID_RE = /^ROP[1-6]-[BD]\d+$/;
-const EMPTY_OVERRIDES = Object.freeze(Object.create(null));
+import {
+  PATCH_MODES,
+  applyPatchPolicy,
+  createActivePolicyStore,
+  createPatchPolicyFactory,
+  parseApprovedIds,
+  resolveSearchPatchPolicy,
+} from '../../../../platform/contracts/patch-policy.js';
+
+export const ROP6_PATCH_MODES = PATCH_MODES;
 
 /** Approved Pack 6 behavioral bug fixes (see docs/rop6-original-bug-fixes.md). */
 export const ROP6_PATCH_CATALOG = Object.freeze({
@@ -23,7 +29,7 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
     id: 'ROP6-B01',
     title: 'Validate inline 0x07 color tag digit instead of consuming non-digit or UTF-8 lead byte',
     nativeRef: 'cflTagLineString::DrawLineString @T 0x23b10c / @O 0x1b08d4 / CalculateLine @T 0x23ba58',
-    site: 'src/packs/rop6/render/text.js, src/packs/rop6/ui/dialogue.js, src/packs/rop6/core/boot.js, src/packs/rop6/index.js',
+    site: 'src/packs/rop6/render/text.js, src/packs/rop6/ui/dialogue.js, src/packs/rop6/host/boot.js, src/packs/rop6/index.js',
     strictOriginal: 'Unchecked inline 0x07 consumes following C or UTF-8 lead byte 0xEC and reads palette .rodata OOB.',
     patched: 'Validates ASCII 0..9 after 0x07; non-digit bytes skip only 0x07 and preserve UTF-8 glyphs and ASCII characters intact.',
   }),
@@ -39,7 +45,7 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
     id: 'ROP6-B03',
     title: 'Reset Event defOffsetLock ([Event+8]) on episode start',
     nativeRef: 'Event::SetScriptOffset @T 0x1c7a08 / @O 0x176460',
-    site: 'src/packs/rop6/core/boot.js, src/packs/rop6/core/vm.js',
+    site: 'src/packs/rop6/host/boot.js, src/packs/rop6/core/vm.js',
     strictOriginal: 'Leaves [Event+8] defOffsetLock latched across episode restart until the next ShowField/ShowSubField or op74 unlock.',
     patched: 'Clears [Event+8] defOffsetLock on episode start so stale script offset locks cannot carry into a new episode.',
   }),
@@ -47,7 +53,7 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
     id: 'ROP6-B04',
     title: 'Validate 0 <= slot < 5 in SetTalkChar, SetTalkCharMotion, and SetTalkCharCos',
     nativeRef: 'EventChar::SetTalkChar @T 0x1b272c (block 372063 slot=8)',
-    site: 'src/packs/rop6/core/vm.js, src/packs/rop6/core/boot.js',
+    site: 'src/packs/rop6/core/vm.js, src/packs/rop6/host/boot.js',
     strictOriginal: 'Out-of-range portrait slot writes (such as slot=8 on block 372063) index past the 5-slot talk character array, corrupting adjacent pointers.',
     patched: 'Requires 0 <= slot < 5 in SetTalkChar, SetTalkCharMotion, and SetTalkCharCos before mutating portrait slot state.',
   }),
@@ -79,7 +85,7 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
     id: 'ROP6-B08',
     title: 'Report save failure (SET_07 row 185) on lock or write failure and guard slot > 9 loading-view leak',
     nativeRef: 'InGameMenu::SaveNetCB @T 0x1c9e74 / GameUtilSave::Save @T 0x1f0c20',
-    site: 'src/packs/rop6/ui/save-load.js, src/packs/rop6/core/boot.js',
+    site: 'src/packs/rop6/ui/save-load.js, src/packs/rop6/host/boot.js',
     strictOriginal: 'SaveNetCB shows SET_07 row 184 (OK) even when save is locked ([+0x36]) or storage write fails, and Save(slot > 9) leaks the loading view.',
     patched: 'Reports SET_07 row 185 (save failed) whenever save is locked or storage write fails, and closes the loading view cleanly on slot > 9.',
   }),
@@ -151,7 +157,7 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
     id: 'ROP6-B17',
     title: 'Separate per-slot EventCutIn alpha/pctX with prior imgSetId release, and init sprite Hide fade out from curAlpha',
     nativeRef: 'EventCutIn::ShowCutIn @T 0x1b0b2c / DrawCutIn @T 0x1b0938 / cSlmObj_Sprite::ChangeMotion @T 0x203b70',
-    site: 'src/packs/rop6/core/boot.js, src/packs/rop6/render/field-animation.js',
+    site: 'src/packs/rop6/host/boot.js, src/packs/rop6/render/field-animation.js',
     strictOriginal: 'EventCutIn shares scalar alpha/pctX across both slots and leaks prior imgSetId on replace; sprite Hide starts fade out from 0 causing instant pop-out.',
     patched: 'Maintains independent per-slot alpha/pctX while freeing prior imgSetId, and initializes sprite Hide fade out from curAlpha.',
   }),
@@ -220,126 +226,15 @@ export const ROP6_PATCH_CATALOG = Object.freeze({
  */
 export function parseRoP6ApprovedIds(raw) {
   if (typeof raw !== 'string' || raw.length === 0) return [];
-  const matches = raw.match(CANONICAL_ID_RE);
-  if (!matches) return [];
-  return [...new Set(matches)];
+  return [...parseApprovedIds(raw)];
 }
 
-/**
- * @param {unknown} raw
- * @returns {Record<string, boolean>}
- */
-function normalizeOverrides(raw) {
-  if (raw === null || raw === undefined) return EMPTY_OVERRIDES;
-  if (typeof raw !== 'object') {
-    throw new TypeError('RoP6PatchPolicy: overrides must be a plain object, Map, null, or undefined');
-  }
-  const entries = raw instanceof Map ? [...raw.entries()] : Object.entries(raw);
-  if (entries.length === 0) return EMPTY_OVERRIDES;
-  /** @type {Record<string, boolean>} */
-  const map = Object.create(null);
-  for (const [id, flag] of entries) {
-    if (typeof id !== 'string' || !SINGLE_ID_RE.test(id)) {
-      throw new RangeError(`RoP6PatchPolicy: invalid override id '${String(id)}'`);
-    }
-    if (typeof flag !== 'boolean') {
-      throw new TypeError(`RoP6PatchPolicy: override for '${id}' must be a boolean`);
-    }
-    map[id] = flag;
-  }
-  return Object.freeze(map);
-}
-
-/**
- * @param {unknown} modeOrOptions
- * @param {unknown} overrides
- * @param {unknown} extra
- */
-function normalizeCreateArgs(modeOrOptions, overrides, extra) {
-  const extraObj = /** @type {Record<string, unknown> | null} */ (extra && typeof extra === 'object' ? extra : null);
-  if (typeof modeOrOptions === 'string') {
-    return { mode: modeOrOptions, overrides: overrides ?? null, onPatchFired: extraObj?.onPatchFired ?? null };
-  }
-  if (modeOrOptions === null || modeOrOptions === undefined) {
-    return { mode: 'patched', overrides: overrides ?? null, onPatchFired: extraObj?.onPatchFired ?? null };
-  }
-  if (typeof modeOrOptions === 'object') {
-    const opt = /** @type {Record<string, unknown>} */ (modeOrOptions);
-    return {
-      mode: opt.mode ?? 'patched',
-      overrides: opt.overrides ?? overrides ?? null,
-      onPatchFired: opt.onPatchFired ?? extraObj?.onPatchFired ?? null,
-    };
-  }
-  throw new RangeError(`RoP6PatchPolicy: invalid mode '${String(modeOrOptions)}'`);
-}
-
-/**
- * Create an immutable Pack 6 PatchPolicy.
- * @param {'strict-original' | 'patched' | {
- *   mode?: 'strict-original' | 'patched',
- *   overrides?: Record<string, boolean> | Map<string, boolean> | null,
- *   onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null,
- * }} [modeOrOptions]
- * @param {Record<string, boolean> | Map<string, boolean> | null} [overrides]
- * @param {{ onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null } | null} [extra]
- */
-export function createRoP6PatchPolicy(modeOrOptions = 'patched', overrides = null, extra = null) {
-  const { mode, overrides: rawOverrides, onPatchFired } = normalizeCreateArgs(modeOrOptions, overrides, extra);
-  if (mode !== 'strict-original' && mode !== 'patched') {
-    throw new RangeError(`RoP6PatchPolicy: invalid mode '${String(mode)}'; expected one of ${ROP6_PATCH_MODES.join(', ')}`);
-  }
-  if (onPatchFired !== null && onPatchFired !== undefined && typeof onPatchFired !== 'function') {
-    throw new TypeError('RoP6PatchPolicy: onPatchFired must be a function or null');
-  }
-  const cb = /** @type {((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null} */ (onPatchFired ?? null);
-  const overrideTable = normalizeOverrides(rawOverrides);
-  const overrideKeys = Object.keys(overrideTable);
-  const hasOverrides = overrideKeys.length > 0;
-  const hasTelemetry = typeof cb === 'function';
-  const defaultEnabled = mode === 'patched';
-  const isStrictOriginal = mode === 'strict-original' && !overrideKeys.some((k) => overrideTable[k] === true);
-
-  /** @param {string} id */
-  function isIdEnabled(id) {
-    if (hasOverrides && id in overrideTable) return overrideTable[id];
-    return defaultEnabled;
-  }
-
-  /** @param {string} approvedId */
-  function isEnabled(approvedId) {
-    const ids = parseRoP6ApprovedIds(approvedId);
-    if (ids.length === 0 || !hasOverrides) return defaultEnabled;
-    return ids.some((id) => isIdEnabled(id));
-  }
-
-  /**
-   * @param {{ id: string, site: string, detail?: unknown, channels?: readonly string[] | null, paths?: readonly string[] | null }} params
-   */
-  function patchFired({ id, site, detail = null, channels = null, paths = null }) {
-    if (!hasTelemetry) return;
-    const ids = parseRoP6ApprovedIds(id);
-    const activeIds = hasOverrides ? ids.filter((single) => isIdEnabled(single)) : ids;
-    for (const singleId of activeIds) {
-      /** @type {{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }} */
-      const event = { id: singleId, site: String(site ?? ''), detail };
-      if (channels) event.channels = channels;
-      if (paths) event.paths = paths;
-      cb(Object.freeze(event));
-    }
-  }
-
-  return Object.freeze({
-    pack: 'rop6',
-    mode,
-    overrides: overrideTable,
-    isStrictOriginal,
-    hasTelemetry,
-    isIdEnabled,
-    isEnabled,
-    patchFired,
-  });
-}
+export const createRoP6PatchPolicy = createPatchPolicyFactory({
+  pack: 'rop6',
+  label: 'RoP6PatchPolicy',
+  argsStyle: 'positional-extra',
+  strictOverrides: true,
+});
 
 export const ROP6_BEHAVIORAL_PATCH_IDS = Object.freeze(
   Object.keys(ROP6_PATCH_CATALOG).filter((id) => id.startsWith('ROP6-B')),
@@ -348,48 +243,31 @@ export const ROP6_BEHAVIORAL_PATCH_IDS = Object.freeze(
 export const DEFAULT_ROP6_PATCH_POLICY = createRoP6PatchPolicy('patched');
 export const STRICT_ORIGINAL_ROP6_POLICY = createRoP6PatchPolicy('strict-original');
 
-let activePolicy = DEFAULT_ROP6_PATCH_POLICY;
+const activePolicyStore = createActivePolicyStore({
+  label: 'RoP6PatchPolicy',
+  defaultPolicy: DEFAULT_ROP6_PATCH_POLICY,
+});
 
 /** Current process-wide Pack 6 PatchPolicy (used when callers omit explicit `policy`). */
-export function getActiveRoP6PatchPolicy() {
-  return activePolicy;
-}
+export const getActiveRoP6PatchPolicy = activePolicyStore.getActive;
 
 /**
  * Set process-wide Pack 6 PatchPolicy (pass `null`/`undefined` to reset to default).
  * @param {ReturnType<typeof createRoP6PatchPolicy> | null | undefined} policy
  */
-export function setActiveRoP6PatchPolicy(policy) {
-  if (policy === null || policy === undefined) {
-    activePolicy = DEFAULT_ROP6_PATCH_POLICY;
-    return activePolicy;
-  }
-  if (typeof policy !== 'object' || typeof policy.isEnabled !== 'function' || typeof policy.patchFired !== 'function') {
-    throw new TypeError('RoP6PatchPolicy: policy must be created by createRoP6PatchPolicy()');
-  }
-  activePolicy = policy;
-  return activePolicy;
-}
+export const setActiveRoP6PatchPolicy = activePolicyStore.setActive;
 
 /**
  * Resolve explicit/options/query patch policy.
  * @param {{ patchPolicy?: ReturnType<typeof createRoP6PatchPolicy>, patchMode?: string, search?: string } | null} [options]
  */
 export function resolveRoP6PatchPolicy(options = null) {
-  if (options?.patchPolicy) return options.patchPolicy;
-  if (typeof options?.patchMode === 'string') {
-    return createRoP6PatchPolicy(/** @type {'strict-original' | 'patched'} */ (options.patchMode));
-  }
-  const search = typeof options?.search === 'string'
-    ? options.search
-    : (typeof location !== 'undefined' && typeof location.search === 'string' ? location.search : '');
-  if (search) {
-    const qs = new URLSearchParams(search);
-    const param = qs.get('patchMode') || qs.get('patch');
-    if (param === 'strict-original' || param === 'original') return STRICT_ORIGINAL_ROP6_POLICY;
-    if (param === 'patched') return DEFAULT_ROP6_PATCH_POLICY;
-  }
-  return getActiveRoP6PatchPolicy();
+  return resolveSearchPatchPolicy(options, {
+    defaultPolicy: DEFAULT_ROP6_PATCH_POLICY,
+    strictPolicy: STRICT_ORIGINAL_ROP6_POLICY,
+    createPolicy: createRoP6PatchPolicy,
+    getActive: activePolicyStore.getActive,
+  });
 }
 
 /**
@@ -401,8 +279,5 @@ export function resolveRoP6PatchPolicy(options = null) {
  * @returns {boolean}
  */
 export function applyRoP6Patch(policy, id, site, detail = null) {
-  const active = policy ?? getActiveRoP6PatchPolicy();
-  if (!active?.isEnabled?.(id)) return false;
-  active.patchFired({ id, site, detail });
-  return true;
+  return applyPatchPolicy(policy ?? activePolicyStore.getActive(), id, site, detail);
 }

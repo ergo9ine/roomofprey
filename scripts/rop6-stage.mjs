@@ -4,7 +4,7 @@
  * Modelled on scripts/rop5-stage.mjs, but EVERY format rule is the pack-6
  * one proven in scripts/rop6-pack.mjs (header cites the byte evidence): the
  * stage fails fast (exit 1) on any proof mismatch and writes the manifest
- * LAST, so manifest presence means a complete stage. Idempotent: all five
+ * LAST, so manifest presence means a complete stage. Idempotent: all six
  * generated trees are wiped at start and the manifest is removed before any
  * work, so a crash can never leave old pins over a partial tree.
  *
@@ -36,10 +36,12 @@
  *    precache (tag.type 0x35), 433.png (JPEG), libmyst2.png (ELF copy of
  *    the theater guest binary, proven byte-equal) — never shipped, never
  *    guessed.
- * 6. Raw servables: every .mp3 byte-identical (12,982 / 734,720,237 B) and
- *    the APK-asset font `NanumBarunGothic.png` (TrueType/CFF bytes with a
+ * 6. Raw servables: every .mp3 byte-identical (12,982 / 734,720,237 B), the
+ *    APK-asset font `NanumBarunGothic.png` (TrueType/CFF bytes with a
  *    `.png` name — pack 5's NanumGothic/yba literals are ABSENT from both
- *    pack-6 binaries) verified as an sfnt and staged as .ttf.
+ *    pack-6 binaries) verified as an sfnt and staged as .ttf, and the 6 APK
+ *    banners (`assets/banners/*_0.png`, PNG-signature verified) staged
+ *    byte-identical under `banners/`.
  * 7. image-index.json + manifest.json (written LAST; every emitted file
  *    carries bytes + sha256).
  *
@@ -55,6 +57,7 @@ import {
   DEFAULT_PACK,
   readCentralDirectory,
   displayName,
+  extractEntry,
 } from './rop6-pack.mjs';
 import {
   parseFttContainer as parseContainer,
@@ -131,6 +134,25 @@ const FONTS = join(OUT, 'fonts');
 const FONT_SOURCES = [
   { src: join(ROOT, '.analysis/rop6/native/assets/NanumBarunGothic.png'), out: 'NanumBarunGothic.ttf' },
 ];
+const BANNERS = join(OUT, 'banners');
+// The 6 legacy APK banners (`assets/banners/*_0.png` in the APK, STORED
+// zip entries): read from the native-asset extraction when present, else
+// extracted directly from the APK (extractEntry verifies the zip CRC).
+// Staged byte-identical (PNG-signature verified) under `banners/`.
+const APK_PATH = join(ROOT, '회색도시2_64bit_v5.apk');
+export const BANNER_SOURCES = Object.freeze([
+  'coupon_0.png',
+  'epi_0.png',
+  'free_0.png',
+  'movie_0.png',
+  'shop_0.png',
+  'shop_left_0.png',
+].map((name) => Object.freeze({
+  name,
+  entry: `assets/banners/${name}`,
+  native: join(ROOT, '.analysis/rop6/native/assets/banners', name),
+})));
+const PNG_SIGNATURE = Object.freeze([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 /**
  * THE audio-delivery decision, RE-ENUMERATED FROM SHIPPED BYTES (P6-AN).
@@ -446,6 +468,51 @@ function verifySfnt(bytes, what) {
   }
 }
 
+/** Bytes of one APK banner: the native-asset extraction when present,
+ *  else the APK zip entry itself (`extractEntry` verifies its CRC). */
+function bannerBytesOf(banner) {
+  if (existsSync(banner.native)) return readFileSync(banner.native);
+  try {
+    return extractEntry(APK_PATH, banner.entry).data;
+  } catch (err) {
+    fail(`banner ${banner.entry}: ${err instanceof Error ? err.message : String(err)}`);
+    return Buffer.alloc(0);
+  }
+}
+
+/** Stage the 6 banners byte-identical under `banners/` (PNG-signature
+ *  verified); returns their total byte count. */
+function stageBannerFiles(writeOut) {
+  mkdirSync(BANNERS, { recursive: true });
+  let total = 0;
+  for (const banner of BANNER_SOURCES) {
+    const bytes = bannerBytesOf(banner);
+    if (bytes.length < PNG_SIGNATURE.length || PNG_SIGNATURE.some((b, i) => bytes[i] !== b)) {
+      fail(`banner ${banner.name}: PNG signature mismatch`);
+    }
+    writeOut(`banners/${banner.name}`, Buffer.from(bytes));
+    total += bytes.length;
+  }
+  return total;
+}
+
+/** The `image-index.json` document (pass 5): mappings + per-set sources. */
+function buildRoP6ImageIndexDoc(mappings, sets) {
+  return {
+    kind: 'rop6.imageIndex',
+    setCount: mappings.count,
+    array1: mappings.array1,
+    array2: mappings.array2,
+    sets: sets.map((s) => ({
+      index: s.index,
+      countA: s.countA,
+      countB: s.countB,
+      countC: s.countC,
+      src: setPixelSource(mappings, s.index),
+    })),
+  };
+}
+
 // Worker read size for the pack-6 framing: raw reads outSize, lzma reads
 // align4(compSize), each +4 when the checksum bit is set (bit never fires:
 // decodeEntry refuses it for this build — see scripts/rop6-pack.mjs).
@@ -453,10 +520,13 @@ const workerNeed = (f) => (f.codec === 0 ? f.outSize : ((f.compSize + 3) & ~3))
   + ((f.lo & FTT6_CHECKSUM_BIT) !== 0 ? 4 : 0);
 
 // ---------------------------------------------------------------------------
-// main
+// staging passes (extracted from main: one cohesive helper per pass/step)
 // ---------------------------------------------------------------------------
+// sprintf `image%02d.png` (literal @0x7b4774 original / @0x8613dc theater)
+// pads to MINIMUM two digits: g>=100 names are three digits (image100.png).
+const isImageFile = (name) => name === 'image.png' || /^image\d{2,}\.png$/.test(name);
 
-async function main() {
+function validateStageSources() {
   if (STAGE_ARGS.error) {
     console.error(`rop6-stage: ${STAGE_ARGS.error}`);
     process.exit(1);
@@ -471,6 +541,15 @@ async function main() {
       process.exit(2);
     }
   }
+  for (const banner of BANNER_SOURCES) {
+    if (!existsSync(banner.native) && !existsSync(APK_PATH)) {
+      console.error(`rop6-stage: missing source ${banner.native} and ${APK_PATH} (banner ${banner.entry})`);
+      process.exit(2);
+    }
+  }
+}
+
+function prepareOutTree() {
   try {
     unlinkSync(join(OUT, 'manifest.json'));
     unlinkSync(join(OUT, 'image-index.json'));
@@ -478,57 +557,97 @@ async function main() {
     if (err?.code !== 'ENOENT') throw err;
   }
   // Stale-tree wipe: everything under OUT except the two census JSONs
-  // (removed just above) is fully regenerable — remove all five trees so
+  // (removed just above) is fully regenerable — remove all six trees so
   // the staged census describes exactly what this run wrote.
-  for (const dir of [IMAGES, CONTAINERS, BLOBS, AUDIO, FONTS]) {
+  for (const dir of [IMAGES, CONTAINERS, BLOBS, AUDIO, FONTS, BANNERS]) {
     rmSync(dir, { recursive: true, force: true });
   }
-  const { size, count, entries } = readCentralDirectory(PACK);
-  await withFileDescriptor(PACK, 'r', async (packFd) => {
-  const pack = { fd: packFd };
+}
+
+function recordFile(ctx, rel, bytes, digest) {
+  ctx.files[rel] = { bytes, sha256: digest };
+}
+
+function writeOutTo(ctx, rel, data) {
+  const full = join(OUT, rel);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, data);
+  recordFile(ctx, rel, data.length, sha256(data));
+}
+
+function createStageContext({ pack, entries, size, count }) {
   const pngEntries = entries.filter((e) => e.nameRaw.toString('utf8').endsWith('.png'));
   const mp3Entries = entries.filter((e) => e.nameRaw.toString('utf8').endsWith('.mp3'));
   const bareEntries = entries.filter((e) => !/\.(png|mp3)$/.test(e.nameRaw.toString('utf8')));
-  console.error(`rop6-stage: pack ${size} B, ${count} entries (${pngEntries.length} png / ${mp3Entries.length} mp3 / ${bareEntries.length} bare)`);
-
-  const containers = []; // per-container census (ftt only)
-  const refused = []; // {name, bytes, reason} — never staged
-  const opaque = []; // structurally parsed but staged whole (xlsx)
-  const files = {}; // relpath -> {bytes, sha256}
-  const rawStaged = []; // {name, rel, bytes, sha256, kind}
-  const record = (rel, bytes, digest) => {
-    files[rel] = { bytes, sha256: digest };
+  return {
+    pack,
+    entries,
+    size,
+    count,
+    pngEntries,
+    mp3Entries,
+    bareEntries,
+    byName: new Map(entries.map((e) => [displayName(e), e])),
+    containers: [], // per-container census (ftt only)
+    refused: [], // {name, bytes, reason} — never staged
+    opaque: [], // structurally parsed but staged whole (xlsx)
+    files: {}, // relpath -> {bytes, sha256}
+    rawStaged: [], // {name, rel, bytes, sha256, kind}
+    mappings: null,
+    sets: [],
+    sourceBySet: [],
+    setsByFile: new Map(), // imageNN name -> [{set, sub}]
+    imageStats: { totalImages: 0, totalRgbaBytes: 0 },
+    hotStats: { images: 0, bytes: 0 },
+    hotWanted: new Set(HOT_SETS),
+    hotSeen: new Set(),
+    orphansAll: [],
+    audioStats: { seenAudio: new Set(), audioBytes: 0, prunedMp3: 0 },
   };
-  const writeOut = (rel, data) => {
-    const full = join(OUT, rel);
-    mkdirSync(dirname(full), { recursive: true });
-    writeFileSync(full, data);
-    record(rel, data.length, sha256(data));
-  };
+}
 
-  const byName = new Map(entries.map((e) => [displayName(e), e]));
+function decodeKidOrFail(bytes, entry, name, wrapDecode) {
+  let dec;
+  if (!wrapDecode) {
+    dec = decodeEntry(bytes, entry, { name });
+    return dec;
+  }
+  try {
+    dec = decodeEntry(bytes, entry, { name });
+  } catch (err) {
+    fail(`${name} child ${entry.path}: ${err instanceof Error ? err.message : err}`);
+  }
+  return dec;
+}
 
-  // -- pass 1: image.png index first (mappings decide what pixels matter) --
-  const indexEntry = byName.get('image.png');
+function walkFileKids(bytes, list, name, opts, kids) {
+  for (const entry of list) {
+    if (entry.file) {
+      const dec = decodeKidOrFail(bytes, entry, name, opts.wrapDecode);
+      if (dec.readBytes !== dec.spanBytes) fail(`${name} child ${entry.path}: span ${dec.spanBytes} != ${opts.workerRead ? 'worker read' : 'read'} ${dec.readBytes}`);
+      kids.set(entry.path, { entry, decoded: dec });
+    } else if (entry.children) walkFileKids(bytes, entry.children, name, opts, kids);
+  }
+}
+
+function collectFileKids(bytes, list, name, opts) {
+  const kids = new Map();
+  walkFileKids(bytes, list, name, opts, kids);
+  return kids;
+}
+
+// -- pass 1: image.png index first (mappings decide what pixels matter) --
+function stageImageIndexPass(ctx) {
+  const indexEntry = ctx.byName.get('image.png');
   if (!indexEntry) fail('pack entry image.png missing');
-  const indexBytes = readEntryBytes(pack, indexEntry);
+  const indexBytes = readEntryBytes(ctx.pack, indexEntry);
   let indexParsed;
   try {
     indexParsed = parseContainer(indexBytes, { name: 'image.png' });
   } catch (err) {
     fail(`image.png: ${err instanceof Error ? err.message : err}`);
   }
-  const indexKids = new Map();
-  const walkIndex = (list) => {
-    for (const entry of list) {
-      if (entry.file) {
-        const dec = decodeEntry(indexBytes, entry, { name: 'image.png' });
-        if (dec.readBytes !== dec.spanBytes) fail(`image.png child ${entry.path}: span ${dec.spanBytes} != read ${dec.readBytes}`);
-        indexKids.set(entry.path, { entry, decoded: dec });
-      } else if (entry.children) walkIndex(entry.children);
-    }
-  };
-  walkIndex(indexParsed.entries);
+  const indexKids = collectFileKids(indexBytes, indexParsed.entries, 'image.png', { wrapDecode: false, workerRead: false });
   const blobM = indexKids.get('/0');
   const blobI = indexKids.get('/1');
   if (!blobM || !blobI) fail('image.png lacks children /0 (mappings) or /1 (infos)');
@@ -541,262 +660,294 @@ async function main() {
     fail(`image.png index: ${err instanceof Error ? err.message : err}`);
   }
   console.error(`rop6-stage: index: ${mappings.count} sets, ${sets.reduce((a, s) => a + s.images.length, 0)} records, ${mappings.mapCount} files`);
-
+  ctx.mappings = mappings;
+  ctx.sets = sets;
   // set -> source pre-pass; every mapped source file must exist in the pack.
-  const sourceBySet = sets.map((set) => {
+  ctx.sourceBySet = sets.map((set) => {
     const src = setPixelSource(mappings, set.index);
-    if (!byName.has(src.file)) fail(`set ${set.index}: pixel file ${src.file} missing from pack`);
+    if (!ctx.byName.has(src.file)) fail(`set ${set.index}: pixel file ${src.file} missing from pack`);
     return src;
   });
+}
 
-  // -- pass 2: every imageNN container: full parse+decode proof, exact
-  // pixel accounting per mapped set, census; pixels released per container.
-  mkdirSync(IMAGES, { recursive: true });
-  mkdirSync(CONTAINERS, { recursive: true });
-  const setsByFile = new Map(); // imageNN name -> [{set, sub}]
+function buildSetsByFile(sets, sourceBySet) {
+  const setsByFile = new Map();
   sets.forEach((set, si) => {
     const src = sourceBySet[si];
     if (!setsByFile.has(src.file)) setsByFile.set(src.file, []);
     setsByFile.get(src.file).push({ set, sub: src.sub });
   });
-  let totalImages = 0;
-  let totalImageRgbaBytes = 0;
-  const orphansAll = [];
-  const hotWanted = new Set(HOT_SETS);
-  const hotSeen = new Set();
-  let stagedImages = 0;
-  let stagedBytes = 0;
-  // sprintf `image%02d.png` (literal @0x7b4774 original / @0x8613dc theater)
-  // pads to MINIMUM two digits: g>=100 names are three digits (image100.png).
-  const isImageFile = (name) => name === 'image.png' || /^image\d{2,}\.png$/.test(name);
-  for (const e of pngEntries) {
-    const name = displayName(e);
-    if (!isImageFile(name)) continue;
-    const bytes = readEntryBytes(pack, e);
-    let parsed;
-    try {
-      parsed = parseContainer(bytes, { name });
-    } catch (err) {
-      refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
-      continue;
-    }
-    const fileKids = new Map();
-    const walk = (list) => {
-      for (const entry of list) {
-        if (entry.file) {
-          let dec;
-          try {
-            dec = decodeEntry(bytes, entry, { name });
-          } catch (err) {
-            fail(`${name} child ${entry.path}: ${err instanceof Error ? err.message : err}`);
-          }
-          if (dec.readBytes !== dec.spanBytes) {
-            fail(`${name} child ${entry.path}: span ${dec.spanBytes} != worker read ${dec.readBytes}`);
-          }
-          fileKids.set(entry.path, { entry, decoded: dec });
-        } else if (entry.children) walk(entry.children);
-      }
-    };
-    walk(parsed.entries);
-    let decodedBytes = 0;
-    for (const { decoded: d } of fileKids.values()) decodedBytes += d.data.length;
-    if (name !== 'image.png') {
-      // exact accounting for every set this file carries
-      for (const { set, sub } of setsByFile.get(name) || []) {
-        const child = fileKids.get(`/${sub}`);
-        if (!child) fail(`set ${set.index}: ${name} lacks child /${sub}`);
-        const split = splitSetPixels(set, child.decoded.data.length);
-        for (const orph of split.orphans) orphansAll.push({ set: set.index, image: orph });
-        totalImages += split.placements.length;
-        for (const p of split.placements) {
-          const img = set.images[p.imageIndex];
-          totalImageRgbaBytes += img.w * img.h * 4;
-        }
-        if (hotWanted.has(set.index)) {
-          hotSeen.add(set.index);
-          const atlasBit12 = new Map();
-          set.atlases.forEach((atl) => {
-            for (const s of atl.subs) atlasBit12.set(s.img, (atl.flags & FTT6_ATLASFLAG_FORCE_RGBA) !== 0);
-          });
-          for (const p of split.placements) {
-            let built;
-            try {
-              built = rop6HotImageDoc({
-                img: set.images[p.imageIndex],
-                slice: child.decoded.data.subarray(p.offset, p.offset + p.byteLength),
-                atlasBit12: atlasBit12.get(p.imageIndex) === true,
-                setIndex: set.index,
-                container: name,
-                child: `/${sub}`,
-                placement: p,
-              });
-            } catch (err) {
-              fail(`set ${set.index} img ${p.imageIndex}: ${err instanceof Error ? err.message : err}`);
-            }
-            writeOut(rop6HotImageRel(set.index, p.imageIndex), Buffer.from(JSON.stringify(built.doc)));
-            stagedImages += 1;
-            stagedBytes += built.rgba.rgba.length;
-          }
-        }
-      }
-    }
-    containers.push({
-      name,
-      entryBytes: bytes.length,
-      magic: `0x${parsed.header.magic.toString(16).padStart(8, '0')}`,
-      variant: `0x${parsed.header.variant.toString(16).padStart(8, '0')}`,
-      rootChildren: parsed.entries.length,
-      fileChildren: fileKids.size,
-      decodedBytes,
-    });
-    // byte-identical container copy (the bytes proven above are the bytes served)
-    const full = join(CONTAINERS, name);
-    const r = copyEntryTo(pack, e, full);
-    record(`containers/${name}`, r.bytes, r.sha256);
-  }
-  for (const h of HOT_SETS) if (!hotSeen.has(h)) fail(`hot set ${h} not present in the image index`);
-  console.error(`rop6-stage: image containers: ${containers.length}, ${totalImages} images / ${totalImageRgbaBytes} RGBA bytes, hot JSON: ${stagedImages}`);
+  return setsByFile;
+}
 
-  // -- pass 3: non-image ftt containers -> decode proof + blobs ------------
-  mkdirSync(BLOBS, { recursive: true });
-  for (const e of pngEntries) {
-    const name = displayName(e);
-    if (isImageFile(name)) continue;
-    const bytes = readEntryBytes(pack, e);
-    const magic0 = bytes.readUInt32LE(0) >>> 0;
-    if (magic0 !== 0x00747466 && magic0 !== 0) {
-      // odd entry: refuse BY NAME with its structural reason (magics read
-      // u32LE at entry offset +0; bytes: 433.png `ff d8 ff e0`, libmyst2.png
-      // `7f 45 4c 46`, ftt윤바탕15053.png `00 07 ...` + tag byte 0x35 @+12)
-      if (name === 'cmd.png' && bytes.subarray(0, 6).toString('utf8') === '-- /**') {
-        refused.push({ name, bytes: e.usize, reason: 'theater Lua binding text (starts `-- /**`, names `cmd.m2t`; literal `cmd.png` @0x85daec in the theater guest binary); not a container; staged raw for the theater lane' });
-        writeOut('blobs/cmd.png/container.bin', bytes);
-        rawStaged.push({ name, rel: 'blobs/cmd.png/container.bin', bytes: bytes.length, sha256: files['blobs/cmd.png/container.bin'].sha256, kind: 'theater-lua' });
-        continue;
-      }
-      const why = magic0 === 0xe0ffd8ff ? 'JPEG (bytes ff d8 ff e0 at +0), not a container; purpose unproven'
-        : magic0 === 0x464c457f ? 'ELF (bytes 7f 45 4c 46 at +0): embedded copy of the theater guest binary (proven byte-equal in tests/rop6-pack.test.js), not a container'
-        : magic0 === 0x9cec0700 ? 'cSmartCacheFont precache: root tag byte 0x35 at +12 (outside {0,1}); regenerable from the TTF, never shipped'
-        : `magic 0x${magic0.toString(16)}, root tag byte 0x${bytes[12].toString(16)} (outside {0,1})`;
-      refused.push({ name, bytes: e.usize, reason: why });
-      continue;
-    }
-    if (name === 'script000.png') {
-      // script-VM container: framing check like pack 5's stage (u32@0==0,
-      // u32@8==length), refused as an ftt container (root tag 0x6f @+12),
-      // staged RAW for the VM lane.
-      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      if (view.getUint32(0, true) !== 0 || view.getUint32(8, true) !== bytes.length) {
-        fail('script000.png framing bad (magic u32 != 0 or total != length)');
-      }
-      let why = '';
-      try {
-        parseContainer(bytes, { name });
-        why = 'parsed as container (unexpected)';
-      } catch (err) {
-        why = err instanceof Error ? err.message : String(err);
-      }
-      refused.push({ name, bytes: e.usize, reason: `${why}; staged raw under blobs/script000.png/` });
-      writeOut('blobs/script000.png/container.bin', bytes);
-      rawStaged.push({ name, rel: 'blobs/script000.png/container.bin', bytes: bytes.length, sha256: files['blobs/script000.png/container.bin'].sha256, kind: 'script-bytes' });
-      continue;
-    }
-    if (name === 'xlsx.png') {
-      // Tables container: parses structurally, staged OPAQUE (whole bytes +
-      // divergence table). Pack-5 xlsx had 36 span/read divergences; this
-      // pack's xlsx is RECOMPUTED below from pack-6 bytes, not inherited.
-      let parsed;
-      try {
-        parsed = parseContainer(bytes, { name });
-      } catch (err) {
-        refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
-        continue;
-      }
-      const diverged = [];
-      const scan = (list) => {
-        for (const entry of list) {
-          if (entry.file) {
-            const need = workerNeed(entry.file);
-            if (entry.file.bodyBytes !== need) {
-              diverged.push({
-                path: entry.path,
-                offset: entry.offset,
-                span: entry.file.bodyBytes,
-                workerRead: need,
-                inFile: entry.file.payloadAt + need <= bytes.length,
-              });
-            }
-          } else if (entry.children) scan(entry.children);
-        }
-      };
-      scan(parsed.entries);
-      writeOut('blobs/xlsx.png/container.bin', bytes);
-      opaque.push({ name, bytes, diverged });
-      containers.push({
-        name,
-        entryBytes: bytes.length,
-        magic: `0x${parsed.header.magic.toString(16).padStart(8, '0')}`,
-        variant: `0x${parsed.header.variant.toString(16).padStart(8, '0')}`,
-        rootChildren: parsed.entries.length,
-        fileChildren: null,
-        decodedBytes: null,
-        opaque: 'xlsx tables container: staged whole, per-child decode unproven',
-        diverged,
+function atlasBit12Map(set) {
+  const atlasBit12 = new Map();
+  set.atlases.forEach((atl) => {
+    for (const s of atl.subs) atlasBit12.set(s.img, (atl.flags & FTT6_ATLASFLAG_FORCE_RGBA) !== 0);
+  });
+  return atlasBit12;
+}
+
+function stageHotImages(ctx, { set, sub, child, split, name }) {
+  if (!ctx.hotWanted.has(set.index)) return;
+  ctx.hotSeen.add(set.index);
+  const atlasBit12 = atlasBit12Map(set);
+  for (const p of split.placements) {
+    let built;
+    try {
+      built = rop6HotImageDoc({
+        img: set.images[p.imageIndex],
+        slice: child.decoded.data.subarray(p.offset, p.offset + p.byteLength),
+        atlasBit12: atlasBit12.get(p.imageIndex) === true,
+        setIndex: set.index,
+        container: name,
+        child: `/${sub}`,
+        placement: p,
       });
-      continue;
-    }
-    // sprite/slm/gameui/costume: strict-clean ftt containers -> decode proof
-    // + per-child .bin blobs (RGBA semantics belong to a later lane).
-    let parsed;
-    try {
-      parsed = parseContainer(bytes, { name });
     } catch (err) {
-      refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
-      continue;
+      fail(`set ${set.index} img ${p.imageIndex}: ${err instanceof Error ? err.message : err}`);
     }
-    const fileKids = new Map();
-    const walk = (list) => {
-      for (const entry of list) {
-        if (entry.file) {
-          let dec;
-          try {
-            dec = decodeEntry(bytes, entry, { name });
-          } catch (err) {
-            fail(`${name} child ${entry.path}: ${err instanceof Error ? err.message : err}`);
-          }
-          if (dec.readBytes !== dec.spanBytes) {
-            fail(`${name} child ${entry.path}: span ${dec.spanBytes} != worker read ${dec.readBytes}`);
-          }
-          fileKids.set(entry.path, { entry, decoded: dec });
-        } else if (entry.children) walk(entry.children);
-      }
-    };
-    walk(parsed.entries);
-    let decodedBytes = 0;
-    const safe = name.replace(/[^\w.\-]+/g, '_');
-    for (const [path, { decoded: d }] of fileKids) {
-      const rel = `blobs/${safe}/${path.replace(/\//g, '_').replace(/^_/, '') || 'root'}.bin`;
-      writeOut(rel, Buffer.from(d.data));
-      decodedBytes += d.data.length;
-    }
-    const fullRel = `containers/${name}`;
-    {
-      const r = copyEntryTo(pack, e, join(OUT, fullRel));
-      record(fullRel, r.bytes, r.sha256);
-    }
-    containers.push({
-      name,
-      entryBytes: bytes.length,
-      magic: `0x${parsed.header.magic.toString(16).padStart(8, '0')}`,
-      variant: `0x${parsed.header.variant.toString(16).padStart(8, '0')}`,
-      rootChildren: parsed.entries.length,
-      fileChildren: fileKids.size,
-      decodedBytes,
-    });
+    writeOutTo(ctx, rop6HotImageRel(set.index, p.imageIndex), Buffer.from(JSON.stringify(built.doc)));
+    ctx.hotStats.images += 1;
+    ctx.hotStats.bytes += built.rgba.rgba.length;
   }
-  console.error(`rop6-stage: non-image ftt: ${containers.length} containers total, ${opaque.length} opaque, ${refused.length} refused`);
+}
 
-  // -- pass 4: raw servables — mp3 byte-identical + the sfnt font ----------
+/** Exact pixel accounting for every set one image file carries (+ hot JSON). */
+function accountSetPixels(ctx, name, fileKids) {
+  for (const { set, sub } of ctx.setsByFile.get(name) || []) {
+    const child = fileKids.get(`/${sub}`);
+    if (!child) fail(`set ${set.index}: ${name} lacks child /${sub}`);
+    const split = splitSetPixels(set, child.decoded.data.length);
+    for (const orph of split.orphans) ctx.orphansAll.push({ set: set.index, image: orph });
+    ctx.imageStats.totalImages += split.placements.length;
+    for (const p of split.placements) {
+      const img = set.images[p.imageIndex];
+      ctx.imageStats.totalRgbaBytes += img.w * img.h * 4;
+    }
+    stageHotImages(ctx, { set, sub, child, split, name });
+  }
+}
+
+function fttContainerCensus(name, entryBytes, parsed, fileChildren, decodedBytes) {
+  return {
+    name,
+    entryBytes,
+    magic: `0x${parsed.header.magic.toString(16).padStart(8, '0')}`,
+    variant: `0x${parsed.header.variant.toString(16).padStart(8, '0')}`,
+    rootChildren: parsed.entries.length,
+    fileChildren,
+    decodedBytes,
+  };
+}
+
+// -- pass 2: every imageNN container: full parse+decode proof, exact
+// pixel accounting per mapped set, census; pixels released per container.
+function processImageContainerEntry(ctx, e) {
+  const name = displayName(e);
+  if (!isImageFile(name)) return;
+  const bytes = readEntryBytes(ctx.pack, e);
+  let parsed;
+  try {
+    parsed = parseContainer(bytes, { name });
+  } catch (err) {
+    ctx.refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
+    return;
+  }
+  const fileKids = collectFileKids(bytes, parsed.entries, name, { wrapDecode: true, workerRead: true });
+  let decodedBytes = 0;
+  for (const { decoded: d } of fileKids.values()) decodedBytes += d.data.length;
+  if (name !== 'image.png') accountSetPixels(ctx, name, fileKids);
+  ctx.containers.push(fttContainerCensus(name, bytes.length, parsed, fileKids.size, decodedBytes));
+  // byte-identical container copy (the bytes proven above are the bytes served)
+  const r = copyEntryTo(ctx.pack, e, join(CONTAINERS, name));
+  recordFile(ctx, `containers/${name}`, r.bytes, r.sha256);
+}
+
+function stageImageContainersPass(ctx) {
+  mkdirSync(IMAGES, { recursive: true });
+  mkdirSync(CONTAINERS, { recursive: true });
+  ctx.setsByFile = buildSetsByFile(ctx.sets, ctx.sourceBySet);
+  for (const e of ctx.pngEntries) processImageContainerEntry(ctx, e);
+  for (const h of HOT_SETS) if (!ctx.hotSeen.has(h)) fail(`hot set ${h} not present in the image index`);
+  console.error(`rop6-stage: image containers: ${ctx.containers.length}, ${ctx.imageStats.totalImages} images / ${ctx.imageStats.totalRgbaBytes} RGBA bytes, hot JSON: ${ctx.hotStats.images}`);
+}
+
+// -- pass 3: non-image ftt containers -> decode proof + blobs ------------
+function oddEntryReason(magic0, bytes) {
+  if (magic0 === 0xe0ffd8ff) return 'JPEG (bytes ff d8 ff e0 at +0), not a container; purpose unproven';
+  if (magic0 === 0x464c457f) return 'ELF (bytes 7f 45 4c 46 at +0): embedded copy of the theater guest binary (proven byte-equal in tests/rop6-pack.test.js), not a container';
+  if (magic0 === 0x9cec0700) return 'cSmartCacheFont precache: root tag byte 0x35 at +12 (outside {0,1}); regenerable from the TTF, never shipped';
+  return `magic 0x${magic0.toString(16)}, root tag byte 0x${bytes[12].toString(16)} (outside {0,1})`;
+}
+
+/** Odd (non-ftt, non-zero-magic) entries: refused BY NAME with their structural reason
+ *  (magics read u32LE at entry offset +0; bytes: 433.png `ff d8 ff e0`, libmyst2.png
+ *  `7f 45 4c 46`, ftt윤바탕15053.png `00 07 ...` + tag byte 0x35 @+12); cmd.png staged raw. */
+function handleOddMagic(ctx, name, bytes, e, magic0) {
+  if (magic0 === 0x00747466 || magic0 === 0) return false;
+  if (name === 'cmd.png' && bytes.subarray(0, 6).toString('utf8') === '-- /**') {
+    ctx.refused.push({ name, bytes: e.usize, reason: 'theater Lua binding text (starts `-- /**`, names `cmd.m2t`; literal `cmd.png` @0x85daec in the theater guest binary); not a container; staged raw for the theater lane' });
+    writeOutTo(ctx, 'blobs/cmd.png/container.bin', bytes);
+    ctx.rawStaged.push({ name, rel: 'blobs/cmd.png/container.bin', bytes: bytes.length, sha256: ctx.files['blobs/cmd.png/container.bin'].sha256, kind: 'theater-lua' });
+    return true;
+  }
+  ctx.refused.push({ name, bytes: e.usize, reason: oddEntryReason(magic0, bytes) });
+  return true;
+}
+
+function handleScript000(ctx, name, bytes, e) {
+  if (name !== 'script000.png') return false;
+  // script-VM container: framing check like pack 5's stage (u32@0==0,
+  // u32@8==length), refused as an ftt container (root tag 0x6f @+12),
+  // staged RAW for the VM lane.
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getUint32(0, true) !== 0 || view.getUint32(8, true) !== bytes.length) {
+    fail('script000.png framing bad (magic u32 != 0 or total != length)');
+  }
+  let why = '';
+  try {
+    parseContainer(bytes, { name });
+    why = 'parsed as container (unexpected)';
+  } catch (err) {
+    why = err instanceof Error ? err.message : String(err);
+  }
+  ctx.refused.push({ name, bytes: e.usize, reason: `${why}; staged raw under blobs/script000.png/` });
+  writeOutTo(ctx, 'blobs/script000.png/container.bin', bytes);
+  ctx.rawStaged.push({ name, rel: 'blobs/script000.png/container.bin', bytes: bytes.length, sha256: ctx.files['blobs/script000.png/container.bin'].sha256, kind: 'script-bytes' });
+  return true;
+}
+
+function scanXlsxDiverged(bytes, list, diverged) {
+  for (const entry of list) {
+    if (entry.file) {
+      const need = workerNeed(entry.file);
+      if (entry.file.bodyBytes !== need) {
+        diverged.push({
+          path: entry.path,
+          offset: entry.offset,
+          span: entry.file.bodyBytes,
+          workerRead: need,
+          inFile: entry.file.payloadAt + need <= bytes.length,
+        });
+      }
+    } else if (entry.children) scanXlsxDiverged(bytes, entry.children, diverged);
+  }
+}
+
+function handleXlsx(ctx, name, bytes, e) {
+  if (name !== 'xlsx.png') return false;
+  // Tables container: parses structurally, staged OPAQUE (whole bytes +
+  // divergence table). Pack-5 xlsx had 36 span/read divergences; this
+  // pack's xlsx is RECOMPUTED below from pack-6 bytes, not inherited.
+  let parsed;
+  try {
+    parsed = parseContainer(bytes, { name });
+  } catch (err) {
+    ctx.refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
+    return true;
+  }
+  const diverged = [];
+  scanXlsxDiverged(bytes, parsed.entries, diverged);
+  writeOutTo(ctx, 'blobs/xlsx.png/container.bin', bytes);
+  ctx.opaque.push({ name, bytes, diverged });
+  ctx.containers.push({
+    name,
+    entryBytes: bytes.length,
+    magic: `0x${parsed.header.magic.toString(16).padStart(8, '0')}`,
+    variant: `0x${parsed.header.variant.toString(16).padStart(8, '0')}`,
+    rootChildren: parsed.entries.length,
+    fileChildren: null,
+    decodedBytes: null,
+    opaque: 'xlsx tables container: staged whole, per-child decode unproven',
+    diverged,
+  });
+  return true;
+}
+
+/** sprite/slm/gameui/costume: strict-clean ftt containers -> decode proof
+ *  + per-child .bin blobs (RGBA semantics belong to a later lane). */
+function stageSpriteContainer(ctx, name, bytes, e) {
+  let parsed;
+  try {
+    parsed = parseContainer(bytes, { name });
+  } catch (err) {
+    ctx.refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
+    return;
+  }
+  const fileKids = collectFileKids(bytes, parsed.entries, name, { wrapDecode: true, workerRead: true });
+  let decodedBytes = 0;
+  const safe = name.replace(/[^\w.\-]+/g, '_');
+  for (const [path, { decoded: d }] of fileKids) {
+    const rel = `blobs/${safe}/${path.replace(/\//g, '_').replace(/^_/, '') || 'root'}.bin`;
+    writeOutTo(ctx, rel, Buffer.from(d.data));
+    decodedBytes += d.data.length;
+  }
+  const fullRel = `containers/${name}`;
+  const r = copyEntryTo(ctx.pack, e, join(OUT, fullRel));
+  recordFile(ctx, fullRel, r.bytes, r.sha256);
+  ctx.containers.push(fttContainerCensus(name, bytes.length, parsed, fileKids.size, decodedBytes));
+}
+
+function processNonImageEntry(ctx, e) {
+  const name = displayName(e);
+  if (isImageFile(name)) return;
+  const bytes = readEntryBytes(ctx.pack, e);
+  const magic0 = bytes.readUInt32LE(0) >>> 0;
+  if (handleOddMagic(ctx, name, bytes, e, magic0)) return;
+  if (handleScript000(ctx, name, bytes, e)) return;
+  if (handleXlsx(ctx, name, bytes, e)) return;
+  stageSpriteContainer(ctx, name, bytes, e);
+}
+
+function stageNonImagePass(ctx) {
+  mkdirSync(BLOBS, { recursive: true });
+  for (const e of ctx.pngEntries) processNonImageEntry(ctx, e);
+  console.error(`rop6-stage: non-image ftt: ${ctx.containers.length} containers total, ${ctx.opaque.length} opaque, ${ctx.refused.length} refused`);
+}
+
+// -- pass 4: raw servables — mp3 byte-identical + the sfnt font ----------
+async function loadReachableSet() {
+  if (STAGE_ARGS.audio !== 'reachable') return null;
+  try {
+    return await rop6AudioEnumerableFiles({
+      xlsxBytes: new Uint8Array(readFileSync(join(OUT, 'blobs/xlsx.png/container.bin'))),
+      scriptBytes: new Uint8Array(readFileSync(join(OUT, 'blobs/script000.png/container.bin'))),
+    });
+  } catch (err) {
+    fail(`--audio=reachable cannot enumerate the reachable set (${err instanceof Error ? err.message : String(err)}); refusing to stage a partial audio tree`);
+    return null;
+  }
+}
+
+function stageAudioFiles(ctx, reachableSet) {
+  const seenAudio = new Set();
+  let audioBytes = 0;
+  let prunedMp3 = 0;
+  for (const e of ctx.mp3Entries) {
+    const name = displayName(e);
+    if (!/^[A-Za-z0-9]+\.mp3$/.test(name)) fail(`pack mp3 name refused ${JSON.stringify(name)}`);
+    if (seenAudio.has(name)) fail(`pack mp3 name collision ${JSON.stringify(name)}`);
+    if (reachableSet && !reachableSet.has(name)) { prunedMp3 += 1; continue; }
+    seenAudio.add(name);
+    const r = copyEntryTo(ctx.pack, e, join(AUDIO, name));
+    recordFile(ctx, `audio/${name}`, r.bytes, r.sha256);
+    audioBytes += r.bytes;
+  }
+  ctx.audioStats = { seenAudio, audioBytes, prunedMp3 };
+}
+
+function stageFonts(ctx) {
+  for (const f of FONT_SOURCES) {
+    const bytes = new Uint8Array(readFileSync(f.src));
+    const checked = verifySfnt(bytes, f.src);
+    const rel = `fonts/${f.out}`;
+    writeOutTo(ctx, rel, Buffer.from(bytes));
+    ctx.rawStaged.push({ name: f.out, rel, bytes: bytes.length, sha256: ctx.files[rel].sha256, kind: 'font-sfnt', tables: checked.tables, flavor: checked.flavor });
+  }
+}
+
+async function stageRawServablesPass(ctx) {
   mkdirSync(AUDIO, { recursive: true });
   mkdirSync(FONTS, { recursive: true });
   // P6-AE/P6-AN: --audio=all (the DEFAULT) stages every mp3 — the live tree is
@@ -805,97 +956,57 @@ async function main() {
   // (rop6AudioCensus / ROP6_AUDIO_DECISION, re-derived P6-AN) — and MUST carry
   // --out (a separate tree): the pruned delivery lands in
   // public/assets6.next/ and the orchestrator swaps it on a quiet board.
-  let reachableSet = null;
-  let prunedMp3 = 0;
-  if (STAGE_ARGS.audio === 'reachable') {
-    try {
-      reachableSet = await rop6AudioEnumerableFiles({
-        xlsxBytes: new Uint8Array(readFileSync(join(OUT, 'blobs/xlsx.png/container.bin'))),
-        scriptBytes: new Uint8Array(readFileSync(join(OUT, 'blobs/script000.png/container.bin'))),
-      });
-    } catch (err) {
-      fail(`--audio=reachable cannot enumerate the reachable set (${err instanceof Error ? err.message : String(err)}); refusing to stage a partial audio tree`);
-    }
-  }
-  const seenAudio = new Set();
-  let audioBytes = 0;
-  for (const e of mp3Entries) {
-    const name = displayName(e);
-    if (!/^[A-Za-z0-9]+\.mp3$/.test(name)) fail(`pack mp3 name refused ${JSON.stringify(name)}`);
-    if (seenAudio.has(name)) fail(`pack mp3 name collision ${JSON.stringify(name)}`);
-    if (reachableSet && !reachableSet.has(name)) { prunedMp3 += 1; continue; }
-    seenAudio.add(name);
-    const r = copyEntryTo(pack, e, join(AUDIO, name));
-    record(`audio/${name}`, r.bytes, r.sha256);
-    audioBytes += r.bytes;
-  }
-  rawStaged.push({ name: '*.mp3', rel: 'audio/', bytes: audioBytes, sha256: null, kind: 'audio-files', count: seenAudio.size, mode: STAGE_ARGS.audio, pruned: prunedMp3 });
-  for (const f of FONT_SOURCES) {
-    const bytes = new Uint8Array(readFileSync(f.src));
-    const checked = verifySfnt(bytes, f.src);
-    const rel = `fonts/${f.out}`;
-    writeOut(rel, Buffer.from(bytes));
-    rawStaged.push({ name: f.out, rel, bytes: bytes.length, sha256: files[rel].sha256, kind: 'font-sfnt', tables: checked.tables, flavor: checked.flavor });
-  }
-  console.error(`rop6-stage: raw: ${seenAudio.size} mp3 (${audioBytes} B) [audio=${STAGE_ARGS.audio}${prunedMp3 ? `, pruned ${prunedMp3}` : ''}] + ${FONT_SOURCES.length} sfnt`);
+  const reachableSet = await loadReachableSet();
+  stageAudioFiles(ctx, reachableSet);
+  const { seenAudio, audioBytes, prunedMp3 } = ctx.audioStats;
+  ctx.rawStaged.push({ name: '*.mp3', rel: 'audio/', bytes: audioBytes, sha256: null, kind: 'audio-files', count: seenAudio.size, mode: STAGE_ARGS.audio, pruned: prunedMp3 });
+  stageFonts(ctx);
+  const bannerBytesTotal = stageBannerFiles((rel, data) => writeOutTo(ctx, rel, data));
+  ctx.rawStaged.push({ name: '*.png', rel: 'banners/', bytes: bannerBytesTotal, sha256: null, kind: 'apk-banners', count: BANNER_SOURCES.length });
+  console.error(`rop6-stage: raw: ${seenAudio.size} mp3 (${audioBytes} B) [audio=${STAGE_ARGS.audio}${prunedMp3 ? `, pruned ${prunedMp3}` : ''}] + ${FONT_SOURCES.length} sfnt + ${BANNER_SOURCES.length} banners (${bannerBytesTotal} B)`);
+}
 
-  // -- pass 5: parsed index + manifest (LAST: presence = complete stage) ---
-  const indexDoc = {
-    kind: 'rop6.imageIndex',
-    setCount: mappings.count,
-    array1: mappings.array1,
-    array2: mappings.array2,
-    sets: sets.map((s) => ({
-      index: s.index,
-      countA: s.countA,
-      countB: s.countB,
-      countC: s.countC,
-      src: setPixelSource(mappings, s.index),
-    })),
-  };
-  const indexBody = JSON.stringify(indexDoc);
-  writeFileSync(join(OUT, 'image-index.json'), indexBody);
-  record('image-index.json', indexBody.length, sha256(Buffer.from(indexBody)));
-
-  const manifest = {
+// -- pass 5: parsed index + manifest (LAST: presence = complete stage) ---
+function buildManifest(ctx) {
+  return {
     kind: 'rop6.manifest',
-    packEntries: count,
-    containers,
+    packEntries: ctx.count,
+    containers: ctx.containers,
     counts: {
-      fttContainers: containers.filter((c) => c.magic === '0x00747466').length,
-      magic0Containers: containers.filter((c) => c.magic === '0x00000000').length,
-      opaqueContainers: opaque.length,
-      imageSets: sets.length,
-      imageFiles: mappings.mapCount,
-      stagedImages: totalImages,
-      stagedRgbaBytes: totalImageRgbaBytes,
-      hotImages: stagedImages,
-      hotRgbaBytes: stagedBytes,
-      refused: refused.length,
-      orphans: orphansAll.length,
+      fttContainers: ctx.containers.filter((c) => c.magic === '0x00747466').length,
+      magic0Containers: ctx.containers.filter((c) => c.magic === '0x00000000').length,
+      opaqueContainers: ctx.opaque.length,
+      imageSets: ctx.sets.length,
+      imageFiles: ctx.mappings.mapCount,
+      stagedImages: ctx.imageStats.totalImages,
+      stagedRgbaBytes: ctx.imageStats.totalRgbaBytes,
+      hotImages: ctx.hotStats.images,
+      hotRgbaBytes: ctx.hotStats.bytes,
+      refused: ctx.refused.length,
+      orphans: ctx.orphansAll.length,
       nonPng: {
-        mp3: mp3Entries.length,
+        mp3: ctx.mp3Entries.length,
         mp4: 0,
-        bare: bareEntries.map((e) => displayName(e)),
+        bare: ctx.bareEntries.map((e) => displayName(e)),
       },
-      rawFiles: rawStaged.length,
-      rawAudioFiles: seenAudio.size,
+      rawFiles: ctx.rawStaged.length,
+      rawAudioFiles: ctx.audioStats.seenAudio.size,
     },
     delivery: {
       design: 'containers-as-is + measured hot JSON (hot list EMPTY BY MEASUREMENT: set 463 — the runtime\'s only touched set — was hot-staged for real, proven 23/23 byte-identical, and rejected: it grows the title first-paint image wire 7,108,808 -> 8,611,355 B; .analysis/rop6/audit/U-hot.md)',
       containerDir: 'containers/',
       // on-disk `containers/` copies (xlsx is NOT among them: it ships whole
       // under blobs/xlsx.png/container.bin like pack 5's P5-V).
-      containerFiles: Object.keys(files).filter((r) => r.startsWith('containers/')).length,
-      containerBytes: Object.entries(files)
+      containerFiles: Object.keys(ctx.files).filter((r) => r.startsWith('containers/')).length,
+      containerBytes: Object.entries(ctx.files)
         .filter(([r]) => r.startsWith('containers/'))
         .reduce((a, [, v]) => a + v.bytes, 0),
       hotSets: [...HOT_SETS].sort((a, b2) => a - b2),
       measured: {
-        packBytes: size,
-        fttContainerBytes: containers.filter((c) => c.magic === '0x00747466').reduce((a, c) => a + c.entryBytes, 0),
-        decodedChildBytes: containers.reduce((a, c) => a + (c.decodedBytes || 0), 0),
-        audioBytes,
+        packBytes: ctx.size,
+        fttContainerBytes: ctx.containers.filter((c) => c.magic === '0x00747466').reduce((a, c) => a + c.entryBytes, 0),
+        decodedChildBytes: ctx.containers.reduce((a, c) => a + (c.decodedBytes || 0), 0),
+        audioBytes: ctx.audioStats.audioBytes,
       },
       // P6-U measurement record (provenance .analysis/rop6/audit/U-hot.md):
       // the REAL boot+title+play, instrumented transports only. Constants
@@ -923,14 +1034,44 @@ async function main() {
       stagedAudio: STAGE_ARGS.audio,
       audioDecision: ROP6_AUDIO_DECISION,
     },
-    orphans: orphansAll,
-    refused,
-    opaque: opaque.map((o) => ({ name: o.name, diverged: o.diverged })),
-    raw: rawStaged,
-    files,
+    orphans: ctx.orphansAll,
+    refused: ctx.refused,
+    opaque: ctx.opaque.map((o) => ({ name: o.name, diverged: o.diverged })),
+    raw: ctx.rawStaged,
+    files: ctx.files,
   };
+}
+
+function writeImageIndexAndManifest(ctx) {
+  const indexDoc = buildRoP6ImageIndexDoc(ctx.mappings, ctx.sets);
+  const indexBody = JSON.stringify(indexDoc);
+  writeFileSync(join(OUT, 'image-index.json'), indexBody);
+  recordFile(ctx, 'image-index.json', indexBody.length, sha256(Buffer.from(indexBody)));
+  const manifest = buildManifest(ctx);
   writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest));
-  console.error(`rop6-stage: done: ${totalImages} images, ${containers.length} containers, ${opaque.length} opaque, ${refused.length} refused, ${rawStaged.length} raw groups, ${Object.keys(files).length} files pinned`);
+  console.error(`rop6-stage: done: ${ctx.imageStats.totalImages} images, ${ctx.containers.length} containers, ${ctx.opaque.length} opaque, ${ctx.refused.length} refused, ${ctx.rawStaged.length} raw groups, ${Object.keys(ctx.files).length} files pinned`);
+}
+
+async function runStage({ pack, entries, size, count }) {
+  const ctx = createStageContext({ pack, entries, size, count });
+  console.error(`rop6-stage: pack ${size} B, ${count} entries (${ctx.pngEntries.length} png / ${ctx.mp3Entries.length} mp3 / ${ctx.bareEntries.length} bare)`);
+  stageImageIndexPass(ctx);
+  stageImageContainersPass(ctx);
+  stageNonImagePass(ctx);
+  await stageRawServablesPass(ctx);
+  writeImageIndexAndManifest(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// main
+// ---------------------------------------------------------------------------
+
+async function main() {
+  validateStageSources();
+  prepareOutTree();
+  const { size, count, entries } = readCentralDirectory(PACK);
+  await withFileDescriptor(PACK, 'r', async (packFd) => {
+    await runStage({ pack: { fd: packFd }, entries, size, count });
   });
 }
 

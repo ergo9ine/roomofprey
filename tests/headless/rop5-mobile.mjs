@@ -63,7 +63,7 @@ import {
   buildRouteNodes, offlineFreshProgress, selectRouteNode,
   routeNodeRows, routeChapterContinueLands,
 } from '../../src/packs/rop5/ui/screens.js';
-import { ROP5_ROUTE_HEADS } from '../../src/packs/rop5/core/boot.js';
+import { ROP5_ROUTE_HEADS } from '../../src/packs/rop5/host/boot.js';
 import {
   roP5InquirySetAnswers, roP5InquiryClose, roP5InquiryEndClosed,
   roP5InquiryTick, roP5InquirySelectPopYesNo,
@@ -1131,8 +1131,8 @@ const rop5MobileOptionsVolumeAudio = {
     assert.equal(reducer.opt.eff, 50, 'FX bus written (60 -> 50)');
     assert.equal(rop5MixVol(80, reducer.opt.eff), 40, 'a 80-vol FX event mixes through the eff bus');
     tapCenter(rowRect('options', 'Sound_Line3_RBtn'));
-    assert.equal(reducer.opt.voice, 90, 'voice level 10 clamps to 9 -> 90 (@0x14d282)');
-    assert.equal(rop5MixVol(60, reducer.opt.voice), 54, 'voice bus read back into the mix');
+    assert.equal(reducer.opt.voice, 100, 'voice level 10 -> R clamps at 10 -> 100 (@0x14d280)');
+    assert.equal(rop5MixVol(60, reducer.opt.voice), 60, 'voice bus read back into the mix');
     ctx.record({ rop5OptionsVolumeAudio: { bg: reducer.opt.bg, eff: reducer.opt.eff, voice: reducer.opt.voice } });
     return {
       coverage: { maps: [], endings: [], features: ['rop5-mobile-options-volume', 'rop5-audio-readback'] },

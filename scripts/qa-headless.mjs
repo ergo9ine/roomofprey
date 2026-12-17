@@ -178,7 +178,7 @@ Usage: npm run qa:headless -- [options]
                         3 = roomofprey3.profile, endings 0..29, 4-byte bank;
                         4 = roomofprey4.profile, endings 0..39, 11-byte 2-bit
                         MSB bank (pack-4 op111 walks; fullPlaythroughVerified
-                        stays false, same design position as --game 2).
+                        stays false, same design position as the game-2 fast lane).
   --require-ending ID|all
                         coverage gate: ID 0..17 (--game 1) or 0..29
                         (--game 2/3) or 0..39 (--game 4), or all (expands to
@@ -905,11 +905,16 @@ function nativeBankProfile(pack) {
   // packs 1-3 are 1-bit LSB. Branched strictly by pack id so packs 1-3
   // keep byte-identical behavior.
   const twoBit = pack.id === 4;
+  // Pack 2 persists SEVEN option bytes (OptMenu_saveFile @0x466b0 `cmp r3,#7`,
+  // src/packs/rop2/core/vm.js exportProfile); packs 1/3/4 keep the shared
+  // five-option profile shape.
+  const optionsLen = pack.id === 2 ? 7 : NATIVE_OPTIONS_LEN;
   return Object.freeze({
     game: pack.id,
     endingMax: pack.endings.count - 1,
     bankBytes: pack.endings.bankBytes,
     format: pack.storage.profileFormat,
+    optionsLen,
     bits: twoBit ? 2 : 1,
     order: twoBit ? 'msb' : 'lsb',
   });
@@ -931,11 +936,11 @@ function isValidNativeBank(value, bankBytes = NATIVE_ENDING_BANK_BYTES) {
   );
 }
 
-function isValidNativeOptions(options) {
+function isValidNativeOptions(options, expectedLen = NATIVE_OPTIONS_LEN) {
   if (options === undefined || options === null) return true;
   return (
     Array.isArray(options) &&
-    options.length === NATIVE_OPTIONS_LEN &&
+    options.length === expectedLen &&
     options.every((v) => Number.isInteger(v))
   );
 }
@@ -944,9 +949,10 @@ function isValidNativeOptions(options) {
 // fromStored + src/game/profile.js importProfile: format absent means a
 // legacy core export (core version 1 required); format present must equal
 // the storage format with version 1. Omitted/null options normalize to
-// defaults; supplied options must be exactly 5 integers. Unknown extra
-// fields are ignored, as the real adapter drops them.
-function isAcceptedNativeEnvelope(value, format = NATIVE_PROFILE_FORMAT) {
+// defaults; supplied options must be exactly the pack's persisted option
+// count (5, or 7 for Pack 2). Unknown extra fields are ignored, as the real
+// adapter drops them.
+function isAcceptedNativeEnvelope(value, format = NATIVE_PROFILE_FORMAT, optionsLen = NATIVE_OPTIONS_LEN) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   if (value.format === undefined) {
     if (value.version !== NATIVE_PROFILE_VERSION) return false;
@@ -954,7 +960,7 @@ function isAcceptedNativeEnvelope(value, format = NATIVE_PROFILE_FORMAT) {
     if (value.format !== format) return false;
     if (value.version !== NATIVE_PROFILE_VERSION) return false;
   }
-  return isValidNativeOptions(value.options);
+  return isValidNativeOptions(value.options, optionsLen);
 }
 
 function nativeBankOf(parsed, bankProfile = null) {
@@ -962,7 +968,11 @@ function nativeBankOf(parsed, bankProfile = null) {
   const value = parsed.value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return { invalid: true };
   if (!isValidNativeBank(value.endings, bankProfile ? bankProfile.bankBytes : NATIVE_ENDING_BANK_BYTES)) return { invalid: true };
-  if (!isAcceptedNativeEnvelope(value, bankProfile ? bankProfile.format : NATIVE_PROFILE_FORMAT)) return { invalid: true };
+  if (!isAcceptedNativeEnvelope(
+    value,
+    bankProfile ? bankProfile.format : NATIVE_PROFILE_FORMAT,
+    bankProfile ? bankProfile.optionsLen : NATIVE_OPTIONS_LEN,
+  )) return { invalid: true };
   return { absent: false, bank: [...value.endings] };
 }
 
@@ -3522,6 +3532,26 @@ async function main() {
   const observedFeaturesLive = unionSorted(livePass.map((r) => r.coverage.features)).sort();
   const failed = results.filter((r) => r.status === 'FAIL');
 
+  // Pack 2 full-playthrough eligibility. Only a full route from a fresh New
+  // Game with no walked-prefix checkpoint and no skip-drive tail qualifies:
+  // the plain console lane or the native canvas lane. The fast lane stays a
+  // model-consistency lock. A run may claim fullPlaythroughVerified only when
+  // every required ending is proven by such a full claim.
+  const isPlainFullPlaythroughClaim = (r) => {
+    const features = Array.isArray(r.details?.coverage?.features)
+      ? r.details.coverage.features
+      : (Array.isArray(r.coverage?.features) ? r.coverage.features : []);
+    const mode = r.details?.phaseLog?.mode;
+    const inputLayer = r.details?.coverage?.inputLayer ?? r.coverage?.inputLayer;
+    const fullLane = mode === 'plain-step-by-step'
+      || mode === 'native-canvas-step-by-step'
+      || inputLayer === 'canvas-input';
+    return fullLane
+      && !features.includes('fast-playthrough')
+      && !features.includes('prefix-checkpoint')
+      && !features.includes('skip-drive');
+  };
+
   // Honest gate: only actual browser-live legal routes with evidence prove
   // endings. Fixture or seam evidence never flips this flag; default false.
   let fullPlaythroughVerified = false;
@@ -3538,9 +3568,9 @@ async function main() {
     }
   }
 
-  // GAME-PACK 2 honesty relabel: the RoP2 fast lane (skip pump, prefix
-  // checkpoint, console verbs) is a MODEL-CONSISTENCY regression lock, never
-  // a full-playthrough proof. For --game 2 the gate therefore emits
+  // GAME-PACK 2 honesty: the RoP2 fast lane (skip pump, prefix checkpoint,
+  // console verbs) is a MODEL-CONSISTENCY regression lock, never a
+  // full-playthrough proof. For --game 2 the gate therefore emits
   //   modelConsistencyVerified  — the SAME computation as fullPlaythroughVerified,
   //                             run over the required endings minus the named
   //                             driver exclusions (unreachable: ...);
@@ -3551,8 +3581,9 @@ async function main() {
   //   nativeStartVerified      — true only when the run contains a case that
   //                             started the game WITHOUT ?inspect=1 (driver
   //                             publishes details.nativeStart === true).
-  // fullPlaythroughVerified stays FALSE for game 2 (it must not claim full
-  // playthrough); game 1 output is byte-identical to before.
+  // fullPlaythroughVerified is TRUE only for a full plain/native run that
+  // proves every required ending without a fast/checkpoint/skip claim; the
+  // fast lane can never set it. Game 1 output is byte-identical to before.
   const game2 = opts.game === 2;
   let modelConsistencyVerified = false;
   let realInputVerified = false;
@@ -3588,9 +3619,20 @@ async function main() {
       && claimingResults.every((r) => r.details?.coverage?.inputLayer === 'canvas-input');
     nativeStartVerified = observedEndingsLive.length > 0
       && livePass.some((r) => r.details?.nativeStart === true);
-    fullPlaythroughVerified = false;
+    const plainProofComplete = expectedEndings.length > 0
+      && expectedEndings.every((e) => {
+        const proving = livePass.filter((r) => asNumberArray(r.endingEvidence?.proven).includes(e));
+        return proving.length > 0 && proving.every(isPlainFullPlaythroughClaim);
+      });
+    fullPlaythroughVerified = plainProofComplete
+      && missingModel.length === 0
+      && failed.length === 0
+      && exitCode === 0
+      && drift.length === 0
+      && unreachableEndings.length === 0;
     // The game-1 gate note above was computed over the FULL expected set;
     // for game 2 the honest note is model-consistency + named exclusions.
+    // A clean plain full proof leaves gateNote null (nothing incomplete).
     const noteParts = [];
     if (failed.length > 0) noteParts.push(`${failed.length} case(s) failed`);
     if (drift.length > 0) noteParts.push(`source drift during run (${drift.length} file(s))`);
@@ -3603,9 +3645,11 @@ async function main() {
         noteParts.push(`fast lane proves model consistency only: realInputVerified=${realInputVerified}, nativeStartVerified=${nativeStartVerified}`);
       }
     }
-    gateNote = noteParts.length > 0
-      ? `${noteParts.join('; ')}. INCOMPLETE, never PASS.`
-      : `Pack 2 is relabeled: the fast lane is a model-consistency lock (proven ${observedEndingsLive.length}/${expectedEndings.length}), never a full-playthrough claim.`;
+    gateNote = fullPlaythroughVerified
+      ? null
+      : (noteParts.length > 0
+        ? `${noteParts.join('; ')}. INCOMPLETE, never PASS.`
+        : `Pack 2 is relabeled: the fast lane is a model-consistency lock (proven ${observedEndingsLive.length}/${expectedEndings.length}), never a full-playthrough claim.`);
     // Surface the per-case input layer (item 5) in game-2 reports only.
     for (const r of results) {
       r.coverage.inputLayer = (r.status === 'PASS' && typeof r.details?.coverage?.inputLayer === 'string')
@@ -3661,7 +3705,7 @@ async function main() {
     }
     status = 'FAIL';
     exitCode = 1;
-  } else if (expectedEndings.length > 0 && !(game2 ? modelConsistencyVerified : fullPlaythroughVerified)) {
+  } else if (expectedEndings.length > 0 && !(game2 ? (modelConsistencyVerified || fullPlaythroughVerified) : fullPlaythroughVerified)) {
     status = 'INCOMPLETE';
     exitCode = 1;
   } else if (game2 && expectedEndings.length > 0 && unreachableEndings.length > 0) {
@@ -3712,7 +3756,7 @@ async function main() {
       unreachableEndings,
       inputLayersByCase: Object.fromEntries(results.map((r) => [r.id, r.coverage.inputLayer ?? null])),
       game2GateMeaning:
-        'modelConsistencyVerified = same computation as fullPlaythroughVerified (all non-excluded required endings proven by browser-live evidence, zero failures, zero drift); realInputVerified = every ending-claiming case carries coverage.inputLayer === "canvas-input"; nativeStartVerified = the run contains a case that started the game without ?inspect=1; fullPlaythroughVerified is always false for --game 2 (the fast lane is not a full-playthrough proof)',
+        'modelConsistencyVerified = same computation as fullPlaythroughVerified (all non-excluded required endings proven by browser-live evidence, zero failures, zero drift); realInputVerified = every ending-claiming case carries coverage.inputLayer === "canvas-input"; nativeStartVerified = the run contains a case that started the game without ?inspect=1; fullPlaythroughVerified is true only when every required ending is proven by a full plain or native canvas lane (details.phaseLog.mode === "plain-step-by-step" or "native-canvas-step-by-step", or details.coverage.inputLayer === "canvas-input") with no fast-playthrough/prefix-checkpoint/skip-drive feature, and stays false for the fast lane',
     } : {}),
     ...(game4 ? {
       pack4EndingProof,

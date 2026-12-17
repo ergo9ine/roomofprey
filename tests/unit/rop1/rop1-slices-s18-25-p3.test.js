@@ -19,9 +19,8 @@ import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTic
 import { createNativeTitleMenu, describeControls, ENDING_GRID, endingCellHitRect, endingCellRect, endingIdAtPoint } from '../../../src/ui/native-title-menu.js';
 import { describePopup } from '../../../src/ui/panels.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
-import { appSource, hostContext, settle } from '../../helpers/s07-host.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -3229,19 +3228,7 @@ function createCadenceHost({ pack = 1, readCost = 0, startNewGameLoader = false 
     });
   };
 
-  const c = hostContext([
-    'setGameFps',
-    'commitNativeMenuOpen',
-    'closeNativeMenu',
-    'onAppHidden',
-    'onAppVisible',
-    'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow',
-    'backToTitle',
-    'frameLoop',
-    'nextTickAnchor',
-    'gameStep',
-  ], {
+  const c = createRop1HostContext( {
     GAME_PACK: { id: pack },
     GAME_TICK_MS: 55,
     OPTION_FPS,
@@ -3775,8 +3762,15 @@ function makeHost({ busy = false, nowStart = 1000 } = {}) {
     },
     bgmHiddenLive: false,
   };
-  const c = hostContext(['pauseTimer', 'resumeTimer', 'shouldResumeTimer', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow', 'onAppHidden', 'onAppVisible', 'timerRemainingMs', 'frameLoop'], bindings);
-  // Host functions close over let/var in bindings; sync time-dependent vars.
+  const c = createRop1HostContext( bindings);
+  // Frame-loop lane resolves boot singletons runtime-first; mirror the
+  // fixture delivery/audio handles there (and in ports) so the real lanes
+  // queue on this busy frame, not the boot default.
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.pack1FrameDelivery = pack1FrameDelivery; } catch { /* frozen bucket */ }
+    try { bucket.audioOwner = bindings.audioOwner; } catch { /* frozen bucket */ }
+  }
   return {
     c,
     session,
@@ -3875,20 +3869,27 @@ test('S21-02: busy Hide then Show with gas running excludes hidden from remainin
   assert.equal(c.playtimeMs, 1000);
 });
 
-// R17 lifecycle block (the block that declares bgmHiddenLive): owns the
-// visibilitychange/pagehide Hide silencing via the real createAudioOwner.
-function lifecycleBlockSource() {
-  const block = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-    .find(n => n.type === 'IfStatement' && appSource.slice(n.start, n.end).includes('let bgmHiddenLive'));
-  assert.ok(block, 'R17 lifecycle block present');
-  return appSource.slice(block.start, block.end);
-}
-
+// R17 lifecycle: the modular chrome lane installs the real
+// visibilitychange/pagehide Hide silencing (bgmHiddenLive lifecycle) on
+// createRop1HostContext; this fixture only supplies its document/window.
 // R17 host with the real createAudioOwner: held first room-BGM response,
 // saved playtime, gas countdown in a timed segment, both handlers firing.
 function makeR17Host({ screen = 'game', busy = true, nowStart = 1000 } = {}) {
   let now = nowStart;
   const docListeners = {};
+  const winListeners = {};
+  const winStub = {
+    addEventListener(type, fn) { (winListeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+  };
+  const docStub = {
+    hidden: false,
+    defaultView: winStub,
+    addEventListener(type, fn) { (docListeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+  };
+  const canvasStub = makeStubCanvas();
+  canvasStub.ownerDocument = docStub;
   const plays = [];
   const playerState = { pauseCalls: 0 };
   const pack1FrameDelivery = createBusyFrame({ ready: () => true });
@@ -3943,25 +3944,37 @@ function makeR17Host({ screen = 'game', busy = true, nowStart = 1000 } = {}) {
     rankingOverlay: null,
     lastPanelSig: null,
     titleMenu: null,
-    document: {
-      hidden: false,
-      addEventListener(type, fn) { (docListeners[type] ??= []).push(fn); },
-    },
-    window: { addEventListener() {} },
     gate: { isCurrent: token => token === 1 },
     muted: false,
     bgmEnabled: true,
     playingBgmKey: null,
     bgmPlayOk: true,
   };
-  const c = hostContext([
-    'createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-    'createAudioOwner', 'serviceNativeMapBgm',
-    'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-    'onAppHidden', 'onAppVisible', 'timerRemainingMs',
-  ], bindings);
-  vm.runInContext(lifecycleBlockSource(), c);
+  const c = createRop1HostContext({
+    ...bindings,
+    canvas: canvasStub,
+    doc: docStub,
+    runtime: {
+      document: docStub,
+      window: winStub,
+      pack1FrameDelivery,
+      frameLoop: bindings.frameLoop,
+    },
+  });
+  // Legacy flat document alias used by these suites.
+  Object.defineProperty(c, 'document', {
+    configurable: true,
+    enumerable: true,
+    get: () => docStub,
+    set: (value) => { if (value && typeof value === 'object') Object.assign(docStub, value); },
+  });
+  // Frame-loop lane resolves boot singletons runtime-first; mirror the
+  // fixture handles in ports too (flat/api already carry them via bindings).
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.pack1FrameDelivery = pack1FrameDelivery; } catch { /* frozen bucket */ }
+    try { bucket.frameLoop = bindings.frameLoop; } catch { /* frozen bucket */ }
+  }
   c.audioOwner = c.createAudioOwner({
     nativeSoundPool: true,
     notify: () => {},
@@ -3990,8 +4003,12 @@ function makeR17Host({ screen = 'game', busy = true, nowStart = 1000 } = {}) {
       return player;
     },
   });
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.audioOwner = c.audioOwner; } catch { /* frozen bucket */ }
+  }
   const fireVisibility = hidden => {
-    c.document.hidden = hidden;
+    docStub.hidden = hidden;
     for (const fn of docListeners.visibilitychange ?? []) fn();
   };
   return {

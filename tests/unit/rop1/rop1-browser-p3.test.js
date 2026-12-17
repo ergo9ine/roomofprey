@@ -2,6 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { QUICKSAVE_PHASE_SAVING_WRITE } from '../../../src/ui/native-quicksave.js';
+import { createRop1FlatView } from '../../helpers/rop1-host-test-harness.js';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,7 +10,6 @@ import { extname, resolve } from 'node:path';
 import test, { after, before } from 'node:test';
 import { chromium } from 'playwright-core';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
-const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
   'window', 'document', 'location', 'localStorage', 'sessionStorage', 'navigator',
@@ -294,7 +294,7 @@ const touch = (cdp, type, points) => cdp.send('Input.dispatchTouchEvent', {
 });
 
 async function withDryer(fn) {
-  // sharedGesture reproduces the real app: src/app.js bindPackHostInput
+  // sharedGesture reproduces the real host: src/packs/rop1/host/session.js bindPackHostInput
   // shares one pack-1 gate between the document boundary and the view.
   const game = await browser.game(1, { sharedGesture: true });
   const { page } = game;
@@ -401,13 +401,6 @@ let browser;
 before(async () => { browser = await createS14Browser(); });
 after(async () => { await browser?.close(); });
 
-const app = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const hostClockFunctions = ['resumeTimer', 'timerRemainingMs'].map(name => {
-  const source = app.match(new RegExp(`^function ${name}\\([^]*?^\\}`, 'm'))?.[0];
-  assert.ok(source, `actual app ${name} function`);
-  return source;
-}).join('\n');
-
 // MiniGame_SetPop(-1) 0x53888..0x538b8 only changes popup state. After
 // KeyProc, Process and family/popup drawing, MiniGame_Render resumes at
 // 0x55070..0x55094, immediately before drawTimer(1), tail 0x55038. ID1's
@@ -418,19 +411,27 @@ for (const id of [0, 1]) {
     const game = await browser.game(id);
     try {
       const { page } = game;
-      await page.evaluate(source => {
+      await page.evaluate(async () => {
         const state = window.s14;
-        // Execute the production host timer functions. The room/UI gates
-        // are idle; only their wall-clock provider is deterministic.
-        const clock = new Function('now', `
-          const Date = { now }, GAME_PACK = { id: 1 };
-          const nativeMenu = { isOpen: () => false }, minimapController = nativeMenu;
-          const secondary = null, mg = null, paused = false;
-          const quickSaveOwnsInput = () => false, shouldResumeTimer = () => true;
-          let timerRun = { running: false, remainingMs: 60000, minutes: 1 };
-          ${source}
-          return { resumeTimer, timerRemainingMs };
-        `)(() => state.time);
+        // Execute the production host timer functions from the modular
+        // options/save lane on a genuine Pack-1 host context. The room/UI
+        // gates are idle; only their wall/monotonic clock provider is
+        // deterministic.
+        const { createRop1HostContextBase } = await import('/src/packs/rop1/host/state.js');
+        const { installRop1OptionsSavesLane } = await import('/src/packs/rop1/host/options-saves.js');
+        const c = createRop1HostContextBase({ Date: { now: () => state.time } });
+        installRop1OptionsSavesLane(c);
+        c.gameTouchClock = () => state.time;
+        c.state.session.gamePackId = 1;
+        c.state.session.paused = false;
+        c.ports.gamePack = { id: 1 };
+        c.ports.nativeMenu = { isOpen: () => false };
+        c.ports.minimapController = { isOpen: () => false };
+        c.state.timers.timerRun = { running: false, remainingMs: 60000, minutes: 1 };
+        const clock = {
+          resumeTimer: () => c.api.resumeTimer(),
+          timerRemainingMs: forPaint => c.api.timerRemainingMs(forPaint),
+        };
         state.timerSamples = [];
         state.onTimerPause = paused => { if (!paused) clock.resumeTimer(); };
         state.timerRemainingMs = () => {
@@ -439,7 +440,7 @@ for (const id of [0, 1]) {
           return remaining;
         };
         state.events.length = 0; state.imageCost = 10;
-      }, hostClockFunctions);
+      });
       await page.keyboard.down('Enter');
       assert.deepEqual(await page.evaluate(() => window.s14.events), [], 'keydown does not resume or paint');
       assert.equal(await page.evaluate(() => window.s14.frame(10000).popup), -1);
@@ -1018,7 +1019,7 @@ async function touchDown(page, cdp, points) {
 /** Mount one active-play minigame and hand its page/CDP session to fn. */
 async function withGame(id, fn) {
   // sharedGesture reproduces the real app: the document-level pack-1
-  // boundary (src/app.js bindPackHostInput -> installHostGestureBoundary)
+  // boundary (pack-1 bindPackHostInput -> installHostGestureBoundary)
   // admits DOM-owner touches into the same gate the view receives.
   const game = await browser.game(id, { sharedGesture: true });
   const { page } = game;
@@ -1181,94 +1182,125 @@ test('S14-01 slate: after the ghost point is consumed, a second-finger selector 
 //   bag, the Quit tab and the title confirmation behave exactly like a clean
 //   run without a quick save.
 //
-// This drives the real shipped app in Chromium (public/index.html + src/app.js)
-// with a deterministic RAF clock: real canvas click on the map-0 door hotspot,
-// real '0' quick save during the examine confirmation, real renderGame
-// pre-emption, then the real notebook, QuitMenu and title menu host paths. It
-// compares every leg against the same path run without the quick save.
+// This drives the real shipped modular host in Chromium (public/index.html +
+// src/packs/rop1/host/session.js and its lanes) with a deterministic RAF clock:
+// real canvas click on the map-0 door hotspot, real '0' quick save during the
+// examine confirmation, real renderGame pre-emption, then the real notebook,
+// QuitMenu and title menu host paths. It compares every leg against the same
+// path run without the quick save.
 
 const root = resolve(__TESTS_DIR, '..');
 
-const BROWSER_PROBE = `
-globalThis.s15Probe = (() => {
-  const isBusy = () => Boolean(
-    (typeof pack1FrameDelivery !== 'undefined' && pack1FrameDelivery?.busy)
-    || frameLoop?.nativeTimer?.busy
-    || paintOwner?.busy?.()
-    || (typeof titlePaintBusy !== 'undefined' && titlePaintBusy)
-  );
-  const roomState = () => {
-    if (!session) return null;
-    const snap = session.snapshot();
-    return {
-      mapId: snap.mapId,
-      wait: snap.wait,
-      cursor: snap.cursor ? { x: snap.cursor.x, y: snap.cursor.y, type: snap.cursor.type } : null,
-      confirmation: session.nativeCursorInput?.confirmation ?? null,
+// The pack-1 session host calls `__ROP1_ON_HOST_CONTEXT__(c)` after installing
+// the real lane stack and before boot; this observes that genuine context
+// instead of appending probe code to the former monolithic app module scope.
+async function installS15Probe(page) {
+  await page.addInitScript(({ flatViewSrc }) => {
+    const createRop1FlatView = eval(`(${flatViewSrc})`);
+    // peekSave/QUICK_SLOT are the checkpoint envelope helpers the host boot
+    // lane keys with `state.assets.fingerprint`; resolve them lazily because
+    // this init script runs synchronously at document start.
+    let saves = null;
+    import('/src/storage/saves.js')
+      .then((module) => { saves = module; })
+      .catch(() => { /* the host boot error surface reports a real failure */ });
+    globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+      const view = createRop1FlatView(c);
+      const api = c.api ?? {};
+      // Pre-paint notebook-art gate: the legacy app module read its manifest
+      // and sprite banks directly; publish the same availability decision on
+      // the host seam room-paint consults while the notebook holds the frame.
+      api.nativeMenuArtAvailable = () => {
+        const manifest = c.state.assets.manifest;
+        const sprites = c.state.assets.sprites;
+        if (!manifest?.recordByName?.has || !sprites?.has) return false;
+        for (const name of ['p/RMGM', 'p/RMNI', 'p/RMNT', 'p/RMI', 'p/RMGC', 'c/RPT1', 's/RMNO']) {
+          if (!manifest.recordByName.has(name)) return false;
+        }
+        return sprites.has('s/RCNO');
+      };
+      const nativeMenu = () => api.nativeMenu?.() ?? null;
+      const paintOwner = () => api.paintOwner?.() ?? null;
+      const isBusy = () => Boolean(
+        api.pack1FrameDelivery?.busy
+        || api.frameLoop?.nativeTimer?.busy
+        || paintOwner()?.busy?.()
+        || view.titlePaintBusy
+      );
+      const quickEnvelope = () => {
+        if (!saves) return null;
+        try { return saves.peekSave(localStorage, saves.QUICK_SLOT, { fingerprint: view.fingerprint }); } catch { return null; }
+      };
+      const roomState = () => {
+        if (!view.session) return null;
+        const snap = view.session.snapshot();
+        return {
+          mapId: snap.mapId,
+          wait: snap.wait,
+          cursor: snap.cursor ? { x: snap.cursor.x, y: snap.cursor.y, type: snap.cursor.type } : null,
+          confirmation: view.session.nativeCursorInput?.confirmation ?? null,
+        };
+      };
+      globalThis.s15Probe = {
+        state: () => ({
+          screen: view.screen,
+          request: view.request,
+          busy: isBusy(),
+          live: typeof api.pack1InputLive === 'function' ? api.pack1InputLive() : true,
+          titleView: view.titleMenu?.state?.view ?? null,
+          titleGateOpen: Boolean(view.titleMenu?.isTitleInputOpen?.()),
+          titleMain: view.titleMenu?.state?.mainSelected ?? null,
+          titleNew: view.titleMenu?.state?.newSelected ?? null,
+          titleConfirm: view.titleMenu?.state?.confirm?.sel ?? null,
+          titleConfirmMax: view.titleMenu?.state?.confirm?.maxSel ?? null,
+          titleConfirmKind: view.titleMenu?.state?.confirm?.kind ?? null,
+          pendingLoader: view.session?.pendingLoader ? { ...view.session.pendingLoader } : null,
+          room: roomState(),
+          menuOpen: Boolean(nativeMenu()?.isOpen?.()),
+          menuTab: nativeMenu()?.snapshot?.()?.tab ?? null,
+          menuLeaf: Boolean(nativeMenu()?.snapshot?.()?.leaf),
+          notice: nativeMenu()?.snapshot?.()?.notice ?? null,
+          noticeKind: nativeMenu()?.snapshot?.()?.noticeKind ?? null,
+          secondaryKind: view.secondary?.kind ?? null,
+          secondaryPhase: view.secondary?.phase ?? null,
+          selectedRow: view.secondary?.leaf?.selectedIndex ?? null,
+          renderPoint: view.secondary?.renderPoint ?? null,
+          quickPhase: view.quickSaveState?.phase ?? null,
+          quickOwns: typeof api.quickSaveOwnsInput === 'function' ? api.quickSaveOwnsInput() : null,
+          pendingQuick: view.pendingNativeQuickSave !== null,
+          pendingTitleReturn: view.pendingNativeTitleReturn !== null,
+          halt: view.halt ? String(view.halt.message ?? view.halt) : null,
+          saved: quickEnvelope()?.ok === true,
+          savedPlaytime: quickEnvelope()?.envelope?.playtimeMs ?? null,
+          playtime: typeof view.playtimeMs === 'number' ? view.playtimeMs : null,
+          playtimePaused: typeof view.retainedNativePlaytimePaused === 'boolean' ? view.retainedNativePlaytimePaused : null,
+          gasRunning: view.timerRun && typeof view.timerRun.running === 'boolean' ? view.timerRun.running : null,
+          quickPlaytime: view.quickSaveState && typeof view.quickSaveState.playtimeMs === 'number' ? view.quickSaveState.playtimeMs : null,
+          now: globalThis.s15Time,
+        }),
+        worldScreen: async (worldX, worldY) => {
+          const { viewportGeometry } = await import('/src/render/viewport.js');
+          const snap = view.session.snapshot();
+          const map = view.session.mapsById?.get?.(snap.mapId) ?? null;
+          const dims = view.imageDimensions[map?.imageId ?? 0];
+          const geometry = viewportGeometry(dims.w, dims.h, snap.camera.x, snap.camera.y);
+          return { x: worldX + geometry.originX, y: worldY + geometry.originY };
+        },
+        canvasRect: () => document.getElementById('game').getBoundingClientRect().toJSON(),
+        async advanceIdle(deltaMs) {
+          globalThis.s15Time += deltaMs;
+          globalThis.s15Wall += deltaMs;
+          const callbacks = globalThis.s15Rafs.splice(0);
+          for (const fn of callbacks) fn(globalThis.s15Time);
+          for (let guard = 0; guard < 5000 && isBusy(); guard += 1) {
+            await new Promise(done => { globalThis.setTimeout(done, 0); });
+          }
+          return this.state();
+        },
+      };
     };
-  };
-  return {
-    state: () => ({
-      screen,
-      request,
-      busy: isBusy(),
-      live: typeof pack1InputLive === 'function' ? pack1InputLive() : true,
-      titleView: titleMenu?.state?.view ?? null,
-      titleGateOpen: Boolean(titleMenu?.isTitleInputOpen?.()),
-      titleMain: titleMenu?.state?.mainSelected ?? null,
-      titleNew: titleMenu?.state?.newSelected ?? null,
-      titleConfirm: titleMenu?.state?.confirm?.sel ?? null,
-      titleConfirmMax: titleMenu?.state?.confirm?.maxSel ?? null,
-      titleConfirmKind: titleMenu?.state?.confirm?.kind ?? null,
-      pendingLoader: session?.pendingLoader ? { ...session.pendingLoader } : null,
-      room: roomState(),
-      menuOpen: Boolean(nativeMenu?.isOpen?.()),
-      menuTab: nativeMenu?.snapshot?.()?.tab ?? null,
-      menuLeaf: Boolean(nativeMenu?.snapshot?.()?.leaf),
-      notice: nativeMenu?.snapshot?.()?.notice ?? null,
-      noticeKind: nativeMenu?.snapshot?.()?.noticeKind ?? null,
-      secondaryKind: secondary?.kind ?? null,
-      secondaryPhase: secondary?.phase ?? null,
-      selectedRow: secondary?.leaf?.selectedIndex ?? null,
-      renderPoint: secondary?.renderPoint ?? null,
-      quickPhase: quickSaveState?.phase ?? null,
-      quickOwns: typeof quickSaveOwnsInput === 'function' ? quickSaveOwnsInput() : null,
-      pendingQuick: pendingNativeQuickSave !== null,
-      pendingTitleReturn: pendingNativeTitleReturn !== null,
-      halt: halt ? String(halt.message ?? halt) : null,
-      saved: (() => {
-        try { return peekSave(localStorage, QUICK_SLOT, { fingerprint })?.ok === true; } catch { return false; }
-      })(),
-      savedPlaytime: (() => {
-        try { return peekSave(localStorage, QUICK_SLOT, { fingerprint })?.envelope?.playtimeMs ?? null; } catch { return null; }
-      })(),
-      playtime: typeof playtimeMs === 'number' ? playtimeMs : null,
-      playtimePaused: typeof retainedNativePlaytimePaused === 'boolean' ? retainedNativePlaytimePaused : null,
-      gasRunning: timerRun && typeof timerRun.running === 'boolean' ? timerRun.running : null,
-      quickPlaytime: quickSaveState && typeof quickSaveState.playtimeMs === 'number' ? quickSaveState.playtimeMs : null,
-      now: globalThis.s15Time,
-    }),
-    worldScreen: (worldX, worldY) => {
-      const snap = session.snapshot();
-      const map = session.mapsById?.get?.(snap.mapId) ?? null;
-      const dims = imageDimensions[map?.imageId ?? 0];
-      const geometry = viewportGeometry(dims.w, dims.h, snap.camera.x, snap.camera.y);
-      return { x: worldX + geometry.originX, y: worldY + geometry.originY };
-    },
-    canvasRect: () => document.getElementById('game').getBoundingClientRect().toJSON(),
-    async advanceIdle(deltaMs) {
-      globalThis.s15Time += deltaMs;
-      globalThis.s15Wall += deltaMs;
-      const callbacks = globalThis.s15Rafs.splice(0);
-      for (const fn of callbacks) fn(globalThis.s15Time);
-      for (let guard = 0; guard < 5000 && isBusy(); guard += 1) {
-        await new Promise(done => { globalThis.setTimeout(done, 0); });
-      }
-      return this.state();
-    },
-  };
-})();
-`;
+  }, { flatViewSrc: createRop1FlatView.toString() });
+}
 
 async function launchBrowser(t) {
   const executablePath = [
@@ -1300,6 +1332,8 @@ async function launchBrowser(t) {
     globalThis.cancelAnimationFrame = () => {};
   });
 
+  await installS15Probe(page);
+
   await page.route('http://s15-02-host.test/**', async (route) => {
     const urlPath = new URL(route.request().url()).pathname;
     const file = urlPath === '/'
@@ -1307,8 +1341,7 @@ async function launchBrowser(t) {
       : resolve(root, urlPath.startsWith('/src/') ? `.${urlPath}` : `public${urlPath}`);
     if (!file.startsWith(root + '/') && !file.startsWith(root + '\\')) return route.abort();
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'missing' });
-    let body = readFileSync(file);
-    if (urlPath === '/src/app.js') body = Buffer.from(`${body.toString('utf8')}\n${BROWSER_PROBE}`);
+    const body = readFileSync(file);
     const contentType = {
       '.js': 'text/javascript',
       '.html': 'text/html',

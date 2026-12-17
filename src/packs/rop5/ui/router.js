@@ -71,10 +71,12 @@
  * Record: `.analysis/rop5/audit/X-touch.md` (builds on F-ui.md, L-screens.md).
  * @module ui/rop5/router
  */
-import { rop5UiError } from './errors.js';
-import { roP5AnchoredLayout, roP5ClipToSurface } from './coords.js';
+import { rop5UiError } from '../core/errors.js';
+import { ROP5_TITLE_BGM_ID } from '../core/audio.js';
+import { roP5AnchoredLayout, roP5ClipToSurface } from '../core/coords.js';
 import { ROP5_TOUCH_PRESS, ROP5_TOUCH_RELEASE, touchType } from './input.js';
 import { PackError } from '../../../platform/primitives/errors.js';
+import { createFormStack } from '../../../platform/ui-stack/form-stack.js';
 import {
   ROP5_FORM_ROUTE,
   ROP5_FORM_OPTIONS,
@@ -82,21 +84,38 @@ import {
   ROP5_FORM_COMMONPOPUP,
   ROP5_FORM_SYSTEMMENU,
   ROP5_FORM_COLLECTION_MAIN,
+  ROP5_FORM_COLLECTION_INTRO,
+  ROP5_FORM_COLLECTION_COMMON,
   ROP5_TOUCH_ACTIVATE,
   ROP5_SYS_TOUCH_ACTIVATE,
   ROP5_GAMEMENU_STATE,
+  ROP5_NODE_STATE,
   ROP5_OPTION_MODE_ROWS,
+  ROP5_OFFLINE_HELP_TEXT,
+  ROP5_OFFLINE_ACCOUNT_TEXT,
+  ROP5_OFFLINE_INTUITION_TEXT,
+  ROP5_OFFLINE_ROUTE_NOTICES,
+  ROP5_OFFLINE_CLOSE_RECT,
+  ROP5_OFFLINE_SCREENS,
+  ROP5_STORY_CONFIRM_TEXT_ROW,
   wiringForScreen,
   routeButtonPress,
   routeCloseDestination,
   routeNodeRows,
+  resolveRouteCurrencies,
   routeChapterContinueLands,
   selectRouteNode,
   optionPress,
   optionClose,
+  optionPushSyncLands,
   optionOpen,
   optionAppearEnd,
   optionDefaultConfirm,
+  optionRowLabel,
+  rop5RouteLayout,
+  rop5RouteScrollMetrics,
+  rop5RouteScrollRow,
+  adjustRoP5RouteControls,
   createOptionState,
   systemMenuPress,
   systemMenuBackToMain,
@@ -115,8 +134,21 @@ import {
   roP5TimeUpRows,
   roP5TimeUpActivate,
   createRoP5CollectionView,
+  roP5CollectionPageCount,
   roP5CollectionViewRows,
+  rop5CollectionIntroItems,
   roP5CollectionActivate,
+  ROP5_COLLECTION_INTRO_APPEAR_TICKS,
+  ROP5_COLLECTION_INTRO_SOUND_ID,
+  ROP5_EXTRA_CLOSE_TICKS,
+  ROP5_EXTRA_HUB_FORM,
+  buildRoP5ExtraState,
+  createRoP5ExtraView,
+  rop5ExtraPageCount,
+  rop5ExtraRows,
+  rop5ExtraActivate,
+  rop5IsModalTickScreen,
+  popupSet39Text,
 } from './screens.js';
 import {
   ROP5_FORM_INQUIRY,
@@ -157,6 +189,14 @@ import {
   roP5GameOverRows,
   roP5GameOverActivate,
 } from './gameover.js';
+import {
+  ROP5_FORM_WORLDMAP,
+  createRoP5WorldMapView,
+  rop5WorldMapRows,
+  rop5WorldMapActivate,
+} from './worldmap.js';
+
+export { ROP5_OFFLINE_SCREENS };
 
 /** `CreateForm` form-id -> gameui set index (`sl = formId - 1` @0x15afcc). */
 export function roP5FormBlobIndex(formId) {
@@ -215,11 +255,16 @@ export const ROP5_ROUTER_SCREENS = Object.freeze({
   }),
   // ---- [p5-P4] offline route destinations + profile menu (k2 dtor @0x16d7e8..@0x16d884) ----
   extra: Object.freeze({
-    formId: 48,
-    offlineForm: true,
-    notice: 'offline-extra-menu',
-    enter: 'router case 3: ShowForm(0x30) @0x160110 (offline extra gallery/endings menu)',
+    formId: 48, // F48 Extra main; F49..F52 are its ending/achievement/artwork/sound pages
+    portBacked: true,
+    vmScreen: true,
+    optionalModel: true,
+    enter: 'router case 3: ShowForm(0x30) @0x160110 (local-progression Extra pages F48..F52; 0 NetCB)',
+    build: (model) => createRoP5ExtraView(model ?? null),
+    rowsFn: (view, w, h) => rop5ExtraRows(view, w, h),
+    viewActivate: rop5ExtraActivate,
     activate: ROP5_TOUCH_ACTIVATE,
+    verb: 'closeExtra',
   }),
   shop: Object.freeze({
     formId: 62,
@@ -336,6 +381,18 @@ export const ROP5_ROUTER_SCREENS = Object.freeze({
     activate: ROP5_TOUCH_ACTIVATE,
     verb: 'closePopup', // shared park byte [ev+0xcf] with op109-113 (ProcShowPopup @0x13fcd6)
   }),
+  // ---- [P5-G06] the world map (op77 SetWorldMap -> form 35) ----------------
+  worldmap: Object.freeze({
+    formId: ROP5_FORM_WORLDMAP,
+    portBacked: true,
+    vmScreen: true,
+    enter: 'op77 SetWorldMap @0x110fd7 -> cGameInGameEvent.SetWorldMap @0x13f4e0; SetWorldMapParam @0x179fac copies the SET_14 row; LoadState @0x150da2 opens form 35; a location tap -> __GetLocationMapNo @0x17aec0 -> SetLoadMapForWorldMap(mapNo, second) @0x150e58',
+    build: (model) => createRoP5WorldMapView(model ?? {}),
+    rowsFn: (view, w, h) => rop5WorldMapRows(view, w, h),
+    viewActivate: rop5WorldMapActivate,
+    activate: ROP5_TOUCH_ACTIVATE,
+    verb: 'resolveWorldMap',
+  }),
   // ---- [p5-S02] P5-C42: the time-up popup (op256 -> form 59 OnlyText) ----
   timeup: Object.freeze({
     formId: ROP5_FORM_SMALLPOPUP,
@@ -373,6 +430,24 @@ export const ROP5_ROUTER_SCREENS = Object.freeze({
     verb: 'answerGameOverRetryGiveUp', // [ev+0x23c] release + give-up fire (boot drain [p5-FA])
   }),
 });
+
+/** Native `ShowForm` overlays that suppress the frames below them. Mirrors
+ *  `render/form-paint.js`'s modal set (the paint plan still computes its own
+ *  `modalTop`; this stack keeps the same ordering/modal truth for hosts). */
+const ROP5_MODAL_ROUTER_SCREENS = Object.freeze(new Set([
+  'popup', 'confirm', 'timeup', 'gameover', 'popupInfo', 'popupItem', 'popupChar',
+]));
+
+/** Genuine multi-tick close-transition lengths (ARM32 Form 43 / Form 4 /
+ *  Form 58 tab switch), counted in router ticks from the press. */
+export const ROP5_ROUTE_CLOSE_TICKS = 8;
+export const ROP5_GAMEMENU_CLOSE_TICKS = 20;
+export const ROP5_COLLECTION_TAB_CLOSE_TICKS = 10;
+
+/** Deterministic router clock read: a non-negative integer tick or 0. */
+function tickCountOf(value) {
+  return Number.isInteger(value) && value >= 0 ? value : 0;
+}
 
 function frozen(value) {
   if (value && typeof value === 'object') {
@@ -477,30 +552,43 @@ export function roP5ScreenRows(screen, form) {
  *   `option`  optional initial option state (createOptionState shape).
  *   `onLog`   optional (entry) => void.
  */
+const ROP5_FORM59_OK_BASE = Object.freeze({ x: 403, y: 395, w: 149, h: 69 });
+const ROP5_FORM59_CARD_CLOSE_BASE = Object.freeze({ x: 612, y: 88, w: 120, h: 120 });
+
+function routerScaleOfflineRect(base, formW, formH) {
+  const sx = formW / 960;
+  const sy = formH / 640;
+  const w = Math.max(1, Math.min(formW, Math.round(base.w * sx)));
+  const h = Math.max(1, Math.min(formH, Math.round(base.h * sy)));
+  const x = Math.max(0, Math.min(formW - w, Math.round(base.x * sx)));
+  const y = Math.max(0, Math.min(formH - h, Math.round(base.y * sy)));
+  return Object.freeze({ x, y, w, h });
+}
+
 /** Offline port-backed form rows for route destinations (extra/shop/invitation/friend/boasting)
  *  and profile menu (form 66, cBaseFormProfileMenu @0x2b602c / cGameProfileMenu::~cGameProfileMenu @0x16d7e8..@0x16d884). */
 function roP5OfflineFormRows(screen, surfW, surfH, ctx = {}) {
-  const pad = Math.min(24, Math.max(8, Math.floor(surfW / 32)));
-  const cardW = Math.max(120, surfW - pad * 2);
-  const cardH = Math.max(80, surfH - pad * 2);
-  const btnW = Math.min(180, Math.max(88, Math.floor(cardW / 3)));
   const btnH = Math.min(56, Math.max(40, Math.floor(surfH / 8)));
+  const exact = surfW >= 960 && surfH >= 640;
+  const card = exact
+    ? { x: 251, y: 116, w: 457, h: 391 }
+    : roP5ClampRow({ x: Math.max(8, Math.round((surfW - 457) * 0.5)), y: Math.max(64, Math.round(surfH * 0.1)), w: Math.min(457, surfW - 16), h: Math.min(391, surfH - 72) }, surfW, surfH);
   const rows = [
     Object.freeze({
       reg: 0,
       panel: 'pnlCard',
-      rect: Object.freeze({ x: pad, y: pad, w: cardW, h: cardH }),
-      authored: Object.freeze({ x: pad, y: pad, w: cardW, h: cardH }),
+      rect: Object.freeze({ ...card }),
+      authored: Object.freeze({ ...card }),
     }),
   ];
   if (screen === 'profile' && Array.isArray(ctx.profiles)) {
-    const slotW = Math.max(60, Math.floor((cardW - pad * 2) / Math.max(1, Math.min(4, ctx.profiles.length))));
+    const slotW = Math.max(60, Math.floor((card.w - 16) / Math.max(1, Math.min(4, ctx.profiles.length))));
     ctx.profiles.slice(0, 8).forEach((profileIdx, i) => {
       const col = i % 4;
       const row = Math.floor(i / 4);
       const rect = Object.freeze({
-        x: pad + col * slotW,
-        y: pad + 16 + row * (btnH + 8),
+        x: card.x + 8 + col * slotW,
+        y: card.y + 16 + row * (btnH + 8),
         w: Math.max(48, slotW - 8),
         h: btnH,
       });
@@ -513,18 +601,27 @@ function roP5OfflineFormRows(screen, surfW, surfH, ctx = {}) {
       }));
     });
   }
-  const cancelRect = Object.freeze({
-    x: Math.max(0, surfW - pad - btnW),
-    y: Math.max(0, surfH - pad - btnH),
-    w: btnW,
-    h: btnH,
-  });
+  const closeRect = routerScaleOfflineRect(ROP5_OFFLINE_CLOSE_RECT, surfW, surfH);
+  const cancelRect = closeRect;
   rows.push(Object.freeze({
     reg: 99,
     panel: 'CancelBtn',
     rect: cancelRect,
     authored: cancelRect,
   }));
+  rows.push(Object.freeze({
+    reg: 98,
+    panel: 'pnlTouch_CloseBtn',
+    rect: closeRect,
+    authored: closeRect,
+  }));
+  rows.push(Object.freeze({
+    reg: 0,
+    panel: 'CloseBtn',
+    rect: closeRect,
+    authored: closeRect,
+  }));
+  // Keep z order: close (98) below cancel (99) is expressed by reg; hit test picks higher reg on overlap.
   return Object.freeze(rows);
 }
 
@@ -559,6 +656,8 @@ function roP5BuildOfflineFrame(screen, spec, surface, ctx) {
     formW: surfW,
     formH: surfH,
     down: null,
+    tick: 0,
+    subformTick: 0,
   };
 }
 
@@ -589,8 +688,8 @@ function emitRouterOptionSound(audio, record, line, id) {
   }
 }
 
-function resumeRouterCollectionOwner(stack, surface, applyVmFx, owner) {
-  const ownerFrame = owner ? stack.findLast((f) => f.screen === owner) : null;
+function resumeRouterCollectionOwner(frames, surface, applyVmFx, owner) {
+  const ownerFrame = owner ? frames().findLast((f) => f.screen === owner) : null;
   const spec = owner ? ROP5_ROUTER_SCREENS[owner] : null;
   if (!ownerFrame || typeof spec?.onCollectionClosed !== 'function') return false;
   const resumed = spec.onCollectionClosed(ownerFrame.vmView);
@@ -600,20 +699,2478 @@ function resumeRouterCollectionOwner(stack, surface, applyVmFx, owner) {
   return true;
 }
 
-function mountRouterCollection(open, record, stack, surface, applyVmFx, owner = null) {
+function mountRouterCollection(open, record, frames, surface, applyVmFx, owner = null) {
   const res = open('collection', { origin: owner });
   if (!res.opened) {
     record({ fx: 'note', kind: 'info-collection-unavailable', owner });
-    if (owner) resumeRouterCollectionOwner(stack, surface, applyVmFx, owner);
+    if (owner) resumeRouterCollectionOwner(frames, surface, applyVmFx, owner);
   }
   return res;
 }
 
-function buildRouterVmApi({ stack, surface, open, record, applyVmFx, vmVerbs }) {
-  const openCollectionFor = (owner = null) => mountRouterCollection(open, record, stack, surface, applyVmFx, owner);
+/**
+ * The mutable router frames live in `FormStackEntry.payload.frame` (entries
+ * themselves are frozen by the shared stack). These helpers are the only
+ * accessors, so frame property updates stay legal in strict mode.
+ * @param {any} formStack
+ * @returns {any[]}
+ */
+function frameListOf(formStack) {
+  return formStack.entries().map((entry) => /** @type {any} */ (entry.payload).frame);
+}
+
+/** @param {any} formStack @returns {any} */
+function topFrameOf(formStack) {
+  const entry = formStack.top();
+  return entry ? /** @type {any} */ (entry.payload).frame : null;
+}
+
+/** @param {any} formStack @param {any} frame */
+function pushRouterFrame(formStack, frame) {
+  return formStack.push({
+    key: frame.screen,
+    formId: frame.formId ?? null,
+    modal: ROP5_MODAL_ROUTER_SCREENS.has(frame.screen),
+    blocksBack: false,
+    focusTrap: ROP5_MODAL_ROUTER_SCREENS.has(frame.screen),
+    payload: { frame },
+  });
+}
+
+/**
+ * @param {any} formStack
+ * @param {number} index
+ * @returns {any | null}
+ */
+function removeRouterFrameAt(formStack, index) {
+  const list = frameListOf(formStack);
+  if (index < 0 || index >= list.length) return null;
+  const removed = list[index];
+  list.splice(index, 1);
+  formStack.clear();
+  for (const frame of list) pushRouterFrame(formStack, frame);
+  return removed;
+}
+
+const PANEL_LABELS = Object.freeze({
+  CollBut: '컬렉션',
+  HelpBtn: '도움말',
+  CancelBut: '닫기',
+  SaveBut: '저장하기',
+  StoryBut: '불러오기',
+  SystemBut: '시스템',
+  MainMenuBtn: '챕터 선택',
+  OptionBtn: '환경 설정',
+  CancelBtn: '닫기',
+  CollectionBtn: '컬렉션',
+  ExtraBtn: '엑스트라',
+  ShopBtn: '상점',
+  InvitationBtn: '초대',
+  FriendBtn: '친구',
+  ReflashBtn: '새로고침',
+  GiftBoxBtn: '우편함',
+  FilmBuyBtn: '필름 상점',
+  TokenBuyBtn: '토큰 충전',
+  CashBuyBtn: '캐시 충전',
+  CPI_Icon: 'CPI',
+  PagePrev: '이전',
+  PageNext: '다음',
+  CollectionCancel: '닫기',
+  ExtraCancel: '닫기',
+  ExtraPrev: '이전',
+  ExtraNext: '다음',
+});
+
+/** Korean caption for a native panel id (form-paint reads `row.label`). */
+export function rop5PanelLabel(panel) {
+  return PANEL_LABELS[panel] ?? null;
+}
+
+/** Resolve the live collection model (`opts.collection` may be a getter). */
+function resolveCollectionState(rt) {
+  return typeof rt.collectionSource === 'function' ? rt.collectionSource() : rt.collectionSource;
+}
+
+/** Resolve the live RouteMap model (`rt.routeModel` may be a getter or object). */
+function resolveRouteModel(rt) {
+  return typeof rt.routeModel === 'function' ? rt.routeModel() : rt.routeModel;
+}
+
+/** Resolve the live Extra catalogue (getter, explicit model, or table build). */
+function resolveExtraState(rt) {
+  const source = typeof rt.extraSource === 'function' ? rt.extraSource() : rt.extraSource;
+  if (source && Array.isArray(source.categories)) return source;
+  if (rt.extraUnlocked && rt.tables) return buildRoP5ExtraState(rt.tables, rt.extraUnlocked);
+  return buildRoP5ExtraState(rt.tables, null);
+}
+
+/** @param {any} rt @returns {any[]} */
+function routerFrames(rt) {
+  return frameListOf(rt.formStack);
+}
+
+/** @param {any} rt @returns {any} */
+function routerTopFrame(rt) {
+  return topFrameOf(rt.formStack);
+}
+
+function routerResolveStoryConfirmText(rt) {
+  if (!rt.tables) return null;
+  try {
+    return popupSet39Text(rt.tables, ROP5_STORY_CONFIRM_TEXT_ROW);
+  } catch {
+    return null; // expected: SET_39 absent from a partial host fixture
+  }
+}
+
+function routerRecord(rt, entry) {
+  const e = frozen({ at: routerFrames(rt).map((f) => f.screen).join('/'), ...entry });
+  rt.log.push(e);
+  try {
+    rt.onLog(e);
+  } catch {
+    /* expected: a host logger must never break the touch path */
+  }
+  return e;
+}
+
+function routerOfflineFormHit(frame, hit, x, y) {
+  if (!frame.offlineForm) return hit;
+  if (hit && hit.panel !== 'pnlCard') return hit;
+  const formW = frame.formW ?? 960;
+  const formH = frame.formH ?? 640;
+  const zones = [
+    { panel: 'pnlTouch_OkBtn', rect: routerScaleOfflineRect(ROP5_FORM59_OK_BASE, formW, formH) },
+    { panel: 'pnlTouch_CloseBtn', rect: routerScaleOfflineRect(ROP5_FORM59_CARD_CLOSE_BASE, formW, formH) },
+  ];
+  for (const zone of zones) {
+    const r = zone.rect;
+    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+      return Object.freeze({ panel: zone.panel, reg: 50, rect: r });
+    }
+  }
+  return hit;
+}
+
+function routerRowHit(frame, x, y) {
+  // z rule (`ChildHitTest` @0x19f45c: later construction wins) with the
+  // engine's backdrop semantics: a full-form backdrop rect (authored
+  // 960x640, e.g. the popup AllTouch panel) only answers where no real
+  // control row covers the point. Rect rule [X,X+W) x [Y,Y+H) @0x19f823.
+  const isBackdrop = (row) => row.rect.w >= frame.formW && row.rect.h >= frame.formH;
+  let best = null;
+  for (const row of frame.rows) {
+    if (row?.kind === 'route-node' && (row.clickable === false || row.nodeKind === 0)) continue;
+    const r = row.rect;
+    if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
+    if (!best) {
+      best = row;
+      continue;
+    }
+    const bestBack = isBackdrop(best);
+    const rowBack = isBackdrop(row);
+    if (bestBack && !rowBack) best = row;
+    else if (!bestBack && rowBack) { /* keep best */ }
+    else if (row.reg > best.reg) best = row;
+  }
+  return routerOfflineFormHit(frame, best, x, y);
+}
+
+function routerAnchoredVmRects(rt, spec, W, H) { // [p5-S10] SetShowPopup ShowForm j=1 (@0x14620e/@0x14626a; tst @0x146094/@0x1461be)
+  const form = rt.forms[spec.formId];
+  if (!form || !Array.isArray(form.regOrder)) return {};
+  const L = roP5AnchoredLayout(form, W, H);
+  const out = {};
+  for (const [k, reg] of Object.entries(spec.anchorRegs)) {
+    const c = form.regOrder[reg];
+    const r = c ? L.get(c) : null;
+    if (r) out[k] = roP5ClipToSurface(r, W, H);
+  }
+  return out;
+}
+
+function routerNativeBankOf(rt, frame) { // [p5-S10] the ShowWindow banks the hit test sees
+  if (frame.screen === 'popup') return new Set(ROP5_COMMON_POPUP_ROWS[frame.popupType ?? 0] ?? []);
+  if (frame.screen === 'options') {
+    const mode = rt.optionState.mode === 1 ? 1 : 0;
+    return new Set(ROP5_OPTION_MODE_ROWS[mode] ?? []);
+  }
+  return null;
+}
+
+function routerDecorateRows(rt, frame, rows) {
+  return Object.freeze(rows.map((row) => {
+    const label = frame.screen === 'options'
+      ? optionRowLabel(rt.optionState, row.panel)
+      : (row.label ?? rop5PanelLabel(row.panel));
+    return Object.freeze({ ...row, ...(label ? { label } : {}) });
+  }));
+}
+
+function routerLiveRowsOf(rt, frame) {
+  if (frame.screen === 'options') rt.optionState = routerNormalizeOptionState(rt.optionState);
+  const bank = routerNativeBankOf(rt, frame);
+  const kept = frame.baseRows.filter((r) => (!bank || bank.has(r.panel)) && (!frame.shownSet || frame.shownSet.has(r.panel)));
+  const routeRows = frame.screen === 'route' ? [frame.scrollRow, ...(frame.nodeRows ?? [])].filter(Boolean) : [];
+  return routerDecorateRows(rt, frame, [...kept, ...routeRows]);
+}
+
+/** Fill the router-owned Extra clocks on a host-built view (fresh open 0). */
+function normalizeExtraViewTicks(view) {
+  if (!view || typeof view !== 'object') return view;
+  const playTick = tickCountOf(view.playTick ?? view.bgmTick);
+  return Object.freeze({
+    ...view,
+    tick: tickCountOf(view.tick),
+    subformTick: tickCountOf(view.subformTick ?? view.tick),
+    closingTick: tickCountOf(view.closingTick),
+    closingState: typeof view.closingState === 'string' ? view.closingState : null,
+    playTick,
+    bgmTick: tickCountOf(view.bgmTick ?? view.playTick),
+  });
+}
+
+function routerOpenVmScreen(rt, screen, spec, ctx) {
+  let model = ctx.model;
+  if (!model && screen === 'extra') model = resolveExtraState(rt);
+  if (!model && !spec.optionalModel) {
+    const refusal = `rop5-router-form-unwired:${screen} (no model supplied; pass {model} with the park)`;
+    routerRecord(rt, { fx: 'refusal', reason: refusal, enter: spec.enter });
+    return { opened: false, refusal };
+  }
+  const surfW = rt.surface?.width ?? 960;
+  const surfH = rt.surface?.height ?? 640;
+  const built = spec.build(model ?? {});
+  const view = screen === 'extra' ? normalizeExtraViewTicks(built) : built;
+  const native = spec.anchorRegs ? routerAnchoredVmRects(rt, spec, surfW, surfH) : {};
+  const rects = { ...native, ...(ctx.rects ?? {}) };
+  const frame = {
+    screen, formId: spec.formId, activate: spec.activate, popupType: null,
+    rows: spec.rowsFn(view, surfW, surfH, { ...ctx, rects }),
+    origin: ctx.origin ?? null,
+    formW: surfW, formH: surfH, vmView: view, vmRects: rects, down: null,
+    extraBgmStarted: false, extraBgmIndex: null,
+    extraClosing: false, extraPendingPage: null,
+    extraArtworkFullscreen: view?.fullscreen === true || view?.artworkFullscreen === true
+      || (view?.fullscreenArtwork !== null && typeof view?.fullscreenArtwork === 'object'),
+    tick: 0,
+    subformTick: 0,
+    closingTick: 0,
+    closingState: null,
+    playTick: 0,
+    bgmTick: 0,
+  };
+  pushRouterFrame(rt.formStack, frame);
+  routerRecord(rt, { fx: 'open', screen, formId: spec.formId, portBacked: true, vmScreen: true });
+  return { opened: true, screen, rows: frame.rows };
+}
+
+function routerOpenOfflineScreen(rt, screen, spec, ctx) {
+  const frame = roP5BuildOfflineFrame(screen, spec, rt.surface, ctx);
+  pushRouterFrame(rt.formStack, frame);
+  routerRecord(rt, { fx: 'open', screen, formId: spec.formId, offlineForm: true, notice: spec.notice });
+  return { opened: true, screen, rows: frame.rows };
+}
+
+function routerCollectionGameSwitch(rt, frame = null) {
+  const source = rt.collectionSource;
+  const candidates = [
+    frame?.gameSwitch,
+    rt.gameSwitch,
+    rt.play?.gameSwitch,
+    rt.play,
+    source && typeof source === 'object' ? source.gameSwitch : null,
+    source && typeof source === 'object' ? source.play?.gameSwitch : null,
+    typeof source === 'function' ? source.gameSwitch : null,
+    typeof source === 'function' ? source.play?.gameSwitch : null,
+  ];
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate.setSwitchCollData === 'function') return candidate;
+  }
+  return candidates.find(Boolean) ?? null;
+}
+
+function markRouterCollectionViaGameSwitch(rt, category, index, frame = null) {
+  const gs = routerCollectionGameSwitch(rt, frame);
+  if (!gs || typeof gs.setSwitchCollData !== 'function') return false;
+  if (typeof gs.getSwitchCollData === 'function') {
+    try {
+      if (gs.getSwitchCollData(category, index) !== 1) return false;
+    } catch {
+      return false;
+    }
+  }
+  try {
+    gs.setSwitchCollData(category, index, 2);
+    return true;
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-collection-read (${String(error?.message ?? error).slice(0, 120)})`, category, index });
+    return false;
+  }
+}
+
+function markRouterCollectionViaCallback(rt, category, index) {
+  const cb = rt.onCollectionRead ?? (typeof rt.collectionSource === 'function' ? rt.collectionSource.onCollectionRead : null);
+  if (typeof cb !== 'function') return false;
+  try {
+    return cb(category, index) !== false;
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-collection-read-cb (${String(error?.message ?? error).slice(0, 120)})`, category, index });
+    return false;
+  }
+}
+
+function markRouterCollectionViaSource(rt, category, index) {
+  const source = rt.collectionSource;
+  if (!source || typeof source !== 'object') return false;
+  const mark = source.markRead ?? source.markCollectionRead;
+  if (typeof mark !== 'function') return false;
+  try {
+    return mark(category, index) !== false;
+  } catch {
+    return false;
+  }
+}
+
+function routerCollectionKind(category) {
+  if (Number.isInteger(category)) return category >= 0 && category <= 3 ? category : null;
+  if (category === 'char' || category === 'character') return 0;
+  if (category === 'casefile' || category === 'case') return 1;
+  if (category === 'location') return 2;
+  if (category === 'misc' || category === 'miscellany') return 3;
+  return null;
+}
+
+function markRouterCollectionRead(rt, frame, category, index) {
+  const kind = routerCollectionKind(category);
+  if (!frame || kind === null || !Number.isInteger(index)) return false;
+  if (!(frame.collectionReadSet instanceof Set)) frame.collectionReadSet = new Set();
+  const key = `${kind}:${index}`;
+  if (frame.collectionReadSet.has(key)) return false;
+  const gs = routerCollectionGameSwitch(rt, frame);
+  const hasSwitch = Boolean(gs?.setSwitchCollData);
+  const marked = hasSwitch
+    ? markRouterCollectionViaGameSwitch(rt, kind, index, frame)
+    : (markRouterCollectionViaCallback(rt, kind, index) || markRouterCollectionViaSource(rt, kind, index));
+  if (!marked) return false;
+  frame.collectionReadSet.add(key);
+  frame.collectionRead = true;
+  routerRecord(rt, { fx: 'collection-read', category: kind, index, cell: 2 });
+  return true;
+}
+
+function routerMarkCollectionSelectionRead(rt, frame) {
+  const state = frame?.collection?.state;
+  const category = state?.activeCategory;
+  const list = state?.items?.[category];
+  const selected = frame?.collection?.selected;
+  if (!Array.isArray(list) || !Number.isInteger(selected) || selected < 0) return;
+  const item = list[selected];
+  if (!item?.unlocked) return;
+  markRouterCollectionRead(rt, frame, category, selected);
+}
+
+function routerPersistCollectionRead(rt, frame) {
+  if (!frame?.collectionRead) return null;
+  frame.collectionRead = false;
+  if (typeof rt.save !== 'function') return null;
+  return routerRunSave(rt, { saveType: 2, via: 'collection close @0x129dba' });
+}
+
+function routerCollectionOriginIsMainMenu(origin) {
+  return origin === 'route' || origin === 'title' || origin === 'mainMenu'
+    || origin === 'mainmenu' || origin === 'menu';
+}
+
+function routerCollectionChapter(rt, collectionModel, ctx) {
+  const candidates = [
+    ctx.chapter,
+    collectionModel?.chapter,
+    collectionModel?.curChapter,
+    rt.play?.chapter,
+    rt.gameSwitch?.chapter,
+    rt.lastFocusChapter,
+  ];
+  for (const value of candidates) {
+    if (Number.isInteger(value) && value >= 0) return value;
+  }
+  return null;
+}
+
+function routerCollectionIntroItems(rt, collectionModel, ctx) {
+  if (Array.isArray(ctx.introItems)) return ctx.introItems.slice(0, 8);
+  const origin = typeof ctx.origin === 'string' && ctx.origin ? ctx.origin : null;
+  if (routerCollectionOriginIsMainMenu(origin)) return [];
+  const chapter = routerCollectionChapter(rt, collectionModel, ctx);
+  return rop5CollectionIntroItems(collectionModel?.tables ?? rt.tables ?? null, chapter, collectionModel);
+}
+
+function routerOpenCollectionScreen(rt, screen, spec, ctx) {
+  const collectionModel = resolveCollectionState(rt);
+  if (!collectionModel) {
+    const refusal = 'rop5-router-form-unwired:collection (no collection model supplied; native layout @0x125e35/@0x12b615 refused by name)';
+    routerRecord(rt, { fx: 'refusal', reason: refusal });
+    return { opened: false, refusal };
+  }
+  const surfW = rt.surface?.width ?? 960;
+  const surfH = rt.surface?.height ?? 640;
+  const chapter = routerCollectionChapter(rt, collectionModel, ctx);
+  const introItems = routerCollectionIntroItems(rt, collectionModel, ctx);
+  const view = createRoP5CollectionView(collectionModel, {
+    ...(rt.collectionPageSize ? { pageSize: rt.collectionPageSize } : {}),
+    tab: 'intro',
+    chapter,
+    introItems,
+  });
+  const frame = {
+    screen, formId: spec.formId, activate: spec.activate, popupType: null,
+    rows: roP5CollectionViewRows(view, surfW, surfH),
+    origin: typeof ctx.origin === 'string' && ctx.origin ? ctx.origin : null,
+    formW: surfW, formH: surfH, collection: view, down: null,
+    collectionRead: false, collectionReadSet: new Set(),
+    collectionPendingTab: null, readNotes: new Set(),
+    tick: 0, subformTick: 0, collectionIntroSoundFired: false,
+    ...(ctx.gameSwitch ? { gameSwitch: ctx.gameSwitch } : {}),
+  };
+  pushRouterFrame(rt.formStack, frame);
+  // Native Collection open order: manager 12, common rail 58, intro 55.
+  routerRecord(rt, { fx: 'open', screen, formId: ROP5_FORM_COLLECTION_MAIN, portBacked: true });
+  routerRecord(rt, { fx: 'open', screen, formId: ROP5_FORM_COLLECTION_COMMON, portBacked: true, subForm: 'common' });
+  routerRecord(rt, { fx: 'open', screen, formId: ROP5_FORM_COLLECTION_INTRO, portBacked: true, subForm: 'intro' });
+  return { opened: true, screen, rows: frame.rows };
+}
+
+function routerOpenSpecialScreen(rt, screen, spec, ctx) {
+  if (spec.vmScreen) return routerOpenVmScreen(rt, screen, spec, ctx);
+  if (spec.offlineForm) return routerOpenOfflineScreen(rt, screen, spec, ctx);
+  return routerOpenCollectionScreen(rt, screen, spec, ctx);
+}
+
+function routeCurrentChapter(route, fallback = null) {
+  if (route) {
+    for (const key of ['curChapter', 'currentChapter', 'chapter']) {
+      if (Number.isInteger(route[key]) && route[key] >= 0) return route[key];
+    }
+  }
+  const nodes = Array.isArray(route?.nodes) && route.nodes.length
+    ? route.nodes
+    : (Array.isArray(route?.vector) ? route.vector : []);
+  const current = nodes.find((node) => node?.state === ROP5_NODE_STATE.CURRENT
+      && Number.isInteger(node.chapter) && (fallback === null || node.chapter === fallback || node.index === fallback))
+    ?? nodes.find((node) => node?.state === ROP5_NODE_STATE.CURRENT && node?.kind !== 2 && Number.isInteger(node.chapter))
+    ?? nodes.find((node) => node?.state === ROP5_NODE_STATE.CURRENT && Number.isInteger(node.chapter));
+  if (current) return Number.isInteger(current.chapter) ? current.chapter : current.index;
+  if (Number.isInteger(fallback) && fallback >= 0) return fallback;
+  const first = nodes.find((node) => Number.isInteger(node?.chapter));
+  return first ? first.chapter : 0;
+}
+
+function routeCenteredScrollX(route, focusChapter, surfW, surfH, maxScroll) {
+  if (!Number.isInteger(focusChapter) || !route || !Array.isArray(route.vector)) return 0;
+  let rows;
+  try {
+    rows = routeNodeRows(route, surfW, surfH, { scrollX: 0 });
+  } catch {
+    return 0;
+  }
+  const target = rows.find((row) => row.chapter === focusChapter)
+    ?? rows.find((row) => row.nodeIndex === focusChapter)
+    ?? rows.find((row) => row.vectorIndex === focusChapter);
+  if (!target?.paintRect) return 0;
+  const viewport = rop5RouteLayout(surfW, surfH).viewport;
+  const center = target.paintRect.x + target.paintRect.w / 2;
+  const desired = Math.round(center - (viewport.x + viewport.w / 2));
+  return Math.max(0, Math.min(Math.max(0, maxScroll ?? 0), desired));
+}
+
+/** World-map node rows + scroll metrics for a route open (empty otherwise). */
+function buildRouteOpenState(screen, route, surfW, surfH, ctx = {}) {
+  if (screen !== 'route' || !route || !Array.isArray(route.vector)) {
+    return { nodeRows: [], scrollRow: null, routeMetrics: null, routeScrollX: 0 };
+  }
+  try {
+    const currencies = resolveRouteCurrencies(ctx.currencies ?? route.currencies ?? route.routeState?.currencies ?? null);
+    const metrics = rop5RouteScrollMetrics(route, surfW, surfH, { currencies });
+    const focus = Number.isInteger(ctx.focusChapter) ? ctx.focusChapter : null;
+    const routeScrollX = focus === null
+      ? 0
+      : routeCenteredScrollX(route, focus, surfW, surfH, metrics.maxScroll);
+    const nodeRows = routeNodeRows(route, surfW, surfH, {
+      scrollX: routeScrollX,
+      tables: ctx.tables ?? null,
+      existDg: ctx.existDg ?? null,
+    });
+    return {
+      nodeRows,
+      scrollRow: rop5RouteScrollRow(surfW, surfH),
+      routeMetrics: metrics,
+      routeScrollX,
+    };
+  } catch {
+    return { nodeRows: [], scrollRow: null, routeMetrics: null, routeScrollX: 0 };
+  }
+}
+
+/** Standard parsed-form frame assembly (native anchored rest + popup state). */
+function buildNativeRouterFrame(rt, screen, spec, ctx, state) {
+  const defaultSubsMode = ctx.popupType === POPUP_TYPES.SAVE ? 1 : 0;
+  const popupType = ctx.popupType ?? null;
+  let popupText = typeof ctx.popupText === 'string' ? ctx.popupText : null;
+  if (popupType === POPUP_TYPES.STORY && !popupText) popupText = routerResolveStoryConfirmText(rt);
+  // MainMenu variant flag (`CreateForm(true)` from RouteMap case 1 vs
+  // `CreateForm(false)` from the SystemMenu): explicit ctx wins, else
+  // the origin decides (route -> true, menu -> false).
+  const fromMainMenu = screen === 'options'
+    ? (typeof ctx.fromMainMenu === 'boolean' ? ctx.fromMainMenu : ctx.origin !== 'menu')
+    : null;
+  return {
+    screen,
+    formId: spec.formId,
+    activate: spec.activate,
+    popupType,
+    // P5-CC printpopup leg: op71 arms the CommonPopup with type 3 AND a
+    // string ([popup+0x144] via SetCommonSubsStr @0x12e3f8); `subsMode` is
+    // the native [popup+0x141] byte gating the all-touch for type 0.
+    popupText,
+    subsMode: Number.isInteger(ctx.subsMode) ? ctx.subsMode : defaultSubsMode,
+    saveOutcome: null,
+    popupOwner: typeof ctx.popupOwner === 'string' && ctx.popupOwner ? ctx.popupOwner : null,
+    origin: screen === 'options' ? (fromMainMenu ? 'route' : 'menu') : null,
+    fromMainMenu,
+    menuState: screen === 'gameMenu' ? ROP5_GAMEMENU_STATE.ACTIVE : null,
+    menuSlide: screen === 'gameMenu' ? 0x48 : null,
+    baseRows: state.rest,
+    shownSet: state.shownSet,
+    nodeRows: state.nodeRows,
+    scrollRow: state.scrollRow,
+    routeScrollX: state.routeScrollX ?? 0,
+    routeMetrics: state.routeMetrics,
+    routeScrollAlpha: Number.isFinite(state.routeMetrics?.scrollAlpha) ? state.routeMetrics.scrollAlpha : 0,
+    routeScrollHold: 0,
+    routeTapBurst: state.routeMetrics?.tapBurst ?? null,
+    routeDragging: false,
+    routePending: null,
+    routeScrollTween: null,
+    // Form 43 draw counters (prior `paintRoP5RouteMap` draws on this live
+    // instance, total + timeline-active) and its genuine 8-tick close.
+    drawCount: 0,
+    timelineDrawCount: 0,
+    routeClosing: null,
+    dragOffset: null,
+    optionsDirty: false,
+    extraBgmStarted: false,
+    rows: null,
+    route: screen === 'route' ? state.route : null,
+    formW: state.anchored ? state.surfW : state.formW,
+    formH: state.anchored ? state.surfH : state.formH,
+    down: null,
+    // Router clocks: total age 0 at open (+1 per tick while ticked) and
+    // the Options MainMenu background fade (100, -12 per tick/draw).
+    tick: 0,
+    subformTick: 0,
+    bgFadeTick: 0,
+    bgFadeAlpha: fromMainMenu === true ? 100 : 0,
+  };
+}
+
+/** The `fx:'open'` log payload (popup detail + route node count). */
+function buildRouterOpenLogPayload(frame, screen, nodeRows) {
+  const nodeCount = screen === 'route' && Array.isArray(nodeRows) && nodeRows.length
+    ? { routeNodes: nodeRows.length }
+    : {};
+  if (frame.formId !== ROP5_FORM_COMMONPOPUP) {
+    return { fx: 'open', screen, formId: frame.formId, ...nodeCount };
+  }
+  return {
+    fx: 'open',
+    screen,
+    formId: frame.formId,
+    popupType: frame.popupType,
+    popupText: frame.popupText,
+    subsMode: frame.subsMode,
+    ...(frame.popupOwner ? { popupOwner: frame.popupOwner } : {}),
+    ...nodeCount,
+  };
+}
+
+function routerOpenShownSet(rt, screen, ctx) {
+  if (Array.isArray(ctx.shown)) return new Set(ctx.shown);
+  const saved = rt.shownByScreen.get(screen);
+  return saved ? new Set(saved) : null;
+}
+
+function routerOpenRouteModel(rt, screen, ctx) {
+  if (ctx.route !== undefined && ctx.route !== null) return ctx.route;
+  return screen === 'route' ? resolveRouteModel(rt) : null;
+}
+
+function routerOpenRouteCtx(rt, screen, ctx, route = null) {
+  if (screen !== 'route') return ctx;
+  let base = ctx;
+  if (Number.isInteger(ctx.focusChapter)) {
+    rt.lastFocusChapter = ctx.focusChapter;
+  } else if (Number.isInteger(rt.lastFocusChapter)) {
+    base = { ...ctx, focusChapter: rt.lastFocusChapter };
+  }
+  const source = ctx.currencies ?? route?.currencies ?? route?.routeState?.currencies ?? rt.currencies ?? null;
+  return {
+    ...base,
+    currencies: resolveRouteCurrencies(source),
+    tables: rt.tables ?? ctx.tables ?? null,
+    existDg: ctx.existDg ?? rt.existDg ?? null,
+  };
+}
+
+function routerOpen(rt, screen, ctx = {}) {
+  const spec = ROP5_ROUTER_SCREENS[screen];
+  if (!spec) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-unknown-screen:${screen}` });
+    return { opened: false, refusal: `rop5-router-unknown-screen:${screen}` };
+  }
+  // Port-backed / VM / offline forms (@0x125e35/@0x12b615, @0x17b802).
+  if (spec.vmScreen || spec.offlineForm || spec.portBacked) {
+    return routerOpenSpecialScreen(rt, screen, spec, ctx);
+  }
+  const form = rt.forms[spec.formId];
+  if (!form || !Array.isArray(form.regOrder)) {
+    const refusal = `rop5-router-form-missing:${screen}#form${spec.formId}`;
+    routerRecord(rt, { fx: 'refusal', reason: refusal, enter: spec.enter });
+    return { opened: false, refusal };
+  }
+  let rows;
+  try {
+    rows = roP5ScreenRows(screen, form);
+  } catch (error) {
+    // collection (form 12) has no static keypress wiring: the base
+    // OnConstruct is a 2-byte stub (@0x1023cf) and the game class wires
+    // through custom input (OnProc_CommonInput @0x125e35) — named park.
+    const refusal = `rop5-router-form-unwired:${screen} (${String(error?.message ?? error).slice(0, 160)})`;
+    routerRecord(rt, { fx: 'refusal', reason: refusal });
+    return { opened: false, refusal };
+  }
+  const surfW = rt.surface?.width ?? form.header.w;
+  const surfH = rt.surface?.height ?? form.header.h;
+  // `ctx.shown`: the route ring menu authors several buttons in ONE slot
+  // (regs 107/108 OptionBtn/CollectionBtn share rect (0,126,132,79) of
+  // form 43 — blob records @4368/@4396). The host names the visible page;
+  // with no `shown` every row is live and the z rule decides overlaps.
+  const shownSet = routerOpenShownSet(rt, screen, ctx);
+  // Native OnParentResize anchored rest rect (fnUiAdjustAreaByAnchor @0x199e24).
+  // [P5-UI-05] RouteMap controls are shifted below the port header and
+  // OptionBtn/ShopBtn are separated before the anchored rest is recorded.
+  const route = routerOpenRouteModel(rt, screen, ctx);
+  const routeCtx = routerOpenRouteCtx(rt, screen, ctx, route);
+  const anchored = spec.layout === 'anchor' ? roP5AnchoredLayout(form, surfW, surfH) : null;
+  let rest = rows.map((row) => roP5PlacedFormRow(form, anchored, row, surfW, surfH));
+  if (screen === 'route') rest = adjustRoP5RouteControls(rest, surfW, surfH);
+  const { nodeRows, scrollRow, routeMetrics, routeScrollX } = buildRouteOpenState(screen, route, surfW, surfH, routeCtx);
+  if (screen === 'options') {
+    emitRouterAudioEvent(rt.audio, (entry) => routerRecord(rt, entry), { k: 'optionsOpen', inGame: ctx.origin === 'menu' });
+    rt.optionState = routerNormalizeOptionState(
+      optionAppearEnd(optionOpen(routerNormalizeOptionState(rt.optionState))),
+    );
+  }
+  const frame = buildNativeRouterFrame(rt, screen, spec, ctx, {
+    rest, shownSet, nodeRows, scrollRow, routeMetrics, routeScrollX, route, anchored, surfW, surfH,
+    formW: form.header.w, formH: form.header.h,
+  });
+  frame.rows = routerLiveRowsOf(rt, frame);
+  pushRouterFrame(rt.formStack, frame);
+  routerRecord(rt, buildRouterOpenLogPayload(frame, screen, nodeRows));
+  if (screen === 'route') rt.hostTransitions.routeOpened = true;
+  return { opened: true, screen, rows: frame.rows };
+}
+
+function routerClose(rt, count = 1) {
+  for (let i = 0; i < count && routerFrames(rt).length > 0; i += 1) {
+    const frame = routerTopFrame(rt);
+    if (frame?.screen === 'extra') routerCloseExtra(rt, frame);
+    if (frame?.screen === 'collection') routerPersistCollectionRead(rt, frame);
+    rt.formStack.pop();
+    rt.pressedPanel = null;
+    if (frame) routerRecord(rt, { fx: 'close', screen: frame.screen });
+  }
+}
+
+// [p5-DC] §3 the frame-close the host needs: `close()` only pops the TOP of
+// the stack, so a VM-driven screen cannot be torn down by name while another
+// frame sits above it. `closeForm(screen)` removes exactly the named frame —
+// the engine's per-form teardown — plus any frames mounted on top of it.
+function routerCloseForm(rt, screen) {
+  const idx = routerFrames(rt).map((f) => f.screen).lastIndexOf(screen);
+  if (idx < 0) return Object.freeze({ closed: false, removed: Object.freeze([]) });
+  const result = rt.formStack.closeFrom((_entry, index) => index === idx);
+  const removed = result.removed.map((entry) => {
+    const frame = /** @type {any} */ (entry.payload).frame;
+    if (frame?.screen === 'extra') routerCloseExtra(rt, frame);
+    if (frame?.screen === 'collection') routerPersistCollectionRead(rt, frame);
+    routerRecord(rt, { fx: 'close', screen: frame.screen, via: 'closeForm' });
+    return frame.screen;
+  });
+  return Object.freeze({ closed: true, removed: Object.freeze(removed) });
+}
+
+/** [p5-S11] cflUi::CloseUI @0x199b4e (vtbl+0x14): every mounted form goes (SystemMenu exit-4 arm @0x151f0a, intro
+ *  CloseProc @0x158994/@0x1589ec, route case 2 @0x1600dc). */
+function routerCloseUI(rt, via = 'cflUi::CloseUI') {
+  const removedEntries = rt.formStack.clear();
+  const removed = removedEntries.map((entry) => {
+    const frame = /** @type {any} */ (entry.payload).frame;
+    if (frame?.screen === 'extra') routerCloseExtra(rt, frame);
+    if (frame?.screen === 'collection') routerPersistCollectionRead(rt, frame);
+    routerRecord(rt, { fx: 'close', screen: frame.screen, via: 'CloseUI' });
+    return frame.screen;
+  });
+  if (removed.length) routerRecord(rt, { fx: 'close-ui', via });
+  return frozen({ removed });
+}
+
+function routerRunSound(rt, id) {
+  if (rt.audio && typeof rt.audio.playUiSound === 'function') {
+    try {
+      rt.audio.playUiSound(id);
+      return true;
+    } catch (error) {
+      routerRecord(rt, { fx: 'refusal', reason: `rop5-router-sound (${String(error?.message ?? error).slice(0, 120)})`, id });
+      return false;
+    }
+  }
+  routerRecord(rt, { fx: 'note', reason: 'rop5-router-audio-unmounted', id });
+  return false;
+}
+
+/** Frozen router-level save failure record (unmounted / threw / rejected). */
+function buildSaveFailure(info, reason, saveType = undefined, keys = []) {
+  return frozen({
+    via: info?.via ?? 'router',
+    saveType: saveType ?? info?.saveType ?? 0,
+    keys,
+    reason,
+  });
+}
+
+/** Failure snapshot when the host save executor returns `{saved:false}`. */
+function buildResultSaveFailure(info, result) {
+  const isFailed = result && typeof result === 'object' && result.saved === false && !result.gated;
+  if (!isFailed) return null;
+  const failedKeys = Array.isArray(result.failed) ? result.failed.map((f) => f.key) : [];
+  const reason = result.reason ?? (Array.isArray(result.failed) && result.failed[0]?.reason) ?? 'rop5-router-save-failed';
+  return buildSaveFailure(info, reason, result.saveType ?? info?.saveType ?? 0, failedKeys);
+}
+
+/** Emit the save result record and, when present, the failure record. */
+function recordSaveOutcome(rt, info, result, failure) {
+  routerRecord(rt, {
+    fx: 'save',
+    info,
+    result: result && typeof result === 'object'
+      ? {
+        saved: result.saved,
+        keys: result.keys,
+        ...(Array.isArray(result.failed) && result.failed.length ? { failed: result.failed } : {}),
+        ...(result.reason ? { reason: result.reason } : {}),
+      }
+      : { raw: true },
+  });
+  if (failure) routerRecord(rt, { fx: 'save-failure', ...failure });
+}
+
+function routerRunSave(rt, info) {
+  if (typeof rt.save !== 'function') {
+    const failure = buildSaveFailure(info, 'rop5-router-save-unmounted');
+    rt.lastSaveFailure = failure;
+    routerRecord(rt, { fx: 'refusal', reason: 'rop5-router-save-unmounted', ...info });
+    routerRecord(rt, { fx: 'save-failure', ...failure });
+    return { saved: false, refusal: 'rop5-router-save-unmounted', saveFailure: failure };
+  }
+  let result = null;
+  try {
+    result = rt.save(info);
+  } catch (error) {
+    const reason = `rop5-router-save-threw (${String(error?.message ?? error).slice(0, 140)})`;
+    const failure = buildSaveFailure(info, reason);
+    rt.lastSaveFailure = failure;
+    routerRecord(rt, { fx: 'refusal', reason, ...info });
+    routerRecord(rt, { fx: 'save-failure', ...failure });
+    return { saved: false, refusal: 'rop5-router-save-threw', saveFailure: failure };
+  }
+  const failure = buildResultSaveFailure(info, result);
+  if (failure) rt.lastSaveFailure = failure;
+  recordSaveOutcome(rt, info, result, failure);
+  return result ?? { saved: true };
+}
+
+function routerGenericEffects(rt, fxList) {
+  for (const fx of fxList) {
+    switch (fx.type) {
+      case 'sound':
+        routerRunSound(rt, fx.id);
+        break;
+      case 'sound-option':
+        emitRouterOptionSound(rt.audio, (entry) => routerRecord(rt, entry), fx.line, fx.id);
+        break;
+      case 'volume':
+        routerRecord(rt, { fx: fx.type, value: fx.value, bus: fx.bus });
+        // End-to-end options -> audio (P5-AC task 4): `SetBGSndVol/
+        // SetEffSndVol/SetVoiceSndVol` @0x11b1e9/@0x11b215/@0x11b259 drive
+        // the same three buses the audio model keeps in `state.opt`. The
+        // volume effect lands on the host audio only when it exposes
+        // `setOption` — the router never fabricates a success.
+        if (rt.audio && typeof rt.audio.setOption === 'function') {
+          try {
+            rt.audio.setOption(fx.bus, fx.value);
+          } catch (error) {
+            routerRecord(rt, { fx: 'refusal', reason: `rop5-router-setOption (${String(error?.message ?? error).slice(0, 120)})`, bus: fx.bus });
+          }
+        }
+        break;
+      case 'vib':
+        routerRecord(rt, { fx: fx.type, value: fx.value, bus: fx.bus });
+        if (rt.audio && typeof rt.audio.setOption === 'function') {
+          try {
+            rt.audio.setOption('vib', fx.value);
+          } catch (error) {
+            routerRecord(rt, { fx: 'refusal', reason: `rop5-router-setOption (${String(error?.message ?? error).slice(0, 120)})`, bus: 'vib' });
+          }
+        }
+        break;
+      case 'mode':
+        routerRecord(rt, { fx: fx.type, value: fx.value, bus: fx.bus });
+        break;
+      case 'net': {
+        // Options close push sync (req 0x66, NetCB_ChangePushOnOff eq1):
+        // the offline policy answers result 1, so a changed push lands
+        // cleanly instead of stranding on the generic net refusal.
+        if (fx.req === 0x66) {
+          const land = optionPushSyncLands();
+          if (land.lands) {
+            routerRecord(rt, { fx: 'push-sync', req: 0x66, push: fx.push ?? null, result: land.result });
+            break;
+          }
+        }
+        routerRecord(rt, { fx: 'refusal', reason: `rop5-router-net-unwired:0x${(fx.req ?? 0).toString(16)}`, name: fx.name });
+        break;
+      }
+      case 'webview':
+        routerRecord(rt, { fx: 'refusal', reason: 'rop5-router-online-only:webview' });
+        break;
+      case 'refusal':
+        routerRecord(rt, { fx: 'refusal', reason: `options:${fx.reason}` });
+        break;
+      default:
+        routerRecord(rt, { fx: 'note', kind: fx.type });
+    }
+  }
+}
+
+function routerRowsBuildable(rt, screen) {
+  const spec = ROP5_ROUTER_SCREENS[screen];
+  if (!spec) return false;
+  // The port-backed collection needs a model, not a parsed form wiring.
+  if (spec.portBacked) return Boolean(resolveCollectionState(rt));
+  const form = rt.forms[spec.formId];
+  if (!form || !Array.isArray(form.regOrder)) return false;
+  try {
+    roP5ScreenRows(screen, form);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** [p5-GC] A release INSIDE a route node row crosses a chapter the way the
+ *  engine does it, with no internal call: `selectRouteNode` models the tapped
+ *  branch of `__ProcSelectedNode` @0x15bf88 (@0x15bfbc), whose `ChapterContinue`
+ *  request resolves offline (`routeChapterContinueLands` — `NetCB_ChapterContinue`
+ *  @0x15b9c4 gt0 gate + net.js) and lands `__CloseForm(2)` @0x1600fc. */
+function buildRouteEnterGameRecord(r, row) {
+  return {
+    node: Number.isInteger(r.node?.index) ? r.node.index : null,
+    // Wave 2 handoff fields: the session opens Form 44 (Intro) for this
+    // chapter from the title lane (`chapter`/`nodeIndex`/`completionRate`),
+    // while the play lane drains the same record into `crossChapter`.
+    chapter: Number.isInteger(row.chapter) ? row.chapter : (Number.isInteger(row.nodeIndex) ? row.nodeIndex : null),
+    nodeIndex: Number.isInteger(row.nodeIndex) ? row.nodeIndex : null,
+    completionRate: Number.isFinite(row.completion) ? row.completion : 0,
+    completion: Number.isFinite(row.completion) ? row.completion : 0,
+    via: 'router case 2 @0x1600fc (node-select __CloseForm(2) @0x15b9c4 via NetCB_ChapterContinue 0x44)',
+  };
+}
+
+function applyRouteNodeEffect(rt, e, r, row) {
+  if (e.type === 'net' && e.req === 0x44) {
+    const land = routeChapterContinueLands();
+    if (!land.lands) {
+      routerRecord(rt, { fx: 'refusal', reason: land.reason });
+      return { crossed: false, refusal: land.reason };
+    }
+    routerClose(rt); // the route frame tears down as __CloseForm(2) -> OnSpriteEnd case 2
+    rt.hostTransitions.enterGame = buildRouteEnterGameRecord(r, row);
+    routerRecord(rt, { fx: 'enter-game', node: rt.hostTransitions.enterGame.node, via: 'node-select __CloseForm(2) @0x15b9c4', cite: land.cite });
+    return { crossed: true, node: rt.hostTransitions.enterGame.node };
+  }
+  if (e.type === 'popup') {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-route-node-voice-gate:${e.kind}@${e.at} (bought-but-missing voice popup, not a crossing)` });
+    return { crossed: false, refusal: 'rop5-route-node-voice-gate' };
+  }
+  if (e.type === 'close' && e.selector === 0) {
+    routerClose(rt);
+    routerRecord(rt, { fx: 'refusal', reason: 'rop5-router-target-host-owned:intro (untraced latch==0 defensive close @0x15c082)' });
+    return { crossed: false, refusal: 'rop5-router-target-host-owned:intro' };
+  }
+  return null;
+}
+
+function routerDispatchRouteNode(rt, frame, row) {
+  if (frame?.routeClosing) return { crossed: false, refusal: 'rop5-route-closing' };
+  if (frame && Number.isInteger(row.nodeIndex)) {
+    frame.routeTapBurst = { nodeIndex: row.nodeIndex, cutIdx: 0 };
+  }
+  const model = frame.route;
+  let r = null;
+  try {
+    r = selectRouteNode(model, row.vectorIndex, { tapped: true, voiceBought: false, voiceFileExists: false });
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-route-node-select-refused (${String(error?.message ?? error).slice(0, 140)})` });
+    return { crossed: false, refusal: 'rop5-route-node-select-refused' };
+  }
+  if (Number.isInteger(row.chapter)) rt.lastFocusChapter = row.chapter;
+  else if (Number.isInteger(row.nodeIndex)) rt.lastFocusChapter = row.nodeIndex;
+  for (const e of r.fx ?? []) {
+    const outcome = applyRouteNodeEffect(rt, e, r, row);
+    if (outcome) return outcome;
+  }
+  routerRecord(rt, { fx: 'refusal', reason: 'rop5-route-node-unhandled-select-fx (selectRouteNode produced no crossing effect)' });
+  return { crossed: false, refusal: 'rop5-route-node-unhandled-select-fx' };
+}
+
+/** The topmost live Form 43 frame (the one a panel close would tear down). */
+function routerRouteFrameForClosing(rt) {
+  return routerFrames(rt).findLast((f) => f.screen === 'route') ?? null;
+}
+
+/** A route-close selector is committable after the transition when it is a
+ *  host transition (0/2) or names a router screen that can mount. */
+function routerRouteCloseCommittable(selector, dest) {
+  return selector === 0 || selector === 2 || Boolean(ROP5_ROUTER_SCREENS[dest?.screen]);
+}
+
+/** Arm Form 43's genuine close transition; false when already closing/gone. */
+function routerArmRouteClosing(rt, selector, dest) {
+  const frame = routerRouteFrameForClosing(rt);
+  if (!frame || frame.routeClosing) return false;
+  frame.routeClosing = { selector, tick: 0, dest };
+  return true;
+}
+
+/**
+ * Panel-button route close: ARM the 8-tick Form 43 transition instead of
+ * closing now (the close+sound fx already ran via `routerGenericEffects`).
+ * Selector 1/8 first verify the destination can mount (never strand the
+ * player into an unavailable target); selector 1 runs its `SaveDataType(4)`
+ * save at press time, so the synchronous save observation lands on the tap
+ * while `routerClose` + `routerOpen` wait for tick `ROP5_ROUTE_CLOSE_TICKS`.
+ */
+function routerBeginRouteClose(rt, selector) {
+  const dest = routeCloseDestination(selector);
+  if (selector === 1 || selector === 8) {
+    const nextScreen = selector === 1 ? 'options' : 'collection';
+    if (!routerRowsBuildable(rt, nextScreen)) {
+      routerRecord(rt, { fx: 'note', kind: 'close-aborted', reason: `rop5-router-target-unavailable:${nextScreen}` });
+      return false;
+    }
+  }
+  if (!routerRouteCloseCommittable(selector, dest)) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-target-unported:${dest.screen} (selector ${selector})` });
+    return false;
+  }
+  if (!routerArmRouteClosing(rt, selector, dest)) return false;
+  if (selector === 1) {
+    routerRunSave(rt, { saveType: 4, via: 'router case 1 @0x16009e (SaveDataType(4))' });
+  }
+  return true;
+}
+
+/** Remove the closing route frame (top pop in the normal case, by index
+ *  when a frame was mounted above it during the transition). */
+function routerCloseRouteFrame(rt, frame) {
+  const frames = routerFrames(rt);
+  const idx = frames.indexOf(frame);
+  if (idx < 0) return;
+  if (idx === frames.length - 1) {
+    routerClose(rt);
+    return;
+  }
+  removeRouterFrameAt(rt.formStack, idx);
+  routerRecord(rt, { fx: 'close', screen: 'route' });
+}
+
+/** Commit an elapsed route close: host transitions for 0/2, else open the
+ *  destination (the selector-1 save already ran at press time). */
+function routerCommitRouteClosing(rt, frame, pending) {
+  const { selector, dest } = pending;
+  routerCloseRouteFrame(rt, frame);
+  if (selector === 1) {
+    routerOpen(rt, 'options', { origin: 'route', fromMainMenu: true });
+  } else if (selector === 8) {
+    routerOpen(rt, 'collection', { origin: 'route' });
+  } else if (selector === 2) {
+    rt.hostTransitions.enterGame = { via: dest.via };
+    routerRecord(rt, { fx: 'enter-game', via: dest.via });
+  } else if (selector === 0) {
+    rt.hostTransitions.enterIntro = { via: dest.via };
+    routerRecord(rt, { fx: 'enter-intro', via: dest.via });
+  } else {
+    routerOpen(rt, dest.screen, { origin: 'route' });
+  }
+}
+
+function routerDispatchRouteClose(rt, selector) {
+  routerBeginRouteClose(rt, selector);
+}
+
+function routerDispatchRouteOverlay(rt, panel, event) {
+  const notice = ROP5_OFFLINE_ROUTE_NOTICES[panel] ?? ROP5_OFFLINE_ROUTE_NOTICES[event.screen]
+    ?? '오프라인 모드에서는 이 기능을 사용할 수 없습니다.';
+  routerOpen(rt, 'popup', { popupType: 8, popupText: notice });
+  routerRecord(rt, { fx: 'offline-notice', kind: 'route-overlay', panel, screen: event.screen, notice });
+}
+
+function routerStartRouteReflash(rt, frame) {
+  if (!frame || frame.screen !== 'route' || !frame.route || !frame.routeMetrics) return false;
+  const chapter = routeCurrentChapter(frame.route, rt.lastFocusChapter ?? null);
+  rt.lastFocusChapter = chapter;
+  const target = routeCenteredScrollX(
+    frame.route, chapter, frame.formW, frame.formH, frame.routeMetrics.maxScroll ?? 0,
+  );
+  frame.routeScrollTween = null;
+  routerSetRouteScrollX(rt, frame, target);
+  return true;
+}
+
+function routerDispatchRoute(rt, panel) {
+  const frame = routerTopFrame(rt);
+  if (frame?.routeClosing) return;
+  const { fx } = routeButtonPress(panel);
+  routerGenericEffects(rt, fx);
+  for (const e of fx) {
+    if (e.type === 'close') routerDispatchRouteClose(rt, e.selector);
+    else if (e.type === 'overlay') routerDispatchRouteOverlay(rt, panel, e);
+    else if (e.type === 'refresh') {
+      routerStartRouteReflash(rt, frame);
+      routerRecord(rt, {
+        fx: 'note', kind: e.type, screen: e.screen,
+        chapter: routeCurrentChapter(frame?.route ?? null, rt.lastFocusChapter ?? null),
+      });
+    }
+  }
+}
+
+function routerNormalizeOptionState(state) {
+  if (!state || typeof state !== 'object') return state;
+  if (state.tab !== 'notify' && state.tab !== 'account') return state;
+  return Object.freeze({ ...state, mode: 0, tab: 'gameplay' });
+}
+
+function routerOptionStateChanged(before, after) {
+  if (!before || !after) return false;
+  return before.vib !== after.vib || before.push !== after.push
+    || before.vol?.bg !== after.vol?.bg || before.vol?.eff !== after.vol?.eff
+    || before.vol?.voice !== after.vol?.voice;
+}
+
+function routerOptionEntryChanged(state) {
+  const e = state?.entry;
+  if (!e) return false;
+  return state.vib !== e.vib || state.push !== e.push
+    || state.level?.bg !== e.bg || state.level?.eff !== e.eff || state.level?.voice !== e.voice;
+}
+
+function syncRouterOptionAudio(rt) {
+  const audio = rt.audio;
+  const state = rt.optionState;
+  if (!audio || typeof audio.setOption !== 'function' || !state?.vol) return;
+  const values = [['bg', state.vol.bg], ['eff', state.vol.eff], ['voice', state.vol.voice], ['vib', state.vib]];
+  for (const [which, value] of values) {
+    if (!Number.isInteger(value)) continue;
+    try {
+      audio.setOption(which, value);
+    } catch (error) {
+      routerRecord(rt, { fx: 'refusal', reason: `rop5-router-setOption (${String(error?.message ?? error).slice(0, 120)})`, bus: which });
+    }
+  }
+}
+
+/** Options close: sync the live option bytes to audio and persist SfA slot 0 when dirty. */
+function routerCloseOptions(rt, frame, fxList = []) {
+  const saveFx = fxList.find((fx) => fx.type === 'save-data');
+  const dirty = Boolean(saveFx) || routerOptionEntryChanged(rt.optionState);
+  // A landed 0x66 push sync re-baselines the entry snapshot so the next
+  // open does not re-fire the same change.
+  const pushFx = fxList.find((fx) => fx.type === 'net' && fx.req === 0x66);
+  if (pushFx && optionPushSyncLands().lands && rt.optionState) {
+    rt.optionState = Object.freeze({ ...rt.optionState, pushSnapshot: rt.optionState.push });
+  }
+  syncRouterOptionAudio(rt);
+  if (frame) frame.optionsDirty = false;
+  if (saveFx || dirty) {
+    routerRunSave(rt, {
+      saveType: saveFx?.saveType ?? 1,
+      via: saveFx?.via ?? 'cGameInOptionMenu::OnSpriteEnd @0x14dc22',
+    });
+  }
+  routerClose(rt); // back to the caller (route or menu)
+  if (frame?.fromMainMenu === false || frame?.origin === 'menu') {
+    emitRouterAudioEvent(rt.audio, (entry) => routerRecord(rt, entry), { k: 'optionsClose', inGame: true });
+    routerOpen(rt, 'menu');
+    routerRecord(rt, { fx: 'note', kind: 'option-close-system-menu', via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc60-68 CreateForm(0,1)' });
+  } else {
+    // [p5-S11] S10 U2: OnSpriteEnd @0x14dc60 [0x2d9] != 0 (opened from the main menu) -> MainMenuForm::CreateForm(-1) bl @0x14dca2
+    routerOpen(rt, 'route');
+    routerRecord(rt, { fx: 'note', kind: 'option-close-main-menu', via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc6e-0x14dca2 MainMenuForm::CreateForm(-1)' });
+  }
+}
+
+function routerDispatchOptions(rt, frame, panel) {
+  const before = rt.optionState;
+  let r;
+  try {
+    r = panel === 'CancelBtn' ? optionClose(rt.optionState) : optionPress(rt.optionState, panel);
+  } catch (err) {
+    if (err instanceof PackError && err.pack === 'rop5' && err.kind === 'screens') {
+      routerRecord(rt, { fx: 'refusal', reason: `options:${err.code}` });
+      return { state: rt.optionState, fx: Object.freeze([]) };
+    }
+    throw err;
+  }
+  rt.optionState = routerNormalizeOptionState(r.state);
+  if (frame && routerOptionStateChanged(before, rt.optionState) && panel !== 'CancelBtn') frame.optionsDirty = true;
+  // Every volume/toggle/tab dispatch refreshes the rendered rows so labels
+  // (`BGM 50%`, `진동 꺼짐`) and the live `<audio>` state never diverge.
+  if (frame) frame.rows = routerLiveRowsOf(rt, frame);
+  routerGenericEffects(rt, r.fx);
+  for (const e of r.fx) {
+    if (e.type === 'popup' && e.kind === 'only-text' && e.callback === 'NoticeDefaultTouched') {
+      routerOpen(rt, 'confirm', { model: { callback: 'NoticeDefaultTouched', textRow: 109, sub: 2, tables: rt.tables } });
+    } else if (e.type === 'popup' && e.kind === 'only-text') {
+      // [P5-G27] account lanes (Logout/Withdrawal/CustomerCenter) have no
+      // registered small-popup callback offline: surface a VISIBLE notice
+      // (CommonPopup type 8) instead of dropping the tap on the floor.
+      routerOpen(rt, 'popup', { popupType: 8, popupText: ROP5_OFFLINE_ACCOUNT_TEXT });
+      routerRecord(rt, { fx: 'offline-notice', kind: 'options-account', callback: e.callback, notice: ROP5_OFFLINE_ACCOUNT_TEXT });
+    }
+    if (e.type === 'close') {
+      routerCloseOptions(rt, frame, r.fx);
+      return r;
+    }
+  }
+  return r;
+}
+
+function routerDispatchMenu(rt, panel, activationType = ROP5_SYS_TOUCH_ACTIVATE) {
+  const r = systemMenuPress(panel, activationType);
+  routerGenericEffects(rt, r.fx);
+  let reopenOptions = false;
+  let reopenGameMenu = null;
+  let confirm = null;
+  for (const e of r.fx) {
+    if (e.type === 'close') routerClose(rt);
+    if (e.type === 'screen' && e.screen === 'options') reopenOptions = true;
+    if (e.type === 'screen' && e.screen === 'gameMenu') reopenGameMenu = e;
+    if (e.type === 'popup' && e.kind === 'only-text' && e.callback === 'BackToMainMenu') confirm = e;
+    if (e.type === 'webview') routerOpen(rt, 'popup', { popupType: 8, popupText: ROP5_OFFLINE_HELP_TEXT });
+  }
+  if (confirm) {
+    // ShowPopup_OnlyText @0x151dd6 + SetCallBack @0x151de2: form 59 above the live SystemMenu
+    routerOpen(rt, 'confirm', { model: { callback: 'BackToMainMenu', textRow: confirm.textRow, sub: confirm.sub, tables: rt.tables } });
+    return r;
+  }
+  if (reopenGameMenu) {
+    routerOpen(rt, 'gameMenu');
+    routerRecord(rt, { fx: 'game-state', state: 5, via: reopenGameMenu.via });
+  }
+  // SystemMenu variant: CreateForm(false) @0x151ef0.
+  if (reopenOptions) routerOpen(rt, 'options', { origin: 'menu', fromMainMenu: false });
+  return r;
+}
+
+function routerOpenGameMenuCollection(rt, frame) {
+  // LoadState state-7 arm @0x150d74-82 -> Collection::CreateForm(1,0,0,0).
+  const idx = routerFrames(rt).indexOf(frame);
+  const res = routerOpen(rt, 'collection');
+  if (!res.opened) {
+    routerRecord(rt, { fx: 'note', kind: 'game-state-7-collection-unavailable', state: 7 });
+    return;
+  }
+  const top = routerTopFrame(rt);
+  if (top) top.origin = 'gameMenu'; // Collection::__Exit @0x129bca-d0 -> SetGameState(5,1)
+  if (idx < 0) return;
+  removeRouterFrameAt(rt.formStack, idx);
+  routerRecord(rt, { fx: 'close', screen: 'gameMenu', via: 'closeForm' });
+  frame.menuState = ROP5_GAMEMENU_STATE.DEAD;
+}
+
+function routerDispatchGameMenu(rt, frame, panel, activationType = ROP5_TOUCH_ACTIVATE) {
+  const r = gameMenuPress(panel, activationType, frame?.menuState ?? ROP5_GAMEMENU_STATE.ACTIVE);
+  routerGenericEffects(rt, r.fx);
+  // [p5-S10 mfix] A-03: CollBut = SetDead @0x14a4f6 + SetGameState(7,1) @0x14a506; the destination is mounted first
+  // and the GameMenu frame leaves only once it exists (a host with no collection model keeps the current frame).
+  const collectionHop = r.fx.some((e) => e.type === 'game-state' && e.state === 7);
+  for (const e of r.fx) {
+    if (e.type === 'menu-close') {
+      if (frame) {
+        frame.menuState = ROP5_GAMEMENU_STATE.CLOSING;
+        frame.closingTick = 0;
+        frame.menuSlide = 0x48;
+      }
+      routerRecord(rt, { fx: 'game-menu-close', via: e.via });
+    } else if (e.type === 'dead') {
+      if (collectionHop) continue; // torn down below, after the collection mounts
+      routerCloseForm(rt, 'gameMenu'); // SetDead @0x14a48e
+      if (frame) frame.menuState = ROP5_GAMEMENU_STATE.DEAD;
+    } else if (e.type === 'popup') {
+      routerOpen(rt, 'popup', {
+        popupType: e.popupType,
+        ...(e.popupType === POPUP_TYPES.STORY ? { popupText: routerResolveStoryConfirmText(rt) } : {}),
+      });
+    } else if (e.type === 'game-state') {
+      if (e.state === 8) routerOpen(rt, 'menu'); // state 8 opens the SystemMenu @0x152620 (proven arm)
+      else if (e.state === 7) routerOpenGameMenuCollection(rt, frame);
+      else routerRecord(rt, { fx: 'refusal', reason: `rop5-router-game-state-unported:${e.state}` }); // U3
+    }
+  }
+  return r;
+}
+
+function routerDispatchPopup(rt, panel) {
+  const frame = routerTopFrame(rt);
+  const type = frame?.popupType ?? 0;
+  if (panel === 'LeftButton' || panel === 'RightButton') {
+    const yes = panel === 'LeftButton';
+    const r = popupYesNo(type, yes);
+    routerGenericEffects(rt, r.fx);
+    for (const e of r.fx) {
+      if (e.type === 'close') routerClose(rt);
+      else if (e.type === 'event') routerRoutePopupEvent(rt, frame, e.target, e.yes); // [p5-S06] P5-C28 type 1/2 owner leg
+      else if (e.type === 'callback') routerRunPopupCallback(rt, type, e.yes); // [p5-S09] P5-C44 type 9 Story callback
+    }
+    routerRecord(rt, { fx: 'popup-answer', type, yes });
+    return r;
+  }
+  if (panel === 'AllTouch') return routerDispatchPopupAllTouch(rt, frame, type);
+  if (panel === 'IntuBut') {
+    // [P5-G09] the CommonPopup intuition button (@0x12ed8d, req 0x13
+    // consumable): offline it surfaces the same visible notice popup.
+    routerOpen(rt, 'popup', { popupType: 8, popupText: ROP5_OFFLINE_INTUITION_TEXT });
+    routerRecord(rt, { fx: 'offline-notice', kind: 'intuition', screen: 'popup' });
+    return { handled: true };
+  }
+  routerRecord(rt, { fx: 'refusal', reason: `rop5-router-unknown-popup-panel:${panel}` });
+  return { handled: false };
+}
+
+function routerDispatchPopupAllTouch(rt, frame, type) {
+  // CODE @0x12e314, gate re-read byte-exact this round (P5-CC; the
+  // X-touch record had the polarity backwards for types 1/2): type 0
+  // acts only with the mode byte [popup+0x141]==2 (@0x12e31c-24);
+  // (type-1)&0xff <= 1 exits — TYPES 1 AND 2 NEVER RESPOND (@0x12e326-
+  // 2c); types 3..9 need a release inside (@0x12e330/@0x12e334); then
+  // type 3 clears [event+0x48] (@0x12e34a, the printpopup release),
+  // type 8 runs the stored callback (@0x12e354-60), everyone who
+  // passed ends in cflUiForm::SetDead(form,1) @0x1a0634 (@0x12e362-66).
+  const r = roP5PrintPopupAllTouch(type, ROP5_TOUCH_ACTIVATE, frame?.subsMode ?? 0);
+  if (r.inert) {
+    routerRecord(rt, { fx: 'note', kind: 'all-touch-inert', type, reason: r.reason });
+    return { dismissed: false, type };
+  }
+  routerClose(rt);
+  if (r.releases === 'printpopup') {
+    rt.vmVerbs.push({ screen: 'popup', verb: 'resolvePrintPopup' });
+    routerRecord(rt, { fx: 'vm-verb', screen: 'popup', verb: 'resolvePrintPopup' });
+  }
+  if (r.releases === 'callback') {
+    routerRecord(rt, { fx: 'refusal', reason: 'rop5-router-unported:popup-callback-type8 (@0x12e354-60 stored cb; no port callback bank)' });
+  }
+  routerRecord(rt, { fx: 'popup-dismiss', via: 'AllTouch @0x12e314', type });
+  return { dismissed: true, type };
+}
+
+function routerRunPopupCallback(rt, type, yes) { // SelectYesNo @0x12e46e -> [popup+0x168]([popup+0x16c], yes)
+  const cb = ROP5_POPUP_CALLBACKS[type];
+  const top = routerTopFrame(rt);
+  if (!cb || top?.screen !== cb.owner) { routerRecord(rt, { fx: 'note', kind: 'popup-callback-unported', type, yes }); return; }
+  for (const e of loadingBtnCallback(yes).fx) {
+    if (e.type === 'dead') routerClose(rt); // SetDead(menu, 1) @0x149f9e
+    else if (e.type === 'load-data') rt.hostTransitions.loadRequest = Object.freeze({ loadType: e.loadType, arg: e.arg, gameState: 4, via: e.via });
+  }
+  routerRecord(rt, { fx: 'popup-callback', type, name: cb.name, yes });
+}
+
+const BACK_TO_MAIN_MENU_FX = Object.freeze({
+  'user-stat': (rt, e) => routerRecord(rt, { fx: 'user-stat', counter: e.counter, via: e.via }),
+  'save-data': (rt, e) => routerRunSave(rt, { saveType: e.saveType, via: e.via }),
+  exit: (rt, e) => routerRecord(rt, { fx: 'sysmenu-exit', code: e.code, via: e.via }),
+  close: (rt) => routerCloseForm(rt, 'menu'),
+  'close-ui': (rt, e) => routerCloseUI(rt, e.via),
+  'leave-game': (rt, e) => {
+    rt.hostTransitions.leaveGame = frozen({ via: e.via });
+    routerRecord(rt, { fx: 'leave-game', via: e.via });
+  },
+  screen: (rt, e) => {
+    if (e.screen === 'route') routerOpen(rt, 'route');
+  },
+});
+
+/** [p5-S10] BackToMainMenu `systemMenuBackToMain` fx drain (handler table). */
+function applyBackToMainMenuFx(rt, fxList) {
+  for (const e of fxList) {
+    const handler = BACK_TO_MAIN_MENU_FX[e.type];
+    if (handler) handler(rt, e);
+  }
+}
+
+function routerRunConfirmCallback(rt, key, yes) {
+  const cb = ROP5_SMALLPOPUP_CALLBACKS[key];
+  const top = routerTopFrame(rt);
+  if (key === 'ExitToSelector') {
+    if (yes) {
+      rt.exitRequested = frozen({ via: 'rop5-host:exit-to-selector (form 59 YES)' });
+      routerRecord(rt, { fx: 'exit-to-selector', yes: true });
+      routerCloseUI(rt, 'rop5-host:exit-to-selector');
+      if (rt.onExit) rt.onExit();
+    } else {
+      routerRecord(rt, { fx: 'note', kind: 'exit-confirm-cancelled' });
+    }
+    return;
+  }
+  if (!cb || top?.screen !== cb.owner) {
+    routerRecord(rt, { fx: 'note', kind: 'confirm-callback-ownerless', key, yes });
+    return;
+  }
+  if (key === 'NoticeDefaultTouched') {
+    const r = optionDefaultConfirm(rt.optionState, yes); // keeps entry / push / pushSnapshot
+    rt.optionState = r.state;
+    if (yes) {
+      const optFrame = routerFrames(rt).findLast((f) => f.screen === 'options');
+      if (optFrame) optFrame.optionsDirty = true;
+    }
+    routerGenericEffects(rt, r.fx); // vib + three volumes -> audio.setOption (InitOptionData @0x11b298)
+  } else if (key === 'BackToMainMenu') {
+    applyBackToMainMenuFx(rt, systemMenuBackToMain(yes).fx); // NO: [] (cbz r1 @0x152410)
+  }
+  routerRecord(rt, { fx: 'popup-callback', name: cb.name, code: cb.code, yes });
+}
+
+function stopRouterPreviewBgm(rt) {
+  const audio = rt.audio;
+  if (!audio) return false;
+  try {
+    if (typeof audio.stopBgm === 'function') {
+      audio.stopBgm();
+      return true;
+    }
+    if (typeof audio.playAudioEvent === 'function') {
+      audio.playAudioEvent({ k: 'stop', bus: 0, ch: 0 });
+      return true;
+    }
+    if (typeof audio.stopAllForChapter === 'function') {
+      audio.stopAllForChapter();
+      return true;
+    }
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-stop-preview-bgm (${String(error?.message ?? error).slice(0, 120)})` });
+  }
+  return false;
+}
+
+function routerRestoreTitleFromExtra(rt, frame) {
+  if (!frame) return false;
+  const view = frame.vmView ?? null;
+  const previewPlaying = frame.extraBgmStarted === true
+    || view?.playing === true
+    || (Number.isInteger(view?.playingIndex) && view.playingIndex >= 0)
+    || (Number.isInteger(view?.playingBgmId) && view.playingBgmId >= 0);
+  if (!previewPlaying) return false;
+  const audio = rt.audio;
+  let restored = false;
+  try {
+    if (audio && typeof audio.playBgmBySheetId === 'function') {
+      audio.playBgmBySheetId(ROP5_TITLE_BGM_ID);
+      restored = true;
+    } else if (audio && typeof audio.playAudioEvent === 'function') {
+      stopRouterPreviewBgm(rt);
+      audio.playAudioEvent({ k: 'play', bus: 0, ch: 0, id: ROP5_TITLE_BGM_ID, loop: -1 });
+      restored = true;
+    }
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-restore-title-bgm (${String(error?.message ?? error).slice(0, 120)})` });
+  }
+  frame.extraBgmStarted = false;
+  frame.extraBgmIndex = null;
+  frame.playTick = 0;
+  frame.bgmTick = 0;
+  if (view) {
+    frame.vmView = frozen({ ...view, playing: false, playingIndex: -1, playingBgmId: null, playTick: 0, bgmTick: 0 });
+  }
+  if (restored) routerRecord(rt, { fx: 'extra-bgm-restore', bgmId: ROP5_TITLE_BGM_ID });
+  return restored;
+}
+
+/** Closing Extra always hands BGM back to the title/main-menu track when preview music played. */
+function routerCloseExtra(rt, frame) {
+  if (!frame || frame.screen !== 'extra') return false;
+  const restored = routerRestoreTitleFromExtra(rt, frame);
+  frame.extraBgmStarted = false;
+  frame.extraBgmIndex = null;
+  frame.extraArtworkFullscreen = false;
+  return restored;
+}
+
+/** Zero the soundtrack playback-age clocks on the frame + its view. */
+function routerResetExtraPlayClock(frame) {
+  if (!frame) return;
+  frame.playTick = 0;
+  frame.bgmTick = 0;
+  if (frame.vmView) {
+    frame.vmView = Object.freeze({ ...frame.vmView, playTick: 0, bgmTick: 0 });
+  }
+}
+
+function routerStopExtraPlayback(rt, frame, index, bgmId) {
+  const playing = frame?.extraBgmStarted === true || frame?.vmView?.playing === true;
+  if (playing) stopRouterPreviewBgm(rt);
+  if (frame) {
+    frame.extraBgmStarted = false;
+    frame.extraBgmIndex = null;
+  }
+  if (playing) routerRecord(rt, { fx: 'extra-bgm-stop', bgmId: bgmId ?? null, index });
+  return playing;
+}
+
+function routerStartExtraPlayback(rt, frame, fx, item) {
+  if (!item?.unlocked) return false;
+  const bgmId = item.bgmId;
+  if (!Number.isInteger(bgmId) || bgmId < 0) return false;
+  try {
+    rt.audio?.playBgmBySheetId?.(bgmId);
+  } catch {
+    return false;
+  }
+  if (frame) {
+    frame.extraBgmStarted = true;
+    frame.extraBgmIndex = fx.index;
+    // Track select restarts the playback-age clock at 0.
+    routerResetExtraPlayClock(frame);
+  }
+  routerRecord(rt, { fx: 'extra-bgm', bgmId, index: fx.index });
+  return true;
+}
+
+/** Extra soundtrack select: play the SET_11 BGM id when unlocked, or stop the active preview. */
+function routerApplyExtraSelect(rt, frame, fx) {
+  if (fx.category !== 3) {
+    routerRecord(rt, { fx: 'extra-select', category: fx.category, index: fx.index });
+    return;
+  }
+  const item = frame?.vmView?.categories?.[3]?.items?.[fx.index];
+  const sameTrack = frame?.extraBgmStarted === true && frame.extraBgmIndex === fx.index;
+  if (fx.stop === true || sameTrack) {
+    routerStopExtraPlayback(rt, frame, fx.index, item?.bgmId ?? null);
+  } else {
+    routerStartExtraPlayback(rt, frame, fx, item);
+  }
+  routerRecord(rt, { fx: 'extra-select', category: fx.category, index: fx.index });
+}
+
+function routerApplyExtraMetaFx(rt, frame, fx) {
+  if (fx.type === 'extra-folder') {
+    routerRecord(rt, { fx: 'extra-folder', category: fx.category, folder: fx.folder });
+    return true;
+  }
+  if (fx.type === 'extra-replay') {
+    routerRecord(rt, { fx: 'extra-replay', category: fx.category, index: fx.index, title: fx.title ?? null });
+    return true;
+  }
+  if (fx.type === 'extra-kakao-story') {
+    routerRecord(rt, {
+      fx: 'extra-kakao-story', category: fx.category, index: fx.index,
+      spriteSetNo: fx.spriteSetNo ?? null, title: fx.title ?? '',
+    });
+    return true;
+  }
+  return false;
+}
+
+function routerClearExtraFullscreen(frame) {
+  if (frame) frame.extraArtworkFullscreen = false;
+  if (!frame?.vmView) return;
+  frame.vmView = frozen({
+    ...frame.vmView, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null,
+  });
+}
+
+function routerApplyExtraFullscreenFx(rt, frame, fx) {
+  if (frame) frame.extraArtworkFullscreen = Boolean(fx.fullscreen);
+  if (fx.fullscreen === false && !fx.fullscreenArtwork) routerClearExtraFullscreen(frame);
+  routerRecord(rt, {
+    fx: 'extra-fullscreen', fullscreen: Boolean(fx.fullscreen),
+    extraArtworkFullscreen: Boolean(fx.fullscreen), category: fx.category, index: fx.index,
+  });
+}
+
+function routerApplyExtraFx(rt, frame, fx) {
+  if (routerApplyExtraMetaFx(rt, frame, fx)) return;
+  switch (fx.type) {
+    case 'extra-select':
+      routerApplyExtraSelect(rt, frame, fx);
+      return;
+    case 'extra-category':
+      if (frame) frame.extraArtworkFullscreen = false;
+      routerRecord(rt, { fx: 'extra-category', category: fx.category });
+      return;
+    case 'extra-page-open':
+      routerRecord(rt, { fx: 'extra-page-open', formId: fx.formId });
+      return;
+    case 'extra-fullscreen':
+      routerApplyExtraFullscreenFx(rt, frame, fx);
+      return;
+    case 'extra-bgm-stop':
+      stopRouterPreviewBgm(rt);
+      if (frame) {
+        frame.extraBgmStarted = false;
+        frame.extraBgmIndex = null;
+        routerResetExtraPlayClock(frame);
+      }
+      routerRecord(rt, { fx: 'extra-bgm-stop', bgmId: fx.bgmId ?? null, index: fx.index });
+      return;
+    case 'extra-hub':
+      routerClearExtraFullscreen(frame);
+      if (fx.fromCategory === 3) routerRestoreTitleFromExtra(rt, frame);
+      routerRecord(rt, { fx: 'extra-hub', fromCategory: fx.fromCategory ?? null });
+      return;
+    default:
+      routerRecord(rt, { fx: 'note', screen: frame?.screen ?? null, ...fx });
+  }
+}
+
+/** [p5-S06] P5-C28 the shared vm-row effect drain (extracted from
+ *  dispatchVmRow so `routePopupEvent` can reuse it verbatim): vm-verb (with
+ *  optional args), close, sound, refusal, note. */
+function routerApplyVmFx(rt, frame, fxList = []) {
+  for (const fx of fxList) {
+    if (String(fx.type).startsWith('extra-')) {
+      routerApplyExtraFx(rt, frame, fx);
+      continue;
+    }
+    switch (fx.type) {
+      case 'vm-verb': {
+        const rec = {
+          screen: frame.screen,
+          verb: fx.verb,
+          ...(Array.isArray(fx.args) ? { args: Object.freeze([...fx.args]) } : {}),
+          ...(typeof fx.close === 'boolean' ? { close: fx.close } : {}),
+        };
+        rt.vmVerbs.push(rec);
+        routerRecord(rt, { fx: 'vm-verb', ...rec });
+        break;
+      }
+      case 'screen':
+        if (fx.screen === 'collection') {
+          routerMountCollection(rt, fx.owner ?? frame.screen);
+        } else {
+          routerRecord(rt, { fx: 'note', screen: frame.screen, ...fx });
+        }
+        break;
+      case 'close':
+        if (frame?.screen === 'extra') routerCloseExtra(rt, frame);
+        routerClose(rt);
+        // [P5-UI-10] A VM screen opened FROM the route (Extra, etc.) owns
+        // `origin:'route'`: after its own frame pops, the empty stack is the
+        // black screen. Re-open the origin exactly like dispatchOptions /
+        // dispatchOfflineForm so Escape/Back returns to the RouteMap.
+        if (frame?.origin && ROP5_ROUTER_SCREENS[frame.origin] && routerFrames(rt).length === 0) {
+          routerOpen(rt, frame.origin);
+        }
+        break;
+      case 'confirm-callback':
+        routerRunConfirmCallback(rt, fx.callback, fx.yes);
+        break;
+      case 'sound':
+        routerRunSound(rt, fx.id);
+        break;
+      case 'offline-notice':
+        // [P5-G09] a visible offline hint instead of a silent refusal: the
+        // CommonPopup type-8 notice over the current screen (dismissed by
+        // its AllTouch leg like the route/account notices).
+        routerOpen(rt, 'popup', { popupType: 8, popupText: ROP5_OFFLINE_INTUITION_TEXT });
+        routerRecord(rt, { fx: 'offline-notice', kind: fx.kind ?? 'intuition', screen: frame.screen });
+        break;
+      case 'refusal':
+        routerRecord(rt, { fx: 'refusal', reason: fx.reason });
+        break;
+      default:
+        routerRecord(rt, { fx: 'note', screen: frame.screen, ...fx });
+        break;
+    }
+  }
+}
+
+/** Hub -> page split: leading close+sound fx now, page-open fx after the
+ *  genuine 9-tick Form 48 close transition completes under `router.tick`. */
+function extraHubPageTransitionOf(prevView, result) {
+  const fx = result?.fx ?? [];
+  const openIdx = fx.findIndex((e) => e?.type === 'extra-page-open');
+  const wasHub = prevView?.hub === true || prevView?.formId === ROP5_EXTRA_HUB_FORM;
+  if (!wasHub || openIdx < 0 || !result?.view || result.view.hub === true) return null;
+  return { prefixFx: fx.slice(0, openIdx), pendingFx: fx.slice(openIdx) };
+}
+
+/** Begin the Form 48 close transition; returns true when it took over. */
+function routerBeginExtraPageTransition(rt, frame, prevView, result) {
+  const transition = extraHubPageTransitionOf(prevView, result);
+  if (!transition) return false;
+  frame.vmView = Object.freeze({ ...prevView, closingState: 'closing', closingTick: 0 });
+  frame.closingState = 'closing';
+  frame.closingTick = 0;
+  frame.extraClosing = true;
+  frame.extraPendingPage = { view: result.view, fx: transition.pendingFx };
+  routerApplyVmFx(rt, frame, transition.prefixFx);
+  return true;
+}
+
+/** Fullscreen-artwork cancel tap: leave fullscreen without a viewActivate. */
+function routerDispatchExtraFullscreenCancel(rt, frame, spec, surfW, surfH) {
+  const view = Object.freeze({ ...frame.vmView, fullscreen: false, artworkFullscreen: false });
+  frame.vmView = view;
+  frame.extraArtworkFullscreen = false;
+  frame.rows = spec.rowsFn(view, surfW, surfH, { rects: frame.vmRects });
+  routerRecord(rt, {
+    fx: 'extra-fullscreen', fullscreen: false, extraArtworkFullscreen: false,
+    category: view.activeCategory, index: view.selected,
+  });
+  return { view, fx: Object.freeze([]) };
+}
+
+/** Pre-activation gates for Extra rows (closing transition, fullscreen
+ *  cancel); returns the dispatch result when a gate consumes the row. */
+function routerVmRowGateOf(rt, frame, row, spec, surfW, surfH) {
+  if (frame.screen === 'extra' && frame.extraClosing) {
+    routerRecord(rt, { fx: 'note', kind: 'extra-closing', panel: row?.panel ?? null });
+    return { view: frame.vmView, fx: Object.freeze([]) };
+  }
+  if (frame.screen === 'extra' && frame.vmView?.fullscreen === true && row?.kind === 'cancel') {
+    return routerDispatchExtraFullscreenCancel(rt, frame, spec, surfW, surfH);
+  }
+  return null;
+}
+
+/** Land a generic VM activation on the frame (view, rows, fx drain). */
+function routerApplyVmActivation(rt, frame, spec, result, surfW, surfH) {
+  frame.vmView = result.view;
+  if (frame.screen === 'extra') {
+    frame.extraArtworkFullscreen = result.view?.fullscreen === true || result.view?.artworkFullscreen === true
+      || (result.view?.fullscreenArtwork !== null && typeof result.view?.fullscreenArtwork === 'object');
+  }
+  frame.rows = spec.rowsFn(result.view, surfW, surfH, { rects: frame.vmRects });
+  routerApplyVmFx(rt, frame, result.fx ?? []);
+}
+
+function routerDispatchVmRow(rt, frame, row, point = null) {
+  // P5-BC: the inquiry/subs/insight screens answer to release-inside (type
+  // 3 @0x1a067e) like every other family. All refusals come back as DATA
+  // (`rop5-inquiry-inert-stage`, `rop5-subs-clue-not-shown` ...). Refusals
+  // are data, never throws; `vm-verb` effects queue the park resolver.
+  const spec = ROP5_ROUTER_SCREENS[frame.screen];
+  const surfW = rt.surface?.width ?? frame.formW;
+  const surfH = rt.surface?.height ?? frame.formH;
+  const gated = routerVmRowGateOf(rt, frame, row, spec, surfW, surfH);
+  if (gated) return gated;
+  const prevView = frame.vmView;
+  const r = spec.viewActivate(frame.vmView, row, point);
+  if (frame.screen === 'extra' && routerBeginExtraPageTransition(rt, frame, prevView, r)) {
+    return { view: frame.vmView, fx: r.fx, closing: true };
+  }
+  routerApplyVmActivation(rt, frame, spec, r, surfW, surfH);
+  return r;
+}
+
+/** [p5-S06] P5-C28 CommonPopup::SelectYesNo @0x12e400 closes the popup
+ *  (SetDead @0x12e43c) and then calls the OWNER form's SelectPopYesNo:
+ *  type 1 -> Subs @0x12e452-58, type 2 -> Inquiry @0x12e46c-72. */
+function routerRoutePopupEvent(rt, frame, target, yes) {
+  if (frame?.popupOwner !== target) {
+    routerRecord(rt, { fx: 'note', kind: 'popup-event-ownerless', target, type: frame?.popupType ?? null });
+    return;
+  }
+  const spec = ROP5_ROUTER_SCREENS[target];
+  const owner = routerFrames(rt).find((f) => f.screen === target);
+  if (!owner || typeof spec?.popupAnswer !== 'function') {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-popup-event-unowned:${target}` });
+    return;
+  }
+  const r = spec.popupAnswer(owner.vmView, yes);
+  owner.vmView = r.view;
+  owner.rows = spec.rowsFn(
+    r.view, rt.surface?.width ?? owner.formW, rt.surface?.height ?? owner.formH, { rects: owner.vmRects },
+  );
+  routerApplyVmFx(rt, owner, r.fx ?? []);
+  routerRecord(rt, { fx: 'popup-event', target, yes });
+}
+
+/** One note's GameSwitch read transition (cat 0, cell 1 unlocked-unread ->
+ *  2 read); records the switch only when it actually transitions. */
+function routerMarkCharacterNoteSwitch(rt, gs, noteIdx) {
+  if (!gs || typeof gs.getSwitchCollData !== 'function' || typeof gs.setSwitchCollData !== 'function') {
+    return false;
+  }
+  try {
+    if (gs.getSwitchCollData(0, noteIdx) !== 1) return false;
+    gs.setSwitchCollData(0, noteIdx, 2);
+  } catch (error) {
+    routerRecord(rt, { fx: 'refusal', reason: `rop5-router-collection-read-switch (${String(error?.message ?? error).slice(0, 120)})`, category: 0, index: noteIdx });
+    return false;
+  }
+  routerRecord(rt, { fx: 'collection-read-switch', category: 0, index: noteIdx, fromCell: 1, toCell: 2 });
+  return true;
+}
+
+/**
+ * Mark one unlocked character note read: the GameSwitch transition above,
+ * plus the exact per-note key `${charIdx}:${noteIdx}` in `frame.readNotes`
+ * (which `collection-paint.js` subtracts from the unread count). This must
+ * NOT touch `frame.collectionReadSet`: its `0:<d>` keys are parsed there as
+ * character-level `<d>:*` (all notes of character `d` read), while a note
+ * key here is one specific note row of one specific character.
+ */
+function routerMarkCharacterNoteRead(rt, frame, gs, charIdx, note) {
+  if (note?.unlocked !== true) return false;
+  const noteIdx = Number.isInteger(note.index) ? note.index : note.row;
+  if (!Number.isInteger(noteIdx)) return false;
+  const transitioned = routerMarkCharacterNoteSwitch(rt, gs, noteIdx);
+  if (note?.unread === false && !transitioned) return false;
+  if (!(frame.readNotes instanceof Set)) frame.readNotes = new Set();
+  frame.readNotes.add(`${charIdx}:${noteIdx}`);
+  frame.collectionRead = true;
+  return true;
+}
+
+/** Leaving Form 56 (`__DisappearForm` -> `__ChangeFileSwitchStateRead`):
+ *  clear unread on the active character's visible unlocked notes (no
+ *  selection means character 0), transitioning each collData cell 1 -> 2.
+ *  Native `__DisappearForm` passes count = 2, so only the 2 visible cards
+ *  at the unlocked list's top are marked read. */
+const ROP5_COLLECTION_CHAR_VISIBLE_NOTES = 2;
+function routerCollectionLeaveCharacterRead(rt, frame, beforeView) {
+  if (!frame || !beforeView) return false;
+  const charIdx = Number.isInteger(beforeView.selected) && beforeView.selected >= 0
+    ? beforeView.selected
+    : 0;
+  const charItem = beforeView.state?.items?.[0]?.[charIdx]
+    ?? beforeView.state?.items?.['0']?.[charIdx];
+  const notes = Array.isArray(charItem?.notes) ? charItem.notes : [];
+  const unlocked = notes.filter((n) => n?.unlocked === true);
+  if (unlocked.length === 0) return false;
+  const rawTop = Number.isInteger(beforeView?.noteTopIdx) ? beforeView.noteTopIdx : unlocked.length - 1;
+  const start = Math.min(rawTop, unlocked.length - 1);
+  const stop = Math.max(-1, start - ROP5_COLLECTION_CHAR_VISIBLE_NOTES);
+  const gs = routerCollectionGameSwitch(rt, frame);
+  let marked = false;
+  for (let i = start; i > stop; i -= 1) {
+    if (routerMarkCharacterNoteRead(rt, frame, gs, charIdx, unlocked[i])) marked = true;
+  }
+  return marked;
+}
+
+function routerHandleCollectionClose(rt, frame) {
+  if (frame?.collection?.tab === 'character') {
+    routerCollectionLeaveCharacterRead(rt, frame, frame.collection);
+  }
+  const kDirty = Boolean(frame?.collectionRead);
+  routerPersistCollectionRead(rt, frame);
+  routerClose(rt);
+  routerRecord(rt, { fx: 'collection-close', ...(kDirty ? { kDirty: true, dirty: true } : {}) });
+  if (frame.origin === 'gameMenu') {
+    // Collection::__Exit @0x129b94: SetDead @0x129b9a; neither origin flag is set -> SetGameState(5,1)
+    // @0x129bca-d0 -> LoadState state 5 @0x150d49 -> ShowForm<cGameInGameMenu>.
+    routerOpen(rt, 'gameMenu');
+    routerRecord(rt, { fx: 'game-state', state: 5, via: 'Collection::__Exit @0x129bca-0x129bd0 SetGameState(5,1)' });
+    return;
+  }
+  if (frame.origin === 'route') {
+    routerOpen(rt, 'route');
+    routerRecord(rt, { fx: 'collection-return-route' });
+    return;
+  }
+  if (frame.origin) routerResumeCollectionOwner(rt, frame.origin);
+}
+
+/**
+ * Tab rows arm the genuine 10-tick switch: play only the immediate click
+ * sound now, keep the outgoing sub-form (and its rows) alive, and defer the
+ * view swap + `collection-category` record to `routerTickCollectionPendingTab`.
+ * Returns the pending dispatch result, or null when the row is not a
+ * sub-form-changing tab tap.
+ */
+function routerBeginCollectionPendingTab(rt, frame, row, activated, fx) {
+  if (row?.kind !== 'tab' || !activated) return null;
+  const prevView = frame.collection;
+  if (activated.tab === prevView?.tab && activated.formId === prevView?.formId) return null;
+  const soundFx = fx.filter((e) => e.type === 'sound');
+  routerGenericEffects(rt, soundFx);
+  frame.collectionPendingTab = { row, tick: 0 };
+  return { panel: row.panel, fx: soundFx, pending: true };
+}
+
+/** Commit an elapsed tab switch: leaving Character clears its notes' read
+ *  state, then swap to the activated view at `subformTick` 0 (the Form 58
+ *  total tick carried on the outgoing view is preserved by the activate
+ *  spread) and publish the non-sound fx. */
+function routerCommitCollectionPendingTab(rt, frame) {
+  const pending = frame.collectionPendingTab;
+  frame.collectionPendingTab = null;
+  const prevView = frame.collection;
+  const { view: activated, fx } = roP5CollectionActivate(prevView, pending.row);
+  if (prevView?.tab === 'character') {
+    routerCollectionLeaveCharacterRead(rt, frame, prevView);
+  }
+  const view = Object.freeze({ ...activated, subformTick: 0 });
+  frame.collection = view;
+  frame.subformTick = 0;
+  const surfW = rt.surface?.width ?? frame.formW;
+  const surfH = rt.surface?.height ?? frame.formH;
+  frame.rows = roP5CollectionViewRows(view, surfW, surfH);
+  for (const e of fx) {
+    if (e.type !== 'sound') routerRecord(rt, { fx: e.type, ...e });
+  }
+  return view;
+}
+
+function routerDispatchCollectionRow(rt, frame, row) {
+  // A locked tile, an out-of-range page button etc. all come back as DATA
+  // refusals, never a throw (`rop5-collection-item-locked` @0x12ac62).
+  const prevView = frame.collection;
+  const { view: activated, fx } = roP5CollectionActivate(frame.collection, row);
+  const pending = routerBeginCollectionPendingTab(rt, frame, row, activated, fx);
+  if (pending) return pending;
+  const subformChanged = activated.tab !== prevView?.tab || activated.formId !== prevView?.formId;
+  const view = subformChanged
+    ? Object.freeze({ ...activated, subformTick: 0 })
+    : activated;
+  frame.collection = view;
+  if (subformChanged) {
+    frame.subformTick = 0;
+    if (view.tab === 'intro') frame.collectionIntroSoundFired = false;
+    if (prevView?.tab === 'character') {
+      routerCollectionLeaveCharacterRead(rt, frame, prevView);
+    }
+  }
+  const surfW = rt.surface?.width ?? frame.formW;
+  const surfH = rt.surface?.height ?? frame.formH;
+  frame.rows = roP5CollectionViewRows(view, surfW, surfH);
+  if (fx.some((e) => e.type === 'collection-select')) routerMarkCollectionSelectionRead(rt, frame);
+  routerGenericEffects(rt, fx);
+  for (const e of fx) {
+    if (e.type === 'close') routerHandleCollectionClose(rt, frame);
+    else if (e.type === 'refusal') routerRecord(rt, { fx: 'refusal', reason: e.reason, at: e.at ?? null });
+    else routerRecord(rt, { fx: e.type, ...e });
+  }
+  return { panel: row.panel, fx };
+}
+
+function routerOfflineFormClosePanel(panel) {
+  return panel === 'CancelBtn' || panel === 'pnlTouch_CloseBtn'
+    || panel === 'CloseBtn' || panel === 'pnlTouch_OkBtn';
+}
+
+function routerDispatchOfflineForm(rt, frame, row) {
+  if (frame.screen === 'profile' && Number.isInteger(row.profileIndex)) {
+    frame.viewedProfiles.add(row.profileIndex);
+    routerRecord(rt, { fx: 'profile-view', index: row.profileIndex });
+    return { panel: row.panel, viewed: [...frame.viewedProfiles] };
+  }
+  if (routerOfflineFormClosePanel(row.panel)) {
+    const viewed = frame.screen === 'profile' ? [...frame.viewedProfiles] : [];
+    const origin = frame.origin;
+    routerClose(rt);
+    if (frame.screen === 'profile' && typeof rt.onProfileClose === 'function') {
+      rt.onProfileClose(viewed);
+    }
+    if (origin && ROP5_ROUTER_SCREENS[origin]) routerOpen(rt, origin);
+    routerRecord(rt, { fx: 'offline-form-close', screen: frame.screen, origin, ...(viewed.length ? { viewed } : {}) });
+    return { panel: row.panel, closed: true, origin, viewed };
+  }
+  routerRecord(rt, { fx: 'note', kind: 'offline-form-notice', screen: frame.screen, notice: frame.notice });
+  return { panel: row.panel, notice: frame.notice };
+}
+
+function routerDispatch(rt, screen, panel, activationType = ROP5_TOUCH_ACTIVATE, frame = routerTopFrame(rt)) {
+  if (screen === 'route') return routerDispatchRoute(rt, panel);
+  if (screen === 'options') return routerDispatchOptions(rt, frame, panel);
+  if (screen === 'menu') return routerDispatchMenu(rt, panel, activationType);
+  if (screen === 'gameMenu') return routerDispatchGameMenu(rt, frame, panel, activationType);
+  if (screen === 'popup') return routerDispatchPopup(rt, panel);
+  routerRecord(rt, { fx: 'refusal', reason: `rop5-router-undispatched:${screen}:${panel}` });
+  return null;
+}
+
+function routeViewportForFrame(frame) {
+  return rop5RouteLayout(frame.formW, frame.formH).viewport;
+}
+
+function routeThumbMetrics(frame) {
+  const track = frame.scrollRow?.rect ?? null;
+  const maxScroll = frame.routeMetrics?.maxScroll ?? 0;
+  const viewport = frame.routeMetrics?.viewport ?? routeViewportForFrame(frame);
+  if (!track) return { track: null, maxScroll, thumbW: 0, thumbX: 0 };
+  const thumbW = Math.max(24, Math.min(track.w, Math.round(track.w * (viewport.w / (viewport.w + maxScroll || 1)))));
+  const thumbX = maxScroll > 0
+    ? track.x + Math.round((track.w - thumbW) * ((frame.routeScrollX ?? 0) / maxScroll))
+    : track.x;
+  return { track, maxScroll, thumbW, thumbX };
+}
+
+function routerMarkRouteScroll(frame) {
+  if (!frame || frame.screen !== 'route') return;
+  frame.routeScrollAlpha = 100;
+  frame.routeScrollHold = 100;
+}
+
+function routerSetRouteScrollX(rt, frame, value, { record = true } = {}) {
+  if (frame.screen !== 'route' || !frame.route || !frame.routeMetrics) return false;
+  const maxScroll = frame.routeMetrics.maxScroll ?? 0;
+  const next = Math.max(0, Math.min(maxScroll, Math.round(value)));
+  const changed = next !== (frame.routeScrollX ?? 0);
+  frame.routeScrollX = next;
+  if (changed) routerMarkRouteScroll(frame);
+  frame.nodeRows = routeNodeRows(frame.route, frame.formW, frame.formH, {
+    scrollX: next,
+    tables: rt.tables ?? null,
+    existDg: rt.existDg ?? null,
+  });
+  frame.rows = routerLiveRowsOf(rt, frame);
+  if (record) routerRecord(rt, { fx: 'route-scroll', scrollX: next, maxScroll });
+  return true;
+}
+
+function routerApplyRouteScroll(rt, frame, x, { grabOffset = null, record = true } = {}) {
+  if (frame.screen !== 'route' || !frame.route || !frame.routeMetrics || !frame.scrollRow) return false;
+  const { track, maxScroll, thumbW } = routeThumbMetrics(frame);
+  if (!track) return false;
+  const travel = Math.max(1, track.w - thumbW);
+  const grab = Number.isFinite(grabOffset) ? grabOffset : thumbW / 2;
+  const pos = Math.max(0, Math.min(travel, x - track.x - grab));
+  const scroll = maxScroll > 0 && travel > 0 ? (pos / travel) * maxScroll : 0;
+  return routerSetRouteScrollX(rt, frame, scroll, { record });
+}
+
+function routerApplyRouteDragX(rt, frame, x) {
+  const pending = frame.routePending;
+  if (!pending) return false;
+  if (pending.kind === 'scrollbar') {
+    return routerApplyRouteScroll(rt, frame, x, {
+      grabOffset: Number.isFinite(pending.dragOffset) ? pending.dragOffset : pending.grabOffset,
+    });
+  }
+  return routerSetRouteScrollX(rt, frame, pending.startScrollX - (x - pending.startX));
+}
+
+function routerCancel(rt) {
+  const frame = routerTopFrame(rt);
+  if (!frame) return { handled: false, reason: 'no-open-form' };
+  const hadDown = Boolean(frame.down);
+  frame.down = null;
+  frame.routeDragging = false;
+  frame.routePending = null;
+  frame.dragOffset = null;
+  rt.pressedPanel = null;
+  return { handled: false, frame: frame.screen, outcome: 'cancelled', hadDown };
+}
+
+function routerFeedPressRoute(rt, frame, row, x, y) {
+  const track = frame.scrollRow?.rect ?? null;
+  if (track && x >= track.x && x < track.x + track.w && y >= track.y && y < track.y + track.h) {
+    const thumb = routeThumbMetrics(frame);
+    const onThumb = x >= thumb.thumbX && x < thumb.thumbX + thumb.thumbW;
+    const dragOffset = onThumb ? x - thumb.thumbX : Math.round(thumb.thumbW / 2);
+    frame.routeScrollTween = null;
+    frame.dragOffset = dragOffset;
+    frame.routePending = { kind: 'scrollbar', dragOffset, grabOffset: dragOffset, startX: x };
+    frame.routeDragging = true;
+    routerMarkRouteScroll(frame);
+    routerApplyRouteScroll(rt, frame, x, { grabOffset: dragOffset });
+    return { handled: true, frame: frame.screen, panel: 'HScrollBar', touchType: touchType(ROP5_TOUCH_PRESS, true) };
+  }
+  const viewport = routeViewportForFrame(frame);
+  if (x >= viewport.x && x < viewport.x + viewport.w && y >= viewport.y && y < viewport.y + viewport.h) {
+    frame.routePending = {
+      kind: 'viewport', startX: x, startY: y, startScrollX: frame.routeScrollX ?? 0,
+    };
+    frame.routeDragging = false;
+    frame.dragOffset = null;
+    const type = touchType(ROP5_TOUCH_PRESS, Boolean(row));
+    return { handled: false, frame: frame.screen, touchType: type, pending: 'route-drag' };
+  }
+  return null;
+}
+
+function routerFeedPress(rt, frame, row, x, y) {
+  frame.down = row ? { panel: row.panel, x } : null;
+  rt.pressedPanel = row ? row.panel : null;
+  if (frame.screen === 'route' && row?.kind === 'route-node'
+    && row.clickable !== false && row.nodeKind !== 0 && Number.isInteger(row.nodeIndex)) {
+    frame.routeTapBurst = { nodeIndex: row.nodeIndex, cutIdx: 0 };
+  }
+  if (frame.screen === 'route' && frame.route && frame.routeMetrics) {
+    const routeResult = routerFeedPressRoute(rt, frame, row, x, y);
+    if (routeResult) return routeResult;
+  }
+  const type = touchType(ROP5_TOUCH_PRESS, Boolean(row));
+  if (row && type === frame.activate) {
+    const result = routerDispatch(rt, frame.screen, row.panel, type, frame); // no family acts on press
+    return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
+  }
+  return { handled: false, frame: frame.screen, touchType: type };
+}
+
+function routerFeedMove(rt, frame, row, x, _y) {
+  if (frame.routePending) {
+    const pending = frame.routePending;
+    if (pending.kind === 'scrollbar') {
+      routerApplyRouteDragX(rt, frame, x);
+      return { handled: true, frame: frame.screen, panel: 'HScrollBar', hover: row ? row.panel : null };
+    }
+    const dx = x - pending.startX;
+    if (!frame.routeDragging && Math.abs(dx) >= 6) {
+      frame.routeDragging = true;
+      frame.routeScrollTween = null;
+      frame.down = null;
+      rt.pressedPanel = null;
+      routerMarkRouteScroll(frame);
+    }
+    if (frame.routeDragging) {
+      routerApplyRouteDragX(rt, frame, x);
+      return { handled: true, frame: frame.screen, panel: 'HScrollBar', hover: row ? row.panel : null };
+    }
+  }
+  if (frame.routeDragging) {
+    routerApplyRouteScroll(rt, frame, x);
+    return { handled: true, frame: frame.screen, panel: 'HScrollBar', hover: row ? row.panel : null };
+  }
+  return { handled: false, frame: frame.screen, hover: row ? row.panel : null };
+}
+
+function routerDispatchReleaseRow(rt, frame, row, x, y) {
+  const type = touchType(ROP5_TOUCH_RELEASE, true); // inside -> 3 (@0x1a067e)
+  if (type !== frame.activate) return { handled: false, frame: frame.screen, touchType: type };
+  if (ROP5_ROUTER_SCREENS[frame.screen]?.vmScreen) {
+    const result = routerDispatchVmRow(rt, frame, row, { x, y });
+    return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
+  }
+  if (frame.offlineForm) {
+    const result = routerDispatchOfflineForm(rt, frame, row);
+    return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
+  }
+  if (frame.screen === 'collection') {
+    const result = routerDispatchCollectionRow(rt, frame, row);
+    return { handled: true, frame: 'collection', panel: row.panel, result, touchType: type };
+  }
+  if (frame.screen === 'route' && row.kind === 'route-node') {
+    if (row.clickable === false || row.nodeKind === 0) {
+      return { handled: false, frame: 'route', panel: row.panel, outcome: 'route-node-inert', touchType: type };
+    }
+    // [p5-GC] release-inside on a route node row: the native crossing.
+    const result = routerDispatchRouteNode(rt, frame, row);
+    return { handled: true, frame: 'route', panel: row.panel, result, touchType: type };
+  }
+  const result = routerDispatch(rt, frame.screen, row.panel, type, frame);
+  return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
+}
+
+function routerFeedRelease(rt, frame, row, x, y) {
+  if (frame.routePending) {
+    const pending = frame.routePending;
+    const tapLike = pending.kind === 'viewport'
+      && !frame.routeDragging && Math.abs(x - pending.startX) < 6;
+    if (tapLike) {
+      frame.routePending = null;
+      frame.dragOffset = null;
+    } else {
+      if (pending.kind === 'viewport' && !frame.routeDragging) {
+        frame.routeDragging = true;
+        frame.down = null;
+        rt.pressedPanel = null;
+      }
+      routerApplyRouteDragX(rt, frame, x);
+      frame.routePending = null;
+      frame.routeDragging = false;
+      frame.dragOffset = null;
+      frame.down = null;
+      rt.pressedPanel = null;
+      return { handled: true, frame: frame.screen, panel: 'HScrollBar', outcome: 'route-scroll-release' };
+    }
+  }
+  const down = frame.down;
+  frame.down = null;
+  rt.pressedPanel = null;
+  if (!row) {
+    if (down) routerRecord(rt, { fx: 'note', kind: 'release-outside', panel: down.panel });
+    return { handled: false, frame: frame.screen, outcome: 'release-outside' };
+  }
+  if (!down || down.panel !== row.panel) {
+    return { handled: false, frame: frame.screen, outcome: 'not-pressed-inside' };
+  }
+  return routerDispatchReleaseRow(rt, frame, row, x, y);
+}
+
+function routerFeed(rt, phase, x, y) {
+  const frame = routerTopFrame(rt);
+  if (!frame) return { handled: false, reason: 'no-open-form' };
+  if (phase === 'cancelled') return routerCancel(rt);
+  const row = routerRowHit(frame, x, y);
+  if (phase === 'press') return routerFeedPress(rt, frame, row, x, y);
+  if (phase === 'move') return routerFeedMove(rt, frame, row, x, y);
+  if (phase === 'release') return routerFeedRelease(rt, frame, row, x, y);
+  return { handled: false, frame: frame.screen, outcome: 'ignored-phase', phase };
+}
+
+function routerEscapeVmCancel(rt, frame) {
+  const row = frame.screen === 'confirm'
+    ? { panel: 'pnlTouch_RightBtn', kind: 'no' }
+    : frame.rows.find((r) => r.kind === 'cancel' || /Cancel|Close/i.test(String(r.panel)));
+  if (row) {
+    routerDispatchVmRow(rt, frame, row);
+    return 'cancel';
+  }
+  routerClose(rt);
+  return 'close';
+}
+
+function routerEscapeCollection(rt, frame) {
+  const row = frame.rows.find((r) => r.kind === 'cancel')
+    ?? frame.rows.find((r) => r.kind === 'detail-fullscreen-close');
+  if (row) {
+    routerDispatchCollectionRow(rt, frame, row);
+    return 'cancel';
+  }
+  routerClose(rt);
+  return 'close';
+}
+
+function routerEscapeOfflineForm(rt, frame) {
+  const row = frame.rows.find((r) => routerOfflineFormClosePanel(r.panel));
+  if (row) {
+    routerDispatchOfflineForm(rt, frame, row);
+    return 'cancel';
+  }
+  routerClose(rt);
+  return 'close';
+}
+
+function routerEscapeFrame(rt, frame) {
+  if (frame.screen === 'confirm') return routerEscapeVmCancel(rt, frame);
+  if (frame.screen === 'popup') {
+    if (frame.rows.some((r) => r.panel === 'RightButton')) {
+      routerDispatchPopup(rt, 'RightButton');
+      return 'no';
+    }
+    routerClose(rt);
+    routerRecord(rt, { fx: 'popup-dismiss', via: 'Escape' });
+    return 'dismiss';
+  }
+  if (frame.screen === 'route') {
+    // Never bypass to `/`: mount the form-59 exit confirm over the route.
+    routerOpen(rt, 'confirm', { model: { callback: 'ExitToSelector', textRow: 279, sub: 2, tables: rt.tables } });
+    routerRecord(rt, { fx: 'open', screen: 'confirm', via: 'route-escape-exit-confirm' });
+    return 'exit-confirm';
+  }
+  if (frame.screen === 'options') { routerDispatchOptions(rt, frame, 'CancelBtn'); return 'cancel'; }
+  if (frame.screen === 'menu') { routerDispatchMenu(rt, 'CancelBtn'); return 'cancel'; }
+  if (frame.screen === 'gameMenu') { routerDispatchGameMenu(rt, frame, 'CancelBut'); return 'cancel'; }
+  if (frame.screen === 'collection') return routerEscapeCollection(rt, frame);
+  if (frame.offlineForm) return routerEscapeOfflineForm(rt, frame);
+  if (ROP5_ROUTER_SCREENS[frame.screen]?.vmScreen) return routerEscapeVmCancel(rt, frame);
+  routerClose(rt);
+  return 'close';
+}
+
+function routerTickRouteTransient(frame) {
+  if (frame.screen !== 'route') return;
+  if (frame.routeTapBurst) {
+    const cut = Number.isInteger(frame.routeTapBurst.cutIdx) ? frame.routeTapBurst.cutIdx : 0;
+    frame.routeTapBurst = cut >= 14
+      ? null
+      : { nodeIndex: frame.routeTapBurst.nodeIndex, cutIdx: cut + 1 };
+  }
+  const hold = Number.isInteger(frame.routeScrollHold) ? frame.routeScrollHold : 0;
+  if (hold > 0) {
+    frame.routeScrollHold = hold - 1;
+    return;
+  }
+  const alpha = Number.isFinite(frame.routeScrollAlpha) ? frame.routeScrollAlpha : 0;
+  if (alpha > 0) frame.routeScrollAlpha = Math.max(0, alpha - 5);
+}
+
+/** Form 55 `17:16` appear end: `SetSwitchExtra(1, 27, 1, 1, ...)` -> ui_sound 110. */
+function routerFireCollectionIntroAppear(rt, frame) {
+  frame.collectionIntroSoundFired = true;
+  const gs = routerCollectionGameSwitch(rt, frame);
+  if (gs && typeof gs.setSwitchExtra === 'function') {
+    try {
+      gs.setSwitchExtra(1, 27, 1, 1);
+    } catch (error) {
+      routerRecord(rt, { fx: 'refusal', reason: `rop5-router-collection-intro-switch (${String(error?.message ?? error).slice(0, 120)})` });
+    }
+  }
+  routerRunSound(rt, ROP5_COLLECTION_INTRO_SOUND_ID);
+  routerRecord(rt, { fx: 'collection-intro-appear', formId: ROP5_FORM_COLLECTION_INTRO, uiSound: ROP5_COLLECTION_INTRO_SOUND_ID });
+}
+
+function routerTickCollectionFrame(rt, frame) {
+  if (frame.screen !== 'collection' || !frame.collection) return;
+  const view = frame.collection;
+  const tick = tickCountOf(view.tick) + 1;
+  const subformTick = tickCountOf(view.subformTick) + 1;
+  frame.collection = Object.freeze({ ...view, tick, subformTick });
+  frame.subformTick = subformTick;
+  if (view.tab === 'intro' && subformTick === ROP5_COLLECTION_INTRO_APPEAR_TICKS
+    && frame.collectionIntroSoundFired !== true) {
+    routerFireCollectionIntroAppear(rt, frame);
+  }
+}
+
+function extraViewIsPlaying(frame, view) {
+  return view?.playing === true || view?.bgmPlaying === true || frame?.extraBgmStarted === true;
+}
+
+/** One router tick of Extra clocks (cumulative + sub-form + playback ages). */
+function routerTickExtraView(frame, view) {
+  const playing = extraViewIsPlaying(frame, view);
+  const playTick = playing ? tickCountOf(view.playTick) + 1 : tickCountOf(view.playTick);
+  return Object.freeze({
+    ...view,
+    tick: tickCountOf(view.tick) + 1,
+    subformTick: tickCountOf(view.subformTick) + 1,
+    playTick,
+    bgmTick: playing ? tickCountOf(view.bgmTick) + 1 : tickCountOf(view.bgmTick),
+  });
+}
+
+/** Close-transition completion: swap to the pending page at subformTick 0
+ *  and drain its page-open fx (`extra-page-open`, soundtrack bgm stop). */
+function routerCompleteExtraPage(rt, frame, out) {
+  const pending = frame.extraPendingPage;
+  frame.extraPendingPage = null;
+  frame.extraClosing = false;
+  const spec = ROP5_ROUTER_SCREENS.extra;
+  const next = Object.freeze({
+    ...pending.view,
+    subformTick: 0, closingTick: 0, closingState: null, playTick: 0, bgmTick: 0,
+  });
+  frame.vmView = next;
+  frame.subformTick = 0;
+  frame.closingTick = 0;
+  frame.closingState = null;
+  frame.playTick = 0;
+  frame.bgmTick = 0;
+  frame.rows = spec.rowsFn(next, rt.surface?.width ?? frame.formW, rt.surface?.height ?? frame.formH, { rects: frame.vmRects });
+  routerApplyVmFx(rt, frame, pending.fx ?? []);
+  out.push({ screen: 'extra', event: 'extra-page-open', formId: next.formId });
+}
+
+function routerTickExtraFrame(rt, frame, out) {
+  if (frame.screen !== 'extra' || !frame.vmView) return;
+  const view = frame.vmView;
+  if (frame.extraClosing) {
+    const closingTick = tickCountOf(view.closingTick) + 1;
+    frame.vmView = Object.freeze({
+      ...view,
+      tick: tickCountOf(view.tick) + 1,
+      subformTick: tickCountOf(view.subformTick) + 1,
+      closingTick,
+      closingState: 'closing',
+    });
+    frame.subformTick = tickCountOf(view.subformTick) + 1;
+    frame.closingTick = closingTick;
+    frame.closingState = 'closing';
+    if (closingTick >= ROP5_EXTRA_CLOSE_TICKS && frame.extraPendingPage) {
+      routerCompleteExtraPage(rt, frame, out);
+    }
+    return;
+  }
+  const next = routerTickExtraView(frame, view);
+  frame.vmView = next;
+  frame.subformTick = next.subformTick;
+  frame.playTick = next.playTick;
+  frame.bgmTick = next.bgmTick;
+}
+
+function routerTickRouteFrame(rt, frame) {
+  if (frame.screen !== 'route' || !frame.routeScrollTween) return;
+  const tween = frame.routeScrollTween;
+  const current = frame.routeScrollX ?? 0;
+  const diff = tween.target - current;
+  if (diff === 0) {
+    frame.routeScrollTween = null;
+    return;
+  }
+  const step = Math.min(Math.abs(diff), Math.max(24, Math.ceil(Math.abs(diff) * 0.35)));
+  const next = current + Math.sign(diff) * step;
+  routerSetRouteScrollX(rt, frame, next);
+  if (Math.round(next) === tween.target) frame.routeScrollTween = null;
+}
+
+/** Options MainMenu background fade: alpha 100, -12 per tick/draw, only
+ *  on the `fromMainMenu === true` variant (Form 14 from RouteMap 43). */
+function routerTickOptionsFade(frame) {
+  if (frame.screen !== 'options') return;
+  if (frame.fromMainMenu !== true) {
+    frame.bgFadeTick = 0;
+    frame.bgFadeAlpha = 0;
+    return;
+  }
+  frame.bgFadeTick = tickCountOf(frame.bgFadeTick) + 1;
+  frame.bgFadeAlpha = Math.max(0, 100 - 12 * frame.bgFadeTick);
+}
+
+function routerTickFrame(rt, frame, out) {
+  frame.tick = tickCountOf(frame.tick) + 1;
+  frame.subformTick = tickCountOf(frame.subformTick) + 1;
+  routerTickOptionsFade(frame);
+  routerTickRouteFrame(rt, frame);
+  routerTickRouteTransient(frame);
+  routerTickCollectionFrame(rt, frame);
+  routerTickExtraFrame(rt, frame, out);
+  // cGameCommonPopup::_cusUIDraw__OnProcess @0x12e2d0: s16[0x140] == 0x100 (type 0, mode 1) @0x12e2d8
+  if (frame.screen !== 'popup' || (frame.popupType ?? 0) !== POPUP_TYPES.SAVE || frame.subsMode !== 1) return;
+  routerRecord(rt, { fx: 'user-stat', counter: 0, via: 'PlusCntValueByGoal @0x11b940 (bl @0x12e2e8; no-op while CurBigGoalIdx == -1, S08 U2)' });
+  const r = routerRunSave(rt, { saveType: 0, via: 'cGameCommonPopup::_cusUIDraw__OnProcess @0x12e2f9' });
+  const failed = r && r.saved === false && !r.gated;
+  frame.subsMode = 2; // [0x141]++ @0x12e2fc-302
+  frame.saveOutcome = frozen({
+    saved: !(r && r.saved === false),
+    gated: Boolean(r?.gated),
+    failure: failed ? (r.saveFailure ?? rt.lastSaveFailure) : null,
+  });
+  routerRecord(rt, { fx: 'save-popup', mode: 2, saved: frame.saveOutcome.saved, failed: Boolean(failed) });
+  out.push({ screen: 'popup', event: 'save-popup-process' });
+}
+
+/** Form 43's 8-tick close: runs after the frames tick, so the destination
+ *  opens at tick 0 on the 8th tick and is not ticked again that round. */
+function routerTickRouteClosing(rt, out) {
+  const frame = routerRouteFrameForClosing(rt);
+  if (!frame?.routeClosing) return;
+  frame.routeClosing.tick = (frame.routeClosing.tick || 0) + 1;
+  if (frame.routeClosing.tick < ROP5_ROUTE_CLOSE_TICKS) return;
+  const pending = frame.routeClosing;
+  frame.routeClosing = null;
+  routerCommitRouteClosing(rt, frame, pending);
+  out.push({ screen: 'route', event: 'route-close', selector: pending.selector });
+}
+
+/** Form 4's 20-tick close slide (`4:4` motion), paused under a modal top;
+ *  at tick 20 `OnSpriteEnd` fires `SetDead` (`form_close 4`). */
+function routerTickGameMenuClosing(rt, out) {
+  const gm = routerFrames(rt).find((f) => f.screen === 'gameMenu' && f.menuState === ROP5_GAMEMENU_STATE.CLOSING);
+  if (!gm) return;
+  if (rop5IsModalTickScreen(routerTopFrame(rt)?.screen)) return;
+  gm.closingTick = (gm.closingTick || 0) + 1;
+  gm.menuSlide = Math.max(0, Math.round(0x48 * (1 - gm.closingTick / ROP5_GAMEMENU_CLOSE_TICKS)));
+  if (gm.closingTick < ROP5_GAMEMENU_CLOSE_TICKS) return;
+  // OnSpriteEnd: close sprite ends -> SetDead @0x14a7e0 + SetGameState @0x14a7fe, [0x184]=0 @0x14a804
+  routerCloseForm(rt, 'gameMenu');
+  gm.menuState = ROP5_GAMEMENU_STATE.DEAD;
+  routerRecord(rt, { fx: 'game-menu-dead', via: 'cGameInGameMenu::OnSpriteEnd @0x14a7e0 SetDead + SetGameState @0x14a7fe' });
+  out.push({ screen: 'gameMenu', event: 'game-menu-dead' });
+}
+
+/** Collection's 10-tick tab switch: the outgoing sub-form (and the Form 58
+ *  total tick on it) keeps advancing under `routerTickFrame` until the
+ *  pending tab commits at tick 10 with `subformTick` reset to 0. */
+function routerTickCollectionPendingTab(rt, out) {
+  const frame = routerFrames(rt).findLast((f) => f.screen === 'collection' && f.collectionPendingTab);
+  if (!frame?.collectionPendingTab) return;
+  frame.collectionPendingTab.tick = (frame.collectionPendingTab.tick || 0) + 1;
+  if (frame.collectionPendingTab.tick < ROP5_COLLECTION_TAB_CLOSE_TICKS) return;
+  const view = routerCommitCollectionPendingTab(rt, frame);
+  out.push({ screen: 'collection', event: 'collection-tab-switch', tab: view?.tab ?? null, formId: view?.formId ?? null });
+}
+
+function routerTick(rt, assets = null) {
+  void assets;
+  const out = [];
+  const frames = routerFrames(rt);
+  // Native modal pause (`cflUi::Process`): when a modal screen (popup /
+  // info / offline notice, or a form-59 modal) tops the stack, only that
+  // top frame advances its tick — covered frames (e.g. GameMenu under the
+  // save popup, event_gamemenu_to_save_popup f[3]) stay frozen until the
+  // modal closes. The modal set lives in screens.js (ROP5_MODAL_TICK_SCREENS).
+  const top = frames[frames.length - 1];
+  if (top && rop5IsModalTickScreen(top.screen)) {
+    routerTickFrame(rt, top, out);
+  } else {
+    for (const frame of frames) routerTickFrame(rt, frame, out);
+  }
+  routerTickRouteClosing(rt, out);
+  routerTickGameMenuClosing(rt, out);
+  routerTickCollectionPendingTab(rt, out);
+  return frozen(out);
+}
+
+function routerPopupStateOf(rt) {
+  const frame = routerFrames(rt).findLast((f) => f.screen === 'popup');
+  if (!frame) return null;
+  const type = frame.popupType ?? 0;
+  return frozen({
+    type,
+    mode: frame.subsMode,
+    textRow: type === 0 ? (ROP5_SAVE_POPUP_TEXT_ROWS[frame.subsMode] ?? null) : null,
+    saveOutcome: frame.saveOutcome ?? null,
+    failed: Boolean(frame.saveOutcome?.failure),
+  });
+}
+
+/** [P5-UI-10] uniform Escape reducer: Cancel/No on modals and submenus,
+ *  F59 exit confirm on the route (the host calls it for Intro too). */
+function routerEscape(rt) {
+  const frame = routerTopFrame(rt);
+  if (!frame) return { handled: false, reason: 'no-open-form' };
+  frame.down = null;
+  frame.routeDragging = false;
+  frame.routePending = null;
+  frame.dragOffset = null;
+  if (frame.routeScrollTween) frame.routeScrollTween = null;
+  rt.pressedPanel = null;
+  const action = routerEscapeFrame(rt, frame);
+  return { handled: true, action, frame: frame.screen };
+}
+
+function routerMountCollection(rt, owner = null) {
+  return mountRouterCollection(
+    (screen, ctx) => routerOpen(rt, screen, ctx),
+    (entry) => routerRecord(rt, entry),
+    () => frameListOf(rt.formStack),
+    rt.surface,
+    (frame, fxList) => routerApplyVmFx(rt, frame, fxList),
+    owner,
+  );
+}
+
+function routerResumeCollectionOwner(rt, owner) {
+  return resumeRouterCollectionOwner(
+    () => frameListOf(rt.formStack),
+    rt.surface,
+    (frame, fxList) => routerApplyVmFx(rt, frame, fxList),
+    owner,
+  );
+}
+
+function buildRouterVmApi(rt) {
+  const frames = () => frameListOf(rt.formStack);
+  const openCollectionFor = (owner = null) => routerMountCollection(rt, owner);
   return {
     showScriptPopup(type, text = null, subsMode = null, owner = null) {
-      return open('popup', {
+      return routerOpen(rt, 'popup', {
         popupType: type, popupText: text, subsMode, popupOwner: owner,
       });
     },
@@ -621,1041 +3178,139 @@ function buildRouterVmApi({ stack, surface, open, record, applyVmFx, vmVerbs }) 
       if (!ROP5_ROUTER_SCREENS[screen]?.vmScreen) {
         return { opened: false, refusal: `rop5-router-not-vm-screen:${screen}` };
       }
-      return open(screen, { ...ctx, model });
+      return routerOpen(rt, screen, { ...ctx, model });
     },
     vmViewOf(screen) {
-      const frame = stack.find((f) => f.screen === screen);
+      const frame = frames().find((f) => f.screen === screen);
       return frame ? frame.vmView : null;
     },
     vmSetView(screen, view) {
-      const frame = stack.find((f) => f.screen === screen);
+      const frame = frames().find((f) => f.screen === screen);
       if (!frame || !ROP5_ROUTER_SCREENS[screen]?.vmScreen) return false;
-      frame.vmView = view;
+      frame.vmView = screen === 'extra' ? normalizeExtraViewTicks(view) : view;
       const spec = ROP5_ROUTER_SCREENS[screen];
-      frame.rows = spec.rowsFn(view, surface?.width ?? frame.formW, surface?.height ?? frame.formH, { rects: frame.vmRects });
+      frame.rows = spec.rowsFn(view, rt.surface?.width ?? frame.formW, rt.surface?.height ?? frame.formH, { rects: frame.vmRects });
       return true;
     },
     stepVmScreen(screen, env = {}) {
-      const frame = stack.find((f) => f.screen === screen);
+      const frame = frames().find((f) => f.screen === screen);
       const spec = ROP5_ROUTER_SCREENS[screen];
       if (!frame || typeof spec?.viewTick !== 'function') return null;
       const next = spec.viewTick(frame.vmView, env);
       if (next !== frame.vmView) {
         frame.vmView = next;
-        frame.rows = spec.rowsFn(next, surface?.width ?? frame.formW, surface?.height ?? frame.formH, { rects: frame.vmRects });
-        applyVmFx(frame, next.fx ?? []);
+        frame.rows = spec.rowsFn(next, rt.surface?.width ?? frame.formW, rt.surface?.height ?? frame.formH, { rects: frame.vmRects });
+        routerApplyVmFx(rt, frame, next.fx ?? []);
       }
       return next;
     },
     openCollectionFor,
     applyVmFx(screen, fxList = []) {
-      const frame = stack.find((f) => f.screen === screen);
+      const frame = frames().find((f) => f.screen === screen);
       if (!frame) return false;
-      applyVmFx(frame, fxList);
+      routerApplyVmFx(rt, frame, fxList);
       return true;
     },
     vmVerbs() {
-      const out = vmVerbs.splice(0, vmVerbs.length);
+      const out = rt.vmVerbs.splice(0, rt.vmVerbs.length);
       return frozen(out);
     },
     peekVmVerbs() {
-      return frozen(vmVerbs.map((rec) => (rec.args ? { ...rec, args: rec.args } : { ...rec })));
+      return frozen(rt.vmVerbs.map((rec) => (rec.args ? { ...rec, args: rec.args } : { ...rec })));
     },
   };
 }
 
-export function createRoP5FormRouter(opts = {}) {
-  const { forms = {}, surface = null, save = null, audio = null, onLog = () => {}, onProfileClose = null } = opts;
-  let tables = opts.tables ?? null; // [p5-S10 mfix] A-02: parsed xlsx (SET_39 strings of the form-59 confirm)
-  let optionState = opts.option ?? createOptionState({});
-  let collectionSource = opts.collection ?? null; // buildRoP5CollectionState() result, getter, or null
-  const resolveCollectionState = () => (typeof collectionSource === 'function' ? collectionSource() : collectionSource);
-  const collectionPageSize = opts.collectionPageSize ?? undefined;
-  const stack = [];
-  const log = [];
-  // Host world transitions: enterGame (@0x1600fc), enterIntro (@0x160082), loadRequest, leaveGame, routeOpened (@0x15ff14).
-  const hostTransitions = { enterGame: null, enterIntro: null, loadRequest: null, leaveGame: null, routeOpened: false };
-  // [p5-GC] the route map's node-select model (buildRouteNodes result). The
-  // host supplies it at construction or per `open('route', {route})`; the route
-  // screen then mounts a tappable row per playable node and a release INSIDE a
-  // node drives the native crossing (`__ProcSelectedNode` @0x15bf88 ->
-  // `StartNetwork(0x44)` @0x15c066 -> `NetCB_ChapterContinue` @0x15b9c4 ->
-  // `__CloseForm(2)` @0x15f4c0), carrying the node id (`node.index`, the SET_32
-  // s16@+0 = the op83 clear node 0..15) in the enter-game record.
-  let routeModel = opts.route ?? null;
-  let lastSaveFailure = null; // [p5-S08] P5-C11: last router-level save failure
-  const vmVerbs = []; // P5-BC: queued park resolvers ('resolveInquiryOpen' ...)
-  const shownByScreen = new Map(); // host page control (ring/visibility banks)
+function buildRouterCoreApi(rt) {
+  return {
+    open: (screen, ctx = {}) => routerOpen(rt, screen, ctx),
+    close: (count = 1) => routerClose(rt, count),
+    tick: (assets = null) => routerTick(rt, assets),
+    topScreen: () => routerTopFrame(rt)?.screen ?? null,
+    wheel: (screenOrEvent, maybeEvent) => routerWheelForRt(rt, maybeEvent !== undefined ? maybeEvent : screenOrEvent),
+    handleWheel: (screenOrEvent, maybeEvent) => routerWheelForRt(rt, maybeEvent !== undefined ? maybeEvent : screenOrEvent),
+    popupStateOf: () => routerPopupStateOf(rt),
+    gameMenuStateOf: () => routerFrames(rt).findLast((f) => f.screen === 'gameMenu')?.menuState ?? null,
+    gameMenuSlideOf: () => routerFrames(rt).findLast((f) => f.screen === 'gameMenu')?.menuSlide ?? null,
+    closeForm: (screen) => routerCloseForm(rt, screen),
+    closeUI: (via) => routerCloseUI(rt, via),
+    vmClose: (screen) => routerCloseForm(rt, screen),
+    escape: () => routerEscape(rt),
+    cancel: () => routerCancel(rt),
+    dispatch: (screen, panel, activationType = ROP5_TOUCH_ACTIVATE, frame = routerTopFrame(rt)) => (
+      routerDispatch(rt, screen, panel, activationType, frame)
+    ),
+    feed: (phase, x, y) => routerFeed(rt, phase, x, y),
+    press: (x, y) => routerFeed(rt, 'press', x, y),
+    move: (x, y) => routerFeed(rt, 'move', x, y),
+    release: (x, y) => routerFeed(rt, 'release', x, y),
+  };
+}
 
-  function record(entry) {
-    const e = frozen({ at: stack.map((f) => f.screen).join('/'), ...entry });
-    log.push(e);
-    try {
-      onLog(e);
-    } catch {
-      // a host logger must never break the touch path
-    }
-    return e;
-  }
+function routerRouteMetricsView(rt, screen) {
+  const frame = routerFrames(rt).findLast((f) => f.screen === screen);
+  if (!frame || frame.screen !== 'route') return null;
+  const base = frame.routeMetrics ?? {};
+  const currencies = base.currencies
+    ?? resolveRouteCurrencies(frame.route?.currencies ?? frame.route?.routeState?.currencies ?? rt.currencies ?? null);
+  return frozen({
+    scrollX: frame.routeScrollX ?? 0,
+    maxScroll: base.maxScroll ?? null,
+    viewport: base.viewport ? frozen({ ...base.viewport }) : null,
+    focusNode: base.focusNode ?? null,
+    focusNodeIndex: base.focusNodeIndex ?? null,
+    currencies: frozen({ ...currencies }),
+    scrollAlpha: Number.isFinite(frame.routeScrollAlpha) ? frame.routeScrollAlpha : 0,
+    tapBurst: frame.routeTapBurst ? frozen({ ...frame.routeTapBurst }) : null,
+  });
+}
 
-  function rowHit(frame, x, y) {
-    // z rule (`ChildHitTest` @0x19f45c: later construction wins) with the
-    // engine's backdrop semantics: a full-form backdrop rect (authored
-    // 960x640, e.g. the popup AllTouch panel) only answers where no real
-    // control row covers the point. Rect rule [X,X+W) x [Y,Y+H) @0x19f823.
-    const isBackdrop = (row) => row.rect.w >= frame.formW && row.rect.h >= frame.formH;
-    let best = null;
-    for (const row of frame.rows) {
-      const r = row.rect;
-      if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
-      if (!best) {
-        best = row;
-        continue;
-      }
-      const bestBack = isBackdrop(best);
-      const rowBack = isBackdrop(row);
-      if (bestBack && !rowBack) best = row;
-      else if (!bestBack && rowBack) { /* keep best */ }
-      else if (row.reg > best.reg) best = row;
-    }
-    return best;
-  }
+/** Router clock fields for `frameInfoOf`: total tick, sub-form age, the
+ *  Extra close/playback clocks and the Options background fade. */
+function routerFrameClockFields(frame, screen) {
+  const view = screen === 'extra' ? frame.vmView : (screen === 'collection' ? frame.collection : null);
+  return {
+    tick: tickCountOf(frame.tick),
+    subformTick: tickCountOf(view?.subformTick ?? frame.subformTick),
+    closingTick: tickCountOf(view?.closingTick ?? frame.closingTick),
+    closingState: view?.closingState ?? frame.closingState ?? null,
+    playTick: tickCountOf(view?.playTick ?? frame.playTick),
+    bgmTick: tickCountOf(view?.bgmTick ?? frame.bgmTick),
+    bgFadeTick: tickCountOf(frame.bgFadeTick),
+    bgFadeAlpha: Number.isFinite(frame.bgFadeAlpha) ? frame.bgFadeAlpha : 0,
+  };
+}
 
-  function anchoredVmRects(spec, W, H) { // [p5-S10] SetShowPopup ShowForm j=1 (@0x14620e/@0x14626a; tst @0x146094/@0x1461be)
-    const form = forms[spec.formId];
-    if (!form || !Array.isArray(form.regOrder)) return {};
-    const L = roP5AnchoredLayout(form, W, H);
-    const out = {};
-    for (const [k, reg] of Object.entries(spec.anchorRegs)) {
-      const c = form.regOrder[reg];
-      const r = c ? L.get(c) : null;
-      if (r) out[k] = roP5ClipToSurface(r, W, H);
-    }
-    return out;
-  }
+/** Options-origin fields for `frameInfoOf` (kept out of the method body:
+ *  the MainMenu-vs-SystemMenu variant flag rides the frame context). */
+function routerFrameOriginFields(frame, screen) {
+  return {
+    origin: frame.origin ?? null,
+    fromMainMenu: screen === 'options' ? (frame.fromMainMenu ?? null) : null,
+  };
+}
 
-  function nativeBankOf(frame) { // [p5-S10] the ShowWindow banks the hit test sees
-    if (frame.screen === 'popup') return new Set(ROP5_COMMON_POPUP_ROWS[frame.popupType ?? 0] ?? []);
-    if (frame.screen === 'options') return new Set(ROP5_OPTION_MODE_ROWS[optionState.mode] ?? []);
-    return null;
-  }
-
-  function liveRowsOf(frame) {
-    const bank = nativeBankOf(frame);
-    const kept = frame.baseRows.filter((r) => (!bank || bank.has(r.panel)) && (!frame.shownSet || frame.shownSet.has(r.panel)));
-    return frame.screen === 'route' && frame.nodeRows?.length ? Object.freeze([...kept, ...frame.nodeRows]) : Object.freeze(kept);
-  }
-
-  function openSpecialScreen(screen, spec, ctx) {
-    if (spec.vmScreen) {
-      if (!ctx.model) {
-        const refusal = `rop5-router-form-unwired:${screen} (no model supplied; pass {model} with the park)`;
-        record({ fx: 'refusal', reason: refusal, enter: spec.enter });
-        return { opened: false, refusal };
-      }
-      const surfW = surface?.width ?? 960;
-      const surfH = surface?.height ?? 640;
-      const view = spec.build(ctx.model);
-      const native = spec.anchorRegs ? anchoredVmRects(spec, surfW, surfH) : {};
-      const rects = { ...native, ...(ctx.rects ?? {}) };
-      const frame = {
-        screen, formId: spec.formId, activate: spec.activate, popupType: null,
-        rows: spec.rowsFn(view, surfW, surfH, { ...ctx, rects }),
-        formW: surfW, formH: surfH, vmView: view, vmRects: rects, down: null,
-      };
-      stack.push(frame);
-      record({ fx: 'open', screen, formId: spec.formId, portBacked: true, vmScreen: true });
-      return { opened: true, screen, rows: frame.rows };
-    }
-    if (spec.offlineForm) {
-      const frame = roP5BuildOfflineFrame(screen, spec, surface, ctx);
-      stack.push(frame);
-      record({ fx: 'open', screen, formId: spec.formId, offlineForm: true, notice: spec.notice });
-      return { opened: true, screen, rows: frame.rows };
-    }
-    const collectionModel = resolveCollectionState();
-    if (!collectionModel) {
-      const refusal = 'rop5-router-form-unwired:collection (no collection model supplied; native layout @0x125e35/@0x12b615 refused by name)';
-      record({ fx: 'refusal', reason: refusal });
-      return { opened: false, refusal };
-    }
-    const surfW = surface?.width ?? 960;
-    const surfH = surface?.height ?? 640;
-    const view = createRoP5CollectionView(collectionModel, {
-      ...(collectionPageSize ? { pageSize: collectionPageSize } : {}),
-    });
-    const frame = {
-      screen, formId: spec.formId, activate: spec.activate, popupType: null,
-      rows: roP5CollectionViewRows(view, surfW, surfH),
-      origin: typeof ctx.origin === 'string' && ctx.origin ? ctx.origin : null,
-      formW: surfW, formH: surfH, collection: view, down: null,
-    };
-    stack.push(frame);
-    record({ fx: 'open', screen, formId: spec.formId, portBacked: true });
-    return { opened: true, screen, rows: frame.rows };
-  }
-
-  function open(screen, ctx = {}) {
-    const spec = ROP5_ROUTER_SCREENS[screen];
-    if (!spec) {
-      record({ fx: 'refusal', reason: `rop5-router-unknown-screen:${screen}` });
-      return { opened: false, refusal: `rop5-router-unknown-screen:${screen}` };
-    }
-    // Port-backed / VM / offline forms (@0x125e35/@0x12b615, @0x17b802).
-    if (spec.vmScreen || spec.offlineForm || spec.portBacked) {
-      return openSpecialScreen(screen, spec, ctx);
-    }
-    const form = forms[spec.formId];
-    if (!form || !Array.isArray(form.regOrder)) {
-      const refusal = `rop5-router-form-missing:${screen}#form${spec.formId}`;
-      record({ fx: 'refusal', reason: refusal, enter: spec.enter });
-      return { opened: false, refusal };
-    }
-    let rows;
-    try {
-      rows = roP5ScreenRows(screen, form);
-    } catch (error) {
-      // collection (form 12) has no static keypress wiring: the base
-      // OnConstruct is a 2-byte stub (@0x1023cf) and the game class wires
-      // through custom input (OnProc_CommonInput @0x125e35) — named park.
-      const refusal = `rop5-router-form-unwired:${screen} (${String(error?.message ?? error).slice(0, 160)})`;
-      record({ fx: 'refusal', reason: refusal });
-      return { opened: false, refusal };
-    }
-    const surfW = surface?.width ?? form.header.w;
-    const surfH = surface?.height ?? form.header.h;
-    // `ctx.shown`: the route ring menu authors several buttons in ONE slot
-    // (regs 107/108 OptionBtn/CollectionBtn share rect (0,126,132,79) of
-    // form 43 — blob records @4368/@4396; Invitation/Friend identical too),
-    // and the native StartUp shows a page through `__ChangeVisibleUICtrl`
-    // (`StartUp(s16)` @0x15f12d ~21 visibility calls). The port cannot know
-    // the ring layout (painter-side; the thunk is @0x104f8c), so the host
-    // names the visible page; with no `shown` every row is live and the z
-    // rule (later reg on top, @0x19f45c) decides overlaps.
-    const shownSet = Array.isArray(ctx.shown)
-      ? new Set(ctx.shown)
-      : (shownByScreen.has(screen) ? new Set(shownByScreen.get(screen)) : null);
-    // Native OnParentResize anchored rest rect (fnUiAdjustAreaByAnchor @0x199e24),
-    // with roP5ClampRow fallback only if a tiny viewport clips a control to empty.
-    const anchored = spec.layout === 'anchor' ? roP5AnchoredLayout(form, surfW, surfH) : null;
-    const rest = rows.map((row) => roP5PlacedFormRow(form, anchored, row, surfW, surfH));
-    // [p5-GC] the world-map node-select rows: when the host supplies a route
-    // model (opts.route or open('route', {route})), every playable node becomes
-    // a tappable row. A finger release inside one crosses the chapter (see
-    // `dispatchRouteNode`). Without a model the route keeps only its native
-    // menu-button rows — existing behaviour unchanged.
-    const route = ctx.route ?? (screen === 'route' ? routeModel : null);
-    let nodeRows = [];
-    if (screen === 'route' && route && Array.isArray(route.vector)) {
-      try {
-        nodeRows = routeNodeRows(route, surfW, surfH);
-      } catch {
-        nodeRows = []; // a malformed model adds no rows; it never strands the menu
-      }
-    }
-    if (screen === 'options') {
-      emitRouterAudioEvent(audio, record, { k: 'optionsOpen', inGame: ctx.origin === 'menu' });
-      optionState = optionAppearEnd(optionOpen(optionState));
-    }
-    // SetCommonType(0) writes 0 @0x12ecc6, and the appear end writes 1 @0x12eaee.
-    // The port has no motion clock, so the appear ends at open.
-    const defaultSubsMode = ctx.popupType === POPUP_TYPES.SAVE ? 1 : 0;
-    const frame = {
-      screen,
-      formId: spec.formId,
-      activate: spec.activate,
-      popupType: ctx.popupType ?? null,
-      // P5-CC printpopup leg: op71 arms the CommonPopup with type 3 AND a
-      // string ([popup+0x144] via SetCommonSubsStr @0x12e3f8) — the frame
-      // carries both, and `subsMode` is the native [popup+0x141] byte that
-      // gates the all-touch for type 0 (@0x12e31c-24).
-      popupText: typeof ctx.popupText === 'string' ? ctx.popupText : null,
-      subsMode: Number.isInteger(ctx.subsMode) ? ctx.subsMode : defaultSubsMode,
-      saveOutcome: null,
-      // [p5-S06 mfix] A-02: the investigation form that opened this popup
-      // (subs/inquiry confirm legs only); null for every other opener.
-      popupOwner: typeof ctx.popupOwner === 'string' && ctx.popupOwner ? ctx.popupOwner : null,
-      origin: screen === 'options' ? (ctx.origin === 'menu' ? 'menu' : 'route') : null,
-      // [p5-S10] StartUp writes 1 @0x14a88c and appear end writes 2 @0x14a6a6 (zero-length motion).
-      menuState: screen === 'gameMenu' ? ROP5_GAMEMENU_STATE.ACTIVE : null,
-      baseRows: rest,
-      shownSet,
-      nodeRows,
-      rows: null,
-      route: screen === 'route' ? route : null,
-      formW: anchored ? surfW : form.header.w,
-      formH: anchored ? surfH : form.header.h,
-      down: null,
-    };
-    frame.rows = liveRowsOf(frame);
-    stack.push(frame);
-    record({
-      fx: 'open',
-      screen,
-      formId: spec.formId,
-      ...(spec.formId === ROP5_FORM_COMMONPOPUP
-        ? {
-          popupType: frame.popupType,
-          popupText: frame.popupText,
-          subsMode: frame.subsMode,
-          ...(frame.popupOwner ? { popupOwner: frame.popupOwner } : {}),
-        }
-        : {}),
-      ...(screen === 'route' && Array.isArray(nodeRows) && nodeRows.length
-        ? { routeNodes: nodeRows.length }
-        : {}),
-    });
-    if (screen === 'route') hostTransitions.routeOpened = true;
-    return { opened: true, screen, rows: frame.rows };
-  }
-
-  function close(count = 1) {
-    for (let i = 0; i < count && stack.length > 0; i += 1) {
-      const frame = stack.pop();
-      record({ fx: 'close', screen: frame.screen });
-    }
-  }
-
-  // [p5-DC] §3 the frame-close the host needs: `close()` only pops the TOP of
-  // the stack, so a VM-driven screen cannot be torn down by name while another
-  // frame sits above it (round 9's gap: the mounted inquiry could not be
-  // closed from the host side). `closeForm(screen)` removes exactly the named
-  // frame — the engine's per-form teardown (the form is SetDead @0x1a0634 and
-  // its OnSpriteEnd clears the park byte), NOT a stack unwind. Any frames that
-  // were mounted ON TOP of it (an overlay above the inquiry) are removed with
-  // it, matching a form-window destroy that takes its overlays. Returns the
-  // removed screens (empty = the screen was not mounted); never throws.
-  function closeForm(screen) {
-    const idx = stack.map((f) => f.screen).lastIndexOf(screen);
-    if (idx < 0) return Object.freeze({ closed: false, removed: Object.freeze([]) });
-    const removed = stack.splice(idx).map((f) => {
-      record({ fx: 'close', screen: f.screen, via: 'closeForm' });
-      return f.screen;
-    });
-    return Object.freeze({ closed: true, removed: Object.freeze(removed) });
-  }
-
-  /** [p5-S11] cflUi::CloseUI @0x199b4e (vtbl+0x14): every mounted form goes (SystemMenu exit-4 arm @0x151f0a, intro
-   *  CloseProc @0x158994/@0x1589ec, route case 2 @0x1600dc). */
-  function closeUI(via = 'cflUi::CloseUI') {
-    const removed = stack.splice(0).map((f) => {
-      record({ fx: 'close', screen: f.screen, via: 'CloseUI' });
-      return f.screen;
-    });
-    if (removed.length) record({ fx: 'close-ui', via });
-    return frozen({ removed });
-  }
-
-  function runSound(id) {
-    if (audio && typeof audio.playUiSound === 'function') {
-      try {
-        audio.playUiSound(id);
-        return true;
-      } catch (error) {
-        record({ fx: 'refusal', reason: `rop5-router-sound (${String(error?.message ?? error).slice(0, 120)})`, id });
-        return false;
-      }
-    }
-    record({ fx: 'note', reason: 'rop5-router-audio-unmounted', id });
-    return false;
-  }
-
-  function runSave(info) {
-    if (typeof save !== 'function') {
-      const failure = frozen({
-        via: info?.via ?? 'router',
-        saveType: info?.saveType ?? 0,
-        keys: [],
-        reason: 'rop5-router-save-unmounted',
-      });
-      lastSaveFailure = failure;
-      record({ fx: 'refusal', reason: 'rop5-router-save-unmounted', ...info });
-      record({ fx: 'save-failure', ...failure });
-      return { saved: false, refusal: 'rop5-router-save-unmounted', saveFailure: failure };
-    }
-    let result = null;
-    try {
-      result = save(info);
-    } catch (error) {
-      const reason = `rop5-router-save-threw (${String(error?.message ?? error).slice(0, 140)})`;
-      const failure = frozen({
-        via: info?.via ?? 'router',
-        saveType: info?.saveType ?? 0,
-        keys: [],
-        reason,
-      });
-      lastSaveFailure = failure;
-      record({ fx: 'refusal', reason, ...info });
-      record({ fx: 'save-failure', ...failure });
-      return { saved: false, refusal: 'rop5-router-save-threw', saveFailure: failure };
-    }
-    const isFailed = result && typeof result === 'object' && result.saved === false && !result.gated;
-    let failure = null;
-    if (isFailed) {
-      const failedKeys = Array.isArray(result.failed) ? result.failed.map((f) => f.key) : [];
-      const reason = result.reason ?? (Array.isArray(result.failed) && result.failed[0]?.reason) ?? 'rop5-router-save-failed';
-      failure = frozen({
-        via: info?.via ?? 'router',
-        saveType: result.saveType ?? info?.saveType ?? 0,
-        keys: failedKeys,
-        reason,
-      });
-      lastSaveFailure = failure;
-    }
-    record({
-      fx: 'save',
-      info,
-      result: result && typeof result === 'object'
-        ? {
-          saved: result.saved,
-          keys: result.keys,
-          ...(Array.isArray(result.failed) && result.failed.length ? { failed: result.failed } : {}),
-          ...(result.reason ? { reason: result.reason } : {}),
-        }
-        : { raw: true },
-    });
-    if (failure) record({ fx: 'save-failure', ...failure });
-    return result ?? { saved: true };
-  }
-
-  function genericEffects(fxList) {
-    for (const fx of fxList) {
-      switch (fx.type) {
-        case 'sound':
-          runSound(fx.id);
-          break;
-        case 'sound-option':
-          emitRouterOptionSound(audio, record, fx.line, fx.id);
-          break;
-        case 'volume':
-          record({ fx: fx.type, value: fx.value, bus: fx.bus });
-          // End-to-end options -> audio (P5-AC task 4): `SetBGSndVol/
-          // SetEffSndVol/SetVoiceSndVol` @0x11b1e9/@0x11b215/@0x11b259 drive
-          // the same three buses the audio model keeps in `state.opt`. The
-          // volume effect lands on the host audio only when it exposes
-          // `setOption` — the router never fabricates a success.
-          if (audio && typeof audio.setOption === 'function') {
-            try {
-              audio.setOption(fx.bus, fx.value);
-            } catch (error) {
-              record({ fx: 'refusal', reason: `rop5-router-setOption (${String(error?.message ?? error).slice(0, 120)})`, bus: fx.bus });
-            }
-          }
-          break;
-        case 'vib':
-          record({ fx: fx.type, value: fx.value, bus: fx.bus });
-          if (audio && typeof audio.setOption === 'function') {
-            try {
-              audio.setOption('vib', fx.value);
-            } catch (error) {
-              record({ fx: 'refusal', reason: `rop5-router-setOption (${String(error?.message ?? error).slice(0, 120)})`, bus: 'vib' });
-            }
-          }
-          break;
-        case 'mode':
-          record({ fx: fx.type, value: fx.value, bus: fx.bus });
-          break;
-        case 'net':
-          record({ fx: 'refusal', reason: `rop5-router-net-unwired:0x${(fx.req ?? 0).toString(16)}`, name: fx.name });
-          break;
-        case 'webview':
-          record({ fx: 'refusal', reason: 'rop5-router-online-only:webview' });
-          break;
-        case 'refusal':
-          record({ fx: 'refusal', reason: `options:${fx.reason}` });
-          break;
-        default:
-          record({ fx: 'note', kind: fx.type });
-      }
-    }
-  }
-
-  function rowsBuildable(screen) {
-    const spec = ROP5_ROUTER_SCREENS[screen];
-    if (!spec) return false;
-    // The port-backed collection needs a model, not a parsed form wiring.
-    if (spec.portBacked) return Boolean(resolveCollectionState());
-    const form = forms[spec.formId];
-    if (!form || !Array.isArray(form.regOrder)) return false;
-    try {
-      roP5ScreenRows(screen, form);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  /** [p5-GC] A release INSIDE a route node row crosses a chapter the way the
-   *  engine does it, with no internal call: `selectRouteNode` models the tapped
-   *  branch of `__ProcSelectedNode` @0x15bf88 (@0x15bfbc), whose `ChapterContinue`
-   *  request resolves offline (`routeChapterContinueLands` — `NetCB_ChapterContinue`
-   *  @0x15b9c4 gt0 gate + net.js) and lands `__CloseForm(2)` @0x1600fc. The node
-   *  id (`node.index` = the SET_32 s16@+0, op83 clear node 0..15) rides the
-   *  enter-game record so the host `takeEnterGame()` drain crosses by TAP. The
-   *  voice-gate popup (bought-but-missing @0x15bffa) and the untraced latch==0
-   *  close(0) are named refusals; a refusal never throws out of the touch path. */
-  function dispatchRouteNode(frame, row) {
-    const model = frame.route;
-    let r = null;
-    try {
-      r = selectRouteNode(model, row.vectorIndex, { tapped: true, voiceBought: false, voiceFileExists: false });
-    } catch (error) {
-      record({ fx: 'refusal', reason: `rop5-route-node-select-refused (${String(error?.message ?? error).slice(0, 140)})` });
-      return { crossed: false, refusal: 'rop5-route-node-select-refused' };
-    }
-    for (const e of r.fx ?? []) {
-      if (e.type === 'net' && e.req === 0x44) {
-        const land = routeChapterContinueLands();
-        if (!land.lands) {
-          record({ fx: 'refusal', reason: land.reason });
-          return { crossed: false, refusal: land.reason };
-        }
-        close(); // the route frame tears down as __CloseForm(2) -> OnSpriteEnd case 2
-        hostTransitions.enterGame = {
-          node: Number.isInteger(r.node?.index) ? r.node.index : null,
-          via: 'router case 2 @0x1600fc (node-select __CloseForm(2) @0x15b9c4 via NetCB_ChapterContinue 0x44)',
-        };
-        record({ fx: 'enter-game', node: hostTransitions.enterGame.node, via: 'node-select __CloseForm(2) @0x15b9c4', cite: land.cite });
-        return { crossed: true, node: hostTransitions.enterGame.node };
-      }
-      if (e.type === 'popup') {
-        record({ fx: 'refusal', reason: `rop5-route-node-voice-gate:${e.kind}@${e.at} (bought-but-missing voice popup, not a crossing)` });
-        return { crossed: false, refusal: 'rop5-route-node-voice-gate' };
-      }
-      if (e.type === 'close' && e.selector === 0) {
-        close();
-        record({ fx: 'refusal', reason: 'rop5-router-target-host-owned:intro (untraced latch==0 defensive close @0x15c082)' });
-        return { crossed: false, refusal: 'rop5-router-target-host-owned:intro' };
-      }
-    }
-    record({ fx: 'refusal', reason: 'rop5-route-node-unhandled-select-fx (selectRouteNode produced no crossing effect)' });
-    return { crossed: false, refusal: 'rop5-route-node-unhandled-select-fx' };
-  }
-
-  function dispatchRoute(panel) {
-    const { fx } = routeButtonPress(panel);
-    genericEffects(fx);
-    for (const e of fx) {
-      if (e.type === 'close') {
-        const dest = routeCloseDestination(e.selector);
-        // A destination that cannot open must never strand the player: the
-        // route close is committed only when the next screen can mount
-        // (selector 1/8), or is the host's own screen (0 intro, 2 game).
-        if (e.selector === 1 || e.selector === 8) {
-          const nextScreen = e.selector === 1 ? 'options' : 'collection';
-          if (!rowsBuildable(nextScreen)) {
-            record({ fx: 'note', kind: 'close-aborted', reason: `rop5-router-target-unavailable:${nextScreen}` });
-            continue;
-          }
-          close(); // the route frame itself (native __CloseForm -> OnSpriteEnd)
-          if (e.selector === 1) {
-            runSave({ saveType: 4, via: 'router case 1 @0x16009e (SaveDataType(4))' });
-            open('options');
-          } else {
-            open('collection', { origin: 'route' });
-          }
-        } else if (e.selector === 2) {
-          close();
-          hostTransitions.enterGame = { via: dest.via };
-          record({ fx: 'enter-game', via: dest.via });
-        } else if (e.selector === 0) {
-          close();
-          hostTransitions.enterIntro = { via: dest.via };
-          record({ fx: 'enter-intro', via: dest.via });
-        } else if (ROP5_ROUTER_SCREENS[dest.screen]?.offlineForm) {
-          close();
-          open(dest.screen, { origin: 'route' });
-        } else {
-          record({ fx: 'refusal', reason: `rop5-router-target-unported:${dest.screen} (selector ${e.selector})` });
-        }
-      } else if (e.type === 'overlay' || e.type === 'refresh') {
-        record({ fx: 'note', kind: e.type, screen: e.screen });
-      }
-    }
-  }
-
-  function dispatchOptions(frame, panel) {
-    let r;
-    try {
-      r = panel === 'CancelBtn' ? optionClose(optionState) : optionPress(optionState, panel);
-    } catch (err) {
-      if (err instanceof PackError && err.pack === 'rop5' && err.kind === 'screens') {
-        record({ fx: 'refusal', reason: `options:${err.code}` });
-        return { state: optionState, fx: Object.freeze([]) };
-      }
-      throw err;
-    }
-    const prevMode = optionState.mode;
-    optionState = r.state;
-    if (frame && optionState.mode !== prevMode) {
-      frame.rows = liveRowsOf(frame);
-    }
-    genericEffects(r.fx);
-    for (const e of r.fx) {
-      if (e.type === 'popup' && e.kind === 'only-text' && e.callback === 'NoticeDefaultTouched') {
-        open('confirm', { model: { callback: 'NoticeDefaultTouched', textRow: 109, sub: 2, tables } });
-      }
-      if (e.type === 'save-data') runSave({ saveType: e.saveType, via: e.via });
-      if (e.type === 'close') {
-        close(); // back to the caller (route or menu)
-        if (frame?.origin === 'menu') {
-          emitRouterAudioEvent(audio, record, { k: 'optionsClose', inGame: true });
-          open('menu');
-          record({ fx: 'note', kind: 'option-close-system-menu', via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc60-68 CreateForm(0,1)' });
-        } else {
-          // [p5-S11] S10 U2: OnSpriteEnd @0x14dc60 [0x2d9] != 0 (opened from the main menu) -> MainMenuForm::CreateForm(-1) bl @0x14dca2
-          open('route');
-          record({ fx: 'note', kind: 'option-close-main-menu', via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc6e-0x14dca2 MainMenuForm::CreateForm(-1)' });
-        }
-      }
-    }
-    return r;
-  }
-
-  function dispatchMenu(panel, touchType = ROP5_SYS_TOUCH_ACTIVATE) {
-    const r = systemMenuPress(panel, touchType);
-    genericEffects(r.fx);
-    let reopenOptions = false;
-    let reopenGameMenu = null;
-    let confirm = null;
-    for (const e of r.fx) {
-      if (e.type === 'close') close();
-      if (e.type === 'screen' && e.screen === 'options') reopenOptions = true;
-      if (e.type === 'screen' && e.screen === 'gameMenu') reopenGameMenu = e;
-      if (e.type === 'popup' && e.kind === 'only-text' && e.callback === 'BackToMainMenu') confirm = e;
-    }
-    if (confirm) {
-      // ShowPopup_OnlyText @0x151dd6 + SetCallBack @0x151de2: form 59 above the live SystemMenu
-      open('confirm', { model: { callback: 'BackToMainMenu', textRow: confirm.textRow, sub: confirm.sub, tables } });
-      return r;
-    }
-    if (reopenGameMenu) {
-      open('gameMenu');
-      record({ fx: 'game-state', state: 5, via: reopenGameMenu.via });
-    }
-    if (reopenOptions) open('options', { origin: 'menu' });
-    return r;
-  }
-
-  function dispatchGameMenu(frame, panel, touchType = ROP5_TOUCH_ACTIVATE) {
-    const r = gameMenuPress(panel, touchType, frame?.menuState ?? ROP5_GAMEMENU_STATE.ACTIVE);
-    genericEffects(r.fx);
-    // [p5-S10 mfix] A-03: CollBut = SetDead @0x14a4f6 + SetGameState(7,1) @0x14a506; the destination is mounted first
-    // and the GameMenu frame leaves only once it exists (a host with no collection model keeps the current frame).
-    const collectionHop = r.fx.some((e) => e.type === 'game-state' && e.state === 7);
-    for (const e of r.fx) {
-      if (e.type === 'menu-close') {
-        if (frame) frame.menuState = ROP5_GAMEMENU_STATE.CLOSING;
-        record({ fx: 'game-menu-close', via: e.via });
-      } else if (e.type === 'dead') {
-        if (collectionHop) continue; // torn down below, after the collection mounts
-        closeForm('gameMenu'); // SetDead @0x14a48e
-        if (frame) frame.menuState = ROP5_GAMEMENU_STATE.DEAD;
-      } else if (e.type === 'popup') {
-        open('popup', { popupType: e.popupType });
-      } else if (e.type === 'game-state') {
-        if (e.state === 8) open('menu'); // state 8 opens the SystemMenu @0x152620 (proven arm)
-        else if (e.state === 7) {
-          // LoadState state-7 arm @0x150d74-82 -> Collection::CreateForm(1,0,0,0) (L-screens section 6). Port-backed;
-          // without a model it records the named note and the GameMenu stays up.
-          const idx = stack.indexOf(frame);
-          const res = open('collection');
-          if (!res.opened) {
-            record({ fx: 'note', kind: 'game-state-7-collection-unavailable', state: 7 });
-          } else {
-            stack[stack.length - 1].origin = 'gameMenu'; // Collection::__Exit @0x129bca-d0 -> SetGameState(5,1)
-            if (idx >= 0) {
-              stack.splice(idx, 1);
-              record({ fx: 'close', screen: 'gameMenu', via: 'closeForm' });
-              frame.menuState = ROP5_GAMEMENU_STATE.DEAD;
-            }
-          }
-        } else record({ fx: 'refusal', reason: `rop5-router-game-state-unported:${e.state}` }); // U3
-      }
-    }
-    return r;
-  }
-
-  function dispatchPopup(panel) {
-    const frame = stack[stack.length - 1];
-    const type = frame?.popupType ?? 0;
-    if (panel === 'LeftButton' || panel === 'RightButton') {
-      const yes = panel === 'LeftButton';
-      const r = popupYesNo(type, yes);
-      genericEffects(r.fx);
-      for (const e of r.fx) {
-        if (e.type === 'close') close();
-        else if (e.type === 'event') routePopupEvent(frame, e.target, e.yes); // [p5-S06] P5-C28 type 1/2 owner leg
-        else if (e.type === 'callback') runPopupCallback(type, e.yes); // [p5-S09] P5-C44 type 9 Story callback
-      }
-      record({ fx: 'popup-answer', type, yes });
-      return r;
-    }
-    if (panel === 'AllTouch') {
-      // CODE @0x12e314, gate re-read byte-exact this round (P5-CC; the
-      // X-touch record had the polarity backwards for types 1/2): type 0
-      // acts only with the mode byte [popup+0x141]==2 (@0x12e31c-24);
-      // (type-1)&0xff <= 1 exits — TYPES 1 AND 2 NEVER RESPOND (@0x12e326-
-      // 2c); types 3..9 need a release inside (@0x12e330/@0x12e334); then
-      // type 3 clears [event+0x48] (@0x12e34a, the printpopup release),
-      // type 8 runs the stored callback (@0x12e354-60), everyone who
-      // passed ends in cflUiForm::SetDead(form,1) @0x1a0634 (@0x12e362-66).
-      const r = roP5PrintPopupAllTouch(type, ROP5_TOUCH_ACTIVATE, frame?.subsMode ?? 0);
-      if (r.inert) {
-        record({ fx: 'note', kind: 'all-touch-inert', type, reason: r.reason });
-        return { dismissed: false, type };
-      }
-      close();
-      if (r.releases === 'printpopup') {
-        vmVerbs.push({ screen: 'popup', verb: 'resolvePrintPopup' });
-        record({ fx: 'vm-verb', screen: 'popup', verb: 'resolvePrintPopup' });
-      }
-      if (r.releases === 'callback') {
-        record({ fx: 'refusal', reason: 'rop5-router-unported:popup-callback-type8 (@0x12e354-60 stored cb; no port callback bank)' });
-      }
-      record({ fx: 'popup-dismiss', via: 'AllTouch @0x12e314', type });
-      return { dismissed: true, type };
-    }
-    if (panel === 'IntuBut') {
-      record({ fx: 'refusal', reason: 'rop5-router-unported:intuition-btn (@0x12ed8d)' });
-      return { handled: false };
-    }
-    record({ fx: 'refusal', reason: `rop5-router-unknown-popup-panel:${panel}` });
-    return { handled: false };
-  }
-
-  function runPopupCallback(type, yes) { // SelectYesNo @0x12e46e -> [popup+0x168]([popup+0x16c], yes)
-    const cb = ROP5_POPUP_CALLBACKS[type];
-    const top = stack[stack.length - 1];
-    if (!cb || top?.screen !== cb.owner) { record({ fx: 'note', kind: 'popup-callback-unported', type, yes }); return; }
-    for (const e of loadingBtnCallback(yes).fx) {
-      if (e.type === 'dead') close(); // SetDead(menu, 1) @0x149f9e
-      else if (e.type === 'load-data') hostTransitions.loadRequest = Object.freeze({ loadType: e.loadType, arg: e.arg, gameState: 4, via: e.via });
-    }
-    record({ fx: 'popup-callback', type, name: cb.name, yes });
-  }
-
-  function runConfirmCallback(key, yes) {
-    const cb = ROP5_SMALLPOPUP_CALLBACKS[key];
-    const top = stack[stack.length - 1];
-    if (!cb || top?.screen !== cb.owner) {
-      record({ fx: 'note', kind: 'confirm-callback-ownerless', key, yes });
-      return;
-    }
-    if (key === 'NoticeDefaultTouched') {
-      const r = optionDefaultConfirm(optionState, yes); // keeps entry / push / pushSnapshot
-      optionState = r.state;
-      genericEffects(r.fx); // vib + three volumes -> audio.setOption (InitOptionData @0x11b298)
-    } else if (key === 'BackToMainMenu') {
-      for (const e of systemMenuBackToMain(yes).fx) { // NO: [] (cbz r1 @0x152410)
-        if (e.type === 'user-stat') record({ fx: 'user-stat', counter: e.counter, via: e.via });
-        else if (e.type === 'save-data') runSave({ saveType: e.saveType, via: e.via });
-        else if (e.type === 'exit') record({ fx: 'sysmenu-exit', code: e.code, via: e.via });
-        else if (e.type === 'close') closeForm('menu');
-        else if (e.type === 'close-ui') closeUI(e.via);
-        else if (e.type === 'leave-game') { hostTransitions.leaveGame = frozen({ via: e.via }); record({ fx: 'leave-game', via: e.via }); }
-        else if (e.type === 'screen' && e.screen === 'route') open('route');
-      }
-    }
-    record({ fx: 'popup-callback', name: cb.name, code: cb.code, yes });
-  }
-
-  /** [p5-S06] P5-C28 the shared vm-row effect drain (extracted from
-   *  dispatchVmRow so `routePopupEvent` can reuse it verbatim): vm-verb (with
-   *  optional args), close, sound, refusal, note. */
-  function applyVmFx(frame, fxList = []) {
-    for (const fx of fxList) {
-      switch (fx.type) {
-        case 'vm-verb': {
-          const rec = Array.isArray(fx.args)
-            ? { screen: frame.screen, verb: fx.verb, args: Object.freeze([...fx.args]) }
-            : { screen: frame.screen, verb: fx.verb };
-          vmVerbs.push(rec);
-          record({ fx: 'vm-verb', ...rec });
-          break;
-        }
-        case 'screen':
-          if (fx.screen === 'collection') {
-            mountRouterCollection(open, record, stack, surface, applyVmFx, fx.owner ?? frame.screen);
-          } else {
-            record({ fx: 'note', screen: frame.screen, ...fx });
-          }
-          break;
-        case 'close':
-          close();
-          break;
-        case 'confirm-callback':
-          runConfirmCallback(fx.callback, fx.yes);
-          break;
-        case 'sound':
-          runSound(fx.id);
-          break;
-        case 'refusal':
-          record({ fx: 'refusal', reason: fx.reason });
-          break;
-        default:
-          record({ fx: 'note', screen: frame.screen, ...fx });
-          break;
-      }
-    }
-  }
-
-  function dispatchVmRow(frame, row, point = null) {
-    // P5-BC: the inquiry/subs/insight screens answer to release-inside (type
-    // 3 @0x1a067e) like every other family. All refusals come back as DATA
-    // (`rop5-inquiry-inert-stage`, `rop5-subs-clue-not-shown` ...), never a
-    // throw; `vm-verb` effects queue the park resolver for the host.
-    // [p5-FC] the release point rides as the third argument for screens whose
-    // final judgement is geometric (the QTE press circle @0x11cd42); the
-    // existing view-activators take (view, row) and ignore it.
-    const spec = ROP5_ROUTER_SCREENS[frame.screen];
-    const r = spec.viewActivate(frame.vmView, row, point);
-    frame.vmView = r.view;
-    const surfW = surface?.width ?? frame.formW;
-    const surfH = surface?.height ?? frame.formH;
-    frame.rows = spec.rowsFn(r.view, surfW, surfH, { rects: frame.vmRects });
-    applyVmFx(frame, r.fx ?? []);
-    return r;
-  }
-
-  /** [p5-S06] P5-C28 CommonPopup::SelectYesNo @0x12e400 closes the popup
-   *  (SetDead @0x12e43c) and then calls the OWNER form's SelectPopYesNo:
-   *  type 1 -> Subs @0x12e452-58, type 2 -> Inquiry @0x12e46c-72. The owner
-   *  frame sits under the popup.
-   *  [p5-S06 mfix] A-02: only a popup the subs/inquiry confirm leg opened
-   *  (`popupOwner`) reaches an owner. ShowCommonPopup @0x1518e8 has three
-   *  callers (SetPrintTextPopup type 3, Inquiry SetInquiryState @0x17ee26
-   *  type 2, Subs SetSubsState @0x18032e type 1) and each SelectPopYesNo has
-   *  the single SelectYesNo caller, while op109-112 go SetShowPopup @0x1461dc
-   *  -> form 0x1c/0x1d and never reach either; the port's kind-as-type
-   *  mount of those (P5-C12) therefore answers nobody — a note, no refusal. */
-  function routePopupEvent(frame, target, yes) {
-    if (frame?.popupOwner !== target) {
-      record({ fx: 'note', kind: 'popup-event-ownerless', target, type: frame?.popupType ?? null });
-      return;
-    }
-    const spec = ROP5_ROUTER_SCREENS[target];
-    const owner = stack.find((f) => f.screen === target);
-    if (!owner || typeof spec?.popupAnswer !== 'function') {
-      record({ fx: 'refusal', reason: `rop5-router-popup-event-unowned:${target}` });
-      return;
-    }
-    const r = spec.popupAnswer(owner.vmView, yes);
-    owner.vmView = r.view;
-    owner.rows = spec.rowsFn(
-      r.view, surface?.width ?? owner.formW, surface?.height ?? owner.formH, { rects: owner.vmRects },
-    );
-    applyVmFx(owner, r.fx ?? []);
-    record({ fx: 'popup-event', target, yes });
-  }
-
-  function dispatchCollectionRow(frame, row) {
-    // A locked tile, an out-of-range page button etc. all come back as DATA
-    // refusals, never a throw (`rop5-collection-item-locked` @0x12ac62).
-    const { view, fx } = roP5CollectionActivate(frame.collection, row);
-    frame.collection = view;
-    const surfW = surface?.width ?? frame.formW;
-    const surfH = surface?.height ?? frame.formH;
-    frame.rows = roP5CollectionViewRows(view, surfW, surfH);
-    genericEffects(fx);
-    for (const e of fx) {
-      if (e.type === 'close') {
-        close();
-        record({ fx: 'collection-close' });
-        if (frame.origin === 'gameMenu') {
-          // Collection::__Exit @0x129b94: SetDead @0x129b9a; neither origin flag is set -> SetGameState(5,1)
-          // @0x129bca-d0 -> LoadState state 5 @0x150d49 -> ShowForm<cGameInGameMenu>.
-          open('gameMenu');
-          record({ fx: 'game-state', state: 5, via: 'Collection::__Exit @0x129bca-0x129bd0 SetGameState(5,1)' });
-        } else if (frame.origin === 'route') {
-          open('route');
-          record({ fx: 'collection-return-route' });
-        } else if (frame.origin) {
-          resumeRouterCollectionOwner(stack, surface, applyVmFx, frame.origin);
-        }
-      } else if (e.type === 'refusal') {
-        record({ fx: 'refusal', reason: e.reason, at: e.at ?? null });
-      } else {
-        record({ fx: e.type, ...e });
-      }
-    }
-    return { panel: row.panel, fx };
-  }
-
-  function dispatchOfflineForm(frame, row) {
-    if (frame.screen === 'profile' && Number.isInteger(row.profileIndex)) {
-      frame.viewedProfiles.add(row.profileIndex);
-      record({ fx: 'profile-view', index: row.profileIndex });
-      return { panel: row.panel, viewed: [...frame.viewedProfiles] };
-    }
-    if (row.panel === 'CancelBtn') {
-      const viewed = frame.screen === 'profile' ? [...frame.viewedProfiles] : [];
-      const origin = frame.origin;
-      close();
-      if (frame.screen === 'profile' && typeof onProfileClose === 'function') {
-        onProfileClose(viewed);
-      }
-      if (origin && ROP5_ROUTER_SCREENS[origin]) open(origin);
-      record({ fx: 'offline-form-close', screen: frame.screen, origin, ...(viewed.length ? { viewed } : {}) });
-      return { panel: row.panel, closed: true, origin, viewed };
-    }
-    record({ fx: 'note', kind: 'offline-form-notice', screen: frame.screen, notice: frame.notice });
-    return { panel: row.panel, notice: frame.notice };
-  }
-
-  function dispatch(screen, panel, touchType = ROP5_TOUCH_ACTIVATE, frame = stack[stack.length - 1]) {
-    if (screen === 'route') return dispatchRoute(panel);
-    if (screen === 'options') return dispatchOptions(frame, panel);
-    if (screen === 'menu') return dispatchMenu(panel, touchType);
-    if (screen === 'gameMenu') return dispatchGameMenu(frame, panel, touchType);
-    if (screen === 'popup') return dispatchPopup(panel);
-    record({ fx: 'refusal', reason: `rop5-router-undispatched:${screen}:${panel}` });
-    return null;
-  }
-
-  function cancel() {
-    const frame = stack[stack.length - 1];
-    if (!frame) return { handled: false, reason: 'no-open-form' };
-    const hadDown = Boolean(frame.down);
-    frame.down = null;
-    return { handled: false, frame: frame.screen, outcome: 'cancelled', hadDown };
-  }
-
-  function feed(phase, x, y) {
-    const frame = stack[stack.length - 1];
-    if (!frame) return { handled: false, reason: 'no-open-form' };
-    if (phase === 'cancelled') return cancel();
-    const row = rowHit(frame, x, y);
-    if (phase === 'press') {
-      frame.down = row ? { panel: row.panel, x, y } : null;
-      const type = touchType(ROP5_TOUCH_PRESS, Boolean(row));
-      if (row && type === frame.activate) {
-        const result = dispatch(frame.screen, row.panel, type, frame); // no family acts on press
-        return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
-      }
-      return { handled: false, frame: frame.screen, touchType: type };
-    }
-    if (phase === 'move') {
-      return { handled: false, frame: frame.screen, hover: row ? row.panel : null };
-    }
-    if (phase !== 'release') {
-      return { handled: false, frame: frame.screen, outcome: 'ignored-phase', phase };
-    }
-    // release (the activation arm for every family)
-    const down = frame.down;
-    frame.down = null;
-    if (!row) {
-      if (down) record({ fx: 'note', kind: 'release-outside', panel: down.panel });
-      return { handled: false, frame: frame.screen, outcome: 'release-outside' };
-    }
-    const type = touchType(ROP5_TOUCH_RELEASE, true); // inside -> 3 (@0x1a067e)
-    if (!down || down.panel !== row.panel) {
-      return { handled: false, frame: frame.screen, outcome: 'not-pressed-inside' };
-    }
-    if (type !== frame.activate) {
-      return { handled: false, frame: frame.screen, touchType: type };
-    }
-    if (ROP5_ROUTER_SCREENS[frame.screen]?.vmScreen) {
-      const result = dispatchVmRow(frame, row, { x, y });
-      return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
-    }
-    if (frame.offlineForm) {
-      const result = dispatchOfflineForm(frame, row);
-      return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
-    }
-    if (frame.screen === 'collection') {
-      const result = dispatchCollectionRow(frame, row);
-      return { handled: true, frame: 'collection', panel: row.panel, result, touchType: type };
-    }
-    if (frame.screen === 'route' && row.kind === 'route-node') {
-      // [p5-GC] release-inside on a route node row: the native crossing.
-      const result = dispatchRouteNode(frame, row);
-      return { handled: true, frame: 'route', panel: row.panel, result, touchType: type };
-    }
-    const result = dispatch(frame.screen, row.panel, type, frame);
-    return { handled: true, frame: frame.screen, panel: row.panel, result, touchType: type };
-  }
-
-  function tick() {
-    const out = [];
-    for (const frame of [...stack]) {
-      // cGameCommonPopup::_cusUIDraw__OnProcess @0x12e2d0: s16[0x140] == 0x100 (type 0, mode 1) @0x12e2d8
-      if (frame.screen === 'popup' && (frame.popupType ?? 0) === POPUP_TYPES.SAVE && frame.subsMode === 1) {
-        record({ fx: 'user-stat', counter: 0, via: 'PlusCntValueByGoal @0x11b940 (bl @0x12e2e8; no-op while CurBigGoalIdx == -1, S08 U2)' });
-        const r = runSave({ saveType: 0, via: 'cGameCommonPopup::_cusUIDraw__OnProcess @0x12e2f9' });
-        const failed = r && r.saved === false && !r.gated;
-        frame.subsMode = 2; // [0x141]++ @0x12e2fc-302
-        frame.saveOutcome = frozen({
-          saved: !(r && r.saved === false),
-          gated: Boolean(r?.gated),
-          failure: failed ? (r.saveFailure ?? lastSaveFailure) : null,
-        });
-        record({ fx: 'save-popup', mode: 2, saved: frame.saveOutcome.saved, failed: Boolean(failed) });
-        out.push({ screen: 'popup', event: 'save-popup-process' });
-      }
-    }
-    const gm = stack.find((f) => f.screen === 'gameMenu' && f.menuState === ROP5_GAMEMENU_STATE.CLOSING);
-    if (gm) { // OnSpriteEnd: close sprite ends -> SetDead @0x14a7e0 + SetGameState @0x14a7fe, [0x184]=0 @0x14a804
-      closeForm('gameMenu');
-      gm.menuState = ROP5_GAMEMENU_STATE.DEAD;
-      record({ fx: 'game-menu-dead', via: 'cGameInGameMenu::OnSpriteEnd @0x14a7e0 SetDead + SetGameState @0x14a7fe' });
-      out.push({ screen: 'gameMenu', event: 'game-menu-dead' });
-    }
-    return frozen(out);
-  }
-
-  function popupStateOf() {
-    const frame = stack.findLast((f) => f.screen === 'popup');
-    if (!frame) return null;
-    const type = frame.popupType ?? 0;
-    return frozen({
-      type,
-      mode: frame.subsMode,
-      textRow: type === 0 ? (ROP5_SAVE_POPUP_TEXT_ROWS[frame.subsMode] ?? null) : null,
-      saveOutcome: frame.saveOutcome ?? null,
-      failed: Boolean(frame.saveOutcome?.failure),
-    });
-  }
-
-  return Object.freeze({
-    open,
-    close,
-    tick,
-    popupStateOf,
-    gameMenuStateOf: () => stack.findLast((f) => f.screen === 'gameMenu')?.menuState ?? null,
-    /** [p5-S10 mfix] A-02: the play loop that drives this router hands over its parsed tables (the form-59
-     *  confirm resolves SET_39 rows 109/44/45 from them); tables passed at construction are kept. */
-    bindTables(parsed) {
-      if (!tables && parsed?.sheets) tables = parsed;
+function buildRouterQueryApi(rt) {
+  return {
+    stackOf: () => frozen(routerFrames(rt).map((f) => ({ screen: f.screen, formId: f.formId, popupType: f.popupType }))),
+    /** Shared `platform/ui-stack/form-stack.js` snapshot: entry order, modal
+     *  top and focus-trap truth (the frames themselves stay in `payload.frame`
+     *  because stack entries are frozen). */
+    formStackOf: () => Object.freeze({
+      entries: rt.formStack.entries(),
+      size: rt.formStack.size(),
+      top: rt.formStack.top(),
+      modalTopIndex: rt.formStack.modalTopIndex(),
+      focusTrapped: rt.formStack.isFocusTrapped(),
+    }),
+    /** True when a modal frame above suppresses `screen` (native ShowForm order). */
+    isSuppressed(screen) {
+      const list = routerFrames(rt);
+      const idx = list.map((f) => f.screen).lastIndexOf(screen);
+      return idx < 0 ? false : rt.formStack.isSuppressed(idx);
     },
-    bindCollection(next) {
-      collectionSource = next ?? null;
-    },
-    /** [p5-DC] §3 host-side frame teardown: destroy ONE mounted form by name
-     *  (and anything layered above it) when the VM closes it — e.g. the
-     *  op154 inquiry close, whose park the host resolves. Returns
-     *  `{closed, removed:[...]}`; a screen that is not mounted is a no-op, not
-     *  a throw. `vmClose` is the vm-screen-spelled alias of the same call. */
-    closeForm,
-    closeUI,
-    vmClose: (screen) => closeForm(screen),
-    /** Host page control: which wired panels of a screen are shown (the
-     *  ring menu shares rects; the native `StartUp` visibility calls pick
-     *  the live page). Narrows the native visibility bank (`nativeBankOf`)
-     *  and can never re-enable a hidden control. Call before `open`. */
-    showPage(screen, panels) {
-      if (!Array.isArray(panels)) throw rop5UiError('form-id', 'showPage needs a panel array');
-      shownByScreen.set(screen, [...panels]);
-      for (const f of stack) {
-        if (f.screen === screen) {
-          f.shownSet = new Set(panels);
-          f.rows = liveRowsOf(f);
-        }
-      }
-    },
-    stackOf: () => frozen(stack.map((f) => ({ screen: f.screen, formId: f.formId, popupType: f.popupType }))),
     frameInfoOf: (screen) => {
-      const frame = stack.findLast((f) => f.screen === screen);
+      const frame = routerFrames(rt).findLast((f) => f.screen === screen);
       if (!frame) return null;
       return frozen({
         screen: frame.screen,
@@ -1665,41 +3320,269 @@ export function createRoP5FormRouter(opts = {}) {
         subsMode: frame.subsMode ?? null,
         notice: frame.notice ?? null,
         offlineForm: Boolean(frame.offlineForm),
+        ...routerFrameOriginFields(frame, screen),
+        tab: screen === 'options' ? (rt.optionState.tab ?? null)
+          : (screen === 'collection' ? (frame.collection?.tab ?? null) : null),
+        ...(screen === 'collection' ? {
+          dossierMode: frame.collection?.dossierMode ?? null,
+          detailFullscreen: frame.collection?.detailFullscreen === true,
+        } : {}),
+        ...(screen === 'extra' ? {
+          extraArtworkFullscreen: Boolean(frame.extraArtworkFullscreen),
+          fullscreenArtwork: frame.vmView?.fullscreenArtwork ?? null,
+          bgmPlaying: frame.vmView?.bgmPlaying === true,
+          bgmTrackId: frame.vmView?.bgmTrackId ?? null,
+        } : {}),
+        ...routerFrameClockFields(frame, screen),
+        scrollY: Number.isFinite(frame.wheelOffset) ? frame.wheelOffset : 0,
       });
     },
+    /** RouteMap scroll/timeline state for the native painter. */
+    routeMetricsOf: (screen) => routerRouteMetricsView(rt, screen),
+    routeStateOf: (screen) => routerRouteMetricsView(rt, screen),
     /** The parsed shipped form by id (host geometry seams — e.g. the play
      * loop reads form 37's board/tray/CancelBtn rects for op240). */
-    formOf: (formId) => forms[formId] ?? null,
+    formOf: (formId) => rt.forms[formId] ?? null,
     rowsOf: (screen) => {
-      const frame = stack.find((f) => f.screen === screen);
-      return frame ? frozen(frame.rows) : null;
+      const frame = routerFrames(rt).find((f) => f.screen === screen);
+      if (!frame) return null;
+      return frozen(frame.rows.map((row) => ({
+        ...row,
+        pressed: rt.pressedPanel !== null && row.panel === rt.pressedPanel,
+      })));
     },
-    press: (x, y) => feed('press', x, y),
-    move: (x, y) => feed('move', x, y),
-    release: (x, y) => feed('release', x, y),
-    cancel,
-    optionStateOf: () => optionState,
-    enterGameOf: () => (hostTransitions.enterGame ? frozen(hostTransitions.enterGame) : null),
-    takeEnterGame: () => { const v = hostTransitions.enterGame; hostTransitions.enterGame = null; return v; },
-    enterIntroOf: () => (hostTransitions.enterIntro ? frozen(hostTransitions.enterIntro) : null),
-    takeEnterIntro: () => { const v = hostTransitions.enterIntro; hostTransitions.enterIntro = null; return v; },
-    takeLoadRequest: () => { const v = hostTransitions.loadRequest; hostTransitions.loadRequest = null; return v; },
-    leaveGameOf: () => hostTransitions.leaveGame,
-    takeLeaveGame: () => { const v = hostTransitions.leaveGame; hostTransitions.leaveGame = null; return v; },
-    takeRouteOpened: () => { const v = hostTransitions.routeOpened; hostTransitions.routeOpened = false; return v; },
-    /** Open the popup the VM `popup` park names (op109-113/204 ->
-     *  SetShowPopup @0x1461dc; poll @0x13fcd6 reads [event+0xcf]). P5-CC:
-     *  `text` (+`subsMode`) carries the op71 printpopup string —
-     *  `SetPrintTextPopup` @0x13f0cc = ShowCommonPopup(3) @0x1518e8 +
-     *  SetCommonSubsStr @0x12e3f8 ([popup+0x144]) + [ev+0x48]=1.
-     *  [p5-S06 mfix] A-02: `owner` ('subs'|'inquiry') is passed ONLY by the
-     *  investigation confirm legs (ShowCommonPopup(1) @0x18032e / (2)
-     *  @0x17ee26); their YES/NO then reaches that form's SelectPopYesNo. */
-    ...buildRouterVmApi({ stack, surface, open, record, applyVmFx, vmVerbs }),
-    logOf: () => frozen(log),
-    saveFailureOf: () => lastSaveFailure,
-    surfaceOf: () => (surface ? { ...surface } : null),
-  });
+    optionStateOf: () => Object.freeze({ ...rt.optionState, ...rt.optionState.vol }),
+    collectionViewOf: () => routerFrames(rt).findLast((f) => f.screen === 'collection')?.collection ?? null,
+    extraArtworkFullscreenOf: (screen = 'extra') => Boolean(
+      routerFrames(rt).findLast((f) => f.screen === screen)?.extraArtworkFullscreen,
+    ),
+    logOf: () => frozen(rt.log),
+    saveFailureOf: () => rt.lastSaveFailure,
+    surfaceOf: () => (rt.surface ? { ...rt.surface } : null),
+  };
+}
+
+function buildRouterConfigApi(rt) {
+  return {
+    /** [p5-S10 mfix] A-02: the play loop that drives this router hands over its parsed tables (the form-59
+     *  confirm resolves SET_39 rows 109/44/45 from them); tables passed at construction are kept. */
+    bindTables(parsed) {
+      if (!rt.tables && parsed?.sheets) rt.tables = parsed;
+    },
+    bindCollection(next) {
+      rt.collectionSource = next ?? null;
+    },
+    /** [P5-UI-16] rebind the local Extra catalogue (save/profile refresh). */
+    bindExtra(next) {
+      rt.extraSource = next ?? null;
+    },
+    bindRoute(next) {
+      rt.routeModel = next ?? null;
+      for (const frame of routerFrames(rt)) {
+        if (frame.screen !== 'route') continue;
+        frame.route = resolveRouteModel(rt);
+        const surfW = rt.surface?.width ?? frame.formW;
+        const surfH = rt.surface?.height ?? frame.formH;
+        const state = buildRouteOpenState('route', frame.route, surfW, surfH, {
+          currencies: resolveRouteCurrencies(
+            frame.route?.currencies ?? frame.route?.routeState?.currencies ?? rt.currencies ?? null,
+          ),
+          tables: rt.tables ?? null,
+          existDg: rt.existDg ?? null,
+        });
+        frame.scrollRow = state.scrollRow;
+        frame.routeMetrics = state.routeMetrics;
+        const maxScroll = state.routeMetrics?.maxScroll ?? 0;
+        const scrollX = Math.max(0, Math.min(maxScroll, frame.routeScrollX ?? 0));
+        frame.routeScrollX = scrollX;
+        frame.nodeRows = routeNodeRows(frame.route, frame.formW, frame.formH, {
+          scrollX, tables: rt.tables ?? null, existDg: rt.existDg ?? null,
+        });
+        frame.rows = routerLiveRowsOf(rt, frame);
+      }
+    },
+    /** Host page control: which wired panels of a screen are shown (the
+     *  ring menu shares rects; the native `StartUp` visibility calls pick
+     *  the live page). Narrows the native visibility bank (`routerNativeBankOf`)
+     *  and can never re-enable a hidden control. Call before `open`. */
+    showPage(screen, panels) {
+      if (!Array.isArray(panels)) throw rop5UiError('form-id', 'showPage needs a panel array');
+      rt.shownByScreen.set(screen, [...panels]);
+      for (const f of routerFrames(rt)) {
+        if (f.screen === screen) {
+          f.shownSet = new Set(panels);
+          f.rows = routerLiveRowsOf(rt, f);
+        }
+      }
+    },
+  };
+}
+
+function buildRouterHostApi(rt) {
+  return {
+    takeExitRequest: () => { const v = rt.exitRequested; rt.exitRequested = null; return v; },
+    enterGameOf: () => (rt.hostTransitions.enterGame ? frozen(rt.hostTransitions.enterGame) : null),
+    takeEnterGame: () => { const v = rt.hostTransitions.enterGame; rt.hostTransitions.enterGame = null; return v; },
+    enterIntroOf: () => (rt.hostTransitions.enterIntro ? frozen(rt.hostTransitions.enterIntro) : null),
+    takeEnterIntro: () => { const v = rt.hostTransitions.enterIntro; rt.hostTransitions.enterIntro = null; return v; },
+    takeLoadRequest: () => { const v = rt.hostTransitions.loadRequest; rt.hostTransitions.loadRequest = null; return v; },
+    leaveGameOf: () => rt.hostTransitions.leaveGame,
+    takeLeaveGame: () => { const v = rt.hostTransitions.leaveGame; rt.hostTransitions.leaveGame = null; return v; },
+    takeRouteOpened: () => { const v = rt.hostTransitions.routeOpened; rt.hostTransitions.routeOpened = false; return v; },
+  };
+}
+
+const ROP5_ROUTER_RT_BY_API = new WeakMap();
+
+function resolveRouterRt(target) {
+  if (!target || typeof target !== 'object') return null;
+  const mapped = ROP5_ROUTER_RT_BY_API.get(target);
+  if (mapped) return mapped;
+  if (target.formStack && Array.isArray(target.log)) return target;
+  return null;
+}
+
+/**
+ * Mouse-wheel / trackpad wheel dispatch for the mounted router frame.
+ * RouteMap pans horizontally; Collection and Extra page their list views;
+ * offline lists (Shop etc.) track a scroll offset.
+ */
+function wheelStepPage(current, count, deltaY) {
+  const step = deltaY > 0 ? 1 : (deltaY < 0 ? -1 : 0);
+  return Math.max(0, Math.min(count - 1, current + step));
+}
+
+function routerWheelRoute(rt, frame, deltaY) {
+  if (!frame.routeMetrics || !frame.route) return frozen({ handled: false, screen: 'route', reason: 'no-route-model' });
+  frame.routeScrollTween = null;
+  const before = frame.routeScrollX ?? 0;
+  routerSetRouteScrollX(rt, frame, before + deltaY);
+  const scrollX = frame.routeScrollX;
+  if (scrollX !== before) routerMarkRouteScroll(frame);
+  return frozen({ handled: scrollX !== before, screen: 'route', scrollX, maxScroll: frame.routeMetrics.maxScroll ?? 0 });
+}
+
+function routerWheelCollection(rt, frame, deltaY) {
+  const view = frame.collection;
+  if (!view) return frozen({ handled: false, screen: 'collection', reason: 'no-collection-view' });
+  const pageCount = roP5CollectionPageCount(view);
+  const page = wheelStepPage(view.page, pageCount, deltaY);
+  if (page === view.page) return frozen({ handled: false, screen: 'collection', page, pageCount, reason: 'page-edge' });
+  frame.collection = Object.freeze({ ...view, page, selected: -1 });
+  frame.rows = roP5CollectionViewRows(frame.collection, frame.formW, frame.formH);
+  routerRecord(rt, { fx: 'collection-page', page });
+  return frozen({ handled: true, screen: 'collection', page, pageCount });
+}
+
+function routerWheelExtra(rt, frame, deltaY) {
+  const view = frame.vmView;
+  if (!view || view.hub === true || view.formId === 48) {
+    return frozen({ handled: false, screen: 'extra', reason: 'extra-hub' });
+  }
+  const pageCount = rop5ExtraPageCount(view);
+  const page = wheelStepPage(view.page, pageCount, deltaY);
+  if (page === view.page) return frozen({ handled: false, screen: 'extra', page, pageCount, reason: 'page-edge' });
+  const nextView = frozen({ ...view, page, selected: -1 });
+  frame.vmView = nextView;
+  const spec = ROP5_ROUTER_SCREENS.extra;
+  frame.rows = spec.rowsFn(nextView, rt.surface?.width ?? frame.formW, rt.surface?.height ?? frame.formH, { rects: frame.vmRects });
+  routerRecord(rt, { fx: 'extra-page', page });
+  return frozen({ handled: true, screen: 'extra', page, pageCount });
+}
+
+function routerWheelOffline(rt, frame, deltaY) {
+  const before = Number.isFinite(frame.wheelOffset) ? frame.wheelOffset : 0;
+  const next = Math.max(0, Math.min(600, before + deltaY));
+  frame.wheelOffset = next;
+  routerRecord(rt, { fx: 'wheel', screen: frame.screen, deltaY, scrollY: next });
+  return frozen({ handled: next !== before, screen: frame.screen, scrollY: next });
+}
+
+function routerWheelDeltaOf(input) {
+  if (typeof input === 'number') return Number.isFinite(input) ? input : null;
+  if (!input || typeof input !== 'object') return null;
+  const mode = Number(input.deltaMode ?? 0);
+  const scale = mode === 1 ? 16 : (mode === 2 ? 480 : 1);
+  const dx = Number(input.deltaX ?? 0);
+  const dy = Number(input.deltaY ?? input.wheelDeltaY ?? input.wheelDelta ?? 0);
+  const primary = (Number.isFinite(dx) && Math.abs(dx) > Math.abs(Number.isFinite(dy) ? dy : 0)) ? dx : dy;
+  return Number.isFinite(primary) ? primary * scale : null;
+}
+
+function routerWheelForRt(rt, deltaInput) {
+  const frame = routerTopFrame(rt);
+  if (!frame) return frozen({ handled: false, reason: 'no-open-form' });
+  const deltaY = routerWheelDeltaOf(deltaInput);
+  if (deltaY === null) return frozen({ handled: false, reason: 'bad-wheel-delta' });
+  if (frame.screen === 'route') return routerWheelRoute(rt, frame, deltaY);
+  if (frame.screen === 'collection') return routerWheelCollection(rt, frame, deltaY);
+  if (frame.screen === 'extra') return routerWheelExtra(rt, frame, deltaY);
+  if (frame.offlineForm) return routerWheelOffline(rt, frame, deltaY);
+  return frozen({ handled: false, screen: frame.screen, reason: 'no-wheel-scroll' });
+}
+
+export function rop5RouterWheel(target, deltaY) {
+  const rt = resolveRouterRt(target);
+  if (!rt) return frozen({ handled: false, reason: 'no-router' });
+  return routerWheelForRt(rt, deltaY);
+}
+
+/** Frozen public router API built from cohesive builders. */
+function buildRouterPublicApi(rt) {
+  const api = Object.assign(
+    {},
+    buildRouterCoreApi(rt),
+    buildRouterQueryApi(rt),
+    buildRouterConfigApi(rt),
+    buildRouterHostApi(rt),
+    buildRouterVmApi(rt),
+  );
+  // Accessor, not a spread value: `pressedPanel` tracks the live router state.
+  Object.defineProperty(api, 'pressedPanel', { enumerable: true, get: () => rt.pressedPanel });
+  const frozenApi = Object.freeze(api);
+  ROP5_ROUTER_RT_BY_API.set(frozenApi, rt);
+  return frozenApi;
+}
+
+export function createRoP5FormRouter(opts = {}) {
+  const rt = {
+    forms: opts.forms ?? {},
+    surface: opts.surface ?? null,
+    save: opts.save ?? null,
+    audio: opts.audio ?? null,
+    onLog: opts.onLog === undefined ? () => {} : opts.onLog,
+    onProfileClose: opts.onProfileClose ?? null,
+    onExit: typeof opts.onExit === 'function' ? opts.onExit : null,
+    extraUnlocked: typeof opts.extraUnlocked === 'function' ? opts.extraUnlocked : null,
+    collectionPageSize: opts.collectionPageSize ?? undefined,
+    routeModel: opts.route ?? null,
+    currencies: opts.currencies ?? opts.routeCurrencies ?? null,
+    existDg: opts.existDg ?? null,
+    tables: opts.tables ?? null,
+    // [P5-G27] deterministic offline push default (0 = notifications off):
+    // a bare createOptionState({}) left push UNKNOWN and the gameplay-row
+    // toggle threw `unknown-push` on the very first press.
+    optionState: opts.option ?? createOptionState({ push: 0 }),
+    collectionSource: opts.collection ?? null,
+    extraSource: opts.extra ?? null,
+    gameSwitch: opts.gameSwitch ?? null,
+    play: opts.play ?? null,
+    lastFocusChapter: null,
+    onCollectionRead: typeof opts.onCollectionRead === 'function'
+      ? opts.onCollectionRead
+      : (typeof opts.collectionRead === 'function' ? opts.collectionRead : null),
+    formStack: createFormStack(),
+    log: [],
+    pressedPanel: null,
+    exitRequested: null,
+    // Host world transitions: enterGame (@0x1600fc), enterIntro (@0x160082),
+    // loadRequest, leaveGame, routeOpened (@0x15ff14).
+    hostTransitions: { enterGame: null, enterIntro: null, loadRequest: null, leaveGame: null, routeOpened: false },
+    lastSaveFailure: null, // [p5-S08] P5-C11: last router-level save failure
+    vmVerbs: [], // P5-BC: queued park resolvers ('resolveInquiryOpen' ...)
+    shownByScreen: new Map(), // host page control (ring/visibility banks)
+  };
+  return buildRouterPublicApi(rt);
 }
 
 /**

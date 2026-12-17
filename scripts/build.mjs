@@ -531,7 +531,7 @@ async function pruneEmptyDirs(dir) {
 }
 
 async function verifyBootResources(rootDir, selectedDirs) {
-  for (const required of ['public/index.html', 'public/styles.css', 'src/entry.js', 'src/app.js']) {
+  for (const required of ['public/index.html', 'public/styles.css', 'src/entry.js', 'src/packs/rop1/index.js']) {
     await access(join(rootDir, required)).catch((e) => { throw err(`missing boot resource ${required}`, e); });
   }
   if (!selectedDirs.has('assets')) return;

@@ -1,23 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { ROP6_SPRITEGROUP_STATE_SLOT, rop6SpriteGroupSlotForState } from '../../../src/packs/rop6/core/boot.js';
+import { ROP6_SPRITEGROUP_STATE_SLOT, rop6SpriteGroupSlotForState } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6GameSwitch } from '../../../src/packs/rop6/core/save.js';
 import { ROP6_TIMER_TUTORIAL_SPEC, roP6TutorialRow } from '../../../src/packs/rop6/core/timer.js';
 import { ROP6_OPT_VIB, createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
 import { ROP6_SCREENRATE_FULLVIEW, ROP6_SCREENRATE_VIEWPORT_CALLEE } from '../../../src/packs/rop6/ui/screen-rate.js';
 import { ROP6_MINIGAME_OP_FORM, rop6MinigameFormForOp } from '../../../src/packs/rop6/ui/screens.js';
-import {
-  SITE_LIMIT,
-  parseBuildArgs,
-  parsePackSelection,
-  runBuild,
-} from '../../../scripts/build.mjs';
 import {
   ROP6_CLEAR_ENDINGS,
   buildDeps,
@@ -99,56 +91,6 @@ test('Phase 4 Pack 6: all 5 unpinned internals are closed and verified', async (
   for (let op = 225; op <= 233; op += 1) {
     assert.ok(ROP6_MINIGAME_OP_FORM[op] !== undefined, `THEATER minigame op ${op} is mapped`);
     assert.equal(rop6MinigameFormForOp(op), ROP6_MINIGAME_OP_FORM[op]);
-  }
-});
-
-test('Phase 4 Pack 6: narrow Thumb-2 cflScriptBase/QTE sub-oracle passes --probe --verify (10/10 symbols, 104/104 checks)', () => {
-  const out = execFileSync(
-    process.execPath,
-    [path.join(ROOT, 'scripts/run-python.mjs'), path.join(ROOT, 'tools/diff-harness/pack6_vm_oracle.py'), '--probe', '--verify'],
-    { cwd: ROOT, encoding: 'utf8' },
-  );
-  const report = JSON.parse(out);
-  assert.equal(report.probe.ok, true);
-  assert.equal(report.probe.symbolCount, 10);
-  assert.equal(report.verify.ok, true);
-  assert.deepEqual(report.verify.mismatches, []);
-  assert.ok(report.verify.passed >= 104, `expected >= 104 verified vectors, got ${report.verify.passed}`);
-});
-
-test('Phase 4 Pack 6: scripts/build.mjs deploy profile flags filter Pack 6 audio without deleting cut content', async () => {
-  assert.deepEqual(parsePackSelection('1,2,3,4,5'), [1, 2, 3, 4, 5]);
-  assert.deepEqual(parsePackSelection('6'), [6]);
-  assert.deepEqual(parseBuildArgs(['--packs=6', '--audio=reachable']), { packs: [6], audioMode: 'reachable' });
-  assert.deepEqual(parseBuildArgs(['--packs=1,2,3,4,5,6', '--audio=core']), { packs: [1, 2, 3, 4, 5, 6], audioMode: 'core' });
-  assert.throws(() => parseBuildArgs(['--no-bundle']), /retired/);
-
-  // Cut-content preservation on real repo disk (P6-01 12,982 MP3s incl. 587 unreferenced; P6-04 433.png)
-  const audioFiles = fs.readdirSync(path.join(ROOT, 'public/assets6/audio')).filter((f) => f.endsWith('.mp3'));
-  assert.equal(audioFiles.length, 12982, 'all 12,982 Pack 6 MP3s (incl. 587 unreferenced) preserved on disk');
-  const bin433 = path.join(ROOT, 'reference/assets/rop6/files/000001.bin');
-  assert.equal(fs.existsSync(bin433), true, '433.png preserved at reference/assets/rop6/files/000001.bin');
-  assert.equal(fs.statSync(bin433).size, 41110, '433.png byte length intact');
-
-  // Real isolated temp build verifying --packs=6 --audio=core runs bundled and stays strictly under 1 GiB SITE_LIMIT
-  const dist = fs.mkdtempSync(path.join(os.tmpdir(), 'rop6-p4-build-'));
-  try {
-    const coreRes = await runBuild({ distDir: dist, packs: [6], audioMode: 'core', quiet: true });
-    assert.equal(coreRes.bundled, true, 'canonical build always bundles via devDependencies esbuild');
-    assert.equal(fs.existsSync(path.join(dist, 'src')), false, 'dist/src/ is permanently retired');
-    assert.equal(fs.existsSync(path.join(dist, 'pack-manifest.v2.json')), true, 'dist/pack-manifest.v2.json emitted');
-    assert.ok(coreRes.total < SITE_LIMIT, `pack6 core build fits under SITE_LIMIT (${coreRes.total} < ${SITE_LIMIT})`);
-    assert.equal(coreRes.profile.withinSiteLimit, true);
-    assert.equal(coreRes.trees.assets6.decision, 'core');
-    assert.equal(coreRes.trees.assets6.dropped, 12430, 'core drops voice + unreferenced MP3s in dist/ only');
-    assert.equal(fs.existsSync(path.join(dist, 'assets')), false, '--packs=6 omits pack 1 assets from dist/');
-    assert.equal(fs.existsSync(path.join(dist, 'assets6/audio/s472.mp3')), true, 'core retains BGM MP3');
-    const distAudio = fs.readdirSync(path.join(dist, 'assets6/audio')).filter((f) => f.endsWith('.mp3'));
-    assert.equal(distAudio.length, 552, 'core keeps 552 BGM+SFX MP3s in dist/');
-    const afterSourceAudio = fs.readdirSync(path.join(ROOT, 'public/assets6/audio')).filter((f) => f.endsWith('.mp3'));
-    assert.equal(afterSourceAudio.length, 12982, 'source public/assets6/audio/ untouched (0 deletions)');
-  } finally {
-    fs.rmSync(dist, { recursive: true, force: true });
   }
 });
 

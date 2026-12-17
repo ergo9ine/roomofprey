@@ -140,16 +140,7 @@ export const ROP6_HUD_FRAME_CELLS = Object.freeze([
   '_sgItemTogOn', '_sgItemTogOff', '_sgUsing', '_sgChecking', '_sgBackBut', '_sgTalkBut',
 ]);
 
-function s16Pair(raw, at) {
-  const a = raw[at] | (raw[at + 1] << 8);
-  const b = raw[at + 2] | (raw[at + 3] << 8);
-  return {
-    set: a > 0x7fff ? a - 0x10000 : a,
-    data: b > 0x7fff ? b - 0x10000 : b,
-  };
-}
-
-/** Resting (state, set, data) per art cell from kind-4 leaf tails. */
+/** Resting (state, set, data) per art cell from kind-4 decoded Slots. */
 function hudFrames(form, cells) {
   const byOff = new Map();
   const walk = (cs) => {
@@ -163,9 +154,10 @@ function hudFrames(form, cells) {
   for (const name of ROP6_HUD_FRAME_CELLS) {
     const cell = cells[name];
     const c = cell ? byOff.get(cell.offset) : null;
-    const raw = c && c.kind === 4 && c.tail && c.tail.raw ? c.tail.raw : null;
-    frames[name] = raw && raw.length >= 8
-      ? { state: ROP6_HUD_FRAME_STATE, ...s16Pair(raw, 4) }
+    const slots = c && c.kind === 4 && Array.isArray(c.tail?.slots) ? c.tail.slots : null;
+    const slot = slots ? slots[1] : null;
+    frames[name] = slot
+      ? { state: ROP6_HUD_FRAME_STATE, set: slot.set, data: slot.data }
       : null;
   }
   return frames;
@@ -217,7 +209,8 @@ export function mountRoP6Hud(form, formBytes, infoBytes) {
  * gates on it; AO hunk: the loop does not expose it yet), `passName` (the
  * pass-char name text, host-resolved; `GetPassCharName @0x1507e8` reads
  * `GS+0x32068/69`, likewise unexposed), `mot` (the armed `[0x114]`, -1
- * idle), `origin` (host form position).
+ * idle), `origin` (host form position), `tables` (host tables, kept on
+ * the state so HUD passface/text lookups match the inventory lane).
  */
 export function showRoP6Hud(opts = {}) {
   const { mount } = opts;
@@ -241,6 +234,7 @@ export function showRoP6Hud(opts = {}) {
   const state = {
     mount, gotCount, useArmed, armedSlot, armedItem, talkScript, backFlag,
     passChar, passName, mot, origin, pressed: null,
+    tables: opts.tables ?? null,
   };
   state.visible = visibleRoP6HudCells(state);
   state.hits = hitsRoP6Hud(state);

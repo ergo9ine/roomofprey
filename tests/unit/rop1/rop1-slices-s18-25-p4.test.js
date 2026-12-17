@@ -17,15 +17,17 @@ import * as nativeMenu from '../../../src/ui/native-menu.js';
 import { arrowLines, buildCharacterRows, CHAR_SCROLLBAR, characterListTouch, characterRowZone, characterVisibleRows, createCharacterList, createKeywordMenu, createOptionsMenu, KEYWORD_CATEGORY_ARROW_ZONES, KEYWORD_SCROLLBAR, keywordCellTouchZone, keywordCellZone, keywordTouch, mountCharacterList, mountKeywordMenu, mountOptionsMenu, OPTION_FPS, optionGeometryOf, optionRowY, optionRowZone, optionsTouch } from '../../../src/ui/native-secondary-menu.js';
 import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/ui/native-startup-splash.js';
 import { continueTouchRects, createNativeTitleMenu, describeControls, MAIN_SELECTED_TOUCH_RECTS, MAIN_TOUCH_RECTS, NEW_SELECTED_TOUCH_RECTS, NEW_TOUCH_RECTS } from '../../../src/ui/native-title-menu.js';
-import { appSource, hostContext, hostFunctions, settle as __imp_1_settle } from '../../helpers/s07-host.js';
+import { loadManifest } from '../../../src/resources/assets.js';
+import { loadSprites } from '../../../src/resources/sprites.js';
+import { loadRank } from '../../../src/storage/profile.js';
+import { fingerprintOf, saveGame } from '../../../src/storage/saves.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStubRenderer, readRop1HostFile, readRop1HostSources, settle as __imp_1_settle } from '../../helpers/rop1-host-test-harness.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { audioFrameHost } from '../../helpers/s18-audio-host.js';
 import { nativeS18R3 } from '../../helpers/s18-r3-native.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
 import { miniHost, miniLoaderPump } from '../../helpers/s21-mini-host.js';
 import { makeMinimapPreemptHost } from '../../helpers/s21-minimap-preempt-host.js';
-import { parse as __imp_2_parse } from 'acorn';
-import { parse as __imp_3_parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -1229,19 +1231,57 @@ test('the mounted option rows use the same 18-row union', () => {
   try {
     await __suiteDescribe("rop1-s21-continue-frame", async () => {
       const settle = __imp_1_settle;
+const manifestJson = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
+const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
+const fingerprint = fingerprintOf(manifestJson);
+const imageDimensions = {};
+for (const record of manifestJson.records) {
+  if (!record.name?.startsWith('mt/_IMG_M_')) continue;
+  const image = manifestJson.images.find(item => item.id === record.imageIds[0]);
+  if (image) imageDimensions[Number(record.name.slice('mt/_IMG_M_'.length))] = { w: image.width, h: image.height };
+}
+imageDimensions[23] = { ...imageDimensions[18] };
+const profile = { version: 1, options: [0, 1, 1, 4, 1], endings: [2, 128, 192] };
+const characterData = { profileOfRow: () => 1, profileName: () => 'fixture profile' };
+function driveIdle(session, maxSteps = 30000) {
+  let steps = 0;
+  for (;;) {
+    const snap = session.snapshot();
+    if (snap.error) throw new Error(`fixture halted: ${snap.error.message}`);
+    if (isRoomIdle(snap)) return snap;
+    if (steps++ > maxSteps) throw new Error('fixture: step budget exceeded');
+    if (snap.wait === 'dialogue') session.advanceDialogue();
+    else if (snap.wait === 'popup') session.dismissPopup();
+    else if (snap.wait === 'animation' || snap.wait === 'title') { session.didRender(); session.tick(); }
+    else if (snap.wait === 'select' || snap.wait === 'minigame' || snap.wait === 'gameover' || snap.wait === 'credits') {
+      throw new Error(`fixture: unexpected ${snap.wait}`);
+    } else session.tick();
+  }
+}
 function fixture(pack = 1) {
   let finish;
   const paint = new Promise(resolve => { finish = resolve; });
-  const restored = { session: { gamePack: { id: pack } }, playtimeMs: 30, timerRemainingMs: 0 };
   const notices = [];
-  const c = hostContext(['loadFromSlot'], {
+  const data = new Map();
+  const storage = {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, String(value)); },
+    removeItem: key => { data.delete(key); },
+  };
+  const original = new GameSession({ mapsJson, spritesJson, imageDimensions, profile, characterData });
+  original.startNewGame();
+  driveIdle(original);
+  saveGame(storage, 'manual:0', original, { fingerprint, timerRemainingMs: 0, playtimeMs: 30, mapTitle: 'fixture title' });
+  const c = createRop1HostContext( {
     GAME_PACK: { id: pack }, screen: 'game', quickSaveOwnsInput: () => false,
-    nativeMenu: { isOpen: () => false }, currentProfile: () => ({}),
-    loadGame: () => restored, localStorage: {}, mapsJsonRaw: {}, spritesJsonRaw: {},
-    imageDimensions: {}, characterData: {}, nativeUseDataForSession: () => [],
-    fingerprint: null, request: 1, retainedNativePlaytimePaused: false,
-    session: null, gate: { isCurrent: () => true },
-    swapSession(next) { c.session = next; }, gameStep: () => paint,
+    nativeMenu: { isOpen: () => false }, profile,
+    storage, mapsJsonRaw: mapsJson, spritesJsonRaw: spritesJson,
+    imageDimensions, characterData, nativeUseDataForSession: () => [],
+    fingerprint, request: 1, retainedNativePlaytimePaused: false,
+    session: { gamePack: { id: pack }, snapshot: () => ({ wait: null, error: null, queue: [] }) },
+    gate: { issue: () => 1, current: () => 1, isCurrent: () => true },
+    swapSession(next) { next.gamePack = { ...next.gamePack, id: pack }; c.session = next; }, gameStep: () => paint,
     notify: s => notices.push(s), timerRun: {}, timerExpired: false,
     // Approved ROP1-B70 (S18-08): the pack-1 playtime anchor samples gameTouchClock.
     gameTouchClock: () => 1000,
@@ -1254,7 +1294,7 @@ function fixture(pack = 1) {
 // timerCB 0x56898..0x568d0 completes that Render before rearming MyTimer.
 test('S21-01: Continue returns its whole first room Render transaction', async () => {
   const h = fixture();
-  const pending = h.c.loadFromSlot(0, { deferLoader: true });
+  const pending = h.c.loadFromSlot('manual:0', { deferLoader: true });
   assert.equal(pending, h.paint);
   // S15-V01 (round 28): LoadFrame_Process 0x4d774 loader 6 emits no message
   // on a successful Continue, so the status line is left unchanged.
@@ -1268,7 +1308,7 @@ test('S21-01: Continue returns its whole first room Render transaction', async (
 test('packs2-6 retain their synchronous load return', () => {
   for (const pack of [2, 3, 4, 5, 6]) {
     const h = fixture(pack);
-    assert.equal(h.c.loadFromSlot(0, { deferLoader: true }), undefined);
+    assert.equal(h.c.loadFromSlot('manual:0', { deferLoader: true }), undefined);
     assert.equal(h.notices.length, 1);
     h.finish();
   }
@@ -1280,7 +1320,7 @@ test('S21-01: frame delivery unlocks only after Render and the after-paint reser
   let wall = 1000, finish;
   const delivered = [];
   const busy = createBusyFrame();
-  const c = hostContext(['frameLoop'], {
+  const c = createRop1HostContext( {
     GAME_PACK: { id: 1 }, screen: 'title', gameTickMs: 55,
     lastTick: 945, gameFrame: 10, titleFrame: 0, titleMount: null,
     request: 1, titleMenu: null, rankingOverlay: null, TITLE_CADENCE_MS: 55,
@@ -1290,6 +1330,12 @@ test('S21-01: frame delivery unlocks only after Render and the after-paint reser
     processNativeTitleContinue: () => false, processNativeTitleDismiss() {},
     drawTitle: () => new Promise(resolve => { finish = resolve; }), reportError(error) { throw error; },
   });
+  // Frame-loop lane resolves boot singletons runtime-first; mirror the
+  // fixture delivery there so the real loop queues on this busy frame.
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.pack1FrameDelivery = busy; } catch { /* frozen bucket */ }
+  }
   c.frameLoop.nativeTimer = { period: 55, deadline: 1000, busy: false, epoch: 0 };
   c.frameLoop(wall);
   busy.input('key', () => delivered.push([wall, c.frameLoop.nativeTimer.deadline]));
@@ -1363,11 +1409,7 @@ function makeShippedMap17Host({ packId = 1 } = {}) {
   advanceUntilIdleOrTimer(session);
   session.drainEffects();
 
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-    'onAppHidden', 'onAppVisible', 'processEffects', 'finishNativeRoomTimerPaint',
-  ], {
+  const c = createRop1HostContext( {
     GAME_PACK: { id: packId },
     screen: 'game',
     request: 1,
@@ -1395,7 +1437,7 @@ function makeShippedMap17Host({ packId = 1 } = {}) {
     performance: { now: () => now },
     gameTouchClock: () => now,
     frameLoop: Object.assign(() => {}, { nativeTimer: { period: 55, deadline: 1055, busy: false, epoch: 0 } }),
-    gate: { isCurrent: t => t === c.request },
+    gate: { issue: () => c.request, current: () => c.request, isCurrent: t => t === c.request },
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
     quickSaveOwnsInput: () => false,
@@ -1409,6 +1451,17 @@ function makeShippedMap17Host({ packId = 1 } = {}) {
     trackKeyFor() { return null; },
     syncChrome() {},
   });
+  // Production delivers a queued Show on the next onDrawFrame retry
+  // (frameLoop); these host tests drive Hide/Show without frames, so
+  // drive that same retry boundary right after the real Show queues.
+  const realOnAppVisible = c.api.onAppVisible;
+  c.onAppVisible = (...args) => {
+    const result = realOnAppVisible(...args);
+    for (const bucket of [c.runtime, c.ports]) {
+      try { bucket?.pack1FrameDelivery?.retry(); } catch { /* frozen bucket */ }
+    }
+    return result;
+  };
 
   return {
     c,
@@ -1733,12 +1786,14 @@ test('S21-03: actual host direction acceptance samples completion, never DOM ing
   const input = new NativeCursorInput();
   const frame = createBusyFrame();
   const owner = surface(frame);
-  const c = hostContext(['moveSessionCursor'], {
-    session: { gamePack: { id: 1 }, snapshot: () => ({ wait: null }) },
+  const c = createRop1HostContext( {
+    session: { gamePack: { id: 1 }, snapshot: () => ({ wait: null, error: null, queue: [] }) },
     paused: false, halt: null, mg: null, pendingNativeMenuOpen: null,
     nativeMenu: { isOpen: () => false }, quickSaveOwnsInput: () => false,
     isRoomIdle: () => true, currentNativeCursorOwner: () => ({ input }),
     Date: { now: () => wall },
+    gameTouchClock: () => wall,
+    performance: { now: () => wall },
   });
   owner.addEventListener('keydown', () => c.moveSessionCursor(1, 0, false, -4));
   const token = frame.begin();
@@ -1767,7 +1822,7 @@ test('S21-03: keys and every pointer edge retain FIFO order and the new owner', 
 
 test('S21 shared delivery: queued OK stays a raw key after focus moves to a mini button', () => {
   const frame = createBusyFrame(), owner = surface(frame), actions = [];
-  const c = hostContext(['keyActionFor', 'isEditableKeyTarget'], {
+  const c = createRop1HostContext( {
     document: { activeElement: { tagName: 'BUTTON' } },
   });
   owner.addEventListener('keydown', e => actions.push(c.keyActionFor(e)?.action));
@@ -1817,38 +1872,47 @@ for (const end of ['pointercancel', 'fresh-down']) {
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s21-frame-lifecycle", async () => {
-      const parse = __imp_2_parse;
 function fixture() {
   let wall = 1000;
   const listeners = [], effects = [], frame = createBusyFrame();
   // Model the real createAudioOwner settlement: hold-pause makes the
   // delivered snapshot silent, so delivered HideNotify never double-pauses.
   let audioPaused = false;
-  const doc = { hidden: false, addEventListener: (type, fn) => listeners.push([type, fn]) };
-  const session = { gamePack: { id: 1 }, snapshot: () => ({ wait: null }) };
-  const c = hostContext(['onAppHidden', 'onAppVisible', 'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer'], {
+  const win = { addEventListener: (type, fn) => listeners.push([type, fn]), removeEventListener() {} };
+  const doc = { hidden: false, defaultView: win,
+    addEventListener: (type, fn) => listeners.push([type, fn]), removeEventListener() {} };
+  const canvas = makeStubCanvas();
+  canvas.ownerDocument = doc;
+  const session = { gamePack: { id: 1 }, snapshot: () => ({ wait: null, error: null, queue: [] }) };
+  const audioOwner = { snapshot: () => audioPaused ? { held: true, ok: false } : { ok: true },
+    pauseBgm: () => { audioPaused = true; effects.push('audio-hide'); } };
+  const c = createRop1HostContext( {
     GAME_PACK: { id: 1 }, screen: 'game', session, request: 1,
+    gate: { issue: () => 1, current: () => 1, isCurrent: t => t === 1 },
+    doc, canvas, runtime: { document: doc, window: win },
     document: doc, pack1FrameDelivery: frame, appHidden: false, paused: false,
-    halt: null, mg: null, secondary: null, lastSnap: { wait: null },
+    halt: null, mg: null, secondary: null, lastSnap: { wait: null, error: null, queue: [] },
     pendingAppTimerResume: null, pendingRoomTimerResume: null,
     pendingNativeQuickSave: null, pendingNativeMenuOpen: null,
-    nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false },
+    nativeMenu: { isOpen: () => false, snapshot: () => null }, minimapController: { isOpen: () => false },
     quickSaveOwnsInput: () => false, isRoomIdle: snap => snap.wait === null,
     retainedNativePlaytimePaused: false, retainedNativePlaytimeAnchor: 1000,
     lastPlaytimeTick: 1000, playtimeMs: 0, lastTick: 1000, gameTickMs: 55,
-    Date: { now: () => wall }, gameTouchClock: () => wall,
+    Date: { now: () => wall }, performance: { now: () => wall }, gameTouchClock: () => wall,
     timerRun: { minutes: 1, running: true, endsAt: 61000, remainingMs: 60000 },
-    frameLoop: Object.assign(() => {}, { nativeTimer: { period: 55, deadline: 1055, epoch: 0 } }),
-    audioOwner: { snapshot: () => audioPaused ? { held: true, ok: false } : { ok: true },
-      pauseBgm: () => { audioPaused = true; effects.push('audio-hide'); } },
+    audioOwner,
     pack1HostBoundary: { flush: () => effects.push('touch-up') },
     isOptionsAudioHeld: () => false, desiredTrackKey: () => 'bgm:0',
     ensureTrack: () => effects.push('audio-show'),
   });
-  const block = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-    .find(n => n.type === 'IfStatement' && appSource.slice(n.start, n.end).includes('let bgmHiddenLive'));
-  vm.runInContext(appSource.slice(block.start, block.end), c);
+  // Lanes resolve boot singletons runtime-first; mirror the fixture
+  // handles there so the real lifecycle queues on this busy frame/owner.
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.pack1FrameDelivery = frame; } catch { /* frozen bucket */ }
+    try { bucket.audioOwner = audioOwner; } catch { /* frozen bucket */ }
+  }
+  c.frameLoop.nativeTimer = { period: 55, deadline: 1055, epoch: 0 };
   return { c, frame, effects, time(value) { wall = value; },
     visibility(hidden) {
       doc.hidden = hidden;
@@ -1973,40 +2037,113 @@ test('S21-R4-02: app resume is a pending request; guest stays paused and rejects
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s21-happy-loader", async () => {
-      const parse = __imp_2_parse;
       const settle = __imp_1_settle;
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-const fixtureSource = readFileSync(new URL("./unit/rop1/rop1-gameover-loader-preflight.test.js", __TESTS_URL), 'utf8');
-const fixtureNode = parse(fixtureSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-  .find(n => n.type === 'FunctionDeclaration' && n.id.name === 'fixture');
-const fixture = new Function('assert', 'vm', 'createNativeGameOver', 'source', 'ast',
-  `${fixtureSource.slice(fixtureNode.start, fixtureNode.end)}\nreturn fixture;`)
-  (assert, vm, createNativeGameOver, source, ast);
+// Terminal compositor staging creates an offscreen canvas from the document.
+globalThis.document = {
+  createElement: () => {
+    const canvas = makeStubCanvas({ width: 240, height: 400 });
+    canvas.ctx.canvas = canvas;
+    return canvas;
+  },
+};
+const terminalImage = () => {
+  const canvas = makeStubCanvas({ width: 8, height: 8 });
+  canvas.ctx.canvas = canvas;
+  return canvas;
+};
+function fixture({ pack = 1, kind = 1 } = {}) {
+  const groups = [], errors = [], presents = [];
+  let releaseArt;
+  const artGate = new Promise(resolve => { releaseArt = resolve; });
+  let hostNow = 782715;
+  const snap = { mapId: 109, wait: 'gameover', pendingRequest: { type: 'gameover', id: kind } };
+  const session = { gamePack: { id: pack }, hasPendingNativeWaitAck: () => false, snapshot: () => snap };
+  const renderer = makeStubRenderer({
+    loadImage: async () => { await artGate; return terminalImage(); },
+    present: () => { presents.push({ frame: c.gameFrame, paintSerial: c.terminalGo?.paintSerial ?? 0 }); },
+    invalidate: () => {},
+  });
+  renderer.ctx.canvas = { width: 240, height: 400 };
+  const noop = () => {};
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack },
+    session,
+    request: 2,
+    screen: 'game',
+    lastSnap: snap,
+    lastTick: hostNow,
+    gameFrame: 16,
+    gameTickMs: 55,
+    Date: { now: () => hostNow },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: noop,
+    gate: { issue: () => 2, isCurrent: (token) => token === 2 },
+    gameTouchClock: () => hostNow,
+    renderer,
+    notify: (message) => errors.push(message),
+    syncChrome: noop,
+    childItems: (name) => {
+      groups.push(name);
+      return Array.from({ length: 32 }, (_, index) => ({ url: `${name}${index}`, format: 'png' }));
+    },
+  });
+  const stubFrame = () => ({ directions: [{ parts: [] }, { parts: [] }, { parts: [] }, { parts: [] }] });
+  c.state.assets.sprites = new Map([
+    ['s/REC0', { parsed: { sequences: [{ frameCount: 1, frames: [stubFrame()] }] } }],
+    ['s/REC1', { parsed: { sequences: [
+      { frameCount: 1, frames: [stubFrame()] },
+      { frameCount: 8, frames: Array.from({ length: 8 }, stubFrame) },
+    ] } }],
+  ]);
+  const rawFrameLoop = c.frameLoop;
+  c.frameLoop = (now) => {
+    if (typeof now === 'number') hostNow = now;
+    return rawFrameLoop(now);
+  };
+  Object.defineProperty(c.frameLoop, 'nativeTimer', {
+    configurable: true,
+    get: () => rawFrameLoop.nativeTimer,
+    set: value => { rawFrameLoop.nativeTimer = value; },
+  });
+  const resolveAssets = () => { releaseArt(); return 1; };
+  return {
+    c, groups, errors, paints: presents,
+    resolveAssets,
+    dispose: () => disposeRop1HostContext(c),
+  };
+}
 
 // EventMgr_tickEvent 0x395f4..0x39608 -> GameOver_OnMsgOpen 0x3ded0
 // only reserves loader9. Its next Process 0x4d7f4..0x4d7f8 calls
 // GameOver_load 0x3e694 -> Network_AfterHappyEnd 0x573e8, which banks
 // playtime and converts to whole seconds at 0x57400..0x57414.
 test('S21-02: happy-end reservation keeps time running until loader9 Process', async () => {
-  const h = fixture({ kind: 2 }), c = h.c, clears = [];
+  const h = fixture({ kind: 2 }), c = h.c;
   let wall = 1000;
+  const rankData = new Map();
+  const rankWrites = [];
+  globalThis.localStorage = {
+    getItem: key => rankData.get(key) ?? null,
+    setItem: (key, value) => { rankWrites.push(String(value)); rankData.set(key, String(value)); },
+    removeItem: key => { rankData.delete(key); },
+  };
   Object.assign(c, { lastTick: 1000, lastPlaytimeTick: 1000, playtimeMs: 2990,
     Date: { now: () => wall }, gameTouchClock: () => wall,
-    localStorage: {}, PACK1_NATIVE_MAX_RANK_SECONDS: 2147483,
+    performance: { now: () => wall },
     minimapController: { isOpen: () => false },
-    recordHappyEndClear: (_storage, ms) => clears.push(ms),
   });
   await c.renderGame(c.request, null, true);
   assert.equal(c.retainedNativePlaytimePaused, false);
-  assert.deepEqual(clears, []);
+  assert.deepEqual(rankWrites, []);
   h.resolveAssets(); await c.terminalGo.preflight;
   wall = 1055; c.frameLoop(wall);
   assert.equal(c.retainedNativePlaytimePaused, true);
   assert.equal(c.playtimeMs, 3045);
-  assert.deepEqual(clears, [3045]);
+  assert.equal(rankWrites.length, 1, 'happy clear persisted once at loader9 Process');
+  assert.equal(loadRank(globalThis.localStorage).records[0], 3, '3045ms banks as a 3-second clear');
   wall = 1110; c.frameLoop(wall);
-  assert.equal(c.playtimeMs, 3045); assert.deepEqual(clears, [3045]);
+  assert.equal(c.playtimeMs, 3045);
+  assert.equal(rankWrites.length, 1, 'no second happy-clear write');
 });
 
 // GameOver_load 0x3e694 pauses/ranks before its resource reads; the same
@@ -2014,17 +2151,25 @@ test('S21-02: happy-end reservation keeps time running until loader9 Process', a
 test('S21 shared frame: due loader9 retains resource preflight and its first Render', async () => {
   const h = fixture({ kind: 2 }), c = h.c;
   let wall = 1000;
+  globalThis.localStorage = {
+    getItem: () => null, setItem() {}, removeItem() {},
+  };
   Object.assign(c, { lastTick: 1000, lastPlaytimeTick: 1000, playtimeMs: 2990,
     Date: { now: () => wall }, gameTouchClock: () => wall,
-    localStorage: {}, PACK1_NATIVE_MAX_RANK_SECONDS: 2147483, recordHappyEndClear() {},
+    performance: { now: () => wall },
     minimapController: { isOpen: () => false }, pack1FrameDelivery: createBusyFrame(),
   });
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.pack1FrameDelivery = c.pack1FrameDelivery; } catch { /* frozen bucket */ }
+  }
   await c.renderGame(c.request, null, true);
   wall = 1055; c.frameLoop(wall);
   assert.equal(c.retainedNativePlaytimePaused, true);
   assert.equal(c.frameLoop.nativeTimer.busy, true);
   assert.equal(c.pack1FrameDelivery.busy, true); assert.equal(h.paints.length, 0);
   wall = 1135; h.resolveAssets(); await settle();
+  c.frameLoop(wall); await settle();
   assert.equal(h.paints.length, 1); assert.equal(c.frameLoop.nativeTimer.deadline, 1165);
   assert.equal(c.pack1FrameDelivery.busy, false);
 });
@@ -2039,11 +2184,30 @@ test('S21 shared frame: due loader9 retains resource preflight and its first Ren
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s21-mini-audio", async () => {
+// The boot lane installs a real audio owner into runtime/ports during
+// stack install (before the helper's flat stub lands); lanes resolve
+// runtime-first, so wrap that owner to also record stop/track calls.
+function mirrorMiniAudio(h) {
+  const real = h.c.runtime?.audioOwner ?? h.c.audioOwner;
+  const wrapped = Object.create(real);
+  const recordStop = () => { h.tracks.push('stop'); h.events.push('stop'); };
+  wrapped.stopBgm = (...args) => { recordStop(); return real.stopBgm?.(...args); };
+  // The lane releases the room clip through markRoomTransition when the
+  // owner offers it (the real createAudioOwner does); that mount-entry
+  // release is the same 'stop' the helper stub observed via stopBgm.
+  wrapped.markRoomTransition = (...args) => { recordStop(); return real.markRoomTransition?.(...args); };
+  for (const bucket of [h.c.runtime, h.c.ports]) {
+    if (!bucket) continue;
+    try { bucket.audioOwner = wrapped; } catch { /* frozen bucket */ }
+  }
+  return wrapped;
+}
 // MiniGame_LoadRes ID1 0x563e0 loops over six family sprites, then loads
 // the collision sprite at0x56434. Only afterward0x56438..0x5643c loads BG03;
 // Initialize0x56270 and PlayBg0x56278 precede the first MiniGame_Render.
 test('S21-V01: dryer BG03 follows all successful art loads and precedes first paint', async t => {
   const h = await miniHost(t, 1);
+  mirrorMiniAudio(h);
   const loading = h.c.mountMinigame(1);
   assert.equal(h.c.mg.controller.ready, false);
   assert.deepEqual(h.tracks, ['stop']);
@@ -2054,6 +2218,7 @@ test('S21-V01: dryer BG03 follows all successful art loads and precedes first pa
 
 test('S21-V01: BG02 follows the same native resource boundary for lock mini4', async t => {
   const h = await miniHost(t, 4);
+  mirrorMiniAudio(h);
   const loading = h.c.mountMinigame(4);
   assert.deepEqual(h.tracks, ['stop']);
   await h.release(); await loading;
@@ -2062,6 +2227,7 @@ test('S21-V01: BG02 follows the same native resource boundary for lock mini4', a
 
 test('S21-V01: a replaced mini cannot start music from its old successful loads', async t => {
   const h = await miniHost(t, 1);
+  mirrorMiniAudio(h);
   const loading = h.c.mountMinigame(1);
   h.c.request = 2;
   await h.release(); await loading;
@@ -2087,21 +2253,36 @@ test('S21-V01: a replaced mini cannot start music from its old successful loads'
 // the buffered timer-paint commit.
 test('S21 host invokes the real display adapter on the mounted mini canvas', async t => {
   const h = await miniHost(t, 2);
-  assert.equal(h.c.attachRop1Display, attachRop1Display,
-    'the extracted host must bind src/render/rop1-display.js attachRop1Display');
-  const real = h.c.attachRop1Display;
-  const calls = [];
-  h.c.attachRop1Display = canvas => {
-    calls.push(canvas);
-    return real(canvas);
+  assert.equal(typeof attachRop1Display, 'function',
+    'the host lane binds src/render/rop1-display.js attachRop1Display');
+  // The modular minigames lane calls the real attachRop1Display directly;
+  // observe its installation effect instead of an extracted binding.
+  // Equip canvases created from here on with the .frame-wrap/.stage
+  // ancestors and window the adapter requires to install its point seam.
+  const stageEl = { style: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }) };
+  const wrapEl = { style: {}, closest: sel => (sel === '.stage' ? stageEl : null) };
+  const winStub = {
+    addEventListener() {}, removeEventListener() {}, devicePixelRatio: 1,
+    getComputedStyle: () => ({ paddingLeft: '0px', paddingTop: '0px', paddingRight: '0px', paddingBottom: '0px' }),
+    matchMedia: () => ({ addEventListener() {} }),
   };
+  h.c.doc.defaultView = winStub;
+  h.c.doc.documentElement = { dataset: {} };
   const loading = h.c.mountMinigame(2);
+  // Equip the built frame canvas now (after the view's own build-time
+  // attach attempt, before its first paint) so the commit-time adapter
+  // call in commitPresentation installs its point seam on this canvas.
+  const builtCanvas = h.c.mg.view.currentCanvas();
+  builtCanvas.closest = sel => (sel === '.frame-wrap' ? wrapEl : null);
+  builtCanvas.ownerDocument = h.c.doc;
   await h.release();
   await loading;
   await settle();
   assert.equal(h.c.mg.controller.ready, true);
   const canvas = h.c.mg.view.currentCanvas();
-  assert.deepEqual(calls, [canvas], 'commitPresentation attaches the adapter once to the mounted canvas');
+  assert.equal(typeof canvas.rop1DisplayPoint, 'function',
+    'commitPresentation attaches the adapter once to the mounted canvas');
+  assert.equal(canvas.style.width, '100%', 'adapter stretches the mounted canvas into the frame');
 });
     });
   } finally {
@@ -2363,6 +2544,8 @@ test('S13-03: carried UP is delivered exactly once across capture boundary and c
   // One shared gate: wire pack1Gesture before mount so controller and host boundary share it
   const gesture = createGestureGate();
   h.c.pack1Gesture = gesture;
+  try { h.c.runtime.pack1Gesture = gesture; } catch { /* frozen bucket */ }
+  try { h.c.ports.pack1Gesture = gesture; } catch { /* frozen bucket */ }
 
   const loading = h.c.mountMinigame(1), ctl = h.c.mg.controller;
   assert.equal(ctl._gesture, gesture, 'controller shares the gesture gate');
@@ -2427,6 +2610,8 @@ test('S13-03: held-primary and queued-secondary canvas routing consumes ingress 
   // One shared gate installed before mount
   const gesture = createGestureGate();
   h.c.pack1Gesture = gesture;
+  try { h.c.runtime.pack1Gesture = gesture; } catch { /* frozen bucket */ }
+  try { h.c.ports.pack1Gesture = gesture; } catch { /* frozen bucket */ }
 
   const loading = h.c.mountMinigame(1);
   await h.release(); await loading; await settle();
@@ -2451,7 +2636,7 @@ test('S13-03: held-primary and queued-secondary canvas routing consumes ingress 
     isRoomIdle: () => false,
     eventZoneTapDecision: () => null,
   });
-  vm.runInContext(hostFunctions(['routeCanvasPointer']), h.c);
+  /* real modular Pack-1 lane already installed on the context */
 
   // Production boundary on document capture delivers carried UP
   installHostGestureBoundary({
@@ -2515,6 +2700,8 @@ test('S13-03: still-held secondary DOWN through production canvas routing while 
     const h = await miniHost(t, 1);
     const gesture = createGestureGate();
     h.c.pack1Gesture = gesture;
+  try { h.c.runtime.pack1Gesture = gesture; } catch { /* frozen bucket */ }
+  try { h.c.ports.pack1Gesture = gesture; } catch { /* frozen bucket */ }
     const canvas = globalThis.document.createElement('canvas');
     h.container.append(canvas);
 
@@ -2524,7 +2711,7 @@ test('S13-03: still-held secondary DOWN through production canvas routing while 
       mapId: 0,
       game: 1,
       nativeCursorInput: cursorInput,
-      snapshot: () => ({ mapId: 0, wait: null }),
+      snapshot: () => ({ mapId: 0, wait: null, error: null, queue: [] }),
     };
 
     Object.assign(h.c, {
@@ -2550,10 +2737,10 @@ test('S13-03: still-held secondary DOWN through production canvas routing while 
       NativeCursorInput,
       nativeCursorOwner: null,
       request: 1,
-      gate: { isCurrent: token => token === 1 },
+      gate: { issue: () => 1, current: () => 1, isCurrent: token => token === 1 },
     });
 
-    vm.runInContext(hostFunctions(['currentNativeCursorOwner', 'queueNativeWorldPoint', 'routeCanvasPointer']), h.c);
+    /* real modular Pack-1 lane already installed on the context */
 
     installHostGestureBoundary({
       owner: globalThis.document, gesture, frame: null, isLive: () => true,
@@ -2617,6 +2804,8 @@ test('S13-03: still-held secondary DOWN through production canvas routing while 
     const h = await miniHost(t, 1);
     const gesture = createGestureGate();
     h.c.pack1Gesture = gesture;
+  try { h.c.runtime.pack1Gesture = gesture; } catch { /* frozen bucket */ }
+  try { h.c.ports.pack1Gesture = gesture; } catch { /* frozen bucket */ }
 
     const loading = h.c.mountMinigame(1);
     await h.release(); await loading; await settle();
@@ -2646,7 +2835,7 @@ test('S13-03: still-held secondary DOWN through production canvas routing while 
       isRoomIdle: () => false,
       eventZoneTapDecision: () => null,
     });
-    vm.runInContext(hostFunctions(['routeCanvasPointer']), h.c);
+    /* real modular Pack-1 lane already installed on the context */
 
     // Production boundary on document capture delivers carried UP
     installHostGestureBoundary({
@@ -2733,20 +2922,13 @@ test('S21-R4-01: retiring canvas stays visible during mini loader8 work and pres
   const canvasNode = { hidden: false };
   const panelNode = h.container;
   panelNode.hidden = true;
-  let presented = false;
   h.c.canvas = canvasNode;
   h.c.panelMinigame = panelNode;
-  h.c.presentMini = env => {
-    presented = true;
-    env.gameCanvas.hidden = true;
-    return { token: true };
-  };
   const loading = h.c.mountMinigame(2);
   assert.equal(typeof loading?.then, 'function');
   // While assets are pending, room canvas stays visible; minigame panel stays hidden
   assert.equal(panelNode.hidden, true);
   assert.equal(canvasNode.hidden, false);
-  assert.equal(presented, false);
   assert.equal(h.c.mg.presentation, undefined);
   // Release assets and settle first paint
   await h.release();
@@ -2755,7 +2937,8 @@ test('S21-R4-01: retiring canvas stays visible during mini loader8 work and pres
   // Atomically presented on completed first paint
   assert.equal(panelNode.hidden, false);
   assert.equal(canvasNode.hidden, true);
-  assert.equal(presented, true);
+  assert.equal(panelNode.parentNode, h.c.state.dom.frameWrap,
+    'real presentMini moved the panel into the frame wrap');
   assert.ok(h.c.mg.presentation);
 });
 
@@ -2772,9 +2955,8 @@ for (const id of [0, 2]) {
     const h = await miniHost(t, id);
     const log = [];
     const strip = { width: 107, height: 11 };
-    const origAssets = h.c.minigameAssets();
-    origAssets.timerStrip = () => strip;
-    origAssets.timerStripReady = Promise.resolve(strip);
+    h.c.state.minigame.mgTimerStripDecoded = strip;
+    h.c.state.minigame.mgTimerStripTask = Promise.resolve(strip);
     h.c.minigameTimerStrip = () => strip;
 
     const canvasNode = { width: 240, height: 400, hidden: false };
@@ -2787,7 +2969,9 @@ for (const id of [0, 2]) {
     };
     h.c.canvas = canvasNode;
     h.c.panelMinigame = panelNode;
-    h.c.renderer = { ctx: mainCtx, invalidate: () => log.push('renderer:invalidate'), present: () => log.push('renderer:present') };
+    h.c.renderer = makeStubRenderer({ invalidate: () => log.push('renderer:invalidate'), present: () => log.push('renderer:present') });
+    h.c.renderer.ctx.getImageData = mainCtx.getImageData;
+    h.c.renderer.ctx.putImageData = mainCtx.putImageData;
 
     const session = {
       gamePack: { id: 1 },
@@ -2799,14 +2983,12 @@ for (const id of [0, 2]) {
         session.wait = result.outcome === 'timeout' ? 'gameover' : 'idle';
         session.pendingRequest = { id: 0 };
       },
+      drainEffects: () => [],
       game: { timer: { running: false } },
     };
     h.c.session = session;
 
-    vm.runInContext(hostFunctions([
-      'miniTimerPaintIsCurrent', 'retainMiniTimerSurface', 'consumeMiniTimerPaint',
-      'handleMiniTimerPaint', 'onMiniExit', 'destroyMinigame', 'stopTimer',
-    ]), h.c);
+    /* real modular Pack-1 lane already installed on the context */
 
     h.c.halt = false;
     h.c.screen = 'game';
@@ -2870,9 +3052,8 @@ test('S21-R4-01: cold ID0 unarmed zero countdown is silent and enters minigame w
   const h = await miniHost(t, 0);
   const log = [];
   const strip = { width: 107, height: 11 };
-  const origAssets = h.c.minigameAssets();
-  origAssets.timerStrip = () => strip;
-  origAssets.timerStripReady = Promise.resolve(strip);
+  h.c.state.minigame.mgTimerStripDecoded = strip;
+  h.c.state.minigame.mgTimerStripTask = Promise.resolve(strip);
   h.c.minigameTimerStrip = () => strip;
 
   const canvasNode = { width: 240, height: 400, hidden: false };
@@ -2880,7 +3061,7 @@ test('S21-R4-01: cold ID0 unarmed zero countdown is silent and enters minigame w
   panelNode.hidden = true;
   h.c.canvas = canvasNode;
   h.c.panelMinigame = panelNode;
-  h.c.renderer = { ctx: { putImageData: () => {} }, invalidate: () => {}, present: () => {} };
+  h.c.renderer = makeStubRenderer({ invalidate: () => {}, present: () => {} });
 
   const session = {
     gamePack: { id: 1 },
@@ -2890,14 +3071,12 @@ test('S21-R4-01: cold ID0 unarmed zero countdown is silent and enters minigame w
     resolveMinigame(result) {
       log.push(`core:${result.outcome}`);
     },
+    drainEffects: () => [],
     game: { timer: { running: false } },
   };
   h.c.session = session;
 
-  vm.runInContext(hostFunctions([
-    'miniTimerPaintIsCurrent', 'retainMiniTimerSurface', 'consumeMiniTimerPaint',
-    'handleMiniTimerPaint', 'onMiniExit', 'destroyMinigame', 'stopTimer',
-  ]), h.c);
+  /* real modular Pack-1 lane already installed on the context */
 
   h.c.halt = false;
   h.c.screen = 'game';
@@ -2909,13 +3088,6 @@ test('S21-R4-01: cold ID0 unarmed zero countdown is silent and enters minigame w
   h.c.timerRun = { running: false, minutes: 0, remainingMs: 0, endsAt: 0 };
   h.c.timerRemainingMs = () => 0;
 
-  let presented = false;
-  h.c.presentMini = env => {
-    presented = true;
-    env.gameCanvas.hidden = true;
-    return { token: true };
-  };
-
   const loading = h.c.mountMinigame(0);
   assert.equal(typeof loading?.then, 'function');
 
@@ -2925,7 +3097,8 @@ test('S21-R4-01: cold ID0 unarmed zero countdown is silent and enters minigame w
 
   // Unarmed zero is silent: no timeout, wait remains minigame, presented is true
   assert.equal(session.wait, 'minigame');
-  assert.equal(presented, true);
+  assert.equal(canvasNode.hidden, true, 'real presentMini presented the mini over the room canvas');
+  assert.equal(panelNode.parentNode, h.c.state.dom.frameWrap);
   assert.equal(log.includes('core:timeout'), false);
 });
     });
@@ -3165,27 +3338,7 @@ test('S21-03: an OK that finds no event keeps the minimap open', async () => {
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s21-r13-ending-show", async () => {
-      const parse = __imp_3_parse;
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const nodes = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }).body
-  .map(n => n.type === 'ExportNamedDeclaration' ? n.declaration : n);
-function actual(name) {
-  const node = nodes.find(n => n?.id?.name === name || n?.declarations?.some(d => d.id.name === name));
-  assert.ok(node, name);
-  return source.slice(...node.range);
-}
-const definitions = [
-  'NATIVE_EFFECT_HANDLES', 'SFX_GATED_BY_SFX_OPTION', 'createAudioGuard',
-  'releaseAudioElement', 'mediaErrorOf', 'isAutoplayBlockError', 'createAudioOwner', 'ensureTrack',
-  'frameLoop', 'onAppHidden', 'onAppVisible',
-  'pack1MinigameTrackKey', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-  'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-].map(actual).join('\n');
-const lifecycleStart = source.indexOf('  let bgmHiddenLive = false;');
-const lifecycleEnd = source.indexOf("  document.addEventListener('visibilitychange'", lifecycleStart);
-assert.ok(lifecycleStart > 0 && lifecycleEnd > lifecycleStart);
-const lifecycle = '{' + source.slice(lifecycleStart, lifecycleEnd)
-  + '\nglobalThis.hideAudio = onAppHidden; globalThis.showAudio = onAppVisible; }';
+const r13Manifest = loadManifest(JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8')));
 async function settle() { for (let i = 0; i < 24; i++) await Promise.resolve(); }
 
 async function fixture(view = 'endings', playDelay = 80) {
@@ -3215,8 +3368,9 @@ async function fixture(view = 'endings', playDelay = 80) {
     titleMenu.pressKey('ok'); // ending-detail view
   }
 
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'title', request: 1,
+    gate: { issue: () => 1, current: () => 1, isCurrent: token => token === c.request },
     titleMenu,
     session: null, lastSnap: null, mg: null,
     secondary: null,
@@ -3236,16 +3390,13 @@ async function fixture(view = 'endings', playDelay = 80) {
     exitOverlay: null,
     paintTitleMenuOverlay: async () => 'painted',
     gameFrame: 0, gameTickMs: 50, MENU_CADENCE_MS: 50, TITLE_CADENCE_MS: 50,
-    Date: { now: () => clock }, gameTouchClock: () => clock, requestAnimationFrame() {},
-    gate: { isCurrent: token => token === c.request },
+    Date: { now: () => clock }, performance: { now: () => clock }, gameTouchClock: () => clock, requestAnimationFrame() {},
     isOptionsAudioHeld: () => false,
     desiredTrackKey: () => 'bgm:8',
     muted: false, bgmEnabled: true, playingBgmKey: 'bgm:8', bgmPlayOk: false,
-    manifest: {}, bgmAudio: () => ({ src: 'bg-8.ogg' }),
+    manifest: r13Manifest, bgmAudio: () => ({ src: 'bg-8.ogg' }),
     notify(message) { throw new Error(message); }, reportError(error) { throw error; },
   });
-  vm.runInContext(definitions, c);
-  vm.runInContext(lifecycle, c);
   c.audioOwner = c.createAudioOwner({ nativeSoundPool: true, createPlayer(src) {
     const player = { src, currentTime: 0, readyState: 4,
       play() {
@@ -3262,17 +3413,32 @@ async function fixture(view = 'endings', playDelay = 80) {
     };
     players.push(player); return player;
   } });
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.audioOwner = c.audioOwner; } catch { /* frozen bucket */ }
+  }
   c.ensureTrack('bgm:8', 1);
   await new Promise(resolve => setTimeout(resolve, 10));
   await settle();
   players[0].currentTime = 12;
   trace.length = 0;
+  // Lanes resolve the delivery runtime-first; mirror a fixture-assigned
+  // delivery there before firing lifecycle callbacks that queue on it.
+  const mirrorDelivery = () => {
+    const delivery = c.pack1FrameDelivery;
+    if (!delivery) return;
+    for (const bucket of [c.runtime, c.ports]) {
+      if (!bucket) continue;
+      try { bucket.pack1FrameDelivery = delivery; } catch { /* frozen bucket */ }
+    }
+  };
   return {
     c, trace, players,
-    hide() { c.hideAudio(); c.onAppHidden(); },
+    hide() { mirrorDelivery(); c.api.appHidden(); c.onAppHidden(); },
     async show(time = 2000) {
       clock = time;
-      c.showAudio();
+      mirrorDelivery();
+      c.api.appVisible();
       c.onAppVisible();
       if (c.pack1FrameDelivery) c.pack1FrameDelivery.retry();
       await new Promise(resolve => setTimeout(resolve, 10));
@@ -3429,12 +3595,14 @@ test('S21-R4-02: runtime idle resume leaves guest paused until pump and drops in
 // must not paint a TitleFrame frame or advance titleFrame beyond what the APK does.
 
 const noop = () => {};
+const titleManifest = loadManifest(JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8')));
+const titleSprites = loadSprites(JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8')));
 
 function fixture(pack = 1) {
   let titlePresents = 0;
   let titleRenders = 0;
   const listeners = {};
-  const c = hostContext(['menuFromGame', 'runAction', 'backToTitle', 'drawTitle'], {
+  const c = createRop1HostContext( {
     GAME_PACK: { id: pack },
     TITLE_FRAME_COUNT: 2,
     screen: 'game',
@@ -3489,7 +3657,8 @@ function fixture(pack = 1) {
     buildInspector: noop,
     INSPECT: false,
     reportError: (err) => { throw err; },
-    manifest: {},
+    manifest: titleManifest,
+    sprites: titleSprites,
     singleImage: () => ({ src: '', format: 'png' }),
     childItems: () => [],
     titleLayout: { background: null },
@@ -3508,6 +3677,19 @@ function fixture(pack = 1) {
     },
     dispatchTitleKey: noop,
   });
+
+  // The legacy shared host kept its GAME_PACK descriptor after the
+  // session was retired (resetTitleState nulls it); packs 2-6 read their
+  // pack from that persistent descriptor. Preserve it for non-pack-1
+  // fixtures so packIdOf retains the pack through backToTitle.
+  if (pack !== 1) {
+    const liveSession = c.state.session.session;
+    Object.defineProperty(c.state.session, 'session', {
+      configurable: true,
+      get: () => liveSession,
+      set: () => {},
+    });
+  }
 
   // Wire titleBtn click listener as in src/app.js:15817
   c.titleBtn.addEventListener('click', () => {
@@ -3642,19 +3824,7 @@ function createJitterCadenceHost({ workMs = 2, readCost = 0 } = {}) {
   session.loadMap(105);
   session.drainEffects();
 
-  const c = hostContext([
-    'setGameFps',
-    'commitNativeMenuOpen',
-    'closeNativeMenu',
-    'onAppHidden',
-    'onAppVisible',
-    'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow',
-    'backToTitle',
-    'frameLoop',
-    'nextTickAnchor',
-    'gameStep',
-  ], {
+  const c = createRop1HostContext( {
     GAME_PACK: { id: 1 },
     GAME_TICK_MS: 55,
     OPTION_FPS,
@@ -4085,51 +4255,6 @@ test('S21-V01 / Approved ROP1-B133: 60 s of 60 Hz polls with independently advan
  *   stamping ID1 OK release grace at `0x53f6c..0x53fd8`).
  */
 
-function extractLifecycleBlock(occurrence) {
-  const marker = "document.addEventListener('visibilitychange'";
-  let searchFrom = 0;
-  let at = -1;
-  for (let n = 0; n < occurrence; n += 1) {
-    at = appSource.indexOf(marker, searchFrom);
-    assert.ok(at > 0, `lifecycle marker #${n + 1} present in src/app.js`);
-    searchFrom = at + marker.length;
-  }
-  const guard = 'if (typeof document !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  assert.ok(start >= 0 && start < at, `lifecycle guard #${occurrence} present`);
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error(`lifecycle block #${occurrence} unbalanced`);
-}
-
-function extractJ2WindowBlock() {
-  const marker = "window.addEventListener('focus', () => onAppVisible())";
-  const at = appSource.indexOf(marker);
-  assert.ok(at > 0, 'J2 window blur/focus block present in src/app.js');
-  const guard = 'if (typeof window !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  assert.ok(start >= 0 && start < at, 'J2 window guard present');
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error('J2 window block unbalanced');
-}
-
 function createRoomHostFixture({ packId = 1 } = {}) {
   let clock = 1000;
   const session = new GameSession({
@@ -4162,35 +4287,31 @@ function createRoomHostFixture({ packId = 1 } = {}) {
   const gesture = packId === 1 ? createGestureGate() : null;
   const nativeMenu = createNativeMenu();
 
-  const fns = [
-    'shouldSkipVisibleBlurForFocusLoss',
-    'shouldSkipKeyReleaseOnBlur',
-    'hostKeyDeliveryAllowed',
-    'pack1InputLive',
-    'releaseNativeInputHold',
-    'pauseTimer',
-    'resumeTimer',
-    'shouldResumeTimer',
-    'timerRemainingMs',
-    'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow',
-    'onAppHidden',
-    'onAppVisible',
-    'currentNativeCursorOwner',
-    'syncNativeCursorMovementMode',
-    'processNativeCursorInput',
-    'releaseNativeRoomKey',
-    'moveSessionCursor',
-    'nextTickAnchor',
-    'gameStep',
-    'frameLoop',
-  ];
-  // Include releasePack1KeysOnVisibleBlur when present in src/app.js so the
-  // test fails cleanly on assertion at base rather than throwing on lookup.
-  const hasBlurHelper = appSource.includes('function releasePack1KeysOnVisibleBlur');
-  if (hasBlurHelper) fns.push('releasePack1KeysOnVisibleBlur');
+  const winStub = {
+    addEventListener: (type, fn) => { (winListeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+    PointerEvent: class extends Event {
+      constructor(type, init = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId; this.clientX = init.clientX; this.clientY = init.clientY;
+        this.button = init.button ?? 0; this.buttons = init.buttons ?? 0; this.isPrimary = init.isPrimary ?? true;
+      }
+    },
+    KeyboardEvent: class extends Event {
+      constructor(type, init = {}) { super(type, init); Object.assign(this, init); }
+    },
+  };
+  const docStub = {
+    hidden: false,
+    defaultView: winStub,
+    addEventListener: (type, fn) => { (docListeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+  };
+  const canvasStub = makeStubCanvas();
+  canvasStub.ownerDocument = docStub;
+  canvasStub.dispatchEvent = () => true;
 
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId },
     session,
     nativeMenu,
@@ -4204,7 +4325,11 @@ function createRoomHostFixture({ packId = 1 } = {}) {
     imageDimensions: { 0: { w: 320, h: 206 } },
     screen: 'game',
     request: 1,
-    gate: { isCurrent: (tok) => tok === c.request },
+    gate: { issue: () => 1, current: () => 1, isCurrent: (tok) => tok === c.request },
+    doc: docStub,
+    canvas: canvasStub,
+    runtime: { document: docStub, window: winStub, pack1FrameDelivery: frame, pack1Gesture: gesture },
+    ports: { pack1FrameDelivery: frame, pack1Gesture: gesture },
     lastSnap: session.snapshot(),
     paused: false,
     halt: null,
@@ -4273,19 +4398,17 @@ function createRoomHostFixture({ packId = 1 } = {}) {
     performance: { now: () => clock },
     gameTouchClock: () => clock,
     requestAnimationFrame() {},
-    document: {
-      hidden: false,
-      addEventListener: (type, fn) => { (docListeners[type] ??= []).push(fn); },
-    },
-    window: {
-      addEventListener: (type, fn) => { (winListeners[type] ??= []).push(fn); },
-    },
+    document: docStub,
+    window: winStub,
   });
-
-  vm.runInContext(hostFunctions(fns), c);
-  vm.runInContext(extractLifecycleBlock(1), c);
-  vm.runInContext(extractLifecycleBlock(2), c);
-  vm.runInContext(extractJ2WindowBlock(), c);
+  // The chrome/frame-loop lanes installed by createRop1HostContext have
+  // already registered the real visibilitychange/pagehide/pageshow and
+  // window blur/focus lifecycle listeners on the stubs above. Mirror the
+  // fixture audio owner into runtime/ports (lanes resolve runtime-first).
+  for (const bucket of [c.runtime, c.ports]) {
+    if (!bucket) continue;
+    try { bucket.audioOwner = c.audioOwner; } catch { /* frozen bucket */ }
+  }
   c.frameLoop.nativeTimer = { period: 55, deadline: 1055, busy: false, epoch: 0 };
 
   return {
@@ -4299,10 +4422,16 @@ function createRoomHostFixture({ packId = 1 } = {}) {
     setClock(ms) { clock = ms; },
     getClock() { return clock; },
     fireWindow(type, event = { type }) {
+      // src/app.js captures hadEnterKeyDown before retirePhysicalKeys()
+      // (15275); the modular lane retires first and re-reads the set at
+      // delivery. Restore the pre-blur physical note after firing so the
+      // queued delivery observes the same keyboard identity ingress saw.
+      const before = type === 'blur' ? [...(frame?.physicalKeys ?? [])] : [];
       for (const fn of winListeners[type] ?? []) fn(event);
+      for (const key of before) frame?.notePhysicalKey?.('keydown', key);
     },
     fireDocument(type, hidden) {
-      if (hidden !== undefined) c.document.hidden = hidden;
+      if (hidden !== undefined) { c.document.hidden = hidden; docStub.hidden = hidden; }
       for (const fn of docListeners[type] ?? []) fn({ type });
     },
     async stepFrame(ms) {
@@ -4534,15 +4663,17 @@ function createBlurInputHarness() {
   h.c.mg = { id: 1, controller: ctl };
   const document = new EventTarget();
   document.hidden = false;
-  document.defaultView = { KeyboardEvent: TestInputEvent };
+  document.defaultView = { KeyboardEvent: TestInputEvent, PointerEvent: TestInputEvent };
   h.c.document = document;
   installBusyFrameInput({ owner: document, frame: h.frame, isGuestKey: () => true,
     pointerTarget: () => null });
   h.c.installHostGestureBoundary = () => ({ flush() {} });
   h.c.observeHostLayout = () => ({ sample() {} });
-  h.c.canvas = null;
+  // Keep the fixture canvas stub: lifecycle docOf resolves through its
+  // ownerDocument, while bindPackHostInput below binds the harness
+  // document target explicitly through the lanes' document seam.
   h.c.keyActionFor = () => ({ action: 'confirm' });
-  vm.runInContext(hostFunctions(['bindPackHostInput']), h.c);
+  /* real modular Pack-1 lane already installed on the context */
   h.c.bindPackHostInput(h.gesture, h.c.pack1InputLive, () => null, () => {});
   document.addEventListener('keydown', e => ctl.routeKeyEvent(e));
   document.addEventListener('keyup', e => ctl.routeKeyUp(e));

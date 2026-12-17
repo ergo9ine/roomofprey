@@ -53,11 +53,32 @@ import {
   createRoP5QteVerdict,
   stepRoP5QteVerdict,
 } from '../core/minigames/minigame.js';
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 import { ROP5_QTE_RADIUS } from '../core/minigames/qte-engine.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
+}
+
+/** Canonical hit radius when an element has no per-kind circle radius.
+ *  Slide elements judge a drag (`@0x11d4f8`) and therefore carry no radius in
+ *  `ROP5_QTE_RADIUS`, but their touch plate is still the native 140 px
+ *  timing/rush/release circle (`@0x11d486`/`@0x11cfbc`/`@0x11d058`) — never a
+ *  degenerate 1x1 rect. */
+export const ROP5_QTE_DEFAULT_RADIUS = Math.max(
+  ROP5_QTE_RADIUS.tab,
+  ROP5_QTE_RADIUS.timing,
+  ROP5_QTE_RADIUS.rush,
+  ROP5_QTE_RADIUS.release,
+);
+
+/** Resolve a target's paint/hit radius: explicit finite radius first, then the
+ *  per-kind native value, then the shared native touch radius. */
+export function rop5QteTargetRadius(target) {
+  const r = target?.r;
+  if (Number.isFinite(r) && r > 0) return r;
+  const byKind = ROP5_QTE_RADIUS[target?.kind];
+  return Number.isFinite(byKind) && byKind > 0 ? byKind : ROP5_QTE_DEFAULT_RADIUS;
 }
 
 /** State -> the label the player reads (element tbb @0x11ccb8). */
@@ -67,6 +88,16 @@ export const ROP5_QTE_SURFACE_PHASE = Object.freeze({
   [ROP5_QTE_ELEMENT_STATE.SUCCESS]: 'win',
   [ROP5_QTE_ELEMENT_STATE.FAIL]: 'lose',
 });
+
+/** Machine -> press radius. Slides carry the shared 140px touch plate; other
+ *  kinds use their native per-kind radius (@0x11d402/86/fbc/058). */
+function qteMachineRadius(machine) {
+  if (machine.kind === 'slide' && !(machine.radius > 50)) return ROP5_QTE_DEFAULT_RADIUS;
+  if (Number.isFinite(machine.radius)) return machine.radius;
+  return machine.kind === 'slide'
+    ? ROP5_QTE_DEFAULT_RADIUS
+    : roP5QtePressRadius(machine.kind);
+}
 
 /** The machine record (P5-EB `createRoP5QteVerdict`) -> the live surface.
  *  Pure: never mutates the machine; missing fields degrade to nulls (a
@@ -85,7 +116,7 @@ export function roP5QteSurface(machine) {
   const windowHi = rules?.windowHi ?? null; // @0x11d4f2 `cmp r3,#0x18`
   const inCurrent = machine.state === ROP5_QTE_ELEMENT_STATE.CURRENT;
   const center = Number.isFinite(machine.cx) && Number.isFinite(machine.cy)
-    ? Object.freeze({ x: machine.cx, y: machine.cy, r: machine.radius ?? roP5QtePressRadius(machine.kind) })
+    ? Object.freeze({ x: machine.cx, y: machine.cy, r: qteMachineRadius(machine) })
     : null;
   const pressRefused = center
     ? null
@@ -165,10 +196,11 @@ export function roP5QteRows(surface, surfW, surfH) {
       rect: Object.freeze({ x: 0, y: 0, w: surfW, h: surfH }),
     }]);
   }
-  const x0 = Math.max(0, t.x - t.r);
-  const y0 = Math.max(0, t.y - t.r);
-  const x1 = Math.min(surfW, t.x + t.r);
-  const y1 = Math.min(surfH, t.y + t.r);
+  const radius = rop5QteTargetRadius(t);
+  const x0 = Math.max(0, Math.round(t.x - radius));
+  const y0 = Math.max(0, Math.round(t.y - radius));
+  const x1 = Math.min(surfW, Math.round(t.x + radius));
+  const y1 = Math.min(surfH, Math.round(t.y + radius));
   return Object.freeze([{
     kind: 'qte-target', panel: 'PressTarget', reg: -1,
     rect: Object.freeze({ x: x0, y: y0, w: Math.max(1, x1 - x0), h: Math.max(1, y1 - y0) }),
@@ -198,7 +230,8 @@ export function roP5QteSurfaceActivate(surface, row, point) {
   if (!Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
     return { surface, fx: [{ type: 'refusal', reason: 'rop5-qte-press-point-missing (the router releases a point; verdicts need [x,y])' }] };
   }
-  const { x, y, r } = surface.target;
+  const { x, y } = surface.target;
+  const r = rop5QteTargetRadius(surface.target);
   const inside = roP5QteHit(x, y, point[0], point[1], r);
   return {
     surface,
@@ -235,7 +268,7 @@ export function roP5QteLiveSurface(engine) {
     phase: phaseOf(e.state),
     x: e.cx,
     y: e.cy,
-    r: ROP5_QTE_RADIUS[e.kind] ?? null,
+    r: ROP5_QTE_RADIUS[e.kind] ?? ROP5_QTE_DEFAULT_RADIUS,
     cut: e.cut,
     budget: e.budget,
   }));
@@ -274,6 +307,22 @@ export function roP5QteLiveSurface(engine) {
   });
 }
 
+function qtePlanTargets(surface) {
+  const list = Array.isArray(surface.targets) ? surface.targets : null;
+  if (list && list.length > 0) return list;
+  return surface.target ? [surface.target] : [];
+}
+
+function pushQteCircle(ops, target, kind) {
+  if (!Number.isFinite(target?.x) || !Number.isFinite(target?.y)) return;
+  const r = rop5QteTargetRadius(target);
+  ops.push({
+    kind: 'circle', op: 'stroke', x: target.x, y: target.y, r,
+    color: 0xffffffff, width: 2,
+    addr: '@0x11cd42', note: `press circle (r=${r}, ${target.kind ?? kind ?? 'kind?'}: tab @0x11d402 / timing @0x11d486 / rush @0x11cfbc / release @0x11d058 / slide drag @0x11d4f8)`,
+  });
+}
+
 export function roP5QtePlan(surface, viewW = 960, viewH = 640) {
   if (!surface || typeof surface !== 'object') fail('qte-shape', 'surface required');
   const ops = [];
@@ -282,19 +331,12 @@ export function roP5QtePlan(surface, viewW = 960, viewH = 640) {
     color: 0xff000000, alpha: ROP5_QTE_DIM_ALPHA / 100,
     addr: '@0x11df1c-22', note: 'GameQuickTimeEvent::Draw full-target dim (alpha 0x3c = 60%)',
   });
-  if (surface.target) {
-    ops.push({
-      kind: 'circle', op: 'stroke',
-      x: surface.target.x, y: surface.target.y, r: surface.target.r,
-      color: 0xffffffff, width: 2,
-      addr: '@0x11cd42', note: `press circle (r=${surface.target.r}, ${surface.kind ?? 'kind?'}: tab @0x11d402 / timing @0x11d486 / rush @0x11cfbc / release @0x11d058)`,
-    });
-  }
+  for (const target of qtePlanTargets(surface)) pushQteCircle(ops, target, surface.kind);
   if (surface.timeLeftFrac != null) {
     ops.push({
       kind: 'arc', op: 'stroke',
       x: surface.target?.x ?? null, y: surface.target?.y ?? null,
-      r: surface.target?.r ?? 0,
+      r: surface.target ? rop5QteTargetRadius(surface.target) : 0,
       frac: surface.timeLeftFrac,
       color: 0xffffff00, width: 6,
       addr: '@0x11d3d4', note: 'in-state countdown (frames/[elem+6]; @0x11d780-82 adds the draw tick)',

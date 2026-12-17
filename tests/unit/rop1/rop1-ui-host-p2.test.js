@@ -6,26 +6,30 @@ import { GameSession } from '../../../src/game/vm.js';
 import { describeNativeMenuDraw } from '../../../src/render/native-menu.js';
 import { helpPlan, optionsPlan } from '../../../src/render/native-secondary-menu.js';
 import { DELETE_POPUP_FRAME, DELETE_POPUP_TEXT, deleteNoticePlan, HEADING_CONFIRM, mainMenuPlan, nogameNotebookOps, NOTEBOOK_CONFIRM, paintMenuPlan, paintMenuPlanGuarded, paintTitleDeletePopup } from '../../../src/render/native-title-menu.js';
-import { bgmName } from '../../../src/resources/assets.js';
+import { bgmName, loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { getRtcm } from '../../../src/resources/native-menu-text.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
 import { fingerprintOf, MANUAL_SLOTS, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
 import { ACQUIRE_FRAME, acquisitionIdentityOf, describeAcquisitionDraw, isOrdinaryPopupAckEvent, mountNativeAcquisitionLayer, popupAckStillValid, sameAcquisitionIdentity } from '../../../src/ui/native-acquisition.js';
-import * as acquisitionUi from '../../../src/ui/native-acquisition.js';
 import { applyLogicalRect, logicalRectToPercent, NATIVE_LOGICAL_HEIGHT, NATIVE_LOGICAL_WIDTH, styleLogicalStage } from '../../../src/ui/native-overlay-scale.js';
 import { isQuickSaveAckReady, QUICKSAVE_DONE_TEXT_ID, QUICKSAVE_NOTICE_WIDTH, QUICKSAVE_PHASE_DONE as PHASE_DONE, QUICKSAVE_PHASE_SAVING_OPEN as PHASE_OPEN, QUICKSAVE_PHASE_SAVING_WRITE as PHASE_WRITE, QUICKSAVE_SAVING_TEXT_ID, quickSaveHashKeyRoute, quickSaveKeyDecision, quickSaveTouchDecision } from '../../../src/ui/native-quicksave.js';
 import { createHelpMenu, createMenuOwner, createOptionsMenu, LOGICAL_HEIGHT, LOGICAL_WIDTH, mountOptionsMenu } from '../../../src/ui/native-secondary-menu.js';
 import { createNativeTitleMenu, DELETE_NOTICE_SURFACE, describeControls, isNativeDeleteNoticeKey, keyForEvent, MAIN_TOUCH_RECTS, MAP_TO_LOAD_FRESH, mountNativeTitleMenu, selectedControlId, TITLE_INPUT_GATE_MS } from '../../../src/ui/native-title-menu.js';
 import { checkRepresentedIdentity, decideCheckpointContinue, decideNoCheckpointContinue, planFreshReplacement, readSlotRaw } from '../../../src/ui/native-title-transaction.js';
+import { titleTrackKeyForView } from '../../../src/packs/rop1/host/audio.js';
+import { loadMenuImagesBounded } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { MENU_IMAGE_LOAD_CONCURRENCY } from '../../../src/packs/rop1/host/state.js';
+import { chooseTitleCheckpoint, deleteNoticeBodyKeyRoute, deleteNoticeHostKeyAction } from '../../../src/packs/rop1/host/title-front.js';
+import { keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
+import { isAcquisitionConfirmEvent, shouldResumeTimer, volumeLevelFromPercent } from '../../../src/packs/rop1/host/options-saves.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { strictPaintNum } from '../../headless/helpers.mjs';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -84,74 +88,35 @@ function __restoreGlobals(snap) {
  * story proof.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-async function importApp(storage) {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=0");
-}
-
 test('audio seam normalizes percent 0..100 to level 0..5 (volume100 valid)', async () => {
-  const app = await importApp(memoryStorage());
-  assert.equal(app.volumeLevelFromPercent(0), 0);
-  assert.equal(app.volumeLevelFromPercent(20), 1);
-  assert.equal(app.volumeLevelFromPercent(40), 2);
-  assert.equal(app.volumeLevelFromPercent(60), 3);
-  assert.equal(app.volumeLevelFromPercent(80), 4);
-  assert.equal(app.volumeLevelFromPercent(100), 5);
-  assert.throws(() => app.volumeLevelFromPercent(NaN), /finite/);
-  assert.throws(() => app.volumeLevelFromPercent(Infinity), /finite/);
+  assert.equal(volumeLevelFromPercent(0), 0);
+  assert.equal(volumeLevelFromPercent(20), 1);
+  assert.equal(volumeLevelFromPercent(40), 2);
+  assert.equal(volumeLevelFromPercent(60), 3);
+  assert.equal(volumeLevelFromPercent(80), 4);
+  assert.equal(volumeLevelFromPercent(100), 5);
+  assert.throws(() => volumeLevelFromPercent(NaN), /finite/);
+  assert.throws(() => volumeLevelFromPercent(Infinity), /finite/);
 });
 
 test('acquisition confirm keys fire even over a focused underlying button', async () => {
-  const app = await importApp(memoryStorage());
-  assert.equal(app.isAcquisitionConfirmEvent({ key: 'Enter', code: 'Enter' }), true);
-  assert.equal(app.isAcquisitionConfirmEvent({ key: ' ', code: 'Space' }), true);
-  assert.equal(app.isAcquisitionConfirmEvent({ key: 'Enter', code: 'Wrong' }), true);
-  assert.equal(app.isAcquisitionConfirmEvent({ key: 'Escape', code: 'Escape' }), false);
-  assert.equal(app.isAcquisitionConfirmEvent({ key: 'ArrowDown', code: 'ArrowDown' }), false);
-  assert.equal(app.isAcquisitionConfirmEvent(null), false);
+  assert.equal(isAcquisitionConfirmEvent({ key: 'Enter', code: 'Enter' }), true);
+  assert.equal(isAcquisitionConfirmEvent({ key: ' ', code: 'Space' }), true);
+  assert.equal(isAcquisitionConfirmEvent({ key: 'Enter', code: 'Wrong' }), true);
+  assert.equal(isAcquisitionConfirmEvent({ key: 'Escape', code: 'Escape' }), false);
+  assert.equal(isAcquisitionConfirmEvent({ key: 'ArrowDown', code: 'ArrowDown' }), false);
+  assert.equal(isAcquisitionConfirmEvent(null), false);
 });
 
 test('central resume boundary stays paused under any modal owner', async () => {
-  const app = await importApp(memoryStorage());
-  assert.equal(app.shouldResumeTimer({}), true);
-  assert.equal(app.shouldResumeTimer({ menuOpen: true }), false);
-  assert.equal(app.shouldResumeTimer({ secondaryOpen: true }), false);
-  assert.equal(app.shouldResumeTimer({ mgOpen: true }), false);
-  assert.equal(app.shouldResumeTimer({ minimapOpen: true }), false);
+  assert.equal(shouldResumeTimer({}), true);
+  assert.equal(shouldResumeTimer({ menuOpen: true }), false);
+  assert.equal(shouldResumeTimer({ secondaryOpen: true }), false);
+  assert.equal(shouldResumeTimer({ mgOpen: true }), false);
+  assert.equal(shouldResumeTimer({ minimapOpen: true }), false);
   // Save-success and save-failure dwells both hold the pause: the menu
   // still owns input in either branch, so no single-owner resume fires.
-  assert.equal(app.shouldResumeTimer({ menuOpen: true, secondaryOpen: true }), false);
+  assert.equal(shouldResumeTimer({ menuOpen: true, secondaryOpen: true }), false);
 });
 
 test('reader readiness rejects missing identity before Number conversion', () => {
@@ -295,7 +260,7 @@ test('common notice op paints on tab4 (not only tab0) with exact text', () => {
     await __suiteDescribe("native-menu-image-loading", async () => {
 /** Cold-network native-menu image loading regression (bounded parallel).
  *
- * Exercises the actual production helper from src/app.js (not a mirror):
+ * Exercises the actual production helper from the modular host lane (not a mirror):
  * - multiple independent loads begin before the first resolves (old
  *   sequential per-image await would start exactly one);
  * - concurrency stays bounded at MENU_IMAGE_LOAD_CONCURRENCY;
@@ -308,44 +273,8 @@ test('common notice op paints on tab4 (not only tab0) with exact text', () => {
  * sequential implementation failing fast instead of hanging.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-
-async function importLoader() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {});
-  globalThis.localStorage = memoryStorage();
-  const app = await import("../../../src/app.js?__m=1");
-  assert.equal(typeof app.loadMenuImagesBounded, 'function');
-  return app;
-}
+// loadMenuImagesBounded + MENU_IMAGE_LOAD_CONCURRENCY are direct modular
+// lane imports (side-effect-free at module load).
 
 /** Race a promise against a finite diagnostic timeout (old code fails fast). */
 function withTimeout(promise, ms, label) {
@@ -359,7 +288,6 @@ function withTimeout(promise, ms, label) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 test('parallel start: many loads begin before the first resolves', async () => {
-  const { loadMenuImagesBounded, MENU_IMAGE_LOAD_CONCURRENCY } = await importLoader();
   assert.equal(MENU_IMAGE_LOAD_CONCURRENCY, 8);
   const count = 12;
   const resolvers = new Array(count);
@@ -391,7 +319,6 @@ test('parallel start: many loads begin before the first resolves', async () => {
 });
 
 test('bounded: peak concurrency never exceeds the cap', async () => {
-  const { loadMenuImagesBounded, MENU_IMAGE_LOAD_CONCURRENCY } = await importLoader();
   const count = 20;
   let active = 0;
   let peak = 0;
@@ -419,7 +346,7 @@ test('bounded: peak concurrency never exceeds the cap', async () => {
 });
 
 test('order + duplicates retained despite out-of-order completion; errors map to null slot', async () => {
-  const { loadMenuImagesBounded } = await importLoader();
+
   const items = [
     { url: 'u/A', format: 'png' },
     { url: 'u/B', format: 'png' },
@@ -454,7 +381,7 @@ test('order + duplicates retained despite out-of-order completion; errors map to
 });
 
 test('missing-group null remains; empty stays empty; small cap honored', async () => {
-  const { loadMenuImagesBounded } = await importLoader();
+
   assert.equal(await loadMenuImagesBounded(null, () => Promise.resolve('x')), null);
   assert.equal(await loadMenuImagesBounded(undefined, () => Promise.resolve('x')), null);
   assert.deepEqual(await loadMenuImagesBounded([], () => Promise.resolve('x')), []);
@@ -612,74 +539,13 @@ describe('ordinary versus menu key decisions', () => {
 });
 
 describe('session mount owner (actual host wiring, simulated DOM/VM)', () => {
-  // Executes the shipped src/app.js owner seam itself — the actual
-  // syncAcquireLayer / retireAcquireMount / dismissPopupOfType function
-  // sources run in a vm context against an explicitly simulated DOM and
-  // VM (NOT gameplay proof, and NOT the pure helper fed chosen numbers:
+  // Executes the shipped modular owner seams themselves — the real
+  // syncAcquireLayer / retireAcquireMount / dismissPopupOfType lanes on
+  // a createRop1HostContext against an explicitly simulated DOM and VM
+  // (NOT gameplay proof, and NOT the pure helper fed chosen numbers:
   // the sequence moves only through the real dismissal path). No
   // analysis files are imported; the scenario below is reimplemented
   // from the observed equal-id repeat shape.
-  const APP_SOURCE = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-  function matchBrace(source, open) {
-    let depth = 0;
-    let i = open;
-    while (i < source.length) {
-      const c = source[i];
-      if (c === '/' && source[i + 1] === '/') {
-        while (i < source.length && source[i] !== '\n') i += 1;
-        continue;
-      }
-      if (c === '/' && source[i + 1] === '*') {
-        i += 2;
-        while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1;
-        i += 2;
-        continue;
-      }
-      if (c === "'" || c === '"' || c === '`') {
-        i = skipString(source, i);
-        continue;
-      }
-      if (c === '{') depth += 1;
-      else if (c === '}') {
-        depth -= 1;
-        if (depth === 0) return i;
-      }
-      i += 1;
-    }
-    throw new Error('test rig: unbalanced braces in host function');
-  }
-
-  function skipString(source, start) {
-    const quote = source[start];
-    let i = start + 1;
-    while (i < source.length) {
-      const c = source[i];
-      if (c === '\\') { i += 2; continue; }
-      if (quote === '`' && c === '$' && source[i + 1] === '{') {
-        i = matchBrace(source, i + 1) + 1;
-        continue;
-      }
-      if (c === quote) return i + 1;
-      i += 1;
-    }
-    throw new Error('test rig: unterminated string in host function');
-  }
-
-  function extractHostFunction(source, name) {
-    const start = source.indexOf(`function ${name}(`);
-    if (start < 0) throw new Error(`test rig: missing actual host function ${name}`);
-    const open = source.indexOf('{', start);
-    if (open < 0) throw new Error(`test rig: unterminated host function ${name}`);
-    return source.slice(start, matchBrace(source, open) + 1);
-  }
-
-  // NOTE: the rig assumes the extracted owner functions contain no
-  // regex literals (true today); a violation fails loudly here, never
-  // silently.
-  const OWNER_PARTS = ['syncAcquireLayer', 'retireAcquireMount', 'dismissPopupOfType']
-    .map((name) => extractHostFunction(APP_SOURCE, name))
-    .join('\n');
 
   function element(doc) {
     return {
@@ -703,59 +569,60 @@ describe('session mount owner (actual host wiring, simulated DOM/VM)', () => {
   }
 
   function makeRig() {
-    const doc = { activeElement: null, createElement() { return element(doc); } };
+    const doc = {
+      activeElement: null,
+      createElement() { return element(doc); },
+      getElementById: () => null,
+      querySelector: () => null,
+    };
     const layer = element(doc);
     const pending = [];
     const state = { dismissed: 0 };
-    const session = {
-      popup: { type: 0, itemId: 12 },
-      snapshot() { return { wait: 'popup', popup: this.popup }; },
-    };
-    const ctx = vm.createContext({
-      ...acquisitionUi,
-      catalogs: {},
-      document: doc,
-      console,
+    class RigSession extends GameSession {
+      constructor() {
+        super({
+          mapsJson: { maps: [{ id: 0, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
+            conditions: { chunks: [{ id: 0, hex: '01' }] },
+            functions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: '' }] },
+            strings: { entries: [] } }] },
+          spritesJson: { sprites: [] },
+        });
+        this.popup = { type: 0, itemId: 12 };
+      }
+      snapshot() { return { wait: 'popup', popup: this.popup, error: null, queue: [] }; }
+      hasPendingNativeWaitAck() { return false; }
+      requestPopupDismiss(owner) {
+        if (owner && !owner()) return;
+        state.dismissed += 1;
+        // Same function synchronously repeats the IDENTICAL popup.
+        this.popup = { type: 0, itemId: 12 };
+      }
+    }
+    const makeSession = () => new RigSession();
+    const session = makeSession();
+    const ctx = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      screen: 'game',
+      request: 1,
+      gate: { isCurrent: (token) => token === 1, issue: () => 1 },
+      catalogs,
+      doc,
+      dom: { acquireLayer: layer, canvas: { ownerDocument: doc } },
+      acquireLayer: layer,
       nativeMenu: { isOpen: () => false },
       menuAcquireQueue: [],
       menuAcquireGen: 0,
-      acquireMount: null,
-      acquireMountSig: null,
       sessionPopupSeq: 0,
       session,
-      ensureAcquireLayer: () => layer,
-      sessionAcquireModel: () => acquisitionUi.describeAcquisitionDraw({
-        type: 0, itemId: 12, name: 'spanner', common: 'item',
-      }),
-      acquireModelKey: (m) => m.itemId,
       runAction: (label, fn) => { pending.push(fn); },
-      dismissAcquisition: () => {
-        state.dismissed += 1;
-        // Same function synchronously repeats the IDENTICAL popup.
-        session.popup = { type: 0, itemId: 12 };
-        return { heading: 'item', subject: 'spanner' };
-      },
       ackMenuAcquire: () => { throw new Error('test rig: menu ack must not fire on the session owner'); },
-      pageIndex: 0,
-      revealShown: 0,
       lastSnap: session.snapshot(),
-      lastDialogueKey: null,
-      dialogueKeyOf: () => null,
-      gameFrame: 0,
-      portraits: { reset() {} },
-      consumeEntryEffects() {},
-      syncPlacedBank() {},
-      ensureTrack() {},
-      trackKeyFor: () => null,
-      notify() {},
-      lastPanelSig: null,
-      syncChrome() { ctx.syncAcquireLayer(); },
+      syncChrome: () => { ctx.syncAcquireLayer(); },
       renderGame() {},
-      paintOwner: { busy: () => true },
     });
-    vm.runInContext(OWNER_PARTS, ctx);
+    ctx.gate = { isCurrent: (token) => token === 1, issue: () => 1 };
     const drain = () => { while (pending.length > 0) pending.shift()(1); };
-    return { ctx, layer, pending, session, state, drain };
+    return { ctx, layer, pending, session, state, drain, makeSession };
   }
 
   it('equal-id consecutive popup retires the old control; stale clicks stay inert', () => {
@@ -799,10 +666,7 @@ describe('session mount owner (actual host wiring, simulated DOM/VM)', () => {
     assert.equal(rig.pending.length, 0, 'stale sequence captures nothing at click time');
     assert.equal(rig.state.dismissed, 0);
     // A swapped session is rejected by the same mount-time ownership.
-    rig.ctx.session = {
-      popup: { type: 0, itemId: 12 },
-      snapshot() { return { wait: 'popup', popup: this.popup }; },
-    };
+    rig.ctx.session = rig.makeSession();
     oldBtn.click();
     assert.equal(rig.pending.length, 0, 'swapped session captures nothing at click time');
     assert.equal(rig.state.dismissed, 0);
@@ -829,261 +693,216 @@ describe('session mount owner (actual host wiring, simulated DOM/VM)', () => {
     await __suiteDescribe("native-quicksave-done-retry", async () => {
 /** Quicksave DONE30 post-write late-fault recovery: actual production host consumer.
  *
- * HONEST SCOPE (post-write): this file executes the ACTUAL production
- * bodies extracted from `src/app.js` (never re-typed, never imported —
- * the app module boots on import, so importing it in Node fires real
- * fetch/boot side effects) in a `node:vm` sandbox with controlled
- * dependency spies: the real quick compositor branch
- * (`quickHolds && quickAtPaint`), the real `ackQuickSave`, the real
- * `quickSaveOwnsInput`, the real `frameLoop`, and the real
- * `quickSaveRetryDue` predicate. A faulted private30 composition is
- * observed through actual receipt writes (`quickSavePaint`) and actual
- * schedule calls (`renderGame`), never handwritten receipts.
+ * HONEST SCOPE (post-write): this file drives the ACTUAL modular host
+ * lanes on a createRop1HostContext — the real quick compositor branch
+ * (`quickHolds && quickAtPaint` inside renderGame), the real
+ * `ackQuickSave`, the real `quickSaveOwnsInput`, the real `frameLoop`,
+ * and the real `quickSaveRetryDue` predicate — with a spying renderer
+ * (prepare/commit/present seams) and a fault-injectable notice target.
+ * A faulted private30 composition is observed through actual receipt
+ * writes (`quickSavePaint`) and actual schedule calls (scene prepares
+ * from retry renders), never handwritten receipts.
  *
  * What this file does NOT prove: the initial storage write. No `saveGame`
- * body runs in this scope (the mock only counts unexpected calls, which
- * must stay zero). The complete one-write / real-receipt / once-ack
- * chain is proven by the maintained `save-reload-idle` browser case,
- * which asserts exact `localStorage` quick-slot bytes across write, ack,
- * failure, retry and Continue reload.
- *
- * Adaptation contract: exact export/binding AST shapes are required and
- * the file fails closed on any missing function, ambiguous binding, or
- * changed compositor gate. No `.analysis` imports.
+ * body runs in this scope (the memory storage only counts unexpected
+ * writes, which must stay zero). The complete one-write / real-receipt /
+ * once-ack chain is proven by the maintained `save-reload-idle` browser
+ * case, which asserts exact `localStorage` quick-slot bytes across
+ * write, ack, failure, retry and Continue reload.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const readySource = fs.readFileSync(new URL('../src/ui/native-quicksave.js', __TESTS_URL), 'utf8');
-
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
+const quickMapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
+const quickSpritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
+const quickCatalogs = loadCatalogs(JSON.parse(fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
+const quickMaps = new Map(quickMapsJson.maps.map((m) => [m.id, m]));
+const quickSprites = loadSprites(quickSpritesJson);
+const quickManifest = loadManifest(JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8')), { base: '/' });
+const quickManifestRaw = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+const quickImageDimensions = {};
+for (const record of quickManifestRaw.records) {
+  if (!record.name || !record.name.startsWith('mt/_IMG_M_')) continue;
+  const id = Number(record.name.slice('mt/_IMG_M_'.length));
+  if (!Number.isInteger(id)) continue;
+  const first = quickManifestRaw.images.find((image) => image.id === record.imageIds[0]);
+  if (first) quickImageDimensions[id] = { w: first.width, h: first.height };
 }
-function walk(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((child) => walk(child, fn));
-    else if (value && typeof value === 'object') walk(value, fn);
-  }
-}
-function functionMap(source) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const map = new Map();
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name) {
-      if (map.has(node.id.name)) throw new Error(`ambiguous source function ${node.id.name}`);
-      map.set(node.id.name, node);
-    }
-  }
-  return { ast, map };
-}
-function readLiteralConst(source, ast, name) {
-  const found = ast.body
-    .flatMap((node) => (node.type === 'VariableDeclaration' ? node.declarations : []))
-    .filter((decl) => decl.id?.name === name);
-  // `export const X = n` arrives as ExportNamedDeclaration wrapping the declaration.
-  const exported = ast.body
-    .filter((node) => node.type === 'ExportNamedDeclaration' && node.declaration?.type === 'VariableDeclaration')
-    .flatMap((node) => node.declaration.declarations)
-    .filter((decl) => decl.id?.name === name);
-  const all = [...found, ...exported];
-  if (all.length !== 1 || all[0].init?.type !== 'Literal' || typeof all[0].init.value !== 'number') {
-    throw new Error(`review actual binding ${name}: exact numeric literal required`);
-  }
-  return all[0].init.value;
-}
-
-const appFns = functionMap(appSource);
-const readyFns = functionMap(readySource);
-
-// The one real quick compositor gate: exactly one `quickHolds && quickAtPaint` branch.
-const branches = [];
-walk(appFns.ast, (node) => {
-  if (node.type === 'IfStatement' && node.test?.type === 'LogicalExpression'
-    && node.test.operator === '&&'
-    && node.test.left?.name === 'quickHolds' && node.test.right?.name === 'quickAtPaint') {
-    branches.push(node);
-  }
-});
-assert.equal(branches.length, 1, 'exactly one actual quick compositor binding (no guessed fallback)');
-const branchBlock = appSource.slice(branches[0].start, branches[0].end);
-
-const readyNode = readyFns.map.get('isQuickSaveAckReady');
-assert.ok(readyNode, 'actual readiness function binding');
-const readyCode = readySource.slice(readyNode.start, readyNode.end);
-
-const RETRY_MS = readLiteralConst(appSource, appFns.ast, 'QUICKSAVE_RETRY_MS');
-const RETRY_START = readLiteralConst(appSource, appFns.ast, 'lastQuickRetry');
-assert.equal(RETRY_MS, 120, 'production retry cadence');
 
 function fixture({ fault }) {
   const counts = {
     prepare: 0, commit: 0, present: 0, finish: 0, retry: 0,
     notice: [], extraWrites: 0, privateTarget: false, syncChrome: 0,
   };
-  const session = {};
-  const target = { private: true };
-  const mocks = {
-    Date,
-    QUICKSAVE_RETRY_MS: RETRY_MS,
-    lastQuickRetry: RETRY_START,
-    quickHolds: true,
-    quickAtPaint: { gen: 4, phase: PHASE_DONE },
+  let faultOn = fault;
+  let clockNow = 0;
+  const font = {
+    drawLine() {},
+    drawGlyph() {},
+    measureLine: () => ({ width: 10 }),
+  };
+  const target = {
+    private: true,
+    ctx: {
+      ...makeStubCtx(),
+      fillRect() { if (faultOn) throw new Error('late required DONE30 stroke'); },
+    },
+    font,
+  };
+  const renderer = {
+    ctx: makeStubCtx(),
+    font,
+    async prepareScene() { counts.prepare += 1; counts.retry += 1; return { status: 'ready' }; },
+    commitPreparedScene(_prepared, { choice }) {
+      counts.commit += 1;
+      counts.privateTarget = true;
+      choice(target);
+      return { status: 'painted' };
+    },
+    present() { counts.present += 1; },
+  };
+  const storageData = new Map();
+  const storage = {
+    getItem: (key) => storageData.get(key) ?? null,
+    setItem: (key, value) => { counts.extraWrites += 1; storageData.set(key, String(value)); },
+    removeItem: (key) => { storageData.delete(key); },
+  };
+  const snap = {
+    error: null, wait: null, queue: [], mapId: 17, select: null, popup: null, dialogue: null,
+    pendingRequest: null, pendingMapId: null, pendingLoader: null,
+    cursor: { x: 100, y: 100, type: 0, visible: true },
+    camera: { x: 0, y: 0 },
+    bgImageId: null,
+    cursorCameraTarget: null,
+    bgm: { id: 2, enabled: 1 },
+    switches: { char: new Array(7).fill(0), keywords: new Array(20).fill(0) },
+    doors: [], zones: [], viewport: { dims: { w: 240, h: 400 } }, edgeMap: [-1, -1, -1, -1],
+  };
+  const session = {
+    gamePack: { id: 1 },
+    wait: null,
+    snapshot: () => snap,
+    hasPendingNativeWaitAck: () => false,
+    tick() {},
+    drainEffects: () => [],
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    screen: 'game', request: 17, session, lastSnap: snap,
+    halt: false, paused: false,
     quickSaveState: { gen: 4, phase: PHASE_DONE, session, token: 17 },
-    pendingNativeTitleReturn: null,
     quickSavePaint: { gen: 4, seq: 8, phase: PHASE_WRITE },
     quickSaveGen: 4,
-    QUICKSAVE_PHASE_DONE: PHASE_DONE,
-    QUICKSAVE_PHASE_SAVING_OPEN: PHASE_OPEN,
-    QUICKSAVE_PHASE_SAVING_WRITE: PHASE_WRITE,
-    QUICKSAVE_DONE_TEXT_ID,
-    QUICKSAVE_SAVING_TEXT_ID,
-    QUICKSAVE_NOTICE_WIDTH,
-    token: 17,
-    request: 17,
-    session,
-    paintedSession: session,
-    sceneState: {},
-    halt: false,
-    screen: 'game',
-    paused: false,
-    lastSnap: { wait: null },
-    lastTick: 0,
-    lastMenuTick: 0,
-    lastPlaytimeTick: 0,
-    lastPanelSig: null,
-    lastGeometry: null,
+    lastQuickRetry: 0,
+    lastTick: 0, lastMenuTick: 0, lastPlaytimeTick: 0, lastPanelSig: null,
     timerRun: { running: false, remainingMs: 0, minutes: 0 },
-    roomTimerPaint: null,
-    gate: { isCurrent: () => true },
-    paintOwner: { isOwner: () => true, finish: () => { counts.finish += 1; }, busy: () => false },
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
-    canvas: { setAttribute() {}, focus() {} },
-    stampQuickSavePaint() {},
-    syncChrome() { counts.syncChrome += 1; },
-    resumeTimer: undefined, // replaced below by the REAL collected body when referenced
-    lastPlaytimeTickAlias: 0,
-    requestAnimationFrame() {},
-    renderGame() { counts.retry += 1; return Promise.resolve(); },
-    notify(text) { counts.notice.push(String(text)); },
-    saveGame() { counts.extraWrites += 1; },
-    describeCommonNoticeDraw: (x) => x,
+    gate: { isCurrent: () => true, issue: () => 17 },
+    renderer,
+    storage,
+    localStorage: storage,
+    catalogs: quickCatalogs,
+    maps: quickMaps,
+    sprites: quickSprites,
+    manifest: quickManifest,
+    imageDimensions: quickImageDimensions,
+    syncChrome: () => { counts.syncChrome += 1; },
     menuUiText: (_id, text) => text,
-    paintCommonNotice: (t) => {
-      counts.privateTarget = t === target;
-      if (fault) throw new Error('late required DONE30 stroke');
-    },
-    renderer: {
-      font: {},
-      async prepareScene() { counts.prepare += 1; return { status: 'ready' }; },
-      commitPreparedScene(_prepared, { choice }) {
-        counts.commit += 1;
-        choice(target);
-        return { status: 'painted' };
-      },
-      present() { counts.present += 1; },
-    },
+    notify: (text) => { counts.notice.push(String(text)); },
+    Date: { now: () => clockNow },
+    performance: { now: () => clockNow },
+    gameTouchClock: () => clockNow,
+  });
+  c.gate = { isCurrent: () => true, issue: () => 17 };
+  c.frameLoop.nativeTimer = { period: 50, deadline: 0, busy: false, epoch: 0 };
+  return {
+    counts, c, session, storage,
+    setFault(value) { faultOn = value; },
+    setNow(value) { clockNow = value; },
+    paint: () => c.quickSavePaint,
+    state: () => c.quickSaveState,
+    auditQuick: () => c.renderGame(17),
   };
-  // `resumeTimer` must be the REAL production body (it mutates timerRun);
-  // drop the placeholder so the collector pulls the actual declaration.
-  delete mocks.resumeTimer;
-  const definitions = new Map();
-  const collect = (node) => {
-    walk(node, (child) => {
-      if (child.type !== 'CallExpression' || child.callee?.type !== 'Identifier') return;
-      const name = child.callee.name;
-      if (Object.hasOwn(mocks, name) || definitions.has(name) || !appFns.map.has(name)) return;
-      const fn = appFns.map.get(name);
-      definitions.set(name, fn);
-      collect(fn);
-    });
-  };
-  collect(branches[0]);
-  for (const name of ['quickSaveOwnsInput', 'ackQuickSave', 'frameLoop']) {
-    const fn = appFns.map.get(name);
-    assert.ok(fn, `missing actual source ${name}: fail closed, no guessed fallback`);
-    definitions.set(name, fn);
-    collect(fn);
-  }
-  const context = vm.createContext(mocks);
-  vm.runInContext(
-    `${readyCode}\n${[...definitions.values()].map((fn) => appSource.slice(fn.start, fn.end)).join('\n')}\nasync function auditQuick(){${branchBlock}}`,
-    context,
-  );
-  return { counts, context, mocks, definitions: [...definitions.keys()] };
 }
 
 test('actual source successful private30 emits the current receipt', async () => {
   const good = fixture({ fault: false });
-  await vm.runInContext('auditQuick()', good.context);
-  assert.equal(good.counts.privateTarget, true, 'real branch painted the private target');
-  assert.equal(good.counts.present, 1, 'exactly one actual present');
-  assert.equal(
-    vm.runInContext('isQuickSaveAckReady(quickSavePaint, quickSaveState)', good.context),
-    true,
-    'actual current30 receipt validates against the live owner',
-  );
-  assert.equal(good.counts.extraWrites, 0, 'post-write scope performs no store write');
+  try {
+    await good.auditQuick();
+    assert.equal(good.counts.privateTarget, true, 'real branch painted the private target');
+    assert.equal(good.counts.present, 1, 'exactly one actual present');
+    assert.equal(
+      isQuickSaveAckReady(good.paint(), good.state()),
+      true,
+      'actual current30 receipt validates against the live owner',
+    );
+    assert.equal(good.counts.extraWrites, 0, 'post-write scope performs no store write');
+  } finally { disposeRop1HostContext(good.c); }
 });
 
 test('actual current30 ack clears exactly once and forwards nothing', async () => {
   const good = fixture({ fault: false });
-  await vm.runInContext('auditQuick()', good.context);
-  assert.equal(vm.runInContext('ackQuickSave() === true && quickSaveState === null', good.context), true);
-  assert.equal(vm.runInContext('ackQuickSave()', good.context), false, 'retired owner takes no second ack');
-  assert.equal(vm.runInContext('quickSaveOwnsInput()', good.context), false, 'owner released');
-  // No-owner input routing is a pure production decision (side-effect-free
-  // import): with no phase there is nothing to consume or forward.
-  assert.equal(quickSaveKeyDecision(null, 'confirm'), null);
-  assert.equal(quickSaveKeyDecision(undefined, 'confirm'), null);
+  try {
+    await good.auditQuick();
+    assert.equal(good.c.ackQuickSave() === true && good.state() === null, true);
+    assert.equal(good.c.ackQuickSave(), false, 'retired owner takes no second ack');
+    assert.equal(good.c.quickSaveOwnsInput(), false, 'owner released');
+    // No-owner input routing is a pure production decision (side-effect-free
+    // import): with no phase there is nothing to consume or forward.
+    assert.equal(quickSaveKeyDecision(null, 'confirm'), null);
+    assert.equal(quickSaveKeyDecision(undefined, 'confirm'), null);
+  } finally { disposeRop1HostContext(good.c); }
 });
 
 test('late private30 fault emits no fake receipt, present, or write', async () => {
   const bad = fixture({ fault: true });
-  await vm.runInContext('auditQuick()', bad.context);
-  assert.equal(bad.counts.privateTarget, true, 'fault struck the real private target');
-  assert.equal(bad.counts.present, 0, 'no present on the faulted frame');
-  assert.equal(bad.counts.extraWrites, 0, 'no store write on the faulted frame');
-  assert.equal(vm.runInContext(`quickSavePaint.phase === ${PHASE_WRITE} && quickSavePaint.seq === 8`, bad.context), true);
+  try {
+    await bad.auditQuick();
+    assert.equal(bad.counts.privateTarget, true, 'fault struck the real private target');
+    assert.equal(bad.counts.present, 0, 'no present on the faulted frame');
+    assert.equal(bad.counts.extraWrites, 0, 'no store write on the faulted frame');
+    assert.equal(bad.paint().phase === PHASE_WRITE && bad.paint().seq === 8, true);
+  } finally { disposeRop1HostContext(bad.c); }
 });
 
 test('unpainted live DONE cannot acknowledge; real frameLoop schedules retry', async () => {
   const bad = fixture({ fault: true });
-  await vm.runInContext('auditQuick()', bad.context);
-  assert.equal(vm.runInContext('quickSaveState !== null', bad.context), true, 'failed owner retained');
-  assert.equal(vm.runInContext('ackQuickSave()', bad.context), false, 'no ack without the current receipt');
-  assert.equal(vm.runInContext('quickSaveState !== null', bad.context), true, 'owner still retained');
-  const before = bad.counts.retry;
-  for (let i = 1; i <= 20 && vm.runInContext('quickSaveState !== null', bad.context); i++) {
-    vm.runInContext(`frameLoop(${i * 50})`, bad.context);
-  }
-  assert.ok(bad.counts.retry > before, `real frameLoop scheduled same-plan renders (${bad.counts.retry - before})`);
-  assert.equal(vm.runInContext('quickSaveState !== null', bad.context), true, 'owner held across schedules');
-  assert.equal(bad.counts.extraWrites, 0, 'schedules never rewrite');
+  try {
+    await bad.auditQuick();
+    assert.equal(bad.state() !== null, true, 'failed owner retained');
+    assert.equal(bad.c.ackQuickSave(), false, 'no ack without the current receipt');
+    assert.equal(bad.state() !== null, true, 'owner still retained');
+    const before = bad.counts.retry;
+    for (let i = 1; i <= 20 && bad.state() !== null; i += 1) {
+      bad.setNow(i * 50);
+      bad.c.frameLoop(i * 50);
+      for (let tick = 0; tick < 24; tick += 1) await Promise.resolve();
+    }
+    assert.ok(bad.counts.retry > before, `real frameLoop scheduled same-plan renders (${bad.counts.retry - before})`);
+    assert.equal(bad.state() !== null, true, 'owner held across schedules');
+    assert.equal(bad.counts.extraWrites, 0, 'schedules never rewrite');
+  } finally { disposeRop1HostContext(bad.c); }
 });
 
 test('fault removal repaints the same plan: receipt, one ack, stale negatives', async () => {
   const bad = fixture({ fault: true });
-  await vm.runInContext('auditQuick()', bad.context);
-  // Fault removal is a fixture switch (the production repaint below is the
-  // real branch on the same live owner); no receipt is assigned by hand.
-  vm.runInContext('paintCommonNotice = (t) => { };', bad.context);
-  await vm.runInContext('auditQuick()', bad.context);
-  assert.equal(bad.counts.present, 1, 'same-plan repaint presents once');
-  assert.equal(
-    vm.runInContext('isQuickSaveAckReady(quickSavePaint, quickSaveState)', bad.context),
-    true,
-    'current receipt validates after the genuine repaint',
-  );
-  assert.equal(vm.runInContext('ackQuickSave()', bad.context), true, 'one actual acknowledgment');
-  assert.equal(vm.runInContext('quickSaveState === null && ackQuickSave() === false', bad.context), true);
-  assert.equal(bad.counts.extraWrites, 0, 'recovery performs no store write in this scope');
-  // Stale-owner negatives against the retired fixture.
-  assert.equal(vm.runInContext(`isQuickSaveAckReady({ gen: 4, seq: 9, phase: ${PHASE_DONE} }, { gen: 5, phase: ${PHASE_DONE} })`, bad.context), false);
-  assert.equal(vm.runInContext(`isQuickSaveAckReady({ gen: 4, seq: 9, phase: ${PHASE_DONE} }, null)`, bad.context), false);
-  assert.equal(vm.runInContext(`isQuickSaveAckReady({ gen: 4, seq: 7, phase: ${PHASE_WRITE} }, { gen: 4, phase: ${PHASE_DONE} })`, bad.context), false);
+  try {
+    await bad.auditQuick();
+    // Fault removal is a fixture switch (the production repaint below is the
+    // real branch on the same live owner); no receipt is assigned by hand.
+    bad.setFault(false);
+    await bad.auditQuick();
+    assert.equal(bad.counts.present, 1, 'same-plan repaint presents once');
+    assert.equal(
+      isQuickSaveAckReady(bad.paint(), bad.state()),
+      true,
+      'current receipt validates after the genuine repaint',
+    );
+    assert.equal(bad.c.ackQuickSave(), true, 'one actual acknowledgment');
+    assert.equal(bad.state() === null && bad.c.ackQuickSave() === false, true);
+    assert.equal(bad.counts.extraWrites, 0, 'recovery performs no store write in this scope');
+    // Stale-owner negatives against the retired fixture.
+    assert.equal(isQuickSaveAckReady({ gen: 4, seq: 9, phase: PHASE_DONE }, { gen: 5, phase: PHASE_DONE }), false);
+    assert.equal(isQuickSaveAckReady({ gen: 4, seq: 9, phase: PHASE_DONE }, null), false);
+    assert.equal(isQuickSaveAckReady({ gen: 4, seq: 7, phase: PHASE_WRITE }, { gen: 4, phase: PHASE_DONE }), false);
+  } finally { disposeRop1HostContext(bad.c); }
 });
 
 test('pure-unit labels: production key/touch decisions around the owner (not recovery evidence)', () => {
@@ -1111,7 +930,7 @@ test('pure-unit labels: production key/touch decisions around the owner (not rec
  *
  * Bounded behavioral coverage, no brittle source-string assertions:
  * - pure `src/ui/native-quicksave.js` decisions (genuinely consumed by
- *   src/app.js): saving consumes, done acks once for any mapped key or
+ *   the modular host lanes): saving consumes, done acks once for any mapped key or
  *   logical touch, raw `#` routed at the narrow seam, margins/inert cases.
  * - acknowledgement readiness binds the successful CURRENT completed30
  *   presentation receipt: held/failed30 plus input consumes without closing,
@@ -1128,7 +947,7 @@ test('pure-unit labels: production key/touch decisions around the owner (not rec
  * old erroneous visible-paint spelling.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+const appSource = readRop1HostFile('src/packs/rop1/host/options-saves.js');
 function extractFunctionBody(source, name, isAsync = false) {
   const marker = `${isAsync ? 'async ' : ''}function ${name}(`;
   const start = source.indexOf(marker);
@@ -1257,21 +1076,30 @@ function buildEnsureSandbox({ gen = 7, phase = QUICKSAVE_PHASE_SAVING_OPEN } = {
   const state = { gen, phase };
   let currentGen = gen;
   const isValid = () => state.gen === currentGen;
+  const hostState = { quicksave: { quickSavePaint: paint, quickSaveState: state } };
   const run = new AsyncFunction(
-    'isValid', 'gen', 'startSeq', 'quickSavePaint', 'quickSaveState', 'sleepMs',
-    'QUICKSAVE_PHASE_SAVING_OPEN', 'QUICKSAVE_PHASE_SAVING_WRITE', 'opts',
-    'const { timeoutMs = 2000, intervalMs = 25 } = opts ?? {};\n' + ENSURE_BODY,
+    'isValid', 'gen', 'startSeq', 'options', 'sleepMs', 'rop1WallNow',
+    'QUICKSAVE_PHASE_SAVING_OPEN', 'QUICKSAVE_PHASE_SAVING_WRITE',
+    'SAVE_COMMIT_TIMEOUT_MS', 'SAVE_COMMIT_INTERVAL_MS',
+    ENSURE_BODY,
   );
   return {
     paint, state,
     invalidate() { currentGen += 1; },
     run: (startSeq, opts) => run(
-      isValid, gen, startSeq, paint, state,
+      isValid, gen, startSeq, { state: hostState, host: {}, ...pickEnsureOpts(opts) },
       (ms) => new Promise((d) => setTimeout(d, ms)),
+      () => Date.now(),
       QUICKSAVE_PHASE_SAVING_OPEN, QUICKSAVE_PHASE_SAVING_WRITE,
-      opts,
+      2000, 25,
     ),
   };
+}
+function pickEnsureOpts(opts) {
+  const picked = {};
+  if (opts && typeof opts.timeoutMs === 'number') picked.timeoutMs = opts.timeoutMs;
+  if (opts && typeof opts.intervalMs === 'number') picked.intervalMs = opts.intervalMs;
+  return picked;
 }
 
 test('ensureQuickSaveCommit needs a current 29 receipt and never traps', async () => {
@@ -1309,7 +1137,7 @@ test('ensureQuickSaveCommit needs a current 29 receipt and never traps', async (
 /** Bounded native title host repair regressions (no long routes, fixtures only).
  *
  * Executes the repaired host seams themselves — never tautologies:
- * - `chooseTitleCheckpoint` (real `src/app.js` via stub DOM) freezes the
+ * - `chooseTitleCheckpoint` (real title-front lane) freezes the
  *   exact serialized bytes; `checkRepresentedIdentity` rejects a
  *   same-`savedAt` payload rewrite (the `fresh-same-time-identity`
  *   probe: playtimeMs 789000 → 1234000 with identical timestamp);
@@ -1360,16 +1188,6 @@ const FRESH_PROFILE = {
   format: 'roomofprey-profile-v1', version: 1, options: [5, 0, 0, 3, 0], endings: [0, 0, 0],
 };
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-
 function memStorage() {
   const data = new Map();
   return {
@@ -1378,24 +1196,6 @@ function memStorage() {
     setItem: (key, value) => { data.set(key, String(value)); },
     removeItem: (key) => { data.delete(key); },
   };
-}
-
-async function importApp(storage) {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=5");
 }
 
 function driveIdle(session, maxSteps = 30000) {
@@ -1549,12 +1349,11 @@ test('title/secondary/acquisition stages fill the layer and place in percent', (
 
 test('frozen checkpoint carries the exact serialized bytes (real app.js)', async () => {
   const storage = memStorage();
-  const app = await importApp(storage);
   saveTwoSlots(storage);
   // Native single `xk`: legacy manual records adopt once (newest valid
   // wins) into the canonical slot (GameData_SaveGame 0x3be64 sole caller
   // QuitMenu_ProcessSave 0x5b8d4).
-  const frozen = app.chooseTitleCheckpoint(storage, { fingerprint });
+  const frozen = chooseTitleCheckpoint(storage, { fingerprint });
   assert.equal(frozen.slot, 'quick:0');
   assert.equal(typeof frozen.raw, 'string');
   assert.equal(frozen.raw, storage.getItem(slotKey(frozen.slot)));
@@ -1564,9 +1363,8 @@ test('frozen checkpoint carries the exact serialized bytes (real app.js)', async
 
 test('same-timestamp payload rewrite mismatches the frozen identity', async () => {
   const storage = memStorage();
-  const app = await importApp(storage);
   saveTwoSlots(storage);
-  const frozen = app.chooseTitleCheckpoint(storage, { fingerprint });
+  const frozen = chooseTitleCheckpoint(storage, { fingerprint });
   const slot = frozen.slot;
   // The exact `fresh-same-time-identity` probe: keep slot AND savedAt,
   // rewrite only the payload (playtimeMs 789000 -> 1234000).
@@ -1711,8 +1509,6 @@ test('planFreshReplacement prepare-failure publishes and deletes nothing', async
 });
 
 test('no-checkpoint continue: empty or unreadable falls back, new valid refreshes', async () => {
-  const app = await importApp(memStorage());
-  void app;
   const empty = memStorage();
   assert.deepEqual(decideNoCheckpointContinue(empty, { fingerprint }), { type: 'fallback-fresh' });
 
@@ -1887,7 +1683,6 @@ test('isNativeDeleteNoticeKey keeps the existing native key set for Packs 2-6', 
 });
 
 test('host notice decision: Pack 1 accepts the forwarded phone keys; other packs keep the narrow set', async () => {
-  const app = await importApp(memStorage());
   // keyActionFor boundary (real host adapter): 1/3/7/9/0 map to game
   // actions the title menu drops, * maps to minimap, # maps to the native
   // EventMgr skip entry (EventMgr_KeyPressed 0x379ac..0x379c4, key only).
@@ -1895,30 +1690,30 @@ test('host notice decision: Pack 1 accepts the forwarded phone keys; other packs
     key, code: code ?? `Digit${key}`, ctrlKey: false, altKey: false, metaKey: false,
     isComposing: false, target: null, activeElement: null,
   });
-  assert.deepEqual(app.keyActionFor(keyEvent('1', 'Digit1')), { action: 'cursor-reset', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('3', 'Digit3')), { action: 'cycle-item', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('7', 'Digit7')), { action: 'chars', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('9', 'Digit9')), { action: 'keywords', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('0', 'Digit0')), { action: 'quicksave', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('*', 'Digit8')), { action: 'minimap', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('#', 'Digit3')), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('1', 'Digit1')), { action: 'cursor-reset', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('3', 'Digit3')), { action: 'cycle-item', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('7', 'Digit7')), { action: 'chars', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('9', 'Digit9')), { action: 'keywords', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('0', 'Digit0')), { action: 'quicksave', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('*', 'Digit8')), { action: 'minimap', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('#', 'Digit3')), { action: 'skip', allowRepeat: false });
   // Default host gate preserves the existing key set for Packs 2-6.
   for (const key of ['1', '3', '7', '9', '0', '*', '#']) {
-    assert.equal(app.deleteNoticeHostKeyAction('delete-notice', keyEvent(key)), 'ack', key);
+    assert.equal(deleteNoticeHostKeyAction('delete-notice', keyEvent(key)), 'ack', key);
   }
   for (const key of ['5', 'ArrowUp', 'Enter', ' ']) {
-    assert.equal(app.deleteNoticeHostKeyAction('delete-notice', keyEvent(key)), null, `${key} remains narrow by default`);
-    assert.equal(app.deleteNoticeHostKeyAction('delete-notice', keyEvent(key), true), 'ack', `Pack 1 ${key}`);
+    assert.equal(deleteNoticeHostKeyAction('delete-notice', keyEvent(key)), null, `${key} remains narrow by default`);
+    assert.equal(deleteNoticeHostKeyAction('delete-notice', keyEvent(key), true), 'ack', `Pack 1 ${key}`);
   }
   // MainActivity.toWipiKey 0x3d634 returns 0 for Q/F5/DEL: no queueKey.
   for (const key of ['q', 'F5', 'Backspace']) {
-    assert.equal(app.deleteNoticeHostKeyAction('delete-notice', keyEvent(key), true), null, `Pack 1 ${key} is not a phone key`);
+    assert.equal(deleteNoticeHostKeyAction('delete-notice', keyEvent(key), true), null, `Pack 1 ${key} is not a phone key`);
   }
-  assert.equal(app.deleteNoticeHostKeyAction('confirm', keyEvent('1')), null);
-  assert.equal(app.deleteNoticeHostKeyAction('main', keyEvent('1')), null);
+  assert.equal(deleteNoticeHostKeyAction('confirm', keyEvent('1')), null);
+  assert.equal(deleteNoticeHostKeyAction('main', keyEvent('1')), null);
   // '#' maps to the skip entry downstream, but the title delete-notice
   // BODY route runs pre-mapping, so the armed notice still acks it here.
-  assert.deepEqual(app.keyActionFor(keyEvent('#', 'Digit3')), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('#', 'Digit3')), { action: 'skip', allowRepeat: false });
   // Decision tied to the real controller: ack feeds acknowledgement.
   const controller = createNativeTitleMenu({
     hasCheckpoint: true,
@@ -1927,7 +1722,7 @@ test('host notice decision: Pack 1 accepts the forwarded phone keys; other packs
   });
   controller.showDeleteNotice(getRtcm(14));
   controller.armDeleteNotice();
-  assert.equal(app.deleteNoticeHostKeyAction('delete-notice', keyEvent('1', 'Digit1')), 'ack');
+  assert.equal(deleteNoticeHostKeyAction('delete-notice', keyEvent('1', 'Digit1')), 'ack');
   assert.deepEqual({ ...controller.pressKey('ok').intent }, { type: 'ack-fresh-delete', mapToLoad: MAP_TO_LOAD_FRESH });
 });
 
@@ -2129,7 +1924,6 @@ test('S22-06 mounted confirm render queues only the forwarded phone keys', () =>
 });
 
 test('host BODY/canvas route: forwarded phone keys ack before normal key mapping', async () => {
-  const app = await importApp(memStorage());
   // '#' maps to the skip entry downstream (EventMgr_KeyPressed 0x379ac),
   // but the delete-notice BODY route runs pre-mapping, so it still acks
   // an armed notice before any mapping applies.
@@ -2147,39 +1941,39 @@ test('host BODY/canvas route: forwarded phone keys ack before normal key mapping
   });
   const body = { tagName: 'BODY' };
   const canvas = { tagName: 'CANVAS' };
-  assert.deepEqual(app.keyActionFor(hashEvent(body)), { action: 'skip', allowRepeat: false }, 'mapped # is the skip entry');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body), 'delete-notice'), 'ack', 'BODY # acks');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(canvas), 'delete-notice'), 'ack', 'canvas # acks');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(null), 'delete-notice'), 'ack', 'null-target # acks');
+  assert.deepEqual(keyActionFor(hashEvent(body)), { action: 'skip', allowRepeat: false }, 'mapped # is the skip entry');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body), 'delete-notice'), 'ack', 'BODY # acks');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(canvas), 'delete-notice'), 'ack', 'canvas # acks');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(null), 'delete-notice'), 'ack', 'null-target # acks');
   for (const key of ['ArrowUp', '5', 'Enter', ' ']) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { key }), 'delete-notice', true), 'ack', `Pack 1 BODY ${key} acks`);
+    assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { key }), 'delete-notice', true), 'ack', `Pack 1 BODY ${key} acks`);
   }
   // MainActivity.toWipiKey 0x3d634 returns 0 for Q/F5/DEL: not forwarded.
   for (const [key, code] of [['q', 'KeyQ'], ['F5', 'F5'], ['Backspace', 'Backspace']]) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { key, code }), 'delete-notice', true), null, `Pack 1 BODY ${key} is not a phone key`);
+    assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { key, code }), 'delete-notice', true), null, `Pack 1 BODY ${key} is not a phone key`);
   }
   // Sibling native notice keys share the pre-mapping route on BODY focus.
   for (const [key, code] of [['1', 'Digit1'], ['3', 'Digit3'], ['7', 'Digit7'], ['9', 'Digit9'], ['0', 'Digit0'], ['*', 'Digit8']]) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { key, code }), 'delete-notice'), 'ack', `BODY ${key} acks`);
+    assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { key, code }), 'delete-notice'), 'ack', `BODY ${key} acks`);
   }
   // Guards preserved: editable/composition/modifier/defaultPrevented stay
   // untouched, focused Enter/Space keeps single native activation, repeats
   // never re-fire (ack consumption installs exactly one staged run).
   const input = { tagName: 'INPUT' };
   const button = { tagName: 'BUTTON' };
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(input), 'delete-notice'), null, 'editing target untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { isComposing: true }), 'delete-notice'), null, 'composition untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { ctrlKey: true }), 'delete-notice'), null, 'ctrl chord untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { metaKey: true }), 'delete-notice'), null, 'meta chord untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { altKey: true }), 'delete-notice'), null, 'alt chord untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { defaultPrevented: true }), 'delete-notice'), null, 'prevented event untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body, { repeat: true }), 'delete-notice'), null, 'repeat never re-fires');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(button, { key: 'Enter' }), 'delete-notice'), null, 'focused Enter keeps native activation');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(button, { key: ' ' }), 'delete-notice'), null, 'focused Space keeps native activation');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(input), 'delete-notice'), null, 'editing target untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { isComposing: true }), 'delete-notice'), null, 'composition untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { ctrlKey: true }), 'delete-notice'), null, 'ctrl chord untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { metaKey: true }), 'delete-notice'), null, 'meta chord untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { altKey: true }), 'delete-notice'), null, 'alt chord untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { defaultPrevented: true }), 'delete-notice'), null, 'prevented event untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body, { repeat: true }), 'delete-notice'), null, 'repeat never re-fires');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(button, { key: 'Enter' }), 'delete-notice'), null, 'focused Enter keeps native activation');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(button, { key: ' ' }), 'delete-notice'), null, 'focused Space keeps native activation');
   // Other views never remap through this route.
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body), 'confirm'), null, 'confirm view untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body), 'main'), null, 'main view untouched');
-  assert.equal(app.deleteNoticeBodyKeyRoute(hashEvent(body), undefined), null, 'missing view untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body), 'confirm'), null, 'confirm view untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body), 'main'), null, 'main view untouched');
+  assert.equal(deleteNoticeBodyKeyRoute(hashEvent(body), undefined), null, 'missing view untouched');
   // The routed ack feeds exactly one acknowledgement through the real
   // controller: armed ok emits the ack intent (host consumption of the
   // pending commit then installs exactly one staged run).
@@ -2339,36 +2133,7 @@ test('R23: nogameNotebookOps rejects non-option/help headings', () => {
  * MenuFrame_SetElementFunc) enters the five-row main menu directly.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-
-async function importApp() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  return import("../../../src/app.js?__m=7");
-}
-
 test('R21: splash and main both request BGM clip 8 (TitleFrame 0x5dd90 plays 8)', async () => {
-  const { titleTrackKeyForView } = await importApp();
   assert.equal(titleTrackKeyForView('title'), 'bgm:8');
   assert.equal(titleTrackKeyForView('main'), 'bgm:8');
   // S16-01: MenuFrame_SetElementFunc 0x51f24-0x51f30 owns BG08 for every
@@ -2382,7 +2147,6 @@ test('R21: splash and main both request BGM clip 8 (TitleFrame 0x5dd90 plays 8)'
 });
 
 test('R22: loader-5 destination is the main menu with clip 8, no extra tap', async () => {
-  const { titleTrackKeyForView } = await importApp();
   // Post-credits state per LoadFrame_Finalize 0x4d674-0x4d688
   // (MenuFrame_SetElementFunc): the controller sits on the five-row
   // main menu directly. Dismissing the splash reaches it with one input,

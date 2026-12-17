@@ -1,60 +1,205 @@
 // Consolidated unit suite (1 source file): tests/unit/rop1/rop1-checkpoint-playtime-resume.test.js
-import { trackNativeNotebookColor } from '../../../src/game/native-notebook-color.js';
 import { isRoomIdle } from '../../../src/game/player-actions.js';
+import { ROP1_PACK } from '../../../src/game/registry.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { fingerprintOf, loadGame, saveGame, slotKey } from '../../../src/storage/saves.js';
-import { createNativeTitleMenu, mountNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { decideCheckpointContinue, decideNoCheckpointContinue } from '../../../src/ui/native-title-transaction.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { installHostInputState } from '../../helpers/host-input-source.js';
-import { parse } from 'espree';
+import { fingerprintOf, saveGame, slotKey } from '../../../src/storage/saves.js';
+import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
+import { createRop1HostContext, settle } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
-// Actual loadFromSlot/frameLoop/gameStep with the established real-save/VM
-// fixture. Storage and paint completion are controlled IO, not native pixels.
+// Actual modular title callback/Process/load/swap seam with the established
+// real-save/VM fixture. Storage and paint completion are controlled IO, not
+// native pixels.
 // Approved ROP1-B124 (S15-V01): LoadFrame_Process @0x4d79c calls PlaytimeStart
 // @0x3da74; port unpauses playtime at load so warm Continue counts the C0 opening
 // interval like cold Continue, while keeping gameover-nextcycle (ROP1-B63) paused.
 // GameFrame_Process @0x3dd78..0x3dddc runs after the C0 EventMgr Render.
 
-// Reuse only setup declarations from the existing Continue fixture. Its test
-// registrations are not evaluated, and no extracted product function is edited.
-const fixtureUrl = new URL("./unit/rop1/rop1-continue-loader-boundary.test.js", __TESTS_URL);
-const fixtureText = fs.readFileSync(fixtureUrl, 'utf8');
-const fixtureAst = parse(fixtureText, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-const firstTest = fixtureAst.body.find(n => n.type === 'ExpressionStatement'
-  && n.expression.type === 'CallExpression' && n.expression.callee.name === 'test');
-assert.ok(firstTest, 'locate the existing fixture before any test registration');
-let fixtureSetup = fixtureText.slice(0, firstTest.range[0]);
-const fixtureEdits = fixtureAst.body.filter(n => n.type === 'ImportDeclaration')
-  .map(n => ({ start: n.range[0], end: n.range[1], text: '' }));
-function locateImportUrl(node) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'MemberExpression' && node.object?.type === 'MetaProperty'
-    && node.object.meta.name === 'import' && node.object.property.name === 'meta' && node.property.name === 'url'
-    && node.range[1] < firstTest.range[0]) {
-    fixtureEdits.push({ start: node.range[0], end: node.range[1], text: JSON.stringify(fixtureUrl.href) });
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(locateImportUrl);
-    else if (value?.type) locateImportUrl(value);
+const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
+const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
+const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
+const fingerprint = fingerprintOf(manifest);
+const imageDimensions = {};
+for (const record of manifest.records) {
+  if (!record.name?.startsWith('mt/_IMG_M_')) continue;
+  const image = manifest.images.find((item) => item.id === record.imageIds[0]);
+  if (image) imageDimensions[Number(record.name.slice('mt/_IMG_M_'.length))] = { w: image.width, h: image.height };
+}
+const profile = { version: 1, options: [0, 1, 1, 4, 1], endings: [2, 128, 192] };
+const characterData = { profileOfRow: () => 1, profileName: () => 'fixture profile' };
+const deps = { mapsJson, spritesJson, imageDimensions, profile, characterData };
+
+function driveIdle(session, maxSteps = 30000) {
+  let steps = 0;
+  for (;;) {
+    const snap = session.snapshot();
+    if (snap.error) throw new Error(`fixture halted: ${snap.error.message}`);
+    if (isRoomIdle(snap)) return snap;
+    if (steps++ > maxSteps) throw new Error('fixture: step budget exceeded');
+    if (snap.wait === 'dialogue') session.advanceDialogue();
+    else if (snap.wait === 'popup') session.dismissPopup();
+    else if (snap.wait === 'animation' || snap.wait === 'title') { session.didRender(); session.tick(); }
+    else if (snap.wait === 'select' || snap.wait === 'minigame' || snap.wait === 'gameover' || snap.wait === 'credits') {
+      throw new Error(`fixture: unexpected ${snap.wait}`);
+    } else session.tick();
   }
 }
-locateImportUrl(fixtureAst);
-for (const edit of fixtureEdits.sort((a, b) => b.start - a.start)) {
-  fixtureSetup = fixtureSetup.slice(0, edit.start) + edit.text + fixtureSetup.slice(edit.end);
+
+async function makeFixture(pack = 1, mapId = 0) {
+  const original = new GameSession({
+    ...deps,
+    gamePack: { id: pack, opcodes: ROP1_PACK.opcodes },
+  });
+  original.startNewGame();
+  driveIdle(original);
+  if (mapId !== 0) {
+    original.enterMap(mapId);
+    driveIdle(original);
+    assert.equal(original.snapshot().mapId, mapId);
+  }
+  const data = new Map();
+  const storage = {
+    getItem: (key) => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, String(value)),
+    removeItem: (key) => data.delete(key),
+  };
+  saveGame(storage, 'manual:0', original, {
+    fingerprint, timerRemainingMs: 123456, playtimeMs: 7890, mapTitle: 'fixture title',
+  });
+  const rawBefore = [...data.entries()];
+
+  let now = 100000;
+  const paints = [];
+  const events = [];
+  const errors = [];
+  let busy = false;
+  let request = 7;
+  const gate = {
+    issue: () => { events.push('generation'); request += 1; return request; },
+    isCurrent: (token) => token === request,
+  };
+  const audioOwner = {
+    snapshot: () => ({ bgmKey: null, ok: true, pending: false }),
+    pauseBgm: () => 'paused',
+    resumeAudio: () => true,
+    stopBgm: () => {},
+    resetSession: () => {},
+    markRoomTransition: () => {},
+    serviceNativeBgm: () => {},
+    suspendNativeBgmPrepare: () => {},
+    finishBgmRender: () => false,
+    nativeBgmPrepareSuspended: () => false,
+    setVolume: () => {},
+    playSfx: () => 'pending',
+  };
+  const noop = () => {};
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack }, screen: 'title', request, gate, storage,
+    mapsJsonRaw: mapsJson, spritesJsonRaw: spritesJson, imageDimensions, fingerprint,
+    profile, characterData,
+    lastSnap: original.snapshot(), lastMapId: 0, lastTick: 100000, gameTickMs: 55,
+    playtimeMs: 4500, lastPlaytimeTick: 42, retainedNativePlaytimePaused: false,
+    pendingCheckpointPlaytimeResume: null, pendingAppTimerResume: null,
+    timerRun: { running: true, endsAt: 1230000, remainingMs: 654321, minutes: 10 },
+    Date: { now: () => now }, performance: { now: () => now },
+    gameTouchClock: () => now, requestAnimationFrame: noop,
+    notify: (message) => errors.push(String(message)),
+    reportError: (error) => errors.push(error),
+    pauseWithBoundary: (error) => { throw error; },
+    ensureTrack: noop,
+    desiredTrackKey: () => null,
+    getAudioOwner: () => audioOwner,
+    quickSaveOwnsInput: () => false,
+    isRoomIdle,
+    renderer: { invalidate: noop, present: noop },
+    syncChrome: noop,
+    buildInspector: noop,
+    refreshTitleMount: noop,
+    requestTitlePaint: noop,
+    paintTitleMenuOverlay: async () => { paints.push({ owner: 'title', frame: c.gameFrame }); },
+    drawTitle: async () => { paints.push({ owner: 'title', frame: c.gameFrame }); },
+    processNativeTitleReturn: () => false,
+    frameErrorOwnsGameplay: () => false,
+    syncTitleDestinationMusic: noop,
+    tickTimer: noop,
+    syncPlacedBank: noop,
+    mapTitleText: () => null,
+    tickDialogueReveal: () => false,
+    buildTitleMenu: noop,
+    enterGame: noop,
+    createTerminalReceipt: (value) => value,
+    pushTerminalReceipt: () => {},
+    minigameTimerStrip: () => null,
+  });
+  // The title lane reads the page-lifetime storage seam directly.
+  Object.defineProperty(c, 'localStorage', {
+    configurable: true, enumerable: true, writable: true, value: storage,
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      const desc = Object.getOwnPropertyDescriptor(c, 'localStorage');
+      if (!desc) return null;
+      return desc.get ? desc.get.call(c) : desc.value;
+    },
+    set(value) {
+      Object.defineProperty(c, 'localStorage', {
+        configurable: true, enumerable: true, writable: true, value,
+      });
+    },
+  });
+  c.session = original;
+  c.lastSnap = original.snapshot();
+  // Drive the visibility boundary directly instead of through the browser
+  // frame-delivery mirror (the fixture has no in-flight guest callback).
+  for (const holder of [c.runtime, c.ports]) {
+    if (holder && Object.prototype.hasOwnProperty.call(holder, 'pack1FrameDelivery')) delete holder.pack1FrameDelivery;
+  }
+  c.pack1FrameDelivery = null;
+  c.mgTimerStripTask = null;
+  c.runtime.paintOwner = {
+    busy: () => busy,
+    begin: () => { busy = true; return true; },
+    isOwner: (token) => busy && token === c.request,
+    finish: () => { busy = false; },
+    reset: () => { busy = false; },
+    markOwnerDirty: noop,
+  };
+  c.api.paintOwner = c.runtime.paintOwner;
+  c.runtime.portraits = { reset: noop };
+  c.runtime.placedSprites = { reset: noop };
+  c.api.minimapController.forceClose = noop;
+
+  c.renderGame = async (token) => {
+    const snap = c.session.snapshot();
+    paints.push({ owner: 'game', token, frame: c.gameFrame, map: snap.mapId,
+      wait: snap.wait, alpha: snap.alpha, fade: snap.fade && { ...snap.fade }, playtimeMs: c.playtimeMs });
+  };
+  const actualEffects = c.processEffects;
+  c.processEffects = (fx, token) => actualEffects(fx, token);
+  c.closeTitleMenuSilent = () => { c.titleMenu = null; };
+
+  const menu = createNativeTitleMenu({
+    hasCheckpoint: true, checkpointPreview: { mapTitle: 'fixture title', playtime: '', route: 0 },
+    endings: [], createdAt: 99000, now: () => now, getProcessFrame: () => c.gameFrame,
+  });
+  menu.skipTitleGate(); menu.pressKey('ok'); menu.pressKey('ok'); menu.pressKey('ok');
+  assert.equal(menu.state.view, 'confirm');
+  c.titleMenu = menu;
+  c.titleCheckpoint = { slot: 'manual:0', raw: storage.getItem(slotKey('manual:0')) };
+  return { c, original, rawBefore, menu, paints, events, errors,
+    set: (value) => { now = value; },
+    async frame(value) {
+      now = value; c.frameLoop(value); await settle();
+      assert.deepEqual(errors, []);
+    },
+    storage: () => [...rawBefore].map(([key]) => [key, c.localStorage.getItem(key)]),
+  };
 }
-const makeFixture = new Function('assert', 'fs', 'vm', 'parse', 'GameSession', 'trackNativeNotebookColor', 'isRoomIdle',
-  'saveGame', 'loadGame', 'fingerprintOf', 'slotKey', 'createNativeTitleMenu', 'mountNativeTitleMenu',
-  'decideCheckpointContinue', 'decideNoCheckpointContinue', 'extractHostFunctions', 'installHostInputState', 'URL',
-  `${fixtureSetup}\nreturn fixture;`)(assert, fs, vm, parse, GameSession, trackNativeNotebookColor, isRoomIdle,
-  saveGame, loadGame, fingerprintOf, slotKey, createNativeTitleMenu, mountNativeTitleMenu,
-  decideCheckpointContinue, decideNoCheckpointContinue, extractHostFunctions, installHostInputState, URL);
-const app = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+
 const SAVED = 7890, RESTORE = 100050, PERIOD = 55;
 
 async function loadedFixture(inheritedPaused = true) {
@@ -67,11 +212,6 @@ async function loadedFixture(inheritedPaused = true) {
   // Unrelated title-return owner stays absent. Use actual timer resume, so a
   // proposed playtime fix cannot accidentally release the gas clock during C0.
   c.nativeTitleReturnOwnsInput = () => false;
-  vm.runInContext(extractHostFunctions(app, ['shouldResumeTimer', 'resumeTimer']).source, c);
-  for (const name of ['loadFromSlot', 'frameLoop', 'gameStep']) {
-    assert.equal(c[name].toString(), extractHostFunctions(app, [name]).source.trim(),
-      `${name} must be the exact current product function`);
-  }
   const recordPaint = c.renderGame;
   c.renderGame = async (...args) => {
     const paintedSession = c.session;
@@ -140,8 +280,8 @@ test('Approved ROP1-B124 (S15-V01): warm Continue playtime accrues through real 
     rows.push({ now, beforeWait: before.wait, idle: isRoomIdle(c.session.snapshot()),
       playtime: c.playtimeMs, timerRunning: c.timerRun.running, paintCount: f.paints.length });
   }
-  assert.ok(rows.some(r => r.beforeWait === 'fade'), 'actual C0 fade was serviced');
-  assert.ok(rows.some(r => r.beforeWait === 'title'), 'actual C0 title was serviced');
+  assert.ok(rows.some((r) => r.beforeWait === 'fade'), 'actual C0 fade was serviced');
+  assert.ok(rows.some((r) => r.beforeWait === 'title'), 'actual C0 title was serviced');
   assert.ok(rows.at(-1)?.idle, 'C0 must retire within the bounded fixture');
   assert.equal(rows.at(-1).paintCount, rows.at(-2).paintCount,
     'owner-installing EventMgr Render holds the preceding framebuffer');
@@ -188,8 +328,8 @@ test('cold unpaused Continue accrues throughout real C0 while the loaded gas tim
     rows.push({ now, beforeWait: before.wait, idle: isRoomIdle(c.session.snapshot()),
       playtime: c.playtimeMs, timerRunning: c.timerRun.running, pauseBit: c.retainedNativePlaytimePaused });
   }
-  assert.ok(rows.some(r => r.beforeWait === 'fade'));
-  assert.ok(rows.some(r => r.beforeWait === 'title'));
+  assert.ok(rows.some((r) => r.beforeWait === 'fade'));
+  assert.ok(rows.some((r) => r.beforeWait === 'title'));
   assert.ok(rows.at(-1)?.idle);
   for (const row of rows) {
     assert.equal(row.playtime, SAVED + row.now - RESTORE, `cold C0 elapsed time at ${row.now}`);
@@ -219,31 +359,9 @@ test('actual Hide/Show during warm C0 pauses and resumes running playtime (ROP1-
   const f = await loadedFixture(true), c = f.c;
   assert.equal(c.pendingCheckpointPlaytimeResume, null);
   assert.equal(c.retainedNativePlaytimePaused, false);
-  vm.runInContext(extractHostFunctions(app, ['pauseTimer', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow']).source, c);
-  // Preserve the real host callback bodies. Only audio output is controlled IO.
-  c.bgmHiddenLive = false;
-  c.audioOwner.pauseBgm = () => {};
-  const callbacks = new Map();
-  function find(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && ['onAppHidden', 'onAppVisible'].includes(node.id.name)) {
-      assert.equal(callbacks.has(node.id.name), false, 'unique production lifecycle callback');
-      callbacks.set(node.id.name, app.slice(...node.init.range));
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(find);
-      else if (value?.type) find(value);
-    }
-  }
-  find(parse(app, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  assert.equal(callbacks.size, 2);
-  const hidden = vm.runInContext(`(${callbacks.get('onAppHidden')})`, c);
-  const visible = vm.runInContext(`(${callbacks.get('onAppVisible')})`, c);
-  c.onAppHidden = hidden;
-  c.onAppVisible = visible;
-  hidden();
+  c.onAppHidden();
   assert.equal(c.retainedNativePlaytimePaused, true);
-  visible();
+  c.onAppVisible();
   assert.equal(c.retainedNativePlaytimePaused, false);
   assert.equal(c.lastPlaytimeTick, RESTORE, 'Show establishes the new anchor');
   await f.frame(RESTORE + PERIOD);
@@ -274,4 +392,8 @@ for (const stale of ['session', 'request']) test(`checkpoint pause cannot freeze
   assert.equal(c.lastPlaytimeTick, RESTORE + PERIOD);
   assert.equal(c.session, stale === 'session' ? f.original : retiredSession);
   assert.deepEqual(f.storage(), f.rawBefore);
+});
+
+test.after(() => {
+  delete globalThis.localStorage;
 });

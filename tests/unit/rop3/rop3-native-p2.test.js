@@ -4,7 +4,10 @@ import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { effectBlendTableValue } from '../../../src/packs/rop2/render/effects.js';
 import * as P2 from '../../../src/packs/rop2/render/prim565.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+import { createRop3SessionBridgeHost } from '../../../src/packs/rop3/host/session-bridge.js';
+import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
 import { exportRoP3Checkpoint, importRoP3Checkpoint } from '../../../src/packs/rop3/core/checkpoint.js';
 import * as E from '../../../src/packs/rop3/core/event-effects.js';
 import { createMiniGame, KEY, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch, stepMiniGame } from '../../../src/packs/rop3/core/minigames/index.js';
@@ -14,8 +17,9 @@ import { createRoP3MissionPop, createRoP3PlayClock, decodeItemSave, decodeProfil
 import { getSwitchMissionRop3, roP3AnalogKeyFromRng, rop3MiniMapIdxS8 } from '../../../src/packs/rop3/core/state.js';
 import { RoP3GameSession, rop3OffscreenStep, rop3RealCharImgIdx as vmRealCharImgIdx } from '../../../src/packs/rop3/core/vm.js';
 import * as __imp_2_W from '../../../src/packs/rop3/core/world.js';
-import { rop3BattleStart } from '../../../src/packs/rop3/render/battle.js';
-import { createRoP3FaceState, rop3FaceDraw, rop3FaceNameBoxArgs, rop3FacePause, rop3FaceReleaseAll, rop3FaceReleaseAllData, rop3FaceResourceNames, rop3FaceSetCenter, rop3FaceSetWithFace, rop3FaceTalkerMotion, rop3NameBoxPlan, rop3RealCharImgIdx } from '../../../src/packs/rop3/render/faces.js';
+import { rop3BattleStart } from '../../../src/packs/rop3/core/battle-state.js';
+import { createRoP3FaceState, rop3FaceReleaseAll, rop3FaceReleaseAllData, rop3FaceSetCenter, rop3FaceSetWithFace } from '../../../src/packs/rop3/core/face-state.js';
+import { rop3FaceDraw, rop3FaceNameBoxArgs, rop3FacePause, rop3FaceResourceNames, rop3FaceTalkerMotion, rop3NameBoxPlan, rop3RealCharImgIdx } from '../../../src/packs/rop3/render/faces.js';
 import { ROP3_MAINMENU_ROWS } from '../../../src/packs/rop3/render/mainmenu.js';
 import { isMovingPaperMot } from '../../../src/packs/rop3/render/menu.js';
 import { describeRoP3MinigameDraw, paintRoP3Minigame } from '../../../src/packs/rop3/render/minigame.js';
@@ -39,11 +43,9 @@ import { replayWorldCase } from '../../helpers/rop3-world-replay.mjs';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
 import fs, { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path, { dirname, resolve } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { inflateSync } from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -540,6 +542,7 @@ test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / dra
   const BV = JSON.parse(readFileSync(resolve(ROOT, 'tests/fixtures/rop3-parity-faces/battle-vectors.json'), 'utf8'));
   const nv = JSON.parse(readFileSync(FIX, 'utf8'));
   const BT = await import("../../../src/packs/rop3/render/battle.js");
+  const BS = await import("../../../src/packs/rop3/core/battle-state.js");
   const maxFrame = loadMaxFrame();
   const [sx, sy, sw, sh] = BV.source.show;
   const nameText = (src) => (src.kind === 'char' ? nv.names[`char:${src.id}`] : nv.names[`text:${src.bank}:${src.index}`]);
@@ -549,7 +552,7 @@ test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / dra
   let boxes = 0;
   BV.wins.forEach((w, n) => {
     const st = createRoP3FaceState();
-    const bt = BT.rop3BattleState(st);
+    const bt = BS.rop3BattleState(st);
     let mf = w.start;
     let id = -1;
     let mode = 0;
@@ -585,15 +588,15 @@ test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / dra
     };
     w.ops.forEach((o, k) => {
       const [op, ...operands] = o;
-      if (op === 47) { BT.rop3BattleStart(st); runs.push([47, [], -1, [eRow()]]); return; }
-      if (op === 46) { BT.rop3BattleEnd(st); runs.push([46, [], -1, [eRow()]]); return; }
+      if (op === 47) { BS.rop3BattleStart(st); runs.push([47, [], -1, [eRow()]]); return; }
+      if (op === 46) { BS.rop3BattleEnd(st); runs.push([46, [], -1, [eRow()]]); return; }
       const rows = [];
       if (op === 44 || op === 45) {
         const ti = (n + k) % BV.texts.length;
         const s = operands.map(s8);
         const set = op === 45
-          ? BT.rop3BattleSolo(st, { a: s[0], b: s[1], c: s[2], d: s[3], e: s[4], cx: CX })
-          : BT.rop3BattleTwo(st, { a: s[0], b: s[1], c: s[2], d: s[3], e: s[4], f: s[5], g: s[6], cx: CX });
+          ? BS.rop3BattleSolo(st, { a: s[0], b: s[1], c: s[2], d: s[3], e: s[4], cx: CX })
+          : BS.rop3BattleTwo(st, { a: s[0], b: s[1], c: s[2], d: s[3], e: s[4], f: s[5], g: s[6], cx: CX });
         mode = set.mode;
         id = u8(operands[op === 45 ? 5 : 7]);
         tb = rop3OpenTextBox({ raw: BV.texts[ti], op, mode, maxLines: set.lines, width: rop3TextBoxWidth({ mode, op, textAuto: false, battleFace: set.narrow }, LCD_W) });
@@ -609,7 +612,7 @@ test('rop3 battle: every op44/45/46/47/87/88 window replays drawBattleFace / dra
         boxes += 1;
         runs.push([op, operands, ti, rows]);
       } else {
-        BT.rop3BattleSelectOpen(st, { cx: CX });
+        BS.rop3BattleSelectOpen(st, { cx: CX });
         for (let f = 0; f < 5; f += 1) frame(rows);
         bt.e75 = 0;
         runs.push([op, operands, -1, rows]);
@@ -795,7 +798,14 @@ test('the VM-opened battle select paints its faces at the NATIVE absolute anchor
 
 const ROOT = new URL('../', __TESTS_URL);
 const BIN = fs.readFileSync(new URL('.analysis/rop3/native/guest3.arm32', ROOT));
-const appSrc = fs.readFileSync(new URL('src/packs/rop3/index.js', ROOT), 'utf8');
+const HOST = new URL('src/packs/rop3/host/', ROOT);
+const readHost = (name) => fs.readFileSync(new URL(name, HOST), 'utf8');
+const sessionBridgeSrc = readHost('session-bridge.js');
+const frameLoopSrc = readHost('frame-loop.js');
+const artSavesSrc = readHost('art-saves.js');
+const runLifecycleSrc = readHost('run-lifecycle.js');
+const sessionHostSrc = readHost('session.js');
+const inputRouterSrc = readHost('input-router.js');
 
 const u32 = (va) => BIN.readUInt32LE(va); // .text: file offset == VA
 const branchTarget = (va) => {
@@ -1205,15 +1215,15 @@ test('[P3-C25] confirm bodies draw every HF_DrawTextAnchorH2 line at the native 
 /* ======================= 5. app wiring (source pins) ===================== */
 
 test('app: gameinit, restart landing, lw5 hand-offs, timer lanes and the playtime clock are wired', () => {
-  assert.match(appSrc, /target === 'confirm:restart:save' \|\| target === 'confirm:gameinit:save'\) \{[\s\S]{0,200}rop3RunDriver\.prepare\(/);
-  assert.match(appSrc, /target === 'confirm:gameinit:yes'\) \{ void startRoP3Run\('gameinit'\)/);
-  assert.match(appSrc, /if \(options\?\.full === false\) \{ importRoP3RunRecord\(decoded, \{ full: false \}\); return; \}/,
+  assert.match(sessionBridgeSrc, /if \(target === 'confirm:restart:save' \|\| target === 'confirm:gameinit:save'\) \{[\s\S]{0,200}?c\.state\.session\.runDriver\.prepare\(/);
+  assert.match(sessionBridgeSrc, /if \(target === 'confirm:gameinit:yes'\) \{ void c\.startRoP3Run\('gameinit'\); return; \}/);
+  assert.match(sessionBridgeSrc, /if \(options\?\.full === false\) \{ c\.importRoP3RunRecord\(decoded, \{ full: false \}\); return; \}/,
     'mode 2 never lands on the saved map');
-  assert.match(appSrc, /rop3ReturnToMainMenu\('lw5:op28'\)/);
-  assert.match(appSrc, /rop3ReturnToMainMenu\('lw5:quit'\)/);
-  assert.match(appSrc, /if \(rop3ConsumeMainMenuHandoff\(\)\) return;/);
-  assert.match(appSrc, /timerLimitMs: remaining\(chapter\)/, 'dg_u+0x03 = getTimerLimit (remaining)');
-  assert.match(appSrc, /rTimerLimitMs: remaining\(r\)/);
+  assert.match(runLifecycleSrc, /state\.pendingMainMenuHandoff = 'lw5:op28';/);
+  assert.match(frameLoopSrc, /c\.rop3ReturnToMainMenu\('lw5:quit'\)/);
+  assert.match(frameLoopSrc, /if \(typeof c\.rop3ConsumeMainMenuHandoff === 'function' && c\.rop3ConsumeMainMenuHandoff\(\)\) return true;/);
+  assert.match(artSavesSrc, /timerLimitMs: rop3TimerRemainingMs\(chapter\)/, 'dg_u+0x03 = getTimerLimit (remaining)');
+  assert.match(artSavesSrc, /rTimerLimitMs: rop3TimerRemainingMs\(r\)/);
   // [rop3-parity-title-menu] the slice is one MyTimer period: 50 ms on the
   // menu rate (MyTimer_setFrameRateMenu @0x7e934) and 1000/_iOptionSpeed[cell 6]
   // once GameFrame_SetElementFunc @0x503b8 applies the default rate
@@ -1221,10 +1231,10 @@ test('app: gameinit, restart landing, lw5 hand-offs, timer lanes and the playtim
   // [rop3-parity-minigames] GameFrame_PlaytimeStart/Pause (@0x4fd30/@0x4fc94)
   // read MC_knlCurrentTime: the fold is the slice's REAL whole ms (the pump
   // period is only the no-pump fallback). Move back means a frame-counted clock.
-  assert.match(appSrc, /rop3PlaytimeSlice\(playMs\); \/\/ before the QuickSave write/);
-  assert.match(appSrc, /typeof rop3PlayWallPendingMs === 'number' \? rop3PlayWallPendingMs : rop3FramePeriodMs/);
-  assert.match(appSrc, /playtimeStartRoP3\(rop3PlayClock\); \/\/ LoadFrame lw3/);
-  assert.match(appSrc, /foldPlaytimeForSave\(\) \{/);
+  assert.match(frameLoopSrc, /rop3PlaytimeSlice\(c, playMs\); \/\/ before the QuickSave write/);
+  assert.match(frameLoopSrc, /typeof frame\.playWallPendingMs === 'number' \? frame\.playWallPendingMs : frame\.periodMs/);
+  assert.match(runLifecycleSrc, /playtimeStartRoP3\(c\.state\.frame\.playClock\); \/\/ LoadFrame lw3/);
+  assert.match(sessionBridgeSrc, /foldPlaytimeForSave: \(opts = true\) => rop3FoldPlaytimeForSave\(c, opts\)/);
 });
 
 test('pump cadence: one native one-shot deadline with the timerLoop 10 ms early window, re-armed from the frame start', () => {
@@ -1277,15 +1287,15 @@ test('pump cadence: one native one-shot deadline with the timerLoop 10 ms early 
   assert.equal(native.slices, 200, 'native slack: 20 callbacks per second after the 10 ms boundary arm');
   // The production start/show arms are checked below; a fixture's defensive
   // unarmed fallback is not evidence for MyTimer_setTimer.
-  assert.match(appSrc, /const mainFrameDue = \(now \+ 10\) > pumpState\._hostPumpDeadline;/,
+  assert.match(frameLoopSrc, /const mainFrameDue = \(now \+ 10\) > pumpState\._hostPumpDeadline;/,
     'strict now+10 > deadline (timerLoop @0x9a8f4-@0x9a8f8)');
   // [S18-01] MyTimer_setTimerAfterPaint @0x7e94c measures the finish clock at
   // 0x7e954 and computes max(10, period - (finish-start)); MC_knlSetTimer
   // @0x9392c then samples MIDASKernelManager::currentTime AGAIN and adds the
   // delay (@0x9393c/@0x93950), so the deadline uses the second arm sample.
-  assert.match(appSrc, /pumpState\._hostPumpDeadline = armNow \+ Math\.max\(10, rop3FramePeriodMs - elapsed\);/,
+  assert.match(frameLoopSrc, /c\.rop3\.session\._hostPumpDeadline = armNow \+ Math\.max\(10, c\.state\.frame\.periodMs - elapsed\);/,
     'the next deadline is the second currentTime sample + max(10, period - measured cost)');
-  assert.ok(appSrc.includes('rop3FramePeriodMs = Math.trunc(1000 / fps);'),
+  assert.ok(frameLoopSrc.includes('frame.periodMs = Math.trunc(1000 / fps);'),
     'the period stays the native integer divide (no un-truncated fast clock)');
 });
 
@@ -1296,16 +1306,18 @@ test('[P3-S21-12] timer start / show arms 10 ms deadline (MyTimer_setTimer @0x7e
   assert.equal(u32(0x7ea1c), 0xe3a0200a, 'mov r2, #10 @0x7ea1c (initial delay 10ms)');
   assert.equal(branchTarget(0x7ea2c), 0x26fe4, 'bl MC_knlStartTimer @0x7ea2c');
   assert.equal(branchTarget(0x7ea38), 0x7e934, 'b MyTimer_setFrameRateMenu @0x7ea38');
-  assert.match(appSrc, /rop3\.session\._hostPumpDeadline = showNow \+ 10;/, 'MainFrame_ShowNotify MyTimer_setTimer arms initial 10 ms deadline');
+  assert.match(frameLoopSrc, /c\.rop3\.session\._hostPumpDeadline = showNow \+ 10;/, 'MainFrame_ShowNotify MyTimer_setTimer arms initial 10 ms deadline');
   // [S18-02] The arm lives in the same wall domain timerLoop compares against.
-  assert.match(appSrc, /rop3\.session\._hostPumpDeadline = \(typeof rop3WallNow === 'function' \? rop3WallNow\(\) : Date\.now\(\)\) \+ 10;/, 'startRoP3 arms initial 10 ms deadline on the wall clock');
+  assert.match(sessionHostSrc, /c\.rop3\.session\._hostPumpDeadline = c\.rop3WallNow\(\) \+ 10;/, 'the session boot arms the initial 10 ms deadline on the wall clock');
 });
 
 test('app D-6: the pack-3 keydown listener unlocks audio first (keyboard-only players)', () => {
-  const at = appSrc.indexOf("// ------------------- keyboard routing (native keypad aliases) ------------");
+  const at = inputRouterSrc.indexOf('function handleRoP3Keydown(c, event) {');
   assert.ok(at > 0, 'pack-3 keyboard routing block found');
-  const block = appSrc.slice(at, at + 900);
-  assert.match(block, /document\.addEventListener\('keydown'[\s\S]*rop3Host\.audio\.noteGesture\(\)/);
+  const block = inputRouterSrc.slice(at, at + 900);
+  assert.match(block, /rop3AdapterHost\(c\)\.audio\.noteGesture\(\)/);
+  assert.match(inputRouterSrc, /bindRop3Listener\(doc, 'keydown', \(event\) => handleRoP3Keydown\(c, event\)/,
+    'the document keydown listener reaches the gesture-unlocking owner');
 });
 
 /* ============ 6. timer +0x29, checkpoint timers, mission queue ============ */
@@ -1407,13 +1419,13 @@ test('checkpoint3: timer lanes are the REMAINING time; R timer needs +0x49 on im
 });
 
 test('app: start-menu init loads the saved run RAM, read-data seam, show re-stamp, mission pop slice', () => {
-  assert.match(appSrc, /titleStartMenuInit\(\) \{/);
-  assert.match(appSrc, /applyProfileSave\(g, rop3\.session\.profile, peek\.profile, \{ full: true \}\)/);
-  assert.match(appSrc, /titleReadData\(\) \{/);
-  assert.match(appSrc, /GameFrame_ShowNotify @0x50154/);
-  assert.match(appSrc, /playtimePauseRoP3\(rop3PlayClock, rop3\.session\.game, 0\)/);
-  assert.match(appSrc, /rop3MissionPopSlice\(\); \/\/ MissionData_drawPop/);
-  assert.match(appSrc, /timerVisible: g\.timerFlag29 \? 1 : 0/);
+  assert.match(sessionBridgeSrc, /function rop3TitleStartMenuInit\(c\) \{/);
+  assert.match(sessionBridgeSrc, /applyProfileSave\(g, c\.rop3\.session\.profile, peek\.profile, \{ full: true \}\)/);
+  assert.match(sessionBridgeSrc, /function rop3TitleReadData\(c\) \{/);
+  assert.match(frameLoopSrc, /GameFrame_ShowNotify @0x50154/);
+  assert.match(frameLoopSrc, /playtimePauseRoP3\(frame\.playClock, c\.rop3\.session\.game, 0\)/);
+  assert.match(frameLoopSrc, /rop3MissionPopSlice\(c\); \/\/ MissionData_drawPop/);
+  assert.match(artSavesSrc, /timerVisible: g\.timerFlag29 \? 1 : 0/);
 });
 
 test('run driver [P3-C35]: modes 0/3 and the mode-1 fallback open the run with the stored coll items (loadItemData + initItemData before the trio)', async () => {
@@ -1467,30 +1479,39 @@ test('run driver [P3-C35]: modes 0/3 and the mode-1 fallback open the run with t
 });
 
 test('app seam [P3-C35]: installFreshRunBag copies the stored coll items, import landing filters 166..169', () => {
-  const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-  let method = null;
-  function walk(node) {
-    if (!node?.type) return;
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3Session') {
-      for (const p of node.init.properties) {
-        if (p.key?.name === 'installFreshRunBag') method = appSrc.slice(...p.range);
-      }
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value?.type) walk(value);
-    }
-  }
-  walk(parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  assert.ok(method, 'installFreshRunBag in rop3Session');
-  const ctx = vm.createContext({ rop3: { session: { game: { itemSlots: [1] } } } });
-  vm.runInContext(`globalThis.s = {${method}};`, ctx);
-  ctx.s.installFreshRunBag([166, 169]);
-  assert.deepEqual([...ctx.rop3.session.game.itemSlots], [166, 169]);
-  ctx.s.installFreshRunBag(null);
-  assert.deepEqual([...ctx.rop3.session.game.itemSlots], []);
-  assert.match(appSrc, /if \(Array\.isArray\(raw\)\) g\.itemSlots = raw\.filter\(\(t\) => isCollItemRop3\(t\)\);/);
-  const imp = appSrc.slice(appSrc.indexOf('function importRoP3RunRecord'), appSrc.indexOf('// ================= RO P3 SHELL'));
+  // The real modular session seam installs on the shared host state; the
+  // adapter's fresh-run bag lands through it (loadItemData @0x4e99c).
+  const c = {
+    canvas: { dataset: {} },
+    renderer: { ctx: {} },
+    patchPolicy: null,
+    state: createRop3HostState(),
+    rop3: { session: { game: { itemSlots: [1] }, world3Hooks: {}, profile: { endings: [] } } },
+    rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    rop3ShellText: () => null,
+    rop3ShellCatalog: () => null,
+    rop3SafeSwitch: (fn) => { try { return fn(); } catch { return null; } },
+    rop3CreatePlayer: () => ({}),
+    rop3MissionPopDrain: () => {},
+    stageRoP3Opening: () => {},
+    startRoP3Run: async () => {},
+    rop3OpenCollection: () => 'collection',
+    rop3OpenTitleLeaf: () => 'leaf',
+    rop3OpenFront: () => 'front',
+    rop3CloseFront: () => 'closed',
+  };
+  createRop3SessionBridgeHost(c);
+  const seam = c.state.session.sessionObj;
+  assert.equal(typeof seam.installFreshRunBag, 'function', 'installFreshRunBag in rop3Session');
+  seam.installFreshRunBag([166, 169]);
+  assert.deepEqual([...c.rop3.session.game.itemSlots], [166, 169]);
+  seam.installFreshRunBag(null);
+  assert.deepEqual([...c.rop3.session.game.itemSlots], []);
+  assert.match(artSavesSrc, /if \(Array\.isArray\(raw\)\) g\.itemSlots = raw\.filter\(isCollItemRop3\);/);
+  const start = artSavesSrc.indexOf('function importRoP3RunRecordImpl');
+  const end = artSavesSrc.indexOf('\n}\n', start);
+  assert.ok(start > 0 && end > start, 'importRoP3RunRecordImpl present');
+  const imp = artSavesSrc.slice(start, end + 3);
   assert.doesNotMatch(imp, /0xa8/, 'no hand-typed coll range is left in the landing');
 });
 
@@ -1746,6 +1767,7 @@ after(() => setActiveRoP3PatchPolicy(null));
 const ROOT = resolve(__TESTS_DIR, '..');
 const NATIVE = resolve(ROOT, '.analysis/rop3/native/guest3.arm32');
 const FIXTURE = resolve(ROOT, 'tests/fixtures/rop3-parity-minigames/native-traces.json');
+const frameLoopHostSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
 const fx = JSON.parse(readFileSync(FIXTURE, 'utf8'));
 const requiresNative = { skip: !existsSync(NATIVE) && 'original ELF not available' };
 
@@ -2020,22 +2042,22 @@ test('P3-MINI-WALL-CLOCK: MiniGame_TimerSet/TimerPause and GameFrame_drawTimer r
   const { word } = elf();
   const bl = (at, target) => { const w = word(at); assert.equal(w >>> 24, 0xeb); assert.equal((at + 8 + (((w & 0xffffff) << 8) >> 6)) >>> 0, target, `bl @${at.toString(16)}`); };
   bl(0x7919c, 0x938e4); bl(0x79134, 0x938e4); bl(0x79144, 0x938e4);
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  assert.match(app, /const miniDt = hasWall \? wallDt : rawDt;/, 'the minigame ctx clock takes MC_knlCurrentTime; its own pump never takes the room show anchor');
-  assert.match(app, /rop3Mini\.wallPendingMs = \(rop3Mini\.wallPendingMs \?\? 0\) \+ miniDt/, 'the pump feeds the native wall delta');
-  assert.match(app, /rop3Mini\.clockMs \+= wallMs;/, 'the mini frame advances by the real elapsed ms (not +50)');
-  assert.match(app, /rop3Session\.minigameAdvanceClock\(sliceWallMs\)/, 'the room clock under the minigame accrues the room frame slice');
+  const app = frameLoopHostSrc;
+  assert.match(app, /const miniDt = clock\.hasWall \? clock\.wallDt : clock\.rawDt;/, 'the minigame ctx clock takes MC_knlCurrentTime; its own pump never takes the room show anchor');
+  assert.match(app, /mini\.wallPendingMs = \(mini\.wallPendingMs \?\? 0\) \+ miniDt/, 'the pump feeds the native wall delta');
+  assert.match(app, /mini\.clockMs \+= wallMs;/, 'the mini frame advances by the real elapsed ms (not +50)');
+  assert.match(app, /sessionObj\.minigameAdvanceClock\(sliceWallMs\)/, 'the room clock under the minigame accrues the room frame slice');
 });
 
 test('P3-ROOM-WALL-CLOCK: GameFrame chapter/R timers read MC_knlCurrentTime; the room-idle VM tick gets the slice\'s real ms', requiresNative, () => {
   const { word } = elf();
   const bl = (at) => { const w = word(at); assert.equal(w >>> 24, 0xeb); assert.equal((at + 8 + (((w & 0xffffff) << 8) >> 6)) >>> 0, 0x938e4, `bl MC_knlCurrentTime @${at.toString(16)}`); };
   for (const at of [0x50110, 0x50120, 0x501c4, 0x51c70, 0x51c9c, 0x4fe18, 0x4fe28, 0x4fe7c]) bl(at); // TimerPause/TimerOn/drawTimer/RTimerPause/RTimerOn
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  assert.match(app, /rop3RoomWallPendingMs = \(rop3RoomWallPendingMs \?\? [^\n]*\) \+ wallDt/, 'the pump accrues the native wall delta');
+  const app = frameLoopHostSrc;
+  assert.match(app, /frame\.roomWallPendingMs = \(frame\.roomWallPendingMs \?\? frame\.roomWallFracMs\) \+ clock\.wallDt/, 'the pump accrues the native wall delta');
   assert.match(app, /const sliceWallMs = pendingMs === null \? 50 : Math\.floor\(pendingMs\)/, 'integer ms (MC_knlCurrentTime), the fraction carries');
-  assert.match(app, /rop3RoomWallPendingMs = undefined;/, 'consumed every slice (paused waits are never charged later)');
-  assert.match(app, /rop3\.session\.tick\(sliceWallMs\)/, 'the room-idle tick advances the VM clock by the real ms');
+  assert.match(app, /frame\.roomWallPendingMs = undefined;/, 'consumed every slice (paused waits are never charged later)');
+  csvSliceTickPin(app);
 });
 
 test('P3-SELECT-PLAYTIME-WALL-CLOCK: the select countdown and the play clock read MC_knlCurrentTime; both accrue real whole ms', requiresNative, () => {
@@ -2043,9 +2065,17 @@ test('P3-SELECT-PLAYTIME-WALL-CLOCK: the select countdown and the play clock rea
   const bl = (at) => { const w = word(at); assert.equal(w >>> 24, 0xeb); assert.equal((at + 8 + (((w & 0xffffff) << 8) >> 6)) >>> 0, 0x938e4, `bl MC_knlCurrentTime @${at.toString(16)}`); };
   for (const at of [0x428c8, 0x428e4, 0x42a1c, 0x48ec0, 0x48eec]) bl(at); // EventMgr_STimerPause/On, drawSTimer
   for (const at of [0x4fcc4, 0x4fd04, 0x4fd3c]) bl(at);                   // GameFrame_PlaytimePause/Start
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  assert.match(app, /const playMs = Math\.floor\(playPend\); rop3PlayWallPendingMs = playPend - playMs;/, 'integer ms, fraction carried');
+  const app = frameLoopHostSrc;
+  assert.match(app, /const playMs = Math\.floor\(playPend\);\s*\n\s*frame\.playWallPendingMs = playPend - playMs;/, 'integer ms, fraction carried');
 });
+
+/** Room-idle VM tick: the GameFrame_Process slice gets the real slice ms. */
+function csvSliceTickPin(app) {
+  const start = app.indexOf('async function rop3HandleRoomOrTimedSlice');
+  assert.ok(start > 0, 'rop3HandleRoomOrTimedSlice present');
+  const body = app.slice(start, app.indexOf('\nasync function ', start + 10));
+  assert.match(body, /session\.tick\(slice\.sliceWallMs\);/, 'the room-idle tick advances the VM clock by the real ms');
+}
 
 test('P3-SELECT-DRAW-CLOCK: production select frames accrue the STimer draw interval, not the pump slice', async () => {
   // Native EventMgr_drawSTimer @0x48ec0-0x48f18 samples MC_knlCurrentTime and
@@ -2054,31 +2084,6 @@ test('P3-SELECT-DRAW-CLOCK: production select frames accrue the STimer draw inte
   // production host slice (rop3GameSlice extracted from src/app.js) with a
   // slow second draw: key 990, pumps 1000/1050, draws 1010/1101 must accrue
   // 20 then 111 ms. Charging the 50 ms pump slice instead gives 20/70 ms.
-  const vm = await import('node:vm');
-  const { createRequire } = await import('node:module');
-  const { RoP3GameSession } = await import("../../../src/packs/rop3/core/vm.js");
-  const { ROP3_PACK } = await import("../../../src/game/registry.js");
-  const { createRoP3SelectAdapter } = await import("../../../src/packs/rop3/ui/select.js");
-  const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-  const appSrc = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  let fnSlice = null;
-  const seamSnippets = [];
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3Session') {
-      for (const p of node.init.properties) {
-        if (p.key?.name && p.key.name.startsWith('select')) seamSnippets.push(appSrc.slice(...p.range));
-      }
-    }
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3GameSlice') fnSlice = appSrc.slice(...node.range);
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(fnSlice, 'rop3GameSlice found in app.js');
   const hex = '5a0a012c2d2e01'; // op90 10 s, the shipped ms/SCR_M_01 shape
   const map = {
     id: 0, imageId: 0, doors: [],
@@ -2093,47 +2098,55 @@ test('P3-SELECT-DRAW-CLOCK: production select frames accrue the STimer draw inte
   session.enterMap(0);
   assert.equal(session.wait, 'select');
   const wall = { now: 990 };
-  const seamCtx = vm.createContext({
-    rop3: { session }, canvas: { dataset: {} }, rop3StimerImage: () => null,
-    rop3Shell: { menu: null, leaf: null }, rop3OpenGameMenu: () => 'menu',
-  });
-  vm.runInContext(`globalThis.sessionSeam = { ${seamSnippets.join(',\n')} };`, seamCtx);
-  const adapter = createRoP3SelectAdapter({
-    publish: () => {}, session: seamCtx.sessionSeam, now: () => wall.now,
-    deviceSize: () => ({ W: 240, H: 400 }), deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
-  });
-  adapter.mount();
+  const painted = [];
   const noop = () => {};
-  const sandbox = {
-    rop3: { session, stepMainFrame: noop, prepareDialogueFaces: async () => {}, paintBattleFrame: noop },
-    canvas: { dataset: {} }, rop3SliceBusy: false, rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: { select: { paint: (ms, now) => adapter.paint(ms, now) }, audio: { poll: noop }, saves: {} },
-    rop3SelectFrameNo: 0, rop3RoomWallPendingMs: undefined, rop3RoomWallFracMs: 0,
-    rop3PlayWallPendingMs: 0, rop3Fx: {}, rop3PumpWallLastMs: null, rop3PumpLastTs: 0,
-    rop3WallNow: () => wall.now, rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: noop, publishRoP3VmState: noop, rop3PaintWaitOverlays: noop,
-    rop3PublishWorld3Dispatch: noop, drainRoP3Audio: noop,
-    rop3ConsumeMainMenuHandoff: () => false, rop3FinishWorldDispatchJournal: noop,
+  const c = {
+    canvas: { dataset: {} },
+    state: createRop3HostState(),
+    rop3: { session, stepMainFrame: noop, prepareDialogueFaces: async () => {}, prepareBattleArt: async () => true, paintBattleFrame: noop },
+    gate: { isCurrent: () => true },
+    token: 1,
+    nowMs: () => wall.now,
+    drainRoP3Audio: noop,
+    publishRoP3VmState: noop,
+    rop3PaintWaitOverlays: noop,
+    rop3PaintRoomAndDialogue: async () => {},
+    rop3PublishWorld3Dispatch: noop,
+    rop3ConsumeMainMenuHandoff: () => false,
+    rop3FinishWorldDispatchJournal: noop,
+    rop3MissionPopSlice: noop,
+    rop3PublishIdleNav: noop,
+    rop3ResetWorldNav: noop,
+    syncRoP3SelectMount: (snap) => { c.state.frame.selectMounted = snap.wait === 'select'; },
   };
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\nglobalThis.slice = rop3GameSlice;`, ctx);
-  wall.now = 990;
-  adapter.handleKey('down');
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    select: { status: () => ({ mounted: true }), paint: (ms, now) => painted.push([ms, now]) },
+    audio: { poll: noop },
+    saves: {},
+    gameover: { status: () => ({ mounted: false }) },
+    credits: { status: () => ({ mounted: false }) },
+  };
+  createRop3FrameLoopHost(c);
+  // EventMgr_KeyPressed @0x49850-@0x49860: the first UP/DOWN stores row 0 and
+  // restarts the paused EventMgr_STimer AT THE KEY EVENT (MC_knlCurrentTime).
+  session.moveSelectCursor(1);
+  assert.equal(session.startSelectTimerAt(990), true, 'the key-event STimer start lands at 990');
   const pumps = [1000, 1050];
   const draws = [1010, 1101];
   let lastPump = pumps[0] - 50;
   for (let i = 0; i < pumps.length; i++) {
     const wallDt = pumps[i] - lastPump;
-    sandbox.rop3RoomWallPendingMs = wallDt;
-    sandbox.rop3PlayWallPendingMs += wallDt;
-    sandbox.rop3PumpWallLastMs = pumps[i];
+    c.state.frame.roomWallPendingMs = wallDt;
+    c.state.frame.playWallPendingMs = (c.state.frame.playWallPendingMs ?? 0) + wallDt;
+    c.state.frame.pumpWallLastMs = pumps[i];
     lastPump = pumps[i];
     wall.now = draws[i];
-    await ctx.slice();
-    assert.equal(sandbox.canvas.dataset.rop3HostError, undefined);
+    await c.rop3GameSlice();
+    assert.equal(c.canvas.dataset.rop3HostError, undefined);
   }
+  assert.deepEqual(painted.map(([ms]) => ms), [50, 50], 'each admitted pump slice paints one select frame');
+  assert.deepEqual(painted.map(([, now]) => now), [1010, 1101], 'the select painter reads the same draw-time wall sample the VM banks');
   assert.equal(session.select.timerElapsedMs, 111, 'slow draw accrues 1101 - 990 = 111 ms, not 70');
   assert.equal(session.select.displaySeconds, 9);
   assert.equal(session.select.closePhase, 0);
@@ -2863,9 +2876,13 @@ test('timers: MissionMenu / MiniMap OnMsgOpen pause the chapter + R timers (Miss
     assert.equal(word(site - 4), arg, `r0 before @${site.toString(16)}`);
   }
   for (let a = 0x86e04; a < 0x86e04 + 424; a += 4) assert.notEqual(blTarget(a), PLAY, 'MiniMap_OnMsgOpen never pauses the playtime');
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const leafArm = app.slice(app.indexOf('else if (rop3Shell.menu !== null || rop3Shell.leaf !== null) {\n          // Native TimerPause'));
-  assert.ok(leafArm.length > 0 && !/rop3\.session\.tick\(/.test(leafArm.slice(0, leafArm.indexOf('else {'))), 'a HUD leaf frame never ticks the VM clocks (TimerPause/RTimerPause(1))');
+  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/host/frame-loop.js'), 'utf8');
+  const dispatchStart = app.indexOf('async function dispatchWaitOwner');
+  assert.ok(dispatchStart > 0, 'dispatchWaitOwner present in the modular frame loop');
+  const dispatchBody = app.slice(dispatchStart, app.indexOf('\nasync function ', dispatchStart + 10));
+  assert.doesNotMatch(dispatchBody, /session\.tick\(/, 'a HUD leaf frame never ticks the VM clocks (TimerPause/RTimerPause(1))');
+  assert.match(dispatchBody, /if \(shell\.menu === null && shell\.leaf === null[\s\S]{0,160}?return await rop3HandleRoomOrTimedSlice\(c, snap, slice\);/,
+    'only the room owner tick advances the VM clock; menu/leaf frames return before it');
   assert.match(app, /leaf\.kind === 'mission' \|\| leaf\.kind === 'timeline'/, 'the playtime pauses under the mission leaf (PlaytimePause(1) @0x87acc), not under the minimap');
 });
 test('timeline: the quick (HUD) TimeLine is unreachable in this build — the only TimeLine_OnMsgOpen caller passes quick 0 and no table holds its address', requiresNative, () => {
@@ -2921,38 +2938,41 @@ test('[P3-C31] released _cMiniFloorImg/_cSprMiniMap draw nothing; the native cal
   assert.deepEqual([...NB.ROP3_MINIMAP_RES_HOLDERS], ['@_cMiniFloorImg', '@_cSprMiniMap']);
 });
 
-test('[P3-C31] app.js startRoP3 never reads the minigame slot as the room, nor the null content getter; every consumer reads the signed _iMiniMapIdx in its own span', () => {
-  const app = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const start = app.indexOf('async function startRoP3(');
-  const end = app.indexOf('export { startRoP3 };', start);
-  assert.ok(start !== -1 && end > start);
-  const body = app.slice(start, end);
-  assert.doesNotMatch(body, /\.miniIdx\b/, '_iCurMiniIdx @0xbe424 is the minigame slot');
-  assert.doesNotMatch(body, /getRoP3RoomTitleByMiniMapIdx/, 'null on rop3Catalogs');
-  for (const pin of ['miniMapIdx: u8(g.miniMapIdx)', 'rop3MiniMapIdxS8(g)', 'getRoP3RoomTitleNative', 'nbMiniMapOpenNative', 'ROP3_MINIMAP_RES_HOLDERS']) {
-    assert.ok(body.includes(pin), pin);
+test('[P3-C31] the modular host never reads the minigame slot as the room, nor the null content getter; every consumer reads the signed _iMiniMapIdx in its own span', () => {
+  const lane = (name) => readFileSync(resolve(ROOT, 'src/packs/rop3/host', name), 'utf8');
+  const sessionBridge = lane('session-bridge.js');
+  const notebook = lane('notebook.js');
+  const collectionFront = lane('collection-front.js');
+  const roomPaint = lane('room-paint.js');
+  const artSaves = lane('art-saves.js');
+  const all = [sessionBridge, notebook, collectionFront, roomPaint, artSaves,
+    lane('menus-shell.js'), lane('frame-loop.js'), lane('run-lifecycle.js'), lane('minigames.js')].join('\n');
+  assert.doesNotMatch(all, /\.miniIdx\b/, '_iCurMiniIdx @0xbe424 is the minigame slot');
+  assert.doesNotMatch(all, /getRoP3RoomTitleByMiniMapIdx/, 'null on rop3Catalogs');
+  for (const pin of ['miniMapIdx: rop3U8Or(g.miniMapIdx)', 'rop3MiniMapIdxS8(g)', 'getRoP3RoomTitleNative', 'nbMiniMapOpenNative', 'ROP3_MINIMAP_RES_HOLDERS']) {
+    assert.ok(all.includes(pin), pin);
   }
-  const span = (a, b) => { // body.slice(indexOf(a), indexOf(b, after a))
-    const i = body.indexOf(a);
+  const span = (src, a, b) => { // src.slice(indexOf(a), indexOf(b, after a))
+    const i = src.indexOf(a);
     assert.ok(i >= 0, `anchor ${a}`);
-    const j = body.indexOf(b, i + a.length);
+    const j = src.indexOf(b, i + a.length);
     assert.ok(j > i, `anchor ${b}`);
-    return body.slice(i, j);
+    return src.slice(i, j);
   };
-  for (const [from, to, pin, why] of [
-    ['    async function paintRoP3HudBandFromLoop(', '    // [rop3-host-r4]',
-      'const roomTitle = rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g));', 'banner: Map_drawMapTitle @0x74b54 ldrsb -> getRoomTitle @0x74b64'],
-    ['      titleStartMenuInit() {', '      titleReadData() {',
+  for (const [src, from, to, pin, why] of [
+    [roomPaint, 'const roomTitle = c.rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g));', 'const bannerOps = describeHudTitleBannerDraw',
+      'const roomTitle = c.rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g));', 'banner: Map_drawMapTitle @0x74b54 ldrsb -> getRoomTitle @0x74b64'],
+    [sessionBridge, 'function rop3TitleStartMenuInit(c) {', 'function rop3TitleReadData(c) {',
       'g.miniMapIdx = peek.run.miniMapIdx & 0xff;', 'title peek: StartMenu_initVal @0x8ef58 loadDGameData -> @0x4dfac'],
-    ['      titleStartMenuInit() {', '      titleReadData() {',
-      'rop3TitleRead.floor = miniMapFloor(rop3MiniMapIdxS8(g));', 'title peek: StartMenu_initVal @0x8ef68 ldrsb -> MiniMap_getCurFloor @0x8ef6c'],
-    ['      titleReadData() {', '      titleOnPhase(phase, opts) {',
-      'roomTitle: rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g)),', 'read data: RestartMenu_drawReadData @0x8e78c ldrsb -> @0x8e798'],
-    ["      if (nb.view === 'keyword') {", "      if (nb.view === 'keyworddsc') {",
+    [sessionBridge, 'function rop3TitleStartMenuInit(c) {', 'function rop3TitleReadData(c) {',
+      'c.state.session.titleRead.floor = miniMapFloor(rop3MiniMapIdxS8(g));', 'title peek: StartMenu_initVal @0x8ef68 ldrsb -> MiniMap_getCurFloor @0x8ef6c'],
+    [sessionBridge, 'function rop3TitleReadData(c) {', 'function rop3TitleOnPhase(c, phase, opts) {',
+      'roomTitle: c.rop3ShellCatalog(getRoP3RoomTitleNative, rop3MiniMapIdxS8(g)),', 'read data: RestartMenu_drawReadData @0x8e78c ldrsb -> @0x8e798'],
+    [notebook, 'miniMapIdx: rop3MiniMapIdxS8(g), textWidth: (tok) => rop3NbTextWidth(c, tok),', 'textOf: (tok) => rop3NotebookTextOf',
       'miniMapIdx: rop3MiniMapIdxS8(g),', 'in-game keyword: KeywordMenu_drawIcon @0x6bba8 / drawBg @0x6c3b8'],
-    ['st: cs.kw, inGame: false, paperMot, lcd', "} else if (v === 'keyworddsc') {",
-      'miniMapIdx: rop3MiniMapIdxS8(g),', 'collection keyword: KeywordMenu_drawIcon / drawBg'],
-  ]) assert.ok(span(from, to).includes(pin), `${why}: ${pin}`);
+    [collectionFront, 'miniMapIdx: rop3MiniMapIdxS8(game), textWidth: (tok) => nbTextWidth(c, tok),', 'textOf: c.rop3NotebookTextOf',
+      'miniMapIdx: rop3MiniMapIdxS8(game),', 'collection keyword: KeywordMenu_drawIcon / drawBg'],
+  ]) assert.ok(span(src, from, to).includes(pin), `${why}: ${pin}`);
   // The composition those pins name, on a saved sentinel (dg_u+0x19 = 255): native
   // MiniMap_getCurFloor(-1) = 0 (Unicorn, §1.7) and ItemData_getRoomTitle(-1) = row 0.
   const saved = rop3MiniMapIdxS8({ miniMapIdx: 255 });

@@ -10,86 +10,71 @@
  *  Map_procMovingCamera (@0x4c018/@0x4c250) or Map_drawMap's object step
  *  (@0x83c1c-@0x83c48); those belong to the next timer frame.
  *
- *  The functions are sliced from `src/app.js` (the production source) and run
- *  in `vm` with a REAL pack-3 boot facade plus the small host bindings they
- *  close over. No behaviour is re-implemented here.
+ *  This helper installs the real modular Pack-3 host stack
+ *  (`installRop3HostStack`) over the caller's live boot facade, so the
+ *  continuation is the production lane (`host/input-router.js` +
+ *  `host/room-paint.js` + `host/world-input.js`), never a re-typed or
+ *  source-sliced copy. Pixel/observer seams the review does not cover
+ *  (HUD band art, VM/room-stat publishing, catalog strings) are no-ops so the
+ *  repaint pin stays isolated.
  */
-import fs from 'node:fs';
-import path from 'node:path';
-import { createRequire } from 'node:module';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
 
-import { rop3DialoguePageView, rop3DialogueAdvance } from '../../src/packs/rop3/core/boot.js';
+import { createRop3HostContext } from './rop3-host-test-harness.js';
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-
-const EXTRACT = [
-  'rop3PaintRoomAndDialogue',
-  'rop3RepaintAfterTap',
-  'rop3AdvanceDialogueTap',
-  'syncRoP3DialoguePaging',
-  'rop3DialogueKey',
-];
-
-/** The exact production declarations, in source order. */
-export function extractRoP3RepaintSource(source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8')) {
-  const found = new Map();
-  (function walk(node) {
-    if (!node?.type) return;
-    if (node.type === 'FunctionDeclaration' && EXTRACT.includes(node.id?.name)) {
-      if (found.has(node.id.name)) throw new Error(`duplicate ${node.id.name}`);
-      found.set(node.id.name, source.slice(...node.range));
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value?.type) walk(value);
-    }
-  })(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  for (const name of EXTRACT) if (!found.has(name)) throw new Error(`missing production function ${name}`);
-  return EXTRACT.map((name) => found.get(name)).join('\n');
-}
-
-/** Run the sliced host continuation functions over a real `boot` facade. */
+/**
+ * @param {any} boot live `createRoP3Boot` facade (`rop3.session` is the VM)
+ * @returns {any}
+ */
 export function createRoP3RepaintHost(boot) {
-  const canvas = { dataset: {} };
-  const context = {
+  const { c } = createRop3HostContext({
     rop3: boot,
-    canvas,
-    rop3DialoguePaging: { key: null, pageIndex: 0, pageCount: 0, hasMore: false },
-    rop3DialogueBlinkFrame: 0,
-    rop3WaitFrameRepainted: false,
-    rop3DialoguePageView,
-    rop3DialogueAdvance,
-    // host bindings the two painters close over (observers / catalog reads);
-    // the room draw itself is the production boot facade above.
-    publishRoP3VmState: () => {},
-    publishRoP3RoomStats: () => {},
-    paintRoP3HudBandFromLoop: async () => {},
-    rop3ShellCatalog: () => null,
-    getCharName: () => null,
-  };
-  const api = vm.runInNewContext(
-    `${extractRoP3RepaintSource()}\n;({ rop3PaintRoomAndDialogue, rop3RepaintAfterTap, rop3AdvanceDialogueTap, syncRoP3DialoguePaging, getPaging: () => rop3DialoguePaging });`,
-    context,
-    { filename: 'src/app.js#rop3-repaint-host' },
-  );
-  const rawPaint = api.rop3PaintRoomAndDialogue;
-  api.rop3PaintRoomAndDialogue = async (text, opts) => {
-    if (opts?.animate !== false && boot.session) {
-      boot.session._hostFrameSeq = (boot.session._hostFrameSeq ?? 0) + 1;
+    cOverrides: {
+      // The repaint suites assert pixels/session state only: the HUD band art
+      // pipeline, VM/room-stat publication and catalog labels stay inert.
+      ensureRoP3HostArt: async () => null,
+      paintRoP3HudBandFromLoop: async () => {},
+      publishRoP3RoomStats: () => {},
+      publishRoP3VmState: () => {},
+      rop3ShellCatalog: () => null,
+      rop3ShellText: () => '',
+      syncRoP3SelectMount: () => {},
+      drainRoP3Audio: () => {},
+    },
+  });
+
+  const rawPaint = c.rop3PaintRoomAndDialogue;
+  /**
+   * Preserve the committed harness contract around the production paint:
+   * one `_hostFrameSeq` per animated frame, and an `elapsedMs` override that
+   * reaches boot's held-frame clock exactly once.
+   * @param {string} text
+   * @param {any} opts
+   * @returns {Promise<void>}
+   */
+  const rop3PaintRoomAndDialogue = async (text, opts) => {
+    const session = c.rop3?.session;
+    if (opts?.animate !== false && session) {
+      session._hostFrameSeq = (session._hostFrameSeq ?? 0) + 1;
     }
-    if (opts?.elapsedMs !== undefined && boot.session) {
-      const origHeld = boot.session.heldRenderFrame;
-      boot.session.heldRenderFrame = () => origHeld.call(boot.session, opts.elapsedMs);
+    if (opts?.elapsedMs !== undefined && session) {
+      const origHeld = session.heldRenderFrame;
+      if (typeof origHeld === 'function') session.heldRenderFrame = () => origHeld.call(session, opts.elapsedMs);
       try {
         return await rawPaint(text, opts);
       } finally {
-        boot.session.heldRenderFrame = origHeld;
+        session.heldRenderFrame = origHeld;
       }
     }
     return rawPaint(text, opts);
   };
-  return { ...api, context, canvas };
+
+  return {
+    rop3PaintRoomAndDialogue,
+    rop3RepaintAfterTap: c.rop3RepaintAfterTap,
+    rop3AdvanceDialogueTap: c.rop3AdvanceDialogueTap,
+    syncRoP3DialoguePaging: c.syncRoP3DialoguePaging,
+    getPaging: () => c.state.dialogue,
+    context: c,
+    canvas: c.canvas,
+  };
 }

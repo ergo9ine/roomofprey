@@ -2,12 +2,12 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
 import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { rop3BattleState } from '../../../src/packs/rop3/render/battle.js';
-import { createRoP3FaceState } from '../../../src/packs/rop3/render/faces.js';
+import { rop3BattleState } from '../../../src/packs/rop3/core/battle-state.js';
+import { createRoP3FaceState } from '../../../src/packs/rop3/core/face-state.js';
 import { isMovingPaperMot } from '../../../src/packs/rop3/render/menu.js';
 import { describeRoP3MissionPopDraw, paintRoP3MissionPop } from '../../../src/packs/rop3/render/missionpop.js';
 import { describeRoP3KeywordNative, nbChangeCmEff, nbCharKey, nbCharOpen, nbCharTap, nbCmEffState, nbKeywordKey, nbKeywordLatchAfterPress, nbKeywordOpen, nbKeywordTap, paintRoP3NotebookOps, rop3NotebookOps, rop3NotebookText } from '../../../src/packs/rop3/render/notebook.js';
@@ -22,11 +22,10 @@ import { bootRoP3, rop3Profile, rop3SaveEnvelope } from '../../helpers/rop3-s12-
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import path, { resolve } from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -541,36 +540,58 @@ test('S10-05: choice navigation repaints keep prompt cursor and check-sprite cel
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const BIN_PATH = path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey3.arm32');
 const BIN = fs.existsSync(BIN_PATH) ? fs.readFileSync(BIN_PATH) : null;
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+const noop = () => {};
 
-let fnSlice = null;
-let fnOpenMenu = null;
-const selectMethodSnippets = [];
-
-function walk(node) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3Session') {
-    for (const p of node.init.properties) {
-      if (p.key?.name && p.key.name.startsWith('select')) {
-        selectMethodSnippets.push(appSrc.slice(...p.range));
-      }
-    }
-  }
-  if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3GameSlice') {
-    fnSlice = appSrc.slice(...node.range);
-  }
-  if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3OpenGameMenu') {
-    fnOpenMenu = appSrc.slice(...node.range);
-  }
-  for (const v of Object.values(node)) {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') walk(v);
-  }
+/** Real headless Pack-3 host context over the live select session. */
+function createSelectHost(session, wall) {
+  const host = createRop3HostContext({
+    rop3: {
+      session,
+      stepMainFrame: noop,
+      prepareDialogueFaces: async () => {},
+      paintBattleFrame: noop,
+      captureGameMenuSnapshot: async () => ({}),
+      paintGameMenuFrame: async () => ({ events: [], state: 3, paperMot: -1 }),
+    },
+    rop3WallNow: () => wall.now,
+  });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.art.touchLayouts = {
+    'td/T_D_GM': {
+      pages: [{
+        zones: [0, 1, 2, 3, 4].map((tab) => ({
+          act: 15000 + tab, absX1: tab * 40, absY1: 0, absX2: tab * 40 + 40, absY2: 20,
+        })),
+      }],
+    },
+  };
+  c.syncRoP3SelectMount = noop;
+  c.rop3PaintRoomAndDialogue = async () => {};
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
+  c.publishRoP3VmState = noop;
+  c.drainRoP3Audio = noop;
+  c.state.session.host.audio = { poll: noop };
+  return host;
 }
-walk(ast);
+
+/** Mount the production select adapter over the live sessionObj seam. */
+function installSelectAdapter(c, wall, publish = () => {}) {
+  const adapter = createRoP3SelectAdapter({
+    publish,
+    session: c.state.session.sessionObj,
+    now: () => wall.now,
+    deviceSize: () => ({ W: 240, H: 400 }),
+    deviceCenter: () => ({ CX: 120, CY: 200 }),
+    selectM: () => 20,
+  });
+  adapter.mount();
+  c.state.session.host.select = adapter;
+  return adapter;
+}
 
 test('guest words: KeyPressed starts STimer at key event and stores MC_knlCurrentTime', (t) => {
   if (!BIN) return t.skip('guest ELF not present');
@@ -608,69 +629,41 @@ function openTimedSelect(secs = 10) {
   return s;
 }
 
-function extractProductionRop3Session(session) {
-  const sandbox = {
-    rop3: { session },
-    canvas: { dataset: {} },
-    rop3StimerImage: () => null,
-    rop3Shell: { menu: null, leaf: null },
-    rop3OpenGameMenu: () => 'menu',
-  };
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`globalThis.sessionSeam = { ${selectMethodSnippets.join(',\n')} };`, ctx);
-  return ctx.sessionSeam;
-}
-
 test('S10-01: selectState exposes timerPendingStartMs and painter charges only key-to-draw interval', () => {
   const session = openTimedSelect(10);
-  const sessionSeam = extractProductionRop3Session(session);
-  let wallTime = 1793650000990;
+  const wall = { now: 1793650000990 };
+  const host = createSelectHost(session, wall);
 
   let publishedPlan = null;
-  const adapter = createRoP3SelectAdapter({
-    publish: (key, val) => {
-      if (key === 'rop3SelectPaint' && val) {
-        try { publishedPlan = JSON.parse(val); } catch { /* ignore */ }
-      }
-    },
-    session: sessionSeam,
-    now: () => wallTime,
-    deviceSize: () => ({ W: 240, H: 400 }),
-    deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
+  const adapter = installSelectAdapter(host.c, wall, (key, val) => {
+    if (key === 'rop3SelectPaint' && val) {
+      try { publishedPlan = JSON.parse(val); } catch { /* ignore */ }
+    }
   });
-  adapter.mount();
 
   // First DOWN key from none selects row 0 and sets timerPendingStartMs
   assert.equal(adapter.handleKey('down'), 'shift:first');
-  const st = sessionSeam.selectState();
+  const st = host.c.state.session.sessionObj.selectState();
   assert.equal(st.timerPendingStartMs, 1793650000990, 'selectState must expose timerPendingStartMs');
 
   // Draw 10 ms later at 1793650001000
-  wallTime = 1793650001000;
+  wall.now = 1793650001000;
   adapter.paint(50);
   assert.ok(publishedPlan, 'paint published a plan');
 
   // VM tick at the draw timestamp charges 10 ms (1793650001000 - 1793650000990)
-  session.tick(50, wallTime);
+  session.tick(50, wall.now);
   assert.equal(session.select.timerElapsedMs, 10, 'key-to-frame countdown interval counted 10 ms');
   assert.equal(session.select.displaySeconds, 9, 'floor((10000 - 10) / 1000) displays 9 s');
+  host.dispose();
 });
 
 test('S10-01: rop3GameSlice passes wall timestamp to tick, preserving key-to-draw interval', async () => {
   const session = openTimedSelect(10);
-  const sessionSeam = extractProductionRop3Session(session);
-  let wallTime = 1793650000990;
-
-  const adapter = createRoP3SelectAdapter({
-    publish: () => {},
-    session: sessionSeam,
-    now: () => wallTime,
-    deviceSize: () => ({ W: 240, H: 400 }),
-    deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
-  });
-  adapter.mount();
+  const wall = { now: 1793650000990 };
+  const host = createSelectHost(session, wall);
+  const c = host.c;
+  const adapter = installSelectAdapter(c, wall);
 
   // DOWN key at epoch timestamp
   adapter.handleKey('down');
@@ -678,190 +671,69 @@ test('S10-01: rop3GameSlice passes wall timestamp to tick, preserving key-to-dra
 
   // Next frame draw/tick at epoch 1793650001000 (10 ms later).
   // rop3PumpLastTs is rAF timestamp (e.g. 1010).
-  wallTime = 1793650001000;
-  const noop = () => {};
-  const sandbox = {
-    rop3: {
-      session,
-      stepMainFrame: noop,
-      prepareDialogueFaces: async () => {},
-      paintBattleFrame: noop,
-    },
-    canvas: { dataset: {} },
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      select: { paint: noop },
-      audio: { poll: noop },
-      saves: {},
-    },
-    rop3SelectFrameNo: 0,
-    rop3RoomWallPendingMs: 50,
-    rop3RoomWallFracMs: 0,
-    rop3Fx: {},
-    rop3PumpLastTs: 1010, // rAF timestamp from browser
-    rop3WallNow: () => wallTime,
-    rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: noop,
-    publishRoP3VmState: noop,
-    rop3PaintWaitOverlays: noop,
-    rop3PublishWorld3Dispatch: noop,
-    drainRoP3Audio: noop,
-    rop3ConsumeMainMenuHandoff: () => false,
-    rop3FinishWorldDispatchJournal: noop,
-  };
+  wall.now = 1793650001000;
+  c.state.frame.roomWallPendingMs = 50;
+  await c.rop3GameSlice();
 
-  assert.ok(fnSlice, 'rop3GameSlice found in app.js');
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\nglobalThis.slice = rop3GameSlice;`, ctx);
-  await ctx.slice();
-
-  assert.equal(sandbox.canvas.dataset.rop3HostError, undefined, `host error: ${sandbox.canvas.dataset.rop3HostError}`);
+  assert.equal(c.canvas.dataset.rop3HostError, undefined, `host error: ${c.canvas.dataset.rop3HostError}`);
   assert.equal(session.select.timerElapsedMs, 10, 'rop3GameSlice counted 10 ms key-to-draw interval');
   assert.equal(session.select.displaySeconds, 9, 'displays 9 seconds');
+  host.dispose();
 });
 
 test('S10-01: multi-frame select draw does not corrupt shared pump anchor and preserves full playtime/select interval', async () => {
   const session = openTimedSelect(10);
-  const sessionSeam = extractProductionRop3Session(session);
+  const wall = { now: 1010 };
+  const host = createSelectHost(session, wall);
+  const c = host.c;
   session.select.selected = 0;
   session.startSelectTimerAt(990);
 
-  let wallTime = 1010;
-  const noop = () => {};
-  const adapter = createRoP3SelectAdapter({
-    publish: () => {},
-    session: sessionSeam,
-    now: () => wallTime,
-    deviceSize: () => ({ W: 240, H: 400 }),
-    deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
-  });
-  adapter.mount();
-
-  const sandbox = {
-    rop3: {
-      session,
-      stepMainFrame: noop,
-      prepareDialogueFaces: async () => {},
-      paintBattleFrame: noop,
-    },
-    canvas: { dataset: {} },
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      select: { paint: (ms, now) => adapter.paint(ms, now) },
-      audio: { poll: noop },
-      saves: {},
-    },
-    rop3SelectFrameNo: 0,
-    rop3RoomWallPendingMs: 50,
-    rop3RoomWallFracMs: 0,
-    rop3PlayWallPendingMs: 0,
-    rop3Fx: {},
-    rop3PumpWallLastMs: 1000,
-    rop3PumpLastTs: 1000,
-    rop3WallNow: () => wallTime,
-    rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: noop,
-    publishRoP3VmState: noop,
-    rop3PaintWaitOverlays: noop,
-    rop3PublishWorld3Dispatch: noop,
-    drainRoP3Audio: noop,
-    rop3ConsumeMainMenuHandoff: () => false,
-    rop3FinishWorldDispatchJournal: noop,
-  };
-
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\nglobalThis.slice = rop3GameSlice;`, ctx);
+  installSelectAdapter(c, wall);
+  c.state.frame.roomWallPendingMs = 50;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.pumpWallLastMs = 1000;
+  c.state.frame.pumpLastTs = 1000;
 
   // First draw at 1010 (sliceWallMs = 50 from pending 50)
-  await ctx.slice();
+  await c.rop3GameSlice();
   assert.equal(session.select.timerElapsedMs, 20, 'first draw counts key-to-draw: 1010 - 990 = 20 ms');
-  assert.equal(sandbox.rop3PumpWallLastMs, 1000, 'draw does not overwrite shared pump anchor');
-  assert.equal(sandbox.rop3PlayWallPendingMs, 0);
+  assert.equal(c.state.frame.pumpWallLastMs, 1000, 'draw does not overwrite shared pump anchor');
+  assert.equal(c.state.frame.playWallPendingMs, 0);
 
   // Next pump callback at 1050 (50 ms since last pump at 1000)
   const secondPump = 1050;
-  const wallDt = secondPump - sandbox.rop3PumpWallLastMs;
-  sandbox.rop3RoomWallPendingMs = wallDt;
-  sandbox.rop3PlayWallPendingMs += wallDt;
-  sandbox.rop3PumpWallLastMs = secondPump;
+  const wallDt = secondPump - c.state.frame.pumpWallLastMs;
+  c.state.frame.roomWallPendingMs = wallDt;
+  c.state.frame.playWallPendingMs += wallDt;
+  c.state.frame.pumpWallLastMs = secondPump;
 
   // Second draw at 1060
-  wallTime = 1060;
-  await ctx.slice();
+  wall.now = 1060;
+  await c.rop3GameSlice();
 
-  assert.equal(sandbox.rop3PlayWallPendingMs, 50, 'playtime receives full 50 ms wall interval');
+  assert.equal(c.state.frame.playWallPendingMs, 50, 'playtime receives full 50 ms wall interval');
   assert.equal(session.select.timerElapsedMs, 70, 'second draw accumulates full 70 ms (matching native EventMgr_drawSTimer 0x48ec0)');
+  host.dispose();
 });
 
 // ---- S10-01 round 3: the STimer accrues draw-time intervals from its own
 // anchor (EventMgr_drawSTimer @0x48ec0-0x48f18: elapsed = bank + now - start),
 // never the pump-to-pump slice interval. Every vector below drives the
-// production host slice (rop3GameSlice extracted from src/app.js) and the
-// production select adapter/VM verbs with skewed pump/draw instants.
+// production host slice (c.rop3GameSlice) and the production select
+// adapter/VM verbs with skewed pump/draw instants.
 
-function makeR3Harness(session, sessionSeam, wall) {
-  const noop = () => {};
-  const adapter = createRoP3SelectAdapter({
-    publish: () => {},
-    session: sessionSeam,
-    now: () => wall.now,
-    deviceSize: () => ({ W: 240, H: 400 }),
-    deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
-  });
-  adapter.mount();
-  const sandbox = {
-    rop3: {
-      session,
-      stepMainFrame: noop,
-      prepareDialogueFaces: async () => {},
-      paintBattleFrame: noop,
-      captureGameMenuSnapshot: async () => ({}),
-    },
-    canvas: { dataset: {} },
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      select: { paint: (ms, now) => adapter.paint(ms, now) },
-      audio: { poll: noop },
-      saves: {},
-    },
-    rop3SelectFrameNo: 0,
-    rop3RoomWallPendingMs: undefined,
-    rop3RoomWallFracMs: 0,
-    rop3PlayWallPendingMs: 0,
-    rop3Fx: {},
-    rop3PumpWallLastMs: null,
-    rop3PumpLastTs: 0,
-    rop3WallNow: () => wall.now,
-    rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: noop,
-    publishRoP3VmState: noop,
-    rop3PaintWaitOverlays: noop,
-    rop3PublishWorld3Dispatch: noop,
-    drainRoP3Audio: noop,
-    rop3ConsumeMainMenuHandoff: () => false,
-    rop3FinishWorldDispatchJournal: noop,
-    tabStripHitMap: () => [0, 1, 2, 3, 4],
-    ROP3_GM_TABS: [0, 1, 2, 3, 4],
-    rop3TouchLayouts: { 'td/T_D_GM': {} },
-    rop3GameMenu: { cur: 0, count: 5 },
-    createGmUiMachine: () => ({ changeGmUiState: noop }),
-    createPaperMachine: () => ({ changePaperState: noop }),
-    rop3OptionCells: () => Array(10).fill(0),
-    rop3SelectPopupLive: () => true,
-  };
-  assert.ok(fnSlice, 'rop3GameSlice found in app.js');
-  assert.ok(fnOpenMenu, 'rop3OpenGameMenu found in app.js');
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\n${fnOpenMenu}\nglobalThis.slice = rop3GameSlice; globalThis.openMenu = rop3OpenGameMenu;`, ctx);
-  return { adapter, sandbox, ctx };
+function makeR3Harness(session, wall) {
+  const host = createSelectHost(session, wall);
+  const c = host.c;
+  c.state.frame.roomWallPendingMs = undefined;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.pumpWallLastMs = null;
+  c.state.frame.pumpLastTs = 0;
+  const adapter = installSelectAdapter(c, wall);
+  return { adapter, host, c };
 }
 
 async function driveR3Pumps(h, wall, key, pumps, draws) {
@@ -870,36 +742,36 @@ async function driveR3Pumps(h, wall, key, pumps, draws) {
   let lastPump = pumps[0] - 50;
   for (let i = 0; i < pumps.length; i++) {
     const wallDt = pumps[i] - lastPump;
-    h.sandbox.rop3RoomWallPendingMs = wallDt;
-    h.sandbox.rop3PlayWallPendingMs += wallDt;
-    h.sandbox.rop3PumpWallLastMs = pumps[i];
+    h.c.state.frame.roomWallPendingMs = wallDt;
+    h.c.state.frame.playWallPendingMs += wallDt;
+    h.c.state.frame.pumpWallLastMs = pumps[i];
     lastPump = pumps[i];
     wall.now = draws[i];
-    await h.ctx.slice();
-    assert.equal(h.sandbox.canvas.dataset.rop3HostError, undefined, `host error: ${h.sandbox.canvas.dataset.rop3HostError}`);
+    await h.c.rop3GameSlice();
+    assert.equal(h.c.canvas.dataset.rop3HostError, undefined, `host error: ${h.c.canvas.dataset.rop3HostError}`);
   }
 }
 
 test('S10-01-R3: growing render tail accrues draw-to-draw intervals (native 20/111 ms)', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 990 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   await driveR3Pumps(h, wall, 990, [1000, 1050], [1010, 1101]);
   // Native EventMgr_drawSTimer @0x48ec0-0x48f18: 1010 - 990 = 20, then
   // 1101 - 990 = 111. The pump slice (50 ms) is not the STimer interval.
   assert.equal(session.select.timerElapsedMs, 111, 'draws 1010/1101 accrue 20 then 111 ms, not 20/70');
   assert.equal(session.select.displaySeconds, 9, 'floor((10000 - 111) / 1000) = 9');
   assert.equal(session.select.closePhase, 0);
-  assert.equal(h.sandbox.rop3PumpWallLastMs, 1050, 'shared pump anchor keeps pump time');
+  assert.equal(h.c.state.frame.pumpWallLastMs, 1050, 'shared pump anchor keeps pump time');
 });
 
 test('S10-01-R3: pausing after a slow draw banks the same draw-time value (native 120 ms)', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 990 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   await driveR3Pumps(h, wall, 990, [1000, 1050], [1010, 1101]);
   wall.now = 1110;
-  assert.equal(h.ctx.openMenu(), 'open');
+  assert.equal(h.c.rop3OpenGameMenu(), 'open');
   // Native EventMgr_STimerPause(1) @0x428d8-0x42900: 111 + (1110 - 1101) = 120.
   assert.equal(session.select.timerPaused, true);
   assert.equal(session.select.timerElapsedMs, 120, 'pause banks the draw-anchored tail, not 79 ms');
@@ -908,7 +780,7 @@ test('S10-01-R3: pausing after a slow draw banks the same draw-time value (nativ
 test('S10-01-R3: first draw beyond the pump interval charges the full key-to-draw tail (70 ms)', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 990 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   await driveR3Pumps(h, wall, 990, [1000], [1060]);
   // Native: 1060 - 990 = 70. The 50 ms pump slice must not clamp the tail.
   assert.equal(session.select.timerElapsedMs, 70, 'key-to-draw 70 ms, not the 50 ms pump slice');
@@ -918,7 +790,7 @@ test('S10-01-R3: first draw beyond the pump interval charges the full key-to-dra
 test('S10-01-R3: shrinking render tail does not overcharge (1000 ms, 9 s)', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 990 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   await driveR3Pumps(h, wall, 990, [1000, 1990], [1010, 1990]);
   // Native: 1990 - 990 = 1000. A 990 ms pump slice must not add 1010 ms.
   assert.equal(session.select.timerElapsedMs, 1000, 'draws accrue 1000 ms, not 1010');
@@ -929,7 +801,7 @@ test('S10-01-R3: shrinking render tail does not overcharge (1000 ms, 9 s)', asyn
 test('S10-01-R3: near-expiry draw stays open at 1 s (9000 ms, phase 0)', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 990 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   await driveR3Pumps(h, wall, 990, [1000, 9990], [1010, 9990]);
   // Native: 9990 - 990 = 9000, floor 1 s, still waiting (drawSTimer @0x48e88
   // confirms only at displayed 0). The pump-charged 9010 ms would confirm early.
@@ -942,7 +814,7 @@ test('S10-01-R3: near-expiry draw stays open at 1 s (9000 ms, phase 0)', async (
 test('S10-01-R3: regular 50 ms frames with one delayed first draw match native display and expiry', async () => {
   const session = openTimedSelect(10);
   const wall = { now: 1000 };
-  const h = makeR3Harness(session, extractProductionRop3Session(session), wall);
+  const h = makeR3Harness(session, wall);
   const pumps = Array.from({ length: 181 }, (_, i) => 1000 + 50 * i);
   const draws = pumps.map((t, i) => t + (i === 0 ? 10 : 0));
   wall.now = 1000;
@@ -950,12 +822,12 @@ test('S10-01-R3: regular 50 ms frames with one delayed first draw match native d
   let lastPump = pumps[0] - 50;
   for (let i = 0; i < pumps.length; i++) {
     const wallDt = pumps[i] - lastPump;
-    h.sandbox.rop3RoomWallPendingMs = wallDt;
-    h.sandbox.rop3PlayWallPendingMs += wallDt;
-    h.sandbox.rop3PumpWallLastMs = pumps[i];
+    h.c.state.frame.roomWallPendingMs = wallDt;
+    h.c.state.frame.playWallPendingMs += wallDt;
+    h.c.state.frame.pumpWallLastMs = pumps[i];
     lastPump = pumps[i];
     wall.now = draws[i];
-    await h.ctx.slice();
+    await h.c.rop3GameSlice();
     if (draws[i] === 2000) {
       // Native: 2000 - 1000 = 1000, floor 9 s. Pump charging gives 1010/8 s.
       assert.equal(session.select.timerElapsedMs, 1000);
@@ -971,17 +843,9 @@ test('S10-01-R3: regular 50 ms frames with one delayed first draw match native d
 
 test('S10-01-R3: painter previews the draw-time interval and ignores the pump slice', () => {
   const session = openTimedSelect(10);
-  const sessionSeam = extractProductionRop3Session(session);
   const wall = { now: 990 };
-  const adapter = createRoP3SelectAdapter({
-    publish: () => {},
-    session: sessionSeam,
-    now: () => wall.now,
-    deviceSize: () => ({ W: 240, H: 400 }),
-    deviceCenter: () => ({ CX: 120, CY: 200 }),
-    selectM: () => 20,
-  });
-  adapter.mount();
+  const host = createSelectHost(session, wall);
+  const adapter = installSelectAdapter(host.c, wall);
   adapter.handleKey('down');
   session.tick(50, 1010);
   assert.equal(session.select.timerElapsedMs, 20);
@@ -996,6 +860,7 @@ test('S10-01-R3: painter previews the draw-time interval and ignores the pump sl
   session.tick(50, 9990);
   assert.equal(session.select.timerElapsedMs, 9000, 'tick banks the same draw interval the painter previewed');
   assert.equal(session.select.displaySeconds, 1);
+  host.dispose();
 });
 
 test('S10-01-R3: advanceGameTime accrues the draw interval, ignoring the pump delta', () => {
@@ -1059,36 +924,44 @@ test('S10-01-R3: advanceSelectTimer leaves the draw anchor alone so the returnin
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const BIN_PATH = path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey3.arm32');
 const BIN = fs.existsSync(BIN_PATH) ? fs.readFileSync(BIN_PATH) : null;
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+const noop = () => {};
 
-let fnSlice = null;
-let fnOpenMenu = null;
-const selectMethodSnippets = [];
-
-function walk(node) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3Session') {
-    for (const p of node.init.properties) {
-      if (p.key?.name && p.key.name.startsWith('select')) {
-        selectMethodSnippets.push(appSrc.slice(...p.range));
-      }
-    }
-  }
-  if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3GameSlice') {
-    fnSlice = appSrc.slice(...node.range);
-  }
-  if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3OpenGameMenu') {
-    fnOpenMenu = appSrc.slice(...node.range);
-  }
-  for (const v of Object.values(node)) {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') walk(v);
-  }
+/** Real headless Pack-3 host context for the GameMenu pause/bank seam. */
+function createMenuHost(session, wall) {
+  const host = createRop3HostContext({
+    rop3: {
+      session,
+      stepMainFrame: noop,
+      prepareDialogueFaces: async () => {},
+      paintBattleFrame: noop,
+      captureGameMenuSnapshot: async () => ({}),
+      paintGameMenuFrame: async () => ({ events: [], state: 3, paperMot: -1 }),
+    },
+    rop3WallNow: () => wall.now,
+  });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.art.touchLayouts = {
+    'td/T_D_GM': {
+      pages: [{
+        zones: [0, 1, 2, 3, 4].map((tab) => ({
+          act: 15000 + tab, absX1: tab * 40, absY1: 0, absX2: tab * 40 + 40, absY2: 20,
+        })),
+      }],
+    },
+  };
+  c.syncRoP3SelectMount = noop;
+  c.rop3PaintRoomAndDialogue = async () => {};
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
+  c.publishRoP3VmState = noop;
+  c.drainRoP3Audio = noop;
+  c.state.session.host.audio = { poll: noop };
+  c.state.session.host.select = { paint: noop, status: () => ({ mounted: false }), mount: noop, unmount: noop };
+  return host;
 }
-walk(ast);
 
 test('guest words: CLR calls STimerPause(1) and banks (now - start) into accum', (t) => {
   if (!BIN) return t.skip('guest ELF not present');
@@ -1167,64 +1040,25 @@ test('S10-02: rop3OpenGameMenu banks running clock tail into session timerElapse
   session.select.timerPaused = false;
   session.select.timerElapsedMs = 2000;
 
-  let wallNow = 1000;
-  const sandbox = {
-    rop3: {
-      session,
-      stepMainFrame: () => {},
-      prepareDialogueFaces: async () => {},
-      paintBattleFrame: () => {},
-    },
-    canvas: { dataset: {} },
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      select: { paint: () => {} },
-      audio: { poll: () => {} },
-      saves: {},
-    },
-    rop3SelectFrameNo: 0,
-    rop3RoomWallPendingMs: 50,
-    rop3RoomWallFracMs: 0,
-    rop3Fx: {},
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3WallNow: () => wallNow,
-    rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: () => {},
-    publishRoP3VmState: () => {},
-    rop3PaintWaitOverlays: () => {},
-    rop3PublishWorld3Dispatch: () => {},
-    drainRoP3Audio: () => {},
-    rop3ConsumeMainMenuHandoff: () => false,
-    rop3FinishWorldDispatchJournal: () => {},
-    // Menu opener mocks
-    tabStripHitMap: () => [1, 2, 3, 4, 5],
-    ROP3_GM_TABS: [0, 1, 2, 3, 4],
-    rop3TouchLayouts: { 'td/T_D_GM': {} },
-    rop3GameMenu: { cur: 0, count: 5 },
-    createGmUiMachine: () => ({}),
-    createPaperMachine: () => ({}),
-    rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 0, 0, 0],
-    rop3SelectPopupLive: () => true,
-  };
+  const wall = { now: 1000 };
+  const host = createMenuHost(session, wall);
+  const c = host.c;
+  c.state.frame.roomWallPendingMs = 50;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.pumpLastTs = 1000;
+  c.state.frame.pumpWallLastMs = 1000;
 
   // Run a slice at wall time 1000 to establish last sample
-  assert.ok(fnSlice, 'rop3GameSlice found in app.js');
-  assert.ok(fnOpenMenu, 'rop3OpenGameMenu found in app.js');
-
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\n${fnOpenMenu}\nglobalThis.slice = rop3GameSlice; globalThis.openMenu = rop3OpenGameMenu;`, ctx);
-  await ctx.slice();
+  await c.rop3GameSlice();
   assert.equal(session.select.timerElapsedMs, 2050, 'slice at 1000 charged 50 ms');
 
   // CLR key arrives 30 ms later at 1030
-  wallNow = 1030;
-  ctx.openMenu();
+  wall.now = 1030;
+  c.rop3OpenGameMenu();
 
   assert.equal(session.select.timerPaused, true, 'menu paused choice timer');
   assert.equal(session.select.timerElapsedMs, 2080, 'rop3OpenGameMenu banked the 30 ms tail (2050 + 30)');
+  host.dispose();
 });
 
 test('S10-02: rop3OpenGameMenu with intervening browser rAF banks timer sample, not latest pump', () => {
@@ -1234,33 +1068,18 @@ test('S10-02: rop3OpenGameMenu with intervening browser rAF banks timer sample, 
   session.select.timerElapsedMs = 2000;
   session.select.timerLastSampleMs = 1000;
 
-  let wallNow = 1030;
-  const sandbox = {
-    rop3: { session },
-    canvas: { dataset: {} },
-    rop3Shell: { menu: null, leaf: null },
-    rop3Host: { select: { paint: () => {} }, audio: { poll: () => {} }, saves: {} },
-    rop3GameStarted: true,
-    rop3PumpWallLastMs: 1016, // intervening browser callback at 1016
-    rop3PumpLastTs: 1000,
-    rop3WallNow: () => wallNow,
-    tabStripHitMap: () => [0, 1, 2, 3, 4],
-    ROP3_GM_TABS: [0, 1, 2, 3, 4],
-    rop3TouchLayouts: { 'td/T_D_GM': {} },
-    rop3GameMenu: { cur: 0, count: 5 },
-    createGmUiMachine: () => ({}),
-    createPaperMachine: () => ({}),
-    rop3OptionCells: () => Array(10).fill(0),
-    rop3SelectPopupLive: () => true,
-  };
+  const wall = { now: 1030 };
+  const host = createMenuHost(session, wall);
+  const c = host.c;
+  c.state.frame.pumpWallLastMs = 1016; // intervening browser callback at 1016
+  c.state.frame.pumpLastTs = 1000;
 
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnOpenMenu}\nglobalThis.openMenu = rop3OpenGameMenu;`, ctx);
-  ctx.openMenu();
+  c.rop3OpenGameMenu();
 
   assert.equal(session.select.timerPaused, true);
   assert.equal(session.select.timerElapsedMs, 2030, 'banks 30 ms from last timer sample (1000->1030), not 14 ms from rAF');
-  assert.equal(sandbox.rop3PumpWallLastMs, 1016, 'shared pump anchor is not overwritten by select pause');
+  assert.equal(c.state.frame.pumpWallLastMs, 1016, 'shared pump anchor is not overwritten by select pause');
+  host.dispose();
 });
 
 test('S10-02: rop3OpenGameMenu before first draw banks pending first-key start, not last pump', () => {
@@ -1268,33 +1087,18 @@ test('S10-02: rop3OpenGameMenu before first draw banks pending first-key start, 
   session.select.selected = 0;
   session.startSelectTimerAt(1040); // first key at 1040
 
-  let wallNow = 1045; // pause at 1045
-  const sandbox = {
-    rop3: { session },
-    canvas: { dataset: {} },
-    rop3Shell: { menu: null, leaf: null },
-    rop3Host: { select: { paint: () => {} }, audio: { poll: () => {} }, saves: {} },
-    rop3GameStarted: true,
-    rop3PumpWallLastMs: 1000, // previous browser pump at 1000
-    rop3PumpLastTs: 1000,
-    rop3WallNow: () => wallNow,
-    tabStripHitMap: () => [0, 1, 2, 3, 4],
-    ROP3_GM_TABS: [0, 1, 2, 3, 4],
-    rop3TouchLayouts: { 'td/T_D_GM': {} },
-    rop3GameMenu: { cur: 0, count: 5 },
-    createGmUiMachine: () => ({}),
-    createPaperMachine: () => ({}),
-    rop3OptionCells: () => Array(10).fill(0),
-    rop3SelectPopupLive: () => true,
-  };
+  const wall = { now: 1045 }; // pause at 1045
+  const host = createMenuHost(session, wall);
+  const c = host.c;
+  c.state.frame.pumpWallLastMs = 1000; // previous browser pump at 1000
+  c.state.frame.pumpLastTs = 1000;
 
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnOpenMenu}\nglobalThis.openMenu = rop3OpenGameMenu;`, ctx);
-  ctx.openMenu();
+  c.rop3OpenGameMenu();
 
   assert.equal(session.select.timerPaused, true);
   assert.equal(session.select.timerElapsedMs, 5, 'banks 5 ms from first key (1040->1045), not 45 ms from last pump');
-  assert.equal(sandbox.rop3PumpWallLastMs, 1000, 'shared pump anchor is not overwritten by select pause');
+  assert.equal(c.state.frame.pumpWallLastMs, 1000, 'shared pump anchor is not overwritten by select pause');
+  host.dispose();
 });
     });
   } finally {
@@ -1523,26 +1327,7 @@ test('S10-09: paintDialogue suppresses SKIP image draw when choice is active', a
  */
 
 
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-
-const source = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-const functions = new Map();
-function walk(n) {
-  if (!n || typeof n !== 'object') return;
-  if (n.type === 'FunctionDeclaration') functions.set(n.id.name, source.slice(...n.range));
-  for (const v of Object.values(n)) {
-    if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === 'object') walk(v);
-  }
-}
-walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-
-function slice(startText, endText) {
-  const start = source.indexOf(startText);
-  const end = source.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText} slice`);
-  return source.slice(start, end);
-}
+const noop = () => {};
 
 function createHarness(initialPaperMot = 0) {
   const events = [];
@@ -1566,72 +1351,57 @@ function createHarness(initialPaperMot = 0) {
   };
   const shell = { menu, leaf, titleLeaf: null, collection: null, front: null };
 
-  const nbCode = slice('    /** The native checkTouchPoint of the active notebook view', '    function rop3LeafTap(');
-  const tapFn = slice('    function rop3LeafTap(', '    /* ---------------- out-of-game collection');
-  const sliceCode = slice('    let rop3GameMenuBusy = false;', '    // QuickSave_Render @0x532c8');
-
-  function closeLeaf(via) {
+  const host = createRop3HostContext({
+    rop3: {
+      session: { game: {} },
+      async paintGameMenuFrame(frame) {
+        events.push(`paint:paper=${frame.paper.paperMot}`);
+        return { events: [], state: 5, paperMot: frame.paper.paperMot };
+      },
+    },
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+  });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.shell.shell = shell;
+  c.rop3ShellText = () => '';
+  c.rop3OptionCells = () => [5, 1, 1, 4, 0, 1, 0, 0, 0, 0];
+  c.rop3NbLeafPlan = () => null;
+  c.rop3NbPublish = noop;
+  c.rop3CloseGameMenu = noop;
+  c.rop3GameMenuTap = () => 'menu';
+  c.rop3BankAct = (_bank, _page, lx, ly) => {
+    // Act 15004 (character close button) at (220, 120)
+    if (lx === 220 && ly === 120) return 15004;
+    return -1;
+  };
+  c.rop3LeafBankAct = () => ({ act: -1, page: -1 });
+  c.rop3CloseLeaf = (via) => {
+    // observe the native KeyPressed(-16) that the settled tap dispatches
+    if (via === 'key:-16' && c.canvas.dataset.rop3MenuKey === 'leaf:char:char:tap:15004:close') {
+      events.push('nbKey:-16:tap:15004');
+    }
     events.push(`closeLeaf:${via}`);
     shell.leaf = null;
     return 'closed';
-  }
+  };
+  c.state.session.host.audio = { poll: noop };
+  c.state.session.host.select = { paint: noop, status: () => ({ mounted: false }), mount: noop, unmount: noop };
+  c.drainRoP3Audio = noop;
+  c.publishRoP3VmState = noop;
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
 
-  const context = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3: {
-      session: { game: {} },
-      async paintGameMenuFrame() {
-        events.push(`paint:paper=${menu.paper.paperMot}`);
-        return { events: [], state: 5, paperMot: menu.paper.paperMot };
-      },
-    },
-    rop3Host: { saves: { quickSavePopup: null, tick() {} }, menu: {} },
-    rop3FramePeriodMs: 50,
-    rop3GameStarted: true,
-    rop3ShellText: () => '',
-    rop3OptionCells: () => [5, 1, 1, 4, 0, 1, 0, 0, 0, 0],
-    rop3HelpLines: () => 0,
-    rop3HelpPageScroll: () => 0,
-    rop3NbHoldStep() {},
-    rop3WallNow: () => performance.now(),
-    rop3NbLeafPlan: () => null,
-    rop3CloseGameMenu() {},
-    rop3GameMenuTap: () => 'menu',
-    rop3CloseLeaf: closeLeaf,
-    rop3BankAct: (_bank, _page, lx, ly) => {
-      // Act 15004 (character close button) at (220, 120)
-      if (lx === 220 && ly === 120) return 15004;
-      return -1;
-    },
-    rop3LeafBankAct: () => ({ act: -1, page: -1 }),
-    rop3NbPublish() {},
-    nbCharTap,
-    nbCharKey,
-    rop3NbKey(key, via) {
-      events.push(`nbKey:${key}:${via}`);
-      if (key === -16) return closeLeaf(`key:${key}`);
-      return 'none';
-    },
-    isMovingPaperMot,
+  return {
+    tap: (lx, ly) => c.rop3LeafTap(lx, ly),
+    slice: () => c.rop3GameMenuSlice(),
+    shell,
+    getPending: () => c.state.shell.shellPendingTap,
     events,
-  });
-
-  const api = vm.runInContext(`
-${nbCode}
-${tapFn}
-${sliceCode}
-({
-  tap: rop3LeafTap,
-  slice: rop3GameMenuSlice,
-  shell: rop3Shell,
-  getPending: () => rop3ShellPendingTap,
-  events,
-  canvas,
-});
-`, context);
-
-  return api;
+    canvas: host.canvas,
+    host,
+  };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -1662,6 +1432,7 @@ test('S10-10: tap during reference-paper motion is stored and consumed when pape
   assert.equal(h.getPending(), null, 'queued tap is consumed and cleared');
   assert.ok(h.events.includes('nbKey:-16:tap:15004'), 'native act 15004 emits key -16');
   assert.ok(h.events.includes('closeLeaf:key:-16'), 'closeLeaf called with key:-16');
+  h.host.dispose();
 });
 
 test('S10-10: miss during paper motion clears queued act slot', async () => {
@@ -1681,61 +1452,68 @@ test('S10-10: miss during paper motion clears queued act slot', async () => {
   h.slice();
   await flush();
   assert.ok(h.shell.leaf, 'leaf remains open because queued tap was cleared by the miss');
+  h.host.dispose();
 });
 
-test('S10-10: notebook page replacement advances generation and clears queued tap (native KeywordDscMenu_OnMsgOpen 0x6b778 -> stuSetPage 0x9017c clears act)', async () => {
-  const kw = nbKeywordOpen({ inGame: true, getSwitchKeyword: (id) => (id === 24 ? 3 : 0), categoryOf: () => 0 });
+function createKeywordHarness() {
+  const events = [];
   const menu = {
     tab: 1,
     snapshot: {},
     ui: { gmUiState: 7, changeGmUiState(next) { this.gmUiState = next; } },
     paper: { paperMot: 13, changePaperState(next) { this.paperMot = next; return next; } },
   };
+  const kw = nbKeywordOpen({ inGame: true, getSwitchKeyword: (id) => (id === 24 ? 3 : 0), categoryOf: () => 0 });
   const leaf = {
     kind: 'keyword',
     nb: { view: 'keyword', kw, kwTouchPages: [8, 9] },
     touchGen: 0,
   };
-  const noop = () => {};
-  const c = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: { menu, leaf, front: null, collection: null, titleLeaf: null },
+  const shell = { menu, leaf, front: null, collection: null, titleLeaf: null };
+  const host = createRop3HostContext({
     rop3: {
       session: { game: {} },
-      paintGameMenuFrame: async () => ({ events: [], state: 7, paperMot: menu.paper.paperMot }),
+      async paintGameMenuFrame(frame) {
+        events.push(`paint:paper=${frame.paper.paperMot}`);
+        return { events: [], state: 7, paperMot: frame.paper.paperMot };
+      },
     },
-    rop3NbHold: null,
-    rop3ShellPendingTap: null,
-    rop3GameMenuBusy: false,
-    rop3GameStarted: true,
-    rop3NbKwCtx: () => ({ getSwitchKeyword: (id) => (id === 24 ? 3 : 0), categoryOf: () => 0 }),
-    rop3NbKwDsc: () => ({ pt: {}, img: -1 }),
-    rop3NbPublish: noop,
-    rop3NbLeafPlan: () => null,
-    rop3BankAct: () => 15004,
-    rop3ShellText: () => '',
-    rop3CloseGameMenu: noop,
     rop3WallNow: () => 1000,
-    performance,
-    isMovingPaperMot,
-    nbKeywordOpen,
-    nbKeywordKey,
-    nbKeywordLatchAfterPress,
-    nbChangeCmEff,
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
   });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.shell.shell = shell;
+  c.rop3NbKwCtx = () => ({ getSwitchKeyword: (id) => (id === 24 ? 3 : 0), categoryOf: () => 0 });
+  c.rop3NbPublish = noop;
+  c.rop3NbLeafPlan = () => null;
+  c.rop3BankAct = () => 15004;
+  c.rop3ShellText = () => '';
+  c.rop3CloseGameMenu = noop;
+  c.rop3CloseLeaf = (via) => {
+    events.push(`closeLeaf:${via}`);
+    shell.leaf = null;
+    return 'closed';
+  };
+  c.state.session.host.audio = { poll: noop };
+  c.state.session.host.select = { paint: noop, status: () => ({ mounted: false }), mount: noop, unmount: noop };
+  c.drainRoP3Audio = noop;
+  c.publishRoP3VmState = noop;
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
+  return { c, leaf, menu, events, host };
+}
 
-  const fnNames = ['rop3NbKey', 'rop3NbHoldStep', 'rop3NbSetView', 'rop3NbTap', 'rop3LeafTap', 'rop3DeferShellTap', 'rop3GameMenuSlice'];
-  for (const name of fnNames) {
-    assert.ok(functions.has(name), `function ${name} found in app.js`);
-    vm.runInContext(functions.get(name), c);
-  }
+test('S10-10: notebook page replacement advances generation and clears queued tap (native KeywordDscMenu_OnMsgOpen 0x6b778 -> stuSetPage 0x9017c clears act)', async () => {
+  const { c, leaf, menu, host } = createKeywordHarness();
 
   // Hold OK on keyword list (KeyPressed latches action 'dsc' until KeyProc frame)
   c.rop3NbKey(-5, 'key:Enter');
-  // Tap close area before next frame: queued into rop3ShellPendingTap with gen 0
+  // Tap close area before next frame: queued into the shell slot with gen 0
   c.rop3DeferShellTap(220, 120);
-  assert.equal(c.rop3ShellPendingTap?.act, 15004);
-  assert.equal(c.rop3ShellPendingTap?.gen, 0);
+  assert.equal(c.state.shell.shellPendingTap?.act, 15004);
+  assert.equal(c.state.shell.shellPendingTap?.gen, 0);
 
   // Dispatch frame: rop3NbHoldStep runs and changes view to keyworddsc (OnMsgOpen)
   c.rop3GameMenuSlice();
@@ -1744,7 +1522,7 @@ test('S10-10: notebook page replacement advances generation and clears queued ta
   // Page replacement must have advanced generation and dropped pending tap
   assert.equal(leaf.nb.view, 'keyworddsc');
   assert.equal(leaf.touchGen, 1, 'view change advanced touch generation');
-  assert.equal(c.rop3ShellPendingTap, null, 'pending tap cleared on page change');
+  assert.equal(c.state.shell.shellPendingTap, null, 'pending tap cleared on page change');
 
   // Next frame: paper settles at 14 (settled gate for keyworddsc)
   menu.paper.paperMot = 14;
@@ -1753,6 +1531,7 @@ test('S10-10: notebook page replacement advances generation and clears queued ta
 
   // View must remain keyworddsc, NOT return to keyword
   assert.equal(leaf.nb.view, 'keyworddsc', 'description remains open; old tap was dropped');
+  host.dispose();
 });
     });
   } finally {
@@ -1778,15 +1557,8 @@ test('S10-10: notebook page replacement advances generation and clears queued ta
  */
 
 
-const source = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-function slice(startText, endText) {
-  const start = source.indexOf(startText);
-  const end = source.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText} slice`);
-  return source.slice(start, end);
-}
-
 function createSliceHarness(initialFrameCount = 0) {
+  const noop = () => {};
   const session = new RoP3GameSession({
     maps: [],
     sprites: [],
@@ -1808,7 +1580,6 @@ function createSliceHarness(initialFrameCount = 0) {
   session._mainFrameCount = initialFrameCount;
   session.gameFrameCount = initialFrameCount;
 
-  let mainFrameNo = initialFrameCount;
   const menu = {
     tab: 0,
     snapshot: {},
@@ -1817,55 +1588,32 @@ function createSliceHarness(initialFrameCount = 0) {
   };
   const shell = { menu, leaf: null, titleLeaf: null, collection: null, front: null };
 
-  const sliceSource = slice('    async function rop3GameSlice() {', '    let rop3BannerRenderBusy = false;');
-
-  const context = vm.createContext({
-    canvas: { dataset: {} },
-    rop3GameStarted: true,
-    rop3SliceBusy: false,
-    rop3Mini: null,
-    rop3Shell: shell,
-    rop3Host: {
-      saves: { quickSavePopup: null, status: () => ({}) },
-      audio: { poll() {} },
-      select: { paint() {} },
-    },
-    rop3PlayClock: { paused: false },
+  const host = createRop3HostContext({
     rop3: {
       session,
-      stepMainFrame: () => {
-        mainFrameNo = mainFrameNo > 1000 ? 0 : mainFrameNo + 1;
-        return mainFrameNo;
-      },
+      stepMainFrame: noop,
+      prepareDialogueFaces: async () => {},
+      paintBattleFrame: noop,
+      captureGameMenuSnapshot: async () => ({}),
+      paintGameMenuFrame: async () => ({ events: [], state: 3, paperMot: -1 }),
     },
-    syncRoP3SelectMount() {},
-    publishRoP3VmState() {},
-    rop3SelectPopupLive: () => true,
-    rop3PaintRoomAndDialogue: async () => {},
-    playtimePauseRoP3() {},
-    playtimeAdvanceRoP3() {},
-    drainRoP3Audio() {},
-    publishRoP3WorldGate() {},
-    rop3PublishWorld3Dispatch() {},
-    rop3SelectFrameNo: 0,
   });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.frame.sliceBusy = false;
+  c.state.shell.shell = shell;
+  c.state.mini.active = null;
+  c.syncRoP3SelectMount = noop;
+  c.publishRoP3VmState = noop;
+  c.rop3PaintRoomAndDialogue = async () => {};
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
+  c.drainRoP3Audio = noop;
+  c.state.session.host.audio = { poll: noop };
+  c.state.session.host.select = { paint: noop, status: () => ({ mounted: false }), mount: noop, unmount: noop };
 
-  const api = vm.runInContext(`
-let rop3RoomWallPendingMs;
-let rop3PlayWallPendingMs;
-let rop3RoomWallFracMs = 0;
-let rop3ShowRoomAnchorMs = null;
-let rop3PumpWallLastMs = null;
-${sliceSource}
-({
-  slice: rop3GameSlice,
-  session: rop3.session,
-  shell: rop3Shell,
-  getMainFrameNo: () => mainFrameNo,
-});
-`, context);
-
-  return api;
+  return { slice: () => c.rop3GameSlice(), session, shell, host };
 }
 
 test('S10-11: menu frames over parked select advance session._mainFrameCount preserving closePhase parity', async () => {
@@ -1893,6 +1641,7 @@ test('S10-11: menu frames over parked select advance session._mainFrameCount pre
   // Frame 20 is even, so drawSelect tail step (0x493f8-0x4941c) advances closePhase from 1 to 2
   assert.equal(h.session._mainFrameCount, 20, 'choice frame reaches count 20');
   assert.equal(h.session.select.closePhase, 2, 'even frame 20 advances closePhase to 2 immediately');
+  h.host.dispose();
 });
 
 test('S10-11: odd menu frame count correctly differentiates parity', async () => {
@@ -1918,6 +1667,7 @@ test('S10-11: odd menu frame count correctly differentiates parity', async () =>
   await h.slice();
   assert.equal(h.session._mainFrameCount, 6);
   assert.equal(h.session.select.closePhase, 2, 'even frame 6 advances closePhase to 2');
+  h.host.dispose();
 });
     });
   } finally {
@@ -1942,15 +1692,8 @@ test('S10-11: odd menu frame count correctly differentiates parity', async () =>
  */
 
 
-const source = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-function slice(startText, endText) {
-  const start = source.indexOf(startText);
-  const end = source.indexOf(endText, start);
-  assert.ok(start >= 0 && end > start, `${startText} slice`);
-  return source.slice(start, end);
-}
-
 function createHarness(view = 'keyword') {
+  const noop = () => {};
   const events = [];
   const menu = {
     tab: 1,
@@ -1975,75 +1718,57 @@ function createHarness(view = 'keyword') {
   };
   const shell = { menu, leaf, titleLeaf: null, collection: null, front: null };
 
-  const nbHoldCode = slice('    function rop3NbHoldStep(nowMs) {', '    function rop3NbKey(');
-  const tapFn = slice('    function rop3LeafTap(', '    /* ---------------- out-of-game collection');
-  const sliceCode = slice('    let rop3GameMenuBusy = false;', '    // QuickSave_Render @0x532c8');
-
-  function closeLeaf(via) {
+  const host = createRop3HostContext({
+    rop3: {
+      session: { game: {} },
+      async paintGameMenuFrame(frame) {
+        events.push(`paint:paper=${frame.paper.paperMot}`);
+        return { events: [], state: 3, paperMot: frame.paper.paperMot };
+      },
+    },
+    patchPolicy: STRICT_ROP3_PATCH_POLICY,
+  });
+  const c = host.c;
+  c.state.session.gameStarted = true;
+  c.state.shell.shell = shell;
+  c.rop3ShellText = () => '';
+  c.rop3OptionCells = () => [5, 1, 1, 4, 0, 1, 0, 0, 0, 0];
+  c.rop3NbLeafPlan = () => null;
+  c.rop3NbPublish = noop;
+  c.rop3CloseGameMenu = noop;
+  c.rop3GameMenuTap = () => 'menu';
+  c.rop3BankAct = (_bank, _page, lx, ly) => {
+    // Act 15004 (close button) at (220, 120)
+    if (lx === 220 && ly === 120) return 15004;
+    return -1;
+  };
+  c.rop3LeafBankAct = () => ({ act: -1, page: -1 });
+  c.rop3CloseLeaf = (via) => {
     events.push(`closeLeaf:${via}`);
     shell.leaf = null;
     return 'closed';
-  }
+  };
+  c.rop3NbKwCtx = () => ({ getSwitchKeyword: () => 1 });
+  c.state.session.host.audio = { poll: noop };
+  c.state.session.host.select = { paint: noop, status: () => ({ mounted: false }), mount: noop, unmount: noop };
+  c.drainRoP3Audio = noop;
+  c.publishRoP3VmState = noop;
+  c.rop3PublishWorld3Dispatch = noop;
+  c.rop3FinishWorldDispatchJournal = noop;
+  c.rop3ConsumeMainMenuHandoff = () => false;
 
-  const context = vm.createContext({
-    canvas: { dataset: {} },
-    rop3Shell: shell,
-    rop3: {
-      session: { game: {} },
-      async paintGameMenuFrame() {
-        events.push(`paint:paper=${menu.paper.paperMot}`);
-        return { events: [], state: 3, paperMot: menu.paper.paperMot };
-      },
+  return {
+    keyRelease: () => c.rop3NbKeyRelease(),
+    slice: () => c.rop3GameMenuSlice(),
+    shell,
+    queueTap(lx, ly, act) {
+      c.state.shell.shellPendingTap = { menu: shell.menu, leaf: shell.leaf, gen: shell.leaf?.touchGen ?? 0, act, lx, ly };
     },
-    rop3Host: { saves: { quickSavePopup: null, tick() {} }, menu: {} },
-    rop3FramePeriodMs: 50,
-    rop3ShellText: () => '',
-    rop3OptionCells: () => [5, 1, 1, 4, 0, 1, 0, 0, 0, 0],
-    rop3HelpLines: () => 0,
-    rop3HelpPageScroll: () => 0,
-    rop3WallNow: () => performance.now(),
-    rop3NbLeafPlan: () => null,
-    rop3CloseGameMenu() {},
-    rop3GameMenuTap: () => 'menu',
-    rop3CloseLeaf: closeLeaf,
-    rop3BankAct: (_bank, _page, lx, ly) => {
-      // Act 15004 (close button) at (220, 120)
-      if (lx === 220 && ly === 120) return 15004;
-      return -1;
-    },
-    rop3LeafBankAct: () => ({ act: -1, page: -1 }),
-    rop3NbPublish() {},
-    nbKeywordTap,
-    rop3NbKwCtx: () => ({ getSwitchKeyword: () => 1 }),
-    rop3NbKey(key, via) {
-      events.push(`nbKey:${key}:${via}`);
-      if (key === -16) return closeLeaf(`key:${key}`);
-      return 'none';
-    },
-    isMovingPaperMot,
+    getPending: () => c.state.shell.shellPendingTap,
     events,
-  });
-
-  const api = vm.runInContext(`
-let rop3NbHold = null;
-${nbHoldCode}
-${tapFn}
-${sliceCode}
-function queueTap(lx, ly, act) {
-  rop3ShellPendingTap = { menu: rop3Shell.menu, leaf: rop3Shell.leaf, gen: rop3Shell.leaf?.touchGen ?? 0, act, lx, ly };
-}
-({
-  keyRelease: rop3NbKeyRelease,
-  slice: rop3GameMenuSlice,
-  shell: rop3Shell,
-  queueTap,
-  getPending: () => rop3ShellPendingTap,
-  events,
-  canvas,
-});
-`, context);
-
-  return api;
+    canvas: host.canvas,
+    host,
+  };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -2068,6 +1793,7 @@ test('S10-12: keyword key release clears pending touch action (KeywordMenu_KeyRe
   // Leaf was NOT closed because the touch was cancelled by key release
   assert.ok(h.shell.leaf, 'keyword leaf remains open');
   assert.equal(h.events.includes('closeLeaf:tap:keyclear'), false, 'no close event emitted');
+  h.host.dispose();
 });
 
 test('S10-12: timeline key release clears pending touch action (TimeLine_KeyReleased @0x53f2c)', async () => {
@@ -2082,6 +1808,7 @@ test('S10-12: timeline key release clears pending touch action (TimeLine_KeyRele
   h.slice();
   await flush();
   assert.ok(h.shell.leaf, 'timeline leaf remains open');
+  h.host.dispose();
 });
 
 test('S10-12: char view key release preserves pending touch action (no native CharMenu_KeyReleased)', async () => {
@@ -2093,6 +1820,7 @@ test('S10-12: char view key release preserves pending touch action (no native Ch
   h.keyRelease();
   // Native CharMenu has no KeyReleased routine: touch act is not cleared
   assert.equal(h.getPending()?.act, 15004, 'char view preserves queued tap across key release');
+  h.host.dispose();
 });
     });
   } finally {
@@ -2361,7 +2089,7 @@ test('S11-05: mission toast title aligns to x = op.x - rop3HfLineWidth(line, 110
  *   - Item_drawCursorItem's own composite reads _cItemImage at GOT 0xa50
  *     (@0x69a30/@0x69a4c), so the two banks must stay distinct.
  *
- *  The host paint (src/packs/rop3/core/boot.js renderRoom cursor arm) must therefore
+ *  The host paint (src/packs/rop3/host/boot.js renderRoom cursor arm) must therefore
  *  resolve the pip child from i/MGR_GUI. This test drives the real boot paint
  *  over the real session/world3 cursor and records which served image the
  *  final (opaque) pip is blitted with.
@@ -2828,8 +2556,16 @@ const app = await bootRoP3({
   save: rop3SaveEnvelope(rop3Profile({ chars: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], keywords: [24] })),
 });
 const {
-  flushFrames, driveUntil, key, keyup, press, holdKey, fireTap, tap, ds, zoneOf,
+  flushFrames, driveUntil, key, keyup, press, holdKey, fireTap, ds, zoneOf,
 } = app;
+// Browser pointer events are tasks: the async softkey router settles before the
+// next rAF frame. Yield once so the tap verdict is published ahead of the
+// pump's stored-act consumption (both write dataset.rop3SoftkeyTap).
+const tap = async (x, y, frames = 6) => {
+  fireTap(x, y);
+  await new Promise((resolve) => setImmediate(resolve));
+  await flushFrames(frames);
+};
 
 const MAINSEL = { x: 120, y: 153 }; // ROP3_MAINMENU_ROWS[0] centre
 

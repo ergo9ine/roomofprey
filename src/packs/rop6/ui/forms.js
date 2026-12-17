@@ -165,6 +165,84 @@ function scaleRect(control, scale) {
   control.runtimeH = scaleUiCoord(control.h, scale);
 }
 
+const UTF8_DECODER = new TextDecoder();
+
+/**
+ * Decode one leaf record's kind-specific tail (pack-6 tails start at +0x14,
+ * after the s32 link word that shifted every kind by +4 vs pack 5).
+ * `Sprite` @0x1bc2d4, `SpriteGroup` @0x1bc7e8, `Custom` @0x1b896c.
+ * @param {ArrayLike<number>} bytes
+ * @param {number} at record offset.
+ * @param {number} kind control kind.
+ * @param {number} idWord record id word.
+ * @param {string} loc diagnostic prefix.
+ * @returns {any}
+ */
+function decodeLeafTail(bytes, at, kind, idWord, loc) {
+  const tailFrom = at + 0x14;
+  if (tailFrom > bytes.length) {
+    throw rop6UiError('control-overrun', `${loc} tail start past ${bytes.length}`);
+  }
+  if (kind === 3) {
+    return {
+      spriteSetId: at + 0x16 <= bytes.length ? s16(bytes, at + 0x14, `${loc} spriteSetId`) : -1,
+      spriteIndex: at + 0x18 <= bytes.length ? s16(bytes, at + 0x16, `${loc} spriteIndex`) : -1,
+      tileStepX: at + 0x1a <= bytes.length ? u16(bytes, at + 0x18, `${loc} tileStepX`) : 0,
+      tileStepY: at + 0x1c <= bytes.length ? u16(bytes, at + 0x1a, `${loc} tileStepY`) : 0,
+      loopFlag: Boolean((idWord & 0x00800000) !== 0),
+      animMode: (idWord >>> 24) & 3,
+      raw: bytes.slice(tailFrom, Math.min(tailFrom + 8, bytes.length)),
+    };
+  }
+  if (kind === 4) {
+    const slots = [];
+    for (let i = 0; i < 5; i += 1) {
+      const slotAt = tailFrom + i * 4;
+      slots.push(slotAt + 4 <= bytes.length
+        ? { set: s16(bytes, slotAt, `${loc} slot${i} set`), data: s16(bytes, slotAt + 2, `${loc} slot${i} data`) }
+        : { set: -1, data: -1 });
+    }
+    return {
+      slots,
+      groupIndex: at + 0x2c <= bytes.length ? s32(bytes, at + 0x28, `${loc} groupIndex`) : -1,
+      soundNameOffset: at + 0x30 <= bytes.length ? s32(bytes, at + 0x2c, `${loc} soundNameOffset`) : -1,
+      useParentState: Boolean((idWord & 0x00400000) !== 0),
+      raw: bytes.slice(tailFrom, Math.min(tailFrom + 0x1c, bytes.length)),
+    };
+  }
+  if (kind === 8) {
+    return {
+      customParam: at + 0x18 <= bytes.length ? s32(bytes, at + 0x14, `${loc} customParam`) : 0,
+      raw: bytes.slice(tailFrom, Math.min(tailFrom + 4, bytes.length)),
+    };
+  }
+  return { raw: bytes.slice(tailFrom, Math.min(tailFrom + 16, bytes.length)) };
+}
+
+/**
+ * Decode one pool string from the gameui info blob (`0.bin`): name/reference
+ * offsets are relative to `u32[+4]` (`offA`, LoadInfo @0x1b4d4e). Returns
+ * null when the computed start is past the info blob.
+ * @param {Uint8Array | ArrayLike<number>} infoBytes
+ * @param {number} offset
+ * @returns {string | null}
+ */
+export function rop6UiStringAt(infoBytes, offset) {
+  if (!infoBytes || typeof infoBytes.length !== 'number' || infoBytes.length < 12) {
+    throw rop6UiError('short-info', 'gameui info blob is required (>= 12 bytes)');
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw rop6UiError('bad-string-offset', `offset ${String(offset)} must be an integer >= 0`);
+  }
+  const bytes = infoBytes instanceof Uint8Array ? infoBytes : Uint8Array.from(infoBytes);
+  const start = u32(bytes, 4, 'gameui info offA') + offset;
+  if (start >= bytes.length) return null;
+  let z = start;
+  while (z < bytes.length && bytes[z] !== 0) z += 1;
+  return UTF8_DECODER.decode(bytes.subarray(start, z));
+}
+
+
 /**
  * Decode one control record and its subtree. `chain` guards the ONLY
  * fatal shape (a containment cycle recurses forever in
@@ -236,14 +314,10 @@ function parseControl(bytes, at, formIndex, depth, chain, scale) {
     chain.delete(at);
     return control;
   }
-  // Leaf tails start at +0x14 in pack 6 (pack 5's +0x10 shifted by the new
-  // link word). Field-level tail semantics are a per-class audit the UI
-  // layer does not fake: expose the raw span; consumers name what they need.
-  const tailFrom = at + 0x14;
-  if (tailFrom > bytes.length) {
-    throw rop6UiError('control-overrun', `${loc} ${kindName} tail start past ${bytes.length}`);
-  }
-  control.tail = { raw: bytes.slice(Math.min(tailFrom, bytes.length), Math.min(tailFrom + 16, bytes.length)) };
+  // Leaf tails: kind-specific decode of the record from +0x14 (pack 5's
+  // +0x10 shifted by the new link word). Sprite/SpriteGroup/Custom carry
+  // proven fields; any other valid leaf keeps the raw span.
+  control.tail = decodeLeafTail(bytes, at, kind, control.idWord, loc);
   chain.delete(at);
   return control;
 }

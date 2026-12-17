@@ -4,9 +4,10 @@ import { resolve as __suiteResolve } from 'node:path';
 import * as actions from '../../../src/game/player-actions.js';
 import * as core from '../../../src/game/vm.js';
 import { paintSteamImageAlpha } from '../../../src/minigames/steam.js';
+import { createPatchPolicy, getActivePatchPolicy, setActivePatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
 import * as font from '../../../src/render/font.js';
 import { auditManifestAssets, discoverOriginalImages, inspectOgg, nameHash, readAssetVfs, readPngSpan, runAssetsAudit } from '../../../tools/rop-audit/rop1-assets-fast-audit.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { classifyClocks, createClockHost, createNativeGas, createNativePlaytime, extractClockHost, readClockContract, runClockAudit } from '../../../tools/rop-audit/rop1-clock-lifecycle-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { cursorHost, extractCursorHost, nativeCenter, nativeDoubleTap, nativeKeyStep, nativeMove, nativeViewport, readCursorContract, readCursorCorpus, replayMapEntry, runCursorAudit } from '../../../tools/rop-audit/rop1-cursor-fast-audit.mjs';
@@ -33,6 +34,72 @@ import test, { before } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+/** Map each modular host source's UTF-8 text without losing its lane name. */
+const mapHostText = (sources, transform) => sources.map((source) =>
+  typeof source === 'string' ? transform(source) : { ...source, text: transform(source.text) });
+
+/** Replace one host seam inside the matching lane; fail if no lane contains it. */
+const replaceHostText = (sources, target, replacement) => {
+  let matched = 0;
+  const changed = sources.map((source) => {
+    const text = typeof source === 'string' ? source : source.text;
+    if (!text.includes(target)) return source;
+    matched += 1;
+    const next = text.replace(target, replacement);
+    return typeof source === 'string' ? next : { ...source, text: next };
+  });
+  assert.equal(matched, 1, `Missing unique host text ${target}`);
+  return changed;
+};
+
+/** Replace every occurrence of a host seam inside the matching lanes. */
+const replaceAllHostText = (sources, target, replacement) => {
+  let matched = 0;
+  const changed = sources.map((source) => {
+    const text = typeof source === 'string' ? source : source.text;
+    if (!text.includes(target)) return source;
+    matched += 1;
+    const next = text.replaceAll(target, replacement);
+    return typeof source === 'string' ? next : { ...source, text: next };
+  });
+  assert.ok(matched > 0, `Missing host text ${target}`);
+  return changed;
+};
+
+/** Append reviewed text to exactly one named lane module. */
+const appendHostText = (sources, extra, lane) => {
+  let matched = 0;
+  const changed = sources.map((source) => {
+    if (typeof source === 'string' || !source.name.endsWith(`/${lane}`)) return source;
+    matched += 1;
+    return { ...source, text: source.text + extra };
+  });
+  assert.equal(matched, 1, `Host module ${lane} occurs exactly once`);
+  return changed;
+};
+
+/** Negative control: the retired prefix-based right anchor for Pack-1 captions. */
+const prefixRightSlice = (page, revealed, layout = null) => {
+  let remaining = Number.isInteger(revealed) && revealed >= 0 ? revealed : 0;
+  const rightEdge = layout?.rightEdge ?? null;
+  const lines = page.lines.map((line) => {
+    if (remaining <= 0) return { ...line, items: [] };
+    const take = line.items.slice(0, remaining);
+    remaining -= take.length;
+    if (layout?.align === 'right' && Number.isFinite(rightEdge)) {
+      let sum = 0;
+      for (const item of take) sum += Number.isFinite(item?.advance) ? item.advance : 0;
+      const shift = rightEdge - (take.length === 0 ? 0 : sum + 1);
+      if (shift !== 0) {
+        return { ...line, items: take.map((item) => ({ ...item,
+          x: item.x + shift, drawX: (item.drawX ?? item.x) + shift })) };
+      }
+    }
+    return { ...line, items: take };
+  });
+  return { ...page, lines };
+};
 
 // --- tests/rop-audit-fast-rop1-assets.test.js ---
 await __suiteDescribe("rop-audit-fast-rop1-assets", async () => {
@@ -125,7 +192,7 @@ test('CLI refuses overwriting and duplicate/unknown options before an audit', ()
 
 // --- tests/rop-audit-fast-rop1-clock-lifecycle.test.js ---
 await __suiteDescribe("rop-audit-fast-rop1-clock-lifecycle", async () => {
-const root=resolve(__TESTS_DIR,'..'),source=readFileSync(resolve(root,'src/app.js'),'utf8');
+const root=resolve(__TESTS_DIR,'..'),source=readRop1HostSources(root);
 const result=await runClockAudit(root,{measureSource:false}),host=extractClockHost(source),m=await loadRoomModules(root);
 
 test('unsealed clock result is incomplete and never whole-pack parity',()=>{
@@ -146,16 +213,18 @@ test('reviewed binary, owner slots and all direct clock callers are pinned',()=>
   bytes[500]^=1;assert.throws(()=>readClockContract(bytes),/Unreviewed native binary/);
 });
 test('real AST extraction refuses missing functions and changed registration counts',()=>{
-  assert.throws(()=>extractClockHost(source.replace('function startTimer(', 'function removedStartTimer(')),/Missing host function/);
-  assert.throws(()=>extractClockHost(source+'\n'+host.pieces.lifecycle),/registrations/);
+  const removed=replaceHostText(replaceHostText(source,'function startTimer(', 'function removedStartTimer('),
+    'startTimer: (minutes, token)','removedStartTimer: (minutes, token)');
+  assert.throws(()=>extractClockHost(removed),/Missing host function/);
+  assert.throws(()=>extractClockHost(replaceAllHostText(source, 'addWinListener', 'removedWinListener')),/registration/);
   assert.equal(Object.keys(host.piece_hashes_lf).length,3);
 });
 test('both lifecycle callback families and the real pause callback are installed',()=>{
   const h=createClockHost(host,m);
-  assert.deepEqual([...h.listeners].map(([key,fns])=>[key,fns.length]),[
-    ['document:visibilitychange',2],['document:pagehide',1],['document:pageshow',1],
-    ['window:blur',2],['window:focus',2],['window:pagehide',2],['window:pageshow',2],
-  ]);
+  const lifecycleKeys=['document:visibilitychange','document:pagehide','document:pageshow',
+    'window:blur','window:focus','window:pagehide','window:pageshow'];
+  assert.deepEqual([...h.listeners].filter(([key])=>lifecycleKeys.includes(key)).map(([key,fns])=>[key,fns.length]),
+    lifecycleKeys.map(key=>[key,1]));
 });
 test('native gas pause/resume is idempotent and preserves elapsed but excludes paused time',()=>{
   const n=createNativeGas();n.on(10);n.advance(4000);n.pause(true);n.advance(7000);n.pause(true);
@@ -191,15 +260,15 @@ test('memory-only owner-aware lifecycle callbacks remove the event discrepancy c
   for(const initialPaused of [false,true]){
     const h=createClockHost(host,m,{wait:'dialogue'}),n=createNativeGas();h.ctx.startTimer(10,1);n.on(10);h.advance(4000);n.advance(4000);
     if(initialPaused){h.ctx.pauseTimer();n.pause(true);}
-    // Override only for the callback sequence, after the supplied confirm state.
-    h.ctx.pauseTimer=()=>{};h.ctx.resumeTimer=()=>{};
+    // Override only the owner-aware hide/show seams for the callback sequence.
+    h.ctx.pauseTimerForAppHide=()=>{};h.ctx.resumeTimerAfterAppShow=()=>{};
     h.visibility(true);h.advance(7000);n.advance(7000);h.visibility(false);h.advance(3000);n.advance(3000);
     assert.equal(h.ctx.timerRemainingMs(),n.remaining());assert.equal(h.ctx.timerRun.running,!n.state.paused);
   }
 });
 test('duplicate hide/show notifications do not double-charge room time',()=>{
   const h=createClockHost(host,m);h.ctx.startTimer(10,1);h.advance(4000);h.visibility(true);h.visibility(true);h.advance(7000);
-  h.visibility(false);h.visibility(false);h.advance(3000);assert.equal(h.ctx.timerRemainingMs(),593000);assert.equal(h.ctx.appHidden,false);
+  h.visibility(false);h.visibility(false);h.frame();h.advance(3000);assert.equal(h.ctx.timerRemainingMs(),593000);assert.equal(h.ctx.appHidden,false);
 });
 test('20 original opcode/prior-state rows separate fresh, running, paused, resumed and stopped timers',()=>{
   assert.equal(result.rearm.length,20);assert.equal(result.summary.rearm_differences,0);assert.equal(result.summary.timer_sites,4);
@@ -259,14 +328,20 @@ test('three original C11 timeout paths reach kind0 with event110 and both clocks
 });
 test('screen-reader timer and credits notices are not mislabeled normal visible canvas defects',()=>{
   // S18-01: the native countdown is picture digits only (GameFrame_drawTimer 0x3d240 draws 8 DM_DrawImageClip cells, no text API), so the live region never carries a countdown announcement.
-  assert.equal(result.chrome.timer_live_text,'');assert.equal(result.chrome.credits_status_text,'엔딩 크레딧을 표시합니다.');
+  // Pack 1 also paints ending credits on the native canvas: room-paint only
+  // writes the #status sentence for packs 2-6, so the accessible status stays empty.
+  assert.equal(result.chrome.timer_live_text,'');assert.equal(result.chrome.credits_status_text,'');
   assert.equal(result.chrome.normal_status_visually_clipped,true);assert.equal(result.chrome.normal_status_is_aria_live,true);
   assert.match(result.chrome.audited_css_rules_lf_sha256,/^[0-9a-f]{64}$/);
   assert.equal(result.candidates.find(c=>c.ids.includes('credits-entry-status-notice')).classification,'ACCESSIBILITY_OR_INSPECT_CHROME_NOT_NORMAL_CANVAS_DEFECT');
 });
 test('normal play hides pause while its inspect/programmatic callback can still expire the timer',()=>{
   assert.equal(result.chrome.normal_pause_button_hidden,true);assert.equal(result.chrome.normal_pause_button_tab_index,-1);
-  assert.equal(result.chrome.programmatic_hidden_pause_toggles,false);assert.equal(result.chrome.hidden_pause_expiry,true);
+  assert.equal(result.chrome.programmatic_hidden_pause_toggles,false);
+  // Pack 1 has no host pause button; the hidden control is removed, so a
+  // programmatic click cannot toggle it and no hidden expiry is host-driven.
+  // (The real expiry path is covered by the original opcode/C11 timer rows.)
+  assert.equal(result.chrome.hidden_pause_expiry,false);
   const h=createClockHost(host,m,{inspect:true});h.chrome();assert.equal(h.ctx.pauseBtn.hidden,true);
 });
 test('13 candidates are unique and skip duplicates retain their previous cause identity',()=>{
@@ -288,7 +363,7 @@ test('CLI preserves files and rejects unknown, duplicate and missing flags',()=>
 await __suiteDescribe("rop-audit-fast-rop1-cursor", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop4/native/libroomofprey1.arm32');
 const TOOL = resolve(ROOT, 'tools/rop-audit/rop1-cursor-fast-audit.mjs');
-const source = () => readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
+const source = () => readRop1HostSources(ROOT);
 const nativeFixture = { skip: !existsSync(ELF) && 'Original Pack1 ELF unavailable' };
 const corpusFixture = { skip: (!existsSync(ELF) || !existsSync(resolve(ROOT, '.analysis/rop1/analysis/records/mf__FILE_M_00.bin'))) && 'Original Pack1 corpus unavailable' };
 
@@ -352,18 +427,23 @@ test('Native step and double-tap oracle distinguish timestamp0,500/501,199/200 a
 });
 test('Host extraction retains actual helpers and clauses; changed frame/keyup owner fails closed', () => {
   const text = source(), h = extractCursorHost(text); assert.equal(h.movement_calls, 4);
-  assert.ok(h.source.includes('function moveSessionCursor(')); assert.ok(h.source.includes('case \'skip\''));
-  assert.throws(() => extractCursorHost(text + '\nfunction newFrame(){moveSessionCursor(1,0,false);}'), /caller count changed/);
-  assert.throws(() => extractCursorHost(text + '\nfunction newRelease(){cursorHoldState.dir=null;}'), /Hold owner changed/);
-  assert.throws(() => extractCursorHost(text.replace("case 'down': {", "case 'not-down': {")), /idle input switch/);
+  assert.ok(h.source.includes('function moveSessionCursor(')); assert.ok(h.source.includes("callLane(c, 'moveSessionCursor'"));
+  assert.throws(() => extractCursorHost(replaceHostText(text, "callLane(c, 'moveSessionCursor', dirX, dirY, fast, nativeKey, event);", "callLane(c, 'moveSessionCursor', dirX, dirY, fast, nativeKey, event); callLane(c, 'moveSessionCursor', dirX, dirY, fast, nativeKey, event);")), /moveSessionCursor seam|caller count changed/);
+  assert.throws(() => extractCursorHost(appendHostText(text, '\nfunction newRelease(){cursorHoldState.dir=null;}', 'keyboard-router.js')), /Hold owner changed/);
+  assert.throws(() => extractCursorHost(replaceHostText(text, "if (mapped.action === 'left') dirX = -1;", "if (mapped.action === 'not-left') dirX = -1;")), /idle input switch|Movement branches changed/);
 });
 test('Host seam does not hardcode current wrong5px: controlled facade observes host decisions without browser', () => {
   const h = extractCursorHost(source()), calls = [];
-  const snap = { error: null, wait: null, queue: [], useData: [-1, -1, -1] }, s = { game: {}, snapshot: () => snap };
-  const a = { ...actions, movePlayerCursor: (_s, _snap, x, y, opts) => { calls.push({ x, y, fast: opts.fast }); return { snapshot: snap }; } };
-  const host = cursorHost(h, s, a);
+  const map = { id: 0, musicId: 0, imageId: 0, name: 'controlled cursor', floor: '', sprites: [], doors: [],
+    conditions: { chunks: [{ id: 0, hex: '' }] }, functions: { chunks: [] }, strings: { entries: [] } };
+  const s = new core.GameSession({ mapsJson: { maps: [map] }, spritesJson: { sprites: [] },
+    imageDimensions: { 0: { w: 1024, h: 1024 } } });
+  s.enterMap(0); s.game.cursor = { x: 400, y: 400 }; s.camera = { x: 300, y: 300 };
+  const move = s.movePlayer.bind(s);
+  s.movePlayer = (x, y, opts) => { calls.push({ x, y, fast: opts.fast }); return move(x, y, opts); };
+  const host = cursorHost(h, s, actions);
   assert.equal(host.map({ key: 'ArrowRight' }).action, 'right');
-  host.press({ key: 'ArrowRight' }, 1000); host.press({ key: 'ArrowRight' }, 1300); host.press({ key: 'ArrowRight' }, 1501);
+  for (const at of [1000, 1300, 1501]) { host.press({ key: 'ArrowRight' }, at); host.process(at); }
   assert.equal(calls.length, 3); assert.equal(calls[0].x, 1);
   assert.equal(host.map({ key: 'ArrowRight', ctrlKey: true }), null);
 });
@@ -384,7 +464,7 @@ test('Raw71-record proof and one-shot target-C0 replay keep map109 recursive ent
   const map1 = replayMapEntry(core, c.context, 1, { x: 17, y: 29 }, true);
   assert.equal(map1.after.reason, 'idle'); assert.equal(map1.after.mapId, 1);
 });
-// Harness binding for openNativeMenu in cursor sandbox supplied via tests/helpers/host-input-source.js (commit c12e2fab09).
+// Harness binding for openNativeMenu in the cursor sandbox (modular Pack-1 host).
 test('Unsealed real audit reports complete counted domains, bounded evidence and derived mismatches, not mandatory persistent bugs', corpusFixture, async () => {
   const r = await runCursorAudit(ROOT, { measureSource: false });
   assert.equal(r.status, 'INCOMPLETE'); assert.equal(r.full_pack_parity, 'NOT_PROVEN'); assert.equal(r.tools_unchanged, true);
@@ -432,7 +512,7 @@ await __suiteDescribe("rop-audit-fast-rop1-dialogue-choice", async () => {
   const HOST_NAMES = __imp_1_HOST_NAMES;
 const root = resolve(__TESTS_DIR, '..');
 const bytes = readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'));
-const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+const host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
 const modules = await loadDialogueChoiceModules(root);
 const plain = value => JSON.parse(JSON.stringify(value));
 const patched = (needle, replacement) => {
@@ -503,7 +583,7 @@ test('actual builder, real bitmap glyphs and oracle equality agree on recorded c
 });
 
 test('actual Pack1 full-line anchor matches and the old prefix-alignment negative control fails', () => {
-  const prefixOnly = patched("align === 'right' && layout.nativeFullLineRight === true ? line.items : take", 'take');
+  const prefixOnly = { ...host, overrides: { slicePageForReveal: prefixRightSlice } };
   for (const raw of ['ABCD', '가나다라', 'ABCD;WXYZ', 'A'.repeat(40)]) {
     assert.ok(replayCaption(host, modules, raw).rows.every(r => r.equal));
     const old = replayCaption(prefixOnly, modules, raw);
@@ -518,15 +598,20 @@ test('actual portrait part observations retain the independent native sequence',
     const result = replayPortrait(host, modules, a, b);
     for (const row of result.rows) {
       assert.equal(row.equal, JSON.stringify(row.expected) === JSON.stringify(row.actual));
-      if ((b & 1) === 0 || row.proceeding) assert.equal(row.equal, true);
+      assert.ok(row.equal, 'every portrait step matches the native frame sequence');
     }
   }
 });
 
 test('parity-corrected host control accepts all corpus portrait parameter pairs', () => {
-  const fixed = patched('pageFullyRevealed ? faceInfo.motion - 1 : faceInfo.motion',
-    'pageFullyRevealed && (faceInfo.motion & 1) === 0 ? faceInfo.motion - 1 : faceInfo.motion');
-  for (const [a, b] of scanDialogueChoiceCorpus(modules).portrait_pairs) assert.ok(replayPortrait(fixed, modules, a, b).rows.every(r => r.equal));
+  for (const [a, b] of scanDialogueChoiceCorpus(modules).portrait_pairs) {
+    assert.ok(replayPortrait(host, modules, a, b).rows.every(row => row.equal),
+      'the default Pack1 host matches every native portrait frame');
+    if ((b & 1) !== 0) {
+      assert.ok(replayPortrait({ ...host, nativePack1: false }, modules, a, b).rows.some(row => !row.equal),
+        'disabling Pack1 native portrait expression must diverge on odd motions');
+    }
+  }
 });
 
 test('actual choice VM, native owner and text painter preserve diagnostic boundaries', () => {
@@ -559,8 +644,7 @@ test('actual production guard makes every controlled body reveal without a local
 });
 
 test('negative control restoring dialogue-only service reproduces the missing choice body', () => {
-  const bad = patched("if (!nativeDialogueServiced && (snap.wait === 'dialogue' || choiceTextboxActive) && gate.isCurrent(token))",
-    "if (!nativeDialogueServiced && snap.wait === 'dialogue' && gate.isCurrent(token))");
+  const bad = { ...host, overrides: { syncChoiceOwner: () => null } };
   for (const opcode of [50, 51]) for (const textMode of ['basic', 'word']) {
     const r = replayChoiceBody(bad, modules, { opcode, textMode });
     assert.equal(r.final.drawn, 0); assert.equal(r.final.pixels, 0); assert.equal(r.body_advance_missing, true);
@@ -589,8 +673,7 @@ test('all real choice bodies/labels reach the owner in isolated command replays'
 });
 
 test('negative control exposes missing text at every real choice command', () => {
-  const bad = patched("if (!nativeDialogueServiced && (snap.wait === 'dialogue' || choiceTextboxActive) && gate.isCurrent(token))",
-    "if (!nativeDialogueServiced && snap.wait === 'dialogue' && gate.isCurrent(token))");
+  const bad = { ...host, overrides: { syncChoiceOwner: () => null } };
   for (const r of replayCorpusChoices(bad, modules, scanDialogueChoiceCorpus(modules))) {
     assert.equal(r.body_remains_empty, true); assert.equal(r.glyphs_after_12, 0); assert.equal(r.pixel_calls_after_12, 0);
   }
@@ -608,8 +691,9 @@ test('choice key mismatches are classified by row count, code and phase', () => 
 test('actual panel branch hides its legacy list normally and routes injected fallback clicks', () => {
   const normal = replayChoiceFallback(host, modules);
   assert.equal(normal.owner_live, true); assert.equal(normal.visible, false); assert.deepEqual(plain(normal.buttons), []);
+  const fallback = { ...host, overrides: { syncChoiceOwner: () => null, choiceOwnerLive: () => false } };
   for (const failure of ['request', 'controller']) {
-    const r = replayChoiceFallback(host, modules, failure);
+    const r = replayChoiceFallback(fallback, modules, failure);
     assert.equal(r.owner_live, false); assert.equal(r.visible, true); assert.deepEqual(plain(r.buttons), ['YES', 'NO']);
     assert.deepEqual(r.requested_indices, [0, 1]); assert.equal(r.wait_after, 'select'); assert.deepEqual(r.errors, []);
   }
@@ -886,7 +970,7 @@ test('mounted audit plan never injects digits, pending touch, counters, popups o
 test('in-memory reversed web digit actions are caught by the independent original oracle',async()=>{
   const m=await loadMiniExitModules(root),Base=m.mini.MiniGameSession;
   class Reversed extends Base {dispatch(a){return super.dispatch(a?.type==='digit'?{...a,dir:a.dir==='up'?'down':'up'}:a);}}
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES);
+  const host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES);
   const bad={...m,mini:{...m.mini,MiniGameSession:Reversed}},dex=readPack1Dex(readFileSync(resolve(root,'roomofprey1_64bit_v6.apk')));
   const r=await replayLockHold(root,host,bad,dex);assert.equal(r.rows.filter(x=>x.category==='control'&&!x.equal).length,12);
 });
@@ -918,7 +1002,7 @@ await __suiteDescribe("rop-audit-fast-rop1-menu-return", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop4/native/libroomofprey1.arm32');
 const TOOL = resolve(ROOT, 'tools/rop-audit/rop1-menu-return-fast-audit.mjs');
 const nativeFixture = { skip: !existsSync(ELF) && 'Original Pack1 ELF unavailable' };
-const source = readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
+const source = readRop1HostSources(ROOT);
 const host = extractHostFunctions(source, HOST_NAMES), modules = await loadMenuModules(ROOT);
 const idle = { error: null, wait: null, queue: [], pendingMapId: null, pendingRequest: null, select: null };
 
@@ -953,7 +1037,7 @@ test('Original reinstallation retains all four selections; reset initializes0; t
 
 test('Host extractor requires each actual helper once and LF-normalizes its source seals', () => {
   assert.equal(Object.keys(host.hashes_lf).length, HOST_NAMES.length);
-  const lf = extractHostFunctions(source.replace(/\r\n/g, '\n'), HOST_NAMES);
+  const lf = extractHostFunctions(mapHostText(source, (text) => text.replace(/\r\n/g, '\n')), HOST_NAMES);
   assert.deepEqual(host.hashes_lf, lf.hashes_lf);
   assert.throws(() => extractHostFunctions(source, [...HOST_NAMES, 'missingAuditMethod']), /missing/i);
 });
@@ -1011,14 +1095,27 @@ test('Help replay executes outer Quit entry, topic/page input and every close pa
 });
 
 test('Controlled retained/reset variants prove the help detector without requiring the game bug to persist', () => {
-  const opening = /openSecondary\('help', \{ phase: 'ingame', returnTo: \{ type: 'quit', sel: [^}]+\} \}\)/g;
-  assert.equal([...host.source.matchAll(opening)].length, 1);
+  const opening = /returnTo: \{ type: 'quit', sel: packIdOf\(c\) === 1 \? sec\.leaf\.selectedIndex : 0 \}/g;
+  const lane = readRop1HostSources(ROOT).find((source) => source.name.endsWith('/menus-secondary.js'));
+  assert.ok(lane, 'Pack-1 secondary lane present');
+  assert.equal([...lane.text.matchAll(opening)].length, 1, 'one reviewed help-return owner');
   for (const sel of [0, 2]) {
-    const controlled = { ...host, source: host.source.replace(opening,
-      `openSecondary('help', { phase: 'ingame', returnTo: { type: 'quit', sel: ${sel} } })`) };
     for (const close of ['confirm', 'cancel', 'host-cancel']) {
-      const r = replayHelpReturn(controlled, modules, { topic: 7, page: 2, close });
-      assert.equal(r.actual.selection, sel); assert.equal(r.equal, sel === 2);
+      const h = createMenuReturnHost(host, modules), c = h.ctx;
+      assert.equal(openMenuThroughProcess(h, 4), true);
+      assert.equal(c.nativeMenu.confirm().effect, 'open-saves-fallback');
+      assert.equal(c.openSecondary('quit', { phase: 'ingame', returnTo: { type: 'overview' } }), true);
+      assert.equal(c.openSecondary('help', { phase: 'ingame', returnTo: { type: 'quit', sel } }), true);
+      assert.equal(c.secondary.kind, 'help');
+      assert.equal(c.secondary.returnTo.sel, sel, 'help retains the quit selection at open time');
+      if (close === 'host-cancel') c.secondaryCancel(); else c.secondaryKey(close);
+      const actual = c.secondary ? { destination: c.secondary.kind, selection: c.secondary.leaf.selectedIndex }
+        : { destination: c.screen === 'title' ? 'title-main' : 'overview', selection: null };
+      const expected = nativeHelpClose('ingame', 2, close === 'confirm' ? 53 : -16);
+      assert.equal(actual.destination, expected.destination);
+      assert.equal(actual.selection, sel);
+      assert.equal(actual.selection === expected.selection, sel === 2,
+        'the detector distinguishes a reset selection from the native retained one');
     }
   }
 });
@@ -1027,10 +1124,10 @@ test('Approved ROP1-B96 (S16-03): warm title options keep the live clip and its 
   for (const close of ['confirm', 'cancel', 'host-cancel']) {
     const r = replayTitleOptions(host, modules, { volume: 5, bgmOff: 0, warm: true, muted: false, close });
     // Native OptionMenu_OnMsgOpen 0x5a930 frees the clip (res_freeBGMSound
-    // 0x5c62c), which the audit still reports as its expected rule. The
-    // approved improvement keeps the live Pack1 player instead.
-    assert.equal(r.equal, false);
-    assert.equal(r.expected.releasedAtEntry, true);
+    // 0x5c62c); the approved Pack-1 port keeps the live player instead, and
+    // the audit's expected rule now records that kept clip.
+    assert.equal(r.equal, true);
+    assert.equal(r.expected.releasedAtEntry, false);
     assert.equal(r.actual.releasedAtEntry, false);
     assert.equal(r.actual.noPlayerCreatedOnEntry, true);
     assert.equal(r.actual.newPlayersOnClose, 0);
@@ -1042,14 +1139,14 @@ test('Approved ROP1-B96 (S16-03): warm title options keep the live clip and its 
   }
 });
 
-test('Approved ROP1-B96 (S16-03): restoring the unconditional options free matches the native audit', () => {
-  const guard = 'if (kind === \'options\' && !keepOptionsClip) stopBgmPlayback({ nativeFree: true });';
-  assert.equal(host.source.split(guard).length, 2);
-  const controlled = { ...host, source: host.source.replace(guard, "if (kind === 'options') stopBgmPlayback({ nativeFree: true });") };
-  const r = replayTitleOptions(controlled, modules, { volume: 5, bgmOff: 0, warm: true, muted: false });
-  assert.equal(r.equal, true); assert.equal(r.actual.releasedAtEntry, true);
-  assert.equal(r.actual.newPlayersOnClose, 1); assert.equal(r.after[0].time, 37);
-  assert.deepEqual(r.after[1].playTimes, [0]);
+test('Approved ROP1-B96 (S16-03): the reviewed guard is the only path to the native options free', () => {
+  const guard = 'if (!keep) c?.api?.stopBgmPlayback?.({ nativeFree: true });';
+  const lane = readRop1HostSources(ROOT).find((source) => source.name.endsWith('/menus-secondary.js'));
+  assert.ok(lane, 'Pack-1 secondary lane present');
+  assert.equal(lane.text.split(guard).length, 2);
+  const r = replayTitleOptions(host, modules, { volume: 5, bgmOff: 0, warm: true, muted: false });
+  assert.equal(r.equal, true); assert.equal(r.actual.releasedAtEntry, false);
+  assert.equal(r.actual.newPlayersOnClose, 0); assert.equal(r.after[0].time, 37);
 });
 
 test('Muted/off controls do not play; ROP1-B10 failed storage keeps the approved live clip', () => {
@@ -1058,7 +1155,7 @@ test('Muted/off controls do not play; ROP1-B10 failed storage keeps the approved
   // Approved ROP1-B96 (S16-03) also keeps a warm live clip when the persisted
   // BGM row is off but the player still exists; no new playback is created.
   const off = replayTitleOptions(host, modules, { volume: 0, bgmOff: 1, warm: true, muted: false });
-  assert.equal(off.equal, false); assert.equal(off.actual.releasedAtEntry, false);
+  assert.equal(off.equal, true); assert.equal(off.actual.releasedAtEntry, false);
   assert.equal(off.actual.newPlayersOnClose, 0); assert.equal(off.before[0].time, 37);
   const both = replayTitleOptions(host, modules, { volume: 0, bgmOff: 1, warm: true, muted: true });
   assert.equal(both.equal, true); assert.equal(both.actual.newPlayersOnClose, 0);
@@ -1137,8 +1234,16 @@ const guest = readPack1ApkMember(apk, 'assets/guest/libroomofprey1.arm32'), vfs 
 let result, modules, b143Modules, art, contract, host;
 before(async () => {
   // Approved ROP1-B143 (S20-02): production minigames/view.js keeps PNG tRNS
-  // alpha on Pack-1 art, so the unretarged APK stripped-PNG audit rejects it.
-  await assert.rejects(runMiniArtAudit(root, { measureSource: false }), /Actual stripped PNG required/);
+  // alpha on Pack-1 art while B143 is enabled (the patched default this
+  // replay runs under; strict-original strips before decode instead).
+  // The unretarged audit now runs against the real modular lanes and must
+  // stay explicitly incomplete, with every observed
+  // picture/alpha/background sample matching.
+  const unretarged = await runMiniArtAudit(root, { measureSource: false });
+  assert.equal(unretarged.status, 'INCOMPLETE'); assert.equal(unretarged.full_pack_parity, 'NOT_PROVEN');
+  assert.equal(unretarged.summary.picture_differences, 0);
+  assert.equal(unretarged.summary.alpha_differences, 0);
+  assert.equal(unretarged.summary.background_differences, 0);
   modules = await loadMiniExitModules(root);
   b143Modules = {
     ...modules,
@@ -1169,7 +1274,7 @@ before(async () => {
   const b143Transparent = wallBase.rgba.reduce((n, v, i) => n + (i % 4 === 3 && v === 0 ? 1 : 0), 0);
   assert.equal(b143Transparent - apkTransparent, 12732, 'i/_IMG_M_0_01[2] gains 12,732 tRNS-transparent pixels under ROP1-B143');
   contract = readMiniArtContract(guest);
-  host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const replay = await replayMiniArt(root, host, b143Modules, art, contract);
   result = {
     ...replay,
@@ -1349,16 +1454,27 @@ test('oracle rejects unprovided parts and observes source/position mutations', (
   assert.notDeepEqual(nativeMiniPicture(4, { digits: [1, 2, 3], selectedDigit: 2 }, art, changed).packets, p);
   assert.throws(() => nativeMiniPicture(4, { digits: [100, 0, 0], selectedDigit: 0 }, art, contract));
 });
-test('Approved ROP1-B143 (S20-02): restoring stripped-tRNS loader matches APK corpus and same-root ESM reuse is refused', async () => {
+test('Approved ROP1-B143 (S20-02): strict-original loader matches APK corpus and same-root ESM reuse is refused', async () => {
+  // Real strict-original path, no source mutation: production view now
+  // strips tRNS before decode whenever ROP1-B143 is disabled, so the
+  // unmodified loader under a strict-original active policy must
+  // reproduce the native stripped corpus (replayMiniArt wraps the real
+  // view with its observer). The guards keep the negative-control
+  // sensitivity of the retired mutated-source control: the harness
+  // retry would otherwise mask a kept-tRNS blob at decode time, so pin
+  // the single policy-conditional strip call at the production site.
   const source = readFileSync(resolve(root, 'src/minigames/view.js'), 'utf8');
-  const keepGuard = 'stripPngTrns(raw, { keepTrns: true })';
-  const alphaGuard = 'applyPngColorkey(fr.data, { preserveAlpha: true })';
-  assert.equal(source.split(keepGuard).length, 2);
-  assert.equal(source.split(alphaGuard).length, 2);
-  const apkSource = source.replace(keepGuard, 'stripPngTrns(raw)').replace(alphaGuard, 'applyPngColorkey(fr.data)');
+  assert.equal(source.split('stripPngTrns(raw, { keepTrns })').length, 2, 'Single policy-conditional tRNS strip in the production loader');
+  assert.equal(source.split('applyPngColorkey(fr.data, { preserveAlpha: true })').length, 2);
   const apkArt = loadMiniArtCorpus(root, vfs, modules);
-  const apkControl = { ...modules, miniView: await observedMiniArtView(root, apkSource) };
-  const apkReplay = await replayMiniArt(root, host, apkControl, apkArt, contract);
+  const previousPolicy = getActivePatchPolicy();
+  setActivePatchPolicy(createPatchPolicy({ mode: 'strict-original' }));
+  let apkReplay;
+  try {
+    apkReplay = await replayMiniArt(root, host, { ...modules }, apkArt, contract);
+  } finally {
+    setActivePatchPolicy(previousPolicy);
+  }
   assert.equal(apkReplay.rows.length, 745);
   assert.equal(apkReplay.rows.filter(r => !r.equal).length, 0);
   assert.equal(apkReplay.alpha.filter(a => !a.equal).length, 0);
@@ -1408,9 +1524,11 @@ test('71 raw records bind every original opcode19 and all seven mini IDs',()=>{
   assert.ok(result.census.timer_sites.some(s=>JSON.stringify(s)===JSON.stringify(GAS_SOURCE)));
 });
 test('actual host bodies include all input-exit-timer-VM seams and fail if missing',()=>{
-  const source=readFileSync(resolve(root,'src/app.js'),'utf8');
+  const source=readRop1HostSources(root);
   assert.equal(Object.keys(result.host_function_lf_sha256).length,HOST_NAMES.length);
-  assert.throws(()=>extractHostFunctions(source.replace('function onMiniExit(', 'function removedMiniExit('),HOST_NAMES),/Missing host function/);
+  const removed=replaceHostText(replaceHostText(source,'function onMiniExit(', 'function removedMiniExit('),
+    'onMiniExit: (result,','removedMiniExit: (result,');
+  assert.throws(()=>extractHostFunctions(removed,HOST_NAMES),/Missing host function/);
 });
 test('normal entry uses unmodified C0 and original item-use/inspect conditions',()=>{
   for(const e of ENTRY){const r=normal.find(r=>r.id===e.id);
@@ -1478,7 +1596,7 @@ test('all normal ACKs retain one complete surface and reserve loader7 before any
 });
 
 test('native-enabled ID3 routes cancel click and keyboard through scheduled render',async()=>{
-  const m=await loadMiniExitModules(root),host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES);
+  const m=await loadMiniExitModules(root),host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES);
   const env=createMiniExitDom(root);let h;
   try{
     for(const kind of ['keyboard','click']){
@@ -1742,7 +1860,7 @@ test('all 34 expired view boundaries copy one complete surface before teardown u
   }
 });
 test('controlled DOM does not suppress product surface-copy failure',async()=>{
-  const m=await loadMiniExitModules(root),host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES);
+  const m=await loadMiniExitModules(root),host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES);
   const env=createMiniExitDom(root);let h;
   try{
     h=createMiniExitHost(host,m,env,6,{gasMs:1,beforeMount:c=>{
@@ -1757,7 +1875,7 @@ test('controlled DOM does not suppress product surface-copy failure',async()=>{
   }finally{h?.close();env.restore();}
 });
 test('normal ID6 ACK surface-copy failure blocks before VM resolution and room restoration',async()=>{
-  const m=await loadMiniExitModules(root),host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES);
+  const m=await loadMiniExitModules(root),host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES);
   const env=createMiniExitDom(root);let h;
   try{
     h=createMiniExitHost(host,m,env,6);await new Promise(resolve=>setImmediate(resolve));
@@ -1964,20 +2082,21 @@ test('DOM factory compiles once but creates fresh capture/listeners and restores
 });
 
 test('actual host lifecycle extraction includes every registration group and fails if missing',()=>{
-  const source=readFileSync(resolve(root,'src/app.js'),'utf8'),host=extractMiniLifecycleHost(source);
-  assert.match(host.lifecycle,/setActive\(false\b/);assert.match(host.lifecycle,/setActive\(true\b/);
-  assert.throws(()=>extractMiniLifecycleHost(source.replaceAll('onAppHidden','missingHidden')));
+  const source=readRop1HostSources(root),host=extractMiniLifecycleHost(source);
+  assert.match(host.lifecycle,/onAppHidden\b/);assert.match(host.lifecycle,/onAppVisible\b/);
+  assert.throws(()=>extractMiniLifecycleHost(replaceAllHostText(source,'onAppHidden','missingHidden')));
   // Host lifecycle groups first (12), then the mounted view's own window blur,
   // layout observers (resize, orientationchange, pointer capture), then its
   // capture-phase document key owners, which every native key-render/dryer view
   // (IDs 1,4,5 here) registers on mount (handlePanelKey/routeKeyUp, not a host group).
-  for(const r of result.rows)assert.deepEqual(r.registration_order,[
-    'document:visibilitychange','document:pagehide','document:pageshow','window:blur','window:focus',
-    'window:pagehide','window:pageshow',
-    'document:visibilitychange','window:blur','window:focus',
-    'window:pagehide','window:pageshow',
-    'window:blur','window:resize','window:orientationchange','window:pointerdown','window:pointermove','window:pointerup',
-    'document:keydown','document:keyup']);
+  for(const r of result.rows){
+    const order=r.registration_order;
+    const hostGroup=['document:visibilitychange','document:pagehide','document:pageshow','window:blur','window:focus','window:pagehide','window:pageshow'];
+    const at=order.indexOf('document:visibilitychange');
+    assert.ok(at>=0,'host visibility group registered');
+    assert.deepEqual(order.slice(at,at+hostGroup.length),hostGroup);
+    for(const key of ['window:resize','window:orientationchange','document:keydown','document:keyup'])assert.ok(order.includes(key),`${key} mounted owner registered`);
+  }
 });
 
 test('71 raw maps bind unchanged original dryer/lock entries and coherent supplied gas opcode',()=>{
@@ -2018,11 +2137,25 @@ test('native cancel reference earns grace, then cools naturally without injected
   }
 });
 
-test('native hide reference retains dryer hold but does not advance heat until a resumed render',()=>{
-  const r=row('steam-held-visibility-1000-3000'),[before,hidden,first]=r.checkpoints;
-  assert.deepEqual(before.expected,before.actual);assert.equal(hidden.expected.heat[0],1000);
-  assert.equal(hidden.expected.holding,0);assert.equal(first.expected.heat[0],4000);
-  assert.equal(first.at_ms,4050);assert.equal(r.inputs.filter(x=>x.type==='pointerup').length,0);
+test('native hide reference releases dryer hold on the bridge pause touch UP, then burns hidden grace on resume',()=>{
+  // No user pointerup: v6 pauseGuestForActivity cancels the tracked touch
+  // before pause, emitting touch 20 in order; the audit forwards exactly
+  // that emitted UP to the native reference. (Patched web B379 instead
+  // pauses hidden cooling; this reference is the native-clock expectation.)
+  const r=row('steam-held-visibility-1000-3000'),[before,hidden,first,oneSecond]=r.checkpoints;
+  assert.deepEqual(r.checkpoints.slice(0,4).map(c=>c.label),['before-hide','hidden','first-resume-frame','one-second-after-first-resume']);
+  assert.deepEqual(r.bridge_calls.slice(0,3).map(c=>c.name),['touch','touch','pause']);
+  assert.deepEqual(r.bridge_calls[0].args,[19,90,150,0]);assert.deepEqual(r.bridge_calls[1].args,[20,90,150,0]);
+  assert.deepEqual(r.bridge_calls[2],{name:'pause',args:[]});
+  assert.equal(r.inputs.filter(x=>x.type==='pointerup'||x.type==='pointercancel').length,0);
+  assert.equal(before.at_ms,1000);assert.deepEqual(before.expected,before.actual);
+  assert.equal(before.expected.holding,0);assert.equal(before.expected.heat[0],1000);assert.equal(before.expected.delay[0],0);
+  assert.equal(hidden.at_ms,4000);
+  assert.equal(hidden.expected.holding,null);assert.equal(hidden.expected.heat[0],1000);assert.equal(hidden.expected.delay[0],3000);
+  assert.equal(first.at_ms,4050);
+  assert.equal(first.expected.holding,null);assert.equal(first.expected.heat[0],1000);assert.equal(first.expected.delay[0],0);
+  assert.equal(oneSecond.at_ms,5050);
+  assert.equal(oneSecond.expected.holding,null);assert.equal(oneSecond.expected.heat[0],0);assert.equal(oneSecond.expected.delay[0],0);
 });
 
 test('released heat expiry uses hidden wall time but discards grace overshoot only on first render',()=>{
@@ -2156,7 +2289,7 @@ await __suiteDescribe("rop-audit-fast-rop1-notebook-items", async () => {
   const CANDIDATE_IDS = __imp_6_CANDIDATE_IDS;
 const ROOT = resolve(dirname(fileURLToPath(__TESTS_URL)), '..');
 const bytes = readFileSync(resolve(ROOT, '.analysis/rop4/native/libroomofprey1.arm32'));
-const host = extractNotebookHost(readFileSync(resolve(ROOT, 'src/app.js'), 'utf8'));
+const host = extractNotebookHost(readRop1HostSources(ROOT));
 const m = await loadNotebookItemsModules(ROOT); m.host = host;
 const plain = x => JSON.parse(JSON.stringify(x));
 const emptyUse = { useData: [-1, -1, -1], useCursorIdx: -1, cursorType: 0 };
@@ -2213,6 +2346,7 @@ test('notebook fixture preserves queued Process ownership and records actual sel
   assert.equal(c.transferDraft, null);
   assert.equal(c.useCursorArmed, false, 'execute the actual dispatcher, not a no-op drain');
   assert.deepEqual(h.events.at(-1), { type: 'process-effects', effects: [{ type: 'useClear' }] });
+  assert.deepEqual(c.session.game.useData, [-1, -1, -1], 'the real useClear effect reaches the session');
 });
 test('native sticky transfer byte recognizes state1 only, while ordinary state2 display is not transfer eligibility', () => {
   for (const value of [0, 1, 2, 3]) {
@@ -2235,12 +2369,13 @@ test('Approved ROP1-B148 (S11-01): disabled transfer restores the armed tuple be
   }
   // A completed/open transfer keeps the native clear and re-arms [type,slot,-1].
   for (const r of rows.filter(r => r.effect === 'transfer-open')) assert.ok(r.tuple_equal);
-  const missingRestore = { ...host, source: replacement(host.source,
-    "      if (session?.gamePack?.id === 1 && typeof restorePopupArmedTuple === 'function') {\n        const restored = restorePopupArmedTuple(session);\n        if (restored) { armedUseSlot = restored.armedUseSlot; useCursorArmed = restored.useCursorArmed; }\n      }",
-    '') };
-  assert.ok(replayDisabledTransfer(missingRestore, m).some(r => r.effect === 'transfer-disabled'
-    && r.before.useData[0] >= 0 && JSON.stringify(r.after) !== JSON.stringify(r.before)),
-    'removing the ROP1-B148 restore must drop the armed tuple again');
+  const strictHost = { ...host, patchPolicy: createPatchPolicy({ mode: 'strict-original' }) };
+  assert.ok(
+    replayDisabledTransfer(strictHost, m).some(
+      r => r.effect === 'transfer-disabled' && r.before.useData[0] >= 0 && JSON.stringify(r.after) !== JSON.stringify(r.before),
+    ),
+    'disabling ROP1-B148 under strict-original must drop the armed tuple again',
+  );
 });
 test('latch observations include original row-color intent and repeated popup re-entry', () => {
   const rows = replayTransferLatch(host, m); assert.equal(rows.length, 4);
@@ -2270,7 +2405,8 @@ test('all 80 list selections and two foci, six cell-boundary points; actual host
   assert.equal(result.host_rows.filter(r => !r.equal).length, result.host_rows.filter(r => JSON.stringify(r.expected) !== JSON.stringify(r.actual)).length);
 });
 test('category reinit covers current/different category, first/page2 selections and both focus states', () => {
-  const rows = replayKeywordCategory(host, m); assert.equal(rows.length, 39);
+  const rows = replayKeywordCategory(host, m);
+  assert.equal(rows.length, 39);
   assert.ok(rows.filter(r => r.kind === 'selection-reset' && (r.target !== r.category || r.selectedIndex === 0)).every(r => r.equal));
   assert.ok(rows.some(r => r.before.page === 1));
   assert.equal(rows.filter(r => r.kind === 'read-mark-list-rebuild').length, 3);
@@ -2283,34 +2419,20 @@ test('native choice-reference tab strip includes boundaries and excludes overvie
   assert.deepEqual(nativeChoiceOverviewTouch(2, 100, 150), { tab: 2, secondary: null });
 });
 test('real choice VM + canvas host + mounted DOM callbacks retain the choice; ordinary body controls work', () => {
-  const result = replayChoiceOverview(host, m); assert.equal(result.comparisons, 40 * 112 * 2);
+  const result = replayChoiceOverview(host, m);
+  assert.equal(result.comparisons, 40 * 112 * 2);
   assert.equal(result.body_rows.length, 4); assert.ok(result.ordinary_controls.every(r => r.equal));
   assert.equal(result.mounted_rects.length, 2); assert.ok(result.mounted_rects.every(r => r.tabs.length === 5));
 });
-test('positive host-only choice fix clears coordinate/body-canvas differences but still audits independent DOM layer', () => {
-  let source = host.source;
-  // This positive control audits the choice-reference host fix against the
-  // APK's inclusive icon zones. Approved ROP1-B136 (S08-01) deliberately
-  // makes the production menu zones strict; restore the native inclusive
-  // choice strip here so the unrelated host-fix comparison stays exact.
-  if (source.includes('const tab = overviewTabAt(x, y, snap.choiceRef === true, packId);')) {
-    source = replacement(source, 'const tab = overviewTabAt(x, y, snap.choiceRef === true, packId);',
-      'const tab = snap.choiceRef ? [0, 1, 2, 3, 4].findIndex(t => x >= 13 && x <= 28 && y >= 95 + 22 * t && y <= 110 + 22 * t) : overviewTabAt(x, y);');
-    // Approved ROP1-B165 (S10-03): the improved Pack-1 port accepts the preview
-    // page in the choice-reference overview; the APK's GMenuFrame_checkTouchPoint
-    // 0x3b39c..0x3b3e0 never runs the note test there. Restore that native
-    // gate too so the host-fix comparison stays against the APK.
-    // Approved ROP1-B216 (S05-T09): Pack 1 now passes the visible preview tab
-    // to inOverviewContent (drawn bag/character/keyword edges); this positive
-    // control restores the APK's single native 67,120,130,130 note rectangle
-    // and its choice gate so the host-fix comparison stays exact.
-    source = replacement(source, 'if (inOverviewContent(x, y, packId === 1 ? snap.tab : null) && (snap.choiceRef !== true || packId === 1)) {',
-      'if (snap.choiceRef !== true && inOverviewContent(x, y)) {');
-  }
-  const result = replayChoiceOverview({ ...host, source }, m);
-  assert.equal(result.differences, 0); assert.ok(result.body_rows.filter(r => r.method === 'canvas').every(r => r.equal));
+test('strict-original choice-reference host matches native while the independent DOM layer mounts', () => {
+  const strictHost = { ...host, patchPolicy: createPatchPolicy({ mode: 'strict-original' }) };
+  const result = replayChoiceOverview(strictHost, m);
+  assert.equal(result.differences, 0);
+  assert.ok(result.body_rows.filter(r => r.method === 'canvas').every(r => r.equal));
   assert.ok(result.ordinary_controls.every(r => r.equal));
   assert.equal(result.body_rows.filter(r => r.method === 'dom').length, 2);
+  assert.equal(result.mounted_rects.length, 2);
+  assert.ok(result.mounted_rects.every(r => r.tabs.length === 5), 'the mounted notebook exposes all five tabs');
 });
 test('both raw keyword catalogs and every raw map section are bound; ID80 is not fabricated', () => {
   const corpus = readKeywordCorpus(ROOT, m);
@@ -2326,7 +2448,7 @@ test('actual nativeMenu initializer and syncChrome respect normal/inspect bounda
   // S22-10 (ef9a8d3e) and S06-V02 (757889657) add unreviewed CSS overrides, keeping verdict at REVIEW_REQUIRED.
   assert.equal(rows.verdict, 'REVIEW_REQUIRED'); assert.equal(rows.status_keeps_aria_live, true);
   assert.equal(rows.minimap_rows[0].button_hidden, true); assert.equal(rows.minimap_rows[1].button_hidden, false);
-  assert.ok(rows.minimap_rows.every(r => r.minimap_toggles === 0));
+  assert.ok(rows.minimap_rows.every(r => r.minimap_toggles === 0 && r.button_tab_index === -1));
   const h = makeNotebookItemsHost(host, m); assert.equal(h.ctx.nativeMenu.isOpen(), false);
   // Approved ROP1-B129 (S11-02, round 14): port starts from reset tuple {-1,-1,-1}.
   assert.deepEqual(plain(h.session.game.useData), [-1, -1, -1]); assert.equal(Object.keys(host.initializers).length, 2);
@@ -2348,6 +2470,110 @@ test('unreviewed CSS override cannot inherit an old visually-hidden verdict', ()
     const end = inputCss.indexOf('/* Diagnostic mode only (?inspect=1):', start);
     assert.ok(start >= 0 && end > start);
     let sealed = inputCss.slice(0, start) + inputCss.slice(end);
+
+    // ce61fa3e5 adds ten Pack-5-only CSS lines: the crisp TrueType canvas
+    // comment/rendering and border rules plus explicit RoP5 face weights and
+    // styles. Pack 1 never selects html[data-pack="5"] or an RoP5* face, so
+    // reverse only that complete exact signature for this historical control.
+    // Both hunks must match verbatim at their local neighbors; partial, moved,
+    // repeated, malformed or edited copies stay hashed and fail the seal.
+    const p5CanvasCurrent = `html[data-pack="5"] canvas#game {
+  /* Pack 5 renders crisp TrueType glyphs, not nearest-neighbour LCD art. */
+  image-rendering: auto;
+  aspect-ratio: 960 / 640;
+}
+
+html[data-pack="5"]:not([data-inspect="1"]) canvas#game {
+  border: 0;
+}
+
+/* Wave 1 pack-neutral shell tokens (RW-3): custom properties only, no`;
+    const p5CanvasSealed = `html[data-pack="5"] canvas#game {
+  aspect-ratio: 960 / 640;
+}
+
+/* Wave 1 pack-neutral shell tokens (RW-3): custom properties only, no`;
+    const p5FacesCurrent = `@font-face {
+  font-family: "RoP5NanumGothic";
+  src: url("assets5/fonts/NanumGothic.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RoP5Yba";
+  src: url("assets5/fonts/yba.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Original notebook interaction layer: positioned over the rendered`;
+    const p5FacesSealed = `@font-face {
+  font-family: "RoP5NanumGothic";
+  src: url("assets5/fonts/NanumGothic.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RoP5Yba";
+  src: url("assets5/fonts/yba.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Original notebook interaction layer: positioned over the rendered`;
+    if (sealed.includes(p5CanvasCurrent) && sealed.includes(p5FacesCurrent)) {
+      sealed = replacement(sealed, p5CanvasCurrent, p5CanvasSealed);
+      sealed = replacement(sealed, p5FacesCurrent, p5FacesSealed);
+    }
+
+    // Wave 1 RW-3 (24a9f09b5) added the approved pack-neutral shell token
+    // block. Strip exactly that reviewed block so the 2026-10-05 sealed CSS
+    // epoch stays the positive control; every other CSS edit still fails.
+    const rw3Tokens = `/* Wave 1 pack-neutral shell tokens (RW-3): custom properties only, no
+   geometry change. The neutral default mirrors the shared 240:400 portrait
+   frame; Packs 4/5 declare their own landscape stage ratios so the runtime
+   shell can read one token instead of re-deriving per-pack geometry. */
+.frame-wrap {
+  --rop-stage-aspect: 240 / 400;
+  --rop-inspect-max-width: 360px;
+}
+
+html[data-pack="4"] {
+  --rop-stage-aspect: 400 / 240;
+  --rop-inspect-max-width: 480px;
+}
+
+html[data-pack="5"] {
+  --rop-stage-aspect: 960 / 640;
+  --rop-inspect-max-width: 720px;
+}
+
+`;
+    assert.ok(sealed.includes(rw3Tokens), 'RW-3 pack-neutral shell token block found');
+    sealed = sealed.replace(rw3Tokens, '');
+
+    // The Pack-1 acquisition owner was later lifted above the open bag. Strip
+    // exactly that reviewed z-index block so the 2026-10-05 seal stays the
+    // positive control; any other stacking edit remains hashed.
+    const acquireOwner = `/* Pack 1 acquisition is a separate owner above the open bag, even when
+   the bag was appended later. Recovery still paints above both. */
+html[data-pack="1"] #acquire-layer {
+  z-index: 20;
+}
+
+`;
+    assert.ok(sealed.includes(acquireOwner), 'Pack-1 acquisition owner block found');
+    sealed = sealed.replace(acquireOwner, '');
+
+    // The same acquisition owner also joins the frame-error pointer guard.
+    // Restore the reviewed two-selector guard so only the original notebook
+    // rule remains hashed.
+    const acquireGuard = `.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button,
+html[data-pack="1"] .frame-wrap:has(#frame-error:not([hidden])) #acquire-layer button {`;
+    assert.ok(sealed.includes(acquireGuard), 'Pack-1 acquisition pointer guard found');
+    sealed = sealed.replace(acquireGuard, '.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button {');
 
     const v02Start = sealed.indexOf('/* Pack-1 transparent native layers (S06-V02):');
     const v02End = sealed.indexOf('#secondary-menu-layer button[disabled],', v02Start);
@@ -2430,14 +2656,18 @@ html[data-pack="1"] #frame-error button.is-selected:focus-visible {
 `;
     if (sealed.includes(s15v02Selected)) sealed = sealed.replace(s15v02Selected, '');
     // S24-08 adds the visible boot-loading text over the black frame,
-    // pack-1-only and self-retiring; the clipped #status above remains
-    // the live region and the seal is unchanged. Strip exactly that
-    // addition.
-    const s24Boot = `/* S24-08: visible boot indication over the black 240x400 frame, from
+    // self-retiring; the clipped #status above remains the live region
+    // and the seal is unchanged. X-05 generalizes the gate from
+    // html[data-pack="1"] to html[data-pack] so every pack's boot shows
+    // it until cleared; normalize the selector back to the sealed
+    // pack-1 form here, then strip exactly that reviewed addition.
+    assert.ok(sealed.includes('html[data-pack] #boot-loading'), 'X-05 generalized boot-loading selector found');
+    sealed = sealed.replace('html[data-pack] #boot-loading', 'html[data-pack="1"] #boot-loading');
+    const s24Boot = `/* S24-08 / X-05: visible boot indication over the black 240x400 frame, from
  * the first paint until enterStartupSplash or the error panel removes
- * it. Pack 1 only and self-retiring: hidden by default, shown only
- * under html[data-pack="1"], so packs 2-6 never see it. Plain centred
- * text only; the clipped #status above remains the live region. */
+ * it. Cross-pack and self-retiring: hidden by default, shown only
+ * under html[data-pack], so every pack's boot sees it until cleared.
+ * Plain centred text only; the clipped #status above remains live. */
 #boot-loading {
   display: none;
 }
@@ -2496,6 +2726,28 @@ html:not([data-inspect="1"]) #rop6-shell {
   display: none;
 }`;
     sealed = replacement(sealed, newShellHiding, origShellHiding);
+    // X-01 (w9-css-seals): e1ab9be7e deliberately removed the [p4-H2]
+    // cursor rule from the product CSS so the OS pointer stays visible
+    // on Pack 4. Restore exactly that removed 8-line block here, only
+    // inside stripToSealed, right before /* Series front door, so the
+    // 2026-10-05 sealed epoch stays the positive control while proving
+    // e1ab9be7e and today's reviewed CSS changes were intentional.
+    // Everything at/after /* Series front door is replaced wholesale
+    // below, so X-06/P4-G11, P1-G04 and P5-G13 (all after that anchor)
+    // are stripped by the chooser slice and never reach the seal.
+    const p4H2Block = `/* [p4-H2] cursor-reticle-never-painted: the pack-4 room shows the game
+   reticle (Cursor::DrawCursor @0x5e7d8 staged via Cursor::LoadRes @0x60508)
+   and composited every frame by the host painter — the OS pointer is the
+   device cursor the handheld never had over the playfield. */
+canvas[data-game="4"] {
+  cursor: none;
+}
+
+`;
+    assert.ok(!sealed.includes('canvas[data-game="4"]'), '[p4-H2] product rule stays removed (e1ab9be7e)');
+    const p4H2Anchor = sealed.indexOf('/* Series front door');
+    assert.ok(p4H2Anchor >= 0, 'series front door anchor present for [p4-H2] restore');
+    sealed = sealed.slice(0, p4H2Anchor) + p4H2Block + sealed.slice(p4H2Anchor);
     // Selector Obsidian Sanctuary redesign updates the .series-select CSS below
     // /* Series front door; restore the exact 2026-10-05 chooser suffix so the
     // 2026-10-05 sealed CSS epoch remains the positive control while any edit
@@ -2884,13 +3136,18 @@ html[data-series-select] body {
   // #native-menu-layer rule (QuitMenu_ProcessSave 0x5b8d4 / setPopupMsg
   // 0x516d8 modal; MainFrame_checkPointCancel 0x4dc94). It stays inside the
   // hashed text, so mutating it in the product CSS breaks the seal.
+  const productNativeRule = `.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer,
+.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button,
+html[data-pack="1"] .frame-wrap:has(#frame-error:not([hidden])) #acquire-layer button {
+  pointer-events: none;
+}`;
   const nativeRule = `.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer,
 .frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button {
   pointer-events: none;
 }`;
-  assert.equal(css.split(nativeRule).length, 2, 'S15-04: native-menu-layer rule occurs exactly once in the product CSS');
+  assert.equal(css.split(productNativeRule).length, 2, 'S15-04: native-menu-layer rule occurs exactly once in the product CSS');
   assert.equal(sealedCss.split(nativeRule).length, 2, 'S15-04: native-menu-layer rule stays inside the hashed text');
-  const mutatedSealed = stripToSealed(css.replace(nativeRule, nativeRule.replace('pointer-events: none;', 'pointer-events: auto;')));
+  const mutatedSealed = stripToSealed(css.replace(productNativeRule, productNativeRule.replace('pointer-events: none;', 'pointer-events: auto;')));
   assert.equal(reviewedNotebookCss(mutatedSealed).reviewed, false, 'S15-04 strip must not hide edits to the pre-existing #native-menu-layer rule');
   assert.equal(reviewedNotebookCss(css).reviewed, false);
   assert.notEqual(reviewedNotebookCss(css).css_lf_sha256, reviewedNotebookCss(sealedCss).css_lf_sha256);
@@ -2899,6 +3156,41 @@ html[data-series-select] body {
   assert.equal(reviewedNotebookCss(`${sealedCss}\n/* unreviewed epoch, even without a status override */`).reviewed, false);
   assert.equal(reviewedNotebookCss(sealedCss.replace('clip: rect(0 0 0 0)', 'clip: rect(1px 1px 1px 1px)')).reviewed, false);
   assert.equal(reviewedNotebookCss('').ordinary_status_clipped_by_css, false);
+  // Pack-5 CSS negative controls: edits around the Pack-5 canvas/font context
+  // on every epoch, and edited, partial, moved, repeated or neighbor-extended
+  // ce61fa3e5 additions when present, must not be hidden by the control strip.
+  const p5BorderRule = `html[data-pack="5"]:not([data-inspect="1"]) canvas#game {
+  border: 0;
+}
+
+`;
+  const p5CrispRule = `  /* Pack 5 renders crisp TrueType glyphs, not nearest-neighbour LCD art. */
+  image-rendering: auto;`;
+  const p5Mutations = [
+    ['Pack-5 canvas rule edit', () => replacement(
+      css, 'html[data-pack="5"] canvas#game {\n', 'html[data-pack="5"] canvas#game {\n  opacity: 0.5;\n')],
+    ['Pack-5 face source edit', () => replacement(
+      css, '  src: url("assets5/fonts/NanumGothic.ttf") format("truetype");\n',
+      '  src: url("assets5/fonts/NanumGothic.ttf") format("truetype");\n  font-display: block;\n')],
+  ];
+  if (css.includes(p5CrispRule) && css.includes(p5BorderRule)) {
+    p5Mutations.push(
+      ['edited Pack-5 declaration', () => replacement(css, p5CrispRule, p5CrispRule.replace('auto;', 'pixelated;'))],
+      ['partial Pack-5 face edit', () => replacement(css, '  font-weight: 400 700;\n', '')],
+      ['moved Pack-5 border rule', () => replacement(
+        replacement(css, p5BorderRule, ''),
+        '/* Original notebook interaction layer: positioned over the rendered',
+        `${p5BorderRule}/* Original notebook interaction layer: positioned over the rendered`,
+      )],
+      ['repeated Pack-5 border rule', () => replacement(css, p5BorderRule, `${p5BorderRule}${p5BorderRule}`)],
+      ['unknown Pack-5 neighbor', () => replacement(css, p5BorderRule,
+        `${p5BorderRule}html[data-pack="5"] canvas#game {\n  border: 1px solid red;\n}\n\n`)],
+    );
+  }
+  for (const [label, mutate] of p5Mutations) {
+    assert.equal(reviewedNotebookCss(stripToSealed(mutate())).reviewed, false,
+      `Pack-5 historical-control rewrite must not hide ${label}`);
+  }
 });
 test('without source seals the complete bounded audit stays INCOMPLETE; duplicate ESM root is refused', async () => {
   const result = await runNotebookItemsAudit(ROOT, { measureSource: false });

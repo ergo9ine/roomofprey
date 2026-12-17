@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { census, DEFAULT_PACK, displayName, extractEntry, inventoryMp3, kindOf, parseMp3Header, readCentralDirectory, verify } from '../../../scripts/rop5-pack.mjs';
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
-import { classifyRoP5Flick, createRoP5PlayLoop, ROP5_FLICK_GATE, rop5DialFormGeometry, rop5LockPickFormGeometry, rop5MinigameFormGeometry, rop5MontageFormGeometry, rop5RouterForms, rop5ScratchFormGeometry } from '../../../src/packs/rop5/core/boot.js';
+import { classifyRoP5Flick, createRoP5PlayLoop, ROP5_FLICK_GATE, rop5DialFormGeometry, rop5LockPickFormGeometry, rop5MinigameFormGeometry, rop5MontageFormGeometry, rop5RouterForms, rop5ScratchFormGeometry } from '../../../src/packs/rop5/host/boot.js';
 import { rop5MinigameForOp } from '../../../src/packs/rop5/core/minigames/minigame.js';
 import { createRoP5RollNumberLock, ROP5_ROLL_AUTHORED, ROP5_ROLL_DEAD_ZONE, ROP5_ROLL_FORM_ID, ROP5_ROLL_SOUND, ROP5_ROLL_SPRITE, ROP5_ROLL_STATE, roP5RollCancel, roP5RollDone, roP5RollDrag, roP5RollFlick, roP5RollPlan, roP5RollRows, roP5RollSurface, roP5RollThreshold, roP5RollTouchDown, stepRoP5RollNumberLock } from '../../../src/packs/rop5/core/minigames/roll.js';
 import { cancelRoP5Scratch, createRoP5Scratch, handleRoP5ScratchPointer, ROP5_SCRATCH_COMPLETE_AVG, ROP5_SCRATCH_DISC_BOX, ROP5_SCRATCH_FORM, ROP5_SCRATCH_RADIUS, ROP5_SCRATCH_RUN_ADDR, ROP5_SCRATCH_SOUND_CANCEL, ROP5_SCRATCH_SOUND_COMPLETE, ROP5_SCRATCH_STATE, ROP5_SCRATCH_STEP_DIST, roP5ScratchActivate, roP5ScratchDiscAlpha, roP5ScratchPlan, roP5ScratchRowFromTables, roP5ScratchRows, roP5ScratchSurface, stepRoP5Scratch } from '../../../src/packs/rop5/core/minigames/scratch.js';
@@ -11,7 +11,8 @@ import { decodeRoP5File, parseRoP5Script, parseRoP5ScriptFile } from '../../../s
 import { getRoP5CharIndex, getRoP5InsightRightIdx, getRoP5InsightStr, getRoP5SoundFileName, getRoP5SoundFileOffset, getRoP5SubChapterOpen, getRoP5SubsAns, getRoP5SubsClue, getRoP5SubsPointX, getRoP5SubsPointY, getRoP5TalkMot, getRoP5Text, parseRoP5Tables, ROP5_SET_FIELDS } from '../../../src/packs/rop5/core/tables.js';
 import { createRoP5Session, ROP5_VM_UNIMPLEMENTED, ROP5_VM_WAITS } from '../../../src/packs/rop5/core/vm.js';
 import { paintRoP5Scene, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
-import { applyRoP5DataBlend, applyRoP5LinkFx, cloneRoP5Fx, describeRoP5Cut, describeRoP5Frame, describeRoP5IndexWithActionID, describeRoP5NextCut, freshRoP5Anim, freshRoP5Fx, paintRoP5Frame, parseRoP5Link, parseRoP5SpriteSet, resolveRoP5CutLink, resolveRoP5FrameLink, resolveRoP5PartLink } from '../../../src/packs/rop5/render/sprite.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../../../src/packs/rop5/core/sprite-anim.js';
+import { applyRoP5DataBlend, applyRoP5LinkFx, cloneRoP5Fx, describeRoP5Cut, describeRoP5Frame, describeRoP5IndexWithActionID, freshRoP5Fx, paintRoP5Frame, parseRoP5Link, parseRoP5SpriteSet, resolveRoP5CutLink, resolveRoP5FrameLink, resolveRoP5PartLink } from '../../../src/packs/rop5/render/sprite.js';
 import { advanceRoP5, fontSizeRoP5, layoutRoP5Text, lineHeightRoP5, linePitchRoP5, nextLenRoP5, paintRoP5Text, utf8RoP5Step, wrapRoP5Bytes } from '../../../src/packs/rop5/render/text.js';
 import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';

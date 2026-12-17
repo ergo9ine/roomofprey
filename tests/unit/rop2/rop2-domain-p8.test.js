@@ -1914,7 +1914,7 @@ test('scene-transition carry: burn 4 min in 24 (alarm drains + re-arms), carry t
 });
 
 test('route plan validator: {door:13} is REJECTED for every scene (façade ban); honest waitTimer/advanceGameMs shapes pass', async () => {
-  const { assertRoP2PlanStep } = await import("../../../src/packs/rop2/core/boot.js");
+  const { assertRoP2PlanStep } = await import("../../../src/packs/rop2/host/boot.js");
   assert.throws(() => assertRoP2PlanStep({ door: 13 }, 0), /timer-expiry facade/);
   assert.throws(() => assertRoP2PlanStep({ enter: 16 }, 0) && assertRoP2PlanStep({ door: 13 }, 1), /step 1/);
   assert.equal(assertRoP2PlanStep({ door: 12 }), true, '12 is a legal door id elsewhere');

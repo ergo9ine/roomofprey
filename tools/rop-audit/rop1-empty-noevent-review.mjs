@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-// Resolve the 16 remaining eventless geometry differences. Original setters
+// Historical generic hit-test isolation probe for the 16 eventless cases
+// (10 secondary-only, 6 empty-frame) plus the known blocker. Sampling
+// rectangles here are the legacy generic `spriteCollisionRect` model from
+// before QA-05, explicitly separate from the corrected native
+// cursor-contact geometry that `collisionCases` now reports (`c.model` is
+// that zero-extent contact rect for these targets). Original setters
 // build explicit isolation controls; these are NOT earned/native playthroughs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -36,6 +41,22 @@ export function emptyNoeventContract(bytes) {
   return { guest_sha256: n.sha256, spans: [[0x2ff8c, 100], [0x30510, 0x374], [0x39a80, 1464], [0x5cb14, 48], [0x5d604, 436]]
     .map(([address, size]) => ({ address, size, sha256: sha(n.read(address, size)) })) };
 }
+/**
+ * Legacy generic collision model exactly as `collisionCases` computed it
+ * before QA-05 (frame-0 `spriteCollisionRect` union, sequence-0 fallback,
+ * then hit-radius box). Historical diagnostic only for this probe; the
+ * production contact geometry remains `collisionCases`' default model.
+ */
+export function legacyGenericCollisionModel(m, c) {
+  const map = m.mapsJson.maps.find(x => x.id === c.map); assert.ok(map);
+  const sprite = map.sprites[c.index]; assert.ok(sprite); assert.equal(sprite.resourceId, c.resource);
+  const def = m.sprites.get(m.actions.mapSpriteName(sprite.resourceId));
+  const frame = def?.parsed?.sequences?.[c.motion]?.frames?.[0];
+  const explicit = !!frame, rect = m.actions.spriteCollisionRect(def, sprite.x, sprite.y, c.motion);
+  const fallback = explicit ? null : m.actions.spriteCollisionRect(def, sprite.x, sprite.y, 0);
+  const radius = m.actions.SPRITE_HIT_RADIUS;
+  return explicit ? rect : fallback ?? { x: sprite.x - radius, y: sprite.y - radius, w: radius * 2, h: radius * 2 };
+}
 export function selectEmptyNoevents(m, corpus, geometry, records) {
   assert.equal(geometry.original_map_digest, corpus.raw_map_digest);
   const fresh = collisionCases(m, corpus, m.mapsJson.maps.map(m => m.id));
@@ -45,9 +66,17 @@ export function selectEmptyNoevents(m, corpus, geometry, records) {
     return found[0];
   });
   assert.equal(rows.length, geometry.rows.length);
-  const candidates = rows.filter(c => !c.equal && c.native_zero_extent);
+  // Select on verified geometry, not on the historical mismatch flag: the
+  // native contact model and the native rect are both zero-extent and
+  // matched, while the separate legacy generic model is a positive rect.
+  // That generic difference is exactly the 16 historical cases.
+  const enriched = rows.map(c => ({ ...c, generic_model: legacyGenericCollisionModel(m, c) }));
+  const candidates = enriched.filter(c => c.equal === true && c.native_zero_extent === true
+    && (c.native.w === 0 || c.native.h === 0) && c.model && (c.model.w === 0 || c.model.h === 0)
+    && c.model_mode === 'native-contact-empty-sequence'
+    && c.generic_model && c.generic_model.w > 0 && c.generic_model.h > 0);
   assert.deepEqual(candidates.map(key), TARGET_KEYS);
-  const control = rows.find(c => key(c) === '32/3/0'); assert.ok(control);
+  const control = enriched.find(c => key(c) === '32/3/0'); assert.ok(control);
   return [...candidates, control].map(c => {
     const map = m.mapsJson.maps.find(x => x.id === c.map), placed = map.sprites[c.index]; assert.equal(placed.eventId, null);
     const name = m.actions.mapSpriteName(c.resource), def = m.sprites.get(name), seq = def.parsed.sequences[c.motion];
@@ -67,8 +96,9 @@ export function selectEmptyNoevents(m, corpus, geometry, records) {
     const empty = key(c) !== key(control);
     if (empty) {
       assert.ok(c.native.w === 0 || c.native.h === 0);
+      assert.ok(c.generic_model && c.generic_model.w > 0 && c.generic_model.h > 0, 'Legacy generic sampling rect must be positive');
       assert.ok(seq.frames.every(f => f.directions.every(d => d.collisionA.present === false)));
-    } else { assert.deepEqual([c.native.w, c.native.h], [-1, -1]); assert.equal(c.native_zero_extent, false); }
+    } else { assert.deepEqual([c.native.w, c.native.h], [-1, -1]); assert.equal(c.native_zero_extent, false); assert.equal(c.equal, true); }
     return { ...c, key: key(c), lane: empty ? 'empty-target' : 'known-blocker-control', map_record: map,
       resource_proof: { name, sha256: record.sha256, size: record.size, sequence_offset: def.parsed.sequenceStart + seq.offset,
         frame_count: seq.frameCount, frames: seq.frames.map(f => f.directions.map(d => ({ A: d.collisionA, B: d.collisionB }))) } };
@@ -77,7 +107,11 @@ export function selectEmptyNoevents(m, corpus, geometry, records) {
 export function isolationFixture(m, c) {
   // Nine representative coordinates are controls, not an all-coordinate sweep.
   // The general zero-size conclusion comes from the reviewed native predicate.
-  const empty = c.lane === 'empty-target', rect = empty ? c.model : c.native;
+  // Historical probe only: empty targets sample around their separate
+  // legacy generic rect (`generic_model`, the pre-QA-05 model), never the
+  // corrected native contact model `c.model`, which is zero-extent here.
+  // The native side of this probe remains `c.native`.
+  const empty = c.lane === 'empty-target', rect = empty ? c.generic_model : c.native;
   assert.ok(rect && rect.w !== 0 && rect.h !== 0);
   const dims = m.originalContext.imageDimensions[c.map_record.imageId]; assert.ok(dims);
   const axis = (pos, size, max) => { const lo = Math.max(4, pos - 10 - Number(empty)), hi = Math.min(max - 10, pos + size + 4 + Number(empty));
@@ -222,6 +256,7 @@ async function main() {
     limits: ['Explicit native API inputs isolate targets and a supplied zone; no normal/native story execution credit',
       'Nine coordinates per target with shown/hidden controls are samples; the general non-occlusion claim uses native zero-extent code and complete 0/1-frame metadata',
       'The web hitTest is invoked on controlled layouts; 18 earned routes only inventory actual visible occurrences separately',
+      'Legacy generic sampling rectangles (generic_model) are a separate historical diagnostic from the corrected native cursor-contact geometry (model/native)',
       'No OK dispatch to the synthetic zone, no map-edge/Android input or final pixels/audio certification',
       'These 16 declared map/object/motion cases do not resolve all hit tests, other motion sequences or other consumers of sprite geometry'], duration_ms: Math.round(performance.now() - started) };
   writeFileSync(output, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });

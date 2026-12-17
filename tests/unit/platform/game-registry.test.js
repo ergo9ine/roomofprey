@@ -91,7 +91,7 @@ test('series packs: 1-6 listed (selector), 2 wired with the 78-op geometry, 3 wi
   assert.equal(ROP2_PACK.opcodes.nulInclusiveStrings, true);
   assert.equal(ROP2_PACK.endings.count, 30);
   // Game 3 (RoP3) is playable at the PACK level since the WAVE-1 staging job
-  // (src/packs/rop3/core/boot.js + public/assets3/); its distinct 7-byte SCR framing
+  // (src/packs/rop3/host/boot.js + public/assets3/); its distinct 7-byte SCR framing
   // gets its own scenarioSource so the RoP2 host gate never receives it.
   // Full assertions live in tests/rop3-boot.test.js.
   assert.equal(SERIES_PACKS[2].playable, true);

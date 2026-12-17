@@ -13,6 +13,7 @@ import { rop1NearestPresenterFor } from '../../../src/platform/adapters/nearest-
 import { networkMenuPlan, paintNetworkPlan } from '../../../src/render/native-network-menu.js';
 import { confirmationPlan, deleteNoticePlan, endingDetailPlan, endingGridPlan, mainMenuPlan, newGamePlan } from '../../../src/render/native-title-menu.js';
 import { rop1DisplayGeometry } from '../../../src/render/rop1-display.js';
+import { createBitmapFont } from '../../../src/render/font.js';
 import { groupChildren, loadManifest } from '../../../src/resources/assets.js';
 import { getLinkedText } from '../../../src/resources/linked-text.js';
 import { INITIAL_BG_RESOLUTION } from '../../../src/resources/maps.js';
@@ -26,10 +27,11 @@ import { createNativeNetworkMenu, describeControls, mountNativeNetworkMenu, NETW
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
 import { runFastAudit } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { hostContext } from '../../helpers/s07-host.js';
+import { skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCanvas, makeStubRenderer, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
+import { menuDocument } from '../../helpers/s11-menu-dom.js';
 import { downWhenIdle, followupBrowser } from '../../helpers/s08-followup-browser.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -1838,16 +1840,39 @@ function storage() {
     removeItem: key => data.delete(key),
   };
 }
+const rankingSprites = loadSprites(JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8')));
+const rankingFont = createBitmapFont(JSON.parse(fs.readFileSync(new URL('../public/assets/font.json', __TESTS_URL), 'utf8')));
+const rankingManifest = loadManifest(JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8')));
 function rankingHost(localStorage, packId = 1) {
-  const layer = { querySelector: () => null };
-  const host = hostContext(['openRankingOverlay'], {
+  const { doc, layer } = menuDocument();
+  doc.getElementById = id => (id === 'native-ranking-layer' ? layer : null);
+  // The ranking reader resolves the free `localStorage` global and the
+  // shared native rank owner is the realm globalThis (choice-terminal).
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, enumerable: true, writable: true, value: localStorage,
+  });
+  // The reader keys pack behavior off the process-global active pack;
+  // publish this host's pack and reset the shared RAM rank cache from
+  // this storage (the fresh per-context globalThis owner of the legacy
+  // hostContext fixture never leaked RAM between hosts).
+  try { registry.setActiveGamePack(registry.getGamePack(packId) ?? registry.ROP1_PACK); } catch { /* registry seam */ }
+  loadRank(localStorage, { retainNativeRank: true, reload: true, persistRepair: false, nativeRankOwner: globalThis });
+  const rankingRenderer = makeStubRenderer({ font: rankingFont });
+  rankingRenderer.drawSpriteParts = () => {};
+  rankingRenderer.drawAnchored = () => {};
+  rankingRenderer.drawRunText = () => {};
+  rankingRenderer.clear = () => {};
+  const host = createRop1HostContext( {
     GAME_PACK: { id: packId }, screen: 'title', titleMenu: {}, rankingOverlay: null, request: 7,
-    nativeRankReadPending: true, localStorage, loadRank, createNativeNetworkMenu,
-    closeExitOverlay() {}, ensureRankingLayer: () => layer, mountNativeNetworkMenu: () => ({ refresh() {} }), document: {},
+    gate: { issue: () => 7, current: () => 7, isCurrent: token => token === 7 },
+    nativeRankReadPending: true, localStorage, loadRank, createNativeNetworkMenu, sprites: rankingSprites,
+    manifest: rankingManifest, renderer: rankingRenderer,
+    doc, dom: { frameWrap: { append() {} } },
+    closeExitOverlay() {}, ensureRankingLayer: () => layer, mountNativeNetworkMenu: () => ({ refresh() {} }), document: doc,
     audioOwner: { stopBgm() {} }, playingBgmKey: null, bgmPlayOk: false,
     lastPanelSig: null, syncChrome() {}, paintRankingOverlay() {}, notify: assert.fail,
   });
-  host.rankOwner = vm.runInContext('globalThis', host);
+  host.rankOwner = globalThis;
   return host;
 }
 const retainedFor = host => ({ ...retained, nativeRankOwner: host.rankOwner });
@@ -1955,6 +1980,7 @@ test('S23-05: other packs and default storage reads retain their existing uncach
     s.denyRead = true;
     assert.equal(open(host), null);
   }
+  try { registry.setActiveGamePack(registry.ROP1_PACK); } catch { /* registry seam */ }
 });
     });
   } finally {
@@ -2895,55 +2921,15 @@ describe('S24-01 second-finger press while a hold is latched (Approved ROP1-B326
  * body), OK retries, CLR continues, and the panel text is a fixed Korean
  * sentence (the raw exception goes to the console only).
  *
- * This test executes the exact production showFrameError /
- * syncFrameErrorOwnership / hideFrameError / frameErrorOwnsGameplay bodies
- * and the exact game-key modal block, with a fake DOM.
+ * This test drives the exact production showFrameError /
+ * syncFrameErrorOwnership / hideFrameError / frameErrorOwnsGameplay lane
+ * methods and the real document keydown modal path, with a fake DOM.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
 const cssSource = fs.readFileSync(new URL('../public/styles.css', __TESTS_URL), 'utf8');
 
-function extractFunctionBody(source, name) {
-  const marker = `function ${name}(`;
-  const start = source.indexOf(marker);
-  assert.ok(start >= 0, `host source contains ${name}`);
-  let parens = 0;
-  let bodyStart = -1;
-  for (let i = start + marker.length - 1; i < source.length; i++) {
-    if (source[i] === '(') parens += 1;
-    else if (source[i] === ')') {
-      parens -= 1;
-      if (parens === 0) {
-        bodyStart = source.indexOf('{', i);
-        break;
-      }
-    }
-  }
-  assert.ok(bodyStart > 0, `host source body opens for ${name}`);
-  return bracedBody(source, bodyStart);
-}
-
-function bracedBody(source, bodyStart) {
-  let depth = 0;
-  for (let i = bodyStart; i < source.length; i++) {
-    if (source[i] === '{') depth += 1;
-    else if (source[i] === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(bodyStart, i + 1);
-    }
-  }
-  throw new Error('unbalanced body');
-}
-
-function extractBlock(source, marker) {
-  const start = source.indexOf(marker);
-  assert.ok(start >= 0, `host source contains block: ${marker}`);
-  const open = source.indexOf('{', start);
-  assert.ok(open > start, 'block opens');
-  return source.slice(start, open) + bracedBody(source, open);
-}
-
 function fakeButton(name, documentStub) {
+  const classes = new Set();
   return {
     hidden: false,
     textContent: '',
@@ -2951,6 +2937,12 @@ function fakeButton(name, documentStub) {
     listeners: {},
     clickCount: 0,
     focusCount: 0,
+    classList: {
+      toggle(cls, force) { if (force) classes.add(cls); else classes.delete(cls); },
+      add(cls) { classes.add(cls); },
+      remove(cls) { classes.delete(cls); },
+      contains(cls) { return classes.has(cls); },
+    },
     focus() {
       this.focusCount += 1;
       documentStub.activeElement = this;
@@ -2964,13 +2956,6 @@ function fakeButton(name, documentStub) {
 }
 
 function buildHarness(packId = 1) {
-  const visBody = extractFunctionBody(appSource, 'isFrameErrorVisible');
-  const ownBody = extractFunctionBody(appSource, 'frameErrorOwnsGameplay');
-  const syncBody = extractFunctionBody(appSource, 'syncFrameErrorOwnership');
-  const showBody = extractFunctionBody(appSource, 'showFrameError');
-  const hideBody = extractFunctionBody(appSource, 'hideFrameError');
-  const modalBlock = extractBlock(appSource, "if (screen === 'game' && frameErrorOwnsGameplay()) {");
-
   const body = { tagName: 'BODY' };
   const documentStub = { activeElement: body, getElementById: () => null };
   const retry = fakeButton('retry', documentStub);
@@ -2980,6 +2965,8 @@ function buildHarness(packId = 1) {
   const errEl = {
     hidden: true,
     parentElement: null,
+    dataset: {},
+    addEventListener() {},
     querySelector(sel) {
       if (sel === '[data-frame-error-text]') return text;
       if (sel === '[data-frame-error-retry]') return retry;
@@ -2994,48 +2981,43 @@ function buildHarness(packId = 1) {
     if (id === 'native-menu-layer' || id === 'secondary-menu-layer' || id === 'title-layer') return layer;
     return null;
   };
+  const canvasStub = makeStubCanvas();
+  canvasStub.ownerDocument = documentStub;
 
   const calls = { quickSave: 0 };
-  const factory = new Function(
-    'document', 'frameWrap', 'GAME_PACK', 'frameErrorText',
-    'syncChrome', 'frameErrorResaveDecision', 'quitMenuSave', 'reportError',
-    'requestQuickSave', 'paintOwner', 'renderGame', 'requestTitlePaint',
-    'isEditableKeyTarget', 'isNativeActivatableTarget', 'toggleSoundMuted', 'toggleFullscreen',
-    `
-    var session = { snapshot: () => ({ mapId: 0 }) };
-    var request = 1;
-    var screen = 'game';
-    var halt = null;
-    var secondary = null;
-    var nativeMenu = { isOpen: () => false, snapshot: () => null };
-    var gate = { isCurrent: () => true };
-    var location = { reload: () => {} };
-    var frameErrorRetryMode = 'reload';
-    var frameErrorOwner = null;
-    var lastPanelSig = null;
-    function isFrameErrorVisible()${visBody}
-    function frameErrorOwnsGameplay()${ownBody}
-    function syncFrameErrorOwnership()${syncBody}
-    function hideFrameError()${hideBody}
-    function showFrameError(message, options = {})${showBody}
-    function runModalKey(event, mapped) {
-      var screen = 'game';
-      ${modalBlock}
-    }
-    return {
-      showFrameError, hideFrameError, frameErrorOwnsGameplay, runModalKey,
-      getMode: () => frameErrorRetryMode,
-      setBodyFocus: () => { document.activeElement = document.__body; },
-    };
-    `,
-  );
-  const api = factory(
-    documentStub, frameWrap, { id: packId }, frameErrorText,
-    () => {}, () => 'resave', () => {}, () => {}, () => { calls.quickSave += 1; },
-    { busy: () => false }, () => {}, () => {},
-    () => false, () => false, () => {}, () => {},
-  );
+  const session = {
+    gamePack: { id: packId },
+    snapshot: () => ({ mapId: 0, wait: null, error: null, queue: [] }),
+  };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: packId }, screen: 'game', session, request: 1,
+    gate: { issue: () => 1, current: () => 1, isCurrent: t => t === 1 },
+    doc: documentStub, canvas: canvasStub, runtime: { document: documentStub },
+    dom: { frameWrap },
+    nativeMenu: { isOpen: () => false, snapshot: () => null },
+    secondary: null, mg: null, halt: null, paused: false,
+    lastSnap: { wait: null, error: null, queue: [] },
+    syncChrome() {},
+    frameErrorResaveDecision: () => 'resave',
+    quitMenuSave() {}, reportError() {},
+    requestQuickSave: () => { calls.quickSave += 1; },
+    paintOwner: { busy: () => false },
+    renderGame() {},
+    requestTitlePaint() {},
+    isEditableKeyTarget: () => false,
+    isNativeActivatableTarget: () => false,
+    toggleSoundMuted() {}, toggleFullscreen() {},
+    notify() {},
+  });
   documentStub.__body = body;
+  const api = {
+    showFrameError: (...args) => c.showFrameError(...args),
+    hideFrameError: () => c.hideFrameError(),
+    frameErrorOwnsGameplay: () => c.frameErrorOwnsGameplay(),
+    runModalKey: (event, _mapped) => c.handleDocumentKeyDown(event),
+    getMode: () => c.state.chrome.frameErrorRetryMode,
+    setBodyFocus: () => { documentStub.activeElement = documentStub.__body; },
+  };
   return { api, body, retry, cont, text, errEl, documentStub, calls };
 }
 
@@ -3076,25 +3058,31 @@ describe('S24-04 quick-save failure panel', () => {
   });
 
   it('STATIC: pack-1 save sites show the fixed sentence; packs 2-6 keep the exception text', () => {
+    const hostSource = readRop1HostSources();
+    const optionsSource = readRop1HostFile('src/packs/rop1/host/options-saves.js');
     // Pack-1 sites show a fixed Korean sentence; error.message only reaches
     // the console there (quick-save render failure, Quit-tab notify and panel).
-    assert.ok(appSource.includes("failQuickSave(owner, '저장을 실패했습니다.')"), 'pack-1 quick save uses the fixed sentence');
-    assert.ok(appSource.includes("if (nativePack1) showFrameError('저장을 실패했습니다.'"), 'pack-1 quit save shows the fixed sentence');
-    assert.ok(appSource.includes("notify(nativePack1 ? '저장을 실패했습니다.' : `저장 실패: ${error.message}`)"), 'quit save notify is pack-gated');
+    assert.ok(hostSource.includes("failQuickSave(c, owner, '저장을 실패했습니다.')"), 'pack-1 quick save uses the fixed sentence');
+    assert.ok(hostSource.includes("if (ctx.nativePack1) showFrameErrorVia(c, '저장을 실패했습니다.'"), 'pack-1 quit save shows the fixed sentence');
+    assert.ok(hostSource.includes("ctx.nativePack1 ? '저장을 실패했습니다.' : `저장 실패: ${error.message}`"), 'quit save notify is pack-gated');
     // Packs 2-6 keep the previous behaviour: the exception text reaches both
-    // the status line and the panel from the requestQuickSave tail, after the
-    // pack-1 early return. That is the only interpolated panel call site.
-    const reqAt = appSource.indexOf('async function requestQuickSave');
-    const reqEnd = appSource.indexOf('/** Help topic/page steps', reqAt);
-    assert.ok(reqAt > 0 && reqEnd > reqAt, 'requestQuickSave present');
-    const reqBody = appSource.slice(reqAt, reqEnd);
-    const pack1At = reqBody.indexOf("if (session.gamePack?.id === 1) {");
+    // the status line and the panel from the detached quick-save write tail,
+    // after the pack-1 early return in requestQuickSave. That is the only
+    // interpolated panel call site.
+    const reqAt = optionsSource.indexOf('async function requestQuickSave(c,');
+    const detachedAt = optionsSource.indexOf('async function requestDetachedQuickSave(c)', reqAt);
+    assert.ok(reqAt > 0 && detachedAt > reqAt, 'requestQuickSave present');
+    const reqBody = optionsSource.slice(reqAt, detachedAt);
+    const pack1At = reqBody.indexOf("if (live.gamePack?.id === 1) {");
     assert.ok(pack1At > 0, 'pack-1 early return present');
-    const tail = reqBody.slice(pack1At);
-    assert.ok(tail.includes('notify(`저장 실패: ${error.message}`)'), 'packs 2-6 status keeps the exception text');
-    assert.ok(tail.includes("showFrameError(`저장 실패: ${error.message}`, { retryAction: 'resave'"), 'packs 2-6 panel keeps the exception text');
+    const writeAt = optionsSource.indexOf('function writeDetachedQuickSave(c,', detachedAt);
+    const writeEnd = optionsSource.indexOf('// ===== Title text, profile and playtime', writeAt);
+    assert.ok(writeAt > detachedAt && writeEnd > writeAt, 'detached write tail present');
+    const tail = optionsSource.slice(writeAt, writeEnd);
+    assert.ok(tail.includes('notifyVia(c, `저장 실패: ${error.message}`)'), 'packs 2-6 status keeps the exception text');
+    assert.ok(tail.includes("showFrameErrorVia(c, `저장 실패: ${error.message}`, { retryAction: 'resave'"), 'packs 2-6 panel keeps the exception text');
     assert.doesNotMatch(reqBody.slice(0, pack1At), /저장 실패:/, 'pack-1 segment never interpolates the exception');
-    assert.equal(appSource.split('showFrameError(`저장 실패:').length - 1, 1, 'only the packs 2-6 site interpolates the exception');
+    assert.equal(hostSource.split('showFrameErrorVia(c, `저장 실패:').length - 1, 1, 'only the packs 2-6 site interpolates the exception');
   });
 
   it('panel sentence stays Korean through frameErrorText', () => {
@@ -3546,6 +3534,8 @@ const here = path.dirname(fileURLToPath(__TESTS_URL));
 const spritesJson = JSON.parse(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'sprites.json'), 'utf8'));
 const linkedText = JSON.parse(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'linked-text.json'), 'utf8'));
 const sprites = loadSprites(spritesJson);
+const titleManifest = loadManifest(JSON.parse(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'manifest.json'), 'utf8')));
+const titleFont = createBitmapFont(JSON.parse(fs.readFileSync(path.join(here, '..', 'public', 'assets', 'font.json'), 'utf8')));
 const PREVIEW = Object.freeze({ mapTitle: '5층 창고', playtime: '01:23:45', route: 1 });
 
 function openContinueConfirm({ hasCheckpoint = true, endings = [1] } = {}) {
@@ -3569,19 +3559,33 @@ function hostFor(menu) {
   const plans = [];
   const events = [];
   const intents = [];
-  const context = hostContext(['paintTitleMenuOverlay', 'buildTitleMenuPlan'], {
+  // The lane paints through its internal prepareAndPaintMenu and commits
+  // via menu.commitPaint; capture each committed plan there.
+  const origCommitPaint = menu.commitPaint.bind(menu);
+  menu.commitPaint = plan => { plans.push(plan); return origCommitPaint(plan); };
+  const stubRenderer = makeStubRenderer({
+    font: titleFont,
+    loadImage: async src => ({ width: 8, height: 8, src, px: new Uint8ClampedArray(8 * 8 * 4) }),
+    present() { events.push('present'); },
+  });
+  stubRenderer.drawSpriteParts = () => {};
+  stubRenderer.drawAnchored = () => {};
+  stubRenderer.clear = () => {};
+  stubRenderer.drawRunText = () => {};
+  const context = createRop1HostContext( {
     GAME_PACK: { id: 1 },
     titleMenu: menu,
     screen: 'title',
     request: 1,
-    gate: { isCurrent: token => token === 1 },
+    gate: { issue: () => 1, current: () => 1, isCurrent: token => token === 1 },
     rankingOverlay: null,
     exitOverlay: null,
     titlePaintBusy: false,
     titlePaintWanted: false,
     secondary: null,
     lastPanelSig: null,
-    renderer: { present() { events.push('present'); }, font: { drawGlyph() {} } },
+    renderer: stubRenderer,
+    manifest: titleManifest,
     sprites,
     linkedText,
     getLinkedText,
@@ -3734,13 +3738,7 @@ test('Approved ROP1-B260 (S07-01): an option-row touch keeps both rows and moves
 // so a '#' in that one-frame yield was silently discarded. The port now keeps
 // the skip, ends the one-frame wait, consumes a pending popup acknowledgement
 // and continues the ordinary skip drain (pack 1 only).
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-const entry = ast.body.map(n => n.declaration ?? n)
-  .find(n => n.type === 'FunctionDeclaration' && n.id.name === 'skipEntryAllows');
-const skipEntry = pack => vm.runInNewContext(`(${source.slice(entry.start, entry.end)})`, {
-  GAME_PACK: { id: pack }, isRoomIdle: snap => snap.wait === null && snap.queue.length === 0,
-});
+const skipEntry = pack => (snap, choiceState = null) => skipEntryAllows(snap, choiceState, pack);
 
 // INT-06: EventMgr_isSelectPopup 0x35554..0x35560 excludes phase0;
 // KeyPressed 0x379b4..0x379c4 independently tests the live NtPopup bit.
@@ -3914,14 +3912,9 @@ for (const pack of [2, 3, 4, 5, 6]) {
 // drawTimer 0x3d650-0x3d684 subtracts bank AND current running elapsed.
 // These expectations were also re-derived by executing those real ARM
 // functions with clock/resource I/O doubles in scratch/fix/native-contracts.py.
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const names = new Set(['startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer',
-  'shouldResumeTimer', 'timerRemainingMs', 'tickTimer', 'finishNativeRoomTimerPaint']);
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-const functions = ast.body.map(n => n.declaration ?? n)
-  .filter(n => n.type === 'FunctionDeclaration' && names.has(n.id.name));
-assert.equal(functions.length, names.size, 'test must execute every actual clock function');
-const clockSource = functions.map(n => source.slice(n.start, n.end)).join('\n');
+// Real clock functions come from the modular options-saves lane on
+// createRop1HostContext (startTimer/stopTimer/pauseTimer/resumeTimer/
+// shouldResumeTimer/timerRemainingMs/tickTimer/finishNativeRoomTimerPaint).
 
 function fixture(pack = 1) {
   let now = 1000000;
@@ -3932,17 +3925,19 @@ function fixture(pack = 1) {
     functions: { chunks: ['', '', '372701'].map((hex, id) => ({ id, hex })) } }] },
     spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 275, h: 206 } } });
   session.loadMap(900); session.drainEffects();
-  const c = vm.createContext({
-    GAME_PACK: { id: pack }, Date: { now: () => now },
+  session.gamePack = { id: pack };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack }, Date: { now: () => now }, performance: { now: () => now },
+    gameTouchClock: () => now,
     timerRun: { running: false, endsAt: 0, remainingMs: 0, minutes: 0 }, timerExpired: false,
     pendingNativeQuickSave: null, pendingNativeMenuOpen: null, pendingRoomTimerResume: null,
     nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false }, secondary: null,
     quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false,
-    halt: null, paused: false, mg: null, session, request: 1, gate: { isCurrent: t => t === 1 },
+    halt: null, paused: false, mg: null, session, request: 1,
+    gate: { issue: () => 1, current: () => 1, isCurrent: t => t === 1 },
     isRoomIdle, lastSnap: null, syncPlacedBank() {}, ensureTrack() {}, trackKeyFor: () => null,
     syncChrome() {}, paintOwner: { busy: () => false }, renderGame() {},
   });
-  vm.runInContext(clockSource, c);
   return { c, now: () => now, advance: ms => { now += ms; },
     arm(minutes) {
       session.execute({ id: 1, pc: 0 }, { opcode: 22, offset: 0, operands: Uint8Array.of(minutes) });

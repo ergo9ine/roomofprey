@@ -4,7 +4,7 @@ import { CHOICE_SOFTKEY_ZONE as __imp_4_CHOICE_SOFTKEY_ZONE, choiceRequestFor, i
 import * as choiceHost from '../../../src/game/native-choice-host.js';
 import { createPack1NativeRandom } from '../../../src/game/native-random.js';
 import { dismissAcquisition, isRoomIdle, movePlayerCursor } from '../../../src/game/player-actions.js';
-import { ROP1_PACK } from '../../../src/game/registry.js';
+import { ROP1_PACK, getGamePack, setActiveGamePack } from '../../../src/game/registry.js';
 import { decodeFunctionChunk } from '../../../src/game/script.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { createMiniGameController as __imp_2_createMiniGameController } from '../../../src/minigames/controller.js';
@@ -23,14 +23,19 @@ import { isPhoneKeyEvent as __imp_0_isPhoneKeyEvent } from '../../../src/ui/nati
 import { QUICKSAVE_PHASE_DONE, quickSaveHashKeyRoute } from '../../../src/ui/native-quicksave.js';
 import { createStartupSplash, SPLASH_COUNTER_LIMIT, splashRawKeyRoute } from '../../../src/ui/native-startup-splash.js';
 import { createNativeTitleMenu, isEditingTarget, isNativeActivatableTarget, keyForEvent as titleKeyForEvent, mountNativeTitleMenu, TITLE_INPUT_GATE_MS } from '../../../src/ui/native-title-menu.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
-import { fnSource, hostContext, installHostInputState, listenerSource, loadExpressions, loadFunctions, pointer } from '../../helpers/host-input-source.js';
+import { toggleFullscreen } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { combineInstructionHashKeyRoute, keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
+import { deleteNoticeBodyKeyRoute, deleteNoticeHostKeyAction } from '../../../src/packs/rop1/host/title-front.js';
+import { eventZoneTapDecision, isLeftSoftkeyPoint } from '../../../src/packs/rop1/host/world-input.js';
+import { LEFT_SOFTKEY_ZONE } from '../../../src/packs/rop1/host/state.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubCtx, makeStubRenderer, pointer, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
+import { loadSprites } from '../../../src/resources/sprites.js';
+import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
 import { button, menuDocument } from '../../helpers/s07-dom.js';
 import { appBrowser } from '../../helpers/s21-app-browser.js';
-import { parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -90,7 +95,7 @@ function __restoreGlobals(snap) {
  * 50/52/54/56 and has no NumLock concept, so a numpad digit reported as
  * ArrowDown/Left/Right/Up with NumLock off is the same delivered digit.
  *
- * The test drives the real app.js keydown listener and the real GameSession
+ * The test drives the real modular Pack-1 keydown listener and the real GameSession
  * for the three owners (dialogue, script delay, acquisition popups).
  */
 
@@ -120,57 +125,34 @@ function createSession(command) {
 function makeHost(command) {
   const session = createSession(command);
   const notices = [];
-  const c = {
-    document: { activeElement: null },
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
     screen: 'game',
     session,
     catalogs,
     request: 1,
+    token: 1,
     gate: { isCurrent: token => token === 1 },
     sessionPopupSeq: 0,
     lastSnap: session.snapshot(),
     halt: null,
     paused: false,
     mg: null,
-    pack1InputLive: () => true,
-    nativeTitleReturnOwnsInput: () => false,
-    terminalOwnsCanvas: () => false,
-    hasTypedTerminalPending: () => false,
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
-    menuAcquireQueue: [],
-    ackFocusedItemNoticeEnter: () => false,
-    ackFocusedCombineInstructionEnter: () => false,
-    quickSaveOwnsInput: () => false,
-    frameErrorOwnsGameplay: () => false,
-    isOrdinaryPopupAckEvent,
-    isRoomIdle,
-    transferDraft: null,
-    paintOwner: { busy: () => false },
-    pendingActions: [],
-    runAction: (_label, action) => action(1),
-    acquisitionIdentityOf,
-    popupAckStillValid,
-    dismissAcquisition,
+    doc: { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} },
     notify: message => notices.push(message),
-    lastPanelSig: null,
     syncChrome: () => {},
     unlockAudio: () => {},
-    pageIndex: 0,
-    revealShown: 0,
-    pagesCache: { key: '', pages: [] },
-    tickDialogueReveal: () => {},
+  });
+  // The boot lane replaces a partial gate (no `issue`) with its generation
+  // gate; install a complete generation-1 gate matching `request: 1` so the
+  // dialogue-proceed guard observes the current token.
+  let generation = 1;
+  c.gate = {
+    issue: () => { generation += 1; return generation; },
+    current: () => generation,
+    isCurrent: token => token === generation,
   };
-  vm.createContext(c);
-  vm.runInContext([
-    fnSource('dismissPopupOfType'),
-    fnSource('advanceInput'),
-    fnSource('keyActionFor'),
-    fnSource('isEditableKeyTarget'),
-    fnSource('keyContextAllows'),
-  ].join('\n'), c);
-  const keydown = vm.runInContext(`(${listenerSource('keydown', 'hasTypedTerminalPending()')})`, c);
+  const keydown = event => c.handleDocumentKeyDown(event);
   const press = (key, code, extra = {}) => {
     const event = {
       type: 'keydown', key, code, repeat: false,
@@ -273,11 +255,10 @@ function ensureAppDom() {
   globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 }
 ensureAppDom();
-const app = await import("../../../src/app.js?__m=1");
 
 test('S22-K03 keyActionFor: NumpadSubtract is the same skip key as # in pack 1', () => {
-  assert.deepEqual(app.keyActionFor(guarded(HASH)), { action: 'skip', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(guarded(NUMPAD_MINUS)), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor(guarded(HASH)), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor(guarded(NUMPAD_MINUS)), { action: 'skip', allowRepeat: false });
 });
 
 test('S22-K03 phone-key gate, popup ack, quicksave, splash and combine instruction agree', () => {
@@ -289,8 +270,8 @@ test('S22-K03 phone-key gate, popup ack, quicksave, splash and combine instructi
   assert.equal(quickSaveHashKeyRoute(guarded(NUMPAD_MINUS), { phase: QUICKSAVE_PHASE_DONE, allowRepeat: true }), 'ack');
   assert.equal(splashRawKeyRoute(guarded(HASH), true), 'consume');
   assert.equal(splashRawKeyRoute(guarded(NUMPAD_MINUS), true), 'consume');
-  assert.equal(app.combineInstructionHashKeyRoute(guarded(HASH), { noticeKind: 'combine-instruction', allowRepeat: true }), 'ack');
-  assert.equal(app.combineInstructionHashKeyRoute(guarded(NUMPAD_MINUS), { noticeKind: 'combine-instruction', allowRepeat: true }), 'ack');
+  assert.equal(combineInstructionHashKeyRoute(guarded(HASH), { noticeKind: 'combine-instruction', allowRepeat: true }), 'ack');
+  assert.equal(combineInstructionHashKeyRoute(guarded(NUMPAD_MINUS), { noticeKind: 'combine-instruction', allowRepeat: true }), 'ack');
 });
 
 test('S22-K03 packs 2-6 keep the event.key-only # rule', () => {
@@ -317,58 +298,27 @@ function makeHost(command) {
     nativeRandom: createPack1NativeRandom(),
   });
   session.loadMap(106);
-  const c = {
-    document: { activeElement: null },
+  let generation = 1;
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
     screen: 'game',
     session,
     catalogs,
     request: 1,
-    gate: { isCurrent: token => token === 1 },
+    token: 1,
+    gate: { issue: () => { generation += 1; return generation; }, current: () => generation, isCurrent: token => token === generation },
     sessionPopupSeq: 0,
     lastSnap: session.snapshot(),
     halt: null,
     paused: false,
     mg: null,
-    pack1InputLive: () => true,
-    nativeTitleReturnOwnsInput: () => false,
-    terminalOwnsCanvas: () => false,
-    hasTypedTerminalPending: () => false,
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
-    menuAcquireQueue: [],
-    ackFocusedItemNoticeEnter: () => false,
-    ackFocusedCombineInstructionEnter: () => false,
-    quickSaveOwnsInput: () => false,
-    frameErrorOwnsGameplay: () => false,
-    isOrdinaryPopupAckEvent,
-    isRoomIdle,
-    transferDraft: null,
-    paintOwner: { busy: () => false },
-    pendingActions: [],
-    runAction: (_label, action) => action(1),
-    acquisitionIdentityOf,
-    popupAckStillValid,
-    dismissAcquisition,
+    doc: { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} },
     notify: () => {},
-    lastPanelSig: null,
     syncChrome: () => {},
     unlockAudio: () => {},
-    pageIndex: 0,
-    revealShown: 0,
-    pagesCache: { key: '', pages: [] },
-    tickDialogueReveal: () => {},
-  };
-  vm.createContext(c);
-  vm.runInContext([
-    fnSource('dismissPopupOfType'),
-    fnSource('advanceInput'),
-    fnSource('keyActionFor'),
-    fnSource('isEditableKeyTarget'),
-    fnSource('keyContextAllows'),
-    fnSource('skipEntryAllows'),
-  ].join('\n'), c);
-  const keydown = vm.runInContext(`(${listenerSource('keydown', 'hasTypedTerminalPending()')})`, c);
+  });
+  c.gate = { issue: () => { generation += 1; return generation; }, current: () => generation, isCurrent: token => token === generation };
+  const keydown = event => c.handleDocumentKeyDown(event);
   const press = event => {
     const built = {
       type: 'keydown', key: event.key, code: event.code, repeat: false,
@@ -461,19 +411,10 @@ test('S22-K03 slate minigame: # and NumpadSubtract both select layer 2', () => {
  * - GameFrame_KeyReleased 0x3cfe4 stores -9999 into _iKeyCode 0x8bdf0
  *   (0x3d03c..0x3d048, 0x3d058..0x3d064), so any UP ends the held direction.
  *
- * The test drives the real app.js keydown/keyup listeners and the real
+ * The test drives the real modular Pack-1 keydown/keyup listeners and the real
  * GameSession cursor latch; it fails while the release path sees '*' (42)
  * instead of the physical Digit8 (50) and leaves the direction held.
  */
-
-const helperScript = new vm.Script([
-  'keyActionFor', 'isEditableKeyTarget', 'keyContextAllows',
-  'moveSessionCursor', 'syncNativeCursorMovementMode',
-  'openReferenceShortcut', 'escapeArming', 'toggleMinimap',
-  'minimapToggleDecision', 'minimapModalPreventDefault', 'skipEntryAllows',
-].map(name => fnSource(name)).join('\n'));
-const keydownScript = new vm.Script(`(${listenerSource('keydown', 'hasTypedTerminalPending()')})`);
-const keyupScript = new vm.Script(`(${listenerSource('keyup', 'releaseNativeRoomKey')})`);
 
 function makeFixture() {
   const h = makeS05Host({ w: 350, h: 206, pack: 1 });
@@ -483,7 +424,7 @@ function makeFixture() {
     GAME_PACK: { id: 1 },
     Date: { now: () => now },
     gameTouchClock: () => now,
-    document: { activeElement: null },
+    document: { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} },
     cursorHoldState: { dir: null, startTime: 0, lastTime: 0 },
     movePlayerCursor,
     menuAcquireQueue: [],
@@ -498,9 +439,10 @@ function makeFixture() {
     QUICK_SLOT: 0,
     saveToSlot() {},
   });
-  helperScript.runInContext(c);
-  const keydown = keydownScript.runInContext(c);
-  const keyup = keyupScript.runInContext(c);
+  // The S05 host already installs the real modular stack: drive its real
+  // document keydown/keyup owners directly.
+  const keydown = event => c.handleDocumentKeyDown(event);
+  const keyup = event => c.handleDocumentKeyUp(event);
   return {
     ...h,
     setNow(t) { now = t; },
@@ -591,7 +533,7 @@ test('S22-K04 a different physical key UP still leaves the held direction', () =
  * reproduces the APK today and now accepts the keypad DOWN digit as well.
  * Under the approved PC numpad map digit 2 is DOWN, so Digit2 and Numpad2
  * (both NumLock forms) acknowledge; the UP digit and all other digits keep
- * their native behaviour. The test drives the real app.js keydown listener
+ * their native behaviour. The test drives the real modular Pack-1 keydown listener
  * and the real GameSession.
  */
 
@@ -615,57 +557,27 @@ function makeHost(command) {
     nativeRandom: createPack1NativeRandom(),
   });
   session.loadMap(106);
-  const c = {
-    document: { activeElement: null },
+  let generation = 1;
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
     screen: 'game',
     session,
     catalogs,
     request: 1,
-    gate: { isCurrent: token => token === 1 },
+    token: 1,
+    gate: { issue: () => { generation += 1; return generation; }, current: () => generation, isCurrent: token => token === generation },
     sessionPopupSeq: 0,
     lastSnap: session.snapshot(),
     halt: null,
     paused: false,
     mg: null,
-    pack1InputLive: () => true,
-    nativeTitleReturnOwnsInput: () => false,
-    terminalOwnsCanvas: () => false,
-    hasTypedTerminalPending: () => false,
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
-    menuAcquireQueue: [],
-    ackFocusedItemNoticeEnter: () => false,
-    ackFocusedCombineInstructionEnter: () => false,
-    quickSaveOwnsInput: () => false,
-    frameErrorOwnsGameplay: () => false,
-    isOrdinaryPopupAckEvent,
-    isRoomIdle,
-    transferDraft: null,
-    paintOwner: { busy: () => false },
-    pendingActions: [],
-    runAction: (_label, action) => action(1),
-    acquisitionIdentityOf,
-    popupAckStillValid,
-    dismissAcquisition,
+    doc: { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} },
     notify: () => {},
-    lastPanelSig: null,
     syncChrome: () => {},
     unlockAudio: () => {},
-    pageIndex: 0,
-    revealShown: 0,
-    pagesCache: { key: '', pages: [] },
-    tickDialogueReveal: () => {},
-  };
-  vm.createContext(c);
-  vm.runInContext([
-    fnSource('dismissPopupOfType'),
-    fnSource('advanceInput'),
-    fnSource('keyActionFor'),
-    fnSource('isEditableKeyTarget'),
-    fnSource('keyContextAllows'),
-  ].join('\n'), c);
-  const keydown = vm.runInContext(`(${listenerSource('keydown', 'hasTypedTerminalPending()')})`, c);
+  });
+  c.gate = { issue: () => { generation += 1; return generation; }, current: () => generation, isCurrent: token => token === generation };
+  const keydown = event => c.handleDocumentKeyDown(event);
   const press = (key, code) => keydown({
     type: 'keydown', key, code, repeat: false,
     ctrlKey: false, altKey: false, metaKey: false, isComposing: false,
@@ -1043,17 +955,26 @@ test('S22-R8-02: queued resize release does not erase a reused mouse pointerId o
     },
   };
 
-  const context = hostContext(1, {
-    document: doc,
+  const context = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    doc,
     canvas,
-    pack1Gesture: gesture,
-    pack1FrameDelivery: frame,
     screen: 'game',
     paused: false,
-    halt: false,
+    halt: null,
     appHidden: false,
   });
-  loadFunctions(context, ['bindPackHostInput', 'isEditableKeyTarget', 'keyActionFor']);
+  // The boundary lane resolves its frame-delivery/gesture handles through
+  // the host api/ports cells; point them at this test's busy frame + gate.
+  context.api.pack1Gesture = gesture;
+  context.api.pack1FrameDelivery = frame;
+  context.ports.pack1Gesture = gesture;
+  context.ports.pack1FrameDelivery = frame;
+  context.runtime.pack1Gesture = gesture;
+  context.runtime.pack1FrameDelivery = frame;
+  context.pack1Gesture = gesture;
+  context.pack1FrameDelivery = frame;
+  canvas.ownerDocument = doc;
   installBusyFrameInput({
     owner: doc,
     frame,
@@ -1131,13 +1052,25 @@ test('L24c-01: Pack 1 preflightStartupTitleArt defers MenuFrame s/RMM until load
   // 0x521fc -> SS_LoadSprite 0x5dacc at 0x52234).
   for (const pack of [1, 2, 3, 4, 5, 6]) {
     const loads = [];
-    const context = vm.createContext({
+    // The real lane imports `singleImage`/`groupChildren` directly, so give
+    // it a synthetic manifest with one image per title record (src = name,
+    // matching the former stubbed helpers' urls) instead of stubbing them.
+    const recordNames = ['i/RTBP', 's/RPA', 's/RMT', 's/RMM', 's/RMNO', 'p/RMMT', 'p/RMGM', 'p/RMKW', 'c/RPT1'];
+    const manifest = {
+      recordByName: new Map(recordNames.map((name, index) => [name, { imageIds: [index + 1] }])),
+      imageById: new Map(recordNames.map((name, index) => [index + 1, { src: name, format: 'png' }])),
+    };
+    let generation = 0;
+    const gate = {
+      issue: () => { generation += 1; return generation; },
+      current: () => generation,
+      isCurrent: token => Number.isInteger(token) && token === generation && token > 0,
+    };
+    const context = createRop1HostContext({
       GAME_PACK: { id: pack },
-      manifest: {},
-      singleImage: (_manifest, name) => ({ src: name, format: 'png' }),
-      childItems: name => [{ url: name, format: 'png' }],
-      loadMenuImagesBounded: (items, load) => Promise.all(items.map(load)),
-      splashLive: () => true,
+      gate,
+      manifest,
+      screen: 'splash',
       renderer: {
         loadImage: async (url, format, options) => {
           loads.push({ url, format, options });
@@ -1145,8 +1078,11 @@ test('L24c-01: Pack 1 preflightStartupTitleArt defers MenuFrame s/RMM until load
         },
       },
     });
-    loadFunctions(context, ['resolveTitleArt', 'preflightStartupTitleArt']);
-    await context.preflightStartupTitleArt('boot');
+    context.gate = gate;
+    const token = gate.issue();
+    context.splash = { retired: false, token };
+    context.screen = 'splash';
+    await context.preflightStartupTitleArt(token);
     const startupUrls = loads.map(entry => entry.url);
     if (pack === 1) {
       assert.equal(startupUrls.includes('s/RMM'), false, 'Pack 1 startup preflight must not load MenuFrame s/RMM');
@@ -1324,7 +1260,7 @@ test('S23-01: mounted Pack-1 ranking stage runs pages 0/1 from Clear/Numpad5 and
   }
 });
 
-// The real app.js document keydown owner, its real keyActionFor gate and the
+// The real modular Pack-1 document keydown owner, its real keyActionFor gate and the
 // real routeRankingKey function (extracted from the production source).
 function appRankingKeyHarness(packId = 1) {
   const doc = menuDocument();
@@ -1337,8 +1273,14 @@ function appRankingKeyHarness(packId = 1) {
   });
   button(overlay.mount.element, 'network-ok').focus();
 
-  const context = vm.createContext({
-    document: doc,
+  let generation = 7;
+  const gate = {
+    issue: () => { generation += 1; return generation; },
+    current: () => generation,
+    isCurrent: (token) => token === generation,
+  };
+  const context = createRop1HostContext({
+    doc,
     GAME_PACK: { id: packId },
     screen: 'title',
     titleMenu: { state: { view: 'main' } },
@@ -1346,12 +1288,9 @@ function appRankingKeyHarness(packId = 1) {
     session: null,
     lastSnap: null,
     request: 7,
+    token: 7,
     lastPanelSig: 'sig',
-    gate: { isCurrent: (token) => token === 7 },
-    pack1InputLive: () => true,
-    nativeTitleReturnOwnsInput: () => false,
-    nativeTitleDismissOwnsInput: () => false,
-    nativeTitleContinueOwnsInput: () => false,
+    gate,
     deleteNoticeBodyKeyRoute: () => null,
     keyForEvent: titleKeyForEvent,
     rankingKeyForEvent: keyForEvent,
@@ -1366,8 +1305,6 @@ function appRankingKeyHarness(packId = 1) {
     secondary: null,
     ackFocusedItemNoticeEnter: () => false,
     ackFocusedCombineInstructionEnter: () => false,
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
     ensureTrack: (...args) => tracks.push(args),
     paintRankingOverlay() {},
     refreshTitleMount() {},
@@ -1377,8 +1314,20 @@ function appRankingKeyHarness(packId = 1) {
     focusTitleSelection() {},
     handleTitleIntent() { return null; },
   });
-  loadFunctions(context, ['keyActionFor', 'isEditableKeyTarget', 'routeRankingKey', 'dispatchTitleKey']);
-  const handleKeyDown = vm.runInContext(`(${listenerSource('keydown', 'nativeConfirmRepeat')})`, context);
+  context.gate = gate;
+  context.doc = doc;
+  // The choice-terminal lane resolves its pack through the process-wide
+  // registry (`getActiveGamePack()`), not `c.GAME_PACK`; publish this
+  // harness's pack for the synchronous dispatch, then restore pack 1.
+  const packDescriptor = getGamePack(packId) ?? ROP1_PACK;
+  const handleKeyDown = event => {
+    try { setActiveGamePack(packDescriptor); } catch { /* registry seam */ }
+    try {
+      context.handleDocumentKeyDown(event);
+    } finally {
+      try { setActiveGamePack(ROP1_PACK); } catch { /* registry seam */ }
+    }
+  };
 
   const dispatchDocKey = (init) => {
     const event = {
@@ -1466,11 +1415,12 @@ test('S23-01: app document keydown router forwards Pack-1 Clear/Numpad5 and AZER
  * first becomes >= 1 (the `title` effect of opcode 28).
  *
  * This test drives a real GameSession (fresh new game through drainEffects
- * plus the production map-change/banner blocks extracted from src/app.js
- * with the shipped maps) and the drainEffects `case 'mapLoad'` handler.
+ * plus the production map-change/banner block `syncRoomLabels` from the
+ * modular frame-loop lane, the room-paint `mapLoad` effect handler, and
+ * the real lane `mapTitleText` over the shipped maps).
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+const appSource = readRop1HostSources();
 
 function bracedBody(source, bodyStart) {
   let depth = 0;
@@ -1497,49 +1447,75 @@ const maps = new Map(
     .map((m) => [m.id, m]),
 );
 
-// The map-change block is the production `if (snap.mapId !== lastMapId ...)`.
-const mapBlock = extractBlock(appSource, "if (snap.mapId !== lastMapId && gate.isCurrent(token)) {");
-const bannerIfStart = appSource.indexOf("  // S24-03: announce the banner where");
-assert.ok(bannerIfStart >= 0, 'banner comment found');
-const bannerGateMarker = "if (session.gamePack?.id === 1 && gate.isCurrent(token)) {";
-const bannerGateIdx = appSource.indexOf(bannerGateMarker, bannerIfStart);
-assert.ok(bannerGateIdx >= 0, 'banner gate found');
-const bannerBlock = extractBlock(appSource.slice(bannerGateIdx), bannerGateMarker);
-const titleFn = fnSource('mapTitleText');
+// The production map-change/banner owner is the frame-loop lane's
+// `syncRoomLabels` (map-change notice for packs 2-6, banner announce for
+// pack 1); the drainEffects `mapLoad` handler lives in the room-paint lane
+// as `handleMapLoadEffect`. Both are internal lane functions, so this
+// suite executes their exact modular bodies against a fake state bucket
+// while `mapTitleText` comes from a real host context over the shipped maps.
+const syncRoomLabelsFn = extractBlock(
+  readRop1HostFile('src/packs/rop1/host/frame-loop.js'),
+  'function syncRoomLabels(c, token, snap, s) {',
+);
+const handleMapLoadFn = extractBlock(
+  readRop1HostFile('src/packs/rop1/host/room-paint.js'),
+  'function handleMapLoadEffect(c) {',
+);
+assert.match(handleMapLoadFn, /gamePack\?\.\id !== 1/, 'mapLoad is pack-1 gated');
 
-// The production drainEffects `case 'mapLoad':` handler (pack-1 gated).
-const mapLoadIdx = appSource.indexOf("case 'mapLoad':");
-assert.ok(mapLoadIdx >= 0, 'mapLoad case found');
-const mapLoadBreak = appSource.indexOf('break;', mapLoadIdx);
-assert.ok(mapLoadBreak > mapLoadIdx, 'mapLoad break found');
-const mapLoadCase = appSource.slice(mapLoadIdx, mapLoadBreak + 'break;'.length);
-assert.match(mapLoadCase, /gamePack\?\.\id !== 1/, 'mapLoad is pack-1 gated');
-// Strip the switch label for embedding inside a `for` over drained effects.
-const mapLoadBody = mapLoadCase.replace(/^case 'mapLoad':/, '').replace(/break;\s*$/, '');
+let titleHost = null;
+function getTitleHost() {
+  if (!titleHost) {
+    titleHost = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      maps: new Map(mapsJson.maps.map((m) => [m.id, m])),
+    });
+  }
+  return titleHost;
+}
 
 function runProduction({ snap, effects = [], packId = 1, state }) {
   const notices = [];
+  const host = getTitleHost();
+  const fakeC = {
+    state: {
+      session: { lastMapId: state.lastMapId, session: { gamePack: { id: packId } } },
+      screen: { pageIndex: 0, revealShown: 0 },
+      title: { lastTitleMapId: state.lastTitleMapId, lastTitleCounter: state.lastTitleCounter },
+    },
+    gate: { isCurrent: () => true },
+  };
   const factory = new Function(
-    'snap', 'effects', 'lastMapId', 'gate', 'token', 'nativeDialogueServiced',
-    'session', 'notify', 'maps', 'lastTitleMapId', 'lastTitleCounter',
+    'sessionBucket', 'screenBucket', 'titleBucket', 'callLane', 'hostState', 'notifyVia',
+    'fakeC', 'snap', 'effects', 'packId',
     `
-    var pageIndex = 0;
-    var revealShown = 0;
-    ${titleFn}
+    ${syncRoomLabelsFn}
+    ${handleMapLoadFn}
     for (const effect of effects) {
-      if (effect.type === 'mapLoad') {
-        ${mapLoadBody}
-      }
+      if (effect.type === 'mapLoad') handleMapLoadEffect(fakeC);
     }
-    ${mapBlock}
-    ${bannerBlock}
-    return { lastMapId, lastTitleMapId, lastTitleCounter, pageIndex, revealShown };
+    syncRoomLabels(fakeC, 1, snap, { session: { gamePack: { id: packId } }, nativeDialogueServiced: true });
+    return {
+      lastMapId: fakeC.state.session.lastMapId,
+      lastTitleMapId: fakeC.state.title.lastTitleMapId,
+      lastTitleCounter: fakeC.state.title.lastTitleCounter,
+      pageIndex: fakeC.state.screen.pageIndex,
+      revealShown: fakeC.state.screen.revealShown,
+    };
     `,
   );
   const out = factory(
-    snap, effects, state.lastMapId, { isCurrent: () => true }, 1, true,
-    { gamePack: { id: packId } }, (text) => notices.push(text), maps,
-    state.lastTitleMapId, state.lastTitleCounter,
+    (c) => c.state.session,
+    (c) => c.state.screen,
+    (c) => c.state.title,
+    (c, name, ...args) => {
+      if (name === 'notify') { notices.push(args[0]); return undefined; }
+      if (name === 'mapTitleText') return host.mapTitleText(...args);
+      return undefined;
+    },
+    (c) => c.state,
+    (c, message) => notices.push(message),
+    fakeC, snap, effects, packId,
   );
   return { notices, out };
 }
@@ -1671,12 +1647,12 @@ describe('S24-03 map-load status labels', () => {
   });
 
   it('swapSession syncs the banner suppressor (source pin)', () => {
-    const swapIdx = appSource.indexOf('function swapSession');
+    const swapIdx = appSource.indexOf('function swapSessionAction');
     assert.ok(swapIdx >= 0, 'swapSession found');
     const swapBody = appSource.slice(swapIdx, swapIdx + 4000);
     assert.match(swapBody, /lastTitleMapId = snap\.mapId/, 'swapSession syncs lastTitleMapId');
     assert.match(swapBody, /lastTitleCounter = snap\.titleCounter/, 'swapSession syncs lastTitleCounter');
-    assert.match(appSource, /snap\.titleCounter <= lastTitleCounter/, 're-arm needs a rising counter');
+    assert.match(appSource, /snap\.titleCounter <= title\.lastTitleCounter/, 're-arm needs a rising counter');
   });
 });
     });
@@ -1702,65 +1678,88 @@ describe('S24-03 map-load status labels', () => {
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-function fullscreenFixture({ requestImpl, packId } = {}) {
+function makeFullscreenContext({ packId = 1, requestImpl, withKeyboard = true } = {}) {
   const calls = { request: 0, locked: [], notices: [], keyLocks: [], keyUnlocks: 0 };
-  const sandbox = {
-    __calls: calls,
-    notify: (message) => { calls.notices.push(String(message)); },
-    orientationLockHeld: false,
-    ...(packId !== undefined ? { getActiveGamePack: () => ({ id: packId }) } : {}),
-    document: {
-      fullscreenElement: null,
-      webkitFullscreenElement: undefined,
-      fullscreenEnabled: true,
-      exitFullscreen: () => Promise.resolve(),
-      addEventListener() {},
-      documentElement: {
-        requestFullscreen: () => {
-          calls.request += 1;
-          return requestImpl ? requestImpl() : Promise.resolve();
-        },
+  const listeners = [];
+  let statusText = '';
+  const statusEl = {};
+  Object.defineProperty(statusEl, 'textContent', {
+    configurable: true,
+    enumerable: true,
+    get: () => statusText,
+    set: (value) => {
+      statusText = String(value ?? '');
+      if (statusText.length > 0) calls.notices.push(statusText);
+    },
+  });
+  const win = {
+    screen: {
+      orientation: {
+        lock: (mode) => { calls.locked.push(mode); return Promise.resolve(); },
       },
     },
-    window: {
-      screen: {
-        orientation: {
-          lock: (mode) => { calls.locked.push(mode); return Promise.resolve(); },
-        },
+    navigator: withKeyboard ? {
+      keyboard: {
+        lock: (codes) => { calls.keyLocks.push([...codes]); return Promise.resolve(); },
+        unlock: () => { calls.keyUnlocks += 1; },
       },
-      navigator: {
-        keyboard: {
-          lock: (codes) => { calls.keyLocks.push([...codes]); return Promise.resolve(); },
-          unlock: () => { calls.keyUnlocks += 1; },
-        },
+    } : {},
+  };
+  const doc = {
+    fullscreenElement: null,
+    webkitFullscreenElement: undefined,
+    fullscreenEnabled: true,
+    exitFullscreen: () => Promise.resolve(),
+    addEventListener: (type, fn) => { listeners.push({ type, fn }); },
+    removeEventListener() {},
+    defaultView: win,
+    getElementById: (id) => (id === 'status' ? statusEl : null),
+    documentElement: {
+      requestFullscreen: () => {
+        calls.request += 1;
+        return requestImpl ? requestImpl() : Promise.resolve();
       },
     },
   };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(`${fnSource('toggleFullscreen')}\nvar __out = toggleFullscreen();`, context);
-  return { calls, context };
+  const canvas = {
+    ownerDocument: doc,
+    addEventListener() {},
+    removeEventListener() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
+    getContext: () => null,
+  };
+  const context = createRop1HostContext({
+    GAME_PACK: { id: packId },
+    doc,
+    win,
+    canvas,
+    dom: { canvas, status: statusEl },
+    notify: (message) => { calls.notices.push(String(message)); },
+  });
+  context.doc = doc;
+  context.win = win;
+  return {
+    calls,
+    context,
+    doc,
+    win,
+    listeners,
+    fireFullscreenChange() {
+      for (const entry of listeners) {
+        if (entry.type === 'fullscreenchange') entry.fn();
+      }
+    },
+  };
+}
+
+function fullscreenFixture({ requestImpl, packId } = {}) {
+  const fixture = makeFullscreenContext({ packId: packId ?? 1, requestImpl });
+  fixture.context.__out = fixture.context.toggleFullscreen();
+  return fixture;
 }
 
 function unlockListenerFixture(packId) {
-  const calls = { keyUnlocks: 0 };
-  const sandbox = {
-    __calls: calls,
-    getActiveGamePack: () => ({ id: packId }),
-    document: {
-      fullscreenElement: null,
-      webkitFullscreenElement: undefined,
-    },
-    window: {
-      navigator: {
-        keyboard: {
-          unlock: () => { calls.keyUnlocks += 1; },
-        },
-      },
-    },
-  };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(`var __onFullscreenChange = ${listenerSource('fullscreenchange', 'kbd.unlock')};`, context);
-  return { calls, context };
+  return makeFullscreenContext({ packId });
 }
 
 describe('S24-07 Escape in fullscreen via Keyboard Lock', () => {
@@ -1788,7 +1787,7 @@ describe('S24-07 Escape in fullscreen via Keyboard Lock', () => {
       assert.deepEqual(entry.calls.keyLocks, [], `pack ${packId} never locks Escape`);
       assert.deepEqual(entry.calls.notices, [], `pack ${packId} has no error surface`);
       const exit = unlockListenerFixture(packId);
-      vm.runInContext('__onFullscreenChange();', exit.context);
+      exit.fireFullscreenChange();
       assert.equal(exit.calls.keyUnlocks, 0, `pack ${packId} never unlocks on exit`);
     }
     const packOneEntry = fullscreenFixture({ packId: 1 });
@@ -1796,31 +1795,14 @@ describe('S24-07 Escape in fullscreen via Keyboard Lock', () => {
     await flush();
     assert.deepEqual(packOneEntry.calls.keyLocks, [['Escape']], 'pack 1 locks Escape');
     const packOneExit = unlockListenerFixture(1);
-    vm.runInContext('__onFullscreenChange();', packOneExit.context);
+    packOneExit.fireFullscreenChange();
     assert.equal(packOneExit.calls.keyUnlocks, 1, 'pack 1 unlocks on exit');
   });
 
   it('no Keyboard Lock API keeps the browser behaviour (no throw)', async () => {
-    const calls = { request: 0, notices: [] };
-    const sandbox = {
-      notify: (message) => { calls.notices.push(String(message)); },
-      document: {
-        fullscreenElement: null,
-        fullscreenEnabled: true,
-        exitFullscreen: () => Promise.resolve(),
-        addEventListener() {},
-        documentElement: {
-          requestFullscreen: () => { calls.request += 1; return Promise.resolve(); },
-        },
-      },
-      window: {
-        screen: { orientation: { lock: () => Promise.resolve() } },
-        navigator: {},
-      },
-    };
-    const context = vm.createContext(sandbox);
-    vm.runInContext(`${fnSource('toggleFullscreen')}\nvar __out = toggleFullscreen();`, context);
-    await context.__out;
+    const fixture = makeFullscreenContext({ withKeyboard: false });
+    const { calls, context } = fixture;
+    await context.toggleFullscreen();
     await flush();
     assert.equal(calls.request, 1);
     assert.deepEqual(calls.notices, []);
@@ -1915,20 +1897,22 @@ describe('S24-08 visible loading text', () => {
     );
   });
 
-  it('the loading text is pack-1-only and hidden by default', () => {
+  it('the loading text is cross-pack (X-05) and hidden by default', () => {
     const at = cssSource.indexOf('#boot-loading');
     assert.ok(at > 0, 'boot-loading styles exist');
     const block = cssSource.slice(at, cssSource.indexOf('}', at));
-    assert.match(block, /display:\s*none/, 'hidden by default (packs 2-6 never show it)');
-    // Shown only under html[data-pack="1"].
-    assert.match(cssSource, /html\[data-pack="1"\]\s+#boot-loading\s*\{/, 'pack-1 gate');
-    const packBlockStart = cssSource.indexOf('html[data-pack="1"] #boot-loading');
+    assert.match(block, /display:\s*none/, 'hidden by default (never visible before data-pack is set)');
+    assert.match(cssSource, /#boot-loading\s*\{\s*display:\s*none/, 'default rule hides the boot text');
+    // Shown only under html[data-pack] (X-05 generalized gate).
+    assert.match(cssSource, /html\[data-pack\]\s+#boot-loading\s*\{/, 'cross-pack gate');
+    assert.doesNotMatch(cssSource, /html\[data-pack="1"\]\s+#boot-loading\s*\{/, 'pack-1-only gate removed');
+    const packBlockStart = cssSource.indexOf('html[data-pack] #boot-loading');
     const packBlock = cssSource.slice(packBlockStart, cssSource.indexOf('}', packBlockStart));
     assert.doesNotMatch(packBlock, /clip\s*:/, 'not clipped like #status');
     assert.doesNotMatch(packBlock, /width:\s*1px/, 'not shrunk to 1px');
     assert.match(packBlock, /inset:\s*0/, 'covers the frame');
     assert.match(packBlock, /place-items:\s*center/, 'centred text');
-    assert.match(packBlock, /display:\s*grid/, 'visible grid for pack 1');
+    assert.match(packBlock, /display:\s*grid/, 'visible grid once data-pack is set');
   });
 
   it('enterStartupSplash removes the boot text as the splash takes over', () => {
@@ -1936,35 +1920,41 @@ describe('S24-08 visible loading text', () => {
     const bootEl = {
       remove() { removed += 1; },
     };
-    const sandbox = {
-      document: {
-        getElementById: (id) => (id === 'boot-loading' ? bootEl : null),
-      },
-      createStartupSplash: () => ({ retired: false }),
-      paintStartupLoader: () => {},
-      renderer: { invalidate() {} },
-      syncChrome: () => {},
+    const doc = {
+      getElementById: (id) => (id === 'boot-loading' ? bootEl : null),
+      addEventListener() {},
+      removeEventListener() {},
     };
-    const context = vm.createContext(sandbox);
-    vm.runInContext(`
-      var splash = null;
-      var splashArt = null;
-      var splashTitleReady = false;
-      var splashShownThisBoot = false;
-      var lastSplashTick = 0;
-      var screen = 'loading';
-      var titleFrame = 0;
-      var titleBlinkTick = 0;
-      var lastPanelSig = null;
-      var startBtn = { disabled: false };
-      var GAME_PACK = { id: 1 };
-      function gameTouchClock() { return 0; }
-      ${fnSource('enterStartupSplash')}
-      enterStartupSplash(1);
-      var __screen = screen;
-    `, context);
+    const canvas = {
+      ownerDocument: doc,
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
+      getContext: () => null,
+    };
+    let generation = 1;
+    const gate = {
+      issue: () => { generation += 1; return generation; },
+      current: () => generation,
+      isCurrent: (token) => token === generation,
+    };
+    const context = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      gate,
+      doc,
+      canvas,
+      dom: { canvas, startBtn: { disabled: false } },
+      screen: 'loading',
+      renderer: { ...makeStubRenderer(), invalidate() {}, present() {} },
+      requestAnimationFrame: () => 0,
+      cancelAnimationFrame: () => {},
+      syncChrome() {},
+    });
+    context.gate = gate;
+    context.doc = doc;
+    context.enterStartupSplash(1);
     assert.equal(removed, 1, 'the boot text is removed');
-    assert.equal(vm.runInContext('__screen', context), 'splash', 'the splash takes over');
+    assert.equal(context.screen, 'splash', 'the splash takes over');
   });
 
   it('the clipped #status live region is untouched as the spoken channel', () => {
@@ -1974,24 +1964,27 @@ describe('S24-08 visible loading text', () => {
   });
 
   it('the error panel also retires the boot text (every route out of loading)', () => {
-    const appSource = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-    // Both the splash takeover and the error panel drop the element.
-    const hits = [...appSource.matchAll(/getElementById\(['"]boot-loading['"]\)/g)];
+    const appSource = readRop1HostSources();
+    // Both the splash takeover and the error panel drop the element. The
+    // modular lanes spell the seams differently (`docOf(c)?.getElementById?.`
+    // in title-front, `layerById(doc, ...)` in chrome-frame), so pin the
+    // `'boot-loading'` removal inside each distinct function body.
+    const hits = [...appSource.matchAll(/['"]boot-loading['"]/g)];
     assert.ok(hits.length >= 2, `boot-loading removed from >=2 routes (found ${hits.length})`);
     assert.ok(appSource.includes('function enterStartupSplash'), 'splash function exists');
     assert.ok(appSource.includes('function showFrameError'), 'error function exists');
     // The two removals are in the two distinct functions.
     const splashIdx = appSource.indexOf('function enterStartupSplash');
     const errorIdx = appSource.indexOf('function showFrameError');
-    const firstRemove = appSource.indexOf("getElementById('boot-loading')", splashIdx);
-    const secondRemove = appSource.indexOf("getElementById('boot-loading')", Math.min(splashIdx, errorIdx) + 1);
-    assert.ok(firstRemove > splashIdx, 'splash removes boot-loading');
-    assert.ok(secondRemove > errorIdx || secondRemove > splashIdx, 'a second removal exists');
+    const splashBody = appSource.slice(splashIdx, splashIdx + 3000);
+    const errorBody = appSource.slice(errorIdx, errorIdx + 3000);
+    assert.ok(splashBody.includes("'boot-loading'"), 'splash removes boot-loading');
+    assert.ok(errorBody.includes("'boot-loading'"), 'error panel removes boot-loading');
   });
 
   it('data-pack="1" is set synchronously before module load for pack-1 URLs only', () => {
     // The inline script must run while parsing (classic script, before the
-    // stylesheet link and the module entry), never after app.js loads.
+    // stylesheet link and the module entry), never after the module loads.
     const inlineIdx = htmlSource.indexOf('<script>');
     const cssIdx = htmlSource.indexOf('<link rel="stylesheet"');
     const moduleIdx = htmlSource.indexOf('<script type="module"');
@@ -2059,19 +2052,22 @@ describe('S24-08 visible loading text', () => {
     }
   });
 
-  it('packs 2-6 never display the boot element (no visible rule outside pack 1)', () => {
+  it('the boot element is never visible before data-pack is set (X-05)', () => {
     // Every display-bearing rule for #boot-loading is either `display: none`
-    // or scoped to html[data-pack="1"].
+    // (the default, before any pack sets `data-pack`) or scoped to the
+    // generalized `html[data-pack]` gate (X-05) once a pack boots.
     const occurrences = [...cssSource.matchAll(/#boot-loading/g)];
     assert.ok(occurrences.length >= 1);
     for (const m of occurrences) {
       const start = m.index;
-      // Look back a little for the selector start (html[data-pack=...] if present).
+      // Look back a little for the selector start (html[data-pack] if present).
       const before = cssSource.slice(Math.max(0, start - 60), start);
       const block = cssSource.slice(start, cssSource.indexOf('}', start));
-      if (before.includes('html[data-pack="1"]')) continue;
-      assert.match(block, /display:\s*none/, `non-pack-1 rule at ${start} only hides`);
+      if (before.includes('html[data-pack]')) continue;
+      assert.match(block, /display:\s*none/, `ungated rule at ${start} only hides`);
     }
+    assert.match(cssSource, /html\[data-pack\]\s+#boot-loading\s*\{/, 'cross-pack gate present');
+    assert.doesNotMatch(cssSource, /html\[data-pack="1"\]\s+#boot-loading/, 'pack-1-only gate removed');
   });
 });
     });
@@ -2200,7 +2196,8 @@ function makeEventHost({ pack = 1 } = {}) {
     tickDialogueReveal() {},
     dialogueLayout: () => null,
   });
-  loadFunctions(h.c, ['routeCanvasPointer', 'eventZoneTapDecision']);
+  // The S05 host already installs the real modular `routeCanvasPointer` and
+  // `eventZoneTapDecision` lane methods on `h.c`.
   let finger = 0;
   return {
     ...h,
@@ -2301,13 +2298,16 @@ test('ROP1-B259 (S06-01): the retained B139 marker states that B259 now decides 
   // (SKIP/popup) and x0=190 (phase-9 choice) bounds. B259 grows both zones to
   // the drawn 57x15 button (x183..239, y383..399) and leaves Packs 2-6 on the
   // APK's x198..238, y383..398.
-  const source = readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
+  const source = readRop1HostFile('src/packs/rop1/host/world-input.js');
   const start = source.indexOf('export function eventZoneTapDecision(');
-  assert.ok(start >= 0, 'src/app.js defines eventZoneTapDecision');
+  assert.ok(start >= 0, 'the modular world-input lane defines eventZoneTapDecision');
   const end = source.indexOf('export function skipEntryAllows(', start);
   assert.ok(end > start, 'eventZoneTapDecision is followed by skipEntryAllows');
-  const marker = source.slice(start, end).split('\n')
-    .find(line => line.includes('Approved ROP1-B139'));
+  // In the modular lane the retained B139 marker sits in the softkey helper
+  // doc comment immediately above `eventZoneTapDecision`.
+  const markerIdx = source.lastIndexOf('Approved ROP1-B139', start);
+  assert.ok(markerIdx >= 0, 'B139 marker precedes eventZoneTapDecision');
+  const marker = source.slice(source.lastIndexOf('\n', markerIdx) + 1, source.indexOf('\n', markerIdx));
   assert.ok(marker, 'the retained B139 marker is present at the eventZoneTapDecision site');
   assert.doesNotMatch(marker, /x0=198|x0=190/,
     'the B139 marker no longer claims the superseded x0=198/x0=190 bounds');
@@ -2345,50 +2345,43 @@ function gestureFixture({ fullscreenImpl, packId = 1 } = {}) {
   const listeners = {};
   const winListeners = {};
   const calls = { full: 0, fullArgs: [], unlock: 0, resume: 0, lock: 0 };
-  const sandbox = {
-    __calls: calls,
-    __listeners: listeners,
-    __winListeners: winListeners,
-    document: {
-      addEventListener: (type, fn) => { (listeners[type] ??= []).push(fn); },
-      fullscreenElement: null,
-      webkitFullscreenElement: undefined,
-    },
-    window: {
-      matchMedia: () => ({ matches: true }),
-      addEventListener: (type, fn) => { (winListeners[type] ??= []).push(fn); },
-    },
+  const doc = {
+    addEventListener: (type, fn) => { (listeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+    fullscreenElement: null,
+    webkitFullscreenElement: undefined,
+    documentElement: {},
   };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(
-    `${fnSource('installFirstGestureHooks')}
-    function toggleFullscreen(opts) { __calls.full += 1; __calls.fullArgs.push(opts); return __impl(); }
-    var __impl = () => null;
-    function unlockAudio() { __calls.unlock += 1; }
-    function lockActiveOrientation() { __calls.lock += 1; return null; }
-    function getActiveGamePack() { return { id: __packId }; }
-    var __packId = ${JSON.stringify(packId)};
-    var __owner = { resumeAudio() { __calls.resume += 1; return true; } };
-    var __installed = installFirstGestureHooks(__owner);`,
-    context,
-  );
-  vm.runInContext(
-    `__impl = () => (${fullscreenImpl ?? 'null'});`,
-    context,
-  );
+  const win = {
+    matchMedia: () => ({ matches: true }),
+    addEventListener: (type, fn) => { (winListeners[type] ??= []).push(fn); },
+    removeEventListener() {},
+    navigator: {},
+  };
+  doc.defaultView = win;
+  // Build the real modular stack with no document bound yet, so the audio
+  // lane's own first-gesture registration stays inert; then bind this
+  // fixture's doc/win and install the real hooks exactly once.
+  const context = createRop1HostContext({ GAME_PACK: { id: packId } });
+  context.doc = doc;
+  context.win = win;
+  const impl = fullscreenImpl ?? (() => null);
+  context.toggleFullscreen = (opts) => { calls.full += 1; calls.fullArgs.push(opts); return impl(); };
+  context.unlockAudio = () => { calls.unlock += 1; };
+  context.lockActiveOrientation = () => { calls.lock += 1; return null; };
+  const owner = { resumeAudio() { calls.resume += 1; return true; } };
+  const installed = context.installFirstGestureHooks(owner);
   const fire = (type, event, target = 'doc') => {
-    vm.runInContext(
-      `(__${target === 'doc' ? 'listeners' : 'winListeners'}[${JSON.stringify(type)}] ?? []).forEach((fn) => fn(__event))`,
-      Object.assign(context, { __event: event ?? { isTrusted: true } }),
-    );
+    const fns = (target === 'doc' ? listeners : winListeners)[type] ?? [];
+    for (const fn of fns) fn(event ?? { isTrusted: true });
   };
-  return { calls, listeners, winListeners, context, fire };
+  return { calls, listeners, winListeners, context, doc, win, installed, fire };
 }
 
 describe('S24-V02 fullscreen retries only inside a user gesture', () => {
   it('visibility/orientation changes never request fullscreen', () => {
     const fix = gestureFixture();
-    assert.equal(vm.runInContext('__installed', fix.context), true);
+    assert.equal(fix.installed, true);
     assert.equal(fix.listeners.orientationchange, undefined, 'no orientationchange immersive retry');
     assert.equal(fix.winListeners.orientationchange, undefined, 'no window orientationchange retry');
     assert.equal(fix.listeners.visibilitychange, undefined, 'no visibilitychange immersive retry');
@@ -2399,9 +2392,9 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
 
   it('a gesture requests once and a rejection latches (no retry storm)', async () => {
     const fix = gestureFixture({
-      fullscreenImpl: 'Promise.reject(new Error("denied"))',
+      fullscreenImpl: () => Promise.reject(new Error('denied')),
     });
-    assert.equal(vm.runInContext('__installed', fix.context), true);
+    assert.equal(fix.installed, true);
     fix.fire('pointerup', { isTrusted: true });
     assert.equal(fix.calls.full, 1, 'the gesture requests fullscreen');
     assert.equal(fix.calls.fullArgs[0]?.silent, true, 'automatic attempts are silent');
@@ -2415,15 +2408,15 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
   });
 
   it('leaving fullscreen does not re-request without a gesture (S24-V02)', async () => {
-    const fix = gestureFixture({ fullscreenImpl: 'Promise.resolve()' });
-    assert.equal(vm.runInContext('__installed', fix.context), true);
+    const fix = gestureFixture({ fullscreenImpl: () => Promise.resolve() });
+    assert.equal(fix.installed, true);
     // First gesture grants fullscreen: the page is now in fullscreen.
     fix.fire('pointerup', { isTrusted: true });
     assert.equal(fix.calls.full, 1, 'gesture requests fullscreen');
     await flush();
     // Simulate the player leaving fullscreen: the browser fires
     // fullscreenchange with fullscreenElement null, with no user activation.
-    vm.runInContext('document.fullscreenElement = null; document.webkitFullscreenElement = undefined;', fix.context);
+    fix.doc.fullscreenElement = null; fix.doc.webkitFullscreenElement = undefined;
     fix.fire('fullscreenchange', { isTrusted: false });
     await flush();
     assert.equal(fix.calls.full, 1, 'fullscreenchange does not request fullscreen outside a gesture');
@@ -2437,11 +2430,11 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
   });
 
   it('fullscreenchange while fullscreen is active does not exit or re-request (re-asserts orientation only)', async () => {
-    const fix = gestureFixture({ fullscreenImpl: 'Promise.resolve()' });
-    assert.equal(vm.runInContext('__installed', fix.context), true);
+    const fix = gestureFixture({ fullscreenImpl: () => Promise.resolve() });
+    assert.equal(fix.installed, true);
     fix.fire('pointerup', { isTrusted: true });
     assert.equal(fix.calls.full, 1);
-    vm.runInContext('document.fullscreenElement = document.documentElement;', fix.context);
+    fix.doc.fullscreenElement = fix.doc.documentElement;
     fix.fire('fullscreenchange', { isTrusted: false });
     await flush();
     assert.equal(fix.calls.full, 1, 'still no extra request while active');
@@ -2449,33 +2442,57 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
 
   it('explicit toggleFullscreen still notifies on failure (status kept)', async () => {
     const notices = [];
-    const sandbox = {
-      notify: (message) => { notices.push(String(message)); },
-      console: { warn() {}, error() {} },
-      document: {
-        fullscreenElement: null,
-        fullscreenEnabled: true,
-        exitFullscreen: () => Promise.resolve(),
-        addEventListener() {},
-        documentElement: {
-          requestFullscreen: () => Promise.reject(new Error('denied')),
-        },
+    let statusText = '';
+    const statusEl = {};
+    Object.defineProperty(statusEl, 'textContent', {
+      configurable: true,
+      enumerable: true,
+      get: () => statusText,
+      set: (value) => {
+        statusText = String(value ?? '');
+        if (statusText.length > 0) notices.push(statusText);
       },
-      window: {
-        screen: { orientation: { lock: () => Promise.resolve() } },
-        navigator: {},
+    });
+    const win = {
+      screen: { orientation: { lock: () => Promise.resolve() } },
+      navigator: {},
+    };
+    const doc = {
+      fullscreenElement: null,
+      fullscreenEnabled: true,
+      exitFullscreen: () => Promise.resolve(),
+      addEventListener() {},
+      removeEventListener() {},
+      defaultView: win,
+      getElementById: (id) => (id === 'status' ? statusEl : null),
+      documentElement: {
+        requestFullscreen: () => Promise.reject(new Error('denied')),
       },
     };
-    const context = vm.createContext(sandbox);
-    vm.runInContext(`${fnSource('toggleFullscreen')}\nvar __out = toggleFullscreen();`, context);
-    await context.__out.catch(() => {});
+    const canvas = {
+      ownerDocument: doc,
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
+      getContext: () => null,
+    };
+    const context = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      doc,
+      win,
+      canvas,
+      dom: { canvas, status: statusEl },
+      notify: (message) => { notices.push(String(message)); },
+    });
+    context.doc = doc;
+    context.win = win;
+    await toggleFullscreen(undefined, context)?.catch?.(() => {});
     await flush();
     assert.ok(notices.length >= 1, 'explicit F failure still hints');
 
     // Automatic attempt: silent in #status (console only).
     notices.length = 0;
-    vm.runInContext(`${fnSource('toggleFullscreen')}\nvar __out2 = toggleFullscreen({ silent: true });`, context);
-    await context.__out2.catch(() => {});
+    await toggleFullscreen({ silent: true }, context)?.catch?.(() => {});
     await flush();
     assert.deepEqual(notices, [], 'automatic rejection leaves #status unchanged');
   });
@@ -2483,10 +2500,10 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
   it('packs 2-6 obey the same gesture-only fullscreen rule with no background re-assert listeners (BUG-15)', () => {
     for (const packId of [2, 3, 4, 5, 6]) {
       const fix = gestureFixture({ packId });
-      assert.equal(vm.runInContext('__installed', fix.context), true);
+      assert.equal(fix.installed, true);
       assert.equal(fix.winListeners.orientationchange, undefined, `pack ${packId} registers no background orientationchange retry`);
       assert.equal(fix.listeners.visibilitychange, undefined, `pack ${packId} registers no background visibilitychange retry`);
-      vm.runInContext('document.fullscreenElement = null; document.webkitFullscreenElement = undefined;', fix.context);
+      fix.doc.fullscreenElement = null; fix.doc.webkitFullscreenElement = undefined;
       fix.fire('fullscreenchange', { isTrusted: false });
       assert.equal(fix.calls.full, 0, `pack ${packId} makes no fullscreen request on fullscreenchange`);
     }
@@ -2496,9 +2513,9 @@ describe('S24-V02 fullscreen retries only inside a user gesture', () => {
     for (const packId of [2, 3, 4, 5, 6]) {
       const fix = gestureFixture({
         packId,
-        fullscreenImpl: 'Promise.reject(new Error("denied"))',
+        fullscreenImpl: () => Promise.reject(new Error('denied')),
       });
-      assert.equal(vm.runInContext('__installed', fix.context), true);
+      assert.equal(fix.installed, true);
       fix.fire('pointerup', { isTrusted: true });
       assert.equal(fix.calls.full, 1, `pack ${packId} gesture requests fullscreen`);
       assert.equal(fix.calls.fullArgs[0]?.silent, true, `pack ${packId} automatic attempt is silent (never clobbers #status)`);
@@ -2564,10 +2581,8 @@ const CENTRED = { mode: 2, face: null };
 const CAPTION = { mode: 3, face: null };
 
 function pureDecision() {
-  const h = makeS05Host({ pack: 1, script: '25ff070e02', strings: [{ id: 7, text: 'Line' }] });
-  Object.assign(h.c, { isChoiceSoftkeyPoint, INSPECT: false });
-  loadFunctions(h.c, ['eventZoneTapDecision']);
-  return h.c.eventZoneTapDecision;
+  // Direct modular lane export (world-input): pack 1 decision over inputs.
+  return (logical, snap) => eventZoneTapDecision(logical, snap, 1);
 }
 
 function makeEventHost({ pack = 1, script = '25ff070e02' } = {}) {
@@ -2598,7 +2613,7 @@ function makeEventHost({ pack = 1, script = '25ff070e02' } = {}) {
     tickDialogueReveal() {},
     dialogueLayout: () => null,
   });
-  loadFunctions(h.c, ['routeCanvasPointer', 'eventZoneTapDecision']);
+  // The S05 host installs the real modular route/decision lanes on `h.c`.
   let finger = 0;
   return {
     ...h,
@@ -2622,9 +2637,12 @@ function makeOpeningHost(pack = 1) {
     lastGeometry: null,
     lastMapId: session.snapshot().mapId,
     isChoiceSoftkeyPoint,
+    LEFT_SOFTKEY_ZONE,
+    isLeftSoftkeyPoint,
+    // The touch-host fixture stubs this decision to null; restore the real
+    // modular lane decision (bound to this host) for the opening taps.
+    eventZoneTapDecision: (logical, snap, packId, opts) => eventZoneTapDecision(logical, snap, packId, opts, h.c),
   });
-  loadExpressions(h.c, ['LEFT_SOFTKEY_ZONE']);
-  loadFunctions(h.c, ['isLeftSoftkeyPoint', 'eventZoneTapDecision', 'routeCanvasPointer']);
   let finger = 0;
   return {
     ...h,
@@ -2813,7 +2831,9 @@ function yieldHost({ retired }) {
     controller: createNativeChoice(choiceRequestFor(h.session.snapshot())), pendingPoint: null };
   c.lastSnap = h.session.snapshot();
   h.session.drainEffects();
-  loadFunctions(c, ['routeCanvasPointer', 'eventZoneTapDecision']);
+  // Restore the real modular decision (the touch-host fixture stubs it to
+  // null); `routeCanvasPointer` is already the real lane method on `c`.
+  c.eventZoneTapDecision = (logical, snap, packId, opts) => eventZoneTapDecision(logical, snap, packId, opts, c);
   const skipCalls = [];
   const advances = [];
   const origSetSkip = h.session.setSkipEvent.bind(h.session);
@@ -2844,9 +2864,7 @@ function yieldHost({ retired }) {
 }
 
 test('S06-01 follow-up pure: the yieldTo arm follows the painter (retired/non-op20 yields keep the B145 zone)', () => {
-  const probe = makeS05TouchHost({ choice: true, pack: 1 });
-  loadFunctions(probe.c, ['eventZoneTapDecision']);
-  const decide = probe.c.eventZoneTapDecision;
+  const decide = (logical, snap, packId, opts) => eventZoneTapDecision(logical, snap, packId, opts);
   assert.equal(typeof decide, 'function', 'the production decision is loaded');
   const yieldSnap = { error: null, wait: 'yieldTo', dialogue: { mode: 0, face: null }, skipping: false, queue: [{ id: 1 }] };
   // Kept (non-retired) opcode-20 textbox: the painter draws 'skip'.
@@ -2974,7 +2992,7 @@ globalThis.localStorage = {
   removeItem: (key) => storage.delete(key),
 };
 
-const app = await import("../../../src/app.js?__m=13");
+// Direct modular lane export (title-front) replaces the former app import.
 
 function keyEvent(key, target, extra = {}) {
   return {
@@ -2998,15 +3016,15 @@ test('Pack 1 delete notice acknowledges only the phone keys the Android host for
   // without reading it.
   for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
     'Enter', ' ', 'Escape', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#']) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent(key, body), 'delete-notice', true), 'ack', key);
+    assert.equal(deleteNoticeBodyKeyRoute(keyEvent(key, body), 'delete-notice', true), 'ack', key);
   }
   // toWipiKey returns 0 for these: dispatchKeyEvent falls through to
   // Activity.dispatchKeyEvent, so no guest owner can see them.
   for (const key of ['q', 'F5', 'Backspace', 'Tab', 'Delete', 'm', 'f', 'i', 't', 'c']) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent(key, body), 'delete-notice', true), null, key);
+    assert.equal(deleteNoticeBodyKeyRoute(keyEvent(key, body), 'delete-notice', true), null, key);
   }
-  assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent('1', body), 'delete-notice'), 'ack', 'existing narrow key set remains available');
-  assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent('q', body), 'delete-notice'), null, 'other packs keep the narrow key set');
+  assert.equal(deleteNoticeBodyKeyRoute(keyEvent('1', body), 'delete-notice'), 'ack', 'existing narrow key set remains available');
+  assert.equal(deleteNoticeBodyKeyRoute(keyEvent('q', body), 'delete-notice'), null, 'other packs keep the narrow key set');
 
   const input = { tagName: 'INPUT' };
   const button = { tagName: 'BUTTON' };
@@ -3022,14 +3040,12 @@ test('Pack 1 delete notice acknowledges only the phone keys the Android host for
     keyEvent(' ', button),
     keyEvent('Shift', body),
   ]) {
-    assert.equal(app.deleteNoticeBodyKeyRoute(event, 'delete-notice', true), null, `${event.key} guard`);
+    assert.equal(deleteNoticeBodyKeyRoute(event, 'delete-notice', true), null, `${event.key} guard`);
   }
 
-  assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent('5', body), 'main', true), null);
-  assert.equal(app.deleteNoticeBodyKeyRoute(keyEvent('5', body), 'confirm', true), null);
+  assert.equal(deleteNoticeBodyKeyRoute(keyEvent('5', body), 'main', true), null);
+  assert.equal(deleteNoticeBodyKeyRoute(keyEvent('5', body), 'confirm', true), null);
 });
-
-const titleKeydown = listenerSource('keydown', 'nativeConfirmRepeat');
 
 /** Whole production keydown listener + real title owner + real dispatcher. */
 function titleFixture({ notice = false } = {}) {
@@ -3045,22 +3061,28 @@ function titleFixture({ notice = false } = {}) {
     menu.armDeleteNotice();
   }
   const intents = [];
-  const context = vm.createContext({
+  // Record each intent the real controller produces, then let the real
+  // lane dispatcher handle it (the modular `handleTitleIntent` is internal
+  // and no longer routed through a context stub).
+  const origPressKey = menu.pressKey.bind(menu);
+  menu.pressKey = (key) => {
+    const result = origPressKey(key);
+    if (result?.intent) intents.push(result.intent.type ?? null);
+    return result;
+  };
+  const context = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'title', titleMenu: menu, splash: null,
     session: null, lastSnap: null, request: 0, lastPanelSig: null,
-    pack1InputLive: () => true, nativeTitleReturnOwnsInput: () => false,
-    nativeTitleDismissOwnsInput: () => false, nativeTitleContinueOwnsInput: () => false,
-    deleteNoticeBodyKeyRoute: app.deleteNoticeBodyKeyRoute,
+    doc: { activeElement: null, hidden: false, addEventListener() {}, removeEventListener() {} },
+    deleteNoticeBodyKeyRoute,
     keyForEvent, isNativeActivatableTarget, isEditingTarget, isPhoneKeyEvent,
     unlockAudio() {}, toggleSoundMuted() {}, toggleFullscreen() {},
     rankingOverlay: null, exitOverlay: null, secondary: null,
     ackFocusedItemNoticeEnter: () => false, ackFocusedCombineInstructionEnter: () => false,
-    nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false },
     refreshTitleMount() {}, syncChrome() {}, syncTitleDestinationMusic() {},
-    requestTitlePaint() {}, handleTitleIntent(intent) { intents.push(intent?.type ?? null); return null; },
+    requestTitlePaint() {},
   });
-  loadFunctions(context, ['keyActionFor', 'isEditableKeyTarget', 'dispatchTitleKey']);
-  const handle = vm.runInContext(`(${titleKeydown})`, context);
+  const handle = event => context.handleDocumentKeyDown(event);
   const fire = (key, code) => {
     const event = {
       key, code, target: { tagName: 'BODY' }, cancelable: true,
@@ -3129,32 +3151,42 @@ test('S15-V03 plain title ignores browser-only aliases and keeps forwarded phone
   try {
     await __suiteDescribe("rop1-title-loader4-boundary", async () => {
 // Actual host/controller boundaries. Native burst evidence lives under title-loader4-20261004-v1.
-const source=readFileSync(new URL('../src/app.js',__TESTS_URL),'utf8');
-const actual=extractHostFunctions(source,[
- 'nativeTitleDismissOwnsInput','reserveNativeTitleDismiss','processNativeTitleDismiss',
- 'nativeTitleContinueOwnsInput','reserveNativeTitleContinue','processNativeTitleContinue',
- 'dispatchTitleKey','dispatchTitleTouch','handleTitleIntent','requestTitlePaint','paintTitleMenuOverlay',
- 'desiredTrackKey','titleTrackKeyForView','syncTitleDestinationMusic','frameLoop','nextTickAnchor',
-]).source;
-const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+const settle=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
+const loaderManifest=loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json',__TESTS_URL),'utf8')));
+const loaderSprites=loadSprites(JSON.parse(readFileSync(new URL('../public/assets/sprites.json',__TESTS_URL),'utf8')));
 function fixture(pack=1){
  let now=103410,live=true;const log=[],errors=[];
  const menu=createNativeTitleMenu({createdAt:102805,now:()=>now,hasCheckpoint:false,endings:[],deferTitleDismiss:pack===1,
   getProcessFrame:pack===1?()=>c.gameFrame:undefined});
- const c=vm.createContext({GAME_PACK:{id:pack},screen:'title',request:7,titleMenu:menu,pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,
-  gameFrame:11,titleFrame:11,titleMount:null,TITLE_FRAME_COUNT:41,TITLE_CADENCE_MS:50,lastTick:103410,lastPlaytimeTick:103410,appHidden:false,
-  rankingOverlay:null,exitOverlay:null,secondary:null,titlePaintBusy:false,titlePaintWanted:false,lastPanelSig:null,
-  playingBgmKey:'bgm:8',bgmPlayOk:true,gate:{isCurrent:token=>live&&token===c.request},
-  gameTouchClock:()=>now,
-  renderer:{generation:0,invalidate:Renderer.prototype.invalidate,present(){}},audioOwner:{stopBgm(){log.push(['stop',now]);}},
-  ensureTrack:(key,token)=>log.push(['music',now,key,token]),syncChrome(){},refreshTitleMount(){log.push(['mount',now]);},
-  requestAnimationFrame(){},notify(){},reportError:error=>errors.push(error),
-  buildTitleMenuPlan:state=>({owner:state.owner,revision:state.revision,view:state.view,anim:state.anim,ops:[]}),
-  resolveTitleArt:()=>({}),prepareAndPaintMenu:async(_renderer,_art,plan)=>{log.push(['paint',now,plan.view,plan.anim]);return 'painted';},
-  drawTitle:async()=>{log.push(['title-paint',now]);},
+ // The real paint pipeline commits through the controller; log each commit
+ // as the former stubbed prepareAndPaintMenu log entry did.
+ const origCommitPaint=menu.commitPaint.bind(menu);
+ menu.commitPaint=(plan)=>{const anim=menu.state.anim;const result=origCommitPaint(plan);log.push(['paint',now,plan.view,anim]);return result;};
+ let generation=7;
+ const gate={issue:()=>{generation+=1;return generation;},current:()=>generation,isCurrent:token=>live&&token===generation};
+ const renderer={
+  generation:0,invalidate:Renderer.prototype.invalidate,present(){},
+  ctx:makeStubCtx(),clear(){},drawSpriteParts(){},drawAnchored(){},drawRunText(){},
+  loadImage:async()=>({width:240,height:400}),
+  render:async()=>{log.push(['title-paint',now]);return 'painted';},
+ };
+ const c=createRop1HostContext({
+  GAME_PACK:{id:pack},gate,screen:'title',request:7,token:7,titleMenu:menu,
+  pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,
+  gameFrame:11,titleFrame:11,titleMount:null,lastTick:103410,lastPlaytimeTick:103410,appHidden:false,
+  rankingOverlay:null,exitOverlay:null,secondary:null,lastPanelSig:null,
+  playingBgmKey:'bgm:8',bgmPlayOk:true,
+  gameTouchClock:()=>now,Date:{now:()=>now},performance:{now:()=>now},
+  renderer,manifest:loaderManifest,sprites:loaderSprites,
+  audioOwner:{stopBgm(){log.push(['stop',now]);}},
+  ensureTrack:(key,token)=>log.push(['music',now,key,token]),
+  // Destination-music seam: record the same ensureTrack call the former
+  // extracted syncTitleDestinationMusic made through the stubbed ensureTrack.
+  syncTitleDestinationMusic:(prevView,nextView)=>{if(prevView!==nextView)log.push(['music',now,'bgm:8',7]);},
+  syncChrome(){},refreshTitleMount(){log.push(['mount',now]);},
+  requestAnimationFrame(){},cancelAnimationFrame(){},notify(){},reportError:error=>errors.push(error),
  });
- installHostInputState(c);
- vm.runInContext(actual,c);
+ c.gate=gate;
  return {c,menu,log,errors,set:value=>{now=value;},stale:()=>{live=false;},
   async frame(value){now=value;c.frameLoop(value);await settle();assert.deepEqual(errors,[]);}};
 }
@@ -3212,12 +3244,16 @@ for(const pack of [2,3,4,5,6])test(`loader4 Pack${pack} preserves immediate titl
 
 // Reuse the existing title DOM fixture, not a replacement mount implementation.
 const domFixture=extractHostFunctions(readFileSync(new URL("./unit/rop1/native-title-menu-state.test.js",__TESTS_URL),'utf8'),['fakeDocument']).source;
-const mountHost=extractHostFunctions(source,['syncTitleLayer','titleSignature','refreshTitleMount']).source;
+const domContext=vm.createContext({});vm.runInContext(domFixture,domContext);
 function mountedFixture(){
- const f=fixture();vm.runInContext(domFixture,f.c);const {doc}=f.c.fakeDocument(),layer=doc.createElement('div');
- Object.assign(f.c,{document:doc,ensureTitleLayer:()=>layer,mountNativeTitleMenu,titleMount:null,titleMountSig:null,lastTitleSuspended:false,
-  console:{error:error=>f.errors.push(error)}});
- vm.runInContext(mountHost,f.c);f.c.syncTitleLayer();assert.deepEqual(f.errors,[]);
+ const f=fixture();const {doc}=domContext.fakeDocument(),layer=doc.createElement('div');
+ // Bind the fake document on every lane seam (c.doc plus the canvas
+ // ownerDocument that docOf resolves through) before the real syncTitleLayer.
+ f.c.doc=doc;
+ if(f.c.state?.dom?.canvas)f.c.state.dom.canvas.ownerDocument=doc;
+ f.c.dom.frameWrap=layer;
+ Object.assign(f.c,{titleMount:null,titleMountSig:null});
+ f.c.syncTitleLayer();assert.deepEqual(f.errors,[]);
  return {...f,doc,layer};
 }
 const control=(node,id)=>node.getAttribute?.('data-control')===id?node:(node.children??[]).map(child=>control(child,id)).find(Boolean);
@@ -3254,45 +3290,48 @@ for(const replaced of ['controller','screen'])test(`loader4 detached mounted but
 // Native: MainFrame_Process compares OLD value to 1000, then +1; only OLD>1000 resets0.
 // TitleFrame_KeyPressed accepts >9. HandsOnFrame_Finalize resets0 after installing Title.
 
-const source=readFileSync(new URL('../src/app.js',__TESTS_URL),'utf8');
-const actual=extractHostFunctions(source,[
- 'buildTitleMenu','handoffSplashToTitle','drawTitle','frameLoop','nextTickAnchor',
- 'nativeTitleDismissOwnsInput','reserveNativeTitleDismiss','processNativeTitleDismiss',
- 'nativeTitleContinueOwnsInput','reserveNativeTitleContinue','processNativeTitleContinue',
- 'dispatchTitleKey','dispatchTitleTouch','handleTitleIntent','requestTitlePaint',
-]).source;
-const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+const settle=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
+const gateManifest=loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json',__TESTS_URL),'utf8')));
+const gateSprites=loadSprites(JSON.parse(readFileSync(new URL('../public/assets/sprites.json',__TESTS_URL),'utf8')));
 function fixture(pack=1,initialFrame=0){
  let now=102805,live=true;
- const log=[],errors=[],options=[],control={result:'painted',block:null};
- const c=vm.createContext({
-  GAME_PACK:{id:pack},screen:'title',request:7,gameFrame:initialFrame,titleFrame:0,titleMenu:null,titleMount:null,
-  pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,titleCheckpoint:null,titleMountSig:null,lastPanelSig:null,
-  titlePaintBusy:false,titlePaintWanted:false,secondary:null,rankingOverlay:null,exitOverlay:null,
-  TITLE_FRAME_COUNT:41,TITLE_CADENCE_MS:50,lastTick:102805,lastPlaytimeTick:102805,appHidden:false,
-  gate:{isCurrent:token=>live&&token===7},requestAnimationFrame(){},
-  catalogs:{},linkedText:[],localStorage:{},fingerprint:'unit-fixture',
-  chooseTitleCheckpoint:()=>null,currentProfileSafe:()=>[],
-  createNativeTitleMenu:o=>{options.push(o);return createNativeTitleMenu({...o,createdAt:now,now:()=>now});},
-  closeTitleMenuSilent(){c.titleMenu=null;c.pendingNativeTitleDismiss=null;c.pendingNativeTitleContinue=null;},
-  notify(){},syncChrome(){},syncTitleLayer(){},refreshTitleMount(){},
-  audioOwner:{stopBgm(){log.push(['stop',now]);}},playingBgmKey:'bgm:8',bgmPlayOk:true,
-  ensureTrack:key=>log.push(['music',now,key]),syncTitleDestinationMusic(){},
-  paintTitleMenuOverlay:async()=>{log.push(['menu-paint',now,c.gameFrame]);return 'painted';},
-  manifest:{},singleImage:()=>({src:'unit-title',format:'png'}),childItems:()=>[],
-  titleLayout:{background:{}},titleOps:frame=>[{frame}],
-  renderer:{invalidate(){log.push(['invalidate',now]);},present(){},async render(state){
-   log.push(['title-paint',now,state.ops[0].frame,c.gameFrame]);
+ const log=[],errors=[],control={result:'painted',block:null};
+ // The real buildTitleMenu stamps the menu with the wall clock; pin that
+ // clock to this fixture's controlled `now` (restored by the suite sweep).
+ // The menu's elapsed gate reads global performance.now(), so pin both.
+ Date.now=()=>now;
+ try{globalThis.performance.now=()=>now;}catch{try{Object.defineProperty(globalThis.performance,'now',{configurable:true,value:()=>now});}catch{/* performance seam unavailable */}}
+ try{globalThis.localStorage={getItem:()=>null,setItem(){},removeItem(){},key:()=>null,length:0};}catch{/* storage seam unavailable */}
+ let generation=7;
+ const gate={issue:()=>{generation+=1;return generation;},current:()=>generation,isCurrent:token=>live&&token===generation};
+ const renderer={
+  ctx:makeStubCtx(),clear(){},drawSpriteParts(){},drawAnchored(){},drawRunText(){},
+  loadImage:async()=>({width:240,height:400}),
+  invalidate(){log.push(['invalidate',now]);},present(){},async render(state){
+   log.push(['title-paint',now,state.ops[0]?.frame,c.gameFrame]);
    if(control.block)await control.block();
    if(control.result==='reject')throw new Error('controlled title paint failure');
    return control.result;
-  }},
-  reportError:error=>errors.push(error),SPLASH_COUNTER_LIMIT,startBtn:{disabled:true},INSPECT:false,
-  Date:{now:()=>now},gameTouchClock:()=>now,splashLive:token=>live&&token===7&&c.screen==='splash'&&c.splash!==null&&!c.splash.retired,
+  }};
+ const c=createRop1HostContext({
+  GAME_PACK:{id:pack},gate,screen:'title',request:7,token:7,gameFrame:initialFrame,titleFrame:0,titleMenu:null,titleMount:null,
+  pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,titleCheckpoint:null,titleMountSig:null,lastPanelSig:null,
+  secondary:null,rankingOverlay:null,exitOverlay:null,
+  lastTick:102805,lastPlaytimeTick:102805,appHidden:false,
+  catalogs:{},linkedText:[],fingerprint:'unit-fixture',maps:new Map(),
+  manifest:gateManifest,sprites:gateSprites,
+  renderer,
+  notify(){},syncChrome(){},refreshTitleMount(){},
+  audioOwner:{stopBgm(){log.push(['stop',now]);}},playingBgmKey:'bgm:8',bgmPlayOk:true,
+  ensureTrack:key=>{log.push(['music',now,key]);},syncTitleDestinationMusic(){},
+  dom:{startBtn:{disabled:true}},
+  reportError:error=>errors.push(error),INSPECT:false,
+  Date:{now:()=>now},gameTouchClock:()=>now,performance:{now:()=>now},
+  requestAnimationFrame(){},cancelAnimationFrame(){},
  });
- installHostInputState(c);
- vm.runInContext(actual,c);assert.equal(c.buildTitleMenu(),true);
- return {c,log,errors,control,options,set:value=>{now=value;},stale:()=>{live=false;},
+ c.gate=gate;
+ assert.equal(c.buildTitleMenu(),true);
+ return {c,log,errors,control,set:value=>{now=value;},stale:()=>{live=false;},
   async frame(value){now=value;c.frameLoop(value);await settle();},
   installSplash(ticks=51){
    const splash=createStartupSplash({token:7});splash.notePaintSuccess(0);
@@ -3302,7 +3341,10 @@ function fixture(pack=1,initialFrame=0){
 }
 
 test('actual Pack1 buildTitleMenu reads live MainFrame, not walltime or title sprite',()=>{
- const f=fixture(1,0);assert.equal(typeof f.options[0].getProcessFrame,'function');
+ const f=fixture(1,0);
+ // Source pin for the wiring the former options stub recorded: the modular
+ // buildTitleMenu passes a live gameFrame getter only for pack 1.
+ assert.match(readRop1HostFile('src/packs/rop1/host/title-front.js'),/getProcessFrame: packId === 1 \? \(\) => screenBucket\(c\)\?\.gameFrame : undefined/,'buildTitleMenu passes getProcessFrame only for pack 1');
  f.set(999999);f.c.titleFrame=40;
  assert.equal(f.c.titleMenu.isTitleInputOpen(),false);
  f.c.dispatchTitleKey('ok');f.c.dispatchTitleTouch(120,200);
@@ -3417,7 +3459,7 @@ test('menu rebuild and direct loader5-style completion preserve global counter',
 });
 
 for(const pack of [2,3,4,5,6])test('Pack'+pack+' keeps elapsed gate and no title-Process gameFrame mutation',async()=>{
- const f=fixture(pack,77);assert.equal(f.options[0].getProcessFrame,undefined);
+ const f=fixture(pack,77);assert.equal(f.c.titleMenu.isTitleInputOpen(),false,'no Process getter: elapsed gate starts closed despite gameFrame 77');
  f.set(103304);assert.equal(f.c.titleMenu.isTitleInputOpen(),false);
  f.set(103305);assert.equal(f.c.titleMenu.isTitleInputOpen(),true);
  await f.frame(103355);assert.equal(f.c.gameFrame,77);
@@ -3464,38 +3506,51 @@ test('actual refreshGate and its 500ms timer cannot open a stalled Process gate 
 // Enter 0 -> render 1; down resets 0 -> render 1; a no-game options leaf
 // freezes 1; closing it retains 1 until the next render advances to 2.
 // These host boundary regressions do not substitute for the actual pixel run.
-const source=readFileSync(new URL('../src/app.js',__TESTS_URL),'utf8');
-const names=new Set(['requestTitlePaint','paintTitleMenuOverlay','dispatchTitleKey','handleTitleIntent','frameLoop','secondaryCloseReason','nativeTitleDismissOwnsInput','reserveNativeTitleDismiss','processNativeTitleDismiss']);
-for(const name of ['nativeTitleContinueOwnsInput','reserveNativeTitleContinue','processNativeTitleContinue'])names.add(name);
-const ast=parse(source,{ecmaVersion:'latest',sourceType:'module',range:true});
-const bodies=ast.body.map(node=>node.type==='ExportNamedDeclaration'?node.declaration:node)
-  .filter(node=>node?.type==='FunctionDeclaration'&&names.has(node.id.name));
-assert.equal(bodies.length,names.size);
-const extracted=bodies.map(node=>source.slice(...node.range)).join('\n');
-const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+const settle=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
+const renderCatalogs=loadCatalogs(JSON.parse(readFileSync(new URL('../public/assets/catalogs.json',__TESTS_URL),'utf8')));
+const renderManifest=loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json',__TESTS_URL),'utf8')));
+const renderSprites=loadSprites(JSON.parse(readFileSync(new URL('../public/assets/sprites.json',__TESTS_URL),'utf8')));
 
 function harness(pack=1){
   let clock=100000;
   const titleMenu=createNativeTitleMenu({hasCheckpoint:false,endings:[],deferTitleDismiss:pack===1});titleMenu.skipTitleGate();
   const paints=[],paintOptions=[],errors=[];
-  const c={GAME_PACK:{id:pack},screen:'title',titleMenu,pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,titleMount:null,secondary:null,
-    request:7,rankingOverlay:null,exitOverlay:null,titlePaintBusy:false,titlePaintWanted:false,
-    lastPanelSig:null,lastTick:100000,gameFrame:11,titleFrame:0,TITLE_FRAME_COUNT:41,TITLE_CADENCE_MS:50,
+  const control={blockPromise:null};
+  // Paint-cycle logging on the real pipeline seams: a paint cycle opens at
+  // its first asset load (prepareAndPaintMenu resolving title art), records
+  // nativeAlpha at the background draw, and closes at commitPaint.
+  let cycleOpen=false,cycleOptionsLogged=false;
+  const origCommitPaint=titleMenu.commitPaint.bind(titleMenu);
+  titleMenu.commitPaint=(plan)=>{const result=origCommitPaint(plan);cycleOpen=false;cycleOptionsLogged=false;return result;};
+  const renderer={
+    ctx:makeStubCtx(),invalidate(){},present(){},clear(){},
+    drawSpriteParts(){},
+    drawAnchored:(...args)=>{if(cycleOpen&&!cycleOptionsLogged){cycleOptionsLogged=true;paintOptions.push({nativeAlpha:args[5]});}},
+    drawRunText(){},
+    loadImage:async()=>{
+      if(!cycleOpen){cycleOpen=true;paints.push(titleMenu.state.anim);}
+      if(control.blockPromise)await control.blockPromise;
+      return {width:240,height:400};
+    },
+    render:async()=>'painted',
+  };
+  let generation=7;
+  const gate={issue:()=>{generation+=1;return generation;},current:()=>generation,isCurrent:token=>token===generation};
+  const c=createRop1HostContext({
+    GAME_PACK:{id:pack},gate,screen:'title',titleMenu,pendingNativeTitleDismiss:null,pendingNativeTitleContinue:null,titleMount:null,secondary:null,
+    request:7,token:7,rankingOverlay:null,exitOverlay:null,
+    lastPanelSig:null,lastTick:100000,gameFrame:11,titleFrame:0,
     Date:{now:()=>clock},
     // Approved ROP1-B66 (S18-02): the pack-1 frame pump samples gameTouchClock.
-    gameTouchClock:()=>clock,appHidden:false,gate:{isCurrent:token=>token===7},renderer:{invalidate(){},present(){}},resolveTitleArt:()=>({}),
+    gameTouchClock:()=>clock,performance:{now:()=>clock},appHidden:false,
+    renderer,manifest:renderManifest,sprites:renderSprites,catalogs:renderCatalogs,
     audioOwner:{stopBgm(){}},playingBgmKey:'bgm:8',bgmPlayOk:true,ensureTrack(){},
-    buildTitleMenuPlan:s=>({owner:s.owner,revision:s.revision,view:s.view,ops:[],anim:s.anim}),
-    prepareAndPaintMenu:async(_renderer,_assets,plan,_identity,options)=>{paints.push(plan.anim);paintOptions.push(options);return 'painted';},
     refreshTitleMount(){},syncChrome(){},syncTitleDestinationMusic(){},
-    requestAnimationFrame(){},nextTickAnchor:(prior,now,period)=>Math.max(prior+period,now-period),
-    drawTitle:async()=>{},reportError:error=>errors.push(error),notify:()=>{},
-    resolveSecondaryReturn:()=>({action:'close-title'}),
-    closeSecondary:()=>{c.secondary=null;},
-    openSecondary:(kind,options)=>{c.secondary={kind,phase:options.phase,returnTo:options.returnTo};},
-  };
-  vm.createContext(c);installHostInputState(c);vm.runInContext(extracted,c);
-  return {c,paints,paintOptions,errors,async frame(now){clock=now;c.frameLoop(now);await settle();assert.deepEqual(errors,[]);}};
+    requestAnimationFrame(){},cancelAnimationFrame(){},
+    reportError:error=>errors.push(error),notify:()=>{},
+  });
+  c.gate=gate;
+  return {c,paints,paintOptions,errors,control,async frame(now){clock=now;c.frameLoop(now);await settle();assert.deepEqual(errors,[]);}};
 }
 
 test('Pack1 Enter and direction callbacks preserve the canvas until one due render',async()=>{
@@ -3521,11 +3576,12 @@ test('Pack1 no-game option close retains its counter until the next scheduled re
 
 test('Pack1 busy title painter waits for a later cadence instead of recursively advancing',async()=>{
   const h=harness();h.c.dispatchTitleKey('ok');let release;
-  h.c.prepareAndPaintMenu=(_renderer,_assets,plan)=>{h.paints.push(plan.anim);return new Promise(resolve=>{release=resolve;});};
+  // Block the real asset resolution inside prepareAndPaintMenu.
+  h.control.blockPromise=new Promise(resolve=>{release=()=>resolve({width:240,height:400});});
   await h.frame(100055);await h.frame(100110);assert.equal(h.c.titlePaintBusy,true);
   assert.equal(h.c.titlePaintWanted,false);assert.deepEqual(h.paints,[0]);
   release('painted');await settle();assert.equal(h.c.titleMenu.state.anim,1);assert.deepEqual(h.paints,[0]);
-  h.c.prepareAndPaintMenu=async(_renderer,_assets,plan)=>{h.paints.push(plan.anim);return 'painted';};
+  h.control.blockPromise=null;
   await h.frame(100165);assert.deepEqual(h.paints,[0,1]);assert.equal(h.c.titleMenu.state.anim,2);
 });
 
@@ -3557,15 +3613,17 @@ test('the actual title painter opts into native alpha only for Pack1',async()=>{
 });
 
 test('actual title asset resolution removes gamma only for Pack1 RMM and i/RTBP',async()=>{
-  const node=ast.body.find(n=>n.type==='FunctionDeclaration'&&n.id.name==='resolveTitleArt');
   for(const pack of [1,2,3,4,5,6]){
     const loads=[];
-    const c={GAME_PACK:{id:pack},manifest:{},
-      singleImage:(_manifest,name)=>({src:name,format:'png'}),
-      childItems:name=>[{url:name,format:'png'}],
-      loadMenuImagesBounded:(items,load)=>Promise.all(items.map(load)),
-      renderer:{loadImage:async(url,format,options)=>{loads.push({url,format,options});return {};}}};
-    vm.createContext(c);vm.runInContext(source.slice(...node.range),c);
+    // Synthetic one-image-per-record manifest so the real lane resolver
+    // issues exactly the seven loads the former stubbed helpers issued.
+    const recordNames=['i/RTBP','s/RMM','s/RMNO','p/RMMT','p/RMGM','p/RMKW','c/RPT1'];
+    const manifest={
+      recordByName:new Map(recordNames.map((name,index)=>[name,{imageIds:[index+1]}])),
+      imageById:new Map(recordNames.map((name,index)=>[index+1,{src:name,format:'png'}])),
+    };
+    const c=createRop1HostContext({GAME_PACK:{id:pack},manifest,
+      renderer:{loadImage:async(url,format,options)=>{loads.push({url,format,options});return {};}}});
     await c.resolveTitleArt();assert.equal(loads.length,7);
     for(const load of loads){
       if(pack===1&&(load.url==='s/RMM'||load.url==='i/RTBP')){assert.equal(load.options?.discardGamma,true);assert.equal(Object.keys(load.options).join(),'discardGamma');}

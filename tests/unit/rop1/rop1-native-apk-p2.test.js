@@ -22,14 +22,13 @@ import { directionParts, loadSprites, safeDirectionParts } from '../../../src/re
 import { createBusyFrame, installBusyFrameInput } from '../../../src/ui/busy-frame.js';
 import * as ui from '../../../src/ui/native-secondary-menu.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
-import { installHostInputState, loadFunctions } from '../../helpers/host-input-source.js';
+import { createRop1HostContext, makeStubCanvas, makeStubCtx, readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 import zlib, { inflateRawSync } from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -667,17 +666,17 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     nativeRandom: rng,
   });
 
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: gamePack,
     INSPECT: false,
-    ROP1_HUD_DESCRIPTOR,
-    STANDARD_BORDER,
-    STANDARD_FILL_ALPHA,
     session,
     maps,
     sprites,
     manifest,
-    catalogs,
+    // Legacy fixture disabled the transfer badge name lookup (null stub);
+    // empty catalogs keeps the modular badge lookup null so the synthetic
+    // renderer needs no badge font/art. Route steps use `catalogs` directly.
+    catalogs: {},
     imageDimensions,
     iconItems: [],
     gameFrame: 0,
@@ -689,22 +688,6 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
     timerRun: { running: false, remainingMs: 0, expiredWhilePaused: false },
-    resolveInitialBg,
-    resolveSceneLayout,
-    viewportGeometry,
-    dialogueLayout,
-    planHudForSnapshot,
-    groupChildren,
-    singleImage,
-    directionParts,
-    safeDirectionParts,
-    effectImagePlacement,
-    portraitPlacement,
-    describeCursor,
-    flashlightRadiusFor,
-    isRoomIdle,
-    invertCountForSnapshot,
-    overlayForSnapshot,
     syncChoiceOwner: () => null,
     acquireModelForPopup: () => null,
     popupForSnapshot: () => null,
@@ -713,16 +696,6 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     roomFloorForMap: () => null,
     mapTitleText: () => '',
   });
-  loadFunctions(c, [
-    'normalizePlacedFrame',
-    'createPlacedSpriteTracker',
-    'childItems',
-    'bgRecordName',
-    'mapSpriteDraws',
-    'cursorForSnapshot',
-    'placedDrawsForScene',
-    'buildSceneState',
-  ]);
   c.placedSprites = c.createPlacedSpriteTracker();
 
   const fb = createSoftwareFramebuffer(240, 400);
@@ -1558,22 +1531,33 @@ function makeRoomRenderHarness(customMapsJson = mapsJson) {
   const renderer = new Renderer(fb.canvas);
   renderer.loadImage = async (url, format, opts) => loadDecodedAsset(url, format, opts);
   renderer.renderMinimapOverlay = async () => 'painted';
-  const c = vm.createContext({
+  const nativeMenuStub = {
+    isOpen: () => menuOpen,
+    snapshot: () => ({ open: menuOpen, epoch: 1, rev: 0 }),
+  };
+  const minimapStub = {
+    isOpen: () => minimapOpen,
+    forceClose: () => { minimapOpen = false; },
+  };
+  const cHolder = { current: null };
+  const c = createRop1HostContext({
     GAME_PACK: ROP1_PACK,
     INSPECT: false,
-    ROP1_HUD_DESCRIPTOR,
-    STANDARD_BORDER,
-    STANDARD_FILL_ALPHA,
     session,
     maps,
     sprites: sharedSprites,
     manifest: sharedManifest,
-    catalogs: sharedCatalogs,
+    // Legacy fixture disabled the transfer badge name lookup (null stub);
+    // empty catalogs keeps the modular badge lookup null so the synthetic
+    // renderer needs no badge font/art.
+    catalogs: {},
     imageDimensions: sharedImageDimensions,
     iconItems: [],
     renderer,
     canvas: fb.canvas,
     request: 1,
+    token: 1,
+    gate: { issue: () => cHolder.current?.request ?? 1, current: () => cHolder.current?.request ?? 0, isCurrent: (token) => token === cHolder.current?.request },
     gameFrame: 0,
     pageIndex: 0,
     revealShown: 0,
@@ -1593,10 +1577,6 @@ function makeRoomRenderHarness(customMapsJson = mapsJson) {
     quickSaveState: null,
     quickSavePaint: { gen: 0, seq: 0, phase: 0 },
     quickSaveGen: 0,
-    QUICKSAVE_PHASE_DONE: 2,
-    QUICKSAVE_NOTICE_WIDTH: 140,
-    QUICKSAVE_DONE_TEXT_ID: 28,
-    QUICKSAVE_SAVING_TEXT_ID: 27,
     nativeCursorOwner: null,
     pendingActions: [],
     pendingNativeMenuOpen: null,
@@ -1604,39 +1584,10 @@ function makeRoomRenderHarness(customMapsJson = mapsJson) {
     pendingNativeTitleReturn: null,
     pendingNativeQuitSave: null,
     pagesCache: { textbox: null, nativeTextboxRetired: false, nativeRawOffset: 0, nativePagePending: false },
-    nativeMenu: {
-      isOpen: () => menuOpen,
-      snapshot: () => ({ open: menuOpen, epoch: 1, rev: 0 }),
-    },
-    minimapController: {
-      isOpen: () => minimapOpen,
-      forceClose: () => { minimapOpen = false; },
-    },
-    gate: { isCurrent: (token) => token === c.request },
+    nativeMenu: nativeMenuStub,
+    minimapController: minimapStub,
     portraits: { step: () => {} },
     timerRun: { running: false, minutes: 0, remainingMs: 0, expiredWhilePaused: false },
-    resolveInitialBg,
-    resolveSceneLayout,
-    viewportGeometry,
-    dialogueLayout,
-    planHudForSnapshot,
-    hitTestHudBottom,
-    groupChildren,
-    singleImage,
-    directionParts,
-    safeDirectionParts,
-    effectImagePlacement,
-    portraitPlacement,
-    describeCursor,
-    flashlightRadiusFor,
-    eligibleRoomEdge,
-    hitTest,
-    inspectAt,
-    isRoomIdle,
-    tryRoomEdge,
-    useTransferredItemOn,
-    invertCountForSnapshot,
-    overlayForSnapshot,
     syncChoiceOwner: () => null,
     acquireModelForPopup: () => null,
     popupForSnapshot: () => null,
@@ -1644,7 +1595,6 @@ function makeRoomRenderHarness(customMapsJson = mapsJson) {
     getProfileName: () => null,
     roomFloorForMap: () => null,
     mapTitleText: () => '',
-    quickSaveOwnsInput: () => Boolean(c.quickSaveState),
     terminalOwnsCanvas: () => false,
     hasTypedTerminalPending: () => false,
     frameErrorOwnsGameplay: () => false,
@@ -1669,31 +1619,19 @@ function makeRoomRenderHarness(customMapsJson = mapsJson) {
     takeOwnedAction: (a) => a,
     shouldPauseTimerOnConfirm: () => false,
     pauseTimer: () => {},
-    runAction: (_name, fn) => fn(c.request),
+    api: { minimapController: minimapStub },
   });
-  loadFunctions(c, [
-    'createPaintOwner',
-    'createPlacedSpriteTracker',
-    'normalizePlacedFrame',
-    'childItems',
-    'bgRecordName',
-    'mapSpriteDraws',
-    'cursorForSnapshot',
-    'placedDrawsForScene',
-    'buildSceneState',
-    'currentNativeCursorOwner',
-    'queueNativeWorldPoint',
-    'consumeNativeWorldPoint',
-    'processNativeCursorInput',
-    'syncNativeCursorMovementMode',
-    'nativeCursorPaintReceipt',
-    'finishNativeCursorPaint',
-    'confirmAt',
-    'paintNativeMinimap',
-    'renderGame',
-  ]);
+  cHolder.current = c;
+  c.api.nativeMenu = () => nativeMenuStub;
+  if (c.ports && typeof c.ports === 'object') c.ports.nativeMenu = nativeMenuStub;
+  c.minimapController = minimapStub;
+  if (c.ports && typeof c.ports === 'object') c.ports.minimapController = minimapStub;
+  c.quickSaveOwnsInput = () => Boolean(c.quickSaveState);
+  c.runAction = (_name, fn) => fn(c.request);
   c.paintOwner = c.createPaintOwner();
+  c.runtime.paintOwner = c.paintOwner;
   c.placedSprites = c.createPlacedSpriteTracker();
+  c.runtime.placedSprites = c.placedSprites;
   return {
     session,
     c,
@@ -2329,17 +2267,17 @@ function makeProductionRoomHost() {
     nativeRandom: rng,
   });
 
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: ROP1_PACK,
     INSPECT: false,
-    ROP1_HUD_DESCRIPTOR,
-    STANDARD_BORDER,
-    STANDARD_FILL_ALPHA,
     session,
     maps,
     sprites,
     manifest,
-    catalogs,
+    // Legacy fixture disabled the transfer badge name lookup (null stub);
+    // empty catalogs keeps the modular badge lookup null so the synthetic
+    // renderer needs no badge font/art.
+    catalogs: {},
     imageDimensions,
     iconItems: [],
     gameFrame: 0,
@@ -2351,22 +2289,6 @@ function makeProductionRoomHost() {
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
     timerRun: { running: false, remainingMs: 0, expiredWhilePaused: false },
-    resolveInitialBg,
-    resolveSceneLayout,
-    viewportGeometry,
-    dialogueLayout,
-    planHudForSnapshot,
-    groupChildren,
-    singleImage,
-    directionParts,
-    safeDirectionParts,
-    effectImagePlacement,
-    portraitPlacement,
-    describeCursor,
-    flashlightRadiusFor,
-    isRoomIdle,
-    invertCountForSnapshot,
-    overlayForSnapshot,
     syncChoiceOwner: () => null,
     acquireModelForPopup: () => null,
     popupForSnapshot: () => null,
@@ -2375,16 +2297,6 @@ function makeProductionRoomHost() {
     roomFloorForMap: () => null,
     mapTitleText: () => '',
   });
-  loadFunctions(c, [
-    'normalizePlacedFrame',
-    'createPlacedSpriteTracker',
-    'childItems',
-    'bgRecordName',
-    'mapSpriteDraws',
-    'cursorForSnapshot',
-    'placedDrawsForScene',
-    'buildSceneState',
-  ]);
   c.placedSprites = c.createPlacedSpriteTracker();
 
   const fb = createSoftwareFramebuffer(240, 400);
@@ -2631,8 +2543,6 @@ const manifest = loadManifest(JSON.parse(
 const catalogs = cat.loadCatalogs(JSON.parse(
   fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8'),
 ));
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
 const rmpfSrcs = new Set(groupChildren(manifest, 'p/RMPF').map((i) => i.src));
 assert.equal(groupChildren(manifest, 'p/RMPF').length, 8, 'shipped manifest has 8 p/RMPF children');
 
@@ -2654,34 +2564,48 @@ function makeRenderer({ hangRmpf = false } = {}) {
 }
 
 function contextFor(renderer, plans) {
-  const c = vm.createContext({
+  const failures = [];
+  const owner = ui.createMenuOwner('rop1-s07-01-portrait');
+  const stamped = new Map();
+  const stamp = (state) => {
+    if (!state) return state;
+    if (!stamped.has(state)) stamped.set(state, ui.restampState(state, owner));
+    return stamped.get(state);
+  };
+  const templateFor = () => {
+    if (plans.current === plans.options) return { kind: 'options', leaf: plans.optionsLeaf, detail: null };
+    if (plans.current === plans.help) return { kind: 'help', leaf: plans.helpLeaf, detail: null };
+    return { kind: 'char', leaf: null, detail: plans.charDetailState };
+  };
+  const secondary = {
+    phase: 'nogame', owner, renderPoint: null,
+    get kind() { return templateFor().kind; },
+    get leaf() { return stamp(templateFor().leaf); },
+    get detail() { return stamp(templateFor().detail); },
+  };
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
-    manifest, renderer,
-    MENU_IMAGE_LOAD_CONCURRENCY: 8,
-    childItems: (name) => groupChildren(manifest, name).map((image) => ({ url: image.src, format: image.format })),
-    secondary: { kind: 'options', phase: 'nogame', owner: { isLive: () => true } },
-    buildSecondaryPlan: () => plans.current,
-    secondaryRenderPoint: () => null,
-    isLiveFor: () => true,
-    notifyPreflightFailure: (m) => { c.__failures.push(m); },
+    manifest, renderer, catalogs,
+    secondary,
+    notify: (message) => { failures.push(message); },
   });
-  c.__failures = [];
-  vm.runInContext(extractHostFunctions(source, [
-    'loadMenuImagesBounded', 'resolveSecondaryArt', 'assertSecondaryArtReady', 'prepareSecondaryOverlay',
-  ]).source, c);
+  c.__failures = failures;
   return c;
 }
 
 const plans = { current: null };
 {
   const leaf = ui.createOptionsMenu({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0], phase: 'nogame' });
+  plans.optionsLeaf = leaf;
   plans.options = render.optionsPlan(leaf, new Array(15).fill('x'), null, { packId: 1 });
 }
-plans.help = render.helpPlan(ui.createHelpMenu({ phase: 'nogame' }));
+plans.helpLeaf = ui.createHelpMenu({ phase: 'nogame' });
+plans.help = render.helpPlan(plans.helpLeaf);
 {
   const charStates = new Array(25).fill(0); charStates[0] = 1;
   const rows = ui.buildCharacterRows(charStates, catalogs);
   const detail = ui.createCharacterDetail({ row: rows[0].row, listIndex: 0, page: 0, catalogs, revision: 1 });
+  plans.charDetailState = detail;
   plans.charDetail = render.characterDetailPlan(detail);
 }
 const drawsPortrait = (plan) => plan.ops.some((op) => op?.art === 'p/RMPF');
@@ -2755,24 +2679,32 @@ test('S07-01: pack-1 help leaf waits only for its own bank (c/RPT1) and skips ot
 test('S07-01: Packs 2-6 keep resolving all five groups for the same options plan', async () => {
   for (const packId of [2, 3, 4, 5, 6]) {
     const renderer = makeRenderer();
-    const leaf = ui.createOptionsMenu({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0], phase: 'nogame' });
-    const optPlan = render.optionsPlan(leaf, new Array(15).fill('x'), null, { packId });
-    const c = vm.createContext({
+    const owner = ui.createMenuOwner('rop1-s07-01-pack');
+    const leaf = ui.withOwner(ui.createOptionsMenu({ options: [5, 0, 0, 3, 0], endings: [0, 0, 0], phase: 'nogame' }), owner, 0);
+    const c = createRop1HostContext({
       GAME_PACK: { id: packId },
-      manifest, renderer,
-      MENU_IMAGE_LOAD_CONCURRENCY: 8,
-      childItems: (name) => groupChildren(manifest, name).map((image) => ({ url: image.src, format: image.format })),
+      manifest, renderer, catalogs,
+      secondary: { kind: 'options', phase: 'nogame', owner, leaf, detail: null, renderPoint: null },
     });
-    vm.runInContext(extractHostFunctions(source, ['loadMenuImagesBounded', 'resolveSecondaryArt']).source, c);
-    const groups = await c.resolveSecondaryArt(optPlan);
+    const ready = await c.prepareSecondaryOverlay();
+    assert.equal(ready.status, 'ready', `pack ${packId} options leaf must prepare`);
+    const groups = ready.groups;
     assert.equal(groups['p/RMGC'].length, groupChildren(manifest, 'p/RMGC').length, `pack ${packId} p/RMGC must be full`);
     assert.equal(groups['p/RMGM'].length, groupChildren(manifest, 'p/RMGM').length, `pack ${packId} p/RMGM must be full`);
     assert.equal(groups['p/RMKW'].length, groupChildren(manifest, 'p/RMKW').length, `pack ${packId} p/RMKW must be full`);
     assert.equal(groups['p/RMPF'].length, 8, `pack ${packId} p/RMPF must be full even for an options plan`);
     assert.equal(groups['c/RPT1'].length, groupChildren(manifest, 'c/RPT1').length, `pack ${packId} c/RPT1 must be full`);
-    // No-arg call also keeps all five groups for Packs 2-6.
-    const noArg = await c.resolveSecondaryArt();
-    assert.equal(noArg['p/RMPF'].length, 8, `pack ${packId} no-arg p/RMPF must be full`);
+    // A second leaf with no options plan (help) also keeps all five groups for Packs 2-6.
+    const helpOwner = ui.createMenuOwner('rop1-s07-01-pack-help');
+    const helpLeaf = ui.withOwner(ui.createHelpMenu({ phase: 'nogame' }), helpOwner, 0);
+    const helpContext = createRop1HostContext({
+      GAME_PACK: { id: packId },
+      manifest, renderer, catalogs,
+      secondary: { kind: 'help', phase: 'nogame', owner: helpOwner, leaf: helpLeaf, detail: null, renderPoint: null },
+    });
+    const helpReady = await helpContext.prepareSecondaryOverlay();
+    assert.equal(helpReady.status, 'ready', `pack ${packId} help leaf must prepare`);
+    assert.equal(helpReady.groups['p/RMPF'].length, 8, `pack ${packId} help-leaf p/RMPF must be full`);
   }
 });
 
@@ -2785,11 +2717,10 @@ test('S07-01: mid-await char-list -> char-detail loads the portrait without a fa
   let releaseRmgc;
   const rmgcGate = new Promise((r) => { releaseRmgc = r; });
   const rmgcFirst = groupChildren(manifest, 'p/RMGC')[0].src;
-  const c = vm.createContext({
+  const failures = [];
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
-    manifest,
-    MENU_IMAGE_LOAD_CONCURRENCY: 8,
-    childItems: (name) => groupChildren(manifest, name).map((image) => ({ url: image.src, format: image.format })),
+    manifest, catalogs,
     renderer: {
       font: { drawGlyph() {} },
       async loadImage(url) {
@@ -2798,18 +2729,10 @@ test('S07-01: mid-await char-list -> char-detail loads the portrait without a fa
       },
     },
     secondary: { kind: 'char', phase: 'ingame', owner, leaf, detail: null, renderPoint: null },
-    secondaryRenderPoint: () => null,
-    isLiveFor: ui.isLiveFor,
-    characterDetailPlan: render.characterDetailPlan,
-    characterListPlan: render.characterListPlan,
     session: { nativeCheckColorPrv: false },
-    notifyPreflightFailure: (m) => c.__failures.push(m),
-    console: { error() {} },
+    notify: (message) => { failures.push(message); },
   });
-  c.__failures = [];
-  vm.runInContext(extractHostFunctions(source, [
-    'loadMenuImagesBounded', 'resolveSecondaryArt', 'buildSecondaryPlan', 'assertSecondaryArtReady', 'prepareSecondaryOverlay',
-  ]).source, c);
+  c.__failures = failures;
   const pending = c.prepareSecondaryOverlay();
   // While resolveSecondaryArt(char-list) is awaiting p/RMGC, open the detail in place.
   ui.advanceOwner(owner);
@@ -2942,11 +2865,14 @@ function makeRejectingRenderer({ rejectRmi = false } = {}) {
   return renderer;
 }
 
-function loadAppFunctions(names, context) {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const extracted = extractHostFunctions(source, names).source;
-  vm.runInContext(extracted, context);
-  return context;
+function bootContext({ pack = 1, renderer, manifest: manifestOverride } = {}) {
+  return createRop1HostContext({
+    GAME_PACK: { id: pack },
+    manifest: manifestOverride ?? manifest,
+    renderer: renderer ?? { loadImage: async () => ({ width: 1, height: 1 }) },
+    gate: { issue: () => 1, current: () => 1, isCurrent: () => true },
+    splashLive: () => true,
+  });
 }
 
 function consumerKeysForRecord(name) {
@@ -2961,16 +2887,7 @@ function consumerKeysForRecord(name) {
 
 test('S07-01: pack-1 common preloads touch+RMGC; deferred RMI batch covers every p/RMI child with consumer keys (loadCommon 0x5bf24)', async () => {
   const renderer = makeRenderer({ presentation: {} });
-  const context = vm.createContext({
-    GAME_PACK: { id: 1 },
-    manifest,
-    singleImage,
-    groupChildren,
-    renderer,
-    gate: { isCurrent: () => true },
-    splashLive: () => true,
-  });
-  loadAppFunctions(['preflightStartupCommon'], context);
+  const context = bootContext({ renderer });
   // Production path: real host preflight at boot. Round 2: common carries
   // only the touch strip + p/RMGC (still inside its Promise.all, as before);
   // p/RMI runs as its own fire-and-forget batch started only after the title
@@ -3000,7 +2917,6 @@ test('S07-01: pack-1 common preloads touch+RMGC; deferred RMI batch covers every
     assert.equal(renderer.cache.has(k), false, 'p/RMI key must not be cached before the deferred batch');
   }
   // Fire-and-forget batch (production: started from the title .then at boot).
-  loadAppFunctions(['preflightStartupRmiIcons'], context);
   const started = context.preflightStartupRmiIcons();
   assert.equal(started, true, 'deferred p/RMI batch must start for pack 1');
   for (const k of uniqKeys) {
@@ -3028,16 +2944,7 @@ test('S07-01: pack-1 common preloads touch+RMGC; deferred RMI batch covers every
 test('S07-01: packs 2-6 stay inert (no p/RMI preload, same barrier is inert)', async () => {
   for (const pack of [2, 3, 4, 5, 6]) {
     const renderer = makeRenderer({ presentation: {} });
-    const context = vm.createContext({
-      GAME_PACK: { id: pack },
-      manifest,
-      singleImage,
-      groupChildren,
-      renderer,
-      gate: { isCurrent: () => true },
-      splashLive: () => true,
-    });
-    loadAppFunctions(['preflightStartupCommon', 'preflightStartupRmiIcons'], context);
+    const context = bootContext({ pack, renderer });
     const value = await context.preflightStartupCommon('boot');
     assert.equal(value, null, `pack ${pack} startup common must be inert`);
     const started = context.preflightStartupRmiIcons();
@@ -3048,14 +2955,12 @@ test('S07-01: packs 2-6 stay inert (no p/RMI preload, same barrier is inert)', a
   // Missing renderer / manifest guards: inert null, never a throw (the boot
   // call site runs inside the title .then whose catch would raise the frame
   // error over the title).
-  const noRenderer = vm.createContext({ GAME_PACK: { id: 1 }, manifest, groupChildren });
-  loadAppFunctions(['preflightStartupRmiIcons'], noRenderer);
+  const noRenderer = bootContext({});
+  noRenderer.renderer = null;
   assert.equal(noRenderer.preflightStartupRmiIcons(), null, 'missing renderer must be inert (null), not throw');
-  const badRenderer = vm.createContext({ GAME_PACK: { id: 1 }, manifest, groupChildren, renderer: {} });
-  loadAppFunctions(['preflightStartupRmiIcons'], badRenderer);
+  const badRenderer = bootContext({ renderer: {} });
   assert.equal(badRenderer.preflightStartupRmiIcons(), null, 'renderer without loadImage must be inert');
-  const noManifest = vm.createContext({ GAME_PACK: { id: 1 }, manifest: {}, groupChildren, renderer: makeRenderer({ presentation: {} }) });
-  loadAppFunctions(['preflightStartupRmiIcons'], noManifest);
+  const noManifest = bootContext({ manifest: {}, renderer: makeRenderer({ presentation: {} }) });
   assert.equal(noManifest.preflightStartupRmiIcons(), null, 'manifest without recordByName must be inert');
 });
 
@@ -3066,16 +2971,7 @@ test('S07-01 round 2: a rejected p/RMI fetch leaves preflightStartupCommon resol
   // boot's .catch -> reportError puts the frame error over the title. After
   // the fix common never awaits p/RMI, so it resolves and boot stays silent.
   const renderer = makeRejectingRenderer({ rejectRmi: true });
-  const context = vm.createContext({
-    GAME_PACK: { id: 1 },
-    manifest,
-    singleImage,
-    groupChildren,
-    renderer,
-    gate: { isCurrent: () => true },
-    splashLive: () => true,
-  });
-  loadAppFunctions(['preflightStartupCommon'], context);
+  const context = bootContext({ renderer });
   const pre = context.preflightStartupCommon('boot');
   let reported = null;
   try {
@@ -3093,7 +2989,6 @@ test('S07-01 round 2: a rejected p/RMI fetch leaves preflightStartupCommon resol
   // The deferred batch itself swallows every rejection: it starts, attempts
   // every p/RMI child, and never throws (unhandled rejections would fail
   // this test run).
-  loadAppFunctions(['preflightStartupRmiIcons'], context);
   const started = context.preflightStartupRmiIcons();
   assert.equal(started, true, 'deferred p/RMI batch must start even when every icon fetch rejects');
   const rmiAttempts = renderer.fetches.filter((f) => rmiSrcs.has(f.url));
@@ -3102,32 +2997,35 @@ test('S07-01 round 2: a rejected p/RMI fetch leaves preflightStartupCommon resol
 });
 
 test('S07-01 round 2: boot wires the p/RMI batch after the title art preflight, not inside common', () => {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const titleFront = readRop1HostFile('src/packs/rop1/host/title-front.js');
+  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
   // Common must not reference the p/RMI bank literal at all: no fetch for it
   // can start before the title art resolves through that path.
   const defs = [
     'async function preflightStartupCommon',
     'function preflightStartupRmiIcons',
   ];
-  const idx = defs.map((d) => source.indexOf(d));
+  const idx = defs.map((d) => titleFront.indexOf(d));
   assert.ok(idx.every((i) => i >= 0), 'both boot preflights must be defined');
   // Slice only common's own text (the deferred batch's doc comment cites the
   // 'p/RMI' literal and sits between the two definitions).
-  const commonEnd = source.indexOf('/** S07-01:', idx[0]);
+  const commonEnd = titleFront.indexOf('\n/**\n * S07-01: loadCommon 0x5bf24 also decodes p/RMI', idx[0]);
   assert.ok(commonEnd > idx[0], 'deferred batch doc comment must follow common');
-  const commonBody = source.slice(idx[0], commonEnd);
+  const commonBody = titleFront.slice(idx[0], commonEnd);
   assert.ok(!commonBody.includes("'p/RMI'"), 'preflightStartupCommon must not load p/RMI');
   // Boot chains the batch off the title preflight resolution (the production
   // path that guarantees the 66 fetches start only after the title art).
-  const titleThen = source.indexOf('preflightStartupTitleArt(token).then(');
+  const titleThen = boot.indexOf("callLane(c, 'preflightStartupTitleArt', token)");
   assert.ok(titleThen >= 0, 'boot must chain the title art preflight');
-  const titleCatch = source.indexOf('}).catch(', titleThen);
+  const titleCatch = boot.indexOf('}).catch(', titleThen);
   assert.ok(titleCatch > titleThen, 'title chain must have a catch');
-  const chained = source.slice(titleThen, titleCatch);
-  assert.ok(chained.includes('preflightStartupRmiIcons()'), 'p/RMI batch must start inside the title .then');
-  // The batch's only call site is that chain (definition + one call).
-  const calls = source.split('preflightStartupRmiIcons()').length - 1;
-  assert.equal(calls, 2, 'preflightStartupRmiIcons must be defined once and called once (in the title .then)');
+  const chained = boot.slice(titleThen, titleCatch);
+  assert.ok(chained.includes("callLane(c, 'preflightStartupRmiIcons')"), 'p/RMI batch must start inside the title .then');
+  // The batch's only boot call site is that chain (definition + one call).
+  const calls = boot.split("callLane(c, 'preflightStartupRmiIcons')").length - 1;
+  assert.equal(calls, 1, 'preflightStartupRmiIcons must be called once (in the title .then)');
+  const definitions = titleFront.split('function preflightStartupRmiIcons').length - 1;
+  assert.equal(definitions, 1, 'preflightStartupRmiIcons must be defined once');
 });
 
 test('S07-01: APK pins loadCommon at boot with p/RMI via MI_LoadImageAll (0x5bf24/0x5bfe8/0x52400/0x6e8b8)', (t) => {
@@ -3205,49 +3103,47 @@ const ROOT = path.resolve(__TESTS_DIR, '..');
 const manifest = loadManifest(JSON.parse(
   fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'),
 ), { base: '/' });
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
+const sprites = loadSprites(JSON.parse(
+  fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'),
+));
 // --- Part A: the banner paints at the native cadence while bgm:8 prepares ---
-const world = extractHostFunctions(source, [
-  'queueNativeFrameLoad', 'nativeFrameLoadBarrier', 'clearNativeFrameLoad',
-  'awaitNativeFrameLoad', 'dropStaleNativeFrameLoad',
-  'nativeTitleDismissOwnsInput', 'reserveNativeTitleDismiss', 'processNativeTitleDismiss',
-  'nativeTitleContinueOwnsInput', 'reserveNativeTitleContinue', 'processNativeTitleContinue',
-  'dispatchTitleKey', 'dispatchTitleTouch', 'handleTitleIntent', 'requestTitlePaint',
-  'paintTitleMenuOverlay', 'desiredTrackKey', 'titleTrackKeyForView',
-  'syncTitleDestinationMusic', 'frameLoop', 'nextTickAnchor',
-]).source;
 const settle = async (n = 30) => { for (let i = 0; i < n; i++) await Promise.resolve(); };
 
 function titleFixture(view) {
   const now = { value: 200000 };
   const log = [], errors = [];
   const titleOwner = Object.freeze({ title: true });
-  const c = vm.createContext({
-    GAME_PACK: { id: 1 }, screen: 'title', request: 9, nativeTitleFrameLoadOwner: titleOwner,
+  const canvas = makeStubCanvas();
+  canvas.ctx.canvas = canvas;
+  const renderer = new Renderer(canvas);
+  renderer.loadImage = async () => ({ width: 8, height: 8, getContext: () => makeStubCtx() });
+  renderer.present = () => { log.push(['main-paint', now.value]); };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 }, screen: 'title', request: 9, token: 9,
     session: null, lastSnap: null, halt: false, paused: false,
     paintOwner: { busy: () => false }, applicationMenuOpen: false,
-    titleMenu: { state: { view, anim: 0 }, paintIdentity: () => ({}), isCurrentPlan: () => true,
+    manifest, sprites,
+    titleMenu: { state: { view, anim: 0, mainSelected: 0, newSelected: 0, endingSelected: 0, owner: { kind: 'native-title-menu-owner' }, revision: 0, generation: 0 },
+      paintIdentity: function () { const s = this.state; return { owner: s.owner, revision: s.revision, generation: s.generation, view: s.view, anim: s.anim }; },
+      isCurrentPlan: () => true,
       commitPaint: () => null, consumePaintIntent: () => null, endConfirmRender: () => [] },
     pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
-    gameFrame: 10, titleFrame: 20, titleMount: null, TITLE_FRAME_COUNT: 41,
-    TITLE_CADENCE_MS: 50, lastTick: 200000, lastPlaytimeTick: 200000, appHidden: false,
+    gameFrame: 10, titleFrame: 20, titleMount: null,
+    lastTick: 200000, lastPlaytimeTick: 200000, appHidden: false,
     rankingOverlay: null, exitOverlay: null, secondary: null,
     titlePaintBusy: false, titlePaintWanted: false, lastPanelSig: null,
     playingBgmKey: 'bgm:8', bgmPlayOk: false,
-    gate: { isCurrent: (t) => t === 9 },
+    gate: { issue: () => 9, current: () => 9, isCurrent: (t) => t === 9 },
     gameTouchClock: () => now.value,
-    renderer: { generation: 0, invalidate() { this.generation += 1; }, present() {}, font: { drawGlyph() {} } },
+    performance: { now: () => now.value },
+    Date: { now: () => now.value },
+    requestAnimationFrame: () => {},
+    renderer,
     audioOwner: { stopBgm() {}, snapshot: () => ({ bgmKey: 'bgm:8', ok: false, pending: true }) },
     ensureTrack: () => {}, syncChrome() {}, refreshTitleMount() {},
-    requestAnimationFrame() {}, notify() {}, reportError: (e) => errors.push(e),
-    buildTitleMenuPlan: (state) => ({ owner: state.owner, revision: state.revision, view: state.view, anim: state.anim, ops: [] }),
-    resolveTitleArt: () => ({}),
-    prepareAndPaintMenu: async () => { log.push(['main-paint', now.value]); return 'painted'; },
+    notify() {}, reportError: (e) => errors.push(e),
     drawTitle: async () => { log.push(['title-paint', now.value]); return 'painted'; },
   });
-  installHostInputState(c);
-  vm.runInContext(world, c);
   c.nativeFrameLoad = null;
   return { c, log, errors, titleOwner, tick: (v) => { now.value = v; c.frameLoop(v); } };
 }
@@ -3273,33 +3169,41 @@ function titleBusyFixture(view) {
   const log = [], errors = [];
   const titleOwner = Object.freeze({ title: true });
   const frame = createBusyFrame({ ready: () => true });
-  const c = vm.createContext({
-    GAME_PACK: { id: 1 }, screen: 'title', request: 9, nativeTitleFrameLoadOwner: titleOwner,
+  const canvas = makeStubCanvas();
+  canvas.ctx.canvas = canvas;
+  const renderer = new Renderer(canvas);
+  renderer.loadImage = async () => ({ width: 8, height: 8, getContext: () => makeStubCtx() });
+  renderer.present = () => { log.push(['main-paint', now.value]); };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 }, screen: 'title', request: 9, token: 9,
     session: null, lastSnap: null, halt: false, paused: false,
     paintOwner: { busy: () => false }, applicationMenuOpen: false,
-    titleMenu: { state: { view, anim: 0 }, paintIdentity: () => ({}), isCurrentPlan: () => true,
+    manifest, sprites,
+    titleMenu: { state: { view, anim: 0, mainSelected: 0, newSelected: 0, endingSelected: 0, owner: { kind: 'native-title-menu-owner' }, revision: 0, generation: 0 },
+      paintIdentity: function () { const s = this.state; return { owner: s.owner, revision: s.revision, generation: s.generation, view: s.view, anim: s.anim }; },
+      isCurrentPlan: () => true,
       commitPaint: () => null, consumePaintIntent: () => null, endConfirmRender: () => [] },
     pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
-    gameFrame: 10, titleFrame: 20, titleMount: null, TITLE_FRAME_COUNT: 41,
-    TITLE_CADENCE_MS: 50, lastTick: 200000, lastPlaytimeTick: 200000, appHidden: false, flashlightPhase: 0,
+    gameFrame: 10, titleFrame: 20, titleMount: null,
+    lastTick: 200000, lastPlaytimeTick: 200000, appHidden: false, flashlightPhase: 0,
     rankingOverlay: null, exitOverlay: null, secondary: null,
     titlePaintBusy: false, titlePaintWanted: false, lastPanelSig: null,
     playingBgmKey: 'bgm:8', bgmPlayOk: false,
-    gate: { isCurrent: (t) => t === 9 },
+    gate: { issue: () => 9, current: () => 9, isCurrent: (t) => t === 9 },
     gameTouchClock: () => now.value,
-    renderer: { generation: 0, invalidate() { this.generation += 1; }, present() {}, font: { drawGlyph() {} } },
+    performance: { now: () => now.value },
+    Date: { now: () => now.value },
+    requestAnimationFrame: () => {},
+    renderer,
     audioOwner: { stopBgm() {}, snapshot: () => ({ bgmKey: 'bgm:8', ok: false, pending: true }) },
     ensureTrack: () => {}, syncChrome() {}, refreshTitleMount() {},
-    requestAnimationFrame() {}, notify() {}, reportError: (e) => errors.push(e),
-    buildTitleMenuPlan: (state) => ({ owner: state.owner, revision: state.revision, view: state.view, anim: state.anim, ops: [] }),
-    resolveTitleArt: () => ({}),
-    prepareAndPaintMenu: async () => { log.push(['main-paint', now.value]); return 'painted'; },
+    notify() {}, reportError: (e) => errors.push(e),
     drawTitle: async () => { log.push(['title-paint', now.value]); return 'painted'; },
     pack1FrameDelivery: frame,
   });
-  installHostInputState(c);
-  vm.runInContext(world, c);
   c.nativeFrameLoad = null;
+  c.runtime.pack1FrameDelivery = frame;
+  if (c.ports && typeof c.ports === 'object') c.ports.pack1FrameDelivery = frame;
   c.frameLoop.nativeTimer = { period: 50, deadline: null, busy: false, epoch: 0 };
   return { c, log, errors, titleOwner, frame, tick: (v) => { now.value = v; c.frameLoop(v); } };
 }
@@ -3361,17 +3265,6 @@ test('S07-02: main and later title views still wait for the barrier', async () =
 });
 
 // --- Part B: the 801 KB clip buffers during the splash and is reused ---
-// Extracted lazily so this file still loads (and Part A still fails by
-// assertion) against a tree without the prefetch seam.
-let audioDefs = null;
-function loadAudioDefs() {
-  if (!audioDefs) audioDefs = extractHostFunctions(source, [
-    'createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-    'installFirstGestureHooks', 'createAudioOwner', 'preloadNativeTitleBgm',
-  ]).source;
-  return audioDefs;
-}
-
 function audioFixture({ pack = 1, failPlayer = false } = {}) {
   const players = [], plays = [];
   function Audio(src) {
@@ -3386,12 +3279,13 @@ function audioFixture({ pack = 1, failPlayer = false } = {}) {
     players.push(el);
     return el;
   }
-  const c = vm.createContext({
-    GAME_PACK: { id: pack }, manifest, bgmAudio, Audio,
-    notify() {}, noticeSeq: 0, muted: false, sfxEnabled: true,
+  const owner = createAudioOwner({ createPlayer: (src) => new Audio(src), notify: () => {}, noticeSeqOf: () => 0 });
+  const c = createRop1HostContext({
+    GAME_PACK: { id: pack }, manifest,
+    notify() {}, muted: false, sfxEnabled: true,
   });
-  vm.runInContext(loadAudioDefs(), c);
-  const owner = vm.runInContext('createAudioOwner({ createPlayer: (src) => new Audio(src), notify: () => {}, noticeSeqOf: () => 0 })', c);
+  c.api.audioOwner = owner;
+  c.runtime.audioOwner = owner;
   c.audioOwner = owner;
   return { c, owner, players, plays };
 }
@@ -3432,22 +3326,30 @@ test('S07-02: packs 2-6 stay inert and failures never raise a boot error', () =>
   failing.c.preloadNativeTitleBgm();
   assert.equal(failing.players.length, 0, 'a throwing player still buffers nothing');
   // The boot call site is best-effort (try/catch around the prefetch).
-  assert.ok(source.includes('try { preloadNativeTitleBgm(); } catch'), 'boot prefetch must be best-effort');
+  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
+  const preloadCall = boot.indexOf("callLane(c, 'preloadNativeTitleBgm')");
+  assert.ok(preloadCall >= 0, 'boot prefetch must be present');
+  assert.ok(boot.slice(preloadCall - 100, preloadCall).includes('try {'), 'boot prefetch must be best-effort');
+  assert.ok(boot.slice(preloadCall, preloadCall + 200).includes('} catch {'), 'boot prefetch must be best-effort');
 });
 
 test('S07-02: boot wires the bgm:8 prefetch after applyOptionsLive, guarded on bgmEnabled', () => {
-  assert.ok(source.indexOf('function preloadNativeTitleBgm') >= 0, 'title bgm prefetch must be defined');
-  const calls = source.split('preloadNativeTitleBgm()').length - 1;
-  assert.equal(calls, 2, 'preloadNativeTitleBgm must be defined once and called once (in boot)');
-  const applyIdx = source.indexOf('applyOptionsLive(profile?.options)');
+  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
+  const audio = readRop1HostFile('src/packs/rop1/host/audio.js');
+  assert.ok(audio.indexOf('function preloadNativeTitleBgm') >= 0, 'title bgm prefetch must be defined');
+  const definitions = audio.split('function preloadNativeTitleBgm').length - 1;
+  assert.equal(definitions, 1, 'preloadNativeTitleBgm must be defined once');
+  const calls = boot.split("callLane(c, 'preloadNativeTitleBgm')").length - 1;
+  assert.equal(calls, 1, 'preloadNativeTitleBgm must be called once (in boot)');
+  const applyIdx = boot.indexOf("callLane(c, 'applyOptionsLive', profile?.options)");
   assert.ok(applyIdx >= 0, 'boot must apply stored options');
-  const preloadIdx = source.indexOf('preloadNativeTitleBgm();', applyIdx);
+  const preloadIdx = boot.indexOf("callLane(c, 'preloadNativeTitleBgm')", applyIdx);
   assert.ok(preloadIdx > applyIdx, 'title bgm prefetch must run after applyOptionsLive');
   // LoadBGMSound early-out when _bBgmSound == 0: stored BGM OFF must not start the download.
-  const fnIdx = source.indexOf('function preloadNativeTitleBgm');
-  const fnBody = source.slice(fnIdx, fnIdx + 800);
+  const fnIdx = audio.indexOf('function preloadNativeTitleBgm');
+  const fnBody = audio.slice(fnIdx, fnIdx + 800);
   assert.ok(fnBody.includes('bgmEnabled') && fnBody.includes('!== true'), 'preload must bail when bgmEnabled is off');
-  const guardSlice = source.slice(preloadIdx - 300, preloadIdx + 100);
+  const guardSlice = boot.slice(preloadIdx - 300, preloadIdx + 100);
   assert.ok(guardSlice.includes('bgmEnabled'), 'boot call site must guard on bgmEnabled');
 });
 
@@ -3528,15 +3430,9 @@ const ROOT = path.resolve(__TESTS_DIR, '..');
 const manifest = loadManifest(JSON.parse(
   fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'),
 ), { base: '/' });
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-const world = extractHostFunctions(source, [
-  'nativeTitleDismissOwnsInput', 'reserveNativeTitleDismiss', 'processNativeTitleDismiss',
-  'nativeTitleContinueOwnsInput', 'reserveNativeTitleContinue', 'processNativeTitleContinue',
-  'dispatchTitleKey', 'dispatchTitleTouch', 'handleTitleIntent', 'requestTitlePaint',
-  'paintTitleMenuOverlay', 'desiredTrackKey', 'titleTrackKeyForView',
-  'syncTitleDestinationMusic', 'frameLoop', 'nextTickAnchor',
-]).source;
+const sprites = loadSprites(JSON.parse(
+  fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'),
+));
 const settle = async () => { for (let i = 0; i < 40; i++) await Promise.resolve(); };
 
 function fixture() {
@@ -3544,30 +3440,39 @@ function fixture() {
   const log = [], errors = [];
   const menu = createNativeTitleMenu({ createdAt: 102805, now: () => now, hasCheckpoint: false, endings: [], deferTitleDismiss: true,
     getProcessFrame: () => c.gameFrame });
-  const c = vm.createContext({ GAME_PACK: { id: 1 }, screen: 'title', request: 7, titleMenu: menu,
+  const canvas = makeStubCanvas();
+  canvas.ctx.canvas = canvas;
+  const renderer = new Renderer(canvas);
+  const firstRmm = groupChildren(manifest, 's/RMM')[0].src;
+  let releaseArt = null;
+  const artGate = new Promise((resolve) => { releaseArt = resolve; });
+  renderer.loadImage = async (url) => {
+    if (url === firstRmm) await artGate;
+    return { width: 8, height: 8, getContext: () => makeStubCtx() };
+  };
+  renderer.present = () => { log.push(['paint', now, menu.state.view]); };
+  const holder = { current: null };
+  const c = createRop1HostContext({ GAME_PACK: { id: 1 }, screen: 'title', request: 7, token: 7, titleMenu: menu,
+    manifest, sprites,
     pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
-    gameFrame: 11, titleFrame: 11, titleMount: null, TITLE_FRAME_COUNT: 41, TITLE_CADENCE_MS: 50,
+    gameFrame: 11, titleFrame: 11, titleMount: null,
     lastTick: 103410, lastPlaytimeTick: 103410, appHidden: false,
     rankingOverlay: null, exitOverlay: null, secondary: null, titlePaintBusy: false, titlePaintWanted: false,
     lastPanelSig: null, playingBgmKey: 'bgm:8', bgmPlayOk: true,
-    gate: { isCurrent: (token) => live && token === c.request }, gameTouchClock: () => now,
-    renderer: { generation: 0, invalidate() { this.generation += 1; }, font: { drawGlyph() {} },
-      present() {} },
-    audioOwner: { stopBgm() {}, snapshot: () => ({ bgmKey: 'bgm:8', ok: true }) },
+    gate: { issue: () => 7, current: () => 7, isCurrent: (token) => live && token === holder.current?.request }, gameTouchClock: () => now,
+    performance: { now: () => now },
+    Date: { now: () => now },
+    requestAnimationFrame: () => {},
+    renderer,
+    audioOwner: { stopBgm() {}, startBgm: () => 'pending', playSfx() {}, resumeAudio() {}, markNativeRoomReturn() {}, finishBgmRender() {}, preloadBgm: () => true, snapshot: () => ({ bgmKey: 'bgm:8', ok: true }) },
     ensureTrack: () => {}, syncChrome() {}, refreshTitleMount() {},
-    requestAnimationFrame() {}, notify() {}, reportError: (error) => errors.push(error),
-    buildTitleMenuPlan: (state) => ({ owner: state.owner, revision: state.revision, view: state.view, anim: state.anim, ops: [] }),
-    resolveTitleArt: () => ({}),
+    notify() {}, reportError: (error) => errors.push(error),
     drawTitle: async () => { log.push(['title-paint', now]); },
   });
-  installHostInputState(c);
-  vm.runInContext(world, c);
-  let release = null;
-  const gate = new Promise((resolve) => { release = resolve; });
-  c.prepareAndPaintMenu = async () => { await gate; log.push(['paint', now, c.titleMenu.state.view]); return 'painted'; };
+  holder.current = c;
   return {
     c, menu, log, errors,
-    release: () => release(),
+    release: () => releaseArt(),
     async frame(value) { now = value; c.frameLoop(value); await settle(); assert.deepEqual(errors, []); },
   };
 }
@@ -3611,36 +3516,51 @@ function fixtureBusy(kind = 'enter') {
   const menu = createNativeTitleMenu({ createdAt: 102805, now: () => now, hasCheckpoint: false, endings: [], deferTitleDismiss: true,
     getProcessFrame: () => c.gameFrame });
   const frame = createBusyFrame({ ready: () => true });
-  const c = vm.createContext({ GAME_PACK: { id: 1 }, screen: 'title', request: 7, titleMenu: menu,
+  const canvas = makeStubCanvas();
+  canvas.ctx.canvas = canvas;
+  const renderer = new Renderer(canvas);
+  const firstRmm = groupChildren(manifest, 's/RMM')[0].src;
+  let releaseArt = null;
+  const artGate = new Promise((resolve) => { releaseArt = resolve; });
+  renderer.loadImage = async (url) => {
+    if (url === firstRmm) await artGate;
+    return { width: 8, height: 8, getContext: () => makeStubCtx() };
+  };
+  renderer.present = () => { log.push(['paint', now, menu.state.view]); };
+  const holder = { current: null };
+  const c = createRop1HostContext({ GAME_PACK: { id: 1 }, screen: 'title', request: 7, token: 7, titleMenu: menu,
+    manifest, sprites,
     pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null,
-    gameFrame: 11, titleFrame: 11, titleMount: null, TITLE_FRAME_COUNT: 41, TITLE_CADENCE_MS: 50,
+    gameFrame: 11, titleFrame: 11, titleMount: null,
     lastTick: 103410, lastPlaytimeTick: 103410, appHidden: false,
     rankingOverlay: null, exitOverlay: null, secondary: null, titlePaintBusy: false, titlePaintWanted: false,
     lastPanelSig: null, playingBgmKey: 'bgm:8', bgmPlayOk: true,
-    gate: { isCurrent: (token) => live && token === c.request }, gameTouchClock: () => now,
-    renderer: { generation: 0, invalidate() { this.generation += 1; }, font: { drawGlyph() {} },
-      present() {} },
-    audioOwner: { stopBgm() {}, snapshot: () => ({ bgmKey: 'bgm:8', ok: true }) },
+    gate: { issue: () => 7, current: () => 7, isCurrent: (token) => live && token === holder.current?.request }, gameTouchClock: () => now,
+    performance: { now: () => now },
+    Date: { now: () => now },
+    requestAnimationFrame: () => {},
+    renderer,
+    audioOwner: { stopBgm() {}, startBgm: () => 'pending', playSfx() {}, resumeAudio() {}, markNativeRoomReturn() {}, finishBgmRender() {}, preloadBgm: () => true, snapshot: () => ({ bgmKey: 'bgm:8', ok: true }) },
     ensureTrack: () => {}, syncChrome() {}, refreshTitleMount() {},
-    // OpenOptions (MenuFrame_select row 1 -> OptionMenu_init 0x51f98) is
-    // host-owned (openSecondary in src/app.js); the seam records it so the
-    // ArrowDown+Enter drain proves Options opened without the full menu stack.
-    openSecondary: (kind) => { c.secondary = { kind }; log.push(['open-secondary', kind]); return true; },
-    requestAnimationFrame() {}, notify() {}, reportError: (error) => errors.push(error),
-    buildTitleMenuPlan: (state) => ({ owner: state.owner, revision: state.revision, view: state.view, anim: state.anim, ops: [] }),
-    resolveTitleArt: () => ({}),
+    notify() {}, reportError: (error) => errors.push(error),
     drawTitle: async () => { log.push(['title-paint', now]); return 'painted'; },
     pack1FrameDelivery: frame,
     pack1Gesture: null,
   });
-  installHostInputState(c);
-  vm.runInContext(world, c);
+  holder.current = c;
+  // OpenOptions (MenuFrame_select row 1 -> OptionMenu_init 0x51f98) is
+  // host-owned (the menus-secondary openSecondary lane); the seam records it so the
+  // ArrowDown+Enter drain proves Options opened without the full menu stack.
+  c.openSecondary = (kind) => { c.secondary = { kind }; log.push(['open-secondary', kind]); return true; };
   // Wire the production busy frame: frameLoop.nativeTimer makes started true,
   // and pack1FrameDelivery is the delivery the frame drains in finish().
+  c.runtime.pack1FrameDelivery = frame;
+  c.runtime.pack1Gesture = null;
+  if (c.ports && typeof c.ports === 'object') {
+    c.ports.pack1FrameDelivery = frame;
+    c.ports.pack1Gesture = null;
+  }
   c.frameLoop.nativeTimer = { period: 50, deadline: null, busy: false, epoch: 0 };
-  let release = null;
-  const gate = new Promise((resolve) => { release = resolve; });
-  c.prepareAndPaintMenu = async () => { await gate; log.push(['paint', now, c.titleMenu.state.view]); return 'painted'; };
   // installBusyFrameInput is the production queuing seam for browser inputs
   // during a busy frame; here we queue via the frame directly to emulate it.
   // The real browser path queues via installBusyFrameInput's capture listener
@@ -3650,7 +3570,7 @@ function fixtureBusy(kind = 'enter') {
   };
   return {
     c, menu, log, errors, frame, queueInput,
-    release: () => release(),
+    release: () => releaseArt(),
     async frameLoop(value) { now = value; c.frameLoop(value); await settle(); assert.deepEqual(errors, []); },
   };
 }
@@ -3761,9 +3681,7 @@ function makeRenderer({ rejectRmm = false } = {}) {
 
 test('S07-V01: the deferred s/RMM batch covers every main sprite child with the resolveTitleArt cache keys', async () => {
   const renderer = makeRenderer();
-  const context = vm.createContext({ GAME_PACK: { id: 1 }, manifest, groupChildren, renderer });
-  const extracted = extractHostFunctions(source, ['preflightStartupMainSprites']).source;
-  vm.runInContext(extracted, context);
+  const context = createRop1HostContext({ GAME_PACK: { id: 1 }, manifest, renderer });
   const started = context.preflightStartupMainSprites();
   assert.equal(started, true, 's/RMM batch must start for pack 1');
   const children = groupChildren(manifest, 's/RMM');
@@ -3783,32 +3701,34 @@ test('S07-V01: the deferred s/RMM batch covers every main sprite child with the 
 test('S07-V01: packs 2-6 stay inert and a rejected sprite never raises a boot error', async () => {
   for (const pack of [2, 3, 4, 5, 6]) {
     const renderer = makeRenderer();
-    const context = vm.createContext({ GAME_PACK: { id: pack }, manifest, groupChildren, renderer });
-    vm.runInContext(extractHostFunctions(source, ['preflightStartupMainSprites']).source, context);
+    const context = createRop1HostContext({ GAME_PACK: { id: pack }, manifest, renderer });
     assert.equal(context.preflightStartupMainSprites(), null, `pack ${pack} s/RMM batch must be inert`);
     assert.equal(renderer.fetches.length, 0, `pack ${pack} must not fetch`);
   }
-  const noRenderer = vm.createContext({ GAME_PACK: { id: 1 }, manifest, groupChildren });
-  vm.runInContext(extractHostFunctions(source, ['preflightStartupMainSprites']).source, noRenderer);
+  const noRenderer = createRop1HostContext({ GAME_PACK: { id: 1 }, manifest });
+  noRenderer.renderer = null;
   assert.equal(noRenderer.preflightStartupMainSprites(), null, 'missing renderer must be inert, not throw');
   const renderer = makeRenderer({ rejectRmm: true });
-  const context = vm.createContext({ GAME_PACK: { id: 1 }, manifest, groupChildren, renderer });
-  vm.runInContext(extractHostFunctions(source, ['preflightStartupMainSprites']).source, context);
+  const context = createRop1HostContext({ GAME_PACK: { id: 1 }, manifest, renderer });
   assert.equal(context.preflightStartupMainSprites(), true, 'batch starts even when every sprite fetch rejects');
   assert.equal(renderer.fetches.length, groupChildren(manifest, 's/RMM').length);
   await new Promise((resolve) => setTimeout(resolve, 30));
 });
 
 test('S07-V01: boot wires the s/RMM batch after the title art preflight, never in the splash/title fetch', () => {
-  assert.ok(source.indexOf('function preflightStartupMainSprites') >= 0, 's/RMM batch must be defined');
-  const titleThen = source.indexOf('preflightStartupTitleArt(token).then(');
+  const boot = readRop1HostFile('src/packs/rop1/host/boot.js');
+  const titleFront = readRop1HostFile('src/packs/rop1/host/title-front.js');
+  assert.ok(titleFront.indexOf('function preflightStartupMainSprites') >= 0, 's/RMM batch must be defined');
+  const definitions = titleFront.split('function preflightStartupMainSprites').length - 1;
+  assert.equal(definitions, 1, 'preflightStartupMainSprites must be defined once');
+  const titleThen = boot.indexOf("callLane(c, 'preflightStartupTitleArt', token)");
   assert.ok(titleThen >= 0, 'boot must chain the title art preflight');
-  const titleCatch = source.indexOf('}).catch(', titleThen);
+  const titleCatch = boot.indexOf('}).catch(', titleThen);
   assert.ok(titleCatch > titleThen, 'title chain must have a catch');
-  const chained = source.slice(titleThen, titleCatch);
-  assert.ok(chained.includes('preflightStartupMainSprites()'), 's/RMM batch must start inside the title .then');
-  const calls = source.split('preflightStartupMainSprites()').length - 1;
-  assert.equal(calls, 2, 'preflightStartupMainSprites must be defined once and called once (in the title .then)');
+  const chained = boot.slice(titleThen, titleCatch);
+  assert.ok(chained.includes("callLane(c, 'preflightStartupMainSprites')"), 's/RMM batch must start inside the title .then');
+  const calls = boot.split("callLane(c, 'preflightStartupMainSprites')").length - 1;
+  assert.equal(calls, 1, 'preflightStartupMainSprites must be called once (in the title .then)');
 });
 
 test('S07-V01: APK pins the loader4 install + same-tick MenuFrame Initialize (0x5e1e8/0x4d548/0x4d4ec/0x4d768/0x521fc/0x52234)', (t) => {

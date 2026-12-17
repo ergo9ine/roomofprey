@@ -20,6 +20,8 @@
  * Rules (positions, limits, selection) stay in session.js.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 /** Logical picture base (native 120x146 GBM image2 at (60,127)). */
 export const SLATE_BASE_X = 60;
 export const SLATE_BASE_Y = 127;
@@ -65,33 +67,54 @@ export function slateBoxRect(layer) {
   };
 }
 
-function inRect(x, y, r) {
+function slateInRect(x, y, r, inclusive) {
   // Approved ROP1-B131 (S14-02, round 14): the APK uses inclusive upper bounds zx+w/zy+h (MainFrame_isPointInZone 0x4db3c); the port compares with strict upper bounds (x < r.x + r.w, y < r.y + r.h) so zones match their drawn art.
+  if (inclusive) return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
   return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
 
-function inPicture(x, y) {
+function slateInPicture(x, y, inclusive) {
   // Approved ROP1-B131 (S14-02, round 14): the APK uses inclusive upper bounds (MiniGame_checkTouchRegion 0x52cb4..0x52cf4); the port compares with strict upper bounds (x < SLATE_BASE_X + SLATE_BASE_W, y < SLATE_BASE_Y + SLATE_BASE_H).
+  if (inclusive) {
+    return x >= SLATE_BASE_X && x <= SLATE_BASE_X + SLATE_BASE_W
+      && y >= SLATE_BASE_Y && y <= SLATE_BASE_Y + SLATE_BASE_H;
+  }
   return x >= SLATE_BASE_X && x < SLATE_BASE_X + SLATE_BASE_W
     && y >= SLATE_BASE_Y && y < SLATE_BASE_Y + SLATE_BASE_H;
+}
+
+function computeSlateHit(x, y, inclusive) {
+  if (slateInRect(x, y, SLATE_CANCEL_ZONE, inclusive)) return { kind: 'cancel' };
+  for (let i = 0; i < 3; i += 1) {
+    if (slateInRect(x, y, slateBoxRect(i), inclusive)) return { kind: 'select', layer: i };
+  }
+  if (slateInPicture(x, y, inclusive)) return { kind: 'move' };
+  return null;
+}
+
+function slateHitKey(hit) {
+  if (hit === null) return '';
+  return [hit.kind, hit.layer ?? ''].join(':');
 }
 
 /**
  * Map one logical-screen point to a slate action (native touch zones):
  * cancel zone -> { kind:'cancel' }; selector boxes -> { kind:'select',
  * layer }; any other touch inside the picture -> { kind:'move' };
- * otherwise null.
+ * otherwise null. Optional PatchPolicy replays the native inclusive bounds
+ * when ROP1-B131 is disabled.
  */
-export function slateHitFromPoint(x, y) {
+export function slateHitFromPoint(x, y, policy = null) {
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
     return null;
   }
-  if (inRect(x, y, SLATE_CANCEL_ZONE)) return { kind: 'cancel' };
-  for (let i = 0; i < 3; i += 1) {
-    if (inRect(x, y, slateBoxRect(i))) return { kind: 'select', layer: i };
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const strict = effectivePolicy.isEnabled('ROP1-B131');
+  const hit = computeSlateHit(x, y, !strict);
+  if (strict && slateHitKey(computeSlateHit(x, y, true)) !== slateHitKey(hit)) {
+    effectivePolicy.patchFired({ id: 'ROP1-B131', site: 'minigames.slate.hitBounds', detail: { x, y, hit } });
   }
-  if (inPicture(x, y)) return { kind: 'move' };
-  return null;
+  return hit;
 }
 
 /**

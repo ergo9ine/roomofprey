@@ -28,11 +28,13 @@
  *   behavior — fresh profile gate, the first-chapter prefix (`prefixRun`,
  *   defaulting to the registered `first-chapter-minigame0` case's `run`
  *   resolved through the `cases` registry), then `runEnding1Steps`, then
- *   (only when not stopped) the existing terminal result composition.
- *   Unstopped runs return the exact same result object the case returns
- *   today (same `coverage`, same `endingEvidence` shape, same recorded
- *   event names); stopped runs return the stepped state with no ending
- *   claim.
+ *   (only when not stopped) the terminal result composition. The exact
+ *   live `엔딩1 [종극]` sighting is kept as evidence of the title seen,
+ *   while `endingEvidence.terminal.readback` is the verbatim terminal
+ *   inspector slice captured in the same run after the dialogue has
+ *   disappeared (map109/F1/`"wait": "gameover"`), which is the text the
+ *   runner still observes at case end; stopped runs return the stepped
+ *   state with no ending claim.
  *
  * Rules honored here: node assert + Playwright page API only; throw on
  * failed assertions; no fabricated pass/skipped state; all gameplay is
@@ -72,6 +74,7 @@ import {
   investigateWorldLegal,
   minigameConfirm,
   minigameText,
+  noteEnding1FullSighting,
   openTransfer,
   requireMinigamePanel,
 } from './routes.mjs';
@@ -100,6 +103,130 @@ const MINI5_EDITS = Object.freeze([
   Object.freeze({ index: 1, dir: 'down', count: 2 }),
   Object.freeze({ index: 2, dir: 'down', count: 4 }),
 ]);
+
+/** Exact live ending-1 title (map109 text31 `}엔딩1 [종극]&`). */
+export const ENDING1_TEXT = '엔딩1 [종극]';
+/** Terminal site for ending 1: map109 F1, gameover kind 1. */
+export const ENDING1_TERMINAL_MAP = 109;
+export const ENDING1_TERMINAL_FUNC = 1;
+export const ENDING1_GAMEOVER_ID = 1;
+/** Packed-bank bit for ending 1 (`endings.0`, mask `1 << 1`). */
+export const ENDING1_BIT_MASK = 2;
+
+/**
+ * Pure exact-title check (testable): only the full bracketed title
+ * counts. A bare `엔딩1` substring also matches 엔딩10..17 and other
+ * `엔딩1…` lines, so evidence trust never uses the partial pattern.
+ */
+export function isEnding1FullSightingText(text) {
+  return typeof text === 'string' && /엔딩1 \[종극\]/.test(text);
+}
+
+/**
+ * Pure terminal-snapshot check (testable): the same-run gameover state
+ * after the ending dialogue has disappeared — map109/F1, wait
+ * `gameover`, exact pending `{type:'gameover',id:1}`, and no dialogue.
+ * Any other map/func/wait/pending, or a still-visible dialogue, fails.
+ */
+export function isEnding1TerminalSnapshot(snap) {
+  return Boolean(snap) && typeof snap === 'object'
+    && snap.mapId === ENDING1_TERMINAL_MAP
+    && snap.funcId === ENDING1_TERMINAL_FUNC
+    && snap.wait === 'gameover'
+    && snap.pendingRequest?.type === 'gameover'
+    && snap.pendingRequest?.id === ENDING1_GAMEOVER_ID
+    && snap.dialogue === null;
+}
+
+/**
+ * Derive the verbatim terminal readback (pure, testable) from inspector
+ * text captured at the gameover terminal in the SAME run: the slice from
+ * the start of the inspector JSON through the `"wait": "gameover"`
+ * marker. The slice therefore carries `"mapId": 109` and `"funcId": 1`
+ * verbatim, and — unlike the transient ending dialogue line — is still
+ * present in the inspector text the runner re-reads at case end, after
+ * the dialogue has disappeared. Throws unless every marker is present.
+ */
+export function ending1TerminalReadback(inspectorFull) {
+  assert.equal(typeof inspectorFull, 'string', 'ending1: terminal inspector text required');
+  const waitMarker = '"wait": "gameover"';
+  const waitAt = inspectorFull.indexOf(waitMarker);
+  assert.ok(waitAt >= 0, 'ending1: terminal readback needs the gameover wait in the inspector text');
+  const readback = inspectorFull.slice(0, waitAt + waitMarker.length);
+  assert.ok(readback.includes('"mapId": 109'), 'ending1: terminal readback needs mapId 109 in the inspector slice');
+  assert.ok(readback.includes('"funcId": 1'), 'ending1: terminal readback needs funcId 1 in the inspector slice');
+  assert.ok(readback.trim().length >= 8, 'ending1: terminal readback must be substantive');
+  return readback;
+}
+
+/**
+ * Pure runner-style readback check (testable): the readback must be the
+ * substantive terminal slice ending at the gameover-wait marker and must
+ * appear verbatim in the given terminal text. The transient sighted
+ * title line alone (dialogue long gone at case end) fails here.
+ */
+export function isEnding1TerminalReadback(readback, terminalText) {
+  if (typeof readback !== 'string' || typeof terminalText !== 'string') return false;
+  if (readback.trim().length < 8) return false;
+  if (!readback.endsWith('"wait": "gameover"')) return false;
+  if (!readback.includes('"mapId": 109') || !readback.includes('"funcId": 1')) return false;
+  return terminalText.includes(readback.trim());
+}
+
+/**
+ * Pure ending-evidence builder (testable): assembles the single ending-1
+ * entry from the live-observed pieces of THIS run. The exact full-title
+ * sighting is retained as `earlierLiveSighting`; `terminal.readback` is
+ * the same-run terminal slice (never the transient title line). Throws
+ * on a partial/wrong sighting, a non-terminal snapshot, a readback
+ * without the map109/F1/gameover markers, or a profile byte without
+ * exactly the fresh ending-1 bit set.
+ */
+export function buildEnding1Evidence({
+  tNewgame, tTerminal, sighting, readback, snap, receipt, identity, endingsAfter,
+} = {}) {
+  assert.ok(isEnding1FullSightingText(sighting), `ending1: exact ${ENDING1_TEXT} sighting required (got ${JSON.stringify(sighting)})`);
+  assert.ok(
+    isEnding1TerminalSnapshot(snap),
+    `ending1: terminal snapshot must be map109/F1 gameover1 with no dialogue (got map=${snap?.mapId} func=${snap?.funcId} wait=${snap?.wait} pending=${JSON.stringify(snap?.pendingRequest)} dialogue=${JSON.stringify(snap?.dialogue)})`,
+  );
+  assert.ok(
+    typeof readback === 'string' && readback.trim().length >= 8
+      && readback.endsWith('"wait": "gameover"')
+      && readback.includes('"mapId": 109') && readback.includes('"funcId": 1'),
+    'ending1: readback must be the same-run terminal slice (map109/F1/gameover wait)',
+  );
+  assert.ok(
+    Array.isArray(endingsAfter) && endingsAfter[0] === 2,
+    `ending1: fresh endings.0 byte must be exactly 2 (bit 1 set, got ${JSON.stringify(endingsAfter)})`,
+  );
+  return {
+    ending: 1,
+    newgame: {
+      action: 'native title rows on title for a fresh first-cycle run (splash -> main game start -> new fresh -> yes)',
+      trace: [
+        { step: 'fresh-ending1-newgame-start', t: tNewgame },
+        { step: 'terminal-gameover1-ending1', t: tTerminal },
+      ],
+    },
+    terminal: {
+      readback,
+      boundary: 'gameover-ending1',
+      earlierLiveSighting: sighting,
+      gameover: {
+        mapId: ENDING1_TERMINAL_MAP,
+        funcId: ENDING1_TERMINAL_FUNC,
+        wait: 'gameover',
+        pending: { type: 'gameover', id: ENDING1_GAMEOVER_ID },
+        sighting,
+        receipt: receipt ?? null,
+        identity: identity ?? null,
+        endingsAfter: [...endingsAfter],
+      },
+    },
+    store: { key: 'roomofprey.profile', path: 'endings.0', encoding: 'native-ending-bank', bitMask: ENDING1_BIT_MASK },
+  };
+}
 
 /** Read one localStorage key (observation only, never a write). */
 async function readStoreKey(page, key) {
@@ -360,6 +487,9 @@ export async function runEnding1Steps(
       const termRecord = {
         mapId: step.mapId, world: step.world, eventId: step.eventId,
         stopAtGameover: true, gameoverId: 1,
+        // Exact full-title noter only: partial `엔딩1` sightings (which
+        // would also match 엔딩10..17) are never recorded for evidence.
+        noteSighting: noteEnding1FullSighting,
       };
       const terminal = await investigateWorldLegal(ctx, termRecord, `${label}:door`);
       assert.equal(terminal.stopped, 'gameover', `${label}: stopped at gameover boundary`);
@@ -391,20 +521,35 @@ export async function runEnding1Steps(
       assert.equal(terminalUi.identity.mapId, 109, `${label}: terminal identity on map 109`);
       assert.ok(terminalUi.receipt && typeof terminalUi.receipt === 'object', `${label}: terminal receipt observed`);
       assert.equal(terminalUi.receipt.kind, 1, `${label}: terminal receipt kind 1`);
+      // Same-run terminal state after the ending dialogue has
+      // disappeared: map109/F1, wait gameover, exact pending
+      // gameover-1, and no dialogue left in the snapshot.
+      assert.ok(
+        isEnding1TerminalSnapshot(terminal.snap),
+        `${label}: terminal snapshot map109/F1 gameover1 after dialogue disappears (got map=${terminal.snap.mapId} func=${terminal.snap.funcId} wait=${terminal.snap.wait} pending=${JSON.stringify(terminal.snap.pendingRequest)} dialogue=${JSON.stringify(terminal.snap.dialogue)})`,
+      );
+      assert.ok(terminalUi.inspectorFull.includes('"mapId": 109'), `${label}: inspector shows map 109`);
+      assert.ok(terminalUi.inspectorFull.includes('"wait": "gameover"'), `${label}: inspector shows gameover wait`);
+      // Verbatim terminal readback derived from the inspector text
+      // captured on the SAME terminal-UI observation above (never a
+      // later re-read, never the transient sighted title line).
+      const readback = ending1TerminalReadback(terminalUi.inspectorFull);
+      assert.ok(
+        isEnding1TerminalReadback(readback, terminalUi.inspectorFull),
+        `${label}: terminal readback is the map109/F1 gameover slice of the captured inspector text`,
+      );
+      const exactSighting = terminal.endingSightings.find((s) => s.includes('엔딩1 [종극]')) ?? null;
       // Screenshot + evidence timestamp run AFTER the successful barrier,
       // so both observe the proven visible terminal (same typed gameover,
       // still no terminal click).
       await checkpointShot(ctx, 'fe1-terminal-gameover1');
       const tTerminal = Date.now();
       ctx.record({ traceStep: 'terminal-gameover1-ending1', t: tTerminal });
-      // Inspector readback for the runner: verified verbatim above.
-      assert.ok(terminalUi.inspectorFull.includes('"mapId": 109'), `${label}: inspector shows map 109`);
-      assert.ok(terminalUi.inspectorFull.includes('"wait": "gameover"'), `${label}: inspector shows gameover wait`);
       // Read-only profile proof: endings.0 exact before unset, after 2.
       const storeAfter = await readStoreKey(page, 'roomofprey.profile');
       assert.equal(storeAfter.present, true, `${label}: profile persisted`);
       assert.equal(storeAfter.value?.endings?.[0], 2, `${label}: endings.0 is 2 (got ${JSON.stringify(storeAfter.value?.endings)})`);
-      ctx.record({ case: 'fresh-ending1-native', mapsSeen, ending: 1 });
+      ctx.record({ case: 'fresh-ending1-native', mapsSeen, ending: 1, ending1Readback: readback, ending1Sighting: exactSighting });
       return {
         snap: terminal.snap,
         mapsSeen,
@@ -413,7 +558,18 @@ export async function runEnding1Steps(
         stoppedBefore: null,
         terminal: {
           tTerminal,
-          sighting: terminal.endingSightings.find((s) => s.includes('엔딩1 [종극]')) ?? null,
+          sighting: exactSighting,
+          readback,
+          snap: {
+            mapId: terminal.snap.mapId,
+            funcId: terminal.snap.funcId,
+            wait: terminal.snap.wait,
+            dialogue: terminal.snap.dialogue,
+            pendingRequest: terminal.snap.pendingRequest ?? null,
+          },
+          receipt: terminalUi.receipt ?? null,
+          identity: terminalUi.identity ?? null,
+          endingsAfter: [...(storeAfter.value?.endings ?? [])],
         },
       };
     }
@@ -502,25 +658,27 @@ export async function runFreshEnding1(ctx, { stopBeforeN = null, prefixRun } = {
     mapsSeen: prefix.mapsSeen,
   });
   if (driven.terminal === null) return driven;
+  const sighting = driven.terminal.sighting;
   assert.ok(
-    typeof driven.terminal.sighting === 'string' && driven.terminal.sighting.includes('엔딩1 [종극]'),
-    `fresh-ending1-native: exact sighted 엔딩1 [종극] line supplies the readback (got: ${JSON.stringify(driven.terminal.sighting)})`,
+    isEnding1FullSightingText(sighting),
+    `fresh-ending1-native: exact sighted 엔딩1 [종극] line (got: ${JSON.stringify(sighting)})`,
   );
-  const readback = driven.terminal.sighting;
+  // The sighted title proves what was seen live; the runner-facing
+  // readback is the same-run terminal slice captured after the dialogue
+  // disappeared (map109/F1/gameover wait), still present at case end.
+  const evidence = buildEnding1Evidence({
+    tNewgame,
+    tTerminal: driven.terminal.tTerminal,
+    sighting,
+    readback: driven.terminal.readback,
+    snap: driven.terminal.snap,
+    receipt: driven.terminal.receipt,
+    identity: driven.terminal.identity,
+    endingsAfter: driven.terminal.endingsAfter,
+  });
   return {
     coverage: { maps: [...new Set(driven.mapsSeen)], endings: [1], features: ['first-cycle', 'ending1', 'minigame1', 'minigame2', 'slate', 'lock4', 'lock5'] },
     mapsSeen: driven.mapsSeen,
-    endingEvidence: [{
-      ending: 1,
-      newgame: {
-        action: 'native title rows on title for a fresh first-cycle run (splash -> main game start -> new fresh -> yes)',
-        trace: [
-          { step: 'fresh-ending1-newgame-start', t: tNewgame },
-          { step: 'terminal-gameover1-ending1', t: driven.terminal.tTerminal },
-        ],
-      },
-      terminal: { readback, boundary: 'gameover-ending1' },
-      store: { key: 'roomofprey.profile', path: 'endings.0' },
-    }],
+    endingEvidence: [evidence],
   };
 }

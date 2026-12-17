@@ -1,0 +1,1329 @@
+// Wave 4 Job 8: Pack 5 graphics and staging parity regression suite.
+// Pins the ELF 0xAABBGGRR colour words, the cflUi repeat-mode machine,
+// logo/title/route staging, cutscene/FX/camera staging, and the popup,
+// collection, extra, inquiry and minigame paint contracts landed across
+// Waves 1-4. Pure JS, deterministic, recording-context based.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
+import {
+  createRop5CameraSpotlight, rop5CameraSpotlightDone, rop5CameraSpotlightOn, stepRop5CameraSpotlight,
+} from '../../../src/packs/rop5/core/field-state.js';
+import {
+  createRoP5DialLock, roP5DialPlan, roP5DialSurface, ROP5_DIAL_FORM_PLATES,
+} from '../../../src/packs/rop5/core/minigames/dial.js';
+import {
+  ROP5_ROLL_STATE, rop5RollFormPlates,
+} from '../../../src/packs/rop5/core/minigames/roll.js';
+import {
+  rop5ApplyScreenFxEvent, rop5CreateEffState, rop5CreateScreenFx, rop5DeleteEffSlots,
+  rop5StepEffState, rop5StepMapName, rop5StepScreenFx,
+} from '../../../src/packs/rop5/host/boot.js';
+import { stepRoP5PlayVisualAnims } from '../../../src/packs/rop5/host/boot-play-core.js';
+import { createRoP5LogoState, ROP5_LOGO_DURATIONS } from '../../../src/packs/rop5/host/logo-state.js';
+import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
+import {
+  paintRoP5Backlog, ROP5_BACKLOG_BACK_BOTTOM,
+} from '../../../src/packs/rop5/render/backlog-paint.js';
+import { paintRoP5Collection } from '../../../src/packs/rop5/render/collection-paint.js';
+import {
+  paintRoP5Extra, ROP5_EXTRA_SUBFORM_HYDRATION, ROP5_FORM48_HYDRATION,
+} from '../../../src/packs/rop5/render/extra-paint.js';
+import {
+  planRoP5BgEffectOps, ROP5_CURSOR_SPRITE_SET, stepRoP5CursorAnim, stepRoP5DoorAnim,
+} from '../../../src/packs/rop5/render/field.js';
+import {
+  paintRoP5Inquiry, paintRoP5Insight,
+} from '../../../src/packs/rop5/render/investigation-paint.js';
+import { paintRoP5Options } from '../../../src/packs/rop5/render/options-paint.js';
+import {
+  paintRoP5NativeInfoPopup, paintRoP5NativeModal,
+  ROP5_FORM28_HYDRATION, ROP5_FORM29_HYDRATION, ROP5_FORM59_HYDRATION, ROP5_FORM59_SINGLE_HYDRATION,
+} from '../../../src/packs/rop5/render/popup-paint.js';
+import { paintRoP5RouteMap, ROP5_FORM43_HYDRATION } from '../../../src/packs/rop5/render/route-paint.js';
+import { planRoP5BigGoalOps, planRoP5Scene, planSmallGoalOps } from '../../../src/packs/rop5/render/scene.js';
+import {
+  rop5IntroPanelDrawCall, rop5PaintTitleCalls, rop5TitleVersionDrawCall,
+} from '../../../src/packs/rop5/render/title-paint.js';
+import { paintRoP5WorldMap } from '../../../src/packs/rop5/render/worldmap-paint.js';
+import {
+  createRoP5Backlog, roP5BacklogGeometry, roP5BacklogView,
+  ROP5_BACKLOG_APPEAR_TICKS, ROP5_BACKLOG_SPRITE_DATA, stepRoP5Backlog,
+} from '../../../src/packs/rop5/ui/backlog.js';
+import {
+  ROP5_NAME_COLORS, ROP5_NAME_CSS_COLORS, resolveRoP5NameColors,
+} from '../../../src/packs/rop5/ui/dialogue.js';
+import { createRop5FormTree } from '../../../src/packs/rop5/ui/form-tree.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import {
+  createRoP5Inquiry, roP5InquiryDamage, roP5InquirySetAnswers, roP5InquiryTick,
+  rop5InquiryFormView, ROP5_INQUIRY_NATIVE,
+} from '../../../src/packs/rop5/ui/inquiry.js';
+import {
+  buildRouteNodes, offlineFreshProgress, rop5RouteScrollMetrics, routeNodeRows,
+  ROP5_COLLECTION_COUNTS, ROP5_COLLECTION_TAB_KEYS,
+} from '../../../src/packs/rop5/ui/screens.js';
+import {
+  ROP5_FORM_TITLE_B, ROP5_FORM_TITLE_S, ROP5_TITLE_BUTTON_GROUPS,
+  ROP5_TITLE_SPRITE_GROUPS, ROP5_WIRING_TABLES, wiringForForm,
+} from '../../../src/packs/rop5/ui/wiring.js';
+import { referencePackEntry } from '../../helpers/rop5-reference-pack.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
+const srcCache = new Map();
+
+function readSrc(rel) {
+  if (!srcCache.has(rel)) srcCache.set(rel, fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+  return srcCache.get(rel);
+}
+
+/** ELF 0xAABBGGRR (ABGR) word to CSS: low byte is R, then G, then B. */
+function abgrToCss(word) {
+  const parts = [word & 0xff, (word >>> 8) & 0xff, (word >>> 16) & 0xff];
+  return `#${parts.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function recordingCtx() {
+  const fills = [];
+  const texts = [];
+  const draws = [];
+  const rects = [];
+  const noop = () => {};
+  const ctx = {
+    canvas: { width: 960, height: 640 },
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    lineJoin: '',
+    lineCap: '',
+    save: noop,
+    restore: noop,
+    translate: noop,
+    scale: noop,
+    rotate: noop,
+    setTransform: noop,
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    beginPath: noop,
+    rect(x, y, w, h) {
+      rects.push({ x, y, w, h });
+    },
+    clip: noop,
+    moveTo: noop,
+    lineTo: noop,
+    closePath: noop,
+    fill: noop,
+    stroke: noop,
+    arc: noop,
+    fillRect(x, y, w, h) {
+      fills.push({ x, y, w, h, style: this.fillStyle, alpha: this.globalAlpha });
+    },
+    strokeRect: noop,
+    fillText(text, x, y) {
+      texts.push({
+        kind: 'fill', text: String(text), x, y, style: this.fillStyle, font: this.font,
+      });
+    },
+    strokeText(text, x, y) {
+      texts.push({
+        kind: 'stroke', text: String(text), x, y, style: this.strokeStyle, font: this.font,
+      });
+    },
+    measureText(text) {
+      return { width: Array.from(String(text)).length * 9 };
+    },
+    drawImage(...args) {
+      draws.push({ args, alpha: this.globalAlpha });
+    },
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  return { ctx, fills, texts, draws, rects };
+}
+
+function recordingAssets(seen, opts = {}) {
+  const imageW = opts.imageW ?? 80;
+  const imageH = opts.imageH ?? 120;
+  return {
+    spriteSet(setNo) {
+      seen.push({ type: 'spriteSet', setNo });
+      const datas = Array.from({ length: 512 }, () => ({ cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }));
+      const proxied = new Proxy(datas, {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+            seen.push({ type: 'data', setNo, dataIdx: Number(prop) });
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      return {
+        frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
+        links: [{ flags: 0 }],
+        spriteDatas: proxied,
+        datas: proxied,
+      };
+    },
+    spriteImage: (setNo, idx) => ({ setNo, idx, w: 8, h: 8 }),
+    imageSize: () => ({ w: 8, h: 8 }),
+    imageAt(setNo, imgNo) {
+      seen.push({ type: 'imageAt', setNo, imgNo });
+      return { w: imageW, h: imageH, drawable: { setNo, imgNo } };
+    },
+    requestSet(setNo) {
+      seen.push({ type: 'requestSet', setNo });
+    },
+    requestImage(setNo, imgNo) {
+      seen.push({ type: 'requestImage', setNo, imgNo });
+    },
+    measure: () => 8,
+  };
+}
+
+function seenData(seen, setNo) {
+  return seen.filter((e) => e.type === 'data' && e.setNo === setNo).map((e) => e.dataIdx);
+}
+
+function textEntry(rec, text, kind) {
+  return rec.texts.find((e) => e.text === text && (kind === undefined || e.kind === kind)) ?? null;
+}
+
+const spr = (setNo, dataIdx, x = 0, y = 0, panel = null) => ({
+  kind: 'sprite',
+  stage: 'uiForm',
+  x,
+  y,
+  ...(panel ? { panel, role: 'form-card' } : {}),
+  sprite: { setNo, dataIdx, cutIdx: 0 },
+});
+
+function formBlob(formId) {
+  return new Uint8Array(fs.readFileSync(path.join(
+    ROOT, 'public', 'assets5', 'blobs', 'gameui.png', `1_${formId - 1}.bin`,
+  )));
+}
+
+function geometryOf(formId) {
+  const form = parseRoP5Form(formBlob(formId), { formIndex: formId - 1 });
+  const rects = roP5AnchoredLayout(form, 960, 640);
+  return { form, layout: { rects, reg: form.regOrder.map((c) => rects.get(c)) } };
+}
+
+/* ---------------- 1. ABGR colour parity ---------------- */
+
+test('parity-abgr: every pinned ELF word decodes to its CSS colour', () => {
+  const pairs = [
+    [0xffc1fff6, '#f6ffc1'], [0xff096561, '#616509'],
+    [0xff33a3a8, '#a8a333'], [0xff012c2e, '#2e2c01'],
+    [0xff00b4ff, '#ffb400'], [0xff000239, '#390200'],
+    [0xffb2bdad, '#adbdb2'], [0xffeeefed, '#edefee'],
+    [0xff004576, '#764500'], [0xff14b5e3, '#e3b514'],
+    [0xff748790, '#908774'], [0xff182535, '#352518'],
+    [0xff0074eb, '#eb7400'],
+  ];
+  for (const [word, css] of pairs) assert.equal(abgrToCss(word), css, `0x${word.toString(16)}`);
+});
+
+test('parity-options: row and ID/version texts paint ABGR colours, ID centred', () => {
+  const rec = recordingCtx();
+  const frame = {
+    screen: 'options',
+    formId: 14,
+    optionRows: [{ tab: 'gameplay', title: '진동', value: '켜짐' }],
+    idVersionText: '카카오 회원번호 : 123\n현재 버전 : 1.0.0',
+    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
+  };
+  assert.ok(paintRoP5Options(rec.ctx, frame, PLAN, null) > 0);
+  const rowFill = textEntry(rec, '진동', 'fill');
+  const rowStroke = textEntry(rec, '진동', 'stroke');
+  assert.equal(rowFill.style, '#f6ffc1', 'row fill 0xffc1fff6');
+  assert.equal(rowStroke.style, '#616509', 'row outline 0xff096561');
+  const idFill = textEntry(rec, '카카오 회원번호 : 123', 'fill');
+  const idStroke = textEntry(rec, '카카오 회원번호 : 123', 'stroke');
+  assert.equal(idFill.style, '#a8a333', 'ID fill 0xff33a3a8');
+  assert.equal(idStroke.style, '#2e2c01', 'ID outline 0xff012c2e');
+  assert.ok(idFill.x > 400, 'IDVersionText centred in its 266..855 panel, not left pinned');
+  // Native Form 14 row titles are right-aligned (align = 20 -> RIGHT|VCENTRE):
+  // the 200..424 panel's right edge is x === 424, before the 448 left-arrow.
+  // The painter records the left origin under this stub's metrics
+  // (2 chars * 9 + 1 Slot 0 letterSpacing = 19), so x === 405 ends at 424.
+  assert.equal(rowFill.x, 405, 'row title right aligned: left origin under stub metrics');
+  assert.equal(rowFill.x + rec.ctx.measureText('진동').width + 1, 424, 'row title ends at x === 424, clearing the 448 arrow');
+});
+
+test('parity-mapname: upper text is gold #ffb400 on #390200 at CalcAlphaValue 10*c', () => {
+  const view = {
+    viewW: 960,
+    viewH: 640,
+    mapName: {
+      active: true, name: '회색도시', subName: '사건 현장', state: 1, counter: 2, tick: 0,
+    },
+  };
+  const plan = planRoP5Scene(view);
+  const upper = plan.ops.find((op) => op.role === 'mapname-upper-text');
+  assert.ok(upper, 'upper mapname text op planned');
+  assert.equal(upper.fill, '#ffb400');
+  assert.equal(upper.outline, '#390200');
+  assert.equal(upper.alpha, 30, 'state 1 alpha (2+1)*10');
+});
+
+test('parity-title: version call paints #adbdb2 fill on #edefee outline', () => {
+  const call = rop5TitleVersionDrawCall(23, { x: 10, y: 5, w: 940, h: 32 }, null);
+  assert.equal(call.fill, '#adbdb2');
+  assert.equal(call.outline, '#edefee');
+  assert.equal(call.align, 'center');
+  const rec = recordingCtx();
+  const res = rop5PaintTitleCalls(rec.ctx, {
+    designSize: { width: 960, height: 640 }, calls: [call],
+  }, new Map());
+  assert.equal(res.painted, 1);
+  const fill = textEntry(rec, call.text, 'fill');
+  assert.equal(fill.style, '#adbdb2');
+  assert.equal(textEntry(rec, call.text, 'stroke').style, '#edefee');
+});
+
+test('parity-intro44: summary renders all 3 wrapped lines, RBB white on #764500', () => {
+  const word = '가나다라마바사아자차카타파하';
+  const summary = [word, word, word].join(' ');
+  const panelCtx = {
+    origin: { x: 0, y: 0 },
+    introMeta: { summary },
+    spriteSets: new Map(),
+    images: new Map(),
+    menu: {},
+    smallUi: true,
+  };
+  const call = rop5IntroPanelDrawCall(9, { x: 40, y: 40, w: 200, h: 40 }, panelCtx);
+  assert.equal(call.fill, '#b8b8b8');
+  assert.equal(call.outline, '#000000');
+  const rbb = {
+    kind: 'panel-text', reg: 79, role: 'RightBottomBtn1', text: '시작하기',
+    rect: { x: 621, y: 534, w: 339, h: 101 }, fontSize: 18, lineHeight: 28, align: 'left',
+  };
+  const rec = recordingCtx();
+  const res = rop5PaintTitleCalls(rec.ctx, {
+    designSize: { width: 960, height: 640 }, calls: [call, rbb],
+  }, new Map());
+  assert.equal(res.painted, 2);
+  const summaryFills = rec.texts.filter((e) => e.kind === 'fill' && e.style === '#b8b8b8');
+  assert.equal(summaryFills.length, 3, 'third wrapped summary line is not dropped');
+  assert.equal(textEntry(rec, '시작하기', 'fill').style, '#ffffff', 'RBB white fill');
+  assert.equal(textEntry(rec, '시작하기', 'stroke').style, '#764500', 'RBB outline 0xff004576');
+});
+
+test('parity-nametag: protagonist gold vs NPC grey from the ABGR words', () => {
+  assert.equal(ROP5_NAME_COLORS.main.fill, 0xff14b5e3);
+  assert.equal(ROP5_NAME_COLORS.other.fill, 0xff748790);
+  assert.equal(ROP5_NAME_COLORS.other.outline, 0xff182535);
+  assert.deepEqual({ ...ROP5_NAME_CSS_COLORS.main }, { fill: '#e3b514', outline: '#000000' });
+  assert.deepEqual({ ...ROP5_NAME_CSS_COLORS.other }, { fill: '#908774', outline: '#352518' });
+  assert.equal(resolveRoP5NameColors(1).palette, 'main');
+  assert.equal(resolveRoP5NameColors(1).fill, '#e3b514');
+  assert.equal(resolveRoP5NameColors(2).palette, 'other');
+  assert.equal(resolveRoP5NameColors(2).outline, '#352518');
+  assert.equal(resolveRoP5NameColors(101, { mainCharId: 1 }).palette, 'main', 'id mod 100 lane');
+});
+
+test('parity-worldmap: selected pin label paints #eb7400, others white', () => {
+  const rec = recordingCtx();
+  const frame = {
+    screen: 'worldmap',
+    formId: 35,
+    buttons: [
+      {
+        panel: 'loc0', kind: 'location', label: '선택지', screenX: 100, screenY: 100, selected: true,
+      },
+      {
+        panel: 'loc1', kind: 'location', label: '타지역', screenX: 300, screenY: 100,
+      },
+    ],
+  };
+  assert.ok(paintRoP5WorldMap(rec.ctx, frame, PLAN, null) > 0);
+  assert.equal(textEntry(rec, '선택지', 'fill').style, '#eb7400');
+  assert.equal(textEntry(rec, '타지역', 'fill').style, '#ffffff');
+});
+
+test('parity-inquiry: verdictFlash is 0xff271748 with R27 G17 B48 lanes', () => {
+  assert.equal(ROP5_INQUIRY_NATIVE.verdictFlash, 0xff271748);
+  const v = ROP5_INQUIRY_NATIVE.verdictFlash;
+  assert.deepEqual([(v >>> 16) & 0xff, (v >>> 8) & 0xff, v & 0xff], [0x27, 0x17, 0x48]);
+  const formView = rop5InquiryFormView(null, { flash: 9, gauges: [3, 4], stage: 'answer' });
+  assert.equal(formView.backAlpha.color, 0xff271748);
+  assert.deepEqual(
+    [formView.backAlpha.r, formView.backAlpha.g, formView.backAlpha.b],
+    [0x27, 0x17, 0x48],
+  );
+  assert.equal(formView.backAlpha.alpha, 9);
+});
+
+/* ---------------- 2. cflUi repeat modes ---------------- */
+
+function treeForMode(mode) {
+  const control = {
+    kind: 3,
+    idWord: (mode << 24) | 0x1,
+    x: 0,
+    y: 0,
+    w: 10,
+    h: 10,
+    children: [],
+    tail: { spriteSetId: 9, spriteIndex: 0 },
+  };
+  const form = {
+    formId: 90,
+    header: { idWord: 0, x: 0, y: 0, w: 960, h: 640 },
+    children: [control],
+    regOrder: [control],
+  };
+  const tree = createRop5FormTree(form, { surface: { width: 960, height: 640 } });
+  return { tree, node: tree.nodeByReg(0), ends: [] };
+}
+
+const THREE_CUTS = {
+  cuts: [{ frame: 0, duration: 0 }, { frame: 0, duration: 0 }, { frame: 0, duration: 0 }],
+  cutCount: 3,
+};
+
+function stepTree(tree, node, ends, times) {
+  const cuts = [];
+  for (let i = 0; i < times; i += 1) {
+    tree.stepAnimations(() => THREE_CUTS, null, (n, m) => ends.push([n === node, m]));
+    cuts.push(node.anim.cutIdx);
+  }
+  return cuts;
+}
+
+test('parity-cflui: mode 0 loops continuously across wraps, no end callback', () => {
+  const { tree, node, ends } = treeForMode(0);
+  const cuts = stepTree(tree, node, ends, 10);
+  assert.deepEqual(ends, []);
+  assert.notEqual(node.anim.done, true);
+  assert.ok(cuts.includes(0), 'wrapped back to cut 0');
+  assert.ok(cuts.includes(2), 'reached the last cut before wrapping');
+});
+
+test('parity-cflui: mode 1 is one-shot, hides on end, fires onSpriteEnd(node, 1)', () => {
+  const { tree, node, ends } = treeForMode(1);
+  stepTree(tree, node, ends, 8);
+  assert.deepEqual(ends, [[true, 1]]);
+  assert.equal(node.anim.done, true);
+  assert.equal(node.anim.cutIdx, 2, 'holds the last cut index in the anim record');
+  assert.equal(node.effectiveVisible, false, 'node hidden on end');
+  assert.equal(tree.collectVisibleSprites().length, 0, 'hidden node leaves no sprite op');
+});
+
+test('parity-cflui: mode 2 is one-shot, holds last cut done, fires onSpriteEnd(node, 2)', () => {
+  const { tree, node, ends } = treeForMode(2);
+  stepTree(tree, node, ends, 10);
+  assert.deepEqual(ends, [[true, 2]], 'end fires exactly once');
+  assert.equal(node.anim.done, true);
+  assert.equal(node.anim.cutIdx, 2, 'held on the last cut');
+  assert.equal(node.effectiveVisible, true, 'mode 2 stays visible');
+});
+
+/* ---------------- 3. Logo / Title / Route staging ---------------- */
+
+function stepLogo(state, times) {
+  let snap = state.snapshot();
+  for (let i = 0; i < times; i += 1) snap = state.step();
+  return snap;
+}
+
+test('parity-logo: strict-greater durations total 138 frames, fade frame 20 is 100pct', () => {
+  assert.deepEqual([...ROP5_LOGO_DURATIONS], [40, 75, 20]);
+  const state = createRoP5LogoState();
+  let snap = stepLogo(state, 40);
+  assert.deepEqual([snap.substate, snap.frame], [0, 40], 'frame 40 still renders, strict >');
+  snap = state.step();
+  assert.deepEqual(
+    [snap.substate, snap.frame, snap.spriteFrame],
+    [1, 0, 0],
+    'spriteFrame resets on Substate 1 entry',
+  );
+  snap = stepLogo(state, 75);
+  assert.deepEqual(
+    [snap.substate, snap.frame, snap.spriteFrame],
+    [1, 75, 75],
+    'spriteFrame advances continuously through Substate 1',
+  );
+  snap = state.step();
+  assert.deepEqual(
+    [snap.substate, snap.frame, snap.spriteFrame],
+    [2, 0, 76],
+    'cursor carries into Substate 2 (one NextCut per drawn frame)',
+  );
+  snap = stepLogo(state, 20);
+  assert.deepEqual(
+    [snap.substate, snap.frame, snap.fadeAlphaPct, snap.spriteFrame],
+    [2, 20, 100, 96],
+    'frame 20 is the full black fade frame',
+  );
+  snap = state.step();
+  assert.deepEqual([snap.substate, snap.done, snap.spriteFrame], [3, true, 0]);
+  const counter = createRoP5LogoState();
+  let frames = 0;
+  while (!counter.snapshot().done) {
+    counter.step();
+    frames += 1;
+  }
+  assert.equal(frames, 138, '41 + 76 + 21 inclusive rendered frames');
+});
+
+test('parity-title-groups: G0..G6 regs and 776 button datas for Forms 53/54', () => {
+  const groups = ROP5_TITLE_SPRITE_GROUPS;
+  assert.deepEqual(
+    [groups.G0.idle, groups.G0.appear, groups.G0.disappear], [0, 1, 2],
+  );
+  assert.deepEqual(
+    [groups.G3.idle, groups.G3.appear, groups.G3.disappear], [9, 10, 11],
+  );
+  assert.deepEqual(
+    [groups.G4.idle, groups.G4.appear, groups.G4.disappear, groups.G4.pressed],
+    [13, 14, 15, 16],
+  );
+  assert.deepEqual(
+    [groups.G5.idle, groups.G5.appear, groups.G5.disappear, groups.G5.pressed],
+    [18, 19, 20, 21],
+  );
+  assert.deepEqual(
+    [groups.G6.idle, groups.G6.appear, groups.G6.disappear], [24, 25, 26],
+  );
+  const big = ROP5_TITLE_BUTTON_GROUPS[ROP5_FORM_TITLE_B];
+  assert.equal(big.kakao.setNo, 776);
+  assert.deepEqual([...big.kakao.dataIdxs], [3, 4, 5, 6], 'Form 53 Kakao 776:3..6');
+  assert.deepEqual([...big.guest.dataIdxs], [7, 8, 9, 10], 'Form 53 Guest 776:7..10');
+  const small = ROP5_TITLE_BUTTON_GROUPS[ROP5_FORM_TITLE_S];
+  assert.deepEqual([...small.kakao.dataIdxs], [15, 16, 17, 18], 'Form 54 Kakao 776:15..18');
+  assert.deepEqual([...small.guest.dataIdxs], [19, 20, 21, 22], 'Form 54 Guest 776:19..22');
+  const controls = Array.from({ length: 30 }, () => ({ kind: 8, children: [] }));
+  const { wiring } = wiringForForm({ formId: 53, regOrder: controls });
+  const kakao = wiring.get(controls[28]);
+  assert.deepEqual(
+    [kakao.idleReg, kakao.appearReg, kakao.disappearReg, kakao.pressedReg],
+    [13, 14, 15, 16],
+  );
+  assert.deepEqual(
+    kakao.pressedSprites.map((s) => [s.set, s.data]),
+    [[776, 3], [776, 4], [776, 5], [776, 6]],
+  );
+  assert.ok(ROP5_WIRING_TABLES.has(54), 'Form 54 wiring table present');
+});
+
+function realRouteRows() {
+  const tables = parseRoP5Tables(referencePackEntry('xlsx.png'));
+  const completion = { '-1': 0 };
+  for (let i = 0; i < 25; i += 1) completion[i] = 0;
+  const route = buildRouteNodes(tables, offlineFreshProgress({ curChapter: 0, completion }));
+  return routeNodeRows(route, 960, 640);
+}
+
+test('parity-route-nodes: real tables emit 26 rows, 21 playable plus 5 part dividers', () => {
+  const rows = realRouteRows();
+  assert.equal(rows.length, 26);
+  const playable = rows.filter((r) => r.clickable === true);
+  assert.equal(playable.length, 21, '16 mains plus 5 kind-3 nodes');
+  const parts = rows.filter((r) => r.nodeKind === 0);
+  assert.equal(parts.length, 5);
+  for (const part of parts) {
+    assert.equal(part.clickable, false, 'part divider never clickable');
+    assert.equal(part.playable, false);
+  }
+  assert.deepEqual(parts.slice(0, 4).map((p) => p.partIdx), [0, 1, 2, 3], 'the four part bands');
+});
+
+test('parity-route-hydration: hidden-at-rest 1047:0 omitted from FORM43 sprites', () => {
+  const pairs = ROP5_FORM43_HYDRATION.sprites.map((s) => `${s.set}:${s.data}`);
+  assert.ok(!pairs.includes('1047:0'));
+  assert.ok(pairs.includes('470:0'));
+  assert.ok(pairs.includes('460:37'));
+});
+
+function smallRouteFrame(extra = {}) {
+  const main = {
+    kind: 1, row: 0, index: 0, chapter: 0, parent: null, state: 0, playable: true,
+    completion: 50, numeral: '제 1막', title: '메인', partIdx: 0, faceIdx: 0,
+    layout: { x: 0, y: 0 },
+  };
+  const rows = routeNodeRows({ nodes: [main], vector: [main] }, 960, 640);
+  return {
+    screen: 'route',
+    formId: 43,
+    pressedPanel: null,
+    routeViewport: { x: 148, y: 62, w: 812, h: 448 },
+    scrollMax: 100,
+    scrollX: 0,
+    buttons: [...rows, { panel: 'HScrollBar', kind: 'route-scroll', rect: { x: 148, y: 516, w: 812, h: 10 } }],
+    spriteOps: [],
+    ...extra,
+  };
+}
+
+test('parity-route-clip: 812-wide timeline clip starts at viewport.x and extends to viewW', () => {
+  const rec = recordingCtx();
+  const seen = [];
+  const painted = paintRoP5RouteMap(rec.ctx, smallRouteFrame(), PLAN, recordingAssets(seen));
+  assert.ok(painted > 0);
+  const clip = rec.rects.find((r) => r.x === 148 && r.y === 62);
+  assert.ok(clip, 'timeline clip rect recorded');
+  assert.equal(clip.x + clip.w, 960, 'right visual edge reaches the surface width');
+  assert.equal(clip.x, 148, 'left edge stays at viewport.x');
+});
+
+test('parity-route-scroll: 1407 scrollbar honours scrollAlpha override at y=627', () => {
+  const rec = recordingCtx();
+  const seen = [];
+  const frame = smallRouteFrame({ routeState: { scrollAlpha: 37 } });
+  paintRoP5RouteMap(rec.ctx, frame, PLAN, recordingAssets(seen));
+  const pill = rec.draws.find((d) => d.args.length === 3 && d.alpha === 0.37);
+  assert.ok(pill, '1407:0 pill drawn at 37 percent alpha');
+  assert.equal(pill.args[2], 627, 'pill sits on the viewH-13 track line');
+  const metrics = rop5RouteScrollMetrics(9, 960, 640, {
+    scrollAlpha: 250, tapBurst: { nodeIndex: 2, cutIdx: 99 },
+  });
+  assert.equal(metrics.scrollAlpha, 100, 'scrollAlpha clamps to 100');
+  assert.equal(metrics.tapBurst.cutIdx, 14, 'tap burst cut clamps to 14');
+  const neg = rop5RouteScrollMetrics(9, 960, 640, {
+    scrollAlpha: -5, tapBurst: { nodeIndex: 2, cutIdx: -3 },
+  });
+  assert.equal(neg.scrollAlpha, 0);
+  assert.equal(neg.tapBurst.cutIdx, 0);
+});
+
+test('parity-route-tapburst: matching node paints the 463:57 burst sprite', () => {
+  const rec = recordingCtx();
+  const seen = [];
+  const frame = smallRouteFrame({ routeState: { tapBurst: { nodeIndex: 0, cutIdx: 5 } } });
+  paintRoP5RouteMap(rec.ctx, frame, PLAN, recordingAssets(seen));
+  assert.ok(seenData(seen, 463).includes(57), '463:57 burst data resolved');
+});
+
+/* ---------------- 4. Cutscene / FX / camera staging ---------------- */
+
+test('parity-mapname-hold: state 1 holds 43 ticks, alpha steps by 10*c', () => {
+  assert.match(readSrc('src/packs/rop5/host/boot.js'), /ROP5_MAPNAME_HOLD_TICKS\s*=\s*43/);
+  let mn = { active: true, name: '맵', state: 0, counter: 0, tick: 0, alpha: 0 };
+  mn = rop5StepMapName(mn);
+  assert.deepEqual([mn.state, mn.counter, mn.alpha], [0, 1, 20], 'appear alpha (1+1)*10');
+  mn = { active: true, name: '맵', state: 1, counter: 0, tick: 0, alpha: 0 };
+  for (let i = 0; i < 42; i += 1) mn = rop5StepMapName(mn);
+  assert.equal(mn.state, 1, 'still holding after 42 steps');
+  assert.equal(mn.counter, 42);
+  mn = rop5StepMapName(mn);
+  assert.equal(mn.state, 2, '43rd hold tick closes state 1');
+});
+
+test('parity-deleff: op191 deletes slots 0..2 by id while preserving fixSlots', () => {
+  const effState = rop5CreateEffState();
+  const fixed = { id: 7, setNo: 9, motNo: 0 };
+  const slot = (id) => ({
+    id, setNo: 1, motNo: 0, loop: 1, alpha: 100, cutIdx: 0, tick: 0, done: false,
+  });
+  effState.slots = [slot(7), slot(8), slot(7)];
+  effState.fixSlots = [fixed, null, null];
+  rop5DeleteEffSlots(effState, { args: [7, 0] });
+  assert.deepEqual(effState.slots.map((s) => (s ? s.id : null)), [null, 8, null]);
+  assert.equal(effState.fixSlots[0], fixed, 'fixed slot untouched by op191 on slots');
+});
+
+test('parity-eff-fade: a multi-cut eff sprite disables fade and snaps to opaque', () => {
+  const effState = rop5CreateEffState();
+  effState.slots[0] = {
+    slot: 0, id: 1, setNo: 5, motNo: 0, loop: 1, x: 0, y: 0,
+    fade: 10, fadeState: 1, fadeDir: 'in', fadeStep: 5, ticksLeft: 3,
+    alpha: 10, cutIdx: 0, tick: 0, done: false,
+  };
+  const mount = { cutData: () => ({ cuts: [{ duration: 0 }, { duration: 0 }], cutCount: 2 }) };
+  rop5StepEffState(effState, mount);
+  assert.equal(effState.slots[0].alpha, 100);
+  assert.equal(effState.slots[0].fadeState, 0, 'fade disabled for multi-cut data');
+  assert.equal(effState.slots[0].fadeDir, null);
+});
+
+test('parity-smallgoal: SET_10 checkbox 8 while checking, 7 held and faded', () => {
+  const toast = {
+    text: '목표 달성', cleared: true, phase: 'slide', phaseTick: 0, tick: 0,
+    x: 100, startX: 100, targetX: 16,
+  };
+  const rt = { smallGoalToasts: [toast], hudState: {} };
+  for (let i = 0; i < 5; i += 1) stepRoP5PlayVisualAnims(rt);
+  assert.equal(toast.phase, 'check');
+  assert.equal(toast.checkboxDataIdx, 8, '10-cut checkmark animation data');
+  let ops = planSmallGoalOps({ smallGoals: [toast] });
+  assert.equal(ops[0].checkbox.setNo, 10);
+  assert.equal(ops[0].checkboxDataIdx, 8);
+  for (let i = 0; i < 10; i += 1) stepRoP5PlayVisualAnims(rt);
+  assert.equal(toast.phase, 'hold');
+  assert.equal(toast.checkboxDataIdx, 7, 'static checked hold data');
+  assert.equal(toast.checked, true);
+  ops = planSmallGoalOps({ smallGoals: [toast] });
+  assert.equal(ops[0].checkboxDataIdx, 7);
+  for (let i = 0; i < 45; i += 1) stepRoP5PlayVisualAnims(rt);
+  assert.equal(toast.phase, 'fade');
+  assert.equal(toast.checkboxDataIdx, 7, 'cleared fade state keeps the checked plate');
+});
+
+test('parity-camera: durCur 0 holds current indefinitely and reports done', () => {
+  let s = createRop5CameraSpotlight();
+  s = rop5CameraSpotlightOn(s, { target: 5, speed: 1, durCur: 0, durOut: 2 });
+  s = stepRop5CameraSpotlight(s);
+  assert.equal(s.state, 'current');
+  assert.equal(rop5CameraSpotlightDone(s), true, 'current with durCur 0 polls done');
+  for (let i = 0; i < 20; i += 1) s = stepRop5CameraSpotlight(s);
+  assert.equal(s.state, 'current', 'zero hold duration never auto-focuses out');
+});
+
+test('parity-camera-timed: durCur above 0 waits out the hold, then idles done', () => {
+  let s = createRop5CameraSpotlight();
+  s = rop5CameraSpotlightOn(s, { target: 5, speed: 1, durCur: 2, durOut: 1 });
+  s = stepRop5CameraSpotlight(s);
+  assert.equal(s.state, 'current');
+  assert.equal(rop5CameraSpotlightDone(s), false, 'timed hold is not done');
+  s = stepRop5CameraSpotlight(s);
+  s = stepRop5CameraSpotlight(s);
+  assert.equal(s.state, 'focusOut', 'hold expiry enters focusOut');
+  assert.equal(rop5CameraSpotlightDone(s), false);
+  s = stepRop5CameraSpotlight(s);
+  s = stepRop5CameraSpotlight(s);
+  assert.deepEqual([s.state, rop5CameraSpotlightDone(s)], ['idle', true]);
+});
+
+test('parity-screenfx-plan: oldFilm SET_200, frame overlay, fire 1035:0, vignette 775:0', () => {
+  const view = {
+    viewW: 960,
+    viewH: 640,
+    slm: true,
+    screenfx: {
+      oldFilm: { active: true, state: 'hold', cutIdx: 2, tick: 3 },
+      frame: { active: true, state: 'in', h: 18, alpha: 100 },
+      fire: { active: true, cutIdx: 1 },
+      vignette: { active: true, cutIdx: 0 },
+    },
+  };
+  const plan = planRoP5Scene(view);
+  const sprites = plan.ops.filter((op) => op.kind === 'sprite' && op.sprite);
+  assert.ok(sprites.some((op) => op.sprite.setNo === 200 && op.sprite.dataIdx === 0), 'SET_200 hold');
+  assert.ok(sprites.some((op) => op.sprite.setNo === 1035 && op.sprite.dataIdx === 0), 'fire 1035:0');
+  assert.ok(sprites.some((op) => op.sprite.setNo === 775 && op.sprite.dataIdx === 0), 'vignette 775:0');
+  const frameOp = plan.ops.find((op) => op.kind === 'screenfx-overlay' && op.mode === 'frame');
+  assert.ok(frameOp, 'frame overlay op planned');
+  assert.equal(frameOp.fx.h, 18);
+});
+
+test('parity-screenfx-step: frame grows 3px per tick to 60, oldFilm advances cuts', () => {
+  let sfx = rop5CreateScreenFx();
+  sfx = rop5ApplyScreenFxEvent(sfx, { name: 'EnableFrame', args: [1] });
+  assert.equal(sfx.frame.h, 0);
+  sfx = rop5StepScreenFx(sfx, {});
+  assert.equal(sfx.frame.h, 3);
+  for (let i = 0; i < 19; i += 1) sfx = rop5StepScreenFx(sfx, {});
+  assert.deepEqual([sfx.frame.state, sfx.frame.h], ['hold', 60]);
+  sfx = rop5ApplyScreenFxEvent(sfx, { name: 'EnableOldFilm', args: [1] });
+  assert.deepEqual([sfx.oldFilm.state, sfx.oldFilm.cutIdx], ['in', 0]);
+  sfx = rop5StepScreenFx(sfx, {});
+  assert.equal(sfx.oldFilm.cutIdx, 1, 'oldFilm NextCut advances one cut per tick');
+  sfx = rop5ApplyScreenFxEvent(sfx, { name: 'SetFireEffectEnable', args: [1], enabled: true });
+  sfx = rop5ApplyScreenFxEvent(sfx, { name: 'SetVignettingEffectEnable', args: [1], enabled: true });
+  sfx = rop5StepScreenFx(sfx, {});
+  assert.equal(sfx.fire.cutIdx, 1);
+  assert.equal(sfx.vignette.tick, 1);
+});
+
+test('parity-biggoal: band, divider and label sit at 208, 276 and 253', () => {
+  const ops = planRoP5BigGoalOps({ active: true, state: 1, text: '목표' }, 960, 640);
+  assert.deepEqual(ops.map((op) => [op.role, op.x, op.y]), [
+    ['biggoal-bg', -159, 208],
+    ['biggoal-divider', 204, 276],
+    ['biggoal-label', 459, 253],
+  ]);
+});
+
+test('parity-door-cursor: door SET_6 runs 8 then 7 then 9, cursor SET_69 wraps', () => {
+  let door = { door: true, doorOpen: true, doorAnim: null };
+  const seen = new Set();
+  for (let i = 0; i < 14; i += 1) {
+    door = stepRoP5DoorAnim(door);
+    seen.add(door.doorAnim.dataIdx);
+  }
+  assert.deepEqual([...seen].sort((a, b) => a - b), [7, 8], 'appear 8 flows into loop 7');
+  const closing = stepRoP5DoorAnim({ ...door, doorOpen: false });
+  assert.equal(closing.doorAnim.dataIdx, 9, 'closing switch enters disappear 9');
+  assert.equal(ROP5_CURSOR_SPRITE_SET, 69);
+  const cuts = { cuts: Array.from({ length: 4 }, () => ({ duration: 0 })), cutCount: 4 };
+  let cursor = { spriteDataIdx: 0, anim: { dataIdx: 0, cutIdx: 0, tick: 0 } };
+  const seq = [];
+  for (let i = 0; i < 4; i += 1) {
+    cursor = stepRoP5CursorAnim(cursor, cuts);
+    seq.push([cursor.cutIdx, cursor.wrapped]);
+  }
+  assert.deepEqual(seq, [[1, false], [2, false], [3, false], [0, true]]);
+});
+
+test('parity-bgeffect: IdentifyScoop emits panes 0..3 at the quadrant anchors', () => {
+  const ops = planRoP5BgEffectOps({ identifyScoop: { mode: 1, tick: 5 } }, 960, 640, null);
+  assert.deepEqual(ops.map((op) => op.sprite.dataIdx), [0, 1, 2, 3]);
+  assert.deepEqual(ops.map((op) => [op.x, op.y]), [[0, 320], [960, 320], [480, 320], [480, 320]]);
+  assert.deepEqual(ops.map((op) => op.sprite.cutIdx), [5, 5, 5, 5]);
+});
+
+function backlogState(records) {
+  const measure = (bytes) => Array.from(bytes).length * 10;
+  return createRoP5Backlog({ records, surface: { width: 960, height: 640 }, measure }).state;
+}
+
+test('parity-backlog-staging: appear datas 15:1/4/7, flush back panel, reveal at title end', () => {
+  assert.deepEqual({ ...ROP5_BACKLOG_APPEAR_TICKS }, { line: 9, deco: 25, title: 13 });
+  assert.equal(ROP5_BACKLOG_SPRITE_DATA.line.appear, 1);
+  assert.equal(ROP5_BACKLOG_SPRITE_DATA.deco.appear, 4);
+  assert.equal(ROP5_BACKLOG_SPRITE_DATA.title.appear, 7);
+  assert.equal(ROP5_BACKLOG_SPRITE_DATA.title.rest, 6);
+  const geom = roP5BacklogGeometry(960, 640);
+  assert.equal(geom.titlePanel.y, 602);
+  assert.equal(geom.titlePanel.y + geom.titlePanel.h, 640, 'back button flush, no 2px crop');
+  assert.equal(ROP5_BACKLOG_BACK_BOTTOM, 640);
+  const state = backlogState([{ speaker: 1, text: '안녕' }]);
+  const at0 = roP5BacklogView(state, 0);
+  assert.deepEqual(at0.sprites.map((s) => s.dataIdx), [1, 4, 7], 'appear cuts at tick 0');
+  for (let i = 0; i < 9; i += 1) stepRoP5Backlog(state);
+  assert.equal(state.artState.line.mode, 'rest', 'line appear ends at tick 9');
+  assert.equal(state.artState.title.mode, 'appear', 'title still appearing');
+  for (let i = 0; i < 4; i += 1) stepRoP5Backlog(state);
+  assert.equal(state.artState.title.mode, 'rest', 'title appear ends at tick 13');
+  assert.equal(state.areaShown, true, 'area and back reveal with the title end');
+  assert.equal(state.backShown, true);
+});
+
+test('parity-backlog-thumb: thumb animation steps at least 4px toward its target', () => {
+  const records = Array.from({ length: 30 }, (_, i) => ({ speaker: 1, text: `line ${i}` }));
+  const state = backlogState(records);
+  assert.equal(state.scrollbarShown, true);
+  state.firstLine = 3;
+  state.pxPerLine = 3.33;
+  state.thumbY = 0;
+  state.lineChanged = true;
+  stepRoP5Backlog(state);
+  assert.equal(state.thumbY, 4, 'floor-4 step toward target 10, not diff>>2 equals 2');
+});
+
+/* ---------------- 5a. Popups ---------------- */
+
+test('parity-popup-hydration: Form 28 SET_85 plus 1022, Form 29 SET_86 plus 1022', () => {
+  const pairs28 = ROP5_FORM28_HYDRATION.sprites.map((s) => `${s.set}:${s.data}`);
+  assert.deepEqual(pairs28, ['85:3', '85:0', '85:6', '1022:0']);
+  const pairs29 = ROP5_FORM29_HYDRATION.sprites.map((s) => `${s.set}:${s.data}`);
+  assert.deepEqual(pairs29, ['86:3', '86:0', '86:6', '1022:0']);
+  assert.ok(pairs28.includes('85:3'), 'SET_85 rest band');
+});
+
+function paintInfoPopup(formId, hydration) {
+  const rec = recordingCtx();
+  const seen = [];
+  const frame = {
+    formId,
+    info: { title: '획득', body: '설명 문장' },
+    spriteOps: hydration.sprites.map((s) => spr(s.set, s.data)),
+  };
+  const painted = paintRoP5NativeInfoPopup(rec.ctx, frame, PLAN, recordingAssets(seen));
+  return { rec, seen, painted };
+}
+
+test('parity-popup-info: forms 28 and 29 paint their badge triples and 1022 skip', () => {
+  const a = paintInfoPopup(28, ROP5_FORM28_HYDRATION);
+  assert.ok(a.painted > 0);
+  for (const data of [3, 0, 6]) assert.ok(seenData(a.seen, 85).includes(data), `85:${data}`);
+  assert.ok(seenData(a.seen, 1022).includes(0));
+  const b = paintInfoPopup(29, ROP5_FORM29_HYDRATION);
+  for (const data of [3, 0, 6]) assert.ok(seenData(b.seen, 86).includes(data), `86:${data}`);
+  assert.ok(seenData(b.seen, 1022).includes(0));
+});
+
+function modal906(frame) {
+  const rec = recordingCtx();
+  const seen = [];
+  paintRoP5NativeModal(rec.ctx, frame, PLAN, recordingAssets(seen));
+  return [...new Set(seenData(seen, 906))];
+}
+
+test('parity-popup59: two-button rest plates, OnlyText drops close, CostToken adds 906:29/20', () => {
+  assert.ok(ROP5_FORM59_HYDRATION.sprites.some((s) => s.set === 906 && s.data === 7));
+  assert.ok(ROP5_FORM59_SINGLE_HYDRATION.sprites.some((s) => s.set === 906 && s.data === 3));
+  const two = modal906({
+    formId: 59,
+    body: '질문',
+    buttons: [{ panel: 'pnlTouch_LeftBtn' }, { panel: 'pnlTouch_RightBtn' }],
+    spriteOps: [],
+  });
+  assert.ok(two.includes(0) && two.includes(7) && two.includes(3), 'card, close X, rest plates');
+  assert.ok(!two.includes(29) && !two.includes(20), 'no token art without a cost');
+  const only = modal906({
+    formId: 59,
+    onlyText: true,
+    body: '공지',
+    buttons: [{ panel: 'pnlTouch_OkBtn', label: '확인' }],
+    spriteOps: [],
+  });
+  assert.ok(only.includes(3), 'single rest plate 906:3');
+  assert.ok(!only.includes(7), 'OnlyText suppresses the 906:7 close X');
+  const cost = modal906({
+    screen: 'gameover',
+    formId: 59,
+    body: '재시작?',
+    vmView: { cost: 30 },
+    buttons: [{ panel: 'pnlTouch_LeftBtn' }, { panel: 'pnlTouch_RightBtn' }],
+    spriteOps: [],
+  });
+  assert.ok(cost.includes(29) && cost.includes(20), 'CostToken emblem and cost sprites');
+  assert.ok(cost.includes(7), 'cost dialog keeps its close X');
+});
+
+/* ---------------- 5b. Collection ---------------- */
+
+function tabButtons(extra = []) {
+  const labels = ['인물', '사건', '지역', '잡학'];
+  const tabs = labels.map((label, i) => ({
+    panel: `CategoryTab_${i}`,
+    kind: 'tab',
+    active: i === 0,
+    rect: { x: i * 110, y: 0, w: 100, h: 40 },
+    label,
+  }));
+  return [...tabs, ...extra];
+}
+
+function collectionFrame(view, opts = {}) {
+  return {
+    screen: 'collection',
+    formId: view.formId ?? 55,
+    collectionView: view,
+    buttons: opts.buttons ?? tabButtons(),
+    spriteOps: opts.spriteOps ?? [],
+  };
+}
+
+function paintCollection(frame, opts = {}) {
+  const rec = recordingCtx();
+  const seen = [];
+  const painted = paintRoP5Collection(rec.ctx, frame, PLAN, recordingAssets(seen, opts));
+  return { ...rec, seen, painted };
+}
+
+test('parity-collection-counts: four tabs, 550 total, no synthetic fifth profile tab', () => {
+  assert.deepEqual([...ROP5_COLLECTION_TAB_KEYS], ['character', 'case', 'location', 'misc']);
+  assert.equal(ROP5_COLLECTION_COUNTS.TOTAL, 550);
+  const sum = ROP5_COLLECTION_COUNTS[0] + ROP5_COLLECTION_COUNTS[1]
+    + ROP5_COLLECTION_COUNTS[2] + ROP5_COLLECTION_COUNTS[3];
+  assert.equal(sum, 550);
+  const view = {
+    tab: 'intro',
+    state: { counts: { unlocked: 0, total: 550 }, items: [[], [], [], []] },
+  };
+  const extra = [{ panel: 'CategoryTab_4', kind: 'tab', rect: { x: 440, y: 0, w: 100, h: 40 }, label: '프로필' }];
+  const { seen } = paintCollection(collectionFrame(view, { buttons: tabButtons(extra) }));
+  const tabDatas = [...new Set(seenData(seen, 19))];
+  for (const data of [16, 19, 26, 33]) {
+    assert.ok(tabDatas.includes(data), `tab face 19:${data} painted`);
+  }
+  assert.ok(!tabDatas.includes(40) && !tabDatas.includes(44), 'no fifth synthetic tab face');
+});
+
+test('parity-collection-intro: Form 55 landing shows label and 0pct side by side', () => {
+  const view = {
+    tab: 'intro',
+    state: { counts: { unlocked: 0, total: 550 }, items: [[], [], [], []] },
+  };
+  const ops = [spr(17, 13), spr(17, 21), spr(17, 23), spr(17, 15)];
+  const { texts, seen } = paintCollection(collectionFrame(view, { spriteOps: ops }));
+  const label = textEntry({ texts }, '총 컬렉션 달성도', 'fill');
+  const value = textEntry({ texts }, '0% (0/550)', 'fill');
+  assert.ok(label, 'achievement label painted');
+  assert.ok(value, 'zero progress counter painted');
+  assert.ok(Math.abs(label.y - value.y) <= 12, 'label and counter share the landing row');
+  assert.ok(value.x > label.x, 'counter sits to the right of the label');
+  const idxOf = (setNo, dataIdx) => seen.findIndex(
+    (e) => e.type === 'data' && e.setNo === setNo && e.dataIdx === dataIdx,
+  );
+  const lastRail = seen.map((e, i) => (e.type === 'data' && e.setNo === 17 && e.dataIdx === 15 ? i : -1))
+    .reduce((a, b) => Math.max(a, b), -1);
+  assert.ok(idxOf(1127, 0) > idxOf(17, 21), 'intro plate paints over the hidden badge sprites');
+  assert.ok(idxOf(263, 0) > lastRail, 'close X 263:0 paints after the 17:15 rail');
+});
+
+test('parity-collection-char: locked slots are 276 silhouettes and the bio never leaks', () => {
+  const locked = {
+    title: '비밀제목',
+    description: '비밀설명',
+    job: '비밀직업',
+    unlocked: false,
+    notes: [{ title: '비밀노트', description: '비밀노트설명', unlocked: false }],
+  };
+  const view = {
+    tab: 'character',
+    dossierMode: 1,
+    selected: 0,
+    formId: 56,
+    state: { activeCategory: 0, items: [[locked], [], [], []] },
+  };
+  const { texts, seen } = paintCollection(collectionFrame(view));
+  const paintedText = texts.map((e) => e.text).join('|');
+  assert.ok(paintedText.includes('???'), 'locked names mask as ???');
+  assert.ok(!paintedText.includes('비밀'), 'locked title, description and bio never leak');
+  assert.ok(seen.some((e) => e.type === 'imageAt' && e.setNo === 276), 'black silhouette imgSet 276');
+  assert.ok(seenData(seen, 1128).includes(2), 'dossier frame 1128:2 painted');
+  assert.match(readSrc('src/packs/rop5/render/collection-paint.js'), /1128,\s*2,\s*555,\s*159/);
+});
+
+test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/10 arrows', () => {
+  const items = Array.from({ length: 104 }, () => ({
+    title: '항목', description: '설명', unlocked: true,
+  }));
+  const view = {
+    tab: 'case',
+    selected: 0,
+    formId: 57,
+    state: { activeCategory: 1, items: [[], items, [], []] },
+  };
+  const { draws, seen } = paintCollection(collectionFrame(view));
+  const totalDigits = draws
+    .filter((d) => d.args[0]?.setNo === 18 && d.args[0]?.imgNo === 15 && d.args.length === 9)
+    .filter((d) => d.args[6] === 282 && d.args[5] >= 270)
+    .map((d) => Math.round(d.args[1] / 8));
+  assert.deepEqual(totalDigits, [1, 0, 4], 'derived total 104 never truncates to 04');
+  const arrows6 = seenData(seen, 21).filter((d) => d === 6).length;
+  const arrows10 = seenData(seen, 21).filter((d) => d === 10).length;
+  assert.ok(arrows6 === 0 && arrows10 >= 2, 'no UP arrows at scroll start 0, DOWN arrows paint');
+  const scrolledItems = Array.from({ length: 104 }, (_, i) => ({
+    title: '항목', description: '설명', unlocked: true, tag: i < 52 ? '가폴더' : '나폴더',
+  }));
+  const scrolledView = {
+    ...view,
+    folderStart: 1,
+    page: 1,
+    state: { activeCategory: 1, items: [[], scrolledItems, [], []] },
+  };
+  const scrolled = paintCollection(collectionFrame(scrolledView));
+  const scrolledArrows6 = seenData(scrolled.seen, 21).filter((d) => d === 6).length;
+  const scrolledArrows10 = seenData(scrolled.seen, 21).filter((d) => d === 10).length;
+  assert.ok(
+    scrolledArrows6 >= 2 && scrolledArrows10 >= 2,
+    'folder and list UP arrows paint when scrolled',
+  );
+});
+
+/* ---------------- 5c. Extra ---------------- */
+
+function extraCategories() {
+  return [0, 1, 2, 3].map((category) => ({
+    category,
+    label: `카테고리${category}`,
+    unlocked: 1,
+    total: 2,
+    items: [
+      {
+        id: 0, title: `항목${category}`, description: '설명 문장', unlocked: true, imgSet: 512,
+      },
+      {
+        id: 1, title: null, description: null, unlocked: false,
+      },
+    ],
+  }));
+}
+
+function paintExtra(view, formId = 48) {
+  const rec = recordingCtx();
+  const seen = [];
+  const frame = {
+    screen: 'extra', formId, extraView: view, buttons: [], spriteOps: [],
+  };
+  const painted = paintRoP5Extra(rec.ctx, frame, PLAN, recordingAssets(seen, { imageW: 110, imageH: 21 }));
+  return { ...rec, seen, painted };
+}
+
+test('parity-extra-hydration: subform banks name 466, 467, 469 and 468 art', () => {
+  const pairs = (bank) => bank.sprites.map((s) => `${s.set}:${s.data}`);
+  for (const pair of ['465:0', '465:43', '465:3', '465:7', '465:11', '465:15', '470:0', '22:23']) {
+    assert.ok(pairs(ROP5_FORM48_HYDRATION).includes(pair), `Form 48 sprite ${pair}`);
+  }
+  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[49]).includes('466:0'), 'Form 49 set 466');
+  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[49]).includes('466:9'));
+  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[50]).includes('467:0'), 'Form 50 set 467');
+  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[51]).includes('469:0'), 'Form 51 set 469');
+  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[52]).includes('468:6'), 'Form 52 jukebox rest');
+});
+
+test('parity-extra48: hub 465 medallions and 507 counters match the 1_47 rects', () => {
+  const geometry = geometryOf(48);
+  const rectOf = new Map();
+  const walk = (control) => {
+    if (control.kind === 3 && control.tail?.spriteSetId === 465) {
+      const key = control.tail.spriteIndex;
+      if (!rectOf.has(key)) rectOf.set(key, geometry.layout.rects.get(control));
+    }
+    for (const child of control.children ?? []) walk(child);
+  };
+  for (const top of geometry.form.children) walk(top);
+  const view = {
+    categories: extraCategories(), activeCategory: 0, selected: -1, hub: true, formId: 48,
+  };
+  const { draws, seen, painted } = paintExtra(view);
+  assert.ok(painted > 0);
+  const draws465 = draws
+    .filter((d) => d.args[0]?.setNo === 465)
+    .map((d) => [d.args[1], d.args[2]]);
+  // Native Form 48 tree-walk order for SET_465 (Unicorn extra_main_48).
+  const expectedDatas = [31, 34, 37, 40, 3, 7, 11, 15, 19, 22, 25, 28, 0, 43];
+  const expected = expectedDatas.map((data) => {
+    const r = rectOf.get(data);
+    return [r.x, r.y];
+  });
+  assert.deepEqual(draws465.slice(0, expectedDatas.length), expected, '465 faces land on their 1_47 rects');
+  assert.deepEqual(seenData(seen, 465), expectedDatas, '465 sprites drawn in native Form 48 tree-walk order');
+  assert.ok(seen.some((e) => e.type === 'imageAt' && e.setNo === 507 && e.imgNo === 13));
+  assert.ok(seen.some((e) => e.type === 'imageAt' && e.setNo === 507 && e.imgNo === 14));
+  const firstCounter = draws.find((d) => d.args[0]?.setNo === 507 && d.args[0]?.imgNo === 13);
+  assert.deepEqual([firstCounter.args[5], firstCounter.args[6]], [252, 411], 'first 507 counter box');
+  const slash = draws.find((d) => d.args[0]?.setNo === 507 && d.args[0]?.imgNo === 14);
+  assert.deepEqual([slash.args[1], slash.args[2]], [274, 411], '507 slash after two digits');
+});
+
+test('parity-extra-routing: frame 48 routes view forms 49 and 50 to 466 and 467', () => {
+  const base = { categories: extraCategories(), activeCategory: 0, selected: 0 };
+  const f49 = paintExtra({ ...base, formId: 49, activeCategory: 0 }, 48);
+  assert.ok(seenData(f49.seen, 466).includes(0), 'Form 49 header set 466');
+  assert.ok(!seenData(f49.seen, 465).includes(3), 'hub medallions not painted on Form 49');
+  assert.equal(textEntry(f49, '항목0', 'fill').style, '#01c2ee', 'unlocked detail title colour');
+  const rowStyles = f49.texts.filter((e) => e.kind === 'fill' && e.text === '항목0').map((e) => e.style);
+  assert.ok(rowStyles.includes('#01c2ee'), 'selected list row title colour');
+  const f50 = paintExtra({ ...base, formId: 50, activeCategory: 1 }, 48);
+  assert.ok(seenData(f50.seen, 467).includes(0), 'Form 50 header set 467');
+});
+
+test('parity-extra51: fullscreen CG plus 929:0 stamp, no synthetic detail box', () => {
+  const base = { categories: extraCategories(), activeCategory: 2, selected: 0, formId: 51 };
+  const full = paintExtra({ ...base, artworkFullscreen: true }, 48);
+  assert.ok(seenData(full.seen, 512).includes(0), 'fullscreen CG sprite painted');
+  assert.ok(seenData(full.seen, 929).includes(0), '929:0 stamp painted');
+  const stamp = full.draws.find((d) => d.args[0]?.setNo === 929);
+  assert.deepEqual([stamp.args[1], stamp.args[2]], [678, 0], 'stamp at the native corner');
+  assert.ok(!seenData(full.seen, 22).includes(14), 'no list/detail frame box in fullscreen');
+  const list = paintExtra(base, 48);
+  assert.ok(seenData(list.seen, 22).includes(14), 'list mode keeps its frame plate');
+});
+
+test('parity-extra52: jukebox equalizer uses 468:6 at rest and 468:7 while playing', () => {
+  const base = { categories: extraCategories(), activeCategory: 3, selected: 0, formId: 52 };
+  const rest = paintExtra({ ...base, playing: false, playingIndex: -1 }, 48);
+  assert.ok(seenData(rest.seen, 468).includes(6), 'idle equalizer 468:6');
+  assert.ok(!seenData(rest.seen, 468).includes(7));
+  const play = paintExtra({ ...base, playing: true, playingIndex: 0 }, 48);
+  assert.ok(seenData(play.seen, 468).includes(7), 'playing equalizer 468:7');
+  assert.ok(!seenData(play.seen, 468).includes(6));
+});
+
+/* ---------------- 5d. Inquiry / investigation ---------------- */
+
+function startAnswerView(gauges) {
+  const created = createRoP5Inquiry({ gauges, failScripts: { c: 11, d: 12 } });
+  return roP5InquirySetAnswers(created, [1, 2, 3]);
+}
+
+function tickGauge(view, times) {
+  let next = view;
+  for (let i = 0; i < times; i += 1) next = roP5InquiryTick(next);
+  return next;
+}
+
+test('parity-gauge: damage motions end on 0x12, heal motions end removed at -1', () => {
+  assert.deepEqual([...ROP5_INQUIRY_NATIVE.gaugeMotion.damage], [0x1a, 0x19]);
+  assert.deepEqual([...ROP5_INQUIRY_NATIVE.gaugeMotion.heal], [0x1c, 0x1b]);
+  assert.equal(ROP5_INQUIRY_NATIVE.gaugeCellEnd[0x1a], 0x12);
+  assert.equal(ROP5_INQUIRY_NATIVE.gaugeCellEnd[0x1c], -1);
+  const dmg = roP5InquiryDamage(startAnswerView([5, 5]), 0, -1).view;
+  assert.equal(dmg.gaugeMot.motion, 0x1a, 'side0 damage plays 201:26');
+  assert.equal(dmg.gaugeMot.remain, 13);
+  const dmgDone = tickGauge(dmg, 13);
+  assert.equal(dmgDone.gaugeMot, null);
+  assert.equal(dmgDone.gaugeCellMot[4], 0x12, 'damage cell settles on the depleted overlay');
+  const heal = roP5InquiryDamage(startAnswerView([4, 4]), 1, 1).view;
+  assert.equal(heal.gaugeMot.motion, 0x1b, 'side1 heal plays 201:27');
+  assert.equal(heal.gaugeMot.remain, 8);
+  const healDone = tickGauge(heal, 8);
+  assert.equal(healDone.gaugeCellMot[14], -1, 'heal cell is removed on end');
+});
+
+function inquiryPaintFrame(intu, spriteOps = []) {
+  return {
+    screen: 'inquiry',
+    formId: 31,
+    body: '범인이 누구인가?',
+    vmView: {
+      stage: 'answer',
+      state: 1,
+      question: '범인이 누구인가?',
+      timeMs: 45000,
+      gauges: [7, 4],
+      intu,
+      answers: ['양태일이다', '박윤서다', '증거를 보여줘'],
+      cursor: 1,
+      count: 3,
+      animFrame: 0,
+      stateFrame: 0,
+      frame: 0,
+    },
+    buttons: [
+      { panel: 'pnlLBut', kind: 'button', rect: { x: 0, y: 584, w: 240, h: 56 } },
+      { panel: 'pnlRBut', kind: 'button', rect: { x: 720, y: 584, w: 240, h: 56 } },
+      { panel: 'pnlQuestBut', kind: 'button', rect: { x: 240, y: 584, w: 480, h: 56 } },
+      { panel: 'pnlIntuBut', kind: 'button', rect: { x: 768, y: 0, w: 192, h: 40 } },
+      { panel: 'pnlAllTouch', kind: 'alltouch', rect: { x: 0, y: 0, w: 960, h: 584 } },
+    ],
+    spriteOps,
+  };
+}
+
+function paintInquiry(frame, opts = {}) {
+  const rec = recordingCtx();
+  const seen = [];
+  const painted = paintRoP5Inquiry(rec.ctx, frame, PLAN, recordingAssets(seen, opts));
+  return { ...rec, seen, painted };
+}
+
+function intuDigits(rec) {
+  return rec.draws
+    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 9 && d.args.length === 9)
+    .map((d) => Math.round(d.args[1] / 20));
+}
+
+test('parity-intu105: clamped 99 digits plus trailing IMG_1183:10 plus, never the text 105', () => {
+  const big = paintInquiry(inquiryPaintFrame(105), { imageW: 200, imageH: 27 });
+  assert.ok(big.painted > 0);
+  assert.ok(big.seen.some((e) => e.type === 'imageAt' && e.setNo === 1183 && e.imgNo === 10));
+  assert.deepEqual(intuDigits(big), [9, 9], 'intu over 99 clamps the counter to 99 (ELF 0x1425a4)');
+  const nineDraws = big.draws
+    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 9 && d.args.length === 9);
+  const plusDraws = big.draws
+    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 10 && d.args.length === 9);
+  assert.equal(plusDraws.length, 1, 'one trailing plus glyph for the clamped counter');
+  assert.ok(plusDraws[0].args[5] > nineDraws[1].args[5],
+    'trailing IMG_1183:10 plus sits strictly right of the second 9');
+  assert.equal(plusDraws[0].args[5] - nineDraws[0].args[5], 38, 'plus starts 38px after the 99 box');
+  const bigTexts = big.texts.map((e) => e.text);
+  assert.ok(!bigTexts.includes('105'), 'the raw three digit string never paints as text');
+  const zero = paintInquiry(inquiryPaintFrame(0), { imageW: 200, imageH: 27 });
+  assert.deepEqual(intuDigits(zero), [], 'intu 0 draws no counter digits');
+  assert.equal(
+    zero.draws.filter((d) => d.args[0]?.setNo === 1183).length, 0, 'intu 0 draws nothing from 1183',
+  );
+  const small = paintInquiry(inquiryPaintFrame(12), { imageW: 200, imageH: 27 });
+  assert.ok(!small.seen.some((e) => e.type === 'imageAt' && e.setNo === 1183 && e.imgNo === 10));
+  assert.equal(
+    small.draws.filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 10).length, 0,
+    'intu 12 draws no trailing plus',
+  );
+  assert.deepEqual(intuDigits(small), [1, 2], 'intu 12 draws its two digits');
+});
+
+test('parity-oob-inquiry: SET_201 data indices stay within 0..28', () => {
+  const ops = [spr(201, 28), spr(201, 29), spr(201, 37), spr(564, 0)];
+  const { seen } = paintInquiry(inquiryPaintFrame(3, ops));
+  const datas = seenData(seen, 201);
+  assert.ok(datas.includes(28), 'last valid cell still paints');
+  assert.ok(datas.every((d) => d <= 28), `no out of range 201 data in ${datas.join(',')}`);
+});
+
+test('parity-oob-insight: SET_31 data indices stay below 108', () => {
+  const rec = recordingCtx();
+  const seen = [];
+  const frame = {
+    screen: 'insight',
+    formId: 22,
+    body: '통찰 본문',
+    vmView: {
+      stage: 'select',
+      state: 2,
+      phase: 'loop',
+      text: '통찰 질문입니다',
+      left: ['왼쪽 열쇠', '왼쪽 그림자', '왼쪽 발자국'],
+      right: ['오른쪽 거울', '오른쪽 시계', '오른쪽 편지'],
+      leftCursor: 0,
+      rightCursor: 0,
+      candles: 7,
+      candlesMax: 10,
+      intu: 3,
+    },
+    buttons: [
+      { panel: 'pnlLeftTouch', kind: 'button', rect: { x: 48, y: 0, w: 403, h: 538 } },
+      { panel: 'pnlRightTouch', kind: 'button', rect: { x: 509, y: 0, w: 403, h: 538 } },
+      { panel: 'pnlInsightBut', kind: 'button', rect: { x: 720, y: 538, w: 120, h: 102 } },
+      { panel: 'pnlAllTouch', kind: 'alltouch', rect: { x: 0, y: 0, w: 960, h: 538 } },
+    ],
+    spriteOps: [spr(31, 107), spr(31, 108), spr(31, 500), spr(564, 0)],
+  };
+  const painted = paintRoP5Insight(rec.ctx, frame, PLAN, recordingAssets(seen));
+  assert.ok(painted > 0);
+  const datas = seenData(seen, 31);
+  assert.ok(datas.every((d) => d < 108), `no out of range 31 data in ${datas.join(',')}`);
+});
+
+/* ---------------- 5e. Minigames ---------------- */
+
+test('parity-dial-zorder: frame under face under ring in the Form 42 plan', () => {
+  assert.deepEqual(ROP5_DIAL_FORM_PLATES.map((p) => p.role), ['dial-frame', 'dial-ring']);
+  const geometry = geometryOf(42);
+  const dial = createRoP5DialLock(
+    { targets: [1, 2, 3], successScript: 10, cancelScript: 11 },
+    { geometry, cx: 481, cy: 351, radius: 155 },
+  );
+  const plan = roP5DialPlan(roP5DialSurface(dial));
+  const idx = (role) => plan.ops.findIndex((op) => op.role === role);
+  assert.ok(idx('dial-frame') >= 0 && idx('dial-face') >= 0 && idx('dial-ring') >= 0);
+  assert.ok(idx('dial-frame') < idx('dial-face'), 'frame plate under the dial face');
+  assert.ok(idx('dial-face') < idx('dial-ring'), 'ring plate over the dial face');
+  const frame = plan.ops[idx('dial-frame')];
+  assert.deepEqual([frame.sprite.setNo, frame.sprite.dataIdx, frame.x, frame.y], [459, 24, 257, 143]);
+});
+
+function rollSurface(state, ticks) {
+  const mk = (dataIdx) => ({ kind: 3, tail: { spriteSetId: 458, spriteIndex: dataIdx }, children: [] });
+  const c42 = mk(42);
+  const c43 = mk(43);
+  const rect = { x: -159, y: 87, w: 400, h: 200 };
+  const rects = new Map([[c42, rect], [c43, rect]]);
+  return { state, ticks, geometry: { form: { formId: 41, children: [c42, c43] }, layout: { rects } } };
+}
+
+test('parity-roll-plates: 458:42 and 458:43 opening plates are mutually exclusive', () => {
+  const datasAt = (ticks) => rop5RollFormPlates(rollSurface(ROP5_ROLL_STATE.OPENING, ticks))
+    .map((op) => op.sprite.dataIdx);
+  assert.ok(datasAt(0).includes(43) && !datasAt(0).includes(42), 'intro ornament shows first');
+  assert.ok(datasAt(8).includes(43) && !datasAt(8).includes(42), 'still intro at tick 8');
+  assert.ok(datasAt(9).includes(42) && !datasAt(9).includes(43), 'static frame after the intro');
+  assert.ok(datasAt(11).includes(42) && !datasAt(11).includes(43), 'static frame at tick 11');
+  const play = rop5RollFormPlates(rollSurface(ROP5_ROLL_STATE.PLAY, 0))
+    .map((op) => op.sprite.dataIdx);
+  assert.ok(play.includes(42) && !play.includes(43), 'play state keeps only the static frame');
+});
+
+test('parity-backlog-paint: title sprite clips flush to y=640 with no crop', () => {
+  const measure = (bytes) => Array.from(bytes).length * 10;
+  const { state } = createRoP5Backlog({
+    records: [{ speaker: 1, text: '기록' }],
+    surface: { width: 960, height: 640 },
+    measure,
+    instant: true,
+  });
+  const view = roP5BacklogView(state);
+  const rec = recordingCtx();
+  const seen = [];
+  const painted = paintRoP5Backlog(rec.ctx, view, recordingAssets(seen));
+  assert.ok(painted > 0);
+  const titleClip = rec.rects.find((r) => r.x === 393 && r.y === 602);
+  assert.ok(titleClip, 'title panel clip recorded at 602');
+  assert.equal(titleClip.y + titleClip.h, 640, 'clip bottom flush with the surface');
+  assert.equal(ROP5_BACKLOG_BACK_BOTTOM, 640);
+});

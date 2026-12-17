@@ -17,7 +17,7 @@
  *   -5/'5'/-16 as confirm/acknowledge.
  */
 
-import { textBaseFor, validateId, INSTRUCTION_TEXTS } from './constants.js';
+import { textBaseFor, validateId, popupTextFor } from './constants.js';
 import { paintNativeAlphaRect } from '../render/native-alpha.js';
 
 /** Picture base shared with every minigame family. */
@@ -152,7 +152,7 @@ export function layoutMiniPopupText(text, x, y, width = POPUP_LINE_W) {
  * The original font and arrow must be supplied by the host asset pipeline;
  * a missing asset is explicit rather than silently substituting system art.
  */
-export function paintMiniPopup(ctx, snap, { font, arrow, frame = 0 } = {}) {
+export function paintMiniPopup(ctx, snap, { font, arrow, frame = 0, policy = null } = {}) {
   const drawList = buildPopupDrawList(snap);
   if (!drawList) return false;
   if (!font || typeof font.drawGlyph !== 'function') throw new Error('minigame popup: recovered bitmap font required');
@@ -169,7 +169,12 @@ export function paintMiniPopup(ctx, snap, { font, arrow, frame = 0 } = {}) {
     ctx.fillRect(box.x + box.w - 1, box.y + 1, 1, box.h - 2);
     for (const line of drawList.lines) {
       const color = `rgb(${line.color.join(',')})`;
-      for (const g of layoutMiniPopupText(INSTRUCTION_TEXTS[line.textId], line.x, line.y, line.w)) {
+      // Policy-aware lookup (B318/B319): strict-original draws the native
+      // rows, patched draws the approved corrections and fires its receipt
+      // here, at the actual glyphs. A null policy falls back to the active
+      // policy inside popupTextFor, matching the accessibility text.
+      const text = popupTextFor(line.textId, policy);
+      for (const g of layoutMiniPopupText(text, line.x, line.y, line.w)) {
         font.drawGlyph(ctx, g.ch, g.x, g.y, color);
       }
     }

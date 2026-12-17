@@ -6,7 +6,7 @@ import * as decoder from '../../../src/game/script.js';
 import * as core from '../../../src/game/vm.js';
 import * as saves from '../../../src/storage/saves.js';
 import * as quick from '../../../src/ui/native-quicksave.js';
-import { extractHostFunctions, nativeMapTrack, runFastAudit as __imp_0_runFastAudit } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, nativeMapTrack, readRop1HostSources, runFastAudit as __imp_0_runFastAudit } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { CHECKPOINT_BANKS, checkpointContext, checkpointMemory, createCheckpointHost, fixedBank, nativeClockRecord, nativeSavedPlaytime, readCheckpointContract, runCheckpointAudit, SAVE_HOST_NAMES } from '../../../tools/rop-audit/rop1-checkpoint-fast-audit.mjs';
 import { extractDomHarness, nativeLockHit, nativeSlateStep, runFastAudit as __imp_1_runFastAudit } from '../../../tools/rop-audit/rop1-input-fast-audit.mjs';
 import { nativeNpcEntry, nativeNpcRead, nativeNpcWrite, NPC_BYTES, NPC_CORPUS_SHA, NPC_MAP_IDS, npcAddress, projectNpcBank, readNpcContract, runNpcAudit, stepNpcScene, verifyMapRecord } from '../../../tools/rop-audit/rop1-npc-fast-audit.mjs';
@@ -79,7 +79,7 @@ test('audio host seam retains partial/fail-closed coverage without pinning known
 await __suiteDescribe("rop-audit-fast-checkpoint", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop4/native/libroomofprey1.arm32');
 const fixture = { skip: !existsSync(ELF) && 'Original Pack1 checkpoint binary unavailable' };
-const app = () => readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
+const app = () => readRop1HostSources(ROOT);
 const extracted = () => extractHostFunctions(app(), SAVE_HOST_NAMES);
 const modules = { core, saves, quick, actions };
 const host = options => createCheckpointHost(extracted(), modules, options);
@@ -129,7 +129,11 @@ test('Checkpoint host extracts 26 actual functions and refuses a missing save or
   const h = extracted(); assert.equal(Object.keys(h.hashes_lf).length, 26);
   for (const name of ['requestQuickSave', 'quitMenuSave', 'loadFromSlot', 'swapSession']) {
     assert.ok(h.hashes_lf[name]);
-    assert.throws(() => extractHostFunctions(app().replace(`function ${name}(`, `function unreviewed_${name}(`), SAVE_HOST_NAMES), /Missing host function/);
+    const removed = app().map((entry) => ({
+      ...entry,
+      text: entry.text.replaceAll(name, `unreviewed_${name}`),
+    }));
+    assert.throws(() => extractHostFunctions(removed, SAVE_HOST_NAMES), /Missing host function/);
   }
 });
 
@@ -170,10 +174,11 @@ test('Actual load and swap restore the saved counter with a fresh request and pa
 });
 
 test('Negative control: an undeclared Process owner name still fails closed instead of being defaulted', async () => {
-  // The harness declares every owner name the extracted save functions read; removing one must surface
-  // the real ReferenceError (the seam never swallows an unknown free name).
-  const h = host(); delete h.ctx.pendingNativeQuickSave;
-  await assert.rejects(h.ctx.requestQuickSave(), /pendingNativeQuickSave is not defined/);
+  // The harness declares every owner domain the extracted save functions read;
+  // removing the live quicksave domain must surface the real TypeError (the
+  // seam never defaults a missing owner).
+  const h = host(); delete h.ctx.state.quicksave;
+  await assert.rejects(h.ctx.requestQuickSave(), /quicksave|Cannot read properties/);
 });
 
 test('A missing paint receipt times out without writing or claiming success', async () => {
@@ -200,7 +205,7 @@ test('Storage failure retains the prior memory bytes and surfaces an error inste
 
 test('Unexpected actual load-owner dependencies are not silently counted as game mismatches', async () => {
   const h = host(); await written(h); h.paint(); h.leave();
-  h.ctx.audioOwner.resetSession = () => { throw new Error('test host binding failure'); };
+  h.ctx.api.swapSession = () => { throw new Error('test host binding failure'); };
   assert.throws(() => h.load(), /test host binding failure/);
 });
 

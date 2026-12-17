@@ -1,7 +1,7 @@
 // Consolidated unit suite (10 source files): tests/unit/rop4/rop4-host-stub.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { setBuyItem4 } from '../../../src/packs/rop4/core/bonus.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { decodeCommon4, encodeCommon4, ROP4_COMMON_LAYOUT, ROP4_COUNTER_SAVE, set2Bit4 } from '../../../src/packs/rop4/core/common-record.js';
 import { NO_RECORD } from '../../../src/packs/rop4/core/minigames/synchro.js';
 import { setActiveRoP4PatchPolicy, STRICT_ORIGINAL_ROP4_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
@@ -1346,10 +1346,13 @@ test('app wiring: no DOM menu router, no canvas-API painters for the front-end s
     'ROP4_OPTIONS_BUTTONS']) {
     assert.ok(!APP.includes(dead), `${dead} is gone`);
   }
-  assert.match(APP, /void frontMount\.show\(ROP4_FRAME\.TITLE\);/, 'the title is the native TitleFrame (GameImpl dynamic_ctor @0x98b50: ChangeFrame(1, 1))');
-  assert.match(APP, /else void frontMount\.show\(ROP4_FRAME\.MENU\);/, 'quit to title = ChangeFrame(1, 0) (MenuFrame) @0x97244');
-  assert.match(APP, /rop4HudInput\('press', x, y\)/, 'the in-game Save / Option / Help rows are the GameFrame HUD frame (CallFrame(2, x) of SelectSystemMenu @0x97128)');
-  assert.match(APP, /ROP4_FRAME\.QUICK_SAVE && rop4Boot/, 'SelSaveSlotFrame::DoSaveSlot -> ChangeFrame(2, 13) runs the QuickSave popup');
+  const SESSION = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8');
+  const FRONT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
+  const INPUT = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'input-bridge.js'), 'utf8');
+  assert.match(SESSION, /void host\.frontMount\.show\(ROP4_FRAME\.TITLE\);/, 'the title is the native TitleFrame (GameImpl dynamic_ctor @0x98b50: ChangeFrame(1, 1))');
+  assert.match(FRONT, /else void host\.frontMount\.show\(ROP4_FRAME\.MENU\);/, 'quit to title = ChangeFrame(1, 0) (MenuFrame) @0x97244');
+  assert.match(INPUT, /host\.hudInput\('press', x, y\)/, 'the in-game Save / Option / Help rows are the GameFrame HUD frame (CallFrame(2, x) of SelectSystemMenu @0x97128)');
+  assert.match(FRONT, /ROP4_FRAME\.QUICK_SAVE && host\.rop4Boot/, 'SelSaveSlotFrame::DoSaveSlot -> ChangeFrame(2, 13) runs the QuickSave popup');
 });
 
 test('end to end through the real app host: title -> MenuFrame -> GameStart -> NewLoad -> slot 1 -> scene 163, options persist, BGM plays', async () => {

@@ -35,7 +35,7 @@ export const ROP2_SKIP_PACE_WAITS = Object.freeze(['fade', 'fade44']);
  * @0x3fb08 -> tickEvent @0x3fb5c; EventMgr_KeyPressed @0x3d378 only sets
  * _bSkipEvent). Returns { steps, wait, skipping, idle }.
  */
-export function driveRoP2MovieSkip(session, { limit = 1 } = {}) {
+export function driveRoP2MovieSkip(session, { limit = 1, stopOnPace = true } = {}) {
   if (!session || typeof session.setSkipEvent !== 'function'
     || typeof session.tick !== 'function' || typeof session.snapshot !== 'function') {
     throw new TypeError('rop2 skip: session needs setSkipEvent/tick/snapshot');
@@ -54,7 +54,7 @@ export function driveRoP2MovieSkip(session, { limit = 1 } = {}) {
       session.setSkipEvent(false); // stopSkip @0x35570 at the stop
       break;
     }
-    if (ROP2_SKIP_PACE_WAITS.includes(snap.wait)) break; // native pace; flag stands for the pump
+    if (stopOnPace && ROP2_SKIP_PACE_WAITS.includes(snap.wait)) break; // native pace; flag stands for the pump
     if (!session.busy && (snap.wait === null || snap.wait === undefined) && session.skipping !== true) break;
   }
   const end = session.snapshot();

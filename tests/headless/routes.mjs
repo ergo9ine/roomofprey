@@ -307,6 +307,25 @@ export async function clickPopupControl(page, controls) {
 }
 
 /**
+ * Send exactly one real Enter key press and guarantee the key is released
+ * (observation-free driver primitive): keydown, then keyup; if keyup
+ * fails, one more release is attempted before the original error
+ * propagates, so Enter can never stay held into the next wait (e.g. a
+ * choice screen the dialogue advance lands on). A failed keydown sends
+ * nothing and needs no release.
+ */
+export async function pressEnterReleased(page) {
+  assert.ok(page?.keyboard, 'pressEnterReleased: page keyboard required');
+  await page.keyboard.down('Enter');
+  try {
+    await page.keyboard.up('Enter');
+  } catch (error) {
+    await page.keyboard.up('Enter').catch(() => {});
+    throw error;
+  }
+}
+
+/**
  * Record one visible terminal-text sighting with duplicate suppression.
  * Pure (testable): `seen` is the caller-owned array, `text` is already-read
  * DOM text, `pattern` is the exact terminal predicate. Returns the recorded
@@ -343,9 +362,113 @@ export function noteEnding2Sighting(seen, text) {
   return noteTerminalSighting(seen, text, /엔딩2/);
 }
 
+/**
+ * Record one visible ending1-text sighting only for the FULL title
+ * `엔딩1 [종극]` (map109 text31 `}엔딩1 [종극]&`). Pure (testable): same
+ * dedup contract as noteEndingSighting, but the partial `/엔딩1/` pattern
+ * would also admit 엔딩10..17 lines, which this evidence path must never
+ * trust. `noteEndingSighting` keeps its historical contract for existing
+ * callers; ending-1 evidence capture uses this exact-title noter.
+ */
+export function noteEnding1FullSighting(seen, text) {
+  return noteTerminalSighting(seen, text, /엔딩1 \[종극\]/);
+}
+
+/**
+ * Snapshot identity of the waiting dialogue (pure, testable): map, func,
+ * profile, and text id. Null unless the snapshot is actually waiting on
+ * dialogue, so a stale pre-advance read can never masquerade as the live
+ * dialogue identity.
+ */
+export function dialogueIdentityOf(snap) {
+  if (!snap || snap.wait !== 'dialogue') return null;
+  return `${snap.mapId}:${snap.funcId}:${snap.dialogue?.profileId ?? ''}:${snap.dialogue?.textId ?? ''}`;
+}
+
+/**
+ * Pure settled check for the effect of ONE dialogue Enter (testable).
+ * Settled means the Enter's effect was OBSERVED consumed by the host,
+ * so a next Enter may be considered by the caller: either the
+ * wait/identity moved on (next dialogue, popup, select, ... — the
+ * caller re-reads and classifies that outcome itself), or the visible
+ * `#dialogue-live` text changed from its pre-Enter value and then
+ * stayed stable for 3 consecutive observations (the Enter completed
+ * the typewriter reveal; text that merely keeps typing is not settled).
+ * There is deliberately NO fixed poll-count fallback: an unchanged
+ * snapshot/live text, however long it stays unchanged, never proves
+ * the Enter was consumed (it may still be queued behind a paint), so
+ * it never settles — the caller's bounded poll throws instead of
+ * sending a second Enter from that stale/unchanged read. Never settles
+ * on a missing snapshot.
+ */
+export function dialogueEnterSettledAfter({
+  identity, snap, liveText, stableCount, sawLiveChange,
+} = {}) {
+  if (!snap) return false;
+  if (snap.wait !== 'dialogue') return true;
+  if (dialogueIdentityOf(snap) !== identity) return true;
+  if (sawLiveChange && Number.isInteger(stableCount) && stableCount >= 3) return true;
+  return false;
+}
+
 /** Read current visible dialogue-live text (observation only). */
 async function readDialogueLive(page) {
   return page.evaluate(() => document.getElementById('dialogue-live')?.textContent ?? '');
+}
+
+/**
+ * Advance the CURRENT dialogue identity with exactly ONE Enter, then
+ * synchronize on that Enter's real effect before returning: poll the
+ * inspector snapshot plus the visible `#dialogue-live` text until
+ * `dialogueEnterSettledAfter` reports the effect consumed (identity/wait
+ * moved on, or the revealed text changed and stabilized). Immediately
+ * before pressing, the snapshot is re-read: if the wait/identity has
+ * already moved on since the caller's read (e.g. a NEW choice is now
+ * showing), NO Enter is sent from that stale snapshot — the fresh
+ * snapshot is returned for the caller to classify instead. The caller
+ * likewise re-reads and classifies the settled snapshot itself, so an
+ * advance that lands on a choice is observed there — never crossed by
+ * a queued or repeated Enter. No fixed sleep or poll count is the
+ * synchronization (the 50ms poll only paces observations of the host's
+ * own reveal/advance frames): throws (bounded) if the single Enter
+ * produces no observed effect, instead of stacking more Enters.
+ * `onEnterPressed`, when given, fires once only after the Enter was
+ * actually sent, so callers count only real input (a pre-commit skip
+ * sends none).
+ */
+export async function advanceDialogueEnterOnce(page, label, identity, { timeoutMs = 15000, intervalMs = 50, onEnterPressed = null } = {}) {
+  assert.ok(typeof identity === 'string' && identity.length > 0, `${label}: dialogue identity required`);
+  const beforeLiveText = await readDialogueLive(page);
+  const commitSnap = await needSnapshot(page, `${label}:dialogue-enter-commit`);
+  if (commitSnap.wait !== 'dialogue' || dialogueIdentityOf(commitSnap) !== identity) {
+    return commitSnap;
+  }
+  await pressEnterReleased(page);
+  onEnterPressed?.();
+  let lastLiveText = null;
+  let stableCount = 0;
+  let sawLiveChange = false;
+  return poll(page, async () => {
+    const snap = await needSnapshot(page, `${label}:dialogue-enter-settled`);
+    let liveText = null;
+    if (snap.wait === 'dialogue' && dialogueIdentityOf(snap) === identity) {
+      liveText = await readDialogueLive(page);
+      if (liveText === lastLiveText) {
+        stableCount += 1;
+      } else {
+        lastLiveText = liveText;
+        stableCount = 1;
+      }
+      if (liveText !== beforeLiveText) sawLiveChange = true;
+    }
+    if (dialogueEnterSettledAfter({ identity, snap, liveText, stableCount, sawLiveChange })) {
+      return { ok: true, value: snap };
+    }
+    return {
+      ok: false,
+      detail: `identity=${identity} wait=${snap.wait} stable=${stableCount} sawChange=${sawLiveChange} live=${JSON.stringify((liveText ?? '').slice(0, 60))}`,
+    };
+  }, { timeoutMs, intervalMs, describe: `${label} dialogue Enter effect settled` });
 }
 
 /**
@@ -513,22 +636,31 @@ export async function driveMini1Steam(ctx, label, { holds, successText = '의문
     await page.mouse.move(center.x, center.y);
     await page.mouse.down();
     ctx.record({ mini1HoldStart: `${label}:region${hold.index}` });
-    if (last) {
-      const text = await poll(page, async () => {
-        const t = await minigameText(page);
-        if (t.includes(successText)) return { ok: true, value: t };
-        return { ok: false, detail: `mg-text: ${t}` };
-      }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} steam success` });
+    let text = null;
+    try {
+      if (last) {
+        text = await poll(page, async () => {
+          const t = await minigameText(page);
+          if (t.includes(successText)) return { ok: true, value: t };
+          return { ok: false, detail: `mg-text: ${t}` };
+        }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} steam success` });
+      } else {
+        // Stages recompute in didRender after the paint syncing aria heat
+        // (session.js): require heat AND "(발견)" in one observation.
+        await poll(page, async () => {
+          const rows = await readRows();
+          const rowLabel = String(rows[hold.index]?.label ?? '');
+          const ms = Number.parseFloat(rowLabel.match(/([\d.]+)ms/)?.[1] ?? 'NaN');
+          if (Number.isFinite(ms) && ms >= hold.ms && rowLabel.includes('(발견)')) return { ok: true, value: ms };
+          return { ok: false, detail: `region ${hold.index} heat: ${rows[hold.index]?.label}` };
+        }, { timeoutMs: 20000, intervalMs: 100, describe: `${label} region ${hold.index} heat` });
+      }
+    } finally {
       await page.mouse.up();
+    }
+    if (last) {
       ctx.record({ mini1HoldEnd: `${label}:region${hold.index}-success`, text });
     } else {
-      await poll(page, async () => {
-        const rows = await readRows();
-        const ms = Number.parseFloat(String(rows[hold.index]?.label ?? '').match(/([\d.]+)ms/)?.[1] ?? 'NaN');
-        if (Number.isFinite(ms) && ms >= hold.ms) return { ok: true, value: ms };
-        return { ok: false, detail: `region ${hold.index} heat: ${rows[hold.index]?.label}` };
-      }, { timeoutMs: 20000, intervalMs: 100, describe: `${label} region ${hold.index} heat` });
-      await page.mouse.up();
       const rows = await readRows();
       assert.match(String(rows[hold.index]?.label ?? ''), /\(발견\)/, `${label}: region ${hold.index} rendered stage 2`);
       ctx.record({ mini1HoldEnd: `${label}:region${hold.index}`, label: rows[hold.index]?.label });
@@ -1280,66 +1412,98 @@ export async function driveToIdle(ctx, { timeoutMs = 300000, intervalMs = 50, la
 
     if (snap.wait === 'dialogue' || snap.wait === 'popup') {
       if (snap.wait === 'dialogue') {
-        // Observer barrier: the snap above and the control read below are two
-        // separate async observations; the game may advance (e.g. dialogue ->
-        // delay) between them. Re-observe snapshot + control coherently with a
-        // bounded 2s / 25ms poll. A transitioned wait/identity returns to the
-        // normal loop without clicking a stale target or counting a click.
-        const identity = `${snap.mapId}:${snap.funcId}:${snap.dialogue?.profileId ?? ''}:${snap.dialogue?.textId ?? ''}`;
-        const deadline = Date.now() + 2000;
+        // One Enter per identity, synchronized on its published effect
+        // (advanceDialogueEnterOnce): a stale snapshot can never send a
+        // second Enter after the advance already landed (which would
+        // confirm at the idle cursor). Counts/ids only for a real press.
+        const identity = dialogueIdentityOf(snap);
         let clicked = false;
-        let barrierSnap = snap;
-        for (;;) {
-          const live = await needSnapshot(page, `${label}:dialogue-barrier`);
-          noteMap(live.mapId);
-          const liveIdentity = `${live.mapId}:${live.funcId}:${live.dialogue?.profileId ?? ''}:${live.dialogue?.textId ?? ''}`;
-          if (live.wait !== 'dialogue' || liveIdentity !== identity) break;
-          barrierSnap = live;
-          if (true) { // native Enter owns dialogue advance (no #btn-next gate)
-            const fresh = await needSnapshot(page, `${label}:dialogue-commit`);
-            noteMap(fresh.mapId);
-            const freshIdentity = `${fresh.mapId}:${fresh.funcId}:${fresh.dialogue?.profileId ?? ''}:${fresh.dialogue?.textId ?? ''}`;
-            if (fresh.wait !== 'dialogue' || freshIdentity !== identity) break;
-            barrierSnap = fresh;
-            await page.keyboard.press('Enter');
-            dialogueClicks += 1;
-            if (fresh.dialogue) dialogueIdSet.add(`${fresh.mapId}:${fresh.funcId}:${fresh.dialogue.textId}`);
-            clicked = true;
-            break;
+        const live = await needSnapshot(page, `${label}:dialogue-barrier`);
+        noteMap(live.mapId);
+        if (dialogueIdentityOf(live) === identity) {
+          const fresh = await needSnapshot(page, `${label}:dialogue-commit`);
+          noteMap(fresh.mapId);
+          if (dialogueIdentityOf(fresh) === identity) {
+            let pressed = false;
+            const settledSnap = await advanceDialogueEnterOnce(page, label, identity, {
+              onEnterPressed: () => { pressed = true; },
+            });
+            noteMap(settledSnap.mapId);
+            if (pressed) {
+              dialogueClicks += 1;
+              if (fresh.dialogue) dialogueIdSet.add(`${fresh.mapId}:${fresh.funcId}:${fresh.dialogue.textId}`);
+              clicked = true;
+            }
           }
-          if (Date.now() > deadline) {
-            assert.fail(
-              `${label}: 다음 button still not visible after 2s during SAME dialogue `
-              + `(map ${barrierSnap.mapId} func ${barrierSnap.funcId} identity ${identity} wait=${barrierSnap.wait})`,
-            );
-          }
-          await page.waitForTimeout(25);
         }
         if (clicked) steps += 1;
         await page.waitForTimeout(intervalMs);
         continue;
       } else {
-        // Same observer barrier for the popup fallback path.
-        const identity = `${snap.mapId}:${snap.funcId}:${popupKey(snap.popup)}`;
+        if (!snap.popup) {
+          // Descriptor closed, advance deferred to next frame: never send
+          // input on a null pending descriptor; just observe.
+          await page.waitForTimeout(intervalMs);
+          continue;
+        }
+        // Same observer barrier for the popup fallback path. Identity
+        // includes pc: a real next popup may repeat type/id at a new pc.
+        const identityOf = (s) => `${s.mapId}:${s.funcId}:${s.pc}:${popupKey(s.popup)}`;
+        const identity = identityOf(snap);
         const deadline = Date.now() + 2000;
         let clicked = false;
         let barrierSnap = snap;
+        // Acquisition latch: a later acquire=false re-read on the same
+        // popup must never fall through to Enter.
+        let sawAcquire = false;
         for (;;) {
           const live = await needSnapshot(page, `${label}:popup-barrier`);
           noteMap(live.mapId);
-          const liveIdentity = `${live.mapId}:${live.funcId}:${popupKey(live.popup)}`;
-          if (live.wait !== 'popup' || liveIdentity !== identity) break;
+          if (live.wait !== 'popup' || identityOf(live) !== identity) break;
           barrierSnap = live;
           // Prefer the popup's own confirmation button (UI wiring proof).
           const controls = await popupControls(page);
+          if (controls.acquire) sawAcquire = true;
           if (controls.acquire || controls.nativeEnter) {
             const fresh = await needSnapshot(page, `${label}:popup-commit`);
             noteMap(fresh.mapId);
-            const freshIdentity = `${fresh.mapId}:${fresh.funcId}:${popupKey(fresh.popup)}`;
-            if (fresh.wait !== 'popup' || freshIdentity !== identity) break;
+            if (fresh.wait !== 'popup' || identityOf(fresh) !== identity) break;
             barrierSnap = fresh;
+            let via;
+            if (sawAcquire) {
+              // One DOM observation: finite owned point or no action at
+              // all (no click/count/id); keep observing until transition
+              // or the deadline fails closed on the identical popup.
+              const observed = await observeAcquireOk(page);
+              const usable = observed.point
+                && Number.isFinite(observed.point.x) && Number.isFinite(observed.point.y)
+                && observed.ownsHit;
+              if (!usable) {
+                if (Date.now() > deadline) {
+                  assert.fail(
+                    `${label}: acquisition OK lacking a usable owned target after 2s during SAME popup `
+                    + `(map ${barrierSnap.mapId} func ${barrierSnap.funcId} identity ${identity} point=${JSON.stringify(observed.point)} ownsHit=${observed.ownsHit})`,
+                  );
+                }
+                await page.waitForTimeout(25);
+                continue;
+              }
+              await page.mouse.click(observed.point.x, observed.point.y);
+              via = 'acquire';
+            } else {
+              via = await clickPopupControl(page, controls);
+            }
+            // The ack is physical, but inspector publication lags the
+            // deferred next-frame advance (transient popup=null): wait
+            // bounded for it to leave THIS identity before any new action.
+            await poll(page, async () => {
+              const after = await needSnapshot(page, `${label}:popup-settled`);
+              noteMap(after.mapId);
+              return identityOf(after) !== identity
+                ? { ok: true, value: after }
+                : { ok: false, detail: `still ${after.wait} popup=${popupKey(after.popup)} pc=${after.pc}` };
+            }, { timeoutMs: 5000, intervalMs: 25, describe: `${label} popup acknowledgement published` });
             if (fresh.popup) popupIdSet.add(popupKey(fresh.popup));
-            const via = await clickPopupControl(page, controls);
             if (via === 'native-enter') popupViaNextFallback += 1; // primary native Enter ack
             popupClicks += 1;
             clicked = true;
@@ -2104,7 +2268,13 @@ export async function investigateWorldLegal(ctx, record, label) {
   const result = allowMini
     ? await driveToIdleAllowMinigame(ctx, { label })
     : stopGameover
-      ? await driveToGameoverBoundary(ctx, { label, expectId: record.gameoverId ?? 1 })
+      ? await driveToGameoverBoundary(ctx, {
+        label,
+        expectId: record.gameoverId ?? 1,
+        // Optional caller noter (e.g. the exact-title ending-1 noter);
+        // absent keeps the historical default ending-1 noter.
+        ...(typeof record.noteSighting === 'function' ? { noteSighting: record.noteSighting } : {}),
+      })
       : await driveToIdle(ctx, { label });
   const after = result.snap;
   ctx.record({
@@ -2209,7 +2379,10 @@ export async function investigateWorldToSelect(ctx, record, label, { timeoutMs =
           const freshIdentity = `${fresh.mapId}:${fresh.funcId}:${fresh.dialogue?.profileId ?? ''}:${fresh.dialogue?.textId ?? ''}`;
           if (fresh.wait === 'select') break;
           if (fresh.wait !== 'dialogue' || freshIdentity !== identity) break;
-          await page.keyboard.press('Enter');
+          // One Enter, synchronized on its real reveal/advance effect:
+          // a second Enter is never queued from this stale read, so an
+          // advance landing on the expected choice cannot be crossed.
+          await advanceDialogueEnterOnce(page, label, identity);
           dialogueClicks += 1;
           if (fresh.dialogue) dialogueIdSet.add(`${fresh.mapId}:${fresh.funcId}:${fresh.dialogue.textId}`);
           clicked = true;
@@ -2344,6 +2517,20 @@ export async function chooseExactOption(ctx, label, { expectLabels, pickText } =
     assert.equal(selectedOnly.select?.id, choiceId, `${label}: same pending id after select`);
     assert.equal(selectedOnly.select?.confirmed ?? false, false, `${label}: no quest commit on select`);
   }
+  // Re-bind the target immediately before confirming: the native layer
+  // must still own THIS pending select and the picked row must still be
+  // the enabled selected row. A select already crossed by stray input
+  // (changed owner, released row) fails here instead of clicking a
+  // detached or wrong-branch target.
+  const preConfirm = await readNativeChoice();
+  assert.ok(preConfirm, `${label}: native choice layer still open before confirm`);
+  assert.equal(preConfirm.choiceId, choiceId, `${label}: native layer still owns the pending select before confirm`);
+  const preRow = preConfirm.rows[pickIndex];
+  assert.ok(
+    preRow && preRow.index === String(pickIndex) && preRow.disabled === false && preRow.aria.includes(servedPick),
+    `${label}: picked row ${pickIndex} is the enabled ${servedPick} row before confirm`,
+  );
+  assert.equal(await selectedIndex(), pickIndex, `${label}: picked row still selected before confirm`);
   // Explicit confirm step on the selected row, then the actual current
   // 8..0 completion barrier: the wait leaves `select` exactly once.
   const tChoice = Date.now();

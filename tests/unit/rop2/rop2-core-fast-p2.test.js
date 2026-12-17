@@ -4,7 +4,7 @@ import { resolve as __suiteResolve } from 'node:path';
 import { createProfile, DEFAULT_OPTIONS } from '../../../src/game/profile.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 import { decodeOptionSave, encodeOptionSave, OPTION_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';

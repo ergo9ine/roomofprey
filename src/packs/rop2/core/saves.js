@@ -363,6 +363,7 @@ export const RUN_SAVE_NOT_PERSISTED = Object.freeze([
   { field: 'objPos', rebuild: 'entry-chunk', cite: 'op31 re-issued by scripts (setObjScript @0x3f01c); not in the record' },
   { field: 'objShow', rebuild: 'entry-chunk', cite: 'rebuilt from _switchNPC/_switchDoor + scripts on entry; not in the record' },
   { field: 'spriteMotions', rebuild: 'entry-chunk', cite: 'op30 replays from the restored _switchNPC raw bank (record+0x90)' },
+  { field: 'objMotion', rebuild: 'transient', cite: 'transient op33 motion RAM (state.js:94 TRANSIENT interpreter RAM); absent from the 508-byte GameData_SaveGame @0x41750 record; cleared by enterMap/Objects_loadObject on room entry (vm.js:819) and replayed with loader hold 1 from the restored _switchNPC bank/entry chunk, while the session-monotonic _objMotionGen is never reset (vm.js:624)' },
   { field: 'npcSwitches', rebuild: 'entry-chunk', cite: 'port container derived from the restored raw npcBytes bank (record+0x90 @0x418b4); never itself persisted' },
   { field: 'selectedBgm', rebuild: 'loader', cite: 'SM_ReleaseBgSnd @0x3efc0 on entry; scripts re-issue via op24/29' },
   { field: 'bgmId', rebuild: 'loader', cite: 'not in the record @0x41750' },
@@ -450,6 +451,17 @@ export function hasValidRunSaveData(atData) {
   return false;
 }
 
+/**
+ * ROP2-B18: clear the web-only delayed-pickup queue on a run-reset boundary,
+ * but ONLY when the state already carries that web property. This pure codec
+ * must never mint `pendingBagPickups` on a native-only shape (e.g. an empty
+ * `{}` through a non-full `applyLoad` keeps exactly the carry-over keys);
+ * the host envelope layer owns creating/installing the property.
+ */
+function clearPendingBagPickupsIfPresent(state) {
+  if ('pendingBagPickups' in state) state.pendingBagPickups = [];
+}
+
 /** Reset live inventory and collection reward latch to empty (`[]` / `0`) for a fresh New Game. */
 export function resetItemState(state) {
   if (state === null || typeof state !== 'object') {
@@ -457,6 +469,7 @@ export function resetItemState(state) {
   }
   state.itemSlots = [];
   state.collSwitch = 0;
+  clearPendingBagPickupsIfPresent(state); // web-only ROP2-B18 queue: no native lane, dead with the old run
   return state;
 }
 
@@ -665,6 +678,9 @@ export function initForRestart(state) {
   state.timerRemainingMs = 0;
   state.timerTickTime = -1;
   state.timerTickEvtNum = -1;
+  // ROP2-B18: the web-only delayed-pickup queue belongs to the abandoned run;
+  // a Restart must never deliver its pickups into the filtered carry-over bag.
+  clearPendingBagPickupsIfPresent(state);
   return state;
 }
 
@@ -709,6 +725,7 @@ export function initSwitch(state, profile = null, opts = null) {
   state.npcSwitches = Object.create(null);
   state.showHero = 0;
   state.keywordAccessStatus = [0, 0, 0, 2];
+  clearPendingBagPickupsIfPresent(state); // ROP2-B18: the new-run wipe kills the old run's web-only queue
   if (profile && Array.isArray(profile.endings)) profile.endings.fill(0); // @0x408d0-0x408dc
   return state;
 }
@@ -748,6 +765,10 @@ export function applyLoad(state, record, { full, policy = null } = {}) {
       ? loaded[field.name].map((b) => (b === 0xff ? -1 : b))
       : loaded[field.name];
   }
+  // ROP2-B18: a non-full (Restart) load abandons the live run, so its web-only
+  // delayed-pickup queue must not leak into the carry-over run. A full load
+  // leaves the queue to the envelope layer, which installs the stored queue.
+  if (!full) clearPendingBagPickupsIfPresent(state);
   return state;
 }
 
@@ -782,6 +803,13 @@ export function applyLoad(state, record, { full, policy = null } = {}) {
  * 0..ITEM_RECORD_MAX_TYPE and anything above is treated as corrupt.
  */
 export const ITEM_RECORD_MAX_TYPE = 0xc7; // 199 (EventMgr_increaseItem @0x3afec `cmp #0xc7`)
+/** Catalog item ID ceiling for the web-only ROP2-B18 delayed-pickup queue:
+ *  `public/assets2/content.json` and `i/IMG_I` define 137 items (0..136;
+ *  `src/packs/rop2/resources/catalogs.js`), and `roP2AcquisitionText` throws
+ *  `item <id> has no name` above 136. Native "at"/"ia" records stay bounded by
+ *  `ITEM_RECORD_MAX_TYPE` (199); only the web JSON queue drops impossible
+ *  out-of-catalog IDs > 136 while retaining collection keys 130/131/132. */
+const PENDING_PICKUP_MAX_ITEM_ID = 136;
 /** The collection-reward types kept across a Restart: 130/131/132 (u8 domain). */
 export const COLL_ITEM_MIN = 0x82;
 export const COLL_ITEM_MAX = 0x84;
@@ -789,6 +817,30 @@ export const COLL_ITEM_MAX = 0x84;
 /** The native keep-test of Item_removeAllExceptCollItem @0x57074 (u8 bag;
  *  `& 0xff` also folds a legacy s8 value). */
 const isCollItem = (type) => ((((type & 0xff) - COLL_ITEM_MIN) & 0xffff) >>> 0) <= (COLL_ITEM_MAX - COLL_ITEM_MIN);
+
+/**
+ * Validate/normalize the web-only ROP2-B18 delayed-pickup queue
+ * (`game.pendingBagPickups`, pushed by vm.js op31/op32 when the 12-slot bag
+ * is full). The native 508/25-byte records have no lane for it, so it rides
+ * the web save ENVELOPE only (patched runs; the host adapter owns that
+ * field). Fail closed per entry: only `{ itemId: 0..136, via: 'op31'|'op32',
+ * mapId: 0..255 }` survives — order preserved, unknown keys stripped — so a
+ * corrupt or foreign envelope can never fabricate a delivery. Non-array
+ * input (a legacy envelope with no queue field) normalizes to `[]`.
+ */
+export function normalizePendingBagPickups(value) {
+  if (!Array.isArray(value)) return [];
+  const out = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { itemId, via, mapId } = entry;
+    if (!Number.isInteger(itemId) || itemId < 0 || itemId > PENDING_PICKUP_MAX_ITEM_ID) continue;
+    if (via !== 'op31' && via !== 'op32') continue;
+    if (!Number.isInteger(mapId) || mapId < 0 || mapId > 255) continue;
+    out.push({ itemId, via, mapId });
+  }
+  return out;
+}
 
 /**
  * Serialise the 25-byte "ia" record (Item_getSaveData @0x5787c +
@@ -889,6 +941,9 @@ export function applyItemLoad(state, record, { full } = {}) {
   } else {
     const live = Array.isArray(state.itemSlots) ? state.itemSlots : [];
     state.itemSlots = live.filter((t) => Number.isInteger(t) && isCollItem(t)); // @0x57074 keep-test, u8 domain
+    // ROP2-B18: the non-full keep-filter starts a new run — the abandoned
+    // run's web-only queue dies here instead of delivering into freed slots.
+    clearPendingBagPickupsIfPresent(state);
   }
   state.collSwitch = loaded.collSwitch; // @0x4236c strb r2,[_switchColl] (ia[0x18]) — both branches
   return state;

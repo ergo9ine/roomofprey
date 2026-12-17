@@ -7,7 +7,7 @@ import { applyPngColorkey, bgmAudio, bgmName, groupChildren, loadManifest, strip
 import { CATALOG_FORMAT, createCatalogs, getByteField, getCharacterDsc, getCharacterProfile, getCombinationInput, getCombinationRaw, getCombinationResult, getDisasmInput, getDisasmRaw, getEndingDsc, getEndingOutline, getEndingTitle, getItemDisAsmIdx, getItemDsc, getItemMixIdx, getItemName, getKeywordCategory, getKeywordDsc, getKeywordSubject, getProfileHeight, getProfileJob, getProfileName, getProfileSex, getProfileSkill, getProfileWeight, getRow, getRowCount, getTextField, getUiEntry, getUiText, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { backgroundName, loadMaps, OPENING_MAP_ID, resolveMapAssets } from '../../../src/resources/maps.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
-import { indexNamedResources, parseCatalog, parseVfs, resourceHash } from '../../../src/resources/vfs.js';
+import { indexNamedResources, parseCatalog, parseVfs, resourceHash } from '../../../scripts/lib/vfs.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

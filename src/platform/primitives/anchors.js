@@ -38,11 +38,12 @@ export function applyAnchor(x, y, width, height, anchor) {
   return [left, top];
 }
 
+/** @param {any} v @param {string} what @param {string} label @returns {number} */
 function needInt(v, what, label) {
   if (!Number.isInteger(v)) {
     throw new TypeError(`${label}: ${what} must be an integer, got ${String(v)}`);
   }
-  return v;
+  return Number(v);
 }
 
 /**
@@ -67,12 +68,12 @@ export function scaledExtent(srcPx, scalePct, label = 'anchors') {
  * @returns {Readonly<{ footW: number, footH: number, transposed: boolean }>}
  */
 export function wideFootprint({ w, h, angle = 0, scaleW = 100, scaleH = 100 } = {}, label = 'anchors') {
-  needInt(w, 'footprint w', label);
-  needInt(h, 'footprint h', label);
+  const fitW = needInt(w, 'footprint w', label);
+  const fitH = needInt(h, 'footprint h', label);
   needInt(angle, 'angle', label);
-  if (w < 0 || h < 0) throw new RangeError(`${label}: footprint ${w}x${h} negative`);
-  const footW = scaleW === 100 ? w : scaledExtent(w, scaleW, label);
-  const footH = scaleH === 100 ? h : scaledExtent(h, scaleH, label);
+  if (fitW < 0 || fitH < 0) throw new RangeError(`${label}: footprint ${fitW}x${fitH} negative`);
+  const footW = scaleW === 100 ? fitW : scaledExtent(fitW, scaleW, label);
+  const footH = scaleH === 100 ? fitH : scaledExtent(fitH, scaleH, label);
   const transposed = angle === 90 || angle === 270;
   return Object.freeze({
     footW: transposed ? footH : footW,

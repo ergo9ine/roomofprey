@@ -11,12 +11,13 @@ import { performance } from 'node:perf_hooks';
 import { parse } from 'espree';
 import { readPack1ApkMember } from './rop1-opening-resource-fast-audit.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, createMiniExitHost, loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { loadMiniArtCorpus, createMiniArtEnvironment, nativeSpriteParts, observedMiniArtView } from './rop1-mini-art-harness.mjs';
 import { canvasRuntimeEvidence } from './rop1-cpu-render-harness.mjs';
 import { native565RasterCanvas } from '../../src/render/native-presentation.js';
+import { stripPngTrns } from '../../src/resources/assets.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set(), sha = b => createHash('sha256').update(b).digest('hex');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -103,6 +104,18 @@ export function pictureFrames(frame, id, corpus) {
 }
 async function mounted(root, host, modules, corpus, id, run) {
   const env = createMiniArtEnvironment(root, corpus, modules); let h;
+  // The current view keeps PNG tRNS (ROP1-B143); the mini-art corpus preimage
+  // strips it. Retry the strict corpus lookup with the same tRNS-stripped
+  // preimage so the reviewed original bytes are still the only accepted input.
+  const corpusBitmap = globalThis.createImageBitmap;
+  if (typeof corpusBitmap === 'function') globalThis.createImageBitmap = async (blob) => {
+    const bytes = Uint8Array.from(Buffer.from(await blob.arrayBuffer()));
+    try { return await corpusBitmap(new Blob([bytes], { type: 'image/png' })); }
+    catch (error) {
+      if (!/Actual stripped PNG required/.test(String(error?.message))) throw error;
+      return corpusBitmap(new Blob([stripPngTrns(bytes).bytes], { type: 'image/png' }));
+    }
+  };
   try {
     modules.miniView.setMiniArtObserver(env.observeSteam);
     env.setStateReader(() => h?.mounted.session.snapshot() ?? null);
@@ -252,7 +265,7 @@ export async function runMiniArtAudit(root, { measureSource = true } = {}) {
   const hashes = names.map(n => sha(readFileSync(resolve(HERE, n)))), before = measureSource ? fingerprint(root) : null;
   const apk = readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk')), native = readMiniArtContract(readPack1ApkMember(apk, 'assets/guest/libroomofprey1.arm32'));
   const modules = await loadMiniExitModules(root), corpus = loadMiniArtCorpus(root, readPack1ApkMember(apk, 'assets/data.vfs.mp3'), modules);
-  const vmCorpus = readVmCorpus(root, modules), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const vmCorpus = readVmCorpus(root, modules), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const playback = await replayMiniArt(root, host, modules, corpus, native), after = measureSource ? fingerprint(root) : null;
   const unchanged = names.every((n, i) => sha(readFileSync(resolve(HERE, n))) === hashes[i]) && corpus.paths.every(p => sha(readFileSync(p.path)) === p.sha256)
     && sha(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk'))) === sha(apk);

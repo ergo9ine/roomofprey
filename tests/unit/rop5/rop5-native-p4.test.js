@@ -6,6 +6,7 @@ import { getRoP5InsightRightIdx, getRoP5InsightStr, getRoP5SubsAns, getRoP5SubsC
 import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { beenHit, isTouchable } from '../../../src/packs/rop5/ui/hittest.js';
 import { assertLiveForm, buildRoP5CollectionState, buildRouteNodes, canActivateSubChapter, continueAvailable, createOptionState, createRoP5CollectionView, createRoP5ConfirmView, GAMEMENU_WIRING, gameMenuPress, hitRowAt, isNodePlayable, loadingBtnCallback, LOADMENU_WIRING_DEAD, offlineFreshProgress, OPTION_ROWS, OPTION_WIRING, optionAppearEnd, optionClose, optionDefaultConfirm, optionLabels, optionOpen, optionPress, POPUP_TYPES, POPUP_WIRING, popupYesNo, popupYesNoLabels, readRoP5CollectionItem, ROP5_COLLECTION_CATEGORY, ROP5_COLLECTION_COUNTS, ROP5_COLLECTION_NATIVE, ROP5_COLLECTION_SHEETS, ROP5_COMMON_POPUP_ROWS, ROP5_FORM_COLLECTION_CHAR, ROP5_FORM_COLLECTION_COMMON, ROP5_FORM_COLLECTION_COMMON_DRIVER, ROP5_FORM_COLLECTION_INTRO, ROP5_FORM_COLLECTION_MAIN, ROP5_FORM_COLLECTION_OTHER, ROP5_FORM_COMMONPOPUP, ROP5_FORM_GAMEMENU, ROP5_FORM_LOADMENU_DEAD, ROP5_FORM_OPTIONS, ROP5_FORM_REACHABILITY, ROP5_FORM_ROUTE, ROP5_FORM_SYSTEMMENU, ROP5_FORM_USERSAVE_DEAD, ROP5_GAMEMENU_STATE, ROP5_NODE_STATE, ROP5_OPTION_LEVEL_MAX, ROP5_OPTION_LEVEL_MIN, ROP5_OPTION_MODE_GAMEPLAY, ROP5_OPTION_MODE_INITIAL, ROP5_OPTION_MODE_ROWS, ROP5_OPTION_MODE_SOUND, ROP5_OPTION_PUSH_UNKNOWN, ROP5_OPTION_VOL_STEP, ROP5_POPUP_CALLBACKS, ROP5_SAVE_POPUP_TEXT_ROWS, ROP5_SMALLPOPUP_CALLBACKS, ROP5_SYS_TOUCH_ACTIVATE, ROP5_SYSMENU_EXIT, ROP5_TOUCH_ACTIVATE, roP5CollectionActivate, roP5CollectionHit, roP5CollectionPageCount, roP5CollectionUnlocksFromGameSwitch, roP5CollectionViewRows, roP5ConfirmActivate, roP5ConfirmRows, rop5FormControlCensus, rop5RouterReachability, ROUTE_CLOSE_DESTINATIONS, ROUTE_WIRING, routeButtonPress, routeChapterContinueLands, routeCloseDestination, routeNodeRows, selectRoP5CollectionCategory, selectRoP5CollectionItem, selectRouteNode, SUBCHAPTER_KIND_MAIN, SUBCHAPTER_KIND_SUB, summarizeSaveSlots, SYSTEMMENU_WIRING, systemMenuBackToMain, systemMenuPress, wiredRegsFor, wiringForScreen } from '../../../src/packs/rop5/ui/screens.js';
+import { paintRoP5Collection } from '../../../src/packs/rop5/render/collection-paint.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { loadGameui } from '../../fixtures/rop5-ui/regen.mjs';
 import { referencePackEntry } from '../../helpers/rop5-reference-pack.js';
@@ -466,12 +467,30 @@ test('screens: route node tiles (p5-GC world-map crossing by tap)', () => {
   const t = loadTables();
   const route = buildRouteNodes(t, offlineFreshProgress({ curChapter: 0, completion: zeroCompletion() }));
   const tiles = routeNodeRows(route, 960, 640);
-  // The 16 playable main nodes (index == op83 clear node 0..15) plus the kind-3 extra quiz node 22
-  // (all-open policy: state != 1, playable); locked-sub re-inserted parents are deduped by index.
-  // Shipped SET_32 kinds (census.json): 16 kind-1 rows + 5 kind-3 rows (indices 20..24, incl. node 22).
-  assert.equal(tiles.length, 21, 'the 16 playable mains plus the 5 kind-3 nodes tile the map');
-  assert.deepEqual(tiles.map((r) => r.nodeIndex), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24],
-    'the tiles carry the SET_32 s16@+0 ids (rop5RouteNodes mains.index)');
+  // All 26 native SET_32 main-loop nodes tile the map: the 21 playable chapter
+  // nodes (16 kind-1 mains, index == op83 clear node 0..15, plus 5 kind-3 rows
+  // indices 20..24 incl. node 22; all-open policy: state != 1, playable;
+  // locked-sub re-inserted parents are deduped by index) plus the 5 kind-0
+  // (`1부`/`2부`/`3부`/`4부` …) part divider medallions, which are inert.
+  assert.equal(tiles.length, 26, '21 playable chapter nodes plus 5 kind-0 part dividers tile the map');
+  const playableTiles = tiles.filter((r) => r.nodeKind !== 0);
+  const partTiles = tiles.filter((r) => r.nodeKind === 0);
+  assert.equal(playableTiles.length, 21, 'exactly 21 playable chapter tiles');
+  assert.equal(partTiles.length, 5, 'exactly 5 inert kind-0 part divider tiles');
+  assert.ok(playableTiles.every((r) => r.clickable === true && r.playable === true),
+    'every chapter tile is clickable/playable');
+  assert.ok(partTiles.every((r) => r.clickable === false && r.playable === false),
+    'every kind-0 part divider is inert (not clickable, not playable)');
+  assert.ok(partTiles.every((r) => r.panel.startsWith('RoutePart#')), 'part dividers carry RoutePart panels');
+  assert.deepEqual(partTiles.map((r) => r.partIdx), [0, 1, 2, 3, -1],
+    'part dividers carry the shipped s16@+8 part indices (epilogue divider is -1)');
+  assert.equal(new Set(partTiles.map((r) => r.partIdx)).size, 5, 'the 5 part dividers are distinct parts');
+  assert.deepEqual(playableTiles.map((r) => r.nodeIndex), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 20, 21, 22, 23, 24],
+    'the playable tiles carry the SET_32 s16@+0 ids (rop5RouteNodes mains.index)');
+  const partNodes = route.nodes.filter((n) => n.kind === 0);
+  assert.equal(partNodes.length, 5, 'the model holds exactly 5 kind-0 part divider nodes');
+  assert.ok(partNodes.every((n) => n.playable === false && n.clickable === false && !isNodePlayable(n.kind, n.state)),
+    'kind-0 nodes fail the __IsPlayableNode gate @0x15bc34');
   const tile22 = tiles.find((r) => r.nodeIndex === 22);
   assert.ok(tile22, 'node 22 (kind 3) tiles once open');
   assert.equal(tile22.chapter, 22);
@@ -479,16 +498,26 @@ test('screens: route node tiles (p5-GC world-map crossing by tap)', () => {
   assert.equal(route.vector[tile22.vectorIndex].index, 22);
   const go22 = selectRouteNode(route, tile22.vectorIndex, { tapped: true, voiceBought: false, voiceFileExists: false });
   assert.equal(go22.fx[0].req, 0x44, 'node 22 selects into ChapterContinue -> __CloseForm(2)');
-  // Locked (nothing open/cleared): node 22 is state 1 and tiles nothing.
+  // Locked (nothing open/cleared): node 22 is state 1 and tiles nothing, but
+  // the 5 inert part dividers still mount (they are medallions, not chapters).
   const locked = buildRouteNodes(t, { curChapter: 0, clear: [], open: [], completion: zeroCompletion() });
   assert.equal(locked.nodes.find((n) => n.index === 22).state, 1);
-  assert.ok(!routeNodeRows(locked, 960, 640).some((r) => r.nodeIndex === 22), 'locked node 22 has no tile');
-  assert.ok(tiles.every((r) => r.kind === 'route-node' && r.panel === `RouteNode#${r.nodeIndex}`),
-    'each tile is a route-node row keyed by its node id');
+  const lockedTiles = routeNodeRows(locked, 960, 640);
+  assert.ok(!lockedTiles.some((r) => r.nodeIndex === 22), 'locked node 22 has no tile');
+  assert.equal(lockedTiles.length, 6, 'locked route mounts node 0 plus the 5 part dividers');
+  assert.deepEqual(lockedTiles.filter((r) => r.nodeKind !== 0).map((r) => r.nodeIndex), [0],
+    'only the current node 0 is playable on a locked route');
+  assert.ok(lockedTiles.filter((r) => r.nodeKind === 0)
+    .every((r) => r.clickable === false && r.playable === false),
+    'the locked-route dividers are all inert');
+  assert.ok(playableTiles.every((r) => r.kind === 'route-node' && r.panel === `RouteNode#${r.nodeIndex}`),
+    'each playable tile is a route-node row keyed by its node id');
   assert.ok(tiles.every((r) => r.rect.x >= 0 && r.rect.y >= 0
     && r.rect.x + r.rect.w <= 960 && r.rect.y + r.rect.h <= 640), 'every tile rests inside the surface');
-  assert.ok(tiles.every((r) => Number.isInteger(r.vectorIndex)),
-    'each tile carries its vector index (selectRouteNode input)');
+  assert.ok(playableTiles.every((r) => Number.isInteger(r.vectorIndex) && r.vectorIndex >= 0),
+    'each playable tile carries its vector index (selectRouteNode input)');
+  assert.ok(partTiles.every((r) => r.vectorIndex === -1),
+    'part dividers are not in the selectable vector');
   // The tile is the input to the crossing reducer: vector index -> that node.
   const five = tiles.find((r) => r.nodeIndex === 5);
   assert.equal(route.vector[five.vectorIndex].index, 5, 'the tile points back at node 5 in the vector');
@@ -499,34 +528,53 @@ test('screens: route node tiles (p5-GC world-map crossing by tap)', () => {
   assert.throws(() => routeNodeRows({ nodes: [] }, 960, 640), (e) => e.code === 'route-model');
 });
 
-test('[p5-S12 mfix A-06] route tile geometry: 21 tiles fully on screen on desktop and phone profiles', () => {
+test('[p5-S12 mfix A-06] route tile geometry: 26 tiles fully on screen on desktop and phone profiles', () => {
   const t = loadTables();
   const route = buildRouteNodes(t, offlineFreshProgress({ curChapter: 0, completion: zeroCompletion() }));
   for (const [surfW, surfH] of [[960, 640], [390, 844], [358, 239]]) {
     const tiles = routeNodeRows(route, surfW, surfH);
-    assert.equal(tiles.length, 21, `${surfW}x${surfH}: 21 tiles`);
+    assert.equal(tiles.length, 26, `${surfW}x${surfH}: 26 tiles (21 playable + 5 part dividers)`);
+    const playableTiles = tiles.filter((r) => r.nodeKind !== 0);
+    const partTiles = tiles.filter((r) => r.nodeKind === 0);
+    assert.equal(playableTiles.length, 21, `${surfW}x${surfH}: 21 playable tiles`);
+    assert.equal(partTiles.length, 5, `${surfW}x${surfH}: 5 part divider tiles`);
+    assert.ok(playableTiles.every((r) => r.clickable === true && r.playable === true),
+      `${surfW}x${surfH}: playable tiles are clickable`);
+    assert.ok(partTiles.every((r) => r.clickable === false && r.playable === false),
+      `${surfW}x${surfH}: part dividers are inert`);
+    // Wave 2 native timeline: one scrollable row. The HIT rect clips to the
+    // viewport (zero-width off-screen); the paintRect keeps the full card.
+    // Every tile (playable or divider) rests cleanly inside the surface;
+    // tappable-size/centre checks apply to the playable tiles a finger taps.
     for (const r of tiles) {
       assert.ok(r.rect.x >= 0 && r.rect.y >= 0 && r.rect.x + r.rect.w <= surfW && r.rect.y + r.rect.h <= surfH,
-        `${surfW}x${surfH}: node ${r.nodeIndex} fully inside (${JSON.stringify(r.rect)})`);
-      assert.ok(r.rect.w >= 20 && r.rect.h >= 20, `${surfW}x${surfH}: node ${r.nodeIndex} tappable size`);
-      const cx = r.rect.x + r.rect.w / 2;
-      const cy = r.rect.y + r.rect.h / 2;
-      assert.ok(cx > 0 && cx < surfW && cy > 0 && cy < surfH, `${surfW}x${surfH}: node ${r.nodeIndex} centre on screen`);
-    }
-    for (let i = 0; i < tiles.length; i += 1) {
-      for (let j = i + 1; j < tiles.length; j += 1) {
-        const a = tiles[i].rect; const b = tiles[j].rect;
-        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-        assert.ok(!overlap, `${surfW}x${surfH}: nodes ${tiles[i].nodeIndex}/${tiles[j].nodeIndex} do not overlap`);
+        `${surfW}x${surfH}: node ${r.nodeIndex} hit rect inside (${JSON.stringify(r.rect)})`);
+      assert.ok(r.paintRect.x >= 0 && r.paintRect.y >= 0, `${surfW}x${surfH}: node ${r.nodeIndex} paint box anchored`);
+      assert.ok(r.paintRect.w >= 20 && r.paintRect.h >= 20, `${surfW}x${surfH}: node ${r.nodeIndex} full card size`);
+      if (r.nodeKind !== 0 && r.rect.w > 0) {
+        assert.ok(r.rect.w >= 20 && r.rect.h >= 20, `${surfW}x${surfH}: node ${r.nodeIndex} tappable size`);
+        const cx = r.rect.x + r.rect.w / 2;
+        const cy = r.rect.y + r.rect.h / 2;
+        assert.ok(cx > 0 && cx < surfW && cy > 0 && cy < surfH, `${surfW}x${surfH}: node ${r.nodeIndex} centre on screen`);
       }
     }
-    // The pre-S12 column assignment stands: node 5 sits in column 1 (its base tappable spot),
-    // never in the clipped first column the 5-column grid moved it to.
+    // Hit-rect disjointness is a playable-tile contract: inert dividers share
+    // the native spine x of their neighbouring chapter and are skipped by the
+    // router hit test, so they never steal a tap.
+    for (let i = 0; i < playableTiles.length; i += 1) {
+      for (let j = i + 1; j < playableTiles.length; j += 1) {
+        const a = playableTiles[i].rect; const b = playableTiles[j].rect;
+        if (a.w <= 0 || b.w <= 0 || a.h <= 0 || b.h <= 0) continue;
+        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+        assert.ok(!overlap, `${surfW}x${surfH}: nodes ${playableTiles[i].nodeIndex}/${playableTiles[j].nodeIndex} do not overlap`);
+      }
+    }
+    // Single-row timeline: later nodes paint further right on the same spine.
     const n0 = tiles.find((r) => r.nodeIndex === 0);
     const n5 = tiles.find((r) => r.nodeIndex === 5);
     const n4 = tiles.find((r) => r.nodeIndex === 4);
-    assert.ok(n5.rect.x > n0.rect.x, `${surfW}x${surfH}: node 5 not in column 0`);
-    assert.equal(n5.rect.y, n4.rect.y, `${surfW}x${surfH}: node 5 shares node 4's row (4-column grid)`);
+    assert.ok(n5.paintRect.x > n0.paintRect.x, `${surfW}x${surfH}: node 5 paints right of node 0`);
+    assert.equal(n5.paintRect.y, n4.paintRect.y, `${surfW}x${surfH}: node 5 shares node 4's spine row`);
     assert.ok(tiles.some((r) => r.nodeIndex === 22), `${surfW}x${surfH}: node 22 tiles`);
   }
 });
@@ -552,13 +600,17 @@ test('screens: close router cases 0..8 and button dests', () => {
   const opt = routeButtonPress('OptionBtn');
   assert.equal(opt.reg, 107);
   assert.deepEqual(opt.fx, [
+    { type: 'close', selector: 1, screen: 'options', formId: 14, origin: 'route', fromMainMenu: true },
     { type: 'sound', id: 98 },
-    { type: 'close', selector: 1, screen: 'options', formId: 14 },
   ]);
-  assert.deepEqual(routeButtonPress('CollectionBtn').fx[1], { type: 'close', selector: 8, screen: 'collection', formId: null });
-  assert.deepEqual(routeButtonPress('ExtraBtn').fx[1], { type: 'close', selector: 3, screen: 'extra', formId: 48 });
+  assert.deepEqual(routeButtonPress('CollectionBtn').fx[0], { type: 'close', selector: 8, screen: 'collection', formId: null });
+  assert.deepEqual(routeButtonPress('ExtraBtn').fx[0], { type: 'close', selector: 3, screen: 'extra', formId: 48 });
+  // 117 buttons run PlayUISoundFx(117) before __CloseForm (ARM32 order).
+  assert.deepEqual(routeButtonPress('ShopBtn').fx[0], { type: 'sound', id: 117 });
   assert.deepEqual(routeButtonPress('ShopBtn').fx[1], { type: 'close', selector: 4, screen: 'shop', formId: 62 });
+  assert.deepEqual(routeButtonPress('InvitationBtn').fx[0], { type: 'sound', id: 117 });
   assert.deepEqual(routeButtonPress('InvitationBtn').fx[1], { type: 'close', selector: 5, screen: 'invitation', formId: 63 });
+  assert.deepEqual(routeButtonPress('FriendBtn').fx[0], { type: 'sound', id: 117 });
   assert.deepEqual(routeButtonPress('FriendBtn').fx[1], { type: 'close', selector: 6, screen: 'friend', formId: 64 });
   assert.deepEqual(routeButtonPress('GiftBoxBtn').fx[1], { type: 'overlay', screen: 'postbox' });
   assert.deepEqual(routeButtonPress('FilmBuyBtn').fx[1], { type: 'overlay', screen: 'pointshop' });
@@ -669,13 +721,13 @@ test('screens: toggles, mode, default, close, refusals', () => {
   assert.equal(p1.state.push, 0);
   assert.equal(p1.state.pushSnapshot, 1);
   assert.deepEqual(optionClose(p1.state).fx, [
+    { type: 'close' },
     { type: 'sound', id: 99 },
     { type: 'net', req: 0x66, name: 'cGameInOptionMenu::NetCB_ChangePushOnOff', push: 0 },
     { type: 'save-data', saveType: 1, via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc22' },
-    { type: 'close' },
   ]);
-  assert.deepEqual(optionClose(s).fx, [{ type: 'sound', id: 99 }, { type: 'close' }]);
-  assert.deepEqual(optionPress(s, 'CancelBtn').fx, [{ type: 'sound', id: 99 }, { type: 'close' }]);
+  assert.deepEqual(optionClose(s).fx, [{ type: 'close' }, { type: 'sound', id: 99 }]);
+  assert.deepEqual(optionPress(s, 'CancelBtn').fx, [{ type: 'close' }, { type: 'sound', id: 99 }]);
   // Unknown push refuses loudly.
   assert.throws(() => optionPress(createOptionState(), 'GamePlay_Line2_RBtn'), (e) => e.code === 'unknown-push');
   // Mode switch; BtnB stubs are no-ops.
@@ -710,7 +762,8 @@ test('screens: toggles, mode, default, close, refusals', () => {
   // Account rows refuse offline.
   assert.deepEqual(optionPress(s, 'Touch_LogoutBtn').fx[2], { type: 'refusal', reason: 'online-only' });
   assert.deepEqual(optionPress(s, 'Touch_WithdrawalBtn').fx[2], { type: 'refusal', reason: 'online-only' });
-  assert.deepEqual(optionPress(s, 'Touch_CustomerCenterBtn').fx[1], { type: 'refusal', reason: 'online-only' });
+  assert.deepEqual(optionPress(s, 'Touch_CustomerCenterBtn').fx[1], { type: 'popup', kind: 'only-text', callback: 'CustomerCenter' }); // [P5-G27] visible notice fx
+  assert.deepEqual(optionPress(s, 'Touch_CustomerCenterBtn').fx[2], { type: 'refusal', reason: 'online-only' });
   assert.throws(() => optionPress(s, 'NopeBtn'), (e) => e.code === 'unknown-button');
   assert.throws(() => optionPress(null, 'CancelBtn'), (e) => e.code === 'option-state');
 });
@@ -786,6 +839,7 @@ test('screens: game menu reducer (save/system hub)', () => {
   assert.deepEqual(save.fx, [
     { type: 'sound', id: 19 },
     { type: 'popup', formId: 8, popupType: 0 },
+    { type: 'sound', id: 0 },
   ]);
   const story = gameMenuPress('StoryBut');
   assert.equal(story.reg, 60);
@@ -957,7 +1011,7 @@ test('screens: system menu press reducers (exit word @0x168 + sounds)', () => {
     { type: 'sound', id: 17 },
     { type: 'exit', code: ROP5_SYSMENU_EXIT.OPTIONS },
     { type: 'close' },
-    { type: 'screen', screen: 'options', origin: 'menu' },
+    { type: 'screen', screen: 'options', origin: 'menu', fromMainMenu: false },
   ]);
   // MainMenu (@0x151da4): confirm popup first (NOT an immediate
   // exit — the YES callback below writes the persist chain).
@@ -1024,6 +1078,7 @@ test('screens: game menu save chain opens CommonPopup type 0 save notice (P5-C41
   assert.deepEqual(press.fx, [
     { type: 'sound', id: 19 },
     { type: 'popup', formId: 8, popupType: 0 },
+    { type: 'sound', id: 0 },
   ]);
   assert.deepEqual(ROP5_COMMON_POPUP_ROWS[0], ['AllTouch']);
   assert.deepEqual(ROP5_SAVE_POPUP_TEXT_ROWS, { 1: 42, 2: 43 });
@@ -1047,13 +1102,27 @@ test('screens: collection form IDs and live status (forms 12, 55..58)', () => {
 test('screens: collection census and item text resolution across 4 sheets', () => {
   const tables = loadTables();
 
-  assert.equal(ROP5_COLLECTION_COUNTS.CHARACTER, 53);
+  // Native counts: SET_06 has 53 raw rows but only 9 playable characters pass
+  // __SetCharacterInfo's s16@+0x20 >= 0 gate. The Collection has exactly 4
+  // categories (550 items); SET_36's 42 rows are standalone Form 66 profile
+  // metadata, never a synthetic 5th Collection category.
+  assert.equal(ROP5_COLLECTION_COUNTS.CHARACTER, 9);
+  assert.equal(ROP5_COLLECTION_COUNTS.CHARACTER_SHEET_ROWS, 53);
   assert.equal(ROP5_COLLECTION_COUNTS.CASEFILE, 304);
   assert.equal(ROP5_COLLECTION_COUNTS.LOCATION, 76);
   assert.equal(ROP5_COLLECTION_COUNTS.MISCELLANY, 161);
-  assert.equal(ROP5_COLLECTION_COUNTS.TOTAL, 594);
+  assert.equal(ROP5_COLLECTION_COUNTS.PROFILE, undefined);
+  assert.equal(ROP5_COLLECTION_CATEGORY.PROFILE, undefined);
+  assert.equal(ROP5_COLLECTION_COUNTS.TOTAL, 550);
+  assert.deepEqual({ ...ROP5_COLLECTION_SHEETS }, {
+    [ROP5_COLLECTION_CATEGORY.CHARACTER]: 'SET_06',
+    [ROP5_COLLECTION_CATEGORY.CASEFILE]: 'SET_16',
+    [ROP5_COLLECTION_CATEGORY.LOCATION]: 'SET_19',
+    [ROP5_COLLECTION_CATEGORY.MISCELLANY]: 'SET_18',
+  });
+  assert.equal(ROP5_COLLECTION_SHEETS[4], undefined, 'no 5th Collection sheet');
 
-  // Sheet 0: Character (SET_06, 53 rows)
+  // Sheet 0: Character (SET_06, 53 raw rows)
   assert.equal(tables.sheets.SET_06.count, 53);
   const char0 = readRoP5CollectionItem(tables, ROP5_COLLECTION_CATEGORY.CHARACTER, 0);
   assert.equal(char0.name, '양시백');
@@ -1085,34 +1154,59 @@ test('screens: collection census and item text resolution across 4 sheets', () =
   assert.equal(misc0.title, '빡빡이');
   assert.ok(misc0.desc.includes('머리숱이 적은 사람을 막되게 부르는 말'));
 
+  // SET_36 still ships 42 raw rows, but it is standalone Form 66 metadata:
+  // reading it as a Collection category is refused by name.
+  assert.equal(tables.sheets.SET_36.count, 42);
+
   // Bounds checks
   assert.throws(() => readRoP5CollectionItem(tables, 0, 53), (e) => e.code === 'collection-index');
+  assert.throws(() => readRoP5CollectionItem(tables, 3, 161), (e) => e.code === 'collection-index');
   assert.throws(() => readRoP5CollectionItem(tables, 4, 0), (e) => e.code === 'collection-category');
+  assert.throws(() => readRoP5CollectionItem(tables, 4, 42), (e) => e.code === 'collection-category');
+  assert.throws(() => readRoP5CollectionItem(tables, 5, 0), (e) => e.code === 'collection-category');
 });
 
 test('screens: buildRoP5CollectionState models unlocks, tabs, and selection', () => {
   const tables = loadTables();
 
-  // All unlocked by default
+  // All unlocked by default: 9 playable characters, 304 casefiles, 76
+  // locations and 161 miscellany = 550 items across the 4 native categories.
   const allUnlocked = buildRoP5CollectionState(tables);
-  assert.equal(allUnlocked.counts.total, 594);
-  assert.equal(allUnlocked.counts.unlocked, 594);
-  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].total, 53);
-  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].unlocked, 53);
-  assert.equal(allUnlocked.items[ROP5_COLLECTION_CATEGORY.CHARACTER].length, 53);
+  assert.equal(allUnlocked.counts.total, 550);
+  assert.equal(allUnlocked.counts.unlocked, 550);
+  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].total, 9);
+  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].unlocked, 9);
+  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.CASEFILE].total, 304);
+  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.LOCATION].total, 76);
+  assert.equal(allUnlocked.counts.byCategory[ROP5_COLLECTION_CATEGORY.MISCELLANY].total, 161);
+  assert.equal(allUnlocked.counts.byCategory[4], undefined, 'no 5th category counts');
+  assert.equal(allUnlocked.items[ROP5_COLLECTION_CATEGORY.CHARACTER].length, 9);
   assert.equal(allUnlocked.items[ROP5_COLLECTION_CATEGORY.CASEFILE].length, 304);
   assert.equal(allUnlocked.items[ROP5_COLLECTION_CATEGORY.LOCATION].length, 76);
   assert.equal(allUnlocked.items[ROP5_COLLECTION_CATEGORY.MISCELLANY].length, 161);
+  assert.equal(allUnlocked.items[4], undefined, 'no synthetic 5th category items');
+  assert.deepEqual(Object.keys(allUnlocked.items), ['0', '1', '2', '3']);
+  assert.deepEqual(allUnlocked.items[ROP5_COLLECTION_CATEGORY.CHARACTER].map((item) => item.row),
+    [0, 1, 3, 4, 5, 6, 7, 8, 9]); // SET_06 raw row 2 is filtered by the playable gate
+  // 4 native tabs: 인물/사건/지역/잡학
+  assert.deepEqual([0, 1, 2, 3].map((cat) => allUnlocked.labels[cat]),
+    ['인물', '사건', '지역', '잡학']);
+  assert.equal(allUnlocked.labels[4], undefined, 'no 5th tab label');
 
-  // Partial unlocks via set map
+  // Partial unlocks: character rows unlock from SET_17 note indices
+  // (GameSwitch::GetSwitchCollData(cat 0, set17 idx)); the Other sheets use
+  // item indices.
   const partial = buildRoP5CollectionState(tables, {
-    [ROP5_COLLECTION_CATEGORY.CHARACTER]: new Set([0, 1]),
+    [ROP5_COLLECTION_CATEGORY.CHARACTER]: new Set([0, 15]),
     [ROP5_COLLECTION_CATEGORY.CASEFILE]: [0],
   });
-  assert.equal(partial.counts.total, 594);
-  assert.equal(partial.counts.unlocked, 3); // 2 chars + 1 casefile
+  assert.equal(partial.counts.total, 550);
+  assert.equal(partial.counts.unlocked, 3); // 2 chars (notes 0/15) + 1 casefile
+  assert.equal(partial.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].unlocked, 2);
   assert.equal(partial.items[ROP5_COLLECTION_CATEGORY.CHARACTER][0].unlocked, true);
+  assert.equal(partial.items[ROP5_COLLECTION_CATEGORY.CHARACTER][0].openNoteCount, 1);
   assert.equal(partial.items[ROP5_COLLECTION_CATEGORY.CHARACTER][1].unlocked, true);
+  assert.equal(partial.items[ROP5_COLLECTION_CATEGORY.CHARACTER][1].openNoteCount, 1);
   assert.equal(partial.items[ROP5_COLLECTION_CATEGORY.CHARACTER][2].unlocked, false);
 
   // Tab switching reducer
@@ -1120,6 +1214,10 @@ test('screens: buildRoP5CollectionState models unlocks, tabs, and selection', ()
   const switched = selectRoP5CollectionCategory(partial, ROP5_COLLECTION_CATEGORY.LOCATION);
   assert.equal(switched.activeCategory, ROP5_COLLECTION_CATEGORY.LOCATION);
   assert.equal(switched.selectedIndex, 0);
+  // Only categories 0..3 exist: the old synthetic 5th category (4) is refused.
+  assert.throws(() => selectRoP5CollectionCategory(partial, 4), (e) => e.code === 'collection-category');
+  assert.throws(() => selectRoP5CollectionCategory(partial, ROP5_COLLECTION_CATEGORY.PROFILE),
+    (e) => e.code === 'collection-category');
 
   // Item selection reducer
   const selected = selectRoP5CollectionItem(switched, 10);
@@ -1136,6 +1234,9 @@ const {
   roP5FormBlobIndex,
   roP5ClampRow,
   ROP5_ROUTER_SCREENS,
+  ROP5_ROUTE_CLOSE_TICKS,
+  ROP5_GAMEMENU_CLOSE_TICKS,
+  ROP5_COLLECTION_TAB_CLOSE_TICKS,
 } = await import("../../../src/packs/rop5/ui/router.js");
 const { parseRoP5Script } = await import("../../../src/packs/rop5/core/script.js");
 
@@ -1248,6 +1349,10 @@ test('router: route -> options answers by touch and saves first (router case 1 @
   assert.equal(t.panel, 'OptionBtn');
   assert.equal(t.touchType, 3, 'release-inside activation (@0x1a067e)');
   assert.deepEqual(calls, [{ saveType: 4, via: 'router case 1 @0x16009e (SaveDataType(4))' }]);
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], 'save lands at press time while the 8-tick route close runs');
+  for (let i = 0; i < ROP5_ROUTE_CLOSE_TICKS - 1; i += 1) router.tick();
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], 'route still closing one tick before the commit');
+  router.tick();
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['options'], 'route closed, options open');
   // options opens in mode 0 (gameplay); switch to mode 1 (sound) then raise the BG level once (@0x14d282)
   tapAt(router, rowRect(router, 'options', 'SoundBtnA'));
@@ -1268,10 +1373,18 @@ test('router: a release inside a route node tile crosses, carrying the tapped no
   // A modelless route keeps only its native menu rows (the router-touch lane unchanged).
   assert.equal(router.open('route').rows.filter((r) => r.kind === 'route-node').length, 0, 'no model -> no tiles');
   router.close();
-  const opened = router.open('route', { route });
+  const opened = router.open('route', { route, focusChapter: 3 });
   const tiles = opened.rows.filter((r) => r.kind === 'route-node');
-  assert.equal(tiles.length, 21, 'the 16 playable mains plus the 5 kind-3 nodes mount as tiles');
-  const pick = tiles.find((r) => r.nodeIndex === 3);
+  assert.equal(tiles.length, 26, '21 playable chapter nodes plus 5 kind-0 part dividers mount as tiles');
+  const playableTiles = tiles.filter((r) => r.nodeKind !== 0);
+  const partTiles = tiles.filter((r) => r.nodeKind === 0);
+  assert.equal(playableTiles.length, 21, 'exactly 21 playable tiles mount');
+  assert.equal(partTiles.length, 5, 'exactly 5 part divider tiles mount');
+  assert.ok(playableTiles.every((r) => r.clickable === true && r.playable === true),
+    'playable tiles are clickable');
+  assert.ok(partTiles.every((r) => r.clickable === false && r.playable === false),
+    'part divider tiles are inert by row flag');
+  const pick = tiles.find((r) => r.nodeIndex === 3 && r.nodeKind !== 0);
   const t = tapAt(router, pick.rect);
   assert.equal(t.handled, true, 'release inside the tile activates (type 3 @0x1a067e)');
   assert.equal(t.result.crossed, true, 'the tap crossed (ChapterContinue 0x44 resolves offline -> __CloseForm(2))');
@@ -1280,6 +1393,27 @@ test('router: a release inside a route node tile crosses, carrying the tapped no
   assert.equal(eg.node, 3, 'the enter-game record CARRIES node 3 (SET_32 index), never a guessed block');
   assert.match(eg.via, /__CloseForm\(2\) @0x15b9c4/, 'the record cites the crossing CB');
   assert.deepEqual(router.stackOf(), [], 'the route frame closed by the crossing');
+  // Dividers are inert by touch: on the desktop surface a divider tile whose
+  // tap point lands on no playable tile and no rail button never crosses —
+  // the router hit test skips kind-0 rows, so no enter-game record is made
+  // and the route frame stays mounted.
+  const { router: desktop } = makeRouter({ forms, surface: { width: 960, height: 640 } });
+  desktop.open('route', { route });
+  const desktopRows = desktop.rowsOf('route');
+  const desktopTiles = desktopRows.filter((r) => r.kind === 'route-node');
+  assert.equal(desktopTiles.length, 26, 'desktop route mounts all 26 tiles');
+  const inside = (rect, x, y) => x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h;
+  const divider = desktopTiles.find((r) => r.nodeKind === 0 && r.rect.w > 2 && r.rect.h > 2
+    && !desktopRows.some((other) => other !== r && other.kind !== 'route-node'
+      && !(other.rect.w >= 960 && other.rect.h >= 640)
+      && inside(other.rect, r.rect.x + 2, r.rect.y + 2))
+    && !desktopTiles.some((other) => other !== r && other.nodeKind !== 0
+      && inside(other.rect, r.rect.x + 2, r.rect.y + 2)));
+  assert.ok(divider, 'a visible part divider tile is mounted to tap');
+  const dt = tapAt(desktop, divider.rect);
+  assert.equal(dt.handled, false, 'tapping a kind-0 part divider is not handled as a crossing');
+  assert.equal(desktop.takeEnterGame(), null, 'divider tap produces no enter-game record');
+  assert.deepEqual(desktop.stackOf().map((f) => f.screen), ['route'], 'route stays mounted after a divider tap');
 });
 
 test('router: touch save — GameMenu SaveBut -> CommonPopup type 0 OnProcess saves at mode 1 and AllTouch dismisses at mode 2 (P5-C41)', async () => {
@@ -1440,11 +1574,13 @@ test('router: popup dismissal family (op109-113/204 -> SetShowPopup @0x1461dc; p
   router.showScriptPopup(3);
   tapAt(router, rowRect(router, 'popup', 'AllTouch'));
   assert.deepEqual(router.stackOf(), [], 'type 3 dismissed by all-touch (@0x12e34a clears the shown flag)');
-  // IntuBut (shown on type 1 @0x12ecd4 -> ChangeMotSpr(6)) is a named refusal, never a crash
+  // IntuBut (shown on type 1 @0x12ecd4 -> ChangeMotSpr(6)): [P5-G09] offline
+  // it surfaces the visible notice popup instead of a dead refusal.
   router.showScriptPopup(1);
   const t = tapAt(router, rowRect(router, 'popup', 'IntuBut'));
   assert.equal(t.handled, true);
-  assert.ok(router.logOf().some((e) => String(e.reason ?? '').includes('intuition-btn')));
+  assert.ok(router.logOf().some((e) => e.fx === 'offline-notice' && e.kind === 'intuition'));
+  assert.deepEqual(router.stackOf().map((f) => f.popupType), [1, 8], 'the type-8 offline notice stacks over the popup');
   assert.equal(calls.length, 0, 'nothing saved on the dismissal arms');
 });
 
@@ -1516,15 +1652,35 @@ test('screens: collection native fill is byte-settled (set 6, unlock bit @0x11a9
 test('screens: the collection is a finger-pageable port screen (tabs, paging, select, locked refusal data-not-throw)', () => {
   const t = loadTables();
   const all = buildRoP5CollectionState(t);
-  assert.equal(all.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].total, 53);
+  assert.equal(all.counts.byCategory[ROP5_COLLECTION_CATEGORY.CHARACTER].total, 9);
+  assert.equal(all.counts.total, 550);
 
-  const view = createRoP5CollectionView(all, { pageSize: 5 });
-  assert.equal(roP5CollectionPageCount(view), Math.ceil(53 / 5)); // 11 pages
-
+  // Landing is State 1 / Form 55 (`tab: 'intro'`): tabs + cancel, but no
+  // pageable item rows until a category tab is chosen.
+  const introView = createRoP5CollectionView(all, { pageSize: 5 });
+  assert.equal(introView.tab, 'intro');
+  assert.equal(introView.formId, 55);
   const surf = { w: 358, h: 239 };
+  const introRows = roP5CollectionViewRows(introView, surf.w, surf.h);
+  assert.equal(introRows.filter((r) => r.kind === 'tab').length, 4);
+  assert.ok(!introRows.some((r) => r.kind === 'item'), 'intro landing has no item rows');
+  assert.ok(!introRows.some((r) => r.kind === 'next' || r.kind === 'prev'), 'intro landing has no paging strip');
+  assert.ok(introRows.some((r) => r.kind === 'cancel'), 'intro landing keeps the cancel row');
+
+  const view = createRoP5CollectionView(all, { pageSize: 5, tab: 'character' });
+  assert.equal(view.tab, 'character');
+  assert.equal(view.formId, 56);
+  assert.equal(roP5CollectionPageCount(view), Math.ceil(9 / 5)); // 2 pages
+
   const rows = roP5CollectionViewRows(view, surf.w, surf.h);
-  // 4 category tabs + 5 items + prev/cancel/next = 12 on page 0.
-  assert.equal(rows.filter((r) => r.kind === 'tab').length, 4);
+  // 4 category tabs (인물/사건/지역/잡학, no synthetic 5th tab) + 5 items +
+  // prev/cancel/next on page 0.
+  const tabs = rows.filter((r) => r.kind === 'tab');
+  assert.equal(tabs.length, 4);
+  assert.deepEqual(tabs.map((r) => r.id), [0, 1, 2, 3]);
+  assert.ok(!tabs.some((r) => r.label.includes('프로필')), 'no synthetic 프로필 tab');
+  assert.ok(tabs[0].label.endsWith('인물 9/9'), 'character tab carries its native 9/9 count');
+  assert.ok(tabs[1].label.endsWith('사건 304/304'), 'casefile tab carries its native 304/304 count');
   assert.equal(rows.filter((r) => r.kind === 'item').length, 5);
   for (const need of ['prev', 'cancel', 'next']) {
     assert.ok(rows.some((r) => r.kind === need), `${need} button present`);
@@ -1544,11 +1700,14 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   // switch category
   const sw = roP5CollectionActivate(view, tab);
   assert.equal(sw.view.state.activeCategory, ROP5_COLLECTION_CATEGORY.CASEFILE);
-  assert.equal(sw.fx[0].type, 'collection-category');
-  // page forward (unlocked all -> items exist)
+  assert.deepEqual(sw.fx[0], { type: 'sound', id: 24 });
+  assert.equal(sw.fx[1].type, 'collection-category');
+  // page forward (unlocked all -> items exist); page 1 holds the last 4 chars.
   const np = roP5CollectionActivate(view, next);
   assert.equal(np.view.page, 1);
   assert.equal(np.fx[0].type, 'collection-page');
+  const page1Rows = roP5CollectionViewRows(np.view, surf.w, surf.h);
+  assert.equal(page1Rows.filter((r) => r.kind === 'item').length, 4);
   // select an unlocked item -> a selection, not a throw
   const sel = roP5CollectionActivate(view, item0);
   assert.equal(sel.fx[0].type, 'collection-select');
@@ -1563,8 +1722,9 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   assert.equal(roP5CollectionHit(rows, -5, -5), null);
 
   // A LOCKED item answers with a data refusal, never a throw (@0x12ac62).
+  // Native character unlock is SET_17-note-indexed: note 0 opens only char 0.
   const partial = buildRoP5CollectionState(t, { [ROP5_COLLECTION_CATEGORY.CHARACTER]: [0] });
-  const pv = createRoP5CollectionView(partial, { pageSize: 5 });
+  const pv = createRoP5CollectionView(partial, { pageSize: 5, tab: 'character' });
   const prow = roP5CollectionViewRows(pv, surf.w, surf.h);
   const lockedRow = prow.find((r) => r.kind === 'item' && !r.unlocked);
   assert.ok(lockedRow, 'a locked row is laid out (item 1 is not collected)');
@@ -1579,20 +1739,338 @@ test('screens: the collection is a finger-pageable port screen (tabs, paging, se
   assert.equal(roP5CollectionActivate(pv, prevBtn).fx[0].type, 'refusal');
 });
 
+function collectionPaintCtx() {
+  const fills = [];
+  const strokes = [];
+  const texts = [];
+  const noop = () => {};
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    globalAlpha: 1,
+    save: noop,
+    restore: noop,
+    translate: noop,
+    scale: noop,
+    rotate: noop,
+    setTransform: noop,
+    beginPath: noop,
+    clip: noop,
+    rect: noop,
+    moveTo: noop,
+    lineTo: noop,
+    closePath: noop,
+    fill: noop,
+    stroke: noop,
+    arc: noop,
+    fillRect(x, y, w, h) {
+      fills.push({ x, y, w, h, style: this.fillStyle });
+    },
+    strokeRect(x, y, w, h) {
+      strokes.push({ x, y, w, h, style: this.strokeStyle, lineWidth: this.lineWidth });
+    },
+    fillText(text, x, y) {
+      texts.push({ text: String(text), x, y, style: this.fillStyle, font: this.font });
+    },
+    strokeText: noop,
+    measureText(text) {
+      return { width: Array.from(String(text)).length * 9 };
+    },
+    drawImage: noop,
+    createLinearGradient: () => ({ addColorStop: noop }),
+  };
+  return { ctx, fills, strokes, texts };
+}
+
+function collectionPaintAssets(seen, { hasSet19 = true } = {}) {
+  const wrapper = { w: 80, h: 120, drawable: { marker: 'detail-drawable' } };
+  return {
+    spriteSet(setNo) {
+      seen.push({ type: 'spriteSet', setNo });
+      if (setNo === 19 && !hasSet19) return null;
+      const datas = Array.from({ length: 512 }, () => ({ cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }));
+      const proxied = new Proxy(datas, {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string' && /^\d+$/.test(prop)) {
+            seen.push({ type: 'data', setNo, dataIdx: Number(prop) });
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      return {
+        frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
+        links: [{ flags: 0 }],
+        spriteDatas: proxied,
+        datas: proxied,
+      };
+    },
+    spriteImage: (setNo, idx) => ({ setNo, idx }),
+    imageSize: () => ({ w: 8, h: 8 }),
+    imageAt: () => wrapper,
+    requestSet() {},
+    measure: () => 8,
+  };
+}
+
+function collectionSeenData(seen, setNo) {
+  return seen
+    .filter((entry) => entry.type === 'data' && entry.setNo === setNo)
+    .map((entry) => entry.dataIdx);
+}
+
+function collectionPaintFrame(activeCategory) {
+  return {
+    screen: 'collection',
+    formId: 12,
+    spriteOps: [{
+      kind: 'sprite',
+      stage: 'uiForm',
+      x: -159,
+      y: -79,
+      sprite: { setNo: 17, dataIdx: 23, cutIdx: 0 },
+    }],
+    collectionView: {
+      state: {
+        activeCategory,
+        items: { 0: [] },
+        counts: {
+          byCategory: {
+            0: { unlocked: 2, total: 9 },
+            1: { unlocked: 1, total: 304 },
+            2: { unlocked: 0, total: 76 },
+            3: { unlocked: 4, total: 161 },
+          },
+        },
+      },
+    },
+    buttons: [
+      { panel: 'CategoryTab_0', kind: 'tab', active: activeCategory === 0, label: '인물 2/9' },
+      { panel: 'CategoryTab_1', kind: 'tab', active: activeCategory === 1, label: '사건 1/304' },
+      { panel: 'CategoryTab_2', kind: 'tab', active: activeCategory === 2, label: '지역 0/76' },
+      { panel: 'CategoryTab_3', kind: 'tab', active: activeCategory === 3, label: '잡학 4/161' },
+    ],
+  };
+}
+
+test('collection paint: native tabs keep SET_19 art clean and never emit 19:33/37 twice', () => {
+  const view = { viewW: 960, viewH: 640 };
+  // Form 58 native tabs: inactive bases 19:12/19/26/33, the active tab adds
+  // 4 (19:16/23/30/37). The header chrome emits SET_19:0 (title crest) and
+  // SET_19:3 (title label) exactly once each, no other SET_19 index bleeds
+  // in (no raw formOf duplicate), and the four baked plates are never
+  // overpainted with Korean tab-label text.
+  const inactiveBases = [12, 19, 26, 33];
+  for (let active = 0; active < 4; active += 1) {
+    const seen = [];
+    const rec = collectionPaintCtx();
+    const painted = paintRoP5Collection(rec.ctx, collectionPaintFrame(active), view, collectionPaintAssets(seen));
+    assert.ok(painted > 0, `active ${active}: native collection painted`);
+    const data = collectionSeenData(seen, 19);
+    const expectedTabs = inactiveBases.map((base, i) => (i === active ? base + 4 : base));
+    assert.deepEqual(
+      [...data].sort((a, b) => a - b),
+      [0, 3, ...expectedTabs].sort((a, b) => a - b),
+      `active ${active}: SET_19:0/3 header chrome emitted once each plus exactly the 4 native tab sprites`,
+    );
+    assert.equal(data.filter((idx) => idx === 0).length, 1, `active ${active}: SET_19:0 title emitted once`);
+    assert.equal(data.filter((idx) => idx === 3).length, 1, `active ${active}: SET_19:3 title emitted once`);
+    assert.equal(new Set(data).size, data.length, `active ${active}: no SET_19 sprite (incl. 19:33/37) emitted twice`);
+    inactiveBases.forEach((base, i) => {
+      const alt = i === active ? base : base + 4;
+      assert.equal(data.filter((idx) => idx === alt).length, 0,
+        `active ${active}: paired tab sprite 19:${alt} is not emitted`);
+    });
+    assert.equal(collectionSeenData(seen, 263).filter((idx) => idx === 0).length, 1,
+      `active ${active}: close X 263:0 is drawn once`);
+    // The baked tab plates (left rail x<160) are never overpainted with
+    // Korean label text; the Other pane's own banner at x=662 may legitimately
+    // carry the active category name, so the check is scoped to the rail.
+    const railTexts = rec.texts
+      .filter((entry) => ['인물', '사건', '지역', '잡학'].includes(entry.text) && entry.x < 160)
+      .map((entry) => entry.text);
+    assert.deepEqual(railTexts, [], `active ${active}: no tab label text overprinted on the baked SET_19 plates`);
+  }
+
+  // Without SET_19 art the tab/title sprites silently skip (native miss):
+  // no SET_19 data is drawn and no fallback tab-label text is painted over.
+  const seenNo19 = [];
+  const recNo19 = collectionPaintCtx();
+  paintRoP5Collection(recNo19.ctx, collectionPaintFrame(0), view,
+    collectionPaintAssets(seenNo19, { hasSet19: false }));
+  assert.deepEqual(collectionSeenData(seenNo19, 19), [], 'missing SET_19 paints no tab/title sprites');
+  const railTextsNo19 = recNo19.texts
+    .filter((entry) => ['인물', '사건', '지역', '잡학'].includes(entry.text) && entry.x < 160);
+  assert.deepEqual(railTextsNo19, [], 'missing-SET_19 fallback does not paint tab labels on the rail');
+});
+
+function collectionCharacterPaintCtx() {
+  const rec = collectionPaintCtx();
+  rec.images = [];
+  rec.ctx.drawImage = (drawable, x, y, w, h) => {
+    rec.images.push({ drawable, x, y, w, h });
+  };
+  return rec;
+}
+
+function collectionCharacterPaintAssets(seen) {
+  const imageCalls = [];
+  return {
+    ...collectionPaintAssets(seen),
+    imageAt(setNo, imgNo) {
+      imageCalls.push({ setNo, imgNo });
+      return {
+        w: 80,
+        h: 120,
+        drawable: { marker: `set-${setNo}-img-${imgNo}` },
+      };
+    },
+    requestSet(setNo) {
+      seen.push({ type: 'requestSet', setNo });
+    },
+    requestImage(setNo, imgNo) {
+      seen.push({ type: 'requestImage', setNo, imgNo });
+    },
+    imageCalls,
+  };
+}
+
+test('[p5-character] collection paint: Form 56 locked slots use imgSet 276 silhouettes, mask identity, never spriteSet(36)', () => {
+  const tables = loadTables();
+  // Collection has only the 4 native categories (0..3): unknown category 4
+  // (the old synthetic PROFILE) is refused by name everywhere.
+  const state = buildRoP5CollectionState(tables);
+  assert.deepEqual({ ...ROP5_COLLECTION_CATEGORY }, {
+    CHARACTER: 0, CASEFILE: 1, LOCATION: 2, MISCELLANY: 3,
+  });
+  assert.equal(ROP5_COLLECTION_CATEGORY.PROFILE, undefined);
+  assert.deepEqual(Object.keys(state.items), ['0', '1', '2', '3']);
+  assert.throws(() => selectRoP5CollectionCategory(state, 4), (e) => e.code === 'collection-category');
+  assert.throws(() => selectRoP5CollectionCategory(state, ROP5_COLLECTION_CATEGORY.PROFILE),
+    (e) => e.code === 'collection-category');
+  assert.throws(() => readRoP5CollectionItem(tables, 4, 0), (e) => e.code === 'collection-category');
+
+  // Form 56 character strip: slot 0 collected+selected, slots 1..2 locked.
+  const frame = collectionPaintFrame(ROP5_COLLECTION_CATEGORY.CHARACTER);
+  frame.collectionView = {
+    tab: 'character',
+    dossierMode: 1,
+    page: 0,
+    selected: 0,
+    state: {
+      activeCategory: 0,
+      items: {
+        0: [
+          { index: 0, row: 0, title: '양시백', description: '태권도 사범', unlocked: true, charImgIdx: 0 },
+          { index: 1, row: 1, title: '비공개 신원', description: '비공개 설명', unlocked: false, charImgIdx: 1 },
+          { index: 2, row: 3, title: '또 다른 비공개', description: '비공개 설명 2', unlocked: false, charImgIdx: 3 },
+        ],
+        1: [],
+        2: [],
+        3: [],
+      },
+      counts: {
+        byCategory: {
+          0: { unlocked: 1, total: 9 },
+          1: { unlocked: 0, total: 304 },
+          2: { unlocked: 0, total: 76 },
+          3: { unlocked: 0, total: 161 },
+        },
+      },
+    },
+  };
+  const view = { viewW: 960, viewH: 640 };
+  const seen = [];
+  const assets = collectionCharacterPaintAssets(seen);
+  const rec = collectionCharacterPaintCtx();
+  const painted = paintRoP5Collection(rec.ctx, frame, view, assets);
+  assert.ok(painted > 0, 'Form 56 character pane painted');
+
+  // SET_36 belongs to standalone Form 66, never to a Form 56 character bust.
+  assert.equal(seen.filter((entry) => entry.type === 'spriteSet' && entry.setNo === 36).length, 0,
+    'spriteSet(36) is never requested');
+  assert.equal(seen.filter((entry) => entry.setNo === 36).length, 0,
+    'SET_36 is never warmed, requested, or drawn as a sprite set');
+  assert.equal(collectionSeenData(seen, 36).length, 0, 'no spriteSet(36) data drawn');
+  assert.ok(assets.imageCalls.every((call) => call.setNo !== 36), 'imageAt never uses set 36');
+  // Locked slots resolve through the imgSet 276 silhouette (tinted black);
+  // the selected collected slot resolves through imgSet 275.
+  assert.ok(assets.imageCalls.some((call) => call.setNo === 276 && call.imgNo === 1),
+    'locked slot 1 silhouette requested via imageAt(276, 1)');
+  assert.ok(assets.imageCalls.some((call) => call.setNo === 276 && call.imgNo === 3),
+    'locked slot 2 silhouette requested via imageAt(276, 3)');
+  assert.ok(assets.imageCalls.some((call) => call.setNo === 275 && call.imgNo === 0),
+    'selected collected slot requested via imageAt(275, 0)');
+
+  // Locked slots keep identity masked: their strip names paint '???' and
+  // neither locked title nor locked description ever reaches the canvas,
+  // while the collected character's name paints normally.
+  const texts = rec.texts.map((entry) => entry.text);
+  assert.ok(texts.includes('양시백'), 'collected character name painted');
+  assert.ok(texts.includes('???'), 'locked slots paint the masked ??? name');
+  for (const leaked of ['비공개 신원', '또 다른 비공개', '비공개 설명', '비공개 설명 2']) {
+    assert.ok(!texts.includes(leaked), `locked identity ${leaked} is never painted`);
+  }
+  const collectedImages = rec.images.filter((img) => img.drawable?.marker === 'set-275-img-0');
+  assert.equal(collectedImages.length, 1, 'selected collected bust drawn once via imgSet 275');
+  assert.deepEqual(
+    {
+      x: collectedImages[0].x, y: collectedImages[0].y, w: collectedImages[0].w, h: collectedImages[0].h,
+    },
+    { x: 212, y: 161, w: 110, h: 130 },
+    'collected bust drawn inside the first Form 56 strip slot',
+  );
+});
+
 test('router: the collection opens as a pageable screen by touch (route CollectionBtn + game-menu CollBut), cancels back', async () => {
   const forms = await routerForms();
   const t = loadTables();
   const collection = buildRoP5CollectionState(t, {
-    [ROP5_COLLECTION_CATEGORY.CHARACTER]: [0, 1, 2, 3, 4, 5], // first page unlocked
+    // Character unlocks are SET_17-note-indexed: one unlocked note for each
+    // of the first six playable characters leaves the last three locked.
+    [ROP5_COLLECTION_CATEGORY.CHARACTER]: new Set([0, 15, 30, 45, 60, 70]),
   });
   const router = createRoP5FormRouter({ forms, surface: PHONE, collection, save: () => ({ saved: true }) });
   // route CollectionBtn now ENTERS (selector 8, no longer a stranded park).
   router.showPage('route', ['CollectionBtn']);
   assert.equal(router.open('route').opened, true);
   tapAt(router, rowRect(router, 'route', 'CollectionBtn'));
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], 'the 8-tick route close runs before collection mounts');
+  for (let i = 0; i < ROP5_ROUTE_CLOSE_TICKS; i += 1) router.tick();
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['collection'], 'route left, pageable collection entered');
+  // Landing is Form 55 State 1 (`tab: 'intro'`): the 4 native tabs + cancel,
+  // with no pageable item rows until a category tab is tapped.
+  const introView = router.collectionViewOf();
+  assert.equal(introView.tab, 'intro', 'collection opens on the Form 55 intro landing');
+  assert.equal(introView.formId, 55);
+  const introRows = router.rowsOf('collection');
+  const introTabs = introRows.filter((r) => r.kind === 'tab');
+  assert.equal(introTabs.length, 4, 'intro mounts the 4 native tabs');
+  assert.deepEqual(introTabs.map((r) => r.id), [0, 1, 2, 3]);
+  assert.deepEqual(introTabs.map((r) => r.panel), ['CategoryTab_0', 'CategoryTab_1', 'CategoryTab_2', 'CategoryTab_3']);
+  assert.ok(introRows.some((r) => r.kind === 'cancel'), 'intro keeps the cancel row');
+  assert.ok(!introRows.some((r) => r.kind === 'item'), 'intro has no item rows yet');
+  assert.ok(!introRows.some((r) => r.kind === 'next' || r.kind === 'prev'), 'intro has no paging strip yet');
+  // Tapping the character tab (Form 56) opens the pageable item rows.
+  const charTab = introTabs.find((r) => r.id === ROP5_COLLECTION_CATEGORY.CHARACTER);
+  tapAt(router, charTab.rect);
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['collection'], 'tab tap keeps collection open');
+  for (let i = 0; i < ROP5_COLLECTION_TAB_CLOSE_TICKS - 1; i += 1) router.tick();
+  assert.equal(router.collectionViewOf().tab, 'intro', 'still on the intro landing one tick before the tab switch commits');
+  router.tick();
+  assert.ok(router.logOf().some((e) => e.fx === 'collection-category'), 'category switch published');
+  const charView = router.collectionViewOf();
+  assert.equal(charView.tab, 'character');
+  assert.equal(charView.formId, 56);
+  assert.equal(charView.state.activeCategory, ROP5_COLLECTION_CATEGORY.CHARACTER);
   const rows = router.rowsOf('collection');
-  assert.ok(rows.some((r) => r.kind === 'tab') && rows.some((r) => r.kind === 'next'));
+  assert.ok(rows.some((r) => r.kind === 'tab') && rows.some((r) => r.kind === 'item')
+    && rows.some((r) => r.kind === 'next') && rows.some((r) => r.kind === 'prev')
+    && rows.some((r) => r.kind === 'cancel'),
+  'character tab opens pageable item rows with next/prev/cancel');
   // page forward by a real tap on the next button.
   const nextRow = rows.find((r) => r.kind === 'next');
   tapAt(router, nextRow.rect);
@@ -1699,6 +2177,8 @@ test('router: an options volume tap lands in the audio model (SetBGSndVol buses)
   router.showPage('route', ['OptionBtn']);
   router.open('route');
   tapAt(router, rowRect(router, 'route', 'OptionBtn'));
+  for (let i = 0; i < ROP5_ROUTE_CLOSE_TICKS; i += 1) router.tick();
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['options'], 'options mounted after the 8-tick route close');
   // Options opens at mode 0 (GamePlay tab @0x14d4ca); switch to Sound tab (mode 1) via SoundBtnA.
   tapCenter(rowRect(router, 'options', 'SoundBtnA'));
   const t1 = tapCenter(rowRect(router, 'options', 'Sound_Line1_RBtn'));
@@ -1718,7 +2198,7 @@ test('router: an options volume tap lands in the audio model (SetBGSndVol buses)
 
 test('[p5-S08] options close saves type 1 only when an option moved since OnConstruct', async () => {
   const s = optionOpen(createOptionState({ push: 1 }));
-  assert.deepEqual(optionClose(s).fx, [{ type: 'sound', id: 99 }, { type: 'close' }]);
+  assert.deepEqual(optionClose(s).fx, [{ type: 'close' }, { type: 'sound', id: 99 }]);
 
   // vib toggle (GamePlay_Line1_RBtn) -> save-data present
   const vibChanged = optionPress(s, 'GamePlay_Line1_RBtn').state;
@@ -1727,10 +2207,10 @@ test('[p5-S08] options close saves type 1 only when an option moved since OnCons
   // Sound_Line1_RBtn then Sound_Line1_LBtn (4->5->4) -> no save (value compare)
   const up = optionPress(s, 'Sound_Line1_RBtn').state;
   const down = optionPress(up, 'Sound_Line1_LBtn').state;
-  assert.deepEqual(optionClose(down).fx, [{ type: 'sound', id: 99 }, { type: 'close' }]);
+  assert.deepEqual(optionClose(down).fx, [{ type: 'close' }, { type: 'sound', id: 99 }]);
 
   // optionClose(optionOpen(changed)) -> no save (re-open re-snapshots)
-  assert.deepEqual(optionClose(optionOpen(vibChanged)).fx, [{ type: 'sound', id: 99 }, { type: 'close' }]);
+  assert.deepEqual(optionClose(optionOpen(vibChanged)).fx, [{ type: 'close' }, { type: 'sound', id: 99 }]);
 
   // s7 = optionOpen(createOptionState({ vol: { bg: 70 }, push: 1 }));
   // optionDefaultConfirm(s7, true) keeps entry, and its fresh bg level 4 != 7, so the close carries the save-data fx
@@ -1757,15 +2237,15 @@ test('[p5-S08] options close saves type 1 only when an option moved since OnCons
 
 test('screens: the router reaches its six screens; named close cases stay blocked by reason', () => {
   const reach = rop5RouterReachability();
-  assert.equal(reach.reachedCount, 6, 'route/options/menu/gameMenu/popup/collection open by touch');
-  assert.deepEqual([...reach.reached].sort((a, b) => a - b), [4, 8, 12, 13, 14, 43]);
-  // Blocked: host intro + 4 server-fed social + 1 unwired extra + 2 dead.
-  assert.equal(reach.blockedCount, 8);
+  assert.equal(reach.reachedCount, 7, 'route/options/menu/gameMenu/popup/collection/extra open by touch [P5-G25]');
+  assert.deepEqual([...reach.reached].sort((a, b) => a - b), [4, 8, 12, 13, 14, 43, 48]);
+  // Blocked: host intro + 4 server-fed social + 2 dead (extra 48 reached [P5-G25]).
+  assert.equal(reach.blockedCount, 7);
   const r = ROP5_FORM_REACHABILITY.notReached;
   assert.equal(r.hostOwned[0].formId, 44);
   assert.deepEqual(r.serverFed.map((e) => e.formId).sort((a, b) => a - b), [62, 63, 64, 67]);
   assert.deepEqual(r.dead.map((e) => e.formId).sort((a, b) => a - b), [10, 16]);
-  assert.match(r.unwired[0].reason, /ShowForm\(0x30\) @0x160110/);
+  assert.equal(r.unwired.length, 0, 'no unwired remainder: form 48 extra is reached (router case 3) [P5-G25]');
 });
 
 
@@ -1801,7 +2281,7 @@ test('screens: the 76-form map is closed and every row has a verdict (P5-BC cens
   assert.equal(c.byVerdict.router, 6, 'the six screens the finger router opens');
   assert.equal(c.byVerdict.investigation, 3, 'inquiry + subs + insight land this round');
   assert.deepEqual(c.neverOpenable, [5, 10, 11, 16, 17, 20, 21, 23, 30, 32, 33, 45, 46, 47, 70]);
-  assert.equal(c.serverFed.length, 20, 'the online lanes (shop/friend/postbox/purchase/...)');
+  assert.equal(c.serverFed.length, 15, 'the online lanes (shop/friend/postbox/purchase/...); 48..52 Extra left the set [P5-G25]');
   assert.equal(c.drivenCount, 76 - c.neverOpenable.length - c.serverFed.length);
   assert.equal(rop5FormById(12).verdict, 'router');
   assert.equal(rop5FormById(9).verdict, 'vm-engine', 'backlog opens from the talk forms BackLogBtn @0x145e0a');
@@ -1887,9 +2367,10 @@ test('screens: the inquiry screen plays start -> answer -> select -> damage -> c
   assert.equal(v.mot, null);
   rows = roP5InquiryRows(v, 960, 640);
   assert.equal(rows.length, 6);
-  // the intuition leg stays a NAMED refusal (server-fed @0x17f288)
+  // the intuition leg surfaces the offline notice (req 0x13 lane) [P5-G09]
   const intu = roP5InquiryActivate(v, rows.find((x) => x.panel === 'pnlIntuBut'));
-  assert.equal(intu.fx[0].type, 'refusal');
+  assert.equal(intu.fx[0].type, 'offline-notice');
+  assert.equal(intu.fx[0].kind, 'intuition');
   // Info: ETimerPause(1,1) + sound 0x48 (@0x17e9dc-ff)
   const info = roP5InquiryActivate(v, rows.find((x) => x.panel === 'pnlInfoBut'));
   assert.deepEqual(info.fx.map((e) => e.type), ['note', 'sound', 'vm-verb']);
@@ -2174,11 +2655,12 @@ test('screens: [p5-S06] P5-C28 timer lane, gauge motion, gauge-empty / timeout f
   assert.deepEqual(ROP5_INQUIRY_NATIVE.gaugeMotion.heal, [r40.getInt16(0xe2, true), r40.getInt16(0xde, true)]);
   assert.deepEqual(ROP5_INQUIRY_NATIVE.gaugeMotion.damage, [r40.getInt16(0xea, true), r40.getInt16(0xe6, true)]);
   const spr = await import("../../../src/packs/rop5/render/sprite.js");
+  const anim = await import("../../../src/packs/rop5/core/sprite-anim.js");
   const set201 = spr.parseRoP5SpriteSet(new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets5', 'blobs', 'sprite.png', '1_201.bin'))), 201, { allowTrailing: true });
   for (const m of [0x19, 0x1a, 0x1b, 0x1c]) {
-    let st = spr.freshRoP5Anim(m);
+    let st = anim.freshRoP5Anim(m);
     let n = 0;
-    for (let w = false; !w && n < 100; n += 1) ({ state: st, wrapped: w } = spr.describeRoP5NextCut(set201.spriteDatas[m], st));
+    for (let w = false; !w && n < 100; n += 1) ({ state: st, wrapped: w } = anim.describeRoP5NextCut(set201.spriteDatas[m], st));
     assert.equal(ROP5_INQUIRY_NATIVE.gaugeMotionLen[m], n, `motion 0x${m.toString(16)} wraps on NextCut ${n}`);
   }
   // L empties: [2,10] damage(0,-4) -> cells 1, 0 (13 each) -> close d(13) on draw 26 (Unicorn)
@@ -2641,8 +3123,10 @@ test('screens: the insight view moves columns and answers yes/no (P5-BC)', async
   const ins = roP5InsightActivate(v, { panel: 'pnlInsightBut' });
   assert.equal(ins.view.stage, 'confirm');
   assert.deepEqual(ins.fx.map((f) => f.id), [90, undefined]);
-  // intuition stays refused by name
-  assert.match(roP5InsightActivate(v, { panel: 'pnlIntuButL' }).fx[0].reason, /rop5-insight-netlane-refused:pnlIntuButL/);
+  // intuition surfaces the offline notice [P5-G09]
+  const intuFx = roP5InsightActivate(v, { panel: 'pnlIntuButL' }).fx[0];
+  assert.equal(intuFx.type, 'offline-notice');
+  assert.equal(intuFx.panel, 'pnlIntuButL');
 });
 
 test('screens: [p5-S05] P5-C04 insight verdict machine — both-cursor compare, candles, retry, sounds, S7 fire', async () => {
@@ -2916,7 +3400,7 @@ test('screens: the router mounts the investigation screens and drains park verbs
 
 test('screens: [p5-S06 mfix] A-01 the CommonPopup rests at the engine\'s anchored rects — YES/NO never overlap (native pins)', async () => {
   const g = guestBytes();
-  const { roP5AdjustAreaByAnchor, roP5AnchoredLayout } = await import("../../../src/packs/rop5/ui/coords.js");
+  const { roP5AdjustAreaByAnchor, roP5AnchoredLayout } = await import("../../../src/packs/rop5/core/coords.js");
   // ShowCommonPopup -> ShowForm<cGameCommonPopup> @0x15190a; its SetFormPos j = !(arg & 1) = 1
   // (@0x1373ec-f4) -> SetSize stores and fires OnResize(2) (@0x19b260) -> cflUiForm::OnResize
   // runs the FORCED pass Container::OnParentResize(form, 2, 1) (@0x19c78e).
@@ -3435,7 +3919,7 @@ test('screens: the three investigation InfoButs mount Collection + pause/resume 
   assert.equal(iTick.fx[0].owner, 'insight');
   // and the server-fed lanes STAY refused (evidence unchanged from BC)
   const intu = m.roP5InquiryActivate(v, rows.find((r) => r.panel === 'pnlIntuBut'));
-  assert.equal(intu.fx[0].type, 'refusal', 'intuition is StartNetwork @0x17f288 — still refused');
+  assert.equal(intu.fx[0].type, 'offline-notice', 'intuition is StartNetwork @0x17f288 — offline surfaces the notice [P5-G09]');
 
   // End-to-end router round-trip: Inquiry/Subs/Insight -> InfoBut -> tick mounts Collection -> CollectionCancel resumes owner
   const { info, blobs } = await loadGameui();
@@ -3570,7 +4054,9 @@ test('router & ui Round-1 fixes: PG-02 sound-option, PG-06 optionsOpen/Close, PG
   const obsStep = rop5HudTouchStep({ ...hudState, guestFlag: 0, capturedControl: obsPress.nextCaptured }, 'release', 20, 580, { width: 960, height: 640 }, form1);
   assert.equal(obsStep.control, 'observeBtn');
   assert.equal(obsStep.verdict.sound, 0xa5);
-  assert.match(obsStep.verdict.refusal, /offline-net/);
+  assert.equal(obsStep.verdict.refusal, null, '[P5-G26] release requests the offline grant, never a refusal');
+  assert.equal(obsStep.verdict.observeOn, true);
+  assert.equal(obsStep.verdict.art, 'activatedRest');
   const guestOps = roP5HudFormOps({ form: form1, surface: { width: 960, height: 640 }, guestFlag: 1, unreadCount: 5, backVisible: true, observeVisible: true, talkVisible: true });
   assert.deepEqual(guestOps.map((o) => o.role), ['hud-pass', 'hud-back', 'hud-talk']);
 
@@ -3787,8 +4273,8 @@ test('screens: op241 form 39 is the MONTAGE — thread-parked, vector read from 
 test('screens: the 41 offline-openable forms now have a closed per-form answer (P5-CC)', async () => {
   const fm = await import("../../../src/packs/rop5/ui/form-map.js");
   const p = fm.rop5FormsPlayableOffline();
-  assert.equal(p.openableCount, 41, 'the round-8 map stands');
-  assert.equal(p.listed, 41, 'EVERY openable form is answered — no estimates');
+  assert.equal(p.openableCount, 46, 'the round-8 map + Extra 48..52 (offline, [P5-G25])');
+  assert.equal(p.listed, 46, 'EVERY openable form is answered — no estimates');
   assert.deepEqual([...p.unlistedOpenable], [], 'no openable form left unlisted');
   assert.deepEqual([...p.unknownForms], [], 'no listed form outside the openable set');
   assert.ok(p.mountedForms.includes(28), 'form 28 (popupItem) joined the mounted set (P5-C12)');
@@ -3814,7 +4300,7 @@ test('screens: the 41 offline-openable forms now have a closed per-form answer (
     assert.ok(p.mountedForms.includes(id), `form ${id} is now mounted by touch`);
   }
   assert.ok(p.mountedForms.includes(9), 'form 9 (backlog) is now mounted by touch (G-BL P5-C58)');
-  assert.equal(p.mountedForms.length, 23, '23 forms mount as touch screens');
+  assert.equal(p.mountedForms.length, 28, '28 forms mount as touch screens (+3 drawer, +35 worldmap, +48 extra, +53/54 title [P5-G01..G06/G25])');
   const notWired = p.rows.filter((r) => r.status === 'not-wired');
   for (const r of notWired) {
     assert.ok(/0x[0-9a-f]{4,}/.test(r.why), `form ${r.formId} why carries a byte cite`);
@@ -3834,41 +4320,41 @@ test('screens: THE FINAL FORMS LIST — every one of the 76 forms has exactly on
   assert.deepEqual(byVerdictIds.router, [4, 8, 12, 13, 14, 43], 'the 6 forms the route menu opens by touch');
   assert.deepEqual(byVerdictIds.investigation, [22, 31, 34], 'insight / inquiry / subs (op150-164)');
   assert.deepEqual(byVerdictIds['vm-engine'],
-    [2, 6, 7, 9, 18, 19, 25, 26, 27, 28, 29, 36, 37, 38, 39, 40, 41, 42, 72],
-    'opened from the script VM / event procs');
+    [2, 6, 7, 9, 18, 19, 25, 26, 27, 28, 29, 36, 37, 38, 39, 40, 41, 42, 48, 49, 50, 51, 52, 72],
+    'opened from the script VM / event procs (+ Extra 48..52 offline [P5-G25])');
   assert.deepEqual(byVerdictIds['game-state'], [1, 3, 24, 35], 'opened by LoadState/MakeInGameForm');
   assert.deepEqual(byVerdictIds.host, [44, 53, 54], 'the title/intro mounts');
   assert.deepEqual(byVerdictIds.collection, [15, 55, 56, 57, 58], 'the collection panes under form 12');
   assert.deepEqual(byVerdictIds.menu, [59], 'the small-popup lane (game-over + SystemMenu confirm)');
   assert.deepEqual(byVerdictIds['server-fed'],
-    [48, 49, 50, 51, 52, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76],
-    'a driver exists, the trigger is a ServerData/network lane (the GATE-4 survivors)');
+    [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76],
+    'a driver exists, the trigger is a ServerData/network lane (the GATE-4 survivors; Extra 48..52 left [P5-G25])');
   assert.deepEqual(byVerdictIds.dead, [10, 16], 'abstract bases, zero derivers');
   assert.deepEqual(byVerdictIds['data-only'], [5, 11, 17, 20, 21, 23, 30, 32, 33, 45, 46, 47, 70], 'no driver, no caller');
   const total = Object.values(byVerdictIds).reduce((n, v) => n + v.length, 0);
   assert.equal(total, 76, 'every form id lands in exactly one verdict bucket');
-  assert.equal(6 + 3 + 19 + 4 + 3 + 5 + 1 + 20 + 2 + 13, 76, 'the bucket sums ARE 76 (pinned explicitly)');
+  assert.equal(6 + 3 + 24 + 4 + 3 + 5 + 1 + 15 + 2 + 13, 76, 'the bucket sums ARE 76 (pinned explicitly)');
   // (2) the 41 offline-openable rows by PORT status — the closed per-form
   // answer each row of `rop5FormsPlayableOffline()` carries.
   const byStatus = {};
   for (const r of p.rows) (byStatus[r.status] ??= []).push(r.formId);
-  assert.deepEqual(byStatus.mounted, [4, 8, 9, 12, 13, 14, 18, 19, 22, 28, 29, 31, 34, 36, 37, 38, 39, 40, 41, 42, 43, 44, 59],
-    'the 23 forms a finger actually opens');
+  assert.deepEqual(byStatus.mounted, [3, 4, 8, 9, 12, 13, 14, 18, 19, 22, 28, 29, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 48, 53, 54, 59],
+    'the 28 forms a finger actually opens (+3 drawer, +35 worldmap, +48 extra, +53/54 title)');
   assert.deepEqual(byStatus['vm-park'], [26, 27], 'map-name + big-goal: the loop drives the park without player controls');
   assert.equal(byStatus['park-answered'] ?? null, null, 'form 28 moved from park-answered to mounted (P5-C12)');
-  assert.deepEqual(byStatus['data-lane'], [2, 6, 7, 15, 25, 53, 54, 55, 56, 57, 58], 'content ported in another lane');
+  assert.deepEqual(byStatus['data-lane'], [2, 6, 7, 15, 25, 49, 50, 51, 52, 55, 56, 57, 58], 'content ported in another lane (49..52 ride the form-48 Extra pages [P5-G25])');
   assert.deepEqual(byStatus.painter, [72], 'staff roll: staff.js paints it, no controls');
-  assert.deepEqual(byStatus['not-wired'], [1, 3, 24, 35],
-    'openable offline, nothing reaches them (each row cites why)');
-  assert.equal(23 + 2 + 0 + 11 + 1 + 4, 41, 'the openable rows sum to 41 with no leftovers');
-  assert.equal(41 + c.serverFed.length + c.neverOpenable.length, 76, 'openable + server-fed + never-openable = 76');
+  assert.deepEqual(byStatus['not-wired'], [1, 24],
+    'openable offline, nothing reaches them (each row cites why); 3/35 left the set [P5-G06/G25]');
+  assert.equal(28 + 2 + 0 + 13 + 1 + 2, 46, 'the openable rows sum to 46 with no leftovers');
+  assert.equal(46 + c.serverFed.length + c.neverOpenable.length, 76, 'openable + server-fed + never-openable = 76');
   // (3) the player-facing answer in one line: 23 touch-mounted forms — 6
   // menu-navigable from the route screen, 17 mounted by a script park/host leg.
   const reach = rop5RouterReachability();
-  assert.deepEqual([...reach.reached].sort((a, b) => a - b), [4, 8, 12, 13, 14, 43]);
+  assert.deepEqual([...reach.reached].sort((a, b) => a - b), [4, 8, 12, 13, 14, 43, 48]);
   assert.deepEqual(
     p.mountedForms.filter((id) => !reach.reached.includes(id)).sort((a, b) => a - b),
-    [9, 18, 19, 22, 28, 29, 31, 34, 36, 37, 38, 39, 40, 41, 42, 44, 59],
+    [3, 9, 18, 19, 22, 28, 29, 31, 34, 35, 36, 37, 38, 39, 40, 41, 42, 44, 53, 54, 59],
     'park/host-mounted: backlog 9, choice 18/19, insight 22, popupItem 28, popupInfo/Char 29, inquiry 31, subs 34, minigames 36-42, intro 44, game-over 59',
   );
 });
@@ -3882,7 +4368,7 @@ test('screens: the game-over popup is a VM-park router screen and stays out of t
   assert.match(fm.rop5FormPlayability(59).why, /StartNetwork\(0x1d\) @0x1424e8/,
     'the mounted row names the YES network refusal');
   const reach = rop5RouterReachability();
-  assert.equal(reach.reachedCount, 6, 'the game-over screen is a park surface, not a 7th menu route');
+  assert.equal(reach.reachedCount, 7, 'the game-over screen is a park surface, not a menu route (the 7th reach is Extra 48 [P5-G25])');
   assert.ok(!reach.reached.includes(59), 'form 59 is not in the menu-navigable reached set');
   assert.equal(ROP5_ROUTER_SCREENS.gameover.formId, 59);
   assert.equal(ROP5_ROUTER_SCREENS.gameover.vmScreen, true);
@@ -4014,10 +4500,14 @@ test('router: [p5-S10] P5-C14 menu family anchored rests, options mode bank, nat
   });
   r960.close();
 
-  // 2. Options mode rows + anchored rests at W960
+  // 2. Options mode rows + anchored rests at W960. Native Form 14 has no
+  // synthetic OptionTab_* strip: bottom-left GamePlayBtnA/SoundBtnA switch
+  // mode 0 (gameplay + account rows) and mode 1 (sound rows).
   r960.open('options');
   assert.equal(r960.optionStateOf().mode, 0);
   assert.deepEqual(r960.rowsOf('options').map((r) => r.panel), [...ROP5_OPTION_MODE_ROWS[0]]);
+  assert.ok(!r960.rowsOf('options').some((r) => /^OptionTab_/.test(String(r.panel))),
+    'mode 0 emits no synthetic OptionTab_* rows');
   assert.deepEqual(rectMap(r960.rowsOf('options')), {
     GamePlay_Line1_LBtn: [448, 197, 205, 60],
     GamePlay_Line1_RBtn: [653, 197, 205, 60],
@@ -4034,6 +4524,8 @@ test('router: [p5-S10] P5-C14 menu family anchored rests, options mode bank, nat
   tapAt(r960, rowRect(r960, 'options', 'SoundBtnA'));
   assert.equal(r960.optionStateOf().mode, 1);
   assert.deepEqual(r960.rowsOf('options').map((r) => r.panel), [...ROP5_OPTION_MODE_ROWS[1]]);
+  assert.ok(!r960.rowsOf('options').some((r) => /^OptionTab_/.test(String(r.panel))),
+    'mode 1 emits no synthetic OptionTab_* rows');
   assert.deepEqual(rectMap(r960.rowsOf('options')), {
     Sound_Line1_LBtn: [448, 232, 205, 60],
     Sound_Line1_RBtn: [653, 232, 205, 60],
@@ -4049,9 +4541,11 @@ test('router: [p5-S10] P5-C14 menu family anchored rests, options mode bank, nat
   tapAt(r960, rowRect(r960, 'options', 'GamePlayBtnA'));
   assert.equal(r960.optionStateOf().mode, 0);
 
-  // 3. Unknown push -> no throw, log has {fx: 'refusal', reason: 'options:unknown-push'}
+  // 3. [P5-G27] push has a deterministic offline default (0): the toggle
+  // lands instead of throwing unknown-push.
   tapAt(r960, rowRect(r960, 'options', 'GamePlay_Line2_RBtn'));
-  assert.ok(r960.logOf().some((e) => e.fx === 'refusal' && e.reason === 'options:unknown-push'));
+  assert.equal(r960.optionStateOf().push, 1, 'push toggles from the deterministic 0 default');
+  assert.ok(!r960.logOf().some((e) => e.fx === 'refusal' && e.reason === 'options:unknown-push'));
   r960.close();
 
   // 4. Hops: gameMenu -> SystemBut -> ['menu'] -> OptionBtn -> ['options'] -> CancelBtn -> ['menu'] -> CancelBtn -> ['gameMenu']
@@ -4074,7 +4568,7 @@ test('router: [p5-S10] P5-C14 menu family anchored rests, options mode bank, nat
   assert.ok(r960.logOf().some((e) => e.fx === 'note' && e.kind === 'game-state-7-collection-unavailable'));
   assert.ok(!r960.logOf().slice(logBefore).some((e) => e.fx === 'close' && e.screen === 'gameMenu'), 'the GameMenu was never torn down');
 
-  // 5. SM-004 router: open('gameMenu') -> tapAt(CancelBut) -> ['gameMenu'] with gameMenuStateOf() === 3 -> tapAt(SaveBut) does nothing -> tick() -> [], log has game-menu-dead
+  // 5. SM-004 router: open('gameMenu') -> tapAt(CancelBut) -> ['gameMenu'] with gameMenuStateOf() === 3 -> tapAt(SaveBut) does nothing -> 20 ticks -> [], log has game-menu-dead
   r960.close();
   r960.open('gameMenu');
   assert.equal(r960.gameMenuStateOf(), ROP5_GAMEMENU_STATE.ACTIVE);
@@ -4083,6 +4577,8 @@ test('router: [p5-S10] P5-C14 menu family anchored rests, options mode bank, nat
   assert.equal(r960.gameMenuStateOf(), ROP5_GAMEMENU_STATE.CLOSING);
   tapAt(r960, rowRect(r960, 'gameMenu', 'SaveBut'));
   assert.deepEqual(r960.stackOf().map((f) => f.screen), ['gameMenu'], 'SaveBut gated out while CLOSING');
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS - 1; i += 1) r960.tick();
+  assert.deepEqual(r960.stackOf().map((f) => f.screen), ['gameMenu'], 'still closing one tick before OnSpriteEnd');
   r960.tick();
   assert.deepEqual(r960.stackOf(), []);
   assert.equal(r960.gameMenuStateOf(), null);

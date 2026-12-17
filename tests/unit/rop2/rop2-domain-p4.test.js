@@ -20,7 +20,12 @@ async function withStrictOriginalRoP2Async(fn) {
 }
 import { getGamePack, getPackOrientation, ROP1_PACK, ROP2_PACK, ROP3_PACK, SERIES_PACKS, setActiveGamePack } from '../../../src/game/registry.js';
 import { getSwitchEvent, getSwitchKeyword, INVENTORY_MAX_SLOTS, setSwitchKeyword } from '../../../src/game/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
+import { executeRoP2MenuIntent, loadRop2MenuArt, renderRoP2MenuFrame, rop2MenuScheduledStep } from '../../../src/packs/rop2/host/menus.js';
+import { applyRoP2OptionIntents } from '../../../src/packs/rop2/host/options.js';
+import { rop2MenuSaveCommitFrame } from '../../../src/packs/rop2/host/save-flows.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { collectionProcTick, collectionSelectTarget, grantNextCollectionReward, markKeywordReadOpen, markProfileReadOpen } from '../../../src/packs/rop2/core/collection.js';
 import { FAIL_SWITCH, SUC_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
 import { loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
@@ -39,19 +44,25 @@ import { paintRoP2HostBackdrop, rop2HostBackdropDraws } from '../../../src/packs
 import { createRoP2CollectionHubAdapter } from '../../../src/packs/rop2/ui/host/collection-hub.js';
 import { createRoP2TitleAdapter } from '../../../src/packs/rop2/ui/host/title.js';
 import { charRowAt, createRoP2NativeMenu, optRowAt, resolveRoP2MenuAction, slotAt } from '../../../src/packs/rop2/ui/menu.js';
+import { activeScreenOrientation, isOrientationLockHeld, lockActiveOrientation, lockScreenOrientation } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { installRop1InputRouterLane } from '../../../src/packs/rop1/host/input-router.js';
+import { clampTouchToFrame, createRop1HostContextBase, isPrimaryPointerButton } from '../../../src/packs/rop1/host/state.js';
+import { eventLogicalPoint } from '../../../src/packs/rop1/host/world-input.js';
 import { composeKoreanGlyphBytes, createBitmapFont, KS_COUNT, KS_LEAD_MAX, KS_LEAD_MIN, KS_TRAIL_MAX, KS_TRAIL_MIN, ksIndexForPair } from '../../../src/render/font.js';
 import { hitTestRoP2IdleBottom } from '../../../src/render/native-hud.js';
 import { decodeStaged, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import zlib from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+const HOST_MENUS = fs.readFileSync(new URL('../src/packs/rop2/host/menus.js', __TESTS_URL), 'utf8');
+const HOST_OPTIONS = fs.readFileSync(new URL('../src/packs/rop2/host/options.js', __TESTS_URL), 'utf8');
+const HOST_SESSION = fs.readFileSync(new URL('../src/packs/rop2/host/session.js', __TESTS_URL), 'utf8');
+const HOST_SAVE_FLOWS = fs.readFileSync(new URL('../src/packs/rop2/host/save-flows.js', __TESTS_URL), 'utf8');
 
 const __TRACKED_GLOBALS = [
   'window', 'document', 'location', 'localStorage', 'sessionStorage', 'navigator',
@@ -622,12 +633,12 @@ test('help/net/cash/quit paint over the host backdrop + cancel (no ghost)', () =
   }
 });
 
-test('app seam routes options/collection; help/net/cash/quit are adapter-internal', () => {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.ok(app.includes("if (target === 'options') { void openRoP2TitleOptions(); return; }"));
-  assert.ok(app.includes("if (target === 'collection') { openRoP2CollectionHub(); return; }"));
-  assert.ok(app.includes('adapter-internal title phases'));
-  assert.ok(!app.includes('belong to the secondary-menu job'), 'the stale unwired-rows claim is gone');
+test('host session seam routes options/collection; help/net/cash/quit are adapter-internal', () => {
+  const bridge = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
+  assert.ok(bridge.includes("if (target === 'options') { void c.openRoP2TitleOptions?.(); return; }"));
+  assert.ok(bridge.includes("if (target === 'collection') { openRop2CollectionHub(c); return; }"));
+  assert.ok(bridge.includes('adapter-internal title') && bridge.includes('phases and never reach this seam'));
+  assert.ok(!bridge.includes('belong to the secondary-menu job'), 'the stale unwired-rows claim is gone');
 });
 
 const mainActions = (adapter) => adapter.plan().draws.filter((d) => d.sprite === 'MAIN').map((d) => d.action);
@@ -2427,86 +2438,43 @@ test('fixture cross-check: every pinned word matches the binary', () => {
  * previously REJECTED out-of-range points in the RoP2 canvas handler
  * (screen is stuck at 'loading' there, so RoP1's margin clamp never
  * armed), leaving the 16-row 수첩/CLR and 상황 '*' softkeys silent from
- * the black bars public/styles.css renders. Tests drive the REAL exported
- * app.js seams — no source-string checks. */
+ * the black bars public/styles.css renders. Tests drive the REAL modular
+ * Pack-1 input-router lane and its exported seams — no source-string checks. */
 
 let currentRect = { left: 0, top: 97, width: 390, height: 650 }; // 390x844 phone, ~97px bars
-const docListeners = {};
-const canvasListeners = {};
-/** Minimal 2d context for the current Renderer/native-presentation API (same
- *  surface as tests/app-boot.test.js FakeContext): the pack-1 Renderer built
- *  at app.js import creates an RGB565 raster via document.createElement
- *  ('canvas').getContext('2d', { willReadFrequently: true }) and presents
- *  through getImageData/putImageData. Boot fetch is parked, so no frame is
- *  ever painted; the context only has to exist with the real method set. */
-const stub2dContext = (canvas) => ({
-  canvas,
-  fillStyle: '',
-  strokeStyle: '',
-  globalAlpha: 1,
-  lineWidth: 1,
-  textAlign: '',
-  font: '',
-  imageSmoothingEnabled: false,
-  save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, translate() {},
-  scale() {}, arc() {}, fill() {}, strokeRect() {}, fillRect() {}, drawImage() {},
-  fillText() {}, putImageData() {}, clearRect() {}, roundRect() {},
-  measureText: () => ({ width: 0 }),
-  getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-  createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
-});
-const stubCanvas = () => {
+
+/** Minimal document/canvas pair plus the real modular Pack-1 input-router lane.
+ *  The lane owns the bezel clamp, the canonical `setMarginTapHandler` seam and
+ *  the key/pointer guards; no browser boot is needed. */
+const createDocHost = () => {
+  const docListeners = {};
+  const doc = {
+    hidden: false,
+    addEventListener: (type, fn) => { (docListeners[type] ??= []).push(fn); },
+    removeEventListener: (type, fn) => { docListeners[type] = (docListeners[type] ?? []).filter((item) => item !== fn); },
+    getElementById: () => null,
+    querySelector: () => null,
+  };
   const canvas = {
     width: 240,
     height: 400,
     dataset: {},
-    addEventListener: (type, fn) => { (canvasListeners[type] ??= []).push(fn); },
-    getContext: () => ctx,
+    ownerDocument: doc,
+    addEventListener: () => {},
     getBoundingClientRect: () => ({ ...currentRect }),
   };
-  const ctx = stub2dContext(canvas);
-  return canvas;
+  const c = createRop1HostContextBase({ dom: { canvas } });
+  c.state.screen.screen = 'loading'; // the RoP2 canvas lane is still loading
+  c.state.session.gamePackId = 1; // detached harness default
+  installRop1InputRouterLane(c);
+  return { c, canvas, doc, docListeners };
 };
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {},
-  addEventListener() {}, querySelector: () => null,
-  dataset: {},
-  getBoundingClientRect: () => ({ ...currentRect }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-
-const canvas = stubCanvas();
-globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-globalThis.document = {
-  getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-  querySelector: () => null,
-  addEventListener: (type, fn) => { (docListeners[type] ??= []).push(fn); },
-  createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-  exitFullscreen: () => Promise.resolve(),
-  documentElement: { requestFullscreen: () => Promise.resolve(), setAttribute() {} },
-  fullscreenElement: null,
-  activeElement: null,
-  hidden: false,
-  visibilityState: 'visible',
-};
-globalThis.requestAnimationFrame = () => 0;
-globalThis.fetch = () => new Promise(() => {}); // park boot; seams need no booted game
-globalThis.localStorage = memoryStorage();
-const app = await import("../../../src/app.js?__m=4");
 
 /** Fire every document-level pointerdown handler (the margin clamp runs
  * first; the ghost-click filter registered on the document fallback owner
  * is inert for non-touch events). */
-const fireDocPointerdown = (event) => {
-  for (const fn of docListeners.pointerdown ?? []) fn(event);
+const fireDocPointerdown = (host, event) => {
+  for (const fn of host.docListeners.pointerdown ?? []) fn(event);
 };
 const bodyTarget = () => ({ tagName: 'BODY', closest: () => null });
 
@@ -2516,25 +2484,25 @@ test('RoP2 fold: out-of-frame points land on the native edge values, identical t
   // The clamp is pack-shared: the RoP2 canvas mapper and margin path both
   // run their raw point through clampTouchToFrame (GameSurface.onTouchEvent
   // 0x03c576/0x03c5a0), exactly the RoP1 fold.
-  assert.deepEqual(app.clampTouchToFrame(-30, 700), { x: 0, y: 399 });
-  assert.deepEqual(app.clampTouchToFrame(400, -5), { x: 239, y: 0 });
-  assert.deepEqual(app.clampTouchToFrame(239.9, 399.9), { x: 239, y: 399 });
-  assert.deepEqual(app.clampTouchToFrame(-0.5, -0.5), { x: 0, y: 0 });
+  assert.deepEqual(clampTouchToFrame(-30, 700), { x: 0, y: 399 });
+  assert.deepEqual(clampTouchToFrame(400, -5), { x: 239, y: 0 });
+  assert.deepEqual(clampTouchToFrame(239.9, 399.9), { x: 239, y: 399 });
+  assert.deepEqual(clampTouchToFrame(-0.5, -0.5), { x: 0, y: 0 });
   // RoP2 multiply-before-divide mapping of a bar tap == RoP1 fold result.
   const rect = currentRect;
   const clientX = 350; const clientY = 800; // bottom black bar of a 390x844 phone
-  const rop2 = app.clampTouchToFrame(
+  const rop2 = clampTouchToFrame(
     ((clientX - rect.left) * 240) / rect.width,
     ((clientY - rect.top) * 400) / rect.height,
   );
-  const rop1 = app.clampTouchToFrame(
+  const rop1 = clampTouchToFrame(
     ((clientX - rect.left) / rect.width) * 240,
     ((clientY - rect.top) / rect.height) * 400,
   );
   assert.deepEqual(rop2, rop1);
   assert.deepEqual(rop2, { x: 215, y: 399 });
   // A NaN coordinate is unprojectable: null, never a false tap.
-  assert.equal(app.clampTouchToFrame(NaN, 200), null);
+  assert.equal(clampTouchToFrame(NaN, 200), null);
 });
 
 test('RoP2 fold: a black-bar point over the CLR zone resolves to the notebook softkey', () => {
@@ -2543,7 +2511,7 @@ test('RoP2 fold: a black-bar point over the CLR zone resolves to the notebook so
   assert.deepEqual(hitTestRoP2IdleBottom(215, 399), { key: 'CLR', action: 'notebook' });
   // The exact fold of a real bar tap lands there:
   const rect = currentRect;
-  const clamped = app.clampTouchToFrame(
+  const clamped = clampTouchToFrame(
     ((350 - rect.left) * 240) / rect.width,
     ((820 - rect.top) * 400) / rect.height,
   );
@@ -2551,49 +2519,51 @@ test('RoP2 fold: a black-bar point over the CLR zone resolves to the notebook so
   assert.equal(hit?.action, 'notebook');
 });
 
-test('pack-aware margin routing: RoP2 handler gets the folded point while screen stays "loading"', () => {
+test('pack-aware margin routing: the installed RoP2 handler gets the folded point while screen stays "loading"', () => {
+  const host = createDocHost();
   const routed = [];
-  app.setRoP2MarginTapHandler((clamped, event) => { routed.push({ clamped, event }); });
+  host.c.api.setMarginTapHandler((clamped, event) => { routed.push({ clamped, event }); });
   try {
     const event = { target: bodyTarget(), clientX: -40, clientY: 900, button: 0 };
-    fireDocPointerdown(event);
+    fireDocPointerdown(host, event);
     assert.equal(routed.length, 1, 'letterbox tap routed to the RoP2 handler (no screen gate)');
     assert.deepEqual(routed[0].clamped, { x: 0, y: 399 });
     assert.equal(routed[0].event, event, 'the pointerdown itself is handed to the shared wrapper');
     // DOM-control exclusion list still wins: real controls keep their gestures.
-    fireDocPointerdown({ target: { tagName: 'BUTTON' }, clientX: 10, clientY: 10, button: 0 });
-    fireDocPointerdown({ target: { tagName: 'A' }, clientX: 10, clientY: 10, button: 0 });
-    fireDocPointerdown({ target: { tagName: 'DIV', isContentEditable: true, closest: () => null }, clientX: 10, clientY: 10, button: 0 });
-    fireDocPointerdown({ target: { tagName: 'DIV', closest: () => ({ matched: true }) }, clientX: 10, clientY: 10, button: 0 });
-    fireDocPointerdown({ target: canvas, clientX: 10, clientY: 10, button: 0 });
+    fireDocPointerdown(host, { target: { tagName: 'BUTTON' }, clientX: 10, clientY: 10, button: 0 });
+    fireDocPointerdown(host, { target: { tagName: 'A' }, clientX: 10, clientY: 10, button: 0 });
+    fireDocPointerdown(host, { target: { tagName: 'DIV', isContentEditable: true, closest: () => null }, clientX: 10, clientY: 10, button: 0 });
+    fireDocPointerdown(host, { target: { tagName: 'DIV', closest: () => ({ matched: true }) }, clientX: 10, clientY: 10, button: 0 });
+    fireDocPointerdown(host, { target: host.canvas, clientX: 10, clientY: 10, button: 0 });
     assert.equal(routed.length, 1, 'DOM controls (and the canvas) never route through the clamp');
   } finally {
-    app.setRoP2MarginTapHandler(null);
+    host.c.api.setMarginTapHandler(null);
   }
   assert.equal(routed.length, 1, 'clearing the seam restores the RoP1-only gate');
 });
 
 test('RoP1 clamp pin: pack-1 routing stays screen-gated (loading-screen touches drop) and folds identically', () => {
-  // No RoP2 handler installed (this import is the pack-1 default): the
-  // margin listener keeps the original `screen === 'title' || 'game'`
-  // routing condition, so with screen still 'loading' nothing routes —
-  // and the fold it WOULD route is the same native edge value.
+  // No multi-pack handler installed: the margin listener keeps the
+  // `screen === 'title' || 'game'` routing condition, so with screen still
+  // 'loading' nothing routes — and the fold it WOULD route is the same
+  // native edge value.
+  const host = createDocHost();
   currentRect = { left: 0, top: 0, width: 360, height: 600 };
-  fireDocPointerdown({ target: bodyTarget(), clientX: 180, clientY: 700, button: 0 });
-  const fold = app.clampTouchToFrame(((180 - 0) / 360) * 240, ((700 - 0) / 600) * 400);
+  fireDocPointerdown(host, { target: bodyTarget(), clientX: 180, clientY: 700, button: 0 });
+  const fold = clampTouchToFrame(((180 - 0) / 360) * 240, ((700 - 0) / 600) * 400);
   assert.deepEqual(fold, { x: 120, y: 399 });
-  // In-frame RoP1 logic is untouched (integer touch space, R37 pins).
-  const p = app.eventLogicalPoint({ clientX: 195.9, clientY: 585 });
+  // In-frame Pack-1 logic is untouched (integer touch space, R37 pins).
+  const p = eventLogicalPoint({ clientX: 195.9, clientY: 585 }, host.c);
   assert.deepEqual(p, { x: 130, y: 390 });
   currentRect = { left: 0, top: 97, width: 390, height: 650 };
 });
 
 test('FACT 4 button filter: right/middle pointerdowns are dropped, primary (and touch) kept', () => {
-  assert.equal(app.isPrimaryPointerButton({ button: 0 }), true);
-  assert.equal(app.isPrimaryPointerButton({ button: 1 }), false);
-  assert.equal(app.isPrimaryPointerButton({ button: 2 }), false);
-  assert.equal(app.isPrimaryPointerButton({}), false);
-  assert.equal(app.isPrimaryPointerButton(null), false);
+  assert.equal(isPrimaryPointerButton({ button: 0 }), true);
+  assert.equal(isPrimaryPointerButton({ button: 1 }), false);
+  assert.equal(isPrimaryPointerButton({ button: 2 }), false);
+  assert.equal(isPrimaryPointerButton({}), false);
+  assert.equal(isPrimaryPointerButton(null), false);
 });
 
 // ------------------------------------------------------- orientation
@@ -2612,6 +2582,7 @@ test('FACT 1 orientation lives on the pack descriptor: 1..3 portrait, 4 landscap
 
 test('FACT 2 lock: rejection never latches (retry armed), acceptance latches, and the pack orientation is what gets locked', async () => {
   const calls = [];
+  const host = createRop1HostContextBase();
   globalThis.window = {
     screen: {
       orientation: {
@@ -2620,19 +2591,19 @@ test('FACT 2 lock: rejection never latches (retry armed), acceptance latches, an
     },
   };
   try {
-    assert.equal(await app.lockActiveOrientation(), false, 'rejection resolves unheld');
-    assert.equal(app.isOrientationLockHeld(), false, 'a rejection must NOT burn the attempt (FACT 2 latch-on-success)');
+    assert.equal(await lockActiveOrientation(host), false, 'rejection resolves unheld');
+    assert.equal(isOrientationLockHeld(host), false, 'a rejection must NOT burn the attempt (FACT 2 latch-on-success)');
     assert.deepEqual(calls, ['portrait'], 'pack 1 locks the portrait manifest orientation (screenOrientation=1)');
     // Re-armed: the next attempt (event re-assert or gesture) really retries.
     globalThis.window.screen.orientation.lock = (mode) => { calls.push(mode); return Promise.resolve(); };
-    assert.equal(await app.lockActiveOrientation(), true, 'retry lands after the rejection');
-    assert.equal(app.isOrientationLockHeld(), true);
+    assert.equal(await lockActiveOrientation(host), true, 'retry lands after the rejection');
+    assert.equal(isOrientationLockHeld(host), true);
     assert.deepEqual(calls, ['portrait', 'portrait']);
     // The locked type comes from the ACTIVE PACK, not a constant: game 4's
     // descriptor (landscape, screenOrientation=0) locks landscape.
     setActiveGamePack(getGamePack(4));
-    assert.equal(app.activeScreenOrientation(), 'landscape');
-    assert.equal(await app.lockScreenOrientation(app.activeScreenOrientation()), true);
+    assert.equal(activeScreenOrientation(), 'landscape');
+    assert.equal(await lockScreenOrientation(activeScreenOrientation(), host), true);
     assert.equal(calls[calls.length - 1], 'landscape');
   } finally {
     setActiveGamePack(ROP1_PACK);
@@ -3143,8 +3114,8 @@ test('boot renderRoom: the op18 pass draws the advanced cell and stores its retu
  * Map_EffdrawMap @0x3fd84 on EVERY such frame; its second Objects_drawObject
  * pass reads the counter the base walk just advanced (@0x6d7cc/@0x6d948), so
  * the drawn ghost cell changes even on a frame whose BASE cell does not.
- * The host only repaints when advanceRoomTick() says so (src/app.js
- * rop2GameSlice), so this test replays the real boot functions with the host
+ * The host only repaints when advanceRoomTick() says so (the modular
+ * frame-loop lane's runRop2GameSlice), so this test replays the real boot functions with the host
  * rule: tick → advanceRoomTick() → renderRoom() iff the rule says a repaint is
  * owed (or, while a screenFx/title wait owns the screen, the every-slice
  * repaint of syncRoP2SurfaceTransitions) — then compares the picture on screen
@@ -3205,7 +3176,7 @@ test('host gate: every op18 slice reaches the canvas and op19 clears it (S04-V01
       const wait = s.wait;
       const word = s.gameFrameCount;
       const advanced = boot.advanceRoomTick();
-      // src/app.js rop2GameSlice + syncRoP2SurfaceTransitions: repaint on an
+      // The modular frame loop's rop2GameSlice + syncRoP2SurfaceTransitions: repaint on an
       // advance for a normal wait; screenFx/title waits repaint every slice.
       const owed = (advanced && wait !== 'screenFx' && wait !== 'title') || wait === 'screenFx' || wait === 'title';
       if (owed) await boot.renderRoom({ gameFrame: true, ptone: false });
@@ -3563,80 +3534,37 @@ test('S06-06: GameMenu_drawBack @0x47fd4 animation is driven by continuous MainF
 });
 
 test('S06-06: title Options owner advances continuous MainFrame counter across rop2GameSlice calls', () => {
-  const appSrc = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
-  let sliceNode = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop2GameSlice') sliceNode = node;
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(sliceNode, 'rop2GameSlice found in app.js');
-  const sliceCode = appSrc.slice(sliceNode.start, sliceNode.end);
-
-  const rawSandbox = {
-    Number,
-    Math,
-    Date,
-    getRoP2FrameSliceMs: () => 50,
-    rop2PollRoomTimerAfterInput: () => false,
-    rop2QmClosedTapFrameHead() {},
-    rop2EventTouchFrameHead() {},
-    rop2VmFn: (fn) => rawSandbox.rop2.session[fn],
-    rop2: {
-      session: {
-        snapshot: () => ({ wait: null, queue: [] }),
-        gameFrameCount: 0,
-        stepMainFrame() { this.gameFrameCount = this.gameFrameCount > 1000 ? 0 : (this.gameFrameCount + 1) | 0; },
-      },
-    },
-    rop2GameStarted: false,
-    rop2OptOverlay: { sel: 0 },
-    rop2Menu: { isOpen: () => false },
-    rop2Qm: { open: false },
-    rop2WorldSaveStep: 0,
-    rop2WorldSaveAdvance() {},
-    rop2CollectionSaveAdvance() {},
-    rop2Mini: null,
-    ROP2_DRAW_BACK,
-    rop2DrawBackStep,
-    rop2Host: {
-      title: { tick() {} },
-      select: { tick() {} },
-      acquisition: { tick() {} },
-      gameover: { tick() {}, stepFrame() {} },
-      credits: { tick() {}, stepFrame() {} },
-      audio: { handle() {} },
-    },
-    rop2CollectionHub: { tick() {} },
-    rop2EventReturnFrame: false,
-    drainRoP2Audio() {},
-    syncRoP2SurfaceTransitions() {},
-    rop2FinishWorldDispatchJournal() {},
-    rop2MenuAnimPending: false,
-    canvas: { dataset: {} },
-  };
-
-  const proxySandbox = new Proxy(rawSandbox, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
+  const session = new RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map(), gamePack: ROP2_PACK, clearCount: 0,
   });
-
-  const context = vm.createContext(proxySandbox);
+  const canvas = { width: 240, height: 400, dataset: {} };
+  const c = {
+    GAME_PACK: { id: 2 }, INSPECT: false, canvas, doc: null, win: null, ports: null,
+    eventLogicalPoint: () => null, fetchJson: async () => null,
+    gate: { isCurrent: () => true }, token: 1, isPrimaryPointerButton: () => true,
+    locationHref: () => 'http://localhost/?game=2', locationSearch: () => '',
+    mkButton: () => null, notify: () => {}, patchPolicy: null,
+    renderer: { ctx: {}, presentation: null }, reportError: () => {}, restoreActivePolicy: () => {},
+    rop2Hud: { eventZones: {} },
+    rop2Status: () => {}, sessionAbort: new AbortController(), setMarginTapHandler: () => {},
+    startBtn: null, newcycleBtn: null, state: createRop2HostState({ patchPolicy: null }),
+    rop2: {
+      session,
+      content: { profiles: [], chars: [], textBanks: { 't/T_GM': { entries: [] } } },
+      pack2: { manifest: { recordByName: new Map(), imageById: new Map() }, scenario: null, sprites: { raw: { sprites: [] } } },
+    },
+  };
+  c.sessionSignal = c.sessionAbort.signal;
+  c.state.session.gameStarted = false; // title/Options owner
+  installRop2HostStack(c);
+  c.state.menu.optOverlay = { sel: 0, activationFramePending: false };
   ROP2_DRAW_BACK.frame = 0;
   ROP2_DRAW_BACK.lineFrm = 0;
   ROP2_DRAW_BACK.sweepY = 0;
-  vm.runInContext(sliceCode, context);
 
   const history = [];
   for (let i = 0; i < 4; i += 1) {
-    vm.runInContext('rop2GameSlice();', context);
+    c.rop2GameSlice();
     history.push({
       frame: ROP2_DRAW_BACK.frame,
       lineFrm: ROP2_DRAW_BACK.lineFrm,
@@ -3710,7 +3638,7 @@ test('S07-11: Collection hub preserves continuous MainFrame counter and dwell ph
   const draws12 = rop2DrawBackDraws(ROP2_DRAW_BACK);
   assert.equal(draws12[2].offset, 0, 'frame 12: 12 % 3 === 0 -> offset 0');
 
-  // Test with shared frameClock (as wired in app.js):
+  // Test with shared frameClock (as wired in the host boot):
   const sharedClock = makeFrameClock({ gameTickMs: 50 });
   sharedClock.frames = 10; // title dwell reached 10
 
@@ -3763,7 +3691,7 @@ test('S07-11: Collection hub preserves continuous MainFrame counter and dwell ph
  * the same way. THIS file reads the guest words (render + both leaf
  * dispatches + grid/row immediates + .data tables + quit entries) and
  *  compares the LIVE in-game path (src/ui/rop2/menu.js tab model +
- *  src/app.js intent handling). FIXED assertions pin the port's CORRECTED
+ *  the modular host intent handling). FIXED assertions pin the port's CORRECTED
  *  values GREEN with a "move back means" line (D1 membership landed with
  *  the leaf renumber; D2/D3/D4/D5 landed earlier); fixes are diffs in
  *  .analysis/rop2/menu-leaves-faithful.md, never src/ edits.
@@ -3781,6 +3709,80 @@ const branchTarget = (va) => {
   return (va + 8 + off * 4) >>> 0;
 };
 const content = loadRoP2Content(JSON.parse(fs.readFileSync(new URL('../public/assets2/content.json', __TESTS_URL), 'utf8')));
+const menuManifestJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/manifest.json', __TESTS_URL), 'utf8'));
+const menuSpritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/sprites.json', __TESTS_URL), 'utf8'));
+
+/** Real modular menu-render host, with the production art loader over stub images. */
+async function makeMenuRenderHost(menu, { gameFrameCount = 100, patchPolicy = null } = {}) {
+  const glyphsJson = JSON.parse(fs.readFileSync(new URL('../public/assets2/font-glyphs.json', __TESTS_URL), 'utf8'));
+  const recordByName = new Map(menuManifestJson.records.map((record) => [record.name, record]));
+  const imageById = new Map(menuManifestJson.images.map((image) => [image.id, image]));
+  const imageBySrc = new Map(menuManifestJson.images.map((image) => [image.src, image]));
+  let frameCount = gameFrameCount;
+  const canvas = { width: 240, height: 400, dataset: {} };
+  const c = {
+    GAME_PACK: { id: 2 }, INSPECT: false, canvas, doc: null, win: null, ports: null,
+    eventLogicalPoint: () => null,
+    fetchJson: async (name) => (name === 'font-glyphs.json' ? glyphsJson : null),
+    gate: { isCurrent: () => true }, token: 1, isPrimaryPointerButton: () => true,
+    locationHref: () => 'http://localhost/?game=2', locationSearch: () => '',
+    mkButton: () => null, notify: () => {}, patchPolicy,
+    reportError: () => {}, restoreActivePolicy: () => {},
+    rop2Hud: { eventZones: {} },
+    rop2Status: () => {}, sessionAbort: new AbortController(), setMarginTapHandler: () => {},
+    startBtn: null, newcycleBtn: null, state: createRop2HostState({ patchPolicy }),
+    renderer: {
+      ctx: {
+        canvas: { width: 240, height: 400 }, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000',
+        font: '', textBaseline: '', textAlign: '',
+        save() {}, restore() {}, translate() {}, scale() {}, setTransform() {}, rotate() {},
+        beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, rect() {}, roundRect() {}, clip() {},
+        fill() {}, stroke() {}, fillRect() {}, strokeRect() {}, clearRect() {}, drawImage() {},
+        fillText() {}, measureText: () => ({ width: 8 }), putImageData() {},
+        getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h) * 4) }),
+      },
+      presentation: null,
+      loadImage: async (src) => {
+        const image = imageBySrc.get(src);
+        const width = image?.width ?? 1;
+        const height = image?.height ?? 1;
+        return { width, height, src, px: new Uint8ClampedArray(width * height * 4) };
+      },
+    },
+  };
+  c.rop2 = {
+    content,
+    pack2: {
+      manifest: { recordByName, imageById },
+      sprites: { raw: menuSpritesJson },
+      scenario: null,
+    },
+    routeGameMenuCharRoster: () => [0, 1, 2, 3],
+    renderRoom: async () => ({}),
+    bankView: () => ({}),
+    session: {
+      get gameFrameCount() { return frameCount; },
+      snapshot: () => ({ wait: null, queue: [], inventory: [], mapId: 0 }),
+      mapId: 0, rop2RoomId: 0, wait: null, funcQueue: [],
+      game: {
+        keywordAccessStatus: [0, 0, 0, 2], itemSlots: [], spriteMotions: {},
+        profileSwitchBytes: [], eachMapSituBytes: [], gameFrameCount: frameCount,
+      },
+    },
+  };
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    audio: { handle: () => {} },
+    saves: { saveRun: () => true },
+    title: { status: () => ({ mounted: false }) },
+    gameover: { status: () => ({ mounted: false }) },
+    credits: { status: () => ({ mounted: false }) },
+  };
+  c.state.menu.active = menu;
+  c.executeRoP2MenuIntent = (intent) => executeRoP2MenuIntent(c, intent);
+  c.state.art.menuArt = await loadRop2MenuArt(c);
+  return { c, canvas, setFrameCount: (value) => { frameCount = value; }, getFrameCount: () => frameCount };
+}
 
 /* ================= menu render + leaf dispatch (IMMEDIATE) ================= */
 
@@ -3968,7 +3970,7 @@ test('FIXED D3: live sys touch uses the selected/unselected width switch', () =>
   assert.equal(hit.row, 2, 'row index follows the cursor-switched box');
 });
 
-test('FIXED D4: help opens the HelpMenu surface, quit asks 예-아니오 then loadWhat 5, save runs the two-phase popup', () => {
+test('FIXED D4: help opens the HelpMenu surface, quit asks 예/아니오 then loadWhat 5, save runs the two-phase popup', async () => {
   assert.deepEqual(resolveRoP2MenuAction({ type: 'opt-row', row: 'help' }),
     { op: 'facade', facade: 'help' },
     'FIXED: SysMenu row2 opens the HelpMenu surface (menu-owned state.help); move back to resume = help silently closes');
@@ -4015,23 +4017,63 @@ test('FIXED D4: help opens the HelpMenu surface, quit asks 예-아니오 then lo
   assert.deepEqual(h.snapshot().help, { section: 0, page: 0 }, 'HelpMenu_OnMsgOpen(1) @0x46168');
   assert.equal(h.touch(74 + 12 * 3 + 4, 187).verdict, 'help-tab', 'section tabs switch immediately (no confirm tap @0x45fc4)');
   assert.equal(h.snapshot().help.section, 3, 'tab zone (74+12i,180,9,14) selects section 3');
-  // The live quit/save paths in src/app.js:
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.ok(app.includes('quitToMenu'), 'quit answers route to the quitToMenu handoff');
-  assert.ok(app.includes("rop2MenuLoadWhat = '5'"), '예 raises loadWhat 5 (LoadFrame_setLoadWhat(5) @0x46354)');
-  assert.ok(!app.includes('메인메뉴로 돌아가지 않습니다'), 'the dead-end quit toast is gone');
-  assert.ok(app.includes('advanceSave'), 'save runs the two-phase popup first (ProcessSave frames)');
+  // The live modular quit path:
+  const c = {
+    canvas: { dataset: {} },
+    state: createRop2HostState(),
+    patchPolicy: null,
+    rop2: { session: { wait: null, game: {}, pausePlayTime: () => {} } },
+    rop2VmFn: () => () => {},
+  };
+  c.state.menu.active = { close: () => {} };
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    saves: { markMustRead: () => { c.marked = true; } },
+    audio: { handle: () => {} },
+    pendingLoadWhat3: null,
+    pendingLoadWhat5: false,
+  };
+  await executeRoP2MenuIntent(c, { type: 'quit-answer', answer: 'yes' });
+  assert.equal(c.marked, true, 'QuitGame 예 re-arms _isMustRead');
+  assert.equal(c.canvas.dataset.rop2MenuLoadWhat, '5', '예 raises loadWhat 5 (LoadFrame_setLoadWhat(5) @0x46354)');
+  assert.equal(c.state.session.host.pendingLoadWhat5, true, 'the pending loadWhat-5 owner is installed');
+  assert.equal(c.state.session.gameStarted, false, 'the run left for the main menu');
+  assert.ok(!HOST_MENUS.includes('메인메뉴로 돌아가지 않습니다'), 'the dead-end quit toast is gone');
+  assert.match(HOST_MENUS, /menu\.advanceSave\(\)/, 'save runs the two-phase popup first (ProcessSave frames)');
 });
 
-test('FIXED D5 (part): options load/apply at boot + title-side 8-row OptMenu paint/cycle (in-game elem4 slot named, not built)', () => {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.equal(app.includes('describeRoP2OptMenuDraw'), true, 'FIXED: the title-side OptMenu paints the 8-row plan (y 134+20r, T_SYS labels, level bar, arrows 23/24)');
-  assert.equal(app.includes('openRoP2TitleOptions'), true, 'FIXED: title row 1 opens OptMenu(1,0) (ROP2_TITLE_SECONDARY_TARGETS[1]); the in-game elem4 leaf is built too (D1)');
-  assert.equal(/cycleOption\s*\(/.test(app), true, 'FIXED: keyLR outcomes wire through cycleOption into options RAM + readers');
-  assert.equal(app.includes('applyRoP2OptionIntents'), true, 'FIXED: sob->setValue replays rows 0..6 on every boot (ReadFile @0x4691c loop); move back = changed options never take effect');
+test('FIXED D5 (part): options load/apply at boot + title-side 8-row OptMenu paint/cycle (in-game elem4 slot named, not built)', async () => {
+  assert.equal(HOST_OPTIONS.includes('describeRoP2OptMenuDraw'), true, 'FIXED: the title-side OptMenu paints the 8-row plan (y 134+20r, T_SYS labels, level bar, arrows 23/24)');
+  assert.equal(HOST_OPTIONS.includes('openRoP2TitleOptions'), true, 'FIXED: title row 1 opens OptMenu(1,0) (ROP2_TITLE_SECONDARY_TARGETS[1]); the in-game elem4 leaf is built too (D1)');
+  assert.equal(/cycleOption\s*\(/.test(HOST_OPTIONS), true, 'FIXED: keyLR outcomes wire through cycleOption into options RAM + readers');
+  assert.ok(HOST_OPTIONS.includes('applyRoP2OptionIntents'), 'FIXED: sob->setValue replays rows 0..6 on every boot (ReadFile @0x4691c loop)');
+  assert.ok(HOST_SESSION.includes('c.applyRoP2OptionIntents(installed.options)')
+    && HOST_SESSION.includes('c.applyRoP2OptionIntents(null)'),
+    'FIXED: boot replays the imported sob options and writes defaults when no profile exists');
   // Effect vs. state is decided by the READER: only row 1 (bgm) has a port
   // reader; rows 0/2/3/4/5/6 persist but their effects are named-unsourced.
-  assert.ok(app.includes("intent.type === 'bgmEnabled'"), 'row 1 dispatches to its sourced reader (audio.setBgmEnabled)');
+  assert.ok(HOST_OPTIONS.includes("intent.type === 'bgmEnabled'"), 'row 1 dispatches to its sourced reader (audio.setBgmEnabled)');
+  // Real apply round: row 1 = BGM on/off reaches the sourced reader; row 0
+  // slider 2 reaches the audio reducer as value 2 (40/20).
+  const seen = [];
+  const c = {
+    canvas: { dataset: {} },
+    state: createRop2HostState(),
+    patchPolicy: null,
+    rop2: { session: { getRoP2Options: () => [2, 1, 1, 0, 0, 0, 0] } },
+  };
+  c.state.session.host = {
+    audio: {
+      setBgmEnabled: (enabled) => seen.push(['bgmEnabled', enabled]),
+      handle: (event) => seen.push(['handle', event]),
+    },
+  };
+  applyRoP2OptionIntents(c, [2, 1, 1, 0, 0, 0, 0]);
+  assert.deepEqual(seen.filter((entry) => entry[0] === 'bgmEnabled'), [['bgmEnabled', true]],
+    'row 1 applies to the sourced audio reader');
+  assert.deepEqual(seen.filter((entry) => entry[0] === 'handle' && entry[1].row === 0),
+    [['handle', { type: 'options', row: 0, value: 2 }]],
+    'row 0 slider 2 dispatches 40/20 as the reducer value 2');
 });
 
 test('touch resolution: arithmetic cells with inclusive gaps; cancel beats the grid (native order)', () => {
@@ -4190,12 +4232,13 @@ test('P2-PC-01: the live Character leaf totals and maps the mode-1 roster (getCh
   assert.equal(t.snapshot().sel, 3, 'the leaf element totals 4 mode-1 rows (pass-only would wrap 2->0)');
 });
 
-test('P2-PC-01: the host paints the Character leaf from the mode-1 roster (source)', () => {
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  assert.match(app, /getCharRoster: \(inGame = true\) => rop2\.routeGameMenuCharRoster\(inGame\),/,
+test('P2-PC-01: the host paints the Character leaf from the mode-1 roster', () => {
+  assert.match(HOST_MENUS, /getCharRoster: \(inGame = true\) => c\.rop2\.routeGameMenuCharRoster\(inGame\),/,
     'the menu host serves the mode-1 roster beside the mode-0 getRoster');
-  assert.ok((app.match(/rosterIds: rop2\.routeGameMenuCharRoster\(true\)/g) || []).length === 2,
-    'both painter extras paint the char leaf from the mode-1 roster (the pass roster stays on CharSel/QuickMenu)');
+  assert.equal((HOST_MENUS.match(/rosterIds: c\.rop2\.routeGameMenuCharRoster\(true\)/g) || []).length, 1,
+    'the shared painter extras source the char leaf from the mode-1 roster (the pass roster stays on CharSel/QuickMenu)');
+  assert.equal((HOST_MENUS.match(/\.\.\.common/g) || []).length, 2,
+    'both keyword/extras branches spread the same common roster into every leaf');
 });
 
 test('S06-05: GameMenu_drawTitleIcon and GameMenu_drawSubMenuTitle pass flags 0x11 with cell extents', () => {
@@ -4434,123 +4477,43 @@ test('S06-17: menu input repaints between scheduled timer slices reuse cached di
   // MainFrame_KeyPressed @0x5b834: calls frame keyproc, does NOT call Render:
   assert.equal(u32text(0x5b84c), 0xe593f000, 'ldr pc, [r3] in MainFrame_KeyPressed');
 
-  const appSrc = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module' });
-
-  let renderNode = null;
-  let stepNode = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'renderRoP2MenuFrame') renderNode = node;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop2MenuScheduledStep') stepNode = node;
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(renderNode, 'renderRoP2MenuFrame function declaration found');
-  assert.ok(stepNode, 'rop2MenuScheduledStep function declaration found');
-
-  const sprites = JSON.parse(fs.readFileSync(new URL('../public/assets2/sprites.json', __TESTS_URL), 'utf8'));
-  const gmtEntry = sprites.sprites.find((s) => s.name === 's/SPR_GM_T');
-  const gmtRec = parseSpriteRecord(Buffer.from(gmtEntry.payloadHex, 'hex'), 's/SPR_GM_T');
-
   const hm = createRoP2NativeMenu({
     getSnapshot: () => ({ inventory: [] }),
     getRoster: () => [0],
     getContent: () => content,
   });
   hm.open();
-
-  let frameCount = 100;
-  const rawRop2 = {
-    session: {
-      snapshot: () => ({ wait: null, queue: [] }),
-      get gameFrameCount() { return frameCount; },
-    },
-    renderRoom: async () => ({}),
-    routeGameMenuCharRoster: () => [0],
-    content,
-    pack2: { manifest: {} },
-  };
-  const rop2Proxy = new Proxy(rawRop2, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
-  });
-
-  const dummyCtx = {
-    save() {}, restore() {}, fillRect() {}, drawImage() {}, beginPath() {}, fill() {},
-    roundRect() {}, putImageData() {}, getImageData: () => ({ data: [] }),
-  };
-  const assets = { banks: { GMEM: [], CMENU: [] }, sprites: { GM_T: gmtRec }, spriteImages: { GM_T: [] } };
-
+  const { c, setFrameCount } = await makeMenuRenderHost(hm, { gameFrameCount: 100 });
   const drawnCells = [];
-  let rop2MenuLastResolvedCell = null;
-  const rawSandbox = {
-    Set, Map, Array, String, Number, Boolean, JSON, Math,
-    rop2: rop2Proxy,
-    rop2Menu: hm,
-    rop2MenuOpt: null,
-    rop2MenuSaveRunner: null,
-    rop2MenuSaveFrameToken: -1,
-    get rop2MenuLastResolvedCell() { return rop2MenuLastResolvedCell; },
-    set rop2MenuLastResolvedCell(v) { rop2MenuLastResolvedCell = v; },
-    rop2Host: {
-      audio: { handle() {} },
-      saves: { saveRun: () => true },
-    },
-    ensureRoP2MenuArt: async () => assets,
-    describeRoP2MenuDraw,
-    validateRoP2MenuAssets: () => {},
-    paintRoP2Menu: (ctx, ops, art) => {
-      const audit = paintRoP2Menu(ctx, ops, art);
-      const cell = audit.title?.cell ?? audit.subTitle?.cell;
-      drawnCells.push(cell);
-      return audit;
-    },
-    publishRoP2BandAudit() {},
-    syncRoP2MenuChrome() {},
-    renderer: { ctx: dummyCtx },
-    canvas: { dataset: {} },
-    ROP2_MENU_BOTTOM: { eraseBottom: { x: 0, y: 0, w: 240, h: 50 } },
-  };
-
-  const proxySandbox = new Proxy(rawSandbox, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
-  });
-
-  const context = vm.createContext(proxySandbox);
-  vm.runInContext(appSrc.slice(renderNode.start, renderNode.end), context);
-  vm.runInContext(appSrc.slice(stepNode.start, stepNode.end), context);
+  const recordCell = () => drawnCells.push(c.state.menu.lastResolvedCell);
 
   // Initial scheduled render at frame 100:
-  await vm.runInContext('renderRoP2MenuFrame({ scheduled: true });', context);
+  await renderRoP2MenuFrame(c, { scheduled: true });
+  recordCell();
 
   // Key UP input repaint at frame 100:
   hm.key('up');
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
+  recordCell();
 
   // Key DOWN input repaint at frame 100:
   hm.key('down');
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
+  recordCell();
 
   // At the same gameFrameCount = 100, intermediate input repaints must reuse the frame:
   assert.deepEqual(drawnCells, [0, 0, 0], 'intermediate input repaints between timer slices must reuse displayed cell 0');
 
   // Scheduled slice arrives at frame 101:
-  frameCount = 101;
-  vm.runInContext('rop2MenuScheduledStep();', context);
-  await vm.runInContext('renderRoP2MenuFrame({ scheduled: true });', context);
+  setFrameCount(101);
+  rop2MenuScheduledStep(c);
+  await renderRoP2MenuFrame(c, { scheduled: true });
+  recordCell();
 
   // Key UP input repaint at frame 101:
   hm.key('up');
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
+  recordCell();
 
   assert.deepEqual(drawnCells, [0, 0, 0, 1, 1], 'anim cell advances to 1 on scheduled frame boundary and reuses 1 on input');
 });
@@ -4587,127 +4550,68 @@ test('S06-21: System Save advances through busy frame on successive game frames 
   assert.equal(step1.step, 1);
   assert.equal(step1.effect, 'save', 'second render frame triggers save');
 
-  // Check app.js source:
-  const app = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const start = app.indexOf("case 'saveProfile':");
+  // Modular source: saveProfile must not run synchronous consecutive renders.
+  assert.ok(HOST_MENUS.includes("case 'saveProfile': applyRop2MenuSaveProfile(c);"),
+    'saveProfile arms the two-phase popup runner (SysMenu row 1)');
+  const start = HOST_MENUS.indexOf("case 'saveProfile':");
   assert.ok(start >= 0);
-  const block = app.slice(start, app.indexOf("case '", start + 1));
+  const block = HOST_MENUS.slice(start, HOST_MENUS.indexOf("case '", start + 1));
   assert.ok(!block.includes('await renderRoP2MenuFrame()'), 'saveProfile must not run synchronous consecutive renders');
-  assert.ok(app.includes('SysMenu_Render @0x49c04 calls SysMenu_ProcessSave'), 'SysMenu_Render drives SysMenu_ProcessSave on scheduled frames');
+  assert.ok(HOST_MENUS.includes('SysMenu_Render @0x49c04 calls SysMenu_ProcessSave'),
+    'SysMenu_Render drives SysMenu_ProcessSave on scheduled frames');
+  assert.ok(HOST_MENUS.includes('c.rop2MenuSaveCommitFrame()'),
+    'scheduled slices commit through the save-flows owner');
+  assert.ok(HOST_SAVE_FLOWS.includes('function rop2MenuSaveCommitFrame(c)')
+    && HOST_SAVE_FLOWS.includes('c.state.menu.active.advanceSave()'),
+    'the save-flow owner runs SysMenu_ProcessSave @0x46514');
 
   // Host test: Enter key repaint is read-only at step 3; two scheduled slices advance [(3,0),(2,0),(1,1)]
-  const ast = parse(app, { ecmaVersion: 'latest', sourceType: 'module' });
-  let renderNode = null;
-  let stepNode = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'renderRoP2MenuFrame') renderNode = node;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop2MenuScheduledStep') stepNode = node;
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  walk(ast);
-  assert.ok(renderNode, 'renderRoP2MenuFrame function declaration found');
-  assert.ok(stepNode, 'rop2MenuScheduledStep function declaration found');
-  const renderCode = app.slice(renderNode.start, renderNode.end);
-  const stepCode = app.slice(stepNode.start, stepNode.end);
-
   const hm = createRoP2NativeMenu({ getSnapshot: () => ({ inventory: [] }), getRoster: () => [0], getContent: () => content });
   hm.open(5);
   hm.state.sel = 1; // Save row
-
+  const { c, setFrameCount } = await makeMenuRenderHost(hm, { gameFrameCount: 100 });
   let writes = 0;
-  let frameCount = 100;
-  let rop2MenuSaveRunner = null;
-  const rawRop2 = {
-    session: {
-      snapshot: () => ({ wait: null, queue: [] }),
-      get gameFrameCount() { return frameCount; },
-    },
-    renderRoom: async () => ({}),
-    routeGameMenuCharRoster: () => [0],
-  };
-  const rop2Proxy = new Proxy(rawRop2, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
-  });
-
-  const rawSandbox = {
-    Set, Map, Array, String, Number, Boolean, JSON, Math,
-    rop2: rop2Proxy,
-    rop2Menu: hm,
-    rop2MenuOpt: null,
-    get rop2MenuSaveRunner() { return rop2MenuSaveRunner; },
-    set rop2MenuSaveRunner(v) { rop2MenuSaveRunner = v; },
-    rop2Host: {
-      audio: { handle() {} },
-      saves: { saveRun: () => { writes += 1; return true; } },
-    },
-    ensureRoP2MenuArt: async () => ({ banks: {}, sprites: {}, spriteImages: {} }),
-    describeRoP2MenuDraw: () => ({ draws: [] }),
-    validateRoP2MenuAssets: () => {},
-    paintRoP2Menu: () => ({}),
-    publishRoP2BandAudit() {},
-    syncRoP2MenuChrome() {},
-    renderer: { ctx: { fillRect() {} } },
-    canvas: { dataset: {} },
-    ROP2_MENU_BOTTOM: { eraseBottom: { x: 0, y: 0, w: 240, h: 50 } },
-  };
-
-  const proxySandbox = new Proxy(rawSandbox, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return () => {};
-    },
-  });
-
-  const context = vm.createContext(proxySandbox);
-  vm.runInContext(renderCode, context);
-  vm.runInContext(stepCode, context);
+  c.state.session.host.saves.saveRun = () => { writes += 1; return true; };
+  c.runDigest = () => ({ ok: true });
+  c.rop2MenuSaveCommitFrame = () => rop2MenuSaveCommitFrame(c);
 
   // 1. Enter key pressed on Save row (input callback):
   const resEnter = hm.key('OK');
   assert.equal(resEnter.intent?.type, 'opt-row');
   assert.equal(resEnter.intent?.row, 'save');
   assert.equal(hm.snapshot().saveStep, 3, 'initial Enter sets step 3');
-  // In app.js executeRoP2MenuIntent, saveProfile arms the save runner:
-  rop2MenuSaveRunner = () => {
-    const tick = hm.advanceSave();
-    if (tick.effect) writes += 1;
-  };
+  // executeRoP2MenuIntent('saveProfile') arms the save runner through the host:
+  await executeRoP2MenuIntent(c, resEnter.intent);
+  assert.equal(typeof c.state.menu.saveRunner, 'function', 'saveProfile installs the real commit runner');
 
   // Input repaint from Enter keydown: must remain read-only at step 3 with 0 writes:
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
   assert.equal(hm.snapshot().saveStep, 3, 'initial Save key repaint must remain read-only at step 3');
   assert.equal(writes, 0, 'initial Save key repaint must not write save');
 
   // Ignored input (DOWN key swallowed by save modal): repaint stays read-only at step 3:
   hm.key('down');
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
   assert.equal(hm.snapshot().saveStep, 3, 'input repaint in same frame must NOT advance saveStep');
   assert.equal(writes, 0, 'input repaint in same frame must NOT write save');
 
   // 2. First scheduled slice arrives: frameCount advances 100 -> 101
-  frameCount = 101;
-  vm.runInContext('rop2MenuScheduledStep();', context);
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  setFrameCount(101);
+  rop2MenuScheduledStep(c);
+  await renderRoP2MenuFrame(c);
   assert.equal(hm.snapshot().saveStep, 2, 'first scheduled slice advances step 3 -> 2 (saving notice)');
   assert.equal(writes, 0, 'first scheduled slice does not write save yet');
 
   // Ignored input in slice 1: repaint stays at step 2 with 0 writes:
   hm.key('up');
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  await renderRoP2MenuFrame(c);
   assert.equal(hm.snapshot().saveStep, 2, 'input repaint in slice 1 remains read-only at step 2');
   assert.equal(writes, 0, 'input repaint in slice 1 must not write save');
 
   // 3. Second scheduled slice arrives: frameCount advances 101 -> 102
-  frameCount = 102;
-  vm.runInContext('rop2MenuScheduledStep();', context);
-  await vm.runInContext('renderRoP2MenuFrame();', context);
+  setFrameCount(102);
+  rop2MenuScheduledStep(c);
+  await renderRoP2MenuFrame(c);
   assert.equal(hm.snapshot().saveStep, 1, 'second scheduled slice advances step 2 -> 1 (done notice)');
   assert.equal(writes, 1, 'second scheduled slice executes save exactly once');
 });

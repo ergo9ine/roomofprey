@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { readEvidence, createEvidenceBudget } from './rop1-parity-evidence.mjs';
 import { verifyNormalBootEvidence } from './rop1-normal-boot-evidence.mjs';
-import { verifyNormalRafEvidence } from './rop1-normal-raf-evidence.mjs';
+import { verifyNormalRafEvidence, normalRafRoleModules } from './rop1-normal-raf-evidence.mjs';
 
 export function verifyNormalRafBootEvidence(result, directory, budget = createEvidenceBudget(), options = {}) {
   if (result.audit_kind !== 'actual-module-web-boot-raf-gate-diagnostic')
@@ -50,11 +50,13 @@ export function verifyNormalRafBootEvidence(result, directory, budget = createEv
   const reads = web.clock_ledger.filter(r => r.kind === 'clock-read');
   const clockContexts = new Set(reads.map(r => r.execution_context_id));
   assert.equal(clockContexts.size, 1);
-  // A RAF owner need not read a clock (the original app does not). Require an
-  // independent Inspector compilation admission instead of inventing a read
-  // or weakening its script binding. Clock records also bind wherever present.
-  const roleModules = new Map(web.modules.filter(m => [resolve(web.raf_admission.root, 'src/app.js'),
-    resolve(web.raf_admission.root, 'src/minigames/controller.js')].includes(resolve(m.path))).map(m => [m.identifier, m]));
+  // A RAF owner need not read a clock. Require an independent Inspector
+  // compilation admission instead of inventing a read or weakening its script
+  // binding. Clock records also bind wherever present. Role modules use the
+  // modular Pack-1 host lanes, with legacy app.js accepted only for saved or
+  // synthetic pre-cutover fixtures.
+  const roleModules = new Map([...normalRafRoleModules(web.raf_admission.root, web.modules)]
+    .map(([, module]) => [module.identifier, module]));
   assert.ok(Array.isArray(web.raf_script_receipts)); assert.equal(web.raf_script_receipts.length, roleModules.size);
   const scripts = new Map(), scriptIds = new Set();
   for (const row of web.raf_script_receipts) {

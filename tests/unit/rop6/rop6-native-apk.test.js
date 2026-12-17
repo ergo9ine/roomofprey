@@ -1,6 +1,6 @@
 // Consolidated unit suite (1 source file): tests/unit/rop6/rop6-native-apk.test.js
 import { getGamePack, getPackOrientation } from '../../../src/game/registry.js';
-import { opaqueOf, ROP6_DATA_BASE, ROP6_TITLE_FONTS } from '../../../src/packs/rop6/core/boot.js';
+import { opaqueOf, ROP6_DATA_BASE, ROP6_TITLE_FONTS } from '../../../src/packs/rop6/host/boot.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

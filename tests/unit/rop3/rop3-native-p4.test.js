@@ -3,7 +3,7 @@ import { describe as __suiteDescribe } from 'node:test';
 import { hexToBytes } from '../../../src/game/opening.js';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { advanceRoP3Audio, createRoP3AudioAdapter, initialRoP3AudioState } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { createMiniGame as createRoP3MiniGame } from '../../../src/packs/rop3/core/minigames/index.js';
 import * as mini from '../../../src/packs/rop3/core/minigames/index.js';
 import { MINI_ACT_BASE, pointTimePressKey } from '../../../src/packs/rop3/core/minigames/touch.js';
@@ -15,7 +15,8 @@ import { assertRoP3RouteWidths, ROP3_FUNCTION_ROUTES, ROP3_SKIP_STOP_OPS, ROP3_T
 import * as W3 from '../../../src/packs/rop3/core/world.js';
 import { collMainTapOutcome, endDscTapOutcome, endingTapOutcome, endingWindow, ROP3_COLLECTION_ACT_BASE, ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDDSC, ROP3_ENDING_MENU } from '../../../src/packs/rop3/render/collection.js';
 import { ROP3_SEETIME_IMAGE, rop3SeeTimeDraws } from '../../../src/packs/rop3/render/effects.js';
-import { describeHudBandDraw, describeHudSituationDraw, hudBandRect, hudTapKey, hudZoneMap, paintRoP3HudBand, ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS, ROP3_HUD_LCD, ROP3_HUD_LEGACY_SOFTKEYS, ROP3_HUD_SITU } from '../../../src/packs/rop3/render/hud.js';
+import { describeHudBandDraw, describeHudSituationDraw, hudBandRect, hudZoneMap, paintRoP3HudBand, ROP3_HUD_ACT_TO_KEY, ROP3_HUD_KEY_SEMANTICS, ROP3_HUD_LCD, ROP3_HUD_LEGACY_SOFTKEYS, ROP3_HUD_SITU } from '../../../src/packs/rop3/render/hud.js';
+import { hudTapKey } from '../../../src/packs/rop3/core/hud-input.js';
 import { createGmUiMachine, createPaperMachine, describeGameMenuFrameDraw, gameMenuActOutcome, gameMenuTabSnap, GM_UI_COUNTING, GM_UI_TRANSITIONS, gmBackdropAlphaPct, gmCaption, isMovableSelect, isMovingPaperMot, PAPER_CHAIN, ROP3_ACT_BASE, ROP3_GM_TABS, ROP3_GM_TD_PAGES, ROP3_TAB_VARIANTS, rop3HelpTap, tabStripHitMap } from '../../../src/packs/rop3/render/menu.js';
 import { describeMiniMapDraw, describeMissionDraw, describeTimeLineDraw, leafPagePlan, miniMapTapOutcome, missionKeyOutcome, missionTapOutcome, missionWindow, refuseActivation, ROP3_CHAR_ACTS, ROP3_EXCLUDED_SURFACES, ROP3_FLOOR_MAP_CNT, ROP3_KEYWORD_ACTS, ROP3_LEAF_PAGE_TABLE, ROP3_MINIMAP, ROP3_MISSION, ROP3_QUITGAME_TAP, ROP3_TIMELINE, timelineBankIdx, timelineKeyProcOutcome, timelineSetCurPage, timelineTapOutcome } from '../../../src/packs/rop3/render/secondary.js';
 import { getMaxFrame3 as __imp_3_getMaxFrame3, parseSpriteRecord3 as __imp_2_parseSpriteRecord3 } from '../../../src/packs/rop3/render/sprite.js';
@@ -31,16 +32,14 @@ import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { installHostGestureBoundary, observeHostLayout } from '../../../src/ui/gesture-gate.js';
 import { drain, loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
-import { fnSource, hostContext, invoke, listenerSource, loadFunctions, pointer, settle } from '../../helpers/host-input-source.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { decodePngRgba } from '../../helpers/rop2-pixel-oracle.mjs';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/rop3-s01-06-rng.test.js ---
@@ -110,16 +109,11 @@ test('S01-06: the op35 clock scramble draws the native cold hour/minute/second',
 
 /* ---- the shared production call order: minigame launch and title variant ---- */
 
-/** The REAL pack-3 host method (src/app.js rop3.minigameCreateCtx), extracted
- *  verbatim. It owns the ctx handed to MiniGame_LoadRes/Initialize. */
+/** The REAL pack-3 host stack: `host/session-bridge.js` owns the session
+ *  object and its `minigameCreateCtx` seam. */
 function rop3MinigameCreateCtx(sessionObj) {
-  const src = fs.readFileSync(path.join(root, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const a = src.indexOf('      minigameCreateCtx(slot) {\n');
-  assert.ok(a > 0, 'src/app.js carries the pack-3 minigameCreateCtx host method');
-  const b = src.indexOf('      minigameResolve(pack)', a);
-  assert.ok(b > a, 'the host method ends before minigameResolve');
-  const make = new Function('rop3', `return ({\n${src.slice(a, b)}\n}).minigameCreateCtx;`);
-  return make({ session: sessionObj });
+  const host = createRop3HostContext({ rop3: { session: sessionObj } });
+  return (slot) => host.c.state.session.sessionObj.minigameCreateCtx(slot);
 }
 
 function clockScramble(g) {
@@ -1140,25 +1134,11 @@ const GUI = (() => {
   return rec.imageIds.map((id, child) => ({ child, width: byId.get(id).width, height: byId.get(id).height }));
 })();
 
-/* ---- exact production slices of src/app.js (the rop3-host-player-waits recipe) ---- */
-const source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const EXTRACT = new Set(['paintRoP3SituationFromLoop', 'rop3SituationKey', 'rop3BankRoomWall']);
-const found = new Map();
-(function walk(node) {
-  if (!node?.type) return;
-  if (node.type === 'FunctionDeclaration' && EXTRACT.has(node.id?.name)) {
-    assert.equal(found.has(node.id.name), false, `duplicate ${node.id.name}`);
-    found.set(node.id.name, source.slice(...node.range));
-  }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach(walk);
-    else if (value?.type) walk(value);
-  }
-})(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-for (const name of EXTRACT) assert.ok(found.has(name), `missing production function ${name}`);
+/* ---- production spans of the owning modular host lanes ---- */
+/** One host lane file's source (`src/packs/rop3/host/<file>`). */
+const laneSource = (file) => fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', file), 'utf8');
 /** `source.slice(indexOf(a), indexOf(b, after a))` — a production span. */
-const span = (a, b) => {
+const span = (source, a, b) => {
   const i = source.indexOf(a);
   assert.ok(i >= 0, `anchor ${a}`);
   const j = source.indexOf(b, i + a.length);
@@ -1180,26 +1160,27 @@ function situSession(scenes) {
 const ART = { banks: { 'i/MGR_GUI': GUI } };
 const LCD = { W: 240, H: 400, CX: 120, CY: 200, dpy: 45 };
 
-/** The production painter with a recording 2D context. */
+/** The REAL situation painter (room-paint.js) with a recording 2D context. */
 function makePainter(s) {
   const ctx = { calls: [], globalAlpha: 1, drawImage(...a) { this.calls.push(a); }, save() {}, restore() {}, translate() {}, scale() {} };
-  const c = {
-    canvas: { dataset: {} }, rop3: { session: s }, rop3Shell: { menu: null, leaf: null },
-    renderer: { ctx }, describeHudSituationDraw, ROP3_HUD_SITU, paintRoP3HudBand,
-  };
-  vm.runInContext(`${found.get('paintRoP3SituationFromLoop')}\nglobalThis.paint = paintRoP3SituationFromLoop;`, vm.createContext(c), { timeout: 10000 });
+  const { c } = createRop3HostContext({ rop3: { session: s }, renderer: { ctx } });
+  c.paint = (lcd, art) => c.paintRoP3SituationFromLoop(lcd, art);
   return c;
 }
 
-/** The production '*' seam (rop3SituationKey + its TimerPause banking half). */
+/** The REAL '*' seam (quick-menu.js rop3SituationKey + its TimerPause banking half). */
 function makeKey(s, extra = {}) {
-  const c = {
-    canvas: { dataset: {} }, rop3: { session: s }, rop3GameStarted: true,
-    rop3Shell: { menu: null, leaf: null }, rop3Mini: null, rop3Host: { saves: {} },
-    rop3RoomWallPendingMs: 37.5, rop3RoomWallFracMs: 0, published: 0, ...extra,
-  };
+  const { c } = createRop3HostContext({ rop3: { session: s } });
+  c.rop3GameStarted = true;
+  c.rop3Shell = { menu: null, leaf: null };
+  c.rop3Mini = null;
+  c.rop3Host = { saves: {} };
+  c.rop3RoomWallPendingMs = 37.5;
+  c.rop3RoomWallFracMs = 0;
+  c.published = 0;
+  Object.assign(c, extra);
   c.publishRoP3VmState = () => { c.published += 1; };
-  vm.runInContext(`${found.get('rop3BankRoomWall')}\n${found.get('rop3SituationKey')}\nglobalThis.key = rop3SituationKey;`, vm.createContext(c), { timeout: 10000 });
+  c.key = () => c.rop3SituationKey();
   return c;
 }
 const timer = (elapsedMs) => ({ limitMs: 60000, elapsedMs, paused: false, loaded: true, style: 0 });
@@ -1323,9 +1304,15 @@ test('[P3-C23/A-01] host paint: a cursor OK animation that starts an event insid
 });
 
 test('[P3-C23] host source pins: Render order @0x51e10 -> @0x51e14 -> @0x51e30 -> @0x51e54; SetElementFunc twins re-arm', () => {
-  const band = span('    async function paintRoP3HudBandFromLoop(', '    // [rop3-host-r4]');
-  const order = ['paintRoP3HudBand(renderer.ctx, plan, art)', 'paintRoP3SituationFromLoop(lcd, art)', 'paintChapterClock(renderer.ctx', 'paintBanner();'];
-  assert.match(band, /const paintBanner = \(\) => \{[\s\S]{0,600}?describeHudTitleBannerDraw\(/, 'the banner helper draws GameFrame_drawTitle @0x4f978');
+  const roomPaint = laneSource('room-paint.js');
+  const band = span(roomPaint, 'async function paintRoP3HudBandFromLoop(c) {', 'async function stageRop3BattleArt(c) {');
+  const order = [
+    'paintRop3BandPlan(c, {',
+    'paintRoP3SituationFromLoop(c, lcd, art);',
+    "paintRop3BandClockStrip(c, art, lcd, wait, owner === 'gameFrame');",
+    'paintRop3BandBanner(c, lcd, art, stepNow);',
+  ];
+  assert.match(span(roomPaint, 'function paintRop3BandBanner(c, lcd, art, step)', 'function stageRop3BattleArt(c) {'), /describeHudTitleBannerDraw\(/, 'the banner helper draws GameFrame_drawTitle @0x4f978');
   // [P3-S21-16] The event-owned early branch also names
   // paintRoP3SituationFromLoop (it publishes situ:event and draws nothing);
   // the Render ORDER pin starts at the GameFrame band paint.
@@ -1334,14 +1321,15 @@ test('[P3-C23] host source pins: Render order @0x51e10 -> @0x51e14 -> @0x51e30 -
   const at = [bandAt, ...order.slice(1).map((k) => band.indexOf(k, bandAt))];
   for (const [i, k] of order.entries()) assert.ok(at[i] >= 0, `paintRoP3HudBandFromLoop carries ${k}`);
   for (let i = 1; i < at.length; i += 1) assert.ok(at[i] > at[i - 1], `${order[i - 1]} before ${order[i]}`);
-  assert.match(band, /const midDrawGameFrame = rop3\.session\._situMidDrawFrame === true && rop3\.session\.situView\(\)\.gameFrame === true;/);
-  assert.match(band, /if \(!midDrawGameFrame && wait === 'dialogue'\)/);
-  assert.match(band, /if \(!midDrawGameFrame && rop3\.closeUpView\?\.\(\)\)/);
-  const setEl = span('    function rop3GameFrameSetElement() {', '    function rop3QmCtx(q) {');
-  assert.ok(setEl.indexOf('situReenter()') >= 0, 'rop3GameFrameSetElement re-arms (@0x50488)');
-  assert.ok(setEl.indexOf('situReenter()') < setEl.indexOf('if (!rop3ItemEventOccur) return;'), 'the re-arm precedes the item event (@0x50454)');
-  const leaf = span('    function rop3CloseLeaf(', '    function rop3OpenLeaf(');
-  const gate = leaf.indexOf('nb && !rop3Shell.menu');
+  const gateSrc = span(roomPaint, 'function resolveRop3BandSuppression(c, session) {', 'function publishRop3HudNameGate(');
+  assert.match(gateSrc, /const midDrawGameFrame = session\._situMidDrawFrame === true && session\.situView\(\)\.gameFrame === true;/);
+  assert.match(gateSrc, /if \(!midDrawGameFrame && session\.wait === 'dialogue'\)/);
+  assert.match(gateSrc, /if \(!midDrawGameFrame && c\.rop3\.closeUpView\?\.\(\)\)/);
+  const setEl = span(laneSource('quick-menu.js'), 'function rop3GameFrameSetElement(c) {', 'function rop3BankRoomWall(c) {');
+  assert.ok(setEl.indexOf('sess.situReenter()') >= 0, 'rop3GameFrameSetElement re-arms (@0x50488)');
+  assert.ok(setEl.indexOf('sess.situReenter()') < setEl.indexOf('if (!c.state.qm.itemEventOccur) return;'), 'the re-arm precedes the item event (@0x50454)');
+  const leaf = span(laneSource('menus-shell.js'), 'function closeLeafOf(c, via) {', 'function openLeafOf(c, kind, options) {');
+  const gate = leaf.indexOf('nb && !shell.menu');
   assert.ok(gate >= 0);
   assert.ok(leaf.indexOf('rop3GameFrameSetElement()', gate) > gate, 'MiniMap @0x86d28 / MissionMenu @0x87154 close into SetElementFunc');
 });
@@ -1390,12 +1378,18 @@ test("[P3-C23] '*' is the GameFrame element's key: a shell element refuses it; t
 });
 
 test("[P3-C23] host source pins: hudKey owns 0x2a, the keypad '*' rides the same seam", () => {
-  const hud = span('      hudKey(key, point = null) {', '      // ---- in-game GameMenu seam');
-  assert.match(hud, /if \(k === 0x2a\) \{[\s\S]{0,300}rop3SituationKey\(\)/);
+  const bridge = laneSource('session-bridge.js');
+  const hud = span(bridge, 'function rop3HudKey(c, key, point) {', 'function rop3HudPointKey(');
+  assert.match(hud, /c\.state\.session\.sessionObj\.hudKeyArm\(k\)/);
   assert.ok(!hud.includes('surface is not owned here'), 'the 0x2a arm is owned now');
-  const kb = span('// ------------------- keyboard routing (native keypad aliases)', '// Release-family hold');
+  const arm = span(bridge, 'function rop3HudKeyArm(c, key) {', 'function rop3HudHeldKey(');
+  assert.match(arm, /case 0x2a: return rop3HudStarKey\(c, d\)/);
+  const star = span(bridge, 'function rop3HudStarKey(c, d) {', '/* ============================== GameMenu seam');
+  assert.match(star, /rop3SituationKey\(\)/);
+  const router = laneSource('input-router.js');
+  const kb = span(router, 'const ROP3_ROOM_SHORTCUT_KEY', '/* ------------------------------ shared reads ------------------------------ */');
   assert.match(kb, /'\*': 0x2a/);
-  assert.match(kb, /key === '9' \|\| key === '\*'/);
+  assert.match(router, /key === '9' \|\| key === '\*'/);
 });
 
 test("[P3-C23] real data: scene 2 (room 1) answers '*' with chunk 4 -> f6/f5/f4 by situ bit 2/1/0, nothing for bit 3", () => {
@@ -1782,130 +1776,167 @@ test('[P3-C24] titleDrawPhase + stepRoP3Title replay the Unicorn Title_Render tr
 
 // --- tests/rop3-touch-gate.test.js ---
 await __suiteDescribe("rop3-touch-gate", async () => {
-/** Actual pack-3 host owners. v6 197/181/188/198; current-layout adaptation. */
+/** The REAL pack-3 host owners (input-router.js / minigames.js / frame-loop.js).
+ *  v6 197/181/188/198; current-layout adaptation. */
 
-function fixture(values = {}) {
+const pointer = (id = 7, x = 30, y = 50, isPrimary) => ({
+  pointerId: id, pointerType: 'touch', clientX: x, clientY: y, isPrimary,
+  button: 0, preventDefault() {}, stopImmediatePropagation() {}, target: {},
+});
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+/** The installed host stack with the Release-family hold fixture. The mini
+ *  record's `state` accessor counts the lane's MiniGame_KeyReleased deliveries
+ *  (`rop3DeliverTouchUp` calls the lane-local rop3MiniStep). */
+function fixture(values = {}, rop3 = null) {
   const steps = [];
-  const context = hostContext(3, {
-    rop3Mini: { state: { family: 'Release' } }, ROP3_MG_KEY: { OK: 'OK' },
-    rop3MiniStep: input => steps.push(input),
-    rop3HudPendingClear: () => {}, // GameFrame_KeyReleased @0x511fc pending-shortcut clear (S06-03)
-    ...values,
-  });
-  loadFunctions(context, ['rop3DeliverTouchUp', 'rop3ReleaseTrackedTouchHold']);
-  return { context, steps, gesture: context.rop3Gesture };
+  const host = createRop3HostContext({ rop3: rop3 ?? undefined });
+  const context = host.c;
+  let state = { family: 'Release' };
+  context.rop3Mini = {
+    slot: 8, art: null, clockMs: 0, loading: false, touchReleaseX: -1,
+    get state() { return state; },
+    set state(next) { state = next; steps.push({ type: 'keyup', key: mini.KEY.OK }); },
+  };
+  Object.assign(context, values);
+  return { ...host, context, steps, gesture: context.rop3Gesture };
 }
 
 test('pack-3 tracked release answers once per frame (first UP wins, mid 181/197)', () => {
-  const { context, steps, gesture } = fixture();
+  const { context, steps, gesture, dispose } = fixture();
   gesture.pointerDown(pointer(9, 10, 20, true), 10, 20);
   gesture.pointerDown(pointer(2, 30, 40, false), 30, 40);
   context.rop3ReleaseTrackedTouchHold();
   // MainFrame_setTouchReleaseTime @0x6e32c returns while signed _tReleaseX>0
   // (0x6e348-0x6e358), so a cancel flush's ascending UP entries deliver ONE
   // MiniGame_KeyReleased (the first, id 2) until MainFrame_initTouchPoint.
-  assert.deepEqual(steps.map(input => [input.type, input.key, input.pointerId]), [['keyup', 'OK', 2]]);
+  assert.deepEqual(steps.map(input => [input.type, input.key]), [['keyup', mini.KEY.OK]]);
+  assert.equal(context.rop3Mini.touchReleaseX, 30, 'the delivered UP is the first ascending entry (id 2, x 30)');
   assert.deepEqual(gesture.trackedIds, [], 'both tracked entries are still consumed');
   context.rop3ReleaseTrackedTouchHold();
   assert.equal(steps.length, 1);
+  dispose();
 });
 
 test('pack-3 Release: a bare pointerup releases nothing, the first tracked one releases once (mid 197)', () => {
-  const { context, steps, gesture } = fixture();
-  const source = listenerSource('pointerup', 'rop3ReleaseTrackedTouchHold');
-  invoke(context, source, pointer(999));
+  const { context, steps, gesture, dispose } = fixture();
+  context.handleRoP3PointerUp(pointer(999));
   assert.equal(steps.length, 0, 'foreign UP cannot clear a keyboard hold');
   gesture.pointerDown(pointer(7, 10, 20, true), 10, 20);
   gesture.pointerDown(pointer(8, 30, 40, false), 30, 40);
-  invoke(context, source, pointer(7, 10, 20, true));
+  context.handleRoP3PointerUp(pointer(7, 10, 20, true));
   assert.equal(gesture.accepting, true, 'primary-first lift is POINTER_UP, not final UP');
-  invoke(context, source, pointer(8, 30, 40, false));
-  invoke(context, source, pointer(8));
+  context.handleRoP3PointerUp(pointer(8, 30, 40, false));
+  context.handleRoP3PointerUp(pointer(8));
   // Only one MainFrame_PointRelease reaches MiniGame_KeyReleased before the
   // next frame: the first UP stores _tReleaseX>0, the second returns
   // (setTouchReleaseTime @0x6e32c, 0x6e348-0x6e358).
-  assert.deepEqual(steps.map(input => input.pointerId), [7]);
+  assert.deepEqual([steps.length, context.rop3Mini.touchReleaseX], [1, 10], 'only the id-7 UP (x 10) released');
   assert.equal(gesture.accepting, false);
+  dispose();
 });
 
 test('pack-3 Release: pointercancel releases a tracked hold like a lift (mid 181)', () => {
-  const { context, steps, gesture } = fixture();
+  const { context, steps, gesture, dispose } = fixture();
   gesture.pointerDown(pointer(9, 10, 20, true), 10, 20);
   gesture.pointerDown(pointer(2, 30, 40, false), 30, 40);
-  invoke(context, listenerSource('pointercancel', 'rop3ReleaseTrackedTouchHold'), pointer(999));
-  assert.deepEqual(steps.map(input => input.pointerId), [2], 'one release per frame (_tReleaseX @0x6e32c)');
-  invoke(context, listenerSource('pointercancel', 'rop3ReleaseTrackedTouchHold'), pointer(999));
+  context.handleRoP3PointerCancel(pointer(999));
+  assert.deepEqual([steps.length, context.rop3Mini.touchReleaseX], [1, 30], 'one release per frame (_tReleaseX @0x6e32c), first ascending id 2');
+  context.handleRoP3PointerCancel(pointer(999));
   assert.equal(steps.length, 1);
+  dispose();
 });
 
+/** Mutable host-adapter stub for tests that only need the pre-game tap tail. */
+function hostStub() {
+  return {
+    audio: { noteGesture() {}, suspend() {}, handle() {} },
+    saves: {},
+    title: { handlePointer: () => 'none' },
+    front: {},
+    menu: {},
+  };
+}
+
 test('pack-3 tap gate covers every owner, rejects third contacts and flushes stale DOWN first', async () => {
-  const calls = [];
-  const { context, gesture } = fixture({
+  let lastPointer = null;
+  const { context, steps, gesture, dispose } = fixture({
     rop3SoftkeyTapBusy: false, isPrimaryPointerButton: () => true,
-    eventLogicalPoint: event => ({ x: event.clientX, y: event.clientY }),
-    handleRoP3SoftkeyTap: async event => { calls.push(['down', event.pointerId]); },
-    rop3MiniStep: input => calls.push(['up', input.pointerId]),
+    eventLogicalPoint: (event) => {
+      lastPointer = event.pointerId;
+      return { x: event.clientX, y: event.clientY };
+    },
+    rop3Host: hostStub(),
   });
-  loadFunctions(context, ['runRoP3SoftkeyTap']);
+  // The tap router's first act (routeRoP3LogicalTap) is the admitted DOWN.
+  context.state.session.host.audio.noteGesture = () => steps.push(['down', lastPointer]);
   for (const event of [pointer(9, 10, 20, true), pointer(2, 30, 40, false), pointer(3, 50, 60, false)]) {
     context.runRoP3SoftkeyTap(event); await settle();
   }
-  assert.deepEqual(calls, [['down', 9], ['down', 2]]);
+  assert.deepEqual(steps.slice(0, 2), [['down', 9], ['down', 2]]);
   assert.deepEqual(gesture.contactIds, [2, 3, 9]);
   context.runRoP3SoftkeyTap(pointer(10, 70, 80, true)); await settle();
   // The stale-gesture flush delivers every tracked UP to the host, but the
   // frame's setTouchReleaseTime @0x6e32c grants MiniGame_KeyReleased only to
   // the first one (id 2).
-  assert.deepEqual(calls.slice(2), [['up', 2], ['down', 10]]);
+  assert.deepEqual(steps.slice(2), [{ type: 'keyup', key: mini.KEY.OK }, ['down', 10]]);
+  assert.equal(context.rop3Mini.touchReleaseX, 30, 'the flushed UP was the first tracked id (2)');
+  dispose();
 });
 
 test('pack-3 minigame handoff preserves the host gesture across owners', () => {
-  const { context, gesture } = fixture({ rop3: { session: { pendingRequest: null } } });
+  const { context, gesture, dispose } = fixture({}, { session: { pendingRequest: null } });
   gesture.pointerDown(pointer(7, 10, 20, true), 10, 20);
-  invoke(context, fnSource('mountRoP3Minigame'));
+  context.mountRoP3Minigame();
   assert.deepEqual(gesture.trackedIds, [7], 'an already-mounted owner must not erase host admission');
   context.rop3ReleaseTrackedTouchHold(pointer(7));
   assert.deepEqual(gesture.trackedIds, []);
+  dispose();
 });
 
 test('pack-3 keydown while hidden is dropped before any gesture or dispatch (mid 188)', () => {
-  const src = listenerSource('keydown', 'rop3Host.audio.noteGesture');
   for (const hidden of [true, false]) {
     let consulted = 0;
-    const context = hostContext(3, {
+    const { context, dispose } = fixture({
       rop3AppHidden: hidden,
       isEditableKeyTarget: () => { consulted++; return true; },
       rop3Host: { audio: { noteGesture() {} } },
     });
-    invoke(context, src, { key: '5', target: {} });
+    context.handleRoP3Keydown({ key: '5', target: {}, preventDefault() {}, stopPropagation() {} });
     assert.equal(consulted, hidden ? 0 : 1);
+    dispose();
   }
 });
 
 test('pack-3 keyup while hidden is dropped; visible still releases (mid 188)', () => {
-  const src = listenerSource('keyup', 'rop3MiniKeyForEvent');
   for (const hidden of [true, false]) {
     let releases = 0;
-    const context = hostContext(3, {
-      rop3AppHidden: hidden, rop3Mini: null, rop3NbKeyRelease: () => releases++,
-      rop3HudPendingClear: () => {}, // GameFrame_KeyReleased @0x511fc pending-shortcut clear (S06-03)
-      rop3: { session: { world3KeyUp: () => releases++ } },
+    const { context, dispose } = fixture({
+      rop3AppHidden: hidden, rop3Mini: null, rop3GameStarted: true,
+      rop3Shell: { menu: null, leaf: null },
+    }, {
+      session: {
+        game: {},
+        world3KeyUp: () => releases++,
+        snapshot: () => ({ mapId: 0, wait: null, error: null, queue: [], inventory: [], dialogue: null }),
+        situView: () => ({ on: 0, mode: 0, count: 0 }),
+      },
     });
-    invoke(context, src, { key: '5', target: {} });
+    context.handleRoP3Keyup({ key: '5', target: {} });
     // S22-06: mapped keyup releases only the active owner (room idle here), not both
     assert.equal(releases, hidden ? 0 : 1);
+    dispose();
   }
 });
 
 test('pack-3 hide flushes a tracked touch hold; a key-only hold survives (mid 181/188)', () => {
   for (const tracked of [true, false]) {
-    const order = [];
-    const { context, gesture } = fixture({
+    const { context, gesture, steps, dispose } = fixture({
       rop3PumpLastTs: 9, rop3GameStarted: false,
       rop3Shell: { menu: null, leaf: null }, // the real closure always has it; the bag/minimap owner read
-      rop3Host: { audio: { suspend: () => order.push('pauseBgm') } },
-      rop3MiniStep: input => order.push(`up:${input.pointerId}`),
+      rop3Host: hostStub(),
     });
+    context.state.session.host.audio.suspend = () => steps.push('pauseBgm');
     context.rop3HostBoundary = installHostGestureBoundary({
       gesture, isLive: context.rop3InputLive, point: () => null, release: context.rop3DeliverTouchUp,
     });
@@ -1913,22 +1944,24 @@ test('pack-3 hide flushes a tracked touch hold; a key-only hold survives (mid 18
       gesture.pointerDown(pointer(9, 10, 20, true), 10, 20);
       gesture.pointerDown(pointer(2, 30, 40, false), 30, 40);
     }
-    invoke(context, fnSource('rop3OnAppHide'));
+    context.rop3OnAppHide();
     // The hide flush cancels ascending (2 then 9); the guest's
     // setTouchReleaseTime @0x6e32c only lets the first UP release the hold.
-    assert.deepEqual(order, tracked ? ['up:2', 'pauseBgm'] : ['pauseBgm']);
+    assert.deepEqual(steps.map((s) => (s === 'pauseBgm' ? s : 'up')), tracked ? ['up', 'pauseBgm'] : ['pauseBgm']);
+    if (tracked) assert.equal(context.rop3Mini.touchReleaseX, 30, 'the first flushed UP is id 2');
     assert.equal(context.rop3AppHidden, true);
     // The scheduling carry resets, but the wall-clock sample survives the
     // hide: MainFrame_HideNotify @0x6e5f4 only stops MyTimer deliveries, it
     // never re-stamps the clocks.
     assert.equal(context.rop3PumpLastTs, 9);
     context.rop3ReleaseTrackedTouchHold(pointer(9));
-    assert.equal(order.length, tracked ? 2 : 1, 'late hidden lift never releases again');
+    assert.equal(steps.length, tracked ? 2 : 1, 'late hidden lift never releases again');
+    dispose();
   }
 });
 
 test('pack-3 actual layout changes flush; unchanged resize notifications preserve the hold (browser-adaptive)', () => {
-  const { context, steps, gesture } = fixture();
+  const { context, steps, gesture, dispose } = fixture();
   let rect = { left: 0, top: 0, width: 480, height: 800 };
   const layout = observeHostLayout({ getBoundingClientRect: () => rect }, context.rop3ReleaseTrackedTouchHold);
   try {
@@ -1940,17 +1973,11 @@ test('pack-3 actual layout changes flush; unchanged resize notifications preserv
     assert.equal(steps.length, 1, 'synchronous initial sample catches change before any observer notification');
     layout.sample();
     assert.equal(steps.length, 1);
-  } finally { layout.disconnect(); }
+  } finally { layout.disconnect(); dispose(); }
 });
 
 test('[P3-C40] while the art loads rop3MiniStep is MainFrame_NullKey: every key, touch, keyup and frame is dropped, nothing latches', () => {
-  const context = hostContext(3, {
-    rop3Mini: null, rop3MiniKeyPressed: mini.miniKeyPressed, rop3MiniKeyReleased: mini.miniKeyReleased,
-    rop3MiniTouch: mini.miniTouch, rop3MiniFrame: mini.miniFrame, rop3MiniTextFn: () => '',
-    rop3Session: { minigameBankClock() {}, pauseRoP3Timers() {} }, rop3Host: { audio: { handle() {} } },
-    publishRoP3MiniState() {}, publishRoP3VmState() {}, resolveRoP3Minigame() { throw new Error('no resolve'); },
-  });
-  loadFunctions(context, ['rop3MiniStep']);
+  const { c: context, dispose } = createRop3HostContext();
   const start = mini.createMiniGame(10, { nowMs: 0 }); // Grasp opens in PLAY (no intro card)
   context.rop3Mini = { slot: 10, state: start, art: null, clockMs: 0, loading: true };
   for (const input of [{ type: 'key', key: mini.KEY.RIGHT }, { type: 'touch', act: 15001 },
@@ -1964,19 +1991,22 @@ test('[P3-C40] while the art loads rop3MiniStep is MainFrame_NullKey: every key,
   context.rop3MiniStep({ type: 'key', key: mini.KEY.RIGHT });
   context.rop3MiniStep({ type: 'tick', nowMs: 50, frames: 1, wallMs: 50 });
   assert.equal(context.rop3Mini.state.cursor, 1, 'the same key after Finalize moves the Grasp cursor on the next frame (DG-003: HEAD moved it pre-art)');
+  dispose();
 });
 
 test('[P3-C39/A-01] Release (slots 8/9) host queue: touch down/up before render clears immediately (zero gauge); sustained hold gains and reaches success', () => {
   for (const slot of [8, 9]) {
-    const context = hostContext(3, {
-      rop3Mini: { slot, state: mini.createMiniGame(slot, { nowMs: 1000 }), art: {}, clockMs: 1000, loading: false },
-      ROP3_MG_KEY: mini.KEY,
-      rop3MiniKeyPressed: mini.miniKeyPressed, rop3MiniKeyReleased: mini.miniKeyReleased,
-      rop3MiniTouch: mini.miniTouch, rop3MiniFrame: mini.miniFrame, rop3MiniTextFn: () => '',
-      rop3Session: { minigameBankClock() {}, pauseRoP3Timers() {} }, rop3Host: { audio: { handle() {} } },
-      publishRoP3MiniState() {}, publishRoP3VmState() {}, resolveRoP3Minigame() {},
+    const { c: context, dispose } = createRop3HostContext({
+      rop3: {
+        session: {
+          game: {},
+          pauseRoP3Timers() {},
+          snapshot: () => ({ mapId: 0, wait: null, error: null, queue: [], inventory: [], dialogue: null }),
+          situView: () => ({ on: 0, mode: 0, count: 0 }),
+        },
+      },
     });
-    loadFunctions(context, ['rop3MiniStep', 'rop3DeliverTouchUp']);
+    context.rop3Mini = { slot, state: mini.createMiniGame(slot, { nowMs: 1000 }), art: {}, clockMs: 1000, loading: false };
     const touchDown = (act) => {
       const pressKey = pointTimePressKey(slot, act);
       if (pressKey !== null) context.rop3MiniStep({ type: 'key', key: pressKey });
@@ -2008,6 +2038,7 @@ test('[P3-C39/A-01] Release (slots 8/9) host queue: touch down/up before render 
     assert.equal(context.rop3Mini.state.gauge, 100, `slot ${slot}: sustained hold reaches gauge 100`);
     context.rop3DeliverTouchUp({ id: 1 });
     assert.equal(context.rop3Mini.state.mouseCTime, 0, `slot ${slot}: release clears _lMouseCTime`);
+    dispose();
   }
 });
 });
@@ -2977,7 +3008,7 @@ await __suiteDescribe("rop3-volume-saveui-faithful", async () => {
  *      @0x53cb4 -> SM_SetVolume @0x8a27c (store + live apply); rows 1/2 gates.
  *      Port: the reducer reads the options event (row 0 stores, rows 1/2
  *      toggle bgmEnabled/sfxEnabled, rows 3..9 hit the DEFAULT arm @0x53d40);
- *      adapter.handleOptionRow + src/packs/rop3/ui/options.js own the act->row
+ *      adapter.handleOptionRow + src/packs/rop3/core/options.js own the act->row
  *      decode, tap cycles and the sob persistence lane (profile envelope
  *      options[0..2]). The rop3LeafTap mount is the REPORTED one-line app.js
  *      diff (app.js is sibling-owned, not edited here).
@@ -3130,16 +3161,17 @@ test('V-B FIXED: the options chain exists port-side — setValue rows 0/1/2, gat
   // The leaf row handler + persistence lane modules exist in src/ui/rop3.
   const adapter = createRoP3AudioAdapter({ publish: () => {}, createPlayer: () => null });
   assert.equal(typeof adapter.handleOptionRow, 'function', 'opt-leaf act -> setValue -> store/gate (the @0x53cb4 reader)');
-  const optSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'ui', 'options.js'), 'utf8');
+  const optSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'core', 'options.js'), 'utf8');
   assert.ok(optSrc.includes('OPTION_LANE_DEFAULTS'), 'sob lane module (profile envelope options[0..2], _iOptionSel mirror)');
   // The leaf arm (the one-line diff the fix job reported) is APPLIED at
   // integration: rop3LeafTap dispatches `kind === 'opt'` acts to
   // rop3Host.audio.handleOptionRow(act, rop3Host.saves) ahead of its generic
   // fall-through. Move back means: the mount line is gone and the opt leaf's
   // taps fall through to `act:<n>` again — rows dead, level never applied.
-  const appSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const rop2Src = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.ok(rop2Src.includes('rop2Host.audio.setBgmEnabled'), 'pack-2 gate stays as built');
+  const nbSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
+  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
+  const rop2Src = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop2', 'host', 'options.js'), 'utf8');
+  assert.ok(rop2Src.includes('c.state.session.host.audio.setBgmEnabled'), 'pack-2 gate stays as built');
   // [rop3-parity-title-menu] the opt leaf is natively a NAVIGATION page:
   // OptMainMenu_select @0x556d0 (jump table @0x556ec: row 0 -> @0x55740
   // OptSndMenu_OnMsgOpen, row 1 -> @0x55700 OptGrpMenu, row 2 -> @0x55748
@@ -3150,11 +3182,11 @@ test('V-B FIXED: the options chain exists port-side — setValue rows 0/1/2, gat
   // SM_SetVolume / SM_SetPlayBGM / SM_SetPlayEff trace onto the same
   // options events the row handler used.
   assert.equal(u32(0x556ec), 0xea000013, 'select row 0 -> @0x55740 (b OptSndMenu_OnMsgOpen), not a setValue');
-  assert.ok(appSrc.includes('const calls = rop3OptTap(st, hit);') && appSrc.includes('rop3OptExec(calls, `tap:${hit}`)'), 'opt-leaf taps run the native page machine (rop3OptTap trace executed by rop3OptExec)');
-  assert.ok(appSrc.includes("name === 'SM_SetVolume') audio({ type: 'options', row: 0"), 'the Sound page volume cell reaches the options event');
-  assert.ok(appSrc.includes("name === 'SM_SetPlayBGM') audio({ type: 'options', row: 1"), 'row 1 gate');
-  assert.ok(appSrc.includes("name === 'SM_SetPlayEff') audio({ type: 'options', row: 2"), 'row 2 gate');
-  assert.ok(appSrc.includes("kind === 'opt'"), 'opt leaf opens (rows:4) — its tap arm is the diff');
+  assert.ok(nbSrc.includes('const calls = rop3OptTap(st, hit);') && nbSrc.includes('rop3OptExec(calls, `tap:${hit}`)'), 'opt-leaf taps run the native page machine (rop3OptTap trace executed by rop3OptExec)');
+  assert.match(shellSrc, /case 'SM_SetVolume':[\s\S]{0,160}?type: 'options', row: 0/, 'the Sound page volume cell reaches the options event');
+  assert.match(shellSrc, /case 'SM_SetPlayBGM':[\s\S]{0,160}?type: 'options', row: 1/, 'row 1 gate');
+  assert.match(shellSrc, /case 'SM_SetPlayEff':[\s\S]{0,160}?type: 'options', row: 2/, 'row 2 gate');
+  assert.ok(nbSrc.includes('opt: leafTapOpt'), 'opt leaf opens (rows:4) — its tap arm is the diff');
   // move back means: the reducer rejects the options event again (the old
   // throw) or handleOptionRow/the lane module disappear — row, reader and
   // cell vanish port-side and the sound surface turns decorative (V-B back).
@@ -3212,9 +3244,10 @@ test('S3 FIXED (was: SYS-ROW WRONG MESSAGE): sys save row / mode-0 path opens bu
   assert.equal(machine.popup.width, 0x50);
   assert.equal(machine.quickSaveState, SAVE_STATE.MANUAL);
 
-  // app.js is sibling-owned: the reported one-line diff swaps the call to rop3Host.saves.requestQuickSave
-  const appSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.ok(appSrc.includes("if (row?.action === 'save')"), 'sys-row save arm exists in app.js');
+  // The sys-row save arm lives in the menus-shell lane: the reported one-line
+  // diff swaps the call to rop3Host.saves.requestQuickSave.
+  const shellSrc = fs.readFileSync(path.join(repo, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
+  assert.ok(shellSrc.includes("if (row?.action === 'save')"), 'sys-row save arm exists in menus-shell.js');
   // move back means: mode-0 save opens msg 0x12 instead of 0x10, showing collection text on manual save (S3 back).
 });
 

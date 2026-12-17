@@ -207,11 +207,19 @@ function renderListText(classified, headlessByPack, knownRed, opts, selected) {
     }
     if (selected.length > 40) lines.push(`    ... and ${selected.length - 40} more`);
   }
+  if (opts.packs.length > 0) {
+    const exclusiveForPacks = classified.tests.filter((t) => t.exclusive
+      && opts.packs.includes(Number(String(t.pack).replace('pack', ''))));
+    if (exclusiveForPacks.length > 0) {
+      lines.push(`  exclusive (T4, outside --pack execution): ${exclusiveForPacks.length} test file(s)`);
+      for (const t of exclusiveForPacks) lines.push(`    [${t.tier}/${t.pack}] ${t.path} (${t.runner})`);
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
 async function runT0Static({ root, changed, packs, tracker, timeoutScale }) {
-  const args = [join(root, 'scripts', 'qa-static.mjs')];
+  const args = [join(root, 'scripts', 'qa-static.mjs'), '--complexity-strict'];
   if (changed) args.push('--changed');
   if (packs.length === 1) args.push('--pack', String(packs[0]));
   const run = await runProcess({
@@ -438,6 +446,36 @@ async function runSelectedTests({ root, selected, opts, knownRed, tracker, outDi
   return stages;
 }
 
+/**
+ * Parse every `FAIL ...` block from headless stdout so multiple failing
+ * browser cases are not collapsed to a single trailing slice. Indented
+ * detail lines (e.g. `  :: ...`) immediately following a FAIL line are
+ * folded into that entry. Falls back to stderr / trailing stdout when no
+ * FAIL line was printed (crash/timeout before any case reported).
+ * @param {{ exitCode: number | null, stdout: string, stderr: string }} run
+ * @returns {string[]}
+ */
+function headlessFailures(run) {
+  if (run.exitCode === 0) return [];
+  /** @type {string[]} */
+  const failures = [];
+  let collecting = false;
+  for (const line of run.stdout.split(/\r?\n/)) {
+    if (/^FAIL\b/.test(line)) {
+      failures.push(line);
+      collecting = true;
+    } else if (collecting && /^\s+\S/.test(line)) {
+      failures[failures.length - 1] += `\n${line}`;
+    } else {
+      collecting = false;
+    }
+  }
+  const stderr = run.stderr.trim();
+  if (stderr) failures.push(stderr);
+  if (failures.length === 0) failures.push(stderr || run.stdout.trim().slice(-400));
+  return failures;
+}
+
 async function runHeadlessQuick({ root, filter, workers, requireEnding, tracker, timeoutScale }) {
   const args = [join(root, 'scripts', 'qa-headless.mjs'), '--workers', String(workers)];
   if (filter) args.push('--filter', filter);
@@ -457,7 +495,7 @@ async function runHeadlessQuick({ root, filter, workers, requireEnding, tracker,
     status: run.timedOut ? 'timeout' : run.exitCode === 0 ? 'pass' : 'fail',
     exitCode: run.exitCode,
     durationMs: run.durationMs,
-    failures: run.exitCode === 0 ? [] : [run.stderr.trim() || run.stdout.trim().slice(-400)],
+    failures: headlessFailures(run),
   };
 }
 

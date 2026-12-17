@@ -10,7 +10,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodeBranchTable, readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
 import { recordingContext } from './rop2-primitive-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost } from './rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, loadRop3AuditHostModules, readRop3HostSources } from './rop3-gauge-clock-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -157,7 +157,8 @@ export async function runRenderAudit(root, { measureSource = true } = {}) {
   const contract = readRenderContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32'))), art = loadOriginalArt(root);
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
   const [rules, painter, artContract] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js'].map(load));
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const hostModules = await loadRop3AuditHostModules(load);
+  const host = extractGaugeHost(readRop3HostSources(root)), live = createRop3MiniHost(host, rules, painter, artContract, hostModules);
   const checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, fields: {}, samples: [] }; checks.push(row);

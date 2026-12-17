@@ -1,5 +1,5 @@
 /** Minigame form placement delegating directly to `roP5AnchoredLayout` (`ui/coords.js`). */
-import { roP5AnchoredLayout } from '../../ui/coords.js';
+import { roP5AnchoredLayout } from '../coords.js';
 
 export function roP5MinigameLayout(form, width = form.header.w, height = form.header.h) {
   const rects = roP5AnchoredLayout(form, width, height);

@@ -1,5 +1,7 @@
 # Preserved APK extraction and analysis tools
 
+> [추출 자산·KB 안내](../../docs/EXTRACTED_ASSETS.md) · [문서 허브](../../docs/README.md)
+
 These sources were recovered from the maintainer's local, git-ignored `.analysis/` tree. Only reusable code is copied here; the APKs, VFS records, generated JSON/PNG files, and third-party packages are not included.
 
 Run commands from the repository root so paths such as `.analysis/rop2/...` resolve. Tools with file-relative paths have been adjusted to resolve their original input/output locations beneath the repository root. Their `.analysis` outputs remain ignored working data.

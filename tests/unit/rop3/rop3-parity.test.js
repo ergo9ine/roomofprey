@@ -2,16 +2,16 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { changeUseItemRoP3 } from '../../../src/packs/rop3/core/items.js';
-import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
+import { getActiveRoP3PatchPolicy, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
 import * as W3 from '../../../src/packs/rop3/core/world.js';
-import { rop3QmCount, rop3QmKey, rop3QmSetState } from '../../../src/packs/rop3/render/quickmenu.js';
+import { createRop3QuickMenuHost } from '../../../src/packs/rop3/host/quick-menu.js';
+import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/rop3-parity-items.test.js ---
@@ -53,22 +53,31 @@ function itemMenu(s, held = 0, partner = 1) {
   const q = { bag: Array.from({ length: 16 }, (_, i) => s.game.itemSlots[i] ?? -1),
     sel: held, held6: held, cur0: partner, state: 2, cm: Array.from({ length: 5 }, () => [0, 0]) };
   const shell = { leaf: { kind: 'item', qm: q, cursor: held } };
-  const source = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const start = source.indexOf('    function rop3QmExec(');
-  const end = source.indexOf('    function rop3QmKeyNative(', start);
-  assert.ok(start >= 0 && end > start);
-  const ctx = () => ({ nt: s.wait === 'popup', checkGetItemList: () => {
-    s.dismissPopup(); return s.popup !== null ? 1 : 0;
-  } });
-  const exec = runInNewContext(`${source.slice(start, end)}\nrop3QmExec;`, {
-    canvas: { dataset: {} }, rop3: { session: s }, rop3Shell: shell,
-    rop3ItemEventOccur: false, rop3QmCount, rop3QmSetState, rop3QmCtx: ctx,
-    rop3QmClose: () => { shell.leaf = null; return 'closed'; },
-    rop3ItemData: { itemById: new Map(content.items.map(r => [r.id, r])),
-      recipeById: new Map(content.recipes.map(r => [r.id, r])),
-      disasmById: new Map(content.disassembly.map(r => [r.id, r])) },
-  });
-  return { q, shell, exec, dismiss: () => exec(rop3QmKey(q, -5, ctx()), 'notice') };
+  // The real Pack-3 host QuickMenu lane (host/quick-menu.js) replaces the old
+  // source scrape of `rop3QmExec`: install it on the shared host state and call
+  // the same production `rop3QmExec` / `rop3QmKeyNative` seams directly.
+  const c = {
+    patchPolicy: getActiveRoP3PatchPolicy(),
+    canvas: { dataset: {} },
+    rop3: { session: s },
+    state: createRop3HostState(),
+  };
+  c.state.session.sessionObj = s;
+  c.state.shell.shell = shell;
+  c.state.art.itemData = {
+    itemById: new Map(content.items.map((r) => [r.id, r])),
+    recipeById: new Map(content.recipes.map((r) => [r.id, r])),
+    disasmById: new Map(content.disassembly.map((r) => [r.id, r])),
+  };
+  c.rop3CloseLeaf = () => { shell.leaf = null; return 'closed'; };
+  c.rop3RenderRoomWithBand = async () => ({});
+  createRop3QuickMenuHost(c);
+  return {
+    q,
+    shell,
+    exec: (calls, via) => c.rop3QmExec(calls, via),
+    dismiss: () => c.rop3QmKeyNative(-5, 'notice'),
+  };
 }
 
 test('C13: native result callback calls first-slot lookup, changeItem, and signed disassembly getter', () => {

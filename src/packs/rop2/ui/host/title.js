@@ -48,6 +48,10 @@
  *    or throwing) publishes 'rop2TitleError' with a greppable 'seam REFUSED'
  *    marker — never a silent swallow (paint only clears the key while no
  *    refusal is latched).
+ *  - ROP2-B19 patched storage refusals (new-game delete, ResReQ save,
+ *    shop read/purchase) also latch `state.titleNotice`, painted on canvas
+ *    every frame (a bottom popup strip) until a navigating key/tap, a
+ *    successful retry, or a remount clears it; it never blocks input.
  *
  * ctx.session SEAM (all optional, guarded via callSeam):
  *  titleActivate(target, row)   app-owned targets ('options', 'collection',
@@ -78,7 +82,7 @@ import {
   describeRoP2ConfirmDraw, paintRoP2TitlePlan, describeRoP2MenuFrameBackDraw,
   describeRoP2TitleHelpDraw, describeRoP2NetPopupDraw, describeRoP2NetConnectingDraw,
   ROP2_NET_CONNECTING,
-  describeRoP2CashShopDraw, describeRoP2CashDetailDraw, describeRoP2CashConfirmDraw,
+  ROP2_CASH_SHOP, rop2CashShopGeom, describeRoP2CashShopDraw, describeRoP2CashDetailDraw, describeRoP2CashConfirmDraw,
   describeRoP2CashOfflineDraw, describeRoP2CashSuccessDraw, describeRoP2QuitAppDraw,
   describeRoP2ResReqDraw, ROP2_RESREQ, resReqZoneAt, startMenuShiftRow,
   ROP2_BOOT_SPLASH, describeRoP2BootSplashDraw, rop2ConfirmInfoLines,
@@ -90,14 +94,13 @@ import { makeFrameClock, DEFAULT_TICK_MS as ROP2_HOST_TICK_MS } from '../../../.
 import { makePublisher, callSeam, clientPointer, jsonCap, bankText } from '../../../../platform/shell/surface-contract.js';
 import { getRoP2FrameSliceMs } from '../../core/cadence.js';
 import { paintRoP2HostBackdrop, paintRoP2HostCancel } from './backdrop.js';
-import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../render/menu.js';
 import {
   secondaryCancelZoneAt, secondarySubtitleAt,
   helpTabAt, helpTabOutcome, helpKeyOutcome,
   quitConfirmTapOutcome, quitConfirmOkOutcome,
 } from '../secondary.js';
-import { ROP2_HELPMENU, ROP2_HELP_PRODUCT, ROP2_HELP_VERSION } from '../../render/secondary.js';
-import { rop2HelpPageLines } from '../../render/menu.js';
+import { ROP2_HELPMENU, ROP2_HELP_PRODUCT, ROP2_HELP_VERSION, ROP2_SAVE_POPUP } from '../../render/secondary.js';
+import { ROP2_DRAW_BACK, rop2DrawBackStep, rop2HelpPageLines } from '../../render/menu.js';
 import { rop2InitTouchPoint } from '../key-latch.js';
 import { applyRoP2Patch, resolveRoP2PatchPolicy } from '../../core/patches/policy.js';
 
@@ -113,6 +116,14 @@ const TITLE_MOT_KEYS = Object.freeze(['intro', 'idle', 'exit', 'backdrop']);
  *  @0x6b9e0, the state-35 cash arm @0x6bd84, QuitApp @0x636c0). */
 const SUB_MENU_PHASES = Object.freeze(new Set(['start', 'confirm', 'resreq', 'help', 'net', 'cash', 'quit']));
 const EMPTY_LCD_OPT = Object.freeze({});
+// ROP2-B19: patched storage refusals paint this one-line notice on canvas
+// (the DOM status line is clipped and dataset keys are audit-only). It is
+// non-blocking: navigation/retry clears it, a fresh refusal re-sets it.
+const TITLE_NOTICE_SAVE_FAILED = ROP2_SAVE_POPUP.failTexts.normal; // '저장 실패'
+const TITLE_NOTICE_READ_FAILED = '불러오기 실패';
+const TITLE_NOTICE_BAG_FULL = '가방이 가득 찼습니다';
+const TITLE_NOTICE_FRAME_H = 19; // rop2PopupMsgFrame 1-line height (11+4+4)
+const TITLE_NOTICE_CASH_GAP = 3; // clear px above cash-shop dsc box
 
 function titlePolicy(ctx) {
   return resolveRoP2PatchPolicy(ctx?.policy);
@@ -130,12 +141,17 @@ function formatSeamFailureDetail(result, error) {
   return '';
 }
 
+function showTitleNotice(state, text) { state.titleNotice = text; }
+
+function clearTitleNotice(state) { state.titleNotice = null; }
+
 function runNamedTitleSeam({ session, method, target, state, publish, policy, site, args = [] }) {
   if (typeof session?.[method] !== 'function') return { present: false, ok: true };
   try {
     const result = session[method](...args);
     if (isSeamFailureResult(result) && applyRoP2Patch(policy, 'ROP2-B19', site, { target, reason: result?.reason ?? 'failed' })) {
       state.seamBlocked = true;
+      showTitleNotice(state, TITLE_NOTICE_SAVE_FAILED);
       publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}"${formatSeamFailureDetail(result)}`);
       return { present: true, ok: false };
     }
@@ -158,6 +174,7 @@ function runTitleDeleteSeam(ctx, state, publish, seamConfirm) {
     });
     if (!extra.ok) return false;
     state.seamBlocked = false;
+    clearTitleNotice(state);
     publish('rop2TitleError', '');
     return true;
   }
@@ -166,7 +183,7 @@ function runTitleDeleteSeam(ctx, state, publish, seamConfirm) {
     state, publish, policy, site: 'NewGame_selectNewGame:delete-save-failure',
   });
   if (fallback.present) {
-    if (fallback.ok) { state.seamBlocked = false; publish('rop2TitleError', ''); }
+    if (fallback.ok) { state.seamBlocked = false; clearTitleNotice(state); publish('rop2TitleError', ''); }
     return fallback.ok;
   }
   return seamConfirm('confirm:newGame:delete', 0);
@@ -195,7 +212,7 @@ function runResReqAutoSaveSeam(ctx, state, publish, seamConfirm) {
   if (!ok && applyRoP2Patch(policy, 'ROP2-B19', 'ResReQ_KeyPressed:restart-save-failure', { target: 'confirm:restart:save' })) {
     return false;
   }
-  if (ok) { state.seamBlocked = false; publish('rop2TitleError', ''); }
+  if (ok) { state.seamBlocked = false; clearTitleNotice(state); publish('rop2TitleError', ''); }
   return true;
 }
 
@@ -209,20 +226,24 @@ function executeCashPurchaseSeam(session, item) {
 }
 
 function applyCashPurchaseRefusal(opts) {
-  const { state, cashOwned, cashSelectUnowned, publish, raise, policy, item, res, error } = opts;
-  const reason = res?.reason ?? (error ? String(error?.message ?? error) : 'bag-full');
+  const { state, cashOwned, cashSelectUnowned: selectUnowned, publish, raise, policy, item, res, error } = opts;
+  const reason = res?.reason ?? (error ? String(error?.message ?? error) : 'save-failed');
   if (!applyRoP2Patch(policy, 'ROP2-B19', 'NetMenu_buySuc:bag-full-refusal', { item, reason })) {
     return false;
   }
   const owned = cashOwned();
   state.seamBlocked = true;
+  const notice = reason === 'bag-full'
+    ? TITLE_NOTICE_BAG_FULL
+    : (reason === 'storage-read-failed' ? TITLE_NOTICE_READ_FAILED : TITLE_NOTICE_SAVE_FAILED);
+  showTitleNotice(state, notice);
   const msg = reason === 'bag-full'
     ? 'rop2 host title: cash purchase REFUSED "bag-full" — 가방이 가득 찼습니다.'
     : `rop2 host title: cash purchase REFUSED "${reason}"`;
   publish('rop2TitleError', msg);
   state.cash.pendingSuccess = null;
   state.cash.screen = 'shop';
-  state.cash.shopSel = cashSelectUnowned(owned);
+  state.cash.shopSel = (item === 0 || item === 1) && !owned[item] ? item : selectUnowned(owned);
   state.cash.owned = owned;
   state.cash.cashBuy = 1;
   delete state.cash.successItem;
@@ -274,38 +295,9 @@ function transitionBackToStartPhase(state, ctx, publish) {
   publish('rop2TitlePhase', 'start');
 }
 
-export function createRoP2TitleAdapter(ctx = {}) {
-  const publish = makePublisher(ctx);
-  const nowMs = () => {
-    try { const v = ctx.now?.(); return Number.isFinite(v) ? v : Date.now(); } catch { return Date.now(); }
-  };
-  const networkCadence = (on) => { try { ctx.networkCadence?.(on); } catch { /* host cadence best-effort */ } };
-  const frames = makeFrameClock(ctx, { fixed: true });
-  // GameMenu_drawSubMenuTitle @0x46e88/0x46eac shares ONE frame byte across
-  // every title-chain owner (title submenus, OptMenu overlay, Collection hub).
-  const subPhase = ctx.subTitlePhase ?? { cell: 0 };
-  // Shared global HF pen (see state.hfPen). The production host passes one
-  // object (ctx.hfPen) to every pack-2 owner; an adapter built without it
-  // (unit tests) keeps the native seed locally.
-  const hfPen = (ctx.hfPen && typeof ctx.hfPen === 'object') ? ctx.hfPen : { color: '#ffffff' };
-  if (typeof hfPen.color !== 'string') hfPen.color = '#ffffff';
-  let pendingPoint = null;
-  let pendingTouch = null;
-  const clearPendingTouchPoint = () => {
-    pendingPoint = null;
-    pendingTouch = null;
-    if (ctx.keyLatch) rop2InitTouchPoint(ctx.keyLatch);
-    try { ctx.onClearTouchPoint?.(); } catch { /* best effort */ }
-  };
-  const currentGlobalFrame = () => {
-    if (typeof ctx.globalFrame === 'function') return ctx.globalFrame() | 0;
-    if (typeof ctx.globalFrame === 'number') return ctx.globalFrame | 0;
-    if (typeof ctx.session?.gameFrameCount === 'function') return ctx.session.gameFrameCount() | 0;
-    if (typeof ctx.session?.gameFrameCount === 'number') return ctx.session.gameFrameCount | 0;
-    if (typeof ctx.session?.gameoverFrameCount === 'function') return ctx.session.gameoverFrameCount() | 0;
-    return frames.frames;
-  };
-  const state = {
+
+function createInitialTitleState(subPhase, hfPen) {
+  return {
     mounted: false,
     phase: 'title',
     splashFrame: 0, // drawn boot-splash frames (GameInfo 1..71, EAFrame 72..113)
@@ -338,6 +330,7 @@ export function createRoP2TitleAdapter(ctx = {}) {
     resreq: { resState: 0, isRestart: 0, frame: 0, penColor: '#ffffff' }, // _iResReQState + _isRestart (ResReQ_OnMsgOpen @0x7303c/@0x73040 seed 0/0)
     deleteNotice: false,
     seamBlocked: false, // latched until a seam call succeeds (holds the error visible)
+    titleNotice: null, // ROP2-B19 on-canvas storage-failure line (painted per frame until retry/navigation)
     lastEvent: null,
     // S21-14/S21-16 draw-before-advance presentation snapshot: Title_Render
     // @0x386cc draws the current cell and only then stores the returned cell
@@ -352,1877 +345,2244 @@ export function createRoP2TitleAdapter(ctx = {}) {
     // @0x63e24 dispatches at its head and still draws its six rows that
     // frame); tick() must not re-stage the post-input state over it.
     stagedInput: false,
+    // Selection snapshot captured with a stagedPlan (see selStateSnapshot):
+    // the plan outlives the dispatch that staged it, so its mirror must.
+    stagedSelSnapshot: null,
   };
+}
 
-  /** A key/tap belongs to this frame's Process half: its state change is
-   *  already in the live state and must be presented by the next paint, not
-   *  hidden behind the previous tick's snapshot. */
-  function invalidateDraw() {
-    state.drawValid = false;
-  }
-
-  /** Live display words for the title/menu/drawBack painters, read per paint
-   *  like the native (DM_Initialize @0x37de8 writes W/H/CX/CY from the live
-   *  surface once; Title_Render @0x3863c, MenuFrame_Render @0x63e24 and
-   *  MenuFrame_drawBack @0x639f8 re-read the words every frame and re-anchor
-   *  - pure re-anchor, the art never scales). The canvas backing store IS
-   *  this port's live display word (boot.paintTitle reads it the same way).
-   *  Returns null at the 240x400 reference instance (and with no canvas, as
-   *  in the headless plan mirror) so the describes take their canonical
-   *  reference path there - numerically identical either way. */
-  const liveLcd = () => resolveTitleAdapterLcd(ctx);
-  const liveLcdOpt = () => resolveTitleAdapterLcd(ctx) || EMPTY_LCD_OPT;
-  const liveLcdPolicyOpt = () => {
-    const lcd = resolveTitleAdapterLcd(ctx);
-    const policy = titlePolicy(ctx);
-    return lcd ? { ...lcd, policy } : { policy };
+function createTitleRuntime(ctx) {
+  const publish = makePublisher(ctx);
+  const nowMs = () => {
+    try { const v = ctx.now?.(); return Number.isFinite(v) ? v : Date.now(); } catch { /* expected: host clock falls back to wall clock */ return Date.now(); }
   };
+  const networkCadence = (on) => { try { ctx.networkCadence?.(on); } catch { /* expected: host cadence is best-effort */ } };
+  const frames = makeFrameClock(ctx, { fixed: true });
+  // GameMenu_drawSubMenuTitle @0x46e88/0x46eac shares ONE frame byte across
+  // every title-chain owner (title submenus, OptMenu overlay, Collection hub).
+  const subPhase = ctx.subTitlePhase ?? { cell: 0 };
+  // Shared global HF pen: the production host passes one object (ctx.hfPen)
+  // to every pack-2 owner; an adapter built without it (unit tests) keeps
+  // the native seed locally.
+  const hfPen = (ctx.hfPen && typeof ctx.hfPen === 'object') ? ctx.hfPen : { color: '#ffffff' };
+  if (typeof hfPen.color !== 'string') hfPen.color = '#ffffff';
+  const state = createInitialTitleState(subPhase, hfPen);
+  return { ctx, publish, nowMs, networkCadence, frames, subPhase, hfPen, pendingPoint: null, pendingTouch: null, state };
+}
 
-  function raise(event) {
-    state.lastEvent = event;
-    publish('rop2TitleEvent', event ?? '');
-  }
+function clearStagedFrameState(t) {
+  t.state.stagedPlan = null;
+  t.state.stagedSelSnapshot = null;
+  t.state.stagedPhase = null;
+}
 
-  /** Row presentation model (MenuFrame_Process 0x61198 / MenuFrame_Render
-   *  0x63e24): select-in runs to completion on the cursor row; while idle the
-   *  cursor row pulses every pulsePeriodFrames (sentinel logic internal).
-   *  Non-cursor rows are static.
-   *  Split into the native Process and Render halves:
-   *   - stepMenuFrameProcess runs BEFORE MenuFrame_Render's head touch check
-   *     (@0x68c80 MainFrame_Process -> @0x61198 MenuFrame_Process before
-   *     @0x68c84 MainFrame_Render -> @0x63e44/@0x63fa4 MenuFrame_checkTouchPoint),
-   *     advancing the 30-frame countdown -> pulse motion 2 cell 0.
-   *   - stepMenuFrameRender runs AFTER the head touch check (@0x63fa8 -> @0x63e50),
-   *     snapshotting the drawn cells for this callback's paint and then
-   *     incrementing the active row (@0x63eec/@0x63ef0; overrun wrap to
-   *     selectedStatic + zero countdown @0x63f80-0x63f9c). */
-  function stepMenuFrameProcess(frameIndex) {
-    const M = ROP2_MAIN_MENU_MOTION;
-    for (let i = 0; i < state.rows.length; i += 1) {
-      const r = state.rows[i];
-      if (i !== state.cursor) {
-        if (r.mot !== M.unselectedStatic || r.cell > 0) { r.mot = M.unselectedStatic; r.cell = 0; r.pulseAt = null; }
-        continue;
-      }
-      // MenuFrame_Process @0x611b4-0x611e4: countdown 30 -> motion 2 (cell
-      // zeroed by MenuFrame_setMainSprMotion @0x61110) before the render.
-      if (r.mot === M.selectedStatic && r.pulseAt !== null && frameIndex - r.pulseAt >= M.pulsePeriodFrames) {
-        r.mot = M.pulse; r.cell = 0; r.pulseAt = null;
-      }
+function clearStagedInputFlags(t) {
+  t.state.stagedInput = false;
+  if (t.ctx && typeof t.ctx === 'object') t.ctx.collectionActivationPending = false;
+}
+
+function clearPendingTouchPoint(t) {
+  t.pendingPoint = null;
+  t.pendingTouch = null;
+  if (t.ctx.keyLatch) rop2InitTouchPoint(t.ctx.keyLatch);
+  try { t.ctx.onClearTouchPoint?.(); } catch { /* expected: host touch-point clear is best-effort */ }
+}
+
+function currentGlobalFrame(t) {
+  if (typeof t.ctx.globalFrame === 'function') return t.ctx.globalFrame() | 0;
+  if (typeof t.ctx.globalFrame === 'number') return t.ctx.globalFrame | 0;
+  if (typeof t.ctx.session?.gameFrameCount === 'function') return t.ctx.session.gameFrameCount() | 0;
+  if (typeof t.ctx.session?.gameFrameCount === 'number') return t.ctx.session.gameFrameCount | 0;
+  if (typeof t.ctx.session?.gameoverFrameCount === 'function') return t.ctx.session.gameoverFrameCount() | 0;
+  return t.frames.frames;
+}
+
+/** A key/tap belongs to this frame's Process half: its state change is
+ *  already in the live state and must be presented by the next paint, not
+ *  hidden behind the previous tick's snapshot. */
+function invalidateDraw(t) {
+  t.state.drawValid = false;
+}
+
+/** Live display words for the title/menu/drawBack painters, read per paint
+ *  like the native (DM_Initialize @0x37de8 writes W/H/CX/CY from the live
+ *  surface once; Title_Render @0x3863c, MenuFrame_Render @0x63e24 and
+ *  MenuFrame_drawBack @0x639f8 re-read the words every frame and re-anchor
+ *  - pure re-anchor, the art never scales). The canvas backing store IS
+ *  this port's live display word (boot.paintTitle reads it the same way).
+ *  Returns null at the 240x400 reference instance (and with no canvas, as
+ *  in the headless plan mirror) so the describes take their canonical
+ *  reference path there - numerically identical either way. */
+function liveLcd(t) {
+  return resolveTitleAdapterLcd(t.ctx);
+}
+
+function liveLcdOpt(t) {
+  return resolveTitleAdapterLcd(t.ctx) || EMPTY_LCD_OPT;
+}
+
+function liveLcdPolicyOpt(t) {
+  const lcd = resolveTitleAdapterLcd(t.ctx);
+  const policy = titlePolicy(t.ctx);
+  return lcd ? { ...lcd, policy } : { policy };
+}
+
+function raiseTitleEvent(t, event) {
+  t.state.lastEvent = event;
+  t.publish('rop2TitleEvent', event ?? '');
+}
+
+/** Row presentation model (MenuFrame_Process 0x61198 / MenuFrame_Render
+ *  0x63e24): select-in runs to completion on the cursor row; while idle the
+ *  cursor row pulses every pulsePeriodFrames (sentinel logic internal).
+ *  Non-cursor rows are static.
+ *  Split into the native Process and Render halves:
+ *   - stepMenuFrameProcess runs BEFORE MenuFrame_Render's head touch check
+ *     (@0x68c80 MainFrame_Process -> @0x61198 MenuFrame_Process before
+ *     @0x68c84 MainFrame_Render -> @0x63e44/@0x63fa4 MenuFrame_checkTouchPoint),
+ *     advancing the 30-frame countdown -> pulse motion 2 cell 0.
+ *   - stepMenuFrameRender runs AFTER the head touch check (@0x63fa8 -> @0x63e50),
+ *     snapshotting the drawn cells for this callback's paint and then
+ *     incrementing the active row (@0x63eec/@0x63ef0; overrun wrap to
+ *     selectedStatic + zero countdown @0x63f80-0x63f9c). */
+function stepMenuFrameProcess(t, frameIndex) {
+  const M = ROP2_MAIN_MENU_MOTION;
+  for (let i = 0; i < t.state.rows.length; i += 1) {
+    const r = t.state.rows[i];
+    if (i !== t.state.cursor) {
+      if (r.mot !== M.unselectedStatic || r.cell > 0) { r.mot = M.unselectedStatic; r.cell = 0; r.pulseAt = null; }
+      continue;
     }
-    state.drawRows = state.rows.map((r) => ({ ...r }));
-  }
-
-  function stepMenuFrameRender(frameIndex) {
-    const M = ROP2_MAIN_MENU_MOTION;
-    state.paintRows = state.rows.map((r) => ({ mot: r.mot, cell: r.cell }));
-    state.paintPhase = 'menu';
-    state.drawValid = true;
-    // MenuFrame_Render @0x63eec draws this cell, then @0x63ef0 stores +1 and
-    // @0x63f80-0x63f9c switches to static + zeroes the countdown on overrun.
-    const cur = state.rows[state.cursor];
-    if (cur.mot === M.selectIn) {
-      cur.cell += 1;
-      if (cur.cell >= M.selectInCells) { cur.mot = M.selectedStatic; cur.cell = 0; cur.pulseAt = frameIndex; }
-    } else if (cur.mot === M.pulse) {
-      cur.cell += 1;
-      if (cur.cell >= M.pulseCells) { cur.mot = M.selectedStatic; cur.cell = 0; cur.pulseAt = frameIndex; }
+    // MenuFrame_Process @0x611b4-0x611e4: countdown 30 -> motion 2 (cell
+    // zeroed by MenuFrame_setMainSprMotion @0x61110) before the render.
+    if (r.mot === M.selectedStatic && r.pulseAt !== null && frameIndex - r.pulseAt >= M.pulsePeriodFrames) {
+      r.mot = M.pulse; r.cell = 0; r.pulseAt = null;
     }
   }
+  t.state.drawRows = t.state.rows.map((r) => ({ ...r }));
+}
 
-  function selectRow(row) {
-    if (row === state.cursor) return;
-    // changeMenuMot: ALL six rows to base 3 synchronously, then the new row
-    // to base 0 + counter -1 (sentinel = pulseAt null) — the old row never
-    // paints one more animated frame.
-    state.cursor = row;
-    state.rows = ROP2_MAIN_MENU_ROWS.map((unused, i) => ({
-      mot: i === row ? ROP2_MAIN_MENU_MOTION.selectIn : ROP2_MAIN_MENU_MOTION.unselectedStatic,
-      cell: 0, pulseAt: null,
-    }));
-    state.drawRows = state.rows.map((r) => ({ ...r }));
+function stepMenuFrameRender(t, frameIndex) {
+  const M = ROP2_MAIN_MENU_MOTION;
+  t.state.paintRows = t.state.rows.map((r) => ({ mot: r.mot, cell: r.cell }));
+  t.state.paintPhase = 'menu';
+  t.state.drawValid = true;
+  // MenuFrame_Render @0x63eec draws this cell, then @0x63ef0 stores +1 and
+  // @0x63f80-0x63f9c switches to static + zeroes the countdown on overrun.
+  const cur = t.state.rows[t.state.cursor];
+  if (cur.mot === M.selectIn) {
+    cur.cell += 1;
+    if (cur.cell >= M.selectInCells) { cur.mot = M.selectedStatic; cur.cell = 0; cur.pulseAt = frameIndex; }
+  } else if (cur.mot === M.pulse) {
+    cur.cell += 1;
+    if (cur.cell >= M.pulseCells) { cur.mot = M.selectedStatic; cur.cell = 0; cur.pulseAt = frameIndex; }
   }
+}
 
-  /** The MenuFrame_OnMsgOpen motion walk (@0x63be0, shared by the arg-0 and
-   *  arg-1 entries): cursor row -> base 1 (selectedStatic, NOT the select-in),
-   *  every other row -> base 3, _iCurSelFrm = 0 (fresh counter = pulseAt now,
-   *  first pulse 30 frames later). */
-  function resetRowMotions() {
-    state.rows = ROP2_MAIN_MENU_ROWS.map((unused, i) => ({
-      mot: i === state.cursor ? ROP2_MAIN_MENU_MOTION.selectedStatic : ROP2_MAIN_MENU_MOTION.unselectedStatic,
-      cell: 0, pulseAt: i === state.cursor ? frames.frames : null,
-    }));
-    state.drawRows = state.rows.map((r) => ({ ...r }));
+function selectTitleMenuRow(t, row) {
+  if (row === t.state.cursor) return;
+  // changeMenuMot: ALL six rows to base 3 synchronously, then the new row
+  // to base 0 + counter -1 (sentinel = pulseAt null) — the old row never
+  // paints one more animated frame.
+  t.state.cursor = row;
+  t.state.rows = ROP2_MAIN_MENU_ROWS.map((unused, i) => ({
+    mot: i === row ? ROP2_MAIN_MENU_MOTION.selectIn : ROP2_MAIN_MENU_MOTION.unselectedStatic,
+    cell: 0, pulseAt: null,
+  }));
+  t.state.drawRows = t.state.rows.map((r) => ({ ...r }));
+}
+
+/** The MenuFrame_OnMsgOpen motion walk (@0x63be0, shared by the arg-0 and
+ *  arg-1 entries): cursor row -> base 1 (selectedStatic, NOT the select-in),
+ *  every other row -> base 3, _iCurSelFrm = 0 (fresh counter = pulseAt now,
+ *  first pulse 30 t.frames later). */
+function resetMenuRowMotions(t) {
+  t.state.rows = ROP2_MAIN_MENU_ROWS.map((unused, i) => ({
+    mot: i === t.state.cursor ? ROP2_MAIN_MENU_MOTION.selectedStatic : ROP2_MAIN_MENU_MOTION.unselectedStatic,
+    cell: 0, pulseAt: i === t.state.cursor ? t.frames.frames : null,
+  }));
+  t.state.drawRows = t.state.rows.map((r) => ({ ...r }));
+}
+
+/** Pull the shared M_SUB frame into the adapter snapshot. */
+function syncSubCell(t) {
+  t.state.subCell = t.subPhase.cell | 0;
+  t.state.drawSubCell = t.state.subCell;
+}
+
+/** Advance the ONE shared M_SUB frame byte (drawSubMenuTitle @0x46eac). */
+function stepSubCell(t) {
+  t.state.drawSubCell = t.state.subCell;
+  t.state.subCell = (t.state.subCell + 1) % ROP2_SUBTITLE.cells;
+  t.subPhase.cell = t.state.subCell;
+}
+
+/** Item ownership for the t.state-30 shop: items 130/131 in the saved bag
+ *  (Item_haveItem @0x57178 read by NetMenu_OnStateMsgOpen @0x6c9ac/0x6c9c4). */
+function readCashOwned(t) {
+  // Host seams: the live saved bag first, then the older ownership probe
+  // some harnesses still pass.
+  const item = callSeam(t.ctx.session, 'saveItemState');
+  if (item && Array.isArray(item.itemSlots)) {
+    return [
+      item.itemSlots.some((v) => Number.isInteger(v) && (v & 0xff) === 130),
+      item.itemSlots.some((v) => Number.isInteger(v) && (v & 0xff) === 131),
+    ];
   }
+  const probe = callSeam(t.ctx.session, 'titleCashOwned') ?? null;
+  return [probe?.keywordKey === true, probe?.profileKey === true];
+}
 
-  /** Pull the shared M_SUB frame into the adapter snapshot. */
-  function syncSubCell() {
-    state.subCell = subPhase.cell | 0;
-    state.drawSubCell = state.subCell;
+/** NetMenu_OnStateMsgOpen(1,30) load-refusal surface (P2-10): the saves
+ *  adapter already published rop2SaveError and (patched) kept the live bag
+ *  intact; latch the title error beside the preserved bag instead of
+ *  silently proceeding on a wiped bag. The storage-read classification is
+ *  what BLOCKS shop entry in the callers (the shop does not open on
+ *  unreadable data); other failures keep the preexisting open behaviour. */
+function surfaceCashLoadFailure(t, result) {
+  if (!isSeamFailureResult(result)) { clearTitleNotice(t.state); return; }
+  t.state.seamBlocked = true;
+  if (isCashLoadStorageRefusal(result)) showTitleNotice(t.state, TITLE_NOTICE_READ_FAILED);
+  t.publish('rop2TitleError', `rop2 host title: seam REFUSED "titleLoadItemData"${formatSeamFailureDetail(result)}`);
+}
+
+/** P2-10: only the saves adapter's tagged storage-read refusal blocks shop
+ *  entry — a missing seam (null), a generic false, or a strict-original
+ *  result never classifies as a storage failure here. */
+function isCashLoadStorageRefusal(result) {
+  return Boolean(result) && typeof result === 'object' && result.ok === false && result.reason === 'storage-read-failed';
+}
+
+/** NetMenu_OnStateMsgOpen(1,30) @0x6c934: reload the stored item data and
+ *  select the first UNOWNED row (0, or 1 when only row 0 is owned); with
+ *  both owned store -1 (0x6c9ec `mvnne`). */
+function cashSelectUnowned(owned) {
+  if (owned[0] && owned[1]) return -1;
+  return owned[0] ? 1 : 0;
+}
+
+function toTitleMenu(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  t.state.pendingToMenu = false;
+  t.state.titleBgmLatched = true;
+  t.state.menuBgmLatched = false;
+  t.state.phase = 'menu';
+  t.state.cursor = 0;
+  t.state.drawSubCell = t.state.subCell;
+  resetMenuRowMotions(t);
+  invalidateDraw(t);
+  raiseTitleEvent(t, 'to-menu');
+  callSeam(t.ctx.session, 'titleOnPhase', 'menu');
+}
+
+function toTitleStart(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  t.state.phase = 'start';
+  t.state.startSel = callSeam(t.ctx.session, 'titleHasSave') ? ROP2_START_MENU.defaultCursorWithSave : 0;
+  t.state.drawStartSel = t.state.startSel;
+  t.state.drawSubCell = t.state.subCell;
+  callSeam(t.ctx.session, 'titleOnPhase', 'start');
+}
+
+function toTitleConfirm(t, kind) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  t.state.phase = 'confirm';
+  t.state.confirmKind = kind;
+  t.state.deleteNotice = false;
+  t.state.drawSubCell = t.state.subCell;
+  // setSelMenu curSel @0x74f7c/0x74e90/0x74d98: newGame 1, continue 0, restart 1.
+  t.state.confirmSel = ROP2_CONFIRM_POPUP.defaultCursor[kind] ?? 0;
+  // The three OnMsgOpen arms run GameData_LoadForMainMenu @0x40df4 while
+  // _isMustRead stands (@0x75040/@0x74f4c/@0x74e60): the popup's info lines
+  // print the stored run's floor/room and team/playtime globals.
+  t.state.confirmInfo = callSeam(t.ctx.session, 'titleSaveInfo') ?? null;
+  callSeam(t.ctx.session, 'titleOnPhase', 'confirm');
+}
+
+function toTitleHelp(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  // HelpMenu_OnMsgOpen(1) @0x46148: subtitle 2, setMenu(8) + setText(0).
+  t.state.phase = 'help';
+  t.state.help = { section: 0, page: 0 };
+  t.state.drawSubCell = t.state.subCell;
+  callSeam(t.ctx.session, 'titleOnPhase', 'help');
+}
+
+function toTitleNet(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  // NetMenu_OnMsgOpen(1,0) @0x6c818: Init + ChangeNetState(0) (consent
+  // popup T_MAINM[23], _isAskConn reset to 0 = cursor on 아니오 @0x6aa30).
+  // MainFrame_Process has been counting during the menu, so drawBack's
+  // scanline phase starts from that global frame (S23-22).
+  ROP2_DRAW_BACK.frame = t.frames.frames;
+  t.state.phase = 'net';
+  t.state.net = { netState: 0, askConn: 0, connElapsedMs: 0, connAccumMs: 0, connCell: 0, drawConnCell: 0, connStartMs: 0, dueFailure: false, paintConn: null };
+  t.state.drawSubCell = t.state.subCell;
+  callSeam(t.ctx.session, 'titleOnPhase', 'net');
+}
+
+function toTitleCash(t) {
+  syncSubCell(t);
+  ROP2_DRAW_BACK.frame = t.frames.frames;
+  clearPendingTouchPoint(t);
+  if (t.state.cash?.pendingSuccess?.touchOrigin) {
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+    t.networkCadence(false);
   }
-
-  /** Advance the ONE shared M_SUB frame byte (drawSubMenuTitle @0x46eac). */
-  function stepSubCell() {
-    state.drawSubCell = state.subCell;
-    state.subCell = (state.subCell + 1) % ROP2_SUBTITLE.cells;
-    subPhase.cell = state.subCell;
+  // NetMenu_FreeRes @0x6c660 -> SP_releaseSpResS releases CONN when the
+  // previous NetMenu owner closes (Gbm_ReleaseImage -> UM_knlFree clears
+  // the image pointer @0x75f80..0x75f84). The root-to-cash entry runs
+  // NetMenu_Init @0x6c7a8, which reloads the zero image pointer, and
+  // SP_loadSprite @0x72a18..0x72a20 unconditionally stores frame byte 0 at
+  // sprite+0x38 (= _cSprConn+0x40). Retries and the success-to-shop path
+  // never FreeRes, so they keep the loaded cell.
+  t.state.net.connCell = 0;
+  t.state.net.drawConnCell = 0;
+  t.state.net.paintConn = null;
+  // NetMenu_OnMsgOpen cash arm lands on ChangeNetState(30): the two-item
+  // T_CASH list. The saved bag is reloaded and the first unowned row is
+  // selected (NetMenu_OnStateMsgOpen @0x6c988..0x6c9f4); only an unowned
+  // row can be activated.
+  const loadResult = callSeam(t.ctx.session, 'titleLoadItemData'); // NetMenu t.state 30 entry @0x6c988
+  if (isCashLoadStorageRefusal(loadResult)) {
+    // P2-10: a refused bag reload (patched) must not open the shop on stale
+    // owned info (a cold live bag would buy [130] over the unread [4]) —
+    // stay on the menu, navigable, so re-entering retries the reload. No
+    // writes and no purchase are reachable from this refused action.
+    surfaceCashLoadFailure(t, loadResult);
+    raiseTitleEvent(t, 'cash-load-refused');
+    return;
   }
+  t.state.phase = 'cash';
+  surfaceCashLoadFailure(t, loadResult);
+  const owned = readCashOwned(t);
+  t.state.cash = { screen: 'shop', shopSel: cashSelectUnowned(owned), cashBuy: 1, owned, pendingSuccess: null };
+  t.state.drawSubCell = t.state.subCell;
+  callSeam(t.ctx.session, 'titleOnPhase', 'cash');
+}
 
-  /** Item ownership for the state-30 shop: items 130/131 in the saved bag
-   *  (Item_haveItem @0x57178 read by NetMenu_OnStateMsgOpen @0x6c9ac/0x6c9c4). */
-  function cashOwned() {
-    // Host seams: the live saved bag first, then the older ownership probe
-    // some harnesses still pass.
-    const item = callSeam(ctx.session, 'saveItemState');
-    if (item && Array.isArray(item.itemSlots)) {
-      return [
-        item.itemSlots.some((v) => Number.isInteger(v) && (v & 0xff) === 130),
-        item.itemSlots.some((v) => Number.isInteger(v) && (v & 0xff) === 131),
-      ];
+function toTitleQuit(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  // QuitApp_OnMsgOpen @0x63350: _isQuitGame seeded 0 = cursor on 아니오.
+  t.state.phase = 'quit';
+  t.state.quit = { quitV: 0 };
+  callSeam(t.ctx.session, 'titleOnPhase', 'quit');
+}
+
+/** Sub-surface close (the native MenuFrame_OnMsgOpen(0)): back to the menu
+ *  WITHOUT touching the row cursor — unlike toTitleMenu(t) (title->menu entry,
+ *  which resets to row 0) — but re-running the motion walk (cursor row ->
+ *  base 1, others -> base 3, counter 0). Every title sub-surface returns
+ *  this way. */
+function backToTitleMenu(t) {
+  syncSubCell(t);
+  clearPendingTouchPoint(t);
+  t.state.menuBgmLatched = false;
+  t.state.phase = 'menu';
+  t.state.drawSubCell = t.state.subCell;
+  resetMenuRowMotions(t);
+  callSeam(t.ctx.session, 'titleOnPhase', 'menu');
+}
+
+function activateMainMenuRow(t, row) {
+  const target = ROP2_MAIN_MENU_ROWS[row].target;
+  t.publish('rop2TitleTarget', target);
+  if (target === 'start') { toTitleStart(t); return 'activate-start-menu'; }
+  if (target === 'help') { toTitleHelp(t); return 'activate-help-menu'; }
+  if (target === 'network') { toTitleNet(t); return 'activate-net-menu'; }
+  if (target === 'cash-shop') { toTitleCash(t); return 'activate-cash-shop'; }
+  if (target === 'quit') { toTitleQuit(t); return 'activate-quit-app'; }
+  callSeam(t.ctx.session, 'titleActivate', target, row);
+  return `activate:${target}`;
+}
+
+function activateStartMenuRow(t, row) {
+  const target = ROP2_START_MENU.targets[row];
+  // ORIGINAL-BUG P2-S07-03: StartMenu_checkTouchPoint @0x73e54 scans 6 touch rows, accepting invisible rows 4 and 5
+  // Phantom touch rows 4/5 (StartMenu_checkTouchPoint scans six zones
+  // @0x73ebc): -5 reaches StartMenu_selectStartMenu @0x75070 whose
+  // `cmp r0,#3 / addls` table falls to the default `bx lr` @0x750ac.
+  if (target === undefined) { raiseTitleEvent(t, `start-phantom:${row}`); return 'none'; }
+  t.publish('rop2TitleTarget', target);
+  // With no save file ALL THREE load arms skip their popup and go straight
+  // to LoadFrame_setLoadWhat(3) with _iNewMenuState forced to 0 — the plain
+  // new-game load (NewGame_OnMsgOpen @0x74fc4 -> @0x75030; Continue_OnMsgOpen
+  // @0x74ed8 -> @0x74f34 strb 0 + setLoadWhat(3); Restart_OnMsgOpen @0x74de0
+  // -> @0x74e48 strb 0 + setLoadWhat(3)). LoadFrame_Process lw3 @0x5b784
+  // then runs LoadGame(1) + GameFrame_newGame @0x5b7d0 (no _mapToLoad, no
+  // file). Reuse the already-wired new-game YES seam so the browser starts
+  // the identical run without fabricating a popup.
+  if (target === 'new-game' || target === 'continue' || target === 'restart') {
+    const hasSave = typeof t.ctx.session?.titleHasSave === 'function'
+      ? callSeam(t.ctx.session, 'titleHasSave')
+      : undefined;
+    if (hasSave === null && applyRoP2Patch(titlePolicy(t.ctx), 'ROP2-B19', 'StartMenu_selectStartMenu:read-save-failure', { target })) {
+      clearPendingTouchPoint(t);
+      t.state.phase = 'start';
+      t.state.seamBlocked = true;
+      showTitleNotice(t.state, TITLE_NOTICE_READ_FAILED);
+      t.publish('rop2TitleError', `rop2 host title: seam REFUSED "titleHasSave" (${target}: storage-read-failed)`);
+      raiseTitleEvent(t, `${target}-read-refused`);
+      return `activate:${target}:read-refused`;
     }
-    const probe = callSeam(ctx.session, 'titleCashOwned') ?? null;
-    return [probe?.keywordKey === true, probe?.profileKey === true];
-  }
-
-  /** NetMenu_OnStateMsgOpen(1,30) @0x6c934: reload the stored item data and
-   *  select the first UNOWNED row (0, or 1 when only row 0 is owned); with
-   *  both owned store -1 (0x6c9ec `mvnne`). */
-  function cashSelectUnowned(owned) {
-    if (owned[0] && owned[1]) return -1;
-    return owned[0] ? 1 : 0;
-  }
-
-  function toMenu() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    state.pendingToMenu = false;
-    state.titleBgmLatched = true;
-    state.menuBgmLatched = false;
-    state.phase = 'menu';
-    state.cursor = 0;
-    state.drawSubCell = state.subCell;
-    resetRowMotions();
-    invalidateDraw();
-    raise('to-menu');
-    callSeam(ctx.session, 'titleOnPhase', 'menu');
-  }
-
-  function toStart() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    state.phase = 'start';
-    state.startSel = callSeam(ctx.session, 'titleHasSave') ? ROP2_START_MENU.defaultCursorWithSave : 0;
-    state.drawStartSel = state.startSel;
-    state.drawSubCell = state.subCell;
-    callSeam(ctx.session, 'titleOnPhase', 'start');
-  }
-
-  function toConfirm(kind) {
-    syncSubCell();
-    clearPendingTouchPoint();
-    state.phase = 'confirm';
-    state.confirmKind = kind;
-    state.deleteNotice = false;
-    state.drawSubCell = state.subCell;
-    // setSelMenu curSel @0x74f7c/0x74e90/0x74d98: newGame 1, continue 0, restart 1.
-    state.confirmSel = ROP2_CONFIRM_POPUP.defaultCursor[kind] ?? 0;
-    // The three OnMsgOpen arms run GameData_LoadForMainMenu @0x40df4 while
-    // _isMustRead stands (@0x75040/@0x74f4c/@0x74e60): the popup's info lines
-    // print the stored run's floor/room and team/playtime globals.
-    state.confirmInfo = callSeam(ctx.session, 'titleSaveInfo') ?? null;
-    callSeam(ctx.session, 'titleOnPhase', 'confirm');
-  }
-
-  function toHelp() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    // HelpMenu_OnMsgOpen(1) @0x46148: subtitle 2, setMenu(8) + setText(0).
-    state.phase = 'help';
-    state.help = { section: 0, page: 0 };
-    state.drawSubCell = state.subCell;
-    callSeam(ctx.session, 'titleOnPhase', 'help');
-  }
-
-  function toNet() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    // NetMenu_OnMsgOpen(1,0) @0x6c818: Init + ChangeNetState(0) (consent
-    // popup T_MAINM[23], _isAskConn reset to 0 = cursor on 아니오 @0x6aa30).
-    // MainFrame_Process has been counting during the menu, so drawBack's
-    // scanline phase starts from that global frame (S23-22).
-    ROP2_DRAW_BACK.frame = frames.frames;
-    state.phase = 'net';
-    state.net = { netState: 0, askConn: 0, connElapsedMs: 0, connAccumMs: 0, connCell: 0, drawConnCell: 0, connStartMs: 0, dueFailure: false, paintConn: null };
-    state.drawSubCell = state.subCell;
-    callSeam(ctx.session, 'titleOnPhase', 'net');
-  }
-
-  function toCash() {
-    syncSubCell();
-    ROP2_DRAW_BACK.frame = frames.frames;
-    clearPendingTouchPoint();
-    if (state.cash?.pendingSuccess?.touchOrigin) {
-      frames.tickMs = ROP2_HOST_TICK_MS;
-      networkCadence(false);
-    }
-    // NetMenu_FreeRes @0x6c660 -> SP_releaseSpResS releases CONN when the
-    // previous NetMenu owner closes (Gbm_ReleaseImage -> UM_knlFree clears
-    // the image pointer @0x75f80..0x75f84). The root-to-cash entry runs
-    // NetMenu_Init @0x6c7a8, which reloads the zero image pointer, and
-    // SP_loadSprite @0x72a18..0x72a20 unconditionally stores frame byte 0 at
-    // sprite+0x38 (= _cSprConn+0x40). Retries and the success-to-shop path
-    // never FreeRes, so they keep the loaded cell.
-    state.net.connCell = 0;
-    state.net.drawConnCell = 0;
-    state.net.paintConn = null;
-    // NetMenu_OnMsgOpen cash arm lands on ChangeNetState(30): the two-item
-    // T_CASH list. The saved bag is reloaded and the first unowned row is
-    // selected (NetMenu_OnStateMsgOpen @0x6c988..0x6c9f4); only an unowned
-    // row can be activated.
-    state.phase = 'cash';
-    callSeam(ctx.session, 'titleLoadItemData'); // NetMenu state 30 entry @0x6c988
-    const owned = cashOwned();
-    state.cash = { screen: 'shop', shopSel: cashSelectUnowned(owned), cashBuy: 1, owned, pendingSuccess: null };
-    state.drawSubCell = state.subCell;
-    callSeam(ctx.session, 'titleOnPhase', 'cash');
-  }
-
-  function toQuit() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    // QuitApp_OnMsgOpen @0x63350: _isQuitGame seeded 0 = cursor on 아니오.
-    state.phase = 'quit';
-    state.quit = { quitV: 0 };
-    callSeam(ctx.session, 'titleOnPhase', 'quit');
-  }
-
-  /** Sub-surface close (the native MenuFrame_OnMsgOpen(0)): back to the menu
-   *  WITHOUT touching the row cursor — unlike toMenu() (title->menu entry,
-   *  which resets to row 0) — but re-running the motion walk (cursor row ->
-   *  base 1, others -> base 3, counter 0). Every title sub-surface returns
-   *  this way. */
-  function backToMenu() {
-    syncSubCell();
-    clearPendingTouchPoint();
-    state.menuBgmLatched = false;
-    state.phase = 'menu';
-    state.drawSubCell = state.subCell;
-    resetRowMotions();
-    callSeam(ctx.session, 'titleOnPhase', 'menu');
-  }
-
-  function menuActivate(row) {
-    const target = ROP2_MAIN_MENU_ROWS[row].target;
-    publish('rop2TitleTarget', target);
-    if (target === 'start') { toStart(); return 'activate-start-menu'; }
-    if (target === 'help') { toHelp(); return 'activate-help-menu'; }
-    if (target === 'network') { toNet(); return 'activate-net-menu'; }
-    if (target === 'cash-shop') { toCash(); return 'activate-cash-shop'; }
-    if (target === 'quit') { toQuit(); return 'activate-quit-app'; }
-    callSeam(ctx.session, 'titleActivate', target, row);
-    return `activate:${target}`;
-  }
-
-  function startActivate(row) {
-    const target = ROP2_START_MENU.targets[row];
-    // ORIGINAL-BUG P2-S07-03: StartMenu_checkTouchPoint @0x73e54 scans 6 touch rows, accepting invisible rows 4 and 5
-    // Phantom touch rows 4/5 (StartMenu_checkTouchPoint scans six zones
-    // @0x73ebc): -5 reaches StartMenu_selectStartMenu @0x75070 whose
-    // `cmp r0,#3 / addls` table falls to the default `bx lr` @0x750ac.
-    if (target === undefined) { raise(`start-phantom:${row}`); return 'none'; }
-    publish('rop2TitleTarget', target);
-    // With no save file ALL THREE load arms skip their popup and go straight
-    // to LoadFrame_setLoadWhat(3) with _iNewMenuState forced to 0 — the plain
-    // new-game load (NewGame_OnMsgOpen @0x74fc4 -> @0x75030; Continue_OnMsgOpen
-    // @0x74ed8 -> @0x74f34 strb 0 + setLoadWhat(3); Restart_OnMsgOpen @0x74de0
-    // -> @0x74e48 strb 0 + setLoadWhat(3)). LoadFrame_Process lw3 @0x5b784
-    // then runs LoadGame(1) + GameFrame_newGame @0x5b7d0 (no _mapToLoad, no
-    // file). Reuse the already-wired new-game YES seam so the browser starts
-    // the identical run without fabricating a popup.
-    if ((target === 'new-game' || target === 'continue' || target === 'restart')
-      && callSeam(ctx.session, 'titleHasSave') !== true) {
-      clearPendingTouchPoint(); // LoadFrame lw3 -> GameFrame_SetElementFunc @0x432f4 -> MainFrame_ElementPointXY @0x5bec8
-      state.phase = 'start';
-      raise(`${target}-direct`);
-      const served = seamConfirm('confirm:newGame:yes', 0);
+    if (hasSave !== true) {
+      clearPendingTouchPoint(t); // LoadFrame lw3 -> GameFrame_SetElementFunc @0x432f4 -> MainFrame_ElementPointXY @0x5bec8
+      t.state.phase = 'start';
+      raiseTitleEvent(t, `${target}-direct`);
+      const served = runTitleConfirmSeam(t, 'confirm:newGame:yes', 0);
       return served ? 'activate:new-game' : 'activate:new-game:seam-refused';
     }
-    if (target === 'new-game' || target === 'continue' || target === 'restart') {
-      toConfirm(target === 'new-game' ? 'newGame' : target);
-      return `confirm:${target}`;
-    }
-    clearPendingTouchPoint(); // Collection_OnMsgOpen @0x742b8 -> Collection_SetElementFunc @0x72f98 -> MainFrame_ElementPointXY @0x5bec8
-    callSeam(ctx.session, 'titleActivate', target, row);
-    return `activate:${target}`;
+    t.state.seamBlocked = false;
+    clearTitleNotice(t.state);
+    t.publish('rop2TitleError', '');
+    toTitleConfirm(t, target === 'new-game' ? 'newGame' : target);
+    return `confirm:${target}`;
   }
+  clearPendingTouchPoint(t); // Collection_OnMsgOpen @0x742b8 -> Collection_SetElementFunc @0x72f98 -> MainFrame_ElementPointXY @0x5bec8
+  callSeam(t.ctx.session, 'titleActivate', target, row);
+  return `activate:${target}`;
+}
 
-  /** The ONLY way a confirm answer reaches the host — an unservable seam is
-   *  published on rop2TitleError ('seam REFUSED'), never swallowed silently. */
-  function seamConfirm(target, row) {
-    const session = ctx.session;
-    if (typeof session?.titleActivate !== 'function') {
-      state.seamBlocked = true;
-      publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}" — session.titleActivate is missing`);
-      return false;
+/** The ONLY way a confirm answer reaches the host — an unservable seam is
+ *  published on rop2TitleError ('seam REFUSED'), never swallowed silently. */
+function runTitleConfirmSeam(t, target, row) {
+  const session = t.ctx.session;
+  if (typeof session?.titleActivate !== 'function') {
+    t.state.seamBlocked = true;
+    t.publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}" — session.titleActivate is missing`);
+    return false;
+  }
+  let result;
+  try {
+    result = session.titleActivate(target, row);
+  } catch (error) {
+    t.state.seamBlocked = true;
+    t.publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}" — ${String(error?.message ?? error)}`);
+    return false;
+  }
+  if (isSeamFailureResult(result) && applyRoP2Patch(titlePolicy(t.ctx), 'ROP2-B19', 'NewGame:seam-write-failure', { target, reason: result?.reason ?? 'failed' })) {
+    t.state.seamBlocked = true;
+    showTitleNotice(t.state, TITLE_NOTICE_SAVE_FAILED);
+    t.publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}"${formatSeamFailureDetail(result)}`);
+    return false;
+  }
+  t.state.seamBlocked = false;
+  clearTitleNotice(t.state);
+  t.publish('rop2TitleError', '');
+  return true;
+}
+
+/** NetMenu KeyPressed(-5) @0x6d0c0 for states 0/1: cursor on 아니오 ->
+ *  ChangeMainMenuFrame (back to the menu; the title path always takes the
+ *  OnMsgOpen(0) arm — the from-flag @0xa3415 is bss-zero with no writer);
+ *  cursor on 예 -> Network_Rank_Use (the attempt). The port has no radio,
+ *  so the attempt resolves synchronously to the t.state-1 failure surface
+ *  (native: Connect(3,0) -> t.state 2 -> netConnectCB -> Network_Error ->
+ *  t.state 1, T_MAINM[26], _iNetworkType==3 arm @0x69404). */
+/** Approved ROP2-B04: the drawn cancel control on the ranking connecting
+ *  screen (and the CLR key) cancel the attempt and land where the native
+ *  offline timeout lands (t.state 1, the T_MAINM[26] retry popup). The port
+ *  keeps the t.state-2 progress animation and the > 60000 ms (300 x 200 ms t.frames; Network_CheckConnTime 0x69808-0x69814) timeout native. */
+function cancelNetConnect(t) {
+  t.networkCadence(false);
+  t.state.net.netState = 1;
+  t.state.net.connElapsedMs = 0;
+  t.state.net.connAccumMs = 0;
+  t.state.net.connStartMs = 0;
+  t.state.net.connCell = 0;
+  t.state.net.drawConnCell = 0;
+  t.state.net.paintConn = null;
+  t.frames.tickMs = ROP2_HOST_TICK_MS;
+  t.networkCadence(false);
+  raiseTitleEvent(t, 'net-cancel');
+  return 'net-cancel';
+}
+
+/** NetMenu consent resolve (states 0/1, -5 arm @0x6d0c0): cursor on
+ *  아니오 -> NetMenu_ChangeMainMenuFrame (@0x6d160, the menu); cursor on
+ *  예 -> Network_Rank_Use (@0x6d0dc), which tails to Network_Connect(3,0)
+ *  (@0x6a314/@0x6a338) and enters the t.state-2 connecting screen — offline
+ *  the tick timeout lands on the t.state-1 retry popup. */
+function resolveNetConsent(t) {
+  if (t.state.net.askConn === 0) {
+    backToTitleMenu(t);
+    raiseTitleEvent(t, 'net-back');
+    return 'net-back';
+  }
+  const first = t.state.net.netState === 0;
+  t.state.net.netState = 2;
+  // S18-17: Network_Connect(3,0) -> ChangeNetState(2) + setFrameRateNet(5)
+  // (200 ms) + attempt start stamp (0x6a090/0x6a0d4). The retry keeps the
+  // previous SPR_CONN cell: ChangeNetState never resets +0x40.
+  t.state.net.connElapsedMs = 0;
+  t.state.net.connAccumMs = 0;
+  // Network_Connect @0x6a000 / Network_SMS_Con_Agree @0x6a1b8 stamp the
+  // 64-bit _iNetConTime anchor (@0x6a090/@0x6a0d4); Network_CheckConnTime
+  // @0x6978c samples MC_knlCurrentTime against it, not a frame count.
+  t.state.net.connStartMs = t.nowMs();
+  t.state.net.drawConnCell = t.state.net.connCell;
+  t.state.net.dueFailure = false;
+  t.state.net.paintConn = { cell: t.state.net.connCell };
+  t.frames.tickMs = 200;
+  t.networkCadence(true);
+  raiseTitleEvent(t, first ? 'net-attempt' : 'net-retry');
+  return first ? 'net-attempt' : 'net-retry';
+}
+
+/** NetMenu_KeyPressed t.state 30 OK (@0x6ce58/@0x6ce98: cursor+0x1f):
+ *  the shop row opens its purchase detail (t.state 31+sel), never the
+ *  offline screen directly. */
+function attemptCashPurchase(t) {
+  // NetMenu_KeyPressed t.state 30 @0x6ce84: -1 (both owned) is refused;
+  // ChangeNetState(31+sel) writes _isCashBuy=1 for 31/32/33 (@0x6aabc).
+  if (t.state.cash.shopSel < 0 || t.state.cash.owned[t.state.cash.shopSel]) return 'none';
+  t.state.cash.screen = 'detail';
+  t.state.cash.cashBuy = 1;
+  raiseTitleEvent(t, 'cash-detail');
+  return 'cash-detail';
+}
+
+/** NetMenu KeyPressed(-5) for states 31-35 (the shared @0x6cd98 arm):
+ *  cursor on 아니오 (or CLR) -> ChangeNetState(30), the shop (@0x6d14c);
+ *  cursor on 예 advances 31/32 -> 33 (@0x6d17c), 33 -> 34 (@0x6d188),
+ *  and 34/35 runs Network_Cash_Use (offline -> t.state 35 again). */
+function resolveCashAction(t) {
+  if (t.state.cash.cashBuy === 0) {
+    t.state.cash.screen = 'shop';
+    t.state.cash.pendingSuccess = null;
+    raiseTitleEvent(t, 'cash-shop');
+    return 'cash-shop';
+  }
+  if (t.state.cash.screen === 'detail') {
+    // ChangeNetState(31/32) writes _isCashBuy=1 (@0x6aabc).
+    t.state.cash.screen = 'confirmA';
+    t.state.cash.cashBuy = 1;
+    raiseTitleEvent(t, 'cash-confirm-a');
+    return 'cash-confirm-a';
+  }
+  if (t.state.cash.screen === 'confirmA') {
+    // ChangeNetState(33) writes _isCashBuy=1; 34 writes 0 (@0x6aa08).
+    t.state.cash.screen = 'confirmB';
+    t.state.cash.cashBuy = 0;
+    raiseTitleEvent(t, 'cash-confirm-b');
+    return 'cash-confirm-b';
+  }
+  if (t.state.cash.screen === 'confirmB' || t.state.cash.screen === 'offline') {
+    // S07-10: 34/35 예 -> Network_Cash_Use @0x6a2a4 -> Network_Connect(1,item)
+    // @0x69fcc -> MyTimer_setFrameRateNet @0x6a000 (200 ms) + ChangeNetState(2)
+    // @0x6a08c + requestMTX (@0x1b8680). NativeBridge_frame (@0x1a8870 ->
+    // @0x1aa910) delivers MTX_Result_CB(0) @0x696f8 in the host-frame tail
+    // immediately after timerLoop (@0x1aa978 -> @0x1aa988..0x1aaa40).
+    t.state.cash.screen = 'pending';
+    t.state.cash.pendingSuccess = { item: t.state.cash.shopSel | 0 };
+    t.state.cash.pendingCell = t.state.net.connCell | 0;
+    t.frames.tickMs = 200;
+    t.networkCadence(true);
+    raiseTitleEvent(t, 'cash-attempt');
+    return 'cash-attempt';
+  }
+  raiseTitleEvent(t, 'cash-retry');
+  return 'cash-retry';
+}
+
+/** MTX_Result_CB @0x696f8 (result 0/-9) -> NetMenu_buySuc @0x6ab28:
+ *  insert key 130/131, set _switchColl bit 0/1, GameData_SaveItemData
+ *  @0x40cfc, then ChangeNetState(37/38). */
+function completeCashSuccess(t) {
+  const item = t.state.cash.pendingSuccess?.item;
+  if (item !== 0 && item !== 1) return false;
+  const { refused, res, error } = executeCashPurchaseSeam(t.ctx.session, item);
+  if (refused && applyCashPurchaseRefusal({
+    state: t.state, cashOwned: () => readCashOwned(t), cashSelectUnowned, publish: t.publish, raise: (event) => raiseTitleEvent(t, event), policy: titlePolicy(t.ctx), item, res, error,
+  })) {
+    return false;
+  }
+  t.state.seamBlocked = false;
+  clearTitleNotice(t.state);
+  t.publish('rop2TitleError', '');
+  t.state.cash.pendingSuccess = null;
+  t.state.cash.screen = 'success';
+  t.state.cash.successItem = item;
+  t.state.cash.owned = readCashOwned(t);
+  t.state.cash.cashBuy = 1;
+  raiseTitleEvent(t, 'cash-success');
+  return true;
+}
+
+/** S07-10: NativeBridge_frame (@0x1a8870 -> @0x1aa910) checks the pending MTX
+ *  result flag (@0x1aa988..0x1aaa40) after guest timerLoop (@0x1aa978) in the
+ *  same host-frame invocation, running MTX_Result_CB(0) (@0x696f8 ->
+ *  NetMenu_buySuc @0x6ab28 -> Network_Close @0x693a4 -> MyTimer_setFrameRateMenu
+ *  @0x693dc, 50 ms) while leaving any already-armed timer deadline intact. */
+function flushTitleHostFrameTail(t) {
+  if (!t.state.mounted || t.state.phase !== 'cash' || !t.state.cash.pendingSuccess) return false;
+  const ok = completeCashSuccess(t);
+  t.frames.tickMs = ROP2_HOST_TICK_MS;
+  t.frames.carry = 0;
+  t.networkCadence(false);
+  invalidateDraw(t);
+  return ok;
+}
+
+/** QuitApp KeyPressed(-5) @0x63cd0: cursor on 아니오 -> OnMsgOpen(0)
+ *  (menu); cursor on 예 -> MC_knlExit(0x1b) @0x63ce8 (terminates the pack session). */
+function resolveQuitAction(t) {
+  const outcome = quitConfirmOkOutcome('quit-app', t.state.quit.quitV);
+  if (outcome.action === 'title-menu') {
+    backToTitleMenu(t);
+    raiseTitleEvent(t, 'quit-back');
+    return 'quit-back';
+  }
+  t.state.mounted = false;
+  t.state.phase = 'exited';
+  t.publish('rop2TitlePhase', 'exited');
+  t.publish('rop2Exit', '1');
+  callSeam(t.ctx.session, 'titleExit', 0x1b);
+  callSeam(t.ctx.session, 'titleOnPhase', 'exited');
+  raiseTitleEvent(t, 'quit-exit');
+  return 'quit-exit';
+}
+
+function getHelpMaxPage(t) {
+  const content = t.ctx.content?.() ?? null;
+  return rop2HelpPageLines(content, t.state.help.section, 0).maxPage;
+}
+
+function resolveConfirmPopup(t, yes) {
+  const kind = t.state.confirmKind;
+  if (yes && kind === 'newGame' && !t.state.deleteNotice) {
+    // NewGame_selectNewGame @0x753bc(0), subtitle 4 + _iNewMenuState 0:
+    // MX_sdRemove("at") @0x75400, _isFileDelete = 1 / _isFileExist = 0 /
+    // _isMustRead = 1 (@0x7542c-0x75434), setPopupMsg(4, 9, 0x50) @0x7543c —
+    // the delete step answers BEFORE the '삭제되었습니다.' notice shows, and
+    // only the notice's own -5 (NewGame_KeyPressed @0x754a8 -> @0x755e4
+    // setLoadWhat(3)) starts the run (the host's new-game load performs
+    // the "at" removal; nothing else can run between the two).
+    raiseTitleEvent(t, 'confirm-newGame-delete');
+    const served = runTitleDeleteSeam(t.ctx, t.state, t.publish, (target, row) => runTitleConfirmSeam(t, target, row));
+    if (!served) {
+      clearPendingTouchPoint(t);
+      resetConfirmState(t.state);
+      transitionBackToStartPhase(t.state, t.ctx, t.publish);
+      return 'confirm-yes:seam-refused';
     }
-    let result;
-    try {
-      result = session.titleActivate(target, row);
-    } catch (error) {
-      state.seamBlocked = true;
-      publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}" — ${String(error?.message ?? error)}`);
-      return false;
+    t.state.deleteNotice = true;
+    return 'delete-notice';
+  }
+  if (yes && kind === 'restart') {
+    // NewGame_selectNewGame @0x753bc(0), subtitle 4 + _iNewMenuState 2
+    // (@0x753f4 bne) -> `b ResReQ_OnMsgOpen` @0x75468: the restart asks a
+    // SECOND time (T_MAINM[7]) before anything loads.
+    clearPendingTouchPoint(t); // ResReQ_OnMsgOpen @0x73000 (@0x73064) -> MainFrame_ElementPointXY @0x5bec8
+    t.state.phase = 'resreq';
+    resetConfirmState(t.state);
+    // ORIGINAL-BUG P2-S07-R3-V01: ResReQ_OnMsgOpen @0x73000 and ResReQ_KeyPressed @0x752d4 never call HF_SetColor, so fast keyboard restart inherits the last painted HF pen (#4c4c4c after Yes-selected NewGame_Render @0x759b0) into t.state-1 ResReQ_Render @0x74cf8.
+    t.state.resreq = { resState: 0, isRestart: 0, frame: 0, penColor: resolveTitleResReqInitPen(t.hfPen, titlePolicy(t.ctx)) }; // @0x7303c / @0x73040
+    raiseTitleEvent(t, 'confirm-restart-resreq');
+    callSeam(t.ctx.session, 'titleOnPhase', 'resreq');
+    return 'resreq-open';
+  }
+  clearPendingTouchPoint(t);
+  t.state.phase = 'start';
+  resetConfirmState(t.state);
+  raiseTitleEvent(t, `confirm-${kind}-${yes ? 'yes' : 'no'}`);
+  const served = runTitleConfirmSeam(t, `confirm:${kind}:${yes ? 'yes' : 'no'}`, yes ? 0 : 1);
+  if (!yes || !served) transitionBackToStartPhase(t.state, t.ctx, t.publish);
+  return served ? `confirm-${yes ? 'yes' : 'no'}` : `confirm-${yes ? 'yes' : 'no'}:seam-refused`;
+}
+
+/** ResReQ_KeyPressed @0x752d4 -5 arm. State 0: _isRestart != 0 ->
+ *  GameData_LoadGame(0) + _iResReQState = 1 (@0x75374/@0x7537c, the
+ *  '저장했습니다.' frame); _isRestart == 0 -> StartMenu_OnMsgOpen(0)
+ *  (@0x753a4, cursor kept). State 1: _mapToLoad = 0 + setLoadWhat(3)
+ *  (@0x75340-0x75358) — the restart run starts through the restart seam. */
+function resolveResReqAction(t) {
+  if (t.state.resreq.resState === 1) {
+    clearPendingTouchPoint(t);
+    t.state.phase = 'start';
+    raiseTitleEvent(t, 'resreq-start');
+    const served = runTitleConfirmSeam(t, 'confirm:restart:yes', 0);
+    if (!served) transitionBackToStartPhase(t.state, t.ctx, t.publish);
+    return served ? 'confirm-yes' : 'confirm-yes:seam-refused';
+  }
+  if (t.state.resreq.isRestart !== 0) {
+    // [round-2 item 7] `mov r0,r2(0); bl GameData_LoadGame` @0x75370-0x75374
+    // runs HERE, on the second 예 — the Restart reset and its map-0
+    // auto-save land on storage before '저장했습니다.' shows; the final OK
+    // (t.state 1) only starts the load (LoadFrame lw3, LoadGame(0) again).
+    if (!runResReqAutoSaveSeam(t.ctx, t.state, t.publish, (target, row) => runTitleConfirmSeam(t, target, row))) {
+      clearPendingTouchPoint(t);
+      transitionBackToStartPhase(t.state, t.ctx, t.publish);
+      raiseTitleEvent(t, 'resreq-save-failed');
+      return 'resreq-save:seam-refused';
     }
-    if (isSeamFailureResult(result) && applyRoP2Patch(titlePolicy(ctx), 'ROP2-B19', 'NewGame:seam-write-failure', { target, reason: result?.reason ?? 'failed' })) {
-      state.seamBlocked = true;
-      publish('rop2TitleError', `rop2 host title: seam REFUSED "${target}"${formatSeamFailureDetail(result)}`);
-      return false;
+    t.state.resreq = { ...t.state.resreq, resState: 1, frame: 0, penColor: resolveTitleResReqDonePen(t.state, t.hfPen, titlePolicy(t.ctx)) };
+    raiseTitleEvent(t, 'resreq-saved');
+    return 'resreq-saved';
+  }
+  clearPendingTouchPoint(t);
+  transitionBackToStartPhase(t.state, t.ctx, t.publish);
+  raiseTitleEvent(t, 'resreq-no');
+  return 'resreq-no';
+}
+
+function consumeTitlePendingTouch(t) {
+  if (!t.pendingTouch) return null;
+  const { x: lx, y: ly } = t.pendingTouch;
+  t.pendingTouch = null;
+  if (t.state.phase !== 'help') return null;
+  if (secondaryCancelZoneAt(lx, ly) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  const pg = titleHelpPageAt(lx, ly, liveLcdPolicyOpt(t));
+  if (pg !== -1) {
+    const max = getHelpMaxPage(t);
+    const cur = t.state.help.page;
+    t.state.help.page = pg === 'up' ? (cur <= 0 ? max : cur - 1) : (cur >= max ? 0 : cur + 1);
+    raiseTitleEvent(t, `help-page:${t.state.help.page}`);
+    return 'help-page';
+  }
+  if (secondarySubtitleAt(lx, ly)) { dismissTitleOverlay(t); return 'dismiss'; }
+  const tab = helpTabAt(lx, ly);
+  const verdict = helpTabOutcome(tab, t.state.help.section);
+  if (verdict.action === 'switch') {
+    t.state.help.section = verdict.tab;
+    t.state.help.page = 0;
+    raiseTitleEvent(t, `help-section:${verdict.tab}`);
+    return 'help-section';
+  }
+  return 'none';
+}
+
+function cashScreenStateCode(cash) {
+  switch (cash.screen) {
+    case 'shop': return 30;
+    case 'detail': return 31 + cash.shopSel;
+    case 'confirmA': return 33;
+    case 'confirmB': return 34;
+    case 'pending': return 2;
+    case 'success': return 37 + (cash.successItem | 0);
+    default: return 35;
+  }
+}
+
+
+/** Headless-readable cursor mirror, published on every paint next to the
+ *  audit (`rop2TitleSel`): the phase plus the cursor the native -5 would
+ *  resolve right now. An optional snapshot (see selStateSnapshot) mirrors
+ *  the exact frame a staged plan painted instead of the live state, which
+ *  the frame-head / Render-tail input dispatch may already have moved on;
+ *  fields the snapshot omits fall back to the live state. */
+function selMirror(state, snapshot = null) {
+  const field = (name) => (snapshot && name in snapshot ? snapshot[name] : state[name]);
+  const phase = field('phase');
+  switch (phase) {
+    case 'menu': return `menu:${field('cursor')}`;
+    case 'start': return `start:${field('startSel')}`;
+    case 'confirm': return `confirm:${field('confirmSel') ?? ROP2_CONFIRM_POPUP.defaultCursor[field('confirmKind')] ?? 0}`;
+    case 'help': {
+      const help = field('help') ?? {};
+      return `help:${help.section},${help.page}`;
     }
-    state.seamBlocked = false;
-    publish('rop2TitleError', '');
+    case 'net': {
+      const net = field('net') ?? {};
+      return `net:${net.netState},${net.askConn}`;
+    }
+    case 'cash': {
+      const cash = field('cash') ?? {};
+      const st = cashScreenStateCode(cash);
+      return `cash:${st},${cash.screen === 'shop' ? cash.shopSel : cash.cashBuy}`;
+    }
+    case 'quit': return `quit:${field('quit')?.quitV}`;
+    case 'resreq': {
+      const resreq = field('resreq') ?? {};
+      return `resreq:${resreq.resState},${resreq.isRestart}`;
+    }
+    default: return `${phase}:-`;
+  }
+}
+
+/** Materialized copy of every field selMirror reads, optionally with
+ *  fields overridden (a staged phase/cursor, the drawn paintPhase). The
+ *  nested owner objects are copied so a later in-place dispatch cannot
+ *  drift a snapshot taken for the frame that is about to paint. */
+function selStateSnapshot(state, override = null) {
+  const pick = (name) => (override && name in override ? override[name] : state[name]);
+  return {
+    phase: pick('phase'),
+    cursor: pick('cursor'),
+    startSel: pick('startSel'),
+    confirmSel: pick('confirmSel'),
+    confirmKind: pick('confirmKind'),
+    help: { ...pick('help') },
+    net: { ...pick('net') },
+    cash: { ...pick('cash') },
+    quit: { ...pick('quit') },
+    resreq: { ...pick('resreq') },
+  };
+}
+
+function dismissTitleOverlayInner(t) {
+  if (!t.state.mounted) return false;
+  // The delete notice eats CLR: NewGame_KeyPressed @0x754a8 acts on -5/'5'
+  // only while _isFileDelete stands.
+  if (t.state.phase === 'confirm' && t.state.deleteNotice) return false;
+  if (t.state.phase === 'confirm') {
+    clearPendingTouchPoint(t);
+    resetConfirmState(t.state);
+    transitionBackToStartPhase(t.state, t.ctx, t.publish);
+    raiseTitleEvent(t, 'dismiss-confirm');
     return true;
   }
-
-  /** NetMenu KeyPressed(-5) @0x6d0c0 for states 0/1: cursor on 아니오 ->
-   *  ChangeMainMenuFrame (back to the menu; the title path always takes the
-   *  OnMsgOpen(0) arm — the from-flag @0xa3415 is bss-zero with no writer);
-   *  cursor on 예 -> Network_Rank_Use (the attempt). The port has no radio,
-   *  so the attempt resolves synchronously to the state-1 failure surface
-   *  (native: Connect(3,0) -> state 2 -> netConnectCB -> Network_Error ->
-   *  state 1, T_MAINM[26], _iNetworkType==3 arm @0x69404). */
-  /** Approved ROP2-B04: the drawn cancel control on the ranking connecting
-   *  screen (and the CLR key) cancel the attempt and land where the native
-   *  offline timeout lands (state 1, the T_MAINM[26] retry popup). The port
-   *  keeps the state-2 progress animation and the > 60000 ms (300 x 200 ms frames; Network_CheckConnTime 0x69808-0x69814) timeout native. */
-  function netCancel() {
-    networkCadence(false);
-    state.net.netState = 1;
-    state.net.connElapsedMs = 0;
-    state.net.connAccumMs = 0;
-    state.net.connStartMs = 0;
-    state.net.connCell = 0;
-    state.net.drawConnCell = 0;
-    state.net.paintConn = null;
-    frames.tickMs = ROP2_HOST_TICK_MS;
-    networkCadence(false);
-    raise('net-cancel');
-    return 'net-cancel';
-  }
-
-  /** NetMenu consent resolve (states 0/1, -5 arm @0x6d0c0): cursor on
-   *  아니오 -> NetMenu_ChangeMainMenuFrame (@0x6d160, the menu); cursor on
-   *  예 -> Network_Rank_Use (@0x6d0dc), which tails to Network_Connect(3,0)
-   *  (@0x6a314/@0x6a338) and enters the state-2 connecting screen — offline
-   *  the tick timeout lands on the state-1 retry popup. */
-  function netResolve() {
-    if (state.net.askConn === 0) {
-      backToMenu();
-      raise('net-back');
-      return 'net-back';
-    }
-    const first = state.net.netState === 0;
-    state.net.netState = 2;
-    // S18-17: Network_Connect(3,0) -> ChangeNetState(2) + setFrameRateNet(5)
-    // (200 ms) + attempt start stamp (0x6a090/0x6a0d4). The retry keeps the
-    // previous SPR_CONN cell: ChangeNetState never resets +0x40.
-    state.net.connElapsedMs = 0;
-    state.net.connAccumMs = 0;
-    // Network_Connect @0x6a000 / Network_SMS_Con_Agree @0x6a1b8 stamp the
-    // 64-bit _iNetConTime anchor (@0x6a090/@0x6a0d4); Network_CheckConnTime
-    // @0x6978c samples MC_knlCurrentTime against it, not a frame count.
-    state.net.connStartMs = nowMs();
-    state.net.drawConnCell = state.net.connCell;
-    state.net.dueFailure = false;
-    state.net.paintConn = { cell: state.net.connCell };
-    frames.tickMs = 200;
-    networkCadence(true);
-    raise(first ? 'net-attempt' : 'net-retry');
-    return first ? 'net-attempt' : 'net-retry';
-  }
-
-  /** NetMenu_KeyPressed state 30 OK (@0x6ce58/@0x6ce98: cursor+0x1f):
-   *  the shop row opens its purchase detail (state 31+sel), never the
-   *  offline screen directly. */
-  function cashAttempt() {
-    // NetMenu_KeyPressed state 30 @0x6ce84: -1 (both owned) is refused;
-    // ChangeNetState(31+sel) writes _isCashBuy=1 for 31/32/33 (@0x6aabc).
-    if (state.cash.shopSel < 0 || state.cash.owned[state.cash.shopSel]) return 'none';
-    state.cash.screen = 'detail';
-    state.cash.cashBuy = 1;
-    raise('cash-detail');
-    return 'cash-detail';
-  }
-
-  /** NetMenu KeyPressed(-5) for states 31-35 (the shared @0x6cd98 arm):
-   *  cursor on 아니오 (or CLR) -> ChangeNetState(30), the shop (@0x6d14c);
-   *  cursor on 예 advances 31/32 -> 33 (@0x6d17c), 33 -> 34 (@0x6d188),
-   *  and 34/35 runs Network_Cash_Use (offline -> state 35 again). */
-  function cashResolve() {
-    if (state.cash.cashBuy === 0) {
-      state.cash.screen = 'shop';
-      state.cash.pendingSuccess = null;
-      raise('cash-shop');
-      return 'cash-shop';
-    }
-    if (state.cash.screen === 'detail') {
-      // ChangeNetState(31/32) writes _isCashBuy=1 (@0x6aabc).
-      state.cash.screen = 'confirmA';
-      state.cash.cashBuy = 1;
-      raise('cash-confirm-a');
-      return 'cash-confirm-a';
-    }
-    if (state.cash.screen === 'confirmA') {
-      // ChangeNetState(33) writes _isCashBuy=1; 34 writes 0 (@0x6aa08).
-      state.cash.screen = 'confirmB';
-      state.cash.cashBuy = 0;
-      raise('cash-confirm-b');
-      return 'cash-confirm-b';
-    }
-    if (state.cash.screen === 'confirmB' || state.cash.screen === 'offline') {
-      // S07-10: 34/35 예 -> Network_Cash_Use @0x6a2a4 -> Network_Connect(1,item)
-      // @0x69fcc -> MyTimer_setFrameRateNet @0x6a000 (200 ms) + ChangeNetState(2)
-      // @0x6a08c + requestMTX (@0x1b8680). NativeBridge_frame (@0x1a8870 ->
-      // @0x1aa910) delivers MTX_Result_CB(0) @0x696f8 in the host-frame tail
-      // immediately after timerLoop (@0x1aa978 -> @0x1aa988..0x1aaa40).
-      state.cash.screen = 'pending';
-      state.cash.pendingSuccess = { item: state.cash.shopSel | 0 };
-      state.cash.pendingCell = state.net.connCell | 0;
-      frames.tickMs = 200;
-      networkCadence(true);
-      raise('cash-attempt');
-      return 'cash-attempt';
-    }
-    raise('cash-retry');
-    return 'cash-retry';
-  }
-
-  /** MTX_Result_CB @0x696f8 (result 0/-9) -> NetMenu_buySuc @0x6ab28:
-   *  insert key 130/131, set _switchColl bit 0/1, GameData_SaveItemData
-   *  @0x40cfc, then ChangeNetState(37/38). */
-  function cashSuccess() {
-    const item = state.cash.pendingSuccess?.item;
-    if (item !== 0 && item !== 1) return false;
-    const { refused, res, error } = executeCashPurchaseSeam(ctx.session, item);
-    if (refused && applyCashPurchaseRefusal({
-      state, cashOwned, cashSelectUnowned, publish, raise, policy: titlePolicy(ctx), item, res, error,
-    })) {
-      return false;
-    }
-    state.seamBlocked = false;
-    publish('rop2TitleError', '');
-    state.cash.pendingSuccess = null;
-    state.cash.screen = 'success';
-    state.cash.successItem = item;
-    state.cash.owned = cashOwned();
-    state.cash.cashBuy = 1;
-    raise('cash-success');
+  if (t.state.phase === 'resreq') {
+    // State 0 CLR -> StartMenu_OnMsgOpen(0) (@0x753a0); t.state 1 ignores it.
+    if (t.state.resreq.resState !== 0) return false;
+    clearPendingTouchPoint(t);
+    transitionBackToStartPhase(t.state, t.ctx, t.publish);
+    raiseTitleEvent(t, 'dismiss-resreq');
     return true;
   }
-
-  /** S07-10: NativeBridge_frame (@0x1a8870 -> @0x1aa910) checks the pending MTX
-   *  result flag (@0x1aa988..0x1aaa40) after guest timerLoop (@0x1aa978) in the
-   *  same host-frame invocation, running MTX_Result_CB(0) (@0x696f8 ->
-   *  NetMenu_buySuc @0x6ab28 -> Network_Close @0x693a4 -> MyTimer_setFrameRateMenu
-   *  @0x693dc, 50 ms) while leaving any already-armed timer deadline intact. */
-  function flushHostFrameTail() {
-    if (!state.mounted || state.phase !== 'cash' || !state.cash.pendingSuccess) return false;
-    const ok = cashSuccess();
-    frames.tickMs = ROP2_HOST_TICK_MS;
-    frames.carry = 0;
-    networkCadence(false);
-    invalidateDraw();
-    return ok;
+  if (t.state.phase === 'start') {
+    // StartMenu_KeyPressed CLR -> MenuFrame_OnMsgOpen(0): cursor kept AND
+    // the motion walk re-runs (same as every other sub-surface close).
+    backToTitleMenu(t);
+    raiseTitleEvent(t, 'dismiss-start');
+    return true;
   }
-
-  /** QuitApp KeyPressed(-5) @0x63cd0: cursor on 아니오 -> OnMsgOpen(0)
-   *  (menu); cursor on 예 -> MC_knlExit(0x1b) @0x63ce8 (terminates the pack session). */
-  function quitResolve() {
-    const outcome = quitConfirmOkOutcome('quit-app', state.quit.quitV);
-    if (outcome.action === 'title-menu') {
-      backToMenu();
-      raise('quit-back');
-      return 'quit-back';
-    }
-    state.mounted = false;
-    state.phase = 'exited';
-    publish('rop2TitlePhase', 'exited');
-    publish('rop2Exit', '1');
-    callSeam(ctx.session, 'titleExit', 0x1b);
-    callSeam(ctx.session, 'titleOnPhase', 'exited');
-    raise('quit-exit');
-    return 'quit-exit';
+  if (t.state.phase === 'net' && t.state.net.netState === 2) return false; // t.state 2 swallows CLR (key arm @0x6cd78 ignores every code)
+  if (t.state.phase === 'cash' && (t.state.cash.screen === 'pending' || t.state.cash.screen === 'success' || t.state.cash.pendingSuccess?.touchOrigin)) return false; // states 2/37/38 ignore CLR
+  if (t.state.phase === 'cash' && t.state.cash.screen !== 'shop') {
+    // States 31-35 CLR -> ChangeNetState(30) (@0x6d14c), staying in the NetMenu.
+    t.state.cash.screen = 'shop';
+    raiseTitleEvent(t, 'dismiss-cash-confirm');
+    return true;
   }
-
-  function helpMaxPage() {
-    const content = ctx.content?.() ?? null;
-    return rop2HelpPageLines(content, state.help.section, 0).maxPage;
+  if (t.state.phase === 'help' || t.state.phase === 'net' || t.state.phase === 'cash' || t.state.phase === 'quit') {
+    // Native CLR on every title sub-surface -> MenuFrame_OnMsgOpen(0):
+    // help (_bInGame==0 arm @0x464e4), net states 0/1 (ChangeMainMenuFrame
+    // @0x6c694), quit (@0x63d08). Cash t.state 30 CLR closes to the menu;
+    // states 31-35 were handled just above and return to t.state 30.
+    if (t.state.phase === 'net') {
+      t.frames.tickMs = ROP2_HOST_TICK_MS;
+      t.networkCadence(false);
+    }
+    const from = t.state.phase;
+    backToTitleMenu(t);
+    raiseTitleEvent(t, `dismiss-${from}`);
+    return true;
   }
+  if (t.state.phase === 'menu') { return false; } // MenuFrame_KeyPressed @0x63980 swallows CLR (only -1/-2/-5/'2'/'5'/'8' act)
+  if (t.state.phase === 'title') { return false; } // title keys (CLR included) advance via handleKey — nothing to dismiss
+  return false;
+}
 
-  /** Headless-readable cursor mirror, published on every paint next to the
-   *  audit (`rop2TitleSel`): the phase plus the cursor the native -5 would
-   *  resolve right now. */
-  function selMirror() {
-    switch (state.phase) {
-      case 'menu': return `menu:${state.cursor}`;
-      case 'start': return `start:${state.startSel}`;
-      case 'confirm': return `confirm:${state.confirmSel ?? ROP2_CONFIRM_POPUP.defaultCursor[state.confirmKind] ?? 0}`;
-      case 'help': return `help:${state.help.section},${state.help.page}`;
-      case 'net': return `net:${state.net.netState},${state.net.askConn}`;
-      case 'cash': {
-        const st = state.cash.screen === 'shop' ? 30
-          : state.cash.screen === 'detail' ? 31 + state.cash.shopSel
-            : state.cash.screen === 'confirmA' ? 33
-              : state.cash.screen === 'confirmB' ? 34
-                : state.cash.screen === 'pending' ? 2
-                  : state.cash.screen === 'success' ? 37 + (state.cash.successItem | 0) : 35;
-        return `cash:${st},${state.cash.screen === 'shop' ? state.cash.shopSel : state.cash.cashBuy}`;
-      }
-      case 'quit': return `quit:${state.quit.quitV}`;
-      case 'resreq': return `resreq:${state.resreq.resState},${state.resreq.isRestart}`;
-      default: return `${state.phase}:-`;
-    }
-  }
-
-  function confirmResolve(yes) {
-    const kind = state.confirmKind;
-    if (yes && kind === 'newGame' && !state.deleteNotice) {
-      // NewGame_selectNewGame @0x753bc(0), subtitle 4 + _iNewMenuState 0:
-      // MX_sdRemove("at") @0x75400, _isFileDelete = 1 / _isFileExist = 0 /
-      // _isMustRead = 1 (@0x7542c-0x75434), setPopupMsg(4, 9, 0x50) @0x7543c —
-      // the delete step answers BEFORE the '삭제되었습니다.' notice shows, and
-      // only the notice's own -5 (NewGame_KeyPressed @0x754a8 -> @0x755e4
-      // setLoadWhat(3)) starts the run (the host's new-game load performs
-      // the "at" removal; nothing else can run between the two).
-      raise('confirm-newGame-delete');
-      const served = runTitleDeleteSeam(ctx, state, publish, seamConfirm);
-      if (!served) {
-        clearPendingTouchPoint();
-        resetConfirmState(state);
-        transitionBackToStartPhase(state, ctx, publish);
-        return 'confirm-yes:seam-refused';
-      }
-      state.deleteNotice = true;
-      return 'delete-notice';
-    }
-    if (yes && kind === 'restart') {
-      // NewGame_selectNewGame @0x753bc(0), subtitle 4 + _iNewMenuState 2
-      // (@0x753f4 bne) -> `b ResReQ_OnMsgOpen` @0x75468: the restart asks a
-      // SECOND time (T_MAINM[7]) before anything loads.
-      clearPendingTouchPoint(); // ResReQ_OnMsgOpen @0x73000 (@0x73064) -> MainFrame_ElementPointXY @0x5bec8
-      state.phase = 'resreq';
-      resetConfirmState(state);
-      // ORIGINAL-BUG P2-S07-R3-V01: ResReQ_OnMsgOpen @0x73000 and ResReQ_KeyPressed @0x752d4 never call HF_SetColor, so fast keyboard restart inherits the last painted HF pen (#4c4c4c after Yes-selected NewGame_Render @0x759b0) into state-1 ResReQ_Render @0x74cf8.
-      state.resreq = { resState: 0, isRestart: 0, frame: 0, penColor: resolveTitleResReqInitPen(hfPen, titlePolicy(ctx)) }; // @0x7303c / @0x73040
-      raise('confirm-restart-resreq');
-      callSeam(ctx.session, 'titleOnPhase', 'resreq');
-      return 'resreq-open';
-    }
-    clearPendingTouchPoint();
-    state.phase = 'start';
-    resetConfirmState(state);
-    raise(`confirm-${kind}-${yes ? 'yes' : 'no'}`);
-    const served = seamConfirm(`confirm:${kind}:${yes ? 'yes' : 'no'}`, yes ? 0 : 1);
-    if (!yes || !served) transitionBackToStartPhase(state, ctx, publish);
-    return served ? `confirm-${yes ? 'yes' : 'no'}` : `confirm-${yes ? 'yes' : 'no'}:seam-refused`;
-  }
-
-  /** ResReQ_KeyPressed @0x752d4 -5 arm. State 0: _isRestart != 0 ->
-   *  GameData_LoadGame(0) + _iResReQState = 1 (@0x75374/@0x7537c, the
-   *  '저장했습니다.' frame); _isRestart == 0 -> StartMenu_OnMsgOpen(0)
-   *  (@0x753a4, cursor kept). State 1: _mapToLoad = 0 + setLoadWhat(3)
-   *  (@0x75340-0x75358) — the restart run starts through the restart seam. */
-  function resReqOk() {
-    if (state.resreq.resState === 1) {
-      clearPendingTouchPoint();
-      state.phase = 'start';
-      raise('resreq-start');
-      const served = seamConfirm('confirm:restart:yes', 0);
-      if (!served) transitionBackToStartPhase(state, ctx, publish);
-      return served ? 'confirm-yes' : 'confirm-yes:seam-refused';
-    }
-    if (state.resreq.isRestart !== 0) {
-      // [round-2 item 7] `mov r0,r2(0); bl GameData_LoadGame` @0x75370-0x75374
-      // runs HERE, on the second 예 — the Restart reset and its map-0
-      // auto-save land on storage before '저장했습니다.' shows; the final OK
-      // (state 1) only starts the load (LoadFrame lw3, LoadGame(0) again).
-      if (!runResReqAutoSaveSeam(ctx, state, publish, seamConfirm)) {
-        clearPendingTouchPoint();
-        transitionBackToStartPhase(state, ctx, publish);
-        raise('resreq-save-failed');
-        return 'resreq-save:seam-refused';
-      }
-      state.resreq = { ...state.resreq, resState: 1, frame: 0, penColor: resolveTitleResReqDonePen(state, hfPen, titlePolicy(ctx)) };
-      raise('resreq-saved');
-      return 'resreq-saved';
-    }
-    clearPendingTouchPoint();
-    transitionBackToStartPhase(state, ctx, publish);
-    raise('resreq-no');
-    return 'resreq-no';
-  }
-
-  function consumePendingTouch() {
-    if (!pendingTouch) return null;
-    const { x: lx, y: ly } = pendingTouch;
-    pendingTouch = null;
-    if (state.phase !== 'help') return null;
-    if (secondaryCancelZoneAt(lx, ly) !== -1) { dismiss(); return 'dismiss'; }
-    const pg = titleHelpPageAt(lx, ly, liveLcdPolicyOpt());
-    if (pg !== -1) {
-      const max = helpMaxPage();
-      const cur = state.help.page;
-      state.help.page = pg === 'up' ? (cur <= 0 ? max : cur - 1) : (cur >= max ? 0 : cur + 1);
-      raise(`help-page:${state.help.page}`);
-      return 'help-page';
-    }
-    if (secondarySubtitleAt(lx, ly)) { dismiss(); return 'dismiss'; }
-    const tab = helpTabAt(lx, ly);
-    const verdict = helpTabOutcome(tab, state.help.section);
-    if (verdict.action === 'switch') {
-      state.help.section = verdict.tab;
-      state.help.page = 0;
-      raise(`help-section:${verdict.tab}`);
-      return 'help-section';
+function handleTitlePointerNet(t, px, py) {
+  // States 0/1/60 arm @0x6a740: selectClear first (its -16 reaches
+  // NetMenu_KeyPressed's CLR arm, the same close as the CLR key), then the
+  // two zones two-tap on _isAskConn (tap cursor entry = -5). The t.state-2
+  // arm (@0x6a868) runs selectClear only; the native -16 dies in the
+  // t.state-2 key arm, but Approved ROP2-B04 makes that drawn cancel control
+  // cancel the attempt the way the native timeout does.
+  if (t.state.net.netState === 2) {
+    if (secondaryCancelZoneAt(px, py) !== -1
+      && applyRoP2Patch(t.ctx.policy, 'ROP2-B04', 'NetMenu_checkTouchPoint:state2-cancel-corner', { x: px, y: py })) {
+      return cancelNetConnect(t);
     }
     return 'none';
   }
+  if (secondaryCancelZoneAt(px, py) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  const zone = netPopupZoneAt(px, py, liveLcdOpt(t));
+  if (zone === -1) return 'none';
+  const cursorYes = t.state.net.askConn === 1;
+  if ((zone === 'yes') !== cursorYes) {
+    t.state.net.askConn = cursorYes ? 0 : 1;
+    raiseTitleEvent(t, `net-move:${t.state.net.askConn}`);
+    return 'move';
+  }
+  return resolveNetConsent(t);
+}
 
-  function handlePointerInner(lx, ly, deferred = false) {
-    function handleNetPointer(px, py) {
-      // States 0/1/60 arm @0x6a740: selectClear first (its -16 reaches
-      // NetMenu_KeyPressed's CLR arm, the same close as the CLR key), then the
-      // two zones two-tap on _isAskConn (tap cursor entry = -5). The state-2
-      // arm (@0x6a868) runs selectClear only; the native -16 dies in the
-      // state-2 key arm, but Approved ROP2-B04 makes that drawn cancel control
-      // cancel the attempt the way the native timeout does.
-      if (state.net.netState === 2) {
-        if (secondaryCancelZoneAt(px, py) !== -1
-          && applyRoP2Patch(ctx.policy, 'ROP2-B04', 'NetMenu_checkTouchPoint:state2-cancel-corner', { x: px, y: py })) {
-          return netCancel();
-        }
-        return 'none';
-      }
-      if (secondaryCancelZoneAt(px, py) !== -1) { dismiss(); return 'dismiss'; }
-      const zone = netPopupZoneAt(px, py, liveLcdOpt());
-      if (zone === -1) return 'none';
-      const cursorYes = state.net.askConn === 1;
-      if ((zone === 'yes') !== cursorYes) {
-        state.net.askConn = cursorYes ? 0 : 1;
-        raise(`net-move:${state.net.askConn}`);
-        return 'move';
-      }
-      return netResolve();
+function handleTitlePointerSplash() {
+  return 'swallow';
+}
+
+
+function handleTitlePointerIntro(t) {
+  // S07-V02: LoadFrame_setLoadWhat(5) @0x5b598 -> LoadFrame_SetElementFunc
+  // @0x5b53c installs MainFrame_NullPoint until LoadFrame_Process @0x5b6f8.
+  if (t.state.pendingToMenu) return 'swallow';
+  const r = roP2TitleTap(t.state.title);
+  t.state.title = r.state;
+  t.state.drawTitle = { ...r.state };
+  if (r.event === 'to-menu') {
+    // Title_KeyPressed @0x385e4 (@0x3860c..0x38618) releases BGM 0 and
+    // stages LoadFrame_setLoadWhat(5); MenuFrame opens on the next timerCB.
+    t.state.pendingToMenu = true;
+    callSeam(t.ctx.session, 'titleOnPhase', 'title-exit');
+    return 'title-to-menu';
+  }
+  return `title-${TITLE_MOT_KEYS[t.state.title.mot]}`;
+}
+
+function handleTitlePointerMenu(t, lx, ly) {
+  const row = titleRowAt(lx, ly, liveLcdOpt(t));
+  const verdict = roP2TapOutcome(row, t.state.cursor);
+  if (verdict === 'move') { selectTitleMenuRow(t, row); raiseTitleEvent(t, `move:${row}`); return 'move'; }
+  if (verdict === 'activate') return activateMainMenuRow(t, row);
+  return 'none';
+}
+
+function handleTitlePointerStart(t, lx, ly) {
+  // StartMenu_checkTouchPoint @0x73e54: MenuFrame_selectClear @0x73e5c
+  // FIRST — a hit posts -16 through MainFrame_KeyPressed (@0x61cb8) and
+  // StartMenu_KeyPressed @0x7510c answers MenuFrame_OnMsgOpen(0).
+  if (secondaryCancelZoneAt(lx, ly) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  const row = startMenuRowAt(lx, ly, t.state.startSel, liveLcdPolicyOpt(t));
+  const verdict = roP2TapOutcome(row, t.state.startSel);
+  if (verdict === 'move') { t.state.startSel = row; raiseTitleEvent(t, `start-move:${row}`); return 'move'; }
+  if (verdict === 'activate') return activateStartMenuRow(t, row);
+  return 'none';
+}
+
+function handleTitlePointerResReq(t, lx, ly) {
+  // ResReQ_checkTouchPoint @0x72b74: t.state 1 -> ANY tap is -5 (@0x72bb8).
+  if (t.state.resreq.resState === 1) return resolveResReqAction(t);
+  // State 0: selectClear first (@0x72b98 -> -16 -> StartMenu_OnMsgOpen(0)),
+  // then 예 / 아니오 two-tap on _isRestart (@0x72c24 / @0x72c84).
+  if (secondaryCancelZoneAt(lx, ly) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  const zone = resReqZoneAt(lx, ly, liveLcdOpt(t));
+  if (zone === -1) return 'none';
+  const cursorYes = t.state.resreq.isRestart !== 0;
+  if ((zone === 'yes') !== cursorYes) {
+    t.state.resreq = { ...t.state.resreq, resState: 0, isRestart: zone === 'yes' ? 1 : 0 };
+    raiseTitleEvent(t, `resreq-move:${t.state.resreq.isRestart}`);
+    return 'move';
+  }
+  return resolveResReqAction(t);
+}
+
+function handleTitlePointerConfirm(t, lx, ly) {
+  // NewGame_checkTouchPoint @0x73ce8: selectClear FIRST (@0x73cf0). Its
+  // -16 reaches NewGame_KeyPressed @0x75488, which ignores every key but
+  // -5/'5' while the delete notice stands (_isFileDelete @0x754a0) and
+  // otherwise closes to the start menu (@0x75600 StartMenu_OnMsgOpen(0)).
+  if (secondaryCancelZoneAt(lx, ly) !== -1) {
+    if (t.state.deleteNotice) return 'swallow';
+    dismissTitleOverlay(t);
+    return 'dismiss';
+  }
+  const hit = confirmRowAt(lx, ly, { deleteNotice: t.state.deleteNotice, ...liveLcdOpt(t) });
+  if (t.state.deleteNotice) {
+    // 0x754a8/0x755e4: the notice accepts ONLY its own OK zone and the
+    // -5 it synthesises — acknowledging it resolves as YES (starts).
+    if (hit === 'delete-ok') return resolveConfirmPopup(t, true);
+    return 'swallow'; // the notice eats every other input
+  }
+  if (hit !== 0 && hit !== 1) return 'none';
+  // MenuFrame_SelectTouchMenuList 0x61bfc two-tap rule: a tap on the
+  // NON-cursor entry only moves the cursor; a tap on the cursor entry is
+  // the native -5 and resolves. Entry 0 = '예' (yes), entry 1 = '아니오'
+  // (no) — NewGame_Render 0x75650 t/T_SYS[0]/[1], not an assumption.
+  if (hit !== t.state.confirmSel) {
+    t.state.confirmSel = hit;
+    raiseTitleEvent(t, `confirm-move:${hit}`);
+    return 'move';
+  }
+  return resolveConfirmPopup(t, hit === 0);
+}
+
+function handleTitlePointerHelp(t, lx, ly) {
+  // MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
+  // overwriting any pending point whose X is positive.
+  // Latch all screen points before hit testing (including misses).
+  // HelpMenu_Render @0x485d8: draws before consuming at 0x4876c..88.
+  if (t.pendingTouch && t.pendingTouch.x > 0) return 'none';
+  t.pendingTouch = { x: Math.round(lx), y: Math.round(ly) };
+  // HelpMenu_checkTouchPoint @0x45fc4 order: selectClear -> page text
+  // (touchPageText @0x61e60) -> subtitle (KeyPressed(CLR) -> the menu)
+  // -> 8 section tabs. The pressed point is only PARKED here: the native
+  // HelpMenu_Render consumes it after drawing (0x4876c..88), so the
+  // verdict below is returned for the host mirror but no t.state changes
+  // until consumeTitlePendingTouch(t) (S08-10).
+  if (secondaryCancelZoneAt(lx, ly) !== -1) return 'dismiss';
+  if (titleHelpPageAt(lx, ly, liveLcdPolicyOpt(t)) !== -1) return 'help-page';
+  if (secondarySubtitleAt(lx, ly)) return 'dismiss';
+  const tab = helpTabAt(lx, ly);
+  if (helpTabOutcome(tab, t.state.help.section).action === 'switch') return 'help-section';
+  return 'none';
+}
+
+function handleTitlePointerCashShop(t, lx, ly) {
+    // State 30 @0x6a778: the two 142x22 rows use the same two-tap rule
+    // as the title lists. Owned rows cannot move the cursor
+    // (NetMenu_KeyPressed @0x6ce90 guard mirrored on the touch arm).
+    const live = liveLcd(t);
+    const lcd = live
+      ? { W: live.lcdW, H: live.lcdH, CX: live.lcdW >> 1, CY: live.lcdH >> 1 }
+      : ROP2_TITLE_LCD;
+    const row = cashShopRowAt(lx, ly, lcd);
+    if (row >= 0 && t.state.cash.owned[row]) return 'none';
+    const verdict = roP2TapOutcome(row, t.state.cash.shopSel);
+    if (verdict === 'move') {
+      t.state.cash.shopSel = row;
+      raiseTitleEvent(t, `cash-shop-move:${row}`);
+      return 'move';
     }
-    if (!state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
-    // GameInfo/EAFrame register MainFrame_NullKey for every key AND point
-    // handler (@0x380cc / @0x381a4): the boot splash eats all input.
-    if (state.phase === 'gameinfo' || state.phase === 'logo') return 'swallow';
-    if (state.phase === 'title') {
-      // S07-V02: LoadFrame_setLoadWhat(5) @0x5b598 -> LoadFrame_SetElementFunc
-      // @0x5b53c installs MainFrame_NullPoint until LoadFrame_Process @0x5b6f8.
-      if (state.pendingToMenu) return 'swallow';
-      const r = roP2TitleTap(state.title);
-      state.title = r.state;
-      state.drawTitle = { ...r.state };
-      if (r.event === 'to-menu') {
-        // Title_KeyPressed @0x385e4 (@0x3860c..0x38618) releases BGM 0 and
-        // stages LoadFrame_setLoadWhat(5); MenuFrame opens on the next timerCB.
-        state.pendingToMenu = true;
-        callSeam(ctx.session, 'titleOnPhase', 'title-exit');
-        return 'title-to-menu';
-      }
-      return `title-${TITLE_MOT_KEYS[state.title.mot]}`;
+    if (verdict === 'activate') return attemptCashPurchase(t);
+    return 'none';
+}
+
+function handleTitlePointerCashZone(t, lx, ly) {
+  // States 31-35 arm @0x6a574: two-tap on _isCashBuy.
+  const zone = cashOfflineZoneAt(lx, ly, { ...liveLcdPolicyOpt(t), screen: t.state.cash.screen });
+  if (zone === -1) return 'none';
+  const cursorYes = t.state.cash.cashBuy === 1;
+  if ((zone === 'yes') !== cursorYes) {
+    t.state.cash.cashBuy = cursorYes ? 0 : 1;
+    raiseTitleEvent(t, `cash-move:${t.state.cash.cashBuy}`);
+    return 'move';
+  }
+  return resolveCashAction(t);
+}
+
+function handleTitlePointerCash(t, lx, ly) {
+  if (t.state.cash.screen === 'pending' || t.state.cash.pendingSuccess?.touchOrigin) {
+    // NetMenu t.state 2 @0x6a868 runs selectClear only, and its -16 dies in
+    // the t.state-2 key arm @0x6cd78.
+    return 'none';
+  }
+  if (t.state.cash.screen === 'success') {
+    // NetMenu_checkTouchPoint @0x6a368 entries 37/38 (@0x6a424/@0x6a428)
+    // branch directly to @0x6a654 (bypassing selectClear): every latched
+    // point posts MainFrame_KeyPressed(-5), reopening the shop (@0x6d004).
+    return handleTitleKeyInner(t, 'OK');
+  }
+  // State 30 @0x6a778 / states 31-35 @0x6a574: selectClear first — its
+  // -16 is the CLR key (t.state 35 -> 30, t.state 30 -> the menu).
+  if (secondaryCancelZoneAt(lx, ly) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  if (t.state.cash.screen === 'shop') return handleTitlePointerCashShop(t, lx, ly);
+  return handleTitlePointerCashZone(t, lx, ly);
+}
+
+function handleTitlePointerQuit(t, lx, ly) {
+  // QuitApp_checkTouchPoint @0x63138: selectClear first (@0x63140 — its
+  // -16 reaches QuitApp_KeyPressed's CLR arm @0x63d08, the menu; NO
+  // subtitle band — hasBackBand false), then the two zones two-tap on
+  // _isQuitGame.
+  if (secondaryCancelZoneAt(lx, ly) !== -1) { dismissTitleOverlay(t); return 'dismiss'; }
+  const tap = quitConfirmTapOutcome(lx, ly, t.state.quit.quitV);
+  if (tap.action === 'select') {
+    t.state.quit.quitV = tap.v;
+    raiseTitleEvent(t, `quit-move:${tap.v}`);
+    return 'move';
+  }
+  if (tap.action === 'confirm') return resolveQuitAction(t);
+  return 'none';
+}
+
+const ROP2_TITLE_POINTER_HANDLERS = Object.freeze({
+  menu: handleTitlePointerMenu,
+  start: handleTitlePointerStart,
+  resreq: handleTitlePointerResReq,
+  confirm: handleTitlePointerConfirm,
+  help: handleTitlePointerHelp,
+  net: handleTitlePointerNet,
+  cash: handleTitlePointerCash,
+  quit: handleTitlePointerQuit,
+});
+
+function handleTitlePointerInner(t, lx, ly, deferred = false) {
+  if (!t.state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
+  // GameInfo/EAFrame register MainFrame_NullKey for every key AND point
+  // handler (@0x380cc / @0x381a4): the boot splash eats all input.
+  if (t.state.phase === 'gameinfo' || t.state.phase === 'logo') return handleTitlePointerSplash();
+  if (t.state.phase === 'title') return handleTitlePointerIntro(t);
+  if (!deferred) {
+    // MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
+    // changing point while pending signed X > 0.
+    if (t.pendingPoint && t.pendingPoint.x > 0) {
+      // Help reports the latched second tap as an inert 'none' (HelpMenu
+      // ignores it until the scheduled draw tail); the other sub-menus keep
+      // the explicit 'dropped' verdict.
+      return t.state.phase === 'help' ? 'none' : 'dropped';
     }
-    if (!deferred) {
-      // MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
-      // changing point while pending signed X > 0.
-      if (pendingPoint && pendingPoint.x > 0) {
-        // Help reports the latched second tap as an inert 'none' (HelpMenu
-        // ignores it until the scheduled draw tail); the other sub-menus keep
-        // the explicit 'dropped' verdict.
-        return state.phase === 'help' ? 'none' : 'dropped';
-      }
-      if (lx >= 0) {
-        pendingPoint = { x: Math.round(lx), y: Math.round(ly) };
-      }
-      // NetMenu presses only PARK the point (MainFrame_setTouchPoint); the
-      // element's checkTouchPoint runs after Render (@0x6bca0). OK/S23-19.
-      if (state.phase === 'net' || state.phase === 'cash') return 'latched';
+    if (lx >= 0) {
+      t.pendingPoint = { x: Math.round(lx), y: Math.round(ly) };
     }
-    if (state.phase === 'menu') {
-      const row = titleRowAt(lx, ly, liveLcdOpt());
-      const verdict = roP2TapOutcome(row, state.cursor);
-      if (verdict === 'move') { selectRow(row); raise(`move:${row}`); return 'move'; }
-      if (verdict === 'activate') return menuActivate(row);
-      return 'none';
+    // NetMenu presses only PARK the point (MainFrame_setTouchPoint); the
+    // element's checkTouchPoint runs after Render (@0x6bca0). OK/S23-19.
+    if (t.state.phase === 'net' || t.state.phase === 'cash') return 'latched';
+  }
+  const handler = ROP2_TITLE_POINTER_HANDLERS[t.state.phase];
+  return handler ? handler(t, lx, ly) : null;
+}
+
+/** ROP2-B19 notice lifetime: the line survives inert input, but any input
+ *  that visibly navigates/retries (draw token moves) dismisses it — the
+ *  tap/key itself is never swallowed, so it cannot activate the row under
+ *  a dismiss tap beyond the native two-tap rule. A refusal raised BY that
+ *  input replaced the notice value, which this leaves in place. */
+function settleTitleNoticeAfterInput(t, beforeNotice, beforeToken) {
+  if (!beforeNotice || t.state.titleNotice !== beforeNotice) return;
+  if (computeInputDrawToken(t.state) !== beforeToken) clearTitleNotice(t.state);
+}
+
+function handleTitlePointer(t, lx, ly, deferred = false) {
+  const before = computeInputDrawToken(t.state);
+  const beforeNotice = t.state.titleNotice;
+  const verdict = handleTitlePointerInner(t, lx, ly, deferred);
+  settleTitleNoticeAfterInput(t, beforeNotice, before);
+  if (verdict !== null && computeInputDrawToken(t.state) !== before) {
+    if (!deferred) clearStagedFrameState(t);
+    invalidateDraw(t);
+  }
+  return verdict;
+}
+
+function handleTitleKeyNet(t, key) {
+  // Approved ROP2-B04: CLR cancels the ranking connect attempt (the native
+  // t.state-2 key arm @0x6cd78 ignores it; the drawn cancel control is the
+  // owner-approved exception) and lands on the native timeout screen.
+  if (t.state.net.netState === 2) {
+    if (key === 'CLR') {
+      return applyRoP2Patch(t.ctx.policy, 'ROP2-B04', 'NetMenu_KeyPressed:state2-clr-cancel')
+        ? cancelNetConnect(t)
+        : 'none';
     }
-    if (state.phase === 'start') {
-      // StartMenu_checkTouchPoint @0x73e54: MenuFrame_selectClear @0x73e5c
-      // FIRST — a hit posts -16 through MainFrame_KeyPressed (@0x61cb8) and
-      // StartMenu_KeyPressed @0x7510c answers MenuFrame_OnMsgOpen(0).
-      if (secondaryCancelZoneAt(lx, ly) !== -1) { dismiss(); return 'dismiss'; }
-      const row = startMenuRowAt(lx, ly, state.startSel, liveLcdPolicyOpt());
-      const verdict = roP2TapOutcome(row, state.startSel);
-      if (verdict === 'move') { state.startSel = row; raise(`start-move:${row}`); return 'move'; }
-      if (verdict === 'activate') return startActivate(row);
-      return 'none';
+    return 'none';
+  }
+  if (key === 'CLR') return dismissTitleOverlay(t) ? 'dismiss' : 'none';
+  // NetMenu_KeyPressed states 0/1 (@0x6ceac): L/R toggle _isAskConn,
+  // OK (-5) resolves, CLR leaves (via dismiss); up/down unmapped. The
+  // t.state-2 arm (@0x6cd78) ignores every key code.
+  if (key === 'left' || key === 'right') {
+    t.state.net.askConn = t.state.net.askConn === 1 ? 0 : 1;
+    raiseTitleEvent(t, `net-move:${t.state.net.askConn}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return resolveNetConsent(t);
+  return 'none';
+}
+
+function handleTitleKeyMenu(t, key) {
+  if (key === 'up' || key === 'down') {
+    const n = ROP2_MAIN_MENU_ROWS.length;
+    const next = (t.state.cursor + (key === 'up' ? -1 : 1) + n) % n;
+    selectTitleMenuRow(t, next);
+    raiseTitleEvent(t, `move:${next}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return activateMainMenuRow(t, t.state.cursor);
+  return 'none';
+}
+
+function handleTitleKeyStart(t, key) {
+  if (key === 'up' || key === 'down') {
+    // StartMenu_KeyPressed @0x750d8 -> MenuFrame_keyUpDown @0x616e0 ->
+    // shiftRow @0x615d0 (no clamp: a phantom touch cursor 4/5 moves by
+    // the same arithmetic as on the device).
+    t.state.startSel = startMenuShiftRow(t.state.startSel, key);
+    raiseTitleEvent(t, `start-move:${t.state.startSel}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return activateStartMenuRow(t, t.state.startSel);
+  return 'none';
+}
+
+function handleTitleKeyResReq(t, key) {
+  // ResReQ_KeyPressed @0x752d4. State 1 answers ONLY -5/'5' (@0x75334).
+  if (t.state.resreq.resState === 1) {
+    return key === 'OK' || key === 'Enter' ? resolveResReqAction(t) : 'none';
+  }
+  if (key === 'left' || key === 'right') {
+    // -3/'4' and -4/'6' both toggle (@0x75384 rsbs -> _isRestart = !v).
+    t.state.resreq = { ...t.state.resreq, resState: 0, isRestart: t.state.resreq.isRestart !== 0 ? 0 : 1 };
+    raiseTitleEvent(t, `resreq-move:${t.state.resreq.isRestart}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return resolveResReqAction(t);
+  return 'none';
+}
+
+function handleTitleKeyConfirm(t, key) {
+  if (t.state.deleteNotice) {
+    if (key === 'OK' || key === 'Enter') return resolveConfirmPopup(t, true); // 0x755e4: -5 starts the game
+    return 'swallow';
+  }
+  if (key === 'left' || key === 'right') {
+    // MenuFrame_keyLeftRight over the horizontal 2-entry list.
+    t.state.confirmSel = t.state.confirmSel === 0 ? 1 : 0;
+    raiseTitleEvent(t, `confirm-move:${t.state.confirmSel}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') {
+    // -5 -> selectNewGame(_newGameMenu[0]): cursor 0 = '예', cursor 1 = '아니오'.
+    const sel = t.state.confirmSel ?? ROP2_CONFIRM_POPUP.defaultCursor[t.state.confirmKind] ?? 0;
+    return resolveConfirmPopup(t, sel === 0);
+  }
+  return 'none';
+}
+
+function handleTitleKeyHelp(t, key) {
+  // HelpMenu_KeyPressed @0x46370: L/R section, U/D page, CLR leave (CLR
+  // is intercepted by dismissTitleOverlay(t) above — same target, the menu). The key
+  // model takes native codes (menu.js owner translates the same way).
+  const native = Object.hasOwn(NATIVE_HELP_KEY_MAP, key) ? NATIVE_HELP_KEY_MAP[key] : key;
+  const out = helpKeyOutcome(native, t.state.help.section, t.state.help.page, getHelpMaxPage(t));
+  if (out.action === 'cancel') { dismissTitleOverlay(t); return 'dismiss'; }
+  if (out.action === 'none') return 'none';
+  if (out.action === 'section') { t.state.help.section = out.section; t.state.help.page = 0; }
+  else t.state.help.page = out.page;
+  raiseTitleEvent(t, `help-${out.action}:${t.state.help.section},${t.state.help.page}`);
+  return `help-${out.action}`;
+}
+
+function handleTitleKeyCash(t, key) {
+  if (t.state.cash.screen === 'pending' || t.state.cash.pendingSuccess?.touchOrigin) return 'none'; // t.state 2 key arm @0x6cd78
+  if (t.state.cash.screen === 'success') {
+    // States 37/38 @0x6d004: -5/'5' -> NetMenu_OnStateMsgOpen(1,30)
+    // (the shop, owned rows reloaded) -> NetMenu_SetElementFunc ->
+    // MainFrame_ElementPointXY @0x5bec8 (clears pending point); CLR is ignored.
+    if (key === 'OK' || key === 'Enter') {
+      clearPendingTouchPoint(t);
+      const loadResult = callSeam(t.ctx.session, 'titleLoadItemData'); // OnStateMsgOpen(1,30) @0x6c988
+      if (isCashLoadStorageRefusal(loadResult)) {
+        // P2-10: same refusal as shop entry — stay on the success screen,
+        // navigable, so OK retries the reload instead of shopping unread.
+        surfaceCashLoadFailure(t, loadResult);
+        raiseTitleEvent(t, 'cash-load-refused');
+        return 'cash-load-refused';
+      }
+      surfaceCashLoadFailure(t, loadResult);
+      const owned = readCashOwned(t);
+      t.state.cash = { screen: 'shop', shopSel: cashSelectUnowned(owned), cashBuy: 1, owned, pendingSuccess: null };
+      raiseTitleEvent(t, 'cash-shop');
+      return 'cash-shop';
     }
-    if (state.phase === 'resreq') {
-      // ResReQ_checkTouchPoint @0x72b74: state 1 -> ANY tap is -5 (@0x72bb8).
-      if (state.resreq.resState === 1) return resReqOk();
-      // State 0: selectClear first (@0x72b98 -> -16 -> StartMenu_OnMsgOpen(0)),
-      // then 예 / 아니오 two-tap on _isRestart (@0x72c24 / @0x72c84).
-      if (secondaryCancelZoneAt(lx, ly) !== -1) { dismiss(); return 'dismiss'; }
-      const zone = resReqZoneAt(lx, ly, liveLcdOpt());
-      if (zone === -1) return 'none';
-      const cursorYes = state.resreq.isRestart !== 0;
-      if ((zone === 'yes') !== cursorYes) {
-        state.resreq = { ...state.resreq, resState: 0, isRestart: zone === 'yes' ? 1 : 0 };
-        raise(`resreq-move:${state.resreq.isRestart}`);
-        return 'move';
-      }
-      return resReqOk();
+    return 'none';
+  }
+  if (t.state.cash.screen === 'shop') {
+    // NetMenu_KeyPressed t.state 30 @0x6ce58: vertical list, OK purchase;
+    // up/down are refused while either ownership byte is set (0x6ce90).
+    if (key === 'up' || key === 'down') {
+      if (t.state.cash.owned[0] || t.state.cash.owned[1]) return 'none';
+      t.state.cash.shopSel = t.state.cash.shopSel === 0 ? 1 : 0;
+      raiseTitleEvent(t, `cash-shop-move:${t.state.cash.shopSel}`);
+      return 'move';
     }
-    if (state.phase === 'confirm') {
-      // NewGame_checkTouchPoint @0x73ce8: selectClear FIRST (@0x73cf0). Its
-      // -16 reaches NewGame_KeyPressed @0x75488, which ignores every key but
-      // -5/'5' while the delete notice stands (_isFileDelete @0x754a0) and
-      // otherwise closes to the start menu (@0x75600 StartMenu_OnMsgOpen(0)).
-      if (secondaryCancelZoneAt(lx, ly) !== -1) {
-        if (state.deleteNotice) return 'swallow';
-        dismiss();
-        return 'dismiss';
-      }
-      const hit = confirmRowAt(lx, ly, { deleteNotice: state.deleteNotice, ...liveLcdOpt() });
-      if (state.deleteNotice) {
-        // 0x754a8/0x755e4: the notice accepts ONLY its own OK zone and the
-        // -5 it synthesises — acknowledging it resolves as YES (starts).
-        if (hit === 'delete-ok') return confirmResolve(true);
-        return 'swallow'; // the notice eats every other input
-      }
-      if (hit !== 0 && hit !== 1) return 'none';
-      // MenuFrame_SelectTouchMenuList 0x61bfc two-tap rule: a tap on the
-      // NON-cursor entry only moves the cursor; a tap on the cursor entry is
-      // the native -5 and resolves. Entry 0 = '예' (yes), entry 1 = '아니오'
-      // (no) — NewGame_Render 0x75650 t/T_SYS[0]/[1], not an assumption.
-      if (hit !== state.confirmSel) {
-        state.confirmSel = hit;
-        raise(`confirm-move:${hit}`);
-        return 'move';
-      }
-      return confirmResolve(hit === 0);
+    if (key === 'OK' || key === 'Enter') return attemptCashPurchase(t);
+    return 'none';
+  }
+  // NetMenu_KeyPressed states 31-35 (@0x6cd98): L/R toggle
+  // _isCashBuy, OK (-5) resolves, CLR returns to the shop (dismiss).
+  if (key === 'left' || key === 'right') {
+    t.state.cash.cashBuy = t.state.cash.cashBuy === 1 ? 0 : 1;
+    raiseTitleEvent(t, `cash-move:${t.state.cash.cashBuy}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return resolveCashAction(t);
+  return 'none';
+}
+
+function handleTitleKeyQuit(t, key) {
+  // QuitApp_KeyPressed @0x63c9c: L/R toggle _isQuitGame, OK (-5)
+  // resolves, CLR leaves (via dismiss); up/down unmapped.
+  if (key === 'left' || key === 'right') {
+    t.state.quit.quitV = t.state.quit.quitV === 1 ? 0 : 1;
+    raiseTitleEvent(t, `quit-move:${t.state.quit.quitV}`);
+    return 'move';
+  }
+  if (key === 'OK' || key === 'Enter') return resolveQuitAction(t);
+  return 'none';
+}
+
+const NATIVE_HELP_KEY_MAP = Object.freeze({ left: -3, right: -4, up: -1, down: -2 });
+
+const ROP2_TITLE_KEY_HANDLERS = Object.freeze({
+  menu: handleTitleKeyMenu,
+  start: handleTitleKeyStart,
+  resreq: handleTitleKeyResReq,
+  confirm: handleTitleKeyConfirm,
+  help: handleTitleKeyHelp,
+  net: handleTitleKeyNet,
+  cash: handleTitleKeyCash,
+  quit: handleTitleKeyQuit,
+});
+
+function handleTitleKeyInner(t, key) {
+  if (!t.state.mounted) return null;
+  if (t.state.phase === 'gameinfo' || t.state.phase === 'logo') return 'none'; // MainFrame_NullKey
+  if (t.state.phase === 'title' && t.state.pendingToMenu) return 'none'; // S07-V02: LoadFrame_SetElementFunc -> MainFrame_NullKey
+  if (t.state.phase === 'net') return handleTitleKeyNet(t, key);
+  if (key === 'CLR' && t.state.phase !== 'title') return dismissTitleOverlay(t) ? 'dismiss' : 'none'; // title CLR advances below (Title_KeyPressed ignores the code)
+  if (t.state.phase === 'title' && key !== null && key !== undefined) {
+    // Title_SetElementFunc @0x38548 installs Title_KeyPressed @0x385e4 as the
+    // key handler for EVERY key; it never reads the code (arrows advance too).
+    return handleTitlePointer(t, 120, 200);
+  }
+  const handler = ROP2_TITLE_KEY_HANDLERS[t.state.phase];
+  return handler ? handler(t, key) : null;
+}
+
+function handleTitleKey(t, key) {
+  const before = computeInputDrawToken(t.state);
+  const beforeNotice = t.state.titleNotice;
+  const verdict = handleTitleKeyInner(t, key);
+  settleTitleNoticeAfterInput(t, beforeNotice, before);
+  if (verdict !== null && computeInputDrawToken(t.state) !== before) {
+    clearStagedFrameState(t);
+    invalidateDraw(t);
+  }
+  return verdict;
+}
+
+function dismissTitleOverlay(t) {
+  const before = computeInputDrawToken(t.state);
+  const beforeNotice = t.state.titleNotice;
+  const verdict = dismissTitleOverlayInner(t);
+  settleTitleNoticeAfterInput(t, beforeNotice, before);
+  if (computeInputDrawToken(t.state) !== before) {
+    clearStagedFrameState(t);
+    invalidateDraw(t);
+    if (t.state.mounted) t.publish('rop2TitleSel', selMirror(t.state));
+  }
+  return verdict;
+}
+
+/** Sub-menu Render tail touch consumer (StartMenu_Render @0x74078..@0x74080,
+ *  NewGame_Render @0x759f4..@0x75a00, ResReQ_Render @0x74d6c..@0x74d80,
+ *  HelpMenu_Render @0x4876c..@0x48788, NetMenu_Render @0x6bca0,
+ *  QuitApp_Render @0x63880..@0x63888): runs AFTER the owner's scheduled
+ *  drawBack + drawSubMenuTitle + body/cancel paint, so the newly installed
+ *  owner starts on the next timerCB without stealing or freezing the
+ *  rendered owner's clocks. */
+function consumeTitleRenderTailTouch(t, lx, ly) {
+  if (!t.state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
+  const before = computeInputDrawToken(t.state);
+  const beforeNotice = t.state.titleNotice;
+  let verdict;
+  if (t.state.phase === 'help') {
+    t.pendingTouch = { x: Math.round(lx), y: Math.round(ly) };
+    verdict = consumeTitlePendingTouch(t);
+  } else if (t.state.phase === 'net' || t.state.phase === 'cash') {
+    verdict = handleTitlePointerInner(t, lx, ly, true);
+    if (verdict && verdict !== 'none' && verdict !== 'latched') raiseTitleEvent(t, `tap:${verdict}`);
+  } else {
+    verdict = handleTitlePointerInner(t, lx, ly, true);
+  }
+  settleTitleNoticeAfterInput(t, beforeNotice, before);
+  if (verdict !== null && computeInputDrawToken(t.state) !== before) {
+    t.state.stagedPlan = null;
+    t.state.stagedSelSnapshot = null;
+    t.state.stagedPhase = null;
+    invalidateDraw(t);
+    if (t.state.mounted) t.publish('rop2TitleSel', selMirror(t.state));
+  }
+  return verdict;
+}
+
+function planTitleBootSplash(t, content, shownPhase) {
+  const logo = t.ctx.assets?.()?.banks?.[ROP2_BOOT_SPLASH.logo.bank]?.[ROP2_BOOT_SPLASH.logo.child];
+  return describeRoP2BootSplashDraw({
+    phase: shownPhase, ...(liveLcd(t) || {}),
+    ...(logo && Number.isInteger(logo.height) ? { logoH: logo.height } : {}),
+  });
+}
+
+function planTitleScreen(t) {
+  const title = t.state.drawValid && t.state.paintPhase === 'title' && t.state.paintTitle ? t.state.paintTitle : t.state.title;
+  return describeRoP2TitleDraw(title, liveLcdPolicyOpt(t));
+}
+
+function planTitleMainMenu(t) {
+  const rows = t.state.drawValid && t.state.paintPhase === 'menu' && t.state.paintRows ? t.state.paintRows : t.state.rows;
+  return describeRoP2MainMenuDraw({
+    backdropCell: 0, // drawBack 0x63a7c stores WITHOUT the +1 the title loop does
+    rowMots: rows.map((r, i) => ROP2_MAIN_MENU_MOTION.actionFor(i, r.mot)),
+    rowCells: rows.map((r) => r.cell),
+  }, liveLcd(t) || {});
+}
+
+function planTitleStartMenu(t, content) {
+  const texts = ROP2_START_MENU.labelIds.map((id) => bankText(content, 't/T_MAINM', id) ?? ROP2_START_MENU.targets[id]);
+  // StartMenu_Render @0x73fa8 compares each row against the CURRENT
+  // _iStartSel (input writes it), so a phantom cursor 4/5 leaves no row
+  // highlighted on the very next frame.
+  return describeRoP2StartMenuDraw({ sel: t.state.startSel, texts, subTitle: 0, subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t) });
+}
+
+function planTitleConfirm(t, content) {
+  const bodyId = ROP2_CONFIRM_POPUP.bodyIds[t.state.confirmKind];
+  const bodyText = bankText(content, 't/T_MAINM', t.state.deleteNotice ? ROP2_CONFIRM_POPUP.deleteNoticeId : bodyId) ?? '';
+  // Row labels (native Text(0,0)/(0,1); notice Text(0,16)); the fallback
+  // strings are the decoded catalog values when content is not loaded.
+  const rowLabels = t.state.deleteNotice
+    ? [bankText(content, 't/T_SYS', ROP2_CONFIRM_POPUP.noticeLabel.id) ?? 'OK']
+    : ROP2_CONFIRM_POPUP.rowLabels.ids.map((id, i) => bankText(content, 't/T_SYS', id) ?? (i === 0 ? '예' : '아니오'));
+  return describeRoP2ConfirmDraw({
+    sel: t.state.confirmSel ?? ROP2_CONFIRM_POPUP.defaultCursor[t.state.confirmKind],
+    bodyText,
+    deleteNotice: t.state.deleteNotice,
+    subTitle: CONFIRM_SUBTITLE[t.state.confirmKind] ?? null,
+    subCell: t.state.drawSubCell ?? t.state.subCell,
+    rowLabels,
+    infoLines: rop2ConfirmInfoLines(t.state.confirmInfo, content, { policy: titlePolicy(t.ctx) }), ...liveLcdOpt(t), // NewGame_Render @0x7575c/@0x75830
+  });
+}
+
+function planTitleHelp(t, content) {
+  const laid = rop2HelpPageLines(content, t.state.help.section, t.state.help.page);
+  return describeRoP2TitleHelpDraw({
+    section: t.state.help.section,
+    page: t.state.help.page,
+    header: bankText(content, 't/T_HELP', 0) ?? '',
+    lines: laid.lines,
+    geom: ROP2_HELPMENU,
+    special: { product: ROP2_HELP_PRODUCT, version: ROP2_HELP_VERSION },
+    maxPage: laid.maxPage,
+    subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t),
+  });
+}
+
+function planTitleNet(t, content) {
+  // State 0 consent T_MAINM[23] / t.state 1 retry T_MAINM[26] (setPopupMsg
+  // bank 4 @0x6aa30/@0x6aa54); t.state 2 is the connecting screen
+  // (Render @0x6c2a4: popup frame + SPR_CONN action-0 cell, no zones,
+  // no subtitle). Row labels Text(0,0)/(0,1) with the decoded catalog
+  // fallbacks when content is not loaded.
+  if (t.state.net.netState === 2 || t.state.net.paintConn) {
+    return describeRoP2NetConnectingDraw({ connCell: t.state.net.paintConn?.cell ?? t.state.net.connCell, ...liveLcdOpt(t) });
+  }
+  const bodyId = t.state.net.netState === 1 ? 26 : 23;
+  return describeRoP2NetPopupDraw({
+    netState: t.state.net.netState,
+    askConn: t.state.net.askConn,
+    bodyText: bankText(content, 't/T_MAINM', bodyId) ?? '',
+    labels: [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'],
+    subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t),
+  });
+}
+
+function planTitleCashPending(t) {
+    // NetMenu Render t.state 2 @0x6c2a4: the shared connecting frame with
+    // the cancel corner; enters from the final confirmation until the
+    // shipped bridge's next-frame result (37/38).
+    return describeRoP2NetConnectingDraw({ connCell: t.state.cash.pendingCell | 0, ...liveLcdOpt(t) });
+}
+
+function planTitleCashSuccess(t, content) {
+    const item = t.state.cash.successItem === 1 ? 1 : 0;
+    return describeRoP2CashSuccessDraw({
+      item,
+      name: bankText(content, 't/T_CASH', item) ?? '',
+      lineText: bankText(content, 't/T_CASH', 9) ?? '',
+      noteText: bankText(content, 't/T_CASH', 10) ?? '',
+      subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t),
+    });
+}
+
+function planTitleCashShop(t, content) {
+    return describeRoP2CashShopDraw({
+      sel: t.state.cash.shopSel,
+      labels: [bankText(content, 't/T_CASH', 0) ?? '', bankText(content, 't/T_CASH', 1) ?? ''],
+      price: bankText(content, 't/T_CASH', 2) ?? '',
+      ownedLabel: bankText(content, 't/T_CASH', 3) ?? '',
+      descriptions: [bankText(content, 't/T_CASH', 4) ?? '', bankText(content, 't/T_CASH', 5) ?? ''],
+      owned: t.state.cash.owned ?? [false, false],
+      subCell: t.state.drawSubCell ?? t.state.subCell,
+      ...(liveLcd(t) || {}),
+    });
+}
+
+function planTitleCashDetail(t, content) {
+  const yesNo = [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'];
+    return describeRoP2CashDetailDraw({
+      item: t.state.cash.shopSel,
+      name: bankText(content, 't/T_CASH', t.state.cash.shopSel) ?? '',
+      price: bankText(content, 't/T_CASH', 2) ?? '',
+      msgText: bankText(content, 't/T_CASH', 6) ?? '',
+      labels: yesNo,
+      cashBuy: t.state.cash.cashBuy,
+      subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t),
+    });
+}
+
+function planTitleCashConfirm(t, content) {
+    const variant = t.state.cash.screen === 'confirmA' ? 33 : 34;
+    return describeRoP2CashConfirmDraw({
+      variant,
+      msgText: bankText(content, 't/T_CASH', variant === 33 ? 7 : 8) ?? '',
+      labels: [
+        bankText(content, 't/T_CASH', variant === 33 ? 12 : 28) ?? (variant === 33 ? '확인' : '*확인'),
+        bankText(content, 't/T_CASH', 13) ?? '취소',
+      ],
+      cashBuy: t.state.cash.cashBuy,
+      subCell: t.state.drawSubCell ?? t.state.subCell, ...liveLcdOpt(t),
+    });
+}
+
+function planTitleCashOffline(t, content) {
+  const yesNo = [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'];
+  return describeRoP2CashOfflineDraw({
+    cashBuy: t.state.cash.cashBuy,
+    bodyText: bankText(content, 't/T_CASH', 11) ?? '',
+    labels: yesNo,
+    subCell: t.state.drawSubCell ?? t.state.subCell,
+    ...(liveLcd(t) || {}),
+  });
+}
+
+function planTitleCash(t, content) {
+  switch (t.state.cash.screen) {
+    case 'pending': return planTitleCashPending(t);
+    case 'success': return planTitleCashSuccess(t, content);
+    case 'shop': return planTitleCashShop(t, content);
+    case 'detail': return planTitleCashDetail(t, content);
+    case 'confirmA': return planTitleCashConfirm(t, content);
+    case 'confirmB': return planTitleCashConfirm(t, content);
+    default: return planTitleCashOffline(t, content);
+  }
+}
+
+
+function planTitleResReq(t, content) {
+  // ResReQ_Render @0x74a34: T_MAINM[7] + 예/아니오 (t.state 0) or
+  // T_MAINM[36] + 'OK' (t.state 1, Text(0,16) @0x74d48).
+  const done = t.state.resreq.resState === 1;
+  const frame = t.state.resreq.frame ?? 0;
+  return describeRoP2ResReqDraw({
+    resState: t.state.resreq.resState,
+    isRestart: t.state.resreq.isRestart,
+    bodyText: bankText(content, ROP2_RESREQ.bodyBank, done ? ROP2_RESREQ.bodyIds.done : ROP2_RESREQ.bodyIds.ask) ?? '',
+    labels: done
+      ? [bankText(content, 't/T_SYS', ROP2_RESREQ.okLabel.id) ?? 'OK']
+      : [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'],
+    subCell: t.state.drawSubCell ?? t.state.subCell,
+    frame,
+    penColor: t.state.resreq.penColor ?? '#ffffff',
+    ...liveLcdPolicyOpt(t),
+  });
+}
+
+function planTitleQuit(t, content) {
+  // QuitApp question T_MAINM[37] (Text_getText(4,0x25) @0x6371c).
+  return describeRoP2QuitAppDraw({
+    quitV: t.state.quit.quitV,
+    bodyText: bankText(content, 't/T_MAINM', 37) ?? '',
+    labels: [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'], ...liveLcdOpt(t),
+  });
+}
+
+const ROP2_TITLE_PHASE_PLANNERS = Object.freeze({
+  start: planTitleStartMenu,
+  confirm: planTitleConfirm,
+  help: planTitleHelp,
+  net: planTitleNet,
+  cash: planTitleCash,
+  resreq: planTitleResReq,
+  quit: planTitleQuit,
+});
+
+function buildTitleCurrentPlan(t) {
+  const content = t.ctx.content?.() ?? null;
+  const shownPhase = t.state.drawValid && t.state.paintPhase ? t.state.paintPhase : t.state.phase;
+  if (shownPhase === 'gameinfo' || shownPhase === 'logo') return planTitleBootSplash(t, content, shownPhase);
+  if (shownPhase === 'title') return planTitleScreen(t);
+  if (shownPhase === 'menu') return planTitleMainMenu(t);
+  const planner = ROP2_TITLE_PHASE_PLANNERS[t.state.phase];
+  return planner ? planner(t, content) : null;
+}
+
+/** Consume a parked NetMenu point after the frame's draw (NetMenu_Render
+ *  @0x6bca0 calls checkTouchPoint after all drawing). */
+function dispatchTitlePendingPoint(t) {
+  if (!t.pendingPoint || t.state.phase !== 'net' && t.state.phase !== 'cash') return null;
+  const p = t.pendingPoint;
+  t.pendingPoint = null;
+  t.pendingTouch = null;
+  const verdict = handleTitlePointer(t, p.x, p.y, true);
+  if (verdict && verdict !== 'none' && verdict !== 'latched') raiseTitleEvent(t, `tap:${verdict}`);
+  return verdict;
+}
+
+/** Stage the pre-input t.state the CURRENT frame must paint.
+ *
+ *  MenuFrame_Render @0x63e24 consumes the stored point at its HEAD
+ *  (@0x63e44 MainFrame_isTouchState / @0x63fa4 MenuFrame_checkTouchPoint)
+ *  but still runs its own drawBack + six MAIN row sprites (@0x63e60..
+ *  @0x63f00) in that same call: a Help/Quit activation shows the six rows
+ *  for one more frame, and the new owner first renders on the next
+ *  timerCB. The sub-menu Renders draw first and consume at their tail
+ *  (QuitApp_Render 0x63868..0x63888 -> QuitApp_checkTouchPoint 0x63138,
+ *  ResReQ_Render 0x74d6c..0x74d80 -> ResReQ_checkTouchPoint 0x72b74,
+ *  StartMenu_Render / NewGame_Render tails), so their tap-consuming frame
+ *  also paints the PRE-tap selection.
+ *
+ *  Only the selection/owner fields are snapshotted: the animation fields
+ *  (drawRows / drawSubCell and the Process snapshots) must stay live so the
+ *  consuming frame paints this tick's cells, exactly like the native
+ *  Process-before-Render pairs. */
+function stageTitleInputFramePlan(t) {
+  if (!t.state.mounted || t.state.stagedInput) return false;
+  t.state.stagedInput = {
+    phase: t.state.phase,
+    cursor: t.state.cursor,
+    startSel: t.state.startSel,
+    confirmSel: t.state.confirmSel,
+    confirmKind: t.state.confirmKind,
+    confirmInfo: t.state.confirmInfo,
+    deleteNotice: t.state.deleteNotice,
+    help: { ...t.state.help },
+    quit: { ...t.state.quit },
+    resreq: { ...t.state.resreq },
+  };
+  return true;
+}
+
+/** Drop a head-staged input snapshot: a root-menu cursor MOVE is applied by
+ *  MenuFrame_checkTouchPoint at the render head and the same call then
+ *  draws its rows (@0x63e50..@0x63f00), so the moved cursor IS this
+ *  frame's picture (only an owner change keeps the old six-row frame). */
+function discardTitleStagedFramePlan(t) {
+  t.state.stagedInput = false;
+}
+
+/** NetMenu_HideNotify @0x6aae8 (installed by NetMenu_SetElementFunc
+ *  @0x6c71c): while a request is outstanding (_bNetConnecting != 0) hiding
+ *  the app runs Network_Error immediately. Ranking type 3 -> t.state 1;
+ *  purchase / SMS type -> 35 / 23. The queued bridge result still lands on
+ *  its next host frame (the native callback is not cancelled). */
+function hideNotifyNetMenu(t) {
+  if (t.state.phase === 'net' && t.state.net.netState === 2) {
+    t.state.net.dueFailure = false;
+    t.state.net.netState = 1;
+    t.state.net.paintConn = null;
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+    t.networkCadence(false);
+    raiseTitleEvent(t, 'net-hide');
+    return 'net-fail';
+  }
+  if (t.state.phase === 'cash' && t.state.cash.screen === 'pending') {
+    t.state.cash.screen = 'offline';
+    t.state.cash.cashBuy = 0;
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+    t.networkCadence(false);
+    raiseTitleEvent(t, 'cash-hide');
+    return 'cash-fail';
+  }
+  return null;
+}
+
+function resolveTitleFramePlan(t, { includeStagedPlan = true } = {}) {
+  // A head-staged input snapshot paints this frame with the PRE-input
+  // owner/selection but the LIVE Process animation cells (drawRows /
+  // drawSubCell), like the native Process-then-Render pair. Every branch
+  // also returns paintedSel: the selMirror of the exact frame resolved
+  // here, sampled BEFORE paint()'s tail dispatch can move the live t.state,
+  // so rop2TitleSel always describes the frame rop2TitlePaint shows.
+  const staged = t.state.stagedInput || null;
+  if (staged) {
+    if ('startSel' in staged) {
+      const live = {
+        phase: t.state.phase, cursor: t.state.cursor, startSel: t.state.startSel,
+        confirmSel: t.state.confirmSel, confirmKind: t.state.confirmKind,
+        confirmInfo: t.state.confirmInfo, deleteNotice: t.state.deleteNotice,
+        help: t.state.help, quit: t.state.quit, resreq: t.state.resreq,
+        drawValid: t.state.drawValid,
+      };
+      Object.assign(t.state, {
+        phase: staged.phase, cursor: staged.cursor, startSel: staged.startSel,
+        confirmSel: staged.confirmSel, confirmKind: staged.confirmKind,
+        confirmInfo: staged.confirmInfo, deleteNotice: staged.deleteNotice,
+        help: staged.help, quit: staged.quit, resreq: staged.resreq,
+        drawValid: t.state.drawValid && t.state.paintPhase === staged.phase,
+      });
+      try {
+        const plan = buildTitleCurrentPlan(t);
+        return { plan, planPhase: staged.phase, paintedSel: selMirror(t.state, selStateSnapshot(t.state)) };
+      } finally { Object.assign(t.state, live); }
     }
-    if (state.phase === 'help') {
-      // MainFrame_setTouchPoint @0x5be18: 0x5be28-0x5be30 returns without
-      // overwriting any pending point whose X is positive.
-      // Latch all screen points before hit testing (including misses).
-      // HelpMenu_Render @0x485d8: draws before consuming at 0x4876c..88.
-      if (pendingTouch && pendingTouch.x > 0) return 'none';
-      pendingTouch = { x: Math.round(lx), y: Math.round(ly) };
-      // HelpMenu_checkTouchPoint @0x45fc4 order: selectClear -> page text
-      // (touchPageText @0x61e60) -> subtitle (KeyPressed(CLR) -> the menu)
-      // -> 8 section tabs. The pressed point is only PARKED here: the native
-      // HelpMenu_Render consumes it after drawing (0x4876c..88), so the
-      // verdict below is returned for the host mirror but no state changes
-      // until consumePendingTouch() (S08-10).
-      if (secondaryCancelZoneAt(lx, ly) !== -1) return 'dismiss';
-      if (titleHelpPageAt(lx, ly, liveLcdPolicyOpt()) !== -1) return 'help-page';
-      if (secondarySubtitleAt(lx, ly)) return 'dismiss';
-      const tab = helpTabAt(lx, ly);
-      if (helpTabOutcome(tab, state.help.section).action === 'switch') return 'help-section';
-      return 'none';
+    const livePhase = t.state.phase;
+    const liveCursor = t.state.cursor;
+    const liveDrawValid = t.state.drawValid;
+    t.state.phase = staged.phase;
+    t.state.cursor = staged.cursor;
+    t.state.drawValid = Boolean(staged.usePaintRows && t.state.paintPhase === staged.phase);
+    try {
+      const plan = buildTitleCurrentPlan(t);
+      return { plan, planPhase: staged.phase, paintedSel: selMirror(t.state, selStateSnapshot(t.state)) };
+    } finally {
+      t.state.phase = livePhase;
+      t.state.cursor = liveCursor;
+      t.state.drawValid = liveDrawValid;
     }
-    if (state.phase === 'net') return handleNetPointer(lx, ly);
-    if (state.phase === 'cash') {
-      if (state.cash.screen === 'pending' || state.cash.pendingSuccess?.touchOrigin) {
-        // NetMenu state 2 @0x6a868 runs selectClear only, and its -16 dies in
-        // the state-2 key arm @0x6cd78.
-        return 'none';
+  }
+  const planPhase = includeStagedPlan ? (t.state.stagedPhase ?? null) : null;
+  const stagedPlan = includeStagedPlan ? t.state.stagedPlan : null;
+  if (stagedPlan) {
+    // The staged plan was resolved before its frame's dispatch (tick
+    // captures the snapshot alongside it); mirror that capture, not the
+    // post-dispatch live t.state.
+    const snapshot = t.state.stagedSelSnapshot && typeof t.state.stagedSelSnapshot === 'object'
+      ? t.state.stagedSelSnapshot
+      : selStateSnapshot(t.state, planPhase ? { phase: planPhase } : null);
+    return { plan: stagedPlan, planPhase, paintedSel: selMirror(t.state, snapshot) };
+  }
+  const plan = buildTitleCurrentPlan(t);
+  const paintedPhase = t.state.drawValid && t.state.paintPhase ? t.state.paintPhase : t.state.phase;
+  return {
+    plan,
+    planPhase,
+    paintedSel: selMirror(t.state, selStateSnapshot(t.state, { phase: paintedPhase })),
+  };
+}
+
+/** Input-visible state the draw snapshot represents. MenuFrame_KeyPressed
+ *  @0x63980 returns immediately for an inert code ('#' 0x23) and Title's
+ *  point handler only stores a point, so an input that changes no state
+ *  must not drop the draw-before-advance snapshot (mid-pulse cell 5 would
+ *  otherwise be replaced by the next Process state one slice early). */
+function computeInputDrawToken(state) {
+  return JSON.stringify({
+    phase: state.phase,
+    cursor: state.cursor,
+    startSel: state.startSel,
+    confirmSel: state.confirmSel,
+    confirmKind: state.confirmKind,
+    deleteNotice: state.deleteNotice,
+    help: state.help,
+    net: state.net,
+    cash: state.cash,
+    quit: state.quit,
+    resreq: state.resreq,
+    title: state.title,
+  });
+}
+
+function resolveTitlePaintedPen(shownPhase, plan, state) {
+  if (shownPhase === 'confirm' && plan.kind === 'rop2-confirm') {
+    return plan.deleteNotice ? '#ffffff' : (plan.sel === 0 ? '#4c4c4c' : '#ffffff');
+  }
+  if (shownPhase === 'resreq' && plan.kind === 'rop2-resreq') {
+    if (plan.resState === 0) return plan.isRestart === 1 ? '#4c4c4c' : '#ffffff';
+    if (plan.resState === 1) {
+      if (state.phase === 'resreq' && state.resreq.resState === 1) {
+        state.resreq.frame = (state.resreq.frame ?? 0) + 1;
       }
-      if (state.cash.screen === 'success') {
-        // NetMenu_checkTouchPoint @0x6a368 entries 37/38 (@0x6a424/@0x6a428)
-        // branch directly to @0x6a654 (bypassing selectClear): every latched
-        // point posts MainFrame_KeyPressed(-5), reopening the shop (@0x6d004).
-        return handleKeyInner('OK');
-      }
-      // State 30 @0x6a778 / states 31-35 @0x6a574: selectClear first — its
-      // -16 is the CLR key (state 35 -> 30, state 30 -> the menu).
-      if (secondaryCancelZoneAt(lx, ly) !== -1) { dismiss(); return 'dismiss'; }
-      if (state.cash.screen === 'shop') {
-        // State 30 @0x6a778: the two 142x22 rows use the same two-tap rule
-        // as the title lists. Owned rows cannot move the cursor
-        // (NetMenu_KeyPressed @0x6ce90 guard mirrored on the touch arm).
-        const live = liveLcd();
-        const lcd = live
-          ? { W: live.lcdW, H: live.lcdH, CX: live.lcdW >> 1, CY: live.lcdH >> 1 }
-          : ROP2_TITLE_LCD;
-        const row = cashShopRowAt(lx, ly, lcd);
-        if (row >= 0 && state.cash.owned[row]) return 'none';
-        const verdict = roP2TapOutcome(row, state.cash.shopSel);
-        if (verdict === 'move') {
-          state.cash.shopSel = row;
-          raise(`cash-shop-move:${row}`);
-          return 'move';
-        }
-        if (verdict === 'activate') return cashAttempt();
-        return 'none';
-      }
-      // States 31-35 arm @0x6a574: two-tap on _isCashBuy.
-      const zone = cashOfflineZoneAt(lx, ly, liveLcdPolicyOpt());
-      if (zone === -1) return 'none';
-      const cursorYes = state.cash.cashBuy === 1;
-      if ((zone === 'yes') !== cursorYes) {
-        state.cash.cashBuy = cursorYes ? 0 : 1;
-        raise(`cash-move:${state.cash.cashBuy}`);
-        return 'move';
-      }
-      return cashResolve();
-    }
-    if (state.phase === 'quit') {
-      // QuitApp_checkTouchPoint @0x63138: selectClear first (@0x63140 — its
-      // -16 reaches QuitApp_KeyPressed's CLR arm @0x63d08, the menu; NO
-      // subtitle band — hasBackBand false), then the two zones two-tap on
-      // _isQuitGame.
-      if (secondaryCancelZoneAt(lx, ly) !== -1) { dismiss(); return 'dismiss'; }
-      const tap = quitConfirmTapOutcome(lx, ly, state.quit.quitV);
-      if (tap.action === 'select') {
-        state.quit.quitV = tap.v;
-        raise(`quit-move:${tap.v}`);
-        return 'move';
-      }
-      if (tap.action === 'confirm') return quitResolve();
-      return 'none';
+      return '#ffffff';
     }
     return null;
   }
+  for (let i = (plan.draws?.length ?? 0) - 1; i >= 0; i -= 1) {
+    const d = plan.draws[i];
+    if (d?.kind === 'text' && typeof d.color === 'string') return d.color;
+  }
+  return null;
+}
 
-  function handleKeyInner(key) {
-    function handleNetKey(netKey) {
-      // Approved ROP2-B04: CLR cancels the ranking connect attempt (the native
-      // state-2 key arm @0x6cd78 ignores it; the drawn cancel control is the
-      // owner-approved exception) and lands on the native timeout screen.
-      if (state.net.netState === 2) {
-        if (netKey === 'CLR') {
-          return applyRoP2Patch(ctx.policy, 'ROP2-B04', 'NetMenu_KeyPressed:state2-clr-cancel')
-            ? netCancel()
-            : 'none';
-        }
-        return 'none';
-      }
-      if (netKey === 'CLR') return dismiss() ? 'dismiss' : 'none';
-      // NetMenu_KeyPressed states 0/1 (@0x6ceac): L/R toggle _isAskConn,
-      // OK (-5) resolves, CLR leaves (via dismiss); up/down unmapped. The
-      // state-2 arm (@0x6cd78) ignores every key code.
-      if (netKey === 'left' || netKey === 'right') {
-        state.net.askConn = state.net.askConn === 1 ? 0 : 1;
-        raise(`net-move:${state.net.askConn}`);
-        return 'move';
-      }
-      if (netKey === 'OK' || netKey === 'Enter') return netResolve();
-      return 'none';
-    }
-    if (!state.mounted) return null;
-    if (state.phase === 'gameinfo' || state.phase === 'logo') return 'none'; // MainFrame_NullKey
-    if (state.phase === 'title' && state.pendingToMenu) return 'none'; // S07-V02: LoadFrame_SetElementFunc -> MainFrame_NullKey
-    if (state.phase === 'net') return handleNetKey(key);
-    if (key === 'CLR' && state.phase !== 'title') return dismiss() ? 'dismiss' : 'none'; // title CLR advances below (Title_KeyPressed ignores the code)
-    if (state.phase === 'title' && key !== null && key !== undefined) {
-      // Title_SetElementFunc @0x38548 installs Title_KeyPressed @0x385e4 as the
-      // key handler for EVERY key; it never reads the code (arrows advance too).
-      return handlePointer(120, 200);
-    }
-    if (state.phase === 'menu') {
-      if (key === 'up' || key === 'down') {
-        const n = ROP2_MAIN_MENU_ROWS.length;
-        const next = (state.cursor + (key === 'up' ? -1 : 1) + n) % n;
-        selectRow(next);
-        raise(`move:${next}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') return menuActivate(state.cursor);
-      return 'none';
-    }
-    if (state.phase === 'start') {
-      if (key === 'up' || key === 'down') {
-        // StartMenu_KeyPressed @0x750d8 -> MenuFrame_keyUpDown @0x616e0 ->
-        // shiftRow @0x615d0 (no clamp: a phantom touch cursor 4/5 moves by
-        // the same arithmetic as on the device).
-        state.startSel = startMenuShiftRow(state.startSel, key);
-        raise(`start-move:${state.startSel}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') return startActivate(state.startSel);
-      return 'none';
-    }
-    if (state.phase === 'resreq') {
-      // ResReQ_KeyPressed @0x752d4. State 1 answers ONLY -5/'5' (@0x75334).
-      if (state.resreq.resState === 1) {
-        return key === 'OK' || key === 'Enter' ? resReqOk() : 'none';
-      }
-      if (key === 'left' || key === 'right') {
-        // -3/'4' and -4/'6' both toggle (@0x75384 rsbs -> _isRestart = !v).
-        state.resreq = { ...state.resreq, resState: 0, isRestart: state.resreq.isRestart !== 0 ? 0 : 1 };
-        raise(`resreq-move:${state.resreq.isRestart}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') return resReqOk();
-      return 'none';
-    }
-    if (state.phase === 'confirm') {
-      if (state.deleteNotice) {
-        if (key === 'OK' || key === 'Enter') return confirmResolve(true); // 0x755e4: -5 starts the game
-        return 'swallow';
-      }
-      if (key === 'left' || key === 'right') {
-        // MenuFrame_keyLeftRight over the horizontal 2-entry list.
-        state.confirmSel = state.confirmSel === 0 ? 1 : 0;
-        raise(`confirm-move:${state.confirmSel}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') {
-        // -5 -> selectNewGame(_newGameMenu[0]): cursor 0 = '예', cursor 1 = '아니오'.
-        const sel = state.confirmSel ?? ROP2_CONFIRM_POPUP.defaultCursor[state.confirmKind] ?? 0;
-        return confirmResolve(sel === 0);
-      }
-      return 'none';
-    }
-    if (state.phase === 'help') {
-      // HelpMenu_KeyPressed @0x46370: L/R section, U/D page, CLR leave (CLR
-      // is intercepted by dismiss() above — same target, the menu). The key
-      // model takes native codes (menu.js owner translates the same way).
-      const native = key === 'left' ? -3 : key === 'right' ? -4 : key === 'up' ? -1 : key === 'down' ? -2 : key;
-      const out = helpKeyOutcome(native, state.help.section, state.help.page, helpMaxPage());
-      if (out.action === 'cancel') { dismiss(); return 'dismiss'; }
-      if (out.action === 'none') return 'none';
-      if (out.action === 'section') { state.help.section = out.section; state.help.page = 0; }
-      else state.help.page = out.page;
-      raise(`help-${out.action}:${state.help.section},${state.help.page}`);
-      return `help-${out.action}`;
-    }
-    if (state.phase === 'cash') {
-      if (state.cash.screen === 'pending' || state.cash.pendingSuccess?.touchOrigin) return 'none'; // state 2 key arm @0x6cd78
-      if (state.cash.screen === 'success') {
-        // States 37/38 @0x6d004: -5/'5' -> NetMenu_OnStateMsgOpen(1,30)
-        // (the shop, owned rows reloaded) -> NetMenu_SetElementFunc ->
-        // MainFrame_ElementPointXY @0x5bec8 (clears pending point); CLR is ignored.
-        if (key === 'OK' || key === 'Enter') {
-          clearPendingTouchPoint();
-          callSeam(ctx.session, 'titleLoadItemData'); // OnStateMsgOpen(1,30) @0x6c988
-          const owned = cashOwned();
-          state.cash = { screen: 'shop', shopSel: cashSelectUnowned(owned), cashBuy: 1, owned, pendingSuccess: null };
-          raise('cash-shop');
-          return 'cash-shop';
-        }
-        return 'none';
-      }
-      if (state.cash.screen === 'shop') {
-        // NetMenu_KeyPressed state 30 @0x6ce58: vertical list, OK purchase;
-        // up/down are refused while either ownership byte is set (0x6ce90).
-        if (key === 'up' || key === 'down') {
-          if (state.cash.owned[0] || state.cash.owned[1]) return 'none';
-          state.cash.shopSel = state.cash.shopSel === 0 ? 1 : 0;
-          raise(`cash-shop-move:${state.cash.shopSel}`);
-          return 'move';
-        }
-        if (key === 'OK' || key === 'Enter') return cashAttempt();
-        return 'none';
-      }
-      // NetMenu_KeyPressed states 31-35 (@0x6cd98): L/R toggle
-      // _isCashBuy, OK (-5) resolves, CLR returns to the shop (dismiss).
-      if (key === 'left' || key === 'right') {
-        state.cash.cashBuy = state.cash.cashBuy === 1 ? 0 : 1;
-        raise(`cash-move:${state.cash.cashBuy}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') return cashResolve();
-      return 'none';
-    }
-    if (state.phase === 'quit') {
-      // QuitApp_KeyPressed @0x63c9c: L/R toggle _isQuitGame, OK (-5)
-      // resolves, CLR leaves (via dismiss); up/down unmapped.
-      if (key === 'left' || key === 'right') {
-        state.quit.quitV = state.quit.quitV === 1 ? 0 : 1;
-        raise(`quit-move:${state.quit.quitV}`);
-        return 'move';
-      }
-      if (key === 'OK' || key === 'Enter') return quitResolve();
-      return 'none';
-    }
+function shouldSkipTitleCancel(shownPhase, plan) {
+  // GameMenu_drawCancel closes every sub-menu frame EXCEPT the two
+  // notice arms that branch past it: NewGame_Render's delete-notice arm
+  // (@0x75a0c..0x75a88 rejoins at @0x759f4, after the @0x759f0 call) and
+  // ResReQ_Render state 1 (@0x74c54..0x74d6c, the call sits @0x74c3c).
+  return (shownPhase === 'confirm' && Boolean(plan.deleteNotice))
+    || (shownPhase === 'resreq' && plan.resState === 1)
+    || (shownPhase === 'cash' && plan.kind === 'rop2-cash-success'); // 0x6b304 tail has no drawCancel
+}
+
+function resolveTitleShownPhase(planPhase, state) {
+  return planPhase ?? (state.drawValid && state.paintPhase ? state.paintPhase : state.phase);
+}
+
+/** ROP2-B19 failure strip: the native 1-line popup frame (style 1, 80 %)
+ *  + centred white text, placed just above the cancel band so it covers
+ *  no row/control on ordinary frames (start/menu rows end ~253,
+ *  confirm/resreq rows ~305 at the reference LCD). On `rop2-cash-shop`,
+ *  the dsc box occupies H-59..H-1, so sit 3 px above its top. */
+function describeTitleNoticeDraw(text, lcd, frameKind = null) {
+  const W = lcd?.lcdW ?? ROP2_TITLE_LCD.W;
+  const H = lcd?.lcdH ?? ROP2_TITLE_LCD.H;
+  const dscY = frameKind === 'rop2-cash-shop'
+    ? (lcd ? rop2CashShopGeom({ W, H, CX: W >> 1, CY: H >> 1 }) : ROP2_CASH_SHOP).dsc.y
+    : null;
+  const y = dscY !== null ? dscY - TITLE_NOTICE_FRAME_H - TITLE_NOTICE_CASH_GAP : H - 48;
+  return {
+    kind: 'rop2-title-notice',
+    draws: [
+      { kind: 'popup-frame', x: 0, y, w: W, h: TITLE_NOTICE_FRAME_H, style: 1, alphaPct: ROP2_SAVE_POPUP.frame.alphaPct },
+      Object.freeze({ kind: 'text', x: W >> 1, y: y + 4, color: '#ffffff', mode: 'center', strWidth: 1000, text }),
+    ],
+  };
+}
+
+function paintTitleBackdropFrame(t, subMenu, assets) {
+  // GameMenu_drawBack @0x47fd4 opens with MenuFrame_drawBack (@0x48378,
+  // _bInGame == 0): the black clear + the s/SPR_TITLE action-3 backdrop
+  // repaint under the blend EVERY frame.
+  if (subMenu) paintRoP2TitlePlan(t.ctx.ctx, describeRoP2MenuFrameBackDraw({ backdropCell: 0 }, liveLcd(t) || {}), assets);
+  const backdrop = subMenu ? paintRoP2HostBackdrop(t.ctx.ctx, assets) : null;
+  if (backdrop) t.publish('rop2TitleBack', `${backdrop.sweepY}/${backdrop.lineFrm}`);
+  return backdrop;
+}
+
+function commitTitlePaintedPen(t, shownPhase, plan) {
+  const paintedPen = resolveTitlePaintedPen(shownPhase, plan, t.state);
+  if (paintedPen === null) return;
+  t.hfPen.color = paintedPen;
+  if (t.state.phase === 'resreq') t.state.resreq.penColor = paintedPen;
+}
+
+function paintTitleFrame(t, { scheduled = true } = {}) {
+  if ((!t.state.mounted && !t.state.stagedInput) || !t.ctx.ctx) return null;
+  const { plan, planPhase, paintedSel } = resolveTitleFramePlan(t);
+  if (scheduled) {
+    clearStagedFrameState(t);
+    clearStagedInputFlags(t);
+  }
+  if (!plan) return null;
+  const assets = t.ctx.assets?.() ?? null;
+  if (!assets) { t.publish('rop2TitleArt', 'pending'); return null; }
+  try {
+    // Start/confirm/help/net/cash/quit are native submenu frames: drawBack
+    // + rows + cancel repaint EVERY frame (StartMenu_Render @0x73f68 /
+    // NewGame_Render @0x75650 / HelpMenu_Render @0x485d8 / NetMenu_Render
+    // @0x6b9e0 / QuitApp_Render @0x636c0) so no depth ghosts. Title/menu
+    // phases are self-complete (clear + sprites) and paint alone.
+    const shownPhase = resolveTitleShownPhase(planPhase, t.state);
+    const subMenu = SUB_MENU_PHASES.has(shownPhase);
+    const backdrop = paintTitleBackdropFrame(t, subMenu, assets);
+    const audit = paintRoP2TitlePlan(t.ctx.ctx, plan, assets);
+    commitTitlePaintedPen(t, shownPhase, plan);
+    resetTitleBoundaryPen(t.hfPen, titlePolicy(t.ctx), 'TitleAdapter_paint:reset-font-pen');
+    const cancel = subMenu && !shouldSkipTitleCancel(shownPhase, plan) ? paintRoP2HostCancel(t.ctx.ctx, assets) : null;
+    dispatchTitlePendingPoint(t); // touch dispatch is the LAST step of the native Render
+    if (scheduled && shownPhase === 'help') consumeTitlePendingTouch(t);
+    // ROP2-B19: painted after the tail dispatch (and off the staged plan)
+    // so a refusal raised by this frame's own tap still shows on it.
+    const notice = t.state.titleNotice
+      ? paintRoP2TitlePlan(t.ctx.ctx, describeTitleNoticeDraw(t.state.titleNotice, liveLcd(t), audit.kind), assets)
+      : null;
+    const composed = { ...audit, notes: plan.notes ?? [], backdrop, cancel };
+    if (notice) composed.notice = notice;
+    // MainFrame_setTouchPoint's pending point is cleared on the frame advance
+    // (MainFrame_initTouchPoint @0x5be94 via ElementPointXY @0x5becc); the
+    // scheduled owner draw is that frame boundary for the title adapter.
+    if (scheduled) t.pendingPoint = null;
+    t.publish('rop2TitleArt', 'ready'); // the only success path: without this the boot-time 'pending' sticks forever
+    t.publish('rop2TitlePaint', jsonCap(composed, 4000));
+    t.state.net.paintConn = null; // draw-then-increment: the connecting frame is consumed
+    t.publish('rop2TitleMot', TITLE_MOT_KEYS[t.state.title.mot] ?? '');
+    t.publish('rop2TitleSel', paintedSel);
+    if (!t.state.seamBlocked) t.publish('rop2TitleError', ''); // never wipe a latched refusal
+    return composed;
+  } catch (error) {
+    t.publish('rop2TitleError', String(error?.message ?? error));
     return null;
   }
+}
 
-  function dismissInner() {
-    if (!state.mounted) return false;
-    // The delete notice eats CLR: NewGame_KeyPressed @0x754a8 acts on -5/'5'
-    // only while _isFileDelete stands.
-    if (state.phase === 'confirm' && state.deleteNotice) return false;
-    if (state.phase === 'confirm') {
-      clearPendingTouchPoint();
-      resetConfirmState(state);
-      transitionBackToStartPhase(state, ctx, publish);
-      raise('dismiss-confirm');
-      return true;
+function isTitleNetConnecting(t) {
+  return (t.state.phase === 'net' && t.state.net.netState === 2)
+    || (t.state.phase === 'cash' && t.state.cash.screen === 'pending');
+}
+
+function resolveTitleTickPeriod(t) {
+  // S18-17: Network_Connect @0x6a000 selects the 5 FPS (200 ms) net
+  // cadence while connecting; Network_Close/Error @0x693dc restores the 50 ms menu cadence.
+  // S07-10: Cash purchase pending (NetMenu state 2 via Network_Cash_Use @0x6a2a4) also runs at 200 ms.
+  if (isTitleNetConnecting(t)) return 200;
+  if (typeof t.ctx.gameplayCadence === 'function') return t.ctx.gameplayCadence();
+  if (Number.isFinite(t.ctx.gameTickMs) && t.ctx.gameTickMs > 0 && t.ctx.gameTickMs !== 50) return t.ctx.gameTickMs;
+  return getRoP2FrameSliceMs();
+}
+
+function stepTitleSplashFrame(t, frameIndex) {
+  // The native timer starts only after GameInfo_Initialize loaded its
+  // art, so frame 1 is always drawn: the splash clock waits while the
+  // host art is still pending (never burns undrawn frames).
+  if (t.ctx.assets && !t.ctx.assets()) return false;
+  t.state.splashFrame += 1;
+  const s = ROP2_BOOT_SPLASH;
+  if (t.state.splashFrame <= s.gameInfoFrames) return false; // GameInfo counter 1..71
+  if (t.state.splashFrame <= s.gameInfoFrames + s.logoFrames) {
+    if (t.state.phase !== 'logo') {
+      t.state.phase = 'logo'; // LoadFrame lw1 -> EAFrame_SetElementFunc (counter 0)
+      t.publish('rop2TitlePhase', 'logo');
+      callSeam(t.ctx.session, 'titleOnPhase', 'logo');
+    } else if (t.state.splashFrame === s.gameInfoFrames + s.logoFrames) {
+      // EAFrame_Render paints the logo frame and only then tails to
+      // EAFrame_Finalize @0x38d8c, which stores 0 to MainFrame[0]
+      // (@0x38c98-@0x38ca0) during THIS render frame. The next
+      // timerCB's MainFrame_Process steps 0 -> 1 before
+      // Title_Render, so the first title paint reads counter 1.
+      callSeam(t.ctx.session, 'resetMainFrame');
     }
-    if (state.phase === 'resreq') {
-      // State 0 CLR -> StartMenu_OnMsgOpen(0) (@0x753a0); state 1 ignores it.
-      if (state.resreq.resState !== 0) return false;
-      clearPendingTouchPoint();
-      transitionBackToStartPhase(state, ctx, publish);
-      raise('dismiss-resreq');
-      return true;
-    }
-    if (state.phase === 'start') {
-      // StartMenu_KeyPressed CLR -> MenuFrame_OnMsgOpen(0): cursor kept AND
-      // the motion walk re-runs (same as every other sub-surface close).
-      backToMenu();
-      raise('dismiss-start');
-      return true;
-    }
-    if (state.phase === 'net' && state.net.netState === 2) return false; // state 2 swallows CLR (key arm @0x6cd78 ignores every code)
-    if (state.phase === 'cash' && (state.cash.screen === 'pending' || state.cash.screen === 'success' || state.cash.pendingSuccess?.touchOrigin)) return false; // states 2/37/38 ignore CLR
-    if (state.phase === 'cash' && state.cash.screen !== 'shop') {
-      // States 31-35 CLR -> ChangeNetState(30) (@0x6d14c), staying in the NetMenu.
-      state.cash.screen = 'shop';
-      raise('dismiss-cash-confirm');
-      return true;
-    }
-    if (state.phase === 'help' || state.phase === 'net' || state.phase === 'cash' || state.phase === 'quit') {
-      // Native CLR on every title sub-surface -> MenuFrame_OnMsgOpen(0):
-      // help (_bInGame==0 arm @0x464e4), net states 0/1 (ChangeMainMenuFrame
-      // @0x6c694), quit (@0x63d08). Cash state 30 CLR closes to the menu;
-      // states 31-35 were handled just above and return to state 30.
-      if (state.phase === 'net') {
-        frames.tickMs = ROP2_HOST_TICK_MS;
-        networkCadence(false);
-      }
-      const from = state.phase;
-      backToMenu();
-      raise(`dismiss-${from}`);
-      return true;
-    }
-    if (state.phase === 'menu') { return false; } // MenuFrame_KeyPressed @0x63980 swallows CLR (only -1/-2/-5/'2'/'5'/'8' act)
-    if (state.phase === 'title') { return false; } // title keys (CLR included) advance via handleKey — nothing to dismiss
     return false;
   }
+  // EAFrame_Finalize -> setLoadWhat(2) -> Title_SetElementFunc: the
+  // MainFrame counter restarts (0 @0x38ca0), so the title's first
+  // frame is counter 1 (odd: no cell advance, @0x38718) and
+  // Title_Render latches the title BGM on it (@0x387e0).
+  t.state.phase = 'title';
+  t.state.title = changeRoP2TitleMot({}, ROP2_TITLE_MOTIONS.intro);
+  t.state.drawTitle = { ...t.state.title };
+  t.state.titleBase = frameIndex - 1;
+  t.state.titleBgmLatched = true;
+  t.publish('rop2TitlePhase', 'title');
+  callSeam(t.ctx.session, 'titleOnPhase', 'title');
+  return true;
+}
 
-  function currentPlan() {
-    const content = ctx.content?.() ?? null;
-    const shownPhase = state.drawValid && state.paintPhase ? state.paintPhase : state.phase;
-    if (shownPhase === 'gameinfo' || shownPhase === 'logo') {
-      const logo = ctx.assets?.()?.banks?.[ROP2_BOOT_SPLASH.logo.bank]?.[ROP2_BOOT_SPLASH.logo.child];
-      return describeRoP2BootSplashDraw({
-        phase: shownPhase, ...(liveLcd() || {}),
-        ...(logo && Number.isInteger(logo.height) ? { logoH: logo.height } : {}),
-      });
+function stepTitleIntroFrame(t, frameIndex) {
+  if (t.state.pendingToMenu) {
+    t.state.pendingToMenu = false;
+    // S07-V01: LoadFrame_Process @0x5b6f8 (loadWhat 5) runs
+    // LoadFrame_Finalize @0x5b6d8 -> MenuFrame_OnMsgOpen(1) @0x63bb0,
+    // and timerCB @0x68c84 immediately runs MenuFrame_Render @0x63e24
+    // in this same callback (presenting the main menu, never a stale
+    // title snapshot).
+    toTitleMenu(t);
+    if (!t.state.menuBgmLatched) {
+      t.state.menuBgmLatched = true;
+      callSeam(t.ctx.session, 'titleOnPhase', 'menu-render');
     }
-    if (shownPhase === 'title') {
-      const title = state.drawValid && state.paintPhase === 'title' && state.paintTitle ? state.paintTitle : state.title;
-      return describeRoP2TitleDraw(title, liveLcdPolicyOpt());
-    }
-    if (shownPhase === 'menu') {
-      const rows = state.drawValid && state.paintPhase === 'menu' && state.paintRows ? state.paintRows : state.rows;
-      return describeRoP2MainMenuDraw({
-        backdropCell: 0, // drawBack 0x63a7c stores WITHOUT the +1 the title loop does
-        rowMots: rows.map((r, i) => ROP2_MAIN_MENU_MOTION.actionFor(i, r.mot)),
-        rowCells: rows.map((r) => r.cell),
-      }, liveLcd() || {});
-    }
-    if (state.phase === 'start') {
-      const texts = ROP2_START_MENU.labelIds.map((id) => bankText(content, 't/T_MAINM', id) ?? ROP2_START_MENU.targets[id]);
-      // StartMenu_Render @0x73fa8 compares each row against the CURRENT
-      // _iStartSel (input writes it), so a phantom cursor 4/5 leaves no row
-      // highlighted on the very next frame.
-      return describeRoP2StartMenuDraw({ sel: state.startSel, texts, subTitle: 0, subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt() });
-    }
-    if (state.phase === 'confirm') {
-      const bodyId = ROP2_CONFIRM_POPUP.bodyIds[state.confirmKind];
-      const bodyText = bankText(content, 't/T_MAINM', state.deleteNotice ? ROP2_CONFIRM_POPUP.deleteNoticeId : bodyId) ?? '';
-      // Row labels (native Text(0,0)/(0,1); notice Text(0,16)); the fallback
-      // strings are the decoded catalog values when content is not loaded.
-      const rowLabels = state.deleteNotice
-        ? [bankText(content, 't/T_SYS', ROP2_CONFIRM_POPUP.noticeLabel.id) ?? 'OK']
-        : ROP2_CONFIRM_POPUP.rowLabels.ids.map((id, i) => bankText(content, 't/T_SYS', id) ?? (i === 0 ? '예' : '아니오'));
-      return describeRoP2ConfirmDraw({
-        sel: state.confirmSel ?? ROP2_CONFIRM_POPUP.defaultCursor[state.confirmKind],
-        bodyText,
-        deleteNotice: state.deleteNotice,
-        subTitle: CONFIRM_SUBTITLE[state.confirmKind] ?? null,
-        subCell: state.drawSubCell ?? state.subCell,
-        rowLabels,
-        infoLines: rop2ConfirmInfoLines(state.confirmInfo, content, { policy: titlePolicy(ctx) }), ...liveLcdOpt(), // NewGame_Render @0x7575c/@0x75830
-      });
-    }
-    if (state.phase === 'help') {
-      const laid = rop2HelpPageLines(content, state.help.section, state.help.page);
-      return describeRoP2TitleHelpDraw({
-        section: state.help.section,
-        page: state.help.page,
-        header: bankText(content, 't/T_HELP', 0) ?? '',
-        lines: laid.lines,
-        geom: ROP2_HELPMENU,
-        special: { product: ROP2_HELP_PRODUCT, version: ROP2_HELP_VERSION },
-        maxPage: laid.maxPage,
-        subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt(),
-      });
-    }
-    if (state.phase === 'net') {
-      // State 0 consent T_MAINM[23] / state 1 retry T_MAINM[26] (setPopupMsg
-      // bank 4 @0x6aa30/@0x6aa54); state 2 is the connecting screen
-      // (Render @0x6c2a4: popup frame + SPR_CONN action-0 cell, no zones,
-      // no subtitle). Row labels Text(0,0)/(0,1) with the decoded catalog
-      // fallbacks when content is not loaded.
-      if (state.net.netState === 2 || state.net.paintConn) {
-        return describeRoP2NetConnectingDraw({ connCell: state.net.paintConn?.cell ?? state.net.connCell, ...liveLcdOpt() });
-      }
-      const bodyId = state.net.netState === 1 ? 26 : 23;
-      return describeRoP2NetPopupDraw({
-        netState: state.net.netState,
-        askConn: state.net.askConn,
-        bodyText: bankText(content, 't/T_MAINM', bodyId) ?? '',
-        labels: [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'],
-        subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt(),
-      });
-    }
-    if (state.phase === 'cash') {
-      if (state.cash.screen === 'pending') {
-        // NetMenu Render state 2 @0x6c2a4: the shared connecting frame with
-        // the cancel corner; enters from the final confirmation until the
-        // shipped bridge's next-frame result (37/38).
-        return describeRoP2NetConnectingDraw({ connCell: state.cash.pendingCell | 0, ...liveLcdOpt() });
-      }
-      if (state.cash.screen === 'success') {
-        const item = state.cash.successItem === 1 ? 1 : 0;
-        return describeRoP2CashSuccessDraw({
-          item,
-          name: bankText(content, 't/T_CASH', item) ?? '',
-          lineText: bankText(content, 't/T_CASH', 9) ?? '',
-          noteText: bankText(content, 't/T_CASH', 10) ?? '',
-          subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt(),
-        });
-      }
-      if (state.cash.screen === 'shop') {
-        return describeRoP2CashShopDraw({
-          sel: state.cash.shopSel,
-          labels: [bankText(content, 't/T_CASH', 0) ?? '', bankText(content, 't/T_CASH', 1) ?? ''],
-          price: bankText(content, 't/T_CASH', 2) ?? '',
-          ownedLabel: bankText(content, 't/T_CASH', 3) ?? '',
-          descriptions: [bankText(content, 't/T_CASH', 4) ?? '', bankText(content, 't/T_CASH', 5) ?? ''],
-          owned: state.cash.owned ?? [false, false],
-          subCell: state.drawSubCell ?? state.subCell,
-          ...(liveLcd() || {}),
-        });
-      }
-      // States 31/32 detail: row header + shared msg T_CASH[6] with
-      // 예/아니오 (@0x6b4fc/@0x6b604). Confirms 33/34: msg T_CASH[7]/[8]
-      // (@0x6b6a8/@0x6b730) with 확인/취소 (T_CASH[12]/[13]) on 33 and
-      // *확인/취소 (T_CASH[28]/[13]) on 34. State-35 offline T_CASH[11]
-      // with 예/아니오 (@0x6b788). Decoded catalog fallbacks when
-      // content is not loaded.
-      const yesNo = [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'];
-      if (state.cash.screen === 'detail') {
-        return describeRoP2CashDetailDraw({
-          item: state.cash.shopSel,
-          name: bankText(content, 't/T_CASH', state.cash.shopSel) ?? '',
-          price: bankText(content, 't/T_CASH', 2) ?? '',
-          msgText: bankText(content, 't/T_CASH', 6) ?? '',
-          labels: yesNo,
-          cashBuy: state.cash.cashBuy,
-          subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt(),
-        });
-      }
-      if (state.cash.screen === 'confirmA' || state.cash.screen === 'confirmB') {
-        const variant = state.cash.screen === 'confirmA' ? 33 : 34;
-        return describeRoP2CashConfirmDraw({
-          variant,
-          msgText: bankText(content, 't/T_CASH', variant === 33 ? 7 : 8) ?? '',
-          labels: [
-            bankText(content, 't/T_CASH', variant === 33 ? 12 : 28) ?? (variant === 33 ? '확인' : '*확인'),
-            bankText(content, 't/T_CASH', 13) ?? '취소',
-          ],
-          cashBuy: state.cash.cashBuy,
-          subCell: state.drawSubCell ?? state.subCell, ...liveLcdOpt(),
-        });
-      }
-      return describeRoP2CashOfflineDraw({
-        cashBuy: state.cash.cashBuy,
-        bodyText: bankText(content, 't/T_CASH', 11) ?? '',
-        labels: yesNo,
-        subCell: state.drawSubCell ?? state.subCell,
-        ...(liveLcd() || {}),
-      });
-    }
-    if (state.phase === 'resreq') {
-      // ResReQ_Render @0x74a34: T_MAINM[7] + 예/아니오 (state 0) or
-      // T_MAINM[36] + 'OK' (state 1, Text(0,16) @0x74d48).
-      const done = state.resreq.resState === 1;
-      const frame = state.resreq.frame ?? 0;
-      return describeRoP2ResReqDraw({
-        resState: state.resreq.resState,
-        isRestart: state.resreq.isRestart,
-        bodyText: bankText(content, ROP2_RESREQ.bodyBank, done ? ROP2_RESREQ.bodyIds.done : ROP2_RESREQ.bodyIds.ask) ?? '',
-        labels: done
-          ? [bankText(content, 't/T_SYS', ROP2_RESREQ.okLabel.id) ?? 'OK']
-          : [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'],
-        subCell: state.drawSubCell ?? state.subCell,
-        frame,
-        penColor: state.resreq.penColor ?? '#ffffff',
-        ...liveLcdPolicyOpt(),
-      });
-    }
-    if (state.phase === 'quit') {
-      // QuitApp question T_MAINM[37] (Text_getText(4,0x25) @0x6371c).
-      return describeRoP2QuitAppDraw({
-        quitV: state.quit.quitV,
-        bodyText: bankText(content, 't/T_MAINM', 37) ?? '',
-        labels: [bankText(content, 't/T_SYS', 0) ?? '예', bankText(content, 't/T_SYS', 1) ?? '아니오'], ...liveLcdOpt(),
-      });
-    }
-    return null;
-  }
-
-  /** Consume a parked NetMenu point after the frame's draw (NetMenu_Render
-   *  @0x6bca0 calls checkTouchPoint after all drawing). */
-  function dispatchPendingPoint() {
-    if (!pendingPoint || state.phase !== 'net' && state.phase !== 'cash') return null;
-    const p = pendingPoint;
-    pendingPoint = null;
-    pendingTouch = null;
-    const verdict = handlePointer(p.x, p.y, true);
-    if (verdict && verdict !== 'none' && verdict !== 'latched') raise(`tap:${verdict}`);
-    return verdict;
-  }
-
-  /** Stage the pre-input state the CURRENT frame must paint.
-   *
-   *  MenuFrame_Render @0x63e24 consumes the stored point at its HEAD
-   *  (@0x63e44 MainFrame_isTouchState / @0x63fa4 MenuFrame_checkTouchPoint)
-   *  but still runs its own drawBack + six MAIN row sprites (@0x63e60..
-   *  @0x63f00) in that same call: a Help/Quit activation shows the six rows
-   *  for one more frame, and the new owner first renders on the next
-   *  timerCB. The sub-menu Renders draw first and consume at their tail
-   *  (QuitApp_Render 0x63868..0x63888 -> QuitApp_checkTouchPoint 0x63138,
-   *  ResReQ_Render 0x74d6c..0x74d80 -> ResReQ_checkTouchPoint 0x72b74,
-   *  StartMenu_Render / NewGame_Render tails), so their tap-consuming frame
-   *  also paints the PRE-tap selection.
-   *
-   *  Only the selection/owner fields are snapshotted: the animation fields
-   *  (drawRows / drawSubCell and the Process snapshots) must stay live so the
-   *  consuming frame paints this tick's cells, exactly like the native
-   *  Process-before-Render pairs. */
-  function stageInputFramePlan() {
-    if (!state.mounted || state.stagedInput) return false;
-    state.stagedInput = {
-      phase: state.phase,
-      cursor: state.cursor,
-      startSel: state.startSel,
-      confirmSel: state.confirmSel,
-      confirmKind: state.confirmKind,
-      confirmInfo: state.confirmInfo,
-      deleteNotice: state.deleteNotice,
-      help: { ...state.help },
-      quit: { ...state.quit },
-      resreq: { ...state.resreq },
-    };
+    t.state.paintRows = t.state.rows.map((r) => ({ mot: r.mot, cell: r.cell }));
+    t.state.paintPhase = 'menu';
+    t.state.drawValid = true;
     return true;
   }
-
-  /** Drop a head-staged input snapshot: a root-menu cursor MOVE is applied by
-   *  MenuFrame_checkTouchPoint at the render head and the same call then
-   *  draws its rows (@0x63e50..@0x63f00), so the moved cursor IS this
-   *  frame's picture (only an owner change keeps the old six-row frame). */
-  function discardStagedFramePlan() {
-    state.stagedInput = false;
+  if (!t.state.titleBgmLatched) {
+    // S07-11: Title_ShowNotify @0x3808c clears MainFrame+0x58 = 0;
+    // Title_Render @0x38648..@0x38658 -> @0x387dc..@0x387ec calls
+    // SM_PlayBg(1) and sets MainFrame+0x58 = 1 on the next scheduled frame.
+    t.state.titleBgmLatched = true;
+    callSeam(t.ctx.session, 'titleOnPhase', 'title-render');
   }
-
-  /** NetMenu_HideNotify @0x6aae8 (installed by NetMenu_SetElementFunc
-   *  @0x6c71c): while a request is outstanding (_bNetConnecting != 0) hiding
-   *  the app runs Network_Error immediately. Ranking type 3 -> state 1;
-   *  purchase / SMS type -> 35 / 23. The queued bridge result still lands on
-   *  its next host frame (the native callback is not cancelled). */
-  function netMenuHideNotify() {
-    if (state.phase === 'net' && state.net.netState === 2) {
-      state.net.dueFailure = false;
-      state.net.netState = 1;
-      state.net.paintConn = null;
-      frames.tickMs = ROP2_HOST_TICK_MS;
-      networkCadence(false);
-      raise('net-hide');
-      return 'net-fail';
-    }
-    if (state.phase === 'cash' && state.cash.screen === 'pending') {
-      state.cash.screen = 'offline';
-      state.cash.cashBuy = 0;
-      frames.tickMs = ROP2_HOST_TICK_MS;
-      networkCadence(false);
-      raise('cash-hide');
-      return 'cash-fail';
-    }
-    return null;
+  // Title_Render @0x386cc draws the CURRENT cell, @0x386d4 stores the
+  // returned cell, and only then @0x38718-0x3873c applies the even
+  // MainFrame increment / intro/exit handoff. Present the pre-step
+  // state for this frame; the post-step state is next frame's draw.
+  const presented = { ...t.state.title };
+  const stepped = stepRoP2Title(t.state.title, frameIndex - t.state.titleBase);
+  t.state.title = stepped.state;
+  t.state.paintPhase = 'title';
+  t.state.paintTitle = presented;
+  t.state.drawValid = true;
+  if (stepped.event === 'to-menu') {
+    t.state.pendingToMenu = true; // S07-02: paint the exit frame first
+    callSeam(t.ctx.session, 'titleOnPhase', 'title-exit');
   }
+  return false;
+}
 
-  function resolveFramePlan({ includeStagedPlan = true } = {}) {
-    // A head-staged input snapshot paints this frame with the PRE-input
-    // owner/selection but the LIVE Process animation cells (drawRows /
-    // drawSubCell), like the native Process-then-Render pair.
-    const staged = state.stagedInput || null;
-    if (staged) {
-      if ('startSel' in staged) {
-        const live = {
-          phase: state.phase, cursor: state.cursor, startSel: state.startSel,
-          confirmSel: state.confirmSel, confirmKind: state.confirmKind,
-          confirmInfo: state.confirmInfo, deleteNotice: state.deleteNotice,
-          help: state.help, quit: state.quit, resreq: state.resreq,
-          drawValid: state.drawValid,
-        };
-        Object.assign(state, {
-          phase: staged.phase, cursor: staged.cursor, startSel: staged.startSel,
-          confirmSel: staged.confirmSel, confirmKind: staged.confirmKind,
-          confirmInfo: staged.confirmInfo, deleteNotice: staged.deleteNotice,
-          help: staged.help, quit: staged.quit, resreq: staged.resreq,
-          drawValid: state.drawValid && state.paintPhase === staged.phase,
-        });
-        try { return { plan: currentPlan(), planPhase: staged.phase }; } finally { Object.assign(state, live); }
-      }
-      const livePhase = state.phase;
-      const liveCursor = state.cursor;
-      const liveDrawValid = state.drawValid;
-      state.phase = staged.phase;
-      state.cursor = staged.cursor;
-      state.drawValid = Boolean(staged.usePaintRows && state.paintPhase === staged.phase);
-      try { return { plan: currentPlan(), planPhase: staged.phase }; } finally {
-        state.phase = livePhase;
-        state.cursor = liveCursor;
-        state.drawValid = liveDrawValid;
-      }
-    }
-    return {
-      plan: (includeStagedPlan ? state.stagedPlan : null) ?? currentPlan(),
-      planPhase: includeStagedPlan ? (state.stagedPhase ?? null) : null,
-    };
+function stepTitleMenuAdvanceFrame(t, frameIndex) {
+  // timerCB @0x68c80 MainFrame_Process -> MenuFrame_Process @0x61198
+  // runs BEFORE MainFrame_Render @0x68c84 -> MenuFrame_Render @0x63e24.
+  stepMenuFrameProcess(t, frameIndex);
+  if (!t.state.menuBgmLatched) {
+    t.state.menuBgmLatched = true;
+    callSeam(t.ctx.session, 'titleOnPhase', 'menu-render');
   }
-
-  function paint({ scheduled = true } = {}) {
-    if ((!state.mounted && !state.stagedInput) || !ctx.ctx) return null;
-    const { plan, planPhase } = resolveFramePlan();
-    if (scheduled) {
-      state.stagedPlan = null;
-      state.stagedPhase = null;
-      state.stagedInput = false;
-      if (ctx && typeof ctx === 'object') ctx.collectionActivationPending = false;
-    }
-    if (!plan) return null;
-    const assets = ctx.assets?.() ?? null;
-    if (!assets) { publish('rop2TitleArt', 'pending'); return null; }
-    try {
-      // Start/confirm/help/net/cash/quit are native submenu frames: drawBack
-      // + rows + cancel repaint EVERY frame (StartMenu_Render @0x73f68 /
-      // NewGame_Render @0x75650 / HelpMenu_Render @0x485d8 / NetMenu_Render
-      // @0x6b9e0 / QuitApp_Render @0x636c0) so no depth ghosts. Title/menu
-      // phases are self-complete (clear + sprites) and paint alone.
-      const shownPhase = planPhase ?? (state.drawValid && state.paintPhase ? state.paintPhase : state.phase);
-      const subMenu = SUB_MENU_PHASES.has(shownPhase);
-      // GameMenu_drawBack @0x47fd4 opens with MenuFrame_drawBack (@0x48378,
-      // _bInGame == 0): the black clear + the s/SPR_TITLE action-3 backdrop
-      // repaint under the blend EVERY frame — a sub-menu never blends over
-      // its own previous frame (the pump paints at display rate: without
-      // this base the 50 % blend and the 10 % scanline passes accumulated to
-      // a flat green with white lines within a second).
-      if (subMenu) paintRoP2TitlePlan(ctx.ctx, describeRoP2MenuFrameBackDraw({ backdropCell: 0 }, liveLcd() || {}), assets);
-      const backdrop = subMenu ? paintRoP2HostBackdrop(ctx.ctx, assets) : null;
-      if (backdrop) publish('rop2TitleBack', `${backdrop.sweepY}/${backdrop.lineFrm}`); // the drawBack globals as painted (headless watches the sweep move)
-      const audit = paintRoP2TitlePlan(ctx.ctx, plan, assets);
-      let paintedPen = null;
-      if (shownPhase === 'confirm' && plan.kind === 'rop2-confirm') {
-        paintedPen = plan.deleteNotice ? '#ffffff' : (plan.sel === 0 ? '#4c4c4c' : '#ffffff');
-      } else if (shownPhase === 'resreq' && plan.kind === 'rop2-resreq') {
-        if (plan.resState === 0) {
-          paintedPen = plan.isRestart === 1 ? '#4c4c4c' : '#ffffff';
-        } else if (plan.resState === 1) {
-          paintedPen = '#ffffff';
-          if (state.phase === 'resreq' && state.resreq.resState === 1) {
-            state.resreq.frame = (state.resreq.frame ?? 0) + 1;
-          }
-        }
-      } else {
-        for (let i = (plan.draws?.length ?? 0) - 1; i >= 0; i -= 1) {
-          const d = plan.draws[i];
-          if (d?.kind === 'text' && typeof d.color === 'string') {
-            paintedPen = d.color;
-            break;
-          }
-        }
-      }
-      if (paintedPen !== null) {
-        hfPen.color = paintedPen;
-        if (state.phase === 'resreq') state.resreq.penColor = paintedPen;
-      }
-      resetTitleBoundaryPen(hfPen, titlePolicy(ctx), 'TitleAdapter_paint:reset-font-pen');
-      // GameMenu_drawCancel closes every sub-menu frame EXCEPT the two
-      // notice arms that branch past it: NewGame_Render's delete-notice arm
-      // (@0x75a0c..0x75a88 rejoins at @0x759f4, after the @0x759f0 call) and
-      // ResReQ_Render state 1 (@0x74c54..0x74d6c, the call sits @0x74c3c).
-      const noCancel = (shownPhase === 'confirm' && Boolean(plan.deleteNotice))
-        || (shownPhase === 'resreq' && plan.resState === 1)
-        || (shownPhase === 'cash' && plan.kind === 'rop2-cash-success'); // 0x6b304 tail has no drawCancel
-      const cancel = subMenu && !noCancel ? paintRoP2HostCancel(ctx.ctx, assets) : null;
-      const composed = { ...audit, notes: plan.notes ?? [], backdrop, cancel };
-      dispatchPendingPoint(); // touch dispatch is the LAST step of the native Render
-      if (scheduled && shownPhase === 'help') consumePendingTouch();
-      // MainFrame_setTouchPoint's pending point is cleared on the frame advance
-      // (MainFrame_initTouchPoint @0x5be94 via ElementPointXY @0x5becc); the
-      // scheduled owner draw is that frame boundary for the title adapter.
-      if (scheduled) pendingPoint = null;
-      publish('rop2TitleArt', 'ready'); // the only success path: without this the boot-time 'pending' sticks forever
-      publish('rop2TitlePaint', jsonCap(composed, 4000));
-      state.net.paintConn = null; // draw-then-increment: the connecting frame is consumed
-      publish('rop2TitleMot', TITLE_MOT_KEYS[state.title.mot] ?? '');
-      publish('rop2TitleSel', selMirror());
-      if (!state.seamBlocked) publish('rop2TitleError', ''); // never wipe a latched refusal
-      return composed;
-    } catch (error) {
-      publish('rop2TitleError', String(error?.message ?? error));
-      return null;
-    }
+  const prevCursor = t.state.cursor;
+  if (typeof t.ctx.onMenuFrameRenderHead === 'function') t.ctx.onMenuFrameRenderHead();
+  if (!t.state.mounted || t.state.phase !== 'menu') {
+    stepMenuFrameRender(t, frameIndex);
+    t.state.drawValid = false;
+    t.state.stagedInput = { phase: 'menu', cursor: prevCursor, usePaintRows: true };
+    return true;
   }
+  stepMenuFrameRender(t, frameIndex);
+  return false;
+}
 
-  /** Input-visible state the draw snapshot represents. MenuFrame_KeyPressed
-   *  @0x63980 returns immediately for an inert code ('#' 0x23) and Title's
-   *  point handler only stores a point, so an input that changes no state
-   *  must not drop the draw-before-advance snapshot (mid-pulse cell 5 would
-   *  otherwise be replaced by the next Process state one slice early). */
-  function inputDrawToken() {
-    return JSON.stringify({
-      phase: state.phase,
-      cursor: state.cursor,
-      startSel: state.startSel,
-      confirmSel: state.confirmSel,
-      confirmKind: state.confirmKind,
-      deleteNotice: state.deleteNotice,
-      help: state.help,
-      net: state.net,
-      cash: state.cash,
-      quit: state.quit,
-      resreq: state.resreq,
-      title: state.title,
-    });
+function stepTitleSubMenuCell(t, collectionOwns) {
+  // The phases whose Render calls drawSubMenuTitle step the strip
+  // cell (+1 every frame @0x46eac); quit draws no strip, and neither
+  // does the state-2 connecting screen, so the cell freezes there.
+  const phase = t.state.phase;
+  if (phase !== 'start' && phase !== 'confirm' && phase !== 'resreq' && phase !== 'help' && phase !== 'net' && phase !== 'cash') return;
+  if (phase === 'net' && t.state.net.netState === 2) return;
+  if (phase === 'cash' && t.state.cash.screen === 'pending') return;
+  if (collectionOwns) return;
+  stepSubCell(t);
+}
+
+function stepTitleNetConnectFrame(t) {
+  if (t.state.phase !== 'net' || t.state.net.netState !== 2) return;
+  // Network_CheckConnTime @0x6978c runs at the state-2 Render head
+  // (0x6c2a4) and Network_Error switches to state 1; the arm still
+  // draws the CURRENT SPR_CONN cell and increments +0x40 afterwards.
+  const tickMs = t.frames.tickMs;
+  // Network_CheckConnTime @0x6978c: elapsed = MC_knlCurrentTime -
+  // _iNetConTime (@0x697ac-@0x697bc), strict > 60000 ms
+  // (@0x69808-@0x69814). Wall time, never the rendered-frame count.
+  t.state.net.connElapsedMs = Math.max(0, t.nowMs() - t.state.net.connStartMs);
+  // The SPR_CONN cell still advances once per admitted 5 FPS render
+  // (NetMenu_Render @0x6c2a4/@0x6c31c), not once per elapsed wall step.
+  t.state.net.connAccumMs += tickMs;
+  t.state.net.drawConnCell = t.state.net.connCell;
+  t.state.net.paintConn = { cell: t.state.net.drawConnCell };
+  while (t.state.net.connAccumMs >= ROP2_NET_CONNECTING.frameMs) {
+    t.state.net.connAccumMs -= ROP2_NET_CONNECTING.frameMs;
+    t.state.net.connCell = (t.state.net.connCell + 1) % ROP2_NET_CONNECTING.cells;
   }
-
-  function handlePointer(lx, ly, deferred = false) {
-    const before = inputDrawToken();
-    const verdict = handlePointerInner(lx, ly, deferred);
-    if (verdict !== null && inputDrawToken() !== before) {
-      if (!deferred) {
-        state.stagedPlan = null;
-        state.stagedPhase = null;
-      }
-      invalidateDraw();
-    }
-    return verdict;
+  if (t.state.net.connElapsedMs > ROP2_NET_CONNECTING.offlineTimeoutMs) {
+    t.state.net.netState = 1;
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+    t.networkCadence(false);
+    raiseTitleEvent(t, 'net-timeout');
   }
+}
 
-  /** Sub-menu Render tail touch consumer (StartMenu_Render @0x74078..@0x74080,
-   *  NewGame_Render @0x759f4..@0x75a00, ResReQ_Render @0x74d6c..@0x74d80,
-   *  HelpMenu_Render @0x4876c..@0x48788, NetMenu_Render @0x6bca0,
-   *  QuitApp_Render @0x63880..@0x63888): runs AFTER the owner's scheduled
-   *  drawBack + drawSubMenuTitle + body/cancel paint, so the newly installed
-   *  owner starts on the next timerCB without stealing or freezing the
-   *  rendered owner's clocks. */
-  function consumeRenderTailTouch(lx, ly) {
-    if (!state.mounted || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
-    const before = inputDrawToken();
-    let verdict;
-    if (state.phase === 'help') {
-      pendingTouch = { x: Math.round(lx), y: Math.round(ly) };
-      verdict = consumePendingTouch();
-    } else if (state.phase === 'net' || state.phase === 'cash') {
-      verdict = handlePointerInner(lx, ly, true);
-      if (verdict && verdict !== 'none' && verdict !== 'latched') raise(`tap:${verdict}`);
-    } else {
-      verdict = handlePointerInner(lx, ly, true);
-    }
-    if (verdict !== null && inputDrawToken() !== before) {
-      state.stagedPlan = null;
-      state.stagedPhase = null;
-      invalidateDraw();
-      if (state.mounted) publish('rop2TitleSel', selMirror());
-    }
-    return verdict;
+function stepTitleCashPendingFrame(t) {
+  if (t.state.phase !== 'cash' || t.state.cash.screen !== 'pending') return;
+  // NetMenu_Render state 2 (@0x6c2a4 -> @0x6c2f0..0x6c320): draws the
+  // current SPR_CONN cell and increments _cSprConn+0x40 afterwards.
+  t.state.cash.pendingCell = t.state.net.connCell | 0;
+  t.state.net.connCell = (t.state.net.connCell + 1) % ROP2_NET_CONNECTING.cells;
+}
+
+function stepTitleAdvanceFrame(t, frameIndex, collectionOwns) {
+  clearStagedFrameState(t);
+  if (t.state.phase !== 'net' && t.state.phase !== 'cash') t.pendingPoint = null;
+  // GameMenu_drawBack runs once per frame under every sub-menu phase
+  // and steps its globals (the _iSlowLineY sweep, the _iLineFrm wave,
+  // the flicker frame word) — cash and quit included.
+  if (SUB_MENU_PHASES.has(t.state.phase) && !collectionOwns) {
+    rop2DrawBackStep(ROP2_DRAW_BACK, undefined, currentGlobalFrame(t));
   }
-
-  function handleKey(key) {
-    const before = inputDrawToken();
-    const verdict = handleKeyInner(key);
-    if (verdict !== null && inputDrawToken() !== before) {
-      state.stagedPlan = null;
-      state.stagedPhase = null;
-      invalidateDraw();
-    }
-    return verdict;
+  if (t.state.phase === 'gameinfo' || t.state.phase === 'logo') {
+    if (!stepTitleSplashFrame(t, frameIndex)) return;
   }
-
-  function dismiss() {
-    const before = inputDrawToken();
-    const verdict = dismissInner();
-    if (inputDrawToken() !== before) {
-      state.stagedPlan = null;
-      state.stagedPhase = null;
-      invalidateDraw();
-      if (state.mounted) publish('rop2TitleSel', selMirror());
-    }
-    return verdict;
+  if (t.state.phase === 'title') {
+    if (stepTitleIntroFrame(t, frameIndex)) return;
+  } else if (t.state.phase === 'menu') {
+    if (stepTitleMenuAdvanceFrame(t, frameIndex)) return;
+  } else {
+    stepTitleSubMenuCell(t, collectionOwns);
   }
+  stepTitleNetConnectFrame(t);
+  stepTitleCashPendingFrame(t);
+  if (t.pendingPoint) {
+    if (!t.state.stagedInput) {
+      t.state.stagedPlan = buildTitleCurrentPlan(t);
+      t.state.stagedSelSnapshot = selStateSnapshot(t.state);
+      t.state.stagedPhase = t.state.phase;
+    }
+    dispatchTitlePendingPoint(t);
+  }
+}
 
+function syncPostTickCadence(t, netConnecting, customCadence, prevTickMs) {
+  const stillNetConnecting = isTitleNetConnecting(t);
+  if (netConnecting && !stillNetConnecting) {
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+  } else if (!netConnecting && stillNetConnecting) {
+    t.frames.tickMs = 200;
+  } else if (customCadence) {
+    t.frames.tickMs = prevTickMs;
+  }
+}
+
+function tickTitleAdapter(t, dtMs, opts = null) {
+  if (!t.state.mounted && !(t.state.stagedInput && t.state.stagedInput.phase === 'menu')) return 0;
+  // S07-11: Collection_SetElementFunc @0x72f98 replaces the MainFrame
+  // render/process callbacks (StartMenu_Render/Process stop running)
+  // while the hub owns the screen. The host keeps the adapter mounted
+  // under the hub, so freeze its frame clock and Process walk here; the
+  // hub is the single owner that advances the shared drawBack/subtitle
+  // state (one step per admitted slice).
+  if (t.ctx.collectionMounted === true && !t.state.stagedInput) return 0;
+  // S23-20: ONE _cSprMSubTitle+0x40 byte per process. Another owner (the
+  // Collection hub / OptMenu overlay) may have advanced it while this
+  // adapter was unmounted; pick that value up before this frame's step
+  // WITHOUT disturbing the draw-before-advance snapshot of the frame.
+  t.state.subCell = t.subPhase.cell | 0;
+  const netConnecting = isTitleNetConnecting(t);
+  const livePeriod = resolveTitleTickPeriod(t);
+  const customCadence = livePeriod !== 50;
+  const prevTickMs = t.frames.tickMs;
+  if (customCadence) t.frames.tickMs = livePeriod;
+  const collectionOwns = !!(t.ctx && t.ctx.collectionMounted) && !t.state.stagedInput;
+  let ran = 0;
+  try {
+    ran = t.frames.advance(dtMs, (frameIndex) => stepTitleAdvanceFrame(t, frameIndex, collectionOwns));
+  } finally {
+    syncPostTickCadence(t, netConnecting, customCadence, prevTickMs);
+  }
+  if (!opts?.deferBridgeTail) {
+    if (ran > 0 && t.state.phase === 'cash' && t.state.cash.pendingSuccess && !t.state.stagedPlan) {
+      t.state.stagedPlan = buildTitleCurrentPlan(t);
+      t.state.stagedSelSnapshot = selStateSnapshot(t.state);
+      t.state.stagedPhase = t.state.phase;
+    }
+    flushTitleHostFrameTail(t);
+  }
+  return ran;
+}
+
+function mountTitleAdapter(t, opts = {}) {
+  if (opts && opts.splash === true) {
+    t.state.phase = 'gameinfo';
+    t.state.splashFrame = 0;
+  }
+  if (opts && opts.resetCursor === true) {
+    // NetMenu_clearKey @0x6c918: MenuFrame_OnMsgOpen(1) initializes cursor 0.
+    t.state.cursor = 0;
+  }
+  if (t.state.phase === 'exited') {
+    t.state.phase = 'title';
+    t.state.title = changeRoP2TitleMot({}, ROP2_TITLE_MOTIONS.idle);
+  }
+  t.state.mounted = true;
+  t.state.drawTitle = { ...t.state.title };
+  t.state.pendingToMenu = false;
+  t.state.titleBgmLatched = true;
+  if (t.state.phase === 'menu') t.state.menuBgmLatched = false;
+  t.pendingPoint = null;
+  t.pendingTouch = null;
+  t.state.stagedPlan = null;
+  t.state.stagedSelSnapshot = null;
+  t.state.stagedPhase = null;
+  t.state.stagedInput = false;
+  if (t.ctx && typeof t.ctx === 'object') t.ctx.collectionActivationPending = false;
+  t.state.drawStartSel = t.state.startSel;
+  if (opts && opts.resetToStart === true) {
+    // ROP2-B19 remount after a refused new-run auto-save or resume load:
+    // land on the start menu with live navigation, never a trapped
+    // confirm/delete-notice/resreq phase the failed run was unmounted from.
+    resetConfirmState(t.state);
+    t.state.resreq = { resState: 0, isRestart: 0, frame: 0, penColor: '#ffffff' };
+    t.state.phase = 'start';
+    t.state.startSel = callSeam(t.ctx.session, 'titleHasSave') ? ROP2_START_MENU.defaultCursorWithSave : 0;
+    t.state.drawStartSel = t.state.startSel;
+  }
+  t.state.titleNotice = (opts && typeof opts.titleNotice === 'string' && opts.titleNotice) ? opts.titleNotice : null;
+  syncSubCell(t);
+  resetMenuRowMotions(t); // a (re)mount is MenuFrame_OnMsgOpen: the walk runs (boot: harmless, rows unused in phase 'title')
+  invalidateDraw(t);
+  t.publish('rop2TitlePhase', t.state.phase);
+  t.publish('rop2TitleSel', selMirror(t.state));
+  if (opts && opts.skipPhaseAudio === true) {
+    callSeam(t.ctx.session, 'titleOnPhase', t.state.phase, { skipPhaseAudio: true });
+  } else {
+    callSeam(t.ctx.session, 'titleOnPhase', t.state.phase); // the TRUE phase (boot 'title' latches the BGM; overlay/quit remounts say 'menu'/'start', never a stale 'title')
+  }
+  return true;
+}
+
+function unmountTitleAdapter(t, { keepStaged = false } = {}) {
+  clearPendingTouchPoint(t);
+  if (t.state.phase === 'cash' && t.state.cash.screen === 'pending') {
+    t.frames.tickMs = ROP2_HOST_TICK_MS;
+    t.networkCadence(false);
+  }
+  t.state.mounted = false;
+  if (!keepStaged) {
+    t.state.stagedPlan = null;
+    t.state.stagedSelSnapshot = null;
+    t.state.stagedPhase = null;
+    t.state.stagedInput = false;
+    if (t.ctx && typeof t.ctx === 'object') t.ctx.collectionActivationPending = false;
+  }
+  invalidateDraw(t);
+  t.publish('rop2TitlePhase', 'unmounted');
+  return true;
+}
+
+function getTitleAdapterStatus(t) {
+  return {
+    mounted: t.state.mounted, phase: t.state.phase, splashFrame: t.state.splashFrame,
+    mot: TITLE_MOT_KEYS[t.state.title.mot], cell: t.state.title.cell,
+    cursor: t.state.cursor, startSel: t.state.startSel,
+    subCell: t.subPhase.cell | 0, // the shared byte another owner may have advanced
+    confirmKind: t.state.confirmKind, confirmSel: t.state.confirmSel,
+    help: { ...t.state.help }, net: { ...t.state.net }, cash: { ...t.state.cash }, quit: { ...t.state.quit },
+    resreq: { ...t.state.resreq },
+    deleteNotice: t.state.deleteNotice, seamBlocked: t.state.seamBlocked, titleNotice: t.state.titleNotice,
+    frames: t.frames.frames, lastEvent: t.state.lastEvent,
+  };
+}
+
+/** GameMenu_drawBack's title arm (@0x48378 -> MenuFrame_drawBack
+ *  @0x639f8): the fresh backdrop a title sub-surface OWNED BY THE HOST
+ *  (the OptMenu overlay, the Collection hub) paints under its chrome
+ *  every frame. Deliberately not mounted-gated: those surfaces unmount
+ *  this adapter while they own input. Returns false (paints nothing)
+ *  while the title art is pending or the plan refuses. */
+function paintTitleMenuFrameBack(t) {
+  if (!t.ctx.ctx) return false;
+  const assets = t.ctx.assets?.() ?? null;
+  if (!assets) return false;
+  try {
+    paintRoP2TitlePlan(t.ctx.ctx, describeRoP2MenuFrameBackDraw({ backdropCell: 0 }, liveLcd(t) || {}), assets);
+    return true;
+  } catch (error) {
+    t.publish('rop2TitleError', String(error?.message ?? error));
+    return false;
+  }
+}
+
+export function createRoP2TitleAdapter(ctx = {}) {
+  const t = createTitleRuntime(ctx);
   return Object.freeze({
     surface: 'title',
     /** `{ splash: true }` = the APP-START mount (onStartApp @0x2e6f4 ->
      *  GameInfo_Initialize): the rating notice and the publisher logo run
      *  before the title. Every later (re)mount — quit-to-title, a refused
      *  run start — is a MenuFrame/Title re-entry and never replays them. */
-    mount(opts = {}) {
-      if (opts && opts.splash === true) {
-        state.phase = 'gameinfo';
-        state.splashFrame = 0;
-      }
-      if (opts && opts.resetCursor === true) {
-        // NetMenu_clearKey @0x6c918: MenuFrame_OnMsgOpen(1) initializes cursor 0.
-        state.cursor = 0;
-      }
-      if (state.phase === 'exited') {
-        state.phase = 'title';
-        state.title = changeRoP2TitleMot({}, ROP2_TITLE_MOTIONS.idle);
-      }
-      state.mounted = true;
-      state.drawTitle = { ...state.title };
-      state.pendingToMenu = false;
-      state.titleBgmLatched = true;
-      if (state.phase === 'menu') state.menuBgmLatched = false;
-      pendingPoint = null;
-    pendingTouch = null;
-      state.stagedPlan = null;
-      state.stagedPhase = null;
-      state.stagedInput = false;
-      if (ctx && typeof ctx === 'object') ctx.collectionActivationPending = false;
-      state.drawStartSel = state.startSel;
-      syncSubCell();
-      resetRowMotions(); // a (re)mount is MenuFrame_OnMsgOpen: the walk runs (boot: harmless, rows unused in phase 'title')
-      invalidateDraw();
-      publish('rop2TitlePhase', state.phase);
-      publish('rop2TitleSel', selMirror());
-      if (opts && opts.skipPhaseAudio === true) {
-        callSeam(ctx.session, 'titleOnPhase', state.phase, { skipPhaseAudio: true });
-      } else {
-        callSeam(ctx.session, 'titleOnPhase', state.phase); // the TRUE phase (boot 'title' latches the BGM; overlay/quit remounts say 'menu'/'start', never a stale 'title')
-      }
-      return true;
-    },
-    tick(dtMs, _globalFrame, opts = null) {
-      if (!state.mounted && !(state.stagedInput && state.stagedInput.phase === 'menu')) return 0;
-      // S07-11: Collection_SetElementFunc @0x72f98 replaces the MainFrame
-      // render/process callbacks (StartMenu_Render/Process stop running)
-      // while the hub owns the screen. The host keeps the adapter mounted
-      // under the hub, so freeze its frame clock and Process walk here; the
-      // hub is the single owner that advances the shared drawBack/subtitle
-      // state (one step per admitted slice).
-      if (ctx.collectionMounted === true && !state.stagedInput) return 0;
-      // S23-20: ONE _cSprMSubTitle+0x40 byte per process. Another owner (the
-      // Collection hub / OptMenu overlay) may have advanced it while this
-      // adapter was unmounted; pick that value up before this frame's step
-      // WITHOUT disturbing the draw-before-advance snapshot of the frame.
-      state.subCell = subPhase.cell | 0;
-      // S18-17: Network_Connect @0x6a000 selects the 5 FPS (200 ms) net
-      // cadence while connecting; Network_Close/Error @0x693dc restores the 50 ms menu cadence.
-      // S07-10: Cash purchase pending (NetMenu state 2 via Network_Cash_Use @0x6a2a4) also runs at 200 ms.
-      const netConnecting = (state.phase === 'net' && state.net.netState === 2)
-        || (state.phase === 'cash' && state.cash.screen === 'pending');
-      const livePeriod = netConnecting ? 200 : (typeof ctx.gameplayCadence === 'function'
-        ? ctx.gameplayCadence()
-        : (Number.isFinite(ctx.gameTickMs) && ctx.gameTickMs > 0 && ctx.gameTickMs !== 50
-          ? ctx.gameTickMs
-          : getRoP2FrameSliceMs()));
-      const customCadence = livePeriod !== 50;
-      const prevTickMs = frames.tickMs;
-      if (customCadence) frames.tickMs = livePeriod;
-      const collectionOwns = !!(ctx && ctx.collectionMounted) && !state.stagedInput;
-      let ran = 0;
-      try {
-        ran = frames.advance(dtMs, (frameIndex) => {
-        state.stagedPlan = null;
-        state.stagedPhase = null;
-        if (state.phase !== 'net' && state.phase !== 'cash') pendingPoint = null;
-        // GameMenu_drawBack runs once per frame under every sub-menu phase
-        // and steps its globals (the _iSlowLineY sweep, the _iLineFrm wave,
-        // the flicker frame word) — cash and quit included (their Renders
-        // call drawBack; quit skips the subtitle strip, cash draws it).
-        if (SUB_MENU_PHASES.has(state.phase) && !collectionOwns) rop2DrawBackStep(ROP2_DRAW_BACK, undefined, currentGlobalFrame());
-        if (state.phase === 'gameinfo' || state.phase === 'logo') {
-          // The native timer starts only after GameInfo_Initialize loaded its
-          // art, so frame 1 is always drawn: the splash clock waits while the
-          // host art is still pending (never burns undrawn frames).
-          if (ctx.assets && !ctx.assets()) return;
-          state.splashFrame += 1;
-          const s = ROP2_BOOT_SPLASH;
-          if (state.splashFrame <= s.gameInfoFrames) return; // GameInfo counter 1..71
-          if (state.splashFrame <= s.gameInfoFrames + s.logoFrames) {
-            if (state.phase !== 'logo') {
-              state.phase = 'logo'; // LoadFrame lw1 -> EAFrame_SetElementFunc (counter 0)
-              publish('rop2TitlePhase', 'logo');
-              callSeam(ctx.session, 'titleOnPhase', 'logo');
-            } else if (state.splashFrame === s.gameInfoFrames + s.logoFrames) {
-              // EAFrame_Render paints the logo frame and only then tails to
-              // EAFrame_Finalize @0x38d8c, which stores 0 to MainFrame[0]
-              // (@0x38c98-@0x38ca0) during THIS render frame. The next
-              // timerCB's MainFrame_Process steps 0 -> 1 before
-              // Title_Render, so the first title paint reads counter 1.
-              callSeam(ctx.session, 'resetMainFrame');
-            }
-            return;
-          }
-          // EAFrame_Finalize -> setLoadWhat(2) -> Title_SetElementFunc: the
-          // MainFrame counter restarts (0 @0x38ca0), so the title's first
-          // frame is counter 1 (odd: no cell advance, @0x38718) and
-          // Title_Render latches the title BGM on it (@0x387e0). The reset
-          // already landed on the last logo render (above); this slice's
-          // slice-head MainFrame_Process is the 0 -> 1 step.
-          state.phase = 'title';
-          state.title = changeRoP2TitleMot({}, ROP2_TITLE_MOTIONS.intro);
-          state.drawTitle = { ...state.title };
-          state.titleBase = frameIndex - 1;
-          state.titleBgmLatched = true;
-          publish('rop2TitlePhase', 'title');
-          callSeam(ctx.session, 'titleOnPhase', 'title');
-        }
-        if (state.phase === 'title') {
-          if (state.pendingToMenu) {
-            state.pendingToMenu = false;
-            // S07-V01: LoadFrame_Process @0x5b6f8 (loadWhat 5) runs
-            // LoadFrame_Finalize @0x5b6d8 -> MenuFrame_OnMsgOpen(1) @0x63bb0,
-            // and timerCB @0x68c84 immediately runs MenuFrame_Render @0x63e24
-            // in this same callback (presenting the main menu, never a stale
-            // title snapshot).
-            toMenu();
-            if (!state.menuBgmLatched) {
-              state.menuBgmLatched = true;
-              callSeam(ctx.session, 'titleOnPhase', 'menu-render');
-            }
-            state.paintRows = state.rows.map((r) => ({ mot: r.mot, cell: r.cell }));
-            state.paintPhase = 'menu';
-            state.drawValid = true;
-            return;
-          }
-          if (!state.titleBgmLatched) {
-            // S07-11: Title_ShowNotify @0x3808c clears MainFrame+0x58 = 0;
-            // Title_Render @0x38648..@0x38658 -> @0x387dc..@0x387ec calls
-            // SM_PlayBg(1) and sets MainFrame+0x58 = 1 on the next scheduled frame.
-            state.titleBgmLatched = true;
-            callSeam(ctx.session, 'titleOnPhase', 'title-render');
-          }
-          // Title_Render @0x386cc draws the CURRENT cell, @0x386d4 stores the
-          // returned cell, and only then @0x38718-0x3873c applies the even
-          // MainFrame increment / intro/exit handoff. Present the pre-step
-          // state for this frame; the post-step state is next frame's draw.
-          const presented = { ...state.title };
-          const stepped = stepRoP2Title(state.title, frameIndex - state.titleBase);
-          state.title = stepped.state;
-          state.paintPhase = 'title';
-          state.paintTitle = presented;
-          state.drawValid = true;
-          if (stepped.event === 'to-menu') {
-            state.pendingToMenu = true; // S07-02: paint the exit frame first
-            // S07-03: Title_Render @0x38758..0x38778 -> @0x389d8 calls
-            // SM_ReleaseBgSnd @0x714cc in this same final exit Render before
-            // LoadFrame_setLoadWhat(5) @0x389e0.
-            callSeam(ctx.session, 'titleOnPhase', 'title-exit');
-          }
-        } else if (state.phase === 'menu') {
-          // timerCB @0x68c80 MainFrame_Process -> MenuFrame_Process @0x61198
-          // runs BEFORE MainFrame_Render @0x68c84 -> MenuFrame_Render @0x63e24.
-          // MenuFrame_Render checks MainFrame+0x58 (@0x63e2c..0x63e40 ->
-          // @0x63fac..0x63fbc SM_PlayBg(1)) FIRST, then _tPoint (@0x63e44/
-          // @0x63fa4 -> MenuFrame_checkTouchPoint @0x63244), and still draws
-          // MenuFrame_drawBack + all six MAIN rows (@0x63fa8 -> @0x63e50..@0x63f9c),
-          // never running the newly installed sub-menu's drawBack or
-          // drawSubMenuTitle on this callback.
-          stepMenuFrameProcess(frameIndex);
-          if (!state.menuBgmLatched) {
-            state.menuBgmLatched = true;
-            callSeam(ctx.session, 'titleOnPhase', 'menu-render');
-          }
-          const prevCursor = state.cursor;
-          if (typeof ctx.onMenuFrameRenderHead === 'function') ctx.onMenuFrameRenderHead();
-          if (!state.mounted || state.phase !== 'menu') {
-            stepMenuFrameRender(frameIndex);
-            state.drawValid = false;
-            state.stagedInput = { phase: 'menu', cursor: prevCursor, usePaintRows: true };
-            return;
-          }
-          stepMenuFrameRender(frameIndex);
-        } else if (state.phase === 'start' || state.phase === 'confirm' || state.phase === 'resreq'
-          || state.phase === 'help'
-          || state.phase === 'net' || state.phase === 'cash') {
-          // The phases whose Render calls drawSubMenuTitle step the strip
-          // cell (+1 every frame @0x46eac; wrap matches the native
-          // store-returned+1 cycle — overruns draw cell 0). Cash states
-          // 30-35 draw subtitle 10 (drawCash @0x6b164 runs before the
-          // state switch); quit draws no strip, and neither does the
-          // state-2 connecting screen (Render @0x6c2a4 never calls
-          // drawSubMenuTitle), so the cell freezes while it shows.
-          if (!(state.phase === 'net' && state.net.netState === 2) && !(state.phase === 'cash' && state.cash.screen === 'pending') && !collectionOwns) {
-            stepSubCell();
-          }
-        }
-        // S18-17: NetMenu_Render state 2 (@0x6c2a4) draws the current
-        // SPR_CONN cell and increments it after the draw (@0x6c31c), while
-        // Network_CheckConnTime @0x6978c samples the wall clock and only
-        // errors when elapsed > 60000 ms (strict, 0x69808-0x69814); the
-        // timeout invocation still paints the connecting branch and the next
-        // frame paints the retry popup (state 1). The retry attempt keeps the
-        // sprite cell from the previous attempt.
-        // ORIGINAL-BUG P2-S18-17: the shipped bridge returns -1 for the radio check but the connect callback ignores it, so the game sits on the connecting screen for 60 s before retrying
-        if (state.phase === 'net' && state.net.netState === 2) {
-          // Network_CheckConnTime @0x6978c runs at the state-2 Render head
-          // (0x6c2a4) and Network_Error switches to state 1; the arm still
-          // draws the CURRENT SPR_CONN cell and increments +0x40 afterwards
-          // (0x6c2f0/0x6c31c). 5 FPS = 200 ms per advance (@0x68b58).
-          const tickMs = frames.tickMs;
-          // Network_CheckConnTime @0x6978c: elapsed = MC_knlCurrentTime -
-          // _iNetConTime (@0x697ac-@0x697bc), strict > 60000 ms
-          // (@0x69808-@0x69814). Wall time, never the rendered-frame count.
-          state.net.connElapsedMs = Math.max(0, nowMs() - state.net.connStartMs);
-          // The SPR_CONN cell still advances once per admitted 5 FPS render
-          // (NetMenu_Render @0x6c2a4/@0x6c31c), not once per elapsed wall step.
-          state.net.connAccumMs += tickMs;
-          state.net.drawConnCell = state.net.connCell;
-          state.net.paintConn = { cell: state.net.drawConnCell };
-          while (state.net.connAccumMs >= ROP2_NET_CONNECTING.frameMs) {
-            state.net.connAccumMs -= ROP2_NET_CONNECTING.frameMs;
-            state.net.connCell = (state.net.connCell + 1) % ROP2_NET_CONNECTING.cells;
-          }
-          if (state.net.connElapsedMs > ROP2_NET_CONNECTING.offlineTimeoutMs) {
-            state.net.netState = 1;
-            frames.tickMs = ROP2_HOST_TICK_MS;
-            networkCadence(false);
-            raise('net-timeout');
-          }
-        }
-        if (state.phase === 'cash' && state.cash.screen === 'pending') {
-          // NetMenu_Render state 2 (@0x6c2a4 -> @0x6c2f0..0x6c320): draws the
-          // current SPR_CONN cell and increments _cSprConn+0x40 afterwards.
-          state.cash.pendingCell = state.net.connCell | 0;
-          state.net.connCell = (state.net.connCell + 1) % ROP2_NET_CONNECTING.cells;
-        }
-        if (pendingPoint) {
-          if (!state.stagedInput) {
-            state.stagedPlan = currentPlan();
-            state.stagedPhase = state.phase;
-          }
-          dispatchPendingPoint();
-        }
-      });
-    } finally {
-      const stillNetConnecting = (state.phase === 'net' && state.net.netState === 2)
-        || (state.phase === 'cash' && state.cash.screen === 'pending');
-      if (netConnecting && !stillNetConnecting) {
-        frames.tickMs = ROP2_HOST_TICK_MS;
-      } else if (!netConnecting && stillNetConnecting) {
-        frames.tickMs = 200;
-      } else if (customCadence) {
-        frames.tickMs = prevTickMs;
-      }
-    }
-      if (!opts?.deferBridgeTail) {
-        if (ran > 0 && state.phase === 'cash' && state.cash.pendingSuccess && !state.stagedPlan) {
-          state.stagedPlan = currentPlan();
-          state.stagedPhase = state.phase;
-        }
-        flushHostFrameTail();
-      }
-      return ran;
-    },
-    flushHostFrameTail,
-    paint,
+    mount(opts = {}) { return mountTitleAdapter(t, opts); },
+    tick(dtMs, _globalFrame, opts = null) { return tickTitleAdapter(t, dtMs, opts); },
+    flushHostFrameTail: () => flushTitleHostFrameTail(t),
+    paint: (opts) => paintTitleFrame(t, opts),
     /** GameMenu_drawBack's title arm (@0x48378 -> MenuFrame_drawBack
      *  @0x639f8): the fresh backdrop a title sub-surface OWNED BY THE HOST
      *  (the OptMenu overlay, the Collection hub) paints under its chrome
      *  every frame. Deliberately not mounted-gated: those surfaces unmount
      *  this adapter while they own input. Returns false (paints nothing)
      *  while the title art is pending or the plan refuses. */
-    paintMenuFrameBack() {
-      if (!ctx.ctx) return false;
-      const assets = ctx.assets?.() ?? null;
-      if (!assets) return false;
-      try {
-        paintRoP2TitlePlan(ctx.ctx, describeRoP2MenuFrameBackDraw({ backdropCell: 0 }, liveLcd() || {}), assets);
-        return true;
-      } catch (error) {
-        publish('rop2TitleError', String(error?.message ?? error));
-        return false;
-      }
-    },
-    handlePointer,
-    consumeRenderTailTouch,
-    handleClientPointer: clientPointer(ctx, handlePointer),
+    paintMenuFrameBack: () => paintTitleMenuFrameBack(t),
+    handlePointer: (lx, ly, deferred = false) => handleTitlePointer(t, lx, ly, deferred),
+    consumeRenderTailTouch: (lx, ly) => consumeTitleRenderTailTouch(t, lx, ly),
+    handleClientPointer: clientPointer(ctx, (lx, ly) => handleTitlePointer(t, lx, ly)),
     /** Host frame-head seam: capture the plan the point-consuming frame must
-     *  paint before the point is dispatched (see stageInputFramePlan). */
-    stageInputFramePlan,
-    discardStagedFramePlan,
-    hasStagedInput() { return Boolean(state.stagedInput); },
+     *  paint before the point is dispatched (see stageTitleInputFramePlan). */
+    stageInputFramePlan: () => stageTitleInputFramePlan(t),
+    discardStagedFramePlan: () => discardTitleStagedFramePlan(t),
+    hasStagedInput() { return Boolean(t.state.stagedInput); },
     /** Observation seam (same shape as the in-game menu): the MainFrame
      *  single pending point, or null once a Render tail consumed it. */
-    getTouchPoint() { return pendingPoint ? { ...pendingPoint } : null; },
-    handleKey,
-    dismiss,
+    getTouchPoint() { return t.pendingPoint ? { ...t.pendingPoint } : null; },
+    handleKey: (key) => handleTitleKey(t, key),
+    dismiss: () => dismissTitleOverlay(t),
     /** S18-17: NetMenu_HideNotify @0x6aae8 — an outstanding attempt with no
      *  connected server goes straight to Network_Error on hide (state 1 for
      *  ranking, 23 for SMS); the 5 FPS net cadence returns to the menu rate. */
     networkHide() {
-      if (state.phase === 'net' && state.net.netState === 2) state.net.paintConn = null;
-      return netMenuHideNotify() !== null;
+      if (t.state.phase === 'net' && t.state.net.netState === 2) t.state.net.paintConn = null;
+      return hideNotifyNetMenu(t) !== null;
     },
     /** NetMenu_HideNotify @0x6aae8 (S23-11's name for the same owner):
      *  ranking type 3 -> state 1, purchase type 1 -> state 35 (Network_Error
      *  @0x6941c/0x69438), SMS type 0 -> state 23. */
-    hideNotify() { return netMenuHideNotify(); },
+    hideNotify: () => hideNotifyNetMenu(t),
     /** Title_ShowNotify @0x3808c: clears MainFrame+0x58 = 0 (@0x38098) without
      *  calling SM_PlayBg, so the next scheduled Title_Render @0x387dc replays BGM 0. */
     showNotify() {
-      if (state.mounted && state.phase === 'title' && !state.pendingToMenu) {
-        state.titleBgmLatched = false;
+      if (t.state.mounted && t.state.phase === 'title' && !t.state.pendingToMenu) {
+        t.state.titleBgmLatched = false;
         return 'title-show';
       }
       return null;
     },
-    unmount({ keepStaged = false } = {}) {
-      clearPendingTouchPoint();
-      if (state.phase === 'cash' && state.cash.screen === 'pending') {
-        frames.tickMs = ROP2_HOST_TICK_MS;
-        networkCadence(false);
-      }
-      state.mounted = false;
-      if (!keepStaged) {
-        state.stagedPlan = null;
-        state.stagedPhase = null;
-        state.stagedInput = false;
-        if (ctx && typeof ctx === 'object') ctx.collectionActivationPending = false;
-      }
-      invalidateDraw();
-      publish('rop2TitlePhase', 'unmounted');
-      return true;
-    },
-    status() {
-      return {
-        mounted: state.mounted, phase: state.phase, splashFrame: state.splashFrame,
-        mot: TITLE_MOT_KEYS[state.title.mot], cell: state.title.cell,
-        cursor: state.cursor, startSel: state.startSel,
-        subCell: subPhase.cell | 0, // the shared byte another owner may have advanced
-        confirmKind: state.confirmKind, confirmSel: state.confirmSel,
-        help: { ...state.help }, net: { ...state.net }, cash: { ...state.cash }, quit: { ...state.quit },
-        resreq: { ...state.resreq },
-        deleteNotice: state.deleteNotice, seamBlocked: state.seamBlocked,
-        frames: frames.frames, lastEvent: state.lastEvent,
-      };
-    },
+    unmount(opts = {}) { return unmountTitleAdapter(t, opts); },
+    status: () => getTitleAdapterStatus(t),
     // Pure-state mirror for a headless harness (no ctx needed):
-    plan: () => resolveFramePlan({ includeStagedPlan: false }).plan,
-    showDeleteNotice() { if (state.phase === 'confirm') { state.deleteNotice = true; invalidateDraw(); } return state.deleteNotice; },
+    plan: () => resolveTitleFramePlan(t, { includeStagedPlan: false }).plan,
+    showDeleteNotice() { if (t.state.phase === 'confirm') { t.state.deleteNotice = true; invalidateDraw(t); } return t.state.deleteNotice; },
   });
 }

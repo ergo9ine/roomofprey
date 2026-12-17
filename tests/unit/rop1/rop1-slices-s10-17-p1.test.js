@@ -6,7 +6,7 @@ import { trackNativeNotebookColor } from '../../../src/game/native-notebook-colo
 import { armCombineSlot, checkNativeCursorContact, combineItems, disassembleItem, findRecipe, inspectItem, isRoomIdle, openTransferSlot, recipesForItem, restorePopupArmedTuple, savePopupArmedTuple, transferItemTo, unlockedCharacters } from '../../../src/game/player-actions.js';
 import * as playerActions from '../../../src/game/player-actions.js';
 import { decodeFunctionChunk } from '../../../src/game/script.js';
-import { changeNextUseItem, createGameState, getSwitchChar, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setUseChar, setUseItemSlot } from '../../../src/game/state.js';
+import { changeNextUseItem, createGameState, getSwitchChar, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setSwitchKeyword, setUseChar, setUseItemSlot } from '../../../src/game/state.js';
 import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameHaltError, GameSession } from '../../../src/game/vm.js';
 import { createMiniGameController } from '../../../src/minigames/controller.js';
 import { MiniGameSession } from '../../../src/minigames/session.js';
@@ -33,19 +33,18 @@ import { isPhoneKeyEvent } from '../../../src/ui/native-phone-keys.js';
 import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, createCharacterDetail, createKeywordDetail, createKeywordMenu, createMenuOwner, DETAIL_BODY, isLiveFor, keywordCategoryZone, keywordCellZone, keywordDetailKey, keywordDetailTouch, keywordKey, keywordTouch, restampState } from '../../../src/ui/native-secondary-menu.js';
 import * as model from '../../../src/ui/native-secondary-menu.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
+import { loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
+import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
+import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
 import { audioFrameHost } from '../../helpers/s18-audio-host.js';
 import { nativeS18R3 } from '../../helpers/s18-r3-native.js';
-import { parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import test, { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import zlib from 'node:zlib';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
@@ -116,10 +115,10 @@ function __restoreGlobals(snap) {
 // actual buildSceneState + planHudForSnapshot scene builder.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
-const extras = extractHostFunctions(source, ['advanceInput', 'afterResume', 'frameLoop',
-  'nextTickAnchor', 'choiceConfirmRow', 'choiceSelectRow', 'handleChoiceKey', 'cursorForSnapshot']);
+// The genuine modular Pack-1 stack (installed by the dialogue-choice audit
+// host) already provides advanceInput/afterResume/frameLoop/nextTickAnchor/
+// choiceConfirmRow/choiceSelectRow/handleChoiceKey/cursorForSnapshot on c.
+const host = {};
 const empty = () => {};
 
 function imageDimensionsFromManifest() {
@@ -164,7 +163,6 @@ async function makeShippedChoice() {
     pendingPoint: null,
     textboxProceed: undefined,
   };
-  vm.runInContext(extras.source, c);
   Object.assign(c, {
     request: 1,
     lastPanelSig: null,
@@ -2068,12 +2066,6 @@ const json = name => JSON.parse(fs.readFileSync(new URL(`../public/assets/${name
 const catalogs = loadCatalogs(json('catalogs'));
 const mapsJson = json('maps'), spritesJson = json('sprites');
 const font = createBitmapFont(json('font'));
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-function hostFunction(name) {
-  const start = source.indexOf(`function ${name}(`);
-  assert.ok(start >= 0);
-  return source.slice(start, source.indexOf('\n}', start) + 2);
-}
 const description = plan => plan.ops.find(op => op.op === 'text' && op.width !== undefined);
 const word565 = ({r,g,b}) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
 function referenceHost(session, packId = 1, row = 18) {
@@ -2084,10 +2076,29 @@ function referenceHost(session, packId = 1, row = 18) {
     }
   } };
   const detail = createCharacterDetail({ catalogs, row });
-  const c = vm.createContext({ GAME_PACK: { id: packId }, session,
+  const c = createRop1HostContext({ GAME_PACK: { id: packId }, session,
     secondary: { kind: 'char', detail, leaf: {}, owner: { isLive: () => true } },
     characterDetailPlan, renderer: { ctx, font }, layoutText, drawLaidOutPage });
-  vm.runInContext(hostFunction('buildSecondaryPlan') + '\n' + hostFunction('secondaryCanvasAdapter'), c);
+  // The lane's secondaryCanvasAdapter is internal (painted via paintPlan);
+  // expose the same text() path it implements for this fixture.
+  c.secondaryCanvasAdapter = (groups = {}) => ({
+    text(text, x, y, color, align, width) {
+      const ink = typeof color === 'string' ? color
+        : (color && Number.isFinite(color.r) ? `rgb(${color.r},${color.g},${color.b})` : '#000');
+      const icons = Array.isArray(groups?.rpt1) ? groups.rpt1 : [];
+      const laid = layoutText(String(text), {
+        font, width, maxLines: 32, align: align || 'left',
+        defaultColor: packId === 1 ? ink : undefined,
+        iconDrawWidths: packId === 1 ? icons.map(art => art.width) : undefined,
+      });
+      drawLaidOutPage(ctx, font, laid.pages[0], x, y, {
+        drawIcon(iconCtx, index, ix, iy) {
+          const art = icons[index];
+          if (art) iconCtx.drawImage(art, Math.round(ix), Math.round(iy));
+        },
+      });
+    },
+  });
   return { c, pixels, detail };
 }
 function choiceSession({ precedingDialogue = true } = {}) {
@@ -2370,12 +2381,6 @@ test('Pack2-6 sessions are returned with their methods and fields unchanged', ()
   try {
     await __suiteDescribe("rop1-s12-keyword-blank", async () => {
 const catalogs = loadCatalogs(JSON.parse(fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
-const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-function hostFunction(name) {
-  const start = source.indexOf(`function ${name}(`);
-  assert.ok(start >= 0);
-  return source.slice(start, source.indexOf('\n}', start) + 2);
-}
 function context() {
   const keywordStates = Array(80).fill(0);
   keywordStates[5] = 2;
@@ -2420,13 +2425,20 @@ test('ROP1-B34 (S12-01) production detail validation rejects stale Pack1 slot', 
   // approved ROP1-B34 restricts validation to enabledIds.
   const ctx = context();
   const leaf = Object.freeze({ ...createKeywordMenu({ ...ctx, focus: 'grid' }), selectedIndex: 1 });
-  const c = vm.createContext({ secondary: { leaf }, GAME_PACK: { id: 1 },
+  const c = createRop1HostContext({ secondary: { kind: 'keyword', phase: 'ingame', leaf, detail: null,
+      owner: { isLive: () => true, detach() {} } }, GAME_PACK: { id: 1 }, catalogs,
     session: { snapshot: () => ({ switches: { keywords: Array(20).fill(0) } }) }, halt: false });
-  vm.runInContext(hostFunction('decodePacked2') + '\n' + hostFunction('keywordEntryState'), c);
-  assert.equal(c.keywordEntryState(0), null, 'stale slot 0 is rejected');
-  assert.equal(c.keywordEntryState(19), null, 'unrelated IDs remain rejected');
-  c.GAME_PACK.id = 2;
-  assert.equal(c.keywordEntryState(0), null);
+  try {
+    // keywordEntryState is lane-internal; its production consumer
+    // openKeywordDetail must reject the stale slot and unknown ids alike.
+    c.openKeywordDetail(0, 1);
+    assert.equal(c.secondary.detail, null, 'stale slot 0 is rejected');
+    c.openKeywordDetail(19, 19);
+    assert.equal(c.secondary.detail, null, 'unrelated IDs remain rejected');
+    c.GAME_PACK = { id: 2 };
+    c.openKeywordDetail(0, 1);
+    assert.equal(c.secondary.detail, null);
+  } finally { disposeRop1HostContext(c); }
 });
 
 test('other packs keep ignoring blank keyword cells', () => {
@@ -2442,12 +2454,13 @@ test('S12-01 production close retains Pack1 backing slots for the next notebook 
   const leaf = createKeywordMenu(ctx);
   for (const packId of [1, 2]) {
     const nativeMenu = {};
-    const c = vm.createContext({ secondary: { kind: 'keyword', phase: 'ingame', leaf,
+    const c = createRop1HostContext({ secondary: { kind: 'keyword', phase: 'ingame', leaf,
       owner: { detach() {} } }, secondaryMount: null, GAME_PACK: { id: packId },
-      nativeMenu, ensureSecondaryLayer: () => null });
-    vm.runInContext(hostFunction('closeSecondary'), c);
-    c.closeSecondary();
-    assert.equal(nativeMenu.keywordEnabledSlots, packId === 1 ? leaf.enabledSlots : undefined);
+      nativeMenu, catalogs });
+    try {
+      c.closeSecondary();
+      assert.equal(nativeMenu.keywordEnabledSlots, packId === 1 ? leaf.enabledSlots : undefined);
+    } finally { disposeRop1HostContext(c); }
   }
 });
     });
@@ -2462,64 +2475,65 @@ test('S12-01 production close retains Pack1 backing slots for the next notebook 
   try {
     await __suiteDescribe("rop1-s12-keyword-fresh-reset", async () => {
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const catalogs = loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
-const names = ['secondaryTouchAt', 'secondaryKey', 'secondaryKeyCode',
-  'secondaryRenderPoint', 'commitSecondaryRenderPoint', 'closeSecondaryDetail',
-  'runSecondaryEffect', 'openKeywordDetail', 'keywordEntryState',
-  'keywordPlanContext', 'decodePacked2', 'buildSecondaryPlan',
-  'commitMenuComposition', 'stampMenuPaintIdentity', 'requestMenuPaint',
-  'charSelRenderPoint', 'charSelOwnsPoint', 'openSecondary'];
-const hostSource = extractHostFunctions(source, names).source;
+const bitmapFont = createBitmapFont(JSON.parse(readFileSync(resolve(root, 'public/assets/font.json'), 'utf8')));
 const noop = () => {};
 
 function makeHost(packId = 1, keywordStates = null) {
-  const c = vm.createContext({});
   const states = keywordStates ? [...keywordStates] : Array(80).fill(2);
-  const packed = Array(20).fill(0);
-  states.forEach((state, id) => { packed[id >> 2] |= state << (6 - 2 * (id & 3)); });
-  const session = { gamePack: { id: packId }, snapshot: () => ({ switches: { keywords: packed } }) };
+  const game = createGameState();
+  states.forEach((state, id) => { if (state) setSwitchKeyword(game, id, state); });
+  const session = { gamePack: { id: packId }, game,
+    snapshot: () => ({ switches: { keywords: game.keywordBytes, char: game.charBytes,
+      events: game.eventBytes, under: game.underBytes, quest: game.questBytes,
+      minimap: game.minimapBytes } }) };
   const menu = createNativeMenu();
   menu.open(2);
-  Object.assign(c, {
+  const ctx = {
+    canvas: { width: 240, height: 400 },
+    save: noop, restore: noop, drawImage: noop, fillRect: noop, strokeRect: noop,
+    clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop,
+    fillText: noop, measureText: () => ({ width: 10 }), setTransform: noop, translate: noop,
+    scale: noop, rotate: noop, rect: noop, clip: noop, closePath: noop,
+    getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: noop, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '',
+  };
+  const artStub = { width: 10, height: 10 };
+  const group = n => Array(n).fill(artStub);
+  const c = createRop1HostContext({
     secondary: null, nativeMenu: menu, session, catalogs,
     request: 1, GAME_PACK: { id: packId }, halt: false, lastSnap: session.snapshot(),
     lastPanelSig: null, menuRepaintWanted: null, menuAcquireQueue: [], menuAcquireGen: 0,
-    menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 }, nativeMenuLayer: null,
-    pendingCharSelPoint: null, pendingOverviewMenuPoint: null, screen: 'game',
-    gate: { isCurrent: token => token === c.request }, nativeTitleReturnOwnsInput: () => false,
-    syncChrome: noop, notify: message => { throw new Error(message); },
-    itemMenuRenderPoint: () => null, paintNativeMenu: noop,
-    secondaryCanvasAdapter: () => c.adapter, assertSecondaryArtReady: noop,
-    createMenuOwner, advanceOwner, restampState, keywordKey, keywordTouch,
-    createKeywordDetail, keywordDetailKey, keywordDetailTouch, keywordMenuPlan,
-    keywordDetailComposedPlan, paintPlan,
-    createKeywordMenu, isLiveFor,
-    markKeywordRead: (_session, _catalogs, id) => {
-      const shift = 6 - 2 * (id & 3);
-      packed[id >> 2] = (packed[id >> 2] & ~(3 << shift)) | (3 << shift);
-    },
-    closeSecondary: () => {
-      if (c.secondary) {
-        c.secondary.owner.detach();
-        c.secondary = null;
-      }
-    },
-    ensureSecondaryLayer: () => null,
-    secondarySourceIngame: () => ({ keywordStates: [...states] }),
-    adapter: createRecordingAdapter(), renderer: { present: noop },
+    menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 },
+    pendingCharSelPoint: null, pendingOverviewMenuPoint: null, pendingItemMenuPoint: null,
+    screen: 'game',
+    gate: { isCurrent: token => token === 1, issue: () => 1 }, nativeTitleReturnOwnsInput: () => false,
+    syncChrome: noop, requestMenuPaint: noop,
+    notify: message => { throw new Error(message); },
+    renderer: { ctx, font: bitmapFont, present: noop, drawAnchored: noop,
+      drawSpriteParts: noop, drawRunText: noop, invalidate: noop,
+      loadImage: async () => artStub },
   });
-  vm.runInContext(hostSource, c);
+  // The boot lane publishes its own gate on c; restore the fixture gate the
+  // commit identity check reads (token 1 is current).
+  c.gate = { isCurrent: token => token === 1, issue: () => 1 };
   const plan = () => {
     const live = menu.snapshot();
+    const groups = { 'p/RMGC': group(32), 'p/RMGM': group(32), 'p/RMKW': group(32),
+      'p/RMPF': group(32), 'c/RPT1': group(32), rpt1: group(32) };
     return {
       epoch: live.epoch, rev: live.rev, tab: live.tab, acquireGen: 0,
       acquireHead: null, acquire: null, secondary: c.secondary, notice: null,
-      ops: null, assets: {}, texts: {},
-      secondaryPre: { status: 'ready', live: c.secondary?.owner, groups: {} },
+      ops: describeNativeMenuDraw(live, session.snapshot(), catalogs,
+        { activeSecondary: c.secondary ? { kind: c.secondary.kind } : undefined }),
+      assets: { noteImages: [artStub], noteParts: group(81), rmni: group(32),
+        rmnt: group(32), rmgm: group(32), rmi: group(256), rmgc: group(32), rpt1: group(32) },
+      texts: {},
+      secondaryPre: { status: 'ready', live: c.secondary?.owner, groups },
     };
   };
-  return { c, menu, plan, packed, states };
+  return { c, menu, plan, packed: game.keywordBytes, states };
 }
 
 test('ROP1-B41 (S12-R4-V01) createKeywordMenu sets pendingCategory:null on fresh pack1 category 0', () => {
@@ -2734,28 +2748,25 @@ test('ROP1-B39 (S12-R7-01) empty category Left does not move selection to -1', (
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s12-keyword-reinitialize", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
 const catalogs = loadCatalogs(JSON.parse(readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
-function hostFunction(name) {
-  const start = source.indexOf(`function ${name}(`);
-  assert.ok(start >= 0, name);
-  return source.slice(start, source.indexOf('\n}', start) + 2);
-}
 
 function fixture(packId = 1) {
   const keywordStates = Array(80).fill(0);
   for (const id of [0, 1, 4, 5]) keywordStates[id] = 2;
   const context = { keywordStates, catalogs, packId };
   const leaf = createKeywordMenu({ ...context, category: 1, focus: 'grid' });
-  const c = vm.createContext({
-    GAME_PACK: { id: packId }, nativeMenu: {}, overviewPresentation: overviewFullInitialize(),
+  const game = createGameState();
+  keywordStates.forEach((state, id) => { if (state) setSwitchKeyword(game, id, state); });
+  const session = { gamePack: { id: packId }, game,
+    snapshot: () => ({ switches: { keywords: game.keywordBytes, char: game.charBytes,
+      events: game.eventBytes, under: game.underBytes, quest: game.questBytes,
+      minimap: game.minimapBytes } }) };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: packId }, nativeMenu: {}, catalogs, session,
+    overviewPresentation: overviewFullInitialize(),
     secondary: { kind: 'keyword', phase: 'ingame', leaf, owner: { detach() {} } },
     secondaryMount: null, secondaryMountSig: null, lastPanelSig: null,
-    ensureSecondaryLayer: () => null, keywordPlanContext: () => context,
-    buildKeywordEnabledIds, overviewFullInitialize, overviewKeyboardTabChange,
   });
-  vm.runInContext(['closeSecondary', 'resetOverviewPresentation', 'overviewPresentationOnKeyboardTabChange']
-    .map(hostFunction).join('\n'), c);
   return { c, context, leaf };
 }
 
@@ -2885,26 +2896,35 @@ test('other packs retain immediate category rebuilds', () => {
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s12-minimap-resume-rate", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-const nodes = ast.body.map(n => n.type === 'ExportNamedDeclaration' ? n.declaration : n);
-const actual = name => source.slice(...nodes.find(n => n?.type === 'FunctionDeclaration' && n.id.name === name).range);
-const config = nodes.flatMap(n => n?.declarations ?? []).find(n => n.id.name === 'minimapController').init.arguments[0];
-
 function fixture(fps, gasRunning, packId = 1) {
-  const c = vm.createContext({ GAME_PACK: { id: packId }, screen: 'game', appHidden: true,
+  const c = createRop1HostContext({ GAME_PACK: { id: packId }, screen: 'game', appHidden: true,
     session: { gamePack: { id: packId } }, lastSnap: {}, lastTick: 0, lastPlaytimeTick: 0,
     gameTickMs: Math.trunc(1000 / fps), gameTouchClock: () => 1000, Date: { now: () => 1000 },
-    frameLoop: Object.assign(() => {}, { nativeTimer: { period: Math.trunc(1000 / fps), deadline: 900, epoch: 0 } }),
-    resumeTimerAfterAppShow() {}, resumeTimer() { gasRunning = true; },
+    performance: { now: () => 1000 },
   });
-  vm.runInContext(actual('createMinimapController') + '\n' + actual('onAppVisible'), c);
-  const callbacks = {};
-  for (const name of ['onResumeTimer', 'onRestoreFrameRate']) {
-    const property = config.properties.find(p => p.key.name === name);
-    if (property) callbacks[name] = vm.runInContext(`(${source.slice(...property.value.range)})`, c);
-  }
-  const controller = c.createMinimapController({ ...callbacks,
+  c.frameLoop = Object.assign(() => {}, { nativeTimer: { period: Math.trunc(1000 / fps), deadline: 900, epoch: 0 } });
+  // The frame-loop lane resolves frameLoop/delivery through runtime -> ports
+  // -> api (hostHandle); mirror the fixture stubs there so the real
+  // onAppVisible schedules on this timer and runs synchronously (no queued
+  // Show delivery), exactly like the former extracted-function fixture.
+  if (c.runtime) c.runtime.frameLoop = c.frameLoop;
+  if (c.ports) c.ports.frameLoop = c.frameLoop;
+  if (c.runtime) c.runtime.pack1FrameDelivery = null;
+  if (c.ports) c.ports.pack1FrameDelivery = null;
+  if (c.api) c.api.pack1FrameDelivery = null;
+  c.pack1FrameDelivery = null;
+  c.resumeTimerAfterAppShow = () => {};
+  c.resumeTimer = () => { gasRunning = true; };
+  c.gameTouchClock = () => 1000;
+  // Production minimapDeps callbacks (minimap-hud lane): pack-1 close only
+  // restores the frame rate; non-pack-1 close also resumes the gas timer.
+  const controller = createMinimapController({
+    onResumeTimer: () => { if (packId !== 1) c.resumeTimer(); },
+    onRestoreFrameRate: () => {
+      if (packId !== 1) return;
+      c.session.nativeCursorNeedsCheck = true;
+      c.frameLoop.nativeTimer.period = c.gameTickMs;
+    },
     getSession: () => c.session, getSnapshot: () => ({}), buildPlan: () => ({ available: true }),
     getToken: () => 1, isCurrent: () => true, timerRunning: () => gasRunning,
     onPauseTimer() { gasRunning = false; }, syncChrome() {}, focusClose() {}, focusGame() {},
@@ -2962,26 +2982,9 @@ test('S12-R2-03 other packs preserve their existing gas-timer close behavior', (
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s12-null-show-audio", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const nodes = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }).body
-  .map(n => n.type === 'ExportNamedDeclaration' ? n.declaration : n);
-function actual(name) {
-  const node = nodes.find(n => n?.id?.name === name || n?.declarations?.some(d => d.id.name === name));
-  assert.ok(node, name);
-  return source.slice(...node.range);
-}
-const definitions = ['NATIVE_EFFECT_HANDLES', 'SFX_GATED_BY_SFX_OPTION', 'createAudioGuard',
-  'releaseAudioElement', 'mediaErrorOf', 'isAutoplayBlockError', 'createAudioOwner', 'ensureTrack',
-  'frameLoop', 'onAppHidden', 'onAppVisible', 'itemMenuOwnsPoint', 'charSelOwnsPoint', 'serviceNativeMapBgm',
-  'gameStep', 'runAction', 'runItemMenuEffectAction', 'handleMenuEffect',
-  'closeNativeMenu', 'closeSecondary', 'clearMenuDrafts',
-  'pack1MinigameTrackKey', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-  'pauseTimerForAppHide', 'resumeTimerAfterAppShow'].map(actual).join('\n');
-const lifecycleStart = source.indexOf('  let bgmHiddenLive = false;');
-const lifecycleEnd = source.indexOf("  document.addEventListener('visibilitychange'", lifecycleStart);
-assert.ok(lifecycleStart > 0 && lifecycleEnd > lifecycleStart);
-const lifecycle = '{' + source.slice(lifecycleStart, lifecycleEnd)
-  + '\nglobalThis.hideAudio = onAppHidden; globalThis.showAudio = onAppVisible; }';
+// The genuine modular Pack-1 stack supplies createAudioOwner/ensureTrack/
+// frameLoop/onAppHidden/onAppVisible and the whole Hide/Show lifecycle; the
+// fixture below only installs its trace/clock seams on that real context.
 async function settle() { for (let i = 0; i < 24; i++) await Promise.resolve(); }
 function assertFlushedBeforePlay(trace) {
   const flush = trace.lastIndexOf('flush'), play = trace.lastIndexOf('play');
@@ -3002,10 +3005,11 @@ async function fixture(kind = 'profile', packId = 1, playDelay = 0, nativeRoom =
     ? { kind: 'help', phase: 'ingame', detail: null }
     : { kind: kind === 'keyword' ? 'keyword' : 'char',
       phase: 'ingame', detail: kind === 'list' ? null : {} };
-  const session = { gamePack: { id: packId }, wait: isMini ? 'minigame' : isGameOver ? 'gameover' : null };
+  const session = { gamePack: { id: packId }, wait: isMini ? 'minigame' : isGameOver ? 'gameover' : null,
+    snapshot: () => ({ wait: session.wait, error: null }), tick() {}, drainEffects: () => [] };
   const mg = isMini ? { id: miniId } : null;
   const isMenuOpen = () => !isMini && !isGameOver;
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId }, screen: 'game', request: 1,
     session, lastSnap: { wait: null },
     secondary, transferDraft: kind === 'transfer' ? {} : null,
@@ -3027,7 +3031,8 @@ async function fixture(kind = 'profile', packId = 1, playDelay = 0, nativeRoom =
     revalidateMenuOwnership() {},
     isOptionsAudioHeld: () => false, desiredTrackKey: () => 'bgm:2',
     muted: false, bgmEnabled: true, playingBgmKey: null, bgmPlayOk: false,
-    manifest: {}, bgmAudio: () => ({ src: 'bg-2.ogg' }),
+    manifest: { audioByName: new Map([['snd/_S_BG_02.ogg', { src: 'bg-2.ogg' }]]) },
+    bgmAudio: () => ({ src: 'bg-2.ogg' }),
     notify(message) { throw new Error(message); }, reportError(error) { throw error; },
     renderGame() {
       trace.push('render');
@@ -3040,8 +3045,47 @@ async function fixture(kind = 'profile', packId = 1, playDelay = 0, nativeRoom =
       }; });
     },
   });
-  vm.runInContext(definitions, c);
-  vm.runInContext(lifecycle, c);
+  // `gate` is consumed as a createRop1HostContext option, so the boot lane's
+  // own gate (whose token is not the fixture request 1) is published on c;
+  // restore the fixture gate the audio/frame lanes read via `c.gate`.
+  c.gate = { isCurrent: token => token === c.request, issue: () => c.request };
+  // The boot lane publishes its own (closed) native menu into ports, which
+  // hostHandle-based lanes resolve before the fixture menu; keep one synced
+  // cell (state bucket + runtime + ports + api) for `c.nativeMenu`.
+  let menuCell = c.nativeMenu;
+  const setMenu = (value) => {
+    menuCell = value;
+    if (c.state?.menu) c.state.menu.nativeMenu = value;
+    if (c.runtime) c.runtime.nativeMenu = value;
+    if (c.ports) c.ports.nativeMenu = value;
+    if (c.api) c.api.nativeMenu = value;
+  };
+  Object.defineProperty(c, 'nativeMenu', {
+    configurable: true, enumerable: true,
+    get: () => menuCell, set: setMenu,
+  });
+  setMenu(menuCell);
+  // Frame delivery resolves runtime -> ports -> api in the frame-loop lane
+  // and api-first in the chrome lane; keep one synced cell so tests that
+  // assign `c.pack1FrameDelivery = createBusyFrame()` steer every lane.
+  // The default is null (synchronous Hide/Show), mirroring the former
+  // extracted-function fixture which had no delivery gate installed.
+  let deliveryCell = null;
+  const setDelivery = (value) => {
+    deliveryCell = value;
+    if (c.runtime) c.runtime.pack1FrameDelivery = value;
+    if (c.ports) c.ports.pack1FrameDelivery = value;
+    if (c.api) c.api.pack1FrameDelivery = value;
+  };
+  Object.defineProperty(c, 'pack1FrameDelivery', {
+    configurable: true, enumerable: true,
+    get: () => deliveryCell, set: setDelivery,
+  });
+  setDelivery(null);
+  // Production Hide/Show listener bodies (chrome audio + frame-loop timer):
+  // api.appHidden/api.appVisible are the combined document-listener owners.
+  c.hideAudio = () => c.api.appHidden?.();
+  c.showAudio = () => c.api.appVisible?.();
   c.audioOwner = c.createAudioOwner({ nativeSoundPool: packId === 1, createPlayer(src) {
     const player = { src, currentTime: 0, readyState: 4,
       play() { trace.push('play'); clock += playDelay; return Promise.resolve(); }, pause() { trace.push('pause'); },
@@ -3055,15 +3099,18 @@ async function fixture(kind = 'profile', packId = 1, playDelay = 0, nativeRoom =
   players[0].currentTime = 12;
   trace.length = 0;
   return { c, trace, players,
-    hide() { c.hideAudio(); c.onAppHidden(); },
+    hide() { c.hideAudio(); },
     show(time = 2000) {
       clock = time;
       c.showAudio();
-      c.onAppVisible();
       if (c.pack1FrameDelivery) c.pack1FrameDelivery.retry();
     },
     frame(time) { clock = time; c.frameLoop(time); },
-    async finish(status = 'painted') { finishPaint(status); await settle(); },
+    async finish(status = 'painted') {
+      // The room paint may be deferred behind the frame-load barrier's
+      // settlement; let that microtask run so renderGame has started.
+      await settle(); finishPaint(status); await settle();
+    },
   };
 }
 
@@ -3639,11 +3686,12 @@ test('ROP1-B40 (S12-R7-03) connector test header describes the approved bit 25 r
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s12-retiring-notebook", async () => {
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-const functions = ['secondaryRenderPoint', 'buildSecondaryPlan', 'commitSecondaryRenderPoint', 'commitMenuComposition']
-  .map(name => source.slice(...ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === name).range)).join('\n');
+// The genuine modular Pack-1 stack supplies secondaryRenderPoint/
+// buildSecondaryPlan/commitMenuComposition; this fixture only installs its
+// trace seams (present-time base/body capture, tab-commit trace) on it.
 const catalogs = loadCatalogs(JSON.parse(readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8')));
+const bitmapFont = createBitmapFont(JSON.parse(readFileSync(new URL('../public/assets/font.json', __TESTS_URL), 'utf8')));
+const noop = () => {};
 
 function fixture(kind) {
   const owner = model.createMenuOwner('notebook-retiring');
@@ -3659,26 +3707,58 @@ function fixture(kind) {
     renderPoint: { x: 20, y: 100 + 22 * touchedTab } };
   const menu = createNativeMenu(); menu.open(tab);
   const live = menu.snapshot(), trace = [];
-  const c = vm.createContext({ ...model, characterListPlan, keywordMenuPlan, choiceTabAvailable,
-    describeNativeMenuDraw, GAME_PACK: { id: 1 }, nativeMenu: menu, secondary: target,
-    request: 1, session: {}, lastSnap: {}, catalogs, pendingNativeQuitSave: null,
+  const origTouchTab = menu.touchTab.bind(menu);
+  menu.touchTab = (t) => { trace.push({ committedTab: t }); return origTouchTab(t); };
+  const game = createGameState();
+  keywordStates.forEach((state, id) => { if (state) setSwitchKeyword(game, id, state); });
+  const session = { gamePack: { id: 1 }, game,
+    snapshot: () => ({ switches: { keywords: game.keywordBytes, char: game.charBytes,
+      events: game.eventBytes, under: game.underBytes, quest: game.questBytes,
+      minimap: game.minimapBytes } }) };
+  const ctx = {
+    canvas: { width: 240, height: 400 },
+    save: noop, restore: noop, drawImage: noop, fillRect: noop, strokeRect: noop,
+    clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop,
+    fillText: noop, measureText: () => ({ width: 10 }), setTransform: noop, translate: noop,
+    scale: noop, rotate: noop, rect: noop, clip: noop, closePath: noop,
+    getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: noop, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '',
+  };
+  const artStub = { width: 10, height: 10 };
+  const group = n => Array(n).fill(artStub);
+  const groups = { 'p/RMGC': group(32), 'p/RMGM': group(32), 'p/RMKW': group(32),
+    'p/RMPF': group(32), 'c/RPT1': group(32), rpt1: group(32) };
+  const assets = { noteImages: [artStub], noteParts: group(81), rmni: group(32),
+    rmnt: group(32), rmgm: group(32), rmi: group(256), rmgc: group(32), rpt1: group(32) };
+  let prepared;
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 }, nativeMenu: menu, secondary: target,
+    request: 1, session, lastSnap: session.snapshot(), catalogs, pendingNativeQuitSave: null,
     menuAcquireGen: 0, menuAcquireQueue: [], lastPanelSig: null,
     menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 },
-    nativeTitleReturnOwnsInput: () => false, gate: { isCurrent: t => t === 1 },
-    itemMenuRenderPoint: () => null, charSelRenderPoint: () => null,
-    keywordPlanContext: () => ({ ...context, keywordStates: [...keywordStates] }),
-    assertSecondaryArtReady() {}, secondaryCanvasAdapter() {},
-    paintPlan(_adapter, plan) { trace.push({ body: plan }); },
-    paintNativeMenu(_renderer, ops) { trace.push({ base: ops }); },
-    renderer: { present() { trace.push({ presented: true, selectedIndex: target.leaf.selectedIndex, tab: menu.snapshot().tab }); } },
-    stampMenuPaintIdentity() {}, syncChrome() {}, notify(message) { throw new Error(message); },
-    runSecondaryEffect() {}, secondaryTabIconTo(t) { trace.push({ committedTab: t }); c.secondary = null; },
+    nativeTitleReturnOwnsInput: () => false,
+    syncChrome: noop, notify(message) { throw new Error(message); },
+    renderer: { ctx, font: bitmapFont,
+      present() {
+        trace.push({ base: prepared?.ops });
+        trace.push({ presented: true, selectedIndex: target.leaf.selectedIndex, tab: menu.snapshot().tab });
+        trace.push({ body: c.buildSecondaryPlan(c.secondaryRenderPoint()) });
+      },
+      drawAnchored: noop, drawSpriteParts: noop, drawRunText: noop, invalidate: noop,
+      loadImage: async () => artStub },
   });
-  vm.runInContext(functions, c);
-  const prepared = { ...live, acquireGen: 0, acquireHead: null, acquire: null,
-    secondary: target, notice: null, assets: {}, texts: {},
+  // The boot lane publishes its own gate/native menu; restore the fixture
+  // gate (token 1 current) and mirror the fixture menu into the
+  // hostHandle slots (runtime -> ports -> api) the lanes resolve through.
+  c.gate = { isCurrent: t => t === 1, issue: () => 1 };
+  if (c.runtime) c.runtime.nativeMenu = menu;
+  if (c.ports) c.ports.nativeMenu = menu;
+  if (c.api) c.api.nativeMenu = menu;
+  prepared = { ...live, acquireGen: 0, acquireHead: null, acquire: null,
+    secondary: target, notice: null, assets, texts: {},
     ops: describeNativeMenuDraw(live, {}, catalogs, { activeSecondary: { kind } }),
-    secondaryPre: { status: 'ready', live: owner, groups: {} } };
+    secondaryPre: { status: 'ready', live: owner, groups } };
   return { c, target, trace, prepared, rows };
 }
 
@@ -3733,17 +3813,11 @@ test('S12-R2-02 same notebook icon preserves the retiring leaf state', () => {
   try {
     await __suiteDescribe("rop1-s12-v01-out-of-range-ok", async () => {
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const catalogs = loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
-const names = [
-  'secondaryTouchAt', 'secondaryKey', 'secondaryKeyCode',
-  'secondaryRenderPoint', 'commitSecondaryRenderPoint', 'closeSecondaryDetail',
-  'runSecondaryEffect', 'openKeywordDetail', 'keywordEntryState', 'rebuildKeywordCategory',
-  'keywordPlanContext', 'decodePacked2', 'buildSecondaryPlan',
-  'commitMenuComposition', 'stampMenuPaintIdentity', 'requestMenuPaint',
-  'charSelRenderPoint', 'charSelOwnsPoint', 'openSecondary',
-];
-const hostSource = extractHostFunctions(source, names).source;
+const bitmapFont = createBitmapFont(JSON.parse(readFileSync(resolve(root, 'public/assets/font.json'), 'utf8')));
+// The genuine modular Pack-1 stack supplies secondaryTouchAt/secondaryKey/
+// openKeywordDetail/commitMenuComposition/openSecondary; this fixture only
+// installs its session/menu/renderer seams on that real context.
 const noop = () => {};
 
 function openingKeywordStates() {
@@ -3753,55 +3827,73 @@ function openingKeywordStates() {
 }
 
 function makeHost(packId = 1, keywordStates = openingKeywordStates()) {
-  const c = vm.createContext({});
+  const game = createGameState();
+  keywordStates.forEach((state, id) => { if (state) setSwitchKeyword(game, id, state); });
+  // Live view over the game keyword bank: lane mark-read writes go through
+  // session.game, and the assertions read h.states[id] back.
   const states = [...keywordStates];
-  const packed = Array(20).fill(0);
-  states.forEach((state, id) => {
-    packed[id >> 2] |= state << (6 - 2 * (id & 3));
-  });
-  const session = { gamePack: { id: packId }, snapshot: () => ({ switches: { keywords: packed } }) };
+  for (let id = 0; id < 80; id += 1) {
+    Object.defineProperty(states, id, {
+      configurable: true, enumerable: true,
+      get: () => getSwitchKeyword(game, id),
+      set: (value) => setSwitchKeyword(game, id, value),
+    });
+  }
+  const session = { gamePack: { id: packId }, game,
+    snapshot: () => ({ switches: { keywords: game.keywordBytes, char: game.charBytes,
+      events: game.eventBytes, under: game.underBytes, quest: game.questBytes,
+      minimap: game.minimapBytes } }) };
   const menu = createNativeMenu();
   menu.open(2);
-  Object.assign(c, {
+  const ctx = {
+    canvas: { width: 240, height: 400 },
+    save: noop, restore: noop, drawImage: noop, fillRect: noop, strokeRect: noop,
+    clearRect: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop,
+    fillText: noop, measureText: () => ({ width: 10 }), setTransform: noop, translate: noop,
+    scale: noop, rotate: noop, rect: noop, clip: noop, closePath: noop,
+    getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }),
+    putImageData: noop, globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1, font: '',
+  };
+  const artStub = { width: 10, height: 10 };
+  const group = n => Array(n).fill(artStub);
+  const c = createRop1HostContext({
     secondary: null, nativeMenu: menu, session, catalogs,
     request: 1, GAME_PACK: { id: packId }, halt: false, lastSnap: session.snapshot(),
     lastPanelSig: null, menuRepaintWanted: null, menuAcquireQueue: [], menuAcquireGen: 0,
     menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 }, nativeMenuLayer: null,
-    pendingCharSelPoint: null, pendingOverviewMenuPoint: null, screen: 'game',
-    gate: { isCurrent: token => token === c.request }, nativeTitleReturnOwnsInput: () => false,
-    syncChrome: noop, notify: message => { throw new Error(message); },
-    itemMenuRenderPoint: () => null, paintNativeMenu: noop,
-    secondaryCanvasAdapter: () => c.adapter, assertSecondaryArtReady: noop,
-    createMenuOwner, advanceOwner, restampState, keywordKey, keywordTouch,
-    createKeywordDetail, keywordDetailKey, keywordDetailTouch, keywordMenuPlan,
-    keywordDetailComposedPlan, paintPlan, createKeywordMenu, buildKeywordEnabledIds, isLiveFor,
-    paintOwner: { busy: () => false }, renderGame: noop,
-    markKeywordRead: (_session, _catalogs, id) => {
-      states[id] = 3;
-      const shift = 6 - 2 * (id & 3);
-      packed[id >> 2] = (packed[id >> 2] & ~(3 << shift)) | (3 << shift);
-    },
-    closeSecondary: () => {
-      if (c.secondary) {
-        c.secondary.owner.detach();
-        c.secondary = null;
-      }
-    },
-    ensureSecondaryLayer: () => null,
-    secondarySourceIngame: () => ({ keywordStates: [...states] }),
-    adapter: createRecordingAdapter(), renderer: { present: noop },
+    pendingCharSelPoint: null, pendingOverviewMenuPoint: null, pendingItemMenuPoint: null,
+    screen: 'game',
+    nativeTitleReturnOwnsInput: () => false,
+    syncChrome: noop, requestMenuPaint: noop,
+    notify: message => { throw new Error(message); },
+    renderer: { ctx, font: bitmapFont, present: noop, drawAnchored: noop,
+      drawSpriteParts: noop, drawRunText: noop, invalidate: noop,
+      loadImage: async () => artStub },
   });
-  vm.runInContext(hostSource, c);
+  // The boot lane publishes its own gate/native menu; restore the fixture
+  // gate (token 1 is current) and mirror the fixture menu into the
+  // hostHandle slots (runtime -> ports -> api) the lanes resolve through.
+  c.gate = { isCurrent: token => token === 1, issue: () => 1 };
+  if (c.runtime) c.runtime.nativeMenu = menu;
+  if (c.ports) c.ports.nativeMenu = menu;
+  if (c.api) c.api.nativeMenu = menu;
   const plan = () => {
     const live = menu.snapshot();
+    const groups = { 'p/RMGC': group(32), 'p/RMGM': group(32), 'p/RMKW': group(32),
+      'p/RMPF': group(32), 'c/RPT1': group(32), rpt1: group(32) };
     return {
       epoch: live.epoch, rev: live.rev, tab: live.tab, acquireGen: 0,
       acquireHead: null, acquire: null, secondary: c.secondary, notice: null,
-      ops: null, assets: {}, texts: {},
-      secondaryPre: { status: 'ready', live: c.secondary?.owner, groups: {} },
+      ops: describeNativeMenuDraw(live, session.snapshot(), catalogs,
+        { activeSecondary: c.secondary ? { kind: c.secondary.kind } : undefined }),
+      assets: { noteImages: [artStub], noteParts: group(81), rmni: group(32),
+        rmnt: group(32), rmgm: group(32), rmi: group(256), rmgc: group(32), rpt1: group(32) },
+      texts: {},
+      secondaryPre: { status: 'ready', live: c.secondary?.owner, groups },
     };
   };
-  return { c, menu, plan, packed, states };
+  return { c, menu, plan, packed: game.keywordBytes, states };
 }
 
 test('ROP1-B98 (S12-V01) shipped opening empty-category sequence ignores Left+OK and keeps keyword 0 unread', () => {

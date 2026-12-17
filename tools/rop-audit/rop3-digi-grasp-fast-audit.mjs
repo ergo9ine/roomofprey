@@ -10,7 +10,7 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { decodeBranchTable, readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost } from './rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, loadRop3AuditHostModules, readRop3HostSources } from './rop3-gauge-clock-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -203,7 +203,8 @@ export async function runDigiGraspAudit(root, { measureSource = true } = {}) {
     nativeMg.nativeArms.createRanNum(s, 0, len, 0, 11);
     return s.cmd.slice(0, len);
   };
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const hostModules = await loadRop3AuditHostModules(load);
+  const host = extractGaugeHost(readRop3HostSources(root)), live = createRop3MiniHost(host, rules, painter, artContract, hostModules);
   const checks = [], traces = [], diagnostics = { random_command_differences: 0, random_call_count_differences: 0,
     grasp_stage_differences: 0, grasp_stage_only_differences: 0, grasp_unreachable_recovery_contexts_excluded: 0 };
   const check = (id, scope) => {

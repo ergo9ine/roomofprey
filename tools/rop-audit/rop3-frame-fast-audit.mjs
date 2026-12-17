@@ -8,10 +8,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { parse } from 'espree';
 import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
-import { RETURN_RECORDS, readReturnRecord, setupOriginalPressRoute } from './rop3-return-fast-audit.mjs';
+import {
+  RETURN_RECORDS, createRop3AuditContext, extractSessionHostSeams, loadRop3HostLanes,
+  readRop3HostLaneSources, readReturnRecord, seedRop3MiniTexts, setupOriginalPressRoute,
+} from './rop3-return-fast-audit.mjs';
 import { recordingContext } from './rop2-primitive-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -52,22 +53,11 @@ export function nativeFrameFills(c, width = 240, height = 400) {
   return [1, c.dimByte / 255].map((alpha) => ({ kind: 'fill', x: 0, y: 0, w: width, h: height, color: '#000000', alpha, composite: 'source-over' }));
 }
 
-export function extractFrameHost(source) {
-  const names = new Set(['mountRoP3Minigame', 'ensureRoP3MiniArt', 'parseRoP3MiniTexts', 'paintRoP3MiniFrame',
-    'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3PaintFrame']), found = new Map();
-  const add = (name, text) => { assert.equal(found.has(name), false, `Duplicate frame seam ${name}`); found.set(name, text); };
-  const walk = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && names.has(n.id?.name)) add(n.id.name, source.slice(...n.range));
-    if (n.type === 'VariableDeclarator' && n.id?.name === 'rop3Session') {
-      const p = n.init?.properties?.find((p) => p.key?.name === 'minigameCreateCtx'); assert.ok(p?.method);
-      add('minigameCreateCtx', `const rop3Session=({${source.slice(...p.range)}});`);
-    }
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && walk(x)); else if (v?.type) walk(v); }
-  };
-  walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  for (const name of [...names, 'minigameCreateCtx']) assert.ok(found.has(name), `Missing frame seam ${name}`);
-  return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([n, t]) => [n, sha(t.replace(/\r\n/g, '\n'))])) };
+export function extractFrameHost(source, extraSources = []) {
+  return extractSessionHostSeams(source, extraSources,
+    new Set(['mountRoP3Minigame', 'ensureRoP3MiniArt', 'parseRoP3MiniTexts', 'paintRoP3MiniFrame',
+      'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3PaintFrame']),
+    new Set(['minigameCreateCtx']), 'frame');
 }
 
 export function createFrameRenderer(manifest) {
@@ -79,28 +69,27 @@ export function createFrameRenderer(manifest) {
   } };
 }
 
-export function createMountedFrameHost(h, boot, renderer, modules, fetchJson, touchLayouts) {
-  const [rules, painter, contract, touch, layouts, sprite] = modules;
-  const canvas = { dataset: {} }, noop = () => {}, surface = { status: () => ({ mounted: false, running: false }) };
+export function createMountedFrameHost(h, boot, renderer, modules, fetchJson, touchLayouts, options = {}) {
+  const painter = modules[1], { lanes, linkedText = null, miniTexts = null } = options;
+  const { c, canvas } = createRop3AuditContext({ boot, renderer, fetchJson, lanes });
+  c.state.art.touchLayouts = touchLayouts;
+  c.state.art.miniTexts = miniTexts ?? null;
+  let textSeeded = Boolean(miniTexts);
   let lastPlan, clockMs = 0;
-  const bindings = { rop3Mini: null, rop3MiniTexts: null, rop3HostArt: null, rop3: boot, renderer, canvas, fetchJson,
-    Uint8Array, // Match the real app's single realm for the sprite parser's instanceof guard.
-    rop3TouchLayouts: touchLayouts, createRoP3Stu: layouts.createRoP3Stu, rop3MiniStuPages: touch.stuPagesForSlot,
-    createRoP3MiniGame: rules.createMiniGame, stepRoP3MiniGame: rules.stepMiniGame, rop3MiniKeyPressed: rules.miniKeyPressed, rop3MiniKeyReleased: rules.miniKeyReleased, rop3MiniTouch: rules.miniTouch, rop3MiniFrame: rules.miniFrame, rop3MiniTimerRemaining: rules.timerRemaining, rop3WorldNav: null,  ROP3_MG_KEY: rules.KEY,
-    artRecordRoP3: contract.artRecord, imbRecordRoP3: contract.imbRecord, parseSpriteRecord3: sprite.parseSpriteRecord3,
-    publishRoP3MiniState: noop, publishRoP3VmState: noop,
-    rop3Host: { audio: { handle: noop }, gameover: surface, credits: surface }, gate: { isCurrent: () => true }, token: 1,
-    resolveRoP3Minigame() { throw new Error('Result confirmation and VM return are outside this frame pass'); },
-    describeRoP3MinigameDraw(...args) { lastPlan = painter.describeRoP3MinigameDraw(...args); return lastPlan; },
-    validateRoP3MinigameArt: painter.validateRoP3MinigameArt, paintRoP3Minigame: painter.paintRoP3Minigame,
+  const actual = {
+    mount: c.mountRoP3Minigame,
+    paint: c.rop3PaintFrame,
+    state: () => c.state.mini.active?.state,
+    art: () => c.state.mini.active?.art,
+    env: () => c.state.mini.active?.env,
+    stu: () => c.state.mini.active?.stu,
+    key: (key) => c.rop3MiniStep({ type: 'key', key: c.rop3MiniKeyForEvent({ key }) }),
+    tick: (nowMs) => c.rop3MiniStep({ type: 'tick', nowMs, frames: 1 }),
   };
-  const actual = vm.runInNewContext(`${h.source}\n({ mount:mountRoP3Minigame,paint:rop3PaintFrame,
-    state:()=>rop3Mini?.state,art:()=>rop3Mini?.art,env:()=>rop3Mini?.env,stu:()=>rop3Mini?.stu,
-    key:(key)=>rop3MiniStep({type:'key',key:rop3MiniKeyForEvent({key})}),
-    tick:(nowMs)=>rop3MiniStep({type:'tick',nowMs,frames:1}) })`, bindings);
   const check = () => { assert.ok(!canvas.dataset.rop3MiniError, canvas.dataset.rop3MiniError); assert.ok(!canvas.dataset.rop3HostError, canvas.dataset.rop3HostError); };
   return { state: actual.state, dataset: canvas.dataset,
     async mount() {
+      if (!textSeeded) { textSeeded = true; await seedRop3MiniTexts(c, { linkedText, fetchJson }); }
       actual.mount(); for (let i = 0; !actual.art() && !canvas.dataset.rop3MiniError && i < 1000; i += 1) await Promise.resolve();
       check(); assert.ok(actual.art(), 'Actual async art loader must settle'); assert.ok(actual.stu(), 'Actual touch-page setup must succeed');
       assert.ok(actual.art().texts?.['t/T_TOUCH_MINI']?.length === 70 && !canvas.dataset.rop3MiniTextError, 'Do not certify a degraded text-bank mount');
@@ -109,7 +98,11 @@ export function createMountedFrameHost(h, boot, renderer, modules, fetchJson, to
     tick() { clockMs += 50; actual.tick(clockMs); check(); },
     paint() {
       renderer.calls.length = 0; lastPlan = null; actual.paint(); check(); renderer.assertBalanced();
-      assert.equal(canvas.dataset.rop3MiniArt, 'painted'); assert.ok(lastPlan);
+      assert.equal(canvas.dataset.rop3MiniArt, 'painted');
+      // The real lane imports its painter, so the report plan is recomputed
+      // from the same live state/env the committed MiniGame_Render just used.
+      lastPlan = painter.describeRoP3MinigameDraw(actual.state(), { ...actual.env() });
+      assert.ok(lastPlan);
       return { popup: actual.state().popup, env: { ...actual.env() }, plan: lastPlan,
         loaded_records: Object.keys(actual.art().images), calls: structuredClone(renderer.calls),
         attached_pages: [...actual.stu().attachedPages] };
@@ -128,7 +121,8 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
   const modules = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js',
     'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js'].map(load));
-  const [rules, painter] = modules, { createRoP3Boot } = await load('src/packs/rop3/core/boot.js');
+  const [rules, painter] = modules, { createRoP3Boot } = await load('src/packs/rop3/host/boot.js');
+  const lanes = await loadRop3HostLanes(load), linkedText = read('linked-text.json');
   const manifest = read('manifest.json'), maps = read('maps.json'), pin = RETURN_RECORDS[0];
   const originalScript = readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === 39));
   for (const p of FRAME_RECORDS) {
@@ -139,7 +133,7 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   assert.equal(room.imageId, readFileSync(resolve(root, '.analysis/rop3/analysis/records', FRAME_RECORDS[0].file))[1]);
   assert.equal(background.name, FRAME_RECORDS[1].name); // scene39 room22's reviewed raw image record
   const bgImages = background.imageIds.map((id) => manifest.images.find((i) => i.id === id).src);
-  const host = extractFrameHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'));
+  const host = extractFrameHost(readRop3HostLaneSources(root));
   const checks = [], check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
     return (input, expected, actual) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) {
@@ -164,7 +158,7 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   const traces = [], layouts = modules[4].loadTouchLayouts(read('shell-records.json'));
   for (const outcome of ['success', 'failure']) {
     const renderer = createFrameRenderer(manifest), boot = await createRoP3Boot({ renderer, fetchJson: async (p) => read(p), href: 'http://audit.invalid/' });
-    const setup = await setupOriginalPressRoute(boot), mounted = createMountedFrameHost(host, boot, renderer, modules, async (p) => read(p), layouts);
+    const setup = await setupOriginalPressRoute(boot), mounted = createMountedFrameHost(host, boot, renderer, modules, async (p) => read(p), layouts, { lanes, linkedText });
     await mounted.mount(); const frames = [mounted.paint()]; mounted.key('Enter'); frames.push(mounted.paint());
     let ticks = 0, presses = 0;
     while (mounted.state().popup === 'play' && ticks < 160) {

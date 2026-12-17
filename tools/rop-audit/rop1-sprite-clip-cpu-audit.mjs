@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { createPatchPolicy, getActivePatchPolicy, setActivePatchPolicy } from '../../src/packs/rop1/core/patches/policy.js';
 import { entryCursorCommands, compareEntryGroup } from './rop1-entry-pixel-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
@@ -26,17 +27,24 @@ export async function compareSpriteClip(root, native, imageDir) {
   const dispatch = native.observed_calls.filter(r => r.name === 'GM_DrawImageMirrorClip565'
     && r.args[1] === 131 && r.args[2] === 273 && r.args[3] === 65 && r.args[4] === 31);
   assert.ok(dispatch.length > 0, 'Actual packed-GM overhang dispatch must execute');
-  const actual = await compareEntryGroup(root, native, CLIP_MAPS, 12, imageDir, new Set(CLIP_MAPS));
-  const { Renderer } = await import(pathToFileURL(resolve(root, 'src/render/renderer.js')).href);
-  const original = Renderer.prototype.paintMap;
-  let legacy;
+  // Baseline arm: strict-original (every approved clip patch off) is the
+  // ARM-equivalent configuration. Placed sprites keep their native LCD
+  // overhang there, so the full frames must match the original RGB565
+  // frames exactly. Negative control: the same strict baseline with only
+  // the rest-frame switch ROP1-B380 enabled. These witness maps sit at
+  // rest (no shake, no cover wipe), so B380 is the situation-appropriate
+  // switch; enabling it clips the overhang to the room rect and must
+  // differ from the original on every witness. (The retired control
+  // flipped sprite.nativeLcdClip, which the current clip decision in
+  // resolvePlacedSpriteClip no longer reads.)
+  const previousPolicy = getActivePatchPolicy();
+  let actual, legacy;
   try {
-    Renderer.prototype.paintMap = function(geometry, background, images, sprites, markers, options) {
-      return original.call(this, geometry, background, images,
-        sprites.map(s => ({ ...s, nativeLcdClip: false })), markers, options);
-    };
+    setActivePatchPolicy(createPatchPolicy({ mode: 'strict-original' }));
+    actual = await compareEntryGroup(root, native, CLIP_MAPS, 12, imageDir, new Set(CLIP_MAPS));
+    setActivePatchPolicy(createPatchPolicy({ mode: 'strict-original', overrides: { 'ROP1-B380': true } }));
     legacy = await compareEntryGroup(root, native, CLIP_MAPS, 12, imageDir, new Set());
-  } finally { Renderer.prototype.paintMap = original; }
+  } finally { setActivePatchPolicy(previousPolicy); }
   const rows = actual.rows.map((r, i) => ({ map: r.supplied_map, frame: r.frame,
     different_pixels: r.different_pixels, legacy_different_pixels: legacy.rows[i].different_pixels,
     legacy_bounds: legacy.rows[i].bounds, native_sha256: r.native_sha256, rgba_sha256: r.rgba_sha256 }));

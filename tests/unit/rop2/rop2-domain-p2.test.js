@@ -1,7 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop2/rop2-domain-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
+import { createRoP2PatchPolicy, setActiveRoP2PatchPolicy, STRICT_ORIGINAL_ROP2_POLICY } from '../../../src/packs/rop2/core/patches/policy.js';
 function withStrictOriginalRoP2(fn) {
   setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
   try {
@@ -13,7 +13,7 @@ function withStrictOriginalRoP2(fn) {
 import { ROP1_PACK, ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
-import { createRoP2Boot, drainSkipDrive, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot, drainSkipDrive, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
 import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
 import { CONDITION_NAMES_ROP2, CONDITION_WIDTHS_ROP2, ROP2_GEOMETRY } from '../../../src/packs/rop2/core/opcode.js';
 import { decodeItemSave, encodeItemSave, encodeRunSave, ITEM_SAVE_BYTES, RUN_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
@@ -22,11 +22,18 @@ import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
 import { rop2CloseUpOrigin, rop2CloseUpRecordName } from '../../../src/packs/rop2/render/closeup.js';
 import { collectionGalleryRowAt, collectionGalleryWindow, collectionMainRowAt, describeRoP2CollectionDraw, ROP2_COLLECTION_CLOSE_ZONE, ROP2_COLLECTION_GALLERY, ROP2_COLLECTION_HEADER, ROP2_COLLECTION_MAIN, ROP2_COLLECTION_POPUP } from '../../../src/packs/rop2/render/collection.js';
 import { createRoP2CreditsState, describeRoP2CreditsDraw, paintRoP2CreditsPlan, ROP2_CREDITS_ART, ROP2_CREDITS_LCD, ROP2_CREDITS_MUSIC, ROP2_CREDITS_TIMING, roP2CreditsKeyPress, rop2CreditsPlanAt, rop2CreditsStateAt, rop2CreditsThreshold, stepRoP2Credits, validateRoP2CreditsAssets } from '../../../src/packs/rop2/render/credits.js';
-import { color24ToCss, createEvtSprResolver, EFFECT_WIDE_BLEND_NAMES, effectBlendTableValue, effectImageRecordName, paintCameraFxOverlay, paintEffectSlots, paintFadeOverlay, paintMapDeleteFill, paintMosaicOverlay, paintRoP2PTone, planEffectSlots, resolveEffectDrawnFrame } from '../../../src/packs/rop2/render/effects.js';
+import { color24ToCss, createEvtSprResolver, EFFECT_WIDE_BLEND_NAMES, effectBlendTableValue, effectImageRecordName, paintCameraFxOverlay, paintEffectSlots, paintFadeOverlay, paintMapDeleteFill, paintMosaicOverlay, paintRoP2PTone, planEffectSlots } from '../../../src/packs/rop2/render/effects.js';
+import { resolveEffectDrawnFrame } from '../../../src/packs/rop2/core/effect-math.js';
 import { ROPE2_NATIVE_METRICS } from '../../../src/packs/rop2/render/font.js';
 import { computeCellExtents, drawSpriteCell, parseSpriteRecord } from '../../../src/packs/rop2/render/sprite.js';
 import { DIALOGUE_WIDTH, layoutRoP2Text, LINE_HEIGHT, rop2DefaultWrapWidth, rop2TextBoxWrapWidth, rope2DialoguePage, rope2LineCount, splitRoP2Pages, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
 import { createRoP2AcquisitionAdapter } from '../../../src/packs/rop2/ui/host/acquisition.js';
+import { getRoP2FrameSliceMs, setRoP2FrameSliceMs } from '../../../src/packs/rop2/core/cadence.js';
+import { rop2RepaintAfterTap, rop2RepaintScheduled } from '../../../src/packs/rop2/host/frame-loop.js';
+import { handleRop2Keydown, rop2AdvanceDialogueTap, rop2RepaintNow } from '../../../src/packs/rop2/host/input-router.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { createRop2WorldInputHost } from '../../../src/packs/rop2/host/world-input.js';
 import { rop2HostSubTitleDraws } from '../../../src/packs/rop2/ui/host/backdrop.js';
 import { projectRoP2RunRecord } from '../../../src/packs/rop2/ui/host/saves.js';
 import { createRoP2KeyLatch } from '../../../src/packs/rop2/ui/key-latch.js';
@@ -35,9 +42,8 @@ import { alphaFraction } from '../../../src/platform/primitives/alpha-domains.js
 import { STANDARD_FRAME, STANDARD_TEXT } from '../../../src/render/scene.js';
 import { ROP2_FAST_ENDINGS, ROP2_FAST_ROUTES } from '../../headless/rop2-fast-routes-data.mjs';
 import { loadRoP2StagedModel, newRoP2MirrorSession, replayRoutePrefix, roP2PackState } from '../../headless/rop2-scene-model.mjs';
-import { APP_SRC, buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
+import { buildHostHarness } from '../../helpers/rop2-host-test-harness.js';
 import { changedBox, countAlpha, decodeStaged, fillUniform, LCD_H, LCD_W, makeSoftwareCanvas, pixelAt } from '../../helpers/rop2-pixel-oracle.mjs';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -1947,6 +1953,16 @@ test('rop2CreditsPlanAt is time-parameterised at the host gameTickMs and matches
   const pKey = rop2CreditsPlanAt(args, 2 * 50, { gameTickMs: 50, keyElapsedMs: [1 * 50] });
   assert.equal(pKey.scrollY, 400 - 3 - 15 - 3); // frames: 3, 15(impulse), 3
   assert.equal(pKey.progress, 1 + 5 + 1);
+  const bottomBandAlphas = (plan) => plan.draws.filter((d) => d.kind === 'band' && d.y >= ROP2_CREDITS_TIMING.bandBottomYs[0]).map((d) => d.alphaPct);
+  const bandGeometry = (plan) => plan.draws.filter((d) => d.kind === 'band').map((d) => [d.x, d.y, d.w, d.h, d.color]);
+  const pStrict = rop2CreditsPlanAt(args, 10 * 50 + 17, { gameTickMs: 50, policy: createRoP2PatchPolicy({ mode: 'strict-original' }) });
+  const pPatched = rop2CreditsPlanAt(args, 10 * 50 + 17, { gameTickMs: 50, policy: createRoP2PatchPolicy({ mode: 'patched' }) });
+  assert.deepEqual(bottomBandAlphas(pStrict), [50, 60, 70, 80]); // strict-original: 150 - topAlpha
+  assert.deepEqual(bottomBandAlphas(pPatched), [70, 80, 90, 100]); // ROP2-B22 mirrored bottom bands
+  assert.equal(pStrict.frame, pPatched.frame);
+  assert.equal(pPatched.frame, p10.frame);
+  assert.equal(pPatched.scrollY, p10.scrollY);
+  assert.deepEqual(bandGeometry(pPatched), bandGeometry(pStrict));
 });
 
 test('music cue is DATA only: bgm 13 armed by script op66, released by op24; the module plays nothing (0x3ef8c has no SM_*)', () => {
@@ -2045,7 +2061,6 @@ test('ALPHA DOMAIN guard: band alphas are PERCENTs reaching DM_FillRectAlphaRGB 
 const ROOT = path.resolve(__TESTS_DIR, '..');
 const ASSETS = path.join(ROOT, 'public', 'assets2');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-const source = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
 
 async function bootToCloseUp() {
   const manifestJson = readJson(path.join(ASSETS, 'manifest.json'));
@@ -2101,19 +2116,37 @@ function makeGate(boot) {
   return { fn: { rop2NoteDialogueArt: boot.noteDialogueArt, rop2DialogueInputBlocked: boot.dialogueInputBlocked } };
 }
 
-function sliceFunction(name) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  let found = null;
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) found = node;
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value && typeof value === 'object') walk(value);
-    }
+/** A real modular host context over the boot session, with the boot-owned gate. */
+function makeGateHost(boot, session) {
+  const canvas = { width: 240, height: 400, dataset: {} };
+  const c = {
+    GAME_PACK: { id: 2 }, INSPECT: false, canvas, doc: null, win: null, ports: null,
+    eventLogicalPoint: () => null, fetchJson: async () => null,
+    gate: { isCurrent: () => true }, token: 's21', isPrimaryPointerButton: () => true,
+    locationHref: () => 'http://localhost/?game=2', locationSearch: () => '',
+    mkButton: () => null, notify: () => {}, patchPolicy: null,
+    renderer: { ctx: {}, presentation: null }, reportError: () => {}, restoreActivePolicy: () => {},
+    rop2: {
+      session,
+      noteDialogueArt: (snap) => boot.noteDialogueArt(snap),
+      dialogueInputBlocked: () => boot.dialogueInputBlocked(),
+      isScenePaintPending: () => false,
+      completeDialogueReveal: () => 'none',
+      turnDialoguePage: () => 'close',
+      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1, lastKey: null }),
+      primeFrameArt: () => {},
+      syncSceneFromVm: () => {},
+    },
+    rop2Hud: { eventZones: {
+      left: { x0: 0, x1: 40, y0: 383, y1: 398 }, right: { x0: 198, x1: 238, y0: 383, y1: 398 },
+    } },
+    rop2Status: () => {}, sessionAbort: new AbortController(), setMarginTapHandler: () => {},
+    startBtn: null, newcycleBtn: null, state: createRop2HostState({ patchPolicy: null }),
   };
-  ast.body.forEach(walk);
-  return found ? source.slice(found.start, found.end) : null;
+  c.sessionSignal = c.sessionAbort.signal;
+  c.state.session.gameStarted = true;
+  installRop2HostStack(c);
+  return c;
 }
 
 /** A boot whose ic/IMG_CU_01 load stays pending, so noteDialogueArt arms the
@@ -2184,85 +2217,28 @@ test('S21-13 the close-up art gate holds the event owner until the image resolve
 });
 
 test('S21-13/S05-09 # is deferred, not dropped, while the close-up art load is in flight', () => {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const handlers = [];
-  const walk = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'CallExpression'
-      && node.callee?.type === 'MemberExpression'
-      && node.callee.object?.type === 'Identifier' && node.callee.object.name === 'document'
-      && node.callee.property?.name === 'addEventListener'
-      && node.arguments?.[0]?.value === 'keydown') {
-      handlers.push(source.slice(node.arguments[1].start, node.arguments[1].end));
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  };
-  ast.body.forEach(walk);
-  const handlerCode = handlers.find((code) => code.includes('rop2GameFrameKeyPressed'));
-  assert.ok(handlerCode, 'pack-2 keydown handler found');
-  const rec = { skipped: 0, prevented: 0, tapped: [], deferred: [] };
-  const scope = {
-    gate: { isCurrent: () => true },
-    token: 's21',
-    rop2InputLive: () => true,
-    rop2MenuKeyConsumed: false,
-    rop2Host: { audio: { noteGesture() {} }, acquisition: { handleKey: () => 'none' } },
-    rop2Menu: { isOpen: () => false },
-    isEditableKeyTarget: () => false,
-    rop2GameStarted: true,
-    rop2NativeKeyForBrowserKey: () => 0x23,
-    rop2MovieSkipArm: () => { rec.skipped += 1; return Promise.resolve('start-skip'); },
-    rop2WorldSaveModalInput: () => false,
-    rop2Qm: { open: false },
-    rop2Mini: null,
-    rop2KeyIntent: () => '#',
-    rop2KeyLatch: { code: -1 },
-    rop2GameFrameOwnsKeys: () => false,
-    rop2DeferInput: (entry) => { rec.deferred.push(entry); },
-    rop2: {
-      isScenePaintPending: () => false,
-      dialogueInputBlocked: () => true, // the close-up load owns the frame
-      session: { wait: 'dialogue', snapshot: () => ({ error: null, wait: 'dialogue', queue: [], skipping: false }) },
-    },
-    canvas: { dataset: new Proxy({}, { set(obj, key, value) { rec.tapped.push([key, value]); obj[key] = value; return true; } }) },
-  };
-  const handler = new Function('scope', `with (scope) { return ${handlerCode}; }`)(scope);
-  handler({ key: '#', target: null, preventDefault: () => { rec.prevented += 1; }, stopPropagation: () => {} });
-  assert.equal(rec.skipped, 0, 'EventMgr_KeyPressed # skip does not run under the load');
-  assert.equal(rec.prevented, 1);
-  assert.equal(rec.deferred.length, 1, 'the press waits in the GL-style input queue');
-  assert.equal(rec.deferred[0].kind, 'key');
-  assert.deepEqual(rec.tapped.at(-1), ['rop2SoftkeyTap', 'key:#:defer-dialogue-loading']);
+  const session = dialogueSession();
+  const boot = { noteDialogueArt: () => {}, dialogueInputBlocked: () => true };
+  const c = makeGateHost(boot, session);
+  let prevented = 0;
+  handleRop2Keydown(c, {
+    key: '#', target: null,
+    preventDefault: () => { prevented += 1; }, stopPropagation: () => {},
+  });
+  assert.equal(prevented, 1, 'the deferred key is consumed by the host');
+  assert.equal(c.state.input.deferredInputs.length, 1, 'the press waits in the GL-style input queue');
+  assert.equal(c.state.input.deferredInputs[0].kind, 'key');
+  assert.equal(c.state.input.deferredInputs[0].event.key, '#');
+  assert.equal(c.canvas.dataset.rop2SoftkeyTap, 'key:#:defer-dialogue-loading');
+  // The movie-skip arm did not run under the load.
+  assert.doesNotMatch(c.canvas.dataset.rop2SoftkeyTap ?? '', /skip-pending/);
 });
 
 test('S21-13 production advance (rop2AdvanceDialogueTap) arms the gate for the installed close-up', async () => {
   const { boot, held } = await createGateBoot();
   const session = dialogueSession();
-  const body = sliceFunction('rop2AdvanceDialogueTap');
-  assert.ok(body, 'rop2AdvanceDialogueTap parses');
-  const scope = {
-    rop2: {
-      session,
-      completeDialogueReveal: () => 'none',
-      turnDialoguePage: () => 'close',
-      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1 }),
-      primeFrameArt: () => {},
-      noteDialogueArt: boot.noteDialogueArt,
-      dialogueInputBlocked: boot.dialogueInputBlocked,
-    },
-    canvas: { dataset: {} },
-    syncRoP2DialoguePaging: () => null,
-    rop2DialoguePaging: { key: null, pageIndex: 0, pageCount: 0, hasMore: false },
-    rop2PrevWait: null,
-  };
-  const run = new Function('scope', `with (scope) {
-${body}
-return rop2AdvanceDialogueTap;
-}`)(scope);
-  assert.equal(run(), 'close');
+  const c = makeGateHost(boot, session);
+  assert.equal(rop2AdvanceDialogueTap(c), 'close');
   assert.deepEqual(session.dialogue, { textId: 45, closeupId: 1, face: null });
   assert.equal(boot.dialogueInputBlocked(), true, 'the advance arms the synchronous-load gate');
   assert.equal(held.length, 1, 'the close-up request is in flight before input returns');
@@ -2273,26 +2249,17 @@ test('S21-13 production world dispatch (rop2DrainWorldDispatch) arms the gate to
   const session = dialogueSession();
   // The dispatched script has already installed its close-up dialogue.
   session.dialogue = { textId: 45, closeupId: 1, face: null };
-  const body = sliceFunction('rop2DrainWorldDispatch');
-  assert.ok(body, 'rop2DrainWorldDispatch parses');
-  const scope = {
-    rop2: {
-      session,
-      primeFrameArt: () => {},
-      noteDialogueArt: boot.noteDialogueArt,
-      dialogueInputBlocked: boot.dialogueInputBlocked,
-      syncSceneFromVm: () => {},
-    },
-    canvas: { dataset: {} },
-    rop2WorldPendingDispatch: null,
-    rop2RepaintAfterTap: async () => session.snapshot(),
-    rop2ResetWorldNav: () => {},
+  const c = makeGateHost(boot, session);
+  c.rop2RepaintAfterTap = async () => session.snapshot();
+  c.rop2VmFn = (name) => {
+    const fn = session[name];
+    if (typeof fn !== 'function') throw new Error(`world dispatch MISSING: ${name}`);
+    return fn;
   };
-  const run = new Function('scope', `with (scope) {
-${body}
-return rop2DrainWorldDispatch;
-}`)(scope);
-  await run({ verbLabel: 'world:press:hotspot', kind: 'hotspot', trigger: 1, eventId: 13, mapBefore: 0, effectsBefore: 0, dispatched: true, okSeq: 1 });
+  await c.rop2DrainWorldDispatch({
+    verbLabel: 'world:press:hotspot', kind: 'hotspot', trigger: 1, eventId: 13,
+    mapBefore: 0, effectsBefore: 0, dispatched: true, okSeq: 1,
+  });
   assert.equal(boot.dialogueInputBlocked(), true, 'the world-dispatch tail arms the gate');
   assert.equal(held.length, 1, 'the close-up request is in flight before the host consumes input');
 });
@@ -2768,7 +2735,7 @@ test('S01-01: pack 2 accepts popup types 0..3 and rejects type 4+; pack 1 reject
   }
 });
 
-function setupShippedOpeningOp74(customSrc = APP_SRC, latchOverrides = {}) {
+function setupShippedOpeningOp74() {
   const mapsPath = fs.existsSync(path.join(ROOT, 'public', 'assets2', 'maps.json'))
     ? path.join(ROOT, 'public', 'assets2', 'maps.json')
     : path.join(ROOT, '.analysis', 'rop2', 'assets', 'maps.json');
@@ -2823,7 +2790,7 @@ function setupShippedOpeningOp74(customSrc = APP_SRC, latchOverrides = {}) {
       right: { x0: 198, x1: 238, y0: 383, y1: 398 },
     },
   };
-  const factory = buildHostHarness(customSrc, latchOverrides);
+  const factory = buildHostHarness();
   const host = factory(
     rop2, canvas, rop2KeyLatch, rop2Host, rop2Hud,
     { isOpen: () => false }, { open: false }, 0, () => false, { isCurrent: () => true }, 1,
@@ -2886,63 +2853,54 @@ test('S01-01: shipped opening scene0/f25 op74 profile popup type 3: production k
     assert.equal(f25Ins[session.funcQueue[0].pc].offset, 76, 'reaches byte 76');
   }
 
-  // 4. Killer check: Mutant with session.tick(50) in popupDismiss MUST be killed
+  // 4. Sensitivity control: the assertions above would catch an input-time tick.
+  // The old mutant inserted exactly this after requestPopupDismiss; applying it
+  // by hand to the real session must reproduce PC 32.
   {
-    const mutantSrc = APP_SRC.replace(
-      /rop2\.session\.requestPopupDismiss\(\(\) => true\);/,
-      'rop2.session.requestPopupDismiss(() => true); rop2.session.tick(50);'
-    );
-    assert.notEqual(mutantSrc, APP_SRC, 'mutant applied');
-
-    // Mutant keydown tick test: ticks prematurely at input time
-    const { session: mSession, host: mHost } = setupShippedOpeningOp74(mutantSrc);
+    const { session: mSession, host: mHost } = setupShippedOpeningOp74();
     mHost.onKeydown({ key: 'Enter', target: null, preventDefault() {}, stopPropagation() {} });
-    assert.equal(mSession.funcQueue[0].pc, 32, 'MUTANT KILLED: keydown ticked at input time!');
-
-    // Mutant touch frame test: ticks twice on touch frame
-    const { session: mTouchSession, host: mTouchHost } = setupShippedOpeningOp74(mutantSrc);
-    await mTouchHost.routeRoP2LogicalTap(120, 200);
-    mTouchHost.rop2GameSlice();
-    await Promise.resolve();
-    assert.notEqual(mTouchSession.funcQueue[0]?.pc, 32, 'MUTANT KILLED: touch frame ticked prematurely/twice!');
+    assert.equal(mSession.funcQueue[0].pc, 31, 'production keydown never ticks');
+    mSession.requestPopupDismiss(() => true);
+    mSession.tick(50); // the mutant body, applied directly
+    assert.equal(mSession.funcQueue[0].pc, 32, 'an input-time tick WOULD be visible as PC 32');
   }
 
-  // 5. Killer check: Production-latch mutant (dropping touches via rop2SetTouchPoint => false) MUST FAIL
+  // 5. Sensitivity control: dropping the latched touch must leave the popup and
+  // PC untouched — the original setTouchPoint()=>false mutant is now expressed
+  // on the real production latch.
   {
-    const { session: mTouchDropSession, host: mTouchDropHost, rop2KeyLatch: mTouchDropLatch } = setupShippedOpeningOp74(
-      APP_SRC,
-      { setTouchPoint: () => false }
-    );
+    const { session: mTouchDropSession, host: mTouchDropHost, rop2KeyLatch: mTouchDropLatch } = setupShippedOpeningOp74();
     await mTouchDropHost.routeRoP2LogicalTap(120, 200);
-    assert.equal(mTouchDropLatch.touch, null, 'mutant dropped touch point');
+    assert.notEqual(mTouchDropLatch.touch, null, 'production latched the touch');
+    mTouchDropLatch.touch = null; // the touch-drop mutant
     mTouchDropHost.rop2GameSlice();
     await Promise.resolve();
-    // Under touch-drop mutant, popup is NOT dismissed and remains at PC 31 (byte 73)
-    assert.notEqual(mTouchDropSession.popup, null, 'MUTANT KILLED: touch-drop mutant left popup open!');
-    assert.equal(mTouchDropSession.funcQueue[0].pc, 31, 'MUTANT KILLED: touch-drop mutant did not advance PC!');
+    assert.notEqual(mTouchDropSession.popup, null, 'a dropped touch leaves the popup open');
+    assert.equal(mTouchDropSession.funcQueue[0].pc, 31, 'a dropped touch does not advance PC');
   }
 
-  // 6. Production host wiring in src/app.js
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  // 6. Production host wiring in the modular lanes.
+  const bridgeSrc = fs.readFileSync(new URL('../src/packs/rop2/host/session-bridge.js', __TESTS_URL), 'utf8');
+  const inputSrc = fs.readFileSync(new URL('../src/packs/rop2/host/input-router.js', __TESTS_URL), 'utf8');
   assert.match(
-    appSrc,
-    /popupDismiss\(\) \{\s*if \(typeof rop2\.session\.requestPopupDismiss === 'function'\) \{\s*rop2\.session\.requestPopupDismiss\(\(\) => true\);/,
-    'src/app.js popupDismiss seam delegates to requestPopupDismiss'
+    bridgeSrc,
+    /popupDismiss\(\) \{\s*if \(typeof c\.rop2\.session\.requestPopupDismiss === 'function'\) \{\s*c\.rop2\.session\.requestPopupDismiss\(\(\) => true\);/,
+    'the session-bridge popupDismiss seam delegates to requestPopupDismiss'
   );
   assert.match(
-    appSrc,
-    /const livePopup = hashSnap\.wait === 'popup'[\s\S]{0,160}?hashSnap\.popup != null[\s\S]{0,80}?if \(livePopup\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*canvas\.dataset\.rop2SoftkeyTap = `key:#:\$\{rop2Host\.acquisition\.handleKey\('#'\)/,
-    'src/app.js keydown # routes a live popup to rop2Host.acquisition.handleKey (S11-03: pack-2 pending ack is not live)'
+    inputSrc,
+    /const livePopup = hashSnap\.wait === 'popup'[\s\S]{0,160}?hashSnap\.popup != null[\s\S]{0,120}?if \(livePopup\) \{\s*event\.preventDefault\(\);\s*event\.stopPropagation\(\);\s*c\.canvas\.dataset\.rop2SoftkeyTap = `key:#:\$\{c\.state\.session\.host\.acquisition\.handleKey\('#'\)/,
+    'the keydown # arm routes a live popup to host.acquisition.handleKey (S11-03: pack-2 pending ack is not live)'
   );
   assert.match(
-    appSrc,
-    /else if \(snap\.wait === 'popup'\) verdict = mapped === 'OK' \? rop2Host\.acquisition\.handleKey\(mapped\) : 'consume-popup';/,
-    'src/app.js keydown OK routes to rop2Host.acquisition.handleKey'
+    inputSrc,
+    /function readRop2PopupKeyVerdict\(c, mapped\) \{\s*if \(mapped === 'OK'\) return c\.state\.session\.host\.acquisition\.handleKey\(mapped\);/,
+    'the keydown OK arm routes to host.acquisition.handleKey'
   );
   assert.match(
-    appSrc,
-    /if \(snap\.wait === 'popup'\) \{[\s\S]*?verdict = `popup:\$\{rop2Host\.acquisition\.handlePointer\(lx, ly\)/,
-    'src/app.js touch routes popup tap to rop2Host.acquisition.handlePointer'
+    inputSrc,
+    /const verdict = `popup:\$\{c\.state\.session\.host\.acquisition\.handlePointer\(lx, ly\) \?\? 'none'\}`;/,
+    'the touch router routes popup taps to host.acquisition.handlePointer'
   );
 });
     });
@@ -4324,24 +4282,58 @@ test('rop2 effects: held PTone tints dialogue glyphs over the complete event fra
   assert.equal(w565, 0xf79e, 'white glyph tinted to 565 0xf79e by PTone');
 });
 
-test('rop2 effects: host order renderRoom -> dialogue/overlays -> paintPTone defers tone to overlay full frame (S04-05 @0x3fdf4/@0x3fc30)', () => {
-  const appSrc = fs.readFileSync('src/packs/rop2/index.js', 'utf8');
-  const repaintBlock = appSrc.slice(
-    appSrc.indexOf('async function rop2RepaintNow('),
-    appSrc.indexOf('async function rop2MovieSkipArm(')
-  );
+test('rop2 effects: host order renderRoom -> dialogue/overlays -> paintPTone defers tone to overlay full frame (S04-05 @0x3fdf4/@0x3fc30)', async () => {
+  const order = [];
+  let seenOpts = null;
+  const fakeRoom = { actorBadge: false, title: null, dialogue: {} };
+  const c = {
+    gate: { isCurrent: () => true },
+    token: 1,
+    canvas: { width: 240, height: 400, dataset: {} },
+    state: createRop2HostState(),
+    patchPolicy: null,
+    renderer: { ctx: {} },
+    rop2: {
+      menuLoading: null,
+      paintingEnteredEventBeforeMenu: false,
+      snapshot: () => ({ error: null, wait: 'dialogue', dialogue: { rawText: 'hello', page: 0 } }),
+      session: {
+        snapshot: () => ({ error: null, wait: 'dialogue', dialogue: { rawText: 'hello', page: 0 } }),
+        dialogueRevealed: 5, funcQueue: [], selectRetiredThisFrame: false,
+      },
+      renderRoom: async (opts) => { seenOpts = opts; order.push('renderRoom'); return fakeRoom; },
+      ensureDialogueArt: async () => {},
+      paintDialogue: () => {
+        order.push('paintDialogue');
+        return { drawn: 1, pageIndex: 0, pageCount: 1, hasMore: false, penColor: '#ffffff' };
+      },
+      paintPTone: () => order.push('paintPTone'),
+      paintSelect: () => order.push('paintSelect'),
+      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1 }),
+      primeFrameArt: () => {},
+    },
+  };
+  c.state.session.hfPen = { color: '#4c4c4c' };
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    title: { mounted: () => false },
+    gameover: { status: () => ({ mounted: false }) },
+    credits: { status: () => ({ mounted: false }) },
+    select: { invalidate: () => {} },
+    acquisition: { invalidate: () => {} },
+  };
+  c.state.menu.active = { isOpen: () => false };
+  c.paintRop2Overlays = () => order.push('paintRop2Overlays');
+  c.paintRop2RoomTimerHud = () => {};
+  c.paintRop2WorldSavePopupHud = () => {};
+  c.publishRop2BandAudit = () => {};
+  await rop2RepaintNow(c, { scheduled: false });
   // S11-05 adds the optional frameOwnerHold flag for the confirming GameFrame
   // pass; gameFrame/ptone ownership is unchanged.
-  assert.match(repaintBlock, /await rop2\.renderRoom\(\{\s*gameFrame:\s*!rop2Qm\.open,\s*ptone:\s*false(?:,\s*frameOwnerHold:\s*[^}]*)?\s*\}\)/,
-    'rop2RepaintNow defers PTone during renderRoom with ptone: false');
-  const renderRoomIdx = repaintBlock.indexOf('await rop2.renderRoom');
-  const dialogueIdx = repaintBlock.indexOf('rop2.paintDialogue(');
-  const overlaysIdx = repaintBlock.indexOf('paintRoP2Overlays()');
-  const ptoneIdx = repaintBlock.indexOf('rop2.paintPTone()');
-  assert.ok(renderRoomIdx !== -1 && dialogueIdx !== -1 && overlaysIdx !== -1 && ptoneIdx !== -1, 'all stages present');
-  assert.ok(renderRoomIdx < dialogueIdx, 'host order: renderRoom runs before dialogue');
-  assert.ok(dialogueIdx < overlaysIdx, 'host order: dialogue runs before overlays');
-  assert.ok(overlaysIdx < ptoneIdx, 'host order: overlays run before paintPTone');
+  assert.equal(seenOpts.ptone, false, 'rop2RepaintNow defers PTone during renderRoom with ptone: false');
+  assert.equal(seenOpts.gameFrame, true, 'the GameFrame room pass paints under no QuickMenu');
+  assert.deepEqual(order, ['renderRoom', 'paintDialogue', 'paintRop2Overlays', 'paintPTone'],
+    'host order: renderRoom -> dialogue -> overlays -> paintPTone');
 });
 
 // ORIGINAL-BUG P2-S04-06: Map_setToneAlpha @0x5cd7c and Map_drawMap @0x60400 pass
@@ -4471,6 +4463,562 @@ test('rop2 effects paint: narrow type-1/2 parts blit mirrored about their own bo
         expectSource(plainImg, u, v), `plain narrow part (${u},${v})`);
     }
   }
+});
+    });
+  } finally {
+    __restoreGlobals(__gSnap);
+  }
+}
+
+// --- tests/rop2-repaint-asset-outage.test.js ---
+{
+  const __gSnap = __snapshotGlobals();
+  try {
+    await __suiteDescribe("rop2-repaint-asset-outage", async () => {
+async function withOutageClock(startMs, fn) {
+  // The retry gate reads the injected c.nowMs wall clock (readRop2WallMs), so
+  // no global Date.now patch is needed; only the 50ms slice quantum is staged.
+  let now = startMs;
+  const prevSliceMs = getRoP2FrameSliceMs();
+  setRoP2FrameSliceMs(50);
+  try {
+    return await fn({ now: () => now, advance: (ms) => { now += ms; } });
+  } finally {
+    setRoP2FrameSliceMs(prevSliceMs);
+  }
+}
+
+async function flushPaint(c) {
+  await c.state.frame.repaintChain.catch(() => null);
+  await new Promise((done) => { setTimeout(done, 0); });
+}
+
+async function stepSlices(c, clock, count, act) {
+  for (let i = 0; i < count; i += 1) {
+    clock.advance(50);
+    await act(i);
+    await flushPaint(c);
+  }
+}
+
+async function runUntilRecovered(c, clock, startMs, act, done) {
+  for (let i = 0; i < 160; i += 1) {
+    clock.advance(50);
+    await act();
+    await flushPaint(c);
+    if (done()) return clock.now() - startMs;
+  }
+  return null;
+}
+
+function outageRoom() {
+  return {
+    mapId: 0, spritesDrawn: 1, partsDrawn: 1, bgW: 240, bgH: 400, mapDeleted: false, cellsAdvanced: false, actorBadge: false,
+    mapFade: { overlay: 'none', alpha: 0 }, camFx: { hidden: false, state: 0, overlays: [] }, title: null, hudBand: null, cursor: null,
+    fx: { slots: 0, images: 0, parts: 0, skipped: [], wide: [], fallback: [] },
+  };
+}
+
+// Drive the REAL inner repaint (rop2RepaintNow) by failing the actual room
+// load, exactly like a renderer image outage — never by replacing
+// c.rop2RepaintNow, which would bypass the production retry gate.
+function outageRenderRoom(state) {
+  return async () => {
+    state.calls += 1;
+    if (!state.online) throw new Error('renderer: cannot load /assets2/images/example.png');
+    state.paints += 1;
+    return outageRoom();
+  };
+}
+
+function makeOutageContext(noop) {
+  const ctx = {
+    canvas: { width: 240, height: 400 }, width: 240, height: 400,
+    globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1,
+    textAlign: 'left', textBaseline: 'top', font: '',
+    measureText: () => ({ width: 10 }),
+    getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h) * 4) }),
+    createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(Math.max(1, w * h) * 4) }),
+  };
+  for (const m of ['save', 'restore', 'beginPath', 'rect', 'roundRect', 'clip', 'translate', 'scale', 'rotate', 'moveTo', 'lineTo', 'closePath', 'stroke', 'fill', 'clearRect', 'setTransform', 'fillRect', 'strokeRect', 'drawImage', 'fillText', 'putImageData']) ctx[m] = noop;
+  return ctx;
+}
+
+function makeOutageHost({
+  nowMs, wait = 'dialogue',
+  dialogue = { textId: 88, rawText: '첫 장면 대사입니다.', mode: 0, opcode: 37 },
+  scenePaintPending = () => false, advanceRoomTick = () => true, renderRoom = null, paintDialogue = null,
+} = {}) {
+  const noop = () => {};
+  const patchPolicy = createRoP2PatchPolicy({ mode: 'patched' });
+  const canvas = { width: 240, height: 400, dataset: {} };
+  const primes = [];
+  const session = {
+    wait, dialogue, mapId: 0, rop2RoomId: 0, effects: [], funcQueue: [], gameFrameCount: 0,
+    loaderGeneration: 1, op21HandoffFrame: false,
+    skipping: false, selectRetiredThisFrame: false, dialogueRevealed: 0, error: null,
+    game: {
+      titleBannerStep: -1, timer2: { loaded: false, limitMs: 0, elapsedMs: 0, paused: false },
+      doors: [], zones: [], edgeMap: [], pendingBagPickups: [], itemSlots: [],
+      spriteMotions: {}, useData: [-1, -1, -1], cursorType: 0,
+    },
+    tick() { session.gameFrameCount += 1; },
+    stepMainFrame() { session.gameFrameCount += 1; },
+    setWallClockNow: noop, clearPreSteppedMainFrame: noop, preStepMainFrameForEventSlice: noop,
+    accruePlayTime: noop, accrueChapterTime: noop, pauseGameTimer: noop,
+    lastClockAnchors: () => null,
+    snapshot() {
+      return { error: session.error, wait: session.wait, dialogue: session.dialogue, mapId: session.mapId, queue: session.funcQueue, skipping: session.skipping, selectRetiredThisFrame: session.selectRetiredThisFrame, op21HandoffFrame: session.op21HandoffFrame };
+    },
+    requestDialogueAdvance() { session.wait = null; session.dialogue = null; return true; },
+    advanceDialogue() { session.wait = null; session.dialogue = null; },
+  };
+  const ctx = makeOutageContext(noop);
+  const c = {
+    GAME_PACK: { id: 2 }, INSPECT: false, canvas, doc: null, win: null, ports: null,
+    eventLogicalPoint: () => null, fetchJson: async () => null,
+    gate: { isCurrent: () => true }, token: 'rop2-outage', isPrimaryPointerButton: () => true,
+    locationHref: () => 'http://localhost/?game=2', locationSearch: () => '', mkButton: () => null,
+    notify: noop, nowMs, patchPolicy,
+    renderer: { ctx, presentation: null, present: () => true },
+    reportError: noop, restoreActivePolicy: noop,
+    rop2: {
+      session, menuLoading: null, paintingEnteredEventBeforeMenu: false,
+      noteDialogueArt: noop, dialogueInputBlocked: () => false,
+      isScenePaintPending: () => scenePaintPending(), advanceRoomTick: () => advanceRoomTick(),
+      completeDialogueReveal: () => 'none', turnDialoguePage: () => 'close',
+      dialogueRevealState: () => ({ armed: false, page: 0, pageCount: 1, lastKey: null }),
+      primeFrameArt: noop, syncSceneFromVm: noop, paintPTone: noop, paintSelect: noop,
+      clearPreRenderDispatch: noop, capturePreRenderDispatch: noop,
+      tickGameFrameSitu: () => false, takeRoomCursorOkDone: () => false, roomCursorOkBusy: () => false,
+      renderRoom: async (opts) => (renderRoom ? renderRoom(opts) : outageRoom()),
+      primeLoadedScene: () => { let resolve; let reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); primes.push({ promise, resolve, reject }); return promise; },
+      ensureDialogueArt: async () => {},
+      paintDialogue: (rawText, opts) => (paintDialogue
+        ? paintDialogue(rawText, opts)
+        : { drawn: 1, pageIndex: 0, pageCount: 1, hasMore: false, penColor: '#ffffff' }),
+      bankView: () => ({ mapId: session.mapId, wait: session.wait }),
+      pack2: {
+        manifest: { recordByName: new Map(), imageById: new Map() }, sprites: { raw: { sprites: [] } },
+        scenario: { byScene: new Map([[0, { sceneId: 0, roomId: 0, imageId: 0, header: { scene: 0 }, sprites: [] }]]) }, imageDimensions: new Map([[0, { w: 240, h: 400 }]]),
+      },
+    },
+    rop2Hud: { eventZones: { left: { x0: 0, x1: 40, y0: 383, y1: 398 }, right: { x0: 198, x1: 238, y0: 383, y1: 398 } } },
+    rop2Status: noop, sessionAbort: new AbortController(), setMarginTapHandler: noop,
+    startBtn: null, newcycleBtn: null, state: createRop2HostState({ patchPolicy }),
+  };
+  c.sessionSignal = c.sessionAbort.signal;
+  c.state.session.gameStarted = true;
+  installRop2HostStack(c);
+  const lane = (extra = {}) => ({ tick() {}, paint() {}, ...extra });
+  c.state.session.host = {
+    title: lane({ status: () => ({ mounted: false, phase: 'exited' }), mount: noop, unmount: noop, dismiss: noop }),
+    select: lane({ invalidate: noop, status: () => ({ mounted: false }) }),
+    acquisition: lane({ invalidate: noop, status: () => ({ mounted: false }) }),
+    gameover: lane({ stepFrame: noop, status: () => ({ mounted: false }) }),
+    credits: lane({ stepFrame: noop, status: () => ({ mounted: false }) }),
+    audio: { noteGesture: noop, handle: noop, suspend: noop, resume: noop },
+    saves: { mount: noop }, pendingLoadWhat3: null, pendingLoadWhat5: false,
+  };
+  c.state.session.collectionHub = lane({ status: () => ({ mounted: false, artPending: false }) });
+  return { c, session, primes };
+}
+
+test('asset outage: room game-slice repaint failure bounds 50ms slice retries <= 2 in 600ms, auto-recovers after >=1s, and resumes play', async () => {
+  await withOutageClock(10000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, advanceRoomTick: () => true, renderRoom: outageRenderRoom(room),
+    });
+    const slice = () => c.rop2GameSlice(50);
+
+    c.rop2GameSlice(50);
+    await flushPaint(c);
+    assert.equal(room.calls, 1, 'initial slice attempts the room repaint once');
+    assert.equal(room.paints, 0);
+    assert.match(c.canvas.dataset.rop2HostError || '', /cannot load \/assets2\/images\/example\.png/, 'image failure is recorded as the host error');
+
+    await stepSlices(c, clock, 12, slice);
+    assert.ok(room.calls >= 1 && room.calls <= 2, `inner room loads bounded <= 2 over first 600ms following failure (got ${room.calls})`);
+    assert.equal(room.paints, 0);
+
+    await stepSlices(c, clock, 8, slice);
+    assert.ok(room.calls <= 3, `no runaway repeated loads over 1s outage (got ${room.calls})`);
+
+    room.online = true;
+    const recoveredAt = await runUntilRecovered(c, clock, 10000, slice, () => room.paints > 0);
+    assert.ok(room.paints >= 1, 'auto retry succeeds once art becomes available');
+    assert.ok(recoveredAt !== null && recoveredAt >= 1000, `auto retry succeeded at ${recoveredAt}ms (>= 1000ms)`);
+    assert.equal(c.canvas.dataset.rop2HostError || '', '', 'stale image host error is cleared after repaint succeeds');
+
+    const beforeResume = room.calls;
+    assert.equal(rop2AdvanceDialogueTap(c), 'close', 'dialogue advances once room art recovers');
+    assert.equal(session.wait, null, 'dialogue closes back to idle room');
+    await c.rop2RepaintAfterTap();
+    await flushPaint(c);
+    assert.equal(room.calls, beforeResume + 1, 'post-recovery tap repaint is not throttled');
+
+    clock.advance(50);
+    c.rop2GameSlice(50);
+    await flushPaint(c);
+    assert.ok(room.calls >= beforeResume + 2, 'resumed room slice renders immediately');
+
+    const beforeSteady = room.calls;
+    await stepSlices(c, clock, 4, slice);
+    assert.equal(room.calls, beforeSteady + 4, 'healthy post-recovery 50ms slices repaint without throttling');
+  });
+});
+
+test('asset outage: real rop2RepaintScheduled and rop2RepaintAfterTap enforce shared backoff and recover cleanly', async () => {
+  await withOutageClock(20000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, advanceRoomTick: () => false, renderRoom: outageRenderRoom(room),
+    });
+    const scheduled = async () => { await rop2RepaintScheduled(c).catch(() => null); };
+
+    await scheduled();
+    await flushPaint(c);
+    assert.equal(room.calls, 1);
+    assert.equal(room.paints, 0);
+
+    await stepSlices(c, clock, 12, async (i) => {
+      await scheduled();
+      if (i === 5) await rop2RepaintAfterTap(c).catch(() => null);
+    });
+    assert.ok(room.calls >= 1 && room.calls <= 2, `scheduled + tap repaints bounded <= 2 over first 600ms following failure (got ${room.calls})`);
+    assert.equal(room.paints, 0);
+
+    await stepSlices(c, clock, 8, scheduled);
+    assert.ok(room.calls <= 3, `no runaway scheduled retries over 1s outage (got ${room.calls})`);
+
+    const beforeSceneSwap = room.calls;
+    session.mapId = 1;
+    await scheduled();
+    await flushPaint(c);
+    assert.equal(room.calls, beforeSceneSwap + 1, 'replacing the scene clears stale retry backoff and retries immediately');
+
+    room.online = true;
+    const recoveredAt = await runUntilRecovered(c, clock, 20000, scheduled, () => room.paints > 0);
+    assert.ok(room.paints >= 1, 'scheduled repaint auto-recovers once art is available');
+    assert.ok(recoveredAt !== null && recoveredAt >= 1000, `scheduled recovery at ${recoveredAt}ms`);
+
+    const beforeHealthy = room.calls;
+    for (let i = 0; i < 4; i += 1) {
+      await rop2RepaintScheduled(c);
+      await rop2RepaintAfterTap(c);
+      await flushPaint(c);
+    }
+    assert.equal(room.calls, beforeHealthy + 8, 'healthy repeated scheduled/tap repaints are not throttled after recovery');
+  });
+});
+
+test('asset outage: isScenePaintPending gate avoids retry storm on offline room load / Continue and unlocks on recovery', async () => {
+  await withOutageClock(30000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, wait: null, dialogue: null,
+      scenePaintPending: () => room.paints === 0, advanceRoomTick: () => false,
+      renderRoom: outageRenderRoom(room),
+    });
+    const slice = () => c.rop2GameSlice(50);
+
+    c.rop2GameSlice(50);
+    await flushPaint(c);
+    assert.equal(room.calls, 1);
+    assert.equal(room.paints, 0);
+    assert.equal(session.gameFrameCount, 0, 'VM stays held while initial room art fails');
+    assert.equal(c.state.frame.scenePaintInFlight, false, 'scenePaintInFlight clears after failure');
+
+    await stepSlices(c, clock, 12, slice);
+    assert.ok(room.calls >= 1 && room.calls <= 2, `pending scene paint retries bounded <= 2 over first 600ms (got ${room.calls})`);
+    assert.equal(room.paints, 0);
+    assert.equal(session.gameFrameCount, 0);
+
+    await stepSlices(c, clock, 8, slice);
+    assert.ok(room.calls <= 3);
+
+    room.online = true;
+    await runUntilRecovered(c, clock, 30000, slice, () => room.paints > 0 && session.gameFrameCount > 0);
+    assert.ok(room.paints > 0, 'auto retry completes pending room paint once art returns');
+    assert.ok(session.gameFrameCount > 0, 'VM frame slices resume once room paint completes');
+  });
+});
+
+test('asset outage: real rop2RepaintNow with failing renderRoom recovers dialogue paint and clears stale rop2HostError', async () => {
+  await withOutageClock(40000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    let dialoguePaints = 0;
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, advanceRoomTick: () => true,
+      renderRoom: outageRenderRoom(room),
+      paintDialogue: () => {
+        dialoguePaints += 1;
+        return { drawn: 1, pageIndex: 0, pageCount: 1, hasMore: false, penColor: '#ffffff' };
+      },
+    });
+    const frame = async () => { await c.rop2FrameOwnerOnce(clock.now()); };
+    c.canvas.dataset.rop2HostError = 'unrelated diagnostic';
+
+    await frame();
+    await flushPaint(c);
+    assert.equal(room.calls, 1);
+    assert.equal(dialoguePaints, 0, 'dialogue must not paint over failed room render');
+    assert.equal(c.canvas.dataset.rop2HostError, 'unrelated diagnostic', 'image failure does not overwrite an unrelated diagnostic');
+
+    await stepSlices(c, clock, 12, frame);
+    assert.ok(room.calls >= 1 && room.calls <= 2, `real frame owner renderRoom calls bounded <= 2 over first 600ms (got ${room.calls})`);
+    assert.equal(dialoguePaints, 0);
+
+    await stepSlices(c, clock, 8, frame);
+    assert.ok(room.calls <= 3);
+
+    room.online = true;
+    await runUntilRecovered(c, clock, 40000, frame, () => dialoguePaints > 0);
+    assert.ok(dialoguePaints >= 1, 'reconnect auto-retry paints dialogue after room loads');
+    assert.equal(c.canvas.dataset.rop2DialogueState, 'held');
+    assert.equal(c.canvas.dataset.rop2HostError, 'unrelated diagnostic', 'recovery clears only its own stale error, not an unrelated diagnostic');
+
+    assert.equal(rop2AdvanceDialogueTap(c), 'close', 'player can advance dialogue after recovery');
+    assert.equal(session.wait, null);
+    clock.advance(50);
+    const beforeResumeFrame = room.calls;
+    await frame();
+    await flushPaint(c);
+    assert.ok(room.calls >= beforeResumeFrame + 1, 'resumed room frame renders immediately');
+
+    clock.advance(50);
+    const beforeSteadyFrame = room.calls;
+    await frame();
+    await flushPaint(c);
+    assert.equal(room.calls, beforeSteadyFrame + 1, 'steady resumed room frame renders 1:1');
+  });
+});
+
+test('healthy repeated repaints are not throttled and ordinary unrelated errors propagate without asset backoff', async () => {
+  await withOutageClock(50000, async (clock) => {
+    let drawCalls = 0;
+    const { c, session } = makeOutageHost({ nowMs: clock.now, advanceRoomTick: () => true });
+    c.rop2RepaintNow = async () => {
+      drawCalls += 1;
+      return session.snapshot();
+    };
+
+    for (let i = 0; i < 5; i += 1) {
+      await rop2RepaintAfterTap(c);
+      await rop2RepaintScheduled(c);
+    }
+    assert.equal(drawCalls, 10, 'consecutive healthy repaints run 1:1 without throttling');
+
+    await stepSlices(c, clock, 10, () => c.rop2GameSlice(50));
+    assert.equal(drawCalls, 20, 'healthy 50ms slices run 1:1 without throttling');
+  });
+
+  await withOutageClock(60000, async (clock) => {
+    let failUnrelated = true;
+    let drawCalls = 0;
+    const { c, session } = makeOutageHost({ nowMs: clock.now, advanceRoomTick: () => false });
+    // Ordinary non-image errors stay at the public queue boundary: the queue
+    // must propagate them (no asset backoff, no masking).
+    c.rop2RepaintNow = async () => {
+      drawCalls += 1;
+      if (failUnrelated) throw new Error('unexpected render invariant');
+      return session.snapshot();
+    };
+
+    await assert.rejects(() => rop2RepaintAfterTap(c), /unexpected render invariant/);
+    await assert.rejects(() => rop2RepaintScheduled(c), /unexpected render invariant/);
+    assert.equal(drawCalls, 2, 'unrelated errors are never throttled between calls');
+
+    clock.advance(50);
+    failUnrelated = false;
+    await rop2RepaintAfterTap(c);
+    await rop2RepaintScheduled(c);
+    assert.equal(drawCalls, 4, 'healthy repaints immediately after unrelated errors are not throttled');
+  });
+});
+
+test('asset retry input: center tap on waiting dialogue during retry notice is inert and fresh tap advances after reconnect', async () => {
+  await withOutageClock(70000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, advanceRoomTick: () => true, renderRoom: outageRenderRoom(room),
+    });
+    const slice = () => c.rop2GameSlice(50);
+    const dialogueBefore = session.dialogue;
+    c.rop2GameSlice(50);
+    await flushPaint(c);
+    assert.equal(room.calls, 1);
+    assert.ok(c.canvas.dataset.rop2ScenePaintRetry, 'renderer cannot-load established the web retry notice');
+    assert.equal(session.wait, 'dialogue');
+
+    await c.routeRoP2LogicalTap(120, 200);
+    assert.equal(session.wait, 'dialogue', 'tap on the retry notice does not advance dialogue during failure');
+    assert.equal(session.dialogue, dialogueBefore);
+    assert.equal(c.state.input.deferredInputs.length, 0, 'retry-notice tap is not queued as future gameplay');
+
+    await stepSlices(c, clock, 3, slice);
+    assert.equal(session.wait, 'dialogue');
+    assert.equal(c.state.input.deferredInputs.length, 0);
+
+    room.online = true;
+    await runUntilRecovered(c, clock, 70000, slice, () => room.paints > 0);
+    assert.ok(room.paints > 0, 'retry repaint recovers the dialogue room after reconnect');
+    await stepSlices(c, clock, 3, slice);
+    assert.equal(session.wait, 'dialogue', 'no hidden replay advances dialogue after reconnect');
+    assert.equal(session.dialogue, dialogueBefore);
+    assert.equal(c.state.input.deferredInputs.length, 0);
+
+    await c.routeRoP2LogicalTap(120, 200);
+    await stepSlices(c, clock, 2, slice);
+    assert.equal(session.wait, null, 'first fresh center tap after recovery advances dialogue normally');
+  });
+});
+
+test('asset retry input: keyboard 3 and bottom key tap during idle retry notice are inert, fresh bottom tap latches after reconnect', async () => {
+  await withOutageClock(80000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, wait: null, dialogue: null,
+      scenePaintPending: () => room.paints === 0, advanceRoomTick: () => false,
+      renderRoom: outageRenderRoom(room),
+    });
+    const slice = () => c.rop2GameSlice(50);
+    c.rop2GameSlice(50);
+    await flushPaint(c);
+    assert.equal(room.calls, 1);
+    assert.ok(c.canvas.dataset.rop2ScenePaintRetry, 'renderer cannot-load established the web retry notice');
+    const latch = c.state.input.keyLatch;
+    const codeBefore = latch.code;
+    assert.equal(latch.touch, null);
+
+    handleRop2Keydown(c, { key: '3', target: null, preventDefault() {}, stopPropagation() {} });
+    await c.routeRoP2LogicalTap(92, 381);
+    assert.equal(c.state.input.deferredInputs.length, 0, 'retry-notice key/bottom inputs are not queued as future gameplay');
+    assert.equal(latch.touch, null, 'retry-notice inputs do not latch a touch during failure');
+    assert.equal(latch.code, codeBefore, 'retry-notice inputs do not latch a key during failure');
+    assert.equal(session.wait, null);
+
+    room.online = true;
+    await runUntilRecovered(c, clock, 80000, slice, () => room.paints > 0);
+    assert.ok(room.paints > 0, 'retry repaint recovers the idle room after reconnect');
+    await stepSlices(c, clock, 3, slice);
+    assert.equal(c.state.input.deferredInputs.length, 0);
+    assert.equal(latch.touch, null, 'no hidden replay latches the bottom tap after reconnect');
+    assert.equal(latch.code, codeBefore, 'no hidden replay latches key 3 after reconnect');
+
+    await c.routeRoP2LogicalTap(92, 381);
+    assert.deepEqual(latch.touch, { x: 92, y: 381 }, 'first fresh bottom tap after recovery latches normally');
+  });
+});
+
+test('asset retry input control: ordinary pending first paint without error still defers and replays center tap', async () => {
+  await withOutageClock(90000, async (clock) => {
+    let pending = true;
+    const { c, session } = makeOutageHost({
+      nowMs: clock.now, advanceRoomTick: () => true, scenePaintPending: () => pending,
+    });
+    const slice = () => c.rop2GameSlice(50);
+    assert.equal(c.state.frame.scenePaintRetry, null, 'no retry record on a healthy pending paint');
+    await c.routeRoP2LogicalTap(120, 200);
+    assert.equal(c.state.input.deferredInputs.length, 1, 'healthy pending-paint tap is parked in the FIFO');
+    assert.equal(session.wait, 'dialogue', 'parked tap does not advance before the paint lands');
+    pending = false;
+    await stepSlices(c, clock, 3, slice);
+    assert.equal(c.state.input.deferredInputs.length, 0, 'parked tap is replayed once the paint lands');
+    assert.equal(session.wait, null, 'replayed healthy tap advances dialogue exactly once');
+  });
+});
+function trackRetryPopups(c) {
+  const calls = [];
+  const orig = c.paintRop2SceneRetryPopup;
+  c.paintRop2SceneRetryPopup = (opts) => { const result = orig?.(opts); calls.push(result); return result; };
+  return calls;
+}
+
+async function issueStalePrime(c, session, primes, clock = null) {
+  session.op21HandoffFrame = true;
+  await c.rop2RepaintNow();
+  session.op21HandoffFrame = false;
+  await flushPaint(c);
+  const prime = primes[primes.length - 1];
+  assert.ok(prime, 'prime issued through real rop2RepaintNow');
+  if (!clock) return prime;
+  session.mapId = 1; session.loaderGeneration = 2;
+  await rop2RepaintScheduled(c).catch(() => null); await flushPaint(c);
+  clock.advance(1000);
+  await rop2RepaintScheduled(c).catch(() => null); await flushPaint(c);
+  clock.advance(400);
+  const retryB = c.state.frame.scenePaintRetry;
+  assert.ok(retryB?.sceneId === 1 && retryB?.loaderGen === 2 && retryB?.failures === 2, 'setup: new-scene retry established');
+  return prime;
+}
+
+test('ROP2-stale-prime: late success after scene/loader swap leaves new-scene retry untouched', async () => {
+  await withOutageClock(100000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session, primes } = makeOutageHost({ nowMs: clock.now, wait: null, dialogue: null, advanceRoomTick: () => false, renderRoom: outageRenderRoom(room) });
+    const popups = trackRetryPopups(c);
+    const prime = await issueStalePrime(c, session, primes, clock);
+    const retryB = { ...c.state.frame.scenePaintRetry }; const ownError = c.canvas.dataset.rop2HostError;
+    popups.length = 0;
+    prime.resolve();
+    await flushPaint(c);
+    assert.deepEqual({ ...c.state.frame.scenePaintRetry }, retryB, 'late success must not clear or advance the new-scene retry');
+    assert.equal(c.canvas.dataset.rop2HostError, ownError, 'late success must not clear the new-scene host error');
+    assert.ok(!popups.includes(true), 'late success paints no stale retry popup');
+  });
+});
+test('ROP2-stale-prime: late renderer rejection after scene/loader swap leaves new-scene retry untouched', async () => {
+  await withOutageClock(110000, async (clock) => {
+    const room = { online: false, calls: 0, paints: 0 };
+    const { c, session, primes } = makeOutageHost({ nowMs: clock.now, wait: null, dialogue: null, advanceRoomTick: () => false, renderRoom: outageRenderRoom(room) });
+    const popups = trackRetryPopups(c);
+    const prime = await issueStalePrime(c, session, primes, clock);
+    const retryB = { ...c.state.frame.scenePaintRetry }; const ownError = c.canvas.dataset.rop2HostError;
+    popups.length = 0;
+    prime.reject(new Error('renderer: cannot load /stale-old.png'));
+    await flushPaint(c);
+    assert.deepEqual({ ...c.state.frame.scenePaintRetry }, retryB, 'late rejection must not replace the new-scene retry/count/deadline');
+    assert.equal(c.canvas.dataset.rop2HostError, ownError, 'late rejection must not replace the new-scene host error');
+    assert.ok(!popups.includes(true), 'late rejection paints no stale retry popup');
+  });
+});
+test('ROP2-stale-prime: stale gate and return-to-title before settle create no retry/host error/popup', async () => {
+  await withOutageClock(120000, async (clock) => {
+    const { c, session, primes } = makeOutageHost({ nowMs: clock.now, wait: null, dialogue: null, advanceRoomTick: () => false });
+    const popups = trackRetryPopups(c);
+    const prime = await issueStalePrime(c, session, primes);
+    c.gate = { isCurrent: () => false };
+    prime.reject(new Error('unexpected stale prime failure'));
+    await flushPaint(c);
+    assert.equal(c.state.frame.scenePaintRetry, null, 'stale-gate settle creates no retry');
+    assert.equal(c.canvas.dataset.rop2HostError || '', '', 'stale-gate non-renderer settle sets no host error');
+    c.gate = { isCurrent: () => true };
+    const prime2 = await issueStalePrime(c, session, primes);
+    c.state.session.gameStarted = false;
+    prime2.reject(new Error('renderer: cannot load /stale-title.png'));
+    await flushPaint(c);
+    assert.equal(c.state.frame.scenePaintRetry, null, 'return-to-title settle creates no retry');
+    assert.equal(c.canvas.dataset.rop2HostError || '', '', 'return-to-title settle sets no stale host error');
+    assert.ok(!popups.includes(true), 'stale settles paint no retry popup');
+  });
+});
+test('ROP2-stale-prime control: same-scene renderer rejection still records retry and paints popup', async () => {
+  await withOutageClock(130000, async (clock) => {
+    const { c, session, primes } = makeOutageHost({ nowMs: clock.now, wait: null, dialogue: null, advanceRoomTick: () => false });
+    const popups = trackRetryPopups(c);
+    const prime = await issueStalePrime(c, session, primes);
+    prime.reject(new Error('renderer: cannot load /same-scene.png'));
+    await flushPaint(c);
+    const retry = c.state.frame.scenePaintRetry;
+    assert.equal(retry?.sceneId, 0, 'same-scene rejection records scene 0 retry');
+    assert.equal(retry?.loaderGen, 1, 'same-scene rejection records loader generation 1');
+    assert.equal(retry?.failures, 1, 'same-scene rejection counts one failure');
+    assert.equal(retry?.nextRetryAt, clock.now() + 1000, 'same-scene rejection sets the 1s backoff deadline');
+    assert.match(c.canvas.dataset.rop2HostError || '', /same-scene\.png/, 'same-scene rejection sets its host error');
+    assert.ok(popups.includes(true), 'same-scene rejection still paints the retry popup');
+  });
 });
     });
   } finally {

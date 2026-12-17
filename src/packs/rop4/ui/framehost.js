@@ -168,6 +168,11 @@ export class BaseFrame {
  * `TouchProc @0x60c0c`): state 0 = info (`217`, OK) -> state 1 = confirm (`220`, Yes/No). `"아니오"` closes; `"예"`
  * enters connecting state 2 (`222`, mode 2, touches ignored `@0x60c34`) and times out after `60,000 ms` via
  * `host.now()` into native error state `8`/`9` (`233`, OK closes).
+ *
+ * [P4-G09] `ROP4-D01` + a host offline service (`host.network.offline`): the browser port has no
+ * EA DSP server, so `changeState(2/4/6)` lands the SAME native timeout notice (`8`/`9`, string
+ * `233`, mode 1) immediately instead of freezing the UI for 60 s. Strict-original and plain
+ * hosts (no `offlineService`, e.g. the native-parity fixtures) keep the 60 s hold.
  */
 function createDspController(host) {
   const specs = {
@@ -206,6 +211,16 @@ function createDspController(host) {
     changeState(st) {
       const d = host.dsp;
       if (!d.pop) d.pop = new BigPopup(host);
+      // [P4-G09] The browser port's offline service has no EA DSP server: with ROP4-D01
+      // active (`patched`) a connect request must not hold the player for the native
+      // 60,000 ms `checkConnectOver()` window. Land the DSPMenu's own connection-failure
+      // notice (state 8 / 9, string 233, mode 1 "확인") immediately instead — the same
+      // arm `checkConnectOver` reaches on timeout, never a fabricated server-save success.
+      // Strict-original and hosts without an offline service keep the native hold below.
+      if ((st === 2 || st === 4 || st === 6) && host.network?.offline
+        && applyRoP4Patch(host.patchPolicy, 'ROP4-D01', 'framehost.dspOffline', { state: st })) {
+        st = st === 4 ? 8 : 9;
+      }
       d.state = st;
       const cx = (host.gfx.width * 0x8000) >>> 16;
       const cy = (host.gfx.height * 0x8000) >>> 16;

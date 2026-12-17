@@ -1,0 +1,176 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "common_popup_variants",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        8
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 8,
+          "box": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "color": "#000000",
+          "alpha": 204,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 8,
+          "setNo": 27,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -159,
+          "y": 152,
+          "w": 450,
+          "h": 276,
+          "srcRect": [
+            0,
+            0,
+            450,
+            276
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            152,
+            960,
+            276
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 8,
+          "setNo": 27,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 9,
+          "x": 291,
+          "y": 152,
+          "w": 450,
+          "h": 276,
+          "srcRect": [
+            0,
+            0,
+            450,
+            276
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            152,
+            960,
+            276
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 8,
+          "setNo": 27,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 10,
+          "x": 741,
+          "y": 152,
+          "w": 380,
+          "h": 276,
+          "srcRect": [
+            0,
+            0,
+            380,
+            276
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            152,
+            960,
+            276
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 8,
+          "text": "\u00072게임 저장\u000b이 완료되었습니다.",
+          "box": [
+            481,
+            322,
+            800,
+            28
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "color": "#ffffff",
+          "outlineColor": "#501b1a",
+          "alpha": 255,
+          "clip": [
+            81,
+            264,
+            800,
+            117
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 8,
+          "setNo": 27,
+          "dataIdx": 6,
+          "cutIdx": 0,
+          "argC": 36,
+          "imgNo": 2,
+          "x": 412,
+          "y": 180,
+          "w": 136,
+          "h": 106,
+          "srcRect": [
+            0,
+            0,
+            136,
+            106
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            412,
+            180,
+            136,
+            106
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

@@ -831,8 +831,11 @@ const rop4MobileCanvasTap = {
     assert.equal(tapped.rop4Painted, 'true', 'scene 116 paints staged pixels after arrival');
     assert.equal(tapped.rop4Calls, '12', 'scene 116 draw list is 12 calls');
     // `Objects::DrawObjects @0xbc4bc` composites the SHOWN records only (the show cell is loaded by `Scene::ObjectAutoSet @0xa7ba0`, then written
-    // by the arrival chunk's ops 50 / 54): scene 116 holds 7 placements, 2 shown after this arrival (the legacy "7" painted every placement).
-    assert.equal(tapped.rop4Sprites, '2', 'scene 116 composites exactly its shown objects (2 of 7)');
+    // live by the arrival chunk's ops 50 / 54): scene 116 holds 7 placements and a New Game leaves all of them shown. The two-phase init is why:
+    // Phase A `GameData::InitGameData @0x93810` leaves the colAni show lane (0x38d) at 0, then Phase B `FS_InitDGameData @0x8f8e8`
+    // memsets `gd+0x38d, 0xff, 0x1c3` (`@0x8fa88-0x8faa0`), turning every colAni show bit ON. So this arrival keeps 5 colAni + 2 ncol = 7 shown
+    // unless the chunk hides one (the legacy "2 shown" counted the pre-fix Phase-A-only lane).
+    assert.equal(tapped.rop4Sprites, '7', 'scene 116 composites all 7 shown objects (5 colAni + 2 ncol)');
     ctx.record({ case: 'rop4-mobile-canvas-tap', from: 115, to: tapped.rop4Map });
     await checkpointShot(ctx, 'rop4-mobile-115-to-116');
 
@@ -3287,10 +3290,12 @@ const rop4MobileQte = {
  * Phone-profile BLOCK PUZZLE (op34 gameIdx 0) by real touch. No scene parks a
  * minigame on its ENTRY chunk (the 31 op34 sites all sit in mid-scene chunks;
  * block lives at scene 83 F29/F30 + scene 154 F21/F22), so the park is
- * host-seam SETUP through the block's OWN staged bytes — loadMap(83) then
- * `dispatchEvent(255, 30)` runs F30 (`op1 yield, op73 line, op34 [0,...]`)
- * and the VM parks `wait 'minigame'` (the same `(255, chunkId)` host-seam the
- * `rop4-ending-walk-*` lane uses to reach its op111 sites). The PROVED control
+ * host-seam SETUP through the block's OWN staged bytes — loadMap(83), the
+ * cond-8 gate satisfier (event switch 775, the branch-2 `defaultSwTriple`
+ * predicate, latched through the committed `setSwitchEvent` writer as in the
+ * desktop route lanes), then `dispatchEvent(255, 8)` runs F30 (`op1 yield,
+ * op73 line, op34 [0,...]`) and the VM parks `wait 'minigame'` (the same
+ * `(255, chunkId)` host-seam the `rop4-ending-walk-*` lane uses). The PROVED control
  * is a real touchscreen press on the mounted block grid (MiniGame_checkTouchPoint
  * @0xb1cf4 routes into the family's own coordinate regions; the host router
  * maps a released cell to `pressTile(a, b)` -> the native `MoveTile @0xad5e8`
@@ -3302,7 +3307,134 @@ const rop4MobileQte = {
  *    (`|a-ga|+|b-gb| != 1` and the same-row/col gate return) — it consumes NO
  *    move and moves nothing, park still holds (the audit's "block cell-8
  *    never read" `b[6]==7` shortcut stays pinned in-process).
+ *
+ * Exported as a clean lane case; registration into `rop4MobileCases` (and
+ * the count pins that ride it in the platform mobile-QA tier + the parity
+ * matrix) is a follow-up in those lanes, so the array stays at its pinned
+ * length here.
  */
+export const rop4MobileBlockPuzzle = {
+  id: 'rop4-mobile-block-puzzle',
+  title: 'Game pack 4 mobile: op34 BlockPuzzle by real touch — a diagonal press is ignored (no move spent, park holds), a gap-adjacent press slides the tile (moves decrements) and the park holds',
+  layer: 'browser-live',
+  tags: ['mobile', 'touch', 'minigame', 'block-puzzle', 'rop4', 'game4'],
+  contextOptions: { ...MOBILE_CONTEXT_OPTIONS, viewport: { ...MOBILE_CONTEXT_OPTIONS.viewport } },
+  run: async (ctx) => {
+    const { page } = ctx;
+    await bootRoP4ToGameTouch(ctx);
+
+    const parked = await page.evaluate(async () => {
+      const shell = document.getElementById('rop4-shell');
+      const boot = shell._rop4Boot;
+      const host = shell._rop4Host;
+      boot.session.hostQuickSave4 = false; // the setup walk rides the VM yield arms, not the QuickSave popup
+      boot.runToIdle({}); boot.syncSceneFromVm();
+      boot.session.loadMap(83); boot.syncSceneFromVm();
+      boot.runToIdle({}); boot.syncSceneFromVm(); // the entry chunk settles to idle
+      // Cond 8 branch 2 (switch 775 set) queues F30; latch the satisfier
+      // through the committed writer (the desktop route lanes' pattern).
+      const st = await import('/src/game/state.js');
+      const swBefore = st.getSwitchEvent(boot.session.game, 775);
+      st.setSwitchEvent(boot.session.game, 775, 1);
+      const dispatched = boot.session.dispatchEvent(255, 8);
+      let steps = 0;
+      while (steps < 4000) {
+        const snap = boot.session.snapshot();
+        if (snap.error) return { end: 'wall', wall: String(snap.error?.message ?? snap.error).slice(0, 160), dispatched, swBefore };
+        const wait = boot.session.wait;
+        if (wait === 'minigame') break;
+        if (wait === null || wait === undefined) {
+          if ((boot.session.funcQueue ?? []).length === 0) break;
+          steps += 1; boot.session.tick(); boot.syncSceneFromVm(); continue;
+        }
+        if (wait === 'dialogue') { steps += 1; boot.session.advanceDialogue(); boot.syncSceneFromVm(); continue; }
+        if (wait === 'yield' || wait === 'delay' || wait === 'tone' || wait === 'cutin' || wait === 'camera') {
+          steps += 1; boot.session.tick(); boot.syncSceneFromVm(); continue;
+        }
+        return { end: `parked ${wait}`, steps, dispatched, swBefore };
+      }
+      if (boot.session.wait !== 'minigame') return { end: boot.session.wait, dispatched, swBefore };
+      // present the park: the host mounts the native minigame presenter (rop4Mini)
+      host.syncSurfaces(null);
+      return { end: 'minigame', dispatched, swBefore };
+    });
+    assert.equal(parked.end, 'minigame', `scene 83 F30 parks the op34 BlockPuzzle (end=${parked.end} wall=${parked.wall ?? ''})`);
+    assert.equal(parked.dispatched, true, 'dispatchEvent(255, 8) queued scene 83 F30 past its gate');
+    assert.equal(parked.swBefore, 0, 'event switch 775 was fresh-zero: the satisfier write is load-bearing');
+
+    await poll(page, async () => {
+      const mount = await page.evaluate(() => document.getElementById('game').dataset.rop4MinigameMount ?? null);
+      return mount === 'gameIdx:0' ? { ok: true, value: mount } : { ok: false, detail: `mount=${mount}` };
+    }, { timeoutMs: 20000, intervalMs: 20, describe: 'mobile block puzzle: the native minigame mounts' });
+
+    // The published mirror (host.surfaces().mini.bytes): phase +0xe8, board
+    // +0xe9..+0xf1 (index 3*a+b), gap +0xf2/+0xf3, moves +0xf8.
+    const readMini = () => page.evaluate(() => {
+      const mini = document.getElementById('rop4-shell')._rop4Host.surfaces().mini;
+      if (!mini) return null;
+      const b = mini.bytes;
+      const s8 = (v) => (v > 127 ? v - 256 : v);
+      return {
+        gameIdx: mini.gameIdx, phase: s8(b[0xe8]), board: b.slice(0xe9, 0xf2),
+        gap: [s8(b[0xf2]), s8(b[0xf3])], moves: b[0xf8],
+      };
+    });
+    const playable = await poll(page, async () => {
+      const st = await readMini();
+      return st && st.phase === 1 ? { ok: true, value: st } : { ok: false, detail: JSON.stringify(st) };
+    }, { timeoutMs: 20000, intervalMs: 20, describe: 'mobile block puzzle: phase 0 -> 1 (BlockPuzzleProcess)' });
+    assert.equal(playable.gameIdx, 0, 'gameIdx 0 is the BlockPuzzle');
+    assert.ok(playable.moves > 1, `the board starts with moves to spare (moves=${playable.moves})`);
+
+    // Touch bands around the GameFrame centre (180, 120): x bands at
+    // 120/180/240 (a), y bands at 60/110/160 (b) — the checkTouchPoint @0xb21f0 cells.
+    const tilePoint = (a, b) => [[120, 180, 240][a], [60, 110, 160][b]];
+    const liveWait = () => page.evaluate(() => document.getElementById('rop4-shell')._rop4Boot.session.wait);
+
+    // (1) A diagonal press (both bands differ from the gap) is IGNORED by
+    // MoveTile @0xad5e8: no slide, no move spent, the park holds.
+    const [ga, gb] = playable.gap;
+    const [dx, dy] = [(ga + 1) % 3, (gb + 1) % 3];
+    const [mx, my] = tilePoint(dx, dy);
+    await tapCanvasLogical400x240(ctx, mx, my, 'mobile-block-puzzle-diagonal-miss');
+    await new Promise((resolve) => { setTimeout(resolve, 600); }); // several pump frames: a consumed press lands by now
+    const afterMiss = await readMini();
+    assert.deepEqual(afterMiss.board, playable.board, 'the diagonal press moved nothing');
+    assert.deepEqual([afterMiss.gap, afterMiss.moves], [playable.gap, playable.moves], 'the diagonal press spent no move');
+    assert.equal(await liveWait(), 'minigame', 'the park holds after the ignored press');
+
+    // (2) A gap-ADJACENT press slides that tile into the gap (MoveTile) and
+    // decrements the move counter; the puzzle stays parked (non-terminal).
+    const [ta, tb] = ga < 2 ? [ga + 1, gb] : [ga - 1, gb];
+    const [sx, sy] = tilePoint(ta, tb);
+    await tapCanvasLogical400x240(ctx, sx, sy, 'mobile-block-puzzle-adjacent-hit');
+    const slid = await poll(page, async () => {
+      const st = await readMini();
+      const changed = st && (st.gap[0] !== playable.gap[0] || st.gap[1] !== playable.gap[1]
+        || JSON.stringify(st.board) !== JSON.stringify(playable.board));
+      return changed ? { ok: true, value: st } : { ok: false, detail: JSON.stringify(st) };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'mobile block puzzle: the adjacent press slides the tile' });
+    assert.deepEqual(slid.gap, [ta, tb], 'the gap moved into the pressed tile cell');
+    assert.equal(slid.moves, playable.moves - 1, 'the slide spent exactly one move');
+    assert.equal(await liveWait(), 'minigame', 'a non-terminal slide keeps the park');
+    const verdict = await page.evaluate(() => document.getElementById('game').dataset.rop4MinigameVerdict ?? null);
+    assert.equal(verdict, null, 'no verdict was committed by either press');
+
+    ctx.record({
+      rop4MobileBlockPuzzle: {
+        gap: playable.gap, moves: playable.moves, miss: [dx, dy], hit: [ta, tb],
+        after: { gap: slid.gap, moves: slid.moves },
+      },
+    });
+    await checkpointShot(ctx, 'rop4-mobile-block-puzzle');
+
+    ctx.record({ case: 'rop4-mobile-block-puzzle', moves: slid.moves });
+    return {
+      coverage: { maps: [], endings: [], features: ['rop4-mobile-block-puzzle', 'rop4-block-puzzle-touch'] },
+      scene: '83',
+    };
+  },
+};
 export const rop4MobileCases = [
   rop4MobileBootFit,
   rop4MobileMenuTouch,

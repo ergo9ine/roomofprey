@@ -128,14 +128,17 @@ export function mirrorBank(session) {
 
 /** Node mirror of boot.js `pumpRoute`: drains dialogue/popup/select/minigame
  *  waits to the next idle/gameover boundary. `skipArmed` reproduces the fast
- *  lane's skip-drive exactly (flag raised only on non-interactive stops,
- *  dialogue advanced through tick() while skipping, cleared at every
- *  interactive stop and in the finally). `picks` is the route pick FIFO. */
+ *  lane's skip-drive exactly (flag raised only on non-interactive stops --
+ *  never over select/popup/minigame/gameover/credits, nor over the
+ *  'yield'/'screenFx' parks where the script itself cancelled skip, op54
+ *  @0x3ebdc parking 'screenFx' via `_parkCameraArm` -- dialogue advanced
+ *  through tick() while skipping, cleared at every interactive stop and
+ *  in the finally). `picks` is the route pick FIFO. */
 export function pumpMirror(session, picks, { skipArmed = false, limit = 9000 } = {}) {
   const routePicks = picks;
   let steps = 0;
-  const interactiveStop = () => ['select', 'popup', 'minigame', 'gameover'].includes(session.wait);
-  if (skipArmed && !interactiveStop()) session.setSkipEvent(true);
+  const noArmStop = () => ['select', 'popup', 'minigame', 'gameover', 'credits', 'yield', 'screenFx'].includes(session.wait);
+  if (skipArmed && !noArmStop()) session.setSkipEvent(true);
   try {
     for (;;) {
       if (session.error) throw new Error(`rop2 mirror: VM halt: ${session.error.message}`);

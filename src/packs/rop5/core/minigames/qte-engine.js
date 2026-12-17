@@ -20,7 +20,7 @@
  *
  * @module render/rop5/qte-engine
  */
-import { describeRoP5NextCut, freshRoP5Anim } from '../../render/sprite.js';
+import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
 import { applyRoP5Patch } from '../patches/policy.js';
 
 const f32 = Math.fround;
@@ -238,6 +238,7 @@ export function createRoP5QteEngine({ art = null } = {}) {
     win: -1, // [0x20]
     lose: -1, // [0x22]
     update: 'normal', // [0x24] PMF: __Update_NormalQTE @0x11e534 / __Update_MiniRushQTE @0x11e384
+    pendingWaitTicks: 0,
     elements: [], // list head [qte+4]
     view: { w: 960, h: 640 }, // flGetViewBox at the last activation (element ctor centres)
   };
@@ -656,6 +657,7 @@ export function roP5QteExit(engine) {
   if (applyRoP5Patch(engine?.patchPolicy, 'ROP5-B18', 'qte.exitResetSpawnTimer', { prev: engine.spawnTimer })) {
     engine.spawnTimer = 0;
   }
+  engine.pendingWaitTicks = 0;
   engine.state = -1;
   engine.code = 0;
 }
@@ -669,44 +671,77 @@ function createAlert(engine, code) { // __CreateAlertSprite @0x11e490
   engine.alert = { set, mot, anim: freshRoP5Anim(mot) };
 }
 
+const QTE_PENDING_ART_WAIT_CAP = 120;
+
+function qteActiveArtPending(engine, isPending) {
+  const elements = Array.isArray(engine.elements) ? engine.elements : [];
+  for (const e of elements) {
+    const setNo = Number.isInteger(e?.sprite?.set) ? e.sprite.set : -1;
+    const gauge = e?.kind === 'rush' || e?.kind === 'release';
+    const imgSetNo = gauge ? (Number.isInteger(engine.art?.gaugeSet) ? engine.art.gaugeSet : 70) : -1;
+    if (setNo < 0 && imgSetNo < 0) continue;
+    if (isPending(setNo, imgSetNo) === true) return true;
+  }
+  return false;
+}
+
+function qteHoldForPendingArt(engine, opts) {
+  if (opts?.holdWhileArtPending === false) return false;
+  const isPending = typeof opts?.isArtPending === 'function' ? opts.isArtPending
+    : (typeof opts?.holdWhileArtPending === 'function' ? opts.holdWhileArtPending : null);
+  if (!isPending) return false;
+  if (!qteActiveArtPending(engine, isPending)) {
+    engine.pendingWaitTicks = 0;
+    return false;
+  }
+  const waited = Number.isFinite(engine.pendingWaitTicks) ? engine.pendingWaitTicks : 0;
+  if (waited >= QTE_PENDING_ART_WAIT_CAP) return false;
+  engine.pendingWaitTicks = waited + 1;
+  return true;
+}
+
+function updateQteMiniRush(engine, p, se, out) { // __Update_MiniRushQTE @0x11e384
+  if (sx16(engine.added) > sx16(engine.spawned)) { // @0x11e392-9c
+    const bar = engine.barRecs[engine.spawned];
+    if (sx16(bar.delay) > sx16(engine.spawnTimer)) { // @0x11e3ae-b6
+      engine.spawnTimer = (engine.spawnTimer + 1) & 0xffff; // @0x11e3ec-ee
+    } else {
+      addElement(engine, tabElement(bar.q, bar.x, bar.y, bar.se, engine.view)); // @0x11e3b8-dc
+      engine.spawnTimer = 0;
+      engine.spawned = (engine.spawned + 1) & 0xffff;
+    }
+  }
+  for (let i = 0; i < engine.elements.length;) { // @0x11e3f0-6e
+    const code = elementUpdate(engine, engine.elements[i], p, se);
+    if (code === 5) {
+      engine.elements.splice(i, 1);
+      if (engine.elements.length === 0 && sx16(engine.spawned) >= sx16(engine.bars)) { // @0x11e424-34
+        const id = engine.win;
+        roP5QteExit(engine);
+        return out(1, { terminal: true, code: 5, fire: id >= 0 ? id : null });
+      }
+      continue;
+    }
+    if (code === 6) { // @0x11e446-50
+      const id = engine.lose;
+      roP5QteExit(engine);
+      return out(1, { terminal: true, code: 6, fire: id >= 0 ? id : null });
+    }
+    i += 1;
+  }
+  return out(0);
+}
+
 /** ONE `GameQuickTimeEvent::Update` (@0x11dedc -> PMF). Returns
  *  {done: 1|0 (the waiter poll result), terminal, code, fire (id >= 0 or null),
  *   se: [touch SE ids played this call]}. */
 export function roP5QteUpdate(engine, p) {
+  const opts = arguments[2] ?? null;
   const se = [];
   const out = (done, extra = {}) => ({ done, terminal: false, code: null, fire: null, se, ...extra });
   if (engine.state === -1) return out(1); // @0x11e38e / @0x11e53c
-  if (engine.update === 'minirush') { // __Update_MiniRushQTE @0x11e384
-    if (sx16(engine.added) > sx16(engine.spawned)) { // @0x11e392-9c
-      const bar = engine.barRecs[engine.spawned];
-      if (sx16(bar.delay) > sx16(engine.spawnTimer)) { // @0x11e3ae-b6
-        engine.spawnTimer = (engine.spawnTimer + 1) & 0xffff; // @0x11e3ec-ee
-      } else {
-        addElement(engine, tabElement(bar.q, bar.x, bar.y, bar.se, engine.view)); // @0x11e3b8-dc
-        engine.spawnTimer = 0;
-        engine.spawned = (engine.spawned + 1) & 0xffff;
-      }
-    }
-    for (let i = 0; i < engine.elements.length;) { // @0x11e3f0-6e
-      const code = elementUpdate(engine, engine.elements[i], p, se);
-      if (code === 5) {
-        engine.elements.splice(i, 1);
-        if (engine.elements.length === 0 && sx16(engine.spawned) >= sx16(engine.bars)) { // @0x11e424-34
-          const id = engine.win;
-          roP5QteExit(engine);
-          return out(1, { terminal: true, code: 5, fire: id >= 0 ? id : null });
-        }
-        continue;
-      }
-      if (code === 6) { // @0x11e446-50
-        const id = engine.lose;
-        roP5QteExit(engine);
-        return out(1, { terminal: true, code: 6, fire: id >= 0 ? id : null });
-      }
-      i += 1;
-    }
-    return out(0);
-  }
+  if (qteHoldForPendingArt(engine, opts)) return out(0);
+  if (engine.update === 'minirush') return updateQteMiniRush(engine, p, se, out); // __Update_MiniRushQTE @0x11e384
   const code = elementUpdate(engine, engine.elements[0], p, se); // __Update_NormalQTE @0x11e540-48
   if ((engine.code & 0xff) === code) return out(0); // @0x11e54a-50
   if (code === 5 || code === 6) { // @0x11e552-8e

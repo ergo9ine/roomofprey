@@ -26,12 +26,14 @@ export class BinaryReader {
 
   get remaining() { return this.bytes.length - this.offset; }
 
+  /** @param {number} size @returns {void} */
   require(size) {
     if (!Number.isSafeInteger(size) || size < 0 || size > this.remaining) {
       throw new RangeError(`${this.label}: need ${size} bytes at ${this.offset}, ${this.remaining} remain`);
     }
   }
 
+  /** @param {number} offset @returns {this} */
   seek(offset) {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > this.bytes.length) {
       throw new RangeError(`${this.label}: invalid offset ${offset}`);
@@ -47,6 +49,7 @@ export class BinaryReader {
   u32() { this.require(4); const v = this.view.getUint32(this.offset, true); this.offset += 4; return v; }
   i32() { this.require(4); const v = this.view.getInt32(this.offset, true); this.offset += 4; return v; }
 
+  /** @param {number} size @returns {Uint8Array} */
   take(size) {
     this.require(size);
     const result = this.bytes.subarray(this.offset, this.offset + size);

@@ -178,16 +178,116 @@ async function waitItemPopOpen(ctx, label) {
   await poll(ctx.page, async () => {
     const v = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
     return v === 'open' ? { ok: true, value: v } : { ok: false, detail: v };
-  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop open by the second slot tap` });
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop open` });
 }
 
-/** Ack a result notice and walk leaf -> overview -> closed (mouse only). */
+async function readMenuPaint(page) {
+  const raw = await page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPaint ?? '');
+  try { return raw ? JSON.parse(raw) : null; } catch { return null; }
+}
+
+/** Poll until the ItemPop cursor sits on `want`. When the paint publishes
+ *  no `popupSel`, ItemPop still standing open past a consumed move tap is
+ *  the proof (a confirm would have closed it). */
+async function waitItemPopSel(ctx, want, label) {
+  const start = Date.now();
+  return poll(ctx.page, async () => {
+    const paint = await readMenuPaint(ctx.page);
+    const popupSel = paint?.meta?.popupSel ?? paint?.popupSel ?? paint?.leaf?.meta?.popupSel ?? null;
+    const popup = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
+    if (popupSel === want) return { ok: true, value: popupSel };
+    if (popupSel === null && popup === 'open' && Date.now() - start > 180) {
+      return { ok: true, value: popupSel };
+    }
+    return { ok: false, detail: `popupSel ${popupSel} popup ${popup}` };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop cursor on row ${want}` });
+}
+
+/** The item warning-band text (painted at popup.y+8) from the published
+ *  paint: the merge arm, a failed merge and the post-merge notice each
+ *  paint a different sentence there. */
+async function readItemWarningText(page) {
+  const paint = await readMenuPaint(page);
+  const entry = (paint?.text ?? []).find((t) => t.y === 265);
+  return entry ? String(entry.text ?? '') : null;
+}
+
+/** S22-07 single-slot `_tPoint` latch: a menu tap is only stored until the
+ *  next rendered menu frame consumes it, so a second tap sent inside that
+ *  frame drops (`menu:touch-dropped`). Mirrors `tapMenuWaitConsumed` in
+ *  rop2-world-tap.mjs: wait for the latch to clear, tap, then wait until the
+ *  host consumes that tap (retrying a dropped tap). */
+const PENDING_MENU_SOFTKEY_SUFFIXES = [
+  ':touch-pending',
+  ':defer-menu-first-frame',
+  ':defer-menu-loading',
+];
+
+function isPendingMenuSoftkey(softkey) {
+  return PENDING_MENU_SOFTKEY_SUFFIXES.some((suffix) => softkey.endsWith(suffix));
+}
+
+async function readMenuTapDataset(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game')?.dataset ?? {};
+    return {
+      seq: Number(d.rop2TapSeq || 0),
+      softkey: d.rop2SoftkeyTap ?? '',
+      menu: d.rop2Menu ?? '',
+      popup: d.rop2MenuPopup ?? '',
+      sel: d.rop2MenuSel ?? '',
+      frame: d.rop2MenuFrame ?? null,
+    };
+  });
+}
+
+/** Wait for a rendered menu frame to consume the latched `_tPoint`: the
+ *  published `rop2MenuFrame` advancing when present, otherwise (and always)
+ *  past one 52ms pump frame with the latch clear. */
+export async function waitMenuFrame(ctx, label) {
+  const before = await readMenuTapDataset(ctx.page);
+  const start = Date.now();
+  return poll(ctx.page, async () => {
+    const st = await readMenuTapDataset(ctx.page);
+    const frameAdvanced = before.frame !== null && st.frame !== null && String(st.frame) !== String(before.frame);
+    const latchClear = !isPendingMenuSoftkey(st.softkey);
+    const pastFrame = Date.now() - start > 120;
+    return latchClear && (frameAdvanced || pastFrame)
+      ? { ok: true, value: st }
+      : { ok: false, detail: `frame ${before.frame}->${st.frame} softkey ${st.softkey}` };
+  }, { timeoutMs: 4000, intervalMs: 30, describe: `${label}: menu frame consumed _tPoint` });
+}
+
+/** Tap `(lx, ly)` through the real mouse path and wait until the host
+ *  consumes it, retrying up to 3 attempts if it dropped on the busy latch. */
+export async function tapMenuWaitConsumed(ctx, lx, ly, label) {
+  await waitMenuFrame(ctx, `${label}:pre-frame`);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const { seq: seqBefore } = await readMenuTapDataset(ctx.page);
+    await clickRoP2Logical(ctx, lx, ly, label);
+    const landed = await poll(ctx.page, async () => {
+      const st = await readMenuTapDataset(ctx.page);
+      const consumed = st.seq > seqBefore && !isPendingMenuSoftkey(st.softkey);
+      return (consumed || st.menu === 'closed')
+        ? { ok: true, value: st }
+        : { ok: false, detail: `seq=${st.seq} (before=${seqBefore}) softkey=${st.softkey} menu=${st.menu}` };
+    }, { timeoutMs: 6000, intervalMs: 30, describe: `${label}: menu tap consumed` });
+    if (landed.menu === 'closed' || !landed.softkey.endsWith(':touch-dropped')) return landed;
+    if (attempt < 3) {
+      await ctx.page.waitForTimeout(120);
+      continue;
+    }
+    throw new Error(`${label}: menu tap at (${lx},${ly}) dropped after 3 attempts (${landed.softkey})`);
+  }
+  throw new Error(`${label}: menu tap at (${lx},${ly}) never consumed`);
+}
+
+/** Ack a result notice and walk leaf -> overview -> closed (mouse only,
+ *  each tap awaited until the host consumes it). */
 export async function closeRoP2NativeMenuMouse(ctx, label) {
-  await clickRoP2Logical(ctx, 120, 200, `${label}:notice-ack`);
-  await ctx.page.waitForTimeout(220);
-  await clickRoP2Logical(ctx, 120, 395, `${label}:cancel-leaf`);
-  await ctx.page.waitForTimeout(260);
-  await clickRoP2Logical(ctx, 120, 395, `${label}:cancel-overview`);
+  await tapMenuWaitConsumed(ctx, 120, 200, `${label}:notice-ack`);
+  await tapMenuWaitConsumed(ctx, 120, 395, `${label}:cancel-leaf`);
+  await tapMenuWaitConsumed(ctx, 120, 395, `${label}:cancel-overview`);
   await poll(ctx.page, async () => {
     const st = await rop2Game2State(ctx.page);
     return st.menu === 'closed' ? { ok: true, value: st } : { ok: false, detail: `menu ${st.menu}` };
@@ -199,12 +299,22 @@ export async function closeRoP2NativeMenuMouse(ctx, label) {
 export async function armRoP2UseViaNativeMenuMouse(ctx, slotIndex, label) {
   await openRoP2ItemMenuMouse(ctx, label);
   const s = roP2ItemSlotPoint(slotIndex);
-  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-b`);
+  await tapMenuWaitConsumed(ctx, s.x, s.y, `${label}:slot-a`);
+  // slotIndex 0 is already selected on Item leaf open, so slot-a opens
+  // ItemPop at once; slot-b is only sent when it merely moved the cursor
+  // (slotIndex > 0). Sending it anyway would latch a stray tap whose frame
+  // swallows the row-use tap below (S22-07).
+  const afterFirst = await readMenuTapDataset(ctx.page);
+  if (afterFirst.popup !== 'open') {
+    await tapMenuWaitConsumed(ctx, s.x, s.y, `${label}:slot-b`);
+  }
   await waitItemPopOpen(ctx, label);
+  // waitItemPopOpen can succeed on its first poll (ItemPop already open), so
+  // explicitly pass a rendered menu frame that consumes the slot tap's
+  // _tPoint before row-use, or row-use drops as menu:touch-dropped.
+  await waitMenuFrame(ctx, `${label}:row-use-frame`);
   const use = roP2ItemPopupRowPoint(0);
-  await clickRoP2Logical(ctx, use.x, use.y, `${label}:row-use`);
+  await tapMenuWaitConsumed(ctx, use.x, use.y, `${label}:row-use`);
   await poll(ctx.page, async () => {
     const st = await rop2Game2State(ctx.page);
     return st.menu === 'closed' ? { ok: true, value: st } : { ok: false, detail: `menu ${st.menu}` };
@@ -212,26 +322,53 @@ export async function armRoP2UseViaNativeMenuMouse(ctx, slotIndex, label) {
   await drainRoP2ToIdleMouse(ctx, { label: `${label}:drain` });
 }
 
-/** REAL combine through the native item menu: slot 0 twice (ItemPop) ->
- *  row 1 (조합) twice (arm held) -> slot 1 twice (partner -> combineSlots) ->
- *  close. No facade, no VM write by the driver. */
+/** REAL combine through the native item menu: slot 0 (ItemPop) -> row 1
+ *  (조합) select + confirm (arm held) -> slot 1 select + confirm (partner ->
+ *  combineSlots) -> close. Every tap is awaited until consumed and paced on
+ *  the observed state it must produce; no duplicate tap is sent once that
+ *  state already stands. No facade, no VM write by the driver. */
 export async function combineRoP2ViaNativeMenuMouse(ctx, label) {
   await openRoP2ItemMenuMouse(ctx, label);
   const a = roP2ItemSlotPoint(0);
   const b = roP2ItemSlotPoint(1);
   const row1 = roP2ItemPopupRowPoint(1);
-  await clickRoP2Logical(ctx, a.x, a.y, `${label}:slot-0a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, a.x, a.y, `${label}:slot-0b`);
+  // Slot 0 is already selected on item-leaf open, so one consumed tap opens
+  // ItemPop; the second tap goes only when the first merely moved the cursor.
+  await tapMenuWaitConsumed(ctx, a.x, a.y, `${label}:slot-0a`);
+  const afterSlot0 = await readMenuTapDataset(ctx.page);
+  if (afterSlot0.popup !== 'open') {
+    await tapMenuWaitConsumed(ctx, a.x, a.y, `${label}:slot-0b`);
+  }
   await waitItemPopOpen(ctx, label);
-  await clickRoP2Logical(ctx, row1.x, row1.y, `${label}:row1-a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, row1.x, row1.y, `${label}:row1-b`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, b.x, b.y, `${label}:slot-1a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, b.x, b.y, `${label}:slot-1b`);
-  await ctx.page.waitForTimeout(280);
+  await waitMenuFrame(ctx, `${label}:row1-frame`);
+  // popupSel opens at 0: the first row-1 tap moves the selection (ItemPop
+  // stays open); only the second tap on the selected row confirms the arm.
+  await tapMenuWaitConsumed(ctx, row1.x, row1.y, `${label}:row1-a`);
+  await waitItemPopSel(ctx, 1, `${label}:row1-selected`);
+  await tapMenuWaitConsumed(ctx, row1.x, row1.y, `${label}:row1-b`);
+  // Confirming arms the merger: ItemPop closes and the pick-a-partner
+  // warning band paints. Capture its text so the partner confirm below is
+  // verified against the band actually leaving the armed prompt.
+  await poll(ctx.page, async () => {
+    const st = await readMenuTapDataset(ctx.page);
+    return st.popup === 'closed' ? { ok: true, value: st } : { ok: false, detail: `popup ${st.popup}` };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: merge armed (ItemPop closed)` });
+  const armedText = await poll(ctx.page, async () => {
+    const text = await readItemWarningText(ctx.page);
+    return text ? { ok: true, value: text } : { ok: false, detail: 'no warning band' };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: merge-armed warning band` });
+  // Arming reset the grid cursor to slot 0, so the first partner tap only
+  // moves it; verify the move lands before the confirming tap.
+  await tapMenuWaitConsumed(ctx, b.x, b.y, `${label}:slot-1a`);
+  await poll(ctx.page, async () => {
+    const st = await readMenuTapDataset(ctx.page);
+    return st.sel === '1' ? { ok: true, value: st.sel } : { ok: false, detail: `sel ${st.sel}` };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: partner slot selected` });
+  await tapMenuWaitConsumed(ctx, b.x, b.y, `${label}:slot-1b`);
+  await poll(ctx.page, async () => {
+    const text = await readItemWarningText(ctx.page);
+    return text && text !== armedText ? { ok: true, value: text } : { ok: false, detail: `band ${text}` };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: partner confirm processed` });
   const st = await rop2Game2State(ctx.page);
   assert.ok(!st.menuError, `${label}: the native combine gesture errored: ${st.menuError}`);
   await closeRoP2NativeMenuMouse(ctx, label);

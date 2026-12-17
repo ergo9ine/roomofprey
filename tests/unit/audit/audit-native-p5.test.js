@@ -228,33 +228,23 @@ test('menu projection retains remembered-item differences without inventing a ta
 await __suiteDescribe("rop-audit-rop1-native-wall-story", async () => {
   const route = FIRST_CHAPTER_ROUTE;
 const root = resolve(__TESTS_DIR, '..'), m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m);
-// Approved ROP1-B115 (S03-01, round 10): the APK's map-4 opcode-31 moves write unused door 6 so [123, 151] hits zone 16; the port moves sprite 6 to (117, 149) so [123, 151] hits sprite 6 (event 9). Keep the APK-comparator inputs on event 16 while asserting the improved route on event 9.
-const apkRoute = route.map(step => (step.n === 35
-  ? { ...step, action: { ...step.action, inspect: 16 }, eventId: 16 }
-  : step));
-const apkM = {
-  ...m,
-  actions: {
-    ...m.actions,
-    hitTest(world, snapshot, mapRecord, spriteDefs) {
-      if (mapRecord?.id === 4 && world?.x === 123 && world?.y === 151
-        && snapshot?.objPos?.['5:6']?.x === 117 && snapshot?.objPos?.['5:6']?.y === 149) {
-        const apkObjPos = { ...snapshot.objPos, '4:6': snapshot.objPos['5:6'] };
-        delete apkObjPos['5:6'];
-        return m.actions.hitTest(world, { ...snapshot, objPos: apkObjPos }, mapRecord, spriteDefs);
-      }
-      return m.actions.hitTest(world, snapshot, mapRecord, spriteDefs);
-    },
-  },
-};
+// Reviewed route used untouched. Historical step-35 inspect=16 fabrication
+// and [123,151] hitTest override removed (guarded chapterApproachActions now
+// rejects that mutation); ROP1-B115 old-coordinate provenance is retained
+// below only as a separate generic hitTest diagnostic control.
 const job = { prefix: { start_map: 105, max_frames: 3000, step_ms: 55, confirm_every: 1, host_call_limit: 80000000,
-  actions: chapterApproachActions(apkRoute.slice(0, 101), m.originalContext) }, entry: structuredClone(WALL_ENTRY), keys: wallKeys() };
+  actions: chapterApproachActions(route.slice(0, 101), m.originalContext) }, entry: structuredClone(WALL_ENTRY), keys: wallKeys() };
 
 test('wall continuation pins only menu, coordinate and103 key inputs', () => {
   assert.equal(job.keys.length, 103); assert.deepEqual(job.keys.slice(0, 4), [53, 50, 52, -16]);
   assert.equal(job.keys.filter(k => k === 53).length, 93);
   assert.deepEqual(job.entry, { id: '102', keys: [-16, 53, 53, 53], world: [149, 54] });
   assert.equal(job.prefix.actions.length, 101);
+  assert.deepEqual(job.prefix.actions[34].world, [118, 146], 'step 35 uses the reviewed authored floor');
+  const badRoute = structuredClone(route.slice(0, 101));
+  badRoute[34].action.inspect = 16; badRoute[34].eventId = 16;
+  assert.throws(() => chapterApproachActions(badRoute, m.originalContext), /Unreviewed chapter input plan/,
+    'historical mutated step 35 must be rejected');
 });
 
 test('original wall render-key-process ordering, cap and real exit are byte-pinned', () => {
@@ -266,16 +256,32 @@ test('original wall render-key-process ordering, cap and real exit are byte-pinn
 test('read-only live-bank projection agrees at idle and does not export or restore a busy save', () => {
   assert.equal(route[34].action.inspect, 9);
   assert.equal(route[34].eventId, 9);
+  // ROP1-B115 generic old-coordinate diagnostic control (separate from story
+  // routing): port layout at [123,151] hits sprite 6 / event 9; APK layout
+  // (sprite 6 not moved to (117,149)) falls through to zone 16.
+  const map4 = m.mapsJson.maps.find(x => x.id === 4);
+  const s4 = new m.core.GameSession({ ...m.originalContext, clearCount: 0 }); s4.enterMap(4);
+  const snap4 = s4.snapshot();
+  const base4 = { doors: snap4.doors, zones: snap4.zones, spriteMotions: { '6': 1 } };
+  assert.deepEqual(m.actions.hitTest({ x: 123, y: 151 },
+    { ...base4, objPos: { '5:6': { x: 117, y: 149 } } }, map4, m.sprites),
+    { kind: 'sprite', index: 6, eventId: 9 });
+  assert.equal(m.actions.hitTest({ x: 123, y: 151 },
+    { ...base4, objPos: { '4:6': { x: 117, y: 149 } } }, map4, m.sprites)?.eventId,
+    16, 'B115 APK-layout control still selects event 16 at the old coordinate');
   let s;
-  const prefix = replayWebStory(apkM, corpus, job.prefix, apkRoute.slice(0, 101), v => { s = v; });
+  const prefix = replayWebStory(m, corpus, job.prefix, route.slice(0, 101), v => { s = v; });
+  assert.deepEqual(prefix.phases.find(p => p.id === '35').hit, { kind: 'sprite', eventId: 9, index: 6 },
+    'real phase 35 contact at the reviewed [118,146] coordinate');
   assert.deepEqual(projectLiveStoryBanks(s), projectStoryBanks(s));
   const saved = JSON.stringify(prefix);
   s.inspect(2); assert.equal(JSON.stringify(prefix), saved, 'Continuation must not append to prefix observations');
-  assert.throws(() => replayWebStory(apkM, corpus, job.prefix, apkRoute.slice(0, 101), {}));
+  assert.throws(() => replayWebStory(m, corpus, job.prefix, route.slice(0, 101), {}));
 });
 
 test('web earns the hammer and completes real mini actions, consumes it and reaches map19', () => {
-  const w = replayWebWall(apkM, corpus, job, apkRoute);
+  const w = replayWebWall(m, corpus, job, route);
+  assert.deepEqual(w.prefix.phases.find(p => p.id === '35').hit, { kind: 'sprite', eventId: 9, index: 6 });
   // Approved ROP1-B270: the prefix route re-enters Map 3 with switch 18 set,
   // so the synthetic o33(6,4,0) zone re-hide (APPROVED_CORRECTED_INSTRUCTION_SITES,
   // synthetic: true) adds one instruction observation here.
@@ -291,8 +297,9 @@ test('web earns the hammer and completes real mini actions, consumes it and reac
   for (const i of [1, 2, 3, 19]) assert.deepEqual(w.steps[i].after, w.steps[i].before);
   assert.deepEqual(w.steps.at(-1).before.counters, [15, 15, 15, 15, 15, 15]);
   assert.equal(w.steps.at(-1).before.popup, 2); assert.deepEqual(w.steps.at(-1).after, { alive: false });
-  for (const mutate of [j => j.entry.world[0]++, j => j.entry.keys.pop(), j => j.keys.pop()]) {
-    const bad = structuredClone(job); mutate(bad); assert.throws(() => replayWebWall(apkM, corpus, bad, apkRoute));
+  for (const mutate of [j => j.entry.world[0]++, j => j.entry.keys.pop(), j => j.keys.pop(),
+    j => { j.prefix.actions[34].world = [123, 151]; }]) {
+    const bad = structuredClone(job); mutate(bad); assert.throws(() => replayWebWall(m, corpus, bad, route));
   }
 });
 

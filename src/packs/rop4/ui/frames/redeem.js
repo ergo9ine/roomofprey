@@ -19,6 +19,26 @@ const KEY_X = [-69, -19, 30]; // signed bytes @0xe7c88
 const KEY_Y = [-21, 8, 38, 67];
 const ACTIVE = [1, 2, 9, 4, 5, 6, 10, 8, 7, 12];
 
+/**
+ * [P4-G06] Normalize a physical keyboard event into a Redeem keypad action:
+ * a literal uppercase char (`0-9`/`A-Z`), `'backspace'` or `'enter'`, or
+ * null when the key is not a keypad key. `code` covers shifted digits and
+ * the numeric keypad (`Digit5` / `Numpad5` / `NumpadEnter`).
+ *
+ * @param {string} key `KeyboardEvent.key` @param {string|null} [code]
+ * @returns {string|null}
+ */
+export function redeemPhysicalChar(key, code = null) {
+  if (key === 'Backspace') return 'backspace';
+  if (key === 'Enter' || code === 'Enter' || code === 'NumpadEnter') return 'enter';
+  if (typeof key === 'string' && key.length === 1 && /^[0-9A-Z]$/i.test(key)) return key.toUpperCase();
+  if (typeof code === 'string') {
+    const digit = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+    if (digit) return digit[1];
+  }
+  return null;
+}
+
 export class Redeem extends BaseFrame {
   constructor(host, id) { // @0xc8028
     super(host, id);
@@ -105,6 +125,63 @@ export class Redeem extends BaseFrame {
     }
     this.pendingKey = -1;
     this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+  }
+
+  /** [P4-G06] Type one literal character into the keypad at the cursor slot and advance (physical keyboards type text, they do not multi-tap). */
+  typePhysicalChar(ch) {
+    const at = this.index;
+    if (at < 0 || at > 11) return false;
+    this.chars[at] = ch.charCodeAt(0);
+    this.widths[at] = ch === '1' ? 3 : 4;
+    this.lastKey = -1;
+    this.tapCount = 0;
+    this.pendingKey = -1;
+    if (at < 11) this.index = at + 1;
+    this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+    return true;
+  }
+
+  /** [P4-G06] Physical Backspace: delete the char before the cursor (literal-entry semantics; the pad's key 11 only retreats the cursor). */
+  physicalBackspace() {
+    if (this.index > 0) {
+      this.index -= 1;
+      this.chars[this.index] = 0;
+      this.widths[this.index] = 0;
+    }
+    this.tapCount = 0;
+    this.lastKey = -1;
+    this.pendingKey = -1;
+    this.cursorOffset = this.widths.subarray(0, this.index).reduce((a, b) => a + b, 0);
+    return true;
+  }
+
+  /** [P4-G06] Physical Enter: at a full last slot it submits like pad key 12 in `process()`; otherwise it commits/advances like key 12. */
+  physicalEnter() {
+    if (this.index === 11 && this.chars[11] !== 0) {
+      this.inputMode = 2;
+      this.pendingKey = -1;
+      this.cursorOffset = 0;
+      this.setPopupState(0, -1);
+      return true;
+    }
+    this.padKeyInputChar(12);
+    return true;
+  }
+
+  /**
+   * [P4-G06] Feed one physical keyboard key into the keypad input state.
+   * Consumed (returns true) only in keypad mode (`inputMode === 1`) for
+   * `0-9` / `A-Z` / `a-z` / `Backspace` / `Enter`; every other key — and
+   * every key outside keypad mode — is left to the normal controls.
+   * @param {string} key @param {string|null} [code] @returns {boolean}
+   */
+  physicalKey(key, code = null) {
+    if (this.inputMode !== 1) return false;
+    const act = redeemPhysicalChar(key, code);
+    if (act === null) return false;
+    if (act === 'backspace') return this.physicalBackspace();
+    if (act === 'enter') return this.physicalEnter();
+    return this.typePhysicalChar(act);
   }
 
   padKeyProc(bit) { // @0xc67e4: rendering releases the lock

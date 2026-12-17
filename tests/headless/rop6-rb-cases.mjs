@@ -34,8 +34,9 @@
  *       [p6-SFB] H-RB-3: offline-online now HOLDS the two form blobs down
  *       until the link comes back and proves the forms are asked again (on
  *       the next use through the backoff, and on the online event) and come
- *       back ready — RED on the pre-fix host (SFB_APP_REF=0c83de65 serves
- *       the int3 src/app.js: the forms stay refused for the session).
+ *       back ready — RED on the pre-fix host (SFB_APP_REF=<ref> serves the
+ *       pre-fix pack-6 host entry at that ref: the forms stay refused for the
+ *       session).
  *   (f) [p6-SFB] rop6-rb-transfer-denied — H-RB-5 on RB's storage-denied
  *       profile [p6-INT4: now a memory session]: the DC transfer write legs
  *       + the export collector answer rop6-transfer-no-host:storage BY NAME
@@ -65,8 +66,15 @@ const A6 = path.join(ROOT, 'public', 'assets6');
  *  pre-fix host and must fail there. The normal run never sets it. */
 const RB_BASELINE = process.env.RB_BASELINE === '1' ? String(process.env.RB_BASELINE_REF || 'fa02644d') : null;
 const BASELINE_SRC = RB_BASELINE
-  ? Object.fromEntries(['src/packs/rop6/index.js', 'src/packs/rop6/core/boot.js', 'src/packs/rop6/core/audio.js'].map((p) => [
-    p, execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${RB_BASELINE}:${p}`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }),
+  ? Object.fromEntries([
+    ['src/packs/rop6/index.js', 'src/packs/rop6/index.js'],
+    // Historical commits keep boot under core/; the live route serves the
+    // moved host/ path so the browser graph matches the current import map.
+    ['src/packs/rop6/host/boot.js', 'src/packs/rop6/core/boot.js'],
+    ['src/packs/rop6/core/audio.js', 'src/packs/rop6/core/audio.js'],
+  ].map(([livePath, historicalPath]) => [
+    livePath,
+    execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${RB_BASELINE}:${historicalPath}`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }),
   ]))
   : null;
 /** RED/GREEN A/B for the verify:RB fix (off by default): RB_ROBUST_REF=<ref>
@@ -86,14 +94,15 @@ async function installBaseline(page) {
 }
 
 /** [p6-SFB] RED/GREEN A/B for the H-RB-3/H-RB-5 host fixes (off by default):
- *  SFB_APP_REF=<ref> serves src/app.js at that ref (0c83de65 = the int3 base,
- *  before the SFB hunks) through page.route, so the SAME cases run against
- *  the pre-fix host and must fail there. The other SFB modules changed only
- *  additively (field.js +bytes, boot.js/mission.js strings/comments), so the
- *  base app.js stays coherent with them. */
+ *  SFB_APP_REF=<ref> serves the pack-6 host entry (src/packs/rop6/index.js)
+ *  at that ref through page.route, so the SAME cases run against the pre-fix
+ *  host and must fail there. The ref must carry the decomposed pack-6 host
+ *  entry; the other SFB modules changed only additively (field.js +bytes,
+ *  boot.js/mission.js strings/comments), so the base host entry stays
+ *  coherent with them. */
 const SFB_APP_REF = process.env.SFB_APP_REF ? String(process.env.SFB_APP_REF) : null;
 const SFB_APP_SRC = SFB_APP_REF
-  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/app.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
+  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/packs/rop6/index.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
   : null;
 async function installSfbBaseline(page) {
   if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
@@ -936,7 +945,7 @@ const rbLifecycle = {
     });
     // [p6-RB] K-RB: the `paused`/`resumed` counts name what the RB lifecycle leg
     // itself paused/resumed — NOT the device behavior. On the merged tree the AU
-    // audio host (app.js: installed before the RB attach) owns background
+    // audio host (installed before the RB attach) owns background
     // pause/resume and runs first, so the RB leg truthfully reports 0 while
     // every playing element IS paused and resumes on show. The case asserts the
     // PH-14 device behavior (the save, the per-element pause, the resume poll),
@@ -975,10 +984,9 @@ const gameDs = (page) => page.evaluate(() => {
   return { notice: d.rop6Notice, net: d.rop6Net, forms: d.rop6Forms, now: Date.now() };
 });
 
-/** The boot's mission-location frontier records (app.js:25451-25456): asked
- *  ONCE at boot, and again only when the first title tap builds the play
- *  loop (rop6EnsurePlay app.js:26127 -> the residency preload
- *  rop6PreloadFrontier :26573 -> :25536), which this case does only after
+/** The boot's mission-location frontier records: asked ONCE at boot, and
+ *  again only when the first title tap builds the play loop (rop6EnsurePlay ->
+ *  the residency preload rop6PreloadFrontier), which this case does only after
  *  the clear (a lost one = that map's location draws '' like the device). */
 const RB_IDLE_KEYS = ['blobs/slm.png/1_4.bin', 'blobs/slm.png/1_9.bin'];
 

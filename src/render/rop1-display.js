@@ -1,3 +1,5 @@
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 const f = Math.fround;
 const floatBits = new Float32Array(1);
 const floatWords = new Uint32Array(floatBits.buffer);
@@ -26,8 +28,63 @@ export function rop1DisplayGeometry(width, height) {
     vertices: new Float32Array([drawX, bottom, right, bottom, drawX, top, right, top]) };
 }
 
+function rop1DisplayPolicy(options) {
+  if (options && typeof options.isEnabled === 'function') return options;
+  const selected = options?.patchPolicy ?? options?.policy ?? null;
+  return selected ?? getActivePatchPolicy();
+}
+
+/**
+ * Pack-1 presentation sampling policy for one physical geometry: smooth
+ * (linear) sampling only for a true sub-1:1 downscale of the 240x400
+ * source (geometry scale < 1) in ordinary patched mode. Exact 1:1 and
+ * every upscale (including a 800x360 viewport at DPR 2, whose physical
+ * buffer is 1600x720) stay native nearest, as does strict-original.
+ * `policy` follows rop1DisplayPolicy: an explicit policy wins, otherwise
+ * the live active policy is re-read on each call. The generic presenter
+ * receives only the resulting boolean via the layout callback installed
+ * by attachRop1Display; raster, input and quad geometry never change.
+ */
+export function rop1DisplaySmoothDownscale(geometry, policy = null) {
+  if (!geometry) return false;
+  let scale = Number.isFinite(geometry.scale) && geometry.scale > 0 ? geometry.scale : NaN;
+  if (!Number.isFinite(scale)) {
+    const vertexW = geometry.vertices ? geometry.vertices[2] - (geometry.drawX || 0) : NaN;
+    const vertexH = geometry.vertices ? geometry.vertices[5] - geometry.vertices[1] : NaN;
+    if (vertexW > 0 && vertexH > 0) scale = Math.min(vertexW / 240, vertexH / 400);
+    else if (geometry.width > 0 && geometry.height > 0) {
+      scale = Math.min(geometry.width / 240, geometry.height / 400);
+    }
+  }
+  if (!(scale < 1)) return false;
+  const resolved = rop1DisplayPolicy(policy);
+  return resolved.mode !== 'strict-original' && resolved.isStrictOriginal !== true;
+}
+
+function clampLogical(value, max) {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(max, Math.max(0, value));
+}
+
+/**
+ * Native FixedRenderGeometry.touchX/touchY DEX0x3c516..0x3c580 float32
+ * chain: every multiply/divide/subtract rounds to binary32 before the
+ * float-to-int truncation. `originX/originY` keep the B86 split visible:
+ * native draw truncates its margin while the Java touch map retains the
+ * float margin.
+ */
+function projectRop1NativeTouch(event, geometry, rect, dpr, originX, originY) {
+  const viewW = Math.max(1, Math.round(rect.width * dpr));
+  const viewH = Math.max(1, Math.round(rect.height * dpr));
+  const px = f((event.clientX - rect.left) * dpr);
+  const py = f((event.clientY - rect.top) * dpr);
+  const x = Math.trunc(f(f(f(f(px * f(geometry.width)) / f(viewW)) - originX) / geometry.scale));
+  const y = Math.trunc(f(f(f(f(py * f(geometry.height)) / f(viewH)) - originY) / geometry.scale));
+  return { x, y };
+}
+
 /** Project one physical touch through the exact rational input map. */
-export function rop1DisplayPoint(event, geometry, rect, dpr = 1) {
+function projectRop1ExactTouch(event, geometry, rect, dpr, originX, originY) {
   // FixedRenderGeometry.touchX/Y DEX0x3c516..0x3c580: mul, div, sub, div, float-to-int.
   // Approved ROP1-B87 (S22-V01): the APK rounds every input operation to float32, moving an exact HUD boundary by one logical pixel; a plain double quotient can still land one ulp under that integer, so the port uses an exact rational.
   const width = geometry.width, height = geometry.height;
@@ -104,12 +161,53 @@ export function rop1DisplayPoint(event, geometry, rect, dpr = 1) {
   // from that origin in one exact reduced quotient, so a pixel at a column
   // edge truncates to its own column.
   const x = snapX === null
-    ? projectContinuous(event.clientX - rect.left, xFactorNum, xFactorDen, geometry.drawX)
-    : Math.trunc((2 * sd * (snapX - geometry.drawX)) / (2 * sn));
+    ? projectContinuous(event.clientX - rect.left, xFactorNum, xFactorDen, originX)
+    : Math.trunc((2 * sd * (snapX - originX)) / (2 * sn));
   const y = snapY === null
-    ? projectContinuous(event.clientY - rect.top, yFactorNum, yFactorDen, geometry.drawY)
-    : Math.trunc((2 * sd * (snapY - geometry.drawY)) / (2 * sn));
+    ? projectContinuous(event.clientY - rect.top, yFactorNum, yFactorDen, originY)
+    : Math.trunc((2 * sd * (snapY - originY)) / (2 * sn));
   return { x: Math.min(239, Math.max(0, x)), y: Math.min(399, Math.max(0, y)) };
+}
+
+function emitRop1TouchPatches({ event, geometry, rect, dpr, policy, b86, b87, point }) {
+  if (b86 && (geometry.drawX !== geometry.marginX || geometry.drawY !== geometry.marginY)) {
+    policy.patchFired({
+      id: 'ROP1-B86',
+      site: 'display.rop1.touchOrigin',
+      detail: {
+        drawX: geometry.drawX, drawY: geometry.drawY,
+        marginX: geometry.marginX, marginY: geometry.marginY,
+      },
+    });
+  }
+  if (!b87) return;
+  const native = projectRop1NativeTouch(
+    event, geometry, rect, dpr,
+    b86 ? geometry.drawX : geometry.marginX,
+    b86 ? geometry.drawY : geometry.marginY,
+  );
+  if (native.x !== point.x || native.y !== point.y) {
+    policy.patchFired({
+      id: 'ROP1-B87',
+      site: 'display.rop1.touchProjection',
+      detail: { exactX: point.x, exactY: point.y, floatX: native.x, floatY: native.y },
+    });
+  }
+}
+
+/** Project one physical touch through the active B86/B87 behavior. */
+export function rop1DisplayPoint(event, geometry, rect, dpr = 1, options = null) {
+  const effectivePolicy = rop1DisplayPolicy(options);
+  const b86 = effectivePolicy.isEnabled('ROP1-B86');
+  const b87 = effectivePolicy.isEnabled('ROP1-B87');
+  const originX = b86 ? geometry.drawX : geometry.marginX;
+  const originY = b86 ? geometry.drawY : geometry.marginY;
+  const point = b87
+    ? projectRop1ExactTouch(event, geometry, rect, dpr, originX, originY)
+    : projectRop1NativeTouch(event, geometry, rect, dpr, originX, originY);
+  const safe = { x: clampLogical(point.x, 239), y: clampLogical(point.y, 399) };
+  emitRop1TouchPatches({ event, geometry, rect, dpr, policy: effectivePolicy, b86, b87, point: safe });
+  return safe;
 }
 
 function attachDisplay(canvas, geometryFn, pointFn, pointProp, layoutsMap, exactScale = false) {
@@ -250,8 +348,21 @@ function attachDisplay(canvas, geometryFn, pointFn, pointProp, layoutsMap, exact
 }
 
 /** Only real pack-1 game surfaces install this adapter; software/offscreen canvases do not. */
-export function attachRop1Display(canvas) {
-  return attachDisplay(canvas, rop1DisplayGeometry, rop1DisplayPoint, 'rop1DisplayPoint', layouts, true);
+export function attachRop1Display(canvas, policy = null) {
+  const pointFn = (event, geometry, rect, dpr) => rop1DisplayPoint(event, geometry, rect, dpr, policy);
+  const layout = attachDisplay(canvas, rop1DisplayGeometry, pointFn, 'rop1DisplayPoint', layouts, true);
+  if (layout) {
+    // One downscale callback for the generic presenter, resolved here
+    // where the Pack-1 policy already lives. An explicit attach policy
+    // is retained on the layout, so reattaching without one cannot
+    // silently drop strict-original; with no explicit policy ever
+    // given, the callback re-reads the live active policy (entry URL
+    // binding and session binding) on every present.
+    if (policy != null) layout.rop1PatchPolicy = rop1DisplayPolicy(policy);
+    const explicitPolicy = layout.rop1PatchPolicy ?? null;
+    layout.smoothDownscale = (geometry) => rop1DisplaySmoothDownscale(geometry, explicitPolicy);
+  }
+  return layout;
 }
 
 const rop2Layouts = new WeakMap();

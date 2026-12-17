@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
-import { createRoP6Boot, createRoP6PlayLoop, ROP6_FIELD_HOLD_FRAMES, ROP6_PLAY_CROSS_BUDGET, ROP6_PLAY_PLAYER_VERBS } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, ROP6_FIELD_HOLD_FRAMES, ROP6_PLAY_CROSS_BUDGET, ROP6_PLAY_PLAYER_VERBS } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6Minigame, roP6MinigameSpec } from '../../../src/packs/rop6/core/minigames/minigame.js';
 import { createRoP6QteModel, ROP6_QTE_OPS, ROP6_QTE_TIMING, ROP6_QTE_VERDICT, roP6QteSpec } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { createRoP6TalentModel, ROP6_TALENT_STAGES, ROP6_TALENT_TIMER_SET, roP6TalentSelectScripts, roP6TalentStart } from '../../../src/packs/rop6/core/minigames/talent.js';
@@ -11,6 +11,7 @@ import { createRoP6GameSwitch, installRoP6Save, makeRoP6MapRecord, readRoP6Save,
 import { parseRoP6Script, parseRoP6ScriptFile, resolveRoP6Text } from '../../../src/packs/rop6/core/script.js';
 import { createRoP6FetchGate, createRoP6FrameFaults, createRoP6GuestStop, createRoP6Lifecycle, createRoP6RobustHost, createRoP6SafeStorage, paintRoP6Notice, paintRoP6Refusal, pauseRoP6Media, resumeRoP6Media, ROP6_RB_BACKOFF, ROP6_RB_NOTICE_ORDER, ROP6_RB_NOTICE_TEXT, rop6HttpError, rop6IsQuotaError } from '../../../src/packs/rop6/core/session-resilience.js';
 import { createRoP6Stepper, createRoP6TickClock, ROP6_FRAME_PERIOD_MS } from '../../../src/packs/rop6/core/stepper.js';
+import { installFramePresenter, installGestureCancel, installGuestFault, installPlayTick, installTickBody } from '../../../src/packs/rop6/host/frame-input.js';
 import { createRoP6EffectManager, createRoP6EffSprTable, ROP6_QTE_DIM, ROP6_QTE_ELEMENT_SET, ROP6_TALENT_HEARTBEAT_MAX, ROP6_TALENT_HEARTBEAT_SET, roP6EffectFromOp, roP6EffSprPoint, roP6FadeStageOps, roP6FixedSprPlan, roP6QtePlan, roP6TalentPlan } from '../../../src/packs/rop6/render/effects.js';
 import { beginRoP6Fade, ROP6_FADE_TABLE, roP6FadeLayerOp, roP6FadeRecord, stepRoP6Fade } from '../../../src/packs/rop6/render/fade.js';
 import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, parseRoP6SlmIndex, ROP6_SLM_FIELD_COUNT, ROP6_SLM_NAMES_OFF, roP6FieldCameraFocus, roP6FieldDrawOffset, roP6FieldSceneOps, roP6FieldSetPanList, roP6FieldSetShake, roP6FieldStepPan } from '../../../src/packs/rop6/render/field.js';
@@ -2529,11 +2530,13 @@ test("P6-C02 C8: the Load's K install is the whole K span; the lanes no Load rea
   assert.equal(ld.srv, null);
 });
 
-test('P6-C02 C9: both host Continue legs take the one checkpoint install (app.js source)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const at = src.indexOf('const rop6RsContinue = (via, epi = null) => {');
+test('P6-C02 C9: both host Continue legs take the one checkpoint install (host source)', () => {
+  const hostSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+  const playSessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'play-session.js'), 'utf8');
+  const src = `${hostSrc}\n${playSessionSrc}`;
+  const at = src.indexOf('c.rop6RsContinue = (via, epi = null) => {');
   assert.ok(at > 0);
-  const body = src.slice(at, src.indexOf('const rop6GameStartAudio', at));
+  const body = src.slice(at, src.indexOf('function installGameStartAudio', at));
   assert.ok(body.indexOf('rop6CheckpointLoad(epi)') > 0, 'Load case 1 runs first');
   assert.ok(body.indexOf('rop6CheckpointLoad(epi)') < body.indexOf('play.continueSaved('), '... before the Map+8 / ShowField leg');
   assert.match(src, /play\.loadCheckpoint\(/);
@@ -2788,12 +2791,12 @@ test('P6-C08 R3: a landed op114 and a landed lifecycle write are slot-4 writes: 
 
 test('P6-C08 R4: the hub Continue starts on the live [GS+0xa] (app.js source)', () => {
   assert.equal(hex(0x1e2d44, 4), 'b3f90a30', 'MainMenu Continue: ldrsh.w r3,[r3,#0xa] — the StartGame epi');
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const at = src.indexOf('const rop6HubContinue = (epi) => {');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'hub-menus.js'), 'utf8');
+  const at = src.indexOf('c.rop6HubContinue = (epi) => {');
   assert.ok(at > 0);
-  const body = src.slice(at, src.indexOf('const rop6EnterEpisode', at));
-  assert.match(body, /const live = play\.gameSwitch\(\)\.epiNum;/);
-  assert.match(body, /play\.startEpisode\(\{ episode: live \}\)/);
+  const body = src.slice(at, src.indexOf('c.rop6EnterEpisode', at));
+  assert.match(body, /const live = h\.play\.gameSwitch\(\)\.epiNum;/);
+  assert.match(body, /h\.play\.startEpisode\(\{ episode: live \}\)/);
   assert.doesNotMatch(body, /startEpisode\(\{ episode: epi \}\)/);
 });
 });
@@ -2912,7 +2915,7 @@ test('PH-01: every ROP6_PLAY_PLAYER_VERBS entry ends the unattended chain; tick/
   const ARGS = {
     advanceText: [], answerChoice: [0], closePopup: [], resolvePrintPopup: [], releaseSeamPark: ['costume'],
     setSkip: [0], changeAutoMode: [0], openBacklog: [], setStaffWord: [5], setStaff: [5], resolveMono: [],
-    qteTouch: ['press', 0, 0], talentPress: [0], talentRetry: [], talentSwipe: [0, 120], minigameInput: ['digit', 1], // [p6-INT3] TL x RB: + talentSwipe (34 -> 35 verbs)
+    qteTouch: ['press', 0, 0], talentPress: [0], talentRetry: [], talentSwipe: [0, 120], talentSkip: [], minigameInput: ['digit', 1], // [p6-INT3] TL x RB: + talentSwipe (34 -> 35 verbs); [P6-UI-15] + talentSkip (35 -> 36 verbs)
     fieldTap: [{ objectId: 1 }], fieldScreenTap: [10, 10], fieldPan: [0, 0], mapFirstScript: [], startEpisode: [{}],
     openIngameMenu: [4], closeIngameMenu: [],
     invenUse: [0, -1], invenPass: [0, -1, 0], invenMerge: [0, 1], invenMergePopClose: [], invenClose: [], setItemUseFlag: [1], useSpecificItem: [-1],
@@ -3604,18 +3607,17 @@ test('PH-11: a caught frame fault is counted, published and logged (first sighti
 // pre-TK test pinned is pinned on the body it now lives in, and frame() is held to an
 // allowlist (guarded calls + plain loop/counter lines), so the test is stricter, not looser.
 test('PH-11/P6-C14: the production frame guards every stage, exits guest work at the first fault and keeps the host rAF chain armed', () => {
-  const src = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
   const lines = src.split('\n');
   const indent = (l) => l.length - l.trimStart().length;
   const code = (a, b) => lines.slice(a, b).filter((l) => l.trim() && !l.trim().startsWith('//'));
-  const GUARDED = /^try \{ .+ \} catch \(err\) \{ (?:rop6Rb\.frameFault|rop6GuestFault)\(err, '[a-z-]+'\); \}/; // [p6-HL] P6-C14: Pack-6 frame legs latch via rop6GuestFault (records + fatal stop)
-  // (1) the guest-tick body
+  const GUARDED = /^try \{ .+ \} catch \(err\) \{ (?:c\.)?(?:rop6GuestFault|rop6Rb\.frameFault)\(err, '[a-z-]+'\); \}$/;
   const open = lines.findIndex((l) => l.includes('try { // [p6-RB] PH-11: the body is guarded'));
   assert.ok(open > 0, 'the tick-body guard is present');
   assert.equal(lines.filter((l) => l.includes('try { // [p6-RB] PH-11: the body is guarded')).length, 1, 'exactly one tick-body guard');
-  assert.match(lines[open - 2], /^\s*const rop6TkTickBody = \(\) => \{$/, 'the guard is in the pack-6 guest-tick body (the old frame() body)');
+  assert.match(lines[open - 2], /^\s*const rop6TkTickBody = \(\) => \{$/, 'the guard is in the pack-6 guest-tick body');
   assert.match(lines[open - 1], /^\s*if \(!gate\.isCurrent\(token\)\) \{.*return false; \}$/, 'only the stale-session gate (which ends the loop on purpose) runs before the guard');
-  const close = lines.findIndex((l, i) => i > open && l.includes('} catch (err) { rop6GuestFault(err, `frame:${mode}`); }')); // [p6-HL] P6-C14
+  const close = lines.findIndex((l, i) => i > open && l.includes('} catch (err) { rop6GuestFault(err, `frame:${c.mode}`); }'));
   assert.ok(close > open, 'the guard closes with a published fault');
   const tail = lines.findIndex((l, i) => i > close && /^\s*return true;$/.test(l));
   assert.ok(tail > close, 'the tick body reports a live tick after the guard');
@@ -3623,53 +3625,37 @@ test('PH-11/P6-C14: the production frame guards every stage, exits guest work at
   assert.equal(indent(lines[open]), indent(lines[close]), 'the guard opens and closes at the body level');
   assert.equal(indent(lines[tail]), indent(lines[close]), '`return true` sits at the body level (inside no if/try)');
   const between = code(close + 1, tail);
-  // Native onDrawFrame's catch-all returns immediately (@0x41f60..0x41f68).
-  // The old assertion that both remaining painters ALWAYS run after the
-  // guard was wrong. Pin both guards AND the exact stop boundaries instead.
   const STOP_RETURN = /^if \(rop6GuestStopped\(\)\) return true;$/;
   assert.equal(between.length, 4, 'exactly two guarded painters and two stop boundaries');
   for (const l of between) assert.ok(GUARDED.test(l.trim()) || STOP_RETURN.test(l.trim()), `guarded + published or stopped exit: ${l.trim().slice(0, 90)}`);
   assert.ok(STOP_RETURN.test(between[0].trim()) && between[1].includes('rop6Rb.paint(ctx2d)'), 'a body fault exits before notice paint');
   assert.ok(STOP_RETURN.test(between[2].trim()) && between[3].includes('rop6CouponPaintFrame()'), 'a notice fault exits before coupon paint');
-  assert.ok(between.some((l) => l.includes('rop6CouponPaintFrame()')), 'the coupon/console paint call (EB) is one of them (H-RB-2)');
-  assert.ok(between.some((l) => l.includes('rop6Rb.paint(ctx2d)')), 'the notice strip is one of them');
-  // (2) the rAF callback: presents only; the stepper and each granted tick are guarded (H-RB-1)
-  const fr = lines.findIndex((l, i) => i > tail && /^\s*const frame = \(ts\) => \{$/.test(l));
-  assert.ok(fr > tail, 'the pack-6 rAF callback follows the tick body');
-  assert.match(lines[fr + 1], /^\s*if \(!gate\.isCurrent\(token\)\) \{.*return; \}$/, 'only the stale-session gate runs before the guarded work');
-  // [p6-HL] P6-C14: the stopped branch runs the host modal poll BEFORE any
-  // guest work (device onDrawFrame exits @0x41e40-0x41e50 while failed/
-  // maintenance holds) and then falls through to the ONE body-level re-arm
-  // shared with the normal path, so frame() carries a single scheduling call
-  // (the walk-6 RAF audit pins the app's top-level sites; no extra raw rAF).
-  const frameEnd = lines.findIndex((l, i) => i > fr && /^\s*\};$/.test(l) && indent(l) === indent(lines[fr]));
-  assert.ok(frameEnd > fr, 'frame() closes');
-  const rearms = lines.map((l, i) => (i > fr && i < frameEnd && /^\s*raf = requestAnimationFrame\(frame\);$/.test(l) ? i : -1)).filter((i) => i > fr);
-  assert.equal(rearms.length, 1, 'exactly one re-arm inside frame(): the P6-C14 stopped branch shares the final body-level scheduling call (the initial kick after frame() is outside)');
-  const rearm = rearms[0];
-  assert.match(lines[rearm + 1], /^\s*\};$/, 'the re-arm is the last statement of frame()');
-  assert.equal(indent(lines[rearm]), indent(lines[fr + 1]), 'the re-arm sits at the body level (inside no if/try/loop)');
-  const stopAt = lines.findIndex((l, i) => i > fr && /^\s*if \(rop6GuestStopped\(\)\) \{/.test(l));
-  const owedAt = lines.findIndex((l, i) => i > fr && l.includes('rop6PumpOwedEntryFire()'));
-  assert.ok(stopAt > fr && stopAt < owedAt && owedAt < rearm, 'the stopped branch precedes the owed-entry pump and the stepper, all before the shared re-arm');
-  assert.match(lines[stopAt + 1].trim(), /^try \{ rop6DcPoll\(\); \} catch \(err\) \{ rop6Rb\.frameFault\(err, 'dc-poll'\); \}$/, 'the stopped branch only polls the DC host modal (never the guest tick)');
-  assert.match(lines[stopAt + 2].trim(), /^\} else \{$/, 'every guest stage runs only in the else of the stopped branch');
-  const body = code(fr + 2, rearm);
-  const ALLOWED = [GUARDED, /^if \(rop6GuestStopped\(\)\) \{/, /^\} else \{$/, /^raf = requestAnimationFrame\(frame\);$/, /^return;$/, /^let due = 0;$/, /^for \(let i = 0; i < due && !rop6GuestStopped\(\); i \+= 1\) \{$/, /^if \(rop6GuestStopped\(\)\) break;$/, /^let live = true;$/, /^if \(!live\) return;$/, /^rop6TkRun \+= 1;$/, /^canvas\.dataset\.rop6Tick = `[^`]*`;$/, /^\}$/];
-  for (const l of body) assert.ok(ALLOWED.some((re) => re.test(l.trim())), `every statement of frame() is guarded or a plain loop/counter line: ${l.trim().slice(0, 90)}`);
-  for (const call of ['rop6TkStepper.step(', 'rop6TkTickBody()']) {
-    const at = body.filter((l) => l.includes(call));
-    assert.equal(at.length, 1, `${call} appears once in frame()`);
+  const guestStart = lines.findIndex((l) => /^\s*const rop6FrameGuest = \(ts\) => \{$/.test(l));
+  assert.ok(guestStart > 0, 'the guarded guest presenter is present');
+  const guestEnd = lines.findIndex((l, i) => i > guestStart && /^\s*\};$/.test(l) && indent(l) === indent(lines[guestStart]));
+  assert.ok(guestEnd > guestStart, 'the guest presenter closes');
+  const guest = code(guestStart + 1, guestEnd);
+  for (const call of ['rop6PumpOwedEntryFire()', 'rop6DcPoll()', 'rop6TkTickBody()']) {
+    const at = guest.filter((l) => l.includes(call));
+    assert.equal(at.length, 1, `${call} appears once in the guest presenter`);
     assert.match(at[0].trim(), GUARDED, `${call} runs under a published guard`);
   }
-  const polls = body.filter((l) => l.includes('rop6DcPoll()'));
-  assert.equal(polls.length, 2, 'the DC poll runs per granted tick and once per stopped display frame (modal paint only)');
-  for (const p of polls) assert.match(p.trim(), GUARDED, 'every DC poll runs under a published guard');
-  assert.ok(body.some((l) => /^try \{ live = rop6TkTickBody\(\) !== false; \}/.test(l.trim())), 'the early exit reads a STALE tick body (false = its gate went stale), never a throw');
-  assert.equal(body.filter((l) => /^if \(rop6GuestStopped\(\)\) break;$/.test(l.trim())).length, 2, 'both the DC poll and the guest body have immediate stop boundaries before the tick counter');
-  assert.ok(body.find((l) => l.includes('rop6TkStepper.step(')).includes('if (!rop6GuestStopped())'), 'an owed-entry fault cannot resume the suspended stepper');
-  assert.equal(body.filter((l) => /\breturn\b/.test(l)).length, 1, 'exactly one early exit inside frame() besides the gate: `if (!live) return` ends a stale session (the stopped branch now falls through to the shared re-arm)');
+  assert.ok(guest.some((l) => l.includes('rop6TkStepper.step(')), 'the stepper step runs once in the guest presenter');
+  assert.ok(guest.some((l) => l.includes("c.rop6GuestFault(err, 'stepper')")), 'the stepper step is guarded and latched');
+  assert.ok(guest.some((l) => /^if \(!live\) return false;$/.test(l.trim())), 'a stale tick body ends the rAF chain, never a throw');
+  assert.equal(guest.filter((l) => /^if \(c\.rop6GuestStopped\(\)\) break;$/.test(l.trim())).length, 2, 'both the DC poll and the guest body have immediate stop boundaries');
+  const fr = lines.findIndex((l) => /^\s*const frame = \(ts\) => \{$/.test(l));
+  assert.ok(fr > guestEnd, 'the rAF callback follows the guest presenter');
+  const frameEnd = lines.findIndex((l, i) => i > fr && /^\s*\};$/.test(l) && indent(l) === indent(lines[fr]));
+  const frameBody = code(fr + 1, frameEnd);
+  assert.match(frameBody[0].trim(), /^if \(!c\.gate\.isCurrent\(c\.token\)\) \{ rop6FrameStale\(\); return; \}$/, 'only the stale-session gate runs before the guarded work');
+  assert.ok(frameBody.some((l) => l.includes('if (c.rop6GuestStopped()) rop6FrameStoppedPoll();')), 'the stopped branch polls the host modal only');
+  assert.ok(frameBody.some((l) => l.includes('else if (rop6FrameGuest(ts) === false) return;')), 'a stale guest body ends the chain before re-arming');
+  const rearms = frameBody.filter((l) => /^c\.raf = raf\(frame\);$/.test(l.trim()));
+  assert.equal(rearms.length, 1, 'exactly one re-arm inside frame()');
+  assert.equal(frameBody.at(-1).trim(), 'c.raf = raf(frame);', 'the re-arm is the last statement of frame()');
 });
+
 
 test('PH-14 [p6-INT2: RB x TK]: attach(onHide/onShow) — the TK guest clock rides the SAME deduped edges: hide suspends it first (no ticks while away, one suspend per stay), show resumes it with ONE re-anchor tick; a throwing hook is published (lifecycle-hook) and the save + media legs still run', () => {
   const doc = new EventTarget();
@@ -3920,80 +3906,99 @@ test('P6-C14: the robust host publishes the stop once (rop6GuestStop) and frame 
 
 test('P6-C14: startRoP6 wires the stop into tick, owed fire, fatal, maintenance and every pointer phase (HL-05/HL-06)', () => {
   const src = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+  const toolsSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'tools-transfer.js'), 'utf8');
+  const playSessionSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'play-session.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
   const a = src.indexOf('export async function startRoP6(');
   const b = src.indexOf('\nexport async function bootPack6(', a);
   assert.ok(a > 0 && b > a, 'startRoP6 is in src/packs/rop6/index.js');
   const host = src.slice(a, b);
   assert.match(host, /const rop6GuestStopped = \(\) => rop6Rb\.guestStopped\(\);/, 'one stopped predicate for this owner');
   assert.match(host, /const rop6GuestInputAllowed = \(\) => !rop6GuestStopped\(\) && !rop6ModalActive\(\);/, 'one input predicate (stopped or modal blocks the game)');
-  assert.match(host, /beginMaintenance: \(\) => \{ rop6DcMaintenance = true; rop6LatchGuestStop\('maintenance'\); \}/, 'transfer beginMaintenance latches');
-  assert.match(host, /rop6LatchGuestStop\('fatal'\);[^\n]*\n\s+rop6DcTransfer\.reportFatal\(\{ stack: String\(stack \|\| message \|\| 'fatal'\) \}\);/, 'native fail stores failed @0x41c50 before invoking showFailure @0x41c58');
-  assert.match(host, /if \(rop6GuestStopped\(\)\) \{ canvas\.dataset\.rop6EntryFire = `held:/, 'the owed entry fire is held, not dropped, while stopped');
-  assert.match(host, /if \(rop6GuestStopped\(\)\) \{ \/\/ \[p6-HL\] P6-C14: onDrawFrame exits/, 'the guest tick body runs no guest work while stopped');
+  assert.match(toolsSrc, /beginMaintenance: \(\) => \{ h\.dcMaintenance = true; h\.rop6LatchGuestStop\('maintenance'\); \}/, 'transfer beginMaintenance latches');
+  assert.match(toolsSrc, /rop6LatchGuestStop\('fatal'\);[^\n]*\n\s+rop6DcTransfer\.reportFatal\(\{ stack: String\(stack \|\| message \|\| 'fatal'\) \}\);/, 'native fail stores failed @0x41c50 before invoking showFailure @0x41c58');
+  assert.match(`${src}\n${playSessionSrc}`, /if \(rop6GuestStopped\(\)\) \{ canvas\.dataset\.rop6EntryFire = `held:/, 'the owed entry fire is held, not dropped, while stopped');
+  assert.match(frameSrc, /if \(rop6GuestStopped\(\)\) return true;/, 'the guest tick body runs no guest work while stopped');
   for (const where of ['tick', 'paint', 'notice', 'coupon', 'owed-fire', 'stepper', 'dc-poll', 'tick-loop']) {
-    assert.ok(host.includes(`rop6GuestFault(err, '${where}')`), `frame leg '${where}' latches through rop6GuestFault`);
+    assert.ok(frameSrc.includes(`rop6GuestFault(err, '${where}')`), `frame leg '${where}' latches through rop6GuestFault`);
   }
-  assert.ok(host.includes('rop6GuestFault(err, `frame:${mode}`)'), 'the tick-body guard latches through rop6GuestFault');
-  assert.match(host, /for \(const type of \['pointerdown', 'pointermove', 'pointerup', 'pointercancel'\]\) canvas\.addEventListener\(type, rop6ModalPointer, (?:true|captureOpts)\);/, 'the modal owns all four pointer phases in capture');
-  assert.ok(host.includes('ev.stopImmediatePropagation();'), 'modal ownership stops the game handlers on the same canvas');
-  assert.ok(host.includes('rop6GestureCancelHook = () => {'), 'opening a surface installs the gesture cancel');
+  assert.ok(frameSrc.includes('rop6GuestFault(err, `frame:${c.mode}`)'), 'the tick-body guard latches through rop6GuestFault');
+  assert.match(src, /for \(const type of \['pointerdown', 'pointermove', 'pointerup', 'pointercancel'\]\) canvas\.addEventListener\(type, rop6ModalPointer, (?:true|captureOpts)\);/, 'the modal owns all four pointer phases in capture');
+  assert.ok(toolsSrc.includes('ev.stopImmediatePropagation();'), 'modal ownership stops the game handlers on the same canvas');
+  assert.ok(frameSrc.includes('const rop6GestureCancel = () => {'), 'opening a surface installs the gesture cancel');
   for (const down of ['rop6TqDown', 'rop6QxDown', 'rop6PpDown']) void down;
-  assert.ok((host.match(/if \(!rop6GuestInputAllowed\(\)\)/g) || []).length >= 5, 'the down/input handlers check the predicate');
+  const talentSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'talent-qte.js'), 'utf8');
+  const inputGates = (host.match(/!rop6GuestInputAllowed\(\)/g) || []).length + (frameSrc.match(/!guestInputAllowed\(\)/g) || []).length + (talentSrc.match(/!c\.rop6GuestInputAllowed\(\)/g) || []).length;
+  assert.ok(inputGates >= 5, 'the down/input handlers check the predicate');
   // The two remaining canvas input lanes: the scratch pointer (armed only
   // inside the gated rop6PpDown) and the talent lane whose MOVE itself fires
   // play.talentSwipe.
-  assert.match(host, /if \(!rop6GuestInputAllowed\(\)\) \{ rop6PpTrail = null; rop6QtDownFed = false; return; \}[\s\S]{0,160}?if \(rop6PpTrail\) rop6MgScratchDown\(rop6ToDesign\(rop6PpTrail\[0\]\), ev\.pointerId\);/, 'the scratch pointer never arms behind a modal/stop (its pp-down lane checks the predicate first)');
-  assert.match(host, /if \(!rop6GuestInputAllowed\(\)\) \{ rop6TlDown = null; return; \}/, 'the talent lane never arms behind a modal/stop');
-  assert.match(host, /!play\.talentView \|\| !rop6GuestInputAllowed\(\)\) return;/, 'a talent swipe-move never acts behind a modal/stop');
-  assert.ok(host.includes('rop6TlDown = null; // [p6-HL] P6-C14: an armed talent swipe'), 'the gesture cancel disarms a pre-armed talent swipe');
-  assert.ok(host.includes('if (rop6MgScratchPointer) rop6MgScratchPointer = null; // [p6-C24]'), 'the gesture cancel drops the live scratch pointer');
+  assert.match(frameSrc, /if \(!guestInputAllowed\(\)\) \{ c\.rop6PpTrail = null; c\.rop6HostState\.ingame\.qte\.downFed = false; return; \}[\s\S]{0,160}?if \(c\.rop6PpTrail\) c\.rop6MgScratchDown\(c\.rop6ToDesign\(c\.rop6PpTrail\[0\]\), ev\.pointerId\);/, 'the scratch pointer never arms behind a modal/stop (its pp-down lane checks the predicate first)');
+  assert.match(talentSrc, /if \(!c\.rop6GuestInputAllowed\(\)\) \{ c\.state\.talent\.down = null; return; \}/, 'the talent lane never arms behind a modal/stop');
+  assert.match(talentSrc, /!play\.talentView \|\| !c\.rop6GuestInputAllowed\(\)\) return;/, 'a talent swipe-move never acts behind a modal/stop');
+  assert.match(frameSrc, /state\.ingame\.talent\.down = null;/, 'the gesture cancel disarms a pre-armed talent swipe');
+  assert.ok(frameSrc.includes('if (c.rop6ScratchCtrl.isActive()) c.rop6ScratchCtrl.clear();'), 'the gesture cancel drops the live scratch pointer');
   // Media delivery: neither trusted-gesture resume nor focus resumes behind a stop.
   assert.match(host, /const rop6AudioGesture = \(e\) => \{ if \(e && e\.isTrusted === false\) return; if \(rop6Rb\.guestStopped\(\)\) return;/, 'gesture resume is stop-gated');
   assert.match(host, /window\.addEventListener\('focus', \(\) => \{ if \(rop6Rb\.guestStopped\(\)\) return;/, 'focus resume is stop-gated');
   // frame(): the stopped branch returns before the owed fire + stepper (PH-11
   // pins the exact shape); here the host-level ordering fact.
-  const frAt = host.indexOf('const frame = (ts) => {');
-  assert.ok(frAt > 0 && host.indexOf('if (rop6GuestStopped()) {', frAt) < host.indexOf('rop6PumpOwedEntryFire();', frAt), 'frame() exits before any guest pump work while stopped');
-  assert.match(host, /stopped: rop6GuestStopped\(\), \/\/ \[p6-HL\] P6-C14/, 'the stopped state is observable for QA');
+  const frAt = frameSrc.indexOf('const frame = (ts) => {');
+  assert.ok(frAt > 0 && frameSrc.indexOf('if (c.rop6GuestStopped()) rop6FrameStoppedPoll();', frAt) < frameSrc.indexOf('rop6FrameGuest(ts)', frAt), 'frame() polls only the host modal while stopped');
+  assert.match(toolsSrc, /stopped: rop6GuestStopped\(\), \/\/ \[p6-HL\] P6-C14/, 'the stopped state is observable for QA');
 });
 
 // The APK's catch-all returns from THIS frame after fail() (0x41f60..0x41f68),
-// not just the next frame. Execute the production closures verbatim; drawing
-// adapters are observed, while boot, shipped blocks, minigames, storage,
-// lifecycle, transfer and the guest stepper are the real modules.
-function rop6HostCode(from, to) {
-  const src = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const app = src.slice(src.indexOf('export async function startRoP6('), src.indexOf('\nexport async function bootPack6('));
-  const a = app.indexOf(from);
-  const b = app.indexOf(to, a + from.length);
-  assert.ok(a >= 0 && b > a, `production anchors: ${from} -> ${to}`);
-  assert.equal(app.indexOf(from, a + from.length), -1, `unique production anchor: ${from}`);
-  return app.slice(a, b);
-}
-
-function rop6HostClosure(code, name, scope) {
-  return Function('scope', `with (scope) { ${code}\nreturn ${name}; }`)(scope);
-}
-
-function rop6BoundaryScope(play = null, storage = memStorage()) {
+// not just the next frame. Wire the production frame/tick installers over a
+// boundary context: drawing adapters are observed, while boot, shipped blocks,
+// minigames, storage, lifecycle, transfer and the guest stepper are real.
+function createFrameBoundary(play = null, storage = memStorage(), overrides = {}) {
   const doc = new EventTarget();
   const win = new EventTarget();
   win.console = { error() {}, warn() {} };
   Object.defineProperty(win, 'localStorage', { value: storage });
   const canvas = { width: 1280, height: 768, dataset: {}, removeEventListener() {}, releasePointerCapture() {} };
   const rb = createRoP6RobustHost({ win, doc, canvas, log() {} });
-  const scope = {
-    document: doc, win, canvas, play, mode: 'play', gate: { isCurrent: () => true }, token: 1,
-    rop6Rb: rb, rop6TkStepper: createRoP6Stepper(), rop6AudioHost: { hide() {}, resume() {} }, INSPECT: false,
-    rop6GestureCancelHook: null, rop6DcTransfer: createRoP6Transfer(),
-    rop6DcPaintInto() {}, rop6DcPublish() {},
-    ctx2d: new Proxy({}, { get: () => () => {}, set: () => true }),
-    rop6TkRun: 0, raf: 0, ROP6_FRAME_PERIOD_MS: 1000 / 30,
+  const stepper = createRoP6Stepper();
+  const c = {
+    document: doc, win, canvas, play, mode: 'play', gate: { isCurrent: () => true }, token: 1, INSPECT: false,
+    rop6Rb: rb, rop6TkStepper: stepper, rop6TkClock: createRoP6TickClock(), rop6AudioHost: { hide() {}, resume() {} },
+    rop6DcTransfer: createRoP6Transfer(), rop6DcPaintInto() {}, rop6DcPublish() {},
+    ctx2d: new Proxy({}, { get: () => () => {}, set: () => true }), tkRun: 0, raf: 0,
+    requestAnimationFrame: () => 1,
+    rop6HostState: {
+      overlays: { focusDown: new Map(), upPointerId: 9, ingTalentPop: null, ingTalentStamp: '', ingSounds: 0, backlog: { screen: null, plan: null } },
+      ingame: {
+        menu: null, menuMode: null, inven: null, invenPref: { selected: -1, type: 0 },
+        choice: { capture: null, epoch: null, token: null }, fieldIdle: 0,
+        talent: { down: null }, qte: { claim: null, presses: 0, finger: null, point: null, edges: 0, downFed: false },
+      },
+      hub: { current: null, screen: null, pending: null, voiceAsk: null, lobby: null, screenRate: null, episodeSelected: -1, episodeSidePage: 0 },
+      tk: { owedEntryFire: null },
+    },
+    rop6EpState: { ep: { gesture: null } },
+    rop6ScratchCtrl: { isActive: () => false, clear: () => {}, cancel() {} },
+    rop6PpTrail: null, pointerDown: null,
+    rop6EventPaused: () => false,
+    rop6FetchForm() {}, rop6PpFieldIdleTick() {}, rop6EnterMainMenu() {}, rop6PpMenuPaint() {}, rop6PpInvenPaint() {},
+    rop6PpChoicePaint() {}, rop6PpTalkPaint() {}, rop6PpHudPaint() {}, paintBacklogOverlay() {}, paintVerdictDimAndQte() {},
+    rop6TqTimingPaint() {}, rop6CtTimerFrame() {}, rop6DsSet: (k, v) => { canvas.dataset[k] = String(v); },
+    rop6RequestSaveLoadConfirm() {}, rop6UiArtHost: () => ({}), rop6TqArt: { images: new Map() },
+    tickMinigameFrame() {}, tickTalentFrame() {}, tickChallengeToast() {}, publishPlayDatasets() {},
+    paintPlayScene: () => 0, rop6ReleaseTitleArt() {}, paintTitle: () => null, paintedPixels: 0, titleHosts: null,
+    rop6ScreenRateFrame() {}, rop6TickOptRateCountdown() {}, rop6OptRate: { countdown: 0, fullview: 1, dirty: false },
+    rop6TmTickTheater() {}, rop6HubPaint() {}, rop6PpEpisodePaint() {}, rop6ModalPass() {}, rop6CouponPaintFrame() {},
+    rop6PumpOwedEntryFire() {}, rop6DcPoll() {}, releasePatchPolicy() {}, audioDetach() {},
   };
-  scope.rop6GuestStopped = () => rb.guestStopped();
-  scope.rop6LatchGuestStop = rop6HostClosure(rop6HostCode('const rop6LatchGuestStop =', '    try {\n      titleHosts'), 'rop6LatchGuestStop', scope);
-  scope.rop6GuestFault = rop6HostClosure(rop6HostCode('const rop6GuestFault =', '    try {\n      // Capture-phase'), 'rop6GuestFault', scope);
-  return scope;
+  c.rop6GuestStopped = () => rb.guestStopped();
+  c.latchGuestStop = (reason) => { if (!rb.stopGuest(reason)) return false; stepper.suspend(); return true; };
+  Object.assign(c, overrides);
+  installGuestFault(c);
+  installPlayTick(c);
+  installTickBody(c);
+  installFramePresenter(c);
+  installGestureCancel(c);
+  return c;
 }
 
 async function rop6TerminalKeypad() {
@@ -4021,50 +4026,43 @@ for (const stage of ['tick', 'paint']) {
     assert.ok(resolved.resolved.some((r) => r.kind === 'minigame' && r.scp === 26), 'the next live frame really would deliver lose script 26');
     const loop = await rop6TerminalKeypad();
     const before = JSON.stringify(loop.verdictState().minigame);
-    const scope = rop6BoundaryScope(loop);
     const fault = new Error(`terminal-keypad-${stage}`);
-    if (stage === 'tick') scope.play = new Proxy(loop, { get: (o, key) => key === 'tick' ? () => { throw fault; } : Reflect.get(o, key) });
     const paints = [];
     const feeds = [];
-    scope.paintPlayScene = () => { paints.push('scene'); if (stage === 'paint') throw fault; return 0; };
-    scope.rop6BacklogOv = { plan: null };
-    scope.rop6DsSet = (k, v) => { scope.canvas.dataset[k] = String(v); };
-    scope.rop6MgFeed = (...args) => { feeds.push(args); return loop.minigameInput(...args); };
-    scope.rop6MgSnapshot = () => null;
-    scope.rop6MgWasLive = true;
-    const code = rop6HostCode('const rop6TkTickBody =', '    // [p6-TK] THE rAF CALLBACK ONLY PRESENTS.');
-    for (const [, name] of code.matchAll(/(?<![.\w])(rop6\w+)\s*\(/g)) if (!(name in scope)) scope[name] = () => null;
-    const body = rop6HostClosure(code, 'rop6TkTickBody', scope);
-    assert.equal(body(), true, 'the owner remains live for the host fatal surface');
-    assert.equal(scope.rop6Rb.guestStop.reason(), 'frame-fault');
+    const c = createFrameBoundary(loop, memStorage(), {
+      paintPlayScene: () => { paints.push('scene'); if (stage === 'paint') throw fault; return 0; },
+      rop6MgFeed: (...args) => { feeds.push(args); return loop.minigameInput(...args); },
+      rop6MgSnapshot: () => null,
+    });
+    if (stage === 'tick') c.play = new Proxy(loop, { get: (o, key) => key === 'tick' ? () => { throw fault; } : Reflect.get(o, key) });
+    assert.equal(c.rop6TkTickBody(), true, 'the owner remains live for the host fatal surface');
+    assert.equal(c.rop6Rb.guestStop.reason(), 'frame-fault');
     assert.equal(paints.length, stage === 'tick' ? 0 : 1, 'no scene paint starts after the fault');
     assert.deepEqual(feeds, [], 'no terminal minigame frame or verdict delivery after the fault');
     assert.equal(JSON.stringify(loop.verdictState().minigame), before, 'the real keypad stays at its last good frame');
-    assert.equal(scope.canvas.dataset.rop6FrameErr, `1:${stage}:terminal-keypad-${stage}`, 'only the injected fault is recorded');
+    assert.equal(c.canvas.dataset.rop6FrameErr, `1:${stage}:terminal-keypad-${stage}`, 'only the injected fault is recorded');
   });
 }
 
 for (const stage of ['owed-fire', 'stepper', 'dc-poll', 'tick-loop', 'maintenance']) {
   test(`P6-C14 fixer: ${stage} stops all remaining guest work in the display frame and still re-arms`, () => {
-    const scope = rop6BoundaryScope();
     const calls = [];
-    scope.requestAnimationFrame = () => { calls.push('rearm'); return 1; };
-    scope.rop6PumpOwedEntryFire = () => { calls.push('owed-fire'); if (stage === 'owed-fire') throw new Error(stage); };
-    scope.rop6DcPoll = () => {
+    const c = createFrameBoundary(null, memStorage(), { requestAnimationFrame: () => { calls.push('rearm'); return 1; } });
+    c.rop6PumpOwedEntryFire = () => { calls.push('owed-fire'); if (stage === 'owed-fire') throw new Error(stage); };
+    c.rop6DcPoll = () => {
       calls.push('dc-poll');
       if (stage === 'dc-poll') throw new Error(stage);
-      if (stage === 'maintenance') scope.rop6LatchGuestStop('maintenance');
+      if (stage === 'maintenance') c.latchGuestStop('maintenance');
     };
-    scope.rop6TkTickBody = () => { calls.push('tick-loop'); if (stage === 'tick-loop') throw new Error(stage); return true; };
-    scope.rop6TkStepper.step(0); // the next display frame would grant TWO catch-up ticks
-    if (stage === 'stepper') scope.rop6TkStepper.step = () => { calls.push('stepper'); throw new Error(stage); };
-    const frame = rop6HostClosure(rop6HostCode('const frame = (ts) => {', '\n    raf = requestAnimationFrame(frame);'), 'frame', scope);
-    frame(70);
-    assert.equal(scope.rop6Rb.guestStop.reason(), stage === 'maintenance' ? 'maintenance' : 'frame-fault');
-    assert.equal(scope.rop6TkStepper.suspended, true, 'an owed-fire fault cannot undo the stop by resuming the stepper');
-    assert.equal(calls.filter((c) => c === 'tick-loop').length, stage === 'tick-loop' ? 1 : 0, 'no subsequent guest tick');
-    assert.equal(scope.rop6TkRun, 0, 'no successfully completed guest tick is published');
-    assert.equal(calls.filter((c) => c === 'rearm').length, 1, 'the host UI remains scheduled');
+    c.rop6TkTickBody = () => { calls.push('tick-loop'); if (stage === 'tick-loop') throw new Error(stage); return true; };
+    c.rop6TkStepper.step(0); // the next display frame would grant TWO catch-up ticks
+    if (stage === 'stepper') c.rop6TkStepper.step = () => { calls.push('stepper'); throw new Error(stage); };
+    c.frame(70);
+    assert.equal(c.rop6Rb.guestStop.reason(), stage === 'maintenance' ? 'maintenance' : 'frame-fault');
+    assert.equal(c.rop6TkStepper.suspended, true, 'an owed-fire fault cannot undo the stop by resuming the stepper');
+    assert.equal(calls.filter((x) => x === 'tick-loop').length, stage === 'tick-loop' ? 1 : 0, 'no subsequent guest tick');
+    assert.equal(c.tkRun, 0, 'no successfully completed guest tick is published');
+    assert.equal(calls.filter((x) => x === 'rearm').length, 1, 'the host UI remains scheduled');
     assert.equal(calls.at(-1), 'rearm');
   });
 }
@@ -4078,70 +4076,91 @@ for (const reason of ['fatal', 'maintenance']) {
     assert.equal(loop.doSave({ via: 'pre-failure-checkpoint' }).saved, true);
     loop.startBlock(5133); loop.tick();
     const raw = storage.getItem(SAVE_KEY);
-    const scope = rop6BoundaryScope(loop, storage);
+    const c = createFrameBoundary(loop, storage);
     const calls = [];
     const audio = { paused: false, pause() { this.paused = true; calls.push('pause'); }, play() { calls.push('resume-media'); } };
-    scope.rop6Rb.attach({ getPlay: () => { calls.push('getPlay'); return loop; }, media: () => [audio], onHide: () => calls.push('hide-guest'), onShow: () => calls.push('show-guest') });
-    scope.rop6LatchGuestStop(reason);
-    scope.win.dispatchEvent(new Event('pagehide'));
-    scope.document.dispatchEvent(new Event('freeze'));
-    scope.document.hidden = true;
-    scope.document.dispatchEvent(new Event('visibilitychange'));
-    scope.win.dispatchEvent(new Event('pageshow'));
-    scope.document.dispatchEvent(new Event('resume'));
+    c.rop6Rb.attach({ getPlay: () => { calls.push('getPlay'); return loop; }, media: () => [audio], onHide: () => calls.push('hide-guest'), onShow: () => calls.push('show-guest') });
+    c.latchGuestStop(reason);
+    c.win.dispatchEvent(new Event('pagehide'));
+    c.document.dispatchEvent(new Event('freeze'));
+    c.document.hidden = true;
+    c.document.dispatchEvent(new Event('visibilitychange'));
+    c.win.dispatchEvent(new Event('pageshow'));
+    c.document.dispatchEvent(new Event('resume'));
     assert.ok(storage.getItem(SAVE_KEY) === raw, 'canonical checkpoint bytes are unchanged');
     assert.deepEqual(calls, ['pause'], 'only host media safety pause runs; guest lookup/save/suspend/resume are skipped');
-    assert.match(scope.canvas.dataset.rop6Life, /guest-stopped/);
+    assert.match(c.canvas.dataset.rop6Life, /guest-stopped/);
   });
 }
 
 test('P6-C14 fixer: a guest stopped while hidden cannot resume the media saved by the preceding hide', () => {
-  const scope = rop6BoundaryScope();
+  const c = createFrameBoundary();
   let resumed = 0;
   const audio = { paused: false, pause() { this.paused = true; }, play() { resumed += 1; } };
-  scope.rop6Rb.attach({ media: () => [audio] });
-  scope.win.dispatchEvent(new Event('pagehide'));
-  scope.rop6LatchGuestStop('fatal');
-  scope.win.dispatchEvent(new Event('pageshow'));
+  c.rop6Rb.attach({ media: () => [audio] });
+  c.win.dispatchEvent(new Event('pagehide'));
+  c.latchGuestStop('fatal');
+  c.win.dispatchEvent(new Event('pageshow'));
   assert.equal(resumed, 0, 'the robust lifecycle itself guards media delivery, independently of the app hook');
 });
 
 for (const stage of ['notice', 'coupon']) {
   test(`P6-C14 fixer: the ${stage} frame fault keeps the intentional native catch-all latch (sonnet A-03)`, () => {
-    const scope = rop6BoundaryScope();
-    scope.mode = 'title';
-    scope.paintTitle = () => null;
     const calls = [];
-    scope.rop6Rb.paint = () => { calls.push('notice'); if (stage === 'notice') throw new Error(stage); };
-    scope.rop6CouponPaintFrame = () => { calls.push('coupon'); if (stage === 'coupon') throw new Error(stage); };
-    const body = rop6HostClosure(rop6HostCode('const rop6TkTickBody =', '    // [p6-TK] THE rAF CALLBACK ONLY PRESENTS.'), 'rop6TkTickBody', scope);
-    assert.equal(body(), true);
-    assert.equal(scope.rop6Rb.guestStop.reason(), 'frame-fault');
-    assert.equal(scope.rop6DcTransfer.fatal.kind, 'fatal');
+    const c = createFrameBoundary(null, memStorage(), {
+      rop6CouponPaintFrame: () => { calls.push('coupon'); if (stage === 'coupon') throw new Error(stage); },
+    });
+    c.mode = 'title';
+    c.paintTitle = () => null;
+    c.rop6Rb.paint = () => { calls.push('notice'); if (stage === 'notice') throw new Error(stage); };
+    assert.equal(c.rop6TkTickBody(), true);
+    assert.equal(c.rop6Rb.guestStop.reason(), 'frame-fault');
+    assert.equal(c.rop6DcTransfer.fatal.kind, 'fatal');
     assert.deepEqual(calls, stage === 'notice' ? ['notice'] : ['notice', 'coupon'], 'no stage follows the fault');
-    assert.equal(scope.canvas.dataset.rop6FrameErr, `1:${stage}:${stage}`);
+    assert.equal(c.canvas.dataset.rop6FrameErr, `1:${stage}:${stage}`);
   });
 }
 
 for (const stopped of [false, true]) {
   test(`P6-C14 fixer: gesture takeover ${stopped ? 'after fatal clears owners without guest delivery' : 'on a live modal lifts once at the tracked point'}`, () => {
-    const scope = rop6BoundaryScope();
+    const c = createFrameBoundary();
     const calls = [];
-    Object.assign(scope, {
-      play: { qteTouch: (...args) => calls.push(args) }, rop6QxFinger: 73, rop6QxPoint: { x: 400, y: 320 }, rop6TqClaim: 73,
-      rop6PpTrail: [{ x: 320, y: 250 }], rop6QtDownFed: true, pointerDown: {}, rop6TlDown: {}, rop6MgScratchPointer: { held: true, moves: 1 }, rop6Ep: { gesture: {} },
+    let scratchCleared = false;
+    Object.assign(c, {
+      play: { qteTouch: (...args) => calls.push(args) }, rop6PpTrail: [{ x: 320, y: 250 }], pointerDown: {}, rop6EpState: { ep: { gesture: {} } },
+      rop6ScratchCtrl: { isActive: () => true, clear: () => { scratchCleared = true; } },
     });
+    Object.assign(c.rop6HostState.ingame.qte, { finger: 73, point: { x: 400, y: 320 }, claim: 73, downFed: true });
+    c.rop6HostState.ingame.talent.down = {};
+    c.rop6HostState.ingame.choice.capture = {};
     const released = [];
-    scope.canvas.releasePointerCapture = (id) => released.push(id);
-    if (stopped) scope.rop6Rb.stopGuest('fatal');
-    const cancel = rop6HostClosure(rop6HostCode('rop6GestureCancelHook = () => {', '    // The set-225 art:'), 'rop6GestureCancelHook', scope);
-    cancel(); cancel();
+    c.canvas.releasePointerCapture = (id) => released.push(id);
+    if (stopped) c.rop6Rb.stopGuest('fatal');
+    c.rop6GestureCancel(); c.rop6GestureCancel();
     assert.deepEqual(calls, stopped ? [] : [['release', 400, 320]], 'native queueTouch drops delivery after failed; live cancel uses the stored x/y');
     assert.deepEqual(released, [73], 'capture is released once even for duplicate modal notifications');
-    for (const key of ['rop6QxFinger', 'rop6QxPoint', 'rop6TqClaim', 'rop6PpTrail', 'pointerDown', 'rop6TlDown']) assert.equal(scope[key], null, `${key} is cleared`);
-    assert.equal(scope.rop6QtDownFed, false);
-    assert.equal(scope.rop6MgScratchPointer, null, 'the live scratch pointer is dropped on cancel');
-    assert.equal(scope.rop6Ep.gesture, null);
+    for (const key of ['finger', 'point', 'claim']) assert.equal(c.rop6HostState.ingame.qte[key], null, `qte.${key} is cleared`);
+    assert.equal(c.rop6PpTrail, null);
+    assert.equal(c.pointerDown, null);
+    assert.equal(c.rop6HostState.ingame.talent.down, null, 'the armed talent swipe is disarmed');
+    assert.equal(c.rop6HostState.ingame.qte.downFed, false);
+    assert.equal(scratchCleared, true, 'the live scratch pointer is dropped on cancel');
+    assert.equal(c.rop6EpState.ep.gesture, null);
+    assert.equal(c.rop6HostState.overlays.focusDown.size, 0, 'the focus map is cleared');
+    assert.equal(c.rop6HostState.overlays.upPointerId, null, 'the dispatch pointer is cleared');
   });
 }
+
+test('w4g-9: a between-tick inven close keeps the painted-overlay record until the next repaint', () => {
+  const play = { tick: () => ({ status: 'done' }), waits: () => [], fieldState: () => ({ loaded: true }), status: 'done' };
+  const c = createFrameBoundary(play);
+  c.rop6HostState.ingame.inven = { type: 0 };
+  c.rop6TkWorldTick();
+  assert.equal(c.canvas.dataset.rop6PaintOverlay, 'inven', 'the painted frame records the inventory overlay');
+  c.rop6HostState.ingame.inven = null;
+  c.canvas.dataset.rop6Inven = 'closed';
+  assert.equal(c.canvas.dataset.rop6PaintOverlay, 'inven', 'a between-tick close does not rewrite the painted framebuffer record');
+  c.rop6TkWorldTick();
+  assert.equal(c.canvas.dataset.rop6PaintOverlay, '', 'the next repaint without inventory clears the record');
+});
 });

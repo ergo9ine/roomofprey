@@ -20,6 +20,8 @@
  * Rules (digits, selection, answer check) stay in session.js.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 /** Logical picture base (native centered 120x146 at (60,127)). */
 export const LOCK_BASE_X = 60;
 export const LOCK_BASE_Y = 127;
@@ -42,6 +44,9 @@ export const LOCK_TOUCH_DOWN_H = 15;
 
 /** Native confirm zone (baseX+46, baseY+116, 33x14). */
 export const LOCK_CONFIRM = Object.freeze({ x: 106, y: 243, w: 33, h: 14 });
+
+// Native down-arrow touch row behind ROP1-B101 (baseY+77 vs the painted baseY+76).
+const LOCK_NATIVE_DOWN_Y = LOCK_TOUCH_DOWN_Y + 1;
 
 /** Hold-repeat: first repeat after 1000ms, then every 4th paint. */
 export const LOCK_HOLD_MS = 1000;
@@ -71,60 +76,116 @@ export function lockIndicatorOrigins(selected) {
   };
 }
 
-/** Touch rect of digit column i (12x21 at baseX+LOCK_X[i], baseY+51). */
-export function lockDigitRect(index) {
-  if (!Number.isInteger(index) || index < 0 || index > 2) {
-    throw new RangeError(`lock visual: index must be 0..2, got ${index}`);
-  }
+/** Native digit touch rect (ROP1-B47 disabled): baseX+41+15i, baseY+51, 12x21. */
+function lockDigitRectFor(index, nativeGeometry) {
   return {
-    x: LOCK_BASE_X + LOCK_X[index],
+    x: LOCK_BASE_X + (nativeGeometry ? LOCK_TOUCH_DX + LOCK_TOUCH_STEP * index : LOCK_X[index]),
     y: LOCK_BASE_Y + LOCK_GLYPH_Y,
     w: LOCK_GLYPH_W,
     h: LOCK_GLYPH_H,
   };
 }
 
+/** Touch rect of digit column i (12x21 at baseX+LOCK_X[i], baseY+51). */
+export function lockDigitRect(index, policy = null) {
+  if (!Number.isInteger(index) || index < 0 || index > 2) {
+    throw new RangeError(`lock visual: index must be 0..2, got ${index}`);
+  }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  return lockDigitRectFor(index, !effectivePolicy.isEnabled('ROP1-B47'));
+}
+
+/** Native arrow touch rects (ROP1-B101 disabled): baseX+41+15*sel, up baseY+40, down baseY+77. */
+function lockArrowRectsFor(selected, nativeGeometry) {
+  const x = LOCK_BASE_X + (nativeGeometry
+    ? LOCK_TOUCH_DX + LOCK_TOUCH_STEP * selected
+    : LOCK_X[selected]);
+  return {
+    up: { x, y: LOCK_BASE_Y + LOCK_TOUCH_UP_Y, w: LOCK_GLYPH_W, h: LOCK_TOUCH_UP_H },
+    down: {
+      x,
+      y: LOCK_BASE_Y + (nativeGeometry ? LOCK_NATIVE_DOWN_Y : LOCK_TOUCH_DOWN_Y),
+      w: LOCK_GLYPH_W,
+      h: LOCK_TOUCH_DOWN_H,
+    },
+  };
+}
+
 /** Touch rect of the up/down arrows for the current selection. */
-export function lockArrowRects(selected) {
+export function lockArrowRects(selected, policy = null) {
   if (!Number.isInteger(selected) || selected < 0 || selected > 2) {
     throw new RangeError(`lock visual: selected must be 0..2, got ${selected}`);
   }
   // Approved ROP1-B101 (S14-01, round 9): the APK offsets lock arrow touch rects to baseX+41+15*sel and down y=baseY+77; the port aligns up/down arrow touch rects with LOCK_X and painted down y=baseY+76.
-  const x = LOCK_BASE_X + LOCK_X[selected];
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  return lockArrowRectsFor(selected, !effectivePolicy.isEnabled('ROP1-B101'));
+}
+
+function inRect(x, y, r, inclusive) {
+  // Approved ROP1-B131 (S14-02, round 14): the APK uses inclusive upper bounds (MainFrame_isPointInZone 0x4db3c); the port compares with strict upper bounds (x < r.x + r.w, y < r.y + r.h) so zones match their drawn art.
+  if (inclusive) return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+function lockHitFlags(policy) {
   return {
-    up: { x, y: LOCK_BASE_Y + LOCK_TOUCH_UP_Y, w: LOCK_GLYPH_W, h: LOCK_TOUCH_UP_H },
-    down: { x, y: LOCK_BASE_Y + LOCK_TOUCH_DOWN_Y, w: LOCK_GLYPH_W, h: LOCK_TOUCH_DOWN_H },
+    b47: policy.isEnabled('ROP1-B47'),
+    b101: policy.isEnabled('ROP1-B101'),
+    b131: policy.isEnabled('ROP1-B131'),
   };
 }
 
-function inRect(x, y, r) {
-  // Approved ROP1-B131 (S14-02, round 14): the APK uses inclusive upper bounds (MainFrame_isPointInZone 0x4db3c); the port compares with strict upper bounds (x < r.x + r.w, y < r.y + r.h) so zones match their drawn art.
-  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+function computeLockHit(x, y, selected, flags) {
+  const inclusive = !flags.b131;
+  const digitNative = !flags.b47;
+  // Shared ID4/5/6 native branch checks all digit columns before arrows
+  // (0x53150/0x53470/0x53520 -> return; up is only later at 0x53610).
+  // Inclusive digit/up rectangles overlap at y=178..182.
+  for (let i = 0; i < 3; i += 1) {
+    if (inRect(x, y, lockDigitRectFor(i, digitNative), inclusive)) return { kind: 'digit', index: i };
+  }
+  const arrows = lockArrowRectsFor(selected, !flags.b101);
+  if (inRect(x, y, arrows.up, inclusive)) return { kind: 'up', index: selected, dir: 'up' };
+  if (inRect(x, y, arrows.down, inclusive)) return { kind: 'down', index: selected, dir: 'down' };
+  if (inRect(x, y, LOCK_CONFIRM, inclusive)) return { kind: 'confirm' };
+  return null;
 }
+
+function lockHitKey(hit) {
+  if (hit === null) return '';
+  return [hit.kind, hit.index ?? '', hit.dir ?? ''].join(':');
+}
+
+const LOCK_HIT_SITES = Object.freeze([
+  Object.freeze(['ROP1-B47', 'b47', 'minigames.lock.digitTouch']),
+  Object.freeze(['ROP1-B101', 'b101', 'minigames.lock.arrowTouch']),
+  Object.freeze(['ROP1-B131', 'b131', 'minigames.lock.hitBounds']),
+]);
 
 /**
  * Map one logical-screen point to a lock action (native touch zones):
  * digit-column select, up/down arrows of the current selection, or the
- * 33x14 confirm zone. Returns null outside all zones.
+ * 33x14 confirm zone. Returns null outside all zones. Optional PatchPolicy
+ * replays the native touch geometry for disabled approved IDs.
  */
-export function lockHitFromPoint(x, y, selected) {
+export function lockHitFromPoint(x, y, selected, policy = null) {
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
     return null;
   }
   if (!Number.isInteger(selected) || selected < 0 || selected > 2) {
     throw new RangeError(`lock visual: selected must be 0..2, got ${selected}`);
   }
-  // Shared ID4/5/6 native branch checks all digit columns before arrows
-  // (0x53150/0x53470/0x53520 -> return; up is only later at 0x53610).
-  // Inclusive digit/up rectangles overlap at y=178..182.
-  for (let i = 0; i < 3; i += 1) {
-    if (inRect(x, y, lockDigitRect(i))) return { kind: 'digit', index: i };
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const flags = lockHitFlags(effectivePolicy);
+  const hit = computeLockHit(x, y, selected, flags);
+  const key = lockHitKey(hit);
+  for (const [id, flag, site] of LOCK_HIT_SITES) {
+    if (!flags[flag]) continue;
+    if (lockHitKey(computeLockHit(x, y, selected, { ...flags, [flag]: false })) !== key) {
+      effectivePolicy.patchFired({ id, site, detail: { x, y, selected, hit } });
+    }
   }
-  const arrows = lockArrowRects(selected);
-  if (inRect(x, y, arrows.up)) return { kind: 'up', index: selected, dir: 'up' };
-  if (inRect(x, y, arrows.down)) return { kind: 'down', index: selected, dir: 'down' };
-  if (inRect(x, y, LOCK_CONFIRM)) return { kind: 'confirm' };
-  return null;
+  return hit;
 }
 
 /**

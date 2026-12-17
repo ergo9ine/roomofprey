@@ -211,41 +211,6 @@ export function isPlainEscapeKey(event, doc = globalThis.document) {
   return !(doc && isEditableKeyTarget(doc.activeElement));
 }
 
-/**
- * @typedef {object} PackSelectorLocationLike
- * @property {string} [pathname]
- * @property {string} [href]
- * @property {(url: string | URL) => void} [assign]
- */
-
-/**
- * Navigate cleanly back to the pack selector (`/` or subpath `/roomofprey/`),
- * clearing `?game=...` without closing the browser tab.
- *
- * @param {{ locationObj?: PackSelectorLocationLike | null }} [options]
- * @returns {boolean}
- */
-export function navigateToPackSelector({ locationObj = globalThis.location } = {}) {
-  if (!locationObj || typeof locationObj !== 'object') return false;
-  const target = typeof locationObj.pathname === 'string' && locationObj.pathname.length > 0
-    ? locationObj.pathname
-    : '?select=1';
-  try {
-    if (typeof locationObj.assign === 'function') {
-      locationObj.assign(target);
-      return true;
-    }
-    if ('href' in locationObj) {
-      locationObj.href = target;
-      return true;
-    }
-    return false;
-  } catch {
-    /* expected: restricted location in sandboxed/mocked environment */
-    return false;
-  }
-}
-
 function getDomRef(doc, id) {
   try {
     return typeof doc?.getElementById === 'function' ? doc.getElementById(id) : null;

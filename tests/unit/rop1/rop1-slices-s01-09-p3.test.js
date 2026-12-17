@@ -30,12 +30,13 @@ import { createNativeNetworkMenu, describeControls, networkBaseYForPack } from '
 import { logicalPointForEvent } from '../../../src/ui/native-overlay-scale.js';
 import { advanceOwner, buildCharacterRows, CANCEL_ZONE, CHAR_SCROLLBAR, characterListTouch, createCharacterDetail, createCharacterList, createHelpMenu, createKeywordDetail, createMenuOwner, createOptionsMenu, createQuitMenu, HELP_GEOMETRY, helpDefaultColor, helpTitleBar, helpTouch, mountHelpMenu, mountOptionsMenu, mountQuitMenu, optionRowZone, optionsTouch, paginateHelpBody, quitRowZone, quitTouch, restampState } from '../../../src/ui/native-secondary-menu.js';
 import { CANCEL_TOUCH_RECT, CONTINUE_TOUCH, createNativeTitleMenu, endingCellRect, endingIdAtPoint, FRESH_TOUCH_RECTS, MAIN_TOUCH_RECTS, mountNativeTitleMenu, NEW_TOUCH_RECTS, pointInRect } from '../../../src/ui/native-title-menu.js';
+import { slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
 import * as completeness from '../../../tools/asset-completeness-rop123.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
-import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
+import { loadDialogueChoiceModules, makeDialogueChoiceHost } from '../../../tools/rop-audit/rop1-dialogue-choice-fast-audit.mjs';
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
-import { catalogCharacterData, extractRoomHost, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { catalogCharacterData, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { createRop1HostContext, readRop1HostFile, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { expectHeldUntilPrepared, flush, titleHost } from '../../helpers/s07-title-bgm-hold.js';
 import { downWhenIdle, followupBrowser } from '../../helpers/s08-followup-browser.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
@@ -43,7 +44,6 @@ import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import path, { resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -280,7 +280,7 @@ test('ROP1-B381 (S08-02): SERVED_TEXT_OVERRIDES declare every B381 override', ()
 
 test('ROP1-B381 (S08-02): the markers sit on their sites', () => {
   const catalogsSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop1/core/patches/catalog-overlay.js'), 'utf8');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  const appSrc = readRop1HostSources();
   const secondarySrc = fs.readFileSync(path.join(ROOT, 'src/ui/native-secondary-menu.js'), 'utf8');
   const panelsSrc = fs.readFileSync(path.join(ROOT, 'src/ui/panels.js'), 'utf8');
   assert.match(catalogsSrc, /\/\/ Approved ROP1-B381 \(S08-02\):/);
@@ -1269,11 +1269,6 @@ test('S08-V01 / Approved ROP1-B136: live Pack-1 title host enforces strict upper
 // and the real catalogs.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const hostSource = extractHostFunctions(source, [
-  'openSecondary', 'secondarySourceIngame', 'decodePacked2', 'closeSecondary',
-  'handleMenuEffect', 'handleNativeMenuPointer',
-]).source;
 const catalogs = loadCatalogs(JSON.parse(readFileSync(
   resolve(root, 'public/assets/catalogs.json'), 'utf8')));
 
@@ -1285,12 +1280,13 @@ function make(charPacked = []) {
     inventory: [], switches: { char: charPacked, keywords: [] },
   };
   const notices = [];
-  const c = {
-    buildCharacterRows, createCharacterList, createMenuOwner, advanceOwner, restampState,
-    catalogs, resolveMenuAction, inCancel, overviewTabAt, inOverviewContent,
+  const menu = createNativeMenu({ isPack1: () => true, getSnapshot: () => snap });
+  const emptyUi = () => {};
+  const c = createRop1HostContext({
+    catalogs,
     screen: 'game', halt: null, mg: null, paused: false,
     session: { snapshot: () => snap, gamePack: { id: 1 } },
-    secondary: null, secondaryMount: null, secondaryMountSig: null,
+    secondary: null,
     lastPanelSig: null, pendingOverviewMenuPoint: null,
     request: 7, GAME_PACK: { id: 1 },
     titleMount: null, lastTitleSuspended: false,
@@ -1302,25 +1298,23 @@ function make(charPacked = []) {
     liveVmEndingBytes: () => [],
     currentProfileSafe: () => null,
     ensureSecondaryLayer: () => null,
-    focusTitleSelection: () => {},
-    focusSecondaryLeaf: () => {},
+    focusTitleSelection: emptyUi,
+    focusSecondaryLeaf: emptyUi,
     notify: (message) => { notices.push(message); },
-    syncChrome: () => {},
-    requestMenuPaint: () => {},
-    requestTitlePaint: () => {},
+    syncChrome: emptyUi,
+    requestMenuPaint: emptyUi,
+    requestTitlePaint: emptyUi,
     nativeTitleReturnOwnsInput: () => false,
     choiceTabAvailable: () => true,
-    runSecondaryEffect: () => {},
+    runSecondaryEffect: emptyUi,
     armedCombineSlot: null, transferDraft: null,
     pendingItemMenuPoint: null, pendingCharSelPoint: null,
     admittedCharSelRender: null, menuAcquireQueue: [],
     menuRecipients: () => [],
     lastSnap: snap,
-  };
-  const menu = createNativeMenu({ isPack1: () => true, getSnapshot: () => snap });
+    nativeMenu: menu,
+  });
   c.nativeMenu = menu;
-  vm.createContext(c);
-  vm.runInContext(hostSource, c);
   menu.open(1);
   return { c, menu, notices };
 }
@@ -1414,19 +1408,6 @@ test('ROP1-B147: one enabled character, the same note tap opens the char leaf', 
 // stored JSON has exactly format/version/options[5]/endings[3]/
 // didAgreeSmsCnt and that a load/store round trip keeps them.
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function hostFunctions(names, state) {
-  const source = names.map((name) => {
-    const start = appSource.search(new RegExp(`^(?:export )?(?:async )?function ${name}\\(`, 'm'));
-    assert.notEqual(start, -1, `host function ${name} exists`);
-    const end = appSource.indexOf('\n}', start);
-    assert.notEqual(end, -1, `host function ${name} ends`);
-    return appSource.slice(start, end + 2).replace(/^export /, '');
-  }).join('\n');
-  return new Function('state', `with (state) { ${source}; return { ${names.join(',')} }; }`)(state);
-}
-
 function memoryStorage() {
   const data = new Map();
   return {
@@ -1439,17 +1420,13 @@ function memoryStorage() {
 test('Approved ROP1-B149 (S08-01): options/endings record keeps only its defined fields', () => {
   const storage = memoryStorage();
   const live = createProfile({ didAgreeSmsCnt: 3 });
-  const state = {
-    GAME_PACK: { id: 1 }, localStorage: storage, storeProfile,
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 }, storage,
     profile: live,
     session: { getProfile: () => live },
-    currentProfileSafe: () => state.profile,
-    applyOptionsLive() {},
     notify: assert.fail,
-  };
-  const { commitOptionsTransaction } = hostFunctions([
-    'unionEndingBytes', 'liveVmEndingBytes', 'sanitizeOptionValues', 'commitOptionsTransaction',
-  ], state);
+  });
+  const { commitOptionsTransaction } = c.api;
 
   // Option change: rows 0..4 = volume 4, BGM on, effects off, speed 3, word reveal.
   const options = [4, 1, 0, 3, 1];
@@ -1644,8 +1621,10 @@ for (const { kind, title, downs } of cases) {
 
 const root = resolve(__TESTS_DIR, '..');
 const elfPath = resolve(root, '.analysis/rop4/native/libroomofprey1.arm32');
-const appSource = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(appSource, HOST_NAMES);
+// The dialogue-choice audit host installs the genuine modular stack itself;
+// no extracted source is needed (production advanceInput/afterResume/
+// createPortraitTracker already live on the audit context).
+const host = {};
 const modules = await loadDialogueChoiceModules(root);
 const noop = () => {};
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -1682,12 +1661,6 @@ function makeHost(command, text = 'ABCD', opcode = 37) {
     runAction: (_label, action) => action(1),
     consumeEntryEffects: noop,
   });
-  vm.runInContext(
-    extractHostFunctions(appSource, [
-      'createPortraitTracker', 'advanceInput', 'afterResume', 'frameLoop', 'nextTickAnchor',
-    ]).source,
-    c,
-  );
   c.GAME_PACK = { id: 1 };
   c.portraits = c.createPortraitTracker({ nativePack1: true });
   const render = c.renderGame;
@@ -1712,10 +1685,10 @@ function countArrowCellInk(rgba, baseX = 219, baseY = 377) {
   return count;
 }
 
-test('Approved ROP1-B140 (S09-01): marker hygiene in src/app.js and native EventMgr arrow words', {
+test('Approved ROP1-B140 (S09-01): marker hygiene in the modular host lanes and native EventMgr arrow words', {
   skip: !existsSync(elfPath) && 'Original Pack1 ELF unavailable',
 }, () => {
-  const buildSceneSrc = extractHostFunctions(appSource, ['buildSceneState']).source;
+  const buildSceneSrc = readRop1HostFile('src/packs/rop1/host/room-paint.js');
   assert.match(buildSceneSrc, /\/\/\s*Approved ROP1-B140 \(S09-01\):/);
   assert.doesNotMatch(buildSceneSrc, /ORIGINAL-BUG\s+S09-01/);
   assert.doesNotMatch(buildSceneSrc, /nativeBirthArrow/);
@@ -1926,7 +1899,7 @@ test('Approved ROP1-B140 (S09-01): shipped map 105 opening first framed textbox 
     imageDimensions,
     characterData: catalogCharacterData(roomModules),
   };
-  const h = makeRoomHost(extractRoomHost(appSource), roomModules, 240, 400);
+  const h = makeRoomHost({}, roomModules, 240, 400);
   const c = h.ctx;
   const session = new GameSession({
     mapsJson: modules.mapsJson,
@@ -1958,15 +1931,15 @@ test('Approved ROP1-B140 (S09-01): shipped map 105 opening first framed textbox 
     runAction: (_name, run) => run(1),
     syncChrome: noop,
   });
-  vm.runInContext(
-    extractHostFunctions(appSource, [
-      'createPaintOwner', 'createPlacedSpriteTracker', 'syncPlacedBank', 'renderGame', 'advanceInput',
-      'timerRemainingMs', 'shouldResumeTimer', 'resumeTimer', 'tickTimer',
-      'pendingQuickSaveIsCurrent', 'processQuickSaveOpen', 'nativeTitleReturnOwnsInput',
-      'processNativeTitleReturn', 'gameTouchClock',
-    ]).source,
-    c,
-  );
+  // Headless fixture: the genuine audio lane resolves its owner dynamically,
+  // so swap in a stub-player owner (no browser Audio element exists here).
+  c.audioOwner = c.createAudioOwner({
+    createPlayer(src) {
+      return { src, currentTime: 0, readyState: 4, play: () => Promise.resolve(), pause() {}, load() {},
+        removeAttribute() {}, addEventListener() {} };
+    },
+  });
+  c.api.audioOwner = c.audioOwner;
   c.paintOwner = c.createPaintOwner();
   c.placedSprites = c.createPlacedSpriteTracker();
   const recording = makeRecordingRenderer(roomModules);
@@ -2054,42 +2027,7 @@ test('Approved ROP1-B140 (S09-01): shipped map 105 opening first framed textbox 
  * change) by design.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.remove(key); },
-  };
-};
-async function importApp(storage) {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {});
-  globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=11");
-}
-const app = await importApp(memoryStorage());
+
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
 const mapsDoc = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
@@ -2132,7 +2070,7 @@ for (const [mapId, textId, nativeWidth] of CAPTIONS) {
     assert.equal(line.width, sum);
     assert.equal(sum + 1, nativeWidth);
     const total = line.items.length;
-    const sliced = app.slicePageForReveal(page, total, {
+    const sliced = slicePageForReveal(page, total, {
       align: 'right', rightEdge: 230, nativeFullLineRight: true,
     });
     const sLine = sliced.lines[0];
@@ -2161,10 +2099,10 @@ test('ROP1-B299 width uses only the line items, not a 1000-byte scan', () => {
   assert.equal(handSum + 1, 102);
   // Even a partial reveal with the full-line anchor keeps the same shift:
   // the anchor never depends on bytes after the caption.
-  const oneShown = app.slicePageForReveal(laid.pages[0], 1, {
+  const oneShown = slicePageForReveal(laid.pages[0], 1, {
     align: 'right', rightEdge: 230, nativeFullLineRight: true,
   });
-  const full = app.slicePageForReveal(laid.pages[0], line.items.length, {
+  const full = slicePageForReveal(laid.pages[0], line.items.length, {
     align: 'right', rightEdge: 230, nativeFullLineRight: true,
   });
   assert.equal(oneShown.lines[0].items[0].x, full.lines[0].items[0].x);
@@ -3289,8 +3227,9 @@ test('S09-R3-02: DOM guest owners honour the queued guest point', () => {
  */
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
+// The dialogue-choice audit host installs the genuine modular stack itself
+// (advanceInput/afterResume already live on the audit context).
+const host = {};
 const modules = await loadDialogueChoiceModules(root);
 const textOp = [37, 255, 7];
 const noop = () => {};
@@ -3301,7 +3240,6 @@ function make(text, { textMode = 'word' } = {}) {
   Object.assign(c, { request: 1, pendingActions: [], paintBusy: false,
     paintOwner: { busy: () => c.paintBusy }, quickSaveOwnsInput: () => false,
     runAction: (_label, action) => action(1), consumeEntryEffects: noop });
-  vm.runInContext(extractHostFunctions(source, ['advanceInput', 'afterResume']).source, c);
   h.paint();
   return h;
 }

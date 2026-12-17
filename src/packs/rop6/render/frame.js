@@ -44,6 +44,14 @@ import { describeRoP6Cut, describeRoP6Frame, paintRoP6Frame } from './sprite.js'
  * @param {{raw: Uint8Array} | Uint8Array} tail control.tail or raw bytes.
  */
 export function roP6SpriteGroupSlotsFromTail(tail) {
+  if (tail && Array.isArray(tail.slots)) {
+    const decoded = [];
+    for (const slot of tail.slots) {
+      if (slot.set < 0 && slot.data < 0) break; // (s16)-1 pad
+      decoded.push({ set: slot.set & 0xffff, data: slot.data & 0xffff });
+    }
+    return decoded;
+  }
   const raw = tail && tail.raw ? tail.raw : tail;
   if (!raw || raw.length < 4) return [];
   const slots = [];

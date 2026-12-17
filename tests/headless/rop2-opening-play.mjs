@@ -49,7 +49,10 @@ import { deriveRowZones, parseSelectPaint } from './rop2-select-touch.mjs';
 export function rop2OpeningState(page) {
   return page.evaluate(() => {
     const d = document.getElementById('game')?.dataset ?? {};
+    let bandOwner = null;
+    try { bandOwner = JSON.parse(d.rop2Band || 'null')?.owner ?? null; } catch { bandOwner = null; }
     return {
+      bandOwner,
       status: document.getElementById('status')?.textContent ?? null,
       state: d.rop2State ?? null, map: d.rop2Map ?? null,
       markers: d.rop2Markers ?? null,
@@ -141,7 +144,7 @@ export async function rop2PlayOpeningToMap0(ctx, { tap = null } = {}) {
     if (Date.now() - start > 300000) throw new Error(`rop2-opening: 300s budget exceeded (${taps} taps, ${dialogueTexts.length} textboxes)`);
     let st = await rop2OpeningState(page);
     assertNoErr(st, 'rop2-opening');
-    if (st.state === 'idle') {
+    if (st.state === 'idle' && st.bandOwner === 'idle') {
       assert.equal(st.map, '0', 'the opening ends in map 0');
       ctx.record({ opening: 'played', dialogues: dialogueTexts.length, selects, popups: popups(), taps });
       return { state: st, dialogues: dialogueTexts.length, selects, popups: popups(), taps };
@@ -269,9 +272,142 @@ export async function rop2PlayOpeningToMap0(ctx, { tap = null } = {}) {
     // wait for it to reach the next park, NEVER tap here.
     await poll(page, async () => {
       const v = await rop2OpeningState(page); assertNoErr(v, 'rop2-opening-auto');
-      return (v.state === 'idle' || v.state === 'wait:dialogue' || v.state === 'wait:select' || v.state === 'wait:popup'
+      return ((v.state === 'idle' && v.bandOwner === 'idle') || v.state === 'wait:dialogue' || v.state === 'wait:select' || v.state === 'wait:popup'
         || v.state === 'blocked' || v.state === 'gameover' || v.state === 'credits')
         ? { ok: true, value: v } : { ok: false, detail: `pump working (${v.state})` };
     }, { timeoutMs: 60000, intervalMs: 100, describe: 'pump reaches the next park' });
   }
+}
+
+/** True once a dialogue park is consistent enough to act on: the pump has
+ *  moved past the dialogue, the skip already started, or the held text has
+ *  repainted (the module header's repaint-atomics argument). */
+function isCutsceneDialogueReady(v) {
+  if (v.state !== 'wait:dialogue') return true;
+  if (v.dialogueState === 'skipping') return true;
+  return v.dialogueState === 'held' && typeof v.dialogueText === 'string' && v.dialogueText.length > 0;
+}
+
+/**
+ * Advance one cutscene dialogue park by arming the native '#' skip: the
+ * tap lands in ROP2_HUD_EVENT_ZONES.right, where the host's movie-skip arm
+ * posts the skip key instead of paging the textbox.
+ * @param {any} page
+ * @param {(x: number, y: number, label: string) => Promise<any>} tapAt
+ * @param {string} label
+ * @returns {Promise<void>}
+ */
+async function advanceCutsceneDialogueSkip(page, tapAt, label) {
+  const v = await poll(page, async () => {
+    const s = await rop2OpeningState(page);
+    assertNoErr(s, label);
+    return isCutsceneDialogueReady(s)
+      ? { ok: true, value: s }
+      : { ok: false, detail: `cutscene dialogue park pending (${s.dialogueState})` };
+  }, { timeoutMs: 8000, intervalMs: 40, describe: `${label} cutscene dialogue park` });
+  if (v.state !== 'wait:dialogue' || v.dialogueState === 'skipping') {
+    await page.waitForTimeout(80);
+    return;
+  }
+  const beforeText = v.dialogueText;
+  await tapAt(218, 390, `${label}-skip`);
+  await poll(page, async () => {
+    const next = await rop2OpeningState(page);
+    assertNoErr(next, label);
+    const turned = next.state !== 'wait:dialogue'
+      || next.dialogueState === 'skipping'
+      || next.dialogueText !== beforeText;
+    return turned
+      ? { ok: true, value: true }
+      : { ok: false, detail: 'cutscene dialogue still parked' };
+  }, { timeoutMs: 3000, intervalMs: 60, describe: `${label} cutscene skip lands` }).catch(() => false);
+}
+
+/**
+ * Confirm row 0 of the cutscene's timed op65 select: scene 92 F31 paints
+ * the select ("스위치를 눌렀다"); confirming row 0 latches select-switch
+ * 26, staged cond-13 routes F28, and F28 runs into op15[15]. The cursor
+ * row is re-tapped until the select closes because a press can be
+ * busy-dropped while a tap is still in flight.
+ * @param {any} page
+ * @param {(x: number, y: number, label: string) => Promise<any>} tapAt
+ * @param {string} label
+ * @returns {Promise<void>}
+ */
+async function confirmCutsceneSelectRow0(page, tapAt, label) {
+  const parsed = await poll(page, async () => {
+    const v = await rop2OpeningState(page);
+    assertNoErr(v, label);
+    if (v.state !== 'wait:select') return { ok: true, value: null };
+    const p = parseSelectPaint(v.selectPaint);
+    return p ? { ok: true, value: p } : { ok: false, detail: 'cutscene select paint not published yet' };
+  }, { timeoutMs: 15000, intervalMs: 80, describe: `${label} cutscene select paint` });
+  if (parsed === null) return;
+  const { zones } = deriveRowZones(parsed);
+  assert.ok(zones.length >= 1, `${label}: cutscene select paints at least one row`);
+  const row0 = zones[0];
+  const cx = row0.x + row0.w / 2;
+  const cy = row0.y + row0.h / 2;
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline) {
+    await tapAt(cx, cy, `${label}-select`);
+    const closed = await poll(page, async () => {
+      const v = await rop2OpeningState(page);
+      assertNoErr(v, label);
+      return v.state !== 'wait:select'
+        ? { ok: true, value: true }
+        : { ok: false, detail: 'cutscene select still open' };
+    }, { timeoutMs: 2000, intervalMs: 80, describe: `${label} cutscene select confirm` }).catch(() => false);
+    if (closed) return;
+  }
+}
+
+/**
+ * Play a pack-2 cutscene re-entry to its authored gameover by genuine
+ * player input only: dialogue parks are skipped with the native right
+ * softkey ('#' movie skip), the timed op65 select is confirmed on row 0,
+ * and popups (src/packs/rop2/ui/host/acquisition.js) are dismissed with a
+ * frame tap. Effect/auto waits are never tapped. Returns the first
+ * rop2OpeningState read that reports `gameover`; throws on a blocked or
+ * credits terminal, on a cutscene that falls back to idle, and on budget
+ * exhaustion.
+ * @param {any} ctx
+ * @param {{ tap?: ((x: number, y: number, label: string) => Promise<any>) | null, label?: string, timeoutMs?: number }} [options]
+ * @returns {Promise<any>}
+ */
+export async function rop2PlayCutsceneToGameOver(ctx, { tap = null, label = 'rop2-cutscene', timeoutMs = 90000 } = {}) {
+  const { page } = ctx;
+  const tapAt = tap ?? ((x, y, l) => tapCanvasLogical(ctx, x, y, l));
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const st = await rop2OpeningState(page);
+    assertNoErr(st, label);
+    if (st.state === 'gameover') return st;
+    if (st.state === 'blocked' || st.state === 'credits') {
+      throw new Error(`${label}: unexpected terminal ${st.state}`);
+    }
+    if (st.state === 'idle') {
+      await page.waitForTimeout(200);
+      const again = await rop2OpeningState(page);
+      assertNoErr(again, label);
+      if (again.state === 'idle') throw new Error(`${label}: cutscene returned to idle without gameover`);
+      continue;
+    }
+    if (st.state === 'wait:dialogue') {
+      await advanceCutsceneDialogueSkip(page, tapAt, label);
+      continue;
+    }
+    if (st.state === 'wait:select') {
+      await confirmCutsceneSelectRow0(page, tapAt, label);
+      continue;
+    }
+    if (st.state === 'wait:popup') {
+      await tapAt(120, 200, `${label}-popup`);
+      await page.waitForTimeout(120);
+      continue;
+    }
+    await page.waitForTimeout(80);
+  }
+  const last = await rop2OpeningState(page);
+  throw new Error(`${label}: timed out after ${timeoutMs}ms waiting for gameover: ${JSON.stringify({ state: last.state, map: last.map, dialogueState: last.dialogueState, tap: last.tap })}`);
 }

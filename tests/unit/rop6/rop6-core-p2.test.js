@@ -1,7 +1,7 @@
 // Consolidated unit suite (9 source files): tests/unit/rop6/rop6-core-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
-import { createRoP6Boot, createRoP6PlayLoop, ROP6_FIELD_HOLD_FRAMES, rop6FieldRecord } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, ROP6_FIELD_HOLD_FRAMES, rop6FieldRecord } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6GameSwitch, readRoP6Save, ROP6_SAVE_NS, serializeRoP6Save } from '../../../src/packs/rop6/core/save.js';
 import { parseRoP6Script, parseRoP6ScriptFile } from '../../../src/packs/rop6/core/script.js';
 import { getRoP6Text, parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
@@ -13,11 +13,13 @@ import { ROP6_INVEN_ICON_SIZE, rop6InvenIconDrawSize } from '../../../src/packs/
 import { paintRoP6CutOp } from '../../../src/packs/rop6/render/paint.js';
 import { paintRoP6Scene } from '../../../src/packs/rop6/render/scene.js';
 import { describeRoP6IndexWithActionID, parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
-import { rop6HandlePlayModalUp } from '../../../src/packs/rop6/render/play-overlay.js';
+import { rop6DismissTutorialTap, rop6HandlePlayModalUp } from '../../../src/packs/rop6/render/play-overlay.js';
+import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
+import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
+import { createRop6TalentQteHost } from '../../../src/packs/rop6/host/talent-qte.js';
 import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
 import { rop6UiFormElements } from '../../../src/packs/rop6/ui/binder.js';
 import { createRoP6EventPopup, mountRoP6EventPopup, ROP6_EVENTPOPUP_CELLS, roP6EventPopupTap } from '../../../src/packs/rop6/ui/event-popup.js';
-import { roP6FieldTap } from '../../../src/packs/rop6/ui/field-tap.js';
 import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import { ROP6_INVEN_ROW } from '../../../src/packs/rop6/ui/inventory-screen.js';
 import { closeRoP6Popup, mountRoP6Popup, showRoP6Popup, stepRoP6Popup, tapRoP6Popup } from '../../../src/packs/rop6/ui/popup.js';
@@ -1192,7 +1194,7 @@ test('EP P6-C09 E1: each episode row marks its OWN continue file (IsExistContinu
   assert.equal(at(0x1dcdb2, 4), 'dfe800f0', 'tbb [pc, r0] @0x1dcdb2');
   assert.equal(at(0x1dcdb6, 4), '110c0202', 'tbb table: states 2/3 -> the IsExistContinueFile arm');
   assert.equal(at(0x1dcdba, 18), '114b94f978127b441b6818 6812f001ff2880'.replace(/ /g, ''), 'ldrsb r1,[r4,#0x278] -> IsExistContinueFile -> strh @0x1dcdba');
-  const { createRoP6EpisodeWiring, parseRoP6MenuForms } = await import("../../../src/packs/rop6/core/boot.js");
+  const { createRoP6EpisodeWiring, parseRoP6MenuForms } = await import("../../../src/packs/rop6/host/boot.js");
   const menuForms = parseRoP6MenuForms({
     infoBytes: INFO_BYTES,
     formBytes28: FORM_BYTES,
@@ -1248,17 +1250,22 @@ test('form 41 mounts with blob-exact cells', () => {
   const m = mountRoP6EventPopup(BLOB41, INFO);
   assert.ok(!m.refusal, m.refusal);
   const rect = (n) => m.byName.get(n).rect;
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner0), { x: 170, y: 125, w: 929, h: 261 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner1), { x: 170, y: 400, w: 929, h: 261 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.slotTouch0), { x: 170, y: 125, w: 929, h: 261 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.slotTouch1), { x: 170, y: 400, w: 929, h: 261 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.time0), { x: 893, y: 343, w: 198, h: 35 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.time1), { x: 893, y: 617, w: 198, h: 35 });
+  // [P6-UI-28] `mountRoP6EventPopup` mounts the canonical `rop6AdjustFormTree`
+  // tree, so these are the anchored rects, not the raw parse. The parse's
+  // float path (`trunc(v * 1.0 + 0.9999901)`) carries the engine's +1
+  // ZOOM_BIAS drift on all 18 form-41 cells; the adjust runs at the zoom-100
+  // raw-integer store, which is why w/h lose a pixel here (929x261 -> 928x260).
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner0), { x: 170, y: 125, w: 928, h: 260 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.banner1), { x: 170, y: 399, w: 928, h: 260 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.slotTouch0), { x: 170, y: 125, w: 928, h: 260 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.slotTouch1), { x: 170, y: 399, w: 928, h: 260 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.time0), { x: 892, y: 342, w: 198, h: 35 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.time1), { x: 892, y: 616, w: 198, h: 35 });
   assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.close), { x: 103, y: 39, w: 57, h: 59 });
   assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.touchClose), { x: 68, y: 6, w: 111, h: 111 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.prev), { x: 82, y: 343, w: 100, h: 100 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.next), { x: 1079, y: 343, w: 100, h: 100 });
-  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.pageArea), { x: 109, y: 678, w: 1048, h: 21 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.prev), { x: 82, y: 342, w: 100, h: 100 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.next), { x: 1078, y: 342, w: 100, h: 100 });
+  assert.deepEqual(rect(ROP6_EVENTPOPUP_CELLS.pageArea), { x: 109, y: 677, w: 1047, h: 21 });
   // Every chrome cell the paint module draws exists in the blob.
   for (const name of ROP6_EVENTPOPUP_CHROME) assert.ok(m.byName.has(name), `missing ${name}`);
   assert.match(mountRoP6EventPopup(new Uint8Array([9, 9, 9]), INFO).refusal, /rop6-eventpopup-bad-blob/);
@@ -2295,16 +2302,20 @@ test('P6-BC uid2 is on screen for every legal camera (1536x768 field, 1280x768 v
   view.cam.x = 0;
 });
 
-test('P6-BC the ui contract fires uid2: session sees {objectId: 2}, scriptId 20, ring kind 0', () => {
+test('P6-BC the canonical tap resolver hands uid2 to the live session verb: {objectId: 2} -> scriptId 20, ring kind 0', () => {
   const { view } = map69();
+  const res = roP6FieldTapResolve(view, { x: 700, y: 600 });
+  assert.equal(res.resolved.uid, 2);
+  assert.equal(res.fires, true);
+  assert.equal(res.scriptId, 20, 'the id handed to RunEventScript(id,0) @0x1aca80');
+  assert.equal(view.touchEffect.kind, 0, 'hit + scriptNum >= 0 -> kind 0 @0x1aca8e-@0x1aca94');
+  // the boot.js fieldScreenTap leg: resolve -> session.fieldTap({objectId}).
   const calls = [];
   const session = { fieldTap: (arg) => { calls.push(arg); return { fired: 69020, scriptId: 20, scriptNo: 20 }; } };
-  const out = roP6FieldTap({ session, view, x: 700, y: 600 });
-  assert.deepEqual(calls, [{ objectId: 2 }], 'ROP6_FIELDTAP_CONTRACT arg');
-  assert.equal(out.fired.scriptId, 20, 'the id handed to RunEventScript(id,0) @0x1aca80');
-  assert.equal(out.resolved.uid, 2);
-  assert.equal(view.touchEffect.kind, 0, 'hit + scriptNum >= 0 -> kind 0 @0x1aca8e-@0x1aca94');
-  // the loop-side fire this enables: 20 + defOffset 69000 = block 69020:
+  const out = session.fieldTap({ objectId: res.resolved.uid });
+  assert.deepEqual(calls, [{ objectId: 2 }], 'the P6-AC session signature');
+  assert.equal(out.fired, 69020, 'the loop-side fire this enables: 20 + defOffset 69000');
+  assert.equal(out.scriptId, 20);
   assert.equal(20 + 69000, 69020);
 });
 
@@ -3179,19 +3190,17 @@ await __suiteDescribe("rop6-ing-pause-host", async () => {
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const A6 = path.join(ROOT, 'public', 'assets6');
-const APP = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+const INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+const OVERLAYS_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'overlays.js'), 'utf8');
+const TALENT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'talent-qte.js'), 'utf8');
+const FRAME_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
+const APP = `${INDEX_SRC}\n${OVERLAYS_SRC}\n${TALENT_SRC}\n${FRAME_SRC}`;
 const section = (from, to, src = APP) => {
   const a = src.indexOf(from);
   const b = src.indexOf(to, a);
   assert.ok(a >= 0 && b > a, `${from.trim()} .. ${to.trim()}`);
   return src.slice(a, b);
 };
-const HOST = [
-  section('    let rop6IngTalentPop = null;', '    const rop6TalkMountReady = () => {'),
-  section('    const rop6OverlayTap = (dx, dy) => {', '    const rop6OptRate = {'),
-  section('    const rop6IngTalentModalText = () => {', '    const rop6TlPublish = (v) => {'),
-  section('    let pointerDown = null;', '    const onPointerCancel = () => {'),
-];
 const FB3 = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '1_2.bin')));
 const INFO = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
 const FORM3 = parseRoP6Form(FB3, { formIndex: 2 });
@@ -3201,38 +3210,87 @@ const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 
 const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));
 const STAMP = /^open:(\d+):st(-?\d+)\|closing:(\d+):([01])\|end:(\d+):close:resumed:st(-?\d+)$/;
 
-/** The host blocks over `play`; `ui` records titleHosts.audio.playUISound names in call order. */
-function host(play, { boot = { tables: { sheets: {} } }, formReady = true } = {}) {
+/** The real overlay + talent hosts over `play`; `ui` records titleHosts.audio.playUISound names in call order. */
+function host(initialPlay, { boot = { tables: { sheets: {} } }, formReady = true } = {}) {
   const ui = [];
   const listeners = new Map();
+  let play = initialPlay;
+  const clock = { run: 0 };
   const canvas = { dataset: {}, addEventListener(t, f) { if (!listeners.has(t)) listeners.set(t, []); listeners.get(t).push(f); }, removeEventListener() {} };
-  const ctx = vm.createContext({
-    canvas, play, boot, getRoP6Text, mode: 'play', gate: { isCurrent: () => true }, token: 1, rop6TkRun: 0, listenerOpts: undefined,
-    rop6Ov: { popupMount: null, popup: null, popupPending: null, popupOpt: null, talk: null, mono: null, monoPending: null, banner: null, itempop: null, skipui: null, hintShown: [], missionIndent: null },
-    rop6DsSet: (k, v) => { canvas.dataset[k] = v; },
-    rop6FetchForm: () => (formReady ? { st: 'ready', form: FORM3, bytes: FB3 } : { st: 'loading' }), rop6InfoBytes: INFO,
-    mountRoP6Popup, showRoP6Popup, stepRoP6Popup, tapRoP6Popup, closeRoP6Popup,
-    titleHosts: { audio: { playUISound: (n) => { ui.push(n); return { op: /^talent_/.test(n) ? 'ui-unknown' : 'ui-play', name: n }; } } },
-    rop6FormBlobs: new Map(), rop6LinkedUiSounds: () => new Map(),
-    ROP6_TL_UI_STATES: new Set([0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
-    rop6TlRect: (n) => (n === '_pnlTCancelBut' ? CANCEL_TWIN : null),
-    rop6TlIn: (x, y, r) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h,
-    rop6TlPairCells: () => ({ yes: { x: 329, y: 300, w: 220, h: 180 }, no: { x: 719, y: 300, w: 220, h: 180 } }),
-    rop6PpTakeTrail: () => null, rop6ToDesign: (p) => p, canvasPoint: (ev) => ({ x: ev.x, y: ev.y }),
-    rop6GuestInputAllowed: () => true, rop6ItemPopTap: () => {}, rop6ApplyOptionIntent: () => {}, rop6HandlePlayModalUp,
-    rop6MgScratchPointer: null, rop6TqClaim: null, rop6BacklogOv: { screen: null }, rop6PpMenu: null, rop6PpInven: null, rop6ChoiceCapture: null,
+  const hostState = createRop6HostState({});
+  const ov = hostState.overlays;
+  const popupForm = () => (formReady ? { st: 'ready', form: FORM3, bytes: FB3 } : { st: 'loading' });
+  const titleHosts = { audio: { playUISound: (n) => { ui.push(n); return { op: /^talent_/.test(n) ? 'ui-unknown' : 'ui-play', name: n }; } } };
+  const overlays = createRop6OverlaysHost({
+    canvas, ctx2d: null, surface: { width: 1280, height: 768 }, boot, assetsHost: { infoBytes: INFO }, patchPolicy: null, titleHosts,
+    hostState, design: { w: 1280, h: 768 }, rop6DpCss: { w: 1280, h: 768 }, rop6DpMount() {}, rop6FetchForm: popupForm,
+    rop6FormBlobs: new Map(), rop6Txt: null, rop6TxtDraw() {}, rop6TxtFontReady: () => false, rop6UiArtHost: () => null,
+    rop6DsSet: (k, v) => { canvas.dataset[k] = String(v); }, rop6CeMissionLocationText: () => '',
+    invenOpen() {}, exitToHubFromOption() {}, hubEnsure() {}, hubBack() {}, ppMenuModeClose() {}, drainPendingHubOpen() {},
+    toolsHost: () => ({}), theaterHost: () => ({}), consoleDismissDom() {}, recommendClose() {}, thmHideInput() {},
+    dismissTutorialTap: (p) => rop6DismissTutorialTap(p), fullViewFrame: () => {},
+    get play() { return play; }, set play(v) { play = v; }, get mode() { return 'play'; }, set mode(_v) {}, get tkRun() { return clock.run; }, get vpfOpenedAt() { return 0; } });
+  const talent = createRop6TalentQteHost({
+    canvas, ctx2d: null, hostState, gate: { isCurrent: () => true }, token: 1, canvasPoint: (ev) => ({ x: ev.x, y: ev.y }),
+    rop6ToDesign: (p) => p, rop6DpCss: { w: 1280, h: 768 }, ROP6_DESIGN: { w: 1280, h: 768 },
+    rop6DsSet: (k, v) => { canvas.dataset[k] = String(v); }, rop6PpRect() {}, rop6PpText() {}, rop6PpTakeTrail: () => null,
+    rop6PaintCtxOf() {}, rop6Txt: null, rop6TxtFontReady: () => false, rop6TxtDraw() {},
+    rop6MgMount: () => ({}), rop6MgRect: (_m, n) => {
+      if (n === '_pnlTCancelBut') return CANCEL_TWIN;
+      if (n === '_pnlTYesBut0' || n === '_pnlTYesBut1') return { x: 329, y: 300, w: 220, h: 180 };
+      if (n === '_pnlTNoBut0' || n === '_pnlTNoBut1') return { x: 719, y: 300, w: 220, h: 180 };
+      return null;
+    },
+    rop6Vpf2PaintTalent() {}, rop6UiSound() {}, rop6UiSoundLinked() {}, rop6PopupMountReady: () => formReady,
+    rop6PopupOpen: (opts) => overlays.popupOpen(opts), rop6IngTalentPaused: () => overlays.ingTalentPaused(),
+    rop6ParseTlRuns: () => ({ color: null, text: '' }), fetchBytes6: async () => new Uint8Array(), memBudget: 1, refusalOf: (e) => String(e), patchPolicy: null,
+    rop6GuestInputAllowed: () => true, getPlay: () => play, getMode: () => 'play',
+    get play() { return play; }, get mode() { return 'play'; }, get boot() { return boot; }, get titleHosts() { return titleHosts; }, get tkRun() { return clock.run; } });
+  let talentDown = false;
+  canvas.addEventListener('pointerdown', (ev) => {
+    talent.rop6TlOnDown(ev);
+    talentDown = hostState.ingame.talent.down !== null || Boolean(ov.popup);
   });
-  for (const s of HOST) vm.runInContext(s, ctx);
-  vm.runInContext("canvas.addEventListener('pointerdown', onPointerDown); canvas.addEventListener('pointerup', onPointerUp);", ctx);
-  const run = (s) => vm.runInContext(s, ctx);
-  const tick = () => { const r = ctx.play.tick({ eventPaused: run('rop6EventPaused()') }); run('rop6PopupStep()'); ctx.rop6TkRun += 1; return r; };
+  canvas.addEventListener('pointermove', (ev) => talent.rop6TlOnMove(ev));
+  canvas.addEventListener('pointercancel', (ev) => { talent.rop6TlOnCancel(ev); talentDown = false; });
+  canvas.addEventListener('pointerup', (ev) => {
+    if (ov.popup) { overlays.overlayTap(ev.x, ev.y); talentDown = false; return; }
+    const talentTutorial = play?.talentView?.()?.tutorial;
+    if (play?.tutorialState?.().active || (talentTutorial !== null && talentTutorial !== undefined)) { rop6DismissTutorialTap(play); talentDown = false; return; }
+    if (talentDown) {
+      hostState.overlays.upPointerId = ev.pointerId ?? 0;
+      const leg = talent.rop6TlTapAt(ev.x, ev.y);
+      if (leg) canvas.dataset.rop6TalentTap = leg;
+    }
+    talentDown = false;
+  });
+  const tick = () => {
+    const r = play.tick({ eventPaused: overlays.eventPaused() });
+    overlays.popupStep();
+    clock.run += 1;
+    return r;
+  };
   const fire = (type, ev) => { for (const fn of listeners.get(type) || []) fn(ev); };
   const tap = (x, y, pointerId = 1) => {
     fire('pointerdown', { x, y, pointerId, pointerType: 'touch', buttons: 1 });
     fire('pointerup', { x, y, pointerId, pointerType: 'touch', buttons: 0 });
   };
-  const pressRestart = () => { const h = ctx.rop6Ov.popup.hits.find((x) => x.button === 'restart'); return run(`rop6OverlayTap(${h.x + (h.w >> 1)}, ${h.y + (h.h >> 1)})`); };
-  return { ctx, run, tick, fire, tap, ui, canvas, pressRestart };
+  const run = (s) => {
+    if (s === 'rop6EventPaused()') return overlays.eventPaused();
+    if (s === 'rop6IngTalentPaused()') return overlays.ingTalentPaused();
+    if (s === 'rop6TlDown') return hostState.ingame.talent.down;
+    if (s === 'rop6PopupStep()') return overlays.popupStep();
+    const t = /^rop6TlTapAt\(([-\d.]+),\s*([-\d.]+)\)$/.exec(s);
+    if (t) return talent.rop6TlTapAt(Number(t[1]), Number(t[2]));
+    const o = /^rop6OverlayTap\(([-\d.]+),\s*([-\d.]+)\)$/.exec(s);
+    if (o) return overlays.overlayTap(Number(o[1]), Number(o[2]));
+    const e = /^rop6IngTalentPopEnd\('(\w+)'\)$/.exec(s);
+    if (e) return overlays.ingTalentPopEnd(e[1]);
+    throw new Error(`unmapped host expression: ${s}`);
+  };
+  const pressRestart = () => { const hit = ov.popup.hits.find((x) => x.button === 'restart'); return overlays.overlayTap(hit.x + (hit.w >> 1), hit.y + (hit.h >> 1)); };
+  const ctx = { rop6Ov: ov, get rop6TkRun() { return clock.run; }, set rop6TkRun(v) { clock.run = v; } };
+  return { ctx, run, tick, fire, tap, ui, canvas, pressRestart, state: hostState, overlays, talent };
 }
 /** A loop stand-in that records the host's verbs (the host block is what is under test here). */
 function fakePlay(view) {
@@ -3251,17 +3309,17 @@ function fakePlay(view) {
 const V6 = { alive: true, state: 6, cancel: true, select: null, talk: { stop: null } };
 
 test('P6-C05 host source pins: the tick feeds rop6EventPaused, the Cancel uses the loop verb, no app-local pause flag or second channel-2 stop is left', () => {
-  assert.equal((APP.match(/r = play\.tick\(\{ eventPaused: rop6EventPaused\(\) \}\)/g) || []).length, 1, 'one production tick, fed by the host predicate');
-  assert.doesNotMatch(section('    const rop6TkTickBody = () => {', '    const frame = (ts) => {'), /play\.tick\(\)/, 'no unpaused tick call left in the tick body');
+  assert.equal((FRAME_SRC.match(/r = play\.tick\(\{ eventPaused: c\.rop6EventPaused\(\) \}\)/g) || []).length, 1, 'one production tick, fed by the host predicate');
+  assert.doesNotMatch(section('const tickPlayFrame = () => {', 'function installTickBody', FRAME_SRC), /play\.tick\(\)/, 'no unpaused tick call left in the play tick');
   assert.equal(/\brop6IngTalentPause\b/.test(APP), false, 'the app-local flag is retired');
-  const open = section('    const rop6IngTalentCancelOpen = () => {', '    const rop6TlTapAt = (x, y) => {');
+  const open = section('const rop6IngTalentCancelOpen = () => {', 'const rop6TlTapAt = (x, y) => {', TALENT_SRC);
   assert.equal(open.includes('stopChannel('), false, 'boot talentPauseTextAndVoice is the only channel-2 stop of the Cancel');
   assert.doesNotMatch(APP, /play\.audio\.stopChannel\(\s*2\s*,/, 'boot talentPauseTextAndVoice is the only channel-2 stop of the Cancel');
   assert.equal(APP.includes('EventTalent+0x3b'), false, 'the byte is gClEFont+0x3b (GOT 0x9ef904 -> 0xa06a44)');
   assert.ok(open.indexOf('play.talentPauseTextAndVoice()') > 0 && open.indexOf('play.talentPauseTextAndVoice()') < open.indexOf('rop6PopupOpen('), 'PauseTextAndVoice runs before ShowPopup_Restart (@0x1ad756 before @0x1ad776)');
-  const tl = section('// [p6-TL] TL1 frame:', '// [p6-SF2] XS-G8:');
-  assert.ok(tl.indexOf('rop6TlPaint(tlv)') >= 0 && tl.indexOf('rop6PopupPaint(rop6Ov.popup)') > tl.indexOf('rop6TlPaint(tlv)'), 'the restart CommonPop paints over the Talent form');
-  const popSection = section('    const rop6PopupPaint = (pop) => {', '    const rop6TxtOverlays = () => {');
+  const tl = section('const tickTalentFrame = () => {', 'function installPlayTick', FRAME_SRC);
+  assert.ok(tl.indexOf('c.rop6TlPaint(tlv)') >= 0 && tl.indexOf('c.rop6PopupPaint(c.rop6HostState.overlays.popup)') > tl.indexOf('c.rop6TlPaint(tlv)'), 'the restart CommonPop paints over the Talent form');
+  const popSection = section('c.rop6PopupPaint = (pop) => {', 'c.rop6TxtOverlays = ', OVERLAYS_SRC);
   const uiArtSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'render', 'ui-art-host.js'), 'utf8');
   assert.match(popSection, /rop6PaintCommonPopArt\(/, 'rop6PopupPaint delegates to rop6PaintCommonPopArt');
   assert.match(uiArtSrc, /pop\.phase !== 'closing'/, 'SetState(2) hides the texts at the press (@0x1e0136-@0x1e0164)');
@@ -3318,6 +3376,7 @@ test('P6-C05 host [TAL-05]: map-8 Q1 — Cancel at digit 9, 300 paused host tick
   for (let i = 0; i < 3000 && !open(); i += 1) { const r = h.tick(); if ((r.waits || []).includes('text')) loop.advanceText(); }
   assert.equal(loop.frame, 427, 'Q1 opens on frame 427 (P6-B015 L1)');
   assert.deepEqual([loop.talentView().select.digit, loop.talentView().select.ring], [9, 0]);
+  if (loop.talentView().tutorial !== null) { h.tap(50, 50); assert.equal(loop.talentView().tutorial, null, 'PG6-31: the tutorial dismisses before the Cancel'); }
   assert.equal(h.run('rop6TlTapAt(50, 50)'), 'cancel:paused');
   assert.deepEqual(stops, [[2, 0]], 'one ChStopSound(2,0)');
   assert.deepEqual(h.ui, ['popup_center_show', 'talent_cancel_btn']);
@@ -3370,11 +3429,15 @@ async function beltHost(key, stops, { modalOnEvent = null, modalOnView = null, h
     const v = loop.talentView();
     if (phase === 'idle' && modalOnView && modalOnView(v)) phase = 'want';
     if (phase === 'want') {
-      obs.modal = { cancel: h.run('rop6TlTapAt(50, 50)'), st: v.state, talk: JSON.stringify(v.talk) };
-      phase = 'hold';
+      if (v && v.tutorial !== null) h.tap(50, 50);
+      else { obs.modal = { cancel: h.run('rop6TlTapAt(50, 50)'), st: v.state, talk: JSON.stringify(v.talk) }; phase = 'hold'; }
     } else if (phase === 'hold') {
       held += 1;
-      if (held >= hold) { obs.modal.same = JSON.stringify(loop.talentView().talk) === obs.modal.talk; h.pressRestart(); phase = 'closing'; }
+      if (held >= hold) {
+        obs.modal.same = JSON.stringify(loop.talentView().talk) === obs.modal.talk;
+        if (h.ctx.rop6Ov.popup) h.pressRestart();
+        phase = 'closing';
+      }
     } else if (phase === 'closing' && !h.ctx.rop6Ov.popup) {
       obs.modal.stamp = h.canvas.dataset.rop6TalentPop;
       phase = 'done';
@@ -3461,6 +3524,10 @@ test('P6-C05 host [TALENT-02 A-01]: a touch begun under the closing CommonPop (o
     h.tap(50, 50, 1);
     assert.equal(loop.tutorialState().active, null, 'PG6-31: first modal tap dismisses Talent tutorial 16');
   }
+  if (loop.talentView().tutorial !== null) {
+    h.tap(50, 50, 1);
+    assert.equal(loop.talentView().tutorial, null, 'PG6-31: the first modal tap dismisses Talent tutorial 16');
+  }
   const yes = { x: 439, y: 390 };
   const no = { x: 829, y: 390 };
 
@@ -3492,10 +3559,13 @@ test('P6-C05 host [TALENT-02 A-01]: a touch begun under the closing CommonPop (o
   h.fire('pointerup', { ...no, pointerId: 2, pointerType: 'touch', buttons: 0 });
   assert.deepEqual([loop.talentView().select.phase, loop.talentView().select.answer], ['open', null], 'UP after CommonPop dies does not re-hit-test LIE (@0x23de90)');
   assert.equal(h.canvas.dataset.rop6TalentTap, 'restart:resumed:1');
+  h.tick();
+  assert.equal(h.run('rop6EventPaused()'), false, 'the first unpaused tick clears the loop event-pause latch');
 
   // 3. A finger pressed on Talent before Cancel opens loses [cflUi+0x1c] on SetFocusedForm (@0x23e08e); its UP after close is also dead.
   h.fire('pointerdown', { ...yes, pointerId: 3, pointerType: 'touch', buttons: 1 });
   assert.deepEqual(h.run('rop6TlDown'), yes);
+  h.state.overlays.upPointerId = 3;
   assert.equal(h.run('rop6TlTapAt(50, 50)'), 'cancel:paused');
   assert.equal(h.run('rop6TlDown'), null);
   for (let i = 0; i < 10; i += 1) h.tick();
@@ -3506,6 +3576,9 @@ test('P6-C05 host [TALENT-02 A-01]: a touch begun under the closing CommonPop (o
   assert.deepEqual([loop.talentView().select.phase, loop.talentView().select.answer], ['open', null]);
 
   // 4. Control: a fresh gesture begun and released after CommonPop is dead answers TRUE -> 8361.
+  h.tick();
+  h.tick();
+  assert.equal(h.run('rop6EventPaused()'), false, 'the first unpaused ticks after the close');
   h.tap(yes.x, yes.y, 4);
   assert.equal(h.canvas.dataset.rop6TalentTap, 'true:pressed');
   assert.deepEqual([loop.talentView().select.phase, loop.talentView().select.answer], ['out', 0]);

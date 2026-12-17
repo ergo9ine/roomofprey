@@ -7,10 +7,11 @@
 // scripts/ vs --base (default: merge-base with master, else HEAD).
 // Full audit mode (`--all`): inspects all files in src/, server/, and scripts/.
 //
-// Usage: node scripts/qa-standards.mjs [--diff | --all] [--base REF] [--json] [--no-canary] [paths...]
+// Usage: node scripts/qa-standards.mjs [--diff | --all] [--base REF] [--json] [--no-canary] [--] [paths...]
+// With --diff, explicit paths are scoped to their changed lines; --all audits whole files.
 // Exit: 0 pass | 1 findings | 2 usage/config error.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -27,17 +28,23 @@ export function parseStandardsArgs(argv) {
   const errors = [];
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
-    if (a === '--diff') opts.mode = 'diff';
-    else if (a === '--all') opts.mode = 'all';
-    else if (a === '--base' || a.startsWith('--base=')) {
+    if (a === '--') {
+      for (let j = i + 1; j < argv.length; j += 1) opts.paths.push(argv[j]);
+      break;
+    }
+    if (!a.startsWith('-')) { opts.paths.push(a); continue; }
+    if (a === '--diff') { opts.mode = 'diff'; continue; }
+    if (a === '--all') { opts.mode = 'all'; continue; }
+    if (a === '--json') { opts.json = true; continue; }
+    if (a === '--no-canary') { opts.canary = false; continue; }
+    if (a === '--help' || a === '-h') { opts.help = true; continue; }
+    if (a === '--base' || a.startsWith('--base=')) {
       const v = a === '--base' ? argv[++i] : a.slice('--base='.length);
       if (!v) errors.push('missing value for --base');
       else opts.base = v;
-    } else if (a === '--json') opts.json = true;
-    else if (a === '--no-canary') opts.canary = false;
-    else if (a === '--help' || a === '-h') opts.help = true;
-    else if (a.startsWith('-')) errors.push(`unknown argument: ${a}`);
-    else opts.paths.push(a);
+      continue;
+    }
+    errors.push(`unknown argument: ${a}`);
   }
   return { opts, errors };
 }
@@ -110,11 +117,54 @@ export function parseDiffChangedLines(diffText) {
   return byFile;
 }
 
+/**
+ * Parse `git diff --name-status -z` output, consuming 3 NUL fields for
+ * rename/copy entries (`R*`/`C*`) and 2 NUL fields for single-path entries
+ * so mixed status streams never desynchronize rename target extraction.
+ * @param {string} nulText
+ * @returns {Set<string>}
+ */
+export function parseNameStatusRenames(nulText) {
+  const renamed = new Set();
+  const tokens = nulText.split('\0');
+  for (let i = 0; i < tokens.length; ) {
+    const status = tokens[i++];
+    if (!status) continue;
+    if (status.startsWith('R') || status.startsWith('C')) {
+      const newPath = tokens[i + 1];
+      i += 2;
+      if (status.startsWith('R') && newPath) renamed.add(newPath);
+    } else {
+      i += 1;
+    }
+  }
+  return renamed;
+}
+
 function collectDiffTargets(baseArg) {
   const baseSha = resolveDiffBase(baseArg);
   const diffArgs = baseSha ? ['diff', '-U0', '--no-renames', baseSha] : ['diff', '-U0', '--no-renames'];
   const changedLinesByRel = parseDiffChangedLines(gitText(diffArgs).stdout);
   const addedFullFiles = new Set();
+
+  // A pure `git mv` is a move, not new code: the renamed target keeps only
+  // the lines actually edited inside it (rename-aware hunks), and never
+  // enters the full-file audit that new files get.
+  const renamedTargets = new Set();
+  if (baseSha) {
+    const status = gitText(['diff', '--name-status', '--diff-filter=R', '--find-renames', '-M', '-z', baseSha]).stdout;
+    for (const target of parseNameStatusRenames(status)) {
+      if (!isStandardsFile(target)) continue;
+      renamedTargets.add(target);
+      changedLinesByRel.set(target, new Set());
+    }
+    if (renamedTargets.size > 0) {
+      const movedLines = parseDiffChangedLines(gitText(['diff', '-U0', '--find-renames', '-M', baseSha]).stdout);
+      for (const target of renamedTargets) {
+        changedLinesByRel.set(target, movedLines.get(target) ?? new Set());
+      }
+    }
+  }
 
   for (const rel of gitText(['ls-files', '--others', '--exclude-standard', '-z']).stdout.split('\0').filter(Boolean)) {
     if (isStandardsFile(rel)) addedFullFiles.add(rel);
@@ -122,7 +172,7 @@ function collectDiffTargets(baseArg) {
   if (baseSha) {
     const added = gitText(['diff', '--name-only', '--diff-filter=A', '--no-renames', '-z', baseSha]).stdout;
     for (const rel of added.split('\0').filter(Boolean)) {
-      if (isStandardsFile(rel)) addedFullFiles.add(rel);
+      if (isStandardsFile(rel) && !renamedTargets.has(rel)) addedFullFiles.add(rel);
     }
   }
 
@@ -147,7 +197,15 @@ function collectExplicitPaths(paths) {
 
 function resolveTargets(opts) {
   if (opts.paths.length > 0) {
-    return { mode: 'paths', baseSha: null, files: collectExplicitPaths(opts.paths), changedLinesByRel: null, addedFullFiles: null };
+    const explicit = collectExplicitPaths(opts.paths);
+    if (opts.mode === 'all') {
+      return { mode: 'all', baseSha: null, files: explicit, changedLinesByRel: null, addedFullFiles: null };
+    }
+    // --diff with explicit paths stays diff-scoped: only changed lines within
+    // the requested files are gated (added/untracked files are checked whole).
+    const target = collectDiffTargets(opts.base);
+    const wanted = new Set(explicit);
+    return { ...target, mode: 'diff', files: target.files.filter((file) => wanted.has(file)) };
   }
   if (opts.mode === 'all') {
     const files = [];
@@ -157,9 +215,84 @@ function resolveTargets(opts) {
   return { mode: 'diff', ...collectDiffTargets(opts.base) };
 }
 
-function messageOverlapsTouchedLines(message, touchedLines) {
+// Function-level ESLint rules report only the declaration header, so a changed
+// line inside the body would otherwise bypass --diff. These rules are mapped to
+// their tightest enclosing function range before the overlap test.
+export const FUNCTION_SCOPE_RULES = Object.freeze(new Set([
+  'complexity',
+  'max-lines-per-function',
+  'max-depth',
+  'max-nested-callbacks',
+  'max-params',
+  'max-statements',
+]));
+
+const FUNCTION_NODE_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const STANDARDS_PARSE_OPTS = Object.freeze({ ecmaVersion: 'latest', sourceType: 'module', loc: true });
+const AST_SKIP_KEYS = new Set(['parent', 'loc', 'range', 'start', 'end', 'type', 'raw']);
+
+/**
+ * Collects every `[startLine, endLine]` range for FunctionDeclaration,
+ * FunctionExpression and ArrowFunctionExpression nodes in an ESTree AST.
+ * @param {any} ast
+ * @returns {{ startLine: number, endLine: number }[]}
+ */
+export function extractFunctionRanges(ast) {
+  /** @type {{ startLine: number, endLine: number }[]} */
+  const ranges = [];
+  /** @param {any} node */
+  const visit = (node) => {
+    if (!node || typeof node.type !== 'string') return;
+    if (FUNCTION_NODE_TYPES.has(node.type) && node.loc) {
+      ranges.push({ startLine: node.loc.start.line, endLine: node.loc.end.line });
+    }
+    for (const key in node) {
+      if (AST_SKIP_KEYS.has(key)) continue;
+      const child = node[key];
+      if (Array.isArray(child)) {
+        for (let i = 0; i < child.length; i += 1) visit(child[i]);
+      } else if (child && typeof child.type === 'string') {
+        visit(child);
+      }
+    }
+  };
+  visit(ast);
+  return ranges;
+}
+
+/**
+ * @param {{ startLine: number, endLine: number }[]} ranges
+ * @param {number} line
+ * @param {number} endLine
+ * @returns {{ startLine: number, endLine: number } | null}
+ */
+function tightestEnclosingRange(ranges, line, endLine) {
+  let best = null;
+  for (const range of ranges) {
+    if (range.startLine > line || range.endLine < endLine) continue;
+    if (!best || (range.endLine - range.startLine) < (best.endLine - best.startLine)) best = range;
+  }
+  return best;
+}
+
+/**
+ * @param {{ line?: number, endLine?: number, ruleId?: string | null }} message
+ * @param {Set<number>} touchedLines
+ * @param {{ startLine: number, endLine: number }[] | null} [functionRanges]
+ * @returns {boolean}
+ */
+export function messageOverlapsTouchedLines(message, touchedLines, functionRanges = null) {
   const start = message.line || 0;
   const end = message.endLine || start;
+  if (functionRanges && FUNCTION_SCOPE_RULES.has(message.ruleId || '')) {
+    const enclosing = tightestEnclosingRange(functionRanges, start, end);
+    if (enclosing) {
+      for (const ln of touchedLines) {
+        if (ln >= enclosing.startLine && ln <= enclosing.endLine) return true;
+      }
+      return false;
+    }
+  }
   if (touchedLines.has(start)) return true;
   for (const ln of touchedLines) {
     if (ln >= start && ln <= end) return true;
@@ -167,16 +300,46 @@ function messageOverlapsTouchedLines(message, touchedLines) {
   return false;
 }
 
-function collectFindings(results, target) {
+/**
+ * @param {any[]} results
+ * @param {{ mode: string, changedLinesByRel: Map<string, Set<number>> | null, addedFullFiles: Set<string> | null }} target
+ * @param {any} espree
+ * @returns {{ findings: any[], byRule: Record<string, number> }}
+ */
+function collectFindings(results, target, espree) {
+  /** @type {{ file: string, line: number, column: number, rule: string, message: string }[]} */
   const findings = [];
+  /** @type {Record<string, number>} */
   const byRule = {};
+  /** @type {Map<string, { startLine: number, endLine: number }[] | null>} */
+  const rangeCache = new Map();
+  /**
+   * @param {string} rel
+   * @param {string} filePath
+   * @returns {{ startLine: number, endLine: number }[] | null}
+   */
+  const rangesFor = (rel, filePath) => {
+    if (rangeCache.has(rel)) return rangeCache.get(rel) ?? null;
+    /** @type {{ startLine: number, endLine: number }[] | null} */
+    let ranges = null;
+    try {
+      ranges = extractFunctionRanges(espree.parse(readFileSync(filePath, 'utf8'), STANDARDS_PARSE_OPTS));
+    } catch {
+      ranges = null; // unparseable files already surface as ESLint parse-error findings
+    }
+    rangeCache.set(rel, ranges);
+    return ranges;
+  };
   for (const result of results) {
     const rel = toPosix(relative(ROOT, result.filePath));
     const filterDiff = target.mode === 'diff' && !(target.addedFullFiles?.has(rel)) && Boolean(target.changedLinesByRel?.get(rel));
-    const touched = filterDiff ? target.changedLinesByRel.get(rel) : null;
+    const touched = filterDiff ? target.changedLinesByRel?.get(rel) ?? null : null;
+    const needsRanges = touched !== null
+      && result.messages.some((m) => m.severity >= 2 && FUNCTION_SCOPE_RULES.has(m.ruleId || ''));
+    const ranges = needsRanges ? rangesFor(rel, result.filePath) : null;
     for (const m of result.messages) {
       if (m.severity < 2) continue;
-      if (touched && !messageOverlapsTouchedLines(m, touched)) continue;
+      if (touched && !messageOverlapsTouchedLines(m, touched, ranges)) continue;
       const rule = m.ruleId || 'parse-error';
       byRule[rule] = (byRule[rule] || 0) + 1;
       findings.push({ file: rel, line: m.line || 0, column: m.column || 0, rule, message: m.message });
@@ -216,7 +379,7 @@ function printReport(payload, asJson) {
 async function main() {
   const { opts, errors } = parseStandardsArgs(process.argv.slice(2));
   if (opts.help) {
-    console.log('qa-standards — progressive diff-gated coding standards\nUsage: node scripts/qa-standards.mjs [--diff | --all] [--base REF] [--json] [--no-canary] [paths...]');
+    console.log('qa-standards — progressive diff-gated coding standards\nUsage: node scripts/qa-standards.mjs [--diff | --all] [--base REF] [--json] [--no-canary] [--] [paths...]\n  --diff (default): gate only changed lines; explicit paths stay diff-scoped.\n  --all: audit whole files (use for one-off full sweeps).');
     return 0;
   }
   if (errors.length > 0) { console.error(`qa-standards: ${errors.join('; ')}`); return 2; }
@@ -224,6 +387,20 @@ async function main() {
   let ESLint;
   try { ({ ESLint } = await import('eslint')); } catch (error) {
     console.error(`qa-standards: eslint unavailable: ${error.message}`);
+    return 2;
+  }
+  /** @type {any} */
+  let espree;
+  try {
+    // Resolve through ESLint's dependency so the parser version always matches.
+    const nodeModuleSpecifier = 'node:module';
+    const { createRequire } = await import(nodeModuleSpecifier);
+    const importMetaResolve = /** @type {{ resolve: (specifier: string) => string }} */ (
+      /** @type {unknown} */ (import.meta)
+    ).resolve;
+    espree = createRequire(importMetaResolve('eslint'))('espree');
+  } catch (error) {
+    console.error(`qa-standards: bundled espree unavailable: ${error.message}`);
     return 2;
   }
 
@@ -242,7 +419,7 @@ async function main() {
 
   const canary = opts.canary ? await runStandardsCanary(eslint) : { ok: true, skipped: true };
   const results = target.files.length > 0 ? await eslint.lintFiles(target.files) : [];
-  const { findings, byRule } = collectFindings(results, target);
+  const { findings, byRule } = collectFindings(results, target, espree);
   const ok = canary.ok && findings.length === 0;
   const payload = {
     tool: 'qa-standards',

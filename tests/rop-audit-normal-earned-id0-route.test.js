@@ -360,8 +360,9 @@ test('cold use-data oracle starts cleared at boot (Approved ROP1-B129); every st
     '91ecf9faace91a61acf05047419708df2c30e494314f7de7b5c6ed13223a4022');
   // Approved ROP1-B115 (S03-01, round 10): map-4 F31 moves sprite 6 to (117, 149), so step 35 hits sprite 6 (event 9) instead of zone 16.
   // Approved ROP1-B342 (S05-03): step 35 world is (118.8,146.3) for the item-16 icon rect (14x13) instead of (122.8,150.3) for the hand box; the route digest is updated for the world change.
+  // Commit 1da5b575f centers the armed-key steps 44 and 48 for ROP1-B342; this is the exact digest of the unmodified tests/headless/first-chapter-data.mjs route.
   assert.equal(opsDigest(rows.map(({ useBefore, expUse, ...row }) => row)),
-    '0e29a8837131dce46fa87f9a0e8649f1b2355bcc32a1eeea29e257c7306b900d');
+    '963d1587cb80895c9655015d1a0425dac49144746aa09e0569cd2c45d08bc07f');
 });
 
 test('strict cold route rejects the previous stale cold tuple before delivering any stimulus', async () => {

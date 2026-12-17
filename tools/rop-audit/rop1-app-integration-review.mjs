@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 const sha = value => createHash('sha256').update(value).digest('hex');
 export const PLACED_APP_SHA = '65bf748f02d9070c27f9a493b385d2b94bffb02dbbf0b90959392b169bdb37d1';
 export const INT5_APP_SHA = '1415082196c876b8a6b0c6c53d6e431931fea5bc187e35e4e98ce86a7f1bd37d';
-/** The latest reviewed master epoch (mini-timer-paint app, mini-loader vm) that the pack-4 native-frame port + series selector is
- * reviewed against, and the merged app/vm that carry the pack-4 additions on top of it. */
+/** The latest reviewed master epoch (mini-timer-paint single-file host, mini-loader vm) that the pack-4 native-frame port +
+ * series selector is reviewed against, and the merged host/vm that carry the pack-4 additions on top of it. */
 export const MASTER_APP_SHA = 'b6fbbeca7a05eb53365bb361cb88172d00275932d6f9d6fd2817a50895face08';
 export const MASTER_VM_SHA = '3d4385fd60a66d446765bfc3948bd933a417ff533344a40f4671ed1f2ba7bd69';
 export const PACK4_APP_SHA = '5709b3366c13ced1f6da6d24fffa5b3cbb66e0f2db62f071e881cc3f8f28c727';
@@ -56,9 +56,9 @@ export function reviewInt5AppTransition(before, after) {
     runtime_execution: false, imported_module_side_effect_equivalence: false, full_pack_parity: false };
 }
 
-/** Pack-4 native-frame port + series selector: `src/app.js` after the reviewed master epoch differs ONLY in pack-4 code. The complete ordered top-level
- * statement list is byte-equal to master's except (a) import declarations whose module path is under `/rop4/` (added, removed or
- * re-bound: the pack-4 modules the port uses) and (b) the one function `startRoP4`. Every ROP1 statement (the unprefixed game code,
+/** Pack-4 native-frame port + series selector: the single-file Pack-1 host entry after the reviewed master epoch differs ONLY in
+ * pack-4 code. The complete ordered top-level statement list is byte-equal to master's except (a) import declarations whose module
+ * path is under `/rop4/` (added, removed or re-bound: the pack-4 modules the port uses) and (b) the one function `startRoP4`. Every ROP1 statement (the unprefixed game code,
  * its helpers, `startRoP1`, every other pack's code) is therefore the same bytes in the same order. Like the INT5 review this does NOT
  * certify the changed imports' import-time side effects or runtime parity: the exact source epoch stays a separate admission gate and
  * this function never supplies a current hash. */

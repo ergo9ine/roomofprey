@@ -33,7 +33,8 @@
     "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 109'), `${label}: inspector shows map 109`)",
     "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), `${label}: inspector shows gameover wait`)",
     "terminal.endingSightings.some((s) => s.includes('엔딩1 [종극]'))  // exact-text gate; the length-only weak spot is CLOSED",
-    "const readback = driven.terminal.sighting;  // exact sighted line; the generic gameover-wait envelope is GONE"
+    "const readback = ending1TerminalReadback(terminalUi.inspectorFull);  // same-run terminal slice (map109/F1/gameover); the transient sighting-as-readback is GONE",
+    "readback: driven.terminal.readback,  // evidence readback is that terminal slice, while the exact sighting is kept separately as earlierLiveSighting"
    ],
    "bank": "endings.0 is 2 (mask 2, byte 0)",
    "ending": 1,

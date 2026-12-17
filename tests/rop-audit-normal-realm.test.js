@@ -30,15 +30,24 @@ function fixture(t, sources, options = {}) {
 const array = value => Array.from(value);
 const clockReads = realm => realm.ledger().filter(row => row.kind === 'clock-read');
 const assetsBytes = () => readFileSync(new URL('../src/resources/assets.js', import.meta.url));
+// Wave 3.5: the exact assets module imports the Pack-1 PatchPolicy accessor.
+// This synthetic policy module keeps the isolated fixture free of the shared
+// platform contract graph; it declares no Date/performance clock site.
+const policyBytes = () => Buffer.from('export function getActivePatchPolicy() { return Object.freeze({ mode: "patched", isStrictOriginal: false, patchFired() {} }); }\n');
 function assetsFixture(t, app = 'export { applyPngColorkey } from "./resources/assets.js";') {
-  const original = assetsBytes(), f = fixture(t, { 'app.js': app, 'resources/assets.js': original });
+  const original = assetsBytes(), f = fixture(t, { 'app.js': app, 'resources/assets.js': original,
+    'packs/rop1/core/patches/policy.js': policyBytes() });
   return { ...f, original };
 }
 
 test('unbridged exact assets module rejects host ImageData-style bytes without mutating them', async () => {
   const original = assetsBytes(), context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
+  const policy = new vm.SourceTextModule(policyBytes().toString('utf8'), { context, identifier: 'packs/rop1/core/patches/policy.js' });
   const module = new vm.SourceTextModule(original.toString('utf8'), { context, identifier: 'synthetic-unbridged-assets.js' });
-  await module.link(() => { throw new Error('Exact assets module must have no imports'); });
+  await module.link((specifier) => {
+    assert.equal(specifier, '../packs/rop1/core/patches/policy.js', 'Exact assets module links only its Pack-1 policy module');
+    return policy;
+  });
   await module.evaluate({ timeout: 5000 });
   const image = { width: 2, height: 1, data: new Uint8ClampedArray([255, 0, 255, 231, 0, 0, 0, 0]) };
   const before = array(image.data);
@@ -498,98 +507,140 @@ test('same named quicksave in another compiled module does not acquire the app e
   assert.equal(f.realm.summary().reads, 0);
 });
 
-test('exact current app source has one synchronous quicksave clock prefix without rewriting it', () => {
-  const source = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  const sites = clockSites(source).filter(site => site.async_prefix);
-  assert.equal(sites.length, 1);
-  assert.equal(sites[0].function_name, 'requestQuickSave'); assert.equal(sites[0].async, true);
-  assert.equal(source.slice(sites[0].start, sites[0].end), 'Date.now()');
+test('exact modular Pack-1 quicksave lane samples the host wall seam before its first await', () => {
+  const source = readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8');
+  // The modular lane no longer owns a lexical Date.now quicksave prefix: it
+  // samples the injected host wall seam synchronously, before suspending.
+  assert.deepEqual(clockSites(source).filter(site => site.async_prefix), []);
+  assert.equal(clockSites(source).length, 0, 'the lane reads no raw Date/performance site; it uses the injected wall seam');
+  const declarations = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
+    .map(row => row.type === 'ExportNamedDeclaration' ? row.declaration : row)
+    .filter(row => row?.type === 'FunctionDeclaration');
+  const quickSave = declarations.find(row => row.id.name === 'requestQuickSave');
+  assert.ok(quickSave, 'requestQuickSave must stay a top-level declaration of the Pack-1 options/saves lane');
+  assert.equal(quickSave.async, true);
+  const detached = declarations.find(row => row.id.name === 'requestDetachedQuickSave');
+  assert.ok(detached, 'requestDetachedQuickSave must stay a top-level declaration of the Pack-1 options/saves lane');
+  assert.equal(detached.async, true);
+  const body = source.slice(detached.start, detached.end);
+  assert.ok(body.indexOf('rop1WallNow(c)') >= 0 && body.indexOf('rop1WallNow(c)') < body.indexOf('await '),
+    'the playtime sample stays synchronous, before the first suspension');
 });
 
-// The exact text of one top-level function of the working-tree app. Cut by the parsed declaration, not by the name of whatever
-// function happens to follow it, so unrelated neighbours can come and go.
-function appFunctionSource(name) {
-  const source = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
+// The exact text of one top-level function of the modular Pack-1 options/saves lane. Cut by the parsed declaration, not by the name of
+// whatever function happens to follow it, so unrelated neighbours can come and go.
+function optionsSavesFunctionSource(name) {
+  const source = readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8');
   const fn = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
     .map(row => row.type === 'ExportNamedDeclaration' ? row.declaration : row)
     .find(row => row?.type === 'FunctionDeclaration' && row.id.name === name);
-  assert.ok(fn, name + ' must stay a top-level function declaration of src/app.js');
+  assert.ok(fn, name + ' must stay a top-level function declaration of src/packs/rop1/host/options-saves.js');
   return source.slice(fn.start, fn.end);
 }
 const waiterRecord = (source, name) => commitWaiterReview(source).find(row => row.function_name === name);
-function quickSaveCommitFixtureSource() { return appFunctionSource('ensureQuickSaveCommit'); }
-const quickSaveCommitGlobals = 'const quickSavePaint={gen:1,seq:0}; const quickSaveState={gen:1,phase:29}; const QUICKSAVE_PHASE_SAVING_OPEN=29, QUICKSAVE_PHASE_SAVING_WRITE=30; const sleepMs=ms=>new Promise(done=>setTimeout(done,ms)); export const clockDate=Date; export function ready(){quickSavePaint.seq=1;}\n';
+function quickSaveCommitFixtureSource() { return optionsSavesFunctionSource('ensureQuickSaveCommit'); }
+const modularQuickSaveCommitGlobals = `
+const SAVE_COMMIT_TIMEOUT_MS = 2000, SAVE_COMMIT_INTERVAL_MS = 25;
+const QUICKSAVE_PHASE_SAVING_OPEN = 29, QUICKSAVE_PHASE_SAVING_WRITE = 30;
+const sleepMs = (ms) => new Promise((done) => setTimeout(done, ms));
+function rop1WallNow(host) { return Date.now(); }
+export const quicksaveState = { quicksave: { quickSavePaint: { gen: 1, seq: 0 }, quickSaveState: { gen: 1, phase: 29 } } };
+export const clockDate = Date;
+export function ready() { quicksaveState.quicksave.quickSavePaint.seq = 1; }
+`;
 
-test('exact quicksave commit waiter reads current logical time after await without advancing it', async t => {
+test('exact modular quicksave commit waiter samples its wall seam after await without advancing it', async t => {
   const helper = quickSaveCommitFixtureSource();
   // The working-tree bytes may be edited at will: their actual hash is recorded and only the review label depends on it.
   const record = waiterRecord(helper, 'ensureQuickSaveCommit');
   assert.ok(['reviewed', 'unreviewed'].includes(record.status), 'edited or not, the live waiter keeps its two structural roles: ' + JSON.stringify(record));
   assert.equal(record.sha256, sha(helper)); assert.equal(record.admitted_sites.length, 2);
-  const sites = clockSites(helper).filter(s => s.async_scope);
-  assert.equal(sites.length, 2); assert.ok(sites.every(s => s.async && s.function_name === 'ensureQuickSaveCommit'));
-  const source = quickSaveCommitGlobals + 'export ' + helper;
+  assert.deepEqual(record.admitted_sites.map(site => site.role), ['deadline', 'poll']);
+  assert.equal(clockSites(helper).length, 0, 'the modular waiter samples only the host wall seam, never a raw lexical clock');
+  const source = modularQuickSaveCommitGlobals + 'export ' + helper;
   const f = fixture(t, { 'app.js': source }), entry = await f.realm.evaluateEntry();
-  const waiting = entry.ensureQuickSaveCommit(() => true, 1, 0, { timeoutMs: 55, intervalMs: 1 });
+  const options = () => ({ state: entry.quicksaveState, timeoutMs: 55, intervalMs: 1 });
+  const waiting = entry.ensureQuickSaveCommit(() => true, 1, 0, options());
   assert.deepEqual(clockReads(f.realm).map(r => r.value), [100000, 100000]);
   f.realm.clock.advance(100055);
   assert.equal(await waiting, false);
   assert.deepEqual(clockReads(f.realm).map(r => r.value), [100000, 100000, 100055]);
   assert.equal(f.realm.clock.now(), 100055); assert.equal(f.realm.summary().denied, 0);
-  entry.ready(); assert.equal(await entry.ensureQuickSaveCommit(() => true, 1, 0), true);
+  entry.ready(); assert.equal(await entry.ensureQuickSaveCommit(() => true, 1, 0, options()), true);
   assert.equal(clockReads(f.realm).at(-1).value, 100055);
+  assert.ok(clockReads(f.realm).every(row => row.site.function_name === 'rop1WallNow'), 'every admitted read is the injected wall seam');
   const clone = new vm.SourceTextModule(source, { context: vm.createContext({ Date: entry.clockDate }), identifier: pathToFileURL(f.path('app.js')).href });
   await clone.link(() => { throw new Error('No imports'); }); await clone.evaluate();
-  await assert.rejects(clone.namespace.ensureQuickSaveCommit(() => true, 1, 0), /NORMAL_CLOCK_UNSUPPORTED/);
+  await assert.rejects(clone.namespace.ensureQuickSaveCommit(() => true, 1, 0, { state: clone.namespace.quicksaveState }), /NORMAL_CLOCK_UNSUPPORTED/);
   const denial = f.realm.ledger().filter(r => r.kind === 'clock-denied').at(-1);
   assert.equal(denial.actual_script_hash, denial.expected_script_hash);
   assert.notEqual(denial.actual_context_id, denial.expected_context_id);
 });
 
-function savingCommitFixtureSource() { return appFunctionSource('ensureSavingCommit'); }
-const savingCommitGlobals = 'const menuPaintIdentity={epoch:1,rev:2,seq:0}; const nativeMenu={snapshot:()=>({noticeKind:"save-saving"})}; const sleepMs=ms=>new Promise(done=>setTimeout(done,ms)); export const clockDate=Date; export function ready(){menuPaintIdentity.seq=1;} export function gameplayClock(){return Date.now();}\n';
+function savingCommitFixtureSource() { return optionsSavesFunctionSource('ensureSavingCommit'); }
+const modularSavingCommitGlobals = `
+const SAVE_COMMIT_TIMEOUT_MS = 2000, SAVE_COMMIT_INTERVAL_MS = 25;
+const sleepMs = (ms) => new Promise((done) => setTimeout(done, ms));
+function hostState(state) { return state; }
+function nativeMenuOf(host) { return host?.nativeMenu ?? null; }
+function rop1WallNow(host) {
+  const realmClock = Date.now();
+  return typeof hostWallNow === 'function' ? hostWallNow(host, realmClock) : realmClock;
+}
+export const savingState = { menu: { menuPaintIdentity: { epoch: 1, rev: 2, seq: 0 } } };
+export const savingHost = { nativeMenu: { snapshot: () => ({ noticeKind: 'save-saving' }) } };
+export const clockDate = Date;
+export function ready() { savingState.menu.menuPaintIdentity.seq = 1; }
+export function gameplayClock() { return Date.now(); }
+`;
 
-test('exact menu saving watchdog uses wall time after await without advancing gameplay time', async t => {
+test('exact modular menu saving watchdog uses wall time after await without advancing gameplay time', async t => {
   const helper = savingCommitFixtureSource();
   const record = waiterRecord(helper, 'ensureSavingCommit');
   assert.ok(['reviewed', 'unreviewed'].includes(record.status), 'edited or not, the live waiter keeps its two structural roles: ' + JSON.stringify(record));
   assert.equal(record.sha256, sha(helper)); assert.equal(record.admitted_sites.length, 2);
-  const sites = clockSites(helper).filter(s => s.async_scope);
-  assert.equal(sites.length, 2);
-  assert.ok(sites.every(s => s.async && s.function_name === 'ensureSavingCommit' && s.async_scope === 'EXACT_SAVING_COMMIT_WALL_CLOCK'));
-  const source = savingCommitGlobals + 'export ' + helper;
-  const f = fixture(t, { 'app.js': source }), entry = await f.realm.evaluateEntry();
+  assert.deepEqual(record.admitted_sites.map(site => site.role), ['deadline', 'poll']);
+  assert.equal(clockSites(helper).length, 0, 'the modular waiter samples only the host wall seam, never a raw lexical clock');
+  const source = modularSavingCommitGlobals + 'export ' + helper, wallSamples = [];
+  const f = fixture(t, { 'app.js': source }, { platform: { hostWallNow: (_host, realmClock) => {
+    const value = Date.now(); wallSamples.push(value); return value;
+  } } });
+  const entry = await f.realm.evaluateEntry();
   const before = Date.now();
-  const waiting = entry.ensureSavingCommit(() => true, 1, 2, 0, { timeoutMs: 25, intervalMs: 2 });
+  const waiting = entry.ensureSavingCommit(() => true, 1, 2, 0, { state: entry.savingState, host: entry.savingHost, timeoutMs: 25, intervalMs: 2 });
   assert.equal(f.realm.clock.now(), 100000);
   f.realm.clock.advance(900000000);
   assert.equal(await waiting, false);
-  const after = Date.now(), wallReads = clockReads(f.realm);
+  const after = Date.now();
   assert.ok(after - before >= 25);
-  assert.ok(wallReads.length >= 3, 'The second watchdog read is also admitted after the real await');
-  assert.ok(wallReads.every(r => r.clock_domain === 'HOST_WALL' && r.value >= before && r.value <= after));
-  assert.equal(wallReads.at(-1).value - wallReads[0].value >= 25, true);
+  assert.ok(wallSamples.length >= 3, 'The second watchdog read is also admitted after the real await');
+  assert.ok(wallSamples.every(value => value >= before && value <= after));
+  assert.equal(wallSamples.at(-1) - wallSamples[0] >= 25, true);
   assert.equal(entry.gameplayClock(), 900000000);
   assert.equal(clockReads(f.realm).at(-1).clock_domain, 'GAME_LOGICAL');
   assert.equal(f.realm.clock.now(), 900000000); assert.equal(f.realm.summary().denied, 0);
-  assert.match(f.realm.summary().async_clock_ownership, /PINNED_SAVING_WALL/);
   const saved = f.realm.inventory().find(row => row.path === f.path('app.js'));
+  const waiter = saved.commit_waiters.find(row => row.function_name === 'ensureSavingCommit');
+  assert.equal(waiter.status, 'unreviewed');
+  assert.deepEqual(waiter.admitted_sites.map(site => site.role), ['deadline', 'poll']);
   assert.equal(saved.source, source); assert.equal(saved.compiled_sha256, sha(source));
 });
 
-test('exact menu saving wall exception still requires a current receipt and rejects a cloned VM caller', async t => {
-  const source = savingCommitGlobals + 'export ' + savingCommitFixtureSource();
+test('exact modular menu saving wall exception still requires a current receipt and rejects a cloned VM caller', async t => {
+  const source = modularSavingCommitGlobals + 'export ' + savingCommitFixtureSource();
   const f = fixture(t, { 'app.js': source }), entry = await f.realm.evaluateEntry();
-  assert.equal(await entry.ensureSavingCommit(() => false, 1, 2, 0), false);
-  const waiting = entry.ensureSavingCommit(() => true, 1, 2, 0, { timeoutMs: 100, intervalMs: 2 });
+  const options = extra => ({ state: entry.savingState, host: entry.savingHost, ...extra });
+  assert.equal(await entry.ensureSavingCommit(() => false, 1, 2, 0, options({})), false);
+  const waiting = entry.ensureSavingCommit(() => true, 1, 2, 0, options({ timeoutMs: 100, intervalMs: 2 }));
   entry.ready(); assert.equal(await waiting, true);
-  assert.equal(await entry.ensureSavingCommit(() => true, 2, 2, 0, { timeoutMs: 0 }), false);
-  assert.equal(await entry.ensureSavingCommit(() => true, 1, 3, 0, { timeoutMs: 0 }), false);
-  assert.equal(await entry.ensureSavingCommit(() => true, 1, 2, 1, { timeoutMs: 0 }), false);
+  assert.equal(await entry.ensureSavingCommit(() => true, 2, 2, 0, options({ timeoutMs: 0 })), false);
+  assert.equal(await entry.ensureSavingCommit(() => true, 1, 3, 0, options({ timeoutMs: 0 })), false);
+  assert.equal(await entry.ensureSavingCommit(() => true, 1, 2, 1, options({ timeoutMs: 0 })), false);
   assert.equal(f.realm.clock.now(), 100000);
   const clone = new vm.SourceTextModule(source, { context: vm.createContext({ Date: entry.clockDate }), identifier: pathToFileURL(f.path('app.js')).href });
   await clone.link(() => { throw new Error('No imports'); }); await clone.evaluate();
-  await assert.rejects(clone.namespace.ensureSavingCommit(() => true, 1, 2, 0), /NORMAL_CLOCK_UNSUPPORTED/);
+  await assert.rejects(clone.namespace.ensureSavingCommit(() => true, 1, 2, 0, { state: clone.namespace.savingState,
+    host: clone.namespace.savingHost }), /NORMAL_CLOCK_UNSUPPORTED/);
   const denial = f.realm.ledger().filter(r => r.kind === 'clock-denied').at(-1);
   assert.equal(denial.actual_script_hash, denial.expected_script_hash);
   assert.notEqual(denial.actual_context_id, denial.expected_context_id);
@@ -631,6 +682,9 @@ const REVIEWED_SAVING_COMMIT = [
   '  }',
   '}',
 ].join('\n');
+// Synthetic globals for the immutable embedded legacy waiter bytes; these are never paired with a working-tree app read.
+const quickSaveCommitGlobals = 'const quickSavePaint={gen:1,seq:0}; const quickSaveState={gen:1,phase:29}; const QUICKSAVE_PHASE_SAVING_OPEN=29, QUICKSAVE_PHASE_SAVING_WRITE=30; const sleepMs=ms=>new Promise(done=>setTimeout(done,ms)); export const clockDate=Date; export function ready(){quickSavePaint.seq=1;}\n';
+const savingCommitGlobals = 'const menuPaintIdentity={epoch:1,rev:2,seq:0}; const nativeMenu={snapshot:()=>({noticeKind:"save-saving"})}; const sleepMs=ms=>new Promise(done=>setTimeout(done,ms)); export const clockDate=Date; export function ready(){menuPaintIdentity.seq=1;} export function gameplayClock(){return Date.now();}\n';
 const WAITERS = [
   { name: 'ensureQuickSaveCommit', reviewed: 'a0df8670c501868a4ddedc0883ec88eb66cdbb4ee99e5ed4634fcb878948cae7', source: REVIEWED_QUICKSAVE_COMMIT,
     globals: quickSaveCommitGlobals, pollIndex: 2, scope: 'EXACT_QUICKSAVE_COMMIT_LOGICAL_CLOCK', domain: 'GAME_LOGICAL',
@@ -666,12 +720,13 @@ test('the reviewed commit waiter bytes are recognized as reviewed and keep byte-
   }
 });
 
-test('the live src/app.js still gives both commit waiters their two structural roles, whatever their bytes', () => {
-  const records = commitWaiterReview(readFileSync(new URL('../src/app.js', import.meta.url), 'utf8'));
+test('the live modular options-saves lane still gives both commit waiters their two structural roles, whatever their bytes', () => {
+  const records = commitWaiterReview(readFileSync(new URL('../src/packs/rop1/host/options-saves.js', import.meta.url), 'utf8'));
   assert.deepEqual(records.map(row => row.function_name), ['ensureQuickSaveCommit', 'ensureSavingCommit']);
   for (const record of records) {
     assert.ok(['reviewed', 'unreviewed'].includes(record.status), record.function_name + ' lost a structural role: ' + JSON.stringify(record));
     assert.equal(record.admitted_sites.length, 2);
+    assert.deepEqual(record.admitted_sites.map(site => site.role), ['deadline', 'poll']);
     assert.match(record.sha256, /^[0-9a-f]{64}$/); assert.equal(record.reviewed_sha256, WAITERS.find(w => w.name === record.function_name).reviewed);
   }
 });

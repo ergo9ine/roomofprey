@@ -362,6 +362,21 @@ async function talkTwinPoint() {
   return { x: Math.floor((x0 + talk.x + talk.w) / 2), y: talk.y + (talk.h >> 1), talk, menu };
 }
 
+/** PG6-31 Form-36 tutorial overlay pauses Talent clocks until dismissed by tap (the
+ *  rop6-ing-cases shape): whenever the page publishes a tutorial (`rop6Tutorial`, e.g.
+ *  `talent:15` over the state-6 talk), tap the design centre and wait until it clears. */
+async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
+  if (String(ds.rop6Tutorial || '') === '') return false;
+  await tapDesign(page, 640, 384, input, settleMs);
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return String(v.ds.rop6Tutorial || '') === ''
+      ? { ok: true, value: v }
+      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
+  }, 10000, 'Form 36 tutorial dismisses');
+  return true;
+}
+
 /**
  * The finger over the live Talent form: when the answer pair is open it reads
  * the question line + the published panel rects and taps the key's panel;
@@ -394,6 +409,7 @@ async function playTalent(page, input, key, stop, maxMs, stops = []) {
     if (line && obs.lines[obs.lines.length - 1] !== line) obs.lines.push(line);
     const block = ds.rop6Block || '';
     if (block && obs.blocks[obs.blocks.length - 1] !== block) obs.blocks.push(block);
+    if (await dismissTutorialIfShown(page, ds, input)) continue; // PG6-31: the Form-36 overlay pauses the Talent clocks
     if (stop(obs, ds, tl)) return obs;
     // the talk-stop: a keyed statement with its stop window armed -> a real drag (> 99 px) on the form
     if (tl && tl.talk && tl.talk.stop === 'armed' && swipedLine !== line && stops.some((q) => line.indexOf(q) >= 0)) {
@@ -435,7 +451,8 @@ async function playTalent(page, input, key, stop, maxMs, stops = []) {
       assert.ok(leg.indexOf(':pressed') > 0, `the ${row[1]} panel press lands on SelectTrueLieBut (${leg})`);
       // wait until the pair closes (the outro) before looking for the next question
       await poll(page, async () => {
-        const v = await oracle(page);
+        let v = await oracle(page);
+        if (await dismissTutorialIfShown(page, v.ds, input)) v = await oracle(page);
         return !v.ds.rop6TalentHits ? { ok: true, value: v } : { ok: false, detail: 'pair still open' };
       }, 60000, 'the pair closes after the press');
       continue;

@@ -93,6 +93,53 @@ export const ROP6_TIMING_LAYOUT_SRC = Object.freeze({
 /** The design frame the port paints in (1280x768, scale 100). */
 export const ROP6_TIMING_DESIGN = Object.freeze({ w: 1280, h: 768, scale: 100 });
 
+/** QTE world backdrop dim: FillAlphaRect(0x50) @0x1a9b5e = 80% (0.80), not
+ *  the old 80/255 = 0.314. The host composites the field under this alpha. */
+export const ROP6_QTE_BACKDROP_ALPHA = 0.8;
+
+/** Set-225 verdict art (data indices): SUCCESS plays loop 18 with marker 25,
+ *  FAIL plays loop 21 with marker 26. Both verdicts always emit their pair. */
+export const ROP6_TIMING_VERDICT_DATA = Object.freeze({
+  win: Object.freeze({ result: 18, marker: 25 }),
+  lose: Object.freeze({ result: 21, marker: 26 }),
+});
+
+/** Loop-art cut source. `opts.cut` may be a number (all roles) or a
+ *  per-role object {bar,track,prompt}; otherwise the frame tick advances
+ *  within the staged cut count (`opts.cutCounts[role]`, default 1 = the
+ *  shipped loop data's own single cut, so a bare plan stays valid). */
+function roP6TimingCut(roleName, opts, tick) {
+  const cut = opts && opts.cut;
+  if (Number.isInteger(cut)) return cut;
+  if (cut && Number.isInteger(cut[roleName])) return cut[roleName];
+  const counts = opts && opts.cutCounts;
+  const n = counts && Number.isInteger(counts[roleName]) ? counts[roleName] : 1;
+  return Math.floor(tick) % Math.max(1, n);
+}
+
+function roP6TimingVerdictKind(st) {
+  let verdictKind = null;
+  if (st.verdict === 1 || st.phase === 2) verdictKind = 'win';
+  else if (st.verdict === 2 || st.phase === 3) verdictKind = 'lose';
+  return verdictKind;
+}
+
+function roP6TimingResultCut(st, opts, tick) {
+  const resultTick = Number.isInteger(st.resultHold) ? st.resultHold : tick;
+  const resultCount = opts.cutCounts && Number.isInteger(opts.cutCounts.result) ? Math.max(1, opts.cutCounts.result) : 1;
+  if (opts.resultCut !== undefined && opts.resultCut !== null) return opts.resultCut;
+  if (!Number.isInteger(st.resultHold)) return roP6TimingCut('result', opts, tick);
+  return resultTick % resultCount;
+}
+
+/** The frame tick: explicit opts.tick, else the paint counter (draws), else
+ *  the model's own frame counter. */
+function roP6TimingFrameTick(st, opts) {
+  if (opts && Number.isFinite(opts.tick)) return Math.floor(opts.tick);
+  if (opts && Number.isFinite(opts.draws)) return Math.floor(opts.draws);
+  return Number.isFinite(st && st.frames) ? Math.floor(st.frames) : 0;
+}
+
 /** The `__Init` @0x1fbfb0 scalar idiom as the THEATER bytes run it: integer
  *  multiply, `/100.0f` (@0x1fc19c), `+0.5f` (@0x1fc1a0), then `vcvt.s32.f32`
  *  with op bit 7 = 1 = ROUND TOWARD ZERO (the nine sites in the header), so
@@ -152,8 +199,10 @@ export function roP6TimingWindowAlpha(draws) {
  * Plan one frame of the timing widget in the DESIGN frame.
  * @param {object} st live model state (`verdictState().qte.state`): window
  *   {bound,step,start,span}, pos, dir, inWindow, phase, verdict, frames.
- * @param {{markerCut?: number, bannerCut?: number, draws?: number}} [opts]
- * @returns {{ops: object[], layout: object, marker: {x:number}, window: {x:number,w:number}} | null}
+ * @param {{markerCut?: number, bannerCut?: number, resultCut?: number, draws?: number,
+ *   tick?: number, cut?: number | {bar?: number, track?: number, prompt?: number},
+ *   cutCounts?: {bar?: number, track?: number, prompt?: number, marker?: number, banner?: number, result?: number}}} [opts]
+ * @returns {{ops: object[], layout: object, marker: {x:number, dir:number, step:number}, window: {x:number,w:number}} | null}
  *   null while the window is unresolved (the model is inert then — nothing
  *   the finger could time against).
  */
@@ -168,26 +217,47 @@ export function planRoP6TimingWidget(st, opts = {}) {
   const ww = Math.max(1, Math.round(st.window.span * k));
   const current = st.phase === 1 && !st.verdict; // model phase 1 = device state 0 (CURRENT)
   const inw = !!st.inWindow;
+  const tick = roP6TimingFrameTick(st, opts);
+  const loopCut = (role) => roP6TimingCut(role, opts, tick);
+  const verdictKind = roP6TimingVerdictKind(st);
+  const verdictArt = verdictKind ? ROP6_TIMING_VERDICT_DATA[verdictKind] : null;
+  const resultCut = roP6TimingResultCut(st, opts, tick);
   const A = ROP6_TIMING_ART;
   const ops = [];
-  ops.push({ op: 'sprite', role: 'bar', set: A.set, data: A.bar.loop, cut: 0, x: L.cx, y: L.barY });
+  ops.push({ op: 'sprite', role: 'bar', set: A.set, data: A.bar.loop, cut: loopCut('bar'), x: L.cx, y: L.barY });
   ops.push({
     op: 'fill', role: 'window', argb: A.windowArgb,
     alpha: roP6TimingWindowAlpha(opts.draws ?? st.frames),
     rect: { x: wx, y: L.barY - (L.windowH >> 1), w: ww, h: L.windowH },
   });
-  ops.push({ op: 'sprite', role: 'track', set: A.set, data: A.track.loop, cut: 0, x: L.cx, y: L.barY });
-  const markerData = st.verdict === 1 ? A.markerWin : (st.verdict === 2 ? A.markerLose : A.marker);
-  ops.push({ op: 'sprite', role: 'marker', set: A.set, data: markerData, cut: opts.markerCut ?? 0, x: mx, y: L.barY });
+  ops.push({ op: 'sprite', role: 'track', set: A.set, data: A.track.loop, cut: loopCut('track'), x: L.cx, y: L.barY });
+  const markerData = verdictArt ? verdictArt.marker : A.marker;
+  ops.push({
+    op: 'sprite', role: 'marker', set: A.set, data: markerData,
+    cut: opts.markerCut ?? roP6TimingCut('marker', opts, tick), x: mx, y: L.barY,
+  });
   if (current && inw) ops.push({ op: 'sprite', role: 'highlight', set: A.set, data: A.highlight, cut: 0, x: mx, y: L.highlightY });
-  ops.push({ op: 'sprite', role: 'prompt', set: A.set, data: inw ? A.promptIn.loop : A.promptOut.loop, cut: 0, x: L.cx, y: L.promptY });
-  if (st.verdict === 1 || st.verdict === 2) {
-    ops.push({ op: 'sprite', role: 'result', set: A.set, data: st.verdict === 1 ? A.success.loop : A.fail.loop, cut: 0, x: L.cx, y: L.resultY });
+  ops.push({
+    op: 'sprite', role: 'prompt', set: A.set, data: inw ? A.promptIn.loop : A.promptOut.loop,
+    cut: loopCut('prompt'), x: L.cx, y: L.promptY,
+  });
+  if (verdictArt) {
+    // Both verdicts paint their own result + marker data (18/25 win,
+    // 21/26 lose); never a dead gate and never a single shared cut.
+    ops.push({
+      op: 'sprite', role: 'result', set: A.set, data: verdictArt.result,
+      cut: resultCut, x: L.cx, y: L.resultY,
+    });
   }
-  ops.push({ op: 'sprite', role: 'banner', set: A.set, data: A.banner.loop, cut: opts.bannerCut ?? 0, x: L.cx, y: 0 });
+  ops.push({
+    op: 'sprite', role: 'banner', set: A.set, data: A.banner.loop,
+    cut: opts.bannerCut ?? roP6TimingCut('banner', opts, tick), x: L.cx, y: 0,
+  });
   return {
     ops, layout: L,
     marker: { x: mx, dir: st.dir === -1 ? -1 : 1, step: Math.round(st.window.step * k) },
     window: { x: wx, w: ww },
+    backdropAlpha: ROP6_QTE_BACKDROP_ALPHA,
+    verdict: verdictArt ? { kind: verdictKind, result: verdictArt.result, marker: verdictArt.marker } : null,
   };
 }

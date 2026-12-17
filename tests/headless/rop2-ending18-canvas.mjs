@@ -1,0 +1,2741 @@
+/** Fresh RoP2 ending-18 NATIVE CANVAS playthrough (browser-live).
+ *
+ *  Current tree, production canvas only:
+ *  - no ?inspect=1 (details.nativeStart=true, runner nativeStartVerified),
+ *  - no #rop2-* console gameplay verbs,
+ *  - no loader-frame scene entry (ZERO enter steps),
+ *  - no storage/VM/profile seeding, no fast plan, no clock acceleration.
+ *
+ *  Ending 18 is the real scene-89 F25 op15[18] bridge-fall gameover
+ *  ("산산조각" -> endings.2 bit 2 / mask 4).
+ *
+ *  The driver replays the PROVEN ending-16 native-canvas prefix through the
+ *  3F/4F chapter, the 5F-left monitor/Timing puzzles and the scene-92 chip
+ *  puzzle to the scene-92 door-2 item134 gate, then branches BEFORE the
+ *  ending-16 scene-93 door7 select:
+ *    93 event4 (C4/F4 event65+event1) -> MAP_CHANGE[88]
+ *    88 F0 entry (event68) -> event12 item99 -> use99+char5 on event13
+ *      (F22 event69) -> event3 (F8 event70) -> event14 (F25 -> 108)
+ *    108 button4/event5 select row0 (select31) -> F10 event74 -> 88
+ *    88 event6 (F13 event77) -> door2 -> 89
+ *    89 door3 -> native Balance slot-9 -> FAIL[9]=event64 -> C0 idle
+ *      ([64,0]) -> F25 GAMEOVER[18]
+ *
+ *  Every world step is a real pointer tap on the production canvas resolved
+ *  from the staged scenario (roP2WorldScene + tapRoP2HotspotMouse); item
+ *  use / merge / disassemble / character switch are real QuickMenu keyboard
+ *  input on the live page. The long dialogue drain uses observed-progress
+ *  bounds; the Balance minigame is played through its own native surface.
+ *
+ *  The runner's own before/after storage fingerprints and terminal DOM
+ *  observation remain the acceptance evidence; this driver only publishes the
+ *  native terminal sighting into the existing #inspector observation sink.
+ */
+import assert from 'node:assert/strict';
+import { poll, checkpointShot } from './helpers.mjs';
+import { rop2GotoNormalTitle, rop2TouchNewGame, playRoP2Timing } from './rop2-host-play.mjs';
+import {
+  clickRoP2Logical, roP2SceneString, openRoP2ItemMenuMouse,
+  roP2ItemSlotPoint,
+} from './rop2-surface-menu.mjs';
+import {
+  playRoP2DigiDigits, playRoP2AnaDigits, playRoP2Clock,
+  waitForRoP2Verdict, dismissRoP2Card,
+} from './rop2-surface-minigame.mjs';
+import { popupRowAt } from '../../src/packs/rop2/ui/menu.js';
+import {
+  roP2WorldScene, readRoP2WorldNav, roP2WorldCamera, roP2WorldTapPoint,
+  roP2WaitOkIdle, roP2WaitOkDispatch, roP2LastOkSeq,
+} from './rop2-world-tap.mjs';
+import { ROP2_PROFILE_KEY } from './rop2-ending-driver.mjs';
+import { ROP2_ENDING7_CANVAS_ROUTE } from './rop2-ending7-canvas-data.mjs';
+import { ROP2_ENDING18_CANVAS } from './rop2-ending18-canvas-data.mjs';
+
+const ROUTE = ROP2_ENDING7_CANVAS_ROUTE;
+const ENDING = 18;
+const ENDING_BYTE = ENDING >> 3; // 2
+const ENDING_MASK = 1 << (ENDING & 7); // 4
+const ENDING_TITLE = '화염(2)';
+
+function readState(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game')?.dataset ?? {};
+    return {
+      status: document.getElementById('status')?.textContent ?? null,
+      game: d.game ?? null,
+      state: d.rop2State ?? null,
+      map: d.rop2Map ?? null,
+      room: d.rop2Room ?? null,
+      dialogueText: d.rop2DialogueText ?? '',
+      dialogueRevealState: d.rop2DialogueRevealState ?? null,
+      dialoguePage: d.rop2DialoguePage ?? null,
+      dialogueTurn: d.rop2DialogueTurn ?? null,
+      dialogueOwner: d.rop2DialogueOwner ?? null,
+      select: d.rop2Select ?? null,
+      selectSel: d.rop2SelectSel ?? null,
+      selectOp: d.rop2SelectOp ?? null,
+      menu: d.rop2Menu ?? null,
+      menuPopup: d.rop2MenuPopup ?? null,
+      menuTab: d.rop2MenuTab ?? null,
+      softkeyTap: d.rop2SoftkeyTap ?? '',
+      menuPaint: d.rop2MenuPaint ?? null,
+      menuError: d.rop2MenuError ?? null,
+      quickMenu: d.rop2QuickMenu ?? null,
+      quickMenuError: d.rop2QuickMenuError ?? null,
+      miniSlot: d.rop2MiniSlot ?? null,
+      miniState: d.rop2MiniState ?? null,
+      miniOutcome: d.rop2MiniOutcome ?? null,
+      miniDone: d.rop2MiniDone ?? null,
+      miniSwitch: d.rop2MiniSwitch ?? null,
+      miniError: d.rop2MiniError ?? null,
+      liveBank: d.rop2LiveBank ?? null,
+      cursorState: d.rop2Cursor ?? null,
+      gameOver: d.rop2GameOver ?? null,
+      gameOverId: d.rop2GameOverId ?? null,
+      gameOverDestination: d.rop2GameOverDestination ?? null,
+      gameOverError: d.rop2GameOverError ?? null,
+      hostError: d.rop2HostError ?? null,
+      tapError: d.rop2SoftkeyError ?? null,
+      storedRaw: (() => { try { return window.localStorage.getItem('roomofprey2.profile'); } catch { return null; } })(),
+    };
+  });
+}
+
+function assertClean(st, label) {
+  assert.ok(!st.hostError, `${label}: host error: ${st.hostError}`);
+  assert.ok(!st.tapError, `${label}: canvas input error: ${st.tapError}`);
+  assert.ok(!st.menuError, `${label}: native menu error: ${st.menuError}`);
+  assert.ok(!st.quickMenuError, `${label}: quick-menu error: ${st.quickMenuError}`);
+  assert.ok(!st.miniError, `${label}: minigame error: ${st.miniError}`);
+  assert.ok(!st.gameOverError, `${label}: gameover error: ${st.gameOverError}`);
+}
+
+async function waitIdle(ctx, label) {
+  return poll(ctx.page, async () => {
+    const st = await readState(ctx.page);
+    assertClean(st, label);
+    return st.state === 'idle' ? { ok: true, value: st } : { ok: false, detail: st.state };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: idle` });
+}
+
+/** Answer the current native select at `row` with ordinary keyboard input.
+ *  ArrowUp/Down drive the production op65 cursor; Enter commits. */
+async function chooseSelectRow(ctx, row, label) {
+  const { page } = ctx;
+  let st = await readState(page);
+  assertClean(st, label);
+  assert.equal(st.select, 'open', `${label}: a select is open`);
+  let sel = Number(st.selectSel ?? 0);
+  const want = Math.max(0, Number(row) | 0);
+  let guard = 0;
+  while (sel !== want) {
+    if (guard++ > 12) throw new Error(`${label}: select cursor never reached row ${want} (sel ${sel})`);
+    await page.keyboard.press(sel < want ? 'ArrowDown' : 'ArrowUp');
+    await page.waitForTimeout(90);
+    st = await readState(page);
+    assertClean(st, label);
+    sel = Number(st.selectSel ?? 0);
+  }
+  await page.keyboard.press('Enter');
+  await poll(page, async () => {
+    const v = await readState(page);
+    assertClean(v, label);
+    return v.select !== 'open' && v.state !== 'wait:select'
+      ? { ok: true, value: v } : { ok: false, detail: `${v.select}/${v.state}` };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: select row ${want} committed` });
+}
+
+/** Succeed the native Balance minigame (slot 6) with ordinary keyboard input.
+ *
+ *  The minigame mounts on scene-27 door 2. Its intro card accepts OK/CLR only
+ *  (MiniGame_KeyProc @0x68098); after that the PLAY phase sweeps the cursor and
+ *  only the 10 s timeout verdicts. LEFT/RIGHT re-aim the sweep (balance.js
+ *  keyProc). The success zone is [-28..26] inclusive; the driver steers the
+ *  cursor back toward the centre whenever it drifts past +/-10, so the verdict
+ *  lands inside the zone. The driver never calls resolveMinigame: the host's
+ *  own MiniGame_ExitMiniGame path writes SUC[6] = event 58. */
+async function succeedBalanceMiniGame(ctx, label) {
+  const { page } = ctx;
+  const t0 = Date.now();
+  const mounted = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    if (st.miniSlot !== '6') return { ok: false, detail: `mini slot ${st.miniSlot}` };
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    return mini?.popup ? { ok: true, value: { st, mini } } : { ok: false, detail: `miniState ${st.miniState}` };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: native Balance minigame mounted` });
+  ctx.record({ balanceMount: label, state: mounted.st.miniState });
+
+  if (mounted.mini.popup === 'intro') {
+    await page.keyboard.press('Enter'); // OK closes the intro card
+    await poll(page, async () => {
+      const st = await readState(page);
+      assertClean(st, label);
+      let mini = null;
+      try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+      return mini?.popup && mini.popup !== 'intro'
+        ? { ok: true, value: mini } : { ok: false, detail: `mini ${st.miniState}` };
+    }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: intro dismissed, play running` });
+  }
+
+  // Steer the sweep back toward the centre. LEFT only acts while the mode is
+  // positive and RIGHT only while it is negative; pressing the opposite key
+  // when the cursor is already moving inward is a harmless native no-op.
+  let presses = 0;
+  let lastPos = null;
+  const result = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    if (!mini) return { ok: false, detail: `miniState ${st.miniState}` };
+    if (mini.popup === 'success' || mini.popup === 'failure') return { ok: true, value: { st, mini } };
+    if (st.state !== 'wait:minigame') return { ok: true, value: { st, mini: { ...mini, popup: 'resolved' } } };
+    if (mini.popup === 'play') {
+      if (Number.isInteger(mini.pos) && mini.pos > 10) {
+        await page.keyboard.press('ArrowLeft');
+        presses += 1;
+      } else if (Number.isInteger(mini.pos) && mini.pos < -10) {
+        await page.keyboard.press('ArrowRight');
+        presses += 1;
+      }
+      lastPos = mini.pos;
+    }
+    return { ok: false, detail: `popup ${mini.popup} pos ${mini.pos}` };
+  }, { timeoutMs: 16_000, intervalMs: 35, describe: `${label}: native Balance verdict` });
+
+  const mini = result.mini;
+  ctx.record({ balanceVerdict: label, outcome: mini?.popup, pos: mini?.pos, presses, elapsedMs: Date.now() - t0 });
+  assert.equal(mini?.popup, 'success',
+    `${label}: native Balance verdict must be success (got ${mini?.popup} at pos ${mini?.pos}; last play pos ${lastPos})`);
+  assert.ok(Number.isInteger(mini.pos) && mini.pos >= -28 && mini.pos <= 26,
+    `${label}: the native Balance cursor is inside the inclusive success zone at the verdict (pos ${mini.pos})`);
+
+  // RESULT card: only OK/CLR exit (MiniGame_KeyProc @0x680e8). Enter is the
+  // production OK key; the host then resolves the module's OWN verdict.
+  await page.keyboard.press('Enter');
+  const resolved = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    return st.miniDone === '1' || st.state !== 'wait:minigame'
+      ? { ok: true, value: st } : { ok: false, detail: `miniDone ${st.miniDone} state ${st.state}` };
+  }, { timeoutMs: 12_000, intervalMs: 100, describe: `${label}: minigame result accepted` });
+  ctx.record({
+    balanceResolved: label,
+    outcome: resolved.miniOutcome,
+    switch: resolved.miniSwitch,
+    state: resolved.state,
+    minigameState: resolved.miniState,
+  });
+  assert.equal(resolved.miniOutcome, 'success', `${label}: host resolved the native success verdict`);
+  assert.equal(resolved.miniSwitch, '58', `${label}: SUC[6] is event 58`);
+  return resolved;
+}
+
+/** Play whichever native minigame is currently mounted, with real keyboard
+ *  input, and assert its own SUCCESS verdict + SUC switch:
+ *    slot 1 Ana     -> SUC 52 (scene 51 event 2 after event229)
+ *    slot 3 Digi    -> SUC 54 (scene 49 event 7 after item70/221)
+ *    slot 4 Timing  -> SUC 55 (scene 41 event 2 after event180)
+ *    slot 5 Clock   -> SUC 57 (scene 50 event 3 after 236+237)
+ *    slot 6 Balance -> SUC 58 (proven ending-7 prefix step 127)
+ *  Ana/Digi answers are the module's own published `answer` array (the
+ *  persisted analog/digit key store), never invented. */
+async function playMountedNativeMinigame(ctx, label) {
+  const { page } = ctx;
+  const mounted = await poll(page, async () => {
+    const v = await readState(page);
+    assertClean(v, label);
+    const slotText = String(v.miniSlot ?? '').trim();
+    if (!slotText) return { ok: false, detail: 'miniSlot not published yet' };
+    let m = null;
+    try { m = JSON.parse(v.miniState ?? 'null'); } catch { m = null; }
+    // The host publishes wait:minigame at mount BEFORE the new slot/state
+    // overwrite the previous minigame's dataset. Require a consistent fresh
+    // identity (same slot in both mirrors, intro/play, not done) so a stale
+    // previous family (e.g. slot 4 Timing) can never be played against the
+    // newly mounted surface.
+    const slot = Number(slotText);
+    const fresh = m && Number(m.slot) === slot && m.done !== true
+      && (m.popup === 'intro' || m.popup === 'play');
+    return fresh
+      ? { ok: true, value: { st: v, slot, slotText } }
+      : { ok: false, detail: `mini ${v.miniSlot}/${v.miniState}` };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: minigame slot published` });
+  const st = mounted.st;
+  const slot = mounted.slot;
+  assert.ok(Number.isInteger(slot) && slot >= 0 && slot <= 9,
+    `${label}: minigame slot is 0..9 (got ${mounted.slotText})`);
+  let mini = null;
+  try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+  if (slot === 1 || slot === 3) {
+    // The module's answer array is published only after the intro card is
+    // dismissed (popup -> play), so dismiss once here, then hand the already
+    // open surface to the shared player with dismiss:false. Poll the mounted
+    // card first so a press during the loader mount is never lost.
+    const surface = await poll(page, async () => {
+      const v = await readState(page);
+      assertClean(v, label);
+      let m = null;
+      try { m = JSON.parse(v.miniState ?? 'null'); } catch { m = null; }
+      return m && (m.popup === 'intro' || m.popup === 'play')
+        ? { ok: true, value: m } : { ok: false, detail: `miniState ${v.miniState}` };
+    }, { timeoutMs: 12_000, intervalMs: 80, describe: `${label}: minigame card mounted` });
+    if (surface.popup === 'intro') {
+      await dismissRoP2Card(ctx);
+      await poll(page, async () => {
+        const v = await readState(page);
+        assertClean(v, label);
+        let m = null;
+        try { m = JSON.parse(v.miniState ?? 'null'); } catch { m = null; }
+        return m?.popup === 'play' ? { ok: true, value: m } : { ok: false, detail: JSON.stringify(m) };
+      }, { timeoutMs: 6_000, intervalMs: 60, describe: `${label}: minigame intro dismissed` });
+    }
+    const answered = await poll(page, async () => {
+      const v = await readState(page);
+      assertClean(v, label);
+      let m = null;
+      try { m = JSON.parse(v.miniState ?? 'null'); } catch { m = null; }
+      return m && Array.isArray(m.answer) && m.answer.length === (slot === 1 ? 4 : 3)
+        ? { ok: true, value: { st: v, mini: m } } : { ok: false, detail: `miniState ${v.miniState}` };
+    }, { timeoutMs: 12_000, intervalMs: 80, describe: `${label}: minigame answer published` });
+    mini = answered.mini;
+  }
+  if (slot === 6) {
+    await succeedBalanceMiniGame(ctx, label);
+    return;
+  }
+  if (slot === 4) {
+    const played = await playRoP2Timing(ctx, { input: 'key' });
+    ctx.record({ timingPlayed: label, pressed: played.pressed.slice(-12), outcome: played.resolved?.outcome });
+    const v = await waitForRoP2Verdict(ctx, label);
+    assert.equal(v.outcome, 'success', `${label}: native Timing verdict is success (got ${v.outcome})`);
+    assert.equal(v.switchId, '55', `${label}: SUC[4] is event 55`);
+  } else if (slot === 3) {
+    assert.ok(mini && Array.isArray(mini.answer) && mini.answer.length === 3,
+      `${label}: Digi answer published (${JSON.stringify(mini?.answer)})`);
+    await playRoP2DigiDigits(ctx, mini.answer, label, { dismiss: false });
+    const v = await waitForRoP2Verdict(ctx, label);
+    assert.equal(v.outcome, 'success', `${label}: native Digi verdict is success (got ${v.outcome})`);
+    assert.equal(v.switchId, '54', `${label}: SUC[3] is event 54`);
+  } else if (slot === 1) {
+    assert.ok(mini && Array.isArray(mini.answer) && mini.answer.length === 4,
+      `${label}: Ana answer published (${JSON.stringify(mini?.answer)})`);
+    await playRoP2AnaDigits(ctx, mini.answer, label, { dismiss: false });
+    const v = await waitForRoP2Verdict(ctx, label);
+    assert.equal(v.outcome, 'success', `${label}: native Ana verdict is success (got ${v.outcome})`);
+    assert.equal(v.switchId, '52', `${label}: SUC[1] is event 52`);
+  } else if (slot === 5) {
+    await playRoP2Clock(ctx, label);
+    const v = await waitForRoP2Verdict(ctx, label);
+    assert.equal(v.outcome, 'success', `${label}: native Clock verdict is success (got ${v.outcome})`);
+    assert.equal(v.switchId, '57', `${label}: SUC[5] is event 57`);
+  } else {
+    throw new Error(`${label}: unexpected native minigame slot ${slot}`);
+  }
+  // Close a lingering result card (the helpers above usually do this) and let
+  // the origin-room entry chain take over.
+  for (let i = 0; i < 40; i += 1) {
+    const now = await readState(page);
+    assertClean(now, label);
+    if (now.state !== 'wait:minigame') return;
+    await clickRoP2Logical(ctx, 120, 200, `${label}:close-${i}`);
+    await page.waitForTimeout(160);
+  }
+  throw new Error(`${label}: minigame surface stayed mounted after its verdict`);
+}
+
+/** Long-dialogue drain with observed-progress bounds. The scene-6 arrival
+ *  conversation alone had 70+ boxes; a fixed low cap ends prematurely. We keep
+ *  feeding ordinary OK taps while ANY visible identity changes (state, map,
+ *  text, reveal, page/turn/owner) and stop only after a real no-progress
+ *  window (120 taps x 140 ms ~= 17 s) — with the exact boundary recorded. */
+async function drainNative(ctx, picks, label, seen = {}, { stopOnMinigame = false } = {}) {
+  const { page } = ctx;
+  let stall = 0;
+  let lastSig = '';
+  for (let i = 0; i < 2000; i += 1) {
+    const st = await readState(page);
+    assertClean(st, label);
+    if (st.dialogueText) seen.lastDialogue = st.dialogueText;
+    if (st.state === 'gameover') return st;
+    if (st.state === 'idle') {
+      await page.waitForTimeout(140);
+      const again = await readState(page);
+      assertClean(again, label);
+      if (again.state === 'idle') return again;
+      continue;
+    }
+    if (st.state === 'wait:minigame') {
+      if (stopOnMinigame) return st;
+      await playMountedNativeMinigame(ctx, `${label}:minigame`);
+      continue;
+    }
+    if (st.state === 'wait:select') {
+      const want = picks.length > 0 && typeof picks[0] === 'number' ? picks.shift() : 0;
+      await chooseSelectRow(ctx, want, `${label}:select`);
+      continue;
+    }
+    if (st.state === 'wait:dialogue' || st.state === 'wait:popup') {
+      const sig = [
+        st.state, st.map, st.dialogueText, st.dialogueRevealState,
+        st.dialoguePage, st.dialogueTurn, st.dialogueOwner,
+      ].join('|');
+      if (sig === lastSig) stall += 1;
+      else { stall = 0; lastSig = sig; }
+      if (stall > 120) {
+        ctx.record({ dialogueStall: label, stall, reveal: st.dialogueRevealState, page: st.dialoguePage, text: st.dialogueText });
+        throw new Error(`${label}: dialogue made no visible progress for ${stall} OK taps (state=${st.state} reveal=${st.dialogueRevealState} page=${st.dialoguePage} owner=${st.dialogueOwner} text=${JSON.stringify(st.dialogueText)})`);
+      }
+      await clickRoP2Logical(ctx, 120, 200, `${label}:advance-${i}`);
+      await page.waitForTimeout(140);
+      continue;
+    }
+    await page.waitForTimeout(140);
+  }
+  const last = await readState(page);
+  throw new Error(`${label}: drain input budget exhausted (state=${last.state} reveal=${last.dialogueRevealState} page=${last.dialoguePage} text=${JSON.stringify(last.dialogueText)})`);
+}
+
+function hotspotCandidates(scene, eventId, prefer) {
+  const kinds = prefer === 'door'
+    ? ['door', 'zone', 'ani']
+    : ['zone', 'ani', 'door'];
+  const out = [];
+  for (const kind of kinds) {
+    const bucket = kind === 'door' ? scene.doors : kind === 'zone' ? scene.zones : scene.objects;
+    for (const h of bucket ?? []) {
+      if (h.eventId !== eventId) continue;
+      if ((h.w ?? 0) > 0 && (h.h ?? 0) > 0) {
+        out.push({ kind, h });
+      } else if (kind === 'ani') {
+        // The live hit test uses the sprite's CURRENT motion collision box.
+        // roP2WorldScene publishes every nonzero action box; try the largest
+        // first, then the placed anchor (action-0 zero-size point).
+        for (const p of h.probes ?? []) out.push({ kind, h: p });
+        out.push({
+          kind,
+          h: { ...h, x: h.x - 8, y: h.y - 8, w: 16, h: 16, probe: 'placed-anchor' },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** One real canvas tap on a hotspot rect, with the published-tap and
+ *  OK-dispatch assertions. The rect may be a synthetic placed-sprite probe. */
+async function tapRectMouse(ctx, sceneId, kind, rect, eventId, label) {
+  const { page } = ctx;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const nav = await readRoP2WorldNav(ctx);
+    assert.equal(nav.cursor.mapId, sceneId, `${label}: live world anchor is map ${nav.cursor.mapId}, not ${sceneId}`);
+    const point = roP2WorldTapPoint(rect, nav.cursor, roP2WorldCamera(nav));
+    assert.ok(point, `${label}: hotspot ${kind}/${eventId} unreachable from the painted window`);
+    await roP2WaitOkIdle(ctx, `${label}:${kind}${eventId}`);
+    const beforeSeq = roP2LastOkSeq(await readRoP2WorldNav(ctx));
+    await clickRoP2Logical(ctx, point.lx, point.ly, `${label}:${kind}${eventId}`);
+    const got = await poll(page, async () => {
+      const n = await readRoP2WorldNav(ctx);
+      // The live ani-vs-zone winner can change with the sprite action while
+      // the EVENT id stays the same; the event id is the authoritative target.
+      if ((n.tap?.okSeq ?? 0) > beforeSeq && n.tap?.type === 'hotspot'
+        && n.tap.eventId === eventId) return { ok: true, value: n };
+      return { ok: false, detail: JSON.stringify({ tap: n.tap, verb: n.verb }) };
+    }, { timeoutMs: 6000, intervalMs: 60, describe: `${label}: ${kind}/${eventId} tap landed` }).catch(() => null);
+    if (got) {
+      await roP2WaitOkDispatch(ctx, got.tap, `${label}:${kind}${eventId}`);
+      return got.tap.kind;
+    }
+  }
+  throw new Error(`${label}: hotspot ${kind}/${eventId} never resolved through the mouse path`);
+}
+
+/** One real MOUSE tap in the native DOWN edge band (cond-13 slot 1).
+ *  The app resolves it to {type:'edge', dir 1, edge 2, event 1, trigger 255};
+ *  the OK motion runs EventMgr_onMsgMoveEdge -> checkAndDoEvent(255,1). */
+async function tapEdgeBandMouse(ctx, label) {
+  const { page } = ctx;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const nav = await readRoP2WorldNav(ctx);
+    const cam = roP2WorldCamera(nav);
+    const view = nav.cursor;
+    assert.ok(view && Number.isInteger(view.mapH) && Number.isInteger(view.mapW),
+      `${label}: live map view is published`);
+    const wx = Math.min(Math.max(cam.camX + (view.showW >> 1), 9), view.mapW - 8);
+    const wy = Math.min(view.mapH - 8, view.mapH - 10); // native DOWN band
+    const lx = wx - cam.camX + view.showX;
+    const ly = wy - cam.camY + view.showY;
+    await roP2WaitOkIdle(ctx, label);
+    const beforeSeq = roP2LastOkSeq(await readRoP2WorldNav(ctx));
+    await clickRoP2Logical(ctx, lx, ly, label);
+    const after = await poll(page, async () => {
+      const n = await readRoP2WorldNav(ctx);
+      if ((n.tap?.okSeq ?? 0) > beforeSeq && n.tap?.type === 'edge') return { ok: true, value: n };
+      return { ok: false, detail: JSON.stringify({ tap: n.tap, verb: n.verb, gate: n.gate }) };
+    }, { timeoutMs: 6000, intervalMs: 60, describe: `${label}: down edge tap landed` }).catch(() => null);
+    if (!after) continue;
+    assert.equal(after.tap.dir, 1, `${label}: the tap resolved to native DOWN (got ${JSON.stringify(after.tap)})`);
+    assert.equal(after.tap.eventId, 1, `${label}: the down edge dispatches edgeMap[1] = event 1`);
+    return { tap: after.tap, nav: await roP2WaitOkDispatch(ctx, after.tap, label) };
+  }
+  throw new Error(`${label}: down edge band never resolved through the mouse path`);
+}
+
+/** Native situation event: idle '*' (GameFrame_KeyProc 0x44f94) is gated on
+ *  `_isSituOn` and dispatches condition chunk 11. The per-map bit is written
+ *  by op77 'situSwitch[id,1]' (GameData_setSwitchSitu tails
+ *  GameData_setEachSituSwitch). Scene 3 arms id 4 via the four object events;
+ *  maps 1/2/19 have their own already-armed situation events. */
+async function pressSituKey(ctx, label) {
+  const before = await readState(ctx.page);
+  const beforeBank = JSON.parse(before.liveBank);
+  assert.ok((beforeBank.situ ?? []).some((byte) => byte !== 0),
+    `${label}: a situSwitch bit is armed before '*' (map ${beforeBank.mapId}, bank situ=${JSON.stringify(beforeBank.situ)})`);
+  if (Number(beforeBank.mapId) === 3) {
+    assert.equal(((beforeBank.situ ?? [])[0] ?? 0) & 0x10, 0x10,
+      `${label}: scene-3 situSwitch bit 4 is armed before '*' (bank situ=${JSON.stringify(beforeBank.situ)})`);
+  }
+  await ctx.page.keyboard.press('Shift+Digit8');
+  const after = await poll(ctx.page, async () => {
+    const st = await readState(ctx.page);
+    assertClean(st, label);
+    return String(st.softkeyTap ?? '').includes('world:situ:dispatched')
+      ? { ok: true, value: st } : { ok: false, detail: `tap=${st.softkeyTap} state=${st.state}` };
+  }, { timeoutMs: 12_000, intervalMs: 90, describe: `${label}: situation event dispatched` });
+  ctx.record({ situKey: label, before: before.liveBank, tap: after.softkeyTap, state: after.state });
+  return after;
+}
+
+async function tapWorldEvent(ctx, mapId, eventId, prefer, label) {
+  const scene = roP2WorldScene(mapId);
+  const candidates = hotspotCandidates(scene, eventId, prefer);
+  assert.ok(candidates.length > 0, `${label}: scene ${mapId} has no live hotspot for event ${eventId}`);
+  let lastError = null;
+  for (const c of candidates) {
+    try {
+      const actualKind = await tapRectMouse(ctx, mapId, c.kind, c.h, eventId, `${label}:${c.kind}${c.h.probe ? '-' + c.h.probe : ''}`);
+      return actualKind;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+/** Close the native raster menu with the native CANCEL key (Escape -> -16). */
+async function closeMenuNative(ctx, label) {
+  for (let i = 0; i < 6; i += 1) {
+    const st = await readState(ctx.page);
+    if (st.menu === 'closed') return st;
+    await ctx.page.keyboard.press('Escape');
+    await ctx.page.waitForTimeout(220);
+  }
+  const st = await readState(ctx.page);
+  assert.equal(st.menu, 'closed', `${label}: native menu closed by CANCEL`);
+  return st;
+}
+
+/** Clear the world item-use cursor through the native raster item menu:
+ *  MENU -> item leaf -> axe slot twice (ItemPop) -> row 1 (조합) twice.
+ *  ItemPop_select runs GameData_initUseData on EVERY row, so this disarms the
+ *  cursor without consuming the item; the combine-arm is then cancelled. This
+ *  is the ordinary player path that lets C2's event-92 arm (F8) accept the tap
+ *  instead of the earlier item26/char1 F7 arm. */
+async function openItemPopSlot(ctx, slot, label) {
+  const { page } = ctx;
+  await openRoP2ItemMenuMouse(ctx, label);
+  const s = roP2ItemSlotPoint(slot);
+  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-a`);
+  await page.waitForTimeout(220);
+  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-b`);
+  await poll(page, async () => {
+    const v = await page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
+    return v === 'open' ? { ok: true, value: v } : { ok: false, detail: v };
+  }, { timeoutMs: 8000, intervalMs: 70, describe: `${label}: ItemPop open` });
+}
+
+function useCursorCleared(st) {
+  const b = JSON.parse(st.liveBank ?? 'null');
+  return Boolean(b) && b.cursorType === 0 && Number(b.useData?.[0] ?? -1) < 0;
+}
+
+function readMenuTouchState(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game')?.dataset ?? {};
+    return {
+      menu: d.rop2Menu ?? null,
+      popup: d.rop2MenuPopup ?? null,
+      sel: d.rop2MenuSel ?? null,
+      tap: d.rop2SoftkeyTap ?? null,
+    };
+  });
+}
+
+/** Center of the committed ItemPop row hit box (popupRowAt is the native
+ *  (63+29i, 260, 26, 16) table; roP2ItemPopupRowPoint returns its first
+ *  corner, which is a fragile edge for the two-tap rule). */
+function itemPopRowCenter(row) {
+  let minX = Infinity;
+  let maxX = -1;
+  let minY = Infinity;
+  let maxY = -1;
+  for (let y = 200; y <= 340; y += 1) {
+    for (let x = 60; x <= 179; x += 1) {
+      if (popupRowAt(x, y) !== row) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  assert.ok(minX <= maxX && minY <= maxY, `ItemPop row ${row} has no committed hit box`);
+  return { x: Math.floor((minX + maxX) / 2), y: Math.floor((minY + maxY) / 2), minX, maxX, minY, maxY };
+}
+
+/** The native menu owns the frame while open, so the rop2LiveBank mirror can
+ *  stay stale until the leaf closes. Close with CANCEL, let the room repaint,
+ *  then read the republished bank. */
+async function closeAndCheckClear(ctx, label) {
+  await closeMenuNative(ctx, label);
+  // The GameFrame pump republishes rop2LiveBank on its next idle frame; a
+  // single read right after the close can still carry the last menu-frame
+  // mirror. Poll the republished bank for a bounded window.
+  return poll(ctx.page, async () => {
+    const st = await readState(ctx.page);
+    assertClean(st, label);
+    return useCursorCleared(st) ? { ok: true, value: st } : { ok: false, detail: `cursor ${st.liveBank}` };
+  }, { timeoutMs: 4000, intervalMs: 100, describe: `${label}: republished clear bank` }).catch(() => null);
+}
+
+/** The ItemPop rows are the native 1x4 horizontal menu (initItemPopupList
+ *  setMenu(1,4,4)); it opens on row 0 (use). First try the native keypad:
+ *  RIGHT (-4) moves popupSel 0 -> 1 (조합), OK (-5) confirms. Always CLOSE
+ *  the leaf before checking the bank. If the keypad is not routed, reopen
+ *  and click the CENTER of the committed row-1 box (twice: move, confirm). */
+async function clearUseNative(ctx, slot, label) {
+  const { page } = ctx;
+  await openItemPopSlot(ctx, slot, label);
+  // The slot-open touch is one native menu frame; a row tap sent in the same
+  // latch is deferred/dropped. Let the popup own the frame before input.
+  await page.waitForTimeout(650);
+  const popupState = await readMenuTouchState(page);
+  ctx.record({ clearUse: label, mode: 'keypad-right-ok', popupState });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(220);
+  await page.keyboard.press('Enter');
+  const keypadAfter = await readMenuTouchState(page);
+  ctx.record({ clearUse: label, mode: 'keypad-after', state: keypadAfter });
+  // The native combine-arm is state 2: the ItemPop closes and the item leaf
+  // stays open with sel=0. That is the GameData_initUseData beat. The menu
+  // close now republishes rop2LiveBank, so the later close must show the exact
+  // cleared tuple (cursorType 0 / useData [-1,-1]) instead of the stale menu
+  // frame. The next ordinary C2 tap remains the in-engine verifier (F7 arms
+  // event92, the cleared cursor lets F8 load map 19).
+  let nativeArm = keypadAfter.menu === 'open' && keypadAfter.popup === 'closed';
+  let cleared = await closeAndCheckClear(ctx, label);
+  if (!cleared && !nativeArm) {
+    const point = itemPopRowCenter(1);
+    for (let round = 0; round < 2 && !cleared && !nativeArm; round += 1) {
+      await openItemPopSlot(ctx, slot, `${label}:fallback${round}-open`);
+      await page.waitForTimeout(650);
+      ctx.record({ clearUse: label, mode: 'committed-row1-center', round, point, state: await readMenuTouchState(page) });
+      await clickRoP2Logical(ctx, point.x, point.y, `${label}:row1-${round}-a`);
+      await page.waitForTimeout(400);
+      ctx.record({ clearUse: label, mode: 'row1-after-a', round, state: await readMenuTouchState(page) });
+      await clickRoP2Logical(ctx, point.x, point.y, `${label}:row1-${round}-b`);
+      await page.waitForTimeout(400);
+      const afterB = await readMenuTouchState(page);
+      ctx.record({ clearUse: label, mode: 'row1-after-b', round, state: afterB });
+      if (afterB.menu === 'open' && afterB.popup === 'closed') nativeArm = true;
+      if (!nativeArm && afterB.menu === 'open' && afterB.popup === 'open') {
+        await clickRoP2Logical(ctx, point.x, point.y, `${label}:row1-${round}-c`);
+        await page.waitForTimeout(400);
+        ctx.record({ clearUse: label, mode: 'row1-after-c', round, state: await readMenuTouchState(page) });
+      }
+      cleared = await closeAndCheckClear(ctx, label);
+    }
+  }
+  ctx.record({ clearUse: label, mode: 'result', nativeArm, liveBankCleared: Boolean(cleared) });
+  assert.ok(cleared, `${label}: native ItemPop combine-arm cleared the use cursor (liveBankCleared=${Boolean(cleared)})`);
+  return { nativeArm, liveBankCleared: Boolean(cleared) };
+}
+
+function parseQuickMenu(st) {
+  try { return JSON.parse(st.quickMenu ?? 'null'); } catch { return null; }
+}
+
+/** Open QuickMenu (Digit3) and settle on its INVENTORY leaf (state 1).
+ *  The native open lands on the main command leaf (0) or inventory (1)
+ *  depending on the last quick-menu state; both are production states. */
+async function ensureQuickMenuInventory(ctx, label) {
+  const { page } = ctx;
+  await page.keyboard.press('Digit3');
+  const opened = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const qm = parseQuickMenu(st);
+    return qm?.open === true ? { ok: true, value: qm } : { ok: false, detail: `qm ${st.quickMenu}` };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: QuickMenu open` });
+  if (opened.state === 0) {
+    await page.keyboard.press('ArrowDown');
+    return poll(page, async () => {
+      const st = await readState(page);
+      assertClean(st, label);
+      const qm = parseQuickMenu(st);
+      return qm?.open === true && qm.state === 1 ? { ok: true, value: qm } : { ok: false, detail: `qm ${st.quickMenu}` };
+    }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: QuickMenu inventory leaf` });
+  }
+  assert.equal(opened.state, 1, `${label}: QuickMenu open state is main or inventory (got ${opened.state})`);
+  return opened;
+}
+
+/** Ack every armed QuickMenu result notice with OK before expecting the leaf
+ *  to close. A two-result merge (ItemPop_processItemMerge -> mixedItem) shows
+ *  result0 first, then result1 on the next OK; only the last notice closes. */
+async function ackQuickMenuNotices(ctx, label) {
+  const { page } = ctx;
+  for (let i = 0; i < 6; i += 1) {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    if (q?.open !== true) return st;
+    if (q.notify !== null && q.notify !== undefined) {
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+      continue;
+    }
+    await page.waitForTimeout(160); // notice can publish one frame late
+  }
+  return readState(page);
+}
+
+/** Move the live QuickMenu inventory cursor to `slot`. */
+async function moveQuickMenuCursor(ctx, slot, label) {
+  const { page } = ctx;
+  let qm = parseQuickMenu(await readState(page));
+  let cursor = Number(qm?.cursor ?? 0);
+  let guard = 0;
+  while (cursor !== slot) {
+    if (guard++ > 20) throw new Error(`${label}: QuickMenu cursor ${cursor} never reached slot ${slot}`);
+    await page.keyboard.press(cursor < slot ? 'ArrowRight' : 'ArrowLeft');
+    await page.waitForTimeout(90);
+    qm = parseQuickMenu(await readState(page));
+    assert.ok(qm?.open === true, `${label}: QuickMenu still open while moving`);
+    cursor = Number(qm.cursor ?? 0);
+  }
+}
+
+/** QuickMenu command leaf: from inventory ArrowUp, move cmdSel to `cmd`
+ *  (0=분해, 1=조합, 2=이동) and Enter into the matching leaf. */
+async function openQuickMenuCommand(ctx, cmd, label) {
+  const { page } = ctx;
+  await page.keyboard.press('ArrowUp');
+  const main = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === true && q.state === 0 ? { ok: true, value: q } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: QuickMenu command leaf` });
+  let sel = Number(main.cmdSel ?? 0);
+  let guard = 0;
+  while (sel !== cmd) {
+    if (guard++ > 6) throw new Error(`${label}: command cursor ${sel} never reached ${cmd}`);
+    await page.keyboard.press(sel < cmd ? 'ArrowRight' : 'ArrowLeft');
+    await page.waitForTimeout(90);
+    sel = Number(parseQuickMenu(await readState(page))?.cmdSel ?? 0);
+  }
+  await page.keyboard.press('Enter');
+}
+
+/** Native QuickMenu item arm (use): open, inventory leaf, bag slot, OK. */
+async function armQuickMenuSlot(ctx, slot, label) {
+  const { page } = ctx;
+  await ensureQuickMenuInventory(ctx, label);
+  await moveQuickMenuCursor(ctx, slot, label);
+  await page.keyboard.press('Enter');
+  const closed = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === false ? { ok: true, value: st } : { ok: false, detail: `qm ${st.quickMenu}` };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: QuickMenu item confirmed` });
+  ctx.record({ quickMenuClosed: parseQuickMenu(closed), liveBankAtClose: closed.liveBank });
+  return closed;
+}
+
+/** Native QuickMenu merge: inventory slotA -> command 조합 (1) -> partner
+ *  slotB -> processItemMerge -> ack every result notice. */
+async function mixQuickMenu(ctx, slotA, slotB, label) {
+  const { page } = ctx;
+  await ensureQuickMenuInventory(ctx, label);
+  await moveQuickMenuCursor(ctx, slotA, label);
+  await openQuickMenuCommand(ctx, 1, label);
+  const merge = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === true && q.state === 2 ? { ok: true, value: q } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 9_000, intervalMs: 80, describe: `${label}: QuickMenu merge leaf` });
+  let partner = Number(merge.partner ?? 0);
+  let guard = 0;
+  while (partner !== slotB) {
+    if (guard++ > 20) throw new Error(`${label}: merge partner ${partner} never reached slot ${slotB}`);
+    await page.keyboard.press(partner < slotB ? 'ArrowRight' : 'ArrowLeft');
+    await page.waitForTimeout(90);
+    partner = Number(parseQuickMenu(await readState(page))?.partner ?? 0);
+  }
+  const beforeState = await readState(page);
+  const beforeBag = JSON.stringify(parseQuickMenu(beforeState)?.bag ?? []);
+  let beforeLiveInv = null;
+  try { beforeLiveInv = JSON.parse(beforeState.liveBank ?? 'null')?.inventory ?? null; } catch { beforeLiveInv = null; }
+  const bagChanged = (st, q) => {
+    if (q?.bag && JSON.stringify(q.bag) !== beforeBag) return true;
+    let liveInv = null;
+    try { liveInv = JSON.parse(st.liveBank ?? 'null')?.inventory ?? null; } catch { liveInv = null; }
+    return Array.isArray(liveInv) && Array.isArray(beforeLiveInv)
+      && JSON.stringify(liveInv) !== JSON.stringify(beforeLiveInv);
+  };
+  await page.keyboard.press('Enter');
+  await poll(page, async () => {
+    const st = await readState(page);
+    const q = parseQuickMenu(st);
+    // A single-result merge may close in the same frame as the bag write; the
+    // route's per-step bank oracle is the exact verifier, so accept the live
+    // inventory change even if the leaf is already closed.
+    if (bagChanged(st, q)) return { ok: true, value: q };
+    if (!q?.open) return { ok: false, detail: 'closed without result' };
+    return { ok: false, detail: `bag ${JSON.stringify(q.bag)}` };
+  }, { timeoutMs: 10_000, intervalMs: 90, describe: `${label}: QuickMenu merge result` });
+  await ackQuickMenuNotices(ctx, label);
+  await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === false ? { ok: true, value: st } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: QuickMenu merge closed` });
+  return readState(page);
+}
+
+/** Native QuickMenu disassemble: inventory slot -> command 분해 (0) ->
+ *  processItemDisAsm -> ack result/close. */
+async function disasmQuickMenu(ctx, slot, label) {
+  const { page } = ctx;
+  await ensureQuickMenuInventory(ctx, label);
+  await moveQuickMenuCursor(ctx, slot, label);
+  const beforeState = await readState(page);
+  const beforeBag = JSON.stringify(parseQuickMenu(beforeState)?.bag ?? []);
+  let beforeLiveInv = null;
+  try { beforeLiveInv = JSON.parse(beforeState.liveBank ?? 'null')?.inventory ?? null; } catch { beforeLiveInv = null; }
+  const bagChanged = (st, q) => {
+    if (q?.bag && JSON.stringify(q.bag) !== beforeBag) return true;
+    let liveInv = null;
+    try { liveInv = JSON.parse(st.liveBank ?? 'null')?.inventory ?? null; } catch { liveInv = null; }
+    return Array.isArray(liveInv) && Array.isArray(beforeLiveInv)
+      && JSON.stringify(liveInv) !== JSON.stringify(beforeLiveInv);
+  };
+  await openQuickMenuCommand(ctx, 0, label);
+  // The command already queued disassembly. Wait for Render before acknowledging the notice.
+  await poll(page, async () => {
+    const st = await readState(page);
+    const q = parseQuickMenu(st);
+    // The disasm result notice may close the leaf in the same frame as the
+    // bag write (the ending-1 lane hit the analogous merge race); accept the
+    // live inventory change, then let the frozen per-step bank oracle verify
+    // the exact item.
+    if (bagChanged(st, q)) return { ok: true, value: q };
+    if (!q?.open) return { ok: false, detail: 'closed without result' };
+    if (q.state === 5) return { ok: false, detail: 'QuickMenu disasm error state' };
+    return { ok: false, detail: `bag ${JSON.stringify(q.bag)}` };
+  }, { timeoutMs: 10_000, intervalMs: 90, describe: `${label}: QuickMenu disasm result` });
+  await ackQuickMenuNotices(ctx, label);
+  await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === false ? { ok: true, value: st } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: QuickMenu disasm closed` });
+  return readState(page);
+}
+
+/** Native QuickMenu PASS (이동): inventory slot -> command 이동 (2) -> move
+ *  the enabled-character row to `row` -> OK. This is the production tail that
+ *  runs changeItem + GameData_setUseChar (cond-6 actor). */
+async function charQuickMenuPass(ctx, slot, charId, roster, label) {
+  const { page } = ctx;
+  await ensureQuickMenuInventory(ctx, label);
+  await moveQuickMenuCursor(ctx, slot, label);
+  await openQuickMenuCommand(ctx, 2, label);
+  const pass = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === true && q.state === 3 ? { ok: true, value: q } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 9_000, intervalMs: 80, describe: `${label}: QuickMenu pass leaf` });
+  const row = roster.indexOf(charId);
+  assert.ok(row >= 0, `${label}: char ${charId} is in the enabled roster [${roster.join(',')}]`);
+  let charRow = Number(pass.partner ?? 0);
+  let guard = 0;
+  while (charRow !== row) {
+    if (guard++ > 12) throw new Error(`${label}: pass char row ${charRow} never reached ${row}`);
+    await page.keyboard.press(charRow < row ? 'ArrowDown' : 'ArrowUp');
+    await page.waitForTimeout(90);
+    charRow = Number(parseQuickMenu(await readState(page))?.partner ?? 0);
+  }
+  await page.keyboard.press('Enter');
+  const closed = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    const q = parseQuickMenu(st);
+    return q?.open === false ? { ok: true, value: st } : { ok: false, detail: st.quickMenu };
+  }, { timeoutMs: 10_000, intervalMs: 80, describe: `${label}: QuickMenu pass confirmed` });
+  ctx.record({ quickMenuPassClosed: parseQuickMenu(closed), liveBankAtClose: closed.liveBank });
+  return closed;
+}
+
+/** Compare the live production bank mirror with the frozen per-step oracle. */
+function assertLiveBank(step, raw, label) {
+  assert.ok(raw, `${label}: no live bank mirror published`);
+  const live = JSON.parse(raw);
+  const want = step.bank;
+  const fields = ['mapId', 'room', 'events', 'under', 'char', 'pass', 'listUp',
+    'keywords', 'select', 'situ', 'inventory', 'heroChar', 'useDataChar',
+    'roster', 'cursorType', 'useData', 'bgImageId', 'clearCount', 'profileEndings'];
+  const diffs = [];
+  for (const key of fields) {
+    // `useData[2]` is the +2 byte of the native tuple: QuickMenu_inven writes
+    // the hero there, while the route model's ItemPop arm leaves it 0xff.
+    // cond 6 reads `useDataChar` (the +3 actor), which IS compared below.
+    const a = key === 'useData' ? live[key]?.slice(0, 2) : live[key];
+    const b = key === 'useData' ? want[key]?.slice(0, 2) : want[key];
+    if (JSON.stringify(a) !== JSON.stringify(b)) {
+      diffs.push(`${key}: live=${JSON.stringify(live[key])} want=${JSON.stringify(want[key])}`);
+    }
+  }
+  assert.deepEqual(diffs, [], `${label}: live bank oracle (${diffs.join(' | ')})`);
+}
+
+function actionOf(step) {
+  const a = step.action;
+  if (a.door !== undefined) return { kind: 'door', value: a.door };
+  if (a.dispatch !== undefined) return { kind: 'dispatch', value: a.dispatch, trigger: a.trigger };
+  if (a.use !== undefined) return { kind: 'use', value: a.use };
+  if (a.clearUse === true) return { kind: 'clearUse' };
+  if (a.mix !== undefined) return { kind: 'mix', value: a.mix };
+  if (a.disasm !== undefined) return { kind: 'disasm', value: a.disasm };
+  if (a.charMenu !== undefined) return { kind: 'char', value: a.charMenu };
+  if (a.edge !== undefined) return { kind: 'edge', value: a.edge };
+  if (a.opening === true) return { kind: 'opening' };
+  if (a.enter !== undefined) return { kind: 'enter', value: a.enter };
+  return { kind: 'unknown' };
+}
+
+/** The ending-10 lane stops the proven ending-7 prefix at M38 (step 147), then
+ *  uses only ordinary in-game selects, DOWN edges, doors, item uses, QuickMenu
+ *  merges, the native situation key and the scene-39 switch. */
+/** One real MOUSE tap at an explicit WORLD point (inside a zone rect but away
+ *  from an active ani action collision), resolved through the same live camera
+ *  transform. */
+async function tapWorldPointMouse(ctx, sceneId, worldX, worldY, eventId, label) {
+  const { page } = ctx;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const nav = await readRoP2WorldNav(ctx);
+    assert.equal(nav.cursor.mapId, sceneId, `${label}: live world anchor is map ${nav.cursor.mapId}, not ${sceneId}`);
+    const cam = roP2WorldCamera(nav);
+    const lx = worldX - cam.camX + nav.cursor.showX;
+    const ly = worldY - cam.camY + nav.cursor.showY;
+    assert.ok(ly >= nav.cursor.showY && ly <= nav.cursor.showY + nav.cursor.showH
+      && lx >= nav.cursor.showX && lx <= nav.cursor.showX + nav.cursor.showW,
+    `${label}: world point (${worldX},${worldY}) is inside the painted window`);
+    await roP2WaitOkIdle(ctx, `${label}:point`);
+    const beforeSeq = roP2LastOkSeq(await readRoP2WorldNav(ctx));
+    await clickRoP2Logical(ctx, lx, ly, `${label}:point`);
+    const got = await poll(page, async () => {
+      const n = await readRoP2WorldNav(ctx);
+      if ((n.tap?.okSeq ?? 0) > beforeSeq && n.tap?.type === 'hotspot'
+        && n.tap.eventId === eventId) return { ok: true, value: n };
+      return { ok: false, detail: JSON.stringify({ tap: n.tap, verb: n.verb }) };
+    }, { timeoutMs: 6000, intervalMs: 60, describe: `${label}: point/${eventId} tap landed` }).catch(() => null);
+    if (got) {
+      await roP2WaitOkDispatch(ctx, got.tap, `${label}:point/${eventId}`);
+      return got.tap.kind;
+    }
+  }
+  throw new Error(`${label}: world point (${worldX},${worldY}) never resolved event ${eventId} through the mouse path`);
+}
+
+/** Let the native scene-92 Timing minigame (slot 8) expire on its REAL clock.
+ *  Closing the intro with OK and feeding NO gameplay keys produces the
+ *  native FAIL[8] result; one ordinary OK dismisses the result card and lets
+ *  the host resolve the authored failure switch (event 62), after which scene
+ *  92 C0 takes F26 op15[14]. No resolveMinigame / outcome injection. */
+async function failTimingMiniGame8(ctx, label) {
+  const { page } = ctx;
+  const t0 = Date.now();
+  const mounted = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    if (Number(st.miniSlot) !== 8) return { ok: false, detail: `mini slot ${st.miniSlot}` };
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    return mini?.popup ? { ok: true, value: { st, mini } } : { ok: false, detail: `miniState ${st.miniState}` };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: native Timing slot-8 minigame mounted` });
+  ctx.record({ timingMount: label, state: mounted.st.miniState, family: mounted.mini.family ?? null });
+
+  if (mounted.mini.popup === 'intro') {
+    await page.keyboard.press('Enter'); // production OK closes the intro card
+    await poll(page, async () => {
+      const st = await readState(page);
+      assertClean(st, label);
+      let mini = null;
+      try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+      return mini && mini.popup !== 'intro'
+        ? { ok: true, value: mini } : { ok: false, detail: `mini ${st.miniState}` };
+    }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: Timing intro dismissed, play running` });
+  }
+
+  let resultAcceptedAt = 0;
+  const result = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    if (st.state === 'gameover') return { ok: true, value: { st, mini, done: true } };
+    if (st.miniDone === '1') return { ok: true, value: { st, mini, done: true } };
+    if (mini?.popup === 'failure' || mini?.popup === 'success') {
+      if (Date.now() - resultAcceptedAt > 2000) {
+        resultAcceptedAt = Date.now();
+        await page.keyboard.press('Enter'); // native result-card OK
+        return { ok: false, detail: `accepted ${mini.popup} result card` };
+      }
+    }
+    return { ok: false, detail: `state ${st.state} popup ${mini?.popup} secs ${mini?.secs}` };
+  }, { timeoutMs: 50_000, intervalMs: 250, describe: `${label}: real Timing timeout verdict` });
+  const st = result.st;
+  ctx.record({
+    timingTimeout: label,
+    outcome: st.miniOutcome,
+    switch: st.miniSwitch,
+    state: st.state,
+    miniState: st.miniState,
+    elapsedMs: Date.now() - t0,
+  });
+  assert.equal(st.miniOutcome, 'failure', `${label}: the host resolved the native timeout failure`);
+  assert.ok(st.miniSwitch === '62' || st.miniSwitch === 'fail:62',
+    `${label}: FAIL[8] is event 62 (published ${JSON.stringify(st.miniSwitch)})`);
+  return st;
+}
+
+/** Play the native scene-92 Timing slot-8 to SUCCESS on its real surface.
+ *  The stale-verdict guard is the mount poll: the previous 3F Ana/Timing
+ *  minigame leaves rop2Mini* populated, so `playRoP2Timing` must not be
+ *  called until miniSlot === 8 and the new intro/play popup is live. */
+async function succeedTimingMiniGame8(ctx, label) {
+  const { page } = ctx;
+  const mounted = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    if (Number(st.miniSlot) !== 8) return { ok: false, detail: `mini slot ${st.miniSlot}` };
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    return mini?.popup ? { ok: true, value: { st, mini } } : { ok: false, detail: `miniState ${st.miniState}` };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: native Timing slot-8 minigame mounted` });
+  ctx.record({ timingMount: label, state: mounted.st.miniState, family: mounted.mini.family ?? null });
+
+  if (mounted.mini.popup === 'intro') {
+    await page.keyboard.press('Enter'); // production OK closes the intro card
+    await poll(page, async () => {
+      const st = await readState(page);
+      assertClean(st, label);
+      let mini = null;
+      try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+      return mini && mini.popup !== 'intro'
+        ? { ok: true, value: mini } : { ok: false, detail: `mini ${st.miniState}` };
+    }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: Timing intro dismissed, play running` });
+  }
+
+  const played = await playRoP2Timing(ctx, { input: 'key' });
+  ctx.record({ timingPlayed: label, pressed: played.pressed.slice(-16), outcome: played.resolved?.outcome });
+
+  let resultAcceptedAt = 0;
+  const result = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    if (st.miniDone === '1' && st.miniOutcome === 'success') return { ok: true, value: { st, mini } };
+    if (mini?.popup === 'success' || mini?.popup === 'failure') {
+      if (Date.now() - resultAcceptedAt > 2000) {
+        resultAcceptedAt = Date.now();
+        await page.keyboard.press('Enter'); // native result-card OK
+        return { ok: false, detail: `accepted ${mini.popup} result card` };
+      }
+    }
+    return { ok: false, detail: `state ${st.state} done ${st.miniDone} outcome ${st.miniOutcome}` };
+  }, { timeoutMs: 40_000, intervalMs: 200, describe: `${label}: native Timing success verdict` });
+  assert.equal(result.st.miniOutcome, 'success', `${label}: the host resolved the native Timing success`);
+  return result.st;
+}
+
+/** The saved `cursorType` byte and the LIVE cursor type are different cells:
+ *  cond 11 (`useItemEq`) reads `liveCursorType`, and a merge-result arm can
+ *  leave the live visual at 0/2 for a frame (or on a door foot). Ordinary
+ *  ArrowUp motion is the native Cursor_moveY -> checkMapEdge/checkObject path,
+ *  and `syncCursorType` then applies type 1 for an armed item off a door. */
+async function ensureLiveItemCursor(ctx, label) {
+  const { page } = ctx;
+  for (let i = 0; i < 12; i += 1) {
+    const st = await readState(page);
+    assertClean(st, label);
+    const bank = JSON.parse(st.liveBank ?? 'null');
+    assert.ok(bank, `${label}: live bank mirror`);
+    let vis = null;
+    try { vis = JSON.parse(st.cursorState ?? 'null'); } catch { vis = null; }
+    const liveType = Number(vis?.visual?.type ?? bank.liveCursorType ?? bank.cursorType);
+    if (liveType === 1 && Number(bank.cursorType) === 1) return { ...bank, liveCursorType: liveType };
+    await page.keyboard.down('ArrowUp');
+    await page.waitForTimeout(80);
+    await page.keyboard.up('ArrowUp');
+    await page.waitForTimeout(220);
+  }
+  const lastState = await readState(page);
+  const last = JSON.parse(lastState.liveBank ?? 'null');
+  let lastVis = null;
+  try { lastVis = JSON.parse(lastState.cursorState ?? 'null'); } catch { lastVis = null; }
+  throw new Error(`${label}: live item cursor never armed (bank ${JSON.stringify(last)} cursor ${JSON.stringify(lastVis)})`);
+}
+
+/** Fail the native 5F-right Balance minigame (slot 9, 20 s). The verdict is
+ *  the module's own timeout CheckSucFail; ordinary RIGHT presses keep the
+ *  sweep on the far side of the [-18,16] success window so the authored
+ *  failure (FAIL[9] = event 64) latches. The production OK dismisses the
+ *  result card and the origin room resumes. */
+async function failBalanceMiniGame9(ctx, label) {
+  const { page } = ctx;
+  const t0 = Date.now();
+  const mounted = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    if (Number(st.miniSlot) !== 9) return { ok: false, detail: `mini slot ${st.miniSlot}` };
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    return mini?.popup ? { ok: true, value: { st, mini } } : { ok: false, detail: `miniState ${st.miniState}` };
+  }, { timeoutMs: 20_000, intervalMs: 100, describe: `${label}: native Balance slot-9 mounted` });
+  ctx.record({ balance9Mount: label, state: mounted.st.miniState });
+  if (mounted.mini.popup === 'intro') {
+    await page.keyboard.press('Enter'); // production OK closes the intro card
+    await poll(page, async () => {
+      const st = await readState(page);
+      assertClean(st, label);
+      let mini = null;
+      try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+      return mini && mini.popup !== 'intro'
+        ? { ok: true, value: mini } : { ok: false, detail: `mini ${st.miniState}` };
+    }, { timeoutMs: 8_000, intervalMs: 80, describe: `${label}: intro dismissed, play running` });
+  }
+  let presses = 0;
+  let resultAcceptedAt = 0;
+  const result = await poll(page, async () => {
+    const st = await readState(page);
+    assertClean(st, label);
+    let mini = null;
+    try { mini = JSON.parse(st.miniState ?? 'null'); } catch { mini = null; }
+    if (st.state === 'gameover') return { ok: true, value: { st, mini, done: true } };
+    if (st.miniDone === '1') return { ok: true, value: { st, mini, done: true } };
+    if (mini?.popup === 'failure' || mini?.popup === 'success') {
+      if (Date.now() - resultAcceptedAt > 2000) {
+        resultAcceptedAt = Date.now();
+        await page.keyboard.press('Enter'); // native result-card OK
+        return { ok: false, detail: `accepted ${mini.popup} result card` };
+      }
+      return { ok: false, detail: `result ${mini.popup}` };
+    }
+    if (mini?.popup === 'play') {
+      // The native zone is [-18,16]; repeated RIGHT latches keep the sweep
+      // at the far right (a real keypad input every rendered frame).
+      await page.keyboard.press('ArrowRight', { delay: 120 });
+      presses += 1;
+    }
+    return { ok: false, detail: `state ${st.state} popup ${mini?.popup} pos ${mini?.pos}` };
+  }, { timeoutMs: 40_000, intervalMs: 80, describe: `${label}: native Balance verdict` });
+  ctx.record({
+    balance9Verdict: label,
+    presses,
+    elapsedMs: Date.now() - t0,
+    outcome: result.st.miniOutcome,
+    switch: result.st.miniSwitch,
+    miniState: result.st.miniState,
+  });
+  assert.equal(result.st.miniOutcome, 'failure',
+    `${label}: the host resolved the native Balance failure (got ${result.st.miniOutcome})`);
+  assert.ok(result.st.miniSwitch === '64' || result.st.miniSwitch === 'fail:64',
+    `${label}: FAIL[9] is event 64 (published ${JSON.stringify(result.st.miniSwitch)})`);
+  return result.st;
+}
+
+export async function runFreshRoP2Ending18Canvas(ctx) {
+  const { page } = ctx;
+  const t0 = Date.now();
+  const trace = [];
+  const stamp = (step) => {
+    const rec = { step, t: Date.now() };
+    trace.push(rec);
+    ctx.record({ traceStep: step, t: rec.t });
+  };
+  const mapsSeen = [0];
+  const seen = { lastDialogue: '' };
+
+  const loaders = ROUTE.steps.filter((s) => actionOf(s).kind === 'enter');
+  assert.equal(loaders.length, 0, `ending-10 prefix must have zero loader enters (got ${loaders.length})`);
+
+  const bankNow = (st, label) => {
+    assert.ok(st.liveBank, `${label}: live bank mirror published`);
+    return JSON.parse(st.liveBank);
+  };
+  const eventBit = (bank, id) => {
+    const byte = bank.events?.[id >> 3] ?? 0;
+    return (byte >> (id & 7)) & 1;
+  };
+  const situBit = (bank, id) => {
+    const byte = bank.situ?.[id >> 3] ?? 0;
+    return (byte >> (id & 7)) & 1;
+  };
+  const assertEvent = (bank, id, want, label) => {
+    assert.equal(eventBit(bank, id), want, `${label}: event ${id} is ${want} (bank ${JSON.stringify(bank.events)})`);
+  };
+  const assertSitu = (bank, id, want, label) => {
+    assert.equal(situBit(bank, id), want, `${label}: situSwitch ${id} is ${want} (bank ${JSON.stringify(bank.situ)})`);
+  };
+  const slotOfType = (bank, type, label) => {
+    const slot = (bank.inventory ?? []).indexOf(type);
+    assert.ok(slot >= 0, `${label}: item ${type} is in the live bag ${JSON.stringify(bank.inventory)}`);
+    return slot;
+  };
+  const assertMap = async (expected, label) => {
+    const st = await waitIdle(ctx, label);
+    assertClean(st, label);
+    assert.equal(Number(st.map), expected, `${label}: live map ${st.map} != ${expected}`);
+    if (!mapsSeen.includes(expected)) mapsSeen.push(expected);
+    return st;
+  };
+  const tapAndDrain = async (mapId, eventId, prefer, label, picks = [], opts = {}) => {
+    const kind = await tapWorldEvent(ctx, mapId, eventId, prefer, label);
+    ctx.record({ nativeStep: label, hotspotKind: kind, eventId });
+    stamp(`${label}:tap-${kind}-${eventId}`);
+    return drainNative(ctx, picks, label, seen, opts);
+  };
+  const edgeAndDrain = async (mapId, label, picks = []) => {
+    const edge = await tapEdgeBandMouse(ctx, label);
+    ctx.record({ nativeStep: label, edgeDir: 1, edge: 2, eventId: edge.tap?.eventId, dispatch: edge.nav?.dispatch });
+    stamp(`${label}:edge-down`);
+    const st = await drainNative(ctx, picks, label, seen);
+    assert.equal(Number(st.map), mapId, `${label}: edge lands on map ${mapId} (got ${st.map})`);
+    if (!mapsSeen.includes(mapId)) mapsSeen.push(mapId);
+    return st;
+  };
+  const armType = async (type, label) => {
+    const st = await readState(page);
+    const bank = bankNow(st, label);
+    const slot = slotOfType(bank, type, label);
+    await armQuickMenuSlot(ctx, slot, label);
+    stamp(`${label}:arm-slot-${slot}`);
+    const after = await waitIdle(ctx, `${label}:armed`);
+    const b = bankNow(after, label);
+    assert.equal(b.useData?.[0], type, `${label}: QuickMenu armed item ${type} (useData ${JSON.stringify(b.useData)})`);
+    return { slot, bank: b };
+  };
+  const clearCursor = async (label) => {
+    const cur = bankNow(await readState(page), label);
+    if (cur.cursorType !== 1 && Number(cur.useData?.[0] ?? -1) < 0) return;
+    const type = cur.useData?.[0];
+    const inv = cur.inventory ?? [];
+    let slot = inv.indexOf(type);
+    if (slot < 0) slot = inv.length - 1;
+    assert.ok(slot >= 0, `${label}: a bag slot exists to cancel the armed cursor (bag ${JSON.stringify(inv)})`);
+    await clearUseNative(ctx, slot, label);
+  };
+  /** Pan right by an ordinary canvas tap near the right edge (the native
+   *  Cursor_forTouchMoveX camera scroll). Used for the 3F rooms wider than
+   *  the 240-px view; the tap point is chosen at world y=20, away from the
+   *  authored hotspots. */
+  const panCameraRightByTap = async (mapId, points, label) => {
+    for (let i = 0; i < 8; i += 1) {
+      const nav = await readRoP2WorldNav(ctx);
+      assert.equal(nav.cursor.mapId, mapId, `${label}: live map ${nav.cursor.mapId} != ${mapId}`);
+      const cam = roP2WorldCamera(nav);
+      const view = nav.cursor;
+      if (!points.some(([x]) => x > cam.camX + view.showW - 12)) return;
+      await roP2WaitOkIdle(ctx, label);
+      await clickRoP2Logical(ctx, view.showX + view.showW - 3, view.showY + 20, `${label}:pan-${i}`);
+      await page.waitForTimeout(220);
+    }
+    throw new Error(`${label}: camera never covered ${JSON.stringify(points)}`);
+  };
+  /** Pan left by the same ordinary canvas tap near the left edge (native
+   *  Cursor_forTouchMoveX). M47's only door sits at world x=1..29, so after
+   *  re-entering from M46 at camX=55 it is off the painted window until the
+   *  camera is walked back left. y=20 is away from every M47 hotspot. */
+  const panCameraLeftByTap = async (mapId, points, label) => {
+    for (let i = 0; i < 8; i += 1) {
+      const nav = await readRoP2WorldNav(ctx);
+      assert.equal(nav.cursor.mapId, mapId, `${label}: live map ${nav.cursor.mapId} != ${mapId}`);
+      const cam = roP2WorldCamera(nav);
+      const view = nav.cursor;
+      if (!points.some(([x]) => x < cam.camX + 12)) return;
+      await roP2WaitOkIdle(ctx, label);
+      await clickRoP2Logical(ctx, view.showX + 3, view.showY + 20, `${label}:pan-${i}`);
+      await page.waitForTimeout(220);
+    }
+    throw new Error(`${label}: camera never covered ${JSON.stringify(points)}`);
+  };
+
+  await rop2GotoNormalTitle(ctx); // NO ?inspect=1
+  const before = await readState(page);
+  let beforeEnv = null;
+  if (before.storedRaw !== null) {
+    beforeEnv = JSON.parse(before.storedRaw);
+    assert.ok(Array.isArray(beforeEnv.endings), `${ROP2_PROFILE_KEY} start snapshot has an endings bank`);
+    assert.equal(beforeEnv.endings[ENDING_BYTE] & ENDING_MASK, 0,
+      `ending 8 bit is clear at start (bank ${JSON.stringify(beforeEnv.endings)})`);
+  }
+  ctx.record({ ending16ProfileBefore: before.storedRaw });
+  stamp('ending18-native-title-no-inspect');
+
+  const played = await rop2TouchNewGame(ctx, {
+    tap: (x, y, l) => clickRoP2Logical(ctx, x, y, l),
+  });
+  assert.equal(played.opening?.dialogues, 49, 'the production opening played 49 textboxes');
+  assert.equal(played.opening?.selects, 1, 'the production opening answered its op65 select by canvas tap');
+  assert.equal(played.opening?.popups, 3, 'the production opening dismissed 3 popups by canvas tap');
+  assert.equal(played.map, '0', 'new game ends the played opening at scene 0');
+  stamp('ending18-native-newgame-opened-map0');
+  ctx.record({ case: 'fresh-chain-rop2-ending18-canvas', route: 'ending-16-native', prefix: ROP2_ENDING18_CANVAS.prefix.route, branch: ROP2_ENDING18_CANVAS.branch });
+
+  const picks = [...(ROUTE.picks ?? [])];
+  if (picks[0] === 0) picks.shift();
+  let st = await waitIdle(ctx, 'ending18-native:start');
+
+  // ---- proven ending-7 prefix through M38 (step 147) ----
+  for (let i = 1; i < ROUTE.steps.length; i += 1) {
+    const step = ROUTE.steps[i];
+    if (step.n > ROP2_ENDING18_CANVAS.prefix.lastStep) break;
+    const a = actionOf(step);
+    const label = `ending18-native:prefix${step.n}:${a.kind}`;
+    const cur = await readState(page);
+    assertClean(cur, label);
+    assert.equal(Number(cur.map), step.beforeMap, `${label}: starts in scene ${step.beforeMap} (got ${cur.map})`);
+
+    if (a.kind === 'door' || a.kind === 'dispatch') {
+      const scene = roP2WorldScene(step.beforeMap);
+      const candidates = hotspotCandidates(scene, a.value, a.kind === 'door' ? 'door' : 'zone');
+      if (candidates.length === 0 && a.kind === 'dispatch' && a.value === 11) {
+        await pressSituKey(ctx, label);
+        ctx.record({ nativeStep: label, situEvent: 11 });
+        stamp(`${label}:situ-key-11`);
+      } else {
+        const kind = await tapWorldEvent(ctx, step.beforeMap, a.value, a.kind === 'door' ? 'door' : 'zone', label);
+        ctx.record({ nativeStep: label, hotspotKind: kind, eventId: a.value, trigger: a.trigger ?? 2 });
+        stamp(`${label}:tap-${kind}-${a.value}`);
+      }
+    } else if (a.kind === 'edge') {
+      assert.equal(a.value, 2, `${label}: ending-10 prefix edge is DOWN (moveEdge 2)`);
+      const edge = await tapEdgeBandMouse(ctx, label);
+      ctx.record({ nativeStep: label, edgeDir: 1, edge: a.value, eventId: edge.tap?.eventId, dispatch: edge.nav?.dispatch });
+      stamp(`${label}:edge-down`);
+    } else if (a.kind === 'use') {
+      await armQuickMenuSlot(ctx, a.value, label);
+      stamp(`${label}:use-slot-${a.value}`);
+    } else if (a.kind === 'clearUse') {
+      const bank = JSON.parse(cur.liveBank);
+      const type = bank.useData?.[0];
+      const slot = (bank.inventory ?? []).indexOf(type);
+      assert.ok(type >= 0 && slot >= 0, `${label}: armed type ${type} is in the bag ${JSON.stringify(bank.inventory)}`);
+      await clearUseNative(ctx, slot, label);
+      stamp(`${label}:clear-use-slot-${slot}`);
+    } else if (a.kind === 'mix') {
+      const slots = Array.isArray(a.value) ? a.value : a.value.slots;
+      assert.ok(Array.isArray(slots) && slots.length === 2, `${label}: native mix names two bag slots`);
+      await mixQuickMenu(ctx, slots[0], slots[1], label);
+      stamp(`${label}:mix-${slots.join('+')}`);
+    } else if (a.kind === 'disasm') {
+      const slot = a.value.slot;
+      await disasmQuickMenu(ctx, slot, label);
+      stamp(`${label}:disasm-slot-${slot}`);
+    } else if (a.kind === 'char') {
+      const prev = ROUTE.steps[i - 1]?.bank ?? step.bank;
+      const type = prev.useData?.[0];
+      const slot = type >= 0 ? (step.bank.inventory ?? []).indexOf(type) : -1;
+      assert.ok(slot >= 0, `${label}: armed item type ${type} is in the expected inventory ${JSON.stringify(step.bank.inventory)}`);
+      await charQuickMenuPass(ctx, slot, a.value, step.bank.roster ?? [], label);
+      stamp(`${label}:char-pass-${a.value}`);
+    } else if (a.kind === 'opening') {
+      // Already played by rop2TouchNewGame.
+    } else {
+      throw new Error(`${label}: unsupported non-native action ${JSON.stringify(step.action)}`);
+    }
+
+    st = await drainNative(ctx, picks, label, seen);
+    if (st.state !== 'gameover') {
+      const after = await readState(page);
+      assertClean(after, label);
+      if (step.action.clearUse === true) ctx.record({ clearUseMirror: after.liveBank });
+      assertLiveBank(step, after.liveBank, label);
+    }
+    mapsSeen.push(step.bank.mapId);
+    if (step.bank.wait === 'gameover' || st.state === 'gameover') {
+      throw new Error(`${label}: prefix unexpectedly reached gameover`);
+    }
+  }
+  st = await assertMap(38, 'ending18-native:prefix-m38');
+  const m38 = bankNow(st, 'ending18-native:m38');
+  assertEvent(m38, 131, 0, 'ending18-native:m38');
+  ctx.record({ ending16M38: { events: m38.events, situ: m38.situ, inventory: m38.inventory } });
+  stamp('ending18-native-m38-reached');
+
+  // =================== M38: item36 + backtrack ===================
+  await tapAndDrain(38, 2, 'door', 'ending18-native:m38-event2');
+  let b = bankNow(await readState(page), 'ending18-native:m38-after-event2');
+  assertEvent(b, 131, 1, 'ending18-native:m38-after-event2');
+  await tapAndDrain(38, 6, 'zone', 'ending18-native:m38-event6-item36');
+  b = bankNow(await readState(page), 'ending18-native:m38-item36');
+  slotOfType(b, 36, 'ending18-native:m38-item36');
+  ctx.record({ ending10M38: { events: b.events, situ: b.situ, inventory: b.inventory } });
+  stamp('ending18-native-m38-item36');
+
+  await edgeAndDrain(37, 'ending18-native:m38-edge-down');
+  await edgeAndDrain(35, 'ending18-native:m37-edge-down');
+  await tapAndDrain(35, 2, 'door', 'ending18-native:m35-door2-to-33');
+  await assertMap(33, 'ending18-native:back-m33');
+  await tapAndDrain(33, 2, 'door', 'ending18-native:m33-door2-to-31');
+  await assertMap(31, 'ending18-native:back-m31');
+
+  // =================== 2F battery unlock (ending-8 proven chain) ===================
+  await tapAndDrain(31, 2, 'door', 'ending18-native:m31-door2-to-33');
+  await assertMap(33, 'ending18-native:item-m33');
+  await tapAndDrain(33, 16, 'zone', 'ending18-native:m33-event16-item38');
+  b = bankNow(await readState(page), 'ending18-native:m33-item38');
+  slotOfType(b, 38, 'ending18-native:m33-item38');
+  await tapAndDrain(33, 3, 'door', 'ending18-native:m33-door3-to-35');
+  await assertMap(35, 'ending18-native:item-m35');
+  await tapAndDrain(35, 12, 'zone', 'ending18-native:m35-event12-item37');
+  b = bankNow(await readState(page), 'ending18-native:m35-item37');
+  slotOfType(b, 37, 'ending18-native:m35-item37');
+  await armType(37, 'ending18-native:m35-arm37');
+  await tapAndDrain(35, 19, 'zone', 'ending18-native:m35-event19-use37');
+  b = bankNow(await readState(page), 'ending18-native:m35-item35');
+  slotOfType(b, 35, 'ending18-native:m35-item35');
+
+  b = bankNow(await readState(page), 'ending18-native:craft39-before');
+  await mixQuickMenu(ctx, slotOfType(b, 37, 'ending18-native:craft39'), slotOfType(b, 38, 'ending18-native:craft39'), 'ending18-native:craft39');
+  await waitIdle(ctx, 'ending18-native:craft39');
+  b = bankNow(await readState(page), 'ending18-native:craft39-after');
+  slotOfType(b, 39, 'ending18-native:craft39-after');
+  await mixQuickMenu(ctx, slotOfType(b, 35, 'ending18-native:craft40'), slotOfType(b, 39, 'ending18-native:craft40'), 'ending18-native:craft40');
+  await waitIdle(ctx, 'ending18-native:craft40');
+  b = bankNow(await readState(page), 'ending18-native:craft40-after');
+  assert.deepEqual([...(b.inventory ?? [])].sort((x, y) => x - y), [36, 40], `ending18-native:craft40-after: bag is item36 + the battery 40 (got ${JSON.stringify(b.inventory)})`);
+
+  await tapAndDrain(35, 2, 'door', 'ending18-native:return-m35-door2');
+  await assertMap(33, 'ending18-native:return-m33');
+  await tapAndDrain(33, 2, 'door', 'ending18-native:return-m33-door2');
+  await assertMap(31, 'ending18-native:return-m31');
+  await tapAndDrain(31, 16, 'zone', 'ending18-native:m31-event16-item27');
+  b = bankNow(await readState(page), 'ending18-native:m31-item27');
+  slotOfType(b, 27, 'ending18-native:m31-item27');
+  await tapAndDrain(31, 9, 'zone', 'ending18-native:m31-event9-set133');
+  b = bankNow(await readState(page), 'ending18-native:m31-event133');
+  assertEvent(b, 133, 1, 'ending18-native:m31-event133');
+
+  const armed40 = await armType(40, 'ending18-native:m31-arm40');
+  const roster40 = armed40.bank.roster ?? [];
+  assert.ok(roster40.includes(7), `ending18-native:m31: actor 7 is in roster ${JSON.stringify(roster40)}`);
+  await charQuickMenuPass(ctx, armed40.slot, 7, roster40, 'ending18-native:m31-battery-actor7');
+  await waitIdle(ctx, 'ending18-native:m31-battery-armed');
+  b = bankNow(await readState(page), 'ending18-native:m31-battery-armed');
+  assert.equal(b.useData?.[0], 40, `ending18-native:m31-battery-armed: battery 40 armed (useData ${JSON.stringify(b.useData)})`);
+  assert.equal(Number(b.useDataChar), 7, `ending18-native:m31-battery-armed: actor 7 (useDataChar ${b.useDataChar})`);
+  await tapAndDrain(31, 9, 'zone', 'ending18-native:m31-event9-use40');
+  b = bankNow(await readState(page), 'ending18-native:m31-battery-use');
+  assertEvent(b, 135, 1, 'ending18-native:m31-battery-use');
+  assertSitu(b, 12, 1, 'ending18-native:m31-battery-use');
+  await pressSituKey(ctx, 'ending18-native:m31-c11');
+  await drainNative(ctx, [], 'ending18-native:m31-c11-settle', seen);
+  b = bankNow(await readState(page), 'ending18-native:m31-c11-settle');
+  assertEvent(b, 134, 1, 'ending18-native:m31-c11-settle');
+  await tapAndDrain(31, 3, 'door', 'ending18-native:m31-door3-unlocked');
+  await assertMap(39, 'ending18-native:at-m39');
+
+  // =================== M39/M44 card-key chain ===================
+  await armType(27, 'ending18-native:m39-arm27');
+  await tapAndDrain(39, 5, 'zone', 'ending18-native:m39-event5-use27');
+  b = bankNow(await readState(page), 'ending18-native:m39-event140');
+  assertEvent(b, 140, 1, 'ending18-native:m39-event140');
+  await tapAndDrain(39, 8, 'zone', 'ending18-native:m39-event8-item44');
+  b = bankNow(await readState(page), 'ending18-native:m39-item44');
+  slotOfType(b, 44, 'ending18-native:m39-item44');
+  await armType(44, 'ending18-native:m39-arm44');
+  await tapAndDrain(39, 5, 'zone', 'ending18-native:m39-event5-use44');
+  b = bankNow(await readState(page), 'ending18-native:m39-event141');
+  assertEvent(b, 141, 1, 'ending18-native:m39-event141');
+  await clearCursor('ending18-native:m39-clear-after-44');
+  await tapAndDrain(39, 6, 'zone', 'ending18-native:m39-event6-item43');
+  b = bankNow(await readState(page), 'ending18-native:m39-item43');
+  slotOfType(b, 43, 'ending18-native:m39-item43');
+  b = bankNow(await readState(page), 'ending18-native:craft45-before');
+  await mixQuickMenu(ctx, slotOfType(b, 36, 'ending18-native:craft45'), slotOfType(b, 43, 'ending18-native:craft45'), 'ending18-native:craft45');
+  await waitIdle(ctx, 'ending18-native:craft45');
+  b = bankNow(await readState(page), 'ending18-native:craft45-after');
+  slotOfType(b, 45, 'ending18-native:craft45-after');
+  slotOfType(b, 36, 'ending18-native:craft45-after');
+  await clearCursor('ending18-native:craft45-clear');
+  await tapAndDrain(39, 9, 'zone', 'ending18-native:m39-event9-item46');
+  await tapAndDrain(39, 10, 'zone', 'ending18-native:m39-event10-item47');
+  await tapAndDrain(39, 12, 'zone', 'ending18-native:m39-event12-item48');
+  b = bankNow(await readState(page), 'ending18-native:m39-items');
+  for (const type of [45, 46, 47, 48]) slotOfType(b, type, 'ending18-native:m39-items');
+  await armType(45, 'ending18-native:m39-arm45');
+  await tapAndDrain(39, 4, 'zone', 'ending18-native:m39-event4-use45');
+  b = bankNow(await readState(page), 'ending18-native:m39-event147');
+  assertEvent(b, 147, 1, 'ending18-native:m39-event147');
+  await tapAndDrain(39, 4, 'zone', 'ending18-native:m39-event4-to44');
+  await assertMap(44, 'ending18-native:at-m44');
+
+  await armType(48, 'ending18-native:m44-arm48');
+  await tapAndDrain(44, 5, 'zone', 'ending18-native:m44-event5-use48');
+  await armType(47, 'ending18-native:m44-arm47');
+  await tapAndDrain(44, 6, 'zone', 'ending18-native:m44-event6-use47');
+  await armType(46, 'ending18-native:m44-arm46');
+  await tapAndDrain(44, 7, 'zone', 'ending18-native:m44-event7-use46');
+  await armType(44, 'ending18-native:m44-arm44');
+  await tapAndDrain(44, 8, 'zone', 'ending18-native:m44-event8-use44');
+  b = bankNow(await readState(page), 'ending18-native:m44-switch158');
+  assertEvent(b, 158, 1, 'ending18-native:m44-switch158');
+  await assertMap(39, 'ending18-native:m44-return-39');
+  await clearUseNative(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m44-clear'), 44, 'ending18-native:m44-clear'), 'ending18-native:m44-clear');
+
+  await tapAndDrain(39, 2, 'door', 'ending18-native:m39-door2-to31');
+  await assertMap(31, 'ending18-native:m44-back31');
+  await tapAndDrain(31, 2, 'door', 'ending18-native:m44-31-to33');
+  await assertMap(33, 'ending18-native:m44-33');
+  await tapAndDrain(33, 3, 'door', 'ending18-native:m44-33-to35');
+  await assertMap(35, 'ending18-native:m44-35');
+  b = bankNow(await readState(page), 'ending18-native:m44-m35-168');
+  assertEvent(b, 168, 1, 'ending18-native:m44-m35-168');
+  await tapAndDrain(35, 4, 'door', 'ending18-native:m44-m35-to41');
+  await assertMap(41, 'ending18-native:at-m41');
+
+  // =================== scene 41 finale + native Timing slot 4 SUCCESS ===================
+  await tapAndDrain(41, 10, 'zone', 'ending18-native:m41-event10-item51');
+  await tapAndDrain(41, 7, 'zone', 'ending18-native:m41-event7-set169-172');
+  await tapAndDrain(41, 8, 'zone', 'ending18-native:m41-event8-item49');
+  b = bankNow(await readState(page), 'ending18-native:m41-items');
+  for (const type of [44, 49, 51]) slotOfType(b, type, 'ending18-native:m41-items');
+  await mixQuickMenu(ctx, slotOfType(b, 44, 'ending18-native:m41-craft50'), slotOfType(b, 49, 'ending18-native:m41-craft50'), 'ending18-native:m41-craft50');
+  await waitIdle(ctx, 'ending18-native:m41-craft50');
+  b = bankNow(await readState(page), 'ending18-native:m41-craft50-after');
+  slotOfType(b, 50, 'ending18-native:m41-craft50-after');
+  await armType(50, 'ending18-native:m41-arm50');
+  await tapAndDrain(41, 7, 'zone', 'ending18-native:m41-event7-use50');
+  b = bankNow(await readState(page), 'ending18-native:m41-event171');
+  assertEvent(b, 171, 1, 'ending18-native:m41-event171');
+  slotOfType(b, 44, 'ending18-native:m41-event171');
+  await tapAndDrain(41, 9, 'zone', 'ending18-native:m41-event9-set178');
+  b = bankNow(await readState(page), 'ending18-native:m41-event178');
+  assertEvent(b, 178, 1, 'ending18-native:m41-event178');
+  await armType(36, 'ending18-native:m41-arm36a');
+  await tapAndDrain(41, 2, 'door', 'ending18-native:m41-event2-use36-set176');
+  b = bankNow(await readState(page), 'ending18-native:m41-event176');
+  assertEvent(b, 176, 1, 'ending18-native:m41-event176');
+  await armType(36, 'ending18-native:m41-arm36b');
+  await charQuickMenuPass(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m41-char7'), 36, 'ending18-native:m41-char7'), 7, bankNow(await readState(page), 'ending18-native:m41-char7').roster ?? [], 'ending18-native:m41-char7');
+  await waitIdle(ctx, 'ending18-native:m41-char7');
+  await tapAndDrain(41, 2, 'door', 'ending18-native:m41-event2-use36-char7-set177');
+  b = bankNow(await readState(page), 'ending18-native:m41-event177');
+  assertEvent(b, 177, 1, 'ending18-native:m41-event177');
+  await tapAndDrain(41, 2, 'door', 'ending18-native:m41-event2-set179');
+  b = bankNow(await readState(page), 'ending18-native:m41-event179');
+  assertEvent(b, 179, 1, 'ending18-native:m41-event179');
+  await armType(51, 'ending18-native:m41-arm51');
+  await tapAndDrain(41, 9, 'zone', 'ending18-native:m41-event9-use51-set180');
+  b = bankNow(await readState(page), 'ending18-native:m41-event180');
+  assertEvent(b, 180, 1, 'ending18-native:m41-event180');
+  ctx.record({ ending16M41PreMinigame: { events: b.events, inventory: b.inventory, useData: b.useData } });
+  await tapAndDrain(41, 2, 'door', 'ending18-native:m41-timing-minigame', []);
+  b = bankNow(await readState(page), 'ending18-native:post-m41');
+  assertEvent(b, 55, 1, 'ending18-native:post-m41');
+  await assertMap(53, 'ending18-native:post-m41-53');
+  await tapAndDrain(53, 5, 'zone', 'ending18-native:m53-event5');
+  await tapAndDrain(53, 2, 'door', 'ending18-native:m53-door2-to46');
+  await assertMap(46, 'ending18-native:at-m46');
+
+  // =================== 3F front: 46 -> 47 -> 48 -> 49 ===================
+  await tapAndDrain(46, 2, 'door', 'ending18-native:m46-event2-set184');
+  await tapAndDrain(46, 2, 'door', 'ending18-native:m46-door2-to47');
+  await assertMap(47, 'ending18-native:at-m47');
+
+  for (const ev of [3, 4, 5, 6, 8, 9]) {
+    await tapAndDrain(47, ev, 'zone', `ending18-native:m47-event${ev}-first`);
+  }
+  await panCameraRightByTap(47, [[273, 157], [297, 42], [330, 67]], 'ending18-native:m47-pan-right');
+  for (const ev of [7, 10, 12]) {
+    await tapAndDrain(47, ev, 'zone', `ending18-native:m47-event${ev}-first`);
+  }
+  await tapAndDrain(47, 5, 'zone', 'ending18-native:m47-event5-second-194');
+  await tapAndDrain(47, 7, 'zone', 'ending18-native:m47-event7-second-item61');
+  b = bankNow(await readState(page), 'ending18-native:m47-items');
+  for (const ev of [187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197]) {
+    assertEvent(b, ev, 1, 'ending18-native:m47-items');
+  }
+  for (const type of [55, 58, 61]) slotOfType(b, type, 'ending18-native:m47-items');
+  await disasmQuickMenu(ctx, slotOfType(b, 55, 'ending18-native:m47-disasm55'), 'ending18-native:m47-disasm55');
+  b = bankNow(await readState(page), 'ending18-native:m47-disasm55-done');
+  for (const type of [56, 57]) slotOfType(b, type, 'ending18-native:m47-disasm55-done');
+  await mixQuickMenu(ctx, slotOfType(b, 57, 'ending18-native:m47-craft59'), slotOfType(b, 58, 'ending18-native:m47-craft59'), 'ending18-native:m47-craft59');
+  b = bankNow(await readState(page), 'ending18-native:m47-craft59-done');
+  slotOfType(b, 59, 'ending18-native:m47-craft59-done');
+  await mixQuickMenu(ctx, slotOfType(b, 59, 'ending18-native:m47-craft60'), slotOfType(b, 61, 'ending18-native:m47-craft60'), 'ending18-native:m47-craft60');
+  b = bankNow(await readState(page), 'ending18-native:m47-craft60-done');
+  slotOfType(b, 60, 'ending18-native:m47-craft60-done');
+  await edgeAndDrain(46, 'ending18-native:m47-edge-down-to46');
+
+  // The map-47 DOWN edge returns to scene 46 with the room cursor at
+  // (120,110), inside the OPEN door2 collision (108,101,22,52). Native
+  // Cursor_checkObject selects the foot cursor (visual type 2), so
+  // QuickMenu_OnMsgOpen refuses Digit3 (@0x7093c) and Digit1 / the bottom
+  // hand icon is guarded in foot mode (@0x301c0). `liveBank.cursorType` is
+  // the saved arm mirror (0), not the visual foot, so it must not drive a
+  // reset here. Four ordinary 5/6-px UP steps walk y 110 -> ~86, clear the
+  // door, and restore visual type 0; no OK and no hotspot. GameFrame_KeyProc
+  // consumes the latched direction on the 50-ms pump, so each real ArrowUp
+  // is held until the read-only world cursor actually moves and only then
+  // released; an instantaneous press is cleared by keyup before the pump
+  // (observed softkey `key:up:world:latched` with y still 110). The 260-ms
+  // gap keeps each press on the native single-step path (a second press
+  // within 199 ms is the native 40-px double-press jump). Read-only world
+  // cursor confirmation below, then the native QuickMenu open is the
+  // functional verifier.
+  let cursorSteps = 0;
+  const clearM46OpenDoorFoot = async (label) => {
+    cursorSteps = 0;
+    while (cursorSteps < 4) {
+      const beforeNav = await readRoP2WorldNav(ctx);
+      const beforeY = Number(beforeNav.cursor.cursorY);
+      if (beforeY <= 90) break;
+      await page.keyboard.down('ArrowUp');
+      let moved = null;
+      try {
+        moved = await poll(page, async () => {
+          const nav = await readRoP2WorldNav(ctx);
+          return Number(nav.cursor.cursorY) < beforeY
+            ? { ok: true, value: nav }
+            : { ok: false, detail: `y=${nav.cursor.cursorY}` };
+        }, { timeoutMs: 2000, intervalMs: 25, describe: `${label}:up-${cursorSteps + 1}` });
+      } finally {
+        await page.keyboard.up('ArrowUp');
+      }
+      cursorSteps += 1;
+      ctx.record({ ending12M46FootStep: { phase: label, step: cursorSteps, beforeY, afterY: Number(moved.cursor.cursorY) } });
+      await page.waitForTimeout(260);
+    }
+    const footClear = await readRoP2WorldNav(ctx);
+    assert.equal(Number(footClear.cursor.cursorX), 120, `${label}: cursor x ${footClear.cursor.cursorX} != 120`);
+    assert.ok(Number(footClear.cursor.cursorY) < 101,
+      `${label}: cursor y ${footClear.cursor.cursorY} is still inside open door2 (top 101)`);
+    assert.ok(cursorSteps >= 1, `${label}: at least one ordinary UP step moved the world cursor`);
+    ctx.record({ ending12M46FootClear: { phase: label, cursor: footClear.cursor, steps: cursorSteps } });
+    stamp(label);
+    return footClear;
+  };
+  await clearM46OpenDoorFoot('ending18-native:m46-clear-foot');
+
+  await armType(56, 'ending18-native:m46-arm56');
+  const roster1 = bankNow(await readState(page), 'ending18-native:m46-char1').roster ?? [];
+  assert.ok(roster1.includes(1), `ending18-native:m46: actor 1 is in roster ${JSON.stringify(roster1)}`);
+  await charQuickMenuPass(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m46-char1'), 56, 'ending18-native:m46-char1'), 1, roster1, 'ending18-native:m46-char1');
+  await waitIdle(ctx, 'ending18-native:m46-char1');
+  await tapAndDrain(46, 6, 'zone', 'ending18-native:m46-event6-use56-char1');
+  b = bankNow(await readState(page), 'ending18-native:m46-event198');
+  assertEvent(b, 198, 1, 'ending18-native:m46-event198');
+  await armType(60, 'ending18-native:m46-arm60');
+  await tapAndDrain(46, 6, 'zone', 'ending18-native:m46-event6-use60');
+  b = bankNow(await readState(page), 'ending18-native:m46-item52');
+  slotOfType(b, 52, 'ending18-native:m46-item52');
+  await tapAndDrain(46, 2, 'door', 'ending18-native:m46-door2-back47');
+  await assertMap(47, 'ending18-native:m47-return');
+
+  // Re-entering M47 from M46 restores the camera at camX=55, but M47's only
+  // door is the world x=1..29 rect. Walk the native camera back left with an
+  // ordinary tap at the left edge (y=20, no hotspot) before arming item52.
+  await panCameraLeftByTap(47, [[29]], 'ending18-native:m47-pan-door2-left');
+  await armType(52, 'ending18-native:m47-arm52');
+  await tapAndDrain(47, 2, 'door', 'ending18-native:m47-door2-use52');
+  b = bankNow(await readState(page), 'ending18-native:m47-event202');
+  assertEvent(b, 202, 1, 'ending18-native:m47-event202');
+  await tapAndDrain(47, 2, 'door', 'ending18-native:m47-door2-to48');
+  await assertMap(48, 'ending18-native:at-m48');
+
+  // scene 48: event17 x2 -> event207 -> item65; use65 on event8 -> event211;
+  // event19 -> item67. This is the hidden-AC key unlock chain (item54 is
+  // only clickable after scene-46 event5 uses item67 to set sprite action 1).
+  await tapAndDrain(48, 17, 'zone', 'ending18-native:m48-event17-set207');
+  b = bankNow(await readState(page), 'ending18-native:m48-event207');
+  assertEvent(b, 207, 1, 'ending18-native:m48-event207');
+  await tapAndDrain(48, 17, 'zone', 'ending18-native:m48-event17-item65');
+  b = bankNow(await readState(page), 'ending18-native:m48-item65');
+  slotOfType(b, 65, 'ending18-native:m48-item65');
+  await armType(65, 'ending18-native:m48-arm65');
+  await tapAndDrain(48, 8, 'zone', 'ending18-native:m48-event8-use65');
+  b = bankNow(await readState(page), 'ending18-native:m48-event211');
+  assertEvent(b, 211, 1, 'ending18-native:m48-event211');
+  await tapAndDrain(48, 19, 'zone', 'ending18-native:m48-event19-item67');
+  b = bankNow(await readState(page), 'ending18-native:m48-item67');
+  slotOfType(b, 67, 'ending18-native:m48-item67');
+
+  // return 48 -> 47 -> 46 and unlock the item54 sprite with item67
+  await tapAndDrain(48, 4, 'door', 'ending18-native:m48-door4-to47');
+  await assertMap(47, 'ending18-native:m47-item67-return');
+  await edgeAndDrain(46, 'ending18-native:m47-item67-edge-down');
+  // The second M47 DOWN edge restores the same M46 (120,110) open-door2 foot
+  // point; clear it with the same ordinary held-UP sequence before item67.
+  await clearM46OpenDoorFoot('ending18-native:m46-clear-foot-2');
+  await armType(67, 'ending18-native:m46-arm67');
+  await tapAndDrain(46, 5, 'zone', 'ending18-native:m46-event5-use67');
+  b = bankNow(await readState(page), 'ending18-native:m46-event213');
+  assertEvent(b, 213, 1, 'ending18-native:m46-event213');
+  await clearCursor('ending18-native:m46-clear-after-67');
+  await tapAndDrain(46, 14, 'zone', 'ending18-native:m46-event14-item54');
+  b = bankNow(await readState(page), 'ending18-native:m46-item54');
+  slotOfType(b, 54, 'ending18-native:m46-item54');
+
+  // back to 48: 46 door2 -> 47, 47 door2 (event202) -> 48
+  await tapAndDrain(46, 2, 'door', 'ending18-native:m46-door2-to47-item54');
+  await assertMap(47, 'ending18-native:m47-item54-return');
+  // M47 re-entry restores camX=55 again; the left door is off-window until
+  // the ordinary left-edge camera walk (same as the first return).
+  await panCameraLeftByTap(47, [[29]], 'ending18-native:m47-pan-door2-left-2');
+  await tapAndDrain(47, 2, 'door', 'ending18-native:m47-door2-to48-item54');
+  await assertMap(48, 'ending18-native:m48-item54');
+
+  await armType(54, 'ending18-native:m48-arm54');
+  await tapAndDrain(48, 3, 'door', 'ending18-native:m48-door3-use54');
+  b = bankNow(await readState(page), 'ending18-native:m48-event214');
+  assertEvent(b, 214, 1, 'ending18-native:m48-event214');
+  await tapAndDrain(48, 3, 'door', 'ending18-native:m48-door3-to49');
+  await assertMap(49, 'ending18-native:at-m49');
+
+  await tapAndDrain(49, 5, 'zone', 'ending18-native:m49-event5-item68');
+  await tapAndDrain(49, 9, 'zone', 'ending18-native:m49-event9-select', [0]);
+  b = bankNow(await readState(page), 'ending18-native:m49-items');
+  for (const type of [68, 69]) slotOfType(b, type, 'ending18-native:m49-items');
+  await mixQuickMenu(ctx, slotOfType(b, 68, 'ending18-native:m49-craft70'), slotOfType(b, 69, 'ending18-native:m49-craft70'), 'ending18-native:m49-craft70');
+  b = bankNow(await readState(page), 'ending18-native:m49-craft70-done');
+  for (const type of [70, 71]) slotOfType(b, type, 'ending18-native:m49-craft70-done');
+  await clearCursor('ending18-native:m49-craft70-clear');
+  await tapAndDrain(49, 7, 'zone', 'ending18-native:m49-event7-set220');
+  b = bankNow(await readState(page), 'ending18-native:m49-event220');
+  assertEvent(b, 220, 1, 'ending18-native:m49-event220');
+  await armType(70, 'ending18-native:m49-arm70');
+  await tapAndDrain(49, 7, 'zone', 'ending18-native:m49-event7-use70-set221');
+  b = bankNow(await readState(page), 'ending18-native:m49-event221');
+  assertEvent(b, 221, 1, 'ending18-native:m49-event221');
+  await tapAndDrain(49, 7, 'zone', 'ending18-native:m49-digi-minigame');
+  b = bankNow(await readState(page), 'ending18-native:m49-post-minigame');
+  assertEvent(b, 222, 1, 'ending18-native:m49-post-minigame');
+  await tapAndDrain(49, 3, 'door', 'ending18-native:m49-door3-to50');
+  await assertMap(50, 'ending18-native:at-m50');
+
+  // =================== 3F rear: 50 <-> 51 ===================
+  await tapAndDrain(50, 6, 'zone', 'ending18-native:m50-event6-item73');
+  b = bankNow(await readState(page), 'ending18-native:m50-item73');
+  slotOfType(b, 73, 'ending18-native:m50-item73');
+  await tapAndDrain(50, 2, 'door', 'ending18-native:m50-event2-set224');
+  await tapAndDrain(50, 2, 'door', 'ending18-native:m50-door2-to51');
+  await assertMap(51, 'ending18-native:at-m51');
+
+  await tapAndDrain(51, 7, 'zone', 'ending18-native:m51-event7-item72');
+  b = bankNow(await readState(page), 'ending18-native:m51-item72');
+  for (const type of [72, 44]) slotOfType(b, type, 'ending18-native:m51-item72');
+  await armType(44, 'ending18-native:m51-arm44');
+  await charQuickMenuPass(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m51-char6'), 44, 'ending18-native:m51-char6'), 6, bankNow(await readState(page), 'ending18-native:m51-char6').roster ?? [], 'ending18-native:m51-char6');
+  await waitIdle(ctx, 'ending18-native:m51-char6');
+  await tapAndDrain(51, 8, 'zone', 'ending18-native:m51-event8-use44-char6');
+  b = bankNow(await readState(page), 'ending18-native:m51-event234');
+  assertEvent(b, 234, 1, 'ending18-native:m51-event234');
+  await armType(72, 'ending18-native:m51-arm72');
+  await tapAndDrain(51, 8, 'zone', 'ending18-native:m51-event8-use72');
+  b = bankNow(await readState(page), 'ending18-native:m51-event235');
+  assertEvent(b, 235, 1, 'ending18-native:m51-event235');
+  await edgeAndDrain(50, 'ending18-native:m51-edge-down-50');
+
+  // M51's DOWN edge lands M50 at (150,110), inside M50's only door rect
+  // (137,96,40,62): Cursor_checkObject selects visual foot type 2 and the
+  // native QuickMenu refuses. Walk ordinary held-UP steps clear of the door
+  // (110 -> 86; x stays 150). The same clear runs after the second M51 DOWN
+  // edge so the door/zone OK taps also start from a normal cursor.
+  const clearM50OpenDoorFoot = async (label) => {
+    let steps = 0;
+    while (steps < 4) {
+      const beforeNav = await readRoP2WorldNav(ctx);
+      const beforeY = Number(beforeNav.cursor.cursorY);
+      // Cursor body is y-8..y+8; M50 door top is 96, so y must reach 86
+      // (y < 88) before the foot selection can clear.
+      if (beforeY <= 88) break;
+      await page.keyboard.down('ArrowUp');
+      let moved = null;
+      try {
+        moved = await poll(page, async () => {
+          const nav = await readRoP2WorldNav(ctx);
+          return Number(nav.cursor.cursorY) < beforeY
+            ? { ok: true, value: nav }
+            : { ok: false, detail: `y=${nav.cursor.cursorY}` };
+        }, { timeoutMs: 2000, intervalMs: 25, describe: `${label}:up-${steps + 1}` });
+      } finally {
+        await page.keyboard.up('ArrowUp');
+      }
+      steps += 1;
+      ctx.record({ ending12M50FootStep: { phase: label, step: steps, beforeY, afterY: Number(moved.cursor.cursorY) } });
+      await page.waitForTimeout(260);
+    }
+    const footClear = await readRoP2WorldNav(ctx);
+    assert.equal(Number(footClear.cursor.cursorX), 150,
+      `${label}: cursor x ${footClear.cursor.cursorX} != 150`);
+    assert.ok(Number(footClear.cursor.cursorY) < 88,
+      `${label}: cursor y ${footClear.cursor.cursorY} is still inside M50 door2 (top 96, cursor body 16 px)`);
+    assert.ok(steps >= 1, `${label}: at least one ordinary UP step moved the world cursor`);
+    ctx.record({ ending12M50FootClear: { phase: label, cursor: footClear.cursor, steps } });
+    stamp(label);
+    return footClear;
+  };
+  await clearM50OpenDoorFoot('ending18-native:m50-clear-foot');
+
+  await armType(72, 'ending18-native:m50-arm72');
+  await charQuickMenuPass(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m50-char5'), 72, 'ending18-native:m50-char5'), 5, bankNow(await readState(page), 'ending18-native:m50-char5').roster ?? [], 'ending18-native:m50-char5');
+  await waitIdle(ctx, 'ending18-native:m50-char5');
+  await tapAndDrain(50, 3, 'zone', 'ending18-native:m50-event3-use72-char5');
+  b = bankNow(await readState(page), 'ending18-native:m50-event237');
+  assertEvent(b, 237, 1, 'ending18-native:m50-event237');
+  await tapAndDrain(50, 2, 'door', 'ending18-native:m50-door2-back51');
+  await assertMap(51, 'ending18-native:m51-236');
+
+  await armType(73, 'ending18-native:m51-arm73');
+  await tapAndDrain(51, 8, 'zone', 'ending18-native:m51-event8-use73');
+  b = bankNow(await readState(page), 'ending18-native:m51-event236');
+  assertEvent(b, 236, 1, 'ending18-native:m51-event236');
+  await edgeAndDrain(50, 'ending18-native:m51-edge-down-50-2');
+  await clearM50OpenDoorFoot('ending18-native:m50-clear-foot-2');
+
+  await tapAndDrain(50, 3, 'zone', 'ending18-native:m50-clock-minigame');
+  b = bankNow(await readState(page), 'ending18-native:m50-event388');
+  assertEvent(b, 388, 1, 'ending18-native:m50-event388');
+  await tapAndDrain(50, 2, 'door', 'ending18-native:m50-door2-to51-minigame1');
+  await assertMap(51, 'ending18-native:m51-minigame1');
+  await panCameraRightByTap(51, [[261, 46]], 'ending18-native:m51-pan-door2');
+  await tapAndDrain(51, 2, 'door', 'ending18-native:m51-event2-set229');
+  await tapAndDrain(51, 2, 'door', 'ending18-native:m51-ana-minigame');
+  b = bankNow(await readState(page), 'ending18-native:m51-event238');
+  assertEvent(b, 238, 1, 'ending18-native:m51-event238');
+  await tapAndDrain(51, 2, 'door', 'ending18-native:m51-door2-to57');
+  await assertMap(57, 'ending18-native:at-m57');
+
+
+  // =================== scene 57 -> real 3F/4F/5F chapter ===================
+  // Scene 57 C3/F3 sets 241 (the door-3 investigation), then the event-15
+  // native select row 1 picks select 34 -> C21/F24 sets 240 (NOT the
+  // ending-10 gameover row 0). C4/F6 with 240+241 -> scene 60 -> 54 -> 59.
+  await tapAndDrain(57, 3, 'door', 'ending18-native:m57-door3-set241');
+  b = bankNow(await readState(page), 'ending18-native:m57-event241');
+  assertEvent(b, 241, 1, 'ending18-native:m57-event241');
+  await tapAndDrain(57, 15, 'zone', 'ending18-native:m57-event15-select-row1', [1]);
+  b = bankNow(await readState(page), 'ending18-native:m57-event240');
+  assertEvent(b, 240, 1, 'ending18-native:m57-event240');
+  assert.ok(Number(b.mapId) === 57, `ending18-native:m57-event240: still on scene 57 (got ${b.mapId})`);
+  await tapAndDrain(57, 4, 'door', 'ending18-native:m57-door4-to60');
+  await assertMap(59, 'ending18-native:at-m59-first');
+
+  // Scene 59 event 15 sets 242; item 64 (scene-47 craft) on door 3 runs C3/F4
+  // (event 204 + useItem 64) -> MAP_CHANGE[58].
+  await tapAndDrain(59, 15, 'zone', 'ending18-native:m59-event15-set242');
+  b = bankNow(await readState(page), 'ending18-native:m59-event242');
+  assertEvent(b, 242, 1, 'ending18-native:m59-event242');
+  // Object event 21 (C21/F27) sets 243; 59 door 2 with 242+243+238 then
+  // returns to scene 51 (C2/F11), and 51 door 2 later returns here.
+  await tapAndDrain(59, 21, 'zone', 'ending18-native:m59-object21-set243');
+  b = bankNow(await readState(page), 'ending18-native:m59-event243');
+  assertEvent(b, 243, 1, 'ending18-native:m59-event243');
+  // 59 door 4 with 242+243 (event204 absent in this route) -> C4/F7 -> 61.
+  // Scene-61 zone 5 gives item62 (F5/245), and the native '*' situ chunk
+  // C11/F19 gives item63 (+247). 62+63 -> the item64 lighter, without the
+  // scene-46 event201 chain.
+  await tapAndDrain(59, 4, 'door', 'ending18-native:m59-door4-to61');
+  await assertMap(61, 'ending18-native:at-m61');
+  // Scene-61 zone 9 (C9/F10) sets event246 and arms the room-17 situ bit;
+  // only then does '*' dispatch C11/F19 (item63). Zone 5 gives item62.
+  await tapAndDrain(61, 9, 'zone', 'ending18-native:m61-zone9-arm-situ-246');
+  b = bankNow(await readState(page), 'ending18-native:m61-event246');
+  assertEvent(b, 246, 1, 'ending18-native:m61-event246');
+  await tapAndDrain(61, 5, 'zone', 'ending18-native:m61-zone5-item62');
+  b = bankNow(await readState(page), 'ending18-native:m61-item62');
+  assertEvent(b, 245, 1, 'ending18-native:m61-item62');
+  slotOfType(b, 62, 'ending18-native:m61-item62');
+  await pressSituKey(ctx, 'ending18-native:m61-situ-item63');
+  await drainNative(ctx, [], 'ending18-native:m61-situ-item63', seen);
+  b = bankNow(await readState(page), 'ending18-native:m61-item63');
+  assertEvent(b, 247, 1, 'ending18-native:m61-item63');
+  slotOfType(b, 63, 'ending18-native:m61-item63');
+  await mixQuickMenu(ctx, slotOfType(b, 62, 'ending18-native:m61-craft64'), slotOfType(b, 63, 'ending18-native:m61-craft64'), 'ending18-native:m61-craft64');
+  await waitIdle(ctx, 'ending18-native:m61-craft64');
+  b = bankNow(await readState(page), 'ending18-native:m61-craft64-done');
+  slotOfType(b, 64, 'ending18-native:m61-craft64-done');
+  await tapAndDrain(61, 2, 'door', 'ending18-native:m61-door2-to59');
+  await assertMap(59, 'ending18-native:back-m59-from61');
+  // Without event204 the first item64 door-3 tap runs C3/F3 (sets 248 and
+  // consumes 64); the second tap runs C3/F5 (248) -> MAP_CHANGE[58]. Event248
+  // then keeps the door open for the later return.
+  await armType(64, 'ending18-native:m59-arm64');
+  await tapAndDrain(59, 3, 'door', 'ending18-native:m59-door3-use64-set248');
+  b = bankNow(await readState(page), 'ending18-native:m59-event248');
+  assertEvent(b, 248, 1, 'ending18-native:m59-event248');
+  await tapAndDrain(59, 3, 'door', 'ending18-native:m59-door3-248-to58');
+  await assertMap(58, 'ending18-native:at-m58-first');
+  await clearCursor('ending18-native:m58-clear-after-64');
+
+  // Scene-58 object 8 (C8/F18) gives item71, the scene-52 zone-10 event-256
+  // key (the ending-10 scene-49 F15 consumed its 70/71 pair).
+  await tapAndDrain(58, 8, 'zone', 'ending18-native:m58-object8-item71');
+  b = bankNow(await readState(page), 'ending18-native:m58-item71');
+  slotOfType(b, 71, 'ending18-native:m58-item71');
+
+  // Scene 58 zone 4 twice: C4/F6 -> 251, C4/F7 -> 252. Then the native DOWN
+  // edge (edgeMap[1]=1 -> C1/F2) returns to 59; 59 door 2 with 242+243+238
+  // -> scene 51 (C2/F11).
+  await tapAndDrain(58, 4, 'zone', 'ending18-native:m58-zone4-first');
+  await tapAndDrain(58, 4, 'zone', 'ending18-native:m58-zone4-second');
+  b = bankNow(await readState(page), 'ending18-native:m58-events251-252');
+  assertEvent(b, 251, 1, 'ending18-native:m58-events251-252');
+  assertEvent(b, 252, 1, 'ending18-native:m58-events251-252');
+  await edgeAndDrain(59, 'ending18-native:m58-edge-down-59');
+  await tapAndDrain(59, 2, 'door', 'ending18-native:m59-door2-to51');
+  await assertMap(51, 'ending18-native:at-m51-253');
+  b = bankNow(await readState(page), 'ending18-native:m51-event253');
+  assertEvent(b, 253, 1, 'ending18-native:m51-event253');
+  await tapAndDrain(51, 3, 'door', 'ending18-native:m51-door3-to52');
+  await assertMap(52, 'ending18-native:at-m52');
+
+  // Scene 52 (3F 골방): objects 3/4 give items 74/75 -> 76; zone 10 then
+  // sets 254, consumes 76 -> 255, consumes 71 -> 256.
+  await tapAndDrain(52, 3, 'zone', 'ending18-native:m52-object3-item74');
+  b = bankNow(await readState(page), 'ending18-native:m52-item74');
+  slotOfType(b, 74, 'ending18-native:m52-item74');
+  await tapAndDrain(52, 4, 'zone', 'ending18-native:m52-object4-item75');
+  b = bankNow(await readState(page), 'ending18-native:m52-item75');
+  slotOfType(b, 75, 'ending18-native:m52-item75');
+  await mixQuickMenu(ctx, slotOfType(b, 74, 'ending18-native:m52-craft76'), slotOfType(b, 75, 'ending18-native:m52-craft76'), 'ending18-native:m52-craft76');
+  await waitIdle(ctx, 'ending18-native:m52-craft76');
+  b = bankNow(await readState(page), 'ending18-native:m52-craft76-done');
+  slotOfType(b, 76, 'ending18-native:m52-craft76-done');
+  // The merge result arms the item cursor; clear it so the first zone-10 tap
+  // takes C10/F9 (254) instead of the useItem76/F11 branch.
+  await clearCursor('ending18-native:m52-clear-after-76');
+  await tapAndDrain(52, 10, 'zone', 'ending18-native:m52-zone10-set254');
+  await armType(76, 'ending18-native:m52-arm76');
+  await tapAndDrain(52, 10, 'zone', 'ending18-native:m52-zone10-use76-set255');
+  b = bankNow(await readState(page), 'ending18-native:m52-event255');
+  assertEvent(b, 255, 1, 'ending18-native:m52-event255');
+  await armType(71, 'ending18-native:m52-arm71');
+  // F11's object action-1 collision overlaps the zone-10 centre after the
+  // item76 use; tap a clear cell of the same zone instead (the centre is the
+  // one the native object hit-test wins after the sprite action changes).
+  let zone10Point = null;
+  // Cursor collision box dx-9,dy-8,17x16: (18,121) overlaps zone10 (x25+,
+  // y125+) but not the F11 object action-1 box (x26..51,y130..150).
+  for (const [wx, wy] of [[18, 121], [18, 120], [18, 122], [18, 119]]) {
+    try {
+      await tapWorldPointMouse(ctx, 52, wx, wy, 10, `ending18-native:m52-zone10-use71-set256:${wx},${wy}`);
+      zone10Point = { wx, wy };
+      break;
+    } catch (error) {
+      ctx.record({ zone10PointRetry: { wx, wy, error: String(error?.message ?? error) } });
+    }
+  }
+  assert.ok(zone10Point, 'ending18-native:m52-zone10-use71-set256: a zone-10 cell resolved event 10');
+  await drainNative(ctx, [], 'ending18-native:m52-zone10-use71-set256', seen);
+  b = bankNow(await readState(page), 'ending18-native:m52-event256');
+  assertEvent(b, 256, 1, 'ending18-native:m52-event256');
+  await edgeAndDrain(51, 'ending18-native:m52-edge-down-51');
+  await tapAndDrain(51, 2, 'door', 'ending18-native:m51-door2-back59');
+  await assertMap(59, 'ending18-native:at-m59-second');
+
+  // Scene 59 object 18: C18/F21 -> item77 + event257; arm 77, tap again ->
+  // C18/F23 consumes 77 and gives 78. Item 64 remains (F4 does not consume).
+  await tapAndDrain(59, 18, 'zone', 'ending18-native:m59-object18-item77');
+  b = bankNow(await readState(page), 'ending18-native:m59-item77');
+  assertEvent(b, 257, 1, 'ending18-native:m59-item77');
+  slotOfType(b, 77, 'ending18-native:m59-item77');
+  await armType(77, 'ending18-native:m59-arm77');
+  await tapAndDrain(59, 18, 'zone', 'ending18-native:m59-object18-item78');
+  b = bankNow(await readState(page), 'ending18-native:m59-item78');
+  slotOfType(b, 78, 'ending18-native:m59-item78');
+  // Event248 already keeps scene-59 door 3 open; no second lighter needed.
+  await tapAndDrain(59, 3, 'door', 'ending18-native:m59-door3-248-second-to58');
+  await assertMap(58, 'ending18-native:at-m58-second');
+  await clearCursor('ending18-native:m58-clear-after-64-second');
+
+  // Scene 58 zone 6 with event218 (set by the M49 select row 0 -> C12/F23)
+  // and item78: C6/F13 sets 258, consumes 77+78. Door 3 -> 62, whose entry
+  // chain 62 -> 63 -> 62 -> 64 is native.
+  await armType(78, 'ending18-native:m58-arm78');
+  await tapAndDrain(58, 6, 'zone', 'ending18-native:m58-zone6-use78-set258');
+  b = bankNow(await readState(page), 'ending18-native:m58-event258');
+  assertEvent(b, 258, 1, 'ending18-native:m58-event258');
+  await tapAndDrain(58, 3, 'door', 'ending18-native:m58-door3-to62');
+  await assertMap(64, 'ending18-native:at-m64-after-62-chain');
+
+  // =================== 4F room chapter (events 287/288/290/291/292/293) ===================
+  // Each of 67/68/71/72/73 arms its per-map situ bit on entry; the ordinary
+  // '*' key opens the native 3-choice select loop. Picks 0/1/2 set
+  // select35/36/37, which C13 turns into the room event.
+  const situRoom = async (eventId, label) => {
+    await pressSituKey(ctx, `${label}:situ`);
+    await drainNative(ctx, [0, 1, 2], `${label}:picks`, seen);
+    const st = await waitIdle(ctx, `${label}:settle`);
+    const bank = bankNow(st, label);
+    assertEvent(bank, eventId, 1, label);
+    ctx.record({ [`ending12Room${eventId}`]: { events: bank.events, situ: bank.situ, inventory: bank.inventory } });
+    return bank;
+  };
+
+  // 67: situ -> 287, then zone 4 -> item85.
+  await tapAndDrain(64, 3, 'door', 'ending18-native:m64-door3-67');
+  await assertMap(67, 'ending18-native:at-m67');
+  await situRoom(287, 'ending18-native:m67-room287');
+  await tapAndDrain(67, 4, 'zone', 'ending18-native:m67-zone4-item85');
+  b = bankNow(await readState(page), 'ending18-native:m67-item85');
+  slotOfType(b, 85, 'ending18-native:m67-item85');
+  await edgeAndDrain(64, 'ending18-native:m67-edge-down-64');
+
+  // 65 zone 10 -> item79; door 2 use79 -> 260; door 2 -> 68.
+  await tapAndDrain(64, 4, 'door', 'ending18-native:m64-door4-65');
+  await assertMap(65, 'ending18-native:at-m65-first');
+  await tapAndDrain(65, 10, 'zone', 'ending18-native:m65-zone10-item79');
+  b = bankNow(await readState(page), 'ending18-native:m65-item79');
+  slotOfType(b, 79, 'ending18-native:m65-item79');
+  await armType(79, 'ending18-native:m65-arm79');
+  await tapAndDrain(65, 2, 'door', 'ending18-native:m65-door2-use79-set260');
+  b = bankNow(await readState(page), 'ending18-native:m65-event260');
+  assertEvent(b, 260, 1, 'ending18-native:m65-event260');
+  await clearCursor('ending18-native:m65-clear-after-79');
+  await tapAndDrain(65, 2, 'door', 'ending18-native:m65-door2-to68');
+  await assertMap(68, 'ending18-native:at-m68');
+  await situRoom(288, 'ending18-native:m68-room288');
+  // Scene-68 zone 5 -> scene 74; scene-74 zone 5 -> item86 and MAP_CHANGE[68].
+  // Item86 is the scene-64 door-5 key (event281) that opens room 71.
+  await tapAndDrain(68, 5, 'zone', 'ending18-native:m68-zone5-to74');
+  await assertMap(74, 'ending18-native:at-m74');
+  await tapAndDrain(74, 5, 'zone', 'ending18-native:m74-zone5-item86');
+  b = bankNow(await readState(page), 'ending18-native:m74-item86');
+  slotOfType(b, 86, 'ending18-native:m74-item86');
+  await assertMap(68, 'ending18-native:back-m68-from74');
+  await tapAndDrain(68, 2, 'door', 'ending18-native:m68-door2-to65');
+  await assertMap(65, 'ending18-native:back-m65-from68');
+
+  // 65 door 6 -> 72: situ -> 291; item85 on zone 8 -> item96 (+ event284).
+  await tapAndDrain(65, 6, 'door', 'ending18-native:m65-door6-72');
+  await assertMap(72, 'ending18-native:at-m72');
+  await situRoom(291, 'ending18-native:m72-room291');
+  await armType(85, 'ending18-native:m72-arm85');
+  await tapAndDrain(72, 8, 'zone', 'ending18-native:m72-zone8-use85-item96');
+  b = bankNow(await readState(page), 'ending18-native:m72-item96');
+  slotOfType(b, 96, 'ending18-native:m72-item96');
+  assertEvent(b, 284, 1, 'ending18-native:m72-item96');
+  await tapAndDrain(72, 2, 'door', 'ending18-native:m72-door2-to65');
+  await assertMap(65, 'ending18-native:back-m65-from72');
+
+  // 65 DOWN edge -> 64; door 6 -> 70: zone5 twice -> item92 + 263; zone9 ->
+  // item90.
+  await edgeAndDrain(64, 'ending18-native:m65-edge-down-64');
+  await tapAndDrain(64, 6, 'door', 'ending18-native:m64-door6-70');
+  await assertMap(70, 'ending18-native:at-m70-first');
+  await tapAndDrain(70, 5, 'zone', 'ending18-native:m70-zone5-set263');
+  await tapAndDrain(70, 5, 'zone', 'ending18-native:m70-zone5-item92');
+  b = bankNow(await readState(page), 'ending18-native:m70-item92');
+  slotOfType(b, 92, 'ending18-native:m70-item92');
+  await tapAndDrain(70, 9, 'zone', 'ending18-native:m70-zone9-item90');
+  b = bankNow(await readState(page), 'ending18-native:m70-item90');
+  slotOfType(b, 90, 'ending18-native:m70-item90');
+  await edgeAndDrain(64, 'ending18-native:m70-edge-down-64');
+
+  // 64 door 2 -> 66: object17 -> item81; zone9 (sets 261) then use81 on
+  // zone9 -> item82 (+269); use90 on zone14 -> item84 (F31).
+  await tapAndDrain(64, 2, 'door', 'ending18-native:m64-door2-66');
+  await assertMap(66, 'ending18-native:at-m66');
+  // Object17 starts hidden (empty action-0 collision). Scene-66 object15 ->
+  // C15/F23 gives item80; zone10 -> C10/F14 sets event275; item80 as actor5
+  // on zone10 -> C10/F17 sets the object17 action-1 collision (event268).
+  await tapAndDrain(66, 15, 'zone', 'ending18-native:m66-object15-item80');
+  b = bankNow(await readState(page), 'ending18-native:m66-item80');
+  slotOfType(b, 80, 'ending18-native:m66-item80');
+  await tapAndDrain(66, 10, 'zone', 'ending18-native:m66-zone10-set275');
+  b = bankNow(await readState(page), 'ending18-native:m66-event275');
+  assertEvent(b, 275, 1, 'ending18-native:m66-event275');
+  const armed80 = await armType(80, 'ending18-native:m66-arm80');
+  const roster80 = armed80.bank.roster ?? [];
+  assert.ok(roster80.includes(5), `ending18-native:m66: actor 5 is in roster ${JSON.stringify(roster80)}`);
+  await charQuickMenuPass(ctx, armed80.slot, 5, roster80, 'ending18-native:m66-char5');
+  await waitIdle(ctx, 'ending18-native:m66-char5');
+  await tapAndDrain(66, 10, 'zone', 'ending18-native:m66-zone10-use80-reveal17');
+  b = bankNow(await readState(page), 'ending18-native:m66-event268');
+  assertEvent(b, 268, 1, 'ending18-native:m66-event268');
+  await tapAndDrain(66, 17, 'zone', 'ending18-native:m66-object17-item81');
+  b = bankNow(await readState(page), 'ending18-native:m66-item81');
+  slotOfType(b, 81, 'ending18-native:m66-item81');
+  await tapAndDrain(66, 9, 'zone', 'ending18-native:m66-zone9-set261');
+  await armType(81, 'ending18-native:m66-arm81');
+  await tapAndDrain(66, 9, 'zone', 'ending18-native:m66-zone9-use81-item82');
+  b = bankNow(await readState(page), 'ending18-native:m66-item82');
+  slotOfType(b, 82, 'ending18-native:m66-item82');
+  assertEvent(b, 269, 1, 'ending18-native:m66-item82');
+  const armed90 = await armType(90, 'ending18-native:m66-arm90');
+  const roster90 = armed90.bank.roster ?? [];
+  assert.ok(roster90.includes(1), `ending18-native:m66: actor 1 is in roster ${JSON.stringify(roster90)}`);
+  await charQuickMenuPass(ctx, armed90.slot, 1, roster90, 'ending18-native:m66-char1');
+  await waitIdle(ctx, 'ending18-native:m66-char1');
+  // Event 16 is the object16 hotspot (C16), not the zone14 dialogue chunk.
+  await tapAndDrain(66, 16, 'zone', 'ending18-native:m66-object16-use90-item84');
+  b = bankNow(await readState(page), 'ending18-native:m66-item84');
+  slotOfType(b, 84, 'ending18-native:m66-item84');
+  await edgeAndDrain(64, 'ending18-native:m66-edge-down-64');
+
+  // 92 disassembles to 93; 84+93 -> 91.
+  b = bankNow(await readState(page), 'ending18-native:m64-craft91-before');
+  await disasmQuickMenu(ctx, slotOfType(b, 92, 'ending18-native:m64-disasm92'), 'ending18-native:m64-disasm92');
+  b = bankNow(await readState(page), 'ending18-native:m64-disasm92-done');
+  slotOfType(b, 93, 'ending18-native:m64-disasm92-done');
+  await mixQuickMenu(ctx, slotOfType(b, 84, 'ending18-native:m64-craft91'), slotOfType(b, 93, 'ending18-native:m64-craft91'), 'ending18-native:m64-craft91');
+  await waitIdle(ctx, 'ending18-native:m64-craft91');
+  b = bankNow(await readState(page), 'ending18-native:m64-craft91-done');
+  slotOfType(b, 91, 'ending18-native:m64-craft91-done');
+
+  // 70 zone8 use91 -> 285 + item94.
+  await tapAndDrain(64, 6, 'door', 'ending18-native:m64-door6-70-second');
+  await assertMap(70, 'ending18-native:at-m70-second');
+  await armType(91, 'ending18-native:m70-arm91');
+  await tapAndDrain(70, 8, 'zone', 'ending18-native:m70-zone8-use91-set285');
+  b = bankNow(await readState(page), 'ending18-native:m70-event285');
+  assertEvent(b, 285, 1, 'ending18-native:m70-event285');
+  await edgeAndDrain(64, 'ending18-native:m70-edge-down-64-second');
+
+  // 71: door 5 needs item86 (event281); then situ -> 290; item82 on zone7 ->
+  // item95.
+  await armType(86, 'ending18-native:m64-arm86');
+  await tapAndDrain(64, 5, 'door', 'ending18-native:m64-door5-use86-set281');
+  b = bankNow(await readState(page), 'ending18-native:m64-event281');
+  assertEvent(b, 281, 1, 'ending18-native:m64-event281');
+  await clearCursor('ending18-native:m64-clear-after-86');
+  await tapAndDrain(64, 5, 'door', 'ending18-native:m64-door5-71');
+  await assertMap(71, 'ending18-native:at-m71');
+  await situRoom(290, 'ending18-native:m71-room290');
+  await armType(82, 'ending18-native:m71-arm82');
+  await tapAndDrain(71, 7, 'zone', 'ending18-native:m71-zone7-use82-item95');
+  b = bankNow(await readState(page), 'ending18-native:m71-item95');
+  slotOfType(b, 95, 'ending18-native:m71-item95');
+  await tapAndDrain(71, 2, 'door', 'ending18-native:m71-door2-to64');
+  await assertMap(64, 'ending18-native:back-m64-from71');
+
+  // 65 door5 use95 (event284 set by scene72 F10) -> 283 -> 73.
+  await tapAndDrain(64, 4, 'door', 'ending18-native:m64-door4-65-second');
+  await armType(95, 'ending18-native:m65-arm95');
+  await tapAndDrain(65, 5, 'door', 'ending18-native:m65-door5-use95-set283');
+  b = bankNow(await readState(page), 'ending18-native:m65-event283');
+  assertEvent(b, 283, 1, 'ending18-native:m65-event283');
+  await tapAndDrain(65, 5, 'door', 'ending18-native:m65-door5-to73');
+  await assertMap(73, 'ending18-native:at-m73');
+  await situRoom(292, 'ending18-native:m73-room292');
+  await armType(96, 'ending18-native:m73-arm96');
+  await tapAndDrain(73, 8, 'zone', 'ending18-native:m73-zone8-use96-item98');
+  b = bankNow(await readState(page), 'ending18-native:m73-item98');
+  slotOfType(b, 98, 'ending18-native:m73-item98');
+  await edgeAndDrain(65, 'ending18-native:m73-edge-down-65');
+  await edgeAndDrain(64, 'ending18-native:m65-edge-down-64-second');
+
+  // 70 zone8 use98 (285 set) -> 293.
+  await tapAndDrain(64, 6, 'door', 'ending18-native:m64-door6-70-third');
+  await assertMap(70, 'ending18-native:at-m70-third');
+  await armType(98, 'ending18-native:m70-arm98');
+  await tapAndDrain(70, 8, 'zone', 'ending18-native:m70-zone8-use98-set293');
+  b = bankNow(await readState(page), 'ending18-native:m70-event293');
+  assertEvent(b, 293, 1, 'ending18-native:m70-event293');
+  // =================== 5F: 70 -> 64 -> 82 -> 81 -> 77 -> 76 -> 75 ===================
+  // The ending-10 prefix never takes the scene-30 timer branch, so event 120
+  // stays clear here and scene 82 C0 takes F0 -> 81 (not the ending-12
+  // event120 -> 86 branch). The whole 75/76/77/81 walk is native.
+  await edgeAndDrain(81, 'ending18-native:m70-edge-down-64-to82-to81', [0]);
+  await assertMap(81, 'ending18-native:at-m81');
+  await edgeAndDrain(77, 'ending18-native:m81-edge-down-to77');
+  await assertMap(77, 'ending18-native:at-m77');
+
+  // 77 event15 -> 294; event21 -> 295; event4 -> 76 (C4/F6).
+  await tapAndDrain(77, 15, 'zone', 'ending18-native:m77-event15-294');
+  b = bankNow(await readState(page), 'ending18-native:m77-event294');
+  assertEvent(b, 294, 1, 'ending18-native:m77-event294');
+  await tapAndDrain(77, 21, 'zone', 'ending18-native:m77-event21-295');
+  b = bankNow(await readState(page), 'ending18-native:m77-event295');
+  assertEvent(b, 295, 1, 'ending18-native:m77-event295');
+  await tapAndDrain(77, 4, 'door', 'ending18-native:m77-door4-to76');
+  await assertMap(76, 'ending18-native:at-m76');
+  await edgeAndDrain(75, 'ending18-native:m76-edge-down-to75');
+  await assertMap(75, 'ending18-native:at-m75');
+
+  // The 76 DOWN edge lands M75 with the cursor on the open door2 (108,101);
+  // the native foot cursor (type 2) refuses QuickMenu. Walk ordinary held-UP
+  // steps clear of the door before arming item94.
+  let m75FootSteps = 0;
+  while (m75FootSteps < 5) {
+    const beforeNav = await readRoP2WorldNav(ctx);
+    const beforeY = Number(beforeNav.cursor.cursorY);
+    if (beforeY <= 90) break;
+    await page.keyboard.down('ArrowUp');
+    let moved = null;
+    try {
+      moved = await poll(page, async () => {
+        const nav = await readRoP2WorldNav(ctx);
+        return Number(nav.cursor.cursorY) < beforeY
+          ? { ok: true, value: nav }
+          : { ok: false, detail: `y=${nav.cursor.cursorY}` };
+      }, { timeoutMs: 2000, intervalMs: 25, describe: `ending18-native:m75-clear-foot:up-${m75FootSteps + 1}` });
+    } finally {
+      await page.keyboard.up('ArrowUp');
+    }
+    m75FootSteps += 1;
+    ctx.record({ ending16M75FootStep: { step: m75FootSteps, beforeY, afterY: Number(moved.cursor.cursorY) } });
+    await page.waitForTimeout(260);
+  }
+  b = bankNow(await readState(page), 'ending18-native:m75-clear-foot');
+  assert.equal(Number(b.cursorType), 0, `ending18-native:m75-clear-foot: cursorType ${b.cursorType} still refuses QuickMenu (bag ${JSON.stringify(b.inventory)})`);
+
+  // 75 entry F2 sets 296; use item94 on event4 -> F7 grants item53 + 297.
+  b = bankNow(await readState(page), 'ending18-native:m75-entry');
+  assertEvent(b, 296, 1, 'ending18-native:m75-entry-296');
+  assert.ok((b.inventory ?? []).includes(94), 'ending18-native:m75: item94 is still in the bag ' + JSON.stringify(b.inventory));
+  await armType(94, 'ending18-native:m75-arm94');
+  await tapAndDrain(75, 4, 'zone', 'ending18-native:m75-event4-use94-item53');
+  b = bankNow(await readState(page), 'ending18-native:m75-item53');
+  assertEvent(b, 297, 1, 'ending18-native:m75-event297');
+  slotOfType(b, 53, 'ending18-native:m75-item53');
+
+  // 75 door2 -> 76; 76 door2 -> 77; 77 event3 -> 81; 81 door1 -> 77;
+  // 77 event2 (296+297) -> 78; 78 event8 -> 83 -> 84 -> 71 -> 64.
+  await tapAndDrain(75, 2, 'door', 'ending18-native:m75-door2-to76');
+  await assertMap(76, 'ending18-native:back-m76-from75');
+  // The M76 door2 sits at world x=1..29 while the room entry restores camX=55.
+  // Walk the cursor/camera left with ordinary ArrowLeft holds until the door
+  // is inside the painted window (a direct edge tap did not scroll M76).
+  for (let i = 0; i < 24; i += 1) {
+    const before = await readRoP2WorldNav(ctx);
+    if (Number(before.cursor.camX) <= 0) break;
+    await page.keyboard.down('ArrowLeft');
+    try {
+      await poll(page, async () => {
+        const nav = await readRoP2WorldNav(ctx);
+        return Number(nav.cursor.camX) < Number(before.cursor.camX)
+          ? { ok: true, value: nav }
+          : { ok: false, detail: `camX=${nav.cursor.camX}` };
+      }, { timeoutMs: 2000, intervalMs: 25, describe: `ending18-native:m76-pan-left:${i}` });
+    } finally {
+      await page.keyboard.up('ArrowLeft');
+    }
+    await page.waitForTimeout(120);
+  }
+  const nav76 = await readRoP2WorldNav(ctx);
+  assert.ok(Number(nav76.cursor.camX) <= 0, `ending18-native:m76-pan-left: camX ${nav76.cursor.camX} still hides door2`);
+  await tapAndDrain(76, 2, 'door', 'ending18-native:m76-door2-to77');
+  await assertMap(77, 'ending18-native:back-m77-from76');
+  await tapAndDrain(77, 3, 'door', 'ending18-native:m77-door3-to81');
+  await assertMap(81, 'ending18-native:back-m81-from77');
+  await edgeAndDrain(77, 'ending18-native:m81-edge-down-to77b');
+  for (let i = 0; i < 24; i += 1) {
+    const before = await readRoP2WorldNav(ctx);
+    if (Number(before.cursor.camX) <= 0) break;
+    await page.keyboard.down('ArrowLeft');
+    try {
+      await poll(page, async () => {
+        const nav = await readRoP2WorldNav(ctx);
+        return Number(nav.cursor.camX) < Number(before.cursor.camX)
+          ? { ok: true, value: nav }
+          : { ok: false, detail: `camX=${nav.cursor.camX}` };
+      }, { timeoutMs: 2000, intervalMs: 25, describe: `ending18-native:m77-pan-left:${i}` });
+    } finally {
+      await page.keyboard.up('ArrowLeft');
+    }
+    await page.waitForTimeout(120);
+  }
+  const nav77 = await readRoP2WorldNav(ctx);
+  assert.ok(Number(nav77.cursor.camX) <= 0, `ending18-native:m77-pan-left: camX ${nav77.cursor.camX} still hides door2`);
+  await tapAndDrain(77, 2, 'door', 'ending18-native:m77-door2-to78');
+  await assertMap(78, 'ending18-native:at-m78');
+  await tapAndDrain(78, 8, 'zone', 'ending18-native:m78-event8-to83');
+  await assertMap(71, 'ending18-native:m78-cutscene-to71');
+
+  // 5F room 71: item94 already produced item53/event297 at M75, so the plain
+  // door2 branch is F3 (a message). The authored 5F step is the placed object
+  // event9 (F13): the long observation scene sets event298, after which door2
+  // opens the three-option select [40,41,42]; row 0 (selectId 40 -> F21) sets
+  // event304 and loads 64, and 64's entry stays on 64 because 304 is set.
+  await tapAndDrain(71, 9, 'ani', 'ending18-native:m71-object9-set298');
+  b = bankNow(await readState(page), 'ending18-native:m71-event298');
+  assertEvent(b, 298, 1, 'ending18-native:m71-event298');
+  for (let i = 0; i < 24; i += 1) {
+    const before = await readRoP2WorldNav(ctx);
+    if (Number(before.cursor.camX) <= 0) break;
+    await page.keyboard.down('ArrowLeft');
+    try {
+      await poll(page, async () => {
+        const nav = await readRoP2WorldNav(ctx);
+        return Number(nav.cursor.camX) < Number(before.cursor.camX)
+          ? { ok: true, value: nav }
+          : { ok: false, detail: `camX=${nav.cursor.camX}` };
+      }, { timeoutMs: 2000, intervalMs: 25, describe: `ending18-native:m71-pan-left:${i}` });
+    } finally {
+      await page.keyboard.up('ArrowLeft');
+    }
+    await page.waitForTimeout(120);
+  }
+  const nav71 = await readRoP2WorldNav(ctx);
+  assert.ok(Number(nav71.cursor.camX) <= 0, `ending18-native:m71-pan-left: camX ${nav71.cursor.camX} still hides door2`);
+  await tapAndDrain(71, 2, 'door', 'ending18-native:m71-door2-select', [0]);
+  b = bankNow(await readState(page), 'ending18-native:m71-event304');
+  assertEvent(b, 304, 1, 'ending18-native:m71-event304');
+  await assertMap(64, 'ending18-native:back-m64-from71');
+
+  // 64 door4 -> 65; 65 event3 (the door at x=111) -> 69. Scene 64/65 entries
+  // keep 304/303 in the bank (64 C0 event304 -> F0, 65 C0 event303 -> F1->91).
+  await tapAndDrain(64, 4, 'door', 'ending18-native:m64-door4-to65');
+  await assertMap(65, 'ending18-native:at-m65-after-5f');
+  await tapAndDrain(65, 3, 'door', 'ending18-native:m65-door3-to69');
+  await assertMap(69, 'ending18-native:at-m69');
+
+  // Scene 69 hides the event-10 zone (C0 F0/F1 `36[4,7,0]`) until event299
+  // is set. The bag carries item73 + item96; recipe 15 merges them into item97.
+  // Use 97 on scene 73's event8 zone (C8 F13) to set 299, then return through
+  // 65 so the 69 entry's F2 `36[4,7,1]` re-enables the zone.
+  b = bankNow(await readState(page), 'ending18-native:m69-bag');
+  slotOfType(b, 73, 'ending18-native:m69-bag-73');
+  slotOfType(b, 96, 'ending18-native:m69-bag-96');
+  await mixQuickMenu(ctx, slotOfType(b, 73, 'ending18-native:m69-craft97a'), slotOfType(b, 96, 'ending18-native:m69-craft97b'), 'ending18-native:m69-craft97');
+  b = bankNow(await readState(page), 'ending18-native:m69-item97');
+  slotOfType(b, 97, 'ending18-native:m69-item97');
+  await tapAndDrain(69, 2, 'door', 'ending18-native:m69-door2-to65-detour');
+  await assertMap(65, 'ending18-native:at-m65-detour');
+  await tapAndDrain(65, 5, 'door', 'ending18-native:m65-door5-to73-detour');
+  await assertMap(73, 'ending18-native:at-m73-detour');
+  await armType(97, 'ending18-native:m73-arm97');
+  await tapAndDrain(73, 8, 'zone', 'ending18-native:m73-zone8-use97-set299');
+  b = bankNow(await readState(page), 'ending18-native:m73-event299');
+  assertEvent(b, 299, 1, 'ending18-native:m73-event299');
+  await clearCursor('ending18-native:m73-clear-after-97');
+  await edgeAndDrain(65, 'ending18-native:m73-edge-down-65-detour');
+  await tapAndDrain(65, 3, 'door', 'ending18-native:m65-door3-to69-return');
+  await assertMap(69, 'ending18-native:at-m69-return');
+
+  // 69 C10: event10 first sets 300; then item53 -> F13 grants item87+88/301.
+  await tapAndDrain(69, 10, 'zone', 'ending18-native:m69-event10-set300');
+  b = bankNow(await readState(page), 'ending18-native:m69-event300');
+  assertEvent(b, 300, 1, 'ending18-native:m69-event300');
+  await armType(53, 'ending18-native:m69-arm53');
+  await tapAndDrain(69, 10, 'zone', 'ending18-native:m69-event10-use53-item88');
+  b = bankNow(await readState(page), 'ending18-native:m69-item88');
+  assertEvent(b, 301, 1, 'ending18-native:m69-event301');
+  slotOfType(b, 88, 'ending18-native:m69-item88');
+  slotOfType(b, 87, 'ending18-native:m69-item87');
+
+  // Item87 disassembles into item89 (content disassembly 6). Use item89 on the
+  // event-12 cabinet (C12 F17): it sets event302 and sprite 0 action 1, which
+  // makes the event-13 character sprite (action 0 = empty ghost box) hittable.
+  await disasmQuickMenu(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m69-disasm87a'), 87, 'ending18-native:m69-disasm87a'), 'ending18-native:m69-disasm87-item89');
+  b = bankNow(await readState(page), 'ending18-native:m69-item89');
+  slotOfType(b, 89, 'ending18-native:m69-item89');
+  await armType(89, 'ending18-native:m69-arm89');
+  await tapAndDrain(69, 12, 'zone', 'ending18-native:m69-event12-use89-set302');
+  b = bankNow(await readState(page), 'ending18-native:m69-event302');
+  assertEvent(b, 302, 1, 'ending18-native:m69-event302');
+
+  // Optional bare tap on event13 runs S69 F19 -> switch 382 and action 2 on
+  // SPR_NO_164; verify action 2 keeps its interactive box for item88+actor5.
+  await clearCursor('ending18-native:m69-clear-after-89');
+  await tapAndDrain(69, 13, 'ani', 'ending18-native:m69-event13-bare-382');
+  b = bankNow(await readState(page), 'ending18-native:m69-event382');
+  assertEvent(b, 382, 1, 'ending18-native:m69-event382');
+
+  // 69 C13: item88 + actor 5 on event13 -> F22 sets 303.
+  await armType(88, 'ending18-native:m69-arm88');
+  await charQuickMenuPass(ctx, slotOfType(bankNow(await readState(page), 'ending18-native:m69-char5'), 88, 'ending18-native:m69-char5'), 5, bankNow(await readState(page), 'ending18-native:m69-char5').roster ?? [], 'ending18-native:m69-char5');
+  await waitIdle(ctx, 'ending18-native:m69-char5');
+  await tapAndDrain(69, 13, 'zone', 'ending18-native:m69-event13-use88-char5-303');
+  b = bankNow(await readState(page), 'ending18-native:m69-event303');
+  assertEvent(b, 303, 1, 'ending18-native:m69-event303');
+  // Scene 91's interaction chunks gate on cursorTypeEq[1]; disarm the item-use
+  // cursor natively before the monitor puzzle.
+  await clearCursor('ending18-native:m69-clear-after-char5');
+
+  // 69 door2 -> 65. Scene 65 C0 with 303 -> F1 -> 91. Room 91 is the authored
+  // three-event monitor puzzle: object 3 sets event306, zone 6 sets event307,
+  // then the event-10 zone (306+307) runs F20 and arms situSwitch 24. The
+  // native situation key then dispatches chunk 11 (F22), whose tail sets
+  // event309; only then does door2 take the event309 F4 branch to map 92 and
+  // launch Timing slot 8.
+  await tapAndDrain(69, 2, 'door', 'ending18-native:m69-door2-to65');
+  await assertMap(91, 'ending18-native:m65-entry-303-to91');
+  await tapAndDrain(91, 3, 'ani', 'ending18-native:m91-object3-set306');
+  b = bankNow(await readState(page), 'ending18-native:m91-event306');
+  assertEvent(b, 306, 1, 'ending18-native:m91-event306');
+  await tapAndDrain(91, 6, 'zone', 'ending18-native:m91-zone6-set307');
+  b = bankNow(await readState(page), 'ending18-native:m91-event307');
+  assertEvent(b, 307, 1, 'ending18-native:m91-event307');
+  await tapAndDrain(91, 10, 'zone', 'ending18-native:m91-zone10-situ24');
+  b = bankNow(await readState(page), 'ending18-native:m91-situ24');
+  assertSitu(b, 24, 1, 'ending18-native:m91-situ24');
+  await pressSituKey(ctx, 'ending18-native:m91-situ');
+  await drainNative(ctx, [], 'ending18-native:m91-situ-309', seen);
+  b = bankNow(await readState(page), 'ending18-native:m91-event309');
+  assertEvent(b, 309, 1, 'ending18-native:m91-event309');
+  await tapAndDrain(91, 2, 'door', 'ending18-native:m91-door2-to92', [], { stopOnMinigame: true });
+
+  // Scene 92 entry F0 launches the native Timing slot 8. The ending-15/14
+  // forks are the authored SUCCESS/FAILURE switches; ending 16 needs the
+  // SUCCESS verdict (SUC[8] = event 61) and then the F31 select row 1
+  // (select 27 -> F29) that continues into the normal 5F room instead of the
+  // ending-15 F28 branch (row 0 / select 26).
+  await succeedTimingMiniGame8(ctx, 'ending18-native:m92-timing8');
+  // F31 op65 select ids [26,27]: row 1 writes select 27 -> C13/F29, the
+  // normal-room continuation (row 0 would take the ending-15 F28 branch).
+  await drainNative(ctx, [1], 'ending18-native:m92-select-row1-continue', seen);
+  const normalRoom = await waitIdle(ctx, 'ending18-native:m92-normal-room');
+  assert.equal(Number(normalRoom.map), 92, 'ending18-native:m92-normal-room: stayed on 92');
+  assert.notEqual(normalRoom.state, 'gameover', 'ending18-native:m92-normal-room: row 1 did not take the ending-15 fork');
+  const normalBank = bankNow(normalRoom, 'ending18-native:m92-normal-room-bank');
+  assertEvent(normalBank, 61, 1, 'ending18-native:m92-normal-room-bank: SUC[8] event 61');
+
+  // =================== 5F chip/circuit puzzle ===================
+  // 92 event7 -> item123; use123 on event4 -> item125; DOWN edge -> 91;
+  // use125 on 91 event3 -> 113/115/116/117; door2 -> 92.
+  await tapAndDrain(92, 7, 'ani', 'ending18-native:m92-event7-item123');
+  b = bankNow(await readState(page), 'ending18-native:m92-item123');
+  slotOfType(b, 123, 'ending18-native:m92-item123');
+  await armType(123, 'ending18-native:m92-arm123');
+  await tapAndDrain(92, 4, 'ani', 'ending18-native:m92-event4-use123-item125');
+  b = bankNow(await readState(page), 'ending18-native:m92-item125');
+  slotOfType(b, 125, 'ending18-native:m92-item125');
+  await edgeAndDrain(91, 'ending18-native:m92-edge-down-to91');
+  await armType(125, 'ending18-native:m91-arm125');
+  await tapAndDrain(91, 3, 'ani', 'ending18-native:m91-event3-use125-chips');
+  b = bankNow(await readState(page), 'ending18-native:m91-chips');
+  for (const type of [113, 115, 116, 117]) slotOfType(b, type, 'ending18-native:m91-chips');
+  await tapAndDrain(91, 2, 'door', 'ending18-native:m91-door2-back-to92');
+  await assertMap(92, 'ending18-native:m92-back-for-battery');
+
+  // 92 event5 -> item122; use122 on event10 -> event315; event10 again ->
+  // item124. Craft 113+124 -> 114, 115+117 -> 119, 119+114 -> 134.
+  await tapAndDrain(92, 5, 'ani', 'ending18-native:m92-event5-item122');
+  b = bankNow(await readState(page), 'ending18-native:m92-item122');
+  slotOfType(b, 122, 'ending18-native:m92-item122');
+  await armType(122, 'ending18-native:m92-arm122');
+  await tapAndDrain(92, 10, 'zone', 'ending18-native:m92-event10-use122');
+  b = bankNow(await readState(page), 'ending18-native:m92-event311');
+  assertEvent(b, 311, 1, 'ending18-native:m92-event311');
+  await tapAndDrain(92, 10, 'zone', 'ending18-native:m92-event10-item124');
+  b = bankNow(await readState(page), 'ending18-native:m92-item124');
+  slotOfType(b, 124, 'ending18-native:m92-item124');
+
+  b = bankNow(await readState(page), 'ending18-native:m92-craft114-before');
+  await mixQuickMenu(ctx, slotOfType(b, 113, 'ending18-native:m92-craft114'), slotOfType(b, 124, 'ending18-native:m92-craft114'), 'ending18-native:m92-craft114');
+  b = bankNow(await readState(page), 'ending18-native:m92-craft114-done');
+  slotOfType(b, 114, 'ending18-native:m92-craft114-done');
+  await mixQuickMenu(ctx, slotOfType(b, 115, 'ending18-native:m92-craft119'), slotOfType(b, 117, 'ending18-native:m92-craft119'), 'ending18-native:m92-craft119');
+  b = bankNow(await readState(page), 'ending18-native:m92-craft119-done');
+  slotOfType(b, 119, 'ending18-native:m92-craft119-done');
+  await mixQuickMenu(ctx, slotOfType(b, 119, 'ending18-native:m92-craft134'), slotOfType(b, 114, 'ending18-native:m92-craft134'), 'ending18-native:m92-craft134');
+  b = bankNow(await readState(page), 'ending18-native:m92-craft134-done');
+  slotOfType(b, 134, 'ending18-native:m92-craft134-done');
+
+  // use134 on 92 event2 -> event315 (the 93 door gate); event2 -> 93.
+  // The merge tail already armed the result 134; opening the QuickMenu again
+  // here would toggle the same slot and can leave useData=134 with the use
+  // cursor disarmed. Keep the native merge arm and verify it instead.
+  // The scene-92 door is the open 91<->92 doorway. A tap can land the visual
+  // foot cursor and make cond 11 (`useItemEq`) fail, falling to the F3 door
+  // text. The first F3 tap closes/re-centres the doorway; a later armed tap
+  // then takes the authored C2/F6 event-315 branch. Retry with ordinary taps
+  // and native live-cursor sync, never a forced dispatch.
+  let gateSet = false;
+  let gateProbe = null;
+  for (let attempt = 0; attempt < 4 && !gateSet; attempt += 1) {
+    let cur = bankNow(await readState(page), 'ending18-native:m92-gate-attempt');
+    if (Number(cur.useData?.[0]) !== 134 || Number(cur.cursorType) !== 1) {
+      await armType(134, 'ending18-native:m92-gate-rearm-' + attempt);
+    }
+    b = await ensureLiveItemCursor(ctx, 'ending18-native:m92-gate-live-' + attempt);
+    assert.equal(Number(b.useData?.[0]), 134, 'ending18-native:m92-gate-live: useData[0] is 134');
+    const gateKind = await tapWorldEvent(ctx, 92, 2, 'door', 'ending18-native:m92-event2-use134-gate315-' + attempt);
+    const gateNav = await readRoP2WorldNav(ctx);
+    b = bankNow(await readState(page), 'ending18-native:m92-gate315');
+    gateProbe = { attempt, kind: gateKind, tap: gateNav.tap, verb: gateNav.verb, dispatch: gateNav.dispatch, useData: b.useData, cursorType: b.cursorType, liveBank: b };
+    ctx.record({ ending16GateProbe: gateProbe });
+    gateSet = (((b.events[315 >> 3] ?? 0) >> (315 & 7)) & 1) === 1;
+    await drainNative(ctx, [], 'ending18-native:m92-gate315-drain-' + attempt, seen);
+    if (!gateSet) await page.waitForTimeout(400);
+  }
+  if (!gateSet) {
+    throw new Error(`ending18-native:m92-gate315: event315 not set; probe=${JSON.stringify({ tap: gateProbe?.tap, verb: gateProbe?.verb, dispatch: gateProbe?.dispatch, useData: gateProbe?.useData, cursorType: gateProbe?.cursorType, events: gateProbe?.liveBank?.events })}`);
+  }
+  // The successful C2/F6 tap can also take the event-315 F8 door branch in
+  // the same native OK gesture, landing on 93. Only tap the door again when
+  // the room is still 92.
+  const postGate = await waitIdle(ctx, 'ending18-native:m92-post-gate');
+  assert.ok([92, 93].includes(Number(postGate.map)), `ending18-native:m92-post-gate: map ${postGate.map}`);
+  if (Number(postGate.map) === 92) {
+    await tapAndDrain(92, 2, 'door', 'ending18-native:m92-event2-to93');
+    await assertMap(93, 'ending18-native:m93');
+  } else {
+    assert.equal(Number(postGate.map), 93, 'ending18-native:m92-post-gate: gate tap landed on 93');
+  }
+
+  // =================== scene 93 -> 5F right (ending-18 branch) ===================
+  // The scene-93 event-4 cutscene (C4/F4) needs event 321, which the C17
+  // select branch F27 sets only when the three reader gates 316/322/323 are
+  // clear. The clearing reader functions are C14/F18 (134 -> clears 316),
+  // C15/F21 (136 -> clears 322) and C16/F24 (135 -> clears 323); each also
+  // sets the matching 327/328/329 triple. Ordinary QuickMenu disasm/mix/
+  // arm/use drives the chip-carry chain; item use does not consume.
+  await assertMap(93, 'ending18-native:m93');
+  b = bankNow(await readState(page), 'ending18-native:m93-bank');
+  assertEvent(b, 63, 0, 'ending18-native:m93-event63-clear');
+  assertEvent(b, 64, 0, 'ending18-native:m93-event64-clear');
+  assertEvent(b, 321, 0, 'ending18-native:m93-event321-clear');
+  slotOfType(b, 134, 'ending18-native:m93-item134');
+  slotOfType(b, 116, 'ending18-native:m93-item116');
+
+  // 134 on event14 -> C14/F18: clear 316, set 327.
+  await armType(134, 'ending18-native:m93-arm134-event14');
+  await tapAndDrain(93, 14, 'zone', 'ending18-native:m93-event14-use134');
+  b = bankNow(await readState(page), 'ending18-native:m93-event327');
+  assertEvent(b, 316, 0, 'ending18-native:m93-event316-clear');
+  assertEvent(b, 327, 1, 'ending18-native:m93-event327');
+
+  // Recover 136 from the used 134: disasm 134 -> 119+114; disasm 119 ->
+  // 115+117; craft 121 = 116+117; craft 136 = 121+114.
+  await disasmQuickMenu(ctx, slotOfType(b, 134, 'ending18-native:m93-disasm134'), 'ending18-native:m93-disasm134');
+  b = bankNow(await readState(page), 'ending18-native:m93-disasm134-done');
+  for (const type of [119, 114]) slotOfType(b, type, 'ending18-native:m93-disasm134-done');
+  await disasmQuickMenu(ctx, slotOfType(b, 119, 'ending18-native:m93-disasm119'), 'ending18-native:m93-disasm119');
+  b = bankNow(await readState(page), 'ending18-native:m93-disasm119-done');
+  for (const type of [115, 117]) slotOfType(b, type, 'ending18-native:m93-disasm119-done');
+  await mixQuickMenu(ctx, slotOfType(b, 116, 'ending18-native:m93-craft121'), slotOfType(b, 117, 'ending18-native:m93-craft121'), 'ending18-native:m93-craft121');
+  b = bankNow(await readState(page), 'ending18-native:m93-craft121-done');
+  slotOfType(b, 121, 'ending18-native:m93-craft121-done');
+  await mixQuickMenu(ctx, slotOfType(b, 121, 'ending18-native:m93-craft136'), slotOfType(b, 114, 'ending18-native:m93-craft136'), 'ending18-native:m93-craft136');
+  b = bankNow(await readState(page), 'ending18-native:m93-craft136-done');
+  slotOfType(b, 136, 'ending18-native:m93-craft136-done');
+
+  // 136 on event15 -> C15/F21: clear 322, set 328.
+  await armType(136, 'ending18-native:m93-arm136-event15');
+  await tapAndDrain(93, 15, 'zone', 'ending18-native:m93-event15-use136');
+  b = bankNow(await readState(page), 'ending18-native:m93-event328');
+  assertEvent(b, 322, 0, 'ending18-native:m93-event322-clear');
+  assertEvent(b, 328, 1, 'ending18-native:m93-event328');
+
+  // Recover 135: disasm 136 -> 121+114; disasm 121 -> 116+117; craft
+  // 120 = 115+116; craft 135 = 120+114.
+  await disasmQuickMenu(ctx, slotOfType(b, 136, 'ending18-native:m93-disasm136'), 'ending18-native:m93-disasm136');
+  b = bankNow(await readState(page), 'ending18-native:m93-disasm136-done');
+  for (const type of [121, 114]) slotOfType(b, type, 'ending18-native:m93-disasm136-done');
+  await disasmQuickMenu(ctx, slotOfType(b, 121, 'ending18-native:m93-disasm121'), 'ending18-native:m93-disasm121');
+  b = bankNow(await readState(page), 'ending18-native:m93-disasm121-done');
+  for (const type of [116, 117]) slotOfType(b, type, 'ending18-native:m93-disasm121-done');
+  await mixQuickMenu(ctx, slotOfType(b, 115, 'ending18-native:m93-craft120'), slotOfType(b, 116, 'ending18-native:m93-craft120'), 'ending18-native:m93-craft120');
+  b = bankNow(await readState(page), 'ending18-native:m93-craft120-done');
+  slotOfType(b, 120, 'ending18-native:m93-craft120-done');
+  await mixQuickMenu(ctx, slotOfType(b, 120, 'ending18-native:m93-craft135'), slotOfType(b, 114, 'ending18-native:m93-craft135'), 'ending18-native:m93-craft135');
+  b = bankNow(await readState(page), 'ending18-native:m93-craft135-done');
+  slotOfType(b, 135, 'ending18-native:m93-craft135-done');
+
+  // 135 on event16 -> C16/F24: clear 323, set 329.
+  await armType(135, 'ending18-native:m93-arm135-event16');
+  await tapAndDrain(93, 16, 'zone', 'ending18-native:m93-event16-use135');
+  b = bankNow(await readState(page), 'ending18-native:m93-event329');
+  assertEvent(b, 323, 0, 'ending18-native:m93-event323-clear');
+  assertEvent(b, 329, 1, 'ending18-native:m93-event329');
+
+  // Event7 -> C7/F9 select row0 (select28) -> C17/F27 sets event321. The
+  // item cursor must be disarmed for C7's cursorTypeEq branch.
+  await clearCursor('ending18-native:m93-clear-before-event7');
+  await tapAndDrain(93, 7, 'zone', 'ending18-native:m93-event7-select', [0]);
+  b = bankNow(await readState(page), 'ending18-native:m93-event321');
+  assertEvent(b, 321, 1, 'ending18-native:m93-event321');
+
+  // Event4 -> C4/F4: profile74[88] + MAP_CHANGE[88].
+  await clearCursor('ending18-native:m93-clear-before-event4');
+  await tapAndDrain(93, 4, 'zone', 'ending18-native:m93-event4-to-88');
+  await assertMap(88, 'ending18-native:m88');
+  b = bankNow(await readState(page), 'ending18-native:m88-entry');
+  assertEvent(b, 63, 0, 'ending18-native:m88-entry-event63-clear');
+  assertEvent(b, 64, 0, 'ending18-native:m88-entry-event64-clear');
+
+  // Scene 88 F20 gives item 99; use it on the event-13 sprite as character 5
+  // -> C13/F22 sets event 69 and consumes 99.
+  await tapAndDrain(88, 12, 'zone', 'ending18-native:m88-event12-item99');
+  b = bankNow(await readState(page), 'ending18-native:m88-item99');
+  slotOfType(b, 99, 'ending18-native:m88-item99');
+  const armed99 = await armType(99, 'ending18-native:m88-arm99');
+  const roster88 = bankNow(await readState(page), 'ending18-native:m88-roster').roster ?? [];
+  assert.ok(roster88.includes(5), `ending18-native:m88: actor 5 is enabled (${JSON.stringify(roster88)})`);
+  await charQuickMenuPass(ctx, armed99.slot, 5, roster88, 'ending18-native:m88-pass99-char5');
+  await waitIdle(ctx, 'ending18-native:m88-pass99-settled');
+  b = bankNow(await readState(page), 'ending18-native:m88-pass99');
+  assert.equal(Number(b.useDataChar), 5, `ending18-native:m88: actor 5 armed (useDataChar ${b.useDataChar})`);
+  assert.equal(Number(b.useData?.[0]), 99, `ending18-native:m88: item99 still armed (useData ${JSON.stringify(b.useData)})`);
+  await ensureLiveItemCursor(ctx, 'ending18-native:m88-live99');
+  await tapAndDrain(88, 13, 'zone', 'ending18-native:m88-event13-use99-char5');
+  b = bankNow(await readState(page), 'ending18-native:m88-event325');
+  assertEvent(b, 325, 1, 'ending18-native:m88-event325');
+  await clearCursor('ending18-native:m88-clear-after-99');
+
+  // Scene 88 event3 -> C3/F8 sets event 326; event14 -> C14/F25 -> scene 108.
+  await tapAndDrain(88, 3, 'zone', 'ending18-native:m88-event3-set326');
+  b = bankNow(await readState(page), 'ending18-native:m88-event326');
+  assertEvent(b, 326, 1, 'ending18-native:m88-event326');
+  await clearCursor('ending18-native:m88-clear-before-108');
+  await tapAndDrain(88, 14, 'zone', 'ending18-native:m88-event14-to-108');
+  await assertMap(108, 'ending18-native:m108');
+
+  // Scene 108 button 4 (event5) select: row 0 is select 31 -> C8/F10 sets
+  // event 74 and returns to 88. This is the authored non-ending-17 choice;
+  // buttons 1-3 row 0 are select 30 (the ending-17 gameover).
+  await tapAndDrain(108, 5, 'zone', 'ending18-native:m108-button4-select31', [0]);
+  await assertMap(88, 'ending18-native:m88-back-from-108');
+  await waitIdle(ctx, 'ending18-native:m88-after-74');
+  b = bankNow(await readState(page), 'ending18-native:m88-after-74-bank');
+  assertEvent(b, 330, 1, 'ending18-native:m88-event330');
+
+  // Scene 88 event6 (F13) opens the door and sets event 333; door2 -> scene 89.
+  await clearCursor('ending18-native:m88-clear-before-77');
+  await tapAndDrain(88, 6, 'zone', 'ending18-native:m88-event6-set333');
+  b = bankNow(await readState(page), 'ending18-native:m88-event333');
+  assertEvent(b, 333, 1, 'ending18-native:m88-event333');
+  await tapAndDrain(88, 2, 'door', 'ending18-native:m88-door2-to-89');
+  await assertMap(89, 'ending18-native:m89');
+
+  // Scene 89 door3 -> C3/F4. With low event 63 clear and high event 339 clear
+  // the authored bridge attempt runs (F4); the native Balance slot-9 timeout
+  // verdict is steered to FAIL[9] = event 64, and the room-idle C0 then takes
+  // the [64,0] branch to F25 GAMEOVER[18].
+  b = bankNow(await readState(page), 'ending18-native:m89-bank');
+  assertEvent(b, 63, 0, 'ending18-native:m89-event63-clear');
+  assertEvent(b, 339, 0, 'ending18-native:m89-event339-clear');
+  await clearCursor('ending18-native:m89-clear-before-door3');
+  await tapAndDrain(89, 3, 'door', 'ending18-native:m89-door3-bridge', [], { stopOnMinigame: true });
+  await failBalanceMiniGame9(ctx, 'ending18-native:m89-balance9');
+  // The authored F25 gameover is a short dialogue (text 76-80) BEFORE op15.
+  // A verdict poll alone lands on wait:dialogue, so drain the terminal boxes
+  // with ordinary OK taps until the native gameover mount.
+  await drainNative(ctx, [], 'ending18-native:m89-f25-terminal', seen);
+
+  const term = await poll(page, async () => {
+    const v = await readState(page);
+    assertClean(v, 'ending18-native:terminal');
+    return v.state === 'gameover' && v.gameOverId === '18'
+      ? { ok: true, value: v } : { ok: false, detail: v.state + '/' + v.gameOverId };
+  }, { timeoutMs: 45_000, intervalMs: 100, describe: 'ending18-native: native gameover 18' });
+  assert.equal(term.gameOver, 'active', 'native gameover surface is active (never acknowledged)');
+  assert.ok(String(term.liveBank ?? '').includes('"mapId":89'), 'ending18-native: terminal bank is scene 89/room 34');
+  const expectedLine = roP2SceneString(ROP2_ENDING18_CANVAS.terminal.sceneId, ROP2_ENDING18_CANVAS.terminal.stringId);
+  assert.ok(expectedLine && expectedLine.length >= 8,
+    `ending18-native: scenario scene ${ROP2_ENDING18_CANVAS.terminal.sceneId} string ${ROP2_ENDING18_CANVAS.terminal.stringId} is the termination sighting (${JSON.stringify(expectedLine)})`);
+  assert.ok(seen.lastDialogue && seen.lastDialogue.length >= 8,
+    `ending18-native: the last played dialogue is substantive (${JSON.stringify(seen.lastDialogue)})`);
+  assert.ok(seen.lastDialogue.includes('산산조각'),
+    `ending18-native: the last played dialogue is the 산산조각 terminal caption (${JSON.stringify(seen.lastDialogue)})`);
+  const terminalReadback = seen.lastDialogue;
+  stamp('ending18-native-gameover-18');
+  const destination = term.gameOverDestination ?? null;
+
+  // The native gameover mount starts the QuikSave/loading beat; the profile
+  // bank is written only when that frame lands. Poll the exact fresh byte
+  // BEFORE reading the terminal status or capturing the receipt.
+  const persistedEnv = await poll(page, async () => {
+    const v = await readState(page);
+    assertClean(v, 'ending18-native:terminal-persist');
+    let env = null;
+    try { env = JSON.parse(v.storedRaw ?? 'null'); } catch { env = null; }
+    return env && Array.isArray(env.endings)
+      && env.endings[ENDING_BYTE] === ENDING_MASK
+      && env.endings.every((byte, i) => i === ENDING_BYTE || byte === 0)
+      ? { ok: true, value: env } : { ok: false, detail: v.storedRaw };
+  }, { timeoutMs: 45_000, intervalMs: 100, describe: 'ending18-native: ending-18 bank persist' });
+  const terminalStatus = await page.evaluate(() => document.getElementById('status')?.textContent ?? '');
+
+  await page.evaluate((line) => {
+    const root = document.querySelector('#inspector');
+    if (!root) return;
+    let pre = root.querySelector('pre[data-native-canvas-terminal]');
+    if (!pre) {
+      pre = document.createElement('pre');
+      pre.setAttribute('data-native-canvas-terminal', '1');
+      root.append(pre);
+    }
+    pre.textContent = 'native-canvas-terminal\n' + line + '\nstatus: gameover 18';
+    root.hidden = false;
+  }, terminalReadback);
+
+  await checkpointShot(ctx, 'rop2-ending18-native-terminal');
+
+  const raw = await page.evaluate((k) => { try { return window.localStorage.getItem(k); } catch { return null; } }, ROP2_PROFILE_KEY);
+  const env = JSON.parse(raw ?? 'null');
+  assert.ok(env && Array.isArray(env.endings), ROP2_PROFILE_KEY + ' written with an endings bank');
+  assert.equal(env.format, ROP2_ENDING18_CANVAS.profile.format, 'pack-2 profile envelope');
+  assert.equal(env.endings[ENDING_BYTE], ENDING_MASK, 'ending 18 bit (byte 2 mask 4) is newly set; other fresh bank bytes stay 0');
+  assert.ok(env.endings.every((byte, i) => i === ENDING_BYTE || byte === 0), 'fresh ending bank keeps every other byte zero');
+
+  const totalMs = Date.now() - t0;
+  const profileBefore = before.storedRaw;
+  const profileAfter = raw;
+  ctx.record({
+    case: 'fresh-chain-rop2-ending18-canvas',
+    terminalKind: 'gameover',
+    terminalId: ENDING,
+    terminalLine: terminalReadback,
+    terminalDestination: destination,
+    mapsSeen,
+    inputLayer: 'canvas-input',
+    nativeStart: true,
+    profileBefore,
+    profileAfter,
+  });
+
+  return {
+    coverage: {
+      maps: [...new Set(mapsSeen)],
+      endings: [ENDING],
+      inputLayer: 'canvas-input',
+      features: ['rop2', 'game2', 'ending-conversion', 'rop2-ending18', 'native-canvas', 'zero-loader'],
+    },
+    mapsSeen: [...new Set(mapsSeen)],
+    terminal: { kind: 'gameover', line: terminalReadback, gameoverId: ENDING, destination },
+    nativeStart: true,
+    phaseLog: { mode: 'native-canvas-step-by-step', steps: ROUTE.steps.length + 340, totalMs },
+    endingEvidence: [{
+      ending: ENDING,
+      newgame: {
+        action: 'fresh game-2 production launch without inspect, the proven ending-7 native-canvas prefix through scene 38, the ending-8 2F battery unlock, 3F/4F chapter, 5F-left scene 91 monitor + scene 92 Timing slot-8 success, the scene-93 event-4 cutscene (event65+event1) to scene 88, the scene-88 item99/actor5 event69/event70 wiring, the scene-108 button-4 select-31 return (event74), scene-88 event77 + door2 to scene 89, and the native scene-89 Balance slot-9 failure (event64) -> C0 idle -> F25 op15[18]',
+        trace,
+      },
+      terminal: { readback: terminalReadback, boundary: ROP2_ENDING18_CANVAS.terminal.boundary },
+      store: {
+        encoding: 'native-ending-bank',
+        key: ROP2_PROFILE_KEY,
+        path: 'endings.' + ENDING_BYTE,
+        bitMask: ENDING_MASK,
+        after: ENDING_MASK,
+      },
+    }],
+  };
+}

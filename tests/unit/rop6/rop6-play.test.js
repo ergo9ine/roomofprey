@@ -1,6 +1,6 @@
 // Consolidated unit suite (1 source file): tests/unit/rop6/rop6-play.test.js
 import { BoundedAssetCache as __ROP6_BoundedAssetCache, packMemoryBudget as __ROP6_packMemoryBudget } from '../../../src/platform/adapters/resource-scope.js';
-import { createRoP6Boot, createRoP6EpisodeWiring, createRoP6PlayLoop, createRoP6TitleHosts, parseRoP6MenuForms, ROP6_DESIGN_SIZE, ROP6_FIELD_HOLD_FRAMES, ROP6_FIELD_TAP_SLOP, ROP6_PLAY_CLEAR_COLOR, ROP6_PLAY_CROSS, ROP6_PLAY_CROSS_BUDGET, ROP6_PLAY_NET_WAITS, ROP6_PLAY_TAP_WAITS, ROP6_PLAY_VERDICT_WAITS } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6EpisodeWiring, createRoP6PlayLoop, createRoP6TitleHosts, parseRoP6MenuForms, ROP6_DESIGN_SIZE, ROP6_FIELD_HOLD_FRAMES, ROP6_FIELD_TAP_SLOP, ROP6_PLAY_CLEAR_COLOR, ROP6_PLAY_CROSS, ROP6_PLAY_CROSS_BUDGET, ROP6_PLAY_NET_WAITS, ROP6_PLAY_TAP_WAITS, ROP6_PLAY_VERDICT_WAITS } from '../../../src/packs/rop6/host/boot.js';
 import { parseRoP6CostumeCatalog } from '../../../src/packs/rop6/render/costume.js';
 import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { ROP6_QTE_TIMING } from '../../../src/packs/rop6/core/minigames/qte.js';
@@ -1929,16 +1929,18 @@ test('play: [P6-C04] holdUnshownField (the host record lane): with NO field show
   assert.equal(host.crossState().staleFires, 0);
 });
 
-test('play: [P6-C04] host H1+H2 record lane (src/app.js): a rejected fetch or a fulfilled-but-refused record reports rop6-field-load-failed and never fires; the per-frame hold re-ask behind rop6RecordInflight + RB gate evicts refused bytes, re-fetches, and fires the target band once', async () => {
+test('play: [P6-C04] host H1+H2 record lane (src/packs/rop6/host/): a rejected fetch or a fulfilled-but-refused record reports rop6-field-load-failed and never fires; the per-frame hold re-ask behind rop6RecordInflight + RB gate evicts refused bytes, re-fetches, and fires the target band once', async () => {
   const b = await boot();
   const { createRoP6SlmResolver } = await import("../../../src/packs/rop6/render/field.js");
   const { createRoP6FetchGate } = await import("../../../src/packs/rop6/core/session-resilience.js");
-  const appSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  assert.match(appSrc, /createRoP6PlayLoop\(\{[^}]*holdUnshownField:\s*true\s*\}\)/, 'H1: createRoP6PlayLoop opts in to holdUnshownField');
-  assert.match(appSrc, /if \(hf6 && !hf6\.art\) rop6PreloadRecord\(hf6\.map\);/, 'H2: rop6TkTickBody re-asks the record during a record hold');
-  const slmChunk = appSrc.slice(appSrc.indexOf('const rop6SlmIndexP ='), appSrc.indexOf('let field1Bytes = null;'));
-  const preloadChunk = appSrc.slice(appSrc.indexOf('const rop6PreloadRecord = (m) => {'), appSrc.indexOf('const rop6PreloadFrontier = () => {'));
-  assert.ok(slmChunk.length > 200 && preloadChunk.length > 200, 'app.js record chunks found');
+  const playSessionSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'play-session.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
+  const assetsSrc = fs.readFileSync(path.join(HERE, '..', 'src', 'packs', 'rop6', 'host', 'assets-prefetch.js'), 'utf8');
+  assert.match(playSessionSrc, /createRoP6PlayLoop\(\{[^}]*holdUnshownField:\s*true\s*,?\s*\}\)/, 'H1: createRoP6PlayLoop opts in to holdUnshownField');
+  assert.match(frameSrc, /if \(hf6 && !hf6\.art\) rop6PreloadRecord\(hf6\.map\);/, 'H2: the play tick re-asks the record during a record hold');
+  const slmChunk = assetsSrc.slice(assetsSrc.indexOf('let rop6SlmIndexP ='), assetsSrc.indexOf('let field1Bytes = null;'));
+  const preloadChunk = assetsSrc.slice(assetsSrc.indexOf('const rop6PreloadRecord = (m) => {'), assetsSrc.indexOf('const rop6PreloadFrontier = () => {'));
+  assert.ok(slmChunk.length > 200 && preloadChunk.length > 200, 'host record chunks found');
   const idx0 = new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '0.bin')));
   const f0 = new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_0.bin')));
   const f1 = new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_1.bin')));
@@ -1968,9 +1970,9 @@ test('play: [P6-C04] host H1+H2 record lane (src/app.js): a rejected fetch or a 
     const rop6CeFieldBytes = new Map([[0, f0], [1, f1]]);
     const refusalOf = (e) => String(e && e.message ? e.message : e);
     const rop6PreloadRecord = new Function(
-      'fetchBytes6', 'createRoP6SlmResolver', 'play', 'canvas', 'rop6Resident', 'rop6RecordInflight', 'rop6CeFieldBytes', 'refusalOf', 'BoundedAssetCache', 'ROP6_MEM_BUDGET',
-      `${slmChunk}\n${preloadChunk}\nreturn rop6PreloadRecord;`,
-    )(fetchBytes6, createRoP6SlmResolver, play, canvas, rop6Resident, rop6RecordInflight, rop6CeFieldBytes, refusalOf, __ROP6_BoundedAssetCache, __ROP6_packMemoryBudget(6));
+      'fetchBytes6', 'createRoP6SlmResolver', 'play', 'canvas', 'rop6Resident', 'rop6RecordInflight', 'rop6CeFieldBytes', 'refusalOf', 'BoundedAssetCache', 'ROP6_MEM_BUDGET', 'rop6FieldBytesMap', 'getPlay',
+      `${slmChunk}\nconst h = { rop6SlmRecord, rop6SlmRecords, rop6CeFieldBytes: rop6FieldBytesMap };\n${preloadChunk}\nreturn rop6PreloadRecord;`,
+    )(fetchBytes6, createRoP6SlmResolver, play, canvas, rop6Resident, rop6RecordInflight, rop6CeFieldBytes, refusalOf, __ROP6_BoundedAssetCache, __ROP6_packMemoryBudget(6), rop6CeFieldBytes, () => play);
     play.startEpisode({ epiNum: 0, goalIdx: 1 });
     assert.equal(play.mapFirstScript().fired, 1011, `${kind}: armed slot fires after map 0 swaps in`);
     let r = play.tick();

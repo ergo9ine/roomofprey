@@ -24,9 +24,11 @@
  *   separate count-digit draw in `_pnlItemDraw__OnDraw`.
  * - {t:'passface', ...} — the pass-char FACE (`DrawPassSpr(event,0) via
  *   `_pnlPassFace__OnDraw @0x15e82c`: the runtime `cGameSprite [this+0x10c]`
- *   armed by `ChangePassMot @0x15e24c` from `[Item+0x28]`). The (set,data)
- *   mapping behind `GameUtilDraw::SetSprite @0x19fe60` is refused
- *   (`hud-pass-face-source`); the op carries the char index only.
+ *   armed by `ChangePassMot @0x15e24c` from `[Item+0x28]`). The staged
+ *   character-face lookup (`rop6PassFaceRef`: SET_13 `u16@+8` sprite set +
+ *   the armed motion as data) is wired when the host supplies tables/a ref;
+ *   only a genuinely absent staged face keeps `refused:
+ *   'hud-pass-face-source'`.
  * - {t:'passname', ...} — the pass-char NAME (`DrawPassSpr(event,1)` via
  *   `_pnlPassName__OnDraw @0x15e820`, same arming); text is host-supplied
  *   (`GetPassCharName @0x1507e8` reads the unexposed `GS+0x32068/69`).
@@ -48,6 +50,38 @@ export const ROP6_HUD_COUNT_MAX = 9;
 
 /** Slide-X pixel offset table indexed by `[0x108]` (`0..9`, `@T 0x9f30f0`, fed to `GetCalcValueByZoomRate @T 0x1f4580`). */
 export const ROP6_HUD_SLIDE_X = Object.freeze([160, 130, 104, 80, 60, 42, 26, 11, 4, 2]);
+
+/** [P6-UI-24] Legibility floor for in-game chrome ink over the dark charcoal
+ *  `#1c1e22` plates (Talk-2 `건너뛰기`, Banner-6 location line). WCAG-AA small
+ *  text needs 4.5:1; the native Banner ink `0xff1c299c` measures ~1.2:1. */
+export const ROP6_HUD_CONTRAST_MIN = 4.5;
+export const ROP6_HUD_DARK_BG = 0xff1c1e22;
+export const ROP6_HUD_LIGHT_INK = 0xffeef4fa;
+export const ROP6_HUD_INK_SHADOW = 0xff05080c;
+
+/** sRGB channel -> linear luminance. */
+function rop6LinearChannel(c) {
+  const s = c / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+}
+
+/** WCAG relative luminance of an `0xRRGGBB` / `0xAARRGGBB` colour. */
+export function rop6RelativeLuminance(argb) {
+  const v = Number.isFinite(argb) ? (argb >>> 0) : 0;
+  const r = rop6LinearChannel((v >>> 16) & 0xff);
+  const g = rop6LinearChannel((v >>> 8) & 0xff);
+  const b = rop6LinearChannel(v & 0xff);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio between two colours (order-independent, 1..21). */
+export function rop6ContrastRatio(a, b) {
+  const la = rop6RelativeLuminance(a);
+  const lb = rop6RelativeLuminance(b);
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 /**
  * Resolve resting-frame art for `{t:'frame'}` ops through the sprite path
@@ -146,14 +180,53 @@ function iconOp(cells, state, ox, oy, count) {
 }
 
 /**
+ * [P6-G14/passface] Staged character-face lookup shared by the HUD and the
+ * Form-14 inventory: SET_13 row `charIdx` carries the face sprite set at
+ * `u16@+8` (the same lane `rop6PaintHudArt` blits); `data` is the armed
+ * motion (HUD `[0x114]`, inventory rest 0). Returns `{ set, data }` or null
+ * when the staged row is absent/out of range — callers keep their named
+ * refusal fallback only in that genuinely-absent case.
+ * @param {any} tables
+ * @param {number} charIdx
+ * @param {number} [data]
+ * @returns {{ set: number, data: number } | null}
+ */
+export function rop6PassFaceRef(tables, charIdx, data = 0) {
+  const s13 = tables?.sheets?.SET_13;
+  if (!s13 || !Number.isInteger(charIdx) || charIdx < 0 || charIdx >= s13.count || s13.stride < 10) return null;
+  const dv = new DataView(s13.rows.buffer, s13.rows.byteOffset + charIdx * s13.stride, s13.stride);
+  const set = dv.getUint16(8, true);
+  if (set >= 0xffff) return null;
+  return { set, data: Number.isInteger(data) && data >= 0 ? data : 0 };
+}
+
+/**
  * Draw ops for a HUD state (`showRoP6Hud`). `cells` = name->rect from the
  * mount. Visible ART becomes resting-frame ops (resolved via
  * `resolveRoP6SpriteFrames`); visible panels become markers; the armed icon
  * + pass art become icon/passface/passname ops. `count` = the `[0x108]` slide
  * counter (host-kept, clamped 0..9). `origin` (default the state's host form
- * position) offsets every op.
+ * position) offsets every op. `faceRef` (optional staged `{set,data}` the
+ * host resolved via `rop6PassFaceRef`, or `state.passFace`) rides the
+ * passface op so the host painter blits staged art when present.
  */
-export function hudPaintOps(state, cells = state.mount.cells, origin = state.origin, count = 0) {
+/** [P6-G14/passface] One HUD passface op: staged `{set,data}` when the host
+ *  ref (or the state's tables lane) resolves, named refusal only when the
+ *  staged face is genuinely absent. */
+function passFaceOp(state, face, ox, oy, faceRef) {
+  const staged = faceRef && Number.isInteger(faceRef.set) && faceRef.set >= 0
+    ? faceRef
+    : rop6PassFaceRef(state.tables, state.passChar, state.mot >= 0 ? state.mot : 0);
+  const faceOp = {
+    t: 'passface', char: state.passChar, x: face.x + ox, y: face.y + oy, w: face.w, h: face.h,
+    cite: 'DrawPassSpr(event,0) @0x15e740 via _pnlPassFace__OnDraw @0x15e82c ([Item+0x28] @0x15e266)',
+  };
+  if (staged) Object.assign(faceOp, { set: staged.set, data: staged.data ?? 0, art: 'staged' });
+  else faceOp.refused = 'hud-pass-face-source';
+  return faceOp;
+}
+
+export function hudPaintOps(state, cells = state.mount.cells, origin = state.origin, count = 0, faceRef = null) {
   const ops = [];
   const ox = origin && Number.isInteger(origin.x) ? origin.x : 0;
   const oy = origin && Number.isInteger(origin.y) ? origin.y : 0;
@@ -179,12 +252,7 @@ export function hudPaintOps(state, cells = state.mount.cells, origin = state.ori
   if (icon) ops.push(icon);
   if (state.passChar !== -1 && state.passChar !== undefined) {
     const face = cells._pnlPassFace;
-    if (face && state.visible.includes('_pnlPassFace')) {
-      ops.push({
-        t: 'passface', char: state.passChar, x: face.x + ox, y: face.y + oy, w: face.w, h: face.h,
-        cite: 'DrawPassSpr(event,0) @0x15e740 via _pnlPassFace__OnDraw @0x15e82c ([Item+0x28] @0x15e266)',
-      });
-    }
+    if (face && state.visible.includes('_pnlPassFace')) ops.push(passFaceOp(state, face, ox, oy, faceRef));
     const pname = cells._pnlPassName;
     if (pname && state.visible.includes('_pnlPassName') && state.passName) {
       ops.push({

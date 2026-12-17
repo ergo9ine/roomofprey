@@ -15,7 +15,7 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
  *
  *  `npm run assets:verify -- --game 6` proves the tracked bytes equal the reviewed manifests; this
  *  suite proves the layer above — every file listed exists with its size and sha256 and nothing is
- *  unlisted, every original pack entry (13,191) is accounted, the derived blobs are the decoded
+ *  unlisted, every original pack entry (13,197) is accounted, the derived blobs are the decoded
  *  container children, and every resource id the decoded data names (image sets, sprite sets, SLM
  *  maps, costume sets, effect/item/art columns, audio rows, fonts) resolves to a present file.
  *  Whole run: about 10 s (the 1.16 GB hash pass streams, parallelism 2). The deep LZMA re-decode of
@@ -37,34 +37,35 @@ test('the whole checker passes: no failure in any section', () => {
   assert.equal(MAX_CONCURRENCY, 2, 'parallelism ceiling of the tool');
 });
 
-test('A. files: all 14,972 listed files exist at their pinned size and sha256; no unlisted file, symlink or case twin', () => {
+test('A. files: all 14,978 listed files exist at their pinned size and sha256; no unlisted file, symlink or case twin', () => {
   const f = report.sections.files;
-  assert.equal(f.listed, 14972);
-  assert.equal(f.onDisk, 14973, '14,972 listed + manifest.json');
-  assert.equal(f.listedBytes, 1163615555);
-  assert.equal(f.hashed, 14972);
-  assert.equal(f.bytesHashed, 1163615555);
+  assert.equal(f.listed, 14978);
+  assert.equal(f.onDisk, 14979, '14,978 listed + manifest.json');
+  assert.equal(f.listedBytes, 1164515699);
+  assert.equal(f.hashed, 14978);
+  assert.equal(f.bytesHashed, 1164515699);
   assert.deepEqual([f.missing, f.unlisted, f.sizeBad, f.shaBad, f.symlinks, f.foldTwins], [[], [], [], [], [], []]);
   assert.deepEqual(f.byDir, {
     containers: { n: 199, bytes: 421860084 },
     blobs: { n: 1789, bytes: 4536418 },
     audio: { n: 12982, bytes: 734720237 },
+    banners: { n: 6, bytes: 900144 },
     fonts: { n: 1, bytes: 2326316 },
     '(root)': { n: 1, bytes: 172500 }, // image-index.json (manifest.json itself is not in its own record)
   });
 });
 
-test('B. reference: both reviewed manifests agree pin-for-pin and every one of the 13,191 originals is accounted', () => {
+test('B. reference: both reviewed manifests agree pin-for-pin and every one of the 13,197 originals is accounted', () => {
   const r = report.sections.reference;
-  assert.equal(r.originals, 13191, '13,190 pack entries + the APK font');
-  assert.equal(r.runtimePins, 14973);
-  assert.deepEqual(r.originalsByRuntimeDir, { audio: 12982, blobs: 3, containers: 199, fonts: 1, 'reference-only': 6 });
+  assert.equal(r.originals, 13197, '13,190 pack entries + the APK font + 6 APK banners');
+  assert.equal(r.runtimePins, 14979);
+  assert.deepEqual(r.originalsByRuntimeDir, { audio: 12982, banners: 6, blobs: 3, containers: 199, fonts: 1, 'reference-only': 6 });
   assert.equal(r.dedupePointers, 187, '187 audio originals are byte-identical to an earlier file; their path is a pointer, their own copy still ships');
   assert.deepEqual(r.preservedOnlyInReference.map((e) => e.name), ['.myst2_data_v1', '433.png', 'ftt윤바탕15053.png', 'libmyst2.png', 'rList', 'storage_align']);
   assert.equal(r.preservedVerified, 6, 'the six preserved-only originals re-hash to their pins');
   assert.equal(r.derivedRuntimeFiles, 1788);
   assert.deepEqual(r.derivedByDir, { blobs: 1786, 'image-index.json': 1, 'manifest.json': 1 });
-  assert.equal(r.manifestSha, 'f895e6c0e9844d7699e7a97f6217d02c035fe5f14341d01e015097f668126916', 'public/assets6/manifest.json = the tracked reference runtime pin');
+  assert.equal(r.manifestSha, '2c946dd48d11413918335400a471ab75bc8f024f28deeb16b1945e70d187592d', 'public/assets6/manifest.json = the tracked reference runtime pin');
 });
 
 test('C. derived: 1,786 blob children are the decoded children of their containers; image-index.json, script000, xlsx recomputed', () => {
@@ -104,7 +105,7 @@ test('E. lanes: every id the decoded data names resolves — counts per lane', (
   pin('sprite.png sets', 1156, 1153);
   pin('slm.png map records', 542, 542);
   pin('map ids named by data', 763, 369);
-  pin('gameui.png sprite groups', 3807, 139);
+  pin('gameui.png sprite groups', 3813, 139); // Wave 2 decoded all 5 slots of SpriteGroup @0x1bc7e8 (+1 in form 2, +5 in forms 4/5: 3807 -> 3813)
   pin('costume.png catalogue', 343, 316);
   pin('SET_13', 27, 27);
   pin('SET_09', 64, 59);
@@ -121,7 +122,7 @@ test('E. lanes: every id the decoded data names resolves — counts per lane', (
   assert.deepEqual(maps.commands, { 72: 516, 73: 223 });
   assert.deepEqual(maps.hubMaps.slice(0, 6), [1, 31, 69, 170, 245, 322]);
   const gu = laneOf('gameui.png sprite groups');
-  assert.equal(gu.slotsWithDataUnset, 32, 'slots whose data index is (s16)-1 (state unset): the engine paints nothing for them');
+  assert.equal(gu.slotsWithDataUnset, 37, 'slots whose data index is (s16)-1 (state unset): the engine paints nothing for them (+5 unset slot-4 entries in forms 4/5)');
   assert.deepEqual(laneOf('SET_09').op182SetsUsed.length > 0, true);
   assert.deepEqual(report.sections.lanes.census, {
     spriteSets: 1156,
@@ -141,7 +142,7 @@ test('F. code: every literal asset path of the pack-6 host resolves; every templ
   const c = report.sections.code;
   assert.deepEqual(c.unresolved, []);
   assert.deepEqual(c.rootAbsolute, [], 'no "/assets6" root-absolute URL (the site is served under /roomofprey/)');
-  assert.equal(c.literalPaths, 22);
+  assert.equal(c.literalPaths, 25); // +4 staged banner literals (banners/epi_0.png, shop_0.png, movie_0.png, shop_left_0.png)
   assert.deepEqual(c.templateFamilies.map((t) => t.family).sort(), ['blobs/costume.png/1_', 'blobs/gameui.png/1_', 'blobs/slm.png/1_', 'blobs/sprite.png/1_']);
   assert.deepEqual(c.idSpaces, {
     'blobs/sprite.png/1_<set>': { count: 1156, missing: 0 },
@@ -188,18 +189,18 @@ test('H. fonts: the staged face is a checksum-clean OTTO sfnt the host names', (
 test('I. delivery: the build copy list keeps pack 6 (and 5) whole; the dist pins equal the record arithmetic; sw.js has no pack rule', () => {
   const d = report.sections.delivery;
   assert.deepEqual(d.packs.assets6, {
-    recordFiles: 14972, recordBytes: 1163615555, deliveredByBuild: 14973, dropped: 0, audioDecision: 'all', audioListed: 12982, audioMissing: 0, missing: 0, unlisted: 0, sizeBad: 0, manifestBytes: 1751980,
+    recordFiles: 14978, recordBytes: 1164515699, deliveredByBuild: 14979, dropped: 0, audioDecision: 'all', audioListed: 12982, audioMissing: 0, missing: 0, unlisted: 0, sizeBad: 0, manifestBytes: 1752763,
   });
   assert.equal(d.packs.assets5.deliveredByBuild, 6004);
   assert.equal(d.packs.assets5.audioMissing, 0, 'no assets5 audio is missing for the build');
   assert.deepEqual([d.packs.assets5.missing, d.packs.assets5.unlisted, d.packs.assets5.sizeBad], [0, 0, 0]);
   assert.deepEqual(d.expected, {
-    assets6Delivered: 14973, assets6RecordBytes: 1163615555, assets6DistFiles: 14974, assets6DistBytes: 1165392476, assets5Delivered: 6004, assets5DistBytes: 419390288,
+    assets6Delivered: 14979, assets6RecordBytes: 1164515699, assets6DistFiles: 14980, assets6DistBytes: 1166293403, assets5Delivered: 6004, assets5DistBytes: 419390288,
   });
   assert.deepEqual(d.slimBootManifest, { bytes: 24941, containerPins: 199 });
   assert.ok(Object.values(d.testPinsPresent).every(Boolean), 'tests/rop6-build.test.js carries every pin');
   if (d.git.available) {
-    assert.equal(d.git.tracked, 14973, 'a fresh clone receives every record file + manifest.json');
+    assert.equal(d.git.tracked, 14979, 'a fresh clone receives every record file + manifest.json');
     assert.deepEqual([d.git.missingFromIndex, d.git.trackedNotListed, d.git.untracked], [[], [], []]);
     assert.equal(d.git.textAttr, 'unset', 'public/assets6/** is -text: no EOL rewriting can break a pin');
   }
@@ -334,6 +335,7 @@ test('negative: sfnt checksum, mp3 frame chain and entry naming rules reject wha
   assert.equal(runtimeRelOfEntry({ name: 'image00.png' }), 'containers/image00.png');
   assert.equal(runtimeRelOfEntry({ name: 'xlsx.png' }), 'blobs/xlsx.png/container.bin');
   assert.equal(runtimeRelOfEntry({ name: 'assets/NanumBarunGothic.png' }), 'fonts/NanumBarunGothic.ttf');
+  assert.equal(runtimeRelOfEntry({ name: 'assets/banners/shop_0.png' }), 'banners/shop_0.png');
   assert.equal(runtimeRelOfEntry({ name: 'rList' }), null);
   assert.equal(blobRelOfChild('slm.png', '/0'), 'blobs/slm.png/0.bin');
   assert.equal(blobRelOfChild('slm.png', '/1/312'), 'blobs/slm.png/1_312.bin');

@@ -511,6 +511,528 @@ function duckBgmForVoice(state, actions) {
  * shell executes (play/stop/vol/vib/duck/optVol/denied — see "Seams for
  * P5-H" in the audit record; `optVib` is state-only). The input state is never mutated.
  */
+/** Bus display name for clamp diagnostics (`audioHandle` local, lifted for the case handlers). */
+function audioBusName(b) {
+  return ROP5_AUDIO_BUSES[b].name;
+}
+
+function handleAudioPlay(state, event, actions) {
+  const { bus, ch } = event;
+  checkChannel(bus, ch);
+  checkId(state, event.id);
+  if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.playBgmClearsDuck', { id: event.id });
+  const slot = state.ch[slotOf(bus, ch)];
+  const unduck = () => {
+    // SetBgmOriginVol via the stop/free tails (@0x10f4f1/@0x10f473):
+    // release is gated on the (writerless) lock byte only.
+    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+      state.ducked = false;
+      const bgm = state.ch[0];
+      if (state.duckRef >= 0) {
+        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+        state.duckRef = -1;
+      }
+      actions.push({ t: 'duck', on: false, vol: bgm.vol });
+    }
+  };
+  // EvtPlaySound stop-first (@0x10f6a2): the voice bus stops CH 0
+  // regardless (@0x10f6bb `movs r1,#0`), and ChPlayVoice additionally
+  // stops its own target channel when it is playing (@0x10f5eb).
+  // Every stop tail frees: index -> -1, FX isLoop/guard -> 0, voice
+  // +0xbe -> 0 + duck release.
+  const stopFirst = (b, c) => {
+    const s = state.ch[slotOf(b, c)];
+    if (!s.playing) return;
+    s.playing = false;
+    s.index = -1; // ChFree* @0x10eab5/@0x10eb11/@0x10eb97
+    if (b === 1) s.repeat = { ...s.repeat, isLoop: 0, guard: 0, counter: 0 };
+    actions.push({ t: 'stop', bus: b, ch: c });
+    if (b === 2) {
+      state.voicePlaying = false;
+      unduck();
+    }
+  };
+  if (event.id === -1) {
+    // EvtPlaySound stop path (@0x10f668): InitEvtValue clears fade +
+    // repeat for the bus/ch, then the channel stops AND FREES (index
+    // -> -1, FX isLoop/guard -> 0; voice: ALWAYS ch0 @0x10f697, +0xbe
+    // -> 0 + duck release via the ChStopVoice tail @0x10f4f1).
+    slot.fade = { target: 0, left: 0, interval: 0, step: 0 };
+    slot.repeat = { ...slot.repeat, frames: 0, counter: 0 };
+    if (bus === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0 };
+    if (bus === 2) {
+      const v0 = state.ch[slotOf(2, 0)];
+      v0.fade = { target: 0, left: 0, interval: 0, step: 0 };
+      if (v0.playing) {
+        v0.playing = false;
+        actions.push({ t: 'stop', bus: 2, ch: 0 });
+      }
+      v0.index = -1;
+      state.voicePlaying = false;
+      unduck();
+      return;
+    }
+    if (slot.playing) {
+      slot.playing = false;
+      actions.push({ t: 'stop', bus, ch });
+    }
+    slot.index = -1; // ChFree* @0x10eab5/@0x10eb11
+    return;
+  }
+  if (bus === 2 && !state.voiceOwned) {
+    actions.push({ t: 'denied', reason: 'voice-not-owned', id: event.id });
+    return;
+  }
+  if (bus === 0 && !state.firstPlayDone) {
+    // Autoplay lock: hold the BGM for the first gesture
+    // (`CheckAndPlayForFirstPlay` @0x10f363 resumes index+loop).
+    deferBgmPlay(state, slot, event, `${audioBusName(bus)}${ch}`);
+    return;
+  }
+  if (bus === 2) {
+    stopFirst(2, 0);
+    if (ch !== 0) stopFirst(2, ch); // ChPlayVoice internal stop @0x10f5eb
+  } else {
+    stopFirst(bus, ch);
+  }
+  slot.index = event.id;
+  slot.loop = event.loop ?? ROP5_LOOP_SINGLE;
+  slot.playing = true;
+  handleAudioPlayVolume(slot, event, bus, ch);
+  actions.push({
+    t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
+  });
+  if (bus === 2) {
+    if (event.line) state.voiceLine = true; // [ev+0x24] arm @0x1475xx
+    if (ch === 0) state.voicePlaying = true; // SetIsPlayingVoice @0x10f637
+    duckBgmForVoice(state, actions);
+  }
+  return;
+}
+
+function handleAudioPlayVolume(slot, event, bus, ch) {
+  const frames = event.frames | 0;
+  if (event.vol !== undefined && frames > 1) {
+    // EvtPlaySound @0x10f6cd: the play volume always runs through
+    // EvtChangeVol first — a fresh track STARTS at the old slot volume
+    // and the fade walks it to the target (scene-to-scene crossfade).
+    const target = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
+    if (target !== slot.vol) {
+      const delta = target - slot.vol;
+      const abs = Math.abs(delta);
+      if (abs < frames) {
+        slot.fade = {
+          target, left: frames, interval: Math.trunc(frames / abs),
+          step: delta >= 0 ? 1 : -1,
+        };
+      } else {
+        slot.fade = { target, left: frames, interval: 0, step: Math.trunc(delta / frames) };
+      }
+    } else {
+      slot.fade = { target, left: 0, interval: 0, step: 0 };
+    }
+  } else if (event.vol !== undefined) {
+    slot.vol = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
+    slot.fade = { target: slot.vol, left: 0, interval: 0, step: 0 };
+  }
+  if (bus === 1) {
+    // ChPlayFx @0x10eef7/@0x10eefd: every play guards the repeat
+    // machine off and zeroes the counter; isLoop/repeat come from the
+    // EvtPlaySound derivation (@0x10f701/@0x10f71d-@0x10f727).
+    slot.repeat.guard = 1;
+    slot.repeat.counter = 0;
+    if (event.isLoop !== undefined) slot.repeat.isLoop = event.isLoop ? 1 : 0;
+    if (event.repeatFrames !== undefined) slot.repeat.frames = event.repeatFrames;
+  }
+}
+
+function handleAudioVol(state, event, actions) {
+  const { bus, ch } = event;
+  checkChannel(bus, ch);
+  if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.volBgmClearsDuck', { vol: event.vol });
+  const slot = state.ch[slotOf(bus, ch)];
+  const target = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
+  const frames = event.frames | 0;
+  if (target === slot.vol) return; // no-op @0x10f056
+  const left = frames > 1 ? frames : 0;
+  if (left === 0) {
+    slot.vol = target;
+    slot.fade = { target, left: 0, interval: 0, step: 0 };
+    actions.push({ t: 'vol', bus, ch, vol: target });
+    return;
+  }
+  const delta = target - slot.vol; // s8-safe: vols are 0..100
+  const abs = Math.abs(delta);
+  if (abs < left) {
+    slot.fade = {
+      target, left, interval: Math.trunc(left / abs), step: delta >= 0 ? 1 : -1,
+    };
+  } else {
+    slot.fade = { target, left, interval: 0, step: Math.trunc(delta / left) };
+  }
+  return;
+}
+
+function handleAudioTickSlot(state, actions, b, ch) {
+  const slot = state.ch[slotOf(b.id, ch)];
+  if (b.id === 1 && slot.repeat.isLoop !== 0 && slot.repeat.guard === 0) {
+    slot.repeat.counter += 1;
+    if (slot.repeat.counter === slot.repeat.frames) {
+      if (slot.index >= 0) {
+        // Replay through ChPlayFx with loop 1 (@0x10f14d-@0x10f151,
+        // `mov r3,r6` — r6=bus=1); the real ChPlayFx re-arms
+        // guard=1 (@0x10eef7). A freed index (== -1) no-ops the
+        // media play (@0x10eecb playSoundImpl fails) but the
+        // machine keeps cycling.
+        slot.playing = true;
+        slot.loop = ROP5_LOOP_SINGLE;
+        slot.repeat.guard = 1;
+        actions.push({
+          t: 'play', bus: 1, ch, id: slot.index, vol: slot.vol,
+          loop: ROP5_LOOP_SINGLE,
+        });
+      }
+      slot.repeat.counter = 0; // := guard (was 0) @0x10f157
+    } else if (slot.repeat.counter > 10000) {
+      slot.repeat.counter = 0; // overflow guard @0x10f16a
+    }
+  }
+  const f = slot.fade;
+  if (f.left > 0) {
+    const fire = f.interval === 0 ? f.left !== 1 : f.left % f.interval === 0;
+    if (fire) {
+      let v = slot.vol + f.step;
+      v = f.step >= 0 ? Math.min(v, f.target) : Math.max(v, f.target);
+      slot.vol = clampVol(v, `${b.name}${ch}`);
+      actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
+    }
+    if (f.left === 1 && slot.vol !== f.target) {
+      slot.vol = f.target; // exact snap @0x10f20a
+      actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
+    }
+    f.left -= 1; // @0x10f224
+  }
+}
+
+function handleAudioTick(state, _event, actions) {
+  // ProcSound() @0x10f233 per frame, then ProcSound(bus,ch) @0x10f0d5:
+  // FX repeat machine (isLoop!=0 && guard==0) then the fade advance.
+  // Voice fade processing exists for CH 0 ONLY (@0x10f275 `movs r2,#0`).
+  for (const b of ROP5_AUDIO_BUSES) {
+    for (let ch = 0; ch < b.channels; ch += 1) {
+      if (b.id === 2 && ch !== 0) continue; // @0x10f275
+      handleAudioTickSlot(state, actions, b, ch);
+    }
+  }
+  return;
+}
+
+function handleAudioStop(state, event, actions) {
+  // Direct ChStop*(bus, ch) (BackLogMenu voice cuts @0x13d1ff etc.).
+  const { bus, ch } = event;
+  checkChannel(bus, ch);
+  const slot = state.ch[slotOf(bus, ch)];
+  if (slot.playing) {
+    slot.playing = false;
+    actions.push({ t: 'stop', bus, ch });
+  }
+  slot.index = -1; // stop tails free (@0x10eab5/@0x10eb11/@0x10eb97)
+  if (bus === 0) {
+    state.deferredBgm = null;
+    clearBgmDuckOnOverride(state, event, 'audio.stopBgmClearsDuck', { ch });
+  }
+  if (bus === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0, counter: 0 };
+  if (bus === 2) {
+    state.voicePlaying = false; // ChFreeVoice @0x10eb9f
+    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+      state.ducked = false;
+      const bgm = state.ch[0];
+      if (state.duckRef >= 0) {
+        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+        state.duckRef = -1;
+      }
+      actions.push({ t: 'duck', on: false, vol: bgm.vol });
+    }
+  }
+  return;
+}
+
+function handleAudioStopAll(state, event, actions) {
+  // ChStopAll @0x10f50d: stops/frees all six; voice stops release the
+  // duck (ChStopVoice tails), FX stops clear isLoop+guard.
+  for (const b of ROP5_AUDIO_BUSES) {
+    for (let ch = 0; ch < b.channels; ch += 1) {
+      const slot = state.ch[slotOf(b.id, ch)];
+      if (slot.playing) {
+        slot.playing = false;
+        actions.push({ t: 'stop', bus: b.id, ch });
+      }
+      slot.index = -1;
+      if (b.id === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0, counter: 0 };
+    }
+  }
+  state.voicePlaying = false;
+  state.heldBgm = null;
+  state.deferredBgm = null;
+  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+    state.ducked = false;
+    const bgm = state.ch[0];
+    if (state.duckRef >= 0) {
+      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+      state.duckRef = -1;
+    }
+    actions.push({ t: 'duck', on: false, vol: bgm.vol });
+  }
+  return;
+}
+
+function handleAudioEnded(state, event, actions) {
+  // Natural stream end (SoundCB @0x10f4a1 -> ChFreeWithObject @0x10f401):
+  // infinite BGM/voice loops stay armed, FX frees -> guard drops to 0
+  // (auto-repeat machine resumes @0x10f129), voice frees -> +0xbe=0
+  // and the duck releases through the free tail (@0x10f473).
+  const { bus, ch } = event;
+  checkChannel(bus, ch);
+  const slot = state.ch[slotOf(bus, ch)];
+  if (!slot.playing) return;
+  if (bus === 2) {
+    slot.playing = false;
+    slot.index = -1;
+    state.voicePlaying = false;
+    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+      state.ducked = false;
+      const bgm = state.ch[0];
+      if (state.duckRef >= 0) {
+        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+        state.duckRef = -1;
+      }
+      actions.push({ t: 'duck', on: false, vol: bgm.vol });
+    }
+    return;
+  }
+  if ((bus === 0 || bus === 1) && slot.loop > 1) {
+    slot.loop -= 1;
+    slot.playing = true;
+    actions.push({
+      t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
+    });
+    return;
+  }
+  if (bus === 0 && slot.loop === ROP5_LOOP_INFINITE) {
+    actions.push({
+      t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
+    });
+    return;
+  }
+  slot.playing = false; // media stopped; index stays for FX re-arm
+  if (bus === 1) slot.repeat.guard = 0; // @0x10f451
+  return;
+}
+
+function handleAudioUnduck(state, event, actions) {
+  if (state.ducked) {
+    state.ducked = false;
+    const bgm = state.ch[0];
+    if (state.duckRef >= 0) {
+      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+      state.duckRef = -1;
+    }
+    actions.push({ t: 'duck', on: false, vol: bgm.vol });
+  }
+  return;
+}
+
+function handleAudioAdvance(state, event, actions) {
+  // Dialogue-ack tap: ProcPrint @0x13e9b5 calls StopVoice (@0x13e98d)
+  // when the line-voice arm [ev+0x24] is set: ChStopVoice(0) + clear.
+  if (!state.voiceLine) return;
+  state.voiceLine = false;
+  const v0 = state.ch[slotOf(2, 0)];
+  if (v0.playing) {
+    v0.playing = false;
+    actions.push({ t: 'stop', bus: 2, ch: 0 });
+  }
+  v0.index = -1;
+  state.voicePlaying = false;
+  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+    state.ducked = false;
+    const bgm = state.ch[0];
+    if (state.duckRef >= 0) {
+      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+      state.duckRef = -1;
+    }
+    actions.push({ t: 'duck', on: false, vol: bgm.vol });
+  }
+  return;
+}
+
+function handleAudioSkipStart(state, event, actions) {
+  // cGameInGameEvent::SetSkip(1) @0x13ea01 (HUD skip buttons, e.g.
+  // cEventCommon::_pnlTouchSkip__OnKeypress @0x13f039): ChStopVoice(0).
+  // Skip also suppresses op65 voice entry (@0x110d33) — vm side.
+  const v0 = state.ch[slotOf(2, 0)];
+  state.voiceLine = false;
+  if (v0.playing) {
+    v0.playing = false;
+    actions.push({ t: 'stop', bus: 2, ch: 0 });
+  }
+  v0.index = -1;
+  state.voicePlaying = false;
+  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
+    state.ducked = false;
+    const bgm = state.ch[0];
+    if (state.duckRef >= 0) {
+      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+      state.duckRef = -1;
+    }
+    actions.push({ t: 'duck', on: false, vol: bgm.vol });
+  }
+  return;
+}
+
+function handleAudioOptionsOpen(state, event, actions) {
+  handleOptionsOpen(state, event, actions);
+  return;
+}
+
+function handleAudioOptionsClose(state, event, actions) {
+  handleOptionsClose(state, checkId, actions);
+  return;
+}
+
+function handleAudioWorldMapExit(state, event, actions) {
+  // GameWorldMapForm::__ProcState_BGMFadeOut @0x17a79d: after 6 ticks
+  // ChStopBgm(0) (@0x17a7b3) — a hard stop, no fade.
+  state.deferredBgm = null;
+  const bgm = state.ch[0];
+  if (bgm.playing) {
+    bgm.playing = false;
+    actions.push({ t: 'stop', bus: 0, ch: 0 });
+  }
+  bgm.index = -1;
+  return;
+}
+
+function handleAudioChapterStart(state, _event, _actions) {
+  // cGameInGameState::RealRunNewGame @0x151829: ChStopAll on entry
+  // (new game AND continue), then the fresh chapter scripts re-issue
+  // their own op95 BGM. Held overlay state dies with the chapter.
+  const all = audioHandle(state, { k: 'stopAll' });
+  return { state: all.state, actions: all.actions };
+}
+
+function handleAudioFirstPlay(state, event, actions) {
+  applyFirstPlay(state, actions);
+  return;
+}
+
+function handleAudioOptVol(state, event, actions) {
+  // SetBGSndVol/Eff/Voice (@0x11b1e9/@0x11b215/@0x11b259). Live-channel
+  // application is shell-side (mix formula unproven — see header).
+  const { which, value } = event;
+  if (which !== 'bg' && which !== 'eff' && which !== 'voice') {
+    fail(`unknown option volume ${String(which)} (want bg/eff/voice)`);
+  }
+  state.opt[which] = clampVol(value, `opt ${which}`);
+  actions.push({ t: 'optVol', which, value: state.opt[which] });
+  return;
+}
+
+function handleAudioOptVib(state, event, _actions) {
+  // GameSwitch+0x2c1c0: written @0x14d5f8 (option toggle) and @0x11b2a4
+  // (InitOptionData), read by PlayVib @0x10e7aa. State-only.
+  const v = event.value;
+  if (v !== 0 && v !== 1) {
+    fail(`optVib must be 0 or 1, got ${String(v)}`);
+  }
+  state.opt.vib = v;
+  return;
+}
+
+function handleAudioVib(state, event, actions) {
+  // PlayVib @0x10e79d: flag 0 honors mode 0 only; nonzero honors 0+1.
+  const { mode, p0 = 0, p1 = 0 } = event;
+  if (mode === 0) actions.push({ t: 'vibStop' });
+  else if (mode === 1 && state.opt.vib !== 0) actions.push({ t: 'vibStart', p0, p1 });
+  return;
+}
+
+function handleAudioUiSound(state, event, actions) {
+  // PlayUISoundFx @0x10f759 drives the FX bus from the runtime 8-byte
+  // table at [[pp]+0x70] (entry layout proven: sound index s16@0,
+  // FX channel s8@2, media loop u16@4 with 0 -> 1, volume s16@6).
+  // The table VALUES are runtime data (SetSoundInfos @0x10e4fc), so the
+  // shell supplies the entry-derived fields through `rop5UiSoundFromEntry`
+  // or explicit ch/vol/loop; a bare {id} still fails closed.
+  const { id, ch, vol, loop } = event;
+  checkId(state, id);
+  if (id === -1) fail('uiSound needs a concrete id');
+  if (ch === undefined || vol === undefined || loop === undefined) {
+    fail('uiSound needs explicit ch/vol/loop (table @0x10f768 is runtime data)');
+  }
+  checkChannel(ROP5_BUS_FX, ch);
+  const slot = state.ch[slotOf(ROP5_BUS_FX, ch)];
+  if (slot.playing) actions.push({ t: 'stop', bus: ROP5_BUS_FX, ch });
+  slot.index = id;
+  slot.vol = clampVol(vol, `fx${ch}`);
+  slot.loop = loop;
+  slot.playing = true;
+  slot.repeat.guard = 1; // ChPlayFx @0x10eef7
+  slot.repeat.counter = 0;
+  actions.push({ t: 'play', bus: ROP5_BUS_FX, ch, id, vol: slot.vol, loop });
+  return;
+}
+
+function handleAudioLoadValues(state, event, _actions) {
+  // [p5-S09] LoadEandDGameData @0x18a54a-0x18a646: SetValueSoundIndex/Vol/Loop for bgm0 + fx0..2,
+  // SetValueEffRepeatFrm and SetValueIsEffLoop(byte == 1). Value slots only: no ChPlay/ChStop, so
+  // `playing`, `fade`, `guard`, `counter` and the media elements are untouched.
+  const { bgm, fx, fxRepeat } = event;
+  if (!Array.isArray(bgm) || bgm.length !== 1 || !Array.isArray(fx) || fx.length !== 3
+    || !Array.isArray(fxRepeat) || fxRepeat.length !== 3) fail('loadValues wants bgm[1], fx[3], fxRepeat[3]');
+  const put = (slot, e, what) => {
+    checkId(state, e.idx);
+    if (!Number.isInteger(e.loop)) fail(`${what} loop ${String(e.loop)} is not an integer`);
+    slot.index = e.idx; slot.vol = clampVol(e.vol, what); slot.loop = e.loop;
+  };
+  put(state.ch[0], bgm[0], 'bgm0');
+  fx.forEach((e, i) => put(state.ch[1 + i], e, `fx${i}`));
+  fxRepeat.forEach((r, i) => {
+    const s = state.ch[1 + i];
+    s.repeat = { ...s.repeat, frames: r.frames | 0, isLoop: r.isLoop === 1 ? 1 : 0 };
+  });
+  return;
+}
+
+function handleAudioInitValues(state, _event, _actions) {
+  // [p5-S09] InitEandDGameData @0x18aab6-0x18aada: index -1, vol 0, loop 0 (repeat untouched, Unicorn R3).
+  for (let i = 0; i < 4; i += 1) { const s = state.ch[i]; s.index = -1; s.vol = 0; s.loop = 0; }
+  return;
+}
+
+const AUDIO_CASE_HANDLERS = Object.freeze({
+  play: handleAudioPlay,
+  vol: handleAudioVol,
+  tick: handleAudioTick,
+  stop: handleAudioStop,
+  stopAll: handleAudioStopAll,
+  ended: handleAudioEnded,
+  unduck: handleAudioUnduck,
+  advance: handleAudioAdvance,
+  skipStart: handleAudioSkipStart,
+  optionsOpen: handleAudioOptionsOpen,
+  optionsClose: handleAudioOptionsClose,
+  worldMapExit: handleAudioWorldMapExit,
+  chapterStart: handleAudioChapterStart,
+  firstPlay: handleAudioFirstPlay,
+  optVol: handleAudioOptVol,
+  optVib: handleAudioOptVib,
+  vib: handleAudioVib,
+  uiSound: handleAudioUiSound,
+  loadValues: handleAudioLoadValues,
+  initValues: handleAudioInitValues,
+});
+
 export function audioHandle(prev, event) {
   if (!prev || !Array.isArray(prev.ch) || prev.ch.length !== 6) {
     fail('state is not a createRoP5Audio() state');
@@ -518,471 +1040,9 @@ export function audioHandle(prev, event) {
   if (!event || typeof event.k !== 'string') fail('event needs a string k');
   const state = clone(prev);
   const actions = [];
-  const busName = (b) => ROP5_AUDIO_BUSES[b].name;
-
-  switch (event.k) {
-    case 'play': {
-      const { bus, ch } = event;
-      checkChannel(bus, ch);
-      checkId(state, event.id);
-      if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.playBgmClearsDuck', { id: event.id });
-      const slot = state.ch[slotOf(bus, ch)];
-      const unduck = () => {
-        // SetBgmOriginVol via the stop/free tails (@0x10f4f1/@0x10f473):
-        // release is gated on the (writerless) lock byte only.
-        if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-          state.ducked = false;
-          const bgm = state.ch[0];
-          if (state.duckRef >= 0) {
-            bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-            state.duckRef = -1;
-          }
-          actions.push({ t: 'duck', on: false, vol: bgm.vol });
-        }
-      };
-      // EvtPlaySound stop-first (@0x10f6a2): the voice bus stops CH 0
-      // regardless (@0x10f6bb `movs r1,#0`), and ChPlayVoice additionally
-      // stops its own target channel when it is playing (@0x10f5eb).
-      // Every stop tail frees: index -> -1, FX isLoop/guard -> 0, voice
-      // +0xbe -> 0 + duck release.
-      const stopFirst = (b, c) => {
-        const s = state.ch[slotOf(b, c)];
-        if (!s.playing) return;
-        s.playing = false;
-        s.index = -1; // ChFree* @0x10eab5/@0x10eb11/@0x10eb97
-        if (b === 1) s.repeat = { ...s.repeat, isLoop: 0, guard: 0, counter: 0 };
-        actions.push({ t: 'stop', bus: b, ch: c });
-        if (b === 2) {
-          state.voicePlaying = false;
-          unduck();
-        }
-      };
-      if (event.id === -1) {
-        // EvtPlaySound stop path (@0x10f668): InitEvtValue clears fade +
-        // repeat for the bus/ch, then the channel stops AND FREES (index
-        // -> -1, FX isLoop/guard -> 0; voice: ALWAYS ch0 @0x10f697, +0xbe
-        // -> 0 + duck release via the ChStopVoice tail @0x10f4f1).
-        slot.fade = { target: 0, left: 0, interval: 0, step: 0 };
-        slot.repeat = { ...slot.repeat, frames: 0, counter: 0 };
-        if (bus === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0 };
-        if (bus === 2) {
-          const v0 = state.ch[slotOf(2, 0)];
-          v0.fade = { target: 0, left: 0, interval: 0, step: 0 };
-          if (v0.playing) {
-            v0.playing = false;
-            actions.push({ t: 'stop', bus: 2, ch: 0 });
-          }
-          v0.index = -1;
-          state.voicePlaying = false;
-          unduck();
-          break;
-        }
-        if (slot.playing) {
-          slot.playing = false;
-          actions.push({ t: 'stop', bus, ch });
-        }
-        slot.index = -1; // ChFree* @0x10eab5/@0x10eb11
-        break;
-      }
-      if (bus === 2 && !state.voiceOwned) {
-        actions.push({ t: 'denied', reason: 'voice-not-owned', id: event.id });
-        break;
-      }
-      if (bus === 0 && !state.firstPlayDone) {
-        // Autoplay lock: hold the BGM for the first gesture
-        // (`CheckAndPlayForFirstPlay` @0x10f363 resumes index+loop).
-        deferBgmPlay(state, slot, event, `${busName(bus)}${ch}`);
-        break;
-      }
-      if (bus === 2) {
-        stopFirst(2, 0);
-        if (ch !== 0) stopFirst(2, ch); // ChPlayVoice internal stop @0x10f5eb
-      } else {
-        stopFirst(bus, ch);
-      }
-      slot.index = event.id;
-      slot.loop = event.loop ?? ROP5_LOOP_SINGLE;
-      slot.playing = true;
-      const frames = event.frames | 0;
-      if (event.vol !== undefined && frames > 1) {
-        // EvtPlaySound @0x10f6cd: the play volume always runs through
-        // EvtChangeVol first — a fresh track STARTS at the old slot volume
-        // and the fade walks it to the target (scene-to-scene crossfade).
-        const target = clampVol(event.vol, `${busName(bus)}${ch}`);
-        if (target !== slot.vol) {
-          const delta = target - slot.vol;
-          const abs = Math.abs(delta);
-          if (abs < frames) {
-            slot.fade = {
-              target, left: frames, interval: Math.trunc(frames / abs),
-              step: delta >= 0 ? 1 : -1,
-            };
-          } else {
-            slot.fade = { target, left: frames, interval: 0, step: Math.trunc(delta / frames) };
-          }
-        } else {
-          slot.fade = { target, left: 0, interval: 0, step: 0 };
-        }
-      } else if (event.vol !== undefined) {
-        slot.vol = clampVol(event.vol, `${busName(bus)}${ch}`);
-        slot.fade = { target: slot.vol, left: 0, interval: 0, step: 0 };
-      }
-      if (bus === 1) {
-        // ChPlayFx @0x10eef7/@0x10eefd: every play guards the repeat
-        // machine off and zeroes the counter; isLoop/repeat come from the
-        // EvtPlaySound derivation (@0x10f701/@0x10f71d-@0x10f727).
-        slot.repeat.guard = 1;
-        slot.repeat.counter = 0;
-        if (event.isLoop !== undefined) slot.repeat.isLoop = event.isLoop ? 1 : 0;
-        if (event.repeatFrames !== undefined) slot.repeat.frames = event.repeatFrames;
-      }
-      actions.push({
-        t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
-      });
-      if (bus === 2) {
-        if (event.line) state.voiceLine = true; // [ev+0x24] arm @0x1475xx
-        if (ch === 0) state.voicePlaying = true; // SetIsPlayingVoice @0x10f637
-        duckBgmForVoice(state, actions);
-      }
-      break;
-    }
-    case 'vol': {
-      const { bus, ch } = event;
-      checkChannel(bus, ch);
-      if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.volBgmClearsDuck', { vol: event.vol });
-      const slot = state.ch[slotOf(bus, ch)];
-      const target = clampVol(event.vol, `${busName(bus)}${ch}`);
-      const frames = event.frames | 0;
-      if (target === slot.vol) break; // no-op @0x10f056
-      const left = frames > 1 ? frames : 0;
-      if (left === 0) {
-        slot.vol = target;
-        slot.fade = { target, left: 0, interval: 0, step: 0 };
-        actions.push({ t: 'vol', bus, ch, vol: target });
-        break;
-      }
-      const delta = target - slot.vol; // s8-safe: vols are 0..100
-      const abs = Math.abs(delta);
-      if (abs < left) {
-        slot.fade = {
-          target, left, interval: Math.trunc(left / abs), step: delta >= 0 ? 1 : -1,
-        };
-      } else {
-        slot.fade = { target, left, interval: 0, step: Math.trunc(delta / left) };
-      }
-      break;
-    }
-    case 'tick': {
-      // ProcSound() @0x10f233 per frame, then ProcSound(bus,ch) @0x10f0d5:
-      // FX repeat machine (isLoop!=0 && guard==0) then the fade advance.
-      // Voice fade processing exists for CH 0 ONLY (@0x10f275 `movs r2,#0`).
-      for (const b of ROP5_AUDIO_BUSES) {
-        for (let ch = 0; ch < b.channels; ch += 1) {
-          if (b.id === 2 && ch !== 0) continue; // @0x10f275
-          const slot = state.ch[slotOf(b.id, ch)];
-          if (b.id === 1 && slot.repeat.isLoop !== 0 && slot.repeat.guard === 0) {
-            slot.repeat.counter += 1;
-            if (slot.repeat.counter === slot.repeat.frames) {
-              if (slot.index >= 0) {
-                // Replay through ChPlayFx with loop 1 (@0x10f14d-@0x10f151,
-                // `mov r3,r6` — r6=bus=1); the real ChPlayFx re-arms
-                // guard=1 (@0x10eef7). A freed index (== -1) no-ops the
-                // media play (@0x10eecb playSoundImpl fails) but the
-                // machine keeps cycling.
-                slot.playing = true;
-                slot.loop = ROP5_LOOP_SINGLE;
-                slot.repeat.guard = 1;
-                actions.push({
-                  t: 'play', bus: 1, ch, id: slot.index, vol: slot.vol,
-                  loop: ROP5_LOOP_SINGLE,
-                });
-              }
-              slot.repeat.counter = 0; // := guard (was 0) @0x10f157
-            } else if (slot.repeat.counter > 10000) {
-              slot.repeat.counter = 0; // overflow guard @0x10f16a
-            }
-          }
-          const f = slot.fade;
-          if (f.left > 0) {
-            const fire = f.interval === 0 ? f.left !== 1 : f.left % f.interval === 0;
-            if (fire) {
-              let v = slot.vol + f.step;
-              v = f.step >= 0 ? Math.min(v, f.target) : Math.max(v, f.target);
-              slot.vol = clampVol(v, `${b.name}${ch}`);
-              actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
-            }
-            if (f.left === 1 && slot.vol !== f.target) {
-              slot.vol = f.target; // exact snap @0x10f20a
-              actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
-            }
-            f.left -= 1; // @0x10f224
-          }
-        }
-      }
-      break;
-    }
-    case 'stop': {
-      // Direct ChStop*(bus, ch) (BackLogMenu voice cuts @0x13d1ff etc.).
-      const { bus, ch } = event;
-      checkChannel(bus, ch);
-      const slot = state.ch[slotOf(bus, ch)];
-      if (slot.playing) {
-        slot.playing = false;
-        actions.push({ t: 'stop', bus, ch });
-      }
-      slot.index = -1; // stop tails free (@0x10eab5/@0x10eb11/@0x10eb97)
-      if (bus === 0) {
-        state.deferredBgm = null;
-        clearBgmDuckOnOverride(state, event, 'audio.stopBgmClearsDuck', { ch });
-      }
-      if (bus === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0, counter: 0 };
-      if (bus === 2) {
-        state.voicePlaying = false; // ChFreeVoice @0x10eb9f
-        if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-          state.ducked = false;
-          const bgm = state.ch[0];
-          if (state.duckRef >= 0) {
-            bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-            state.duckRef = -1;
-          }
-          actions.push({ t: 'duck', on: false, vol: bgm.vol });
-        }
-      }
-      break;
-    }
-    case 'stopAll': {
-      // ChStopAll @0x10f50d: stops/frees all six; voice stops release the
-      // duck (ChStopVoice tails), FX stops clear isLoop+guard.
-      for (const b of ROP5_AUDIO_BUSES) {
-        for (let ch = 0; ch < b.channels; ch += 1) {
-          const slot = state.ch[slotOf(b.id, ch)];
-          if (slot.playing) {
-            slot.playing = false;
-            actions.push({ t: 'stop', bus: b.id, ch });
-          }
-          slot.index = -1;
-          if (b.id === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0, counter: 0 };
-        }
-      }
-      state.voicePlaying = false;
-      state.heldBgm = null;
-      state.deferredBgm = null;
-      if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-        state.ducked = false;
-        const bgm = state.ch[0];
-        if (state.duckRef >= 0) {
-          bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-          state.duckRef = -1;
-        }
-        actions.push({ t: 'duck', on: false, vol: bgm.vol });
-      }
-      break;
-    }
-    case 'ended': {
-      // Natural stream end (SoundCB @0x10f4a1 -> ChFreeWithObject @0x10f401):
-      // infinite BGM/voice loops stay armed, FX frees -> guard drops to 0
-      // (auto-repeat machine resumes @0x10f129), voice frees -> +0xbe=0
-      // and the duck releases through the free tail (@0x10f473).
-      const { bus, ch } = event;
-      checkChannel(bus, ch);
-      const slot = state.ch[slotOf(bus, ch)];
-      if (!slot.playing) break;
-      if (bus === 2) {
-        slot.playing = false;
-        slot.index = -1;
-        state.voicePlaying = false;
-        if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-          state.ducked = false;
-          const bgm = state.ch[0];
-          if (state.duckRef >= 0) {
-            bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-            state.duckRef = -1;
-          }
-          actions.push({ t: 'duck', on: false, vol: bgm.vol });
-        }
-        break;
-      }
-      if (bus === 0 && slot.loop === ROP5_LOOP_INFINITE) {
-        actions.push({
-          t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
-        });
-        break;
-      }
-      slot.playing = false; // media stopped; index stays for FX re-arm
-      if (bus === 1) slot.repeat.guard = 0; // @0x10f451
-      break;
-    }
-    case 'unduck': {
-      if (state.ducked) {
-        state.ducked = false;
-        const bgm = state.ch[0];
-        if (state.duckRef >= 0) {
-          bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-          state.duckRef = -1;
-        }
-        actions.push({ t: 'duck', on: false, vol: bgm.vol });
-      }
-      break;
-    }
-    case 'advance': {
-      // Dialogue-ack tap: ProcPrint @0x13e9b5 calls StopVoice (@0x13e98d)
-      // when the line-voice arm [ev+0x24] is set: ChStopVoice(0) + clear.
-      if (!state.voiceLine) break;
-      state.voiceLine = false;
-      const v0 = state.ch[slotOf(2, 0)];
-      if (v0.playing) {
-        v0.playing = false;
-        actions.push({ t: 'stop', bus: 2, ch: 0 });
-      }
-      v0.index = -1;
-      state.voicePlaying = false;
-      if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-        state.ducked = false;
-        const bgm = state.ch[0];
-        if (state.duckRef >= 0) {
-          bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-          state.duckRef = -1;
-        }
-        actions.push({ t: 'duck', on: false, vol: bgm.vol });
-      }
-      break;
-    }
-    case 'skipStart': {
-      // cGameInGameEvent::SetSkip(1) @0x13ea01 (HUD skip buttons, e.g.
-      // cEventCommon::_pnlTouchSkip__OnKeypress @0x13f039): ChStopVoice(0).
-      // Skip also suppresses op65 voice entry (@0x110d33) — vm side.
-      const v0 = state.ch[slotOf(2, 0)];
-      state.voiceLine = false;
-      if (v0.playing) {
-        v0.playing = false;
-        actions.push({ t: 'stop', bus: 2, ch: 0 });
-      }
-      v0.index = -1;
-      state.voicePlaying = false;
-      if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-        state.ducked = false;
-        const bgm = state.ch[0];
-        if (state.duckRef >= 0) {
-          bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-          state.duckRef = -1;
-        }
-        actions.push({ t: 'duck', on: false, vol: bgm.vol });
-      }
-      break;
-    }
-    case 'optionsOpen': {
-      handleOptionsOpen(state, event, actions);
-      break;
-    }
-    case 'optionsClose': {
-      handleOptionsClose(state, checkId, actions);
-      break;
-    }
-    case 'worldMapExit': {
-      // GameWorldMapForm::__ProcState_BGMFadeOut @0x17a79d: after 6 ticks
-      // ChStopBgm(0) (@0x17a7b3) — a hard stop, no fade.
-      state.deferredBgm = null;
-      const bgm = state.ch[0];
-      if (bgm.playing) {
-        bgm.playing = false;
-        actions.push({ t: 'stop', bus: 0, ch: 0 });
-      }
-      bgm.index = -1;
-      break;
-    }
-    case 'chapterStart': {
-      // cGameInGameState::RealRunNewGame @0x151829: ChStopAll on entry
-      // (new game AND continue), then the fresh chapter scripts re-issue
-      // their own op95 BGM. Held overlay state dies with the chapter.
-      const all = audioHandle(state, { k: 'stopAll' });
-      return { state: all.state, actions: all.actions };
-    }
-    case 'firstPlay': {
-      applyFirstPlay(state, actions);
-      break;
-    }
-    case 'optVol': {
-      // SetBGSndVol/Eff/Voice (@0x11b1e9/@0x11b215/@0x11b259). Live-channel
-      // application is shell-side (mix formula unproven — see header).
-      const { which, value } = event;
-      if (which !== 'bg' && which !== 'eff' && which !== 'voice') {
-        fail(`unknown option volume ${String(which)} (want bg/eff/voice)`);
-      }
-      state.opt[which] = clampVol(value, `opt ${which}`);
-      actions.push({ t: 'optVol', which, value: state.opt[which] });
-      break;
-    }
-    case 'optVib': {
-      // GameSwitch+0x2c1c0: written @0x14d5f8 (option toggle) and @0x11b2a4
-      // (InitOptionData), read by PlayVib @0x10e7aa. State-only.
-      const v = event.value;
-      if (v !== 0 && v !== 1) {
-        fail(`optVib must be 0 or 1, got ${String(v)}`);
-      }
-      state.opt.vib = v;
-      break;
-    }
-    case 'vib': {
-      // PlayVib @0x10e79d: flag 0 honors mode 0 only; nonzero honors 0+1.
-      const { mode, p0 = 0, p1 = 0 } = event;
-      if (mode === 0) actions.push({ t: 'vibStop' });
-      else if (mode === 1 && state.opt.vib !== 0) actions.push({ t: 'vibStart', p0, p1 });
-      break;
-    }
-    case 'uiSound': {
-      // PlayUISoundFx @0x10f759 drives the FX bus from the runtime 8-byte
-      // table at [[pp]+0x70] (entry layout proven: sound index s16@0,
-      // FX channel s8@2, media loop u16@4 with 0 -> 1, volume s16@6).
-      // The table VALUES are runtime data (SetSoundInfos @0x10e4fc), so the
-      // shell supplies the entry-derived fields through `rop5UiSoundFromEntry`
-      // or explicit ch/vol/loop; a bare {id} still fails closed.
-      const { id, ch, vol, loop } = event;
-      checkId(state, id);
-      if (id === -1) fail('uiSound needs a concrete id');
-      if (ch === undefined || vol === undefined || loop === undefined) {
-        fail('uiSound needs explicit ch/vol/loop (table @0x10f768 is runtime data)');
-      }
-      checkChannel(ROP5_BUS_FX, ch);
-      const slot = state.ch[slotOf(ROP5_BUS_FX, ch)];
-      if (slot.playing) actions.push({ t: 'stop', bus: ROP5_BUS_FX, ch });
-      slot.index = id;
-      slot.vol = clampVol(vol, `fx${ch}`);
-      slot.loop = loop;
-      slot.playing = true;
-      slot.repeat.guard = 1; // ChPlayFx @0x10eef7
-      slot.repeat.counter = 0;
-      actions.push({ t: 'play', bus: ROP5_BUS_FX, ch, id, vol: slot.vol, loop });
-      break;
-    }
-    case 'loadValues': {
-      // [p5-S09] LoadEandDGameData @0x18a54a-0x18a646: SetValueSoundIndex/Vol/Loop for bgm0 + fx0..2,
-      // SetValueEffRepeatFrm and SetValueIsEffLoop(byte == 1). Value slots only: no ChPlay/ChStop, so
-      // `playing`, `fade`, `guard`, `counter` and the media elements are untouched.
-      const { bgm, fx, fxRepeat } = event;
-      if (!Array.isArray(bgm) || bgm.length !== 1 || !Array.isArray(fx) || fx.length !== 3
-        || !Array.isArray(fxRepeat) || fxRepeat.length !== 3) fail('loadValues wants bgm[1], fx[3], fxRepeat[3]');
-      const put = (slot, e, what) => {
-        checkId(state, e.idx);
-        if (!Number.isInteger(e.loop)) fail(`${what} loop ${String(e.loop)} is not an integer`);
-        slot.index = e.idx; slot.vol = clampVol(e.vol, what); slot.loop = e.loop;
-      };
-      put(state.ch[0], bgm[0], 'bgm0');
-      fx.forEach((e, i) => put(state.ch[1 + i], e, `fx${i}`));
-      fxRepeat.forEach((r, i) => {
-        const s = state.ch[1 + i];
-        s.repeat = { ...s.repeat, frames: r.frames | 0, isLoop: r.isLoop === 1 ? 1 : 0 };
-      });
-      break;
-    }
-    case 'initValues': {
-      // [p5-S09] InitEandDGameData @0x18aab6-0x18aada: index -1, vol 0, loop 0 (repeat untouched, Unicorn R3).
-      for (let i = 0; i < 4; i += 1) { const s = state.ch[i]; s.index = -1; s.vol = 0; s.loop = 0; }
-      break;
-    }
-    default:
-      fail(`unknown event ${String(event.k)}`);
-  }
-  return { state, actions };
+  const handler = AUDIO_CASE_HANDLERS[event.k];
+  if (!handler) fail(`unknown event ${String(event.k)}`);
+  return handler(state, event, actions) ?? { state, actions };
 }
 
 /**

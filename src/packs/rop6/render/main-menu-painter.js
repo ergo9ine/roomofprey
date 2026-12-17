@@ -4,8 +4,10 @@
  * - BG: `MainMenuState::DrawBGSprite @0x191b49` draws the SetSprite handle
  *   `SetBGSprite(SET_15[epi]+8) @0x191239` fullscreen (fade [state+0x258]).
  * - Banner images: `UIHelper_ImageBanner::Draw @0x19e7e8` per banner slot
- *   (idx = [el+0x30] = 0/1/2 @0x1911ae-@0x1911b2); offline the web images
- *   (SET_07 rows 140/141/142) never arrive, so banners draw nothing.
+ *   (idx = [el+0x30] = 0/1/2 @0x1911ae-@0x1911b2); the web images (SET_07
+ *   rows 140/141/142 `epi/shop/movie_%d.png`) are the staged APK banners
+ *   under `banners/` (ROP6_MAINMENU_BANNER_FILES), drawn via the host's
+ *   `drawBanner` lane when the image is ready.
  * - Point: `UIHelper_CashPointViewer::Draw @0x19ee80` (server cash;
  *   the port paints the bridge cash, server+0x40, saturating at 1,000,000,000
  *   (w9 @0x2253c8/@0x2253cc, cmp @0x2253d8 + csel @0x2253dc).
@@ -26,7 +28,7 @@
  * Record: `.analysis/rop6/audit/CI-mainmenu.md`.
  * @module render/rop6/mainmenu-paint
  */
-import { ROP6_MAINMENU_BUTTONS, ROP6_MAINMENU_CONTENT, ROP6_MAINMENU_TEXT_COLORS } from '../ui/main-menu.js';
+import { ROP6_MAINMENU_BUTTONS, ROP6_MAINMENU_CONTENT } from '../ui/main-menu.js';
 
 /** Sprite set -> image set map (verified from staged `blobs/sprite.png/1_<set>.bin` headers). */
 export const ROP6_MAINMENU_IMAGE_SETS = Object.freeze({
@@ -71,6 +73,59 @@ export const ROP6_MAINMENU_CHROME = Object.freeze([
 
 const ROP6_MAINMENU_BOTTOM_KEYS = new Set(['invite', 'postbox', 'collabo', 'pointbuy']);
 
+/** Staged APK banner file per MainMenu banner slot (SET_07 rows 140/141/142
+ *  `epi_%d.png` / `shop_%d.png` / `movie_%d.png` at idx 0; staged under
+ *  `public/assets6/banners/`). */
+export const ROP6_MAINMENU_BANNER_FILES = Object.freeze({
+  0: 'banners/epi_0.png',
+  1: 'banners/shop_0.png',
+  2: 'banners/movie_0.png',
+});
+
+/** Form 25 banner idx -> owning touch cell (banner authored before its button sprite). */
+const ROP6_MAINMENU_BANNER_CELLS = Object.freeze({
+  0: 'm_pnlTouch_EpisodeSelectBtn',
+  1: 'm_pnlTouch_ShopBtn',
+  2: 'm_pnlTouch_MistTheaterBtn',
+});
+
+/** [P6-UI-18] High-contrast hub ink. The cloud-save timestamp (`0xff747475`)
+ *  and the completion rate wash out over the bright hub art; the plan
+ *  overrides them with these >= 4.5:1 values (dark shadow halo keeps the
+ *  glyphs readable on both bright sky and dark door plates). */
+export const ROP6_MAINMENU_CONTRAST = Object.freeze({
+  continueFill: 0xffe8eff7,
+  continueShadow: 0xff070a0f,
+  rateFill: 0xffe2e9f1,
+  rateShadow: 0xff070a0f,
+  minContrast: 4.5,
+});
+
+/** [P6-UI-18] Extra padding for the ImageFont badges: the `0+` mail badge
+ *  needs a wider plate than the 1-digit authored rect. */
+export const ROP6_MAINMENU_BADGE_PADDING = Object.freeze({
+  postbox: Object.freeze({ padX: 12, padY: 2, minW: 44 }),
+  default: Object.freeze({ padX: 0, padY: 0, minW: 0 }),
+});
+
+/** [P6-UI-18] Fallback plates replace the hollow `strokeRect` wireframes when
+ *  a staged button sprite yields no pixels. Colours are sampled from the
+ *  native bottom chrome (set 235); `out.plates` counts them so tests can
+ *  prove no stroke-only card survives. */
+export const ROP6_MAINMENU_PLATES = Object.freeze({
+  default: Object.freeze({ fill: '#222831', top: '#333b46', edge: '#596574' }),
+  episode: Object.freeze({ fill: '#20262f', top: '#35404d', edge: '#647385' }),
+  shop: Object.freeze({ fill: '#23242b', top: '#373a44', edge: '#6a7080' }),
+  theater: Object.freeze({ fill: '#251f22', top: '#3b3034', edge: '#6e5d62' }),
+});
+
+/** [P6-UI-18] Badge text: postbox keeps the native `N+` shape (`0+`). */
+export function rop6MainMenuBadgeText(count, key = '') {
+  const n = Math.max(0, Math.trunc(Number(count) || 0));
+  if (n > 99) return '99+';
+  return key === 'postbox' ? `${String(n)}+` : String(n);
+}
+
 /** Form 25 anchored unread-badge frame rects by badge key and digit tier (0: 1-digit, 1: 2-digit, 2: 3-digit `99+`). */
 const ROP6_MAINMENU_BADGE_PANELS = Object.freeze({
   character: Object.freeze([
@@ -95,15 +150,92 @@ const ROP6_MAINMENU_BADGE_PANELS = Object.freeze({
   ]),
 });
 
+function padMainMenuBadgeRect(key, rect, count) {
+  const spec = ROP6_MAINMENU_BADGE_PADDING[key] ?? ROP6_MAINMENU_BADGE_PADDING.default;
+  const text = rop6MainMenuBadgeText(count, key);
+  const needW = Math.max(spec.minW, Math.ceil(text.length * 14) + spec.padX * 2);
+  const w = Math.max(Math.trunc(rect.w) + spec.padX * 2, needW);
+  const h = Math.max(0, Math.trunc(rect.h) + spec.padY * 2);
+  return {
+    x: Math.trunc(rect.x) + Math.trunc(rect.w) - w,
+    y: Math.trunc(rect.y) - spec.padY,
+    w,
+    h,
+  };
+}
+
 function resolveMainMenuBadgeRect(hub, key, count) {
   const tiers = ROP6_MAINMENU_BADGE_PANELS[key];
   if (!tiers) return { x: 0, y: 0, w: 40, h: 24 };
   const tier = count > 99 ? 2 : (count >= 10 ? 1 : 0);
   const spec = tiers[tier];
   const anchored = hub && hub.anchoredByName ? hub.anchoredByName.get(spec.name) : null;
-  if (anchored) return { x: anchored.x, y: anchored.y, w: anchored.w, h: anchored.h };
+  if (anchored) return padMainMenuBadgeRect(key, anchored, count);
   const raw = hub && hub.byName ? hub.byName.get(spec.name)?.rect : null;
-  return raw ? { x: raw.x, y: raw.y, w: raw.w, h: raw.h } : { ...spec.rect };
+  return padMainMenuBadgeRect(key, raw ?? spec.rect, count);
+}
+
+function planMainMenuButtons(hub, visible, anch) {
+  return ROP6_MAINMENU_BUTTONS
+    .filter((b) => visible.has(b.cell))
+    .map((b) => {
+      const el = hub.byName.get(b.sprite);
+      const art = hub.byName.get(b.cell);
+      const touchA = anch(b.cell);
+      const rectA = anch(b.sprite);
+      return {
+        key: b.key,
+        sprite: b.sprite,
+        touch: touchA ? { ...touchA } : { ...art.rect },
+        rect: rectA ? { ...rectA } : (el ? { ...el.rect } : { ...art.rect }),
+        set: b.set,
+        frame: b.frames[1] ?? b.frames[0],
+        data: b.frames[1] ?? b.frames[0],
+        frames: [...b.frames],
+        placed: ROP6_MAINMENU_PLACED_SETS.has(b.set),
+      };
+    });
+}
+
+function planMainMenuBadges(hub, visible, counts) {
+  const charNew = Math.max(0, Math.trunc(counts.charNew ?? 0));
+  const collNew = Math.max(0, Math.trunc(counts.collNew ?? 0));
+  const postNew = Math.max(0, Math.trunc(counts.postNew ?? 0));
+  const badges = [];
+  if (visible.has('m_pnlTouch_CharacterBtn') && charNew > 0) {
+    badges.push({ key: 'character', count: charNew, rect: resolveMainMenuBadgeRect(hub, 'character', charNew) });
+  }
+  if (visible.has('m_pnlTouch_CollectionBtn') && collNew > 0) {
+    badges.push({ key: 'collection', count: collNew, rect: resolveMainMenuBadgeRect(hub, 'collection', collNew) });
+  }
+  const mailBadge = visible.has('m_pnlTouch_PostBoxBtn') ? {
+    key: 'postbox',
+    count: postNew,
+    text: rop6MainMenuBadgeText(postNew, 'postbox'),
+    rect: resolveMainMenuBadgeRect(hub, 'postbox', postNew),
+  } : null;
+  if (mailBadge && (postNew > 0 || counts.mailBadge === true)) badges.push({ ...mailBadge });
+  return { badges, mailBadge };
+}
+
+function planMainMenuTexts(hub, counts, t5, anchRect) {
+  return [
+    // [p6-TXT] RC2-04: rate = slot 1 (MainMenu::m_pnlComplateRateBG__OnDraw theater @0x1e22a4: SetNOLFontColor(1, ..) @0x1e22b8-cc;
+    // DrawString(w, h>>1, w, 0x14) right-aligned @0x1e22da-ee - the old 20 was that align byte); continue text = slot 1
+    // (m_pnlContinueInfoTextArea__OnDraw @0x1e263c: SetNOLFontColor(1, 0xff747475) @0x1e2706-18).
+    { role: 'rate', str: hub.rateText(counts.owned ?? 0, counts.total ?? 0), rect: anchRect('m_pnlComplateRateBG', ROP6_MAINMENU_CONTENT.rateText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: ROP6_MAINMENU_CONTRAST.rateFill, shadow: ROP6_MAINMENU_CONTRAST.rateShadow, minContrast: ROP6_MAINMENU_CONTRAST.minContrast },
+    ...(hub.continueText() ? [{ role: 'continue', str: hub.continueText(), rect: anchRect('m_pnlContinueInfoTextArea', ROP6_MAINMENU_CONTENT.contText.rect), size: 28, slot: 1, color: ROP6_MAINMENU_CONTRAST.continueFill, shadow: ROP6_MAINMENU_CONTRAST.continueShadow, minContrast: ROP6_MAINMENU_CONTRAST.minContrast }] : []),
+    { role: 'point', str: t5.point, rect: anchRect('m_pnlPointArea', ROP6_MAINMENU_CONTENT.pointText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: 0xffffffff, cash: true },
+  ];
+}
+
+function planMainMenuBanners(visible, anchRect) {
+  // Form 25 authors each banner panel before its button sprite; a banner is
+  // planned only when its owning touch cell is shown (fresh no-save hub hides
+  // MistTheater, so movie_0.png must not float over the backdrop).
+  return ROP6_MAINMENU_CONTENT.banners
+    .filter((b) => visible.has(ROP6_MAINMENU_BANNER_CELLS[b.idx]))
+    .map((b) => ({ idx: b.idx, name: b.name, rel: ROP6_MAINMENU_BANNER_FILES[b.idx] ?? null, rect: anchRect(b.name, b.rect), offline: false }));
 }
 
 /**
@@ -123,38 +255,11 @@ export function planRoP6MainMenu(hub, counts = {}) {
   // the folded authored ones (authored fallback only when the mount
   // predates the anchor pass — production mounts always anchor).
   const anch = (name) => (hub.anchoredByName ? hub.anchoredByName.get(name) : null);
-  const buttons = ROP6_MAINMENU_BUTTONS
-    .filter((b) => visible.has(b.cell))
-    .map((b) => {
-      const el = hub.byName.get(b.sprite);
-      const art = hub.byName.get(b.cell);
-      const touchA = anch(b.cell);
-      const rectA = anch(b.sprite);
-      return {
-        key: b.key,
-        sprite: b.sprite,
-        touch: touchA ? { ...touchA } : { ...art.rect },
-        rect: rectA ? { ...rectA } : (el ? { ...el.rect } : { ...art.rect }),
-        set: b.set,
-        frame: b.frames[1] ?? b.frames[0],
-        data: b.frames[1] ?? b.frames[0],
-        frames: [...b.frames],
-        placed: ROP6_MAINMENU_PLACED_SETS.has(b.set),
-      };
-    });
-  const charNew = Math.max(0, Math.trunc(counts.charNew ?? 0));
-  const collNew = Math.max(0, Math.trunc(counts.collNew ?? 0));
-  const postNew = Math.max(0, Math.trunc(counts.postNew ?? 0));
-  const badges = [];
-  if (visible.has('m_pnlTouch_CharacterBtn') && charNew > 0) {
-    badges.push({ key: 'character', count: charNew, rect: resolveMainMenuBadgeRect(hub, 'character', charNew) });
-  }
-  if (visible.has('m_pnlTouch_CollectionBtn') && collNew > 0) {
-    badges.push({ key: 'collection', count: collNew, rect: resolveMainMenuBadgeRect(hub, 'collection', collNew) });
-  }
-  if (postNew > 0) {
-    badges.push({ key: 'postbox', count: postNew, rect: resolveMainMenuBadgeRect(hub, 'postbox', postNew) });
-  }
+  const buttons = planMainMenuButtons(hub, visible, anch);
+  const { badges, mailBadge } = planMainMenuBadges(hub, visible, counts);
+  // [P6-UI-18] The bottom dock's `우편함` label is baked into the native
+  // button art; re-inking it here produced a second, shifted copy. The hub
+  // paints the native plate only (no dock caption overlay).
   // The event badge is fed count 0 and never Shown — never planned.
   // T5 badge fields (bridge: all 0): dcTag follows shop_event_onoff when
   // the host provides it, else the round-9 inferred shown.
@@ -183,17 +288,11 @@ export function planRoP6MainMenu(hub, counts = {}) {
     contSpr: { set: sets.contSpr, data: 0, epi: sets.epi, rect: anchRect('m_pnlContinueInfoSprArea', ROP6_MAINMENU_CONTENT.contSpr.rect), placed: ROP6_MAINMENU_PLACED_SETS.has(sets.contSpr) },
     chrome,
     buttons,
-    texts: [
-      // [p6-TXT] RC2-04: rate = slot 1 (MainMenu::m_pnlComplateRateBG__OnDraw theater @0x1e22a4: SetNOLFontColor(1, ..) @0x1e22b8-cc;
-      // DrawString(w, h>>1, w, 0x14) right-aligned @0x1e22da-ee - the old 20 was that align byte); continue text = slot 1
-      // (m_pnlContinueInfoTextArea__OnDraw @0x1e263c: SetNOLFontColor(1, 0xff747475) @0x1e2706-18).
-      { role: 'rate', str: hub.rateText(counts.owned ?? 0, counts.total ?? 0), rect: anchRect('m_pnlComplateRateBG', ROP6_MAINMENU_CONTENT.rateText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: ROP6_MAINMENU_TEXT_COLORS.rate },
-      ...(hub.continueText() ? [{ role: 'continue', str: hub.continueText(), rect: anchRect('m_pnlContinueInfoTextArea', ROP6_MAINMENU_CONTENT.contText.rect), size: 28, slot: 1, color: ROP6_MAINMENU_TEXT_COLORS.contMain, shadow: ROP6_MAINMENU_TEXT_COLORS.contShadow }] : []),
-      { role: 'point', str: t5.point, rect: anchRect('m_pnlPointArea', ROP6_MAINMENU_CONTENT.pointText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: 0xffffffff, cash: true },
-    ],
+    texts: planMainMenuTexts(hub, counts, t5, anchRect),
     badges,
+    mailBadge,
     t5,
-    banners: ROP6_MAINMENU_CONTENT.banners.map((b) => ({ idx: b.idx, rect: anchRect(b.name, b.rect), offline: true })),
+    banners: planMainMenuBanners(visible, anchRect),
   };
 }
 
@@ -253,15 +352,32 @@ function paintMainMenuSprite(ctx, images, item, opts = {}) {
   return img ? drawMainMenuImage(ctx, img, item.rect) : 0;
 }
 
+function paintMainMenuPlate(ctx, b, out) {
+  const r = b.rect;
+  const palette = ROP6_MAINMENU_PLATES[b.key] ?? ROP6_MAINMENU_PLATES.default;
+  fillRect(ctx, r, palette.fill);
+  fillRect(ctx, { x: r.x + 2, y: r.y + 2, w: Math.max(0, r.w - 4), h: Math.max(4, Math.round(r.h * 0.42)) }, palette.top);
+  fillRect(ctx, { x: r.x + 2, y: r.y + r.h - 6, w: Math.max(0, r.w - 4), h: 4 }, palette.edge);
+  out.plates += 1;
+  out.standin += 1;
+}
+
 function paintMainMenuButton(ctx, images, b, out) {
-  const px = paintMainMenuSprite(ctx, images, b, { role: b.key });
+  // [P6-UI-18] Try the steady state first, then every authored frame; only a
+  // button whose whole set fails falls back to a native plate (never a
+  // hollow `strokeRect` wireframe).
+  let px = 0;
+  const datas = [b.data, ...(Array.isArray(b.frames) ? b.frames : [])]
+    .filter((v, i, arr) => Number.isInteger(v) && arr.indexOf(v) === i);
+  for (const data of datas) {
+    px = paintMainMenuSprite(ctx, images, { ...b, data }, { role: b.key });
+    if (px > 0) break;
+  }
   if (px > 0) {
     out.real += px;
     return;
   }
-  fillRect(ctx, b.rect, '#2a2a33');
-  fillRect(ctx, { x: b.rect.x, y: b.rect.y, w: Math.min(b.rect.w, 8), h: b.rect.h }, '#4a4a55');
-  out.standin += 1;
+  paintMainMenuPlate(ctx, b, out);
 }
 
 function paintMainMenuDock(ctx, plan, images, out) {
@@ -282,29 +398,51 @@ function paintMainMenuDock(ctx, plan, images, out) {
 
 function paintMainMenuTextsAndBadges(ctx, plan, out) {
   for (const t of plan.texts) {
-    if (typeof ctx.text === 'function') ctx.text(t.str, t.rect, { role: t.role, size: t.size, slot: t.slot, deviceAlign: t.deviceAlign, color: t.color });
+    if (typeof ctx.text === 'function') ctx.text(t.str, t.rect, { role: t.role, size: t.size, slot: t.slot, deviceAlign: t.deviceAlign, color: t.color, shadow: t.shadow, minContrast: t.minContrast });
     else fillRect(ctx, { x: t.rect.x, y: t.rect.y, w: Math.min(Math.trunc(t.rect.w), 64), h: Math.min(Math.trunc(t.rect.h), 12) }, '#808082');
     out.texts += 1;
   }
   for (const b of plan.badges) {
     const rect = b.rect || resolveMainMenuBadgeRect(null, b.key, b.count);
-    if (typeof ctx.text === 'function') ctx.text(String(b.count), rect, { role: `badge-${b.key}` });
+    const text = b.text ?? rop6MainMenuBadgeText(b.count, b.key);
+    if (typeof ctx.text === 'function') ctx.text(text, rect, { role: `badge-${b.key}` });
     out.badges += 1;
+  }
+  const mail = plan.mailBadge;
+  if (mail && !plan.badges.some((b) => b.key === 'postbox')) {
+    if (typeof ctx.text === 'function') ctx.text(mail.text, mail.rect, { role: 'badge-postbox' });
+    out.mailBadges += 1;
+  }
+}
+
+/** Paint the staged banners in native Form-25 Z-order: each banner panel is
+ *  authored BEFORE its button sprite, so banners paint right after the BG
+ *  and the top button sprites paint over them. No `drawBanner` lane
+ *  (headless/unit) or a 0 return (image not ready) paints nothing extra,
+ *  preserving the exact plate/bg behaviour those callers relied on. */
+function paintMainMenuBanners(plan, images, out) {
+  for (const b of plan.banners ?? []) {
+    const px = typeof images?.drawBanner === 'function' ? Number(images.drawBanner(b)) : 0;
+    if (px > 0) {
+      out.real += px;
+      out.banners += 1;
+    }
   }
 }
 
 /**
  * Paint the hub plan on a 2d context.
- * `images` = `{ drawSprite(spec)->px }` (live sprite painter under setTransform)
- * or `{ get(set, frame) -> {rgba,w,h}|null }` (software raster tests).
- * Returns {bg, real, standin, texts, badges} (pixel/element counts).
+ * `images` = `{ drawSprite(spec)->px, drawBanner(banner)->px }` (live sprite
+ * painter under setTransform) or `{ get(set, frame) -> {rgba,w,h}|null }`
+ * (software raster tests).
+ * Returns {bg, real, standin, banners, texts, badges} (pixel/element counts).
  */
 export function paintRoP6MainMenu(ctx, plan, images = { get: () => null }) {
   if (!plan || plan.refusal) return { refusal: plan?.refusal ?? 'rop6-mainmenu-paint-no-plan' };
   const W = 1280;
   const H = 768;
   fillRect(ctx, { x: 0, y: 0, w: W, h: H }, '#000000');
-  const out = { bg: 0, real: 0, standin: 0, texts: 0, badges: 0 };
+  const out = { bg: 0, real: 0, standin: 0, plates: 0, banners: 0, texts: 0, badges: 0, mailBadges: 0 };
   const bgPx = paintMainMenuSprite(ctx, images, { set: plan.bg.set, data: plan.bg.data ?? 0, rect: { x: 0, y: 0, w: W, h: H } }, { centered: true, role: 'bg' });
   if (bgPx > 0) {
     out.bg = bgPx;
@@ -312,6 +450,7 @@ export function paintRoP6MainMenu(ctx, plan, images = { get: () => null }) {
     fillRect(ctx, { x: 0, y: 0, w: W, h: H }, '#101018');
     out.bg = -1;
   }
+  paintMainMenuBanners(plan, images, out);
   for (const b of plan.buttons) {
     if (!ROP6_MAINMENU_BOTTOM_KEYS.has(b.key)) paintMainMenuButton(ctx, images, b, out);
   }

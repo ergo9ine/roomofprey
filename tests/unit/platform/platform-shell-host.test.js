@@ -20,7 +20,16 @@ import { layoutText } from '../../../src/render/text.js';
 import { viewportGeometry } from '../../../src/render/viewport.js';
 import { FRAME_ASPECT, FRAME_STAGE_PADDING_PX, frameSizeForViewport, INSPECT_FRAME_MAX_WIDTH_PX } from '../../../src/ui/frame-shell.js';
 import { comingSoonMessage, describeSeriesEntry, isCanonicalGameParam, LAST_GAME_KEY, mountComingSoon, mountSeriesSelector, nextFocusIndex, readLastGame, seriesIdFromKey, seriesRowHref, shouldShowFrontDoor, unmountSeriesSelector, writeLastGame } from '../../../src/ui/game-select.js';
-import { createHostShell, eventLogicalPoint, isPlainEscapeKey, navigateToPackSelector } from '../../../src/platform/shell/host-shell.js';
+import { createHostShell, eventLogicalPoint, isPlainEscapeKey } from '../../../src/platform/shell/host-shell.js';
+import { navigateToPackSelector } from '../../../src/runtime/shell.js';
+import { bootPack1 } from '../../../src/packs/rop1/index.js';
+import { createAudioGuard, createAudioOwner, isAutoplayBlockError, mediaErrorOf } from '../../../src/packs/rop1/host/audio.js';
+import { boundaryMessage } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { choiceTapRow } from '../../../src/packs/rop1/host/choice-terminal.js';
+import { advanceRevealOnce, createPaintOwner, createPortraitTracker, flatPageItems, keywordSubject, showOriginFor, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { backGestureDecision, GHOST_CLICK_SLOP_PX, GHOST_CLICK_WINDOW_MS, shouldSwallowGhostClick } from '../../../src/packs/rop1/host/input-router.js';
+import { clampTouchToFrame, isLeftSoftkeyPoint, KEYWORD_HEADING, NATIVE_EFFECT_HANDLES } from '../../../src/packs/rop1/host/state.js';
+import { eventLogicalPoint as rop1EventLogicalPoint, eventZoneTapDecision, shouldPauseTimerOnConfirm, skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import path, { dirname, join } from 'node:path';
@@ -68,13 +77,13 @@ function __restoreGlobals(snap) {
     await __suiteDescribe("app-boot", async () => {
 /** Actual app boot through title-ready startup (live boot failure guard).
  *
- * The 337 unit tests import src/app.js with boot fetch parked forever,
- * so module-level ReferenceErrors inside boot() went unnoticed
+ * The other host unit tests import the Pack-1 host lanes with boot fetch
+ * parked forever, so module-level ReferenceErrors inside boot() went unnoticed
  * (INITIAL_BG_RESOLUTION reached production). This test executes the
  * real boot with real asset files and lightweight DOM/canvas/fetch
  * stubs through title-ready: start button enabled with the title
  * status, all six boot JSON resources fetched. It fails on the current
- * app if boot throws anywhere (start stays disabled, status shows the
+ * host if boot throws anywhere (start stays disabled, status shows the
  * error) and passes after the fix — not a text-contains assertion.
  * The wait pumps the frame loop through the unconditional startup splash
  * (counter 0..51 at the nominal cadence) to the automatic title handoff.
@@ -250,7 +259,7 @@ async function waitForBoot(elements, rafCallbacks, timeoutMs = 15000) {
 
 test('actual boot reaches title-ready startup', async () => {
   const { elements, requested, rafCallbacks } = installBootStubs();
-  await import("../../../src/app.js?__m=0"); // module top level runs boot()
+  const host = await bootPack1(); // boots the canonical Pack-1 host stack
   await waitForBoot(elements, rafCallbacks);
   const startBtn = elements.get('btn-start');
   assert.equal(startBtn.disabled, false); // boot completed: start enabled
@@ -266,6 +275,7 @@ test('actual boot reaches title-ready startup', async () => {
   }
   // Title frame loop was scheduled (frames driven by the host, not auto-run here).
   assert.ok(rafCallbacks.length >= 1);
+  host.dispose();
 });
     });
   } finally {
@@ -401,35 +411,24 @@ test('cancelled frames never advance the session animation', () => {
   assert.deepEqual(session.snapshot().effectSprite, before);
 });
 
-// ---- App-host helpers (real src/app.js, minimal DOM stub; boot fetch is
-// parked on a pending promise so it stays silent — Codex covers boot in
-// the real browser). ----
+// ---- App-host helpers (the real Pack-1 host lanes; pure seams, no DOM). ----
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-async function importApp() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    fullscreenElement: null,
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  return import("../../../src/app.js?__m=1");
-}
-const app = await importApp();
+const app = {
+  advanceRevealOnce,
+  boundaryMessage,
+  createAudioGuard,
+  createAudioOwner,
+  createPaintOwner,
+  createPortraitTracker,
+  flatPageItems,
+  isAutoplayBlockError,
+  KEYWORD_HEADING,
+  keywordSubject,
+  mediaErrorOf,
+  NATIVE_EFFECT_HANDLES,
+  showOriginFor,
+  slicePageForReveal,
+};
 
 test('boot token discipline: issued tokens are current, 0/unissued never are', () => {
   const gate = createGate();
@@ -730,7 +729,7 @@ test('audio guard: mute/stop invalidation rejects pending settles', () => {
 });
 
 // ---- Bounded audio ownership (P1 lifecycle fix + native effect-handle
-// fidelity): fake players, real src/app.js owner. Each fake records
+// fidelity): fake players, real Pack-1 audio lane owner. Each fake records
 // pause/src-release calls and exposes a deferred play() promise the test
 // settles explicitly (delayed play, stale rejections, blocked retries). ----
 function makeAudioHarness() {
@@ -1201,7 +1200,7 @@ test('audio owner: native volume 0..5 scales live and future players', () => {
 /** PKG-G shell frame fit (R18/R19/R63) + standalone presentation (R20/R64).
  *
  * Behavioral tests over the side-effect-free production helper
- * (`src/ui/frame-shell.js`, the same implementation `src/app.js`
+ * (`src/ui/frame-shell.js`, the same implementation the Pack-1 frame lane
  * re-exports) plus static supplements for the CSS/HTML shell contract,
  * which has no other executable seam under Node.
  *
@@ -1446,7 +1445,7 @@ test('chooser import graph: entry.js + game-select.js + series-list.js only (no 
     if (seen.has(rel)) return;
     seen.add(rel);
     const text = readFileSync(join(ROOT, rel), 'utf8');
-    // static imports only; entry.js's dynamic import('./app.js') is the game branch.
+    // static imports only; entry.js's dynamic pack imports are the game branch.
     for (const m of text.matchAll(/^import[^'"]*from\s+'([^']+)'/gm)) {
       const target = join(dirname(rel), m[1]).split('\\').join('/');
       walk(target);
@@ -1773,10 +1772,11 @@ test('coming-soon page: Korean only, centred chooser styling, one way back, unmo
 test('page contract: entry.js is the page script, imports no game host, tokens stay in the dark theme', () => {
   const html = readFileSync(join(ROOT, 'public', 'index.html'), 'utf8');
   assert.match(html, /<script type="module" src="src\/entry\.js"><\/script>/);
-  assert.ok(!html.includes('src/app.js'), 'index.html never loads the game host directly');
+  assert.ok(!html.includes('src/packs/'), 'index.html never loads a pack entry directly');
   const entry = readFileSync(join(ROOT, 'src', 'entry.js'), 'utf8');
-  assert.ok(!/^import .*app\.js/m.test(entry), 'app.js is only dynamically imported for a game URL');
-  assert.match(entry, /await import\('\.\/app\.js'\)/);
+  assert.ok(!/^import .*packs\/rop[1-6]\/index\.js/m.test(entry), 'pack entries are only dynamically imported for a game URL');
+  assert.match(entry, /import\('\.\/packs\/rop1\/index\.js'\)/);
+  assert.match(entry, /bootPack1\(\{ search: location\.search, patchMode \}\)/);
   assert.match(entry, /shouldShowFrontDoor\(location\.search\)/);
   const css = readFileSync(join(ROOT, 'public', 'styles.css'), 'utf8');
   assert.match(css, /html\[data-series-select\] main\.stage \{\s*display: none;/);
@@ -1815,48 +1815,37 @@ test('page contract: entry.js is the page script, imports no game host, tokens s
  * Cursor_doingOkKey 0x309e4 -> GameFrame_TimerPause(1) at 0x30a44,
  * MainActivity.toWipiKey KEYCODE_BACK -> CLR -16, GameSurface.onTouchEvent
  * clamp, MainFrame_isPointInLine 0x4db1c (inclusive integer hit tests).
- * Tests drive the REAL exported app.js seams (no source-string checks).
+ * Tests drive the REAL Pack-1 host seams (no source-string checks).
  */
 
-const stubCanvas = (rect) => ({
-  width: 240,
-  height: 400,
-  addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-  getBoundingClientRect: () => ({ ...rect }),
-});
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {},
-  addEventListener() {}, querySelector: () => null,
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
+/** The pure Pack-1 host seams the canvas/room-input route consumes. */
+const appSeams = {
+  backGestureDecision,
+  choiceTapRow,
+  clampTouchToFrame,
+  eventZoneTapDecision,
+  GHOST_CLICK_SLOP_PX,
+  GHOST_CLICK_WINDOW_MS,
+  isLeftSoftkeyPoint,
+  shouldPauseTimerOnConfirm,
+  shouldSwallowGhostClick,
+  skipEntryAllows,
 };
 
-async function importApp(rect = { left: 0, top: 0, width: 360, height: 600 }, cacheKey = '') {
-  const canvas = stubCanvas(rect);
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => tag === 'canvas' ? stubCanvas(rect) : stubElement(),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-    activeElement: null,
+/**
+ * A seam facade whose pointer projection samples `rect` as the #game canvas.
+ * @param {{ left: number, top: number, width: number, height: number }} [rect]
+ * @returns {any}
+ */
+function appForRect(rect = { left: 0, top: 0, width: 360, height: 600 }) {
+  const source = {
+    runtime: { gamePack: { id: 1 } },
+    dom: { canvas: { getBoundingClientRect: () => ({ ...rect }) } },
   };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot; helpers need no boot
-  globalThis.localStorage = memoryStorage();
-  return import(cacheKey ? `../../../src/app.js?room-touch=${cacheKey}` : "../../../src/app.js?__m=4");
+  return {
+    ...appSeams,
+    eventLogicalPoint: (event) => rop1EventLogicalPoint(event, source),
+  };
 }
 
 // Fake snapshots shaped like GameSession.snapshot() for the pure decisions.
@@ -1866,7 +1855,7 @@ const eventSnap = (wait, extra = {}) => ({
 });
 
 test('R37 integer touch space: logical points are floored, no seam gap', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // 1.5x canvas: clientX 195.9 -> raw 130.6, 196.8 -> raw 131.2; y 585 -> 390.
   const left = app.eventLogicalPoint({ clientX: 195.9, clientY: 585 });
   const right = app.eventLogicalPoint({ clientX: 196.8, clientY: 585 });
@@ -1888,8 +1877,8 @@ for (const [name, rect] of [
   ['scaled-offset', { left: 37, top: 29, width: 480, height: 800 }],
 ]) {
   test(`P1 integer pixel (147,226) survives the ${name} canvas transform`, async () => {
-    // A fresh app module binds this test's canvas instead of a cached earlier rect.
-    const app = await importApp(rect, name);
+    // A fresh facade binds this test's canvas instead of a cached earlier rect.
+    const app = appForRect(rect);
     const eventAt = (x, y) => ({
       clientX: rect.left + x * rect.width / 240,
       clientY: rect.top + y * rect.height / 400,
@@ -1900,7 +1889,6 @@ for (const [name, rect] of [
 }
 
 test('R13 tap window: scrolled wide maps stay tappable, bands/letterbox are out', async () => {
-  await importApp();
   const { isWorldPointInDisplayedMap } = await import("../../../src/game/vm.js");
   const { screenToWorld } = await import("../../../src/render/viewport.js");
   // Regression fc-49 (map 7, 350 wide, camera x=55): logical (207,249) ->
@@ -1945,7 +1933,7 @@ test('R13 tap window: scrolled wide maps stay tappable, bands/letterbox are out'
 });
 
 test('R06+R32 EventMgr zone branch: SKIP right, inert left, skip consumes all', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // Right SKIP zone covers the drawn 57x15 button plus the APK's two extra
   // rows above it: x183..239/y383..399 per Approved ROP1-B259 (S06-01).
   assert.equal(isSkipSoftkeyPoint(183, 385), true);
@@ -2003,7 +1991,7 @@ test('R06+R32 EventMgr zone branch: SKIP right, inert left, skip consumes all', 
 });
 
 test('S01-01 SKIP soft key after OK closes an acquisition popup starts skip like # (Approved ROP1-B227 parity)', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // Native rule: EventMgr_closeEvtPopup 0x354dc stores 0xff to descriptor
   // +0x1c..+0x1e, so EventMgr_isNtPopup 0x35518..0x35524 is false from the
   // OK on; the SKIP-strip point then posts 0x23 via MainFrame_checkPointSoftKey
@@ -2032,7 +2020,7 @@ test('S01-01 SKIP soft key after OK closes an acquisition popup starts skip like
 });
 
 test('R07 gas timer pauses only on a real hotspot/item-use dispatch', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // inspectAt shape { hit, dispatched }: dispatched hotspot pauses.
   assert.equal(app.shouldPauseTimerOnConfirm({ hit: { eventId: 3 }, dispatched: true }, { eventId: 3 }), true);
   // No-hit (0x30a48): never pauses.
@@ -2049,7 +2037,7 @@ test('R07 gas timer pauses only on a real hotspot/item-use dispatch', async () =
 });
 
 test('ROP1 native target hits pause even without dispatch while legacy confirms keep their dispatch gate', async () => {
-  const app = await importApp();
+  const app = appForRect();
   const result = { hit: { eventId: 3 }, dispatched: false };
   assert.equal(app.shouldPauseTimerOnConfirm(result, result.hit, { nativeRop1: true }), true);
   assert.equal(app.shouldPauseTimerOnConfirm(result, result.hit), false);
@@ -2060,7 +2048,7 @@ test('ROP1 native target hits pause even without dispatch while legacy confirms 
 });
 
 test('R35 BACK gesture dispatch table (CLR -16 semantics, never exit)', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // Never anything on splash/title, halted, paused, or minigame screens.
   assert.equal(app.backGestureDecision({ screen: 'splash' }), 'ignore');
   assert.equal(app.backGestureDecision({ screen: 'title' }), 'ignore');
@@ -2088,7 +2076,7 @@ test('R35 BACK gesture dispatch table (CLR -16 semantics, never exit)', async ()
 });
 
 test('R36 margin clamp: bezel touches clamp into the 240x400 frame', async () => {
-  const app = await importApp();
+  const app = appForRect();
   assert.deepEqual(app.clampTouchToFrame(-5, 410), { x: 0, y: 399 });
   assert.deepEqual(app.clampTouchToFrame(250, -3), { x: 239, y: 0 });
   assert.deepEqual(app.clampTouchToFrame(120.6, 200.2), { x: 120, y: 200 });
@@ -2098,7 +2086,7 @@ test('R36 margin clamp: bezel touches clamp into the 240x400 frame', async () =>
 });
 
 test('R61 ghost compat-click predicate: same-gesture touch click only', async () => {
-  const app = await importApp();
+  const app = appForRect();
   // Native single dispatch (MainFrame/EventMgr onHandleEvent 0x56964,
   // press/release only): the filter swallows exactly the compatibility
   // click of the touch the routing handled -- same point (sloppy),
@@ -2130,7 +2118,7 @@ test('R61 ghost compat-click predicate: same-gesture touch click only', async ()
 });
 
 test('P1 canvas choice tap routes by row: same-row confirms once, gaps miss', async () => {
-  const app = await importApp();
+  const app = appForRect();
   const { createNativeChoice } = await import("../../../src/ui/native-choice.js");
   const labels = ['이건 꿈이다', '아니, 현실이다'];
   const fresh = (id) => createNativeChoice({
@@ -2181,7 +2169,7 @@ test('VF-02 canvas edge: exact right/bottom edge clamps into 0..239/0..399 like 
   // integer-aligned canvas rect with a tap exactly on the right/bottom
   // edge pixel must feed 239/399 to hit tests, never 240/400.
   const rect = { left: 0, top: 0, width: 240, height: 400 };
-  const app = await importApp(rect, 'vf02-edge');
+  const app = appForRect(rect);
   assert.deepEqual(app.eventLogicalPoint({ clientX: 240, clientY: 200 }), { x: 239, y: 200 });
   assert.deepEqual(app.eventLogicalPoint({ clientX: 120, clientY: 400 }), { x: 120, y: 399 });
   assert.deepEqual(app.eventLogicalPoint({ clientX: 240, clientY: 400 }), { x: 239, y: 399 });
@@ -2212,13 +2200,14 @@ test('VF-02 canvas edge: exact right/bottom edge clamps into 0..239/0..399 like 
  *
  * SCOPE (per job brief):
  * - SKIPPED (pinned elsewhere, queued): pack-3 save wiring
- *   (src/ui/rop3/saves.js:125 + src/app.js saveGameState profile half) and
- *   pack-3 dialogue paint (src/game/rop3/boot.js paintRawText + app.js
- *   advance verdict). tests/saves-faithful-13.test.js and
+ *   (src/ui/rop3/saves.js:125 + the Pack-1 options/saves lane saveGameState
+ *   profile half) and pack-3 dialogue paint (src/game/rop3/boot.js
+ *   paintRawText + the Pack-1 dialogue-reveal lane advance verdict).
+ *   tests/saves-faithful-13.test.js and
  *   tests/packs23-dialogue-faithful.test.js are the worked examples.
  * - SKIPPED (sibling-owned): the pack-2 save seam
- *   (src/game/rop2/saves.js + src/ui/rop2/host/saves.js + the app.js
- *   rop2Session save and installRunSave methods).
+ *   (src/game/rop2/saves.js + src/packs/rop2/ui/host/saves.js + the Pack-2
+ *   session-bridge save and installRunSave methods).
  * - DEFECT-green below: assertions that document a live defect and stay
  *   green until the defect is fixed (they fail on any silent change).
  *
@@ -2243,22 +2232,22 @@ test('fixture key tables match the live consumer contracts', () => {
 /* ---------------- pack-3 run projection: 30/30 keys agree --------------- */
 
 function projectRoP3Block() {
-  const host = src('packs/rop3/index.js');
-  const start = host.indexOf('function projectRoP3RunRecord() {');
-  const end = host.indexOf('function importRoP3RunRecord', start);
+  const host = src('packs/rop3/host/art-saves.js');
+  const start = host.indexOf('function projectRoP3RunRecordImpl(c) {');
+  const end = host.indexOf('function landRoP3RunBanks', start);
   assert.ok(start !== -1 && end > start, 'projection block found');
   return host.slice(start, end);
 }
 
 test('p3 run seam: projection supplies every RUN_SAVE_FIELDS key', () => {
   const block = projectRoP3Block();
-  const supplied = [...block.matchAll(/^\s{8}([A-Za-z0-9_]+):/gm)].map((m) => m[1]);
+  const supplied = [...block.matchAll(/^\s{4}([A-Za-z0-9_]+):/gm)].map((m) => m[1]);
   assert.deepEqual([...supplied].sort(), [...TABLES.rop3RunFields].sort());
 });
 
 test('p3 item seam: saveGameState supplies item.itemSlots; codec reads exactly that', () => {
-  const host = src('packs/rop3/index.js');
-  assert.ok(host.includes('item: { itemSlots: rop3.session.game.itemSlots }'), 'producer supplies item.itemSlots');
+  const host = src('packs/rop3/host/session-bridge.js');
+  assert.ok(host.includes('item: { itemSlots: c.rop3.session.game.itemSlots }'), 'producer supplies item.itemSlots');
   const adapter = src('packs/rop3/ui/saves.js');
   assert.ok(adapter.includes('encodeItemSave(bundle.item ?? bundle.game)'), 'consumer encodes the item half');
   // The miss defaults silently (?? [] -> 16 empty-sentinel slots, 0xFF per
@@ -2370,7 +2359,7 @@ test('p1 checkpoint edge: absent timerRemainingMs throws (fail-closed), not sile
 /* ---------------- pack-2 select/popup shapes agree ---------------------- */
 
 test('p2 select seam: session projects the 7 keys the adapter reads', () => {
-  const host = src('packs/rop2/index.js');
+  const host = src('packs/rop2/host/session-bridge.js');
   const start = host.indexOf('selectState() {');
   const end = host.indexOf('selectMove(row)', start);
   assert.ok(start !== -1 && end > start, 'rop2 selectState block found');
@@ -2550,14 +2539,17 @@ test('p4 profile: loader output cannot feed the importer (throws, loud, latent)'
 });
 
 test('p2 title: unwired menu targets throw out of the seam (loud)', () => {
-  // menuActivate/startActivate forward options/help/network/cash-shop/quit
-  // to session.titleActivate, and the app seam throws `MISSING` for them:
+  // activateMainMenuRow handles start/help/network/cash-shop/quit in the
+  // adapter itself; options and any other unwired main-menu row (and the
+  // start-menu collection arm) fall through to
+  // callSeam(t.ctx.session, 'titleActivate',
+  // target, row), and the app seam throws `MISSING` for unwired targets:
   // the tap dies LOUDLY (no silent default). Sibling-owned surfaces may
   // wire them later; until then the throw is the contract.
-  const host = src('packs/rop2/index.js');
+  const host = src('packs/rop2/host/session-bridge.js');
   assert.ok(host.includes('title action "${String(target)}" has no wired surface'), 'app seam throws for unwired targets');
   const title = src('packs/rop2/ui/host/title.js');
-  assert.ok(title.includes("callSeam(ctx.session, 'titleActivate', target, row)"), 'adapter forwards raw (throw propagates)');
+  assert.ok(title.includes("callSeam(t.ctx.session, 'titleActivate', target, row)"), 'adapter forwards raw (throw propagates)');
 });
 
 /* Move-back-means: this is the flip of the old "relies on boot defaults, no
@@ -2569,11 +2561,11 @@ test('p2 title: unwired menu targets throw out of the seam (loud)', () => {
  * shape back would resurrect the extra OK taps on 4+-line op37/41 boxes
  * (49 opening lines incl. text 88). */
 test('rop2 dialogue paging threads the live opcode/mode/width from the VM wait (D3)', () => {
-  const host = src('packs/rop2/index.js');
-  assert.match(host, /rop2DialoguePageView\(snap\.dialogue\.rawText, rop2DialoguePaging\.pageIndex, \{/,
+  const host = src('packs/rop2/host/input-router.js');
+  assert.match(host, /rop2DialoguePageView\(snap\.dialogue\.rawText, c\.state\.dialogue\.pageIndex, \{/,
     'the one live caller passes the opts object (boot default is only the fallback)');
   assert.match(host, /op: snap\.dialogue\.opcode/, 'opcode rides the snapshot into the page budget');
-  assert.match(host, /rop2TextBoxWrapWidth\(snap\.dialogue\.opcode, \{ mode: snap\.dialogue\.mode, lcdW: canvas\.width \}\)/,
+  assert.match(host, /rop2TextBoxWrapWidth\(snap\.dialogue\.opcode, \{ mode: snap\.dialogue\.mode, lcdW: c\.canvas\.width \}\)/,
     'wrap width resolves through the ladder with the LIVE canvas width (never a bake)');
 });
     });

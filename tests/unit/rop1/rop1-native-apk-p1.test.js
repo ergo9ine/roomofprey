@@ -4,7 +4,12 @@ import { resolve as __suiteResolve } from 'node:path';
 import { createPack1NativeRandom } from '../../../src/game/native-random.js';
 import { combineItems, disassembleItem, hitTest, inspectAt, isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout, transferItemTo, tryRoomEdge, useItemOn, useTransferredItemOn } from '../../../src/game/player-actions.js';
 import { ROP1_PACK, ROP2_PACK, ROP3_PACK, ROP4_PACK, ROP5_PACK, ROP6_PACK } from '../../../src/game/registry.js';
+import { mapSpriteDraws } from '../../../src/packs/rop1/host/dialogue-reveal.js';
 import { decodeFunctionChunk, parseConditionChunk } from '../../../src/game/script.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { installRop2HostStack } from '../../../src/packs/rop2/host/stack.js';
+import { createRop4InputBridge } from '../../../src/packs/rop4/host/input-bridge.js';
+import { createHostShell, isPrimaryPointerButton } from '../../../src/platform/shell/host-shell.js';
 import { getSwitchEvent, getSwitchKeyword, insertItem, setSwitchChar, setSwitchEvent } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { APPROVED_POPUP_TEXT_OVERRIDES, INSTRUCTION_TEXTS } from '../../../src/minigames/constants.js';
@@ -26,12 +31,11 @@ import { directionParts, loadSprites, safeDirectionParts } from '../../../src/re
 import { frameSizeForViewport } from '../../../src/ui/frame-shell.js';
 import { createGestureGate, observeHostLayout } from '../../../src/ui/gesture-gate.js';
 import { nameHash, readAssetVfs } from '../../../tools/rop-audit/rop1-assets-fast-audit.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { CAMERA_INPUT_CASES, cameraInputCommands, cameraInputHost } from '../../../tools/rop-audit/rop1-camera-input-cpu-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { cursorCameraCommands, cursorCameraPlans, readCursorCameraStates } from '../../../tools/rop-audit/rop1-cursor-camera-cpu-audit.mjs';
 import { dispatchMiniPanelKey, miniActionCases, miniActionCommands, miniIdleCases, verifyNativeCommands } from '../../../tools/rop-audit/rop1-mini-action-pixel-audit.mjs';
-import { createMiniExitDom, createMiniExitHost, HOST_NAMES, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
+import { createMiniExitDom, createMiniExitHost, loadMiniExitModules } from '../../../tools/rop-audit/rop1-mini-exit-fast-audit.mjs';
 import { createDexBridgeFactory } from '../../../tools/rop-audit/rop1-mini-lifecycle-fast-audit.mjs';
 import { cp949BytesOfText, layoutMiniPopupBytes, readMiniPopupTexts } from '../../../tools/rop-audit/rop1-mini-popup-fast-audit.mjs';
 import { verifyPopupPrimitive } from '../../../tools/rop-audit/rop1-mini-popup-pixel-cpu-audit.mjs';
@@ -42,7 +46,8 @@ import { roomTitleCommands, TITLE_MAPS } from '../../../tools/rop-audit/rop1-roo
 import { decodeVisibilityPng } from '../../../tools/rop-audit/rop1-room-visibility-fast-audit.mjs';
 import { decodeSlatePacked } from '../../../tools/rop-audit/rop1-slate-render-fast-audit.mjs';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
-import { hostContext, invoke, listenerSource, loadFunctions, pointer, settle } from '../../helpers/host-input-source.js';
+import { createRop1HostContext, pointer, settle } from '../../helpers/rop1-host-test-harness.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { makeS05Host } from '../../helpers/s05-input-host.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
@@ -107,14 +112,60 @@ class Surface {
     return stopped;
   }
 }
+const BOUNDARY_CANVAS_RECT = Object.freeze({ left: 0, top: 0, width: 240, height: 400 });
+
+/** Pack 4 owns its gate inside the real input bridge (`host.rop4Gesture`). */
+function createRop4FixtureBoundary({ owner, canvas, point, release }) {
+  const host = {
+    gate: { isCurrent: () => true }, token: 1, canvas, doc: owner, win: null,
+    rop4AppHidden: false, rop4Boot: { session: null }, rop4Frontend: null, scope: null,
+    frontMount: null,
+    rop4Mini: null, rop4Event: null, rop4Press: null, worldGesture: false, rop4Cursor: null,
+    hudInput: () => false, hudTick() {}, hudLift: () => false,
+    miniPointer() {}, eventPointer: () => false,
+    audioPlayer: { retryBlocked() {} }, uiSfx: () => {}, paintPressHighlight() {},
+    gestureFor: () => ({ owner: 'world', element: null, rect: null }),
+    maybeReanchorCursor() {}, isEditableKeyTarget: () => false,
+  };
+  createRop4InputBridge(host);
+  host.canvasPoint = point;
+  host.canvasRelease = (event, entry) => release(entry);
+  return { boundary: host.bindHostBoundary(), gesture: host.rop4Gesture };
+}
+
+/** Bind each pack's REAL production input boundary through its installed host. */
+function bindFixtureBoundary(pack, { owner, canvas, point, release, isLive, gesture }) {
+  if (pack === 1) {
+    const c = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      doc: owner,
+      screen: 'game',
+      canvas: { ...canvas, ownerDocument: owner },
+    });
+    return { boundary: c.bindPackHostInput(gesture, isLive, point, release), gesture };
+  }
+  if (pack === 4) return createRop4FixtureBoundary({ owner, canvas, point, release });
+  const shell = createHostShell({ pack: { id: pack }, doc: owner, win: null });
+  return {
+    boundary: shell.bindPackHostInput({ owner, canvas, gesture, isLive, point, release }),
+    gesture,
+  };
+}
+
 function boundaryFixture(pack) {
-  const owner = new Surface(), gesture = createGestureGate(), trace = [];
+  const owner = new Surface(), trace = [];
   let live = true;
-  const context = hostContext(pack, { document: owner,
-    canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }) } });
-  loadFunctions(context, ['bindPackHostInput', 'isEditableKeyTarget', 'keyActionFor']);
-  const boundary = context.bindPackHostInput(gesture, () => live,
-    event => ({ x: event.clientX, y: event.clientY }), entry => trace.push([20, entry.x, entry.y, entry.id]));
+  const rect = pack === 4
+    ? { left: 0, top: 0, width: 400, height: 240 }
+    : BOUNDARY_CANVAS_RECT;
+  const canvas = pack === 4
+    ? { dataset: {}, width: 400, height: 240, addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => rect }
+    : { getBoundingClientRect: () => rect };
+  const point = event => ({ x: event.clientX, y: event.clientY });
+  const release = entry => trace.push([20, entry.x, entry.y, entry.id]);
+  const { boundary, gesture } = bindFixtureBoundary(pack, {
+    owner, canvas, point, release, isLive: () => live, gesture: createGestureGate(),
+  });
   const down = event => owner.emit('pointerdown', event, e => {
     // The target owner shares the capture gate; the SAME event cannot flush twice.
     const result = gesture.pointerDown(e, e.clientX, e.clientY);
@@ -180,37 +231,38 @@ test('shared host suppresses a rejected pointer click; keyboard activation stays
   h.down(pointer(7, 10, 20, true)); h.down(pointer(8, 30, 40, false)); h.down(pointer(9, 50, 60, false));
   h.owner.emit('pointercancel', pointer(9));
   let activations = 0;
-  h.owner.emit('click', { pointerId: 9, detail: 0 }, () => activations++);
-  h.owner.emit('click', { pointerId: 9, detail: 1 }, () => activations++);
-  h.owner.emit('click', { pointerId: 9, detail: 0 }, () => activations++);
+  const click = { pointerId: 9, detail: 0, preventDefault() {}, stopPropagation() {} };
+  const clickDetail1 = { pointerId: 9, detail: 1, preventDefault() {}, stopPropagation() {} };
+  h.owner.emit('click', click, () => activations++);
+  h.owner.emit('click', clickDetail1, () => activations++);
+  h.owner.emit('click', { ...click }, () => activations++);
   assert.equal(activations, 2);
   h.setLive(false);
-  for (const type of ['keydown', 'keyup']) assert.equal(h.owner.emit(type, { key: 'Enter' }), true);
+  const keyEvent = { key: 'Enter', preventDefault() {}, stopPropagation() {} };
+  for (const type of ['keydown', 'keyup']) assert.equal(h.owner.emit(type, { ...keyEvent }), true);
 });
 
 for (const route of ['capture', 'direct']) test(`D01 pack-1 paused chrome aliases work through the ${route} keydown gate`, () => {
   const owner = new Surface(), chrome = [], guest = [];
-  const context = hostContext(1, {
-    // TitleFrame_KeyPressed 0x5e1e8 owns title input; no room session is loaded.
-    document: owner, appHidden: false, paused: true, halt: false, screen: 'title', session: null,
+  const context = createRop1HostContext({
+    GAME_PACK: { id: 1 },
     canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }) },
-    titleMenu: { state: { view: 'main' } }, minimapController: { isOpen: () => false },
+    // TitleFrame_KeyPressed 0x5e1e8 owns title input; no room session is loaded.
+    screen: 'title', paused: true, halt: false, session: null,
+    titleMenu: { state: { view: 'main' } },
+    minimapController: { isOpen: () => false },
     nativeTitleReturnOwnsInput: () => false, deleteNoticeBodyKeyRoute: () => 'pass',
     ackFocusedItemNoticeEnter: () => false, ackFocusedCombineInstructionEnter: () => false,
     rankingOverlay: null, exitOverlay: null, secondary: null,
-    isNativeActivatableTarget: () => false, isEditingTarget: () => false,
-    keyForEvent: () => 'ok', unlockAudio() {}, dispatchTitleKey: key => guest.push(['down', key]),
+    unlockAudio() {}, dispatchTitleKey: key => guest.push(['down', key]),
     releaseNativeRoomKey: action => guest.push(['up', action]),
     toggleSoundMuted: () => chrome.push('sound'), toggleFullscreen: () => chrome.push('fullscreen'),
   });
-  loadFunctions(context, ['bindPackHostInput', 'isEditableKeyTarget', 'keyActionFor']);
-  context.bindPackHostInput(createGestureGate(), context.pack1InputLive, () => null, () => {});
-  const down = listenerSource('keydown', 'ackFocusedItemNoticeEnter');
-  const up = listenerSource('keyup', 'releaseNativeRoomKey');
+  const down = event => context.handleDocumentKeyDown(event);
+  const up = event => context.handleDocumentKeyUp(event);
   const fire = (type, event) => {
-    const target = e => invoke(context, type === 'keydown' ? down : up, e);
-    if (route === 'capture') return owner.emit(type, event, target);
-    target(event);
+    if (route === 'capture') return owner.emit(type, event, e => (type === 'keydown' ? down(e) : up(e)));
+    if (type === 'keydown') down(event); else up(event);
   };
   const key = (key, code, extra = {}) => ({ key, code, target: { tagName: 'BODY' }, preventDefault() {}, ...extra });
   const aliases = [key('m', 'KeyM'), key('f', 'KeyF'), key('ㅡ', 'KeyM'), key('ㄹ', 'KeyF')];
@@ -232,16 +284,61 @@ for (const route of ['capture', 'direct']) test(`D01 pack-1 paused chrome aliase
   assert.deepEqual(guest, [['down', 'ok'], ['up', 'left']], 'live guest keys still reach their owners');
 });
 
+/** Real modular Pack-2 host: state + the installed input-router lane. */
+function createRop2TapContext() {
+  const c = {
+    canvas: { dataset: {}, width: 240, height: 400, getBoundingClientRect: () => BOUNDARY_CANVAS_RECT },
+    state: createRop2HostState(),
+    patchPolicy: null,
+    gate: { isCurrent: () => true },
+    token: 7,
+    doc: null, win: null, ports: null,
+    renderer: { ctx: {} },
+    isPrimaryPointerButton,
+    eventLogicalPoint: event => ({ x: event.clientX, y: event.clientY }),
+    locationHref: () => 'http://localhost/?game=2',
+    locationSearch: () => '',
+    mkButton: () => null, notify: () => {}, reportError: () => {}, restoreActivePolicy: () => {},
+    rop2Status: () => {}, rop2Hud: { eventZonesOf: () => ({}) }, setMarginTapHandler: () => {},
+    rop2: {
+      appHidden: false,
+      menuLoading: null,
+      session: {
+        wait: null, game: {}, gameFrameCount: 0, pendingLoader: null,
+        snapshot: () => ({ wait: null, queue: [], error: null }),
+      },
+    },
+    booted: true,
+  };
+  c.sessionSignal = new AbortController().signal;
+  c.state.session.gameStarted = true;
+  c.state.input.softkeyStarted = true;
+  installRop2HostStack(c);
+  return c;
+}
+
+/** Real modular Pack-3 host: state + the installed input-router lane. */
+function createRop3TapContext(release) {
+  const { c } = createRop3HostContext();
+  c.isPrimaryPointerButton = isPrimaryPointerButton;
+  c.eventLogicalPoint = event => ({ x: event.clientX, y: event.clientY });
+  c.state.input.softkeyTapBusy = true;
+  c.rop3DeliverTouchUp = entry => release(entry);
+  return c;
+}
+
 for (const pack of [2, 3]) test(`D02 pack-${pack} non-primary buttons cannot occupy or flush gesture slots`, async () => {
   const calls = [], releases = [];
-  const context = hostContext(pack, {
-    [`rop${pack}SoftkeyTapBusy`]: false,
-    eventLogicalPoint: event => ({ x: event.clientX, y: event.clientY }),
-    [`handleRoP${pack}SoftkeyTap`]: async event => { calls.push(event.pointerId); },
-    rop3DeliverTouchUp: entry => releases.push(entry.id),
-  });
-  loadFunctions(context, ['isPrimaryPointerButton', `runRoP${pack}SoftkeyTap`]);
-  const gesture = context[`rop${pack}Gesture`];
+  const context = pack === 2 ? createRop2TapContext() : createRop3TapContext(entry => releases.push(entry.id));
+  const gesture = context.state.input.gesture;
+  const admit = gesture.pointerDown.bind(gesture);
+  gesture.pointerDown = (event, x, y) => {
+    const result = admit(event, x, y);
+    if (result.admitted) calls.push(event.pointerId);
+    return result;
+  };
+  // A busy dispatch slot keeps the async tap body out of this admission test.
+  context.state.input.softkeyTapBusy = true;
   const tap = async event => { context[`runRoP${pack}SoftkeyTap`](event); await settle(); };
   for (const button of [1, 2]) {
     await tap({ ...pointer(10 + button, 10, 20, true), pointerType: 'mouse', button });
@@ -296,24 +393,35 @@ test('native controller drops hidden DOWN/UP even before the lifecycle callback;
 });
 
 test('pack-1 room/title keys drop at every not-started/paused/hidden boundary', () => {
-  const blocked = [{ appHidden: true }, { paused: true }, { document: { hidden: true } }, { halt: true }, { screen: 'loading' }];
+  const blocked = [{ appHidden: true }, { paused: true }, { doc: { hidden: true } }, { halt: true }, { screen: 'loading' }];
   for (const state of blocked) {
     const input = new NativeCursorInput(); input.queueKey({ kind: 'direction', dx: -1, dy: 0, startedAt: 1000 });
     let titleKeys = 0;
-    const context = hostContext(1, { appHidden: false, paused: false, halt: false, screen: 'game',
-      session: { gamePack: { id: 1 }, nativeCursorInput: input, snapshot: () => ({ wait: null }) }, mg: null,
-      nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false }, quickSaveOwnsInput: () => false,
-      isRoomIdle: () => true, pendingNativeMenuOpen: null, pendingNativeQuickSave: null,
+    const testDoc = state.doc ?? { hidden: false, addEventListener() {} };
+    globalThis.document = testDoc;
+    const context = createRop1HostContext({
+      GAME_PACK: { id: 1 },
+      doc: testDoc,
+      appHidden: false, paused: false, halt: false, screen: 'game',
+      session: {
+        gamePack: { id: 1 }, nativeCursorInput: input,
+        snapshot: () => ({ error: null, wait: null, queue: [], cursor: { x: 0, y: 0 } }),
+      },
+      mg: null,
+      nativeMenu: { isOpen: () => false },
+      minimapController: { isOpen: () => false },
+      quickSaveOwnsInput: () => false,
+      pendingNativeMenuOpen: null, pendingNativeQuickSave: null,
       titleMenu: { state: { view: 'main' }, pressKey: () => { titleKeys++; return {}; } },
-      ...state });
-    loadFunctions(context, ['releaseNativeRoomKey', 'dispatchTitleKey']);
+      ...state,
+    });
     context.releaseNativeRoomKey('left');
     assert.equal(input.key.dx, -1, 'dropped UP preserves the real cursor latch');
     if (state.screen !== 'loading') context.screen = 'title';
     context.dispatchTitleKey('Enter');
     assert.equal(titleKeys, 0);
     // A live positive control uses exactly the same guest release function.
-    context.appHidden = false; context.paused = false; context.halt = false; context.document.hidden = false; context.screen = 'game';
+    context.appHidden = false; context.paused = false; context.halt = false; context.doc.hidden = false; context.screen = 'game';
     context.releaseNativeRoomKey('left');
     // Approved ROP1-B90 (S05-12): the live key-up reaches the slot and, because
     // KeyProcess has not seen the press yet, is latched for the next Process.
@@ -446,7 +554,7 @@ for (const r of manifest.records) {
   if (first && byId[first]) imageDimensions[parseInt(m[1], 10)] = { w: byId[first].width, h: byId[first].height };
 }
 
-/** Drive Renderer.prototype.paintMap with the host's covered option (app.js:9644, renderer.js:511/548). */
+/** Drive Renderer.prototype.paintMap with the host's covered option (room-paint lane, renderer.js:511/548). */
 function paintRoomCount(snap) {
   let drawImageCalls = 0;
   const noop = () => {};
@@ -1730,13 +1838,6 @@ test('Approved ROP1-B347 (S04-V03): marker hygiene in src/render/renderer.js', (
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-camera-input-guard", async () => {
-const source = readFileSync('src/app.js', 'utf8');
-function earnedReservation() {
-  const map = { id: 900, imageId: 0, doors: [], sprites: [], conditions: { chunks: [{ id: 0, hex: '' }] },
-    functions: { chunks: [] }, strings: { entries: [] } };
-  const s = new GameSession({ mapsJson: { maps: [map] }, spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 301, h: 176 } } });
-  s.enterMap(900); s.moveCursorImmediate(249, 56, 'test'); s.endEventToIdle(); return s;
-}
 test('original ARM rejects every key before dispatch when camera state is nonzero', () => {
   const native = readReviewedNative(readPack1ApkMember(readFileSync('roomofprey1_64bit_v6.apk'), 'assets/guest/libroomofprey1.arm32'));
   for (const [at, word] of [[0x3d7ac, 0xeb004396], [0x3d7b0, 0xe3500000], [0x3d7b4, 0x1a000066]]) {
@@ -1782,21 +1883,51 @@ test('a later menu key replaces the stored key during camera movement and still 
 
 
 test('EventMgr delay/dialogue/popup and choice reference owners are not camera-gated', () => {
-  const base = earnedReservation().snapshot();
-  for (const [wait, expected] of [['delay', 'delay'], ['dialogue', 'dialogue'], ['popup', 'popup']]) {
-    const host = cameraInputHost(source, { ...base, wait }); host.run(-5); assert.ok(host.calls.includes(expected));
+  const h = makeS05Host({ w: 301, h: 176 });
+  h.session.moveCursorImmediate(249, 56, 'test');
+  h.c.paintOwner.busy = () => false;
+  const labels = [];
+  h.c.api.runAction = label => { labels.push(label); };
+  let cuts = 0;
+  h.session.cutDelay = () => { cuts += 1; };
+  let dismissals = 0;
+  h.c.api.dismissPopupOfType = () => { dismissals += 1; };
+  for (const [wait, expected] of [['delay', null], ['dialogue', 'dialogue'], ['popup', null]]) {
+    labels.length = 0; cuts = 0; dismissals = 0;
+    h.session.wait = wait;
+    if (wait === 'popup') h.session.popup = { type: 2 };
+    h.c.advanceInput(-5);
+    if (expected) assert.ok(labels.includes(expected), `${wait} wait reaches its owner`);
+    else if (wait === 'delay') assert.equal(cuts, 1, 'delay wait is cut by the OK owner');
+    else assert.equal(dismissals, 1, 'popup wait is dismissed by the OK owner');
   }
-  const choice = cameraInputHost(source, { ...base, wait: 'select', select: { id: 1, confirmed: false } }, { choiceOwner: null, consumeNativeChoicePoint: () => {} });
-  choice.run(-16);
-  const menu = choice.calls.find(x => Array.isArray(x) && x[0] === 'menu'); assert.ok(menu); assert.equal(menu[2].choiceRef, true);
+  h.session.wait = 'select';
+  h.session.select = { id: 1, confirmed: false, options: [{ id: 1, label: 'A' }] };
+  h.c.choiceOwner = { session: h.session, id: 1 };
+  assert.equal(h.c.openNativeMenu(0), true, 'choice reference opens without camera gating');
+  assert.equal(h.c.nativeMenu.isOpen(), true);
+  assert.equal(h.c.nativeMenu.snapshot().choiceRef, true);
 });
 test('existing modal/pause/mini owners stay authoritative; non-Pack1 snapshot stays interactive', () => {
-  const s = earnedReservation();
-  for (const options of [{ paused: true }, { mg: {} }, { nativeMenu: { isOpen: () => true } }]) {
-    const host = cameraInputHost(source, s.snapshot(), options); host.run(-5); assert.deepEqual(host.calls, []);
+  for (const options of ['paused', 'mini', 'menu']) {
+    const h = makeS05Host({ w: 301, h: 176 });
+    h.session.moveCursorImmediate(249, 56, 'test');
+    h.c.paintOwner.busy = () => false;
+    const labels = [];
+    h.c.api.runAction = label => { labels.push(label); };
+    if (options === 'paused') h.c.paused = true;
+    else if (options === 'mini') h.c.mg = {};
+    else h.c.nativeMenu.open(0, {});
+    h.c.advanceInput(-5);
+    assert.deepEqual(labels, [], `${options} owner blocks the generic advance`);
   }
-  s.gamePack = ROP2_PACK; const snap = s.snapshot(); assert.equal(Object.hasOwn(snap, 'cursorCameraTarget'), false);
-  const host = cameraInputHost(source, snap); host.run(-5); assert.deepEqual(host.calls, ['confirm']);
+  const h = makeS05Host({ w: 301, h: 176 });
+  h.c.paintOwner.busy = () => false;
+  const labels = [];
+  h.c.api.runAction = label => { labels.push(label); };
+  h.session.gamePack = ROP2_PACK;
+  h.c.advanceInput(-5);
+  assert.ok(labels.includes('inspect'), 'non-Pack1 snapshot stays interactive');
 });
     });
   } finally {
@@ -2098,8 +2229,9 @@ const root = resolve(__TESTS_DIR, '..');
 const enter = { key: 'Enter', code: 'Enter' };
 async function mounted(run) {
   const m = await loadMiniExitModules(root), env = createMiniExitDom(root);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
-  const h = createMiniExitHost(host, m, env, 1);
+  // The modular mini-exit host installs the real Pack-1 lanes itself; this
+  // audit harness takes no legacy host source snapshot any more.
+  const h = createMiniExitHost({}, m, env, 1);
   try { await run(h); } finally { h.close(); env.restore(); }
 }
 
@@ -2181,21 +2313,38 @@ test('ID1 cold preparation uses neutral release and old OK-release artifacts fai
 // and attachRop1Display when bound.
 test('minigame host slice guards consumeNativeChoicePoint and mounts cleanly in non-raster hosts while invoking bound hooks', async () => {
   const m = await loadMiniExitModules(root), env = createMiniExitDom(root);
-  const appSrc = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-  const baseHost = extractHostFunctions(appSrc, HOST_NAMES);
-  const hostWithBindings = {
-    ...baseHost,
-    source: `${baseHost.source}
-function consumeNativeChoicePoint() { session.__l23cChoiceChecks = (session.__l23cChoiceChecks ?? 0) + 1; }
-function attachRop1Display(target) { session.__l23cAttachedCanvas = target; }
-`,
+  // Stage the fixture canvas so the real Pack-1 display adapter can attach:
+  // attachRop1Display needs closest('.frame-wrap')/.stage, a computed-style
+  // window and measured geometry. These are presentation seams only; the
+  // mounted minigame controller and host lanes stay untouched.
+  const elProto = env.support.El.prototype;
+  const stagedDocument = {
+    documentElement: { dataset: {} },
+    defaultView: {
+      devicePixelRatio: 1,
+      getComputedStyle: () => ({}),
+      addEventListener() {}, removeEventListener() {},
+      matchMedia: () => ({ addEventListener() {}, removeEventListener() {} }),
+    },
+    querySelector: () => null,
   };
-  const h = createMiniExitHost(hostWithBindings, m, env, 1);
+  Object.defineProperty(elProto, 'ownerDocument', { configurable: true, get: () => stagedDocument });
+  elProto.closest = function closest() { return this; };
+  elProto.getRootNode = function getRootNode() { return { host: null }; };
+  elProto.getBoundingClientRect = function getBoundingClientRect() {
+    return { left: 0, top: 0, width: 240, height: 400, right: 240, bottom: 400 };
+  };
+  const h = createMiniExitHost({}, m, env, 1);
   try {
     assert.equal(h.mounted.controller.ready, true, 'non-raster host slice starts ready without createImageBitmap deadlock');
     assert.equal(h.mounted.controller._gesture?.accepting, false, 'mountMinigame forwards pack1Gesture when bound');
-    assert.ok((h.session.__l23cChoiceChecks ?? 0) >= 1, 'pack-1 gameStep invokes consumeNativeChoicePoint when bound');
-    assert.equal(h.session.__l23cAttachedCanvas, h.mounted.currentCanvas(), 'commitPresentation forwards minigame canvas to attachRop1Display when bound');
+    const miniCanvas = h.mounted.currentCanvas();
+    assert.equal(typeof miniCanvas.rop1DisplayPoint, 'function', 'commitPresentation forwards the minigame canvas to attachRop1Display');
+    assert.equal(miniCanvas.style.width, '100%', 'the attached canvas owns the staged frame width');
+    let choiceChecks = 0;
+    h.ctx.api.consumeNativeChoicePoint = () => { choiceChecks += 1; };
+    h.ctx.gameStep(1);
+    assert.ok(choiceChecks >= 1, 'pack-1 gameStep invokes consumeNativeChoicePoint when bound');
     h.advanceFrame(0);
     dispatchMiniPanelKey(h, enter, 'keydown');
     h.advanceFrame(55);
@@ -2338,14 +2487,13 @@ test('popup draws integer border and original glyphs; arrow is one pixel up only
 
 test('mounted popup announces missing font/arrow and arrow decode failure, not normal loading', async () => {
   const root = resolve(__TESTS_DIR, '..'), m = await loadMiniExitModules(root);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
   for (const mode of ['font', 'arrow', 'decode']) {
     const env = createMiniExitDom(root); let h;
     try {
       if (mode === 'decode') globalThis.Image = class {
         set src(url) { Promise.resolve().then(() => this.onerror?.(new Error(url))); }
       };
-      h = createMiniExitHost(host, m, env, 4, { beforeMount(c) {
+      h = createMiniExitHost({}, m, env, 4, { beforeMount(c) {
         if (mode === 'font') c.bitmapFont = null;
         if (mode === 'decode') c.childItems = name => name === 'p/RMGC'
           ? [null, null, null, null, { url: '/synthetic-decode-failure', format: 'png' }] : [];
@@ -2419,30 +2567,25 @@ test('actual extracted app draw/phase owner consumes initial-Y order without new
   const manifest = JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL)));
   // Only the actual draw/phase functions and real resource inputs are
   // needed. No GameSession, untracked historical records, or game run.
-  const c = vm.createContext({
-    sprites: loadSprites(spritesJson), safeDirectionParts,
-    childItems(name) {
-      const record = manifest.records.find(r => r.name === name);
-      assert.ok(record);
-      return record.imageIds.map(id => {
-        const image = manifest.images.find(im => im.id === id); assert.ok(image);
-        return { url: image.src, format: image.format };
-      });
-    },
-  });
-  const extracted = extractHostFunctions(readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8'),
-    ['mapSpriteDraws', 'normalizePlacedFrame']);
-  vm.runInContext(extracted.source, c);
+  const childItems = (name) => {
+    const record = manifest.records.find(r => r.name === name);
+    assert.ok(record);
+    return record.imageIds.map(id => {
+      const image = manifest.images.find(im => im.id === id); assert.ok(image);
+      return { url: image.src, format: image.format };
+    });
+  };
+  const context = { sprites: loadSprites(spritesJson), childItems };
   const layout = resolveSceneLayout(map4, snapshot({ spriteMotions: { 3: 1 } }));
   const log = [], skipped = [];
-  const draws = c.mapSpriteDraws(layout, skipped, { storedFor: () => 0 }, log);
+  const draws = mapSpriteDraws(layout, skipped, { storedFor: () => 0 }, log, context);
   assert.deepEqual(skipped, []);
   assert.deepEqual(Array.from(log, entry => entry.resourceId), [18, 13, 15, 19, 17, 14, 16]);
   assert.deepEqual(Array.from(draws, entry => [entry.x, entry.y]), layout.spriteDrawOrder.map(item => [item.x, item.y]));
   assert.deepEqual(Array.from(log, entry => entry.rendered), Array(7).fill(0));
   const hidden = resolveSceneLayout(map4, snapshot({ objShow: { '5:2': false } }));
   const heldLog = [];
-  c.mapSpriteDraws(hidden, [], { storedFor: () => 0 }, heldLog);
+  mapSpriteDraws(hidden, [], { storedFor: () => 0 }, heldLog, context);
   assert.deepEqual(Array.from(heldLog, entry => entry.resourceId), [18, 13, 15, 19, 14, 16]);
 });
 
@@ -2639,11 +2782,11 @@ test('native room banner has all 24 phases and is independent of map dimensions'
 });
 
 test('only room-banner name drops floor; save/title notifications retain existing names', () => {
-  const ctx = vm.createContext({ maps: new Map([[17, { floor: '3층', name: '액자의방' }]]) });
-  vm.runInContext(extractHostFunctions(readFileSync('src/app.js', 'utf8'), ['mapTitleText']).source, ctx);
-  assert.equal(ctx.mapTitleText(17), '3층 액자의방');
-  assert.equal(ctx.mapTitleText(17, { roomBanner: true }), '액자의방');
-  assert.equal(ctx.mapTitleText(999, { roomBanner: true }), null);
+  const context = createRop1HostContext({ GAME_PACK: { id: 1 } });
+  context.maps = new Map([[17, { floor: '3층', name: '액자의방' }]]);
+  assert.equal(context.mapTitleText(17), '3층 액자의방');
+  assert.equal(context.mapTitleText(17, { roomBanner: true }), '액자의방');
+  assert.equal(context.mapTitleText(999, { roomBanner: true }), null);
 });
 
 test('CPU title oracle starts original opcode and never writes native counters/geometry', () => {
@@ -2979,12 +3122,9 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     nativeRandom: rng,
   });
 
-  const c = vm.createContext({
+  const c = createRop1HostContext({
     GAME_PACK: gamePack,
     INSPECT: false,
-    ROP1_HUD_DESCRIPTOR,
-    STANDARD_BORDER,
-    STANDARD_FILL_ALPHA,
     session,
     maps,
     sprites,
@@ -3001,22 +3141,6 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
     timerRun: { running: false, remainingMs: 0, expiredWhilePaused: false },
-    resolveInitialBg,
-    resolveSceneLayout,
-    viewportGeometry,
-    dialogueLayout,
-    planHudForSnapshot,
-    groupChildren,
-    singleImage,
-    directionParts,
-    safeDirectionParts,
-    effectImagePlacement,
-    portraitPlacement,
-    describeCursor,
-    flashlightRadiusFor,
-    isRoomIdle,
-    invertCountForSnapshot,
-    overlayForSnapshot,
     syncChoiceOwner: () => null,
     acquireModelForPopup: () => null,
     popupForSnapshot: () => null,
@@ -3025,16 +3149,6 @@ function makeProductionRoomHost(gamePack = ROP1_PACK) {
     roomFloorForMap: () => null,
     mapTitleText: () => '',
   });
-  loadFunctions(c, [
-    'normalizePlacedFrame',
-    'createPlacedSpriteTracker',
-    'childItems',
-    'bgRecordName',
-    'mapSpriteDraws',
-    'cursorForSnapshot',
-    'placedDrawsForScene',
-    'buildSceneState',
-  ]);
   c.placedSprites = c.createPlacedSpriteTracker();
 
   const fb = createSoftwareFramebuffer(240, 400);

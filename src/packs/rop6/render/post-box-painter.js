@@ -8,9 +8,6 @@
 
 import { ROP6_POSTBOX_SET_ID } from '../ui/post-box.js';
 
-const TWIN_FILL = 'rgba(120,200,255,0.10)';
-const TWIN_EDGE = 'rgba(120,200,255,0.55)';
-
 function rectOf(elements, name, origin) {
   const el = elements.find((e) => e.name === name);
   if (!el) return null;
@@ -36,8 +33,18 @@ const SKIN = {
   m_sgCloseBtn: [ROP6_POSTBOX_SET_ID, 4],
   m_sgReceiveAllBtn: [ROP6_POSTBOX_SET_ID, 8],
   m_sgCashPointBG_0: [ROP6_POSTBOX_SET_ID, 19],
-  m_sgCashPointBG_1: [ROP6_POSTBOX_SET_ID, 19],
 };
+
+/** [P6-UI-26] Legible ink for the bottom footer helper over the dark
+ *  charcoal plate (the old `#8a94a0` disappeared into it). */
+export const ROP6_POSTBOX_MUTED_INK = '#d6e2ec';
+
+/** [P6-UI-26 wave-4b] `m_pnlEmptyTextArea` sits on the light cream parchment
+ *  (`#eceae4`-ish), not the dark plate: the shared light ink above measures
+ *  under 2:1 there. A dark charcoal ink restores >8:1 contrast for
+ *  `"우편함이 비어 있습니다."`. */
+export const ROP6_POSTBOX_EMPTY_INK = '#262b30';
+export const ROP6_POSTBOX_EMPTY_BG = '#eceae4';
 
 export function planRoP6PostboxMenu(screen, opts = {}) {
   const { art = null, texts = {} } = opts;
@@ -46,14 +53,19 @@ export function planRoP6PostboxMenu(screen, opts = {}) {
   const renderCtx = { elements, origin, art };
   const ops = [];
   ops.push({ op: 'bg', screen: 'postbox', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
+  // [P6-UI-26] PostboxMenu::OnConstruct @0x16bd42 Show(0)s the receive-all
+  // sprite when the pending post count is 0 — never blit `"선물"` under the
+  // duplicate `🔑 0` pill.
+  const receiveAllHidden = screen.empty === true || screen.rows.length === 0;
   for (const [name, pair] of Object.entries(SKIN)) {
+    if (name === 'm_sgReceiveAllBtn' && receiveAllHidden) continue;
     const op = makePostboxSpriteOp(renderCtx, name, pair[0], pair[1]);
     if (op) ops.push(op);
   }
   if (screen.rows.length === 0) {
     const rect = rectOf(elements, 'm_pnlEmptyTextArea', origin);
     if (rect) {
-      ops.push({ op: 'text', screen: 'postbox', name: 'm_pnlEmptyTextArea', rect, text: texts.empty ?? '', fill: '#8a94a0' });
+      ops.push({ op: 'text', screen: 'postbox', name: 'm_pnlEmptyTextArea', rect, text: texts.empty ?? '', fill: ROP6_POSTBOX_EMPTY_INK });
     }
   } else {
     const baseRect = rectOf(elements, 'm_pnlListItemBase', origin) || rectOf(elements, 'm_sgListItem_BG', origin);
@@ -71,7 +83,7 @@ export function planRoP6PostboxMenu(screen, opts = {}) {
       // label is art (no text area in blob 1_26.bin).
       const areas = [
         ['m_pnlListItem_Text', row.name ?? '', '#ffffff'],
-        ['m_pnlListItem_Date', row.days ?? '', '#8a94a0'],
+        ['m_pnlListItem_Date', row.days ?? '', ROP6_POSTBOX_MUTED_INK],
       ];
       for (const [name, text, fill] of areas) {
         const rect = rectOf(elements, name, rowOrigin);
@@ -82,9 +94,8 @@ export function planRoP6PostboxMenu(screen, opts = {}) {
   }
   const head = [
     ['m_pnlTitleTextArea', texts.title ?? '', '#e4eef2'],
-    ['m_pnlBottomTextArea', texts.bottom ?? '', '#8a94a0'],
+    ['m_pnlBottomTextArea', texts.bottom ?? '', ROP6_POSTBOX_MUTED_INK],
     ['m_pnlCashPointArea_0', screen.cash ?? '0', '#ffffff'],
-    ['m_pnlCashPointArea_1', screen.cash ?? '0', '#ffffff'],
   ];
   for (const [name, text, fill] of head) {
     const rect = rectOf(elements, name, origin);
@@ -92,9 +103,12 @@ export function planRoP6PostboxMenu(screen, opts = {}) {
     ops.push({ op: 'text', screen: 'postbox', name, rect, text, fill });
   }
   for (const name of screen.visible) {
+    if (name === 'm_pnlTouch_ReceiveAllBtn' && receiveAllHidden) continue;
     const rect = rectOf(elements, name, origin);
     if (!rect) continue;
-    ops.push({ op: 'twin', screen: 'postbox', name, rect, fill: TWIN_FILL, edge: TWIN_EDGE });
+    // Debug-only hit rects: native chrome never paints the cyan `#7fb2d9`
+    // outline (P6-UI-18/26); the live painter filters these by `debug`.
+    ops.push({ op: 'twin', screen: 'postbox', name, rect, fill: 'transparent', edge: null, debug: true });
   }
   return ops;
 }

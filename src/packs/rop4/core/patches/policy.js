@@ -14,10 +14,16 @@
  * Pure ES2022, browser-safe, zero DOM / Node / I/O dependencies.
  */
 
-export const ROP4_PATCH_MODES = Object.freeze(['strict-original', 'patched']);
-const CANONICAL_ID_RE = /ROP[1-6]-[BD]\d+/g;
-const SINGLE_ID_RE = /^ROP[1-6]-[BD]\d+$/;
-const EMPTY_OVERRIDES = Object.freeze(Object.create(null));
+import {
+  PATCH_MODES,
+  applyPatchPolicy,
+  createActivePolicyStore,
+  createPatchPolicyFactory,
+  parseApprovedIds,
+} from '../../../../platform/contracts/patch-policy.js';
+
+export const ROP4_PATCH_MODES = PATCH_MODES;
+export const parseRoP4ApprovedIds = parseApprovedIds;
 
 /** Approved Pack 4 behavioral divergences (see docs/rop4-original-bug-fixes.md). */
 export const ROP4_PATCH_CATALOG = Object.freeze({
@@ -113,7 +119,7 @@ export const ROP4_PATCH_CATALOG = Object.freeze({
     id: 'ROP4-B10',
     title: 'EFont::GetNextLenEvent inspects current look-escape byte',
     nativeRef: 'EFont::GetNextLenEvent @0x7c1f8',
-    site: 'src/packs/rop4/render/efont.js',
+    site: 'src/packs/rop4/core/efont-metrics.js',
     strictOriginal: 'Reads bytes[start + 1] instead of bytes[r5 + 1] when measuring #1 (+3) vs #N (+4) escape runs.',
     patched: 'Inspects bytes[r5 + 1] at the current look-escape position.',
   }),
@@ -301,153 +307,21 @@ export const ROP4_PATCH_CATALOG = Object.freeze({
     strictOriginal: 'Sets m[0x2ec] = 1 in MicroScope drag branch while omitting it from Lock dial drag branch.',
     patched: 'Sets m[0x2ec] = 1 in Lock drag handling and drops the copy-pasted write in MicroScope.',
   }),
+  'ROP4-B34': Object.freeze({
+    id: 'ROP4-B34',
+    title: 'SelSaveSlotFrame bottom Back (comp 3) returns to the previous frame',
+    nativeRef: 'SelSaveSlotFrame::onReleasedComponent @0xc8538 (comp 3 has no release arm; comp 0xb leaves via ChangeFrame(3, 2))',
+    site: 'src/packs/rop4/ui/frames/save-slot-select.js',
+    strictOriginal: 'Bottom Back comp 3 release is inert (the i < 4 early return); only the top-right comp 0xb leaves via ChangeFrame(3, 2).',
+    patched: 'Under ROP4-B34, a comp 3 release returns to the previous frame exactly like comp 0xb (ChangeFrame(3, 2)).',
+  }),
 });
 
-/**
- * Parse a single, compound, or array approvedId into a frozen list of unique
- * canonical `ROP*-Bxx` / `ROP*-Dxx` IDs.
- */
-export function parseRoP4ApprovedIds(approvedId) {
-  if (Array.isArray(approvedId)) {
-    const out = [];
-    for (const item of approvedId) {
-      for (const id of parseRoP4ApprovedIds(item)) {
-        if (!out.includes(id)) out.push(id);
-      }
-    }
-    return Object.freeze(out);
-  }
-  if (typeof approvedId !== 'string' || approvedId.length === 0) {
-    return Object.freeze([]);
-  }
-  if (SINGLE_ID_RE.test(approvedId)) {
-    return Object.freeze([approvedId]);
-  }
-  const matches = approvedId.match(CANONICAL_ID_RE);
-  if (!matches) return Object.freeze([]);
-  const unique = [];
-  for (const id of matches) {
-    if (!unique.includes(id)) unique.push(id);
-  }
-  return Object.freeze(unique);
-}
-
-function normalizeOverrides(overrides) {
-  if (overrides === null || overrides === undefined) return EMPTY_OVERRIDES;
-  const entries = overrides instanceof Map ? [...overrides.entries()] : Object.entries(overrides);
-  if (entries.length === 0) return EMPTY_OVERRIDES;
-  const map = Object.create(null);
-  for (const [id, flag] of entries) {
-    if (typeof id !== 'string' || !SINGLE_ID_RE.test(id)) {
-      throw new RangeError(`RoP4PatchPolicy: invalid override id '${String(id)}'`);
-    }
-    if (typeof flag !== 'boolean') {
-      throw new TypeError(`RoP4PatchPolicy: override for '${id}' must be a boolean`);
-    }
-    map[id] = flag;
-  }
-  return Object.freeze(map);
-}
-
-function normalizeCreateArgs(modeOrOptions, overrides, extra) {
-  if (typeof modeOrOptions === 'string') {
-    return {
-      mode: modeOrOptions,
-      overrides: overrides ?? null,
-      onPatchFired: extra?.onPatchFired ?? null,
-    };
-  }
-  if (modeOrOptions === null || modeOrOptions === undefined) {
-    return {
-      mode: 'patched',
-      overrides: overrides ?? null,
-      onPatchFired: extra?.onPatchFired ?? null,
-    };
-  }
-  if (typeof modeOrOptions === 'object') {
-    return {
-      mode: modeOrOptions.mode ?? 'patched',
-      overrides: modeOrOptions.overrides ?? overrides ?? null,
-      onPatchFired: modeOrOptions.onPatchFired ?? extra?.onPatchFired ?? null,
-    };
-  }
-  throw new RangeError(`RoP4PatchPolicy: invalid mode '${String(modeOrOptions)}'`);
-}
-
-/**
- * Create an immutable Pack 4 PatchPolicy.
- *
- * Accepts either positional `createRoP4PatchPolicy('patched' | 'strict-original', overrides, { onPatchFired })`
- * or an options object `createRoP4PatchPolicy({ mode, overrides, onPatchFired })`.
- *
- * @param {'strict-original' | 'patched' | {
- *   mode?: 'strict-original' | 'patched',
- *   overrides?: Record<string, boolean> | Map<string, boolean> | null,
- *   onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null,
- * }} [modeOrOptions]
- * @param {Record<string, boolean> | Map<string, boolean> | null} [overrides]
- * @param {{ onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null } | null} [extra]
- */
-export function createRoP4PatchPolicy(modeOrOptions = 'patched', overrides = null, extra = null) {
-  const { mode, overrides: rawOverrides, onPatchFired } = normalizeCreateArgs(modeOrOptions, overrides, extra);
-  if (!ROP4_PATCH_MODES.includes(mode)) {
-    throw new RangeError(`RoP4PatchPolicy: invalid mode '${String(mode)}'; expected one of ${ROP4_PATCH_MODES.join(', ')}`);
-  }
-  if (onPatchFired !== null && onPatchFired !== undefined && typeof onPatchFired !== 'function') {
-    throw new TypeError('RoP4PatchPolicy: onPatchFired must be a function or null');
-  }
-  const overrideTable = normalizeOverrides(rawOverrides);
-  const overrideKeys = Object.keys(overrideTable);
-  const hasOverrides = overrideKeys.length > 0;
-  const hasTelemetry = typeof onPatchFired === 'function';
-  const defaultEnabled = mode === 'patched';
-  const isStrictOriginal = mode === 'strict-original' && !overrideKeys.some((k) => overrideTable[k] === true);
-
-  function isIdEnabled(id) {
-    if (hasOverrides && id in overrideTable) return overrideTable[id];
-    return defaultEnabled;
-  }
-
-  function isEnabled(approvedId) {
-    const ids = parseRoP4ApprovedIds(approvedId);
-    if (ids.length === 0) return defaultEnabled;
-    if (!hasOverrides) return defaultEnabled;
-    return ids.some((id) => isIdEnabled(id));
-  }
-
-  function patchFired({
-    id,
-    site,
-    detail = null,
-    channels = null,
-    paths = null,
-  }) {
-    if (!hasTelemetry) return;
-    const ids = parseRoP4ApprovedIds(id);
-    const activeIds = hasOverrides ? ids.filter((single) => isIdEnabled(single)) : ids;
-    for (const singleId of activeIds) {
-      const event = {
-        id: singleId,
-        site: String(site ?? ''),
-        detail,
-      };
-      if (channels) event.channels = channels;
-      if (paths) event.paths = paths;
-      onPatchFired(Object.freeze(event));
-    }
-  }
-
-  return Object.freeze({
-    pack: 'rop4',
-    mode,
-    overrides: overrideTable,
-    isStrictOriginal,
-    hasTelemetry,
-    isIdEnabled,
-    isEnabled,
-    patchFired,
-  });
-}
+export const createRoP4PatchPolicy = createPatchPolicyFactory({
+  pack: 'rop4',
+  label: 'RoP4PatchPolicy',
+  argsStyle: 'positional-extra',
+});
 
 export const ROP4_BEHAVIORAL_PATCH_IDS = Object.freeze(
   Object.keys(ROP4_PATCH_CATALOG).filter((id) => id.startsWith('ROP4-B')),
@@ -456,37 +330,25 @@ export const ROP4_BEHAVIORAL_PATCH_IDS = Object.freeze(
 export const DEFAULT_ROP4_PATCH_POLICY = createRoP4PatchPolicy('patched');
 export const STRICT_ORIGINAL_ROP4_POLICY = createRoP4PatchPolicy('strict-original');
 
-let activePolicy = DEFAULT_ROP4_PATCH_POLICY;
+const activePolicyStore = createActivePolicyStore({
+  label: 'RoP4PatchPolicy',
+  defaultPolicy: DEFAULT_ROP4_PATCH_POLICY,
+});
 
 /** Current process-wide Pack 4 PatchPolicy (used when callers omit explicit `policy`). */
-export function getActiveRoP4PatchPolicy() {
-  return activePolicy;
-}
+export const getActiveRoP4PatchPolicy = activePolicyStore.getActive;
 
 /** Set process-wide Pack 4 PatchPolicy (pass `null`/`undefined` to reset to `DEFAULT_ROP4_PATCH_POLICY`). */
-export function setActiveRoP4PatchPolicy(policy) {
-  if (policy === null || policy === undefined) {
-    activePolicy = DEFAULT_ROP4_PATCH_POLICY;
-    return activePolicy;
-  }
-  if (typeof policy !== 'object' || typeof policy.isEnabled !== 'function' || typeof policy.patchFired !== 'function') {
-    throw new TypeError('RoP4PatchPolicy: policy must be created by createRoP4PatchPolicy()');
-  }
-  activePolicy = policy;
-  return activePolicy;
-}
+export const setActiveRoP4PatchPolicy = activePolicyStore.setActive;
 
 /**
  * Evaluate a Pack 4 patch rule and emit telemetry when active (`patched` / enabled override).
- * @param {object|null|undefined} policy
+ * @param {ReturnType<typeof createRoP4PatchPolicy> | null | undefined} policy
  * @param {string} id
  * @param {string} site
- * @param {object|null} [detail]
+ * @param {unknown} [detail]
  * @returns {boolean}
  */
 export function applyRoP4Patch(policy, id, site, detail = null) {
-  const active = policy ?? getActiveRoP4PatchPolicy();
-  if (!active?.isEnabled?.(id)) return false;
-  active.patchFired({ id, site, detail });
-  return true;
+  return applyPatchPolicy(policy ?? activePolicyStore.getActive(), id, site, detail);
 }

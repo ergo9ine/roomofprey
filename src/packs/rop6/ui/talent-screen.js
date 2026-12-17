@@ -163,24 +163,29 @@ export const ROP6_TALENT_TUTORIAL_SPECS = Object.freeze({
   }),
 });
 
-/**
- * @param {{
- *   voiceMs?: (voice:number)=>number|null,
- *   rate?: number,
- *   tutorialPause?: boolean,
- *   canShowTutorial?: (id:15|16, spec:object)=>boolean,
- * }} opts
- *   voiceMs = the SOUND sheet length (SET_01 row `voice` u32@+0x14 in ms —
- *   [[GameUtilXls]+4] + voice*24 + 0x14 @0x1ad662-@0x1ad678).
- */
-export function createRoP6TalentUi(opts = {}) {
-  const T = ROP6_TALENT_UI_TICKS;
-  const patchPolicy = policyOf(opts);
-  const rate = Number.isInteger(opts.rate) && opts.rate > 0 ? opts.rate : ROP6_TALENT_TICK_RATE;
-  const voiceMs = typeof opts.voiceMs === 'function' ? opts.voiceMs : () => null;
-  const tutorialPause = opts.tutorialPause === true;
-  const canShowTutorial = typeof opts.canShowTutorial === 'function' ? opts.canShowTutorial : () => true;
-  const s = {
+/** Non-modal Talent form states: the form still owns its input layer while a
+ *  talk fade-out (9), attack flash (10) or mono open/close fade (11/12) plays
+ *  — the native sprite groups keep running (ProcessTick @0x246e14) and the
+ *  cancel twin / talk-stop swipe stay live. Only the closing states (15..19)
+ *  and the modal Form-36 tutorial / restart CommonPop block taps. */
+export const ROP6_TALENT_NONMODAL_STATES = Object.freeze([9, 10, 11, 12]);
+
+/** One canonical Talent tap gate for the host. `blocking` is true only for a
+ *  dead form, a closing state, an active Form-36 tutorial or the cancel-popup
+ *  font pause; mono/attack/fade returns non-modal and lets the player tap. */
+export function rop6TalentTapGate(view) {
+  if (!view || !view.alive) return { blocking: true, nonModal: false, state: -1, reason: 'no-form' };
+  const state = Number.isInteger(view.state) ? view.state : -1;
+  const nonModal = ROP6_TALENT_NONMODAL_STATES.includes(state);
+  if (state >= 15) return { blocking: true, nonModal, state, reason: 'closing' };
+  if (view.tutorial !== null && view.tutorial !== undefined) return { blocking: true, nonModal, state, reason: 'tutorial' };
+  if (view.fontPaused) return { blocking: true, nonModal, state, reason: 'cancel-modal' };
+  if (view.eventPaused) return { blocking: true, nonModal, state, reason: 'event-pause' };
+  return { blocking: false, nonModal, state, reason: nonModal ? 'non-modal-animation' : 'live' };
+}
+
+function createTalentUiInitialState() {
+  return {
     alive: false, // a visible Talent form exists (ProcessStart's scan @0x1ab4f8-@0x1ab516)
     state: -1, // form +0x274 (s8); -1 = no form
     mode: 0, // EventTalent+4: 0 start / 1 restart / 2 success
@@ -202,7 +207,7 @@ export function createRoP6TalentUi(opts = {}) {
     closing: null, // { kind:'ui'|'dead', t }
     answered: 0,
     tick: 0,
-    entry: null, // { block, defOffset } the op142 that opened this form (port bookkeeping for a resume — handoff H-TL7; the device saves no script position)
+    entry: null, // { block, defOffset } the op142 that opened this form (port bookkeeping for a resume — handoff H-TL7)
     fontPause: false, // [P6-C05] gClEFont+0x3b (THE CANCEL PAUSE): set by pauseTextAndVoice/tutorialPause, cleared by popCloseCB/dismissTutorial
     tutorial: null, // 15 | 16 when active/pending tutorial trigger is emitted (@T 0x1ace8c / 0x1ac99a)
     tutorialPaused: false, // true while tutorial waits for dismissTutorial() when opts.tutorialPause
@@ -210,10 +215,17 @@ export function createRoP6TalentUi(opts = {}) {
     lastTickEventPaused: false, // opts.eventPaused from the most recent tick()
     tut15: false, // per-form Tutorial 15 one-shot latch
     tut16: false, // per-form Tutorial 16 one-shot latch
+    log: [], // bounded note log surfaced by view() (last 8 entries)
   };
-  const log = [];
-  const note = (e) => { log.push({ tick: s.tick, ...e }); if (log.length > 64) log.shift(); };
-  const setState = (n) => { s.state = n; };
+}
+
+function createTalentUiTutorialCtrl(s, opts) {
+  const tutorialPause = opts.tutorialPause === true;
+  const canShowTutorial = typeof opts.canShowTutorial === 'function' ? opts.canShowTutorial : () => true;
+  const note = (e) => {
+    s.log.push({ tick: s.tick, ...e });
+    if (s.log.length > 64) s.log.shift();
+  };
   const isEventPaused = (tickEv = s.lastTickEventPaused) => !!(tickEv || s.externalEventPaused || s.tutorialPaused);
   const resetFormTutorials = () => {
     s.tutorial = null;
@@ -238,31 +250,348 @@ export function createRoP6TalentUi(opts = {}) {
   const maybeTalkTutorial = () => {
     if ((s.state === 6 || s.state === 8) && s.box === 'open') triggerTutorial(15);
   };
-  const quitGameStart = (fires) => { // @0x1acab8: SetState(5) then the guarded retry fire + one-shot clear
-    setState(5);
-    s.card = null;
-    if (s.retry !== -1) { fires.push({ fire: s.retry, why: 'retry' }); s.retry = -1; }
-  };
-  const talkTicks = (voice, a4) => {
-    let lr = a4 | 0; // [sp+0x30] a4 (u16@20 sxth) @0x1ad654
-    if (Number.isInteger(voice) && voice >= 0) {
-      const ms = voiceMs(voice);
-      if (Number.isFinite(ms) && ms > 0) lr = Math.trunc((ms * rate) / 1000); // smull /1000 @0x1ad6a4-@0x1ad6aa
-    }
-    return lr <= 0 ? T.TALK_DEFAULT : lr; // @0x1ad6ba-@0x1ad6c0
-  };
+  return { note, isEventPaused, resetFormTutorials, triggerTutorial, maybeTalkTutorial };
+}
 
-  const api = {
-    /** op142 StartTalent @0x1adc24: +4=0, +5=5, +0x60 label, +8/+0xc/+0x10;
-     *  a visible form returns early (no SetState) @0x1adc88; else
-     *  ManageShowForm -> OnConstruct -> SetState(0) (the title card). */
+function computeTalentUiTalkTicks(voice, a4, helpers) {
+  let lr = a4 | 0; // [sp+0x30] a4 (u16@20 sxth) @0x1ad654
+  if (Number.isInteger(voice) && voice >= 0) {
+    const ms = helpers.voiceMs(voice);
+    if (Number.isFinite(ms) && ms > 0) lr = Math.trunc((ms * helpers.rate) / 1000); // smull /1000 @0x1ad6a4-@0x1ad6aa
+  }
+  return lr <= 0 ? helpers.T.TALK_DEFAULT : lr; // @0x1ad6ba-@0x1ad6c0
+}
+
+function quitTalentUiGameStart(s, fires) { // @0x1acab8: SetState(5) then the guarded retry fire + one-shot clear
+  s.state = 5;
+  s.card = null;
+  if (s.retry !== -1) { fires.push({ fire: s.retry, why: 'retry' }); s.retry = -1; }
+}
+
+function closeTalentUiLeg(s, helpers) { // SetState 15/17 leg @0x1ac4e8: HideTextUI + gauge/shadow off + outros
+  const T = helpers.T;
+  if (s.box === 'open' || s.box === 'in') s.box = 'out';
+  s.talk = s.talk ? { ...s.talk, phase: 'closed', t: 0 } : null;
+  s.gauge = false;
+  for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; }
+  if (s.colorBack) s.colorBackOutT = T.COLORBACK_OUT;
+}
+
+function dieTalentUiForm(s, helpers) { // cflUiForm::SetDead @0x248c74 (s19 @0x1ac4be-@0x1ac4ca)
+  s.alive = false;
+  s.state = -1;
+  s.card = null;
+  s.select = null;
+  s.talk = null;
+  s.box = 'hidden';
+  s.colorBack = false;
+  s.cancel = false;
+  s.gauge = false;
+  s.closing = null;
+  s.entry = null;
+  helpers.resetFormTutorials();
+  for (const m of s.monos) { m.st = 0; m.counter = 0; m.text = null; }
+}
+
+function toTalentUiState4(s, fires, helpers) { // SetState(4) leg @0x1ac61a: gauge+shadow on; color back shown -> QuitGameStart now
+  s.state = 4;
+  s.gauge = true;
+  if (s.colorBack) { helpers.quitGameStart(s, fires); return; }
+  s.colorBack = true; // Show(_pnlBlackBack/_sgColorBack/_sgCancelBut) @0x1ac64c-@0x1ac66e
+  s.cancel = true;
+  s.card.phase = 'colorback';
+  s.card.t = 0;
+}
+
+function finishTalentUiTalkStopFire(s, fires, st, helpers) {
+  const T = helpers.T;
+  for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; } // CloseAllMono @0x1ac9f4
+  if (st.scp !== -1) fires.push({ fire: st.scp, why: 'talk-stop' }); // RunEventScript([ET+0x34],0) @0x1aca08
+  st.armed = false;
+  st.swiped = false;
+}
+
+function talentUiTalkShown(tk) {
+  if (tk.typed) return tk.text.length;
+  if (tk.phase === 'type') return Math.min(tk.text.length, Math.ceil((tk.text.length * tk.t) / Math.max(1, tk.dur)));
+  if (tk.phase === 'in') return 0;
+  return tk.text.length;
+}
+
+function buildTalentUiTalkView(tk, box, T) {
+  if (!tk || box === 'hidden') return null;
+  // stopActCut is a sibling of stop on the talk view; stop stays exactly
+  // { armed, act, k } ([+0x276] / [+0x277] / [+0x264]).
+  const stopActCut = tk.stop && tk.stop.act > 0 ? Math.max(0, T.STOP_ACT - tk.stop.act) : 0;
+  return {
+    char: tk.char,
+    text: tk.text,
+    shown: talentUiTalkShown(tk),
+    phase: tk.phase,
+    stop: tk.stop ? { armed: tk.stop.armed, act: tk.stop.act > 0, k: tk.stop.k } : null,
+    stopActCut,
+  };
+}
+
+function talentUiMonoAlpha(m) {
+  if (m.st === 1) return 100 - 10 * m.counter;
+  if (m.st === 3) return m.counter * 10;
+  return 100;
+}
+
+function buildTalentUiView(s, T, isEventPaused) {
+  const q = s.select;
+  const tk = s.talk;
+  const monos = [];
+  for (let i = 0; i < s.monos.length; i += 1) {
+    const m = s.monos[i];
+    if (m.st <= 0) continue;
+    monos.push({ pos: i, text: m.text, alpha: talentUiMonoAlpha(m) });
+  }
+  const ev = isEventPaused();
+  return {
+    alive: s.alive,
+    state: s.state,
+    mode: s.mode,
+    stages: s.stages,
+    entry: s.entry,
+    label: s.label,
+    beat: s.beat,
+    card: s.card ? { kind: s.card.kind, phase: s.card.phase } : null,
+    dark: s.colorBack,
+    gauge: s.gauge ? s.stages : null,
+    cancel: s.cancel,
+    box: s.box,
+    talk: buildTalentUiTalkView(tk, s.box, T),
+    monos,
+    select: q ? { pair: q.pair, phase: q.phase, digit: q.digit, ring: q.ring, timer: q.timer, answer: q.answer } : null,
+    attack: s.state === 10,
+    mono: s.state === 11 || s.state === 12,
+    fade: s.state === 9,
+    skip: !!(tk && s.box !== 'hidden'),
+    skipTyped: !!(tk && tk.typed),
+    fontPaused: s.fontPause,
+    eventPaused: ev,
+    tutorial: s.tutorial,
+    tutorialSpec: ROP6_TALENT_TUTORIAL_SPECS[s.tutorial] || null,
+    tap: rop6TalentTapGate({
+      alive: s.alive, state: s.state, tutorial: s.tutorial, fontPaused: s.fontPause, eventPaused: ev,
+    }),
+    log: s.log.slice(-8),
+  };
+}
+
+function buildTalentUiStateSnap(s, isEventPaused) {
+  const ev = isEventPaused();
+  return {
+    alive: s.alive,
+    state: s.state,
+    mode: s.mode,
+    stages: s.stages,
+    retry: s.retry,
+    tick: s.tick,
+    answered: s.answered,
+    entry: s.entry,
+    fontPaused: s.fontPause,
+    eventPaused: ev,
+    tutorial: s.tutorial,
+    tutorialSpec: ROP6_TALENT_TUTORIAL_SPECS[s.tutorial] || null,
+    tap: rop6TalentTapGate({
+      alive: s.alive, state: s.state, tutorial: s.tutorial, fontPaused: s.fontPause, eventPaused: ev,
+    }),
+  };
+}
+
+function stepTalentUiCardStart(s, fires, c, helpers) {
+  const T = helpers.T;
+  if (c.phase === 'in' && c.t >= T.START_IN) { s.state = 2; c.phase = 'idle'; c.t = 0; } // @0x1acc74
+  else if (c.phase === 'idle' && c.t >= T.START_IDLE) { s.state = 3; c.phase = 'backrect'; c.t = 0; } // @0x1acc9e
+  else if (c.phase === 'backrect' && c.t >= T.BACKRECT) helpers.toState4(s, fires, helpers); // @0x1ace30
+  else if (c.phase === 'colorback' && c.t >= T.COLORBACK_IN) helpers.quitGameStart(s, fires); // @0x1acaf6
+}
+
+function stepTalentUiCardRestartGauge(s, c, ev, helpers) {
+  const T = helpers.T;
+  // The gauge lane (state 0): +0x264 reaches 8 -> ChangeGauge -> the chg
+  // sprite end -> EndTitleGaugeChange (ET+5 -= 1, SetState(2)).
+  // [P6-C05] 'wait' is DrawBackRect's state-0 +1/tick (@0x1ab7c8), held while paused; 'chg' is the _sprTitleGaugeChg sprite and runs.
+  if (c.gauge === 'wait') {
+    if (!ev) { c.gt += 1; if (c.gt >= T.GAUGE_WAIT) { c.gauge = 'chg'; c.gt = 0; } }
+  } else if (c.gauge === 'chg') {
+    c.gt += 1;
+    if (c.gt >= T.GAUGE_CHG) { c.gauge = 'done'; s.stages = Math.max(0, s.stages - 1); if (s.state === 0) s.state = 2; }
+  }
+}
+
+function stepTalentUiCardRestart(s, fires, c, ev, helpers) {
+  const T = helpers.T;
+  stepTalentUiCardRestartGauge(s, c, ev, helpers);
+  if (c.phase === 'in' && c.t >= T.RESTART_IN) { c.phase = 'idle'; c.t = 0; } // m13 end: Start__OnSpriteEnd m0, mode 1 -> nothing
+  else if (c.phase === 'idle' && c.t >= T.RESTART_IDLE) { c.t = 0; if (s.state === 2) { s.state = 3; c.phase = 'backrect'; } } // each m12 wrap
+  else if (c.phase === 'backrect' && c.t >= T.BACKRECT) helpers.toState4(s, fires, helpers);
+  else if (c.phase === 'colorback' && c.t >= T.COLORBACK_IN) helpers.quitGameStart(s, fires);
+}
+
+function stepTalentUiCardSuccess(s, c, helpers) {
+  const T = helpers.T;
+  if (c.phase === 'in' && c.t >= T.SUCCESS_IN) { c.phase = 'idle'; c.t = 0; }
+  else if (c.phase === 'idle' && c.t >= T.SUCCESS_IDLE) { c.phase = 'out'; c.t = 0; }
+  else if (c.phase === 'out' && c.t >= T.SUCCESS_OUT) { s.state = 19; helpers.die(s, helpers); } // @0x1acc8c -> s19 SetDead
+}
+
+function stepTalentUiCard(s, fires, ev, helpers) {
+  const c = s.card;
+  if (!c) return;
+  // [P6-C05] 'backrect' is DrawBackRect's state-3 -1/tick (@0x1ab7d4), held while IsInGameEventPause (bl @0x1ab73e;
+  // the paused leg @0x1ab748-@0x1ab76a only clamps); every other card phase is a sprite-group motion and runs on.
+  if (!(ev && c.phase === 'backrect')) c.t += 1;
+  if (c.kind === 'start') return stepTalentUiCardStart(s, fires, c, helpers);
+  if (c.kind === 'restart') return stepTalentUiCardRestart(s, fires, c, ev, helpers);
+  if (c.kind === 'success') stepTalentUiCardSuccess(s, c, helpers);
+}
+
+function stepTalentUiTalkStop(s, fires, tk, ev, helpers) {
+  const st = tk.stop;
+  if (!st || s.state !== 8 || (tk.phase !== 'type' && tk.phase !== 'tail')) return false;
+  // cusAfterCheck s8 @0x1acd82-@0x1acdb0: +0x264 +1/tick once the text
+  // draws; [ET+0x30] <= k < [ET+0x32] -> ShowTalkStopEff(1) arms the swipe.
+  if (!ev) st.k += 1; // [P6-C05] bl IsInGameEventPause @0x1acd88, cbnz @0x1acd90 skips @0x1acd92-@0x1acd94; the window test below re-runs on the held k
+  if (st.act === 0 || st.armed) st.armed = st.k >= st.w0 && st.k < st.w1;
+  if (st.act <= 0) return false;
+  if (ev) return true; // [P6-C05] the STOP act is a DrawEventSprite clock (@0x1aca54): no NextCut under the pause, so IsEnd @0x1aca5c never fires
+  st.act -= 1;
+  if (st.act === 0) { // DrawTalkStopAct IsEnd @0x1aca5c -> QuitTalkStopState(1) @0x1aca92
+    if (tk.close) { tk.phase = 'out'; tk.t = 0; s.box = 'out'; return true; } // flag set: HideTextUI @0x1aca8e -> outro -> QuitTalkStopState(0)
+    helpers.finishTalkStopFire(s, fires, st, helpers);
+    tk.phase = 'done';
+    s.state = 5; // ShowTalkStopEff(0) + SetState(5) @0x1ac9dc-@0x1ac9f0
+  }
+  return true; // [+0x277] != 0 holds the line's own end (@0x1aceae-@0x1aceb4)
+}
+
+function finishTalentUiTalkTail(s, tk) {
+  if (tk.close) { tk.phase = 'out'; tk.t = 0; s.box = 'out'; } // HideTextUI @0x1ace16
+  else { tk.phase = 'done'; if (s.state === 6 || s.state === 8) s.state = 5; } // @0x1ace56
+}
+
+function finishTalentUiTalkOut(s, fires, tk, patchPolicy, helpers) {
+  if (tk.stop && tk.stop.swiped
+      && applyRoP6Patch(patchPolicy, 'ROP6-B19', 'ui/talent-screen.talkStopCloseFire', { scp: tk.stop.scp })) {
+    helpers.finishTalkStopFire(s, fires, tk.stop, helpers);
+  }
+  tk.phase = 'done';
+  s.box = 'hidden';
+  if (s.state !== 15) s.state = 5; // _sgText__OnSpriteEnd m2 @0x1acb9c-@0x1acba6
+}
+
+function stepTalentUiTalk(s, fires, ev, patchPolicy, helpers) {
+  const T = helpers.T;
+  const tk = s.talk;
+  if (!tk) return;
+  // [P6-C05] 'type' = the EFont typed run, held by gClEFont+0x3b ONLY (ldrb @0x1e52c4/cbnz @0x1e52c8, no pause
+  // query there); 'tail' = _cusAfterCheck s6/s8 +0x26c, held by IsInGameEventPause (bl @0x1acde8, cbnz @0x1acdf0
+  // skips @0x1acdf2-@0x1acdf4); 'in'/'out'/'closed' are _sgText motions and run on.
+  const held = (tk.phase === 'type' && s.fontPause) || (tk.phase === 'tail' && ev);
+  if (!held) tk.t += 1;
+  if (stepTalentUiTalkStop(s, fires, tk, ev, helpers)) return;
+  if (held) return; // a held clock crosses no edge
+  if (tk.phase === 'in' && tk.t >= T.TEXT_IN) { tk.phase = 'type'; tk.t = 0; s.box = 'open'; }
+  else if (tk.phase === 'type' && tk.t >= tk.dur) { tk.phase = 'tail'; tk.t = 0; }
+  else if (tk.phase === 'tail' && tk.t >= T.TALK_TAIL) finishTalentUiTalkTail(s, tk);
+  else if (tk.phase === 'out' && tk.t >= T.TEXT_OUT) finishTalentUiTalkOut(s, fires, tk, patchPolicy, helpers);
+  else if (tk.phase === 'closed') {
+    if (s.box === 'out' && tk.t >= T.TEXT_OUT) { s.box = 'hidden'; s.talk = null; }
+  }
+}
+
+function stepTalentUiSelectTimerRing(s, q, ev, helpers) {
+  const T = helpers.T;
+  if (!(q.timer >= 1 && q.timer <= 9) || ev) return; // SetTimerTime 1..9 runs the ring @0x1ac35a; <=0 is untimed in @T
+  // [P6-C05] the ring is a DrawEventSprite clock (Talent::DrawTimer @0x1ac3d2): under IsInGameEventPause DrawSprite
+  // advances nothing (r5=0 @0x1f43f6), cGameSprite::IsEnd @0x1ac3f8 stays 0, and neither SetTimerTime(n-1) @0x1ac410
+  // nor its <=0 leg (InitTimer + SelectTrueLieBut(2) @0x1ac388-@0x1ac396) runs.
+  q.ring += 1;
+  if (q.ring < T.TIMER_RING) return;
+  q.ring = 0;
+  q.digit -= 1;
+  if (q.digit > 0) return; // SetTimerTime(0) -> InitTimer + SelectTrueLieBut(2) @0x1ac388-@0x1ac396
+  q.digit = 0;
+  q.answer = 2;
+  q.phase = 'out';
+  q.t = 0;
+  for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; }
+  helpers.note({ k: 'timeout' });
+}
+
+function stepTalentUiSelect(s, fires, ev, helpers) {
+  const T = helpers.T;
+  const q = s.select;
+  if (!q) return;
+  q.t += 1;
+  if (q.phase === 'in' && q.t >= T.BUTTON_IN) { q.phase = 'open'; q.t = 0; q.ring = 0; return; } // Show(_pnlLimitTime) @0x1abdc8
+  if (q.phase === 'open') { stepTalentUiSelectTimerRing(s, q, ev, helpers); return; }
+  if (q.phase !== 'out' || q.t < T.BUTTON_OUT) return;
+  // SpriteEndYesBut m2 -> SendPingPongNetwork(0x31) -> Talent_NetCB -> QuitSelectState @0x1acb00
+  const scp = q.answer === 0 ? q.T : q.answer === 1 ? q.L : q.X;
+  s.answered += 1;
+  if (scp !== -1) fires.push({ fire: scp, why: q.answer === 2 ? 'timeout' : 'answer', answer: q.answer });
+  else fires.push({ fire: -1, why: 'answer-unarmed', answer: q.answer });
+  s.select = null;
+  s.state = 5; // @0x1acb2a-@0x1acb34
+}
+
+function stepTalentUiMonoSlot(m, idx, ev, helpers) {
+  if (m.st !== 1 && m.st !== 3) return false;
+  // [P6-C05] DrawMono @0x1ac774: the -1 (@0x1ac864-@0x1ac86c) sits behind IsInGameEventPause (bl @0x1ac85e,
+  // cbnz @0x1ac862); a fading slot still clears the settled flag (@0x1ac8c6-@0x1ac8ca), so s11/s12 hold.
+  if (ev) return true;
+  m.counter -= 1;
+  if (m.counter > 0) return true;
+  m.counter = 0;
+  if (m.st === 1) {
+    m.st = 2;
+    if (idx === 0) helpers.triggerTutorial(16); // @T 0x1ac99a: Tutorial::Run(16) when mono slot 0 finishes fade-in
+  } else {
+    m.st = 0;
+    m.text = null;
+  }
+  return false;
+}
+
+function stepTalentUiClosing(s, helpers) {
+  const T = helpers.T;
+  if (s.colorBackOutT > 0) { s.colorBackOutT -= 1; if (s.colorBackOutT === 0) s.colorBack = false; }
+  const c = s.closing;
+  if (!c) return;
+  c.t += 1;
+  if (c.t < T.CANCEL_OUT) return;
+  s.cancel = false;
+  s.closing = null;
+  if (c.kind === 'ui' && s.state === 15) { s.state = 18; return; } // @0x1acb72
+  s.state = 19; // @0x1acb64 -> s19 SetDead
+  helpers.die(s, helpers);
+}
+
+function stepTalentUiMonosAndClosing(s, ev, helpers) {
+  let moving = false;
+  for (let idx = 0; idx < s.monos.length; idx += 1) {
+    if (stepTalentUiMonoSlot(s.monos[idx], idx, ev, helpers)) moving = true;
+  }
+  if ((s.state === 11 || s.state === 12) && !moving) s.state = 5; // @0x1ac944-@0x1ac952
+  stepTalentUiClosing(s, helpers);
+}
+
+function createTalentUiTalkApi(s, helpers) {
+  const T = helpers.T;
+  return {
+    /** op142 StartTalent @0x1adc24: a visible form returns early (no SetState) @0x1adc88; else OnConstruct -> SetState(0). */
     start({ label = null, beat = 0, a4 = -1, entry = null } = {}) {
       s.mode = 0;
       s.stages = 5;
       s.label = label;
       s.beat = beat | 0;
       s.stageOut = a4 | 0;
-      if (s.alive) { note({ k: 'start', reuse: true, state: s.state }); return { reuse: true }; }
+      if (s.alive) { helpers.note({ k: 'start', reuse: true, state: s.state }); return { reuse: true }; }
       s.alive = true;
       s.entry = entry && Number.isInteger(entry.block) ? { block: entry.block, defOffset: entry.defOffset | 0 } : null;
       s.colorBack = false;
@@ -272,60 +601,52 @@ export function createRoP6TalentUi(opts = {}) {
       s.talk = null;
       s.select = null;
       s.retry = -1; // OnConstruct str -1,[+0x2ec] @0x1ad0f0
-      resetFormTutorials();
+      helpers.resetFormTutorials();
       for (const m of s.monos) { m.st = 0; m.counter = 0; m.text = null; }
-      setState(0);
+      s.state = 0;
       s.card = { kind: 'start', phase: 'in', t: 0 };
-      note({ k: 'start', fresh: true });
+      helpers.note({ k: 'start', fresh: true });
       return { fresh: true };
     },
-    /** op146 SetTalk @0x1ad644 -> SetState(6); op147 SetTalkStop @0x1ad558 ->
-     *  SetState(8) with the stop window [ET+0x30]/[ET+0x32] and the stop
-     *  script [ET+0x34] (@0x1ad590-@0x1ad598). */
+    /** op146 SetTalk @0x1ad644 -> SetState(6); op147 SetTalkStop @0x1ad558 -> SetState(8) with the stop window. */
     talk({ char = -1, voice = -1, text = '', a4 = -1, close = false, op = 146, win0 = 0, win1 = 0, stop = -1 } = {}) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
-      // op147 SetTalkStop hands a4 to SetTalkDef as the duration directly
-      // (@0x1ad560/@0x1ad57a — no voice lookup); op146 derives it.
-      const dur = op === 147 ? (a4 > 0 ? a4 : T.TALK_DEFAULT) : talkTicks(voice, a4);
+      // op147 hands a4 to SetTalkDef as the duration directly (@0x1ad560/@0x1ad57a — no voice lookup); op146 derives it.
+      const dur = op === 147 ? (a4 > 0 ? a4 : T.TALK_DEFAULT) : helpers.talkTicks(voice, a4, helpers);
       const open = s.box === 'open';
       s.talk = {
         op, char: char | 0, voice: voice | 0, text: String(text ?? ''), dur, close: !!close, phase: open ? 'type' : 'in', t: 0,
         stop: op === 147 ? { w0: win0 | 0, w1: win1 | 0, scp: stop | 0, k: 0, armed: false, act: 0, swiped: false } : null,
       };
       if (!open) s.box = 'in';
-      setState(op === 147 ? 8 : 6);
+      s.state = op === 147 ? 8 : 6;
       return { dur };
     },
-    /** The player's swipe on the live form in state 8 — _pnlTAll__OnKeypress
-     *  @0x1acedc: only while ShowTalkStopEff(1) armed [+0x276] (@0x1acef4) and
-     *  the finger left its press point by more than 99 px on either axis
-     *  (@0x1acf38-@0x1acf48 / @0x1acfaa-@0x1acfba) -> StopVoice +
-     *  SetInputTypingSkip + SetTalkStopAct @0x1abcc0 (the STOP act). */
+    /** The player's swipe in state 8 — _pnlTAll__OnKeypress @0x1acedc: armed [+0x276] and >99px -> STOP act. */
     swipe(dx, dy) {
       const tk = s.talk;
       const st = tk && tk.stop;
       if (!st || s.state !== 8) return { status: 'ignored', why: 'no-talk-stop' };
       if (st.act > 0
-          && applyRoP6Patch(patchPolicy, 'ROP6-B19', 'ui/talent-screen.swipeDoubleTrigger', { act: st.act })) {
+          && applyRoP6Patch(helpers.patchPolicy, 'ROP6-B19', 'ui/talent-screen.swipeDoubleTrigger', { act: st.act })) {
         return { status: 'ignored', why: 'act-running' };
       }
       if (!st.armed) return { status: 'ignored', why: 'window-closed' };
       if (!(Math.abs(dx) > 99 || Math.abs(dy) > 99)) return { status: 'ignored', why: 'under-99px' };
       st.act = T.STOP_ACT; // [+0x277]=1 @0x1abcca; set 152 data 0 at +0x284 @0x1abcea
       st.swiped = true;
-      if (applyRoP6Patch(patchPolicy, 'ROP6-B19', 'ui/talent-screen.setTalkStopAct', { act: st.act })) {
+      if (applyRoP6Patch(helpers.patchPolicy, 'ROP6-B19', 'ui/talent-screen.setTalkStopAct', { act: st.act })) {
         st.armed = false;
       }
       tk.typed = true; // SetInputTypingSkip(1) @0x1acf5a: the line shows whole
-      note({ k: 'talk-stop' });
+      helpers.note({ k: 'talk-stop' });
       return { status: 'stopped' };
     },
-    /** op145 SetSelect @0x1ad5e8: triple +0x38/+0x3c/+0x40, Talent::SetSelect(pair)
-     *  @0x1ac31c, SetState(7), SetTimerTime(timer) @0x1ac344. */
+    /** op145 SetSelect @0x1ad5e8: triple +0x38/+0x3c/+0x40, SetState(7), SetTimerTime(timer) @0x1ac344. */
     select({ pair = 0, timer = 9, T: tS = -1, L: lS = -1, X: xS = -1 } = {}) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
       s.select = { pair: pair ? 1 : 0, timer: timer | 0, T: tS | 0, L: lS | 0, X: xS | 0, phase: 'in', t: 0, digit: timer | 0, ring: 0, answer: null };
-      setState(7);
+      s.state = 7;
       return { armed: true };
     },
     /** The player's TRUE (0) / LIE (1) press — SelectTrueLieBut @0x1ac1f8. */
@@ -338,64 +659,78 @@ export function createRoP6TalentUi(opts = {}) {
       q.phase = 'out';
       q.t = 0;
       for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; } // CloseAllMono @0x1ac240
-      note({ k: 'press', answer });
+      helpers.note({ k: 'press', answer });
       return { status: 'pressed', answer };
     },
+    /** _sgSkipBut / its _pnlTSkip twin: finish the typed line in place (SetInputTypingSkip(1) @0x1acf5a). */
+    skip() {
+      if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
+      const tk = s.talk;
+      if (!tk || s.box === 'hidden') return { status: 'ignored', why: 'no-talk' };
+      if (tk.typed) return { status: 'ignored', why: 'already-typed' };
+      tk.typed = true;
+      tk.t = tk.dur;
+      helpers.note({ k: 'skip' });
+      return { status: 'skipped', stopVoice: true };
+    },
+  };
+}
+
+function createTalentUiControlApi(s, helpers) {
+  const T = helpers.T;
+  return {
     /** op148 SetTalkAttack @0x1ad504 -> SetState(10). */
-    attack() { if (!s.alive) return { refused: ROP6_TALENT_NO_FORM }; s.attackT = T.ATTACK; setState(10); return {}; },
+    attack() { if (!s.alive) return { refused: ROP6_TALENT_NO_FORM }; s.attackT = T.ATTACK; s.state = 10; return {}; },
     /** op149 (show) / op150 (close) SetTalkMono @0x1ad448 -> SetState(11|12, pos). */
     mono(pos, text) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
       const m = s.monos[pos & 3];
       m.st = 1; m.counter = T.MONO_FADE; m.text = String(text ?? '');
-      setState(11);
+      s.state = 11;
       return {};
     },
     monoClose(pos) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
       const m = s.monos[pos & 3];
       m.st = 3; m.counter = T.MONO_FADE; // SetMonoState(pos,3) @0x1ac130
-      setState(12);
+      s.state = 12;
       return {};
     },
     /** op154 SetTalentOnlyUIClose @0x1ad490 -> SetState(b ? 15 : 16). */
     uiClose(b = 1) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
-      closeLeg();
+      helpers.closeLeg(s, helpers);
       const target = b ? 15 : 16;
-      setState(target);
+      s.state = target;
       if (!s.cancel
-          && applyRoP6Patch(patchPolicy, 'ROP6-B19', 'ui/talent-screen.uiCloseCancelHidden', { target })) {
+          && applyRoP6Patch(helpers.patchPolicy, 'ROP6-B19', 'ui/talent-screen.uiCloseCancelHidden', { target })) {
         s.closing = null;
-        if (target === 15) { setState(18); return { stuck: false }; }
-        setState(19);
-        die();
+        if (target === 15) { s.state = 18; return { stuck: false }; }
+        s.state = 19;
+        helpers.die(s, helpers);
         return { stuck: false, dead: true };
       }
       s.closing = s.cancel ? { kind: 'ui', t: 0 } : null; // hidden cancel: no sprite end ever moves 15 (device holds)
       return { stuck: !s.cancel };
     },
-    /** op153 SetTalentSetDead @0x1ad4cc -> SetState(17): cancel shown -> close
-     *  + its outro -> 19 -> SetDead; hidden -> SetDead now @0x1ac4be-@0x1ac4ca.
-     *  No form: SetState(NULL,17) @0x1ad4fa — refused like every other op. */
+    /** op153 SetTalentSetDead @0x1ad4cc -> SetState(17); hidden cancel -> SetDead now @0x1ac4be-@0x1ac4ca. */
     setDead() {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
-      if (!s.cancel) { die(); return { dead: true }; }
-      closeLeg();
-      setState(17);
+      if (!s.cancel) { helpers.die(s, helpers); return { dead: true }; }
+      helpers.closeLeg(s, helpers);
+      s.state = 17;
       s.closing = { kind: 'dead', t: 0 };
       return {};
     },
-    /** op151 RestartTalent @0x1ad3cc: +5 == 0 -> RunEventScript(+0xc) only;
-     *  else +0x10/+4=1/[form+0x2ec]=retry, SetState(0) (the restart card). */
+    /** op151 RestartTalent @0x1ad3cc: +5 == 0 -> RunEventScript(+0xc) only; else SetState(0) (the restart card). */
     restart(retry) {
-      if (s.stages <= 0) { note({ k: 'restart-out', stageOut: s.stageOut }); return { fire: s.stageOut, why: 'stages-out' }; }
+      if (s.stages <= 0) { helpers.note({ k: 'restart-out', stageOut: s.stageOut }); return { fire: s.stageOut, why: 'stages-out' }; }
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
       s.mode = 1;
       s.retry = retry | 0;
-      setState(0);
+      s.state = 0;
       s.card = { kind: 'restart', phase: 'in', t: 0, gauge: 'wait', gt: 0, st2: false };
-      note({ k: 'restart', retry: retry | 0, stages: s.stages });
+      helpers.note({ k: 'restart', retry: retry | 0, stages: s.stages });
       return {};
     },
     /** op152 SuccessTalent @0x1ad370: +0x60 label, +4=2, SetState(0) (the success card). */
@@ -403,37 +738,31 @@ export function createRoP6TalentUi(opts = {}) {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
       s.label = label ?? s.label;
       s.mode = 2;
-      setState(0);
+      s.state = 0;
       s.card = { kind: 'success', phase: 'in', t: 0 };
       return {};
     },
-    /** op157 SetTalkClose @0x1ad718 -> SetState(9): HideTextUI; the text outro end -> 5.
-     *  No form: SetState(NULL,9) @0x1ad746 — refused. */
+    /** op157 SetTalkClose @0x1ad718 -> SetState(9): HideTextUI; the text outro end -> 5. */
     talkClose() {
       if (!s.alive) return { refused: ROP6_TALENT_NO_FORM };
-      setState(9);
+      s.state = 9;
       // a hidden box plays no outro, so no sprite end ever leaves state 9 (0 shipped op157)
       if (s.box === 'open' || s.box === 'in') { s.box = 'out'; s.talk = s.talk ? { ...s.talk, phase: 'out', t: 0, close: true } : { phase: 'out', t: 0, close: true, text: '' }; }
       return {};
     },
     heartbeat(level) { s.beat = level | 0; },
-    /** [P6-C05] Talent::PauseTextAndVoice(1) @0x1abbac, ActionCancelBut's first call (bl @0x1ad756):
-     *  strb 1,[gClEFont,#0x3b] @0x1abbb8; b != 0 -> StopVoice (b.w @0x1abbcc -> @0x1abb80): ChStopSound(2,0)
-     *  @0x1abb8e and [ET+0x24] = -1 @0x1abb9e. The model owns no audio: it returns {stopVoice:true} and the
-     *  caller stops channel 2. No live form = no cancel twin to press. */
+    /** [P6-C05] Talent::PauseTextAndVoice(1) @0x1abbac: gClEFont+0x3b = 1 @0x1abbb8; b != 0 -> StopVoice. */
     pauseTextAndVoice() {
       if (!s.alive) return { refused: 'rop6-talent-cancel-no-form' };
       s.fontPause = true;
-      if (s.talk) s.talk.voice = -1; // [ET+0x24] = -1: PlayVoice @0x1abb30 stays silent (adds r0,r2,#1; beq @0x1abb3e-@0x1abb40) until SetTalkDef stores a new voice (@0x1ab268)
-      note({ k: 'pause-text' });
+      if (s.talk) s.talk.voice = -1; // [ET+0x24] = -1 @0x1abb9e until SetTalkDef stores a new voice (@0x1ab268)
+      helpers.note({ k: 'pause-text' });
       return { stopVoice: true };
     },
-    /** [P6-C05] Talent::PopCloseCB @0x1ab094, the restart popup's close callback (CommonPop::_sgPopBack__OnSpriteEnd
-     *  motion-2 leg @0x1e0278/@0x1e0288, the same call that SetDeads the popup @0x1e029c): strb 0,[gClEFont,#0x3b]
-     *  @0x1ab09e; bx lr @0x1ab0a2. No voice restart, no state change, no form needed (static callback). */
+    /** [P6-C05] Talent::PopCloseCB @0x1ab094: strb 0,[gClEFont,#0x3b] @0x1ab09e. No voice restart, no state change. */
     popCloseCB() {
       s.fontPause = false;
-      note({ k: 'pop-close' });
+      helpers.note({ k: 'pop-close' });
       return {};
     },
     /** The script poll for the parked talent op (true = the park releases). */
@@ -444,25 +773,65 @@ export function createRoP6TalentUi(opts = {}) {
       const want = POLL_STATE[op];
       return want === undefined ? true : s.state !== want; // ProcessSpecifyState @0x1ab55e-@0x1ab566
     },
+  };
+}
+
+/**
+ * @param {{
+ *   voiceMs?: (voice:number)=>number|null,
+ *   rate?: number,
+ *   tutorialPause?: boolean,
+ *   canShowTutorial?: (id:15|16, spec:object)=>boolean,
+ * }} opts
+ *   voiceMs = the SOUND sheet length (SET_01 row `voice` u32@+0x14 in ms —
+ *   [[GameUtilXls]+4] + voice*24 + 0x14 @0x1ad662-@0x1ad678).
+ */
+export function createRoP6TalentUi(opts = {}) {
+  const T = ROP6_TALENT_UI_TICKS;
+  const patchPolicy = policyOf(opts);
+  const rate = Number.isInteger(opts.rate) && opts.rate > 0 ? opts.rate : ROP6_TALENT_TICK_RATE;
+  const voiceMs = typeof opts.voiceMs === 'function' ? opts.voiceMs : () => null;
+  const s = createTalentUiInitialState();
+  const tutorialCtrl = createTalentUiTutorialCtrl(s, opts);
+  const helpers = {
+    T,
+    patchPolicy,
+    rate,
+    voiceMs,
+    note: tutorialCtrl.note,
+    isEventPaused: tutorialCtrl.isEventPaused,
+    resetFormTutorials: tutorialCtrl.resetFormTutorials,
+    triggerTutorial: tutorialCtrl.triggerTutorial,
+    maybeTalkTutorial: tutorialCtrl.maybeTalkTutorial,
+    talkTicks: computeTalentUiTalkTicks,
+    quitGameStart: quitTalentUiGameStart,
+    closeLeg: closeTalentUiLeg,
+    die: dieTalentUiForm,
+    toState4: toTalentUiState4,
+    finishTalkStopFire: finishTalentUiTalkStopFire,
+  };
+  const talkApi = createTalentUiTalkApi(s, helpers);
+  const controlApi = createTalentUiControlApi(s, helpers);
+  return {
+    ...talkApi,
+    ...controlApi,
     /** One guest tick. Returns the fires this tick produced:
      *  [{ fire: relativeScp, why: 'answer'|'timeout'|'retry' }].
-     *  [P6-C05] opts.eventPaused = GameUtilUtil::IsInGameEventPause @0x1e6038 for this frame (the host's
-     *  predicate, see THE CANCEL PAUSE); absent or false = the unpaused tick every existing caller runs. */
-    tick(opts) {
-      const tickEv = !!(opts && opts.eventPaused === true);
+     *  [P6-C05] opts.eventPaused = GameUtilUtil::IsInGameEventPause @0x1e6038 for this frame. */
+    tick(tickOpts) {
+      const tickEv = !!(tickOpts && tickOpts.eventPaused === true);
       s.lastTickEventPaused = tickEv;
       s.tick += 1;
       const fires = [];
       if (!s.alive) return fires;
-      stepCard(fires, isEventPaused(tickEv));
-      maybeTalkTutorial();
-      stepTalk(fires, isEventPaused(tickEv));
-      maybeTalkTutorial();
-      stepSelect(fires, isEventPaused(tickEv));
+      stepTalentUiCard(s, fires, tutorialCtrl.isEventPaused(tickEv), helpers);
+      tutorialCtrl.maybeTalkTutorial();
+      stepTalentUiTalk(s, fires, tutorialCtrl.isEventPaused(tickEv), patchPolicy, helpers);
+      tutorialCtrl.maybeTalkTutorial();
+      stepTalentUiSelect(s, fires, tutorialCtrl.isEventPaused(tickEv), helpers);
       // _cusAfterCheck s10 @0x1ace36: bl IsInGameEventPause @0x1ace3c, cbnz @0x1ace44 skips the -1 (@0x1ace46-@0x1ace48)
-      if (s.state === 10 && !isEventPaused(tickEv)) { s.attackT -= 1; if (s.attackT < 0) { s.attackT = 0; setState(5); } }
-      stepMonos(isEventPaused(tickEv));
-      stepClosing();
+      if (s.state === 10 && !tutorialCtrl.isEventPaused(tickEv)) { s.attackT -= 1; if (s.attackT < 0) { s.attackT = 0; s.state = 5; } }
+      stepTalentUiMonosAndClosing(s, tutorialCtrl.isEventPaused(tickEv), helpers);
       return fires;
     },
     /** @T TutorialCloseCB @0x1abb64: clear Form-36 tutorial gate and EFont pause without wiping voice. */
@@ -474,7 +843,7 @@ export function createRoP6TalentUi(opts = {}) {
       s.tutorialPaused = false;
       s.fontPause = false;
       const resumeVoice = !!(s.talk && Number.isInteger(s.talk.voice) && s.talk.voice >= 0);
-      note({ k: 'tutorial-dismiss', id, switchId: spec ? spec.switchId : null, resumeVoice });
+      helpers.note({ k: 'tutorial-dismiss', id, switchId: spec ? spec.switchId : null, resumeVoice });
       return {
         dismissed: true,
         id,
@@ -487,235 +856,7 @@ export function createRoP6TalentUi(opts = {}) {
       s.externalEventPaused = paused === true;
       return s.externalEventPaused;
     },
-    state: () => ({
-      alive: s.alive,
-      state: s.state,
-      mode: s.mode,
-      stages: s.stages,
-      retry: s.retry,
-      tick: s.tick,
-      answered: s.answered,
-      entry: s.entry,
-      fontPaused: s.fontPause,
-      eventPaused: isEventPaused(),
-      tutorial: s.tutorial,
-      tutorialSpec: ROP6_TALENT_TUTORIAL_SPECS[s.tutorial] || null,
-    }),
-    view() {
-      const q = s.select;
-      const tk = s.talk;
-      return {
-        alive: s.alive,
-        state: s.state,
-        mode: s.mode,
-        stages: s.stages,
-        entry: s.entry,
-        label: s.label,
-        beat: s.beat,
-        card: s.card ? { kind: s.card.kind, phase: s.card.phase } : null,
-        dark: s.colorBack,
-        gauge: s.gauge ? s.stages : null,
-        cancel: s.cancel,
-        box: s.box,
-        talk: tk && s.box !== 'hidden' ? {
-          char: tk.char,
-          text: tk.text,
-          shown: tk.typed ? tk.text.length : (tk.phase === 'type' ? Math.min(tk.text.length, Math.ceil((tk.text.length * tk.t) / Math.max(1, tk.dur))) : (tk.phase === 'in' ? 0 : tk.text.length)),
-          phase: tk.phase,
-          stop: tk.stop ? { armed: tk.stop.armed, act: tk.stop.act > 0, k: tk.stop.k } : null, // [+0x276] / [+0x277] / [+0x264]
-        } : null,
-        monos: s.monos.map((m, i) => (m.st > 0 ? { pos: i, text: m.text, alpha: m.st === 1 ? 100 - 10 * m.counter : (m.st === 3 ? m.counter * 10 : 100) } : null)).filter(Boolean),
-        select: q ? { pair: q.pair, phase: q.phase, digit: q.digit, ring: q.ring, timer: q.timer, answer: q.answer } : null,
-        attack: s.state === 10,
-        fontPaused: s.fontPause,
-        eventPaused: isEventPaused(),
-        tutorial: s.tutorial,
-        tutorialSpec: ROP6_TALENT_TUTORIAL_SPECS[s.tutorial] || null,
-        log: log.slice(-8),
-      };
-    },
+    state: () => buildTalentUiStateSnap(s, tutorialCtrl.isEventPaused),
+    view: () => buildTalentUiView(s, T, tutorialCtrl.isEventPaused),
   };
-
-  function closeLeg() { // SetState 15/17 leg @0x1ac4e8: HideTextUI + gauge/shadow off + outros
-    if (s.box === 'open' || s.box === 'in') s.box = 'out';
-    s.talk = s.talk ? { ...s.talk, phase: 'closed', t: 0 } : null;
-    s.gauge = false;
-    for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; }
-    if (s.colorBack) s.colorBackOutT = T.COLORBACK_OUT;
-  }
-  function die() { // cflUiForm::SetDead @0x248c74 (s19 @0x1ac4be-@0x1ac4ca)
-    s.alive = false;
-    setState(-1);
-    s.card = null;
-    s.select = null;
-    s.talk = null;
-    s.box = 'hidden';
-    s.colorBack = false;
-    s.cancel = false;
-    s.gauge = false;
-    s.closing = null;
-    s.entry = null;
-    resetFormTutorials();
-    for (const m of s.monos) { m.st = 0; m.counter = 0; m.text = null; }
-  }
-  function toState4(fires) { // SetState(4) leg @0x1ac61a: gauge+shadow on; color back shown -> QuitGameStart now
-    setState(4);
-    s.gauge = true;
-    if (s.colorBack) { quitGameStart(fires); return; }
-    s.colorBack = true; // Show(_pnlBlackBack/_sgColorBack/_sgCancelBut) @0x1ac64c-@0x1ac66e
-    s.cancel = true;
-    s.card.phase = 'colorback';
-    s.card.t = 0;
-  }
-  function stepCard(fires, ev) {
-    const c = s.card;
-    if (!c) return;
-    // [P6-C05] 'backrect' is DrawBackRect's state-3 -1/tick (@0x1ab7d4), held while IsInGameEventPause (bl @0x1ab73e;
-    // the paused leg @0x1ab748-@0x1ab76a only clamps); every other card phase is a sprite-group motion and runs on.
-    if (!(ev && c.phase === 'backrect')) c.t += 1;
-    if (c.kind === 'start') {
-      if (c.phase === 'in' && c.t >= T.START_IN) { setState(2); c.phase = 'idle'; c.t = 0; } // @0x1acc74
-      else if (c.phase === 'idle' && c.t >= T.START_IDLE) { setState(3); c.phase = 'backrect'; c.t = 0; } // @0x1acc9e
-      else if (c.phase === 'backrect' && c.t >= T.BACKRECT) toState4(fires); // @0x1ace30
-      else if (c.phase === 'colorback' && c.t >= T.COLORBACK_IN) quitGameStart(fires); // @0x1acaf6
-      return;
-    }
-    if (c.kind === 'restart') {
-      // the gauge lane (state 0): +0x264 reaches 8 -> ChangeGauge -> the chg
-      // sprite end -> EndTitleGaugeChange (ET+5 -= 1, SetState(2)).
-      // [P6-C05] 'wait' is DrawBackRect's state-0 +1/tick (@0x1ab7c8), held while paused; 'chg' is the _sprTitleGaugeChg sprite and runs.
-      if (c.gauge === 'wait') { if (!ev) { c.gt += 1; if (c.gt >= T.GAUGE_WAIT) { c.gauge = 'chg'; c.gt = 0; } } }
-      else if (c.gauge === 'chg') { c.gt += 1; if (c.gt >= T.GAUGE_CHG) { c.gauge = 'done'; s.stages = Math.max(0, s.stages - 1); if (s.state === 0) setState(2); } }
-      if (c.phase === 'in' && c.t >= T.RESTART_IN) { c.phase = 'idle'; c.t = 0; } // m13 end: Start__OnSpriteEnd m0, mode 1 -> nothing
-      else if (c.phase === 'idle' && c.t >= T.RESTART_IDLE) { c.t = 0; if (s.state === 2) { setState(3); c.phase = 'backrect'; } } // each m12 wrap
-      else if (c.phase === 'backrect' && c.t >= T.BACKRECT) toState4(fires);
-      else if (c.phase === 'colorback' && c.t >= T.COLORBACK_IN) quitGameStart(fires);
-      return;
-    }
-    if (c.kind === 'success') {
-      if (c.phase === 'in' && c.t >= T.SUCCESS_IN) { c.phase = 'idle'; c.t = 0; }
-      else if (c.phase === 'idle' && c.t >= T.SUCCESS_IDLE) { c.phase = 'out'; c.t = 0; }
-      else if (c.phase === 'out' && c.t >= T.SUCCESS_OUT) { setState(19); die(); } // @0x1acc8c -> s19 SetDead
-    }
-  }
-  function finishTalkStopFire(fires, st) {
-    for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; } // CloseAllMono @0x1ac9f4
-    if (st.scp !== -1) fires.push({ fire: st.scp, why: 'talk-stop' }); // RunEventScript([ET+0x34],0) @0x1aca08
-    st.armed = false;
-    st.swiped = false;
-  }
-  function stepTalkStop(fires, tk, ev) {
-    const st = tk.stop;
-    if (!st || s.state !== 8 || (tk.phase !== 'type' && tk.phase !== 'tail')) return false;
-    // cusAfterCheck s8 @0x1acd82-@0x1acdb0: +0x264 +1/tick once the text
-    // draws; [ET+0x30] <= k < [ET+0x32] -> ShowTalkStopEff(1) arms the swipe.
-    if (!ev) st.k += 1; // [P6-C05] bl IsInGameEventPause @0x1acd88, cbnz @0x1acd90 skips @0x1acd92-@0x1acd94; the window test below re-runs on the held k
-    if (st.act === 0 || st.armed) st.armed = st.k >= st.w0 && st.k < st.w1;
-    if (st.act <= 0) return false;
-    if (ev) return true; // [P6-C05] the STOP act is a DrawEventSprite clock (@0x1aca54): no NextCut under the pause, so IsEnd @0x1aca5c never fires
-    st.act -= 1;
-    if (st.act === 0) { // DrawTalkStopAct IsEnd @0x1aca5c -> QuitTalkStopState(1) @0x1aca92
-      if (tk.close) { tk.phase = 'out'; tk.t = 0; s.box = 'out'; return true; } // flag set: HideTextUI @0x1aca8e -> outro -> QuitTalkStopState(0)
-      finishTalkStopFire(fires, st);
-      tk.phase = 'done';
-      setState(5); // ShowTalkStopEff(0) + SetState(5) @0x1ac9dc-@0x1ac9f0
-    }
-    return true; // [+0x277] != 0 holds the line's own end (@0x1aceae-@0x1aceb4)
-  }
-  function stepTalk(fires, ev) {
-    const tk = s.talk;
-    if (!tk) return;
-    // [P6-C05] 'type' = the EFont typed run, held by gClEFont+0x3b ONLY (ldrb @0x1e52c4/cbnz @0x1e52c8, no pause
-    // query there); 'tail' = _cusAfterCheck s6/s8 +0x26c, held by IsInGameEventPause (bl @0x1acde8, cbnz @0x1acdf0
-    // skips @0x1acdf2-@0x1acdf4); 'in'/'out'/'closed' are _sgText motions and run on.
-    const held = (tk.phase === 'type' && s.fontPause) || (tk.phase === 'tail' && ev);
-    if (!held) tk.t += 1;
-    if (stepTalkStop(fires, tk, ev)) return;
-    if (held) return; // a held clock crosses no edge
-    if (tk.phase === 'in' && tk.t >= T.TEXT_IN) { tk.phase = 'type'; tk.t = 0; s.box = 'open'; }
-    else if (tk.phase === 'type' && tk.t >= tk.dur) { tk.phase = 'tail'; tk.t = 0; }
-    else if (tk.phase === 'tail' && tk.t >= T.TALK_TAIL) {
-      if (tk.close) { tk.phase = 'out'; tk.t = 0; s.box = 'out'; } // HideTextUI @0x1ace16
-      else { tk.phase = 'done'; if (s.state === 6 || s.state === 8) setState(5); } // @0x1ace56
-    } else if (tk.phase === 'out' && tk.t >= T.TEXT_OUT) {
-      if (tk.stop && tk.stop.swiped
-          && applyRoP6Patch(patchPolicy, 'ROP6-B19', 'ui/talent-screen.talkStopCloseFire', { scp: tk.stop.scp })) {
-        finishTalkStopFire(fires, tk.stop);
-      }
-      tk.phase = 'done';
-      s.box = 'hidden';
-      if (s.state !== 15) setState(5); // _sgText__OnSpriteEnd m2 @0x1acb9c-@0x1acba6
-    } else if (tk.phase === 'closed') {
-      if (s.box === 'out' && tk.t >= T.TEXT_OUT) { s.box = 'hidden'; s.talk = null; }
-    }
-  }
-  function tickSelectTimerRing(q, ev) {
-    if (!(q.timer >= 1 && q.timer <= 9) || ev) return; // SetTimerTime 1..9 runs the ring @0x1ac35a; <=0 is untimed in @T
-    // [P6-C05] the ring is a DrawEventSprite clock (Talent::DrawTimer @0x1ac3d2): under IsInGameEventPause DrawSprite
-    // advances nothing (r5=0 @0x1f43f6), cGameSprite::IsEnd @0x1ac3f8 stays 0, and neither SetTimerTime(n-1) @0x1ac410
-    // nor its <=0 leg (InitTimer + SelectTrueLieBut(2) @0x1ac388-@0x1ac396) runs.
-    q.ring += 1;
-    if (q.ring < T.TIMER_RING) return;
-    q.ring = 0;
-    q.digit -= 1;
-    if (q.digit > 0) return; // SetTimerTime(0) -> InitTimer + SelectTrueLieBut(2) @0x1ac388-@0x1ac396
-    q.digit = 0;
-    q.answer = 2;
-    q.phase = 'out';
-    q.t = 0;
-    for (const m of s.monos) if (m.st > 0) { m.st = 3; m.counter = T.MONO_FADE; }
-    note({ k: 'timeout' });
-  }
-  function stepSelect(fires, ev) {
-    const q = s.select;
-    if (!q) return;
-    q.t += 1;
-    if (q.phase === 'in' && q.t >= T.BUTTON_IN) { q.phase = 'open'; q.t = 0; q.ring = 0; return; } // Show(_pnlLimitTime) @0x1abdc8
-    if (q.phase === 'open') { tickSelectTimerRing(q, ev); return; }
-    if (q.phase !== 'out' || q.t < T.BUTTON_OUT) return;
-    // SpriteEndYesBut m2 -> SendPingPongNetwork(0x31) -> Talent_NetCB -> QuitSelectState @0x1acb00
-    const scp = q.answer === 0 ? q.T : q.answer === 1 ? q.L : q.X;
-    s.answered += 1;
-    if (scp !== -1) fires.push({ fire: scp, why: q.answer === 2 ? 'timeout' : 'answer', answer: q.answer });
-    else fires.push({ fire: -1, why: 'answer-unarmed', answer: q.answer });
-    s.select = null;
-    setState(5); // @0x1acb2a-@0x1acb34
-  }
-  function stepMonoSlot(m, idx, ev) {
-    if (m.st !== 1 && m.st !== 3) return false;
-    // [P6-C05] DrawMono @0x1ac774: the -1 (@0x1ac864-@0x1ac86c) sits behind IsInGameEventPause (bl @0x1ac85e,
-    // cbnz @0x1ac862); a fading slot still clears the settled flag (@0x1ac8c6-@0x1ac8ca), so s11/s12 hold.
-    if (ev) return true;
-    m.counter -= 1;
-    if (m.counter > 0) return true;
-    m.counter = 0;
-    if (m.st === 1) {
-      m.st = 2;
-      if (idx === 0) triggerTutorial(16); // @T 0x1ac99a: Tutorial::Run(16) when mono slot 0 finishes fade-in
-    } else {
-      m.st = 0;
-      m.text = null;
-    }
-    return false;
-  }
-  function stepMonos(ev) {
-    let moving = false;
-    for (let idx = 0; idx < s.monos.length; idx += 1) {
-      if (stepMonoSlot(s.monos[idx], idx, ev)) moving = true;
-    }
-    if ((s.state === 11 || s.state === 12) && !moving) setState(5); // @0x1ac944-@0x1ac952
-  }
-  function stepClosing() {
-    if (s.colorBackOutT > 0) { s.colorBackOutT -= 1; if (s.colorBackOutT === 0) s.colorBack = false; }
-    const c = s.closing;
-    if (!c) return;
-    c.t += 1;
-    if (c.t < T.CANCEL_OUT) return;
-    s.cancel = false;
-    s.closing = null;
-    if (c.kind === 'ui' && s.state === 15) { setState(18); return; } // @0x1acb72
-    setState(19); // @0x1acb64 -> s19 SetDead
-    die();
-  }
-  return api;
 }

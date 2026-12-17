@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 import { HOST_NAMES, ENTRY, loadMiniExitModules, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { createRasterMiniEnvironment } from './rop1-ui-cpu-audit.mjs';
 import { browserKey, dispatchMiniPanelKey, verifyNativeCommands, compareExpanded565 } from './rop1-mini-action-pixel-audit.mjs';
 import { runCpuJob, nativeFrameBytes, compare565, sha, saveNativeFrame, canvasRuntimeEvidence, currentCpuRuntimeEvidence, verifyCpuRuntime } from './rop1-cpu-render-harness.mjs';
@@ -152,7 +152,7 @@ async function compareLock(root, plan, native, outputDir, viewSource = null, all
     const patched = viewSource.replace(/from (['"])(\.[^'"]+)\1/g, (_, q, file) => `from ${JSON.stringify(pathToFileURL(resolve(root, 'src/minigames', file)).href)}`);
     m = { ...m, miniView: await import(`data:text/javascript;base64,${Buffer.from(patched).toString('base64')}`) };
   }
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const env = createRasterMiniEnvironment(root); let h;
   try {
     h = createMiniExitHost(host, m, env, plan.id, { beforeMount(c) {
@@ -175,7 +175,14 @@ async function compareLock(root, plan, native, outputDir, viewSource = null, all
     };
     const frame = label => { h.advanceFrame(plan.period); capture(label); };
     const key = (value, type) => dispatchMiniPanelKey(h, browserKey(plan.id, value, h.mounted.session.popup), type);
-    h.advanceFrame(0); capture('intro'); h.click('확인'); frame('confirm'); key(53, 'keyup');
+    // Intro is the settled render at the first MainFrame_Process boundary
+    // (host gameFrame 1, popup 0, one scheduled frame pending). An extra
+    // advanceFrame(0) would tick to gameFrame 2 and shift the popup arrow
+    // phase away from the native intro; sample the live settled canvas.
+    assert.equal(h.ctx.gameFrame, 1, `settled intro lock ${plan.name} render must be at gameFrame 1 (first MainFrame_Process boundary)`);
+    assert.equal(h.mounted.session.snapshot().popup, 0, `settled intro lock ${plan.name} render must still show the instructions popup`);
+    assert.equal(h.pending(), 1, `settled intro lock ${plan.name} render must be the live scheduled canvas (one frame pending)`);
+    capture('intro'); h.click('확인'); frame('confirm'); key(53, 'keyup');
     for (let i = 0; i < plan.index; i++) { key(54, 'keydown'); frame(`select-${i}`); key(54, 'keyup'); }
     const heldKey = plan.direction === 'up' ? 50 : 56;
     const pointer = type => {

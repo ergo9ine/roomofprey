@@ -11,7 +11,7 @@ Scope & guardrails:
   uses `with UcSession(UC_ARCH_ARM, UC_MODE_THUMB)` from `elf_arm32_guest.py`
   so `npm run check:py-resources` reports 0 violations.
 - Cross-checks Thumb-2 guest outputs against the JS port (`src/packs/rop5/core/vm.js`,
-  `src/packs/rop5/ui/coords.js`, `src/packs/rop5/ui/dialogue.js`) via Node.
+  `src/packs/rop5/core/coords.js`, `src/packs/rop5/ui/dialogue.js`) via Node.
 """
 from __future__ import annotations
 
@@ -478,7 +478,7 @@ import {
   createRoP5GameSwitch,
   roP5NumericOperate,
 } from './src/packs/rop5/core/vm.js';
-import { roP5AdjustAreaByAnchor } from './src/packs/rop5/ui/coords.js';
+import { roP5AdjustAreaByAnchor } from './src/packs/rop5/core/coords.js';
 import { calcRoP5Arg, endTagRoP5 } from './src/packs/rop5/ui/dialogue.js';
 
 const input = JSON.parse(process.argv[1]);

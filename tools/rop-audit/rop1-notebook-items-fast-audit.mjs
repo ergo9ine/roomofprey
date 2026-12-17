@@ -8,13 +8,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { installHostInputState } from '../../tests/helpers/host-input-source.js';
 import { parse } from 'acorn';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
+import { checkpointContext, checkpointMemory } from './rop1-checkpoint-fast-audit.mjs';
 import { verifyMapRecord } from './rop1-npc-fast-audit.mjs';
-import { HOST_NAMES as RETURN_NAMES, createMenuReturnHost, loadMenuModules, openMenuThroughProcess } from './rop1-menu-return-fast-audit.mjs';
+import { HOST_NAMES as RETURN_NAMES, loadMenuModules, openMenuThroughProcess } from './rop1-menu-return-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = b => createHash('sha256').update(b).digest('hex');
@@ -48,14 +47,52 @@ export const HOST_NAMES = Object.freeze([...new Set([...RETURN_NAMES, 'menuRecip
   // Pack1 key1/key3 are queued on the room's NativeCursorInput owner and applied by the scheduled room Process.
   'processNativeCursorInput', 'syncNativeCursorMovementMode'])]);
 
-export function extractNotebookHost(source) {
-  const host = extractHostFunctions(source, HOST_NAMES), initializers = {};
-  for (const node of parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body) {
+function walkNotebookAst(node, visit) {
+  if (!node || typeof node !== 'object' || typeof node.type !== 'string') return;
+  visit(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'loc' || key === 'range' || key === 'start' || key === 'end') continue;
+    if (Array.isArray(value)) value.forEach(child => walkNotebookAst(child, visit));
+    else if (value && typeof value === 'object' && typeof value.type === 'string') walkNotebookAst(value, visit);
+  }
+}
+
+function notebookInitializerForSingle(text) {
+  const initializers = {};
+  for (const node of parse(text, { ecmaVersion: 'latest', sourceType: 'module' }).body) {
     if (node.type !== 'VariableDeclaration') continue;
     for (const d of node.declarations) if (['nativeMenu', 'MENU_ACTION_ALLOW'].includes(d.id.name)) {
-      initializers[d.id.name] = source.slice(d.init.start, d.init.end);
+      initializers[d.id.name] = text.slice(d.init.start, d.init.end);
     }
   }
+  return initializers;
+}
+
+function notebookInitializerForModules(sources) {
+  const initializers = {};
+  for (const [index, entry] of sources.entries()) {
+    const text = typeof entry === 'string' ? entry : entry?.text;
+    if (typeof text !== 'string') throw new TypeError(`extractNotebookHost source[${index}] requires a string or { name, text }`);
+    walkNotebookAst(parse(text, { ecmaVersion: 'latest', sourceType: 'module' }), node => {
+      if (node.type === 'VariableDeclarator' && node.id?.name === 'MENU_ACTION_ALLOW' && node.init && !initializers.MENU_ACTION_ALLOW) {
+        initializers.MENU_ACTION_ALLOW = text.slice(node.init.start, node.init.end);
+      }
+      // The former single-file host declared `let nativeMenu = createNativeMenu(...)`.
+      // The modular lane creates it in session-actions.ensureNativeMenu; that
+      // call is the initializer owner (local `const nativeMenu = ownerOf(...)`
+      // aliases in other lanes are not initializers).
+      if (node.type === 'CallExpression' && node.callee?.type === 'Identifier'
+        && node.callee.name === 'createNativeMenu' && !initializers.nativeMenu) {
+        initializers.nativeMenu = text.slice(node.start, node.end);
+      }
+    });
+  }
+  return initializers;
+}
+
+export function extractNotebookHost(source = readRop1HostSources()) {
+  const host = extractHostFunctions(source, HOST_NAMES);
+  const initializers = Array.isArray(source) ? notebookInitializerForModules(source) : notebookInitializerForSingle(source);
   assert.deepEqual(Object.keys(initializers).sort(), ['MENU_ACTION_ALLOW', 'nativeMenu']);
   return { ...host, initializers, initializer_hashes_lf: Object.fromEntries(Object.entries(initializers).map(([k, v]) => [k, sha(v.replaceAll('\r\n', '\n'))])) };
 }
@@ -193,31 +230,118 @@ export async function loadNotebookItemsModules(root) {
   const json = name => JSON.parse(readFileSync(resolve(root, `public/assets/${name}.json`), 'utf8'));
   m.catalogJson = json('catalogs'); m.catalogs = m.catalogModule.loadCatalogs(m.catalogJson); m.mapsJson = json('maps'); m.rawManifest = json('manifest');
   m.dom = extractHostFunctions(readFileSync(resolve(root, 'tests/native-network-menu.test.js'), 'utf8'), ['stubDoc']);
+  m.hostModules = await loadRop1AuditHostModules(root);
   return m;
 }
-export function makeNotebookItemsHost(host, m, { inspect = false, choice = false } = {}) {
-  const h = createMenuReturnHost(host, m), c = h.ctx, noop = () => {};
-  installHostInputState(c);
-  const domContext = vm.createContext({});
-  assert.equal(m.dom.source.split('listeners.click?.();').length, 2);
-  // Reuse the test DOM, adding only the click event expected by menu buttons.
-  vm.runInContext(m.dom.source.replace('listeners.click?.();', 'listeners.click?.({ stopPropagation() {} });'), domContext);
-  const dom = domContext.stubDoc();
-  Object.assign(c, m.catalogModule, m.nativeMenu, m.minimap, m.cursor, m.secondaryRender, {
-    MENU_CADENCE_MS: 50, playtimeMs: 0,
-    maps: c.session.mapsById, resolveSceneLayout: m.actions.resolveSceneLayout, sprites: new Map(), catalogs: m.catalogs, INSPECT: inspect, noticeSeq: 0,
-    statusEl: dom.doc.createElement('p'), liveEl: dom.doc.createElement('p'), document: dom.doc,
-    menuAcquireQueue: [], menuAcquireGen: 0, pendingActions: [], armedUseSlot: null, useCursorArmed: false,
-    paintOwner: { busy: () => false }, renderer: { invalidate: noop }, retireAcquireMount: noop,
-    hasTypedTerminalPending: () => false, terminalOwnsCanvas: () => false,
-    lastPlaytimeTick: 0, syncPanels: noop, focusCanvas: noop, syncFrameErrorOwnership: noop,
-    requestMenuPaint: () => { if (c.secondary?.renderPoint) c.commitSecondaryRenderPoint?.(c.secondaryRenderPoint?.()); },
-    timerStatusText: () => null, mapTitleText: () => null, ensureNativeMenuLayer: () => dom.root,
-    setMenuAcquireQueue: items => { c.menuAcquireQueue = plain(items); }, syncPlacedBank: noop,
-    OpeningHaltError: class extends Error {}, GameHaltError: m.core.GameHaltError ?? class extends Error {},
-    renderGame: () => { c.lastSnap = c.session.snapshot(); },
-  });
-  for (const name of ['startBtn', 'newcycleBtn', 'titleBtn', 'nextBtn', 'soundBtn', 'fullBtn', 'pauseBtn', 'bagBtn', 'charsBtn', 'keywordsBtn', 'quicksaveBtn', 'minimapBtn']) c[name] = dom.doc.createElement('button');
+function createNotebookDom() {
+  const makeEl = (tag) => {
+    const listeners = {};
+    const el = {
+      tag, children: [], attrs: {}, textContent: '', style: {}, tabIndex: -1,
+      append(child) { this.children.push(child); child.parentNode = this; return child; },
+      setAttribute(k, v) { this.attrs[k] = String(v); },
+      getAttribute(k) { return this.attrs[k] ?? null; },
+      removeAttribute(k) { delete this.attrs[k]; },
+      addEventListener(type, fn) {
+        listeners[type] = type === 'click'
+          ? (ev) => fn({ preventDefault() {}, stopPropagation() {}, ...(ev ?? {}) })
+          : fn;
+      },
+      removeEventListener(type) { delete listeners[type]; },
+      click() { listeners.click?.(); },
+      replaceChildren() { this.children.length = 0; },
+      get firstChild() { return this.children[0] ?? null; },
+      removeChild(child) {
+        const i = this.children.indexOf(child);
+        if (i < 0) throw new Error('no child');
+        this.children.splice(i, 1);
+      },
+    };
+    return el;
+  };
+  const root = makeEl('div');
+  return { doc: { createElement: makeEl, activeElement: null }, root,
+    buttons() { const out = []; const walk = (el) => { if (el && el.tag === 'button') out.push(el); for (const child of el.children ?? []) walk(child); }; walk(root); return out; } };
+}
+
+function notebookDecodePacked2(packed, length) {
+  const out = new Array(length).fill(0);
+  for (let id = 0; id < length; id += 1) {
+    const raw = Array.isArray(packed) ? packed[id >> 2] : undefined;
+    const byte = Number.isInteger(raw) ? raw & 0xff : 0;
+    out[id] = (byte >>> (6 - 2 * (id & 3))) & 3;
+  }
+  return out;
+}
+
+export function makeNotebookItemsHost(host, m, { inspect = false, choice = false, patchPolicy = null } = {}) {
+  const { core, secondary: menus, nativeMenu: outer, profile: profiles, actions, choice: choiceModule, saves } = m;
+  const dom = createNotebookDom(), noop = () => {}, storage = checkpointMemory(), events = [];
+  const session = new core.GameSession(checkpointContext());
+  session.enterMap(110); session.drainEffects();
+  const profile = profiles.storeProfile(storage, { format: 'roomofprey-profile-v1', version: 1, options: [5, 0, 0, 0, 0], endings: [0, 0, 0] });
+  storage.writes.length = 0;
+  let now = 1000000;
+  const statusEl = dom.doc.createElement('p'), liveEl = dom.doc.createElement('p');
+  const buttons = Object.fromEntries(['startBtn', 'newcycleBtn', 'titleBtn', 'nextBtn', 'soundBtn', 'fullBtn', 'pauseBtn',
+    'bagBtn', 'charsBtn', 'keywordsBtn', 'quicksaveBtn', 'minimapBtn'].map(name => [name, dom.doc.createElement('button')]));
+  const c = createRop1AuditContext({
+    doc: dom.doc, session, GAME_PACK: { id: 1, audio: null }, gate: { issue: () => 1, isCurrent: n => n === 1 },
+    request: 1, screen: 'game', secondary: null, titleMenu: { state: { view: 'main' } },
+    patchPolicy: patchPolicy ?? host?.patchPolicy ?? null,
+    search: inspect ? '?inspect=1' : '',
+    runtime: { search: inspect ? '?inspect=1' : '' },
+    ...menus, ...profiles, ...actions, ...choiceModule, ...saves,
+    profile, storage, catalogs: m.catalogs, maps: session.mapsById, sprites: new Map(), resolveSceneLayout: actions.resolveSceneLayout,
+    timerRun: { running: true, endsAt: now + 60000, remainingMs: 60000, minutes: 1 },
+    gameTickMs: 55, GAME_TICK_MS: 55, lastTick: 0, textRevealMode: 'basic',
+    muted: false, bgmEnabled: true, sfxEnabled: true, playingBgmKey: null, bgmPlayOk: false, pendingScriptBgm: null,
+    mg: null, halt: false, paused: false, quitSaveGen: 0, saveProbe: false,
+    pendingNativeMenuOpen: null, pendingRoomTimerResume: null, miniLoaderOwner: null, choiceOwner: null,
+    nativeCursorOwner: null, pendingNativeQuickSave: null, pendingNativeTitleReturn: null,
+    pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null, quickSaveState: null,
+    retainedNativePlaytimePaused: false, pendingCheckpointPlaytimeResume: null,
+    lastSnap: null, lastPanelSig: null, OPTION_FPS_PERIODS: [166, 100, 71, 55, 45],
+    lastMapId: session.mapId, lastDialogueKey: null, pageIndex: 0, revealShown: 0, pagesCache: { key: null, pages: [] },
+    INSPECT: inspect, terminalOccurrence: 0, noticeSeq: 0, playtimeMs: 0, lastPlaytimeTick: 0, lastMenuTick: 0,
+    menuRepaintWanted: null, armedUseSlot: null, armedCombineSlot: null, transferDraft: null, useCursorArmed: false,
+    menuAcquireQueue: [], menuAcquireGen: 0, pendingActions: [],
+    dom: { ...buttons, status: statusEl, live: liveEl, frameWrap: dom.root, panels: dom.root },
+    renderer: { invalidate: noop }, Date: { now: () => now }, performance: { now: () => now },
+    ports: { paintOwner: { busy: () => false } },
+    api: {
+      hasTypedTerminalPending: () => false, terminalOwnsCanvas: () => false, retireAcquireMount: noop,
+      syncPanels: noop, focusCanvas: noop, syncFrameErrorOwnership: noop, timerStatusText: () => null,
+      mapTitleText: () => null, ensureNativeMenuLayer: () => dom.root, syncPlacedBank: noop,
+      setMenuAcquireQueue: items => { c.menuAcquireQueue = plain(items); },
+      renderGame: () => { c.lastSnap = c.session.snapshot(); },
+      requestMenuPaint: () => { if (c.secondary?.renderPoint) c.commitSecondaryRenderPoint?.(c.secondaryRenderPoint?.()); },
+      quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false,
+      ensureTrack: noop, playEffectSound: noop, reportError: e => { throw e; }, pauseWithBoundary: e => { throw e; },
+      OpeningHaltError: class extends Error {}, GameHaltError: m.core.GameHaltError ?? class extends Error {},
+    },
+  }, m.hostModules ?? null);
+  // Record every drained effect batch exactly as the Process boundary receives
+  // it, then forward to the shipped dispatcher.
+  const forwardProcessEffects = c.api.processEffects;
+  c.api.processEffects = (effects, token) => {
+    events.push({ type: 'process-effects', effects: plain(effects) });
+    return forwardProcessEffects(effects, token);
+  };
+  // The lane's ensureNativeMenu installs the real notebook owner (snapshot/
+  // catalogs/transfer callbacks). Keep that object on the flat name the audit
+  // reads; menus-secondary resolves it through c.api.nativeMenu().
+  const nativeMenu = c.api.nativeMenu?.() ?? outer.createNativeMenu();
+  Object.defineProperty(c, 'nativeMenu', { configurable: true, enumerable: true, writable: true, value: nativeMenu });
+  for (const [name, button] of Object.entries(buttons)) { c[name] = button; c.dom[name] = button; }
+  c.statusEl = statusEl; c.liveEl = liveEl; c.document = dom.doc; c.MENU_CADENCE_MS = 50;
+  c.decodePacked2 = notebookDecodePacked2;
+  const liveSession = () => c.state.session.session ?? session;
+  c.menuRecipients = () => { try { return actions.unlockedCharacters(liveSession().snapshot(), m.catalogs); } catch { return []; } };
+  c.menuTransferDisabled = () => (liveSession()?.gamePack?.id === 1 && nativeMenu.isTransferLatched?.() === true)
+    || c.menuRecipients().length === 0;
+  c.keywordPlanContext = () => ({ keywordStates: notebookDecodePacked2(liveSession()?.snapshot()?.switches?.keywords, 80),
+    catalogs: m.catalogs, packId: 1 });
   if (choice) {
     const map = { id: 900, imageId: 0, doors: [], sprites: [], zones: [], conditions: { chunks: [{ id: 0, hex: '01' }] },
       functions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: '330708090304' }] },
@@ -229,9 +353,9 @@ export function makeNotebookItemsHost(host, m, { inspect = false, choice = false
     m.state.setSwitchChar(c.session.game, 0, 1);
   }
   c.lastSnap = c.session.snapshot();
-  vm.runInContext(`MENU_ACTION_ALLOW = ${host.initializers.MENU_ACTION_ALLOW}; nativeMenu = ${host.initializers.nativeMenu};`, c);
   c.syncChrome();
-  return { ...h, session: c.session, dom };
+  return { ctx: c, session: c.session, dom, events,
+    process: () => { now += c.gameTickMs; c.api.gameStep(c.state.session.request); } };
 }
 const useView = session => plain({ useData: session.game.useData, useCursorIdx: session.game.useCursorIdx, cursorType: session.game.cursorType });
 function fillItems(h, m, items) { for (const id of items) m.state.insertItem(h.session.game, id); }
@@ -468,7 +592,7 @@ export async function runNotebookItemsAudit(root, { measureSource = true, record
     'rop1-audio-fast-audit.mjs', 'rop1-menu-return-fast-audit.mjs', 'rop1-checkpoint-fast-audit.mjs', 'rop1-npc-fast-audit.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), before = measureSource ? fingerprint(root) : null;
   const proof = readNotebookItemsContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const m = await loadNotebookItemsModules(root), host = extractNotebookHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')); m.host = host;
+  const m = await loadNotebookItemsModules(root), host = extractNotebookHost(readRop1HostSources(root)); m.host = host;
   const corpus = readKeywordCorpus(root, m, { recordsRoot }), cursor = replayItemCursor(host, m), disabled = replayDisabledTransfer(host, m), latch = replayTransferLatch(host, m);
   const grid = replayKeywordGrid(host, m), category = replayKeywordCategory(host, m), choice = replayChoiceOverview(host, m), chrome = auditNotebookChrome(root, host, m);
   const summary = { candidates_reviewed: CANDIDATE_IDS.length, item_cursor_cases: cursor.length, item_cursor_state_differences: cursor.flatMap(r => r.stages).filter(r => !r.equal).length,

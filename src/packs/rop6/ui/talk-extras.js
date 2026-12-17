@@ -432,6 +432,9 @@ export function createRoP6Mono() {
     text: '',
     /** Position/param words (op u16s; the y anchor is s16@[slot+0x24]). */
     params: [],
+    /** [P0-09] win-0 two-tap latch: the first tap reveals the whole sentence
+     *  (typing completes); a further tap while `win` is still 0 dismisses. */
+    revealed: false,
     /**
      * Show the window. `win` is the op's `SetMono` first arg: op69 → 0
      * (`@0x14a4aa`), op70 → 1 (`r1=1 @0x14a474`, no reveal), op71 → 2
@@ -442,12 +445,14 @@ export function createRoP6Mono() {
       this.params = params.slice(0, 8);
       this.slots = [0, -1];
       this.win = win | 0;
+      this.revealed = false;
       return { shown: true, win: this.win };
     },
     /** Skip-clear: both slots + window reset, park releasable. */
     skipClear() {
       this.slots = [-1, -1];
       this.win = -1;
+      this.revealed = false;
       return { cleared: true, done: true };
     },
     /**
@@ -461,8 +466,17 @@ export function createRoP6Mono() {
         // Reveal leg: NO sound — the `[mono+4]==0 && [mono+5]==0` leg
         // `@0x16124e-5c` calls `@0x193664` (state flags/counters only,
         // no audio call anywhere in it); the window stays until the
-        // typewriter finishes (host-driven).
-        return { done: false, reveal: true };
+        // typewriter finishes (host-driven). [P0-09] two-tap: the first
+        // tap latches the completed reveal, so a second tap on the still
+        // win-0 window dismisses instead of revealing forever.
+        if (!this.revealed) {
+          this.revealed = true;
+          return { done: false, reveal: true };
+        }
+        this.slots = [-1, -1];
+        this.win = -1;
+        this.revealed = false;
+        return { done: true };
       }
       nextMonoSlot(this, 0);
       if (this.win === 2) nextMonoSlot(this, 1);
@@ -472,6 +486,7 @@ export function createRoP6Mono() {
     },
     /** Host: the typewriter finished → move to the fade leg. */
     revealDone() {
+      this.revealed = true;
       if (this.win === 0) this.win = 1;
       return { win: this.win };
     },

@@ -1,5 +1,43 @@
 // Audit scopes are responsibilities, not claims that the corresponding surface
 // already matches. The native census is evidence to investigate, not a pass list.
+
+/** Canonical Pack-1 modular host entrypoint (Wave 4 host cutover). */
+export const ROP1_HOST_ENTRY = 'src/packs/rop1/index.js';
+/** Directory holding the extracted Pack-1 host lanes. */
+export const ROP1_HOST_DIR = 'src/packs/rop1/host';
+/**
+ * Sorted modular Pack-1 host corpus: the descriptor, every
+ * `src/packs/rop1/host/*.js` lane, and the canonical index entrypoint.
+ */
+export const ROP1_HOST_FILES = Object.freeze([
+  'src/packs/rop1/descriptor.js',
+  'src/packs/rop1/host/audio.js',
+  'src/packs/rop1/host/boot.js',
+  'src/packs/rop1/host/choice-terminal.js',
+  'src/packs/rop1/host/chrome-frame.js',
+  'src/packs/rop1/host/dialogue-reveal.js',
+  'src/packs/rop1/host/frame-loop.js',
+  'src/packs/rop1/host/input-router.js',
+  'src/packs/rop1/host/keyboard-router.js',
+  'src/packs/rop1/host/menus-secondary.js',
+  'src/packs/rop1/host/minigames.js',
+  'src/packs/rop1/host/minimap-hud.js',
+  'src/packs/rop1/host/options-saves.js',
+  'src/packs/rop1/host/room-paint.js',
+  'src/packs/rop1/host/session-actions.js',
+  'src/packs/rop1/host/session.js',
+  'src/packs/rop1/host/stack.js',
+  'src/packs/rop1/host/state.js',
+  'src/packs/rop1/host/title-front.js',
+  'src/packs/rop1/host/world-input.js',
+  'src/packs/rop1/index.js',
+]);
+
+/** Fresh mutable copy of the sorted Pack-1 modular host corpus. */
+export function rop1HostCorpus() {
+  return [...ROP1_HOST_FILES];
+}
+
 export const COMMON_DIMENSIONS = Object.freeze([
   'vm-functions', 'vm-conditions', 'room-draw', 'map-effects', 'cursor-input',
   'hud-chrome', 'title-startup', 'secondary-menu', 'dialogue-text', 'choice-select',
@@ -28,7 +66,7 @@ const TOPICS = {
   'timer-clock': ['All clocks', 'Every timer: elapsed/countdown, start/rearm/pause/resume/reset/save, frame vs wall-clock time, menu/overlay/minigame/QTE interactions, warning thresholds and zero-expiry event ordering/teardown. Audit the host frame pump, not only helpers.'],
   'opening-intro': ['Opening sequence', 'Trace new game through logos/cinematic/initial dialogue to first playable room from actual assets and scripts. Compare frame order, duration, input gating, flash colours/alpha, sprite anchors, sound and transition. Do not assume previous title/opening fixes are still correct.'],
   'resources-content': ['Resource and content coverage', 'Enumerate extracted maps/scripts/images/sprites/text/audio against original tables and used records. Check decoder signs, endian, palettes, compression, anchors/rotation/scale; follow one real native callee chain per decoder. Report missing/replaced art/text and per-corpus unknown IDs.'],
-  'host-lifecycle': ['Host integration', 'Trace every VM wait/effect into actual src/app.js handlers: mount/pump/input/teardown, map changes, restart/load, focus, overlay priority, hidden timers and async resource races. A headless auto-drain helper is not necessarily the player route.'],
+  'host-lifecycle': ['Host integration', 'Trace every VM wait/effect into the pack host lanes under src/packs/ropN/host/: mount/pump/input/teardown, map changes, restart/load, focus, overlay priority, hidden timers and async resource races. A headless auto-drain helper is not necessarily the player route.'],
   'viewport-fit': ['Display and touch scaling', 'Read this APK native/DEX display geometry; compare logical dimensions, canvas CSS/DPR, transforms, letterbox, scrolling, resize and pointer inverse mapping. Do not infer pack 4 landscape rules from the portrait packs.'],
   'battle-qte': ['Battle and QTE', 'Enumerate every battle/QTE mechanic and dispatcher arm; random source, timers, hit regions, press/hold/release/cancel, art, verdict events, teardown, scene return and corpus reachability. Re-check the live host: any-tap-wins or absent mounting are not acceptable substitutes.'],
 };
@@ -43,13 +81,18 @@ const BINARIES = Object.freeze({
 export function auditPackConfig(pack) {
   if (!Number.isInteger(pack) || !BINARIES[pack]) throw new RangeError('pack must be 1, 2, 3, or 4');
   const keys = pack === 4 ? [...COMMON_DIMENSIONS, 'battle-qte'] : [...COMMON_DIMENSIONS];
+  const hostDir = `src/packs/rop${pack}/host/`;
+  const hostPaths = pack === 1
+    ? `${ROP1_HOST_ENTRY} and the lanes under ${ROP1_HOST_DIR}/`
+    : `src/packs/rop${pack}/index.js and the lanes under ${hostDir}`;
   return {
     pack,
     binary: BINARIES[pack],
+    ...(pack === 1 ? { host_entry: ROP1_HOST_ENTRY, host_files: [...ROP1_HOST_FILES] } : {}),
     dimensions: keys.map((key) => ({
       key,
       title: TOPICS[key][0],
-      brief: `${TOPICS[key][1]}\nPrimary paths: src/game/rop${pack}/, src/render/rop${pack}/, src/ui/rop${pack}/, src/app.js, and shared src/resources/, src/render/, src/ui/ modules. Locate other actual owners as needed. Read relevant entries of tests/fixtures/rop${pack}-surface-census/surfaces.json, then verify them; COMPARED means inspected in the past, not matched. Review .analysis/rop${pack}/audit/ and the latest fix records; old findings may already be fixed. Record exact native symbols/addresses and current file:line evidence.`,
+      brief: `${TOPICS[key][1].replaceAll('src/packs/ropN/host/', hostDir)}\nPrimary paths: ${hostPaths}, src/game/rop${pack}/, src/render/rop${pack}/, src/ui/rop${pack}/, and shared src/resources/, src/render/, src/ui/ modules. Locate other actual owners as needed. Read relevant entries of tests/fixtures/rop${pack}-surface-census/surfaces.json, then verify them; COMPARED means inspected in the past, not matched. Review .analysis/rop${pack}/audit/ and the latest fix records; old findings may already be fixed. Record exact native symbols/addresses and current file:line evidence.`,
     })),
   };
 }

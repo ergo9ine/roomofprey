@@ -24,10 +24,15 @@
  *   on the `_pnlIconN` panel), skipped for the drag-source slot `[0x47c]
  *   @0x1588dc/@0x158968`.
  * - {t:'passface', ...} — a pass-char face (`DrawPassCosChar @0x159328` via
- *   `_pnlPassDraw__OnDraw`: the costume object `[+0x48c+c]` drawn at
- *   `([ChrBot]+0x1c, [passDraw]+0x28) @0x159328-@0x159340` through
- *   `@0x1455fc`). The costume instance is AM's lane — the op carries the
- *   char slot + anchor with `refused: 'rop6-inven-passface-cos'`.
+ *   `_pnlPassDraw__OnDraw`): the C++ arguments are struct offsets, NOT pixel
+ *   deltas — [P0-05] geometry derives from the `_sgPassBack${c}` /
+ *   `_pnlChrBot${c}` rects (see `invenPassFaceOp`), never from adding those
+ *   offsets to a panel origin. [P6-G14/passface] the staged character-face
+ *   lookup (`rop6PassFaceRef` over `state.tables` + `state.passChars[c]`,
+ *   the shared SET_13 lane) rides the op as `{set,data}` when resolvable,
+ *   and SET_13 `s16@+6` `modelIdx` rides along when present; only when
+ *   BOTH are genuinely absent does the op keep
+ *   `refused: 'rop6-inven-passface-cos'`.
  *
  * Provenance: main binary; record `.analysis/rop6/audit/CH-hud-inven.md`.
  * Owned by P6-CH. Imports the inven shapes + the shared frame resolver.
@@ -35,6 +40,7 @@
 
 import { ROP6_INVEN_NAME_SIZE, ROP6_INVEN_TINTS } from '../ui/inventory-screen.js';
 import { ROP6_FONT_SLOTS } from './text.js'; // [p6-TXT] RC2-04 device font slots
+import { rop6PassFaceRef } from './hud-paint.js'; // [P6-G14/passface] shared staged face lookup (SET_13)
 
 /** Detail-line ink (`movw/movt @0x15859c-5a0`, single draw block `@0x158592`,
  *  `inven-detail-ink` retired). [p6-TXT] RC2-04: font SLOT 1 = 28 px (theater
@@ -78,18 +84,44 @@ export function rop6InvenFadeAlpha(fade) {
  * (desc/merge/pass/static per `invenDetail`); pass chars add name + face
  * ops. `origin` (default the state's host form position) offsets every op.
  */
-export function invenPaintOps(state, cells = state.mount.cells, origin = state.origin) {
+/** [P0-05] SET_13 costume model index for a character (`s16@+6`
+ *  @0x1614dc-@0x1614e0): -1 when the row/tables lane is absent. */
+function invenPassModelIdx(tables, passChar) {
+  const s13 = tables?.sheets?.SET_13;
+  if (!s13 || !Number.isInteger(passChar) || passChar < 0 || passChar >= s13.count) return -1;
+  if (!s13.rows || s13.stride < 8 || passChar * s13.stride + 8 > s13.rows.byteLength) return -1;
+  const dv = new DataView(s13.rows.buffer, s13.rows.byteOffset + passChar * s13.stride, 8);
+  return dv.getInt16(6, true);
+}
+
+/** [P6-G14/passface] One Form-14 passface op: geometry from the
+ *  `_sgPassBack${c}` card rect + `_pnlChrBot${c}` anchor ([P0-05]: the
+ *  native +0x1c/+0x28 are C++ struct offsets, never pixel deltas, so the
+ *  face always lands inside the pass card instead of floating at the top
+ *  of the screen); staged `{set,data}` via the shared SET_13 lookup and
+ *  `modelIdx` (SET_13 s16@+6) when resolvable, named refusal only when
+ *  both the staged face and the model index are genuinely absent. */
+function invenPassFaceOp(state, c, anchor, back, ox, oy) {
+  const passChar = state.passChars ? state.passChars[c] : -1;
+  const staged = rop6PassFaceRef(state.tables, passChar, 0);
+  const modelIdx = invenPassModelIdx(state.tables, passChar);
+  const faceOp = {
+    t: 'passface', char: c, passChar,
+    x: (back ? back.x + Math.trunc(back.w / 2) : anchor.x) + ox,
+    y: (back ? back.y + 110 : anchor.y - 160) + oy,
+    cardRect: back ? { x: back.x + ox, y: back.y + oy, w: back.w, h: back.h } : null,
+    anchorX: anchor.x + ox, bottomY: anchor.y + oy,
+    cite: 'DrawPassCosChar @0x159328 via _pnlPassDraw__OnDraw (rect geometry: _sgPassBack/_pnlChrBot; native offsets are struct fields, not px)',
+  };
+  if (modelIdx >= 0) faceOp.modelIdx = modelIdx;
+  if (staged) Object.assign(faceOp, { set: staged.set, data: staged.data, art: 'staged' });
+  else if (modelIdx < 0) faceOp.refused = 'rop6-inven-passface-cos';
+  return faceOp;
+}
+
+/** Visible-art resting frames (`frame`) and panel markers for `state.visible`. */
+function invenVisibleOps(state, cells, ox, oy) {
   const ops = [];
-  const ox = origin && Number.isInteger(origin.x) ? origin.x : 0;
-  const oy = origin && Number.isInteger(origin.y) ? origin.y : 0;
-  const back = cells._sgInvenBack;
-  if (back && state.ani && state.ani.state <= 1) {
-    ops.push({
-      t: 'dim', x: back.x + ox, y: back.y + oy, w: back.w, h: back.h,
-      alpha: rop6InvenFadeAlpha(state.fade),
-      cite: 'FillAlphaRect @0x1a057c ([0x474]+5)*4 via _cusFadeDraw__OnDraw @0x1597c8',
-    });
-  }
   const frames = state.mount.frames || {};
   for (const name of state.visible) {
     const c = cells[name];
@@ -108,6 +140,12 @@ export function invenPaintOps(state, cells = state.mount.cells, origin = state.o
       });
     }
   }
+  return ops;
+}
+
+/** Filled-slot icon (hidden for the drag source) + centred name ops. */
+function invenSlotOps(state, cells, ox, oy) {
+  const ops = [];
   const dragSrc = state.sel ? state.sel.a47c : -1;
   const addTgt = state.sel ? state.sel.a47d : -1;
   for (const row of state.rows) {
@@ -135,6 +173,12 @@ export function invenPaintOps(state, cells = state.mount.cells, origin = state.o
       });
     }
   }
+  return ops;
+}
+
+/** Pass-char name runs plus the staged passface ops (`invenPassFaceOp`). */
+function invenPassOps(state, cells, ox, oy) {
+  const ops = [];
   const passCount = state.passCount > 0 ? Math.min(2, state.passCount) : 0;
   for (let c = 0; c < passCount; c += 1) {
     const pname = cells[`_pnlPassName${c}`];
@@ -150,15 +194,28 @@ export function invenPaintOps(state, cells = state.mount.cells, origin = state.o
       });
     }
     const anchor = cells[`_pnlChrBot${c}`];
+    const back = cells[`_sgPassBack${c}`];
     const draw = cells._pnlPassDraw;
-    if (anchor && draw) {
-      ops.push({
-        t: 'passface', char: c, x: anchor.x + 0x1c + ox, y: draw.y + 0x28 + oy,
-        refused: 'rop6-inven-passface-cos',
-        cite: 'DrawPassCosChar @0x159328 ([+0x44c]+0x1c,[event+4]+0x28 via @0x1455fc)',
-      });
-    }
+    if (anchor && (back || draw)) ops.push(invenPassFaceOp(state, c, anchor, back, ox, oy));
   }
+  return ops;
+}
+
+export function invenPaintOps(state, cells = state.mount.cells, origin = state.origin) {
+  const ops = [];
+  const ox = origin && Number.isInteger(origin.x) ? origin.x : 0;
+  const oy = origin && Number.isInteger(origin.y) ? origin.y : 0;
+  const back = cells._sgInvenBack;
+  if (back && state.ani && state.ani.state <= 1) {
+    ops.push({
+      t: 'dim', x: back.x + ox, y: back.y + oy, w: back.w, h: back.h,
+      alpha: rop6InvenFadeAlpha(state.fade),
+      cite: 'FillAlphaRect @0x1a057c ([0x474]+5)*4 via _cusFadeDraw__OnDraw @0x1597c8',
+    });
+  }
+  ops.push(...invenVisibleOps(state, cells, ox, oy));
+  ops.push(...invenSlotOps(state, cells, ox, oy));
+  ops.push(...invenPassOps(state, cells, ox, oy));
   const dt = cells._pnlItemUseTxt;
   if (dt && state.detail && state.detail.text) {
     ops.push({

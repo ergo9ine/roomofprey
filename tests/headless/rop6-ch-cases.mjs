@@ -113,7 +113,7 @@ async function buildDragStage(page) {
   return page.evaluate(async ({ design }) => {
     const ftt = await import('/src/platform/primitives/ftt-container.js');
     const fmod = await import('/src/packs/rop6/ui/forms.js');
-    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const bmod = await import('/src/packs/rop6/host/boot.js');
     const vmod = await import('/src/packs/rop6/core/vm.js');
     const smod = await import('/src/packs/rop6/core/script.js');
     const tb = await import('/src/packs/rop6/core/tables.js');
@@ -382,7 +382,7 @@ async function buildArmStage(page) {
   return page.evaluate(async ({ design }) => {
     const ftt = await import('/src/platform/primitives/ftt-container.js');
     const fmod = await import('/src/packs/rop6/ui/forms.js');
-    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const bmod = await import('/src/packs/rop6/host/boot.js');
     const vmod = await import('/src/packs/rop6/core/vm.js');
     const smod = await import('/src/packs/rop6/core/script.js');
     const tb = await import('/src/packs/rop6/core/tables.js');
@@ -476,6 +476,15 @@ async function buildArmStage(page) {
         return { slots: [...loop.itemState().slots], selected: st.selected };
       },
       slots: () => [...loop.itemState().slots],
+      objPoint(uid) {
+        const fv = loop.fieldView();
+        const o = fv?.objects?.find((x) => x.uid === uid && x.real);
+        if (!o) return null;
+        return {
+          x: Math.max(10, Math.min(1270, Math.round(o.real.x + (o.real.w / 2) - fv.cam.x))),
+          y: Math.max(10, Math.min(758, Math.round(o.real.y + (o.real.h / 2) - fv.cam.y))),
+        };
+      },
       cursor: () => ({ ...loop.itemState().cursor }),
       bit: (n) => loop.gameSwitch().getSwitchEvent(n),
       blocks: () => [...loop.executedBlocks()],
@@ -484,7 +493,7 @@ async function buildArmStage(page) {
         const hs = hmod.showRoP6Hud({ mount: hudMount, tables, ...inputs });
         const ops = hpnt.hudPaintOps(hs, hs.mount.cells, hs.origin, 0);
         const icon = ops.find((o) => o.t === 'icon') || null;
-        return { useArmed: inputs.useArmed, armedSlot: inputs.armedSlot, armedItem: inputs.armedItem, icon: icon ? icon.size : null, num: ops.some((o) => o.t === 'num') };
+        return { useArmed: inputs.useArmed, armedSlot: inputs.armedSlot, armedItem: inputs.armedItem, icon: icon ? icon.size : null, iconAlpha: icon ? icon.alpha : null, num: ops.some((o) => o.t === 'num') };
       },
       selected: () => (st ? st.selected : null),
       zonePoint: (zone) => {
@@ -523,7 +532,7 @@ async function buildArmStage(page) {
 // ------------------------------------------------- P6-CH round 11 the USE arm
 const rop6MobileInvenUseArm = {
   id: 'rop6-mobile-inven-use-arm',
-  title: '회색도시 2 mobile: map-4 walk by real taps (uid3 x2 -> bits 3/4, uid4 -> item 1); open inventory, REAL tap selects slot 0 (no arm: SetSelectedItem is cursor-clean); REAL tap on USE arms ([0x29]=1,[0x2a]=0 via loop.invenUse) and closes WITHOUT disarming (T tail @0x1aa276); the HUD reads armed live (On trio + icon 100); a REAL armed tap on uid3 fires 4035 (bit 507, item consumed, [0x2a]-only disarm, no block-10)',
+  title: '회색도시 2 mobile: map-4 walk by real taps (uid3 x2 -> bits 3/4, uid4 -> item 1); open inventory, REAL tap selects slot 0 (no arm: SetSelectedItem is cursor-clean); REAL tap on USE arms ([0x29]=1,[0x2a]=0 via loop.invenUse) and closes WITHOUT disarming (T tail @0x1aa276); the HUD reads armed live (On trio + icon size 90 alpha 100, ARM32 parity); a REAL armed tap on uid3 fires 4035 (bit 507, item consumed, [0x2a]-only disarm, no block-10)',
   layer: 'render-fixture',
   tags: ['mobile', 'touch', 'seam', 'inven', 'hud', 'rop6', 'game6'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -564,13 +573,17 @@ const rop6MobileInvenUseArm = {
     assert.deepEqual([tu.out.fired.armed, tu.out.fired.fired], [true, null], 'invenUse arms, fires nothing for script -1');
     assert.equal(tu.out.closed, true, 'script -1 closes the form (T tail @0x1aa276)');
     assert.deepEqual(await page.evaluate(() => window.__r6arm.cursor()), { a28: 0xff, useFlag: 1, armedSlot: 0, b2b: 0 }, 'the arm survives the close ([0x29]=1,[0x2a]=0 @0x1aa544-4e)');
-    // the HUD reads the arm live: On trio + the armed icon at rest 100.
+    // the HUD reads the arm live: On trio + the armed icon at rest
+    // (ARM32 parity: size ROP6_HUD_ICON_SIZE=90, alpha ROP6_HUD_ICON_REST=100).
     const hud = await page.evaluate(() => window.__r6arm.hud());
     assert.deepEqual([hud.useArmed, hud.armedSlot, hud.armedItem], [true, 0, 1]);
-    assert.equal(hud.icon, 100, 'shown-rest armed icon at 100 (@0x15dfee)');
+    assert.equal(hud.icon, 90, 'shown-rest armed icon size 90 (ROP6_HUD_ICON_SIZE @T 0x1aee4a)');
+    assert.equal(hud.iconAlpha, 100, 'shown-rest armed icon alpha 100 (ROP6_HUD_ICON_REST @T 0x1aee66)');
     assert.equal(hud.num, false, 'shown-rest draws no digit');
     // the REAL armed tap on uid3 fires the cursor leg.
-    const t3 = await tap(358, 399);
+    const p3 = await page.evaluate(() => window.__r6arm.objPoint(3));
+    assert.ok(p3, 'uid3 remains visible on screen');
+    const t3 = await tap(p3.x, p3.y);
     assert.equal(t3.out.objectId, 3, 'armed tap resolves uid3');
     assert.equal(await page.evaluate(() => window.__r6arm.bit(507)), 1, '4035 ran (CheckCursor(1)=1, sole writer of bit507)');
     assert.deepEqual(await page.evaluate(() => window.__r6arm.slots()), [], '4035 op110 consumed item 1');

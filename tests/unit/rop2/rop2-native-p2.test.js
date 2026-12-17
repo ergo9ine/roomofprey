@@ -4,7 +4,7 @@ import { resolve as __suiteResolve } from 'node:path';
 import { hexToBytes } from '../../../src/game/opening.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent, setSwitchKeyword } from '../../../src/game/state.js';
-import { createRoP2Boot } from '../../../src/packs/rop2/core/boot.js';
+import { createRoP2Boot } from '../../../src/packs/rop2/host/boot.js';
 import { createCursorBlock } from '../../../src/packs/rop2/core/camera.js';
 import { cursorInitRoP2, cursorMoveToRoP2, cursorOkMotionBusyRoP2, cursorSetMotRoP2, cursorStepRoP2, cursorVisualAfterRefreshRoP2, cursorVisualFrameRoP2, cursorVisualInitRoP2, cursorVisualMoveRoP2, cursorVisualOkDoneRoP2, cursorVisualPressRoP2, ROP2_DIR, ROP2_EDGE_NONE, rop2MapViewRect } from '../../../src/packs/rop2/core/cursor.js';
 import { gaugeFrame } from '../../../src/packs/rop2/core/minigames/balance.js';
@@ -19,13 +19,15 @@ import { createRoP2Sky, freeRoP2Sky, loadRoP2Sky, rop2SkyBusy, rop2SkyHoldByte, 
 import { createRoP2CameraFx, getSwitchNpcRow, nativeGetSwitch2, setSwitchNpcRow } from '../../../src/packs/rop2/core/state.js';
 import { GAMEDATA_BSS, rop2GameDataByte, RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
 import { describeRoP2CollectionDraw, paintRoP2CollectionPlan } from '../../../src/packs/rop2/render/collection.js';
-import { createFocusLineResolver, effectBlendTableValue, FOCUS_LINE_ANCHOR, FOCUS_LINE_IMAGE, FOCUS_LINE_SPRITE, paintFocusLine, paintRoP2FgiDraws, paintRoP2PTone, paintRoP2SkyOps, planFocusLine, planPinLight, planRoP2SkyDraw, rop2Change255Alpha } from '../../../src/packs/rop2/render/effects.js';
+import { createFocusLineResolver, effectBlendTableValue, FOCUS_LINE_ANCHOR, FOCUS_LINE_IMAGE, FOCUS_LINE_SPRITE, paintFocusLine, paintRoP2FgiDraws, paintRoP2PTone, paintRoP2SkyOps, planFocusLine, planPinLight, planRoP2SkyDraw } from '../../../src/packs/rop2/render/effects.js';
+import { rop2Change255Alpha } from '../../../src/packs/rop2/core/effect-math.js';
 import { describeRoP2MenuDraw, paintRoP2Menu, paintRoP2MenuSelRect, rop2DscFurniture } from '../../../src/packs/rop2/render/menu.js';
 import { describeRoP2MinigameDraw, paintRoP2Minigame, validateRoP2MinigameArt } from '../../../src/packs/rop2/render/minigame.js';
 import * as P from '../../../src/packs/rop2/render/prim565.js';
 import { paintRoP2QuickMenu } from '../../../src/packs/rop2/render/quick-menu.js';
 import { createRoP2FgiState, overlayResourceNames, planRoomSprites, planRoP2FgiFrame, ROP2_FGI, rop2ObjectCullBounds, rop2ObjectCulled } from '../../../src/packs/rop2/render/room.js';
-import { paintRoP2SelectPlan, ROP2_SELECT } from '../../../src/packs/rop2/render/select.js';
+import { paintRoP2SelectPlan } from '../../../src/packs/rop2/render/select.js';
+import { ROP2_SELECT } from '../../../src/packs/rop2/core/select-rules.js';
 import { getMaxFrame, parseSpriteRecord, resolveDrawnCell } from '../../../src/packs/rop2/render/sprite.js';
 import { drawRoP2Page, layoutRoP2Text, ROP2_TEXTBOX_SHEET, rop2GlyphInk, rop2HfGetWidth, ROPE2_COLOR, rope2TextWidth } from '../../../src/packs/rop2/render/text.js';
 import { paintRoP2PopupFrameStyle1, paintRoP2RoundLineRect, paintRoP2TitlePlan, ROP2_ROUND_LINE_RECT } from '../../../src/packs/rop2/render/title.js';
@@ -37,6 +39,8 @@ import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js
 import { itemLeafInit, itemLeafKey, itemLeafTouch, shiftCurSel3, shiftRow } from '../../../src/packs/rop2/ui/item-menu.js';
 import { createRoP2NativeMenu, resolveRoP2MenuAction } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuFrame, rop2QuickMenuKey, rop2QuickMenuTap } from '../../../src/packs/rop2/ui/quick-menu.js';
+import { createRop2QuickMenuHost } from '../../../src/packs/rop2/host/quick-menu.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { makeFrameClock } from '../../../src/platform/primitives/frame-clock.js';
 import { rop2DisplayGeometry } from '../../../src/render/rop1-display.js';
 import { createRealRoP2HostContext } from '../../helpers/rop2-mini-host.js';
@@ -322,8 +326,9 @@ test('S11-04: Two-result notebook combinations advance selection past the produc
 }));
 
 test('S11-05: Bottom-right touch acknowledges notebook acquisition notices (ItemMenu_checkTouchPoint @0x57a64, ItemMenu_KeyPressed @0x58a4c)', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'input-router.js'), 'utf8');
   const tapRoute = appSrc.slice(appSrc.indexOf('async function routeRoP2LogicalTap'), appSrc.indexOf('function runRoP2SoftkeyTap'));
+  assert.ok(tapRoute.length > 0, 'routeRoP2LogicalTap..runRoP2SoftkeyTap source slice is non-empty');
   assert.doesNotMatch(tapRoute.slice(0, tapRoute.indexOf('rop2Menu.setTouchPoint')), /hitTestRoP2IdleBottom/,
     'open notebook touches must not be intercepted by idle HUD hit test before setTouchPoint');
 
@@ -356,24 +361,22 @@ test('S11-06: Quick inventory refuses to open while cursor is a foot over an ope
   assert.equal(u32(0x7093c), 0xe3530002, 'cmp r3, #2 @0x7093c');
   assert.equal(branchTarget(0x70940), 0x7096c, 'beq 0x7096c @0x70940');
 
-  // Verify app.js rop2QmWorld supplies live roomCursorVisual().type and roomCursorShown()
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  const worldM = /function rop2QmWorld\(\) \{([\s\S]*?)\n {4}\}/.exec(appSrc);
-  assert.ok(worldM, 'rop2QmWorld present');
-  const body = worldM[1];
-  assert.match(body, /roomCursorVisual/, 'rop2QmWorld must read live cursor visual');
-  assert.match(body, /roomCursorShown/, 'rop2QmWorld must read live cursor shown');
-
+  // Verify the modular quick-menu lane supplies live roomCursorVisual().type
+  // and roomCursorShown() through the real `rop2QmWorld` host helper.
+  const c = { rop2: null, state: createRop2HostState(), patchPolicy: null, canvas: { dataset: {} } };
+  c.rop2 = {
+    session: { game: { itemSlots: [0], useData: [-1, -1], useDataChar: 0, heroChar: 0, cursorType: 0 }, cursorItem: -1 },
+    routeCharRoster: () => [],
+    content,
+    roomCursorVisual: () => ({ type: 2 }),
+    roomCursorShown: () => true,
+  };
+  createRop2QuickMenuHost(c);
   const evalWorld = (vis, shown, gCursor = 0) => {
-    const fn = new Function('rop2', 'nativeBag', `${worldM[0]}; return rop2QmWorld();`);
-    const mockRop2 = {
-      session: { game: { itemSlots: [0], useData: [-1, -1], useDataChar: 0, heroChar: 0, cursorType: gCursor } },
-      routeCharRoster: () => [],
-      content,
-      roomCursorVisual: () => vis,
-      roomCursorShown: () => shown,
-    };
-    return fn(mockRop2, (slots) => slots.slice());
+    c.rop2.roomCursorVisual = () => vis;
+    c.rop2.roomCursorShown = () => shown;
+    c.rop2.session.game.cursorType = gCursor;
+    return c.rop2QmWorld();
   };
 
   const stFoot = createRoP2QuickMenu();
@@ -427,9 +430,10 @@ test('S11-08: Notebook background and acquisition blink use native frame clock a
   clock.advance(50);
   assert.equal(clock.frames, 1002, 'generic clock continues past 1001 (adapter-private counters are independent)');
 
-  // Verify app.js passes live gameFrameCount to notebook acquisition popup draw:
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /describeRoP2AcquisitionDraw\(\{ type: 0, itemId: evtOp\.itemId \},[\s\S]*?rop2\.session\?\.gameFrameCount \?\? ROP2_DRAW_BACK\.frame(?:,\s*\{\s*policy:\s*framePolicyOpt\s*\})?\);/,
+  // Verify the modular menu lane passes live gameFrameCount to the notebook
+  // acquisition popup draw:
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'menus.js'), 'utf8');
+  assert.match(menusSrc, /describeRoP2AcquisitionDraw\(\{ type: 0, itemId: evtOp\.itemId \},[\s\S]*?c\.rop2\.session\?\.gameFrameCount \?\? ROP2_DRAW_BACK\.frame(?:,\s*\{\s*policy:\s*framePolicyOpt\s*\})?\);/,
     'notebook acquisition popup blink must read live gameFrameCount per EventMgr_drawDnArrow @0x39ec4');
 });
 
@@ -854,8 +858,8 @@ test('HUD-02 refuted: the QuickMenu map repaint wipes the full LCD, so no frozen
   assert.equal(branchTarget(0x70c50), 0x5f0a8, 'QuickMenu_Render runs the fill+blit and no drawTimer');
   assert.equal(branchTarget(0x45880), 0x45108, 'room frames redraw the digits via GameFrame_Render ...');
   assert.equal(branchTarget(0x687a8), 0x45108, '... and the minigame play tail reaches them - the two non-QM owners');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /if\s*\(!rop2Qm\.open\)\s*paintRoP2RoomTimerHud\(\)/,
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(frameSrc, /if\s*\(!c\.state\.qm\.active\?\.open\)\s*paintRop2RoomTimerHud\(/,
     'the port omits the timer repaint under the QuickMenu: black bars, like the original');
 });
 
@@ -1922,10 +1926,8 @@ test('P2-MINI-HUD-FADE: confirming room OK paints 95 and minigame frames run 135
   assert.equal(s.pendingRequest.slot, 8);
   assert.equal(boot.spaceFlashFrames(), 4, 'EventMgr frames never call drawUI: room-OK decrement debt stays pending until next drawUI');
   // Drive four rendered minigame frames through the real app.js host (mountRoP2Minigame + rop2GameSlice + paintRoP2MiniFrame):
-  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
   const seen = [];
   const host = createRealRoP2HostContext({
-    src: appSrc,
     session: s,
     customRenderer: { ctx: alphaCtx(seen) },
     customBoot: boot,
@@ -1954,12 +1956,13 @@ test('P2-MINI-HUD-FADE: confirming room OK paints 95 and minigame frames run 135
 });
 
 test('P2-MINI-HUD-FADE-HOST: minigame frame steps spaceFlash per rendered frame, not per raw game slice or rAF repaint (MiniGame_Render @0x686f0 -> GameFrame_drawUI @0x42c80)', async () => {
-  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8');
   assert.match(appSrc, /spaceFrm:\s*spaceFrm\s*\?\?\s*0,/,
     'the minigame feed passes the retained pre-decrement frame counter into describeRoP2MinigameDraw');
-  assert.match(appSrc, /rop2Mini\.lastDrawnSlice\s*!==\s*currentSlice[\s\S]*?rop2\?\.stepSpaceFlash\?\.\(\)/,
+  assert.match(appSrc, /mini\.lastDrawnSlice\s*!==\s*currentSlice[\s\S]*?c\.rop2\.stepSpaceFlash\?\.\(\)/,
     'paintRoP2MiniFrame steps spaceFlash only when a new game slice is rendered');
-  assert.match(appSrc, /if \(rop2Mini\.artPending\) return;/,
+  const frameSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(frameSrc, /if \(mini\.artPending\) return/,
     'rop2GameSlice does not consume render steps while art is pending');
 
   // Multiple paints without game slices retain the same alpha across repeated browser rAF repaints
@@ -1978,7 +1981,7 @@ test('P2-MINI-HUD-FADE-HOST: minigame frame steps spaceFlash per rendered frame,
 
   // Actual mount/pump/slice/painter ordering test:
   // Evaluates actual mountRoP2Minigame, deferred-art completion, rop2Pump, rop2GameSlice, and paintRoP2MiniFrame (GameFrame_drawUI @0x42ba0-0x42c90)
-  function createTestHostContext({ initialSpaceFrm = 4, src = appSrc, artDelivery = 'deferred' } = {}) {
+  function createTestHostContext({ initialSpaceFrm = 4, artDelivery = 'deferred' } = {}) {
     let sf = initialSpaceFrm;
     const seenDraws = [];
     const ctx = alphaCtx(seenDraws);
@@ -1991,7 +1994,6 @@ test('P2-MINI-HUD-FADE-HOST: minigame frame steps spaceFlash per rendered frame,
     session.wait = 'minigame';
 
     const host = createRealRoP2HostContext({
-      src,
       session,
       customRenderer: renderer,
       customBoot: {
@@ -2070,23 +2072,11 @@ test('P2-MINI-HUD-FADE-HOST: minigame frame steps spaceFlash per rendered frame,
   assert.deepEqual(repeatedOnSlice, [95, 95, 95, 95, 95], 'repeated paints on same slice retain pre-decrement 95');
   assert.equal(t3.spaceFlashFrames(), 3, 'counter consumed only once for the frame');
 
-  // 5. Memory-only mutation: restoring blind counter consumption in the real rop2GameSlice (when slices>0)
-  // produces actual HUD [135, 255, 255, 255, 255], failing deepEqual against [95, 135, 175, 215, 255]
-  const mutantAppSrc = appSrc.replace(
-    'rop2Mini.slices = (rop2Mini.slices ?? 0) + 1;',
-    'if (rop2Mini.slices > 0) rop2?.stepSpaceFlash?.();\n        rop2Mini.slices = (rop2Mini.slices ?? 0) + 1;'
-  );
-  const tMut = createTestHostContext({ initialSpaceFrm: 4, src: mutantAppSrc, artDelivery: 'deferred' });
-  tMut.host.mount();
-  await tMut.host.deliverArt(assets);
-  const mutantAlphas = [];
-  let tsM = 1000;
-  for (let pump = 0; pump < 5; pump++) {
-    tsM += 100;
-    tMut.host.pump(tsM);
-    mutantAlphas.push(tMut.lastAlpha());
-  }
-  assert.deepEqual(mutantAlphas, [95, 175, 255, 255, 255], 'mutant with blind slice consumption burns two flash frames per rendered slice after the first');
+  // 5. Guard: the modular slice owner never blindly consumes the flash
+  // counter per slice; only the paint owner (readRop2MiniSpaceFrame) steps it.
+  const frameSrc2 = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.doesNotMatch(frameSrc2, /if \(mini\.slices > 0\)[^\n]*stepSpaceFlash/,
+    'no blind slice consumption remains in the modular frame loop');
 });
 
 /* ------------------------------------------------------------------- host - */
@@ -2097,13 +2087,13 @@ test('P2-MTC-01: the host charges uncapped stall wall time into the minigame ctx
   // (displaySeconds/remainingMs from the fed nowMs) is arithmetically exact;
   // only the host feed was capped (50 ms slices of a 250 ms-clamped pump),
   // so the MFX-001 spillover rides rop2Mini.clockMs while PLAY is up.
-  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /} else if \(rop2Mini\) \{[\s\S]{0,200}?rop2Mini\.clockMs \+= sliceMs;/,
+  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(appSrc, /mini\.clockMs \+= sliceMs;/,
     'the admitted frame interval rides the ctx clock feed');
   // S18-R3-02: the per-slot drawTimer samples the Render clock (after
   // Process/KeyProc), so the frame-head clock feed and the PLAY advance now
   // differ by the Process/Render span of the same frame.
-  assert.match(appSrc, /rop2MiniStep\(\{ type: 'tick', nowMs: rop2Mini\.clockMs \+ Math\.floor\(Date\.now\(\) - frameHeadAt\), frames: 1 \}\);/,
+  assert.match(appSrc, /c\.rop2MiniStep\(\{ type: 'tick', nowMs: active\.clockMs \+ Math\.floor\(readRop2WallMs\(c\) - frameHeadAt\), frames: 1 \}\);/,
     'the per-slot renderer ticks with the Render-time clock sample');
   // MiniGame_Timing_drawTimer 0x660b8/0x660dc and GameFrame_getCurRemainTime
   // 0x43094 read wall time without capping a delayed callback. Exercise the
@@ -2136,21 +2126,23 @@ test('P2-MTC-01 launch sites: shipped content mounts Timing slots 4 (scene 41) a
   assert.deepEqual([...op20Of(92, 0).operands], [8, 255]);
 });
 
-test('P2-MINI-KEY-LATCH: the real app.js host keeps ONE key per frame (MiniGame_KeyPressed @0x640d4)', async () => {
-  const { extractInputHost, inputHostHarness } = await import("../../../tools/rop-audit/rop2-input-fast-audit.mjs");
-  const host = extractInputHost(
-    readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8'),
-    [readFileSync(resolve(ROOT, 'src', 'platform', 'shell', 'host-shell.js'), 'utf8')],
-  );
-  const h = inputHostHarness(host, rules);
-  const start = () => stepMiniGame(createMiniGame(2, { nowMs: 0 }), KEY.OK).state;
-  h.reset(start());
+test('P2-MINI-KEY-LATCH: the real modular host keeps ONE key per frame (MiniGame_KeyPressed @0x640d4)', async () => {
+  const session = new (await import('../../../src/packs/rop2/core/vm.js')).RoP2GameSession({
+    maps: [], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
+    gamePack: (await import('../../../src/game/registry.js')).ROP2_PACK, clearCount: 0,
+  });
+  session.pendingRequest = { type: 'minigame', slot: 2 };
+  session.wait = 'minigame';
+  const h = createRealRoP2HostContext({ session });
+  await h.mount();
+  h.paint(); // draw the intro frame once: firstRenderDone gates the loader's key drop
+  h.getMini().state = stepMiniGame(h.getMini().state, KEY.OK).state; // dismiss the intro popup
   h.key('9'); h.key('6');                 // two keydowns before one frame
-  assert.deepEqual(h.state().digits, [-1, -1, -1], 'nothing applied before the frame');
-  h.frame();
-  assert.deepEqual(h.state().digits, [9, -1, -1], 'only the first latched key survives');
-  h.key('6'); h.frame();
-  assert.deepEqual(h.state().digits, [9, 6, -1]);
+  assert.deepEqual(h.getMini().state.digits, [-1, -1, -1], 'nothing applied before the frame');
+  h.slice();
+  assert.deepEqual(h.getMini().state.digits, [9, -1, -1], 'only the first latched key survives');
+  h.key('6'); h.slice();
+  assert.deepEqual(h.getMini().state.digits, [9, 6, -1]);
 });
 
 /* --------------------------------- ANA-01 / P2-BALPUZ-01: the popup arrow
@@ -2209,8 +2201,8 @@ test('ANA-01/P2-BALPUZ-01: the popup arrow blinks on the LIVE session counter (%
 });
 
 test('ANA-01-HOST: paintRoP2MiniFrame feeds the live MainFrame counter into the popup plan', () => {
-  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-  assert.match(appSrc, /gameFrameCount: rop2\.session\?\.gameFrameCount/,
+  const appSrc = readFileSync(resolve(ROOT, 'src', 'packs', 'rop2', 'host', 'minigames.js'), 'utf8');
+  assert.match(appSrc, /gameFrameCount: c\.rop2\.session\?\.gameFrameCount/,
     'the minigame paint feed reads the live session counter into describeRoP2MinigameDraw');
 });
 
@@ -2873,7 +2865,11 @@ const u32 = (va) => P2BIN.readUInt32LE(va);
 const ASSETS = path.join(ROOT, 'public', 'assets2');
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
 const V = readJson(path.join(ROOT, 'tests', 'fixtures', 'rop2-parity-room-visuals', 'native-vectors.json'));
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+const appSrc = [
+  'world-input.js',
+  'input-router.js',
+  'frame-loop.js',
+].map((name) => fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', name), 'utf8')).join('\n');
 const s8 = (v) => ((v & 0xff) << 24) >> 24;
 const s16 = (v) => ((v & 0xffff) << 16) >> 16;
 
@@ -2979,27 +2975,33 @@ test('host: the press arms the motion, the room frame dispatches, a busy touch/O
   const body = (name) => {
     const start = appSrc.indexOf(name);
     assert.ok(start >= 0, name);
-    return appSrc.slice(start, appSrc.indexOf('\n    }\n', start));
+    const end = appSrc.indexOf('\n}\n', start);
+    return appSrc.slice(start, end < 0 ? undefined : end);
   };
-  const tap = body('async function handleRoP2WorldTap(');
-  assert.match(tap, /rop2\.roomCursorOkBusy\?\.\(\) === true[\s\S]*consume-ok-anim/, 'forTouchMoveY @0x3162c gate first');
-  assert.match(tap, /rop2PublishRoomCursor\(nav, 'press'\)/);
-  assert.doesNotMatch(tap, /session\.dispatchEvent\(|session\.moveEdge\(/, 'no dispatch at the press');
-  assert.doesNotMatch(tap, /'okDone'/, 'no synchronous doingOkKey');
-  assert.match(tap, /rop2WorldOkPending = \{/);
+  const tap = body('async function handleRoP2WorldTap(') + '\n' + body('async function runRop2WorldTapPress(');
+  assert.match(tap, /c\.rop2\.roomCursorOkBusy\?\.\(\) === true[\s\S]*consume-ok-anim/, 'forTouchMoveY @0x3162c gate first');
+  assert.match(tap, /return runRop2WorldTapPress\(c, nav, verdict, tapBase, cameraMoved\);/,
+    'the press is delegated to the modular press owner');
+  const press = body('async function runRop2WorldTapPress(');
+  assert.match(press, /rop2PublishRoomCursor\(c, nav, 'press'\)/);
+  assert.doesNotMatch(press, /session\.dispatchEvent\(|session\.moveEdge\(/, 'no dispatch at the press');
+  assert.doesNotMatch(press, /'okDone'/, 'no synchronous doingOkKey');
+  assert.match(press, /c\.state\.world\.okPending = \{/);
   const ok = body('async function rop2IdlePressOk(');
   assert.match(ok, /return 'world:ok-latched'/, 'a latched OK is swallowed (@0x30c48)');
   assert.match(ok, /const hover = hitTestRoP2\(nav\.cursor/, 'pressOkKey @0x30c50 still re-runs checkObject');
   assert.doesNotMatch(ok, /session\.dispatchEvent\(|session\.moveEdge\(|'okDone'/);
   const run = body('function rop2RunWorldOkDone(');
-  assert.match(run, /session\.moveEdge\(p\.edge\)/);
-  assert.match(run, /session\.dispatchEvent\(p\.trigger, p\.eventId\)/);
-  assert.match(run, /noteSpaceFlash/, '_iSpaceFrm := 4 (@0x30e34) on both paths');
+  assert.match(run, /void dispatchRop2WorldOkDone\(c, session, pending\)/);
+  const dispatch = body('async function dispatchRop2WorldOkDone(');
+  assert.match(dispatch, /session\.moveEdge\(pending\.edge\)/);
+  assert.match(dispatch, /session\.dispatchEvent\(pending\.trigger, pending\.eventId\)/);
+  assert.match(dispatch, /noteSpaceFlash/, '_iSpaceFrm := 4 (@0x30e34) on both paths');
   // The OK-done dispatch still rides the room frame right after the walk;
   // the S06-01 event-return marker sits between them (EventMgr_Render
   // @0x3fb64 must be marked before any of the slice's repaints, including
   // the dispatch's own rop2DrainWorldDispatch paint).
-  assert.match(appSrc, /rop2\.advanceRoomTick\(\);[\s\S]{0,500}?if \(!eventFrameDrained && \(rop2\.takeRoomCursorOkDone\?\.\(\) === true \|\| rop2WorldOkDue\)\) rop2RunWorldOkDone\(\);/,
+  assert.match(appSrc, /rop2\.advanceRoomTick\(\);[\s\S]{0,500}?if \(!eventFrameDrained && \(rop2\.takeRoomCursorOkDone\?\.\(\) === true \|\| c\.state\.world\.okDue\)\) \{\s*c\.rop2RunWorldOkDone\(\);/,
     'the dispatch rides the room frame right after the walk');
 });
 
@@ -3511,7 +3513,7 @@ test('F6 restore-dir: moveAndCheck stamps cursor[+0x1b] on every step; the footâ
   boot.setRoomCursor({ sceneId: 0, x: 120, y: 200, verb: 'init' });
   assert.equal(boot.roomCursorVisual().lastDir, ROP2_DIR.DOWN, 'Cursor_initValue preserves [+0x1b]');
   // The host threads the moveAndCheck dir into every step/motion publish.
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'boot.js'), 'utf8');
   assert.match(bootSrc, /let roomCursorLastDir = 0;/, 'the [+0x1b] sticky survives map loads');
   assert.match(bootSrc, /lastDir: roomCursorLastDir/, 'fresh visuals seed from it (initValue never resets)');
   assert.match(appSrc, /nav\.cursor\.lastDir \?\? null/, 'step publishes carry the moveAndCheck dir');

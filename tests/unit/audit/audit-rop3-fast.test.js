@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { ROP3_PACK } from '../../../src/game/registry.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import * as cursor from '../../../src/packs/rop3/core/cursor.js';
 import * as __imp_0_contract from '../../../src/packs/rop3/core/minigames/contract.js';
 import * as rules from '../../../src/packs/rop3/core/minigames/index.js';
@@ -21,11 +21,11 @@ import { ART_PINS, loadOriginalArt, nativeGraspContent, originalDimensions, pack
 import { DIGI_ART_PIN, nativeDigiContent, nativeDigiEchoFrame, nativeDigiEchoKey, readDigiRenderContract, runDigiRenderAudit, webDigiContent } from '../../../tools/rop-audit/rop3-digi-render-fast-audit.mjs';
 import { createFrameRenderer, createMountedFrameHost, extractFrameHost, FRAME_RECORDS, nativeFrameFills, readFrameContract, runFrameAudit } from '../../../tools/rop-audit/rop3-frame-fast-audit.mjs';
 import { CLOCK_RECORDS, clockState, clockView, createClockSession, nativeChapterOff, nativeClockPoll, nativeROffNoScore, nativeTimePlus, nativeTimerDelta, readGameClockContract, runClockOp, runGameClockAudit, setupClockScene } from '../../../tools/rop-audit/rop3-gameclock-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost, findReleaseFinish, nativeGaugeFrame, nativePressKey, readGaugeContract, runGaugeClockAudit } from '../../../tools/rop-audit/rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, findReleaseFinish, nativeGaugeFrame, nativePressKey, readGaugeContract, readRop3HostSources, runGaugeClockAudit } from '../../../tools/rop-audit/rop3-gauge-clock-fast-audit.mjs';
 import { decodeBranchTable, gaugeGeometry, nativeGaugeWidth, readReviewedRop3Native, runFastAudit } from '../../../tools/rop-audit/rop3-minigame-fast-audit.mjs';
 import { extractPopupTextParser, nativeAlpha255, nativePopupFrame, nativePopupGate, nativePopupText, POP_ART_PIN, POP_TEXT_PINS, popupSwitchBytes, readPopupContract, readPopupText, runPopupAudit, webPopupContent } from '../../../tools/rop-audit/rop3-popup-fast-audit.mjs';
 import { liveRRouteTarget, R_ROUTE_RECORDS, R_ROUTE_ROOMS, readRRouteContract, readRRouteRoom, readRRouteScripts, runRClockRouteAudit, setupRReleaseRoute } from '../../../tools/rop-audit/rop3-rclock-route-fast-audit.mjs';
-import { createReturnHost, dimensionRenderer, extractReturnHost, readReturnContract, readReturnRecord, RETURN_RECORDS, runReturnAudit, setupOriginalPressRoute } from '../../../tools/rop-audit/rop3-return-fast-audit.mjs';
+import { createReturnHost, dimensionRenderer, extractReturnHost, readReturnContract, readReturnRecord, readRop3HostLaneSources, RETURN_RECORDS, runReturnAudit, setupOriginalPressRoute } from '../../../tools/rop-audit/rop3-return-fast-audit.mjs';
 import { generatedCalendarCodes, imageBox, inspectMiniArtLoader, lightReachableGraph, nativeCalendarImages, nativeExitImage, nativeLightArrows, nativeLightCounterFills, nativeLightImages, nativeLightStep, nativePuzzleImages, nativeRuleImages, readStaticContract, runStaticRenderAudit, solvePuzzleStarts, STATIC_ART_PINS, webStaticContent } from '../../../tools/rop-audit/rop3-static-render-fast-audit.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -169,7 +169,7 @@ test('Ana audit checks declared finite domains, native-record sites and live hos
   const frames = r.host_traces.reduce((n, t) => n + t.frames.length, 0);
   assert.deepEqual(r.checks.slice(8).map((c) => c.cases), [frames, frames]); assert.equal(r.cases, 7064596 + 2 * frames);
   assert.equal(r.mismatches, r.checks.reduce((n, c) => n + c.mismatches, 0)); assert.equal(r.host_traces.length, 4);
-  assert.equal(r.script_sites.chunks, 3774); assert.equal(r.script_sites.sites.length, 6); assert.equal(Object.keys(r.host_sha256).length, 12); // + rop3MiniTextFn / rop3MiniRoomEnv
+  assert.equal(r.script_sites.chunks, 3774); assert.equal(r.script_sites.sites.length, 6); assert.equal(Object.keys(r.host_sha256).length, 14); // + text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.equal(r.diagnostics.excluded_selection_masks_over_four, 638);
   // Deliberately do not pin current game mismatch counts or a bad generated code.
   await assert.rejects(runAnaAudit(ROOT), /fresh process/);
@@ -196,7 +196,7 @@ await __suiteDescribe("rop-audit-fast-rop3-clock-route", async () => {
   const state = __imp_1_state;
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop3/native/guest3.arm32');
 const RECORD = resolve(ROOT, '.analysis/rop3/analysis/records', CLOCK_RECORDS[0].file);
-const app = () => readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+const app = () => readRop3HostLaneSources(ROOT);
 const read = (p) => JSON.parse(readFileSync(resolve(ROOT, 'public/assets3', p)));
 const modules = [rules, contract, touch, layouts, sprite, state];
 const fixture = { skip: ![ELF, RECORD, ...['manifest.json', 'maps.json', 'shell-records.json', 'linked-text.json', 'sprites.json']
@@ -217,16 +217,16 @@ test('Clock route extracts all eight actual app owners and all five session adap
 });
 
 test('Clock route seam extraction rejects missing functions, adapters and duplicate owners', () => {
-  const source = app();
-  assert.throws(() => extractClockRouteHost(source.replace('async function rop3GameSlice(', 'async function unreviewedSlice(')), /Missing clock route seam/);
-  assert.throws(() => extractClockRouteHost(source.replaceAll('minigameAdvanceClock(deltaMs)', 'unreviewedClock(deltaMs)')), /Missing clock route adapter/);
-  assert.throws(() => extractClockRouteHost(`${source}\nfunction differentScope(){function rop3GameSlice(){}}`), /Duplicate clock route seam/);
+  const source = app(), mutate = (from, to) => source.map((text) => text.replace(from, to));
+  assert.throws(() => extractClockRouteHost(mutate('async function rop3GameSlice(c) {', 'async function unreviewedSlice(c) {')), /Missing clock route seam/);
+  assert.throws(() => extractClockRouteHost(mutate('minigameAdvanceClock: (deltaMs) =>', 'unreviewedClock: (deltaMs) =>')), /Missing clock route adapter/);
+  assert.throws(() => extractClockRouteHost([...source, 'function differentScope(){function rop3GameSlice(){}}']), /Duplicate clock route seam/);
 });
 
 test('Clock route source hashes normalize only CRLF, not logic changes', () => {
-  const source = app().replace(/\r\n/g, '\n'), h = extractClockRouteHost(source);
-  assert.deepEqual(h.hashes, extractClockRouteHost(source.replace(/\n/g, '\r\n')).hashes);
-  assert.notEqual(h.hashes.rop3GameSlice, extractClockRouteHost(source.replace('async function rop3GameSlice() {', 'async function rop3GameSlice() { void 1;')).hashes.rop3GameSlice);
+  const source = app().map((text) => text.replace(/\r\n/g, '\n')), h = extractClockRouteHost(source);
+  assert.deepEqual(h.hashes, extractClockRouteHost(source.map((text) => text.replace(/\n/g, '\r\n'))).hashes);
+  assert.notEqual(h.hashes.rop3GameSlice, extractClockRouteHost(source.map((text) => text.replace('async function rop3GameSlice(c) {', 'async function rop3GameSlice(c) { void 1;'))).hashes.rop3GameSlice);
 });
 
 test('Clock route native contract also pins player text waits and camera-effect BUSY', fixture, () => {
@@ -375,10 +375,9 @@ const rng = (start = 0) => { let at = start; return (lo, hi) => { assert.equal(l
 const digiState = (c, slot = 4, round = 0) => nativeDigiStart({ ...nativeDigiCreate(slot, c), round: round - 1 }, rng(), c);
 
 function armedGaugeHost() {
-  const host = extractGaugeHost(readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8'));
-  // This extractor starts its clock at 100 and omits the start/show owner.
-  // Supply its boundary arm explicitly: MyTimer_setTimer @0x7ea1c = 10 ms.
-  return { ...host, source: `rop3.session._hostPumpDeadline = 110;\n${host.source}` };
+  // The real modular host stack arms its own 10 ms pump deadline in start()
+  // (MyTimer_setTimer @0x7ea1c); the audited source fingerprint stays modular.
+  return extractGaugeHost(readRop3HostSources(ROOT));
 }
 
 test('Digi/Grasp native contract resolves target bytes, length bases and all61 key branches', fixture, () => {
@@ -554,7 +553,7 @@ test('Digi/Grasp audit covers declared finite domains, separates diagnostics and
   assert.equal(r.tools_unchanged, true); assert.equal(r.source_before, null);
   assert.deepEqual(r.checks.map((row) => row.cases), [8640, 13200, 6768, 1, 220000, 149600, 31232, 2, 2, 2, 1]);
   assert.equal(r.cases, 429448); assert.equal(r.mismatches, r.checks.reduce((n, row) => n + row.mismatches, 0));
-  assert.equal(r.host_traces.length, 7); assert.equal(Object.keys(r.host_sha256).length, 12); // includes text/env seams and both real v6 delivery helpers
+  assert.equal(r.host_traces.length, 7); assert.equal(Object.keys(r.host_sha256).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.ok(r.diagnostics.grasp_stage_only_differences <= r.diagnostics.grasp_stage_differences);
   assert.equal(r.diagnostics.grasp_unreachable_recovery_contexts_excluded, 70400);
   assert.equal(r.script_census.chunks, 3774);
@@ -720,7 +719,7 @@ test('Fast rendering audit covers finite components and24 actual-host sequences 
   assert.equal(r.status, 'INCOMPLETE'); assert.equal(r.full_minigame_parity, 'NOT_PROVEN'); assert.equal(r.tools_unchanged, true);
   assert.deepEqual(r.checks.map((c) => c.cases), [2, 48, 1800, 29766, 3336]); assert.equal(r.cases, 34952);
   assert.equal(r.mismatches, r.checks.reduce((n, c) => n + c.mismatches, 0)); assert.equal(r.effect_mode_diagnostic.cases, r.cases);
-  assert.equal(r.host_traces.length, 2); assert.equal(r.host_traces[0].frames.length, 15); assert.equal(Object.keys(r.host_sha256).length, 12); // includes text/env seams and both real v6 delivery helpers
+  assert.equal(r.host_traces.length, 2); assert.equal(r.host_traces[0].frames.length, 15); assert.equal(Object.keys(r.host_sha256).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.ok(r.not_checked.some((s) => s.includes('EXCLUDED from mismatch totals')));
   // No known web bug is required to remain unfixed for this test to pass.
   await assert.rejects(runDigiRenderAudit(ROOT), /fresh process/);
@@ -746,7 +745,7 @@ await __suiteDescribe("rop-audit-fast-rop3-frame", async () => {
   const contract = __imp_0_contract;
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop3/native/guest3.arm32');
 const read = (p) => JSON.parse(readFileSync(resolve(ROOT, 'public/assets3', p)));
-const app = () => readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+const app = () => readRop3HostLaneSources(ROOT);
 const fixture = { skip: ![ELF, ...[RETURN_RECORDS[0], ...FRAME_RECORDS].map((p) => resolve(ROOT, '.analysis/rop3/analysis/records', p.file)),
   ...['manifest.json', 'maps.json', 'shell-records.json', 'linked-text.json', 'sprites.json'].map((p) => resolve(ROOT, 'public/assets3', p))].every(existsSync) && 'Original Pack3 common-frame fixtures unavailable' };
 
@@ -774,9 +773,9 @@ test('Frame extraction includes actual mount, async resource loader, paint owner
 });
 
 test('Frame extraction detects implementation changes and rejects duplicate seams', () => {
-  const source = app(), a = extractFrameHost(source), b = extractFrameHost(source.replace('function mountRoP3Minigame() {', 'function mountRoP3Minigame() {\nvoid 0;'));
+  const source = app(), a = extractFrameHost(source), b = extractFrameHost(source.map((text) => text.replace('function mountRoP3Minigame(c) {', 'function mountRoP3Minigame(c) {\nvoid 0;')));
   assert.notEqual(a.hashes.mountRoP3Minigame, b.hashes.mountRoP3Minigame);
-  assert.throws(() => extractFrameHost(source + '\nfunction mountRoP3Minigame(){}'), /Duplicate|already been declared/);
+  assert.throws(() => extractFrameHost([...source, 'function mountRoP3Minigame(){}']), /Duplicate frame seam/);
 });
 
 test('Frame image loader records exact dimensions and fails on absent or ambiguous metadata', async () => {
@@ -1081,16 +1080,17 @@ test('Reach search produces a live ordinary hold route without setting gauge or 
 });
 
 test('Host extraction keeps actual input, pump, clock slice and painter, rejecting missing or duplicated seams', () => {
-  const source = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8'), extracted = extractGaugeHost(source);
-  assert.equal(Object.keys(extracted.hashes).length, 12); // includes text/env seams and both real v6 delivery helpers
+  const sources = readRop3HostSources(ROOT), extracted = extractGaugeHost(sources);
+  const mutate = (from, to) => sources.map(({ name, text }) => ({ name, text: text.replace(from, to) }));
+  assert.equal(Object.keys(extracted.hashes).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.ok(extracted.hashes.hostKeyDeliveryAllowed && extracted.hashes.rop3InputLive, 'real delivery dependencies are fingerprinted');
-  assert.throws(() => extractGaugeHost(source.replace('function hostKeyDeliveryAllowed', 'function excludedDelivery')), /Missing host seam/);
-  assert.throws(() => extractGaugeHost(source.replace('const rop3InputLive', 'const excludedLive')), /Missing host seam/);
-  assert.throws(() => extractGaugeHost(`${source}\nconst rop3InputLive = () => false;`), /Duplicate host seam/);
-  assert.match(extracted.source, /function rop3GameSlice\(/);
+  assert.throws(() => extractGaugeHost(mutate('function hostKeyDeliveryAllowed', 'function excludedDelivery')), /Missing host seam/);
+  assert.throws(() => extractGaugeHost(mutate('function rop3InputLive(c)', 'function excludedLive(c)')), /Missing host seam/);
+  assert.throws(() => extractGaugeHost([...sources, { name: 'injected.js', text: 'const rop3InputLive = () => false;' }]), /Duplicate host seam/);
+  assert.match(extracted.source, /async function rop3GameSlice\(/);
   assert.ok(extracted.hashes.actual_keydown && extracted.hashes.actual_keyup && extracted.hashes.rop3Pump);
-  assert.throws(() => extractGaugeHost(source.replace('function rop3GameSlice()', 'function excludedGameSlice()')), /Missing host seam/);
-  assert.throws(() => extractGaugeHost(`${source}\nfunction rop3MiniStep() {}`), /Duplicate host seam/);
+  assert.throws(() => extractGaugeHost(mutate('function rop3GameSlice(c)', 'function excludedGameSlice(c)')), /Missing host seam/);
+  assert.throws(() => extractGaugeHost([...sources, { name: 'injected.js', text: 'function rop3MiniStep() {}' }]), /Duplicate host seam/);
 });
 
 test('Gauge clock audit declares complete selected domains, separates internal diagnostics and refuses unsealed certification', fixture, async () => {
@@ -1099,7 +1099,7 @@ test('Gauge clock audit declares complete selected domains, separates internal d
   assert.equal(r.tools_unchanged, true); assert.equal(r.source_before, null);
   assert.deepEqual(r.checks.map((row) => row.cases), [4, 55550, 36008, 32724, 12, 2]);
   assert.equal(r.cases, 124300); assert.equal(r.mismatches, r.checks.reduce((n, row) => n + row.mismatches, 0));
-  assert.equal(r.host_traces.length, 14); assert.equal(Object.keys(r.host_sha256).length, 12);
+  assert.equal(r.host_traces.length, 14); assert.equal(Object.keys(r.host_sha256).length, 14);
   assert.ok(r.phase_internal_diagnostics.clock_only_differences <= r.phase_internal_diagnostics.decay_clock_differences);
   assert.ok(r.not_checked.some((s) => s.includes('expiry+decay overlap')));
   for (const trace of r.host_traces.filter((t) => t.kind === 'release-finish')) {
@@ -1273,7 +1273,7 @@ test('Popup audit covers declared domains, real host popup paths and synthetic V
   assert.deepEqual(r.checks.map((c) => c.cases), [140, 13200, 48, 48, 48, 48, 48, 32, 27]); assert.equal(r.cases, 13639);
   assert.equal(r.mismatches, r.checks.reduce((n, c) => n + c.mismatches, 0));
   assert.equal(r.host_traces.filter((t) => t.target === 'intro').length, 13); assert.equal(r.host_traces.filter((t) => t.slot === 11 && t.target === 'success').length, 6);
-  assert.equal(r.original_text.length, 2); assert.equal(r.original_art.length, 1); assert.equal(Object.keys(r.host_sha256).length, 12); // includes text/env seams and both real v6 delivery helpers
+  assert.equal(r.original_text.length, 2); assert.equal(r.original_art.length, 1); assert.equal(Object.keys(r.host_sha256).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   // DrawPopUp @0x7ade8 `movne r7,#0xb` selects bank 0xb (t/T_TOUCH_MINI) because the
   // shipped build's _isTouchPhone (0xb3357) is 1 (pinned in rop3-parity-minigames):
   // the native popup text is the touch bank, so that is the zero-mismatch domain,
@@ -1602,7 +1602,7 @@ test('Render oracle rejects malformed boards, unreviewed phases and invalid pend
 });
 
 test('Actual host harness accepts supplied background environment and complete original-dimension banks', fixture, async () => {
-  const images = art(), h = createRop3MiniHost(extractGaugeHost(readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8')), rules, painter, artContract);
+  const images = art(), h = createRop3MiniHost(extractGaugeHost(readRop3HostSources(ROOT)), rules, painter, artContract);
   let roll = 0; h.start(4, { ctx: { rng: () => roll++ % 12 }, closeIntro: false, env: { backImgIdx: 4 }, images });
   h.paint(); assert.equal(h.plan().backImgIdx, 4); assert.equal(h.state().popup, 'intro');
   h.key('Enter'); await h.pump(150); assert.equal(h.plan().backImgIdx, 4);
@@ -1616,7 +1616,7 @@ test('Rendering audit covers declared components and host routes without claimin
   assert.equal(r.tools_unchanged, true); assert.deepEqual(r.checks.map((c) => c.cases), [16, 20, 8704, 4, 5]);
   assert.equal(r.cases, 8749); assert.equal(r.mismatches, r.checks.reduce((n, c) => n + c.mismatches, 0));
   assert.equal(r.host_traces.length, 5); assert.equal(r.host_traces.at(-1).frames.length, 5);
-  assert.equal(r.original_art[0].dimensions.length, 29); assert.equal(Object.keys(r.host_sha256).length, 12); // includes text/env seams and both real v6 delivery helpers
+  assert.equal(r.original_art[0].dimensions.length, 29); assert.equal(Object.keys(r.host_sha256).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.ok(r.not_checked.some((s) => s.includes('HSB numerical')));
   // No known web bug count is pinned as the required outcome of this test.
   await assert.rejects(runRenderAudit(ROOT), /fresh process/);
@@ -1643,7 +1643,7 @@ await __suiteDescribe("rop-audit-fast-rop3-return", async () => {
 const ROOT = resolve(__TESTS_DIR, '..'), ELF = resolve(ROOT, '.analysis/rop3/native/guest3.arm32');
 const recordPath = (pin) => resolve(ROOT, '.analysis/rop3/analysis/records', pin.file);
 const fixture = { skip: ![ELF, ...RETURN_RECORDS.map(recordPath), resolve(ROOT, 'public/assets3/maps.json')].every(existsSync) && 'Original Pack3 return fixtures unavailable' };
-const app = () => readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+const app = () => readRop3HostLaneSources(ROOT);
 const scenes = () => JSON.parse(readFileSync(resolve(ROOT, 'public/assets3/maps.json'))).scenes;
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 
@@ -1694,9 +1694,9 @@ test('Return host extracts six unique app functions and the actual minigameResol
 });
 
 test('Host extraction hashes implementation changes without pinning the current broken drain', () => {
-  const source = app(), first = extractReturnHost(source), second = extractReturnHost(source.replace('function resolveRoP3Minigame(s) {', 'function resolveRoP3Minigame(s) {\nvoid 0;'));
+  const source = app(), first = extractReturnHost(source), second = extractReturnHost(source.map((text) => text.replace('async function resolveRoP3Minigame(c, s) {', 'async function resolveRoP3Minigame(c, s) {\nvoid 0;')));
   assert.notEqual(first.hashes.resolveRoP3Minigame, second.hashes.resolveRoP3Minigame);
-  assert.throws(() => extractReturnHost(`${source}\nfunction resolveRoP3Minigame(){}`), /Duplicate|already been declared/);
+  assert.throws(() => extractReturnHost([...source, 'function resolveRoP3Minigame(){}']), /Duplicate return seam/);
 });
 
 test('Dimension renderer uses exact staged dimensions and transparent placeholders, rejecting unknown images', async () => {
@@ -2044,7 +2044,7 @@ test('Static audit covers declared finite domains and actual host routes but nev
   const frames = r.host_traces.reduce((n, t) => n + t.frames.length, 0); assert.equal(frames, 209); assert.equal(r.host_traces.length, 18);
   assert.deepEqual(r.checks.slice(16).map((c) => c.cases), [frames, frames]); assert.equal(r.cases, 736582 + frames * 2);
   assert.equal(r.mismatches, r.checks.reduce((n, c) => n + c.mismatches, 0));
-  assert.equal(r.script_sites.chunks, 3774); assert.equal(r.script_sites.sites.length, 9); assert.equal(Object.keys(r.host_sha256).length, 12); // includes text/env seams and both real v6 delivery helpers
+  assert.equal(r.script_sites.chunks, 3774); assert.equal(r.script_sites.sites.length, 9); assert.equal(Object.keys(r.host_sha256).length, 14); // includes text/env seams, both real v6 delivery helpers and the keydown/keyup owners
   assert.equal(r.original_art.length, 6); assert.equal(r.reachability.calendar_codes, 118); assert.match(r.not_checked.join(' '), /unreachable parity class/);
   // No assertion freezes a current game mismatch count, omitted graphic or wrong coordinate.
   await assert.rejects(runStaticRenderAudit(ROOT), /fresh process/);

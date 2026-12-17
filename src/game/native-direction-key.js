@@ -4,6 +4,8 @@
 // Native: GameFrame_KeyPressed 0x3dc44, KeyReleased 0x3cfe4,
 // KeyProcess 0x3d784, Cursor_MoveAndCheck 0x3162c, InitValue 0x3db18.
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
 const DIRECTIONS = new Map([
   [-1, 1], [50, 1], // up: handset 2
   [-2, 2], [56, 2], // down: handset 8
@@ -15,10 +17,18 @@ function requireClock(now) {
   if (!Number.isSafeInteger(now)) throw new TypeError('native direction key: integer clock required');
 }
 
+/** Resolve this state's Pack 1 policy, falling back to the process-wide store. */
+function resolvePolicy(policy) {
+  return policy ?? getActivePatchPolicy();
+}
+
 export class NativeDirectionKeyState {
-  constructor() {
+  constructor(policy = null) {
     // null represents native's empty -9999 slot. extern_init starts previous
     // key at0; map initialization clears its time but preserves that raw key.
+    Object.defineProperty(this, 'policy', {
+      value: policy, writable: true, configurable: true, enumerable: false,
+    });
     this.currentRawKey = null;
     this.currentDownTime = 0;
     this.previousRawKey = 0;
@@ -72,15 +82,26 @@ export class NativeDirectionKeyState {
     return true;
   }
 
-  release(rawKey = this.currentRawKey) {
+  release(rawKey = this.currentRawKey, policy = null) {
     // Approved ROP1-B69 (S18-05) / ROP1-B88 (S05-01, round 8): the APK stores -9999 on any key-up (GameFrame_KeyReleased 0x3d048/0x3d064); the port clears the slot only when the released key is the one held.
     // No argument releases the current key. Previous accepted-down history survives.
     if (rawKey !== this.currentRawKey) return false;
     // Approved ROP1-B16 (S05-03): the APK retains unprocessed double-tap latches across release; the port clears pendingDouble on keyup.
+    const effectivePolicy = resolvePolicy(policy ?? this.policy);
     this.currentRawKey = null;
     this.currentDownTime = 0;
     this.fastMotionSet = false;
-    this.pendingDouble = false;
+    if (effectivePolicy.isEnabled('ROP1-B16')) {
+      if (this.pendingDouble) {
+        // Patched divergence: the native latch survives, the port has just dropped it.
+        effectivePolicy.patchFired({
+          id: 'ROP1-B16',
+          site: 'native-direction-key.release',
+          detail: Object.freeze({ retainedNativeLatch: true }),
+        });
+      }
+      this.pendingDouble = false;
+    }
     return true;
   }
 
@@ -117,16 +138,32 @@ export class NativeDirectionKeyState {
     this.fastMotionSet = false;
   }
 
-  directionMove(now, { blocked = false } = {}) {
+  directionMove(now, { blocked = false, policy = null, pcShiftFast = false } = {}) {
     const direction = DIRECTIONS.get(this.currentRawKey);
     if (!direction || blocked) return null;
+    const effectivePolicy = resolvePolicy(policy ?? this.policy);
     const sample = typeof now === 'function' ? now : () => now;
     let step, beforeMotion = null, afterMotion = null;
+    // Shared by both fast branches: install motion 2 once per hold. The
+    // latch is cleared by release, key replacement, and foot entry.
+    const installFastMotion = () => {
+      if (!this.fastMotionSet) {
+        beforeMotion = 2;
+        this.fastMotionSet = true;
+      }
+    };
     if (this.pendingDouble) {
       // 0x317a0..0x31828: move40, THEN install motion3, consume once.
       step = 40;
       afterMotion = 3;
       this.pendingDouble = false;
+    } else if (pcShiftFast === true && this.currentDownTime !== 0) {
+      // Pack 1 PC host addition (not a native phone key): a physically
+      // Shift-held arrow takes the fast 9px step instead of the <=500ms
+      // native 6px step. The timestamp-zero pulse keeps its native 5px
+      // step, and the double-tap 40px step keeps precedence above.
+      step = 9;
+      installFastMotion();
     } else if (this.currentDownTime === 0) {
       step = 5;
     } else {
@@ -135,13 +172,22 @@ export class NativeDirectionKeyState {
       if (first - this.currentDownTime > 500) {
       // 0x31a90..0x31afc: install motion2 once BEFORE the fast movement.
       step = 9;
-      if (!this.fastMotionSet) {
-        beforeMotion = 2;
-        this.fastMotionSet = true;
-      }
-      } else {
+      installFastMotion();
+      } else if (effectivePolicy.isEnabled('ROP1-B71')) {
         // Approved ROP1-B71 (S18-10): APK reads clock twice and skips frame on 500ms crossing; port uses single clock sample and selects step 6 when <= 500ms.
         step = 6;
+        effectivePolicy.patchFired({
+          id: 'ROP1-B71',
+          site: 'native-direction-key.directionMove',
+          detail: Object.freeze({ elapsed: first - this.currentDownTime, step }),
+        });
+      } else {
+        // Native: the second Cursor_MoveAndCheck clock read at 0x31a54 can cross
+        // the 500ms boundary even when the first did not; that frame updates the
+        // direction and drops both the slow (6) and fast (9) movement.
+        const second = sample();
+        requireClock(second);
+        step = second - this.currentDownTime > 500 ? 0 : 6;
       }
     }
     const keepHeld = this.finishDirectionProcess();

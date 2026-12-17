@@ -2,8 +2,8 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
-import { handleRoP6EscapeKey } from '../../../src/packs/rop6/index.js';
-import { createRoP6Boot, createRoP6PlayLoop, ROP6_SELECT_MOTION_TICKS, roP6SelectRowArt } from '../../../src/packs/rop6/core/boot.js';
+import { handleRoP6EscapeKey } from '../../../src/packs/rop6/host/state.js';
+import { createRoP6Boot, createRoP6PlayLoop, ROP6_SELECT_MOTION_TICKS, roP6SelectRowArt } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6Console, ROP6_CONSOLE_ASPX, ROP6_CONSOLE_COMMAND_URL, ROP6_CONSOLE_GRAY, ROP6_CONSOLE_HEADS, ROP6_CONSOLE_RED, ROP6_CONSOLE_STRINGS, ROP6_CONSOLE_TOKEN, roP6ConsoleNormalize, roP6ConsoleParseClearNumber, roP6ConsoleStatusPart1, roP6ConsoleStatusPart2 } from '../../../src/packs/rop6/core/console.js';
 import { createRoP6Net, ROP6_COUPON_URL_BUFFER, ROP6_COUPON_URL_FMT, ROP6_COUPON_VERIFY_BASE, ROP6_COUPON_VERIFY_PARAMS, ROP6_NET_TABLE, roP6CouponVerifyUrl, roP6NetParams } from '../../../src/packs/rop6/core/net.js';
 import { createRoP6OfflineServer } from '../../../src/packs/rop6/core/offline-server.js';
@@ -11,7 +11,7 @@ import { createRoP6GameSwitch, ROP6_CHALLENGE_ROWS, rop6Challenge2BitRead, rop6C
 import { getRoP6Text, parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
 import { createRoP6Session, ROP6_VM_SELECT_SFX } from '../../../src/packs/rop6/core/vm.js';
 import { loadRoP6CollectionArt, paintRoP6CollectionArt, paintRoP6CollectionList, paintRoP6CollectionMark, paintRoP6CollectionModeCounts, paintRoP6CollectionPlan, paintRoP6CollectionRates, paintRoP6CollectionScrollbar, planRoP6CollectionList, planRoP6CollectionPaint, roP6CollectionGaugeFill, roP6CollectionIndexText, roP6CollectionMedals, roP6CollectionNewCountText, roP6CollectionPointsText, roP6CollectionProgressText } from '../../../src/packs/rop6/render/collection-paint.js';
-import { paintRoP6CostumePlan, planRoP6CostumePaint, ROP6_COSTUME_STRIP_AREAS } from '../../../src/packs/rop6/render/costume-paint.js';
+import { paintRoP6CostumePlan, planRoP6CostumePaint, ROP6_COSTUME_RATE_LABEL, ROP6_COSTUME_STRIP_AREAS, ROP6_COSTUME_TAB_LABELS } from '../../../src/packs/rop6/render/costume-paint.js';
 import { parseRoP6CostumeCatalog, ROP6_COSTUME_REST_ANIM, ROP6_COSTUME_REST_FRAME, roP6CostumeAnimMatch, roP6CostumeRestFrame } from '../../../src/packs/rop6/render/costume.js';
 import { hudTimerOps } from '../../../src/packs/rop6/render/hud-paint.js';
 import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
@@ -1756,10 +1756,15 @@ test('rop6 costume VPF: ops plan pins chrome; catalog rows emit strip art', () =
   assert.ok(strips.every((o) => o.rectProof === 'byte' && o.set > 0 && o.w === 162 && o.h === 162));
   const head0 = strips.find((o) => o.area === 'part0row0');
   assert.deepEqual([head0.x, head0.y], [ROP6_COSTUME_STRIP_AREAS[0].x, ROP6_COSTUME_STRIP_AREAS[0].y]);
-  // Bare mount (no catalog, the menu router's shape): chrome only.
+  // Bare mount (no catalog, the menu router's shape): chrome blobs + the
+  // P6-UI-21 tab captions / completion-rate texts, never strip art.
   const bare = mountRoP6CostumeScreen(byId(20), { store: createRoP6CostumeStore({ charCount: 1 }), charIndex: 0 });
   const pb = planRoP6CostumePaint(bare);
-  assert.ok(pb.ops.length > 0 && pb.ops.every((o) => o.t === 'blob'));
+  assert.ok(pb.ops.length > 0);
+  assert.ok(pb.ops.some((o) => o.t === 'blob'));
+  assert.ok(pb.ops.some((o) => o.t === 'text'));
+  assert.ok(pb.ops.every((o) => o.t === 'blob' || o.t === 'text'));
+  assert.ok(!pb.ops.some((o) => o.t === 'strip'), 'catalog-less rows emit no strip art');
 });
 
 // [p6-VPF] F3: the painter — chrome inks, gaps refuse, never throws.
@@ -1771,12 +1776,23 @@ test('rop6 costume VPF: painter inks chrome; gaps refuse, never throw', () => {
   const target = {
     strip: (set, cut, x, y, w, h) => { calls.push(['strip', set, cut, x, y, w, h]); },
     blitBlob: (off, x, y) => { calls.push(['blob', off, x, y]); },
+    text: (str, x, y) => { calls.push(['text', str, x, y]); },
   };
   const art = { blob: () => ({}), strip: () => ({ w: 162, h: 162 }) };
   const r = paintRoP6CostumePlan(plan, target, art);
   assert.deepEqual(r.refused, []);
-  assert.ok(r.painted.blob > 0 && r.painted.strip > 0);
+  assert.ok(r.painted.blob > 0 && r.painted.strip > 0 && r.painted.text > 0);
   assert.ok(calls.some((c) => c[0] === 'blob' && c[1] === 256));
+  // [P6-UI-21] the header texts ink through target.text, never silently drop.
+  assert.ok(calls.some((c) => c[0] === 'text' && c[1] === ROP6_COSTUME_TAB_LABELS.info));
+  assert.ok(calls.some((c) => c[0] === 'text' && c[1] === ROP6_COSTUME_TAB_LABELS.costume));
+  assert.ok(calls.some((c) => c[0] === 'text' && String(c[1]).startsWith(ROP6_COSTUME_RATE_LABEL)));
+  // A target without text refuses every text op by name and never throws.
+  const noText = { strip: () => {}, blitBlob: () => {} };
+  const rNoText = paintRoP6CostumePlan(plan, noText, art);
+  assert.ok(rNoText.painted.blob > 0 && rNoText.painted.strip > 0);
+  assert.equal(rNoText.painted.text, 0);
+  assert.ok(rNoText.refused.some((x) => x.startsWith('rop6-costume-text-no-target-')));
   const r2 = paintRoP6CostumePlan(plan, target, { blob: () => null, strip: () => null });
   assert.ok(r2.refused.includes('rop6-costume-blob-missing-256'));
   assert.ok(r2.refused.some((x) => x.startsWith('rop6-costume-strip-missing-')));
@@ -1941,10 +1957,10 @@ test('rop6 coupon: form-37 field, submit gate, twins and refusals', () => {
   assert.deepEqual(byRole.get('field').rect, { x: -131, y: -177, w: 330, h: 35 });
   const rec = mountRoP6Recommend(F37, INFO, {});
   assert.equal(rec.formId, 37);
-  // Design twins = author + origin.
-  assert.deepEqual(rec.twins['input-touch'], { x: 491, y: 188, w: 500, h: 73 });
-  assert.deepEqual(rec.twins['submit-touch'], { x: 990, y: 188, w: 125, h: 73 });
-  assert.deepEqual(rec.twins.field, { x: 509, y: 207, w: 330, h: 35 });
+  // Design twins = the anchored Form-37 store (P6-UI-17).
+  assert.deepEqual(rec.twins['input-touch'], { x: 490, y: 187, w: 499, h: 73 });
+  assert.deepEqual(rec.twins['submit-touch'], { x: 989, y: 187, w: 125, h: 73 });
+  assert.deepEqual(rec.twins.field, { x: 508, y: 206, w: 329, h: 35 });
   // Fresh buffer submits empty (the @0x17184c skip, no network).
   assert.deepEqual(rec.submit().intents[0].type, 'recommend-submit-empty');
   // Focus tap -> type -> submit carries the id + task 0x30.
@@ -2401,13 +2417,16 @@ test('[P6-C03] T5 — ROP6_SELECT_MOTION_TICKS are the shipped lengths', () => {
 });
 
 test('[P6-C03] T6 — CHOICE-04 host route (source guard)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  assert.equal(src.includes('rop6DpChoiceSlop'), false, 'the choice slop is gone');
-  assert.ok(src.includes("else if (w.includes('choice')) rop6PpAnswerChoiceAt(dp.x, dp.y);"), 'the router passes the faithful point');
-  const start = src.indexOf('const rop6PpAnswerChoiceAt = ');
-  const end = src.indexOf('\n    };\n', start);
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'ingame-menus.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
+  assert.ok(!indexSrc.includes('rop6DpChoiceSlop') && !menusSrc.includes('rop6DpChoiceSlop') && !frameSrc.includes('rop6DpChoiceSlop'), 'the choice slop is gone');
+  assert.ok(frameSrc.includes('rop6PpAnswerChoiceAt(dp.x, dp.y)'), 'the router passes the faithful point');
+  assert.match(frameSrc, /if \(w\.includes\('choice'\)\) \{ c\.rop6PpAnswerChoiceAt\(dp\.x, dp\.y\);/u, 'the choice route is the faithful point');
+  const start = menusSrc.indexOf('const rop6PpAnswerChoiceAt = ');
+  const end = menusSrc.indexOf('\n    };\n', start);
   assert.ok(start >= 0 && end > start, 'the release handler is found');
-  const body = src.slice(start, end);
+  const body = menusSrc.slice(start, end);
   assert.ok(body.includes('play.releaseChoiceRow(idx)'), 'the handler releases through the player lane');
   assert.equal(/\banswerChoice\(/.test(body), false, 'the handler never calls the driver composite');
   assert.equal(body.includes('idx == null ? 0'), false, 'a miss never maps to row 0');
@@ -2458,11 +2477,17 @@ test('[P6-C03] T8 — CHOICE-04 misses: the anchored _pnlTAns rows hit half-open
 });
 
 test('[P6-C03 / A-01] T9 — CHOICE-04 DOWN capture contract (source guard)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  assert.ok(src.includes('rop6ChoiceCapture'), 'app.js tracks choice DOWN capture');
-  assert.ok(src.includes('validCapture'), 'app.js validates release-inside against DOWN capture');
-  assert.ok(src.includes("canvas.addEventListener('pointercancel', onPointerCancel);"), 'pointercancel clears capture');
-  assert.ok(src.includes("canvas.addEventListener('lostpointercapture', onPointerCancel);"), 'lostpointercapture clears capture');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'ingame-menus.js'), 'utf8');
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'frame-input.js'), 'utf8');
+  // DOWN capture lives in host/frame-input.js (rop6HostState.ingame.choice.capture); the
+  // release-inside check (validCapture) rides the handler in host/ingame-menus.js.
+  const captureOwner = `${indexSrc}\n${menusSrc}\n${frameSrc}`;
+  assert.ok(captureOwner.includes('choice.capture'), 'the host tracks the choice DOWN capture');
+  assert.ok(frameSrc.includes('capture = { start: ch.start, row: downIdx, pointerId:'), 'frame-input records the DOWN hit row and pointer');
+  assert.ok(menusSrc.includes('validCapture'), 'the release validates release-inside against DOWN capture');
+  assert.ok(indexSrc.includes("canvas.addEventListener('pointercancel', onPointerCancel);"), 'pointercancel clears capture');
+  assert.ok(indexSrc.includes("canvas.addEventListener('lostpointercapture', onPointerCancel);"), 'lostpointercapture clears capture');
 });
 });
 

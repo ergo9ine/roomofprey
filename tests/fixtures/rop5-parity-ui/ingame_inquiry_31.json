@@ -1,0 +1,295 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_inquiry_31",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {
+    "subchapterRow": 0
+  },
+  "frames": [
+    {
+      "forms": [
+        31
+      ],
+      "ops": [
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 564,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 409,
+          "y": 48,
+          "w": 143,
+          "h": 46,
+          "srcRect": [
+            0,
+            0,
+            143,
+            46
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            409,
+            48,
+            143,
+            46
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 8,
+          "x": -159,
+          "y": 399,
+          "w": 450,
+          "h": 241,
+          "srcRect": [
+            0,
+            0,
+            450,
+            241
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            399,
+            960,
+            241
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 9,
+          "x": 291,
+          "y": 399,
+          "w": 450,
+          "h": 241,
+          "srcRect": [
+            0,
+            0,
+            450,
+            241
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            399,
+            960,
+            241
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 10,
+          "x": 741,
+          "y": 399,
+          "w": 380,
+          "h": 241,
+          "srcRect": [
+            0,
+            0,
+            380,
+            241
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            399,
+            960,
+            241
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 10,
+          "cutIdx": 1,
+          "argC": 33,
+          "imgNo": 12,
+          "x": 868,
+          "y": 518,
+          "w": 93,
+          "h": 91,
+          "srcRect": [
+            0,
+            0,
+            93,
+            91
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            867,
+            518,
+            93,
+            91
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 10,
+          "cutIdx": 1,
+          "argC": 33,
+          "imgNo": 12,
+          "x": 868,
+          "y": 518,
+          "w": 93,
+          "h": 91,
+          "srcRect": [
+            0,
+            0,
+            93,
+            91
+          ],
+          "alpha": 51,
+          "blend": "lighter",
+          "rawBlend": 1024,
+          "flip": false,
+          "clip": [
+            867,
+            518,
+            93,
+            91
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 31,
+          "text": "친구와 같이 길 저쪽으로 가고 있었습니다.",
+          "box": [
+            120,
+            505,
+            0,
+            28
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "clip": [
+            120,
+            505,
+            720,
+            95
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 14,
+          "cutIdx": 16,
+          "argC": 16,
+          "imgNo": 16,
+          "x": 306,
+          "y": 323,
+          "w": 349,
+          "h": 189,
+          "srcRect": [
+            0,
+            0,
+            349,
+            189
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            306,
+            323,
+            349,
+            189
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 31,
+          "setNo": 201,
+          "dataIdx": 14,
+          "cutIdx": 16,
+          "argC": 16,
+          "imgNo": 16,
+          "x": 306,
+          "y": 323,
+          "w": 349,
+          "h": 189,
+          "srcRect": [
+            0,
+            0,
+            349,
+            189
+          ],
+          "alpha": 15,
+          "blend": "lighter",
+          "rawBlend": 1024,
+          "flip": false,
+          "clip": [
+            306,
+            323,
+            349,
+            189
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 31,
+          "text": "추궁하기",
+          "box": [
+            480,
+            406,
+            201,
+            28
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "color": "#ffffff",
+          "outlineColor": "#0d89b9",
+          "alpha": 255,
+          "clip": [
+            380,
+            387,
+            201,
+            48
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

@@ -54,7 +54,7 @@
  *    `bls @0x876d8` SetTextBox tail); timer byte unsigned seconds, 0 =
  *    untimed. The countdown of a timed select belongs to the choice box
  *    (DrawSelect -> DrawSTimer @0x85a3c, src/game/rop4/select4.js over
- *    `./select-timer.js`): SetSelect arms the clock paused (STimerPause(1)
+ *    `../core/select-timer.js`): SetSelect arms the clock paused (STimerPause(1)
  *    @0x875d4 / @0x876fc), the first highlighted bar starts it (@0x85f9c-
  *    @0x85fb4), and when it runs out while the box waits it answers the
  *    highlighted bar (@0x85b10-@0x85b28 -> SetSelectOkKey @0x85f10). A box
@@ -691,7 +691,7 @@ export function layoutRoP4Dialogue(segments, what = 'chunk', opts = null) {
  * @0x85f10; an untouched box never runs out) and 'none' for an untimed one (DrawSelect @0x85f90-@0x85f98 skips DrawSTimer).
  *
  * The countdown of a timed select is not part of this model: the choice box draws it (DrawSelect @0x85f54 -> DrawSTimer
- * @0x85a3c, src/game/rop4/select4.js over ./select-timer.js) and nothing else paints a select clock.
+ * @0x85a3c, src/game/rop4/select4.js over ../core/select-timer.js) and nothing else paints a select clock.
  */
 export function layoutRoP4Select(group, what = 'select') {
   if (!group || typeof group !== 'object') fail(what, 'group must be an object');
@@ -746,5 +746,5 @@ export const ROP4_DIALOGUE_HOST_NOTES = Object.freeze([
   'cursor sprite: asset unidentified (UNKNOWN); position = cursor.position over bars in option order; clamp < maxsel per SetCurSel @0xab6fc',
   'input hit areas: one per bar in option order, resolved to (park id, slot) via resolveRoP4SelectSlot at live W/H (pitch-31 y-bands x-gated at the text origin; unbounded right — no width immediate exists); question box (106/107) is display-only, not hittable; on a timed box the hit areas stay live until the clock (started by the first highlight) answers the highlighted bar (DrawSTimer @0x85a3c -> SetSelectOkKey @0x85f10)',
   'advance/dismiss: tap staged reveal per KeyPressedInTextBox @0x85874 (complete-then-advance) via SetCurLineLength @0x848c4; select parks until answered (TickMovie @0x86f68 holds while IsSelectPopup @0x7e914)',
-  'select countdown: the choice box draws it (DrawSelect @0x85f54 -> DrawSTimer @0x85a3c, its only caller bl @0x85fc0): src/game/rop4/select4.js over the clock model of ./select-timer.js - MM:SS.CC in eight df2120 cells at (d2-0x1c+(d6>>1), d4+0x13) of the view struct (@0x85b90/@0x85b98), only for ops 106 / 107 with stimMode 1 ([+0x741], @0x85b70); the clock is paused from SetSelect (STimerPause(1) @0x875d4 / @0x876fc) until the first highlighted bar (@0x85f9c-@0x85fb4). This page-side layout carries no countdown.',
+  'select countdown: the choice box draws it (DrawSelect @0x85f54 -> DrawSTimer @0x85a3c, its only caller bl @0x85fc0): src/game/rop4/select4.js over the clock model of ../core/select-timer.js - MM:SS.CC in eight df2120 cells at (d2-0x1c+(d6>>1), d4+0x13) of the view struct (@0x85b90/@0x85b98), only for ops 106 / 107 with stimMode 1 ([+0x741], @0x85b70); the clock is paused from SetSelect (STimerPause(1) @0x875d4 / @0x876fc) until the first highlighted bar (@0x85f9c-@0x85fb4). This page-side layout carries no countdown.',
 ]);

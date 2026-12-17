@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import * as c2 from '../../../src/packs/rop2/render/credits.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
@@ -21,6 +21,7 @@ import { createLoadFrame, cursorDirForKey, gmAnchorTopLeft, isCancelKey, isDirec
 import { getMaxLine, keyUpDownRow, setMenu, shiftRow } from '../../../src/packs/rop3/ui/menu.js';
 import { createMessagePopup, createYesNo, keyPressPopupMsg, keyYesNo, tapYesNo, yesNoSideFromTap } from '../../../src/packs/rop3/ui/popup.js';
 import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { walkRoP3WaitsByInput } from '../../helpers/rop3-wait-walk.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -977,15 +978,29 @@ test('a producer WITHOUT the live STimer words degrades to the old placeholder t
   assert.ok(!untimed.adapter.drawPlan().plan.calls.some((c) => c[0] === 'stimer'));
 });
 
-/* ---------------- live STimer: the shipped app.js seam, executed ---------------- */
+/* ---------------- live STimer: the shipped host selectState seam, executed ---------------- */
 
-/** The SHIPPED src/app.js RoP3 selectState() body, compiled (codex port-probes). */
+/** The SHIPPED Pack-3 host selectState seam (src/packs/rop3/host/session-bridge.js),
+ *  executed over the real modular host stack (`createRop3HostContext` ->
+ *  `installRop3HostStack`) and the live VM select. The image thunk publishes
+ *  into the host art slot the real `c.rop3StimerImage()` accessor reads
+ *  (`i/IMG_STIMER`, art-saves lane), exactly the word the seam gates on:
+ *  `timerLoaded: show === 1 && c.rop3StimerImage() !== null`. */
 function appSelectStateSeam() {
-  const app = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-  const seam = app.slice(app.indexOf('// ---- [p3-G3] select surface seam'));
-  const m = seam.match(/      selectState\(\) \{([\s\S]*?)\n      \},\n      selectShift/);
-  assert.ok(m, 'src/app.js RoP3 selectState seam found');
-  return new Function('rop3', 'rop3StimerImage', m[1]);
+  const hosts = new WeakMap();
+  return (rop3, rop3StimerImage) => {
+    let host = hosts.get(rop3.session);
+    if (!host) {
+      host = createRop3HostContext({ rop3 });
+      hosts.set(rop3.session, host);
+    }
+    const art = host.c.state.art;
+    // The committed tests supply the sheet synchronously; mark the lazy lane
+    // attempted so `rop3StimerImage` never starts a background i/IMG_STIMER load.
+    art.stimerArt = rop3StimerImage();
+    art.stimerArtLoading = true;
+    return host.c.state.session.sessionObj.selectState();
+  };
 }
 function openSceneOneSelect(op, operands) {
   const scenario = loadRoP3Scenario(JSON.parse(fs.readFileSync(new URL('../public/assets3/maps.json', __TESTS_URL), 'utf8')));
@@ -2381,7 +2396,7 @@ test('STimer timeout tail step respects MainFrame parity and textbox close state
 });
 
 test('ORIGINAL-BUG marker hygiene: uses bare finding id S10-05 without P3- prefix', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   const tbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'render', 'textbox.js'), 'utf8');
   assert.match(bootSrc, /\/\/\s*ORIGINAL-BUG\s+S10-05:/, 'boot.js has ORIGINAL-BUG S10-05 marker');
   assert.doesNotMatch(bootSrc, /\/\/\s*ORIGINAL-BUG\s+P3-S10-05:/, 'boot.js does not have P3-S10-05 marker');

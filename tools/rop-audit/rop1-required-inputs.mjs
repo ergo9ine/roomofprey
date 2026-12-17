@@ -17,10 +17,34 @@ const inside = (root, path) => { const part = relative(root, path); return part 
 // loadRoomModules (118..132), loadMiniExitModules (78..82), compareCase
 // (375..387) and createMiniExitDomFactory (111..114). Import transitive/resource
 // closure is still the separate inputClosure/runtime admission's responsibility.
+// Pack 1's host is the modular `src/packs/rop1/` corpus (host lanes + index),
+// not the retired single-file host entry.
+const ROP1_HOST_FILES = Object.freeze([
+  'src/packs/rop1/host/audio.js',
+  'src/packs/rop1/host/boot.js',
+  'src/packs/rop1/host/choice-terminal.js',
+  'src/packs/rop1/host/chrome-frame.js',
+  'src/packs/rop1/host/dialogue-reveal.js',
+  'src/packs/rop1/host/frame-loop.js',
+  'src/packs/rop1/host/input-router.js',
+  'src/packs/rop1/host/keyboard-router.js',
+  'src/packs/rop1/host/menus-secondary.js',
+  'src/packs/rop1/host/minigames.js',
+  'src/packs/rop1/host/minimap-hud.js',
+  'src/packs/rop1/host/options-saves.js',
+  'src/packs/rop1/host/room-paint.js',
+  'src/packs/rop1/host/session-actions.js',
+  'src/packs/rop1/host/session.js',
+  'src/packs/rop1/host/stack.js',
+  'src/packs/rop1/host/state.js',
+  'src/packs/rop1/host/title-front.js',
+  'src/packs/rop1/host/world-input.js',
+  'src/packs/rop1/index.js',
+]);
 const FIXED_FILES = Object.freeze([
   'public/assets/manifest.json', 'public/assets/sprites.json', 'public/assets/maps.json',
   'public/assets/font.json', 'public/assets/catalogs.json',
-  'tests/native-network-menu.test.js', 'tests/minigames-view.test.js', 'src/app.js',
+  'tests/native-network-menu.test.js', 'tests/minigames-view.test.js', ...ROP1_HOST_FILES,
   'src/game/vm.js', 'src/game/script.js', 'src/resources/assets.js', 'src/resources/sprites.js', 'src/resources/maps.js',
   'src/render/font.js', 'src/render/text.js', 'src/render/scene.js', 'src/render/viewport.js', 'src/render/background.js',
   'src/game/player-actions.js', 'src/ui/native-choice.js', 'src/game/native-choice-host.js', 'src/ui/panels.js',

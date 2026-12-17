@@ -233,8 +233,13 @@ def port_data():
     room object tables of the drawMap scenes."""
     script = r"""
 import fs from 'node:fs';
-import { parseSpriteRecord, getMaxFrame } from './src/render/rop2/sprite.js';
-import { rop2MapViewRect } from './src/game/rop2/cursor2.js';
+import { parseSpriteRecord, getMaxFrame } from './src/packs/rop2/render/sprite.js';
+import { rop2MapViewRect } from './src/packs/rop2/core/cursor.js';
+import { STRICT_ORIGINAL_ROP2_POLICY, setActiveRoP2PatchPolicy } from './src/packs/rop2/core/patches/policy.js';
+// Pin the strict-original policy before parsing room data: the vectors are
+// native outputs, and the patched default (ROP2-B17) rewrites colX=-1
+// sprite collisions that the native loader keeps verbatim.
+setActiveRoP2PatchPolicy(STRICT_ORIGINAL_ROP2_POLICY);
 const m = JSON.parse(fs.readFileSync('public/assets2/maps.json', 'utf8'));
 const man = JSON.parse(fs.readFileSync('public/assets2/manifest.json', 'utf8'));
 const sp = JSON.parse(fs.readFileSync('public/assets2/sprites.json', 'utf8'));

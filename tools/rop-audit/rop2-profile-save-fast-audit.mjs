@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-// Original option-file contracts + actual web boot/menu/save boundaries.
-// No browser, user storage, native CPU/DES, or network/consent actions.
+// Original option-file contracts + actual web boot/menu/save boundaries on the
+// real modular host lanes. No browser, user storage, native CPU/DES, or
+// network/consent actions.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -9,8 +10,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
+import { applyRoP2OptionIntents, dispatchRoP2OptionIntent } from '../../src/packs/rop2/host/options.js';
+import { persistRoP2Profile } from '../../src/packs/rop2/host/save-flows.js';
+import { restoreRop2SavedProfile } from '../../src/packs/rop2/host/session.js';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 import { createEndSaveHost, extractEndSaveHost } from './rop2-collection-save-fast-audit.mjs';
 
@@ -70,41 +73,84 @@ export function nativeOptionCycle(values, row, direction) {
   bytesOf(values, 7); assert.ok(Number.isInteger(row) && row >= 0 && row < 7); assert.ok(['left', 'right'].includes(direction));
   values.forEach((v, i) => assert.ok(v < ANDROID_MAX[i]));
   const next = [...values]; next[row] = row === 0 ? 1 - values[row] : (values[row] + (direction === 'left' ? ANDROID_MAX[row] - 1 : 1)) % ANDROID_MAX[row];
+  // Row5 vibration (1=ON, 0=OFF): native SM_Vibrator gate 0x7197c..0x71984
+  // loads _isVibrator, compares to 0 and returns without vibrating when OFF.
   const feedback = row === 0 || ((row === 1 || row === 2) && next[row] === 1) ? [{ type: 'menuSfx' }]
-    : row === 5 ? [{ type: 'vibrate', ms: 500 }] : [];
+    : row === 5 && next[row] === 1 ? [{ type: 'vibrate', ms: 500 }] : [];
   return { values: next, feedback };
 }
 
+/**
+ * Extract the real profile boot/save declarations from the modular host files.
+ * Accepts a single (combined) source string or the per-lane source object.
+ * @param {string | { saveFlowsSrc?: string, optionsSrc?: string, sessionSrc?: string, sessionBridgeSrc?: string }} source
+ * @returns {{ base: any, boot: string, functions: string, hashes_lf: Record<string, string> }}
+ */
 export function extractProfileHost(source) {
-  const names = ['persistRoP2Profile', 'applyRoP2OptionIntents', 'dispatchRoP2OptionIntent'];
-  const found = new Map(names.map(n => [n, []])), boots = [];
-  const walk = n => { if (!n?.type) return;
-    if (n.type === 'FunctionDeclaration' && found.has(n.id?.name)) found.get(n.id.name).push(n);
-    if (n.type === 'TryStatement') {
-      const decl = n.block.body[0]?.declarations?.[0], call = decl?.init?.callee;
+  const names = ['persistRoP2Profile', 'applyRoP2OptionIntents', 'dispatchRoP2OptionIntent', 'restoreRop2SavedProfile'];
+  const texts = typeof source === 'string' ? [source]
+    : [source?.saveFlowsSrc, source?.optionsSrc, source?.sessionSrc, source?.sessionBridgeSrc]
+      .filter(text => typeof text === 'string');
+  const found = new Map(names.map(name => [name, []]));
+  for (const text of texts) {
+    const walk = (node) => {
+      if (!node?.type) return;
+      if (node.type === 'FunctionDeclaration' && found.has(node.id?.name)) found.get(node.id.name).push({ text, node });
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach(walk); else if (value?.type) walk(value);
+      }
+    };
+    walk(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
+  const declarations = names.map((name) => {
+    const list = found.get(name);
+    assert.equal(list.length, 1, `Expected unique ${name} declaration`);
+    return [name, list[0].text.slice(...list[0].node.range), list[0].node];
+  });
+  const boots = [];
+  const walkBoot = (node) => {
+    if (!node?.type) return;
+    if (node.type === 'TryStatement') {
+      const decl = node.block.body[0]?.declarations?.[0], call = decl?.init?.callee;
       if (decl?.id?.name === 'savedProfile' && call?.property?.name === 'loadProfile'
-        && call.object?.object?.name === 'rop2Host' && call.object?.property?.name === 'saves') boots.push(n);
+        && call.object?.object?.name === 'host' && call.object?.property?.name === 'saves') boots.push(node);
     }
-    for (const value of Object.values(n)) { if (Array.isArray(value)) value.forEach(walk); else if (value?.type) walk(value); }
-  }; walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(walkBoot); else if (value?.type) walkBoot(value);
+    }
+  };
+  walkBoot(declarations.find(([name]) => name === 'restoreRop2SavedProfile')[2]);
   assert.equal(boots.length, 1, 'Expected unique actual Pack2 profile boot try/catch');
-  const functions = names.map(name => { const list = found.get(name); assert.equal(list.length, 1, name); return [name, source.slice(...list[0].range)]; });
-  const boot = source.slice(...boots[0].range), parts = [...functions, ['profileBoot', boot]];
-  return { base: extractEndSaveHost(source), boot, functions: functions.map(([, text]) => text).join('\n'),
-    hashes_lf: Object.fromEntries(parts.map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
+  const byName = Object.fromEntries(declarations.map(([name, text]) => [name, text]));
+  const bridgeSource = typeof source === 'string' ? source : (source?.sessionBridgeSrc ?? texts.join('\n'));
+  return { base: extractEndSaveHost(bridgeSource), boot: byName.restoreRop2SavedProfile,
+    functions: [byName.persistRoP2Profile, byName.applyRoP2OptionIntents, byName.dispatchRoP2OptionIntent].join('\n'),
+    hashes_lf: Object.fromEntries(declarations.map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
 }
 export function createProfileHost(extracted, modules) {
-  const h = createEndSaveHost(extracted.base, modules), audio = [], canvas = { dataset: {} };
+  const h = createEndSaveHost(extracted?.base, modules), audio = [], canvas = { dataset: {} };
   const host = { saves: h.saves, audio: {
     handle(e) { assert.equal(e.type, 'options'); assert.equal(e.row, 0); audio.push({ kind: 'master', value: e.value }); },
     setBgmEnabled(enabled) { audio.push({ kind: 'bgm', enabled }); },
   } };
-  const boundary = vm.runInNewContext(`(function(){${extracted.functions}\nreturn {boot(){${extracted.boot}}, persist: persistRoP2Profile};})()`,
-    { rop2: { session: h.session }, rop2Host: host, canvas, hostCtx: {}, optionIntents: modules.options.optionIntents,
-      applyRoP2FrameRateIntent: modules.cadence.applyRoP2FrameRateIntent,
-      installRoP2DefaultFrameRate: modules.cadence.installRoP2DefaultFrameRate,
-      getRoP2FrameSliceMs: modules.cadence.getRoP2FrameSliceMs,
-      getRoP2DefaultFrameSliceMs: modules.cadence.getRoP2DefaultFrameSliceMs });
+  const c = h.c;
+  c.canvas = canvas;
+  c.state.session.host = host;
+  const saveFlows = modules?.saveFlows ?? { persistRoP2Profile };
+  const optionsHost = modules?.optionsHost ?? { applyRoP2OptionIntents, dispatchRoP2OptionIntent };
+  const sessionHost = modules?.sessionHost ?? { restoreRop2SavedProfile };
+  c.dispatchRoP2OptionIntent = (intent, opts) => optionsHost.dispatchRoP2OptionIntent(c, intent, opts);
+  c.applyRoP2OptionIntents = (persisted7) => optionsHost.applyRoP2OptionIntents(c, persisted7);
+  c.persistRoP2Profile = () => saveFlows.persistRoP2Profile(c);
+  const overrideSession = modules?.overrideSession;
+  const baseSession = typeof overrideSession === 'function' ? overrideSession(h.session) : (overrideSession ?? h.session);
+  c.rop2.session = typeof extracted?.overrideImport === 'function'
+    ? new Proxy(baseSession, { get(target, prop) {
+      if (prop === 'importRoP2Profile') return extracted.overrideImport;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    } })
+    : baseSession;
   const clearObservations = () => { audio.length = 0; h.events.length = 0; h.storage.writes.length = 0; canvas.dataset = {}; };
   return { ...h, canvas, audio,
     resetLive(options = BOOT_OPTIONS, endings = [0, 0, 0, 0]) { h.session.setRoP2Options([...options, 0]); h.session.profile.endings = [...endings]; clearObservations(); },
@@ -118,9 +164,9 @@ export function createProfileHost(extracted, modules) {
     },
     clearProfile() { h.storage.removeItem(h.keys.sobKey); h.storage.removeItem(h.keys.profileKey); clearObservations(); },
     readSob() { const raw = h.storage.getItem(h.keys.sobKey); return raw ? Buffer.from(JSON.parse(raw).sob, 'hex') : null; },
-    boot() { boundary.boot(); return { options: h.session.getRoP2Options().slice(0, 7), endings: [...h.session.profile.endings],
+    boot() { sessionHost.restoreRop2SavedProfile(c); return { options: h.session.getRoP2Options().slice(0, 7), endings: [...h.session.profile.endings],
       applied: canvas.dataset.rop2OptionsApplied ?? null, error: canvas.dataset.rop2SaveError ?? null, audio: [...audio] }; },
-    persist() { return boundary.persist(); }, clearObservations };
+    persist() { return saveFlows.persistRoP2Profile(c); }, clearObservations };
 }
 function fingerprint(root) { return JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '2'],
   { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 })); }
@@ -130,10 +176,18 @@ export async function runProfileAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-collection-save-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), proof = readProfileContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, codec, options, cadence] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
-    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js', 'src/packs/rop2/core/options.js', 'src/packs/rop2/core/cadence.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const extracted = extractProfileHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
-  const h = createProfileHost(extracted, { core, registry, saves, gameover, options, cadence }), checks = [], vectors = androidOptionVectors();
+  const [core, registry, saves, gameover, codec, options, cadence, hostState, sessionBridge, saveFlows, optionsHost, sessionHost] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
+    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js', 'src/packs/rop2/core/options.js', 'src/packs/rop2/core/cadence.js',
+    'src/packs/rop2/host/state.js', 'src/packs/rop2/host/session-bridge.js', 'src/packs/rop2/host/save-flows.js',
+    'src/packs/rop2/host/options.js', 'src/packs/rop2/host/session.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const extracted = extractProfileHost({
+    saveFlowsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'save-flows.js'), 'utf8'),
+    optionsSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'options.js'), 'utf8'),
+    sessionSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session.js'), 'utf8'),
+    sessionBridgeSrc: readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'),
+  });
+  const hostModules = { core, registry, saves, gameover, options, cadence, hostState, sessionBridge, saveFlows, optionsHost, sessionHost };
+  const h = createProfileHost(extracted, hostModules), checks = [], vectors = androidOptionVectors();
   const add = (id, scope, classification = 'in_scope') => { const row = { id, scope, classification, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;
       if (row.examples.length < 4) row.examples.push({ context, expected, actual }); } }; };
@@ -189,7 +243,7 @@ export async function runProfileAudit(root, { measureSource = true } = {}) {
   }
   const firstLive = add('first-boot-live-defaults', 'Actual app ignores adapter via=default value3 and keeps original Android live sound1; all applied rows checked');
   const firstFile = add('first-boot-default-file', 'Native missing-file ReadFile -> setFirst -> saveFile; web actual boot storage boundary');
-  const firstHost = createProfileHost(extracted, { core, registry, saves, gameover, options, cadence });
+  const firstHost = createProfileHost(extracted, hostModules);
   const first = firstHost.boot(); // Fresh storage: no at, ia, sob or JSON profile.
   firstLive({ options: [...BOOT_OPTIONS], endings: [0, 0, 0, 0], applied: BOOT_OPTIONS.join(','), error: null,
     audio: [{ kind: 'master', value: 1 }, { kind: 'bgm', enabled: true }] }, first, {});

@@ -6,7 +6,9 @@ import { resolve, dirname, relative, isAbsolute, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parse } from 'acorn';
 import { createEvidenceBudget, containedFile, readEvidence, digest, decodePng } from './rop1-parity-evidence.mjs';
-import { clockSites, NORMAL_APP_OBSERVER, NORMAL_EARNED_APP_OBSERVER, validateNormalObserver } from './rop1-normal-realm.mjs';
+import { clockSites, NORMAL_APP_OBSERVER, NORMAL_EARNED_APP_OBSERVER, NORMAL_EARNED_PACK_OBSERVER, NORMAL_PACK_OBSERVER,
+  NORMAL_PACK_CLOSURE_USE, isNormalObserverEntryPath, isNormalPackSourcePath, normalProjectRootOf,
+  normalSourceRelative, validateNormalObserver, validateNormalPackSourceClosure } from './rop1-normal-realm.mjs';
 import { deriveNormalMiniClockSites } from './rop1-normal-mini-clock.mjs';
 import { validateNormalAppClosure } from './rop1-normal-app-closure.mjs';
 import { verifyRenderObservationOrder, completedBeforeObservation } from './rop1-render-observation-order.mjs';
@@ -115,18 +117,29 @@ function canvasInventory(before, after, inventory, root) {
 function modulesOf(w, inventory, budget, earned = false) {
   assert.ok(Array.isArray(w.modules) && w.modules.length > 0 && w.modules.length <= 1024);
   const apps = w.modules.filter(m => m.observer_appended === true); assert.equal(apps.length, 1);
-  const root = dirname(dirname(resolve(apps[0].path))); assert.equal(resolve(apps[0].path), resolve(root, 'src/app.js'));
+  const root = normalProjectRootOf(apps[0].path), sourceRoot = resolve(root, 'src');
+  const entry = resolve(apps[0].path), entryRelative = normalSourceRelative(entry, sourceRoot);
+  assert.ok(isNormalObserverEntryPath(entryRelative), 'Observer-bearing entry must be app.js or packs/rop1/index.js');
+  const legacyEntry = entryRelative !== 'packs/rop1/index.js';
   const modules = new Map();
-  for (const m of w.modules) { checkpoint(budget); assert.ok(inside(resolve(root, 'src'), resolve(m.path)) && /\.js$/.test(m.path));
+  for (const m of w.modules) { checkpoint(budget); assert.ok(inside(sourceRoot, resolve(m.path)) && /\.js$/.test(m.path));
     assert.equal(m.identifier, pathToFileURL(resolve(m.path)).href); assert.ok(!modules.has(m.identifier)); sourceBytes(m, inventory, NORMAL_SOURCE_MODULE_LIMIT_BYTES);
-    const app = resolve(m.path) === resolve(root, 'src/app.js'); assert.equal(m.observer_appended, app);
+    const app = resolve(m.path) === entry; assert.equal(m.observer_appended, app);
     assert.ok(!m.source.includes('__ropAuditReadOnlyOwnerReferences'), 'Read-only observer namespace collision');
-    const suffix = earned ? NORMAL_EARNED_APP_OBSERVER : NORMAL_APP_OBSERVER;
+    const suffix = legacyEntry ? (earned ? NORMAL_EARNED_APP_OBSERVER : NORMAL_APP_OBSERVER)
+      : (earned ? NORMAL_EARNED_PACK_OBSERVER : NORMAL_PACK_OBSERVER);
     const sites = clockSites(m.source);
     if (earned && resolve(m.path) === resolve(root, 'src/minigames/controller.js')) sites.push(...deriveNormalMiniClockSites(m.source));
     assert.equal(m.compiled_sha256, digest(m.source + (app ? suffix : ''))); assert.deepEqual(m.sites, sites); modules.set(m.identifier, m);
   }
-  const app = apps[0]; validateNormalObserver(app.source, earned); validateNormalAppClosure(app.source, w.app_closure); assert.equal(w.app_closure_use, CLOSURE_USE);
+  const app = apps[0];
+  const packRows = [...modules.values()].map(m => ({ path: normalSourceRelative(m.path, sourceRoot), bytes: m.bytes, sha256: m.sha256 }))
+    .filter(row => isNormalPackSourcePath(row.path));
+  if (legacyEntry) {
+    validateNormalObserver(app.source, earned); validateNormalAppClosure(app.source, w.app_closure); assert.equal(w.app_closure_use, CLOSURE_USE);
+  } else {
+    assert.equal(w.app_closure_use, NORMAL_PACK_CLOSURE_USE); validateNormalPackSourceClosure(w.app_closure, packRows);
+  }
   const edges = new Map();
   for (const m of modules.values()) { checkpoint(budget); const imports = [], ast = parse(m.source, { ecmaVersion: 'latest', sourceType: 'module' });
     for (const statement of ast.body) if (statement.type === 'ImportDeclaration' || statement.type === 'ExportAllDeclaration' || statement.type === 'ExportNamedDeclaration' && statement.source) {

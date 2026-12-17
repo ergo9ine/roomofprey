@@ -1,5 +1,5 @@
 // Consolidated unit suite (1 source file): tests/unit/rop6/rop6-vm.test.js
-import { ROP6_PLAY_CROSS, ROP6_PLAY_CROSS_BUDGET } from '../../../src/packs/rop6/core/boot.js';
+import { ROP6_PLAY_CROSS, ROP6_PLAY_CROSS_BUDGET } from '../../../src/packs/rop6/host/boot.js';
 import { roP6QteSpec } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { ROP6_OPCODES, ROP6_THREAD_TABLE } from '../../../src/packs/rop6/core/opcodes.js';
 import { createRoP6GameSwitch, ROP6_GS_EVENT_BYTES, rop6ChallengeCntOff, rop6EventBitLoc } from '../../../src/packs/rop6/core/save.js';
@@ -1631,7 +1631,7 @@ test('rop6 vm: mergeItems runs Item::AddItem @0x14db24 over REAL recipe 0 (13+12
   // Blocks 7051/7101 (chunk 8) insert items 12/13 (their op108 u16@8 —
   // corpus-hunted); staged recipe 0 merges them into 11 with script 15.
   // Tables load through the REAL boot (staged xlsx, not fixtures).
-  const { createRoP6Boot } = await import("../../../src/packs/rop6/core/boot.js");
+  const { createRoP6Boot } = await import("../../../src/packs/rop6/host/boot.js");
   const { default: fs } = await import('node:fs');
   const { default: path } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
@@ -1685,7 +1685,7 @@ test('rop6 vm: mergeItems runs Item::AddItem @0x14db24 over REAL recipe 0 (13+12
 });
 
 test('rop6 vm: recipe 15 (22+23, result-less, script 30) takes the DIRECT fire (@0x159a2a-3c)', async () => {
-  const { createRoP6Boot } = await import("../../../src/packs/rop6/core/boot.js");
+  const { createRoP6Boot } = await import("../../../src/packs/rop6/host/boot.js");
   const { default: fs } = await import('node:fs');
   const { default: path } = await import('node:path');
   const { fileURLToPath } = await import('node:url');
@@ -1772,7 +1772,7 @@ test('rop6 vm: [p6-AO round 10 step b] CH handoff — [Item+0x28] lands on use/p
 });
 
 test('rop6 vm: mergeItems without tables refuses by name; the empty-slot 0-exit consumes nothing', async () => {
-  const { createRoP6Boot } = await import("../../../src/packs/rop6/core/boot.js");
+  const { createRoP6Boot } = await import("../../../src/packs/rop6/host/boot.js");
   const { default: fs } = await import('node:fs');
   const { default: path } = await import('node:path');
   const { fileURLToPath } = await import('node:url');

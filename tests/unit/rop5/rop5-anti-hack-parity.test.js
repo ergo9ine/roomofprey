@@ -1,0 +1,409 @@
+// Anti-hack parity regressions: genuine engine invariants driven through
+// the real production painters/router (no static-proxy shortcuts).
+// - Blend modes: sprite data blends + link Photoshop blends composite
+//   through `paintRoP5Scene`; flashback/negative are scene screen-fx ops.
+// - HUD MenuBut pressed clip + inquiry `pnlQuestBut` rect / 201:16 timing.
+// - Router multi-tick closes (Route 8, GameMenu 20, Extra 9, Collection
+//   tab 10) over the real parsed forms/tables.
+// - Collection Form 56 leave: only the 2 top visible unlocked notes of
+//   the selected character are marked read.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
+import { rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
+import {
+  ROP5_BLEND_MODES,
+  ROP5_LINKFLAG_BLEND,
+  ROP5_PS_BLEND_MODES,
+  rop5VividLightChannel,
+} from '../../../src/packs/rop5/render/sprite.js';
+import { paintRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
+import { roP5HudMenuButFx } from '../../../src/packs/rop5/ui/hud.js';
+import {
+  createRoP5Inquiry,
+  roP5InquiryTick,
+  ROP5_INQUIRY_NATIVE,
+  ROP5_INQUIRY_NATIVE_RECTS,
+} from '../../../src/packs/rop5/ui/inquiry.js';
+import {
+  buildRoP5CollectionState,
+  ROP5_COLLECTION_CATEGORY,
+  ROP5_EXTRA_CLOSE_TICKS,
+} from '../../../src/packs/rop5/ui/screens.js';
+import {
+  createRoP5FormRouter,
+  ROP5_COLLECTION_TAB_CLOSE_TICKS,
+  ROP5_GAMEMENU_CLOSE_TICKS,
+  ROP5_ROUTE_CLOSE_TICKS,
+} from '../../../src/packs/rop5/ui/router.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const SURFACE = Object.freeze({ width: 960, height: 640 });
+
+/** Recording 2D context: captures composite/alpha at each paint call. */
+function recordingCtx() {
+  const draws = [];
+  const fills = [];
+  const stack = [];
+  const ctx = {
+    canvas: { width: 960, height: 640 },
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: '',
+    textBaseline: '',
+    globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
+    filter: 'none',
+    save() {
+      stack.push({
+        globalAlpha: this.globalAlpha,
+        globalCompositeOperation: this.globalCompositeOperation,
+        filter: this.filter,
+      });
+    },
+    restore() {
+      const prev = stack.pop();
+      if (!prev) return;
+      this.globalAlpha = prev.globalAlpha;
+      this.globalCompositeOperation = prev.globalCompositeOperation;
+      this.filter = prev.filter;
+    },
+    translate: () => {},
+    scale: () => {},
+    rotate: () => {},
+    beginPath: () => {},
+    rect: () => {},
+    clip: () => {},
+    fillRect(x, y, w, h) {
+      fills.push({
+        x, y, w, h,
+        style: this.fillStyle,
+        alpha: this.globalAlpha,
+        composite: this.globalCompositeOperation,
+      });
+    },
+    drawImage(...args) {
+      draws.push({
+        args,
+        alpha: this.globalAlpha,
+        composite: this.globalCompositeOperation,
+      });
+    },
+    fillText: () => {},
+    strokeText: () => {},
+    measureText: (text) => ({ width: String(text).length * 8 }),
+  };
+  return { ctx, draws, fills };
+}
+
+function spriteAssets({ datas, links = [{ flags: 0 }] }) {
+  const parsed = {
+    frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
+    links,
+    spriteDatas: datas,
+    datas,
+  };
+  return {
+    spriteSet: () => parsed,
+    spriteImage: (setNo, idx) => ({ setNo, idx, w: 8, h: 8 }),
+    imageSize: () => ({ w: 8, h: 8 }),
+    imageAt: () => null,
+    measure: () => 8,
+  };
+}
+
+function paintOneSprite(op, assets) {
+  const rec = recordingCtx();
+  const painted = paintRoP5Scene(rec.ctx, { ops: [op], viewW: 960, viewH: 640 }, assets);
+  return { ...rec, painted };
+}
+
+/* ---------------- blend modes: data + link compositing ---------------- */
+
+test('anti-hack: blend selector tables name the implemented modes', () => {
+  assert.deepEqual({ ...ROP5_BLEND_MODES }, {
+    0: 'multiply', 1: 'lighter', 2: 'screen', 3: 'color-dodge', 4: 'hard-light',
+  });
+  assert.deepEqual({ ...ROP5_PS_BLEND_MODES }, {
+    5: 'color-burn', 6: 'overlay', 7: 'vivid-light',
+  });
+});
+
+test('anti-hack: sprite data blends composite screen/multiply/color-dodge/lighter', () => {
+  // `unknown1` bits ((v>>>2)&7)-1 index [screen, multiply, color-dodge, lighter].
+  const cases = [
+    ['screen', 1 << 2],
+    ['multiply', 2 << 2],
+    ['color-dodge', 3 << 2],
+    ['lighter', 4 << 2], // Canvas2D additive (linear-dodge) composite
+  ];
+  for (const [composite, unknown1] of cases) {
+    const assets = spriteAssets({
+      datas: [{ unknown1, cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }],
+    });
+    const op = {
+      kind: 'sprite', stage: 'uiOverlay', x: 10, y: 20,
+      sprite: { setNo: 999, dataIdx: 0, cutIdx: 0 },
+    };
+    const { draws, painted } = paintOneSprite(op, assets);
+    assert.ok(painted > 0, `${composite}: sprite painted`);
+    assert.equal(draws.length, 1, `${composite}: exactly one blit`);
+    assert.equal(draws[0].composite, composite, `${composite}: blit composite`);
+    assert.equal(draws[0].alpha, 1, `${composite}: data blend alpha 100`);
+  }
+});
+
+test('anti-hack: link blend selectors 0..7 composite through the PS map', () => {
+  const expected = [
+    'multiply', 'lighter', 'screen', 'color-dodge',
+    'hard-light', 'color-burn', 'overlay', 'hard-light', // vivid-light -> hard-light
+  ];
+  for (let selector = 0; selector <= 7; selector += 1) {
+    const links = [
+      { flags: 0 },
+      { flags: ROP5_LINKFLAG_BLEND, selector, amount: 100, index: 1 },
+    ];
+    const assets = spriteAssets({
+      datas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 1 }] }],
+      links,
+    });
+    const op = {
+      kind: 'sprite', stage: 'uiOverlay', x: 0, y: 0,
+      sprite: { setNo: 999, dataIdx: 0, cutIdx: 0 },
+    };
+    const { draws, painted } = paintOneSprite(op, assets);
+    assert.ok(painted > 0, `selector ${selector}: sprite painted`);
+    assert.equal(draws.length, 1, `selector ${selector}: exactly one blit`);
+    assert.equal(draws[0].composite, expected[selector], `selector ${selector} composite`);
+  }
+});
+
+test('anti-hack: vivid-light channel math is the real per-channel blend', () => {
+  // s<=0.5: 1-(1-b)/(2s); s>0.5: b/(2(1-s)), clamped to [0,1].
+  assert.equal(rop5VividLightChannel(0.5, 0.25), 0);
+  assert.equal(rop5VividLightChannel(0.2, 0.75), 0.4);
+  assert.equal(rop5VividLightChannel(0, 0), 0);
+  assert.equal(rop5VividLightChannel(1, 1), 1);
+});
+
+test('anti-hack: flashback and negative screen-fx paint their native rects', () => {
+  const paintFx = (op) => {
+    const rec = recordingCtx();
+    const painted = paintRoP5Scene(rec.ctx, { ops: [op], viewW: 960, viewH: 640 }, null);
+    return { ...rec, painted };
+  };
+  // flashback entering: 3x overlay white + 1x source-over white at val/255.
+  const entering = paintFx({
+    kind: 'screenfx-overlay', mode: 'flashback', fx: { state: 'in', val: 128 },
+  });
+  assert.equal(entering.painted, 1);
+  assert.deepEqual(entering.fills.map((f) => f.composite),
+    ['overlay', 'overlay', 'overlay', 'source-over']);
+  assert.ok(entering.fills.every((f) => f.w === 960 && f.h === 640 && f.style === '#ffffff'));
+  assert.ok(entering.fills.every((f) => Math.abs(f.alpha - 128 / 255) < 1e-9));
+  // flashback hold: only the source-over rect at full alpha.
+  const hold = paintFx({
+    kind: 'screenfx-overlay', mode: 'flashback', fx: { state: 'hold' },
+  });
+  assert.deepEqual(hold.fills.map((f) => f.composite), ['source-over']);
+  assert.equal(hold.fills[0].alpha, 1);
+  // negative hold: one difference white rect at full alpha; val lane at 64/255.
+  const negative = paintFx({
+    kind: 'screenfx-overlay', mode: 'negative', fx: { state: 'hold' },
+  });
+  assert.deepEqual(negative.fills.map((f) => [f.composite, f.alpha]),
+    [['difference', 1]]);
+  const negativeFade = paintFx({
+    kind: 'screenfx-overlay', mode: 'negative', fx: { state: 'in', val: 64 },
+  });
+  assert.equal(negativeFade.fills[0].composite, 'difference');
+  assert.ok(Math.abs(negativeFade.fills[0].alpha - 64 / 255) < 1e-9);
+});
+
+/* ---------------- HUD pressed clip + pnlQuestBut / 201:16 ---------------- */
+
+test('anti-hack: HUD MenuBut pressed fx carries the native panel clip', () => {
+  assert.deepEqual(roP5HudMenuButFx('pressed'), {
+    kind: 'sprite', stage: 'uiOverlay', role: 'hud-menubut', x: 851, y: 0,
+    sprite: { setNo: 231, dataIdx: 3, cutIdx: 0 },
+    clip: { x: 851, y: 0, w: 109, h: 110 },
+  });
+});
+
+test('anti-hack: pnlQuestBut seed rect and the 12-tick 201:16 quest-out gate', () => {
+  assert.deepEqual({ ...ROP5_INQUIRY_NATIVE_RECTS.pnlQuestBut }, { x: 350, y: 356, w: 261, h: 108 });
+  assert.equal(ROP5_INQUIRY_NATIVE.questOutDataIdx, 16);
+  assert.equal(ROP5_INQUIRY_NATIVE.questOutTicks, 12);
+  // Live 201:16 (12 duration-0 cuts) holds quest-out for 12 ticks, then
+  // the [0x164] end enters the confirm state (@0x17f78a).
+  const datas201 = [];
+  datas201[16] = { cuts: Array.from({ length: 12 }, () => ({ duration: 0 })) };
+  const env = {
+    assets: {
+      spriteSet: (setNo) => (setNo === 201 ? { spriteDatas: datas201, datas: datas201 } : null),
+    },
+  };
+  let view = {
+    ...createRoP5Inquiry({}), stage: 'answer', mot: 'quest-out', motFrame: 0, motFresh: false,
+  };
+  for (let i = 0; i < 11; i += 1) view = roP5InquiryTick(view, env);
+  assert.equal(view.stage, 'answer', 'still playing 201:16 at tick 11');
+  assert.equal(view.mot, 'quest-out');
+  view = roP5InquiryTick(view, env);
+  assert.equal(view.stage, 'confirm', '201:16 ends on tick 12 into confirm');
+  assert.ok(view.fx.some((e) => e.type === 'popup' && e.popupType === 2));
+});
+
+/* ---------------- router multi-tick closes over real forms ---------------- */
+
+let realCache = null;
+async function loadReal() {
+  if (!realCache) {
+    const readAsset = async (rel) => new Uint8Array(
+      fs.readFileSync(path.join(ROOT, 'public', 'assets5', rel)),
+    );
+    const tables = parseRoP5Tables(
+      new Uint8Array(fs.readFileSync(path.join(ROOT, 'public/assets5/blobs/xlsx.png/container.bin'))),
+    );
+    const forms = await rop5RouterForms(readAsset);
+    realCache = { tables, forms };
+  }
+  return realCache;
+}
+
+function tapPanel(router, screen, panel) {
+  const row = (router.rowsOf(screen) ?? []).find((r) => r.panel === panel);
+  assert.ok(row, `${screen}/${panel} row exists`);
+  const x = row.rect.x + 2;
+  const y = row.rect.y + 2;
+  router.press(x, y);
+  return router.release(x, y);
+}
+
+function ticks(router, n) {
+  for (let i = 0; i < n; i += 1) router.tick();
+}
+
+test('anti-hack: GameMenu Cancel close takes the genuine 20 ticks', async () => {
+  const { forms } = await loadReal();
+  assert.equal(ROP5_GAMEMENU_CLOSE_TICKS, 20);
+  const router = createRoP5FormRouter({ forms, surface: SURFACE });
+  router.open('gameMenu');
+  tapPanel(router, 'gameMenu', 'CancelBut');
+  ticks(router, ROP5_GAMEMENU_CLOSE_TICKS - 1);
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['gameMenu'], 'still closing at tick 19');
+  router.tick();
+  assert.deepEqual(router.stackOf(), [], 'SetDead on tick 20');
+  assert.ok(router.logOf().some((e) => e.fx === 'game-menu-dead'));
+});
+
+test('anti-hack: Route OptionBtn close takes the genuine 8 ticks', async () => {
+  const { forms } = await loadReal();
+  assert.equal(ROP5_ROUTE_CLOSE_TICKS, 8);
+  const saves = [];
+  const router = createRoP5FormRouter({
+    forms, surface: SURFACE, save: (info) => { saves.push(info); return { saved: true }; },
+  });
+  router.showPage('route', ['OptionBtn']);
+  router.open('route');
+  tapPanel(router, 'route', 'OptionBtn');
+  ticks(router, ROP5_ROUTE_CLOSE_TICKS - 1);
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['route'], 'still closing at tick 7');
+  router.tick();
+  assert.deepEqual(router.stackOf().map((f) => f.screen), ['options'], 'options opens on tick 8');
+  assert.deepEqual(saves, [{ saveType: 4, via: 'router case 1 @0x16009e (SaveDataType(4))' }]);
+});
+
+test('anti-hack: Extra hub close takes the genuine 9 ticks', async () => {
+  const { forms, tables } = await loadReal();
+  assert.equal(ROP5_EXTRA_CLOSE_TICKS, 9);
+  const router = createRoP5FormRouter({ forms, tables, surface: SURFACE });
+  assert.equal(router.open('extra', { origin: 'route' }).opened, true);
+  assert.equal(router.vmViewOf('extra').hub, true);
+  tapPanel(router, 'extra', 'EndingBtn');
+  ticks(router, ROP5_EXTRA_CLOSE_TICKS - 1);
+  assert.equal(router.vmViewOf('extra').hub, true, 'hub still closing at tick 8');
+  router.tick();
+  assert.equal(router.vmViewOf('extra').hub, false, 'Ending sub-form opens on tick 9');
+  assert.equal(router.vmViewOf('extra').formId, 49);
+});
+
+test('anti-hack: Collection tab switch takes the genuine 10 ticks', async () => {
+  const { forms, tables } = await loadReal();
+  assert.equal(ROP5_COLLECTION_TAB_CLOSE_TICKS, 10);
+  const collection = buildRoP5CollectionState(tables, null);
+  const router = createRoP5FormRouter({ forms, tables, surface: SURFACE, collection });
+  assert.equal(router.open('collection', { origin: 'route' }).opened, true);
+  assert.equal(router.collectionViewOf().tab, 'intro');
+  tapPanel(router, 'collection', 'CategoryTab_0');
+  ticks(router, ROP5_COLLECTION_TAB_CLOSE_TICKS - 1);
+  assert.equal(router.collectionViewOf().tab, 'intro', 'still on intro at tick 9');
+  router.tick();
+  assert.equal(router.collectionViewOf().tab, 'character', 'character tab commits on tick 10');
+  assert.equal(router.collectionViewOf().formId, 56);
+});
+
+/* ---------------- collection leave marks only the top 2 notes ---------------- */
+
+test('anti-hack: leaving Form 56 marks only the 2 top visible unlocked notes read', async () => {
+  const { forms, tables } = await loadReal();
+  // Seed: SET_17 notes 0..47 unlocked for Category 0 (48 unread-flagged
+  // notes across the characters; char 0 owns notes 0..14). The coll
+  // switch stub starts with note 14 already read (cell 2), the rest
+  // unread (cell 1): stub read count 1, unread-note count 48.
+  const cells = new Map();
+  for (let i = 0; i <= 47; i += 1) cells.set(i, i === 14 ? 2 : 1);
+  const gameSwitch = {
+    getSwitchCollData: (kind, idx) => (kind === 0 ? (cells.get(idx) ?? 0) : 0),
+    setSwitchCollData: (kind, idx, val) => { if (kind === 0) cells.set(idx, val); },
+  };
+  const readCellCount = () => [...cells.values()].filter((v) => v === 2).length;
+  const unlocks = {
+    [ROP5_COLLECTION_CATEGORY.CHARACTER]: new Set(Array.from({ length: 48 }, (_, i) => i)),
+  };
+  const collection = buildRoP5CollectionState(tables, unlocks, { unread: true });
+  const unreadNoteCount = (readNotes) => collection.items[0].reduce((sum, char, charIdx) => (
+    sum + (char.notes ?? []).filter((note) => (
+      note.unlocked && note.unread && !readNotes.has(`${charIdx}:${note.index}`)
+    )).length
+  ), 0);
+  assert.equal(readCellCount(), 1, 'one seeded read cell before leaving');
+  assert.equal(unreadNoteCount(new Set()), 48, '48 unread notes before leaving');
+
+  const router = createRoP5FormRouter({
+    forms, tables, surface: SURFACE, collection, gameSwitch,
+    save: () => ({ saved: true }),
+  });
+  assert.equal(router.open('collection', { origin: 'route' }).opened, true);
+  tapPanel(router, 'collection', 'CategoryTab_0');
+  ticks(router, ROP5_COLLECTION_TAB_CLOSE_TICKS);
+  assert.equal(router.collectionViewOf().tab, 'character');
+  // Leave character via the casefile tab (10-tick switch commits the leave).
+  tapPanel(router, 'collection', 'CategoryTab_1');
+  ticks(router, ROP5_COLLECTION_TAB_CLOSE_TICKS);
+  assert.equal(router.collectionViewOf().tab, 'case');
+
+  // Only char 0's top two visible notes (indices 14, 13) are marked:
+  // 14 was already read in the switch, 13 transitions 1 -> 2, and no
+  // other seeded cell changes.
+  assert.equal(readCellCount(), 2, 'read-cell count 1 -> 2 after leaving');
+  assert.equal(cells.get(13), 2);
+  assert.equal(cells.get(14), 2);
+  assert.equal(cells.get(12), 1, 'third note down stays unread');
+  assert.equal(cells.get(15), 1, 'next character note stays unread');
+  assert.deepEqual(
+    router.logOf().filter((e) => e.fx === 'collection-read-switch').map((e) => e.index),
+    [13],
+    'only the unread top note transitions in the switch',
+  );
+  const frame = router.formStackOf()?.entries?.at(-1)?.payload?.frame;
+  assert.ok(frame?.readNotes instanceof Set, 'live frame carries the read-note set');
+  assert.deepEqual([...frame.readNotes].sort(), ['0:13', '0:14']);
+  assert.equal(unreadNoteCount(frame.readNotes), 46, 'unread Category 0 drops 48 -> 46');
+});

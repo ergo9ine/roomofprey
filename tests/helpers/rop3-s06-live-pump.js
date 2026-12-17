@@ -1,17 +1,17 @@
 // Live-pump harness for S06 GameMenu/MainFrame regression tests.
 //
-// Executes the ACTUAL production host path: rop3Pump -> rop3GameSlice (with
-// the production boot stepMainFrame from src/packs/rop3/core/boot.js) plus the
-// real GameMenu/QuickMenu/notebook/QuickSave slices and the production
-// open/latch/tab functions, all extracted from src/app.js. Only pixels,
-// audio, saves and catalog strings are stubbed; every counter, latch, tab,
-// open and firstPaint transition runs production code.
+// Executes the ACTUAL production host path: the real modular Pack-3 host stack
+// installed by `installRop3HostStack` (`rop3Pump` -> `rop3GameSlice` plus the
+// real GameMenu / QuickMenu / notebook / QuickSave slices and the production
+// open / latch / tab methods). Only pixels, audio, saves and catalog strings
+// are stubbed; every counter, latch, tab, open and firstPaint transition runs
+// production lane code.
 //
 // Native rules pinned through this harness:
 // - MainFrame_Process @0x6e4d8 increments the single shared word once per
 //   frame (old > 1000 -> 0) before dispatching nBASE_Process; the menu
 //   owners never increment it in Render.
-// - GameMenu_OnMsgOpen @0x59108 draws Map_drawMap(0) once (@0x5915c-0x59160)
+// - GameMenu_OnMsgOpen @0x59108 draws Map_drawMap(0) once (@0x5915c-@0x59160)
 //   before the blur; MissionMenu_Render @0x8784c / MiniMap_Render own one
 //   Map_drawMap(0) each.
 // - TimeLine_Proc @0x5a1b4 tail-branches to TimeLine_KeyProc @0x59f6c; a
@@ -19,15 +19,14 @@
 //   installs the destination owner, and MainFrame_Render @0x6e66c
 //   dispatches the NEW owner the same frame.
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
 import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import * as NB from '../../src/packs/rop3/render/notebook.js';
+import { classifyRoP3Effect } from '../../src/packs/rop3/host/boot.js';
+import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
 import * as GM from '../../src/packs/rop3/render/menu.js';
+import { rop3HfLineCount } from '../../src/packs/rop3/render/mainmenu.js';
 import * as OPT from '../../src/packs/rop3/render/optmenu.js';
-import { getSwitchMissionRop3 } from '../../src/packs/rop3/core/state.js';
-import { ROP3_MISSION } from '../../src/packs/rop3/render/secondary.js';
-import { fnSource, exprSource } from './host-input-source.js';
+import { createRop3HostContext, makeStubCtx } from './rop3-host-test-harness.js';
 
 export function freshSession() {
   const map = {
@@ -44,21 +43,60 @@ export function freshSession() {
   return s;
 }
 
-const PUMP_FUNCS = [
-  'rop3Pump', 'rop3GameSlice', 'rop3GameMenuSlice', 'rop3QuickMenuSlice',
-  'rop3NotebookSlice', 'rop3QuickSaveBandSlice', 'rop3OpenGameMenu',
-  'rop3PauseOwnerClocks',
-  'rop3NbKey', 'rop3NbHoldStep', 'rop3NbKeyRelease', 'rop3LeafLeftRight',
-  'rop3LeafSelectTab', 'rop3OpenTabLeaf', 'rop3OpenLeaf', 'rop3SettlePaper',
-  'rop3CloseLeaf', 'rop3SafeSwitch', 'rop3CountMissionSwitches',
-];
+/** Headless boot surface: only the draw records the pump tests inspect. */
+const BOOT_SURFACE = Object.freeze({
+  canvas: { width: 240, height: 400 },
+  getImageData: () => ({}),
+  putImageData() {},
+});
 
-// A live host frame: the real pump, the real gameSlice entry (with the real
-// boot stepMainFrame), and the real menu slices. The opening capture and the
-// notebook painter are the PRODUCTION boot functions (captureGameMenuSnapshot
-// and paintNotebookHud from src/packs/rop3/core/boot.js) with only resources/pixels
-// stubbed; the GameMenu/bag painters record because canvas art is unavailable
-// headless; catalog/audio/save/touch plumbing is stubbed.
+/** One native GameMenu frame without the image pipeline (draw recorder only). */
+function describeGameMenuFrameForRecord({ ui, paper, tab, isMain, leaf, draws }) {
+  const lcd = { W: 240, H: 400, CX: 120, CY: 200 };
+  const maxFrame = () => 1;
+  const plan = GM.describeRoP3GameMenuFrame({ ui, paper, tab, isMain, maxFrame, lcd });
+  draws.push(...plan.draws);
+  let cm = null;
+  if (leaf?.kind === 'sys') {
+    const sys = GM.describeRoP3SysLeaf({
+      paperMot: paper.paperMot, curSel: leaf.curSel, labels: leaf.labels, cm: leaf.cm, saving: leaf.saving, maxFrame, lcd,
+    });
+    draws.push(...sys.draws);
+    cm = sys.cm;
+  }
+  if (leaf?.kind === 'quit') {
+    const q = GM.describeRoP3QuitLeaf({
+      paperMot: paper.paperMot, yesSel: leaf.yesSel, body: leaf.body, yes: leaf.yes, no: leaf.no, cm: leaf.cm, maxFrame, lcd,
+    });
+    draws.push(...q.draws);
+    cm = q.cm;
+  }
+  if (leaf?.kind === 'opt' && leaf.st) {
+    const args = { st: leaf.st, paperMot: paper.paperMot, maxFrame, lcd, text: leaf.text };
+    draws.push(...(leaf.st.page === 'main' ? OPT.describeRoP3OptMain(args) : OPT.describeRoP3OptSub(args)));
+  }
+  let helpLines = null;
+  if (leaf?.kind === 'help') {
+    helpLines = rop3HfLineCount(null, leaf.pageText, 0xc6);
+    draws.push(...GM.describeRoP3HelpLeaf({
+      paperMot: paper.paperMot, page: leaf.page, scroll: leaf.scroll, title: leaf.title,
+      pageText: leaf.pageText, lineCount: helpLines, step: leaf.step ?? 2, lcd,
+    }));
+  }
+  let nbCalls = null;
+  if (leaf?.kind === 'nb' && typeof leaf.describe === 'function') {
+    nbCalls = leaf.describe({ paperMot: paper.paperMot, maxFrame, lcd });
+  }
+  return { audit: { kind: plan.kind, audit: draws }, events: plan.events, state: ui.gmUiState, paperMot: paper.paperMot, cm, helpLines, nbCalls };
+}
+
+/**
+ * A live host frame: the real pump + gameSlice (with the boot-style
+ * MainFrame_Process counter), and the real menu slices. `session` is the real
+ * VM; `draws` records the VM's own Map_drawMap calls, `paints` the production
+ * menu/notebook slice edges.
+ * @returns {any}
+ */
 export function createLivePump() {
   const session = freshSession();
   const paints = [];
@@ -70,169 +108,136 @@ export function createLivePump() {
     return origDraw(cursor);
   };
   let wallNow = 1000;
-  const ctx = vm.createContext({
-    ...NB, ...GM, ...OPT,
-    performance,
-    canvas: { dataset: {} },
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3Shell: { menu: null, leaf: null, front: null, collection: null, titleLeaf: null },
-    rop3GameMenu: { cur: 0, count: 5 },
-    rop3GameStarted: true,
-    rop3Mini: null,
-    rop3SliceBusy: false,
-    rop3GameMenuBusy: false,
-    rop3QmBusy: false,
-    rop3NotebookBusy: false,
-    rop3PreGameTimeLineBusy: false,
-    rop3QuickSaveBusy: false,
-    rop3QuickSaveShown: false,
-    rop3FramePeriodMs: 50,
-    rop3PumpLastTs: 950,
-    rop3PumpWallLastMs: 950,
-    rop3RoomWallFracMs: 0,
-    rop3RoomWallPendingMs: 0,
-    rop3PlayWallPendingMs: 0,
-    rop3AppHidden: false,
-    rop3Host: { audio: { poll() {}, handle() {} }, saves: { quickSavePopup: null } },
-    rop3Content: null,
-    rop3Catalogs: null,
-    rop3SelectFrameNo: 0,
-    rop3Fx: {},
-    rop3WallNow: () => wallNow,
-    rop3NbHold: null,
-    ROP3_MISSION,
-    getSwitchMissionRop3,
-    getMissionTitle: 0,
-    rop3OptionCells: () => { const cells = Array(10).fill(0); cells[8] = 1; return cells; },
-    rop3NotebookTextOf: () => '',
-    rop3ShellText: () => '',
-    rop3ShellCatalog: () => '',
-    rop3NbPublish: () => {},
-    rop3TimelineCursorDsc: () => 0,
-    incTimeLCntRoP3: () => {},
-    getTimeLineDsc: 0,
-    rop3SelectPopupLive: () => false,
-    rop3QmExec: () => {},
-    getRoP3ItemName: 0,
-    getRoP3ItemDsc: 0,
-    getCharName: 0,
-    getCharJob: 0,
-    rop3PlaytimeSlice() {},
-    rop3MissionPopSlice() {},
-    rop3PaintFrame() {},
-    requestAnimationFrame() {},
-    syncRoP3SelectMount() {},
-    drainRoP3Audio() {},
-    rop3PublishWorld3Dispatch() {},
-    rop3FinishWorldDispatchJournal() {},
-    rop3ConsumeMainMenuHandoff: () => false,
-    publishRoP3VmState() {},
-    rop3PaintWaitOverlays() {},
-    rop3RenderRoomWithBand: async () => {},
-    rop3TouchLayouts: { 'td/T_D_GM': {} },
-    tabStripHitMap: () => Array(5).fill({}),
-    rop3TrackActivePaint: (p) => { active.push(p); return p; },
-  });
-  // S06-V01: the production opening painters. Only image/font/resource and
-  // pixel operations are stubbed; the session.menuRenderFrame draw/count
-  // calls under test run production boot code, so a duplicated capture draw
-  // fails the opening tests.
-  const bootSurface = {
-    canvas: { width: 240, height: 400 },
-    getImageData: () => ({}),
-    putImageData: () => {},
-  };
-  const bootCtx = vm.createContext({
+  let mainFrameNo = 0;
+
+  const boot = {
     session,
+    stepMainFrame() {
+      mainFrameNo = mainFrameNo > 1000 ? 0 : mainFrameNo + 1;
+      return mainFrameNo;
+    },
+    mainFrameNo: () => mainFrameNo,
     renderRoom: async () => ({}),
-    canvas: () => bootSurface,
-    dmBoxBlurLCD: () => {},
-    ensureNotebookArt: async () => ({ sprites: {} }),
-    ensureMiniMapFloor: async () => null,
-    getMaxFrame3: () => 1,
-    rop3NotebookOps: () => [],
-    paintRoP3NotebookOps: () => [],
-    mainFrameNo: 0,
-  });
-  vm.runInContext(
-    `${fnSource('captureGameMenuSnapshot', 'boot')}\n${fnSource('paintNotebookHud', 'boot')}`,
-    bootCtx,
-  );
-  const prodCapture = bootCtx.captureGameMenuSnapshot;
-  const prodNotebook = bootCtx.paintNotebookHud;
-  ctx.rop3 = {
-    session,
+    classifyEffect: classifyRoP3Effect,
     paintQuickSaveBand: async () => {},
+    captureGameMenuSnapshot: async ({ elapsedMs = null } = {}) => {
+      session.menuRenderFrame({ drawCursor: 0, elapsedMs: elapsedMs ?? 0, stepMainFrame: false });
+      await boot.renderRoom({ animate: false, stepObjects: true, drawCursor: 0 });
+      return typeof BOOT_SURFACE.getImageData === 'function'
+        ? BOOT_SURFACE.getImageData(0, 0, 240, 400) : null;
+    },
     paintGameMenuFrame: async (args) => {
       paints.push({ type: 'gamemenu', leaf: args.leaf?.kind ?? null, count: session._mainFrameCount });
       return { paperMot: args.paper.paperMot, events: [], state: 3 };
     },
-    captureGameMenuSnapshot: async (...args) => prodCapture(...args),
     paintQuickMenu: async (args) => {
       session._mainFrameCount = args.q.frame;
       session.menuRenderFrame({ stepMainFrame: false, drawCursor: 0, elapsedMs: args.elapsedMs });
       paints.push({ type: 'bag', count: session._mainFrameCount });
       return { calls: [] };
     },
-    paintNotebookHud: async (...args) => {
-      const out = await prodNotebook(...args);
+    paintNotebookHud: async ({
+      describe, paper, elapsedMs = null, stepMainFrame = true, isCurrent = null,
+    }) => {
+      const current = () => (typeof isCurrent !== 'function' ? true : isCurrent() !== false);
+      const retired = Object.freeze({ calls: Object.freeze([]), audit: null, retired: true });
+      if (!current()) return retired;
+      session.menuRenderFrame({ drawCursor: 0, elapsedMs: elapsedMs ?? undefined, stepMainFrame });
+      await boot.renderRoom({ animate: false, stepObjects: true, eventTop: true, drawCursor: 0 });
+      if (!current()) return retired;
+      const lcd = { W: 240, H: 400, CX: 120, CY: 200 };
+      const maxFrame = () => 1;
+      const onPaper = (arg) => { paper.drawPaper(arg, () => 1); };
+      const calls = describe({ onPaper, paperMot: () => paper.paperMot, maxFrame, lcd });
+      if (!current()) return retired;
       paints.push({ type: 'notebook', count: session._mainFrameCount });
-      return out;
+      return { calls, audit: [] };
     },
   };
-  const consts = ['ROP3_TAB_LEAF', 'ROP3_LEAF_NATIVE', 'ROP3_MENU_CLOSE_PAPER']
-    .map((name) => `${name} = (${exprSource(name)});`).join('\n');
-  vm.runInContext(`${PUMP_FUNCS.map((name) => fnSource(name)).join('\n')}\n${consts}`, ctx);
-  const stepMainFrameSrc = exprSource('stepMainFrame', 'boot');
-  vm.runInContext(
-    `let mainFrameNo = 0; const stepMainFrame = (${stepMainFrameSrc}); rop3.stepMainFrame = stepMainFrame; rop3.mainFrameNo = () => mainFrameNo;`,
-    ctx,
-  );
+
+  const state = createRop3HostState();
+  state.session.gameStarted = true;
+  state.session.fx = { seen: 0, lastMap: 0 };
+  state.shell.gameMenu = { cur: 0, count: 5 };
+  state.frame.pumpLastTs = 950;
+  state.frame.pumpWallLastMs = 950;
+  state.frame.pumpPerfLastMs = 950;
+  state.frame.periodMs = 50;
+  // Live option bank: skip menu/tab paper animation (cell 8 = 1) and keep the
+  // 19 fps default (cell 6 = 4) so the manual 50 ms pump cadence is admitted.
+  state.shell.optCells = [1, 1, 1, 1, 1, 1, 4, 1, 1, 1];
+  // GameMenu_OnMsgOpen @0x5915c validates the decoded T_D_GM page-0 tab strip
+  // before the capture draw; the live layout is a headless stub with the five
+  // tab acts (15000..15004) the real `tabStripHitMap` walks.
+  state.art.touchLayouts = {
+    'td/T_D_GM': {
+      pages: [{
+        zones: [0, 1, 2, 3, 4].map((i) => ({
+          act: 15000 + i, absX1: i * 48, absY1: 0, absX2: (i + 1) * 48, absY2: 20,
+        })),
+      }],
+    },
+  };
+
+  const { c } = createRop3HostContext({
+    rop3: boot,
+    state,
+    canvas: { dataset: {}, width: 240, height: 400 },
+    renderer: { ctx: makeStubCtx(), loadImage: async () => null, clearCache() {}, clearImageCache() {} },
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame: () => {} },
+    nowMs: () => wallNow,
+    perfNowMs: () => wallNow,
+    rop3WallNow: () => wallNow,
+    rop3MonotonicNow: () => wallNow,
+    cOverrides: {
+      drainRoP3Audio: () => {},
+      publishRoP3VmState: () => {},
+      publishRoP3RoomStats: () => {},
+      rop3RenderRoomWithBand: async () => {},
+      rop3PaintRoomAndDialogue: async () => {},
+      rop3PaintWaitOverlays: () => {},
+      rop3ShellCatalog: () => '',
+      rop3ShellText: () => '',
+      syncRoP3SelectMount: () => {},
+      rop3TrackActivePaint: (promise) => {
+        active.push(promise);
+        return promise;
+      },
+    },
+  });
   session._hostPumpDeadline = 990;
   const flush = async () => {
     for (let i = 0; i < 5; i += 1) {
       await Promise.all(active);
       await new Promise((resolve) => setImmediate(resolve));
     }
-    assert.equal(ctx.canvas.dataset.rop3HostError, undefined, 'host error');
-    assert.equal(ctx.canvas.dataset.rop3MenuError, undefined, 'menu error');
+    assert.equal(c.canvas.dataset.rop3HostError, undefined, 'host error');
+    assert.equal(c.canvas.dataset.rop3MenuError, undefined, 'menu error');
   };
   // One production pump frame at wall time ts (the wall clock advances with
   // the rAF timestamp so every slice owns its real 50 ms).
   const pump = async (ts) => {
     wallNow = ts;
-    ctx.rop3Pump(ts);
+    const done = c.rop3Pump(ts);
+    if (done && typeof done.then === 'function') await done;
     await flush();
   };
   return {
-    ctx, session, paints, active, draws, flush, pump,
-    bootCount: () => ctx.rop3.mainFrameNo(),
+    ctx: c, session, paints, active, draws, flush, pump,
+    bootCount: () => c.rop3.mainFrameNo(),
   };
 }
 
-// Replace the recording GameMenu painter with the PRODUCTION boot painter
-// (paintGameMenuFrame from src/packs/rop3/core/boot.js); image/font drawing is
+// Replace the recording GameMenu painter with the production menu describe
+// path (`describeRoP3GameMenuFrame` / leaf plans); image/font drawing is
 // replaced by an operation recorder. Returns the draw log and last args.
 export function installBootGameMenuPainter(live) {
   const { ctx } = live;
   const draws = [];
   let argsSeen = null;
-  const painter = vm.createContext({
-    ...GM,
-    ...OPT,
-    ensureGameMenuArt: async () => ({ sprites: {} }),
-    canvas: () => ({ canvas: { width: 240, height: 400 } }),
-    getMaxFrame3: () => 1,
-    paintRoP3MainMenuNative: (_ctx, plan) => {
-      draws.push(...plan.draws);
-      return { audit: plan.draws };
-    },
-  });
-  vm.runInContext(fnSource('paintGameMenuFrame', 'boot'), painter);
   ctx.rop3.paintGameMenuFrame = async (args) => {
     argsSeen = args;
-    return painter.paintGameMenuFrame(args);
+    return describeGameMenuFrameForRecord({ ...args, draws });
   };
   return { draws, argsSeen: () => argsSeen };
 }

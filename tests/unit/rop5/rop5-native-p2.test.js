@@ -2,7 +2,7 @@
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 import { rop5DuckVol, rop5MixVol, rop5UiSoundFromTable } from '../../../src/packs/rop5/core/audio.js';
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
-import { createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_INTRO_CLOSEPROC_VIA, ROP5_LOOP_POS_FORMAT, ROP5_PLAY_CHOICE_ROWS, ROP5_PLAY_CLEAR_COLOR, ROP5_PLAY_ENTRY_BLOCK, ROP5_PLAY_FONTS, ROP5_PLAY_NEWGAME_REPLY, ROP5_PLAY_NEWGAME_REQ, ROP5_PLAY_PANEL_RECTS, ROP5_PLAY_PRINT_STYLE, ROP5_PLAY_RELEASED_WAITS, ROP5_PLAY_TALK_RECT, ROP5_PLAY_UNPORTED_WAITS, ROP5_ROUTE_ENTER_GAME_VIA, ROP5_ROUTE_HEADS, ROP5_TITLE_FONTS, rop5CollSheets, rop5DecodeScript, rop5IsSmallUi, rop5ItemImgSet, rop5LoopPosKey, rop5PlaySlotFonts, rop5ProfileArtIdx, rop5RouteNodes, rop5RouterForms, rop5StaffFormRects } from '../../../src/packs/rop5/core/boot.js';
+import { createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, ROP5_INTRO_CLOSEPROC_VIA, ROP5_LOOP_POS_FORMAT, ROP5_PLAY_CHOICE_ROWS, ROP5_PLAY_CLEAR_COLOR, ROP5_PLAY_ENTRY_BLOCK, ROP5_PLAY_FONTS, ROP5_PLAY_NEWGAME_REPLY, ROP5_PLAY_NEWGAME_REQ, ROP5_PLAY_PANEL_RECTS, ROP5_PLAY_PRINT_STYLE, ROP5_PLAY_RELEASED_WAITS, ROP5_PLAY_TALK_RECT, ROP5_PLAY_UNPORTED_WAITS, ROP5_ROUTE_ENTER_GAME_VIA, ROP5_ROUTE_HEADS, ROP5_TITLE_FONTS, rop5CollSheets, rop5DecodeScript, rop5IsSmallUi, rop5ItemImgSet, rop5LoopPosKey, rop5PlaySlotFonts, rop5ProfileArtIdx, rop5RouteNodes, rop5RouterForms, rop5StaffFormRects } from '../../../src/packs/rop5/host/boot.js';
 import { ROP5_JIGSOW_STATE, roP5JigsowPieceBox, roP5JigsowTargetBox } from '../../../src/packs/rop5/core/minigames/jigsaw.js';
 import { createRoP5HostProfile, ROP5_HOST_PROFILE_KEY } from '../../../src/packs/rop5/core/net.js';
 import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
@@ -10,10 +10,12 @@ import { createRoP5EmptyPayload, readRoP5Save, ROP5_SAVE_NS, ROP5_SAVE_TOMBSTONE
 import { decodeRoP5File, parseRoP5Script, parseRoP5ScriptFile } from '../../../src/packs/rop5/core/script.js';
 import { getRoP5SoundFileName, getRoP5Text } from '../../../src/packs/rop5/core/tables.js';
 import { ROP5_VM_GLOBAL_SLOTS } from '../../../src/packs/rop5/core/vm.js';
+import { publishRoP5SaveFailure } from '../../../src/packs/rop5/host/session.js';
+import { bootRoP5Host } from '../../helpers/rop5-host-fixture.js';
 import { createRoP5ArtMount } from '../../../src/packs/rop5/resources/mount.js';
-import { roP5AnchoredLayout } from '../../../src/packs/rop5/ui/coords.js';
+import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
 import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
-import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';
+import { createRoP5FormRouter, ROP5_GAMEMENU_CLOSE_TICKS } from '../../../src/packs/rop5/ui/router.js';
 import { buildRouteNodes, offlineFreshProgress } from '../../../src/packs/rop5/ui/screens.js';
 import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
 import assert from 'node:assert/strict';
@@ -306,6 +308,7 @@ test('cadence table: every constant cites M-play.md and is frozen', async () => 
     // [p5-S04] P5-C05: op161 ProcSubsDamage @0x140e5c is a self-polling 8-frame
     // countdown (like `fight`); resolveSubsDamage releases a skip.
     'subs-damage',
+    'worldmap', // [P5-G06] op77 form-35 screen releases via resolveWorldMap
   ]);
   assert.ok(!ROP5_PLAY_UNPORTED_WAITS.includes('popup')); // [2차] released via form leg + dismissPopup()
   assert.deepEqual([...ROP5_PLAY_UNPORTED_WAITS], []); // [2차] every VM wait now has a loop release path
@@ -395,8 +398,10 @@ test('first-scene walk: exact events, 10px reveal/frame, two-stage taps, done', 
   assert.deepEqual(evs(), ['42:gfx-virt60', '39:text-color', '69:print-window']);
   assert.equal(f.pump, 'busy');
   assert.deepEqual(f.ops, ['clear'], 'empty box: only the target fill paints');
-  // F2: the printbox release (resolvePrintBox fired the SAME frame the box
-  // mounted; the poll clears at the next tick — >=1 parked frame, §4).
+  // F2: [P5-G22] the printbox now HOLDS one stepped frame after mounting
+  // (it must paint before the park releases); the release lands next frame.
+  f = play.frame();
+  assert.deepEqual(f.waits, ['printbox'], 'printbox held for its first stepped frame [P5-G22]');
   f = play.frame();
   assert.equal(f.waits[0], 'effdelay', 'op195 parks after 202/63/97/63/189');
   assert.deepEqual(evs().slice(3), [
@@ -429,7 +434,7 @@ test('first-scene walk: exact events, 10px reveal/frame, two-stage taps, done', 
   assert.equal(t.verb, 'advanceText');
   f = play.frame();
   assert.deepEqual(f.waits, ['printbox'], 'line 2 leg: op69 re-arms printbox');
-  assert.equal(f.text, PRINT1, 'the box keeps the last line until the next print');
+  assert.equal(f.text, null, 'op69(1) native hide clears [0x2c]');
   // Walk the rest to TEXT3 with the same two-stage tap discipline.
   const seen = [PRINT1];
   for (let i = 0; i < 40 && seen[seen.length - 1] !== PRINT3; i += 1) {
@@ -569,7 +574,7 @@ test('input verbs: keys ignored by name, corner panels refused, taps gated by st
   };
   assert.deepEqual(
     (({ panel, handled, where }) => ({ panel, handled, where }))(tapPanel(5, 5)),
-    { panel: 'voice', handled: false, where: 'voice-stub' },
+    { panel: 'voice', handled: false, where: 'voice-none' },
   );
   const skipV = tapPanel(894, 610);
   assert.deepEqual({ panel: skipV.panel, verb: skipV.verb, key: skipV.key }, { panel: 'skip', verb: 'skip', key: 'no-text-wait' });
@@ -792,13 +797,18 @@ test('loop contract: refusals for missing halves, publish shape', async () => {
   }
 });
 
-test('wiring: src/packs/rop5/index.js carries the [p5-Q] chapter transition legs', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  assert.ok(app.includes('playEnterBlock:'), '[p5-Q] scene-entry oracle exposed to the headless case');
-  assert.ok(app.includes('playCleared:'), '[p5-Q] route-progress readback exposed');
-  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/core/boot.js'), 'utf8');
+test('host runtime: chapter entry and cleared-progress oracles are live', async () => {
+  const { runtime, handle, mock } = await bootRoP5Host();
+  assert.equal(typeof handle.playEnterBlock, 'function', '[p5-Q] scene-entry oracle exposed to the headless case');
+  assert.equal(typeof handle.playCleared, 'function', '[p5-Q] route-progress readback exposed');
+  const fired = handle.playEnterBlock(ROP5_PLAY_ENTRY_BLOCK);
+  assert.equal(fired.status, 'fired');
+  assert.deepEqual(handle.playCleared(), []);
+  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/boot.js'), 'utf8');
   assert.ok(/function enterChapter\(node, entryBlock\)/.test(boot), 'enterChapter takes an explicit, caller-named proven block (no magic map)');
   assert.ok(!/entryMap|ch \* 10000/.test(boot), 'the guessed {0:1,1:17000}/ch*10000 entry map is gone (Q-progress §1c)');
+  runtime.dispose();
+  mock.dispose();
 });
 
 test('chapter transition: the loop carries the op83 clear + enters a later episode scene', async () => {
@@ -1054,33 +1064,49 @@ test('op83 clears the route AND drops the in-chapter position lane (P5-Y)', asyn
   assert.equal(storage.getItem(rop5LoopPosKey()), null, 'and with it the mid-chapter position (P5-Y)');
 });
 
-test('wiring: src/packs/rop5/index.js carries the [p5-Y] loader + resume legs', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const markers = app.match(/\[p5-Y\]/g) ?? [];
-  assert.ok(markers.length >= 3, `at least 3 [p5-Y] markers (got ${markers.length})`);
-  assert.ok(app.includes('manifest: boot.manifest'), 'the title hosts get the boot manifest (loader move)');
-  assert.ok(app.includes('playResume:'), 'the in-chapter resume oracle is exposed');
-  assert.ok(app.includes('rop5PlayPos'), 'the pos lane publishes on reload');
+test('host runtime: the loader + in-chapter resume oracles are live after boot', async () => {
+  const { runtime, handle, mock } = await bootRoP5Host();
+  assert.match(mock.canvas.dataset.rop5Title, /^ready:/, 'the title hosts mounted over the boot manifest (loader move)');
+  assert.equal(mock.canvas.dataset.rop5Restored, 'fresh', 'the saved-lane reader ran at boot');
+  assert.equal(typeof handle.playRestore, 'function', 'the in-chapter restore oracle exists');
+  assert.equal(typeof handle.playResume, 'function', 'the in-chapter resume oracle is exposed');
+  assert.equal(typeof handle.playPosition, 'function', 'the position reader is exposed');
+  runtime.dispose();
+  mock.dispose();
 });
 
-test('wiring: src/packs/rop5/index.js carries the [p5-M] play arm', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const markers = app.match(/\[p5-M\]/g) ?? [];
-  assert.ok(markers.length >= 8, `at least 8 [p5-M] markers (got ${markers.length})`);
-  assert.ok(app.includes('createRoP5PlayLoop'), 'play loop imported');
-  assert.ok(app.includes('ROP5_PLAY_ENTRY_BLOCK'), 'entry block imported');
-  assert.ok(app.includes('ROP5_PLAY_NEWGAME_REQ'), 'new-game req imported');
-  assert.ok(app.includes('ROP5_PLAY_NEWGAME_MENU'), 'offline intro menu policy constant');
-  assert.ok(app.includes("menuState: ROP5_PLAY_NEWGAME_MENU"), 'the Intro mounts with the offline-owned bytes');
-  assert.ok(app.includes('rop5PumpStart'), 'the paced pump starts (title mount; New Game re-arms)');
-  assert.ok(app.includes('requestAnimationFrame(rop5PumpStep)'), 'one pump per animation frame');
-  assert.ok(app.includes("canvas.dataset.rop5PlayText"), 'dialogue publishes (no screenshots)');
-  assert.ok(app.includes('rop5PlayRefusal'), 'refusals publish by name');
-  assert.ok(app.includes("playTap:") && app.includes('playSave:') && app.includes('playRestore:'),
-    'oracle legs (headless drives the same paths)');
-  assert.ok(app.includes('export async function bootPack5('), 'lazy pack-5 entry exported');
+test('host runtime: the play arm mounts over the offline Intro policy and publishes dialogue state', async () => {
+  const { runtime, handle, mock } = await bootRoP5Host();
+  assert.equal(mock.canvas.dataset.rop5Play, `ready:${ROP5_PLAY_ENTRY_BLOCK}`, 'the play loop mounted');
+  // Wave 2 flow: boot lands in Logo (substate 0 Kakao -> 1 Headphone), two
+  // taps skip to the pre-title (53), then Enter opens the RouteMap (43).
+  assert.equal(mock.canvas.dataset.rop5Form, 'logo', 'boot lands in State 1 Logo [P5-G02]');
+  mock.emitPointer('pointerdown', { clientX: 480, clientY: 320 });
+  mock.emitPointer('pointerup', { clientX: 480, clientY: 320 });
+  handle.frame();
+  assert.equal(mock.canvas.dataset.rop5Form, 'logo');
+  assert.equal(mock.canvas.dataset.rop5LogoSubstate, '1');
+  await Promise.resolve(); // the bridge dedupes identical pointer signatures per microtask
+  mock.emitPointer('pointerdown', { clientX: 480, clientY: 320 });
+  mock.emitPointer('pointerup', { clientX: 480, clientY: 320 });
+  handle.frame();
+  assert.equal(mock.canvas.dataset.rop5Form, '53', 'the second tap skips the logo into the pre-title');
+  handle.key(13);
+  handle.frame();
+  assert.equal(mock.canvas.dataset.rop5Form, '43', 'Enter opens the RouteMap with the offline menu policy');
+  assert.equal(typeof handle.boot(), 'object', 'the boot host is live');
+  assert.equal(typeof handle.play(), 'object', 'the play loop is live');
+  for (const leg of ['play', 'playStatus', 'playFrame', 'playTap', 'playSave', 'playRestore']) {
+    assert.equal(typeof handle[leg], 'function', `${leg} oracle exposed (headless drives the same paths)`);
+  }
+  handle.playEnterBlock(ROP5_PLAY_ENTRY_BLOCK);
+  handle.playFrame(2);
+  assert.ok('rop5PlayText' in mock.canvas.dataset, 'dialogue publishes (no screenshots)');
+  assert.ok('rop5PlayPhase' in mock.canvas.dataset);
   const css = fs.readFileSync(path.join(ROOT, 'public/styles.css'), 'utf8');
   assert.ok(css.includes('html[data-pack="5"] .frame-wrap'), 'pack-5 frame CSS kept (H-boot-3)');
+  runtime.dispose();
+  mock.dispose();
 });
 
 // ===========================================================================
@@ -1282,21 +1308,25 @@ test('p5-AA mount: corner-panel tap opens the GameMenu; SaveBut -> popup YES per
   const ackTap = tapRouterRow(m2.play, router, 'popup', 'AllTouch');
   assert.equal(ackTap.handled, true);
   assert.ok(!router.stackOf().some((f) => f.screen === 'popup'), 'the save notice closed on AllTouch at mode 2');
-  // CancelBut starts close motion (@0x14a57c-82 -> [0x184]=3 @0x14a79e); the next
-  // frame()'s router.tick() runs OnSpriteEnd [0x114] -> SetDead @0x14a7e0 and
+  // CancelBut starts the genuine 20-tick close motion (@0x14a57c-82 ->
+  // [0x184]=3 @0x14a79e, `ROP5_GAMEMENU_CLOSE_TICKS`); the 20th frame()'s
+  // router.tick() runs OnSpriteEnd [0x114] -> SetDead @0x14a7e0 and
   // restores timerMenuReturnMode via SetGameState(0|1, 1) @0x14a7fe (SM-004).
   const cancel = tapRouterRow(m2.play, router, 'gameMenu', 'CancelBut');
   assert.equal(cancel.handled, true);
-  assert.ok(router.stackOf().some((f) => f.screen === 'gameMenu'), 'Cancel enters CLOSING until the frame tick');
+  assert.ok(router.stackOf().some((f) => f.screen === 'gameMenu'), 'Cancel enters CLOSING until the close ticks elapse');
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS - 1; i += 1) m2.play.frame();
+  assert.ok(router.stackOf().some((f) => f.screen === 'gameMenu'), 'GameMenu still closing one tick before OnSpriteEnd');
   m2.play.frame();
-  assert.deepEqual(router.stackOf().map((f) => f.screen), [], 'frame tick completed [0x114] SetDead teardown');
+  assert.deepEqual(router.stackOf().map((f) => f.screen), [], 'the 20th frame tick completed [0x114] SetDead teardown');
   assert.equal(m2.play.sessionOf().vmInGameState().mode, modeBefore, 'VM mode restored to pre-menu mode');
   const backToScene = m2.play.handleTouch({ seq: 20, kind: 'touch', phase: 'press', x: 500, y: 300 });
   assert.equal(backToScene.status, 'down', 'the loop owns touches again');
   m2.play.handleTouch({ seq: 21, kind: 'touch', phase: 'release', x: 500, y: 300 });
 
   // SystemBut path: corner -> SystemBut (SetDead + SetGameState(8)) -> ['menu'] ->
-  // release-inside CancelBtn (SetDead + SetGameState(5)) -> ['gameMenu'] -> CancelBut -> frame() -> [].
+  // release-inside CancelBtn (SetDead + SetGameState(5)) -> ['gameMenu'] ->
+  // CancelBut -> 20 close ticks -> [].
   m2.play.openGameMenu();
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['gameMenu']);
   tapRouterRow(m2.play, router, 'gameMenu', 'SystemBut');
@@ -1304,7 +1334,7 @@ test('p5-AA mount: corner-panel tap opens the GameMenu; SaveBut -> popup YES per
   tapRouterRow(m2.play, router, 'menu', 'CancelBtn');
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['gameMenu']);
   tapRouterRow(m2.play, router, 'gameMenu', 'CancelBut');
-  m2.play.frame();
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS; i += 1) m2.play.frame();
   assert.deepEqual(router.stackOf().map((f) => f.screen), []);
   assert.equal(m2.play.sessionOf().vmInGameState().mode, modeBefore);
 });
@@ -1332,7 +1362,7 @@ test('[p5-S10 mfix] A-03 GameMenu CollBut -> collection -> Cancel returns to the
   assert.equal(router.gameMenuStateOf(), 2);
   assert.equal(m.play.sessionOf().vmInGameState().mode, 5, 'the menu still owns the VM mode');
   tapRouterRow(m.play, router, 'gameMenu', 'CancelBut');
-  m.play.frame();
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS; i += 1) m.play.frame();
   assert.deepEqual(router.stackOf().map((f) => f.screen), []);
   assert.equal(m.play.sessionOf().vmInGameState().mode, modeBefore, 'the reopened menu closes back to the pre-menu mode');
 
@@ -1381,11 +1411,27 @@ test('p5-AA mount: Z-H1 marker + Z-H2 effect art publish into the scene plan (la
   m.play.startBlock(ROP5_PLAY_ENTRY_BLOCK);
   let sawFx = false;
   let sawMarker = false;
+  let markerView = null;
   for (let i = 0; i < 60; i += 1) {
     const f = m.play.frame();
     if (f.ops.includes('sprite')) sawFx = true;
-    if (f.ops.includes('marker')) sawMarker = true;
-    if (f.waits.includes('text')) tapThrough(m.play, () => m.play.frame());
+    if (f.ops.includes('marker')) {
+      sawMarker = true;
+      markerView = m.play.sceneView();
+    }
+    if (f.waits.includes('text')) {
+      // op69(1) clears printWindow on the advanceText frame inside tapThrough,
+      // so the marker is only live on the post-reveal frame — capture it there,
+      // inside tapThrough's advance (before its advanceText tap), not after.
+      tapThrough(m.play, () => {
+        const g = m.play.frame();
+        if (g.ops.includes('marker')) {
+          sawMarker = true;
+          markerView = m.play.sceneView();
+        }
+        return g;
+      });
+    }
     if (f.refusal) assert.fail(`first-scene walk refused: ${f.refusal}`);
     if (sawFx && sawMarker) break;
   }
@@ -1393,8 +1439,8 @@ test('p5-AA mount: Z-H1 marker + Z-H2 effect art publish into the scene plan (la
   assert.ok(sawFx, 'op190 published its set as a scene sprite op (Z-H2, resolveRoP5EffSprite)');
   assert.ok(view.fx.length > 0 || sawFx, 'effect entries ride the scene view (Z-H2)');
   assert.ok(sawMarker, 'the advance marker plans once the reveal is done (Z-H1)');
-  assert.ok(view.marker && view.marker.sprite.setNo === 5, `marker set 5 @0x147386: ${JSON.stringify(view.marker?.sprite)}`);
-  assert.ok(view.marker.sprite.dataIdx === 33 || view.marker.sprite.dataIdx === 38,
+  assert.ok(markerView.marker && markerView.marker.sprite.setNo === 5, `marker set 5 @0x147386: ${JSON.stringify(markerView.marker?.sprite)}`);
+  assert.ok(markerView.marker.sprite.dataIdx === 33 || markerView.marker.sprite.dataIdx === 38,
     'marker img 33 (big) / 38 (small) @0x1473a4/a8');
 });
 
@@ -1487,16 +1533,18 @@ test('p5-AA mount: fractional host clock (performance.now) never throws out of t
   assert.ok(f.frames > 5, `the walk ran ${f.frames} frames on a fractional clock`);
 });
 
-test('wiring: src/packs/rop5/index.js carries the [p5-AA] mount legs', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const markers = app.match(/\[p5-AA\]/g) ?? [];
-  assert.ok(markers.length >= 6, `at least 6 [p5-AA] markers (got ${markers.length})`);
-  assert.ok(app.includes("import { createRoP5FormRouter } from './ui/router.js'"), 'the P5-X router is imported (X-H2)');
-  assert.ok(app.includes('rop5RouterForms'), 'the router forms parse leg is wired');
-  assert.ok(app.includes('router: rop5Router'), 'the play loop receives the router (X-H2/X-H4)');
-  assert.ok(app.includes('art: rop5Art'), 'the play loop receives the art adapter (Z-H1/Z-H2)');
-  assert.ok(app.includes('rop5FormRouter'), 'the router leg publishes to the dataset');
-  assert.ok(app.includes('router: () => rop5Router'), 'the router oracle is exposed on the shell host');
+test('host runtime: the router and art mount legs are live and published', async () => {
+  const { runtime, handle, mock } = await bootRoP5Host();
+  assert.match(mock.canvas.dataset.rop5FormRouter, /^mounted:\d+/, 'the P5-X router mounted over the parsed forms');
+  assert.match(mock.canvas.dataset.rop5FormRouter, /:route-nodes$/, 'the world-map model reached the router');
+  const router = handle.router();
+  assert.ok(router && typeof router.rowsOf === 'function', 'the router oracle is exposed on the shell host');
+  const opened = router.open('route');
+  assert.equal(opened?.opened, true, 'the route screen mounts through the real router');
+  assert.ok(Array.isArray(router.rowsOf('route')), 'route rows are live');
+  assert.equal(typeof handle.play().status, 'function', 'the play loop received the router/art adapters');
+  runtime.dispose();
+  mock.dispose();
 });
 
 // ===========================================================================
@@ -1666,6 +1714,7 @@ test('p5-BA seam census: the fixture regenerates IDENTICAL (deterministic drive 
   const OVER_BUDGET_SEAMS = new Set([
     'stalled:delay-ms', 'stalled:delay-frames', 'stalled:cutin',
     'stalled:effdelay', 'stalled:bgeffect', 'stalled:mono', 'stalled:text',
+    'stalled:qte', // [P5-G22] the printbox hold shifts two cap walks (23000/23002) from cutin onto the qte park
   ]);
   const OVER_BUDGET_BLOCKS = new Set([
     23000, 23002, 72003, 72007, 79053, 126003,
@@ -2153,7 +2202,7 @@ test('p5-EA band-context seeding: byte-derived op76/78 offset, resolves a subset
 test('p5-DA switch store: real op205 bytes set the +0x32 table; the AND7 of op216 answers from it', async () => {
   const { createRoP5FormRouter } = await import("../../../src/packs/rop5/ui/router.js");
   const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
-  const { rop5RouterForms } = await import("../../../src/packs/rop5/core/boot.js");
+  const { rop5RouterForms } = await import("../../../src/packs/rop5/host/boot.js");
   const forms = await rop5RouterForms(fetchBytes);
   const router = createRoP5FormRouter({ forms, surface: SURFACE, save: () => ({ saved: true }), audio: null });
   const stub = stubElements();
@@ -2212,7 +2261,7 @@ function hosts3000Audio(stub) {
 test('p5-DA save round trip: the route decision rides the m2 lane and survives a reload', async () => {
   const { createRoP5FormRouter } = await import("../../../src/packs/rop5/ui/router.js");
   const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
-  const { rop5RouterForms } = await import("../../../src/packs/rop5/core/boot.js");
+  const { rop5RouterForms } = await import("../../../src/packs/rop5/host/boot.js");
   const forms = await rop5RouterForms(fetchBytes);
   const router = createRoP5FormRouter({ forms, surface: SURFACE, save: () => ({ saved: true }), audio: null });
   const audio = hosts3000Audio(stubElements());
@@ -2495,7 +2544,7 @@ test('p5-GA map edge: enterChapter arms the staged band (the LoadField leg), an 
 
 test('p5-GA game-over: the mounted card WITHHOLDS the retry park (pump alive), the NO tap fires the give-up leg, YES never releases', async () => {
   const { createRoP5FormRouter } = await import("../../../src/packs/rop5/ui/router.js");
-  const { rop5RouterForms } = await import("../../../src/packs/rop5/core/boot.js");
+  const { rop5RouterForms } = await import("../../../src/packs/rop5/host/boot.js");
   const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
   const forms = await rop5RouterForms(fetchBytes);
   const router = createRoP5FormRouter({ forms, surface: SURFACE, save: () => ({ saved: true }), audio: null });
@@ -2600,54 +2649,47 @@ test('p5-GA QTE rush/release: the BUMP RATE is op-derived 288/u16@10 and the unp
 // (cGameManager::Run @0x10b4a4/0x10b4aa).
 // ==========================================================================
 
-test('wiring [p5-A01 C73]: pack 5 runs one 33 ms paced pump; input only enqueues', () => {
-  const host = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const body = host.slice(host.indexOf('export async function startRoP5('), host.indexOf('export async function bootPack5('));
-  // The APK minimum-spacing rule, one owner: first frame unpaced (anchor 0),
-  // later steps gated; resume resets the anchor (resumeNativeGuest 0x415bc).
-  assert.ok(/const ROP5_FRAME_MIN_MS = 33;/.test(body), 'the 33 ms pace constant (paceFrame #33000000)');
-  assert.equal(
-    (body.match(/requestAnimationFrame\(rop5PumpStep\)/g) ?? []).length, 1,
-    'exactly one pump subscription: the single simulation owner',
-  );
-  assert.ok(!body.includes('rop5PlayLoopStep'), 'the unpaced play-only pump is gone');
-  assert.ok(!body.includes('rop5PlayLoopStart'), 'the unpaced play-only starter is gone');
-  assert.ok(body.includes('rop5PumpLastTs = 0'), 'the lastFrame anchor resets (first frame + resume unpaced)');
-  assert.ok(/rop5PumpLastTs !== 0 && now - rop5PumpLastTs < ROP5_FRAME_MIN_MS/.test(body),
-    'the minimum-spacing gate (deadline unreached -> reschedule without stepping)');
-  // [mfix] (sonnet A-01) the anchor follows the pace deadline, not the
-  // vsync instant: paceFrame anchors lastFrame to the post-park time (dex
-  // 0x414fc rel 001c), so the cadence stays phase-locked at ~30.3 Hz on
-  // any refresh instead of quantizing to the display grid (25 fps on
-  // 75/100 Hz with anchor = now).
-  assert.ok(/rop5PumpLastTs \+= ROP5_FRAME_MIN_MS/.test(body),
-    'deadline advance: the anchor steps by the pace period');
-  // rop5AfterInput steps NOTHING: no frame call of any shape in its body.
-  const tailAt = body.indexOf('const rop5AfterInput = () => {');
-  assert.ok(tailAt >= 0, 'the post-input tail exists');
-  const tail = body.slice(tailAt, body.indexOf('\n    };', tailAt));
-  assert.ok(!tail.includes('rop5FrameOnce'), 'the tail never steps the title/play frame');
-  assert.ok(!tail.includes('.frame('), 'the tail never steps the play loop either');
-  // Every DOM input arm enqueues its native-shaped record and steps nothing.
-  for (const [handler, verb] of [
-    ['onRoP5CanvasPress', 'boot.touchPress'],
-    ['onRoP5CanvasMove', 'boot.touchMoved'],
-    ['onRoP5CanvasRelease', 'boot.touchRelease'],
-    ['onRoP5Key', 'boot.keyPress'],
-  ]) {
-    const at = body.indexOf(`const ${handler} = `);
-    assert.ok(at >= 0, `${handler} exists`);
-    const src = body.slice(at, body.indexOf('\n    };', at));
-    assert.ok(src.includes(verb), `${handler} enqueues (${verb}, the enqueueTouch analog)`);
-    assert.ok(!src.includes('rop5FrameOnce'), `${handler} steps no frame`);
-    assert.ok(!src.includes('.frame('), `${handler} never touches the play loop`);
-  }
+test('[p5-A01 C73] behavior: one 33 ms paced loop steps; input only enqueues', async () => {
+  const { runtime, mock, handle } = await bootRoP5Host();
+  const boot = handle.boot();
+  const originalTick = boot.tick;
+  let steps = 0;
+  boot.tick = () => {
+    steps += 1;
+    return originalTick();
+  };
+  // Wave 2: boot lands in the Logo state (no boot.tick per step); skip it so
+  // the pacing assertions measure title ticks again.
+  handle.logo()?.skip(true);
+  handle.frame();
+  mock.clock.flushRaf(1000);
+  assert.equal(steps, 1, 'the first frame is unpaced');
+  mock.clock.flushRaf(1010);
+  assert.equal(steps, 1, 'the deadline gate skips a sub-period frame');
+  mock.clock.flushRaf(1033);
+  assert.equal(steps, 2, 'the pace period steps');
+  mock.clock.flushRaf(2000);
+  assert.equal(steps, 3, 'a stall re-anchors without bursting');
+
+  const stepsBefore = steps;
+  const tickBefore = mock.canvas.dataset.rop5Tick;
+  mock.emitPointer('pointerdown', { clientX: 300, clientY: 300 });
+  mock.emitPointer('pointermove', { clientX: 310, clientY: 310, buttons: 1 });
+  mock.emitKey('keydown', { key: 'a', keyCode: 65 });
+  assert.equal(steps, stepsBefore, 'DOM input arms step no frame');
+  assert.equal(mock.canvas.dataset.rop5Tick, tickBefore, 'the pump is the only stepping owner');
+  assert.equal(boot.inputQueue.length, 3, 'input only enqueues native-shaped records');
+  handle.frame();
+  assert.equal(boot.inputQueue.length, 0, 'one explicit frame drains the queued records once');
+  runtime.dispose();
+  mock.dispose();
 });
 
 test('[p5-A01 C73] pace contract: one frame() call is exactly one guest step (the host gates)', async () => {
   const m = await mounted();
   m.play.startBlock(ROP5_PLAY_ENTRY_BLOCK);
   m.play.frame(); // printbox
+  m.play.frame(); // [P5-G22] printbox held one stepped frame
   m.play.frame(); // effdelay
   let f = m.play.frame(); // TEXT1 mounts, reveal 10
   assert.deepEqual(f.waits, ['text']);
@@ -2671,6 +2713,7 @@ test('[p5-A01 C73] input drains once: 12 queued records advance a single step', 
   m.play.startBlock(ROP5_PLAY_ENTRY_BLOCK);
   m.play.frame();
   m.play.frame();
+  m.play.frame(); // [P5-G22] printbox held frame
   const parked = m.play.frame();
   assert.deepEqual(parked.waits, ['text']);
   // The HL-02 shape: twelve stationary moves queued in one task (the app
@@ -2692,6 +2735,7 @@ test('[p5-A01 C74] suspend freezes the play step; resume restarts it', async () 
   m.play.startBlock(ROP5_PLAY_ENTRY_BLOCK);
   m.play.frame();
   m.play.frame();
+  m.play.frame(); // [P5-G22] printbox held frame
   const parked = m.play.frame();
   assert.deepEqual(parked.waits, ['text']);
   m.boot.suspend(); // what rop5OnAppHide calls (pauseGuest dex 0x4154c)
@@ -2727,6 +2771,7 @@ test('[mfix] (muse A-01c) direct touch verbs are ignored while suspended, never 
   m.play.startBlock(ROP5_PLAY_ENTRY_BLOCK);
   m.play.frame();
   m.play.frame();
+  m.play.frame(); // [P5-G22] printbox held frame
   const parked = m.play.frame();
   assert.deepEqual(parked.waits, ['text']);
   assert.equal(parked.revealed[0], 10, 'parked mid-reveal, so the resumed tap must reveal-skip');
@@ -5086,27 +5131,20 @@ test('[p5-S08 mfix] A-02: save failures publish player-visible notice in app.js 
   assert.equal(f2.saveFailure, null, 'one-shot saveFailure field stays single-frame');
   assert.notEqual(f2.lastSaveFailure, null, 'unconsumed lastSaveFailure survives intermediate frames until consumed');
 
-  const appPath = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '../src/packs/rop5/index.js');
-  const appSrc = fs.readFileSync(appPath, 'utf8');
-  const publisherSource = appSrc.match(/const rop5PlayPublish = (\(f\) => \{[\s\S]*?\n    \});/)[1];
   const canvas = { dataset: {} };
   const notified = [];
-  const publisher = runInNewContext(`(${publisherSource})`, {
-    canvas,
-    notify: (msg) => notified.push(msg),
-    rop5Play: m.play,
-  });
-
-  // Even when rop5PlayPublish receives f2 (after f1 already drained saveFailure), it still surfaces the notice:
-  publisher(f2);
+  // The session publisher surfaces `lastSaveFailure` even when the one-shot
+  // `saveFailure` field already drained on an earlier frame.
+  publishRoP5SaveFailure(canvas, (msg) => notified.push(msg), f2.lastSaveFailure);
   assert.match(canvas.dataset.rop5PlaySaveFailure, /^audit-failure:0:roomofprey5\.sfa,roomofprey5\.dg\.0:/);
   assert.equal(notified.length, 1);
   assert.match(notified[0], /저장 실패/);
 
-  // Once consumed by rop5PlayPublish, subsequent frames no longer re-trigger the notice:
+  // The session consumes it once; later frames carry no stale notice.
+  m.play.consumeSaveFailure();
   const f3 = m.play.frame();
   assert.equal(f3.lastSaveFailure, null);
-  publisher(f3);
+  publishRoP5SaveFailure(canvas, (msg) => notified.push(msg), f3.lastSaveFailure);
   assert.equal(notified.length, 1);
 
   // Unavailable storage (!storage) also records and publishes a save failure:
@@ -5866,7 +5904,12 @@ test('[p5-S11] P5-C53 title Cancel -> route (world 3) -> a node tap enters the g
 
   boot2.touchPress(895, 65);
   boot2.touchRelease(895, 65);
+  const firstTick = boot2.tick();
+  assert.equal(firstTick.closeProc, undefined);
+  assert.equal(hosts.formHost.drawList().closed, false);
+  assert.notEqual(hosts.formHost.drawList().dead, true);
   const f = boot2.tick();
+  assert.ok(f.closeProc);
   assert.equal(f.closeProc.arg, 0);
   assert.equal(f.closeProc.routed.ok, true);
   assert.equal(play2.worldOf(), 'mainmenu');
@@ -6332,7 +6375,7 @@ test('[p5-S12] openGameMenu keeps the S10 lifecycle', async () => {
   assert.equal(second.status, 'refused');
   assert.match(second.reason, /form-on-top/);
   tapRouterRow(m.play, router, 'gameMenu', 'CancelBut');
-  m.play.frame();
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS; i += 1) m.play.frame();
   assert.deepEqual(router.stackOf(), []);
   assert.equal(m.play.sessionOf().vmInGameState().mode, modeBefore);
 });
@@ -6372,7 +6415,7 @@ test('[p5-S12] HUD MenuBut: press shows pressed art, release-out cancels, releas
   assert.equal(m.play.sessionOf().vmInGameState().mode, 5);
   assert.deepEqual(m.play.status().fieldTouches, []);
   tapRouterRow(m.play, router, 'gameMenu', 'CancelBut');
-  m.play.frame();
+  for (let i = 0; i < ROP5_GAMEMENU_CLOSE_TICKS; i += 1) m.play.frame();
   assert.equal(m.play.sessionOf().vmInGameState().mode, 0);
   assert.equal(m.play.status().hud.live, true);
 });

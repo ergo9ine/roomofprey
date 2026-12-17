@@ -1,6 +1,6 @@
 // Consolidated unit suite (6 source files): tests/unit/rop6/rop6-core-fast-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP6Boot, createRoP6PlayLoop, createRoP6TitleHosts, ROP6_FIELD_HOLD_FRAMES, rop6FieldRecord } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, createRoP6TitleHosts, ROP6_FIELD_HOLD_FRAMES, rop6FieldRecord } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6ScratchRaster } from '../../../src/packs/rop6/core/minigames/scratch.js';
 import { getRoP6Cell, getRoP6Text, parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
 import { createRoP6SlmResolver, parseRoP6Field, parseRoP6SlmIndex, ROP6_SLM_DIR } from '../../../src/packs/rop6/render/field.js';
@@ -740,7 +740,7 @@ test('passdecode offsets: 1-9 -> 0-8, 0 -> 9, # -> 11', () => {
   for (let d = 1; d <= 9; d += 1) assert.equal(ROP6_PASSDECODE_OFFSETS[String(d)], d - 1);
   assert.equal(ROP6_PASSDECODE_OFFSETS['0'], 9);
   assert.equal(ROP6_PASSDECODE_OFFSETS['#'], 11);
-  assert.equal(ROP6_PASSDECODE_OFFSETS['*'], undefined);
+  assert.equal(ROP6_PASSDECODE_OFFSETS['*'], 10);
   assert.equal(ROP6_PASSDECODE_INPUT_BASE, 21);
   assert.equal(ROP6_PASSDECODE_RECORD_BASE, 74);
 });
@@ -2502,7 +2502,7 @@ test('P6-CD scroll: GetDrawItemIndex shape on viewport 324 / rowH 117', () => {
   assert.equal(clamped.scroll, clamped.max);
   assert.equal(clamped.last, 9); // count-1 clamp
   const rr = rop6MissionHintRowRect(2, ten);
-  assert.deepEqual(rr, { x: 0, y: 385 + 2 * 117, w: 1155, h: 117 });
+  assert.deepEqual(rr, { x: 126, y: 384 + 2 * 117, w: 1154, h: 117 });
 });
 
 test('P6-CD taps: viewport scrolls, everything else is display-only', () => {
@@ -2606,7 +2606,7 @@ test('P6-CD plan: texts, bullets and marks with byte-cited layout', () => {
   // Title: x = panel.x, y = panel.y + H/2, pale cyan, mode 0x10.
   const title = byArea.get('title');
   assert.equal(title.str, screen.model.title);
-  assert.deepEqual([title.x, title.y, title.w, title.mode, title.color], [178, 20 + 32, 883, 0x10, ROP6_MISSION_TEXT.title.color]);
+  assert.deepEqual([title.x, title.y, title.w, title.mode, title.color], [178, 20 + 32, 882, 0x10, ROP6_MISSION_TEXT.title.color]);
   // Sub rows: bare titles at row.x + indent, y = H/2 + 3, mauve.
   const sub0 = byArea.get('sub0');
   assert.equal(sub0.str, screen.model.subs[0].text);
@@ -2619,7 +2619,7 @@ test('P6-CD plan: texts, bullets and marks with byte-cited layout', () => {
   assert.ok(subBullets.every((o) => o.anchor === 'left-center'));
   const hintBullets = blits.filter((o) => o.set === 94);
   assert.deepEqual(hintBullets.map((o) => o.frame), [1, 2, 1]); // byte5 0/1/2
-  assert.deepEqual([hintBullets[0].x, hintBullets[0].y], [140, 385 + 25]); // IndexBG rel
+  assert.deepEqual([hintBullets[0].x, hintBullets[0].y], [126 + 140, 384 + 25]); // IndexBG rel, anchored row origin
   assert.ok(hintBullets.every((o) => o.rectProof === 'byte' && o.anchor === 'top-left'));
   // Hint numbers are centered "%.2d" in dark ink; texts carry state colors.
   assert.equal(byArea.get('hint0-num').str, '01');
@@ -2634,9 +2634,9 @@ test('P6-CD plan: texts, bullets and marks with byte-cited layout', () => {
   assert.ok(areas.has('hint2-new') && !areas.has('hint2-clear'));
   // Chapter + location both draw (independent legs).
   assert.equal(byArea.get('chapter').str, screen.model.chapter);
-  assert.equal(byArea.get('location').x, 16 + 629); // x = panel.x + W (right rule)
+  assert.equal(byArea.get('location').x, 636 + 628); // anchored bottom-bar right edge (P6-UI-20)
   // Hint part offsets are template-abs minus box-abs.
-  assert.deepEqual({ ...ROP6_MISSION_HINT_PARTS.text }, { dx: 243, dy: 18, w: 742, h: 70 });
+  assert.deepEqual({ ...ROP6_MISSION_HINT_PARTS.text }, { dx: 243, dy: 18, w: 741, h: 70 });
   // Empty model: backgrounds only, zero texts.
   const empty = mountRoP6MissionScreen(createRoP6MissionModel({ tables, epi: 0, bigGoalIdx: -1 }));
   const pe = planRoP6MissionPaint(empty, { indent: 35 });
@@ -2801,11 +2801,12 @@ test('P6-CE round 10: plan carries decoded aligns; anchors are byte-proven', () 
   const sub = ops.find((o) => o.area === 'sub0-bullet');
   assert.deepEqual([sub.x, sub.y, sub.h, sub.anchor, sub.rectProof], [198, 103, 35, 'left-center', 'byte']);
   // Hint IndexBG: X/Y = [menu+0x168]/[menu+0x16c] = IndexBG minus HintBox =
-  // (140-0, 410-385) = (140, 25) @0x16f86e/@0x16f880, align left-top.
+  // (140, 25) rel @0x16f86e/@0x16f880, align left-top; on the anchored row
+  // origin (126, 384) the bullet sits at (266, 409).
   const hint = ops.find((o) => o.area === 'hint0-bullet');
-  assert.deepEqual([hint.x, hint.y, hint.anchor, hint.rectProof], [140, 385 + 25, 'top-left', 'byte']);
-  // The IndexNumber (151,35,44,35) centers EXACTLY on the IndexBG (140,25
-  // +66x55): both rects proven by the shipped art, not just the code.
+  assert.deepEqual([hint.x, hint.y, hint.anchor, hint.rectProof], [266, 409, 'top-left', 'byte']);
+  // The IndexNumber rel (151,35,44,35) centers EXACTLY on the IndexBG rel
+  // (140,25 +66x55): both rects proven by the shipped art, not just the code.
   const P = ROP6_MISSION_HINT_PARTS;
   assert.equal(P.indexBg.dx + (P.indexBg.w >> 1), P.indexNum.dx + (P.indexNum.w >> 1)); // 173 == 173
   assert.equal(P.indexBg.dy + (P.indexBg.h >> 1), P.indexNum.dy + (P.indexNum.h >> 1)); // 52 == 52

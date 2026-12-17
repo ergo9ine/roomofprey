@@ -108,11 +108,11 @@ const OPEN = Object.freeze({
   42: { driver: 'cMiniGame_DialLock', open: 'cMiniGame_DialLock::Run @0x1630c4 (id 42)' },
   43: { driver: 'cGameMainMenuForm', open: 'cGameMainMenuForm::CreateForm @0x15fc76 (id 43); router route' },
   44: { driver: 'cGameMainMenuIntro', open: 'cGameMainMenuIntro::CreateForm @0x15b0cc (id 44) — the title/intro mount' },
-  48: { driver: 'cGameExtraMenu_Main', open: 'router case 3 ShowForm(0x30) @0x160110; sub-form re-shows @0x130208/@0x130860/@0x137468 — online content lane' },
-  49: { driver: 'cGameExtraMenu_Ending', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136d9a (id 49) — only from 48 (server lane)' },
-  50: { driver: 'cGameExtraMenu_Achievement', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dae (id 50)' },
-  51: { driver: 'cGameExtraMenu_Artwork', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dc2 (id 51)' },
-  52: { driver: 'cGameExtraMenu_Sound', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dd6 (id 52)' },
+  48: { driver: 'cGameExtraMenu_Main', open: 'router case 3 ShowForm(0x30) @0x160110; sub-form re-shows @0x130208/@0x130860/@0x137468 — mounted offline by the router `extra` screen (local tables/unlocks, 0 NetCB) [P5-G25]' },
+  49: { driver: 'cGameExtraMenu_Ending', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136d9a (id 49) — folded into the mounted form-48 Extra view as its ending page [P5-G25]' },
+  50: { driver: 'cGameExtraMenu_Achievement', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dae (id 50) — the form-48 Extra achievement page [P5-G25]' },
+  51: { driver: 'cGameExtraMenu_Artwork', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dc2 (id 51) — the form-48 Extra artwork page [P5-G25]' },
+  52: { driver: 'cGameExtraMenu_Sound', open: 'cGameExtraMenu_Main::OnSpriteEnd_BG @0x136dd6 (id 52) — the form-48 Extra soundtrack page [P5-G25]' },
   53: { driver: 'cFormTitle_B', open: 'cGameTitleState::Initialize @0x178926 (id 53) — host title' },
   54: { driver: 'cFormTitle_S', open: 'cGameTitleState::Initialize @0x178918 (id 54)' },
   55: { driver: 'cGameInCollectionMenu_Intro', open: 'Common::__ActivateNextState @0x128ab4 (id 55)' },
@@ -164,8 +164,12 @@ const DATA_ONLY = Object.freeze({
 const ROUTER_REACHED = Object.freeze([12, 13, 14, 4, 8, 43]);
 const INVESTIGATION_BUILT = Object.freeze([22, 31, 34]);
 
+// [P5-G25] 48..52 are NOT server-fed: form 48 mounts offline via the router
+// `extra` screen (local-progression pages built from local tables/unlocks,
+// 0 NetCB — router.js spec `extra`), and 49..52 are its four category pages
+// (ending/achievement/artwork/sound) folded into that one mounted view.
 const SERVER_IDS = Object.freeze([
-  48, 49, 50, 51, 52, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76,
+  60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 76,
 ]);
 
 function verdictOf(id) {
@@ -226,7 +230,7 @@ export function rop5FormById(formId) {
 const PORT_PLAYABILITY = Object.freeze({
   1: { status: 'not-wired', why: 'cFormInGame: the in-game root frame, opened by LoadState @0x150832; the port renders the scene through vmFieldView/scene.js, the form itself carries no player control (zero keypress wiring rows outside the print/label lanes)' },
   2: { status: 'data-lane', why: 'talk print form (ShowPrintWindow @0x1473f6): text + speaker paint through dialogue.js/scene.js — no standalone surface' },
-  3: { status: 'not-wired', why: 'inventory: LoadState @0x150d1a enters it only from SetGameState(3) and NO reachable opcode fires it in either closure (seam census has no inventory stop); zero port demand' },
+  3: { status: 'mounted', why: 'inventory drawer (P5-UI-07): the HUD item button (_pnlItemBut__OnKeypress @0x14b82c) opens the form-3 drawer over the field (boot `openInvenDrawer`, painted by paintRoP5InvenDrawer); LoadState @0x150d1a remains the native enter site' },
   4: { status: 'mounted', why: 'router gameMenu (LoadState @0x150d56, SaveBut @0x14aa24 leg)' },
   6: { status: 'data-lane', why: 'talk-big print form (ShowPrintWindow @0x1473de): the dialogue box itself' },
   7: { status: 'data-lane', why: 'talk-narration form (CreateNaForm @0x1469ba): narration text via the same print lane' },
@@ -247,7 +251,7 @@ const PORT_PLAYABILITY = Object.freeze({
   29: { status: 'mounted', why: 'P5-C12/P5-CC popupInfo + popupChar screens (cFormInfoPopup, ID 0x4004 @0x2b60c0): kinds 1..4 (op109-112, GetSwitchCollData show-once gate @0x146244-4a, SET_17/20/19/18 pages 0..3) and kind 5 (op204, SET_06 page 4) -> ManageShowForm(29) @0x146276 -> SetInfoIdx @0x143cfc; AllTouch @0x1440a2 / TouchSkip @0x144070 -> ClosePopup @0x144128 -> OnSpriteEnd @0x14415e -> InitShowPopup @0x13fce0' },
   31: { status: 'mounted', why: 'inquiry screen (op150-154 parks); result table SET_26 settled; [p5-S05] QuestBut fires SelectCurAns -> ExitInquiryAns(result) +[0x20] (P5-C02); [p5-S06] title release at the [0x1d4] end; QuestBut -> [0x164] end -> CommonPopup type 2 YES/NO -> [0xf0] end SelectCurAns; timer lane 1 runs only in state 1; one-cell-per-end gauge motion ([p5-S06 mfix] each cell steps on its set-201 motion wrap: damage 0x19/0x1a = 12/13 frames ending on 0x12, heal 0x1b/0x1c = 8 frames removed); gauge-empty/timeout -> [0x98] end InitInquiry + RunEventScript(d|c); intuition lane refused (server-fed @0x17f288)' },
   34: { status: 'mounted', why: 'subs screen (op158-162 parks); verdict rule settled (SET_24 -> [0x13a] @0x180560, == @0x18035e-62); [p5-S05] fire legs: correct -> [0x136]=op160 b (film @0x180962), wrong -> [0x138]=op160 c (ProcSubs @0x18043a) gated on the POST-damage meter (SetSubsState(9) AddSubsDamage([0x132]=d) @0x18030e-18 then [0x182]>0 @0x180404-0a); A-01 the form is RETAINED in state 10 (@0x1803e4-8) across the quiz — each op160 re-arms it and EndSubs/state-12 closes it (@0x149b82-8e/@0x180c2a); [p5-S06] clue -> state 5 (10 f) -> 6 (10 f) -> 11 CommonPopup type 1 YES/NO -> 7/8 film (11 f) -> 9 AddSubsDamage(d) + 8-poll shake gate -> 10 fire c | 13 (112) fail loop -> AllTouch -> CloseSubs(op158 n=384) fire; op162(1) state 12 waits AllTouch -> CloseSubs(-1)' },
-  35: { status: 'not-wired', why: 'world map: the only driver is cGameInGameState::LoadState @0x150da2 and NEITHER play closure enters that game state (the seam census has no worldmap stop); the node->scene edges are GameSwitch save-table reads (GetSwitchEvent/SetSwitchEvent, the retracted "server-fed" label), a play-lane concern owned by P5-DA — not an offline control surface this form layer mounts' },
+  35: { status: 'mounted', why: 'world map (P5-G06): op77 SetWorldMap @0x110fd7 arms the SET_14 row (SetWorldMapParam @0x179fac) and parks the thread (`worldmap` wait); the play loop mounts form 35 through the router `worldmap` vmScreen (ui/worldmap.js), paints the staged form-35 sprite tree, and a location release-inside resolves via __GetLocationMapNo @0x17aec0 -> SetLoadMapForWorldMap(mapNo, second) @0x150e58 (unlocked = current map/chapter or a cleared chapter, local GameSwitch state)' },
   36: { status: 'mounted', why: 'LockPick minigame (op239, shared case @0x113580: `cmp r6,#0xef` @0x1135c2 -> tail `b.w Run` @0x1135d0): Run @0x165624 opens form 36 (#0x24 @0x165638) + SetLockPickParam (tail @0x16524c). [p5-S01] the case PARKS (thread-1 @0x11065a-5c, wait kind `minigame-lockpick`, tbh @0x11044e -> Proc @0x164acc) and the verdict fires [0x110] band-relative (b3=0 @0x1654c0). [G-MG-2/P5-C30] BUILT onto the S01 park: the play loop mounts the form-36 controller (ui/rop5/mg-lockpick.js) from the SET_27 row, steps it with the player touch, and fires the 38/39 relative continuation via `resolveMinigameLockpick`; the shipped app supplies the geometry (rop5LockPickFormGeometry: form 36 + SET_40 sprite areas), so a finger opens and plays it end to end' },
   37: { status: 'mounted', why: 'JigsowPuzzle minigame (op240, shared case @0x113580: `cmp r6,#0xf0` @0x1135d4 -> tail `b.w Run` @0x1135e2): Run @0x163df8 opens form 37 + SetJigsowParam. [p5-S01] the case PARKS (thread-1 @0x11065a-5c, wait kind `minigame-jigsow`, tbh @0x110454 -> Proc @0x1631fc) and the verdict fires [0xf4] band-relative (b3=0 @0x163b52). [P5-C31/G-MG-3] BUILT onto the S01 park: the play loop mounts the form-37 controller (ui/rop5/mg-jigsow.js) on the shipped board/tray/CancelBtn rects (rop5RouterForms parses set 36; router.formOf(37)) and releases via `resolveMinigameJigsow`' },
   38: { status: 'mounted', why: 'Scratch minigame (op242, shared case @0x113580: `cmp r6,#0xf2` @0x1135f8 -> tail `b.w Run` @0x113606): Run @0x168a24 opens form 38 + SetScratchParam. [p5-S01] the case PARKS (thread-1 @0x11065a-5c, wait kind `minigame-scratch`, tbh @0x110460 -> Proc @0x167bf4) and the verdict fires [0xc8] band-relative (b3=0 @0x16884c). [P5-C32/G-MG-4] BUILT onto the S01 park: form-38 controller ui/rop5/mg-scratch.js mounted by the play loop on the S01 minigame event; releases via `resolveMinigameScratch`' },
@@ -257,8 +261,13 @@ const PORT_PLAYABILITY = Object.freeze({
   42: { status: 'mounted', why: 'DialLock minigame (op245, own case @0x113676: (u16@8==1) bool + 4 direct bytes + (i16, i16), CALL `bl Run` @0x1136f4): RunEbaaaaii @0x1630c4 opens form 42 + SetDialLockParam. [p5-S01] the case PARKS (thread-1 @0x11065a-5c, wait kind `minigame-dial-lock`, tbh @0x110472 -> Proc @0x1620f8) and the verdict fires [0x144] band-relative (b3=0 @0x1624e8). [P5-C35/G-MG-7] BUILT onto the S01 park: the play loop mounts the form-42 controller (ui/rop5/mg-dial.js), feeds held-pointer rotation, paints at the form-stack stage, routes sounds 63-67, takes the staged cusDialProc centre/cancel rect from `rop5DialFormGeometry`, and releases via `resolveMinigameDialLock`' },
   43: { status: 'mounted', why: 'router route ring (CreateForm @0x15fc5c; 9 close selectors @0x15ff74)' },
   44: { status: 'mounted', why: 'host title/intro mount (boot.js createRop5AssetLoader — 48 hot images)' },
-  53: { status: 'data-lane', why: 'title B: cGameTitleState::Initialize @0x178926 — the title screen pixels are the host mount (I-title record)' },
-  54: { status: 'data-lane', why: 'title S: @0x178918 — same host mount' },
+  48: { status: 'mounted', why: 'router extra screen (form 48, router case 3 ShowForm(0x30) @0x160110): local-progression Extra pages built from local tables/unlocks with 0 NetCB (router.js spec `extra`, screens.js buildRoP5ExtraState); forms 49..52 ride as its category pages' },
+  49: { status: 'data-lane', why: 'extra ending page: OnSpriteEnd_BG @0x136d9a opens it from 48; the port mounts its content (SET_12 ending cards) as a category page of the single form-48 Extra view, never a separate form [P5-G25]' },
+  50: { status: 'data-lane', why: 'extra achievement page: OnSpriteEnd_BG @0x136dae; content (SET_10) rides the form-48 Extra view [P5-G25]' },
+  51: { status: 'data-lane', why: 'extra artwork page: OnSpriteEnd_BG @0x136dc2; content (SET_13) rides the form-48 Extra view [P5-G25]' },
+  52: { status: 'data-lane', why: 'extra soundtrack page: OnSpriteEnd_BG @0x136dd6; content (SET_11) rides the form-48 Extra view [P5-G25]' },
+  53: { status: 'mounted', why: 'title B (P5-G02 official restoration): cGameTitleState::Initialize @0x178926 — boot lands here (blobs/gameui.png/1_52.bin + sprite sets 776/777 through the title hosts); any touch release or Enter/Space advances into Form 44' },
+  54: { status: 'mounted', why: 'title S (P5-G02): cGameTitleState::Initialize @0x178918 — the small-surface sibling of 53, mounted on the IsUseSmallUi branch (blobs/gameui.png/1_53.bin through the same title hosts); tap/Enter/Space advances into Form 44 exactly like 53' },
   55: { status: 'data-lane', why: 'collection-intro pane: __ActivateNextState @0x128ab4 — the collection screen tab content' },
   56: { status: 'data-lane', why: 'collection-character pane @0x128b06 (char sheet __SetCharacterInfo @0x1269ec)' },
   57: { status: 'data-lane', why: 'collection-other pane @0x1289d2' },

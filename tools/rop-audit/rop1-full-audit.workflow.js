@@ -148,8 +148,8 @@ ba12f76) - verify their claims against the binary rather than trusting them.`,
 \`EventMgr_KeyPressed @0x37a04\` (and the skip key at 0x379ac..0x379c4), \`MainFrame_isPointInZone @0x4db3c\`,
 \`Objects_moveXY @0x5a6b0\`, plus the touch/press entry points (search \`sym Touch\` / \`sym Press\`).
 Port: \`src/game/player-actions.js\` (\`applyCursorDelta\`, \`playerMoveStep\`, the 4..size-10 clamps, hit-testing),
-\`src/render/native-cursor.js\`, \`src/app.js\` \`keyActionFor\` (~11820-11880) and the game-screen key dispatch
-(~13050), \`src/ui/native-choice.js\`, \`src/minigames/input.js\`. Compare: per-key action, movement step size and
+\`src/render/native-cursor.js\`, \`src/packs/rop1/host/input-router.js\` (\`keyActionFor\`) and the game-screen key
+dispatch in \`src/packs/rop1/host/keyboard-router.js\`, \`src/ui/native-choice.js\`, \`src/minigames/input.js\`. Compare: per-key action, movement step size and
 the fast/repeat variants, the deadzone/clamp windows, camera scrolling at the edges, tap-to-move projection, the
 skip key, and any key the native has that the port drops (or vice versa). Treat browser-only aliases (arrows,
 letters) as \`host-adaptation\`. NOTE: the host has just decided that digits 2/8 follow the modern numpad
@@ -174,7 +174,8 @@ Pack-2/3 work has been editing this shared file - check that the pack-1 arms sti
 step driver @0x4d5fc / Finalize @0x4d674, the title menu frame (\`sym GMenuFrame\`, \`sym Title\`, \`sym Logo\`),
 \`GMenuFrame_drawNote @0x3ad0c\`, \`drawCancel @0x3acc0\`. Port: \`src/render/title.js\`,
 \`src/render/native-title-menu.js\`, \`src/ui/native-title-menu.js\`, \`src/render/native-startup-splash.js\`,
-\`src/ui/native-startup-splash.js\`, \`src/ui/native-title-transaction.js\`, and the boot path in \`src/app.js\`.
+\`src/ui/native-startup-splash.js\`, \`src/ui/native-title-transaction.js\`, and the boot path in
+\`src/packs/rop1/host/boot.js\`.
 Compare: the boot state machine (which frames in which order, what each one waits for), the splash timing, the title
 art and menu rows (labels, order, geometry, the disabled/dead rows), the new-game/continue branch, and the
 title BGM. Also check the "no saved game" variant of the title note.`,
@@ -207,7 +208,8 @@ animation, the speaker/name treatment, colour, the auto-advance vs tap rule, and
     title: 'Choice / selection surface',
     brief: `Native: \`setSelect @0x36c74\` and the select drawing/hit-testing around it (ops 50/51 in the function
 table), plus \`key_UpDown @0x515f0\` / 0x51570 for row movement. Port: \`src/render/native-choice.js\`,
-\`src/ui/native-choice.js\`, \`src/game/native-choice-host.js\`, and the app.js tap branch.
+\`src/ui/native-choice.js\`, \`src/game/native-choice-host.js\`, and the Pack-1 host tap branch in
+\`src/packs/rop1/host/input-router.js\`.
 Compare: the rect geometry per row count, the inclusive/exclusive hit test, the highlight, the two-tap
 move/confirm rule, the key mapping, wrap-around at the ends, and what happens to a pending choice on skip/menu.
 \`.analysis/rop1/choice-surface.md\` claims zero placement disagreements over ~50 immediates - re-check a sample
@@ -265,7 +267,8 @@ overwrite confirm, the load path and what it restores, and the profile/clear-cou
     title: 'BGM and sound effects',
     brief: `Native: the sound manager (\`sym SM_\`, \`sym Sound\`, \`sym Bg\`) - the BGM clip per map/scene, the
 play/stop/release calls, the volume/mute path, and every SFX id fired from the script and the UI. Port: the pack-1
-audio host (find it: grep for \`ensureTrack\`, \`stopBgm\`, \`bgm:\` in \`src/app.js\` and \`src/**\`), plus
+audio host (find it: grep for \`ensureTrack\`, \`stopBgm\`, \`bgm:\` in \`src/packs/rop1/host/audio.js\` and the other
+pack-1 host lanes), plus
 \`tests/rop1-audio-faithful.test.js\` and \`.analysis/rop1/audio-faithful.md\` as the earlier pass.
 Compare: which clip each map/scene loads, when it stops and restarts (menu open, minigame, map change, gameover),
 looping, the SFX ids for UI actions and script events, and the option-screen volume semantics. Report every cue the
@@ -297,7 +300,7 @@ position, when it is visible, the warning thresholds, what expiry does, and whet
     title: 'The opening / intro sequence',
     brief: `Native: the opening movie/scene driver (\`sym Movie\`, \`sym Intro\`, \`sym Opening\`, and the
 \`movieSkip @0x37a5c\` parked-op arms). Port: \`src/game/opening.js\` (OpeningSession), \`tests/game-opening.test.js\`,
-and the boot path that runs it in \`src/app.js\`. Compare: the scene order and timing, the camera/effect ops it
+and the boot path that runs it in \`src/packs/rop1/host/boot.js\`. Compare: the scene order and timing, the camera/effect ops it
 parks, what skip does at each point (and which ops are skippable at all), the transition into map 0, and any
 text/art the original shows that the port omits.`,
   },
@@ -318,7 +321,7 @@ the original references that the port has no consumer for (staged-but-inert), an
     title: 'App lifecycle: frame loop, pause/resume, skip, map change, state sync',
     brief: `Native: the main frame loop and its cadence (\`sym MainFrame\`, \`sym onDraw\`, \`sym Process\`), the
 pause/resume entry points, \`_bSkipEvent\` (set at 0x379ac..0x379c4) and the skip semantics, \`onMsgLoadMap
-@0x50bfc\`, and the frame-to-frame state handoff. Port: \`src/app.js\` (the tick/render loop, pause and resume,
+@0x50bfc\`, and the frame-to-frame state handoff. Port: \`src/packs/rop1/host/frame-loop.js\` (the tick/render loop, pause and resume,
 the skip button, map change, \`enterMap\` in \`src/game/vm.js\`), \`src/ui/frame-shell.js\`,
 \`src/ui/native-frame-*\`. Compare: tick rate and what advances per tick, what the original does on pause/resume
 vs the port, exactly which waits the skip key can break and which it cannot, what is reset on a map change, and
@@ -332,7 +335,7 @@ touched this - verify, do not trust.`,
 the drawMap prologue and \`sym MainFrame_\` / \`sym getLcd\` / \`sym Disp\`), \`MainFrame_IsTouchPhone\`, and how a map
 smaller than the view is positioned. Port: \`src/render/viewport.js\` (\`viewportGeometry\`, \`worldToScreen\`,
 \`VIEWPORT\`), \`src/render/anchors.js\`, \`public/styles.css\` (\`.frame-wrap\` fit rules, \`.stage\`), the canvas
-sizing in \`src/app.js\`, \`tests/fit-geometry-faithful.test.js\`, \`tests/packs123-fit-native.test.js\`.
+sizing in \`src/packs/rop1/host/boot.js\`, \`tests/fit-geometry-faithful.test.js\`, \`tests/packs123-fit-native.test.js\`.
 Compare: the logical screen size, the play-area rect inside it, where a 176x206-style map sits inside a 240x296-ish
 view (centred? top-left? letterboxed?), the camera clamp, and the CSS scale chain to the device.
 A live user report says "the main background looks too small" - check whether the play rect and the map fit match

@@ -9,10 +9,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
-import { trackNativeNotebookColor } from '../../src/game/native-notebook-color.js';
+import {
+  createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources,
+} from './rop1-audio-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const NATIVE = '.analysis/rop4/native/libroomofprey1.arm32';
@@ -113,7 +113,7 @@ function freshSession(core, context) { const s = new core.GameSession(context); 
 export function createCheckpointHost(host, modules, { playtime = 0, remaining = 1500, running = true, mode = 'quick', storage = checkpointMemory() } = {}) {
   assert.ok(['quick', 'quit'].includes(mode)); nativeSavedPlaytime(playtime);
   assert.ok(Number.isSafeInteger(remaining) && remaining >= 0 && typeof running === 'boolean', 'Reviewed host clock domain');
-  const { core, saves, quick, actions } = modules, context = checkpointContext(), session = freshSession(core, context);
+  const { core, saves } = modules, context = checkpointContext(), session = freshSession(core, context);
   const events = [], sleepers = []; let now = 1000000, menuOpen = mode === 'quit';
   let notice = { epoch: 1, rev: 0, noticeKind: null }, generation = 1;
   const noop = () => {}, surface = { reset: noop, resetSession: noop }, menu = {
@@ -121,16 +121,27 @@ export function createCheckpointHost(host, modules, { playtime = 0, remaining = 
     showNotice(text, _owner, kind, width) { notice = { ...notice, rev: notice.rev + 1, noticeKind: kind }; events.push({ type: 'notice', text, kind, width }); },
     ackNotice() { notice = { ...notice, noticeKind: null }; },
   };
-  const ctx = { ...quick, session, screen: 'game', halt: null, mg: null, paused: false, request: 1,
-    gate: { isCurrent: t => t === generation, issue: () => ++generation }, fingerprint: 'controlled-checkpoint-audit', localStorage: storage,
-    ...saves, GameSession: core.GameSession, mapsJsonRaw: context.mapsJson, spritesJsonRaw: context.spritesJson,
-    imageDimensions: context.imageDimensions, maps: new Map(context.mapsJson.maps.map(m => [m.id, m])), characterData: undefined,
+  const clock = () => now, sleepMs = () => new Promise(resolve => sleepers.push(resolve));
+  const ctx = createRop1AuditContext({
+    // Structural seams are installed before the real Pack-1 lane stack runs.
+    session, screen: 'game', halt: null, mg: null, paused: false, request: 1,
+    gate: { isCurrent: t => t === generation, issue: () => ++generation }, fingerprint: 'controlled-checkpoint-audit',
+    storage, localStorage: storage, dom: { canvas: { setAttribute: noop, focus: noop } },
+    GameSession: core.GameSession, mapsJsonRaw: context.mapsJson, spritesJsonRaw: context.spritesJson,
+    imageDimensions: context.imageDimensions, maps: new Map(context.mapsJson.maps.map(m => [m.id, m])),
     currentProfile: () => session.profile, nativeMenu: menu, secondary: mode === 'quit' ? { kind: 'quit', owner: 1 } : null,
     minimapController: { isOpen: () => false, forceClose: noop }, quickSaveGen: 0, quickSaveState: null,
     quickSavePaint: { gen: 0, seq: 0, phase: 0 }, quitSaveGen: 0, menuPaintIdentity: { epoch: 1, rev: 0, seq: 0 },
-    canvas: { setAttribute: noop, focus: noop }, playtimeMs: playtime, lastPlaytimeTick: now,
+    playtimeMs: playtime, lastPlaytimeTick: now, retainedNativePlaytimeAnchor: now,
     timerRun: { running, endsAt: now + remaining, remainingMs: remaining, minutes: 1 }, timerExpired: false,
-    Date: class extends Date { static now() { return now; } }, sleepMs: () => new Promise(resolve => sleepers.push(resolve)),
+    // The browser timer-strip image is display I/O; the supplied decoded receipt keeps
+    // loadFromSlot's native timer-strip transaction synchronous in this headless host.
+    mgTimerStripDecoded: { width: 0, height: 0 }, mgTimerStripTask: null,
+    // Both real clocks: options-saves' wallNow() prefers runtime.perfNow (injected
+    // from performance.now) while the room/native owners sample Date.now.
+    Date: class extends Date { static now() { return now; } }, performance: { now: clock },
+    api: { sleepMs, gameTouchClock: clock },
+    sleepMs, gameTouchClock: clock,
     hideFrameError: noop, showFrameError: (text, options) => events.push({ type: 'error-surface', text, options }),
     notify: text => events.push({ type: 'status-only-notice', text }), menuUiText: (id, fallback) => `${id}:${fallback}`,
     lastPanelSig: null, syncChrome: noop, paintOwner: { busy: () => false, reset: noop },
@@ -143,14 +154,11 @@ export function createCheckpointHost(host, modules, { playtime = 0, remaining = 
     trackKeyFor: () => null, ensureTrack: noop, INSPECT: false,
     // Room Process owner state read by the real request/open/Render owners: the real
     // NativeCursorInput carries the queued key; the rest start at their fresh-run values.
-    // Session adapter the extracted swapSession/commitLoad owners call (app.js binds it by import).
-    trackNativeNotebookColor,
-    NativeCursorInput: actions.NativeCursorInput, nativeCursorOwner: null, pendingNativeQuickSave: null, pendingNativeQuitSave: null, pendingNativeMenuOpen: null,
+    nativeCursorOwner: null, pendingNativeQuickSave: null, pendingNativeQuitSave: null, pendingNativeMenuOpen: null,
     pendingRoomTimerResume: null, retainedNativePlaytimePaused: false,
     // pendingQuickSaveIsCurrent's admission gate: showFrameError here is a recording double and no frame-error owner is ever mounted.
     frameErrorOwnsGameplay: () => false, GAME_PACK: { id: 1 }, retainedNativeUseData: [-1, -1, -1],
-  };
-  vm.createContext(ctx); vm.runInContext(host.source, ctx);
+  }, host?.hostModules ?? null);
   // One scheduled QuikSave_Render of the real owner (the host's Render step calls it with the request).
   const render = () => mode === 'quick' ? ctx.processQuickSaveRender(ctx.request) : ctx.processNativeQuitSaveRender(ctx.request);
   const snapshot = () => JSON.parse(JSON.stringify({ playtime: ctx.playtimeMs, timer: ctx.timerRun,
@@ -203,8 +211,11 @@ export async function runCheckpointAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop1-minigame-fast-audit.mjs', 'rop1-audio-fast-audit.mjs', 'source-fingerprint.mjs'].map(p => resolve(HERE, p))];
   const toolHashes = files.map(p => sha(readFileSync(p))), c = readCheckpointContract(readFileSync(resolve(root, NATIVE)));
   const load = p => import(pathToFileURL(resolve(root, p)).href);
-  const [core, saves, quick, actions] = await Promise.all(['src/game/vm.js', 'src/storage/saves.js', 'src/ui/native-quicksave.js', 'src/game/player-actions.js'].map(load));
-  const modules = { core, saves, quick, actions }, context = checkpointContext(), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), SAVE_HOST_NAMES);
+  const [core, saves] = await Promise.all(['src/game/vm.js', 'src/storage/saves.js', 'src/ui/native-quicksave.js', 'src/game/player-actions.js'].map(load));
+  const hostModules = await loadRop1AuditHostModules(root);
+  const modules = { core, saves }, context = checkpointContext(), host = {
+    ...extractHostFunctions(readRop1HostSources(root), SAVE_HOST_NAMES), root, hostModules,
+  };
   const checks = [], routes = [], check = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, input) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches += 1;
       if (row.examples.length < 4) row.examples.push({ input, expected, actual }); } }; };

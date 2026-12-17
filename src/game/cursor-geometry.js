@@ -3,8 +3,15 @@
  *
  * Extracted from `src/render/native-cursor.js` so `src/game/player-actions.js`
  * never imports `src/render/` and the `player-actions.js <-> native-cursor.js`
- * circular dependency is eliminated permanently. Zero imports, zero DOM.
+ * circular dependency is eliminated permanently. Zero DOM.
  */
+
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
+
+/** Resolve an explicit policy or the process-wide Pack 1 policy. */
+function resolvePolicy(policy) {
+  return policy ?? getActivePatchPolicy();
+}
 
 /** Collision-sprite bank for the ordinary examine cursor. */
 export const CURSOR_SPRITE_EXAMINE = 'c/_SPR_C_0';
@@ -59,8 +66,10 @@ export function cursorCollisionRect(cursor, options = null) {
   if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
     throw new TypeError('native-cursor: integer cursor position required');
   }
+  const effectivePolicy = resolvePolicy(options?.policy ?? options?.patchPolicy ?? null);
   // Approved ROP1-B342 (S05-03) & ROP1-B340 (S05-01): armed item uses the painted icon rect when iconIndex is valid.
-  if (options?.mode === 'item') {
+  // Strict-original measures the armed item with the native hand-bank box below.
+  if (options?.mode === 'item' && effectivePolicy.isEnabled('ROP1-B342')) {
     const iconIndex = options.iconIndex;
     if (Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length) {
       const size = ITEM_ICON_SIZES[iconIndex];
@@ -80,10 +89,32 @@ export function cursorCollisionRect(cursor, options = null) {
   };
 }
 
-/** Native inclusive overlap (`checkCollision 0x2ff8c`); zero-size targets never hit. */
-export function rectsOverlapInclusive(a, b) {
+/**
+ * Native inclusive overlap (`checkCollision 0x2ff8c`). The native compare
+ * rejects only an exact zero target extent; `'patched'` (Approved ROP1-B17)
+ * also rejects negative widths/heights so a degenerate decoration cannot
+ * hide a later examine zone. `strict-original` keeps the signed compare.
+ */
+export function rectsOverlapInclusive(a, b, policy = null) {
   if (!a || !b) return false;
-  if (!(a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0)) return false;
-  return b.y + b.h >= a.y && b.y <= a.y + a.h
+  const effectivePolicy = resolvePolicy(policy);
+  const nativeOverlap = b.y + b.h >= a.y && b.y <= a.y + a.h
     && b.x + b.w >= a.x && b.x <= a.x + a.w;
+  if (effectivePolicy.isEnabled('ROP1-B17')) {
+    if (!(a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0)) {
+      // A negative target extent only diverges when the native signed compare
+      // would have accepted it.
+      if (nativeOverlap && (b.w < 0 || b.h < 0)) {
+        effectivePolicy.patchFired({
+          id: 'ROP1-B17',
+          site: 'cursor-geometry.rectsOverlapInclusive',
+          detail: Object.freeze({ w: b.w, h: b.h }),
+        });
+      }
+      return false;
+    }
+    return nativeOverlap;
+  }
+  if (b.w === 0 || b.h === 0) return false;
+  return nativeOverlap;
 }

@@ -12,6 +12,7 @@
  * immediately via the core `profileSave` effect + `exportProfile()`.
  */
 
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import {
   DEFAULT_OPTIONS as CORE_DEFAULTS,
   ENDING_BANK_BYTES as CORE_BANK_BYTES,
@@ -258,6 +259,103 @@ export function storeRank(storage, rankData) {
 }
 
 /**
+ * Signed low-32 view of the native accumulated playtime word.
+ * Network_AfterHappyEnd 0x57400 narrows the millisecond accumulator and
+ * Network_TimeToC 0x56c98 later prints the signed digits.
+ */
+function signedLow32(value) {
+  return Number.isFinite(value) ? (value | 0) : 0;
+}
+
+/**
+ * Approved ROP1-B52 (S15-11): The APK ranks signed low32 milliseconds; the
+ * port keeps nonnegative safe elapsed time. Strict-original restores the
+ * native signed narrowing (and integer truncation) before seconds.
+ */
+function rankSecondsForPolicy(playtimeMs, nativeRankSlots, policy) {
+  const value = Number.isFinite(playtimeMs) ? playtimeMs : 0;
+  const nativeSeconds = Math.trunc(signedLow32(value) / 1000);
+  if (!policy.isEnabled('ROP1-B52')) return nativeSeconds;
+  const patchedSeconds = nativeRankSlots
+    ? Math.floor(Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Number.isFinite(playtimeMs) ? playtimeMs : 0)) / 1000)
+    : Math.floor(Math.max(0, playtimeMs) / 1000);
+  if (patchedSeconds !== nativeSeconds) {
+    policy.patchFired({
+      id: 'ROP1-B52',
+      site: 'storage.profile.recordHappyEndClear.rankSeconds',
+      detail: { playtimeMs: value, nativeSeconds, patchedSeconds },
+    });
+  }
+  return patchedSeconds;
+}
+
+/** Resolve the storage surface once; null means the native -1 (no handle) arm. */
+function rankStorageSurface(storage) {
+  try {
+    const target = typeof storage === 'function' ? storage() : storage;
+    if (!target || typeof target.getItem !== 'function'
+      || typeof target.setItem !== 'function' || typeof target.removeItem !== 'function') {
+      return null;
+    }
+    return target;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Strict-original native write arm (ROP1-B57): Network_WriteMyRank
+ * 0x57298..0x572ac marks rf present for every MX_sdSaveData result except
+ * -1; the -1106 open/header failure (0x2c37c..0x2c398) still presents the
+ * file. A missing browser storage handle is the -1 arm (previous flag kept).
+ */
+function settleNativeRankWrite(storage, updated, nativeRankOwner) {
+  const target = rankStorageSurface(storage);
+  if (target === null) return nativeRanks.get(nativeRankOwner) ?? updated;
+  try {
+    storeRank(target, updated);
+  } catch {
+    // expected: MX_sdSaveData open/header failure (-1106) still presents rf.
+  }
+  nativeRanks.set(nativeRankOwner, updated);
+  return updated;
+}
+
+/**
+ * Approved ROP1-B57 (S15-V03): port write arm. Every storage failure throws
+ * and leaves the previous rf-existence flag untouched; only a successful
+ * storeRank publishes presence.
+ */
+function commitPatchedRankWrite(storage, updated, { readFailure, nativeRankSlots, nativeRankOwner, policy }) {
+  const fail = (error) => {
+    if (nativeRankSlots) {
+      policy.patchFired({
+        id: 'ROP1-B57',
+        site: 'storage.profile.recordHappyEndClear.writeFailure',
+        detail: { nativeCode: -1106, readFailure: error === readFailure },
+      });
+    }
+    throw error;
+  };
+  if (readFailure) fail(readFailure);
+  try {
+    storeRank(storage, updated);
+  } catch (error) {
+    fail(error);
+  }
+  if (nativeRankSlots) nativeRanks.set(nativeRankOwner, updated);
+  return updated;
+}
+
+/** Write the rank file under the active PatchPolicy (B57) arm. */
+function commitRankWrite(storage, updated, { readFailure, nativeRankSlots, nativeRankOwner, policy }) {
+  if (!nativeRankSlots || policy.isEnabled('ROP1-B57')) {
+    return commitPatchedRankWrite(storage, updated, { readFailure, nativeRankSlots, nativeRankOwner, policy });
+  }
+  return settleNativeRankWrite(storage, updated, nativeRankOwner);
+}
+
+/**
  * Native Network_AfterHappyEnd 0x573d8:
  * Reads local rankings first (0x573dc -> Network_ReadMyRank 0x572c8), banks/pauses
  * playtime next (0x573e8 -> GameFrame_PlaytimePause 0x3d6d8), then sorts into the
@@ -269,7 +367,10 @@ export function recordHappyEndClear(storage, playtimeMs, {
   nativeRankSlots = false,
   nativeRankOwner = storage,
   samplePlaytimeMs = null,
+  patchPolicy = null,
+  policy = null,
 } = {}) {
+  const effectivePolicy = patchPolicy ?? policy ?? getActivePatchPolicy();
   let current, readFailure;
   if (nativeRankSlots) {
     try {
@@ -286,9 +387,7 @@ export function recordHappyEndClear(storage, playtimeMs, {
     playtimeMs = samplePlaytimeMs();
   }
   // Approved ROP1-B52 (S15-11): The APK ranks signed low32 milliseconds; the port keeps nonnegative safe elapsed time.
-  const seconds = nativeRankSlots
-    ? Math.floor(Math.max(0, Math.min(Number.MAX_SAFE_INTEGER, Number.isFinite(playtimeMs) ? playtimeMs : 0)) / 1000)
-    : Math.floor(Math.max(0, playtimeMs) / 1000);
+  const seconds = rankSecondsForPolicy(playtimeMs, nativeRankSlots, effectivePolicy);
   const updated = sortRank(current, seconds, maxRankSeconds, { nativeRankSlots });
   if (nativeRankSlots) {
     // Network_AfterHappyEnd 0x57414 publishes RAM before writing rf.
@@ -298,8 +397,7 @@ export function recordHappyEndClear(storage, playtimeMs, {
   // Approved ROP1-B57 (S15-V03): Network_WriteMyRank 0x57298..0x572ac marks rf present for every result except -1;
   // MX_sdSaveData 0x2c37c..0x2c398 returns -1106 on an open/header failure. The port treats every storage failure
   // as a failure and leaves the previous rf-existence flag untouched; only a successful storeRank sets it.
-  if (readFailure) throw readFailure;
-  storeRank(storage, updated);
-  if (nativeRankSlots) nativeRanks.set(nativeRankOwner, updated);
-  return updated;
+  return commitRankWrite(storage, updated, {
+    readFailure, nativeRankSlots, nativeRankOwner, policy: effectivePolicy,
+  });
 }

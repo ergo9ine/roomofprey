@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
 import { parse } from 'acorn';
 import { createEvidenceBudget, containedFile, readEvidence, digest, decodePng, pixelDifference } from './rop1-parity-evidence.mjs';
-import { clockSites, NORMAL_APP_OBSERVER, validateNormalObserver } from './rop1-normal-realm.mjs';
+import { clockSites, NORMAL_APP_OBSERVER, NORMAL_PACK_OBSERVER, NORMAL_PACK_CLOSURE_USE, isNormalObserverEntryPath, isNormalPackSourcePath,
+  normalSourceRelative, validateNormalObserver, validateNormalPackSourceClosure } from './rop1-normal-realm.mjs';
 import { validateNormalAppClosure } from './rop1-normal-app-closure.mjs';
 import { deriveNormalNativeSymbols } from './rop1-normal-elf-metadata.mjs';
 import { verifyRenderObservationOrder, completedBeforeObservation } from './rop1-render-observation-order.mjs';
@@ -436,18 +437,29 @@ function verifyWeb(w, root, inventory, directory, budget) {
   assert.deepEqual(w.dom.limits, ['Static CPU DOM, not browser HTML/CSS/GPU/OS proof']);
   const modules = new Map(); let observer = 0;
   assert.ok(Array.isArray(w.modules) && w.modules.length > 0 && w.modules.length <= 1024);
-  for (const m of w.modules) { checkpoint(budget); assert.ok(inside(resolve(root, 'src'), resolve(m.path)) && /\.js$/.test(m.path));
+  const observerEntries = w.modules.filter(m => m.observer_appended === true); assert.equal(observerEntries.length, 1);
+  const sourceRoot = resolve(root, 'src'), entry = resolve(observerEntries[0].path);
+  const entryRelative = normalSourceRelative(entry, sourceRoot);
+  assert.ok(isNormalObserverEntryPath(entryRelative), 'Observer-bearing entry must be app.js or packs/rop1/index.js');
+  const legacyEntry = entryRelative !== 'packs/rop1/index.js';
+  for (const m of w.modules) { checkpoint(budget); assert.ok(inside(sourceRoot, resolve(m.path)) && /\.js$/.test(m.path));
     assert.equal(m.identifier, pathToFileURL(resolve(m.path)).href); assert.ok(!modules.has(m.identifier));
     sourceBytes(m, inventory, NORMAL_SOURCE_MODULE_LIMIT_BYTES); assert.equal(typeof m.observer_appended, 'boolean');
-    const app = resolve(m.path) === resolve(root, 'src/app.js'); assert.equal(m.observer_appended, app, 'Only app gets exact read-only suffix');
+    const app = resolve(m.path) === entry; assert.equal(m.observer_appended, app, 'Only the observer-bearing entry gets the exact read-only suffix');
     if (app) { observer++; assert.ok(!m.source.includes('__ropAuditReadOnlyOwnerReferences')); }
-    assert.equal(digest(m.source + (app ? NORMAL_APP_OBSERVER : '')), m.compiled_sha256, 'Exact original source prefix/read-only suffix');
+    assert.equal(digest(m.source + (app ? (legacyEntry ? NORMAL_APP_OBSERVER : NORMAL_PACK_OBSERVER) : '')), m.compiled_sha256, 'Exact original source prefix/read-only suffix');
     assert.deepEqual(m.sites, clockSites(m.source), 'Clock site AST must be independently reconstructed'); modules.set(m.identifier, m);
   }
   assert.equal(observer, 1);
-  const app = modules.get(pathToFileURL(resolve(root, 'src/app.js')).href);
-  validateNormalObserver(app.source); validateNormalAppClosure(app.source, w.app_closure);
-  assert.equal(w.app_closure_use, 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX');
+  const app = modules.get(pathToFileURL(entry).href);
+  const packRows = [...modules.values()].map(m => ({ path: normalSourceRelative(m.path, sourceRoot), bytes: m.bytes, sha256: m.sha256 }))
+    .filter(row => isNormalPackSourcePath(row.path));
+  if (legacyEntry) {
+    validateNormalObserver(app.source); validateNormalAppClosure(app.source, w.app_closure);
+    assert.equal(w.app_closure_use, 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX');
+  } else {
+    assert.equal(w.app_closure_use, NORMAL_PACK_CLOSURE_USE); validateNormalPackSourceClosure(w.app_closure, packRows);
+  }
   const edges = new Map();
   for (const m of modules.values()) { checkpoint(budget); const ast = parse(m.source, { ecmaVersion: 'latest', sourceType: 'module' }), imports = [];
     for (const statement of ast.body) if (statement.type === 'ImportDeclaration' || statement.type === 'ExportAllDeclaration' || statement.type === 'ExportNamedDeclaration' && statement.source) {
@@ -457,7 +469,7 @@ function verifyWeb(w, root, inventory, directory, budget) {
     } edges.set(m.identifier, imports);
   }
   const reachable = new Set(), visit = id => { if (reachable.has(id)) return; reachable.add(id); for (const next of edges.get(id)) visit(next); };
-  visit(pathToFileURL(resolve(root, 'src/app.js')).href);
+  visit(pathToFileURL(entry).href);
   // This registered first-room profile contains no runtime-only module load.
   assert.equal(reachable.size, modules.size, 'Every compiled module belongs to the complete static entry graph');
   let clock = START, advances = 0, reads = 0, compiled = 0, context = null; const seenModules = new Set(), scripts = new Map();

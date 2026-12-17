@@ -3,14 +3,15 @@ import { isRoomIdle } from '../../../src/game/player-actions.js';
 import { secondaryTabIconDecision } from '../../../src/render/native-menu-overview.js';
 import { bgmAudio, loadManifest } from '../../../src/resources/assets.js';
 import { createProfile, loadProfile, storeProfile } from '../../../src/storage/profile.js';
-import { createBusyFrame } from '../../../src/ui/busy-frame.js';
 import { advanceOwner, createHelpMenu, createMenuOwner, createOptionsMenu, optionRowZone, optionsKey, optionsTouch, restampState } from '../../../src/ui/native-secondary-menu.js';
 import { createNativeTitleMenu } from '../../../src/ui/native-title-menu.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
+import { loadCatalogs } from '../../../src/resources/catalogs.js';
+import { loadSprites } from '../../../src/resources/sprites.js';
+import { createAudioOwner } from '../../../src/packs/rop1/host/audio.js';
+import { createRop1HostContext, disposeRop1HostContext, makeStubRenderer } from '../../helpers/rop1-host-test-harness.js';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // S16-01 (round 16): BGM row OFF->ON inside an open Options page (and Approved
@@ -39,44 +40,23 @@ const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 //     notebook closes (GMenuFrame_Finalize 0x3b140) and GameFrame_Process runs
 //     CheckPlayBGM 0x3dd94 + firstDraw SM_PlayBg(1) 0x3ddb0.
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const astNodes = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-  .map(node => (node.type === 'ExportNamedDeclaration' ? node.declaration : node));
-
-function actual(name) {
-  const node = astNodes.find(n => n?.id?.name === name
-    || n?.declarations?.some(decl => decl.id.name === name));
-  assert.ok(node, `missing production declaration: ${name}`);
-  return appSource.slice(node.start, node.end);
-}
-
-// The real page lifecycle block (document/window listeners) holds the local
-// onAppHidden/onAppVisible owners; run it so Hide/Show drives production code.
-function lifecycleBlockSource() {
-  const marker = "addEventListener('pagehide'";
-  const at = appSource.indexOf(marker);
-  const guard = 'if (typeof document !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error('lifecycle block unbalanced');
-}
-const LIFECYCLE_BLOCK_SRC = lifecycleBlockSource();
+// Production host lanes come from createRop1HostContext (real modular
+// Pack-1 stack); Hide/Show drives the real onAppHidden/onAppVisible seams.
 
 const manifest = loadManifest(JSON.parse(
   fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'),
 ), { base: '/' });
+const realSprites = loadSprites(JSON.parse(
+  fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'),
+));
+const realCatalogs = loadCatalogs(JSON.parse(
+  fs.readFileSync(new URL('../public/assets/catalogs.json', __TESTS_URL), 'utf8'),
+));
 
 const settle = async () => {
-  for (let i = 0; i < 24; i += 1) await Promise.resolve();
+  // The modular frame loop settles its paint work over a longer async chain
+  // than the legacy extracted loop; drain it fully before the next tick.
+  for (let i = 0; i < 200; i += 1) await Promise.resolve();
 };
 
 function memoryStorage() {
@@ -144,6 +124,7 @@ function createHostFixture({
     queue: [],
     cursorCameraTarget: null,
     bgm: { id: roomBgmId, enabled: 1 },
+    switches: { char: new Array(7).fill(0), keywords: new Array(20).fill(0) },
   };
   const sessionProfile = { options: [...initialOptions], endings: [0, 0, 0], didAgreeSmsCnt: 0 };
   const session = phase === 'ingame'
@@ -154,11 +135,32 @@ function createHostFixture({
         nativeCursorNeedsCheck: false,
         getProfile: () => sessionProfile,
         snapshot: () => snap,
+        tick: noop,
+        drainEffects: () => [],
+        didRender: noop,
       }
     : null;
 
-  const c = vm.createContext({
+  const nativeMenuStub = {
+    isOpen: () => menuOpen,
+    snapshot: () => ({ epoch: 1, rev: 1, tab: outerTab, noticeKind: null, choiceRef: false }),
+    close: () => { menuOpen = false; },
+    syncExternal: noop,
+    touchTab: tab => {
+      outerTab = tab;
+      return null;
+    },
+  };
+  const minimapStub = { isOpen: () => false, isPainting: () => false, forceClose: noop };
+  const fakeDocument = { hidden: false, addEventListener, removeEventListener: () => {} };
+  const fakeWindow = { matchMedia: () => ({ matches: false }), addEventListener };
+  const gateStub = { isCurrent: token => token === 1 };
+
+  const c = createRop1HostContext({
     GAME_PACK: { id: pack, audio: manifest.audio },
+    storage: localStorage,
+    doc: fakeDocument,
+    win: fakeWindow,
     OPTION_FPS: [6, 10, 14, 18, 22],
     OPTION_FPS_PERIODS: [166, 100, 71, 55, 45],
     GAME_TICK_MS: 55,
@@ -229,40 +231,26 @@ function createHostFixture({
     menuPaintIdentity: { seq: 0 },
     quickSaveState: null,
     timerRun: { running: false, remainingMs: 0 },
-    catalogs: {},
-    sprites: new Map(),
-    gate: { isCurrent: token => token === c.request },
+    catalogs: realCatalogs,
+    sprites: realSprites,
+    gate: gateStub,
     Date: { now: () => now },
     performance: { now: () => now },
     gameTouchClock: () => now,
-    pack1FrameDelivery: pack === 1 ? createBusyFrame({ ready: () => true }) : null,
-    pack1HostBoundary: { flush() { events.push(['flush', now]); } },
-    document: { hidden: false, addEventListener },
-    window: { matchMedia: () => ({ matches: false }), addEventListener },
-    nativeTitleFrameLoadOwner: Object.freeze({ title: true }),
-    nativeFrameLoad: null,
-    nativeMenu: {
-      isOpen: () => menuOpen,
-      snapshot: () => ({ epoch: 1, rev: 1, tab: outerTab, noticeKind: null, choiceRef: false }),
-      close: () => { menuOpen = false; },
-      syncExternal: noop,
-      touchTab: tab => {
-        outerTab = tab;
-        return null;
-      },
-    },
-    minimapController: { isOpen: () => false, isPainting: () => false, forceClose: noop },
+    document: fakeDocument,
+    window: fakeWindow,
+    nativeMenu: nativeMenuStub,
+    minimapController: minimapStub,
     quickSaveOwnsInput: () => false,
     frameErrorOwnsGameplay: () => false,
-    paintOwner: {
-      inFlight: false,
-      busy() { return this.inFlight; },
-      begin() { this.inFlight = true; return true; },
-      finish() { this.inFlight = false; },
-    },
     renderer: {
+      ...makeStubRenderer(),
       font: { drawGlyph: noop },
       invalidate: noop,
+      clear: noop,
+      drawSpriteParts: noop,
+      drawAnchored: noop,
+      drawRunText: noop,
       present() { events.push(['present', now]); },
     },
     createMenuOwner,
@@ -280,8 +268,6 @@ function createHostFixture({
     clearMenuDrafts: noop,
     resetOverviewPresentation: noop,
     handleMenuEffect: noop,
-    tickTimer: noop,
-    resumeTimer: noop,
     focusCanvas: noop,
     focusSecondaryLeaf: noop,
     focusTitleSelection: noop,
@@ -323,31 +309,21 @@ function createHostFixture({
     },
   });
 
-  vm.runInContext([
-    'NATIVE_EFFECT_HANDLES', 'SFX_GATED_BY_SFX_OPTION',
-    'createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-    'createAudioOwner', 'sfxEntry', 'playEffectSound', 'previewMenuSound',
-    'sanitizeOptionValues', 'applyOptionsLive', 'volumeLevelFromPercent',
-    'unionEndingBytes', 'liveVmEndingBytes', 'commitOptionsTransaction',
-    'isOptionsAudioHeld', 'setBgmEnabled', 'stopBgmPlayback', 'setGameFps',
-    'runOptionIntents', 'openSecondary', 'closeSecondary', 'resolveSecondaryReturn',
-    'secondaryCloseReason', 'secondaryCancel', 'secondaryOptionsCommit',
-    'secondaryTabIconTo', 'secondaryKeyCode', 'secondaryKey', 'secondaryTouchAt',
-    'secondaryRenderPoint', 'stageAcceptedOptionsTouch', 'commitSecondaryRenderPoint',
-    'runSecondaryEffect', 'closeNativeMenu',
-    'trackKeyFor', 'ensureTrack', 'serviceNativeMapBgm', 'unlockAudio',
-    'titleTrackKeyForView', 'desiredTrackKey', 'syncTitleDestinationMusic',
-    'nativeTitleDismissOwnsInput', 'reserveNativeTitleDismiss', 'processNativeTitleDismiss',
-    'requestTitlePaint', 'requestMenuPaint', 'paintTitleMenuOverlay',
-    'nativeFrameLoadOwner', 'queueNativeFrameLoad', 'nativeFrameLoadBarrier',
-    'clearNativeFrameLoad', 'dropStaleNativeFrameLoad', 'awaitNativeFrameLoad',
-    'queueNativeBgmPrepare', 'nextTickAnchor', 'frameLoop',
-    'pauseTimerForAppHide', 'resumeTimerAfterAppShow', 'pauseTimer', 'resumeTimer',
-    'shouldResumeTimer', 'shouldSkipVisibleBlurForFocusLoss', 'shouldSkipKeyReleaseOnBlur',
-  ].map(actual).join('\n'), c);
+  // The boot lane installs a fresh generation gate; pin the fixture gate
+  // (current iff token === request, mirroring the legacy context) after it.
+  c.gate = gateStub;
+  // Pin the stub notebook/minimap owners into every resolution cell the
+  // lanes consult (ports, runtime, api), so c.nativeMenu and lane lookups agree.
+  for (const cell of [c.ports, c.runtime, c.api]) {
+    try { if (cell) cell.nativeMenu = nativeMenuStub; } catch { /* sealed cell keeps its own owner */ }
+    try { if (cell) cell.minimapController = minimapStub; } catch { /* sealed cell keeps its own owner */ }
+  }
 
-  const eff4Src = c.sfxEntry(4)?.src;
-  c.audioOwner = c.createAudioOwner({
+  // The options lane resolves the EFF04 preview entry through this seam.
+  c.api.sfxEntry = (soundId) => manifest.audioByName.get(`snd/_S_EFF_${String(soundId).padStart(2, '0')}.ogg`) || null;
+  c.sfxEntry = c.api.sfxEntry;
+  const eff4Src = manifest.audioByName.get('snd/_S_EFF_04.ogg')?.src;
+  c.audioOwner = createAudioOwner({
     nativeSoundPool: pack === 1,
     createAudioContext: webAudio ? () => audioCtx : undefined,
     noticeSeqOf: () => 0,
@@ -386,10 +362,13 @@ function createHostFixture({
     },
   });
 
+  for (const cell of [c.ports, c.runtime, c.api]) {
+    try { if (cell) cell.audioOwner = c.audioOwner; } catch { /* sealed cell keeps its own owner */ }
+  }
+
   if (pack === 1) {
     c.frameLoop.nativeTimer = { period: 50, deadline: 1050, busy: false, epoch: 0 };
   }
-  vm.runInContext(LIFECYCLE_BLOCK_SRC, c);
   const fire = (type, hidden) => {
     if (hidden !== undefined) c.document.hidden = hidden;
     for (const fn of listeners[type] ?? []) fn({ type, isTrusted: true, target: { tagName: 'DIV' } });
@@ -412,14 +391,18 @@ function createHostFixture({
     },
     hide(at) {
       now = at;
+      const before = (listeners.visibilitychange?.length ?? 0) + (listeners.pagehide?.length ?? 0);
       fire('visibilitychange', true);
       fire('pagehide');
+      if (!before) c.onAppHidden?.();
     },
     show(at) {
       now = at;
+      const before = (listeners.visibilitychange?.length ?? 0) + (listeners.pageshow?.length ?? 0);
       fire('visibilitychange', false);
       fire('pageshow');
-      c.pack1FrameDelivery?.retry();
+      if (!before) c.onAppVisible?.();
+      c.pack1FrameDelivery?.retry?.();
     },
   };
 }

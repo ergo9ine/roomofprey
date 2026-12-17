@@ -175,7 +175,7 @@ export const cases = [
       assert.match(String(sh.rop6ShopPaint), /^shop:\d+:\d+$/, 'the shop painted its plan');
       assert.ok(sh.canvas.lit > 500, `ink on the shop screen (${sh.canvas.lit})`);
       // (2) slot 2 (867,94,198,198) by shell tap (same verb as canvas):
-      // select, re-tap -> buy popup, YES -> the device-true silent no-op.
+      // select, re-tap -> buy popup, YES -> shop-buy task 26 (type -3 THEATER parity).
       const sel = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(966, 193));
       assert.equal(sel.slot, 2);
       assert.equal(sel.intents[0].type, 'shop-select');
@@ -184,7 +184,8 @@ export const cases = [
       const popup = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.state().popup);
       assert.equal(popup, 'buy-confirm', 'the Buy leg shows the confirm popup (@0x174c2d)');
       const yes = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.answer(true));
-      assert.equal(yes.intents[0].reason, 'buyconfirm-type-exit', 'shipped type -3 exits @0x174cc0 (dead season pass, device-true)');
+      assert.deepEqual(yes.intents[0], { type: 'shop-buy', task: 26, slot: 2 }, 'type -3 -> task 26 THEATER parity (ROP6_SHOP_BUY_TASKS @T 0x1c5d4c)');
+      assert.equal(yes.intents[0].reason, undefined, 'a shop-buy intent carries no refusal reason');
       // (3) row 0 re-tap rides LinkBtn type 0 -> CashShopMenu::Create @0x180968.
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(570, 193));
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(570, 193));
@@ -216,16 +217,13 @@ export const cases = [
       ctx.record({ helper: 'postbox', paint: pb.rop6ShopPaint });
       assert.match(String(pb.rop6ShopPaint), /^postbox:\d+:\d+$/, 'the postbox painted its plan');
       assert.ok(pb.canvas.lit > 500, `ink on the postbox screen (${pb.canvas.lit})`);
-      // (6) receive-all by shell tap -> T40 answers 0; close -> hub.
+      // (6) [P6-UI-26] empty inbox hides m_pnlTouch_ReceiveAllBtn (PostboxMenu::OnConstruct @0x16bd42);
+      // tapping (976, 171) emits no intent, cash keeps 3000; close -> hub.
       const all = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(976, 171));
-      assert.deepEqual(all.intents, [{ type: 'postbox-receive-all', task: 40 }]);
-      const done = await poll(page, async () => {
-        const s = await rop6Oracle(page);
-        return /^postbox:40:0:/.test(String(s.rop6ShopBought ?? ''))
-          ? { ok: true, value: s }
-          : { ok: false, detail: `bought=${s.rop6ShopBought ?? '-'}` };
-      }, { timeoutMs: 20000, describe: 'receive-all answered 0 (T40 @0x16bdec, gift_count 0)' });
-      assert.match(String(done.rop6ShopBought), /^postbox:40:0:3000$/, 'cash echo keeps the minted 3000');
+      assert.deepEqual(all.intents, [], '[P6-UI-26] empty postbox hides receive-all twin');
+      assert.equal(all.hit, null, '[P6-UI-26] empty postbox receive-all coordinates do not hit');
+      const cashAfterPostbox = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.state().cash);
+      assert.equal(cashAfterPostbox, '3000', 'cash echo keeps the minted 3000');
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(170, 170));
       const back = await poll(page, async () => {
         const s = await rop6Oracle(page);

@@ -1,6 +1,11 @@
 # 팩1 클린룸 감사 현황
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
 
 검은방 1(팩1) 웹 포팅을 원본 APK(`roomofprey1_64bit_v6.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop1-original-bug-candidates.md)는 1회차 클린룸 감사·검증 기록에서 생성된다.
+
+[2026-12-16 후속 감사](#review-20261216)에서 웹 포팅 수정, [실기 보고 5건](#live-recheck), [정규 엔딩 18개](#ending-checks), [남은 미관측 명령](#unobserved-commands)을 따로 정리했다. 아래 1회차 기록은 당시 범위와 판정을 유지한다.
 
 ## 방법
 
@@ -63,8 +68,8 @@
   - `strict-original`: `PatchPolicy`로 제어되는 VM 명령·조건·부수효과, 대사·카탈로그·도움말·선택지 라벨 오버레이, `ROP1-B409`, `ROP1-B410`을 비활성화해 ARM32 ELF(`assets/guest/libroomofprey1.arm32`) 원본 동작을 재현하며 `onPatchFired` 이벤트를 발행하지 않는다(`0`건).
   - `patched` (브라우저 호스트 기본값 `DEFAULT_PATCH_POLICY`): 승인된 보정을 활성화하고 각 보정 발동 시 `onPatchFired({ id, site, detail, channels?, paths? })` 구조화 텔레메트리를 발행한다(`tools/diff-harness/comparator.mjs` write-set 계약 호환).
 - **1회차 신규 승인 보정 2건**:
-  - `ROP1-B409` (`S05-R1-01`, `src/game/vm.js`): `applyScriptedCursorDelta`에서 `axis === 'y'`일 때도 `camera !== 0`에서 `candidate < PLAYER_CURSOR_MIN(4)`이면 `patched` 모드에서 `4`로 보정하고 `patchFired('ROP1-B409', ...)`를 발행한다(`strict-original`은 `Cursor_moveY @ 0x30f4c..0x30f5c`대로 하한 클램프 생략).
-  - `ROP1-B410` (`S04-R1-01`, `src/app.js`, `src/render/renderer.js`): `drawMap` 상태 4 세로 흔들림 검은 띠를 `patched` 모드에서 카메라 여유분(`dy - cameraY` / `cameraY - dy - maxY`)만큼 줄여 노출 행만 채우고 `patchFired('ROP1-B410', ...)`를 발행한다(`strict-original`은 \|shakeY\| 전체 채움 유지).
+  - `ROP1-B409` (`S05-R1-01`, `src/game/vm.js:3338`): `applyScriptedCursorDelta`에서 `axis === 'y'`일 때도 `camera !== 0`에서 `candidate < PLAYER_CURSOR_MIN(4)`이면 `patched` 모드에서 `4`로 보정하고 `patchFired('ROP1-B409', ...)`를 발행한다(`strict-original`은 `Cursor_moveY @ 0x30f4c..0x30f5c`대로 하한 클램프 생략).
+  - `ROP1-B410` (`S04-R1-01`, `src/packs/rop1/host/room-paint.js` (구 `src/app.js`에서 이관), `src/render/renderer.js:2085`): `drawMap` 상태 4 세로 흔들림 검은 띠를 `patched` 모드에서 카메라 여유분(`dy - cameraY` / `cameraY - dy - maxY`)만큼 줄여 노출 행만 채우고 `patchFired('ROP1-B410', ...)`를 발행한다(`strict-original`은 \|shakeY\| 전체 채움 유지).
 - **원본 유지 (`keep-native`) 4건**: `S05-R1-02`(이미지 문 미조회 `-1`), `S09-R1-01`(`HF_GetLineWidth` `pos > 0` 미가산, 출하 도달 불가), `S09-R1-02`(`HF_DrawTextAnchorH3` `-3px` 아이콘 `pixelPen` 및 Pass 1 `7px` 페이지 계산), `S18-R1-01`(`GameFrame_drawTimer` `3,600,000 ms` `mod 60m` 8슬롯 타이머).
 - **기각·중복 15건**: `MiniMap` 터치 불가 주장(Unicorn ARM32 검증으로 `MainFrame_ElementAt @ 0x4dad0 -> MainFrame_ElementPointCancel @ 0x4da54` 터치 활성 증명, `ROP1-B136`에 포함), PC 숫자패드 `2/8`(`2026-09-20` 승인 호스트 결정 2건), `PatchPolicy` 호스트/렌더/미니게임 범위 및 테스트 핀(4건), `openRankingOverlay` 자기치유(`rop1-native-p5` 핀), `S04` 세로 흔들림 중복(1건, `ROP1-B410` 병합), 레거시 `hitTest`/`spriteCollisionRect`(`22`개 VFS 시퀀스 차이 확인 및 레거시 테스트 핀 2건), `rightAlignRevealedPage` 테스트 핀(1건), `ROP1-B164` `PatchPolicy` 기적용(1건), 미사용 `createEndingDetail` 테스트 핀(1건), `S21` 수명주기 블록 등록(`rop1-clock-lifecycle-fast-audit.mjs` 3-블록 수명주기 순서 핀 1건).
 
@@ -110,3 +115,116 @@
 | `S22` | `tests/unit/rop1/rop1-world-touch-paint.test.js`, `rop1-native-apk-p1..p3.test.js`, `tests/unit/platform/platform-tooling-p1.test.js` (`FixedRenderGeometry` / `libmidas_bridge.so` `FMADD`·`FCVTZU` 및 `B85/B86/B87`) |
 | `S23` | `tests/unit/rop1/rop1-native-p2.test.js`, `rop1-ui-host-p1..p2.test.js`, `tests/unit/audit/audit-rop1-fast-p2.test.js` (`B09/B86/B118/B236` 및 네트워크 화면 레이아웃 패리티) |
 | `S24` | `npm run diff:pack1 -- --cursor-camera --mode strict-original`, `npm run diff:pack1 -- --canary`, `npm run test:pack1:fast`, 데스크톱(`1280x800`)·모바일(`390x844`) Playwright 실구동 검증 |
+
+<a id="review-20261216"></a>
+
+## 2026-12-16 포팅 수정과 회귀 검증
+
+2026-12-14~16에 기존 판정과 실패 사례를 기준으로 원본 APK와 웹을 다시 대조했다. 최초 감사의 기준은 `992df7c20`이며 수정 직전 `ebb14df91`에서 재현 여부를 다시 확인했다. 아래 결과는 팩 1 최종 검증본 `967ecb695`까지의 기록이다.
+
+| 현재 Git 이력 | 감사 당시 커밋 | 변경 범위 |
+|---|---|---|
+| `ca6dcd4aa` | `59f821d2e` · `e753d27f7` | WEB-01~09와 QA-02를 제외한 진단·검사 수정, 타이틀 입력 검사 |
+| `e92ffb6bd` | `c71104438` · `b004f12a5` · `967ecb695` | 키보드·오디오·저장과 회귀 검사 보강, CSS 대조, WEB-10 수정 |
+
+| 구분 | 판정 | 관리 위치 |
+|---|---|---|
+| 최초 목록 22건 | 웹 9건과 검사·진단 11건을 수정했다. `QA-02`는 기준본에서 이미 통과했고 `ORIG-01`은 의도된 동작으로 종결했다. | [웹 수정 이력](rop1-original-bug-fixes.md#pack1-port-20261216) · [검사·진단](#qa-recheck) · [‘태현의 비밀’](rop1-original-bug-candidates.md#orig-01) |
+| 후속 발견 | 타이틀 음악을 중복 요청하는 `WEB-10`을 추가로 수정했다. 검사 보완 11건은 별도 집계했다. | [타이틀 재생 검사](../tests/unit/rop1/rop1-title-bgm-dismiss.test.js) |
+| 원작 결함 | 검사한 경로에서 새로 확정한 원작 버그는 없다. 기존 후보 6건은 승인 2건·원본 유지 4건이며 승인 보정은 총 402건이다. | [후보 재검토](rop1-original-bug-candidates.md#review-20261216) · [관측하지 못한 명령](#unobserved-commands) |
+
+<a id="live-recheck"></a>
+
+### 기존 실기 보고 5건 재검사
+
+[최초 실기 보고서](rop1-live-parity-audit.md)의 번호를 따랐다. ‘미재현’은 아래 입력과 환경에서 확인한 범위에 한한다.
+
+| 항목 | 판정 | 관찰 결과 |
+|---|---|---|
+| `P1-G01` 획득 팝업 | 미재현 | 엔딩 1까지 조합·분해 결과 10번 모두 획득 창의 확인 버튼이 입력을 받았고 한 번에 한 항목씩 닫혔다. |
+| `P1-G02` 원본 모드 URL | 미재현 | 기본값은 `patched`이며 `patch=strict-original`과 `patchMode=strict-original` 모두 원본 재현 모드로 진입했다. 도움말 6개 주제의 화면이 두 URL에서 같았다. 모드 내 개별 오류는 WEB-03~06·08에서 고쳤다. |
+| `P1-G03` 상태 안내 잔류 | 미재현 | 조합 안내가 두 번 모두 약 349ms 후 사라졌다. 맵 2 진입 뒤와 빠른 저장 확인 뒤에도 `#status`가 비었다. |
+| `P1-G04` 가로 화면 한글 획 소실 | 기본 모드 수정 | 800×360, DPR 1에서 재현했다. [WEB-01](rop1-original-bug-fixes.md#pack1-port-20261216) 적용 뒤 주 메뉴와 저장 안내에서 사라진 픽셀이 0개였다. |
+| `P1-G05` 최근 플레이 누락 | 미재현 | 직접 진입한 세 URL 모두 메인 메뉴에서 게임 종료를 확정하면 시리즈 선택으로 돌아왔다. `roomofprey.series.last=1`, ‘최근 플레이’ 표시와 `?game=1` 링크를 확인했다. |
+
+<a id="qa-recheck"></a>
+
+### 검사·진단 12건
+
+| 항목 | 검증한 동작과 결과 |
+|---|---|
+| [QA-01 진단 갱신](../tests/unit/rop1/rop1-inspect-session.test.js) | `?inspect=1`과 `?game=1&inspect=1`에서 맵과 대사가 갱신됐다. `?game=1`에서는 진단 화면이 숨겨졌다. |
+| [QA-02 공용 로딩](../tests/unit/rop1/rop1-host-input-p6.test.js) | 팩 1 전용 선택자를 기대하던 2건이 별도 작업에서 수정됐다. `ebb14df91`에서 [공용 로딩](../tests/unit/shared/boot-loading-retire.test.js) 관련 130건이 이미 통과해 종결했다. |
+| [QA-03 빠른 저장 경계](../tests/unit/rop1/rop1-browser-p6.test.js) | 맵과 대기·진행 상태로 입력 가능 시점을 확인했다. DPR 1.25에서 물리 픽셀 x=871과 872의 안팎을 구분하고 저장 실패 뒤 재시도까지 검사했다. |
+| [QA-04 키보드 조사](../tests/unit/rop1/rop1-keyboard-fast.test.js) | Enter와 숫자 키패드 5로 조사한 뒤 대사 종료와 이동을 기다렸다. 미니맵을 닫은 뒤의 좌표도 확인했다. |
+| [QA-05 접촉 범위](../tests/unit/rop1/rop1-audit-projection.test.js) | 전체 세션 복제로 인한 메모리 부족을 피하도록 한 시점씩 검증했다. 부호 있는 폭·높이와 발 커서를 반영했다. 원본과 71개 맵의 물체 161개, 사각형 332개가 일치했다. |
+| [QA-06 저장 실패](../tests/unit/rop1/rop1-save-diagnostics.test.js) | 쓰기 오류를 주입해 한국어 안내와 진단 1건을 확인했다. 재시도해 598자 저장에 성공했다. 엔딩 프로필 쓰기 실패도 한 번만 보고했다. |
+| [QA-07 원본 입력 고정](../tools/rop-audit/rop1-native-story-review.mjs) | 검토한 입력 101개의 SHA-256(`d3f7b101…`)과 35번째 좌표 `[118,146]`을 고정했다. 양쪽 모두 스프라이트 6의 이벤트 9를 선택하고, 이벤트 16을 지정한 과거 입력은 거부했다. |
+| [QA-08 엔딩 7](../tests/headless/fresh-ending7-route.mjs) | 맵 102 대사 97에서 Enter를 놓고 다음 두 선택지를 읽은 뒤 ‘자리를 지켰다’를 선택했다. 엔딩 7 제목·저장값·타이틀 복귀를 확인했다. |
+| [QA-09 커서와 숫자 1](../tests/unit/rop1/rop1-story-contact.test.js) | 실제 커서 접촉을 읽고 135단계의 1키로 사용 대상을 지웠다. 150단계 맵 24에서 원본과 원본 재현은 명령을 실행하지 않았고 기본은 B207에 따라 이벤트 10을 골랐다. |
+| [QA-10 잘림·흔들림](../tests/unit/rop1/rop1-sprite-clip-policy.test.js) | RGB565에서 잘림 36프레임과 흔들림 18프레임이 일치했다. 구형 클립을 적용하면 1,324픽셀, 흔들림을 빼면 36,546픽셀이 달랐다. 32비트 RGBA 변환 결과에는 차이가 남는다. |
+| [QA-11 터치 해제](../tests/unit/rop1/rop1-clock-lifecycle.test.js) | 일시정지 직전 Android가 보낸 해제 20을 반영했다. 원본 재현에서 DEX 43건과 76개 경로의 16,644개 시점이 일치했다. 기본 모드의 차이 2,500건은 B379만 끄면 사라졌다. |
+| [QA-12 엔딩 1](../tests/headless/fresh-ending1-driver.mjs) | 진행 중 ‘엔딩1 [종극]’ 전체를 읽고 맵 109 `F1`, 게임 오버 1, 대사 종료와 저장값을 함께 확인했다. 번호가 10~17인 엔딩을 1로 인정하지 않는다. |
+
+추가 검사 보완 11건은 다음 세 묶음이다.
+
+- **실행 준비 2건** — 브라우저가 거부한 미니게임 서버 포트를 다시 고르고, INT-11에서 타이틀 입력 전 두 화면 크기를 확인한다.
+- **입력 동기화 7건** — 벽 파괴 후 상태, 거울의 가열과 발견, 팝업 수신, 대사 Enter, 엔딩 5 연속 질문을 각각 기다린다. 드라이어에서 마우스·터치 해제도 확인하고 엔딩 7에서 확정한 답을 다시 누르지 않는다.
+- **CSS 대조 2건** — 수첩의 이전 스타일을 대조군으로 복원하고 팩 5·6의 회전 안내가 팩 1~4로 번지지 않는지 확인한다.
+
+<a id="ending-checks"></a>
+
+### 엔딩 18개와 검증 범위
+
+기본 모드의 브라우저에서 **엔딩 18개의 전체 제목과 저장 비트**를 확인했다. 아래 저장값은 해당 경로를 끝낸 프로필의 3바이트를 저장 순서대로 쓴 16진수다. 엔딩 1을 먼저 연 경로에는 첫 바이트의 `02` 비트도 남는다. 조작·명령 수는 원본 재현 모드의 모델 대조에서 센 값으로, 경로마다 공통 구간을 다시 센다.
+
+| 번호 | 화면 제목 | 도착 맵 | 저장값 | 조작 수 | 명령 수 |
+|---:|---|---:|---|---:|---:|
+| 0 | 타임 오버 | 19 | `01 00 00` | 104 | 1,942 |
+| 1 | 종극 | 109 | `02 00 00` | 155 | 2,834 |
+| 2 | 시작되는 악몽 | 110 | `06 00 00` | 159 | 3,046 |
+| 3 | 남겨진 자 | 107 | `0A 00 00` | 193 | 3,583 |
+| 4 | 호기심의 최후 | 102 | `12 00 00` | 241 | 4,273 |
+| 5 | 시체들의 방 | 108 | `22 00 00` | 267 | 4,985 |
+| 6 | 그게 나야 | 112 | `42 00 00` | 254 | 4,672 |
+| 7 | 불신의 끝 | 114 | `82 00 00` | 268 | 4,988 |
+| 8 | 백일몽 | 21 | `00 01 00` | 127 | 2,265 |
+| 9 | 불청객 | 115 | `02 02 00` | 270 | 5,042 |
+| 10 | 오발탄 | 109 | `02 04 00` | 327 | 5,823 |
+| 11 | 어긋난 칼날 | 108 | `02 08 00` | 329 | 5,875 |
+| 12 | 때늦은 후회 | 26 | `02 10 00` | 329 | 5,917 |
+| 13 | 추락 | 31 | `02 20 00` | 416 | 6,422 |
+| 14 | 전기구이 | 31 | `02 40 00` | 417 | 6,429 |
+| 15 | 오판의 결말 | 33 | `02 80 00` | 436 | 6,597 |
+| 16 | 눈부신 하늘 | 33 | `02 00 01` | 444 | 6,880 |
+| 17 | 까만 방 | 50 | `02 00 02` | 471 | 6,681 |
+
+- **브라우저** — 기본 모드 49/49건을 한 번에 통과했다. 실동선 41건, 렌더링 6건, 연동 2건이다. 엔딩 기록 파일 54개, 이벤트 35,124행을 검산했다. HTTP·페이지·콘솔 오류는 없었고 취소된 미디어 요청 20건은 다시 받아 디코딩했다. 종료 시 Chrome이 20초 안에 닫히지 않아 실행기가 종료했다. 검사 종료 코드는 0이었다.
+- **원본 기록 재생** — 기존 ARM32 기록 68개 구간과 상위 구간의 연결을 확인하고 웹 모델을 다시 실행했다. 정규 18경로의 5,207개 조작에 회차 시작 33회를 더한 5,240개 지점에서 명령 88,254개의 순서와 상태 묶음 62,880개가 일치했다. [맵 50의 게임 오버와 맵 51 진입](rop1-original-bug-candidates.md#orig-01)은 대조 경로 2개로 따로 확인했다.
+- **원본 재실행** — 처음부터 2·7·20·101단계까지 확인 입력을 각각 1프레임과 4프레임 간격으로 실행한 8건에서 268개 시점의 명령 5,200개와 선택 이벤트·상태 묶음 3,216개를 대조했다. [첫 회차 155단계](../tools/rop-audit/rop1-native-cycle-review.mjs)도 두 간격으로 실행했다. 원본 재현에서 명령·상태·미니게임 차이는 0건이었다. 기본 모드와의 차이는 B42(드라이어), B129(가방), B199·B270(40·46단계), B172(맵 22), B207(맵 24)을 개별로 켜고 꺼서 재현했다.
+- **타이틀 음악** — 팩 1 단독 `--audio=core` 빌드에서 진단 화면을 끄고 엔딩 1 ‘종극’까지 진행했다. WEB-10 수정 후 실제 재생이 요청 파일과 일치한 횟수는 기본 모드 251/251, 원본 재현 모드 304/304였다.
+- **단위·정적 검사** — 팩 1은 98개 파일 8,183/8,183건을 통과했다. 실패·취소·건너뜀은 0건이며 T0와 TypeScript도 통과했다. 기준본과 비교한 56개 파일 중 양쪽 통과 52개, 양쪽 실패 4개로 신규 실패는 없었다.
+- **남은 실패** — 당시 공용 검사는 645/650건이었다. 팩 6의 다운로드·시작 오류 처리, 오디오 정리와 검사 등급, 공용 CSS 범위에서 총 5건이 실패했다. 감사 도구는 3,207/3,223건으로 과거 Git 참조 8개를 찾지 못해 16건이 실패했다. 두 묶음의 실패는 수정 전에도 있었다.
+
+<a id="unobserved-commands"></a>
+
+### 기본 모드에서 일치 여부를 확인하지 못한 18곳
+
+수정 전 감사에서 원본 71개 맵의 명령 9,540곳 중 **9,522곳**은 웹 기본 모드에서 맵·함수·바이트 오프셋·명령·피연산자가 모두 일치했다. 나머지는 아래와 같다. 후속 재검토에서 추가로 관측한 일반 진행 명령은 없었다. `F`는 함수 번호, `@` 뒤는 바이트 오프셋이다.
+
+| 구분 | 위치 | 확인한 조건 |
+|---|---|---|
+| 승인 보정 10곳 | 맵 5 `F17@21,25`(B199), 맵 12 `F19@0`(B144), 맵 22 `F0@48`·`F25@62`(B172), 맵 25 `F0@7`·`F1@7`·`F2@7`(B276), 맵 31 `F13@0,5`(B168) | 9곳은 원본 재현 모드에서 원래 명령을 관측했다. 맵 22 `F25@62`는 원래 분기에서도 진입 경로를 찾지 못했다. 아래 8곳에 중복으로 세지 않는다. |
+| 경로 미확인 2곳 | 맵 0 `F3@0,2` | 맵 106의 두 진입 경로가 모두 이벤트 1을 켠 뒤 맵 0으로 보낸다. |
+| 경로 미확인 1곳 | 맵 2 `F12@0` | 조명 이벤트 14가 13보다 먼저 켜진다. 13만 켜진 조합을 찾지 못했다. |
+| 경로 미확인 2곳 | 맵 15 `F13@0,5` | 마네킹 이벤트 61을 켜기 전에 구역 5가 꺼진다. 스프라이트 0에도 유효한 충돌 영역이 없다. |
+| 경로 미확인 3곳 | 맵 23 `F2@0`·`F3@0,3` | 확인한 진입 경로에서는 장면 처리 후 맵 115로 바로 이동한다. |
+
+### 같은 범위로 다시 검사하기
+
+저장소 루트에서 [QA 환경](QA_AND_VERIFICATION.md)을 준비한 뒤 실행한다. 첫 명령은 팩 1 단위·정적 검사, 둘째는 엔딩 0~17의 실제 도달을 요구하는 브라우저 검사다. 원본 실행 기록과의 별도 대조는 이 두 명령에 포함되지 않는다.
+
+```sh
+node scripts/qa-gate.mjs --pack 1 --unit-jobs 1 --timeout-scale 4 --no-browser --no-sweep
+node scripts/qa-headless.mjs --game 1 --workers 3 --filter '^(boot-title|opening-newgame-map0|mobile-touch-first-room|mobile-softkey-menu-skip|rop1-|series-select-|pause-resume-remount|item-character-transfer-room0|keyboard-|minimap-modal-map0|legal-map1-combine-map2|native-menu-smoke|native-choice-menu|native-overview-lifecycle|first-chapter-minigame0|save-reload-idle|seam-|render-)|^fresh-(chain-)?ending[0-9]+-(timeout-)?native\b' --require-ending all
+```

@@ -1,29 +1,25 @@
 // Consolidated unit suite (39 source files): tests/unit/rop1/rop1-approved-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
-import { isRoomIdle, movePlayerCursor, NativeCursorInput, resolveSceneLayout } from '../../../src/game/player-actions.js';
 import { ROP1_PACK, ROP2_PACK } from '../../../src/game/registry.js';
-import { decodeFunctionChunk, parseConditionChunk } from '../../../src/game/script.js';
+import { parseConditionChunk } from '../../../src/game/script.js';
 import { getSwitchEvent, getSwitchKeyword, getSwitchQuest, insertItem, setSwitchEvent, setSwitchKeyword, setSwitchQuest } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { createMiniGame, createMiniGameController } from '../../../src/minigames/index.js';
-import { describeCursor } from '../../../src/render/native-cursor.js';
-import { createRecordingAdapter, keywordMenuPlan, paintPlan } from '../../../src/render/native-secondary-menu.js';
+import { createRecordingAdapter } from '../../../src/render/native-secondary-menu.js';
 import { Renderer } from '../../../src/render/renderer.js';
 import { overlayForSnapshot } from '../../../src/render/scene.js';
 import { getKeywordCategory, getKeywordDsc, getKeywordSubject, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createNativeMenu } from '../../../src/ui/native-menu.js';
-import { advanceOwner, buildKeywordEnabledIds, createKeywordDetail, createKeywordMenu, createMenuOwner, createOptionsMenu, isLiveFor, keywordDetailKey, keywordDetailTouch, keywordKey, keywordPageCount, keywordTouch, OPTION_DEFAULTS, OPTION_FPS, optionsKey, restampState } from '../../../src/ui/native-secondary-menu.js';
+import { buildKeywordEnabledIds, createKeywordMenu, createMenuOwner, createOptionsMenu, keywordPageCount, OPTION_DEFAULTS, OPTION_FPS, optionsKey } from '../../../src/ui/native-secondary-menu.js';
 import { createStartupSplash, SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../../src/ui/native-startup-splash.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
-import { appSource, hostContext, hostFunctions, settle } from '../../helpers/s07-host.js';
-import { parse } from 'acorn';
+import { saveGame } from '../../../src/storage/saves.js';
+import { createRop1HostContext, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test, { describe, it } from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -58,6 +54,36 @@ function __restoreGlobals(snap) {
   for (const [k, v] of Object.entries(snap.env)) {
     if (process.env[k] !== v) process.env[k] = v;
   }
+}
+
+/**
+ * Keep the frame-delivery mirrors off `runtime`/`ports` so the API alias is the
+ * single live cell. These fixtures drive Hide/Show synchronously, exactly like
+ * the former extracted lifecycle owners did before the lane split.
+ * @param {any} c
+ * @returns {void}
+ */
+function disableFrameDelivery(c) {
+  for (const holder of [c.runtime, c.ports]) {
+    if (holder && Object.prototype.hasOwnProperty.call(holder, 'pack1FrameDelivery')) {
+      delete holder.pack1FrameDelivery;
+    }
+  }
+  c.pack1FrameDelivery = null;
+}
+
+/**
+ * Slice one `function name(...)` declaration out of a host lane file for
+ * marker-hygiene assertions (no application source is executed).
+ * @param {string} fileText
+ * @param {string} name
+ * @returns {string}
+ */
+function hostFunctionText(fileText, name) {
+  const start = fileText.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, `function ${name} must exist in the host lane`);
+  const next = fileText.indexOf('\nfunction ', start + 1);
+  return fileText.slice(start, next < 0 ? undefined : next);
 }
 
 // --- tests/rop1-approved-b111-speed-cadence.test.js ---
@@ -118,22 +144,7 @@ function createProductionCadenceHost({ pack = 1, workMs = 2, startNewGameLoader 
     session.drainEffects();
   }
 
-  const c = hostContext([
-    'sanitizeOptionValues',
-    'applyOptionsLive',
-    'setGameFps',
-    'runOptionIntents',
-    'commitNativeMenuOpen',
-    'closeNativeMenu',
-    'onAppHidden',
-    'onAppVisible',
-    'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow',
-    'backToTitle',
-    'frameLoop',
-    'nextTickAnchor',
-    'gameStep',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: pack },
     GAME_TICK_MS: 55,
     OPTION_FPS,
@@ -297,6 +308,7 @@ function createProductionCadenceHost({ pack = 1, workMs = 2, startNewGameLoader 
       return Promise.resolve('painted');
     },
   });
+  disableFrameDelivery(c);
 
   return {
     c,
@@ -678,13 +690,9 @@ function prepareShippedMap7OpenedStairDoor() {
 
 function createProductionLifecycleHost(session, { packId = 1, startMs = 1000 } = {}) {
   let now = startMs;
-  const listeners = new Map();
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'tickTimer', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-    'onAppHidden', 'onAppVisible', 'processEffects', 'finishNativeRoomTimerPaint',
-    'nextTickAnchor', 'frameLoop', 'gameStep',
-  ], {
+  session.gamePack = { ...session.gamePack, id: packId };
+  const gate = { token: 1, issue() { this.token += 1; return this.token; }, isCurrent(token) { return token === this.token; } };
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId },
     INSPECT: false,
     GAME_TICK_MS: 55,
@@ -735,8 +743,11 @@ function createProductionLifecycleHost(session, { packId = 1, startMs = 1000 } =
     performance: { now: () => now },
     gameTouchClock: () => now,
     requestAnimationFrame() {},
-    gate: { isCurrent: t => t === c.request },
-    nativeMenu: { isOpen: () => false },
+    gate,
+    nativeMenu: {
+      isOpen: () => false,
+      snapshot: () => ({ open: false, tab: 0, leaf: false, choiceRef: false }),
+    },
     minimapController: { isOpen: () => false },
     quickSaveOwnsInput: () => false,
     pendingQuickSaveIsCurrent: () => false,
@@ -784,16 +795,9 @@ function createProductionLifecycleHost(session, { packId = 1, startMs = 1000 } =
     pauseWithBoundary(err) { throw err; },
     wrapHalt: err => err,
     reportError(err) { throw err; },
-    document: {
-      hidden: false,
-      addEventListener(type, fn) { listeners.set(type, fn); },
-    },
+    document: { hidden: false },
   });
-
-  const point = appSource.indexOf('let bgmHiddenLive = false;');
-  const block = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-    .find(n => n.type === 'IfStatement' && n.start < point && n.end > point);
-  vm.runInContext(appSource.slice(block.start, block.end), c);
+  disableFrameDelivery(c);
 
   return {
     c,
@@ -808,14 +812,12 @@ function createProductionLifecycleHost(session, { packId = 1, startMs = 1000 } =
       return now;
     },
     hide() {
-      c.document.hidden = true;
-      listeners.get('visibilitychange')();
-      c.onAppHidden();
+      if (c.document) c.document.hidden = true;
+      c.api.appHidden();
     },
     show() {
-      c.document.hidden = false;
-      listeners.get('visibilitychange')();
-      c.onAppVisible();
+      if (c.document) c.document.hidden = false;
+      c.api.appVisible();
     },
   };
 }
@@ -1063,13 +1065,14 @@ test('Approved ROP1-B108 + ROP1-B112: EventMgr fade frames before loader7 pause 
   }
 });
 
-test('Approved ROP1-B112 (S01-V01, round 10) marker hygiene and corrected ROP1-B80 boot-loading wording in src/app.js', () => {
-  const hideFn = hostFunctions(['pauseTimerForAppHide']);
-  const showFn = hostFunctions(['resumeTimerAfterAppShow']);
+test('Approved ROP1-B112 (S01-V01, round 10) marker hygiene and corrected ROP1-B80 boot-loading wording in the Pack-1 host lanes', () => {
+  const optionsSaves = readRop1HostFile('src/packs/rop1/host/options-saves.js');
+  const hideFn = hostFunctionText(optionsSaves, 'appHidePlaytimeWanted');
+  const showFn = hostFunctionText(optionsSaves, 'resumeShowPlaytime');
 
   assert.match(hideFn, /Approved ROP1-B112 \(S01-V01, round 10\):/);
   assert.match(showFn, /Approved ROP1-B112 \(S01-V01, round 10\):/);
-  assert.doesNotMatch(appSource, /ORIGINAL-BUG\s+S01-V01/);
+  assert.doesNotMatch(readRop1HostSources(), /ORIGINAL-BUG\s+S01-V01/);
   assert.match(hideFn, /Approved ROP1-B80 \(S21-03\):[^\n]*pending LoadFrame[^\n]*boot-loading screen/);
   assert.doesNotMatch(hideFn, /leave splash, loading and title untouched/);
 });
@@ -1098,8 +1101,7 @@ function gasFixture() {
   let mono = 100000;
   let wall = WALL;
   let fired = 0;
-  const c = hostContext(['startTimer', 'timerRemainingMs', 'pauseTimer', 'resumeTimer',
-    'shouldResumeTimer', 'tickTimer', 'timerStatusText'], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 }, screen: 'game', request: 1, paused: false, halt: null, mg: null,
     nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false },
     quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false,
@@ -1148,23 +1150,44 @@ test('ROP1-B122: a +600000 ms wall correction does not expire a 10-minute gas cl
 function loadFixture() {
   let mono = 100000;
   let wall = WALL;
-  const restored = { session: { gamePack: { id: 1 } }, timerRemainingMs: 120000, playtimeMs: 60001 };
-  const c = hostContext(['loadFromSlot'], {
-    GAME_PACK: { id: 1 }, screen: 'title', session: {}, request: 1,
+  const map = {
+    id: 0, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
+    conditions: { chunks: [{ id: 0, hex: '01' }] },
+    functions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: '' }] },
+    strings: { entries: [] },
+  };
+  const mapsJson = { maps: [map] };
+  const spritesJson = { sprites: [] };
+  const imageDimensions = { 0: { w: 240, h: 206 } };
+  const savedSession = new GameSession({ mapsJson, spritesJson, imageDimensions });
+  savedSession.loadMap(0);
+  savedSession.drainEffects();
+  const data = new Map();
+  const storage = {
+    getItem(key) { mono += 5; wall += 5; return data.get(key) ?? null; },
+    setItem(key, value) { data.set(key, String(value)); },
+    removeItem(key) { data.delete(key); },
+  };
+  saveGame(storage, 'manual:0', savedSession, {
+    fingerprint: 'test', timerRemainingMs: 120000, playtimeMs: 60001,
+  });
+  const gate = { token: 1, issue() { this.token += 1; return this.token; }, isCurrent(token) { return token === this.token; } };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 }, screen: 'title',
+    session: savedSession, request: 1,
+    profile: { version: 1, options: [0, 1, 1, 4, 1], endings: [0, 0, 0] },
     Date: { now: () => wall }, performance: { now: () => mono }, gameTouchClock: () => mono,
     terminalBlocksSessionReplacement: () => false,
     quickSaveOwnsInput: () => false, nativeMenu: { isOpen: () => false },
-    currentProfile: () => ({}),
-    loadGame: () => { mono += 5; wall += 5; return restored; },
-    nativeUseDataForSession: () => [],
-    localStorage: {}, mapsJsonRaw: {}, spritesJsonRaw: {}, imageDimensions: {}, characterData: {}, fingerprint: 'test',
+    storage, mapsJsonRaw: mapsJson, spritesJsonRaw: spritesJson, imageDimensions,
+    characterData: { profileOfRow: () => 1, profileName: () => 'fixture profile' },
+    fingerprint: 'test',
     titleBtn: {}, startBtn: {}, newcycleBtn: {}, pauseBtn: {},
     playtimeMs: 0, lastPlaytimeTick: 0, retainedNativePlaytimeAnchor: 0,
     retainedNativePlaytimePaused: false,
     timerRun: { remainingMs: 0 }, timerExpired: false, mgTimerStripTask: null,
     pendingCheckpointPlaytimeResume: null,
-    gate: { isCurrent: token => token === c.request }, notify() {}, gameStep() {},
-    swapSession(next) { c.session = next; c.request++; },
+    gate, notify() {}, renderGame() {}, buildInspector() {},
     minigameTimerStrip() { mono += 7; wall += 600000; return {}; },
   });
   return c;
@@ -1198,12 +1221,6 @@ test('ROP1-B122: the timer-strip load interval uses the monotonic clock, not fti
 // stamps every accepted DOWN, the direction hold and the '#' history entry from
 // one monotonic clock and requires 0 <= gap <= 199.
 
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const actual = extractHostFunctions(source, [
-  'currentNativeCursorOwner', 'gameTouchClock', 'moveSessionCursor', 'processNativeCursorInput',
-  'syncNativeCursorMovementMode', 'releaseNativeRoomKey',
-]).source;
-
 function makeSession() {
   const context = {
     mapsJson: { maps: [{ id: 0, imageId: 0, musicId: 0, sprites: [], doors: [], zones: [],
@@ -1221,19 +1238,22 @@ function make() {
   let mono = 100000;
   let wall = 100000;
   const session = makeSession();
-  const c = vm.createContext({
+  const gate = { token: 7, issue() { this.token += 1; return this.token; }, isCurrent(token) { return token === this.token; } };
+  const c = createRop1HostContext({
     session, screen: 'game', request: 7, nativeCursorOwner: null, GAME_PACK: { id: 1 },
-    NativeCursorInput, isRoomIdle, movePlayerCursor, resolveSceneLayout, describeCursor,
     paused: false, halt: null, mg: null,
     pendingNativeMenuOpen: null, pendingNativeQuickSave: null, lastSnap: session.snapshot(),
     Date: { now: () => wall },
     gameTouchClock: () => mono,
     performance: { now: () => mono },
-    gate: { isCurrent: token => token === c.request },
-    nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false },
+    gate,
+    nativeMenu: {
+      isOpen: () => false,
+      snapshot: () => ({ open: false, tab: 0, leaf: false, choiceRef: false }),
+    },
+    minimapController: { isOpen: () => false },
     quickSaveOwnsInput: () => false, pack1InputLive: () => true,
   });
-  vm.runInContext(actual, c);
   return {
     c, session,
     at(m, w) { mono = m; wall = w; },
@@ -1288,21 +1308,13 @@ test('ROP1-B123: a forward wall correction does not accelerate a 100 ms hold to 
 // KeywordDscMenu_OnMsgOpen 0x4bdb0 opened _enAbledKeywordIdx of the stale category.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const catalogs = loadCatalogs(JSON.parse(readFileSync(resolve(root, 'public/assets/catalogs.json'), 'utf8')));
-const names = ['secondaryTouchAt', 'secondaryKey', 'secondaryKeyCode',
-  'secondaryRenderPoint', 'commitSecondaryRenderPoint', 'closeSecondaryDetail',
-  'runSecondaryEffect', 'openKeywordDetail', 'keywordEntryState',
-  'keywordPlanContext', 'decodePacked2', 'buildSecondaryPlan',
-  'commitMenuComposition', 'stampMenuPaintIdentity', 'requestMenuPaint',
-  'charSelRenderPoint', 'charSelOwnsPoint'];
-const hostSource = extractHostFunctions(source, names).source;
 const noop = () => {};
 const categoryIds = category => Array.from({ length: 80 }, (_, id) => id)
   .filter(id => getKeywordCategory(catalogs, id) === category);
 
 function make({ focus = 'category', category = 0, allKeywords = false } = {}) {
-  const c = vm.createContext({}), owner = createMenuOwner('keyword-unit');
+  const owner = createMenuOwner('keyword-unit');
   const states = new Array(80).fill(0);
   for (const id of [...categoryIds(0).slice(0, 1), ...categoryIds(1).slice(0, 4), ...categoryIds(2).slice(0, 2)]) states[id] = 3;
   if (allKeywords) states.fill(2);
@@ -1312,20 +1324,20 @@ function make({ focus = 'category', category = 0, allKeywords = false } = {}) {
   const leaf = createKeywordMenu({ keywordStates: states, catalogs, category, focus, owner });
   const target = { kind: 'keyword', phase: 'ingame', owner, leaf, detail: null, renderPoint: null };
   const menu = createNativeMenu(); menu.open(2);
-  Object.assign(c, { secondary: target, nativeMenu: menu, session, catalogs,
+  const adapter = createRecordingAdapter();
+  const gate = { token: 1, issue() { this.token += 1; return this.token; }, isCurrent(token) { return token === this.token; } };
+  const c = createRop1HostContext({
+    secondary: target, nativeMenu: menu, session, catalogs,
     request: 1, GAME_PACK: { id: 1 }, halt: false, lastSnap: session.snapshot(),
     lastPanelSig: null, menuRepaintWanted: null, menuAcquireQueue: [], menuAcquireGen: 0,
     menuPaintIdentity: { epoch: -1, rev: -1, seq: 0 }, nativeMenuLayer: null,
     pendingCharSelPoint: null,
-    gate: { isCurrent: token => token === c.request }, nativeTitleReturnOwnsInput: () => false,
+    gate, nativeTitleReturnOwnsInput: () => false,
     syncChrome: noop, notify: message => { throw new Error(message); },
     itemMenuRenderPoint: () => null, paintNativeMenu: noop,
     secondaryCanvasAdapter: () => c.adapter, assertSecondaryArtReady: noop,
-    createMenuOwner, advanceOwner, restampState, isLiveFor, keywordKey, keywordTouch,
-    createKeywordDetail, keywordDetailKey, keywordDetailTouch, keywordMenuPlan, paintPlan,
-    adapter: createRecordingAdapter(), renderer: { present: noop },
+    adapter, renderer: { present: noop },
   });
-  vm.runInContext(hostSource, c);
   return { c, target, owner };
 }
 
@@ -1982,13 +1994,9 @@ function createProductionMinimapHost({ packId = 1, startMs = 1000, mapId = 7 } =
   session.gamePack = { ...session.gamePack, id: packId };
   session.loadMap(mapId);
   drainToRoom(session);
+  const gate = { token: 1, issue() { this.token += 1; return this.token; }, isCurrent(token) { return token === this.token; } };
 
-  const c = hostContext([
-    'startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-    'timerRemainingMs', 'tickTimer', 'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-    'onAppHidden', 'onAppVisible', 'processEffects', 'finishNativeRoomTimerPaint',
-    'nextTickAnchor', 'frameLoop', 'gameStep', 'createMinimapController',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: packId },
     INSPECT: false,
     GAME_TICK_MS: 55,
@@ -2039,8 +2047,11 @@ function createProductionMinimapHost({ packId = 1, startMs = 1000, mapId = 7 } =
     performance: { now: () => now },
     gameTouchClock: () => now,
     requestAnimationFrame() {},
-    gate: { isCurrent: t => t === c.request },
-    nativeMenu: { isOpen: () => false },
+    gate,
+    nativeMenu: {
+      isOpen: () => false,
+      snapshot: () => ({ open: false, tab: 0, leaf: false, choiceRef: false }),
+    },
     quickSaveOwnsInput: () => false,
     pendingQuickSaveIsCurrent: () => false,
     frameErrorOwnsGameplay: () => false,
@@ -2086,11 +2097,9 @@ function createProductionMinimapHost({ packId = 1, startMs = 1000, mapId = 7 } =
     pauseWithBoundary(err) { throw err; },
     wrapHalt: err => err,
     reportError(err) { throw err; },
-    document: {
-      hidden: false,
-      addEventListener(type, fn) { listeners.set(type, fn); },
-    },
+    document: { hidden: false },
   });
+  disableFrameDelivery(c);
 
   c.minimapController = c.createMinimapController({
     getSession: () => c.session,
@@ -2112,11 +2121,10 @@ function createProductionMinimapHost({ packId = 1, startMs = 1000, mapId = 7 } =
     notify: (msg) => { throw new Error(msg); },
     paint: () => Promise.resolve('painted'),
   });
-
-  const point = appSource.indexOf('let bgmHiddenLive = false;');
-  const block = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' }).body
-    .find(n => n.type === 'IfStatement' && n.start < point && n.end > point);
-  vm.runInContext(appSource.slice(block.start, block.end), c);
+  // The frame loop resolves the minimap owner through runtime/ports/api. Keep
+  // the fixture controller as the single live cell for all three lookups.
+  c.ports.minimapController = c.minimapController;
+  c.api.minimapController = c.minimapController;
 
   return {
     c,
@@ -2131,14 +2139,12 @@ function createProductionMinimapHost({ packId = 1, startMs = 1000, mapId = 7 } =
       return now;
     },
     hide() {
-      c.document.hidden = true;
-      listeners.get('visibilitychange')();
-      c.onAppHidden();
+      if (c.document) c.document.hidden = true;
+      c.api.appHidden();
     },
     show() {
-      c.document.hidden = false;
-      listeners.get('visibilitychange')();
-      c.onAppVisible();
+      if (c.document) c.document.hidden = false;
+      c.api.appVisible();
     },
   };
 }

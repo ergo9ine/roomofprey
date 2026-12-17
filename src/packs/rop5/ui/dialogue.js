@@ -20,10 +20,11 @@
  *
  * @module ui/rop5/dialogue
  */
-import { rop5UiError } from './errors.js';
-import { roP5AdjustAreaByAnchor, roP5ClipToSurface } from './coords.js';
+import { rop5UiError } from '../core/errors.js';
+import { roP5AdjustAreaByAnchor, roP5ClipToSurface } from '../core/coords.js';
 import { alignCflX as alignRoP5X, alignCflY as alignRoP5Y } from '../../../platform/primitives/cfl-draw.js';
-import { paintRoP5Text } from '../render/text.js';
+import { paintRoP5Text, ROP5_TEXT_OUTLINE_WIDTH, rop5TextOutlinePad } from '../render/text.js';
+import { ROP5_FONT_SLOTS, formatRop5CssFont, rop5QuoteFontFamily } from '../render/typography.js';
 import { getRoP5SoundFileName } from '../core/tables.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
 
@@ -208,21 +209,68 @@ export function refreshRoP5Flags(text) {
  * @returns `{lines: [{start, end, fill, outline, width}], endFill, endOutline}`
  * (`start`/`end` = raw byte spans, tags included, `\n` excluded).
  */
+function layoutLineTagStep(bytes, pos, end, st, patchPolicy) {
+  const b = bytes[pos];
+  if (b === ROP5_TAG_ON) {
+    const tag = consumeColorTagOn(bytes, pos, end, patchPolicy);
+    if (tag.index !== null) {
+      st.fill = tag.index;
+      st.stack.push(ROP5_TAG_ON);
+      st.pending = { pos, is07: true };
+    }
+    return pos + tag.advance;
+  }
+  if (b === ROP5_TAG_OFF) {
+    if (st.stack.length > 0) {
+      const top = st.stack.pop();
+      if (top === ROP5_TAG_ON) st.fill = ROP5_TAG_DEFAULT;
+      else if (top === ROP5_TAG_OUTLINE_LETTER) st.outline = ROP5_TAG_DEFAULT;
+    }
+    st.pending = null;
+    return pos + 1;
+  }
+  if (b === ROP5_TAG_SKIP) {
+    const letter = pos + 1 < end ? bytes[pos + 1] : 0;
+    st.stack.push(letter);
+    const term = endTagRoP5(bytes, pos + 1, end);
+    if (letter === ROP5_TAG_OUTLINE_LETTER) {
+      st.outline = calcRoP5Arg(bytes, pos + 1, term) & 0xff;
+      st.pending = { pos, is07: false };
+    }
+    return term;
+  }
+  if (b === ROP5_TAG_END8) return pos + 1;
+  if (b === ROP5_TAG_ALIGN) return Math.min(pos + 2, end);
+  return -1;
+}
+
+function rewriteOverflowCursor(st, b) {
+  if (st.pending !== null) {
+    if (st.pending.is07) st.fill = ROP5_TAG_DEFAULT;
+    return st.pending.pos;
+  }
+  if (b === 0x6f) st.outline = ROP5_TAG_DEFAULT;
+  return -1;
+}
+
 export function layoutRoP5Dialogue(text, opts = {}) {
   const bytes = asBytes(text);
   const maxWidth = opts.maxWidth ?? 0;
   const maxLines = opts.maxLines ?? 0xffffffff;
   const measure = opts.measure;
   if (typeof measure !== 'function') fail('dialogue/no-measure', 'layout needs a measure callback');
-  let fill = (opts.startFill ?? ROP5_TAG_DEFAULT) & 0xff;
-  let outline = (opts.startOutline ?? ROP5_TAG_DEFAULT) & 0xff;
-  const stack = [];
+  const st = {
+    fill: (opts.startFill ?? ROP5_TAG_DEFAULT) & 0xff,
+    outline: (opts.startOutline ?? ROP5_TAG_DEFAULT) & 0xff,
+    stack: [],
+    pending: null,
+  };
   const lines = [];
   const end = bytes.length;
   let cursor = 0;
   while (cursor < end && lines.length < maxLines) {
-    const lineFill = fill;
-    const lineOutline = outline;
+    const lineFill = st.fill;
+    const lineOutline = st.outline;
     const start = cursor;
     let width = 0;
     // Pending-tag rewind (r7): {pos, is07} of the last `\x07` / `\fo` tag.
@@ -230,7 +278,7 @@ export function layoutRoP5Dialogue(text, opts = {}) {
     // `r7=0 @0x198476`; `\x0b` jumps there `@0x198362`); spaces/tabs/other
     // tags leave it (`@0x19846c`). Reset per line, exactly like the engine
     // (next-line loop re-enters at `@0x1982ce`, past `movs r7,#0`).
-    let pending = null;
+    st.pending = null;
     let lfBreak = false;
     while (cursor < end) {
       const b = bytes[cursor];
@@ -240,43 +288,9 @@ export function layoutRoP5Dialogue(text, opts = {}) {
         lfBreak = true;
         break;
       }
-      if (b === ROP5_TAG_ON) {
-        const tag = consumeColorTagOn(bytes, cursor, end, opts?.patchPolicy);
-        if (tag.index !== null) {
-          fill = tag.index;
-          stack.push(ROP5_TAG_ON);
-          pending = { pos: cursor, is07: true };
-        }
-        cursor += tag.advance;
-        continue;
-      }
-      if (b === ROP5_TAG_OFF) {
-        if (stack.length > 0) {
-          const top = stack.pop();
-          if (top === ROP5_TAG_ON) fill = ROP5_TAG_DEFAULT;
-          else if (top === ROP5_TAG_OUTLINE_LETTER) outline = ROP5_TAG_DEFAULT;
-        }
-        pending = null;
-        cursor += 1;
-        continue;
-      }
-      if (b === ROP5_TAG_SKIP) {
-        const letter = cursor + 1 < end ? bytes[cursor + 1] : 0;
-        stack.push(letter);
-        const term = endTagRoP5(bytes, cursor + 1, end);
-        if (letter === ROP5_TAG_OUTLINE_LETTER) {
-          outline = calcRoP5Arg(bytes, cursor + 1, term) & 0xff;
-          pending = { pos: cursor, is07: false };
-        }
-        cursor = term;
-        continue;
-      }
-      if (b === ROP5_TAG_END8) {
-        cursor += 1;
-        continue;
-      }
-      if (b === ROP5_TAG_ALIGN) {
-        cursor = Math.min(cursor + 2, end);
+      const tagNext = layoutLineTagStep(bytes, cursor, end, st, opts?.patchPolicy);
+      if (tagNext >= 0) {
+        cursor = tagNext;
         continue;
       }
       // Printable char (UTF-8 step per `@0x1983c0`, incl. space/tab).
@@ -293,16 +307,12 @@ export function layoutRoP5Dialogue(text, opts = {}) {
         // wrapping at a literal `o` with no tag pending (engine quirk;
         // unobservable in shipped strings: no `\x0c` in the corpus).
         // `*r7==0x0c` matches neither rule: no `\x0c` rewind undo.
-        if (pending !== null) {
-          cursor = pending.pos;
-          if (pending.is07) fill = ROP5_TAG_DEFAULT;
-        } else if (b === 0x6f) {
-          outline = ROP5_TAG_DEFAULT;
-        }
+        const rewind = rewriteOverflowCursor(st, b);
+        if (rewind >= 0) cursor = rewind;
         break;
       }
       width += w;
-      if (checksOverflow) pending = null;
+      if (checksOverflow) st.pending = null;
       cursor += len;
     }
     const lineEnd = lfBreak ? cursor - 1 : cursor;
@@ -314,7 +324,7 @@ export function layoutRoP5Dialogue(text, opts = {}) {
     lines.push({ start, end: lineEnd, fill: lineFill, outline: lineOutline, width });
     if (cursor >= end) break;
   }
-  return { lines, endFill: fill, endOutline: outline };
+  return { lines, endFill: st.fill, endOutline: st.outline };
 }
 
 /**
@@ -388,6 +398,213 @@ export function normalizeRoP5PrintForm(form) {
   const key = form.toUpperCase();
   if (key === 'S' || key === 'B' || key === 'NA') return key;
   fail('dialogue/bad-form', `print form ${form}`);
+}
+
+// ---------------------------------------------------------------------------
+// TalkS corner controls (`1_1.bin` regs 56..59): native rects, press art
+// ---------------------------------------------------------------------------
+
+/**
+ * Native TalkS control sprites (`Sprite 5` rest/pressed pairs from
+ * `1_1.bin`; rest data indices are the shipped idle frames, pressed is the
+ * adjacent `0x2008001` control state). auto/backlog carry their touch regs
+ * (58/59); skip's rest sprite is reg 8 (`5:18` rest / `5:21` pressed — never
+ * `5:19`, the close/appear animation frame).
+ */
+export const ROP5_TALK_BUTTONS = Object.freeze({
+  auto: Object.freeze({
+    label: '자동', reg: 58,
+    rest: Object.freeze({ setNo: 5, dataIdx: 39 }),
+    pressed: Object.freeze({ setNo: 5, dataIdx: 42 }),
+  }),
+  backlog: Object.freeze({
+    label: '지난글', reg: 59,
+    rest: Object.freeze({ setNo: 5, dataIdx: 43 }),
+    pressed: Object.freeze({ setNo: 5, dataIdx: 46 }),
+  }),
+  skip: Object.freeze({
+    label: '건너뛰기', reg: 8,
+    rest: Object.freeze({ setNo: 5, dataIdx: 18 }),
+    pressed: Object.freeze({ setNo: 5, dataIdx: 21 }),
+  }),
+});
+
+/** Height of the skip sprite (`1_1.bin` regs 8..11) and the mid chips (37). */
+export const ROP5_TALK_SKIP_SIZE = Object.freeze({ w: 116, h: 49 });
+export const ROP5_TALK_CHIP_SIZE = Object.freeze({ w: 177, h: 37 });
+
+function talkSurface(surface) {
+  const w = Number.isFinite(surface?.width) && surface.width > 0 ? surface.width : 960;
+  const h = Number.isFinite(surface?.height) && surface.height > 0 ? surface.height : 640;
+  return { w, h };
+}
+
+/**
+ * Anchored TalkS control rect on a live surface. `skip` sits flush at the
+ * native `1_1.bin` anchor (`x = W - 116`, `y = H - 57`; `844,583` on
+ * 960x640) with no invented right margin.
+ * @param {'auto'|'backlog'|'skip'} name
+ */
+export function rop5TalkButtonRect(name, surface = null) {
+  if (!ROP5_TALK_BUTTONS[name]) fail('dialogue/talk-button', `unknown TalkS control ${name}`);
+  const { w, h } = talkSurface(surface);
+  if (name === 'auto') {
+    return Object.freeze({ x: Math.max(0, Math.round(w / 2) - 33), y: Math.max(0, h - 37), w: ROP5_TALK_CHIP_SIZE.w, h: ROP5_TALK_CHIP_SIZE.h });
+  }
+  if (name === 'backlog') {
+    return Object.freeze({ x: Math.max(0, Math.round(w / 2) + 145), y: Math.max(0, h - 37), w: ROP5_TALK_CHIP_SIZE.w, h: ROP5_TALK_CHIP_SIZE.h });
+  }
+  return Object.freeze({
+    x: Math.max(0, w - 116),
+    y: Math.max(0, h - 57),
+    w: ROP5_TALK_SKIP_SIZE.w,
+    h: ROP5_TALK_SKIP_SIZE.h,
+  });
+}
+
+/** Pressed/rest sprite reference for a TalkS control. */
+export function rop5TalkButtonArt(name, pressed = false) {
+  const spec = ROP5_TALK_BUTTONS[name];
+  if (!spec) fail('dialogue/talk-button', `unknown TalkS control ${name}`);
+  return pressed ? spec.pressed : spec.rest;
+}
+
+/** TalkS voice panel (`1_1.bin` reg 57, anchored top-left 86x85 on 960x640). */
+export const ROP5_TALK_VOICE_RECT = Object.freeze({ x: 0, y: 0, w: 86, h: 85, reg: 57 });
+
+/** Voice replay hitbox (`_pnlTouchVoice__OnKeypress`): the reg-57 rect, clipped to the surface. */
+export function rop5TalkVoiceRect(surface = null) {
+  const { w, h } = talkSurface(surface);
+  return Object.freeze({
+    x: 0, y: 0,
+    w: Math.min(ROP5_TALK_VOICE_RECT.w, w),
+    h: Math.min(ROP5_TALK_VOICE_RECT.h, h),
+  });
+}
+
+/** Native TalkS VoiceMark anchors from `1_1.bin` regs 41..43 (big) / 44..46
+ * (small): `Sprite 5` action 34 idle, 35 playing, 36 pressed, anchored at
+ * `x=51` with bottom offsets 188 / 168 on the 640 design height. */
+const ROP5_TALK_VOICE_MARK_ANCHOR = Object.freeze({
+  x: 51,
+  bigBottom: 188,
+  smallBottom: 168,
+  data: Object.freeze({ idle: 34, playing: 35, pressed: 36 }),
+});
+
+function rop5TalkVoiceMarkPoint(surface) {
+  const { w, h } = talkSurface(surface);
+  const small = isRoP5SmallUi(w, h);
+  const bottom = small ? ROP5_TALK_VOICE_MARK_ANCHOR.smallBottom : ROP5_TALK_VOICE_MARK_ANCHOR.bigBottom;
+  return {
+    x: Math.max(0, Math.min(ROP5_TALK_VOICE_MARK_ANCHOR.x, Math.floor(w))),
+    y: Math.max(0, Math.round(h - bottom)),
+  };
+}
+
+/**
+ * DrawVoiceMark indicator paint op (voiceMark stage @0x1516aa): present only
+ * while the mounted line carries a voice (`print.voice >= 0`). Uses the native
+ * `Sprite 5` VoiceMark cut from Form 2 TalkS (34 idle / 35 playing / 36 held)
+ * at the native anchored coordinates; the replay hit rect stays reg 57.
+ */
+export function rop5TalkVoiceMarkOp(voice, surface = null, opts = {}) {
+  if (!Number.isInteger(voice) || voice < 0) return null;
+  const options = opts ?? {};
+  const point = rop5TalkVoiceMarkPoint(surface);
+  const data = ROP5_TALK_VOICE_MARK_ANCHOR.data;
+  const dataIdx = options.pressed ? data.pressed : (options.playing ? data.playing : data.idle);
+  const sprite = Object.freeze({
+    setNo: 5,
+    dataIdx,
+    cutIdx: options.cutIdx ?? 0,
+  });
+  return Object.freeze({
+    stage: 'voiceMark',
+    role: 'voice-mark',
+    kind: 'sprite',
+    x: point.x,
+    y: point.y,
+    sprite,
+  });
+}
+
+/** True when (x, y) lands in the voice replay hitbox. */
+export function rop5TalkVoiceHit(voice, surface, x, y) {
+  if (!Number.isInteger(voice) || voice < 0) return false;
+  const r = rop5TalkVoiceRect(surface);
+  return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+}
+
+/**
+ * Pointer-down press tracker for TalkS corner controls (`P5-UI-11`).
+ * `captured` survives pointer moves; `pressed` is the live highlight and
+ * clears when the pointer leaves the captured control. Phase names match the
+ * play-loop touch records (`press` / `moved` / `release` / `cancelled`).
+ */
+export function createRoP5TalkPressTracker() {
+  return { captured: null, pressed: null };
+}
+
+/** Advance the TalkS press tracker one pointer record. */
+export function rop5TalkPressStep(tracker, phase, name = null) {
+  if (!tracker) fail('dialogue/talk-press', 'tracker required');
+  const valid = Object.prototype.hasOwnProperty.call(ROP5_TALK_BUTTONS, name);
+  let released = null;
+  if (phase === 'press') {
+    tracker.captured = valid ? name : null;
+    tracker.pressed = tracker.captured;
+  } else if (phase === 'moved') {
+    tracker.pressed = valid && tracker.captured === name ? name : null;
+  } else if (phase === 'release' || phase === 'cancelled') {
+    released = tracker.pressed;
+    tracker.pressed = null;
+    tracker.captured = null;
+  }
+  return Object.freeze({
+    pressed: tracker.pressed,
+    active: tracker.pressed !== null,
+    released,
+    captured: tracker.captured,
+  });
+}
+
+/** Active highlight style while a TalkS control is held (tint + inner ring). */
+export const ROP5_TALK_PRESS_STYLE = Object.freeze({
+  tint: 0x4cc2ff,
+  alpha: 0.14,
+  ring: 0x8fd8ff,
+  ringAlpha: 0.82,
+  inset: 1,
+});
+
+/**
+ * Paint op for the held TalkS control: a soft tint over the exact button rect
+ * plus a bright inner ring, so pointer-down is visible even when the pressed
+ * sprite frame is unavailable.
+ */
+export function rop5TalkPressOp(name, surface = null) {
+  const r = rop5TalkButtonRect(name, surface);
+  return Object.freeze({
+    kind: 'rect',
+    stage: 'uiOverlay',
+    role: `talk-press-${name}`,
+    el: Object.freeze({
+      color: ROP5_TALK_PRESS_STYLE.tint,
+      alpha: ROP5_TALK_PRESS_STYLE.alpha,
+      box: Object.freeze({ x: r.x, y: r.y, w: r.w, h: r.h }),
+    }),
+    ring: Object.freeze({
+      color: ROP5_TALK_PRESS_STYLE.ring,
+      alpha: ROP5_TALK_PRESS_STYLE.ringAlpha,
+      box: Object.freeze({
+        x: r.x + ROP5_TALK_PRESS_STYLE.inset,
+        y: r.y + ROP5_TALK_PRESS_STYLE.inset,
+        w: Math.max(0, r.w - ROP5_TALK_PRESS_STYLE.inset * 2),
+        h: Math.max(0, r.h - ROP5_TALK_PRESS_STYLE.inset * 2),
+      }),
+    }),
+  });
 }
 
 /** Named horizontal text alignments supported by `op64` alongside numeric modes `0..8`. */
@@ -505,8 +722,16 @@ export const ROP5_NAME_COLORS = Object.freeze({
   other: Object.freeze({ fill: 0xff748790, outline: 0xff182535 }),
 });
 
+/** Display CSS colours for `DrawNameTag` (native little-endian 0xAABBGGRR words). */
+export const ROP5_NAME_CSS_COLORS = Object.freeze({
+  main: Object.freeze({ fill: '#e3b514', outline: '#000000' }),
+  other: Object.freeze({ fill: '#908774', outline: '#352518' }),
+});
+
 /** Name text draws panel-local (0,0), align 9 (L|T), w = plate W. */
 export const ROP5_NAME_ALIGN = 9;
+/** Right NameBox text alignment (`_pnlRightName_B/S__OnDraw @0x14274c`): Right|Top. */
+export const ROP5_NAME_ALIGN_RIGHT = 12;
 
 /**
  * Name plates from the TalkS wiring (`1_1.bin` anchored on 960x640; TalkB/TalkNa have none).
@@ -515,12 +740,12 @@ export const ROP5_NAME_ALIGN = 9;
 export const ROP5_NAME_PLATE = Object.freeze({
   S: Object.freeze({
     small: Object.freeze({
-      L: Object.freeze({ panel: Object.freeze({ x: 19, y: 28, w: 186, h: 46 }), abs: Object.freeze({ x: 19, y: 466, w: 186, h: 46 }), reg: 21 }),
-      R: Object.freeze({ panel: Object.freeze({ x: 19, y: 28, w: 186, h: 46 }), abs: Object.freeze({ x: 755, y: 466, w: 186, h: 46 }), reg: 31 }),
+      L: Object.freeze({ panel: Object.freeze({ x: 19, y: 28, w: 186, h: 46 }), abs: Object.freeze({ x: 19, y: 466, w: 186, h: 46 }), reg: 21, side: 'L', align: 9, textX: 19 }),
+      R: Object.freeze({ panel: Object.freeze({ x: 19, y: 28, w: 186, h: 46 }), abs: Object.freeze({ x: 755, y: 466, w: 186, h: 46 }), reg: 31, side: 'R', align: 12, textX: 941 }),
     }),
     big: Object.freeze({
-      L: Object.freeze({ panel: Object.freeze({ x: 19, y: 48, w: 186, h: 46 }), abs: Object.freeze({ x: 19, y: 411, w: 186, h: 46 }), reg: 16 }),
-      R: Object.freeze({ panel: Object.freeze({ x: 19, y: 48, w: 186, h: 46 }), abs: Object.freeze({ x: 755, y: 411, w: 186, h: 46 }), reg: 26 }),
+      L: Object.freeze({ panel: Object.freeze({ x: 19, y: 48, w: 186, h: 46 }), abs: Object.freeze({ x: 19, y: 411, w: 186, h: 46 }), reg: 16, side: 'L', align: 9, textX: 19 }),
+      R: Object.freeze({ panel: Object.freeze({ x: 19, y: 48, w: 186, h: 46 }), abs: Object.freeze({ x: 755, y: 411, w: 186, h: 46 }), reg: 26, side: 'R', align: 12, textX: 941 }),
     }),
   }),
 });
@@ -549,23 +774,57 @@ export const ROP5_FIXED_NAME = Object.freeze({ sheet: 39, row: 48 });
  * `palette` = 'main' when (speaker%100 === mainChar) — the `%` applies
  * to the FULL id (`idivmod(id,100)` `@0x14269e`).
  */
+function speakerMainChar(opts = {}) {
+  const raw = opts.mainCharId ?? opts.mainChar ?? 1;
+  return Number.isInteger(raw) ? raw : 1;
+}
+
+function speakerIsMain(speaker, mainChar) {
+  return (speaker % 100) === (mainChar % 100);
+}
+
+/** CSS name-tag palette for a speaker (`DrawNameTag @0x142678`). */
+export function resolveRoP5NameColors(speakerId, opts = {}) {
+  const eq = speakerIsMain(speakerId, speakerMainChar(opts));
+  return Object.freeze({
+    eq,
+    palette: eq ? 'main' : 'other',
+    ...(eq ? ROP5_NAME_CSS_COLORS.main : ROP5_NAME_CSS_COLORS.other),
+  });
+}
+
+/** Right/left name-box text anchor (`_pnlRightName_*__OnDraw @0x14274c`). */
+export function rop5NamePlateAnchor(side = 'L', plate = {}) {
+  const right = side === 'R';
+  const w = Number.isFinite(plate?.w) ? plate.w : 186;
+  let absX = 19;
+  if (Number.isFinite(plate?.absX)) absX = plate.absX;
+  else if (Number.isFinite(plate?.abs?.x)) absX = plate.abs.x;
+  else if (Number.isFinite(plate?.x)) absX = plate.x;
+  return Object.freeze({
+    align: right ? ROP5_NAME_ALIGN_RIGHT : ROP5_NAME_ALIGN,
+    x: right ? absX + w : absX,
+  });
+}
+
 export function resolveRoP5Speaker(speaker, opts = {}) {
   if (!Number.isInteger(speaker)) fail('dialogue/speaker-oob', `speaker ${speaker}`);
-  const mainChar = opts.mainChar ?? -1;
+  const mainChar = speakerMainChar(opts);
   if (speaker === -1) return { kind: 'none' };
+  const isMain = speakerIsMain(speaker, mainChar);
   if (speaker >= 0 && speaker < ROP5_CHARACTER_ROWS) {
     return {
       kind: 'character',
       row: speaker,
       nameRef: { sheet: 'CHARACTER', row: speaker, slot: 1 },
-      palette: speaker % 100 === mainChar ? 'main' : 'other',
+      palette: isMain ? 'main' : 'other',
     };
   }
   if (speaker > 99) {
     return {
       kind: 'fixed',
       nameRef: { sheet: ROP5_FIXED_NAME.sheet, row: ROP5_FIXED_NAME.row },
-      palette: speaker % 100 === mainChar ? 'main' : 'other',
+      palette: isMain ? 'main' : 'other',
     };
   }
   fail('dialogue/speaker-oob', `speaker ${speaker} (hole 53..99 / <-1)`);
@@ -953,6 +1212,14 @@ export function resumeRoP5ChoiceTimer(timer, nowMs = 0, graceMs = ROP5_CHOICE_RE
   });
 }
 
+function choiceTimerField(opts, timerObj, key, fallback) {
+  const a = opts ? opts[key] : undefined;
+  if (a !== undefined && a !== null) return a;
+  const b = timerObj ? timerObj[key] : undefined;
+  if (b !== undefined && b !== null) return b;
+  return fallback;
+}
+
 /**
  * Countdown against the loop clock (`ETimerOn(0, timer*1000)` `@0x140184`).
  * Pause-aware: while `paused` is true, countdown freezes; ROP5-B14 caps grace
@@ -962,12 +1229,10 @@ export function stepRoP5ChoiceTimer(choice, nowMs, startOrTimer, opts = null) {
   if (choice.timerMs === null) return { expired: false };
   const timerObj = startOrTimer && typeof startOrTimer === 'object' ? startOrTimer : null;
   const startMs = timerObj ? timerObj.startMs : startOrTimer;
-  const paused = opts?.paused ?? timerObj?.paused ?? false;
-  if (paused) return { expired: false, paused: true };
-  const pausedMs = opts?.pausedMs ?? timerObj?.pausedMs ?? 0;
-  const rawGrace = opts?.graceMs
-    ?? timerObj?.graceMs
-    ?? ((opts?.resumeCount ?? timerObj?.resumeCount ?? 0) * ROP5_CHOICE_RESUME_GRACE_MS);
+  if (choiceTimerField(opts, timerObj, 'paused', false)) return { expired: false, paused: true };
+  const pausedMs = choiceTimerField(opts, timerObj, 'pausedMs', 0);
+  const resumeCount = choiceTimerField(opts, timerObj, 'resumeCount', 0);
+  const rawGrace = choiceTimerField(opts, timerObj, 'graceMs', resumeCount * ROP5_CHOICE_RESUME_GRACE_MS);
   const elapsed = (nowMs - startMs) - pausedMs;
   const graceMs = rawGrace > elapsed
     && applyRoP5Patch(opts?.patchPolicy, 'ROP5-B14', 'dialogue.capStepChoiceGrace', { rawGrace, elapsed })
@@ -1109,11 +1374,12 @@ export function cssRoP5(argb) {
  * table; 0xff AND any other index KEEP the current colours (`cmp sb,#9`
  * `@0x1977f4` skips the font call — sticky, never auto-default).
  * `cur` = {fill, outline} as ARGB, mutated across the draw (init = the
- * pre-set font colours, e.g. white/black for print).
+ * pre-set font colours, e.g. white/black for print). `colors` may override
+ * the native table for a dark-backdrop lane (BackLog legibility, P5-UI-15).
  */
-export function lineColorsRoP5(line, cur) {
-  if (line.fill <= 9) cur.fill = ROP5_HIGHLIGHT_COLORS[line.fill];
-  if (line.outline <= 9) cur.outline = ROP5_HIGHLIGHT_COLORS[line.outline];
+export function lineColorsRoP5(line, cur, colors = ROP5_HIGHLIGHT_COLORS) {
+  if (line.fill <= 9) cur.fill = colors[line.fill];
+  if (line.outline <= 9) cur.outline = colors[line.outline];
   return cur;
 }
 
@@ -1123,38 +1389,65 @@ function popDialogueRunStyle(stack, baseStyle) {
   return { fill: prev.fill, outline: prev.outline };
 }
 
-function measureRunSpanWidth(ctx, dec, runBytes, measure, fontSize) {
+function measureRunSpanWidth(ctx, dec, runBytes, measure, fontSize, letterSpace = 0) {
+  let w = 0;
+  let glyphs = 0;
   if (typeof measure === 'function') {
-    let w = 0;
     let p = 0;
     while (p < runBytes.length) {
       const len = tagStepRoP5(runBytes, p, runBytes.length);
       w += measure(runBytes, p, len);
+      glyphs += 1;
       p += len;
     }
-    return w;
+    return w + glyphs * letterSpace;
   }
   if (ctx && typeof ctx.measureText === 'function') {
-    return ctx.measureText(dec.decode(runBytes)).width;
+    const text = dec.decode(runBytes);
+    glyphs = Array.from(text).length;
+    w = ctx.measureText(text).width;
+    return w + glyphs * letterSpace;
   }
-  let w = 0;
   let p = 0;
   while (p < runBytes.length) {
     const len = tagStepRoP5(runBytes, p, runBytes.length);
     w += len >= 3 ? fontSize : fontSize * 0.5;
+    glyphs += 1;
     p += len;
   }
-  return w;
+  return w + glyphs * letterSpace;
 }
 
-function stepDialogueTagByte(raw, p, end, st, patchPolicy) {
+function rop5DialogueFontInfo(font) {
+  const spec = font && typeof font === 'object' ? font : {};
+  const rawFamily = typeof spec.family === 'string' && spec.family.trim() !== ''
+    ? spec.family
+    : 'RoP5NanumGothic';
+  const size = Number.isFinite(spec.size) && spec.size > 0 ? spec.size : 14;
+  const height = Number.isFinite(spec.height) && spec.height >= 0 ? spec.height : size;
+  const lineHeight = Number.isFinite(spec.lineHeight) ? spec.lineHeight : 0;
+  const letterSpace = Number.isFinite(spec.letterSpace) ? spec.letterSpace : 0;
+  const baselineOffset = Number.isFinite(spec.baselineOffset) ? spec.baselineOffset : null;
+  return {
+    spec,
+    family: rop5QuoteFontFamily(rawFamily),
+    size,
+    height,
+    lineHeight,
+    letterSpace,
+    baselineOffset,
+  };
+}
+
+function stepDialogueTagByte(raw, p, end, st, opts) {
   const b = raw[p];
+  const colors = opts.colors;
   if (b === ROP5_TAG_ON) {
-    const tag = consumeColorTagOn(raw, p, end, patchPolicy);
+    const tag = consumeColorTagOn(raw, p, end, opts.patchPolicy);
     if (tag.index !== null) {
       st.flush();
       st.styleStack.push({ fill: st.cur.fill, outline: st.cur.outline });
-      if (tag.index <= 9) st.cur.fill = ROP5_HIGHLIGHT_COLORS[tag.index];
+      if (tag.index <= 9) st.cur.fill = colors[tag.index];
     }
     return p + tag.advance;
   }
@@ -1165,7 +1458,7 @@ function stepDialogueTagByte(raw, p, end, st, patchPolicy) {
     st.styleStack.push({ fill: st.cur.fill, outline: st.cur.outline });
     if (letter === ROP5_TAG_OUTLINE_LETTER) {
       const arg = calcRoP5Arg(raw, p + 1, term) & 0xff;
-      if (arg <= 9) st.cur.outline = ROP5_HIGHLIGHT_COLORS[arg];
+      if (arg <= 9) st.cur.outline = colors[arg];
     }
     return term;
   }
@@ -1179,13 +1472,13 @@ function stepDialogueTagByte(raw, p, end, st, patchPolicy) {
   return -1;
 }
 
-function collectDialogueLineRuns(raw, start, end, baseStyle, startStyle, patchPolicy) {
+function collectDialogueLineRuns(raw, start, end, styles, opts) {
   const runs = [];
   let buf = [];
   const st = {
-    baseStyle,
+    baseStyle: styles.baseStyle,
     styleStack: [],
-    cur: { fill: startStyle.fill, outline: startStyle.outline },
+    cur: { fill: styles.startStyle.fill, outline: styles.startStyle.outline },
     flush() {
       if (buf.length === 0) return;
       runs.push({ bytes: Uint8Array.from(buf), fill: st.cur.fill, outline: st.cur.outline });
@@ -1194,7 +1487,7 @@ function collectDialogueLineRuns(raw, start, end, baseStyle, startStyle, patchPo
   };
   let p = start;
   while (p < end) {
-    const nextPos = stepDialogueTagByte(raw, p, end, st, patchPolicy);
+    const nextPos = stepDialogueTagByte(raw, p, end, st, opts);
     if (nextPos >= 0) {
       p = nextPos;
       continue;
@@ -1213,15 +1506,64 @@ function collectDialogueLineRuns(raw, start, end, baseStyle, startStyle, patchPo
 }
 
 /**
+ * Port-only clip slack for laid-out dialogue rows (P5-UI-12). The native
+ * `DrawLineString` paint box is byte-tight, but Canvas glyph side bearings and
+ * the stroke outline extend past the measured advance; a zero-slack clip
+ * shears terminal `!`/`?` vertically. Four px of horizontal slack plus half
+ * the shared outline width keeps punctuation whole without revealing the next
+ * row (the vertical slack stays inside the line gap).
+ */
+export const ROP5_DIALOGUE_CLIP_SLACK_X = 4;
+/**
+ * Vertical slack stays 0: the native row pitch already equals the line box,
+ * and widening it would overlap adjacent rows. The horizontal slack above is
+ * what prevents the right-edge `!`/`?` shear.
+ */
+export const ROP5_DIALOGUE_CLIP_SLACK_Y = 0;
+
+function paintDialogueLineRuns(ctx, line) {
+  ctx.save();
+  try {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.miterLimit = 2;
+    ctx.beginPath();
+    ctx.rect(line.clipLeft, line.y - line.padY, line.clipRight - line.clipLeft, line.pitch + line.padY * 2);
+    ctx.clip();
+    ctx.font = line.cssFont;
+    let runX = line.x;
+    for (let r = 0; r < line.runs.length; r += 1) {
+      const run = line.runs[r];
+      paintRoP5Text(ctx, {
+        lines: [{ bytes: run.bytes, start: 0, len: run.bytes.length, x: runX, y: line.y }],
+      }, {
+        ...line.paintStyle,
+        fill: cssRoP5(run.fill),
+        stroke: run.outline === null ? null : cssRoP5(run.outline),
+      });
+      if (r + 1 < line.runs.length) {
+        runX += measureRunSpanWidth(
+          ctx, line.dec, run.bytes, line.measure, line.size, line.letterSpace,
+        );
+      }
+    }
+  } finally {
+    ctx.restore();
+  }
+}
+
+/**
  * Paint laid-out dialogue lines with native Pass-2 per-span colors (`DrawLineString @0x19797a..@0x197c88`).
  * Every line initializes from `opts.style` overridden by line-start `ln.fill`/`ln.outline` (`<= 9`),
  * avoiding cross-line color bleed when wrapped highlights close mid-line.
+ * `opts.highlightColors` overrides the native 10-entry table for a specific
+ * lane (the BackLog dark-backdrop contrast pass), leaving talk-box colours native.
  * @returns lines painted.
  */
 export function paintRoP5Dialogue(ctx, opts) {
   const { bytes, layout } = opts;
   const raw = asBytes(bytes);
-  const font = opts.font;
+  const font = rop5DialogueFontInfo(opts.font);
   const pitch = font.height + font.lineHeight;
   const n = layout.lines.length;
   const totalH = n <= 0 ? 0 : font.height * n + font.lineHeight * (n - 1);
@@ -1229,47 +1571,48 @@ export function paintRoP5Dialogue(ctx, opts) {
   const baseStyle = { fill: opts.style.fill, outline: opts.style.outline };
   const alpha = opts.alpha === undefined ? 100 : Math.max(0, Math.min(100, opts.alpha));
   if (alpha <= 0) return 0;
+  const colors = opts.highlightColors ?? ROP5_HIGHLIGHT_COLORS;
+  const outlineWidth = opts.outlineWidth ?? ROP5_TEXT_OUTLINE_WIDTH;
+  const padX = ROP5_DIALOGUE_CLIP_SLACK_X + rop5TextOutlinePad(outlineWidth);
+  const padY = ROP5_DIALOGUE_CLIP_SLACK_Y;
+  const runOpts = { patchPolicy: opts.patchPolicy, colors };
+  const cssFont = formatRop5CssFont({
+    family: font.family,
+    cssFamily: font.spec.cssFamily,
+    size: font.size,
+    bold: (font.spec.boldStrength || 100) > 100,
+  });
+  const paintStyle = {
+    family: font.family,
+    size: font.size,
+    boldStrength: font.spec.boldStrength,
+    alpha,
+    outlineWidth,
+    letterSpace: font.letterSpace,
+    ...(font.baselineOffset !== null && font.spec.cssFont === undefined ? { baselineOffset: font.baselineOffset } : {}),
+  };
   const dec = new TextDecoder();
+  const measure = opts.measure ?? font.spec.measure;
   let painted = 0;
   for (let i = 0; i < n; i += 1) {
     const ln = layout.lines[i];
     const startStyle = {
-      fill: ln.fill <= 9 ? ROP5_HIGHLIGHT_COLORS[ln.fill] : baseStyle.fill,
-      outline: ln.outline <= 9 ? ROP5_HIGHLIGHT_COLORS[ln.outline] : baseStyle.outline,
+      fill: ln.fill <= 9 ? colors[ln.fill] : baseStyle.fill,
+      outline: ln.outline <= 9 ? colors[ln.outline] : baseStyle.outline,
     };
-    const runs = collectDialogueLineRuns(raw, ln.start, ln.end, baseStyle, startStyle, opts.patchPolicy);
+    const runs = collectDialogueLineRuns(raw, ln.start, ln.end, { baseStyle, startStyle }, runOpts);
     const x = alignRoP5X(opts.anchor.align, opts.anchor.x, ln.width);
     const y = y0 + i * pitch;
     const clip = opts.clips ? opts.clips[i] : undefined;
     const w = clip === undefined ? ln.width : Math.min(clip, ln.width);
     if (w <= 0 || runs.length === 0) continue;
-    ctx.save();
-    try {
-      ctx.beginPath();
-      ctx.rect(x, y, w, pitch);
-      ctx.clip();
-      const weight = (font.boldStrength || 100) > 100 ? 'bold ' : '';
-      ctx.font = `${weight}${font.size}px ${font.family}`;
-      let runX = x;
-      for (let r = 0; r < runs.length; r += 1) {
-        const run = runs[r];
-        paintRoP5Text(ctx, {
-          lines: [{ bytes: run.bytes, start: 0, len: run.bytes.length, x: runX, y }],
-        }, {
-          family: font.family,
-          size: font.size,
-          boldStrength: font.boldStrength,
-          alpha,
-          fill: cssRoP5(run.fill),
-          stroke: run.outline === null ? null : cssRoP5(run.outline),
-        });
-        if (r + 1 < runs.length) {
-          runX += measureRunSpanWidth(ctx, dec, run.bytes, opts.measure ?? font.measure, font.size);
-        }
-      }
-    } finally {
-      ctx.restore();
-    }
+    const revealDone = clip === undefined || w >= ln.width;
+    const clipLeft = x - padX;
+    const clipRight = revealDone ? x + w + padX : x + w;
+    paintDialogueLineRuns(ctx, {
+      runs, x, y, clipLeft, clipRight, padY, pitch, cssFont, paintStyle,
+      dec, measure, size: font.size, letterSpace: font.letterSpace,
+    });
     painted += 1;
   }
   return painted;
@@ -1280,14 +1623,67 @@ export function paintRoP5Dialogue(ctx, opts) {
  * `@0x181ee0`): layout at maxWidth = plate W (names may carry pool tags),
  * drawn panel-local (0,0), align 9, in the resolved name palette.
  */
-export function paintRoP5Name(ctx, nameBytes, plate, palette, font) {
+function abgrToArgb(value) {
+  const n = value >>> 0;
+  return (((n & 0xff) << 16) | (n & 0xff00) | ((n >>> 16) & 0xff) | (n & 0xff000000)) >>> 0;
+}
+
+function nameColorToArgb(value) {
+  if (typeof value === 'number') return abgrToArgb(value);
+  if (typeof value === 'string') {
+    const m = /^#?([0-9a-f]{6})$/i.exec(value.trim());
+    if (m) return (0xff000000 | parseInt(m[1], 16)) >>> 0;
+  }
+  return 0xff000000;
+}
+
+function nameFontOf(plate, font, ctx) {
+  const small = plate?.smallUi === true;
+  const slot0 = small ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
+  const measure = typeof font?.measure === 'function'
+    ? font.measure
+    : (bytes, pos, len) => {
+      if (typeof ctx?.measureText === 'function') {
+        return Number(ctx.measureText(new TextDecoder().decode(bytes.subarray(pos, pos + len))).width) || slot0.size * 0.6 * len;
+      }
+      return slot0.size * 0.6 * len;
+    };
+  const isSlot0 = font && typeof font === 'object'
+    && (font.id === 0 || /RoP5Yba/i.test(String(font.family ?? '')));
+  return { ...(isSlot0 ? font : slot0), measure };
+}
+
+export function paintRoP5Name(ctx, nameBytes, plate, palette, font, opts = {}) {
   const raw = asBytes(nameBytes);
-  const layout = layoutRoP5Dialogue(raw, { maxWidth: plate.w, measure: font.measure });
-  return paintRoP5Dialogue(ctx, {
-    bytes: raw,
-    layout,
-    anchor: { x: 0, y: 0, align: ROP5_NAME_ALIGN },
-    font,
-    style: { fill: palette.fill, outline: palette.outline },
-  });
+  let fontArg = font;
+  let options = opts && typeof opts === 'object' ? opts : {};
+  if (font && typeof font === 'object' && !font.family && !font.measure
+    && (font.side || font.align !== undefined || font.absX !== undefined)) {
+    options = font;
+    fontArg = null;
+  }
+  const fontInfo = nameFontOf(plate, fontArg, ctx);
+  const layout = layoutRoP5Dialogue(raw, { maxWidth: plate.w, measure: fontInfo.measure });
+  const side = options.side ?? plate.side ?? (plate.align === ROP5_NAME_ALIGN_RIGHT ? 'R' : 'L');
+  const localX = side === 'R' ? (Number.isFinite(plate.w) ? plate.w : 186) : 0;
+  const abs = Number.isFinite(options.absX) ? options.absX : (Number.isFinite(plate.absX) ? plate.absX : null);
+  const absY = Number.isFinite(options.absY) ? options.absY : (Number.isFinite(plate.absY) ? plate.absY : 0);
+  const sourcePalette = palette ?? ROP5_NAME_CSS_COLORS.other;
+  const style = {
+    fill: nameColorToArgb(sourcePalette.fill),
+    outline: nameColorToArgb(sourcePalette.outline),
+  };
+  ctx.save();
+  try {
+    if (abs !== null) ctx.translate(abs, absY);
+    return paintRoP5Dialogue(ctx, {
+      bytes: raw,
+      layout,
+      anchor: { x: localX, y: 0, align: side === 'R' ? ROP5_NAME_ALIGN_RIGHT : ROP5_NAME_ALIGN },
+      font: fontInfo,
+      style,
+    });
+  } finally {
+    ctx.restore();
+  }
 }

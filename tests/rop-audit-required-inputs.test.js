@@ -47,7 +47,7 @@ test('import allows only exact Node tool-module loading and plan traps all input
 
 test('only the four exact catalog selections bind the one fixed mini-action worker', () => {
   for (const name of FOUR) { const plan = requiredInputPlan(name); assert.deepEqual(plan.applicable_jobs, [name]);
-    assert.equal(plan.worker, 'rop1-mini-action-pixel-audit.mjs'); assert.equal(plan.fixed_files.length, 30);
+    assert.equal(plan.worker, 'rop1-mini-action-pixel-audit.mjs'); assert.equal(plan.fixed_files.length, 49);
     assert.equal(plan.record_expansion.expected_map_ids.length, 71); }
   const all = requiredInputPlan(); assert.deepEqual(all.applicable_jobs, FOUR);
   assert.ok(all.not_applicable_jobs.includes('normal-first-room')); assert.equal(requiredInputPlan('normal-web-boot').worker, null);
@@ -64,7 +64,7 @@ for (const [name, selection] of [
 test('plan snapshots cannot mutate private file/map requirements', () => {
   const plan = requiredInputPlan('mini-invalid4'); plan.fixed_files.length = 0; plan.record_expansion.expected_map_ids.pop();
   plan.applicable_jobs.push('normal-first-room'); const fresh = requiredInputPlan('mini-invalid4');
-  assert.equal(fresh.fixed_files.length, 30); assert.equal(fresh.record_expansion.expected_map_ids.length, 71);
+  assert.equal(fresh.fixed_files.length, 49); assert.equal(fresh.record_expansion.expected_map_ids.length, 71);
   assert.deepEqual(fresh.applicable_jobs, ['mini-invalid4']);
 });
 
@@ -88,9 +88,9 @@ test('direct source loader imports and fixture reads are covered without executi
   }
 });
 
-test('complete synthetic loader fixture returns exact absolute pins for 30 direct files and 71 derived records', t => {
+test('complete synthetic loader fixture returns exact absolute pins for 49 direct files and 71 derived records', t => {
   const f = fixture(t), result = preflightRequiredInputs(f.root, FOUR); assert.equal(result.status, 'REQUIRED_INPUTS_PRESENT');
-  assert.deepEqual(result.applicable_jobs, FOUR); assert.equal(result.record_count, 71); assert.equal(result.pins.length, 101);
+  assert.deepEqual(result.applicable_jobs, FOUR); assert.equal(result.record_count, 71); assert.equal(result.pins.length, 120);
   assert.deepEqual(result.failures, []); assert.match(result.scope, /NOT_COMPLETE_WORKER_INVENTORY/);
   for (const pin of result.pins) { assert.ok(isAbsolute(pin.path)); assert.equal(relative(f.root, pin.path).split(sep).join('/'), pin.relative_path);
     const bytes = f.content.get(pin.relative_path); assert.equal(pin.bytes, bytes.length); assert.equal(pin.sha256, sha(bytes)); }
@@ -120,7 +120,7 @@ for (const name of ['public/assets/maps.json', 'public/assets/catalogs.json', 't
   test('missing required file rejected: ' + name, t => { const f = fixture(t); renameSync(f.path(name), f.path(name + '.preserved'));
     const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4')); assert.ok(result.failures.some(row => row.path === name)); });
 
-for (const name of ['src/app.js', 'public/assets/font.json', RECORDS + '/mf__FILE_M_00.bin']) test('empty required file rejected: ' + name, t => {
+for (const name of ['src/packs/rop1/index.js', 'src/packs/rop1/host/boot.js', 'public/assets/font.json', RECORDS + '/mf__FILE_M_00.bin']) test('empty required file rejected: ' + name, t => {
   const f = fixture(t); f.write(name, ''); const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4'));
   assert.ok(result.failures.some(row => row.path === name && /nonempty/.test(row.reason)));
 });
@@ -150,7 +150,7 @@ test('regular input hard links are rejected even with unchanged manifest bytes',
 });
 
 test('oversized sparse fixture is rejected by metadata before reading its data', t => {
-  const f = fixture(t), name = 'src/app.js', fd = openSync(f.path(name), 'r+');
+  const f = fixture(t), name = 'src/packs/rop1/index.js', fd = openSync(f.path(name), 'r+');
   try { ftruncateSync(fd, 64 * 1024 * 1024 + 1); } finally { closeSync(fd); }
   const result = rejected(() => preflightRequiredInputs(f.root, 'mini-invalid4'));
   assert.ok(result.failures.some(row => row.path === name && /bounded/.test(row.reason)));

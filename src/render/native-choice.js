@@ -32,6 +32,7 @@ import {
   CHOICE_TEXT_UNSELECTED,
 } from '../ui/native-choice.js';
 import { paintNativeAlphaRect } from './native-alpha.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /** Emphasis flag: phase > 8, or odd phase 7/5 (drawSelect 0x35b30 path). */
 export function emphasizedForPhase(phase) {
@@ -50,8 +51,11 @@ export function alphaForPhase(phase) {
 /**
  * Pure render plan for one snapshot. Phase 0 (and closed/detached owners)
  * plan no rows — the host emits close instead of painting.
+ *
+ * `policy` gates the patched outer-line endpoint (Approved ROP1-B152): when
+ * disabled the native `y+h-4` end is planned.
  */
-export function buildNativeChoicePlan(snap) {
+export function buildNativeChoicePlan(snap, policy = null) {
   if (!snap || typeof snap !== 'object') throw new TypeError('native-choice paint: snapshot required');
   if (snap.detached === true || snap.closed === true) return null;
   if (!Number.isInteger(snap.phase)) throw new TypeError('native-choice paint: phase required');
@@ -61,12 +65,16 @@ export function buildNativeChoicePlan(snap) {
   if (!Array.isArray(snap.rows) || (snap.rows.length !== 2 && snap.rows.length !== 3)) {
     throw new TypeError('native-choice paint: 2 or 3 rows required');
   }
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const patchedOuter = effectivePolicy.isEnabled('ROP1-B152');
   const emphasized = emphasizedForPhase(snap.phase);
   const alpha = alphaForPhase(snap.phase);
   const rows = snap.rows.map((row) => {
     const selected = emphasized && row.index === snap.selection;
     const bar = selected ? CHOICE_COLOR_SELECTED : CHOICE_COLOR_UNSELECTED;
     const ink = selected ? CHOICE_TEXT_SELECTED : CHOICE_TEXT_UNSELECTED;
+    // Approved ROP1-B152 (S10-01): the APK's EventMgr_drawSelectBar 0x358d0 ends the outer vertical lines at y+h-4 (0x35990), one row short of their y+2 start, so the bottom corners are rounder than the top; the port ends them at y+h-3 so both corners mirror.
+    const outerBottom = row.y + row.h - (patchedOuter ? 3 : 4);
     return Object.freeze({
       index: row.index,
       label: row.label,
@@ -80,9 +88,8 @@ export function buildNativeChoicePlan(snap) {
       emphasized,
       fill: Object.freeze({ x: row.x + 2, y: row.y, w: row.w - 4, h: row.h, color: bar }),
       // Inclusive endpoint pairs, preserved literally.
-      // Approved ROP1-B152 (S10-01): the APK's EventMgr_drawSelectBar 0x358d0 ends the outer vertical lines at y+h-4 (0x35990), one row short of their y+2 start, so the bottom corners are rounder than the top; the port ends them at y+h-3 so both corners mirror.
-      outerLeft: Object.freeze({ x0: row.x, y0: row.y + 2, x1: row.x, y1: row.y + row.h - 3 }),
-      outerRight: Object.freeze({ x0: row.x + row.w - 1, y0: row.y + 2, x1: row.x + row.w - 1, y1: row.y + row.h - 3 }),
+      outerLeft: Object.freeze({ x0: row.x, y0: row.y + 2, x1: row.x, y1: outerBottom }),
+      outerRight: Object.freeze({ x0: row.x + row.w - 1, y0: row.y + 2, x1: row.x + row.w - 1, y1: outerBottom }),
       innerLeft: Object.freeze({ x0: row.x + 1, y0: row.y + 1, x1: row.x + 1, y1: row.y + row.h - 2 }),
       innerRight: Object.freeze({ x0: row.x + row.w - 2, y0: row.y + 1, x1: row.x + row.w - 2, y1: row.y + row.h - 2 }),
       text: Object.freeze({
@@ -97,6 +104,13 @@ export function buildNativeChoicePlan(snap) {
         : null,
     });
   });
+  if (patchedOuter) {
+    effectivePolicy.patchFired({
+      id: 'ROP1-B152',
+      site: 'nativeChoice.buildNativeChoicePlan.outerLineEnd',
+      detail: { rows: rows.length },
+    });
+  }
   return Object.freeze({
     id: snap.id ?? null,
     phase: snap.phase,

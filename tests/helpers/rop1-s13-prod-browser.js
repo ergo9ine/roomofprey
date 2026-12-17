@@ -1,28 +1,19 @@
-// Serves the real pack-1 application (public/index.html + src/app.js) in a
-// headless browser. The only in-memory addition is an observation probe
-// appended to src/app.js: the app boots through its normal title -> New Game
-// flow, and the probe mounts minigame 1 through the real mountMinigame()
-// handoff. That keeps the production document-capture pack1HostBoundary and
-// the shared pack1Gesture in place (src/app.js installs both before any view
-// mounts), so tests can drive the genuine host ordering.
+// Serves the real pack-1 application (public/index.html + src/entry.js ->
+// src/packs/rop1/index.js) in a headless browser. The only in-memory addition
+// is an observation probe installed through the pack-1 host boot hook
+// (globalThis.__ROP1_ON_HOST_CONTEXT__, called by
+// src/packs/rop1/host/session.js before the boot lane starts): the app boots
+// through its normal title -> New Game flow, and the probe mounts minigame 1
+// through the real mountMinigame() handoff. That keeps the production
+// document-capture pack1HostBoundary and the shared pack1Gesture in place
+// (the pack-1 host stack installs both before any view mounts), so tests can
+// drive the genuine host ordering.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright-core';
 
 const root = resolve(import.meta.dirname, '../..');
-const probe = `
-globalThis.s13 = {
-  state: () => ({ screen, mini: mg?.session?.snapshot() ?? null,
-    miniReady: mg?.controller?.ready === true,
-    presented: !!mg?.presentation }),
-  mountMini: id => mountMinigame(id),
-  trackedIds: () => pack1Gesture?.trackedIds ?? null,
-  accepting: () => pack1Gesture?.accepting ?? null,
-  frameRect: () => mg?.view?.currentCanvas?.()?.getBoundingClientRect().toJSON() ?? null,
-  delivery: () => (typeof pack1FrameDelivery !== 'undefined' ? pack1FrameDelivery : null),
-  ctl: () => mg?.controller ?? null,
-};`;
 
 export async function createProductionDryGame() {
   const executablePath = [process.env.ROP_CHROME,
@@ -39,6 +30,28 @@ export async function createProductionDryGame() {
     page.setDefaultTimeout(30000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    // Install the probe before any page module runs. The host calls the hook
+    // right after installing its lane stack and browser input bindings, so the
+    // probe observes the canonical `c.state` / `c.api` seams.
+    await page.addInitScript(() => {
+      globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+        const mini = () => c.state?.minigame?.mg ?? null;
+        globalThis.s13 = {
+          state: () => ({
+            screen: c.state?.screen?.screen ?? 'loading',
+            mini: mini()?.session?.snapshot() ?? null,
+            miniReady: mini()?.controller?.ready === true,
+            presented: Boolean(mini()?.presentation),
+          }),
+          mountMini: id => c.api?.mountMinigame?.(id),
+          trackedIds: () => c.api?.pack1Gesture?.trackedIds ?? null,
+          accepting: () => c.api?.pack1Gesture?.accepting ?? null,
+          frameRect: () => mini()?.view?.currentCanvas?.()?.getBoundingClientRect().toJSON() ?? null,
+          delivery: () => c.api?.pack1FrameDelivery ?? null,
+          ctl: () => mini()?.controller ?? null,
+        };
+      };
+    });
     await page.route('http://s13-prod.test/**', route => {
       const path = new URL(route.request().url()).pathname;
       const local = path === '/' ? 'public/index.html'
@@ -48,8 +61,7 @@ export async function createProductionDryGame() {
         return route.fulfill({ status: 404, body: '' });
       }
       try {
-        let body = readFileSync(resolve(root, local));
-        if (local === 'src/app.js') body = Buffer.from(`${body.toString('utf8')}\n${probe}`);
+        const body = readFileSync(resolve(root, local));
         const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
           '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg',
           '.mp3': 'audio/mpeg' };

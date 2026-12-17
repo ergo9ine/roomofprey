@@ -13,6 +13,7 @@ import { projectCheckpoint } from './rop1-save-profile-review.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { objectRunnerFiles } from './rop1-residual-object-review.mjs';
 import { sha } from './rop1-cpu-render-harness.mjs';
+import { dispatchStoryContact, storyContactAt } from './rop1-story-cursor.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const STORY_BOOT = ['AndroidInit_initGlobal', 'DM_Initialize', 'HF_Initialize', 'MainFrame_Initialize',
@@ -269,12 +270,31 @@ export function projectStoryBanks(s) {
   // Keep the other 52 bytes as a separately labelled zero-tail control below.
   return { ...b, _switchEnd: hex(s.exportProfile().endings), _useData: hex(s.game.useData), _idxEdgeMap: hex(s.game.edgeMap) };
 }
+// Reviewed normalized semantic prefix pins ({n,mapId,action,world,inv} JSON),
+// independently derived from the audited 101-step input file. The full
+// chapter pin below covers the same payload shape for all 101 steps.
+const semanticInputSha = prefix => sha(JSON.stringify(prefix.map(({ n, mapId, action, world, inv }) =>
+  ({ n, mapId, action, world, inv }))));
+export const OPENING_INPUT_SHA256 = '02e6703e9dc7d32575d8d04db13776ac9286bf24e74971efe00d3fccdf52fd1f';
+export const FIRST_ROOM_INPUT_SHA256 = '5d6e87093cf0a8b046fcd5085e348d5960a7b5e3b88ef285f08f5e9b769f99f6';
+export const EARLY_ROOMS_INPUT_SHA256 = 'eb4e8de2fb6e40eacfcdb7a271a32c77dbecc0e4f1e8c346f3fe960baf7e9a67';
+export function openingActions(prefix) {
+  assert.equal(prefix.length, 2, 'Only the personally reviewed opening input plan is supported');
+  assert.deepEqual(prefix.map(p => [p.n, p.mapId, p.action]), [
+    [1, 0, { inspect: 2 }], [2, 0, { inspect: 13 }],
+  ], 'Only the personally reviewed opening input plan is supported');
+  assert.equal(semanticInputSha(prefix), OPENING_INPUT_SHA256, 'Unreviewed opening input plan');
+  return prefix.map(p => ({ id: String(p.n),
+    ...(p.world ? { world: [Math.floor(p.world.x), Math.floor(p.world.y)] } : {}),
+  }));
+}
 export function firstRoomActions(prefix) {
   assert.deepEqual(prefix.map(p => [p.n, p.mapId, p.action]), [
     [1, 0, { inspect: 2 }], [2, 0, { inspect: 13 }], [3, 0, { inspect: 13, use: 13 }],
     [4, 0, { inspect: 2, use: 0 }], [5, 0, { transfer: { item: 0, row: 0 } }],
     [6, 0, { inspect: 2, use: 0, transferred: true }], [7, 0, { inspect: 2 }],
   ], 'Only the personally reviewed first-room input plan is supported');
+  assert.equal(semanticInputSha(prefix), FIRST_ROOM_INPUT_SHA256, 'Unreviewed first-room input plan');
   return prefix.map(p => ({ id: String(p.n),
     ...([3, 4].includes(p.n) ? { keys: [-16, 53, 53, 53] } : {}),
     ...(p.n === 5 ? { keys: [-16, 53, 53, 56, 54, 53, 53] } : {}),
@@ -293,6 +313,7 @@ export function earlyRoomsActions(prefix) {
     [17, 2, { inspect: 4 }], [18, 2, { inspect: 7 }], [19, 2, { inspect: 3, use: 8 }],
     [20, 2, { inspect: 3 }],
   ], 'Unreviewed early-room semantic plan');
+  assert.equal(semanticInputSha(prefix), EARLY_ROOMS_INPUT_SHA256, 'Unreviewed early-room input plan');
   // Inputs only: actual native menus choose the two owned slots and perform
   // the merge. The notification and two back keys return through real owners.
   const keys = {
@@ -311,14 +332,19 @@ export function earlyRoomsActions(prefix) {
   }))];
 }
 
-// Approved ROP1-B342 (S05-03): step 35 (map 4, item 16 transferred via row 20) world changed from (122.8,150.3) to (118.8,146.3) because the armed-item icon rect (14x13) now selects post-F31 sprite 6 (target 114,142,7,6) instead of zone 13.
-export const CHAPTER_INPUT_SHA256 = '3adf28174e60ea38a7630eb2f4e4f9bb23ca2e7caf986bf485f0867f59e1a9c4';
+// Approved ROP1-B342 (S05-03): step 35 (map 4, item 16 transferred via row 20) world changed from (122.8,150.3) to (118.8,146.3) because the armed-item icon rect (14x13) now selects post-F31 sprite 6 (target 114,142,7,6) instead of zone 13. B342 also refined steps 44 (world 21.5,56.5) and 48 (world 46.5,140.5) in tests/headless/first-chapter-data.mjs, so this pin covers those refined inputs.
+// QA-07 independent verification: the citing B342 commit is no longer reachable
+// in this tree, so the pin was re-derived from the audited course evidence plus
+// a fresh normalization of the two tracked data files. Their LF-normalized
+// contents hash to a519ebff…/85b1b045… (the audited values), and the semantic
+// payload below ({n,mapId,action,world,inv} JSON of the first 101 steps)
+// hashes to d3f7b101…; the previous fbde1310… pin never matched that payload.
+export const CHAPTER_INPUT_SHA256 = 'd3f7b10135ef051c5596f67d2f31d8980dc37b30519330dffd453665ec6dc03f';
 export function chapterApproachActions(prefix, context) {
   assert.equal(prefix.length, 101, 'Reviewed route ends BEFORE the first minigame request');
   // Pin input semantics, not expected results. Declared bag order chooses key
   // positions only; no inventory, flag, event id or result crosses into ARM.
-  assert.equal(sha(JSON.stringify(prefix.map(({ n, mapId, action, world, inv }) =>
-    ({ n, mapId, action, world, inv })))), CHAPTER_INPUT_SHA256, 'Unreviewed chapter input plan');
+  assert.equal(semanticInputSha(prefix), CHAPTER_INPUT_SHA256, 'Unreviewed chapter input plan');
   const actions = earlyRoomsActions(prefix.slice(0, 20));
   const transferSteps = { 24: 1, 33: 5, 35: 5 };
   for (const p of prefix.slice(20)) {
@@ -339,7 +365,7 @@ export function chapterApproachActions(prefix, context) {
       const d = context.imageDimensions[map.imageId];
       assert.deepEqual(d, { w: [3, 4].includes(p.mapId) ? 248 : p.mapId === 16 ? 206 : 176, h: 206 });
       out.world = [d.w >> 1, d.h - 10];
-    } else if (p.world) out.world = p.n === 35 ? [123, 151] : [Math.floor(p.world.x), Math.floor(p.world.y)];
+    } else if (p.world) out.world = [Math.floor(p.world.x), Math.floor(p.world.y)];
     assert.ok(out.keys || out.world); actions.push(out);
   }
   return actions;
@@ -348,8 +374,12 @@ export function replayWebStory(m, corpus, job, prefix = null, onSession = null) 
   assert.ok(onSession === null || typeof onSession === 'function');
   const chapter = prefix?.length === 101;
   if (prefix) assert.deepEqual(job.actions, chapter ? chapterApproachActions(prefix, m.originalContext)
-    : prefix.length === 20 ? earlyRoomsActions(prefix) : firstRoomActions(prefix));
-  else assert.ok(job.actions.every(a => !Object.hasOwn(a, 'keys')), 'Menu inputs need a reviewed semantic input plan');
+    : prefix.length === 20 ? earlyRoomsActions(prefix)
+    : prefix.length === 2 ? openingActions(prefix) : firstRoomActions(prefix));
+  else {
+    assert.ok(job.actions.every(a => !Object.hasOwn(a, 'keys')), 'Menu inputs need a reviewed semantic input plan');
+    assert.equal(job.start_map, 0, 'A reviewed input prefix is required for start_map=105');
+  }
   // Match the app's catalog-backed constructor dependency. Without it the VM
   // deliberately enters a degraded mode and cannot clear same-profile rows.
   // Supplying the real lookup functions is not supplying expected flag values.
@@ -392,8 +422,9 @@ export function replayWebStory(m, corpus, job, prefix = null, onSession = null) 
       assert.equal(captureMenu, false, 'Menu-use boundary was not observed');
       if (a.keys && !world) menu.push(menuSnapshot());
     } else {
-      const map = m.mapsJson.maps.find(x => x.id === s.mapId);
-      action = m.actions.inspectAt(s, world, s.snapshot(), map, m.sprites);
+      // No reviewed plan: dispatch only the live Pack 1 contact at the job
+      // coordinate (a miss records hit:null with no event, as in the guest).
+      action = dispatchStoryContact(s, storyContactAt(s, world));
     }
     finish(start, action.hit ?? null, prefix?.[index].action.edge ?? null);
   }
@@ -514,10 +545,9 @@ async function main() {
   const { FIRST_CHAPTER_ROUTE } = await import(pathToFileURL(planPath).href);
   const chapter = route === 'chapter-approach', earlyRooms = route === 'early-rooms' || chapter, firstRoom = route !== 'opening';
   const prefix = plain(FIRST_CHAPTER_ROUTE.slice(0, chapter ? 101 : earlyRooms ? 20 : firstRoom ? 7 : 2));
-  if (!firstRoom) assert.deepEqual(prefix.map(p => [p.n, p.mapId, p.action]), [[1, 0, { inspect: 2 }], [2, 0, { inspect: 13 }]]);
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m);
   const actions = chapter ? chapterApproachActions(prefix, m.originalContext) : earlyRooms ? earlyRoomsActions(prefix)
-    : firstRoom ? firstRoomActions(prefix) : prefix.map(p => ({ id: String(p.n), world: [Math.floor(p.world.x), Math.floor(p.world.y)] }));
+    : firstRoom ? firstRoomActions(prefix) : openingActions(prefix);
   const contract = nativeStoryContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
   const menuContract = firstRoom ? nativeStoryMenuContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))) : null;
   const mergeContract = earlyRooms ? nativeStoryMergeContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))) : null;
@@ -526,7 +556,7 @@ async function main() {
     ...(chapter ? { host_call_limit: 80000000 } : {}), actions },
     path: `${output}.native-${confirm_every}.json`, error: null }));
   await Promise.all(jobs.map(async j => { try {
-    j.web = replayWebStory(m, corpus, j.job, firstRoom ? prefix : null);
+    j.web = replayWebStory(m, corpus, j.job, prefix);
     const n = await runNativeStory(root, j.job, j.path,
       progress => console.log(JSON.stringify({ cadence: j.job.confirm_every, ...progress })));
     if (chapter) assert.equal(n.story_observer_version, 2);

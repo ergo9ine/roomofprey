@@ -1,7 +1,7 @@
 /** RoP2 G6 fast-full-playthrough data (SCENARIOS owner; GENERATED).
  *
  * @GENERATED-DO-NOT-EDIT@ by `npm run rop2:regen` - review its diff, never hand-edit the body.
- * vm-hash: 26d88a06764dad483a53d58d95b39bd30faee7ac502de23cce90dd2b98b98e6a  (sha256 over src/platform/event-vm/vm-core.js + every .js under src/packs/rop2/core; refresh with: npm run rop2:regen)
+ * vm-hash: 4ace07c41db0f6313fcefd4352b5579b9acae87f4b4c15b999123dcf58ceba12  (sha256 over src/platform/event-vm/vm-core.js + every .js under src/packs/rop2/core; refresh with: npm run rop2:regen)
  *
   * One entry per HONESTLY REPLAYABLE frozen VERIFIED-MODEL route in
   * tests/fixtures/rop2-routes (all 30 endings derive; any future
@@ -4495,7 +4495,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 4,
        "param1": 2,
        "teamIdx": 1,
@@ -9872,18 +9871,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {
-        "1:1": {
-         "action": 1,
-         "hold": 1,
-         "gen": 1
-        },
-        "1:2": {
-         "action": 2,
-         "hold": 1,
-         "gen": 2
-        }
-       },
        "heroChar": 0,
        "param1": 1,
        "teamIdx": 0,
@@ -18342,18 +18329,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {
-        "1:1": {
-         "action": 1,
-         "hold": 1,
-         "gen": 1
-        },
-        "1:2": {
-         "action": 2,
-         "hold": 1,
-         "gen": 2
-        }
-       },
        "heroChar": 0,
        "param1": 1,
        "teamIdx": 0,
@@ -26977,7 +26952,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 10,
        "teamIdx": 0,
@@ -35962,7 +35936,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 10,
        "teamIdx": 0,
@@ -44248,7 +44221,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -52548,7 +52520,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 4,
        "param1": 5,
        "teamIdx": 1,
@@ -60906,7 +60877,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -70001,7 +69971,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -80309,7 +80278,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 8,
        "teamIdx": 0,
@@ -88662,7 +88630,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -96897,7 +96864,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -105075,7 +105041,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -113523,7 +113488,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -121713,7 +121677,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -129900,7 +129863,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -140154,7 +140116,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -148486,7 +148447,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -156809,7 +156769,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -166567,7 +166526,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -174798,7 +174756,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -182979,7 +182936,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -191558,7 +191514,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 4,
        "param1": 3,
        "teamIdx": 0,
@@ -199734,7 +199689,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -207916,7 +207870,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -216096,7 +216049,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -219614,18 +219566,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {
-        "1:1": {
-         "action": 1,
-         "hold": 1,
-         "gen": 1
-        },
-        "1:2": {
-         "action": 2,
-         "hold": 1,
-         "gen": 2
-        }
-       },
        "heroChar": 0,
        "param1": 1,
        "teamIdx": 0,
@@ -228061,23 +228001,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {
-        "3:0": {
-         "action": 1,
-         "hold": 0,
-         "gen": 1
-        },
-        "3:1": {
-         "action": 0,
-         "hold": 0,
-         "gen": 2
-        },
-        "3:2": {
-         "action": 1,
-         "hold": 0,
-         "gen": 3
-        }
-       },
        "heroChar": 0,
        "param1": 1,
        "teamIdx": 0,
@@ -236253,7 +236176,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,
@@ -244429,7 +244351,6 @@ export const ROP2_FAST_ROUTES = {
         0,
         0
        ],
-       "objMotion": {},
        "heroChar": 0,
        "param1": 25,
        "teamIdx": 0,

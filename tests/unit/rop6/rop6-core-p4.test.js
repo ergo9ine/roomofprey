@@ -3,7 +3,7 @@ import { describe as __suiteDescribe } from 'node:test';
 import { census, DEFAULT_PACK, displayName, extractEntry, readCentralDirectory, verify } from '../../../scripts/rop6-pack.mjs';
 import { createRoP6AudioController, ROP6_BUSES, ROP6_OPT_VIB, ROP6_OPTION_VOLUME_ADDR, ROP6_VOLUME_DEFAULTS, setRoP6Volumes } from '../../../src/packs/rop6/core/audio.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6QteModel, ROP6_QTE_ELEMENT_STATE, ROP6_QTE_FILL, ROP6_QTE_SLIDE, ROP6_QTE_TAB, ROP6_QTE_TIMING, ROP6_QTE_VERDICT, ROP6_QTE_WIDGET_SET, roP6QteFillRate, roP6QteFrameWidth, roP6QteRoundHalfEven, roP6QteScaled, roP6QteScaleFromSurface, roP6QteScaleFromWidth, roP6QteSlideGrid, roP6QteSpec, roP6QteTabCentre, roP6QteTimingScalars, roP6QteTrunc, roP6QteZoomFromSurface } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { ROP6_SAVE_NS } from '../../../src/packs/rop6/core/save.js';
 import { decodeRoP6File, parseRoP6Script, parseRoP6ScriptFile, resolveRoP6Text } from '../../../src/packs/rop6/core/script.js';
@@ -15,7 +15,7 @@ import { paintRoP6FramePlanned, paintRoP6ImageFontPlanned, planRoP6Frame, planRo
 import { blitRoP6ImageOps, countRoP6RasterPx, createRoP6Raster, optionOps, ROP6_OPTION_CENTER_STYLE, ROP6_OPTION_TAB_STYLE, ROP6_OPTION_TITLE_STYLE } from '../../../src/packs/rop6/render/options-paint.js';
 import { paintRoP6CutOp, paintRoP6FieldOps, paintRoP6Portrait, ROP6_PORTRAIT_FLAGS, ROP6_PORTRAIT_MOTIONS, ROP6_PORTRAIT_SLOT_PCT, roP6CostumeCutTick, roP6PortraitCut, roP6PortraitFlip, roP6PortraitOrigin, roP6PortraitPlan, roP6PortraitRev, roP6PortraitSlideOffset, roP6PortraitSlotTick, roP6TalkOp129Args } from '../../../src/packs/rop6/render/paint.js';
 import { formatRoP6PopupPoint, popupPaintOps, ROP6_POPUP_BODY_STYLE, ROP6_POPUP_DIM_ALPHA, ROP6_POPUP_TITLE_STYLE } from '../../../src/packs/rop6/render/popup-paint.js';
-import { planRoP6SaveLoadCorner } from '../../../src/packs/rop6/render/save-load-painter.js';
+import { ROP6_SAVELOAD_MEMBERS, roP6SaveLoadCornerVisible } from '../../../src/packs/rop6/ui/save-load.js';
 import { applyRoP6LinkFx, freshRoP6Fx, parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { createRoP6FontSize, fontSizeRoP6, parseRoP6TagRuns, ROP6_FONT_DEFAULT_SIZE, ROP6_TEXT_PALETTE, roP6MonoAlphaTick, roP6MonoAnchor } from '../../../src/packs/rop6/render/text.js';
 import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
@@ -434,12 +434,12 @@ test('P6-CE paint: game tab texts carry exact strings + styles', () => {
   assert.equal(ops3.filter((o) => o.t === 'text').length, 9); // one center label missing
 });
 
-test('P6-CE paint: account tab paints the 4 field titles; network stays strip-only', () => {
+test('P6-CE paint: account tab paints the 4 field titles; network stays value-strip-only', () => {
   const scr = createRoP6OptionScreen({ mode: 'ingame', option9: FRESH, strings: strings() });
   scr.tap(800, 40); // account tab
   const ops = optionOps({ shot: scr.snapshot(), strings: strings(), view: { mode: 'ingame' } });
   const texts = ops.filter((o) => o.t === 'text');
-  assert.equal(texts.length, 8); // 4 tab titles + 4 field titles (echoes refused: runtime)
+  assert.equal(texts.length, 12); // 4 tab titles + 4 field titles + 4 offline value placeholders [P6-UI-23]
   const titles = texts.filter((t) => t.color === 0xff818fa1);
   assert.deepEqual(titles.map((t) => t.str), [T.accId, T.accMail, T.accPw, T.accPwRe]);
   // [p6-TXT] the account titles take the same title leg (theater
@@ -451,15 +451,17 @@ test('P6-CE paint: account tab paints the 4 field titles; network stays strip-on
   assert.deepEqual(titles.map((t) => [t.cx, t.cy]), ROP6_OPTION_ACCOUNT_TITLES.map((b) => [b.x + b.w, b.y + (b.h >> 1)]));
   assert.deepEqual([titles[0].cy, titles[3].cy], [119 + 22, 358 + 22]);
   const accMarkers = ops.filter((o) => o.t === 'marker' && String(o.cite).startsWith('account-title-box'));
-  assert.equal(accMarkers.length, 4);
+  assert.equal(accMarkers.length, 0, 'in-game host suppresses the debug cell outlines [P6-UI-23]');
+  const opsDbg = optionOps({ shot: scr.snapshot(), strings: strings(), view: { mode: 'ingame', debugMarkers: true } });
+  assert.equal(opsDbg.filter((o) => o.t === 'marker' && String(o.cite).startsWith('account-title-box')).length, 4, 'explicit debugMarkers keeps them');
   // Network tab: strip-only — zero OnDraw_Network* symbols exist; its panels
-  // show runtime strings (recorded, not omitted).
+  // show runtime strings (recorded, not omitted) plus the offline copy labels.
   scr.tap(600, 40);
   const opsN = optionOps({ shot: scr.snapshot(), strings: strings(), view: { mode: 'ingame' } });
-  assert.equal(opsN.filter((o) => o.t === 'text').length, 4);
+  assert.equal(opsN.filter((o) => o.t === 'text').length, 6);
 });
 
-test('P6-CE paint: sprite-state per mode/tab; markers land pixels (blank fails)', () => {
+test('P6-CE paint: sprite-state per mode/tab; standalone markers land pixels (blank fails)', () => {
   const ing = createRoP6OptionScreen({ mode: 'ingame', option9: FRESH, strings: strings() });
   const ops = optionOps({ shot: ing.snapshot(), strings: strings(), view: { mode: 'ingame' } });
   const states = Object.fromEntries(ops.filter((o) => o.t === 'sprite-state').map((o) => [o.name, [o.visible, o.state]]));
@@ -482,17 +484,20 @@ test('P6-CE paint: sprite-state per mode/tab; markers land pixels (blank fails)'
   const opsSN = optionOps({ shot: solo.snapshot(), strings: strings(), view: { mode: 'standalone' } });
   const cancelSN = opsSN.filter((o) => o.t === 'sprite-state' && o.name === 'm_sgCancelBtn');
   assert.deepEqual(cancelSN.map((o) => [o.visible, o.state]), [[true, 1]]);
-  // Pixels: markers fill the device's own placement boxes.
+  // Pixels: in-game suppresses the debug outlines [P6-UI-23]; the standalone
+  // host still paints the device's own placement boxes.
   const raster = createRoP6Raster(1280, 768);
   const out = blitRoP6ImageOps(ops, {}, raster);
   assert.equal(out.texts.length, 10);
-  const px = countRoP6RasterPx(raster);
-  assert.ok(px > 20000, `markers land pixels, got ${px}`);
-  // Every marker box lies inside the 1280x768 view — except cancel, whose own
-  // blob rect starts at x=-3 (the raster clips it, like the device).
-  for (const o of ops.filter((m) => m.t === 'marker')) {
+  assert.equal(countRoP6RasterPx(raster), 0, 'in-game debug markers suppressed -> no marker ink');
+  // Every standalone marker box lies inside the 1280x768 view — except cancel,
+  // whose own blob rect starts at x=-3 (the raster clips it, like the device).
+  for (const o of opsS.filter((m) => m.t === 'marker' && !String(m.cite).startsWith('cancel-touch-box'))) {
     assert.ok(o.x >= 0 && o.y >= 0 && o.x + o.w <= 1280 && o.y + o.h <= 768, 'marker in view');
   }
+  const soloPixels = createRoP6Raster(1280, 768);
+  blitRoP6ImageOps(opsS, {}, soloPixels);
+  assert.ok(countRoP6RasterPx(soloPixels) > 20000, `standalone markers land pixels, got ${countRoP6RasterPx(soloPixels)}`);
   const soloRaster = createRoP6Raster(1280, 768);
   blitRoP6ImageOps(opsS, {}, soloRaster);
   const cancelMark = opsS.filter((o) => o.t === 'marker' && String(o.cite).startsWith('cancel-touch-box'));
@@ -1894,31 +1899,34 @@ test('frame: SpriteGroup tail rule + ChangeState slot map (tbb @0x1bc442-46)', (
 });
 
 test('frame: the saveload corner paints real pixels through the shared painter', async () => {
-  // CG's corner plan (imported) over sets 80/81 rest data 1, painted by
-  // planRoP6Frame/paintRoP6FramePlanned at the abs rects — the exact shape
-  // the app.js corner mount runs. Imagesets 92/93 carry real ink.
-  const corner = planRoP6SaveLoadCorner({ shown: true, hiddenByCancel: false });
-  assert.equal(corner.sprites.length, 2);
-  assert.deepEqual(corner.sprites.map((s) => [s.set, s.data, s.state, s.frame]), [[81, 0, 1, 0], [80, 0, 1, 0]]);
-  assert.deepEqual(corner.sprites.map((s) => [s.rect.x, s.rect.y]), [[1164, 0], [1061, 0]]);
-  const hidden = planRoP6SaveLoadCorner({ shown: false, hiddenByCancel: false });
-  assert.deepEqual(hidden.sprites, [], 'createArg != 0 paints nothing');
+  // The live save-load member table is the corner source: sets 80/81 rest data
+  // 0 state 1 at their anchored abs rects, painted by planRoP6Frame/
+  // paintRoP6FramePlanned — the exact shape the app.js corner mount runs.
+  // Imagesets 92/93 carry real ink.
+  const shown = roP6SaveLoadCornerVisible({ shown: true, hiddenByCancel: false });
+  assert.equal(shown, true, 'createArg 0 + not cancel-hidden -> shown @T 0x1ca26e');
+  const members = ROP6_SAVELOAD_MEMBERS.filter((m) => m.key === 'saveSprite' || m.key === 'loadSprite');
+  assert.equal(members.length, 2);
+  assert.deepEqual(members.map((m) => [m.sprite.set, m.sprite.restData, m.sprite.rest, 0]), [[81, 0, 1, 0], [80, 0, 1, 0]]);
+  assert.deepEqual(members.map((m) => [m.abs.x, m.abs.y]), [[1164, 0], [1061, 0]]);
+  assert.equal(roP6SaveLoadCornerVisible({ shown: false, hiddenByCancel: false }), false, 'createArg != 0 paints nothing');
+  assert.equal(roP6SaveLoadCornerVisible({ shown: true, hiddenByCancel: true }), false, 'the Cancel hide-anim ends hidden @0x1bc650-66');
   const deps = makeDeps();
   await deps.preload([[92, 0], [92, 1], [93, 0], [93, 1]]);
   const sets = new Map([[80, sprOf(80)], [81, sprOf(81)]]);
   const isetOf = (set) => sets.get(set).header.imageSetNo;
   const r = makeRaster(1280, 768);
   let drawn = 0;
-  for (const s of corner.sprites) {
+  for (const m of members) {
     const fp = planRoP6Frame({
-      slots: [null, { set: s.set, data: s.data }], state: s.state, cutIdx: s.frame,
-      sets, x: s.rect.x, y: s.rect.y,
+      slots: [null, { set: m.sprite.set, data: m.sprite.restData }], state: m.sprite.rest, cutIdx: 0,
+      sets, x: m.abs.x, y: m.abs.y,
       dims: (set, img) => {
         const im = deps.image(isetOf(set), img);
         return im ? { w: im.w, h: im.h } : null;
       },
     });
-    assert.ok(fp, `set ${s.set} data ${s.data} cut 0 plans`);
+    assert.ok(fp, `set ${m.sprite.set} data ${m.sprite.restData} cut 0 plans`);
     drawn += paintRoP6FramePlanned(r.ctx, fp, { image: (set, img) => deps.image(isetOf(set), img) });
   }
   assert.ok(drawn > 0, 'frame painter executed part draws');

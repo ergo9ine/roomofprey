@@ -23,7 +23,7 @@
  *      minigame PLAY frame (the @0x7dff4 tail). Contexts whose frame is not
  *      the room's (dialogue/select/popup owned by EventMgr, menus host-
  *      enforced like the A4 pins) call no painter at all; that suppression
- *      lives in `rop3ClockStripRead` below as `wait`.
+ *      lives in `core/clock-strip.js` (`rop3ClockStripRead`) as `wait`.
  *
  *  THE STRIP (all DEVICE-DERIVED anchors, never baked): x = (s16)CX (plate,
  *  `_lcdG+0x48`), digits from `CX-0x22` (@0x515a0 `sub ip,ip,#0x22`), y =
@@ -41,7 +41,8 @@
  *  expiry test, so a past-due clock draws signed (negative) cell crops; the
  *  port reproduces that instead of clamping the displayed time to zero.
  *
- *  EFFECT VS STATE IS DECIDED BY THE READER: `rop3ClockStripRead` picks the
+ *  EFFECT VS STATE IS DECIDED BY THE READER: `rop3ClockStripRead`
+ *  (`core/clock-strip.js`) picks the
  *  clock cell the native selector points at (rTimer when `game.rTimerOn`,
  *  chapter otherwise) and derives remainingMs = limitMs - elapsedMs per
  *  frame — never stored. `frames` (a MainFrame twin at the 50 ms VM tick)
@@ -51,6 +52,7 @@
 import { applyAnchor } from '../../../platform/primitives/anchors.js'; // [p3-G2] plate pass anchors (desc+0x30 words 0x21/9)
 import { rop3BlendTableValue } from './prim565.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
+import { ROP3_CLOCK_STRIP_ALARM_THRESHOLD, ROP3_CLOCK_STRIP_SUPPRESSED_WAITS } from '../core/clock-strip.js';
 
 /** The bank drawTimer blits (symbol + GOT: `_cTimerImage @0xbcbb0` =
  *  GOT+0x5d4), the manifest entry that serves it, and the geometry words.
@@ -73,12 +75,12 @@ export const ROP3_TIMER_HUD = Object.freeze({
   ]),
   alpha: 0xff, // desc+0x28 = 0xff @0x51484 (full opacity both layers)
   scalePercent: 100, // sl = 0x64 @0x51454 -> desc+0x1c/0x20 = 100/100
-  alarmThreshold: 1000, // tick seconds * 1000 (@0x5134c mov r2,#0x3e8)
+  alarmThreshold: ROP3_CLOCK_STRIP_ALARM_THRESHOLD, // tick seconds * 1000 (@0x5134c mov r2,#0x3e8)
   /** Contexts whose frame the room does NOT own (EventMgr draws instead of
    *  GameFrame_Render @0x51e00, so drawTimer never runs): the port's seam
    *  mirrors that suppression. 'minigame' is NOT in the set — the @0x7dff4
    *  tail polls drawTimer(1) and the paint block sits ABOVE the arg gate. */
-  suppressedWaits: Object.freeze(['dialogue', 'select', 'popup']),
+  suppressedWaits: ROP3_CLOCK_STRIP_SUPPRESSED_WAITS,
 });
 
 const reqInt = (v, what) => {
@@ -110,47 +112,6 @@ export function rop3ClockDigits(remainingMs, policy = null) {
     minTens: Math.trunc(minutes / 10) || 0, minOnes: (minutes % 10) || 0,
     secTens: Math.trunc(seconds / 10) || 0, secOnes: (seconds % 10) || 0,
     csTens: Math.trunc(centis / 10) || 0, csOnes: (centis % 10) || 0,
-  });
-}
-
-/** The READER for the strip (effect vs state lives HERE, not in the paint):
- *  follow the native selector — `game.rTimerOn` (frame+0x58) points the
- *  poll at the R clock whose paint gate is the loaded byte alone; the
- *  chapter clock paints only armed (limit != 0) with style != 0 (@0x5131c).
- *  `wait` adds the frame-owner suppression (dialogue/select/popup: no
- *  drawTimer runs — the minigame PLAY frame DOES paint, arg-gate above).
- *  Returns { visible, mode, remainingMs, alarm } — mode '0' room-idle /
- *  '1' mid-minigame, both derived, nothing stored. */
-export function rop3ClockStripRead(game, wait = null) {
-  if (!game || typeof game !== 'object') throw new TypeError('rop3 clock strip: needs the VM game state');
-  const selectorOn = game.rTimerOn === true;
-  const cell = selectorOn ? game.rTimer : game.timer2;
-  if (!cell || typeof cell !== 'object') throw new TypeError('rop3 clock strip: the selected clock cell is missing');
-  let visible = cell.loaded === true && cell.limitMs > 0;
-  if (!selectorOn) visible = visible && cell.style !== 0; // chapter paints on STYLE (frame+0x29)
-  if (ROP3_TIMER_HUD.suppressedWaits.includes(wait)) visible = false;
-  // Signed like the native paint path: the argument-1 puzzle clock defers
-  // expiry (@0x7dfc0-@0x7dff4) and draws negative minutes/seconds.
-  // The strip paints the FIRST sample's remaining (getCurRemainTime @0x500b0,
-  // stored [sp,#0x78] @0x512e4): drop the stored second-sample gap the port
-  // holds inside elapsedMs between polls, or the previous draw leaks 1 ms
-  // into this frame (59899 instead of 59900).
-  const gap = Number.isFinite(cell._pollGapMs) ? cell._pollGapMs : 0;
-  const remainingMs = cell.limitMs - (cell.elapsedMs - gap);
-  // the @0x51334 block's own test: tickTimeS*1000 > remain (64-bit, strict).
-  // The alarm fires under a SILENT style-0 clock too (the block sits below
-  // the paint gate, not behind it), and it is a STATE flag only: while a
-  // popup is up (@0x7dfc8-@0x7dfd0) or the room frame is replaced, the poll
-  // that CONSUMES it does not run.
-  const alarm = cell.loaded === true && cell.limitMs > 0
-    && Number.isInteger(game.tickTimeS) && game.tickTimeS !== -1
-    && game.tickTimeS * ROP3_TIMER_HUD.alarmThreshold > remainingMs;
-  return Object.freeze({
-    visible,
-    mode: wait === 'minigame' ? 1 : 0,
-    clock: selectorOn ? 'r' : 'chapter',
-    remainingMs,
-    alarm,
   });
 }
 

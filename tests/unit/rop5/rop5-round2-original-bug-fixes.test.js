@@ -20,7 +20,7 @@ import {
   createRoP5TitleHosts,
   rop5MontageFormGeometry,
   rop5RouterForms,
-} from '../../../src/packs/rop5/core/boot.js';
+} from '../../../src/packs/rop5/host/boot.js';
 import {
   createRoP5DialLock,
   moveRoP5DialLock,

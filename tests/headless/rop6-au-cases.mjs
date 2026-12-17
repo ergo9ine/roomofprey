@@ -340,6 +340,16 @@ const rop6AuUiScreens = {
   run: async ({ baseUrl }) => withPolicyBrowser(async (browser) => {
     const { R, errs } = await newPhone(browser);
     await bootFresh(R, baseUrl);
+    // [P6-G05] carry episode 0 cleared on boot.gameSwitch.netServer before hub
+    // entry so T5 theatre_onoff > 0 unlocks the MistTheater twin (the
+    // rop6-cases tm-author-play seed @T MainMenu::__Init).
+    await R(() => {
+      const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
+      if (gs) {
+        const cleared64 = [1, ...new Array(63).fill(0)].join(',');
+        gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
+      }
+    });
     await toHub(R);
     // A real finger tap, then the FX slot-2 element must play the expected shipped file (element state only).
     const tapSounds = async (dx, dy, file, why) => {
@@ -446,7 +456,7 @@ const rop6AuUiScreens = {
 
 const rop6AuOptionVolumeReload = {
   id: 'rop6-au-option-volume-reload',
-  title: 'AUA: lowering BGM in the hub options takes effect at once (out-of-game ChSetVol: mix(30,30) = 0.09) and survives a reload (InitFirstVolValue from the saved byte)',
+  title: 'AUA: lowering BGM in the hub options takes effect at once (ROP6-B21 patched linear: stored 100, mix(30,100) = 0.3) and survives a reload (InitFirstVolValue from the saved byte, linear)',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'audio', 'au'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -456,7 +466,7 @@ const rop6AuOptionVolumeReload = {
     await bootFresh(R, baseUrl);
     await toHub(R);
     const h0 = await advancing(R, 'rop6-snd-bgm', 1200);
-    assert.ok(h0.ok && near(h0.b.vol, 0.25), `hub music at 0.25 first (${JSON.stringify(h0.b)})`);
+    assert.ok(h0.ok && near(h0.b.vol, 0.5), `hub music at 0.5 first (ROP6-B21 initFirstVolLinear: opt 50 stored 100 -> mix(50,100)=50) (${JSON.stringify(h0.b)})`);
     const geo = await R(async () => { const m = await import('/src/packs/rop6/ui/options.js'); return { tab: m.ROP6_OPTION_TABS[1].rect, bgmL: m.ROP6_OPTION_SOUND_ROWS[0].touchL }; });
     const c = (r) => [r.x + (r.w >> 1), r.y + (r.h >> 1)];
     await tapDesign(R, 58, 100, 700); // hub Options twin
@@ -466,7 +476,7 @@ const rop6AuOptionVolumeReload = {
     await tapDesign(R, ...c(geo.bgmL), 400); // BGM 5 -> 4
     await tapDesign(R, ...c(geo.bgmL), 400); // BGM 4 -> 3 (byte 30)
     const v1 = elOf(await audioSnap(R), 'rop6-snd-bgm');
-    assert.ok(near(v1.vol, 0.09), `SetBGSndVol out of game: ChSetVol(0, 30, 0) -> mix(30,30) = 9 at once (${v1.vol})`);
+    assert.ok(near(v1.vol, 0.3), `SetBGSndVol out of game patched (ROP6-B21 setVolumesOutOfGameLinear): ChSetVol(0, 0, 100) stored -> mix(30,100) = 30 at once (${v1.vol})`);
     assert.equal(v1.paused, false, 'the hub music keeps playing');
     await tapDesign(R, 64, 53, 700); // Cancel: the dirty Opt bytes are saved (__Disappear @0x17a44c)
     s = await oracle(R);
@@ -474,13 +484,13 @@ const rop6AuOptionVolumeReload = {
     await R.page.reload({ waitUntil: 'domcontentloaded' });
     await settle(R);
     const pre = elOf(await audioSnap(R), 'rop6-snd-bgm');
-    assert.ok(pre && pre.file === 's471.mp3' && near(pre.vol, 0.09), `after the reload the title channel is programmed from the SAVED byte before any gesture (${JSON.stringify(pre)})`);
+    assert.ok(pre && pre.file === 's471.mp3' && near(pre.vol, 0.3), `after the reload the title channel is programmed linearly from the SAVED byte before any gesture (ROP6-B21: opt 30, stored 100 -> 0.3) (${JSON.stringify(pre)})`);
     await tapDesign(R, 640, 384, 700);
     await poll(R, async () => { const v = await oracle(R); return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` }; }, 30000, 'hub after reload');
     const h1 = await advancing(R, 'rop6-snd-bgm', 1200);
     assert.ok(h1.ok, `hub music plays after the reload (${JSON.stringify(h1)})`);
     assert.equal(h1.b.file, 's472.mp3');
-    assert.ok(near(h1.b.vol, 0.09), `the saved BGM byte 30 is honoured: mix(30,30) (${h1.b.vol})`);
+    assert.ok(near(h1.b.vol, 0.3), `the saved BGM byte 30 is honoured linearly: mix(30,100) via chSetVol(0,0,100) stored (${h1.b.vol})`);
     assert.deepEqual(errs, [], 'no page errors');
     return cov('rop6-au-option-volume-reload', { before: h0.b.vol, changed: v1.vol, reloaded: h1.b.vol });
   }),
@@ -644,7 +654,8 @@ async function mintSave2013(browser, base) {
     }
     const save = await R((k) => localStorage.getItem(k), SAVE_KEY);
     assert.ok(save && save.length > 100, 'mint earns a real autosave');
-    assert.equal(JSON.parse(save).map, 'AwAAAP////8=', '[p6-INT6/RS] the minted save is ON MAP 3 (D-tail Map leg [Map+8 = 3, Map+0xc = -1])');
+    const parsedSave = JSON.parse(save);
+    assert.equal(parsedSave.dFiles?.d_000?.map ?? parsedSave.map, 'AwAAAP////8=', '[p6-INT6/RS] the minted save is ON MAP 3 (roomofprey6.save/2: map on dFiles.d_000; D-tail Map leg [Map+8 = 3, Map+0xc = -1])');
     return save;
   } finally { await context.close(); }
 }

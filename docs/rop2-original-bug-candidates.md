@@ -1,4 +1,9 @@
 # 원본 버그 후보 (팩2 클린룸 감사)
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
+>
+> ※ 후보 목록 아래 '항목별 위치'의 파일 경로는 Wave 4 모듈 경로(`src/packs/rop1|2|3/...`)로 표기했으며, 행 번호는 이관 전 구 파일 기준 기록이다.
 
 팩2(검은방 2) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. 정책상 포트는 이 동작을 원본 그대로 재현한다. 보정 여부는 사용자가 정한다.
 
@@ -170,827 +175,827 @@
 ### P2-S06-18 앱 복귀 때마다 프레임 속도가 20fps(50ms)로 강제된다
 
 - 원본 위치: `MainFrame_ShowNotify` @0x5c048, `MyTimer_setTimer` @0x68c04, `MyTimer_setFrameRateMenu` @0x68b4c
-- 포트 재현 지점: `src/app.js:25342` (`ORIGINAL-BUG P2-S06-18` 표시)
-- 보정 방법: src/app.js rop2OnAppShow의 무조건 setRoP2FrameSliceMs(50) / hostCtx.gameTickMs = 50 / canvas.dataset.rop2FrameSliceMs = '50' 블록을 다시 if (rop2Mini) 안으로 옮기고 P2-S06-18 마커를 제거한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25342`에서 이관) (`ORIGINAL-BUG P2-S06-18` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2OnAppShow의 무조건 setRoP2FrameSliceMs(50) / hostCtx.gameTickMs = 50 / canvas.dataset.rop2FrameSliceMs = '50' 블록을 다시 if (rop2Mini) 안으로 옮기고 P2-S06-18 마커를 제거한다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### P2-S08-11 ResReQ 완료 첫 프레임이 이전 선택지의 회색 펜 색을 물려받는다
 
 - 원본 위치: `ResReQ_Render` @0x74cb4, `HF_SetColor` @0x74d2c
-- 포트 재현 지점: `src/render/rop2/title.js:1583` (`ORIGINAL-BUG P2-S08-11` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1583` (`ORIGINAL-BUG P2-S08-11` 표시)
 - 보정 방법: describeRoP2ResReqDraw의 msgColor에서 frame === 0 ? '#4c4c4c' 분기를 제거하고 항상 p.msg.color를 쓴다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S01-01 (4차) 대화 색상 제어 문자가 데이터 관리 메뉴로 상속되는 공유 HF 펜을 갱신하지 않는 현상
 
 - 원본 위치: `EventMgr_drawTextFrame` @0x3c830, `HF_GetColorBy` @0x52a78, `GameFrame_drawUIBack` @0x44424, `OptMenu_KeyPressed` @0x47804, `NetMenu_Render` @0x6b9e0, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/app.js:27897`, `src/app.js:27917` (`ORIGINAL-BUG P2-S01-R4-01` 표시)
-- 보정 방법: src/app.js에서 대화 렌더링 후 rop2HfPen.color를 대화 색상으로 덮어쓰지 않고 항상 '#ffffff'로 초기화하거나, src/ui/rop2/menu.js의 createRoP2NetManage 호출 시 fontColor를 '#ffffff'로 고정합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27897`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27917`에서 이관) (`ORIGINAL-BUG P2-S01-R4-01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)에서 대화 렌더링 후 rop2HfPen.color를 대화 색상으로 덮어쓰지 않고 항상 '#ffffff'로 초기화하거나, src/packs/rop2/ui/menu.js의 createRoP2NetManage 호출 시 fontColor를 '#ffffff'로 고정합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S01-01 (5차) OS 벽시계 역행(rollback) 시 선택지·챕터·플레이타임 시계의 부호 있는 경과 시간 반영
 
 - 원본 위치: `EventMgr_OnMsgEvent` @0x39b9c, `EventMgr_drawSTimer` @0x3d484, `EventMgr_STimerPause` @0x3a25c, `MIDASKernelManager::currentTime` @0x80a14, `GameFrame_PlaytimePause` @0x42f98, `GameFrame_HideNotify` @0x43158, `GameFrame_TimerPause` @0x430c0
-- 포트 재현 지점: `src/app.js:25684`, `src/game/rop2/vm-rop2.js:2490`, `src/game/rop2/vm-rop2.js:4874`, `src/render/rop2/select.js:219`, `src/ui/rop2/host/select.js:49`, `src/ui/rop2/host/select.js:93` (`ORIGINAL-BUG P2-S01-R5-01` 표시)
-- 보정 방법: src/app.js의 rop2OnAppHide/rop2OnAppShow 시계 샘플링을 performance.now() 단조 시계로 전환하거나 pre-hide/hidden 델타에 Math.max(0, ...) 클램프를 복원하고, src/game/rop2/vm-rop2.js의 advanceSelectClock·pauseGameTimer·accruePlayTime·accrueChapterTime에서 음수 deltaMs/elapsedMs를 0 이상으로 클램프하며, src/render/rop2/select.js의 rop2SelectTimerValue(elapsedMs < 0 거부 또는 0 클램프) 및 src/ui/rop2/host/select.js의 Math.max(0, ...) 클램프를 복원한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25684`에서 이관), `src/packs/rop2/core/vm.js:2490`, `src/packs/rop2/core/vm.js:4874`, `src/packs/rop2/render/select.js:219`, `src/packs/rop2/ui/host/select.js:49`, `src/packs/rop2/ui/host/select.js:93` (`ORIGINAL-BUG P2-S01-R5-01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppHide/rop2OnAppShow 시계 샘플링을 performance.now() 단조 시계로 전환하거나 pre-hide/hidden 델타에 Math.max(0, ...) 클램프를 복원하고, src/packs/rop2/core/vm.js의 advanceSelectClock·pauseGameTimer·accruePlayTime·accrueChapterTime에서 음수 deltaMs/elapsedMs를 0 이상으로 클램프하며, src/packs/rop2/render/select.js의 rop2SelectTimerValue(elapsedMs < 0 거부 또는 0 클램프) 및 src/packs/rop2/ui/host/select.js의 Math.max(0, ...) 클램프를 복원한다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S01-03 (2차) 씬 로더가 텍스트 뱅크 크기(Sum(len)+count) 대신 Sum(len)+2*count 바이트를 복사하여 힙 버퍼 끝을 count 바이트 초과 읽기함
 
 - 원본 위치: `Interpreter_initialize` @0x56460, `UM_LoadRes` @0x75f98
-- 포트 재현 지점: `src/game/rop2/scenario.js:95` (`ORIGINAL-BUG P2-S01-R2-03` 표시)
-- 보정 방법: 포트의 `src/game/rop2/scenario.js` `loadRoP2Scenario`는 이미 `maps.json`에서 파싱된 유효 문자열 엔트리(`scene.strings`)만 인덱싱하며 버퍼 초과 읽기를 하지 않으므로 코드 변경이 필요 없다.
+- 포트 재현 지점: `src/packs/rop2/core/scenario.js:95` (`ORIGINAL-BUG P2-S01-R2-03` 표시)
+- 보정 방법: 포트의 `src/packs/rop2/core/scenario.js` `loadRoP2Scenario`는 이미 `maps.json`에서 파싱된 유효 문자열 엔트리(`scene.strings`)만 인덱싱하며 버퍼 초과 읽기를 하지 않으므로 코드 변경이 필요 없다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S01-V02 (2차) 새 대사창이 이전 대사창의 CP949 바이트 단위 페이지 길이(+0x8c)를 그대로 물려받아 첫 tickTextBox 전 연속 OK 두 번 시 바이트 경계로 페이지를 넘기거나 닫음
 
 - 원본 위치: `EventMgr_initTextBox` @0x3a3b8, `EventMgr_setTextBox` @0x3c5a4, `EventMgr_keyPressedInTextBox` @0x3d1f8
-- 포트 재현 지점: `src/game/rop2/boot.js:2480`, `src/render/rop2/textbox.js:327` (`ORIGINAL-BUG P2-S01-R2-V02` 표시)
-- 보정 방법: `src/render/rop2/textbox.js`의 `rop2OpenTextBox`에서 `pageLen` 초기값을 `stalePageLen` 대신 `0`(또는 `rop2ByteLenPrintable(cells, 0, width, maxLines).span`)으로 설정하면 교정된 동작으로 전환된다.
+- 포트 재현 지점: `src/packs/rop2/host/boot.js:2480`, `src/packs/rop2/render/textbox.js:327` (`ORIGINAL-BUG P2-S01-R2-V02` 표시)
+- 보정 방법: `src/packs/rop2/render/textbox.js`의 `rop2OpenTextBox`에서 `pageLen` 초기값을 `stalePageLen` 대신 `0`(또는 `rop2ByteLenPrintable(cells, 0, width, maxLines).span`)으로 설정하면 교정된 동작으로 전환된다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-01 (5차) 시스템 시각이 뒤로 보정되면 시간제한 선택지의 남은 시간이 원작처럼 늘어남
 
 - 원본 위치: `EventMgr_drawSTimer` @0x3d484, `EventMgr_STimerPause` @0x3a25c, `EventMgr_OnMsgEvent` @0x39b9c, `MC_knlCurrentTime` @0x79b6c, `libmidas_bridge.so:ftime` @0x1bc06c
-- 포트 재현 지점: `src/app.js:25156`, `src/game/rop2/vm-rop2.js:4732`, `src/game/rop2/vm-rop2.js:4769`, `src/game/rop2/vm-rop2.js:4814`, `src/game/rop2/vm-rop2.js:4875`, `src/game/rop2/vm-rop2.js:5030` (`ORIGINAL-BUG P2-S02-R5-01` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 _drawRoP2SelectTimer·advanceSelectClock·foldSelectTimerWall 및 src/app.js의 rop2FoldSelectTimerWall에서 음수 시간 차이와 음수 timerElapsedMs를 Math.max(0, ...)로 하한 고정하거나 performance.now() 단조 시계 기준으로 전환한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25156`에서 이관), `src/packs/rop2/core/vm.js:4732`, `src/packs/rop2/core/vm.js:4769`, `src/packs/rop2/core/vm.js:4814`, `src/packs/rop2/core/vm.js:4875`, `src/packs/rop2/core/vm.js:5030` (`ORIGINAL-BUG P2-S02-R5-01` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 _drawRoP2SelectTimer·advanceSelectClock·foldSelectTimerWall 및 `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2FoldSelectTimerWall에서 음수 시간 차이와 음수 timerElapsedMs를 Math.max(0, ...)로 하한 고정하거나 performance.now() 단조 시계 기준으로 전환한다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-02 (5차) 수첩 메뉴를 열 때 시스템 시각 역행분이 챕터 타이머와 플레이타임에 그대로 반영됨
 
 - 원본 위치: `GameFrame_KeyProc` @0x44d3c, `GameFrame_TimerPause` @0x430c0, `GameFrame_PlaytimePause` @0x42f98, `libmidas_bridge.so:ftime` @0x1bc06c
-- 포트 재현 지점: `src/app.js:27397`, `src/app.js:27418` (`ORIGINAL-BUG P2-S02-R5-02` 표시)
-- 보정 방법: src/app.js의 openRoP2NativeMenu에서 chapFracMs와 playFracMs 계산을 Math.max(0, Math.floor(...)) 및 > 0 조건으로 복원하거나 단조 시계 샘플을 사용한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27397`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27418`에서 이관) (`ORIGINAL-BUG P2-S02-R5-02` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 openRoP2NativeMenu에서 chapFracMs와 playFracMs 계산을 Math.max(0, Math.floor(...)) 및 > 0 조건으로 복원하거나 단조 시계 샘플을 사용한다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-03 웹 게임 백그라운드 전환 시 EventMgr 소유의 선택지 제한시간, 챕터 타이머, 플레이타임 시계가 정지되지 않는 원작 버그
 
 - 원본 위치: `EventMgr_HideNotify` @0x39958, `EventMgr_ShowNotify` @0x3995c, `EventMgr_OnMsgEvent` @0x39b9c, `EventMgr_drawSTimer` @0x3d484, `QuikSave_OnMsgOpen` @0x45b48, `QuikSave_Render` @0x4667c, `EventMgr_Render` @0x3fcd0
-- 포트 재현 지점: `src/app.js:25237` (`ORIGINAL-BUG P2-S02-03` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow에서 EventMgr이 활성화되어 있을 때 hiddenGapMs를 advanceSelectClock, accruePlayTime, accrueChapterTime에 전달하지 않도록 해당 블록을 제거하거나 주석 처리합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25237`에서 이관) (`ORIGINAL-BUG P2-S02-03` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow에서 EventMgr이 활성화되어 있을 때 hiddenGapMs를 advanceSelectClock, accruePlayTime, accrueChapterTime에 전달하지 않도록 해당 블록을 제거하거나 주석 처리합니다.
 - 상태: Approved (ROP2-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-08 스프라이트 충돌 박스의 X 오프셋이 -1일 때 유효한 충돌 영역이 비활성화되는 원작 버그
 
 - 원본 위치: `SP_loadSprite` @0x72440, `Objects_getEvtObjCol` @0x6d3f8, `Cursor_checkObject` @0x306fc, `EventMgr_setObjScript` @0x3ae14
-- 포트 재현 지점: `src/app.js:21806` (`ORIGINAL-BUG P2-S02-08` 표시)
-- 보정 방법: src/app.js의 rop2WorldObjects에서 colX === -1 체크를 복원하여 col.colX === -1일 때 빈 사각형 { x: 0, y: 0, w: 0, h: 0 }을 생성하도록 수정합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21806`에서 이관) (`ORIGINAL-BUG P2-S02-08` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2WorldObjects에서 colX === -1 체크를 복원하여 col.colX === -1일 때 빈 사각형 { x: 0, y: 0, w: 0, h: 0 }을 생성하도록 수정합니다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-V01 (2차) 방 제목 배너(op48)가 떠 있는 동안 앱을 백그라운드로 보내면 챕터 제한 시간과 플레이 시간이 계속 흘러간다
 
 - 원본 위치: `EventMgr_OnMsgEvent` @0x39b9c, `MainFrame_GameHideNotifySM` @0x5c01c, `MainFrame_GameShowNotifySM` @0x5bfe8, `EventMgr_onFunctions` @0x3ec18, `GameFrame_getCurRemainTime` @0x43058, `GameFrame_PlaytimePause` @0x42f98
-- 포트 재현 지점: `src/app.js:25239` (`ORIGINAL-BUG P2-S02-R2-V01` 표시)
-- 보정 방법: src/app.js rop2OnAppShow의 숨은 구간 충전 가드에서 `snap.wait !== 'minigame'` 조건에 `snap.wait !== 'title'`을 다시 추가하면 op48 배너 동안의 챕터/플레이 시간 충전이 멈춘다. src/game/rop2/vm-rop2.js:1652의 wait='title' 배너 팔과 rop2Pump의 rop2AppHidden 정지(frame freeze)는 그대로 두면 된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25239`에서 이관) (`ORIGINAL-BUG P2-S02-R2-V01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2OnAppShow의 숨은 구간 충전 가드에서 `snap.wait !== 'minigame'` 조건에 `snap.wait !== 'title'`을 다시 추가하면 op48 배너 동안의 챕터/플레이 시간 충전이 멈춘다. src/packs/rop2/core/vm.js:1652의 wait='title' 배너 팔과 rop2Pump의 rop2AppHidden 정지(frame freeze)는 그대로 두면 된다.
 - 상태: Approved (ROP2-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-V01 (5차) 방 타이머 렌더링 중 두 번째 시계 샘플이 역행하면 타이머 만료가 유예되고 남은 시간이 늘어남
 
 - 원본 위치: `GameFrame_drawTimer` @0x45108, `GameFrame_getCurRemainTime` @0x43058, `EventMgr_setParam1` @0x3b0b0
-- 포트 재현 지점: `src/app.js:22116`, `src/game/rop2/vm-rop2.js:2696` (`ORIGINAL-BUG P2-S02-R5-V01` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 pollRoomTimer에서 allowSignedExtra를 false로 두고 sampledExpiryExtra/renderDeltaMs의 음수 증분을 0으로 제한하며, src/app.js의 rop2PollRoomTimerAfterInput에서 Math.max(0, ...) 및 Math.max(chapAnchor, wallAt)로 복원한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:22116`에서 이관), `src/packs/rop2/core/vm.js:2696` (`ORIGINAL-BUG P2-S02-R5-V01` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 pollRoomTimer에서 allowSignedExtra를 false로 두고 sampledExpiryExtra/renderDeltaMs의 음수 증분을 0으로 제한하며, `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2PollRoomTimerAfterInput에서 Math.max(0, ...) 및 Math.max(chapAnchor, wallAt)로 복원한다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-V02 (5차) 챕터 경고 알람 일시정지 시 세 번째 시계 샘플 역행으로 음수 경과 시간이 누적됨
 
 - 원본 위치: `GameFrame_drawTimer` @0x45108, `GameFrame_TimerPause` @0x430c0, `EventMgr_onConditions` @0x3f1c0
-- 포트 재현 지점: `src/game/rop2/vm-rop2.js:2491`, `src/game/rop2/vm-rop2.js:2765` (`ORIGINAL-BUG P2-S02-R5-V02` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 pauseGameTimer에서 t.elapsedMs = Math.max(0, t.elapsedMs + extra)로 0 하한을 두고 pollTimer의 alarmRemainMs 계산을 Math.max(0, t.limitMs - t.elapsedMs)로 복원한다.
+- 포트 재현 지점: `src/packs/rop2/core/vm.js:2491`, `src/packs/rop2/core/vm.js:2765` (`ORIGINAL-BUG P2-S02-R5-V02` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 pauseGameTimer에서 t.elapsedMs = Math.max(0, t.elapsedMs + extra)로 0 하한을 두고 pollTimer의 alarmRemainMs 계산을 Math.max(0, t.limitMs - t.elapsedMs)로 복원한다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S03-01 (2차) Objects_setMotion(kind 3)이 오브젝트 자신의 스프라이트 리소스 슬롯이 아니라 리소스 테이블 슬롯 [오브젝트 인덱스]의 셀 카운터(+0x44)를 0으로 초기화함
 
 - 원본 위치: `Objects_setMotion` @0x6d2b4, `Objects_loadObject` @0x6dbb4, `Objects_drawObject` @0x6d6b4
-- 포트 재현 지점: `src/game/rop2/vm-rop2.js:2273`, `src/render/rop2/room.js:197` (`ORIGINAL-BUG P2-S03-R2-01` 표시)
-- 보정 방법: src/render/rop2/room.js의 planRoomSprites 내 kind-3 objectMotion 전처리 루프(186행 부근)에서 `const resetOrd = i;`를 `const resetOrd = spriteResOrdinal(spriteList[i].resourceId);`로 변경한다(동일 리소스를 공유하는 복수 배치까지 분리하려면 kind-3의 `isKind3` 분기에서 `resState` 대신 배치별 `state`를 사용하도록 함께 전환).
+- 포트 재현 지점: `src/packs/rop2/core/vm.js:2273`, `src/packs/rop2/render/room.js:197` (`ORIGINAL-BUG P2-S03-R2-01` 표시)
+- 보정 방법: src/packs/rop2/render/room.js의 planRoomSprites 내 kind-3 objectMotion 전처리 루프(186행 부근)에서 `const resetOrd = i;`를 `const resetOrd = spriteResOrdinal(spriteList[i].resourceId);`로 변경한다(동일 리소스를 공유하는 복수 배치까지 분리하려면 kind-3의 `isKind3` 분기에서 `resState` 대신 배치별 `state`를 사용하도록 함께 전환).
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S03-09 대화 프레임에서 효과 스프라이트가 두 번 렌더링 및 진행됨
 
 - 원본 위치: `EventMgr_Render` @0x3fb08, `EventMgr_drawEffSprite` @0x3be48
-- 포트 재현 지점: `src/game/rop2/boot.js:2061`, `src/game/rop2/vm-rop2.js:4244` (`ORIGINAL-BUG P2-S03-09` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 advanceEvtSprFrame에서 if (talk) this.stepEvtSprSlots(1); 호출을 제거하고, src/game/rop2/boot.js에서 if (isTalk && !skyGate) 블록의 두 번째 paintEffectSlots 호출을 제거합니다.
+- 포트 재현 지점: `src/packs/rop2/host/boot.js:2061`, `src/packs/rop2/core/vm.js:4244` (`ORIGINAL-BUG P2-S03-09` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 advanceEvtSprFrame에서 if (talk) this.stepEvtSprSlots(1); 호출을 제거하고, src/packs/rop2/host/boot.js에서 if (isTalk && !skyGate) 블록의 두 번째 paintEffectSlots 호출을 제거합니다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S03-V01 (2차) Map_setMapDelete가 이미 활성화된 상태에서 들어온 반복 'on' 요청을 무시하여 맵 삭제 구간의 색상 변경이 반영되지 않음
 
 - 원본 위치: `Map_setMapDelete` @0x5cc74, `EventMgr_setScreenEffect` @0x3ac78, `Map_drawMap` @0x5f0a8
-- 포트 재현 지점: `src/game/rop2/vm-rop2.js:3499` (`ORIGINAL-BUG P2-S03-R2-V01` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 setMapDelete(onByte, param)(2954행)에서 `if (this.mapDelete.on === on) return;`을 `if (!on && this.mapDelete.on === 0) return;`으로 바꾸거나 제거하여 `on === 1`일 때 항상 `this.mapDelete.color = param >>> 0;`가 실행되게 한다.
+- 포트 재현 지점: `src/packs/rop2/core/vm.js:3499` (`ORIGINAL-BUG P2-S03-R2-V01` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 setMapDelete(onByte, param)(2954행)에서 `if (this.mapDelete.on === on) return;`을 `if (!on && this.mapDelete.on === 0) return;`으로 바꾸거나 제거하여 `on === 1`일 때 항상 `this.mapDelete.color = param >>> 0;`가 실행되게 한다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S04-04 대화 프레임에서 이펙트 스프라이트가 두 번 합성되는 원작 버그
 
 - 원본 위치: `EventMgr_Render` @0x3fb08
-- 포트 재현 지점: `src/render/rop2/effects.js:178` (`ORIGINAL-BUG P2-S04-04` 표시)
-- 보정 방법: src/game/rop2/boot.js의 renderRoom에서 isTalk 조건으로 실행되는 passIndex: 1 렌더링 블록을 제거하고, src/game/rop2/vm-rop2.js의 advanceEvtSprFrame에서 if (talk) this.stepEvtSprSlots(1) 호출을 제거합니다.
+- 포트 재현 지점: `src/packs/rop2/render/effects.js:178` (`ORIGINAL-BUG P2-S04-04` 표시)
+- 보정 방법: src/packs/rop2/host/boot.js의 renderRoom에서 isTalk 조건으로 실행되는 passIndex: 1 렌더링 블록을 제거하고, src/packs/rop2/core/vm.js의 advanceEvtSprFrame에서 if (talk) this.stepEvtSprSlots(1) 호출을 제거합니다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S04-06 카메라 톤 블렌드에서 알파가 0일 때도 프레임버퍼가 어두워지는 원작 버그
 
 - 원본 위치: `Map_setToneAlpha` @0x5cd7c, `DM_FillRectBlendingAlphaRGB` @0x34024
-- 포트 재현 지점: `src/render/rop2/effects.js:1438` (`ORIGINAL-BUG P2-S04-06` 표시)
-- 보정 방법: src/render/rop2/effects.js의 paintCameraFxOverlay에서 op.alpha255 === 0일 때 dmFillRectBlendingAlphaRGB 호출을 건너뛰도록 가드를 추가합니다.
+- 포트 재현 지점: `src/packs/rop2/render/effects.js:1438` (`ORIGINAL-BUG P2-S04-06` 표시)
+- 보정 방법: src/packs/rop2/render/effects.js의 paintCameraFxOverlay에서 op.alpha255 === 0일 때 dmFillRectBlendingAlphaRGB 호출을 건너뛰도록 가드를 추가합니다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S04-09 서클 클로즈가 반지름 100픽셀을 남긴 채 갑자기 검은 화면으로 전환되는 원작 버그
 
 - 원본 위치: `Map_setCircleOnOff` @0x5cb8c, `Map_procCamera` @0x60698, `DM_ProcLcdShape` @0x3785c
-- 포트 재현 지점: `src/game/rop2/vm-rop2.js:3929`, `src/render/rop2/effects.js:1157` (`ORIGINAL-BUG P2-S04-09` 표시)
-- 보정 방법: src/game/rop2/vm-rop2.js의 setCircleOnOff에서 count를 10 대신 Math.ceil(200 / step)인 20으로 설정하여 반지름 0까지 닫히도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/vm.js:3929`, `src/packs/rop2/render/effects.js:1157` (`ORIGINAL-BUG P2-S04-09` 표시)
+- 보정 방법: src/packs/rop2/core/vm.js의 setCircleOnOff에서 count를 10 대신 Math.ceil(200 / step)인 20으로 설정하여 반지름 0까지 닫히도록 변경합니다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S04-V01 (2차) op18 지도 효과 재그리기가 기준 프레임 셀이 아니라 이미 진행된 다음 셀을 그린다
 
 - 원본 위치: `EventMgr_Render` @0x3fb08, `Map_EffdrawMap` @0x5e64c, `Objects_drawObject` @0x6d6b4, `SP_drawSpriteEff` @0x71a20
-- 포트 재현 지점: `src/game/rop2/boot.js:1998`, `src/render/rop2/room.js:276` (`ORIGINAL-BUG P2-S04-R2-V01` 표시)
-- 보정 방법: src/render/rop2/room.js의 planPlacement에서 effectRedraw 분기를 지우고(또는 state.cell 대신 state.drawnCell을 쓰고 state.cell 되쓰기를 생략), src/game/rop2/boot.js의 op18 planRoomSprites 호출에서 effectRedraw: true를 제거하면 된다. 그러면 op18 패스가 기준 셀을 그려 잔상이 사라진다(원래 APK와는 달라짐). 호스트 재그리기 규칙(src/game/rop2/boot.js advanceRoomTick의 effectOn/래치 시그니처, line 2041 부근)은 그대로 두어도 된다: 네이티브도 op18 래치가 켜져 있는 동안 매 프레임 렌더하므로, 교정 후에는 매 프레임 같은 셀을 다시 그릴 뿐 화면 차이는 없다.
+- 포트 재현 지점: `src/packs/rop2/host/boot.js:1998`, `src/packs/rop2/render/room.js:276` (`ORIGINAL-BUG P2-S04-R2-V01` 표시)
+- 보정 방법: src/packs/rop2/render/room.js의 planPlacement에서 effectRedraw 분기를 지우고(또는 state.cell 대신 state.drawnCell을 쓰고 state.cell 되쓰기를 생략), src/packs/rop2/host/boot.js의 op18 planRoomSprites 호출에서 effectRedraw: true를 제거하면 된다. 그러면 op18 패스가 기준 셀을 그려 잔상이 사라진다(원래 APK와는 달라짐). 호스트 재그리기 규칙(src/packs/rop2/host/boot.js advanceRoomTick의 effectOn/래치 시그니처, line 2041 부근)은 그대로 두어도 된다: 네이티브도 op18 래치가 켜져 있는 동안 매 프레임 렌더하므로, 교정 후에는 매 프레임 같은 셀을 다시 그릴 뿐 화면 차이는 없다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-01 (3차) 카메라 중앙 재정렬(Cursor_moveCenter) 후 이전 가장자리 이동 커서가 그대로 남는 현상
 
 - 원본 위치: `Cursor_moveCenter` @0x311d0, `Cursor_checkObject` @0x306fc, `Map_procCamera` @0x60698, `Cursor_doingOkKey` @0x30dd4
-- 포트 재현 지점: `src/app.js:21659`, `src/game/rop2/camera2.js:201` (`ORIGINAL-BUG P2-S05-R3-01` 표시)
-- 보정 방법: src/app.js의 rop2BindNavToVmBlocks 내 nav.cursor getter에서 recenteredObjectOnly 분기를 제거하고 항상 cursorRefreshRoP2({ ...held, x: live.x, y: live.y }, session.getRoomCamera(), nav.view, rop2WorldData())를 호출하도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21659`에서 이관), `src/packs/rop2/core/camera.js:201` (`ORIGINAL-BUG P2-S05-R3-01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2BindNavToVmBlocks 내 nav.cursor getter에서 recenteredObjectOnly 분기를 제거하고 항상 cursorRefreshRoP2({ ...held, x: live.x, y: live.y }, session.getRoomCamera(), nav.view, rop2WorldData())를 호출하도록 변경합니다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-03 (3차) 메뉴 복귀 등 첫 프레임(SetFirstDraw)에서 인덱스 1 이상의 열린 문 확인 입력이 취소되고 OK 래치가 굳는 현상
 
 - 원본 위치: `GameMenu_Close` @0x49940, `GameFrame_Process` @0x458b4, `Cursor_pressOkKey` @0x30c2c, `Cursor_checkObject` @0x306fc
-- 포트 재현 지점: `src/app.js:24635` (`ORIGINAL-BUG P2-S05-R3-03` 표시)
-- 보정 방법: src/app.js의 rop2GameSlice 안에서 if (rop2FirstDrawPending && ...) 블록을 rop2WorldTouchFrameHead() 및 rop2GameFrameKeyProcFrame(animSnap) 호출 앞으로 이동합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:24635`에서 이관) (`ORIGINAL-BUG P2-S05-R3-03` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2GameSlice 안에서 if (rop2FirstDrawPending && ...) 블록을 rop2WorldTouchFrameHead() 및 rop2GameFrameKeyProcFrame(animSnap) 호출 앞으로 이동합니다.
 - 상태: Approved (ROP2-B05) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-04 (2차) 월드 0/3 키가 모달을 열기 전에 챕터 시계를 멈추고, 퀵메뉴가 거부되어도 되돌리지 않는다
 
 - 원본 위치: `GameFrame_KeyProc` @0x44d3c, `GameFrame_TimerPause` @0x430c0, `QuickMenu_OnMsgOpen` @0x7090c, `GameFrame_Process` @0x458b4, `QuikSave_OnMsgOpen` @0x45b08
-- 포트 재현 지점: `src/app.js:22238` (`ORIGINAL-BUG P2-S05-R2-04` 표시)
-- 보정 방법: src/app.js의 rop2GameFrameKeyArm에서 code === 0x33(그리고 0x30) 분기의 pauseGameTimer(true) 호출을 rop2OpenQuickMenu()/rop2WorldQuikSave()가 성공한 뒤로 옮기거나, 'quickmenu:refused' 반환 직후 rop2VmFn('pauseGameTimer').call(rop2.session, false)로 되돌린다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:22238`에서 이관) (`ORIGINAL-BUG P2-S05-R2-04` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2GameFrameKeyArm에서 code === 0x33(그리고 0x30) 분기의 pauseGameTimer(true) 호출을 rop2OpenQuickMenu()/rop2WorldQuikSave()가 성공한 뒤로 옮기거나, 'quickmenu:refused' 반환 직후 rop2VmFn('pauseGameTimer').call(rop2.session, false)로 되돌린다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-04 (3차) 커서 중앙 배치(Cursor_moveCenter) 시 커서가 방 세로 중앙보다 50픽셀 아래에 놓이는 현상
 
 - 원본 위치: `Cursor_initValue` @0x3126c, `Cursor_moveCenter` @0x311d0, `Cursor_drawCursor` @0x30eb8
-- 포트 재현 지점: `src/game/rop2/camera2.js:199`, `src/game/rop2/cursor2.js:148`, `src/game/rop2/cursor2.js:763` (`ORIGINAL-BUG P2-S05-R3-04` 표시)
-- 보정 방법: src/game/rop2/cursor2.js의 cursorStartPointRoP2에서 view.dp.y 가산을 제거해 y: view.camY + (view.showH >> 1)로 바꾸고, src/game/rop2/camera2.js의 cursorMoveCenter에서 v.dpY 가산을 제거해 cur.y = s16(cam.camY + (s16(v.showH) >> 1))로 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/camera.js:199`, `src/packs/rop2/core/cursor.js:148`, `src/packs/rop2/core/cursor.js:763` (`ORIGINAL-BUG P2-S05-R3-04` 표시)
+- 보정 방법: src/packs/rop2/core/cursor.js의 cursorStartPointRoP2에서 view.dp.y 가산을 제거해 y: view.camY + (view.showH >> 1)로 바꾸고, src/packs/rop2/core/camera.js의 cursorMoveCenter에서 v.dpY 가산을 제거해 cur.y = s16(cam.camY + (s16(v.showH) >> 1))로 변경합니다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-06 (2차) 아이템을 든 채 1 키로 커서를 바꾸면 취소된 확인 애니메이션의 OK 래치가 남아 이후 OK 키가 먹통이 된다
 
 - 원본 위치: `Cursor_changeCursor` @0x30198, `Cursor_pressOkKey` @0x30c2c, `Cursor_forTouchMoveY` @0x315fc, `Cursor_moveAndCheck` @0x31c94
-- 포트 재현 지점: `src/app.js:22393` (`ORIGINAL-BUG P2-S05-R2-06` 표시)
-- 보정 방법: src/game/rop2/boot.js의 toggleRoomCursorType에서 visual: cursorSetMotRoP2(vis, type, 0, 0)을 visual: { ...cursorSetMotRoP2(vis, type, 0, 0), okLatch: 0 }으로 바꿔 커서 타입 전환이 취소한 애니메이션의 okLatch를 즉시 0으로 되돌린다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:22393`에서 이관) (`ORIGINAL-BUG P2-S05-R2-06` 표시)
+- 보정 방법: src/packs/rop2/host/boot.js의 toggleRoomCursorType에서 visual: cursorSetMotRoP2(vis, type, 0, 0)을 visual: { ...cursorSetMotRoP2(vis, type, 0, 0), okLatch: 0 }으로 바꿔 커서 타입 전환이 취소한 애니메이션의 okLatch를 즉시 0으로 되돌린다.
 - 상태: Approved (ROP2-B06) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-08 (2차) 새 실행의 첫 입력 슬롯이 빈 값(-9999)이 아니라 0으로 시작해, 첫 월드 입력이 버려진다
 
 - 원본 위치: `GameFrame_extern_init` @0x42938, `GameFrame_KeyPressed` @0x43430, `GameFrame_KeyProc` @0x44d3c
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:34` (`ORIGINAL-BUG P2-S05-R2-08` 표시)
-- 보정 방법: src/app.js의 startRoP2에서 createRoP2KeyLatch({ processStart: true }) 대신 createRoP2KeyLatch()를 쓰거나, src/ui/rop2/keylatch.js의 processStart 분기(code: processStart ? 0 : ROP2_NOKEY)를 지워 항상 ROP2_NOKEY로 시작하게 한다. 그러면 첫 프레임의 0 소비도 사라진다.
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:34` (`ORIGINAL-BUG P2-S05-R2-08` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 startRoP2에서 createRoP2KeyLatch({ processStart: true }) 대신 createRoP2KeyLatch()를 쓰거나, src/packs/rop2/ui/key-latch.js의 processStart 분기(code: processStart ? 0 : ROP2_NOKEY)를 지워 항상 ROP2_NOKEY로 시작하게 한다. 그러면 첫 프레임의 0 소비도 사라진다.
 - 상태: Approved (ROP2-B12) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-V02 MainFrame_setTouchPoint의 대기 터치 좌표 x == 0 덮어쓰기 허용
 
 - 원본 위치: `MainFrame_setTouchPoint` @0x5be18, `MainFrame_isTouchState` @0x5bf60
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:198` (`ORIGINAL-BUG P2-S05-V02` 표시)
-- 보정 방법: src/ui/rop2/keylatch.js에서 if (latch.touch && latch.touch.x > 0) return false; 를 if (latch.touch && latch.touch.x >= 0) return false; 로 수정
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:198` (`ORIGINAL-BUG P2-S05-V02` 표시)
+- 보정 방법: src/packs/rop2/ui/key-latch.js에서 if (latch.touch && latch.touch.x > 0) return false; 를 if (latch.touch && latch.touch.x >= 0) return false; 로 수정
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-V03 GameFrame_KeyPressed와 KeyReleased에서 _isDoubleClick 플래그 미해제
 
 - 원본 위치: `GameFrame_KeyPressed` @0x43430, `GameFrame_KeyReleased` @0x45068, `Cursor_moveAndCheck` @0x31c94
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:88` (`ORIGINAL-BUG P2-S05-V03` 표시)
-- 보정 방법: src/ui/rop2/keylatch.js의 rop2GameFrameKeyReleased에서 latch.doubleClick = false; 처리 추가
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:88` (`ORIGINAL-BUG P2-S05-V03` 표시)
+- 보정 방법: src/packs/rop2/ui/key-latch.js의 rop2GameFrameKeyReleased에서 latch.doubleClick = false; 처리 추가
 - 상태: Approved (ROP2-B12) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-01 (4차) 퀵메뉴 텍스트 색상(0xcea32d)이 전역 HF 펜에 남아 미렌더링 네트웍 관리 화면으로 누출됨
 
 - 원본 위치: `QuickMenu_drawItemName` @0x6f368, `GameMenu_Render` @0x49918, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/app.js:23841` (`ORIGINAL-BUG P2-S06-R4-01` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:23841`에서 이관) (`ORIGINAL-BUG P2-S06-R4-01` 표시)
 - 보정 방법: paintRoP2QuickMenuPanel에서 rop2HfPen.color를 퀵메뉴의 audit.penColor로 덮어쓰지 않고 기본 흰색('#ffffff')으로 유지하거나, NetMenu_drawBox 렌더링 시 명시적으로 흰색 펜을 설정합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-04 (2차) 조합 실패 화면이 선택한 명령을 '분해'로 표시한다
 
 - 원본 위치: `QuickMenu_Render` @0x70bfc, `QuickMenu_drawCommandLine` @0x70514
-- 포트 재현 지점: `src/ui/rop2/quickmenu.js:593` (`ORIGINAL-BUG P2-S06-R2-04` 표시)
-- 보정 방법: src/ui/rop2/quickmenu.js의 case 4/5를 분리해, case 4는 `cmdAt(2, itemAt(st, st.q[1]))`, case 5는 `cmdAt(3, itemAt(st, st.q[1]))`로 바꾸면 된다. 그리기 순서와 아이콘·오류 화면은 그대로 둔다.
+- 포트 재현 지점: `src/packs/rop2/ui/quick-menu.js:593` (`ORIGINAL-BUG P2-S06-R2-04` 표시)
+- 보정 방법: src/packs/rop2/ui/quick-menu.js의 case 4/5를 분리해, case 4는 `cmdAt(2, itemAt(st, st.q[1]))`, case 5는 `cmdAt(3, itemAt(st, st.q[1]))`로 바꾸면 된다. 그리기 순서와 아이콘·오류 화면은 그대로 둔다.
 - 상태: Approved (ROP2-B18) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-18 앱 복귀(Resume) 시 사용자가 설정한 게임 속도 대신 20fps로 강제 초기화되는 문제
 
 - 원본 위치: `MainFrame_ShowNotify` @0x5c048, `MyTimer_setTimer` @0x68c04, `MyTimer_setFrameRateMenu` @0x68b4c
-- 포트 재현 지점: `src/app.js:25342` (`ORIGINAL-BUG P2-S06-18` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow()에서 setRoP2FrameSliceMs(50) 대신 installRoP2DefaultFrameRate()를 호출하도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25342`에서 이관) (`ORIGINAL-BUG P2-S06-18` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow()에서 setRoP2FrameSliceMs(50) 대신 installRoP2DefaultFrameRate()를 호출하도록 변경합니다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-20 효과음 OFF 설정 시에도 메뉴 및 픽업 효과음이 계속 재생되는 문제
 
 - 원본 위치: `OptMenu_setValue` @0x46788, `SM_SetPlayEff` @0x71164, `PlayLoadedEffect` @0x714f8
-- 포트 재현 지점: `src/game/rop2/audio.js:662` (`ORIGINAL-BUG P2-S06-20` 표시)
-- 보정 방법: src/game/rop2/audio.js의 cue 핸들러에서 sfxEnabled 플래그를 확인하여 false인 경우 인텐트를 추가하지 않고 반환하도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:662` (`ORIGINAL-BUG P2-S06-20` 표시)
+- 보정 방법: src/packs/rop2/core/audio.js의 cue 핸들러에서 sfxEnabled 플래그를 확인하여 false인 경우 인텐트를 추가하지 않고 반환하도록 변경합니다.
 - 상태: Approved (ROP2-B09) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-01 (4차) 타이틀 설정 빠른 진입 시 프로세스 HF 펜 대신 회색 펜이 사용되는 문제
 
 - 원본 위치: `Title_Render` @0x3863c, `OptMenu_OnMsgOpen` @0x46d60, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/app.js:27106`, `src/app.js:27306`, `src/app.js:27346` (`ORIGINAL-BUG P2-S07-R4-01` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27106`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27306`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27346`에서 이관) (`ORIGINAL-BUG P2-S07-R4-01` 표시)
 - 보정 방법: openRoP2TitleOptions 및 rop2TitleOptionsKey에서 공유 rop2HfPen 대신 고정된 기본 색상을 사용하도록 변경합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-02 (3차) 새 게임이 진엔딩 클리어 플래그를 그대로 이어받는다
 
 - 원본 위치: `GameData_LoadGame` @0x42698, `GameData_SaveGame` @0x41750, `LoadFrame_Process` @0x5b7c0, `GameFrame_newGame` @0x45954
-- 포트 재현 지점: `src/ui/rop2/host/saves.js:815` (`ORIGINAL-BUG P2-S07-R3-02` 표시)
-- 보정 방법: src/ui/rop2/host/saves.js의 beginNewGame에서 saveRun(LOADER_AUTOSAVE_STAMPS) 뒤 state.isFileExist 조건 없이 game.clearCount = 0을 적용하고, 그 값을 자동 저장 레코드에도 반영한다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/saves.js:815` (`ORIGINAL-BUG P2-S07-R3-02` 표시)
+- 보정 방법: src/packs/rop2/ui/host/saves.js의 beginNewGame에서 saveRun(LOADER_AUTOSAVE_STAMPS) 뒤 state.isFileExist 조건 없이 game.clearCount = 0을 적용하고, 그 값을 자동 저장 레코드에도 반영한다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-02 (4차) 컬렉션 화면 렌더링 후 빠른 다시하기 저장 완료 안내 진입 시 공유 HF 펜 색상이 갱신되지 않는 문제
 
 - 원본 위치: `Collection_Render` @0x744c0, `ResReQ_Render` @0x74a34
-- 포트 재현 지점: `src/ui/rop2/host/collection-hub.js:1139` (`ORIGINAL-BUG P2-S07-R4-02` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/host/collection-hub.js:1139` (`ORIGINAL-BUG P2-S07-R4-02` 표시)
 - 보정 방법: Collection_Render 및 ResReQ_Render에서 전역 HF 펜 상속 대신 고정된 기본 색상을 명시적으로 지정하도록 변경합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-03 시작 메뉴에서 보이지 않는 추가 터치 영역 4, 5번이 입력되는 원본 버그
 
 - 원본 위치: `StartMenu_checkTouchPoint` @0x73e54, `StartMenu_Render` @0x73f68
-- 포트 재현 지점: `src/render/rop2/title.js:484`, `src/ui/rop2/host/title.js:483` (`ORIGINAL-BUG P2-S07-03` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:484`, `src/packs/rop2/ui/host/title.js:483` (`ORIGINAL-BUG P2-S07-03` 표시)
 - 보정 방법: startMenuRowAt에서 ROP2_START_MENU.touchRows 대신 4를 상한으로 사용하도록 변경합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-07 타이틀 대기 상태에서 프롬프트 페이드 알파 계산 결과가 버려져 불투명하게 그려지는 원본 버그
 
 - 원본 위치: `Title_Render` @0x3863c
-- 포트 재현 지점: `src/render/rop2/title.js:132` (`ORIGINAL-BUG P2-S07-07` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:132` (`ORIGINAL-BUG P2-S07-07` 표시)
 - 보정 방법: ROP2_TITLE_OVERLAYS의 prompt color 및 press alpha에 계산된 페이드 알파를 동적으로 반영합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-08 세이브 확인창에서 방 이름의 마지막 ASCII 문자가 잘리는 원본 버그
 
 - 원본 위치: `NewGame_Render` @0x75650
-- 포트 재현 지점: `src/render/rop2/title.js:429` (`ORIGINAL-BUG P2-S07-08` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:429` (`ORIGINAL-BUG P2-S07-08` 표시)
 - 보정 방법: rop2ConfirmInfoLines에서 rop2TruncatePreviewLine을 제거하고 원본 전체 문자열을 그대로 반환합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-13 (2차) 게임 시작 전 컬렉션 인물정보(CharMenu) 화면 복귀 시 해제된 타이틀 BGM 0이 다시 장전·재생됨
 
 - 원본 위치: `CharMenu_OnMsgOpen` @0x2fabc, `MainFrame_ShowNotifySM` @0x5c014, `MainFrame_GameShowNotifySM` @0x5bfe8, `SM_PlayBg` @0x71618, `CheckAndPlayBGM` @0x7189c
-- 포트 재현 지점: `src/game/rop2/audio.js:689`, `src/ui/rop2/host/audio.js:264`, `src/ui/rop2/host/index.js:95` (`ORIGINAL-BUG P2-S07-R2-13` 표시)
-- 보정 방법: src/ui/rop2/host/index.js의 resolveRoP2InstalledElementOwner에서 csnap.view === 'char' 분기를 제거해 항상 'Collection'을 반환하도록 바꾸거나, src/ui/rop2/host/audio.js의 ROP2_SHOW_NOTIFY_UNGATED_OWNERS에서 'CharMenu'를 제외해 inGame이 false일 때 showNotify를 전달하지 않도록 변경한다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:689`, `src/packs/rop2/ui/host/audio.js:264`, `src/packs/rop2/ui/host/index.js:95` (`ORIGINAL-BUG P2-S07-R2-13` 표시)
+- 보정 방법: src/packs/rop2/ui/host/index.js의 resolveRoP2InstalledElementOwner에서 csnap.view === 'char' 분기를 제거해 항상 'Collection'을 반환하도록 바꾸거나, src/packs/rop2/ui/host/audio.js의 ROP2_SHOW_NOTIFY_UNGATED_OWNERS에서 'CharMenu'를 제외해 inGame이 false일 때 showNotify를 전달하지 않도록 변경한다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-30 구매 확인창에서 터치 영역이 그려진 버튼보다 1픽셀 위(Y=311)부터 감지되는 원본 버그
 
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_drawCash` @0x6b150
-- 포트 재현 지점: `src/render/rop2/title.js:1013` (`ORIGINAL-BUG P2-S07-30` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1013` (`ORIGINAL-BUG P2-S07-30` 표시)
 - 보정 방법: ROP2_CASH_OFFLINE.zones의 y 좌표를 CY + 0x70(312)으로 변경합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-V01 (3차) 빠른 키보드 재시작이 회색 HF 펜을 '저장했습니다.' 첫 프레임에 물려받는다
 
 - 원본 위치: `ResReQ_OnMsgOpen` @0x73000, `ResReQ_KeyPressed` @0x752d4, `ResReQ_Render` @0x74cf8, `NewGame_Render` @0x759b0
-- 포트 재현 지점: `src/ui/rop2/host/title.js:759` (`ORIGINAL-BUG P2-S07-R3-V01` 표시)
-- 보정 방법: src/ui/rop2/host/title.js의 resreq 분기에서 state.resreq.penColor를 hfPen.color로 물려받는 대신 '#ffffff'로 고정하고, hfPen.color도 '#ffffff'로 되돌린다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/title.js:759` (`ORIGINAL-BUG P2-S07-R3-V01` 표시)
+- 보정 방법: src/packs/rop2/ui/host/title.js의 resreq 분기에서 state.resreq.penColor를 hfPen.color로 물려받는 대신 '#ffffff'로 고정하고, hfPen.color도 '#ffffff'로 되돌린다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-V01 (4차) 새 게임 시작 시 삭제 알림 중 중단된 세이브의 데이터 관리 진입 판정 문제
 
 - 원본 위치: `NewGame_selectNewGame` @0x753bc, `_midas_funcSdDeleteFile` @0x23114, `GameData_isExistKGData` @0x40cd0, `NetMenu_select` @0x6ca30
-- 포트 재현 지점: `src/ui/rop2/host/saves.js:358`, `src/ui/rop2/host/saves.js:914` (`ORIGINAL-BUG P2-S07-R4-V01` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/host/saves.js:358`, `src/packs/rop2/ui/host/saves.js:914` (`ORIGINAL-BUG P2-S07-R4-V01` 표시)
 - 보정 방법: GameData_isExistKGData에서 at 레코드 크기가 RUN_SAVE_BYTES(508바이트)와 일치하는지 확인하도록 조건을 수정합니다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-V02 (4차) 프로필 상세 제목이 프로세스 HF 펜을 상속하지 않고 흰색으로 고정되는 문제
 
 - 원본 위치: `CharDscMenu_Render` @0x2ebd8, `CharDscMenu_drawText` @0x2e90c, `KeywordMenu_drawTitle` @0x2e960
-- 포트 재현 지점: `src/render/rop2/collection.js:922`, `src/ui/rop2/host/collection-hub.js:1100` (`ORIGINAL-BUG P2-S07-R4-V02` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/collection.js:922`, `src/packs/rop2/ui/host/collection-hub.js:1100` (`ORIGINAL-BUG P2-S07-R4-V02` 표시)
 - 보정 방법: CharDscMenu_drawText에서 HF_SetColor(0xffffff)를 KeywordMenu_drawTitle 호출 전으로 이동시킵니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-01 (5차) 세이브 없는 상태에서 게임데이터관리 안내창(NetMenu 상태 6)을 CLR로 빠져나올 때 변경한 환경설정 옵션이 sob에 저장되지 않음
 
 - 원본 위치: `OptMenu_KeyPressed` @0x47804, `NetMenu_select` @0x6ca30, `NetMenu_clearKey` @0x6c858, `NetMenu_KeyPressed` @0x6cc3c
-- 포트 재현 지점: `src/app.js:26844`, `src/app.js:27261` (`ORIGINAL-BUG P2-S08-R5-01` 표시)
-- 보정 방법: src/app.js의 applyRoP2TitleNetManage(26899행 부근) exit-root 분기에서 closeRoP2TitleOptions에 전달하는 saveOptions: saveAck을 saveOptions: true로 바꾸고, executeRoP2MenuIntent의 case 'netmanageHandoff'(26482행 부근)에서 rop2MenuOpt.skipSaveOnExit = true 설정을 제거(또는 rop2MenuOpt.smsAck일 때만 중복 저장 방지용으로 유지)하면 변경된 옵션이 루트 복귀 시에도 저장된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:26844`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27261`에서 이관) (`ORIGINAL-BUG P2-S08-R5-01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 applyRoP2TitleNetManage(26899행 부근) exit-root 분기에서 closeRoP2TitleOptions에 전달하는 saveOptions: saveAck을 saveOptions: true로 바꾸고, executeRoP2MenuIntent의 case 'netmanageHandoff'(26482행 부근)에서 rop2MenuOpt.skipSaveOnExit = true 설정을 제거(또는 rop2MenuOpt.smsAck일 때만 중복 저장 방지용으로 유지)하면 변경된 옵션이 루트 복귀 시에도 저장된다.
 - 상태: Approved (ROP2-B11) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-05 (2차) 도움말 본문 터치 영역이 화면에 그려지는 여섯 줄 중 마지막 줄을 포함하지 않는다
 
 - 원본 위치: `HelpMenu_setText` @0x45f28, `MenuFrame_touchPageText` @0x61e60
-- 포트 재현 지점: `src/render/rop2/title.js:1121`, `src/ui/rop2/menu.js:1300` (`ORIGINAL-BUG P2-S08-R2-05` 표시)
-- 보정 방법: src/render/rop2/title.js의 ROP2_TITLE_HELP_TOUCH.body.h를 62에서 90(212..302 포함)으로 바꾸고, src/ui/rop2/menu.js의 본문 판정 `y >= 212 && y <= 274`도 `y <= 302`로 맞춘다. 두 곳 모두 같은 MenuFrame_initPageText 사각형을 쓴다.
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1121`, `src/packs/rop2/ui/menu.js:1300` (`ORIGINAL-BUG P2-S08-R2-05` 표시)
+- 보정 방법: src/packs/rop2/render/title.js의 ROP2_TITLE_HELP_TOUCH.body.h를 62에서 90(212..302 포함)으로 바꾸고, src/packs/rop2/ui/menu.js의 본문 판정 `y >= 212 && y <= 274`도 `y <= 302`로 맞춘다. 두 곳 모두 같은 MenuFrame_initPageText 사각형을 쓴다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-09 (2차) 게임데이타 보호 안내(state 5) 본문 앞 네 줄이 원본의 캡 측정 중심 맞춤 때문에 오른쪽으로 치우친다
 
 - 원본 위치: `NetMenu_drawOkCancel` @0x6ad74, `HF_DrawTextAnchorH2` @0x55188, `HF_GetWidth2` @0x523cc
-- 포트 재현 지점: `src/render/rop2/secondary.js:674` (`ORIGINAL-BUG P2-S08-R2-09` 표시)
-- 보정 방법: src/render/rop2/secondary.js의 centreWidth 계산과 src/render/rop2/menu.js의 centreWidth 계산에서 rop2HfGetWidthCapped(line, 200) 대신 rop2HfGetWidth(line)을 쓰면 원래의 전체 폭 중심으로 돌아간다.
+- 포트 재현 지점: `src/packs/rop2/render/secondary.js:674` (`ORIGINAL-BUG P2-S08-R2-09` 표시)
+- 보정 방법: src/packs/rop2/render/secondary.js의 centreWidth 계산과 src/packs/rop2/render/menu.js의 centreWidth 계산에서 rop2HfGetWidthCapped(line, 200) 대신 rop2HfGetWidth(line)을 쓰면 원래의 전체 폭 중심으로 돌아간다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-11 리소스 재요청 완료 안내 첫 프레임 회색 텍스트 버그
 
 - 원본 위치: `ResReQ_Render` @0x74a34
-- 포트 재현 지점: `src/render/rop2/title.js:1583` (`ORIGINAL-BUG P2-S08-11` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1583` (`ORIGINAL-BUG P2-S08-11` 표시)
 - 보정 방법: describeRoP2ResReqDraw에서 frame === 0 조건 검사를 제거하고 항상 p.msg.color(#ffffff)를 사용하도록 변경합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-21 데이터 관리 안내 화면 취소 터치가 확인으로 동작하는 버그
 
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368
-- 포트 재현 지점: `src/app.js:27277`, `src/ui/rop2/menu.js:1427` (`ORIGINAL-BUG P2-S08-21` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27277`에서 이관), `src/packs/rop2/ui/menu.js:1427` (`ORIGINAL-BUG P2-S08-21` 표시)
 - 보정 방법: NetMenu 터치 처리 시 secondaryCancelZoneAt 검사를 먼저 수행하여 취소 영역인 경우 CLR 키를 처리하도록 수정합니다.
 - 상태: Approved (ROP2-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-28 환경설정에서 빠른 키 입력으로 데이터 관리 진입 시 안내 문구 회색 텍스트 버그
 
 - 원본 위치: `OptMenu_Render` @0x49110, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/app.js:27344`, `src/render/rop2/menu.js:1082`, `src/render/rop2/secondary.js:662`, `src/ui/rop2/menu.js:1148` (`ORIGINAL-BUG P2-S08-28` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27344`에서 이관), `src/packs/rop2/render/menu.js:1082`, `src/packs/rop2/render/secondary.js:662`, `src/packs/rop2/ui/menu.js:1148` (`ORIGINAL-BUG P2-S08-28` 표시)
 - 보정 방법: describeRoP2NetManageDraw 및 netManageDraws에서 fontColor 상속을 제거하고 항상 #ffffff를 사용하도록 변경합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-06 저장 미리보기 첫 줄이 방 제목의 마지막 ASCII 글자를 빠뜨린다
 
 - 원본 위치: `NewGame_Render` @0x75650, `HF_DrawTextAnchorH2` @0x55188
-- 포트 재현 지점: `src/render/rop2/title.js:430` (`ORIGINAL-BUG P2-S09-06` 표시)
-- 보정 방법: src/render/rop2/title.js의 rop2ConfirmInfoLines에서 rop2TruncatePreviewLine(rawLine0) 호출을 없애고 rawLine0를 그대로 첫 줄로 사용한다.
+- 포트 재현 지점: `src/packs/rop2/render/title.js:430` (`ORIGINAL-BUG P2-S09-06` 표시)
+- 보정 방법: src/packs/rop2/render/title.js의 rop2ConfirmInfoLines에서 rop2TruncatePreviewLine(rawLine0) 호출을 없애고 rawLine0를 그대로 첫 줄로 사용한다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-13 Restart 완료 첫 프레임이 직전 회색 펜을 이어받는다
 
 - 원본 위치: `ResReQ_Render` @0x74a34, `ResReQ_KeyPressed` @0x752d4
-- 포트 재현 지점: `src/render/rop2/title.js:1584` (`ORIGINAL-BUG P2-S09-13` 표시)
-- 보정 방법: src/render/rop2/title.js의 describeRoP2ResReqDraw에서 state1 frame===0에 '#4c4c4c'를 고르는 분기를 없애고 항상 '#ffffff'를 사용한다.
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1584` (`ORIGINAL-BUG P2-S09-13` 표시)
+- 보정 방법: src/packs/rop2/render/title.js의 describeRoP2ResReqDraw에서 state1 frame===0에 '#4c4c4c'를 고르는 분기를 없애고 항상 '#ffffff'를 사용한다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-31 데이터 관리 안내의 보이는 Cancel 영역을 터치해도 OK로 처리된다
 
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_Render` @0x6b9e0
-- 포트 재현 지점: `src/app.js:27278` (`ORIGINAL-BUG P2-S09-31` 표시)
-- 보정 방법: src/app.js의 rop2TitleOptionsTap에서 netmanage 분기 앞에 secondaryCancelZoneAt(lx, ly) 검사를 두고, 걸리면 netManageKey(state, 'CLR')을 적용한다. 인게임 메뉴의 같은 경로(src/ui/rop2/menu.js)도 동일하게 바꾼다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27278`에서 이관) (`ORIGINAL-BUG P2-S09-31` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2TitleOptionsTap에서 netmanage 분기 앞에 secondaryCancelZoneAt(lx, ly) 검사를 두고, 걸리면 netManageKey(state, 'CLR')을 적용한다. 인게임 메뉴의 같은 경로(src/packs/rop2/ui/menu.js)도 동일하게 바꾼다.
 - 상태: Approved (ROP2-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-37 SMS 실패 안내 첫 프레임이 직전 회색 펜을 이어받는다
 
 - 원본 위치: `NetMenu_drawOk` @0x6ac60, `NetMenu_drawOkCancel` @0x6ad74, `NetMenu_Render` @0x6b9e0
-- 포트 재현 지점: `src/render/rop2/secondary.js:663`, `src/ui/rop2/netmanage.js:303` (`ORIGINAL-BUG P2-S09-37` 표시)
-- 보정 방법: src/ui/rop2/netmanage.js의 netManageBodyPen이 상속 펜을 반환하지 않고 항상 '#ffffff'를 반환하게 하고, describeRoP2NetManageDraw의 state23 bodyPen 분기를 제거한다.
+- 포트 재현 지점: `src/packs/rop2/render/secondary.js:663`, `src/packs/rop2/ui/net-manage.js:303` (`ORIGINAL-BUG P2-S09-37` 표시)
+- 보정 방법: src/packs/rop2/ui/net-manage.js의 netManageBodyPen이 상속 펜을 반환하지 않고 항상 '#ffffff'를 반환하게 하고, describeRoP2NetManageDraw의 state23 bodyPen 분기를 제거한다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-01 (2차) 선택지 위에서 연 수첩을 닫아도 ShowNotify 이후의 50ms(20fps) 프레임 속도가 그대로 유지됨 (저장된 게임 속도가 복구되지 않음)
 
 - 원본 위치: `GameMenu_Close` @0x49940, `EventMgr_isSelectPopup` @0x397d8, `GameFrame_SetElementFunc` @0x432f4, `MyTimer_setFrameRateDefault` @0x68b2c, `MyTimer_setTimer` @0x68c04
-- 포트 재현 지점: `src/app.js:26408`, `src/app.js:27696`, `src/app.js:28195` (`ORIGINAL-BUG P2-S10-R2-01` 표시)
-- 보정 방법: src/app.js의 세 닫기 지점(키보드 23111, 터치 23484, endRender 22361의 ORIGINAL-BUG P2-S10-R2-01 마커 다음 줄)에서 조건식의 `&& !overSelect`를 제거하면 선택지 위에서도 installRoP2DefaultFrameRate()와 audio 'gameFrameSetElement'가 실행된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:26408`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27696`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:28195`에서 이관) (`ORIGINAL-BUG P2-S10-R2-01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 세 닫기 지점(키보드 23111, 터치 23484, endRender 22361의 ORIGINAL-BUG P2-S10-R2-01 마커 다음 줄)에서 조건식의 `&& !overSelect`를 제거하면 선택지 위에서도 installRoP2DefaultFrameRate()와 audio 'gameFrameSetElement'가 실행된다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-02 (3차) 타이머 없는 선택지에서 앱을 숨겨도 플레이타임이 계속 흐른다
 
 - 원본 위치: `EventMgr_setSelect` @0x3c6c4, `EventMgr_OnMsgEvent` @0x39bb8, `MainFrame_GameHideNotifySM` @0x5c01c, `MainFrame_GameShowNotifySM` @0x5bfe8, `GameFrame_PlaytimePause` @0x42f98
-- 포트 재현 지점: `src/game/rop2/vm-rop2.js:4898` (`ORIGINAL-BUG P2-S10-R3-02` 표시)
-- 보정 방법: src/app.js rop2OnAppHide의 hideSnap.wait==='select' 분기에서 timerTotalSec<=0이면 rop2.playtimePaused=true와 rop2VmFn('pausePlayTime').call(rop2.session, true)를 호출하고, rop2OnAppShow의 같은 조건에서 pausePlayTime(false)와 lastClockSampleAt=showAt 재앵커를 수행한다. 선택지 시계 자체는 untimed라 0으로 유지된다.
+- 포트 재현 지점: `src/packs/rop2/core/vm.js:4898` (`ORIGINAL-BUG P2-S10-R3-02` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2OnAppHide의 hideSnap.wait==='select' 분기에서 timerTotalSec<=0이면 rop2.playtimePaused=true와 rop2VmFn('pausePlayTime').call(rop2.session, true)를 호출하고, rop2OnAppShow의 같은 조건에서 pausePlayTime(false)와 lastClockSampleAt=showAt 재앵커를 수행한다. 선택지 시계 자체는 untimed라 0으로 유지된다.
 - 상태: Approved (ROP2-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-04 15초 제한시간 선택지가 내림 표시 초가 0에 도달하자마자 확정됨
 
 - 원본 위치: `EventMgr_drawSTimer` @0x3d7f4
-- 포트 재현 지점: `src/render/rop2/select.js:223` (`ORIGINAL-BUG P2-S10-04` 표시)
-- 보정 방법: src/render/rop2/select.js rop2SelectTimerValue에서 expired 판정을 displaySeconds <= 0 대신 remaining <= 0으로 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/render/select.js:223` (`ORIGINAL-BUG P2-S10-04` 표시)
+- 보정 방법: src/packs/rop2/render/select.js rop2SelectTimerValue에서 expired 판정을 displaySeconds <= 0 대신 remaining <= 0으로 변경합니다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S10-04 (3차) 터치로 연 선택지 노트북에서 선택지 타이머가 계속 흘러 자동 확정된다
 
 - 원본 위치: `EventMgr_Render` @0x3fcb8, `EventMgr_drawSelect` @0x3da94, `EventMgr_STimerPause` @0x3a25c, `EventMgr_drawSTimer` @0x3d728, `MenuFrame_selectClear` @0x61c28
-- 포트 재현 지점: `src/app.js:24096`, `src/app.js:26073`, `src/app.js:27590` (`ORIGINAL-BUG P2-S10-R3-04` 표시)
-- 보정 방법: src/app.js openRoP2SelectMenuOverSelect의 touchOrigin 경로에서 rop2.enteredEventRenderBeforeMenu=true를 세우지 않고, rop2GameSlice의 enteredEventRenderBeforeMenu 분기(선택지 렌더 재진입과 paintingEnteredEventBeforeMenu 페인트)를 제거하면 키보드 CLR과 같은 정지 동작이 된다. 더 작게 고치려면 진입 렌더의 drawSelect 재개 직후 rop2VmFn('setSelectTimerPaused').call(rop2.session, true)로 다시 멈춘다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:24096`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:26073`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:27590`에서 이관) (`ORIGINAL-BUG P2-S10-R3-04` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) openRoP2SelectMenuOverSelect의 touchOrigin 경로에서 rop2.enteredEventRenderBeforeMenu=true를 세우지 않고, rop2GameSlice의 enteredEventRenderBeforeMenu 분기(선택지 렌더 재진입과 paintingEnteredEventBeforeMenu 페인트)를 제거하면 키보드 CLR과 같은 정지 동작이 된다. 더 작게 고치려면 진입 렌더의 drawSelect 재개 직후 rop2VmFn('setSelectTimerPaused').call(rop2.session, true)로 다시 멈춘다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-04 (4차) 인물 프로필 상세 화면 고속 진입 시 제목 색상이 이전 HFont 펜 색상을 상속하는 문제
 
 - 원본 위치: `CharMenu_drawBg` @0x2f874, `CharDscMenu_drawText` @0x2e90c, `CharDscMenu_Render` @0x2ebd8
-- 포트 재현 지점: `src/render/rop2/menu.js:793` (`ORIGINAL-BUG P2-S10-R4-04` 표시)
-- 보정 방법: src/render/rop2/menu.js의 charDscLeafDraws에서 num-title의 color를 menu.pen 대신 고정값 '#ffffff'로 전달합니다.
+- 포트 재현 지점: `src/packs/rop2/render/menu.js:793` (`ORIGINAL-BUG P2-S10-R4-04` 표시)
+- 보정 방법: src/packs/rop2/render/menu.js의 charDscLeafDraws에서 num-title의 color를 menu.pen 대신 고정값 '#ffffff'로 전달합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-05 (4차) 빈 키워드 상세 화면에서 커서 255일 때 제목 번호가 00 대신 256으로 표시되는 문제
 
 - 원본 위치: `KeywordMenu_KeyPressed` @0x5ac30, `KeywordMenu_drawTitle` @0x594e8
-- 포트 재현 지점: `src/render/rop2/menu.js:2037` (`ORIGINAL-BUG P2-S10-R4-05` 표시)
-- 보정 방법: src/render/rop2/menu.js의 num-title 서식화에서 & 0xff 마스크 대신 커서 범위를 검사하거나 원래 번호를 유지합니다.
+- 포트 재현 지점: `src/packs/rop2/render/menu.js:2037` (`ORIGINAL-BUG P2-S10-R4-05` 표시)
+- 보정 방법: src/packs/rop2/render/menu.js의 num-title 서식화에서 & 0xff 마스크 대신 커서 범위를 검사하거나 원래 번호를 유지합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-06 (4차) 빈 키워드 상세 화면에서 좌우 방향키 탐색이 작동하지 않던 문제
 
 - 원본 위치: `KeywordDscMenu_KeyPressed` @0x5af10, `KeywordDscMenu_DscLeftRight` @0x58fc4
-- 포트 재현 지점: `src/ui/rop2/menu.js:897` (`ORIGINAL-BUG P2-S10-R4-06` 표시)
-- 보정 방법: src/ui/rop2/menu.js의 keyword-dsc 좌우 키 처리에서 total > 0 검사를 유지하고 else 블록의 비보호 연산을 제거합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/menu.js:897` (`ORIGINAL-BUG P2-S10-R4-06` 표시)
+- 보정 방법: src/packs/rop2/ui/menu.js의 keyword-dsc 좌우 키 처리에서 total > 0 검사를 유지하고 else 블록의 비보호 연산을 제거합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-11 키워드 메뉴 첫 줄에서 위 방향키 입력 시 프레임 렌더링 간격 동안만 카테고리 포커스가 유지됨
 
 - 원본 위치: `KeywordMenu_KeyPressed` @0x5ae18, `KeywordMenu_KeyPressedInTab` @0x5a9ac, `KeywordMenu_Render` @0x5a84c
-- 포트 재현 지점: `src/ui/rop2/menu.js:950`, `src/ui/rop2/menu.js:1871` (`ORIGINAL-BUG P2-S10-11` 표시)
-- 보정 방법: src/ui/rop2/menu.js beginRender에서 state.kwTab = 0으로 초기화하는 코드를 제거하고, 사용자의 명시적 포커스 이동 시에만 kwTab을 변경하도록 합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/menu.js:950`, `src/packs/rop2/ui/menu.js:1871` (`ORIGINAL-BUG P2-S10-11` 표시)
+- 보정 방법: src/packs/rop2/ui/menu.js beginRender에서 state.kwTab = 0으로 초기화하는 코드를 제거하고, 사용자의 명시적 포커스 이동 시에만 kwTab을 변경하도록 합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-V01 빈 키워드 카테고리에서 비정상 커서 이동 및 세부 내용 진입이 허용됨
 
 - 원본 위치: `GameData_initSwitch` @0x407bc, `KeywordMenu_KeyPressed` @0x5ac30, `KeywordDscMenu_selectKeyword` @0x58ebc, `KeywordDscMenu_drawText` @0x59618, `MenuFrame_ReleaseRes` @0x63a94
-- 포트 재현 지점: `src/render/rop2/menu.js:731`, `src/ui/rop2/menu.js:957`, `src/ui/rop2/menu.js:1121` (`ORIGINAL-BUG P2-S10-V01` 표시)
-- 보정 방법: src/ui/rop2/menu.js의 move 및 confirm에서 total <= 0일 때 입력을 거부하도록 가드를 유지합니다.
+- 포트 재현 지점: `src/packs/rop2/render/menu.js:731`, `src/packs/rop2/ui/menu.js:957`, `src/packs/rop2/ui/menu.js:1121` (`ORIGINAL-BUG P2-S10-V01` 표시)
+- 보정 방법: src/packs/rop2/ui/menu.js의 move 및 confirm에서 total <= 0일 때 입력을 거부하도록 가드를 유지합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-V01 (4차) 선택지 닫힘 페이드 중 닫힌 텍스트 상자를 틱하여 pageLen을 0으로 초기화하고 다음 대사의 첫 OK 동작을 변경하는 문제
 
 - 원본 위치: `EventMgr_tickMovie` @0x3dfb8, `EventMgr_tickTextBox` @0x3dc94, `EventMgr_keyPressedInTextBox` @0x3d1f8
-- 포트 재현 지점: `src/render/rop2/menu.js:731`, `src/ui/rop2/menu.js:957`, `src/ui/rop2/menu.js:1121` (`ORIGINAL-BUG P2-S10-V01` 표시)
-- 보정 방법: src/game/rop2/boot.js 및 src/render/rop2/textbox.js에서 tb.closed 시 tb.pageLen = 0 초기화를 제거하고, 새 대사 진입 시 첫 페이지 길이를 즉시 계측합니다.
+- 포트 재현 지점: `src/packs/rop2/render/menu.js:731`, `src/packs/rop2/ui/menu.js:957`, `src/packs/rop2/ui/menu.js:1121` (`ORIGINAL-BUG P2-S10-V01` 표시)
+- 보정 방법: src/packs/rop2/host/boot.js 및 src/packs/rop2/render/textbox.js에서 tb.closed 시 tb.pageLen = 0 초기화를 제거하고, 새 대사 진입 시 첫 페이지 길이를 즉시 계측합니다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S11-04 2개 결과 아이템 조합 후 선택 커서가 생성된 아이템 범위를 초과하는 현상
 
 - 원본 위치: `ItemPop_processItemMerge` @0x57f4c, `ItemMenu_checkGetItemList` @0x581f4, `ItemMenu_KeyPressed` @0x58a4c
-- 포트 재현 지점: `src/ui/rop2/itemmenu.js:240` (`ORIGINAL-BUG P2-S11-04` 표시)
-- 보정 방법: src/ui/rop2/itemmenu.js의 processItemMerge에서 r1 !== -1인 경우 st.sel을 countAll(bag) - 2로 설정합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/item-menu.js:240` (`ORIGINAL-BUG P2-S11-04` 표시)
+- 보정 방법: src/packs/rop2/ui/item-menu.js의 processItemMerge에서 r1 !== -1인 경우 st.sel을 countAll(bag) - 2로 설정합니다.
 - 상태: Approved (ROP2-B18) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S11-19 퀵 인벤토리 좌측 미리보기 인덱스가 음수 랩 어라운드 시 11을 더해 11번 슬롯이 누락되는 현상
 
 - 원본 위치: `QuickMenu_getItemIdx` @0x6e3f4, `QuickMenu_drawInven` @0x6f40c
-- 포트 재현 지점: `src/ui/rop2/quickmenu.js:649` (`ORIGINAL-BUG P2-S11-19` 표시)
-- 보정 방법: src/ui/rop2/quickmenu.js의 quickItemIdx에서 s8(r) < 0 분기 시 (r + 0xb) 대신 (r + 0xc)를 더합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/quick-menu.js:649` (`ORIGINAL-BUG P2-S11-19` 표시)
+- 보정 방법: src/packs/rop2/ui/quick-menu.js의 quickItemIdx에서 s8(r) < 0 분기 시 (r + 0xb) 대신 (r + 0xc)를 더합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S11-V01 퀵 전달 캐릭터 선택 창에서 방향키 좌측이 아이템을 뒤가 아닌 앞으로 순환시키는 현상
 
 - 원본 위치: `QuickMenu_PassKey` @0x6f750, `MenuFrame_shiftCurSel3` @0x6126c
-- 포트 재현 지점: `src/ui/rop2/quickmenu.js:422` (`ORIGINAL-BUG P2-S11-V01` 표시)
-- 보정 방법: src/ui/rop2/quickmenu.js의 passKey에서 `code === 0x34 \|\| code === -3`일 때 -3을 반환하도록 수정합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/quick-menu.js:422` (`ORIGINAL-BUG P2-S11-V01` 표시)
+- 보정 방법: src/packs/rop2/ui/quick-menu.js의 passKey에서 `code === 0x34 \|\| code === -3`일 때 -3을 반환하도록 수정합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-01 키워드 메뉴 렌더링 시 카테고리 탭 포커스가 그리드 포커스로 강제 리셋됨
 
 - 원본 위치: `KeywordMenu_Render` @0x5a830
-- 포트 재현 지점: `src/ui/rop2/host/collection-hub.js:1048` (`ORIGINAL-BUG P2-S12-01` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/host/collection-hub.js:1048` (`ORIGINAL-BUG P2-S12-01` 표시)
 - 보정 방법: paint()의 keyword 뷰 렌더링 시 state.gridFocus = true 강제 설정을 제거하고 사용자의 gridFocus 상태를 유지함.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-02 (2차) 키워드 첫 줄에서 UP 입력 시 렌더링 프롤로그가 _keyWordTab을 즉시 초기화하여 카테고리 포커스 화면이 표시되지 않음
 
 - 원본 위치: `KeywordMenu_Render` @0x5a830, `MainFrame_KeyPressed` @0x5b834
-- 포트 재현 지점: `src/app.js:27707`, `src/ui/rop2/menu.js:1872` (`ORIGINAL-BUG P2-S12-R2-02` 표시)
-- 보정 방법: src/ui/rop2/menu.js의 beginRender()에서 `if (state.open && !state.overview && state.installed === 2 && !state.sub && state.kwTab) state.kwTab = 0;` 초기화를 제거하면 다음 정규 메뉴 프레임에서도 kwTab = 1과 카테고리 포커스 UI가 유지된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27707`에서 이관), `src/packs/rop2/ui/menu.js:1872` (`ORIGINAL-BUG P2-S12-R2-02` 표시)
+- 보정 방법: src/packs/rop2/ui/menu.js의 beginRender()에서 `if (state.open && !state.overview && state.installed === 2 && !state.sub && state.kwTab) state.kwTab = 0;` 초기화를 제거하면 다음 정규 메뉴 프레임에서도 kwTab = 1과 카테고리 포커스 UI가 유지된다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-02 (4차) 컬렉션 및 공책 자식 렌더러가 설정한 전역 HF 펜 색상이 다른 화면으로 유출되는 현상
 
 - 원본 위치: `Collection_Render` @0x744c0, `CharMenu_drawBg` @0x2f874, `KeywordMenu_Render` @0x5a830, `EndMenu_drawBg` @0x73624, `CharInfoMenu_drawBg` @0x2ee84, `CharDscMenu_drawText` @0x2e90c
-- 포트 재현 지점: `src/render/rop2/collection.js:923`, `src/ui/rop2/host/collection-hub.js:1140` (`ORIGINAL-BUG P2-S12-R4-02` 표시)
-- 보정 방법: src/ui/rop2/host/collection-hub.js의 paint 완료 시점 및 src/render/rop2/collection.js의 detail 렌더링 시 titleColor를 항상 '#ffffff'로 고정하고 hfPen.color를 덮어쓰지 않도록 수정.
+- 포트 재현 지점: `src/packs/rop2/render/collection.js:923`, `src/packs/rop2/ui/host/collection-hub.js:1140` (`ORIGINAL-BUG P2-S12-R4-02` 표시)
+- 보정 방법: src/packs/rop2/ui/host/collection-hub.js의 paint 완료 시점 및 src/packs/rop2/render/collection.js의 detail 렌더링 시 titleColor를 항상 '#ffffff'로 고정하고 hfPen.color를 덮어쓰지 않도록 수정.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-01 타이밍 미니게임에서 타이머가 최대 999ms 남았음에도 조기 실패 처리됨
 
 - 원본 위치: `MiniGame_Timing_drawTimer` @0x65d2c
-- 포트 재현 지점: `src/game/rop2/minigames/timing.js:225` (`ORIGINAL-BUG P2-S13-01` 표시)
-- 보정 방법: src/game/rop2/minigames/timing.js의 `if (secs === 0) setPopup(s, 'failure');`를 남은 밀리초 기반 검사(예: timer.remaining(s.nowMs) <= 0)로 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/timing.js:225` (`ORIGINAL-BUG P2-S13-01` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/timing.js의 `if (secs === 0) setPopup(s, 'failure');`를 남은 밀리초 기반 검사(예: timer.remaining(s.nowMs) <= 0)로 변경합니다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S13-02 타이밍 미니게임에서 커맨드 완료 애니메이션 중 추가 키 입력 시 표시되지 않은 커맨드에 대해 HP 차감
 
 - 원본 위치: `MiniGame_Timing_pressKey` @0x6430c
-- 포트 재현 지점: `src/game/rop2/minigames/timing.js:128` (`ORIGINAL-BUG P2-S13-02` 표시)
-- 보정 방법: src/game/rop2/minigames/timing.js의 `pressKey` 함수 시작 부분에 `if (s8(s, O.pos) >= s8(s, O.seqLen) \|\| u8(s, O.roundDone)) return;` 가드를 추가합니다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/timing.js:128` (`ORIGINAL-BUG P2-S13-02` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/timing.js의 `pressKey` 함수 시작 부분에 `if (s8(s, O.pos) >= s8(s, O.seqLen) \|\| u8(s, O.roundDone)) return;` 가드를 추가합니다.
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-06 미니게임 팝업 상태에서 앱 복귀 시 챕터 타이머가 일시정지 해제되어 시간이 흐르는 버그
 
 - 원본 위치: `MiniGame_SetElementFunc` @0x67d40, `GameFrame_ShowNotify` @0x43138
-- 포트 재현 지점: `src/app.js:24264`, `src/app.js:24270`, `src/app.js:25351` (`ORIGINAL-BUG P2-S13-06` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow에서 미니게임 팝업이 열려 있는 경우 pauseGameTimer(false) 호출을 생략하고 정지 상태를 유지합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:24264`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:24270`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:25351`에서 이관) (`ORIGINAL-BUG P2-S13-06` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow에서 미니게임 팝업이 열려 있는 경우 pauseGameTimer(false) 호출을 생략하고 정지 상태를 유지합니다.
 - 상태: Approved (ROP2-B08) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-07 아날로그 자물쇠 회전 애니메이션의 마지막 셀 누락 및 1프레임 동안 숫자 공백 발생 버그
 
 - 원본 위치: `MiniGame_Ana_Render` @0x67784, `SP_getMaxFrame` @0x719b4
-- 포트 재현 지점: `src/game/rop2/minigames/ana.js:112` (`ORIGINAL-BUG P2-S13-07` 표시)
-- 보정 방법: src/game/rop2/minigames/ana.js의 if (s8(s.frame) < ANA_SPIN_MAX_FRAME)을 <= ANA_SPIN_MAX_FRAME으로 수정합니다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/ana.js:112` (`ORIGINAL-BUG P2-S13-07` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/ana.js의 if (s8(s.frame) < ANA_SPIN_MAX_FRAME)을 <= ANA_SPIN_MAX_FRAME으로 수정합니다.
 - 상태: Approved (ROP2-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-08 아날로그 자물쇠 행 경계 터치 시 현재 선택된 행 건너뜀으로 인해 행 선택이 번갈아 전환되는 버그
 
 - 원본 위치: `MiniGame_checkTouchPoint` @0x643e8
-- 포트 재현 지점: `src/game/rop2/minigames/touch.js:36` (`ORIGINAL-BUG P2-S13-08` 표시)
-- 보정 방법: src/game/rop2/minigames/touch.js의 anaWalk에서 row.h = 0x14로 하거나 if (s.cursor === i) return { s, key: null };로 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/touch.js:36` (`ORIGINAL-BUG P2-S13-08` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/touch.js의 anaWalk에서 row.h = 0x14로 하거나 if (s.cursor === i) return { s, key: null };로 변경합니다.
 - 상태: Approved (ROP2-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-V01 미니게임 진행 중 앱 복귀 시 설정된 게임 속도 대신 강제로 20 fps(50ms)로 고정되는 현상
 
 - 원본 위치: `MainFrame_ShowNotify` @0x5c048, `MyTimer_setTimer` @0x68c04, `MyTimer_setFrameRateMenu` @0x68b4c, `MiniGame_SetElementFunc` @0x67d40
-- 포트 재현 지점: `src/app.js:25345` (`ORIGINAL-BUG P2-S13-V01` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow에서 if (rop2Mini) 블록 내의 setRoP2FrameSliceMs(50) 호출을 제거합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25345`에서 이관) (`ORIGINAL-BUG P2-S13-V01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow에서 if (rop2Mini) 블록 내의 setRoP2FrameSliceMs(50) 호출을 제거합니다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-V01 (2차) 미니게임 로더(op20) 도중 백그라운드로 가면 숨겨진 시간이 플레이타임에 그대로 합산된다 (포트 마커: P2-S13-R2-V01)
 
 - 원본 위치: `LoadFrame_SetElementFunc` @0x5b53c, `MiniGame_LoadMiniGame` @0x67ce0, `GameFrame_PlaytimePause` @0x42f98, `GameFrame_HideNotify` @0x43158, `MiniGame_SetElementFunc` @0x67d40
-- 포트 재현 지점: `src/app.js:25345` (`ORIGINAL-BUG P2-S13-V01` 표시)
-- 보정 방법: src/app.js rop2OnAppShow 안의 'ORIGINAL-BUG P2-S13-R2-V01' 마커 바로 아래 if 블록(wait === 'minigame' && (!rop2Mini \|\| rop2Mini.slices === 0) 일 때 loaderGapMs를 accruePlayTime으로 더하는 블록) 전체를 삭제하면 로더 구간의 숨김 시간이 플레이타임에서 제외된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25345`에서 이관) (`ORIGINAL-BUG P2-S13-V01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2OnAppShow 안의 'ORIGINAL-BUG P2-S13-R2-V01' 마커 바로 아래 if 블록(wait === 'minigame' && (!rop2Mini \|\| rop2Mini.slices === 0) 일 때 loaderGapMs를 accruePlayTime으로 더하는 블록) 전체를 삭제하면 로더 구간의 숨김 시간이 플레이타임에서 제외된다.
 - 상태: Approved (ROP2-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S14-01 밸런스 미니게임에서 오른쪽 벽 반동 직후 3프레임 동안 커서가 오른쪽으로 이동
 
 - 원본 위치: `MiniGame_Balance_drawTimer` @0x66944, `MINI_BALANCE_DEFAULT_VALUE` @0x86444
-- 포트 재현 지점: `src/game/rop2/minigames/balance.js:125` (`ORIGINAL-BUG P2-S14-01` 표시)
-- 보정 방법: src/game/rop2/minigames/balance.js의 line 126에서 `s.pos += BALANCE_P[0];`을 `s.pos -= BALANCE_P[0];`으로 변경.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/balance.js:125` (`ORIGINAL-BUG P2-S14-01` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/balance.js의 line 126에서 `s.pos += BALANCE_P[0];`을 `s.pos -= BALANCE_P[0];`으로 변경.
 - 상태: Approved (ROP2-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S14-01 (2차) 퍼즐: 교환 직후 프레임에서 새로 선택한 타일 선택이 버려짐
 
 - 원본 위치: `MiniGame_Puzzle_Render` @0x666e8, `MiniGame_KeyProc` @0x67f98
-- 포트 재현 지점: `src/game/rop2/minigames/balance.js:125` (`ORIGINAL-BUG P2-S14-01` 표시)
-- 보정 방법: src/game/rop2/minigames/puzzle.js 의 frame()에서 `s.held = -1;` (line 116) 을 cmd === 2 일 때만 실행하도록 `if (cmd === 2) s.held = -1;` 로 바꾸면 명령 1 프레임에서 새 선택이 유지된다 (s.swapCmd = cmd - 1 은 그대로 둔다).
+- 포트 재현 지점: `src/packs/rop2/core/minigames/balance.js:125` (`ORIGINAL-BUG P2-S14-01` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/puzzle.js 의 frame()에서 `s.held = -1;` (line 116) 을 cmd === 2 일 때만 실행하도록 `if (cmd === 2) s.held = -1;` 로 바꾸면 명령 1 프레임에서 새 선택이 유지된다 (s.swapCmd = cmd - 1 은 그대로 둔다).
 - 상태: Approved (ROP2-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S14-02 퍼즐 미니게임 내부 격자 경계 터치 시 이전 타일이 선택됨
 
 - 원본 위치: `MiniGame_checkTouchPoint` @0x643e8, `MainFrame_isPointInZone` @0x5ba4c, `MiniGame_Puzzle_Render` @0x666e8
-- 포트 재현 지점: `src/game/rop2/minigames/contract.js:474`, `src/game/rop2/minigames/touch.js:109` (`ORIGINAL-BUG P2-S14-02` 표시)
-- 보정 방법: src/game/rop2/minigames/touch.js의 puzzleWalk에서 폭/높이를 33으로 전달하거나 pointInZone 판정을 조정.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/contract.js:474`, `src/packs/rop2/core/minigames/touch.js:109` (`ORIGINAL-BUG P2-S14-02` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/touch.js의 puzzleWalk에서 폭/높이를 33으로 전달하거나 pointInZone 판정을 조정.
 - 상태: Approved (ROP2-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S14-03 (3차) 밸런스 미니게임 성공 판정이 오른쪽 빨간 트랙의 첫 좌표를 성공으로 받는다
 
 - 원본 위치: `MiniGame_CheckSucFail` @0x641a8, `MiniGame_CheckSucFail` @0x641b8
-- 포트 재현 지점: `src/game/rop2/minigames/balance.js:180` (`ORIGINAL-BUG P2-S14-R3-03` 표시)
-- 보정 방법: src/game/rop2/minigames/balance.js의 inZone 계산에서 s.pos <= left + zw를 s.pos < left + zw로 바꾼다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/balance.js:180` (`ORIGINAL-BUG P2-S14-R3-03` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/balance.js의 inZone 계산에서 s.pos <= left + zw를 s.pos < left + zw로 바꾼다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S14-05 제한시간 1초 미만 남았을 때 타이머 미니게임이 조기 종료됨
 
 - 원본 위치: `MiniGame_Balance_drawTimer` @0x66944, `MiniGame_Timing_drawTimer` @0x65d2c
-- 포트 재현 지점: `src/game/rop2/minigames/balance.js:174`, `src/game/rop2/minigames/contract.js:228` (`ORIGINAL-BUG P2-S14-05` 표시)
+- 포트 재현 지점: `src/packs/rop2/core/minigames/balance.js:174`, `src/packs/rop2/core/minigames/contract.js:228` (`ORIGINAL-BUG P2-S14-05` 표시)
 - 보정 방법: balance.js와 timing.js에서 `secs === 0` 대신 `timer.durationMs <= elapsed`를 검사하도록 변경.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S15-05 새 게임 시작 시 이전 런의 컬렉션 캐릭터 목록이 유지되는 현상
 
 - 원본 위치: `GameData_initSwitch` @0x407bc, `GameData_getCountEnableChar` @0x40a20
-- 포트 재현 지점: `src/game/rop2/saves.js:646`, `src/ui/rop2/host/saves.js:811` (`ORIGINAL-BUG P2-S15-05` 표시)
+- 포트 재현 지점: `src/packs/rop2/core/saves.js:646`, `src/packs/rop2/ui/host/saves.js:811` (`ORIGINAL-BUG P2-S15-05` 표시)
 - 보정 방법: initSwitch 함수에서 state.listUpCharBytes도 빈 배열로 초기화합니다.
 - 상태: Approved (ROP2-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-13 다시 시작 확인 후 저장 완료 안내의 첫 번째 프레임 폰트 색상이 회색으로 표시되는 현상
 
 - 원본 위치: `ResReQ_Render` @0x74a34
-- 포트 재현 지점: `src/render/rop2/title.js:1582` (`ORIGINAL-BUG P2-S15-13` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1582` (`ORIGINAL-BUG P2-S15-13` 표시)
 - 보정 방법: describeRoP2ResReqDraw에서 (resState === 1 && frame === 0) 검사를 제거하고 항상 p.msg.color(#ffffff)를 사용하도록 변경합니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-01 (2차) 빠른 사운드 옵션 토글 시 이전 중첩 효과음 스트림의 볼륨이 갱신되지 않고 유지됨
 
 - 원본 위치: `OptMenu_keyLR` @0x46970, `SetEffectVolume` @0x71338, `AudioBridge.applySoundVolume` @0x3c1d4, `AudioBridge.playSound` @0x3c480
-- 포트 재현 지점: `src/ui/rop2/host/audio.js:229`, `src/ui/rop2/host/audio.js:265` (`ORIGINAL-BUG P2-S16-01` 표시)
-- 보정 방법: src/ui/rop2/host/audio.js의 handle() 내 볼륨 갱신 루프에서 `live.latestSfxById.values()` 대신 `live.sfx` 전체를 순회하여 `applyVolume(sfxEl)`을 호출하도록 변경한다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/audio.js:229`, `src/packs/rop2/ui/host/audio.js:265` (`ORIGINAL-BUG P2-S16-01` 표시)
+- 보정 방법: src/packs/rop2/ui/host/audio.js의 handle() 내 볼륨 갱신 루프에서 `live.latestSfxById.values()` 대신 `live.sfx` 전체를 순회하여 `applyVolume(sfxEl)`을 호출하도록 변경한다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-01 (3차) 새 BGM 핸들 로드 시 이전 재생 핸들이 덮어써져 백그라운드 전환 및 정지·해제에서도 이전 곡이 계속 재생됨
 
 - 원본 위치: `LoadBGMSound` @0x717fc, `MainFrame_HideNotify` @0x5c0f4, `StopBgmSound` @0x71498, `FreeBGMSound` @0x7141c, `ResumeSound` @0x7127c, `AudioBridge.stopMusic(J)` @DEX 0x3bf34, `AudioBridge.freeMusic(J)` @DEX 0x3baa0, `AudioBridge.resumeMusic(J)` @DEX 0x3beb4
-- 포트 재현 지점: `src/game/rop2/audio.js:296`, `src/game/rop2/audio.js:328`, `src/ui/rop2/host/audio.js:229`, `src/ui/rop2/host/audio.js:265` (`ORIGINAL-BUG P2-S16-01` 표시)
-- 보정 방법: src/ui/rop2/host/audio.js의 suspend()에서 `live.loadedClipHandle !== null && live.playingClipHandle === live.loadedClipHandle` 조건을 제거해 `if (live.bgmEl)`일 때 항상 활성 플레이어를 정지·해제하고, src/game/rop2/audio.js의 releaseBgm() 및 reloadBgm()에서 `stopsAudible`을 `s.bgmClipLoaded \|\| s.playingMusicHandle !== null`로 두어 분리된 이전 재생 핸들도 함께 정리하도록 변경한다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:296`, `src/packs/rop2/core/audio.js:328`, `src/packs/rop2/ui/host/audio.js:229`, `src/packs/rop2/ui/host/audio.js:265` (`ORIGINAL-BUG P2-S16-01` 표시)
+- 보정 방법: src/packs/rop2/ui/host/audio.js의 suspend()에서 `live.loadedClipHandle !== null && live.playingClipHandle === live.loadedClipHandle` 조건을 제거해 `if (live.bgmEl)`일 때 항상 활성 플레이어를 정지·해제하고, src/packs/rop2/core/audio.js의 releaseBgm() 및 reloadBgm()에서 `stopsAudible`을 `s.bgmClipLoaded \|\| s.playingMusicHandle !== null`로 두어 분리된 이전 재생 핸들도 함께 정리하도록 변경한다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-02 (2차) 게임 중 BGM을 끄고 메인메뉴로 나온 뒤 타이틀 설정에서 BGM을 켜고 CLR로 닫으면 이전 방 BGM이 메인메뉴에서 재생됨
 
 - 원본 위치: `OptMenu_OnMsgOpen` @0x46d60, `OptMenu_KeyPressed` @0x47804, `NetMenu_clearKey` @0x6c910
-- 포트 재현 지점: `src/app.js:27165`, `src/game/rop2/audio.js:599` (`ORIGINAL-BUG P2-S16-R2-02` 표시)
-- 보정 방법: src/app.js의 closeRoP2TitleOptions() 기본값을 `restoreSavedBgm = false`로 바꾸거나 `restoreSavedBgm` 분기를 제거하여 모든 타이틀 설정 종료가 `options/close` 후 `rop2Host.title.mount({ resetCursor })`의 메인메뉴 트랙 0 재생 경로를 타게 한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:27165`에서 이관), `src/packs/rop2/core/audio.js:599` (`ORIGINAL-BUG P2-S16-R2-02` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 closeRoP2TitleOptions() 기본값을 `restoreSavedBgm = false`로 바꾸거나 `restoreSavedBgm` 분기를 제거하여 모든 타이틀 설정 종료가 `options/close` 후 `rop2Host.title.mount({ resetCursor })`의 메인메뉴 트랙 0 재생 경로를 타게 한다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-02 (4차) 사운드 OFF 설정 시 살아남은 고아 BGM의 볼륨이 함께 변경되는 현상
 
 - 원본 위치: `OptMenu_setValue / SetEffectVolume` @0x467cc, `AudioBridge.call / applySoundVolume` @0x3b6a0
-- 포트 재현 지점: `src/ui/rop2/host/audio.js:308` (`ORIGINAL-BUG P2-S16-R4-02` 표시)
-- 보정 방법: src/ui/rop2/host/audio.js의 volumeLevel 변경 블록에서 if (live.bgmEl) applyVolume(live.bgmEl);을 다시 추가하여 BGM 엘리먼트도 함께 음소거하도록 처리합니다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/audio.js:308` (`ORIGINAL-BUG P2-S16-R4-02` 표시)
+- 보정 방법: src/packs/rop2/ui/host/audio.js의 volumeLevel 변경 블록에서 if (live.bgmEl) applyVolume(live.bgmEl);을 다시 추가하여 BGM 엘리먼트도 함께 음소거하도록 처리합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-07 스크립트 대화 중 정지된 BGM과 동일한 트랙 재요청 시 재생되지 않는 원작 버그
 
 - 원본 위치: `SM_CheckReloadBg` @0x71184, `StopBgmSound` @0x71484, `FreeBGMSound` @0x71408, `EventMgr_setPlayBg` @0x3aa50
-- 포트 재현 지점: `src/game/rop2/audio.js:431` (`ORIGINAL-BUG P2-S16-07` 표시)
-- 보정 방법: src/game/rop2/audio.js의 releaseBgm에서 s.loadedBgmIdx = -1로 설정하거나, setPlayBg의 if (s.loadedBgmIdx === idx) 조건을 if (s.loadedBgmIdx === idx && s.bgmClipLoaded) return;으로 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:431` (`ORIGINAL-BUG P2-S16-07` 표시)
+- 보정 방법: src/packs/rop2/core/audio.js의 releaseBgm에서 s.loadedBgmIdx = -1로 설정하거나, setPlayBg의 if (s.loadedBgmIdx === idx) 조건을 if (s.loadedBgmIdx === idx && s.bgmClipLoaded) return;으로 변경합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-08 50번 방 미니게임 복귀 시 방 무음 헤더를 건너뛰지 않고 적용하여 BGM이 무음으로 남는 원작 버그
 
 - 원본 위치: `MiniGame_ExitMiniGame` @0x67ee8, `Map_loadMap` @0x60fb0, `Map_eventSceneInfo` @0x5de70
-- 포트 재현 지점: `src/app.js:22754` (`ORIGINAL-BUG P2-S16-08` 표시)
-- 보정 방법: src/app.js의 drainRoP2Audio에서 미니게임 복귀에 의한 동일 맵 재진입 시 selectMapMusic 호출을 생략하거나, BGM 해제 시 캐시를 무효화하여 F1의 BGM 2 재생 요청이 정상 실행되도록 합니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:22754`에서 이관) (`ORIGINAL-BUG P2-S16-08` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 drainRoP2Audio에서 미니게임 복귀에 의한 동일 맵 재진입 시 selectMapMusic 호출을 생략하거나, BGM 해제 시 캐시를 무효화하여 F1의 BGM 2 재생 요청이 정상 실행되도록 합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-09 BGM 비활성화 상태로 진행 후 BGM 활성화 시 이전의 오래된 트랙이 복원되는 원작 버그
 
 - 원본 위치: `LoadBGMSound` @0x717a0, `OptMenu_OnMsgOpen` @0x46d60, `OptMenu_KeyPressed` @0x479bc, `EventMgr_setPlayBg` @0x3aa70
-- 포트 재현 지점: `src/game/rop2/audio.js:433` (`ORIGINAL-BUG P2-S16-09` 표시)
-- 보정 방법: src/game/rop2/audio.js의 옵션 clear/close 처리 시 s.optionsRealBgIdx 대신 s.requestedBgmIdx(또는 s.sceneBgmIdx)를 reloadBgm하도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:433` (`ORIGINAL-BUG P2-S16-09` 표시)
+- 보정 방법: src/packs/rop2/core/audio.js의 옵션 clear/close 처리 시 s.optionsRealBgIdx 대신 s.requestedBgmIdx(또는 s.sceneBgmIdx)를 reloadBgm하도록 변경합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-10 타이밍 미니게임에서 마지막 순간 성공 시 동일 프레임에 결과 효과음이 두 번 재생되는 원작 버그
 
 - 원본 위치: `MiniGame_Timing_Render` @0x66118, `MiniGame_SetPop` @0x65bbc
-- 포트 재현 지점: `src/game/rop2/minigames/timing.js:224` (`ORIGINAL-BUG P2-S16-10` 표시)
-- 보정 방법: src/game/rop2/minigames/timing.js에서 if (secs === 0 && s.popup !== 'success') setPopup(s, 'failure');와 같이 검사 조건을 추가합니다.
+- 포트 재현 지점: `src/packs/rop2/core/minigames/timing.js:224` (`ORIGINAL-BUG P2-S16-10` 표시)
+- 보정 방법: src/packs/rop2/core/minigames/timing.js에서 if (secs === 0 && s.popup !== 'success') setPopup(s, 'failure');와 같이 검사 조건을 추가합니다.
 - 상태: Approved (ROP2-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-11 동일 효과음 중복 재생 시 원작이 이전 스트림의 볼륨 제어권을 잃어 음소거 후에도 재생되는 원작 버그
 
 - 원본 위치: `AudioBridge.playSound` @classes.dex:0x3c480, `AudioBridge.applySoundVolume` @classes.dex:0x3c1d4
-- 포트 재현 지점: `src/ui/rop2/host/audio.js:193` (`ORIGINAL-BUG P2-S16-11` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/host/audio.js:193` (`ORIGINAL-BUG P2-S16-11` 표시)
 - 보정 방법: SoundClip에 단일 streamId 대신 활성 스트림 ID 집합을 유지하고, 볼륨 적용 시 해당 집합의 모든 스트림에 대해 setVolume을 호출하도록 수정합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-12 무음 경로 선택지나 인게임 메뉴에서 앱 복귀 시 캐시된 타이틀 BGM이 재시작되는 원작 버그
 
 - 원본 위치: `MainFrame_GameShowNotifySM` @0x5bfe8, `GameFrame_ShowNotify` @0x43138, `PlayBgmSound` @0x71570, `CheckAndPlayBGM` @0x7189c, `OptMenu_OnMsgOpen` @0x46dc4, `MainFrame_Null` @0x5b884
-- 포트 재현 지점: `src/game/rop2/audio.js:687`, `src/ui/rop2/host/audio.js:284` (`ORIGINAL-BUG P2-S16-12` 표시)
-- 보정 방법: src/ui/rop2/host/audio.js의 resume에서 live.bgmId === null일 때 inGame showNotify 디스패치를 생략하거나, src/game/rop2/audio.js의 showNotify 처리에서 s.bgmClipLoaded가 거짓이면 playBgmSound를 호출하지 않도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:687`, `src/packs/rop2/ui/host/audio.js:284` (`ORIGINAL-BUG P2-S16-12` 표시)
+- 보정 방법: src/packs/rop2/ui/host/audio.js의 resume에서 live.bgmId === null일 때 inGame showNotify 디스패치를 생략하거나, src/packs/rop2/core/audio.js의 showNotify 처리에서 s.bgmClipLoaded가 거짓이면 playBgmSound를 호출하지 않도록 변경합니다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-V01 (2차) 비게임 컬렉션의 캐릭터 파일(CharMenu) 화면에서 백그라운드 전환 후 복귀하면 무음이어야 할 컬렉션에서 메인메뉴 BGM이 재생됨
 
 - 원본 위치: `CharMenu_OnMsgOpen` @0x2fabc, `MainFrame_ShowNotifySM` @0x5c014, `MainFrame_GameShowNotifySM` @0x5bfe8, `MenuFrame_selectMainMenu` @0x6389c
-- 포트 재현 지점: `src/game/rop2/audio.js:688`, `src/ui/rop2/host/audio.js:263`, `src/ui/rop2/host/index.js:94` (`ORIGINAL-BUG P2-S16-R2-V01` 표시)
-- 보정 방법: src/ui/rop2/host/index.js에서 `csnap.view === 'char'` 분기 없이 항상 `'Collection'`을 반환하고, src/ui/rop2/host/audio.js의 `ROP2_SHOW_NOTIFY_UNGATED_OWNERS` 및 src/game/rop2/audio.js의 `ungated` 조건에서 `'CharMenu'`를 제거한다.
+- 포트 재현 지점: `src/packs/rop2/core/audio.js:688`, `src/packs/rop2/ui/host/audio.js:263`, `src/packs/rop2/ui/host/index.js:94` (`ORIGINAL-BUG P2-S16-R2-V01` 표시)
+- 보정 방법: src/packs/rop2/ui/host/index.js에서 `csnap.view === 'char'` 분기 없이 항상 `'Collection'`을 반환하고, src/packs/rop2/ui/host/audio.js의 `ROP2_SHOW_NOTIFY_UNGATED_OWNERS` 및 src/packs/rop2/core/audio.js의 `ungated` 조건에서 `'CharMenu'`를 제거한다.
 - 상태: Approved (ROP2-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S17-02 (2차) 게임오버 저장중(saveStep 2) 프레임에 입력된 터치가 완료(saveStep 1) 전환 직후 같은 렌더 말미에서 확인 입력으로 소비됨
 
 - 원본 위치: `QuikSave_OnMsgOpen` @0x45b08, `MainFrame_setTouchPoint` @0x5be18, `QuikSave_Render` @0x465e4, `SysMenu_ProcessSave` @0x465f0, `QuikSave_checkTouchPoint` @0x45a78, `QuikSave_KeyPressed` @0x45a8c
-- 포트 재현 지점: `src/ui/rop2/host/gameover.js:146` (`ORIGINAL-BUG P2-S17-R2-02` 표시)
-- 보정 방법: src/ui/rop2/host/gameover.js의 stepFrame/tick에서 modalStep === 1 전환 직후(prev.saveStep !== 1 && state.run.saveStep === 1) rop2InitTouchPoint(touchLatch)로 저장중 래치된 터치를 비우거나, consumeModalTouch에 prev.saveStep === 1 조건을 추가한다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/gameover.js:146` (`ORIGINAL-BUG P2-S17-R2-02` 표시)
+- 보정 방법: src/packs/rop2/ui/host/gameover.js의 stepFrame/tick에서 modalStep === 1 전환 직후(prev.saveStep !== 1 && state.run.saveStep === 1) rop2InitTouchPoint(touchLatch)로 저장중 래치된 터치를 비우거나, consumeModalTouch에 prev.saveStep === 1 조건을 추가한다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S17-04 (3차) 콜렉션 저장 완료 팝업을 닫은 프레임이 유효하지 않은 텍스트 뱅크를 그린다
 
 - 원본 위치: `MenuFrame_closePopupList` @0x6148c, `Text_getText` @0x75c48, `MenuFrame_drawPopupOnlyMsg` @0x62f58, `HF_DrawTextAnchorH2` @0x5584c
-- 포트 재현 지점: `src/app.js:29367` (`ORIGINAL-BUG P2-S17-R3-04` 표시)
-- 보정 방법: src/app.js의 rop2WorldSaveModalInput justSaved 브랜치에서 nativeBlank 대신 text: t/T_SYS 19(또는 마지막 유효 문구)를 publish하고, paintRoP2WorldSavePopupHud의 blankText 전달을 제거하면 작은 지역 변경으로 정상 완료 문구가 다시 그려진다. 닫힌 뒤 메시지를 숨기려면 같은 브랜치에 closePopup을 publish하되 배너 프레임은 유지하는 별도 플래그를 쓴다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:29367`에서 이관) (`ORIGINAL-BUG P2-S17-R3-04` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2WorldSaveModalInput justSaved 브랜치에서 nativeBlank 대신 text: t/T_SYS 19(또는 마지막 유효 문구)를 publish하고, paintRoP2WorldSavePopupHud의 blankText 전달을 제거하면 작은 지역 변경으로 정상 완료 문구가 다시 그려진다. 닫힌 뒤 메시지를 숨기려면 같은 브랜치에 closePopup을 publish하되 배너 프레임은 유지하는 별도 플래그를 쓴다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S17-05 (2차) 엔딩 스크립트 op70 콜렉션 저장 팝업이 키 확인을 기다리지 않고 op24 메인 메뉴 복귀로 1프레임 만에 자동 종료됨
 
 - 원본 위치: `EventMgr_setSwitch` @0x3a964, `QuikSave_OnMsgOpen` @0x45b08, `QuikSave_KeyPressed` @0x45a8c, `EventMgr_tickEvent` @0x3fa04, `LoadFrame_setLoadWhat` @0x5b598
-- 포트 재현 지점: `src/app.js:29532` (`ORIGINAL-BUG P2-S17-R2-05` 표시)
-- 보정 방법: src/app.js의 rop2ConsumeMenuHandoff 내 loadWhat === 5 분기에서 rop2CollSaveStep === 1일 때 자동으로 rop2CollSaveStep = 0으로 해제하는 대신 return false로 대기하고, 기존 완료 팝업 키/터치 확인 핸들러가 rop2CollSaveStep을 0으로 내린 뒤 다음 슬라이스에서 복귀하도록 변경한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:29532`에서 이관) (`ORIGINAL-BUG P2-S17-R2-05` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2ConsumeMenuHandoff 내 loadWhat === 5 분기에서 rop2CollSaveStep === 1일 때 자동으로 rop2CollSaveStep = 0으로 해제하는 대신 return false로 대기하고, 기존 완료 팝업 키/터치 확인 핸들러가 rop2CollSaveStep을 0으로 내린 뒤 다음 슬라이스에서 복귀하도록 변경한다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-01 (4차) Continue와 방 이동이 부호 있는 플레이타임·랭크 워드를 하한 없이 그대로 유지해, 벽시계 롤백으로 생긴 음수 누적값이 저장 후에도 살아남는다
 
 - 원본 위치: `GameData_LoadGame` @0x42834, `UM_ByteToInt64` @0x75dc4, `GameFrame_PlaytimeStart` @0x43008
-- 포트 재현 지점: `src/game/rop2/state2.js:73` (`ORIGINAL-BUG P2-S18-R4-01` 표시)
-- 보정 방법: src/game/rop2/state2.js extendRoP2State(P2-S18-R4-01 마커)의 두 초기화 조건에 `\|\| state.playTimeMs < 0` / `\|\| state.rankTimeMs < 0`를 복원한다. 저장 레인(프로젝션·코덱·foldLiveClock)과 KeyProc 0/tick()의 부호 유지는 그대로 둔다.
+- 포트 재현 지점: `src/packs/rop2/core/state.js:73` (`ORIGINAL-BUG P2-S18-R4-01` 표시)
+- 보정 방법: src/packs/rop2/core/state.js extendRoP2State(P2-S18-R4-01 마커)의 두 초기화 조건에 `\|\| state.playTimeMs < 0` / `\|\| state.rankTimeMs < 0`를 복원한다. 저장 레인(프로젝션·코덱·foldLiveClock)과 KeyProc 0/tick()의 부호 유지는 그대로 둔다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-03 (4차) 오버듀 타이머 HUD 그리기 시 음수 스프라이트 열이 이전 행 끝의 콜론 픽셀로 래핑됨
 
 - 원본 위치: `GameFrame_drawTimer` @0x45108, `GM_CalcClipLCD` @0x4a958, `GM_DrawImageMirrorClip565` @0x51a9c
-- 포트 재현 지점: `src/render/rop2/room.js:714` (`ORIGINAL-BUG P2-S18-R4-03` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/room.js:714` (`ORIGINAL-BUG P2-S18-R4-03` 표시)
 - 보정 방법: roP2TimerReadout 또는 paintRoP2TimerHud에서 remainMs < 0인 경우 0으로 클램핑하거나 음수 열을 그리지 않고 00:00:00으로 표시하도록 변경합니다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-04 EventMgr와 사운드 전용 메뉴 소유자는 앱 숨김 동안 물려받은 실행 중 시계를 멈추지 않는다
 
 - 원본 위치: `EventMgr_OnMsgEvent` @0x39b9c, `MainFrame_GameHideNotifySM` @0x5c01c, `MainFrame_GameShowNotifySM` @0x5bfe8, `QuickMenu_OnMsgOpen` @0x7090c
-- 포트 재현 지점: `src/app.js:25238` (`ORIGINAL-BUG P2-S18-04` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow에서 rop2EventHiddenAt 갭을 현재 요소 종류와 무관하게 모든 활성 시계에 적용하고(선택이면 advanceSelectClock, 아니면 accrueChapterTime, 항상 accruePlayTime), rop2OnAppHide에서도 같은 시계를 명시적으로 멈추는 플래그를 세운다. GameFrame 기원 메뉴의 PlaytimePause(1)는 그대로 유지한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25238`에서 이관) (`ORIGINAL-BUG P2-S18-04` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow에서 rop2EventHiddenAt 갭을 현재 요소 종류와 무관하게 모든 활성 시계에 적용하고(선택이면 advanceSelectClock, 아니면 accrueChapterTime, 항상 accruePlayTime), rop2OnAppHide에서도 같은 시계를 명시적으로 멈추는 플래그를 세운다. GameFrame 기원 메뉴의 PlaytimePause(1)는 그대로 유지한다.
 - 상태: Approved (ROP2-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-04 (4차) 앱 숨김 상태에서 시스템 시계가 뒤로 롤백될 경우 경과 시간이 감소함
 
 - 원본 위치: `currentTime` @0x79b6c, `GameFrame_getCurRemainTime` @0x43058, `GameFrame_PlaytimePause` @0x43068, `drawSTimer` @0x3d780
-- 포트 재현 지점: `src/app.js:21286`, `src/app.js:22250`, `src/app.js:25242`, `src/app.js:29238`, `src/game/rop2/vm-rop2.js:2431`, `src/game/rop2/vm-rop2.js:2464` (`ORIGINAL-BUG P2-S18-R4-04` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21286`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:22250`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:25242`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:29238`에서 이관), `src/packs/rop2/core/vm.js:2431`, `src/packs/rop2/core/vm.js:2464` (`ORIGINAL-BUG P2-S18-R4-04` 표시)
 - 보정 방법: rop2OnAppShow, vm-rop2.js의 advanceSelectClock, accrueChapterTime, accruePlayTime에서 deltaMs < 0인 경우 Math.max(0, deltaMs)로 처리하거나 0을 더하도록 변경합니다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-07 (3차) 프레임 도중 시스템 시계가 뒤로 가면 프레임 타이머가 늦게 풀린다
 
 - 원본 위치: `MyTimer_setTimerAfterPaint` @0x68b64, `MyTimer_setTimerAfterPaint` @0x68b84, `MyTimer_setTimerAfterPaint` @0x68b94
-- 포트 재현 지점: `src/app.js:25443` (`ORIGINAL-BUG P2-S18-R3-07` 표시)
-- 보정 방법: src/app.js의 rop2FrameOwnerOnce에서 const delayMs = Math.max(10, period - (after - frameStart));를 const delayMs = Math.max(10, period - Math.max(0, after - frameStart));로 바꾼다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25443`에서 이관) (`ORIGINAL-BUG P2-S18-R3-07` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2FrameOwnerOnce에서 const delayMs = Math.max(10, period - (after - frameStart));를 const delayMs = Math.max(10, period - Math.max(0, after - frameStart));로 바꾼다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-09 시간제한 미니게임의 카운트다운이 앱이 백그라운드로 간 동안에도 계속 흘러 복귀 즉시 실패한다
 
 - 원본 위치: `MiniGame_SetElementFunc` @0x67d40, `GameFrame_HideNotify` @0x43158, `MiniGame_Timing_drawTimer` @0x65d2c
-- 포트 재현 지점: `src/app.js:25226`, `src/app.js:25701` (`ORIGINAL-BUG P2-S18-09` 표시)
-- 보정 방법: src/app.js의 rop2OnAppShow에서 rop2MiniHiddenAt를 이용해 rop2Mini.clockMs에 hiddenGapMs를 더하는 블록을 삭제하고, rop2OnAppHide/Show에서 미니게임 타이머를 pause/resume하는 호출(예: rop2Mini.state.timer.pause(clockMs) / resume(clockMs))을 추가한다. 인트로/결과 팝업의 기존 일시정지 규칙은 그대로 둔다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25226`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:25701`에서 이관) (`ORIGINAL-BUG P2-S18-09` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2OnAppShow에서 rop2MiniHiddenAt를 이용해 rop2Mini.clockMs에 hiddenGapMs를 더하는 블록을 삭제하고, rop2OnAppHide/Show에서 미니게임 타이머를 pause/resume하는 호출(예: rop2Mini.state.timer.pause(clockMs) / resume(clockMs))을 추가한다. 인트로/결과 팝업의 기존 일시정지 규칙은 그대로 둔다.
 - 상태: Approved (ROP2-B08) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-13 방향키를 누른 채 이동할 때 두 번의 시계 읽기가 500ms 경계를 사이에 두면 그 프레임의 이동이 사라진다
 
 - 원본 위치: `Cursor_moveAndCheck` @0x31c94
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:161` (`ORIGINAL-BUG P2-S18-13` 표시)
-- 보정 방법: src/ui/rop2/keylatch.js의 rop2CursorMoveStep에서 두 번째 샘플(secondNowMs) 비교 분기(if (secondNowMs - latch.ctime > 0x1f4) { ... return { delta: 0 ... } })를 삭제하고 첫 샘플의 held 값만으로 6px을 반환한다. src/app.js의 secondNowMs 전달도 함께 제거한다.
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:161` (`ORIGINAL-BUG P2-S18-13` 표시)
+- 보정 방법: src/packs/rop2/ui/key-latch.js의 rop2CursorMoveStep에서 두 번째 샘플(secondNowMs) 비교 분기(if (secondNowMs - latch.ctime > 0x1f4) { ... return { delta: 0 ... } })를 삭제하고 첫 샘플의 held 값만으로 6px을 반환한다. `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 secondNowMs 전달도 함께 제거한다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-17 라디오가 없는 기기에서도 네트워크 시도가 즉시 실패하지 않고 5FPS 연결 화면으로 60초를 기다린 뒤에야 재시도 화면이 뜬다
 
 - 원본 위치: `Network_Connect` @0x69fcc, `_midas_funcLibConnectTimerCB` @0x2cf60, `Network_CheckConnTime` @0x6978c, `NetMenu_Render` @0x6b9e0, `NetMenu_HideNotify` @0x6aae8, `Network_SMS_Con_Agree` @0x6a18c, `NetMenu_KeyPressed` @0x6cc3c
-- 포트 재현 지점: `src/ui/rop2/host/title.js:1912`, `src/ui/rop2/menu.js:1356` (`ORIGINAL-BUG P2-S18-17` 표시)
-- 보정 방법: src/ui/rop2/host/title.js의 state2 분기에서 60초 대기 대신 즉시 netState=1로 전환하고 networkCadence(false)를 호출한다. src/ui/rop2/netmanage.js의 netManageConnectingTick/netManageConnectingTimeout과 state24 분기를 제거하고 state20 OK(tap 포함)에서 바로 23으로 보낸다. 인게임 경로는 src/ui/rop2/menu.js의 advanceNetManage/consumeNetManagePaint/networkHide와 src/render/rop2/menu.js의 state24 draw 분기를 제거한다. src/app.js의 state24 tick/표시 분기(20252, 20491, 20828)와 cadence override도 함께 제거한다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/title.js:1912`, `src/packs/rop2/ui/menu.js:1356` (`ORIGINAL-BUG P2-S18-17` 표시)
+- 보정 방법: src/packs/rop2/ui/host/title.js의 state2 분기에서 60초 대기 대신 즉시 netState=1로 전환하고 networkCadence(false)를 호출한다. src/packs/rop2/ui/net-manage.js의 netManageConnectingTick/netManageConnectingTimeout과 state24 분기를 제거하고 state20 OK(tap 포함)에서 바로 23으로 보낸다. 인게임 경로는 src/packs/rop2/ui/menu.js의 advanceNetManage/consumeNetManagePaint/networkHide와 src/packs/rop2/render/menu.js의 state24 draw 분기를 제거한다. `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 state24 tick/표시 분기(20252, 20491, 20828)와 cadence override도 함께 제거한다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S18-18 시스템 시계가 뒤로 보정되면 원본 프레임 타이머가 그만큼 멈춘다
 
 - 원본 위치: `_ZN18MIDASKernelManager11currentTimeEv` @0x80a14, `MC_knlSetTimer` @0x79b7c
-- 포트 재현 지점: `src/app.js:25499` (`ORIGINAL-BUG P2-S18-18` 표시)
-- 보정 방법: src/app.js의 rop2Pump/rop2FrameOwnerOnce에서 deadline 계산에 쓰는 Date.now()를 performance.now() 기반의 단조 시계로 바꾸고, elapsed 샘플도 같은 단조 시계로 계산한다. 그러면 시스템 시계가 뒤로 가도 프레임이 멈추지 않는다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25499`에서 이관) (`ORIGINAL-BUG P2-S18-18` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2Pump/rop2FrameOwnerOnce에서 deadline 계산에 쓰는 Date.now()를 performance.now() 기반의 단조 시계로 바꾸고, elapsed 샘플도 같은 단조 시계로 계산한다. 그러면 시스템 시계가 뒤로 가도 프레임이 멈추지 않는다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-V02 카운트다운이 만료된 뒤 첫 렌더에서 초의 일의 자리가 음수 스프라이트 열(-9)을 골라 마지막 프레임이 깨진다
 
 - 원본 위치: `GameFrame_drawTimer` @0x45108, `GM_CalcClipLCD` @0x4a958
-- 포트 재현 지점: `src/render/rop2/room.js:631` (`ORIGINAL-BUG P2-S18-V02` 표시)
-- 보정 방법: src/render/rop2/room.js의 roP2TimerReadout에서 signed 분해를 제거하고 remain <= 0이면 모든 필드를 0으로 반환하는 이전 분기(if (remain <= 0) return Object.freeze({...0}))를 복원한다. 그러면 planTimerHud의 초 일의 자리 srcX가 -9 대신 0이 되고, paintRoP2TimerHud의 음수 source 클립 분기도 필요 없어진다.
+- 포트 재현 지점: `src/packs/rop2/render/room.js:631` (`ORIGINAL-BUG P2-S18-V02` 표시)
+- 보정 방법: src/packs/rop2/render/room.js의 roP2TimerReadout에서 signed 분해를 제거하고 remain <= 0이면 모든 필드를 0으로 반환하는 이전 분기(if (remain <= 0) return Object.freeze({...0}))를 복원한다. 그러면 planTimerHud의 초 일의 자리 srcX가 -9 대신 0이 되고, paintRoP2TimerHud의 음수 source 클립 분기도 필요 없어진다.
 - 상태: Approved (ROP2-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S19-03 (3차) 옵션 메뉴 재진입 시 미그려진 상태에서 직전 전역 HF 펜 색상이 유지된다
 
 - 원본 위치: `MiniMap_Render` @0x49784, `OptMenu_Render` @0x49110, `GameMenu_LeftRight` @0x47784, `OptMenu_OnMsgOpen` @0x46d60, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/ui/rop2/menu.js:1149`, `src/ui/rop2/menu.js:1612` (`ORIGINAL-BUG P2-S19-R3-03` 표시)
-- 보정 방법: src/ui/rop2/menu.js의 netmanage 생성 시 fontColor를 항상 '#ffffff'로 고정한다.
+- 포트 재현 지점: `src/packs/rop2/ui/menu.js:1149`, `src/packs/rop2/ui/menu.js:1612` (`ORIGINAL-BUG P2-S19-R3-03` 표시)
+- 보정 방법: src/packs/rop2/ui/menu.js의 netmanage 생성 시 fontColor를 항상 '#ffffff'로 고정한다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S19-11 가스실 NPC의 colX=-1 충돌체가 남아 뒤쪽 환풍구를 막는 원본 버그
 
 - 원본 위치: `Objects_getEvtObjCol` @0x6d518, `SP_getColX` @0x719e0, `Cursor_checkObject` @0x309d0, `GameData_setNpcObjectIdx` @0x41d30
-- 포트 재현 지점: `src/app.js:21810` (`ORIGINAL-BUG P2-S19-11` 표시)
-- 보정 방법: src/app.js의 rop2WorldObjects에서 rect 계산을 `col ? {...col} : {0,0,0,0}`에서 `col && col.colX !== -1 ? {...col} : {0,0,0,0}`로 되돌리면 된다. 함께 있는 ORIGINAL-BUG P2-S19-11 주석도 제거한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:21810`에서 이관) (`ORIGINAL-BUG P2-S19-11` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2WorldObjects에서 rect 계산을 `col ? {...col} : {0,0,0,0}`에서 `col && col.colX !== -1 ? {...col} : {0,0,0,0}`로 되돌리면 된다. 함께 있는 ORIGINAL-BUG P2-S19-11 주석도 제거한다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-06 (4차) 월드 퀵세이브 팝업이 전역 HFont 펜을 흰색으로 남김
 
 - 원본 위치: `QuikSave_Render` @0x465e4, `MenuFrame_drawPopupOnlyMsg` @0x62f58, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/app.js:25121` (`ORIGINAL-BUG P2-S21-R4-06` 표시)
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25121`에서 이관) (`ORIGINAL-BUG P2-S21-R4-06` 표시)
 - 보정 방법: paintRoP2WorldSavePopupHud에서 팝업을 그린 후 전역 rop2HfPen.color를 변경하지 않도록 하면 포트 전역 펜 오염을 방지할 수 있습니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-08 (4차) 입수 팝업이 공유 HFont 펜을 흰색으로 남김
 
 - 원본 위치: `EventMgr_drawEvtPopup` @0x39f58, `NetMenu_drawBox` @0x6abb8
-- 포트 재현 지점: `src/ui/rop2/host/acquisition.js:108` (`ORIGINAL-BUG P2-S21-R4-08` 표시)
-- 보정 방법: src/ui/rop2/host/acquisition.js의 paint()에서 paintRoP2Acquisition 후 ctx.hfPen.color를 갱신하지 않도록 하면 공유 펜 오염을 방지할 수 있습니다.
+- 포트 재현 지점: `src/packs/rop2/ui/host/acquisition.js:108` (`ORIGINAL-BUG P2-S21-R4-08` 표시)
+- 보정 방법: src/packs/rop2/ui/host/acquisition.js의 paint()에서 paintRoP2Acquisition 후 ctx.hfPen.color를 갱신하지 않도록 하면 공유 펜 오염을 방지할 수 있습니다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-09 (4차) 숨김 이전 프레임이 복귀 후 생성된 빈 텍스처를 덮어씀
 
 - 원본 위치: `Java_co_kr_eamobile_CletEntry_nativeLoop` @0x7cdec, `Java_co_kr_eamobile_CletEntry_nativePauseApp` @0x7cf58, `Java_co_kr_eamobile_CletEntry_nativeResumeApp` @0x7cfbc
-- 포트 재현 지점: `src/app.js:25421` (`ORIGINAL-BUG P2-S21-R4-09` 표시)
-- 보정 방법: src/app.js의 rop2FrameOwnerOnce에서 이전 표시 세대(frameVisGen !== currentVisGen) 검사를 제거하고 무조건 renderer.present()를 호출하면 복귀 후에도 이전 프레임을 즉시 덮어씌워 유지할 수 있습니다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25421`에서 이관) (`ORIGINAL-BUG P2-S21-R4-09` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2FrameOwnerOnce에서 이전 표시 세대(frameVisGen !== currentVisGen) 검사를 제거하고 무조건 renderer.present()를 호출하면 복귀 후에도 이전 프레임을 즉시 덮어씌워 유지할 수 있습니다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-10 왼쪽 끝(x=0)에 대기 중인 터치가 다음 터치로 덮어써진다
 
 - 원본 위치: `MainFrame_setTouchPoint` @0x5be18, `MainFrame_setTouchPointTime` @0x5be54, `MainFrame_isTouchState` @0x5bf60
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:199` (`ORIGINAL-BUG P2-S21-10` 표시)
-- 보정 방법: src/ui/rop2/keylatch.js의 rop2SetTouchPoint에서 `if (latch.touch && latch.touch.x > 0)`를 `if (latch.touch && latch.touch.x >= 0)`로 바꾼다.
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:199` (`ORIGINAL-BUG P2-S21-10` 표시)
+- 보정 방법: src/packs/rop2/ui/key-latch.js의 rop2SetTouchPoint에서 `if (latch.touch && latch.touch.x > 0)`를 `if (latch.touch && latch.touch.x >= 0)`로 바꾼다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-19 엔딩의 컬렉션 저장 완료 팝업이 원작에는 없는 확인 입력을 기다린다
 
 - 원본 위치: `EventMgr_setSwitch (opcode 70 arm)` @0x3a964, `QuikSave_Render` @0x465e4, `SysMenu_ProcessSave` @0x46514, `EventMgr_tickEvent` @0x3fa04
-- 포트 재현 지점: `src/app.js:29509`, `src/app.js:29531` (`ORIGINAL-BUG P2-S21-19` 표시)
-- 보정 방법: src/app.js rop2ConsumeMenuHandoff에서 rop2CollSaveStep === 1일 때 완료 팝업을 자동으로 닫고 진행하는 분기를 제거하고, 기존처럼 rop2WorldSaveModalInput의 확인(rop2CollSaveStep = 0)을 기다린 뒤 mapLoad5를 소비하게 되돌린다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:29509`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:29531`에서 이관) (`ORIGINAL-BUG P2-S21-19` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2ConsumeMenuHandoff에서 rop2CollSaveStep === 1일 때 완료 팝업을 자동으로 닫고 진행하는 분기를 제거하고, 기존처럼 rop2WorldSaveModalInput의 확인(rop2CollSaveStep = 0)을 기다린 뒤 mapLoad5를 소비하게 되돌린다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-V01 백그라운드로 간 사이에 뗀 방향키가 복귀 후에도 눌린 채로 남는다
 
 - 원본 위치: `MainActivity$GameSurface.lambda$queueKey$2 (classes.dex, method code_off 0x3cea8)` @0x3ceb8, `GameFrame_HideNotify` @0x43158, `GameFrame_ShowNotify` @0x43138, `GameFrame_KeyProc` @0x44d3c
-- 포트 재현 지점: `src/app.js:25587`, `src/app.js:29111` (`ORIGINAL-BUG P2-S21-V01` 표시)
-- 보정 방법: src/app.js rop2OnAppHide에서 rop2AppHidden을 세우기 전에 rop2KeyReleaseRoute()를 호출하거나 rop2KeyLatch.code = ROP2_NOKEY, press 시각 0으로 초기화한다(다른 팩과 공유되는 동작이므로 pack 2 게이트 안에서).
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25587`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:29111`에서 이관) (`ORIGINAL-BUG P2-S21-V01` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2OnAppHide에서 rop2AppHidden을 세우기 전에 rop2KeyReleaseRoute()를 호출하거나 rop2KeyLatch.code = ROP2_NOKEY, press 시각 0으로 초기화한다(다른 팩과 공유되는 동작이므로 pack 2 게이트 안에서).
 - 상태: Approved (ROP2-B12) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-V03 (3차) 렌더 꼬리에서 월드 OK가 이벤트를 시작하면 그 프레임에 걸친 챕터 타이머 경고가 영구히 사라진다
 
 - 원본 위치: `GameFrame_Render` @0x45850, `GameFrame_drawTimer` @0x45108, `EventMgr_checkEvent` @0x3f7a8, `EventMgr_checkAndDoEvent` @0x3f938
-- 포트 재현 지점: `src/app.js:22087` (`ORIGINAL-BUG P2-S21-R3-V03` 표시)
-- 보정 방법: src/app.js rop2PollRoomTimerAfterInput에서 renderTailDispatch일 때 pollRoomTimer를 호출하는 대신, 새 스냅샷이 busy이면 알람을 보류하는 분기를 추가하고 src/game/rop2/vm-rop2.js pollTimer의 알람 처리에서 dispatchEvent 반환값이 false일 때 t.tickAlarmMinutes/tickAlarmEventId를 복원한다. 마커 // ORIGINAL-BUG P2-S21-R3-V03 주석도 함께 제거한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:22087`에서 이관) (`ORIGINAL-BUG P2-S21-R3-V03` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관) rop2PollRoomTimerAfterInput에서 renderTailDispatch일 때 pollRoomTimer를 호출하는 대신, 새 스냅샷이 busy이면 알람을 보류하는 분기를 추가하고 src/packs/rop2/core/vm.js pollTimer의 알람 처리에서 dispatchEvent 반환값이 false일 때 t.tickAlarmMinutes/tickAlarmEventId를 복원한다. 마커 // ORIGINAL-BUG P2-S21-R3-V03 주석도 함께 제거한다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S22-01 왼쪽 가장자리(x=0) 대기 터치가 다음 접촉에 덮어써짐
 
 - 원본 위치: `MainFrame_setTouchPoint` @0x5be18, `MainFrame_isTouchState` @0x5bf60
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:200` (`ORIGINAL-BUG P2-S22-01` 표시)
-- 보정 방법: src/ui/rop2/keylatch.js의 rop2SetTouchPoint에서 `if (latch.touch && latch.touch.x > 0) return false;`를 `>= 0`으로 바꾸면 된다.
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:200` (`ORIGINAL-BUG P2-S22-01` 표시)
+- 보정 방법: src/packs/rop2/ui/key-latch.js의 rop2SetTouchPoint에서 `if (latch.touch && latch.touch.x > 0) return false;`를 `>= 0`으로 바꾸면 된다.
 - 상태: Approved (ROP2-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S22-02 팩2 터치 투영이 DEX float32 반올림을 그대로 재현함(원본 경계 오프바이원)
 
 - 원본 위치: `DEX FixedRenderGeometry.<init>` @classes.dex:0x3c62c, `DEX FixedRenderGeometry.touchX/touchY` @classes.dex:0x3c4f8/0x3c548, `MainFrame_checkPointSoftKey2` @0x5baa0
 - 포트 재현 지점: `src/render/rop1-display.js:158` (`ORIGINAL-BUG P2-S22-02` 표시)
-- 보정 방법: src/render/rop1-display.js의 rop1DisplayPoint/rop2DisplayPoint float32 연산을 정수 반올림 규칙으로 바꾸고, src/app.js eventLogicalPoint와 handleRoP2SoftkeyTap이 함께 바뀐 별칭을 쓰게 하면 된다. 현재는 원본 float32 규칙을 그대로 재현한다.
+- 보정 방법: src/render/rop1-display.js의 rop1DisplayPoint/rop2DisplayPoint float32 연산을 정수 반올림 규칙으로 바꾸고, `src/packs/rop2/host/` (구 `src/app.js에서 이관) eventLogicalPoint와 handleRoP2SoftkeyTap이 함께 바뀐 별칭을 쓰게 하면 된다. 현재는 원본 float32 규칙을 그대로 재현한다.
 - 상태: keep-native (2026-11-27 7차 기준 원본 유지)
 
 ### S22-03 원본은 그리기 오프셋을 정수로 절단하지만 터치 여백은 float로 유지함
@@ -1003,49 +1008,49 @@
 ### S22-05 (3차) 일시정지 후 복귀할 때 원본은 새로 만든 빈 LCD 텍스처를 그대로 보여준다
 
 - 원본 위치: `Java_co_kr_eamobile_CletEntry_nativePauseApp` @0x7cf58, `Java_co_kr_eamobile_CletEntry_nativeResumeApp` @0x7cfa4, `_ZN9Texture2D13createTextureEv` @0x819c8, `MainFrame_ShowNotify` @0x5c048, `MyTimer_setTimer` @0x68c04
-- 포트 재현 지점: `src/app.js:25653`, `src/app.js:25847`, `src/app.js:25855`, `src/render/rop1-nearest.js:126` (`ORIGINAL-BUG P2-S22-R3-05` 표시)
-- 보정 방법: src/render/rop1-nearest.js 의 pack-2 invalidate() 에서 마지막 프레임을 보관했다가 재할당 직후 gl.texSubImage2D 로 업로드하고, src/app.js 의 rop2OnAppShow 에서 invalidate() 대신 그 복원 경로를 호출하면 된다. WebGL 은 NULL 할당을 0으로 채우므로 현재 구현은 원본의 미정의 내용을 검정으로 근사한다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:25653`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:25847`에서 이관), `src/packs/rop2/host/` (구 `src/app.js:25855`에서 이관), `src/render/rop1-nearest.js:126` (`ORIGINAL-BUG P2-S22-R3-05` 표시)
+- 보정 방법: src/render/rop1-nearest.js 의 pack-2 invalidate() 에서 마지막 프레임을 보관했다가 재할당 직후 gl.texSubImage2D 로 업로드하고, `src/packs/rop2/host/` (구 `src/app.js에서 이관) 의 rop2OnAppShow 에서 invalidate() 대신 그 복원 경로를 호출하면 된다. WebGL 은 NULL 할당을 0으로 채우므로 현재 구현은 원본의 미정의 내용을 검정으로 근사한다.
 - 상태: Approved (ROP2-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S22-11 저장 중 마지막 프레임의 터치가 완료 팝업을 즉시 확인함
 
 - 원본 위치: `QuikSave_OnMsgOpen` @0x45b08, `QuikSave_Render` @0x465e4, `SysMenu_ProcessSave` @0x46514, `QuikSave_checkTouchPoint / QuikSave_KeyPressed` @0x45a78 / 0x45a8c
-- 포트 재현 지점: `src/app.js:28323` (`ORIGINAL-BUG P2-S22-11` 표시)
-- 보정 방법: src/app.js의 rop2SaveTouchFrameHead에서 rop2WorldSaveModalInput() 호출을 제거하고, step 1이 된 다음 프레임 이후의 터치만 ack하도록 별도 래치를 두면 된다.
+- 포트 재현 지점: `src/packs/rop2/host/` (구 `src/app.js:28323`에서 이관) (`ORIGINAL-BUG P2-S22-11` 표시)
+- 보정 방법: `src/packs/rop2/host/` (구 `src/app.js에서 이관)의 rop2SaveTouchFrameHead에서 rop2WorldSaveModalInput() 호출을 제거하고, step 1이 된 다음 프레임 이후의 터치만 ack하도록 별도 래치를 두면 된다.
 - 상태: Approved (ROP2-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S23-02 데이타 관리의 DSP 업로드 8 상태가 영구 정지한다
 
 - 원본 위치: `NetMenu_select` @0x6ca30, `DSP_Connect` @0x32664, `NetMenu_Render` @0x6b9e0, `NetMenu_KeyPressed` @0x6cc3c, `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_HideNotify` @0x6aae8
-- 포트 재현 지점: `src/ui/rop2/netmanage.js:153` (`ORIGINAL-BUG P2-S23-02` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/net-manage.js:153` (`ORIGINAL-BUG P2-S23-02` 표시)
 - 보정 방법: netmanage.js의 state 8 분기에 Network_CheckConnTime과 같은 >60000ms 타이머 및 실패 상태 전이를 추가하고, HideNotify에서도 _bNetConnecting 대신 이 요청 플래그를 보고 Network_Error로 보내면 된다.
 - 상태: Approved (ROP2-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S23-02 (3차) NetMenu 본문이 직전에 렌더된 화면이 남긴 전역 HFont 펜을 그대로 이어받는다
 
 - 원본 위치: `HF_SetColor` @0x52c50, `NetMenu_drawBox` @0x6abb8, `NetMenu_drawOk` @0x6ac60, `NetMenu_drawOkCancel` @0x6ad74, `NetMenu_Render` @0x6bcc0, `NetMenu_clearKey` @0x6c8dc, `OptMenu_Render` @0x49110
-- 포트 재현 지점: `src/ui/rop2/netmanage.js:153` (`ORIGINAL-BUG P2-S23-02` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/net-manage.js:153` (`ORIGINAL-BUG P2-S23-02` 표시)
 - 보정 방법: netManageBodyPen()에서 상태 4/6/8/23의 반환값을 항상 '#ffffff'로 바꾸고(상속 펜을 쓰지 않음), secondary.js/menu.js의 drawBox/drawOk 본문 색도 그 값으로 고정하면 된다. 렌더 중 펜 추적(state.pen 갱신)은 그대로 두어도 되지만 본문에는 쓰지 않는다.
 - 상태: Approved (ROP2-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S23-07 데이타 관리 안내 화면이 취소 코너를 포함한 아무 터치나 OK로 처리한다
 
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368
-- 포트 재현 지점: `src/ui/rop2/netmanage.js:262` (`ORIGINAL-BUG P2-S23-07` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/net-manage.js:262` (`ORIGINAL-BUG P2-S23-07` 표시)
 - 보정 방법: netmanage.js의 netManageTap 4/6/23 분기 앞에 secondaryCancelZoneAt 같은 취소 코너 검사를 넣고, 코너일 때 effect 'options'(또는 'exit-root')를 반환하도록 바꾸면 된다.
 - 상태: Approved (ROP2-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S23-13 구매 확인 버튼 히트박스가 실제로 그려진 버튼보다 1픽셀 위까지 잡힌다
 
 - 원본 위치: `NetMenu_checkTouchPoint` @0x6a368, `NetMenu_drawCash` @0x6b150, `MenuFrame_drawSelRectColor` @0x62d48
-- 포트 재현 지점: `src/render/rop2/title.js:1014` (`ORIGINAL-BUG P2-S23-13` 표시)
+- 포트 재현 지점: `src/packs/rop2/render/title.js:1014` (`ORIGINAL-BUG P2-S23-13` 표시)
 - 보정 방법: title.js ROP2_CASH_OFFLINE.zones.yes/no의 y를 CY+0x6f(311)에서 CY+0x70(312)으로 바꾸면 그려진 사각형과 같아진다. cashOfflineZoneAt의 포함 경계 계산은 그대로 둔다.
 - 상태: Approved (ROP2-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S24-01 (4차) 월드 틱 사이에 눌렀다 뗀 키가 버려진다
 
 - 원본 위치: `GameFrame_KeyPressed` @0x43430, `GameFrame_KeyReleased` @0x45068, `GameFrame_KeyProc` @0x44d3c
-- 포트 재현 지점: `src/ui/rop2/keylatch.js:87` (`ORIGINAL-BUG P2-S24-R4-01` 표시)
+- 포트 재현 지점: `src/packs/rop2/ui/key-latch.js:87` (`ORIGINAL-BUG P2-S24-R4-01` 표시)
 - 보정 방법: rop2GameFrameKeyReleased에서 latch.code를 즉시 ROP2_NOKEY로 지우지 말고 'released but pending' 표시를 남긴다. 그 다음 rop2GameFrameKeyProcTail(또는 게이트를 통과한 KeyProc 소비 지점)이 다음 틱에 한 번 소비하고 지우도록 바꾸면 국소 수정이 된다. 이동 키의 held 상태(_lMouseCTime)는 지금처럼 릴리스 시 0으로 두면 된다.
 - 상태: Approved (ROP2-B12) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 

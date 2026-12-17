@@ -108,12 +108,27 @@ export function roP2WorldScene(sceneId) {
     const { definition } = spriteResourceNames(placed.resourceId);
     const entry = m.rawSprites.find((s) => s.name === definition);
     let rect = { x: 0, y: 0, w: 0, h: 0 };
+    const probes = [];
     if (entry) {
       const rec = parseSpriteRecord(Uint8Array.from(String(entry.payloadHex).match(/../g) ?? [], (h) => Number.parseInt(h, 16)), entry.name);
+      // The live hit test uses the CURRENT motion's collision box. The entry
+      // drain leaves an animated sprite on an arbitrary action, so publish
+      // every nonzero collision action as a probe (sorted largest first).
+      for (let action = 0; action < (rec?.collision?.length ?? 0); action += 1) {
+        const c = rec.collision[action];
+        if (!c || c.colX === -1 || !((c.colW ?? 0) > 0 && (c.colH ?? 0) > 0)) continue;
+        probes.push({
+          action,
+          x: placed.x + c.colX, y: placed.y + c.colY,
+          w: c.colW, h: c.colH,
+          probe: `action-${action}`,
+        });
+      }
+      probes.sort((a, b) => (b.w * b.h) - (a.w * a.h));
       const col = rec?.collision?.[0] ?? null; // action 0 (Objects_loadObject 0x6e1cc loader default)
       if (col && col.colX !== -1) rect = { x: col.colX, y: col.colY, w: col.colW, h: col.colH };
     }
-    objects.push({ x: placed.x + rect.x, y: placed.y + rect.y, w: rect.w, h: rect.h, eventId: placed.eventId, kind: 'ani' });
+    objects.push({ x: placed.x + rect.x, y: placed.y + rect.y, w: rect.w, h: rect.h, eventId: placed.eventId, kind: 'ani', probes });
   }
   return {
     sceneId,
@@ -196,12 +211,26 @@ function waitForSoftkey(ctx, lx, ly, label) {
 /** Native OK timing (Cursor_drawCursor → Cursor_doingOkKey @0x30dd4): the
  *  press arms the cursor's OK motion and the latched verb dispatches only
  *  when the motion ends, 4 (examine) to 11 (foot cursor) room frames later.
- *  Wait for the dispatch journal that carries the press's okSeq. */
+ *  Wait for the dispatch journal that carries the press's okSeq. An accepted
+ *  edge journal can publish before the dataset state, so a still-idle
+ *  same-map snapshot is stale: keep polling until state/map/completion
+ *  catches up (that alone, never a fade or dialogue wait, clears it). */
 export async function roP2WaitOkDispatch(ctx, tap, label = 'world-ok') {
   assert.ok(Number.isInteger(tap?.okSeq), `${label}: the press published no okSeq (${JSON.stringify(tap)})`);
   return poll(ctx.page, async () => {
     const n = await readRoP2WorldNav(ctx);
-    if (n.dispatch && n.dispatch.okSeq === tap.okSeq) return { ok: true, value: n };
+    if (n.dispatch && n.dispatch.okSeq === tap.okSeq) {
+      const d = n.dispatch;
+      const staleEdgeIdle = tap.type === 'edge'
+        && d.dispatched === true
+        && d.completed !== true
+        && d.mapBefore === d.mapAfter
+        && d.waitAfter === 'screenFx'
+        && n.state === 'idle'
+        && String(n.map) === String(d.mapAfter);
+      if (!staleEdgeIdle) return { ok: true, value: n };
+      return { ok: false, detail: JSON.stringify({ okSeq: tap.okSeq, dispatchSeq: d.okSeq, verb: n.verb, state: n.state, map: n.map, waitAfter: d.waitAfter, completed: d.completed ?? null, stale: 'edge-idle' }) };
+    }
     return { ok: false, detail: JSON.stringify({ okSeq: tap.okSeq, dispatchSeq: n.dispatch?.okSeq ?? null, verb: n.verb }) };
   }, { timeoutMs: 6000, intervalMs: 40, describe: `${label}: the OK motion ended and the latched verb dispatched` });
 }
@@ -229,6 +258,25 @@ export async function roP2WaitOkIdle(ctx, label = 'world-ok') {
     const busy = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2WorldOkBusy ?? '0');
     return busy !== '1' ? { ok: true, value: busy } : { ok: false, detail: 'ok motion playing' };
   }, { timeoutMs: 4000, intervalMs: 40, describe: `${label}: the previous OK motion finished` });
+}
+
+/** Wait for the published cursor anchor to catch up to the visible room
+ *  after a map change: `rop2Map`/`rop2State` can publish the new idle room
+ *  one async read before `rop2WorldCursor.mapId` (the host resets that stale
+ *  nav synchronously on the next tap, but a snapshot taken before the tap
+ *  still sees it). Polls the cursor map only — sends no input. The visible
+ *  map/state stay strict, so an unexpected room fails instead of polling. */
+export async function roP2WaitWorldCursorMap(ctx, expectedMap, label = 'world-cursor-map') {
+  const expected = String(expectedMap);
+  assert.ok(expected && Number.isFinite(Number(expectedMap)), `${label}: expected map must be a nonempty numeric map (got ${JSON.stringify(expectedMap)})`);
+  return poll(ctx.page, async () => {
+    const nav = await readRoP2WorldNav(ctx);
+    assert.equal(nav.state, 'idle', `${label}: expected idle on map ${expected} (got state ${nav.state}, map ${nav.map})`);
+    assert.equal(nav.map, expected, `${label}: expected map ${expected} (got map ${nav.map})`);
+    return nav.cursor.mapId === Number(expected)
+      ? { ok: true, value: nav }
+      : { ok: false, detail: `expected cursor map ${expected}, got ${nav.cursor.mapId} (map ${nav.map}/${nav.state})` };
+  }, { timeoutMs: 2000, intervalMs: 40, describe: `${label}: cursor caught up to map ${expected}` });
 }
 
 /** One hotspot tap through the world pipeline: walks the camera with edge

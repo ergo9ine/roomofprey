@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEnd, setSwitchEndOn } from '../../../src/game/profile.js';
 import { getSwitchEvent, setSwitchEvent } from '../../../src/game/state.js';
-import { createRoP4Boot, isTimedWait4 } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot, isTimedWait4 } from '../../../src/packs/rop4/host/boot.js';
 import { initCameraVar4 } from '../../../src/packs/rop4/core/camera.js';
 import { colAniOf, ncolAniOf } from '../../../src/packs/rop4/core/map-file.js';
 import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
@@ -15,9 +15,9 @@ import { assertRoP4RouteWidths, ROP4_FUNCTION_ROUTES, ROP4_ROOM_EPISODES, ROP4_S
 import { ROP4_CURSOR_SLOTS } from '../../../src/packs/rop4/render/cursordraw.js';
 import { compositeTimerHudPostRender } from '../../../src/packs/rop4/render/effect-sprites.js';
 import { expandStagedChild } from '../../../src/packs/rop4/render/images.js';
-import { createCp949Encoder, createMxFont } from '../../../src/packs/rop4/render/mxtext.js';
+import { createCp949Encoder, createMxFont, synthesizeMxModeGlyph } from '../../../src/packs/rop4/render/mxtext.js';
 import { createObjects4, drawObjects4, makeObjectEnv4 } from '../../../src/packs/rop4/render/objectrt.js';
-import { SEL_TIMER_STRIP, STIMER_COLON, STIMER_DOT, stimerCells4, stimerExpired4, stimerFields4, stimerRead4, stimerShown4 } from '../../../src/packs/rop4/render/select-timer.js';
+import { SEL_TIMER_STRIP, STIMER_COLON, STIMER_DOT, stimerCells4, stimerExpired4, stimerFields4, stimerRead4, stimerShown4 } from '../../../src/packs/rop4/core/select-timer.js';
 import { paintShowTitleCard565, ROP4_SHOWTITLE_CONTAINER, showTitleCardOps } from '../../../src/packs/rop4/render/showtitle.js';
 import { loadRoP4SpriteDef, parseRoP4SpriteDef } from '../../../src/packs/rop4/render/spritedef.js';
 import { buildRoP4TimerHud, paintRoP4TimerHud, ROP4_TIMER_HUD, timerHudText } from '../../../src/packs/rop4/render/timerhud.js';
@@ -239,6 +239,39 @@ test('mxfont face: font-mx.json is the guest MX_fntDrawString bake of this ELF',
   assert.deepEqual(j.modes['0']['41'], [0, 0, 7, 9, '1020a1444f914182', '0000000000000000'], "glyph 'A' bitmap");
   assert.equal(j.advance['41'], 7, "advance of 'A' from MX_fntDrawString return");
   assert.equal(j.height, 11);
+});
+
+test('mxfont synthesis: mode-1/3 glyphs synthesized from mode 0 are bit-exact (1313/1313) and cover the 11 UI syllables missing from the bake', () => {
+  const j = JSON.parse(fs.readFileSync(path.join(A4, 'font-mx.json'), 'utf8'));
+  const parse = (raw) => ({
+    dx: raw[0], dy: raw[1], w: raw[2], h: raw[3],
+    fore: Uint8Array.from(Buffer.from(raw[4] ?? '', 'hex')), bold: Uint8Array.from(Buffer.from(raw[5] ?? '', 'hex')),
+  });
+  for (const mode of [1, 3]) {
+    const keys = Object.keys(j.modes[String(mode)]);
+    assert.equal(keys.length, 1313, `mode ${mode} baked-entry count`);
+    for (const key of keys) {
+      const synth = synthesizeMxModeGlyph(mode, parse(j.modes['0'][key]));
+      const baked = parse(j.modes[String(mode)][key]);
+      assert.deepEqual(
+        [synth.dx, synth.dy, synth.w, synth.h, [...synth.fore], [...synth.bold]],
+        [baked.dx, baked.dy, baked.w, baked.h, [...baked.fore], [...baked.bold]],
+        `mode ${mode} glyph ${key} synthesis parity`,
+      );
+    }
+  }
+  // The 11 syllables the bake missed in modes 1/3 (갱 깁 륨 및 봇 웁 웨 켭 킵 킷 홍):
+  // present in mode 0, absent in modes 1/3 — createMxFont must synthesize non-empty glyphs.
+  const font = createMxFont(j);
+  const hasBit = (bytes) => [...bytes].some((b) => b !== 0);
+  for (const code of [0xb0bb, 0xb1e9, 0xb7fd, 0xb9d7, 0xbabf, 0xbff3, 0xbffe, 0xc4d5, 0xc5b5, 0xc5b6, 0xc8ab]) {
+    const hex = code.toString(16);
+    assert.ok(j.modes['0'][hex] && !j.modes['1'][hex] && !j.modes['3'][hex], `${hex} is a bake gap in modes 1/3 only`);
+    const g1 = font.glyph(1, code);
+    const g3 = font.glyph(3, code);
+    assert.ok(g1 && g1.w > 0 && hasBit(g1.fore), `${hex} synthesized mode-1 fore is non-empty`);
+    assert.ok(g3 && g3.w > 0 && hasBit(g3.fore) && hasBit(g3.bold), `${hex} synthesized mode-3 fore+bold are non-empty`);
+  }
 });
 
 /* ---- (b) cursor art: LoadRes bindings + decoded pixels ---- */

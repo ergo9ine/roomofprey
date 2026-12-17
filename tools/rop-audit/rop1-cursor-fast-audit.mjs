@@ -6,14 +6,12 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { installHostInputState } from '../../tests/helpers/host-input-source.js';
 import { parse } from 'espree';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { NPC_MAP_IDS, NPC_CORPUS_SHA, verifyMapRecord } from './rop1-npc-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -134,7 +132,58 @@ function walk(node, visit) {
     if (Array.isArray(v)) for (const x of v) walk(x, visit); else if (v && typeof v === 'object') walk(v, visit);
   }
 }
-export function extractCursorHost(source) {
+/**
+ * Modular-lane cursor extraction. The idle direction owner is
+ * `handleDirectionAction` (the former `switch (mapped.action)` cases), the hold
+ * cell is `input.cursorHoldState` inside `cursorHoldOf`, and the movement call
+ * is the lane's `moveSessionCursor` seam. The four reviewed direction branches
+ * stay pinned even though the modular router dispatches them from one helper.
+ * @param {{ name: string, text: string }[]} sources
+ * @returns {any}
+ */
+export function extractModularCursorHost(sources) {
+  const entry = sources.find(source => basename(typeof source === 'string' ? '' : source.name) === 'keyboard-router.js');
+  assert.ok(entry, 'Missing reviewed host module keyboard-router.js');
+  const text = typeof entry === 'string' ? entry : entry.text;
+  const ast = parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+  const functions = new Map();
+  walk(ast, n => { if (n.type === 'FunctionDeclaration' && n.id?.name) functions.set(n.id.name, n); });
+  const hold = functions.get('cursorHoldOf');
+  assert.ok(hold && containsNode(hold, n => n.type === 'MemberExpression' && n.property?.name === 'cursorHoldState'),
+    'Review changed hold owner');
+  const inside = (n, p) => n.range[0] >= p.range[0] && n.range[1] <= p.range[1];
+  const refs = []; walk(ast, n => { if (n.type === 'Identifier' && n.name === 'cursorHoldState') refs.push(n); });
+  assert.ok(refs.every(r => inside(r, hold)), 'Hold owner changed: review keyup/frame path');
+  const cases = functions.get('handleDirectionAction');
+  assert.ok(cases, 'Review changed idle input switch');
+  const branches = ['left', 'right', 'up', 'down'];
+  assert.ok(branches.slice(0, 3).every(action => containsNode(cases, n => n.type === 'BinaryExpression'
+    && n.operator === '===' && n.left?.type === 'MemberExpression' && n.left.object?.name === 'mapped'
+    && n.left.property?.name === 'action' && n.right?.value === action)), 'Movement branches changed');
+  assert.ok(containsNode(cases, n => n.type === 'IfStatement' && n.alternate?.type === 'ExpressionStatement'
+    && n.alternate.expression?.left?.name === 'dirY'), 'Movement default branch changed');
+  const movement = []; walk(cases, n => { if (n.type === 'CallExpression' && n.callee?.name === 'callLane'
+    && n.arguments[1]?.value === 'moveSessionCursor') movement.push(n); });
+  assert.equal(movement.length, 1, 'Review changed moveSessionCursor seam');
+  const host = extractHostFunctions(sources, ['moveSessionCursor', 'keyActionFor', 'isEditableKeyTarget',
+    'skipEntryAllows', 'escapeArming', 'escapeCancelDecision', 'hasRetainedUseTuple',
+    // Pack1 direction keys are no longer applied by the keydown callback: moveSessionCursor only
+    // queues the key on the room's NativeCursorInput owner (731b6076, 16c8763f) and the scheduled
+    // room Process applies it (processNativeCursorInput, native GameFrame_KeyProcess). Keyup
+    // clears it (releaseNativeRoomKey). These real owners are extracted, never stubbed.
+    'quickSaveOwnsInput', 'currentNativeCursorOwner', 'processNativeCursorInput',
+    'syncNativeCursorMovementMode', 'releaseNativeRoomKey']);
+  const fragments = { hold: text.slice(...hold.range), cases: text.slice(...cases.range), helpers: host.source };
+  return { ...host, source: `${fragments.hold}\n${host.source}\n${fragments.cases}`,
+    seam_sha256: Object.fromEntries(Object.entries(fragments).map(([k, v]) => [k, sha(v.replace(/\r\n/g, '\n'))])),
+    movement_calls: branches.length };
+}
+function containsNode(node, predicate) {
+  let found = false; walk(node, n => { if (predicate(n)) found = true; }); return found;
+}
+export function extractCursorHost(source = readRop1HostSources()) {
+  if (Array.isArray(source)) return extractModularCursorHost(source);
+  assert.equal(typeof source, 'string', 'extractCursorHost expects a single source string or readRop1HostSources() entries');
   const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
   const switches = [], holders = [], refs = [], calls = [];
   walk(ast, n => {
@@ -165,26 +214,31 @@ export function extractCursorHost(source) {
 }
 export function cursorHost(host, session, actions) {
   let now = 1000; const trace = [];
-  const box = { session, ...actions, Date: { now: () => now }, idle: true, screen: 'game', mg: null, halt: false,
-    paused: false, INSPECT: false, transferDraft: null, armedUseSlot: null, armedCombineSlot: null, useCursorArmed: false,
+  const snap = session.snapshot();
+  const c = createRop1AuditContext({
+    ...actions, session, screen: 'game', mg: null, halt: false, paused: false, INSPECT: false,
+    request: 1, gate: { issue: () => 1, isCurrent: t => t === 1 },
+    transferDraft: null, armedUseSlot: null, armedCombineSlot: null, useCursorArmed: false,
     nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false },
     // Room owner state read by the extracted owners above (fresh-run values; nothing is open/pending).
-    request: 1, quickSaveState: null, pendingNativeMenuOpen: null, pendingNativeQuickSave: null, nativeCursorOwner: null,
+    quickSaveState: null, pendingNativeMenuOpen: null, pendingNativeQuickSave: null, nativeCursorOwner: null,
     maps: new Map(), sprites: new Map(), // describeCursor arrives with `actions` (loaded from the audited root)
     resetActorAction: () => { throw new Error('Reset key not in fixture'); }, cycleItemAction: () => { throw new Error('Cycle key not in fixture'); },
-    lastSnap: null, lastPanelSig: null, paintOwner: { busy: () => true },
+    lastSnap: snap, lastPanelSig: null, paintOwner: { busy: () => true },
     runAction: (kind, fn) => { trace.push({ type: 'action', kind }); fn(1); },
     syncChrome: () => {}, unlockAudio: () => {}, notify: text => trace.push({ type: 'notify', text }),
-    renderGame: () => { throw new Error('Painter outside cursor seam'); }, cancelTransfer: () => { throw new Error('Transfer not in fixture'); } };
-  const context = vm.createContext(box); installHostInputState(context); vm.runInContext(host.source, context);
-  return { trace, context,
-    press(event, at) { now = at; context.event = { ...event, preventDefault: () => trace.push({ type: 'preventDefault' }) };
-      return vm.runInContext('(() => {const mapped=keyActionFor(event); if(mapped) dispatchCursorKey(mapped,event); return mapped;})()', context); },
+    renderGame: () => { throw new Error('Painter outside cursor seam'); }, cancelTransfer: () => { throw new Error('Transfer not in fixture'); },
+    Date: { now: () => now }, performance: { now: () => now }, gameTouchClock: () => now,
+    GAME_PACK: { id: 1 },
+  }, host?.hostModules ?? null);
+  return { trace, context: c,
+    press(event, at) { now = at; const e = { ...event, preventDefault: () => trace.push({ type: 'preventDefault' }) };
+      const mapped = c.keyActionFor(e); c.handleDocumentKeyDown(e); return mapped ? copy(mapped) : mapped; },
     // One scheduled room Process / key release of the real owners (direction keys only).
-    process(at) { now = at; vm.runInContext('processNativeCursorInput()', context); },
-    release() { vm.runInContext('releaseNativeRoomKey()', context); },
-    map(event) { context.event = event; return copy(vm.runInContext('keyActionFor(event)', context)); },
-    hold() { return copy(vm.runInContext('cursorHoldState', context)); } };
+    process(at) { now = at; c.processNativeCursorInput(); },
+    release() { c.releaseNativeRoomKey(); },
+    map(event) { const mapped = c.keyActionFor(event); return mapped ? copy(mapped) : mapped; },
+    hold() { const hold = c.state.input.cursorHoldState; return hold ? copy(hold) : { dir: null, startTime: 0, lastTime: 0 }; } };
 }
 function fixture(core, w = 1024, h = 1024) {
   const map = { id: 0, musicId: 0, imageId: 0, name: 'controlled cursor', floor: '', sprites: [], doors: [],
@@ -235,7 +289,8 @@ export async function runCursorAudit(root, { measureSource = true } = {}) {
   const [core, opening, playerActions, script, nativeCursor] = await Promise.all(['src/game/vm.js', 'src/game/opening.js', 'src/game/player-actions.js', 'src/game/script.js', 'src/render/native-cursor.js']
     .map(f => import(pathToFileURL(resolve(root, f)).href)));
   const actions = { ...playerActions, describeCursor: nativeCursor.describeCursor };
-  const host = extractCursorHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const hostModules = await loadRop1AuditHostModules(root);
+  const host = { ...extractCursorHost(readRop1HostSources(root)), root, hostModules };
   const geometries = [...new Map(corpus.context.mapsJson.maps.map(m => { const d = corpus.context.imageDimensions[m.imageId]; return [`${d.w}x${d.h}`, d]; })).values()];
   const viewport = tally(), movement = tally(), centering = tally(), op8 = tally(), touch = tally(), speedBank = tally(), speedMove = tally();
   const s = fixture(core), geometryRows = [];

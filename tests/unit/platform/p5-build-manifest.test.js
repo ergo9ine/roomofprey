@@ -55,8 +55,8 @@ async function makeSyntheticRepo() {
   await write('public/styles.css', 'body{margin:0}');
   await write('public/manifest.webmanifest', '{"name":"rop"}');
   await write('public/sw.js', "const BUILD_ID = '__ROP_BUILD_ID__';\nconst PRECACHE = __ROP_PRECACHE__;\n");
-  await write('src/entry.js', 'export const ok = true;\nawait import("./app.js");\n');
-  await write('src/app.js', 'export const app = 1;\n');
+  await write('src/entry.js', 'export const ok = true;\nawait import("./packs/rop1/index.js");\n');
+  await write('src/packs/rop1/index.js', 'export async function bootPack1() { return { pack: 1 }; }\n');
   for (const name of ['manifest.json', 'sprites.json', 'maps.json', 'font.json', 'catalogs.json', 'linked-text.json']) {
     await write(`public/assets/${name}`, `{"f":"${name}"}`);
   }
@@ -276,8 +276,8 @@ test('Phase 5 real 6-pack core profile (--packs=1..6 --audio=core): < 1 GiB, bun
     assert.equal(rootReq.status, 404, '--strict-subpath rejects domain root /');
     await rootReq.arrayBuffer();
 
-    const srcReq = await fetch(`${base}/roomofprey/src/app.js`);
-    assert.equal(srcReq.status, 404, '/roomofprey/src/app.js returns 404 (no dist/src/)');
+    const srcReq = await fetch(`${base}/roomofprey/src/packs/rop1/index.js`);
+    assert.equal(srcReq.status, 404, '/roomofprey/src/packs/rop1/index.js returns 404 (no dist/src/)');
     await srcReq.arrayBuffer();
 
     const entryReq = await fetch(`${base}/roomofprey/${ROP6_PH3_BUNDLE_DIR}/${res.bundle.entryFile}`);

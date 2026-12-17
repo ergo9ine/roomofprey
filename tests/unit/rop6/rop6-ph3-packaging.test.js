@@ -61,8 +61,8 @@ async function makeRoot({ kind6 = 'rop6', withWorker = false, badSyntax = false 
   await write('public/sw.js', "const BUILD_ID = '__ROP_BUILD_ID__';\nconst PRECACHE = __ROP_PRECACHE__;\n");
   await write('src/entry.js', badSyntax
     ? 'export const broken = (((;\n'
-    : 'export const entry = 1;\nawait import("./app.js");\n');
-  await write('src/app.js', withWorker
+    : 'export const entry = 1;\nawait import("./packs/rop1/index.js");\n');
+  await write('src/packs/rop1/index.js', withWorker
     ? `export const boot = 1;\nexport const workerUrl = new URL('${ROP6_PH3_WORKER_ANCHOR}', import.meta.url);\n`
     : 'export const boot = 1;\n');
   if (withWorker) await write('src/packs/rop6/resources/decode-worker.js', 'export const worker = 1;\n');
@@ -113,7 +113,7 @@ test('slim projection keeps exactly the runtime-read fields; every pin is record
   assert.equal(wantRels.length, 199);
   for (const rel of wantRels) assert.deepEqual(slim.files[rel], full.files[rel], `${rel} pin`);
   assert.equal(slim.fullBytes, fullBytes);
-  assert.equal(fullBytes, 1751980, 'PINS the staged full record size; a restage re-pins');
+  assert.equal(fullBytes, 1752763, 'PINS the staged full record size; a restage re-pins');
   assert.equal(slim.slimBytes, bytes, 'the stamped probe length is the true emitted length');
   assert.equal(bytes, Buffer.byteLength(text, 'utf8'));
   assert.deepEqual(JSON.parse(text), slim, 'the shipped text round-trips');
@@ -145,12 +145,12 @@ test('without the build-time define the client fetches manifest.json only (no sl
 test('the size-normalized deferral probe is the identity for unstamped records and scales stamped slims', () => {
   assert.equal(rop6Ph3EffectiveMs(60, { kind: 'rop6.manifest' }), 60, 'full records (no stamps): PH2 predicate exactly');
   assert.equal(rop6Ph3EffectiveMs(60, null), 60);
-  assert.equal(rop6Ph3EffectiveMs(60, { fullBytes: 1751980, slimBytes: 24941 }), (60 * 1751980) / 24941);
+  assert.equal(rop6Ph3EffectiveMs(60, { fullBytes: 1752763, slimBytes: 24941 }), (60 * 1752763) / 24941);
   for (const bad of [{ fullBytes: 10, slimBytes: 20 }, { fullBytes: 0, slimBytes: 1 }, { fullBytes: NaN, slimBytes: 5 }, { fullBytes: 100 }]) {
     assert.equal(rop6Ph3EffectiveMs(60, bad), 60, JSON.stringify(bad));
   }
-  assert.ok(rop6Ph3EffectiveMs(300, { fullBytes: 1751980, slimBytes: 24941 }) >= 2500, 'Slow 4G still defers');
-  assert.ok(rop6Ph3EffectiveMs(10, { fullBytes: 1751980, slimBytes: 24941 }) < 2500, 'a fast link still does not');
+  assert.ok(rop6Ph3EffectiveMs(300, { fullBytes: 1752763, slimBytes: 24941 }) >= 2500, 'Slow 4G still defers');
+  assert.ok(rop6Ph3EffectiveMs(10, { fullBytes: 1752763, slimBytes: 24941 }) < 2500, 'a fast link still does not');
 });
 
 test('the build anchors it assumes: one worker URL in src/packs/rop6/index.js, one script tag in public/index.html', () => {
@@ -262,7 +262,7 @@ test('synthetic canonical build: always bundles via esbuild, stamps sw.js + inde
     for (const f of report.bundle.files) assert.ok(fs.existsSync(path.join(distDir, ROP6_PH3_BUNDLE_DIR, f.file)));
     const entryText = fs.readFileSync(path.join(distDir, ROP6_PH3_BUNDLE_DIR, report.bundle.entryFile), 'utf-8');
     assert.ok(entryText.includes('./chunk.'), 'the game-host import split into a chunk the entry references');
-    assert.ok(!entryText.includes('./app.js'), 'no raw ./app.js specifier left in the entry chunk');
+    assert.ok(!entryText.includes('./packs/'), 'no raw pack source specifier left in the entry chunk (the dynamic import split into a chunk)');
     const index = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8');
     assert.ok(index.includes(`${ROP6_PH3_BUNDLE_DIR}/${report.bundle.entryFile}`));
     assert.ok(index.includes(`navigator.serviceWorker.register('./sw.js')`));

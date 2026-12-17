@@ -23,6 +23,7 @@
 
 import { dryStage } from './constants.js';
 import { directionParts } from '../resources/sprites.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /** Logical framebuffer (native 240x400, shared with wall.js). */
 export const STEAM_LOGICAL_W = 240;
@@ -156,35 +157,83 @@ export function steamTopmostDrawnAt(x, y, drawList, steamPixels) {
   return null;
 }
 
+/** Native inclusive (ROP1-B131 off) or drawn-strict picture gate. */
+function steamInPicture(x, y, inclusive) {
+  if (inclusive) {
+    return x >= STEAM_BASE_X && x <= STEAM_BASE_X + STEAM_BASE_W
+      && y >= STEAM_BASE_Y && y <= STEAM_BASE_Y + STEAM_BASE_H;
+  }
+  return x >= STEAM_BASE_X && x < STEAM_BASE_X + STEAM_BASE_W
+    && y >= STEAM_BASE_Y && y < STEAM_BASE_Y + STEAM_BASE_H;
+}
+
+function steamHitFlags(policy) {
+  return {
+    b03: policy.isEnabled('ROP1-B03'),
+    b131: policy.isEnabled('ROP1-B131'),
+    b314: policy.isEnabled('ROP1-B314'),
+    b329: policy.isEnabled('ROP1-B329'),
+  };
+}
+
+function steamGridHit(x, y, flags) {
+  // Approved ROP1-B131 (S14-02, round 14): the APK accepts the extra right column and bottom row (MiniGame_checkTouchRegion 0x52cbc..0x52cf4, x<=origin+w and y<=origin+h on the 120x146 ID1 picture); the port rejects x>=180 and y>=273 so the gate matches the drawn art. B03 still clamps y=271..272.
+  if (!steamInPicture(x, y, !flags.b131)) {
+    return null;
+  }
+  const colRaw = ((x - STEAM_BASE_X) / STEAM_CELL_W) | 0;
+  // Approved ROP1-B03: the APK accepts y=271..273 as out-of-bounds cells 6/7; the port clamps to the last row cells 4/5.
+  const rowRaw = ((y - STEAM_BASE_Y) / STEAM_CELL_H) | 0;
+  const col = flags.b131 ? Math.min(1, colRaw) : colRaw;
+  const row = flags.b03 ? Math.min(2, rowRaw) : rowRaw;
+  return row * 2 + col;
+}
+
+function steamDrawnHit(x, y, drawCtx, flags) {
+  if (!drawCtx?.drawList || !flags.b314) return null;
+  // Approved ROP1-B314 (S13-01): APK MiniGame_checkTouchPoint 0x53354..0x533e8 maps Dry[0] on a fixed 60x48 grid while MiniGame_Render 0x553e4..0x5556c draws overlapping steam patches (0..5 ascending) plus the tool last; port strikes the topmost drawn opaque steam/tool cell on an opaque pixel, otherwise grid with B03/B131.
+  // Approved ROP1-B329 (S13-01): APK draws cell 1 stage-2 patch i/_IMG_M_1_01[2] from (127,126), so its top row (x 132..173, y 126) lies above the 120x146 picture that MiniGame_checkTouchRegion 0x52cb4..0x52d98 accepts (y >= 127); port tests the topmost drawn patch before the picture gate, so a tap on any painted patch pixel also outside the picture selects that patch's cell.
+  if (!flags.b329 && !steamInPicture(x, y, !flags.b131)) return null;
+  try {
+    const topmost = steamTopmostDrawnAt(x, y, drawCtx.drawList, drawCtx.steamPixels ?? drawCtx.images);
+    if (topmost !== null && Number.isInteger(topmost) && topmost >= 0 && topmost <= 5) return topmost;
+  } catch { /* expected: incomplete draw state falls through to the grid */ }
+  return null;
+}
+
+function steamHitResult(x, y, drawCtx, flags) {
+  const drawn = steamDrawnHit(x, y, drawCtx, flags);
+  return drawn !== null ? drawn : steamGridHit(x, y, flags);
+}
+
+const STEAM_HIT_SITES = Object.freeze([
+  Object.freeze(['ROP1-B03', 'b03', 'minigames.steam.hitGridRow']),
+  Object.freeze(['ROP1-B131', 'b131', 'minigames.steam.hitGridBounds']),
+  Object.freeze(['ROP1-B314', 'b314', 'minigames.steam.hitTopmostCell']),
+  Object.freeze(['ROP1-B329', 'b329', 'minigames.steam.hitOutsidePicture']),
+]);
+
 /**
  * Map one logical-screen point to a steam region. With no draw context
  * this is the native 60x48 grid (0x53354..0x533e8): inside the 120x146
  * picture, index = ((y-127)/48)*2+((x-60)/60). Returns null outside the
  * picture. With a draw context the topmost drawn steam/tool cell wins
- * first, otherwise the grid.
+ * first, otherwise the grid. Optional PatchPolicy replays the native
+ * geometry for disabled approved IDs.
  */
-export function steamHitFromPoint(x, y, drawCtx = null) {
+export function steamHitFromPoint(x, y, drawCtx = null, policy = null) {
   if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
     return null;
   }
-  // Approved ROP1-B314 (S13-01): APK MiniGame_checkTouchPoint 0x53354..0x533e8 maps Dry[0] on a fixed 60x48 grid while MiniGame_Render 0x553e4..0x5556c draws overlapping steam patches (0..5 ascending) plus the tool last; port strikes the topmost drawn opaque steam/tool cell on an opaque pixel, otherwise grid with B03/B131.
-  // Approved ROP1-B329 (S13-01): APK draws cell 1 stage-2 patch i/_IMG_M_1_01[2] from (127,126), so its top row (x 132..173, y 126) lies above the 120x146 picture that MiniGame_checkTouchRegion 0x52cb4..0x52d98 accepts (y >= 127); port tests the topmost drawn patch before the picture gate, so a tap on any painted patch pixel also outside the picture selects that patch's cell.
-  if (drawCtx?.drawList) {
-    try {
-      const topmost = steamTopmostDrawnAt(x, y, drawCtx.drawList, drawCtx.steamPixels ?? drawCtx.images);
-      if (topmost !== null && Number.isInteger(topmost) && topmost >= 0 && topmost <= 5) return topmost;
-    } catch { /* fall through to grid */ }
+  const effectivePolicy = policy ?? drawCtx?.patchPolicy ?? getActivePatchPolicy();
+  const flags = steamHitFlags(effectivePolicy);
+  const hit = steamHitResult(x, y, drawCtx, flags);
+  for (const [id, flag, site] of STEAM_HIT_SITES) {
+    if (!flags[flag]) continue;
+    const nativeHit = steamHitResult(x, y, drawCtx, { ...flags, [flag]: false });
+    if (nativeHit !== hit) effectivePolicy.patchFired({ id, site, detail: { x, y, hit } });
   }
-  // Approved ROP1-B131 (S14-02, round 14): the APK accepts the extra right column and bottom row (MiniGame_checkTouchRegion 0x52cbc..0x52cf4, x<=origin+w and y<=origin+h on the 120x146 ID1 picture); the port rejects x>=180 and y>=273 so the gate matches the drawn art. B03 still clamps y=271..272.
-  if (x < STEAM_BASE_X || x >= STEAM_BASE_X + STEAM_BASE_W
-    || y < STEAM_BASE_Y || y >= STEAM_BASE_Y + STEAM_BASE_H) {
-    return null;
-  }
-  const col = Math.min(1, ((x - STEAM_BASE_X) / STEAM_CELL_W) | 0);
-  // Approved ROP1-B03: the APK accepts y=271..273 as out-of-bounds cells 6/7; the port clamps to the last row cells 4/5.
-  const row = Math.min(2, ((y - STEAM_BASE_Y) / STEAM_CELL_H) | 0);
-  if (col < 0 || col > 1 || row < 0 || row > 2) return null;
-  return row * 2 + col;
+  return hit;
 }
 
 let sharedCursorDryMotCount = 0;

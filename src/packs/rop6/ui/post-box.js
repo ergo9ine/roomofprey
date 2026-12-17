@@ -48,14 +48,14 @@ export function mountRoP6PostboxMenu(formBytes, infoBytes, opts = {}) {
   void form;
   void tables;
   let busy = false;
-  // Twins are authored hidden (0xc001) and Shown by __Init @0x16cf15; the
-  // row-receive twin belongs to the scrolling list area (one twin in the
-  // blob, reused per row -- the port hit-tests it against row 0's band and
-  // refuses multi-row geometry by name: postbox-row-geometry).
+  // Twins are authored hidden (0xc001) and Shown by __Init @0x16cf15. [P6-UI-26]
+  // PostboxMenu::OnConstruct @0x16bd42 calls Show(0) on m_sgReceiveAllBtn when
+  // the pending post count is 0: keep the touch twin (and its `"선물"` art
+  // twin) out of the shown set so an empty inbox can never receive-all and
+  // the label never bleeds beneath the `🔑 0` pill.
   const shownTwins = new Set([
     'm_pnlTouch_CloseBtn',
-    'm_pnlTouch_ReceiveAllBtn',
-    ...(list.length > 0 ? ['m_pnlTouch_ListItem_ReceiveBtn'] : []),
+    ...(list.length > 0 ? ['m_pnlTouch_ReceiveAllBtn', 'm_pnlTouch_ListItem_ReceiveBtn'] : []),
   ]);
   // Twins are authored hidden (0xc001) and Shown by __Init @0x16cf15; `dirOf`
   // adjusts Form 27 through `rop6AdjustFormTree`, so every element rect is
@@ -87,7 +87,8 @@ export function mountRoP6PostboxMenu(formBytes, infoBytes, opts = {}) {
     }
     if (el.name === 'm_pnlTouch_ReceiveAllBtn') {
       out.button = 'receive-all';
-      if (!busy) out.intents.push({ type: 'postbox-receive-all', task: 40 });
+      // [P6-UI-26] empty inbox: the twin is hidden/disabled (@0x16bd42).
+      if (!busy && list.length > 0) out.intents.push({ type: 'postbox-receive-all', task: 40 });
       return out;
     }
     if (el.name === 'm_pnlTouch_CloseBtn') {

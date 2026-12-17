@@ -12,7 +12,7 @@ import { performance } from 'node:perf_hooks';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { readPack1ApkMember, readPack1Dex } from './rop1-opening-resource-fast-audit.mjs';
 import { readMiniLifecycleContract, createDexBridgeFactory } from './rop1-mini-lifecycle-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { nativeLockHit } from './rop1-input-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, GAS_SOURCE, loadMiniExitModules, createMiniExitDomFactory, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
@@ -161,7 +161,8 @@ export async function runLockHoldAudit(root,{measureSource=true}={}){
   const guest=readPack1ApkMember(apk,'assets/guest/libroomofprey1.arm32'),hostBytes=readPack1ApkMember(apk,'lib/arm64-v8a/libmidas_bridge.so');
   assert.deepEqual(guest,readFileSync(resolve(root,'.analysis/rop4/native/libroomofprey1.arm32')));
   const native=readLockHoldContract(guest),bridge=readMiniLifecycleContract(guest,hostBytes),m=await loadMiniExitModules(root);
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES),corpus=readVmCorpus(root,m);
+  const hostModules=await loadRop1AuditHostModules(root);
+  const host={...extractHostFunctions(readRop1HostSources(root),HOST_NAMES),root,hostModules},corpus=readVmCorpus(root,m);
   const entries=[4,5,6].map(i=>ENTRY[i]);for(const e of entries)assert.deepEqual(corpus.sites.find(s=>s.opcode===19&&s.operands[0]===e.id),
     {map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[e.id]});
   assert.deepEqual(corpus.sites.find(s=>s.map===17&&s.chunk===26&&s.opcode===22),GAS_SOURCE);

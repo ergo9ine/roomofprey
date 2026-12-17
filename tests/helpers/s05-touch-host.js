@@ -1,10 +1,18 @@
 import { makeS05Host } from './s05-input-host.js';
-import { loadFunctions, pointer } from './host-input-source.js';
+import { pointer } from './rop1-host-test-harness.js';
 import { hitTestHudBottom } from '../../src/render/native-hud.js';
 import { viewportGeometry } from '../../src/render/viewport.js';
 import { createNativeChoice, pointInRowInclusive } from '../../src/ui/native-choice.js';
 import { choiceRequestFor, isChoiceSoftkeyPoint } from '../../src/game/native-choice-host.js';
 
+/**
+ * Real Pack-1 touch fixture: `makeS05Host` already installs the modular
+ * pointer routes (`routeCanvasPointer`, `dispatchHudAction`,
+ * `queueNativeWorldPoint`, `consumeNativeWorldPoint`, the native choice point
+ * pair and the choice row helpers) on the live host context.
+ * @param {{ choice?: boolean, pack?: number }} [options]
+ * @returns {any}
+ */
 export function makeS05TouchHost({ choice = false, pack = 1 } = {}) {
   const h = makeS05Host({ w: 275, h: 206, pack,
     ...(choice ? { script: '330708090304', strings: [
@@ -20,9 +28,6 @@ export function makeS05TouchHost({ choice = false, pack = 1 } = {}) {
   });
   if (choice) c.choiceOwner = { session, id: session.select.id,
     controller: createNativeChoice(choiceRequestFor(session.snapshot())), pendingPoint: null };
-  loadFunctions(c, ['routeCanvasPointer', 'dispatchHudAction', 'queueNativeWorldPoint',
-    'consumeNativeWorldPoint', 'queueNativeChoicePoint', 'consumeNativeChoicePoint',
-    'choiceOwnerLive', 'choiceTapRow', 'choiceConfirmRow']);
   let finger = 0;
   return { ...h,
     tap(x, y) { c.routeCanvasPointer({ x, y }, pointer(++finger, x, y)); },

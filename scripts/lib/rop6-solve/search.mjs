@@ -267,20 +267,59 @@ function makeFrontier(bucketed) {
   };
 }
 
+function crossedCutMap(sim, startIdx, cutMaps) {
+  const ev = sim.mapEvents;
+  for (let i = startIdx; i < ev.length; i += 1) {
+    if (cutMaps.has(ev[i])) return true;
+  }
+  return false;
+}
+
+/** Non-target map finished by one action: 'cutscene-hop' when a spine (cut) map was crossed mid-drain
+ *  en route to a later map, 'other-map' (dead end noted) for any other non-target map, else null. */
+function nonTargetMapExit(sim, goal, homeMap, startIdx, noteDead) {
+  if (!goal || typeof goal !== 'function' || !goal.cutMaps) return null;
+  const shown = sim.fieldNo();
+  if (shown === homeMap || goal.cutMaps.has(shown)) return null;
+  if (crossedCutMap(sim, startIdx, goal.cutMaps)) return 'cutscene-hop';
+  noteDead(`other-map:${shown}`);
+  return 'other-map';
+}
+
+/** A no-op candidate may still move the state on the Nth press (a hidden counter the facade cannot
+ *  read): repeat it `probeRepeats` times. Returns how the caller must proceed for this candidate. */
+function probeRepeatNoop({ sim, cand, node, path, key, ctx, goal, stats }) {
+  stats.noop += 1;
+  if (!(ctx.probeRepeats > 0) || (cand.k !== 'tap' && cand.k !== 'use')) return { kind: 'continue' };
+  let moved = false;
+  let curPath = path;
+  let curKey = key;
+  for (let rep = 0; rep < ctx.probeRepeats; rep += 1) {
+    const rr = sim.act(cand);
+    stats.evals += 1;
+    if (!rr.ok || rr.end === 'dead') break;
+    curPath = [...curPath, cand];
+    if (goalReached(sim, goal)) return { kind: 'solved', path: curPath };
+    curKey = sim.key();
+    if (curKey !== node.key) { moved = true; break; }
+  }
+  if (!moved) return { kind: 'continue' };
+  stats.repeats += 1;
+  return { kind: 'proceed', path: curPath, key: curKey };
+}
+
 // ---- one search pass -------------------------------------------------------
-function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
-  const rootSim = mk();
-  const homeMap = rootSim.home;
-  const fast = ctx.fork === 'checkpoint';
-  const sg = Array.isArray(ctx.subgoals) && ctx.subgoals.length ? ctx.subgoals : null;
-  const gOf = sg ? (s) => subgoalCount(s, sg) : () => 0;
+function makeNoveltyFor(pass) {
   const novs = new Map(); // novelty table per subgoal count (one table when no subgoals are given)
-  const novFor = (g) => {
+  return (g) => {
     if (pass.kind !== 'iw') return null;
     let n = novs.get(g);
     if (!n) { n = new Novelty(pass.width); novs.set(g, n); }
     return n;
   };
+}
+
+function makePassFork(env, mk, fast, homeMap) {
   // FORK: replay the macro path from the root (exact, the default) or restore the node's carried
   // store (fast: ~4x cheaper at depth 6, but the VM-local variables do not survive a fork — the
   // solved path is re-verified by the reference executor and falls back to replay forking).
@@ -293,6 +332,50 @@ function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
     return replay(mk, node.path);
   };
   const carry = (s) => (fast && s.end?.end === 'quiet' && s.checkpointable() ? s.checkpoint() : null); // an armed Back word forks by replay
+  return { forkAt, carry };
+}
+
+/** Act one candidate on its forked sim and classify the outcome for the pass loop:
+ *  'solved' (goal reached on this action), 'cutscene-hop' (a spine map crossed mid-drain),
+ *  'nodes' (the node budget was just exceeded), or 'continue' (pruned / dead / queued). */
+function advanceCandidate({ s, cand, node, ctx, goal, homeMap, mapEvStart, stats, queue, limits, visited, novFor, gOf, carry, noteDead }) {
+  const r = s.act(cand);
+  stats.evals += 1;
+  if (!r.ok) { noteDead(r.why ?? 'act', [...node.path, cand]); return { kind: 'continue' }; }
+  if (r.end === 'dead') { noteDead(r.why ?? 'dead', [...node.path, cand]); return { kind: 'continue' }; }
+  if (goalReached(s, goal)) return { kind: 'solved', path: [...node.path, cand], sim: s };
+  const hop = nonTargetMapExit(s, goal, homeMap, mapEvStart, noteDead);
+  if (hop === 'cutscene-hop') return { kind: 'cutscene-hop' };
+  if (hop) return { kind: 'continue' };
+  let key = s.key();
+  let path = [...node.path, cand];
+  if (key === node.key) {
+    const probe = probeRepeatNoop({ sim: s, cand, node, path, key, ctx, goal, stats });
+    if (probe.kind === 'solved') return { kind: 'solved', path: probe.path, sim: s };
+    if (probe.kind === 'continue') return { kind: 'continue' };
+    path = probe.path;
+    key = probe.key;
+  }
+  if (visited.has(key)) { stats.dup += 1; return { kind: 'continue' }; }
+  const atoms = s.atoms();
+  const g = gOf(s);
+  const nov = novFor(g);
+  if (nov && !nov.checkAndAdd(atoms)) { stats.pruned += 1; return { kind: 'continue' }; }
+  visited.add(key);
+  queue.push({ path, key, atoms, end: s.end, cp: carry(s), g });
+  stats.nodes += 1;
+  if (queue.total > limits.nodes) return { kind: 'nodes' };
+  return { kind: 'queued' };
+}
+
+function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
+  const rootSim = mk();
+  const homeMap = rootSim.home;
+  const fast = ctx.fork === 'checkpoint';
+  const sg = Array.isArray(ctx.subgoals) && ctx.subgoals.length ? ctx.subgoals : null;
+  const gOf = sg ? (s) => subgoalCount(s, sg) : () => 0;
+  const novFor = makeNoveltyFor(pass);
+  const { forkAt, carry } = makePassFork(env, mk, fast, homeMap);
   const root = { path: [], key: rootSim.key(), atoms: rootSim.atoms(), end: rootSim.end, cp: carry(rootSim), g: gOf(rootSim) };
   if (goalReached(rootSim, goal)) return { solved: true, path: [], sim: rootSim };
   const visited = new Set([root.key]);
@@ -333,39 +416,10 @@ function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
         if (!rp.ok) { noteDead(`replay:${rp.r.why}`); continue; }
         s = rp.sim;
       }
-      const r = s.act(cand);
-      stats.evals += 1;
-      if (!r.ok) { noteDead(r.why ?? 'act', [...node.path, cand]); continue; }
-      if (r.end === 'dead') { noteDead(r.why ?? 'dead', [...node.path, cand]); continue; }
-      if (goalReached(s, goal)) return { solved: true, path: [...node.path, cand], sim: s, deadEnds };
-      let key = s.key();
-      let path = [...node.path, cand];
-      if (key === node.key) {
-        stats.noop += 1;
-        if (!(ctx.probeRepeats > 0) || (cand.k !== 'tap' && cand.k !== 'use')) continue;
-        // a hidden counter (a VM variable the facade cannot read) may only show on the Nth press
-        let moved = false;
-        for (let rep = 0; rep < ctx.probeRepeats; rep += 1) {
-          const rr = s.act(cand);
-          stats.evals += 1;
-          if (!rr.ok || rr.end === 'dead') break;
-          path = [...path, cand];
-          if (goalReached(s, goal)) return { solved: true, path, sim: s, deadEnds };
-          key = s.key();
-          if (key !== node.key) { moved = true; break; }
-        }
-        if (!moved) continue;
-        stats.repeats += 1;
-      }
-      if (visited.has(key)) { stats.dup += 1; continue; }
-      const atoms = s.atoms();
-      const g = gOf(s);
-      const nov = novFor(g);
-      if (nov && !nov.checkAndAdd(atoms)) { stats.pruned += 1; continue; }
-      visited.add(key);
-      queue.push({ path, key, atoms, end: s.end, cp: carry(s), g });
-      stats.nodes += 1;
-      if (queue.total > limits.nodes) return { solved: false, reason: 'nodes', deadEnds, examples, queued: queue.total };
+      const out = advanceCandidate({ s, cand, node, ctx, goal, homeMap, mapEvStart: s.mapEvents.length, stats, queue, limits, visited, novFor, gOf, carry, noteDead });
+      if (out.kind === 'solved') return { solved: true, path: out.path, sim: out.sim, deadEnds };
+      if (out.kind === 'cutscene-hop') return { solved: false, reason: 'cutscene-hop', deadEnds, examples, queued: queue.total };
+      if (out.kind === 'nodes') return { solved: false, reason: 'nodes', deadEnds, examples, queued: queue.total };
     }
     first = null;
     if (log && stats.expanded % 50 === 0) log(`  ... expanded ${stats.expanded} evals ${stats.evals} queue ${queue.size()}`);
@@ -417,6 +471,42 @@ function makeCtx(env, opts) {
   };
 }
 
+function wantedPass(strategy, p) {
+  return strategy === 'auto' || (strategy === 'bfs' ? p.kind === 'bfs' : (p.kind === 'iw' && strategy === `iw${p.width}`));
+}
+
+function selectPhases(strategy, rows) {
+  return PHASES
+    .filter((ph) => (ph.rows ? rows === true : true))
+    .map((ph) => ({ ...ph, passes: ph.passes.filter((p) => wantedPass(strategy, p)) }))
+    .filter((ph) => ph.passes.length);
+}
+
+function passLabel(pass, ph) {
+  return (pass.kind === 'iw' ? `iw${pass.width}` : 'bfs') + (ph.useAll ? '+all' : '') + (ph.rows ? '+rows' : '');
+}
+
+function recordPass(stats, before, r, pass, ph, t0) {
+  stats.passes.push({
+    pass: pass.kind === 'iw' ? `iw${pass.width}` : 'bfs',
+    useAll: ph.useAll,
+    rows: ph.rows,
+    solved: r.solved,
+    reason: r.reason ?? null,
+    expanded: stats.expanded - before.expanded,
+    evals: stats.evals - before.evals,
+    ms: Date.now() - t0,
+  });
+}
+
+function buildStuck(last) {
+  return {
+    reason: last?.reason ?? 'no-pass',
+    deadEnds: last?.deadEnds ? Object.fromEntries([...last.deadEnds].sort((a, b) => b[1] - a[1]).slice(0, 12)) : {},
+    examples: last?.examples ? Object.fromEntries([...last.examples]) : {},
+  };
+}
+
 /**
  * Solve one map: find macro actions that make the shown field change.
  * @returns {{solved, path, macro, sim, stats, strategy, stuck}}
@@ -428,11 +518,7 @@ export function solveSearch({ env, startState, goal = { leaveMap: true }, budget
   const base = makeCtx(env, { losses, menu, probeRepeats, filter, fork, subgoals });
   const stats = { expanded: 0, evals: 0, nodes: 0, noop: 0, dup: 0, pruned: 0, repeats: 0, passes: [] };
   const limits = { nodes: budget.nodes ?? 200000, evals: budget.evals ?? 3000000 };
-  const wanted = (p) => (strategy === 'auto' || (strategy === 'bfs' ? p.kind === 'bfs' : (p.kind === 'iw' && strategy === `iw${p.width}`)));
-  const phases = PHASES
-    .filter((ph) => (ph.rows ? rows === true : true))
-    .map((ph) => ({ ...ph, passes: ph.passes.filter(wanted) }))
-    .filter((ph) => ph.passes.length);
+  const phases = selectPhases(strategy, rows);
   let last = null;
   outer:
   for (const ph of phases) {
@@ -440,8 +526,8 @@ export function solveSearch({ env, startState, goal = { leaveMap: true }, budget
       const ctx = { ...base, useAll: ph.useAll, rows: ph.rows };
       const before = { ...stats };
       const r = runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log });
-      const tag = (pass.kind === 'iw' ? `iw${pass.width}` : 'bfs') + (ph.useAll ? '+all' : '') + (ph.rows ? '+rows' : '');
-      stats.passes.push({ pass: pass.kind === 'iw' ? `iw${pass.width}` : 'bfs', useAll: ph.useAll, rows: ph.rows, solved: r.solved, reason: r.reason ?? null, expanded: stats.expanded - before.expanded, evals: stats.evals - before.evals, ms: Date.now() - t0 });
+      const tag = passLabel(pass, ph);
+      recordPass(stats, before, r, pass, ph, t0);
       last = r;
       if (r.solved) {
         const minimal = minimizePath(mk, r.path, goal);
@@ -449,18 +535,9 @@ export function solveSearch({ env, startState, goal = { leaveMap: true }, budget
         stats.ms = Date.now() - t0;
         return { solved: true, path: minimal, rawPath: r.path, sim: final.sim, mk, exactRoot: mk.exact, stats, strategy: tag, ctx };
       }
-      if (r.reason === 'time' || r.reason === 'evals') break outer; // the budget is shared by every pass: nothing is left for the next
+      if (r.reason === 'time' || r.reason === 'evals' || r.reason === 'cutscene-hop') break outer; // the budget is shared by every pass: nothing is left for the next
     }
   }
   stats.ms = Date.now() - t0;
-  return {
-    solved: false,
-    stats,
-    stuck: {
-      reason: last?.reason ?? 'no-pass',
-      deadEnds: last?.deadEnds ? Object.fromEntries([...last.deadEnds].sort((a, b) => b[1] - a[1]).slice(0, 12)) : {},
-      examples: last?.examples ? Object.fromEntries([...last.examples]) : {},
-    },
-    ctx: base,
-  };
+  return { solved: false, stats, stuck: buildStuck(last), ctx: base };
 }

@@ -2,11 +2,12 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 import { ROP5_TITLE_BGM_ID } from '../../../src/packs/rop5/core/audio.js';
-import { createRoP5Boot, createRoP5TitleHosts, ROP5_INTRO_CLOSEPROC_VIA, ROP5_INTRO_FORM_INDEX, ROP5_INTRO_FRESH_MENU, ROP5_INTRO_MILESTONE_HIDDEN_REGS, ROP5_PLAY_ENTRY_BLOCK, ROP5_TITLE_FONTS, ROP5_VM_SEAM, rop5IntroCloseVisibility, rop5ProcReplay, rop5VoiceResult } from '../../../src/packs/rop5/core/boot.js';
+import { createRoP5Boot, createRoP5TitleHosts, ROP5_INTRO_CLOSEPROC_VIA, ROP5_INTRO_FORM_INDEX, ROP5_INTRO_FRESH_MENU, ROP5_INTRO_MILESTONE_HIDDEN_REGS, ROP5_PLAY_ENTRY_BLOCK, ROP5_TITLE_FONTS, ROP5_VM_SEAM, rop5IntroCloseVisibility, rop5ProcReplay, rop5VoiceResult } from '../../../src/packs/rop5/host/boot.js';
 import { ROP5_TRANSFER_STRINGS, ROP5_XFER_CODES, ROP5_XFER_DIAG_NAME, ROP5_XFER_GAME, ROP5_XFER_HOLD_FORMAT, ROP5_XFER_HOLD_KEY, ROP5_XFER_KINDS, ROP5_XFER_LEGACY_UNDO, ROP5_XFER_MAGIC, ROP5_XFER_MANIFEST_NAME, ROP5_XFER_MAX_COLLECT, ROP5_XFER_MAX_FILE, ROP5_XFER_MAX_IMPORT, ROP5_XFER_MAX_LOG, ROP5_XFER_MAX_MANIFEST, ROP5_XFER_MAX_TOTAL, ROP5_XFER_MIME, ROP5_XFER_MIN_LINES, ROP5_XFER_PORT_VERSION, ROP5_XFER_ROOTS, ROP5_XFER_SCHEMA, ROP5_XFER_STRINGS, ROP5_XFER_UNDO_FORMAT, ROP5_XFER_UNDO_KEY, ROP5_XFER_UNDO_NAME, ROP5_XFER_UNDO_TMP, rop5TransferAppendError, rop5TransferApply, rop5TransferB64Decode, rop5TransferB64Encode, rop5TransferB64UrlDecode, rop5TransferB64UrlEncode, rop5TransferBuildDiagnostics, rop5TransferBuildManifest, rop5TransferCollectAll, rop5TransferCollectRoot, rop5TransferComparePath, rop5TransferCrc32, rop5TransferCreateLane, rop5TransferDeflateRaw, rop5TransferDisplayTime, rop5TransferError, rop5TransferFailDialog, rop5TransferFailMessage, rop5TransferFlushLive, rop5TransferHasUndo, rop5TransferHumanBytes, rop5TransferInflateRaw, rop5TransferIsAllowedPayload, rop5TransferIsSha256, rop5TransferLaneKey, rop5TransferLanePath, rop5TransferLaneSuffix, rop5TransferLoadLive, rop5TransferMaintenanceStatus, rop5TransferMapStore, rop5TransferMetadataInteger, rop5TransferParseInt, rop5TransferParseLong, rop5TransferParseManifest, rop5TransferPlanFlush, rop5TransferReadAndValidate, rop5TransferReadHolds, rop5TransferReadUndoSlot, rop5TransferRootStores, rop5TransferSha256, rop5TransferSlotStore, rop5TransferSplitKeep, rop5TransferStage, rop5TransferStageModel, rop5TransferStageUndo, rop5TransferStorageKeys, rop5TransferSuggestedName, rop5TransferSummary, rop5TransferTimestamp, rop5TransferToHex, rop5TransferTrimCr, rop5TransferUtcNow, rop5TransferUtf8Bytes, rop5TransferUtf8Text, rop5TransferValidatePath, rop5TransferWriteBackup, rop5TransferWriteSave, rop5TransferWriteUndoSlot, rop5TransferZipList, rop5TransferZipReadEntry, rop5TransferZipWrite } from '../../../src/packs/rop5/core/save-archive.js';
 import { ROP5_SAVE_NS } from '../../../src/packs/rop5/core/save.js';
+import { bootRoP5Host } from '../../helpers/rop5-host-fixture.js';
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
-import { formRectAfterShow, toDesign, toSurface, truncHalf } from '../../../src/packs/rop5/ui/coords.js';
+import { formRectAfterShow, toDesign, toSurface, truncHalf } from '../../../src/packs/rop5/core/coords.js';
 import { hitTestRoP5Choice, ROP5_CHOICE_ROWS } from '../../../src/packs/rop5/ui/dialogue.js';
 import { parseRoP5Form, parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { beenHit, formHitAt, isTouchable } from '../../../src/packs/rop5/ui/hittest.js';
@@ -145,18 +146,20 @@ test('staging: round-1 ftt verdicts preserved (refused 3, opaque 1)', () => {
   assert.ok(manifest.files['blobs/script000.png/container.bin']);
 });
 
-test('hosts: mount stats + StartUp visibility (settled active subset, voice hidden)', async () => {
+test('hosts: mount stats + StartUp visibility (settled active subset, voice badges 61/64 shown)', async () => {
   const { hosts } = await titleHosts();
   assert.deepEqual(hosts.stats, {
-    formId: 44, registered: 104, spriteCtrls: 70, spriteSets: 12, imageKeys: 66,
+    // [P5-G02] spriteSets/imageKeys count BOTH mounted surfaces (intro 44 +
+    // pre-title 53: sets 776/777, +28 images); spriteCtrls stays the intro's.
+    formId: 44, registered: 104, spriteCtrls: 70, spriteSets: 15, imageKeys: 114,
     imagePaths: { 'hot-json': 53, container: 13 },
   });
   assert.equal(ROP5_INTRO_FORM_INDEX, 43);
   assert.deepEqual([...ROP5_INTRO_MILESTONE_HIDDEN_REGS], [102, 103]);
   const entered = hosts.formHost.enterForm(44);
   assert.equal(entered.registered, 104);
-  assert.equal(entered.shown, 21);
-  assert.equal(entered.hidden.length, 83);
+  assert.equal(entered.shown, 23);
+  assert.equal(entered.hidden.length, 81);
   assert.ok(entered.hidden.includes(102) && entered.hidden.includes(103));
   assert.deepEqual(entered.origin, { x: 0, y: 0 });
   assert.throws(() => hosts.formHost.enterForm(43), /rop5-form-unavailable/);
@@ -178,8 +181,10 @@ test('paint plan: anchored single-state sprites + real OnDraw panels, no missing
   assert.equal(list.formId, 44);
   assert.equal(list.closed, false);
   assert.deepEqual(list.stats, {
-    sprites: 8, spriteParts: 29, panels: 21, panelSprites: 6, panelTexts: 2,
-    skippedHidden: 57, missingImages: 0, imageKeys: 66,
+    // Frame 0: StartUp @0x15a4a0 seeds face:1/title:2/chNum:1/partNum:0 appear
+    // motions, whose cut 0 totals 31 parts.
+    sprites: 9, spriteParts: 31, panels: 21, panelSprites: 6, panelTexts: 3,
+    skippedHidden: 55, missingImages: 0, imageKeys: 114, // all surfaces mounted [P5-G02]
   });
   const first = list.calls.find((c) => c.kind === 'sprite');
   assert.ok(first.set >= 0 && first.index >= 0 && first.cut === 0);
@@ -191,7 +196,7 @@ test('paint plan: anchored single-state sprites + real OnDraw panels, no missing
   const panelSprites = list.calls.filter((c) => c.kind === 'panel-sprite');
   const panelTexts = list.calls.filter((c) => c.kind === 'panel-text');
   assert.equal(panelSprites.length, 6);
-  assert.equal(panelTexts.length, 2);
+  assert.equal(panelTexts.length, 3);
   assert.ok(panelSprites.some((p) => p.role === 'pnlBGLayer'));
   assert.ok(panelSprites.some((p) => p.role === 'RightBottomBtn1'));
 });
@@ -205,9 +210,10 @@ test('paint: mock ctx draws every sprite and panel part; closed form paints noth
     drawImage: (...args) => { calls.push(args); },
   };
   const done = hosts.painters.paint(mock, hosts.formHost.drawList(), { width: 960, height: 640 });
-  assert.equal(done.painted, 29);
+  // StartUp @0x15a4a0 appear seeds: frame-0 cut 0 paints 31 parts.
+  assert.equal(done.painted, 31);
   assert.deepEqual(done.skipped, { panels: 21, missing: 0 });
-  assert.equal(calls.length, 29);
+  assert.equal(calls.length, 31);
   const { hosts: bare } = await titleHosts({ createDrawable: null });
   bare.formHost.enterForm(44);
   assert.throws(() => bare.painters.paint(mock, bare.formHost.drawList(), {}), /without createDrawable/);
@@ -216,7 +222,13 @@ test('paint: mock ctx draws every sprite and panel part; closed form paints noth
   hosts.formHost.handleInput({ seq: 1, kind: 'touch', phase: 'press', x: 895, y: 65 });
   hosts.formHost.handleInput({ seq: 2, kind: 'touch', phase: 'release', x: 895, y: 65 });
   assert.equal(hosts.formHost.drawList().closing.arg, 0);
-  hosts.formHost.process();
+  assert.equal(hosts.formHost.process(), null);
+  assert.equal(hosts.formHost.drawList().closed, false);
+  assert.notEqual(hosts.formHost.drawList().dead, true);
+  const proc1 = hosts.formHost.process();
+  assert.ok(proc1.closeProc);
+  assert.equal(proc1.closeProc.arg, 0);
+  assert.equal(proc1.closeProc.via, ROP5_INTRO_CLOSEPROC_VIA[0]);
   const closed = hosts.formHost.drawList();
   assert.equal(closed.closed, true);
   assert.equal(closed.dead, true);
@@ -424,11 +436,12 @@ test('boot path: staged script000 + live hosts drive a full frame', async () => 
   assert.equal(frame.verdicts[1].event.touchType, 3);
   const painted = boot.paintFrame();
   assert.equal(painted.painted, false);
-  assert.equal(painted.calls.stats.spriteParts, 29);
+  // StartUp @0x15a4a0 appear seeds: the entry frame's cut 0 paints 31 parts.
+  assert.equal(painted.calls.stats.spriteParts, 31);
 });
 
 test('loader move (P5-Y): the title art arrives through createRop5AssetLoader', async () => {
-  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/core/boot.js'), 'utf8');
+  const boot = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/boot.js'), 'utf8');
   const titlePaint = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/render/title-paint.js'), 'utf8');
   assert.ok(boot.includes("import { createRop5AssetLoader } from '../resources/assets.js'"),
     'boot.js imports the P5-V loader (V-assets §6 handoff)');
@@ -450,9 +463,8 @@ test('loader move (P5-Y): the title art arrives through createRop5AssetLoader', 
   assert.equal(b64, staged.rgba, 'loader bytes == staged JSON bytes (set 264 img 0)');
 });
 
-test('wiring: pack-5 entry, server map, and frame CSS carry the pack-5 legs', () => {
-  const host = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  assert.ok(host.includes('[p5-I]'));
+test('wiring: pack-5 host, server map, and frame CSS carry the pack-5 legs', () => {
+  const host = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/host/session.js'), 'utf8');
   assert.ok(host.includes('startTitleBgm(ROP5_TITLE_BGM_ID)'));
   assert.ok(host.includes('canvas.dataset.rop5NewGame'));
   assert.ok(host.includes('canvas.dataset.rop5Fire'));
@@ -483,20 +495,32 @@ test('wiring: pack-5 entry, server map, and frame CSS carry the pack-5 legs', ()
 // the missing release is purely the host's unwired terminal event).
 // ==========================================================================
 
-test('wiring [p5-A01 C80]: pointercancel releases the tracked point, untracked stays silent', () => {
-  const host = fs.readFileSync(path.join(ROOT, 'src/packs/rop5/index.js'), 'utf8');
-  const body = host.slice(host.indexOf('export async function startRoP5('), host.indexOf('export async function bootPack5('));
-  assert.ok(body.includes("addEventListener('pointercancel'"), 'the canvas hears pointercancel');
-  assert.ok(body.includes("addEventListener('lostpointercapture'"), 'the canvas hears lostpointercapture');
-  assert.ok(body.includes('setPointerCapture'), 'the press captures so up/cancel route to the canvas');
-  const at = body.indexOf('const onRoP5CanvasCancel = ');
-  assert.ok(at >= 0, 'the cancel arm exists');
-  const src = body.slice(at, body.indexOf('\n    };', at));
-  assert.ok(src.includes('boot.touchCancel()'), 'cancel clears active capture without firing release clicks');
-  assert.ok(src.includes('rop5PressPoint = null'), 'cancel clears the tracked press point');
-  assert.ok(!src.includes('rop5CanvasPx(event)'), 'never at the cancel event position (cancelActiveTouches)');
-  assert.ok(src.includes('if (!rop5PressPoint) return;'), 'an untracked cancel is silent');
-  assert.ok(!src.includes('rop5FrameOnce'), 'cancel steps no frame (enqueue only, like every arm)');
+test('behavior [p5-A01 C80]: pointercancel and lostpointercapture release the tracked point without stepping', async () => {
+  const { runtime, mock, handle } = await bootRoP5Host();
+  const boot = handle.boot();
+  const queue = () => boot.inputQueue;
+
+  mock.emitPointer('pointerdown', { clientX: 300, clientY: 300 });
+  mock.emitPointer('pointermove', { clientX: 320, clientY: 340, buttons: 1 });
+  assert.equal(queue().length, 2);
+  const tickBefore = mock.canvas.dataset.rop5Tick;
+  mock.emitPointer('pointercancel', { clientX: 999, clientY: 999 });
+  assert.equal(queue().length, 3);
+  assert.equal(queue()[2].phase, 'cancelled', 'cancel clears the capture as a type-2 release');
+  assert.equal(mock.canvas.dataset.rop5Tick, tickBefore, 'cancel enqueues only: no frame step');
+
+  mock.emitPointer('pointerdown', { clientX: 400, clientY: 400 });
+  mock.emitPointer('lostpointercapture', { clientX: 400, clientY: 400 });
+  assert.equal(queue()[queue().length - 1].phase, 'cancelled', 'the trailing lostpointercapture is the same release path');
+
+  mock.emitPointer('pointerdown', { clientX: 500, clientY: 500 });
+  mock.emitPointer('pointerup', { clientX: 500, clientY: 500 });
+  const count = queue().length;
+  mock.emitPointer('pointercancel', { clientX: 1, clientY: 1 });
+  assert.equal(queue().length, count, 'an untracked cancel stays silent');
+
+  runtime.dispose();
+  mock.dispose();
 });
 
 test('touch [p5-A01 C80]: the cancel release at the last point heals the latched capture', async () => {
@@ -568,12 +592,12 @@ test('[p5-S11] P5-C53 (TS-04) __CloseForm keeps form 44 mounted in closing state
   assert.equal(cs.arg, 0);
   const expectedHidden = [
     1, 2, 6, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 22, 23,
-    26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 38, 61, 62, 65, 66,
+    26, 27, 29, 30, 31, 32, 33, 34, 35, 36, 38, 61, 62, 64, 65, 66, 67,
     69, 70, 72, 73, 74, 76, 79, 81, 92, 93, 96, 98, 99,
   ];
-  assert.equal(expectedHidden.length, 44);
+  assert.equal(expectedHidden.length, 46);
   assert.deepEqual(cs.hidden, expectedHidden);
-  assert.deepEqual(cs.shown, [3, 8, 16, 20, 24, 28, 37, 95]);
+  assert.deepEqual(cs.shown, [3, 8, 16, 20, 24, 28, 37, 63, 95]);
   assert.deepEqual(cs.records, [
     { op: 'rbb', sprite: 'rt:0x248', idx: 0xed, mode: 2, at: 0x159166 },
     { op: 'runtime-group', group: 7, show: 'rt:0x278', at: 0x159172 },
@@ -590,12 +614,15 @@ test('[p5-S11] P5-C53 (TS-04) __CloseForm keeps form 44 mounted in closing state
   const dl = hosts.formHost.drawList();
   assert.equal(dl.closed, false);
   assert.equal(dl.closing.arg, 0);
-  assert.equal(dl.stats.sprites, 8);
+  assert.equal(dl.stats.sprites, 9);
   assert.equal(dl.stats.panels, 18);
-  assert.equal(dl.stats.skippedHidden, 55);
+  assert.equal(dl.stats.skippedHidden, 54);
   assert.equal(dl.stats.missingImages, 0);
   assert.equal(hosts.formHost.handleInput({ seq: 3, kind: 'touch', phase: 'press', x: 895, y: 65 }).status, 'closing');
 
+  assert.equal(hosts.formHost.process(), null);
+  assert.equal(hosts.formHost.drawList().closed, false);
+  assert.notEqual(hosts.formHost.drawList().dead, true);
   const proc = hosts.formHost.process();
   assert.deepEqual(proc.closeProc, {
     arg: 0,

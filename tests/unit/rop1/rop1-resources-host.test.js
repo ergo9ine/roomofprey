@@ -15,6 +15,10 @@ import { ROP4_BGM_ASSET_BASE, ROP4_SFX_ASSET_BASE } from '../../../src/packs/rop
 import { loadManifest } from '../../../src/resources/assets.js';
 import { backgroundName as backgroundName1, loadMaps, spriteName as spriteName1 } from '../../../src/resources/maps.js';
 import { loadSprites } from '../../../src/resources/sprites.js';
+import { createMinimapController } from '../../../src/packs/rop1/host/minimap-hud.js';
+import { keyActionFor, keyContextAllows, minimapModalPreventDefault } from '../../../src/packs/rop1/host/input-router.js';
+import { minimapToggleDecision } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -199,8 +203,8 @@ function fakeControllerWorld({ snap, plan, paintImpl, timerWas = true, busy = fa
     setSession: (next) => { live = next; },
     setBusy: (next) => { busy = next; },
   };
-  world.create = (app) => {
-    controller = app.createMinimapController({
+  world.create = () => {
+    controller = createMinimapController({
       getSession: () => live,
       getSnapshot: (s) => s.snapshot(),
       buildPlan: () => {
@@ -237,12 +241,11 @@ const availablePlan = { available: true, title: { floorText: '5층', roomText: '
 
 test('modal open pauses + paints plan; close restores timer/focus/scene', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const before = JSON.stringify(liveSnap());
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan, paintImpl: async (p) => { assert.equal(p, availablePlan); return 'painted'; },
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   assert.equal(ctrl.isOpen(), false);
   assert.equal(ctrl.open(), true);
   assert.equal(ctrl.isOpen(), true);
@@ -261,7 +264,6 @@ test('modal open pauses + paints plan; close restores timer/focus/scene', async 
 
 test('scheduled minimap paint waits for its tick and coalesces in-flight redraws', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const completions = [];
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan,
@@ -269,7 +271,7 @@ test('scheduled minimap paint waits for its tick and coalesces in-flight redraws
       completions.push(() => resolve(isValid() ? 'painted' : 'stale'));
     }),
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   assert.equal(ctrl.open({ paint: false }), true);
   await tick();
   assert.equal(world.calls.paints.length, 0);
@@ -298,11 +300,10 @@ test('scheduled minimap paint waits for its tick and coalesces in-flight redraws
 
 test('modal close without a prior running timer never resumes it', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan, timerWas: false, paintImpl: async () => 'painted',
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   ctrl.open();
   await tick();
   ctrl.close();
@@ -312,18 +313,17 @@ test('modal close without a prior running timer never resumes it', async () => {
 
 test('unsupported floor opens no modal and freezes no timer', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: { available: false }, paintImpl: async () => { throw new Error('must not paint'); },
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   assert.equal(ctrl.open(), false);
   assert.equal(ctrl.isOpen(), false);
   assert.equal(world.calls.pause, 0);
   const failing = fakeControllerWorld({
     snap: liveSnap(), plan: new Error('no art'), paintImpl: async () => 'painted',
   });
-  const ctrl2 = failing.create(app);
+  const ctrl2 = failing.create();
   assert.equal(ctrl2.open(), false);
   assert.match(failing.calls.notices.join(' '), /볼 수 없습니다/);
   assert.equal(failing.calls.pause, 0);
@@ -331,7 +331,6 @@ test('unsupported floor opens no modal and freezes no timer', async () => {
 
 test('late overlay after close paints nothing and repairs nothing', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const world = fakeControllerWorld({
@@ -344,7 +343,7 @@ test('late overlay after close paints nothing and repairs nothing', async () => 
       return 'painted';
     }),
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   ctrl.open();
   await tick(); // let the scheduled paint start and block on assets
   assert.equal(world.calls.paints.length, 1);
@@ -361,13 +360,12 @@ test('late overlay after close paints nothing and repairs nothing', async () => 
 
 test('session swap under a pending paint invalidates it the same way', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan, paintImpl: () => gate.then(() => 'painted'),
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   ctrl.open();
   await tick();
   world.setSession({ snapshot: () => liveSnap() }); // foreign session
@@ -380,7 +378,6 @@ test('session swap under a pending paint invalidates it the same way', async () 
 
 test('close before scheduled paint never invokes paint(null)', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   let paintCalls = 0;
   const world = fakeControllerWorld({
     snap: liveSnap(),
@@ -392,7 +389,7 @@ test('close before scheduled paint never invokes paint(null)', async () => {
       return 'painted';
     },
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   assert.equal(ctrl.open(), true);
   assert.equal(ctrl.close(), true); // synchronous open-close, before the microtask runs
   await tick();
@@ -406,7 +403,6 @@ test('close before scheduled paint never invokes paint(null)', async () => {
 
 test('close-reopen: old resolution cannot overwrite the new overlay', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   let releaseOld;
   const oldGate = new Promise((resolve) => { releaseOld = resolve; });
   const planA = { available: true, title: { floorText: '5층', roomText: 'A' } };
@@ -414,7 +410,7 @@ test('close-reopen: old resolution cannot overwrite the new overlay', async () =
   const calls = { paints: [], invalidations: 0, repaints: 0 };
   let live = { snapshot: () => liveSnap() };
   let buildCount = 0;
-  const ctrl = app.createMinimapController({
+  const ctrl = createMinimapController({
     getSession: () => live,
     getSnapshot: (s) => s.snapshot(),
     buildPlan: () => (buildCount++ === 0 ? planA : planB),
@@ -460,7 +456,6 @@ test('close-reopen: old resolution cannot overwrite the new overlay', async () =
 
 test('close-reopen: old rejection cannot close the new opening', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   let rejectOld;
   const oldGate = new Promise((_, reject) => { rejectOld = reject; });
   const planA = { available: true, title: { floorText: '5층', roomText: 'A' } };
@@ -468,7 +463,7 @@ test('close-reopen: old rejection cannot close the new opening', async () => {
   const notices = [];
   let live = { snapshot: () => liveSnap() };
   let buildCount = 0;
-  const ctrl = app.createMinimapController({
+  const ctrl = createMinimapController({
     getSession: () => live,
     getSnapshot: (s) => s.snapshot(),
     buildPlan: () => (buildCount++ === 0 ? planA : planB),
@@ -502,11 +497,10 @@ test('close-reopen: old rejection cannot close the new opening', async () => {
 
 test('busy underlying paint refuses open; forceClose still invalidates', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan, busy: true, paintImpl: async () => 'painted',
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   assert.equal(ctrl.open(), false); // stable-scene gate, not a dialogue/choice restriction
   assert.equal(ctrl.isOpen(), false);
   assert.equal(world.calls.pause, 0);
@@ -523,11 +517,10 @@ test('busy underlying paint refuses open; forceClose still invalidates', async (
 
 test('forceClose drops the modal for lifecycle paths without timer/scene churn', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   const world = fakeControllerWorld({
     snap: liveSnap(), plan: availablePlan, paintImpl: async () => 'painted',
   });
-  const ctrl = world.create(app);
+  const ctrl = world.create();
   ctrl.open();
   await tick();
   assert.equal(ctrl.forceClose(), true);
@@ -539,37 +532,35 @@ test('forceClose drops the modal for lifecycle paths without timer/scene churn',
 
 test('literal * toggles before Digit8; # never cycles items; modal context', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   // Shift+8 reports key '*' on code Digit8: minimap wins over direction-down.
-  assert.deepEqual(app.keyActionFor({ key: '*', code: 'Digit8', target: null }), { action: 'minimap', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor({ key: '*', code: 'NumpadMultiply', target: null }), { action: 'minimap', allowRepeat: false });
+  assert.deepEqual(keyActionFor({ key: '*', code: 'Digit8', target: null }), { action: 'minimap', allowRepeat: false });
+  assert.deepEqual(keyActionFor({ key: '*', code: 'NumpadMultiply', target: null }), { action: 'minimap', allowRepeat: false });
   // Shift+3 reports key '#' on code Digit3: the native EventMgr skip key
   // (EventMgr_KeyPressed 0x379ac..0x379c4 sets _bSkipEvent) — never
   // Digit3 item-cycle, never an overlay.
-  assert.deepEqual(app.keyActionFor({ key: '#', code: 'Digit3', target: null }), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor({ key: '#', code: 'Digit3', target: null }), { action: 'skip', allowRepeat: false });
   // host convention: PC numpad 789/456/123 (user 2026-09-20); native phone keypad had 2 = up
   // Plain Digit8 without shift moves up (held repeat); Digit2 moves down.
-  assert.deepEqual(app.keyActionFor({ key: '8', code: 'Digit8', target: null }), { action: 'up', allowRepeat: true });
-  assert.deepEqual(app.keyActionFor({ key: '2', code: 'Digit2', target: null }), { action: 'down', allowRepeat: true });
-  assert.deepEqual(app.keyContextAllows('minimap', { minimapOpen: true }), true);
-  assert.deepEqual(app.keyContextAllows('cancel', { minimapOpen: true }), true);
-  assert.deepEqual(app.keyContextAllows('sound', { minimapOpen: true }), true);
-  assert.deepEqual(app.keyContextAllows('fullscreen', { minimapOpen: true }), true);
-  assert.deepEqual(app.keyContextAllows('confirm', { minimapOpen: true }), false);
-  assert.deepEqual(app.keyContextAllows('left', { minimapOpen: true }), false);
-  assert.deepEqual(app.keyContextAllows('chars', { minimapOpen: true }), false);
-  assert.deepEqual(app.keyContextAllows('quicksave', { minimapOpen: true }), false);
-  assert.deepEqual(app.keyContextAllows('minimap', {}), true);
+  assert.deepEqual(keyActionFor({ key: '8', code: 'Digit8', target: null }), { action: 'up', allowRepeat: true });
+  assert.deepEqual(keyActionFor({ key: '2', code: 'Digit2', target: null }), { action: 'down', allowRepeat: true });
+  assert.deepEqual(keyContextAllows('minimap', { minimapOpen: true }), true);
+  assert.deepEqual(keyContextAllows('cancel', { minimapOpen: true }), true);
+  assert.deepEqual(keyContextAllows('sound', { minimapOpen: true }), true);
+  assert.deepEqual(keyContextAllows('fullscreen', { minimapOpen: true }), true);
+  assert.deepEqual(keyContextAllows('confirm', { minimapOpen: true }), false);
+  assert.deepEqual(keyContextAllows('left', { minimapOpen: true }), false);
+  assert.deepEqual(keyContextAllows('chars', { minimapOpen: true }), false);
+  assert.deepEqual(keyContextAllows('quicksave', { minimapOpen: true }), false);
+  assert.deepEqual(keyContextAllows('minimap', {}), true);
 });
 
 test('toggle decision parity: button and key share one gate (transfer/choice blocked, close always, open needs room idle)', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   // Key path verdicts via the existing gate; button path must match them.
   const keyVerdict = ({ transferOpen = false, selecting = false } = {}) =>
-    app.keyContextAllows('minimap', { transferOpen, selecting });
+    keyContextAllows('minimap', { transferOpen, selecting });
   const buttonVerdict = ({ inGame = true, hasMg = false, minimapOpen = false, transferOpen = false, selecting = false, idle = true } = {}) =>
-    app.minimapToggleDecision({ inGame, hasMg, minimapOpen, transferOpen, selecting, idle });
+    minimapToggleDecision({ inGame, hasMg, minimapOpen, transferOpen, selecting, idle });
   // Blocked over the 전달 chooser and over a blocking choice selection.
   assert.equal(keyVerdict({ transferOpen: true }), false);
   assert.equal(buttonVerdict({ transferOpen: true }), false);
@@ -596,8 +587,8 @@ test('toggle decision parity: button and key share one gate (transfer/choice blo
   // Close stays always allowed, even without idle (MiniMap_KeyPressed 0x566d4).
   assert.equal(buttonVerdict({ minimapOpen: true, idle: false }), true);
   // Structural parity: the shared button entry enforces the shared decision.
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const toggleBody = source.slice(source.indexOf('function toggleMinimap'));
+  const source = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const toggleBody = source.slice(source.indexOf('function minimapDecisionFor'));
   assert.ok(toggleBody.includes('minimapToggleDecision'), 'button entry uses the shared decision');
   assert.ok(toggleBody.includes('transferDraft'), 'transfer context read live');
   assert.ok(toggleBody.includes('snapshot()'), 'selecting derived from the current session snapshot');
@@ -605,36 +596,35 @@ test('toggle decision parity: button and key share one gate (transfer/choice blo
 
 test('modal-owned keys consume browser defaults (arrows/Space cannot scroll)', async () => {
   ensureAppDomStub();
-  const app = await import("../../../src/app.js?__m=0");
   // Close keys and blocked keys are consumed.
-  assert.equal(app.minimapModalPreventDefault('minimap'), true); // `*`
-  assert.equal(app.minimapModalPreventDefault('cancel'), true); // Escape
-  assert.equal(app.minimapModalPreventDefault('confirm'), true); // Enter/Space
-  assert.equal(app.minimapModalPreventDefault('left'), true);
-  assert.equal(app.minimapModalPreventDefault('right'), true);
-  assert.equal(app.minimapModalPreventDefault('up'), true);
-  assert.equal(app.minimapModalPreventDefault('down'), true);
+  assert.equal(minimapModalPreventDefault('minimap'), true); // `*`
+  assert.equal(minimapModalPreventDefault('cancel'), true); // Escape
+  assert.equal(minimapModalPreventDefault('confirm'), true); // Enter/Space
+  assert.equal(minimapModalPreventDefault('left'), true);
+  assert.equal(minimapModalPreventDefault('right'), true);
+  assert.equal(minimapModalPreventDefault('up'), true);
+  assert.equal(minimapModalPreventDefault('down'), true);
   // Chrome keys keep their defaults; unknown actions are untouched.
-  assert.equal(app.minimapModalPreventDefault('sound'), false);
-  assert.equal(app.minimapModalPreventDefault('fullscreen'), false);
-  assert.equal(app.minimapModalPreventDefault('chars'), false);
-  assert.equal(app.minimapModalPreventDefault('quicksave'), false);
+  assert.equal(minimapModalPreventDefault('sound'), false);
+  assert.equal(minimapModalPreventDefault('fullscreen'), false);
+  assert.equal(minimapModalPreventDefault('chars'), false);
+  assert.equal(minimapModalPreventDefault('quicksave'), false);
   // Editable/modifier guards still live in keyActionFor (never reach the modal branch).
-  assert.equal(app.keyActionFor({ key: 'Enter', code: 'Enter', target: { tagName: 'INPUT' } }), null);
-  assert.equal(app.keyActionFor({ key: ' ', code: 'Space', target: { tagName: 'TEXTAREA' } }), null);
-  assert.equal(app.keyActionFor({ key: 'Escape', code: 'Escape', target: null, ctrlKey: true }), null);
+  assert.equal(keyActionFor({ key: 'Enter', code: 'Enter', target: { tagName: 'INPUT' } }), null);
+  assert.equal(keyActionFor({ key: ' ', code: 'Space', target: { tagName: 'TEXTAREA' } }), null);
+  assert.equal(keyActionFor({ key: 'Escape', code: 'Escape', target: null, ctrlKey: true }), null);
   // Structural: the modal-owns-input branch prevents defaults before dispatch.
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const branch = source.slice(source.indexOf('if (minimapController.isOpen())'));
+  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+  const branch = source.slice(source.indexOf('function handleMinimapOwnerKey'));
   assert.ok(branch.includes('minimapModalPreventDefault'), 'modal branch consumes owned defaults');
-  assert.ok(branch.indexOf('preventDefault') < branch.indexOf('switch (mapped.action)'), 'consumed before dispatch');
+  assert.ok(branch.indexOf('preventDefault') < branch.indexOf("mapped.action === 'minimap'"), 'consumed before dispatch');
 });
 
 test('shell exposes minimap selectors for headless', () => {
   const html = fs.readFileSync(new URL('../public/index.html', __TESTS_URL), 'utf8');
   assert.ok(html.includes('id="panel-minimap"'));
   assert.ok(html.includes('id="btn-minimap"'));
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const source = readRop1HostFile('src/packs/rop1/host/chrome-frame.js');
   assert.ok(source.includes("'data-action', 'minimap-close'"));
 });
     });

@@ -16,12 +16,96 @@
 
 import { ROP6_SHOP_NEWMARK_SET_ID, ROP6_SHOP_SET_ID } from '../ui/shop.js';
 
-const TWIN_FILL = 'rgba(120,200,255,0.10)';
-const TWIN_EDGE = 'rgba(120,200,255,0.55)';
+/** [P6-UI-05] Header/store separation metrics. `m_pnlBannerArea` is authored
+ *  as a full-height 356px column at x101 y0, so the raw rect touches the
+ *  rotated `상점 / SHOP` header (left frame) and the anchored X twin. */
+export const ROP6_SHOP_LAYOUT = Object.freeze({
+  headerH: 110,
+  gap: 8,
+  closeSize: 56,
+  closeInset: 24,
+});
+
+/** [P6-UI-05] Offline banner card copy. The bridge serves banner_count 0, so
+ *  the web-image lane can never blit bytes; the painter draws this metallic
+ *  store promo card inside `m_pnlBannerArea` instead of a flat colour void. */
+export const ROP6_SHOP_BANNER_CARD = Object.freeze({
+  tone: 'dark-metallic',
+  header: '회색도시 2 상점',
+  subtitle: '포인트로 에피소드·코스튬을 해금하세요',
+  minContrast: 4.5,
+});
 
 function rectOf(elements, name) {
   const el = elements.find((e) => e.name === name);
   return el ? { ...el.rect } : null;
+}
+
+function shopCtaLabelRect(buttonRect, costRect) {
+  if (!buttonRect) return null;
+  const top = costRect ? Math.min(buttonRect.y + buttonRect.h, costRect.y + costRect.h + 6) : buttonRect.y;
+  return {
+    x: buttonRect.x,
+    y: top,
+    w: buttonRect.w,
+    h: Math.max(0, buttonRect.y + buttonRect.h - top),
+  };
+}
+
+/**
+ * [P6-UI-05] Device-safe Shop chrome layout: the (unstaged) banner fallback
+ * card is inset below the header and right of the left frame (so it never
+ * overlaps `상점 / SHOP` or the X; a staged `shop_left_0.png` instead rides
+ * the authored full-height rect 1:1 — see pushShopBannerOp). The close
+ * sprite keeps its NATIVE authored rect: set 333 data 5's part carries
+ * dx:+80, dy:0, so native (-63,20) paints the X glyph at (17,20,49,49),
+ * centred in the {0,0,116,110} close twin — shifting it to (24,24) would
+ * move the glyph off-centre (P0-02). The CTA keeps its cost well only
+ * when a cost string exists — an empty cost string yields a label-only
+ * frame instead of a floating dark pill, and only in buy mode: the link
+ * CTA (`바로가기`) is never label-well clipped (P0-02).
+ */
+export function rop6ShopLayout(elements, opts = {}) {
+  const banner = rectOf(elements, 'm_pnlBannerArea') ?? { x: 0, y: 0, w: 0, h: 0 };
+  const leftFrame = rectOf(elements, 'm_sgLeftFrame');
+  const closeTwin = rectOf(elements, 'm_pnlTouch_CloseBtn');
+  const closeSprite = rectOf(elements, 'm_sgCloseBtn');
+  const costRect = rectOf(elements, 'm_pnlCostPoint');
+  const costText = String(opts.costText ?? '').trim();
+  const headerH = Math.max(ROP6_SHOP_LAYOUT.headerH, closeTwin ? closeTwin.y + closeTwin.h : 0);
+  const frameRight = Math.max(0, leftFrame ? leftFrame.x + leftFrame.w : 0);
+  const bx = Math.max(banner.x, frameRight + ROP6_SHOP_LAYOUT.gap);
+  const by = Math.max(banner.y, headerH + ROP6_SHOP_LAYOUT.gap);
+  const bannerRect = {
+    x: bx,
+    y: by,
+    w: Math.max(0, banner.x + banner.w - bx),
+    h: Math.max(0, banner.y + banner.h - by),
+  };
+  const closeRect = closeSprite;
+  const buyRect = rectOf(elements, 'm_sgBuyBtn');
+  const linkRect = rectOf(elements, 'm_sgLinkBtn');
+  const isBuy = opts.buyVisible !== false;
+  const ctaRect = (!isBuy && linkRect) ? linkRect : (buyRect ?? linkRect);
+  const labelRect = isBuy ? shopCtaLabelRect(ctaRect, costRect) : ctaRect;
+  return {
+    header: { x: 0, y: 0, w: 1280, h: headerH },
+    headerBottom: headerH,
+    frameRight,
+    close: closeTwin,
+    closeSprite: closeRect,
+    banner: bannerRect,
+    bannerAuthored: { ...banner },
+    cta: {
+      rect: ctaRect,
+      costRect,
+      costText,
+      costEmpty: costText.length === 0,
+      label: isBuy ? '구입하기' : '바로가기',
+      labelRect,
+      frame: (isBuy && costText.length === 0) ? labelRect : ctaRect,
+    },
+  };
 }
 
 // Kind-4 (set, frame) tails from blob 1_29.bin offsets (see sgsets dump).
@@ -37,6 +121,7 @@ const SKIN = {
 };
 const SLOT_SPRITES = {
   BG: [ROP6_SHOP_SET_ID, 8],
+  SelFrame: [ROP6_SHOP_SET_ID, 27], // [P2-22] m_sprSlotN_SelFrame (kind-3, 198x198)
   BuyedMark: [ROP6_SHOP_SET_ID, 14],
   DiscountMark: [ROP6_SHOP_SET_ID, 11],
   NewMark: [ROP6_SHOP_NEWMARK_SET_ID, 1],
@@ -55,24 +140,112 @@ function makeShopSpriteOp(elements, name, set, frame, art, extra = {}) {
   return op;
 }
 
-export function planRoP6ShopMenu(screen, opts = {}) {
-  const { art = null, texts = {} } = opts;
-  const elements = screen.elements;
-  const ops = [];
-  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
+/** True when a banner `image` is ready to blit (real HTMLImageElement:
+ *  `complete && naturalWidth > 0`; dimension-less test doubles count as
+ *  ready, an explicitly incomplete/empty image does not). */
+function bannerImageIsReady(img) {
+  if (!img || img.complete === false) return false;
+  if (img.naturalWidth === 0 || img.naturalHeight === 0) return false;
+  return true;
+}
+
+function stagedBannerArtOf(opts) {
+  const stagedArt = opts.bannerArt && typeof opts.bannerArt === 'object' ? opts.bannerArt : null;
+  const stagedPixels = stagedArt?.pixels ?? null;
+  const bannerImage = stagedArt?.image ?? null;
+  const hasStagedBannerImage = bannerImageIsReady(bannerImage);
+  const stagedSprite = stagedArt && Number.isInteger(stagedArt.set) && Number.isInteger(stagedArt.frame) ? stagedArt : null;
+  return {
+    stagedArt,
+    stagedPixels,
+    bannerImage,
+    hasStagedBannerImage,
+    stagedSprite,
+    hasStaged: Boolean(stagedPixels || stagedSprite || hasStagedBannerImage),
+  };
+}
+
+/** [P6-G27] Shop banner op (web-image lane @0x19e7e8): staged art
+ *  (`opts.bannerArt` `{set,frame}` sprite, `{pixels}`, or `{image}` — the
+ *  staged `shop_left_0.png` HTMLImageElement, ready when
+ *  `complete && naturalWidth > 0`) rides as art:'real' at the AUTHORED
+ *  1:1 geometry {101,0,356,768} (no crop/stretch, behind the left frame —
+ *  native Form 30 order); the host painter blits `image`/`pixels` onto
+ *  the canvas at that rect when it is ready. Served file names stay
+ *  art:'named' and the unstaged fallback keeps the header-safe inset
+ *  card geometry only. */
+function pushShopBannerOp(ops, elements, layout, opts) {
+  const banner = rectOf(elements, 'm_pnlBannerArea');
+  if (!banner) return;
+  const names = Array.isArray(opts.banners) ? opts.banners.filter((n) => typeof n === 'string' && n) : [];
+  const { stagedArt, stagedPixels, bannerImage, hasStagedBannerImage, stagedSprite, hasStaged } = stagedBannerArtOf(opts);
+  const base = {
+    op: 'banner',
+    screen: 'shop',
+    name: 'm_pnlBannerArea',
+    rect: { ...layout.banner },
+    authoredRect: { ...layout.bannerAuthored },
+    clip: { ...layout.banner },
+    separated: 'header-safe',
+  };
+  if (hasStaged) {
+    ops.push({
+      ...base,
+      rect: { ...layout.bannerAuthored },
+      clip: { ...layout.bannerAuthored },
+      separated: 'authored',
+      art: 'real',
+      ...(stagedSprite ? { set: stagedSprite.set, frame: stagedSprite.frame } : {}),
+      ...(stagedPixels || hasStagedBannerImage ? { pixels: stagedPixels ?? bannerImage } : {}),
+      ...(hasStagedBannerImage ? { image: bannerImage } : {}),
+      ...(typeof stagedArt?.rel === 'string' && stagedArt.rel ? { rel: stagedArt.rel } : {}),
+      card: { ...ROP6_SHOP_BANNER_CARD },
+    });
+  } else if (names.length > 0) {
+    ops.push({ ...base, art: 'named', names, card: { ...ROP6_SHOP_BANNER_CARD, names } });
+  } else {
+    ops.push({ ...base, art: 'stand-in', assetRoute: 'ea-banner-bytes', card: { ...ROP6_SHOP_BANNER_CARD } });
+  }
+}
+
+/** Skin sprites (frame/notice/buy/link/bottom/cash/close). The close
+ *  sprite keeps its native authored rect (P0-02: the set-333 data-5 part
+ *  dx:+80 centres the X glyph at (17,20) inside the touch twin; never
+ *  shifted). Only the BUY CTA is label-well clipped when its cost string
+ *  is empty — the link CTA (`바로가기`) is never clipped (P0-02). */
+function pushShopSkinOps(ops, elements, screen, layout, art) {
   for (const [name, pair] of Object.entries(SKIN)) {
     if (name === 'm_sgBuyBtn' && !screen.visible.includes('m_pnlTouch_BuyBtn')) continue;
     if (name === 'm_sgLinkBtn' && !screen.visible.includes('m_pnlTouch_LinkBtn')) continue;
     const op = makeShopSpriteOp(elements, name, pair[0], pair[1], art);
-    if (op) ops.push(op);
+    if (!op) continue;
+    if (name === 'm_sgBuyBtn' && layout.cta.frame) {
+      op.authoredRect = { ...op.rect };
+      if (layout.cta.costEmpty) {
+        op.clip = { ...layout.cta.frame };
+        op.crop = 'label-well';
+      }
+    }
+    ops.push(op);
   }
-  // Slots: BG + icon + name; marks stay hidden (per-type tbh legs @0x1757b4
-  // undecoded -> shop-slot-marks-unmapped).
+}
+
+/** Slot BG + icon + name ops; marks stay hidden (per-type tbh legs
+ *  @0x1757b4 undecoded -> shop-slot-marks-unmapped). [P2-22] the selected
+ *  slot (`slot.idx === screen.selected`, `ui/shop.js` getter, or an
+ *  explicit `slot.selected === true`) also emits its kind-3 selection
+ *  frame `m_sprSlot${idx}_SelFrame` (set 333, frame 27) at the authored
+ *  198x198 rect. */
+function pushShopSlotOps(ops, elements, screen, art) {
   for (const slot of screen.slots) {
     const bgOp = makeShopSpriteOp(elements, `m_sgSlot${slot.idx}_BG`, SLOT_SPRITES.BG[0], SLOT_SPRITES.BG[1], art, { slot: slot.idx });
     if (bgOp) ops.push(bgOp);
     const iconOp = makeShopSpriteOp(elements, `m_pnlSlot${slot.idx}_Icon`, slot.iconSet, slot.iconImg, art, { slot: slot.idx });
     if (iconOp) ops.push(iconOp);
+    if (slot.selected === true || slot.idx === screen.selected) {
+      const selOp = makeShopSpriteOp(elements, `m_sprSlot${slot.idx}_SelFrame`, SLOT_SPRITES.SelFrame[0], SLOT_SPRITES.SelFrame[1], art, { slot: slot.idx });
+      if (selOp) ops.push(selOp);
+    }
     const nameRect = rectOf(elements, `m_pnlSlot${slot.idx}_Name`);
     if (nameRect) {
       ops.push({
@@ -87,13 +260,16 @@ export function planRoP6ShopMenu(screen, opts = {}) {
       });
     }
   }
-  // Notice + guide + points.
+}
+
+/** Notice + guide + cash-point text ops, the resolved-cost well, and the
+ *  clean-label CTA descriptor op. */
+function pushShopTextOps(ops, elements, screen, texts, layout) {
   const notice = screen.slots.find((s) => s.idx === screen.selected);
   const textAreas = [
     ['m_pnlTopGuideText', texts.topGuide ?? '', '#708184'],
     ['m_pnlNotice_Name', notice?.name ?? '', '#ffffff'],
     ['m_pnlNotice_Text', notice?.desc ?? '', '#d8dee6'],
-    ['m_pnlCostPoint', texts.cost ?? '', '#ffd76a'],
     ['m_pnlCashPoint', screen.cash ?? '0', '#ffffff'],
   ];
   for (const [name, text, fill] of textAreas) {
@@ -101,34 +277,61 @@ export function planRoP6ShopMenu(screen, opts = {}) {
     if (!rect) continue;
     ops.push({ op: 'text', screen: 'shop', name, rect, text, fill });
   }
-  // Banner (web-image lane @0x19e7e8; bridge serves no bytes, so the
-  // stand-in stands until EA's asset route serves them). When the host
-  // passes served banner file names (opts.banners, concrete names shaped
-  // by the SET_07 rows 140-147 patterns), the op carries them as
-  // art:'named' (bytes still pending); otherwise art:'stand-in'.
-  const banner = rectOf(elements, 'm_pnlBannerArea');
-  if (banner) {
-    const names = Array.isArray(opts.banners) ? opts.banners.filter((n) => typeof n === 'string' && n) : [];
-    ops.push(names.length > 0 ? {
-      op: 'banner',
+  // [P6-UI-05] A resolved cost keeps its authored well; an empty string is
+  // omitted entirely (never a floating empty dark box above 구입하기).
+  if (layout.cta.costText && layout.cta.costRect) {
+    ops.push({
+      op: 'text',
       screen: 'shop',
-      name: 'm_pnlBannerArea',
-      rect: banner,
-      art: 'named',
-      names,
-    } : {
-      op: 'banner',
-      screen: 'shop',
-      name: 'm_pnlBannerArea',
-      rect: banner,
-      art: 'stand-in',
-      assetRoute: 'ea-banner-bytes',
+      name: 'm_pnlCostPoint',
+      rect: { ...layout.cta.costRect },
+      text: layout.cta.costText,
+      fill: '#ffd76a',
+      nowrap: true,
+      singleLine: true,
     });
   }
+  // [P6-UI-05] The cost well only exists when a cost string resolves; the
+  // CTA descriptor carries the clean label framing for the host painter.
+  const ctaName = screen.visible.includes('m_pnlTouch_BuyBtn')
+    ? 'm_sgBuyBtn'
+    : (screen.visible.includes('m_pnlTouch_LinkBtn') ? 'm_sgLinkBtn' : null);
+  if (layout.cta.rect && ctaName) {
+    ops.push({
+      op: 'cta',
+      screen: 'shop',
+      name: ctaName,
+      rect: { ...layout.cta.rect },
+      frame: layout.cta.frame ? { ...layout.cta.frame } : null,
+      label: layout.cta.label,
+      labelRect: layout.cta.labelRect ? { ...layout.cta.labelRect } : null,
+      costRect: layout.cta.costRect ? { ...layout.cta.costRect } : null,
+      costText: layout.cta.costEmpty ? '' : layout.cta.costText,
+      costEmpty: layout.cta.costEmpty,
+      nowrap: true,
+    });
+  }
+}
+
+export function planRoP6ShopMenu(screen, opts = {}) {
+  const { art = null, texts = {} } = opts;
+  const elements = screen.elements;
+  const ops = [];
+  const layout = rop6ShopLayout(elements, {
+    costText: texts.cost,
+    buyVisible: screen.visible.includes('m_pnlTouch_BuyBtn'),
+  });
+  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
+  pushShopBannerOp(ops, elements, layout, opts);
+  pushShopSkinOps(ops, elements, screen, layout, art);
+  pushShopSlotOps(ops, elements, screen, art);
+  pushShopTextOps(ops, elements, screen, texts, layout);
   for (const name of screen.visible) {
     const rect = rectOf(elements, name);
     if (!rect) continue;
-    ops.push({ op: 'twin', screen: 'shop', name, rect, fill: TWIN_FILL, edge: TWIN_EDGE });
+    // Debug-only hit rects: native chrome never paints the cyan `#7fb2d9`
+    // outline (P6-UI-18).
+    ops.push({ op: 'twin', screen: 'shop', name, rect, fill: 'transparent', edge: null, debug: true });
   }
   if (screen.popup) {
     ops.push({

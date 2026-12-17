@@ -162,7 +162,7 @@ test('E. the 3 refused + 1 opaque container and the 4 bare pack entries each hav
 
 test('F. sources, stylesheet and packaging: every requested path resolves, the font URLs are base-path safe, build/sw/pins cover pack 5', () => {
   assert.deepEqual(ev('sources.paths').families, [
-    'audio/*', 'blobs/gameui.png/0.bin', 'blobs/gameui.png/1_*.bin', 'blobs/gameui.png/1_35.bin', 'blobs/gameui.png/1_37.bin',
+    'audio/*', 'blobs/gameui.png/0.bin', 'blobs/gameui.png/1_*.bin', 'blobs/gameui.png/1_2.bin', 'blobs/gameui.png/1_35.bin', 'blobs/gameui.png/1_37.bin',
     'blobs/script000.png/container.bin', 'blobs/slm.png/0.bin',
     'blobs/slm.png/1_*.bin', 'blobs/sprite.png/1_*.bin', 'blobs/sprite.png/1_459.bin', 'blobs/xlsx.png/container.bin',
     'fonts/NanumGothic.ttf', 'fonts/yba.ttf',
@@ -202,7 +202,7 @@ async function withScratchRoot(mutate, run) {
   try {
     linkTree(path.join(ROOT, 'public', 'assets5'), path.join(tmp, 'public', 'assets5'));
     linkTree(path.join(ROOT, 'reference', 'assets', 'rop5'), path.join(tmp, 'reference', 'assets', 'rop5'));
-    for (const rel of ['scripts/build.mjs', 'public/sw.js', 'public/styles.css', 'tests/unit/rop6/rop6-build.test.js', 'docs/EXTRACTED_ASSETS.md', '.gitattributes', 'src/platform/adapters/ftt-asset-loader.js']) {
+    for (const rel of ['scripts/build.mjs', 'public/sw.js', 'public/styles.css', 'tests/unit/rop6/rop6-build.test.js', 'docs/EXTRACTED_ASSETS.md', '.gitattributes', 'src/platform/adapters/ftt-asset-loader.js', 'src/runtime/browser-ports.js']) {
       fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, rel), path.join(tmp, rel));
     }

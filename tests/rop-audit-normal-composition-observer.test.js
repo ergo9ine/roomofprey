@@ -13,6 +13,7 @@ import { createNativeChoice } from '../src/ui/native-choice.js';
 import { createSoftwareCanvas } from '../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { installNormalCompositionObserver } from '../tools/rop-audit/rop1-normal-gameplay-host.mjs';
 import { NORMAL_SECOND_CYCLE_APP_OBSERVER, validateNormalObserver } from '../tools/rop-audit/rop1-normal-realm.mjs';
+import { ROP1_HOST_FILES } from '../tools/rop-audit/pack-config.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const pixels = renderer => Buffer.from(renderer.ctx.getImageData(0, 0, 240, 400).data);
@@ -51,8 +52,8 @@ function actualWiring() {
 }
 
 test('actual suffix/wiring reads the actual nativeTextboxRetired and own VM wait fields without full snapshots or body arrays', () => {
-  const app = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-  const { names } = validateNormalObserver(app, true, true, true);
+  const packSources = ROP1_HOST_FILES.map(path => ({ path, source: readFileSync(resolve(root, path), 'utf8') }));
+  const { names } = validateNormalObserver(packSources, true, true, true);
   const bridge = new Function(...names, NORMAL_SECOND_CYCLE_APP_OBSERVER.replace('export function', 'function') + '\nreturn __ropAuditReadOnlyOwnerReferences();');
   const session = new GameSession({ maps: [], sprites: [] });
   assert.equal(Object.hasOwn(session, 'wait'), true); assert.equal(session.wait, null);

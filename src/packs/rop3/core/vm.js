@@ -68,17 +68,18 @@ import {
   rop3DrawEffSpriteFrame, rop3EvtSprView, // [P3-C05]
 } from './state.js';
 import * as W3 from './world.js'; // [rop3-parity-room] native camera + cursor blocks
-import { hudTapKey, ROP3_HUD_ACT_TO_KEY } from '../render/hud.js'; // GameFrame_checkTouchPoint @0x4f808 zone classification
-import { rop3STimerSeconds } from '../render/selectbar.js'; // [rop3-parity-select] drawSTimer seconds
-import { rop3ClockStripRead } from '../render/timerhud.js'; // GameFrame_drawTimer paint snapshot
-import { rop3BattleStart, rop3BattleEnd, rop3BattleSolo, rop3BattleTwo, rop3BattleSelectOpen } from '../render/battle.js'; // [rop3-parity-faces] the argument battle
+import { hudTapKey } from './hud-input.js'; // GameFrame_checkTouchPoint @0x4f808 zone classification
+import { ROP3_HUD_ACT_TO_KEY } from '../resources/hud-descriptor.js';
+import { rop3STimerSeconds } from './select-timer.js'; // [rop3-parity-select] drawSTimer seconds
+import { rop3ClockStripRead } from './clock-strip.js'; // GameFrame_drawTimer paint snapshot
+import { rop3BattleStart, rop3BattleEnd, rop3BattleSolo, rop3BattleTwo, rop3BattleSelectOpen } from './battle-state.js'; // [rop3-parity-faces] the argument battle
 import * as EVF from './event-effects.js'; // [rop3-parity-room] EventMgr tone / mosaic cells
 import * as EVT3 from './event-layers.js'; // EventMgr resource layers (focus line / gradation / event particles)
 import * as PAR from './particles.js'; // [rop3-parity-room] the cursor particle set (p/P_CUR)
 import { parObjNames } from '../resources/sprites.js'; // [P3-C10] the po/ trio by (po, spr)
 import {
   createRoP3FaceState, rop3FaceSetWithFace, rop3FaceSetCenter, rop3FaceReleaseAll, rop3FaceReleaseAllData,
-} from '../render/faces.js'; // [rop3-parity-faces] the op49/50 face slots
+} from './face-state.js'; // [rop3-parity-faces] the op49/50 face slots
 import {
   useItemSlotRoP3, mergePairRoP3, disassembleSlotRoP3, transferPassKeyRoP3, setUseItemModeRoP3,
   changeUseItemRoP3,

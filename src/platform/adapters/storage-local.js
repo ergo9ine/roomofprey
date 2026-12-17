@@ -7,13 +7,14 @@
  * degrade cleanly to a seeded in-memory store without throwing during boot.
  */
 
-import { createStoragePort } from '../contracts/ports.js';
+import { createStoragePort } from '../../runtime/ports.js';
 
 export const DEFAULT_STORAGE_PROBE_KEY = 'roomofprey.storage.probe';
 
+/** @param {any} err @returns {string} */
 const errName = (err) => String((err && (err.name || err.code)) || 'Error').slice(0, 40);
 
-/** True iff `err` represents a browser storage quota exhaustion error. */
+/** True iff `err` represents a browser storage quota exhaustion error. @param {any} err @returns {boolean} */
 export function isQuotaError(err) {
   if (!err) return false;
   const name = String(err.name || '');
@@ -25,38 +26,48 @@ export function isQuotaError(err) {
 
 /**
  * Web-Storage-shaped in-memory store (`getItem`, `setItem`, `removeItem`,
- * `clear`, `key`, `length`), optionally seeded once from a readable store.
+ * `clear`, `keys`, `key`, `length`), optionally seeded once from a readable store.
+ * @param {any} [seed]
+ * @param {string} [probeKey]
+ * @returns {any}
  */
 export function createMemoryStorage(seed = null, probeKey = DEFAULT_STORAGE_PROBE_KEY) {
+  /** @type {Map<string, string>} */
   const map = new Map();
   if (seed) {
     try {
-      const n = Number(seed.length) || 0;
-      for (let i = 0; i < n; i += 1) {
-        const k = seed.key(i);
-        if (k === null || k === undefined || k === probeKey) continue;
-        const v = seed.getItem(k);
-        if (v !== null && v !== undefined) map.set(String(k), String(v));
+      const count = Number(seed.length) || 0;
+      for (let i = 0; i < count; i += 1) {
+        const key = seed.key(i);
+        if (key === null || key === undefined || key === probeKey) continue;
+        const value = seed.getItem(key);
+        if (value !== null && value !== undefined) map.set(String(key), String(value));
       }
     } catch {
       /* expected: unreadable seed store yields an empty memory store */
     }
   }
   return {
+    /** @param {string} key @returns {string | null} */
     getItem(key) {
-      const k = String(key);
-      return map.has(k) ? map.get(k) : null;
+      const name = String(key);
+      return map.has(name) ? (map.get(name) ?? null) : null;
     },
+    /** @param {string} key @param {string} value @returns {void} */
     setItem(key, value) { map.set(String(key), String(value)); },
+    /** @param {string} key @returns {void} */
     removeItem(key) { map.delete(String(key)); },
     clear() { map.clear(); },
+    /** @returns {string[]} */
+    keys() { return [...map.keys()]; },
+    /** @param {number} index @returns {string | null} */
     key(index) {
-      const n = Number(index);
-      if (!Number.isInteger(n) || n < 0 || n >= map.size) return null;
-      let i = 0;
-      for (const k of map.keys()) {
-        if (i === n) return k;
-        i += 1;
+      const position = Number(index);
+      if (!Number.isInteger(position) || position < 0 || position >= map.size) return null;
+      let cursor = 0;
+      for (const name of map.keys()) {
+        if (cursor === position) return name;
+        cursor += 1;
       }
       return null;
     },
@@ -67,6 +78,9 @@ export function createMemoryStorage(seed = null, probeKey = DEFAULT_STORAGE_PROB
 /**
  * Resolve an explicit store or safely probe `win.localStorage` without letting
  * `SecurityError` escape.
+ * @param {any} [explicitStorage]
+ * @param {any} [win]
+ * @returns {any}
  */
 export function safeBrowserStorage(explicitStorage = null, win = globalThis) {
   if (explicitStorage !== null && explicitStorage !== undefined) {
@@ -85,7 +99,9 @@ export function safeBrowserStorage(explicitStorage = null, win = globalThis) {
 
 /**
  * Probe a window's `localStorage` for read/write availability (never throws).
- * @returns {{ ok: boolean, kind: 'ok'|'denied'|'null'|'read'|'quota'|'write', reason: string|null, store: object|null, readable: object|null }}
+ * @param {any} [win]
+ * @param {string} [probeKey]
+ * @returns {{ ok: boolean, kind: string, reason: string | null, store: any, readable: any }}
  */
 export function probeBrowserStorage(win = globalThis, probeKey = DEFAULT_STORAGE_PROBE_KEY) {
   let store;
@@ -125,15 +141,15 @@ export function probeBrowserStorage(win = globalThis, probeKey = DEFAULT_STORAGE
 }
 
 /**
- * Create a frozen `StoragePort` backed by safe `localStorage` with automatic
- * in-memory fallback when browser storage is denied or unwritable.
+ * Create a frozen offline `StoragePort` backed by safe `localStorage` with
+ * automatic in-memory fallback when browser storage is denied or unwritable.
  * @param {{
  *   storage?: any,
  *   win?: any,
  *   probeKey?: string,
- *   onFallback?: ((probe: { ok: boolean, kind: string, reason: string | null, store: object | null, readable: object | null }) => void) | null,
+ *   onFallback?: ((probe: { ok: boolean, kind: string, reason: string | null, store: any, readable: any }) => void) | null,
  * }} [options]
- * @returns {import('../contracts/ports.js').StoragePort}
+ * @returns {import('../../runtime/ports.js').StoragePort}
  */
 export function createLocalStoragePort({
   storage = null,
@@ -141,42 +157,86 @@ export function createLocalStoragePort({
   probeKey = DEFAULT_STORAGE_PROBE_KEY,
   onFallback = null,
 } = {}) {
+  /** @type {any} */
   let backing = safeBrowserStorage(storage, win);
-  let fallback = null;
+  let mode = 'local';
+  let closed = false;
   if (!storage) {
     const probe = probeBrowserStorage(win, probeKey);
     if (probe.ok) {
       backing = probe.store;
     } else {
-      fallback = createMemoryStorage(probe.readable, probeKey);
-      backing = fallback;
+      backing = createMemoryStorage(probe.readable, probeKey);
+      mode = 'memory';
       if (typeof onFallback === 'function') onFallback(probe);
     }
   } else if (!backing) {
-    fallback = createMemoryStorage(null, probeKey);
-    backing = fallback;
+    backing = createMemoryStorage(null, probeKey);
+    mode = 'memory';
+  }
+
+  /** @returns {string[]} */
+  function listKeys() {
+    if (!backing || closed) return [];
+    try {
+      if (typeof backing.keys === 'function') return [...backing.keys()].map((key) => String(key));
+      /** @type {string[]} */
+      const out = [];
+      const count = Number(backing.length) || 0;
+      for (let i = 0; i < count; i += 1) {
+        const key = typeof backing.key === 'function' ? backing.key(i) : null;
+        if (key !== null && key !== undefined) out.push(String(key));
+      }
+      return out;
+    } catch {
+      /* expected: unreadable storage listing yields no keys */
+      return [];
+    }
   }
 
   return createStoragePort({
-    getItem(key) {
+    ready: Promise.resolve(Object.freeze({ mode, ready: true })),
+    /** @param {string} key @param {{ throwOnError?: boolean }} [opts] @returns {string | null} */
+    getItem(key, opts = null) {
+      if (!backing || closed) return null;
       try {
-        return backing.getItem(String(key));
-      } catch {
+        const value = backing.getItem(String(key));
+        return value === null || value === undefined ? null : String(value);
+      } catch (error) {
+        // P2-10 opt-in: Pack 2 read/modify/write paths must tell a refused
+        // read apart from absence, so an explicit throwOnError rethrows;
+        // every other caller keeps the degrade-to-null contract unchanged.
+        if (opts?.throwOnError === true) throw error;
         /* expected: storage read failure degrades to null */
         return null;
       }
     },
+    /** @param {string} key @param {string} value @returns {boolean} */
     setItem(key, value) {
+      if (!backing || closed) return false;
       backing.setItem(String(key), String(value));
+      return true;
     },
+    /** @param {string} key @returns {void} */
     removeItem(key) {
+      if (!backing || closed) return;
       try {
         backing.removeItem(String(key));
       } catch {
         /* expected: storage remove failure ignored on cleanup */
       }
     },
+    keys: listKeys,
+    /** @param {number} index @returns {string | null} */
+    key(index) {
+      const all = listKeys();
+      const position = Number(index);
+      return Number.isInteger(position) && position >= 0 && position < all.length ? all[position] : null;
+    },
+    get length() { return listKeys().length; },
     async flush() {},
+    close() { closed = true; },
+    status() { return Object.freeze({ mode, ready: true, closed }); },
     isQuotaError,
   });
 }

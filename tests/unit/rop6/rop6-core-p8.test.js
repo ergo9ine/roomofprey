@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import * as audio from '../../../src/packs/rop6/core/audio.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
-import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6QteModel, ROP6_QTE_TIMING, ROP6_QTE_VERDICT, roP6QteSpec } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { createRoP6OfflineServer } from '../../../src/packs/rop6/core/offline-server.js';
 import { readRoP6Save } from '../../../src/packs/rop6/core/save.js';
@@ -2754,7 +2754,7 @@ test('P6-AD: the stub table T, the name pool base and the keypad fn slot are the
 });
 
 test('P6-AD: the three retired refusals are retired, and the unknown stays returned not thrown', () => {
-  for (const f of ['screens.js', 'keypad.js', 'costume.js', 'binder.js']) {
+  for (const f of ['screens.js', 'costume.js', 'binder.js']) {
     const src = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop6', 'ui', f), 'utf8');
     assert.ok(!src.includes("refusal: 'rop6-ui-talent-cell-id-join-unresolved'"), `${f} no longer publishes the cell-id refusal`);
     assert.ok(!src.includes("refusal: 'rop6-ui-keypad-cell-key-unresolved'"), `${f} no longer publishes the keypad-cell refusal`);

@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { Session } from 'node:inspector';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -155,6 +156,19 @@ test('fixed AST RAF sites admit only exact app and controller operation shapes',
   for (const row of rafOwnershipSites(MINI, 'minigames/controller.js')) {
     assert.equal(row.sha256, sha(MINI.slice(row.start, row.end)));
     assert.equal(row.call_line, row.line); assert.ok(row.column > row.call_column);
+  }
+});
+
+test('modular Pack-1 host lanes and the mini controller declare the fixed RAF ownership sites', () => {
+  const sources = [
+    ['src/packs/rop1/host/frame-loop.js', [['request', 'app', 'frameLoopBody']]],
+    ['src/packs/rop1/host/boot.js', [['request', 'app', 'startFramePump']]],
+    ['src/minigames/controller.js', [['cancel', 'imported-mini', '_stopFrames'], ['request', 'imported-mini', '_schedule']]],
+  ];
+  for (const [path, expected] of sources) {
+    const source = readFileSync(new URL('../' + path, import.meta.url), 'utf8'), sites = rafOwnershipSites(source, path);
+    assert.deepEqual(sites.map(row => [row.operation, row.role, row.function_name]), expected, path);
+    for (const row of sites) assert.equal(row.sha256, sha(source.slice(row.start, row.end)), path);
   }
 });
 

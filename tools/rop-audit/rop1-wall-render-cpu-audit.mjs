@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, loadMiniExitModules, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { createRasterMiniEnvironment } from './rop1-ui-cpu-audit.mjs';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
@@ -44,7 +44,7 @@ export function wallRenderCommands(plan = wallRenderPlan()) {
 }
 
 export async function replayWallFrames(root, native, { keyRoute = 'view', alignShake = false } = {}) {
-  const m = await loadMiniExitModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const m = await loadMiniExitModules(root), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const env = createRasterMiniEnvironment(root); let h;
   let randomSamples = [];
   const nativeRandom = alignShake ? { range(lo, hi) {
@@ -72,7 +72,17 @@ export async function replayWallFrames(root, native, { keyRoute = 'view', alignS
       rows.push({ label, native_after_render: n.state, web_state: h.mounted.session.snapshot(), draws,
         ...compare565(nativeFrameBytes(n.frame), ctx.getImageData(0, 0, 240, 400).data) }); draws = [];
     };
-    h.advanceFrame(0); capture('intro');
+    // Intro is the settled render at the first MainFrame_Process boundary
+    // (host gameFrame 1, popup 0, one scheduled frame pending). An extra
+    // advanceFrame(0) would tick to gameFrame 2 and shift the popup arrow
+    // phase away from the native intro; sample the live settled canvas.
+    assert.equal(h.ctx.gameFrame, 1, 'settled intro wall render must be at gameFrame 1 (first MainFrame_Process boundary)');
+    assert.equal(h.mounted.session.snapshot().popup, 0, 'settled intro wall render must still show the instructions popup');
+    assert.equal(h.pending(), 1, 'settled intro wall render must be the live scheduled canvas (one frame pending)');
+    // The settled intro paint happened synchronously during art-load sync
+    // paints, before this draw observer attached, so the intro row's
+    // draws list is empty by construction; later rows record every draw.
+    capture('intro');
     for (const [i, op] of wallRenderPlan().entries()) {
       const event = { type: 'keydown', key: '5', code: 'Digit5', repeat: false, bubbles: true, preventDefault() {}, stopPropagation() {} };
       if (i === 0) h.click('확인');

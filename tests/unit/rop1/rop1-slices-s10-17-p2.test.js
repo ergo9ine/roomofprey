@@ -19,15 +19,15 @@ import { createGestureGate, installHostGestureBoundary, observeHostLayout } from
 import { isPhoneKeyEvent } from '../../../src/ui/native-phone-keys.js';
 import * as audit from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { createRasterMiniEnvironment } from '../../../tools/rop-audit/rop1-ui-cpu-audit.mjs';
-import { appSource as __imp_0_appSource, hostContext, hostFunctions, settle } from '../../helpers/s07-host.js';
+import { createRop1HostContext, settle } from '../../helpers/rop1-host-test-harness.js';
+import { installRop1AudioLane } from '../../../src/packs/rop1/host/audio.js';
+import { installRop1OptionsSavesLane } from '../../../src/packs/rop1/host/options-saves.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
-import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import test, { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import zlib from 'node:zlib';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -318,28 +318,8 @@ test('mounted Approved ROP1-B329: tap on the painted row starts cell 1 heat', as
  * a zero timer readout while popup 2 is open is not a timeout.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function walk(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((c) => walk(c, fn));
-    else if (value && typeof value === 'object') walk(value, fn);
-  }
-}
-
-const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
-
-function findFunctionNode(name) {
-  let found = null;
-  walk(ast, (node) => {
-    if (found) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === name) found = node;
-  });
-  return found;
-}
-
+// The genuine modular Pack-1 stack supplies miniTimerPaintIsCurrent on the
+// host context; this fixture only installs its session/owner/strip seams.
 function makeHost(forId = 0) {
   const strip = { width: 107, height: 11 };
   const timerRun = { minutes: 1 };
@@ -352,15 +332,14 @@ function makeHost(forId = 0) {
     consumed: false, failed: false, sessionRef: fakeSession, token: 1,
     miniSession, id: forId, timer: timerRun, mounted: false,
   };
-  const ctx = {
+  const ctx = createRop1HostContext({
     halt: null, screen: 'game', session: fakeSession, request: 1,
-    gate: { isCurrent: (t) => t === 1 }, timerRun, mg: null,
-    minigameTimerStrip: () => strip,
-  };
-  const node = findFunctionNode('miniTimerPaintIsCurrent');
-  assert.ok(node, 'miniTimerPaintIsCurrent exists');
-  vm.createContext(ctx);
-  vm.runInContext(appSource.slice(node.start, node.end), ctx);
+    timerRun, mg: null,
+  });
+  // The boot lane publishes its own gate (token not 1); restore the fixture
+  // gate, and publish the decoded strip identity the receipt check compares.
+  ctx.gate = { isCurrent: (t) => t === 1, issue: () => 1 };
+  ctx.state.minigame.mgTimerStripDecoded = strip;
   return { ctx, owner, miniSession, strip };
 }
 
@@ -1308,18 +1287,14 @@ test('Approved ROP1-B224 (S13-01): app Hide still keeps a direction that is phys
 });
 
 function blurHost(controller) {
-  return hostContext(
-    ['hostKeyDeliveryAllowed', 'pack1InputLive', 'releasePack1KeysOnVisibleBlur'],
-    {
-      GAME_PACK: { id: 1 },
-      document: { hidden: false },
-      appHidden: false,
-      paused: false,
-      halt: null,
-      screen: 'game',
-      mg: { controller },
-    },
-  );
+  return createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    appHidden: false,
+    paused: false,
+    halt: null,
+    screen: 'game',
+    mg: { controller },
+  });
 }
 
 test('Approved ROP1-B224 (S13-01): a visible window blur drops a released tap before its Render', () => {
@@ -1426,11 +1401,10 @@ test('ROP1-B107 (S13-R9-02): production Dry clamps a 4000->4001ms KeyProc rollov
   });
 
   const h = await miniHost(t, 1);
-  const origAssets = h.c.minigameAssets();
-  h.c.minigameAssets = () => ({
-    ...origAssets,
-    sprite: (name) => ALL_SPRITES.find((entry) => entry.name === name) ?? origAssets.sprite(name),
-  });
+  // The lane's mount resolves sprite definitions from the assets bank
+  // directly; seed the real sprite entries (with frames) into it, keeping
+  // miniHost's fallback for names outside the steam set.
+  for (const entry of ALL_SPRITES) h.c.state.assets.sprites.set(entry.name, entry);
 
   const loading = h.c.mountMinigame(1);
   await h.release();
@@ -1706,11 +1680,11 @@ test('S13-V01: Dry first screen stays unpublished until BG03 prepare settles', a
   const h = await miniHost(t, 1);
   const c = h.c;
   const plays = [];
-  vm.runInContext(hostFunctions([
-    'createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-    'createAudioOwner', 'trackKeyFor', 'ensureTrack', 'queueNativeFrameLoad',
-    'nativeFrameLoadOwner', 'queueNativeBgmPrepare',
-  ]), c);
+  // miniHost stubbed ensureTrack/serviceNativeMapBgm for its inert-audio
+  // shape; reinstall the real audio lane so LoadRes drives the real
+  // ensureTrack -> owner prepare path, then re-stub the frame-tail checker.
+  installRop1AudioLane(c);
+  c.api.serviceNativeMapBgm = () => {};
   Object.assign(c, {
     GAME_PACK: { id: 1, audio: null },
     screen: 'game',
@@ -1743,8 +1717,18 @@ test('S13-V01: Dry first screen stays unpublished until BG03 prepare settles', a
       };
     },
   });
+  if (c.runtime) c.runtime.audioOwner = c.audioOwner;
+  if (c.ports) c.ports.audioOwner = c.audioOwner;
   let presented = 0;
-  c.presentMini = () => { presented += 1; return {}; };
+  // The real commitMinigamePresentation reveals the panel (hidden=false)
+  // exactly once when the first composed frame presents; count that seam.
+  const panel = c.panelMinigame;
+  let panelHidden = panel.hidden;
+  Object.defineProperty(panel, 'hidden', {
+    configurable: true, enumerable: true,
+    get: () => panelHidden,
+    set: (value) => { panelHidden = value; if (value === false) presented += 1; },
+  });
   const loading = c.mountMinigame(1);
   assert.equal(c.mg.controller.ready, false, 'art has not arrived');
   await h.release();
@@ -4443,7 +4427,6 @@ test('Approved ROP1-B103 (S14-03): all 13 reachable S14 popup states clear ignor
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("rop1-s14-show-bgm-hold", async () => {
-      const appSource = __imp_0_appSource;
 // S14-V01: Show is one synchronous guest callback. MainFrame_ShowNotify
 // 0x4e25c..0x4e260 invokes the installed frame's ShowNotify and only after it
 // returns runs MyTimer_setTimer 0x4e264 (MC_knlSetTimer 0x62104 -> now + 30,
@@ -4466,42 +4449,10 @@ const manifest = loadManifest(JSON.parse(
   fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'),
 ), { base: '/' });
 
-const HOST_FNS = [
-  'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
-  'createAudioGuard', 'createAudioOwner', 'ensureTrack',
-  'queueNativeBgmPrepare', 'nativeFrameLoadOwner', 'pack1MinigameTrackKey',
-  'hostKeyDeliveryAllowed', 'pack1InputLive', 'bindPackHostInput',
-  'isEditableKeyTarget', 'keyActionFor',
-  'pauseTimerForAppHide', 'resumeTimerAfterAppShow',
-  'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
-  'onAppHidden', 'onAppVisible', 'frameLoop',
-];
-
-function extractLifecycleBlock(occurrence) {
-  const marker = "document.addEventListener('visibilitychange'";
-  let searchFrom = 0;
-  let at = -1;
-  for (let n = 0; n < occurrence; n += 1) {
-    at = appSource.indexOf(marker, searchFrom);
-    assert.ok(at > 0, `lifecycle marker #${n + 1} present in src/app.js`);
-    searchFrom = at + marker.length;
-  }
-  const guard = 'if (typeof document !== ';
-  const start = appSource.lastIndexOf(guard, at);
-  assert.ok(start >= 0 && start < at, `lifecycle guard #${occurrence} present`);
-  const open = appSource.indexOf('{', start);
-  let depth = 0;
-  for (let i = open; i < appSource.length; i += 1) {
-    const ch = appSource[i];
-    if (ch === '{') depth += 1;
-    else if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return appSource.slice(start, i + 1);
-    }
-  }
-  throw new Error(`lifecycle block #${occurrence} unbalanced`);
-}
-
+// The genuine modular Pack-1 stack supplies the audio/input/frame-loop
+// seams and both production visibilitychange listeners (chrome Hide/Show
+// owners registered on the miniHost document); this harness only installs
+// its clock/busy-frame/session seams on that real context.
 class SyntheticKeyEvent extends Event {
   constructor(type, init = {}) {
     super(type, {
@@ -4617,7 +4568,30 @@ async function createMiniResumeHarness(t, id, { packId = 1, gasArmed = false } =
     window: globalThis.window,
   });
 
-  vm.runInContext(hostFunctions(HOST_FNS), c);
+  // Lanes resolve the delivery/gesture gates runtime -> ports -> api; sync
+  // the fixture frame/gesture into every slot (miniHost/boot published its
+  // own there), and reinstall the real options-saves lane (miniHost stubbed
+  // pauseTimer/resumeTimer, so the armed gas clock never paused at mount
+  // popup 0) and the real audio lane (miniHost stubbed ensureTrack), with
+  // the frame-tail BGM checker kept inert as in miniHost.
+  if (c.runtime) { c.runtime.pack1FrameDelivery = frame; c.runtime.pack1Gesture = gesture; }
+  if (c.ports) { c.ports.pack1FrameDelivery = frame; c.ports.pack1Gesture = gesture; }
+  c.api.pack1FrameDelivery = frame;
+  c.api.pack1Gesture = gesture;
+  installRop1OptionsSavesLane(c);
+  installRop1AudioLane(c);
+  // The lanes overwrite these fixture seams; re-apply them after both
+  // installs. pauseTimer/resumeTimer stay the real lane functions and
+  // timerRun (set above via the state alias) keeps its gasArmed state.
+  c.api.serviceNativeMapBgm = () => {};
+  c.desiredTrackKey = () => 'bgm:2';
+  c.api.desiredTrackKey = () => 'bgm:2';
+  c.checkMiniRoomExpiry = () => expiryChecks.push(clock);
+  c.reportError = err => errors.push(err);
+  c.isOptionsAudioHeld = () => false;
+  c.quickSaveOwnsInput = () => false;
+  c.api.pack1FrameDelivery = frame;
+  c.api.pack1Gesture = gesture;
   c.audioOwner = c.createAudioOwner({
     nativeSoundPool: packId === 1,
     noticeSeqOf: () => 0,
@@ -4643,6 +4617,22 @@ async function createMiniResumeHarness(t, id, { packId = 1, gasArmed = false } =
       return player;
     },
   });
+  if (c.runtime) c.runtime.audioOwner = c.audioOwner;
+  if (c.ports) c.ports.audioOwner = c.audioOwner;
+
+  // The armed-gas mount joins the decoded i/_IMG_TN strip (107x11) to its
+  // first paint; the default stub renderer image is 1x1 and would strand
+  // that join. Serve the strip at its native size, delegate everything else.
+  if (c.renderer && typeof c.renderer === 'object' && typeof c.renderer.loadImage === 'function') {
+    const stubLoadImage = c.renderer.loadImage.bind(c.renderer);
+    const stripRecord = c.state.assets.manifest?.recordByName?.get?.('i/_IMG_TN');
+    const stripSrc = stripRecord?.imageIds?.length === 1
+      ? c.state.assets.manifest.imageById.get(stripRecord.imageIds[0])?.src
+      : null;
+    c.renderer.loadImage = async (url, format) => (String(url).includes('_IMG_TN') || (stripSrc && url === stripSrc)
+      ? { url, format, width: 107, height: 11 }
+      : stubLoadImage(url, format));
+  }
 
   c.frameLoop.nativeTimer = { period: 50, deadline: 1050, busy: false, epoch: 0 };
 
@@ -4662,12 +4652,26 @@ async function createMiniResumeHarness(t, id, { packId = 1, gasArmed = false } =
     );
   }
 
-  // Install BOTH production visibilitychange listeners from src/app.js (R17 + J2).
-  vm.runInContext(extractLifecycleBlock(1), c);
-  vm.runInContext(extractLifecycleBlock(2), c);
+  // Both production visibilitychange listeners (R17 + J2) are the chrome
+  // lane's Hide/Show owners, already registered on the miniHost document
+  // during createRop1HostContext.
 
-  const loading = c.mountMinigame(id);
+  const loading = Promise.resolve(c.mountMinigame(id));
   await h.release();
+  // The real mount joins the BGM prepare (queueNativeBgmPrepare), so settle
+  // the mount clip's play() here; the former extracted mount had no prepare
+  // seam in its vm context and left this play pending for the caller.
+  // Drain plays as they appear until the mount itself settles.
+  let loadingDone = false;
+  loading.then(() => { loadingDone = true; }, () => { loadingDone = true; });
+  for (let n = 0; n < 500 && !loadingDone; n += 1) {
+    c.frameLoop?.miniFrame?.();
+    await settle();
+    while (pendingPlays.length > 0) {
+      pendingPlays.shift().resolve();
+      await settle();
+    }
+  }
   await loading;
   await settle();
 
@@ -4701,15 +4705,25 @@ async function createMiniResumeHarness(t, id, { packId = 1, gasArmed = false } =
 
 async function enterActiveMiniWithLiveBgm(h, trackKey = 'bgm:2') {
   if (trackKey) {
-    h.c.ensureTrack(trackKey, h.c.request, {});
-    assert.equal(h.pendingPlays.length, 1, 'initial BGM play started');
-    h.pendingPlays.shift().resolve();
-    await settle();
+    // The mount clip may already be live (settled in the harness) or still
+    // pending (coalesced onto the mount attempt); either way exactly one
+    // play settlement must leave the BGM live before hiding.
+    if (h.pendingPlays.length === 0 && h.c.audioOwner.snapshot().ok !== true) {
+      h.c.ensureTrack(trackKey, h.c.request, {});
+      assert.equal(h.pendingPlays.length, 1, 'initial BGM play started');
+    }
+    if (h.pendingPlays.length > 0) {
+      h.pendingPlays.shift().resolve();
+      await settle();
+    }
     assert.equal(h.c.audioOwner.snapshot().ok, true, 'BGM live before hiding');
   }
   // Dismiss instruction popup (popup 0 -> -1) via real document key + frameLoop.
+  // An armed gas timer consumes the first resumed frame with its timer
+  // paint, so pump a second tick for the latched Enter to ack the popup.
   h.keyDown('Enter');
   h.pump(1060);
+  h.pump(1110);
   h.keyUp('Enter');
   assert.equal(h.session.snapshot().popup, -1, 'minigame interaction active');
 }
@@ -4958,7 +4972,7 @@ test('S14-V01: ID 2 Puzzle Show resumes synchronously without BGM2 prepare and P
   // Non-Pack-1 (Pack 5) keeps synchronous minigame Show activation even if BGM play is pending.
   const pack5 = await createMiniResumeHarness(t, 4, { packId: 5 });
   pack5.c.ensureTrack('bgm:2', pack5.c.request, {});
-  pack5.pendingPlays.shift().resolve();
+  pack5.pendingPlays.shift()?.resolve();
   await settle();
   pack5.setNow(1500);
   pack5.visibility(true);

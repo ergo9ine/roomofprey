@@ -25,7 +25,8 @@ import {
   paintRoomBackground as platformPaintRoomBackground,
   paintWidePartOp as platformPaintWidePartOp,
 } from '../../../platform/primitives/raster565.js';
-import { pctToAlpha255, signedPctToAlpha255 } from '../../../platform/primitives/alpha-domains.js';
+import { pctToAlpha255 } from '../../../platform/primitives/alpha-domains.js';
+import { resolveEffectDrawnFrame, rop2Change255Alpha } from '../core/effect-math.js';
 import { drawSpriteCell, getMaxFrame } from './sprite.js';
 import { containerImages } from './room.js';
 import { rop2Css565, dmFillRectAlphaRGB, dmFillRectBlendingRGB, dmFillRectBlendingAlphaRGB, dmProdLcdMosaic, rop2Fb565 } from './prim565.js';
@@ -136,25 +137,6 @@ export function effectSlotOrigin(pos, lcdW, lcdH) {
     case 4: return { x: Math.trunc(lcdW / 2), y: Math.trunc(lcdH / 2) };
     default: return { x: 0, y: 0 };
   }
-}
-
-/**
- * Cell the draw uses (0x3bee4): mode 2 (hold) draws maxFrame, everything
- * else the live counter. Overrun clamps to cell 0 inside drawSpriteCell
- * (SP_drawSprite 0x72024-0x72058).
- */
-export function resolveEffectDrawnFrame(slot, max) {
-  if (slot.mode === 2) return max < 0 ? 0 : max;
-  return slot.frame;
-}
-
-/**
- * What the draw stores back to the counter (SP_drawSprite's return,
- * 0x72008/0x72058): the requested cell, or 0 when it was out of range.
- */
-export function resolveEffectStoredFrame(drawn, max) {
-  if (drawn < 0 || drawn > max) return 0;
-  return drawn;
 }
 
 /**
@@ -696,11 +678,6 @@ const cdiv = (a, b) => (b === 0 ? 0 : Math.trunc(a / b));
 /** DM_FillRectAlphaRGB @0x33d14 percent -> byte (`alpha-domains.js`). */
 export function rop2PercentToAlpha255(pct) {
   return pctToAlpha255(pct);
-}
-
-/** DM_change255Alpha @0x34b04 signed percent -> byte (`alpha-domains.js`). */
-export function rop2Change255Alpha(pct) {
-  return signedPctToAlpha255(pct);
 }
 
 /** Map_drawMap @0x5fe6c-0x5ff28 (+ tails @0x604c4-0x605cc): the black bars a

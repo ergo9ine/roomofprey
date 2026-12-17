@@ -1,7 +1,7 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { getSwitchEvent } from '../../../src/game/state.js';
-import { rop4MapIdOfSystemAsset } from '../../../src/packs/rop4/core/boot.js';
+import { rop4MapIdOfSystemAsset } from '../../../src/packs/rop4/host/boot.js';
 import { condFuncRefs, reachableTransitions, resolveEvtIdx } from '../../../src/packs/rop4/core/events.js';
 import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
 import { keywordField4, processItemMerge4 } from '../../../src/packs/rop4/core/inventory.js';
@@ -15,8 +15,6 @@ import * as state4 from '../../../src/packs/rop4/core/state.js';
 import { ROP4_TIMER4 } from '../../../src/packs/rop4/core/timer.js';
 import { evalScene0Entry } from '../../../src/packs/rop4/core/titleflow.js';
 import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { buildRoP4BattlePlan, compositeBattlePostRender, deriveRoP4BattleCells, describeRoP4BattlePlan, paintRoP4Battle, planRoP4BattleGauge, readRoP4BattleModel, ROP4_BATTLE_POSTRENDER_STATES, rop4BattleFadeAlpha, rop4BattleLetterboxBarH, rop4BattlePostRenderArm, selectRoP4BattleActions, stepRoP4BattleTeardownOffset } from '../../../src/packs/rop4/legacy-v1/render/battle.js';
-import { compositeRoP4CharHub, planRoP4CharHub, ROP4_CHARHUB_BUTTONS_ROP4, ROP4_CHARHUB_LOCKED_ART_ROP4, ROP4_CHARHUB_NATIVE, ROP4_CHARHUB_SLOTS_ROP4, roP4CharEnableCount, roP4CharPortraitRecord, roP4CharSlotPermitted } from '../../../src/packs/rop4/legacy-v1/render/charhub.js';
 import { UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
 import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
 import { compositeEffectSprite, evtSprPostRenderGate } from '../../../src/packs/rop4/render/effect-sprites.js';
@@ -2191,13 +2189,41 @@ test('V2-D2: the stale FreeQTE@0x847e8 labels are corrected (census + test strin
 
 const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
-const APP = read('src', 'packs', 'rop4', 'index.js');
 const WALK = read('tests', 'headless', 'rop4-playthrough.mjs');
 
 const { makeCursor4, stepCursorDir4 } = await import("../../../src/packs/rop4/core/cursor.js");
+const { createRop4InputBridge } = await import("../../../src/packs/rop4/host/input-bridge.js");
 
 function session() {
   return makeCursor4({ frame: { x0: 0, y0: 0, w: 400, h: 240, sx: 0, sy: 0 }, origin: { x: 0, y: 0 }, bg: { w: 400, h: 240 } });
+}
+
+/** Minimal live host driving the REAL input bridge (no app.js, no source text). */
+function bridgeHost(overrides = {}) {
+  const canvas = {
+    dataset: { rop4Phase: 'game' }, width: 400, height: 240,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 240 }),
+    addEventListener() {}, removeEventListener() {},
+  };
+  const host = {
+    gate: { isCurrent: () => true }, token: 1, canvas,
+    doc: { hidden: false, addEventListener() {}, removeEventListener() {} },
+    win: null, rop4Frontend: { fe: {} }, scope: null,
+    rop4AppHidden: false, rop4Boot: { session: { wait: null, game: {}, mapId: 163 } },
+    rop4Press: null, worldGesture: false, rop4Cursor: null,
+    rop4Mini: null, rop4Event: null, rop4QuickSave: null,
+    dialoguePaging: { key: null, pageIndex: 0, pageCount: 0 },
+    hudInput: () => false, hudTick() {}, hudLift: () => false,
+    miniPointer() {}, eventPointer: () => false,
+    audioPlayer: { retryBlocked() {} }, uiSfx: () => {}, paintPressHighlight() {},
+    gestureFor: () => ({ owner: 'world', element: null, rect: null }),
+    maybeReanchorCursor() {}, isEditableKeyTarget: () => false,
+    publishDrain() {}, drainAudio() {}, tailGone: () => false,
+    paintFrame: async () => ({}), rop4LiveDrain: {},
+  };
+  Object.assign(host, overrides);
+  createRop4InputBridge(host);
+  return host;
 }
 
 test('H7 keypad-dpad-throws: MoveAndCheck @0x5feac takes r1 = 0..3 (+X/-Y/+Y/-X), and the strings threw', () => {
@@ -2221,11 +2247,24 @@ test('H7 keypad-dpad-throws: MoveAndCheck @0x5feac takes r1 = 0..3 (+X/-Y/+Y/-X)
   }
 });
 
-test('H7 keypad-dpad-throws: app.js maps the browser dir to the native r1 code before the step', () => {
-  assert.match(APP, /keypad-dpad-throws[\s\S]{0,400}MoveAndCheck @0x5feac/, 'the H7 d-pad fix carries the marker + native word');
-  assert.match(APP, /const dirCode4 = \{ right: 0, up: 1, down: 2, left: 3 \}\[dir\];/, 'boundary map right=0/up=1/down=2/left=3 (+X/-Y/+Y/-X)');
-  assert.match(APP, /stepCursorDir4\(rop4Cursor, dirCode4\)/, 'the step receives the native integer code, not the string');
-  assert.doesNotMatch(APP, /stepCursorDir4\(rop4Cursor, dir\)/, 'the old string-pass is gone');
+test('H7 keypad-dpad-throws: the bridge maps arrows to the native r1 0..3 before the step', async () => {
+  const steps = [
+    ['ArrowRight', 'right', 205, 120],
+    ['ArrowUp', 'up', 200, 115],
+    ['ArrowDown', 'down', 200, 125],
+    ['ArrowLeft', 'left', 195, 120],
+  ];
+  for (const [key, dir, x, y] of steps) {
+    const host = bridgeHost();
+    host.rop4Cursor = session();
+    const event = { key, code: key, preventDefault() {}, stopPropagation() {} };
+    assert.doesNotThrow(() => host.onKeyDown(event), `${key} maps to an integer r1 (no RangeError)`);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    assert.deepEqual({ x: host.rop4Cursor.cursor.x, y: host.rop4Cursor.cursor.y }, { x, y },
+      `${key} steps the native axis (+5x / -5y / +5y / -5x)`);
+    assert.ok(host.canvas.dataset.rop4SoftkeyTap.endsWith(`:cursor:${dir}:${x},${y}`),
+      `${key} reports the stepped cursor through the boundary map`);
+  }
 });
 
 test('H7 walk: hotspot taps WALK the no-warp cursor (MoveTouchXY @0x6030c), component taps stay finger clicks', () => {
@@ -2240,11 +2279,31 @@ test('H7 walk: hotspot taps WALK the no-warp cursor (MoveTouchXY @0x6030c), comp
     'the survey/drive/door/scene22 hotspot taps all walk the cursor');
 });
 
-test('H7 boot-room dialogue park: the drain holds it; the walk advances it with real taps', () => {
-  // Product side (unchanged, pinned): the boot's held drains stop AT the line.
-  assert.match(APP, /if \(rop4Boot\.session\.wait === 'dialogue'\) \{[\s\S]*?advanceDialogue\(\)/,
-    'the textbox branch releases through advanceDialogue (KeyPressedInTextBox @0x85874)');
-  // Walk side (new): the boot room no longer asserts a bare idle rest.
+test('H7 boot-room dialogue park: the bridge holds the textbox and releases through advanceDialogue', async () => {
+  const markup = 'the boot room holds its line';
+  const hex = Buffer.from(markup, 'latin1').toString('hex');
+  const laid = layoutRoP4Dialogue(parseRoP4Markup(Uint8Array.from(Buffer.from(markup, 'latin1')), 'dialogue-tap'), 'dialogue-tap');
+  assert.equal(laid.stats.pageCount, 1, 'the parking effect lays out as one pause-page');
+  let advances = 0;
+  const host = bridgeHost({
+    rop4Boot: {
+      currentSceneId: 163,
+      session: {
+        wait: 'dialogue', mapId: 163, dialogue: { textId: 1 },
+        effects: [{ type: 'dialogue', hex }],
+        advanceDialogue() { advances += 1; },
+      },
+      layoutDialogueHex: (h) => layoutRoP4Dialogue(
+        parseRoP4Markup(Uint8Array.from(Buffer.from(h, 'hex')), 'dialogue-tap'), 'dialogue-tap'),
+      runToIdle: () => ({ dialogue: null, sceneId: 163, mapId: 163, wait: null, parked: null, transitions: [] }),
+      syncSceneFromVm() {},
+      tapPhase: () => ({ kind: 'confirm-tap' }),
+    },
+  });
+  await host.tapChainCommit(0, 0);
+  assert.equal(advances, 1, 'the textbox branch releases through session.advanceDialogue (KeyPressedInTextBox @0x85874)');
+  assert.equal(host.canvas.dataset.rop4TapDispatch, 'dialogue:advance', 'the advance is published as the dialogue dispatch');
+  // Walk side (unchanged): the boot room taps its opening dialogue to rest.
   assert.match(WALK, /const bootDlg = await advanceRoP4Dialogues\(ctx, 'playthrough-boot'\)/,
     'the walk taps the opening dialogue to rest (never a forced release)');
   assert.match(WALK, /assert\.ok\(bootRest\.wait === 'idle' \|\| bootRest\.wait === null/,
@@ -3001,12 +3060,9 @@ test('rop4 bank436: the empty shape is unique — 139/139 exact-EOF still means 
  *    (opponent [0x39a]) selects action [0x39c] (gP >= gE) or [0x39e] (gP < gE).
  *  - 0x3BE decrement arms: facing arm @0x81794 requires [0x31f]==1, [0x31b]==3,
  *    [0x31d]==1; per-iteration arm @0x81514 requires battleBusy4 == 4.
- *  - Port comparison: MOVED FORWARD (battle-draw-build job) — the {0,1,4,5}
- *    arm is no longer a dead refusal: PostRender routes it through
- *    `rop4BattlePostRenderArm` -> `compositeBattlePostRender`
- *    (`src/packs/rop4/legacy-v1/render/battle.js`). evtSprPostRenderGate still refuses
- *    {0,1,4,5} because DrawBattle @0x89604 owns those frames (the evt-spr
- *    gate is correct; it was the blank arm that was the defect).
+ *  - evtSprPostRenderGate still refuses {0,1,4,5} because DrawBattle
+ *    @0x89604 owns those frames (the evt-spr gate is correct; it was the
+ *    blank arm that was the defect).
  *
  *  HARD RULE: No image opened/viewed. Words, hex offsets, and math only.
  */
@@ -3252,422 +3308,6 @@ test('rop4 battle-draw: [0x31d] and [0x39a]/[0x3a0] meanings and op66 interactio
 // and tests/rop4-battle-wired.test.js) restores the old blank refusal — the
 // assertions below then name a missing module and fail, exactly as the old
 // 'fix means' lines did.
-test('rop4 battle-draw: FIXED — {0,1,4,5} route to DrawBattle and plan the native draws', () => {
-  // The native PostRender arm @0x8a690-@0x8a6ac: states {0,1,4,5} -> DrawBattle.
-  assert.deepEqual([0, 1, 4, 5].map((s) => rop4BattlePostRenderArm(s)), [true, true, true, true],
-    'PostRender routes {0,1,4,5} to DrawBattle @0x89604 (was: returned false / painted nothing)');
-  for (const s of [2, 3]) assert.equal(rop4BattlePostRenderArm(s), false, `${s} falls through to face/text/gauge`);
-  // evtSprPostRenderGate stays the EVT-SPR gate (DrawBattle owns {0,1,4,5}).
-  for (const s of [0, 1, 4, 5]) {
-    assert.equal(evtSprPostRenderGate(s), false,
-      `evt-spr gate still refuses state ${s} (DrawBattle @0x89604 owns that frame, not the event sprite)`);
-  }
-  // Per-state op sets (native draw set from the table in battle-draw.md §2).
-  const cells = deriveRoP4BattleCells([8, 6, 0, 8, 5]);
-  const base = {
-    timer31b: 10, actor31d: 0, mode3a0: 2, facing31f: -1, offset3BE: 0, offset3A8: 0,
-    ...cells, playerDef: 1562, opponentDef: 1558, gaugePlayer: 3, gaugeEnemy: 1,
-  };
-  const kinds = (state) => buildRoP4BattlePlan({ w: 400, h: 240, battle: { ...base, state }, frame: 0 }).ops.map((o) => o.kind);
-  assert.deepEqual(kinds(0), ['back'], 'state 0 letterbox (DrawBattleBack @0x802c4)');
-  assert.deepEqual(kinds(1), ['face', 'face', 'gauge'], 'state 1 faces + gauge');
-  assert.deepEqual(kinds(4), ['face', 'face', 'gauge'], 'state 4 teardown slide + gauge');
-  assert.deepEqual(kinds(5), ['fade', 'gauge'], 'state 5 fade rect + gauge');
-  // The variable action indices are the plan's (never hardcoded 0).
-  const s1 = buildRoP4BattlePlan({ w: 400, h: 240, battle: { ...base, state: 1 }, frame: 0 });
-  assert.deepEqual(s1.ops.filter((o) => o.kind === 'face').map((o) => o.action), [19, 9],
-    'scene-86 player [0x3b2]+12 = 19, opponent [0x39c] = 9');
-  // No image opened: the plan is ids/counts/native words only.
-});
-    });
-  } finally {
-    __restoreGlobals(__gSnap);
-  }
-}
-
-// --- tests/rop4-battle-wired.test.js ---
-{
-  const __gSnap = __snapshotGlobals();
-  try {
-    await __suiteDescribe("rop4-battle-wired", async () => {
-/** RoP4 battle draw WIRED over the existing battle model — per-state proof.
- *
- *  Covers the reader (cells exposed vs vm-rop4.js DIFF), the per-state op
- *  plan at 400x240 and 800x480 (+200/+120), the variable action indices
- *  (19/9, {18,19}/{8,9}), the fade alpha per [0x31b], the letterbox bar, the
- *  gauge pixels equal to the gauges helper's plan, the teardown offset per
- *  iteration, blank-canvas 0, the PostRender arm/evt-spr gate, the input
- *  routing, and the headless scene-86 battle park -> resolveBattle release.
- *
- *  Ground: .analysis/rop4/spec-content/battle-draw.md (native decode);
- *  tests/rop4-battle-draw-faithful.test.js (words). No image viewed.
- */
-
-
-const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
-const SCENE86 = [8, 6, 0, 8, 5]; // op60 corpus site (rop4-battle.test.js)
-
-/* ---------------- assets (parsed defs + staged pixels) ---------------- */
-
-function parseDef(name) {
-  const doc = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'defs', `${name}.json`), 'utf8'));
-  const def = parseRoP4SpriteDef(new Uint8Array(Buffer.from(doc.payloadB64, 'base64')));
-  assert.equal(def.exactEof, true, `${name} exact-EOF`);
-  return def;
-}
-
-function readImage(name) {
-  return JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'images', `${name}.json`), 'utf8'));
-}
-
-function loadAssets() {
-  const defs = new Map([['df1558_0', parseDef('df1558_0')], ['df1562_0', parseDef('df1562_0')]]);
-  const pixels = new Map([
-    ['df1522_0', readImage('df1522_0')],
-    ['df1526_0', readImage('df1526_0')],
-    ['df2186_0', readImage('df2186_0')],
-    ['df2187_0', readImage('df2187_0')],
-  ]);
-  const gauge = {
-    fillRgba: expandStagedChild(pixels.get('df2186_0').children[0]),
-    tailRgba: expandStagedChild(pixels.get('df2187_0').children[0]),
-  };
-  return { defs, pixels, gauge };
-}
-
-function blankTarget(w, h) {
-  return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
-}
-
-// mock 2d ctx over a plain Uint8ClampedArray: this static test never touches
-// a real canvas/DisplayList, so the getImageData below is fixture data only.
-function makeCtx(w, h) {
-  const target = blankTarget(w, h);
-  return {
-    target,
-    getImageData: (x, y, ww, hh) => ({ data: target.data.slice(), width: ww, height: hh }),
-    putImageData: (img) => target.data.set(img.data),
-  };
-}
-
-/** Synthetic cell bag (all four native cells sourced; scene-86 derivations). */
-function synBattle(over = {}) {
-  const cells = deriveRoP4BattleCells(SCENE86);
-  return {
-    state: 1,
-    timer31b: 10,
-    actor31d: 0,
-    mode3a0: 2,
-    facing31f: -1,
-    offset3BE: 0,
-    offset3A8: 0,
-    ...cells,
-    playerDef: 1562,
-    opponentDef: 1558,
-    gaugePlayer: 3,
-    gaugeEnemy: 1,
-    ...over,
-  };
-}
-
-function kindsAt(state, w = 400, h = 240, over = {}) {
-  const plan = buildRoP4BattlePlan({ w, h, battle: synBattle({ state, ...over }), frame: 0 });
-  return plan.ops.map((o) => o.kind);
-}
-
-/* ---------------- 1. the reader: exposed vs VM DIFF ---------------- */
-
-test('battle reader: exposes the op60 bank live and names every unexposed cell as a VM DIFF', () => {
-  const session = {
-    game: { battleBusy4: 0, battleId4: 8, paramBytes4: [5] },
-    effects: [{ type: 'battleStart', operands: SCENE86 }],
-  };
-  const model = readRoP4BattleModel(session);
-  assert.equal(model.state, 0);
-  assert.equal(model.playerChar, 8);
-  assert.equal(model.opponentChar, 0, '[0x39a] from op60 b2');
-  assert.deepEqual(
-    [model.actionBase, model.actionAlt, model.oppActionBase, model.oppActionAlt],
-    [7, 6, 9, 8],
-    'BattleStart @0x83320 derivations of [0x3b2]/[0x3b4]/[0x39c]/[0x39e]',
-  );
-  assert.equal(model.param0, 5, 'op60 b4');
-  for (const [key, cell] of [
-    ['timer31b', 's8[evm+0x31b]'],
-    ['actor31d', 's8[evm+0x31d]'],
-    ['offset3BE', 's16[evm+0x3be]'],
-    ['gaugePlayer', 's32[evm+0x34c]'],
-    ['gaugeEnemy', 's32[evm+0x350]'],
-  ]) {
-    assert.equal(model[key], null, `${key} unexposed`);
-    assert.ok(model.missing.some((m) => m.includes(cell)), `missing names ${cell}`);
-  }
-  assert.ok(model.missing.every((m) => /@0x/.test(m) || m.includes('op60 bank')), 'every DIFF names its native site');
-  // A plan that needs an unexposed cell fails closed BY NAME, never guesses.
-  assert.throws(
-    () => buildRoP4BattlePlan({ w: 400, h: 240, battle: model, frame: 0 }),
-    /s8\[evm\+0x31b\].*unexposed/,
-    'state 0 needs the timer -> names s8[evm+0x31b]',
-  );
-});
-
-/* ---------------- 2. PostRender arm + evt-spr gate ---------------- */
-
-test('battle: PostRender @0x8a690 routes {0,1,4,5} to DrawBattle, {2,3} elsewhere', () => {
-  assert.deepEqual([...ROP4_BATTLE_POSTRENDER_STATES], [0, 1, 4, 5]);
-  for (const s of [0, 1, 4, 5]) assert.equal(rop4BattlePostRenderArm(s), true, `state ${s} -> DrawBattle @0x89604`);
-  for (const s of [2, 3, 6, 7]) assert.equal(rop4BattlePostRenderArm(s), false, `state ${s} -> face/text fall-through`);
-  assert.equal(rop4BattlePostRenderArm(0xff), false, 'released state draws nothing');
-  // The evt-spr gate keeps refusing {0,1,4,5} (DrawBattle owns those frames).
-  for (const s of [0, 1, 4, 5]) assert.equal(evtSprPostRenderGate(s), false, `evt-spr gate refuses ${s}`);
-  for (const s of [2, 3]) assert.equal(evtSprPostRenderGate(s), true, `evt-spr gate permits ${s}`);
-  // The hook is routed through the gate: state 2 is not a battle arm.
-  const ctx = makeCtx(400, 240);
-  const hook = compositeBattlePostRender(ctx, { w: 400, h: 240, battle: synBattle({ state: 2 }), frame: 0 });
-  assert.equal(hook.visible, false, 'state 2 falls through to the face/text/gauge path');
-  assert.equal(hook.receipt.painted, 0);
-});
-
-/* ---------------- 3. per-state op lists at 400x240 / 800x480 ---------------- */
-
-test('battle plan: per-state op kinds and the +200/+120 live-display shift', () => {
-  assert.deepEqual(kindsAt(0), ['back'], 'state 0: DrawBattleBack @0x802c4 letterbox');
-  assert.deepEqual(kindsAt(1), ['face', 'face', 'gauge'], 'state 1: face + gauge');
-  assert.deepEqual(kindsAt(2), ['face', 'face', 'textBack', 'nameTag', 'gauge'], 'state 2: interactive');
-  assert.deepEqual(kindsAt(3), ['face', 'face', 'textBack', 'nameTag', 'gauge'], 'state 3: BattleTwo dialogue');
-  assert.deepEqual(kindsAt(4), ['face', 'face', 'gauge'], 'state 4: teardown slide');
-  assert.deepEqual(kindsAt(5), ['fade', 'gauge'], 'state 5: fade + gauge');
-  assert.deepEqual(kindsAt(255), [], 'released: no ops');
-  for (const state of [0, 1, 2, 3, 4, 5]) {
-    const a = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state }), frame: 0 });
-    const b = buildRoP4BattlePlan({ w: 800, h: 480, battle: synBattle({ state }), frame: 0 });
-    assert.equal(a.anchor.x + 200, b.anchor.x, `state ${state} anchor +200`);
-    assert.equal(a.anchor.y + 120, b.anchor.y, `state ${state} anchor +120`);
-    for (const [i, op] of a.ops.entries()) {
-      if (op.kind === 'face' || op.kind === 'face') {
-        assert.equal(op.x + 200, b.ops[i].x, `state ${state} face ${i} x +200`);
-        assert.equal(op.y + 120, b.ops[i].y, `state ${state} face ${i} y +120`);
-      }
-      if (op.kind === 'gauge') {
-        assert.equal(op.plan.anchor.x + 200, b.ops[i].plan.anchor.x, `state ${state} gauge x +200`);
-        assert.equal(op.plan.anchor.y + 120, b.ops[i].plan.anchor.y, `state ${state} gauge y +120`);
-      }
-    }
-  }
-  const d = describeRoP4BattlePlan(buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 1 }), frame: 0 }));
-  assert.equal(d.via, 'BattleStart_FaceIn');
-  assert.match(d.native[0], /@0x811ac/, 'faces cite DrawBattleFace');
-  assert.match(d.native[2], /@0x7f318/, 'gauge cites DrawBattleGauge');
-});
-
-/* ---------------- 4. variable action indices ---------------- */
-
-test('battle actions: actor/gauge select 19/9, {18,19}/{8,9} (scene 86)', () => {
-  const base = synBattle({ state: 2, gaugePlayer: 3, gaugeEnemy: 1 });
-  assert.deepEqual({ ...selectRoP4BattleActions({ ...base, actor31d: 0 }) }, { actor: 0, player: 19, opponent: 9 }, 'actor 0 gP>=gE -> 19/9');
-  assert.deepEqual({ ...selectRoP4BattleActions({ ...base, actor31d: 0, gaugePlayer: 0, gaugeEnemy: 4 }) }, { actor: 0, player: 18, opponent: 9 }, 'actor 0 gP<gE -> 18/9');
-  assert.deepEqual({ ...selectRoP4BattleActions({ ...base, actor31d: 1, gaugePlayer: 0, gaugeEnemy: 4 }) }, { actor: 1, player: 19, opponent: 8 }, 'actor 1 gP<gE -> 19/8');
-  assert.deepEqual({ ...selectRoP4BattleActions({ ...base, actor31d: 1 }) }, { actor: 1, player: 19, opponent: 9 }, 'actor 1 gP>=gE -> 19/9');
-  const plan = buildRoP4BattlePlan({ w: 400, h: 240, battle: base, frame: 0 });
-  const faces = plan.ops.filter((o) => o.kind === 'face');
-  assert.equal(faces[0].action, 19, 'player action 19 = [0x3b2]+12');
-  assert.equal(faces[1].action, 9, 'opponent action 9 = [0x39c]');
-  assert.deepEqual([faces[0].def, faces[1].def], [1562, 1558], 'staged battle defs 1558..1562');
-  assert.throws(() => selectRoP4BattleActions({ ...base, actor31d: 2 }), /not a battle focus/, '[0x31d]==2 is select/teardown');
-});
-
-/* ---------------- 5. fade alpha + letterbox per [0x31b] ---------------- */
-
-test('battle: fade alpha 255-min(255,30*t) and letterbox 40-min(40,t<<3) per timer', () => {
-  assert.equal(rop4BattleFadeAlpha(10), 0);
-  assert.equal(rop4BattleFadeAlpha(5), 105);
-  assert.equal(rop4BattleFadeAlpha(3), 165);
-  assert.equal(rop4BattleFadeAlpha(0), 255);
-  assert.equal(rop4BattleFadeAlpha(-1), 255, 'floor at 0');
-  assert.equal(rop4BattleLetterboxBarH(10), 0);
-  assert.equal(rop4BattleLetterboxBarH(4), 8);
-  assert.equal(rop4BattleLetterboxBarH(0), 40);
-  assert.equal(rop4BattleLetterboxBarH(-1), 40);
-  const s5 = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 5, timer31b: 5 }), frame: 0 });
-  const fade = s5.ops.find((o) => o.kind === 'fade');
-  assert.equal(fade.alpha, 105);
-  assert.match(fade.native, /@0x9dc1c/);
-  assert.match(fade.call, /@0x89720/);
-});
-
-/* ---------------- 6. teardown offset per iteration ---------------- */
-
-test('battle teardown (state 4): 0x3BE decrements per iteration (@0x81514)', () => {
-  assert.equal(stepRoP4BattleTeardownOffset(0, 1), -1);
-  assert.equal(stepRoP4BattleTeardownOffset(0, 3), -3);
-  assert.equal(stepRoP4BattleTeardownOffset(2, 1), 1);
-  const f0 = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 4, offset3BE: 0 }), frame: 0 });
-  const f3 = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 4, offset3BE: 0 }), frame: 3 });
-  const x0 = f0.ops.find((o) => o.kind === 'face' && o.combatant === 'player').x;
-  const x3 = f3.ops.find((o) => o.kind === 'face' && o.combatant === 'player').x;
-  assert.equal(x0, 200, 'frame 0 slide 0');
-  assert.equal(x3, 200 + 4 * -3, 'frame 3 slide -3 (4*s16[0x3be])');
-});
-
-/* ---------------- 7. gauge pixels equal the gauges helper plan ---------------- */
-
-test('battle gauge: comp 3 state param0+1, painted pixels == the gauges helper plan', async () => {
-  const assets = loadAssets();
-  const battle = synBattle({ state: 1, gaugePlayer: 3, gaugeEnemy: 1, param0: 5 });
-  const plan = buildRoP4BattlePlan({ w: 400, h: 240, battle, frame: 0 });
-  const gaugeOp = plan.ops.find((o) => o.kind === 'gauge');
-  assert.equal(gaugeOp.plan.comp, 3, 'DrawBattleGauge @0x7f318 comp 3');
-  assert.equal(gaugeOp.plan.state, 6, 'SetBattleGaugeMot @0x7ec98 state = param0+1');
-  assert.equal(gaugeOp.plan.scalar, 75, 'reader scalar = gP/(gP+gE)*100');
-  assert.equal(gaugeOp.plan.bar.budget, 162, '75% -> 162 px (the gauge-strip budget)');
-  // The plan's gauge is literally the gauges helper's plan.
-  const helper = planRoP4BattleGauge(battle, { w: 400, h: 240 });
-  assert.equal(gaugeOp.plan.bar.budget, helper.bar.budget, 'plan gauge budget == gauges helper plan');
-  assert.deepEqual({ ...gaugeOp.plan.anchor }, { ...helper.anchor });
-  assert.equal(helper.bar.segments.length, helper.bar.budget, 'one 1-px segment per budget px');
-  assert.equal(helper.bar.fillCount, Math.max(0, helper.bar.budget - 1));
-  assert.equal(helper.bar.tailCount, 1, 'tail cap at budget-1');
-  // Paint the helper's plan on a clean buffer and count the painted columns
-  // (no faces in the band): the pixels equal the plan.
-  const { renderAchievementBar } = await import("../../../src/packs/rop4/legacy-v1/render/achievement.js");
-  const clean = blankTarget(400, 240);
-  const receipt = renderAchievementBar({
-    scalar: helper.scalar, total: 100, anchorX: helper.anchor.x, anchorY: helper.anchor.y,
-    target: clean, fillRgba: assets.gauge.fillRgba, tailRgba: assets.gauge.tailRgba,
-  });
-  assert.equal(receipt.budget, helper.bar.budget);
-  assert.equal(receipt.paintedPixels, helper.bar.budget * 12, 'budget * 12 disciplined gauge pixels');
-  const painted = [];
-  for (let x = 0; x < 400; x += 1) {
-    for (let y = helper.bar.startY; y < helper.bar.startY + 12; y += 1) {
-      if (clean.data[(y * 400 + x) * 4 + 3] > 127) { painted.push(x); break; }
-    }
-  }
-  assert.equal(painted.length, helper.bar.budget, 'exactly budget columns painted by the helper');
-  assert.equal(painted[0], helper.bar.startX, 'first column at the helper startX');
-  assert.equal(painted[painted.length - 1], helper.bar.startX + helper.bar.budget - 1, 'tail cap at budget-1');
-  // paintRoP4Battle reports the same budget for the gauge op.
-  const full = blankTarget(400, 240);
-  const fullReceipt = paintRoP4Battle(full, plan, assets).gauge;
-  assert.equal(fullReceipt.budget, helper.bar.budget);
-});
-
-test('battle paint: faces resolve staged defs (player def 1562 action 19, opponent 1558 action 9)', () => {
-  const assets = loadAssets();
-  const plan = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 1 }), frame: 0 });
-  const target = blankTarget(400, 240);
-  const receipt = paintRoP4Battle(target, plan, assets);
-  assert.equal(receipt.faces.length, 2, 'both faces painted');
-  assert.deepEqual(
-    receipt.faces.map((f) => [f.combatant, f.def, f.action, f.asset]),
-    [['player', 1562, 19, 'df1526_0'], ['opponent', 1558, 9, 'df1522_0']],
-  );
-  assert.ok(receipt.faces.every((f) => f.paintedPixels > 0), 'staged face pixels painted');
-  assert.equal(receipt.gauge.budget, plan.ops.find((o) => o.kind === 'gauge').plan.bar.budget);
-  // Unstaged art fails closed by name (no def map / no pixels).
-  const missing = paintRoP4Battle(blankTarget(400, 240), plan, { gauge: assets.gauge });
-  assert.equal(missing.faces.length, 0);
-  assert.equal(missing.gauge.budget, plan.ops.find((o) => o.kind === 'gauge').plan.bar.budget, 'gauge still paints');
-  assert.ok(missing.skips.some((s) => /df1562_0|def map|not staged/.test(s.why)), 'face skip names the unstaged def');
-});
-
-test('battle paint: blank canvas scores 0 and the released state paints nothing', () => {
-  const assets = loadAssets();
-  const released = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 255 }), frame: 0 });
-  const blank = blankTarget(400, 240);
-  const receipt = paintRoP4Battle(blank, released, assets);
-  assert.equal(receipt.painted, 0, 'released state paints 0');
-  assert.equal(receipt.totalPainted, 0, 'blank canvas stays 0');
-  assert.equal(receipt.ops, 0);
-  const emptyPlan = buildRoP4BattlePlan({ w: 400, h: 240, battle: synBattle({ state: 255 }), frame: 0 });
-  assert.equal(paintRoP4Battle(blankTarget(400, 240), emptyPlan, {}).painted, 0);
-});
-
-/* ---------------- 8. input routing (no second verdict) ---------------- */
-
-test('battle input: comps 0x14/0x15/0x16 route to the model path, never resolveBattle', async () => {
-  const U = await import("../../../src/packs/rop4/legacy-v1/ui/battle.js");
-  assert.deepEqual(
-    Object.values(U.ROP4_BATTLE_COMPONENT_ROUTES).map((r) => [r.comp, r.action, r.key ?? null]),
-    [[0x14, 'select', null], [0x15, 'select', null], [0x16, 'key', 0x10]],
-  );
-  assert.equal(U.classifyRoP4BattleComponent(0x14).via, '@0x82d60');
-  assert.equal(U.classifyRoP4BattleComponent(0x16).via, '@0x861f0');
-  assert.equal(U.classifyRoP4BattleComponent(0x13), null, '0x13 is not a battle comp');
-  const seen = [];
-  const routed = U.releaseRoP4BattleComponent(0x14, { releaseComponent: (r) => { seen.push(r); return 'ok'; } });
-  assert.equal(routed.handled, true);
-  assert.deepEqual(seen, [{ comp: 0x14, action: 'select', via: '@0x82d60', native: 'onReleasedComponent @0x86480' }]);
-  const keyOut = U.releaseRoP4BattleComponent(0x16, { key: (r) => r.key });
-  assert.equal(keyOut.out, 0x10);
-  // No host -> fail closed by name, and resolveBattle is never consulted.
-  let resolveCalls = 0;
-  assert.throws(
-    () => U.releaseRoP4BattleComponent(0x15, { resolveBattle: () => { resolveCalls += 1; } }),
-    /releaseComponent host required.*resolveBattle/s,
-  );
-  assert.equal(resolveCalls, 0, 'never a second verdict');
-  assert.deepEqual({ ...U.releaseRoP4BattleComponent(0x13, {}) }, { handled: false, reason: 'unmapped-component', comp: 0x13 });
-});
-
-/* ---------------- 9. headless: scene-86 battle park -> resolveBattle ---------------- */
-
-test('battle headless: scene-86 F0 parks at battle and resolveBattle(2) releases to the op105 select', () => {
-  const scenarioFile = fileURLToPath(new URL('./fixtures/rop4-scenario/scenario.json', __TESTS_URL));
-  const scenario = loadRoP4Scenario(JSON.parse(fs.readFileSync(scenarioFile, 'utf8')));
-  const record = scenario.byScene.get(86);
-  const session = new RoP4GameSession({
-    maps: [{
-      id: record.id, imageId: 0, doors: [],
-      functions: record.functions, conditions: record.conditions, strings: record.strings,
-    }],
-    sprites: [],
-    imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
-    gamePack: { id: 4 },
-    clearCount: 0,
-  });
-  session.loadMap(86);
-  let steps = 0;
-  while (steps < 5000) {
-    steps += 1;
-    const wait = session.wait;
-    if (wait === 'dialogue') { session.advanceDialogue(); continue; }
-    if (wait === 'showTitle') { session.advanceShowTitle(); continue; }
-    if (wait === 'yield' || wait === 'delay' || wait === 'tone' || wait === 'cutin' || wait === 'camera') { session.tick(); continue; }
-    break;
-  }
-  assert.equal(session.wait, 'battle', 'parks at the battle wait');
-  // The reader sees the live battle cell (state 0) and the op60 bank.
-  const model = readRoP4BattleModel(session);
-  assert.equal(model.state, 0);
-  assert.equal(model.playerChar, 8);
-  assert.equal(model.opponentChar, 0);
-  assert.equal(rop4BattlePostRenderArm(model.state), true, 'state 0 routes to DrawBattle (letterbox)');
-  // The verdict is still the model's: resolveBattle(2) releases headlessly.
-  session.resolveBattle(2);
-  while (steps < 9000) {
-    steps += 1;
-    const wait = session.wait;
-    if (wait === 'dialogue') { session.advanceDialogue(); continue; }
-    if (wait === 'showTitle') { session.advanceShowTitle(); continue; }
-    if (wait === 'yield' || wait === 'delay' || wait === 'tone' || wait === 'cutin' || wait === 'camera') { session.tick(); continue; }
-    break;
-  }
-  assert.equal(session.wait, 'select', 'released into the op105 entry select');
-  assert.equal(session.select.opcode, 105);
-  assert.equal(session.select.options.length, 2);
-});
-
-test('battle hook: compositeBattlePostRender builds + paints in one call (state 1)', () => {
-  const assets = loadAssets();
-  const ctx = makeCtx(400, 240);
-  const hook = compositeBattlePostRender(ctx, { w: 400, h: 240, battle: synBattle({ state: 1 }), frame: 0, assets });
-  assert.equal(hook.visible, true);
-  assert.equal(hook.plan.via, 'BattleStart_FaceIn');
-  assert.equal(hook.receipt.faces.length, 2);
-  assert.ok(hook.receipt.gauge.paintedPixels > 0);
-  assert.equal(hook.receipt.skips.length, 0, 'no skips with full assets');
-});
     });
   } finally {
     __restoreGlobals(__gSnap);
@@ -4290,210 +3930,6 @@ test('rop4 cg: census re-proved — 540/1407 served, 370/1474 unreferenced, firs
 test('rop4 cg: browser paint case deferred as a diff (pack-1 chain live, no headless write)', () => {
   assert.ok(!fs.existsSync(path.join(ROOT, 'tests', 'headless', 'rop4-cg-paint.mjs')), 'no tests/headless CG file written while the pack-1 chain runs');
   assert.ok(fs.existsSync(path.join(ROOT, '.analysis', 'rop4', 'spec-content', 'cg.md')), 'browser case ships as a diff in cg.md instead');
-});
-    });
-  } finally {
-    __restoreGlobals(__gSnap);
-  }
-}
-
-// --- tests/rop4-charhub-paint.test.js ---
-{
-  const __gSnap = __snapshotGlobals();
-  try {
-    await __suiteDescribe("rop4-charhub-paint", async () => {
-/** RoP4 CharMenu HUB (2,4) paint plan — tests/rop4-charhub-paint.test.js.
- *
- *  Pins `src/packs/rop4/legacy-v1/render/charhub.js` against the NATIVE words (pitch, bank,
- *  name id, 9-loop), the committed blob (scene 4 `4_COLLEC_PRO01` cells,
- *  re-decoded byte-exact from `.analysis/rop4/analysis/records/0980-e7806031.bin`),
- *  the REAL served staging census (`public/assets4/images`), and the live
- *  halves at TWO display sizes (never a baked device value). A blank canvas
- *  scores 0 painted pixels: every unstaged record fails closed BY NAME and
- *  the composite refuses before touching the target.
- */
-
-
-
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const P4BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
-const u32 = (va) => P4BIN.readUInt32LE(va);
-
-/** Wire walk of df1882_0 per uiscene.md §2 (mirrors UIData::load @0xcee3c). */
-function walkUiscene() {
-  const buf = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records', '0980-e7806031.bin'));
-  assert.equal(buf.length, UISCENE_BLOB_ROP4.recordSize, 'blob size matches the committed record');
-  let p = 0;
-  const u8 = () => buf[p++];
-  const s16 = () => { const v = buf.readInt16LE(p); p += 2; return v; };
-  const str = () => { const n = u8(); const s = buf.toString('utf8', p, p + n); p += n; return s; };
-  str();
-  p += 2; // groupCount (0)
-  const sceneCount = u8();
-  assert.equal(sceneCount, 27, 'sceneCount 27 @0xcee98');
-  const scenes = [];
-  for (let si = 0; si < sceneCount; si += 1) {
-    const sname = str();
-    const flag = u8();
-    const compCount = u8();
-    const comps = [];
-    for (let ci = 0; ci < compCount; ci += 1) {
-      const at = p;
-      const label = str();
-      const x = s16();
-      const y = s16();
-      const wp = u8();
-      const hp = u8();
-      const art = u8();
-      const act = u8();
-      const fc = u8();
-      const frames = [];
-      for (let f = 0; f < fc; f += 1) frames.push({ dx: s16(), dy: s16(), w: s16(), h: s16() });
-      assert.equal(u8(), 0, 'no sub records in this blob');
-      comps.push({ at, label: label.replace(/\0/g, ''), x, y, wp, hp, art, act, frames });
-    }
-    scenes.push({ sname: sname.replace(/\0/g, ''), flag, comps });
-  }
-  assert.equal(p, buf.length, 'exact-EOF walk');
-  return scenes;
-}
-
-test('charhub paint: native words — pitch 0x48 (both sites), name 0x85A, bank 0x1848, 9-loop, live W', () => {
-  assert.equal(u32(0x50b2c), 0xe3a01048, 'portrait pitch #0x48 @0x50b2c');
-  assert.equal(u32(0x502a0), 0xe3a02048, 'slot pitch #0x48 @0x502a0');
-  assert.equal(u32(0x50564), 0xe3550009, '9 slot comps @0x50564');
-  assert.equal(u32(0x50218), 0xe3a02d61, 'mov r2,#0x1840 @0x50218');
-  assert.equal(u32(0x5021c), 0xe2822008, 'gd+0x1848 char-slot bank @0x5021c');
-  assert.equal(u32(0x5024c), 0xe2800e85, 'name base #0x850 @0x5024c');
-  assert.equal(u32(0x50250), 0xe280000a, '+0xa -> 0x85A+code @0x50250');
-  assert.equal(u32(0x50b3c), 0xe595e020, 'live draw W [r5,#0x20] @0x50b3c (DEVICE-DERIVED)');
-  assert.equal(ROP4_CHARHUB_NATIVE.pitch, 0x48);
-  assert.equal(ROP4_CHARHUB_NATIVE.bankOffset, 0x1848);
-  assert.equal(ROP4_CHARHUB_NATIVE.nameArtBase, 0x85A);
-  assert.equal(ROP4_CHARHUB_NATIVE.slotCount, 9);
-  assert.equal(ROP4_CHARHUB_NATIVE.enableReader, 0x9027c, 'GetCountEnableChar(gd,1) @0x9027c is the ONLY count reader');
-  assert.equal(roP4CharPortraitRecord(0), 'df2138_0', '0x85A + 0 = 2138');
-  assert.equal(roP4CharPortraitRecord(8), 'df2146_0', '0x85A + 8 = 2146');
-  assert.throws(() => roP4CharPortraitRecord(9), /outside 0\.\.8/, '9 codes max (cmp #9 @0x50564)');
-});
-
-test('charhub paint: 9 cell x positions = live W/2 + (i-4)*0x48 at TWO display sizes (never baked)', () => {
-  const bank = [1, 1, 1, 1, 1, 1, 1, 1, 1];
-  const codes = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-  const a = planRoP4CharHub({ display: { w: 400, h: 240 }, bank, charCodes: codes });
-  assert.deepEqual(a.cells.map((c) => c.x), [-88, -16, 56, 128, 200, 272, 344, 416, 488],
-    'centred band: (400>>1) + (i-4)*72 -> middle cell exactly on live W/2=200');
-  const b = planRoP4CharHub({ display: { w: 360, h: 224 }, bank, charCodes: codes });
-  assert.deepEqual(b.cells.map((c) => c.x), [-108, -36, 36, 108, 180, 252, 324, 396, 468],
-    'same plan at a different LIVE width: every x shifts by (400>>1)-(360>>1) = 20');
-  a.cells.forEach((c, i) => assert.equal(c.x - b.cells[i].x, 20, `cell ${i} shifts with live W/2 only`));
-  assert.deepEqual(b.cells.map((c) => c.y), [-4, 10, 24, 38, 52, 65, 81, 94, 107],
-    'row anchors live-scale too (y_i = anchor + 50*H/100, uiscene.md §3 integer form)');
-  a.cells.forEach((c, i) => assert.equal(c.comp, 0xe + i, 'comps 0xe..0x16'));
-  assert.throws(() => planRoP4CharHub({ display: { w: 0, h: 240 }, bank }), /never bake/, 'a zero/absent live size fails closed');
-  assert.throws(() => planRoP4CharHub({ display: {}, bank }), /no live view size/);
-});
-
-test('charhub paint: permitted vs locked is the gd+0x1848 READER — nothing else', () => {
-  const bank = [1, 1, 0, 1, 1, 0, 0, 0, 1];
-  const codes = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-  const plan = planRoP4CharHub({ display: { w: 400, h: 240 }, bank, charCodes: codes });
-  assert.deepEqual(plan.cells.map((c) => c.permitted), [true, true, false, true, true, false, false, false, true]);
-  assert.deepEqual(plan.cells.map((c) => c.draw), ['portrait', 'portrait', 'locked', 'portrait', 'portrait', 'locked', 'locked', 'locked', 'portrait']);
-  assert.deepEqual(plan.cells.filter((c) => c.draw === 'portrait').map((c) => c.record),
-    ['df2138_0', 'df2139_0', 'df2141_0', 'df2142_0', 'df2146_0'], 'portrait record = 0x85A+code per permitted slot');
-  for (const c of plan.cells.filter((x) => x.draw === 'locked')) {
-    assert.equal(c.art, ROP4_CHARHUB_LOCKED_ART_ROP4.name, 'locked cells fail closed by NAMED unknown (no placeholder sprite)');
-    assert.match(c.art, /UNKNOWN: hub locked-cell art record/);
-  }
-  assert.equal(roP4CharSlotPermitted(bank, 0), true);
-  assert.equal(roP4CharSlotPermitted(bank, 2), false);
-  assert.equal(roP4CharEnableCount(bank), 5, 'GetCountEnableChar fold: 5 permitted of 9');
-  assert.throws(() => roP4CharSlotPermitted([1, 2, 3], 0), /gd\+0x1848/, 'bank must be the full 9-byte array');
-  // A permitted slot with no host code fails closed too — never an invented roster row.
-  const hole = planRoP4CharHub({ display: { w: 400, h: 240 }, bank: [1, 1, 1, 1, 1, 1, 1, 1, 1], charCodes: [0, 1] });
-  assert.equal(hole.cells[2].draw, 'empty-slot');
-  assert.ok(hole.failClosed.some((f) => /UNKNOWN: empty\/unhosted slot code/.test(f)));
-});
-
-test('charhub paint: buttons 2..7 + slot anchors are byte-equal to the re-decoded blob; rects live-scaled', () => {
-  const scenes = walkUiscene();
-  const s4 = scenes[4];
-  assert.equal(s4.sname, '4_COLLEC_PRO01');
-  assert.equal(s4.comps.length, 35);
-  for (const slot of ROP4_CHARHUB_SLOTS_ROP4) {
-    const c = s4.comps[slot.comp];
-    assert.equal(c.at, slot.blobAt, `prolist comp 0x${slot.comp.toString(16)} blob offset`);
-    assert.equal(c.label, slot.label);
-    assert.equal(c.x, slot.x);
-    assert.equal(c.y, slot.y);
-    assert.equal(c.art, slot.art);
-    assert.deepEqual(c.frames, [], 'prolist cells are FRAMELESS (display rows, never hittable)');
-  }
-  for (const btn of ROP4_CHARHUB_BUTTONS_ROP4) {
-    const c = s4.comps[btn.comp];
-    assert.equal(c.at, btn.blobAt, `button comp ${btn.comp} blob offset`);
-    assert.equal(c.label, btn.label);
-    assert.equal(c.art, btn.art);
-    assert.deepEqual(c.frames, btn.frame ? [btn.frame] : [], `button comp ${btn.comp} state cells`);
-  }
-  const plan = planRoP4CharHub({ display: { w: 400, h: 240 }, bank: [1, 1, 1, 1, 1, 1, 1, 1, 1], charCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8] });
-  assert.deepEqual(plan.buttons.map((b) => b.comp), [2, 3, 4, 5, 6, 7]);
-  assert.deepEqual({ ...plan.buttons.find((b) => b.comp === 4).rect }, { x: 43, y: 56, w: 44, h: 28 });
-  assert.deepEqual({ ...plan.buttons.find((b) => b.comp === 5).rect }, { x: 43, y: 90, w: 43, h: 25 });
-  assert.deepEqual({ ...plan.buttons.find((b) => b.comp === 6).rect }, { x: 43, y: 125, w: 43, h: 26 });
-  assert.deepEqual({ ...plan.buttons.find((b) => b.comp === 7).rect }, { x: 44, y: 162, w: 43, h: 25 });
-  assert.equal(plan.buttons.find((b) => b.comp === 2).rect, null, 'pro1bg frameless: no rect');
-  assert.equal(plan.buttons.find((b) => b.comp === 3).rect, null, 'chain frameless: no rect');
-  const other = planRoP4CharHub({ display: { w: 360, h: 224 }, bank: [1, 1, 1, 1, 1, 1, 1, 1, 1], charCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8] });
-  assert.deepEqual({ ...other.buttons.find((b) => b.comp === 4).rect }, { x: 23, y: 48, w: 44, h: 28 },
-    'button geometry re-scales from the live halves (x: -160+180+3, y: -65+112+1), never baked at 400x240');
-});
-
-test('charhub paint: hub art is UNSTAGED in the real served census — the plan fails closed by name', () => {
-  const served = new Set(fs.readdirSync(path.join(ROOT, 'public', 'assets4', 'images')));
-  for (const id of [2138, 2139, 2140, 2141, 2142, 2143, 2144, 2145, 2146]) {
-    assert.ok(!served.has(`df${id}_0.json`), `portrait gbm df${id}_0 (0x85A band) must be unstaged today (staging spec charhub-build.md §4)`);
-  }
-  const plan = planRoP4CharHub({
-    display: { w: 400, h: 240 },
-    bank: [1, 1, 0, 1, 1, 0, 0, 0, 1],
-    charCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-    stagedArt: [...served],
-  });
-  assert.ok(plan.failClosed.some((f) => /UNSTAGED: df2138_0 \(LoadGbm 0x85A\+0 @0x5024c\/@0x50250\)/.test(f)),
-    `a permitted cell names the exact unstaged record it would paint: ${plan.failClosed[0]}`);
-  assert.ok(plan.failClosed.some((f) => /UNSTAGED: hub chrome comp 5 \(04_c_m_key\)/.test(f)), 'hub chrome fails closed by name too');
-  assert.ok(plan.failClosed.some((f) => f === ROP4_CHARHUB_LOCKED_ART_ROP4.name), 'locked art named');
-  for (const c of plan.cells.filter((x) => x.draw === 'portrait')) {
-    assert.equal(c.staged, false);
-    assert.equal(c.composite, false);
-  }
-});
-
-test('charhub paint: composite refuses unstaged art before touching the target — a blank canvas scores 0', () => {
-  const target = { data: new Uint8ClampedArray(400 * 240 * 4), width: 400, height: 240 };
-  const plan = planRoP4CharHub({
-    display: { w: 400, h: 240 },
-    bank: [1, 1, 1, 1, 1, 1, 1, 1, 1],
-    charCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-  });
-  assert.throws(() => compositeRoP4CharHub(plan, target), /rop4 charhub: composite .* UNSTAGED: df2138_0/,
-    'fails closed BY NAME (the first unstaged record), not by silence');
-  assert.equal(countRop4PaintedPixels(target.data, 400 * 240), 0, 'blank canvas scores 0 — no invented pixels, no partial blit');
-  // The gate is NAME-based: with every cited record staged, the same plan
-  // composites (and a locked cell still closes the door by name).
-  const all9 = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((c) => `df${2138 + c}_0`);
-  const chrome = [35, 34, 30, 31, 32, 33];
-  const stagedPlan = planRoP4CharHub({
-    display: { w: 400, h: 240 }, bank: [1, 1, 1, 1, 1, 1, 1, 1, 1],
-    charCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-    stagedArt: [...all9, ...chrome],
-  });
-  assert.deepEqual(stagedPlan.failClosed.filter((f) => /^UNSTAGED: df213[89]|df214/.test(f)), [], 'fully staged -> no portrait fail-closes');
-  const receipt = compositeRoP4CharHub(stagedPlan, target);
-  assert.equal(receipt.painted, 0, 'the gate returns a zero-paint receipt: blit bytes are the host path, never this module');
-  assert.equal(countRop4PaintedPixels(target.data, 400 * 240), 0, 'blank canvas still scores 0');
 });
     });
   } finally {

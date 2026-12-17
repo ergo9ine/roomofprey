@@ -1,7 +1,7 @@
 // Consolidated unit suite (2 source files): tests/unit/rop6/rop6-native-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { rop6LinkedUiSounds } from '../../../src/packs/rop6/core/audio.js';
-import { createRoP6Boot, createRoP6PlayLoop, ROP6_PLAY_FONT, ROP6_PLAY_MOTION_VERBS } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, ROP6_PLAY_FONT, ROP6_PLAY_MOTION_VERBS } from '../../../src/packs/rop6/host/boot.js';
 import { getActiveRoP6PatchPolicy, setActiveRoP6PatchPolicy, STRICT_ORIGINAL_ROP6_POLICY } from '../../../src/packs/rop6/core/patches/policy.js';
 import { parseRoP6Script, parseRoP6ScriptFile } from '../../../src/packs/rop6/core/script.js';
 import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
@@ -24,6 +24,8 @@ import { ROP6_INVEN_NAME_SIZE } from '../../../src/packs/rop6/ui/inventory-scree
 import { buildRoP6TheaterParamLists, buildRoP6TheaterStrings, buildRoP6TheaterTextRule, createRoP6TheaterDraft, createRoP6TheaterParamHold, decodeRoP6TheaterScript, encodeRoP6TheaterDraft, ROP6_THEATER_EDIT_MODE, ROP6_THEATER_EDITOR_CATEGORIES, ROP6_THEATER_EDITOR_CONTENTS, ROP6_THEATER_EDITOR_TAB_W, ROP6_THEATER_GATE_OPEN, ROP6_THEATER_PARAM_HOLD_TICKS, ROP6_THEATER_PARAM_INVALID_KEY, ROP6_THEATER_PREVIEW, ROP6_THEATER_WIRE_COUNT, roP6TheaterAfterChange, roP6TheaterAtoi, roP6TheaterCategory, roP6TheaterChangeIndex, roP6TheaterCheckText, roP6TheaterContentOf, roP6TheaterDecodeParam, roP6TheaterDraftComplete, roP6TheaterEditorTwins, roP6TheaterEditTarget, roP6TheaterEncodeParam, roP6TheaterItemState, roP6TheaterNormScript, roP6TheaterParamList, roP6TheaterParamOpen, roP6TheaterPickerClose, roP6TheaterPickerItems, roP6TheaterPickerSelect, roP6TheaterPrevScript, roP6TheaterSetParam, roP6TheaterSetParamEntry, roP6TheaterStepParam, roP6TheaterString, roP6TheaterWireP, roP6TheaterWithSubType } from '../../../src/packs/rop6/ui/theater-editor-schema.js';
 import { ROP6_THM_ROW_LISTS, roP6TheaterHitCells, roP6TheaterOracleStrings, roP6TheaterRowCells, roP6ThmOracleId } from '../../../src/packs/rop6/ui/theater-touch.js';
 import { createRoP6TheaterContainer, createRoP6TheaterScrollBar, mountRoP6Theater, ROP6_THEATER_EDITOR_ANIM, ROP6_THEATER_LISTS, ROP6_THEATER_PICKER_ANIM, ROP6_THEATER_PICKER_PAGE, ROP6_THEATER_PICKER_SE, roP6DeltaFrame, roP6DeltaFrameUpdate, roP6TheaterBarTwinLive } from '../../../src/packs/rop6/ui/theater.js';
+import { createRop6TheaterHost } from '../../../src/packs/rop6/host/theater.js';
+import { wireRop6AudioEndedHook } from '../../../src/packs/rop6/host/session-boot.js';
 import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
 import { createLayoutCache } from '../../../src/render/text.js';
 import assert from 'node:assert/strict';
@@ -2964,29 +2966,26 @@ test('thm editor: tab clones follow __InitTabBtn @0x227e78 + OnKeyPress_TabBtnAr
   const { info, blobs } = loadStaged();
   const link54 = rop6LinkedUiSounds(parseRoP6Form(blobs[54]), blobs[54], info);
   const link55 = rop6LinkedUiSounds(parseRoP6Form(blobs[55]), blobs[55], info);
-  const appSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const tapStart = appSrc.indexOf('    const rop6TmTap = ');
-  const tapEnd = appSrc.indexOf('\n    const rop6TmPaint', tapStart);
-  assert.ok(tapStart > 0 && tapEnd > tapStart);
   const played = [];
-  const hostTap = Function('scope', `with (scope) { ${appSrc.slice(tapStart, tapEnd)}\nreturn rop6TmTap; }`)({
-    rop6HubScreen: { kind: 'theater', screen: tm },
-    rop6UiSound: (name) => { if (name) played.push(name); },
-    rop6UiSoundLinked: (formIndex, elName) => {
+  const hostTap = createRop6TheaterHost({
+    getHubScreen: () => ({ kind: 'theater', screen: tm }),
+    getPlay: () => null,
+    uiSound: (name) => { if (name) played.push(name); },
+    uiSoundLinked: (formIndex, elName) => {
       const m = formIndex === 53 ? link54 : formIndex === 54 ? link55 : null;
       const snd = m ? m.get(elName) : null;
       if (snd) played.push(snd);
     },
-    rop6TmPersist: () => {},
-    rop6MaybeHandleTheaterImport: () => false,
-    parseRoP6TheaterBundle: () => null,
-    importIntoRoP6TheaterState: () => ({}),
+    persist: () => {},
+    hubBack: () => {},
+    maybeHandleImport: () => false,
+    parseBundle: () => null,
+    importInto: () => ({}),
+    soundAction: () => null,
     canvas: { dataset: {} },
-    rop6HubBack: () => {},
-    rop6TheaterSoundAction: () => null,
-    play: null,
-    rop6ThmAfterTap: () => {},
-  });
+    oracleStrings: () => ({ hits: '', rows: '' }),
+    ROP6_DESIGN: { w: 1280, h: 768 },
+  }).tap;
   cat54(tm, 'Camera');
   assert.deepEqual(tm.touchRect('m_pnlTabBtnBase4_Touch'), { x: -2, y: 287, w: 322, h: 89 });
   assert.deepEqual(tm.touchRect('m_pnlTabBtnBase4_Touch#1'), { x: 320, y: 287, w: 322, h: 89 });
@@ -3022,32 +3021,27 @@ test('thm editor: tab clones follow __InitTabBtn @0x227e78 + OnKeyPress_TabBtnAr
   cat54(tm, 'ScreenEff');
   assert.deepEqual(tm.touchRect('m_pnlTabBtnBase6_Touch#5'), { x: 1068, y: 287, w: 214, h: 89 });
 
-  const audStart = appSrc.indexOf('    const rop6TmAudio = ');
-  const audEnd = appSrc.indexOf('\n    const rop6TmEnter', audStart);
-  assert.ok(audStart > 0 && audEnd > audStart);
   const audioOps = [];
-  const hostTapAudio = Function(
-    'scope',
-    `with (scope) { ${appSrc.slice(audStart, audEnd)}\n${appSrc.slice(tapStart, tapEnd)}\nreturn rop6TmTap; }`,
-  )({
-    rop6HubScreen: { kind: 'theater', screen: tm },
-    rop6UiSound: () => {},
-    rop6UiSoundLinked: () => {},
-    rop6TmPersist: () => {},
-    rop6MaybeHandleTheaterImport: () => false,
-    parseRoP6TheaterBundle: () => null,
-    importIntoRoP6TheaterState: () => ({}),
-    canvas: { dataset: {} },
-    rop6HubBack: () => {},
-    rop6TheaterSoundAction: () => null,
-    play: {
+  const hostTapAudio = createRop6TheaterHost({
+    getHubScreen: () => ({ kind: 'theater', screen: tm }),
+    getPlay: () => ({
       audio: {
         stopChannel: (bus, slot) => audioOps.push({ op: 'stop', bus, slot }),
         chPlaySound: (bus, slot, id, loop) => audioOps.push({ op: 'play', bus, slot, id, loop }),
       },
-    },
-    rop6ThmAfterTap: () => {},
-  });
+    }),
+    uiSound: () => {},
+    uiSoundLinked: () => {},
+    persist: () => {},
+    hubBack: () => {},
+    maybeHandleImport: () => false,
+    parseBundle: () => null,
+    importInto: () => ({}),
+    soundAction: () => null,
+    canvas: { dataset: {} },
+    oracleStrings: () => ({ hits: '', rows: '' }),
+    ROP6_DESIGN: { w: 1280, h: 768 },
+  }).tap;
   tm.back();
   open54(tm, 'Sound');
   const play1 = pc(tm, 'm_pnlTypeA_Touch_Line1_PlayBtn');
@@ -3791,20 +3785,12 @@ test('thm list: tick republishes the hit oracle on editor/picker transitions', (
 test('thm editor: host rop6TmTickTheater persists insert and modify commits on the 3rd close tick (OnSpriteEnd_CheckClose @0x228b5c -> CmdEditerCB_Close @0x232204)', () => {
   const { tm, server } = editorScene([[57, '407,0']]);
   const { info, blobs, tables } = loadStaged();
-  const appSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const slice = (startTok, endTok) => {
-    const i = appSrc.indexOf(startTok);
-    const j = appSrc.indexOf(endTok, i);
-    assert.ok(i > 0 && j > i, `missing slice ${startTok}..${endTok}`);
-    return appSrc.slice(i, j);
-  };
   const storage = new Map();
   let persistWrites = 0;
-  const scope = {
-    ROP6_THEATER_LS_KEY: 'rop6.theater.dat.v1',
-    rop6TheaterServer: server,
-    rop6HubScreen: { kind: 'theater', screen: tm },
-    rop6Rb: {
+  const theaterHost = createRop6TheaterHost({
+    server,
+    mounted: tm,
+    robustHost: {
       storage: {
         handle: () => ({
           getItem: (k) => storage.get(k) ?? null,
@@ -3812,25 +3798,20 @@ test('thm editor: host rop6TmTickTheater persists insert and modify commits on t
         }),
       },
     },
-    serializeRoP6TheaterDat,
-    rop6UiSound: () => {},
-    rop6UiSoundLinked: () => {},
-    rop6HubBack: () => {},
-    rop6TheaterSoundAction: () => null,
-    rop6ThmAfterTap: () => {},
-    rop6ThmPublish: () => {},
-    rop6StepTheaterPlayTick: () => {},
-    rop6TmPlayEvents: () => {},
-    rop6MaybeHandleTheaterImport: () => false,
-    parseRoP6TheaterBundle: () => null,
-    importIntoRoP6TheaterState: () => ({}),
+    serializeTheaterDat: serializeRoP6TheaterDat,
+    getHubScreen: () => ({ kind: 'theater', screen: tm }),
+    getPlay: () => ({ audio: { stopChannel: () => {}, chPlaySound: () => {} } }),
     canvas: { dataset: {} },
-    play: { audio: { stopChannel: () => {}, chPlaySound: () => {} } },
-  };
-  Function(
-    'scope',
-    `with (scope) {\n${slice('    const rop6TmPersist = ', '\n    const rop6TmEnter =')}\n${slice('    const rop6TmTap = ', '\n    const rop6TmPaint =')}\n${slice('    let rop6TmScrollKey = ', '\n    shell._rop6Theater =')}\nscope.persist = rop6TmPersist;\nscope.tap = rop6TmTap;\nscope.tick = rop6TmTickTheater;\n}`,
-  )(scope);
+    ROP6_DESIGN: { w: 1280, h: 768 },
+    soundAction: () => null,
+    maybeHandleImport: () => false,
+    parseBundle: () => null,
+    importInto: () => ({}),
+    hubBack: () => {},
+    uiSound: () => {},
+    uiSoundLinked: () => {},
+    oracleStrings: () => ({ hits: '', rows: '' }),
+  });
 
   const reloadScripts = () => {
     const raw = storage.get('rop6.theater.dat.v1');
@@ -3857,7 +3838,7 @@ test('thm editor: host rop6TmTickTheater persists insert and modify commits on t
     };
   };
 
-  scope.persist();
+  theaterHost.persist();
   assert.deepEqual(reloadScripts(), {
     dat: [[57, ['407', '0']]],
     srv: [[57, ['407', '0']]],
@@ -3866,15 +3847,15 @@ test('thm editor: host rop6TmTickTheater persists insert and modify commits on t
 
   // Insert script via confirm tap -> 3 close ticks -> reload from storage
   open54(tm, 'Delay');
-  const confirm = scope.tap(...pc(tm, 'm_pnlTouch_ConfirmBtn'));
+  const confirm = theaterHost.tap(...pc(tm, 'm_pnlTouch_ConfirmBtn'));
   assert.equal(confirm.intent, 'theater-script-confirm');
   assert.deepEqual(tm.state.editor.closing, { ticks: 3 });
   assert.deepEqual(reloadScripts().srv, [[57, ['407', '0']]], 'not yet committed before the 3rd close tick');
-  scope.tick();
-  scope.tick();
+  theaterHost.tick();
+  theaterHost.tick();
   assert.deepEqual(reloadScripts().srv, [[57, ['407', '0']]], 'still closing on tick 2');
   const writesBeforeInsert = persistWrites;
-  scope.tick();
+  theaterHost.tick();
   assert.equal(tm.state.screen, 54);
   assert.equal(persistWrites, writesBeforeInsert + 1, 'tick-time commit persisted on the 3rd close tick');
   assert.deepEqual(reloadScripts(), {
@@ -3884,14 +3865,14 @@ test('thm editor: host rop6TmTickTheater persists insert and modify commits on t
   });
 
   // Modify script via edit -> step param -> confirm tap -> 3 close ticks -> reload from storage
-  assert.equal(scope.tap(1105, 291).intent, 'theater-script-edit');
+  assert.equal(theaterHost.tap(1105, 291).intent, 'theater-script-edit');
   tm.tick();
-  assert.equal(scope.tap(...pc(tm, 'm_pnlTypeA_Touch_Line1_RBtn')).value, 6);
-  assert.equal(scope.tap(...pc(tm, 'm_pnlTouch_ConfirmBtn')).intent, 'theater-script-confirm');
-  scope.tick();
-  scope.tick();
+  assert.equal(theaterHost.tap(...pc(tm, 'm_pnlTypeA_Touch_Line1_RBtn')).value, 6);
+  assert.equal(theaterHost.tap(...pc(tm, 'm_pnlTouch_ConfirmBtn')).intent, 'theater-script-confirm');
+  theaterHost.tick();
+  theaterHost.tick();
   const writesBeforeModify = persistWrites;
-  scope.tick();
+  theaterHost.tick();
   assert.equal(persistWrites, writesBeforeModify + 1, 'tick-time modify commit persisted on the 3rd close tick');
   assert.deepEqual(reloadScripts(), {
     dat: [[57, ['407', '0']], [21, ['6']]],
@@ -3901,70 +3882,56 @@ test('thm editor: host rop6TmTickTheater persists insert and modify commits on t
 
   // Cancel close does not rewrite storage on the 3rd close tick
   open54(tm, 'Delay');
-  assert.equal(scope.tap(640, 141).intent, 'theater-back');
+  assert.equal(theaterHost.tap(640, 141).intent, 'theater-back');
   const writesBeforeCancel = persistWrites;
-  scope.tick();
-  scope.tick();
-  scope.tick();
+  theaterHost.tick();
+  theaterHost.tick();
+  theaterHost.tick();
   assert.equal(persistWrites, writesBeforeCancel);
   assert.deepEqual(reloadScripts().srv, [[57, ['407', '0']], [21, ['6']]]);
 });
 
 test('thm editor: host media-end hook routes active preview channel completion into tm.previewEnded(list), resumes menu BGM on list 10, and ignores unrelated channels (SoundCBImpl @0x18e0b8 -> CB_SoundEnd @0x229110)', () => {
   const { tm } = editorScene([[57, '407,0']]);
-  const appSrc = fs.readFileSync(path.join(here, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
-  const audStart = appSrc.indexOf('    const rop6TmAudio = ');
-  const audEnd = appSrc.indexOf('\n    const rop6TmEnter', audStart);
-  const tapStart = appSrc.indexOf('    const rop6TmTap = ');
-  const tapEnd = appSrc.indexOf('\n    const rop6TmPaint', tapStart);
-  const onEndedLine = appSrc.split('\n').find((s) => s.trimStart().startsWith('rop6AudioHost.hooks.onEnded ='));
-  assert.ok(audStart > 0 && audEnd > audStart && tapStart > 0 && tapEnd > tapStart && onEndedLine);
-
   const audioOps = [];
   const channelEnds = [];
   let publishes = 0;
   const rop6AudioHost = { hooks: {} };
   const canvas = { dataset: {} };
-  const scope = {
-    rop6HubScreen: { kind: 'theater', screen: tm },
-    rop6UiSound: () => {},
-    rop6UiSoundLinked: () => {},
-    rop6TmPersist: () => {},
-    rop6MaybeHandleTheaterImport: () => false,
-    parseRoP6TheaterBundle: () => null,
-    importIntoRoP6TheaterState: () => ({}),
-    canvas,
-    rop6HubBack: () => {},
-    rop6TheaterSoundAction: () => null,
-    titleHosts: {
-      audio: {
-        channelEnded: (bus, slot) => channelEnds.push(`${bus}:${slot}`),
-      },
+  const titleHosts = {
+    audio: {
+      channelEnded: (bus, slot) => channelEnds.push(`${bus}:${slot}`),
     },
-    rop6AudioHost,
-    play: {
-      audio: {
-        stopChannel: (bus, slot) => audioOps.push({ op: 'stop', bus, slot }),
-        chPlaySound: (bus, slot, id, loop) => audioOps.push({ op: 'play', bus, slot, id, loop }),
-      },
-    },
-    rop6ThmPublish: () => {
-      publishes += 1;
-      const o = roP6TheaterOracleStrings(tm);
-      canvas.dataset.rop6TheaterHits = o.hits;
-      canvas.dataset.rop6TheaterRows = o.rows;
-    },
-    rop6ThmAfterTap: () => { scope.rop6ThmPublish(); },
   };
-  const hostTap = Function(
-    'scope',
-    `with (scope) {\n${appSrc.slice(audStart, audEnd)}\n${appSrc.slice(tapStart, tapEnd)}\n${onEndedLine}\nreturn rop6TmTap;\n}`,
-  )(scope);
+  const play = {
+    audio: {
+      stopChannel: (bus, slot) => audioOps.push({ op: 'stop', bus, slot }),
+      chPlaySound: (bus, slot, id, loop) => audioOps.push({ op: 'play', bus, slot, id, loop }),
+    },
+  };
+  const theaterHost = createRop6TheaterHost({
+    mounted: tm,
+    getHubScreen: () => ({ kind: 'theater', screen: tm }),
+    getPlay: () => play,
+    uiSound: () => {},
+    uiSoundLinked: () => {},
+    persist: () => {},
+    hubBack: () => {},
+    maybeHandleImport: () => false,
+    parseBundle: () => null,
+    importInto: () => ({}),
+    soundAction: () => null,
+    canvas,
+    oracleStrings: (scr) => { publishes += 1; return roP6TheaterOracleStrings(scr); },
+    ROP6_DESIGN: { w: 1280, h: 768 },
+  });
+  wireRop6AudioEndedHook(rop6AudioHost, { getTitleHosts: () => titleHosts, onTheaterEnded: theaterHost.audioEnded });
+  assert.equal(typeof rop6AudioHost.hooks.onEnded, 'function', 'the host boot wires the media-end hook');
 
   // Start BGM preview (list 10, channel 0:0, id 471, loop 1)
   open54(tm, 'Sound');
   const playBtn = pc(tm, 'm_pnlTypeA_Touch_Line1_PlayBtn');
-  const startRes = hostTap(...playBtn);
+  const startRes = theaterHost.tap(...playBtn);
   assert.equal(startRes.playing, true);
   assert.deepEqual(tm.state.scriptEditer.play, { list: 10, k: 0 });
   assert.deepEqual(audioOps, [{ op: 'play', bus: 0, slot: 0, id: 471, loop: 1 }]);
@@ -3994,15 +3961,15 @@ test('thm editor: host media-end hook routes active preview channel completion i
   assert.equal(publishes, pubBeforeUnrelated + 1);
 
   // Next PlayBtn tap starts a fresh preview instead of stopping a finished one
-  const restartRes = hostTap(...playBtn);
+  const restartRes = theaterHost.tap(...playBtn);
   assert.equal(restartRes.playing, true);
   assert.deepEqual(tm.state.scriptEditer.play, { list: 10, k: 0 });
   assert.deepEqual(audioOps.at(-1), { op: 'play', bus: 0, slot: 0, id: 471, loop: 1 });
 
   // Switch to SE tab (tab 1, content 13, list 12, channel 1:1) and start SE preview
-  hostTap(...tab55(tm, 1));
+  theaterHost.tap(...tab55(tm, 1));
   audioOps.length = 0;
-  const seStart = hostTap(...pc(tm, 'm_pnlTypeA_Touch_Line1_PlayBtn'));
+  const seStart = theaterHost.tap(...pc(tm, 'm_pnlTypeA_Touch_Line1_PlayBtn'));
   assert.equal(seStart.playing, true);
   assert.deepEqual(tm.state.scriptEditer.play, { list: 12, k: 1 });
   assert.deepEqual(audioOps, [{ op: 'play', bus: 1, slot: 1, id: 37, loop: 1 }]);

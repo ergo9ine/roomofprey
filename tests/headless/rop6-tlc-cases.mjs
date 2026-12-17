@@ -215,6 +215,21 @@ async function talkTwinPoint() {
   return { x: Math.floor((x0 + talk.x + talk.w) / 2), y: talk.y + (talk.h >> 1) };
 }
 
+/** PG6-31 Form-36 tutorial overlay pauses Talent clocks until dismissed by tap (the
+ *  rop6-ing-cases shape): whenever the page publishes a tutorial (`rop6Tutorial`, e.g.
+ *  `talent:15` over the state-6 talk), tap the design centre and wait until it clears. */
+async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
+  if (String(ds.rop6Tutorial || '') === '') return false;
+  await tapDesign(page, 640, 384, input, settleMs);
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return String(v.ds.rop6Tutorial || '') === ''
+      ? { ok: true, value: v }
+      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
+  }, 10000, 'Form 36 tutorial dismisses');
+  return true;
+}
+
 /** Drain print-window text by touch until `until(o)` with no text wait up
  *  (never taps while the field is idle — that would be a field tap). */
 async function drainText(page, until, budget, describe) {
@@ -241,6 +256,7 @@ async function pressFirstOpen(page, name, timeoutMs) {
     if (Date.now() - t0 > timeoutMs) throw new Error('no open pair within ' + timeoutMs + ' ms');
     const o = await oracle(page);
     assert.equal(o.ds.rop6State, 'play', `the walk stays in play (${o.ds.rop6State}:${o.ds.rop6Play || ''})`);
+    if (await dismissTutorialIfShown(page, o.ds)) continue; // PG6-31: the Form-36 overlay pauses the Talent clocks
     const tl = o.ds.rop6TalentLive ? JSON.parse(o.ds.rop6TalentLive) : null;
     const hits = parseHits(o.ds.rop6TalentHits);
     if (hits.length === 2 && tl && tl.sel && tl.sel.ph === 'open') {
@@ -252,13 +268,15 @@ async function pressFirstOpen(page, name, timeoutMs) {
       const leg = a.ds.rop6TalentTap || '';
       assert.ok(leg.indexOf(':pressed') > 0, `the ${name} panel press lands (${leg})`);
       await poll(page, async () => {
-        const v = await oracle(page);
+        let v = await oracle(page);
+        if (await dismissTutorialIfShown(page, v.ds)) v = await oracle(page);
         return !v.ds.rop6TalentHits ? { ok: true, value: v } : { ok: false, detail: 'pair still open' };
       }, 60000, 'the pair closes after the press');
       // The leg fires after the pair outro and chases at the next tick: wait
       // for the verdict in the cross path (TL reads it the same way).
       const g = await poll(page, async () => {
-        const v = await oracle(page);
+        let v = await oracle(page);
+        if (await dismissTutorialIfShown(page, v.ds)) v = await oracle(page);
         return String(v.ds.rop6Cross || '').indexOf('verdict:talent:') >= 0 ? { ok: true, value: v } : { ok: false, detail: `cross=${v.ds.rop6Cross || '-'} waits=${v.ds.rop6Waits || '-'}` };
       }, 60000, 'the press fires its verdict leg');
       return { line, leg, cross: String(g.ds.rop6Cross || '') };
@@ -334,6 +352,7 @@ const rop6TlcMap8InsideSaveContinuesBand = {
       if (Date.now() - t0 > 780000) throw new Error('the bad-end save never landed');
       const o = await oracle(page);
       assert.equal(o.ds.rop6State, 'play', 'the walk stays in play');
+      if (await dismissTutorialIfShown(page, o.ds)) continue; // PG6-31: the Form-36 overlay pauses the Talent clocks (and the save it heads to)
       if (String(o.ds.rop6Save || '') === 'saved:8398') break;
       const tl = o.ds.rop6TalentLive ? JSON.parse(o.ds.rop6TalentLive) : null;
       const hits = parseHits(o.ds.rop6TalentHits);
@@ -345,7 +364,8 @@ const rop6TlcMap8InsideSaveContinuesBand = {
         await tapDesign(page, cell.x + (cell.w >> 1), cell.y + (cell.h >> 1), 'touch', 250);
         presses += 1;
         await poll(page, async () => {
-          const v = await oracle(page);
+          let v = await oracle(page);
+          if (await dismissTutorialIfShown(page, v.ds)) v = await oracle(page);
           return !v.ds.rop6TalentHits ? { ok: true, value: v } : { ok: false, detail: 'pair still open' };
         }, 60000, 'the pair closes after the press');
         continue;
@@ -454,11 +474,12 @@ const rop6TlcLifecycleTalentSkip = {
     await hubContinue(page, baseUrl, '&block=8351&offset=8000');
     // to the first open pair (the form is live, no game save has landed)
     const q1 = await poll(page, async () => {
-      const v = await oracle(page);
+      let v = await oracle(page);
+      if (await dismissTutorialIfShown(page, v.ds)) v = await oracle(page);
       const tl = v.ds.rop6TalentLive ? JSON.parse(v.ds.rop6TalentLive) : null;
       if (tl && tl.sel && tl.sel.ph === 'open') return { ok: true, value: { v, tl } };
       if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) await tapDesign(page, 640, 300, 'touch', 200);
-      return { ok: false, detail: `waits=${v.ds.rop6Waits} talent=${v.ds.rop6TalentLive || '-'}` };
+      return { ok: false, detail: `waits=${v.ds.rop6Waits} talent=${v.ds.rop6TalentLive || '-'} tut=${v.ds.rop6Tutorial || '-'}` };
     }, 300000, 'the first question opens');
     // rop6TalentLive publishes ONLY while the form lives (app.js rop6TlPublish
     // clears it otherwise), so the open pair IS the liveness proof.

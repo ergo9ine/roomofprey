@@ -37,14 +37,15 @@ import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
 } from '../../src/packs/rop3/core/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { ROP3_TERMINAL_WAITS } from '../../src/packs/rop3/core/boot.js';
+import { ROP3_TERMINAL_WAITS } from '../../src/packs/rop3/host/boot.js';
 // Shell-surface proofs (RoP3) — every tap point is read from the decoded td/
 // data bank; the RoP3 MAIN MENU rows are the documented bank exception and come
 // from the committed ROP3_MAINMENU_ROWS geometry (MainMenu_checkTouchPoint
 // @0x70afc hardcodes them).
 import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
 import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudTapKey, hudBandRect, describeHudBandDraw } from '../../src/packs/rop3/render/hud.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudBandRect, describeHudBandDraw } from '../../src/packs/rop3/render/hud.js';
+import { hudTapKey } from '../../src/packs/rop3/core/hud-input.js';
 import { tabStripHitMap, gameMenuActOutcome } from '../../src/packs/rop3/render/menu.js';
 import { ROP3_SYS_ROWS } from '../../src/packs/rop3/render/secondary.js';
 import {

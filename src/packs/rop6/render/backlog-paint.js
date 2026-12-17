@@ -16,6 +16,7 @@
  * @module render/rop6/backlog-paint
  */
 import {
+  ROP6_BACKLOG_DIM,
   ROP6_BACKLOG_LINE_STEP,
   ROP6_BACKLOG_RECTS,
   ROP6_BACKLOG_VOICE_W,
@@ -24,7 +25,9 @@ import {
 export const ROP6_BACKLOG_RULE_SET = 0x146; // SetSprite(0x146,4,1) @0x15d714-1e
 
 /** Build the paint plan (no canvas needed). Rules step 60px from the window
- *  y0 while < contents bottom (`__DrawLine` loop @0x15dce8-f0). */
+ *  y0 while < contents bottom (`__DrawLine` loop @0x15dce8-f0). The plan opens
+ *  with the [P6-UI-09] full-screen 80% modal `dim` op so a host that replays
+ *  the plan can never leak the room/HUD behind the log. */
 export function planRoP6Backlog(screen) {
   const c = ROP6_BACKLOG_RECTS.contents;
   const w = screen.window();
@@ -34,20 +37,33 @@ export function planRoP6Backlog(screen) {
   }
   const rows = screen.paintRows().filter((r) => {
     const bottom = r.top + r.height * ROP6_BACKLOG_LINE_STEP;
-    return bottom > c.y && r.top < c.y + c.h;
+    return bottom > c.y && r.top < c.y + c.h && (r.nameRect || r.bodyRect);
   });
-  return { rules, rows, window: w };
+  return { dim: ROP6_BACKLOG_DIM, rules, rows, window: w };
 }
 
 /** [p6-VPF] F6: the voice-button art (the m_sgVoiceBtn_Sample clone source,
  *  form 29 @580, slot 0 = set 326 data 7 = 72x72 = ROP6_BACKLOG_VOICE_W). */
 export const ROP6_BACKLOG_VOICE_ART = Object.freeze({ set: 0x146, data: 6, cut: 0 }); // [p6-VPF] VPF3: m_sgVoiceBtn_Sample @580 slot 1 (the 16-cut loop); cut steps on the backlog tick
 
-/** Paint the plan. Returns {texts, fills, voices, voicesArt, voicesFill,
- *  rules}. `images.voice(rect)` (optional) probes host art: truthy skips
- *  the fill (the host paints the 326:7 clone in its own pass); falsy or
- *  absent keeps the legacy flagged fill so a blank buffer still fails. */
+/** [P6-UI-09] Paint the full-screen 80% modal veil. Canvas-shaped sinks get
+ *  the explicit `rgba(0,0,0,0.80)` fill before any rule/row; op-sink hosts
+ *  (`index.js`) already own the same veil and replay `plan.dim`, so the module
+ *  never double-darkens a host that exposes no writable `fillStyle`. */
+function paintRoP6BacklogDim(ctx, dim) {
+  if (!dim || typeof ctx.fillStyle !== 'string') return 0;
+  ctx.fillStyle = dim.css;
+  ctx.fillRect(dim.x, dim.y, dim.w, dim.h);
+  return 1;
+}
+
+/** Paint the plan. Returns {dim, dimPlanned, texts, fills, voices,
+ *  voicesArt, voicesFill, rules}. `images.voice(rect)` (optional) probes host
+ *  art: truthy skips the fill (the host paints the 326:7 clone in its own
+ *  pass); falsy or absent keeps the legacy flagged fill so a blank buffer
+ *  still fails. */
 export function paintRoP6Backlog(ctx, plan, images = null) {
+  const dim = paintRoP6BacklogDim(ctx, plan.dim);
   let texts = 0;
   let fills = 0;
   let voices = 0;
@@ -94,7 +110,7 @@ export function paintRoP6Backlog(ctx, plan, images = null) {
       }
     }
   }
-  return { texts, fills, voices, voicesArt, voicesFill, rules };
+  return { dim, dimPlanned: plan.dim ? 1 : 0, texts, fills, voices, voicesArt, voicesFill, rules };
 }
 
 /** Scrollbar thumb for the window (the [0xf0] sprite block @0x15dd8a-c8 sizes

@@ -13,7 +13,11 @@ import { cursorStartPointRoP2, cursorVisualAfterRefreshRoP2, cursorVisualInitRoP
 import { applyPointer, createMiniGame, KEY, miniKeyProcClearsLatch, stepMiniGame } from '../../../src/packs/rop2/core/minigames/index.js';
 import { cursorOps } from '../../../src/packs/rop2/core/minigames/puzzle.js';
 import { createRoP2PatchPolicy, ROP2_APPROVED_PATCHES, setActiveRoP2PatchPolicy } from '../../../src/packs/rop2/core/patches/policy.js';
-import { encodeItemSave, encodeRunSave, hasValidRunSaveData, decodeRunSave } from '../../../src/packs/rop2/core/saves.js';
+import { createRoP2Options, cycleOption, ifChangeThenSave, synchOptions } from '../../../src/packs/rop2/core/options.js';
+import { executeRoP2MenuIntent } from '../../../src/packs/rop2/host/menus.js';
+import { createRop2OptionsHost } from '../../../src/packs/rop2/host/options.js';
+import { createRop2HostState, purchaseRop2TitleItem } from '../../../src/packs/rop2/host/state.js';
+import { encodeItemSave, encodeRunSave, hasValidRunSaveData, decodeRunSave, decodeItemSave } from '../../../src/packs/rop2/core/saves.js';
 import { decodeRoP2FunctionBytes, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
 import { rop2SkyHoldByte } from '../../../src/packs/rop2/core/sky.js';
 import { RoP2GameSession } from '../../../src/packs/rop2/core/vm.js';
@@ -24,7 +28,8 @@ import { rop2GameOverPlanAt } from '../../../src/packs/rop2/render/gameover.js';
 import { describeRoP2MenuDraw } from '../../../src/packs/rop2/render/menu.js';
 import { planRoomSprites, roP2TimerReadout } from '../../../src/packs/rop2/render/room.js';
 import { describeRoP2NetManageDraw, rop2HelpBodyHeight } from '../../../src/packs/rop2/render/secondary.js';
-import { rop2SelectTimerValue, selectRowAt } from '../../../src/packs/rop2/render/select.js';
+import { selectRowAt } from '../../../src/packs/rop2/render/select.js';
+import { rop2SelectTimerValue } from '../../../src/packs/rop2/core/select-rules.js';
 import { createLoadedMotionState, simulateRuntimeCollision } from '../../../src/packs/rop2/render/sprite.js';
 import { rop2GetLineWidth, rop2OpenTextBox, rop2TextBoxDrawPlan } from '../../../src/packs/rop2/render/textbox.js';
 import { cashOfflineZoneAt, describeRoP2ResReqDraw, describeRoP2TitleDraw, rop2ConfirmInfoLines, startMenuRowAt, titleHelpPageAt } from '../../../src/packs/rop2/render/title.js';
@@ -409,6 +414,71 @@ test('ROP2-B18 (part 2): QuickMenu errMerge icon, solo pass/3 slots, halfword it
   }
 });
 
+test('ROP2-B18 (part 3): time-reset filters pending 16..51 and scene 15 avoids duplicate pending 16 (S11-R7-01)', () => {
+  const scenario = loadRoP2Scenario(JSON.parse(fs.readFileSync(MAPS_PATH, 'utf8')));
+  const maps = [...scenario.byScene.values()].map((m) => ({ ...m, id: m.sceneId }));
+  const dims = new Map(maps.flatMap((m) => [[m.imageId, { w: 240, h: 400 }], [m.header.scene, { w: 240, h: 400 }]]));
+  const settle = (s) => {
+    for (let i = 0; i < 512 && (s.wait !== null || s.funcQueue.length > 0); i += 1) {
+      if (s.wait === 'dialogue') s.advanceDialogue();
+      else if (s.wait === 'popup') s.dismissPopup();
+      else if (s.wait === 'gameover') break;
+      else s.tick();
+    }
+  };
+  for (const mode of ['strict-original', 'patched']) {
+    const { policy, events } = makeTracked(mode);
+    const nativeReset = makeBareSession(policy);
+    nativeReset.game.itemSlots = [15, 16, 51, 52, 130];
+    nativeReset._applyRoP2TimeGameOverReset();
+    assert.deepEqual(nativeReset.game.itemSlots, [15, 52, 130]);
+    assert.equal('pendingBagPickups' in nativeReset.game, false);
+
+    const qReset = makeBareSession(policy);
+    qReset.game.itemSlots = [15, 16, 51, 52];
+    qReset.game.pendingBagPickups = [15, 16, 51, 52].map((itemId, i) => ({ itemId, via: i === 3 ? 'op32' : 'op31', mapId: i + 1 }));
+    qReset._applyRoP2TimeGameOverReset();
+    assert.deepEqual(qReset.game.itemSlots, [15, 52]);
+    assert.deepEqual(qReset.game.pendingBagPickups.map((e) => e.itemId), mode === 'patched' ? [15, 52] : [15, 16, 51, 52]);
+
+    const s = new RoP2GameSession({ maps, sprites: [], imageDimensions: dims, gamePack: ROP2_PACK, clearCount: 0, patchPolicy: policy });
+    s.enterMap(4); settle(s);
+    s.game.itemSlots = Array.from({ length: 12 }, (_, i) => i + 1);
+    s.funcQueue.push({ id: 32, pc: 0, instructions: s.decodeFunction(s.mapsById.get(4), 32) });
+    s.pump(); settle(s);
+    s.enterMap(15); settle(s);
+    const ckpt = s.exportCheckpoint();
+    s.importCheckpoint(ckpt);
+    ckpt.rop2.state.itemSlots.pop();
+    s.importCheckpoint(ckpt);
+    if (mode === 'strict-original') {
+      assert.equal(events.length, 0);
+      assert.equal(s.game.pendingBagPickups, undefined);
+      assert.equal(s.game.itemSlots.includes(16), true);
+    } else {
+      assert.equal(s.game.itemSlots.length, 11);
+      assert.equal(s.game.itemSlots.includes(16), false);
+      assert.deepEqual(s.game.pendingBagPickups, [{ itemId: 16, via: 'op31', mapId: 4 }]);
+      assert.equal(s.deliverPendingPickup(), true);
+      assert.equal(s.wait, 'popup');
+      assert.equal(s.popup?.itemId, 16);
+      assert.deepEqual(s.game.pendingBagPickups, []);
+      s.dismissPopup(); settle(s);
+      s.game.itemSlots = s.game.itemSlots.filter((id) => id !== 16);
+      s.enterMap(15); settle(s);
+      assert.equal(s.game.itemSlots.includes(16), true);
+      const dup = makeBareSession(policy);
+      dup.game.itemSlots = Array.from({ length: 12 }, (_, i) => i + 1);
+      const op32 = { opcode: 32, operands: Uint8Array.from([77]), offset: 0 };
+      dup.execute({ id: 0, pc: 0, instructions: [op32] }, op32);
+      dup.execute({ id: 0, pc: 0, instructions: [op32] }, op32);
+      assert.equal(dup.game.pendingBagPickups.length, 2);
+      assertFired(events, 'ROP2-B18', 'GameFrame_freeGameOver:filter-pending-ch2-items');
+      assertFired(events, 'ROP2-B18', 'EventMgr_op32:skip-duplicate-pending-16');
+    }
+  }
+});
+
 /* =========================================================================
  * ROP2-B19: Collection Rewards, CashShop Full-Bag, Save Validity & Errors
  * ========================================================================= */
@@ -490,8 +560,11 @@ test('ROP2-B19 (part 1): collection bag-full defer, New Game ia reset vs Restart
   assert.equal(res.patched.hasEmptyAt, false);
   assert.equal(res.patched.validHelper, false);
   assert.equal(res.patched.savedShowHero, 0x0101);
-  assert.deepEqual(res.patched.newGameSlots, []);
-  assert.equal(res.patched.newGameCollSwitch, 0);
+  // Native Item_removeAllExceptCollItem @0x57074 keeps exactly 130/131/132;
+  // the port must preserve that authored collection-key carry (ending-27's
+  // special 3F profile key) instead of emptying the bag.
+  assert.deepEqual(res.patched.newGameSlots, [130]);
+  assert.equal(res.patched.newGameCollSwitch, 4);
 
   for (const site of [
     'Collection_Proc:defer-full-bag-reward',
@@ -500,6 +573,68 @@ test('ROP2-B19 (part 1): collection bag-full defer, New Game ia reset vs Restart
     'GameData_LoadGame:newgame-reset-ia',
   ]) {
     assertFired(res.patched.events, 'ROP2-B19', site);
+  }
+});
+
+test('ROP2-B19 (part 1b): native New Game keeps the profile-key 131 and collection latches (ending-27 prerequisite)', () => {
+  const { policy, events } = makeTracked('patched');
+  const storage = makeMemStorage();
+  const game = {
+    itemSlots: [], collSwitch: 0, clearCount: 0, keywordBytes: [], profileSwitchBytes: [],
+    endingBytes: [], listUpCharBytes: [], digitKey0: [-1, -1, -1], analogKey0: [-1, -1, -1],
+    switches: [], eventSwitches: [], timers: [], showHero: 0, playTimeMs: 0, rankTimeMs: 0,
+  };
+  const saves = createRoP2SavesAdapter({
+    storage,
+    policy,
+    session: {
+      saveGameState: () => game,
+      saveProfileState: () => ({ options: [2, 1, 0, 3, 0, 0, 1], endings: [0, 0, 0, 0], smsAgreeCount: 0 }),
+      saveItemState: () => ({ itemSlots: game.itemSlots, collSwitch: game.collSwitch }),
+    },
+  });
+  const at = Buffer.from(encodeRunSave({ mapId: 0, playTimeMs: 0, showHero: 0 })).toString('hex');
+  const ia = Buffer.from(encodeItemSave({ itemSlots: [7, 130, 131], collSwitch: 6 })).toString('hex');
+  storage.setItem(saves.envelopeKeys.runKey, JSON.stringify({ format: 'roomofprey2-native-save-v1', at, ia }));
+  saves.beginNewGame({ options: [2, 1, 0, 3, 0, 0, 1], endings: [0, 0, 0, 0], smsAgreeCount: 0 }, { policy });
+  // Item_removeAllExceptCollItem @0x57074: 7 is dropped, 130/131 stay; the
+  // reward latch byte is restored from the ia record, not zeroed by the port.
+  assert.deepEqual(game.itemSlots, [130, 131]);
+  assert.equal(game.collSwitch, 6);
+  assertFired(events, 'ROP2-B19', 'GameData_LoadGame:newgame-reset-ia');
+});
+
+test('ROP2-B19 (part 1c): empty kept bag preserves the claimed collSwitch latch (E27-SRC-01)', () => {
+  for (const mode of ['strict-original', 'patched']) {
+    const { policy } = makeTracked(mode);
+    const storage = makeMemStorage();
+    const game = {
+      itemSlots: [], collSwitch: 0, clearCount: 0, keywordBytes: [],
+      profileSwitchBytes: [], endingBytes: [], listUpCharBytes: [],
+      digitKey0: [-1, -1, -1], analogKey0: [-1, -1, -1],
+      switches: [], eventSwitches: [], timers: [], showHero: 0, playTimeMs: 0, rankTimeMs: 0,
+    };
+    const saves = createRoP2SavesAdapter({
+      storage,
+      policy,
+      session: {
+        saveGameState: () => game,
+        saveProfileState: () => ({ options: [2, 1, 0, 3, 0, 0, 1], endings: [0, 0, 0, 0], smsAgreeCount: 0 }),
+        saveItemState: () => ({ itemSlots: game.itemSlots, collSwitch: game.collSwitch }),
+      },
+    });
+    const at = Buffer.from(encodeRunSave({ mapId: 0, playTimeMs: 0, showHero: 0 })).toString('hex');
+    // 7 is not a collection key, so the native keep-test leaves an EMPTY bag;
+    // GameData_LoadGame @0x4235c-0x4236c still stores ia[0x18]=6 unconditionally.
+    const ia = Buffer.from(encodeItemSave({ itemSlots: [7], collSwitch: 6 })).toString('hex');
+    storage.setItem(saves.envelopeKeys.runKey, JSON.stringify({ format: 'roomofprey2-native-save-v1', at, ia }));
+    saves.beginNewGame({ options: [2, 1, 0, 3, 0, 0, 1], endings: [0, 0, 0, 0], smsAgreeCount: 0 }, { policy });
+    assert.deepEqual(game.itemSlots, [], `${mode}: non-collection 7 is dropped`);
+    assert.equal(game.collSwitch, 6, `${mode}: claimed collection latch survives the empty kept bag`);
+    const env = JSON.parse(storage.getItem(saves.envelopeKeys.runKey));
+    const decoded = decodeItemSave(Buffer.from(env.ia, 'hex'));
+    assert.deepEqual(decoded.itemSlots, [], `${mode}: auto-saved ia has the empty kept bag`);
+    assert.equal(decoded.collSwitch, 6, `${mode}: auto-saved ia preserves collSwitch 6`);
   }
 });
 
@@ -654,6 +789,143 @@ test('ROP2-B19 (part 2): CashShop bag-full refusal, delete/save failure propagat
   }
 });
 
+test('ROP2-B19 (part 2b): cash save failure rolls back tentative key, retries same key; strict keeps native mutation', () => {
+  const assets = makeFakeAssets();
+  function makeRig(mode, slots, collSwitch) {
+    const { policy, events } = makeTracked(mode);
+    const game = { itemSlots: [...slots], collSwitch };
+    const bagRef = game.itemSlots;
+    let quota = true;
+    const map = new Map();
+    const storage = {
+      map,
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => {
+        if (quota) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; }
+        map.set(k, String(v));
+      },
+      removeItem: (k) => { map.delete(k); },
+    };
+    const saves = createRoP2SavesAdapter({
+      storage,
+      policy,
+      session: {
+        saveGameState: () => game,
+        saveProfileState: () => ({ options: [2, 1, 0, 3, 0, 0, 1], endings: [0, 0, 0, 0], smsAgreeCount: 0 }),
+        saveItemState: () => ({ itemSlots: game.itemSlots, collSwitch: game.collSwitch }),
+      },
+    });
+    const storedIa = () => {
+      const raw = storage.getItem(saves.envelopeKeys.runKey);
+      return raw ? decodeItemSave(Buffer.from(JSON.parse(raw).ia, 'hex')) : null;
+    };
+    return { policy, events, game, bagRef, saves, storage, storedIa, recover: () => { quota = false; } };
+  }
+
+  // Patched, real adapter: setItem throws QuotaExceededError, the adapter
+  // returns false, and only the tentative key/bit roll back (in place).
+  const rig = makeRig('patched', [], 0);
+  assert.deepEqual(purchaseRop2TitleItem(rig.game, rig.saves, 0, rig.policy), { ok: false, reason: 'save-failed' });
+  assert.equal(rig.game.itemSlots, rig.bagRef);
+  assert.deepEqual(rig.game.itemSlots, []);
+  assert.equal(rig.game.collSwitch, 0);
+  assert.equal(rig.storage.map.size, 0);
+  assertFired(rig.events, 'ROP2-B19', 'GameData_SaveItemData:cash-save-failure');
+
+  // Patched, thrown save: other items/bits survive; success after recovery
+  // persists only the real purchases (no phantom 130 from the refusal).
+  const throwRig = makeRig('patched', [7], 4);
+  assert.deepEqual(
+    purchaseRop2TitleItem(throwRig.game, { saveItemRecord: () => { throw new Error('QuotaExceededError'); } }, 1, throwRig.policy),
+    { ok: false, reason: 'save-failed' },
+  );
+  assert.equal(throwRig.game.itemSlots, throwRig.bagRef);
+  assert.deepEqual(throwRig.game.itemSlots, [7]);
+  assert.equal(throwRig.game.collSwitch, 4);
+  const haveRig = makeRig('patched', [130], 0);
+  assert.deepEqual(purchaseRop2TitleItem(haveRig.game, haveRig.saves, 0, haveRig.policy), { ok: false, reason: 'save-failed' });
+  assert.deepEqual(haveRig.game.itemSlots, [130]);
+  assert.equal(haveRig.game.collSwitch, 0);
+
+  rig.recover();
+  assert.equal(purchaseRop2TitleItem(rig.game, rig.saves, 0, rig.policy), true);
+  assert.deepEqual(rig.game.itemSlots, [130]);
+  assert.equal(rig.game.collSwitch, 1);
+  assert.deepEqual(rig.storedIa().itemSlots, [130]);
+  assert.equal(purchaseRop2TitleItem(rig.game, rig.saves, 1, rig.policy), true);
+  assert.deepEqual(rig.game.itemSlots, [130, 131]);
+  assert.equal(rig.game.collSwitch, 3);
+  assert.deepEqual(rig.storedIa().itemSlots, [130, 131]);
+  assert.equal(rig.storedIa().collSwitch, 3);
+
+  // Patched full-bag refusal is untouched.
+  const fullRig = makeRig('patched', Array.from({ length: 12 }, (_, i) => i + 1), 0);
+  fullRig.recover();
+  assert.deepEqual(purchaseRop2TitleItem(fullRig.game, fullRig.saves, 0, fullRig.policy), { ok: false, reason: 'bag-full' });
+  assert.deepEqual(fullRig.game.itemSlots, Array.from({ length: 12 }, (_, i) => i + 1));
+  assert.equal(fullRig.game.collSwitch, 0);
+
+  // Strict-original: native mutation and plain false return are preserved.
+  const strictRig = makeRig('strict-original', [], 0);
+  assert.equal(purchaseRop2TitleItem(strictRig.game, strictRig.saves, 0, strictRig.policy), false);
+  assert.deepEqual(strictRig.game.itemSlots, [130]);
+  assert.equal(strictRig.game.collSwitch, 1);
+  assert.equal(strictRig.events.length, 0);
+  strictRig.recover();
+  assert.equal(purchaseRop2TitleItem(strictRig.game, strictRig.saves, 1, strictRig.policy), true);
+  assert.deepEqual(strictRig.storedIa().itemSlots, [130, 131]);
+
+  // UI: accurate save-failure (not bag-full), same-key retry, then success.
+  const uiRig = makeRig('patched', [], 0);
+  const errs = [];
+  const title = createRoP2TitleAdapter({
+    policy: uiRig.policy,
+    assets: () => assets,
+    content: () => CONTENT,
+    publish: (k, v) => { if (k === 'rop2TitleError') errs.push(v); },
+    gameTickMs: 50,
+    session: {
+      titleHasSave: () => true,
+      titleSaveInfo: () => ({ miniMapIdx: 0, mapTitleIdx: 0, teamIdx: 0, playTimeMs: 0 }),
+      saveItemState: () => ({ itemSlots: uiRig.game.itemSlots, collSwitch: uiRig.game.collSwitch }),
+      titlePurchaseItem: (item) => purchaseRop2TitleItem(uiRig.game, uiRig.saves, item, uiRig.policy),
+    },
+  });
+  title.mount();
+  title.handlePointer(120, 200);
+  title.handlePointer(120, 200);
+  title.tick(50 * 40);
+  for (let i = 0; i < 4; i += 1) title.handleKey('down');
+  title.handleKey('OK');
+  title.handleKey('OK');
+  title.handleKey('OK');
+  title.handleKey('OK');
+  title.handleKey('left');
+  title.handleKey('OK');
+  assert.equal(title.flushHostFrameTail(), false);
+  const failMsg = [...errs].reverse().find(Boolean) ?? '';
+  assert.ok(failMsg.includes('save-failed'), failMsg);
+  assert.ok(!failMsg.includes('가방이 가득'), failMsg);
+  assert.deepEqual(uiRig.game.itemSlots, []);
+  assert.equal(uiRig.game.collSwitch, 0);
+  assert.equal(uiRig.storage.map.size, 0);
+  assert.equal(title.status().cash.screen, 'shop');
+  assert.equal(title.status().cash.shopSel, 0);
+  assert.deepEqual(title.status().cash.owned, [false, false]);
+  assertFired(uiRig.events, 'ROP2-B19', 'NetMenu_buySuc:bag-full-refusal');
+  uiRig.recover();
+  title.handleKey('OK');
+  title.handleKey('OK');
+  title.handleKey('OK');
+  title.handleKey('left');
+  title.handleKey('OK');
+  assert.equal(title.flushHostFrameTail(), true);
+  assert.deepEqual(uiRig.game.itemSlots, [130]);
+  assert.equal(uiRig.game.collSwitch, 1);
+  assert.deepEqual(uiRig.storedIa().itemSlots, [130]);
+  assert.equal(title.status().cash.screen, 'success');
+});
+
 /* =========================================================================
  * ROP2-B20: Collection Keywords, Minimap Remap, Textbox, Title & Menus
  * ========================================================================= */
@@ -696,7 +968,34 @@ test('ROP2-B20: Hub footer, Keyword 9/1/3/cancel/kwTab, Minimap remap, Mode-2 te
     const titlePlan = describeRoP2TitleDraw({ mot: 1, cell: 0, frm: 1 }, { policy });
     const pressAlpha = titlePlan.draws.find((d) => d.kind === 'image' && d.bank === 'PRESS')?.alpha ?? 0;
     const roomLine = rop2ConfirmInfoLines({ miniMapIdx: 0, mapTitleIdx: 2, teamIdx: 0, playTimeMs: 1000 }, CONTENT, { policy })[0];
-    const cashHit = cashOfflineZoneAt(60, 329, { policy });
+    // ROP2-B20 cash Y correction (S07-30/S23-13): reference drawn rows
+    // 312..328 vs native zones 311..328; live 320x480 shifts the centre
+    // by (+40,+40) (CX 120->160, CY 200->240). Isolated probe policies so
+    // cash telemetry can be asserted per screen.
+    const cashTable = {};
+    const cashEventsByScreen = {};
+    for (const screen of ['confirmA', 'confirmB', 'offline', 'detail']) {
+      const cashProbe = makeTracked(mode);
+      for (const [zone, x] of [['yes', 60], ['no', 150]]) {
+        for (const y of [310, 311, 312, 328, 329]) {
+          cashTable[`ref:${screen}:${zone}:${y}`] = cashOfflineZoneAt(x, y, { policy: cashProbe.policy, screen });
+        }
+      }
+      cashEventsByScreen[screen] = cashProbe.events;
+      events.push(...cashProbe.events);
+    }
+    const liveCashTable = {};
+    const liveCashEventsByScreen = {};
+    for (const screen of ['confirmA', 'confirmB', 'offline', 'detail']) {
+      const cashProbe = makeTracked(mode);
+      for (const [zone, x] of [['yes', 100], ['no', 180]]) {
+        for (const y of [350, 351, 352, 368, 369]) {
+          liveCashTable[`live:${screen}:${zone}:${y}`] = cashOfflineZoneAt(x, y, { lcdW: 320, lcdH: 480, policy: cashProbe.policy, screen });
+        }
+      }
+      liveCashEventsByScreen[screen] = cashProbe.events;
+      events.push(...cashProbe.events);
+    }
     const helpHit = titleHelpPageAt(50, 290, { policy });
     const helpH = rop2HelpBodyHeight(policy);
 
@@ -714,7 +1013,10 @@ test('ROP2-B20: Hub footer, Keyword 9/1/3/cancel/kwTab, Minimap remap, Mode-2 te
       phantom,
       pressAlpha,
       roomLine,
-      cashHit,
+      cashTable,
+      cashEventsByScreen,
+      liveCashTable,
+      liveCashEventsByScreen,
       helpHit,
       helpH,
     };
@@ -731,7 +1033,6 @@ test('ROP2-B20: Hub footer, Keyword 9/1/3/cancel/kwTab, Minimap remap, Mode-2 te
   assert.equal(res['strict-original'].phantom, 4);
   assert.equal(res['strict-original'].pressAlpha, 255);
   assert.equal(res['strict-original'].roomLine, '1층 파이프의 방');
-  assert.equal(res['strict-original'].cashHit, -1);
   assert.equal(res['strict-original'].helpHit, -1);
   assert.equal(res['strict-original'].helpH, 62);
 
@@ -746,9 +1047,55 @@ test('ROP2-B20: Hub footer, Keyword 9/1/3/cancel/kwTab, Minimap remap, Mode-2 te
   assert.equal(res.patched.phantom, -1);
   assert.notEqual(res.patched.pressAlpha, 255);
   assert.equal(res.patched.roomLine, '1층 파이프의 방2');
-  assert.equal(res.patched.cashHit, 'yes');
   assert.equal(res.patched.helpHit, 'body');
   assert.equal(res.patched.helpH, 90);
+
+  // Cash-offline Y table (S07-30/S23-13): strict keeps native 311..328 on
+  // every screen; patched confirm/offline cover exactly the drawn
+  // 312..328 (positive hits at 312/328, no invisible hit at 329); patched
+  // detail keeps native 311..328 unshifted.
+  for (const screen of ['confirmA', 'confirmB', 'offline']) {
+    for (const zone of ['yes', 'no']) {
+      assert.equal(res['strict-original'].cashTable[`ref:${screen}:${zone}:310`], -1);
+      assert.equal(res['strict-original'].cashTable[`ref:${screen}:${zone}:311`], zone);
+      assert.equal(res['strict-original'].cashTable[`ref:${screen}:${zone}:312`], zone);
+      assert.equal(res['strict-original'].cashTable[`ref:${screen}:${zone}:328`], zone);
+      assert.equal(res['strict-original'].cashTable[`ref:${screen}:${zone}:329`], -1);
+      assert.equal(res.patched.cashTable[`ref:${screen}:${zone}:310`], -1);
+      assert.equal(res.patched.cashTable[`ref:${screen}:${zone}:311`], -1);
+      assert.equal(res.patched.cashTable[`ref:${screen}:${zone}:312`], zone);
+      assert.equal(res.patched.cashTable[`ref:${screen}:${zone}:328`], zone);
+      assert.equal(res.patched.cashTable[`ref:${screen}:${zone}:329`], -1);
+      assert.equal(res['strict-original'].liveCashTable[`live:${screen}:${zone}:351`], zone);
+      assert.equal(res.patched.liveCashTable[`live:${screen}:${zone}:350`], -1);
+      assert.equal(res.patched.liveCashTable[`live:${screen}:${zone}:351`], -1);
+      assert.equal(res.patched.liveCashTable[`live:${screen}:${zone}:352`], zone);
+      assert.equal(res.patched.liveCashTable[`live:${screen}:${zone}:368`], zone);
+      assert.equal(res.patched.liveCashTable[`live:${screen}:${zone}:369`], -1);
+    }
+  }
+  for (const mode of ['strict-original', 'patched']) {
+    for (const zone of ['yes', 'no']) {
+      assert.equal(res[mode].cashTable[`ref:detail:${zone}:310`], -1);
+      assert.equal(res[mode].cashTable[`ref:detail:${zone}:311`], zone);
+      assert.equal(res[mode].cashTable[`ref:detail:${zone}:312`], zone);
+      assert.equal(res[mode].cashTable[`ref:detail:${zone}:328`], zone);
+      assert.equal(res[mode].cashTable[`ref:detail:${zone}:329`], -1);
+      assert.equal(res[mode].liveCashTable[`live:detail:${zone}:351`], zone);
+      assert.equal(res[mode].liveCashTable[`live:detail:${zone}:352`], zone);
+      assert.equal(res[mode].liveCashTable[`live:detail:${zone}:369`], -1);
+    }
+  }
+  // Telemetry: the Y correction fires only where patched differs from
+  // native (confirm/offline at the top edge) — never for detail or strict.
+  for (const screen of ['confirmA', 'confirmB', 'offline']) {
+    assertFired(res.patched.cashEventsByScreen[screen], 'ROP2-B20', 'NetMenu_checkTouchPoint:cash-offline-y312');
+    assertFired(res.patched.liveCashEventsByScreen[screen], 'ROP2-B20', 'NetMenu_checkTouchPoint:cash-offline-y312');
+    assert.equal(res['strict-original'].cashEventsByScreen[screen].length, 0);
+    assert.equal(res['strict-original'].liveCashEventsByScreen[screen].length, 0);
+  }
+  assert.ok(!res.patched.cashEventsByScreen.detail.some((e) => e.site === 'NetMenu_checkTouchPoint:cash-offline-y312'));
+  assert.ok(!res.patched.liveCashEventsByScreen.detail.some((e) => e.site === 'NetMenu_checkTouchPoint:cash-offline-y312'));
 
   for (const site of [
     'Collection_KeywordMenu_drawBg:bypass-zero-access-byte', 'GameMenu:quick-block-tab-keys',
@@ -1170,4 +1517,86 @@ test('ROP2-B17..ROP2-B25 catalog completeness in ROP2_APPROVED_PATCHES', () => {
     const id = `ROP2-B${i}`;
     assert.ok(ROP2_APPROVED_PATCHES[id], `${id} present in ROP2_APPROVED_PATCHES`);
   }
+});
+
+/* =========================================================================
+ * ROP2-B03: Real PatchPolicy gating of the dirty Options snapshot
+ * ========================================================================= */
+
+test('ROP2-B03: patched keeps the dirty snapshot; strict-original re-synchs it (patchFired = 0)', async () => {
+  const res = {};
+  for (const mode of ['strict-original', 'patched']) {
+    const { policy, events } = makeTracked(mode);
+
+    // In-game menu model: OptMenu row 7 -> NetMenu state 4 -> CLR.
+    const menu = createRoP2NativeMenu({ getContent: () => CONTENT, policy });
+    menu.open(4);
+    for (let i = 0; i < 7; i += 1) menu.key('down');
+    assert.equal(menu.snapshot().sel, 7);
+    menu.key('OK');
+    assert.equal(menu.snapshot().netmanage.netState, 4);
+    const clr = menu.key('CLR');
+    assert.equal(menu.snapshot().netmanage, null);
+
+    // Host side: the opt leaf holds a dirty edit (sound ON -> OFF).
+    const dirty = cycleOption(synchOptions(createRoP2Options()), 0, 'right').state;
+    const c = {
+      state: createRop2HostState({ patchPolicy: policy }),
+      patchPolicy: policy,
+      canvas: { dataset: {} },
+    };
+    c.state.menu.optLeaf = { state: dirty };
+    await executeRoP2MenuIntent(c, clr.intent);
+
+    res[mode] = {
+      intent: clr.intent,
+      totalEvents: events.length,
+      b03Sites: events.filter((e) => e.id === 'ROP2-B03').map((e) => e.site),
+      changed: ifChangeThenSave(c.state.menu.optLeaf.state).changed,
+      row0: c.state.menu.optLeaf.state.values[0],
+    };
+  }
+
+  assert.deepEqual(res['strict-original'].intent, { type: 'netmanage-options' });
+  assert.equal(res['strict-original'].totalEvents, 0, 'strict-original fires no patch telemetry');
+  assert.equal(res['strict-original'].changed, false, 'OptMenu_synch @0x45a38 drops the later save');
+  assert.equal(res['strict-original'].row0, 0, 'live RAM value is kept; only the before-snapshot re-synchs');
+
+  assert.equal(res.patched.changed, true, 'patched keeps the dirty snapshot for the Options close');
+  assert.equal(res.patched.row0, 0);
+  for (const site of ['netmanage.keepDirtySnapshot', 'host.menus.keepOptionsSnapshot']) {
+    assert.ok(res.patched.b03Sites.includes(site), `patched fires ROP2-B03 at ${site}`);
+  }
+});
+
+/* =========================================================================
+ * P2-G04: live rop2OptionsApplied mirror sync
+ * ========================================================================= */
+
+test('P2-G04: live option cycles sync canvas.dataset.rop2OptionsApplied', () => {
+  const c = {
+    canvas: { dataset: { rop2OptionsApplied: '1,1,1,4,0,1,0' } },
+    state: createRop2HostState({ patchPolicy: null }),
+    patchPolicy: null,
+    rop2: {
+      session: {
+        setRoP2Options: () => {},
+        getRoP2Options: () => [1, 1, 1, 4, 0, 1, 0, 0],
+      },
+    },
+  };
+  c.state.session.host = {
+    audio: { setBgmEnabled: () => {}, setSfxEnabled: () => {}, handle: () => {} },
+  };
+  const host = createRop2OptionsHost(c);
+
+  // Title overlay live cycle: row 1 (배경음) ON -> OFF.
+  c.state.menu.optOverlay = { state: synchOptions(createRoP2Options()) };
+  host.cycleRoP2TitleOption(1, 'right');
+  assert.equal(c.canvas.dataset.rop2OptionsApplied, '1,0,1,4,0,1,0', 'title live cycle mirrors the applied values');
+
+  // In-game opt leaf live cycle: row 3 (속도) 4 -> 0.
+  c.state.menu.optLeaf = { state: synchOptions(createRoP2Options([1, 0, 1, 4, 0, 1, 0, 0])) };
+  host.cycleRoP2MenuOption(3, 'right');
+  assert.equal(c.canvas.dataset.rop2OptionsApplied, '1,0,1,0,0,1,0', 'in-game live cycle mirrors the applied values');
 });

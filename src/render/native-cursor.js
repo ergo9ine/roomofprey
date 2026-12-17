@@ -49,6 +49,7 @@ import {
   cursorCollisionRect,
   rectsOverlapInclusive,
 } from '../game/cursor-geometry.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import { safeDirectionParts } from '../resources/sprites.js';
 import { worldToScreen } from './viewport.js';
 
@@ -74,6 +75,85 @@ export const EXAMINE_HOVER_PARTS = Object.freeze([
 ]);
 
 /**
+ * Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand
+ * box while painting the icon at (x,y); the port uses the painted icon rect
+ * for the door scan as well. Approved ROP1-B340 (S05-01): the APK keeps the
+ * item jump box (-4,-4,18,14) forever; the port uses the icon rect at every
+ * motion. Review S05-03: the legacy 14x14 box is used when the icon index is
+ * invalid (opcode 9 + key 1 no-icon state), exactly as the pre-change code.
+ * Strict-original keeps that legacy box for every armed item.
+ */
+function doorHitRect(cursor, snapshot, policy = null) {
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  if (cursor.type !== 1 || !effectivePolicy.isEnabled('ROP1-B342')) {
+    return cursorCollisionRect(cursor);
+  }
+  const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
+  const hasIcon = Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length;
+  if (!hasIcon) return cursorCollisionRect(cursor);
+  effectivePolicy.patchFired({
+    id: 'ROP1-B342',
+    site: 'render.resolveCursorMode',
+    detail: Object.freeze({ iconIndex }),
+  });
+  return cursorCollisionRect(cursor, { mode: 'item', iconIndex, policy: effectivePolicy });
+}
+
+function hiddenDecision() {
+  return { mode: 'hidden', edge: 0, doorIndex: null };
+}
+
+/** Stored cursor type owns the visual (1 = item, anything else = examine). */
+function storedTypeDecision(cursor) {
+  return { mode: cursor.type === 1 ? 'item' : 'examine', edge: 0, doorIndex: null };
+}
+
+function doorImageIndex(door, raw) {
+  if (raw && Object.hasOwn(raw, 'imageIndex')) return raw.imageIndex;
+  return Object.hasOwn(door, 'imageIndex') ? door.imageIndex : -1;
+}
+
+/**
+ * First overlapping sentinel-image door in slot order, with its open flag.
+ * Zero-size rects are rejected (`checkCollision` 0x2ff8c); non-sentinel
+ * doors (imageIndex != -1) never hit.
+ */
+function firstSentinelDoorHit(layoutDoors, rawDoors, rect) {
+  for (let index = 0; index < layoutDoors.length; index++) {
+    const door = layoutDoors[index];
+    if (!door) continue;
+    const raw = rawDoors[index];
+    if (doorImageIndex(door, raw) !== -1) continue;
+    const w = door.w ?? 0;
+    const h = door.h ?? 0;
+    if (!(w > 0 && h > 0)) continue;
+    if (!rectsOverlapInclusive(rect, { x: door.x, y: door.y, w, h })) continue;
+    return { index, open: (door.state ?? raw?.state ?? 0) !== 0 };
+  }
+  return null;
+}
+
+/**
+ * Door-scan decision, or null when no sentinel door decides the visual.
+ * The first hit terminates the scan: only an open door selects foot; a
+ * closed one keeps the underlying examine/item visual, blocking later
+ * doors. Unresolvable cursor geometry keeps the stored type as well.
+ */
+function doorScanDecision(cursor, snapshot, layoutDoors, policy) {
+  const rawDoors = Array.isArray(snapshot?.doors) ? snapshot.doors : [];
+  let rect = null;
+  try {
+    rect = doorHitRect(cursor, snapshot, policy);
+  } catch {
+    // expected: missing sprite banks/parts cannot produce a hit box
+    return storedTypeDecision(cursor);
+  }
+  const hit = firstSentinelDoorHit(layoutDoors, rawDoors, rect);
+  if (!hit) return null;
+  return hit.open ? { mode: 'foot', edge: 0, doorIndex: hit.index } : storedTypeDecision(cursor);
+}
+
+/**
  * Presentation mode for a session snapshot (pure; never mutates).
  * `layout` is the shared `resolveSceneLayout` result (door x/y/w/h/state
  * with scene-local overrides); raw `imageIndex` is read from
@@ -88,12 +168,10 @@ export const EXAMINE_HOVER_PARTS = Object.freeze([
  * owns the visual (1 = item, anything else = examine).
  * Hidden/absent cursors yield 'hidden'.
  */
-export function resolveCursorMode(snapshot, layout = null) {
+export function resolveCursorMode(snapshot, layout = null, policy = null) {
   const cursor = snapshot?.cursor ?? null;
-  if (!cursor || cursor.visible === false) return { mode: 'hidden', edge: 0, doorIndex: null };
-  if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
-    return { mode: 'hidden', edge: 0, doorIndex: null };
-  }
+  if (!cursor || cursor.visible === false) return hiddenDecision();
+  if (!Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) return hiddenDecision();
   // CheckObject is a Process-side state transition, not a paint-side query.
   // In particular, standing still after a motion change retains the old hit.
   const contact = snapshot?.nativeCursorInput?.contact;
@@ -101,46 +179,11 @@ export function resolveCursorMode(snapshot, layout = null) {
   const edge = eligibleRoomEdge(snapshot);
   if (edge !== 0) return { mode: 'foot', edge, doorIndex: null };
   const layoutDoors = Array.isArray(layout?.doors) ? layout.doors : [];
-  const rawDoors = Array.isArray(snapshot?.doors) ? snapshot.doors : [];
   if (layoutDoors.length > 0) {
-    let rect = null;
-    try {
-      // Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand box while painting the icon at (x,y); the port now uses the painted icon rect for the door scan as well.
-      // Approved ROP1-B340 (S05-01): the APK keeps the item jump box (-4,-4,18,14) forever; the port now uses the icon rect for the door scan at every motion.
-      if (cursor.type === 1) {
-        const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
-        const hasIcon = Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length;
-        // Review S05-03: hitTest/resolveCursorMode use the legacy 14x14 box when the icon index is invalid (opcode 9 + key 1 no-icon state), exactly as the pre-change code.
-        rect = hasIcon ? cursorCollisionRect(cursor, { mode: 'item', iconIndex }) : cursorCollisionRect(cursor);
-      } else {
-        rect = cursorCollisionRect(cursor);
-      }
-    } catch {
-      return { mode: cursor.type === 1 ? 'item' : 'examine', edge: 0, doorIndex: null };
-    }
-    for (let index = 0; index < layoutDoors.length; index++) {
-      const door = layoutDoors[index];
-      if (!door) continue;
-      const raw = rawDoors[index];
-      const imageIndex = raw && Object.hasOwn(raw, 'imageIndex')
-        ? raw.imageIndex
-        : (Object.hasOwn(door, 'imageIndex') ? door.imageIndex : -1);
-      if (imageIndex !== -1) continue;
-      const w = door.w ?? 0;
-      const h = door.h ?? 0;
-      if (!(w > 0 && h > 0)) continue;
-      if (!rectsOverlapInclusive(rect, { x: door.x, y: door.y, w, h })) continue;
-      // First overlapping sentinel hit terminates the scan: only an open
-      // door selects foot; a closed one falls through to the underlying
-      // examine/item visual below, blocking later doors.
-      if ((door.state ?? raw?.state ?? 0) !== 0) {
-        return { mode: 'foot', edge: 0, doorIndex: index };
-      }
-      break;
-    }
+    const decision = doorScanDecision(cursor, snapshot, layoutDoors, policy);
+    if (decision) return decision;
   }
-  if (cursor.type === 1) return { mode: 'item', edge: 0, doorIndex: null };
-  return { mode: 'examine', edge: 0, doorIndex: null };
+  return storedTypeDecision(cursor);
 }
 
 /**
@@ -175,8 +218,10 @@ export function cursorSpriteParts(mode, spriteDefs, { motion = 0, frame = 0, dir
  *   art. `layout`/`spriteDefs`/`geometry` are optional; `geometry`
  *   adds the exactly-once screen origin (`screenX/screenY`) for tests.
  */
-export function describeCursor(snapshot, { layout = null, spriteDefs = null, geometry = null } = {}) {
-  const decision = resolveCursorMode(snapshot, layout);
+export function describeCursor(snapshot, {
+  layout = null, spriteDefs = null, geometry = null, policy = null, patchPolicy = null,
+} = {}) {
+  const decision = resolveCursorMode(snapshot, layout, policy ?? patchPolicy);
   if (decision.mode === 'hidden') return { mode: 'hidden', edge: 0, doorIndex: null };
   const cursor = snapshot.cursor;
   const base = { x: cursor.x, y: cursor.y, edge: decision.edge, doorIndex: decision.doorIndex };

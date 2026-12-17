@@ -14,7 +14,7 @@ import { parse } from 'espree';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { readPack1ApkMember, readPack1Dex } from './rop1-opening-resource-fast-audit.mjs';
 import { readMiniLifecycleContract, createDexBridgeFactory } from './rop1-mini-lifecycle-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, loadMiniExitModules, createMiniExitDomFactory, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 
@@ -271,7 +271,7 @@ export async function runSlateTouchAudit(root,{measureSource=true}={}){
   assert.deepEqual(corpus.sites.find(s=>s.opcode===19&&s.operands[0]===3),{map:e.map,chunk:e.chunk,offset:e.offset,opcode:19,operands:[3]});
   const children=m.assets.groupChildren(m.manifest,'i/_IMG_M_3');assert.deepEqual(children.map(c=>[c.width,c.height]),geometry.children.map(c=>[c.w,c.h]));
   for(let i=0;i<9;i++)assert.equal(children[i].occurrences.find(o=>o.recordName==='i/_IMG_M_3').sourceSha256,geometry.children[i].sha256);
-  const host=extractHostFunctions(readFileSync(resolve(root,'src/app.js'),'utf8'),HOST_NAMES),rules=auditSlateGeometry(geometry,web);
+  const host=extractHostFunctions(readRop1HostSources(root),HOST_NAMES),rules=auditSlateGeometry(geometry,web);
   const adapter=extractSlatePointAdapter(readFileSync(resolve(root,'src/minigames/view.js'),'utf8'));rules.adapter=auditSlateAdapter(geometry,web,adapter);
   const playback=await replaySlateTouch(root,host,m,dex,geometry),after=measureSource?fingerprint(root):null,rows=playback.rows;
   const unchanged=names.every((n,i)=>sha(readFileSync(resolve(HERE,n)))===hashes[i])&&sha(readFileSync(resolve(root,'roomofprey1_64bit_v6.apk')))===sha(apk);

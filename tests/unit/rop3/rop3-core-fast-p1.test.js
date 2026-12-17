@@ -1,6 +1,7 @@
 // Consolidated unit suite (12 source files): tests/unit/rop3/rop3-core-fast-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP3Boot, rop3DialoguePageView } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot, rop3DialoguePageView } from '../../../src/packs/rop3/host/boot.js';
+import { rop3SkipZone } from '../../../src/packs/rop3/host/state.js';
 import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
 import { createEvtLayers3, evtDrawParEff3, evtFocusLineCell3, evtFreeFocusLine3, evtFreeParEff3, evtLoadFocusLine3, evtLoadParEff3, evtParEffOrigin3, evtReleaseLayers3, evtStepFocusLine3 } from '../../../src/packs/rop3/core/event-layers.js';
 import { CONDITION_NAMES_ROP3, decodeRoP3FunctionChunk, FUNCTION_WIDTHS_ROP3, ROP3_GEOMETRY } from '../../../src/packs/rop3/core/opcode.js';
@@ -1319,14 +1320,16 @@ test('built: op49/50 decode — face=op[0]%12, motion=op[1], charId=op[0], textI
 /* ============ 6. skip zone is a function of lcdH ============ */
 
 test('built: skip zone [0..51] x [lcdH-20..lcdH-2] is derived from the live height', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const m = appSrc.match(/export function rop3SkipZone\(lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT\) \{\s*return Object\.freeze\(\{ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 \}\);\s*\}/);
+  // Canonical definition: resources/hud-descriptor.js (re-exported by
+  // host/state.js); the pack entrypoint owns no geometry any more.
+  const hudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
+  const m = hudSrc.match(/export function rop3SkipZone\(lcdW = ROP3_HUD_LCD\.W, lcdH = ROP3_HUD_LCD\.H\) \{\s*void lcdW;\s*return Object\.freeze\(\{ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 \}\);\s*\}/);
   assert.ok(m, 'rop3SkipZone derives x1=51 / y0=lcdH-20 / y1=lcdH-2 from the live LCD');
   // Native words (SoftKey1 @0x6de58): width 51, height 18, y = lcdH-20.
-  const zoneAt = (lcdH) => ({ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 });
-  assert.deepEqual(zoneAt(400), { x0: 0, x1: 51, y0: 380, y1: 398 }, '240x400');
-  assert.deepEqual(zoneAt(480), { x0: 0, x1: 51, y0: 460, y1: 478 }, '320x480 — the baked 380..398 misses this');
-  assert.equal(zoneAt(480).y0 - zoneAt(400).y0, 80, 'zone tracks the LCD height, never a device constant');
+  assert.deepEqual({ ...rop3SkipZone(240, 400) }, { x0: 0, x1: 51, y0: 380, y1: 398 }, '240x400');
+  assert.deepEqual({ ...rop3SkipZone(320, 480) }, { x0: 0, x1: 51, y0: 460, y1: 478 }, '320x480 — a baked 380..398 misses this');
+  assert.deepEqual({ ...rop3SkipZone(240, 320) }, { x0: 0, x1: 51, y0: 300, y1: 318 }, 'a third height proves the derivation');
+  assert.equal(rop3SkipZone(320, 480).y0 - rop3SkipZone(240, 400).y0, 80, 'zone tracks the LCD height, never a device constant');
 });
 
 /* ============ 7. blank canvas 0 / real paint > 0 ============ */

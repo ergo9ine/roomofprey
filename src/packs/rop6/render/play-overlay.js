@@ -14,21 +14,23 @@ import { roP6CostumeLayerSet } from './costume.js';
 import { roP6FontSlot } from './text.js';
 import { getActiveRoP6PatchPolicy } from '../core/patches/policy.js';
 import { ROP6_OPT_TAB_OFFSETS, ROP6_OPT_TAB_SPRITES, ROP6_OPT_BOTTOM_BLOBS } from './options-paint.js';
+import { ROP6_SHOP_BANNER_CARD } from './shop-paint.js';
 import { planRoP6SummaryPaint, paintRoP6SummaryPlan } from './summary-paint.js';
 import { planRoP6CollectionPaint, paintRoP6CollectionPlan } from './collection-paint.js';
 import { planRoP6CostumePaint, paintRoP6CostumePlan } from './costume-paint.js';
-import { eventPopupOps } from './event-popup-painter.js';
+import { eventPopupOps, rop6EventPopupVisibleCells } from './event-popup-painter.js';
 import { ROP6_EVENTPOPUP_CELLS } from '../ui/event-popup.js';
 import {
   rop6CachedFormArt,
   rop6BlitSpriteData,
   rop6BlitImage,
   rop6PaintCouponArt,
+  rop6PaintTalkExtraOverlay as rop6PaintTalkExtraOverlayNative,
 } from './ui-art-host.js';
 import { planRoP6Backlog, paintRoP6Backlog } from './backlog-paint.js';
 import { planRoP6TransferConfirm, paintRoP6TransferOps, rop6TransferHit } from './transfer-paint.js';
 import { rop6PickFile } from '../ui/transfer.js';
-import { monoOps } from './talk-extras-painter.js';
+import { monoOps, rop6TalkSkipLabelOps } from './talk-extras-painter.js';
 import { ROP6_CONSOLE_STRINGS } from '../core/console.js';
 import { ROP6_SAVELOAD_TEXT_ROWS, ROP6_SAVELOAD_SHORTS } from '../ui/save-load.js';
 import { showRoP6Popup } from '../ui/popup.js';
@@ -158,16 +160,21 @@ export function rop6SyncBootFullViewOption(play, applyFn) {
   return false;
 }
 
+function rop6VibEnabledOf(intent, fallbackOn) {
+  for (const v of [intent.enabled, intent.vib, intent.on, intent.value]) {
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'number') return v !== 0;
+  }
+  return fallbackOn;
+}
+
 /** Sync live vibration option onto `audio` on `'option-vib'` & `'option-default-applied'` (`PG6-19`). */
 export function rop6SyncVibFromOptionIntent(audio, intent, play) {
   if (!audio || typeof audio.setVibOption !== 'function' || !intent) return false;
   if (intent.type !== 'option-vib' && intent.type !== 'option-default-applied') return false;
   const opt = play && typeof play.option9 === 'function' ? play.option9() : null;
   const fallbackOn = opt ? (opt[0] | 0) !== 0 : true;
-  const enabled = typeof intent.on === 'boolean'
-    ? intent.on
-    : (typeof intent.value === 'number' ? intent.value !== 0 : fallbackOn);
-  audio.setVibOption(enabled);
+  audio.setVibOption(rop6VibEnabledOf(intent, fallbackOn));
   return true;
 }
 
@@ -199,65 +206,397 @@ export function rop6UpgradeEventPopup(hs, f41, infoBytes, mountFn) {
   return false;
 }
 
-function paintCiCanvasOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts) {
-  if (o.op === 'bg') {
-    ctx2d.fillStyle = o.fill;
-    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
-    return { ink: 1, vpf2n: 0 };
+const CI_NATIVE_CHROME = new Set(['shop', 'cashshop', 'postbox']);
+const CI_CURRENCY_RE = /^[+\-]?\d[\d,]*(?:\s*(?:포인트|원|p))?$/i;
+const CI_LEGIBLE_LABELS = new Set(['자세히 보기']);
+const CI_POPUP_CONFIRM_RE = /confirm|yes|buy|shop/i;
+
+/** Save/Load confirm origin (`CommonPop::ShowForm @0x18f7ce` centers the cluster on 640x384). */
+export const ROP6_SAVELOAD_CONFIRM_ORIGIN = Object.freeze({ x: 640, y: 384 });
+
+/** True when a CI twin debug outline may paint; staged native chrome never gets `#7fb2d9` (P6-UI-31). */
+export function rop6CiTwinVisible(op, hsKind) {
+  if (!op || op.op !== 'twin') return false;
+  if (CI_NATIVE_CHROME.has(String(hsKind || op.screen || ''))) return false;
+  return op.edge !== '#7fb2d9';
+}
+
+/** `o.clip` (`{x,y,w,h}`) applying to sprite/banner/rect/twin draws, or null. */
+function ciClipOf(o) {
+  if (o.op !== 'sprite' && o.op !== 'banner' && o.op !== 'rect' && o.op !== 'twin') return null;
+  const c = o.clip;
+  if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.y) || !Number.isFinite(c.w) || !Number.isFinite(c.h)) return null;
+  return c.w > 0 && c.h > 0 ? c : null;
+}
+
+function paintShopBannerCard(ctx2d, o) {
+  const r = o.rect;
+  const card = o.card ?? ROP6_SHOP_BANNER_CARD;
+  const canSave = typeof ctx2d.save === 'function';
+  if (canSave) ctx2d.save();
+  try {
+    const grad = typeof ctx2d.createLinearGradient === 'function'
+      ? ctx2d.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h)
+      : null;
+    if (grad) {
+      grad.addColorStop(0, '#2b3744');
+      grad.addColorStop(0.46, '#1b242d');
+      grad.addColorStop(1, '#10171e');
+      ctx2d.fillStyle = grad;
+    } else {
+      ctx2d.fillStyle = '#1b242d';
+    }
+    ctx2d.fillRect(r.x, r.y, r.w, r.h);
+    // Brushed-metal top band + inset sheen keep the card from reading as a void.
+    ctx2d.fillStyle = 'rgba(146,170,192,0.10)';
+    ctx2d.fillRect(r.x + 2, r.y + 2, Math.max(0, r.w - 4), Math.max(18, Math.round(r.h * 0.22)));
+    ctx2d.fillStyle = 'rgba(6,10,14,0.34)';
+    ctx2d.fillRect(r.x + 2, r.y + Math.max(2, r.h - 36), Math.max(0, r.w - 4), 34);
+    // Subtle double border (outer metallic gradient, inner shadow).
+    const edge = typeof ctx2d.createLinearGradient === 'function'
+      ? ctx2d.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h)
+      : null;
+    if (edge) {
+      edge.addColorStop(0, '#8299ad');
+      edge.addColorStop(0.52, '#3c4b59');
+      edge.addColorStop(1, '#9a8150');
+      ctx2d.strokeStyle = edge;
+    } else {
+      ctx2d.strokeStyle = '#566b7e';
+    }
+    ctx2d.lineWidth = 2;
+    ctx2d.strokeRect(r.x + 1, r.y + 1, Math.max(1, r.w - 2), Math.max(1, r.h - 2));
+    ctx2d.strokeStyle = 'rgba(8,12,17,0.85)';
+    ctx2d.lineWidth = 1;
+    ctx2d.strokeRect(r.x + 4.5, r.y + 4.5, Math.max(1, r.w - 9), Math.max(1, r.h - 9));
+    // Accent rail on the left edge.
+    const rail = typeof ctx2d.createLinearGradient === 'function'
+      ? ctx2d.createLinearGradient(r.x, r.y, r.x, r.y + r.h)
+      : null;
+    if (rail) {
+      rail.addColorStop(0, '#d7b46a');
+      rail.addColorStop(0.5, '#8d7645');
+      rail.addColorStop(1, '#3f3522');
+      ctx2d.fillStyle = rail;
+    } else {
+      ctx2d.fillStyle = '#8d7645';
+    }
+    ctx2d.fillRect(r.x + 10, r.y + 14, 4, Math.max(8, r.h - 28));
+    if (typeof ctx2d.fillText === 'function') {
+      const title = String(card.header ?? ROP6_SHOP_BANNER_CARD.header);
+      const subtitle = String(card.subtitle ?? ROP6_SHOP_BANNER_CARD.subtitle);
+      ctx2d.textAlign = 'left';
+      ctx2d.textBaseline = 'middle';
+      ctx2d.fillStyle = '#eef5fb';
+      ctx2d.font = `bold ${Math.max(20, Math.min(34, Math.round(r.h * 0.12)))}px sans-serif`;
+      ctx2d.fillText(title, r.x + 30, r.y + Math.max(30, Math.round(r.h * 0.32)));
+      ctx2d.fillStyle = '#b9cbda';
+      ctx2d.font = `${Math.max(16, Math.min(24, Math.round(r.h * 0.082)))}px sans-serif`;
+      ctx2d.fillText(subtitle, r.x + 30, r.y + Math.max(60, Math.round(r.h * 0.56)));
+      ctx2d.fillStyle = '#8fa4b7';
+      ctx2d.font = `${Math.max(12, Math.min(16, Math.round(r.h * 0.052)))}px sans-serif`;
+      ctx2d.fillText('STORE · OFFLINE', r.x + 30, r.y + r.h - 22);
+      ctx2d.textAlign = 'left';
+      ctx2d.textBaseline = 'alphabetic';
+    }
+  } finally {
+    if (canSave && typeof ctx2d.restore === 'function') ctx2d.restore();
   }
+  return 8;
+}
+
+/** [P6-G27] Shop banner: blit the staged sprite/pixels when the host
+ *  resolved them, otherwise paint the clean styled promo card (never a
+ *  flat void). `paintVpfOp` is the host's staged-shop-art lane. */
+function paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp) {
+  if (Number.isInteger(o.set) && Number.isInteger(o.frame) && typeof paintVpfOp === 'function' && paintVpfOp(hsKind, o)) {
+    return { ink: 1, vpf2n: 1 };
+  }
+  const pixels = o.pixels ?? o.image ?? o.img;
+  if (pixels && typeof ctx2d.drawImage === 'function') {
+    try {
+      ctx2d.drawImage(pixels, o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+      return { ink: 1, vpf2n: 0 };
+    } catch { /* expected: unresolved pixels fall back to the styled card */ }
+  }
+  return { ink: paintShopBannerCard(ctx2d, o), vpf2n: 0 };
+}
+
+function paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp) {
+  if (o.op === 'banner') return paintCiBannerOp(ctx2d, o, hsKind, paintVpfOp);
   if (o.op === 'sprite' || o.op === 'banner') {
-    const vpf2drew = o.op === 'sprite' ? paintVpfOp(hsKind, o) : false;
+    const vpf2drew = o.op === 'sprite' && typeof paintVpfOp === 'function' ? paintVpfOp(hsKind, o) : false;
     if (vpf2drew) return { ink: 1, vpf2n: 1 };
     ctx2d.fillStyle = o.op === 'banner' ? '#1c2630' : '#2a2a33';
     ctx2d.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+    return { ink: 1, vpf2n: 0 };
+  }
+  if (o.op === 'rect') {
+    ctx2d.fillStyle = o.fill || '#20262e';
+    ctx2d.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
+    return { ink: 1, vpf2n: 0 };
+  }
+  if (o.op === 'twin') {
+    if (!rop6CiTwinVisible(o, hsKind)) return { ink: 0, vpf2n: 0 };
+    ctx2d.strokeStyle = o.edge || '#7fb2d9';
+    ctx2d.strokeRect(o.rect.x + 0.5, o.rect.y + 0.5, o.rect.w - 1, o.rect.h - 1);
+    return { ink: 1, vpf2n: 0 };
+  }
+  return { ink: 0, vpf2n: 0 };
+}
+
+function paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts) {
+  if (!o) return { ink: 0, vpf2n: 0 };
+  if (o.op === 'bg') {
+    ctx2d.fillStyle = o.fill;
+    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
     return { ink: 1, vpf2n: 0 };
   }
   if (o.op === 'text' && o.text) {
     queuedTexts.push(o);
     return { ink: 0, vpf2n: 0 };
   }
-  if (o.op === 'twin') {
-    ctx2d.strokeStyle = o.edge || '#7fb2d9';
-    ctx2d.strokeRect(o.rect.x + 0.5, o.rect.y + 0.5, o.rect.w - 1, o.rect.h - 1);
-    return { ink: 1, vpf2n: 0 };
+  const clip = ciClipOf(o);
+  if (!clip) return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp);
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(clip.x, clip.y, clip.w, clip.h);
+    ctx2d.clip();
+    return paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp);
+  } finally {
+    ctx2d.restore();
   }
-  if (o.op === 'popup') {
-    ctx2d.fillStyle = 'rgba(8,10,14,0.72)';
-    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
-    ctx2d.fillStyle = '#20262e';
-    ctx2d.fillRect(o.rect.x, o.rect.y, o.rect.w, o.rect.h);
-    ctx2d.strokeStyle = '#8a94a0';
-    ctx2d.strokeRect(o.rect.x + 0.5, o.rect.y + 0.5, o.rect.w - 1, o.rect.h - 1);
-    return { ink: 2, vpf2n: 0 };
+}
+
+function ciTextUnits(text) {
+  let units = 0;
+  for (const ch of String(text)) units += (ch.codePointAt(0) ?? 0) > 0x2e80 ? 1 : 0.56;
+  return units;
+}
+
+/** Preserve currency/bonus ink but lift the dark `"자세히 보기"` label to legible chrome ink (P6-UI-19). */
+export function rop6CiTextInk(fill, text) {
+  if (CI_LEGIBLE_LABELS.has(String(text ?? '').trim())) return '#dce8f5';
+  return fill || 0xfff2f4f8;
+}
+
+/** Single-line (centered, fit-width) for currency counters and narrow badge boxes (P6-UI-19). */
+function rop6CiTextIsSingleLine(op, text) {
+  if (op.singleLine === true || op.nowrap === true) return true;
+  if (!text) return false;
+  if (CI_CURRENCY_RE.test(text)) return true;
+  return (op.rect?.w ?? DESIGN_W) < 130 && !/\s/.test(text);
+}
+
+/** Plan one CashShop/Shop text op: currency/badges stay on one centered line, labels use the left lane. */
+export function rop6PlanCiTextRun(op) {
+  // [P6-UI-19 wave-4b] A baked-caption replacement may anchor its visible run
+  // to a sub-rect (`labelRect`) while still reporting the full sprite rect.
+  const rect = op?.labelRect || op?.rect || { x: 0, y: 0, w: 0, h: 0 };
+  const text = String(op?.text ?? '');
+  const fill = rop6CiTextInk(op?.fill, text);
+  const singleLine = rop6CiTextIsSingleLine(op || {}, text);
+  if (singleLine) {
+    return {
+      text,
+      slot: 1,
+      x: rect.x + (rect.w >> 1),
+      y: rect.y + (rect.h >> 1),
+      w: Math.max(rect.w - 4, Math.ceil(ciTextUnits(text) * 22) + 8),
+      align: 0x12,
+      maxLines: 1,
+      singleLine: true,
+      fill,
+    };
   }
-  return { ink: 0, vpf2n: 0 };
+  return {
+    text,
+    slot: 1,
+    x: rect.x + 6,
+    y: rect.y + (rect.h >> 1),
+    w: Math.max(20, rect.w - 8),
+    align: 0x11,
+    maxLines: undefined,
+    singleLine: false,
+    fill,
+  };
+}
+
+function paintCiTextRun(run, drawText, fallbackText) {
+  const rr = typeof drawText === 'function'
+    ? drawText({
+      text: run.text, slot: run.slot, x: run.x, y: run.y, w: run.w,
+      align: run.align, maxLines: run.maxLines, fill: run.fill,
+    })
+    : null;
+  if (!rr && typeof fallbackText === 'function') {
+    fallbackText(run.text, run.x, run.y, run.singleLine ? 20 : 22, run.fill, run.align === 0x12 ? 'center' : 'left');
+  }
+  return 1;
 }
 
 function flushCiTextOps(queuedTexts, drawText, fallbackText) {
   let ink = 0;
-  for (const o of queuedTexts) {
-    const x = o.rect.x + 6;
-    const y = o.rect.y + (o.rect.h >> 1);
-    const rr = typeof drawText === 'function'
-      ? drawText({ text: String(o.text), slot: 1, x, y, w: Math.max(20, o.rect.w - 8), align: 0x11, fill: o.fill || 0xfff2f4f8 })
-      : null;
-    if (!rr && typeof fallbackText === 'function') fallbackText(String(o.text), x, y, 22, o.fill || '#f2f4f8', 'left');
-    ink += 1;
-  }
+  for (const o of queuedTexts) ink += paintCiTextRun(rop6PlanCiTextRun(o), drawText, fallbackText);
   return ink;
 }
 
-/** Paint CI subscreen (`shop`/`cashshop`/`postbox`) ops and replace `#808082` boxes with real `rop6TxtDraw` (`PG6-15`). */
-export function paintRop6CiOps({ ctx2d, canvas, ops, hsKind, paintVpfOp, drawText, fallbackText }) {
+/** Modal button plan for the post-text popup layer (Shop buy confirm): confirm left, cancel right. */
+export function rop6PlanCiPopupButtons(op) {
+  const r = op?.rect || { x: 340, y: 234, w: 600, h: 300 };
+  const labels = CI_POPUP_CONFIRM_RE.test(String(op?.kind || '')) ? ['예', '아니오'] : ['확인'];
+  const bw = 150;
+  const bh = 48;
+  const gap = 24;
+  const x0 = r.x + ((r.w - (labels.length * bw + (labels.length - 1) * gap)) >> 1);
+  const y = r.y + r.h - bh - 26;
+  return labels.map((text, i) => ({
+    text,
+    confirm: i === 0,
+    rect: { x: x0 + i * (bw + gap), y, w: bw, h: bh },
+  }));
+}
+
+/** Modal prompt/button text runs painted after the modal panel (never in the base text queue). */
+export function rop6PlanCiModalRuns(op) {
+  const r = op?.rect || { x: 340, y: 234, w: 600, h: 300 };
+  const runs = [];
+  if (op?.title) {
+    runs.push({
+      text: String(op.title), x: r.x + (r.w >> 1), y: r.y + 28, w: r.w - 48,
+      align: 0x12, maxLines: 1, singleLine: true, slot: 1, fill: 0xffffffff, role: 'title',
+    });
+  }
+  if (op?.body) {
+    runs.push({
+      text: String(op.body), x: r.x + (r.w >> 1), y: r.y + 88, w: r.w - 48,
+      align: 0x12, maxLines: 4, singleLine: false, slot: 1, fill: 0xffd8dee6, role: 'body',
+    });
+  }
+  for (const b of rop6PlanCiPopupButtons(op)) {
+    runs.push({
+      text: b.text, x: b.rect.x + (b.rect.w >> 1), y: b.rect.y + (b.rect.h >> 1),
+      w: b.rect.w - 16, align: 0x12, maxLines: 1, singleLine: true, slot: 1, fill: 0xfff2f4f8, role: 'button',
+    });
+  }
+  return runs;
+}
+
+/** [P6-G07] Form-3 CommonPop frame pieces for a CI modal (Shop buy-confirm):
+ *  the pop-back skin plus the mode's button sprites (`_sgButYes`/`_sgButNo`
+ *  for 예/아니오, `_sgButOk` for 확인), each anchored to the modal/button rect. */
+export function rop6PlanCiCommonPopFrame(op) {
+  const r = op?.rect || { x: 340, y: 234, w: 600, h: 300 };
+  const buttons = rop6PlanCiPopupButtons(op);
+  const pieces = [{ role: 'panel', name: '_sgPopBack', rect: { ...r } }];
+  for (const b of buttons) {
+    const name = buttons.length > 1 ? (b.confirm ? '_sgButYes' : '_sgButNo') : '_sgButOk';
+    pieces.push({ role: b.confirm ? 'confirm' : 'cancel', name, rect: { ...b.rect } });
+  }
+  return pieces;
+}
+
+/** Ask the host to blit staged CommonPop pieces; returns the roles it painted. */
+function paintCiCommonPopPieces(paintCommonPopFrame, frame) {
+  const painted = new Set();
+  if (typeof paintCommonPopFrame !== 'function') return painted;
+  for (const piece of frame) {
+    try {
+      if (paintCommonPopFrame(piece)) painted.add(piece.role);
+    } catch { /* expected: unmounted Form-3 art falls back to the styled modal */ }
+  }
+  return painted;
+}
+
+function paintCiModalPanel(ctx2d, o, paintCommonPopFrame = null) {
+  const r = o.rect || { x: 340, y: 234, w: 600, h: 300 };
+  ctx2d.fillStyle = 'rgba(8,10,14,0.72)';
+  ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
+  const painted = paintCiCommonPopPieces(paintCommonPopFrame, rop6PlanCiCommonPopFrame(o)); // [P6-G07] dim scrim first, staged Form-3 sprites over it
+  if (!painted.has('panel')) {
+    ctx2d.fillStyle = '#20262e';
+    ctx2d.fillRect(r.x, r.y, r.w, r.h);
+    ctx2d.fillStyle = '#2a333f';
+    ctx2d.fillRect(r.x, r.y, r.w, 54);
+    ctx2d.strokeStyle = '#8a94a0';
+    ctx2d.lineWidth = 2;
+    ctx2d.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
+  }
+  for (const b of rop6PlanCiPopupButtons(o)) {
+    if (painted.has(b.confirm ? 'confirm' : 'cancel')) continue;
+    ctx2d.fillStyle = b.confirm ? '#3d5a74' : '#333c47';
+    ctx2d.fillRect(b.rect.x, b.rect.y, b.rect.w, b.rect.h);
+    ctx2d.strokeStyle = b.confirm ? '#9fc3df' : '#8a94a0';
+    ctx2d.strokeRect(b.rect.x + 0.5, b.rect.y + 0.5, b.rect.w - 1, b.rect.h - 1);
+  }
+  return { ink: 2, painted };
+}
+
+/** Packed ARGB (`0xAARRGGBB`) or CSS string -> a canvas `fillStyle` value. */
+function ciFillStyleOf(argb) {
+  if (typeof argb === 'string') return argb;
+  if (!Number.isFinite(argb)) return 'rgba(0,0,0,1)';
+  const v = argb >>> 0;
+  const a = ((v >>> 24) & 0xff) / 255;
+  return `rgba(${(v >>> 16) & 0xff},${(v >>> 8) & 0xff},${v & 0xff},${Math.round(a * 1000) / 1000})`;
+}
+
+/** [P6-UI-19] Paint one `o.op === 'notice'` banner: the dark plate + subtle
+ *  1px border under the design transform, then its text run in design coords. */
+function paintCiNotice(ctx2d, canvas, o, drawText, fallbackText) {
+  const r = o.rect || { x: 340, y: 596, w: 600, h: 48 };
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
+    ctx2d.fillStyle = o.backdrop || 'rgba(8,10,14,0.84)';
+    ctx2d.fillRect(r.x, r.y, r.w, r.h);
+    ctx2d.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx2d.lineWidth = 1;
+    ctx2d.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+  } finally {
+    ctx2d.restore();
+  }
+  const run = {
+    text: String(o.text ?? ''),
+    slot: 1,
+    x: r.x + (r.w >> 1),
+    y: r.y + (r.h >> 1),
+    w: Math.max(1, r.w - 16),
+    align: o.align ?? 0x12,
+    fill: o.fill ?? 0xfffff2c8,
+    alpha: 100,
+  };
+  const rr = typeof drawText === 'function' ? drawText(run) : null;
+  if (!rr && typeof fallbackText === 'function') {
+    fallbackText(run.text, run.x, run.y, 22, run.fill, run.align === 0x12 ? 'center' : 'left');
+  }
+  return 2;
+}
+
+/** Paint CI subscreen (`shop`/`cashshop`/`postbox`) ops in strict layers: base art + base texts, notices, then modal (P6-UI-31).
+ *  `paintCommonPopFrame(piece)` (optional) composites staged Form-3 CommonPop
+ *  sprites for the buy-confirm modal [P6-G07]; absent/refused art keeps the
+ *  styled canvas modal. */
+export function paintRop6CiOps({ ctx2d, canvas, ops, hsKind, paintVpfOp, drawText, fallbackText, paintCommonPopFrame = null }) {
   if (!ctx2d || !canvas || !Array.isArray(ops)) return { ink: 0, vpf2n: 0 };
+  const baseOps = [];
+  const modalOps = [];
+  const noticeOps = [];
+  for (const o of ops) {
+    if (!o) continue;
+    if (o.op === 'popup') modalOps.push(o);
+    else if (o.op === 'notice') noticeOps.push(o);
+    else baseOps.push(o);
+  }
   const queuedTexts = [];
   let ink = 0;
   let vpf2n = 0;
   ctx2d.save();
   try {
     ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
-    for (const o of ops) {
-      const step = paintCiCanvasOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts);
+    for (const o of baseOps) {
+      const step = paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts);
       ink += step.ink;
       vpf2n += step.vpf2n;
     }
@@ -265,6 +604,29 @@ export function paintRop6CiOps({ ctx2d, canvas, ops, hsKind, paintVpfOp, drawTex
     ctx2d.restore();
   }
   ink += flushCiTextOps(queuedTexts, drawText, fallbackText);
+  for (const o of noticeOps) ink += paintCiNotice(ctx2d, canvas, o, drawText, fallbackText);
+  for (const o of modalOps) {
+    let painted = new Set();
+    ctx2d.save();
+    try {
+      ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
+      const panel = paintCiModalPanel(ctx2d, o, paintCommonPopFrame);
+      ink += typeof panel === 'number' ? panel : panel.ink;
+      painted = (panel && panel.painted) || new Set();
+    } finally {
+      ctx2d.restore();
+    }
+    const buttons = rop6PlanCiPopupButtons(o);
+    let buttonIndex = 0;
+    for (const run of rop6PlanCiModalRuns(o)) {
+      if (run.role === 'button') {
+        const role = buttons[buttonIndex]?.confirm ? 'confirm' : 'cancel';
+        buttonIndex += 1;
+        if (painted.has(role)) continue;
+      }
+      ink += paintCiTextRun(run, drawText, fallbackText);
+    }
+  }
   return { ink, vpf2n };
 }
 
@@ -313,14 +675,17 @@ function createPlanPaintContext(host, formIdx, tick) {
       return rec && rec.st === 'ready' && rec.im ? rec.im : null;
     },
     strip: (set, cut) => {
-      const rec = host.ensureSprite(set);
-      return rec && rec.st === 'ready' && rec.parsed ? { rec, cut } : null;
+      if (!Number.isInteger(set) || set < 0) return null;
+      const rec = host.ensureImage(set, cut | 0);
+      return rec && rec.st === 'ready' && rec.im ? { w: rec.im.w, h: rec.im.h } : null;
     },
   };
   const target = {
     blitBlob: (off, x, y, opts) => {
       const slots = fArt?.slotsByOff.get(off);
-      if (slots) host.blitSteady(slots, opts?.state ?? 1, { x, y }, tick);
+      // Kind-3 slots arrays have length 1: state 0 (single sprite at index 0).
+      const state = Array.isArray(slots) && slots.length === 1 ? 0 : (opts?.state ?? 1);
+      if (slots) host.blitSteady(slots, state, { x, y }, tick);
     },
     still: (set, x, y, w, h) => {
       const rec = host.ensureImage(set, 0);
@@ -331,17 +696,52 @@ function createPlanPaintContext(host, formIdx, tick) {
       rop6BlitImage(host, set, cut | 0, { x: 0, y: 0 });
     },
     strip: (set, cut, x, y, w, h) => {
-      rop6BlitSpriteData(host, { set, data: 0, cutIdx: cut | 0, x, y, w, h, centered: true, tick });
+      if (!Number.isInteger(set) || set < 0) return;
+      const rec = host.ensureImage(set, cut | 0);
+      if (!rec || rec.st !== 'ready' || !rec.im) return;
+      host.paintCtx().drawImage({ width: rec.im.w, height: rec.im.h, rgba: rec.im.rgba }, x, y, w, h);
+    },
+    // [P6-UI-18] summary `{ t: 'backing' }` ops: packed ARGB or a CSS string.
+    fillRect: (x, y, w, h, argb) => {
+      ctx2d.fillStyle = ciFillStyleOf(argb);
+      ctx2d.fillRect(x, y, w, h);
     },
     text: (str, x, y, opts) => queuedTexts.push({ str, x, y, ...opts }),
   };
+  const paintQueuedBox = (o) => {
+    const bx = o.boxRect;
+    if (!bx || !Number.isFinite(bx.x) || !Number.isFinite(bx.y)) return;
+    const bw = Math.max(0, bx.w | 0);
+    const bh = Math.max(0, bx.h | 0);
+    if (!bw || !bh) return;
+    ctx2d.save();
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    ctx2d.fillStyle = o.boxActive ? '#2c3a4e' : '#1a202c';
+    ctx2d.fillRect(bx.x | 0, bx.y | 0, bw, bh);
+    ctx2d.strokeStyle = '#607288';
+    ctx2d.lineWidth = 1;
+    ctx2d.strokeRect((bx.x | 0) + 0.5, (bx.y | 0) + 0.5, Math.max(0, bw - 1), Math.max(0, bh - 1));
+    ctx2d.restore();
+  };
   const flushTexts = () => {
     for (const o of queuedTexts) {
+      paintQueuedBox(o);
+      // Form 20 (Character) rate caption (Hub lane): cover the baked
+      // `m_sgTotalComplateRateBG` (309..462) with an opaque plate so no
+      // ghost `%` bleeds through as `"전체 달성도 100% %"`.
+      if (formIdx === 19 && o.area === 'rate') {
+        ctx2d.save();
+        ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+        ctx2d.fillStyle = '#141a22';
+        ctx2d.fillRect(180, 732, 288, 36);
+        ctx2d.restore();
+      }
       const align = o.mode ?? (o.align === 'right' ? 0x14 : o.align === 'left' ? 0x11 : 0x12);
+      const fill = o.boxStyle === 'claim-slate' ? 0xfff4fbff : (o.color ?? 0xffffffff);
       if (host.fontReady()) {
-        host.drawText({ text: o.str, slot: o.slot ?? 1, x: o.x, y: o.y, w: o.w ?? 0, align, fill: o.color ?? 0xffffffff, alpha: o.alpha ?? 100 });
+        host.drawText({ text: o.str, slot: o.slot ?? 1, x: o.x, y: o.y, w: o.w ?? 0, align, fill, alpha: o.alpha ?? 100, shadow: o.shadow });
       } else {
-        host.fallbackText(o.str, o.x, o.y, o.slot === 0 ? 34 : 24, o.color ?? 0xffffffff, o.align || 'center');
+        host.fallbackText(o.str, o.x, o.y, o.slot === 0 ? 34 : 24, fill, o.align || 'center');
       }
     }
   };
@@ -355,7 +755,7 @@ function createPlanPaintContext(host, formIdx, tick) {
   return { art, target, flushTexts, paintBackdrop, ctx2d };
 }
 
-function paintFormSubscreen(host, formIdx, tick, buildPlan, execPlan) {
+function paintFormSubscreen(host, formIdx, tick, buildPlan, execPlan, opts = {}) {
   const ctx = createPlanPaintContext(host, formIdx, tick);
   let plan;
   try {
@@ -366,6 +766,9 @@ function paintFormSubscreen(host, formIdx, tick, buildPlan, execPlan) {
   ctx.paintBackdrop();
   try {
     result = execPlan(plan, ctx.target, ctx.art);
+    if (opts && typeof opts.afterExec === 'function') {
+      try { opts.afterExec(ctx); } catch { /* expected: portrait/chrome hooks never break the plan paint */ }
+    }
   } finally {
     ctx.ctx2d.restore();
   }
@@ -378,29 +781,44 @@ function paintEventSubscreen(host, hs, deps) {
   const f41 = rop6CachedFormArt(host.fetchForm(40), host.infoBytes());
   const cells = {};
   if (f41?.byName) {
-    for (const name of Object.values(ROP6_EVENTPOPUP_CELLS)) {
-      const el = f41.byName.get(name);
+    for (const [name, el] of f41.byName) {
       if (el?.rect) cells[name] = el.rect;
     }
   }
   const ops = eventPopupOps(hs.popup, cells, null);
+  const visible = new Set(rop6EventPopupVisibleCells(ops));
   const { ctx2d, canvas } = host;
   ctx2d.save();
-  ctx2d.setTransform(1, 0, 0, 1, 0, 0);
-  ctx2d.fillStyle = 'rgba(0,0,0,0.68)';
-  ctx2d.fillRect(0, 0, canvas.width, canvas.height);
-  ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
-  if (f41) {
-    for (const [nm, slot] of f41.slotsByName) {
-      const r = f41.byName.get(nm)?.rect;
-      if (r) host.blitSteady(slot, 1, r, deps.tick);
+  try {
+    ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    ctx2d.fillStyle = 'rgba(0,0,0,0.68)';
+    ctx2d.fillRect(0, 0, canvas.width, canvas.height);
+    ctx2d.setTransform(canvas.width / DESIGN_W, 0, 0, canvas.height / DESIGN_H, 0, 0);
+    if (f41) {
+      const bg = f41.byName.get(ROP6_EVENTPOPUP_CELLS.bg)?.rect;
+      if (bg) {
+        ctx2d.fillStyle = '#101418';
+        ctx2d.fillRect(bg.x, bg.y, bg.w, bg.h);
+      }
+      for (const op of ops) {
+        if (!op || op.t !== 'sprite' || !visible.has(op.cell)) continue;
+        const slots = f41.slotsByName.get(op.cell);
+        const rect = f41.byName.get(op.cell)?.rect;
+        if (slots && rect) host.blitSteady(slots, op.state ?? 1, rect, deps.tick);
+      }
+    } else {
+      ctx2d.fillStyle = '#1b202b';
+      ctx2d.fillRect(100, 50, 1080, 668);
     }
-  } else {
-    ctx2d.fillStyle = '#1b202b';
-    ctx2d.fillRect(100, 50, 1080, 668);
+  } finally {
+    ctx2d.restore();
   }
-  ctx2d.restore();
   return ops.length;
+}
+
+/** Paint Form 41 strictly through `eventPopupOps` visibility (hidden twins stay hidden, P6-UI-28). */
+export function rop6PaintEventSubscreen(host, hs, deps) {
+  return paintEventSubscreen(host, hs, deps);
 }
 
 /** Paint every open `rop6HubScreen.kind` variant over the hub (`PG6-15`, `PG6-09`). */
@@ -421,13 +839,25 @@ export function paintRop6HubSubscreen(hs, deps) {
     return typeof deps.paintOptions === 'function' ? deps.paintOptions() : 0;
   }
   if (hs.kind === 'summary' && hs.screen) {
-    return paintFormSubscreen(host, 18, deps.tick, () => planRoP6SummaryPaint(hs.screen), paintRoP6SummaryPlan);
+    return paintFormSubscreen(host, 18, deps.tick, () => planRoP6SummaryPaint(hs.screen), paintRoP6SummaryPlan, {
+      afterExec: typeof deps.afterExec === 'function' ? (ctx) => deps.afterExec(ctx, hs.screen) : undefined,
+    });
   }
   if (hs.kind === 'collection' && hs.screen) {
-    return paintFormSubscreen(host, 20, deps.tick, () => planRoP6CollectionPaint(hs.screen), paintRoP6CollectionPlan);
+    // [P0-06] The collection plan's scrollbar-thumb `rect` ops and count
+    // texts execute through this same target (`fillRect` + queued texts),
+    // so the hub lane keeps them instead of dropping them.
+    return paintFormSubscreen(host, 20, deps.tick, () => planRoP6CollectionPaint(hs.screen), paintRoP6CollectionPlan, {
+      afterExec: typeof deps.afterExec === 'function' ? (ctx) => deps.afterExec(ctx, hs.screen) : undefined,
+    });
   }
   if (hs.kind === 'character' && hs.screen) {
-    return paintFormSubscreen(host, 19, deps.tick, () => planRoP6CostumePaint(hs.screen), paintRoP6CostumePlan);
+    return paintFormSubscreen(host, 19, deps.tick, () => planRoP6CostumePaint(hs.screen), paintRoP6CostumePlan, {
+      afterExec: (ctx) => {
+        if (typeof deps.paintCharacterPortrait === 'function') deps.paintCharacterPortrait(hs.screen);
+        if (typeof deps.afterExec === 'function') deps.afterExec(ctx, hs.screen);
+      },
+    });
   }
   if (hs.kind === 'event') return paintEventSubscreen(host, hs, deps);
   return 0;
@@ -457,29 +887,32 @@ export function rop6IsMenuCancelHit(menuWrap, dx, dy) {
   return dx >= c.x && dx < c.x + c.w && dy >= c.y && dy < c.y + c.h;
 }
 
-/** Open Form-3 Load confirmation dialog (`PG6-05`). */
-export function rop6OpenSaveLoadConfirm({ ov, tables, play, onDataset }) {
-  if (ov?.popupMount && tables) {
-    try {
-      const text = getRoP6Text(tables, getRoP6Cell(tables, 7, ROP6_SAVELOAD_TEXT_ROWS.loadConfirm, 0));
-      ov.popup = showRoP6Popup({
-        mount: ov.popupMount,
-        kind: 'only',
-        short: ROP6_SAVELOAD_SHORTS.loadConfirm,
-        hideCancel: false,
-        text,
-      });
-      ov.popupSaveLoad = true;
-      onDataset?.('rop6SaveLoad', 'confirm-open');
-      return true;
-    } catch { /* expected: fallback when table row unavailable */ }
-  }
-  if (play && typeof play.loadManual === 'function') {
-    play.loadManual({ confirm: true });
-    onDataset?.('rop6SaveLoad', 'load:direct');
-    return true;
-  }
+/** Mark a save/load confirmation pending without ever destroying active play (`P6-UI-32`). */
+function rop6MarkSaveLoadPending(ov, onDataset) {
+  if (ov) ov.pendingSaveLoadConfirm = true;
+  onDataset?.('rop6SaveLoad', 'confirm-pending');
   return false;
+}
+
+/** Open Form-3 Load confirmation dialog; never fall back to destructive `load:direct` (`PG6-05`, P6-UI-32). */
+export function rop6OpenSaveLoadConfirm({ ov, tables, play: _play, onDataset }) {
+  if (!ov?.popupMount || !tables) return rop6MarkSaveLoadPending(ov, onDataset);
+  try {
+    const text = getRoP6Text(tables, getRoP6Cell(tables, 7, ROP6_SAVELOAD_TEXT_ROWS.loadConfirm, 0));
+    ov.popup = showRoP6Popup({
+      mount: ov.popupMount,
+      kind: 'only',
+      short: ROP6_SAVELOAD_SHORTS.loadConfirm,
+      hideCancel: false,
+      origin: { ...ROP6_SAVELOAD_CONFIRM_ORIGIN },
+      text,
+    });
+    ov.popupSaveLoad = true;
+    ov.pendingSaveLoadConfirm = false;
+    onDataset?.('rop6SaveLoad', 'confirm-open');
+    return true;
+  } catch { /* expected: fallback when table row unavailable */ }
+  return rop6MarkSaveLoadPending(ov, onDataset);
 }
 
 /** Route live pointer-up hits through `mountRoP6MenuScreen.tapLive(dx, dy)` (`PG6-05`). */
@@ -920,19 +1353,100 @@ export function sliceRop6TypingPlan(plan, typing) {
   return { ...plan, lines: slicedLines, blockLines: plan.blockLines ?? plan.lines.length };
 }
 
-/** Complete typing reveal via `keyProcPrint()` + advance dialogue without breaking single-tap headless advance (`PG6-17`). */
+/** [P1-10] Finite typing-font field or null (mock snapshots stay partial). */
+function rop6FontNum(font, key) {
+  const v = font ? font[key] : null;
+  return Number.isFinite(v) ? v : null;
+}
+
+/** [P1-10] Page-end leg of `IsPrintTextTypingEnd`: the current page's last
+ *  line is fully revealed (`revealed >= lineW` on the page's last line). */
+function rop6FontPageDone(font) {
+  const lineW = rop6FontNum(font, 'lineW');
+  const revealed = rop6FontNum(font, 'revealed');
+  const curLine = rop6FontNum(font, 'curLine');
+  const pageBase = rop6FontNum(font, 'pageBase');
+  const linesPerPage = rop6FontNum(font, 'linesPerPage');
+  if (lineW === null || lineW <= 0 || revealed === null || revealed < lineW) return false;
+  if (curLine === null || pageBase === null || linesPerPage === null) return false;
+  return curLine >= pageBase + linesPerPage;
+}
+
+/** [P1-10] Typing-font completion mirror (`EFont::IsPrintTextTypingEnd`):
+ *  true = the page/line reveal is done, false = still typing, null = the
+ *  snapshot carries no typing information (legacy headless mocks). */
+function rop6FontTypingComplete(font) {
+  if (!font || typeof font !== 'object') return null;
+  if (font.complete === true || font.budget === 0) return true;
+  const total = rop6FontNum(font, 'total');
+  const curLine = rop6FontNum(font, 'curLine');
+  if (total !== null && total > 0 && curLine !== null && curLine >= total) return true;
+  if (rop6FontPageDone(font)) return true;
+  if (font.complete === false || (Number.isFinite(font.budget) && font.budget > 0) || (total !== null && total > 0)) return false;
+  return null;
+}
+
+/** [P1-10] Snapshot verdict: true/false when `play.typingState()` knows, else null. */
+function rop6TypingCompleteOf(play) {
+  let ts = null;
+  try { ts = typeof play.typingState === 'function' ? play.typingState() : null; } catch { ts = null; }
+  if (!ts || typeof ts !== 'object') return null;
+  const fontVerdict = rop6FontTypingComplete(ts.font);
+  if (fontVerdict !== null) return fontVerdict;
+  if (ts.awaitingReveal === true || ts.typing === true) return false;
+  if (ts.awaitingReveal === false || ts.typing === false) return true;
+  return null;
+}
+
+/** [P1-10] Two-tap dialogue advance: a tap while typing only completes the
+ *  reveal (`keyProcPrint` + `stepTypingFrame`) and stays on the line; a tap
+ *  once typing is done advances (`advanceText`). Without a typing snapshot
+ *  the `keyProcPrint` verdict decides (`held` = reveal only), preserving
+ *  single-tap headless advance for mocks that carry no typing state. */
 export function rop6TapAdvanceText(play) {
   if (!play) return;
-  if (typeof play.keyProcPrint === 'function') play.keyProcPrint();
+  const complete = rop6TypingCompleteOf(play);
+  if (complete === true) {
+    if (typeof play.advanceText === 'function') play.advanceText();
+    return;
+  }
+  if (complete === false) {
+    if (typeof play.keyProcPrint === 'function') play.keyProcPrint();
+    if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
+    return;
+  }
+  let verdict = null;
+  if (typeof play.keyProcPrint === 'function') {
+    try { verdict = play.keyProcPrint(); } catch { verdict = null; /* expected: a refused reveal verdict keeps the advance */ }
+  }
   if (typeof play.stepTypingFrame === 'function') play.stepTypingFrame({ pause: false });
-  play.advanceText();
+  if (verdict && verdict.held === true) return;
+  if (typeof play.advanceText === 'function') play.advanceText();
+}
+
+/** [P1-11] Finger travel for a backlog drag: the host trail is an ARRAY of
+ *  pointer points, so `dy` is last.y - first.y (finger-up is negative and
+ *  scrolls toward newer lines); a bare `{dy}` object is accepted as-is. */
+function rop6BacklogTrailDy(trail) {
+  if (!trail) return 0;
+  if (Array.isArray(trail)) {
+    if (trail.length < 2) return 0;
+    const y0 = trail[0]?.y;
+    const y1 = trail[trail.length - 1]?.y;
+    return Number.isFinite(y0) && Number.isFinite(y1) ? y1 - y0 : 0;
+  }
+  if (Number.isFinite(trail.dy)) return trail.dy;
+  const y0 = trail.from?.y ?? trail[0]?.y;
+  const y1 = trail.to?.y ?? trail[trail.length - 1]?.y;
+  return Number.isFinite(y0) && Number.isFinite(y1) ? y1 - y0 : 0;
 }
 
 /** Handle backlog pointer-up drag/flick (`Backlog.dragBy`) and voice/close tap (`PG6-17`). */
 export function rop6HandleBacklogPointerUp({ play, ov, dp, trail, onVoice, onCloseSound, onDataset }) {
   if (!ov || !ov.screen) return false;
-  if (trail && Math.abs(trail.dy) > 12 && typeof ov.screen.dragBy === 'function') {
-    const d = ov.screen.dragBy(-(trail.dy / 60));
+  const trailDy = rop6BacklogTrailDy(trail);
+  if (Math.abs(trailDy) > 12 && typeof ov.screen.dragBy === 'function') {
+    const d = ov.screen.dragBy(-(trailDy / 60));
     ov.plan = planRoP6Backlog(ov.screen);
     if (ov.plan) paintRoP6Backlog({ setFill() {}, fillRect() {}, text() {}, drawImage() {} }, ov.plan);
     onDataset('rop6Backlog', `scroll:${Math.round((d?.scroll ?? 0) * 10) / 10}`);
@@ -954,26 +1468,178 @@ export function rop6HandleBacklogPointerUp({ play, ov, dp, trail, onVoice, onClo
   return true;
 }
 
+/** Cached form art or null when the host cannot fetch/parse it (mock-safe). */
+function rop6FormArtSafe(host, formIdx) {
+  try {
+    if (!host || typeof host.fetchForm !== 'function' || typeof host.infoBytes !== 'function') return null;
+    return rop6CachedFormArt(host.fetchForm(formIdx), host.infoBytes());
+  } catch { return null; /* expected: a cold/unreadable form simply yields no anchored art */ }
+}
+
 /** Paint Form-16 Mono dim/backdrop and `_sgSkipBut` sprite before Mono text (`PG6-17`). */
 export function paintRop6MonoBackdrop(host, mo, tick) {
   if (!host || !host.ctx2d || !host.canvas || !mo || mo.win === -1) return 0;
-  const f16 = rop6CachedFormArt(host.fetchForm(15), host.infoBytes());
+  const f16 = rop6FormArtSafe(host, 15);
   const ops = monoOps(mo, { x: 0, y: 0, w: DESIGN_W, h: DESIGN_H });
   const { ctx2d, canvas } = host;
   const sx = canvas.width / DESIGN_W;
   const sy = canvas.height / DESIGN_H;
+  const skipEl = f16?.byName.get('_sgSkipBut');
+  let skipSlots = f16?.slotsByName.get('_sgSkipBut');
+  let skipRect = skipSlots && skipEl?.rect ? skipEl.rect : null;
+  if (!skipRect) {
+    // [P1-21] Form 16 may still be cold while Form 7 (EventCommon) already
+    // carries the identical `_sgSkipBut` cell — borrow its anchor/slots.
+    const f7 = rop6FormArtSafe(host, 6);
+    const f7Rect = f7?.byName.get('_sgSkipBut')?.rect;
+    const f7Slots = f7?.slotsByName.get('_sgSkipBut');
+    if (f7Slots && f7Rect) { skipSlots = f7Slots; skipRect = f7Rect; }
+  }
   ctx2d.save();
   try {
     ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
     ctx2d.fillStyle = 'rgba(0,0,0,0.68)';
     ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
-    const skipEl = f16?.byName.get('_sgSkipBut');
-    const skipSlots = f16?.slotsByName.get('_sgSkipBut');
-    if (skipSlots && skipEl?.rect) host.blitSteady(skipSlots, 1, skipEl.rect, tick);
+    if (skipRect) {
+      host.blitSteady(skipSlots, 1, skipRect, tick);
+      // [P6-UI-24] The shipped skip plate bakes near-black ink; lay an opaque
+      // dark backing over the label band so the crisp light run stays legible.
+      ctx2d.fillStyle = 'rgba(9,12,17,0.92)';
+      ctx2d.fillRect(skipRect.x + 4, skipRect.y + 7, Math.max(1, skipRect.w - 8), Math.max(1, skipRect.h - 14));
+    }
   } finally {
     ctx2d.restore();
   }
+  if (skipRect) {
+    const run = rop6TalkSkipLabelOps({ _sgSkipBut: skipRect })[0];
+    if (run) {
+      const fill = 0xffeef4f8;
+      if (typeof host.drawText === 'function') {
+        ctx2d.save();
+        ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+        try {
+          host.drawText({ text: run.str, slot: 1, x: run.x, y: run.y, w: run.maxW, align: 0x12, fill });
+        } finally {
+          ctx2d.restore();
+        }
+      } else if (typeof host.fallbackText === 'function') {
+        host.fallbackText(run.str, run.x, run.y, 22, '#eef4f8', 'center');
+      }
+    }
+  }
   return ops.length;
+}
+
+/** One `건너뛰기` label run: device text under the identity transform. */
+function paintSkipLabelRun(host, ctx2d, run) {
+  const useFont = typeof host.drawText === 'function'
+    && (typeof host.fontReady !== 'function' || host.fontReady());
+  if (useFont) {
+    ctx2d.save();
+    ctx2d.setTransform(1, 0, 0, 1, 0, 0);
+    try {
+      host.drawText({ text: run.str, slot: 1, x: run.x, y: run.y, w: run.maxW, align: 0x12, fill: 0xffeef4f8 });
+    } finally {
+      ctx2d.restore();
+    }
+    return 1;
+  }
+  if (typeof host.fallbackText === 'function') {
+    host.fallbackText(run.str, run.x, run.y, 22, '#eef4f8', 'center');
+    return 1;
+  }
+  return 0;
+}
+
+/** [P1-21] Paint Form 40's `_sgSkipBut` (`18:0`) plus its `건너뛰기` label. */
+export function paintRop6SkipUiOverlay(host, tick) {
+  if (!host || !host.ctx2d || !host.canvas) return 0;
+  const f40 = rop6FormArtSafe(host, 39);
+  let slots = f40?.slotsByName.get('_sgSkipBut') ?? null;
+  let rect = f40?.byName.get('_sgSkipBut')?.rect ?? null;
+  if (!slots || !rect) {
+    slots = null;
+    rect = { x: 1190, y: 729, w: 116, h: 49 };
+  }
+  const { ctx2d, canvas } = host;
+  const sx = canvas.width / DESIGN_W;
+  const sy = canvas.height / DESIGN_H;
+  let spritePainted = 0;
+  ctx2d.save();
+  try {
+    ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
+    if (slots && typeof host.blitSteady === 'function') {
+      const st = host.blitSteady(slots, 1, rect, tick);
+      spritePainted = (st === 'ready' || st === true) ? 1 : 0;
+    } else {
+      spritePainted = rop6BlitSpriteData(host, { set: 18, data: 0, x: rect.x, y: rect.y, tick }) > 0 ? 1 : 0;
+    }
+    ctx2d.fillStyle = 'rgba(9,12,17,0.92)';
+    ctx2d.fillRect(rect.x + 4, rect.y + 7, Math.max(1, rect.w - 8), Math.max(1, rect.h - 14));
+  } finally {
+    ctx2d.restore();
+  }
+  const run = rop6TalkSkipLabelOps({ _sgSkipBut: rect })[0];
+  const labelPainted = run ? paintSkipLabelRun(host, ctx2d, run) : 0;
+  return (spritePainted || labelPainted) ? 1 : 0;
+}
+
+/** Form-36 corner touch tags (`m_sgTouchTag0..3`, `@0x154338-6a` shows/hides per step). */
+export const ROP6_TUTORIAL_TAGS = Object.freeze([
+  'm_sgTouchTag0',
+  'm_sgTouchTag1',
+  'm_sgTouchTag2',
+  'm_sgTouchTag3',
+]);
+
+/** [P0-07] Active SET_08 step index (an invalid step falls back to page 0). */
+function rop6TutorialStepIndex(tut) {
+  return Number.isInteger(tut?.step) && tut.step >= 0 ? tut.step : 0;
+}
+
+/** Resolve which corner tags are visible (`@0x154338-6a`): an explicit mask
+ *  wins; otherwise the active step's SET_08 corner tag shows alone, and a
+ *  step-less snapshot keeps the legacy all-four fallback. */
+export function rop6TutorialVisibleTags(tut) {
+  const spec = tut?.tags ?? tut?.visibleTags;
+  const hidden = new Set(Array.isArray(tut?.hiddenTags) ? tut.hiddenTags : []);
+  const mask = Number.isInteger(tut?.tagMask) ? tut.tagMask : null;
+  const hasExplicit = spec != null || hidden.size > 0 || mask !== null;
+  if (!hasExplicit && Array.isArray(tut?.steps)) {
+    const tagIdx = tut.steps[rop6TutorialStepIndex(tut) * 2 + 1];
+    if (Number.isInteger(tagIdx) && tagIdx >= 0 && tagIdx <= 3) return [ROP6_TUTORIAL_TAGS[tagIdx]];
+  }
+  return ROP6_TUTORIAL_TAGS.filter((name, i) => {
+    if (hidden.has(name)) return false;
+    if (mask !== null && ((mask >> i) & 1) === 0) return false;
+    if (Array.isArray(spec)) return spec[i] !== false;
+    if (spec && typeof spec === 'object') return spec[name] !== false;
+    return true;
+  });
+}
+
+/** Select the live SET_08 step pair from the tutorial row
+ *  (`Tutorial::__ChangeStepToNext`): the second word is the corner-tag idx,
+ *  never sprite data — every tutorial set holds only cuts 0/1/2, so the
+ *  steady cut is always data 1. */
+function rop6TutorialStepArt(tut) {
+  if (!Array.isArray(tut?.steps) || !tut.steps.length) return null;
+  const step = rop6TutorialStepIndex(tut);
+  const set = tut.steps[step * 2] ?? tut.steps[0];
+  if (!Number.isInteger(set) || set < 0) return null;
+  return { set, data: 1 };
+}
+
+/** True when the Form-6 mission banner may paint; an open Pause menu suppresses it (`P6-UI-32`). */
+export function rop6BannerOverlayAllowed({ menuOpen = false, banner = null } = {}) {
+  if (menuOpen) return false;
+  return Boolean(banner && banner.banner && banner.banner.state !== -1);
+}
+
+/** Form-6/15 overlay painter with the Pause-menu guard; calls without `menuOpen` stay unchanged (`P6-UI-32`). */
+export function rop6PaintTalkExtraOverlayGuarded(host, { menuOpen = false, formIdx, ops, tick, extraSprites = [] } = {}) {
+  if (menuOpen && formIdx === 5) return [];
+  return rop6PaintTalkExtraOverlayNative(host, { formIdx, ops, tick, extraSprites });
 }
 
 /** Paint active Form-36 Tutorial / TimerTutorial / Talent tutorial overlay (`PG6-31`). */
@@ -983,19 +1649,16 @@ export function paintRop6TutorialOverlay(host, tut, tick) {
   const { ctx2d, canvas } = host;
   const sx = canvas.width / DESIGN_W;
   const sy = canvas.height / DESIGN_H;
+  const area = f36?.byName.get('m_pnlTutorialSprArea')?.rect || { x: 0, y: 0, w: DESIGN_W, h: DESIGN_H };
   let drawn = 0;
   ctx2d.save();
   try {
     ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
-    ctx2d.fillStyle = 'rgba(0,0,0,0.62)';
-    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
-    const area = f36?.byName.get('m_pnlTutorialSprArea')?.rect || { x: 0, y: 0, w: DESIGN_W, h: DESIGN_H };
-    const stepSet = Array.isArray(tut.steps) ? tut.steps[0] : 502;
-    const stepData = Array.isArray(tut.steps) ? tut.steps[1] : 1;
-    if (Number.isInteger(stepSet) && stepSet >= 0) {
+    const art = rop6TutorialStepArt(tut);
+    if (art) {
       drawn += rop6BlitSpriteData(host, {
-        set: stepSet,
-        data: Number.isInteger(stepData) ? stepData : 0,
+        set: art.set,
+        data: art.data,
         x: area.x,
         y: area.y,
         w: area.w,
@@ -1004,37 +1667,60 @@ export function paintRop6TutorialOverlay(host, tut, tick) {
         tick,
       });
     }
-    if (f36) {
-      const tagSlots = f36.slotsByName.get('m_sgTouchTag0');
-      const tagRect = f36.byName.get('m_sgTouchTag0')?.rect || { x: 518, y: 660 };
-      if (tagSlots) host.blitSteady(tagSlots, 1, tagRect, tick);
+    for (const name of rop6TutorialVisibleTags(tut)) {
+      const slots = f36?.slotsByName.get(name);
+      const rect = f36?.byName.get(name)?.rect;
+      if (!slots || !rect) continue;
+      host.blitSteady(slots, 1, rect, tick);
+      drawn += 1;
     }
   } finally {
     ctx2d.restore();
   }
-  return drawn + 1;
+  return drawn;
 }
 
-/** Dismiss any active Tutorial (`op 240`, Timer, or Talent `15/16`) on player tap (`PG6-31`). */
+/** Advance/dismiss any active Tutorial (`op 240`, Timer, or Talent `15/16`)
+ *  on player tap (`PG6-31`): a multi-page tutorial advances one page per tap
+ *  and closes on its last page when the host offers `advanceTutorial`. */
 export function rop6DismissTutorialTap(play) {
   if (!play || typeof play.tutorialState !== 'function') return null;
   const tut = play.tutorialState();
   if (!tut || !tut.shown) return null;
+  if (typeof play.advanceTutorial === 'function') return play.advanceTutorial();
   if (typeof play.dismissTutorial === 'function') return play.dismissTutorial();
   if (tut.source === 'timer' && typeof play.completeTimerTutorial === 'function') return play.completeTimerTutorial();
   return null;
 }
 
 /** Handle popup close intent across Save/Load confirmation, Options modal, and PrintPopup (`PG6-05`). */
-export function rop6HandleOverlayPopupClose({ close, play, ov, applyOptionIntent, onSaveLoadLoaded }) {
-  if (!close || !play) return false;
+export function rop6HandleOverlayPopupClose({ close, play, ov, applyOptionIntent, onSaveLoadLoaded, onShopPopupAnswer, voiceAsk, onVoiceAskAnswer }) {
+  if (!close) return false;
+  if (ov?.popupShop) {
+    ov.popupShop = false;
+    onShopPopupAnswer?.(close.confirm === true);
+    return true;
+  }
+  if (ov?.popupNotice) {
+    ov.popupNotice = false;
+    return true;
+  }
+  if (ov?.popupSaveResult) {
+    ov.popupSaveResult = false;
+    return true;
+  }
+  if (voiceAsk) {
+    onVoiceAskAnswer?.(close.confirm === true);
+    return true;
+  }
+  if (!play) return false;
   if (ov?.popupSaveLoad) {
     ov.popupSaveLoad = false;
-    if (close.confirm === true && typeof play.loadManual === 'function') {
-      play.loadManual({ confirm: true });
-      onSaveLoadLoaded?.(true);
+    if (close.confirm === true) {
+      const ld = typeof play.loadManual === 'function' ? play.loadManual({ confirm: true }) : null;
+      onSaveLoadLoaded?.(Boolean(ld && ld.loaded), ld ?? null);
     } else {
-      onSaveLoadLoaded?.(false);
+      onSaveLoadLoaded?.(false, null);
     }
     return true;
   }
@@ -1060,6 +1746,24 @@ export function rop6MaybeHandleTheaterImport(res, { screen, parseBundle, importI
     importInto,
     onImported,
   });
+  return true;
+}
+
+export function rop6TriggerTheaterExport(item, { doc = typeof document !== 'undefined' ? document : null, urlApi = typeof URL !== 'undefined' ? URL : null } = {}) {
+  if (!item || typeof item.payload !== 'string' || !doc || typeof doc.createElement !== 'function') return false;
+  if (!urlApi || typeof urlApi.createObjectURL !== 'function' || typeof Blob !== 'function') return false;
+  const blob = new Blob([item.payload], { type: 'application/json;charset=utf-8' });
+  const href = urlApi.createObjectURL(blob);
+  const a = doc.createElement('a');
+  a.href = href;
+  a.download = String(item.name || 'story.theater');
+  a.style.display = 'none';
+  doc.body?.appendChild?.(a);
+  a.click();
+  a.remove?.();
+  if (typeof urlApi.revokeObjectURL === 'function') {
+    setTimeout(() => { try { urlApi.revokeObjectURL(href); } catch { /* expected: url may already be revoked */ } }, 1000);
+  }
   return true;
 }
 

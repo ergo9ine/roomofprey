@@ -1233,16 +1233,23 @@ export function netPopupZoneAt(x, y, { lcdW, lcdH } = {}) {
   return -1;
 }
 
-/** Cash-offline hit test: 'yes' | 'no' | -1. */
-export function cashOfflineZoneAt(x, y, { lcdW, lcdH, policy } = {}) {
+/** Cash-offline hit test: 'yes' | 'no' | -1. The ROP2-B20 correction
+ *  applies only to the confirm/offline screens (states 33/34/35, the
+ *  caller's current `screen`): their drawn rows span rows.y..rows.y+rows.h-1
+ *  inclusive, so the patched zone keeps the native x bounds, starts at
+ *  rows.y, and uses h-1 so its inclusive far edge ends on the last drawn
+ *  row. Detail states 31/32 draw from y=311 and keep the native
+ *  zone unshifted; callers pass the current screen so the shared host
+ *  zone stays exact per screen. */
+export function cashOfflineZoneAt(x, y, { lcdW, lcdH, policy, screen } = {}) {
   const lcd = resolveTitleLcd(null, lcdW, lcdH);
   const g = lcd === ROP2_TITLE_LCD ? ROP2_CASH_OFFLINE : rop2CashOfflineGeom(lcd);
   const nativeHit = pointInZoneRoP2(x, y, g.zones.yes) ? 'yes' : (pointInZoneRoP2(x, y, g.zones.no) ? 'no' : -1);
-  const patchedYes = { ...g.zones.yes, y: g.rows.y };
-  const patchedNo = { ...g.zones.no, y: g.rows.y };
+  const patchedYes = { ...g.zones.yes, y: g.rows.y, h: g.rows.h - 1 };
+  const patchedNo = { ...g.zones.no, y: g.rows.y, h: g.rows.h - 1 };
   const patchedHit = pointInZoneRoP2(x, y, patchedYes) ? 'yes' : (pointInZoneRoP2(x, y, patchedNo) ? 'no' : -1);
-  if (nativeHit !== patchedHit
-    && applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B20', 'NetMenu_checkTouchPoint:cash-offline-y312', { y, nativeHit, patchedHit })) {
+  if (screen !== 'detail' && nativeHit !== patchedHit
+    && applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B20', 'NetMenu_checkTouchPoint:cash-offline-y312', { y, nativeHit, patchedHit, screen: screen ?? null })) {
     return patchedHit;
   }
   return nativeHit;

@@ -233,7 +233,7 @@ const fnv = (bytes) => {
 
 /** Boot once per worker: decode script000 + parse tables (the loop's only deps). */
 export async function buildDeps() {
-  const bootMod = await import('../src/packs/rop6/core/boot.js');
+  const bootMod = await import('../src/packs/rop6/host/boot.js');
   const { rop6MakeLcg } = await import('../src/packs/rop6/core/vm.js');
   const { createRoP6GameSwitch } = await import('../src/packs/rop6/core/save.js');
   const solveEnv = await createSolveEnv({ assets6: ASSETS6, surface: SURFACE });

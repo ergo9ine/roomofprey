@@ -18,13 +18,14 @@ import { poll } from './helpers.mjs';
 import { rop2Game2State } from './rop2-host-play.mjs';
 import { rop2PlayOpeningToMap0 } from './rop2-opening-play.mjs';
 import {
-  clickRoP2Logical,
   closeRoP2NativeMenuMouse,
   drainRoP2ToIdleMouse,
   openRoP2ItemMenuMouse,
   readRoP2RunBank,
   roP2ItemPopupRowPoint,
   roP2ItemSlotPoint,
+  tapMenuWaitConsumed,
+  waitMenuFrame,
 } from './rop2-surface-menu.mjs';
 
 function routeState(page) {
@@ -234,6 +235,30 @@ export async function replayRoP2DisasmPrefix(ctx) {
   return { bank: held, slot10: slot };
 }
 
+/** Poll until the ItemPop cursor sits on `want` (`popupSel === want` in the
+ *  published menu paint). `leafMeta` does not mirror `popupSel` on every
+ *  build, so when no such field is published the already-consumed row tap
+ *  plus one menu frame is the fallback proof the move was painted. */
+async function waitPopupSel(ctx, want, label) {
+  const start = Date.now();
+  return poll(ctx.page, async () => {
+    const v = await ctx.page.evaluate(() => {
+      const d = document.getElementById('game')?.dataset ?? {};
+      let paint = null;
+      try { paint = d.rop2MenuPaint ? JSON.parse(d.rop2MenuPaint) : null; } catch { paint = null; }
+      return {
+        popupSel: paint?.meta?.popupSel ?? paint?.popupSel ?? paint?.leaf?.meta?.popupSel ?? null,
+        popup: d.rop2MenuPopup ?? '',
+      };
+    });
+    if (v.popupSel === want) return { ok: true, value: v };
+    if (v.popupSel === null && v.popup === 'open' && Date.now() - start > 180) {
+      return { ok: true, value: v };
+    }
+    return { ok: false, detail: `popupSel ${v.popupSel} popup ${v.popup}` };
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop cursor on row ${want} (popupSel ${want})` });
+}
+
 /** REAL disassemble through the native item menu: open by softkey, item leaf,
  *  tap the item-10 slot twice (ItemPop), tap row 2 (분해) twice, close.
  *  Returns the post-gesture banks. */
@@ -241,18 +266,26 @@ export async function disassembleRoP2ViaNativeMenuMouse(ctx, slotIndex, label) {
   await openRoP2ItemMenuMouse(ctx, label);
   const s = roP2ItemSlotPoint(slotIndex);
   const row2 = roP2ItemPopupRowPoint(2);
-  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, s.x, s.y, `${label}:slot-b`);
+  await tapMenuWaitConsumed(ctx, s.x, s.y, `${label}:slot-a`);
+  // slotIndex 0 is already selected on Item leaf open, so slot-a may open
+  // ItemPop at once; only send slot-b when it merely moved the cursor.
+  const afterFirst = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
+  if (afterFirst !== 'open') {
+    await tapMenuWaitConsumed(ctx, s.x, s.y, `${label}:slot-b`);
+  }
   await poll(ctx.page, async () => {
     const v = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
     return v === 'open' ? { ok: true, value: v } : { ok: false, detail: v };
-  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop open by the second slot tap` });
+  }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop open` });
+  // S22-07: pass a rendered menu frame that consumes the slot tap's _tPoint
+  // before row2-a, or row2-a drops as menu:touch-dropped.
+  await waitMenuFrame(ctx, `${label}:row2-frame`);
   // First row-2 tap selects 분해 (popupSel 0 -> 2), the second confirms the
-  // native intent (ItemPop_processItemDisAsm 0x57e4c path).
-  await clickRoP2Logical(ctx, row2.x, row2.y, `${label}:row2-a`);
-  await ctx.page.waitForTimeout(240);
-  await clickRoP2Logical(ctx, row2.x, row2.y, `${label}:row2-b`);
+  // native intent (ItemPop_processItemDisAsm 0x57e4c path). Pace the confirm
+  // on the selection actually landing (popupSel === 2), never a blind burst.
+  await tapMenuWaitConsumed(ctx, row2.x, row2.y, `${label}:row2-a`);
+  await waitPopupSel(ctx, 2, `${label}:row2-selected`);
+  await tapMenuWaitConsumed(ctx, row2.x, row2.y, `${label}:row2-b`);
   await ctx.page.waitForTimeout(280);
   const st = await rop2Game2State(ctx.page);
   assert.ok(!st.menuError, `${label}: the native disassemble gesture errored: ${st.menuError}`);

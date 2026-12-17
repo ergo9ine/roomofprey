@@ -80,7 +80,10 @@ test('census: manifest is byte-stable across re-stages (stable hash)', () => {
   // [P6-PINS2 MOVE-BACK] aefe6746.. -> 9d30ebd7.. (+24 B raw[2]-only: +mode:all/pruned:0; 1751956->1751980 B; 14,972 pins + image-index MATCH; AO-play4.md R10p2-b/c + AV48 C1).
   // [p6-INT6 MOVE-BACK] 9d30ebd7.. -> f895e6c0.. (AUA x STAGE census: scriptSoundOps 538/103638545
   // -> 542/104179309 + 72-char note; size-preserving, 1751980 B stable, 14,972 pins identical).
-  assert.equal(shaFile(MANIFEST_PATH), 'f895e6c0e9844d7699e7a97f6217d02c035fe5f14341d01e015097f668126916');
+  // [Wave0 MOVE-BACK] f895e6c0.. -> 2c946dd4.. (+6 staged APK banner pins: 14,972 -> 14,978
+  //   record files, +900,144 B; manifest 1,751,980 -> 1,752,763 B; rawFiles 4 -> 5 with the
+  //   new apk-banners raw entry; image-index.json unchanged).
+  assert.equal(shaFile(MANIFEST_PATH), '2c946dd48d11413918335400a471ab75bc8f024f28deeb16b1945e70d187592d');
   assert.equal(shaFile(path.join(OUT, 'image-index.json')), '82df2e23d55a25593fbdfb2033a971804dc5c74910f90a093416c178b6f80ffe');
 });
 
@@ -98,7 +101,7 @@ test('census: delivery design in numbers (containers-as-is, hot list empty)', ()
     refused: 5,
     orphans: 0,
     nonPng: { mp3: 12982, mp4: 0, bare: ['.myst2_data_v1', 'rList', 'storage_align'] },
-    rawFiles: 4,
+    rawFiles: 5,
     rawAudioFiles: 12982,
   });
   assert.equal(manifest.delivery.containerFiles, 199);
@@ -139,7 +142,7 @@ test('census: delivery design in numbers (containers-as-is, hot list empty)', ()
 
 test('tree == manifest: every pinned file exists at pinned size with pinned sha256', () => {
   const rels = Object.keys(manifest.files);
-  assert.equal(rels.length, 14972);
+  assert.equal(rels.length, 14978);
   let bytes = 0;
   for (const rel of rels) {
     const p = path.join(OUT, rel);
@@ -148,7 +151,7 @@ test('tree == manifest: every pinned file exists at pinned size with pinned sha2
     assert.equal(shaFile(p), manifest.files[rel].sha256, rel);
     bytes += st.size;
   }
-  assert.equal(bytes, 1163615555); // pinned staged payload (excludes manifest itself)
+  assert.equal(bytes, 1164515699); // pinned staged payload (excludes manifest itself)
   // nothing on disk beyond the manifest's pins (plus the manifest itself)
   // Recurse on what the filesystem SAYS is a directory, not on the dirent type.
   // The repo verifies every commit against an exported index with the gitignored
@@ -200,7 +203,10 @@ test('raw servables: mp3 + font pass through unchanged; names are the engine\'s'
   assert.ok(font.equals(srcFont), 'staged TTF != APK asset bytes');
   assert.equal(font.readUInt32BE(0), 0x4f54544f); // 'OTTO' CFF — pack 6's font is not the TrueType pair pack 5 shipped
   const rawKinds = manifest.raw.map((r) => r.kind).sort();
-  assert.deepEqual(rawKinds, ['audio-files', 'font-sfnt', 'script-bytes', 'theater-lua']);
+  assert.deepEqual(rawKinds, ['apk-banners', 'audio-files', 'font-sfnt', 'script-bytes', 'theater-lua']);
+  const bannerRaw = manifest.raw.find((r) => r.kind === 'apk-banners');
+  assert.deepEqual(bannerRaw, { name: '*.png', rel: 'banners/', bytes: 900144, sha256: null, kind: 'apk-banners', count: 6 });
+  assert.equal(fs.readdirSync(path.join(OUT, 'banners')).length, 6, 'six staged APK banners on disk');
 });
 
 test('refusals: five named entries with structural reasons; nothing guessed shipped', () => {
@@ -319,7 +325,9 @@ test('P6-AN: the --audio flag defaults to all (the live tree); reachable = the n
     assert.equal(nextAudio.length, manifest.delivery.audioDecision.census.namedSet.presentFiles);
     assert.equal(nextAudio.reduce((a, [, v]) => a + v.bytes, 0), manifest.delivery.audioDecision.census.namedSet.bytes);
     // idempotence: reproduces the exact P6-AN census hash byte-for-byte.
-    assert.equal(shaFile(nextManifestPath), '96a80c82ee283df707e2626225ecd2d4edddb659ca1424c16e1cc2a0e6adbc8f'); // [p6-INT6] AUA x STAGE: .next audioDecision follows the fixed constant (542 / 104179309; size-preserving, bytes 1685808)
+    // [Wave0 MOVE-BACK] 96a80c82.. -> d336709c..: the reachable manifest now carries the
+    // 6 staged banner pins (non-audio 1,990 -> 1,996 pins; audio census unchanged).
+    assert.equal(shaFile(nextManifestPath), 'd336709cf63fb0f068bb52598a796bd5d28dabb0a43f2ad4796d2adf6366ac6e'); // [p6-INT6] AUA x STAGE: .next audioDecision follows the fixed constant (542 / 104179309; size-preserving, bytes 1685808)
     // every non-audio pin of the reachable stage is byte-equal to the LIVE pin: the prune
     // touched audio selection and nothing else.
     let nonAudio = 0;
@@ -329,7 +337,7 @@ test('P6-AN: the --audio flag defaults to all (the live tree); reachable = the n
       assert.equal(v.sha256, manifest.files[rel].sha256, rel);
       nonAudio += 1;
     }
-    assert.equal(nonAudio, 14385 - 12395, 'containers+blobs+fonts+index pins unmoved');
+    assert.equal(nonAudio, 14391 - 12395, 'containers+blobs+fonts+banners+index pins unmoved');
   } finally {
     fs.rmSync(nextPath, { recursive: true, force: true });
   }

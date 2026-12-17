@@ -90,7 +90,7 @@ const PIN = {
     refs: { requested: 1255, kinds: { images: 514, def: 388, room: 49, audio: 47, scene: 204, record: 13, range: 40 } },
     pairing: { definitions: 448, paired: 425, noDrawable: 23 },
     native: { stems: 105, referenced: 1393, vfsNames: 1410, unreferenced: 17, absent: ['fgi/IMG_FGI_', 's/SPR_FGI_'] },
-    code: { named: 1118, unresolved: ['s/SPR_FGI_…', 'fgi/IMG_FGI_…'] },
+    code: { named: 1118, unresolved: ['fgi/IMG_FGI_…', 's/SPR_FGI_…'] },
     tiers: { unconsumed: 18, template: 1035, literal: 83, json: 274, paired: 1 },
     decisions: [['dead-in-original', 14], ['dead-in-original', 1], ['out-of-scope-network', 2], ['extract-time-only', 1]],
     portOnly: ['i/IMG_EC', 's/SPR_EC_0', 't/T_HELP'],
@@ -370,8 +370,8 @@ test('control F: an unreferenced file in the pack json set, and a stale pin sour
   checkJsonSet(loaded[2], F, [], []); // neither the registry nor any literal names the fetched JSON
   assert.ok(F.failures.some((f) => /content\.json: neither the registry bootFiles nor a string literal/.test(f)));
   const F1 = new Findings();
-  checkJsonSet(loaded[2], F1, [...mods.registry.ROP2_PACK.bootFiles], [{ kind: 'string', scope: 2, file: 'src/packs/rop2/core/boot.js', value: 'catalogs.json' }]);
-  assert.ok(F1.failures.some((f) => /reference-only catalogs\.json is named by src\/packs\/rop2\/core\/boot\.js/.test(f)));
+  checkJsonSet(loaded[2], F1, [...mods.registry.ROP2_PACK.bootFiles], [{ kind: 'string', scope: 2, file: 'src/packs/rop2/host/boot.js', value: 'catalogs.json' }]);
+  assert.ok(F1.failures.some((f) => /reference-only catalogs\.json is named by src\/packs\/rop2\/host\/boot\.js/.test(f)));
   const F2 = new Findings();
   const fake = fs.mkdtempSync(path.join(fs.realpathSync(process.env.TMPDIR ?? '/tmp'), 'pins-'));
   try {

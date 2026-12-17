@@ -19,7 +19,10 @@ import { createNativeTitleMenu, describeControls, describeEndingDetail, describe
 import { COLORS as __imp_1_COLORS, nativeAlpha565 } from '../../../tools/rop-audit/rop1-alpha-cpu-audit.mjs';
 import { createSoftwareCanvas, sha, stripPngGamma } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { assertOverlayPaintReport, OVERLAY_PAINT_TARGETS } from '../../headless/overlay-paint.mjs';
-import { hostContext } from '../../helpers/s07-host.js';
+import { createPlacedSpriteTracker, normalizePlacedFrame } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
+import { createEnvelope, QUICK_SLOT, slotKey } from '../../../src/storage/saves.js';
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, { readFileSync } from 'node:fs';
@@ -314,8 +317,8 @@ test('actual opcode27 script window emits invert state the renderer consumes', a
   assert.equal(mid.mapInverted, true);
   const fx = s.drainEffects().find((e) => e.type === 'invert');
   assert.deepEqual([fx.count, fx.inverted], [1, true]);
-  // The scene layer maps the snapshot through the shared helper the app
-  // uses (src/app.js buildSceneState), and the renderer reads the same
+  // The scene layer maps the snapshot through the shared helper the host
+  // uses (buildSceneState), and the renderer reads the same
   // field back: the emitted state is consumed, not dropped.
   assert.equal(invertCountForSnapshot(mid), 1);
 
@@ -410,7 +413,7 @@ test('renderer scene paint converts only the background (sprites untouched)', as
 });
 
 test('host scene plumbing and renderer read the same invertCount field', () => {
-  const appSrc = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const appSrc = readRop1HostFile('src/packs/rop1/host/room-paint.js');
   assert.ok(appSrc.includes('invertCount: invertCountForSnapshot(snap)'),
     'app buildSceneState must forward the cumulative count');
   const rendererSrc = fs.readFileSync(new URL('../src/render/renderer.js', __TESTS_URL), 'utf8');
@@ -1317,16 +1320,19 @@ test('ROP1-B50: route-1 confirmation time is black and clear of the star', () =>
   // at x = 117 and cover the star. The approved preview keeps the run at
   // x >= 123 and paints it black on the notebook.
   let playtimeMs = 0;
-  const storage = { getItem: () => 'saved-bytes' };
-  const bindings = {
-    migrateLegacyRunSlots() {},
-    peekSave: () => ({ envelope: { checkpoint: { route: 1, mapId: 105 }, playtimeMs, mapTitle: '5층 창고' } }),
-    slotKey: () => 'checkpoint',
-    RUN_SLOT: 'quick:0',
-    GAME_PACK: { id: 1 },
-    mapTitleText: () => '5층 창고',
+  const storageData = new Map();
+  const storage = {
+    getItem: (key) => storageData.get(key) ?? null,
+    setItem: (key, value) => storageData.set(key, String(value)),
+    removeItem: (key) => storageData.delete(key),
   };
-  const checkpoint = hostContext(['chooseTitleCheckpoint', 'formatPlaytime'], bindings);
+  const writeCheckpoint = (ms) => {
+    storage.setItem(slotKey(QUICK_SLOT), JSON.stringify(createEnvelope({
+      slot: QUICK_SLOT, kind: 'quick',
+      checkpoint: { kind: 'room-checkpoint', version: 1, mapId: 105, route: 1 },
+      playtimeMs: ms, mapTitle: '5층 창고',
+    })));
+  };
   const samples = [
     [3723456, '1:02:03'],
     [123456789, '34:17'],
@@ -1337,7 +1343,9 @@ test('ROP1-B50: route-1 confirmation time is black and clear of the star', () =>
   ];
   for (const [ms, expected] of samples) {
     playtimeMs = ms;
-    const choice = checkpoint.chooseTitleCheckpoint(storage);
+    writeCheckpoint(ms);
+    const choice = chooseTitleCheckpoint(storage);
+    assert.ok(choice, 'stored checkpoint resolves for the sample');
     const playtime = choice.preview.playtime;
     const menu = createNativeTitleMenu({
       hasCheckpoint: true, checkpointPreview: choice.preview, endings: [], createdAt: 0, now: () => 60_000,
@@ -1367,28 +1375,25 @@ test('ROP1-B50: route-1 confirmation time is black and clear of the star', () =>
     assert.equal(op.color, COLORS.black);
     assert.equal(playtime, expected);
   }
-  const pack2 = hostContext(['chooseTitleCheckpoint', 'formatPlaytime'], { ...bindings, GAME_PACK: { id: 2 } });
   playtimeMs = 3723456;
-  assert.equal(pack2.chooseTitleCheckpoint(storage).preview.playtime, '');
+  writeCheckpoint(playtimeMs);
+  assert.equal(chooseTitleCheckpoint(storage, { packId: 2 }).preview.playtime, '');
 });
 
 test('Approved ROP1-B78 (S19-V01): chooseTitleCheckpoint playtime reaches the confirmation plan', () => {
   // NewGameSub_LoadFile 0x59e18 stores _lPlayTime and never formats _chTime 0x8f96c.
-  const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const take = (name) => {
-    const start = appSource.search(new RegExp(`^(?:export )?(?:async )?function ${name}\\(`, 'm'));
-    assert.notEqual(start, -1, name);
-    const end = appSource.indexOf('\n}', start);
-    return appSource.slice(start, end + 2).replace(/^export /, '');
+  assert.equal(formatPlaytime(5025000), '1:23:45');
+  const storageData = new Map();
+  const storage = {
+    getItem: (key) => storageData.get(key) ?? null,
+    setItem: (key, value) => storageData.set(key, String(value)),
+    removeItem: (key) => storageData.delete(key),
   };
-  const envelope = { checkpoint: { route: 1, mapId: 105 }, playtimeMs: 5025000, mapTitle: '저장된 방' };
-  const state = {
-    RUN_SLOT: 'quick:0', slotKey: () => 'checkpoint', migrateLegacyRunSlots() {},
-    peekSave: () => ({ ok: true, envelope }), mapTitleText: () => '시작의 방',
-    GAME_PACK: { id: 1 },
-  };
-  const storage = { getItem: () => 'saved bytes' };
-  const { chooseTitleCheckpoint } = new Function('state', `with (state) { ${take('formatPlaytime')}\n${take('chooseTitleCheckpoint')}; return { chooseTitleCheckpoint }; }`)(state);
+  storage.setItem(slotKey(QUICK_SLOT), JSON.stringify(createEnvelope({
+    slot: QUICK_SLOT, kind: 'quick',
+    checkpoint: { kind: 'room-checkpoint', version: 1, mapId: 105, route: 1 },
+    playtimeMs: 5025000, mapTitle: '저장된 방',
+  })));
   const choice = chooseTitleCheckpoint(storage);
   assert.equal(choice.preview.playtime, '1:23:45');
   const controller = createNativeTitleMenu({
@@ -2055,30 +2060,8 @@ test('tallies: NONE gaps are named and the blind surfaces stay blind', () => {
  * 0. Sequence 1 holds a single empty frame.
  */
 
-// ---- Minimal DOM stub: importing src/app.js runs module top-level code
-// (canvas lookup, boot fetch). Boot is parked on a pending promise so it
-// stays silent; only the pure placed-sprite exports are exercised here. ----
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-globalThis.document = {
-  getElementById: (id) => (id === 'game' ? stubCanvas() : stubElement()),
-  addEventListener() {},
-  createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-  exitFullscreen: () => Promise.resolve(),
-  fullscreenElement: null,
-  documentElement: { requestFullscreen: () => Promise.resolve() },
-};
-globalThis.requestAnimationFrame = () => 0;
-globalThis.fetch = () => new Promise(() => {}); // park boot silently
-const app = await import("../../../src/app.js?__m=6");
+// ---- Only the pure placed-sprite exports are exercised here (direct
+// modular lane imports; importing the lane has no boot side effects). ----
 
 const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
@@ -2086,14 +2069,14 @@ const defs = loadSprites(spritesJson);
 const ani06 = defs.get('os/_SPR_ANI_06');
 
 test('normalizePlacedFrame: native SS_DrawSpriteColl wrap rule (0x5cf64..94)', () => {
-  assert.equal(app.normalizePlacedFrame(0, 19), 0);
-  assert.equal(app.normalizePlacedFrame(18, 19), 18);
-  assert.equal(app.normalizePlacedFrame(19, 19), 0); // stored N after the N-1 draw wraps
-  assert.equal(app.normalizePlacedFrame(40, 19), 0);
-  assert.equal(app.normalizePlacedFrame(-1, 19), 0);
-  assert.equal(app.normalizePlacedFrame('x', 19), 0);
-  assert.equal(app.normalizePlacedFrame(0, 0), null); // empty sequence: no native call
-  assert.equal(app.normalizePlacedFrame(0, -2), null);
+  assert.equal(normalizePlacedFrame(0, 19), 0);
+  assert.equal(normalizePlacedFrame(18, 19), 18);
+  assert.equal(normalizePlacedFrame(19, 19), 0); // stored N after the N-1 draw wraps
+  assert.equal(normalizePlacedFrame(40, 19), 0);
+  assert.equal(normalizePlacedFrame(-1, 19), 0);
+  assert.equal(normalizePlacedFrame('x', 19), 0);
+  assert.equal(normalizePlacedFrame(0, 0), null); // empty sequence: no native call
+  assert.equal(normalizePlacedFrame(0, -2), null);
 });
 
 test('seeded vector ties to real corpus art (map 2 / index 0 / resource 6)', () => {
@@ -2121,7 +2104,7 @@ test('seeded vector ties to real corpus art (map 2 / index 0 / resource 6)', () 
 });
 
 test('full 20 successful draws: 0..18 then wrap to 0, empty frames advance', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   const expectedChild = [0, 2, 3, 1];
   for (let draw = 0; draw < 20; draw++) {
     const rendered = tracker.renderedFor(6, 19);
@@ -2143,7 +2126,7 @@ test('full 20 successful draws: 0..18 then wrap to 0, empty frames advance', () 
 });
 
 test('repeated builds without commit are stable (stale-paint safe plan)', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   assert.equal(tracker.renderedFor(6, 19), 0);
   assert.equal(tracker.renderedFor(6, 19), 0);
   assert.equal(tracker.storedFor(6), 0);
@@ -2153,7 +2136,7 @@ test('repeated builds without commit are stable (stale-paint safe plan)', () => 
 });
 
 test('hidden sprites hold phase (0x3a248: no call, no advance)', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   tracker.commit(6, tracker.renderedFor(6, 19)); // draw 0 -> stored 1
   tracker.commit(6, tracker.renderedFor(6, 19)); // draw 1 -> stored 2
   // Hidden paint: the host skips the draw, so it plans and commits nothing.
@@ -2165,7 +2148,7 @@ test('hidden sprites hold phase (0x3a248: no call, no advance)', () => {
 });
 
 test('sequence change retains phase until draw-time normalization (0x39a58)', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   for (let i = 0; i < 4; i++) tracker.commit(6, tracker.renderedFor(6, 19)); // stored 4
   // Same resource on a wider sequence keeps the phase (motion never resets it).
   assert.equal(tracker.renderedFor(6, 7), 4);
@@ -2180,7 +2163,7 @@ test('sequence change retains phase until draw-time normalization (0x39a58)', ()
 });
 
 test('same-room reload resets the bank (loadEvtObj calloc 0x3a540..57c)', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   for (let i = 0; i < 7; i++) tracker.commit(6, tracker.renderedFor(6, 19));
   assert.equal(tracker.storedFor(6), 7);
   tracker.reset(); // fresh room load, even for the same room
@@ -2189,7 +2172,7 @@ test('same-room reload resets the bank (loadEvtObj calloc 0x3a540..57c)', () => 
 });
 
 test('stale/cancelled paints commit nothing; shared resources chain in draw order', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   // Plan-then-discard: a superseded/cancelled/stale build never commits.
   const planned = tracker.renderedFor(6, 19);
   assert.equal(planned, 0);
@@ -2209,7 +2192,7 @@ test('stale/cancelled paints commit nothing; shared resources chain in draw orde
 });
 
 test('no global-frame skipping and no portrait cadence leak into placed phases', () => {
-  const tracker = app.createPlacedSpriteTracker();
+  const tracker = createPlacedSpriteTracker();
   // Three commits advance to exactly 3: never wrapped by a modulo-3 rule.
   for (let i = 0; i < 3; i++) tracker.commit(6, tracker.renderedFor(6, 19));
   assert.equal(tracker.storedFor(6), 3);
@@ -2275,7 +2258,7 @@ function driveOpeningToIdle(session, limit = 300000) {
   }
 }
 
-/** Exact host marker plan from src/app.js buildSceneState (doors + zones + sprites). */
+/** Exact host marker plan from the host buildSceneState (doors + zones + sprites). */
 function hostMarkerPlan(layout) {
   const markers = [];
   for (const zone of layout.zones) {

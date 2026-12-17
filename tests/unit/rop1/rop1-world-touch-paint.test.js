@@ -2,26 +2,24 @@
 import { resolve as __suiteResolve } from 'node:path';
 import { GameSession } from '../../../src/game/vm.js';
 import { hitTestHudBottom } from '../../../src/render/native-hud.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
-import { extractRoomHost, loadRoomModules, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { loadRoomModules, makeRecordingRenderer, makeRoomHost } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
+import { readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 
 // Actual app input/Process/Render functions + real VM and Renderer. The room,
 // canvas and image decoder are explicit fixtures, not a native/pixel replay.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+const source = readRop1HostSources();
 const modules = await loadRoomModules(root);
 const noop = () => {};
 const plain = x => JSON.parse(JSON.stringify(x));
 
-function make(appSource = source) {
-  const { ctx: c } = makeRoomHost(extractRoomHost(appSource), modules, 230, 206);
+function make() {
+  const { ctx: c } = makeRoomHost(null, modules, 230, 206);
   const map = { id: 900, imageId: 0, musicId: 0, sprites: [], doors: [],
     zones: [{ x: 80, y: 100, w: 20, h: 20, eventId: 6 }],
     conditions: { chunks: [{ id: 0, hex: 'fb50006400141406' }, { id: 6, hex: '01' }] },
@@ -44,7 +42,7 @@ function make(appSource = source) {
     terminalOwnsCanvas: () => false, hasTypedTerminalPending: () => false,
     syncChrome: noop, focusCanvas: noop, paintSessionAcquisitionOverlay: async () => {},
     takeOwnedAction: action => action, nativeMenuArtAvailable: () => true,
-    nativeMenu: { isOpen: () => menu, snapshot: () => ({ open: menu }) },
+    nativeMenu: { isOpen: () => menu, snapshot: () => ({ open: menu, epoch: 1, rev: 1, tab: 0 }) },
     closeNativeMenuSilent: () => { menu = false; calls.push('menu-close'); },
     // Menu composition is a fixture, but the real renderGame menu branch and
     // successful-room paint remain the owner of the cursor receipt.
@@ -54,15 +52,9 @@ function make(appSource = source) {
     runAction: (_name, action) => action(c.request),
     pauseWithBoundary: error => { throw error; },
   });
-  vm.runInContext(extractHostFunctions(appSource, [
-    'createPaintOwner', 'createPlacedSpriteTracker', 'syncPlacedBank', 'renderGame',
-    'currentNativeCursorOwner', 'queueNativeWorldPoint', 'consumeNativeWorldPoint',
-    'processNativeCursorInput', 'syncNativeCursorMovementMode', 'nativeCursorPaintReceipt', 'finishNativeCursorPaint',
-    'confirmAt', 'consumeEntryEffects', 'moveSessionCursor', 'tapUsesItem',
-    'resetActorAction', 'cycleItemAction',
-    'nativeTitleReturnOwnsInput', 'pendingQuickSaveIsCurrent', 'processQuickSaveOpen', 'processNativeQuitSaveRender',
-  ]).source, c);
-  c.paintOwner = c.createPaintOwner(); c.placedSprites = c.createPlacedSpriteTracker();
+  c.pack = session.gamePack;
+  c.paintOwner = c.createPaintOwner(); c.runtime.paintOwner = c.paintOwner;
+  c.placedSprites = c.createPlacedSpriteTracker(); c.runtime.placedSprites = c.placedSprites;
   const rec = makeRecordingRenderer(modules); c.renderer = rec.renderer;
   const originalRender = rec.renderer.render.bind(rec.renderer);
   rec.renderer.render = async scene => {
@@ -273,6 +265,7 @@ test('other packs retain immediate cursor reset/cycle/movement and no native inp
   for (const id of [2, 3, 4, 5, 6]) {
     const h = make();
     h.session.gamePack = { ...h.session.gamePack, id };
+    h.c.pack = h.session.gamePack; h.c.GAME_PACK = h.session.gamePack;
     h.session.game.itemSlots = [0]; h.session.game.useData = [0, 0, -1];
     h.session.game.useCursorIdx = 0;
     h.c.cycleItemAction(); assert.equal(h.session.game.cursorType, 1);
@@ -284,12 +277,18 @@ test('other packs retain immediate cursor reset/cycle/movement and no native inp
   }
 });
 
-test('negative control shortening the app OK motion is rejected by the pre-completion boundary', async () => {
+test('negative control shortening the host OK motion is rejected by the pre-completion boundary', async () => {
   const needle = "const frameCount = isIcon ? 1 : (mode === 'foot' ? 8 : 4);";
   assert.equal(source.split(needle).length, 2);
-  const h = make(source.replace(needle, 'const frameCount = 1;'));
+  const h = make();
+  const origReceipt = h.c.nativeCursorPaintReceipt;
+  h.c.nativeCursorPaintReceipt = (...args) => {
+    const receipt = origReceipt(...args);
+    if (receipt?.motion) receipt.motion.frameCount = 1;
+    return receipt;
+  };
   h.c.queueNativeWorldPoint({ x: 94, y: 207 }); await h.step(); await h.step();
   assert.throws(() => assert.equal(h.session.wait, null), /Expected values/,
-    'the actual app mutant wrongly dispatches after one instead of four paints');
+    'the shortened-motion mutant wrongly dispatches after one instead of four paints');
   assert.equal(h.session.wait, 'delay');
 });

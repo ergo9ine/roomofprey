@@ -65,6 +65,12 @@
  */
 
 import { layoutRoP5Dialogue, paintRoP5Dialogue } from '../ui/dialogue.js';
+import { describeRoP5Cut, describeRoP5Frame, paintRoP5Frame } from './sprite.js';
+import {
+  ROP5_FONT_SLOTS,
+  formatRop5CssFont,
+  rop5QuoteFontFamily,
+} from './typography.js';
 
 /** Backdrop: `FillFullAlphaRect(0,0,0,[sp]=0x64)` @0x14988c-@0x14989e. [p5-S14]
  * The argument is a PERCENT (tBLIT_FX+0x13 = 100 @0x181822, AddParamBlendAlpha
@@ -82,6 +88,19 @@ export const ROP5_STAFF_COLOR_OUT = 0xff1d1d1d;
 export const ROP5_STAFF_ALIGN = 0xa;
 /** Content sheet: 38 (`bl #0x18d454` with `movs r1,#0x26` @0x14992e). */
 export const ROP5_STAFF_SHEET = 38;
+/** Visible TouchSkip sprite (`1_71.bin` Form 72 regOrder[3], idWord 0x1
+ *  = visible by default, 116x49, SET_1022 data 3). Its parent panel is
+ *  authored y=9, h=48 with anchor 0x88 (bottom-right), so the absolute
+ *  origin is `(W - 116, H - 57)`. The sibling SET_1022 datas are data 0
+ *  (appear), data 1 (pressed) and data 2 (close). The TouchSkip hit panel
+ *  (regOrder[5], `pnlTouchSkip`) is the 116x48 anchor-0x88 rect at
+ *  `(W - 116, H - 48)`. */
+export const ROP5_STAFF_SKIP_SIZE = Object.freeze({ w: 116, h: 49 });
+export const ROP5_STAFF_SKIP_PANEL_SIZE = Object.freeze({ w: 116, h: 48 });
+export const ROP5_STAFF_SKIP_SET = 1022;
+export const ROP5_STAFF_SKIP_DATA = Object.freeze({ appear: 0, pressed: 1, close: 2, idle: 3 });
+export const ROP5_STAFF_SKIP_LABEL = '건너뛰기';
+const ROP5_STAFF_SKIP_PANEL_Y = 9;
 
 function staffText(tables, row) {
   const sheet = tables?.sheets?.SET_38;
@@ -115,6 +134,11 @@ export function createRoP5Staff(tables, opts = {}) {
     wrapW: viewW - 0x3c, // u16[ev+0x1ec] (@0x14995a subs #0x3c)
     x: viewW >> 1, // @0x1812fc (GetLogAreaWidth()>>1)
     viewH,
+    skipPressed: false, // _pnlTouchSkip__OnKeypress press leg @0x145c3c
+    // P5-3: cFormStaffroll::OnConstruct @0x13e302 shows reg 5 (pnlAllTouch)
+    // and reg 7 (cusDraw) only; reg 6 (pnlTouchSkip) stays hidden inside its
+    // 0x8000 parent unless a caller explicitly opts in with { touchSkip: true }.
+    skipShown: Boolean(opts.touchSkip),
     rowHeight: opts.rowHeight ?? null,
     texts: new Map(), // row -> bytes (GetXlsString @0x18d464)
     _tables: tables,
@@ -122,10 +146,19 @@ export function createRoP5Staff(tables, opts = {}) {
 }
 
 /** StartStaff @0x14992c (op196): arm the roll and create the first row. */
-export function startRoP5Staff(staff) {
+export function startRoP5Staff(staff, opts = {}) {
   const sheetCount = staff._tables?.sheets?.SET_38?.count;
   const count = Number.isInteger(sheetCount) ? sheetCount : staff.count;
-  const next = { ...staff, active: true, rows: [], next: 0, count, speed: ROP5_STAFF_SCROLL_STEP };
+  const next = {
+    ...staff,
+    active: true,
+    rows: [],
+    next: 0,
+    count,
+    speed: ROP5_STAFF_SCROLL_STEP,
+    skipPressed: false,
+    skipShown: opts.touchSkip !== undefined ? Boolean(opts.touchSkip) : Boolean(staff.skipShown),
+  };
   return spawnRoP5StaffRow(next); // @0x149962 bl #0x141648
 }
 
@@ -198,12 +231,50 @@ export function pressRoP5Staff(staff, held) {
   return { ...staff, speed: held ? ROP5_STAFF_SCROLL_FAST : ROP5_STAFF_SCROLL_STEP };
 }
 
+/** The native TouchSkip hit rect (`1_71.bin` regOrder[5], anchor 0x88:
+ *  116x48 at the bottom-right). Clamped to the live surface so a smaller
+ *  viewport can never right-crop it. */
+export function rop5StaffSkipRect(viewW = 960, viewH = 640) {
+  const W = Math.max(1, Math.floor(viewW));
+  const H = Math.max(1, Math.floor(viewH));
+  const w = Math.min(ROP5_STAFF_SKIP_PANEL_SIZE.w, W);
+  const h = Math.min(ROP5_STAFF_SKIP_PANEL_SIZE.h, H);
+  return {
+    x: Math.max(0, W - ROP5_STAFF_SKIP_PANEL_SIZE.w),
+    y: Math.max(0, H - ROP5_STAFF_SKIP_PANEL_SIZE.h),
+    w,
+    h,
+  };
+}
+
+/** The visible TouchSkip sprite rect from `1_71.bin` (regOrder[3]: 116x49,
+ *  anchored bottom-right under the 0x88 parent). Clamped to the live surface
+ *  so a smaller viewport can never right-crop it. */
+export function rop5StaffSkipSpriteRect(viewW = 960, viewH = 640) {
+  const W = Math.max(1, Math.floor(viewW));
+  const H = Math.max(1, Math.floor(viewH));
+  const w = Math.min(ROP5_STAFF_SKIP_SIZE.w, W);
+  const h = Math.min(ROP5_STAFF_SKIP_SIZE.h, H);
+  const x = Math.max(0, W - ROP5_STAFF_SKIP_SIZE.w);
+  const y = Math.max(0, H - (ROP5_STAFF_SKIP_PANEL_Y + ROP5_STAFF_SKIP_PANEL_SIZE.h));
+  return { x, y, w, h };
+}
+
+/** `_pnlTouchSkip__OnKeypress @0x145c3c` press leg: type 1/2 runs the native
+ *  ChangeMotSpr highlight @0x145bf4 (reg 4 owns the visible plate; the hidden
+ *  `spr 1022` children never draw). Type 3 (release inside) is the host's
+ *  `SetSkip(ev,1)` leg @0x145c5c — modelled here too so a held button keeps its
+ *  highlighted sprite until the release clears it. */
+export function rop5StaffPressSkip(staff, held) {
+  return { ...staff, skipPressed: held === true, skipShown: true };
+}
+
 /**
  * Plan the roll (DrawStaff @0x149878 order): black backdrop (alpha 100),
  * then one text op per LISTED row in list order (rows past count are never
  * spawned, so none exist). Ops carry the proven style + geometry.
  */
-export function planRoP5Staff(staff, viewW = 960, viewH = 640) {
+export function planRoP5Staff(staff, viewW = 960, viewH = 640, opts = {}) {
   const ops = [];
   if (!staff.active) return { ops, viewW, viewH }; // @0x149880 gate
   ops.push({
@@ -229,7 +300,223 @@ export function planRoP5Staff(staff, viewW = 960, viewH = 640) {
       style: { fill: ROP5_STAFF_COLOR_IN, outline: ROP5_STAFF_COLOR_OUT },
     });
   }
+  // TouchSkip is a form-72 panel (reg 4), not a DrawStaff row: emit it only
+  // while the mounted form shows it (or the host explicitly opts in), so a
+  // minimal text-only staffLine plan stays byte-exact.
+  if (staff.skipShown === true || opts?.touchSkip === true) {
+    const pressed = staff.skipPressed === true;
+    const dataIdx = pressed ? ROP5_STAFF_SKIP_DATA.pressed : ROP5_STAFF_SKIP_DATA.idle;
+    const rect = rop5StaffSkipRect(viewW, viewH);
+    const spriteRect = rop5StaffSkipSpriteRect(viewW, viewH);
+    ops.push({
+      stage: 'staff',
+      kind: 'staffSkip',
+      panel: 'pnlTouchSkip',
+      reg: 5,
+      x: rect.x,
+      y: rect.y,
+      w: rect.w,
+      h: rect.h,
+      rect,
+      spriteRect,
+      panelRect: rect,
+      pressed,
+      setNo: ROP5_STAFF_SKIP_SET,
+      dataIdx,
+      sprite: { setNo: ROP5_STAFF_SKIP_SET, dataIdx, cutIdx: 0 },
+      artHidden: false, // SET_1022:3 is visible by default (iw=0x1)
+    });
+  }
   return { ops, viewW, viewH };
+}
+
+function staffSkipRectOf(op) {
+  for (const rect of [op?.spriteRect, op?.rect]) {
+    if (rect && [rect.x, rect.y, rect.w, rect.h].every(Number.isFinite)) return rect;
+  }
+  return rop5StaffSkipSpriteRect(960, 640);
+}
+
+function staffSkipDataIdxOf(op) {
+  if (Number.isInteger(op?.sprite?.dataIdx)) return op.sprite.dataIdx;
+  if (Number.isInteger(op?.dataIdx)) return op.dataIdx;
+  return op?.pressed ? ROP5_STAFF_SKIP_DATA.pressed : ROP5_STAFF_SKIP_DATA.idle;
+}
+
+function requestStaffSkipSet(assets) {
+  try {
+    assets?.requestSet?.(ROP5_STAFF_SKIP_SET);
+  } catch {
+    /* expected: lazy decode is best-effort, paint continues unwarmed */
+  }
+}
+
+function staffSkipSpriteOp(rect, dataIdx) {
+  return {
+    kind: 'sprite',
+    stage: 'staff',
+    role: 'staff-skip',
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    w: rect.w,
+    h: rect.h,
+    rect: { ...rect },
+    setNo: ROP5_STAFF_SKIP_SET,
+    dataIdx,
+    sprite: { setNo: ROP5_STAFF_SKIP_SET, dataIdx, cutIdx: 0 },
+  };
+}
+
+function paintStaffSkipViaHook(ctx, rect, dataIdx, assets) {
+  if (typeof assets?.drawSprite !== 'function') return null;
+  try {
+    const result = assets.drawSprite(ctx, staffSkipSpriteOp(rect, dataIdx), assets);
+    if (typeof result === 'number') return result;
+    return result === false || result === null ? 0 : 1;
+  } catch {
+    /* expected: a missing sprite drawable is a silent skip */
+    return 0;
+  }
+}
+
+function staffSkipDrawable(assets, parsed, imageIdx) {
+  let drawable = null;
+  try {
+    drawable = assets.spriteImage?.(ROP5_STAFF_SKIP_SET, imageIdx) ?? null;
+  } catch {
+    drawable = null;
+  }
+  if (drawable) return drawable;
+  const imgSet = parsed?.header?.imageSetNo;
+  if (!Number.isInteger(imgSet) || typeof assets.imageAt !== 'function') return null;
+  try {
+    return assets.imageAt(imgSet, imageIdx)?.drawable ?? null;
+  } catch {
+    /* expected: missing image is the native silent skip */
+    return null;
+  }
+}
+
+function staffSkipImageSizes(assets, parsed, frameIdx, rect) {
+  const images = new Map();
+  const frame = parsed.frames?.[frameIdx];
+  for (const part of frame?.parts ?? []) {
+    if (images.has(part.image)) continue;
+    let size = null;
+    try {
+      size = assets.imageSize?.(ROP5_STAFF_SKIP_SET, part.image) ?? null;
+    } catch {
+      size = null;
+    }
+    if (!size) {
+      const drawable = staffSkipDrawable(assets, parsed, part.image);
+      const w = drawable?.width ?? drawable?.w ?? rect.w;
+      const h = drawable?.height ?? drawable?.h ?? rect.h;
+      size = { w, h };
+    }
+    images.set(part.image, size);
+  }
+  return images;
+}
+
+function paintStaffSkipNative(ctx, rect, dataIdx, assets) {
+  let parsed = null;
+  try {
+    parsed = assets.spriteSet(ROP5_STAFF_SKIP_SET);
+  } catch {
+    /* expected: missing set paints nothing */
+    return 0;
+  }
+  if (!parsed) return 0;
+  const data = parsed.spriteDatas?.[dataIdx] ?? parsed.datas?.[dataIdx] ?? null;
+  const cut = data?.cuts?.[0] ?? null;
+  if (!data || !cut) return 0;
+  const cutPlan = describeRoP5Cut(
+    parsed,
+    { x: Math.round(rect.x), y: Math.round(rect.y) },
+    cut,
+    { set: ROP5_STAFF_SKIP_SET, dataUnknown1: data.unknown1 },
+  );
+  if (!cutPlan || cutPlan.frameIdx < 0) return 0;
+  const images = staffSkipImageSizes(assets, parsed, cutPlan.frameIdx, rect);
+  const framePlan = describeRoP5Frame(parsed, cutPlan.frameIdx, {
+    mode: 'fx',
+    set: ROP5_STAFF_SKIP_SET,
+    fx: cutPlan.fx,
+    flipXbit: cutPlan.flipXbit,
+    images,
+    pt: cutPlan.origin,
+  });
+  if (!framePlan) return 0;
+  try {
+    return paintRoP5Frame(ctx, framePlan, {
+      image: (i) => staffSkipDrawable(assets, parsed, i),
+    }) || 0;
+  } catch {
+    /* expected: an unpaintable drawable is a silent skip */
+    return 0;
+  }
+}
+
+function paintStaffSkip(ctx, op, assets) {
+  if (!assets) return 0;
+  const rect = staffSkipRectOf(op);
+  const dataIdx = staffSkipDataIdxOf(op);
+  requestStaffSkipSet(assets);
+  const hook = paintStaffSkipViaHook(ctx, rect, dataIdx, assets);
+  if (hook !== null && hook > 0) return hook;
+  if (typeof assets.spriteSet === 'function') return paintStaffSkipNative(ctx, rect, dataIdx, assets);
+  return hook ?? 0;
+}
+
+function staffFontFamily(family) {
+  return rop5QuoteFontFamily(family ?? ROP5_FONT_SLOTS.slot1.family);
+}
+
+function resolveStaffMeasure(assets, raw) {
+  const glyphMeasure = typeof raw?.measure === 'function' ? raw.measure : null;
+  const assetsMeasure = typeof assets?.staffMeasure === 'function'
+    ? assets.staffMeasure
+    : (typeof assets?.measure === 'function' ? assets.measure : null);
+  return glyphMeasure ?? assetsMeasure;
+}
+
+function staffFontSizeOf(raw, base) {
+  const rawSize = Number.isFinite(raw?.size) ? raw.size : raw?.height;
+  return Number.isFinite(rawSize) && rawSize > 0 ? rawSize : base.size;
+}
+
+function resolveStaffFontMetrics(assets) {
+  const raw = assets?.staffFont ?? assets?.font ?? null;
+  const base = ROP5_FONT_SLOTS.slot1;
+  const family = staffFontFamily(raw?.family);
+  return {
+    raw,
+    base,
+    family,
+    size: staffFontSizeOf(raw, base),
+    height: Number.isFinite(raw?.height) && raw.height > 0 ? raw.height : base.height,
+    lineHeight: Number.isFinite(raw?.lineHeight) ? raw.lineHeight : base.lineHeight,
+    baselineOffset: Number.isFinite(raw?.baselineOffset) ? raw.baselineOffset : (raw ? 0 : base.baselineOffset),
+    letterSpace: Number.isFinite(raw?.letterSpace) ? raw.letterSpace : (raw ? 0 : base.letterSpace),
+  };
+}
+
+function staffFontOf(assets) {
+  const metrics = resolveStaffFontMetrics(assets);
+  const measure = resolveStaffMeasure(assets, metrics.raw);
+  const font = {
+    id: metrics.base.id,
+    family: metrics.family,
+    cssFamily: metrics.raw?.cssFamily,
+    size: metrics.size,
+    height: metrics.height,
+    lineHeight: metrics.lineHeight,
+    baselineOffset: metrics.baselineOffset,
+    letterSpace: metrics.letterSpace,
+    measure,
+  };
+  return { ...font, cssFont: formatRop5CssFont(font) };
 }
 
 /**
@@ -237,11 +524,13 @@ export function planRoP5Staff(staff, viewW = 960, viewH = 640) {
  * plain fillRect; each line runs the frozen tag layout at the proven wrap
  * width then draws via `paintRoP5Dialogue` (translate 0, anchor = the
  * scrolled y at x = viewW>>1, align 0xa, IN/OUT colours, font from
- * `assets.font`, measuring from `assets.measure`). Rows with no bytes emit
- * layout nothing (empty string draws nothing — never invented text).
+ * `assets.staffFont`/`assets.font` slot1 20px, measuring from the slot1
+ * measure). Rows with no bytes emit layout nothing (empty string draws
+ * nothing — never invented text).
  * @returns ops painted.
  */
 export function paintRoP5Staff(ctx, plan, assets) {
+  const font = staffFontOf(assets);
   let painted = 0;
   for (const op of plan.ops) {
     if (op.kind === 'rect') {
@@ -256,14 +545,17 @@ export function paintRoP5Staff(ctx, plan, assets) {
         ctx.globalAlpha = prev;
       }
       painted += 1;
+    } else if (op.kind === 'staffSkip') {
+      painted += paintStaffSkip(ctx, op, assets);
     } else if (op.kind === 'staffLine') {
       if (!op.bytes || op.bytes.length === 0) {
         painted += 1; // empty row: layout runs, paints nothing
         continue;
       }
+      const measure = font.measure ?? assets?.staffMeasure ?? assets?.measure;
       const layout = layoutRoP5Dialogue(op.bytes, {
         maxWidth: op.wrapW,
-        measure: assets.measure,
+        measure,
       });
       ctx.save();
       try {
@@ -271,7 +563,7 @@ export function paintRoP5Staff(ctx, plan, assets) {
           bytes: op.bytes,
           layout,
           anchor: { x: op.x, y: op.y, align: op.align },
-          font: assets.font,
+          font,
           style: op.style,
         });
       } finally {

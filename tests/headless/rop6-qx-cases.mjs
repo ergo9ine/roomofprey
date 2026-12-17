@@ -141,8 +141,10 @@ function collectErrors(page) {
 }
 
 /** Production staged entry (TQ/MG1): an engine save at block N through the engine's own writer, then title ->
- *  ScreenRate -> hub -> continue, all by real touch. */
-async function enterStagedBlock(page, base, block) {
+ *  ScreenRate -> hub -> continue, all by real touch. `screenType` is the ScreenRate choice (default 1,
+ *  fullview — under [P6-UI-25] it fills the whole surface); the mouse-capture case passes 0 for the 5:3
+ *  letterbox, whose gutters are genuinely off-canvas. */
+async function enterStagedBlock(page, base, block, screenType = 1) {
   await page.goto(base + '/?game=6', { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
     const save = await import('/src/packs/rop6/core/save.js');
@@ -159,7 +161,7 @@ async function enterStagedBlock(page, base, block) {
   let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
     const byName = await screenRateCells(page);
-    const t1 = byName['m_pnlTouch_ScreenTypeBtn1'], td = byName['m_pnlTouch_DecisionBtn'];
+    const t1 = byName[`m_pnlTouch_ScreenTypeBtn${screenType}`], td = byName['m_pnlTouch_DecisionBtn'];
     await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), 500);
     await tapDesign(page, td.x + (td.w >> 1), td.y + (td.h >> 1), 700);
     s = await oracle(page);
@@ -643,12 +645,16 @@ const rop6QxTimingMouseCapture = {
       page.__qxInput = 'mouse';
       await installAssets6Shim(page);
       const errs = collectErrors(page);
-      await enterStagedBlock(page, baseUrl, 5017);
+      // [P6-UI-25] ScreenRate type 1 (fullview) fills all 1280x800 here, leaving no off-canvas gutter;
+      // type 0 letterboxes the canvas to 1280x768 (y=16..784), so a release in the top gutter is
+      // genuinely off the canvas and only the captured pointer can deliver it.
+      await enterStagedBlock(page, baseUrl, 5017, 0);
       await drainToPark(page, 'timing', 'timing-mouse');
       const geo = await page.evaluate(() => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, vw: window.innerWidth, vh: window.innerHeight }; });
       const [c] = await cssOf(page, [[640, 600]]);
-      // any viewport point off the canvas: below, right, left or above it
-      const offPt = geo.y + geo.h < geo.vh - 3 ? [c.x, geo.y + geo.h + 2] : geo.x + geo.w < geo.vw - 3 ? [geo.x + geo.w + 2, c.y]
+      // the release point off the canvas: the top letterbox gutter when there is one (type 0 above),
+      // else any other off-canvas side (below, right, left)
+      const offPt = geo.y > 3 ? [c.x, Math.max(1, geo.y - 2)] : geo.y + geo.h < geo.vh - 3 ? [c.x, geo.y + geo.h + 2] : geo.x + geo.w < geo.vw - 3 ? [geo.x + geo.w + 2, c.y]
         : geo.x > 3 ? [geo.x - 2, c.y] : [c.x, Math.max(1, geo.y - 2)];
       const off = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.id || el.tagName) : 'null'; }, offPt);
       assert.notEqual(off, 'game', `the release point is OFF the canvas (${JSON.stringify({ geo, offPt, off })})`);

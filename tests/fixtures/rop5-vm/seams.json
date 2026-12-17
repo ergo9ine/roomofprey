@@ -30,20 +30,20 @@
     {
      "block": 92000,
      "ch": 2,
-     "frames": 708,
+     "frames": 713,
      "refusal": "rop5-play-event:rop5-vm: unknown-block:274:block:92270:at:6792"
     },
     {
      "block": 92002,
      "ch": 2,
-     "frames": 708,
+     "frames": 713,
      "refusal": "rop5-play-event:rop5-vm: unknown-block:274:block:92270:at:6792"
     }
    ]
   },
   {
    "seam": "stalled:delay-ms",
-   "blocks": 4,
+   "blocks": 7,
    "done": 0,
    "samples": [
     {
@@ -59,48 +59,10 @@
      "refusal": "stalled:delay-ms"
     },
     {
-     "block": 174000,
+     "block": 154004,
      "ch": 2,
-     "frames": 1755,
+     "frames": 1703,
      "refusal": "stalled:delay-ms"
-    }
-   ]
-  },
-  {
-   "seam": "stalled:cutin",
-   "blocks": 2,
-   "done": 0,
-   "samples": [
-    {
-     "block": 23000,
-     "ch": 2,
-     "frames": 1637,
-     "refusal": "stalled:cutin"
-    },
-    {
-     "block": 23002,
-     "ch": 2,
-     "frames": 1637,
-     "refusal": "stalled:cutin"
-    }
-   ]
-  },
-  {
-   "seam": "stalled:delay-frames",
-   "blocks": 2,
-   "done": 0,
-   "samples": [
-    {
-     "block": 161000,
-     "ch": 2,
-     "frames": 1718,
-     "refusal": "stalled:delay-frames"
-    },
-    {
-     "block": 161002,
-     "ch": 2,
-     "frames": 1718,
-     "refusal": "stalled:delay-frames"
     }
    ]
   },
@@ -124,15 +86,34 @@
    ]
   },
   {
-   "seam": "stalled:bgeffect",
+   "seam": "stalled:qte",
+   "blocks": 2,
+   "done": 0,
+   "samples": [
+    {
+     "block": 23000,
+     "ch": 2,
+     "frames": 1637,
+     "refusal": "stalled:qte"
+    },
+    {
+     "block": 23002,
+     "ch": 2,
+     "frames": 1637,
+     "refusal": "stalled:qte"
+    }
+   ]
+  },
+  {
+   "seam": "stalled:delay-frames",
    "blocks": 1,
    "done": 0,
    "samples": [
     {
      "block": 154008,
      "ch": 2,
-     "frames": 1659,
-     "refusal": "stalled:bgeffect"
+     "frames": 1657,
+     "refusal": "stalled:delay-frames"
     }
    ]
   },
@@ -148,19 +129,6 @@
      "refusal": "stalled:mono"
     }
    ]
-  },
-  {
-   "seam": "stalled:text",
-   "blocks": 1,
-   "done": 0,
-   "samples": [
-    {
-     "block": 154004,
-     "ch": 2,
-     "frames": 1703,
-     "refusal": "stalled:text"
-    }
-   ]
   }
  ],
  "records": [
@@ -168,7 +136,7 @@
    "block": 1,
    "result": "done",
    "seam": "done",
-   "frames": 24,
+   "frames": 28,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -427,7 +395,7 @@
    "block": 1001,
    "result": "done",
    "seam": "done",
-   "frames": 24,
+   "frames": 28,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -447,7 +415,7 @@
    "block": 1002,
    "result": "done",
    "seam": "done",
-   "frames": 345,
+   "frames": 353,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -470,7 +438,7 @@
    "block": 1003,
    "result": "done",
    "seam": "done",
-   "frames": 361,
+   "frames": 368,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -493,7 +461,7 @@
    "block": 1004,
    "result": "done",
    "seam": "done",
-   "frames": 362,
+   "frames": 371,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -516,7 +484,7 @@
    "block": 1005,
    "result": "done",
    "seam": "done",
-   "frames": 439,
+   "frames": 448,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -539,7 +507,7 @@
    "block": 1006,
    "result": "done",
    "seam": "done",
-   "frames": 749,
+   "frames": 761,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -563,7 +531,7 @@
    "block": 1007,
    "result": "done",
    "seam": "done",
-   "frames": 354,
+   "frames": 360,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -586,7 +554,7 @@
    "block": 1008,
    "result": "done",
    "seam": "done",
-   "frames": 302,
+   "frames": 309,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -611,7 +579,7 @@
    "block": 1009,
    "result": "done",
    "seam": "done",
-   "frames": 280,
+   "frames": 287,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -634,7 +602,7 @@
    "block": 1010,
    "result": "done",
    "seam": "done",
-   "frames": 630,
+   "frames": 641,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -658,7 +626,7 @@
    "block": 1011,
    "result": "done",
    "seam": "done",
-   "frames": 306,
+   "frames": 312,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -682,7 +650,7 @@
    "block": 1012,
    "result": "done",
    "seam": "done",
-   "frames": 235,
+   "frames": 243,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -705,7 +673,7 @@
    "block": 1013,
    "result": "done",
    "seam": "done",
-   "frames": 342,
+   "frames": 353,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -728,7 +696,7 @@
    "block": 1014,
    "result": "done",
    "seam": "done",
-   "frames": 343,
+   "frames": 353,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -751,7 +719,7 @@
    "block": 1015,
    "result": "done",
    "seam": "done",
-   "frames": 403,
+   "frames": 413,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -774,7 +742,7 @@
    "block": 1016,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -797,7 +765,7 @@
    "block": 1017,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -820,7 +788,7 @@
    "block": 1018,
    "result": "done",
    "seam": "done",
-   "frames": 200,
+   "frames": 206,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -844,7 +812,7 @@
    "block": 1019,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -867,7 +835,7 @@
    "block": 1020,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -890,7 +858,7 @@
    "block": 1021,
    "result": "done",
    "seam": "done",
-   "frames": 291,
+   "frames": 298,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -913,7 +881,7 @@
    "block": 1022,
    "result": "done",
    "seam": "done",
-   "frames": 419,
+   "frames": 428,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -936,7 +904,7 @@
    "block": 1023,
    "result": "done",
    "seam": "done",
-   "frames": 385,
+   "frames": 394,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -959,7 +927,7 @@
    "block": 1024,
    "result": "done",
    "seam": "done",
-   "frames": 287,
+   "frames": 294,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -982,7 +950,7 @@
    "block": 1025,
    "result": "done",
    "seam": "done",
-   "frames": 312,
+   "frames": 319,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -1006,7 +974,7 @@
    "block": 1026,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1029,7 +997,7 @@
    "block": 1027,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1052,7 +1020,7 @@
    "block": 1028,
    "result": "done",
    "seam": "done",
-   "frames": 230,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1075,7 +1043,7 @@
    "block": 1029,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1098,7 +1066,7 @@
    "block": 1030,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1121,7 +1089,7 @@
    "block": 1031,
    "result": "done",
    "seam": "done",
-   "frames": 230,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1144,7 +1112,7 @@
    "block": 1032,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1167,7 +1135,7 @@
    "block": 1033,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1190,7 +1158,7 @@
    "block": 1034,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1213,7 +1181,7 @@
    "block": 1035,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1236,7 +1204,7 @@
    "block": 1036,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1259,7 +1227,7 @@
    "block": 1037,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1282,7 +1250,7 @@
    "block": 1038,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1305,7 +1273,7 @@
    "block": 1039,
    "result": "done",
    "seam": "done",
-   "frames": 230,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1328,7 +1296,7 @@
    "block": 1040,
    "result": "done",
    "seam": "done",
-   "frames": 507,
+   "frames": 512,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1351,7 +1319,7 @@
    "block": 1041,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1374,7 +1342,7 @@
    "block": 1042,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1397,7 +1365,7 @@
    "block": 1043,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1420,7 +1388,7 @@
    "block": 1044,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1443,7 +1411,7 @@
    "block": 1045,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1466,7 +1434,7 @@
    "block": 1046,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1489,7 +1457,7 @@
    "block": 1047,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1512,7 +1480,7 @@
    "block": 1048,
    "result": "done",
    "seam": "done",
-   "frames": 238,
+   "frames": 243,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1535,7 +1503,7 @@
    "block": 1049,
    "result": "done",
    "seam": "done",
-   "frames": 230,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1558,7 +1526,7 @@
    "block": 1050,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1581,7 +1549,7 @@
    "block": 1051,
    "result": "done",
    "seam": "done",
-   "frames": 230,
+   "frames": 235,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1604,7 +1572,7 @@
    "block": 1052,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1627,7 +1595,7 @@
    "block": 1053,
    "result": "done",
    "seam": "done",
-   "frames": 228,
+   "frames": 233,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1650,7 +1618,7 @@
    "block": 1054,
    "result": "done",
    "seam": "done",
-   "frames": 644,
+   "frames": 649,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1675,7 +1643,7 @@
    "block": 1055,
    "result": "done",
    "seam": "done",
-   "frames": 238,
+   "frames": 243,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -1698,7 +1666,7 @@
    "block": 1056,
    "result": "done",
    "seam": "done",
-   "frames": 334,
+   "frames": 341,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -1739,7 +1707,7 @@
    "block": 1102,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1759,7 +1727,7 @@
    "block": 1103,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1779,7 +1747,7 @@
    "block": 1104,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1799,7 +1767,7 @@
    "block": 1105,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1819,7 +1787,7 @@
    "block": 1106,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1839,7 +1807,7 @@
    "block": 1107,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1859,7 +1827,7 @@
    "block": 1108,
    "result": "done",
    "seam": "done",
-   "frames": 29,
+   "frames": 33,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1882,7 +1850,7 @@
    "block": 1109,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1902,7 +1870,7 @@
    "block": 1110,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1922,7 +1890,7 @@
    "block": 1111,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1942,7 +1910,7 @@
    "block": 1112,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1962,7 +1930,7 @@
    "block": 1113,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -1982,7 +1950,7 @@
    "block": 1114,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2002,7 +1970,7 @@
    "block": 1115,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2022,7 +1990,7 @@
    "block": 1116,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2042,7 +2010,7 @@
    "block": 1117,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2062,7 +2030,7 @@
    "block": 1118,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2082,7 +2050,7 @@
    "block": 1119,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2102,7 +2070,7 @@
    "block": 1120,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2122,7 +2090,7 @@
    "block": 1121,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2142,7 +2110,7 @@
    "block": 1122,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2162,7 +2130,7 @@
    "block": 1123,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2182,7 +2150,7 @@
    "block": 1124,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2202,7 +2170,7 @@
    "block": 1125,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2222,7 +2190,7 @@
    "block": 1126,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2242,7 +2210,7 @@
    "block": 1127,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2262,7 +2230,7 @@
    "block": 1128,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2282,7 +2250,7 @@
    "block": 1129,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2302,7 +2270,7 @@
    "block": 1130,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2322,7 +2290,7 @@
    "block": 1131,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2342,7 +2310,7 @@
    "block": 1132,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2362,7 +2330,7 @@
    "block": 1133,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2382,7 +2350,7 @@
    "block": 1134,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2402,7 +2370,7 @@
    "block": 1135,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2422,7 +2390,7 @@
    "block": 1136,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2442,7 +2410,7 @@
    "block": 1137,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2462,7 +2430,7 @@
    "block": 1138,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2482,7 +2450,7 @@
    "block": 1139,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2502,7 +2470,7 @@
    "block": 1140,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2522,7 +2490,7 @@
    "block": 1141,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2542,7 +2510,7 @@
    "block": 1142,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2562,7 +2530,7 @@
    "block": 1143,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2582,7 +2550,7 @@
    "block": 1144,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2602,7 +2570,7 @@
    "block": 1145,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2622,7 +2590,7 @@
    "block": 1146,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2642,7 +2610,7 @@
    "block": 1147,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2662,7 +2630,7 @@
    "block": 1148,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2682,7 +2650,7 @@
    "block": 1149,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2702,7 +2670,7 @@
    "block": 1150,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2722,7 +2690,7 @@
    "block": 1151,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 32,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2742,7 +2710,7 @@
    "block": 1152,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2762,7 +2730,7 @@
    "block": 1153,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2782,7 +2750,7 @@
    "block": 1154,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2802,7 +2770,7 @@
    "block": 1155,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2822,7 +2790,7 @@
    "block": 1156,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 30,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -2859,7 +2827,7 @@
    "block": 1202,
    "result": "done",
    "seam": "done",
-   "frames": 1241,
+   "frames": 1279,
    "answered": {
     "text": 108,
     "choice": 0,
@@ -2886,7 +2854,7 @@
    "block": 1203,
    "result": "done",
    "seam": "done",
-   "frames": 641,
+   "frames": 652,
    "answered": {
     "text": 13,
     "choice": 1,
@@ -2912,7 +2880,7 @@
    "block": 1204,
    "result": "done",
    "seam": "done",
-   "frames": 421,
+   "frames": 432,
    "answered": {
     "text": 16,
     "choice": 1,
@@ -2939,7 +2907,7 @@
    "block": 1205,
    "result": "done",
    "seam": "done",
-   "frames": 434,
+   "frames": 439,
    "answered": {
     "text": 29,
     "choice": 1,
@@ -2964,7 +2932,7 @@
    "block": 1206,
    "result": "done",
    "seam": "done",
-   "frames": 388,
+   "frames": 393,
    "answered": {
     "text": 15,
     "choice": 1,
@@ -2989,7 +2957,7 @@
    "block": 1207,
    "result": "done",
    "seam": "done",
-   "frames": 374,
+   "frames": 386,
    "answered": {
     "text": 17,
     "choice": 1,
@@ -3094,7 +3062,7 @@
    "block": 1212,
    "result": "done",
    "seam": "done",
-   "frames": 195,
+   "frames": 202,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -3119,7 +3087,7 @@
    "block": 1213,
    "result": "done",
    "seam": "done",
-   "frames": 508,
+   "frames": 523,
    "answered": {
     "text": 21,
     "choice": 0,
@@ -3145,7 +3113,7 @@
    "block": 1214,
    "result": "done",
    "seam": "done",
-   "frames": 478,
+   "frames": 491,
    "answered": {
     "text": 23,
     "choice": 0,
@@ -3171,7 +3139,7 @@
    "block": 1215,
    "result": "done",
    "seam": "done",
-   "frames": 1074,
+   "frames": 1098,
    "answered": {
     "text": 56,
     "choice": 0,
@@ -3197,7 +3165,7 @@
    "block": 1216,
    "result": "done",
    "seam": "done",
-   "frames": 1420,
+   "frames": 1457,
    "answered": {
     "text": 68,
     "choice": 0,
@@ -3222,7 +3190,7 @@
    "block": 1217,
    "result": "done",
    "seam": "done",
-   "frames": 547,
+   "frames": 564,
    "answered": {
     "text": 37,
     "choice": 1,
@@ -3249,7 +3217,7 @@
    "block": 1218,
    "result": "done",
    "seam": "done",
-   "frames": 437,
+   "frames": 451,
    "answered": {
     "text": 22,
     "choice": 1,
@@ -3295,7 +3263,7 @@
    "block": 1220,
    "result": "done",
    "seam": "done",
-   "frames": 372,
+   "frames": 384,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -3342,7 +3310,7 @@
    "block": 1222,
    "result": "done",
    "seam": "done",
-   "frames": 1485,
+   "frames": 1506,
    "answered": {
     "text": 31,
     "choice": 0,
@@ -3370,7 +3338,7 @@
    "block": 1223,
    "result": "done",
    "seam": "done",
-   "frames": 1171,
+   "frames": 1201,
    "answered": {
     "text": 75,
     "choice": 0,
@@ -3397,7 +3365,7 @@
    "block": 1224,
    "result": "done",
    "seam": "done",
-   "frames": 370,
+   "frames": 377,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -3423,7 +3391,7 @@
    "block": 1225,
    "result": "done",
    "seam": "done",
-   "frames": 91,
+   "frames": 92,
    "answered": {
     "text": 1,
     "choice": 1,
@@ -3432,10 +3400,10 @@
    },
    "net": [],
    "events": [
-    "165:fadestate",
     "175:bgeffect",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map8"
    ],
    "seeded": 86000,
    "seedFrom": "map-edge",
@@ -3524,7 +3492,7 @@
    "block": 1230,
    "result": "done",
    "seam": "done",
-   "frames": 1597,
+   "frames": 1631,
    "answered": {
     "text": 108,
     "choice": 1,
@@ -3627,7 +3595,7 @@
    "block": 1235,
    "result": "done",
    "seam": "done",
-   "frames": 514,
+   "frames": 523,
    "answered": {
     "text": 10,
     "choice": 1,
@@ -3653,7 +3621,7 @@
    "block": 1236,
    "result": "done",
    "seam": "done",
-   "frames": 83,
+   "frames": 86,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -3676,7 +3644,7 @@
    "block": 1237,
    "result": "done",
    "seam": "done",
-   "frames": 599,
+   "frames": 616,
    "answered": {
     "text": 78,
     "choice": 0,
@@ -3701,7 +3669,7 @@
    "block": 1238,
    "result": "done",
    "seam": "done",
-   "frames": 956,
+   "frames": 980,
    "answered": {
     "text": 44,
     "choice": 0,
@@ -3746,7 +3714,7 @@
    "block": 1240,
    "result": "done",
    "seam": "done",
-   "frames": 385,
+   "frames": 393,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -3794,7 +3762,7 @@
    "block": 1242,
    "result": "done",
    "seam": "done",
-   "frames": 413,
+   "frames": 428,
    "answered": {
     "text": 25,
     "choice": 2,
@@ -3819,7 +3787,7 @@
    "block": 1243,
    "result": "done",
    "seam": "done",
-   "frames": 397,
+   "frames": 410,
    "answered": {
     "text": 19,
     "choice": 1,
@@ -3844,7 +3812,7 @@
    "block": 1244,
    "result": "done",
    "seam": "done",
-   "frames": 598,
+   "frames": 607,
    "answered": {
     "text": 13,
     "choice": 1,
@@ -3930,7 +3898,7 @@
    "block": 1248,
    "result": "done",
    "seam": "done",
-   "frames": 990,
+   "frames": 1005,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -4091,7 +4059,7 @@
    "block": 1256,
    "result": "done",
    "seam": "done",
-   "frames": 440,
+   "frames": 448,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -4464,7 +4432,7 @@
    "block": 3000,
    "result": "done",
    "seam": "done",
-   "frames": 1248,
+   "frames": 1291,
    "answered": {
     "text": 110,
     "choice": 0,
@@ -4489,7 +4457,7 @@
    "block": 3002,
    "result": "done",
    "seam": "done",
-   "frames": 1247,
+   "frames": 1290,
    "answered": {
     "text": 110,
     "choice": 0,
@@ -4554,7 +4522,7 @@
    "block": 3015,
    "result": "done",
    "seam": "done",
-   "frames": 936,
+   "frames": 950,
    "answered": {
     "text": 35,
     "choice": 0,
@@ -4579,7 +4547,7 @@
    "block": 3053,
    "result": "done",
    "seam": "done",
-   "frames": 831,
+   "frames": 860,
    "answered": {
     "text": 73,
     "choice": 0,
@@ -4604,7 +4572,7 @@
    "block": 3500,
    "result": "done",
    "seam": "done",
-   "frames": 69,
+   "frames": 74,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -4627,7 +4595,7 @@
    "block": 4000,
    "result": "done",
    "seam": "done",
-   "frames": 267,
+   "frames": 285,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -4652,7 +4620,7 @@
    "block": 4002,
    "result": "done",
    "seam": "done",
-   "frames": 267,
+   "frames": 285,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -4697,7 +4665,7 @@
    "block": 5000,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -4720,7 +4688,7 @@
    "block": 5002,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -4763,7 +4731,7 @@
    "block": 6000,
    "result": "done",
    "seam": "done",
-   "frames": 113,
+   "frames": 118,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -4788,7 +4756,7 @@
    "block": 6002,
    "result": "done",
    "seam": "done",
-   "frames": 113,
+   "frames": 118,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -4853,7 +4821,7 @@
    "block": 6017,
    "result": "done",
    "seam": "done",
-   "frames": 779,
+   "frames": 794,
    "answered": {
     "text": 18,
     "choice": 1,
@@ -4880,7 +4848,7 @@
    "block": 6200,
    "result": "done",
    "seam": "done",
-   "frames": 620,
+   "frames": 631,
    "answered": {
     "text": 13,
     "choice": 1,
@@ -4972,7 +4940,7 @@
    "block": 8000,
    "result": "done",
    "seam": "done",
-   "frames": 1376,
+   "frames": 1406,
    "answered": {
     "text": 33,
     "choice": 0,
@@ -4997,7 +4965,7 @@
    "block": 8002,
    "result": "done",
    "seam": "done",
-   "frames": 1375,
+   "frames": 1405,
    "answered": {
     "text": 33,
     "choice": 0,
@@ -5037,7 +5005,7 @@
    "block": 9000,
    "result": "done",
    "seam": "done",
-   "frames": 1048,
+   "frames": 1074,
    "answered": {
     "text": 76,
     "choice": 0,
@@ -5062,7 +5030,7 @@
    "block": 9002,
    "result": "done",
    "seam": "done",
-   "frames": 1048,
+   "frames": 1074,
    "answered": {
     "text": 76,
     "choice": 0,
@@ -5107,7 +5075,7 @@
    "block": 9013,
    "result": "done",
    "seam": "done",
-   "frames": 395,
+   "frames": 411,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -5134,7 +5102,7 @@
    "block": 9380,
    "result": "done",
    "seam": "done",
-   "frames": 185,
+   "frames": 192,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -5159,7 +5127,7 @@
    "block": 9381,
    "result": "done",
    "seam": "done",
-   "frames": 185,
+   "frames": 192,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -5184,7 +5152,7 @@
    "block": 9382,
    "result": "done",
    "seam": "done",
-   "frames": 185,
+   "frames": 192,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -5227,7 +5195,7 @@
    "block": 10000,
    "result": "done",
    "seam": "done",
-   "frames": 246,
+   "frames": 253,
    "answered": {
     "text": 23,
     "choice": 0,
@@ -5250,7 +5218,7 @@
    "block": 10002,
    "result": "done",
    "seam": "done",
-   "frames": 246,
+   "frames": 253,
    "answered": {
     "text": 23,
     "choice": 0,
@@ -5273,7 +5241,7 @@
    "block": 10003,
    "result": "done",
    "seam": "done",
-   "frames": 24,
+   "frames": 25,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -5385,7 +5353,7 @@
    "block": 10013,
    "result": "done",
    "seam": "done",
-   "frames": 28,
+   "frames": 30,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -5408,7 +5376,7 @@
    "block": 11000,
    "result": "done",
    "seam": "done",
-   "frames": 186,
+   "frames": 198,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -5433,7 +5401,7 @@
    "block": 11002,
    "result": "done",
    "seam": "done",
-   "frames": 186,
+   "frames": 198,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -5478,7 +5446,7 @@
    "block": 11114,
    "result": "done",
    "seam": "done",
-   "frames": 1413,
+   "frames": 1437,
    "answered": {
     "text": 55,
     "choice": 0,
@@ -5503,7 +5471,7 @@
    "block": 11370,
    "result": "done",
    "seam": "done",
-   "frames": 421,
+   "frames": 432,
    "answered": {
     "text": 16,
     "choice": 1,
@@ -5530,7 +5498,7 @@
    "block": 12000,
    "result": "done",
    "seam": "done",
-   "frames": 445,
+   "frames": 459,
    "answered": {
     "text": 45,
     "choice": 0,
@@ -5543,10 +5511,10 @@
     "extrapop-net:0x42:3:9"
    ],
    "events": [
-    "125:delay-frames",
     "205:scene",
     "125:delay-frames",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map1"
    ],
    "ch": 2
   },
@@ -5554,7 +5522,7 @@
    "block": 12002,
    "result": "done",
    "seam": "done",
-   "frames": 445,
+   "frames": 459,
    "answered": {
     "text": 45,
     "choice": 0,
@@ -5567,10 +5535,10 @@
     "extrapop-net:0x42:3:9"
    ],
    "events": [
-    "125:delay-frames",
     "205:scene",
     "125:delay-frames",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map1"
    ],
    "ch": 2
   },
@@ -5578,7 +5546,7 @@
    "block": 12003,
    "result": "done",
    "seam": "done",
-   "frames": 1129,
+   "frames": 1158,
    "answered": {
     "text": 80,
     "choice": 1,
@@ -5605,7 +5573,7 @@
    "block": 13000,
    "result": "done",
    "seam": "done",
-   "frames": 786,
+   "frames": 796,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -5627,7 +5595,7 @@
    "block": 13001,
    "result": "done",
    "seam": "done",
-   "frames": 786,
+   "frames": 796,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -5649,7 +5617,7 @@
    "block": 13002,
    "result": "done",
    "seam": "done",
-   "frames": 1528,
+   "frames": 1577,
    "answered": {
     "text": 110,
     "choice": 0,
@@ -5677,7 +5645,7 @@
    "block": 13003,
    "result": "done",
    "seam": "done",
-   "frames": 1161,
+   "frames": 1191,
    "answered": {
     "text": 75,
     "choice": 0,
@@ -5704,7 +5672,7 @@
    "block": 13004,
    "result": "done",
    "seam": "done",
-   "frames": 467,
+   "frames": 484,
    "answered": {
     "text": 37,
     "choice": 0,
@@ -5728,7 +5696,7 @@
    "block": 13010,
    "result": "done",
    "seam": "done",
-   "frames": 1130,
+   "frames": 1159,
    "answered": {
     "text": 70,
     "choice": 0,
@@ -5773,7 +5741,7 @@
    "block": 14000,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 83,
    "answered": {
     "text": 16,
     "choice": 0,
@@ -5798,7 +5766,7 @@
    "block": 14002,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 83,
    "answered": {
     "text": 16,
     "choice": 0,
@@ -5843,7 +5811,7 @@
    "block": 14350,
    "result": "done",
    "seam": "done",
-   "frames": 424,
+   "frames": 429,
    "answered": {
     "text": 29,
     "choice": 1,
@@ -5868,7 +5836,7 @@
    "block": 14360,
    "result": "done",
    "seam": "done",
-   "frames": 1064,
+   "frames": 1088,
    "answered": {
     "text": 56,
     "choice": 0,
@@ -5912,7 +5880,7 @@
    "block": 15000,
    "result": "done",
    "seam": "done",
-   "frames": 252,
+   "frames": 261,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -5935,7 +5903,7 @@
    "block": 15002,
    "result": "done",
    "seam": "done",
-   "frames": 252,
+   "frames": 261,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -5976,7 +5944,7 @@
    "block": 16000,
    "result": "done",
    "seam": "done",
-   "frames": 448,
+   "frames": 456,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -6001,7 +5969,7 @@
    "block": 16002,
    "result": "done",
    "seam": "done",
-   "frames": 448,
+   "frames": 456,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -6046,7 +6014,7 @@
    "block": 16005,
    "result": "done",
    "seam": "done",
-   "frames": 972,
+   "frames": 985,
    "answered": {
     "text": 21,
     "choice": 0,
@@ -6071,7 +6039,7 @@
    "block": 16301,
    "result": "done",
    "seam": "done",
-   "frames": 1201,
+   "frames": 1232,
    "answered": {
     "text": 56,
     "choice": 0,
@@ -6096,7 +6064,7 @@
    "block": 17000,
    "result": "done",
    "seam": "done",
-   "frames": 631,
+   "frames": 642,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -6104,10 +6072,10 @@
     "vmscreen": 0
    },
    "net": [
+    "offline-save:save121",
     "offline-upload:extra:1:save121",
     "offline-upload:coll:3:save121",
-    "offline-save:save119",
-    "extrapop-net:0x42:3:14"
+    "offline-save:save119"
    ],
    "events": [
     "119:loading-view",
@@ -6121,7 +6089,7 @@
    "block": 17002,
    "result": "done",
    "seam": "done",
-   "frames": 631,
+   "frames": 642,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -6129,10 +6097,10 @@
     "vmscreen": 0
    },
    "net": [
+    "offline-save:save121",
     "offline-upload:extra:1:save121",
     "offline-upload:coll:3:save121",
-    "offline-save:save119",
-    "extrapop-net:0x42:3:14"
+    "offline-save:save119"
    ],
    "events": [
     "119:loading-view",
@@ -6166,7 +6134,7 @@
    "block": 17004,
    "result": "done",
    "seam": "done",
-   "frames": 1116,
+   "frames": 1146,
    "answered": {
     "text": 82,
     "choice": 0,
@@ -6192,7 +6160,7 @@
    "block": 17023,
    "result": "done",
    "seam": "done",
-   "frames": 1230,
+   "frames": 1268,
    "answered": {
     "text": 108,
     "choice": 0,
@@ -6219,7 +6187,7 @@
    "block": 17350,
    "result": "done",
    "seam": "done",
-   "frames": 1106,
+   "frames": 1136,
    "answered": {
     "text": 82,
     "choice": 0,
@@ -6263,7 +6231,7 @@
    "block": 18000,
    "result": "done",
    "seam": "done",
-   "frames": 1490,
+   "frames": 1518,
    "answered": {
     "text": 97,
     "choice": 1,
@@ -6290,7 +6258,7 @@
    "block": 18002,
    "result": "done",
    "seam": "done",
-   "frames": 1490,
+   "frames": 1518,
    "answered": {
     "text": 97,
     "choice": 1,
@@ -6317,7 +6285,7 @@
    "block": 18003,
    "result": "done",
    "seam": "done",
-   "frames": 378,
+   "frames": 383,
    "answered": {
     "text": 15,
     "choice": 1,
@@ -6342,7 +6310,7 @@
    "block": 19000,
    "result": "done",
    "seam": "done",
-   "frames": 443,
+   "frames": 451,
    "answered": {
     "text": 38,
     "choice": 0,
@@ -6365,7 +6333,7 @@
    "block": 19002,
    "result": "done",
    "seam": "done",
-   "frames": 443,
+   "frames": 451,
    "answered": {
     "text": 38,
     "choice": 0,
@@ -6408,7 +6376,7 @@
    "block": 19004,
    "result": "done",
    "seam": "done",
-   "frames": 152,
+   "frames": 156,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -6420,10 +6388,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "174:bgeffect",
     "98:sound",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map4"
    ],
    "ch": 2
   },
@@ -6431,7 +6399,7 @@
    "block": 20000,
    "result": "done",
    "seam": "done",
-   "frames": 437,
+   "frames": 457,
    "answered": {
     "text": 49,
     "choice": 1,
@@ -6458,7 +6426,7 @@
    "block": 20002,
    "result": "done",
    "seam": "done",
-   "frames": 437,
+   "frames": 457,
    "answered": {
     "text": 49,
     "choice": 1,
@@ -6525,7 +6493,7 @@
    "block": 20008,
    "result": "done",
    "seam": "done",
-   "frames": 642,
+   "frames": 666,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -6553,7 +6521,7 @@
    "block": 20439,
    "result": "done",
    "seam": "done",
-   "frames": 498,
+   "frames": 513,
    "answered": {
     "text": 21,
     "choice": 0,
@@ -6579,7 +6547,7 @@
    "block": 21000,
    "result": "done",
    "seam": "done",
-   "frames": 472,
+   "frames": 491,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -6604,7 +6572,7 @@
    "block": 21002,
    "result": "done",
    "seam": "done",
-   "frames": 472,
+   "frames": 491,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -6649,7 +6617,7 @@
    "block": 22000,
    "result": "done",
    "seam": "done",
-   "frames": 364,
+   "frames": 373,
    "answered": {
     "text": 24,
     "choice": 0,
@@ -6674,7 +6642,7 @@
    "block": 22002,
    "result": "done",
    "seam": "done",
-   "frames": 364,
+   "frames": 373,
    "answered": {
     "text": 24,
     "choice": 0,
@@ -6739,7 +6707,7 @@
    "block": 22011,
    "result": "done",
    "seam": "done",
-   "frames": 533,
+   "frames": 549,
    "answered": {
     "text": 29,
     "choice": 0,
@@ -6765,7 +6733,7 @@
    "block": 22360,
    "result": "done",
    "seam": "done",
-   "frames": 468,
+   "frames": 481,
    "answered": {
     "text": 23,
     "choice": 0,
@@ -6790,46 +6758,46 @@
   {
    "block": 23000,
    "result": "stalled",
-   "seam": "stalled:cutin",
+   "seam": "stalled:qte",
    "frames": 1637,
    "answered": {
     "text": 37,
     "choice": 0,
     "popup": 2,
     "vmscreen": 0,
-    "qte": 492
+    "qte": 491
    },
    "net": [
     "offline-save:save119"
    ],
    "events": [
-    "93:sound",
     "97:sound",
     "101:sound",
-    "198:cutin"
+    "197:cutin",
+    "143:qte"
    ],
    "ch": 2
   },
   {
    "block": 23002,
    "result": "stalled",
-   "seam": "stalled:cutin",
+   "seam": "stalled:qte",
    "frames": 1637,
    "answered": {
     "text": 37,
     "choice": 0,
     "popup": 2,
     "vmscreen": 0,
-    "qte": 492
+    "qte": 491
    },
    "net": [
     "offline-save:save119"
    ],
    "events": [
-    "93:sound",
     "97:sound",
     "101:sound",
-    "198:cutin"
+    "197:cutin",
+    "143:qte"
    ],
    "ch": 2
   },
@@ -6857,7 +6825,7 @@
    "block": 23270,
    "result": "done",
    "seam": "done",
-   "frames": 1410,
+   "frames": 1447,
    "answered": {
     "text": 68,
     "choice": 0,
@@ -6882,7 +6850,7 @@
    "block": 24000,
    "result": "done",
    "seam": "done",
-   "frames": 805,
+   "frames": 842,
    "answered": {
     "text": 118,
     "choice": 0,
@@ -6906,7 +6874,7 @@
    "block": 24002,
    "result": "done",
    "seam": "done",
-   "frames": 805,
+   "frames": 842,
    "answered": {
     "text": 118,
     "choice": 0,
@@ -7012,7 +6980,7 @@
    "block": 26000,
    "result": "done",
    "seam": "done",
-   "frames": 593,
+   "frames": 612,
    "answered": {
     "text": 85,
     "choice": 1,
@@ -7039,7 +7007,7 @@
    "block": 26002,
    "result": "done",
    "seam": "done",
-   "frames": 593,
+   "frames": 612,
    "answered": {
     "text": 85,
     "choice": 1,
@@ -7086,7 +7054,7 @@
    "block": 26095,
    "result": "done",
    "seam": "done",
-   "frames": 362,
+   "frames": 374,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -7113,7 +7081,7 @@
    "block": 26360,
    "result": "done",
    "seam": "done",
-   "frames": 364,
+   "frames": 376,
    "answered": {
     "text": 17,
     "choice": 1,
@@ -7140,7 +7108,7 @@
    "block": 26370,
    "result": "done",
    "seam": "done",
-   "frames": 451,
+   "frames": 461,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -7336,7 +7304,7 @@
    "block": 30000,
    "result": "done",
    "seam": "done",
-   "frames": 453,
+   "frames": 471,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -7364,7 +7332,7 @@
    "block": 30002,
    "result": "done",
    "seam": "done",
-   "frames": 453,
+   "frames": 471,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -7392,7 +7360,7 @@
    "block": 30003,
    "result": "done",
    "seam": "done",
-   "frames": 13,
+   "frames": 15,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -7412,7 +7380,7 @@
    "block": 30005,
    "result": "done",
    "seam": "done",
-   "frames": 1310,
+   "frames": 1326,
    "answered": {
     "text": 26,
     "choice": 0,
@@ -7437,7 +7405,7 @@
    "block": 30006,
    "result": "done",
    "seam": "done",
-   "frames": 842,
+   "frames": 849,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -7462,7 +7430,7 @@
    "block": 31000,
    "result": "done",
    "seam": "done",
-   "frames": 85,
+   "frames": 88,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -7487,7 +7455,7 @@
    "block": 31002,
    "result": "done",
    "seam": "done",
-   "frames": 85,
+   "frames": 88,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -7532,7 +7500,7 @@
    "block": 31004,
    "result": "done",
    "seam": "done",
-   "frames": 221,
+   "frames": 234,
    "answered": {
     "text": 21,
     "choice": 0,
@@ -7556,7 +7524,7 @@
    "block": 32000,
    "result": "done",
    "seam": "done",
-   "frames": 133,
+   "frames": 142,
    "answered": {
     "text": 29,
     "choice": 0,
@@ -7580,7 +7548,7 @@
    "block": 32002,
    "result": "done",
    "seam": "done",
-   "frames": 133,
+   "frames": 142,
    "answered": {
     "text": 29,
     "choice": 0,
@@ -7623,7 +7591,7 @@
    "block": 33000,
    "result": "done",
    "seam": "done",
-   "frames": 123,
+   "frames": 130,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -7648,7 +7616,7 @@
    "block": 33002,
    "result": "done",
    "seam": "done",
-   "frames": 123,
+   "frames": 130,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -7693,7 +7661,7 @@
    "block": 34000,
    "result": "done",
    "seam": "done",
-   "frames": 362,
+   "frames": 376,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -7716,7 +7684,7 @@
    "block": 34002,
    "result": "done",
    "seam": "done",
-   "frames": 362,
+   "frames": 376,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -7739,7 +7707,7 @@
    "block": 34003,
    "result": "done",
    "seam": "done",
-   "frames": 42,
+   "frames": 47,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -7759,7 +7727,7 @@
    "block": 35000,
    "result": "done",
    "seam": "done",
-   "frames": 721,
+   "frames": 731,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -7782,7 +7750,7 @@
    "block": 35002,
    "result": "done",
    "seam": "done",
-   "frames": 721,
+   "frames": 731,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -7805,7 +7773,7 @@
    "block": 35003,
    "result": "done",
    "seam": "done",
-   "frames": 314,
+   "frames": 324,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -7828,7 +7796,7 @@
    "block": 36000,
    "result": "done",
    "seam": "done",
-   "frames": 163,
+   "frames": 169,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -7853,7 +7821,7 @@
    "block": 36002,
    "result": "done",
    "seam": "done",
-   "frames": 163,
+   "frames": 169,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -7898,7 +7866,7 @@
    "block": 37000,
    "result": "done",
    "seam": "done",
-   "frames": 12,
+   "frames": 13,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -7918,7 +7886,7 @@
    "block": 37002,
    "result": "done",
    "seam": "done",
-   "frames": 12,
+   "frames": 13,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -8018,7 +7986,7 @@
    "block": 38350,
    "result": "done",
    "seam": "done",
-   "frames": 684,
+   "frames": 693,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -8281,7 +8249,7 @@
    "block": 43000,
    "result": "done",
    "seam": "done",
-   "frames": 18,
+   "frames": 19,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -8301,7 +8269,7 @@
    "block": 43002,
    "result": "done",
    "seam": "done",
-   "frames": 18,
+   "frames": 19,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -8881,7 +8849,7 @@
    "block": 53000,
    "result": "done",
    "seam": "done",
-   "frames": 47,
+   "frames": 51,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -8906,7 +8874,7 @@
    "block": 53002,
    "result": "done",
    "seam": "done",
-   "frames": 47,
+   "frames": 51,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -8951,7 +8919,7 @@
    "block": 54000,
    "result": "done",
    "seam": "done",
-   "frames": 102,
+   "frames": 106,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -8976,7 +8944,7 @@
    "block": 54002,
    "result": "done",
    "seam": "done",
-   "frames": 102,
+   "frames": 106,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -9251,7 +9219,7 @@
    "block": 59000,
    "result": "done",
    "seam": "done",
-   "frames": 31,
+   "frames": 32,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -9276,7 +9244,7 @@
    "block": 59002,
    "result": "done",
    "seam": "done",
-   "frames": 31,
+   "frames": 32,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -9387,7 +9355,7 @@
    "block": 60350,
    "result": "done",
    "seam": "done",
-   "frames": 1300,
+   "frames": 1311,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -9412,7 +9380,7 @@
    "block": 60380,
    "result": "done",
    "seam": "done",
-   "frames": 1485,
+   "frames": 1506,
    "answered": {
     "text": 31,
     "choice": 0,
@@ -9440,7 +9408,7 @@
    "block": 60381,
    "result": "done",
    "seam": "done",
-   "frames": 1485,
+   "frames": 1506,
    "answered": {
     "text": 31,
     "choice": 0,
@@ -9468,7 +9436,7 @@
    "block": 60382,
    "result": "done",
    "seam": "done",
-   "frames": 1485,
+   "frames": 1506,
    "answered": {
     "text": 31,
     "choice": 0,
@@ -9514,7 +9482,7 @@
    "block": 61000,
    "result": "done",
    "seam": "done",
-   "frames": 444,
+   "frames": 454,
    "answered": {
     "text": 63,
     "choice": 3,
@@ -9539,7 +9507,7 @@
    "block": 62000,
    "result": "done",
    "seam": "done",
-   "frames": 834,
+   "frames": 851,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -9553,10 +9521,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "65:sound",
     "69:print-window",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map6"
    ],
    "ch": 2
   },
@@ -9564,7 +9532,7 @@
    "block": 62002,
    "result": "done",
    "seam": "done",
-   "frames": 834,
+   "frames": 851,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -9578,10 +9546,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "65:sound",
     "69:print-window",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map6"
    ],
    "ch": 2
   },
@@ -9589,7 +9557,7 @@
    "block": 62003,
    "result": "done",
    "seam": "done",
-   "frames": 831,
+   "frames": 848,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -9602,10 +9570,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "65:sound",
     "69:print-window",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map6"
    ],
    "ch": 2
   },
@@ -9674,7 +9642,7 @@
    "block": 64000,
    "result": "done",
    "seam": "done",
-   "frames": 70,
+   "frames": 75,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -9698,7 +9666,7 @@
    "block": 64002,
    "result": "done",
    "seam": "done",
-   "frames": 70,
+   "frames": 75,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -9737,7 +9705,7 @@
    "block": 65000,
    "result": "done",
    "seam": "done",
-   "frames": 109,
+   "frames": 114,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -9762,7 +9730,7 @@
    "block": 65002,
    "result": "done",
    "seam": "done",
-   "frames": 109,
+   "frames": 114,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -9827,7 +9795,7 @@
    "block": 65005,
    "result": "done",
    "seam": "done",
-   "frames": 35,
+   "frames": 36,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -9870,7 +9838,7 @@
    "block": 65007,
    "result": "done",
    "seam": "done",
-   "frames": 37,
+   "frames": 38,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -9913,7 +9881,7 @@
    "block": 65009,
    "result": "done",
    "seam": "done",
-   "frames": 33,
+   "frames": 34,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -9933,7 +9901,7 @@
    "block": 65360,
    "result": "done",
    "seam": "done",
-   "frames": 452,
+   "frames": 466,
    "answered": {
     "text": 23,
     "choice": 1,
@@ -9960,7 +9928,7 @@
    "block": 66000,
    "result": "done",
    "seam": "done",
-   "frames": 59,
+   "frames": 63,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -9985,7 +9953,7 @@
    "block": 66002,
    "result": "done",
    "seam": "done",
-   "frames": 59,
+   "frames": 63,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -10050,7 +10018,7 @@
    "block": 66005,
    "result": "done",
    "seam": "done",
-   "frames": 34,
+   "frames": 35,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -10090,7 +10058,7 @@
    "block": 66007,
    "result": "done",
    "seam": "done",
-   "frames": 34,
+   "frames": 35,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -10130,7 +10098,7 @@
    "block": 66009,
    "result": "done",
    "seam": "done",
-   "frames": 34,
+   "frames": 35,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -10150,7 +10118,7 @@
    "block": 67000,
    "result": "done",
    "seam": "done",
-   "frames": 38,
+   "frames": 40,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -10175,7 +10143,7 @@
    "block": 67002,
    "result": "done",
    "seam": "done",
-   "frames": 38,
+   "frames": 40,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -10220,7 +10188,7 @@
    "block": 67011,
    "result": "done",
    "seam": "done",
-   "frames": 430,
+   "frames": 442,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -10244,7 +10212,7 @@
    "block": 68000,
    "result": "done",
    "seam": "done",
-   "frames": 415,
+   "frames": 432,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -10269,7 +10237,7 @@
    "block": 68002,
    "result": "done",
    "seam": "done",
-   "frames": 415,
+   "frames": 432,
    "answered": {
     "text": 39,
     "choice": 0,
@@ -10314,7 +10282,7 @@
    "block": 69000,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 24,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -10334,7 +10302,7 @@
    "block": 69002,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 24,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -10374,7 +10342,7 @@
    "block": 70000,
    "result": "done",
    "seam": "done",
-   "frames": 311,
+   "frames": 318,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -10399,7 +10367,7 @@
    "block": 70002,
    "result": "done",
    "seam": "done",
-   "frames": 311,
+   "frames": 318,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -10439,7 +10407,7 @@
    "block": 71000,
    "result": "done",
    "seam": "done",
-   "frames": 842,
+   "frames": 858,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -10462,7 +10430,7 @@
    "block": 71002,
    "result": "done",
    "seam": "done",
-   "frames": 842,
+   "frames": 858,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -10500,7 +10468,7 @@
    "block": 72000,
    "result": "done",
    "seam": "done",
-   "frames": 1178,
+   "frames": 1189,
    "answered": {
     "text": 18,
     "choice": 0,
@@ -10525,7 +10493,7 @@
    "block": 72002,
    "result": "done",
    "seam": "done",
-   "frames": 1178,
+   "frames": 1189,
    "answered": {
     "text": 18,
     "choice": 0,
@@ -10597,7 +10565,7 @@
    "block": 73000,
    "result": "done",
    "seam": "done",
-   "frames": 1140,
+   "frames": 1161,
    "answered": {
     "text": 50,
     "choice": 0,
@@ -10621,7 +10589,7 @@
    "block": 73002,
    "result": "done",
    "seam": "done",
-   "frames": 1140,
+   "frames": 1161,
    "answered": {
     "text": 50,
     "choice": 0,
@@ -10660,7 +10628,7 @@
    "block": 74000,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 43,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -10685,7 +10653,7 @@
    "block": 74002,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 43,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -10730,7 +10698,7 @@
    "block": 74310,
    "result": "done",
    "seam": "done",
-   "frames": 356,
+   "frames": 366,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -10752,7 +10720,7 @@
    "block": 75000,
    "result": "done",
    "seam": "done",
-   "frames": 219,
+   "frames": 223,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -10777,7 +10745,7 @@
    "block": 75002,
    "result": "done",
    "seam": "done",
-   "frames": 219,
+   "frames": 223,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -10822,7 +10790,7 @@
    "block": 76000,
    "result": "done",
    "seam": "done",
-   "frames": 388,
+   "frames": 394,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -10847,7 +10815,7 @@
    "block": 76002,
    "result": "done",
    "seam": "done",
-   "frames": 388,
+   "frames": 394,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -10892,7 +10860,7 @@
    "block": 77000,
    "result": "done",
    "seam": "done",
-   "frames": 959,
+   "frames": 983,
    "answered": {
     "text": 76,
     "choice": 0,
@@ -10917,7 +10885,7 @@
    "block": 77002,
    "result": "done",
    "seam": "done",
-   "frames": 959,
+   "frames": 983,
    "answered": {
     "text": 76,
     "choice": 0,
@@ -11025,7 +10993,7 @@
    "block": 79000,
    "result": "done",
    "seam": "done",
-   "frames": 155,
+   "frames": 166,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -11050,7 +11018,7 @@
    "block": 79002,
    "result": "done",
    "seam": "done",
-   "frames": 155,
+   "frames": 166,
    "answered": {
     "text": 20,
     "choice": 0,
@@ -11107,8 +11075,8 @@
     "extrapop-net:0x42:2:10"
    ],
    "events": [
-    "73:mono",
-    "73:mono",
+    "191:effsprite-del",
+    "125:delay-frames",
     "73:mono",
     "73:mono"
    ],
@@ -11435,7 +11403,7 @@
    "block": 81005,
    "result": "done",
    "seam": "done",
-   "frames": 26,
+   "frames": 28,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -11458,7 +11426,7 @@
    "block": 82000,
    "result": "done",
    "seam": "done",
-   "frames": 1167,
+   "frames": 1183,
    "answered": {
     "text": 46,
     "choice": 0,
@@ -11480,7 +11448,7 @@
    "block": 82002,
    "result": "done",
    "seam": "done",
-   "frames": 1167,
+   "frames": 1183,
    "answered": {
     "text": 46,
     "choice": 0,
@@ -11502,7 +11470,7 @@
    "block": 82003,
    "result": "done",
    "seam": "done",
-   "frames": 389,
+   "frames": 397,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -11525,7 +11493,7 @@
    "block": 83000,
    "result": "done",
    "seam": "done",
-   "frames": 833,
+   "frames": 852,
    "answered": {
     "text": 84,
     "choice": 0,
@@ -11550,7 +11518,7 @@
    "block": 83002,
    "result": "done",
    "seam": "done",
-   "frames": 833,
+   "frames": 852,
    "answered": {
     "text": 84,
     "choice": 0,
@@ -11590,7 +11558,7 @@
    "block": 84000,
    "result": "done",
    "seam": "done",
-   "frames": 656,
+   "frames": 679,
    "answered": {
     "text": 61,
     "choice": 1,
@@ -11604,10 +11572,10 @@
     "offline-upload:coll:5:save121"
    ],
    "events": [
-    "65:print",
     "65:sound",
     "69:print-window",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map7"
    ],
    "seeded": 84000,
    "seedFrom": "map-edge",
@@ -11617,7 +11585,7 @@
    "block": 84002,
    "result": "done",
    "seam": "done",
-   "frames": 656,
+   "frames": 679,
    "answered": {
     "text": 61,
     "choice": 1,
@@ -11631,10 +11599,10 @@
     "offline-upload:coll:5:save121"
    ],
    "events": [
-    "65:print",
     "65:sound",
     "69:print-window",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map7"
    ],
    "seeded": 84000,
    "seedFrom": "map-edge",
@@ -11644,7 +11612,7 @@
    "block": 84003,
    "result": "done",
    "seam": "done",
-   "frames": 52,
+   "frames": 56,
    "answered": {
     "text": 16,
     "choice": 0,
@@ -11655,10 +11623,10 @@
     "offline-save:save121"
    ],
    "events": [
-    "65:print",
     "65:sound",
     "69:print-window",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map7"
    ],
    "ch": 2
   },
@@ -11666,7 +11634,7 @@
    "block": 84005,
    "result": "done",
    "seam": "done",
-   "frames": 35,
+   "frames": 38,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -11675,10 +11643,10 @@
    },
    "net": [],
    "events": [
-    "65:print",
     "65:sound",
     "69:print-window",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map7"
    ],
    "ch": 2
   },
@@ -11686,7 +11654,7 @@
    "block": 85000,
    "result": "done",
    "seam": "done",
-   "frames": 234,
+   "frames": 236,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -11711,7 +11679,7 @@
    "block": 85002,
    "result": "done",
    "seam": "done",
-   "frames": 234,
+   "frames": 236,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -11756,7 +11724,7 @@
    "block": 85350,
    "result": "done",
    "seam": "done",
-   "frames": 360,
+   "frames": 367,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -11782,7 +11750,7 @@
    "block": 86000,
    "result": "done",
    "seam": "done",
-   "frames": 500,
+   "frames": 515,
    "answered": {
     "text": 43,
     "choice": 1,
@@ -11795,10 +11763,10 @@
     "extrapop-net:0x42:2:12"
    ],
    "events": [
-    "165:fadestate",
     "175:bgeffect",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map8"
    ],
    "seeded": 86000,
    "seedFrom": "map-edge",
@@ -11808,7 +11776,7 @@
    "block": 86002,
    "result": "done",
    "seam": "done",
-   "frames": 500,
+   "frames": 515,
    "answered": {
     "text": 43,
     "choice": 1,
@@ -11821,10 +11789,10 @@
     "extrapop-net:0x42:2:12"
    ],
    "events": [
-    "165:fadestate",
     "175:bgeffect",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map8"
    ],
    "seeded": 86000,
    "seedFrom": "map-edge",
@@ -11834,7 +11802,7 @@
    "block": 86003,
    "result": "done",
    "seam": "done",
-   "frames": 81,
+   "frames": 82,
    "answered": {
     "text": 1,
     "choice": 1,
@@ -11843,10 +11811,10 @@
    },
    "net": [],
    "events": [
-    "165:fadestate",
     "175:bgeffect",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map8"
    ],
    "seeded": 86000,
    "seedFrom": "map-edge",
@@ -11856,7 +11824,7 @@
    "block": 87000,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 240,
    "answered": {
     "text": 32,
     "choice": 0,
@@ -11881,7 +11849,7 @@
    "block": 87002,
    "result": "done",
    "seam": "done",
-   "frames": 229,
+   "frames": 240,
    "answered": {
     "text": 32,
     "choice": 0,
@@ -11926,7 +11894,7 @@
    "block": 88000,
    "result": "done",
    "seam": "done",
-   "frames": 154,
+   "frames": 156,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -11951,7 +11919,7 @@
    "block": 88002,
    "result": "done",
    "seam": "done",
-   "frames": 152,
+   "frames": 154,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -11996,7 +11964,7 @@
    "block": 89000,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 24,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -12021,7 +11989,7 @@
    "block": 89002,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -12066,7 +12034,7 @@
    "block": 90000,
    "result": "done",
    "seam": "done",
-   "frames": 8,
+   "frames": 9,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -12089,7 +12057,7 @@
    "block": 90002,
    "result": "done",
    "seam": "done",
-   "frames": 8,
+   "frames": 9,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -12132,7 +12100,7 @@
    "block": 91000,
    "result": "done",
    "seam": "done",
-   "frames": 1059,
+   "frames": 1068,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -12157,7 +12125,7 @@
    "block": 91002,
    "result": "done",
    "seam": "done",
-   "frames": 1059,
+   "frames": 1068,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -12198,7 +12166,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:274:block:92270:at:6792",
-   "frames": 708,
+   "frames": 713,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -12223,7 +12191,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:274:block:92270:at:6792",
-   "frames": 708,
+   "frames": 713,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -12247,7 +12215,7 @@
    "block": 92004,
    "result": "done",
    "seam": "done",
-   "frames": 380,
+   "frames": 398,
    "answered": {
     "text": 78,
     "choice": 1,
@@ -12274,7 +12242,7 @@
    "block": 92270,
    "result": "done",
    "seam": "done",
-   "frames": 1587,
+   "frames": 1621,
    "answered": {
     "text": 108,
     "choice": 1,
@@ -12302,7 +12270,7 @@
    "block": 93000,
    "result": "done",
    "seam": "done",
-   "frames": 36,
+   "frames": 38,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -12327,7 +12295,7 @@
    "block": 93002,
    "result": "done",
    "seam": "done",
-   "frames": 36,
+   "frames": 38,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -12432,7 +12400,7 @@
    "block": 94003,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12452,7 +12420,7 @@
    "block": 94004,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12472,7 +12440,7 @@
    "block": 94005,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12492,7 +12460,7 @@
    "block": 94006,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12512,7 +12480,7 @@
    "block": 94007,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12532,7 +12500,7 @@
    "block": 94008,
    "result": "done",
    "seam": "done",
-   "frames": 407,
+   "frames": 413,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -12575,7 +12543,7 @@
    "block": 94010,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12595,7 +12563,7 @@
    "block": 94011,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12615,7 +12583,7 @@
    "block": 94013,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12635,7 +12603,7 @@
    "block": 94014,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -12655,7 +12623,7 @@
    "block": 94015,
    "result": "done",
    "seam": "done",
-   "frames": 406,
+   "frames": 412,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -12678,7 +12646,7 @@
    "block": 94016,
    "result": "done",
    "seam": "done",
-   "frames": 397,
+   "frames": 402,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -12741,7 +12709,7 @@
    "block": 95003,
    "result": "done",
    "seam": "done",
-   "frames": 57,
+   "frames": 62,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -12761,7 +12729,7 @@
    "block": 95004,
    "result": "done",
    "seam": "done",
-   "frames": 57,
+   "frames": 62,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -12781,7 +12749,7 @@
    "block": 95005,
    "result": "done",
    "seam": "done",
-   "frames": 17,
+   "frames": 18,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12801,7 +12769,7 @@
    "block": 95006,
    "result": "done",
    "seam": "done",
-   "frames": 17,
+   "frames": 18,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12841,7 +12809,7 @@
    "block": 96002,
    "result": "done",
    "seam": "done",
-   "frames": 157,
+   "frames": 169,
    "answered": {
     "text": 34,
     "choice": 1,
@@ -12868,7 +12836,7 @@
    "block": 96004,
    "result": "done",
    "seam": "done",
-   "frames": 16,
+   "frames": 17,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12888,7 +12856,7 @@
    "block": 96005,
    "result": "done",
    "seam": "done",
-   "frames": 16,
+   "frames": 17,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -12988,7 +12956,7 @@
    "block": 97003,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13008,7 +12976,7 @@
    "block": 97004,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13028,7 +12996,7 @@
    "block": 97005,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13048,7 +13016,7 @@
    "block": 97006,
    "result": "done",
    "seam": "done",
-   "frames": 407,
+   "frames": 413,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -13091,7 +13059,7 @@
    "block": 97008,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13111,7 +13079,7 @@
    "block": 97009,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13131,7 +13099,7 @@
    "block": 97010,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13151,7 +13119,7 @@
    "block": 97011,
    "result": "done",
    "seam": "done",
-   "frames": 407,
+   "frames": 413,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -13174,7 +13142,7 @@
    "block": 97012,
    "result": "done",
    "seam": "done",
-   "frames": 397,
+   "frames": 402,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -13217,7 +13185,7 @@
    "block": 98002,
    "result": "done",
    "seam": "done",
-   "frames": 76,
+   "frames": 80,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -13237,7 +13205,7 @@
    "block": 98003,
    "result": "done",
    "seam": "done",
-   "frames": 14,
+   "frames": 15,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13337,7 +13305,7 @@
    "block": 99003,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13357,7 +13325,7 @@
    "block": 99004,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13377,7 +13345,7 @@
    "block": 99005,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13397,7 +13365,7 @@
    "block": 99006,
    "result": "done",
    "seam": "done",
-   "frames": 407,
+   "frames": 413,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -13440,7 +13408,7 @@
    "block": 99008,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13460,7 +13428,7 @@
    "block": 99009,
    "result": "done",
    "seam": "done",
-   "frames": 11,
+   "frames": 12,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -13480,7 +13448,7 @@
    "block": 99010,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13500,7 +13468,7 @@
    "block": 99011,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 23,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13520,7 +13488,7 @@
    "block": 99012,
    "result": "done",
    "seam": "done",
-   "frames": 406,
+   "frames": 412,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -13543,7 +13511,7 @@
    "block": 100000,
    "result": "done",
    "seam": "done",
-   "frames": 504,
+   "frames": 513,
    "answered": {
     "text": 10,
     "choice": 1,
@@ -13569,7 +13537,7 @@
    "block": 100002,
    "result": "done",
    "seam": "done",
-   "frames": 504,
+   "frames": 513,
    "answered": {
     "text": 10,
     "choice": 1,
@@ -13595,7 +13563,7 @@
    "block": 100004,
    "result": "done",
    "seam": "done",
-   "frames": 407,
+   "frames": 413,
    "answered": {
     "text": 6,
     "choice": 1,
@@ -13621,7 +13589,7 @@
    "block": 100007,
    "result": "done",
    "seam": "done",
-   "frames": 73,
+   "frames": 76,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -13644,7 +13612,7 @@
    "block": 101000,
    "result": "done",
    "seam": "done",
-   "frames": 865,
+   "frames": 886,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -13669,7 +13637,7 @@
    "block": 101002,
    "result": "done",
    "seam": "done",
-   "frames": 865,
+   "frames": 886,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -13694,7 +13662,7 @@
    "block": 101003,
    "result": "done",
    "seam": "done",
-   "frames": 164,
+   "frames": 167,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -13714,7 +13682,7 @@
    "block": 102000,
    "result": "done",
    "seam": "done",
-   "frames": 1296,
+   "frames": 1321,
    "answered": {
     "text": 72,
     "choice": 0,
@@ -13727,10 +13695,10 @@
     "extrapop-net:0x42:2:15"
    ],
    "events": [
-    "72:mono",
     "69:print-window",
     "125:delay-frames",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map9"
    ],
    "ch": 2
   },
@@ -13738,7 +13706,7 @@
    "block": 102002,
    "result": "done",
    "seam": "done",
-   "frames": 1296,
+   "frames": 1321,
    "answered": {
     "text": 72,
     "choice": 0,
@@ -13751,10 +13719,10 @@
     "extrapop-net:0x42:2:15"
    ],
    "events": [
-    "72:mono",
     "69:print-window",
     "125:delay-frames",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map9"
    ],
    "ch": 2
   },
@@ -13776,10 +13744,10 @@
     "offline-save:save121"
    ],
    "events": [
-    "65:sound",
     "65:print",
     "65:sound",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map9"
    ],
    "seeded": 102000,
    "seedFrom": "map-edge",
@@ -13789,7 +13757,7 @@
    "block": 102007,
    "result": "done",
    "seam": "done",
-   "frames": 335,
+   "frames": 339,
    "answered": {
     "text": 21,
     "choice": 0,
@@ -13798,10 +13766,10 @@
    },
    "net": [],
    "events": [
-    "72:mono",
     "69:print-window",
     "125:delay-frames",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map9"
    ],
    "ch": 2
   },
@@ -13809,7 +13777,7 @@
    "block": 103000,
    "result": "done",
    "seam": "done",
-   "frames": 34,
+   "frames": 35,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -13832,7 +13800,7 @@
    "block": 103002,
    "result": "done",
    "seam": "done",
-   "frames": 34,
+   "frames": 35,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -13870,7 +13838,7 @@
    "block": 104000,
    "result": "done",
    "seam": "done",
-   "frames": 163,
+   "frames": 174,
    "answered": {
     "text": 25,
     "choice": 0,
@@ -13895,7 +13863,7 @@
    "block": 104002,
    "result": "done",
    "seam": "done",
-   "frames": 163,
+   "frames": 174,
    "answered": {
     "text": 25,
     "choice": 0,
@@ -13940,7 +13908,7 @@
    "block": 104016,
    "result": "done",
    "seam": "done",
-   "frames": 713,
+   "frames": 736,
    "answered": {
     "text": 93,
     "choice": 0,
@@ -13967,7 +13935,7 @@
    "block": 104380,
    "result": "done",
    "seam": "done",
-   "frames": 589,
+   "frames": 606,
    "answered": {
     "text": 78,
     "choice": 0,
@@ -13992,7 +13960,7 @@
    "block": 104381,
    "result": "done",
    "seam": "done",
-   "frames": 589,
+   "frames": 606,
    "answered": {
     "text": 78,
     "choice": 0,
@@ -14017,7 +13985,7 @@
    "block": 104382,
    "result": "done",
    "seam": "done",
-   "frames": 589,
+   "frames": 606,
    "answered": {
     "text": 78,
     "choice": 0,
@@ -14060,7 +14028,7 @@
    "block": 105000,
    "result": "done",
    "seam": "done",
-   "frames": 1259,
+   "frames": 1285,
    "answered": {
     "text": 61,
     "choice": 0,
@@ -14085,7 +14053,7 @@
    "block": 105002,
    "result": "done",
    "seam": "done",
-   "frames": 1259,
+   "frames": 1285,
    "answered": {
     "text": 61,
     "choice": 0,
@@ -14125,7 +14093,7 @@
    "block": 106000,
    "result": "done",
    "seam": "done",
-   "frames": 522,
+   "frames": 523,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -14137,10 +14105,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "191:effsprite-del",
     "202:stop-skip",
     "166:fadestate",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map10"
    ],
    "ch": 2
   },
@@ -14148,7 +14116,7 @@
    "block": 106002,
    "result": "done",
    "seam": "done",
-   "frames": 522,
+   "frames": 523,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -14160,10 +14128,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "191:effsprite-del",
     "202:stop-skip",
     "166:fadestate",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map10"
    ],
    "ch": 2
   },
@@ -14186,7 +14154,7 @@
    "block": 107000,
    "result": "done",
    "seam": "done",
-   "frames": 633,
+   "frames": 635,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -14211,7 +14179,7 @@
    "block": 107002,
    "result": "done",
    "seam": "done",
-   "frames": 633,
+   "frames": 635,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -14256,7 +14224,7 @@
    "block": 107004,
    "result": "done",
    "seam": "done",
-   "frames": 1002,
+   "frames": 1028,
    "answered": {
     "text": 55,
     "choice": 0,
@@ -14284,7 +14252,7 @@
    "block": 107350,
    "result": "done",
    "seam": "done",
-   "frames": 946,
+   "frames": 970,
    "answered": {
     "text": 44,
     "choice": 0,
@@ -14328,7 +14296,7 @@
    "block": 108000,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 25,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -14353,7 +14321,7 @@
    "block": 108002,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 25,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -14398,7 +14366,7 @@
    "block": 109000,
    "result": "done",
    "seam": "done",
-   "frames": 32,
+   "frames": 33,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -14423,7 +14391,7 @@
    "block": 109002,
    "result": "done",
    "seam": "done",
-   "frames": 32,
+   "frames": 33,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -14468,7 +14436,7 @@
    "block": 110000,
    "result": "done",
    "seam": "done",
-   "frames": 35,
+   "frames": 38,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -14488,7 +14456,7 @@
    "block": 110002,
    "result": "done",
    "seam": "done",
-   "frames": 35,
+   "frames": 38,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -14525,7 +14493,7 @@
    "block": 111000,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 0,
     "choice": 0,
@@ -14550,7 +14518,7 @@
    "block": 111002,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 0,
     "choice": 0,
@@ -14595,7 +14563,7 @@
    "block": 112000,
    "result": "done",
    "seam": "done",
-   "frames": 745,
+   "frames": 763,
    "answered": {
     "text": 66,
     "choice": 1,
@@ -14622,7 +14590,7 @@
    "block": 112002,
    "result": "done",
    "seam": "done",
-   "frames": 745,
+   "frames": 763,
    "answered": {
     "text": 66,
     "choice": 1,
@@ -14649,7 +14617,7 @@
    "block": 112003,
    "result": "done",
    "seam": "done",
-   "frames": 279,
+   "frames": 286,
    "answered": {
     "text": 34,
     "choice": 0,
@@ -14672,7 +14640,7 @@
    "block": 112005,
    "result": "done",
    "seam": "done",
-   "frames": 261,
+   "frames": 266,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -14694,7 +14662,7 @@
    "block": 113000,
    "result": "done",
    "seam": "done",
-   "frames": 18,
+   "frames": 19,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -14717,7 +14685,7 @@
    "block": 113002,
    "result": "done",
    "seam": "done",
-   "frames": 18,
+   "frames": 19,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -14755,7 +14723,7 @@
    "block": 114000,
    "result": "done",
    "seam": "done",
-   "frames": 688,
+   "frames": 710,
    "answered": {
     "text": 59,
     "choice": 0,
@@ -14768,10 +14736,10 @@
     "goal-net:offline"
    ],
    "events": [
-    "96:sound",
     "97:sound",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map12"
    ],
    "ch": 2
   },
@@ -14779,7 +14747,7 @@
    "block": 114002,
    "result": "done",
    "seam": "done",
-   "frames": 688,
+   "frames": 710,
    "answered": {
     "text": 59,
     "choice": 0,
@@ -14792,10 +14760,10 @@
     "goal-net:offline"
    ],
    "events": [
-    "96:sound",
     "97:sound",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map12"
    ],
    "ch": 2
   },
@@ -14803,7 +14771,7 @@
    "block": 114003,
    "result": "done",
    "seam": "done",
-   "frames": 52,
+   "frames": 53,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -14826,7 +14794,7 @@
    "block": 115000,
    "result": "done",
    "seam": "done",
-   "frames": 789,
+   "frames": 810,
    "answered": {
     "text": 25,
     "choice": 0,
@@ -14851,7 +14819,7 @@
    "block": 115002,
    "result": "done",
    "seam": "done",
-   "frames": 789,
+   "frames": 810,
    "answered": {
     "text": 25,
     "choice": 0,
@@ -14916,7 +14884,7 @@
    "block": 115091,
    "result": "done",
    "seam": "done",
-   "frames": 375,
+   "frames": 383,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -14941,7 +14909,7 @@
    "block": 116000,
    "result": "done",
    "seam": "done",
-   "frames": 1176,
+   "frames": 1183,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -14966,7 +14934,7 @@
    "block": 116002,
    "result": "done",
    "seam": "done",
-   "frames": 1176,
+   "frames": 1183,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -15007,7 +14975,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:275:block:117270:at:7584",
-   "frames": 718,
+   "frames": 727,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -15033,7 +15001,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:275:block:117270:at:7584",
-   "frames": 718,
+   "frames": 727,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -15096,7 +15064,7 @@
    "block": 118000,
    "result": "done",
    "seam": "done",
-   "frames": 586,
+   "frames": 607,
    "answered": {
     "text": 42,
     "choice": 2,
@@ -15123,7 +15091,7 @@
    "block": 118002,
    "result": "done",
    "seam": "done",
-   "frames": 586,
+   "frames": 607,
    "answered": {
     "text": 42,
     "choice": 2,
@@ -15150,7 +15118,7 @@
    "block": 118003,
    "result": "done",
    "seam": "done",
-   "frames": 403,
+   "frames": 418,
    "answered": {
     "text": 25,
     "choice": 2,
@@ -15175,7 +15143,7 @@
    "block": 118006,
    "result": "done",
    "seam": "done",
-   "frames": 387,
+   "frames": 400,
    "answered": {
     "text": 19,
     "choice": 1,
@@ -15200,7 +15168,7 @@
    "block": 119000,
    "result": "done",
    "seam": "done",
-   "frames": 1356,
+   "frames": 1380,
    "answered": {
     "text": 34,
     "choice": 2,
@@ -15227,7 +15195,7 @@
    "block": 119002,
    "result": "done",
    "seam": "done",
-   "frames": 1354,
+   "frames": 1378,
    "answered": {
     "text": 34,
     "choice": 2,
@@ -15274,7 +15242,7 @@
    "block": 119004,
    "result": "done",
    "seam": "done",
-   "frames": 588,
+   "frames": 597,
    "answered": {
     "text": 13,
     "choice": 1,
@@ -15301,7 +15269,7 @@
    "block": 120000,
    "result": "done",
    "seam": "done",
-   "frames": 468,
+   "frames": 479,
    "answered": {
     "text": 22,
     "choice": 0,
@@ -15326,7 +15294,7 @@
    "block": 120002,
    "result": "done",
    "seam": "done",
-   "frames": 468,
+   "frames": 479,
    "answered": {
     "text": 22,
     "choice": 0,
@@ -15371,7 +15339,7 @@
    "block": 121000,
    "result": "done",
    "seam": "done",
-   "frames": 44,
+   "frames": 48,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -15396,7 +15364,7 @@
    "block": 121002,
    "result": "done",
    "seam": "done",
-   "frames": 44,
+   "frames": 48,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -15461,7 +15429,7 @@
    "block": 122000,
    "result": "done",
    "seam": "done",
-   "frames": 128,
+   "frames": 131,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -15484,7 +15452,7 @@
    "block": 122002,
    "result": "done",
    "seam": "done",
-   "frames": 128,
+   "frames": 131,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -15522,7 +15490,7 @@
    "block": 123000,
    "result": "done",
    "seam": "done",
-   "frames": 114,
+   "frames": 117,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -15545,7 +15513,7 @@
    "block": 123002,
    "result": "done",
    "seam": "done",
-   "frames": 114,
+   "frames": 117,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -15588,7 +15556,7 @@
    "block": 124000,
    "result": "done",
    "seam": "done",
-   "frames": 264,
+   "frames": 277,
    "answered": {
     "text": 41,
     "choice": 0,
@@ -15613,7 +15581,7 @@
    "block": 124002,
    "result": "done",
    "seam": "done",
-   "frames": 264,
+   "frames": 277,
    "answered": {
     "text": 41,
     "choice": 0,
@@ -15678,7 +15646,7 @@
    "block": 124382,
    "result": "done",
    "seam": "done",
-   "frames": 980,
+   "frames": 995,
    "answered": {
     "text": 36,
     "choice": 0,
@@ -15723,7 +15691,7 @@
    "block": 125000,
    "result": "done",
    "seam": "done",
-   "frames": 1003,
+   "frames": 1015,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -15748,7 +15716,7 @@
    "block": 125002,
    "result": "done",
    "seam": "done",
-   "frames": 1003,
+   "frames": 1015,
    "answered": {
     "text": 13,
     "choice": 0,
@@ -15788,7 +15756,7 @@
    "block": 126000,
    "result": "done",
    "seam": "done",
-   "frames": 1179,
+   "frames": 1186,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -15808,7 +15776,7 @@
    "block": 126002,
    "result": "done",
    "seam": "done",
-   "frames": 1179,
+   "frames": 1186,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -15848,7 +15816,7 @@
    "block": 127000,
    "result": "done",
    "seam": "done",
-   "frames": 868,
+   "frames": 898,
    "answered": {
     "text": 61,
     "choice": 1,
@@ -15875,7 +15843,7 @@
    "block": 127002,
    "result": "done",
    "seam": "done",
-   "frames": 868,
+   "frames": 898,
    "answered": {
     "text": 61,
     "choice": 1,
@@ -15902,7 +15870,7 @@
    "block": 127003,
    "result": "done",
    "seam": "done",
-   "frames": 537,
+   "frames": 554,
    "answered": {
     "text": 37,
     "choice": 1,
@@ -15929,7 +15897,7 @@
    "block": 127008,
    "result": "done",
    "seam": "done",
-   "frames": 427,
+   "frames": 441,
    "answered": {
     "text": 22,
     "choice": 1,
@@ -15975,7 +15943,7 @@
    "block": 128000,
    "result": "done",
    "seam": "done",
-   "frames": 1432,
+   "frames": 1438,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -15998,7 +15966,7 @@
    "block": 128002,
    "result": "done",
    "seam": "done",
-   "frames": 1432,
+   "frames": 1438,
    "answered": {
     "text": 15,
     "choice": 0,
@@ -16038,7 +16006,7 @@
    "block": 129000,
    "result": "done",
    "seam": "done",
-   "frames": 24,
+   "frames": 26,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -16061,7 +16029,7 @@
    "block": 129002,
    "result": "done",
    "seam": "done",
-   "frames": 24,
+   "frames": 26,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -16101,7 +16069,7 @@
    "block": 130000,
    "result": "done",
    "seam": "done",
-   "frames": 329,
+   "frames": 350,
    "answered": {
     "text": 54,
     "choice": 0,
@@ -16124,7 +16092,7 @@
    "block": 130002,
    "result": "done",
    "seam": "done",
-   "frames": 329,
+   "frames": 350,
    "answered": {
     "text": 54,
     "choice": 0,
@@ -16164,7 +16132,7 @@
    "block": 131000,
    "result": "done",
    "seam": "done",
-   "frames": 182,
+   "frames": 189,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -16187,7 +16155,7 @@
    "block": 131002,
    "result": "done",
    "seam": "done",
-   "frames": 182,
+   "frames": 189,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -16210,7 +16178,7 @@
    "block": 131003,
    "result": "done",
    "seam": "done",
-   "frames": 1132,
+   "frames": 1162,
    "answered": {
     "text": 120,
     "choice": 0,
@@ -16224,10 +16192,10 @@
     "goal-net:offline"
    ],
    "events": [
-    "popup-release:1:id79",
     "96:sound",
     "126:delay-ms",
-    "77:world-map"
+    "77:world-map",
+    "worldmap-open:map14"
    ],
    "seeded": 131000,
    "seedFrom": "montage-band",
@@ -16237,7 +16205,7 @@
    "block": 132000,
    "result": "done",
    "seam": "done",
-   "frames": 710,
+   "frames": 719,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -16262,7 +16230,7 @@
    "block": 132002,
    "result": "done",
    "seam": "done",
-   "frames": 710,
+   "frames": 719,
    "answered": {
     "text": 30,
     "choice": 0,
@@ -16304,7 +16272,7 @@
    "block": 133000,
    "result": "done",
    "seam": "done",
-   "frames": 391,
+   "frames": 401,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -16329,7 +16297,7 @@
    "block": 133002,
    "result": "done",
    "seam": "done",
-   "frames": 391,
+   "frames": 401,
    "answered": {
     "text": 14,
     "choice": 0,
@@ -16374,7 +16342,7 @@
    "block": 134000,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 25,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -16397,7 +16365,7 @@
    "block": 134002,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 25,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -16440,7 +16408,7 @@
    "block": 135000,
    "result": "done",
    "seam": "done",
-   "frames": 622,
+   "frames": 640,
    "answered": {
     "text": 28,
     "choice": 0,
@@ -16468,7 +16436,7 @@
    "block": 135002,
    "result": "done",
    "seam": "done",
-   "frames": 622,
+   "frames": 640,
    "answered": {
     "text": 28,
     "choice": 0,
@@ -16496,7 +16464,7 @@
    "block": 135003,
    "result": "done",
    "seam": "done",
-   "frames": 579,
+   "frames": 583,
    "answered": {
     "text": 7,
     "choice": 0,
@@ -16516,7 +16484,7 @@
    "block": 135360,
    "result": "done",
    "seam": "done",
-   "frames": 430,
+   "frames": 438,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -16608,7 +16576,7 @@
    "block": 137000,
    "result": "done",
    "seam": "done",
-   "frames": 167,
+   "frames": 169,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -16633,7 +16601,7 @@
    "block": 137002,
    "result": "done",
    "seam": "done",
-   "frames": 167,
+   "frames": 169,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -16764,7 +16732,7 @@
    "block": 138004,
    "result": "done",
    "seam": "done",
-   "frames": 556,
+   "frames": 563,
    "answered": {
     "text": 17,
     "choice": 0,
@@ -16787,7 +16755,7 @@
    "block": 139000,
    "result": "done",
    "seam": "done",
-   "frames": 37,
+   "frames": 40,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -16812,7 +16780,7 @@
    "block": 139002,
    "result": "done",
    "seam": "done",
-   "frames": 37,
+   "frames": 40,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -16890,7 +16858,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:285:block:140270:at:784",
-   "frames": 76,
+   "frames": 77,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -16913,7 +16881,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:285:block:140270:at:784",
-   "frames": 76,
+   "frames": 77,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -16956,7 +16924,7 @@
    "result": "seam",
    "seam": "branch-def-gated",
    "refusal": "rop5-play-event:rop5-vm: unknown-block:285:block:140270:at:784",
-   "frames": 62,
+   "frames": 63,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -16978,7 +16946,7 @@
    "block": 141000,
    "result": "done",
    "seam": "done",
-   "frames": 871,
+   "frames": 875,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17003,7 +16971,7 @@
    "block": 141002,
    "result": "done",
    "seam": "done",
-   "frames": 871,
+   "frames": 875,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17045,7 +17013,7 @@
    "block": 142000,
    "result": "done",
    "seam": "done",
-   "frames": 22,
+   "frames": 24,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -17067,7 +17035,7 @@
    "block": 142002,
    "result": "done",
    "seam": "done",
-   "frames": 22,
+   "frames": 24,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -17106,7 +17074,7 @@
    "block": 143000,
    "result": "done",
    "seam": "done",
-   "frames": 565,
+   "frames": 568,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -17131,7 +17099,7 @@
    "block": 143002,
    "result": "done",
    "seam": "done",
-   "frames": 565,
+   "frames": 568,
    "answered": {
     "text": 10,
     "choice": 0,
@@ -17176,7 +17144,7 @@
    "block": 144000,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 26,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -17201,7 +17169,7 @@
    "block": 144002,
    "result": "done",
    "seam": "done",
-   "frames": 23,
+   "frames": 26,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -17266,7 +17234,7 @@
    "block": 145000,
    "result": "done",
    "seam": "done",
-   "frames": 396,
+   "frames": 404,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -17291,7 +17259,7 @@
    "block": 145002,
    "result": "done",
    "seam": "done",
-   "frames": 396,
+   "frames": 404,
    "answered": {
     "text": 12,
     "choice": 0,
@@ -17394,7 +17362,7 @@
    "block": 147000,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 41,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -17419,7 +17387,7 @@
    "block": 147002,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 41,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -17517,7 +17485,7 @@
    "block": 149000,
    "result": "done",
    "seam": "done",
-   "frames": 350,
+   "frames": 354,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17542,7 +17510,7 @@
    "block": 149002,
    "result": "done",
    "seam": "done",
-   "frames": 350,
+   "frames": 354,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17587,7 +17555,7 @@
    "block": 149004,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -17612,7 +17580,7 @@
    "block": 150000,
    "result": "done",
    "seam": "done",
-   "frames": 15,
+   "frames": 17,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -17637,7 +17605,7 @@
    "block": 150002,
    "result": "done",
    "seam": "done",
-   "frames": 15,
+   "frames": 17,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -17682,7 +17650,7 @@
    "block": 151000,
    "result": "done",
    "seam": "done",
-   "frames": 127,
+   "frames": 132,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -17707,7 +17675,7 @@
    "block": 151002,
    "result": "done",
    "seam": "done",
-   "frames": 127,
+   "frames": 132,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -17752,7 +17720,7 @@
    "block": 152000,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -17775,7 +17743,7 @@
    "block": 152002,
    "result": "done",
    "seam": "done",
-   "frames": 10,
+   "frames": 11,
    "answered": {
     "text": 3,
     "choice": 0,
@@ -17818,7 +17786,7 @@
    "block": 153000,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 86,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17843,7 +17811,7 @@
    "block": 153002,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 86,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -17888,7 +17856,7 @@
    "block": 153056,
    "result": "done",
    "seam": "done",
-   "frames": 991,
+   "frames": 995,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -17913,7 +17881,7 @@
    "block": 154000,
    "result": "done",
    "seam": "done",
-   "frames": 1098,
+   "frames": 1124,
    "answered": {
     "text": 60,
     "choice": 0,
@@ -17937,7 +17905,7 @@
    "block": 154002,
    "result": "done",
    "seam": "done",
-   "frames": 1098,
+   "frames": 1124,
    "answered": {
     "text": 60,
     "choice": 0,
@@ -17980,10 +17948,10 @@
   {
    "block": 154004,
    "result": "stalled",
-   "seam": "stalled:text",
+   "seam": "stalled:delay-ms",
    "frames": 1703,
    "answered": {
-    "text": 104,
+    "text": 103,
     "choice": 0,
     "popup": 0,
     "vmscreen": 0
@@ -17993,10 +17961,10 @@
     "offline-save:save119"
    ],
    "events": [
-    "69:print-window",
-    "126:delay-ms",
     "65:print",
-    "65:sound"
+    "65:sound",
+    "69:print-window",
+    "126:delay-ms"
    ],
    "ch": 2
   },
@@ -18004,7 +17972,7 @@
    "block": 154005,
    "result": "done",
    "seam": "done",
-   "frames": 529,
+   "frames": 536,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -18027,7 +17995,7 @@
    "block": 154006,
    "result": "done",
    "seam": "done",
-   "frames": 528,
+   "frames": 535,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -18049,10 +18017,10 @@
   {
    "block": 154008,
    "result": "stalled",
-   "seam": "stalled:bgeffect",
-   "frames": 1659,
+   "seam": "stalled:delay-frames",
+   "frames": 1657,
    "answered": {
-    "text": 59,
+    "text": 57,
     "choice": 0,
     "popup": 0,
     "vmscreen": 0
@@ -18064,10 +18032,10 @@
     "extrapop-net:0x42:2:23"
    ],
    "events": [
-    "171:focusline",
-    "97:sound",
-    "125:delay-frames",
-    "174:bgeffect"
+    "65:print",
+    "65:sound",
+    "69:print-window",
+    "125:delay-frames"
    ],
    "ch": 2
   },
@@ -18075,7 +18043,7 @@
    "block": 154023,
    "result": "done",
    "seam": "done",
-   "frames": 1043,
+   "frames": 1053,
    "answered": {
     "text": 18,
     "choice": 0,
@@ -18153,7 +18121,7 @@
    "block": 156000,
    "result": "done",
    "seam": "done",
-   "frames": 1564,
+   "frames": 1600,
    "answered": {
     "text": 74,
     "choice": 0,
@@ -18178,7 +18146,7 @@
    "block": 156003,
    "result": "done",
    "seam": "done",
-   "frames": 877,
+   "frames": 893,
    "answered": {
     "text": 26,
     "choice": 0,
@@ -18198,7 +18166,7 @@
    "block": 156005,
    "result": "done",
    "seam": "done",
-   "frames": 1564,
+   "frames": 1600,
    "answered": {
     "text": 74,
     "choice": 0,
@@ -18223,7 +18191,7 @@
    "block": 157000,
    "result": "done",
    "seam": "done",
-   "frames": 1191,
+   "frames": 1217,
    "answered": {
     "text": 65,
     "choice": 0,
@@ -18248,7 +18216,7 @@
    "block": 157002,
    "result": "done",
    "seam": "done",
-   "frames": 1191,
+   "frames": 1217,
    "answered": {
     "text": 65,
     "choice": 0,
@@ -18273,7 +18241,7 @@
    "block": 158000,
    "result": "done",
    "seam": "done",
-   "frames": 1354,
+   "frames": 1377,
    "answered": {
     "text": 54,
     "choice": 0,
@@ -18298,7 +18266,7 @@
    "block": 158002,
    "result": "done",
    "seam": "done",
-   "frames": 1354,
+   "frames": 1377,
    "answered": {
     "text": 54,
     "choice": 0,
@@ -18401,7 +18369,7 @@
    "block": 160000,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 42,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -18421,7 +18389,7 @@
    "block": 160002,
    "result": "done",
    "seam": "done",
-   "frames": 39,
+   "frames": 42,
    "answered": {
     "text": 8,
     "choice": 0,
@@ -18440,7 +18408,7 @@
   {
    "block": 161000,
    "result": "stalled",
-   "seam": "stalled:delay-frames",
+   "seam": "stalled:delay-ms",
    "frames": 1718,
    "answered": {
     "text": 118,
@@ -18450,17 +18418,17 @@
    },
    "net": [],
    "events": [
+    "65:sound",
+    "69:print-window",
     "96:sound",
-    "126:delay-ms",
-    "97:sound",
-    "125:delay-frames"
+    "126:delay-ms"
    ],
    "ch": 2
   },
   {
    "block": 161002,
    "result": "stalled",
-   "seam": "stalled:delay-frames",
+   "seam": "stalled:delay-ms",
    "frames": 1718,
    "answered": {
     "text": 118,
@@ -18470,10 +18438,10 @@
    },
    "net": [],
    "events": [
+    "65:sound",
+    "69:print-window",
     "96:sound",
-    "126:delay-ms",
-    "97:sound",
-    "125:delay-frames"
+    "126:delay-ms"
    ],
    "ch": 2
   },
@@ -18534,7 +18502,7 @@
    "block": 163000,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 85,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -18554,7 +18522,7 @@
    "block": 163002,
    "result": "done",
    "seam": "done",
-   "frames": 80,
+   "frames": 85,
    "answered": {
     "text": 11,
     "choice": 0,
@@ -18727,7 +18695,7 @@
    "block": 164000,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -18747,7 +18715,7 @@
    "block": 164002,
    "result": "done",
    "seam": "done",
-   "frames": 21,
+   "frames": 22,
    "answered": {
     "text": 4,
     "choice": 0,
@@ -19113,7 +19081,7 @@
    "block": 165004,
    "result": "done",
    "seam": "done",
-   "frames": 19,
+   "frames": 21,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -19133,7 +19101,7 @@
    "block": 165007,
    "result": "done",
    "seam": "done",
-   "frames": 19,
+   "frames": 21,
    "answered": {
     "text": 2,
     "choice": 0,
@@ -21338,7 +21306,7 @@
    "block": 172000,
    "result": "done",
    "seam": "done",
-   "frames": 37,
+   "frames": 40,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -21358,7 +21326,7 @@
    "block": 172001,
    "result": "done",
    "seam": "done",
-   "frames": 37,
+   "frames": 40,
    "answered": {
     "text": 6,
     "choice": 0,
@@ -21556,7 +21524,7 @@
    "block": 173000,
    "result": "done",
    "seam": "done",
-   "frames": 567,
+   "frames": 576,
    "answered": {
     "text": 40,
     "choice": 1,
@@ -21576,7 +21544,7 @@
    "block": 173002,
    "result": "done",
    "seam": "done",
-   "frames": 567,
+   "frames": 576,
    "answered": {
     "text": 40,
     "choice": 1,
@@ -21596,7 +21564,7 @@
    "block": 173003,
    "result": "done",
    "seam": "done",
-   "frames": 210,
+   "frames": 213,
    "answered": {
     "text": 5,
     "choice": 0,
@@ -21618,7 +21586,7 @@
    "block": 173006,
    "result": "done",
    "seam": "done",
-   "frames": 190,
+   "frames": 191,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -21640,7 +21608,7 @@
    "block": 173007,
    "result": "done",
    "seam": "done",
-   "frames": 190,
+   "frames": 191,
    "answered": {
     "text": 1,
     "choice": 0,
@@ -21662,7 +21630,7 @@
    "block": 173010,
    "result": "done",
    "seam": "done",
-   "frames": 20,
+   "frames": 21,
    "answered": {
     "text": 8,
     "choice": 1,
@@ -21682,7 +21650,7 @@
    "block": 173020,
    "result": "done",
    "seam": "done",
-   "frames": 175,
+   "frames": 179,
    "answered": {
     "text": 21,
     "choice": 1,
@@ -21702,7 +21670,7 @@
    "block": 173030,
    "result": "done",
    "seam": "done",
-   "frames": 463,
+   "frames": 468,
    "answered": {
     "text": 38,
     "choice": 1,
@@ -21726,7 +21694,7 @@
    "block": 173110,
    "result": "done",
    "seam": "done",
-   "frames": 376,
+   "frames": 381,
    "answered": {
     "text": 26,
     "choice": 1,
@@ -21750,7 +21718,7 @@
    "block": 173120,
    "result": "done",
    "seam": "done",
-   "frames": 753,
+   "frames": 768,
    "answered": {
     "text": 76,
     "choice": 2,
@@ -21774,7 +21742,7 @@
    "block": 173130,
    "result": "done",
    "seam": "done",
-   "frames": 745,
+   "frames": 760,
    "answered": {
     "text": 72,
     "choice": 2,
@@ -21798,7 +21766,7 @@
    "block": 173140,
    "result": "done",
    "seam": "done",
-   "frames": 378,
+   "frames": 383,
    "answered": {
     "text": 27,
     "choice": 1,
@@ -21822,7 +21790,7 @@
    "block": 173160,
    "result": "done",
    "seam": "done",
-   "frames": 360,
+   "frames": 365,
    "answered": {
     "text": 18,
     "choice": 1,
@@ -21846,7 +21814,7 @@
    "block": 173170,
    "result": "done",
    "seam": "done",
-   "frames": 741,
+   "frames": 756,
    "answered": {
     "text": 70,
     "choice": 2,
@@ -21870,7 +21838,7 @@
    "block": 173190,
    "result": "done",
    "seam": "done",
-   "frames": 376,
+   "frames": 381,
    "answered": {
     "text": 26,
     "choice": 1,
@@ -21894,7 +21862,7 @@
    "block": 173350,
    "result": "done",
    "seam": "done",
-   "frames": 175,
+   "frames": 179,
    "answered": {
     "text": 21,
     "choice": 1,
@@ -22007,7 +21975,7 @@
    "block": 176000,
    "result": "done",
    "seam": "done",
-   "frames": 120,
+   "frames": 124,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -22027,7 +21995,7 @@
    "block": 176002,
    "result": "done",
    "seam": "done",
-   "frames": 120,
+   "frames": 124,
    "answered": {
     "text": 9,
     "choice": 0,
@@ -22047,7 +22015,7 @@
    "block": 176003,
    "result": "done",
    "seam": "done",
-   "frames": 120,
+   "frames": 124,
    "answered": {
     "text": 9,
     "choice": 0,

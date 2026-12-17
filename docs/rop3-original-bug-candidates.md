@@ -1,4 +1,9 @@
 # 원본 버그 후보 (팩3 클린룸 감사)
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
+>
+> ※ 후보 목록 아래 '항목별 위치'의 파일 경로는 Wave 4 모듈 경로(`src/packs/rop1|2|3/...`)로 표기했으며, 행 번호는 이관 전 구 파일 기준 기록이다.
 
 팩3(검은방 3) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. `strict-original` 모드에서는 105개 항목 모두를 원본 그대로 재현하며, 2026-11-28 4차 클린룸 감사 기준 105/105 전체 판정(`Approved ROP3-B01..ROP3-B32` 100건 / `keep-native` 5건)은 [승인된 원본 동작 개선](rop3-original-bug-fixes.md)에 확정·기록되어 있다. (2026-11-26 3차 기준 78/78 — `Approved ROP3-B01..ROP3-B22` 29건 / `keep-native` 49건 — 에서 4차에 27건 추가, 44건 `keep-native`->`Approved` 승격.)
 
@@ -123,512 +128,512 @@
 ### P3L3-01 인게임 진입 전 콜드 상태에서 TimeLine_OnMsgOpen 진입 시 _bInGame 검사 없이 GameFrame_PlaytimePause(1)이 호출되어 플레이타임이 99:59:59로 고정되고 미션 9·랭킹 기록·컬렉션 달성률이 오염됨
 
 - 원본 위치: `TimeLine_OnMsgOpen` @0x54ef4, `GameFrame_PlaytimePause` @0x4fc94, `GameFrame_PlaytimeStart` @0x4fd30, `GameFrame_PlaytimeForRank` @0x4f7c4, `GameData_saveKGameData` @0x4e714, `MissionMenu_OnMsgOpen` @0x87998
-- 포트 재현 지점: `src/app.js:36355` (`ORIGINAL-BUG P3-P3L3-01` 표시)
-- 보정 방법: src/app.js의 rop3OpenLeaf 내 `else if (kind === 'timeline')` 분기(25445-25449행)에서 `!rop3GameStarted`일 때 `rop3PlayClock.runMs`에 현재 시각을 넣어 `playtimePauseRoP3(rop3PlayClock, g, 1)`을 호출하는 ORIGINAL-BUG P3-P3L3-01 블록을 제거한다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:36355`에서 이관) (`ORIGINAL-BUG P3-P3L3-01` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OpenLeaf 내 `else if (kind === 'timeline')` 분기(25445-25449행)에서 `!rop3GameStarted`일 때 `rop3PlayClock.runMs`에 현재 시각을 넣어 `playtimePauseRoP3(rop3PlayClock, g, 1)`을 호출하는 ORIGINAL-BUG P3-P3L3-01 블록을 제거한다.
 - 상태: Approved (ROP3-B01) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S01-13 대사 속도 테이블이 3바이트뿐인데 범위 검사 없이 인덱싱해 속도 254에서 인접 데이터를 읽음
 
 - 원본 위치: `EventMgr_setCurLineLength` @0x48290, `TALK_SPEED` @0xa805c
-- 포트 재현 지점: `src/render/rop3/textbox.js:409` (`ORIGINAL-BUG P3-S01-13` 표시)
-- 보정 방법: src/render/rop3/textbox.js setCurLineLength에서 ROP3_TALK_SPEED[tb.speed] ?? 0 대신 tb.speed를 0..2로 클램프합니다.
+- 포트 재현 지점: `src/packs/rop3/render/textbox.js:409` (`ORIGINAL-BUG P3-S01-13` 표시)
+- 보정 방법: src/packs/rop3/render/textbox.js setCurLineLength에서 ROP3_TALK_SPEED[tb.speed] ?? 0 대신 tb.speed를 0..2로 클램프합니다.
 - 상태: keep-native (2026-11-25 행동-전용 기준 원본 유지)
 
 ### S01-V02 (2차) 콜드 컨티뉴 시 첫 화자 0의 이름표가 반대쪽에 표시됨
 
 - 원본 위치: `EventMgr_initGlobal` @0x4c4d8, `EventMgr_setPrintPDir` @0x416fc, `EventMgr_drawTextFrame` @0x47444
-- 포트 재현 지점: `src/game/rop3/boot.js:2305` (`ORIGINAL-BUG P3-S01-R2-V02` 표시)
-- 보정 방법: src/game/rop3/boot.js에서 dialogueBox.pdir의 초기값을 { last: -1, side: 0 }으로 변경합니다.
+- 포트 재현 지점: `src/packs/rop3/host/boot.js:2305` (`ORIGINAL-BUG P3-S01-R2-V02` 표시)
+- 보정 방법: src/packs/rop3/host/boot.js에서 dialogueBox.pdir의 초기값을 { last: -1, side: 0 }으로 변경합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-01 (2차) 미니게임 로더 동작 중 앱 숨김 시 재개할 때 경과 플레이타임이 누락됨
 
 - 원본 위치: `MiniGame_LoadMiniGame` @0x7d068, `MainFrame_HideNotify` @0x6e5f4, `GameFrame_PlaytimePause` @0x4fc94
-- 포트 재현 지점: `src/app.js:39245`, `src/app.js:39352` (`ORIGINAL-BUG P3-S02-R2-01` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39245`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:39352`에서 이관) (`ORIGINAL-BUG P3-S02-R2-01` 표시)
 - 보정 방법: rop3OnAppHide 및 rop3OnAppShow의 rop3Mini.loading 분기에서 hideTail과 hiddenGap을 rop3PlayClock에 누적하지 않고 무시하도록 수정합니다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-02 (2차) 도달 가능한 손상된 속도 제어 문자가 원래 CP949 바이트 대신 유니코드 코드 포인트를 읽음
 
 - 원본 위치: `HF_DrawTextOutlineH2ForPanicR` @0x64850, `HF_DrawTextAnchorH2ForPanicR` @0x6631c
-- 포트 재현 지점: `src/render/rop3/textbox.js:314` (`ORIGINAL-BUG P3-S02-R2-02` 표시)
+- 포트 재현 지점: `src/packs/rop3/render/textbox.js:314` (`ORIGINAL-BUG P3-S02-R2-02` 표시)
 - 보정 방법: textbox.js의 rop3DrawWalk에서 비ASCII 문자의 경우 CP949 리드 바이트 대신 유효 범위를 검사하도록 수정합니다.
 - 상태: keep-native (2026-11-25 행동-전용 기준 원본 유지)
 
 ### S02-05 이벤트가 화면을 소유한 동안 앱을 백그라운드로 보내도 선택 타이머와 플레이타임이 계속 흐른다
 
 - 원본 위치: `EventMgr_OnMsgEvent` @0x41f54, `MainFrame_GameHideNotifySM` @0x6e568, `MainFrame_GameShowNotifySM` @0x6e534, `MainFrame_HideNotify` @0x6e5f4, `EventMgr_HideNotify` @0x42958, `EventMgr_drawSTimer` @0x48d64
-- 포트 재현 지점: `src/app.js:39282` (`ORIGINAL-BUG P3-S02-05` 표시)
-- 보정 방법: src/app.js의 rop3OnAppHide에서 eventOwner 분기와 ORIGINAL-BUG 주석을 지우고 항상 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 1)을 호출하며, rop3OnAppShow에서는 eventOwner 분기를 지우고 항상 rop3PumpLastTs = 0 과 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 0)을 실행하면 된다. 그러면 선택 STimer와 플레이타임 모두 숨겨진 구간을 세지 않는다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39282`에서 이관) (`ORIGINAL-BUG P3-S02-05` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OnAppHide에서 eventOwner 분기와 ORIGINAL-BUG 주석을 지우고 항상 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 1)을 호출하며, rop3OnAppShow에서는 eventOwner 분기를 지우고 항상 rop3PumpLastTs = 0 과 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 0)을 실행하면 된다. 그러면 선택 STimer와 플레이타임 모두 숨겨진 구간을 세지 않는다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S02-V02 (2차) scene23 8번 핫스팟을 20회 조사하면 원래 카운트다운 타이머가 영구 정지됨
 
 - 원본 위치: `GameFrame_TimerTimePlus` @0x51d2c, `GameFrame_drawTimer` @0x5129c
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:2423` (`ORIGINAL-BUG P3-S02-R2-V02` 표시)
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:2423` (`ORIGINAL-BUG P3-S02-R2-V02` 표시)
 - 보정 방법: vm-rop3.js case 32에서 c.limitMs <= 0일 때 만료 처리를 실행하도록 수정합니다.
 - 상태: Approved (ROP3-B14) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S03-01 오브젝트 모션 리셋이 배치 순번 슬롯을 지워 그 배치가 그리는 리소스 슬롯과 어긋남
 
 - 원본 위치: `Objects_setMotion` @0x83694, `Objects_setMotion` @0x83764, `Objects_drawObject` @0x83ce8
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:1512`, `src/game/rop3/vm-rop3.js:1524`, `src/render/rop3/room.js:216` (`ORIGINAL-BUG P3-S03-01` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js _objSetMotion3에서 pool.cells[index] 대신 리소스 ID로 해석한 슬롯을 지웁니다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:1512`, `src/packs/rop3/core/vm.js:1524`, `src/packs/rop3/render/room.js:216` (`ORIGINAL-BUG P3-S03-01` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js _objSetMotion3에서 pool.cells[index] 대신 리소스 ID로 해석한 슬롯을 지웁니다.
 - 상태: Approved (ROP3-B30) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S03-04 sTone 양수 클램프가 pTone의 스텝 바이트를 검사해 종료 프레임이 목표를 넘어감
 
 - 원본 위치: `EventMgr_procEvt` @0x41270, `EventMgr_procEvt` @0x41290
-- 포트 재현 지점: `src/game/rop3/evtfx3.js:203` (`ORIGINAL-BUG P3-S03-04` 표시)
-- 보정 방법: src/game/rop3/evtfx3.js의 s8(fx.r8(EVTFX.P_STEP))를 sTone 스텝 접근자로 바꿉니다.
+- 포트 재현 지점: `src/packs/rop3/core/event-effects.js:203` (`ORIGINAL-BUG P3-S03-04` 표시)
+- 보정 방법: src/packs/rop3/core/event-effects.js의 s8(fx.r8(EVTFX.P_STEP))를 sTone 스텝 접근자로 바꿉니다.
 - 상태: Approved (ROP3-B30) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-01 (2차) HUD 탭 시 공유 터치/stu act 슬롯 대신 키보드 래치로 직접 진입하여 좌표-동작 불일치 발생
 
 - 원본 위치: `MainFrame_PointPress` @0x6e464, `MainFrame_setTouchPoint` @0x6e0f4, `GameFrame_checkTouchPoint` @0x4f808, `stuOnEvent` @0x8fc5c
-- 포트 재현 지점: `src/ui/rop3/index.js:1471` (`ORIGINAL-BUG P3-S05-R2-01` 표시)
+- 포트 재현 지점: `src/packs/rop3/index.js:1471` (`ORIGINAL-BUG P3-S05-R2-01` 표시)
 - 보정 방법: createRoP3HudAdapter.tap에서 hudKey 호출 시 좌표 동기화 정책을 정비합니다.
 - 상태: Approved (ROP3-B26) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-04 (2차) 카메라 재배치 시 내부 커서 위치에 이전 방 가장자리(edge) 동작이 잔류
 
 - 원본 위치: `Cursor_moveCenter` @0x361ec, `Cursor_checkObject` @0x354c8, `Map_procCamera` @0x766f0, `Cursor_doingOkKey` @0x35d5c
-- 포트 재현 지점: `src/game/rop3/world3.js:1362` (`ORIGINAL-BUG P3-S05-R2-04` 표시)
-- 보정 방법: src/game/rop3/world3.js의 cursorMoveCenter에서 cursorCheckObject 호출 전 cursorCheckMapEdge(w)를 추가합니다.
+- 포트 재현 지점: `src/packs/rop3/core/world.js:1362` (`ORIGINAL-BUG P3-S05-R2-04` 표시)
+- 보정 방법: src/packs/rop3/core/world.js의 cursorMoveCenter에서 cursorCheckObject 호출 전 cursorCheckMapEdge(w)를 추가합니다.
 - 상태: Approved (ROP3-B21) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-07 (2차) 메뉴 종료 후 첫 방 프레임에서 열린 문 확인 동작이 취소되고 OK가 무장 상태로 남음
 
 - 원본 위치: `GameMenu_Close` @0x5671c, `GameFrame_SetElementFunc` @0x503a8, `GameFrame_Process` @0x51e64, `Cursor_checkObject` @0x354c8, `Cursor_pressOkKey` @0x35afc
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:4457` (`ORIGINAL-BUG P3-S05-R2-07` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js의 _parFirstDrawReset 호출 시점을 _world3KeyProc 이전으로 옮기거나 cursorCheckObject에서 armed 모션을 보존합니다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:4457` (`ORIGINAL-BUG P3-S05-R2-07` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js의 _parFirstDrawReset 호출 시점을 _world3KeyProc 이전으로 옮기거나 cursorCheckObject에서 armed 모션을 보존합니다.
 - 상태: Approved (ROP3-B13) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-10 포인트 프레스가 매번 stu act 코드를 덮어쓰지만 좌표 설정은 X>0만 거부해 act와 좌표가 어긋남
 
 - 원본 위치: `MainFrame_PointPress` @0x6e464, `stuOnEvent` @0x6e498, `stuOnEvent` @0x8fda4
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:1054` (`ORIGINAL-BUG P3-S05-10` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js world3Touch에서 setTouchPoint 거부 시 stuOnEvent act 기록을 되돌립니다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:1054` (`ORIGINAL-BUG P3-S05-10` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js world3Touch에서 setTouchPoint 거부 시 stuOnEvent act 기록을 되돌립니다.
 - 상태: Approved (ROP3-B26) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-18 새 텍스트박스가 첫 측정 전까지 이전 페이지 길이를 그대로 사용한다
 
 - 원본 위치: `EventMgr_initTextBox` @0x48b8c, `EventMgr_setTextBox` @0x41c70, `EventMgr_keyPressedInTextBox` @0x48c0c
-- 포트 재현 지점: `src/game/rop3/boot.js:2464` (`ORIGINAL-BUG P3-S05-18` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/boot.js:2464` (`ORIGINAL-BUG P3-S05-18` 표시)
 - 보정 방법: boot.js에서 `if (dialogueBox.tb) dialogueBox.tb.pageLen = evtClock.stalePageLen \| 0;` 줄을 지우고 completeDialogueReveal()에 `if (tb.pageLen === 0) rop3TextBoxTick(tb);`를 되살리면 새 페이지를 즉시 측정하는 교정 동작이 된다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S05-V02 (2차) 방 가장자리에서 거부된 인벤토리 키가 타이머를 1 게스트 인터벌 동안 일시정지
 
 - 원본 위치: `GameFrame_KeyProc` @0x51104, `QuickMenu_OnMsgOpen` @0x89dbc, `GameFrame_Process` @0x51e64, `EventMgr_setParam1` @0x45b7c
-- 포트 재현 지점: `src/app.js:33879`, `src/game/rop3/vm-rop3.js:1198` (`ORIGINAL-BUG P3-S05-R2-V02` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js의 _world3KeyProc에서 key === 0x33일 때의 pauseRoP3Timers 호출을 QuickMenu가 실제로 열렸을 때로 한정합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:33879`에서 이관), `src/packs/rop3/core/vm.js:1198` (`ORIGINAL-BUG P3-S05-R2-V02` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js의 _world3KeyProc에서 key === 0x33일 때의 pauseRoP3Timers 호출을 QuickMenu가 실제로 열렸을 때로 한정합니다.
 - 상태: Approved (ROP3-B26) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-06 상위 ID 분해 경로가 bag[-1]을 읽고 마지막 안내 꼬리가 무조건 bag[count-1]을 다시 무장함
 
 - 원본 위치: `QuickMenu_KeyPressed` @0x89b18, `QuickMenu_KeyPressed` @0x89b54
-- 포트 재현 지점: `src/render/rop3/quickmenu.js:141` (`ORIGINAL-BUG P3-S06-06` 표시)
-- 보정 방법: src/render/rop3/quickmenu.js의 고-ID 분해 분기에서 bag[count-1] 재무장을 인덱스 검사 뒤로 옮깁니다.
+- 포트 재현 지점: `src/packs/rop3/render/quickmenu.js:141` (`ORIGINAL-BUG P3-S06-06` 표시)
+- 보정 방법: src/packs/rop3/render/quickmenu.js의 고-ID 분해 분기에서 bag[count-1] 재무장을 인덱스 검사 뒤로 옮깁니다.
 - 상태: Approved (ROP3-B15) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-10 (2차) 타임라인에서 Process 래치 실행 전 짧은 키 입력이 해제되면 동작이 취소되는 원작 버그
 
 - 원본 위치: `TimeLine_KeyPressed` @0x54180, `TimeLine_KeyReleased` @0x53f2c, `TimeLine_KeyProc` @0x59f6c
-- 포트 재현 지점: `src/app.js:31838`, `src/render/rop3/notebook.js:1163`, `src/render/rop3/notebook.js:1267` (`ORIGINAL-BUG P3-S06-R2-10` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31838`에서 이관), `src/packs/rop3/render/notebook.js:1163`, `src/packs/rop3/render/notebook.js:1267` (`ORIGINAL-BUG P3-S06-R2-10` 표시)
 - 보정 방법: nbTimeLineKey 호출 시 defer: false로 실행하여 KeyPressed 단계에서 좌/우 이동, 탭 전환, 닫기를 즉시 처리하도록 되돌린다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-14 퍼즐 타이머가 0을 지나면 분/초가 음수로 남아 음수 크롭으로 그려짐
 
 - 원본 위치: `GameFrame_drawTimer` @0x5159c, `GameFrame_drawTimer` @0x5165c, `__aeabi_ldivmod` @0x9ccc8
-- 포트 재현 지점: `src/render/rop3/timerhud.js:94` (`ORIGINAL-BUG P3-S06-14` 표시)
-- 보정 방법: src/render/rop3/timerhud.js rop3ClockDigits에서 음수 분/초를 0으로 클램프합니다.
+- 포트 재현 지점: `src/packs/rop3/render/timerhud.js:94` (`ORIGINAL-BUG P3-S06-14` 표시)
+- 보정 방법: src/packs/rop3/render/timerhud.js rop3ClockDigits에서 음수 분/초를 0으로 클램프합니다.
 - 상태: Approved (ROP3-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-19 수동 저장 안내창이 CLR에 모달이 아니어서 닫으면 저장이 조용히 취소됨
 
 - 원본 위치: `SysMenu_KeyPressed` @0x59760, `SysMenu_OnMsgOpen` @0x555e8
-- 포트 재현 지점: `src/app.js:39065`, `src/ui/rop3/quicksave3.js:117` (`ORIGINAL-BUG P3-S06-19` 표시)
-- 보정 방법: src/app.js의 manualSys && CLR 분기에서 savePopup.deferred = true와 rop3CloseLeaf를 제거하고 CLR을 소비하며, sysMenuOpen의 상태 초기화도 유지합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39065`에서 이관), `src/packs/rop3/ui/quicksave.js:117` (`ORIGINAL-BUG P3-S06-19` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 manualSys && CLR 분기에서 savePopup.deferred = true와 rop3CloseLeaf를 제거하고 CLR을 소비하며, sysMenuOpen의 상태 초기화도 유지합니다.
 - 상태: Approved (ROP3-B04) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-21 타임라인 페이지 시작 계산이 시간 인덱스 대신 캐릭터 인덱스를 비교해 30/31번 항목에서 28/29가 시작됨
 
 - 원본 위치: `TimeLine_timeSetCurPage` @0x53f74
-- 포트 재현 지점: `src/render/rop3/notebook.js:1112` (`ORIGINAL-BUG P3-S06-21` 표시)
-- 보정 방법: src/render/rop3/notebook.js nbTimeTimeSetCurPage에서 st.charCurIdx <= 0x1b를 st.timeCurIdx <= 0x1b로 바꿉니다.
+- 포트 재현 지점: `src/packs/rop3/render/notebook.js:1112` (`ORIGINAL-BUG P3-S06-21` 표시)
+- 보정 방법: src/packs/rop3/render/notebook.js nbTimeTimeSetCurPage에서 st.charCurIdx <= 0x1b를 st.timeCurIdx <= 0x1b로 바꿉니다.
 - 상태: Approved (ROP3-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-22 미션 팝업 베이스 알파가 두 번 변환되어 선 밝기가 잘못 나옴
 
 - 원본 위치: `MissionData_drawBase` @0x346ac, `DM_FillRectAlphaRGB` @0x39260
-- 포트 재현 지점: `src/render/rop3/missionpop.js:49` (`ORIGINAL-BUG P3-S06-22` 표시)
-- 보정 방법: src/render/rop3/missionpop.js에서 rop3Change255Alpha 결과를 다시 퍼센트로 취급하지 않고 그대로 채널 값으로 사용합니다.
+- 포트 재현 지점: `src/packs/rop3/render/missionpop.js:49` (`ORIGINAL-BUG P3-S06-22` 표시)
+- 보정 방법: src/packs/rop3/render/missionpop.js에서 rop3Change255Alpha 결과를 다시 퍼센트로 취급하지 않고 그대로 채널 값으로 사용합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S06-26 가방/미니맵을 연 채 앱을 백그라운드로 보내도 플레이타임이 멈추지 않는다
 
 - 원본 위치: `QuickMenu_OnMsgOpen` @0x89dbc, `MiniMap_OnMsgOpen` @0x86e04, `MainFrame_GameHideNotifySM` @0x6e568, `GameFrame_PlaytimePause` @0x4fc94
-- 포트 재현 지점: `src/app.js:39283` (`ORIGINAL-BUG P3-S06-26` 표시)
-- 보정 방법: src/app.js rop3OnAppHide에서 가방/미니맵을 제외하는 hideOwner 조건과 rop3OnAppShow의 숨김 구간 가산을 제거하고 항상 playtimePauseRoP3(...,1)을 호출하면 된다. 현재는 원본의 오디오 전용 콜백을 재현한다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39283`에서 이관) (`ORIGINAL-BUG P3-S06-26` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3OnAppHide에서 가방/미니맵을 제외하는 hideOwner 조건과 rop3OnAppShow의 숨김 구간 가산을 제거하고 항상 playtimePauseRoP3(...,1)을 호출하면 된다. 현재는 원본의 오디오 전용 콜백을 재현한다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-16 선택된 예/아니오 텍스트 외곽선 색상으로 문자열 바이트 길이를 사용하는 문제
 
 - 원본 위치: `MainMenu_drawYesNo` @0x6e79c
-- 포트 재현 지점: `src/render/rop3/frontmenu.js:606` (`ORIGINAL-BUG P3-S07-16` 표시)
+- 포트 재현 지점: `src/packs/rop3/render/frontmenu.js:606` (`ORIGINAL-BUG P3-S07-16` 표시)
 - 보정 방법: frontmenu.js의 rop3EucKrLength 호출을 명시적 외곽선 색상 값으로 변경합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-19 타이틀 환경설정 단축키(OptMainMenu '1'/'3')로 진입한 인게임 전 시스템 메뉴의 저장하기(행 1)가 기존 세이브 데이터를 덮어씀
 
 - 원본 위치: `OptMainMenu_KeyPressed` @0x59da0, `GameMenu_LeftRight` @0x56318, `TimeLine_OnMsgOpen` @0x54ef4, `GameFrame_PlaytimePause` @0x4fc94, `SysMenu_select` @0x56774, `SysMenu_ProcessSave` @0x531e8, `GameData_saveType` @0x4f144, `StartMenu_initVal` @0x8eed8, `CashMain_OnMsgOpen` @0x6fbe4
-- 포트 재현 지점: `src/app.js:30741`, `src/app.js:30781`, `src/app.js:30794`, `src/app.js:30802`, `src/app.js:30875`, `src/app.js:32409` (`ORIGINAL-BUG P3-S07-19` 표시)
-- 보정 방법: src/app.js의 rop3SysActivate 내 `if (row?.action === 'save')` 분기(25647행 부근)에서 `requestRoP3QuickSave({ mode: 0 })` 호출 전에 `if (!rop3GameStarted) return 'sys:save';` 가드를 추가하거나(또는 requestRoP3QuickSave 내부 isNoSave 조건을 `() => !rop3GameStarted \|\| Boolean(rop3.session?.game?.isNoSave)`로 변경해 0x14 저장 불가 팝업을 띄움), 근본 원인을 함께 막으려면 타이틀 옵션의 OptMainMenu '1'/'3' 처리에서도 `!rop3GameStarted`일 때 GameMenu_LeftRight 진입을 차단한다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:30741`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:30781`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:30794`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:30802`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:30875`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32409`에서 이관) (`ORIGINAL-BUG P3-S07-19` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3SysActivate 내 `if (row?.action === 'save')` 분기(25647행 부근)에서 `requestRoP3QuickSave({ mode: 0 })` 호출 전에 `if (!rop3GameStarted) return 'sys:save';` 가드를 추가하거나(또는 requestRoP3QuickSave 내부 isNoSave 조건을 `() => !rop3GameStarted \|\| Boolean(rop3.session?.game?.isNoSave)`로 변경해 0x14 저장 불가 팝업을 띄움), 근본 원인을 함께 막으려면 타이틀 옵션의 OptMainMenu '1'/'3' 처리에서도 `!rop3GameStarted`일 때 GameMenu_LeftRight 진입을 차단한다.
 - 상태: Approved (ROP3-B02) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-22 컬렉션 캐릭터 4번 프로필에서 영구 수집 스위치가 아닌 현재 회차 스위치를 참조하는 문제
 
 - 원본 위치: `CharMenu_loadSprite` @0x33350
-- 포트 재현 지점: `src/app.js:32286` (`ORIGINAL-BUG P3-S07-22` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:32286`에서 이관) (`ORIGINAL-BUG P3-S07-22` 표시)
 - 보정 방법: app.js의 rop3CollCharSprite에서 getSwitchCharRop3 대신 rop3CollListUp(10)을 사용하도록 변경합니다.
 - 상태: Approved (ROP3-B20) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-24 게임데이터 관리 메뉴에서 복귀 시 메인 메뉴 BGM이 재생되지 않는 문제
 
 - 원본 위치: `NetMenu_SetElementFunc` @0x80d10, `MainMenu_OnMsgOpen` @0x712e0
-- 포트 재현 지점: `src/ui/rop3/index.js:1023` (`ORIGINAL-BUG P3-S07-24` 표시)
+- 포트 재현 지점: `src/packs/rop3/index.js:1023` (`ORIGINAL-BUG P3-S07-24` 표시)
 - 보정 방법: ui/rop3/index.js returnToMainMenu의 silent:true 옵션을 제거하거나 BGM 재생을 트리거합니다.
 - 상태: Approved (ROP3-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-R2-09 콜드 부팅 옵션 탭 바로가기 시 로드되지 않은 키워드 데이터 접근 오류
 
 - 원본 위치: `GameMenu_LeftRight` @0x56318, `KeywordMenu_OnMsgOpen` @0x6c94c, `CSV_getByte` @0x6a6b8
-- 포트 재현 지점: `src/app.js:30641` (`ORIGINAL-BUG P3-S07-R2-09` 표시)
-- 보정 방법: src/app.js의 rop3PreGameSelectTab에서 tab === 1일 때 예외를 발생시키지 않고 CollMain_loadRes / rop3OpenCollection을 통해 리소스를 정상 로드하도록 변경.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:30641`에서 이관) (`ORIGINAL-BUG P3-S07-R2-09` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3PreGameSelectTab에서 tab === 1일 때 예외를 발생시키지 않고 CollMain_loadRes / rop3OpenCollection을 통해 리소스를 정상 로드하도록 변경.
 - 상태: Approved (ROP3-B03) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-R2-12 타이틀 메뉴의 시스템 수동 저장 알림이 비모달 키 라우팅 및 렌더 후 터치 해제를 따르지 않음
 
 - 원본 위치: `SysMenu_KeyPressed` @0x59600, `SysMenu_Render` @0x5700c, `SysMenu_OnMsgOpen` @0x555cc, `SysMenu_checkTouchPoint` @0x55cf8
-- 포트 재현 지점: `src/app.js:32773`, `src/app.js:32784` (`ORIGINAL-BUG P3-S07-R2-12` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:32773`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32784`에서 이관) (`ORIGINAL-BUG P3-S07-R2-12` 표시)
 - 보정 방법: 타이틀 사이드 시스템 메뉴 키 및 터치 처리 시 원본의 SysMenu_KeyPressed 및 checkTouchPoint 순서를 따르도록 유지합니다.
 - 상태: Approved (ROP3-B04) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S07-R2-13 타이틀 사이드 타임라인, 시스템, 종료 메뉴가 메인 메뉴의 잔류 터치 뱅크(td/T_D_MM)를 그대로 사용함
 
 - 원본 위치: `MainMenu_loadRes` @0x711dc, `TimeLine_OnMsgOpen` @0x54ef4, `SysMenu_OnMsgOpen` @0x555cc, `QuitGame_OnMsgOpen` @0x526e8
-- 포트 재현 지점: `src/app.js:30180`, `src/app.js:31886`, `src/app.js:32001`, `src/app.js:36131` (`ORIGINAL-BUG P3-S07-R2-13` 표시)
-- 보정 방법: src/app.js의 rop3LeafBankAct, rop3NbTap, rop3SysSubLeafTap에서 !rop3GameStarted일 때 td/T_D_MM 대신 td/T_D_GM을 읽도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:30180`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:31886`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32001`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:36131`에서 이관) (`ORIGINAL-BUG P3-S07-R2-13` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3LeafBankAct, rop3NbTap, rop3SysSubLeafTap에서 !rop3GameStarted일 때 td/T_D_MM 대신 td/T_D_GM을 읽도록 변경합니다.
 - 상태: Approved (ROP3-B08) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-09 효과음 OFF를 저장해도 스크립트 효과음이 계속 재생된다
 
 - 원본 위치: `SM_SetPlayEff` @0x8a0bc, `SM_PlayEff` @0x8a4b8, `PlayLoadedEffect` @0x8a43c
-- 포트 재현 지점: `src/ui/rop3/audio.js:533` (`ORIGINAL-BUG P3-S08-09` 표시)
-- 보정 방법: src/ui/rop3/audio.js의 opcode 92 분기에서 sfxEnabled가 false일 때 intents.push를 건너뛰면 된다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:533` (`ORIGINAL-BUG P3-S08-09` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js의 opcode 92 분기에서 sfxEnabled가 false일 때 intents.push를 건너뛰면 된다.
 - 상태: Approved (ROP3-B05) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-10 기타효과 OFF가 커서 클릭 파티클에는 적용되지 않는다
 
 - 원본 위치: `Cursor_pressOkKey` @0x35afc, `Map_drawMap` @0x751f4
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:4030`, `src/game/rop3/world3.js:1192` (`ORIGINAL-BUG P3-S08-10` 표시)
-- 보정 방법: src/game/rop3/world3.js의 cursorPressOkKey에서 w.env.particle 호출을 옵션 5 검사 뒤로 옮기고, src/game/rop3/vm-rop3.js의 _world3DrawMapInner에서 particles 값에도 같은 게이트를 적용하면 된다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:4030`, `src/packs/rop3/core/world.js:1192` (`ORIGINAL-BUG P3-S08-10` 표시)
+- 보정 방법: src/packs/rop3/core/world.js의 cursorPressOkKey에서 w.env.particle 호출을 옵션 5 검사 뒤로 옮기고, src/packs/rop3/core/vm.js의 _world3DrawMapInner에서 particles 값에도 같은 게이트를 적용하면 된다.
 - 상태: Approved (ROP3-B30) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-15 메인메뉴 Help/Options에서 앱을 숨겼다 돌아오면 배경음이 다시 시작되지 않는다
 
 - 원본 위치: `MainFrame_HideNotify` @0x6e5f4, `MainFrame_GameShowNotifySM` @0x6e534, `AudioBridge.stopMusic / resumeMusic (classes.dex)` @0x3bf1c
-- 포트 재현 지점: `src/app.js:39404`, `src/ui/rop3/audio.js:865` (`ORIGINAL-BUG P3-S08-15` 표시)
-- 보정 방법: src/app.js의 rop3OnAppShow에서 resume({ replayBgm: rop3GameStarted }) 대신 resume({ replayBgm: true })로 항상 재생하게 바꾸면 된다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39404`에서 이관), `src/packs/rop3/core/audio-policy.js:865` (`ORIGINAL-BUG P3-S08-15` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OnAppShow에서 resume({ replayBgm: rop3GameStarted }) 대신 resume({ replayBgm: true })로 항상 재생하게 바꾸면 된다.
 - 상태: Approved (ROP3-B22) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S08-V02 (2차) 환경설정 게임 데이터 관리 소개 화면(NetMenu 상태 30)에서 숫자 5 입력이 무시되는 원작 버그
 
 - 원본 위치: `OptMainMenu_select` @0x556d0, `NetMenu_KeyPressed` @0x82e1c
-- 포트 재현 지점: `src/app.js:39016` (`ORIGINAL-BUG P3-S08-R2-V02` 표시)
-- 보정 방법: src/app.js의 rop3Shell.front 키 처리에서 key === '5'를 0x35로 특수 매핑하지 않고 generic OK(-5)로 처리하거나, src/render/rop3/netmenu.js의 case 30에서 key === 0x35 조건을 허용하도록 변경합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39016`에서 이관) (`ORIGINAL-BUG P3-S08-R2-V02` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3Shell.front 키 처리에서 key === '5'를 0x35로 특수 매핑하지 않고 generic OK(-5)로 처리하거나, src/packs/rop3/render/netmenu.js의 case 30에서 key === 0x35 조건을 허용하도록 변경합니다.
 - 상태: Approved (ROP3-B18) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-05 (2차) 특수 엔딩 문자열에서 제어 바이트 대신 유니코드 문자를 소비하여 발생하는 텍스트 속도 오염
 
 - 원본 위치: `HF_DrawTextAnchorH2ForPanicR` @0x6631c, `EventMgr_setTextSpeed` @0x41818, `EventMgr_setCurLineLength` @0x48288
-- 포트 재현 지점: `src/render/rop3/textbox.js:313` (`ORIGINAL-BUG P3-S09-R2-05` 표시)
-- 보정 방법: src/render/rop3/textbox.js의 rop3DrawWalk에서 c === SPEED 조건 시 후속 문자가 유효한 제어 피연산자일 때만 소비하도록 수정합니다.
+- 포트 재현 지점: `src/packs/rop3/render/textbox.js:313` (`ORIGINAL-BUG P3-S09-R2-05` 표시)
+- 보정 방법: src/packs/rop3/render/textbox.js의 rop3DrawWalk에서 c === SPEED 조건 시 후속 문자가 유효한 제어 피연산자일 때만 소비하도록 수정합니다.
 - 상태: keep-native (2026-11-25 행동-전용 기준 원본 유지)
 
 ### S09-07 HF_SetAlpha가 퍼센트가 아닌 원시 바이트를 저장해 HUD/미션 텍스트 페이드가 훨씬 어둡게 나옴
 
 - 원본 위치: `HF_SetAlpha` @0x63f3c, `HF_SetAlpha` @0x63f60, `HF_DrawPixel` @0x63f78, `GameFrame_drawTitle` @0x4fb44
-- 포트 재현 지점: `src/render/rop3/hud.js:243`, `src/render/rop3/hud.js:709`, `src/render/rop3/missionpop.js:59`, `src/render/rop3/missionpop.js:100` (`ORIGINAL-BUG P3-S09-07` 표시)
-- 보정 방법: src/render/rop3/hud.js와 missionpop.js의 alpha255 계산에서 원시 바이트 대신 Math.round(pct*255/100)를 사용합니다.
+- 포트 재현 지점: `src/packs/rop3/render/hud.js:243`, `src/packs/rop3/render/hud.js:709`, `src/packs/rop3/render/missionpop.js:59`, `src/packs/rop3/render/missionpop.js:100` (`ORIGINAL-BUG P3-S09-07` 표시)
+- 보정 방법: src/packs/rop3/render/hud.js와 missionpop.js의 alpha255 계산에서 원시 바이트 대신 Math.round(pct*255/100)를 사용합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-08 CP949 범위 밖 글자(a6 69)가 범위 밖 글리프를 읽어 깨진 글자로 그려짐
 
 - 원본 위치: `HF_DrawTextAnchorH2ForPanicR` @0x669d4, `HF_DrawTextAnchorH2ForPanicR` @0x66a0c, `SP_loadSprite` @0x8b470, `SP_freeSprite` @0x8b340
-- 포트 재현 지점: `src/game/rop3/boot.js:3135`, `src/render/rop3/faces.js:69`, `src/render/rop3/faces.js:85`, `src/render/rop3/textbox.js:581`, `src/render/rop3/textbox.js:606` (`ORIGINAL-BUG P3-S09-08` 표시)
-- 보정 방법: src/render/rop3/textbox.js의 ROP3_OOB_GLYPH 분기를 제거하고 rop3FaceOobWord 대신 공용 폰트의 미지원 글리프 경로를 사용합니다.
+- 포트 재현 지점: `src/packs/rop3/host/boot.js:3135`, `src/packs/rop3/render/faces.js:69`, `src/packs/rop3/render/faces.js:85`, `src/packs/rop3/render/textbox.js:581`, `src/packs/rop3/render/textbox.js:606` (`ORIGINAL-BUG P3-S09-08` 표시)
+- 보정 방법: src/packs/rop3/render/textbox.js의 ROP3_OOB_GLYPH 분기를 제거하고 rop3FaceOobWord 대신 공용 폰트의 미지원 글리프 경로를 사용합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-11 예/아니오 선택 버튼의 외곽선 색이 라벨 바이트 길이로 넘어가 검게 그려짐
 
 - 원본 위치: `MainMenu_drawYesNo` @0x6e82c, `Text_getTextSize` @0x8f448, `HF_DrawTextOutline` @0x662dc
-- 포트 재현 지점: `src/render/rop3/startconfirm.js:86`, `src/ui/rop3/index.js:188` (`ORIGINAL-BUG P3-S09-11` 표시)
-- 보정 방법: src/render/rop3/startconfirm.js의 outline 계산에서 라벨 길이 대신 의도된 색 상수를 사용합니다.
+- 포트 재현 지점: `src/packs/rop3/render/startconfirm.js:86`, `src/packs/rop3/index.js:188` (`ORIGINAL-BUG P3-S09-11` 표시)
+- 보정 방법: src/packs/rop3/render/startconfirm.js의 outline 계산에서 라벨 길이 대신 의도된 색 상수를 사용합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S09-15 미니게임 팝업의 오른쪽 화살표가 화면 밖(x=328)에 그려짐
 
 - 원본 위치: `MiniGame_DrawPopUp` @0x7b148, `MiniGame_DrawPopUp` @0x7b150
-- 포트 재현 지점: `src/game/rop3/minigames/native.js:930` (`ORIGINAL-BUG P3-S09-15` 표시)
-- 보정 방법: src/game/rop3/minigames/native.js의 팝업 화살표 x 계산을 LCD 폭 대신 CX+0x58로 바꿉니다.
+- 포트 재현 지점: `src/packs/rop3/core/minigames/native.js:930` (`ORIGINAL-BUG P3-S09-15` 표시)
+- 보정 방법: src/packs/rop3/core/minigames/native.js의 팝업 화살표 x 계산을 LCD 폭 대신 CX+0x58로 바꿉니다.
 - 상태: Approved (ROP3-B16) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-05 선택지 프롬프트 첫 틱 이전 확인 시 이전 대화의 +0x9c 캐시 길이 복사 버그
 
 - 원본 위치: `EventMgr_initTextBox` @0x48b8c, `EventMgr_setTextBox` @0x41c70, `EventMgr_setCurLineLength` @0x4823c, `EventMgr_keyPressedInTextBox` @0x48c0c, `EventMgr_setSelectOkKey` @0x48cdc
-- 포트 재현 지점: `src/game/rop3/boot.js:2462`, `src/render/rop3/textbox.js:386` (`ORIGINAL-BUG S10-05` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/boot.js:2462`, `src/packs/rop3/render/textbox.js:386` (`ORIGINAL-BUG S10-05` 표시)
 - 보정 방법: rop3OpenTextBox에서 stalePageLen 대신 새 문자열의 첫 행 길이를 즉시 측정하여 pageLen에 대입하거나, completeDialogueReveal에서 미측정 상자에 대해 setCurLineLength를 호출하도록 수정합니다.
 - 상태: Approved (ROP3-B31) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S10-13 (2차) 참조 메뉴 페이지 줄 수 계산 시 파스칼 문자열 범위를 1바이트 초과하여 읽음
 
 - 원본 위치: `MenuFrame_initPageText` @0x781ac, `HF_GetLineCount` @0x63250
-- 포트 재현 지점: `src/render/rop3/notebook.js:1896` (`ORIGINAL-BUG P3-S10-R2-13` 표시)
-- 보정 방법: src/render/rop3/notebook.js의 rop3NativeWrap에서 rop3HfLineCountBytes(buf, len + 1, width) 대신 rop3HfLineCountBytes(buf, len, width)를 전달하고 rop3CatalogTextBytes의 next 캡처를 제거합니다.
+- 포트 재현 지점: `src/packs/rop3/render/notebook.js:1896` (`ORIGINAL-BUG P3-S10-R2-13` 표시)
+- 보정 방법: src/packs/rop3/render/notebook.js의 rop3NativeWrap에서 rop3HfLineCountBytes(buf, len + 1, width) 대신 rop3HfLineCountBytes(buf, len, width)를 전달하고 rop3CatalogTextBytes의 next 캡처를 제거합니다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-02 (2차) 타임라인 오버스크롤 셀 선택 시 경계 밖의 메뉴 용지 모션 바이트를 읽어 설명 13을 표시하는 문제
 
 - 원본 위치: `TimeLine_timeSetCurPage` @0x53f74, `TimeLine_checkTouchPoint` @0x55fa4, `TimeLine_drawTimeLine` @0x54214
-- 포트 재현 지점: `src/app.js:31586`, `src/render/rop3/notebook.js:1409` (`ORIGINAL-BUG P3-S12-R2-02` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31586`에서 이관), `src/packs/rop3/render/notebook.js:1409` (`ORIGINAL-BUG P3-S12-R2-02` 표시)
 - 보정 방법: st.charMenu.cur * 33 + st.timeMenu.cur가 132 이상일 경우 설명을 표시하지 않도록 가드 추가.
 - 상태: Approved (ROP3-B10) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-06 키보드로 페이지를 넘겨도 캐릭터 터치 페이지가 그대로 남음
 
 - 원본 위치: `CharMenu_OnMsgOpen` @0x34064, `CharMenu_OnMsgOpen` @0x34110
-- 포트 재현 지점: `src/app.js:31623`, `src/app.js:32976` (`ORIGINAL-BUG P3-S12-06` 표시)
-- 보정 방법: src/app.js의 nb.charTouchPage/cs.charTouchPage를 키보드 페이지 이동 분기에서도 갱신합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31623`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32976`에서 이관) (`ORIGINAL-BUG P3-S12-06` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 nb.charTouchPage/cs.charTouchPage를 키보드 페이지 이동 분기에서도 갱신합니다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-06 (2차) 키보드로 인물/키워드 목록 페이지를 넘겨도 터치 페이지가 그대로 남아 다음 탭의 터치 영역이 어긋나는 문제
 
 - 원본 위치: `CharMenu_KeyPressed` @0x33e38, `CharMenu_OnMsgOpen` @0x34064, `KeywordDscMenu_checkTouchPoint` @0x6ab08
-- 포트 재현 지점: `src/app.js:31623`, `src/app.js:32976` (`ORIGINAL-BUG P3-S12-06` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31623`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32976`에서 이관) (`ORIGINAL-BUG P3-S12-06` 표시)
 - 보정 방법: CharMenu_KeyPressed의 커서 이동 후와 KeywordDscMenu_KeyPressed의 img/imgclose 분기에서 키보드용 페이지 전환을 추가.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-07 (2차) 컬렉션 인물 목록 화면에서 앱 복귀 시 무조건 타이틀 BGM을 재시작하는 문제
 
 - 원본 위치: `CharMenu_OnMsgOpen` @0x34064, `MainFrame_ShowNotifySM` @0x6e560
-- 포트 재현 지점: `src/app.js:39405`, `src/ui/rop3/audio.js:500` (`ORIGINAL-BUG P3-S12-R2-07` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39405`에서 이관), `src/packs/rop3/core/audio-policy.js:500` (`ORIGINAL-BUG P3-S12-R2-07` 표시)
 - 보정 방법: CharMenu_OnMsgOpen 등록 시 ShowNotify 콜백을 MainFrame_GameShowNotifySM으로 교체하거나, app.js의 resume 호출 시 CharMenu 예외 처리를 제거하여 inGame 플래그만 따르도록 함.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-09 (2차) 노트북 탭 전환 시 입력 소유자 간에 공유되는 키 래치가 남아 새 소유자의 처리 규칙과 어긋나는 문제
 
 - 원본 위치: `KeywordMenu_checkTouchPoint` @0x6c60c, `KeywordMenu_freeRes` @0x6aacc, `CharMenu_OnMsgOpen` @0x34064, `TimeLine_KeyProc` @0x59f6c, `KeywordMenu_KeyPressed` @0x6b958
-- 포트 재현 지점: `src/app.js:31713`, `src/app.js:39168` (`ORIGINAL-BUG P3-S12-R2-09` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31713`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:39168`에서 이관) (`ORIGINAL-BUG P3-S12-R2-09` 표시)
 - 보정 방법: GameMenu_select 또는 각 메뉴의 OnMsgOpen/freeRes 시점에 _iKeyCode를 NOKEY로 리셋하고, 포트의 rop3NbHold도 소유자 전환 시 null로 초기화.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-15 키보드 CLR/0으로 확대 그림을 닫아도 키워드 터치 페이지가 초기화되지 않음
 
 - 원본 위치: `KeywordDscMenu_KeyPressed` @0x6ca9c
-- 포트 재현 지점: `src/app.js:31832`, `src/app.js:33131` (`ORIGINAL-BUG P3-S12-15` 표시)
-- 보정 방법: src/app.js의 nbKeywordDscKey 'imgclose' 분기에서 nb.kdsc/cs.kdsc의 터치 페이지를 함께 재설정합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31832`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:33131`에서 이관) (`ORIGINAL-BUG P3-S12-15` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 nbKeywordDscKey 'imgclose' 분기에서 nb.kdsc/cs.kdsc의 터치 페이지를 함께 재설정합니다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-15 (2차) 키보드로 키워드 상세의 일러스트를 닫아도 터치 페이지가 남아 다음 탭이 엉뚱한 동작을 하는 문제
 
 - 원본 위치: `KeywordDscMenu_KeyPressed` @0x6ca9c, `KeywordDscMenu_checkTouchPoint` @0x6ab08
-- 포트 재현 지점: `src/app.js:31832`, `src/app.js:33131` (`ORIGINAL-BUG P3-S12-15` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31832`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:33131`에서 이관) (`ORIGINAL-BUG P3-S12-15` 표시)
 - 보정 방법: KeywordDscMenu_KeyPressed의 img/imgclose 결과에서 kdscTouchPage를 0xa/0xb(인게임), 0xb/0xc(게임 외부)로 갱신.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-V01 (2차) 게임 외부 타임라인 화면이 메인 메뉴 터치 뱅크(T_D_MM)를 참조하여 탭 시 인물 목록으로 이동하는 문제
 
 - 원본 위치: `MainMenu_loadRes` @0x711dc, `GameMenu_select` @0x55c68, `TimeLine_OnMsgOpen` @0x54ef4, `TimeLine_checkTouchPoint` @0x55fa4
-- 포트 재현 지점: `src/app.js:31887` (`ORIGINAL-BUG P3-S12-R2-V01` 표시)
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31887`에서 이관) (`ORIGINAL-BUG P3-S12-R2-V01` 표시)
 - 보정 방법: rop3NbTap에서 rop3Shell.menu 유무와 관계없이 td/T_D_GM을 일관되게 사용하거나, 게임 외부 진입 시 menu 객체를 정상 초기화.
 - 상태: Approved (ROP3-B08) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-01 미니게임 게이지가 정확히 100에 도달해도 판정 없이 반환되어 한 번 더 눌러야 함
 
 - 원본 위치: `MiniGame_Press_gagePlus` @0x7b684
-- 포트 재현 지점: `src/game/rop3/minigames/native.js:387` (`ORIGINAL-BUG P3-S13-01` 표시)
-- 보정 방법: src/game/rop3/minigames/native.js gagePlus의 v===100 분기에서 성공 플래그를 세웁니다.
+- 포트 재현 지점: `src/packs/rop3/core/minigames/native.js:387` (`ORIGINAL-BUG P3-S13-01` 표시)
+- 보정 방법: src/packs/rop3/core/minigames/native.js gagePlus의 v===100 분기에서 성공 플래그를 세웁니다.
 - 상태: Approved (ROP3-B11) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-07 미니게임 팝업이 떠 있는 동안 앱을 숨겼다 돌아오면 챕터/R 타이머가 팝업 뒤에서 다시 흐른다
 
 - 원본 위치: `GameFrame_ShowNotify` @0x50154, `GameFrame_TimerPause` @0x500dc, `GameFrame_RTimerPause` @0x4fde4, `MiniGame_SetPop` @0x7b268, `MiniGame_Render` @0x7dd98, `MiniGame_ExitMiniGame` @0x7d538
-- 포트 재현 지점: `src/app.js:37202`, `src/app.js:39393` (`ORIGINAL-BUG P3-S13-07` 표시)
-- 보정 방법: src/app.js의 rop3OnAppShow에서 `if (rop3GameStarted && rop3Mini && rop3Mini.loading !== true && rop3Mini.state?.done !== true) { rop3.session.pauseRoP3Timers(false); }` 블록(29283)을 지우고, 팝업이 PLAY로 돌아가는 시점(rop3MiniStep의 intro→play 전이)에만 pauseRoP3Timers(false)를 호출한다. rop3GameSlice의 팝업 은행 `try { rop3.session.bankRoP3Timers(sliceWallMs); }`(28090)도 지우면 팝업 동안 타이머가 다시 멈춘 상태로 남는다. ShowNotify의 start 재설정과 ExitMiniGame의 청구/정지(27333)는 그대로 두어야 팝업을 닫은 뒤의 구간이 원본과 같다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:37202`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:39393`에서 이관) (`ORIGINAL-BUG P3-S13-07` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OnAppShow에서 `if (rop3GameStarted && rop3Mini && rop3Mini.loading !== true && rop3Mini.state?.done !== true) { rop3.session.pauseRoP3Timers(false); }` 블록(29283)을 지우고, 팝업이 PLAY로 돌아가는 시점(rop3MiniStep의 intro→play 전이)에만 pauseRoP3Timers(false)를 호출한다. rop3GameSlice의 팝업 은행 `try { rop3.session.bankRoP3Timers(sliceWallMs); }`(28090)도 지우면 팝업 동안 타이머가 다시 멈춘 상태로 남는다. ShowNotify의 start 재설정과 ExitMiniGame의 청구/정지(27333)는 그대로 두어야 팝업을 닫은 뒤의 구간이 원본과 같다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S14-01 (2차) 유휴 프레임이 Release 터치 업 래치를 유지한다
 
 - 원본 위치: `MiniGame_Process` @0x7dd70, `MiniGame_checkTouchPoint` @0x7d0f0, `MainFrame_isTouchState` @0x6e198, `MainFrame_setTouchReleaseTime` @0x6e32c, `MainFrame_initTouchPoint` @0x6e1d8
-- 포트 재현 지점: `src/app.js:35138` (`ORIGINAL-BUG P3-S14-R2-01` 표시)
-- 보정 방법: src/app.js rop3MiniStep의 tick 분기에서 consumeTouch 조건 없이 touchPointX와 touchReleaseX를 매 프레임 -1로 되돌린다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:35138`에서 이관) (`ORIGINAL-BUG P3-S14-R2-01` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3MiniStep의 tick 분기에서 consumeTouch 조건 없이 touchPointX와 touchReleaseX를 매 프레임 -1로 되돌린다.
 - 상태: Approved (ROP3-B12) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-01 (2차) 수동 저장 안내가 떠 있어도 현재 메뉴의 키 입력이 그대로 동작한다
 
 - 원본 위치: `SysMenu_KeyPressed` @0x59600, `SysMenu_select` @0x5674c, `GameMenu_LeftRight` @0x56318, `CharMenu_KeyPressed` @0x33e38, `HelpMenu_OnMsgOpen` @0x52cdc
-- 포트 재현 지점: `src/app.js:32774`, `src/app.js:32791`, `src/app.js:38832`, `src/app.js:39006`, `src/app.js:39072` (`ORIGINAL-BUG P3-S15-R2-01` 표시)
-- 보정 방법: src/app.js 키다운의 manualOwner 분기(saveState === 0 && menu)를 없애고 팝업이 있으면 rop3Host.saves.handleKey만 호출한다. rop3PreGameSysKey의 1/3·OK 분기와 rop3PreGameSysTap의 완료 탭(rop3SysActivate)도 handleKey('OK')만 타게 바꾸면 국소 수정으로 끝난다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:32774`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32791`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:38832`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:39006`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:39072`에서 이관) (`ORIGINAL-BUG P3-S15-R2-01` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) 키다운의 manualOwner 분기(saveState === 0 && menu)를 없애고 팝업이 있으면 rop3Host.saves.handleKey만 호출한다. rop3PreGameSysKey의 1/3·OK 분기와 rop3PreGameSysTap의 완료 탭(rop3SysActivate)도 handleKey('OK')만 타게 바꾸면 국소 수정으로 끝난다.
 - 상태: Approved (ROP3-B04) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-02 (2차) 엔딩 저장 안내와 타이틀 구간의 시간이 이후 저장의 플레이 시간에 섞인다
 
 - 원본 위치: `QuickSave_OnMsgOpen` @0x530cc, `QuickSave_Render` @0x532c8, `EventMgr_Render` @0x4bfe4, `GameFrame_PlaytimePause` @0x4fc94, `LoadFrame_Process` @0x6d8cc, `TimeLine_OnMsgOpen` @0x54ef4
-- 포트 재현 지점: `src/app.js:35646`, `src/app.js:36378` (`ORIGINAL-BUG P3-S15-R2-02` 표시)
-- 보정 방법: src/app.js rop3PlaytimeSlice의 scriptedRunning 예외를 없애 팝업이 떠 있으면 시계를 멈춘다. 아웃게임 early-return에서 paused===0인 시계의 playtimeAdvanceRoP3 누적을 빼고, rop3ReturnToMainMenu에서 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 1)를 호출하면 타이틀 구간이 저장 시간에 들어가지 않는다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:35646`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:36378`에서 이관) (`ORIGINAL-BUG P3-S15-R2-02` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3PlaytimeSlice의 scriptedRunning 예외를 없애 팝업이 떠 있으면 시계를 멈춘다. 아웃게임 early-return에서 paused===0인 시계의 playtimeAdvanceRoP3 누적을 빼고, rop3ReturnToMainMenu에서 playtimePauseRoP3(rop3PlayClock, rop3.session.game, 1)를 호출하면 타이틀 구간이 저장 시간에 들어가지 않는다.
 - 상태: Approved (ROP3-B17) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-05 (2차) 타이틀에서 연 시스템 화면이 타이틀 터치 뱅크를 그대로 사용한다
 
 - 원본 위치: `MainMenu_loadRes` @0x711dc, `SysMenu_OnMsgOpen` @0x555cc, `SysMenu_checkTouchPoint` @0x55cf8, `GameMenu_LeftRight` @0x56318
-- 포트 재현 지점: `src/app.js:32824` (`ORIGINAL-BUG P3-S15-R2-05` 표시)
-- 보정 방법: src/app.js의 rop3PreGameSysTap에서 rop3LeafBankAct('sys', lx, ly, 'td/T_D_MM')를 rop3LeafBankAct('sys', lx, ly)로 되돌리거나, rop3OpenLeaf('sys')의 아웃게임 분기에서 td/T_D_GM을 적재하도록 바꾸면 된다. 현재의 T_D_MM 선택 한 줄만 바꾸면 국소 수정이다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:32824`에서 이관) (`ORIGINAL-BUG P3-S15-R2-05` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3PreGameSysTap에서 rop3LeafBankAct('sys', lx, ly, 'td/T_D_MM')를 rop3LeafBankAct('sys', lx, ly)로 되돌리거나, rop3OpenLeaf('sys')의 아웃게임 분기에서 td/T_D_GM을 적재하도록 바꾸면 된다. 현재의 T_D_MM 선택 한 줄만 바꾸면 국소 수정이다.
 - 상태: Approved (ROP3-B08) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-08 옵션 상단 탭 터치로 탭을 바꾸면 변경한 설정이 저장되지 않음
 
 - 원본 위치: `OptMainMenu_checkTouchPoint` @0x55f04, `OptMainMenu_checkTouchPoint` @0x55f90, `GameMenu_select` @0x55c68
-- 포트 재현 지점: `src/app.js:30986`, `src/render/rop3/optmenu.js:281` (`ORIGINAL-BUG P3-S15-08` 표시)
-- 보정 방법: src/render/rop3/optmenu.js의 top-tab 터치 분기와 src/app.js의 rop3LeafSelectTab(GameMenu_select) 진입부에서 outMenu 저장 경로를 호출한 뒤 탭을 바꾸도록 합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:30986`에서 이관), `src/packs/rop3/render/optmenu.js:281` (`ORIGINAL-BUG P3-S15-08` 표시)
+- 보정 방법: src/packs/rop3/render/optmenu.js의 top-tab 터치 분기와 `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3LeafSelectTab(GameMenu_select) 진입부에서 outMenu 저장 경로를 호출한 뒤 탭을 바꾸도록 합니다.
 - 상태: Approved (ROP3-B07) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S15-V02 저장 실패(-1101)에도 저장완료 안내가 뜨고 상태가 완료로 넘어감
 
 - 원본 위치: `SysMenu_ProcessSave` @0x531e8, `MX_sdSaveData` @0x2f470, `MX_sdSaveData` @0x2f47c
-- 포트 재현 지점: `src/ui/rop3/quicksave3.js:271`, `src/ui/rop3/saves.js:283` (`ORIGINAL-BUG P3-S15-V02` 표시)
-- 보정 방법: src/ui/rop3/quicksave3.js processSave에서 this.saves.saveRun()의 false를 저장완료 분기 대신 실패 안내로 라우팅합니다.
+- 포트 재현 지점: `src/packs/rop3/ui/quicksave.js:271`, `src/packs/rop3/ui/saves.js:283` (`ORIGINAL-BUG P3-S15-V02` 표시)
+- 보정 방법: src/packs/rop3/ui/quicksave.js processSave에서 this.saves.saveRun()의 false를 저장완료 분기 대신 실패 안내로 라우팅합니다.
 - 상태: Approved (ROP3-B06) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-05 사운드 옵션을 닫으면 해제했던 BGM이 되살아남
 
 - 원본 위치: `SM_PlayBg` @0x8a564
-- 포트 재현 지점: `src/ui/rop3/audio.js:408` (`ORIGINAL-BUG P3-S16-05` 표시)
-- 보정 방법: src/ui/rop3/audio.js restoreLoadedBgm에서 requestedBgmIdx < 0이면 복원을 건너뜁니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:408` (`ORIGINAL-BUG P3-S16-05` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js restoreLoadedBgm에서 requestedBgmIdx < 0이면 복원을 건너뜁니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-10 인게임 무음 구간에서 앱을 다시 열면 낡은 로드 래치가 BGM을 재생함
 
 - 원본 위치: `MainFrame_GameShowNotifySM` @0x6e534, `SM_PlayBg` @0x8a564
-- 포트 재현 지점: `src/ui/rop3/audio.js:499` (`ORIGINAL-BUG P3-S16-10` 표시)
-- 보정 방법: src/ui/rop3/audio.js show 분기에서 requestedBgmIdx < 0이면 startClip을 호출하지 않습니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:499` (`ORIGINAL-BUG P3-S16-10` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js show 분기에서 requestedBgmIdx < 0이면 startClip을 호출하지 않습니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-13 이벤트의 op91(-1) 무음 이후 첫 드로우 PlayBg가 로드 래치를 되살려 소리가 다시 남
 
 - 원본 위치: `GameFrame_Process` @0x51ef8, `SetFirstDraw` @0x50338
-- 포트 재현 지점: `src/app.js:37247`, `src/ui/rop3/audio.js:487` (`ORIGINAL-BUG P3-S16-13` 표시)
-- 보정 방법: src/ui/rop3/audio.js의 releaseBgm과 src/app.js firstDraw 처리에서 loadedBgmIdx를 -1로 무효화합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:37247`에서 이관), `src/packs/rop3/core/audio-policy.js:487` (`ORIGINAL-BUG P3-S16-13` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js의 releaseBgm과 `src/packs/rop3/host/` (구 `src/app.js에서 이관) firstDraw 처리에서 loadedBgmIdx를 -1로 무효화합니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-16 같은 ID BGM 요청이 로드 래치만 비교해 해제된 클립을 다시 무장하고 다음 폴에서 재생함
 
 - 원본 위치: `SM_CheckReloadBg` @0x8a068, `EventMgr_setPlayBg` @0x45188
-- 포트 재현 지점: `src/ui/rop3/audio.js:387` (`ORIGINAL-BUG P3-S16-16` 표시)
-- 보정 방법: src/ui/rop3/audio.js의 loadedBgmIdx === idx 분기에서 clipLoaded도 함께 검사합니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:387` (`ORIGINAL-BUG P3-S16-16` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js의 loadedBgmIdx === idx 분기에서 clipLoaded도 함께 검사합니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-18 호스트 브리지가 샘플당 streamId를 하나만 유지해 겹친 효과음의 볼륨 변경이 최신 인스턴스에만 적용됨
 
 - 원본 위치: `midas_bridge playSound` @n/a
-- 포트 재현 지점: `src/ui/rop3/audio.js:764` (`ORIGINAL-BUG P3-S16-18` 표시)
-- 보정 방법: src/ui/rop3/audio.js sfxLatest 맵을 인스턴스 집합으로 바꿔 applyVolume이 전부 순회하게 합니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:764` (`ORIGINAL-BUG P3-S16-18` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js sfxLatest 맵을 인스턴스 집합으로 바꿔 applyVolume이 전부 순회하게 합니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-R2-02 사운드 옵션에서 음량을 0으로 변경해도 이미 재생 중인 BGM은 음소거되지 않음
 
 - 원본 위치: `SetEffectVolume / SM_SetVolume` @0x8a27c, `MC_mdaClipSetVolume` @0x94158, `AudioBridge.call (classes.dex)` @0x3b6a0
-- 포트 재현 지점: `src/ui/rop3/audio.js:801`, `src/ui/rop3/audio.js:831` (`ORIGINAL-BUG P3-S16-R2-02` 표시)
-- 보정 방법: src/ui/rop3/audio.js의 handle() 및 adoptCells() 내 volumeLevel 변경 감지 블록에 'if (live.bgmEl) applyVolume(live.bgmEl);'을 추가합니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:801`, `src/packs/rop3/core/audio-policy.js:831` (`ORIGINAL-BUG P3-S16-R2-02` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js의 handle() 및 adoptCells() 내 volumeLevel 변경 감지 블록에 'if (live.bgmEl) applyVolume(live.bgmEl);'을 추가합니다.
 - 상태: Approved (ROP3-B09) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-R2-04 사운드 메뉴 닫기 시 인게임 BGM 재시작이 2회 중복 호출됨
 
 - 원본 위치: `OptSndMenu_KeyPressed` @0x59a9c, `LoadBGMSound / MC_mdaClipCreate` @0x8a6ec, `AudioBridge.playMusic (classes.dex)` @0x3bbd4
-- 포트 재현 지점: `src/app.js:30965`, `src/app.js:32432` (`ORIGINAL-BUG P3-S16-R2-04` 표시)
-- 보정 방법: src/app.js의 rop3OptExec에서 bgmRestored 플래그를 사용하여 동일 디스패치 내 SM_PlayBg 중복 실행을 1회로 병합(coalesce)합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:30965`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:32432`에서 이관) (`ORIGINAL-BUG P3-S16-R2-04` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OptExec에서 bgmRestored 플래그를 사용하여 동일 디스패치 내 SM_PlayBg 중복 실행을 1회로 병합(coalesce)합니다.
 - 상태: Approved (ROP3-B25) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S17-03 (2차) 비사망 스크립트 퀵세이브 팝업 종료 시 불필요한 게임오버 정리(검은 화면 1프레임) 렌더링
 
 - 원본 위치: `QuickSave_KeyPressed` @0x53020, `EventMgr_drawGameOver` @0x442a8, `EventMgr_freeGameOver` @0x43548
-- 포트 재현 지점: `src/app.js:33501`, `src/ui/rop3/index.js:1207`, `src/ui/rop3/quicksave3.js:441` (`ORIGINAL-BUG P3-S17-R2-03` 표시)
-- 보정 방법: src/ui/rop3/quicksave3.js의 handleKey()에서 사망 게임오버 상태가 아닌 경우 callSeam(this.session, 'onMsgEvent', 4) 호출을 건너뛰도록 처리합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:33501`에서 이관), `src/packs/rop3/index.js:1207`, `src/packs/rop3/ui/quicksave.js:441` (`ORIGINAL-BUG P3-S17-R2-03` 표시)
+- 보정 방법: src/packs/rop3/ui/quicksave.js의 handleKey()에서 사망 게임오버 상태가 아닌 경우 callSeam(this.session, 'onMsgEvent', 4) 호출을 건너뛰도록 처리합니다.
 - 상태: Approved (ROP3-B29) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S17-V02 스크립트 게임오버 효과음이 효과음 끄기 설정을 무시함
 
 - 원본 위치: `SM_PlayEff` @0x8a4b8, `PlayLoadedEffect` @0x8a43c, `_isOnOffEff` @0xbf2e8
-- 포트 재현 지점: `src/ui/rop3/audio.js:526` (`ORIGINAL-BUG P3-S17-V02` 표시)
-- 보정 방법: src/ui/rop3/audio.js op92 처리에서 sfxEnabled를 검사해 무시합니다.
+- 포트 재현 지점: `src/packs/rop3/core/audio-policy.js:526` (`ORIGINAL-BUG P3-S17-V02` 표시)
+- 보정 방법: src/packs/rop3/core/audio-policy.js op92 처리에서 sfxEnabled를 검사해 무시합니다.
 - 상태: Approved (ROP3-B05) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-01 숨은 동안 방 타이머는 멈추지만 미니게임 제한시간은 계속 흐름
 
 - 원본 위치: `MiniGame_SetElementFunc` @0x7d3a8, `GameFrame_HideNotify` @0x50180, `GameFrame_ShowNotify` @0x50154
-- 포트 재현 지점: `src/app.js:39389` (`ORIGINAL-BUG P3-S18-01` 표시)
-- 보정 방법: src/app.js rop3OnAppHide에서 rop3Mini.wallPendingMs 증가를 멈추고, rop3OnAppShow의 hiddenGap 가산도 제거합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39389`에서 이관) (`ORIGINAL-BUG P3-S18-01` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3OnAppHide에서 rop3Mini.wallPendingMs 증가를 멈추고, rop3OnAppShow의 hiddenGap 가산도 제거합니다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-02 이벤트/메뉴 소유 상태로 백그라운드에 다녀오면 플레이타임과 STimer가 계속 흐름
 
 - 원본 위치: `MainFrame_GameShowNotifySM` @0x6e534, `MainFrame_GameHideNotifySM` @0x6e568, `EventMgr_OnMsgEvent` @0x41f54
-- 포트 재현 지점: `src/app.js:39373` (`ORIGINAL-BUG P3-S18-02` 표시)
-- 보정 방법: src/app.js rop3OnAppHide/rop3OnAppShow의 isSoundOnlyOwner 분기에서 playtimePauseRoP3(…,1)/advanceSelectTimer 대신 멈춤·재개 경로를 사용합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39373`에서 이관) (`ORIGINAL-BUG P3-S18-02` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3OnAppHide/rop3OnAppShow의 isSoundOnlyOwner 분기에서 playtimePauseRoP3(…,1)/advanceSelectTimer 대신 멈춤·재개 경로를 사용합니다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-02 (2차) 메인 타이머 마감 시각이 단조 시계가 아니라 시스템 벽시계를 따름
 
 - 원본 위치: `MIDASKernelManager::currentTime` @0x9a78c, `MIDASKernelManager::timerLoop` @0x9a7c0, `timerCB` @0x7ea48, `MyTimer_setTimerAfterPaint` @0x7e94c
-- 포트 재현 지점: `src/app.js:39373` (`ORIGINAL-BUG P3-S18-02` 표시)
-- 보정 방법: src/app.js의 rop3Pump에서 _hostPumpDeadline, frameStart, finishNow를 Date.now()/rop3WallNow() 대신 performance.now() 기반 rop3MonotonicNow()로 바꾸고 rop3OnAppShow/부팅 초기 arm도 같은 단조 시계로 맞춘다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39373`에서 이관) (`ORIGINAL-BUG P3-S18-02` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3Pump에서 _hostPumpDeadline, frameStart, finishNow를 Date.now()/rop3WallNow() 대신 performance.now() 기반 rop3MonotonicNow()로 바꾸고 rop3OnAppShow/부팅 초기 arm도 같은 단조 시계로 맞춘다.
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-05 선택지 제한시간이 화면에 표시된 내림 초 기준으로 만료되어 최대 999ms를 남기고 확정됨
 
 - 원본 위치: `EventMgr_drawSTimer` @0x48db8, `EventMgr_drawSTimer` @0x48e84
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:4949`, `src/render/rop3/selectbar.js:174` (`ORIGINAL-BUG P3-S18-05` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js의 displaySeconds <= 0 판정을 (timerLimitMs - timerElapsedMs) <= 0으로 바꿉니다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:4949`, `src/packs/rop3/render/selectbar.js:174` (`ORIGINAL-BUG P3-S18-05` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js의 displaySeconds <= 0 판정을 (timerLimitMs - timerElapsedMs) <= 0으로 바꿉니다.
 - 상태: keep-native (2026-11-25 행동-전용 기준 원본 유지)
 
 ### S18-07 경과 시간 계산이 단조롭지 않은 벽시계(MC_knlCurrentTime)를 따라가 시스템 시각 보정에 카운트다운이 튐
 
 - 원본 위치: `MC_knlCurrentTime` @0x938e4
-- 포트 재현 지점: `src/app.js:35857`, `src/game/rop3/saves3.js:1036` (`ORIGINAL-BUG P3-S18-07` 표시)
-- 보정 방법: src/app.js의 rop3WallNow()를 Math.trunc(Date.now()) 대신 단조 시계로 바꾸고, playtimeAdvanceRoP3의 음수 델타 접기를 제거합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:35857`에서 이관), `src/packs/rop3/core/saves.js:1036` (`ORIGINAL-BUG P3-S18-07` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3WallNow()를 Math.trunc(Date.now()) 대신 단조 시계로 바꾸고, playtimeAdvanceRoP3의 음수 델타 접기를 제거합니다.
 - 상태: Approved (ROP3-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-07 (2차) 파티클 경과 시간이 단조 performance.now를 쓰고 음수 보정을 0으로 자름
 
 - 원본 위치: `ParticleOnIdle` @0x85a78, `MIDASKernelManager::currentTime` @0x9a78c
-- 포트 재현 지점: `src/app.js:35857` (`ORIGINAL-BUG P3-S18-07` 표시)
-- 보정 방법: src/app.js의 setParticleWallClock을 performance.now 기반으로 되돌리고, vm-rop3.js의 _particleAdvanceMs에서 음수 델타를 0으로 클램프하며 소수부를 이월하도록 바꾼다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:35857`에서 이관) (`ORIGINAL-BUG P3-S18-07` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 setParticleWallClock을 performance.now 기반으로 되돌리고, vm-rop3.js의 _particleAdvanceMs에서 음수 델타를 0으로 클램프하며 소수부를 이월하도록 바꾼다.
 - 상태: Approved (ROP3-B24) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S18-09 (2차) 미니게임 로더가 화면을 소유한 동안 숨기면 플레이타임이 계속 흘러간다
 
 - 원본 위치: `MiniGame_LoadMiniGame` @0x7d068, `LoadFrame_SetElementFunc` @0x6d6f4, `GameFrame_PlaytimePause` @0x4fc94
-- 포트 재현 지점: `src/app.js:39353` (`ORIGINAL-BUG P3-S18-R2-09` 표시)
-- 보정 방법: src/app.js rop3OnAppHide의 로더 분기에서 playtimePauseRoP3(rop3PlayClock, game, 1)을 호출하고 rop3OnAppShow의 로더 분기에서 playtimePauseRoP3(..., 0)으로 재기준한다(추가한 hide/show pending credit 제거).
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39353`에서 이관) (`ORIGINAL-BUG P3-S18-R2-09` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관) rop3OnAppHide의 로더 분기에서 playtimePauseRoP3(rop3PlayClock, game, 1)을 호출하고 rop3OnAppShow의 로더 분기에서 playtimePauseRoP3(..., 0)으로 재기준한다(추가한 hide/show pending credit 제거).
 - 상태: Approved (ROP3-B23) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S21-11 앱 재개 시 플레이어 설정 게임 속도가 20 fps로 덮어쓰여지는 문제
 
 - 원본 위치: `MainFrame_ShowNotify` @0x6e5c4, `MyTimer_setTimer` @0x7e9ec, `MyTimer_setFrameRateMenu` @0x7e934
-- 포트 재현 지점: `src/app.js:39337` (`ORIGINAL-BUG P3-S21-11` 표시)
-- 보정 방법: src/app.js의 rop3OnAppShow에서 rop3FramePeriodMs = 50; 대신 저장된 기본 속도 주기를 복원하거나 rop3SyncElementFrameRate()를 호출합니다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:39337`에서 이관) (`ORIGINAL-BUG P3-S21-11` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3OnAppShow에서 rop3FramePeriodMs = 50; 대신 저장된 기본 속도 주기를 복원하거나 rop3SyncElementFrameRate()를 호출합니다.
 - 상태: Approved (ROP3-B19) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S22-01 (2차) 팩 3 화면 원점이 반 여백을 FCVTZU로 잘라 1픽셀 한쪽으로 붙는다
@@ -641,15 +646,15 @@
 ### S22-05 (2차) HUD 두 번째 누름이 좌표는 두고 액트만 덮어 마지막 버튼이 열린다
 
 - 원본 위치: `MainFrame_PointPress` @0x6e464, `MainFrame_setTouchPoint` @0x6e0f4, `GameFrame_checkTouchPoint` @0x4f808
-- 포트 재현 지점: `src/game/rop3/vm-rop3.js:1061`, `src/ui/rop3/index.js:1472` (`ORIGINAL-BUG P3-S22-R2-05` 표시)
-- 보정 방법: src/game/rop3/vm-rop3.js world3Touch에서 this._world3PendingAct = r.act 를 X>0 거절 뒤로 옮기고, 좌표를 새로 저장할 때만 대입한다. 두 번째 누름은 액트 15002를 유지한다.
+- 포트 재현 지점: `src/packs/rop3/core/vm.js:1061`, `src/packs/rop3/index.js:1472` (`ORIGINAL-BUG P3-S22-R2-05` 표시)
+- 보정 방법: src/packs/rop3/core/vm.js world3Touch에서 this._world3PendingAct = r.act 를 X>0 거절 뒤로 옮기고, 좌표를 새로 저장할 때만 대입한다. 두 번째 누름은 액트 15002를 유지한다.
 - 상태: Approved (ROP3-B26) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S22-10 (2차) 타임라인·키워드 릴리스가 다른 접점의 대기 액트를 함께 지운다
 
 - 원본 위치: `MainFrame_PointRelease` @0x6dae4, `TimeLine_KeyReleased` @0x53f2c, `KeywordMenu_KeyReleased` @0x6b7ec, `stuInitActCode` @0x8fe18
-- 포트 재현 지점: `src/app.js:31772`, `src/app.js:33062` (`ORIGINAL-BUG P3-S22-R2-10` 표시)
-- 보정 방법: src/app.js의 rop3NbKeyRelease에서 rop3ShellPendingTap = null 대입 블록을, rop3CollKeyRelease에서 rop3CollTapPending = null 대입 블록을 지운다. 그러면 로우키/_iKeyCode 래치만 해제되고 대기 액트는 남아 다음 Render 꼬리에서 소비된다.
+- 포트 재현 지점: `src/packs/rop3/host/` (구 `src/app.js:31772`에서 이관), `src/packs/rop3/host/` (구 `src/app.js:33062`에서 이관) (`ORIGINAL-BUG P3-S22-R2-10` 표시)
+- 보정 방법: `src/packs/rop3/host/` (구 `src/app.js에서 이관)의 rop3NbKeyRelease에서 rop3ShellPendingTap = null 대입 블록을, rop3CollKeyRelease에서 rop3CollTapPending = null 대입 블록을 지운다. 그러면 로우키/_iKeyCode 래치만 해제되고 대기 액트는 남아 다음 Render 꼬리에서 소비된다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S12-K01 (3차) 키워드 목록 하단 출처 문자열 색상이 즉시 덮어써지고 마지막 1바이트가 잘려 그려짐

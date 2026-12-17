@@ -1,0 +1,743 @@
+// Wave 1 regression suite: every Stage-1 fix pinned against real staged
+// blobs/tables and the real host factories.
+//   P0-08 costume net legs + A-lane Map tail, P0-09 motion parks / mono /
+//   skipui staff speed, P1-09 zoom-IN field camera+paint, P1-10 two-tap
+//   advance, P1-11 backlog drag/chrome/leadId, P1-12 identity-transform
+//   labels, P1-13 kind-3 form art / banner / shadow / prefetch, P1-14 op71
+//   u32@20 two-line mono, P1-15 field-shake, P2 #11/#12/#13/#15/#16.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
+import { createRoP6GameSwitch, readRoP6Save, ROP6_SAVE_NS, serializeRoP6Save } from '../../../src/packs/rop6/core/save.js';
+import { ROP6_COSTUME_NET_TASK } from '../../../src/packs/rop6/core/vm.js';
+import { ROP6_OPCODES } from '../../../src/packs/rop6/core/opcodes.js';
+import { createRoP6Boot, createRoP6PlayLoop, rop6ApplyFieldOrCamEvent, rop6PumpNetIntake, rop6StepSceneFx } from '../../../src/packs/rop6/host/boot.js';
+import { ROP6_HELD_MOTION_PARKS, rop6MotionParkReady } from '../../../src/packs/rop6/host/boot-tick.js';
+import { createRop6HostState } from '../../../src/packs/rop6/host/state.js';
+import { createRop6OverlaysHost } from '../../../src/packs/rop6/host/overlays.js';
+import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../../src/packs/rop6/ui/talk-extras.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
+import { createRoP6FieldView, createRoP6SlmResolver, parseRoP6Field, roP6FieldCameraFocus, roP6FieldSetZoom, roP6FieldSetZoomFactor } from '../../../src/packs/rop6/render/field.js';
+import { paintRoP6CutOp, paintRoP6FieldOps } from '../../../src/packs/rop6/render/paint.js';
+import { planRoP6Scene } from '../../../src/packs/rop6/render/scene.js';
+import { roP6FadeStageOps } from '../../../src/packs/rop6/render/effects.js';
+import { rop6HandleBacklogPointerUp, rop6TapAdvanceText } from '../../../src/packs/rop6/render/play-overlay.js';
+import { paintRoP6Backlog, paintRoP6BacklogScrollbar } from '../../../src/packs/rop6/render/backlog-paint.js';
+import { bannerOps, ROP6_TALK_SKIP_STYLE, rop6TalkSkipLabelOps } from '../../../src/packs/rop6/render/talk-extras-painter.js';
+import { rop6CachedFormArt, rop6PaintTalkControls, rop6PaintTalkExtraOverlay } from '../../../src/packs/rop6/render/ui-art-host.js';
+import { paintRoP6DeviceText } from '../../../src/packs/rop6/render/text.js';
+import { rop6BacklogNameColor } from '../../../src/packs/rop6/ui/backlog.js';
+import { createRoP6AudioHost, ROP6_AUDIO_CHANNEL_IDS, ROP6_SILENT_WAV } from '../../../src/packs/rop6/ui/audio-host.js';
+import { createRoP6DecodeClient } from '../../../src/packs/rop6/resources/decode-client.js';
+import { createRoP6RangeFetch } from '../../../src/packs/rop6/resources/asset-transport.js';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+const ASSETS6 = path.join(ROOT, 'public', 'assets6');
+const GAMEUI = path.join(ASSETS6, 'blobs', 'gameui.png');
+const TABLES = parseRoP6Tables(new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'xlsx.png', 'container.bin'))));
+const INFO = new Uint8Array(fs.readFileSync(path.join(GAMEUI, '0.bin')));
+const blob = (n) => new Uint8Array(fs.readFileSync(path.join(GAMEUI, `1_${n}.bin`)));
+const readSrc = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const SURFACE = { width: 1280, height: 768 };
+const flush = async () => { for (let i = 0; i < 4; i += 1) await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); };
+
+function memStorage() {
+  const store = new Map();
+  return { setItem: (k, v) => store.set(k, String(v)), getItem: (k) => (store.has(k) ? store.get(k) : null), removeItem: (k) => store.delete(k) };
+}
+const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(ASSETS6, rel), 'utf8'));
+const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(ASSETS6, rel)));
+const SLM = createRoP6SlmResolver(new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '0.bin'))));
+function fieldBytes(m) {
+  const f = SLM.fileOf(m);
+  if (f.refusal) throw new Error(`map ${m}: ${f.refusal}`);
+  return new Uint8Array(fs.readFileSync(path.join(ASSETS6, ...f.path.split('/'))));
+}
+async function makeLoop(storage) {
+  const b = await createRoP6Boot({ fetchJson, fetchBytes, surface: SURFACE });
+  const loop = createRoP6PlayLoop({ boot: b, tables: b.tables, surface: SURFACE, storage });
+  const lf = loop.loadFieldBytes(fieldBytes(1), 1);
+  assert.ok(!lf.refusal && lf.fieldNo === 1, `field 1 shows up front (${JSON.stringify(lf)})`);
+  return loop;
+}
+function field1View() {
+  const parsed = parseRoP6Field(new Uint8Array(fs.readFileSync(path.join(ASSETS6, 'blobs', 'slm.png', '1_1.bin'))), 1);
+  return createRoP6FieldView(parsed, { fieldNo: 1, viewW: 1280, viewH: 768 });
+}
+function makeOverlaysRig(playOverrides = {}) {
+  const hostState = createRop6HostState();
+  const canvas = { dataset: {}, width: 1280, height: 768 };
+  const play = { events: () => [], waits: () => [], ...playOverrides };
+  const h = {
+    hostState, canvas, surface: { width: 1280, height: 768 }, boot: { tables: TABLES },
+    assetsHost: { infoBytes: INFO }, design: { w: 1280, h: 768 }, rop6DpCss: { w: 1280, h: 768 },
+    rop6FetchForm: (n) => ({ st: 'ready', bytes: blob(n), form: parseRoP6Form(blob(n), { formIndex: n }) }),
+    rop6DsSet: (k, v) => { canvas.dataset[k] = String(v); },
+    toolsHost: () => ({}), vpfOpenedAt: {}, mode: 'play', tkRun: 0, play,
+  };
+  return { oh: createRop6OverlaysHost(h), hostState, canvas, play };
+}
+function fakeFieldView() {
+  return {
+    header: { x: 0, y: 0, w: 1536, h: 768 }, real: { x: 0, y: 0, w: 1536, h: 768 },
+    cam: { x: 0, y: 0 }, viewW: 1280, viewH: 768, zoom: 100,
+    objects: [{ uid: 1, x: 100, y: 100, w: 40, h: 40, zoom: 100, real: { x: 100, y: 100, w: 40, h: 40 } }],
+    pan: { pts: [], count: 0, step: 0 }, shake: { on: false, x: 0, y: 0 }, touchEffect: null,
+  };
+}
+function makeSceneFx() {
+  return {
+    fades: [null, null], cutIns: [null, null], cutInSharedAlpha: 0, staffroll: null, staffSpeed: 5,
+    flashlight: { active: true, state: 0, size: 100, cx: 10, cy: 20 }, flashlightAnim: null, flashlightEnable: null,
+    fieldZoom: { fieldView: null, pct: 100 }, fieldZoomAnim: null, fieldShake: { on: false, x: 0, y: 0 },
+    cameraFocus: { active: false, state: 0, big: false, cx: 0, cy: 0, alpha: 100, color: 0 },
+    portraitAnim: new Map(), typingFont: { draw() {} }, manualTypingPause: false, mono: null,
+    lastPanStep: { x: 0, y: 0 }, holdMotionParks: true,
+  };
+}
+const stepCtx = (fieldView) => ({
+  fieldView, tables: TABLES, costumeCatalog: null, sprites: null, pausedFrame: false,
+  speaking: false, typingActive: false, backlogOpen: false, waits: [], holdMotionParks: true,
+});
+
+// ---------------------------------------------------------------------------
+// P0-08: costume-wear (op246/247/248 -> T16) / costume-buy (op249/250 ->
+// T17) net intake, and the A-lane Map tail surviving net-leg/opt writes.
+// ---------------------------------------------------------------------------
+
+test('P0-08: rop6PumpNetIntake routes costume-wear to T16 and costume-buy to T17', () => {
+  assert.deepEqual({ ...ROP6_COSTUME_NET_TASK }, { 246: 16, 247: 16, 248: 16, 249: 17, 250: 17 });
+  for (const op of [246, 247, 248]) {
+    const due = [];
+    rop6PumpNetIntake({ k: 'costume-wear', netTask: 16, op, s: 3, h: 1, b: 2 }, {}, {}, due);
+    assert.deepEqual(due, [{ op, task: 16, args: { op, s: 3, h: 1, b: 2 } }], `op${op} -> T16 costume/wear`);
+  }
+  for (const op of [249, 250]) {
+    const due = [];
+    rop6PumpNetIntake({ k: 'costume-buy', netTask: 17, op, char: 7, h: 1, b: 2 }, {}, {}, due);
+    assert.deepEqual(due, [{ op, task: 17, args: { op, char: 7, h: 1, b: 2 } }], `op${op} -> T17`);
+  }
+});
+
+test('P0-08: rop6PersistMapLeg keeps the stored D Map tail on net-leg/opt/op116 writes (never the live Map+8)', async () => {
+  const storage = memStorage();
+  storage.setItem(`${ROP6_SAVE_NS}save`, JSON.stringify(serializeRoP6Save(createRoP6GameSwitch(), new Uint8Array(0), 1, { map: { id: 267, sub: -1 } })));
+  const loop = await makeLoop(storage);
+  loop.continueSaved({ id: 243, sub: -1 }, { restoreOnly: true });
+  assert.deepEqual(loop.mapTail(), { id: 243, sub: -1 }, 'live Map+8 armed at 243');
+  const netLeg = loop.autosave({ auto: false, via: 'net-leg' });
+  assert.deepEqual(netLeg.map, { id: 267, sub: -1 }, "via 'net-leg' (T16 costume/wear Save(8)) carries the STORED tail");
+  assert.deepEqual(readRoP6Save(storage).map, { id: 267, sub: -1 }, 'envelope on disk still carries [267,-1]');
+  const opt = loop.autosave({ auto: true, via: 'opt' });
+  assert.deepEqual(opt.map, { id: 267, sub: -1 }, "via 'opt' also carries the STORED tail");
+  assert.deepEqual(loop.mapTail(), { id: 243, sub: -1 }, 'live Map+8 untouched by A-lane writes');
+});
+
+// ---------------------------------------------------------------------------
+// P0-09: motion parks (default instant, held kinds, skip override), the
+// mono window skip/two-tap lane, and the skipui staff-speed hold.
+// ---------------------------------------------------------------------------
+
+test('P0-09: holdMotionParks defaults to instant release; held kinds wait for their motion; skip releases at once', () => {
+  assert.deepEqual([...ROP6_HELD_MOTION_PARKS], ['mono', 'staff', 'fadestate', 'field', 'fieldzoom', 'flashlightcam', 'flashlight', 'cutin']);
+  const busyFx = {
+    mono: { done: false }, staffroll: { active: true }, fades: [{ done: false }],
+    cutIns: [{ action: 0, alpha: 10 }], fieldZoomAnim: { done: false },
+    flashlightAnim: { done: false }, flashlightEnable: { done: false },
+  };
+  const busyRt = { holdMotionParks: true, sceneFx: busyFx, fieldView: { pan: { pts: [[1, 1]] } } };
+  for (const w of ROP6_HELD_MOTION_PARKS) assert.equal(rop6MotionParkReady(busyRt, w), false, `${w} held while its motion runs`);
+  const doneFx = {
+    mono: { done: true }, staffroll: { active: false }, fades: [{ done: true }],
+    cutIns: [{ action: 0, alpha: 100 }, { action: 2, alpha: 0 }], fieldZoomAnim: { done: true },
+    flashlightAnim: { done: true }, flashlightEnable: { done: true },
+  };
+  const doneRt = { holdMotionParks: true, sceneFx: doneFx, fieldView: { pan: { pts: [] } } };
+  for (const w of ROP6_HELD_MOTION_PARKS) assert.equal(rop6MotionParkReady(doneRt, w), true, `${w} releases when its motion completes`);
+  const instantRt = { holdMotionParks: false, sceneFx: busyFx, fieldView: { pan: { pts: [[1, 1]] } } };
+  for (const w of ROP6_HELD_MOTION_PARKS) assert.equal(rop6MotionParkReady(instantRt, w), true, `${w} default (holdMotionParks:false) releases instantly`);
+  for (const w of ROP6_HELD_MOTION_PARKS) assert.equal(rop6MotionParkReady(busyRt, w, true), true, `${w} skip releases instantly even when held`);
+  assert.equal(rop6MotionParkReady(busyRt, 'text'), true, 'unheld waits never park');
+});
+
+function monoRig() {
+  const calls = [];
+  let cleared = 0;
+  const mount = {
+    formId: 16,
+    byName: new Map([['_sgSkipBut', { offset: 1, rect: { x: 10, y: 10, w: 60, h: 24 }, kindName: 'SpriteGroup', id16: 1 }]]),
+    adj: new Map(),
+  };
+  const rig = makeOverlaysRig({
+    typingState: () => ({ font: { total: 5, curLine: 0 } }),
+    keyProcPrint: () => calls.push('key'),
+    stepTypingFrame: (o) => calls.push(['step', o]),
+    resolveMono: () => calls.push('resolve'),
+  });
+  const mono = { win: 0, skipClear: () => { cleared += 1; }, tap: () => ({ done: false }) };
+  rig.hostState.overlays.mono = { mount, mono, revealed: false };
+  return { ...rig, calls, cleared: () => cleared };
+}
+
+test('P0-09: ov.mono _sgSkipBut tap dismisses at once (skipClear + resolveMono)', () => {
+  const rig = monoRig();
+  const out = rig.oh.narrTap(20, 15, 'release');
+  assert.deepEqual(out, { k: 'mono-skip', done: true, skipped: true });
+  assert.equal(rig.cleared(), 1);
+  assert.equal(rig.hostState.overlays.mono, null);
+  assert.ok(rig.calls.includes('resolve'), 'resolveMono released the park');
+});
+
+test('P0-09: ov.mono win-0 two-tap reveal -> dismiss', () => {
+  const rig = monoRig();
+  const first = rig.oh.narrTap(500, 500, 'release');
+  assert.equal(first.reveal, true, 'first tap only reveals');
+  assert.equal(first.done, false);
+  assert.ok(rig.hostState.overlays.mono, 'window stays after reveal');
+  assert.ok(rig.calls.includes('key'), 'keyProcPrint ran the reveal');
+  assert.deepEqual(rig.calls.find((c) => Array.isArray(c)), ['step', { pause: false }]);
+  const second = rig.oh.narrTap(500, 500, 'release');
+  assert.equal(second.done, true, 'second tap dismisses');
+  assert.equal(rig.hostState.overlays.mono, null);
+  assert.equal(rig.cleared(), 1);
+});
+
+test('P0-09: ov.skipui hold writes setStaffWord(10); release/cancel restore setStaffWord(5)', () => {
+  const words = [];
+  const rig = makeOverlaysRig({ setStaffWord: (v) => words.push(v) });
+  const mount = mountRoP6TalkextrasForm(blob(39), INFO, 40);
+  rig.hostState.overlays.skipui = { mount };
+  const rect = roP6TalkextrasCell(mount, '_pnlTTalk').rect;
+  const cx = rect.x + Math.floor(rect.w / 2);
+  const cy = rect.y + Math.floor(rect.h / 2);
+  assert.equal(rig.oh.skipUiTap(cx, cy, 'press').k, 'skipui-staff');
+  assert.deepEqual(words, [10], 'press holds 2x staff speed');
+  assert.equal(rig.hostState.overlays.skipuiHeld, true);
+  rig.oh.skipUiTap(cx, cy, 'release');
+  assert.deepEqual(words, [10, 5], 'release restores 1x');
+  assert.equal(rig.hostState.overlays.skipuiHeld, false);
+  rig.oh.skipUiTap(cx, cy, 'press');
+  assert.deepEqual(rig.oh.skipUiTap(0, 0, 'cancel'), { k: 'skipui-staff', value: 5 });
+  assert.deepEqual(words, [10, 5, 10, 5], 'cancel also restores 1x');
+});
+
+test('P0-09: staffroll end clears a held skipui back to setStaffWord(5) (no 2x residue)', () => {
+  const words = [];
+  const rig = makeOverlaysRig({ setStaffWord: (v) => words.push(v) });
+  rig.hostState.overlays.skipui = { mount: {} };
+  rig.hostState.overlays.skipuiHeld = true;
+  rig.oh.surfacesFrame();
+  assert.equal(rig.hostState.overlays.skipui, null, 'skipui cleaned when no staff wait remains');
+  assert.equal(rig.hostState.overlays.skipuiHeld, false);
+  assert.deepEqual(words, [5], 'held speed restored on staffroll end');
+});
+
+// ---------------------------------------------------------------------------
+// P1-09 (+ P2 #15): zoom-IN floors, camera clamp on the scaled real rect,
+// zoom-scaled paint + scaled culling, multi-frame op85/op90 animation.
+// ---------------------------------------------------------------------------
+
+test('P1-09: field zoom setters floor zoom-IN (max(v,100) / max(f,1.0)) and rejects stay put', () => {
+  const view = field1View();
+  assert.equal(roP6FieldSetZoom(view, 0), false);
+  assert.equal(roP6FieldSetZoom(view, -3), false);
+  assert.equal(view.zoom, 100);
+  assert.equal(roP6FieldSetZoom(view, 50), true);
+  assert.equal(view.zoom, 100, 'SetZoom(50) floors to 100');
+  assert.equal(roP6FieldSetZoom(view, 150), true);
+  assert.equal(view.zoom, 150);
+  assert.equal(roP6FieldSetZoomFactor(view, 0), false);
+  assert.equal(roP6FieldSetZoomFactor(view, -1), false);
+  assert.equal(view.zoom, 150, 'rejected factor writes leave Z unchanged');
+  assert.equal(roP6FieldSetZoomFactor(view, 0.5), true);
+  assert.equal(view.zoom, 100, 'SetZoomFactor(0.5) floors to 100');
+  assert.equal(roP6FieldSetZoomFactor(view, 1.5), true);
+  assert.equal(view.zoom, 150);
+});
+
+test('P1-09: roP6FieldCameraFocus clamps against the SCALED view.real w/h', () => {
+  const view = {
+    header: { w: 1536, h: 768 }, real: { w: 2304, h: 1152 },
+    viewW: 1280, viewH: 768, cam: { x: 9, y: 9 },
+  };
+  assert.deepEqual(roP6FieldCameraFocus(view, 99999, 99999), { x: 1024, y: 384 }, '2304-1280 / 1152-768 (scaled window, not the 1536x768 header)');
+  assert.deepEqual(roP6FieldCameraFocus(view, -99999, -99999), { x: 0, y: 0 });
+  const bare = { header: { w: 1536, h: 768 }, viewW: 1280, viewH: 768, cam: { x: 9, y: 9 } };
+  assert.deepEqual(roP6FieldCameraFocus(bare, 99999, 99999), { x: 256, y: 0 }, 'no flashed real rect falls back to the header box');
+});
+
+function recordingCtx() {
+  return {
+    canvas: { width: 1280, height: 768 }, globalAlpha: 1, globalCompositeOperation: 'source-over',
+    globalAlphaValue: 1, scales: [], draws: [],
+    save() {}, restore() {}, translate() {}, rotate() {},
+    scale(x, y) { this.scales.push([x, y]); },
+    drawImage(...a) { this.draws.push(a); },
+  };
+}
+function syntheticParsed() {
+  return {
+    header: { imageSetNo: 7 },
+    frames: [{ parts: [{ image: 0, dx: 80, dy: 0, flip: 0, link: 0 }], linkIdx: 0 }],
+    spriteDatas: [{ data1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 0, duration: 1 }] }],
+    links: [],
+  };
+}
+
+test('P1-09: paintRoP6CutOp/paintRoP6FieldOps scale by zoom and cull on the SCALED box', () => {
+  const parsed = syntheticParsed();
+  const deps = { set: () => parsed, image: () => ({ w: 10, h: 10, rgba: new Uint8Array(400) }) };
+  const plain = recordingCtx();
+  const r100 = paintRoP6CutOp(plain, { set: 1, dataIdx: 0, cutIdx: 0, x: -100, y: 100, zoom: 100 }, deps);
+  assert.equal(plain.draws.length, 0, 'unscaled box at x=-20 is offscreen: culled, nothing painted');
+  assert.equal(r100.parts, 1);
+  const zoomed = recordingCtx();
+  const r150 = paintRoP6CutOp(zoomed, { set: 1, dataIdx: 0, cutIdx: 0, x: -100, y: 100, zoom: 150 }, deps);
+  assert.equal(zoomed.draws.length, 1, 'scaled box reaches x=20: painted');
+  assert.ok(zoomed.scales.length > 0 && zoomed.scales.every(([sx, sy]) => sx === 1.5 && sy === 1.5), 'fx scale = zoom/100 on every part');
+  assert.equal(r150.drawn, 1);
+  const viaField = recordingCtx();
+  const res = paintRoP6FieldOps(viaField, [{ op: 'field-sprite', uid: 1, set: 1, motion: 0, cut: 0, x: -100, y: 100, zoom: 150 }], deps);
+  assert.equal(res[0].drawn, 1);
+  assert.equal(viaField.draws.length, 1, 'field ops carry the zoom through to the paint');
+});
+
+test('P1-09: holdMotionParks:true animates op85 zoom over frames (instant when false)', () => {
+  const view = fakeFieldView();
+  const fx = makeSceneFx();
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 85, args: [1, 150, 4] }, view);
+  assert.deepEqual(
+    { from: fx.fieldZoomAnim.fromPct, to: fx.fieldZoomAnim.toPct, steps: fx.fieldZoomAnim.steps },
+    { from: 100, to: 150, steps: 4 },
+  );
+  assert.equal(fx.fieldZoom.pct, 100, 'start pct held until the anim steps');
+  assert.equal(view.zoom, 100);
+  rop6StepSceneFx(fx, stepCtx(view));
+  assert.equal(fx.fieldZoom.pct, 113, 'linear interpolation step 1/4');
+  rop6StepSceneFx(fx, stepCtx(view));
+  rop6StepSceneFx(fx, stepCtx(view));
+  rop6StepSceneFx(fx, stepCtx(view));
+  assert.equal(fx.fieldZoom.pct, 150);
+  assert.equal(fx.fieldZoomAnim.done, true);
+  assert.equal(view.zoom, 150, 'the settled zoom lands on the field view');
+  const view2 = fakeFieldView();
+  const fx2 = { ...makeSceneFx(), holdMotionParks: false };
+  rop6ApplyFieldOrCamEvent(fx2, { k: 'field', op: 85, args: [1, 150, 4] }, view2);
+  assert.equal(fx2.fieldZoomAnim, null, 'no multi-frame anim without the hold');
+  assert.equal(view2.zoom, 150, 'instant zoom lands immediately');
+});
+
+test('P1-09/P2 #15: op90 flashlight move animates; sc===null leaves sceneFx.flashlight untouched', () => {
+  const view = fakeFieldView();
+  const fx = makeSceneFx();
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field', op: 90, args: [1, 4] }, view);
+  assert.equal(fx.flashlightAnim.toCx, 120, 'target = object centre on screen');
+  assert.deepEqual({ cx: fx.flashlight.cx, cy: fx.flashlight.cy }, { cx: 10, cy: 20 }, 'not teleported');
+  rop6StepSceneFx(fx, stepCtx(view));
+  rop6StepSceneFx(fx, stepCtx(view));
+  assert.deepEqual({ cx: fx.flashlight.cx, cy: fx.flashlight.cy }, { cx: 65, cy: 70 }, 'half-way after 2/4 steps');
+  rop6StepSceneFx(fx, stepCtx(view));
+  rop6StepSceneFx(fx, stepCtx(view));
+  assert.deepEqual({ cx: fx.flashlight.cx, cy: fx.flashlight.cy }, { cx: 120, cy: 120 });
+  assert.equal(fx.flashlightAnim.done, true);
+  const fxNull = makeSceneFx();
+  const before = fxNull.flashlight;
+  rop6ApplyFieldOrCamEvent(fxNull, { k: 'field', op: 90, args: [999, 4] }, fakeFieldView());
+  assert.equal(fxNull.flashlight, before, 'no target point: the flashlight object is unchanged (steps arg is never a pixel fallback)');
+  assert.equal(fxNull.flashlightAnim, null);
+});
+
+// ---------------------------------------------------------------------------
+// P1-10 + P1-11 (+ P2 #13): two-tap advance, backlog drag/chrome/leadId.
+// ---------------------------------------------------------------------------
+
+test('P1-10: rop6TapAdvanceText is two-tap (reveal while typing, advance when done)', () => {
+  const calls = [];
+  let done = false;
+  const play = {
+    typingState: () => (done ? { font: { budget: 0 } } : { font: { total: 10, curLine: 2 } }),
+    keyProcPrint: () => calls.push('key'),
+    stepTypingFrame: (o) => calls.push(['step', o]),
+    advanceText: () => calls.push('advance'),
+  };
+  rop6TapAdvanceText(play);
+  assert.deepEqual(calls, ['key', ['step', { pause: false }]], 'typing tap reveals only');
+  done = true;
+  rop6TapAdvanceText(play);
+  assert.deepEqual(calls, ['key', ['step', { pause: false }], 'advance'], 'completed tap advances the line');
+  const held = [];
+  rop6TapAdvanceText({ keyProcPrint: () => { held.push('key'); return { held: true }; }, stepTypingFrame: () => held.push('step'), advanceText: () => held.push('advance') });
+  assert.deepEqual(held, ['key', 'step'], 'no snapshot + held verdict = reveal only');
+});
+
+test('P1-11: backlog pointer-up drags by the ARRAY trail dy (and bare {dy}); small travel taps', () => {
+  const drags = [];
+  const taps = [];
+  const screen = {
+    dragBy: (d) => { drags.push(d); return { scroll: 3 }; },
+    tap: (x, y) => { taps.push([x, y]); return { kind: 'noop' }; },
+    window: () => ({ y0: 0 }),
+    paintRows: () => [],
+  };
+  const ds = {};
+  const base = { play: {}, ov: { screen, plan: null }, dp: { x: 1, y: 2 }, onDataset: (k, v) => { ds[k] = v; } };
+  assert.equal(rop6HandleBacklogPointerUp({ ...base, trail: [{ y: 500 }, { y: 440 }] }), true);
+  assert.deepEqual(drags, [1], 'dy=-60 (finger up) scrolls +1 line toward newer entries');
+  assert.equal(ds.rop6Backlog, 'scroll:3');
+  assert.equal(rop6HandleBacklogPointerUp({ ...base, trail: { dy: -120 } }), true);
+  assert.deepEqual(drags, [1, 2]);
+  assert.equal(rop6HandleBacklogPointerUp({ ...base, trail: [{ y: 0 }, { y: 5 }] }), true);
+  assert.deepEqual(drags, [1, 2], 'travel <= 12px is a tap, not a drag');
+  assert.deepEqual(taps, [[1, 2]]);
+});
+
+test('P1-11: paintBacklogOverlay paints Form-29 chrome [464,112] before content, voices over, then the scrollbar', () => {
+  const src = readSrc('src/packs/rop6/host/frame-input.js');
+  const at = (s) => src.indexOf(s);
+  const chrome = at('for (const off of [464, 112])');
+  const content = at('paintRoP6Backlog(rop6BacklogBctx()');
+  const voice = at('voiceSpriteRect ?? r.voiceRect');
+  const scrollbar = at('paintRoP6BacklogScrollbar(rop6BacklogBctx(), liveScreen)');
+  assert.ok(chrome > -1 && content > chrome, 'chrome blits before paintRoP6Backlog paints the log');
+  assert.ok(voice > content, 'voice icons paint over the content');
+  assert.ok(scrollbar > voice, 'scrollbar thumb paints last, part of the overlay pass');
+  const fills = [];
+  const ctx = { last: '', setFill(n) { this.last = n; }, fillRect(...a) { fills.push([this.last, ...a]); }, text() {}, drawImage() {} };
+  const thumb = paintRoP6BacklogScrollbar(ctx, { totalLines: () => 100, scroll: () => 0, maxScroll: () => 50 });
+  assert.ok(thumb.thumb && fills.length === 1 && fills[0][0] === 'thumb', 'scrollbar thumb paints when content overflows');
+  const draws = [];
+  const vctx = { setFill() {}, fillRect() {}, text() {}, drawImage(...a) { draws.push(a); } };
+  const plan = { dim: null, rules: [], rows: [{ voiceSpriteRect: { x: 1, y: 2 }, name: '', text: '' }] };
+  const counts = paintRoP6Backlog(vctx, plan, { voice: () => ({}) });
+  assert.equal(counts.voicesArt, 1);
+  assert.deepEqual(draws[0].slice(1), [1, 2, 72, 72], 'voice art at the sprite rect (72px clone size)');
+});
+
+test('P1-11/P2 #13: rop6BacklogOpenFromTalk passes leadId gs.headSlot (same-character colour rule)', () => {
+  assert.match(readSrc('src/packs/rop6/host/overlays.js'), /leadId: gs\?\.headSlot \?\? -1/u);
+  let lead = 7;
+  const rig = makeOverlaysRig({
+    backlogLines: () => [{ speaker: 7, voice: -1, text: '안녕' }],
+    gameSwitch: () => ({ headSlot: lead }),
+  });
+  assert.equal(rig.oh.backlogOpenFromTalk().opened, true);
+  assert.equal(rig.hostState.overlays.backlog.screen.rows()[0].color, rop6BacklogNameColor(7, 7), 'lead 7 matches speaker 7');
+  lead = 8;
+  assert.equal(rig.oh.backlogOpenFromTalk().opened, true);
+  assert.equal(rig.hostState.overlays.backlog.screen.rows()[0].color, rop6BacklogNameColor(7, 8), 'lead 8 falls to the OTHER rule');
+  assert.notEqual(rop6BacklogNameColor(7, 7), rop6BacklogNameColor(7, 8));
+});
+
+// ---------------------------------------------------------------------------
+// P1-12: identity-transform reset before the '본편' / '건너뛰기' labels.
+// ---------------------------------------------------------------------------
+
+test('P1-12: 건너뛰기 drawText runs right after setTransform(1,0,0,1,0,0) with shadow forwarded', () => {
+  const events = [];
+  const ctx2d = {
+    fillStyle: '', save() {}, restore() {},
+    setTransform(...a) { events.push(['transform', ...a]); },
+    fillRect() {},
+  };
+  const host = {
+    ctx2d, canvas: { width: 1280, height: 768 },
+    fetchForm: () => ({ st: 'ready', bytes: blob(1), form: parseRoP6Form(blob(1), { formIndex: 1 }) }),
+    infoBytes: () => INFO,
+    ensureSprite: () => ({ st: 'loading' }),
+    fontReady: () => true,
+    drawText: (d) => events.push(['drawText', d]),
+    fallbackText: () => events.push(['fallback']),
+  };
+  rop6PaintTalkControls(host, { mount: null, autoOn: false, tick: 0 });
+  const at = events.findIndex((e) => e[0] === 'drawText' && e[1].text === '건너뛰기');
+  assert.ok(at > 0, 'skip label drawn through host.drawText');
+  assert.deepEqual(events[at - 1], ['transform', 1, 0, 0, 1, 0, 0], 'identity reset immediately before the label');
+  assert.equal(events[at][1].shadow, ROP6_TALK_SKIP_STYLE.shadow, 'op shadow forwarded');
+  const ops = rop6TalkSkipLabelOps({ _sgSkipBut: { x: 1190, y: 729, w: 82, h: 52 } });
+  assert.equal(ops[0].str, '건너뛰기');
+  assert.equal(ops[0].shadow, ROP6_TALK_SKIP_STYLE.shadow);
+});
+
+test('P1-12: 본편 drawText is preceded by the identity-transform reset', () => {
+  const src = readSrc('src/packs/rop6/render/ui-art-host.js');
+  const at = src.indexOf("text: '본편'");
+  assert.ok(at > 0, '본편 label present');
+  const before = src.slice(Math.max(0, at - 600), at);
+  assert.match(before, /setTransform\(1, 0, 0, 1, 0, 0\)/u, 'identity reset before the 본편 drawText');
+  assert.match(before, /ctx2d\.save\(\)/u);
+  assert.match(readSrc('src/packs/rop6/render/ui-art-host.js'), /rop6TalkSkipLabelOps\(\{ \[sp\.cell\]: sr \}\)/u, 'skip ops built in rop6PaintTalkControls from sp.cell');
+});
+
+// ---------------------------------------------------------------------------
+// P1-13: kind-3 form art indexing, banner completion marker, shadow lane,
+// Form-6/29/32 prefetch.
+// ---------------------------------------------------------------------------
+
+test('P1-13: rop6CachedFormArt indexes kind-3 Sprite leaves in slotsByName/slotsByOff', () => {
+  const form = parseRoP6Form(blob(5), { formIndex: 5 });
+  const art = rop6CachedFormArt({ st: 'ready', form, bytes: blob(5) }, INFO);
+  assert.ok(art, 'Form 6 art cached');
+  const kind3 = [...art.byName.values()].filter((e) => e.kind === 3);
+  assert.ok(kind3.length > 0, 'Form 6 carries kind-3 leaves');
+  for (const e of kind3) {
+    const slots = art.slotsByName.get(e.name);
+    assert.equal(slots?.length, 1, `${e.name} indexed as a single-sprite slot list`);
+    assert.equal(art.slotsByOff.get(e.offset), slots, `${e.name} shares the slotsByOff entry`);
+    assert.ok(Number.isInteger(slots[0].set) && Number.isInteger(slots[0].data), `${e.name} slot carries set/data`);
+  }
+  const comp = art.byName.get('_sprMissionComp');
+  if (comp && comp.kind === 3) assert.equal(art.slotsByName.get('_sprMissionComp')?.length, 1, '_sprMissionComp resolves through slotsByName');
+});
+
+test('P1-13: bannerOps shows _sprMissionComp iff flag!==0 && 0<=state<3; paintOverlayBanner includes the cell', () => {
+  const cells = {
+    _sgMissionBack: { x: 0, y: 0, w: 10, h: 10 }, _pnlMissionName: { x: 0, y: 20, w: 10, h: 10 },
+    _pnlMapName: { x: 0, y: 40, w: 10, h: 10 }, _sprMissionComp: { x: 5, y: 5, w: 6, h: 6 },
+  };
+  const has = (banner) => bannerOps(banner, cells, { label: 'L', mapName: 'M' }).some((o) => String(o.label || '').includes('_sprMissionComp'));
+  assert.equal(has({ state: 0, flag: 1, alpha: 80 }), true);
+  assert.equal(has({ state: 2, flag: 1, alpha: 80 }), true);
+  assert.equal(has({ state: 0, flag: 0, alpha: 80 }), false, 'flag 0 hides the completion sprite');
+  assert.equal(has({ state: 3, flag: 1, alpha: 80 }), false, 'state 3 hides it');
+  const mapOp = bannerOps({ state: 0, flag: 0, alpha: 80 }, cells, { label: 'L', mapName: 'M' }).find((o) => o.str === 'M');
+  assert.ok(mapOp && mapOp.shadow !== undefined, 'map-name op carries its shadow ink');
+  assert.match(readSrc('src/packs/rop6/host/overlays.js'), /'_sgMissionBack', '_pnlMissionName', '_pnlMapName', '_sprMissionComp'/u, 'rop6PaintOverlayBanner cells include _sprMissionComp');
+  const overlaySrc = readSrc('src/packs/rop6/host/overlays.js');
+  const goalShows = overlaySrc.match(/'goal-show':/gu)?.length ?? 0;
+  assert.equal(goalShows, 1, "single 'goal-show' surface handler");
+});
+
+test('P1-13: shadow forwards op -> host.drawText -> paintRoP6DeviceText offset pass', () => {
+  const calls = [];
+  const host = {
+    ctx2d: { save() {}, restore() {}, setTransform() {}, fillRect() {}, fillStyle: '' },
+    canvas: { width: 1280, height: 768 },
+    fetchForm: () => ({ st: 'loading' }), infoBytes: () => INFO,
+    drawText: (d) => { calls.push(d); return { glyphs: 0, box: null, text: d.text }; },
+  };
+  rop6PaintTalkExtraOverlay(host, {
+    formIdx: 5, tick: 0,
+    ops: [{ t: 'text', str: 'S', x: 0, y: 0, maxW: 10, align: 0x12, color: 0xffffffff, alpha: 100, shadow: 0xff000000, slot: 0 }],
+  });
+  assert.equal(calls[0]?.shadow, 0xff000000, 'o.shadow forwarded to drawText');
+  const fills = [];
+  const ctx = {
+    save() {}, restore() {}, fillText(ch, x, y) { fills.push([this.fillStyle, ch, x, y]); },
+    fillStyle: '', font: '', textAlign: '', textBaseline: '', globalAlpha: 1,
+  };
+  const plan = { lines: [{ width: 10, glyphs: [{ cp: 65, x: 0, w: 10, color: null }] }], blockLines: 1 };
+  const r = paintRoP6DeviceText(ctx, plan, { slot: 0, x: 0, y: 0, align: 0x11, fill: 0xffffffff, sx: 1, sy: 1, shadow: 0xff112233 });
+  assert.equal(r.glyphs, 1, 'shadow pass never counts as ink');
+  assert.equal(fills.length, 2, 'one shadow + one ink fill per glyph');
+  assert.notEqual(fills[0][0], fills[1][0], 'shadow ink paints first (offset pass under the glyph)');
+  assert.ok(fills[0][2] > fills[1][2] && fills[0][3] > fills[1][3], 'shadow offset by +1 design px');
+});
+
+test('P1-13: assets-prefetch warms Form 6/29/32 blobs at activation', () => {
+  const src = readSrc('src/packs/rop6/host/assets-prefetch.js');
+  assert.match(src, /ROP6_ACTIVATE_FORM_BLOBS = Object\.freeze\(\[5, 28, 31\]\)/u, 'blob indices 5/28/31 = Forms 6/29/32');
+  assert.match(src, /h\.rop6FetchForm\(n\)/u, 'activation fetches each warm blob');
+});
+
+// ---------------------------------------------------------------------------
+// P1-14: op71 second text at u32@20, two-line mono join (boot + overlays).
+// P1-15: op180/op181 field-shake arm/reset.
+// ---------------------------------------------------------------------------
+
+test('P1-14: ROP6_OPCODES[71] reads the second text index at offset 20 (u32@20)', () => {
+  const row = ROP6_OPCODES[71];
+  assert.ok(row, 'op71 defined');
+  assert.ok(row.av.some((a) => a[0] === 'u32' && a[1] === 20), 'second string operand is u32@20');
+  assert.match(row.h, /u32@20/u);
+});
+
+test('P1-14: op71 two-line mono is joined in overlays (behaviour) and boot (dispatch source)', () => {
+  let frames = 0;
+  const rig = makeOverlaysRig({
+    events: () => (frames++ === 0 ? [{ k: 'mono-show', lines: ['첫째 줄', '둘째 줄'], params: [], win: 2 }] : []),
+  });
+  rig.oh.surfacesFrame();
+  assert.equal(rig.hostState.overlays.mono?.mono?.text, '첫째 줄\n둘째 줄', 'lines.join("\\n") keeps line 2');
+  assert.match(readSrc('src/packs/rop6/host/boot.js'), /lines\.join\('\\n'\)/u, 'boot mono-show dispatch joins lines');
+  assert.match(readSrc('src/packs/rop6/host/overlays.js'), /e6\.lines\.join\('\\n'\)/u, 'overlays mono-show joins lines');
+});
+
+test('P1-15: op180 field-shake [1, s16@12] arms and op181 [0,0] resets (sceneFx + fieldView)', () => {
+  const vmSrc = readSrc('src/packs/rop6/core/vm.js');
+  assert.match(vmSrc, /k: 'field-shake', args: \[1, s16\(cmdU16\(cmd, 12\)\)\]/u, 'op180 emit');
+  assert.match(vmSrc, /k: 'field-shake', args: \[0, 0\]/u, 'op181 emit');
+  const fx = makeSceneFx();
+  const view = fakeFieldView();
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field-shake', args: [1, 7] }, view);
+  assert.deepEqual(fx.fieldShake, { on: true, x: 7, y: 7 });
+  assert.deepEqual(view.shake, { on: true, x: 7, y: 7 });
+  rop6ApplyFieldOrCamEvent(fx, { k: 'field-shake', args: [0, 0] }, view);
+  assert.deepEqual(fx.fieldShake, { on: false, x: 0, y: 0 }, 'reset clears sceneFx.fieldShake');
+  assert.deepEqual(view.shake, { on: false, x: 0, y: 0 }, 'reset clears fieldView.shake');
+});
+
+// ---------------------------------------------------------------------------
+// P2 #11/#12/#16: op198 tutorial-run, scenePlan fades + scene.js
+// centering, decode budget split, transport abort forwarding, audio probe.
+// ---------------------------------------------------------------------------
+
+test('P2 #11: op198 emits tutorial-run [0x17] before the Extra unlock save', () => {
+  const vmSrc = readSrc('src/packs/rop6/core/vm.js');
+  assert.match(vmSrc, /ctx\.emit\(\{ k: 'tutorial-run', args: \[0x17\] \}\)/u);
+  const at = vmSrc.indexOf("k: 'tutorial-run', args: [0x17]");
+  const saveAt = vmSrc.indexOf("k: 'save', auto: false, saveCase: 2", at);
+  assert.ok(at > -1 && saveAt > at, 'Tutorial::Run(0x17) precedes the op116-shape save');
+});
+
+test('P2 #12: scenePlan fades ride roP6FadeStageOps; scene.js centres cutins/focuslines and forwards text opts', () => {
+  const live = [{ rec: { op: 159, c1: 10, c2: 20, c3: 30 }, flag: 1, level: 50 }, null];
+  assert.deepEqual(roP6FadeStageOps(live)[0].draw, { rgb: [10, 20, 30], alpha: 50 });
+  const fadePlan = planRoP6Scene({ fades: live });
+  const f0 = fadePlan.ops.find((o) => o.op === 'fade' && o.phase === 0);
+  assert.deepEqual({ alpha: f0.alpha, rgb: f0.rgb }, { alpha: 50, rgb: [10, 20, 30] }, 'raw live fades convert through the stage ops');
+  assert.match(readSrc('src/packs/rop6/host/boot.js'), /fades: roP6FadeStageOps\(sceneFx\.fades\)/u, 'scenePlan passes the stage fades');
+  const cutin = planRoP6Scene({ viewW: 1280, viewH: 768, cutins: [{ imgSet: 5, imgIdx: 2, slot: 1 }] }).ops.find((o) => o.op === 'cutin');
+  assert.deepEqual(
+    { set: cutin.req.set, img: cutin.req.img, x: cutin.req.x, y: cutin.req.y, centered: cutin.req.centered },
+    { set: 5, img: 2, x: 640, y: 314, centered: true },
+    'cutin centred by scene.js (slot 1 -> -70)',
+  );
+  const focus = planRoP6Scene({ viewW: 1280, viewH: 768, eff1: [{ op: 'sprite', set: 9, motion: 0 }] }).ops.find((o) => o.op === 'eff1');
+  assert.deepEqual({ x: focus.req.x, y: focus.req.y }, { x: 640, y: 384 }, 'positionless effect sprites centre in scene.js');
+  const text = planRoP6Scene({ texts: [{ bytes: 'hi', x: 1, y: 2, align: 0, opts: { allowTags: true } }] }).ops.find((o) => o.op === 'text');
+  assert.deepEqual(text.opts, { allowTags: true }, 'text opts ride the scene op into the layout call');
+});
+
+test('P2 #16: decode-client splits budgetBytes per worker (URL + init message); worker reads both lanes', () => {
+  const made = [];
+  class FakeWorker {
+    constructor(url) { this.url = String(url); this.messages = []; made.push(this); }
+    postMessage(m) { this.messages.push(m); }
+    terminate() { this.terminated = true; }
+  }
+  const client = createRoP6DecodeClient({
+    mode: 'auto', workerUrl: 'decode-worker.js', WorkerCtor: FakeWorker, workers: 2,
+    coreOpts: { budgetBytes: 1000 }, setTimer: () => 0, clearTimer: () => {},
+  });
+  assert.equal(made.length, 2);
+  for (const w of made) assert.match(w.url, /budgetBytes=500/u, 'each worker URL carries its 1000/2 slice');
+  for (const w of made) w.onmessage({ data: { ready: true } });
+  assert.equal(client.mode(), 'worker');
+  for (const w of made) {
+    const init = w.messages.find((m) => m.op === 'init');
+    assert.equal(init?.coreOpts?.budgetBytes, 500, 'init message carries the slice');
+  }
+  client.terminate();
+  const workerSrc = readSrc('src/packs/rop6/resources/decode-worker.js');
+  assert.match(workerSrc, /budgetBytesOf\(params\.get\('budgetBytes'\)/u, 'worker reads the URL budget at startup');
+  assert.match(workerSrc, /createRoP6DecodeCore\(budgetBytes \? \{ budgetBytes \} : \{\}\)/u);
+});
+
+class FakeSignal {
+  constructor() { this.aborted = false; this.reason = null; this.listeners = new Set(); }
+  addEventListener(t, h) { if (t === 'abort') this.listeners.add(h); }
+  removeEventListener(t, h) { if (t === 'abort') this.listeners.delete(h); }
+  abortNow() {
+    this.aborted = true;
+    this.reason = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    for (const h of [...this.listeners]) h();
+  }
+}
+
+test('P2 #16: asset-transport forwards an external AbortSignal onto the fetch signal and detaches listeners', async () => {
+  const seen = [];
+  const okFetch = async (url, init) => {
+    seen.push(init);
+    return {
+      status: 206,
+      headers: { get: (n) => (n === 'content-range' ? 'bytes 0-3/4' : null) },
+      arrayBuffer: async () => new Uint8Array([1, 2, 3, 4]).buffer,
+    };
+  };
+  const sigOk = new FakeSignal();
+  const frOk = createRoP6RangeFetch({ base: 'https://example.test/a/', fetchImpl: okFetch, timeoutMs: 0, win: null });
+  const got = await frOk('x.bin', 0, 4, { signal: sigOk });
+  assert.deepEqual([...got.bytes], [1, 2, 3, 4]);
+  assert.ok(seen[0]?.signal && seen[0].signal !== sigOk, 'fetch sees the forwarding controller signal, not the external one');
+  assert.equal(sigOk.listeners.size, 0, 'forwarding listener detached after success');
+  const sigAbort = new FakeSignal();
+  const frHang = createRoP6RangeFetch({ base: 'https://example.test/a/', fetchImpl: () => new Promise(() => {}), timeoutMs: 0, win: null });
+  const pending = frHang('y.bin', 0, 4, { signal: sigAbort });
+  sigAbort.abortNow();
+  await assert.rejects(pending, /aborted/u, 'external abort races the hanging fetch');
+  assert.equal(sigAbort.listeners.size, 0, 'forwarding listener detached after abort');
+});
+
+function makeAudioEnv(policy) {
+  const byId = new Map();
+  const plays = [];
+  class FakeMedia {
+    constructor() {
+      this.attrs = new Map(); this.listeners = new Map(); this.kids = [];
+      this.paused = true; this.ended = false; this.muted = false; this.volume = 1; this.loads = 0; this._id = '';
+    }
+    set id(v) { this._id = v; byId.set(v, this); }
+    get id() { return this._id; }
+    setAttribute(k, v) { this.attrs.set(k, String(v)); }
+    getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
+    removeAttribute(k) { this.attrs.delete(k); }
+    addEventListener(t, f) { if (!this.listeners.has(t)) this.listeners.set(t, []); this.listeners.get(t).push(f); }
+    removeEventListener(t, f) { const a = this.listeners.get(t) || []; const i = a.indexOf(f); if (i >= 0) a.splice(i, 1); }
+    fire(t) { for (const f of [...(this.listeners.get(t) || [])]) f({ type: t }); }
+    appendChild(c) { this.kids.push(c); }
+    load() { this.loads += 1; }
+    play() {
+      plays.push(this.getAttribute('src'));
+      if (policy === 'reject') return Promise.reject(Object.assign(new Error('blocked'), { name: 'NotAllowedError' }));
+      if (policy === 'pending') return new Promise(() => {});
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() { this.paused = true; }
+  }
+  const doc = {
+    body: new FakeMedia(),
+    getElementById: (id) => byId.get(id) || null,
+    createElement: () => new FakeMedia(),
+    addEventListener: () => {},
+  };
+  const win = {
+    HTMLMediaElement: FakeMedia,
+    Audio: () => new FakeMedia(),
+    navigator: { vibrate: () => true },
+    addEventListener: () => {},
+  };
+  return { doc, win, byId, plays };
+}
+
+test('P2 #16: audio unlock probe survives play() rejection and error events (cleanup + re-arm)', async () => {
+  const rejected = makeAudioEnv('reject');
+  const hostA = createRoP6AudioHost({ doc: rejected.doc, win: rejected.win });
+  hostA.unlock();
+  await flush();
+  const first = rejected.plays.filter((s) => s === ROP6_SILENT_WAV).length;
+  assert.equal(first, ROP6_AUDIO_CHANNEL_IDS.length, 'every idle channel probed once');
+  const el0 = rejected.doc.getElementById(ROP6_AUDIO_CHANNEL_IDS[0]);
+  assert.equal(el0.getAttribute('src'), null, 'rejected probe cleans its silent source');
+  assert.equal(el0.muted, false, 'rejected probe unmutes');
+  hostA.unlock();
+  await flush();
+  assert.equal(rejected.plays.filter((s) => s === ROP6_SILENT_WAV).length, first * 2, 'failed probe re-arms unlocked for the next gesture');
+
+  const pending = makeAudioEnv('pending');
+  const hostB = createRoP6AudioHost({ doc: pending.doc, win: pending.win });
+  hostB.unlock();
+  const elb = pending.doc.getElementById(ROP6_AUDIO_CHANNEL_IDS[0]);
+  assert.equal(elb.getAttribute('src'), ROP6_SILENT_WAV, 'probe pending carries the silent WAV');
+  assert.equal((elb.listeners.get('error') || []).length, 2, 'permanent + probe error listeners attached');
+  elb.fire('error');
+  assert.equal(elb.getAttribute('src'), null, 'error event runs the same cleanup');
+  assert.equal((elb.listeners.get('error') || []).length, 1, 'probe error listener detached, permanent one stays');
+  elb.fire('error');
+  assert.equal(elb.getAttribute('src'), null, 'second error is a no-op, never a throw');
+  await flush();
+});

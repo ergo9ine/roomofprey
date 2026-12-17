@@ -1,6 +1,6 @@
 // Consolidated unit suite (22 source files): tests/unit/rop4/rop4-parity.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP4Boot } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { camera4FromBlock, initCameraVar4 } from '../../../src/packs/rop4/core/camera.js';
 import * as cam4 from '../../../src/packs/rop4/core/camera.js';
 import { checkObject4 } from '../../../src/packs/rop4/core/check-object.js';
@@ -1783,9 +1783,10 @@ test('CB1: the guest vectors hold counted boxes that release with no key, and ke
 test('CB2: op 79 reaches the event frame and the frame release resumes the VM (host glue)', () => {
   const VM = read('src/packs/rop4/core/vm.js');
   assert.match(VM, /type: 'textParams', mapId: this\.mapId, opcode: op, operands/);
-  const APP = read('src/packs/rop4/index.js');
+  const APP = read('src/packs/rop4/host/surfaces.js');
   assert.match(APP, /e\?\.type === 'textParams'\) presenter\.em\.textParams\(/, 'effects replay into the EventMgr cells +0x368 / +0x36a / +0x36c');
-  assert.match(APP, /em\.op === -1\) \{ \/\/ TickMovie released the text op[\s\S]{0,200}advanceDialogue\(\)/, 'TickMovie release (also the counted auto-advance) resumes the script');
+  assert.match(APP, /em\.op === -1\)[\s\S]{0,120}endDialogue\(host, ev\)/, 'TickMovie release (also the counted auto-advance) resumes the script');
+  assert.match(APP, /function endDialogue\(host, ev\)[\s\S]{0,260}advanceDialogue\(\)/, 'the release helper advances the parked line');
   const EM = read('src/packs/rop4/ui/eventmgr.js');
   assert.match(EM, /this\.f368 = \(tok\[0\] & 0xff\) !== 0 \? 1 : 0;/);
   assert.match(EM, /op === 0x49 \|\| op === 0x42 \|\| op === 0x43\) && this\.f368\) return true;/, 'KeyReleased swallow @0x8623c');
@@ -1859,9 +1860,9 @@ test('MS3: the gate (curY + viewH >= imgH - 15) equals the guest cases; flag off
 });
 
 test('MS4: the host paints the sliver from the cond-18 flag under the event layer and the cursor', () => {
-  const APP = read('src/packs/rop4/index.js');
-  assert.match(APP, /mapSetBack4/, 'app reads game.mapSetBack4');
-  assert.match(APP, /rop4PaintMapSetBackTail\(ctx\)[\s\S]{0,200}rop4EventPaint\(ctx\)|rop4EventPaint\(ctx\);[\s\S]{0,400}rop4PaintMapSetBackTail/, 'tail wired into the overlay pass');
+  const APP = read('src/packs/rop4/host/surfaces.js');
+  assert.match(APP, /mapSetBack4/, 'the host reads game.mapSetBack4');
+  assert.match(APP, /host\.paintMapSetBackTail\(ctx\);[\s\S]{0,300}host\.eventPaint\(ctx\);/, 'tail wired into the overlay pass');
 });
     });
   } finally {

@@ -1,19 +1,23 @@
 # ROP4 승인된 원본 동작 개선 (Pack 4 Patch Policy & 49-Candidate Disposition)
 
-검은방 4(`Pack 4`)에서 **선언적 패치 정책(`src/packs/rop4/core/patches/policy.js`)** 하에 원본 ARM32 APK(`roomofprey4_64bit_v6.apk` / `assets/guest/libroomofprey4.arm32`) 및 Android v6 호스트와 다르게 처리하도록 승인·선언된 `35`개 규칙(`ROP4-B01`..`ROP4-B33`, `ROP4-D01`, `ROP4-D02`)과, 2·3차 클린룸 감사에서 확인된 출하 도달 가능 `49`개 원본 버그 후보(`2차 21건 + 3차 28건`) 전체의 행동-전용(behavioral-only) 분류 판정을 기록한다.
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop4/index.js` 진입점 아래 `host/` (9 lanes)·`core/` (58)·`render/` (35)·`ui/` (51)·`resources/` (7)로 모듈화되어 있고, 선언적 패치는 `core/patches/policy.js` (36 rules)에 모여 있다.
+
+검은방 4(`Pack 4`)에서 **선언적 패치 정책(`src/packs/rop4/core/patches/policy.js`)** 하에 원본 ARM32 APK(`roomofprey4_64bit_v6.apk` / `assets/guest/libroomofprey4.arm32`) 및 Android v6 호스트와 다르게 처리하도록 승인·선언된 `36`개 규칙(`ROP4-B01`..`ROP4-B34`, `ROP4-D01`, `ROP4-D02`)과, 2·3차 클린룸 감사에서 확인된 출하 도달 가능 `49`개 원본 버그 후보(`2차 21건 + 3차 28건`) 전체의 행동-전용(behavioral-only) 분류 판정을 기록한다.
 
 ## 런타임 정책 (RoP4PatchPolicy)
 
 - **모듈**: [`src/packs/rop4/core/patches/policy.js`](../src/packs/rop4/core/patches/policy.js) (`createRoP4PatchPolicy`, `DEFAULT_ROP4_PATCH_POLICY`, `STRICT_ORIGINAL_ROP4_POLICY`, `getActiveRoP4PatchPolicy`, `setActiveRoP4PatchPolicy`, `ROP4_PATCH_CATALOG`, `ROP4_BEHAVIORAL_PATCH_IDS`, `ROP4_PATCH_MODES`, `parseRoP4ApprovedIds`, `applyRoP4Patch`)
-- **`strict-original` 모드**: 모든 `ROP4-B01`..`ROP4-B33`, `ROP4-D01`, `ROP4-D02` 규칙을 비활성화해 ARM32 ELF 및 v6 오프라인 동작을 1:1 재현한다(`onPatchFired` 이벤트 `0`건). URL `?patchMode=strict-original` 또는 `bootPack4({ patchMode: 'strict-original' })`로 전환 가능하다.
-- **`patched` 모드 (기본 제품 모드)**: 아래 표의 승인된 `35`개 규칙(`ROP4-B01`..`ROP4-B33` `33`종 + `ROP4-D01`..`ROP4-D02` `2`종)을 활성화하며, 개별 규칙 단위 재정의(`overrides: { 'ROP4-B01': false }`) 및 구조화 텔레메트리(`applyRoP4Patch(policy, id, site, detail)` -> `onPatchFired({ id, site, detail, channels, paths })`)를 지원한다.
+- **`strict-original` 모드**: 모든 `ROP4-B01`..`ROP4-B34`, `ROP4-D01`, `ROP4-D02` 규칙을 비활성화해 ARM32 ELF 및 v6 오프라인 동작을 1:1 재현한다(`onPatchFired` 이벤트 `0`건). URL `?patchMode=strict-original` 또는 `bootPack4({ patchMode: 'strict-original' })`로 전환 가능하다.
+- **`patched` 모드 (기본 제품 모드)**: 아래 표의 승인된 `36`개 규칙(`ROP4-B01`..`ROP4-B34` `34`종 + `ROP4-D01`..`ROP4-D02` `2`종)을 활성화하며, 개별 규칙 단위 재정의(`overrides: { 'ROP4-B01': false }`) 및 구조화 텔레메트리(`applyRoP4Patch(policy, id, site, detail)` -> `onPatchFired({ id, site, detail, channels, paths })`)를 지원한다.
 - **2026-11-28 3차 행동-전용(Behavioral-Only) 분류 기준 (`49/49`)**:
-  - **승인 (`Approved`, `34`건 → `ROP4-B02`..`ROP4-B33` `32`개 규칙 + 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` = 총 `35`개 카탈로그 규칙)**: 인게임 BGM/SFX 복원, 미획득 키워드·엔딩 스포일러 차단, 미니게임 검증·입력·오프셋 결함 교정, `GetSwitchEvent` OOB 엔딩 뱅크 누수 차단, `Mission 23` 교착 해소, 다중 행/즉시 대사·이름·푸시/페이드/타이머/팝업 결함 등 플레이·진행·데이터 무결성을 훼손하는 결함.
+  - **승인 (`Approved`, `34`건 → `ROP4-B02`..`ROP4-B33` `32`개 규칙 + 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` = 총 `35`개 카탈로그 규칙; 이후 추가된 `ROP4-B34`는 49후보 판정표 밖의 승인 규칙으로 총 `36`개)**: 인게임 BGM/SFX 복원, 미획득 키워드·엔딩 스포일러 차단, 미니게임 검증·입력·오프셋 결함 교정, `GetSwitchEvent` OOB 엔딩 뱅크 누수 차단, `Mission 23` 교착 해소, 다중 행/즉시 대사·이름·푸시/페이드/타이머/팝업 결함 등 플레이·진행·데이터 무결성을 훼손하는 결함.
   - **원본 유지 (`keep-native`, `15`건)**: 출하 코퍼스 타이밍/연산과 결합된 `ProcEvt procSChange`, `op45` 선행 읽기, `BattleEnd`/`Battle` 틱 타이밍, `onReleasedComponent` 커서 타이머, `Objects::DrawObjects` 오컬링 0건, 고정소수점 절사, 흑색 배경 QVGA 블렌드 등 원작 패리티를 보존하는 비파괴 특성(도달 불가 `6`건은 [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) 7행 규칙에 따라 [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md)에 분리 기록).
 
 ---
 
-## 승인된 동작 개선 목록 (`ROP4-B01`..`ROP4-B33`, `ROP4-D01`..`ROP4-D02` — 총 `35`개 규칙)
+## 승인된 동작 개선 목록 (`ROP4-B01`..`ROP4-B34`, `ROP4-D01`..`ROP4-D02` — 총 `36`개 규칙)
 
 | ID | 대상 파일 · 원본 근거 | 조건 / 사이트 | 원본 동작 (`strict-original`) | 승인된 제품 동작 (`patched`) |
 |---|---|---|---|---|
@@ -52,6 +56,7 @@
 | **ROP4-B31** | [`src/packs/rop4/core/minigames/keypad.js`](../src/packs/rop4/core/minigames/keypad.js)<br>`MiniGame_KeyPadInputChar @0xacb98` (`S13-R3-04`) | 키패드 `TWOTEN`(모드 1) 문자 입력 | `ch <= 1`만 거부하고 `ch > 9`(`10` = `*` 등)를 통과시킨다. | `ch <= 1 || ch > 9`를 모두 거부하고 `m[0xfd] = 0xff`를 설정한다. |
 | **ROP4-B32** | [`src/packs/rop4/index.js`](../src/packs/rop4/index.js), [`src/packs/rop4/ui/quicksave.js`](../src/packs/rop4/ui/quicksave.js)<br>`QuickSave::Init @0xc6070..0xc60d4` (`S15-R3-02`) | `op36` 저장 금지 방에서 퀵세이브 모드 `0` 호출 | `op36` 저장 금지에 막혀 저장되지 않는데도 `ROP4_COUNTER_SAVE`를 먼저 증가시킨다. | 모드 `0`이 `op36` 저장 금지에 차단된 경우 `ROP4_COUNTER_SAVE` 증가를 건너뛴다. |
 | **ROP4-B33** | [`src/packs/rop4/core/minigames/lock.js`](../src/packs/rop4/core/minigames/lock.js), [`microscope.js`](../src/packs/rop4/core/minigames/microscope.js)<br>`MiniGame_checkTouchPoint @0xb1ddc / @0xb22d0 / @0xb22e8` (`S13-R3-05`) | 미니게임 드래그 암 플래그 `m[0x2ec]` | 복붙 오류로 `Lock` 다이얼 드래그 대신 `MicroScope` 드래그에 `m[0x2ec] = 1`을 기록한다. | `Lock` 드래그에서 `m[0x2ec] = 1`을 설정하고 `MicroScope`의 오기입을 제거한다. |
+| **ROP4-B34** | [`src/packs/rop4/ui/frames/save-slot-select.js`](../src/packs/rop4/ui/frames/save-slot-select.js)<br>`SelSaveSlotFrame::onReleasedComponent @0xc8538` | `SelSaveSlotFrame` 하단 `Back`(`comp 3`) 릴리스 | 하단 `Back`(`comp 3`) 릴리스에 대응 암이 없어(`i < 4` 조기 반환) 아무 동작도 하지 않으며, 우상단 `comp 0xb`만 `ChangeFrame(3, 2)`로 나간다. | `comp 3` 릴리스도 이전 프레임으로 복귀한다(`ChangeFrame(3, 2)`, 우상단 `comp 0xb`와 동일). `strict-original`에서는 원본대로 무동작 상태를 유지한다. |
 
 ### Pack 4 오프라인 네트워크 정책 상세 (`ROP4-D01`, `ROP4-D02`)
 
@@ -72,7 +77,7 @@
 
 ## 3차 클린룸 감사 49개 후보 전체 판정표 (2026-11-28)
 
-요약: [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md)의 출하 도달 가능 후보 **49/49**(`2차 21건` + `3차 28건`) 전수 분류 완료 — **승인 (`Approved`) 34건** (`ROP4-B02`..`ROP4-B33` `32`개 규칙; 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` 3건 별도 → 총 **35개** `ROP4_PATCH_CATALOG` 정책 규칙) / **원본 유지 (`keep-native`) 15건** (도달 불가 `6`건은 `candidates.md` 7행 원칙에 따라 제외하고 [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md)에 분리 기록).
+요약: [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md)의 출하 도달 가능 후보 **49/49**(`2차 21건` + `3차 28건`) 전수 분류 완료 — **승인 (`Approved`) 34건** (`ROP4-B02`..`ROP4-B33` `32`개 규칙; 사전 선언 `ROP4-B01`, `ROP4-D01`, `ROP4-D02` 3건 별도 → 총 **35개** `ROP4_PATCH_CATALOG` 정책 규칙; 49후보 판정표 밖에서 이후 추가된 `ROP4-B34`를 포함해 총 **36개**) / **원본 유지 (`keep-native`) 15건** (도달 불가 `6`건은 `candidates.md` 7행 원칙에 따라 제외하고 [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md)에 분리 기록).
 
 | # | 후보 ID | 판정 | 매핑 규칙 / 분류 사유 |
 |---:|---|---|---|

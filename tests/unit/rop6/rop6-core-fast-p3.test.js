@@ -1,6 +1,6 @@
 // Consolidated unit suite (6 source files): tests/unit/rop6/rop6-core-fast-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP6Boot, createRoP6PlayLoop, ROP6_SPRITE_NEVER_HIT, rop6FieldRecord } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, createRoP6PlayLoop, ROP6_SPRITE_NEVER_HIT, rop6FieldRecord } from '../../../src/packs/rop6/host/boot.js';
 import { roP6QteFillRate, roP6QteTimingScalars } from '../../../src/packs/rop6/core/minigames/qte.js';
 import { createRoP6Net } from '../../../src/packs/rop6/core/net.js';
 import { createRoP6OfflineServer } from '../../../src/packs/rop6/core/offline-server.js';
@@ -145,8 +145,12 @@ test('pages: cashshop buy + collection claim + postbox receive, net markers pinn
   assert.ok(list.applied.includes('t38:count=0'));
   assert.ok(list.skipped.includes('t38:list(skipped:count<=0)'), 'count<=0 tails @0x199724');
   const box = mountRoP6PostboxMenu(F27, INFO, { tables: T, list: [], cash: '0' });
+  // [P6-UI-26] empty inbox: receive-all is hidden and inert (@0x16bd42).
+  assert.deepEqual(box.visible, ['m_pnlTouch_CloseBtn']);
+  assert.ok(!box.visible.includes('m_pnlTouch_ReceiveAllBtn'));
   const all = box.tap(976, 171); // receive-all author (181,-256,310,86)
-  assert.deepEqual(all.intents, [{ type: 'postbox-receive-all', task: 40 }]);
+  assert.equal(all.hit, null);
+  assert.deepEqual(all.intents, []);
   const done = net3.giftReceiveAll();
   assert.equal(done.result, 0, 'T40 giftbox/receiveAll @0x16bdec answers 0');
   assert.ok(done.applied.includes('t40:point=0'), 'result_point @0x7b2b80 -> [SD+0x3c] @0x199458');
@@ -156,6 +160,9 @@ test('pages: cashshop buy + collection claim + postbox receive, net markers pinn
   const rowed = mountRoP6PostboxMenu(F27, INFO, {
     tables: T, list: [{ id: 7, name: 'n', count: '1', days: '1일 남음' }], cash: '0',
   });
+  const rowedAll = rowed.tap(976, 171);
+  assert.equal(rowedAll.button, 'receive-all');
+  assert.deepEqual(rowedAll.intents, [{ type: 'postbox-receive-all', task: 40 }]);
   const one = rowed.tap(999, 256);
   assert.deepEqual(one.intents, [{ type: 'postbox-receive', row: 0, id: 7, task: 39 }]);
   const got = net3.giftReceive(7, 0);
@@ -548,17 +555,19 @@ test('rop6 postbox: form 27 mounts; T38 lists gift_count 0 and the screen closes
   assert.equal(screen.formId, ROP6_POSTBOX_FORM_ID);
   assert.equal(screen.elements.length, 21);
   assert.equal(screen.empty, true);
-  assert.deepEqual(screen.visible, ['m_pnlTouch_CloseBtn', 'm_pnlTouch_ReceiveAllBtn']);
+  assert.deepEqual(screen.visible, ['m_pnlTouch_CloseBtn']);
+  assert.ok(!screen.visible.includes('m_pnlTouch_ReceiveAllBtn'), 'P6-UI-26: empty inbox hides receive-all');
   const texts = rop6PostboxTexts(T);
   assert.equal(texts.title, '우편함', 'SET_07 row 79 (content-matched)');
   assert.equal(texts.bottom, '우편함의 선물은 보관 기한이 지나면 자동으로 삭제됩니다.', 'row 80');
   assert.equal(texts.empty, '우편함이 비어 있습니다.', 'row 81');
   assert.equal(texts.receiveTitle, '우편물 수령 ', 'row 86');
   assert.equal(ffds(texts.title + texts.bottom + texts.empty), 0);
-  // Receive-all author (181,-256,310,86) -> design (821,128): T40; the bridge echoes cash.
+  // Receive-all author (181,-256,310,86) -> design (821,128): hidden/inert
+  // while the inbox is empty (@0x16bd42).
   const all = screen.tap(976, 171);
-  assert.equal(all.button, 'receive-all');
-  assert.deepEqual(all.intents, [{ type: 'postbox-receive-all', task: 40 }]);
+  assert.equal(all.hit, null, 'empty inbox never receive-alls');
+  assert.deepEqual(all.intents, []);
   const done = net.giftReceiveAll();
   assert.equal(done.result, 0, 'T40 giftbox/receiveAll @0x16bdec answers 0');
   // The row-receive twin stays hidden with no rows (H-AS7a; anchored at 932,222,135,68).
@@ -575,6 +584,9 @@ test('rop6 postbox: form 27 mounts; T38 lists gift_count 0 and the screen closes
   // One synthetic row pins the pure row-receive intent shape (the bridge
   // never feeds rows, so this path is unit-only, flagged here).
   const rowed = mountRoP6PostboxMenu(F27, INFO, { tables: T, list: [{ id: 7, name: 'n', count: '1', days: '1일 남음' }], cash: '0' });
+  const rowedAll = rowed.tap(976, 171);
+  assert.equal(rowedAll.button, 'receive-all', 'a non-empty inbox arms the receive-all twin');
+  assert.deepEqual(rowedAll.intents, [{ type: 'postbox-receive-all', task: 40 }]);
   assert.deepEqual(rowed.tap(999, 256).intents, [{ type: 'postbox-receive', row: 0, id: 7, task: 39 }]);
 });
 

@@ -43,12 +43,18 @@
  *   app checks entry twins first (existing behavior preserved) and the
  *   coupon tap documents the overlap. Header-transform ownership: the UI
  *   lane (screens.js), noted as a handoff in EB-console.md S7.
- * - Form 37 = fullscreen BG (absolute) + centered popup (author coords +
- *   ROP6_RECOMMEND_POPUP_ORIGIN 640,384) + absolute footer strip. The
- *   origin is the form-local center convention (skin -513,-305,1019,590
- *   -> 127,79,1019,590 on 1280x768); author rects are exposed raw so the
- *   model stays auditable. Twin z = reverse blob order (submit covers the
- *   1px input/submit seam at x=350).
+ * - Form 37 = fullscreen BG + centered popup + footer strip, ALL anchored
+ *   [P6-UI-17]: `mountRoP6Recommend` runs `rop6AdjustFormTree` over
+ *   `1_36.bin` (the OnResize -> Anchor2 writeback, summary.js) and takes
+ *   every twin rect from that tree. The author frame stays in
+ *   `ROP6_RECOMMEND_CELLS.rect` for audit; author +
+ *   `ROP6_RECOMMEND_POPUP_ORIGIN` (640,384) is the pre-anchor
+ *   approximation of the skin (author -513,-305 -> design 127,79) and
+ *   drifts <=1px from the anchored store. The old raw `'absolute'` footer
+ *   strip put the cash/coupon pills bottom-left at (419,617)/(304,617)
+ *   instead of the anchored top-right (792,117)/(974,117). Twin z =
+ *   reverse blob order (submit covers the input/submit seam at anchored
+ *   x=989).
  *
  * Pure: no canvas, no DOM. The text field's editor is the host's DOM input
  * (the device uses the OS text field: textFieldChanged @0x34af8 /
@@ -58,11 +64,14 @@
  */
 import { parseRoP6Form } from './forms.js';
 import { rop6UiFormElements } from './binder.js';
+import { rop6AdjustFormTree, rop6CloneFormAdjusted } from './summary.js';
 
 export const ROP6_COUPON_FORM = 28;
 export const ROP6_RECOMMEND_FORM = 37;
 
-/** Form-37 popup-frame origin (design = author + origin). */
+/** Form-37 author-frame origin (design ~ author + origin; the convention the
+ *  pre-anchor cells used). Kept for audit/callers — the mount resolves its
+ *  runtime twins from `rop6AdjustFormTree` (exact anchored store) [P6-UI-17]. */
 export const ROP6_RECOMMEND_POPUP_ORIGIN = Object.freeze({ x: 640, y: 384 });
 
 /** Form-28 coupon cells: [name, blob offset, author rect, frame]. */
@@ -77,7 +86,10 @@ export const ROP6_COUPON_CELLS = Object.freeze([
   Object.freeze({ name: 'm_pnlCashPointArea_OtherCase', blob: 3372, rect: Object.freeze({ x: -33, y: 338, w: 88, h: 24 }), frame: 'header', role: 'cash-other' }),
 ]);
 
-/** Form-37 cells: [name, blob offset, author rect, frame, tap role]. */
+/** Form-37 cells: [name, blob offset, authored rect, author frame, tap
+ *  role]. `rect`/`frame` are cite-only (the pre-anchor blob values);
+ *  `mountRoP6Recommend` resolves every runtime twin from
+ *  `rop6AdjustFormTree` over `1_36.bin` [P6-UI-17]. */
 export const ROP6_RECOMMEND_CELLS = Object.freeze([
   Object.freeze({ name: 'm_pnlBGArea', blob: 80, rect: Object.freeze({ x: 0, y: 0, w: 1281, h: 769 }), frame: 'absolute', role: 'bg' }),
   Object.freeze({ name: 'm_pnlTouch_Recommend_InputBtn', blob: 1784, rect: Object.freeze({ x: -149, y: -196, w: 500, h: 73 }), frame: 'popup', role: 'input-touch' }),
@@ -92,6 +104,8 @@ export const ROP6_RECOMMEND_CELLS = Object.freeze([
   Object.freeze({ name: 'm_pnlTouch_SNS_Link2', blob: 1944, rect: Object.freeze({ x: 127, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns2-touch' }),
   Object.freeze({ name: 'm_pnlTouch_CloseBtn', blob: 1720, rect: Object.freeze({ x: -523, y: -315, w: 123, h: 123 }), frame: 'popup', role: 'close-touch' }),
   Object.freeze({ name: 'm_pnlTouch_HelpBtn', blob: 1752, rect: Object.freeze({ x: 411, y: -295, w: 84, h: 83 }), frame: 'popup', role: 'help-touch' }),
+  // Pre-anchor footer pins (the old 'absolute' twins): the anchored mount
+  // lands them top-right at (974,117)/(792,117) with 0px drift [P6-UI-17].
   Object.freeze({ name: 'm_pnlDiscountCouponArea', blob: 596, rect: Object.freeze({ x: 304, y: 617, w: 39, h: 24 }), frame: 'absolute', role: 'coupon-area' }),
   Object.freeze({ name: 'm_pnlCashPointArea', blob: 480, rect: Object.freeze({ x: 419, y: 617, w: 103, h: 24 }), frame: 'absolute', role: 'cash-area' }),
 ]);
@@ -104,12 +118,22 @@ function shiftRect(rect, dx, dy) {
   return { x: rect.x + dx, y: rect.y + dy, w: rect.w, h: rect.h };
 }
 
-function mountCells(cells, formBytes, infoBytes, formId) {
-  let form;
+function mountCells(cells, formBytes, infoBytes, formId, opts = {}) {
+  let rawForm;
   try {
-    form = parseRoP6Form(formBytes, { formIndex: formId - 1 });
+    rawForm = parseRoP6Form(formBytes, { formIndex: formId - 1 });
   } catch (err) {
     return { refusal: `rop6-coupon-bad-blob (form ${formId}: ${err?.message ?? err})` };
+  }
+  let form = rawForm;
+  if (opts.adjusted) {
+    try {
+      // The form's own OnResize -> Anchor2 writeback (summary.js); keeps
+      // every child rect at its runtime design position [P6-UI-17].
+      form = rop6CloneFormAdjusted(rawForm, rop6AdjustFormTree(rawForm, formBytes));
+    } catch (err) {
+      return { refusal: `rop6-coupon-bad-anchor (form ${formId}: ${err?.message ?? err})` };
+    }
   }
   let elements;
   try {
@@ -225,6 +249,11 @@ export function mountRoP6CouponPanel(formBytes28, infoBytes, opts = {}) {
 /**
  * Mount the Recommend form (form 37) with its text field and submit.
  *
+ * The mount runs `rop6AdjustFormTree` over `1_36.bin` (the OnResize ->
+ * Anchor2 writeback) and derives EVERY twin rect from the adjusted tree
+ * [P6-UI-17]: the cash/coupon pills resolve top-right at (792,117) /
+ * (974,117), never the authored bottom-left (419,617) / (304,617).
+ *
  * @param {Uint8Array} formBytes37 — 1_36.bin bytes.
  * @param {Uint8Array} infoBytes — gameui 0.bin bytes.
  * @param {object} [opts]
@@ -232,19 +261,16 @@ export function mountRoP6CouponPanel(formBytes28, infoBytes, opts = {}) {
  *
  * Intents: recommend-focus {}, recommend-submit {id}, recommend-submit-empty
  * {}, recommend-copy {}, recommend-close {}, recommend-help {},
- * recommend-refused {name}. tap() tests popup-frame twins in design coords
- * (author + origin), reverse blob order (submit wins the 1px seam).
+ * recommend-refused {name}. tap() tests the anchored twins in design coords,
+ * reverse blob order (submit wins the input/submit seam).
  */
 export function mountRoP6Recommend(formBytes37, infoBytes, opts = {}) {
-  const mounted = mountCells(ROP6_RECOMMEND_CELLS, formBytes37, infoBytes, ROP6_RECOMMEND_FORM);
+  const mounted = mountCells(ROP6_RECOMMEND_CELLS, formBytes37, infoBytes, ROP6_RECOMMEND_FORM, { adjusted: true });
   if (mounted.refusal) return mounted;
-  const origin = ROP6_RECOMMEND_POPUP_ORIGIN;
   const field = { text: typeof opts.id === 'string' ? opts.id : '' };
-  const effective = (cell) => (
-    cell.frame === 'popup' ? shiftRect(cell.rect, origin.x, origin.y) : { ...cell.rect }
-  );
+  const rectOf = (cell) => ({ ...mounted.byName.get(cell.name).rect });
   const twins = {};
-  for (const c of ROP6_RECOMMEND_CELLS) twins[c.role] = effective(c);
+  for (const c of ROP6_RECOMMEND_CELLS) twins[c.role] = rectOf(c);
 
   function submit() {
     // The empty gate (@0x17179c-a2 -> @0x17184c skip, no StartNetwork).
@@ -270,8 +296,8 @@ export function mountRoP6Recommend(formBytes37, infoBytes, opts = {}) {
       .filter((c) => /-touch$/.test(c.role))
       .sort((a, b) => b.blob - a.blob);
     for (const c of ordered) {
-      if (!inRect(effective(c), px, py)) continue;
-      const rect = effective(c);
+      const rect = rectOf(c);
+      if (!inRect(rect, px, py)) continue;
       switch (c.role) {
         case 'submit-touch':
           return submit();

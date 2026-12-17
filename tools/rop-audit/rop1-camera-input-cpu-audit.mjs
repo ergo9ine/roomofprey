@@ -11,7 +11,7 @@ import { isUnconfirmedChoiceSnapshot } from '../../src/game/native-choice-host.j
 import { ROOM_BOOT, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, currentCpuRuntimeEvidence, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 
 export const CAMERA_INPUT_CASES = [-5, -16].flatMap(key => [false, true].map(reserved => ({ key, reserved })));
 const call = (name, ...args) => ({ call: name, args });
@@ -35,7 +35,89 @@ export function readCameraInputNative(root, native, plan) {
   return result;
 }
 
+/**
+ * Dispatch counts after the real KeyPressed owner and one scheduled Process.
+ * The Process is where the native cursor camera gate defers a reserved key, so
+ * this observes the same boundary the original MainFrame_KeyProcess does.
+ * @param {any} c live modular host context
+ * @param {any} session live GameSession
+ * @param {number} key
+ * @returns {{ confirm: number, menu: number }}
+ */
+function liveCameraDispatchCounts(c, session, key) {
+  if (key === -5) c.advanceInput();
+  else c.openNativeMenu(0);
+  // KeyPressed stores the key; the scheduled Process is where the native
+  // cursor camera gate consumes or defers it.
+  const queued = session?.nativeCursorInput?.key?.kind ?? null;
+  c.gameStep(1);
+  return {
+    confirm: key === -5 && queued === 'ok' && session?.nativeCursorInput?.key == null ? 1 : 0,
+    menu: c?.ports?.nativeMenu?.isOpen?.() === true ? 1 : 0,
+  };
+}
+
+/**
+ * Isolated negative-control box. It executes only the mutated modular guard
+ * extract, never the product singleton source or a live host; the fixture
+ * stands in for the session/screen seams the guard reads.
+ * @param {any[]} sources
+ * @param {{ key: number, reserved: boolean }} plan
+ * @returns {{ live: number, mutated: number, guard: { module: string, needle: string } }}
+ */
+function cameraGuardControl(sources, plan) {
+  const confirmCase = plan.key === -5;
+  const name = confirmCase ? 'processNativeCursorInput' : 'menuOpenOwnerCurrent';
+  const needle = confirmCase
+    ? 'if (snap.cursorCameraTarget != null) {'
+    : '&& snap.cursorCameraTarget == null && roomControlIdle(c);';
+  const host = extractHostFunctions(sources, [name]);
+  assert.equal(host.source.split(needle).length, 2, 'One production camera guard');
+  const mutatedSource = host.source.replace(needle, confirmCase ? 'if (false) {' : '&& true && roomControlIdle(c);');
+  assert.notEqual(mutatedSource, host.source, 'Negative control must remove one actual product guard');
+  const snap = { mapId: 9, cursorCameraTarget: plan.reserved ? { x: 61, y: 0 } : null };
+  const invoked = [];
+  const input = { key: { kind: confirmCase ? 'ok' : 'menu' }, noteCameraGateProcess: () => false };
+  const owner = { input, session: { gamePack: { id: 1 }, snapshot: () => snap }, request: 1, timer: {}, mapId: 9 };
+  const sandbox = {
+    currentNativeCursorOwner: () => owner,
+    nativeMenuIsOpen: () => false,
+    sessionOf: () => owner.session,
+    timersBucket: () => ({ timerRun: owner.timer }),
+    screenOf: () => 'game',
+    isRoomIdle: () => true,
+    roomControlIdle: () => true,
+    rop1PatchEnabled: () => false,
+    clearPendingReservations: () => {},
+    rop1FirePatch: () => {},
+    processDirectionKey: () => invoked.push('direction'),
+    processCommandKey: () => invoked.push('command'),
+  };
+  const evaluate = (text) => {
+    const fn = vm.runInNewContext(`${text}\n${name}`, sandbox);
+    return confirmCase ? (fn({}), invoked.includes('command') ? 1 : 0)
+      : (fn({}, owner, 1, snap) ? 1 : 0);
+  };
+  return { live: evaluate(host.source), mutated: evaluate(mutatedSource),
+    guard: { module: confirmCase ? 'src/packs/rop1/host/world-input.js' : 'src/packs/rop1/host/frame-loop.js', needle } };
+}
+
 export function cameraInputHost(source, snapshot, options = {}) {
+  // Live product path: `source` is the real context built by
+  // createRop1AuditContext (inside makeSoftwareRoom); the real modular
+  // advanceInput/openNativeMenu lanes and one real gameStep execute.
+  if (source && typeof source === 'object' && typeof source.advanceInput === 'function' && !Array.isArray(source)) {
+    const session = options.session ?? source.state?.session?.session ?? null;
+    assert.ok(session, 'Live camera host requires the audited GameSession');
+    const calls = [];
+    const run = (key) => {
+      const counts = liveCameraDispatchCounts(source, session, key);
+      if (counts.confirm) calls.push('confirm');
+      if (counts.menu) calls.push(['menu', 0, { cameraInputDispatch: true }]);
+      return counts;
+    };
+    return { ctx: source, calls, hashes: {}, session, run };
+  }
   const calls = [], session = { snapshot: () => snapshot, cutDelay: () => calls.push('delay') };
   const ctx = {
     screen: 'game', session, halt: null, paused: false, mg: null, request: 1,
@@ -52,8 +134,8 @@ export function cameraInputHost(source, snapshot, options = {}) {
     ...options,
   };
   vm.createContext(ctx);
-  // Keep the existing guard-only fixture, but include the real helper now
-  // reached after admission. This seam is not a scheduled GameFrame replay.
+  // Injected-source unit/control fixture only; audits pass the live context
+  // above so no product source slice is executed here.
   const host = extractHostFunctions(source, ['advanceInput', 'openNativeMenu', 'commitNativeMenuOpen']);
   vm.runInContext(host.source, ctx);
   return { ctx, calls, hashes: host.hashes_lf,
@@ -82,30 +164,40 @@ export async function runCameraInputAudit(root, output, nativeAudit = null) {
     if (cache) assert.equal(hash, cache.native_artifacts[i].sha256);
     return { path, sha256: hash, plan, native, expected: readCameraInputNative(root, native, plan) };
   }));
-  const source = readFileSync(resolve(root, 'src/app.js'), 'utf8'), h = await makeSoftwareRoom(root), rows = [];
-  try {
-    for (const a of artifacts) {
+  const sources = readRop1HostSources(root);
+  const host = extractHostFunctions(sources, ['advanceInput', 'openNativeMenu', 'commitNativeMenuOpen']);
+  const rows = [];
+  for (const a of artifacts) {
+    const h = await makeSoftwareRoom(root);
+    try {
+      // One real scheduled Process runs after the key; the painter is the
+      // explicit software-output boundary for this input-owner seam.
+      h.c.renderGame = () => 'painted';
+      h.c.playEffectSound = () => {};
       h.session.enterMap(27);
       if (a.plan.reserved) h.session.moveCursorImmediate(249, 56, 'audit-original-direct');
       h.session.endEventToIdle();
       const snapshot = h.session.snapshot(); assert.equal(isRoomIdle(snapshot), true);
       assert.equal(snapshot.cursorCameraTarget !== null, a.plan.reserved);
-      const host = cameraInputHost(source, snapshot); host.run(a.plan.key);
+      const live = cameraInputHost(h.c, snapshot, { session: h.session }); live.run(a.plan.key);
       const counts = calls => ({ confirm: calls.filter(c => c === 'confirm').length,
         menu: calls.filter(c => Array.isArray(c) && c[0] === 'menu').length });
-      const actual = counts(host.calls); assert.deepEqual(actual, a.expected);
-      const mutation = a.plan.key === -5
-        ? source.replace('isRoomIdle(inputSnap) && inputSnap.cursorCameraTarget != null', 'false')
-        : source.replace('if (snap.cursorCameraTarget != null) return false;', 'if (false) return false;');
-      assert.notEqual(mutation, source, 'Negative control must remove one actual product guard');
-      const control = cameraInputHost(mutation, snapshot); control.run(a.plan.key);
-      const negative = counts(control.calls);
+      const actual = counts(live.calls); assert.deepEqual(actual, a.expected);
+      const guard = cameraGuardControl(sources, a.plan);
+      assert.equal(guard.live, a.plan.key === -5 ? a.expected.confirm : a.expected.menu,
+        'Unmutated extract must reproduce the live camera guard');
+      const negative = a.plan.key === -5
+        ? { confirm: guard.mutated, menu: 0 } : { confirm: 0, menu: guard.mutated };
       if (a.plan.reserved) assert.notDeepEqual(negative, a.expected, 'Restoring the old bypass must be detected');
       else assert.deepEqual(negative, a.expected);
       rows.push({ ...a.plan, camera: snapshot.camera, target: snapshot.cursorCameraTarget,
-        original: a.expected, web: actual, guard_removed: negative, host_function_lf_sha256: host.hashes });
+        original: a.expected, web: actual, guard_removed: negative,
+        guard_control: guard.guard, host_function_lf_sha256: host.hashes_lf });
+    } finally {
+      if (typeof h.env.settle === 'function') await h.env.settle();
+      h.env.restore();
     }
-  } finally { h.env.restore(); }
+  }
   const after = fingerprint(root); assert.deepEqual(currentCpuRuntimeEvidence(), runtime);
   for (let i = 0; i < inputPaths.length; i++) assert.equal(sha(readFileSync(inputPaths[i])), inputHashes[i]);
   for (const a of artifacts) {
@@ -118,7 +210,7 @@ export async function runCameraInputAudit(root, output, nativeAudit = null) {
     source_before: before, source_after: after,
     native_artifacts: artifacts.map(({ path, sha256 }) => ({ path, sha256 })),
     rows, full_pack_parity: 'NOT_PROVEN',
-    scope: 'Original -5/CLR key processing versus actual app advanceInput/openNativeMenu using earned idle reservation. No guest state writes; spies observe dispatch boundaries only.',
+    scope: 'Original -5/CLR key processing versus the actual modular advanceInput/openNativeMenu lanes and one scheduled gameStep. No guest state writes; spies observe dispatch boundaries only. Negative controls run mutated modular guard extracts in an isolated box.',
     not_checked: ['Touch coordinate movement and pending key lifetime after reservation release',
       'Other GameFrame key arms, held key repeat, physical Android/browser input, rendered pixels, full-story reachability'] };
   writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' }); return report;

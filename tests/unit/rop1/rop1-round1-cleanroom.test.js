@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
-import { NativeCursorInput, isRoomIdle, resolveSceneLayout } from '../../../src/game/player-actions.js';
+import { pathToFileURL } from 'node:url';
+import { NativeCursorInput, isRoomIdle } from '../../../src/game/player-actions.js';
 import { ROP1_PACK } from '../../../src/game/registry.js';
 import { getSwitchChar, setSwitchChar } from '../../../src/game/state.js';
 import { GameSession } from '../../../src/game/vm.js';
@@ -13,28 +14,15 @@ import {
   getActivePatchPolicy,
   setActivePatchPolicy,
 } from '../../../src/packs/rop1/core/patches/policy.js';
-import { Renderer, flashlightRadiusFor } from '../../../src/render/renderer.js';
-import {
-  STANDARD_BORDER,
-  STANDARD_FILL_ALPHA,
-  dialogueLayout,
-  effectImagePlacement,
-  overlayForSnapshot,
-  portraitPlacement,
-} from '../../../src/render/scene.js';
+import { Renderer } from '../../../src/render/renderer.js';
 import { centerLineOffset } from '../../../src/render/text.js';
-import { viewportGeometry } from '../../../src/render/viewport.js';
-import { invertCountForSnapshot } from '../../../src/render/background.js';
-import { groupChildren, loadManifest, singleImage } from '../../../src/resources/assets.js';
+import { loadManifest } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getProfileName, loadCatalogs } from '../../../src/resources/catalogs.js';
-import { directionParts, loadSprites, safeDirectionParts } from '../../../src/resources/sprites.js';
-import { resolveInitialBg } from '../../../src/resources/maps.js';
-import { ROP1_HUD_DESCRIPTOR } from '../../../src/render/native-hud.js';
-import { describeCursor } from '../../../src/render/native-cursor.js';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { loadSprites } from '../../../src/resources/sprites.js';
+import { createPlacedSpriteTracker, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createRop1HostContext, disposeRop1HostContext } from '../../helpers/rop1-host-test-harness.js';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
-const APP_SOURCE = readFileSync(resolve(ROOT, 'src/app.js'), 'utf8');
 const MAPS_JSON = JSON.parse(readFileSync(resolve(ROOT, 'public/assets/maps.json'), 'utf8'));
 const MANIFEST = loadManifest(JSON.parse(readFileSync(resolve(ROOT, 'public/assets/manifest.json'), 'utf8')), { base: '/' });
 const SPRITES_JSON = JSON.parse(readFileSync(resolve(ROOT, 'public/assets/sprites.json'), 'utf8'));
@@ -183,23 +171,26 @@ function makeWorldPointHost(dims) {
   session.loadMap(900);
   const input = new NativeCursorInput(session.nativeDirectionKeys);
   session.nativeCursorInput = input;
-  const owner = { session, input };
-  const context = vm.createContext({
+  const c = createRop1HostContext({
     session,
-    currentNativeCursorOwner: () => owner,
-    nativeMenu: { isOpen: () => false },
-    isRoomIdle,
-    hitTestHudBottom: () => null,
-    viewportGeometry,
+    request: 1,
     imageDimensions: { 0: dims },
     maps: session.mapsById,
-    pendingNativeMenuOpen: null,
-    pendingNativeQuickSave: null,
     lastSnap: session.snapshot(),
     Date,
   });
-  vm.runInContext(extractHostFunctions(APP_SOURCE, ['consumeNativeWorldPoint']).source, context);
-  return { session, input, consume: () => context.consumeNativeWorldPoint() };
+  c.state.input.nativeCursorOwner = {
+    session,
+    request: c.request,
+    mapId: session.snapshot().mapId,
+    input,
+  };
+  return {
+    session,
+    input,
+    consume: () => c.consumeNativeWorldPoint(),
+    dispose: () => disposeRop1HostContext(c),
+  };
 }
 
 test('audit-world PG-02: consumeNativeWorldPoint checks displayedW/displayedH rather than full texture dims', () => {
@@ -230,14 +221,13 @@ test('audit-world PG-02: consumeNativeWorldPoint checks displayedW/displayedH ra
   tall.consume();
   assert.equal(tall.session.game.cursor.y, 295, 'y=347 inside showY+displayedH accepted');
   assert.equal(tall.input.key?.kind, 'ok');
+  wide.dispose();
+  tall.dispose();
 });
 
 // ---- 4. audit-world PG-06: slicePageForReveal center shift matches text.js (boxWidth - sum) >> 1 ----
 
 test('audit-world PG-06: slicePageForReveal removes sum >= boxWidth zero clamp and matches centerLineOffset', () => {
-  const ctx = vm.createContext({});
-  vm.runInContext(extractHostFunctions(APP_SOURCE, ['slicePageForReveal']).source, ctx);
-
   for (const sum of [218, 219, 220]) {
     const page = {
       lines: [{
@@ -247,7 +237,7 @@ test('audit-world PG-06: slicePageForReveal removes sum >= boxWidth zero clamp a
         ],
       }],
     };
-    const sliced = ctx.slicePageForReveal(page, 2, { align: 'center', wrapWidth: 218 });
+    const sliced = slicePageForReveal(page, 2, { align: 'center', wrapWidth: 218 });
     const expectedShift = centerLineOffset(sum, 218);
     assert.equal(sliced.lines[0].items[0].x, 11 + expectedShift, `sum=${sum} x matches centerLineOffset`);
     assert.equal(sliced.lines[0].items[0].drawX, 11 + expectedShift, `sum=${sum} drawX matches centerLineOffset`);
@@ -257,78 +247,96 @@ test('audit-world PG-06: slicePageForReveal removes sum >= boxWidth zero clamp a
 // ---- 5. Blocker-2 regression: gameStep retiredEvent refreshes inspector iff INSPECT === true ----
 
 function runRetiredEventStep({ inspect }) {
-  const map = minimalMap(900, 0);
-  // Condition chunk 1 (0x01) invokes function chunk 1 (opcode 23: 0x17 <itemId>) to open an acquisition popup.
-  map.conditions.chunks.push({ id: 1, hex: '01' });
-  map.functions.chunks.push({ id: 1, hex: '1700' });
-  const session = new GameSession({
-    mapsJson: { maps: [map] },
-    spritesJson: { sprites: [] },
-    imageDimensions: { 0: { w: 240, h: 206 } },
-    gamePack: ROP1_PACK,
+  // The frame-loop lane mirrors the production boot expression
+  // `isInspectMode(location.search)` once at module load; a per-context
+  // INSPECT word cannot toggle it. Run the genuine host stack in a child
+  // process booted with (or without) `?inspect=1`, exactly like production.
+  const moduleUrl = (relPath) => pathToFileURL(resolve(ROOT, relPath)).href;
+  const script = [
+    "globalThis.location = { search: process.env.ROP1_CLEANROOM_INSPECT === '1' ? '?inspect=1' : '', href: 'http://127.0.0.1/' };",
+    `const { createRop1HostContext, disposeRop1HostContext } = await import(${JSON.stringify(moduleUrl('tests/helpers/rop1-host-test-harness.js'))});`,
+    `const { GameSession } = await import(${JSON.stringify(moduleUrl('src/game/vm.js'))});`,
+    `const { ROP1_PACK } = await import(${JSON.stringify(moduleUrl('src/game/registry.js'))});`,
+    "function minimalMap(id, imageId = 0) {",
+    "  return { id, imageId, doors: [], sprites: [], zones: [], conditions: { chunks: [{ id: 0, hex: '' }] }, functions: { chunks: [{ id: 0, hex: '' }] }, strings: { entries: [] } };",
+    '}',
+    'const map = minimalMap(900, 0);',
+    "map.conditions.chunks.push({ id: 1, hex: '01' });",
+    "map.functions.chunks.push({ id: 1, hex: '1700' });",
+    'const session = new GameSession({',
+    '  mapsJson: { maps: [map] },',
+    '  spritesJson: { sprites: [] },',
+    '  imageDimensions: { 0: { w: 240, h: 206 } },',
+    '  gamePack: ROP1_PACK,',
+    '});',
+    'session.loadMap(900);',
+    'session.drainEffects();',
+    "if (session.dispatchEvent(1, 1) !== true) throw new Error('dispatchEvent failed');",
+    'session.tick();',
+    "if (session.snapshot().wait !== 'popup') throw new Error('expected popup wait');",
+    "if (session.snapshot().status !== 'waiting') throw new Error('expected waiting status');",
+    "if (session.requestNativeWaitAck('popup', () => true) !== true) throw new Error('popup ack failed');",
+    'let buildInspectorCalls = 0;',
+    'let renderGameCalls = 0;',
+    'const c = createRop1HostContext({',
+    '  session,',
+    '  request: 1,',
+    "  gate: { issue: () => 1, isCurrent: (token) => token === 1 },",
+    '  lastSnap: session.snapshot(),',
+    "  screen: 'game',",
+    '  paused: false,',
+    '  halt: false,',
+    '  mg: null,',
+    '  secondary: null,',
+    '  miniLoaderOwner: null,',
+    '  choiceOwner: null,',
+    '  gameTickMs: 55,',
+    '  lastPlaytimeTick: 0,',
+    '  playtimeMs: 0,',
+    '  retainedNativePlaytimePaused: false,',
+    '  pendingNativeQuickSave: null,',
+    '  pendingNativeMenuOpen: null,',
+    '  pendingRoomTimerResume: null,',
+    '  pendingCheckpointPlaytimeResume: null,',
+    '  timerRun: { running: true, endsAt: 0, remainingMs: 0, minutes: 0 },',
+    '  gameFrame: 5,',
+    '  flashlightPhase: 2,',
+    "  lastDialogueKey: '900:0',",
+    '  nativeMenu: { isOpen: () => false },',
+    '  minimapController: { isOpen: () => false },',
+    '  quickSaveOwnsInput: () => false,',
+    '  frameErrorOwnsGameplay: () => false,',
+    '  audioOwner: { markNativeRoomReturn() {} },',
+    '  portraits: { reset() {} },',
+    '  frameLoop: Object.assign(() => {}, { nativeTimer: { period: 0 } }),',
+    '  serviceNativeMapBgm: () => {},',
+    '  processEffects: () => {},',
+    '  trackKeyFor: () => null,',
+    '  ensureTrack: () => {},',
+    '  buildInspector: () => { buildInspectorCalls += 1; },',
+    '  renderGame: () => { renderGameCalls += 1; },',
+    '  pauseWithBoundary: (err) => { throw err; },',
+    '});',
+    'c.gameStep(1);',
+    'process.stdout.write(JSON.stringify({',
+    '  snap: session.snapshot(),',
+    '  lastSnap: c.lastSnap,',
+    '  buildInspectorCalls,',
+    '  renderGameCalls,',
+    '  gameFrame: c.gameFrame,',
+    '  flashlightPhase: c.flashlightPhase,',
+    '  lastDialogueKey: c.lastDialogueKey,',
+    "}) + '\\n');",
+    'disposeRop1HostContext(c);',
+  ].join('\n');
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    encoding: 'utf8',
+    env: { ...process.env, ROP1_CLEANROOM_INSPECT: inspect ? '1' : '0' },
   });
-  session.loadMap(900);
-  session.drainEffects();
-  assert.equal(session.dispatchEvent(1, 1), true);
-  session.tick();
-  assert.equal(session.snapshot().wait, 'popup');
-  assert.equal(session.snapshot().status, 'waiting');
-  assert.equal(session.requestNativeWaitAck('popup', () => true), true);
-
-  let buildInspectorCalls = 0;
-  let renderGameCalls = 0;
-  const ctx = vm.createContext({
-    INSPECT: inspect,
-    session,
-    request: 1,
-    lastSnap: session.snapshot(),
-    screen: 'game',
-    paused: false,
-    halt: false,
-    mg: null,
-    secondary: null,
-    miniLoaderOwner: null,
-    choiceOwner: null,
-    gameTickMs: 55,
-    lastPlaytimeTick: 0,
-    playtimeMs: 0,
-    retainedNativePlaytimePaused: false,
-    pendingNativeQuickSave: null,
-    pendingNativeMenuOpen: null,
-    pendingRoomTimerResume: null,
-    pendingCheckpointPlaytimeResume: null,
-    timerRun: { running: true, remainingMs: 0, minutes: 0 },
-    gameFrame: 5,
-    flashlightPhase: 2,
-    lastDialogueKey: '900:0',
-    gate: { isCurrent: (token) => token === 1 },
-    nativeMenu: { isOpen: () => false },
-    minimapController: { isOpen: () => false },
-    quickSaveOwnsInput: () => false,
-    frameErrorOwnsGameplay: () => false,
-    isRoomIdle,
-    audioOwner: { markNativeRoomReturn() {} },
-    portraits: { reset() {} },
-    frameLoop: Object.assign(() => {}, { nativeTimer: { period: 0 } }),
-    serviceNativeMapBgm: () => {},
-    processEffects: () => {},
-    trackKeyFor: () => null,
-    ensureTrack: () => {},
-    buildInspector: () => { buildInspectorCalls += 1; },
-    renderGame: () => { renderGameCalls += 1; },
-    pauseWithBoundary: (err) => { throw err; },
-  });
-  vm.runInContext(extractHostFunctions(APP_SOURCE, ['pendingQuickSaveIsCurrent', 'gameStep']).source, ctx);
-  ctx.gameStep(1);
-  return {
-    snap: session.snapshot(),
-    lastSnap: ctx.lastSnap,
-    buildInspectorCalls,
-    renderGameCalls,
-    gameFrame: ctx.gameFrame,
-    flashlightPhase: ctx.flashlightPhase,
-    lastDialogueKey: ctx.lastDialogueKey,
-  };
+  assert.equal(result.status, 0, `retired-event child fixture failed:\n${result.stderr}\n${result.stdout}`);
+  const lines = String(result.stdout).split('\n').filter((line) => line.trim().length > 0);
+  assert.ok(lines.length > 0, `retired-event child fixture produced no output:\n${result.stderr}`);
+  return JSON.parse(lines[lines.length - 1]);
 }
 
 test('gameStep retiredEvent calls buildInspector() iff INSPECT === true and leaves renderGame uncalled', () => {
@@ -436,16 +444,16 @@ function makeShakeHost(policy) {
     gamePack: ROP1_PACK,
     policy,
   });
-  const map0 = { ...MAPS_JSON.maps.find((m) => m.id === 0), imageId: 0 };
+  const map0 = { ...MAPS_JSON.maps.find((m) => m.id === 0), imageId: 0, sprites: [] };
   session.mapsById.set(0, map0);
   session.loadMap(0);
 
-  const c = vm.createContext({
+  // A mounted minigame owner suppresses the HUD plan entirely (the lane's
+  // own production rule), isolating the shake-strip assertions exactly as
+  // the former planHudForSnapshot stub did.
+  const c = createRop1HostContext({
     GAME_PACK: ROP1_PACK,
     INSPECT: false,
-    ROP1_HUD_DESCRIPTOR,
-    STANDARD_BORDER,
-    STANDARD_FILL_ALPHA,
     session,
     maps: session.mapsById,
     sprites: SPRITES_MAP,
@@ -457,28 +465,11 @@ function makeShakeHost(policy) {
     pageIndex: 0,
     revealShown: 0,
     choiceOwner: null,
-    mg: null,
+    mg: {},
     pagesCache: { textbox: null, nativeTextboxRetired: false, nativeRawOffset: 0, nativePagePending: false },
     nativeMenu: { isOpen: () => false },
     minimapController: { isOpen: () => false },
-    timerRun: { running: false, remainingMs: 0, expiredWhilePaused: false },
-    resolveInitialBg,
-    resolveSceneLayout,
-    viewportGeometry,
-    dialogueLayout,
-    planHudForSnapshot: () => ({ outer: false, bottom: null, textRight: null }),
-    groupChildren,
-    singleImage,
-    directionParts,
-    safeDirectionParts,
-    effectImagePlacement,
-    portraitPlacement,
-    describeCursor,
-    flashlightRadiusFor,
-    isRoomIdle,
-    invertCountForSnapshot,
-    overlayForSnapshot,
-    getActivePatchPolicy,
+    timerRun: { running: false, endsAt: 0, remainingMs: 0, minutes: 0, expiredWhilePaused: false },
     syncChoiceOwner: () => null,
     acquireModelForPopup: () => null,
     popupForSnapshot: () => null,
@@ -487,17 +478,7 @@ function makeShakeHost(policy) {
     roomFloorForMap: () => null,
     mapTitleText: () => '',
   });
-  vm.runInContext(extractHostFunctions(APP_SOURCE, [
-    'normalizePlacedFrame',
-    'createPlacedSpriteTracker',
-    'childItems',
-    'bgRecordName',
-    'mapSpriteDraws',
-    'cursorForSnapshot',
-    'placedDrawsForScene',
-    'buildSceneState',
-  ]).source, c);
-  c.placedSprites = c.createPlacedSpriteTracker();
+  c.runtime.placedSprites = createPlacedSpriteTracker();
   return { session, c };
 }
 
@@ -512,9 +493,11 @@ async function renderVerticalShake({ camY, dy, policy }) {
   const scene = c.buildSceneState(snap);
   const res = await renderer.render(scene);
   assert.equal(res.status, 'painted');
+  const fills = calls.filter((entry) => entry[0] === 'fillRect').map((entry) => entry.slice(2));
+  disposeRop1HostContext(c);
   return {
     scene,
-    fills: calls.filter((entry) => entry[0] === 'fillRect').map((entry) => entry.slice(2)),
+    fills,
   };
 }
 
@@ -564,13 +547,16 @@ test('ROP1-B410 (patched vs strict-original): vertical shake blackout strip clip
 
   // Global active PatchPolicy fallback when session.patchPolicy is null.
   const prior = getActivePatchPolicy();
+  let globalHost = null;
   try {
     setActivePatchPolicy(STRICT_ORIGINAL_POLICY);
-    const { c } = makeShakeHost(null);
+    globalHost = makeShakeHost(null);
+    const { c } = globalHost;
     const sceneStrict = c.buildSceneState({ ...c.session.snapshot(), shake: { dx: 0, dy: 5, callsLeft: 1 }, titleCounter: null });
     assert.equal(sceneStrict.map.approvedB410, false);
     assert.equal(sceneStrict.map.patchPolicy, STRICT_ORIGINAL_POLICY);
   } finally {
+    if (globalHost) disposeRop1HostContext(globalHost.c);
     setActivePatchPolicy(prior);
   }
 });

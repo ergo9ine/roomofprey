@@ -90,7 +90,7 @@ export async function runShakeAudit(root, output, nativePath = null, maskPath = 
   // memory. No original pixel, offset, random output or state enters the host.
   const controls = [];
   for (const [name, path, from, to] of [
-    ['omitted_renderer_delivery', 'src/render/renderer.js', 'if (geometry && showMap.nativeShake) {', 'if (false && geometry && showMap.nativeShake) {'],
+    ['omitted_renderer_delivery', 'src/render/renderer.js', 'if (showMap.nativeShake) {', 'if (false && showMap.nativeShake) {'],
     ['late_last_offset', 'src/game/vm.js', 'if (this.gamePack.id === 1) { shake.dx = 0; shake.dy = 0; }', 'if (false) { shake.dx = 0; shake.dy = 0; }'],
   ]) {
     const source = readFileSync(resolve(root,path),'utf8'); assert.equal(source.split(from).length,2);

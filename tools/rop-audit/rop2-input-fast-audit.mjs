@@ -9,14 +9,17 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
-// The host's input latch + key table are real product modules the extracted
-// listeners/slice call (src/ui/rop2/keylatch.js / keys.js): bound verbatim.
+// The host's real input latch module (src/ui/rop2/keylatch.js) is bound
+// verbatim; the router/key table lanes are loaded from the audited root.
 import * as latchModule from '../../src/packs/rop2/ui/key-latch.js';
-import * as keysModule from '../../src/packs/rop2/ui/keys.js';
-import { createGestureGate } from '../../src/ui/gesture-gate.js';
+import { getActiveRoP2PatchPolicy } from '../../src/packs/rop2/core/patches/policy.js';
+import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
+import { createRop2MinigamesHost } from '../../src/packs/rop2/host/minigames.js';
+import { createRop2FrameLoopHost } from '../../src/packs/rop2/host/frame-loop.js';
+import { createRop2InputRouterHost } from '../../src/packs/rop2/host/input-router.js';
+import { eventLogicalPoint, isPrimaryPointerButton } from '../../src/runtime/shell.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOTS = new Set();
@@ -24,6 +27,15 @@ const NOKEY = -9999;
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const int32 = (n) => Number.isInteger(n) && n >= -2147483648 && n <= 2147483647;
+/** Default modular host lanes (the unit tests run against this checkout). */
+const DEFAULT_HOST_MODULES = {
+  latch: latchModule,
+  shell: { eventLogicalPoint, isPrimaryPointerButton },
+  hostState: { createRop2HostState },
+  minigames: { createRop2MinigamesHost },
+  frameLoop: { createRop2FrameLoopHost },
+  inputRouter: { createRop2InputRouterHost },
+};
 
 export function readNativeInputTables(native) {
   const x = Array.from({ length: 3 }, (_, i) => native.read(0x8d4cc + 2 * i, 2).readInt16LE());
@@ -123,41 +135,49 @@ function walk(node, visit) {
 }
 
 export function extractInputHost(source, extraSources = []) {
-  const wanted = new Set(['rop2MiniStep', 'rop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap',
+  const texts = Array.isArray(source) ? source : [source, ...extraSources];
+  const wanted = new Set(['rop2MiniStep', 'runRop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap',
     'handleRoP2SoftkeyTap', 'routeRoP2LogicalTap', 'clampTouchToFrame', 'isPrimaryPointerButton',
-    'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive']);
-  const supportWanted = new Set(['cachedGuestPoint', 'projectViaDisplayAdapter']);
-  const found = new Map(), support = new Map(), listeners = [];
-  for (const text of [source, ...extraSources]) {
+    'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive', 'handleRop2Keydown']);
+  const found = new Map(), listeners = [];
+  for (const text of texts) {
     const ast = parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true });
     walk(ast, (node) => {
       if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-        if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
+        if (found.has(node.id.name)) throw new Error(`Duplicate host function ${node.id.name}`);
         found.set(node.id.name, text.slice(...node.range));
       }
-      if (node.type === 'FunctionDeclaration' && supportWanted.has(node.id?.name) && !support.has(node.id.name)) {
-        support.set(node.id.name, text.slice(...node.range));
-      }
-      if (node.type === 'VariableDeclarator' && node.id?.name === 'rop2InputLive') {
-        if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
-        found.set(node.id.name, `const rop2InputLive = ${text.slice(...node.init.range)};`);
-      }
-      if (node.type !== 'CallExpression' || node.callee?.type !== 'MemberExpression'
-          || node.callee.object?.name !== 'document' || node.callee.property?.name !== 'addEventListener'
-          || node.arguments[0]?.value !== 'keydown') return;
-      const listener = node.arguments[1];
+      if (node.type !== 'CallExpression') return;
+      const listener = keydownListener(node);
+      if (!listener) return;
       let matching = false;
-      walk(listener, (child) => { if (child.type === 'CallExpression' && child.callee?.name === 'rop2MiniKeyForEvent') matching = true; });
+      walk(listener, (child) => {
+        if (child.type !== 'CallExpression') return;
+        const name = child.callee?.name;
+        if (name === 'rop2MiniKeyForEvent' || name === 'handleRop2Keydown') matching = true;
+      });
       if (matching) listeners.push(text.slice(...listener.range));
     });
   }
-  for (const name of wanted) if (!found.has(name)) throw new Error(`Missing input host seam ${name}`);
+  for (const name of wanted) if (!found.has(name)) throw new Error(`Missing host seam ${name}`);
   if (listeners.length !== 1) throw new Error(`Expected one actual minigame keydown listener; found ${listeners.length}`);
-  found.set('actualKeydown', `const actualKeydown = ${listeners[0]};`);
-  const supportSrc = support.size > 0
-    ? `${[...support.values()].join('\n')}\nconst __shellEventLogicalPoint = eventLogicalPoint;\neventLogicalPoint = (ev) => __shellEventLogicalPoint(ev, 240, 400, { surface: canvas, packId: 2 });\n`
-    : '';
-  return { source: `${[...found.values()].join('\n')}\n${supportSrc}`, hashes: Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
+  found.set('keydownListener', listeners[0]);
+  return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
+}
+
+/**
+ * The listener argument of a keydown wiring call: either
+ * `*.addEventListener('keydown', cb)` or `bindRop2Listener(target, 'keydown', cb)`.
+ * @param {any} node
+ * @returns {any | null}
+ */
+function keydownListener(node) {
+  const callee = node.callee;
+  if (callee?.type === 'MemberExpression' && callee.property?.name === 'addEventListener'
+    && node.arguments[0]?.value === 'keydown') return node.arguments[1] ?? null;
+  if (callee?.type === 'Identifier' && callee.name === 'bindRop2Listener'
+    && node.arguments[1]?.value === 'keydown') return node.arguments[2] ?? null;
+  return null;
 }
 
 function makeState(rules, slot, popup = 'play', cursor) {
@@ -168,46 +188,90 @@ function makeState(rules, slot, popup = 'play', cursor) {
   return state;
 }
 
-export function inputHostHarness(host, rules) {
+export function inputHostHarness(host, rules, hostModules = DEFAULT_HOST_MODULES) {
+  void host;
   // Every real RoP2 adapter implements the uniform lifecycle (mount / tick /
   // stepFrame / ...); the slice below steps gameover and credits explicitly,
   // so the stubs must expose stepFrame as the production owners do.
-  const noop = () => {}, surface = { tick: noop, stepFrame: noop }, delivered = [], walks = [];
+  const noop = () => {}, surface = { tick: noop, stepFrame: noop, status: () => ({ mounted: false }) }, delivered = [], walks = [];
   const canvas = { width: 240, height: 400, dataset: {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }) };
   // ONE shared _iKeyCode/_tPoint latch (the host's rop2KeyLatch): a tap only
   // stores the point, the next frame (rop2GameSlice) walks + posts + KeyProcs.
-  const latch = latchModule.createRoP2KeyLatch();
-  const bindings = {
-    GAME_PACK: { id: 2 },
-    rop2KeyLatch: latch, ...latchModule, ...keysModule,
-    miniKeyProcClearsLatch: rules.miniKeyProcClearsLatch, getRoP2FrameSliceMs: () => 50, rop2VmFn: () => noop, rop2EventTouchFrameHead: noop, rop2QmClosedTapFrameHead: noop,
-    rop2Mini: null, canvas, rop2SoftkeyTapBusy: false, rop2MenuKeyConsumed: false, rop2AppHidden: false,
-    rop2FirstDrawPending: false,
-    rop2Gesture: createGestureGate(),
-    rop2GameStarted: true, rop2Qm: { open: false }, rop2Menu: { isOpen: () => false }, rop2OptOverlay: false,
-    rop2: { session: { snapshot: () => ({ wait: 'minigame' }) } }, rop2Session: { minigameAdvanceClock: noop },
-    rop2Host: { audio: { noteGesture: noop, handle: noop }, title: surface, select: surface, acquisition: surface, gameover: surface, credits: surface },
-    rop2CollectionHub: surface, rop2Hud: { eventZones: {} }, document: { getElementById: () => null },
-    gate: { isCurrent: () => true }, token: 1, isEditableKeyTarget: () => false, rop2WorldSaveModalInput: () => false,
-    ROP2_MG_KEY: rules.KEY, ROP2_MG_POPUP: rules.POPUP,
-    applyPointer: (...args) => { const r = rules.applyPointer(...args); walks.push({ key: r.key, cursor: r.state.cursor ?? null }); return r; },
-    stepMiniGame: (s, input) => { if (input?.type === 'key') delivered.push({ key: input.key, cursor: s.cursor ?? null }); return rules.stepMiniGame(s, input); },
-    publishRoP2MiniState: noop, resolveRoP2Minigame: noop, rop2Status: noop,
-    drainRoP2Audio: noop, syncRoP2SurfaceTransitions: noop, rop2FinishWorldDispatchJournal: noop, rop2WorldSaveAdvance: noop, rop2WorldSaveStep: 0, rop2CollectionSaveAdvance: noop, rop2ConsumeMenuHandoff: noop,
+  const c = {
+    canvas,
+    gate: { isCurrent: () => true },
+    token: 1,
+    state: hostModules.hostState.createRop2HostState(),
   };
-  const actual = vm.runInNewContext(`${host.source}\n({
-    key: actualKeydown, pointer: runRoP2SoftkeyTap, frame: rop2GameSlice,
-    state: () => rop2Mini.state, busy: () => rop2SoftkeyTapBusy,
-    reset: (s) => { if (rop2SoftkeyTapBusy) throw new Error('Unsettled pointer'); rop2Gesture.cancel(); rop2Mini = { state:s, clockMs:0, sfxSent:false }; }
-  })`, bindings);
-  return { canvas, delivered, walks, state: actual.state, frame: actual.frame, latch,
-    reset(s) { delivered.length = 0; walks.length = 0; canvas.dataset = {}; Object.assign(latch, latchModule.createRoP2KeyLatch()); actual.reset(s); },
-    key(key) { actual.key({ key, target: null, preventDefault: noop, stopPropagation: noop }); },
-    keyUp() { latchModule.rop2MiniGameKeyReleased(latch); },
-    pointerNow(x, y, button = 0) { actual.pointer({ clientX: x, clientY: y, button, pointerId: 1, pointerType: 'mouse', isPrimary: true }); },
+  const latch = c.state.input.keyLatch;
+  Object.assign(latch, hostModules.latch.createRoP2KeyLatch());
+  // The production policy is process-wide (see session.js): expose it live so
+  // `withStrictOriginalPolicyAsync` callers are honoured accurately.
+  Object.defineProperty(c, 'patchPolicy', { enumerable: true, get: () => getActiveRoP2PatchPolicy() });
+  c.state.session.gameStarted = true;
+  c.state.session.sessionObj = { minigameAdvanceClock: noop };
+  c.rop2 = {
+    session: { snapshot: () => ({ wait: 'minigame' }), minigameAdvanceClock: noop },
+    content: null,
+    appHidden: false,
+    menuLoading: null,
+  };
+  c.state.menu.active = { isOpen: () => false };
+  c.state.qm.active = null;
+  c.state.session.host = {
+    audio: { noteGesture: noop, handle: noop },
+    title: surface, select: surface, acquisition: surface, gameover: surface, credits: surface,
+  };
+  c.state.session.collectionHub = surface;
+  c.rop2Status = noop;
+  c.rop2EventTouchFrameHead = noop;
+  c.rop2QmClosedTapFrameHead = noop;
+  c.rop2VmFn = () => noop;
+  c.rop2PublishWaitState = noop;
+  c.rop2ConsumeMenuHandoff = noop;
+  c.rop2WorldSaveAdvance = noop;
+  c.rop2CollectionSaveAdvance = noop;
+  c.rop2FinishWorldDispatchJournal = noop;
+  c.syncRoP2SurfaceTransitions = noop;
+  c.drainRop2Audio = noop;
+  c.applyPointer = (...args) => { const r = rules.applyPointer(...args); walks.push({ key: r.key, cursor: r.state.cursor ?? null }); return r; };
+  c.stepMiniGame = (s, input, opts) => {
+    if (input?.type === 'key') delivered.push({ key: input.key, cursor: s.cursor ?? null });
+    return rules.stepMiniGame(s, input, opts);
+  };
+  // The pack-2 browser binding (browser-ports.js projectClientPoint): identity
+  // surface geometry + the pack-2 frame clamp.
+  c.eventLogicalPoint = (event) => hostModules.shell.eventLogicalPoint(event, 240, 400, { surface: canvas, packId: 2 });
+  c.isPrimaryPointerButton = hostModules.shell.isPrimaryPointerButton;
+  hostModules.minigames.createRop2MinigamesHost(c);
+  hostModules.frameLoop.createRop2FrameLoopHost(c);
+  hostModules.inputRouter.createRop2InputRouterHost(c);
+  return { canvas, delivered, walks, latch,
+    state: () => c.state.mini.active.state,
+    frame: () => c.rop2GameSlice(),
+    reset(s) {
+      assert.equal(c.state.input.softkeyTapBusy, false, 'Unsettled pointer');
+      c.state.input.gesture.cancel();
+      Object.assign(latch, hostModules.latch.createRoP2KeyLatch());
+      delivered.length = 0;
+      walks.length = 0;
+      canvas.dataset = {};
+      // firstRenderDone/slices: seeded harnesses already own a drawable record,
+      // so handleRop2ActiveMinigameKey must accept intro/play keys immediately.
+      c.state.mini.active = { state: s, clockMs: 0, sfxSent: false, firstRenderDone: true, slices: 1 };
+    },
+    key(key) {
+      c.handleRop2Keydown({ key, target: null, preventDefault: noop, stopPropagation: noop });
+    },
+    keyUp() {
+      hostModules.latch.rop2MiniGameKeyReleased(c.state.input.keyLatch, { policy: c.patchPolicy });
+    },
+    pointerNow(x, y, button = 0) {
+      c.runRoP2SoftkeyTap({ clientX: x, clientY: y, button, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+    },
     async flush() {
-      for (let i = 0; i < 16 && actual.busy(); i += 1) await Promise.resolve();
-      assert.equal(actual.busy(), false, 'Actual async pointer wrapper settled');
+      for (let i = 0; i < 16 && c.state.input.softkeyTapBusy; i += 1) await Promise.resolve();
+      assert.equal(c.state.input.softkeyTapBusy, false, 'Actual async pointer wrapper settled');
       assert.equal(canvas.dataset.rop2SoftkeyError, undefined);
     },
   };
@@ -248,11 +312,24 @@ export async function runInputAudit(root, { measureSource = true } = {}) {
   const hashes = tools.map((file) => sha(readFileSync(file)));
   const native = readReviewedRop2Native(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
   const tables = readNativeInputTables(native);
-  const rules = await import(pathToFileURL(resolve(root, 'src', 'packs', 'rop2', 'core', 'minigames', 'index.js')).href);
-  const host = extractInputHost(
-    readFileSync(resolve(root, 'src/packs/rop2/index.js'), 'utf8'),
-    [readFileSync(resolve(root, 'src/platform/shell/host-shell.js'), 'utf8')],
-  );
+  const load = (path) => import(pathToFileURL(resolve(root, path)).href);
+  const [rules, latch, shell, hostState, minigames, frameLoop, inputRouter] = await Promise.all([
+    'src/packs/rop2/core/minigames/index.js',
+    'src/packs/rop2/ui/key-latch.js',
+    'src/runtime/shell.js',
+    'src/packs/rop2/host/state.js',
+    'src/packs/rop2/host/minigames.js',
+    'src/packs/rop2/host/frame-loop.js',
+    'src/packs/rop2/host/input-router.js',
+  ].map(load));
+  const hostModules = { latch, shell, hostState, minigames, frameLoop, inputRouter };
+  const host = extractInputHost([
+    'src/packs/rop2/host/state.js',
+    'src/packs/rop2/host/frame-loop.js',
+    'src/packs/rop2/host/minigames.js',
+    'src/packs/rop2/host/input-router.js',
+    'src/runtime/shell.js',
+  ].map((path) => readFileSync(resolve(root, path), 'utf8')));
   const checks = [], contexts = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
@@ -279,7 +356,7 @@ export async function runInputAudit(root, { measureSource = true } = {}) {
     }
   }
   const delivery = check('actual-pointer-wrapper-boundaries', '61 contexts x per-slot zone edges/neighbours/centres at identity CSS geometry; actual busy/primary/coordinate/router/registry chain; compare pre-reducer key/cursor only');
-  const live = inputHostHarness(host, rules);
+  const live = inputHostHarness(host, rules, hostModules);
   for (const context of contexts) for (const [x, y] of boundaryPoints(context.slot, tables)) {
     live.reset(makeState(rules, context.slot, context.popup, context.cursor));
     // The press stores the point (MainFrame_setTouchPoint @0x5be18); the

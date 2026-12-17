@@ -9,8 +9,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { verifyMapRecord, NPC_CORPUS_SHA, NPC_MAP_IDS } from './rop1-npc-fast-audit.mjs';
 import { nativeViewport, nativeCenter } from './rop1-cursor-fast-audit.mjs';
@@ -109,6 +108,7 @@ export async function loadVmBoundaryModules(root) {
   const m = Object.fromEntries(await Promise.all(Object.entries({ core: 'src/game/vm.js', script: 'src/game/script.js', state: 'src/game/state.js' })
     .map(async ([key, name]) => [key, await import(pathToFileURL(resolve(root, name)).href)])));
   m.spritesJson = JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8'));
+  m.hostModules = await loadRop1AuditHostModules(root);
   return m;
 }
 export function vmFixture(m, w = 1024, h = 1024) {
@@ -253,27 +253,32 @@ export function replaySkipMovement(m) {
   return { positions: t, focus_cancel: cancel, opcode8_duplicate: center };
 }
 
-// Real app gameStep, one real VM tick. Rendering, timers and I/O are recorders.
+// Real modular Pack-1 gameStep, one real VM tick. Rendering, timers and I/O are recorders.
 export function vmStepHost(host, s) {
   let tickCalls = 0; const tick = s.tick.bind(s); s.tick = () => { tickCalls++; return tick(); };
-  const effects = [], empty = () => {}, c = { session: s, mg: null, paused: false, nativeMenu: { isOpen: () => false },
-    timerRun: { running: false, remainingMs: 0 }, gate: { isCurrent: () => true }, lastSnap: s.snapshot(),
-    lastDialogueKey: null, lastMapId: s.mapId, gameFrame: 0, pageIndex: 0, revealShown: 0, portraits: { reset: empty },
-    processEffects: xs => effects.push(...xs), isRoomIdle: () => false, dialogueKeyOf: () => null, syncPlacedBank: empty,
-    mapTitleText: () => null, notify: empty, ensureTrack: empty, trackKeyFor: () => null, renderGame: empty,
-    mountMinigame: empty, INSPECT: false, pauseWithBoundary: e => { throw e; }, wrapHalt: e => new Error(e.message),
-    // Process-owner state/gates that the real gameStep reads before its VM tick
-    // (quicksave/menu admission, room-timer resume, native BGM service, B20 choice-point
-    // consumer). All are inert here: nothing is admitted, no overlay/choice owns input, no
-    // timer resumes. The extracted gameStep is the only real function, so its collaborators
-    // are explicit doubles; serviceNativeMapBgm only drives the audio owner (26d8ddcc) and
-    // consumeNativeChoicePoint only services an active select popup, never touching the VM.
-    // Any further owner gate that a later gameStep change reads stays a ReferenceError here.
-    request: 1, screen: 'game', halt: false, secondary: null, miniLoaderOwner: null, choiceOwner: null,
-    minimapController: { isOpen: () => false }, quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false,
+  const effects = [], empty = () => {};
+  const c = createRop1AuditContext({
+    session: s, mg: null, paused: false, timerRun: { running: false, remainingMs: 0 },
+    gate: { issue: () => 1, isCurrent: () => true }, lastSnap: s.snapshot(),
+    lastDialogueKey: null, lastMapId: s.mapId, gameFrame: 0, pageIndex: 0, revealShown: 0,
+    INSPECT: false, request: 1, screen: 'game', halt: null, secondary: null, miniLoaderOwner: null, choiceOwner: null,
     pendingNativeQuickSave: null, pendingNativeMenuOpen: null, pendingRoomTimerResume: null,
-    pendingQuickSaveIsCurrent: () => false, serviceNativeMapBgm: empty, consumeNativeChoicePoint: empty };
-  vm.createContext(c); vm.runInContext(host.source, c); return { step: () => c.gameStep(1), effects, ctx: c, tickCalls: () => tickCalls };
+    dom: {},
+    ports: { portraits: { reset: empty }, paintOwner: { busy: () => false },
+      minimapController: { isOpen: () => false }, nativeMenu: { isOpen: () => false, snapshot: () => ({ open: false, choiceRef: false }) } },
+    api: {
+      // Process-owner gates that gameStep reads before its VM tick. They are
+      // inert here: nothing is admitted, no overlay/choice owns input, no timer
+      // resumes. serviceNativeMapBgm only drives the audio owner (26d8ddcc)
+      // and consumeNativeChoicePoint only services an active select popup.
+      processEffects: xs => effects.push(...xs), isRoomIdle: () => false, dialogueKeyOf: () => null,
+      syncPlacedBank: empty, mapTitleText: () => null, notify: empty, ensureTrack: empty, trackKeyFor: () => null,
+      renderGame: empty, mountMinigame: empty, pauseWithBoundary: e => { throw e; }, wrapHalt: e => new Error(e.message),
+      quickSaveOwnsInput: () => false, frameErrorOwnsGameplay: () => false, pendingQuickSaveIsCurrent: () => false,
+      serviceNativeMapBgm: empty, consumeNativeChoicePoint: empty,
+    },
+  }, host.hostModules ?? null);
+  return { step: () => c.api.gameStep(1), effects, ctx: c, tickCalls: () => tickCalls };
 }
 export function replaySkipBarriers(m, host, corpus) {
   const rows = [];
@@ -389,7 +394,7 @@ export async function runVmBoundaryAudit(root, { measureSource = true } = {}) {
     'rop1-minigame-fast-audit.mjs', 'rop1-npc-fast-audit.mjs', 'rop1-cursor-fast-audit.mjs'].map(p => resolve(HERE, p))];
   const hashes = files.map(p => sha(readFileSync(p))), before = measureSource ? fingerprint(root) : null;
   const proof = readVmBoundaryContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32'))), m = await loadVmBoundaryModules(root);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), ['gameStep']);
+  const host = { ...extractHostFunctions(readRop1HostSources(root), ['gameStep']), hostModules: m.hostModules };
   const corpus = readVmCorpus(root, m), flash = replayFlash(m, proof.flashMultiplier), movement = replaySkipMovement(m);
   const barriers = replaySkipBarriers(m, host, corpus), skipWrites = replaySkipWrites(m, corpus), boundaries = replayBoundaries(m);
   const summary = { movement_cases: movement.positions.comparisons, movement_differences: movement.positions.differences,

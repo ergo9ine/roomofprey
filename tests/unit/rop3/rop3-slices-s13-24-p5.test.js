@@ -15,18 +15,16 @@ import { createRoP3SelectAdapter } from '../../../src/packs/rop3/ui/select.js';
 import { attachRop3Display, rop3DisplayGeometry, rop3DisplayPoint } from '../../../src/render/rop1-display.js';
 import { chromePath } from '../../helpers/chrome-path.mjs';
 import { bootPack3 } from '../../helpers/rop3-boot-fixture.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { scheduledHost } from '../../helpers/rop3-s21-host.js';
 import { driveSession, sliceHost } from '../../helpers/rop3-s21-r2-host.js';
-import { appFunctions, appSource } from '../../helpers/rop3-s21-r2-source.js';
 import assert from 'node:assert/strict';
 import fs, { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import path, { dirname, extname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -62,6 +60,26 @@ function __restoreGlobals(snap) {
   }
 }
 
+/** Inert browser surfaces (pixels/audio/DOM) for the headless host lanes. */
+function hostAdapterStubs() {
+  const noop = () => {};
+  return {
+    saves: { requestQuickSave: () => null, dismiss: noop, quickSavePopup: null },
+    audio: { poll: noop, handle: noop, suspend: noop, resume: noop, noteGesture: noop },
+    gameover: { status: () => ({}) },
+    credits: { status: () => ({}) },
+    title: {
+      paint: noop, tick: () => 0, status: () => ({}),
+      handlePointer: () => 'none', handleKey: () => 'none',
+      mount: noop, unmount: noop, openMainMenu: noop,
+    },
+    menu: { status: () => ({ popup: false }), handlePointer: () => 'none', handleKey: () => 'none' },
+    select: { status: () => ({ mounted: false }), mount: noop, unmount: noop, handleKey: () => 'none', paint: noop },
+    front: { hideNotify: noop },
+    hud: { handlePointer: () => null },
+  };
+}
+
 // --- tests/rop3-s21-r2-frame-transaction.test.js ---
 {
   const __gSnap = __snapshotGlobals();
@@ -77,45 +95,83 @@ function __restoreGlobals(snap) {
  *  MainFrame_Process (@0x6e4d8) increments the global counter once per such
  *  completed delivery, so no second Process can run behind a slow Render.
  *
- *  The test runs the production rop3Pump + rop3GameSlice of src/app.js on the
- *  out-of-game main-menu path whose paint (art decoding) is the slow async part.
+ *  The test runs the production rop3Pump + rop3GameSlice of
+ *  src/packs/rop3/host/frame-loop.js on the out-of-game main-menu path whose
+ *  paint (art decoding) is the slow async part.
  */
 
-const code = appFunctions(['rop3Pump', 'rop3GameSlice', 'rop3SyncElementFrameRate']);
-
+/**
+ * Headless production main-menu host: the real modular host stack (the same
+ * one `installRop3HostStack` boots in the browser) over a minimal session bag.
+ * Only the main-menu art decode (the front paint) is held open; the pump,
+ * slice admission, playtime fold and timer re-arm are the shipped lanes.
+ */
 function menuHost() {
+  const noop = () => {};
   let clock = 1000;
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
   const log = { process: 0, playtime: 0, paints: 0 };
-  const c = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: false,
-    rop3PumpLastTs: 0, rop3FramePeriodMs: 50,
-    canvas: { dataset: {} }, performance: { now: () => clock }, requestAnimationFrame: () => {},
-    rop3GameStarted: false, rop3SliceBusy: false, rop3Mini: null,
-    rop3RoomWallPendingMs: 0, rop3PlayWallPendingMs: 0, rop3RoomWallFracMs: 0,
-    rop3Shell: { menu: null, leaf: null, front: { surface: 'main' }, collection: null, titleLeaf: null },
-    rop3Host: { saves: {}, audio: { poll() {} } },
-    // MainFrame_Process counter (@0x6e4d8): the production slice calls it once per delivery.
-    rop3: { session: { _hostPumpDeadline: 1000 }, stepMainFrame: () => { log.process += 1; } },
-    rop3PlaytimeSlice: () => { log.playtime += 1; },
-    rop3GameMenuSlice: () => {}, rop3QuickMenuSlice: () => {}, rop3NotebookSlice: () => {},
-    rop3QuickSaveBandSlice: () => {}, rop3MissionPopSlice: () => {}, rop3PaintFrame: () => {},
-    // The only slow part: the main-menu art decode awaited by the front paint.
-    rop3FrontSlice: async () => { log.paints += 1; await gate; },
+  // MainFrame_Process counter (@0x6e4d8): the production slice calls it once
+  // per admitted delivery.
+  const playClock = {
+    started: true, paused: 0, _runMs: 0,
+    get runMs() { return this._runMs; },
+    set runMs(value) { if (value !== this._runMs) log.playtime += 1; this._runMs = value; },
   };
-  vm.runInContext(code, vm.createContext(c));
-  return { c, log, setClock: (t) => { clock = t; }, release: () => release() };
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: {
+        _hostPumpDeadline: 1000, nativeFaulted: false,
+        game: {}, wait: null, mapId: 0, funcQueue: [], world3Hooks: {},
+      },
+      stepMainFrame: () => { log.process += 1; },
+    },
+    hostAdapters: hostAdapterStubs(),
+    cOverrides: {
+      rop3GameMenuSlice: noop,
+      rop3QuickMenuSlice: noop,
+      rop3NotebookSlice: noop,
+      rop3MissionPopSlice: noop,
+      rop3QuickSaveBandSlice: noop,
+      rop3PaintFrame: noop,
+      rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 4],
+      performance: { now: () => clock },
+      // The only slow part: the main-menu art decode awaited by the front paint.
+      rop3FrontSlice: async () => { log.paints += 1; await gate; },
+    },
+  });
+  // The committed harness keeps the wall-clock seam off so the deadline uses
+  // the monotonic rAF sample this fixture replaces.
+  delete c.rop3WallNow;
+  c.rop3MonotonicNow = () => clock;
+  c.perfNowMs = () => clock;
+  const frame = c.state.frame;
+  c.state.session.gameStarted = false;
+  frame.appHidden = false;
+  frame.pumpLastTs = 1000;
+  frame.periodMs = 50;
+  frame.roomWallPendingMs = 0;
+  frame.roomWallFracMs = 0;
+  frame.playWallPendingMs = 50;
+  frame.playClock = playClock;
+  c.state.shell.shell.front = { surface: 'main' };
+  /** One kernel poll: let the production microtask chain start its slice. */
+  const pump = async (ts) => {
+    clock = ts;
+    c.rop3Pump(ts);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  return { c, log, setClock: (t) => { clock = t; }, release: () => release(), pump };
 }
 
 test('S21-01: no second MainFrame_Process or frame work runs while a 120 ms main-menu paint is pending', async () => {
   const h = menuHost();
-  h.c.rop3Pump(1000); // timerCB #1: Process + Render start; the paint awaits its art
+  await h.pump(1000); // timerCB #1: Process + Render start; the paint awaits its art
   assert.equal(h.log.process, 1);
   assert.equal(h.log.paints, 1);
   for (const t of [1050, 1100]) { // later due callbacks while the transaction is still open
-    h.setClock(t);
-    h.c.rop3Pump(t);
+    await h.pump(t);
   }
   assert.equal(h.log.process, 1, 'the global frame counter advances once per completed delivery');
   assert.equal(h.log.playtime, 1, 'no frame-count work (clocks, saves, toasts) runs behind the pending paint');
@@ -125,8 +181,7 @@ test('S21-01: no second MainFrame_Process or frame work runs while a 120 ms main
   await new Promise((resolve) => setImmediate(resolve));
   // MyTimer_setTimerAfterPaint @0x7e94c: delay = max(50 - 120, 10) from the completion clock.
   assert.equal(h.c.rop3.session._hostPumpDeadline, 1130, 'rearmed at completion (1120) + 10 ms floor');
-  h.setClock(1121);
-  h.c.rop3Pump(1121); // 1121 + 10 > 1130: the next delivery runs now
+  await h.pump(1121); // 1121 + 10 > 1130: the next delivery runs now
   assert.equal(h.log.process, 2);
   assert.equal(h.log.paints, 2);
 });
@@ -152,9 +207,9 @@ test('S21-01: no second MainFrame_Process or frame work runs while a 120 ms main
  *  drawing; the next LoadFrame_Process @0x6d8cc frees/reloads the origin room
  *  (@0x6d974-@0x6d978) and that frame renders it.
  *
- *  The test drives the production resolveRoP3Minigame of src/app.js over the
- *  real scene-39 session (entry function 0 requests timed mini slot 7) with the
- *  ordinary failure result.
+ *  The test drives the production resolveRoP3Minigame of
+ *  src/packs/rop3/host/minigames.js over the real scene-39 session (entry
+ *  function 0 requests timed mini slot 7) with the ordinary failure result.
  */
 
 test('S21-09: minigame exit does not repaint the old room while the return loader is pending', async () => {
@@ -172,10 +227,8 @@ test('S21-09: minigame exit does not repaint the old room while the return loade
       publishRoP3VmState: () => {},
       notify: () => {},
       drainRoP3Audio: () => {},
-      rop3Session: { minigameResolve: (pack) => h.s.resolveMinigame(pack) },
     },
   });
-  vm.runInContext(appFunctions(['resolveRoP3Minigame']), h.c);
   const s = h.s;
   driveSession(s, (x) => x.wait === 'minigame');
   assert.equal(s.pendingRequest?.slot, 7, 'shipped scene 39 requests mini slot 7');
@@ -215,8 +268,9 @@ test('S21-09: minigame exit does not repaint the old room while the return loade
  *  frame, never beside the owner's still-pending async paint.
  *
  *  The test runs the production rop3Pump/rop3GameSlice/rop3MissionPopSlice of
- *  src/app.js over the real scene-82 session and its shipped function 34
- *  (op101 mission 10), with the frame's room paint held open.
+ *  src/packs/rop3/host/frame-loop.js over the real scene-82 session and its
+ *  shipped function 34 (op101 mission 10), with the frame's room paint held
+ *  open.
  */
 
 test('S21-02: the mission toast is stepped after the award frame owner paint completed', async () => {
@@ -310,7 +364,7 @@ test('S21-02: the mission toast is stepped after the award frame owner paint com
  *  the Render. The browser's image promises are the only window: the painter
  *  must re-check the owner after every await.
  *
- *  The test runs the production paintNotebookHud of src/packs/rop3/core/boot.js over
+ *  The test runs the production paintNotebookHud of src/packs/rop3/host/boot.js over
  *  the shipped art and closes the leaf while the first image decode is held.
  */
 
@@ -376,7 +430,6 @@ test('S21-V02: the popup arrow follows the shared MainFrame word through the 100
       getRoP3ItemName: 0, getCharName: 0, getKeywordSubect: 0, getProfileSubect: 0,
     },
   });
-  vm.runInContext(appFunctions(['rop3MainFrameWord']), h.c);
   const s = h.s;
   s.dialogueRevealProbe = () => true;
   s.dialogueRevealStep = () => {};
@@ -417,42 +470,60 @@ test('S21-V02: the popup arrow follows the shared MainFrame word through the 100
  *  @0x6d944 installs the game/event owner for that same frame's Render.
  *
  *  The test runs the production rop3Pump/rop3GameSlice/stageRoP3Opening of
- *  src/app.js: the title callback stages the opening, and the pump's next
- *  frame is the one that loads and renders it.
+ *  src/packs/rop3/host/session-bridge.js + frame-loop.js: the title callback
+ *  stages the opening, and the pump's next frame is the one that loads and
+ *  renders it.
  */
 
 test('S21-10: the staged new-game opening runs inside the next frame, not the input callback', async () => {
-  assert.match(appSource, /newGame: \(\) => stageRoP3Opening\(\)/,
+  const bridge = readFileSync(new URL('../../../src/packs/rop3/host/session-bridge.js', import.meta.url), 'utf8');
+  assert.match(bridge, /newGame: \(\) => c\.stageRoP3Opening\(\)/,
     'StartMenu activation stages the lw3 loader request instead of opening the run');
   const opened = [];
-  const ctx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: false,
-    rop3PumpLastTs: 0, rop3FramePeriodMs: 50,
-    canvas: { dataset: {} }, performance: { now: () => 1000 }, requestAnimationFrame: () => {},
-    rop3GameStarted: false, rop3SliceBusy: false, rop3Mini: null,
-    rop3RoomWallPendingMs: 0, rop3PlayWallPendingMs: 0, rop3RoomWallFracMs: 0,
-    rop3Shell: { menu: null, leaf: null, front: null, collection: null, titleLeaf: null },
-    rop3Host: { saves: {}, audio: { poll() {} } },
-    rop3: { session: { _hostPumpDeadline: 1000 }, stepMainFrame: () => {} },
-    rop3PlaytimeSlice: () => {}, rop3GameMenuSlice: () => {}, rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {}, rop3QuickSaveBandSlice: () => {}, rop3MissionPopSlice: () => {},
-    rop3PaintFrame: () => {},
-    // The lw3 body itself (LoadFrame_Process) is the opener.
-    beginRoP3Opening: async () => { opened.push('load'); return { mapId: 0, wait: 'delay' }; },
-  };
-  vm.runInContext(appFunctions(['rop3Pump', 'rop3GameSlice', 'rop3SyncElementFrameRate', 'rop3SyncElementFrameRate', 'stageRoP3Opening']),
-    vm.createContext(ctx));
+  const noop = () => {};
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: {
+        _hostPumpDeadline: 1000, nativeFaulted: false,
+        game: {}, wait: null, mapId: 0, funcQueue: [], world3Hooks: {},
+      },
+    },
+    hostAdapters: hostAdapterStubs(),
+    cOverrides: {
+      rop3GameMenuSlice: noop,
+      rop3QuickMenuSlice: noop,
+      rop3NotebookSlice: noop,
+      rop3MissionPopSlice: noop,
+      rop3QuickSaveBandSlice: noop,
+      rop3PaintFrame: noop,
+      rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 4],
+      performance: { now: () => 1000 },
+      // The lw3 body itself (LoadFrame_Process) is the opener.
+      beginRoP3Opening: async () => { opened.push('load'); return { mapId: 0, wait: 'delay' }; },
+    },
+  });
+  delete c.rop3WallNow;
+  c.rop3MonotonicNow = () => 1000;
+  c.perfNowMs = () => 1000;
+  const frame = c.state.frame;
+  c.state.session.gameStarted = false;
+  frame.appHidden = false;
+  frame.pumpLastTs = 1000;
+  frame.periodMs = 50;
+  frame.roomWallPendingMs = 0;
+  frame.roomWallFracMs = 0;
+  frame.playWallPendingMs = 0;
   let settled = null;
-  const staged = ctx.stageRoP3Opening();
+  const staged = c.stageRoP3Opening();
   staged.then((value) => { settled = value; });
   await new Promise(setImmediate);
   assert.equal(opened.length, 0, 'the key callback only installs the lw3 request');
   assert.equal(settled, null, 'the opening has not run before a host frame');
-  ctx.rop3Pump(1000); // timerCB: LoadFrame_Process owns this frame
+  c.rop3Pump(1000); // timerCB: LoadFrame_Process owns this frame
   for (let i = 0; i < 4; i += 1) await new Promise(setImmediate);
   assert.deepEqual(opened, ['load'], 'LoadFrame_Process runs once in the next frame');
   assert.deepEqual(settled, { mapId: 0, wait: 'delay' }, 'the start continues with the loaded opening');
-  ctx.rop3Pump(1060);
+  c.rop3Pump(1060);
   for (let i = 0; i < 4; i += 1) await new Promise(setImmediate);
   assert.deepEqual(opened, ['load'], 'no second loader frame');
 });
@@ -477,8 +548,9 @@ test('S21-10: the staged new-game opening runs inside the next frame, not the in
  *  active at @0x4639c; the same Render draws staff Y=397). No extra scheduled
  *  callback is needed to mount a terminal.
  *
- *  The test runs the production rop3Pump/rop3GameSlice of src/app.js over the
- *  shipped scene 112 entry, whose function 0 reaches op18(13) at offset 172
+ *  The test runs the production rop3Pump/rop3GameSlice of
+ *  src/packs/rop3/host/frame-loop.js over the shipped scene 112 entry, whose
+ *  function 0 reaches op18(13) at offset 172
  *  (VFS byte offset 3830098) after a delay.
  */
 
@@ -512,13 +584,14 @@ test('S21-07: the gameover entered by the event tick is mounted and painted in t
   // The pixel typewriter is abstracted: every glyph run counts as revealed.
   s.dialogueRevealProbe = () => true;
   s.dialogueRevealStep = () => {};
-  let ts = 1000;
   let entered = null;
   for (let i = 0; i < 600 && entered === null; i += 1) {
-    ts += 50;
     events.length = 0;
     const before = s.wait;
-    await h.pump(ts);
+    // One production EventMgr_Render transaction per frame (the native
+    // Process/Render the terminal assertion covers). The browser's own
+    // presentation repaint is outside that transaction.
+    await h.c.rop3GameSlice();
     if (s.wait !== before && (s.wait === 'gameover' || s.wait === 'credits')) {
       entered = { frame: i, from: before, events: [...events] };
     }
@@ -526,6 +599,7 @@ test('S21-07: the gameover entered by the event tick is mounted and painted in t
     else if (s.wait === 'popup' && s.popup !== null) s.dismissPopup();
     else if (s.wait === 'select') s.respondSelect(0);
   }
+  assert.equal(h.c.canvas.dataset.rop3HostError, undefined);
   assert.ok(entered, 'the shipped scene 112 entry reaches op18');
   assert.deepEqual(entered.events, ['mount', 'tick', 'paint'],
     `EventMgr_Render draws the terminal it just entered (frame ${entered.frame}): ${entered.events}`);
@@ -556,7 +630,9 @@ test('S21-07: the gameover entered by the event tick is mounted and painted in t
  */
 
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
-const source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
+const hostSource = (name) => fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', name), 'utf8');
+const quickMenuSource = hostSource('quick-menu.js');
+const collectionSource = hostSource('collection-front.js');
 
 function freshQ() {
   return {
@@ -598,13 +674,13 @@ test('collection painter: a retired page writes no canvas op (collection closed 
 });
 
 test('host wiring: bag leaf identity and collection view generation gate every paint', () => {
-  assert.match(source, /isCurrent: \(\) => rop3Shell\.leaf === leaf && leaf\.kind === 'item' && leaf\.qm === q/,
+  assert.match(quickMenuSource, /isCurrent: \(\) => rop3QmLeaf\(c\) === leaf && leaf\.kind === 'item' && leaf\.qm === q/,
     'the bag painter owns the live leaf');
-  assert.match(source, /const gen = cs\.gen \| 0;/,
+  assert.match(collectionSource, /const gen = cs\.gen \| 0;/,
     'a collection paint captures its view generation');
-  assert.match(source, /isCurrent: \(\) => rop3Shell\.collection === cs && \(cs\.gen \| 0\) === gen/,
+  assert.match(collectionSource, /isCurrent: \(\) => shellOf\(c\)\.collection === cs && \(cs\.gen \| 0\) === plan\.gen/,
     'closing or changing the collection view retires the paint');
-  assert.match(source, /cs\.gen = \(cs\.gen \| 0\) \+ 1;/,
+  assert.match(collectionSource, /cs\.gen = \(cs\.gen \| 0\) \+ 1;/,
     'rop3CollSetView advances the generation');
 });
     });
@@ -632,7 +708,8 @@ test('host wiring: bag leaf identity and collection view generation gate every p
  */
 
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
-const source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
+const frameLoopSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+const roomPaintSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'room-paint.js'), 'utf8');
 
 function recordDraws(renderer) {
   const calls = [];
@@ -801,13 +878,15 @@ for (const scene of [1, 105]) test(`production pump -> slice -> banner -> render
 test('host wiring: the pump owns one advance id per scheduled frame and passes it to both painters', () => {
   // The callback sequence is published before the slice; re-arming the timer
   // afterwards cannot change the id observed by either painter.
-  assert.match(source, /pumpState\._hostFrameSeq = \(pumpState\._hostFrameSeq \?\? 0\) \+ 1;/,
+  assert.match(frameLoopSource, /pumpState\._hostFrameSeq = \(pumpState\._hostFrameSeq \?\? 0\) \+ 1;/,
     'one new scheduled-frame id per timer callback');
-  const publish = source.indexOf('pumpState._hostFrameSeq =');
-  assert.ok(publish < source.indexOf('await rop3GameSlice();', publish), 'publish before the production slice');
-  assert.match(source, /rop3\.renderRoom\(\{ animate: true, eventTop: !text, closeUp: true, advanceToken: rop3\.session\?\._hostFrameSeq \?\? 0 \}\)/,
+  const publish = frameLoopSource.indexOf('pumpState._hostFrameSeq =');
+  assert.ok(publish < frameLoopSource.indexOf('sliceResult = rop3GameSlice(c);', publish), 'publish before the production slice');
+  assert.match(roomPaintSource, /const advanceToken = c\.rop3\.session\?\._hostFrameSeq \?\? 0;/,
+    'dialogue/select frame paints read the scheduled-frame id');
+  assert.match(roomPaintSource, /animate: Boolean\(rop3OptionOrDefault\(opts\.animate, true\)\), eventTop: !text, advanceToken,/,
     'dialogue/select frame paints pass the scheduled-frame id');
-  assert.match(source, /rop3\.renderRoom\(\{ animate: true, closeUp: true, advanceToken: rop3\.session\?\._hostFrameSeq \?\? 0 \}\)/,
+  assert.match(roomPaintSource, /animate: true, advanceToken: c\.rop3\.session\?\._hostFrameSeq \?\? 0, stepClock: opts\.advance !== false,/,
     'every room+band repaint passes the scheduled-frame id');
 });
     });
@@ -837,30 +916,6 @@ test('host wiring: the pump owns one advance id per scheduled frame and passes i
  */
 
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
-const ast = parse(appSrc, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-let fnSlice = null;
-const selectMethodSnippets = [];
-function walkAst(node) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3Session') {
-    for (const p of node.init.properties) {
-      if (p.key?.name && p.key.name.startsWith('select')) {
-        selectMethodSnippets.push(appSrc.slice(...p.range));
-      }
-    }
-  }
-  if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3GameSlice') {
-    fnSlice = appSrc.slice(...node.range);
-  }
-  for (const v of Object.values(node)) {
-    if (Array.isArray(v)) v.forEach(walkAst);
-    else if (v && typeof v === 'object') walkAst(v);
-  }
-}
-walkAst(ast);
 
 function makeAdapter(overrides = {}) {
   const sel = {
@@ -921,13 +976,15 @@ test('paint(50) executes the current-clock strip on the canvas', () => {
 });
 
 test('wiring: production select frame paints before the tick with the shared draw timestamp', async () => {
-  // Behavioral wiring check (no source regex): the production host slice
-  // (rop3GameSlice extracted from src/app.js) with the production select
-  // adapter, seam and VM tick. Native EventMgr_drawSTimer @0x48ec0-0x48f18
-  // samples MC_knlCurrentTime once per draw (bank + now - start); the paint
-  // preview and the tick banking share that draw timestamp, and the paint
-  // runs before the post-draw phase progression tick (@0x493f8-0x4941c).
-  assert.ok(fnSlice, 'rop3GameSlice found in app.js');
+  // Behavioral wiring check: the production host slice (the stack installed by
+  // installRop3HostStack) with the production select adapter, seam and VM tick.
+  const h = await sliceHost({
+    scene: 0,
+    ctxExtra: {
+      rop3PaintRoomAndDialogue: async () => {},
+      rop3RenderRoomWithBand: async () => {},
+    },
+  });
   const hex = '5a0a012c2d2e01'; // op90 10 s timed select
   const map = {
     id: 0, imageId: 0, doors: [],
@@ -941,14 +998,18 @@ test('wiring: production select frame paints before the tick with the shared dra
   });
   session.enterMap(0);
   assert.equal(session.wait, 'select');
-  const seamCtx = vm.createContext({
-    rop3: { session }, canvas: { dataset: {} }, rop3StimerImage: () => null,
-    rop3Shell: { menu: null, leaf: null }, rop3OpenGameMenu: () => 'menu',
-  });
-  vm.runInContext(`globalThis.sessionSeam = { ${selectMethodSnippets.join(',\n')} };`, seamCtx);
+  h.c.rop3.session = session;
+  h.c.state.session.gameStarted = true;
+  h.c.state.shell.shell.menu = null;
+  h.c.state.shell.shell.leaf = null;
+  h.c.state.frame.roomWallPendingMs = 50;
+  h.c.state.frame.roomWallFracMs = 0;
   const wall = { now: 990 };
+  h.c.rop3WallNow = () => wall.now;
+  h.c.nowMs = () => wall.now;
+  const seam = h.c.state.session.sessionObj;
   const adapter = createRoP3SelectAdapter({
-    publish: () => {}, session: seamCtx.sessionSeam, now: () => wall.now,
+    publish: () => {}, session: seam, now: () => wall.now,
     deviceSize: () => ({ W: 240, H: 400 }), deviceCenter: () => ({ CX: 120, CY: 200 }),
     selectM: () => 20,
   });
@@ -957,37 +1018,22 @@ test('wiring: production select frame paints before the tick with the shared dra
   const order = [];
   const realTick = session.tick.bind(session);
   session.tick = (ms, now) => { order.push(['tick', ms, now]); return realTick(ms, now); };
-  const noop = () => {};
-  const sandbox = {
-    rop3: { session, stepMainFrame: noop, prepareDialogueFaces: async () => {}, paintBattleFrame: noop },
-    canvas: { dataset: {} }, rop3SliceBusy: false, rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      select: { paint: (ms, now) => { order.push(['paint', ms, now]); return adapter.paint(ms, now); } },
-      audio: { poll: noop }, saves: {},
-    },
-    rop3SelectFrameNo: 0, rop3RoomWallPendingMs: 50, rop3RoomWallFracMs: 0,
-    rop3PlayWallPendingMs: 0, rop3Fx: {}, rop3PumpWallLastMs: 1000, rop3PumpLastTs: 1000,
-    rop3WallNow: () => wall.now, rop3PaintRoomAndDialogue: async () => {},
-    syncRoP3SelectMount: noop, publishRoP3VmState: noop, rop3PaintWaitOverlays: noop,
-    rop3PublishWorld3Dispatch: noop, drainRoP3Audio: noop,
-    rop3ConsumeMainMenuHandoff: () => false, rop3FinishWorldDispatchJournal: noop,
+  h.c.state.session.host.select = {
+    paint: (ms, now) => { order.push(['paint', ms, now]); return adapter.paint(ms, now); },
   };
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(`${fnSlice}\nglobalThis.slice = rop3GameSlice;`, ctx);
   wall.now = 990;
   adapter.handleKey('down');
   // Slow first draw at 1060 after a 50 ms pump slice.
   wall.now = 1060;
-  await ctx.slice();
-  assert.equal(sandbox.canvas.dataset.rop3HostError, undefined);
+  await h.c.rop3GameSlice();
+  assert.equal(h.c.canvas.dataset.rop3HostError, undefined);
   assert.deepEqual(order.map((o) => o[0]), ['paint', 'tick'],
     'EventMgr_drawSTimer runs before the post-draw phase progression tick');
   assert.equal(order[0][1], 50, 'paint still receives the pump slice ms');
   assert.equal(order[0][2], 1060, 'paint receives the draw timestamp');
   assert.equal(order[1][2], 1060, 'tick banks the same draw timestamp');
   assert.equal(session.select.timerElapsedMs, 70, '1060 - 990: the full key-to-draw tail');
-  const st = seamCtx.sessionSeam.selectState();
+  const st = seam.selectState();
   assert.equal(st.timerPaused, false);
   assert.equal(st.timerPendingStartMs, null, 'the key start was consumed by the draw');
   assert.equal(st.timerLastSampleMs, 1060, 'the seam carries the STimer draw sample');
@@ -1149,16 +1195,33 @@ test('S22-01: attachRop3Display places the frame at the truncated origin', () =>
   assert.equal(wide.wrap.style.height, '800px');
 });
 
-test('S22-01: startRoP3 is the only boot that installs the pack-3 presenter', () => {
-  const pack3 = readFileSync(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
-  const start3 = pack3.indexOf('async function startRoP3(');
-  assert.ok(start3 > 0, 'startRoP3 is declared in src/packs/rop3/index.js');
-  assert.equal(pack3.includes('attachRop3Display(canvas)'), true);
-  assert.equal(pack3.split('attachRop3Display').length - 1, 2);
-  for (const rel of ['src/packs/rop2/index.js', 'src/packs/rop4/index.js', 'src/packs/rop5/index.js', 'src/packs/rop6/index.js']) {
-    const abs = resolve(ROOT, rel);
-    if (existsSync(abs)) {
-      assert.equal(readFileSync(abs, 'utf8').includes('attachRop3Display'), false, `${rel} must not install pack-3 presenter`);
+test('S22-01: the pack-3 session host is the only boot that installs the pack-3 presenter', async () => {
+  const pack3 = await readFile(resolve(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+  const session = await readFile(resolve(ROOT, 'src/packs/rop3/host/session.js'), 'utf8');
+  // The plugin entrypoint wires the session host; it never installs the
+  // presenter itself.
+  assert.match(pack3, /import \{ createRop3SessionHost \} from '\.\/host\/session\.js';/,
+    'the pack-3 plugin entrypoint wires createRop3SessionHost');
+  assert.match(pack3, /create: createRop3SessionHost/,
+    'ROP3_PLUGIN creates the session host');
+  assert.equal(pack3.includes('attachRop3Display'), false,
+    'the plugin entrypoint must not install the presenter directly');
+  // The session host owns the one presenter install on the live canvas.
+  assert.match(session, /import \{ attachRop3Display \} from '\.\.\/\.\.\/\.\.\/render\/rop1-display\.js';/,
+    'host/session.js imports the pack-3 presenter');
+  assert.equal(session.split('attachRop3Display(').length - 1, 1,
+    'host/session.js installs the presenter exactly once');
+  assert.match(session, /c\.state\.session\.display = c\.canvas \? attachRop3Display\(c\.canvas\) : null;/,
+    'the presenter is installed on the live canvas');
+  // No other pack entrypoint or host may install the pack-3 presenter.
+  for (const pack of ['rop2', 'rop4', 'rop5', 'rop6']) {
+    const dir = resolve(ROOT, 'src', 'packs', pack);
+    if (!existsSync(dir)) continue;
+    for (const rel of fs.readdirSync(dir, { recursive: true })) {
+      if (!String(rel).endsWith('.js')) continue;
+      const file = resolve(dir, String(rel));
+      assert.equal(readFileSync(file, 'utf8').includes('attachRop3Display'), false,
+        `src/packs/${pack}/${String(rel).replaceAll('\\', '/')} must not install pack-3 presenter`);
     }
   }
   const display = readFileSync(resolve(ROOT, 'src/render/rop1-display.js'), 'utf8');
@@ -1798,7 +1861,8 @@ test('S23-06 the persisted c_d purchase lane is what the map load reads', async 
  *    @0x7f768 -> @0x7f6c8 (disarm + flag 0).
  *
  *  The test drives the real front/net adapters and the deferred local service;
- *  the host route (src/app.js rop3OnAppHide) calls the same hideNotify.
+ *  the host route (src/packs/rop3/host/frame-loop.js rop3OnAppHide) calls the
+ *  same hideNotify.
  */
 
 

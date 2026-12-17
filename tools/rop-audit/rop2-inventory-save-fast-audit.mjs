@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-// SaveEndSwitch's live item rollback and time-gameover item-range audit.
-// Original script records are byte-bound; isolated op15 is NOT story reachability.
+// SaveEndSwitch's live item rollback and time-gameover item-range audit on the
+// real modular host lanes. Original script records are byte-bound; isolated
+// op15 is NOT story reachability.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -9,7 +10,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 import { createEndSaveHost, extractEndSaveHost } from './rop2-collection-save-fast-audit.mjs';
@@ -54,7 +54,9 @@ export function nativeItemLoad(bytes) {
   for (let i = 0; i < 12; i++) {
     const type = b.readInt16LE(i * 2);
     if (type === -1) { empty = true; continue; }
-    assert.ok(!empty && type >= 0 && type <= 199, 'Only reviewed dense records accepted'); itemSlots.push(s8(type));
+    // Native slots are 16-bit (masked store @0x56eec, halfword load @0x57850
+    // into @0x5785c), so 128..199 load verbatim — no signed-int8 truncation.
+    assert.ok(!empty && type >= 0 && type <= 199, 'Only reviewed dense records accepted'); itemSlots.push(type);
   }
   return { itemSlots, collSwitch: b[24] };
 }
@@ -111,12 +113,14 @@ function readCorpus(root, decode) {
   return { records, sites, scenes: maps.scenes.length, chunks: maps.scenes.reduce((n, s) => n + s.functions.chunks.length, 0) };
 }
 export function extractItemHost(source) {
-  const names = ['gameoverId', 'gameoverFlushEndings', 'gameoverResolve', 'gameoverFinish'], matches = [];
+  const names = ['gameoverId', 'gameoverFlushEndings', 'gameoverResolve', 'gameoverFinish'], owners = [];
   const walk = n => { if (!n?.type) return;
-    if (n.type === 'ObjectExpression' && n.properties.some(p => p.key?.name === 'saveRunRecord')) matches.push(n);
+    if (n.type === 'ObjectExpression' && n.properties.some(p => p.key?.name === 'gameoverId')) owners.push(n);
     for (const value of Object.values(n)) { if (Array.isArray(value)) value.forEach(walk); else if (value?.type) walk(value); }
-  }; walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true })); assert.equal(matches.length, 1);
-  const methods = names.map(name => { const p = matches[0].properties.filter(p => p.key?.name === name); assert.equal(p.length, 1); assert.ok(p[0].method);
+  }; walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  assert.equal(owners.length, 1, 'Expected unique app gameoverId owner; review changed seam');
+  const methods = names.map(name => { const p = owners[0].properties.filter(p => p.key?.name === name);
+    assert.equal(p.length, 1, `Missing/duplicate app method ${name}`); assert.ok(p[0].method && !p[0].computed, `Expected method ${name}`);
     return [name, source.slice(...p[0].range)]; });
   return { base: extractEndSaveHost(source), source: `({${methods.map(([, t]) => t).join(',\n')}})`,
     hashes_lf: Object.fromEntries(methods.map(([n, t]) => [n, sha(t.replace(/\r\n/g, '\n'))])) };
@@ -131,13 +135,17 @@ function gameoverPaintCtx() {
   return { ctx, assets: () => ({ banks: { GOV: [{ width: 122, height: 162 }] } }) };
 }
 export function createItemHost(extracted, modules) {
-  const h = createEndSaveHost(extracted.base, modules), s = h.session, handoffs = [];
+  const h = createEndSaveHost(extracted.base, modules), s = h.session, handoffs = [], c = h.c;
   s.mapsById.set(15, { id: 15, imageId: 0, musicId: 0, sprites: [], doors: [],
     conditions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: '' }] }, functions: { chunks: [] }, strings: { entries: [] } });
-  const seams = vm.runInNewContext(extracted.source, { rop2: { session: s }, rop2Host: { saves: h.saves },
-    rop2VmFn(name) { assert.equal(typeof s[name], 'function'); return s[name]; },
-    persistRoP2Profile() { throw new Error('Unexpected profile-only fallback'); },
-    applyRoP2GameOverLanding(id, destination) { handoffs.push({ id, destination, items: [...s.game.itemSlots], collSwitch: s.game.collSwitch }); } });
+  c.applyRop2GameOverLanding = (id, destination) => {
+    handoffs.push({ id, destination, items: [...s.game.itemSlots], collSwitch: s.game.collSwitch });
+  };
+  const baseSeams = c.state.session.sessionObj, overrideSeams = extracted?.overrideSeams;
+  const seams = typeof overrideSeams === 'function'
+    ? overrideSeams(baseSeams, { c, session: s, rop2Host: c.state.session.host, events: h.events, storage: h.storage })
+    : baseSeams;
+  c.state.session.sessionObj = seams;
   const over = modules.gameover.createRoP2GameOverAdapter({ session: seams, tickMs: 50, ...gameoverPaintCtx() });
   return { ...h, over, handoffs,
     begin(instruction) { s.execute({ id: 0, pc: 0 }, instruction); assert.equal(over.mount(), true); },
@@ -160,9 +168,11 @@ export async function runItemSaveAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-collection-save-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), native = readItemSaveContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, scenario] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
-    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/scenario.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const modules = { core, registry, saves, gameover }, extracted = extractItemHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
+  const [core, registry, saves, gameover, scenario, hostState, sessionBridge] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
+    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/scenario.js',
+    'src/packs/rop2/host/state.js', 'src/packs/rop2/host/session-bridge.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const modules = { core, registry, saves, gameover, hostState, sessionBridge };
+  const extracted = extractItemHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'));
   const corpus = readCorpus(root, scenario.decodeRoP2Function), checks = [], routes = [];
   const add = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;

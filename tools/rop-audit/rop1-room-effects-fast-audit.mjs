@@ -9,11 +9,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { installHostInputState } from '../../tests/helpers/host-input-source.js';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { createRop1AuditContext, extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { HOST_NAMES, loadDialogueChoiceModules, makeDialogueChoiceHost } from './rop1-dialogue-choice-fast-audit.mjs';
+import { HOST_NAMES, loadDialogueChoiceModules } from './rop1-dialogue-choice-fast-audit.mjs';
 import { readVmCorpus, vmFixture, executeOne, replaySkipWrites } from './rop1-vm-boundaries-fast-audit.mjs';
 import { readCursorCorpus, nativeViewport } from './rop1-cursor-fast-audit.mjs';
 import { stepNpcScene } from './rop1-npc-fast-audit.mjs';
@@ -125,35 +123,44 @@ export async function loadRoomModules(root) {
   // Match the app constructor and checkpoint-load dependency. Its absence
   // silently disables same-profile row clearing, polluting earned menu forks.
   m.originalContext = { ...readCursorCorpus(root).context, characterData: catalogCharacterData(m) };
-  const wiring = readFileSync(resolve(root, 'src/app.js'), 'utf8').match(/characterData = \{\s*profileOfRow: \(rowId\) => getCharacterProfile\(catalogs, rowId\),\s*profileName: \(id\) => getProfileName\(catalogs, id\),\s*\};/);
-  assert.ok(wiring, 'Review changed app character catalog wiring before reusing this harness');
+  // The catalog-backed identity wiring moved from the app shell into the
+  // Pack-1 boot lane; pin the boot source, never the retired app.js.
+  const wiring = readFileSync(resolve(root, 'src/packs/rop1/host/boot.js'), 'utf8')
+    .match(/c\.state\.session\.characterData = \{\s*profileOfRow: \(rowId\) => getCharacterProfile\(catalogs, rowId\),\s*profileName: \(id\) => getProfileName\(catalogs, id\),\s*\};/);
+  assert.ok(wiring, 'Review changed Pack-1 boot character catalog wiring before reusing this harness');
   m.catalogContext = { mode: 'app', loader_sha256: sha(readFileSync(fileURLToPath(import.meta.url))),
     catalog_module_sha256_lf: sha(readFileSync(resolve(root, 'src/resources/catalogs.js'), 'utf8').replace(/\r\n/g, '\n')),
     catalog_asset_sha256: sha(readFileSync(resolve(root, 'public/assets/catalogs.json'))),
-    app_wiring_sha256_lf: sha(wiring[0].replace(/\r\n/g, '\n')) };
+    boot_wiring_sha256_lf: sha(wiring[0].replace(/\r\n/g, '\n')) };
   return m;
 }
-export function extractRoomHost(source) {
-  return extractHostFunctions(source, [...HOST_NAMES, 'mapSpriteDraws', 'placedDrawsForScene', 'normalizePlacedFrame', 'cursorForSnapshot',
-    // Pack1 room input is queued on the room's NativeCursorInput owner and consumed by the scheduled
-    // Render/Process (731b6076, 16c8763f): the real owners are extracted, never stubbed.
-    'currentNativeCursorOwner', 'consumeNativeWorldPoint', 'processNativeCursorInput', 'syncNativeCursorMovementMode',
-    'nativeCursorPaintReceipt', 'releaseNativeRoomKey']);
+export const ROOM_HOST_NAMES = Object.freeze([...HOST_NAMES, 'mapSpriteDraws', 'placedDrawsForScene', 'normalizePlacedFrame', 'cursorForSnapshot',
+  // Pack1 room input is queued on the room's NativeCursorInput owner and consumed by the scheduled
+  // Render/Process (731b6076, 16c8763f): the real owners are extracted, never stubbed.
+  'currentNativeCursorOwner', 'consumeNativeWorldPoint', 'processNativeCursorInput', 'syncNativeCursorMovementMode',
+  'nativeCursorPaintReceipt', 'releaseNativeRoomKey']);
+export function extractRoomHost(source = readRop1HostSources()) {
+  return extractHostFunctions(source, ROOM_HOST_NAMES);
 }
 export function makeRoomHost(host, m, w = 640, h = 640) {
-  const base = makeDialogueChoiceHost(host, m, { command: [] }), c = base.ctx;
+  void host; // Hash/extraction identity only; execution uses the installed modular lanes.
   const session = vmFixture(m, w, h);
-  Object.assign(c, m.cursor, m.catalog, { session, maps: session.mapsById, imageDimensions: { 0: { w, h } },
-    catalogs: m.catalogs, flashlightRadiusFor: m.renderer.flashlightRadiusFor,
-    resolveSceneLayout: m.actions.resolveSceneLayout, placedSprites: { storedFor: () => 0 },
-    // Room Process owner state read by gameStep/frameLoop/openNativeMenu (fresh Pack1 run: no cursor owner,
-    // running playtime with no pause byte/anchor/checkpoint receipt, no pending quit-save or title return).
-    NativeCursorInput: m.actions.NativeCursorInput, nativeCursorOwner: null, retainedNativePlaytimePaused: false,
-    retainedNativePlaytimeAnchor: 0, pendingCheckpointPlaytimeResume: null });
-  installHostInputState(c);
-  // The dialogue harness deliberately doubles these; restore the actual room owners.
-  const roomNames = ['mapSpriteDraws', 'placedDrawsForScene', 'normalizePlacedFrame', 'cursorForSnapshot'];
-  vm.runInContext(extractHostFunctions(host.source, roomNames).source, c);
+  // Preserve the reviewed harness's pack-neutral scene policy. The retired app
+  // host read a flat `GAME_PACK`; the modular room lane prefers the live
+  // session descriptor, so both cells must agree on the neutral control pack.
+  session.gamePack = { id: 0, audio: null };
+  const c = createRop1AuditContext({
+    gate: { issue: () => 1, isCurrent: (token) => token === 1 },
+    session, request: 1, screen: 'game', paused: false, halt: null,
+    GAME_PACK: { id: 0, audio: null },
+    maps: session.mapsById, imageDimensions: { 0: { w, h } },
+    manifest: m.manifest, sprites: m.sprites, bitmapFont: m.bitmapFont, catalogs: m.catalogs,
+    iconItems: [], iconAdvances: m.scene.exactIconAdvances(m.assets.groupChildren(m.manifest, 'c/RPT1').slice(0, 9).map(i => i.width)),
+    renderer: null,
+  });
+  c.session = session;
+  c.pack = { id: 0, audio: null }; // Neutral scene policy even when a caller supplies a Pack-1 session.
+  c.portraits = c.api.createPortraitTracker();
   return { ctx: c, session };
 }
 export function makeRecordingRenderer(m) {
@@ -171,7 +178,12 @@ export function makeRecordingRenderer(m) {
   context.drawImage = (im, ...args) => ops.push({ op: 'image', url: im.url, args, alpha: context.globalAlpha });
   const r = new m.renderer.Renderer({ getContext: () => context }); r.setFont(m.bitmapFont);
   const images = new Map([...m.manifest.imageById.values()].map(im => [im.src, im]));
-  r.loadImage = async url => { const im = images.get(url); assert.ok(im, `Unbound image ${url}`); return { url, width: im.width, height: im.height }; };
+  r.loadImage = async url => { const im = images.get(url); assert.ok(im, `Unbound image ${url}`);
+    // Native Pack-1 screen-image clipping reads the decoded source; the
+    // recorder supplies an explicitly synthetic opaque readback surface.
+    const source = { url, width: im.width, height: im.height };
+    source.getContext = () => ({ getImageData: (_x, _y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(255) }) });
+    return source; };
   const effect = r.paintMapEffect, cursor = r.paintCursor, mask = r.paintMask;
   r.paintMask = function (...args) { ops.push({ op: 'mask', args }); return mask.apply(this, args); };
   r.paintMapEffect = function (...args) { ops.push({ op: 'effect', kind: args[0].kind }); return effect.apply(this, args); };
@@ -360,7 +372,7 @@ export async function runRoomEffectAudit(root, { measureSource = true } = {}) {
     'rop1-checkpoint-fast-audit.mjs', 'source-fingerprint.mjs'];
   const hashes = names.map(n => sha(readFileSync(resolve(HERE, n)))), before = measureSource ? fingerprint(root) : null;
   const proof = readRoomEffectContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const m = await loadRoomModules(root), host = extractRoomHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), corpus = readVmCorpus(root, m);
+  const m = await loadRoomModules(root), host = extractRoomHost(readRop1HostSources(root)), corpus = readVmCorpus(root, m);
   const headers = m.mapsJson.maps.map(map => readRoomHeader(readFileSync(resolve(root, '.analysis/rop1/analysis/records', map.path.replace('/', '_') + '.bin')), map));
   const state = replayRoomState(m, corpus), rendering = await replayRoomRendering(host, m), initial_order = replayInitialOrder(host, m);
   const skipSetters = replaySkipWrites(m, corpus);

@@ -513,12 +513,29 @@ function isCutPartOffscreen(p, bounds) {
   const sx = pfx && Number.isFinite(pfx.scaleX) ? pfx.scaleX : 100;
   const sy = pfx && Number.isFinite(pfx.scaleY) ? pfx.scaleY : 100;
   const rot = pfx && Number.isFinite(pfx.rot) ? pfx.rot : 0;
-  if (rot !== 0 || !(sx >= 0 && sx <= 100 && sy >= 0 && sy <= 100)) return false;
-  if ((sx !== 100 || sy !== 100)
-    && ((Number.isFinite(p.originX) && p.originX !== p.x) || (Number.isFinite(p.originY) && p.originY !== p.y))) {
-    return false;
-  }
-  return p.x + p.imgW <= bounds.minX || p.x >= bounds.maxX || p.y + p.imgH <= bounds.minY || p.y >= bounds.maxY;
+  if (rot !== 0 || sx < 0 || sy < 0) return false;
+  // The paint transform scales the part about (originX, originY) by
+  // (sx, sy)/100 (sprite.js applyRoP6PartTransform; the field zoom rides
+  // the same fx scale leg), so cull against the SCALED box: a zoomed-in
+  // part whose anchor sits offscreen still reaches the viewport, and a
+  // scaled-out part must not be kept alive by its unscaled box.
+  const kx = sx / 100;
+  const ky = sy / 100;
+  const ox = Number.isFinite(p.originX) ? p.originX : p.x;
+  const oy = Number.isFinite(p.originY) ? p.originY : p.y;
+  const ex = ox + (p.x - ox) * kx;
+  const ey = oy + (p.y - oy) * ky;
+  return ex + p.imgW * kx <= bounds.minX || ex >= bounds.maxX || ey + p.imgH * ky <= bounds.minY || ey >= bounds.maxY;
+}
+
+function applyCutZoom(fx, zoom) {
+  // Field zoom percent (roP6FieldSceneOps emits view.zoom: 100 = plain,
+  // >= 100 zoom-in): scale = zoom/100 on the cut fx, exactly the numeric
+  // cut leg in scene.js (applyNumericCutFx). Absent/invalid = plain.
+  const pct = Number.isFinite(zoom) && zoom > 0 ? zoom : 100;
+  if (pct === 100) return;
+  fx.scaleX = (fx.scaleX * pct) / 100;
+  fx.scaleY = (fx.scaleY * pct) / 100;
 }
 
 function applyCutObjectAlpha(fx, alpha) {
@@ -547,7 +564,7 @@ function collectCutImages(parts, imageSetNo, imageFn) {
  * pinned), frame parts through the sprite path, NULL image = skip
  * (@0x1c2c22). Returns {drawn, parts} (drawn = part draws executed).
  */
-export function paintRoP6CutOp(ctx, { set, dataIdx, cutIdx = 0, x = 0, y = 0, alpha = 100 } = {}, deps) {
+export function paintRoP6CutOp(ctx, { set, dataIdx, cutIdx = 0, x = 0, y = 0, alpha = 100, zoom = 100 } = {}, deps) {
   const parsed = deps && deps.set ? deps.set(set) : null;
   if (!parsed || !Array.isArray(parsed.spriteDatas)) return { drawn: 0, parts: 0, skip: `rop6-paint-set-unresolved:${String(set)}` };
   const data = parsed.spriteDatas[dataIdx];
@@ -562,6 +579,7 @@ export function paintRoP6CutOp(ctx, { set, dataIdx, cutIdx = 0, x = 0, y = 0, al
   const images = collectCutImages(frame.parts, parsed.header.imageSetNo, deps.image);
   const fx = plan.fx || freshRoP6Fx();
   const isZeroAlpha = applyCutObjectAlpha(fx, alpha);
+  applyCutZoom(fx, zoom); // field zoom-in (>= 100 percent) scales parts about the op point
   const framePlan = describeRoP6Frame(parsed, plan.frameIdx, {
     pt: { x: x | 0, y: y | 0 }, images, fx, extra: plan.cutExtra,
   });
@@ -584,36 +602,39 @@ export function paintRoP6CutOp(ctx, { set, dataIdx, cutIdx = 0, x = 0, y = 0, al
 /**
  * Paint the loop's field ops (roP6FieldSceneOps entries): field sprites at
  * their (real - cam + pan) point with motion DIRECT as the data index and the
- * LIVE op.cut ([p6-FAN]; was: cut 0 pinned) at the live op.alpha; ring entries
+ * LIVE op.cut ([p6-FAN]; was: cut 0 pinned) at the live op.alpha, scaled by
+ * the op's field zoom percent (op.zoom; ring ops carry 100); ring entries
  * ({ring:true}) with data[kind] at the LIVE op.cut; a kind-2 fade's second
  * layer (op.fade2) paints right after its main with combined counts.
  * @returns per-op results [{op, uid, drawn, parts, skip?}].
  */
+export function paintRoP6SingleFieldOp(ctx, op, deps) {
+  if (!op || (op.op !== 'field-sprite' && op.op !== 'sprite')) {
+    return { op: op ? op.op : null, uid: op ? op.uid : null, drawn: 0, parts: 0, skip: 'rop6-paint-op-not-sprite' };
+  }
+  const dataIdx = op.motion | 0; // DIRECT (field @0x1adce4; ring kind @0x1ac976)
+  const cutIdx = Number.isInteger(op.cut) ? op.cut : 0; // [p6-FAN] the LIVE cut (was: 0 pinned for field sprites)
+  const alpha = Number.isFinite(op.alpha) ? op.alpha : 100; // [p6-FAN] the live [obj+0x50]
+  const zoom = Number.isFinite(op.zoom) ? op.zoom : (Number.isFinite(op.scale) ? op.scale : 100); // field zoom percent (scene.js numeric-cut expression)
+  const r = paintRoP6CutOp(ctx, { set: op.set, dataIdx, cutIdx, x: op.x, y: op.y, alpha, zoom }, deps);
+  // [p6-FAN] the in-flight kind-2 second layer ([obj+0x4c] draws right after
+  // the main @0x203d7a-@0x203dc2): same op, combined counts, one entry per uid.
+  let drawn = r.drawn;
+  let parts = r.parts;
+  let skip = r.skip || null;
+  const f2 = op.fade2;
+  if (f2 && Number.isInteger(f2.motion)) {
+    const r2 = paintRoP6CutOp(ctx, { set: op.set, dataIdx: f2.motion | 0, cutIdx: Number.isInteger(f2.cut) ? f2.cut : 0, x: op.x, y: op.y, alpha: Number.isFinite(f2.alpha) ? f2.alpha : 100, zoom }, deps);
+    drawn += r2.drawn;
+    parts += r2.parts;
+    if (!skip && r2.skip) skip = r2.skip;
+  }
+  return { op: op.op, uid: op.uid ?? null, ring: !!op.ring, drawn, parts, ...(skip ? { skip } : {}) };
+}
+
 export function paintRoP6FieldOps(ctx, fieldOps, deps) {
   const out = [];
-  for (const op of fieldOps || []) {
-    if (!op || (op.op !== 'field-sprite' && op.op !== 'sprite')) {
-      out.push({ op: op ? op.op : null, uid: op ? op.uid : null, drawn: 0, parts: 0, skip: 'rop6-paint-op-not-sprite' });
-      continue;
-    }
-    const dataIdx = op.motion | 0; // DIRECT (field @0x1adce4; ring kind @0x1ac976)
-    const cutIdx = Number.isInteger(op.cut) ? op.cut : 0; // [p6-FAN] the LIVE cut (was: 0 pinned for field sprites)
-    const alpha = Number.isFinite(op.alpha) ? op.alpha : 100; // [p6-FAN] the live [obj+0x50]
-    const r = paintRoP6CutOp(ctx, { set: op.set, dataIdx, cutIdx, x: op.x, y: op.y, alpha }, deps);
-    // [p6-FAN] the in-flight kind-2 second layer ([obj+0x4c] draws right after
-    // the main @0x203d7a-@0x203dc2): same op, combined counts, one entry per uid.
-    let drawn = r.drawn;
-    let parts = r.parts;
-    let skip = r.skip || null;
-    const f2 = op.fade2;
-    if (f2 && Number.isInteger(f2.motion)) {
-      const r2 = paintRoP6CutOp(ctx, { set: op.set, dataIdx: f2.motion | 0, cutIdx: Number.isInteger(f2.cut) ? f2.cut : 0, x: op.x, y: op.y, alpha: Number.isFinite(f2.alpha) ? f2.alpha : 100 }, deps);
-      drawn += r2.drawn;
-      parts += r2.parts;
-      if (!skip && r2.skip) skip = r2.skip;
-    }
-    out.push({ op: op.op, uid: op.uid ?? null, ring: !!op.ring, drawn, parts, ...(skip ? { skip } : {}) });
-  }
+  for (const op of fieldOps || []) out.push(paintRoP6SingleFieldOp(ctx, op, deps));
   return out;
 }
 

@@ -9,12 +9,75 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
+import { createRop3ArtSavesHost } from '../../src/packs/rop3/host/art-saves.js';
+import { createRop3FrameLoopHost } from '../../src/packs/rop3/host/frame-loop.js';
+import { createRop3InputRouterHost } from '../../src/packs/rop3/host/input-router.js';
+import { createRop3MinigamesHost } from '../../src/packs/rop3/host/minigames.js';
+import { createRop3HostState } from '../../src/packs/rop3/host/state.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
-const OTHER_SLICE = /^(rop3[A-Z]\w*(Slice|Dispatch|Handoff|Overlays|Overlay|Journal)|paintRoP3\w*Overlay\w*)$/
+
+/** The modular Pack-3 host lane files whose seams these audits fingerprint. */
+export const ROP3_HOST_LANE_FILES = Object.freeze([
+  'state.js', 'minigames.js', 'frame-loop.js', 'input-router.js', 'art-saves.js',
+]);
+
+/**
+ * Read the modular Pack-3 host lanes as `{ name, text }` pairs.
+ * @param {string} root
+ * @returns {{ name: string, text: string }[]}
+ */
+export function readRop3HostSources(root) {
+  return ROP3_HOST_LANE_FILES.map((name) => ({
+    name,
+    text: readFileSync(resolve(root, 'src', 'packs', 'rop3', 'host', name), 'utf8'),
+  }));
+}
+
+/**
+ * Normalize a single source string, an array of strings / `{ name, text }`
+ * records, or a primary source plus extra sources into parse texts.
+ * @param {any} source
+ * @param {any[]} [extraSources]
+ * @returns {string[]}
+ */
+export function rop3SourceTexts(source, extraSources = []) {
+  /** @type {string[]} */
+  const texts = [];
+  /** @param {any} value @returns {void} */
+  const add = (value) => {
+    if (typeof value === 'string') { texts.push(value); return; }
+    if (value && typeof value === 'object' && typeof value.text === 'string') { texts.push(value.text); return; }
+    throw new TypeError('Host source must be a string, { name, text }, or an array of either');
+  };
+  if (Array.isArray(source)) { for (const value of source) add(value); }
+  else { add(source); for (const value of extraSources) add(value); }
+  return texts;
+}
+
+/** The default lane implementations (unit tests run against this checkout). */
+const DEFAULT_HOST_MODULES = Object.freeze({
+  state: { createRop3HostState },
+  minigames: { createRop3MinigamesHost },
+  frameLoop: { createRop3FrameLoopHost },
+  inputRouter: { createRop3InputRouterHost },
+  artSaves: { createRop3ArtSavesHost },
+});
+
+/**
+ * Load the modular Pack-3 host lanes for one audited root.
+ * @param {(file: string) => Promise<any>} load
+ * @returns {Promise<any>} the lane modules keyed by lane
+ */
+export async function loadRop3AuditHostModules(load) {
+  const [state, minigames, frameLoop, inputRouter, artSaves] = await Promise.all(
+    ROP3_HOST_LANE_FILES.map((name) => load(`src/packs/rop3/host/${name}`)),
+  );
+  return { state, minigames, frameLoop, inputRouter, artSaves };
+}
+
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 const KEY_DOMAIN = [...Array.from({ length: 272 }, (_, i) => i - 16), -9999, -2147483648, 2147483647];
 // Port adapter (2026-10-01 native-parity port): gState[+1] is `decay`, the
@@ -117,78 +180,192 @@ export function findReleaseFinish(contract, slot = 8) {
   throw new Error('No reviewed live Release finish path');
 }
 
-export function extractGaugeHost(source) {
-  const names = new Set(['rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3GameSlice', 'rop3Pump', 'rop3PaintFrame', 'paintRoP3MiniFrame', 'hostKeyDeliveryAllowed', 'rop3InputLive']);
+/**
+ * The listener argument of a key wiring call: either
+ * `*.addEventListener('keydown', cb)` or `bindRop3Listener(target, 'keydown', cb)`.
+ * @param {any} node
+ * @returns {{ type: string, handler: any } | null}
+ */
+function keyListener(node) {
+  const callee = node.callee;
+  if (callee?.type === 'MemberExpression' && callee.property?.name === 'addEventListener'
+    && ['keydown', 'keyup'].includes(node.arguments[0]?.value)) {
+    return node.arguments[1] ? { type: node.arguments[0].value, handler: node.arguments[1] } : null;
+  }
+  if (callee?.type === 'Identifier' && callee.name === 'bindRop3Listener'
+    && ['keydown', 'keyup'].includes(node.arguments[1]?.value)) {
+    return node.arguments[2] ? { type: node.arguments[1].value, handler: node.arguments[2] } : null;
+  }
+  return null;
+}
+
+/**
+ * Fingerprint the live host seams across the modular Pack-3 host lanes.
+ * Accepts one source string, an array of strings / `{ name, text }` records, or
+ * a primary source plus `extraSources`; the listener callbacks are extracted
+ * from `addEventListener`/`bindRop3Listener` keydown/keyup wiring.
+ * @param {any} source
+ * @param {any[]} [extraSources]
+ * @returns {{ source: string, hashes: Record<string, string> }}
+ */
+export function extractGaugeHost(source, extraSources = []) {
+  const names = new Set(['rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3GameSlice',
+    'rop3Pump', 'rop3PaintFrame', 'paintRoP3MiniFrame', 'hostKeyDeliveryAllowed', 'rop3InputLive',
+    'handleRoP3Keydown', 'handleRoP3Keyup']);
+  const texts = rop3SourceTexts(source, extraSources);
   const found = new Map();
   const add = (name, text) => { if (found.has(name)) throw new Error(`Duplicate host seam ${name}`); found.set(name, text); };
-  const visit = (node) => {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && names.has(node.id?.name)) add(node.id.name, source.slice(...node.range));
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3InputLive') {
-      add(node.id.name, `const rop3InputLive = ${source.slice(...node.init.range)};`);
-    }
-    if (node.type === 'CallExpression' && node.callee?.object?.name === 'document' && node.callee?.property?.name === 'addEventListener'
-      && ['keydown', 'keyup'].includes(node.arguments[0]?.value)) {
-      const callback = node.arguments[1], text = callback?.range && source.slice(...callback.range);
-      if (text?.includes('rop3MiniKeyForEvent(event)')) add(`actual_${node.arguments[0].value}`, `const actual_${node.arguments[0].value} = ${text};`);
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) { for (const child of value) if (child?.type) visit(child); }
-      else if (value?.type) visit(value);
-    }
-  };
-  visit(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  for (const text of texts) {
+    const visit = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'FunctionDeclaration' && names.has(node.id?.name)) add(node.id.name, text.slice(...node.range));
+      if (node.type === 'VariableDeclarator' && node.id?.name === 'rop3InputLive' && node.init?.range) {
+        add(node.id.name, `const rop3InputLive = ${text.slice(...node.init.range)};`);
+      }
+      if (node.type === 'CallExpression') {
+        const listener = keyListener(node);
+        if (listener?.handler?.range) {
+          const body = text.slice(...listener.handler.range);
+          if (body.includes(`handleRoP3Key${listener.type === 'keydown' ? 'down' : 'up'}`)
+            || body.includes('rop3MiniKeyForEvent(event)')) {
+            add(`actual_${listener.type}`, `const actual_${listener.type} = ${body};`);
+          }
+        }
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) { for (const child of value) if (child?.type) visit(child); }
+        else if (value?.type) visit(value);
+      }
+    };
+    visit(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
   for (const name of [...names, 'actual_keydown', 'actual_keyup']) if (!found.has(name)) throw new Error(`Missing host seam ${name}`);
   return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
 }
 
-export function createRop3MiniHost(host, rules, painter, artContract) {
+/**
+ * Execute the real modular Pack-3 host lanes for one minigame audit host.
+ *
+ * The source `host` fingerprint is kept by the caller for integrity/reporting;
+ * execution uses `createRop3HostState` plus the minigames, frame-loop,
+ * input-router and art-saves lanes (the same install order as the production
+ * stack). Other owner slices are outside this audit and stay inert.
+ * @param {{ source?: string, hashes?: Record<string, string> }} host
+ * @param {any} rules
+ * @param {any} painter
+ * @param {any} artContract
+ * @param {any} [hostModules]
+ * @returns {any}
+ */
+export function createRop3MiniHost(host, rules, painter, artContract, hostModules = DEFAULT_HOST_MODULES) {
+  void host;
+  const modules = hostModules ?? DEFAULT_HOST_MODULES;
   const noop = () => {}, canvas = { width: 240, height: 400, dataset: {} }, calls = [], imageCalls = [];
-  let lastPlan = null;
+  const doc = { hidden: false, addEventListener: noop };
   const surface = { status: () => ({ mounted: false, popup: false }) };
   const art = { images: Object.fromEntries(Object.entries(artContract.ART_CHILD_SIZES).map(([name, sizes]) => [name, sizes.map(([width, height], child) => ({ width, height, record: name, child }))])),
     sprites: { 's/SPR_MINI_06_1': { actions: [] } }, spriteImages: { 's/SPR_MINI_06_1': [] }, texts: { 't/T_MINI': Array(70).fill(''), 't/T_TOUCH_MINI': Array(70).fill('') } };
   const context = { canvas, save: noop, restore: noop, beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop,
     drawImage(image, ...args) { imageCalls.push({ src: image.record, child: image.child, args }); },
     fillRect(x, y, w, h) { calls.push({ x, y, w, h, color: this.fillStyle }); } };
-  const bindings = { rop3Mini: null, rop3MiniTexts: null, canvas, renderer: { ctx: context }, stepRoP3MiniGame: rules.stepMiniGame, rop3MiniKeyPressed: rules.miniKeyPressed, rop3MiniKeyReleased: rules.miniKeyReleased, rop3MiniTouch: rules.miniTouch, rop3MiniFrame: rules.miniFrame, rop3MiniTimerRemaining: rules.timerRemaining, rop3WorldNav: null, 
-    ROP3_MG_KEY: rules.KEY, ROP3_MG_POPUP: rules.POPUP, gate: { isCurrent: () => true }, token: 1,
-    isEditableKeyTarget: () => false, rop3GameStarted: true, rop3SliceBusy: false, rop3AppHidden: false, document: { hidden: false },
-    rop3PumpLastTs: 100, rop3PumpCarry: 0, rop3FramePeriodMs: 50, rop3PumpDrainWaits: false, requestAnimationFrame: noop,
-    rop3: { session: { mapId: 0, snapshot: () => ({ wait: 'minigame' }), _hostPumpDeadline: 110 } },
-    rop3Session: { minigameAdvanceClock: noop, minigameBankClock: noop }, rop3Shell: { menu: null, leaf: null },
-    rop3Host: { audio: { handle: noop }, menu: surface, saves: {}, gameover: surface, credits: surface },
-    syncRoP3SelectMount: noop, drainRoP3Audio: noop, rop3PlaytimeSlice: noop, rop3ConsumeMainMenuHandoff: noop, rop3PendingMainMenuHandoff: null, rop3PublishWorld3Dispatch: noop, rop3MissionPopSlice: noop, rop3GameMenuSlice: noop, rop3FinishWorldDispatchJournal: noop,
-    publishRoP3MiniState: noop, publishRoP3VmState: noop,
-    // keyup also releases the notebook hold-repeat (KeywordMenu_KeyReleased @0x6b7ec /
-    // TimeLine_KeyReleased @0x53f2c) before the minigame arm; no notebook leaf is
-    // open under a minigame, so it is an inert seam outside this audit.
-    rop3NbKeyRelease: noop,
-    resolveRoP3Minigame: () => { throw new Error('Full VM return not in this host audit'); },
-    describeRoP3MinigameDraw: (...args) => { lastPlan = painter.describeRoP3MinigameDraw(...args); return lastPlan; },
-    validateRoP3MinigameArt: painter.validateRoP3MinigameArt,
-    paintRoP3Minigame: painter.paintRoP3Minigame,
+  let wallMs = 100;
+  const c = {
+    canvas, doc, win: { requestAnimationFrame: () => 0, cancelAnimationFrame: noop }, renderer: { ctx: context },
+    token: 1, gate: { isCurrent: () => true }, nowMs: () => wallMs,
+    state: modules.state.createRop3HostState(),
+    isEditableKeyTarget: () => false,
+    rop3OptionCells: () => [1, 1, 1, 1, 1, 1, 19, 0, 0, 0],
+    syncRoP3SelectMount: noop, rop3PublishWorld3Dispatch: noop, rop3FinishWorldDispatchJournal: noop,
+    drainRoP3Audio: noop, publishRoP3VmState: noop,
+    // Other surfaces' per-slice owners inside rop3GameSlice (menu/save/world
+    // slices other pack-3 owners add) are outside this audit: inert no-ops.
+    rop3QuickMenuSlice: noop, rop3NotebookSlice: noop,
+    rop3ShellText: () => '', rop3ShellCatalog: () => null,
   };
-  const actual = vm.runInNewContext(`${host.source}\n({ key:actual_keydown, up:actual_keyup, pump:rop3Pump, paint:paintRoP3MiniFrame, state:()=>rop3Mini.state,
-    reset:(s,a,e)=>{rop3Mini={state:s,slot:s.slot,art:a,env:e,clockMs:0,sfxSent:false};rop3PumpLastTs=100;rop3PumpCarry=0;rop3.session._hostPumpDeadline=110;} })`,
-  // Other surfaces' per-slice owners inside rop3GameSlice (menu/save/world
-  // slices other pack-3 owners add) are outside this audit: inert no-ops.
-  new Proxy(bindings, { has: (t, k) => k in t || OTHER_SLICE.test(String(k)), get: (t, k) => (k in t ? t[k] : (OTHER_SLICE.test(String(k)) ? noop : globalThis[k])) }));
+  c.rop3 = {
+    session: {
+      mapId: 0, wait: 'minigame', funcQueue: [], game: { swEventBytes: new Uint8Array(94) },
+      snapshot: () => ({ wait: 'minigame', eventCleanupState: null, mapId: 0 }),
+      clearPopupAckFrame: noop, retireAckedPopup: noop, retireAckedDialogue: noop,
+      stepMainFrame: noop, bankRoP3Timers: noop, pauseRoP3Timers: noop,
+      _hostPumpDeadline: 110,
+    },
+  };
+  c.state.session.gameStarted = true;
+  c.state.session.host = {
+    audio: { poll: noop, noteGesture: noop, handle: noop, suspend: noop, resume: noop },
+    menu: surface, saves: { quickSavePopup: null, status: () => ({}) },
+    gameover: surface, credits: surface, title: surface,
+  };
+  c.state.session.sessionObj = { minigameAdvanceClock: noop, minigameBankClock: noop, minigameResolve: noop, minigameCreateCtx: () => ({}) };
+  c.state.session.runDriver = {};
+  modules.artSaves?.createRop3ArtSavesHost(c);
+  modules.minigames.createRop3MinigamesHost(c);
+  modules.frameLoop.createRop3FrameLoopHost(c);
+  modules.inputRouter.createRop3InputRouterHost(c);
+  /** @returns {any} */
+  const plan = () => {
+    const mini = c.state.mini.active;
+    if (!mini) return null;
+    return painter.describeRoP3MinigameDraw(mini.state, { ...mini.env, roomClock: null });
+  };
+  /** @param {() => any} fn @returns {any} */
+  const withDocument = (fn) => {
+    const had = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+    const previous = globalThis.document;
+    globalThis.document = doc;
+    try { return fn(); } finally {
+      if (had) globalThis.document = previous;
+      else delete globalThis.document;
+    }
+  };
   const check = () => { assert.equal(canvas.dataset.rop3HostError, undefined); assert.equal(canvas.dataset.rop3MiniError, undefined); };
   return {
     start(slot, { ctx = {}, closeIntro = true, env = {}, images = {} } = {}) {
-      canvas.dataset = {}; calls.length = 0; imageCalls.length = 0; lastPlan = null;
-      actual.reset(rules.createMiniGame(slot, { nowMs: 0, ...(Number.isInteger(env.backImgIdx) ? { backImgIdx: env.backImgIdx } : {}), ...ctx }), { ...art, images: { ...art.images, ...images } }, { ...env });
-      if (closeIntro && actual.state().popup === rules.POPUP.INTRO) this.key('Enter');
+      canvas.dataset = {}; calls.length = 0; imageCalls.length = 0;
+      const state = rules.createMiniGame(slot, { nowMs: 0, ...(Number.isInteger(env.backImgIdx) ? { backImgIdx: env.backImgIdx } : {}), ...ctx });
+      // The production loader installs this record at MiniGame_SetElementFunc:
+      // already paint-ready, with its own clock and no pending wall interval.
+      c.state.mini.active = { slot, state, art: { ...art, images: { ...art.images, ...images } }, env: { ...env },
+        clockMs: 0, sfxSent: false, loading: false, stu: null, touchPointX: -1, touchReleaseX: -1 };
+      const frame = c.state.frame;
+      frame.pumpLastTs = 100; frame.pumpWallLastMs = 100; frame.pumpPerfLastMs = 100;
+      frame.roomWallFracMs = 0; frame.roomWallPendingMs = undefined; frame.playWallPendingMs = undefined;
+      frame.sliceBusy = false;
+      const session = c.rop3.session;
+      session._hostPumpDeadline = 110; session._hostFrameBusy = false; session._hostFrameInFlight = false;
+      session._hostCallbackPending = false;
+      wallMs = 100;
+      if (closeIntro && state.popup === rules.POPUP.INTRO) this.key('Enter');
     },
-    key(key, up = false) { (up ? actual.up : actual.key)({ key, target: null, preventDefault: noop, stopPropagation: noop }); check(); },
+    key(key, up = false) {
+      const event = { key, target: null, preventDefault: noop, stopPropagation: noop };
+      withDocument(() => (up ? c.handleRoP3Keyup(event) : c.handleRoP3Keydown(event)));
+      check();
+    },
     inputState({ hidden = false, paused = false } = {}) {
-      bindings.document.hidden = hidden; bindings.rop3AppHidden = paused;
+      doc.hidden = hidden; c.state.frame.appHidden = paused;
     },
-    async pump(ts) { calls.length = 0; imageCalls.length = 0; actual.pump(ts); await Promise.resolve(); check(); assert.equal(canvas.dataset.rop3MiniArt, 'painted'); return actual.state(); },
-    paint() { calls.length = 0; imageCalls.length = 0; actual.paint(); check(); assert.equal(canvas.dataset.rop3MiniArt, 'painted'); return lastPlan; },
-    plan: () => lastPlan, fills: () => calls.slice(), images: () => imageCalls.slice(),
-    state: actual.state, bars: () => calls.filter((call) => ['#66605b', '#c6c0b6'].includes(call.color) || (call.y === 187 && call.h === 14 && call.x >= 42)), // DM_FillRectBlendingRGB gauge pair (no-pixel fallback paints the 565-quantised colour)
+    async pump(ts) {
+      calls.length = 0; imageCalls.length = 0;
+      wallMs = ts;
+      const pending = c.rop3Pump(ts);
+      if (pending && typeof pending.then === 'function') await pending;
+      await Promise.resolve();
+      check();
+      assert.equal(canvas.dataset.rop3MiniArt, 'painted');
+      return c.state.mini.active?.state;
+    },
+    paint() {
+      calls.length = 0; imageCalls.length = 0;
+      c.paintRoP3MiniFrame();
+      check();
+      assert.equal(canvas.dataset.rop3MiniArt, 'painted');
+      return plan();
+    },
+    plan, fills: () => calls.slice(), images: () => imageCalls.slice(),
+    state: () => c.state.mini.active?.state,
+    bars: () => calls.filter((call) => ['#66605b', '#c6c0b6'].includes(call.color) || (call.y === 187 && call.h === 14 && call.x >= 42)), // DM_FillRectBlendingRGB gauge pair (no-pixel fallback paints the 565-quantised colour)
   };
 }
 
@@ -205,7 +382,8 @@ export async function runGaugeClockAudit(root, { measureSource = true } = {}) {
   const contract = readGaugeContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
   const [rules, painter, artContract] = await Promise.all([load('src/packs/rop3/core/minigames/index.js'), load('src/packs/rop3/render/minigame.js'), load('src/packs/rop3/core/minigames/contract.js')]);
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const hostModules = await loadRop3AuditHostModules(load);
+  const host = extractGaugeHost(readRop3HostSources(root)), live = createRop3MiniHost(host, rules, painter, artContract, hostModules);
   const open = (slot) => rules.stepMiniGame(rules.createMiniGame(slot, { nowMs: 0 }), -5).state;
   const checks = [], traces = [];
   const check = (id, scope) => {

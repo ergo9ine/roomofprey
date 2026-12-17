@@ -13,7 +13,7 @@ import { readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
 import { nativeAnaAnswer, rawStream } from './rop3-ana-fast-audit.mjs';
 import { loadOriginalArt } from './rop3-digi-grasp-render-fast-audit.mjs';
 import { recordingContext } from './rop2-primitive-fast-audit.mjs';
-import { createRop3MiniHost, extractGaugeHost } from './rop3-gauge-clock-fast-audit.mjs';
+import { createRop3MiniHost, extractGaugeHost, loadRop3AuditHostModules, readRop3HostSources, rop3SourceTexts } from './rop3-gauge-clock-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const CAL = 'i/MGR_MINI_01', LIGHT = 'i/MGR_MINI_02', PUZZLE = 'i/MGR_MINI_11', RULE = 'i/MGR_MINI_12', GUI = 'i/MGR_GUI', TIMER = 'i/MGR_TIMER';
@@ -228,20 +228,37 @@ export function solvePuzzleStarts(starts) {
 function fingerprint(root) {
   return JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '3'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
 }
-export function inspectMiniArtLoader(source) {
-  const found = [], visit = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && n.id?.name === 'ensureRoP3MiniArt') found.push(n);
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && visit(x)); else if (v?.type) visit(v); }
+export function inspectMiniArtLoader(source, extraSources = []) {
+  const texts = rop3SourceTexts(source, extraSources), functions = [];
+  for (const text of texts) {
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.type === 'FunctionDeclaration') functions.push({ name: n.id?.name, node: n, text });
+      for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && visit(x)); else if (v?.type) visit(v); }
+    };
+    visit(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
+  const found = functions.filter(({ name }) => name === 'ensureRoP3MiniArt');
+  assert.equal(found.length, 1);
+  const records = [], calls = new Set();
+  const scan = (node) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'CallExpression') {
+      const name = node.callee?.name;
+      if (name) calls.add(name);
+      if (name === 'loadRecord' && node.arguments[0]?.type === 'Literal') records.push(node.arguments[0].value);
+      if (name === 'loadRop3MiniRecord' && node.arguments[2]?.type === 'Literal') records.push(node.arguments[2].value);
+    }
+    for (const v of Object.values(node)) { if (Array.isArray(v)) v.forEach((x) => x?.type && scan(x)); else if (v?.type) scan(v); }
   };
-  visit(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true })); assert.equal(found.length, 1);
-  const records = [], scan = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'CallExpression' && n.callee?.name === 'loadRecord' && n.arguments[0]?.type === 'Literal') records.push(n.arguments[0].value);
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && scan(x)); else if (v?.type) scan(v); }
-  };
-  scan(found[0]);
-  return { sha256: sha(source.slice(...found[0].range).replace(/\r\n/g, '\n')), literal_records: records, scope: 'AST inspection only; dynamic branches and async fetch not executed' };
+  scan(found[0].node);
+  // The modular loader delegates the sprite atlas to loadRop3MiniSpriteArt;
+  // its literal record is part of the same mount, not a dynamic branch.
+  for (const fn of functions) {
+    if (!fn.name || fn.name === 'ensureRoP3MiniArt' || !calls.has(fn.name)) continue;
+    scan(fn.node);
+  }
+  return { sha256: sha(found[0].text.slice(...found[0].node.range).replace(/\r\n/g, '\n')), literal_records: [...new Set(records)], scope: 'AST inspection only; dynamic branches and async fetch not executed' };
 }
 async function census(root, load) {
   const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
@@ -288,8 +305,9 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
   const art = loadOriginalArt(root, STATIC_ART_PINS), load = (f) => import(pathToFileURL(resolve(root, f)).href);
   const [rules, painter, artContract, nativeMg] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
     'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/native.js'].map(load));
-  const app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), host = extractGaugeHost(app), loader = inspectMiniArtLoader(app);
-  const live = createRop3MiniHost(host, rules, painter, artContract), scripts = await census(root, load), checks = [], traces = [];
+  const hostSources = readRop3HostSources(root), host = extractGaugeHost(hostSources), loader = inspectMiniArtLoader(hostSources);
+  const hostModules = await loadRop3AuditHostModules(load);
+  const live = createRop3MiniHost(host, rules, painter, artContract, hostModules), scripts = await census(root, load), checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
     return (expected, actual, detail = () => ({})) => { row.cases += 1; if (same(expected, actual)) return; row.mismatches += 1;
@@ -415,6 +433,7 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
       'No game implementation changed; matched finite controls do not establish family or game parity',
     ] };
 }
+
 async function main() {
   let root = process.cwd(), output; const args = process.argv.slice(2);
   for (let i = 0; i < args.length; i += 1) {

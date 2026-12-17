@@ -1,110 +1,169 @@
-# 검은방 · 회색도시 웹 포팅
+# 검은방 · 회색도시 웹 포팅 (Room of Prey Web)
 
-검은방 1~4 및 회색도시 1~2 **전 6개 게임 팩(`?game=1..6`, `?select=1`)**의 브라우저 네이티브 웹 포팅이다. 추출 자산을 사용하는 순수 JavaScript·Canvas2D 재구현이며, ARM 실행과 Android 에뮬레이션은 제품 앱에 포함하지 않는다.
+검은방 1~4 · 회색도시 1~2 **전 6팩**(`?game=1..6`, `?select=1`)을 추출 자산으로 브라우저에서 직접 플레이하는 **순수 JavaScript(ESM) + Canvas2D 브라우저 네이티브 클린룸 웹 포팅**이다. 웹 애플리케이션에는 **ARM 에뮬레이터도, Android 런타임도 포함되지 않는다** — 원본 바이트코드 실행이 아닌, 추출된 게임 자산 위에서 새로 쓴 JS 엔진·렌더러·호스트가 작품을 구동한다.
 
-## 빠른 시작
+- **라우팅과 코드 분할**: [src/entry.js](src/entry.js)의 정적 리터럴 동적 `import()` 라우터가 `src/packs/rop1..6/`(`descriptor.js`, `index.js`, `host/`, `core/`, `render/`, `ui/`, `resources/`)를 팩별 지연 청크로 분리하고, 공유 커널 `src/runtime/` · `src/platform/` 위에 얹는다. 전체 `src/**/*.js`는 **714파일**(실측)이며, 레거시 `src/app.js`는 영구 퇴역했고 교차 팩 import는 **0건**이다.
+- **PatchPolicy 게이팅**: 선언적 `PatchPolicy`(`patched` / `strict-original`)가 Packs 1–6의 모든 원본 거동 개선을 명시적 규칙으로 게이팅한다. 기본값은 승인된 개선을 적용하고, `strict-original`은 원본 동작을 재현한다.
+- **단일 정적 빌드**: [scripts/build.mjs](scripts/build.mjs)(`esbuild@0.28.2`)의 코드분할 정적 빌드는 `--packs=1,2,3,4,5,6 --audio=core` 프로파일로 전 6팩 **`< 1 GiB`** 오프라인 배포 사이트를 만든다.
+- **3-도메인 기계적 검증**: Domain A(정적·단위·계약), Domain B(ARM32/Thumb-2 CPU–JS 차등 오라클 + Pack 5 ARM32 Unicorn UI·다중 틱 이벤트 패리티 하네스), Domain C(Playwright Chromium 헤드리스/실브라우저 검증)로 나눠 패리티를 기계적으로 증명한다(§검증 참조).
 
-Node.js `^22.13.0 || >=24`가 필요하다.
+## 빠른 시작 · 프로덕션 빌드
+
+필요 조건은 Node.js `^22.13.0 || >=24`이며([package.json](package.json) `engines`), 자산 추출·오라클·감사 도구에는 Python 3를 선택적으로 쓴다([scripts/run-python.mjs](scripts/run-python.mjs) 경유).
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-- 시리즈 선택 화면: `http://127.0.0.1:4180/` (`?select=1` 또는 비정규 `game` 값도 선택 화면으로 이동)
-- 작품 바로 열기: `http://127.0.0.1:4180/?game=1` ~ `/?game=6`
-- 진단 인스펙터: `http://127.0.0.1:4180/?inspect=1` ([src/devtools/inspector.js](src/devtools/inspector.js) 지연 로드)
-- `npm run dev`는 빠른 로컬 개발을 위해 `src/`의 원본 ESM을 직접 서빙한다. `PORT` 환경변수로 개발 서버 포트를 바꿀 수 있으며, 의존성이 이미 준비된 작업트리에서는 `npm ci`를 반복할 필요가 없다.
+| 주소 | 용도 |
+|---|---|
+| `http://127.0.0.1:4180/?select=1` | 시리즈 선택 화면 (`game` 미지정·비정규 값도 선택 화면으로 이동) |
+| `http://127.0.0.1:4180/?game=1` ~ `/?game=6` | 작품 바로 열기 |
+| `http://127.0.0.1:4180/?inspect=1` | 진단 인스펙터 ([src/devtools/inspector.js](src/devtools/inspector.js) 지연 로드) |
 
-### 정적 빌드 및 미리보기 (`esbuild` 단일 번들)
+`npm run dev`는 `src/` 원본 ESM을 직접 서빙하는 개발 서버다(포트 `4180`, `PORT` 환경변수로 변경 가능).
 
 ```powershell
 npm run build
+node scripts/build.mjs --packs=1,2,3,4,5,6 --audio=core
 npm run preview:pages -- --strict-subpath
 ```
 
-- `npm run build`([scripts/build.mjs](scripts/build.mjs))는 공식 `devDependencies`의 `esbuild@0.28.2`를 직접 사용하는 정본 코드분할 단일 번들 파이프라인이다(병렬 I/O `~11.9 s`; 레거시 `$ROP_ESBUILD`·`--no-bundle` 폴백과 중복 `dist/src/` 통복사는 영구 폐지).
-- 생성 산출물: `dist/b/*.js`(엔트리 + 디코드 워커 + 6개 팩별 독립 지연 청크), 스탬프된 `dist/sw.js`, 재작성된 `dist/index.html`, `dist/assets6/manifest.boot.json`, 통합 `dist/pack-manifest.v2.json`(`rop.pack-manifest/2`, 전 6팩 파일별 SHA-256·부트 프로젝션·배포 메타데이터; 추적 봉인 `public/assets*/manifest.json`은 무수정 유지).
-- **`< 1 GiB` 웹 배포 프로파일** (추적 저장소의 `public/assets6/audio/` 잘린 컨텐츠 587곡을 포함해 원본 자산 삭제 `0`건):
-  ```powershell
-  node scripts/build.mjs --packs=1,2,3,4,5,6 --audio=core
-  ```
-  위 프로파일은 전 6개 팩을 단일 사이트 `1,041.28 MB`(`1 GiB` `SITE_LIMIT`의 `96.98%`)로 패키징한다. `--packs=1..6` 및 `--audio=all|reachable|core|none` 옵션을 지원한다.
-- `npm run preview:pages`는 기본 포트 `4181`(`PAGES_PORT` 또는 `PORT`로 변경 가능)에서 `dist/`를 서빙한다. `--strict-subpath`를 지정하면 `/roomofprey/` 서브경로에서만 서빙하고 루트 `/`는 `404`를 반환해 서브패스 기준 경로 계약을 엄격히 검증한다.
+- [scripts/build.mjs](scripts/build.mjs)는 `esbuild@0.28.2`와 `--splitting`으로 [src/entry.js](src/entry.js)와 `src/packs/rop6/resources/decode-worker.js`를 코드분할해 `dist/b/`에 팩별·공용·워커 지연 청크를 생성하고, 스탬프된 `dist/sw.js`, 재작성된 `dist/index.html`, 통합 `dist/pack-manifest.v2.json`을 함께 낸다. 추적 중인 `public/assets*/manifest.json` 원본은 무수정으로 유지되며, 빌드는 그 기록에 이름이 적힌 바이트만 검증해 복사한다.
+- `--packs=1,2,3,4,5,6`은 배포 팩을, `--audio=all|reachable|core|none`은 배포 오디오 투영을 고른다. 전 6팩 + `--audio=core` 조합이 **`< 1 GiB`** 단일 사이트 배포 프로파일이며, 배포 투영에서 제외하더라도 원본 자산 트리는 삭제하지 않는다(원본 자산 삭제 0건).
+- `npm run preview:pages -- --strict-subpath`는 포트 `4181`에서 `dist/`를 `/roomofprey/` 서브경로로만 서빙해 서브패스 기준 경로 계약을 엄격히 검증한다.
 
-## 저장소 포함 작품 (전 6개 팩)
+## 전 6팩 라인업 (Pack 1–6 Matrix)
 
-| ID | 작품 | 진입 URL | 방향 / 논리 해상도 | 자산 경로 | 호스트 진입점 | 클린룸 감사 · 승인 개선 |
+| ID | 작품 · 진입점 | 방향 / 논리 해상도 | 추출 자산 | 팩 모듈 JS | PatchPolicy | 감사 · 개선 원장 |
 |---:|---|---|---|---|---|---|
-| 1 | **검은방** | `/?game=1` | 세로 (`240×400`) | `public/assets/` | [src/app.js](src/app.js) · [src/packs/rop1/](src/packs/rop1/) | [감사 현황](docs/rop1-cleanroom-audit.md) · [승인 개선](docs/rop1-original-bug-fixes.md) |
-| 2 | **검은방 2** | `/?game=2` | 세로 (`240×400`) | `public/assets2/` | [src/packs/rop2/index.js](src/packs/rop2/index.js) | [감사 현황](docs/rop2-cleanroom-audit.md) · [승인 개선](docs/rop2-original-bug-fixes.md) |
-| 3 | **검은방 3** | `/?game=3` | 세로 (`240×400`) | `public/assets3/` | [src/packs/rop3/index.js](src/packs/rop3/index.js) | [감사 현황](docs/rop3-cleanroom-audit.md) · [승인 개선](docs/rop3-original-bug-fixes.md) |
-| 4 | **검은방 4** | `/?game=4` | 가로 (`400×240`) | `public/assets4/` | [src/packs/rop4/index.js](src/packs/rop4/index.js) | [감사 현황](docs/rop4-cleanroom-audit.md) · [승인 개선](docs/rop4-original-bug-fixes.md) |
-| 5 | **회색도시** | `/?game=5` | 가로 (`960×640`) | `public/assets5/` | [src/packs/rop5/index.js](src/packs/rop5/index.js) | [감사 현황](docs/rop5-cleanroom-audit.md) |
-| 6 | **회색도시 2** | `/?game=6` | 가로 (`1280×768`) | `public/assets6/` | [src/packs/rop6/index.js](src/packs/rop6/index.js) | [감사 현황](docs/rop6-cleanroom-audit.md) |
+| 1 | **검은방** ([index](src/packs/rop1/index.js) · [descriptor](src/packs/rop1/descriptor.js)) `/?game=1` | 세로 `240×400` | `public/assets/` **719파일** · 7,910,140 B (~7.5 MiB) | `host/` 20 · `core/` 6 · `render/` 0 · `ui/` 0 · `resources/` 0 — 총 **28** | `ROP1-B01..B410` **403사이트 100% 게이팅** | [클린룸 감사](docs/rop1-cleanroom-audit.md) · [원본 버그 개선](docs/rop1-original-bug-fixes.md) |
+| 2 | **검은방 2** ([index](src/packs/rop2/index.js) · [descriptor](src/packs/rop2/descriptor.js)) `/?game=2` | 세로 `240×400` | `public/assets2/` **1,358파일** · 11,703,521 B (~11.2 MiB) | `host/` 15 · `core/` 27 · `render/` 20 · `ui/` 18 · `resources/` 3 — 총 **85** | `ROP2-B01..B25` **25규칙 152/152 트리아지** | [클린룸 감사](docs/rop2-cleanroom-audit.md) · [원본 버그 개선](docs/rop2-original-bug-fixes.md) |
+| 3 | **검은방 3** ([index](src/packs/rop3/index.js) · [descriptor](src/packs/rop3/descriptor.js)) `/?game=3` | 세로 `240×400` | `public/assets3/` **1,712파일** · 15,123,785 B (~14.4 MiB) | `host/` 16 · `core/` 30 · `render/` 35 · `ui/` 9 · `resources/` 5 — 총 **97** | `ROP3-B01..B32` + `ROP3-D1` **33규칙 105/105 트리아지** | [클린룸 감사](docs/rop3-cleanroom-audit.md) · [원본 버그 개선](docs/rop3-original-bug-fixes.md) |
+| 4 | **검은방 4** ([index](src/packs/rop4/index.js) · [descriptor](src/packs/rop4/descriptor.js)) `/?game=4` | 가로 `400×240` | `public/assets4/` **2,056파일** · 45,690,331 B (~43.6 MiB) | `host/` 12 · `core/` 58 · `render/` 35 · `ui/` 51 · `resources/` 7 — 총 **165** | `ROP4-B01..B33` + `ROP4-D01..D02` **35규칙 49/49 트리아지** | [클린룸 감사](docs/rop4-cleanroom-audit.md) · [원본 버그 개선](docs/rop4-original-bug-fixes.md) |
+| 5 | **회색도시** ([index](src/packs/rop5/index.js) · [descriptor](src/packs/rop5/descriptor.js)) `/?game=5` | 가로 `960×640` | `public/assets5/` **6,004파일** · 419,390,288 B (~400.0 MiB) | `host/` 13 · `core/` 24 · `render/` 20 · `ui/` 18 · `resources/` 2 — 총 **79** | `ROP5-B01..B22` + 오프라인 4건 **24/24 트리아지**, ARM32 UI/이벤트 엄격 패리티 | [클린룸 감사](docs/rop5-cleanroom-audit.md) · [원본 버그 개선](docs/rop5-original-bug-fixes.md) |
+| 6 | **회색도시 2** ([index](src/packs/rop6/index.js) · [descriptor](src/packs/rop6/descriptor.js)) `/?game=6` | 가로 `1280×768` | `public/assets6/` **14,979파일** · 1,166,268,462 B (~1,112.2 MiB) | `host/` 24 · `core/` 24 · `render/` 36 · `ui/` 40 · `resources/` 7 — 총 **133** | `ROP6-B01..B24` + 오프라인/호스트 6건 **27/27 트리아지** | [클린룸 감사](docs/rop6-cleanroom-audit.md) · [원본 버그 개선](docs/rop6-original-bug-fixes.md) |
 
-## 검증 기준과 범위 경계
+팩 모듈 총수는 루트 `descriptor.js` · `index.js` 2파일을 포함한다. 팩별 해상도·자산·호스트·PatchPolicy의 상세 지도는 [전 6팩 총람](docs/PACKS_OVERVIEW.md)에 정리돼 있다.
 
-- **3-도메인 엄격 분리**: **Domain A**(정적·단위·자산 계약·모델 경로), **Domain B**(ARM32 / Thumb-2 CPU–JS 차등), **Domain C**(Playwright Chromium 실브라우저)를 구분해 기록한다.
-- **물리 모바일 기기 경계**: 실물 Android/iOS 단말의 실제 OpenGL 1px 표시, 물리 터치, 하드웨어 스피커 PCM 파형은 자동 검증 대상(`Domain A/B/C`)과 분리되어 있으며, 실측 없이 물리 기기 1px 일치를 완료로 선언하지 않는다.
-- **원본 버그 개선 기준**: 원본의 버그로 확인된 실제 동작·UX 결함은 `patched` / `strict-original` 선언적 정책으로 제어하고 작품별 승인 개선 문서(`docs/rop{1..4}-original-bug-fixes.md`)에 기록한다. 팩 1의 원작 대사·문구 띄어쓰기·맞춤법 교정은 2026-11-25 기준에 따라 동작 결함 범위에서 분리한다(기존 승인 반영분 유지).
-- **잘린 게임 컨텐츠 보존**: 전 6팩의 미사용·잘린 컨텐츠 **43건**(팩 6 `public/assets6/audio/` 미참조 MP3 587곡 포함)은 [잘린 게임 컨텐츠 복원 카탈로그](docs/CUT_CONTENT_CATALOG.md)에 등재하여 저장소에서 영구 보존한다.
+## 아키텍처
 
-## 주요 명령어
+```mermaid
+flowchart LR
+    subgraph Entry["진입 · 라우팅"]
+        HTML["public/index.html"]
+        ENTRY["src/entry.js"]
+    end
+    subgraph Packs["팩 청크 (descriptor · index · host)"]
+        ROP1["ROP1 · host 20"]
+        ROP2["ROP2 · host 15"]
+        ROP3["ROP3 · host 16"]
+        ROP4["ROP4 · host 12"]
+        ROP5["ROP5 · host 13"]
+        ROP6["ROP6 · host 24"]
+    end
+    subgraph Runtime["공용 런타임 · src/runtime (5모듈)"]
+        RT["runtime · ports · shell · lifecycle · browser-ports"]
+    end
+    subgraph Platform["플랫폼 커널 · src/platform (32모듈)"]
+        PF["contracts · primitives · adapters · event-vm · shell · ui-stack"]
+    end
+    HTML --> ENTRY
+    ENTRY --> ROP1
+    ENTRY --> ROP2
+    ENTRY --> ROP3
+    ENTRY --> ROP4
+    ENTRY --> ROP5
+    ENTRY --> ROP6
+    ROP1 <--> RT
+    ROP2 <--> RT
+    ROP3 <--> RT
+    ROP4 <--> RT
+    ROP5 <--> RT
+    ROP6 <--> RT
+    RT <--> PF
+```
 
-전체 명령 정의는 [package.json](package.json)과 통합 오케스트레이터 [scripts/qa-gate.mjs](scripts/qa-gate.mjs)가 기준이다.
+- **공용 커널**: [src/runtime/](src/runtime/) 5파일(`ports.js` · `shell.js` · `lifecycle.js` · `browser-ports.js` · `runtime.js`)이 팩과 플랫폼 사이의 포트·셸·라이프사이클 계약을 소유하고, [src/platform/](src/platform/) 32파일(`contracts/` 2 · `primitives/` 18 · `adapters/` 5 · `event-vm/` 1 · `shell/` 3 · `ui-stack/` 3)이 그 계약을 구현한다.
+- **라우팅**: [src/entry.js](src/entry.js)가 `?game=` 값에 따라 팩별 지연 청크를 정적 리터럴 동적 `import()`로 로드한다(`src/**/*.js` **714파일** 실측; 레거시 `src/app.js` 영구 퇴역, 교차 팩 import 0건).
+- 상세 설계는 [아키텍처 설계서](docs/ARCHITECTURE.md)와 [전 6팩 총람](docs/PACKS_OVERVIEW.md)을 참조한다.
 
-| 명령 | 용도 |
-|---|---|
-| `npm test` | 통합 추적 JS 테스트 스위트 전체 실행 (`279`파일, `22,844+` 런타임 TAP 테스트) |
-| `npm run test:shared` | 공용 플랫폼·인프라 고속 단위 테스트 (T1) |
-| `npm run test:pack1:fast` ~ `test:pack6:fast` | 팩별 순수 JS 고속 단위 테스트 (T1, 무음 skip 0건) |
-| `npm run qa:static` | ESLint + AST 링크/DAG + 자산 정적 검사 |
-| `npm run qa:static -- --complexity-strict` | 정적 검사 + 복잡도 하향 래칫(`maxDepth <= 6`, 회귀 0건) |
-| `npm run qa:standards` | 코딩 표준 게이트 ([eslint.standards.config.mjs](eslint.standards.config.mjs)) |
-| `npm run typecheck` | Zero-dep `tsc` 타입 검사 ([tsconfig.check.json](tsconfig.check.json)) |
-| `npm run check:py-resources` | Python 파일/Unicorn 리소스 컨텍스트 매니저 검사 |
-| `npm run qa:quick` / `qa:regression` / `qa:release` | 통합 QA 게이트 프리셋 (`T0`–`T4`, `node scripts/qa-gate.mjs --list`) |
-| `npm run assets:verify` | 6팩 추출 자산 무결성 검증 (APK 불필요) |
-| `npm run kb:build` / `kb:query` / `kb:verify` | 6-APK 역공학 참조 KB 빌드·조회·완결성 검증 ([tools/apk-kb/](tools/apk-kb/)) |
-| `npm run diff:pack1 -- --cursor-camera` | Pack 1 원본 ARM32와 웹 VM의 커서·카메라 상태 대조 ([도구 코드](tools/diff-harness/cli.mjs)) |
-| `npm run diff:pack1 -- --native-replay` | 동일 입력을 ARM32에서 두 번 실행해 결정성 검사 (`diff:pack2`~`diff:pack4`도 지원) |
-| `npm run test:extract` / `npm run test:python` | Python 추출기 테스트(`tests/python/test_extract_assets.py`) 및 전체 14개 Python 테스트 |
+## 검증 · 기계적 패리티 (3-Domain QA)
 
-팩 5·6의 Thumb-2 VM 서브오라클은 `node scripts/run-python.mjs tools/diff-harness/pack5_vm_oracle.py --verify` 및 `pack6_vm_oracle.py --verify`로 실행한다.
+검증은 세 도메인으로 분리해 기록한다. **Domain A**는 정적·단위·자산 계약, **Domain B**는 원본 ARM32/Thumb-2와 웹 구현의 CPU–JS 차등 대조(오라클), **Domain C**는 Playwright Chromium 헤드리스/실브라우저 검증이다.
 
-## 프로젝트 구조
+> **물리 기기 경계(Physical Device Boundary)**: 실물 Android/iOS 단말의 OpenGL 1px 렌더링·물리 터치·하드웨어 스피커 PCM 출력은 자동 검증 범위 밖이며, 실측 없이 물리 기기 1px 일치를 선언하지 않는다.
+
+현재 테스트 인벤토리(실측):
+
+- JS **371파일**: `tests/unit/` 313 + `tests/rop-audit-*.test.js` 55 + 루트 통합 3
+- Python **13파일**: 루트 `tests/*.py` 7 + `tests/python/*.py` 6
+- 헤드리스: `tests/headless/` 최상위 `.mjs` **180모듈** (공용 헬퍼 `lib/` 포함 `.mjs` **181파일**)
+
+명령 정의의 기준은 [package.json](package.json)이며, 통합 게이트는 [scripts/qa-gate.mjs](scripts/qa-gate.mjs)다.
+
+| 명령 | 도메인 | 용도 |
+|---|---|---|
+| `npm test` | A | JS 테스트 371파일 전체 |
+| `npm run test:pack1` ~ `npm run test:pack6` | A | 팩별 게이트 (`:fast` 빠른 프로파일 지원) |
+| `npm run test:python` | A | Python 테스트 |
+| `npm run qa:headless` | C | 헤드리스 실행기 ([scripts/qa-headless.mjs](scripts/qa-headless.mjs)) |
+| `npm run qa:static -- --complexity-strict` | A | ESLint + AST 링크/DAG + 자산 정적 검사 + 복잡도 래칫 |
+| `npm run qa:standards` | A | 코딩 표준 게이트 ([eslint.standards.config.mjs](eslint.standards.config.mjs)) |
+| `npm run typecheck` / `npx tsc -p tsconfig.strict.json --noEmit` | A | 타입 검사 ([tsconfig.check.json](tsconfig.check.json) / [tsconfig.strict.json](tsconfig.strict.json)) |
+| `npm run kb:verify` / `npm run assets:verify` | A | 지식 베이스·추출 자산 무결성 검증 |
+| `npm run diff:pack1` ~ `npm run diff:pack4` | B | ARM32 차등 하네스 ([tools/diff-harness/cli.mjs](tools/diff-harness/cli.mjs)) |
+| `node tools/diff-harness/rop5_ui_diff.mjs --canary` | B | Pack 5 Thumb-2 UI 카나리 **18/18** |
+| `node tools/diff-harness/rop5_ui_diff.mjs --all --strict --native-dir tests/fixtures/rop5-parity-ui` | B | Pack 5 정적 UI 패리티 **21/21** |
+| `node tools/diff-harness/rop5_ui_diff.mjs --all-events --require-events --strict --native-dir tests/fixtures/rop5-parity-ui-events` | B | Pack 5 다중 틱 이벤트·사이드이펙트 패리티 **8/8** |
+| `node scripts/run-python.mjs tools/rop-audit/rop5_static_contract.py --check` / `node scripts/run-python.mjs tools/rop-audit/rop5_leaf_pixel_check.py --check` | B | Pack 5 정적 계약·리프 픽셀 검사 |
+| `node scripts/run-python.mjs tools/diff-harness/pack5_vm_oracle.py --verify` / `node scripts/run-python.mjs tools/diff-harness/pack6_vm_oracle.py --verify` | B | Pack 5·6 Thumb-2 VM 서브오라클 |
+| `npm run qa:quick` / `npm run qa:regression` / `npm run qa:release` | A–C | 통합 QA 게이트 프리셋 ([scripts/qa-gate.mjs](scripts/qa-gate.mjs)) |
+
+자세한 절차와 게이트 해석은 [QA·검증 가이드](docs/QA_AND_VERIFICATION.md)를 참조한다.
+
+## 디렉터리 구조
 
 | 경로 | 역할 |
 |---|---|
-| `public/` | HTML 진입점([index.html](public/index.html)), 스타일([styles.css](public/styles.css)), 서비스 워커([sw.js](public/sw.js)), 6팩 추출 자산(`assets`~`assets6`, `26,822`파일) |
-| `src/entry.js` | 정적 리터럴 동적 `import()` 라우터 — `esbuild`로 6개 팩별 독립 지연 청크 분리 |
-| `src/platform/` | 공용 플랫폼 코어: `contracts/`(8대 포트·`PackPlugin`·저장 키), `primitives/`(무의존 순수 리프), `adapters/`(`storage-idb.js`·디코드 풀·리소스 스코프 등), `event-vm/vm-core.js`, `shell/`(`host-shell.js`·`host-audio.js` 등) |
-| `src/packs/rop1/` · `src/app.js` · `src/game/vm.js` | 팩 1 선언적 패치/오버레이(`src/packs/rop1/core/patches/`) 및 **팩 1 전용 정본 호스트**([app.js](src/app.js) `22,689 L`, [vm.js](src/game/vm.js) `3,553 L` — 팩 2~6 코드·내부 심 0건, `.gitattributes` 봉인 Pack 1 감사 테스트 호환 보존) |
-| `src/packs/rop2..rop6/` | 팩 2~6 자립 모듈(`descriptor.js`, `index.js`, `core/`, `render/`, `ui/`, `resources/`) — 교차 팩 import 0건, Tarjan SCC 순환 0건 |
-| `src/devtools/inspector.js` | `?inspect=1` 전용 지연 로드 진단 인스펙터 |
-| `src/storage/` · `src/ui/` · `server/` | 팩 1 도메인 모듈 및 독립 클라우드 세이브·계정 모듈·로컬 SQLite/Worker HTTP API |
-| `scripts/` | 개발 서버, `esbuild` 단일 번들 빌드, Pages 미리보기, 통합 QA 게이트(`qa-gate.mjs`), 정적/표준/헤드리스/퍼징 실행기 |
-| `tests/` | 통합 추적 JS 테스트 `279`파일(`tests/unit/{platform,rop1..rop6,audit}/` `221` + 봉인 루트 `56` + 정본 루트 `2`), Python 테스트 `14`파일(`6` 봉인 루트 + `8` `tests/python/`), 픽스처·헤드리스 시나리오 |
-| `tools/` | 6-APK KB([tools/apk-kb/](tools/apk-kb/)), ARM32/Thumb-2 차등 하네스([tools/diff-harness/](tools/diff-harness/)), APK 추출기([tools/extract/](tools/extract/)), 봉인 감사 도구([tools/rop-audit/](tools/rop-audit/)) |
-| `reference/` | 6-APK 역공학 참조 KB(`reference/kb/rop1..6/`) 및 원본 참조 자산(`reference/assets/rop1..6/`, `4,948`파일; 웹 빌드 미포함) |
-| `docs/` | 개발·자산·클라우드 세이브·전 6팩 클린룸 감사·승인 개선·잘린 컨텐츠·통합 완료 계획 문서 |
+| `public/` | HTML·스타일·서비스 워커 셸과 6팩 추출 자산 (**26,828파일** + shell) |
+| `src/entry.js` | 정적 리터럴 동적 `import()` 라우터 — 6개 팩별 독립 지연 청크 분리 |
+| `src/runtime/` | 공용 런타임 커널 (5파일): 포트·셸·라이프사이클·브라우저 포트 |
+| `src/platform/` | 플랫폼 커널 (32파일): `contracts/` · `primitives/` · `adapters/` · `event-vm/` · `shell/` · `ui-stack/` |
+| `src/packs/rop1..6/` | 대칭 팩 모듈 (`descriptor.js`, `index.js`, `host/`, `core/`, `render/`, `ui/`, `resources/`) — 교차 팩 import 0건 |
+| `src/{game,minigames,render,resources,ui,storage,devtools}/` | 팩 1 도메인 모듈·미니게임·렌더·리소스·UI·저장·진단 인스펙터 |
+| `server/` | 독립 클라우드 세이브·계정 서버 모듈 (제품 런타임 미배선, 아래 참조) |
+| `scripts/` | 개발 서버·빌드·미리보기·QA 게이트·정적/표준/헤드리스 실행기 |
+| `tests/` | JS 371파일·Python 13파일·헤드리스 180/181모듈·픽스처 |
+| `tools/` | 6-APK KB·ARM32/Thumb-2 차등 하네스·추출기·봉인 감사 도구 |
+| `reference/` | 6-APK 역공학 참조 KB (`reference/kb/rop1..6/`, **49파일**) 및 참조 자산 (`reference/assets/rop1..6/`, **4,948파일**; 웹 빌드 미포함) |
+| `docs/` | 정본 아키텍처·개발·QA 문서와 전 6팩 클린룸 감사·원본 버그 원장 |
 
-## 계정 세이브 (독립 모듈 · 런타임 배선 유예)
+관련 진입 파일: [public/index.html](public/index.html) · [src/entry.js](src/entry.js) · [package.json](package.json) · [scripts/build.mjs](scripts/build.mjs)
 
-- `npm run dev`는 같은 출처의 `/api/session`, `/api/saves`를 로컬 SQLite(`.analysis/local-saves/saves.sqlite`, `ROP_LOCAL_SAVE_DB`로 변경 가능)로 제공하며, 루프백 개발용 모의 인증은 `$env:ROP_LOCAL_AUTH = '1'; npm run dev`로 활성화한다.
-- 독립 저장·계정 클라이언트 모듈(`src/storage/{rop1-storage,cloud-saves,rop1-worker-ready}.js`, `src/ui/{account,account-session,account-input}.js`)과 서버 API(`server/*`)는 저장소에 보존·검증되어 있으나, 사용자 결정에 따라 `src/entry.js`/`src/app.js` 제품 런타임 UI·엔트리 배선은 의도적으로 유예되어 있다. 자세한 구조와 검증 방법은 [계정 세이브 안내](docs/ROP1_CLOUD_SAVES.md)를 참조한다.
+## 클라우드 세이브 — 영구 보류
 
-## 문서 안내
+클라우드 세이브는 **영구 보류(미배선)** 상태다. 독립 모듈([src/storage/cloud-saves.js](src/storage/cloud-saves.js), `server/`)은 저장소에 보존되고 격리 테스트를 거치지만, 제품 런타임(`src/entry.js`, 팩 청크)에는 배선되지 않는다. 구조와 유예 사유는 [ROP1 계정 세이브(영구 보류)](docs/ROP1_CLOUD_SAVES.md)를 참조한다.
 
-전체 문서 색인은 [docs/README.md](docs/README.md)에서 관리한다.
+## 문서 포털
+
+전체 문서 색인은 [문서 허브](docs/README.md)에서 관리한다.
 
 | 문서 | 내용 |
 |---|---|
-| [개발·검사 안내](docs/DEVELOPMENT.md) | 실행·빌드·테스트 명령, 모듈 구조, 호스트 입력 정책, 오프라인 서버, 검증 기준 |
-| [추출 자산 및 6-APK KB](docs/EXTRACTED_ASSETS.md) | 6팩 자산 배치·검증 표, `reference/kb/`, `pack-manifest.v2.json`, `< 1 GiB` 배포 프로파일 |
-| [계정 세이브 안내](docs/ROP1_CLOUD_SAVES.md) | 독립 클라우드 세이브 모듈·로컬 SQLite API·검증 및 의도적 배선 유예 상태 |
-| [전 팩 포팅 완료 통합 플랜](docs/PORT_COMPLETION_PLAN.md) | Phase 0–5 아키텍처 현대화·포팅 완료 로드맵 및 실행 완료 현황 |
-| [잘린 게임 컨텐츠 복원 카탈로그](docs/CUT_CONTENT_CATALOG.md) | 팩 1~6 미사용·잘린 컨텐츠 43건(영구 보존 목록) |
-| [ROP1](docs/rop1-cleanroom-audit.md) · [ROP2](docs/rop2-cleanroom-audit.md) · [ROP3](docs/rop3-cleanroom-audit.md) · [ROP4](docs/rop4-cleanroom-audit.md) · [ROP5](docs/rop5-cleanroom-audit.md) · [ROP6](docs/rop6-cleanroom-audit.md) 클린룸 감사 현황 | 전 6개 팩 원본 바이너리 대조 감사 결과 |
-| [ROP1](docs/rop1-original-bug-fixes.md) · [ROP2](docs/rop2-original-bug-fixes.md) · [ROP3](docs/rop3-original-bug-fixes.md) · [ROP4](docs/rop4-original-bug-fixes.md) 승인된 원본 동작 개선 | 팩 1~4 승인된 원본 동작 버그 개선 및 선언적 정책 목록 |
+| [문서 허브](docs/README.md) | 전 문서 카테고리 색인·역할별 읽기 경로 |
+| [아키텍처 설계서](docs/ARCHITECTURE.md) | `runtime/` · `platform/` 커널과 6팩 대칭 구조 |
+| [전 6팩 총람](docs/PACKS_OVERVIEW.md) | 팩별 해상도·자산·호스트·PatchPolicy 총람 |
+| [개발·운영 안내](docs/DEVELOPMENT.md) | 실행·빌드·테스트 명령과 호스트 입력 정책 |
+| [QA·검증 가이드](docs/QA_AND_VERIFICATION.md) | 3-도메인 검증 절차와 릴리스 게이트 |
+| [추출 자산 및 6-APK KB](docs/EXTRACTED_ASSETS.md) | 6팩 자산 계약·KB·`< 1 GiB` 배포 프로파일 |
+| [잘린 게임 컨텐츠 카탈로그](docs/CUT_CONTENT_CATALOG.md) | 팩 1~6 미사용·잘린 컨텐츠 영구 보존 목록 |
+| [ROP1 계정 세이브(영구 보류)](docs/ROP1_CLOUD_SAVES.md) | 독립 클라우드 세이브 모듈과 의도적 미배선 상태 |
+| [포팅 완료·현대화 로드맵](docs/PORT_COMPLETION_PLAN.md) | Phase 0–5·Waves 0–4 완료 기준선 |
+
+## 라이선스 및 저작권
+
+이 프로젝트에서 직접 작성한 웹 포팅 소스 코드에는 [MIT 라이선스](LICENSE)를 적용합니다.
+
+**검은방과 회색도시의 이미지, 텍스트(대사·시나리오 포함), 사운드(음악·효과음·음성 포함)의 저작권은 각 저작권자에게 있습니다.** 이 게임 자산은 MIT 라이선스 적용 대상에서 제외됩니다. 제3자 라이브러리와 글꼴에는 각각의 라이선스가 적용됩니다.

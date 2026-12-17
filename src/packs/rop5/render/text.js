@@ -32,6 +32,13 @@
  */
 
 import { alignCflX as alignRoP5X, alignCflY as alignRoP5Y } from '../../../platform/primitives/cfl-draw.js';
+import {
+  advanceCursor,
+  totalLineHeight,
+  utf8Step,
+  wrapUtf8Bytes,
+} from '../../../platform/ui-stack/text-layout.js';
+import { rop5QuoteFontFamily } from './typography.js';
 
 /** Default font size px when flSetSize(0) (`@0x1d3830`). */
 export const ROP5_FONT_DEFAULT_SIZE = 14;
@@ -46,7 +53,7 @@ export function fontSizeRoP5(size) {
  * There is no 2-byte case (U+0080..U+07FF decode as two 1-byte steps).
  */
 export function utf8RoP5Step(bytes, pos) {
-  return (bytes[pos] & 0xe0) === 0xe0 ? 3 : 1;
+  return utf8Step(bytes, pos, { cflQuirk: true });
 }
 
 /**
@@ -56,23 +63,13 @@ export function utf8RoP5Step(bytes, pos) {
  * @returns `{bytes, lines}` — bytes consumed from `start`, line breaks taken.
  */
 export function wrapRoP5Bytes(bytes, start, end, maxWidth, maxLines, measure) {
-  let pos = start;
-  let acc = 0;
-  let lines = 0;
-  while (lines < maxLines && pos < end) {
-    const len = utf8RoP5Step(bytes, pos);
-    const w = measure(bytes, pos, len);
-    pos += len;
-    acc += w;
-    if (acc > maxWidth) { // @0x181d42: break with carry
-      lines += 1;
-      acc = w;
-    } else if (acc === maxWidth) { // @0x181d4a: exact fit breaks clean
-      lines += 1;
-      acc = 0;
-    }
-  }
-  return { bytes: pos - start, lines };
+  return wrapUtf8Bytes(bytes, start, end, {
+    maxWidth,
+    maxLines,
+    measure,
+    breakOnExactFit: true,
+    cflQuirk: true,
+  });
 }
 
 /**
@@ -108,9 +105,7 @@ export function nextLenRoP5(bytes, start, end, count) {
  * `st` = {x, maxX}; pure (no page/line counters — the caller owns rows).
  */
 export function advanceRoP5(st, charWidth, letterSpace) {
-  const x = st.x + 1 + letterSpace + charWidth; // @0x1b3740
-  if (x > st.maxX) return { x: 0, wrapped: true }; // @0x1b374e
-  return { x, wrapped: false };
+  return advanceCursor(st, charWidth, letterSpace);
 }
 
 /**
@@ -118,13 +113,25 @@ export function advanceRoP5(st, charWidth, letterSpace) {
  * lines <= 0 -> 0 else height*lines + lineHeight*(lines-1).
  */
 export function lineHeightRoP5(height, lineHeight, lines) {
-  if (lines <= 0) return 0;
-  return height * lines + lineHeight * (lines - 1);
+  return totalLineHeight(lines, height, lineHeight);
 }
 
 /** Line pitch inside `DrawString @0x181e7e`: height + lineHeight. */
 export function linePitchRoP5(height, lineHeight) {
   return height + lineHeight;
+}
+
+/**
+ * Unified glyph outline weight (px) for every RoP5 text pass. The native
+ * `flSetFxParam_Stroke` width is unpinned; the port previously mixed `1px`
+ * (this module) with `3px` (title panels), which made dialogue look thin and
+ * title text fuzzy. One shared weight keeps both crisp and comparable.
+ */
+export const ROP5_TEXT_OUTLINE_WIDTH = 2;
+
+/** Half-outline overhang in px; clip boxes grow by this so stroke edges stay whole. */
+export function rop5TextOutlinePad(lineWidth = ROP5_TEXT_OUTLINE_WIDTH) {
+  return Math.ceil(Math.max(0, lineWidth) / 2);
 }
 
 function fitSingleRowRoP5(bytes, start, end, maxWidth, measure) {
@@ -150,7 +157,8 @@ function fitSingleRowRoP5(bytes, start, end, maxWidth, measure) {
  * `font` = {height, lineHeight, letterSpace}.
  * @returns `{lines: [{bytes, start, len, x, y, w}], totalH}`.
  */
-export function layoutRoP5Text(bytes, x, y, align, font, measure, maxWidth, maxLines) {
+export function layoutRoP5Text(bytes, x, y, align, font, ...rest) {
+  const [measure, maxWidth, maxLines] = rest;
   const rows = [];
   const hard = [];
   for (let i = 0; i <= bytes.length; i += 1) {
@@ -250,31 +258,62 @@ export function talkLineCapRoP5(boxH, fontH) {
   return Math.min(10, Math.round(boxH / fontH));
 }
 
+function resolveRoP5PaintStyle(style, plan) {
+  const size = fontSizeRoP5(style.size || 0);
+  const rawFamily = style.family ?? 'RoP5NanumGothic';
+  const family = typeof rawFamily === 'string' && /[,\s]/.test(rawFamily)
+    ? rop5QuoteFontFamily(rawFamily)
+    : rawFamily;
+  const nativeFace = typeof family === 'string'
+    && (family.includes('RoP5Yba') || family.includes('RoP5NanumGothic'));
+  const weight = (style.boldStrength || 100) > 100 && !nativeFace ? 'bold ' : '';
+  const rawOffset = style.baselineOffset ?? plan.baselineOffset ?? 0;
+  const baselineOffset = Number.isFinite(Number(rawOffset)) && Number(rawOffset) > 0
+    ? Number(rawOffset)
+    : 0;
+  const rawLetterSpace = style.letterSpace ?? plan.letterSpace ?? 0;
+  const letterSpace = Number.isFinite(Number(rawLetterSpace)) ? Number(rawLetterSpace) : 0;
+  return {
+    font: `${weight}${size}px ${family}`,
+    baseline: baselineOffset > 0 ? 'alphabetic' : (style.baseline || 'top'),
+    baselineOffset,
+    letterSpace,
+    alpha: (style.alpha === undefined ? 100 : style.alpha) / 100,
+    doStroke: style.stroke !== null && style.stroke !== undefined,
+    stroke: style.stroke,
+    outlineWidth: style.outlineWidth ?? ROP5_TEXT_OUTLINE_WIDTH,
+    fill: style.fill,
+  };
+}
+
 /**
  * Paint a laid-out plan. `style` = {family, size, fill, stroke|null,
- * alpha (0-100), boldStrength (100|105), baseline}.
+ * alpha (0-100), boldStrength (100|105), baseline, baselineOffset, letterSpace}.
  * stroke=null (or alpha 0) disables the outline pass; bold maps >100 to
- * font-weight bold (the engine's 105% embolden has no Canvas equivalent).
+ * font-weight bold only for non-RoP5 faces (native never enables SetFontBold).
  */
 export function paintRoP5Text(ctx, plan, style) {
-  const size = fontSizeRoP5(style.size || 0);
-  const weight = (style.boldStrength || 100) > 100 ? 'bold ' : '';
+  const paint = resolveRoP5PaintStyle(style, plan);
   ctx.save();
   try {
-    ctx.font = `${weight}${size}px ${style.family}`;
-    ctx.textBaseline = style.baseline || 'top';
-    ctx.globalAlpha = (style.alpha === undefined ? 100 : style.alpha) / 100;
-    const doStroke = style.stroke !== null && style.stroke !== undefined;
-    if (doStroke) {
-      ctx.strokeStyle = style.stroke;
-      ctx.lineWidth = 1; // engine stroke width unpinned; Canvas default
+    ctx.font = paint.font;
+    ctx.textBaseline = paint.baseline;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.miterLimit = 2;
+    if (paint.letterSpace > 0 && 'letterSpacing' in ctx) ctx.letterSpacing = `${paint.letterSpace}px`;
+    ctx.globalAlpha = paint.alpha;
+    if (paint.doStroke) {
+      ctx.strokeStyle = paint.stroke;
+      ctx.lineWidth = paint.outlineWidth;
     }
-    ctx.fillStyle = style.fill;
+    ctx.fillStyle = paint.fill;
     const dec = new TextDecoder();
     for (const ln of plan.lines) {
       const s = dec.decode(ln.bytes.subarray(ln.start, ln.start + ln.len));
-      if (doStroke) ctx.strokeText(s, ln.x, ln.y);
-      ctx.fillText(s, ln.x, ln.y);
+      const drawY = ln.y + paint.baselineOffset;
+      if (paint.doStroke) ctx.strokeText(s, ln.x, drawY);
+      ctx.fillText(s, ln.x, drawY);
     }
   } finally {
     ctx.restore();

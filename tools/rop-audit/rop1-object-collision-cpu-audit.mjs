@@ -1,6 +1,12 @@
 #!/usr/bin/env node
 // Original getEvtObjCol* on actual authored sprite/motion resources. Loader
 // and motion inputs are supplied; no claim of native fresh-play reachability.
+// The model rectangle is the actual Pack 1 native cursor-contact rectangle
+// (`nativeSequenceCollisionRect`, used by `scanNativeContactSprites`):
+// last present direction-1 A across the sequence, signed 8-bit offsets and
+// sizes, zero extent when no frame presents A. It is NOT the generic
+// scene-layout `hitTest`/`spriteCollisionRect` frame-0 A/B union; the
+// earned-hit lane below keeps that separate path separate.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -11,9 +17,11 @@ import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, sha } from './rop1-cpu-render-harness.mjs';
 import { readEndingPlans, replayEnding } from './rop1-all-endings-review.mjs';
+import { nativeCursorContactRect, signedByte } from './rop1-predicate-projection.mjs';
+export { nativeCursorContactRect };
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const COLLISION_CALLS = ['getEvtObjColX', 'getEvtObjColY', 'getEvtObjColW', 'getEvtObjColH'];
-export function collisionCases(m, corpus, ids) {
+export function collisionCases(m, corpus, ids, contactRect = nativeCursorContactRect) {
   const cases = [];
   for (const id of ids) {
     const map = m.mapsJson.maps.find(map => map.id === id); assert.ok(map);
@@ -23,11 +31,12 @@ export function collisionCases(m, corpus, ids) {
       for (const motion of motions) {
         const sequence = def?.parsed?.sequences?.[motion], frame = sequence?.frames?.[0];
         assert.ok(sequence && (frame && Array.isArray(frame.directions) || sequence.frameCount === 0 && sequence.frames.length === 0), 'Unknown motion metadata');
-        const explicit = !!frame, rect = m.actions.spriteCollisionRect(def, sprite.x, sprite.y, motion);
-        const fallback = explicit ? null : m.actions.spriteCollisionRect(def, sprite.x, sprite.y, 0);
-        const radius = m.actions.SPRITE_HIT_RADIUS;
-        const model = explicit ? rect : fallback ?? { x: sprite.x - radius, y: sprite.y - radius, w: radius * 2, h: radius * 2 };
-        cases.push({ map: id, index, resource: sprite.resourceId, motion, model, model_mode: explicit ? 'explicit-current-frame' : 'missing-frame-fallback',
+        // No frame-0 union, sequence-0 fallback or radius substitute: an
+        // empty/B-only sequence keeps the native zero extent at the sprite
+        // position, and signed sizes (e.g. width 236) stay negative.
+        const model = contactRect(def, sprite.x, sprite.y, motion);
+        const hasNativeA = sequence.frames.some(f => f?.directions?.[0]?.collisionA?.present === true);
+        cases.push({ map: id, index, resource: sprite.resourceId, motion, model, model_mode: hasNativeA ? 'native-contact-sequence' : 'native-contact-empty-sequence',
           frame_count: sequence.frameCount, collision_records: frame?.directions.map(d => ({ collisionA: d.collisionA, collisionB: d.collisionB })) ?? [],
           authored_sites: corpus.sites.filter(s => s.map === id && s.opcode === 30 && s.operands[0] === index && s.operands[1] === motion) });
       }
@@ -54,9 +63,11 @@ export function compareCollisions(cases, result) {
     // Native checkCollision rejects ZERO target extents, not every negative
     // extent. Negative values must survive; a -1 box can still intersect the
     // cursor rectangle. Never label all negative rectangles noninteractive.
-    const nativeZero = w === 0 || h === 0, modelEmpty = !c.model || c.model.w <= 0 || c.model.h <= 0;
+    // A signed model extent is likewise not empty: only an exactly-zero
+    // extent (or a legacy null model) counts as model-empty.
+    const nativeZero = w === 0 || h === 0, modelEmpty = !c.model || c.model.w === 0 || c.model.h === 0;
     const equal = nativeZero && modelEmpty || !nativeZero && !modelEmpty && ['x', 'y', 'w', 'h'].every(k => native[k] === c.model[k]);
-    const kind = equal ? null : (w < 0 || h < 0) && c.model && ['w', 'h'].every(k => native[k] === (c.model[k] << 24 >> 24)) ? 'signed-extent'
+    const kind = equal ? null : (w < 0 || h < 0) && c.model && ['w', 'h'].every(k => native[k] === signedByte(c.model[k])) ? 'signed-extent'
       : nativeZero && c.model_mode === 'missing-frame-fallback' ? 'known-empty-frame-fallback'
       : nativeZero && c.collision_records?.length && c.collision_records.every(d => !d.collisionA?.present) && c.collision_records.some(d => d.collisionB?.present) ? 'secondary-only-collision' : 'unclassified';
     return { ...c, native, native_zero_extent: nativeZero, model_empty: modelEmpty, equal, difference_kind: kind };
@@ -158,6 +169,7 @@ async function main() {
       native_jobs: chunks.length, failed_jobs: nativeJobs.filter(j => j.status !== 'CALLS_RETURNED').length, comparisons: rows.length, differences: differences.length },
     not_checked: ['Explicit original loader and motion inputs, not fresh native reachability', 'Map record positions, authored motions plus initial0 only; later dynamic position/visibility and all OS inputs are separate',
       'Zero native extents and empty model shapes count noninteractive equivalence, not equality of unused X/Y coordinates',
+      'Native-contact rows use the scanNativeContactSprites rectangle; they do not prove the separate generic hitTest/spriteCollisionRect union path',
       'Earned-hit lane compares original object collision against actual model target selection, not full native priority/OS dispatch'], duration_ms: Math.round(performance.now() - start) };
   writeFileSync(output, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' }); console.log(JSON.stringify({ output, status: result.status, summary: result.summary, differences: differences.slice(0, 8), duration_ms: result.duration_ms }));
   process.exitCode = !sealed ? 2 : differences.length ? 1 : 0;

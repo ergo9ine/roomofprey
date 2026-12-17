@@ -17,8 +17,7 @@
 // pair 1 (rest) at its first wrap (ProcessTick @0x246e15 -> ChangeState(1)
 // @0x246e7a; state 2 plays once then hides). Children paint in FORWARD table
 // order (DrawContainerImpl @0x24349d), skipping id-word bit15.
-import { roP6SpriteGroupSlotsFromTail, roP6SpriteGroupSlotForState } from './frame.js';
-import { planRoP6Frame, paintRoP6FramePlanned, planRoP6ImageFont, paintRoP6ImageFontPlanned } from './frame.js';
+import { roP6SpriteGroupSlotsFromTail, roP6SpriteGroupSlotForState, planRoP6Frame, paintRoP6FramePlanned, paintRoP6ImageFontPlanned } from './frame.js';
 import { describeRoP6NextCut } from './sprite.js';
 
 // Sprite set -> image set (blob headers, 1_<set>.bin u32@4; re-derived by the
@@ -68,19 +67,37 @@ export const ROP6_MORSE_SET = 877;
 export const ROP6_MORSE_BG = Object.freeze({ set: 877, data: 0 }); // SetSprite @0x1ff7a0 (r6=877 @0x1ff66a, r5=0 @0x1ff664)
 
 // PassDecode char -> digit-bank offset (__GetSpriteActionOffset @0x1fcf6d, table
-// @0x85c248: r1 = c-0x23, 0..22; '*' (r1=7) maps to -1 = no art, REFUSED).
+// @0x85c248: r1 = c-0x23, 0..22). '*' maps to -1 natively (the judge destroys
+// that sprite), but the shipped 12-symbol band has its glyph at data 31 /
+// image 28; the port renders it so the full Form 42 widget is complete.
 export const ROP6_PASSDECODE_OFFSETS = Object.freeze({
-  1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 0: 9, '#': 11,
+  1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 7, 9: 8, 0: 9, '*': 10, '#': 11,
 });
 export const ROP6_PASSDECODE_SET = 794;
 export const ROP6_PASSDECODE_INPUT_BASE = 21; // SetSprite(794, 21+off) @0x1fd0a6
 export const ROP6_PASSDECODE_RECORD_BASE = 74; // SetSprite(794, 74+off) @0x1fd08a
+// Judge colour banks: each result has a whole 12-symbol digit band in the
+// shipped set (same glyph shapes, coloured): miss = 38..49 (0x26, orange/red),
+// ball = 50..61 (0x32, yellow), strike = 62..73 (0x3e, green); 74..85 is the
+// unjudged grey band. The judge @0x1fd3d0-0x1fd4f8 picks 0x3e/0x32/0x26 and
+// ChangeAction(set 794, result+offset) recolours the typed digit
+// (@0x1fd414-@0x1fd41a / @0x1fd4c0-@0x1fd4da).
+export const ROP6_PASSDECODE_MARK_BASES = Object.freeze({
+  strike: 62, ball: 50, miss: 38, plain: 74,
+});
 // Try-count image font (UIHelper_ImageFont::Init(1135, 11, ...) @0x1fc82a; match
 // data @0x85c1c0; format "%.2d/%.2d" @0x85c318; value tries+1/maxTries @0x1fd311).
 export const ROP6_PASSDECODE_TRY_SET = 1135;
 export const ROP6_PASSDECODE_TRY_GLYPHS = Object.freeze({
   0: 82, 1: 83, 2: 84, 3: 85, 4: 86, 5: 87, 6: 88, 7: 89, 8: 90, 9: 91, '/': 92,
 });
+
+// Real Form-42 key sprites (1_41.bin / 1_794.bin, image113.png sub 5): data
+// 1..14 are the normal keys, data 89..102 the pushed keys, in this order.
+export const ROP6_PASSDECODE_KEY_ORDER = Object.freeze([
+  '1', '2', '3', '4', '5', '6', '7', '8', '9',
+  'Star', '0', 'Sharp', 'Back', 'Enter',
+]);
 
 // Dial wheel digit data (__SetNumberDrawDataParam @0x1fac39, tbb @0x1fac4e).
 export function roP6DialDigitData(v, w) {
@@ -462,7 +479,7 @@ export function roP6TalentVisible(v) {
     if (name === '_sgYesBut1' || name === '_sgNoBut1') return !!v.select && pair === 1;
     if (name === '_sgTrueInfo' || name === '_sgLieInfo') return !!v.select; // strips sit inside the pads
     if (name === '_sgCancelBut') return !!v.cancel;
-    if (name === '_sgSkipBut') return false; // the port has no skip verb; the stand-in never paints it
+    if (name === '_sgSkipBut') return !!v.skip; // set 141 data 4 (1221,719); the model exposes the skip verb
     if (name.indexOf('_sgTitleGauge') === 0 || name.indexOf('_sprTitleGaugeChg') === 0) return !!v.card;
     if (name === '_sgUpBack' || name === '_sgBotBack' || name === '_sgBotLight') return !!v.card;
     if (name === '_sgText' || name === '_sgNameTag'
@@ -491,12 +508,14 @@ export function planRoP6LockpickWidgets(snap, keyhole, frame234) {
   const missingSets = [];
   const dataOK = (data) => Number.isInteger(data) && data >= 0 && data < 19;
   for (const p of Array.isArray(snap.pins) ? snap.pins : []) {
-    if (!p || !p.box) continue;
+    if (!p || (!p.box && !(Number.isFinite(p.x) && Number.isFinite(p.y)))) continue;
     const base = ROP6_LOCKPICK_PIN_BASE[p.type | 0];
     if (base === undefined || !dataOK(base + (p.rec7 | 0))) continue;
     sprites.push({
       key: `pin${p.slot}`, set: ROP6_LOCKPICK_SET, data: base + (p.rec7 | 0),
-      cut: Math.max(0, p.cut | 0), x: Math.trunc(p.box.x), y: Math.trunc(p.box.y),
+      cut: Math.max(0, p.cut | 0),
+      x: Math.trunc(Number.isFinite(p.x) ? p.x : p.box.x),
+      y: Math.trunc(Number.isFinite(p.y) ? p.y : p.box.y),
     });
   }
   const pickData = Number.isInteger(snap.pickFrame) ? snap.pickFrame : ROP6_LOCKPICK_PICK;
@@ -542,7 +561,15 @@ export function planRoP6KeypadDigits(snap, area, base0, base1, variant, bgArea) 
   const step = digitW + gap;
   const type2 = variant === 'type2';
   const x0 = type2 ? null : Math.trunc(area.x + ((1 - keyLen) * gap + area.w - keyLen * digitW) / 2);
-  for (let i = 0; i < Math.max(0, keyLen); i += 1) {
+  const maxVisible = Math.max(1, Math.floor((area.w - digitW) / Math.max(1, step)) + 1);
+  const clampedTyped = Math.min(keyLen, Math.max(0, input.length));
+  const startIdx = type2 && keyLen > maxVisible
+    ? Math.max(0, Math.min(keyLen - maxVisible, clampedTyped - (maxVisible - 1)))
+    : 0;
+  const endIdx = type2 && keyLen > maxVisible
+    ? Math.min(keyLen, startIdx + maxVisible)
+    : keyLen;
+  for (let i = startIdx; i < endIdx; i += 1) {
     const ch = i < input.length ? input[i] : null;
     let data;
     if (ch === null || ch === undefined || ch === 0) {
@@ -553,7 +580,7 @@ export function planRoP6KeypadDigits(snap, area, base0, base1, variant, bgArea) 
       data = id >= 0 && id < ROP6_KEYPAD_DIGIT_DATA.length ? ROP6_KEYPAD_DIGIT_DATA[id] : ROP6_KEYPAD_EMPTY;
     }
     const x = type2
-      ? Math.trunc(area.x + area.w - digitW - (keyLen - 1 - i) * step)
+      ? Math.trunc(area.x + area.w - digitW - (endIdx - 1 - i) * step)
       : Math.trunc(x0 + i * step);
     sprites.push({ key: `digit${i}`, set: ROP6_KEYPAD_SET, data, cut: 0, x, y });
   }
@@ -582,6 +609,48 @@ export function planRoP6RollWheels(snap, panels) {
   return { sprites, specials: [], missingSets: [] };
 }
 
+// PassDecode real key sprites: `rectOf(name)` resolves a mounted Form-42
+// key panel; `pressedKey` selects the pushed bank (data 89 + index).
+export function planRoP6PassDecodeKeySprites(rectOf, pressedKey = null) {
+  if (typeof rectOf !== 'function') return { sprites: [], specials: [], missingSets: [ROP6_PASSDECODE_SET] };
+  const sprites = [];
+  for (let idx = 0; idx < ROP6_PASSDECODE_KEY_ORDER.length; idx += 1) {
+    const suf = ROP6_PASSDECODE_KEY_ORDER[idx];
+    const r = rectOf(`m_pnlKeyPush_${suf}`) || rectOf(`m_pnlTouch_Key${suf}`);
+    if (!r) continue;
+    sprites.push({
+      key: `passKey_${suf}`, set: ROP6_PASSDECODE_SET,
+      data: (pressedKey === suf ? 89 : 1) + idx, cut: 0,
+      x: Math.trunc(r.x), y: Math.trunc(r.y),
+    });
+  }
+  return { sprites, specials: [], missingSets: [] };
+}
+
+function roP6PassDecodeRecordRows(visAttempts, rowRects, numPitch) {
+  const rows = [];
+  for (let i = 0; i < Math.min(rowRects.length, visAttempts.length); i += 1) {
+    const r = rowRects[i];
+    const at = visAttempts[i];
+    if (!r || !at || !Array.isArray(at.input)) continue;
+    for (let d = 0; d < Math.min(3, at.input.length); d += 1) {
+      const ch = at.input[d];
+      if (ch === 0 || ch === null || ch === undefined) continue; // untyped slot (back() zeroes; partial ENTER): no device digit
+      const off = ROP6_PASSDECODE_OFFSETS[ch];
+      if (off === undefined) continue;
+      const result = Array.isArray(at.results) ? at.results[d] : null;
+      const base = ROP6_PASSDECODE_MARK_BASES[result] ?? ROP6_PASSDECODE_RECORD_BASE;
+      rows.push({
+        key: `rec${i}_${d}`, set: ROP6_PASSDECODE_SET, data: base + off,
+        cut: 0, x: Math.trunc(r.x + d * numPitch), y: Math.trunc(r.y),
+      });
+    }
+    // Result marks are the judge-coloured digit banks (38/50/62); a slot
+    // without a recorded result keeps the grey plain band (74).
+  }
+  return rows;
+}
+
 // PassDecode input digits + cursor + try-count + records (record S7). All slots
 // are explicit form panels (device-exact, no pitch math): input digits at
 // m_pnlCurInputNum0/1/2 (53x84 = the digit-art box), record digits at the
@@ -600,7 +669,7 @@ export function planRoP6PassDecodeWidgets(snap, numRects, tryArea, rowRects, num
     const ch = input[i];
     if (ch === 0 || ch === null || ch === undefined) continue; // untyped slot: no digit
     const off = ROP6_PASSDECODE_OFFSETS[ch];
-    if (off === undefined || off < 0) continue; // '*' refused (no device art)
+    if (off === undefined) continue; // unknown char: no art (the 12-symbol bank covers 0-9, '*', '#')
     sprites.push({
       key: `in${i}`, set: ROP6_PASSDECODE_SET, data: ROP6_PASSDECODE_INPUT_BASE + off,
       cut: 0, x: Math.trunc(r.x), y: Math.trunc(r.y),
@@ -617,25 +686,12 @@ export function planRoP6PassDecodeWidgets(snap, numRects, tryArea, rowRects, num
     specials.push({ kind: 'trycount', str: `${a}/${b}`, area: tryArea });
   }
   if (Array.isArray(snap.attempts) && snap.attempts.length && Array.isArray(rowRects)) {
-    const rows = [];
-    for (let i = 0; i < Math.min(10, snap.attempts.length); i += 1) {
-      const r = rowRects[i];
-      const at = snap.attempts[i];
-      if (!r || !at || !Array.isArray(at.input)) continue;
-      for (let d = 0; d < Math.min(3, at.input.length); d += 1) {
-        const ch = at.input[d];
-        if (ch === 0 || ch === null || ch === undefined) continue; // untyped slot (back() zeroes; partial ENTER): no device digit
-        const off = ROP6_PASSDECODE_OFFSETS[ch];
-        if (off === undefined || off < 0) continue;
-        rows.push({
-          key: `rec${i}_${d}`, set: ROP6_PASSDECODE_SET, data: ROP6_PASSDECODE_RECORD_BASE + off,
-          cut: 0, x: Math.trunc(r.x + d * numPitch), y: Math.trunc(r.y),
-        });
-      }
-      // Result marks (strike/ball/miss art + positions): REFUSED (VPF2-FINDING
-      // passdecode-marks); the digits alone ink the row.
-    }
-    for (const s of rows) sprites.push(s);
+    const page = Number.isInteger(snap.page) && snap.page >= 0
+      ? snap.page
+      : Math.floor(Math.max(0, snap.attempts.length - 1) / 10);
+    const start = page * 10;
+    const visAttempts = snap.attempts.slice(start, start + 10);
+    for (const s of roP6PassDecodeRecordRows(visAttempts, rowRects, numPitch)) sprites.push(s);
   }
   return { sprites, specials, missingSets: [] };
 }
@@ -655,15 +711,242 @@ export function planRoP6TalentTimer(v, limitRect) {
   return { sprites, specials: [], missingSets: [] };
 }
 
+// Talent STOP act (op147 / _pnlTAll swipe): SetTalkStopAct @0x1abcea arms
+// SetSprite(&+0x284, 0x98, 0) = (152,0), and DrawTalkStopAct @0x1aca18 ticks
+// it at the view centre (28 cuts, one per drawn frame). This is the native
+// 'STOP!' graphic; the orange text stand-in must never paint once it draws.
+export const ROP6_TALENT_STOP_ACT = Object.freeze({ set: 152, data: 0, cuts: 28 });
+
+export function planRop6TalentStopAct(v, center, tick = 0) {
+  const empty = { sprites: [], specials: [], missingSets: [] };
+  if (!v || !v.alive || !v.talk || !v.talk.stop || !v.talk.stop.act) return empty;
+  const n = Math.floor(Number.isFinite(tick) ? tick : 0);
+  const cut = ((n % ROP6_TALENT_STOP_ACT.cuts) + ROP6_TALENT_STOP_ACT.cuts) % ROP6_TALENT_STOP_ACT.cuts;
+  return {
+    sprites: [{
+      key: 'talentStopAct', set: ROP6_TALENT_STOP_ACT.set, data: ROP6_TALENT_STOP_ACT.data,
+      cut, x: Math.trunc(center?.x ?? 640), y: Math.trunc(center?.y ?? 384),
+    }],
+    specials: [],
+    missingSets: [ROP6_TALENT_STOP_ACT.set],
+  };
+}
+
+// Talent text slots: the canonical rop6TxtDraw anchors. 0x11 = vcentre + left
+// (names/body lines), 0x12 = vcentre + hcentre (card label, gauge, mono).
+export const ROP6_TALENT_TEXT_ALIGN = Object.freeze({ left: 0x11, center: 0x12 });
+
+function roP6TaggedCharStep(s, i) {
+  const hi = s.charCodeAt(i);
+  if (hi < 0xd800 || hi > 0xdbff) return 1;
+  const lo = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+  return lo >= 0xdc00 && lo <= 0xdfff ? 2 : 1;
+}
+
+/** Slice a tagged string to `maxVisible` visible chars: `\x07<N>` (2),
+ *  `\x0b` (1) and `\x0d<X>` (2) pass through without counting; a surrogate
+ *  pair counts as one char. Truncation inside an unclosed `\x07` run
+ *  appends the `\x0b` closer. */
+export function sliceRoP6TaggedVisible(str, maxVisible) {
+  const s = String(str);
+  const limit = Number.isFinite(maxVisible) ? Math.max(0, Math.trunc(maxVisible)) : 0;
+  let out = '';
+  let count = 0;
+  let inColor = false;
+  let i = 0;
+  while (i < s.length && count < limit) {
+    const ch = s[i];
+    if (ch === '\x07' || ch === '\x0d') {
+      const tag = s.slice(i, i + 2);
+      out += tag;
+      if (ch === '\x07') inColor = true;
+      i += tag.length;
+      continue;
+    }
+    if (ch === '\x0b') {
+      out += ch;
+      inColor = false;
+      i += 1;
+      continue;
+    }
+    const step = roP6TaggedCharStep(s, i);
+    out += s.slice(i, i + step);
+    i += step;
+    count += 1;
+  }
+  if (i < s.length && inColor) out += '\x0b';
+  return out;
+}
+
+/**
+ * Plan the Talent form's text runs as rop6TxtDraw slots instead of the legacy
+ * rop6PpText calls. `rectOf(name)` returns the anchored form-23 rect (the
+ * mount's `rop6MgRect`). Card/gauge/mono use 0x12, name/body use 0x11.
+ */
+export function planRop6TalentText(v, rectOf) {
+  const slots = [];
+  if (!v || !v.alive || typeof rectOf !== 'function') return { slots };
+  const push = (role, rect, text, align, extra = {}) => {
+    if (!rect || text === null || text === undefined || String(text) === '') return;
+    const centre = align === ROP6_TALENT_TEXT_ALIGN.center;
+    slots.push({
+      role, slot: 0, align,
+      x: Math.trunc(centre ? rect.x + rect.w / 2 : rect.x + 8),
+      y: Math.trunc(rect.y + rect.h / 2),
+      w: Math.trunc(rect.w), text: String(text), ...extra,
+    });
+  };
+  if (v.card && v.label) {
+    push('card', rectOf(v.card.kind === 'success' ? '_pnlSuccessText' : '_pnlTitleText'), v.label, ROP6_TALENT_TEXT_ALIGN.center);
+  }
+  if (v.card && v.card.kind === 'restart') {
+    push('gauge', rectOf('_pnlTitleText'), `${v.stages} / 5`, ROP6_TALENT_TEXT_ALIGN.center, { dy: 48 });
+  }
+  for (const m of Array.isArray(v.monos) ? v.monos : []) {
+    const mr = rectOf(`_pnlMono${m.pos}`) || rectOf('_pnlMonoText');
+    const rectForMono = mr && mr.w <= 16 ? { x: mr.x - 310, y: mr.y - 34, w: 620, h: 68 } : mr;
+    push(`mono${m.pos}`, rectForMono, m.text, ROP6_TALENT_TEXT_ALIGN.center, { alpha: (m.alpha ?? 100) / 100 });
+  }
+  if (v.talk) {
+    push('talkName', rectOf('_pnlNameTag'), v.talk.name ?? null, ROP6_TALENT_TEXT_ALIGN.left);
+    const tr = rectOf('_pnlText') || rectOf('_pnlTText');
+    const bodyRect = tr ? { x: Math.max(40, Math.trunc(tr.x)), y: tr.y, w: Math.max(120, Math.min(1280 - Math.max(40, Math.trunc(tr.x)) - 48, Math.trunc(tr.w))), h: tr.h } : null;
+    let bodyText = v.talk.text;
+    let bodyExtra = { typing: v.talk.typing ?? null };
+    if (v.talk.typing) {
+      bodyExtra = { typing: v.talk.typing };
+    } else if (Number.isInteger(v.talk.shown)) {
+      bodyText = sliceRoP6TaggedVisible(v.talk.text, Math.max(0, v.talk.shown));
+      bodyExtra = { typing: null };
+    }
+    push('talkBody', bodyRect, bodyText, ROP6_TALENT_TEXT_ALIGN.left, bodyExtra);
+  }
+  return { slots };
+}
+
+// ---------------------------------------------------------------------------
+// Jigsaw (form 9, `1_8.bin`). Modes: 3 = intro (native 50% dim
+// FillAlphaRect(0x32 = 50) @0x1a0a5a), 0 = play, 4 = win/lose outro.
+// SET_24 JIGSAW_PARAMS row 0 (parsed: s16@0 = 31, u8@2 = 4, u8@3 = 3) is
+// what MiniGame_Jigsaw::__Init @0x1a1c18 reads: piece sprite set 31, 4 cols,
+// 3 rows (the u16@2 read is the packed 0x0304 = 772, not a second set). Sprite
+// set 31 ships data 0..11, one 200x150 piece image each (the torn-note
+// fragments; frames 12..23 are the same pieces with three duplicate parts).
+// The form's BGSkinArea kind-3 Sprite is slot (23,0): one 1117x694 frame
+// carrying the table/board card. The cancel twin is the set-142 group at
+// m_pnlTouch_CancelBtn. Pieces are placed by their cell top-left; the sprite
+// frame's own dx/dy (e.g. piece 1 -34,0) aligns the overhanging tabs.
+// ---------------------------------------------------------------------------
+export const ROP6_JIGSAW_SET = 23; // 1_8.bin m_pnlBGSkinArea Sprite slots[0]
+export const ROP6_JIGSAW_BG_DATA = 0;
+export const ROP6_JIGSAW_PIECE_SET = 31; // SET_24 row 0 s16@0
+export const ROP6_JIGSAW_CANCEL_SET = 142;
+export const ROP6_JIGSAW_DIM_ALPHA = 0.5; // MiniGame_Jigsaw @0x1a0a5a (native 50)
+
+export function planRop6JigsawArt(snap, panels = {}, _frame = 0) {
+  const sprites = [];
+  const specials = [];
+  const missingSets = [];
+  const board = panels.board ?? snap?.board ?? null;
+  const playground = panels.playground ?? snap?.playground ?? null;
+  if (!snap || !Array.isArray(snap.pieces)) {
+    return { sprites, specials, missingSets: [ROP6_JIGSAW_SET], dim: 0, board, playground };
+  }
+  const bg = panels.bg ?? null;
+  const cancel = panels.cancel ?? null;
+  if (bg) {
+    sprites.push({
+      key: 'jigsawBg', set: ROP6_JIGSAW_SET, data: ROP6_JIGSAW_BG_DATA, cut: 0,
+      x: Math.trunc(bg.x), y: Math.trunc(bg.y),
+    });
+    missingSets.push(ROP6_JIGSAW_SET);
+  }
+  const ordered = snap.pieces.slice().sort((a, b) => (a.order | 0) - (b.order | 0));
+  const pieceSet = Number.isInteger(snap.pieceSet) && snap.pieceSet >= 0 ? snap.pieceSet : ROP6_JIGSAW_PIECE_SET;
+  for (const p of ordered) {
+    if (!p) continue;
+    sprites.push({
+      key: `jigsawPiece${p.id}`, set: pieceSet, data: p.id | 0, cut: 0,
+      x: Math.trunc(p.x), y: Math.trunc(p.y), placed: !!p.placed,
+    });
+  }
+  if (snap.pieces.length) missingSets.push(pieceSet);
+  if (cancel && snap.mode !== 4) {
+    sprites.push({
+      key: 'jigsawCancel', set: ROP6_JIGSAW_CANCEL_SET, data: 0, cut: 0,
+      x: Math.trunc(cancel.x), y: Math.trunc(cancel.y),
+    });
+    missingSets.push(ROP6_JIGSAW_CANCEL_SET);
+  }
+  const dim = snap.mode === 3 ? ROP6_JIGSAW_DIM_ALPHA : 0;
+  return { sprites, specials, missingSets, dim, board, playground };
+}
+
+/** Paint a `planRop6JigsawArt` plan: the 50% intro dim first, then the staged
+ *  sprite list (bg, the 12 set-31 pieces in drag order, cancel). Returns the
+ *  usual {drawn, parts, missing, boxes} plus `dim`. */
+export function paintRop6JigsawArt(pctx, plan, host) {
+  const out = { drawn: 0, parts: 0, missing: false, boxes: [], dim: 0 };
+  if (!plan) return out;
+  const dim = Number.isFinite(plan.dim) ? Math.max(0, Math.min(1, plan.dim)) : 0;
+  if (dim > 0) {
+    pctx.save();
+    pctx.globalAlpha = dim;
+    pctx.fillStyle = '#000000';
+    pctx.fillRect(0, 0, 1280, 768);
+    pctx.restore();
+    out.dim = dim;
+  }
+  const base = paintRoP6InplayList(pctx, plan.sprites, [], host);
+  out.drawn = base.drawn;
+  out.parts = base.parts;
+  out.missing = base.missing;
+  out.boxes = base.boxes;
+  return out;
+}
+
 // Try-count image-font config (Init(1135, 11, match@0x85c1c0) @0x1fc82a; the box
-// is the mounted m_pnlTryCountArea; horizontal placement REFUSED -> centred).
+// is the mounted m_pnlTryCountArea). Glyph advances come from the staged image
+// widths (image 83 = 12 px, the other digits 19 px, '/' 12 px), so the run is
+// laid out horizontally inside the anchored area instead of being refused.
 export const ROP6_IMAGEFONT_PASS_TRY = Object.freeze({
   set: ROP6_PASSDECODE_TRY_SET,
   tracking: 0,
   height: 38, // max glyph height, measured on image set 1135
-  alignFlags: 0, // left; the executor centres via a two-pass plan
+  alignFlags: 0, // left edge; the run is centred from measured advances
   match: Object.freeze({ 48: 82, 49: 83, 50: 84, 51: 85, 52: 86, 53: 87, 54: 88, 55: 89, 56: 90, 57: 91, 47: 92 }),
 });
+
+/**
+ * Full horizontal try-count layout (%.2d/%.2d) inside the anchored
+ * m_pnlTryCountArea. `glyphSize(image)` returns the staged {w,h}; the run is
+ * centred from the real advances, each glyph at its planned x (no two-pass
+ * re-centring and no 'horizontal REFUSED' fallback).
+ */
+export function planRop6PassDecodeTryCount(str, area, glyphSize) {
+  if (!area) return { glyphs: [], width: 0, height: 0, x0: 0 };
+  const sizeOf = typeof glyphSize === 'function' ? glyphSize : () => ({ w: 0, h: 0 });
+  const items = [];
+  let width = 0;
+  for (const ch of String(str ?? '')) {
+    const image = ROP6_IMAGEFONT_PASS_TRY.match[ch.codePointAt(0)];
+    if (image === undefined) continue;
+    const size = sizeOf(image) || { w: 0, h: 0 };
+    items.push({ ch, image, w: Math.trunc(size.w ?? 0), h: Math.trunc(size.h ?? 0) });
+    width += Math.trunc(size.w ?? 0);
+  }
+  const x0 = Math.trunc(area.x + (area.w - width) / 2);
+  let x = x0;
+  const glyphs = items.map((it) => {
+    const g = {
+      ch: it.ch, image: it.image, x,
+      y: Math.trunc(area.y + (area.h - it.h) / 2), w: it.w, h: it.h,
+    };
+    x += it.w;
+    return g;
+  });
+  return { glyphs, width, height: ROP6_IMAGEFONT_PASS_TRY.height, x0 };
+}
 
 // ---------------------------------------------------------------------------
 // Executor: paint sprite + special lists. `pctx` = the rop6 paint proxy (over
@@ -784,9 +1067,7 @@ export function paintRoP6InplayList(pctx, sprites, specials, host) {
         missing = true;
         continue;
       }
-      const first = planRoP6ImageFont(sp.str, sp.area, ROP6_IMAGEFONT_PASS_TRY, { glyphSize: sizeOf });
-      const centred = { ...sp.area, x: sp.area.x + Math.trunc((sp.area.w - first.width) / 2) };
-      const plan = planRoP6ImageFont(sp.str, centred, ROP6_IMAGEFONT_PASS_TRY, { glyphSize: sizeOf });
+      const plan = planRop6PassDecodeTryCount(sp.str, sp.area, (img) => sizeOf(img));
       parts += paintRoP6ImageFontPlanned(pctx, plan, {
         set: ROP6_PASSDECODE_TRY_SET,
         image: (set, img) => imgOf(ROP6_PASSDECODE_TRY_SET, img),

@@ -544,6 +544,35 @@ export function expand565(v5, v6) {
   ];
 }
 
+function convertRgb565AlphaU16(lut, src16, slice, alphaBase, out32, pixelCount) {
+  for (let p = 0; p < pixelCount; p += 1) {
+    out32[p] = (lut[src16[p]] & 0x00ffffff) | (slice[alphaBase + p] << 24);
+  }
+}
+
+function convertRgb565NoAlphaU16(lut, src16, out32, pixelCount) {
+  const limit = pixelCount & ~15;
+  for (let p = 0; p < limit; p += 16) {
+    out32[p] = lut[src16[p]];
+    out32[p + 1] = lut[src16[p + 1]];
+    out32[p + 2] = lut[src16[p + 2]];
+    out32[p + 3] = lut[src16[p + 3]];
+    out32[p + 4] = lut[src16[p + 4]];
+    out32[p + 5] = lut[src16[p + 5]];
+    out32[p + 6] = lut[src16[p + 6]];
+    out32[p + 7] = lut[src16[p + 7]];
+    out32[p + 8] = lut[src16[p + 8]];
+    out32[p + 9] = lut[src16[p + 9]];
+    out32[p + 10] = lut[src16[p + 10]];
+    out32[p + 11] = lut[src16[p + 11]];
+    out32[p + 12] = lut[src16[p + 12]];
+    out32[p + 13] = lut[src16[p + 13]];
+    out32[p + 14] = lut[src16[p + 14]];
+    out32[p + 15] = lut[src16[p + 15]];
+  }
+  for (let p = limit; p < pixelCount; p += 1) out32[p] = lut[src16[p]];
+}
+
 /** Decode one image's pixel slice to straight (non-premultiplied) RGBA. */
 export function decodeImageRgba(img, slice, opts) {
   const need = imageByteLength(img);
@@ -572,11 +601,9 @@ export function decodeImageRgba(img, slice, opts) {
     if ((slice.byteOffset & 1) === 0) {
       const src16 = new Uint16Array(slice.buffer, slice.byteOffset, pixelCount);
       if (hasAlpha) {
-        for (let p = 0; p < pixelCount; p += 1) {
-          out32[p] = (lut[src16[p]] & 0x00ffffff) | (slice[alphaBase + p] << 24);
-        }
+        convertRgb565AlphaU16(lut, src16, slice, alphaBase, out32, pixelCount);
       } else {
-        for (let p = 0; p < pixelCount; p += 1) out32[p] = lut[src16[p]];
+        convertRgb565NoAlphaU16(lut, src16, out32, pixelCount);
       }
     } else if (hasAlpha) {
       for (let p = 0; p < pixelCount; p += 1) {

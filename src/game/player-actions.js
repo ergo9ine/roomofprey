@@ -71,9 +71,52 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { cursorCollisionRect, ITEM_ICON_SIZES, nativeSequenceCollisionRect, rectsOverlapInclusive } from './cursor-geometry.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /** Native compact inventory capacity (shared core store). */
 export const INVENTORY_CAPACITY = INVENTORY_MAX_SLOTS;
+
+/**
+ * Resolve an explicit Pack 1 policy, then a session-owned policy, then the
+ * process-wide active policy. Session helpers (`GameSession.effectivePatchPolicy`)
+ * already return strict-original for non-Pack-1 controls.
+ */
+function effectivePolicyFor(session = null, policy = null) {
+  if (policy !== null && policy !== undefined) return policy;
+  if (typeof session?.effectivePatchPolicy === 'function') return session.effectivePatchPolicy();
+  return session?.patchPolicy ?? getActivePatchPolicy();
+}
+
+/** Resolve a NativeCursorInput's policy without branching at each call site. */
+function inputPolicy(input, policy = null) {
+  if (typeof input?.resolvePolicy === 'function') return input.resolvePolicy(policy);
+  return effectivePolicyFor(null, policy);
+}
+
+/** First supplied policy; callers may spell the option `policy` or `patchPolicy`. */
+function firstPolicy(policy, patchPolicy) {
+  return policy ?? patchPolicy;
+}
+
+/**
+ * Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand
+ * box while painting the icon at (x,y); the port measures the painted icon
+ * rect for the same snapshot. Review S05-03: hitTest uses the legacy 14x14
+ * box when the icon index is invalid (no-icon state), exactly as the
+ * pre-change code. Strict-original keeps that legacy box for every item.
+ */
+function hitTestCursorRect(world, snapshot, effectivePolicy) {
+  const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
+  const hasIcon = Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length;
+  const isItem = effectivePolicy.isEnabled('ROP1-B342') && snapshot?.cursor?.type === 1 && hasIcon;
+  if (!isItem) return cursorCollisionRect({ x: world.x, y: world.y });
+  effectivePolicy.patchFired({
+    id: 'ROP1-B342',
+    site: 'player-actions.hitTest',
+    detail: Object.freeze({ iconIndex }),
+  });
+  return cursorCollisionRect({ x: world.x, y: world.y }, { mode: 'item', iconIndex, policy: effectivePolicy });
+}
 
 /**
  * Provisional sprite hit radius in world px. Native sprite collision
@@ -123,9 +166,26 @@ export function nativeCursorRawKey(key) {
  * Cursor_pressOkKey latches once; only a successfully painted motion can finish.
  */
 export class NativeCursorInput {
-  constructor(directionKeys = new NativeDirectionKeyState()) {
+  constructor(directionKeys = new NativeDirectionKeyState(), policy = null) {
+    // Accept the policy as the first argument for callers that own no key
+    // state (`new NativeCursorInput(policy)`).
+    let keys = directionKeys;
+    let explicitPolicy = policy;
+    if (keys && typeof keys.accept !== 'function' && typeof keys.isEnabled === 'function') {
+      explicitPolicy = keys;
+      keys = new NativeDirectionKeyState(explicitPolicy);
+    }
     this.point = null;
     this.key = null;
+    // Resolve an explicit Pack 1 policy first, then the direction-key state's
+    // policy (the game VM owns it), then the process-wide active store.
+    Object.defineProperty(this, 'policy', {
+      value: explicitPolicy ?? keys?.policy ?? null,
+      writable: true, configurable: true, enumerable: false,
+    });
+    if (this.policy !== null && keys && keys.policy == null) {
+      keys.policy = this.policy;
+    }
     // Approved ROP1-B90 (S05-12, round 8): the APK drops a press whose key-up
     // arrives before the next GameFrame_Process (KeyReleased 0x3d048/0x3d064
     // clears _iKeyCode). The port keeps that unprocessed press latched and
@@ -136,13 +196,18 @@ export class NativeCursorInput {
     this.confirmation = null;
     this.bankFrames = { examine: 0, foot: 0 };
     this.sequence = 0;
-    this.directionKeys = directionKeys;
+    this.directionKeys = keys;
     this.movement = null;
     this.beforeFootMovement = null;
     this.beforeFootMode = null;
     this.visualMode = null;
     this.contact = null;
     this.lastDirection = 1;
+  }
+
+  /** Effective Pack 1 policy for this input; an explicit call-site policy wins. */
+  resolvePolicy(policy = null) {
+    return policy ?? this.policy ?? this.directionKeys?.policy ?? getActivePatchPolicy();
   }
 
   queuePoint(point) {
@@ -173,7 +238,17 @@ export class NativeCursorInput {
       if (this.beforeFootMovement?.motion === 2) this.beforeFootMovement = null;
     }
     const rawKey = nativeCursorRawKey(key);
-    if (!this.directionKeys.accept(rawKey, key.clock ?? key.startedAt ?? Date.now)) return false;
+    if (!this.directionKeys.accept(rawKey, key.clock ?? key.startedAt ?? Date.now)) {
+      // A repeat of the physically held direction never resamples native key
+      // history or replaces the slot; it only refreshes the Pack 1 PC Shift
+      // state, since Shift can be pressed or released while the arrow stays
+      // down. Numeric phone directions never take the PC Shift step.
+      if (this.key?.kind === 'direction' && key?.kind === 'direction'
+        && !Number.isInteger(key.nativeKey)) {
+        this.setPcShiftFast(key.pcShiftFast === true);
+      }
+      return false;
+    }
     const { clock, ...storedKey } = key;
     if (typeof clock === 'function' && storedKey.startedAt === undefined) storedKey.startedAt = this.directionKeys.currentDownTime;
     const replaced = this.key !== null;
@@ -185,6 +260,23 @@ export class NativeCursorInput {
       if (this.movement?.motion === 2) this.movement = null;
       if (this.beforeFootMovement?.motion === 2) this.beforeFootMovement = null;
     }
+    return true;
+  }
+
+  /**
+   * Pack 1 PC host: refresh the short-step PC Shift intent on a still-held
+   * arrow direction key from the live physical modifier state. A latched
+   * key-up keeps the state sampled while the arrow was physically down;
+   * numeric phone direction keys never take the PC Shift step.
+   * @param {boolean} held
+   * @returns {boolean}
+   */
+  setPcShiftFast(held) {
+    const key = this.key;
+    if (!key || key.kind !== 'direction' || Number.isInteger(key.nativeKey)) return false;
+    if (this.pendingRelease) return false;
+    if (held === true) key.pcShiftFast = true;
+    else delete key.pcShiftFast;
     return true;
   }
 
@@ -259,14 +351,21 @@ export class NativeCursorInput {
     return key;
   }
 
-  directionMove(now) {
+  directionMove(now, { policy = null, pcShiftFast = null } = {}) {
     const releasedAt = this.pendingRelease ? this.pendingReleaseAt : null;
     const sample = typeof now === 'function' ? now : () => now;
     const clampedNow = releasedAt === null ? now : () => {
       const value = sample();
       return Number.isSafeInteger(value) ? Math.min(value, releasedAt) : value;
     };
-    const move = this.directionKeys.directionMove(clampedNow);
+    // Only the explicit PC Shift+Arrow intent stored on the queued key (or
+    // passed by the caller) upgrades the short step. The legacy `fast`
+    // flag carried by existing native callers is deliberately not read
+    // here, so those callers keep the native timestamp step (5/6/9).
+    const move = this.directionKeys.directionMove(clampedNow, {
+      policy: this.resolvePolicy(policy),
+      pcShiftFast: pcShiftFast ?? (this.key?.pcShiftFast === true),
+    });
     this.keySeenByProcess = true;
     if (this.pendingRelease) {
       // Approved ROP1-B90 (S05-12, round 8): the latched key-up ends the hold in
@@ -317,7 +416,7 @@ export class NativeCursorInput {
     }
   }
 
-  syncMovementMode(mode) {
+  syncMovementMode(mode, policy = null) {
     if (mode === 'hidden') return;
     if (mode === 'foot' && (this.beforeFootMode !== null || this.visualMode === 'foot')) {
       // ChangeFootCursor refuses nested entry even if a direct type write
@@ -326,17 +425,40 @@ export class NativeCursorInput {
       return;
     }
     if (mode === 'foot') {
+      const effectivePolicy = this.resolvePolicy(policy);
       this.beforeFootMode = this.visualMode ?? 'examine';
       // Approved ROP1-B341 (S05-02): the APK saves a running motion-3 jump and replays it on the next step off the band; the port saves a motion-3 as ended motion 0 so the replay shows an ordinary step.
       if (this.movement) {
         const saved = { ...this.movement };
-        if (saved.motion === 3) saved.motion = 0;
+        if (saved.motion === 3 && effectivePolicy.isEnabled('ROP1-B341')) {
+          saved.motion = 0;
+          effectivePolicy.patchFired({
+            id: 'ROP1-B341',
+            site: 'player-actions.syncMovementMode',
+            detail: Object.freeze({ direction: this.lastDirection, savedMotion: 3 }),
+          });
+        }
         this.beforeFootMovement = saved;
       } else {
         this.beforeFootMovement = null;
       }
       this.movement = null;
       this.directionKeys.footEntered();
+      // Approved ROP1-B230 (S05-V01): native Cursor_ChangeFootCursor resets
+      // motion to 0 while the OK latch (+0x4d) survives, so the confirmation
+      // never paints and Cursor_doingOkKey never runs. The patched port keeps
+      // input.confirmation and completes the OK; strict-original strands it.
+      if (this.confirmation !== null) {
+        if (effectivePolicy.isEnabled('ROP1-B230')) {
+          effectivePolicy.patchFired({
+            id: 'ROP1-B230',
+            site: 'player-actions.syncMovementMode',
+            detail: Object.freeze({ mode: this.confirmation.mode, savedType: -1 }),
+          });
+        } else {
+          this.confirmation.motion = 0;
+        }
+      }
       // Native Cursor_ChangeFootCursor 0x2fd04..0x2fd74 resets _iPlayMotCnt to 0 (0x2fd74)
       setCursorDryMotCount(0);
     } else if (this.beforeFootMode !== null) {
@@ -662,45 +784,55 @@ export function resolveSceneLayout(mapRecord, snapshot) {
  * `spriteDefs` maps record names to parsed records. Returns
  * { kind, eventId, index } or null. Never invents coordinates.
  */
-export function hitTest(world, snapshot, mapRecord, spriteDefs = null) {
+export function hitTest(world, snapshot, mapRecord, spriteDefs = null, policy = null) {
   if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.y)) {
     throw new TypeError('player-actions: world point required');
   }
   if (!snapshot) throw new TypeError('player-actions: snapshot required');
+  const effectivePolicy = effectivePolicyFor(null, policy);
   const layout = resolveSceneLayout(mapRecord, snapshot);
-  // Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand box while painting the icon at (x,y); the port now measures the painted icon rect for the same snapshot.
-  // Review S05-03: hitTest uses the legacy 14x14 box when the icon index is invalid (no-icon state), exactly as the pre-change code.
-  const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
-  const hasIcon = Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length;
-  const isItem = snapshot?.cursor?.type === 1 && hasIcon;
-  const cursorRect = isItem
-    ? cursorCollisionRect({ x: world.x, y: world.y }, { mode: 'item', iconIndex })
-    : cursorCollisionRect({ x: world.x, y: world.y });
+  const cursorRect = hitTestCursorRect(world, snapshot, effectivePolicy);
   const rawDoors = Array.isArray(snapshot.doors) ? snapshot.doors : [];
-  for (let i = 0; i < layout.doors.length; i++) {
-    const door = layout.doors[i];
-    if (!door || door.eventId === null || door.eventId === undefined) continue;
-    const raw = rawDoors[i];
-    const imageIndex = raw !== null && raw !== undefined && Object.hasOwn(raw, 'imageIndex')
-      ? raw.imageIndex
-      : door.imageIndex;
-    // Sentinel-image doors (imageIndex -1, hittable open or closed per
-    // condition-2/opcode-32) or passable (state != 0) doors participate.
-    if (imageIndex !== -1 && (door.state ?? 0) === 0) continue;
-    if (!rectsOverlapInclusive(cursorRect, door)) continue;
-    return { kind: 'door', eventId: door.eventId, index: i };
-  }
+  const doorHit = hitTestDoors(layout, rawDoors, cursorRect, effectivePolicy);
+  if (doorHit !== null) return doorHit;
   for (const sprite of layout.sprites) {
     if (sprite.eventId === null || sprite.eventId === undefined) continue;
     if (!sprite.visible) continue;
-    if (spriteHitRect(sprite, cursorRect, spriteDefs)) {
+    if (spriteHitRect(sprite, cursorRect, spriteDefs, effectivePolicy)) {
       return { kind: 'sprite', eventId: sprite.eventId, index: sprite.index };
     }
   }
+  return hitTestZones(layout, cursorRect, effectivePolicy);
+}
+
+/** Sentinel-image or passable door participates in the native hit scan. */
+function doorParticipates(door, raw) {
+  const imageIndex = raw !== null && raw !== undefined && Object.hasOwn(raw, 'imageIndex')
+    ? raw.imageIndex
+    : door.imageIndex;
+  // Sentinel-image doors (imageIndex -1, hittable open or closed per
+  // condition-2/opcode-32) or passable (state != 0) doors participate.
+  return imageIndex === -1 || (door.state ?? 0) !== 0;
+}
+
+/** First native door hit (0x30550..0x30640) against the cursor rect. */
+function hitTestDoors(layout, rawDoors, cursorRect, effectivePolicy) {
+  for (let i = 0; i < layout.doors.length; i++) {
+    const door = layout.doors[i];
+    if (!door || door.eventId === null || door.eventId === undefined) continue;
+    if (!doorParticipates(door, rawDoors[i])) continue;
+    if (!rectsOverlapInclusive(cursorRect, door, effectivePolicy)) continue;
+    return { kind: 'door', eventId: door.eventId, index: i };
+  }
+  return null;
+}
+
+/** First enabled native zone hit (0x30740..0x30808) against the cursor rect. */
+function hitTestZones(layout, cursorRect, effectivePolicy) {
   for (let i = 0; i < layout.zones.length; i++) {
     const zone = layout.zones[i];
     if (!zone || zone.enabled === false) continue;
-    if (rectsOverlapInclusive(cursorRect, zone)) {
+    if (rectsOverlapInclusive(cursorRect, zone, effectivePolicy)) {
       return { kind: 'zone', eventId: zone.eventId, index: i };
     }
   }
@@ -712,58 +844,57 @@ export function hitTest(world, snapshot, mapRecord, spriteDefs = null) {
 // (0x5cb2c/0x5cb38, ldrsb) can report negative sizes.
 // Approved ROP1-B17 (S05-04): the APK keeps those negative targets; the port
 // rejects width or height <= 0 so they cannot cover a later zone.
-function nativeContactOverlap(a, b) {
-  return b.w > 0 && b.h > 0
-    && b.y + b.h >= a.y && b.y <= a.y + a.h
+function nativeContactOverlap(a, b, policy = null) {
+  // Native target gate: only an exact zero extent is rejected.
+  if (b.w === 0 || b.h === 0) return false;
+  const overlap = b.y + b.h >= a.y && b.y <= a.y + a.h
     && b.x + b.w >= a.x && b.x <= a.x + a.w;
+  if (!overlap) return false;
+  const effectivePolicy = effectivePolicyFor(null, policy);
+  if (effectivePolicy.isEnabled('ROP1-B17')) {
+    if (!(b.w > 0 && b.h > 0)) {
+      effectivePolicy.patchFired({
+        id: 'ROP1-B17',
+        site: 'player-actions.nativeContactOverlap',
+        detail: Object.freeze({ w: b.w, h: b.h }),
+      });
+      return false;
+    }
+  }
+  return true;
 }
 
-/** Process-owned ROP1 Cursor_CheckMapEdge/CheckObject contact state.
- * imageDimensions, when supplied, maps DOOR image resource ids to dimensions;
- * it is not the similarly named background-map dimension table.
+/**
+ * Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand
+ * box while painting the icon at (x,y); the port measures the painted icon
+ * rect. Approved ROP1-B340 (S05-01): the item jump box (-4,-4,18,14) is
+ * retired after the hand jump frames, so the item hit area stays the icon
+ * rect at every motion. Review S05-03: when the item has no icon
+ * (useData[0] = -1), the hand bank at the CURRENT confirmation/movement
+ * motion is used exactly as the pre-change code did.
  */
-export function checkNativeCursorContact(input, snapshot, mapRecord, spriteDefs, {
-  checkEdge = true, imageDimensions = null,
-} = {}) {
-  if (!(input instanceof NativeCursorInput)) throw new TypeError('player-actions: native cursor input required');
-  const cursor = snapshot?.cursor;
-  if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
-    throw new TypeError('player-actions: native cursor position required');
-  }
-  const underlyingMode = cursor.type === 1 ? 'item' : 'examine';
-  if (input.visualMode === null) input.syncMovementMode(underlyingMode);
-  const previous = input.contact;
-  const edge = checkEdge ? eligibleRoomEdge(snapshot) : previous?.edge ?? 0;
-  input.contact = {
-    mode: input.visualMode, edge,
-    doorIndex: previous?.doorIndex ?? null,
-    hit: previous?.hit ?? null,
+function createContactRectStrategy(input, snapshot, cursor, spriteDefs, effectivePolicy) {
+  const b342 = effectivePolicy.isEnabled('ROP1-B342');
+  const itemIconIndex = () => {
+    const value = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
+    return Number.isInteger(value) && value >= 0 && value < ITEM_ICON_SIZES.length ? value : null;
   };
-  if (checkEdge) input.syncMovementMode(edge ? 'foot' : underlyingMode);
-  // Native CheckObject exits before touching the stored event at an edge.
-  if (edge !== 0) {
-    input.contact.doorIndex = null;
-    return input.contact;
+  const activeIcon = () => (input.visualMode === 'item' && b342 ? itemIconIndex() : null);
+  const firstIcon = activeIcon();
+  if (firstIcon !== null) {
+    effectivePolicy.patchFired({
+      id: 'ROP1-B342',
+      site: 'player-actions.checkNativeCursorContact',
+      detail: Object.freeze({ iconIndex: firstIcon }),
+    });
   }
-  // Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand box while painting the icon at (x,y); the port now measures the painted icon rect.
-  // Approved ROP1-B340 (S05-01): the item jump box (-4,-4,18,14) is retired after the hand jump frames, so the item hit area stays the icon rect at every motion.
-  // Review S05-03: when the item has no icon (useData[0] = -1), the hand bank at the CURRENT motion is used exactly as the pre-change code did (confirmation/movement motion).
   const cursorRect = () => {
-    if (input.visualMode === 'item') {
-      const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
-      const hasIcon = Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length;
-      if (hasIcon) {
-        return cursorCollisionRect(cursor, { mode: 'item', iconIndex, spriteDefs });
-      }
-      // No icon: return exactly the pre-change hand-bank rect at the current motion.
-      return cursorCollisionRect(cursor, {
-        mode: input.visualMode,
-        motion: input.confirmation?.mode === input.visualMode
-          ? input.confirmation.motion ?? 1
-          : input.movement?.mode === input.visualMode ? input.movement.motion : 0,
-        spriteDefs,
-      });
+    const iconIndex = activeIcon();
+    if (iconIndex !== null) {
+      return cursorCollisionRect(cursor, { mode: 'item', iconIndex, spriteDefs, policy: effectivePolicy });
     }
+    // Strict-original and the no-icon patched path keep the native hand-bank
+    // rect for the current confirmation/movement motion.
     return cursorCollisionRect(cursor, {
       mode: input.visualMode,
       motion: input.confirmation?.mode === input.visualMode
@@ -772,6 +903,55 @@ export function checkNativeCursorContact(input, snapshot, mapRecord, spriteDefs,
       spriteDefs,
     });
   };
+  const overlaps = (entryRect, rect) => {
+    const current = cursorRect();
+    if (activeIcon() !== null) return nativeContactOverlap(current, rect, effectivePolicy);
+    return nativeContactOverlap({ ...entryRect, w: current.w, h: current.h }, rect, effectivePolicy);
+  };
+  return { cursorRect, overlaps };
+}
+
+/**
+ * Begin one Cursor_CheckObject pass: sync the mode, read the room edge, and
+ * install the fresh process-owned contact record.
+ */
+function beginNativeContact(input, snapshot, checkEdge, effectivePolicy) {
+  const underlyingMode = snapshot.cursor.type === 1 ? 'item' : 'examine';
+  if (input.visualMode === null) input.syncMovementMode(underlyingMode, effectivePolicy);
+  const previous = input.contact;
+  const edge = checkEdge ? eligibleRoomEdge(snapshot) : previous?.edge ?? 0;
+  input.contact = {
+    mode: input.visualMode, edge,
+    doorIndex: previous?.doorIndex ?? null,
+    hit: previous?.hit ?? null,
+  };
+  if (checkEdge) input.syncMovementMode(edge ? 'foot' : underlyingMode, effectivePolicy);
+  return { edge, underlyingMode };
+}
+
+/** Process-owned ROP1 Cursor_CheckMapEdge/CheckObject contact state.
+ * imageDimensions, when supplied, maps DOOR image resource ids to dimensions;
+ * it is not the similarly named background-map dimension table.
+ */
+export function checkNativeCursorContact(input, snapshot, mapRecord, spriteDefs, {
+  checkEdge = true, imageDimensions = null, policy = null, patchPolicy = null,
+} = {}) {
+  if (!(input instanceof NativeCursorInput)) throw new TypeError('player-actions: native cursor input required');
+  const cursor = snapshot?.cursor;
+  if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
+    throw new TypeError('player-actions: native cursor position required');
+  }
+  const effectivePolicy = inputPolicy(input, firstPolicy(policy, patchPolicy));
+  const { edge, underlyingMode } = beginNativeContact(input, snapshot, checkEdge, effectivePolicy);
+  // Native CheckObject exits before touching the stored event at an edge.
+  if (edge !== 0) {
+    input.contact.doorIndex = null;
+    return input.contact;
+  }
+  // Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand box while painting the icon at (x,y); the port now measures the painted icon rect.
+  // Approved ROP1-B340 (S05-01): the item jump box (-4,-4,18,14) is retired after the hand jump frames, so the item hit area stays the icon rect at every motion.
+  // Review S05-03: when the item has no icon (useData[0] = -1), the hand bank at the CURRENT motion is used exactly as the pre-change code did (confirmation/movement motion).
+  const contactRects = createContactRectStrategy(input, snapshot, cursor, spriteDefs, effectivePolicy);
   // getCursorColX 0x303c0 at 0x30524 (sp+0x20) and getCursorColY 0x30368
   // at 0x3052c (sp+0x1c) run once on entry. Each candidate re-reads W/H
   // (doors 0x305e0/0x305e8, sprites 0x306d8/0x306e0, zones 0x307d0/0x307d8),
@@ -787,42 +967,55 @@ export function checkNativeCursorContact(input, snapshot, mapRecord, spriteDefs,
   // below is the Approved ROP1-B342-only override of the APK hand box; an
   // item-icon candidate uses the full current icon rect, while every
   // non-icon candidate keeps the native cached-origin + re-read-size hybrid.
-  const entryRect = cursorRect();
-  const overlaps = rect => {
-    const current = cursorRect();
-    if (input.visualMode === 'item') {
-      const iconIndex = Array.isArray(snapshot?.useData) ? snapshot.useData[0] : -1;
-      if (Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length) {
-        return nativeContactOverlap(current, rect);
-      }
-    }
-    return nativeContactOverlap({ ...entryRect, w: current.w, h: current.h }, rect);
-  };
+  const entryRect = contactRects.cursorRect();
   const layout = resolveSceneLayout(mapRecord, snapshot);
   const rawDoors = Array.isArray(snapshot.doors) ? snapshot.doors : [];
-  const saveHit = (kind, index, eventId) => {
-    input.contact.hit = { kind, index, eventId: eventId ?? -1 };
-    input.contact.doorIndex = kind === 'door' ? index : null;
-    return input.contact;
+  const scan = {
+    input, layout, rawDoors, rects: contactRects, entryRect, imageDimensions, underlyingMode, policy: effectivePolicy,
   };
+  const doorHit = scanNativeContactDoors(scan);
+  if (doorHit !== null) return doorHit;
+  const spriteHit = scanNativeContactSprites(scan, spriteDefs);
+  if (spriteHit !== null) return spriteHit;
+  const zoneHit = scanNativeContactZones(scan);
+  if (zoneHit !== null) return zoneHit;
+  input.contact.hit = null;
+  input.contact.doorIndex = null;
+  return input.contact;
+}
+
+/** Store a native hit in the process-owned contact record. */
+function saveNativeContactHit(input, kind, index, eventId) {
+  input.contact.hit = { kind, index, eventId: eventId ?? -1 };
+  input.contact.doorIndex = kind === 'door' ? index : null;
+  return input.contact;
+}
+
+/** Native door candidate rect: sentinel-image offset or full image size. */
+function nativeDoorContactRect(door, raw, imageDimensions) {
+  const imageIndex = raw?.imageIndex ?? -1;
+  if (imageIndex === -1) {
+    return { imageIndex, rect: { x: door.x - 2, y: door.y - 5, w: door.w, h: door.h } };
+  }
+  const dims = imageDimensions instanceof Map
+    ? imageDimensions.get(imageIndex) : imageDimensions?.[imageIndex];
+  // A missing getObjImgIdx yields -1 independently from all four native
+  // getters. Never substitute a background size or the sentinel w/h.
+  const rect = dims
+    ? { x: door.x - Math.floor(dims.w / 2), y: door.y - dims.h, w: dims.w, h: dims.h }
+    : { x: -1, y: -1, w: -1, h: -1 };
+  return { imageIndex, rect };
+}
+
+/** Native door scan (0x30550..0x30640) with the per-door motion reset. */
+function scanNativeContactDoors(scan) {
+  const { input, layout, rawDoors, rects, entryRect, imageDimensions, underlyingMode } = scan;
   for (const door of layout.doors) {
-    const raw = rawDoors[door.index];
-    const imageIndex = raw?.imageIndex ?? -1;
+    const { imageIndex, rect } = nativeDoorContactRect(door, rawDoors[door.index], imageDimensions);
     const state = door.state ?? 0;
-    let rect;
-    if (imageIndex === -1) {
-      rect = { x: door.x - 2, y: door.y - 5, w: door.w, h: door.h };
-    } else {
-      const dims = imageDimensions instanceof Map
-        ? imageDimensions.get(imageIndex) : imageDimensions?.[imageIndex];
-      // A missing getObjImgIdx yields -1 independently from all four native
-      // getters. Never substitute a background size or the sentinel w/h.
-      rect = dims ? { x: door.x - Math.floor(dims.w / 2), y: door.y - dims.h, w: dims.w, h: dims.h }
-        : { x: -1, y: -1, w: -1, h: -1 };
-    }
-    if ((imageIndex === -1 || state !== 0) && overlaps(rect)) {
-      if (imageIndex === -1 && state !== 0) input.syncMovementMode('foot');
-      return saveHit('door', door.index, door.eventId);
+    if ((imageIndex === -1 || state !== 0) && rects.overlaps(entryRect, rect)) {
+      if (imageIndex === -1 && state !== 0) input.syncMovementMode('foot', scan.policy);
+      return saveNativeContactHit(input, 'door', door.index, door.eventId);
     }
     // Every skipped/missed door clears the target and invokes setBeforeCursor.
     // Approved ROP1-B230 (S05-V01): on room entry (saved type -1) Cursor_ChangeFootCursor
@@ -835,22 +1028,32 @@ export function checkNativeCursorContact(input, snapshot, mapRecord, spriteDefs,
     input.contact.doorIndex = null;
     input.syncMovementMode(underlyingMode);
   }
+  return null;
+}
+
+/** Native visible-sprite scan (0x30648..0x3072c) against the cursor rect. */
+function scanNativeContactSprites(scan, spriteDefs) {
+  const { input, layout, rects, entryRect } = scan;
   for (const sprite of layout.sprites) {
     if (!sprite.visible) continue;
     const name = mapSpriteName(sprite.resourceId);
     const def = spriteDefs instanceof Map ? spriteDefs.get(name) : spriteDefs?.[name];
-    if (overlaps(nativeSequenceCollisionRect(def, sprite.x, sprite.y, sprite.seq))) {
-      return saveHit('sprite', sprite.index, sprite.eventId);
+    if (rects.overlaps(entryRect, nativeSequenceCollisionRect(def, sprite.x, sprite.y, sprite.seq))) {
+      return saveNativeContactHit(input, 'sprite', sprite.index, sprite.eventId);
     }
   }
+  return null;
+}
+
+/** Native enabled-zone scan (0x30740..0x30808) against the cursor rect. */
+function scanNativeContactZones(scan) {
+  const { input, layout, rects, entryRect } = scan;
   for (let index = 0; index < layout.zones.length; index++) {
     const zone = layout.zones[index];
     if (zone?.enabled === false || !zone) continue;
-    if (overlaps(zone)) return saveHit('zone', index, zone.eventId);
+    if (rects.overlaps(entryRect, zone)) return saveNativeContactHit(input, 'zone', index, zone.eventId);
   }
-  input.contact.hit = null;
-  input.contact.doorIndex = null;
-  return input.contact;
+  return null;
 }
 
 /** Sprite record name for a map sprite resource id (maps.js spriteName). */
@@ -923,9 +1126,9 @@ function spriteTargetRect(sprite, spriteDefs) {
   return { status: 'unknown' };
 }
 
-function spriteHitRect(sprite, cursorRect, spriteDefs) {
+function spriteHitRect(sprite, cursorRect, spriteDefs, policy = null) {
   const found = spriteTargetRect(sprite, spriteDefs);
-  if (found.status === 'rect') return rectsOverlapInclusive(cursorRect, found.rect);
+  if (found.status === 'rect') return rectsOverlapInclusive(cursorRect, found.rect, policy);
   if (found.status === 'empty') return false;
   // Truly unavailable metadata: provisional radius as a target rect so the
   // cursor-rect predicate still applies (never point containment).
@@ -934,20 +1137,21 @@ function spriteHitRect(sprite, cursorRect, spriteDefs) {
     y: sprite.y - SPRITE_HIT_RADIUS,
     w: SPRITE_HIT_RADIUS * 2,
     h: SPRITE_HIT_RADIUS * 2,
-  });
+  }, policy);
 }
 
 /**
  * Inspect/confirm the object at a world point. Requires room idle;
  * throws while a script, title, camera, dialogue, or popup waits.
  */
-export function inspectAt(session, world, snapshot, mapRecord, spriteDefs = null) {
+export function inspectAt(session, world, snapshot, mapRecord, spriteDefs = null, policy = null) {
   requireSession(session);
   const snap = snapshot ?? session.snapshot();
   if (!isRoomIdle(snap)) {
     throw new Error(`inspectAt: room busy (wait=${snap.wait}, queued=${snap.queue?.length ?? 0})`);
   }
-  const hit = hitTest(world, snap, mapRecord, spriteDefs);
+  const effectivePolicy = effectivePolicyFor(session, policy);
+  const hit = hitTest(world, snap, mapRecord, spriteDefs, effectivePolicy);
   if (hit === null) return { hit: null, dispatched: false };
   const dispatched = session.inspect(hit.eventId);
   return { hit, dispatched };
@@ -1460,26 +1664,38 @@ export function recipesForItem(catalogs, itemType) {
  * selected (52 lists only recipe 6). Approved ROP1-B31 (S11-03) searches
  * both items' candidate lists. Returns { mixId, result } or null.
  */
-export function findRecipe(catalogs, selectedType, otherType) {
+export function findRecipe(catalogs, selectedType, otherType, policy = null) {
   requireCatalogs(catalogs);
   // Approved ROP1-B31 (S11-03): the APK searches only the first item's recipes (55 then 52 succeeded, 52 then 55 failed); the port searches both items' candidate recipes.
-  const candidateRecipes = new Set([
-    ...recipesForItem(catalogs, selectedType),
-    ...recipesForItem(catalogs, otherType),
-  ]);
+  const effectivePolicy = effectivePolicyFor(null, policy);
+  const b31 = effectivePolicy.isEnabled('ROP1-B31');
+  const selectedRecipes = recipesForItem(catalogs, selectedType);
+  const candidateRecipes = new Set(b31
+    ? [...selectedRecipes, ...recipesForItem(catalogs, otherType)]
+    : selectedRecipes);
   for (const mixId of candidateRecipes) {
     if (mixId < 0 || mixId >= getRowCount(catalogs, 2)) continue;
     const in0 = getCombinationInput(catalogs, mixId, 0);
     const in1 = getCombinationInput(catalogs, mixId, 1);
     const pair = (in0 === selectedType && in1 === otherType)
       || (in0 === otherType && in1 === selectedType);
-    if (pair) return { mixId, result: getCombinationResult(catalogs, mixId) };
+    if (pair) {
+      if (b31 && !selectedRecipes.includes(mixId)) {
+        // Patched divergence: the other item's list supplied this recipe.
+        effectivePolicy.patchFired({
+          id: 'ROP1-B31',
+          site: 'player-actions.findRecipe',
+          detail: Object.freeze({ selectedType, otherType, mixId }),
+        });
+      }
+      return { mixId, result: getCombinationResult(catalogs, mixId) };
+    }
   }
   return null;
 }
 
 /** Recipes available for one occupied slot (native pairs only). */
-export function combinableWith(catalogs, snapshot, slot) {
+export function combinableWith(catalogs, snapshot, slot, policy = null) {
   requireCatalogs(catalogs);
   const slots = Array.isArray(snapshot?.inventory) ? snapshot.inventory : [];
   const type = slots[slot];
@@ -1491,7 +1707,7 @@ export function combinableWith(catalogs, snapshot, slot) {
     if (other === slot) continue;
     const otherType = slots[other];
     if (otherType === null || otherType === undefined) continue;
-    const recipe = findRecipe(catalogs, type, otherType);
+    const recipe = findRecipe(catalogs, type, otherType, policy);
     if (recipe) {
       out.push({
         withSlot: other,
@@ -1522,13 +1738,14 @@ function occupiedCount(slots) {
  * clear carries the native armed-only cursor reset (see initUseData).
  * Merge-confirm same/empty slots never reach this entry: silent no-op.
  */
-export function combineItems(session, catalogs, slotA, slotB) {
+export function combineItems(session, catalogs, slotA, slotB, policy = null) {
   requireSession(session);
   requireCatalogs(catalogs);
   const snap = session.snapshot();
   if (!isRoomIdle(snap)) {
     throw new Error(`combineItems: room busy (wait=${snap.wait})`);
   }
+  const effectivePolicy = effectivePolicyFor(session, policy);
   // Merge-confirm guards (keyPressed_SelectMerger @0x4b5d8): confirming
   // the armed slot itself (isSelectedMergeItem -> bne @0x4b61c) or an
   // empty slot (ItemMenu_existItem 0 -> beq @0x4b61c) returns SILENTLY
@@ -1539,7 +1756,7 @@ export function combineItems(session, catalogs, slotA, slotB) {
   clearNativeUseData(session);
   const typeA = requireOccupiedSlot(session, slotA);
   const typeB = requireOccupiedSlot(session, slotB);
-  const recipe = findRecipe(catalogs, typeA, typeB);
+  const recipe = findRecipe(catalogs, typeA, typeB, effectivePolicy);
   if (!recipe) throw new Error(`combineItems: no native recipe for ${typeA}+${typeB}`);
   if (occupiedCount(session.game.itemSlots) - 2 + 1 > INVENTORY_CAPACITY) {
     throw new Error('combineItems: inventory full');
@@ -1588,20 +1805,27 @@ export function disassemblyFor(catalogs, itemType) {
  * useData; but the menu-confirm entry clears the tuple first (with the
  * native armed-only cursor reset — see initUseData).
  */
-export function disassembleItem(session, catalogs, slot) {
+export function disassembleItem(session, catalogs, slot, policy = null) {
   requireSession(session);
   requireCatalogs(catalogs);
   const snap = session.snapshot();
   if (!isRoomIdle(snap)) {
     throw new Error(`disassembleItem: room busy (wait=${snap.wait})`);
   }
+  const effectivePolicy = effectivePolicyFor(session, policy);
   clearNativeUseData(session);
   const type = requireOccupiedSlot(session, slot);
   const plan = disassemblyFor(catalogs, type);
   if (!plan) throw new Error(`disassembleItem: ${getItemName(catalogs, type)} cannot be disassembled`);
   const present = plan.outputs.filter((v) => v !== -1);
   if (present.length === 0) throw new Error('disassembleItem: empty disassembly row');
-  if (occupiedCount(session.game.itemSlots) - 1 + present.length > INVENTORY_CAPACITY) {
+  if (effectivePolicy.isEnabled('ROP1-B30')
+    && occupiedCount(session.game.itemSlots) - 1 + present.length > INVENTORY_CAPACITY) {
+    effectivePolicy.patchFired({
+      id: 'ROP1-B30',
+      site: 'player-actions.disassembleItem',
+      detail: Object.freeze({ slot, type, outputs: present.length }),
+    });
     throw new Error('disassembleItem: inventory full');
   }
   removeItemAt(session.game, slot);

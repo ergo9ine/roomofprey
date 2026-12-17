@@ -74,7 +74,7 @@ import { poll } from './helpers.mjs';
 import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/packs/rop6/core/save-archive.js';
 // [p6-AS step 10] H-CF2b: expectations computed from the shipped modules
 // (the present geometry + the options screen's own row rects).
-import { roP6FullViewFrame, rop6FieldRecord } from '../../src/packs/rop6/core/boot.js'; // [p6-RS] rop6FieldRecord: the shipped record's band for the Continue target
+import { roP6FullViewFrame, rop6FieldRecord } from '../../src/packs/rop6/host/boot.js'; // [p6-RS] rop6FieldRecord: the shipped record's band for the Continue target
 import { createRoP6SlmResolver } from '../../src/packs/rop6/render/field.js'; // [p6-RS] [p6-ID] the record FILE for a map id (index != id from 312)
 import { ROP6_OPTION_GAME_ROWS, ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/packs/rop6/ui/options.js';
 import { createRoP6GameSwitch, serializeRoP6Save, rop6SaveSlotView, rop6DFileName } from '../../src/packs/rop6/core/save.js';
@@ -139,6 +139,7 @@ function rop6OracleRaw(page) {
       rop6Entry: d.rop6Entry ?? null,
       rop6Title: d.rop6Title ?? null,
       rop6Paint: d.rop6Paint ?? null,
+      rop6AccountLoad: d.rop6AccountLoad ?? null, // offline gate: hidden:flag0 when account portability is inactive
       rop6Fire: d.rop6Fire ?? null,
       rop6Play: d.rop6Play ?? null,
       rop6Text: d.rop6Text ?? null,
@@ -315,9 +316,10 @@ async function rop6TapTextAdvance(page) {
   await rop6TapDesignLive(page, 640, 700);
 }
 
-// The drained-band refire taps a point that reaches the refire leg (a
-// clean field miss on the settled done layout — clear of the HUD twins
+// The drained-hub miss probe taps a point that reaches the field-miss leg
+// (a clean field miss on the settled done layout — clear of the HUD twins
 // and the ground-row sprites; the step-f mapping run pins (640,150)).
+// [P6-UI-11] it must NOT refire the band: tap:field:rop6-field-tap-miss.
 async function rop6TapRefire(page) {
   await rop6TapDesignLive(page, 640, 150);
 }
@@ -467,10 +469,13 @@ export const cases = [
       // (4) the real title form art landed: reported source-pixel total + a LIT canvas readback.
       assert.match(String(st.rop6Title), /^ready:16\/9\/9\/\d+$/, 'form 33: 16 registered, 9 groups, all 9 paintable');
       const [parts, pixels] = String(st.rop6Paint).split('/').map(Number);
-      // [p6-VPF] VPF3: the memo rasterizes the 8 STATIC calls (1 m_pnlBGImageArea
-      // 463/0 backdrop + 7 SpriteGroups = 12 parts); touch+logo paint live (3 parts
-      // at cut 0, 4 once the logo shine joins).
-      assert.equal(parts, 12, `memo static parts blitted (${parts})`);
+      // [p6-VPF] VPF3 + offline account gate: the memo rasterizes the 8 STATIC
+      // calls (1 m_pnlBGImageArea 463/0 backdrop + 7 SpriteGroups = 12 parts),
+      // minus the 2 m_sgAccountLoadBtn parts the offline gate hides when
+      // rop6AccountLoad is 'hidden:flag0' (idWord bit15) = 10 parts;
+      // touch+logo paint live (3 parts at cut 0, 4 once the logo shine joins).
+      assert.equal(st.rop6AccountLoad, 'hidden:flag0', 'offline title hides m_sgAccountLoadBtn (account portability flag 0)');
+      assert.equal(parts, 10, `memo static parts blitted (${parts})`);
       // [p6-VPF] VPF3: inspect (?game=6&inspect=1) is memo-only -- the live
       // touch/logo overpaint runs in the production frame paint, so
       // rop6PaintLive stays unset here by design (live loops are proven on
@@ -1344,9 +1349,11 @@ export const cases = [
       assert.equal(menu.after.mot, -1, 'the close resets the byte (form-rebuild analogue @0x15e3e8)');
       // [p6-AS] the 4000 hub chain plays out: 4000 op3-chains (op10/op6/op7 on
       // event flag 10 — clear on a fresh walk) to 4002, whose op114s autosave
-      // with loop.block still 4000 (op3-inline chains don't rechase), and the
-      // drained hub re-fires its band on the next tap (the done-tap
-      // mapFirstScript lane @0x177ae6 — the same cycle the chapter walks).
+      // with loop.block still 4000 (op3-inline chains don't rechase).
+      // [P6-UI-11] the drained hub does NOT re-fire its band on an empty-floor
+      // tap: the tap answers tap:field:rop6-field-tap-miss and the cross gains
+      // no second map-first-band:4000 (mapFirstScript re-show is gated to the
+      // native LoadIngameState 5/6 legs — rop6FieldReshowStateGate).
       // NO portrait publishes on this path, BY THE BYTES: 4003 carries no
       // op64 at all (159/221/2) and 4002's three op64s are ALL narrator lines
       // ([255,255,...] speaker bytes — talkPortrait gates on nameId >= 0).
@@ -1354,30 +1361,39 @@ export const cases = [
       // portrait proof lives on the chapter path (2009's speaker lines), and
       // the plan itself is pinned in-process against SET_13 + the catalogue.
       let chainSave = null;
-      let cycled = null;
+      let missed = null;
+      let crossBeforeMiss = null;
+      let missTapped = false;
       for (let i = 0; i < 160; i += 1) {
         const s = await rop6Oracle(page);
         if (s.rop6Save) chainSave = String(s.rop6Save);
-        if (/map-first:4000.*map-first-band:4000/.test(String(s.rop6Cross || ''))) cycled = s;
-        if (chainSave && cycled) break;
+        if (missTapped && s.rop6Fire === 'tap:field:rop6-field-tap-miss') missed = s;
+        if (chainSave && missed) break;
         // [p6-AX round 10 step f] SETTLED-STATE-GATED (AV48): the narrator
-        // lines advance on sampled text waits; the band refire taps only a
-        // sampled done (the drained hub re-fires on the next tap — the
-        // done-tap mapFirstScript lane @0x177ae6). Pre-done empty-wait
-        // beats are waited out, never tapped (a blind tap there fires a
-        // field sprite instead of reaching the refire leg).
+        // lines advance on sampled text waits; once the chain has autosaved
+        // and settled done, ONE empty-floor tap probes the P6-UI-11 miss leg
+        // (640,150 — clear of the HUD twins and the ground-row sprites).
+        // Pre-done empty-wait beats are waited out, never tapped (a blind tap
+        // there fires a field sprite instead of reaching the miss leg).
         const settled = /^done:/.test(String(s.rop6Play || ''));
         const advanceable = /text|choice|itempop|printpopup/.test(String(s.rop6Waits || ''));
         if (settled) {
-          await rop6TapRefire(page);
+          if (chainSave && !missTapped) {
+            missTapped = true;
+            crossBeforeMiss = String(s.rop6Cross || '');
+            await rop6TapRefire(page);
+          }
         } else if (advanceable) {
           await rop6TapTextAdvance(page);
         }
         await page.waitForTimeout(24);
       }
-      ctx.record({ case: 'rop6-map4-and-menu', chainSave, cycled: cycled && cycled.rop6Cross });
+      ctx.record({ case: 'rop6-map4-and-menu', chainSave, missed: missed && missed.rop6Fire, crossBeforeMiss, crossAfterMiss: missed && missed.rop6Cross });
       assert.equal(chainSave, 'saved:4000', '4002\u2019s op114s ran through the op3 chain (the autosave position is the rechased hub)');
-      assert.ok(cycled, 'the drained hub re-fired its band on a later tap (map-first-band:4000 follows map-first:4000)');
+      assert.ok(missed, 'the empty-floor tap on the drained hub answered tap:field:rop6-field-tap-miss (P6-UI-11)');
+      assert.equal(missed.rop6Fire, 'tap:field:rop6-field-tap-miss', 'empty-floor tap is a clean field miss, never a band refire (P6-UI-11)');
+      assert.equal(String(missed.rop6Cross || ''), crossBeforeMiss, 'the miss tap did not re-fire map-first-band:4000 (cross unchanged)');
+      assert.ok(!/map-first:4000.*map-first-band:4000/.test(String(missed.rop6Cross || '')), 'no map-first-band:4000 follows map-first:4000 after the drained tap (P6-UI-11)');
       return { lane: entered.rop6EntryLane, swap: swapped.rop6Swap, menuMode: menu.c1.mode, chainSave };
     },
   },
@@ -1579,7 +1595,9 @@ export const cases = [
         return /^catalog:\d+$/.test(String(s.rop6Cos || '')) ? { ok: true, value: s } : { ok: false, detail: `cos=${s.rop6Cos}` };
       }, { timeoutMs: 30000, describe: 'the costume catalog attached (rop6Cos)' });
       // tap through speaker lines until a portrait paints (base sets + images
-      // resolve async; early lines may plan against unloaded art).
+      // resolve async; early lines may plan against unloaded art). Wait for
+      // the FULL decode (drawn === planned) so part 0 alone doesn't race
+      // before parts 1..3 finish decoding, then measure the ink bbox.
       // [p6-AS step 4] freshness: the paint datasets persist across lines, so
       // a narrator line sampled after a paint shows stale drawn>0 with a
       // refused plan — break only while a SPEAKER line is current (its plan
@@ -1589,7 +1607,7 @@ export const cases = [
         const s = await rop6Oracle(page);
         const m = /^(\d+)\/(\d+)\/(\d+)$/.exec(String(s.rop6PortraitPaint || ''));
         const speaker = /^\d+:\d+:\d+$/.test(String(s.rop6Portrait || ''));
-        if (m && +m[1] > 0 && s.rop6PortraitBox && speaker) {
+        if (m && +m[1] > 0 && +m[1] === +m[2] && s.rop6PortraitBox && speaker) {
           paint = { drawn: +m[1], planned: +m[2], skipped: +m[3], box: s.rop6PortraitBox, portrait: s.rop6Portrait, block: s.rop6Block };
           break;
         }
@@ -1960,7 +1978,7 @@ cases.push(
       assert.match(String(sh.rop6ShopPaint), /^shop:\d+:\d+$/, 'the shop painted its plan');
       assert.ok(sh.canvas.lit > 500, `ink on the shop screen (${sh.canvas.lit})`);
       // (2) slot 2 (867,94,198,198) by shell tap (same verb as canvas):
-      // select, re-tap -> buy popup, YES -> the device-true silent no-op.
+      // select, re-tap -> buy popup, YES -> shop-buy task 26 (type -3 THEATER parity).
       const sel = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(966, 193));
       assert.equal(sel.slot, 2);
       assert.equal(sel.intents[0].type, 'shop-select');
@@ -1969,7 +1987,8 @@ cases.push(
       const popup = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.state().popup);
       assert.equal(popup, 'buy-confirm', 'the Buy leg shows the confirm popup (@0x174c2d)');
       const yes = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.answer(true));
-      assert.equal(yes.intents[0].reason, 'buyconfirm-type-exit', 'shipped type -3 exits @0x174cc0 (dead season pass, device-true)');
+      assert.deepEqual(yes.intents[0], { type: 'shop-buy', task: 26, slot: 2 }, 'type -3 -> task 26 THEATER parity (ROP6_SHOP_BUY_TASKS @T 0x1c5d4c)');
+      assert.equal(yes.intents[0].reason, undefined, 'a shop-buy intent carries no refusal reason');
       // (3) row 0 re-tap rides LinkBtn type 0 -> CashShopMenu::Create @0x180968.
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(570, 193));
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(570, 193));
@@ -2001,16 +2020,13 @@ cases.push(
       ctx.record({ helper: 'postbox', paint: pb.rop6ShopPaint });
       assert.match(String(pb.rop6ShopPaint), /^postbox:\d+:\d+$/, 'the postbox painted its plan');
       assert.ok(pb.canvas.lit > 500, `ink on the postbox screen (${pb.canvas.lit})`);
-      // (6) receive-all by shell tap -> T40 answers 0; close -> hub.
+      // (6) [P6-UI-26] empty inbox hides m_pnlTouch_ReceiveAllBtn (PostboxMenu::OnConstruct @0x16bd42);
+      // tapping (976, 171) emits no intent, cash keeps 3000; close -> hub.
       const all = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(976, 171));
-      assert.deepEqual(all.intents, [{ type: 'postbox-receive-all', task: 40 }]);
-      const done = await poll(page, async () => {
-        const s = await rop6Oracle(page);
-        return /^postbox:40:0:/.test(String(s.rop6ShopBought ?? ''))
-          ? { ok: true, value: s }
-          : { ok: false, detail: `bought=${s.rop6ShopBought ?? '-'}` };
-      }, { timeoutMs: 20000, describe: 'receive-all answered 0 (T40 @0x16bdec, gift_count 0)' });
-      assert.match(String(done.rop6ShopBought), /^postbox:40:0:3000$/, 'cash echo keeps the minted 3000');
+      assert.deepEqual(all.intents, [], '[P6-UI-26] empty postbox hides receive-all twin');
+      assert.equal(all.hit, null, '[P6-UI-26] empty postbox receive-all coordinates do not hit');
+      const cashAfterPostbox = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.state().cash);
+      assert.equal(cashAfterPostbox, '3000', 'cash echo keeps the minted 3000');
       await page.evaluate(() => document.getElementById('rop6-shell')._rop6Shop.tap(170, 170));
       const back = await poll(page, async () => {
         const s = await rop6Oracle(page);
@@ -2775,8 +2791,8 @@ cases.push(
       assert.deepEqual(await surf('sh.talkAutoToggle()'), { auto: 1, sound: 'event_press_auto_btn' });
       const sAuto = await poll(page, async () => {
         const s = await cfOracle(page);
-        return s.rop6Talk === '1,1,0' ? { ok: true, value: s.rop6Talk } : { ok: false, detail: `talk=${s.rop6Talk}` };
-      }, { timeoutMs: 20000, describe: 'the auto toggle published rop6Talk=1,1,0' });
+        return s.rop6Talk === '1,1,30' ? { ok: true, value: s.rop6Talk } : { ok: false, detail: `talk=${s.rop6Talk}` };
+      }, { timeoutMs: 20000, describe: 'the auto toggle published rop6Talk=1,1,30 (ROP6-B14 patched reset)' });
       ctx.record({ helper: 'cfAuto', talk: sAuto });
 
       // Backlog twin release routes; the form-29 mount OPENS on the loop

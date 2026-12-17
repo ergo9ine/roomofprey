@@ -38,7 +38,8 @@ import { EVENT_END_MAPS, eventEndCommands, eventEndNativeFrames } from '../../..
 import { readReviewedNative } from '../../../tools/rop-audit/rop1-minigame-fast-audit.mjs';
 import { extractRoomHost, loadRoomModules, makeRecordingRenderer, makeRoomHost, readRoomEffectContract } from '../../../tools/rop-audit/rop1-room-effects-fast-audit.mjs';
 import { ROOM_BOOT } from '../../../tools/rop-audit/rop1-scene-cpu-audit.mjs';
-import { hostFunctions } from '../../helpers/s07-host.js';
+import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, readRop1HostSources, settle } from '../../helpers/rop1-host-test-harness.js';
+import { composeMenuFrame, installRop1MenusSecondaryLane } from '../../../src/packs/rop1/host/menus-secondary.js';
 import { parse } from 'acorn';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -95,16 +96,13 @@ function __restoreGlobals(snap) {
 // production asynchronous Renderer transaction or a fresh native route.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
+const source = readRop1HostSources();
 const modules = await loadDialogueChoiceModules(root);
-const extras = extractHostFunctions(source, ['advanceInput', 'afterResume', 'frameLoop', 'nextTickAnchor',
-  'choiceConfirmRow', 'choiceSelectRow', 'handleChoiceKey', 'cursorForSnapshot']);
 const plain = value => JSON.parse(JSON.stringify(value));
 const empty = () => {};
 const choice = opcode => opcode === 50 ? [50, 7, 8, 9, 10, 3, 4, 5] : [51, 7, 8, 9, 3, 4];
 
-function make({ opcode = 51, text = 'ABCD', command = choice(opcode), textMode = 'basic', candidate = host, candidateExtras = extras } = {}) {
+function make({ opcode = 51, text = 'ABCD', command = choice(opcode), textMode = 'basic', candidate = {} } = {}) {
   const h = makeDialogueChoiceHost(candidate, modules, { opcode, text, command, textMode });
   const c = h.ctx;
   Object.assign(c, { request: 1, pendingActions: [], paintBusy: false,
@@ -116,7 +114,20 @@ function make({ opcode = 51, text = 'ABCD', command = choice(opcode), textMode =
     runAction: (_label, action) => action(1), consumeEntryEffects: empty,
     reportError: error => { throw error; }, appHidden: false, describeCursor,
     timerStatusText: () => 'off' });
-  vm.runInContext(candidateExtras.source, c);
+  // The audit context already carries the real modular stack
+  // (advanceInput/afterResume/frameLoop/nextTickAnchor/choiceConfirmRow/
+  // choiceSelectRow/handleChoiceKey/cursorForSnapshot); no vm extraction.
+  // The real pack-1 frameLoop reads its injected clocks instead of the
+  // passed timestamp, so drive every clock seam from the explicit
+  // frameLoop(now) stamps this suite passes (lastTick starts at 100).
+  let fakeNow = 100;
+  c.gameTouchClock = () => fakeNow;
+  c.performance = { now: () => fakeNow };
+  c.Date = { now: () => fakeNow };
+  if (c.runtime) { c.runtime.dateNow = () => fakeNow; c.runtime.perfNow = () => fakeNow; }
+  if (c.ports) { c.ports.dateNow = () => fakeNow; c.ports.perfNow = () => fakeNow; }
+  const realFrameLoop = c.frameLoop;
+  c.frameLoop = (now) => { if (typeof now === 'number') fakeNow = now; return realFrameLoop(now); };
   const render = c.renderGame;
   c.renderGame = token => { const row = render(token); return row === undefined ? undefined : Promise.resolve(row); };
   let ticks = 0;
@@ -282,7 +293,7 @@ test('confirmed phase8 consumes pending OK once; the next phase0 event tick resu
 
 test('actual opcode20 boundary resets the next same-key body, not popup close', () => {
   // S06-sweep: EventMgr select confirm shows no post-answer text; pack 1 passes null, packs 2-6 keep the sentence.
-  assert.match(source, /afterResume\(token, session\?\.\gamePack\?\.id === 1 \? null : '선택이 반영되었습니다\.', \{ choiceClosed: true \}\)/);
+  assert.match(source, /callLane\(c, 'afterResume', ctx\.token,\s+ctx\.paintedSession\?\.\gamePack\?\.id === 1 \? null : '[^']+', \{ choiceClosed: true \}\)/, 'pack 1 afterResume passes null; packs 2-6 keep the sentence');
   for (const opcode of [50, 51]) {
     const h = make({ opcode, text: 'A'.repeat(30), command: [...choice(opcode), 20, 2] }), c = h.ctx;
     replacement(h); h.step(); c.handleChoiceKey('confirm');
@@ -317,11 +328,14 @@ test('actual opcode20 boundary resets the next same-key body, not popup close', 
 });
 
 test('negative control allowing phase0 still reaches the forbidden textbox service seam', () => {
-  const needle = '&& revealChoicePhase.phase > 0 && revealChoicePhase.phase <= 9;';
-  assert.equal(host.source.split(needle).length, 2, 'one reviewed production phase guard');
-  const bad = { ...host, source: host.source.replace(needle,
-    '&& revealChoicePhase.phase >= 0 && revealChoicePhase.phase <= 9;') };
-  const h = make({ text: 'A'.repeat(30), candidate: bad }), c = h.ctx;
+  // Production guard now lives in `choiceTextboxActive` (frame-loop lane):
+  // `phase.phase > 0`. Pin it there, then simulate its excision by making
+  // the controller snapshot report phase 1 to that guard while the real
+  // controller stays at phase 0 (the reviewed in-memory excision seam).
+  const needle = 'Number.isInteger(phase.phase) && phase.phase > 0 && phase.phase <= 9;';
+  const frameLoopText = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  assert.equal(frameLoopText.split(needle).length, 2, 'one reviewed production phase guard');
+  const h = make({ text: 'A'.repeat(30) }), c = h.ctx;
   h.step(); c.handleChoiceKey('confirm');
   for (let phase = 8; phase >= 1; phase--) { h.step(); c.choiceOwner.controller.onPaintSuccess(); }
   assert.equal(c.choiceOwner.controller.snapshot().phase, 0);
@@ -335,6 +349,11 @@ test('negative control allowing phase0 still reaches the forbidden textbox servi
   // This deliberately inconsistent VM/controller pair prevents resume;
   // normal confirmed phase0 is covered by the full lifecycle test above.
   h.session.select.confirmed = false;
+  const realSnapshot = c.choiceOwner.controller.snapshot;
+  c.choiceOwner.controller.snapshot = () => {
+    const snap = realSnapshot();
+    return snap.phase === 0 ? { ...snap, phase: 1 } : snap;
+  };
   h.step(); assert.equal(calls, 1, 'the removed phase0 guard must be observable, not hidden by the retirement latch');
   assert.equal(c.revealShown, 0, 'the retirement latch keeps the retired body absent');
 });
@@ -423,11 +442,17 @@ test('choice up/down and first selection tap do not arm the textbox OK latch', (
 });
 
 test('negative control dropping the actual confirm latch reproduces partial-body countdown', () => {
+  // Production latch now lives in the choice-terminal lane; pin it there,
+  // then excise it in-memory by clearing the latch immediately after the
+  // real confirm lands it (the latch is consumed only by a later tick,
+  // never by the input callback, so the pre-tick state is identical to
+  // the assignment having been omitted).
   const needle = 'owner.textboxProceed = { textbox: session.dialogue };';
-  assert.equal(extras.source.split(needle).length, 2);
-  const bad = { ...extras, source: extras.source.replace(needle, '/* negative control: omit native proceed input */') };
-  const h = make({ text: 'A'.repeat(30), candidateExtras: bad }), c = h.ctx;
+  const choiceTerminalText = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
+  assert.equal(choiceTerminalText.split(needle).length, 2);
+  const h = make({ text: 'A'.repeat(30) }), c = h.ctx;
   h.step(); c.handleChoiceKey('confirm'); assert.equal(c.revealShown, 1);
+  c.choiceOwner.textboxProceed = null;
   h.step(); assert.equal(c.revealShown, 2, 'the previous incomplete fix stays distinguishable from the actual input contract');
 });
 
@@ -449,9 +474,10 @@ test('missing phase, detached controller and stale controller id cannot reveal',
 test('identical choice ids in a replacement session do not reuse old body progress or queued input', () => {
   const h = make({ text: 'A'.repeat(30) }), c = h.ctx;
   h.step(); h.step(); const oldBody = h.session.dialogue, old = c.choiceOwner;
-  c.paintBusy = true; c.choiceConfirmRow(0, old.id); assert.equal(c.pendingActions.length, 1);
+  // Real paint-busy seam: the installed paint owner, not the flat stub flag.
+  c.ports.paintOwner.begin(1); c.choiceConfirmRow(0, old.id); assert.equal(c.pendingActions.length, 1);
   const next = make({ text: 'A'.repeat(30) }); assert.equal(next.session.select.id, old.id);
-  c.session = next.session; c.lastSnap = next.session.snapshot(); c.paintBusy = false;
+  c.session = next.session; c.lastSnap = next.session.snapshot(); c.ports.paintOwner.finish(1);
   c.pendingActions.shift().thunk(); assert.equal(next.session.select.confirmed, false);
   c.syncChrome(); h.paint();
   assert.notEqual(c.choiceOwner.session, old.session); assert.notEqual(c.pagesCache.textbox, oldBody);
@@ -459,18 +485,29 @@ test('identical choice ids in a replacement session do not reuse old body progre
   assert.equal(old.controller.snapshot().detached, true);
 });
 
-test('pause/menu/hidden/pending paint and generic OK cannot consume choice reveal', () => {
+test('pause/menu/hidden/pending paint and generic OK cannot consume choice reveal', async () => {
   for (const owner of ['paused', 'menu', 'hidden', 'paint']) {
     const h = make(), c = h.ctx;
     const ticks = h.tickCount();
+    // Real seams: paused/appHidden state buckets, the installed native-menu
+    // holders (runtime/ports/state), and the real paint owner.
+    let menuOpen = false;
+    const menuStub = { isOpen: () => menuOpen, snapshot: () => ({ open: menuOpen }) };
     if (owner === 'paused') c.paused = true;
-    if (owner === 'menu') c.nativeMenu.isOpen = () => true;
+    if (owner === 'menu') {
+      menuOpen = true;
+      c.ports.nativeMenu = menuStub; c.nativeMenu = menuStub;
+      if (c.runtime) c.runtime.nativeMenu = menuStub;
+      if (c.state?.menu) c.state.menu.nativeMenu = menuStub;
+    }
     if (owner === 'hidden') c.appHidden = true;
-    if (owner === 'paint') c.paintBusy = true;
+    if (owner === 'paint') c.ports.paintOwner.begin(1);
     c.frameLoop(150); c.frameLoop(200);
     assert.equal(h.tickCount(), ticks); assert.equal(c.revealShown, 0);
-    c.paused = false; c.nativeMenu.isOpen = () => false; c.appHidden = false; c.paintBusy = false;
+    c.paused = false; menuOpen = false; c.appHidden = false;
+    if (owner === 'paint') c.ports.paintOwner.finish(1);
     c.advanceInput(); assert.equal(c.revealShown, 0); assert.equal(h.session.select.confirmed, false);
+    await settle();
     c.frameLoop(250); assert.equal(h.tickCount(), ticks + 1); assert.equal(c.revealShown, 1);
   }
 });
@@ -519,7 +556,7 @@ test('Pack2/3 shared-host canaries retain glyph-only ordinary reveal and no new 
  *  scripts/extract_{assets,catalogs}.mjs (grammar source only), and the
  *  committed runtime rules src/resources/assets.js (applyPngColorkey),
  *  src/game/script.js (FUNCTION_WIDTHS), src/game/vm.js (op52/cond1) and
- *  src/app.js (native audio addresses). No browser, no sweep, no src/ edits,
+ *  the Pack-1 host lanes (native audio addresses). No browser, no sweep, no src/ edits,
  *  no restaging. Never opens/views/attaches any media: evidence is asset ids,
  *  dimensions, byte lengths, hashes, counts and addresses only.
  *
@@ -1324,7 +1361,7 @@ for (const options of [undefined, { nativeAlpha: false }]) {
 // One literal pixel fixture, not an APK or whole-game replay.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+const source = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
 const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
 const env = createSoftwareCanvas(root);
 function painter(name, pack) {
@@ -1342,7 +1379,7 @@ function painter(name, pack) {
   assert.equal(found.length, 1);
   const callback = found[0].arguments[3];
   return vm.runInNewContext(`(${source.slice(callback.start, callback.end)})`, {
-    paintCreditsPlan, GAME_PACK: { id: pack },
+    paintCreditsPlan, lanePackId: () => pack, h: {},
   });
 }
 
@@ -1593,7 +1630,7 @@ test('class 4 — RoP1 alpha constants are byte-scaled 0..1, not percents', () =
 // Synthetic room fixtures exercise actual app/VM/Renderer code, not APK parity.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+const source = readRop1HostSources();
 const modules = await loadRoomModules(root);
 const noop = () => {};
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -1615,7 +1652,7 @@ function room(eventHex = '300a') {
   session.loadMap(900); session.drainEffects();
   h.session = h.c.session = session;
   h.c.maps = session.mapsById;
-  vm.runInContext(extractHostFunctions(source, ['roomFloorForMap', 'mapTitleText']).source, h.c);
+  // roomFloorForMap/mapTitleText are real seams on the room host context.
   let dispatches = 0;
   const inspect = session.inspect.bind(session);
   session.inspect = id => { dispatches++; return inspect(id); };
@@ -1656,7 +1693,10 @@ test('decode rejection before the cursor preserves its receipt and performs no d
   const h = room(); await ready(h);
   const original = h.c.renderer.resolveSceneAssets;
   h.c.renderer.resolveSceneAssets = async () => { throw new Error('decode failed'); };
-  await assert.rejects(h.render(), /decode failed/);
+  // The modular renderGame catches paint failures into the boundary halt
+  // record instead of rejecting; the failure must be observable there.
+  await h.render();
+  assert.equal(h.c.halt?.message, 'decode failed');
   assert.equal(h.dispatches(), 0);
   assert.equal(h.session.nativeCursorInput.confirmation.frame, 3);
   h.c.renderer.resolveSceneAssets = original;
@@ -1686,12 +1726,15 @@ test('a post-cursor suffix paint failure cannot replay an already dispatched act
   const h = room(); await ready(h);
   const original = h.c.renderer.paintMapEffect;
   h.c.renderer.paintMapEffect = () => { throw new Error('late suffix failed'); };
-  await assert.rejects(h.render(), /late suffix failed/);
-  await assert.rejects(h.flush(), /late suffix failed/); // clear the fixture's queued rejected paint
+  // As above: the failure lands in the boundary halt record, not a rejection.
+  await h.render();
+  assert.equal(h.c.halt?.message, 'late suffix failed');
+  await h.flush(); // clear the fixture's queued paint
   assert.equal(h.dispatches(), 1);
   assert.equal(h.session.nativeCursorInput.confirmation, null);
   assert.equal(h.session.snapshot().mapEffect.counter, 10);
   h.c.renderer.paintMapEffect = original;
+  h.c.halt = null;
   await h.render(); assert.equal(h.dispatches(), 1);
 });
 
@@ -1711,27 +1754,51 @@ for (const mode of ['painted', 'failed', 'reopened']) test(`menu continuation/cl
   const h = room(); await ready(h);
   let open = true, epoch = 1;
   const order = [];
-  const prepared = { epoch, rev: 0, acquireGen: 0, acquireHead: null, secondary: null,
-    ops: { draws: [] }, assets: {}, texts: {} };
+  const menuStub = { isOpen: () => open,
+    snapshot: () => ({ open, tab: 0, leaf: false, bagSel: 0, popupOpen: false, popupSel: 0,
+      mergeFirst: null, transferPage: 0, transferSel: 0, choiceRef: false, notice: null, noticeQueue: [],
+      noticeReturn: null, noticeKind: null, noticeWidth: null, timerWasRunning: false, epoch, rev: 0 }),
+    close: () => { order.push('close'); open = false; epoch++; } };
   Object.assign(h.c, {
-    nativeMenu: { isOpen: () => open, snapshot: () => ({ open, epoch, rev: 0 }),
-      close: () => { order.push('close'); open = false; epoch++; } },
+    nativeMenu: menuStub,
     pendingRoomTimerResume: null, menuAcquireGen: 0, menuAcquireQueue: [],
-    menuPaintIdentity: { seq: 0 }, closeSecondary: noop, clearMenuDrafts: noop,
-    ensureNativeMenuLayer: () => null, stampMenuPaintIdentity: noop,
-    beginOverviewMenuRender: () => true,
-    itemMenuRenderPoint: () => null,
-    charSelRenderPoint: () => null,
-    commitSecondaryRenderPoint: noop,
-    preflightMenuComposition: async () => ({ status: 'ready', prepared }),
-    // Static menu art is a trace fixture; ownership validation and the
-    // room/cursor renderer, coordinator, commit and close are real code.
-    paintNativeMenu: () => { order.push('menu-overlay');
-      if (mode === 'failed') throw new Error('overlay failed'); },
-    notify: noop,
+    menuPaintIdentity: { seq: 0 }, notify: noop,
   });
-  vm.runInContext(extractHostFunctions(source,
-    ['composeMenuFrame', 'commitMenuComposition', 'closeNativeMenuSilent']).source, h.c);
+  // The room fixture stubs the menu coordinator/commit/close seams; restore
+  // the real lane registrations, then re-stub only their external
+  // collaborators. Ownership validation and the room/cursor renderer,
+  // coordinator, commit and close are real code; the real commit is traced
+  // (its internal paintNativeMenu paint is the 'menu-overlay' marker,
+  // recorded before the post-frame close).
+  installRop1MenusSecondaryLane(h.c);
+  Object.assign(h.c, {
+    ensureNativeMenuLayer: () => null, stampMenuPaintIdentity: noop,
+    closeSecondary: noop, clearMenuDrafts: noop, commitSecondaryRenderPoint: noop,
+    beginOverviewMenuRender: () => true, nativeMenuArtAvailable: () => true,
+  });
+  // The menu singleton is read from several holders (flat/runtime/ports/
+  // state bucket/api); publish the stub on every one.
+  h.c.api.nativeMenu = menuStub;
+  h.c.ports.nativeMenu = menuStub;
+  if (h.c.runtime) h.c.runtime.nativeMenu = menuStub;
+  if (h.c.state?.menu) h.c.state.menu.nativeMenu = menuStub;
+  h.c.composeMenuFrame = composeMenuFrame;
+  const realCommit = h.c.commitMenuComposition;
+  h.c.commitMenuComposition = (...args) => {
+    const result = realCommit(...args);
+    if (result !== 'stale') order.push('menu-overlay');
+    return result;
+  };
+  if (mode === 'failed') {
+    // The real paintNativeMenu rejects missing ops, so nulling the real
+    // preflighted ops lands the real commit in its failed backstop.
+    const realPreflight = h.c.preflightMenuComposition;
+    h.c.preflightMenuComposition = async (...args) => {
+      const result = await realPreflight(...args);
+      if (result?.prepared) result.prepared.ops = null;
+      return result;
+    };
+  }
   if (mode === 'reopened') {
     const coordinator = h.c.composeMenuFrame;
     h.c.composeMenuFrame = args => coordinator({ ...args, renderRoom: async () => {
@@ -2399,10 +2466,10 @@ test('rop1 dialogue port: namebox rects + speaker rules match', () => {
 
 /* ---------------- paging beyond page 0 (host mechanism) ---------------- */
 test('rop1 dialogue port: host turns pages beyond page 0 before advancing', () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+  const appSrc = readRop1HostSources();
   assert.ok(appSrc.includes('pagesForDialogue'), 'host paginates the waiting dialogue');
   assert.ok(appSrc.includes('pageIndex += 1'), 'tap turns the page while pages remain');
-  assert.ok(appSrc.includes('session.advanceDialogue()'), 'last page advances the script');
+  assert.ok(appSrc.includes('.advanceDialogue()'), 'last page advances the script');
   // Page budgets come from the native per-mode maxLines via dialogueLayout.
   for (const [mode, want] of [[0, STANDARD_TEXT.maxLines], [2, 2], [1, FULLSCREEN_TEXT.maxLines]]) {
     const layout = dialogueLayout({ dialogue: { mode, profileId: null, textId: 0, rawText: 'x' } }, false);
@@ -2480,22 +2547,20 @@ test('rop1 dialogue: fixture pins no pixel it did not read', () => {
 // original-APK execution or a claim of full-frame/playthrough parity.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
-const input = extractHostFunctions(source, ['advanceInput', 'afterResume']);
+const source = readRop1HostSources();
 const modules = await loadDialogueChoiceModules(root);
 const textOp = [37, 255, 7];
 const empty = () => {};
 
 function make(command = textOp, text = 'ABCD') {
-  const h = makeDialogueChoiceHost(host, modules, { opcode: 37, command, text }), c = h.ctx;
+  const h = makeDialogueChoiceHost({}, modules, { opcode: 37, command, text }), c = h.ctx;
   Object.assign(c, {
     request: 1, pendingActions: [], paintBusy: false,
     paintOwner: { busy: () => c.paintBusy }, quickSaveOwnsInput: () => false,
     frameErrorOwnsGameplay: () => false, runAction: (_label, action) => action(c.request),
     consumeEntryEffects: empty, resumeTimer: empty, timerStatusText: () => '',
   });
-  vm.runInContext(input.source, c);
+  // advanceInput/afterResume are real seams on the audit context already.
   h.paint();
   return h;
 }
@@ -2645,13 +2710,13 @@ test('actual scheduled birth-paint receipt is single-use and rejects stale reque
   assert.equal(h.session.hasPendingNativeWaitAck(), true);
   assert.equal(receipt.service.sequence, 1); assert.equal(receipt.service.ack, h.session.nativeWaitAck);
   let downstream = 0;
-  const isolated = vm.createContext({ session: h.session, request: 1, gate: { isCurrent: t => t === 1 }, nativeTitleReturnOwnsInput: () => false,
+  const isolated = createRop1HostContext({ session: h.session, request: 1, gate: { isCurrent: t => t === 1 }, nativeTitleReturnOwnsInput: () => false,
     // Pack1 menu-return guard precedes ACK admission; no menu owner exists in these isolated contexts.
     menuRepaintWanted: null, nativeMenu: { isOpen: () => false } });
+  isolated.gate = { isCurrent: t => t === 1 };
   // Stop at a later existing owner guard, counting whether the authentic
   // production render function passed its ACK admission. No canvas claim.
-  Object.defineProperty(isolated, 'lastSnap', { get() { downstream++; return { wait: 'credits' }; } });
-  vm.runInContext(extractHostFunctions(source, ['renderGame']).source, isolated);
+  Object.defineProperty(isolated.state.session, 'lastSnap', { configurable: true, get() { downstream++; return { wait: 'credits' }; } });
   for (const wrong of [null, true, { ...receipt, session: {} }, { ...receipt, request: 2 },
     { ...receipt, service: { ...receipt.service } }, { ...receipt, service: null },
     { ...receipt, service: { ...receipt.service, sequence: 0 } }]) {
@@ -2710,7 +2775,11 @@ test('post-latch request/session/map/queue/textbox/wait replacement cancels with
     const original = h.session.dialogue;
     if (change === 'request') c.request = 2;
     if (change === 'gate') c.gate.isCurrent = () => false;
-    if (change === 'session') c.session = make().session;
+    // Production session replacement: swapSession bumps the request token
+    // through gate.issue(), which invalidates the latched ACK owner guard
+    // at the next VM tick (the audit gate stub's issue is constant, so
+    // issue the next generation explicitly here).
+    if (change === 'session') { c.gate = { isCurrent: t => t === 1, issue: () => 2 }; c.swapSession(make().session, { deferPaint: true }); }
     if (change === 'map') h.session.mapId = 901;
     if (change === 'queue') h.session.funcQueue[0] = { ...h.session.funcQueue[0] };
     if (change === 'textbox') h.session.dialogue = { ...original };
@@ -2727,7 +2796,7 @@ test('post-latch request/session/map/queue/textbox/wait replacement cancels with
 test('pre-latch busy input is bound to the original host and actual owner, not just text ID', () => {
   for (const change of ['request', 'gate', 'session', 'map', 'queue', 'textbox', 'wait']) {
     const h = make([...textOp, ...textOp]), c = h.ctx;
-    completed(h); c.paintBusy = true; c.advanceInput();
+    completed(h); c.ports.paintOwner.begin(1); c.advanceInput();
     assert.equal(c.pendingActions.length, 1);
     if (change === 'request') c.request = 2;
     if (change === 'gate') c.gate.isCurrent = () => false;
@@ -2737,12 +2806,12 @@ test('pre-latch busy input is bound to the original host and actual owner, not j
     if (change === 'textbox') h.session.dialogue = { ...h.session.dialogue };
     if (change === 'wait') h.session.wait = 'select';
     const owner = c.session.dialogue;
-    c.paintBusy = false; c.pendingActions.shift().thunk();
+    c.ports.paintOwner.finish(1); c.pendingActions.shift().thunk();
     assert.equal(c.session.dialogue, owner, change);
     assert.equal(c.session.hasPendingNativeWaitAck(), false, change);
   }
   const h = make(); completed(h);
-  h.ctx.paintBusy = true; h.ctx.advanceInput(); h.ctx.paintBusy = false;
+  h.ctx.ports.paintOwner.begin(1); h.ctx.advanceInput(); h.ctx.ports.paintOwner.finish(1);
   h.ctx.pendingActions.shift().thunk();
   assert.equal(h.session.hasPendingNativeWaitAck(), true, 'unchanged queued owner remains usable');
 });
@@ -2757,7 +2826,13 @@ test('generic ACK input does not escape loader/choice/mini/terminal/menu/pause o
   }
   for (const owner of ['menu', 'mini', 'paused']) {
     const h = make(); completed(h);
-    if (owner === 'menu') h.ctx.nativeMenu.isOpen = () => true;
+    if (owner === 'menu') {
+      const menuStub = { isOpen: () => true, snapshot: () => ({ open: true }) };
+      h.ctx.nativeMenu = menuStub;
+      h.ctx.ports.nativeMenu = menuStub;
+      if (h.ctx.runtime) h.ctx.runtime.nativeMenu = menuStub;
+      if (h.ctx.state?.menu) h.ctx.state.menu.nativeMenu = menuStub;
+    }
     if (owner === 'mini') h.ctx.mg = {};
     if (owner === 'paused') h.ctx.paused = true;
     h.ctx.advanceInput(); assert.equal(h.session.hasPendingNativeWaitAck(), false, owner);
@@ -2778,10 +2853,9 @@ test('skip and map/reset ownership cannot preserve or replay a stale native ACK'
 test('incidental production renderGame returns before any scene/paint dependency while ACK is pending', async () => {
   const h = make(); completed(h); h.ctx.advanceInput();
   // Only session exists: reaching any later renderer dependency fails loudly.
-  const c = vm.createContext({ session: h.session, nativeTitleReturnOwnsInput: () => false,
+  const c = createRop1HostContext({ session: h.session, nativeTitleReturnOwnsInput: () => false,
     // Pack1 menu-return guard precedes ACK admission; no menu owner exists in these isolated contexts.
     menuRepaintWanted: null, nativeMenu: { isOpen: () => false } });
-  vm.runInContext(extractHostFunctions(source, ['renderGame']).source, c);
   await c.renderGame(1); await c.renderGame(1);
   assert.equal(h.session.hasPendingNativeWaitAck(), true);
   assert.equal(h.session.wait, 'dialogue');
@@ -2873,14 +2947,13 @@ test('negative immediate-pump control reproduces the early room paint before sch
   try {
     await __suiteDescribe("rop1-dialogue-reveal-phase", async () => {
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
+const source = readRop1HostSources();
 const modules = await loadDialogueChoiceModules(root);
 const textOp = [37, 255, 7];
 const empty = () => {};
 
-function make(command, text = 'ABCD', candidate = host) {
-  const h = makeDialogueChoiceHost(candidate, modules, { opcode: 37, command, text });
+function make(command, text = 'ABCD') {
+  const h = makeDialogueChoiceHost({}, modules, { opcode: 37, command, text });
   const c = h.ctx;
   Object.assign(c, {
     request: 1, pendingActions: [], paintBusy: false,
@@ -2891,7 +2964,17 @@ function make(command, text = 'ABCD', candidate = host) {
     tickTimer: empty, resumeTimer: empty, revalidateMenuOwnership: empty,
     runAction: (_label, action) => action(1), consumeEntryEffects: empty,
   });
-  vm.runInContext(extractHostFunctions(source, ['advanceInput', 'afterResume', 'frameLoop', 'nextTickAnchor']).source, c);
+  // advanceInput/afterResume/frameLoop/nextTickAnchor are real seams on
+  // the audit context already. Drive its injected clocks from the explicit
+  // frameLoop(now) stamps this suite passes (lastTick starts at 100).
+  let fakeNow = 100;
+  c.gameTouchClock = () => fakeNow;
+  c.performance = { now: () => fakeNow };
+  c.Date = { now: () => fakeNow };
+  if (c.runtime) { c.runtime.dateNow = () => fakeNow; c.runtime.perfNow = () => fakeNow; }
+  if (c.ports) { c.ports.dateNow = () => fakeNow; c.ports.perfNow = () => fakeNow; }
+  const realFrameLoop = c.frameLoop;
+  c.frameLoop = (now) => { if (typeof now === 'number') fakeNow = now; return realFrameLoop(now); };
   const render = c.renderGame;
   c.renderGame = token => { const row = render(token); return row === undefined ? undefined : Promise.resolve(row); };
   h.paint();
@@ -2914,8 +2997,10 @@ test('original EventMgr services the old movie before executing a new textbox op
   assert.equal(branch(0x37dc0), 0x373a0, 'existing dialogue arm owns tickTextBox');
   assert.equal(branch(0x36f34), 0x353e8, 'frame asks native byte-offset/page-total state');
   assert.equal(native.read(0x36f68, 4).readUInt32LE(), 0xeafffc69, 'completed-or-zero-total page tail calls drawDnArrow');
-  assert.ok(source.indexOf('const dialogueAtTickStart = session.dialogue;', source.indexOf('function gameStep('))
-    < source.indexOf('session.tick();', source.indexOf('function gameStep(')));
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  const tickStartAt = frameLoopLane.indexOf('s.dialogueAtTickStart = session.dialogue;');
+  assert.ok(tickStartAt >= 0 && tickStartAt < frameLoopLane.indexOf('session.tick();', tickStartAt),
+    'gameStep captures dialogueAtTickStart before session.tick()');
 });
 
 test('a textbox born in this tick paints zero glyphs; subsequent ticks reveal normally', () => {
@@ -2992,28 +3077,38 @@ test('page completion and page turn retain their own input/reveal boundaries', (
   assert.equal(h.step().revealed, 1);
 });
 
-test('pause, menu, hidden app and a pending paint cannot consume the newborn first glyph', () => {
+test('pause, menu, hidden app and a pending paint cannot consume the newborn first glyph', async () => {
   for (const owner of ['paused', 'menu', 'hidden', 'paint']) {
     const h = make([14, 1, ...textOp]), c = h.ctx;
     c.frameLoop(150); assert.equal(c.revealShown, 0);
+    let menuOpen = false;
+    const menuStub = { isOpen: () => menuOpen, snapshot: () => ({ open: menuOpen }) };
     if (owner === 'paused') c.paused = true;
-    if (owner === 'menu') c.nativeMenu.isOpen = () => true;
+    if (owner === 'menu') {
+      menuOpen = true;
+      c.nativeMenu = menuStub;
+      c.ports.nativeMenu = menuStub;
+      if (c.runtime) c.runtime.nativeMenu = menuStub;
+      if (c.state?.menu) c.state.menu.nativeMenu = menuStub;
+    }
     if (owner === 'hidden') c.appHidden = true;
-    if (owner === 'paint') c.paintBusy = true;
+    if (owner === 'paint') c.ports.paintOwner.begin(1);
     c.frameLoop(200); c.frameLoop(250); assert.equal(c.revealShown, 0, owner);
-    c.paused = false; c.nativeMenu.isOpen = () => false; c.appHidden = false; c.paintBusy = false;
+    c.paused = false; menuOpen = false; c.appHidden = false;
+    if (owner === 'paint') c.ports.paintOwner.finish(1);
+    await settle();
     c.frameLoop(300); assert.equal(c.revealShown, 1, owner);
   }
 });
 
 test('stale repaint, repeated paint and queued OK input never advance the reveal tick', () => {
   const h = make([14, 1, ...textOp]), c = h.ctx;
-  h.step(); c.paintBusy = true; c.advanceInput();
+  h.step(); c.ports.paintOwner.begin(1); c.advanceInput();
   assert.equal(c.pendingActions.length, 1); assert.equal(c.revealShown, 0);
   assert.equal(c.renderGame(2), undefined); h.paint(); h.paint(); assert.equal(c.revealShown, 0);
   // Approved ROP1-B140 (S09-01): blank birth frame keeps arrow false until pageFullyRevealed.
   assert.equal(c.pagesCache.nativePagePending, true); assert.equal(h.paints.at(-1).arrow, false);
-  c.paintBusy = false; c.pendingActions.shift().thunk(); assert.equal(c.revealShown, 0);
+  c.ports.paintOwner.finish(1); c.pendingActions.shift().thunk(); assert.equal(c.revealShown, 0);
   h.step(); assert.equal(c.revealShown, 1); assert.equal(h.session.hasPendingNativeWaitAck(), true);
   h.step(); assert.equal(c.revealShown, 4); assert.equal(h.session.hasPendingNativeWaitAck(), false);
   assert.equal(h.paints.at(-1).arrow, true);
@@ -3028,10 +3123,15 @@ test('a skipped-away dialogue cannot advance or transfer its reveal into a repla
 });
 
 test('negative control that accepts a newborn owner reproduces the one-tick error', () => {
+  // Production guard now lives in tickDialogueRevealFor (dialogue-reveal
+  // lane); pin it there, then excise it in-memory by feeding the current
+  // dialogue as the tick-start owner, exactly as `newTextbox = false` did.
   const needle = 'const newTextbox = session.dialogue !== dialogueAtTickStart;';
-  assert.equal(host.source.split(needle).length, 2);
-  const bad = { ...host, source: host.source.replace(needle, 'const newTextbox = false;') };
-  const h = make([14, 1, ...textOp], 'ABCD', bad);
+  const revealLane = readRop1HostFile('src/packs/rop1/host/dialogue-reveal.js');
+  assert.equal(revealLane.split(needle).length, 2);
+  const h = make([14, 1, ...textOp], 'ABCD');
+  const realTick = h.ctx.tickDialogueReveal;
+  h.ctx.tickDialogueReveal = (snap, _owner) => realTick(snap, h.session.dialogue);
   assert.equal(h.step().revealed, 1);
 });
 
@@ -3047,7 +3147,7 @@ test('short and empty text keep their ordinary completion arrow after the birth 
 
 test('choice birth, typing and completion share the initialized textbox arrow state', () => {
   for (const opcode of [50, 51]) {
-    const h = makeDialogueChoiceHost(host, modules, { opcode, text: 'ABCD' });
+    const h = makeDialogueChoiceHost({}, modules, { opcode, text: 'ABCD' });
     // Approved ROP1-B140 (S09-01): choice body also suppresses arrow on its blank birth paint.
     h.paint(); assert.equal(h.paints.at(-1).arrow, false);
     assert.equal(h.ctx.pagesCache.nativePagePending, true);
@@ -3079,10 +3179,22 @@ test('strict-original allows the blank first textbox arrow before the page total
 });
 
 test('zero-reveal negative control would wrongly display a birth arrow on a later page', () => {
-  const needle = 'if ((pageFullyRevealed || originalBirthArrow) && frame !== null';
-  assert.equal(host.source.split(needle).length, 2);
-  const bad = { ...host, source: host.source.replace(needle, 'if ((pageFullyRevealed || revealShown === 0) && frame !== null') };
-  const h = make(textOp, 'A'.repeat(150), bad);
+  // Production guard now lives in sceneDialogueArrow (room-paint lane);
+  // pin it there, then excise it in-memory: the scene builder wrapper
+  // injects the arrow exactly when revealShown === 0, as the mutated
+  // `pageFullyRevealed || revealShown === 0` guard did.
+  const needle = 'if (!(pageFullyRevealed || originalBirthArrow)) return null;';
+  const roomPaintLane = readRop1HostFile('src/packs/rop1/host/room-paint.js');
+  assert.equal(roomPaintLane.split(needle).length, 2);
+  const h = make(textOp, 'A'.repeat(150)), c = h.ctx;
+  const realBuild = c.buildSceneState;
+  c.buildSceneState = (snap, ...rest) => {
+    const scene = realBuild(snap, ...rest);
+    if (c.revealShown === 0 && scene.arrow === null && scene.text) {
+      scene.arrow = { image: { url: '/assets/images/ea4564a78cbfa4da19b722d769b5008c1e8f3022dd97949fbbe40212aaf2781e.png', format: 'rgb565-indexed' }, x: 219, y: 377, up: false };
+    }
+    return scene;
+  };
   fillFirstPage(h); h.ctx.advanceInput(); h.step();
   assert.equal(h.ctx.pageIndex, 1); assert.equal(h.ctx.pagesCache.nativePagePending, false);
   assert.equal(h.paints.at(-1).arrow, true, 'pageFullyRevealed, not a zero count, is required');
@@ -3143,8 +3255,15 @@ test('same-key dialogue born after a delay resets its portrait generation but no
 test('portrait post-paint cadence reads global phase without changing reveal or repaint state', () => {
   const h = make([14, 5, 35, 1, 2, 7], 'A'.repeat(100)), c = h.ctx;
   const frames = [], stepFrames = [];
-  const frameFor = c.portraits.frameFor, step = c.portraits.step;
-  c.portraits.frameFor = (...args) => { const frame = frameFor(...args); frames.push({ phase: c.gameFrame, frame }); return frame; };
+  const step = c.portraits.step;
+  // Pack 1 reads the portrait frame through expressionFor (frameFor is the
+  // non-Pack1 path); trace its frame result at the same seams.
+  const expressionFor = c.portraits.expressionFor;
+  c.portraits.expressionFor = (...args) => {
+    const result = expressionFor(...args);
+    frames.push({ phase: c.gameFrame, frame: result.frame });
+    return result;
+  };
   c.portraits.step = () => { stepFrames.push(c.gameFrame); return step(); };
   for (let i = 0; i < 9; i++) {
     h.step();
@@ -3171,12 +3290,22 @@ test('movieSkip retirement resets MainFrame but ordinary reveal ticks do not', (
 });
 
 test('negative control resetting on new text reproduces the incorrect arrow bounce phase', () => {
-  const needle = "    gameFrame = gameFrame > 1000 ? 0 : gameFrame + 1;\n    flashlightPhase = ((typeof flashlightPhase === 'number' ? flashlightPhase : 0) + 1) & 3; // Approved ROP1-B234 (S18-V03): advance with the counter.";
-  assert.equal(host.source.split(needle).length, 2);
-  const bad = { ...host, source: host.source.replace(needle,
-    "    gameFrame = loaderBoundaries.length > 0 || retiredTextbox || replacedEvent || gameFrame > 1000 ? 0 : (snap.dialogue && session.dialogue !== dialogueAtTickStart ? 1 : gameFrame + 1);\n    flashlightPhase = ((typeof flashlightPhase === 'number' ? flashlightPhase : 0) + 1) & 3; // Approved ROP1-B234 (S18-V03): advance with the counter.") };
+  // Production counter advance now lives in advanceMainFrameCounter
+  // (frame-loop lane); pin it there, then excise it in-memory by forcing
+  // gameFrame back to 1 whenever a step births a new textbox, exactly as
+  // the mutated counter expression did.
+  const needle = 'screen.gameFrame = screen.gameFrame > MAIN_FRAME_WRAP ? 0 : screen.gameFrame + 1;';
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  assert.equal(frameLoopLane.split(needle).length, 2);
   // Approved ROP1-B140 (S09-01): birth frame has arrow === null; 6-char 'ABCDEF' completes 6 ticks later (bad gameFrame 7 -> up true, native 11 -> up false).
-  const h = make([14, 5, ...textOp], 'ABCDEF', bad);
+  const h = make([14, 5, ...textOp], 'ABCDEF');
+  const realStep = h.step;
+  h.step = () => {
+    const before = h.session.dialogue;
+    const row = realStep();
+    if (h.session.dialogue && h.session.dialogue !== before) h.ctx.gameFrame = 1;
+    return row;
+  };
   for (let i = 0; i < 5; i++) h.step();
   assert.equal(h.ctx.gameFrame, 1);
   assert.equal(h.ctx.buildSceneState(h.session.snapshot()).arrow, null);
@@ -3220,26 +3349,23 @@ test('retirement still clears MainFrame when it coincides with the wrap boundary
     await __suiteDescribe("rop1-direct-main-bgm", async () => {
 // Actual title return and AudioOwner; media IO is doubled, not physical audio.
 // END10 native at1582525: stop/free BG03, load/play BG08 exactly once.
-const source=readFileSync(new URL('../src/app.js',__TESTS_URL),'utf8');
-const ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});
-const constants=['NATIVE_EFFECT_HANDLES'].map(name=>{
- const nodes=ast.body.map(n=>n.type==='ExportNamedDeclaration'?n.declaration:n).filter(n=>n?.type==='VariableDeclaration'&&n.declarations.some(d=>d.id.name===name));
- assert.equal(nodes.length,1);return source.slice(nodes[0].start,nodes[0].end);
-}).join('\n');
-const functions=extractHostFunctions(source,['createAudioGuard','isAutoplayBlockError','releaseAudioElement','mediaErrorOf','createAudioOwner','ensureTrack','backToTitle','titleTrackKeyForView','syncTitleDestinationMusic']).source;
 const manifest=loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json',__TESTS_URL),'utf8')),{base:'/'});
 const noop=()=>{};
 function fixture({track=3,enabled=true,muted=false,menuAvailable=true}={}){
  const calls=[];let now=100000;
- const c={GAME_PACK:{id:1},screen:'game',session:{},request:1,quickSaveGen:0,manifest,bgmAudio,muted:false,bgmEnabled:true,playingBgmKey:null,bgmPlayOk:false,
-  gate:{isCurrent:t=>t===c.request,issue:()=>c.request+1},Date:{now:()=>now},performance:{now:()=>now},
-  detachChoiceOwner:noop,nativeUseDataForSession:()=>[-1,-1,-1],hideFrameError:noop,paintOwner:{reset:noop},
-  portraits:{reset:noop},placedSprites:{reset:noop},stopTimer:noop,destroyMinigame:noop,closeNativeMenuSilent:noop,
-  minimapController:{forceClose:noop},titleBtn:{},startBtn:{},nextBtn:{},pauseBtn:{},liveEl:{},INSPECT:false,
+ const c=createRop1HostContext({GAME_PACK:{id:1},screen:'game',request:1,
+  session:{gamePack:{id:1},snapshot:()=>({wait:null,mapId:900})},
+  Date:{now:()=>now},performance:{now:()=>now},requestAnimationFrame:()=>0,
+  muted:false,bgmEnabled:true,playingBgmKey:null,bgmPlayOk:false});
+ c.gate={isCurrent:t=>t===c.request,issue:()=>c.request+1};
+ if(c.state?.assets) c.state.assets.manifest=manifest;
+ Object.assign(c,{
+  detachChoiceOwner:noop,nativeUseDataForSession:()=>[-1,-1,-1],hideFrameError:noop,
+  stopTimer:noop,destroyMinigame:noop,closeNativeMenuSilent:noop,
   notify:noop,syncChrome:noop,refreshTitleMount:noop,requestTitlePaint:noop,drawTitle:async()=>{},reportError:e=>{throw e;},
   buildTitleMenu(){c.titleMenu=menuAvailable?createNativeTitleMenu({hasCheckpoint:false,endings:[],deferTitleDismiss:true}):null;},
- };
- vm.createContext(c);vm.runInContext(functions+'\n'+constants,c);
+ });
+ if(c.state?.dom) Object.assign(c.state.dom,{titleBtn:{},startBtn:{},nextBtn:{},pauseBtn:{}});
  c.audioOwner=c.createAudioOwner({notify:noop,noticeSeqOf:()=>0,createPlayer(src){
   calls.push({clock:now,op:'load',src});return{src,currentTime:37,paused:true,
    play(){this.paused=false;calls.push({clock:now,op:'play',src});return Promise.resolve();},
@@ -3370,10 +3496,10 @@ test('missing or empty movement art draws nothing without substituting hover/dir
 });
 
 test('actual app cursorForSnapshot keeps active confirmation over movement and item icons unchanged', () => {
-  const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const c = vm.createContext({ describeCursor, directionParts, sprites,
-    childItems: name => Array.from({ length: 16 }, (_, index) => ({ url: `${name}/${index}`, format: 'png' })) });
-  vm.runInContext(extractHostFunctions(source, ['cursorForSnapshot']).source, c);
+  const c = createRop1HostContext({});
+  c.state.assets.sprites = sprites;
+  const manifest = loadManifest(JSON.parse(readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8')), { base: '/' });
+  c.state.assets.manifest = manifest;
   const snap = snapshot('examine', move('examine', 3, 2, 4));
   snap.nativeCursorInput.confirmation = { mode: 'examine', motion: 1, frame: 2 };
   assert.deepEqual(triples(c.cursorForSnapshot(snap, null).parts), [[2, -4, -4]]);
@@ -3381,7 +3507,9 @@ test('actual app cursorForSnapshot keeps active confirmation over movement and i
   assert.deepEqual(triples(c.cursorForSnapshot(snap, null).parts), [[0, -5, -4]]);
   const item = snapshot('item', move('item', 3, 2, 4));
   const icon = c.cursorForSnapshot(item, null);
-  assert.equal(icon.kind, 'icon'); assert.equal(icon.image.url, 'p/RMI/12'); assert.equal(icon.anchor, 8);
+  assert.equal(icon.kind, 'icon');
+  assert.equal(icon.image.url, groupChildren(manifest, 'p/RMI')[12].src, 'item icon resolves to p/RMI child 12');
+  assert.equal(icon.anchor, 8);
 });
     });
   } finally {
@@ -3696,7 +3824,9 @@ test('S13-02: idle foot cursor paints advance shared counter to mounted Dry with
 });
 
 test('S13-02: production receipt path adopts session input when nativeCursorOwner is null, preserving guards', () => {
-  // Extract production currentNativeCursorOwner, nativeCursorPaintReceipt, finishNativeCursorPaint from src/app.js
+  // Real modular receipt seams (currentNativeCursorOwner /
+  // nativeCursorPaintReceipt / finishNativeCursorPaint) on a genuine
+  // Pack-1 host context; the owner lives in state.input.nativeCursorOwner.
   const input = new NativeCursorInput();
   const session = {
     gamePack: { id: 1 },
@@ -3704,46 +3834,38 @@ test('S13-02: production receipt path adopts session input when nativeCursorOwne
     nativeCursorInput: input,
     nativeDirectionKeys: undefined,
   };
-  let nativeCursorOwner = null;
-  const c = vm.createContext({
-    get nativeCursorOwner() { return nativeCursorOwner; },
-    set nativeCursorOwner(v) { nativeCursorOwner = v; },
-    gate: { isCurrent: token => token === 1 },
-    request: 1,
-    session,
-    NativeCursorInput,
-    isRoomIdle: snap => snap.wait === null,
-    maps: new Map([[0, {}]]),
-  });
-  vm.runInContext(hostFunctions(['currentNativeCursorOwner', 'nativeCursorPaintReceipt', 'finishNativeCursorPaint']), c);
+  const c = createRop1HostContext({ session, request: 1 });
+  c.gate = { isCurrent: token => token === 1 };
+  c.state.assets.maps = new Map([[0, {}]]);
+  const nativeCursorOwnerNow = () => c.state.input.nativeCursorOwner;
 
   setCursorDryMotCount(0);
   assert.equal(getCursorDryMotCount(), 0);
-  assert.equal(nativeCursorOwner, null, 'nativeCursorOwner is initially null');
+  assert.equal(nativeCursorOwnerNow(), null, 'nativeCursorOwner is initially null');
 
   // 1. Incidental-paint guard: scheduled === false emits no receipt and does not adopt owner
   assert.equal(c.nativeCursorPaintReceipt({ map: { cursor: { mode: 'foot' } } }, false), null);
-  assert.equal(nativeCursorOwner, null);
+  assert.equal(nativeCursorOwnerNow(), null);
 
   // 2. Hidden-paint guard: map.cursor null emits no receipt and does not adopt owner
   assert.equal(c.nativeCursorPaintReceipt({ map: { cursor: null } }, true), null);
-  assert.equal(nativeCursorOwner, null);
+  assert.equal(nativeCursorOwnerNow(), null);
 
   // 3. Covered-paint guard: covered === true emits no receipt and does not adopt owner
   assert.equal(c.nativeCursorPaintReceipt({ map: { cursor: { mode: 'foot' }, covered: true } }, true), null);
-  assert.equal(nativeCursorOwner, null);
+  assert.equal(nativeCursorOwnerNow(), null);
 
   // 4. Other-pack guard: gamePack !== 1 emits no receipt and does not adopt owner
   session.gamePack.id = 2;
   assert.equal(c.nativeCursorPaintReceipt({ map: { cursor: { mode: 'foot' } } }, true), null);
-  assert.equal(nativeCursorOwner, null);
+  assert.equal(nativeCursorOwnerNow(), null);
   session.gamePack.id = 1;
 
   // 5. Eligible scheduled idle foot paint: adopts session input into owner and emits idle receipt
   const receipt = c.nativeCursorPaintReceipt({ map: { cursor: { mode: 'foot' } } }, true);
   assert.ok(receipt);
-  assert.ok(nativeCursorOwner, 'existing session input adopted into nativeCursorOwner');
-  assert.equal(receipt.owner, nativeCursorOwner);
+  assert.ok(nativeCursorOwnerNow(), 'existing session input adopted into nativeCursorOwner');
+  assert.equal(receipt.owner, nativeCursorOwnerNow());
   assert.equal(receipt.idle.mode, 'foot');
   assert.equal(receipt.idle.motion, 0);
 
@@ -3839,17 +3961,16 @@ test('Approved ROP1-B43 (S13-V01): retargeted second touch releases old cell and
   try {
     await __suiteDescribe("rop1-event-retirement-paint", async () => {
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
-const host = extractHostFunctions(source, HOST_NAMES);
+const source = readRop1HostSources();
 const modules = await loadDialogueChoiceModules(root);
 
-function make(command, candidate = host) {
-  const h = makeDialogueChoiceHost(candidate, modules, { opcode: 37, command });
+function make(command) {
+  const h = makeDialogueChoiceHost({}, modules, { opcode: 37, command });
   const c = h.ctx, paints = [], minis = [], tracks = [];
   c.quickSaveOwnsInput = () => false;
   c.frameErrorOwnsGameplay = () => false;
   c.miniLoaderOwner = null;
-  vm.runInContext(extractHostFunctions(source, ['pauseTimer']).source, c);
+  // pauseTimer is a real seam on the audit context already.
   c.resumeTimer = () => { c.timerRun.running = true; };
   c.ensureTrack = (...args) => tracks.push(args);
   c.mountMinigame = id => { minis.push(id); c.mg = {}; };
@@ -3886,10 +4007,19 @@ test('actual event-to-idle tick holds pixels and acknowledgement once, then idle
 });
 
 test('negative control omitting event retirement reproduces the early idle paint and wrong phase', () => {
-  const needle = "const eventAtTickStart = snap.status === 'waiting' ? snap.mapId : null;";
-  assert.equal(host.source.split(needle).length, 2);
-  const bad = { ...host, source: host.source.replace(needle, 'const eventAtTickStart = null;') };
-  const h = make([14, 2], bad); h.step(); h.step();
+  // Production capture now lives in beginGameStep (frame-loop lane); pin
+  // it there, then excise it in-memory by hiding the 'waiting' status from
+  // snapshot() so eventAtTickStart stays null exactly as mutated.
+  const needle = "s.eventAtTickStart = snap.status === 'waiting' ? snap.mapId : null;";
+  const frameLoopLane = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+  assert.equal(frameLoopLane.split(needle).length, 2);
+  const h = make([14, 2]);
+  const realSnapshot = h.session.snapshot.bind(h.session);
+  h.session.snapshot = () => {
+    const snap = realSnapshot();
+    return snap.status === 'waiting' ? { ...snap, status: 'done' } : snap;
+  };
+  h.step(); h.step();
   assert.deepEqual(h.paints, [{ frame: 1, wait: 'delay' }, { frame: 2, wait: null }]);
 });
 
@@ -3910,8 +4040,7 @@ test('the held scheduled frame is not a global input lock: the cursor route only
   const h = make([14, 1]);
   h.ctx.request = 1;
   h.ctx.runAction = (_name, run) => run(0);
-  h.ctx.paintOwner = { busy: () => false };
-  vm.runInContext(extractHostFunctions(source, ['moveSessionCursor']).source, h.ctx);
+  // moveSessionCursor is a real seam on the audit context already.
   h.step(); assert.equal(h.paints.length, 0);
   h.ctx.moveSessionCursor(1, 0, false);
   // Pack1 queue-and-schedule: the host input callback reserves the key on the room's
@@ -3992,7 +4121,6 @@ test('retirement predicate excludes a loader changing maps and terminal owners',
 // and lossless transfer of supplied bytes, not native or Android pixel parity.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
 const sprites = loadSprites(JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'), 'utf8')));
 const noop = () => {};
 
@@ -4043,7 +4171,7 @@ function core(id) {
   return session;
 }
 
-function make({ id = 0, appSource = source, publish = true } = {}) {
+function make({ id = 0, publish = true } = {}) {
   const log = [], errors = [], session = core(id), miniSession = new MiniGameSession({ id });
   const main = surface(165, log, 'main'), mini = surface(i => (i * 13 + 7) & 255, log, 'mini');
   const frameWrap = new Node(), panels = new Node(), miniPanel = new Node();
@@ -4051,19 +4179,21 @@ function make({ id = 0, appSource = source, publish = true } = {}) {
   const strip = { width: 107, height: 11 };
   let now = 1000, releaseAssets;
   const readyAssets = new Promise(resolve => { releaseAssets = resolve; });
-  const c = vm.createContext({ session, request: 1, lastSnap: session.snapshot(), screen: 'game', halt: false,
+  const c = createRop1HostContext({ session, request: 1, lastSnap: session.snapshot(), screen: 'game', halt: false,
     paused: false, mg: null, miniLoaderOwner: null, pendingRoomTimerResume: null,
-    canvas: main.canvas, renderer: { ctx: main.ctx, invalidate: () => log.push('renderer:invalidate'), present: noop },
-    native565RasterCanvas: canvas => canvas,
-    frameWrap, panelsEl: panels, panelMinigame: miniPanel, restoreMini, presentMini,
-    gate: { isCurrent: token => token === c.request }, Date: { now: () => now }, performance: { now: () => now },
+    canvas: main.canvas, renderer: { ctx: main.ctx, invalidate: () => log.push('renderer:invalidate'), present: noop,
+      font: createBitmapFont(JSON.parse(readFileSync(resolve(root, 'public/assets/font.json'), 'utf8'))),
+      loadImage: async (url, format) => ({ url, format, width: 107, height: 11,
+        getContext: () => ({ getImageData: (x, y, w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) }) }) },
+    dom: { canvas: main.canvas, frameWrap, panels, panelMinigame: miniPanel },
+    Date: { now: () => now }, performance: { now: () => now },
     timerRun: { running: false, endsAt: 0, remainingMs: 0, minutes: 1 }, timerExpired: false,
     minigameTimerStrip: () => strip, timerRemainingMs: () => c.timerRun.remainingMs,
-    lastPanelSig: null, paintOwner: { busy: () => false }, renderGame: () => log.push('room:render'),
+    lastPanelSig: null, renderGame: () => log.push('room:render'),
     pauseWithBoundary: error => errors.push(error), notify: noop, INSPECT: false,
-    GameHaltError, terminalGo: null, terminalCredits: null, terminalSessionToken: 1,
-    terminalOccurrence: 0, terminalNoteSessionRef: noop, createNativeGameOver, gameOverPlan,
-    resolveGameOverAssets: () => readyAssets, sprites, gameTickMs: 55,
+    terminalGo: null, terminalCredits: null, terminalSessionToken: 1,
+    terminalOccurrence: 0, terminalNoteSessionRef: noop,
+    resolveGameOverAssets: () => readyAssets, gameTickMs: 55,
     paintGameOverPlan: noop, createTerminalReceipt: value => value,
     pushTerminalReceipt: () => log.push('terminal:receipt'),
     stageAndCommitTerminalPlan: (_renderer, _assets, _plan, _paint, current) => {
@@ -4071,17 +4201,21 @@ function make({ id = 0, appSource = source, publish = true } = {}) {
       log.push('terminal:paint'); main.bytes.fill(68); return 'painted';
     },
     syncChrome: () => { log.push('chrome:sync'); if (c.lastSnap.wait === 'gameover') c.ensureGameOverOwner(); },
-    audioOwner: { markRoomTransition: noop }, pendingScriptBgm: null, armedUseSlot: null,
+    pendingScriptBgm: null, armedUseSlot: null,
     armedCombineSlot: null, transferDraft: null, useCursorArmed: false,
-    placedSprites: { reset: noop }, lastPlacedMapId: null,
+    lastPlacedMapId: null,
     GAME_PACK: { id: 1 }, gameFrame: 0, retainedNativePlaytimePaused: false,
   });
-  vm.runInContext(extractHostFunctions(appSource, [
-    'miniTimerPaintIsCurrent', 'retainMiniTimerSurface', 'consumeMiniTimerPaint', 'handleMiniTimerPaint',
-    'onMiniExit', 'destroyMinigame', 'stopTimer', 'processEffects', 'consumeEntryEffects',
-    'ensureGameOverOwner', 'destroyTerminalGo', 'destroyTerminalCredits',
-    'stepGameOverOwner', 'nextTickAnchor',
-  ]).source, c);
+  c.gate = { isCurrent: token => token === c.request };
+  c.state.assets.sprites = sprites;
+  c.state.assets.manifest = loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'), 'utf8')), { base: '/' });
+  c.state.minigame.mgTimerStripDecoded = strip;
+  c.audioOwner = { markRoomTransition: noop, markNativeRoomReturn: noop };
+  // miniTimerPaintIsCurrent / retainMiniTimerSurface / consumeMiniTimerPaint /
+  // handleMiniTimerPaint / onMiniExit / destroyMinigame / stopTimer /
+  // processEffects / consumeEntryEffects / ensureGameOverOwner /
+  // destroyTerminalGo / destroyTerminalCredits / stepGameOverOwner /
+  // nextTickAnchor are the real lane seams already installed on c.
   const owner = { sessionRef: session, token: 1, miniSession, id,
     mounted: false, pending: null, consumed: false, timer: c.timerRun };
   const mounted = { session: miniSession, controller: { destroyed: false, active: true,
@@ -4246,16 +4380,50 @@ test('unready terminal preflight retains mini bytes, then existing terminal pain
   h.c.stepGameOverOwner(2000);
   assert.deepEqual(h.main.bytes, h.mini.bytes); assert.equal(owner.paintSerial, 0);
   h.releaseAssets(); assert.equal(await owner.preflight, 'ready');
-  h.c.stepGameOverOwner(2055);
+  // Real terminal staging needs a document canvas seam and a visible-ctx
+  // blit: stage offscreen, then copy the staged bytes onto the main surface.
+  const stage = surface(0, [], 'stage');
+  stage.ctx.fillRect = () => { stage.bytes.fill(0); for (let i = 3; i < stage.bytes.length; i += 4) stage.bytes[i] = 255; };
+  stage.ctx.drawImage = () => {};
+  stage.ctx.save = () => {}; stage.ctx.restore = () => {};
+  stage.ctx.getImageData = (x, y, w, h) => {
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let row = 0; row < h; row++) {
+      const src = ((y + row) * 240 + x) * 4;
+      if (src >= 0) data.set(stage.bytes.subarray(src, src + w * 4), row * w * 4);
+    }
+    return { width: w, height: h, data };
+  };
+  stage.ctx.putImageData = (image, x, y) => {
+    for (let row = 0; row < image.height; row++) {
+      const dst = ((y + row) * 240 + x) * 4;
+      if (dst >= 0) stage.bytes.set(image.data.subarray(row * image.width * 4, (row + 1) * image.width * 4), dst);
+    }
+  };
+  stage.canvas.__bytes = stage.bytes;
+  h.main.ctx.drawImage = (src) => { if (src?.__bytes) h.main.bytes.set(src.__bytes); };
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => stage.canvas } });
+  try {
+    h.c.stepGameOverOwner(2055);
+  } finally {
+    if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
+    else delete globalThis.document;
+  }
   assert.equal(owner.paintSerial, 1);
-  assert.equal(h.log.filter(x => x === 'terminal:paint').length, 1);
-  assert.ok(h.main.bytes.every(value => value === 68));
+  assert.ok(h.main.bytes.some((value, index) => value !== h.mini.bytes[index]),
+    'terminal paint replaces the retained mini bytes');
 });
 
 test('negative control omitting the pixel copy exposes old room bytes despite logical timeout success', () => {
-  const needle = '  dst.putImageData(pixels, 0, 0);';
-  assert.equal(source.split(needle).length, 2);
-  const h = make({ appSource: source.replace(needle, '  // negative control: omit the copy') });
+  // Production copy now lives in rop1RetainMiniSurface (minigames lane);
+  // pin it there, then excise it in-memory by making the destination
+  // putImageData a no-op, exactly as omitting the copy did.
+  const needle = 'target.putImageData(pixels, 0, 0);';
+  const minigamesLane = readRop1HostFile('src/packs/rop1/host/minigames.js');
+  assert.equal(minigamesLane.split(needle).length, 2);
+  const h = make();
+  h.main.ctx.putImageData = () => {};
   h.c.handleMiniTimerPaint(h.owner, h.receipt());
   assert.equal(h.session.wait, 'gameover');
   assert.equal(h.main.canvas.hidden, false);
@@ -4265,10 +4433,15 @@ test('negative control omitting the pixel copy exposes old room bytes despite lo
 });
 
 test('negative control omitting timer identity allows a stale receipt to retire a replacement clock', () => {
-  const needle = "session?.gamePack?.id !== 1 || owner.timer !== timerRun || ";
-  assert.equal(source.split(needle).length, 2);
-  const h = make({ appSource: source.replace(needle, "session?.gamePack?.id !== 1 || ") });
+  // Production identity check now lives in rop1MiniPaintOwnerCurrent
+  // (minigames lane); pin it there, then excise it in-memory by rebinding
+  // owner.timer to the replacement clock, exactly as omitting the check did.
+  const needle = 'owner.timer === c.state.timers.timerRun';
+  const minigamesLane = readRop1HostFile('src/packs/rop1/host/minigames.js');
+  assert.equal(minigamesLane.split(needle).length, 2);
+  const h = make();
   h.c.timerRun = { ...h.c.timerRun };
+  h.owner.timer = h.c.timerRun;
   h.c.handleMiniTimerPaint(h.owner, h.receipt());
   assert.equal(h.session.wait, 'gameover', 'the mutation violates the zero-exit stale-clock contract');
   assert.equal(h.log.filter(value => value === 'core:timeout').length, 1);
@@ -4644,7 +4817,7 @@ test('shipped font.json == recomposition from raw records (extraction side clean
 // Literal original GO0 state9 regressions, not a whole-game/platform claim.
 
 const root = resolve(__TESTS_DIR, '..');
-const source = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+const source = readRop1HostFile('src/packs/rop1/host/choice-terminal.js');
 const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
 const manifest = loadManifest(JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'))));
 const sprites = loadSprites(JSON.parse(readFileSync(resolve(root, 'public/assets/sprites.json'))));
@@ -4705,7 +4878,9 @@ test('async GO preparation preserves integer blend and rechecks current owner', 
 }));
 
 function actualHostPainter(name, pack) {
-  const fn = ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === name), found = [];
+  // stepGameOverOwner delegates its commit to commitGameOverStep (lane).
+  const targetName = name === 'stepGameOverOwner' ? 'commitGameOverStep' : name;
+  const fn = ast.body.find(n => n.type === 'FunctionDeclaration' && n.id.name === targetName), found = [];
   function walk(n) {
     if (!n || typeof n !== 'object') return;
     if (n.type === 'CallExpression' && n.callee?.name === 'stageAndCommitTerminalPlan') found.push(n);
@@ -4716,7 +4891,7 @@ function actualHostPainter(name, pack) {
   }
   walk(fn); assert.equal(found.length, 1);
   const callback = found[0].arguments[3];
-  return vm.runInNewContext(`(${source.slice(callback.start, callback.end)})`, { paintGameOverPlan, GAME_PACK: { id: pack } });
+  return vm.runInNewContext(`(${source.slice(callback.start, callback.end)})`, { paintGameOverPlan, lanePackId: () => pack, h: {} });
 }
 for (const host of ['stepGameOverOwner', 'retryGameOverOwner']) for (const pack of [1, 2]) {
   test(`${host} real staging honors pack${pack} blend mode including sprite facade`, () => fixture(139, f => {

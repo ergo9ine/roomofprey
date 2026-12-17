@@ -1185,6 +1185,14 @@ export function createRoP2CollectionHubAdapter(ctx = {}) {
     if (!state.mounted || !ctx.ctx) return null;
     try {
       const counts = liveCounts(ctx.session);
+      // Read-only proof/observation mirror (no gameplay input): the native
+      // hub header counts; used to prove the 90-profile reward gate before
+      // Collection_Proc inserts 131. Dataset-only: no gameplay, save, grant
+      // or condition path reads rop2CollectionCounts.
+      publish('rop2CollectionCounts', jsonCap({
+        endOpen: counts.endOpen, profileOpen: counts.profileOpen, keywordOpen: counts.keywordOpen,
+        endings: [...counts.endings],
+      }, 500));
       const assets = ctx.assets?.() ?? {};
       const backdrop = paintRoP2HostBackdrop(ctx.ctx, assets, ROP2_DRAW_BACK, false, liveMainFrame());
       const leaf = buildHubPaintLeaf(counts);

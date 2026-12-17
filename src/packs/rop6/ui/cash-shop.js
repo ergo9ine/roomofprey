@@ -43,6 +43,17 @@ export const ROP6_CASHSHOP_RESTORE_SET_ID = 676;
 export const ROP6_CASHSHOP_SLOT_COUNT = 5;
 // Bridge truth: stored cash saturates AT 1e9 (NOT 999,999,999).
 export const ROP6_CASHSHOP_CASH_CAP = 1000000000;
+// [P6-UI-19] One shared notice lane above the bottom legal disclaimer. Help /
+// refusal feedback and the purchase confirmation must never overlap each
+// other or the disclaimer (y584..632 is clear of both).
+export const ROP6_CASHSHOP_NOTICE_RECT = Object.freeze({ x: 340, y: 584, w: 600, h: 48 });
+
+/** Exactly one live notice: fresh feedback replaces a prior confirmation and
+ *  a fresh confirmation replaces prior feedback (at most one toast). */
+export function rop6CashShopNoticeState(notices = {}) {
+  if (notices.feedback) return { feedback: notices.feedback, confirmation: null };
+  return { feedback: null, confirmation: notices.confirmation ?? null };
+}
 // Title text (content-matched; the device reads a store cell [store+0x134]
 // @0x17e9c8, whose join is unmapped, so the row is flagged on every plan).
 export const ROP6_CASHSHOP_TITLE_ROW = 77;
@@ -79,6 +90,8 @@ export function mountRoP6CashShopMenu(formBytes, infoBytes, opts = {}) {
   void form;
   void tables;
   let busy = false;
+  let feedback = null;
+  let confirmation = null;
   const shownTwins = new Set();
   for (let i = 0; i < items.length && i < ROP6_CASHSHOP_SLOT_COUNT; i += 1) {
     shownTwins.add(`m_pnlTouch_Slot${i}_BuyBtn`);
@@ -165,6 +178,22 @@ export function mountRoP6CashShopMenu(formBytes, infoBytes, opts = {}) {
     cash,
     get busy() {
       return busy;
+    },
+    // [P6-UI-19] One shared toast lane: setting either notice clears the other,
+    // so help/refusal feedback and the purchase receipt never render together.
+    get feedback() {
+      return feedback;
+    },
+    set feedback(v) {
+      feedback = v ?? null;
+      if (feedback) confirmation = null;
+    },
+    get confirmation() {
+      return confirmation;
+    },
+    set confirmation(v) {
+      confirmation = v ?? null;
+      if (confirmation) feedback = null;
     },
     get visible() {
       return [...shownTwins];

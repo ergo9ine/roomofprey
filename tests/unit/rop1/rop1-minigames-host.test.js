@@ -9,9 +9,12 @@ import { roP2SecondaryKeyCode } from '../../../src/packs/rop2/ui/secondary.js';
 import { cursorDirForKey, ROP3_KEYS } from '../../../src/packs/rop3/ui/frames.js';
 import { createNativeChoice } from '../../../src/ui/native-choice.js';
 import { createNativeTitleMenu, keyForEvent } from '../../../src/ui/native-title-menu.js';
+import { keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
+import { secondaryKeyCode } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { Linter } from 'eslint';
 import assert from 'node:assert/strict';
-import fs, { readFileSync } from 'node:fs';
+import fs from 'node:fs';
 import test, { describe, it } from 'node:test';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -70,32 +73,6 @@ function __restoreGlobals(snap) {
  * 3. Pack 1 choice list row index increases on '2'.
  * 4. Internal native codes still mean what the native says (secondaryKeyCode('up') === 2, -1 === up, -2 === down).
  */
-
-function ensureAppDomStub() {
-  const stubElement = () => ({
-    hidden: false, disabled: false, textContent: '', innerHTML: '',
-    setAttribute() {}, append() {}, click() {}, addEventListener() {},
-    querySelector: () => null,
-    getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-  });
-  const stubCanvas = () => ({ width: 0, height: 0, addEventListener() {}, getContext: () => ({ imageSmoothingEnabled: false }) });
-  if (typeof globalThis.location === 'undefined') globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  if (typeof globalThis.document === 'undefined' || typeof globalThis.document.addEventListener !== 'function') {
-    const canvas = stubCanvas();
-    globalThis.document = {
-      getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-      addEventListener() {}, createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-      exitFullscreen: () => Promise.resolve(), fullscreenElement: null,
-      documentElement: { requestFullscreen: () => Promise.resolve() },
-      activeElement: null,
-    };
-  }
-  if (typeof globalThis.requestAnimationFrame === 'undefined') globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {});
-}
-ensureAppDomStub();
-
-const { keyActionFor, secondaryKeyCode } = await import("../../../src/app.js?__m=0");
 
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
 const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
@@ -312,7 +289,8 @@ test('Internal native codes preserve native semantics untouched', () => {
  * Negative canaries prove the rule is not blind.
  */
 
-const SRC = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+const FRAME_LOOP_SRC = readRop1HostFile('src/packs/rop1/host/frame-loop.js');
+const CHROME_FRAME_SRC = readRop1HostFile('src/packs/rop1/host/chrome-frame.js');
 
 function visit(node, cb) {
   if (!node || typeof node.type !== 'string') return;
@@ -345,15 +323,33 @@ const testHasMinigame = (node) => {
   return isSnapWaitMinigame(node);
 };
 
+/**
+ * Names a call reaches: a direct callee (`mountMinigame(..)`, `.tick(..)`) or
+ * the lane dispatcher form the modular frame loop uses
+ * (`callLane(c, 'mountMinigame', ..)`).
+ */
+function callNames(node) {
+  const callee = node.callee;
+  if (callee?.type === 'Identifier') {
+    const out = [callee.name];
+    if (callee.name === 'callLane' || callee.name === 'callApi') {
+      for (const arg of node.arguments ?? []) {
+        if (arg?.type === 'Literal' && typeof arg.value === 'string') out.push(arg.value);
+      }
+    }
+    return out;
+  }
+  if (callee?.type === 'MemberExpression' && !callee.computed && callee.property?.name) {
+    return [callee.property.name];
+  }
+  return [];
+}
+
 function branchCalls(branch, names) {
   const found = new Set();
   visit(branch, (node) => {
     if (node.type !== 'CallExpression') return;
-    const callee = node.callee;
-    if (callee.type === 'Identifier' && names.has(callee.name)) found.add(callee.name);
-    if (callee.type === 'MemberExpression' && !callee.computed && names.has(callee.property?.name)) {
-      found.add(callee.property.name);
-    }
+    for (const name of callNames(node)) if (names.has(name)) found.add(name);
   });
   return found;
 }
@@ -372,26 +368,57 @@ function branchHasInspectRefresh(branch) {
 }
 
 const handoffRule = {
+  meta: {
+    schema: [{
+      type: 'object',
+      properties: { mode: { enum: ['mount', 'inspector'] } },
+      additionalProperties: false,
+    }],
+  },
   create(context) {
+    const mode = context.options?.[0]?.mode ?? 'mount';
     return {
       'Program:exit'(program) {
-        let gameStep = null;
-        let inspector = null;
-        visit(program, (node) => {
-          if (node.type === 'FunctionDeclaration' && node.id?.name === 'gameStep') gameStep = node;
-          if (node.type === 'FunctionDeclaration' && node.id?.name === 'buildInspector') inspector = node;
-        });
-        if (!gameStep) {
-          context.report({ node: program, message: 'handoff: gameStep() not found' });
+        if (mode === 'inspector') {
+          let inspector = null;
+          visit(program, (node) => {
+            if (node.type === 'FunctionDeclaration' && node.id?.name === 'buildInspector') inspector = node;
+          });
+          if (!inspector) {
+            context.report({ node: program, message: 'handoff: buildInspector() not found' });
+            return;
+          }
+          let readsSnap = false;
+          visit(inspector, (node) => {
+            if (node.type === 'Identifier' && node.name === 'lastSnap') readsSnap = true;
+          });
+          if (!readsSnap) {
+            context.report({ node: inspector, message: 'handoff: buildInspector() must render the current snapshot' });
+          }
           return;
         }
-        let branch = null;
-        visit(gameStep, (node) => {
-          if (node.type === 'IfStatement' && testHasMinigame(node.test)) branch = node.consequent;
+        let mountOwner = null;
+        let gameStep = null;
+        visit(program, (node) => {
+          if (node.type !== 'FunctionDeclaration') return;
+          if (node.id?.name === 'handleMinigameWait') mountOwner = node;
+          if (node.id?.name === 'gameStep') gameStep = node;
         });
-        if (!branch) {
-          context.report({ node: gameStep, message: 'handoff: snap.wait === minigame branch not found' });
+        if (!mountOwner) mountOwner = gameStep;
+        if (!mountOwner) {
+          context.report({ node: program, message: 'handoff: minigame mount owner not found' });
           return;
+        }
+        let branch = mountOwner;
+        if (mountOwner.id?.name === 'gameStep') {
+          branch = null;
+          visit(mountOwner, (node) => {
+            if (node.type === 'IfStatement' && testHasMinigame(node.test)) branch = node.consequent;
+          });
+          if (!branch) {
+            context.report({ node: mountOwner, message: 'handoff: snap.wait === minigame branch not found' });
+            return;
+          }
         }
         const calls = branchCalls(branch, new Set(['mountMinigame', 'renderGame', 'tick', 'didRender']));
         if (!calls.has('mountMinigame')) {
@@ -405,34 +432,23 @@ const handoffRule = {
             context.report({ node: branch, message: `handoff: mount branch must not advance or paint the room (${forbidden})` });
           }
         }
-        if (!inspector) {
-          context.report({ node: program, message: 'handoff: buildInspector() not found' });
-          return;
-        }
-        let readsSnap = false;
-        visit(inspector, (node) => {
-          if (node.type === 'Identifier' && node.name === 'lastSnap') readsSnap = true;
-        });
-        if (!readsSnap) {
-          context.report({ node: inspector, message: 'handoff: buildInspector() must render the current snapshot' });
-        }
       },
     };
   },
 };
 
-function lint(code) {
+function lint(code, mode = 'mount') {
   const linter = new Linter();
   return linter.verify(code, {
     languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
     plugins: { handoff: { rules: { seam: handoffRule } } },
-    rules: { 'handoff/seam': 'error' },
+    rules: { 'handoff/seam': ['error', { mode }] },
   });
 }
 
 test('gameStep minigame branch refreshes the inspector with no room advance', () => {
-  const messages = lint(SRC);
-  assert.deepEqual(messages.map((m) => m.message), []);
+  assert.deepEqual(lint(FRAME_LOOP_SRC, 'mount').map((m) => m.message), []);
+  assert.deepEqual(lint(CHROME_FRAME_SRC, 'inspector').map((m) => m.message), []);
 });
 
 test('negative canary: missing refresh is reported', () => {
@@ -861,7 +877,7 @@ describe('minigame0 view: native keyboard + cancellation', () => {
 });
 
 describe('minigame0 view: host-order ownership (app handler registered first)', () => {
-  // Faithful to src/app.js: confirm preventDefaults even while mg exists,
+  // Faithful to the Pack-1 keyboard router: confirm preventDefaults even while mg exists,
   // then does nothing (screen game + mg). Registered BEFORE mount, bubble.
   const mountHostFirst = (dom) => {
     let hostPrevented = 0;

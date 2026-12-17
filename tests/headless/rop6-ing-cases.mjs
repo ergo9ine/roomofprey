@@ -324,16 +324,25 @@ async function hubContinue(page, base, input, query) {
   return s;
 }
 
-/** The HUD twin rects, node-read from the shipped form-1 records (the TL
- *  talkTwinPoint precedent): the finger's FIRST strike needs no publish. */
-async function hudTwinRect(name, inputs) {
+/** The HUD hits for `inputs`, node-read from the shipped form-1 records (the
+ *  TL talkTwinPoint precedent): the finger's FIRST strike needs no publish.
+ *  [hud.js:291 gate] the toggle twins ship ONLY when armedSlot >= 0 &&
+ *  armedItem >= 0 — unarmed inputs carry neither _pnlTItemTogOff nor
+ *  _pnlTItemTogOn (rop6-core-fast-p2 pins the same absence). */
+async function hudHits(inputs) {
   const hud = await import('../../src/packs/rop6/ui/hud.js');
   const forms = await import('../../src/packs/rop6/ui/forms.js');
   const R = path.join(A6, 'blobs', 'gameui.png');
   const info = new Uint8Array(fs.readFileSync(path.join(R, '0.bin')));
   const fb = new Uint8Array(fs.readFileSync(path.join(R, '1_0.bin')));
   const mount = hud.mountRoP6Hud(forms.parseRoP6Form(fb, { formIndex: 0 }), fb, info);
-  const hits = hud.hitsRoP6Hud(hud.showRoP6Hud({ mount, ...inputs }));
+  return hud.hitsRoP6Hud(hud.showRoP6Hud({ mount, ...inputs }));
+}
+
+/** One HUD twin rect by name (asserts it ships under `inputs` — pass armed
+ *  inputs, armedSlot:0 + armedItem:<held item>, to resolve the toggle twin). */
+async function hudTwinRect(name, inputs) {
+  const hits = await hudHits(inputs);
   const h = hits.find((t) => t.name === name);
   assert.ok(h, `${name} ships in the HUD form`);
   return h;
@@ -403,7 +412,7 @@ async function drainScene(page, input, maxMs) {
 
 const rop6IngToggleNoItems = {
   id: 'rop6-ing-toggle-no-items',
-  title: 'ING1 G4: with NO items held the HUD toggle twin flips [Item+0x29] both ways by touch (three taps alternate the twin, `ingame_press_item_tog_btn` each tap) while the inventory stays closed and the ItemBut twin stays unpublished — all device-exact (ChangeItemToggleBut @0x1af2c5 has no item gate and no form open)',
+  title: 'ING1 G4: with NO items held (unarmed) the HUD toggle twins are NOT shipped — node hits and the live published hits carry neither _pnlTItemTogOff nor _pnlTItemTogOn (hitsRoP6Hud gates the toggle on armedSlot/armedItem >= 0, hud.js:291), a tap on the armed rect does not route the toggle, and the ItemBut twin stays unpublished while the inventory stays closed',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'ing', 'inven', 'hud'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -416,39 +425,38 @@ const rop6IngToggleNoItems = {
     await enterNewGame(page, base, 'touch');
     const d = await drainScene(page, 'touch', 240000);
     assert.ok(d.end === 'frontier' || d.end === 'done', `New Game reaches a frontier (${d.end})`);
-    // the finger's first strike reads the shipped twin rect (no blind tap)
-    const tog = await hudTwinRect('_pnlTItemTogOff', { gotCount: 0, useArmed: false, armedSlot: -1, armedItem: -1, talkScript: -1, backFlag: -1, mot: -1 });
+    // [hud.js:291 gate] unarmed HUD ships NO toggle twin (node side): with
+    // armedSlot/armedItem = -1/-1 neither toggle is among the hits, while the
+    // armed inputs (armedSlot:0, armedItem:1) ship _pnlTItemTogOff and give
+    // its rect (the finger's strike point below — no blind tap).
+    const unarmedNames = (await hudHits({ gotCount: 0, useArmed: false, armedSlot: -1, armedItem: -1, talkScript: -1, backFlag: -1, mot: -1 })).map((h) => h.name);
+    assert.ok(unarmedNames.indexOf('_pnlTItemTogOff') === -1, `unarmed: no _pnlTItemTogOff twin (${unarmedNames.join(',')})`);
+    assert.ok(unarmedNames.indexOf('_pnlTItemTogOn') === -1, `unarmed: no _pnlTItemTogOn twin (${unarmedNames.join(',')})`);
+    const tog = await hudTwinRect('_pnlTItemTogOff', { gotCount: 1, useArmed: false, armedSlot: 0, armedItem: 1, talkScript: -1, backFlag: -1, mot: -1 });
     const cx = tog.x + (tog.w >> 1);
     const cy = tog.y + (tog.h >> 1);
-    // three taps on the co-located toggle twins alternate the flag (the
-    // publish on each tap is the PRE-tap state; the tap flips it). The case
-    // adapts to the initial phase and asserts the alternation + the sound.
-    const seen = [];
-    for (let k = 0; k < 3; k += 1) {
-      await tapDesign(page, cx, cy, 'touch', 400);
-      const s = await oracle(page);
-      assert.equal(s.ds.rop6HudTap, 'rop6-hud-toggle', `tap ${k + 1} routes (${s.ds.rop6HudTap})`);
-      assert.match(s.ds.rop6HudSound || '', /^[0-9]+:ui-play:ingame_press_item_tog_btn:446$/, `tap ${k + 1} plays the device sound (${s.ds.rop6HudSound})`);
-      assert.ok((s.ds.rop6Inven || '') === '' || (s.ds.rop6Inven || '') === 'none', `tap ${k + 1} opens nothing (${s.ds.rop6Inven || '-'})`);
-      const names = parseHits(s.ds.rop6HudHits || '').map((h) => h.name);
-      assert.ok(names.indexOf('_pnlTItemBut') === -1, `tap ${k + 1}: no ItemBut twin without items (${s.ds.rop6HudHits || '-'})`);
-      seen.push(names.indexOf('_pnlTItemTogOn') >= 0 ? 'on' : names.indexOf('_pnlTItemTogOff') >= 0 ? 'off' : '?');
-    }
-    assert.ok(seen[0] !== '?' && seen[1] !== '?' && seen[2] !== '?', `a toggle twin shows on every tap (${seen.join(',')})`);
-    assert.equal(seen[1] === 'on' ? 'off' : 'on', seen[0], `tap 2 shows the swapped twin (${seen.join(',')})`);
-    assert.equal(seen[2], seen[0], `tap 3 shows the original twin again (${seen.join(',')})`);
+    // live: a tap on that rect does NOT route the toggle while unarmed (the
+    // gated hit list has no toggle twin to answer it), opens no inventory,
+    // and the published hits carry no toggle twin and no ItemBut twin.
+    await tapDesign(page, cx, cy, 'touch', 400);
     const s = await oracle(page);
+    assert.notEqual(s.ds.rop6HudTap, 'rop6-hud-toggle', `the unarmed toggle rect does not route (${s.ds.rop6HudTap})`);
+    assert.ok((s.ds.rop6Inven || '') === '' || (s.ds.rop6Inven || '') === 'none', `the tap opens nothing (${s.ds.rop6Inven || '-'})`);
+    const names = parseHits(s.ds.rop6HudHits || '').map((h) => h.name);
+    assert.ok(names.indexOf('_pnlTMenuBut') >= 0, `the live HUD published its hits (menu twin present) (${s.ds.rop6HudHits || '-'})`);
+    assert.ok(names.indexOf('_pnlTItemTogOff') === -1 && names.indexOf('_pnlTItemTogOn') === -1, `live unarmed HUD ships no toggle twin (${s.ds.rop6HudHits || '-'})`);
+    assert.ok(names.indexOf('_pnlTItemBut') === -1, `no ItemBut twin without items (${s.ds.rop6HudHits || '-'})`);
     assert.deepEqual(errs, [], 'no page errors on the no-items toggle path');
     return {
       coverage: { maps: [1], endings: [], features: ['rop6-ing-toggle-no-items'] },
-      drain: `${d.end}:t${d.texts}c${d.choices}p${d.pops}`, togRect: `${tog.x},${tog.y},${tog.w},${tog.h}`, sound: s.ds.rop6HudSound,
+      drain: `${d.end}:t${d.texts}c${d.choices}p${d.pops}`, togRect: `${tog.x},${tog.y},${tog.w},${tog.h}`, sound: s.ds.rop6HudSound || '-',
     };
   },
 };
 
 const rop6IngInvenWithItems = {
   id: 'rop6-ing-inven-with-items',
-  title: 'ING1 G4: with item 1 held (4041 InsertItem by play) the ItemBut twin opens the inventory by touch (shown:1, slot0i1) and the GoGame twin closes it; the toggle flips with the sound while items are held',
+  title: 'ING1 G4: with item 1 held (4041 InsertItem by play) the ItemBut twin opens the inventory by touch (shown:1, slot0i1) and the GoGame twin closes it; the toggle twin stays armed-gated while held-but-unarmed (absent in node + live hits, shipped by the armed inputs, hud.js:291)',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'ing', 'inven', 'hud'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -485,16 +493,25 @@ const rop6IngInvenWithItems = {
       return iv === '' || iv === 'none' || iv === 'closed'
         ? { ok: true, value: v } : { ok: false, detail: 'inven=' + (iv || '-') };
     }, 30000, 'the inventory closes');
-    // and the toggle flips with its sound while items are held (no gate either way)
-    const tog = await hudTwinRect('_pnlTItemTogOff', { gotCount: 1, useArmed: false, armedSlot: -1, armedItem: -1, talkScript: -1, backFlag: -1, mot: -1 });
+    // [hud.js:291 gate] held-but-unarmed still ships NO toggle twin (node
+    // side): armedSlot:-1 carries neither twin; the armed inputs
+    // (armedSlot:0, armedItem:1) ship _pnlTItemTogOff and give its rect.
+    const unarmedNames = (await hudHits({ gotCount: 1, useArmed: false, armedSlot: -1, armedItem: -1, talkScript: -1, backFlag: -1, mot: -1 })).map((h) => h.name);
+    assert.ok(unarmedNames.indexOf('_pnlTItemTogOff') === -1 && unarmedNames.indexOf('_pnlTItemTogOn') === -1, `held-but-unarmed: no toggle twin (${unarmedNames.join(',')})`);
+    const tog = await hudTwinRect('_pnlTItemTogOff', { gotCount: 1, useArmed: false, armedSlot: 0, armedItem: 1, talkScript: -1, backFlag: -1, mot: -1 });
+    assert.ok(tog.w > 0 && tog.h > 0, `the armed toggle rect resolves (${tog.x},${tog.y},${tog.w},${tog.h})`);
+    // live: a tap on that rect does not route the toggle while unarmed, and
+    // the published hits agree (menu twin present, no toggle twin).
     await tapDesign(page, tog.x + (tog.w >> 1), tog.y + (tog.h >> 1), 'touch', 400);
     s = await oracle(page);
-    assert.equal(s.ds.rop6HudTap, 'rop6-hud-toggle', 'the toggle routes with items held');
-    assert.match(s.ds.rop6HudSound || '', /^[0-9]+:ui-play:ingame_press_item_tog_btn:446$/, `the sound plays (${s.ds.rop6HudSound})`);
+    assert.notEqual(s.ds.rop6HudTap, 'rop6-hud-toggle', `the held-but-unarmed toggle rect does not route (${s.ds.rop6HudTap})`);
+    const liveNames = parseHits(s.ds.rop6HudHits || '').map((h) => h.name);
+    assert.ok(liveNames.indexOf('_pnlTMenuBut') >= 0, `the live HUD published its hits (menu twin present) (${s.ds.rop6HudHits || '-'})`);
+    assert.ok(liveNames.indexOf('_pnlTItemTogOff') === -1 && liveNames.indexOf('_pnlTItemTogOn') === -1, `live unarmed HUD ships no toggle twin (${s.ds.rop6HudHits || '-'})`);
     assert.deepEqual(errs, [], 'no page errors on the with-items path');
     return {
       coverage: { maps: [4], endings: [], features: ['rop6-ing-inven-with-items'] },
-      drain: `${d.end}:t${d.texts}c${d.choices}p${d.pops}`, inven: s.ds.rop6Inven || '-', sound: s.ds.rop6HudSound,
+      drain: `${d.end}:t${d.texts}c${d.choices}p${d.pops}`, inven: s.ds.rop6Inven || '-', togRect: `${tog.x},${tog.y},${tog.w},${tog.h}`,
     };
   },
 };

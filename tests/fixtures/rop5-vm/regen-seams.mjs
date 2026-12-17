@@ -403,7 +403,7 @@ export function driveBlock(deps, id, cap = 1600, seed = null, art = null) {
 
 /** Boot the census deps once (decode script000 + parse the router forms). */
 export async function buildDeps() {
-  const bootMod = await import('../../../src/packs/rop5/core/boot.js');
+  const bootMod = await import('../../../src/packs/rop5/host/boot.js');
   const { createRoP5Boot, createRoP5PlayLoop, rop5RouterForms } = bootMod;
   const { createRoP5FormRouter } = await import('../../../src/packs/rop5/ui/router.js');
   const { computeBandSeeds } = await import('./rop5-band-seeds.mjs');

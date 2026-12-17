@@ -122,7 +122,7 @@ function collectErrors(page) {
  *  episode-5 mission order (SET_16 type-0 rows with epi s32@+0xc == 5, sorted
  *  by MainMissionCompare's key s16@+0x10 @0x18681c) for the Start-twin slot. */
 async function mintPart6Save() {
-  const bootMod = await import('../../src/packs/rop6/core/boot.js');
+  const bootMod = await import('../../src/packs/rop6/host/boot.js');
   const saveMod = await import('../../src/packs/rop6/core/save.js');
   const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 'utf8'));
   const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));

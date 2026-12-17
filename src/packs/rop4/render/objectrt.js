@@ -25,7 +25,8 @@ import { spDrawEff, spMaxFrame, spriteResource } from './uisprite.js';
 import { Gfx } from './uigfx.js';
 import { prepareImage } from './ui565.js';
 import { paletteToGray565 } from './mapdraw.js';
-import { spriteActionCount, spriteColRect } from './spritedef.js';
+import { spriteActionCount } from './spritedef.js';
+import { spriteColRect } from '../core/sprite-col.js';
 import { createObjects4, objectAutoSet4, objectsSetMotion4, objectsSetShow4 } from '../core/object-state.js';
 
 export { createObjects4, objectAutoSet4, objectsSetMotion4, objectsSetShow4 };

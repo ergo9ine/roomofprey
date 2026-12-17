@@ -795,14 +795,15 @@ test('matrix derived fields equal the regen script output (the fixture is no lon
   // pack6 episode cell (a second phone proof under the ladder cite) —
   // counts unmoved, like the §15 deepens.
   // P3-SB-19: tracked 217 -> 218 (+ rop3-shell2-front-net, the front/NetMenu live proof), total 283 -> 284; the case is a desktop shell case, so counts / phoneProfileTotal are unmoved. A move back means that proof was lost.
+  // fd787ac3e (pre-Wave-0): tracked 218 -> 245 (+ 27 Pack 2 fresh-chain-rop2-ending*-canvas / ending10-native cases in tests/headless/cases.mjs), total 284 -> 311; desktop/canvas only, so counts / phoneProfileTotal / pack6Phone are unmoved.
   const fresh = regenMobileParityMatrix(matrix);
   assert.deepEqual(diffDerived(matrix, fresh), [], 'regen output matches the fixture on every derived field');
   assert.equal(fresh.counts.pack6.mobileTagged, 27, 'pack6 lane: 27 mobile-tagged (26 phone + the choice-vm seam)');
   assert.equal(fresh.counts.pack6.phoneProfile, 26, 'pack6 lane: 26 phone-profile (round 10: + side-unlock; step b: + costume-buy, inven-drag)');
-  // 284 = 218 tracked (217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + the four series chooser cases + the four pack-4 collection cases; the new case carries no phone profile,
-  // so counts / phoneProfileTotal are unmoved) + 20 pack-4 + 19 pack-5 + 27 pack-6
-  assert.equal(fresh.registryHeadlines.tracked, 218, 'tracked cases.mjs registry');
-  assert.equal(fresh.registryHeadlines.total, 284, 'combined registry: 218 tracked + 20 pack-4 + 19 pack-5 + 27 pack-6');
+  // 311 = 245 tracked (218 + the 27 Pack 2 ending canvas/native cases from fd787ac3e, desktop/canvas only so counts / phoneProfileTotal / pack6Phone are unmoved; 218 was 217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + the four series chooser cases + the four pack-4 collection cases; the P3-SB-19 case carries no phone profile,
+  // so counts / phoneProfileTotal were unmoved) + 20 pack-4 + 19 pack-5 + 27 pack-6
+  assert.equal(fresh.registryHeadlines.tracked, 245, 'tracked cases.mjs registry');
+  assert.equal(fresh.registryHeadlines.total, 311, 'combined registry: 245 tracked + 20 pack-4 + 19 pack-5 + 27 pack-6');
 });
 });
 

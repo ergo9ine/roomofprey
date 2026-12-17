@@ -1,7 +1,7 @@
 // Consolidated unit suite (2 source files): tests/unit/rop5/rop5-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { audioHandle, createRoP5Audio, ROP5_AUDIO_BUSES, ROP5_BUS_BGM, ROP5_BUS_FX, ROP5_BUS_VOICE, ROP5_DUCK_NUMERATOR, ROP5_LOOP_INFINITE, ROP5_LOOP_SINGLE, ROP5_MIX_BASE, ROP5_OPCODE_SOUND, ROP5_OPT_VOL_DEFAULTS, ROP5_TITLE_BGM_ID, ROP5_UNKNOWN_BGM_DUCK_LOCK, ROP5_VOL_MAX, ROP5_VOL_MIN, rop5DuckVol, rop5MixVol, rop5SoundEventFromOpcode, rop5UiSoundFromEntry } from '../../../src/packs/rop5/core/audio.js';
-import { rop5LockPickFormGeometry } from '../../../src/packs/rop5/core/boot.js';
+import { rop5LockPickFormGeometry } from '../../../src/packs/rop5/host/boot.js';
 import { createRoP5LockPick, failRoP5LockPick, ROP5_LOCKPICK_CYLINDER_SLOTS, ROP5_LOCKPICK_FORM, ROP5_LOCKPICK_OP, ROP5_LOCKPICK_PICK_HOME_DX, ROP5_LOCKPICK_SET, ROP5_LOCKPICK_SPEED_NUM, ROP5_LOCKPICK_STATE, roP5LockPickBoxesOverlap, roP5LockPickChangeState, roP5LockPickCylinders, roP5LockPickPlan, roP5LockPickProcDone, stepRoP5LockPick } from '../../../src/packs/rop5/core/minigames/lockpick.js';
 import { answerRoP5Net, answerRoP5ScriptSaveNet, createRoP5HostProfile, createRoP5ServerData, findRoP5Net, loadRoP5HostProfile, ROP5_HOST_CHAPTER_COUNT, ROP5_HOST_PROFILE_DEFAULTS, ROP5_HOST_PROFILE_FORMAT, ROP5_HOST_PROFILE_KEY, ROP5_HOST_TOTAL_CAP, ROP5_NETCBS, ROP5_PRESENT_TABLE, ROP5_SCRIPT_SAVE_NET, rop5ProfileMaxPieces } from '../../../src/packs/rop5/core/net.js';
 import { ROP5_OPCODES } from '../../../src/packs/rop5/core/opcodes.js';
@@ -1422,8 +1422,8 @@ test('cylinder decode: a<0 installs nothing, a>=3 stores type 1, speed 30/b', ()
   assert.equal(cyl[1].type, 2);
   assert.equal(cyl[2].type, 1); // raw 5 -> 1 (@0x164c06)
   assert.equal(cyl[2].rawType, 5);
-  assert.equal(cyl[0].speed, ROP5_LOCKPICK_SPEED_NUM / 300);
-  assert.equal(cyl[1].speed, ROP5_LOCKPICK_SPEED_NUM / 60);
+  assert.equal(cyl[0].speed, Math.fround(ROP5_LOCKPICK_SPEED_NUM / 300));
+  assert.equal(cyl[1].speed, Math.fround(ROP5_LOCKPICK_SPEED_NUM / 60));
   assert.equal(ROP5_LOCKPICK_CYLINDER_SLOTS, 10); // cmp #0xa @0x165328
 });
 

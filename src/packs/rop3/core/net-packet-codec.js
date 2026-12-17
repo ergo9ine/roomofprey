@@ -82,7 +82,7 @@
  *    Dsp_result; 8->DSP_Close; other events no-op.
  */
 
-import { rop3NetErrorOutcome } from '../render/netmenu.js';
+import { rop3NetErrorOutcome } from './net-errors.js';
 import { applyRoP3Patch } from './patches/policy.js';
 
 /* ============================== constants =============================== */

@@ -102,7 +102,7 @@ test('nextcycle suffix has immutable source-derived literal finite limits', () =
     owner_steps: 301, pulses: 1204, pulse_ms: 55,
     qualification: 'GO1_SOURCE_302_STEPS_MINUS_FIRST_PAINT_MAX_OPTION_166MS',
   });
-  assert.equal(source, 'src/ui/native-gameover.js:79-85,118-125,313-381; src/app.js:3705,2929-2933,10227-10246');
+  assert.equal(source, 'src/ui/native-gameover.js:79-85,118-125,313-381; src/packs/rop1/host/choice-terminal.js, frame-loop.js, audio.js');
   assert.equal(Object.isFrozen(NORMAL_FIRST_ENDING_NEXTCYCLE_LIMITS), true);
 });
 

@@ -219,7 +219,14 @@ class Guest:
         self.left = entry
         self.w32(self.a['nBASE_KeyPressed'], self.SENT)
         self.w32(self.a['nBASE_Render'], self.SENT)
-        self._ret(mu)
+        # Native GameFrame_SetElementFunc @0x432f4 tail-calls
+        # MainFrame_ElementPointXY @0x43378 (b #0x5bec8), which first calls
+        # MainFrame_initTouchPoint @0x5becc (strh -1 to _tPointX/_tPointY
+        # @0x5beb0/@0x5beb4) and then tails to the stubbed
+        # MainFrame_PointElementAt @0x5bee4. Run that chain for real (LR is
+        # untouched, so it returns to the SetElementFunc caller) instead of
+        # recording the exiting row with a stale tap point.
+        mu.reg_write(A.UC_ARM_REG_PC, SYMS['MainFrame_ElementPointXY']['addr'])
 
     def _plt(self, mu, addr, size, _):
         words = struct.unpack_from('<III', bytes(mu.mem_read(addr, 12)))

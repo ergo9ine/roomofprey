@@ -53,7 +53,7 @@ import {
   describeCflBlit as describeRoP5Blit,
   paintCflBlit as paintRoP5Blit,
 } from '../../../platform/primitives/cfl-draw.js';
-import { freshRoP5Anim, describeRoP5NextCut } from './sprite.js';
+import { freshRoP5Anim, describeRoP5NextCut } from '../core/sprite-anim.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
 
@@ -260,6 +260,23 @@ export function roP5CutInArtPositions(style, tick, side, viewW = 960, viewH = 64
   fail('cutin-style', `style ${style}`);
 }
 
+/** Bounded wait for an in-flight sprite-set load: 180 frames = 6 s at 30 Hz.
+ * A real cache load lands well inside this; a refused/absent set releases the
+ * park rather than deadlocking the VM thread forever. */
+export const ROP5_CUTIN_PENDING_WAIT_LIMIT = 180;
+
+function holdPendingStep(model, waiting) {
+  if (!waiting) return null;
+  const waitTicks = (Number.isFinite(model?.waitTicks) ? model.waitTicks : 0) + 1;
+  if (waitTicks >= ROP5_CUTIN_PENDING_WAIT_LIMIT) {
+    return {
+      model: { ...model, active: false, torn: true, waitTicks },
+      done: true,
+    };
+  }
+  return { model: { ...model, waitTicks }, done: false };
+}
+
 /**
  * Fresh cut-in model (post-install state; `record` = a `roP5SetCutIn` result
  * without `slotTaken`). The two sprites animate through the FROZEN
@@ -277,6 +294,7 @@ export function createRoP5CutIn(record, { cutData1 = null, cutData2 = null } = {
     ...record,
     active: true, // [0x20c]=1 @0x141896
     tick: 0, // [0x209]=0 @0x1417fe
+    waitTicks: 0, // bounded async sprite-load hold
     anim1,
     anim2,
     // [p5-S14] P5-C70 F-06: the attack frame draws each sprite TWICE and every
@@ -297,34 +315,75 @@ export function createRoP5CutIn(record, { cutData1 = null, cutData2 = null } = {
  * model never self-ends (the host ends it via skip, exactly like the engine
  * gate @0x141c26 when a sprite cannot resolve frames). `skip` is u8[event+8].
  */
-export function stepRoP5CutIn(model, { skip = false, cutData1 = null, cutData2 = null, patchPolicy = null } = {}) {
+function cutInDataOr(cutData, cutDataSpecific) {
+  return cutDataSpecific !== undefined ? cutDataSpecific : cutData;
+}
+
+function cutInPendingWait(data1, data2, pending, loading) {
+  return pending === true || loading === true
+    || data1 === undefined || data2 === undefined;
+}
+
+function advanceCutInSprites(data1, data2, anim1, anim2, times) {
+  let a1 = anim1;
+  let a2 = anim2;
+  let ended = false;
+  for (let i = 0; i < times; i += 1) {
+    const r1 = describeRoP5NextCut(data1, a1);
+    a1 = r1.state;
+    if (r1.state.endFlag) ended = true;
+    const r2 = describeRoP5NextCut(data2, a2);
+    a2 = r2.state;
+  }
+  return { a1, a2, ended };
+}
+
+function advanceCutInTick(tick) {
+  // tick++ @0x141cf0-04; sxtb > 0x63 resets to 0 @0x141cfc-141d04.
+  const next = (tick + 1) & 0xff;
+  return (next << 24 >> 24) > ROP5_CUTIN_TICK_WRAP ? 0 : next;
+}
+
+function cutInNextCutAnim(data, anim) {
+  return data ? describeRoP5NextCut(data, anim).state : anim;
+}
+
+export function stepRoP5CutIn(model, opts = {}) {
   if (!model || model.torn) return { model: model && model.torn ? model : null, done: true };
+  const {
+    skip = false,
+    cutData = undefined,
+    cutData1 = undefined,
+    cutData2 = undefined,
+    pending = false,
+    loading = false,
+    patchPolicy = null,
+  } = opts ?? {};
   if (skip) {
     // ProcCutIn @0x1418d8-1418dc: u8[ev+8] != 0 -> InitCutIn -> torn, done.
-    return { model: { ...model, active: false, torn: true }, done: true };
+    return { model: { ...model, active: false, torn: true, waitTicks: 0 }, done: true };
   }
+  const data1 = cutInDataOr(cutData, cutData1);
+  const data2 = cutInDataOr(cutData, cutData2);
+  const waiting = cutInPendingWait(data1, data2, pending, loading);
+  const held = holdPendingStep(model, waiting);
+  if (held) return held;
   const singleDraw = model.style === 0
     && applyRoP5Patch(patchPolicy, 'ROP5-B05', 'cutin.stepAttackSingleSpeed', { tick: model.tick });
   const times = model.style === 0 && !singleDraw ? 2 : 1;
-  let a1 = model.anim1;
-  let a2 = model.anim2;
-  let ended = false;
-  for (let i = 0; i < times; i += 1) {
-    const r1 = describeRoP5NextCut(cutData1, a1);
-    a1 = r1.state;
-    if (r1.state.endFlag) ended = true;
-    const r2 = describeRoP5NextCut(cutData2, a2);
-    a2 = r2.state;
-  }
-  // tick++ @0x141cf0-04; sxtb > 0x63 resets to 0 @0x141cfc-141d04.
-  let tick = (model.tick + 1) & 0xff;
-  if ((tick << 24 >> 24) > ROP5_CUTIN_TICK_WRAP) tick = 0;
+  const { a1, a2, ended } = advanceCutInSprites(data1, data2, model.anim1, model.anim2, times);
+  const tick = advanceCutInTick(model.tick);
   // [p5-S14] F-06: the next attack frame's second draws (one NextCut past a1/a2).
-  const anim1b = cutData1 ? describeRoP5NextCut(cutData1, a1).state : a1;
-  const anim2b = cutData2 ? describeRoP5NextCut(cutData2, a2).state : a2;
+  const anim1b = cutInNextCutAnim(data1, a1);
+  const anim2b = cutInNextCutAnim(data2, a2);
   // IsEnd(sprite1) @0x141d08-141d18 -> InitCutIn (tear down, active=0).
-  if (ended) return { model: { ...model, active: false, torn: true, tick, anim1: a1, anim2: a2, anim1b, anim2b }, done: true };
-  return { model: { ...model, tick, anim1: a1, anim2: a2, anim1b, anim2b }, done: false };
+  if (ended) {
+    return {
+      model: { ...model, active: false, torn: true, tick, waitTicks: 0, anim1: a1, anim2: a2, anim1b, anim2b },
+      done: true,
+    };
+  }
+  return { model: { ...model, tick, waitTicks: 0, anim1: a1, anim2: a2, anim1b, anim2b }, done: false };
 }
 
 /** `ProcCutIn`'s done mapping (re-read @0x1418d5 this round): done = u8[ev+
@@ -469,6 +528,7 @@ export function roP5SetCloseup(tables, { show = true, id = 0, model = null } = {
     action: show ? s40.closeupShow : s40.closeupHide,
     anim: freshRoP5Anim(show ? s40.closeupShow : s40.closeupHide),
     percent: show ? 0 : 100, // [0x214] @0x141df8 / @0x141e0a
+    waitTicks: 0, // bounded async sprite-load hold
     torn: !show && !model, // a hide with nothing up: no instance, silent
   };
 }
@@ -482,11 +542,23 @@ export function roP5SetCloseup(tables, { show = true, id = 0, model = null } = {
  *    action==hide @0x141e80-@0x141eb4).
  * `cutData` = parsed sprite DATA record for the current action.
  */
-export function stepRoP5Closeup(model, { cutData = null } = {}) {
+export function stepRoP5Closeup(model, opts = {}) {
   if (!model || model.active !== true) {
     return { model: model ? { ...model, active: false, torn: true } : null, done: true };
   }
-  let next = { ...model };
+  const {
+    cutData = undefined,
+    pending = false,
+    loading = false,
+    skip = false,
+  } = opts ?? {};
+  if (skip) {
+    return { model: { ...model, active: false, torn: true, waitTicks: 0 }, done: true };
+  }
+  const waiting = pending === true || loading === true || cutData === undefined;
+  const held = holdPendingStep(model, waiting);
+  if (held) return held;
+  let next = { ...model, waitTicks: 0 };
   const r = describeRoP5NextCut(cutData, next.anim);
   next = { ...next, anim: r.state };
   const ended = cutData ? r.state.endFlag === 1 : false;

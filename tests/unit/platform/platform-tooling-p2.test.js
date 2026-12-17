@@ -1,11 +1,11 @@
 // Consolidated unit suite (12 source files): tests/unit/platform/platform-tooling-p2.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { CHOICE_SOFTKEY_ZONE, SKIP_SOFTKEY_ZONE } from '../../../src/game/native-choice-host.js';
-import { isRoomIdle } from '../../../src/game/player-actions.js';
 import { ROP2_PACK, ROP3_PACK } from '../../../src/game/registry.js';
 import { getSwitchEvent } from '../../../src/game/state.js';
 import { BGM_OP as P2_BOP, BGM_RECORD_NAMES as P2_BGMN, BGM_RELEASE_OP as P2_ROP, BGM_SCENE_DEFAULT as P2_DEF, BGM_TRACK_COUNT as P2_BGMC, SFX_OP as P2_SOP, SFX_RECORD_NAMES as P2_SFXN, SFX_TRACK_COUNT as P2_SFXC } from '../../../src/packs/rop2/core/audio.js';
-import { ROP2_DIALOGUE_LINES_PER_OP, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialogueLinesPerPage, rop2DialoguePageView } from '../../../src/packs/rop2/core/boot.js';
+import { ROP2_DIALOGUE_LINES_PER_OP, ROP2_DIALOGUE_LINES_PER_PAGE, rop2DialogueAdvance, rop2DialogueLinesPerPage, rop2DialoguePageView } from '../../../src/packs/rop2/host/boot.js';
+import { handleRop2WindowBlur } from '../../../src/packs/rop2/host/input-router.js';
 import { ANA_STATIC as ANA_STATIC2, createMiniGame as createMiniGame2, describeSlot as describeSlot2, DIGI_STATIC as DIGI_STATIC2, exitSwitch as exitSwitch2, FAIL_SWITCH as FAIL2, SUC_SWITCH as SUC2 } from '../../../src/packs/rop2/core/minigames/index.js';
 import { FUNCTION_OPCODE_MAX_ROP2, FUNCTION_WIDTHS_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { backgroundName as backgroundName2, decodeRoP2Function, loadRoP2Scenario } from '../../../src/packs/rop2/core/scenario.js';
@@ -14,7 +14,7 @@ import { overlayResourceNames, spriteResourceNames } from '../../../src/packs/ro
 import { DIALOGUE_MAX_LINES as P2_ML, DIALOGUE_WIDTH as P2_W, layoutRoP2Text, LINE_HEIGHT as P2_LH, ROP2_STANDARD_WRAP_SUB, rop2StandardWrapWidth, ROPE2_ASCII_ADVANCE as P2_AA, ROPE2_ASCII_EXTENT as P2_AE, ROPE2_COLOR, ROPE2_KOREAN_ADVANCE as P2_KA, ROPE2_KOREAN_EXTENT as P2_KE, tokenizeRoP2 } from '../../../src/packs/rop2/render/text.js';
 import { overlayNamesForPlacement } from '../../../src/packs/rop2/resources/sprites.js';
 import { BGM_OP as P3_BOP, BGM_RECORD_NAMES as P3_BGMN, BGM_RELEASE_OP as P3_ROP, BGM_SCENE_DEFAULT as P3_DEF, BGM_TRACK_COUNT as P3_BGMC, SFX_OP as P3_SOP, SFX_RECORD_NAMES as P3_SFXN, SFX_TRACK_COUNT as P3_SFXC } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot, rop3DialogueAdvance, rop3DialoguePageView } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot, rop3DialogueAdvance, rop3DialoguePageView } from '../../../src/packs/rop3/host/boot.js';
 import { FAIL_SWITCH as FAIL3, SUC_SWITCH as SUC3 } from '../../../src/packs/rop3/core/minigames/contract.js';
 import { createMiniGame as createMiniGame3, describeSlot as describeSlot3, SLOT_TABLE as SLOT_TABLE3 } from '../../../src/packs/rop3/core/minigames/index.js';
 import { decodeRoP3FunctionChunk, FUNCTION_OPCODE_MAX_ROP3, FUNCTION_WIDTHS_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
@@ -26,6 +26,11 @@ import { DIALOGUE_MAX_LINES as P3_ML, DIALOGUE_WIDTH as P3_W, layoutRoP3Text, LI
 import { overlayNamesForPlacement3, rop3RoomSpritePair, spritePair } from '../../../src/packs/rop3/resources/sprites.js';
 import { rop3MenuEntryAllows } from '../../../src/packs/rop3/ui/menu.js';
 import { buildRoP4RoomDrawList, isColAniDrawn, ROP4_COL_ANI_DEF_BASE, ROP4_COL_ANI_IMG_BASE, ROP4_NCOL_ANI_DEF_BASE, ROP4_NCOL_ANI_IMG_BASE, ROP4_PAR_IMG_BASE, ROP4_PAR_RAW_BASE, ROP4_PAR_SPR_BASE } from '../../../src/packs/rop4/render/scene.js';
+import { createRop1HostContextBase } from '../../../src/packs/rop1/host/state.js';
+import { installRop1ChromeFrameLane } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { skipEntryAllows as rop1SkipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
+import { DEFAULT_PATCH_POLICY } from '../../../src/packs/rop1/core/patches/policy.js';
+import { shouldSkipVisibleBlurForFocusLoss as shellShouldSkipVisibleBlur } from '../../../src/runtime/shell.js';
 import { LOGICAL_WIDTH, resolveMapAssets } from '../../../src/resources/maps.js';
 import { parse } from 'acorn';
 import assert from 'node:assert/strict';
@@ -71,7 +76,7 @@ const packs = [load('pack1.json'), load('pack2.json'), load('pack3.json')];
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
 const renderer = readFileSync(join(root, 'src', 'render', 'renderer.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
-const app = readFileSync(join(root, 'src', 'app.js'), 'utf8');
+const rop1StateSource = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'state.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
 
 test('each native derives to 240x400 portrait letterbox with no rotation', () => {
@@ -118,8 +123,8 @@ test('port backing store is the derived 240x400 frame', () => {
 });
 
 test('port touch projection clamps the derived frame 0..239 x 0..399', () => {
-  assert.ok(app.includes('Math.min(239,'), 'touch x clamps at derived #239');
-  assert.ok(app.includes('Math.min(399,'), 'touch y clamps at derived #399');
+  assert.ok(rop1StateSource.includes('Math.min(239,'), 'touch x clamps at derived #239');
+  assert.ok(rop1StateSource.includes('Math.min(399,'), 'touch y clamps at derived #399');
 });
 
 test('shared stylesheet keeps the derived 240/400 box outside pack-4 scope', () => {
@@ -142,35 +147,25 @@ await __suiteDescribe("packs1234-blur-gate", async () => {
  * latches. Only a blur that arrives while hidden (a real suspend surfacing
  * through the focus route) hides. Packs 5/6 keep legacy blur-hides.
  *
- * Real production behavior, never source-string checks: the ACTUAL blur
- * listener callbacks + gate helpers are extracted from `src/app.js` (never
- * re-typed, never imported - the app module boots on import) and executed
- * in a `node:vm` sandbox with controlled fakes. Fails closed on shape
- * change (exactly-one-match assertions, no fallbacks).
+ * Real production behavior, never source-string checks: the ACTUAL Pack-1
+ * chrome/frame lanes are installed on a headless host context with a fake
+ * document/window, while the Packs 2/3 lifecycle callbacks are extracted from
+ * their own host modules (never re-typed) and executed in a `node:vm`
+ * sandbox with controlled fakes. Fails closed on shape change
+ * (exactly-one-match assertions, no fallbacks).
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const rop2Source = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-const rop3Source = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+const rop2FrameSource = fs.readFileSync(new URL('../src/packs/rop2/host/frame-loop.js', __TESTS_URL), 'utf8');
+const rop2InputSource = fs.readFileSync(new URL('../src/packs/rop2/host/input-router.js', __TESTS_URL), 'utf8');
+const rop3FrameSource = fs.readFileSync(new URL('../src/packs/rop3/host/frame-loop.js', __TESTS_URL), 'utf8');
+const rop3InputSource = fs.readFileSync(new URL('../src/packs/rop3/host/input-router.js', __TESTS_URL), 'utf8');
 const hostSources = [
-  [appSource, ast],
-  [rop2Source, parse(rop2Source, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
-  [rop3Source, parse(rop3Source, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
+  [rop2FrameSource, parse(rop2FrameSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
+  [rop2InputSource, parse(rop2InputSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
+  [rop3FrameSource, parse(rop3FrameSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
+  [rop3InputSource, parse(rop3InputSource, { ecmaVersion: 'latest', sourceType: 'module', range: true })],
 ];
 
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
-}
-function fnSource(name) {
-  const matches = [];
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name === name) matches.push(node);
-  }
-  assert.equal(matches.length, 1, `exactly one actual source function ${name}`);
-  return appSource.slice(matches[0].start, matches[0].end);
-}
 function walk(node, visit) {
   if (!node || typeof node !== 'object') return;
   if (node.type) visit(node);
@@ -179,15 +174,24 @@ function walk(node, visit) {
     else if (value && typeof value === 'object') walk(value, visit);
   }
 }
-// Every window/document addEventListener('blur', callback) site across app.js + pack2/3 hosts.
+// Every window/document blur binding across the pack2/3 host modules: the raw
+// addEventListener('blur', callback) sites and the modular
+// bindRop2Listener/bindRop3Listener(target, 'blur', callback) wrappers.
 function blurCallbacks() {
   const found = [];
   for (const [src, tree] of hostSources) {
     walk(tree, (node) => {
-      if (node.type !== 'CallExpression' || node.callee?.type !== 'MemberExpression') return;
-      if (node.callee.property?.name !== 'addEventListener') return;
-      if (node.arguments?.[0]?.value !== 'blur' || !node.arguments?.[1]) return;
-      found.push({ src, node: node.arguments[1] });
+      if (node.type !== 'CallExpression') return;
+      if (node.callee?.type === 'MemberExpression' && node.callee.property?.name === 'addEventListener') {
+        if (node.arguments?.[0]?.value !== 'blur' || !node.arguments?.[1]) return;
+        found.push({ src, node: node.arguments[1] });
+        return;
+      }
+      if (node.callee?.type === 'Identifier'
+        && (node.callee.name === 'bindRop2Listener' || node.callee.name === 'bindRop3Listener')
+        && node.arguments?.[1]?.value === 'blur' && node.arguments?.[2]) {
+        found.push({ src, node: node.arguments[2] });
+      }
     });
   }
   return found;
@@ -195,83 +199,103 @@ function blurCallbacks() {
 function callbacksContaining(fragment) {
   return blurCallbacks().filter((cb) => cb.src.slice(cb.node.start, cb.node.end).includes(fragment));
 }
-// The J2 clocks block: the top-level blur/focus IfStatement WITHOUT the
-// R17 gas/BGM body (the R17 block mentions pauseTimerForAppHide; the J2
-// block only freezes the frameLoop cadence via onAppHidden/onAppVisible).
-function j2BlurBlockSource() {
-  const blocks = ast.body.filter((node) => {
-    if (node?.type !== 'IfStatement') return false;
-    const src = appSource.slice(node.start, node.end);
-    return src.includes("addEventListener('blur'") && src.includes('onAppHidden')
-      && !src.includes('pauseTimerForAppHide');
+
+/**
+ * Headless Pack-1 host context with fake window/document lifecycle owners.
+ * The real chrome lane installs its visibilitychange/pagehide/pageshow/blur/
+ * focus bindings on these fakes, so the tests drive production wiring.
+ * @param {{ packId?: number, hidden?: boolean }} [options]
+ * @returns {{ c: any, doc: any, win: any, docListeners: Map<string, Function[]>, winListeners: Map<string, Function[]>, dispatchDoc: (type: string, event?: any) => void, dispatchWin: (type: string, event?: any) => void }}
+ */
+function createVisibilityHarness({ packId = 1, hidden = false } = {}) {
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const on = (map) => (type, fn) => {
+    const list = map.get(type) ?? [];
+    list.push(fn);
+    map.set(type, list);
+  };
+  const off = (map) => (type, fn) => {
+    const list = map.get(type) ?? [];
+    const at = list.indexOf(fn);
+    if (at >= 0) list.splice(at, 1);
+  };
+  const doc = {
+    hidden,
+    addEventListener: on(docListeners),
+    removeEventListener: off(docListeners),
+    getElementById: () => null,
+    querySelector: () => null,
+    documentElement: { setAttribute() {} },
+  };
+  const win = { addEventListener: on(winListeners), removeEventListener: off(winListeners) };
+  const canvas = { ownerDocument: doc, getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }) };
+  const c = createRop1HostContextBase({
+    dom: { canvas },
+    ports: { gamePack: { id: packId } },
+    runtime: { search: '', href: 'http://127.0.0.1/', document: doc, window: win, gamePack: { id: packId } },
+    patchPolicy: DEFAULT_PATCH_POLICY,
   });
-  assert.equal(blocks.length, 1, 'exactly one J2 blur/focus block');
-  return appSource.slice(blocks[0].start, blocks[0].end);
+  c.canvas = canvas;
+  c.doc = doc;
+  c.win = win;
+  installRop1ChromeFrameLane(c);
+  const dispatch = (map) => (type, event = {}) => {
+    for (const fn of [...(map.get(type) ?? [])]) fn(event);
+  };
+  return {
+    c,
+    doc,
+    win,
+    docListeners,
+    winListeners,
+    dispatchDoc: dispatch(docListeners),
+    dispatchWin: dispatch(winListeners),
+  };
 }
 
-const HELPERS = ['shouldSkipVisibleBlurForFocusLoss', 'shouldSkipKeyReleaseOnBlur']
-  .map(fnSource).join('\n');
-
 test('pack-1 J2 clocks: a visible blur freezes nothing, a hidden blur still hides (mid 244)', () => {
-  const listeners = {};
-  const calls = { hidden: 0, visible: 0 };
-  const sandbox = {
-    window: { addEventListener: (type, fn) => { (listeners[type] ??= []).push(fn); } },
-    document: { hidden: false },
-    GAME_PACK: { id: 1 },
-    onAppHidden: () => { calls.hidden += 1; },
-    onAppVisible: () => { calls.visible += 1; },
-  };
-  const context = vm.createContext(sandbox);
-  vm.runInContext(`${HELPERS}\n${j2BlurBlockSource()}`, context);
-  assert.equal((listeners.blur ?? []).length, 1, 'J2 blur wired once');
-  vm.runInContext('__blur[0]()', Object.assign(context, { __blur: listeners.blur }));
-  assert.equal(calls.hidden, 0, 'a visible blur freezes no J2 clock');
-  context.document.hidden = true;
-  vm.runInContext('__blur[0]()', Object.assign(context, { __blur: listeners.blur }));
-  assert.equal(calls.hidden, 1, 'a hidden blur still hides');
+  const { c, dispatchWin, winListeners } = createVisibilityHarness({ packId: 1, hidden: false });
+  let hides = 0;
+  c.api.pauseTimerForAppHide = () => { hides += 1; };
+  assert.equal((winListeners.get('blur') ?? []).length, 1, 'J2 blur wired once');
+  dispatchWin('blur');
+  assert.equal(hides, 0, 'a visible blur freezes no J2 clock');
+  assert.equal(c.state.chrome.appHidden, false, 'a visible blur hides nothing');
+  c.doc.hidden = true;
+  dispatchWin('blur');
+  assert.equal(hides, 1, 'a hidden blur still hides');
+  assert.equal(c.state.chrome.appHidden, true, 'a hidden blur takes the app-hidden owner');
 });
 
 test('pack 5 skips visible blur (BUG-21); pack 6 keeps legacy J2 blur-hide outside the v6 adapter', () => {
   for (const [packId, expectedVisibleHides] of [[5, 0], [6, 1]]) {
-    const listeners = {};
+    const { c, dispatchWin } = createVisibilityHarness({ packId, hidden: false });
     let hides = 0;
-    const sandbox = {
-      window: { addEventListener: (type, fn) => { (listeners[type] ??= []).push(fn); } },
-      document: { hidden: false },
-      GAME_PACK: { id: packId },
-      onAppHidden: () => { hides += 1; },
-      onAppVisible: () => {},
-    };
-    const context = vm.createContext(sandbox);
-    vm.runInContext(`${HELPERS}\n${j2BlurBlockSource()}`, context);
-    vm.runInContext('__blur[0]()', Object.assign(context, { __blur: listeners.blur }));
+    c.api.pauseTimerForAppHide = () => { hides += 1; };
+    dispatchWin('blur');
     assert.equal(hides, expectedVisibleHides, `Pack${packId} visible blur hides=${expectedVisibleHides}`);
   }
 });
 
 test('pack-1 real pagehide freezes the J2 owner before visibilitychange; pageshow resumes it', () => {
-  const listeners = {}, effects = [];
-  const context = vm.createContext({
-    window: { addEventListener: (type, fn) => { (listeners[type] ??= []).push(fn); } },
-    document: { hidden: false }, GAME_PACK: { id: 1 }, appHidden: false,
-    screen: 'game', lastTick: 7, lastPlaytimeTick: 7, lastSnap: { wait: null },
-    pauseTimerForAppHide: () => effects.push('pause'), resumeTimerAfterAppShow: () => effects.push('resume'),
-  });
-  vm.runInContext(`${HELPERS}\n${fnSource('onAppHidden')}\n${fnSource('onAppVisible')}\n${j2BlurBlockSource()}`, context);
-  assert.equal(listeners.pagehide.length, 1);
-  listeners.pagehide[0]();
-  assert.equal(context.appHidden, true, 'document.hidden may still be false on a real pagehide');
-  listeners.pagehide[0]();
+  const { c, dispatchDoc, docListeners } = createVisibilityHarness({ packId: 1, hidden: false });
+  const effects = [];
+  c.api.pauseTimerForAppHide = () => effects.push('pause');
+  c.api.resumeTimerAfterAppShow = () => effects.push('resume');
+  assert.equal((docListeners.get('pagehide') ?? []).length, 1);
+  dispatchDoc('pagehide');
+  assert.equal(c.state.chrome.appHidden, true, 'document.hidden may still be false on a real pagehide');
+  dispatchDoc('pagehide');
   assert.deepEqual(effects, ['pause']);
-  listeners.pageshow[0]();
-  assert.equal(context.appHidden, false);
+  dispatchDoc('pageshow');
+  assert.equal(c.state.chrome.appHidden, false);
   assert.deepEqual(effects, ['pause', 'resume']);
 });
 
-function fireCallback(cb, sandbox) {
-  const context = vm.createContext(sandbox);
-  vm.runInContext(HELPERS, context);
+function fireCallback(cb, sandbox, prelude = '') {
+  const context = vm.createContext({ ...sandbox, shouldSkipVisibleBlurForFocusLoss: shellShouldSkipVisibleBlur });
+  if (prelude) vm.runInContext(prelude, context);
   const src = cb.src.slice(cb.node.start, cb.node.end);
   vm.runInContext(`__cb = (${src}); __cb();`, context);
   return context;
@@ -285,6 +309,7 @@ test('pack-2 lifecycle: a visible blur suspends nothing, a hidden blur still sus
     fireCallback(matches[0], {
       GAME_PACK: { id: 2 },
       document: { hidden },
+      c: {},
       rop2OnAppHide: () => { hides += 1; },
     });
     assert.equal(hides, hidden ? 1 : 0, `hidden=${hidden} hides exactly when suspended`);
@@ -294,46 +319,54 @@ test('pack-2 lifecycle: a visible blur suspends nothing, a hidden blur still sus
 test('pack-3 lifecycle: a visible blur suspends nothing, a hidden blur still suspends', () => {
   const matches = callbacksContaining('rop3OnAppHide');
   assert.equal(matches.length, 1, 'exactly one pack-3 lifecycle blur listener');
+  // The modular listener takes `c`; the Pack-3 session arms
+  // `c.shouldSkipVisibleBlurForFocusLoss = () => shouldSkipVisibleBlurForFocusLoss(ROP3_PACK, doc)`,
+  // reproduced here against the real runtime-shell helper so the callback
+  // runs exactly as the real Pack-3 composition arms it.
   for (const hidden of [false, true]) {
     let hides = 0;
     fireCallback(matches[0], {
       GAME_PACK: { id: 3 },
       document: { hidden },
+      c: {},
       rop3OnAppHide: () => { hides += 1; },
-    });
+    }, 'c.shouldSkipVisibleBlurForFocusLoss = () => shouldSkipVisibleBlurForFocusLoss({ id: 3 }, document);');
     assert.equal(hides, hidden ? 1 : 0, `hidden=${hidden} hides exactly when suspended`);
   }
 });
 
 test('pack-2 key latch: blur never releases in a known DOM state (mid 244 + 188)', () => {
-  const matches = callbacksContaining('rop2KeyReleaseRoute');
+  const matches = callbacksContaining('handleRop2WindowBlur');
   assert.equal(matches.length, 1, 'exactly one pack-2 key blur listener');
-  // Known DOM state (visible or hidden): no v6 word synthesizes a key
-  // event on focus loss, and 188 drops key UPs while paused.
-  for (const hidden of [false, true]) {
-    let releases = 0;
-    fireCallback(matches[0], {
-      GAME_PACK: { id: 2 },
-      document: { hidden },
+  const prevDocument = globalThis.document;
+  try {
+    // Known DOM state (visible or hidden): no v6 word synthesizes a key
+    // event on focus loss, and 188 drops key UPs while paused.
+    for (const hidden of [false, true]) {
+      let releases = 0;
+      globalThis.document = { hidden };
+      handleRop2WindowBlur({
+        gate: { isCurrent: () => true },
+        token: 7,
+        state: { input: { keyLatch: { code: 5 } } },
+        rop2KeyReleaseRoute: () => { releases += 1; },
+      });
+      assert.equal(releases, 0, `hidden=${hidden} releases no latched key`);
+    }
+    // Unknown (non-DOM harness) state keeps the legacy release.
+    let legacy = 0;
+    delete globalThis.document;
+    handleRop2WindowBlur({
       gate: { isCurrent: () => true },
       token: 7,
-      rop2KeyLatch: { code: 5 },
-      ROP2_NOKEY: -1,
-      rop2KeyReleaseRoute: () => { releases += 1; },
+      state: { input: { keyLatch: { code: 5 } } },
+      rop2KeyReleaseRoute: () => { legacy += 1; },
     });
-    assert.equal(releases, 0, `hidden=${hidden} releases no latched key`);
+    assert.equal(legacy, 1, 'unknown harness keeps the legacy release');
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
   }
-  // Unknown (non-DOM harness) state keeps the legacy release.
-  let legacy = 0;
-  fireCallback(matches[0], {
-    GAME_PACK: { id: 2 },
-    gate: { isCurrent: () => true },
-    token: 7,
-    rop2KeyLatch: { code: 5 },
-    ROP2_NOKEY: -1,
-    rop2KeyReleaseRoute: () => { legacy += 1; },
-  });
-  assert.equal(legacy, 1, 'unknown harness keeps the legacy release');
 });
 });
 
@@ -596,23 +629,26 @@ test('DIFF-3/4 p3 wraps FIXED: four-arm ladder derived live, never one number', 
 });
 
 test('DIFF-5 p3 live dialogue path FIXED: wrapped markup-aware paint, one tap turns one page', () => {
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.ok(!bootSrc.includes('let x = 16;'), 'invented paint origin x=16 is gone');
   assert.ok(!bootSrc.includes('const y = 340;'), 'invented paint origin y=340 is gone');
   assert.ok(bootSrc.includes('layoutRoP3Text'), 'paint path wraps/pages through the committed layout engine');
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.ok(appSrc.includes('rop3AdvanceDialogueTap'), 'rop3 OK tap goes through the host page-turn gate');
+  const rop3InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'input-router.js'), 'utf8');
+  const rop3WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'world-input.js'), 'utf8');
+  assert.ok(rop3InputSrc.includes('rop3AdvanceDialogueTap'), 'rop3 OK tap goes through the host page-turn gate');
   // EventMgr_keyPressedInTextBox @0x48c94: a revealed non-last page stores
   // page+1 at [em+0xd4] and does not tail-call initTextBox @0x48c84.
   // Touch DOWN only latches (MainFrame_setTouchPoint @0x6e0f4, bxgt while
   // pending X>0). EventMgr_Proc @0x49924 delivers one -5 next Process via
   // EventMgr_checkTouchPoint @0x49878 (mvn r0,#4 @0x49900).
   assert.ok(
-    appSrc.includes("return step === 'page' ? 'advance-page' : step === 'close' ? 'advance' : `advance:${step}`;"),
+    rop3WorldInputSrc.includes("if (step === 'page') return 'advance-page';")
+      && rop3WorldInputSrc.includes("if (step === 'close') return 'advance';")
+      && rop3WorldInputSrc.includes('return `advance:${step}`;'),
     'a non-last OK returns advance-page; only the last page returns advance (close)',
   );
-  assert.ok(appSrc.includes('rop3DialoguePaging.pageIndex += 1'), 'that page step advances the host page cursor by one');
-  assert.ok(appSrc.includes("verdict = 'dialogue:latched';"), 'a dialogue touch latches the point; the -5 page turn is the next Process frame');
+  assert.ok(rop3InputSrc.includes('c.state.dialogue.pageIndex += 1'), 'that page step advances the host page cursor by one');
+  assert.ok(rop3InputSrc.includes("return 'dialogue:latched';"), 'a dialogue touch latches the point; the -5 page turn is the next Process frame');
   // Markup renders as markup: escapes/newlines/pauses never surface as glyph items.
   const laid = layoutRoP3Text('A&BC;D`E{|}$\\F', { width: P3_W, maxLines: 999 });
   const glyphs = laid.pages.flatMap((p) => p.lines).flatMap((l) => l.items.map((it) => it.char)).join('');
@@ -2096,7 +2132,7 @@ await __suiteDescribe("packs23-rooms", async () => {
  *  :55-57 (validateScene throws without header.scene), :87 (byRoom.get(
  *  header.scene), throws on unknown link). Live engine agreement:
  *  src/packs/rop2/core/vm.js:294-301 (enterMap tracks scene.header.scene as
- *  rop2RoomId) and src/packs/rop2/core/boot.js:288-296 + :511-519 (renderer
+ *  rop2RoomId) and src/packs/rop2/host/boot.js:288-296 + :511-519 (renderer
  *  re-anchors to backgroundName(scene.imageId) on every scene change).
  *  Pack 3 is the same shape with the byte renamed: header.room (SCR[3]),
  *  src/packs/rop3/core/scenario.js:61-71 + :99-105. NOTHING about pack 2 is
@@ -2666,7 +2702,7 @@ await __suiteDescribe("rop123-fit", async () => {
 
 const here = dirname(fileURLToPath(__TESTS_URL));
 const css = readFileSync(join(here, '..', 'public', 'styles.css'), 'utf8');
-const app = readFileSync(join(here, '..', 'src', 'app.js'), 'utf8');
+const rop1BootSrc = readFileSync(join(here, '..', 'src', 'packs', 'rop1', 'host', 'boot.js'), 'utf8');
 
 // Split on closing braces: each chunk is "selector(s) { declarations".
 const chunks = css.split('}');
@@ -2706,19 +2742,24 @@ test('normal-play frame width keeps the 0.6 portrait factor outside pack-4 scope
   assert.ok(css.includes('calc(100dvh * 0.6)'), 'dvh portrait fit present');
 });
 
-test('boot sets dedicated frame flags for packs 1, 4, 5 and 6', () => {
-  assert.ok(app.includes("setAttribute('data-pack', '4')"), 'pack-4 flag set at boot');
-  assert.ok(app.includes('GAME_PACK.id === 4'), 'flag guarded on pack id 4');
+test('boot sets dedicated frame flags for packs 1, 2, 4, 5 and 6', () => {
+  assert.match(rop1BootSrc, /if \(packId === 1 \|\| packId === 2 \|\| packId === 4\) root\.setAttribute\('data-pack', String\(packId\)\);/,
+    'the Pack-1 boot lane stamps the portrait safe-area frame flag for packs 1, 2 and 4');
+  const rop2Src = fs.readFileSync(join(here, '..', 'src', 'packs', 'rop2', 'index.js'), 'utf8');
+  const rop4Src = fs.readFileSync(join(here, '..', 'src', 'packs', 'rop4', 'index.js'), 'utf8');
   const rop5Src = fs.readFileSync(join(here, '..', 'src', 'packs', 'rop5', 'index.js'), 'utf8');
   const rop6Src = fs.readFileSync(join(here, '..', 'src', 'packs', 'rop6', 'index.js'), 'utf8');
   const hostShellSrc = fs.readFileSync(join(here, '..', 'src', 'platform', 'shell', 'host-shell.js'), 'utf8');
+  const browserPortsSrc = fs.readFileSync(join(here, '..', 'src', 'runtime', 'browser-ports.js'), 'utf8');
   assert.ok(hostShellSrc.includes('setDataPack = true') && hostShellSrc.includes("setAttribute('data-pack'"), 'host-shell defaults setDataPack = true and sets data-pack');
-  assert.ok(rop5Src.includes('createHostShell({ pack: ROP5_DESCRIPTOR'), 'pack-5 host shell sets data-pack flag');
+  assert.ok(browserPortsSrc.includes('applyPackDocumentAttributes') && browserPortsSrc.includes('setDataPack'), 'runtime browser ports apply the pack document attributes');
+  assert.ok(rop2Src.includes('createPackRuntime({'), 'pack-2 boots through createPackRuntime (runtime data-pack attribute)');
+  assert.ok(rop4Src.includes('createPackRuntime({'), 'pack-4 boots through createPackRuntime (runtime data-pack attribute)');
+  assert.ok(rop5Src.includes('createPackRuntime({'), 'pack-5 boots through createPackRuntime (runtime data-pack attribute)');
+  assert.ok(!rop5Src.includes('createHostShell'), 'pack-5 never calls createHostShell');
   assert.ok(rop6Src.includes('createHostShell({ pack: ROP6_DESCRIPTOR'), 'pack-6 host shell sets data-pack flag');
-  const sets = [...app.matchAll(/setAttribute\('data-pack',\s*'([^']*)'\)/g)].map((m) => m[1]);
-  assert.deepEqual(sets, ['4']);
-  assert.match(app, /if \(GAME_PACK && \(GAME_PACK\.id === 1 \|\| GAME_PACK\.id === 2\)\) \{\s*document\.documentElement\.setAttribute\('data-pack', String\(GAME_PACK\.id\)\);/,
-    'packs 1 and 2 share the portrait safe-area frame flag');
+  const sets = [...rop1BootSrc.matchAll(/setAttribute\('data-pack',\s*String\(([^)]*)\)\)/g)].map((m) => m[1]);
+  assert.deepEqual(sets, ['packId'], 'packs 1, 2 and 4 share one descriptor-driven data-pack stamp');
 });
 
 // ---------------------------------------------------------------------------
@@ -2839,8 +2880,8 @@ test('packs 1-3 hold 240/400 uniform in desktop and phone contexts', { timeout: 
         try {
           await page.goto(`${base}/?game=${pack}`, { waitUntil: 'domcontentloaded' });
           // libmidas_bridge 0x1a9e64..0x1a9ea4 / classes.dex onSurfaceChanged @248280:
-          // uniform min(W/240, H/400) portrait fit. Wait for completed app boot
-          // (src/entry.js dynamic import -> src/app.js:835-839 + per-pack title mount)
+          // uniform min(W/240, H/400) portrait fit. Wait for completed host boot
+          // (src/entry.js dynamic import -> per-pack bootPackN + per-pack title mount)
           // rather than index.html's static #status placeholder.
           await page.waitForFunction((p) => {
             const doc = globalThis.document;
@@ -2888,8 +2929,9 @@ test('packs 1-3 hold 240/400 uniform in desktop and phone contexts', { timeout: 
             };
           });
           assert.equal(m.bootError, null, `${label}: boot completed without error`);
-          // Packs 1-2 set their portrait safe-area data-pack flag at boot (src/app.js:837-839);
-          // pack 3 leaves data-pack unset. No pack-4 flag or rule match: the scope does not leak.
+          // Packs 1-2 set their portrait safe-area data-pack flag at boot (the Pack-1
+          // boot lane's descriptor-driven stamp); pack 3 leaves data-pack unset.
+          // No pack-4 flag or rule match: the scope does not leak.
           const expectedPack = pack === 1 || pack === 2 ? String(pack) : null;
           assert.equal(m.dataPack, expectedPack, `${label}: expected data-pack flag`);
           assert.equal(m.pack4match, false, `${label}: no html[data-pack="4"] rule matches`);
@@ -2948,15 +2990,23 @@ await __suiteDescribe("rop13-menu-skip-faithful", async () => {
  * fail-closed idle-only, pinned FORWARD by refusal assertions below.
  */
 
-// NOTE: src/app.js is a browser module (top-level location/document), so its
-// values are pinned via appSrc text below, never imported.
+// NOTE: the Pack-1 host lanes are side-effect-free modules, so their seams are
+// imported directly and their wiring is pinned from the lane sources below.
 
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const P1BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey1.arm32'));
 const P3BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey3.arm32'));
 const u32 = (buf, va) => buf.readUInt32LE(va);
-const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
-const rop3HostSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
+const rop1KeyboardSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'keyboard-router.js'), 'utf8');
+const rop1FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'frame-loop.js'), 'utf8');
+const rop1InputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'input-router.js'), 'utf8');
+const rop1WorldInputSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'world-input.js'), 'utf8');
+const rop1OptionsSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'options-saves.js'), 'utf8');
+const rop1StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'state.js'), 'utf8');
+const rop3FrameSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
+const rop3BridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
+const rop3StateSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'state.js'), 'utf8');
+const rop3HudSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'resources', 'hud-descriptor.js'), 'utf8');
 const vmSrc = fs.readFileSync(path.join(ROOT, 'src', 'game', 'vm.js'), 'utf8');
 const rop3VmSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'vm.js'), 'utf8');
 
@@ -2992,14 +3042,21 @@ test('p1 native menu: resume helper zeroes both pauses', () => {
 test('p1 port menu matches: idle-only open, full freeze, clean resume', () => {
   // Open gated to room idle (never mid-event like the native [0x1e]==9 arm
   // is): the only in-event menu is the select-back-zone owner chain.
-  assert.ok(appSrc.includes("if (screen === 'game' && idle && !selecting) { unlockAudio(); openNativeMenu(0, { keyboard: true }, event); }"),
-    'port opens the notebook only at room idle');
+  assert.match(
+    rop1KeyboardSrc,
+    /if \(laneScreen\(c\) === 'game' && context\.idle && !context\.selecting\) \{\s*unlockAudioLane\(c\);\s*callLane\(c, 'openNativeMenu', 0, \{ keyboard: true \}, event\);/,
+    'port opens the notebook only at room idle',
+  );
   // Freeze: the frame loop early-returns while the notebook owns input (no
   // timer, playtime, or session progress) and re-anchors both clocks so
   // resume never bursts catch-up ticks.
-  assert.ok(appSrc.includes('if (paused || minimapController.isOpen() || nativeMenu.isOpen() || quickSaveOwnsInput() || frameErrorOwnsGameplay())'),
-    'port freezes ticks while the notebook owns input');
-  assert.ok(appSrc.includes('lastTick = now; // re-anchor so resume never bursts catchup ticks'),
+  assert.match(rop1FrameSrc, /const quickSaveOwns = callLane\(c, 'quickSaveOwnsInput'\) === true;/,
+    'port samples the quicksave owner');
+  assert.match(rop1FrameSrc, /const frameErrorOwns = callLane\(c, 'frameErrorOwnsGameplay'\) === true;/,
+    'port samples the frame-error owner');
+  assert.match(rop1FrameSrc, /if \(!pausedOf\(c\) && !minimapIsOpen\(c\) && !nativeMenuIsOpen\(c\) && !quickSaveOwns && !frameErrorOwns\) \{/,
+    'port freezes ticks while any modal owner (pause/minimap/notebook/quicksave/error) owns input');
+  assert.ok(rop1FrameSrc.includes('timers.lastTick = f.now; // re-anchor so resume never bursts catchup ticks'),
     'port re-anchors the game clock on resume');
   // Pin moved 2026-09-20 (audit J2): the host 일시정지 button is a browser
   // control with no native arm - GameFrame_KeyProcess @0x3d784 (table
@@ -3007,7 +3064,7 @@ test('p1 port menu matches: idle-only open, full freeze, clean resume', () => {
   // arms @0x3d8f4 / @0x3da00 / @0x3da18 do - so `paused` left the gas gate
   // while the notebook gate stayed. Moving `paused ||` back in means the
   // browser pause button freezes a clock the original keeps running.
-  assert.ok(appSrc.includes('if (!timerRun.running || nativeMenu.isOpen()'),
+  assert.match(rop1OptionsSrc, /if \(!state\.timers\.timerRun\.running \|\| nativeMenuOf\(c\)\?\.isOpen\?\.\(\) \|\| quickSaveOwnsInput\(c\)/,
     'port tickTimer gated while the notebook is open');
 });
 
@@ -3041,28 +3098,26 @@ test('p1 port skip matches: geometry, entry, whole-chain drain, stops', () => {
   // button plus the APK's two extra rows: x183..239, y383..399.
   assert.deepEqual({ ...SKIP_SOFTKEY_ZONE }, { x0: 183, x1: 239, y0: 383, y1: 399 });
   assert.deepEqual({ ...CHOICE_SOFTKEY_ZONE }, { x0: 183, x1: 239, y0: 383, y1: 399 });
-  assert.ok(appSrc.includes("if (verdict === 'start-skip')"),
+  assert.match(rop1InputSrc, /if \(verdict === 'start-skip'\) \{\s*startSkipEvent\(c\);\s*return true;/,
     'port starts skip on the right-zone tap during a non-popup event wait (no p2-style consume)');
   // Approved ROP1-B92 (S05-16): the left '*' zone is no longer consumed; the
   // tap falls through to the ordinary OK path.
-  assert.ok(!appSrc.includes("if (isLeftSoftkeyPoint(logical.x, logical.y)) return 'consume'"),
-    'port no longer consumes the left * zone');
-  assert.ok(appSrc.includes('export function isLeftSoftkeyPoint(x, y)'),
+  assert.ok(!rop1InputSrc.includes("if (isLeftSoftkeyPoint(logical.x, logical.y)) return 'consume'"),
+    'the canvas route no longer consumes the left * zone');
+  assert.ok(!rop1WorldInputSrc.includes("if (isLeftSoftkeyPoint(logical.x, logical.y)) return 'consume'"),
+    'the event-zone verdict no longer consumes the left * zone');
+  assert.ok(rop1StateSrc.includes('export function isLeftSoftkeyPoint(x, y)'),
     'the native left-zone rect stays available');
-  const entryAt = appSrc.indexOf('export function skipEntryAllows(');
-  assert.ok(entryAt > 0, 'port skip entry predicate found');
-  const entryBody = appSrc.slice(entryAt, appSrc.indexOf('\n}', entryAt) + 2);
   for (const w of ['select', 'popup', 'minigame', 'gameover', 'credits', 'blocked']) {
-    assert.ok(entryBody.includes(`case '${w}':`), `port skip entry handles ${w}`);
+    assert.ok(rop1WorldInputSrc.includes(`case '${w}':`), `port skip entry handles ${w}`);
   }
   // EventMgr_isSelectPopup 0x35554..0x35560: phase0 is not active;
   // EventMgr_KeyPressed 0x379ac..0x379c0 can therefore arm skip there.
-  const entry = vm.runInNewContext(`(${entryBody.replace(/^export /, '')})`, { isRoomIdle });
   const select = { error: null, wait: 'select', skipping: false, select: { id: 'choice' } };
   const finalPhase = { id: 'choice', phase: 0, closed: false, detached: false };
-  assert.equal(entry(select), false, 'an unknown select phase cannot authorize skip');
-  assert.equal(entry(select, { ...finalPhase, phase: 1 }), false, 'an active select still refuses skip');
-  assert.equal(entry(select, finalPhase), true, 'the matching final phase accepts skip');
+  assert.equal(rop1SkipEntryAllows(select, null, 1), false, 'an unknown select phase cannot authorize skip');
+  assert.equal(rop1SkipEntryAllows(select, { ...finalPhase, phase: 1 }, 1), false, 'an active select still refuses skip');
+  assert.equal(rop1SkipEntryAllows(select, finalPhase, 1), true, 'the matching final phase accepts skip');
   // Whole-chain drain: dialogue/delay/camera/mapEffect/focus/shake/cursor/
   // title fast-finish in the same tick; popup/select STOP it (flag held);
   // minigame/gameover/credits end the movie (flag cleared, never carried).
@@ -3109,7 +3164,7 @@ test('p3 port menu clocks match: tick held under menu/leaf, resumed on close', (
   // The VM holds its wait while a menu/leaf owns the frame, and the chapter
   // clock accrues ONLY inside tick(), so Timer/RTimer hold; idle ticks call
   // pauseRoP3Timers(false) on resume.
-  assert.ok(rop3HostSrc.includes('if (rop3Shell.menu !== null || rop3Shell.leaf !== null) {'),
+  assert.ok(rop3FrameSrc.includes('if (shellOf(c).menu !== null || shellOf(c).leaf !== null) {'),
     'port holds the VM tick while a menu/leaf owns the frame');
   assert.ok(rop3VmSrc.includes('this.pauseRoP3Timers(false); // room-idle resume'),
     'port resumes timers from room-idle ticks');
@@ -3131,9 +3186,13 @@ test('FIXED p3 menu gate is fail-closed: hudKey(-16) validates before opening', 
   // the unconditional rop3OpenGameMenu()) re-opens the fail-open defect: the
   // notebook over dialogue/select/popup/minigame, minigame clock running
   // underneath.
-  const at = rop3HostSrc.indexOf('if (k === -16) { // right softkey GameMenu_OnMsgOpen(0,1) @0x511bc');
+  const routeAt = rop3BridgeSrc.indexOf('case -16: return rop3HudMenuKey(c, d); // right softkey GameMenu_OnMsgOpen(0,1) @0x511bc');
+  assert.ok(routeAt > 0, 'port -16 seam routed to the modular GameMenu handler');
+  const at = rop3BridgeSrc.indexOf('function rop3HudMenuKey(c, d) {');
   assert.ok(at > 0, 'port -16 seam found');
-  const seg = rop3HostSrc.slice(at, at + 1400);
+  const seg = rop3BridgeSrc.slice(at, at + 1400);
+  assert.ok(seg.includes('const shell = c.state.shell.shell;'),
+    'port -16 handler reads the modular shell slice (c.state.shell.shell.menu/.leaf)');
   assert.ok(seg.includes('rop3MenuEntryAllows(menuSnap'),
     'port -16 open path validates state (moving this call back out re-opens the fail-open defect)');
   assert.ok(seg.includes('hud:-16:refused'),
@@ -3203,19 +3262,23 @@ test('p3 native skip: tickMovie loops per-op arms until a stop arm', () => {
 });
 
 test('p3 port skip matches: zone, entry, whole-chain drain, stops', () => {
-  assert.ok(rop3HostSrc.includes('export function rop3SkipZone(lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT) {'),
+  // Canonical zone lives in resources/hud-descriptor.js (the pure descriptor
+  // layer); host/state.js imports and re-exports it, never duplicating it.
+  assert.ok(rop3HudSrc.includes('export function rop3SkipZone(lcdW = ROP3_HUD_LCD.W, lcdH = ROP3_HUD_LCD.H) {'),
     'port left SKIP zone is a function of the live LCD (never a baked 380..398)');
-  assert.ok(rop3HostSrc.includes('return Object.freeze({ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 });'),
+  assert.ok(rop3HudSrc.includes('return Object.freeze({ x0: 0, x1: 51, y0: lcdH - 20, y1: lcdH - 2 });'),
     'port left SKIP zone derives [0..51]x[lcdH-20..lcdH-2] from the native SoftKey1 rect (@0x6de84/@0x6de98/@0x6de9c)');
+  assert.ok(rop3StateSrc.includes('export { rop3SkipZone };'),
+    'host state re-exports the canonical hud-descriptor zone (single definition)');
   // Entry refuses exactly the waits the native routes elsewhere (select/
   // popup owner, minigame/gameover/credits handoffs, terminal/idle). The
   // movie/title banner is NOT one of them: EventMgr_KeyPressed's 0x23 arm
   // (@0x49740-@0x49778) tests only the skip byte, [em+0x503]==0xff and the
   // battle byte [em+0x74]; an op62 banner passes all three and
   // EventMgr_movieSkip case 0x3e (@0x49ba8) frees it.
-  const r3At = rop3HostSrc.indexOf('export function rop3SkipEntryAllows(snap) {');
+  const r3At = rop3StateSrc.indexOf('export function rop3SkipEntryAllows(snap) {');
   assert.ok(r3At > 0, 'port rop3 skip entry predicate found');
-  const r3Body = rop3HostSrc.slice(r3At, r3At + 950);
+  const r3Body = rop3StateSrc.slice(r3At, r3At + 950);
   for (const w of ['select', 'popup', 'minigame', 'gameover', 'credits', 'blocked']) {
     assert.ok(r3Body.includes(`case '${w}':`), `port rop3 skip entry refuses ${w}`);
   }

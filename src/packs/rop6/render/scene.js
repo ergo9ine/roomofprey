@@ -102,7 +102,14 @@ function planSceneEffectPhase(v, phase, ops, skipped) {
   for (const e of v[`eff${phase}`] || []) {
     seen = true;
     if (e.op === 'refused') skipped.push({ stage: `eff${phase}`, reason: `${e.name} (GLSL-only path, refused by name)` });
-    else ops.push({ op: `eff${phase}`, req: e });
+    else if (e.op === 'sprite' && (!Number.isFinite(e.x) || !Number.isFinite(e.y))) {
+      // FocusLine/QSL carry no position operands (effects.js): the live
+      // painter centres them (play-overlay paintSpriteSetOp defaults).
+      const req = { ...e };
+      if (!Number.isFinite(req.x)) req.x = Math.trunc((v.viewW || 1280) / 2);
+      if (!Number.isFinite(req.y)) req.y = Math.trunc((v.viewH || 768) / 2);
+      ops.push({ op: `eff${phase}`, req });
+    } else ops.push({ op: `eff${phase}`, req: e });
   }
   return seen;
 }
@@ -124,7 +131,12 @@ function planSceneFadeOps(v) {
       { op: 'fade', phase: 1, alpha: v.fade1 || 0, rgb: null },
     ];
   }
-  const fops = Array.isArray(v.fades) ? v.fades : roP6FadeStageOps(v.fades);
+  // Stage ops ([{pass,draw}]) pass through; RAW live fades (the boot
+  // sceneFx.fades array [fade0,fade1] or a {0,1} map) convert first —
+  // the old array assumption found no `pass` and painted alpha 0.
+  const isStage = Array.isArray(v.fades) && v.fades.length > 0
+    && v.fades.every((item) => item && typeof item === 'object' && 'pass' in item);
+  const fops = isStage ? v.fades : roP6FadeStageOps(v.fades);
   return [0, 1].map((phase) => {
     const fo = fops.find((item) => item && item.pass === phase);
     return { op: 'fade', phase, alpha: fo && fo.draw ? fo.draw.alpha : 0, rgb: fo && fo.draw ? fo.draw.rgb : null };
@@ -157,6 +169,36 @@ function planSceneQte(v, ops, skipped) {
   return true;
 }
 
+function cutinSlotOffsetY(slot) {
+  if (!Number.isFinite(slot)) return 0;
+  return (slot | 0) === 1 ? -70 : -74;
+}
+
+function planSceneCutinReq(v, c) {
+  const req = { ...(c || {}) };
+  // Boot-shaped cutIns carry {imgSet,imgIdx,spriteSet,slot,pctX,alpha}
+  // (play-overlay centre semantics); generic views carry {set,img,x,y}.
+  if (!Number.isFinite(req.set)) {
+    const s = req.imgSet ?? req.imageSet ?? req.spriteSet;
+    if (Number.isFinite(s)) req.set = s;
+  }
+  if (!Number.isFinite(req.img)) req.img = Number.isFinite(req.imgIdx) ? req.imgIdx : 0;
+  if (!Number.isFinite(req.x) || !Number.isFinite(req.y)) {
+    const viewW = Number.isFinite(v.viewW) ? v.viewW : 1280;
+    const viewH = Number.isFinite(v.viewH) ? v.viewH : 768;
+    const pct = Number.isFinite(req.pctX) ? req.pctX : 50;
+    const cx = Number.isFinite(req.cx) ? req.cx : Math.round((viewW * pct) / 100);
+    const cy = Number.isFinite(req.cy)
+      ? req.cy
+      : Math.round(viewH / 2) + cutinSlotOffsetY(req.slot);
+    req.cx = cx; req.cy = cy;
+    if (!Number.isFinite(req.x)) req.x = cx;
+    if (!Number.isFinite(req.y)) req.y = cy;
+    req.centered = true;
+  }
+  return req;
+}
+
 /**
  * Plan one scene frame from a duck-typed `view` (pure) in exact `@T` Z-order:
  * `clear -> field -> flashlight -> cameraFocus -> eff0 -> fade0 -> heartBeat ->
@@ -164,6 +206,29 @@ function planSceneQte(v, ops, skipped) {
  * Missing sections are skipped with a named reason; never guessed.
  * @returns {{ops:[], skipped:[{stage,reason}]}} ordered op list.
  */
+function planSceneTalent(v, ops) {
+  if (!v.talent) return false;
+  const t = roP6TalentPlan(v.talent.level, v.talent.state, v.talent.viewW || 1280, v.talent.viewH || 768);
+  if (t) ops.push({ op: 'sprite', ...t });
+  return true;
+}
+
+function planSceneFixedSpr(v, ops, skipped) {
+  let seen = planSceneSpriteList(v.fixedSpr, 'fixedSpr', ops, skipped);
+  if (v.fixedSprSlots) {
+    seen = true;
+    for (const s of roP6FixedSprPlan(v.fixedSprSlots, v.fixedSprX || 0, v.fixedSprY || 0)) ops.push({ op: 'sprite', ...s });
+  }
+  return seen;
+}
+
+function planSceneTexts(v, ops) {
+  if (!Array.isArray(v.texts)) return;
+  let clip = freshRoP6ClipState();
+  for (const f of v.forms || []) clip = pushRoP6Clip(clip, f.box);
+  for (const t of v.texts) ops.push({ op: 'text', ...t, clip });
+}
+
 export function planRoP6Scene(view) {
   const ops = [];
   const skipped = [];
@@ -177,47 +242,63 @@ export function planRoP6Scene(view) {
   if (planSceneEffectPhase(v, 0, ops, skipped)) effectSeen = true;
   ops.push(fade0Op);
 
-  if (v.talent) {
-    effectSeen = true;
-    const t = roP6TalentPlan(v.talent.level, v.talent.state, v.talent.viewW || 1280, v.talent.viewH || 768);
-    if (t) ops.push({ op: 'sprite', ...t });
-  }
+  if (planSceneTalent(v, ops)) effectSeen = true;
   for (const p of v.portraits || []) ops.push({ op: 'portrait', req: p });
   for (const s of v.sprites || []) ops.push({ op: 'sprite', ...s });
-  for (const c of v.cutins || []) ops.push({ op: 'cutin', req: c });
+  for (const c of v.cutins || []) ops.push({ op: 'cutin', req: planSceneCutinReq(v, c) });
   if (planSceneSpriteList(v.effSpr, 'effSpr', ops, skipped)) effectSeen = true;
   if (v.staffroll && v.staffroll.active !== false) ops.push({ op: 'staffroll', req: v.staffroll });
   ops.push(fade1Op);
 
   if (planSceneQte(v, ops, skipped)) effectSeen = true;
-  if (planSceneSpriteList(v.fixedSpr, 'fixedSpr', ops, skipped)) effectSeen = true;
-  if (v.fixedSprSlots) {
-    for (const s of roP6FixedSprPlan(v.fixedSprSlots, v.fixedSprX || 0, v.fixedSprY || 0)) ops.push({ op: 'sprite', ...s });
-  }
+  if (planSceneFixedSpr(v, ops, skipped)) effectSeen = true;
   if (planSceneEffectPhase(v, 1, ops, skipped)) effectSeen = true;
   if (!effectSeen) skipped.push({ stage: 'effects', reason: 'none in view' });
 
-  if (Array.isArray(v.texts)) {
-    let clip = freshRoP6ClipState();
-    for (const f of v.forms || []) clip = pushRoP6Clip(clip, f.box);
-    for (const t of v.texts) ops.push({ op: 'text', ...t, clip });
-  }
-
+  planSceneTexts(v, ops);
   return { ops, skipped };
+}
+
+function cutinFxOf(req) {
+  const alpha = Number.isFinite(req.alpha) ? req.alpha : 100;
+  const fx = req.fx ? { ...req.fx } : { flags: 0, alpha, scaleX: 100, scaleY: 100 };
+  if (Number.isFinite(req.alpha)) fx.alpha = req.alpha;
+  const zoom = req.zoom ?? req.scale;
+  if (Number.isFinite(req.scaleX)) fx.scaleX = req.scaleX;
+  else if (Number.isFinite(zoom)) fx.scaleX = zoom;
+  if (Number.isFinite(req.scaleY)) fx.scaleY = req.scaleY;
+  else if (Number.isFinite(zoom)) fx.scaleY = zoom;
+  if (!Number.isFinite(fx.scaleX)) fx.scaleX = 100;
+  if (!Number.isFinite(fx.scaleY)) fx.scaleY = 100;
+  if (fx.scaleX !== 100 || fx.scaleY !== 100) fx.flags = (fx.flags | 0) | 0x100; // scaled extent
+  return fx;
+}
+
+function cutinOriginOf(req) {
+  const centered = req.centered === true
+    || (Number.isFinite(req.cx) && Number.isFinite(req.cy) && !Number.isFinite(req.x) && !Number.isFinite(req.y));
+  return {
+    dx: (Number.isFinite(req.cx) ? req.cx : req.x) || 0,
+    dy: (Number.isFinite(req.cy) ? req.cy : req.y) || 0,
+    align: centered ? (Number.isFinite(req.align) ? req.align : 0x12) : (req.align || 0),
+  };
 }
 
 function paintSceneCutin(ctx, op, deps, painted) {
   const req = op.req || {};
-  const raw = deps && deps.image ? deps.image(req.set, req.img) : null;
+  if (Number.isFinite(req.alpha) && req.alpha <= 0) { painted.push('cutin:skip'); return; }
+  const set = Number.isFinite(req.set) ? req.set : (req.imgSet ?? req.imageSet ?? req.spriteSet);
+  const img = Number.isFinite(req.img) ? req.img : (Number.isFinite(req.imgIdx) ? req.imgIdx : 0);
+  const raw = deps && deps.image ? deps.image(set, img) : null;
   if (!raw) { painted.push('cutin:skip'); return; }
   const d = { width: raw.width ?? raw.w, height: raw.height ?? raw.h, rgba: raw.rgba };
-  const alpha = req.alpha;
-  const fx = req.fx || (alpha !== undefined && alpha < 100 ? { flags: 0, alpha, scaleX: 100, scaleY: 100 } : null);
+  const origin = cutinOriginOf(req);
   const p = describeRoP6Blit({
     imgW: d.width, imgH: d.height,
     sx: 0, sy: 0, sw: d.width, sh: d.height,
-    dx: req.x || 0, dy: req.y || 0,
-    fx,
+    dx: origin.dx, dy: origin.dy,
+    fx: cutinFxOf(req),
+    align: origin.align,
     clip: req.clip || null,
   });
   if (p.draw) { paintRoP6Blit(ctx, p, d); painted.push('cutin'); } else painted.push(`cutin:${p.skipped}`);
@@ -300,8 +381,10 @@ function paintSceneEffect(ctx, op, deps, painted) {
 }
 
 function paintSceneText(ctx, op, _deps, painted) {
-  const laid = layoutRoP6Text(op.bytes, op.x, op.y, op.align | 0, op.font, op.measure, op.maxWidth, op.maxLines);
-  paintRoP6Text(ctx, laid, op.style);
+  const bytes = typeof op.bytes === 'string' ? new globalThis.TextEncoder().encode(op.bytes) : op.bytes;
+  // opts (allowTags etc. from the boot text ops) ride the layout call.
+  const laid = layoutRoP6Text(bytes, op.x, op.y, op.align | 0, op.font, op.measure, op.maxWidth, op.maxLines, op.opts);
+  paintRoP6Text(ctx, laid, op.style || { family: 'sans-serif', size: 14, fill: 'rgba(255,255,255,1)' });
   painted.push('text');
 }
 
@@ -445,8 +528,12 @@ function paintNumericSpriteRoP6(ctx, op, deps) {
   if (!parsed || !parsed.frames || !parsed.frames.length) return 0;
   const dataIdx = Number.isInteger(op.motion) ? op.motion : (Number.isInteger(op.data) ? op.data : 0);
   const cutIdx = Number.isInteger(op.cut) ? op.cut : 0;
-  const x = op.x | 0;
-  const y = op.y | 0;
+  // FocusLine & friends carry null x/y: centre them (play-overlay parity),
+  // never the 0,0 corner the old `| 0` produced.
+  const cw = ctx?.canvas && Number.isFinite(ctx.canvas.width) ? ctx.canvas.width : 1280;
+  const ch = ctx?.canvas && Number.isFinite(ctx.canvas.height) ? ctx.canvas.height : 768;
+  const x = Number.isFinite(op.x) ? (op.x | 0) : (cw >> 1);
+  const y = Number.isFinite(op.y) ? (op.y | 0) : (ch >> 1);
   const zoom = Number.isFinite(op.zoom) ? op.zoom : (Number.isFinite(op.scale) ? op.scale : 100);
   let drawn = paintSingleNumericCutRoP6(ctx, parsed, op.set, { dataIdx, cutIdx, x, y, alpha: op.alpha, zoom }, deps);
   const f2 = op.fade2;

@@ -98,8 +98,8 @@ async function makeRoot(extra = {}) {
     'public/styles.css': 'body{}',
     'public/sw.js': 'const BUILD_ID = \'__ROP_BUILD_ID__\';\nconst PRECACHE = __ROP_PRECACHE__;\n',
     'public/src-marker': 'x',
-    'src/entry.js': 'export const entry = 1;\nawait import("./app.js");\n',
-    'src/app.js': 'export const boot = 1;\n',
+    'src/entry.js': 'export const entry = 1;\nawait import("./packs/rop1/index.js");\n',
+    'src/packs/rop1/index.js': 'export const bootPack1 = async () => {};\n',
     'public/assets/manifest.json': '{}',
     'public/assets/sprites.json': '{}',
     'public/assets/maps.json': '{}',
@@ -171,12 +171,12 @@ test('pack 6 delivery list = every manifest-named file; the audio lane keeps all
   assert.equal(decision.mode, 'all', 'the lane landed decision "keep-all" — the build follows it and ships every named audio file');
   assert.equal(drop.size, 0, 'keep-all drops nothing');
   assert.equal(keep.size, Object.keys(manifest.files).length + 1, 'copy list = record + manifest.json itself');
-  assert.equal(keep.size, 14973, 'PINS 14,973 delivered files (14,972 record + manifest) as of the keep-all audioDecision. MOVE BACK if the audio lane ships a prune: recompute = record count minus dropped audio.');
+  assert.equal(keep.size, 14979, 'PINS 14,979 delivered files (14,978 record + manifest) as of the keep-all audioDecision. MOVE BACK if the audio lane ships a prune: recompute = record count minus dropped audio.');
   const audio = [...keep].filter((k) => k.startsWith('audio/'));
   assert.equal(audio.length, manifest.counts.nonPng.mp3, 'audio lane count equals the census mp3 count');
   assert.equal(audio.length, 12982, 'PINS 12,982 mp3 at keep-all; a prune list re-pins this to the decision.files length');
   assert.equal(buildReport.trees.assets6.dropped, 0);
-  assert.equal(buildReport.trees.assets6.n, 14973);
+  assert.equal(buildReport.trees.assets6.n, 14979);
 });
 
 test('pack 5 has no audioDecision -> copied as today, record-driven all the same (6,004 files)', () => {
@@ -336,7 +336,7 @@ test('pack 1-5 + shell bytes are identical between source and the built dist (0 
   assert.ok(joinedBundle.includes('series-select'), 'the chooser ships in the bundle (the built bare URL keeps its front door)');
   const entryText = bundleTexts.get(buildReport.bundle.entryFile);
   assert.ok(entryText.includes('./chunk.'), 'the game-host import split into a chunk the entry references');
-  assert.ok(!entryText.includes('./app.js'), 'no raw ./app.js specifier left in the entry chunk');
+  assert.ok(!entryText.includes('./packs/'), 'no raw pack source specifier left in the entry chunk (the dynamic import split into a chunk)');
   for (const pack of ['assets5', 'assets6']) {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', pack, 'manifest.json'), 'utf-8'));
     const { keep } = resolveDelivery(manifest);
@@ -374,8 +374,8 @@ test('pack 1-5 + shell bytes are identical between source and the built dist (0 
       assert.equal(n, 6003);
       assert.equal(bytes, 418653321, 'PINS assets5 record bytes (+736,967 manifest = the 419,390,288 whole tree). assets5 audio NEVER ships pruned (no decision there); re-pin only if the assets5 tree itself restages.');
     } else {
-      assert.equal(n, 14972);
-      assert.equal(bytes, 1163615555, 'PINS assets6 record bytes at keep-all (+1,751,980 manifest = the 1,165,367,535 whole tree). MOVE BACK: a prune of X audio bytes re-pins to this minus X; the fit arithmetic lives in the limits test.');
+      assert.equal(n, 14978);
+      assert.equal(bytes, 1164515699, 'PINS assets6 record bytes at keep-all (+1,752,763 manifest = the 1,166,268,462 whole tree). MOVE BACK: a prune of X audio bytes re-pins to this minus X; the fit arithmetic lives in the limits test.');
     }
   }
 });
@@ -408,7 +408,9 @@ test('measured dist against a 1 GiB reference (no host limit applies; deploy tar
     // (raw[2] +mode:all/pruned:0; AO-play4.md R10p2-b/c + AV48 C1). Files unchanged: 14,973.
     // [p6-PH3 MOVE-BACK] +1 file / +24,941 B: the build-derived manifest.boot.json sibling
     // (the record itself is untouched: delivery list stays 14,973, pinned above).
-    'assets6': { n: 14974, bytes: 1165392476 },
+    // [Wave0 MOVE-BACK] +6 files / +900,927 B: the 6 staged APK banners (+900,144 B record)
+    // and the manifest growth (+783 B: 1,751,980 -> 1,752,763); delivery list 14,979, slim unchanged.
+    'assets6': { n: 14980, bytes: 1166293403 },
     'icons': { n: 3, bytes: 46837 },
     '.nojekyll': { n: 1, bytes: 0 },
   };
@@ -438,7 +440,32 @@ test('measured dist against a 1 GiB reference (no host limit applies; deploy tar
   // dist-ships-source-bytes / staticTotal arithmetic remain unchanged.
   // [PG6-20 MOVE-BACK] styles.css 42658 -> 43305 (+647): appended html[data-pack="6"][data-inspect="1"]
   // 1280/768 non-stretch shell & inspect wrap rules; dist-ships-source-bytes / staticTotal / manifest pins remain unchanged.
-  const TEXT_SHELL = { 'index.html': 4546, 'styles.css': 43305, 'manifest.webmanifest': 469 };
+  // [P6-UI-25 MOVE-BACK] styles.css 43305 -> 48544 (+5,239): the file itself changed — appended after line 1520 the
+  // ScreenRate 31 `화면 전체` (fullview type 1) present, keyed on canvas#game[data-rop6-opt-fullview="1"] via
+  // :has(), which makes the stage / .frame-wrap / canvas take the live viewport (100vw x 100svh/100dvh, no aspect
+  // box, so the pointer projection stays exact), plus the 412x915 portrait-phone responsive rules (max-width: 767px
+  // and orientation: portrait, packs 5/6 only); dist-ships-source-bytes / staticTotal / manifest pins remain unchanged.
+  // [Wave-4 MOVE-BACK] styles.css 48544 -> 49420 (+876): the file itself changed — scoped
+  // [data-rop6-opt-fullview="1"] fill to landscape and preserved 960/640 & 1280/768 portrait containment
+  // without vertical stretching; dist-ships-source-bytes / staticTotal / manifest pins remain unchanged.
+  // [Wave-1 MOVE-BACK] styles.css 49420 -> 50266 (+846): the file itself changed in 24a9f09b5 (Wave 1 RW-3
+  // pack-neutral .frame-wrap / html[data-pack="4"|"5"] custom properties); lines outside that block are unchanged.
+  // [Wave-4E MOVE-BACK] styles.css 50266 -> 50294 (+28): public/styles.css:1519-1525
+  // html[data-pack="6"][data-inspect="1"] .frame-wrap gains aspect-ratio: 1280 / 768, overriding the
+  // portrait 240/400 base ratio so the inspect wrap is 720x432 like canvas#game (not 720x776, y=172);
+  // dist-ships-source-bytes / staticTotal arithmetic remain unchanged.
+  // [MOVE-BACK] styles.css 50294 -> 49963 (-331): removal of `[p4-H2] canvas[data-game="4"] { cursor: none; }` rule so OS mouse pointer stays visible.
+  // [W9-CSS-SEALS MOVE-BACK] styles.css 49963 -> 51552 (+1,589): X-05 generalizes
+  // html[data-pack="1"] #boot-loading to html[data-pack] (audit stripToSealed
+  // normalizes it back and restores the [p4-H2] block for the sealed control);
+  // X-06/P4-G11 adds packs 2-4 to the canvas#game:focus-visible ring; P1-G04 adds
+  // @media (max-height: 399px) pack-1 image-rendering: auto; P5-G13 adds the
+  // pack-5 portrait .stage::after rotation hint. All but X-05 sit after
+  // /* Series front door so the audit seal slice strips them; dist-ships-
+  // source-bytes / staticTotal arithmetic remain unchanged (TEXT_SHELL subtracted).
+  // [Wave0 MOVE-BACK] styles.css 51552 -> 51613 (+61): the file itself changed in Wave 0
+  // (Stage 1); dist-ships-source-bytes / staticTotal arithmetic remain unchanged (TEXT_SHELL subtracted).
+  const TEXT_SHELL = { 'index.html': 4546, 'styles.css': 51613, 'manifest.webmanifest': 469 };
   let textShellDistBytes = 0;
   for (const [k, lfBytes] of Object.entries(TEXT_SHELL)) {
     const src = fs.readFileSync(path.join(ROOT, 'public', k));
@@ -471,7 +498,10 @@ test('measured dist against a 1 GiB reference (no host limit applies; deploy tar
   // assets6 reconciliation (old -> new): the EXPECT pin 14974 / 1165392476 already equals tracked reality 14973 / 1165367535 + the slim sibling 1 / 24941. No change.
   // [SB-17 MOVE-BACK] 1,665,228,709 -> 1,665,230,725 (+2,016 B = assets3 particles.json stages the 16 po/PAR_PO_* configs, P3-C10).
   // [SB-19 MOVE-BACK] 1,665,230,725 -> 1,665,232,437 (+1,712 B = assets3 content.json + linked-text.json stage t/T_NET, P3-C29).
-  assert.equal(staticTotal, 1665232437, 'PINS the delivered record trees MINUS every live/derived surface (src/, b/, dist text shell, dist sw.js, slim). Re-pin when a pinned tree above re-pins.');
+  // [Wave0 MOVE-BACK] 1,665,232,437 -> 1,666,133,364 (+900,927 = the assets6 re-pin above:
+  // +900,144 B staged banners + 783 B manifest growth; slim/text-shell/sw are subtracted, so
+  // the styles.css +61 B does not move this pin).
+  assert.equal(staticTotal, 1666133364, 'PINS the delivered record trees MINUS every live/derived surface (src/, b/, dist text shell, dist sw.js, slim). Re-pin when a pinned tree above re-pins.');
   const audio6 = 734720237, audio5 = 172273925;
   const nonAudio = buildReport.total - audio6 - audio5;
   assert.equal(nonAudio + audio6 + audio5, buildReport.total);
@@ -563,8 +593,8 @@ test('preview-pages: subpath + root, correct types, Range 206/416 for containers
     assert.equal(head.headers.get('content-length'), '50');
     assert.equal(Buffer.from(await head.arrayBuffer()).length, 0);
 
-    const srcGone = await fetch(`${base}/roomofprey/src/app.js`);
-    assert.equal(srcGone.status, 404, 'dist/src/ is retired: /roomofprey/src/app.js must 404');
+    const srcGone = await fetch(`${base}/roomofprey/src/entry.js`);
+    assert.equal(srcGone.status, 404, 'dist/src/ is retired: /roomofprey/src/entry.js must 404');
     await srcGone.arrayBuffer();
     const bundle = await fetch(`${base}/roomofprey/${ROP6_PH3_BUNDLE_DIR}/${buildReport.bundle.entryFile}`);
     assert.equal(bundle.status, 200);

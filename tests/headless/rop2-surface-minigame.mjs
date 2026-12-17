@@ -470,6 +470,7 @@ export async function readRoP2AnswerStore(ctx, label) {
 export async function assertRoP2MiniSuccessConsumed(ctx, { slot, consumedBit, label = 'minigame' } = {}) {
   const s = await waitForRoP2Verdict(ctx, label);
   assert.equal(s.outcome, 'success', `${label}: outcome`);
+  await settleRoP2AfterVerdict(ctx, `${label}:settle`);
   const { suc } = roP2VerdictSwitch(slot);
   const store = await readRoP2AnswerStore(ctx, `${label}:post`);
   const bit = (id) => ((store.events[id >> 3] ?? 0) >> (id & 7)) & 1;
@@ -512,7 +513,7 @@ export async function waitRoP2Idle(ctx, label, timeoutMs = 25000) {
  *  checkpoint import refuses a busy room (`importCheckpoint: room busy`).
  *  Pump-owned waits (delay/fade/…) are waited out; dialogue/popup pages
  *  take one held OK each (the phone keypad's OK, never a skip). */
-export async function settleRoP2AfterVerdict(ctx, label, { timeoutMs = 60000 } = {}) {
+export async function settleRoP2AfterVerdict(ctx, label, { timeoutMs = 150000 } = {}) {
   const { page } = ctx;
   const trace = [];
   const t0 = Date.now();
@@ -532,7 +533,7 @@ export async function settleRoP2AfterVerdict(ctx, label, { timeoutMs = 60000 } =
     if (trace[trace.length - 1] !== state) trace.push(state);
     if (state === 'wait:dialogue' || state === 'wait:popup') {
       await pressRoP2PhoneKey(page, 'Enter');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(100);
       continue;
     }
     if (state === 'wait:select' || state === 'wait:minigame' || state === 'gameover' || state === 'title') {
@@ -543,9 +544,11 @@ export async function settleRoP2AfterVerdict(ctx, label, { timeoutMs = 60000 } =
   throw new Error(`${label}: room did not settle after the verdict within ${timeoutMs}ms (trace ${trace.join(' > ')})`);
 }
 
-/** Play Digi (slots 2/3) to a real verdict with an explicit digit triple. */
-export async function playRoP2DigiDigits(ctx, digits, label) {
-  await dismissRoP2Card(ctx);
+/** Play Digi (slots 2/3) to a real verdict with an explicit digit triple.
+ *  `dismiss:false` is for a caller that already dismissed the intro card and
+ *  read the module's published answer (the answer appears only in play). */
+export async function playRoP2DigiDigits(ctx, digits, label, { dismiss = true } = {}) {
+  if (dismiss) await dismissRoP2Card(ctx);
   await poll(ctx.page, async () => {
     const s = await readRoP2Mini(ctx.page);
     return s.state?.popup === 'play' ? { ok: true, value: s } : { ok: false, detail: `popup ${s.state?.popup}` };
@@ -605,10 +608,11 @@ export async function assertRoP2MiniFailureSwitch(ctx, { slot, label = 'minigame
 
 /** Play Ana (slots 0/1) to a real verdict with an explicit 4-digit answer:
  *  dismiss the intro, walk the four rows (DOWN), spin each wheel to the target
- *  digit with real RIGHT keys, submit on OK. */
-export async function playRoP2AnaDigits(ctx, digits, label) {
+ *  digit with real RIGHT keys, submit on OK. `dismiss:false` is for a caller
+ *  that already dismissed the intro and read the published answer. */
+export async function playRoP2AnaDigits(ctx, digits, label, { dismiss = true } = {}) {
   assert.equal(digits.length, 4, `${label}: ana needs 4 digits`);
-  await dismissRoP2Card(ctx);
+  if (dismiss) await dismissRoP2Card(ctx);
   await poll(ctx.page, async () => {
     const s = await readRoP2Mini(ctx.page);
     return s.state?.popup === 'play' ? { ok: true, value: s } : { ok: false, detail: `popup ${s.state?.popup}` };

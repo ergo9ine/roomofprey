@@ -6,7 +6,9 @@
 // device's own placement boxes so layout is proven numerically; `sprite-state`
 // ops carry visibility + the ChangeState word per __ShowCommonUI @0x17b020
 // (cflUiSpriteGroup::ChangeState @0x1bc430; every leg in the four callers
-// passes 0/1, so state = visible ? 1 : 0).
+// passes 0/1, so state = visible ? 1 : 0). [P1-21] every `text` op also
+// carries its cell's finite clip width `w` (the cell rect's `w`), so the
+// host never clips/wraps against `w: 0`.
 //
 // NATIVE GROUND (main binary, THUMB):
 // - Tab text (OnDraw_TabBtnText @0x17ab60): struct title (struct+0x1c @0x17abc0),
@@ -70,6 +72,34 @@ export const ROP6_OPTION_CENTER_STYLE = Object.freeze({ size: ROP6_FONT_SLOTS[0]
 const rectCx = (r) => r.x + (r.w >> 1);
 const rectCy = (r) => r.y + (r.h >> 1);
 
+/** [P6-UI-23] Localized captions the native OnDraw leaves to runtime data.
+ *  Network copy row + Account value rows need offline placeholders in the
+ *  port; these strings carry the same intent without inventing server data. */
+export const ROP6_OPTION_EXTRA_LABELS = Object.freeze({
+  networkUid: '아이디',
+  offlineUid: '오프라인 UID',
+  accountPlaceholder: '오프라인 계정',
+});
+
+/** [P6-UI-23] Form 22 network text cells. `m_pnlUserID_TitleArea` sits to the
+ *  LEFT of the black UID well (`m_sgUserID_BG` at x479); `m_pnlUserID_TextArea`
+ *  is the runtime string well inside it (x497..930). Keeping these rects here
+ *  pins the caption to the native cells instead of the copy-button edge. */
+export const ROP6_OPTION_NETWORK_AREAS = Object.freeze({
+  title: Object.freeze({ x: 204, y: 505, w: 249, h: 45 }),
+  text: Object.freeze({ x: 497, y: 506, w: 433, h: 45 }),
+});
+
+/** [P6-UI-23] In-Game Option panels already carry native form art, so the
+ *  host suppresses its debug cell outlines there entirely. Standalone (and
+ *  explicit `view.debugMarkers`) keeps them; when they do paint in-game they
+ *  use this panel-matching slate instead of stark `#818fa1` / white. */
+export const ROP6_OPTION_DEBUG_MARKER_COLOR = 0xff262c34;
+
+export function rop6OptionMarkerColor(color, inGame) {
+  return inGame ? ROP6_OPTION_DEBUG_MARKER_COLOR : color;
+}
+
 /** Form 22 tab sprite offsets (`NoAct`/`Act` buttons, `SelEffect`, `SelFrameEff`). */
 export const ROP6_OPT_TAB_OFFSETS = Object.freeze([
   Object.freeze({ noAct: 312, act: 360, selEff: 476, selFrame: 7072 }),
@@ -100,27 +130,30 @@ export const ROP6_OPT_BOTTOM_BLOBS = Object.freeze({
   m_sgCancelBtn: 6988,
 });
 
-function pushOptionTabTextAndMarkerOps(ops, shot, strings) {
+function pushOptionTabTextAndMarkerOps(ops, shot, strings, markers, inGame) {
   for (let i = 0; i < 4; i += 1) {
     const area = ROP6_OPTION_TAB_TEXT[i];
     ops.push({
-      t: 'text', str: strings.tab[i], cx: rectCx(area), cy: rectCy(area),
+      t: 'text', str: strings.tab[i], cx: rectCx(area), cy: rectCy(area), w: area.w,
       color: i === shot.tab ? ROP6_OPTION_TAB_STYLE.active : ROP6_OPTION_TAB_STYLE.inactive,
       size: ROP6_OPTION_TAB_STYLE.size, slot: ROP6_OPTION_TAB_STYLE.slot, align: 'center', cite: 'OnDraw_TabBtnText @0x17ab60',
     });
+    if (!markers) continue;
     ops.push({
       t: 'marker', x: area.x, y: area.y, w: area.w, h: area.h,
-      color: i === shot.tab ? 0xffffffff : 0xffbed3d7, cite: `tab${i}-text-box @${area.blob}`,
+      color: rop6OptionMarkerColor(i === shot.tab ? 0xffffffff : 0xffbed3d7, inGame),
+      cite: `tab${i}-text-box @${area.blob}`,
     });
   }
+  if (!markers) return;
   const activeTab = ROP6_OPTION_TABS[shot.tab];
   ops.push({
     t: 'marker', x: activeTab.rect.x, y: activeTab.rect.y, w: activeTab.rect.w, h: activeTab.rect.h,
-    color: 0xff4b5868, cite: `active-tab-box @${activeTab.blob}`,
+    color: rop6OptionMarkerColor(0xff4b5868, inGame), cite: `active-tab-box @${activeTab.blob}`,
   });
 }
 
-function pushOptionRowOps(ops, shot, strings) {
+function pushOptionRowOps(ops, shot, strings, markers, inGame) {
   const rowSet = shot.tab === 0 ? shot.game : shot.tab === 1 ? shot.sound : null;
   const rowGeom = shot.tab === 0 ? ROP6_OPTION_GAME_ROWS : shot.tab === 1 ? ROP6_OPTION_SOUND_ROWS : null;
   const rowTitles = shot.tab === 0 ? strings.gameTitle : shot.tab === 1 ? strings.soundTitle : null;
@@ -129,36 +162,62 @@ function pushOptionRowOps(ops, shot, strings) {
     const g = rowGeom[i];
     const s = rowSet[i];
     ops.push({
-      t: 'text', str: rowTitles[i], cx: g.title.x + g.title.w, cy: rectCy(g.title),
+      t: 'text', str: rowTitles[i], cx: g.title.x + g.title.w, cy: rectCy(g.title), w: g.title.w,
       color: ROP6_OPTION_TITLE_STYLE.color, size: ROP6_OPTION_TITLE_STYLE.size, slot: ROP6_OPTION_TITLE_STYLE.slot,
       align: ROP6_OPTION_TITLE_STYLE.align, cite: 'OnDraw_*_Title @0x17abdc/@0x17acc9',
     });
     if (s.label !== null && s.label !== undefined) {
       ops.push({
-        t: 'text', str: s.label, cx: rectCx(g.center), cy: rectCy(g.center),
+        t: 'text', str: s.label, cx: rectCx(g.center), cy: rectCy(g.center), w: g.center.w,
         color: ROP6_OPTION_CENTER_STYLE.color, size: ROP6_OPTION_CENTER_STYLE.size, slot: ROP6_OPTION_CENTER_STYLE.slot,
         align: 'center', cite: 'CenterText @0x17ac4c/@0x17ad39',
       });
     }
-    ops.push({
-      t: 'marker', x: g.center.x, y: g.center.y, w: g.center.w, h: g.center.h,
-      color: 0xff4b5868, cite: `row${i}-center-box @${g.blobs.center}`,
-    });
+    if (markers) {
+      ops.push({
+        t: 'marker', x: g.center.x, y: g.center.y, w: g.center.w, h: g.center.h,
+        color: rop6OptionMarkerColor(0xff4b5868, inGame), cite: `row${i}-center-box @${g.blobs.center}`,
+      });
+    }
   }
 }
 
-function pushOptionAccountOps(ops, strings) {
+function pushOptionNetworkOps(ops, strings) {
+  const A = ROP6_OPTION_NETWORK_AREAS;
+  ops.push({
+    t: 'text', str: strings.networkUid ?? ROP6_OPTION_EXTRA_LABELS.networkUid,
+    cx: A.title.x + 8, cy: rectCy(A.title), w: A.title.w, color: ROP6_OPTION_TITLE_STYLE.color,
+    size: ROP6_OPTION_TITLE_STYLE.size, slot: ROP6_OPTION_TITLE_STYLE.slot,
+    align: 'left', cite: 'm_pnlUserID_TitleArea left caption (beside the black UID well)',
+  });
+  ops.push({
+    t: 'text', str: strings.offlineUid ?? ROP6_OPTION_EXTRA_LABELS.offlineUid,
+    cx: rectCx(A.text), cy: rectCy(A.text), w: A.text.w, color: ROP6_OPTION_CENTER_STYLE.color,
+    size: ROP6_OPTION_CENTER_STYLE.size, slot: ROP6_OPTION_CENTER_STYLE.slot,
+    align: 'center', cite: 'm_pnlUserID_TextArea offline UID placeholder',
+  });
+}
+
+function pushOptionAccountOps(ops, strings, markers, inGame) {
   for (let i = 0; i < 4; i += 1) {
     const box = ROP6_OPTION_ACCOUNT_TITLES[i];
     ops.push({
-      t: 'text', str: strings.accountTitle[i], cx: box.x + box.w, cy: rectCy(box),
+      t: 'text', str: strings.accountTitle[i], cx: box.x + box.w, cy: rectCy(box), w: box.w,
       color: ROP6_OPTION_TITLE_STYLE.color, size: ROP6_OPTION_TITLE_STYLE.size, slot: ROP6_OPTION_TITLE_STYLE.slot,
       align: ROP6_OPTION_TITLE_STYLE.align, cite: 'OnDraw_AccountOption_Title @0x17adb5',
     });
     ops.push({
-      t: 'marker', x: box.x, y: box.y, w: box.w, h: box.h,
-      color: 0xff818fa1, cite: `account-title-box @${box.blob}`,
+      t: 'text', str: strings.accountPlaceholder ?? ROP6_OPTION_EXTRA_LABELS.accountPlaceholder,
+      cx: box.x + box.w + 28, cy: rectCy(box), w: box.w, color: 0xffeceff4,
+      size: ROP6_OPTION_CENTER_STYLE.size, slot: ROP6_OPTION_CENTER_STYLE.slot,
+      align: 'left', cite: 'offline account placeholder (runtime input echo refused)',
     });
+    if (markers) {
+      ops.push({
+        t: 'marker', x: box.x, y: box.y, w: box.w, h: box.h,
+        color: rop6OptionMarkerColor(0xff818fa1, inGame), cite: `account-title-box @${box.blob}`,
+      });
+    }
   }
 }
 
@@ -187,15 +246,15 @@ function resolveOptionBottomStates(showBottom, ingameBar, inGame, view) {
   ];
 }
 
-function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view }) {
+function pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view, emitMarkers }) {
   for (const s of states) {
     ops.push({ t: 'sprite-state', ...s, state: s.visible ? 1 : 0, cite: '__ShowCommonUI @0x17b020 + ChangeState @0x1bc430' });
   }
   const B = ROP6_OPTION_BUTTONS;
   const markBtn = (key, on) => {
-    if (!on) return;
+    if (!on || !emitMarkers) return;
     const r = B[key];
-    ops.push({ t: 'marker', x: r.x, y: r.y, w: r.w, h: r.h, color: 0xff818fa1, cite: `${key}-touch-box @${r.blob}` });
+    ops.push({ t: 'marker', x: r.x, y: r.y, w: r.w, h: r.h, color: rop6OptionMarkerColor(0xff818fa1, inGame), cite: `${key}-touch-box @${r.blob}` });
   };
   if (showBottom && ingameBar) {
     markBtn('defaultBtn', true);
@@ -245,13 +304,15 @@ export function optionOps({ shot, strings, view = {} } = {}) {
   const ops = [];
   const mode = view.mode || shot.mode || 'ingame';
   const inGame = mode === 'ingame';
+  const emitMarkers = view.debugMarkers === true || !inGame;
   const arg56c = (shot.createArg ?? view.createArg) ? 1 : 0;
   const ingameBar = inGame && arg56c === 0;
-  pushOptionTabTextAndMarkerOps(ops, shot, strings);
-  pushOptionRowOps(ops, shot, strings);
-  if (shot.tab === 3) pushOptionAccountOps(ops, strings);
+  pushOptionTabTextAndMarkerOps(ops, shot, strings, emitMarkers, inGame);
+  pushOptionRowOps(ops, shot, strings, emitMarkers, inGame);
+  if (shot.tab === 2) pushOptionNetworkOps(ops, strings);
+  if (shot.tab === 3) pushOptionAccountOps(ops, strings, emitMarkers, inGame);
   const showBottom = shot.tab === 0 || shot.tab === 1;
   const states = resolveOptionBottomStates(showBottom, ingameBar, inGame, view);
-  pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view });
+  pushOptionBottomAndSpriteOps(ops, shot, states, { showBottom, ingameBar, inGame, view, emitMarkers });
   return ops;
 }

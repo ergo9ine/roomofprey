@@ -1,5 +1,7 @@
 # AGY evidence-only read gate (Windows)
 
+> [문서 허브](../../../docs/README.md) · [QA·검증](../../../docs/QA_AND_VERIFICATION.md)
+
 AGY의 증거 수집 작업을 **도구 수준 읽기 전용**으로 제한합니다.
 프롬프트만으로 금지하지 않고 `PreToolUse`가 파일 읽기 외의 도구 실행을
 `decision: deny`로 차단합니다. **OS 프로세스 샌드박스는 아닙니다.**
@@ -60,7 +62,7 @@ pwsh -NoProfile -NonInteractive -File tools/rop-audit/agy-readonly/launch.ps1 `
 ## 테스트
 
 ```powershell
-python -B -m unittest discover -s tests -p test_agy_readonly.py -v
+python -B -m unittest discover -s tests/python -p test_agy_readonly.py -v
 ```
 
 테스트는 임시 파일에 한정되며 모델을 호출하지 않습니다. JSON 중복 필드,
@@ -110,7 +112,7 @@ python -B -m unittest discover -s tests -p test_agy_readonly.py -v
 또는 값 불일치는 거부합니다. 성공은 **저장 증거의 정확한 회수**만 뜻하며 게임
 동작·픽셀 일치 판정이 아닙니다.
 
-추가 테스트: `python -B -m unittest discover -s tests -p 'test_agy_*.py' -v`.
+추가 테스트: `python -B -m unittest discover -s tests/python -p 'test_agy_*.py' -v`.
 
 ## 한계와 실패 처리
 
@@ -127,6 +129,6 @@ python -B -m unittest discover -s tests -p test_agy_readonly.py -v
 
 공식 근거:
 
-- [AGY Hooks: workspace configuration and hard deny](https://www.agy.dev/docs/hooks/)
-- [AGY Terminal Sandbox: workspace read-write mounts](https://www.agy.dev/docs/sandbox/)
-- [AGY CLI Permissions](https://www.agy.dev/docs/permissions/#cli-fine-grained-permissions)
+- AGY Hooks: workspace configuration and hard deny — https://www.agy.dev/docs/hooks/
+- AGY Terminal Sandbox: workspace read-write mounts — https://www.agy.dev/docs/sandbox/
+- AGY CLI Permissions — https://www.agy.dev/docs/permissions/#cli-fine-grained-permissions

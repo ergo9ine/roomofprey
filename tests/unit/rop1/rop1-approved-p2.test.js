@@ -17,13 +17,12 @@ import { loadLinkedText } from '../../../src/resources/linked-text.js';
 import { createNativeCredits, creditsLastLineY, creditsRollEndYForLineCount, isCreditsRollCleared, NORMAL_STEP, PHASE0_Y0, PHASE1_THRESHOLD } from '../../../src/ui/native-credits.js';
 import { createEndingDetail, createKeywordDetail } from '../../../src/ui/native-secondary-menu.js';
 import { miniHost } from '../../helpers/s21-mini-host.js';
-import { parse } from 'acorn';
+import { skipEntryAllows } from '../../../src/packs/rop1/host/world-input.js';
 import assert from 'node:assert/strict';
 import fs, { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test, { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 import { deflateSync } from 'node:zlib';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
@@ -2568,18 +2567,8 @@ test('Approved ROP1-B223 (S02-V02): the real inspect path no longer walks throug
 // arms 0x381e0/0x381e0) and are shown interactively.
 
 // The real host admission predicate (EventMgr_KeyPressed 0x379ac..0x379c4)
-// from src/app.js: the host calls session.setSkipEvent(true) only when it
-// admits '#'.
-const appSource = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const appAst = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
-const entry = appAst.body.map(node => node.declaration ?? node)
-  .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'skipEntryAllows');
-assert.ok(entry, 'skipEntryAllows must exist in src/app.js');
-const skipEntryAllows = vm.runInNewContext(`(${appSource.slice(entry.start, entry.end)})`, {
-  GAME_PACK: { id: 1 },
-  isRoomIdle: snap => snap.wait === null && (snap.queue?.length ?? 0) === 0,
-});
-
+// from the modular world-input lane: the host calls session.setSkipEvent(true)
+// only when it admits '#'.
 const readJson = name => JSON.parse(readFileSync(new URL(`../public/assets/${name}`, __TESTS_URL), 'utf8'));
 const mapsJson = readJson('maps.json');
 const spritesJson = readJson('sprites.json');
@@ -3778,13 +3767,11 @@ function synthetic(funcs, conds) {
   return session;
 }
 
-const source = readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-const entry = ast.body.map(node => node.declaration ?? node)
-  .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'skipEntryAllows');
-const skipEntry = pack => vm.runInNewContext(`(${source.slice(entry.start, entry.end)})`, {
-  GAME_PACK: { id: pack }, isRoomIdle: snap => snap.wait === null && snap.queue.length === 0,
-});
+const skipEntry = pack => (snap, choiceState = null) => skipEntryAllows(
+  snap,
+  choiceState,
+  { runtime: { gamePack: { id: pack } } },
+);
 
 test('Approved ROP1-B252 (S09-02): the host admits # at choice phase 0 only, never during the 8 animation frames', () => {
   const allows = skipEntry(1);
@@ -3967,9 +3954,18 @@ describe('Approved ROP1-B256: minigame entry starts with an empty key latch', ()
       const latch = roomLatch(kind);
       c.session.nativeCursorInput = latch;
       // Count popup glyph paints to prove the instruction box really painted.
+      // The modular mount resolves `assets.font` from the host's bitmap-font
+      // cell, so wrap that live seam rather than the asset accessor.
       const baseAssets = c.minigameAssets();
+      const baseFont = baseAssets.font ?? {};
       let glyphs = 0;
-      c.minigameAssets = () => ({ ...baseAssets, font: { drawGlyph() { glyphs += 1; } } });
+      c.state.assets.bitmapFont = {
+        ...baseFont,
+        drawGlyph(...args) {
+          glyphs += 1;
+          return baseFont.drawGlyph?.(...args);
+        },
+      };
 
       const loading = c.mountMinigame(0);
       assert.ok(c.mg?.controller, 'the real mountMinigame installed the controller');

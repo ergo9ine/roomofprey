@@ -164,10 +164,11 @@ export const cases = [
       // (2) the shell verb sees the mount in trophy mode.
       const st = await page.evaluate(ccShell('state()'));
       assert.deepEqual([st.mode, st.sub, st.art, st.playing, st.mark], [0, 0, false, null, false]);
-      // (3) sound rail -> mode:3; the enter edge runs the BGM backup when the
-      // loop controller exposes its sound-mode verbs (H-CC5), else refuses
-      // BY NAME (the order itself is pinned in-process, 15/15).
-      const soundTap = await page.evaluate(ccShell('tap(915, 396)'));
+      // (3) sound rail -> mode:3 (anchored Form 21 left rail x=158,y=390,w=220,h=104);
+      // the enter edge runs the BGM backup when the loop controller exposes its
+      // sound-mode verbs (H-CC5), else refuses BY NAME (the order itself is
+      // pinned in-process, 15/15).
+      const soundTap = await page.evaluate(ccShell('tap(165, 396)'));
       assert.equal(soundTap.intent.kind, 'mode');
       assert.equal(soundTap.intent.mode, 3);
       const sEnter = await rop6Oracle(page);
@@ -176,14 +177,16 @@ export const cases = [
         sEnter.rop6CollectionAudio === 'soundmode:enter' || sEnter.rop6CollectionRefused === 'rop6-collection-audio-hostless',
         `enter edge: backup or named refusal (audio=${sEnter.rop6CollectionAudio} refused=${sEnter.rop6CollectionRefused})`,
       );
-      // (4) sound row 0 on a fresh switch: locked, no button (device-true).
-      const rowTap = await page.evaluate(ccShell('tap(29, 209)'));
+      // (4) sound row 0 on a fresh switch: locked, no button (device-true;
+      // anchored Form 21 base x=377,y=86, viewBtn abs 402,119).
+      const rowTap = await page.evaluate(ccShell('tap(410, 140)'));
       assert.equal(rowTap.intent.kind, 'none');
       const sRow = await rop6Oracle(page);
       assert.match(String(sRow.rop6CollectionTap), /^none:locked-row-no-button/, 'fresh switch: the sound row has no button');
-      // (5) back to trophy: the fresh claim button is disarmed (rewardable 0).
-      await page.evaluate(ccShell('tap(915, 83)'));
-      const claimTap = await page.evaluate(ccShell('tap(49, 228)'));
+      // (5) back to trophy (left rail x=158,y=78,w=220,h=104): the fresh claim
+      // button is disarmed (rewardable 0; claimBtn abs 1099,138,w=127,h=101).
+      await page.evaluate(ccShell('tap(165, 83)'));
+      const claimTap = await page.evaluate(ccShell('tap(1120, 160)'));
       assert.equal(claimTap.intent.kind, 'none');
       const sClaim = await rop6Oracle(page);
       assert.match(String(sClaim.rop6CollectionTap), /^none:trophy-body-untappable/, 'fresh switch: no claim button armed');

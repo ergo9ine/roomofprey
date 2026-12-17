@@ -1880,12 +1880,12 @@ test('rop6-gate lanes: a failing case is fail with its text; known-red only when
 });
 
 test('rop6-gate lanes: drift makes the lane INCOMPLETE (and worth one re-run only when every case passed)', () => {
-  const drift = [{ file: 'src/app.js', before: 'a', after: 'b' }];
+  const drift = [{ file: 'src/entry.js', before: 'a', after: 'b' }];
   const report = qaReport({ status: 'INCOMPLETE', drift, gateNote: 'Source drift during run (1 file(s) changed). INCOMPLETE, never PASS.' });
   const { outDir } = laneFixture(report);
   const ev = evaluateLane({ lane: { id: 'desktop' }, plan: PLAN_AB, run: runOf(stdoutFor(outDir, report), { exitCode: 1 }), outDir });
   assert.equal(ev.status, 'incomplete');
-  assert.match(ev.notes.join(' '), /source drift during the run: 1 file\(s\), e\.g\. src\/app\.js/);
+  assert.match(ev.notes.join(' '), /source drift during the run: 1 file\(s\), e\.g\. src\/entry\.js/);
   assert.equal(isDriftOnly(ev), true);
   const failing = qaReport({ status: 'INCOMPLETE', drift, results: [{ id: 'rop6-a', status: 'FAIL', elapsedMs: 1, layer: 'l', failure: 'x' }, { id: 'rop6-b', status: 'PASS', elapsedMs: 1, layer: 'l' }] });
   const f = laneFixture(failing);
@@ -2231,7 +2231,7 @@ for (const c of selected) {
 }
 const failed = results.filter((r) => r.status === 'FAIL').length;
 const driftNow = (behavior.driftOnAttempts || {})[mod] || [];
-const drift = driftNow.includes(attempt) ? [{ file: 'src/app.js', before: 'a', after: 'b' }] : [];
+const drift = driftNow.includes(attempt) ? [{ file: 'src/entry.js', before: 'a', after: 'b' }] : [];
 let status = failed > 0 ? 'FAIL' : 'PASS';
 if (status === 'PASS' && drift.length > 0) status = 'INCOMPLETE';
 mkdirSync(out, { recursive: true });

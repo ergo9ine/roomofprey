@@ -14,7 +14,12 @@ import { SPLASH_CADENCE_MS, SPLASH_COUNTER_LIMIT, splashTickDue } from '../../..
 import { createSoftwareCanvas } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { readPack1ApkMember } from '../../../tools/rop-audit/rop1-opening-resource-fast-audit.mjs';
 import { createS14Browser } from '../../helpers/rop1-s14-browser.js';
-import { hostContext, settle } from '../../helpers/s07-host.js';
+import {
+  createRop1FlatView,
+  createRop1HostContext,
+  disposeRop1HostContext,
+  settle,
+} from '../../helpers/rop1-host-test-harness.js';
 import { frameBrowser } from '../../helpers/s21-frame-browser.js';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -106,22 +111,7 @@ function createOpeningCadenceHost({ pack = 1, readCost = 0 } = {}) {
   trackNativeNotebookColor(session);
   session.startNewGame({ deferLoader: true });
 
-  const c = hostContext([
-    'sanitizeOptionValues',
-    'applyOptionsLive',
-    'setGameFps',
-    'runOptionIntents',
-    'commitNativeMenuOpen',
-    'closeNativeMenu',
-    'onAppHidden',
-    'onAppVisible',
-    'pauseTimerForAppHide',
-    'resumeTimerAfterAppShow',
-    'backToTitle',
-    'frameLoop',
-    'nextTickAnchor',
-    'gameStep',
-  ], {
+  const c = createRop1HostContext({
     GAME_PACK: { id: pack },
     GAME_TICK_MS: 55,
     OPTION_FPS,
@@ -298,6 +288,7 @@ function createOpeningCadenceHost({ pack = 1, readCost = 0 } = {}) {
     setWork(w) { workMs = w; },
     setClock(t) { clock = t; },
     getClock() { return clock; },
+    dispose() { disposeRop1HostContext(c); },
     async poll(t) {
       clock = t;
       c.frameLoop(t);
@@ -327,7 +318,20 @@ function meanIntervalMs(stamps) {
   return (stamps.at(-1) - stamps[0]) / (stamps.length - 1);
 }
 
-test('S19-V01: 60 Hz work 0/10/15/20/25 ms through shipped opening sequence keeps native start-to-start at speeds 3 and 4 and leaves speeds 0-2 unchanged', async () => {
+function cadenceHostFactory(t) {
+  const hosts = [];
+  t.after(() => {
+    for (const h of hosts) h.dispose();
+  });
+  return (options) => {
+    const h = createOpeningCadenceHost(options);
+    hosts.push(h);
+    return h;
+  };
+}
+
+test('S19-V01: 60 Hz work 0/10/15/20/25 ms through shipped opening sequence keeps native start-to-start at speeds 3 and 4 and leaves speeds 0-2 unchanged', async (t) => {
+  const newHost = cadenceHostFactory(t);
   const vsyncMs = 1000 / 60;
   const works = [0, 10, 15, 20, 25];
 
@@ -336,7 +340,7 @@ test('S19-V01: 60 Hz work 0/10/15/20/25 ms through shipped opening sequence keep
     for (let speedIdx = 0; speedIdx < OPTION_FPS.length; speedIdx += 1) {
       const byWork = new Map();
       for (const workMs of works) {
-        const h = createOpeningCadenceHost({ pack: 1 });
+        const h = newHost({ pack: 1 });
         selectOptionSpeed(h.c, speedIdx);
         h.setWork(workMs);
         // Fresh new-game opening begins on loader6 (50 ms menu cadence), then
@@ -427,13 +431,14 @@ test('S19-V01: 60 Hz work 0/10/15/20/25 ms through shipped opening sequence keep
   }
 });
 
-test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and strict now + 10 > due while non-floor late polls keep B111 due boundary', async () => {
+test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and strict now + 10 > due while non-floor late polls keep B111 due boundary', async (t) => {
+  const newHost = cadenceHostFactory(t);
   // 1. A non-floor late poll keeps the Approved ROP1-B111 due boundary.
   //    At period = 55 ms, prevDeadline = 1055, poll at 1067 (12 ms late) with work = 10 ms:
   //    rawDelay = 55 - (1077 - 1055) = 33 >= 30, so the due boundary remains
   //    1055 + 55 = 1110, floorDeadline stays null, and gameplay waits until 1110.
   {
-    const h = createOpeningCadenceHost({ pack: 1 });
+    const h = newHost({ pack: 1 });
     selectOptionSpeed(h.c, 3);
     await h.poll(1000); // initialize loader6 -> map 105, period becomes 55
     assert.equal(h.c.frameLoop.nativeTimer.period, 55);
@@ -458,7 +463,7 @@ test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and stric
   //     next pace boundary 1110 (no completion+30 floor, no +10 window) and
   //     admits there; the old completion+30 floor was the defect.
   {
-    const h = createOpeningCadenceHost({ pack: 1 });
+    const h = newHost({ pack: 1 });
     selectOptionSpeed(h.c, 3);
     await h.poll(1000);
     assert.equal(h.c.frameLoop.nativeTimer.period, 55);
@@ -481,7 +486,7 @@ test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and stric
   //    without stacking halfPollTol on top of 10 ms.
   for (let speedIdx = 0; speedIdx < OPTION_FPS.length; speedIdx += 1) {
     const period = OPTION_FPS_PERIODS[speedIdx];
-    const h = createOpeningCadenceHost({ pack: 1, readCost: 0.5 });
+    const h = newHost({ pack: 1, readCost: 0.5 });
     selectOptionSpeed(h.c, speedIdx);
     await h.poll(1000); // initialize loader6 -> map 105, period = gameTickMs
     const timer = h.c.frameLoop.nativeTimer;
@@ -511,7 +516,7 @@ test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and stric
 
   // 3. Advancing armNow sample (completed=3030, armNow=3031 -> due=3061): due - 10 (3051) waits, due - 9 (3052) admits.
   {
-    const h = createOpeningCadenceHost({ pack: 1, readCost: 0.5 });
+    const h = newHost({ pack: 1, readCost: 0.5 });
     selectOptionSpeed(h.c, 3); // period = 55 ms
     await h.poll(1000);
     const timer = h.c.frameLoop.nativeTimer;
@@ -530,14 +535,15 @@ test('S19-V01: non-50 floor-clamped re-arms preserve armNow + 30 floor and stric
   }
 });
 
-test('S19-V01: floor-clamped game-period deadline stays early-admitted at strict now + 10 > due when commitNativeMenuOpen or backToTitle switches period to 50', async () => {
+test('S19-V01: floor-clamped game-period deadline stays early-admitted at strict now + 10 > due when commitNativeMenuOpen or backToTitle switches period to 50', async (t) => {
+  const newHost = cadenceHostFactory(t);
   // GMenuFrame_Initialize 0x3b260 -> MyTimer_setFrameRateMenu 0x56760 -> MyTimer_setFrameRate 0x566e8
   // writes _mTimer+8 = 50 without touching the armed kernel timer due ([_mTimer+0x18]), and
   // MIDASKernelManager::timerLoop 0x6913c..0x69224 admits any armed timer at strict now + 10 > due.
   for (let speedIdx = 0; speedIdx < OPTION_FPS.length; speedIdx += 1) {
     const period = OPTION_FPS_PERIODS[speedIdx];
     for (const transition of ['commitNativeMenuOpen', 'backToTitle']) {
-      const h = createOpeningCadenceHost({ pack: 1 });
+      const h = newHost({ pack: 1 });
       selectOptionSpeed(h.c, speedIdx);
       await h.poll(1000); // finalize loader6 -> map 105, timer.period = period
       const timer = h.c.frameLoop.nativeTimer;
@@ -580,23 +586,23 @@ test('S19-V01: floor-clamped game-period deadline stays early-admitted at strict
   }
 });
 
-test('S19-V01 browser: Chromium 60 Hz shipped new-game opening keeps native start-to-start at speeds 3 and 4 under 15 ms and 20 ms frame work', async t => {
-  const executablePath = [
-    process.env.ROP_CHROME,
-    'C:/Program Files/Google/Chrome/Application/chrome.exe',
-    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-    chromium.executablePath(),
-  ].find(p => p && existsSync(p));
-  assert.ok(executablePath, 'a headless Chromium browser is required');
-
-  const probeSource = `
-globalThis.s19CadenceProbe = (() => {
+/* Serializable Pack-1 browser probe (installed through the host boot hook). */
+function createS19CadenceProbe(c, view) {
   let extraWorkMs = 0;
-  const origRenderGame = renderGame;
-  renderGame = function patchedRenderGame(...args) {
-    if (screen === 'game' && session && !session.pendingLoader) {
+  const api = c.api;
+  const paintOwner = () => {
+    const owner = api.paintOwner;
+    return typeof owner === 'function' ? owner() : owner;
+  };
+  const isBusy = () => Boolean(
+    api.pack1FrameDelivery?.busy
+    || api.frameLoop?.nativeTimer?.busy
+    || paintOwner()?.busy?.()
+    || view.titlePaintBusy
+  );
+  const origRenderGame = api.renderGame;
+  api.renderGame = function patchedRenderGame(...args) {
+    if (view.screen === 'game' && view.session && !view.session.pendingLoader) {
       globalThis.s19Stamps.push(Math.trunc(globalThis.s19Time));
       if (extraWorkMs > 0) {
         globalThis.s19Time += extraWorkMs;
@@ -605,32 +611,26 @@ globalThis.s19CadenceProbe = (() => {
     }
     return origRenderGame.apply(this, args);
   };
-  const isBusy = () => Boolean(
-    (typeof pack1FrameDelivery !== 'undefined' && pack1FrameDelivery?.busy)
-    || frameLoop?.nativeTimer?.busy
-    || paintOwner?.busy?.()
-    || (typeof titlePaintBusy !== 'undefined' && titlePaintBusy)
-  );
   return {
     setExtraWork(ms) { extraWorkMs = ms; },
     prepareMainMenuAtSpeed(idx) {
-      if (screen !== 'title' || titleMenu?.state?.view !== 'main') {
-        backToTitle({ mainMenu: true });
+      if (view.screen !== 'title' || view.titleMenu?.state?.view !== 'main') {
+        api.backToTitle({ mainMenu: true });
       }
-      return setGameFps(OPTION_FPS[idx]);
+      return api.setGameFps(globalThis.OPTION_FPS[idx]);
     },
     resetStamps() { globalThis.s19Stamps.length = 0; },
     getStamps() { return [...globalThis.s19Stamps]; },
     state: () => ({
-      screen,
+      screen: view.screen,
       busy: isBusy(),
-      live: typeof pack1InputLive === 'function' ? pack1InputLive() : true,
-      titleGateOpen: Boolean(titleMenu?.isTitleInputOpen?.()),
-      titleView: titleMenu?.state?.view ?? null,
-      pendingLoader: session?.pendingLoader ? { ...session.pendingLoader } : null,
-      mapId: session?.mapId ?? null,
-      period: frameLoop?.nativeTimer?.period ?? null,
-      halt: halt ? String(halt.message ?? halt) : null,
+      live: typeof api.pack1InputLive === 'function' ? api.pack1InputLive() : true,
+      titleGateOpen: Boolean(view.titleMenu?.isTitleInputOpen?.()),
+      titleView: view.titleMenu?.state?.view ?? null,
+      pendingLoader: view.session?.pendingLoader ? { ...view.session.pendingLoader } : null,
+      mapId: view.session?.mapId ?? null,
+      period: api.frameLoop?.nativeTimer?.period ?? null,
+      halt: view.halt ? String(view.halt.message ?? view.halt) : null,
     }),
     async stepRaf(targetTime) {
       globalThis.s19Time = targetTime;
@@ -642,8 +642,18 @@ globalThis.s19CadenceProbe = (() => {
       }
     },
   };
-})();
-`;
+}
+
+test('S19-V01 browser: Chromium 60 Hz shipped new-game opening keeps native start-to-start at speeds 3 and 4 under 15 ms and 20 ms frame work', async t => {
+  const executablePath = [
+    process.env.ROP_CHROME,
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    chromium.executablePath(),
+  ].find(p => p && existsSync(p));
+  assert.ok(executablePath, 'a headless Chromium browser is required');
 
   const browser = await chromium.launch({ executablePath, headless: true });
   t.after(() => browser.close());
@@ -666,6 +676,18 @@ globalThis.s19CadenceProbe = (() => {
     globalThis.cancelAnimationFrame = () => {};
   });
 
+  await page.addInitScript(({ flatViewSrc, probeSrc }) => {
+    const createRop1FlatView = eval('(' + flatViewSrc + ')');
+    const createProbe = eval('(' + probeSrc + ')');
+    globalThis.__ROP1_ON_HOST_CONTEXT__ = (c) => {
+      const view = createRop1FlatView(c);
+      globalThis.s19CadenceProbe = createProbe(c, view);
+    };
+    import('/src/ui/native-secondary-menu.js')
+      .then(module => { globalThis.OPTION_FPS = module.OPTION_FPS; })
+      .catch(() => {});
+  }, { flatViewSrc: createRop1FlatView.toString(), probeSrc: createS19CadenceProbe.toString() });
+
   await page.route('http://s19-cadence.test/**', async route => {
     const urlPath = new URL(route.request().url()).pathname;
     const file = urlPath === '/'
@@ -673,10 +695,7 @@ globalThis.s19CadenceProbe = (() => {
       : resolve(root, urlPath.startsWith('/src/') ? `.${urlPath}` : `public${urlPath}`);
     if (!file.startsWith(root + '/') && !file.startsWith(root + '\\')) return route.abort();
     if (!existsSync(file)) return route.fulfill({ status: 404, body: 'missing' });
-    let body = readFileSync(file);
-    if (urlPath === '/src/app.js') {
-      body = Buffer.from(body.toString('utf8') + '\n' + probeSource);
-    }
+    const body = readFileSync(file);
     const contentType = {
       '.js': 'text/javascript',
       '.html': 'text/html',
@@ -692,7 +711,11 @@ globalThis.s19CadenceProbe = (() => {
   });
 
   await page.goto('http://s19-cadence.test/?game=1', { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Boolean(globalThis.s19CadenceProbe), undefined, { polling: 10 });
+  await page.waitForFunction(
+    () => Boolean(globalThis.s19CadenceProbe) && Array.isArray(globalThis.OPTION_FPS),
+    undefined,
+    { polling: 10 },
+  );
 
   let now = 100_000;
   for (let i = 0; i < 120; i += 1) {

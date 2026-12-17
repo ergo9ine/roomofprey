@@ -1,15 +1,47 @@
-import { MiniGameSession } from '../../src/minigames/session.js';
-import { mountMiniGame } from '../../src/minigames/view.js';
-import { hostContext, hostFunctions, settle } from './s07-host.js';
-import vm from 'node:vm';
 import { GameSession } from '../../src/game/vm.js';
 import { createBusyFrame } from '../../src/ui/busy-frame.js';
 import { readFileSync } from 'node:fs';
-import { native565RasterCanvas } from '../../src/render/native-presentation.js';
-import { attachRop1Display } from '../../src/render/rop1-display.js';
+import { createRop1HostContext, settle } from './rop1-host-test-harness.js';
 
-// Successful, controlled art IO and a DOM/canvas double. No APK assets or
-// audit outputs are used; tests exercise the real mounted view and host.
+/** Deterministic synthetic manifest/sprite banks for the mounted MiniGame view. */
+function miniAssetBanks(id) {
+  const wallSprites = id === 0
+    ? JSON.parse(readFileSync(new URL('../../public/assets/sprites.json', import.meta.url), 'utf8')).sprites : null;
+  const fallbackSprite = { parsed: { sequences: [{ frameCount: 1, frames: [] }, { frameCount: 1, frames: [] }] } };
+  const spriteByName = new Map((wallSprites ?? []).map(entry => [entry.name, entry]));
+  const baseSpriteGet = spriteByName.get.bind(spriteByName);
+  spriteByName.get = name => baseSpriteGet(name) ?? fallbackSprite;
+
+  const counts = {
+    'i/_IMG_M_0_00': 20, 'i/_IMG_M_0_01': 3, 'i/_IMG_M_2': 9, 'i/_IMG_M_4': 13,
+    'i/_IMG_TN': 1,
+  };
+  const imageById = new Map();
+  const recordByName = new Map();
+  const addRecord = name => {
+    const imageIds = [];
+    for (let index = 0; index < (counts[name] ?? 32); index += 1) {
+      const imageId = `${name}#${index}`;
+      imageById.set(imageId, { id: imageId, src: `https://art.invalid/${name}/${index}`, format: 'png' });
+      imageIds.push(imageId);
+    }
+    recordByName.set(name, { imageIds });
+    return recordByName.get(name);
+  };
+  const baseRecordGet = recordByName.get.bind(recordByName);
+  recordByName.get = name => baseRecordGet(name) ?? addRecord(name);
+  return { sprites: spriteByName, manifest: { recordByName, imageById } };
+}
+
+/**
+ * Successful, controlled art IO and a DOM/canvas double over the real modular
+ * minigame lane. No APK assets or audit outputs are used; tests exercise the
+ * real mounted view, the real `mountMinigame` owner and the real host frame
+ * loop (`c.frameLoop` / `c.gameStep`).
+ * @param {any} t node:test context (for `t.after`)
+ * @param {number} [id]
+ * @returns {Promise<any>}
+ */
 export async function miniHost(t, id = 2) {
   let releaseArt;
   const art = new Promise(resolve => { releaseArt = resolve; });
@@ -129,38 +161,74 @@ export async function miniHost(t, id = 2) {
     return { width: bytes.getUint32(16), height: bytes.getUint32(20) };
   };
   const container = new Element('div');
+  const frameWrap = new Element('div');
+  const panels = new Element('div');
   doc.append(container);
-  const wallSprites = id === 0
-    ? JSON.parse(readFileSync(new URL('../../public/assets/sprites.json', import.meta.url), 'utf8')).sprites : null;
-  const assets = {
-    frame: () => 1,
-    groupChildren: name => Array.from({ length: name === 'i/_IMG_M_0_00' ? 20 : name === 'i/_IMG_M_0_01' ? 3
-      : name === 'i/_IMG_M_2' ? 9 : name === 'i/_IMG_M_4' ? 13 : 32 },
-      (_, i) => ({ url: `https://art.invalid/${name}/${i}`, format: 'png' })),
-    sprite: name => wallSprites?.find(entry => entry.name === name)
-      ?? { parsed: { sequences: [{ frameCount: 1, frames: [] }, { frameCount: 1, frames: [] }] } },
+  const { sprites, manifest } = miniAssetBanks(id);
+  const gate = {
+    generation: 1,
+    issue() { this.generation += 1; return this.generation; },
+    current() { return this.generation; },
+    isCurrent: token => token === host?.request,
   };
-  const c = hostContext(['mountMinigame'], {
-    request: 1, session: { gamePack: { id: 1 }, nativeRandom: null },
-    MiniGameSession, mountMiniGame, minigameAssets: () => assets,
-    native565RasterCanvas, attachRop1Display,
-    slateLimits: () => undefined, mg: null, pack1Gesture: undefined,
-    destroyMinigame() {}, closeNativeMenuSilent() {}, pauseTimer() {}, resumeTimer() {},
-    timerRun: { running: false, minutes: 0 }, panelMinigame: container, frameWrap: {},
-    canvas: {}, panelsEl: {}, presentMini: () => ({}), consumeMiniTimerPaint: () => false,
-    handleMiniTimerPaint() {}, syncChrome() {}, lastPanelSig: null,
-    onMiniExit() {}, playEffectSound() {}, document: doc, gameFrame: 1,
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 1 },
+    gate,
+    token: 1,
+    request: 1,
+    session: { gamePack: { id: 1 }, nativeRandom: null },
+    doc,
+    dom: { panelMinigame: container, frameWrap, panels, canvas: {} },
+    screen: 'game',
+    gameFrame: 1,
+    timerRun: { running: false, minutes: 0 },
+    lastPanelSig: null,
+    mg: null,
+    performance: { now: () => 1000 },
+    Date: { now: () => 1000 },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame: () => {},
+    runtime: { document: doc },
     audioOwner: { stopBgm: () => { tracks.push('stop'); events.push('stop'); } },
     ensureTrack: key => { tracks.push(key); events.push(key); },
-    gate: { isCurrent: token => token === c.request },
+    pauseTimer: () => {},
+    resumeTimer: () => {},
+    syncChrome: () => {},
+    playEffectSound: () => {},
+    renderGame: () => {},
     pauseWithBoundary(error) { throw error; },
-    frameLoop: Object.assign(() => {}, { miniFrame: null }),
+    api: {
+      // Inert audio seams the minigame/frame lanes resolve through `c.api`.
+      serviceNativeMapBgm: () => {},
+      desiredTrackKey: () => null,
+      nativeMapBgmKey: () => null,
+      isOptionsAudioHeld: () => false,
+    },
   });
   host = c;
+  c.state.assets.sprites = sprites;
+  c.state.assets.manifest = manifest;
+  Object.defineProperty(c, 'document', {
+    configurable: true,
+    enumerable: true,
+    get: () => c.doc,
+    set: value => { c.doc = value; },
+  });
+  // The extracted mount used to receive these as free variables; clear the
+  // frame-loop gesture/delivery handles so the fixture matches that shape.
+  c.api.pack1Gesture = undefined;
+  c.api.pack1FrameDelivery = undefined;
   t.after(() => { c.mg?.view?.destroy(); Object.assign(globalThis, previous); });
   return { c, container, paints, tracks, events, canvases, async release() { releaseArt(); await settle(); }, id };
 }
 
+/**
+ * Loader-pump fixture: the real VM session plus the real modular `frameLoop`
+ * and `gameStep` owners (no source-extracted functions).
+ * @param {any} t node:test context
+ * @param {number} [id]
+ * @returns {Promise<any>}
+ */
 export async function miniLoaderPump(t, id = 2) {
   const h = await miniHost(t, id), c = h.c;
   const session = new GameSession({ mapsJson: { maps: [{ id: 0, imageId: 0,
@@ -168,6 +236,16 @@ export async function miniLoaderPump(t, id = 2) {
     functions: { chunks: [{ id: 0, hex: '' }, { id: 1, hex: `13${id.toString(16).padStart(2, '0')}` }] },
     strings: { entries: [] } }] }, spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 240, h: 206 } } });
   session.loadMap(0); session.drainEffects(); session.tick(); session.drainEffects();
+  // `GameSession.snapshot()` clones `pendingLoader`, while the frame-loop
+  // loader-ownership receipt compares the live loader object by identity.
+  // Keep the live object visible on snapshots so the real Process can admit
+  // the fixture's loader8 owner.
+  const rawSnapshot = session.snapshot.bind(session);
+  session.snapshot = () => {
+    const snap = rawSnapshot();
+    if (snap.pendingLoader && session.pendingLoader) snap.pendingLoader = session.pendingLoader;
+    return snap;
+  };
   let clock = 1000;
   Object.assign(c, { session, GAME_PACK: { id: 1 }, screen: 'game',
     miniLoaderOwner: { session, request: 1, mapId: 0, miniId: id, loader: session.pendingLoader },
@@ -184,7 +262,8 @@ export async function miniLoaderPump(t, id = 2) {
     tickTimer() {}, processEffects() {}, checkMiniRoomExpiry() {},
     consumeNativeChoicePoint() {}, INSPECT: false,
   });
-  vm.runInContext(hostFunctions(['frameLoop', 'gameStep']), c);
+  c.runtime.dateNow = () => clock;
+  c.runtime.perfNow = () => clock;
   c.frameLoop.nativeTimer = { period: 55, deadline: 1000, epoch: 0, busy: false };
   return { ...h, frame(time) { clock = time; c.frameLoop(time); }, time(time) { clock = time; } };
 }

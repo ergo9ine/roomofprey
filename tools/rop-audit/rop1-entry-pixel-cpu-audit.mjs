@@ -8,11 +8,9 @@ import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { runAuditPool } from './rop1-recheck-batch.mjs';
 import { entryCommands, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
 import { compare565, nativeFrameBytes, runCpuJob, saveNativeFrame, verifyCpuRuntime } from './rop1-cpu-render-harness.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
 import { verifyNativeCommands, compareExpanded565 } from './rop1-mini-action-pixel-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -72,13 +70,11 @@ export async function compareEntryGroup(root, native, ids, frameCount, imageDir,
     const bootContext = host.canvas.getContext('2d');
     bootContext.fillStyle = '#000';
     bootContext.fillRect(0, 0, 240, 400);
-    // The shared pre-C0 host never needed the room-title floor badge.
-    // Restore the production function and its real imported dependency for
-    // active C0 frames; a stub here would hide differences in maps 0..33.
-    const appSource = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+    // The shared host now builds the modular Pack-1 lanes directly, so the
+    // room-title floor badge, banner text and dialogue reveal owners are the
+    // real lane methods; only the minimap table binding is explicit here.
     const minimap = await import(pathToFileURL(resolve(root, 'src/game/minimap.js')).href);
     host.c.minimapAddress = minimap.minimapAddress;
-    vm.runInContext(extractHostFunctions(appSource, ['roomFloorForMap', 'mapTitleText', 'tickDialogueReveal']).source, host.c);
     // The shared scene harness normally stops before C0. Restore the real VM
     // methods for this separate normal-entry audit; do not change game files.
     assert.ok(Object.hasOwn(host.session, 'evaluateAndQueue') && Object.hasOwn(host.session, 'pump'));
@@ -184,7 +180,10 @@ export async function compareEntryGroup(root, native, ids, frameCount, imageDir,
       for (const advance of scene.placedAdvances) host.c.placedSprites.commit(advance.resourceId, advance.rendered);
     }
     return { rows, images, canvas_runtime: host.env.runtime };
-  } finally { host.env.restore(); }
+  } finally {
+    if (typeof host.env.settle === 'function') await host.env.settle();
+    host.env.restore();
+  }
 }
 
 export async function runEntryPixelAudit(root, output, { ids, frameCount = 12, shotIds = [], shotFrames = null, nativeAudit = null } = {}) {

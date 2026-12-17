@@ -346,6 +346,62 @@ export function simulateRuntimeCollision(record, opts = null) {
   return out;
 }
 
+/** B17-suppressed (all-zero) or raw mixed-sentinel (`colX=-1` with a live
+ * Y/W/H component) collision for one action. */
+function isMixedSentinelCollision(base) {
+  const suppressed = base.colX === 0 && base.colY === 0 && base.colW === 0 && base.colH === 0;
+  const rawMixed = base.colX === -1 && (base.colY !== 0 || base.colW !== 0 || base.colH !== 0);
+  return suppressed || rawMixed;
+}
+
+function isInteractiveEventId(eventId) {
+  return Number.isInteger(eventId) && eventId >= 0 && eventId !== 0xfc19;
+}
+
+/** A first-cell box is restorable only when the action still ends on the
+ * sentinel, and the box has positive integer dimensions/origin. */
+function isValidMixedFirstCellBox(lastColX, firstBox) {
+  if (lastColX !== -1 || !firstBox) return false;
+  if (!(firstBox.colW > 0 && firstBox.colH > 0)) return false;
+  return Number.isInteger(firstBox.colX) && Number.isInteger(firstBox.colY);
+}
+
+function findMixedFirstCellBox(record, action) {
+  const act = record?.actions?.[action];
+  if (!act || act.empty || !Array.isArray(act.dirs)) return null;
+  let firstBox = null;
+  let lastColX = null;
+  for (const dr of act.dirs) {
+    for (const c of dr.cells) {
+      if (!c.box) continue;
+      lastColX = c.box.colX;
+      if (c.index === 0 && c.box.colX !== -1) firstBox = c.box;
+    }
+  }
+  return isValidMixedFirstCellBox(lastColX, firstBox) ? firstBox : null;
+}
+
+/**
+ * Placed-object collision resolver shared by `world-input.js` and `room.js` cull.
+ * Returns `record.collision[action]` by default; only when B17 suppressed (or
+ * would suppress) a mixed valid-first-cell / later-sentinel box on an interactive
+ * placement with positive first-cell dimensions, restores that first cell's box.
+ */
+export function resolvePlacedSpriteCollision(record, action, eventId, policy = null) {
+  const base = Number.isInteger(action) && action >= 0 ? (record?.collision?.[action] ?? null) : null;
+  if (!base) return null;
+  if (!isMixedSentinelCollision(base)) return base;
+  if (!isInteractiveEventId(eventId)) return base;
+  const firstBox = findMixedFirstCellBox(record, action);
+  if (!firstBox) return base;
+  if (!applyRoP2Patch(resolveRoP2PatchPolicy(policy), 'ROP2-B17', 'Objects_getEvtObjCol:preserve-mixed-first-cell-box', {
+    name: record?.name ?? '', action, eventId,
+  })) {
+    return base;
+  }
+  return { colX: firstBox.colX, colY: firstBox.colY, colW: firstBox.colW, colH: firstBox.colH };
+}
+
 /* ------------------------------------------------------------------ motion */
 
 /** Hold byte (desc+0x19) regimes, Objects_drawObject 0x6d814-0x6d874 (kind 3)

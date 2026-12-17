@@ -1,5 +1,9 @@
 # 팩6 클린룸 감사 현황
 
+> [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
+>
+> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop6/index.js` 진입점 아래 `host/` (14 lanes)로 모듈화되고 공유 `src/platform/ui-stack/` 및 `FormTree`/`TreePainter`를 사용하며 (layer inversion 0건), 선언적 패치는 `core/patches/policy.js` (`ROP6-B01..B24`)에 모여 있다.
+
 회색도시 2(팩6, Gray City 2) 웹 포팅(`src/packs/rop6/**`)을 원본 APK(`회색도시2_64bit_v5.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop6-original-bug-candidates.md)는 감사 및 포트 검증 기록에서 정리된다.
 
 ## 방법
@@ -123,8 +127,8 @@ Phase 4 백로그의 미고정 내부 구현 5건 전부를 `reference/kb/rop6/`
 
 | 내부 항목 | 대상 파일 | 네이티브 근거 및 구현 |
 |---|---|---|
-| `rop6-title-spritestate-slot-unpinned` | `src/packs/rop6/core/boot.js`, `src/packs/rop6/core/save.js` | `cflUiSpriteGroup::ChangeState` (`@T 0x246c68` / `@O 0x1bc430`) 상태 → 꼬리 슬롯 테이블 고정(`ROP6_SPRITEGROUP_STATE_SLOT`: `0..4 -> 0..4`, `5 -> 3`, `-1 -> null`; `rop6SpriteGroupSlotForState`, `rop6SpriteGroupSlots`). |
-| `rop6-timer-tutorial-unmodelled` | `src/packs/rop6/core/timer.js`, `src/packs/rop6/core/boot.js`, `src/packs/rop6/core/save.js`, `tests/unit/rop6/` | `Tutorial::Run(0x16)` (`@T 0x1a56ec`, `SET_08[0x16]` -> `formId: 36`, `switchId: 21`, `steps: [502, 1]`, `doneState: 2`; `ROP6_TIMER_TUTORIAL_SPEC`, `roP6TutorialRow`, `getSwitchTutorial` / `setSwitchTutorial`, `completeTimerTutorial`) 모델링. |
+| `rop6-title-spritestate-slot-unpinned` | `src/packs/rop6/host/boot.js`, `src/packs/rop6/core/save.js` | `cflUiSpriteGroup::ChangeState` (`@T 0x246c68` / `@O 0x1bc430`) 상태 → 꼬리 슬롯 테이블 고정(`ROP6_SPRITEGROUP_STATE_SLOT`: `0..4 -> 0..4`, `5 -> 3`, `-1 -> null`; `rop6SpriteGroupSlotForState`, `rop6SpriteGroupSlots`). |
+| `rop6-timer-tutorial-unmodelled` | `src/packs/rop6/core/timer.js`, `src/packs/rop6/host/boot.js`, `src/packs/rop6/core/save.js`, `tests/unit/rop6/` | `Tutorial::Run(0x16)` (`@T 0x1a56ec`, `SET_08[0x16]` -> `formId: 36`, `switchId: 21`, `steps: [502, 1]`, `doneState: 2`; `ROP6_TIMER_TUTORIAL_SPEC`, `roP6TutorialRow`, `getSwitchTutorial` / `setSwitchTutorial`, `completeTimerTutorial`) 모델링. |
 | `rop6-screenrate-fullview-callee` | `src/packs/rop6/ui/screen-rate.js`, `tests/unit/rop6/` | `GameSwitch::SetFullView` (`@T 0x1a3dd8` / `@O 0x152fd8`, `[GS+0x329dc]`) vtbl `+0x18c` 피호출자 `cflOpenglGraphics::flChangeViewport` (`@T 0x27dea4` / `@O 0x1e1c54`; `ROP6_SCREENRATE_FULLVIEW`, `ROP6_SCREENRATE_VIEWPORT_CALLEE`) 고정. |
 | `PlayVib` (`op37`/`op38`, `@T GS+0x329de` / `@O GS+0x329da`) | `src/packs/rop6/core/audio.js`, `tests/unit/rop6/` | `cSoundEngineController::PlayVib` (`@T 0x18d970` / `@O 0x13d339`, `ROP6_OPT_VIB`, `setVibOption`, `setVibHost`, `vib`, `execute({ k: 'PlayVib', ... })`) 배선 및 진동 옵션·기능 검사 기반 안전 `navigator.vibrate(ms)` 게이트(`start=0`은 항상 정지, `start=1`은 비활성 시 억제). |
 | THEATER 미니게임 ops `225–233` 리키잉 | `src/packs/rop6/ui/screens.js`, `tests/unit/rop6/` | ops `225..233`(lockpick, jigsaw, keypad/type2/morse, dialLock, rollNumber, scratch, passDecode)에 걸쳐 정식 THEATER `ROP6_MINIGAME_OP_FORM` 및 `rop6MinigameFormForOp` 매핑 고정. |
@@ -138,7 +142,7 @@ Phase 4 백로그의 미고정 내부 구현 5건 전부를 `reference/kb/rop6/`
   2. `cflScriptBase::ScriptCompare` (`src/packs/rop6/core/vm.js` `rop6CompareOp`)
   3. `QTEElementBase::__CollisionCheck` (`src/packs/rop6/core/minigames/qte.js`)
   4. `QTEElementSlide_Node::__CollisionCheck` (`src/packs/rop6/core/minigames/qte.js`)
-  5. `GameUtilUtil::CheckCollision_BoxToBox` (`src/packs/rop6/core/minigames/lockpick.js`)
+  5. `GameUtilUtil::CheckCollision_BoxToBox` (`src/packs/rop6/core/minigames/minigame.js`)
   6. `GameUtilUtil::ITOA` (`src/packs/rop6/core/timer.js` `roP6TimerDigits`)
   7. `SetFrameBufferSizeByPercent` (`src/packs/rop6/ui/screen-rate.js`)
   8. `cSoundEngineController::CorrectVolValue` (`src/packs/rop6/core/audio.js`)
@@ -194,7 +198,7 @@ Phase 4 백로그의 미고정 내부 구현 5건 전부를 `reference/kb/rop6/`
   - [`src/packs/rop6/core/vm.js`](../src/packs/rop6/core/vm.js): `rop6HandleMonoShow` (`op71`, `54`개 출하 씬) `win = 2` 및 2번째 모노 문자열 보존·`null` 조기 반환, `openBacklog`의 잘못된 토글(`ev.auto = !ev.auto` → `if (ev.auto) ev.auto = false`) 수정 및 `closeBacklog()` 추가, `op142`/`op151` `ev.auto=false`, `op182(4,0)` `ev.skip=false`, `stepFades` 완료 슬롯 정리, `invenMerge` `<-1` 거부.
   - [`src/packs/rop6/core/save.js`](../src/packs/rop6/core/save.js) · [`core/audio.js`](../src/packs/rop6/core/audio.js): `save.js` 코스튬 API의 정체 `charCount` 클로저 → 라이브 `gs.charCount` 참조, `decodeASub('costume')` 길이 가드, `installRoP6Save` K-레인 보호; `audio.js` Theater 정지 `id === -1` 허용, `InitBgmFxVoice` 주석 정정, `op37/38` `ms` 전달, `rop6SoundActionFromBytes` 12/16B 길이 정합.
 - **부트 · 플레이 오버레이 · 호스트 (`boot.js`, `play-overlay.js`, `index.js`)**:
-  - [`src/packs/rop6/core/boot.js`](../src/packs/rop6/core/boot.js): `:3945` `pausedFrame` 함수 참조 전달로 인한 **전 포트레이트 애니메이션 영구 동결** 해소(`pausedFrame: false`), `rop6PlacedPortraits` 인수 순서 교정·화자 `nameId % 100` 정규화·실제 컷 목록 전달, `op80..91` `objUid` 기반 카메라/플래시라이트 해석, `op167/168/174` 커버/그레이·`effSpr` 레이어/모션·소폭 패닝 반올림, `EventStaffroll` 포괄 `r <= hi`·`hi = Math.min(s4.count - 1, rawHi)`·스크롤 `5/10`px, `saveOpt`의 `roomofprey6.pos` 덮어쓰기 방지, `startEpisode` `chases=0` 및 `op153/154` 탤런트 상태 정리, `13/44` 동적 활성화 스프라이트 보존.
+  - [`src/packs/rop6/host/boot.js`](../src/packs/rop6/host/boot.js): `:3945` `pausedFrame` 함수 참조 전달로 인한 **전 포트레이트 애니메이션 영구 동결** 해소(`pausedFrame: false`), `rop6PlacedPortraits` 인수 순서 교정·화자 `nameId % 100` 정규화·실제 컷 목록 전달, `op80..91` `objUid` 기반 카메라/플래시라이트 해석, `op167/168/174` 커버/그레이·`effSpr` 레이어/모션·소폭 패닝 반올림, `EventStaffroll` 포괄 `r <= hi`·`hi = Math.min(s4.count - 1, rawHi)`·스크롤 `5/10`px, `saveOpt`의 `roomofprey6.pos` 덮어쓰기 방지, `startEpisode` `chases=0` 및 `op153/154` 탤런트 상태 정리, `13/44` 동적 활성화 스프라이트 보존.
   - [`src/packs/rop6/render/play-overlay.js`](../src/packs/rop6/render/play-overlay.js): `play.option()` → `play.option9()` 호출 교정, 포트레이트 슬라이드 `dx/dy` 읽기, 컷인 프레임·`alpha`/`pctX`, 스태프롤 불투명 `#000`/`#989898`, 정확한 `@T` Z-오더(`fade0` 뒤 포트레이트/컷인/스태프롤), `sliceRop6TypingPlan` `blockLines`/`letterSpace`, 백로그 종료 시 `play.closeBacklog()` 호출.
   - [`src/packs/rop6/index.js`](../src/packs/rop6/index.js): 이중 `rop6CouponNetEnsure` 제거(단일 `play.net` 공유로 `clear all`/상점/컬렉션 분할 두뇌 해소), 허브 옵션 `rop6OptRate.countdown` 구동, 인게임 `CollectionMenu`(`stepArt(1)`, 취소 시 `restoreBgm()`, 메달 팝업)·`Costume`(스토어 동기화·팝업 응답)·`OptionMenu`(`exitMain`), `rop6EnterMainMenu` 순서, 레터박스 리사이즈 동결 해소, `Escape` 처리 일원화, `rop6SessionDispose`/`rop6ExitToSelector`의 `#rop6-eb-inputs`/`#rop6-thm-field` DOM 정리, Theater 포인터 다운/무브/업 및 `S.play` 지연 타이머 배선.
 - **네트워크 · 오프라인 브리지 · MistTheater (`net.js`, `offline-server.js`, `theater*`)**:

@@ -66,7 +66,7 @@ import {
   createRoP3CreditsState, stepRoP3Credits, roP3CreditsKeyPress,
   describeRoP3CreditsDraw, paintRoP3CreditsPlan, rope3LineCount,
 } from '../render/credits.js';
-import { hudTapKey } from '../render/hud.js';
+import { hudTapKey } from '../core/hud-input.js';
 import { charTapOutcome, charInfoTapOutcome, charDscTapOutcome } from '../render/secondary.js';
 import {
   ROP3_COLLMAIN, ROP3_COLLMAIN_ROUTES, ROP3_ENDING_MENU,

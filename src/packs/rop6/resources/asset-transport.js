@@ -113,11 +113,123 @@ export function rop6Ph2ParseContentRange(v) {
   return { start: Number(m[1]), end: Number(m[2]) + 1, total: m[3] === '*' ? null : Number(m[3]) };
 }
 
+/** @param {any} signal @returns {boolean} */
+function signalAborted(signal) {
+  try { return !!(signal && signal.aborted); } catch { return false; }
+}
+
+/** @param {any} signal @returns {any} the signal's abort reason, or a fresh AbortError */
+function abortErrorOf(signal) {
+  try {
+    const reason = signal && signal.reason;
+    if (reason && typeof reason === 'object') return reason;
+    if (reason instanceof Error) return reason;
+  } catch { /* expected: a hostile reason getter falls through to a fresh AbortError */ }
+  return Object.assign(new Error('aborted'), { name: 'AbortError' });
+}
+
 /**
- * `fetchRange(rel, start, endExclusive)` -> {bytes, whole, total, start, end}.
+ * Forward one external AbortSignal to `onAbort`: fires immediately when the
+ * signal is already aborted, otherwise on its (one-shot) `abort` event.
+ * @param {any} signal @param {(err: any) => void} onAbort @returns {() => void} detach (removeEventListener)
+ */
+function linkAbortSignal(signal, onAbort) {
+  if (!signal || (typeof signal !== 'object' && typeof signal !== 'function')) return () => {};
+  if (signalAborted(signal)) {
+    onAbort(abortErrorOf(signal));
+    return () => {};
+  }
+  if (typeof signal.addEventListener !== 'function') return () => {};
+  const handler = () => onAbort(abortErrorOf(signal));
+  try {
+    signal.addEventListener('abort', handler, { once: true });
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      if (typeof signal.removeEventListener === 'function') signal.removeEventListener('abort', handler);
+    } catch { /* expected: forwarding-listener cleanup is best-effort */ }
+  };
+}
+
+/** @param {any} callOpts @returns {any} a per-call signal from `{signal}` or a bare signal, else null */
+function callSignalOf(callOpts) {
+  if (!callOpts || (typeof callOpts !== 'object' && typeof callOpts !== 'function')) return null;
+  try {
+    if (callOpts.signal && typeof callOpts.signal === 'object') return callOpts.signal;
+  } catch { return null; }
+  return typeof callOpts.addEventListener === 'function' ? callOpts : null;
+}
+
+/**
+ * One Range read's abort wiring: the external signals (construction +
+ * per-call) forwarded onto the request's own AbortController — the signal
+ * fetch sees, and the one aborted on timeout — plus the race reject an
+ * external abort settles through. `detachAll` removes every forwarding
+ * listener (no leak past the read).
+ * @param {any} opts {constructionSignal, callSignal, useTimeout}
+ */
+function setupRangeAbort(opts) {
+  const extSignals = [opts.constructionSignal, opts.callSignal].filter((s) => s && (typeof s === 'object' || typeof s === 'function'));
+  const ac = (opts.useTimeout || extSignals.length > 0) && typeof AbortController === 'function' ? new AbortController() : null;
+  let rejectRace = null;
+  const onExternalAbort = (err) => {
+    try { if (ac) ac.abort(err); } catch { try { ac?.abort(); } catch { /* expected: aborting the request controller is best-effort */ } }
+    if (rejectRace) {
+      const reject = rejectRace;
+      rejectRace = null;
+      reject(err instanceof Error ? err : Object.assign(new Error('aborted'), { name: 'AbortError' }));
+    }
+  };
+  const detachAbortLinks = extSignals.map((extSignal) => linkAbortSignal(extSignal, onExternalAbort));
+  return {
+    ac,
+    extSignals,
+    /** @param {any} fn */
+    setRaceReject(fn) { rejectRace = fn; },
+    clearRaceReject() { rejectRace = null; },
+    detachAll() {
+      for (const detach of detachAbortLinks) { try { detach(); } catch { /* expected: forwarding-listener cleanup is best-effort */ } }
+    },
+  };
+}
+
+/** @param {any} opts {res, bytes, rel, start, end, st} */
+function rangeResultOf(opts) {
+  const { res, bytes, rel, start, end, st } = opts;
+  if (res.status === 200) {
+    st.whole += 1;
+    return { bytes, whole: true, total: bytes.length, start: 0, end: bytes.length };
+  }
+  st.partial += 1;
+  const cr = rop6Ph2ParseContentRange(res.headers && res.headers.get('content-range'));
+  if (!cr || cr.start !== start || cr.end !== start + bytes.length) {
+    throw rop6AssetError('bad-record', `${rel}: 206 with Content-Range '${res.headers && res.headers.get('content-range')}' for [${start},${end}) (${bytes.length} B)`, { rel });
+  }
+  return { bytes, whole: false, total: cr.total, start: cr.start, end: cr.end };
+}
+
+/** @param {any} opts {fetchImpl, readBody, url, init, extSignals} @returns {Promise<{r: any, body: any}>} */
+async function rangeFetchWork(opts) {
+  for (const extSignal of opts.extSignals) {
+    if (signalAborted(extSignal)) throw abortErrorOf(extSignal);
+  }
+  const r = await opts.fetchImpl(opts.url, opts.init);
+  if (r.status !== 206 && r.status !== 200) throw Object.assign(new Error(`HTTP ${r.status}`), { rop6Status: r.status });
+  const body = opts.readBody ? await opts.readBody(r) : new Uint8Array(await r.arrayBuffer());
+  return { r, body };
+}
+
+/**
+ * `fetchRange(rel, start, endExclusive, {signal}?)` -> {bytes, whole, total, start, end}.
  * 206 -> the slice (Content-Range checked); 200 -> the whole file (`whole`).
  * A key that failed backs off (no request) for base x 2^(n-1) ms (cap 30 s);
- * an `online` event forgets every backoff.
+ * an `online` event forgets every backoff. An external `signal` (this
+ * transport's construction option, or a per-call one) is forwarded onto the
+ * request's AbortController — the signal fetch sees — and raced against the
+ * timeout, so an external abort settles the read at once; forwarding
+ * listeners are removed when the read settles.
  */
 export function createRoP6RangeFetch({
   base,
@@ -142,7 +254,7 @@ export function createRoP6RangeFetch({
   if (win && typeof win.addEventListener === 'function') {
     win.addEventListener('online', onOnline, signal ? { signal } : undefined);
   }
-  const fr = async (rel, start, end) => {
+  const fr = async (rel, start, end, callOpts = null) => {
     const key = rel;
     const b = backoff.get(key);
     if (b && now() < b.next) {
@@ -153,28 +265,38 @@ export function createRoP6RangeFetch({
     let res;
     let rawBytes;
     const useTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0;
-    const ac = useTimeout && typeof AbortController === 'function' ? new AbortController() : null;
+    // External signals (the construction `signal`, plus a per-call
+    // `{signal}`) are forwarded onto this request's own AbortController —
+    // the one handed to fetch and aborted on timeout — so an external abort
+    // and a timeout race the same fetch. Without an AbortController the
+    // external signal itself goes to fetch.
+    const linked = setupRangeAbort({ constructionSignal: signal, callSignal: callSignalOf(callOpts), useTimeout });
+    const ac = linked.ac;
+    const extSignals = linked.extSignals;
     let timer = 0;
     try {
-      const init = ac
-        ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal: ac.signal }
+      const fetchSignal = ac ? ac.signal : (extSignals[0] || undefined);
+      const init = fetchSignal
+        ? { headers: { Range: `bytes=${start}-${end - 1}` }, signal: fetchSignal }
         : { headers: { Range: `bytes=${start}-${end - 1}` } };
-      const work = (async () => {
-        const r = await fetchImpl(new URL(rel, base).href, init);
-        if (r.status !== 206 && r.status !== 200) throw Object.assign(new Error(`HTTP ${r.status}`), { rop6Status: r.status });
-        const body = readBody ? await readBody(r) : new Uint8Array(await r.arrayBuffer());
-        return { r, body };
-      })();
+      const work = rangeFetchWork({ fetchImpl, readBody, url: new URL(rel, base).href, init, extSignals });
       let out;
-      if (useTimeout) {
+      if (useTimeout || extSignals.length > 0) {
         work.catch(() => {});
         out = await new Promise((resolve, reject) => {
-          timer = setTimer(() => {
-            timer = 0;
-            try { if (ac) ac.abort(); } catch { /* best-effort */ }
-            reject(Object.assign(new Error(`timeout after ${timeoutMs} ms`), { name: 'TimeoutError' }));
-          }, timeoutMs);
-          work.then(resolve, reject);
+          linked.setRaceReject(reject);
+          if (useTimeout) {
+            timer = setTimer(() => {
+              timer = 0;
+              linked.clearRaceReject();
+              try { if (ac) ac.abort(); } catch { /* expected: aborting on timeout is best-effort */ }
+              reject(Object.assign(new Error(`timeout after ${timeoutMs} ms`), { name: 'TimeoutError' }));
+            }, timeoutMs);
+          }
+          work.then(
+            (v) => { linked.clearRaceReject(); resolve(v); },
+            (e) => { linked.clearRaceReject(); reject(e); },
+          );
         });
       } else {
         out = await work;
@@ -189,22 +311,15 @@ export function createRoP6RangeFetch({
       throw rop6AssetError('missing', `cannot fetch ${rel} [${start},${end}): ${err && err.message ? err.message : err}`, { rel, cause: err });
     } finally {
       if (timer) { clearTimer(timer); timer = 0; }
+      linked.clearRaceReject();
+      linked.detachAll();
     }
     const bytes = asU8(rawBytes, rel);
     backoff.delete(key);
     if (typeof onSuccess === 'function') { try { onSuccess(rel); } catch { /* observer never fails a read */ } }
     st.bytes += bytes.length;
     if (onBytes) { try { onBytes(bytes.length, rel); } catch { /* a counter never fails a read */ } }
-    if (res.status === 200) {
-      st.whole += 1;
-      return { bytes, whole: true, total: bytes.length, start: 0, end: bytes.length };
-    }
-    st.partial += 1;
-    const cr = rop6Ph2ParseContentRange(res.headers && res.headers.get('content-range'));
-    if (!cr || cr.start !== start || cr.end !== start + bytes.length) {
-      throw rop6AssetError('bad-record', `${rel}: 206 with Content-Range '${res.headers && res.headers.get('content-range')}' for [${start},${end}) (${bytes.length} B)`, { rel });
-    }
-    return { bytes, whole: false, total: cr.total, start: cr.start, end: cr.end };
+    return rangeResultOf({ res, bytes, rel, start, end, st });
   };
   fr.stats = () => ({ ...st, backingOff: backoff.size });
   fr.dispose = () => {

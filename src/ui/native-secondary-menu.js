@@ -85,11 +85,17 @@ import {
   getUiText,
 } from '../resources/catalogs.js';
 import { getHelpBody, getHelpTitle } from '../resources/native-help-text.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 import { applyLogicalRect, styleLogicalStage, logicalPointForEvent } from './native-overlay-scale.js';
 import { createNativeMenuPress } from './native-menu-press.js';
 
 export const LOGICAL_WIDTH = 240;
 export const LOGICAL_HEIGHT = 400;
+
+/** Resolve an explicit policy or the process-wide Pack 1 policy. */
+function resolvePatchPolicy(policy = null) {
+  return policy ?? getActivePatchPolicy();
+}
 
 /** Display-aware cancel zone (native words: W - 52, H - 32, 50, 30). */
 export function cancelZoneOf(lcdW = LOGICAL_WIDTH, lcdH = LOGICAL_HEIGHT) {
@@ -493,17 +499,22 @@ export function characterListTouch(state, x, y, context = {}) {
       return { state: next, effect: null };
     }
   }
-  // Approved ROP1-B105 (S12-V01, round 9): the APK dispatches CharMenu scrollbar touch halves even when pageCount <= 1; the port requires pageCount > 1.
-  if ((state.pageCount ?? characterPageCount(state.rows)) > 1) {
-    // Approved ROP1-B210 (S05-T03): Pack 1 extends the lower half over the
-    // drawn arrow; packs 2-6 keep the native half.
-    const half = scrollBarHit(CHAR_SCROLLBAR.x, CHAR_SCROLLBAR.y, CHAR_SCROLLBAR.length, x, y,
-      context?.packId === 1 ? CHAR_SCROLLBAR.y : null);
-    if (half === 'up' || half === 'down') {
-      return { state: moveCharacterSelection(state, half === 'up' ? -1 : 1), effect: null };
-    }
-  }
+  const barTouch = characterScrollBarTouch(state, x, y, context);
+  if (barTouch) return barTouch;
   return { state, effect: null };
+}
+
+function characterScrollBarTouch(state, x, y, context) {
+  // Approved ROP1-B105 (S12-V01, round 9): the APK dispatches CharMenu scrollbar touch halves even when pageCount <= 1; the port requires pageCount > 1.
+  if ((state.pageCount ?? characterPageCount(state.rows)) <= 1) return null;
+  // Approved ROP1-B210 (S05-T03): Pack 1 extends the lower half over the
+  // drawn arrow; packs 2-6 keep the native half.
+  const half = scrollBarHit(CHAR_SCROLLBAR.x, CHAR_SCROLLBAR.y, CHAR_SCROLLBAR.length, x, y,
+    context?.packId === 1 ? CHAR_SCROLLBAR.y : null);
+  if (half === 'up' || half === 'down') {
+    return { state: moveCharacterSelection(state, half === 'up' ? -1 : 1), effect: null };
+  }
+  return null;
 }
 
 /**
@@ -613,6 +624,27 @@ export function keywordPageBarDirection(x, y) {
   }
   return 0;
 }
+
+/** Pack-1 painted keyword page-bar touch (Approved ROP1-B214, S05-T07). */
+function keywordPageBarTouch(state, x, y, context) {
+  const active = resolvePatchPolicy(context.patchPolicy);
+  if (context.packId !== 1 || !active.isEnabled('ROP1-B214') || state.pageCount <= 1) return null;
+  const direction = keywordPageBarDirection(x, y);
+  if (direction === 0) return null;
+  active.patchFired({
+    id: 'ROP1-B214',
+    site: 'secondary-menu.keywordTouch.pageBar',
+    detail: { x, y, direction, page: state.page },
+  });
+  const page = Math.min(state.pageCount - 1, Math.max(0, state.page + direction));
+  if (page === state.page) return { state, effect: null };
+  const within = state.selectedIndex - state.page * KEYWORD_PER_PAGE;
+  const selectedIndex = Math.min(state.enabledIds.length - 1, page * KEYWORD_PER_PAGE + within);
+  return {
+    state: withRevision(Object.freeze({ ...state, selectedIndex, page }), state.ownerRevision ?? 0),
+    effect: null,
+  };
+}
 export const ENDING_GRID_ORIGIN = Object.freeze({ x: 65, y: 120 });
 export const ENDING_GRID_PITCH = Object.freeze({ x: 22, y: 20 });
 export const ENDING_IDS = Object.freeze(Array.from({ length: 18 }, (_, i) => i));
@@ -679,22 +711,39 @@ export function keywordCellZone(cellIndex) {
  * (KeywordMenu_drawIcon paints it only then); the badge paints in both
  * focuses for a state-2 cell. Same union for the selected ending cell.
  */
-export function keywordCellTouchZone(state, cellIndex, keywordStates = null) {
+export function keywordCellTouchZone(state, cellIndex, keywordStates = null, policy = null) {
   const base = keywordCellZone(cellIndex);
+  const active = resolvePatchPolicy(policy);
+  const flags = keywordCellExtensionFlags(state, cellIndex, keywordStates);
+  const mark = flags.mark && active.isEnabled('ROP1-B219');
+  const badge = flags.badge && active.isEnabled('ROP1-B212');
+  if (!mark && !badge) return base;
+  return keywordCellUnionZone(base, mark, badge);
+}
+
+/** The 9x9 selected mark / 17x15 badge extensions that apply to one cell. */
+function keywordCellExtensionFlags(state, cellIndex, keywordStates) {
+  const pageStart = (state?.page ?? 0) * KEYWORD_PER_PAGE;
+  const listIndex = pageStart + cellIndex;
+  const mark = Boolean(state && listIndex === state.selectedIndex && state.focus === 'grid');
+  const id = state?.enabledIds?.[listIndex];
+  const badge = Boolean(keywordStates && keywordStates[id] === 2);
+  return { mark, badge };
+}
+
+/** Union the native cell with the selected-mark and NEW-badge drawn parts. */
+function keywordCellUnionZone(base, mark, badge) {
   let left = base.x;
   let top = base.y;
   let right = base.x + base.w;
   let bottom = base.y + base.h;
-  const pageStart = (state?.page ?? 0) * KEYWORD_PER_PAGE;
-  const listIndex = pageStart + cellIndex;
-  if (state && listIndex === state.selectedIndex && state.focus === 'grid') {
+  if (mark) {
     left = Math.min(left, base.x - 4);
     top = Math.min(top, base.y - 4);
     right = Math.max(right, base.x + 5);
     bottom = Math.max(bottom, base.y + 5);
   }
-  const id = state?.enabledIds?.[listIndex];
-  if (keywordStates && keywordStates[id] === 2) {
+  if (badge) {
     left = Math.min(left, base.x - 2);
     right = Math.max(right, base.x + 15);
     bottom = Math.max(bottom, base.y + 15);
@@ -715,7 +764,7 @@ export function keywordCategoryZone(i) {
 export function createKeywordMenu({
   keywordStates, catalogs, category = 0, focus = 'category',
   selectedIndex = 0, enabledIds = null, enabledSlots = null, revision = 0, owner = null,
-  pendingCategory, packId = null,
+  pendingCategory,
 } = {}) {
   requireKeywordStates(keywordStates);
   if (!catalogs) throw new TypeError('secondary-menu: catalogs required');
@@ -789,14 +838,77 @@ export function keywordGridStep(n, selectedIndex, delta) {
   throw new RangeError('secondary-menu: bad keyword grid delta');
 }
 
-function keywordMoveGrid(state, delta, packId = null) {
+function keywordMoveGrid(state, delta, packId = null, policy = null) {
   const n = state.enabledIds.length;
   // Approved ROP1-B39 (S12-R7-01): the APK moved selection in empty category by remainder of divide-by-zero; the port keeps state unchanged.
-  if (n === 0) return state;
+  if (n === 0) return keywordEmptyGridMove(state, delta, packId, policy);
   const selectedIndex = keywordGridStep(n, state.selectedIndex, delta);
   return withRevision(Object.freeze({
     ...state, selectedIndex, page: Math.floor(selectedIndex / KEYWORD_PER_PAGE),
   }), state.ownerRevision ?? 0);
+}
+
+/**
+ * Native empty-category grid step (ROP1-B39): shiftCurSel 0x51570 divides by
+ * the zero count through __divsi3 0x6a30c (quotient 0), so the idivmod
+ * remainder at 0x6a3e8 is `(sel + delta) - 0 * 0` = `sel + delta`.
+ */
+function keywordEmptyGridMove(state, delta, packId, policy) {
+  const active = resolvePatchPolicy(policy);
+  if (packId !== 1) return state;
+  if (active.isEnabled('ROP1-B39')) {
+    active.patchFired({
+      id: 'ROP1-B39',
+      site: 'secondary-menu.keywordMoveGrid.emptyCategory',
+      detail: { delta, selectedIndex: state.selectedIndex },
+    });
+    return state;
+  }
+  const selectedIndex = state.selectedIndex + delta;
+  return withRevision(Object.freeze({
+    ...state, selectedIndex, page: Math.trunc(selectedIndex / KEYWORD_PER_PAGE),
+  }), state.ownerRevision ?? 0);
+}
+
+/**
+ * Pack-1 keyboard category switch (Approved ROP1-B125, S12-01 round 14).
+ * Patched rebuilds enabledIds/count/pageCount/selection/page immediately;
+ * strict-original records the raw category and lets the next drawBg rebuild,
+ * exactly like KeyPressedInTab 0x4c820..0x4c8a4.
+ */
+function keywordCategoryKeyState(state, category, context) {
+  const active = resolvePatchPolicy(context.patchPolicy);
+  if (!active.isEnabled('ROP1-B125')) {
+    return {
+      state: withRevision(Object.freeze({
+        ...state, category, pendingCategory: category,
+      }), state.ownerRevision ?? 0),
+      effect: null,
+    };
+  }
+  const keywordStates = context.keywordStates ?? null;
+  const enabledIds = (keywordStates && context.catalogs)
+    ? buildKeywordEnabledIds(keywordStates, category, context.catalogs)
+    : state.enabledIds;
+  active.patchFired({
+    id: 'ROP1-B125',
+    site: 'secondary-menu.keywordKey.categoryChange',
+    detail: { category, count: enabledIds.length },
+  });
+  return {
+    state: withRevision(Object.freeze({
+      ...state,
+      category,
+      pendingCategory: null,
+      enabledIds,
+      enabledSlots: Object.freeze((state.enabledSlots ?? Array(81).fill(0)).map((id, i) => enabledIds[i] ?? id)),
+      selectedIndex: 0,
+      page: 0,
+      pageCount: keywordPageCount(enabledIds),
+      count: enabledIds.length,
+    }), state.ownerRevision ?? 0),
+    effect: null,
+  };
 }
 
 /**
@@ -808,85 +920,86 @@ function keywordMoveGrid(state, delta, packId = null) {
  */
 export function keywordKey(state, key, context = {}) {
   if (!state || state.kind !== 'keyword-menu') throw new TypeError('secondary-menu: keyword-menu required');
+  if (state.focus === 'category') return keywordCategoryKey(state, key, context);
+  return keywordGridKey(state, key, context);
+}
+
+function keywordCategoryKey(state, key, context) {
+  if (key === -3 || key === 4 || key === -4 || key === 6) return keywordCategoryCycleKey(state, key, context);
+  if (key === -5 || key === 5 || key === -2 || key === 8) return keywordCategoryEnterKey(state);
+  if (key === -16) return { state, effect: Object.freeze({ type: 'close', reason: 'notebook-overview' }) };
+  return { state, effect: null };
+}
+
+function keywordCategoryEnterKey(state) {
+  if (state.enabledIds.length === 0) return { state, effect: null };
+  return {
+    state: withRevision(Object.freeze({ ...state, focus: 'grid' }), state.ownerRevision ?? 0),
+    effect: null,
+  };
+}
+
+function keywordCategoryCycleKey(state, key, context) {
+  const delta = (key === -3 || key === 4) ? -1 : 1;
+  const category = (state.category + delta + 3) % 3;
   const keywordStates = context.keywordStates ?? null;
-  if (state.focus === 'category') {
-    if (key === -3 || key === 4 || key === -4 || key === 6) {
-      const delta = (key === -3 || key === 4) ? -1 : 1;
-      const category = (state.category + delta + 3) % 3;
-      if (context.packId === 1) {
-        // Approved ROP1-B125 (S12-01, round 14): the APK KeyPressedInTab 0x4c820..0x4c8a4 left count and selection intact until drawBg; the port rebuilds category enabledIds, count and selection immediately.
-        const enabledIds = (keywordStates && context.catalogs)
-          ? buildKeywordEnabledIds(keywordStates, category, context.catalogs)
-          : state.enabledIds;
-        return {
-          state: withRevision(Object.freeze({
-            ...state,
-            category,
-            pendingCategory: null,
-            enabledIds,
-            enabledSlots: Object.freeze((state.enabledSlots ?? Array(81).fill(0)).map((id, i) => enabledIds[i] ?? id)),
-            selectedIndex: 0,
-            page: 0,
-            pageCount: keywordPageCount(enabledIds),
-            count: enabledIds.length,
-          }), state.ownerRevision ?? 0),
-          effect: null,
-        };
-      }
-      if (keywordStates && context.catalogs) {
-        const enabledIds = buildKeywordEnabledIds(keywordStates, category, context.catalogs);
-        return {
-          state: withRevision(Object.freeze({
-            ...state, category, enabledIds, selectedIndex: 0, page: 0,
-            enabledSlots: Object.freeze((state.enabledSlots ?? Array(81).fill(0)).map((id, i) => enabledIds[i] ?? id)),
-            pageCount: keywordPageCount(enabledIds), count: enabledIds.length,
-          }), state.ownerRevision ?? 0),
-          effect: null,
-        };
-      }
-      return {
-        state: withRevision(Object.freeze({ ...state, category }), state.ownerRevision ?? 0),
-        effect: Object.freeze({ type: 'keyword-category', category }),
-      };
-    }
-    if (key === -5 || key === 5 || key === -2 || key === 8) {
-      if (state.enabledIds.length === 0) return { state, effect: null };
-      return {
-        state: withRevision(Object.freeze({ ...state, focus: 'grid' }), state.ownerRevision ?? 0),
-        effect: null,
-      };
-    }
-    if (key === -16) return { state, effect: Object.freeze({ type: 'close', reason: 'notebook-overview' }) };
-    return { state, effect: null };
+  if (context.packId === 1) {
+    // Approved ROP1-B125 (S12-01, round 14): the APK KeyPressedInTab 0x4c820..0x4c8a4 left count and selection intact until drawBg; the port rebuilds category enabledIds, count and selection immediately.
+    return keywordCategoryKeyState(state, category, context);
   }
-  // Grid focus.
-  if (key === -1 || key === 2) {
-    // Native KeywordMenu_KeyPressed 0x4c970..0x4c988: ldrsb r3, [r3, #3]; cmp r3, #4; bgt.
-    // Signed byte comparison: values <= 4 (including negative values) switch to category focus.
-    const toCategory = context.packId === 1
-      ? ((state.selectedIndex << 24) >> 24) <= 4
-      : (state.selectedIndex >= 0 && state.selectedIndex <= 4);
-    if (toCategory) {
-      return { state: withRevision(Object.freeze({ ...state, focus: 'category' }), state.ownerRevision ?? 0), effect: null };
-    }
-    return { state: keywordMoveGrid(state, -KEYWORD_GRID_COLS, context.packId), effect: null };
+  if (keywordStates && context.catalogs) {
+    const enabledIds = buildKeywordEnabledIds(keywordStates, category, context.catalogs);
+    return {
+      state: withRevision(Object.freeze({
+        ...state, category, enabledIds, selectedIndex: 0, page: 0,
+        enabledSlots: Object.freeze((state.enabledSlots ?? Array(81).fill(0)).map((id, i) => enabledIds[i] ?? id)),
+        pageCount: keywordPageCount(enabledIds), count: enabledIds.length,
+      }), state.ownerRevision ?? 0),
+      effect: null,
+    };
   }
-  if (key === -2 || key === 8) return { state: keywordMoveGrid(state, KEYWORD_GRID_COLS, context.packId), effect: null };
-  if (key === -3 || key === 4) return { state: keywordMoveGrid(state, -1, context.packId), effect: null };
-  if (key === -4 || key === 6) return { state: keywordMoveGrid(state, 1, context.packId), effect: null };
+  return {
+    state: withRevision(Object.freeze({ ...state, category }), state.ownerRevision ?? 0),
+    effect: Object.freeze({ type: 'keyword-category', category }),
+  };
+}
+
+function keywordGridKey(state, key, context) {
+  if (key === -1 || key === 2) return keywordGridUpKey(state, context);
+  if (key === -2 || key === 8) return keywordGridMove(state, KEYWORD_GRID_COLS, context);
+  if (key === -3 || key === 4) return keywordGridMove(state, -1, context);
+  if (key === -4 || key === 6) return keywordGridMove(state, 1, context);
   if (key === -16) {
     return { state: withRevision(Object.freeze({ ...state, focus: 'category' }), state.ownerRevision ?? 0), effect: null };
   }
-  if (key === -5 || key === 5) {
-    // Approved ROP1-B98 (S12-V01, round 8): the APK indexed _enAbledKeywordIdx[sel & 0xff] out of bounds on OK; the port ignores out-of-range selections.
-    if (!Number.isInteger(state.selectedIndex) || state.selectedIndex < 0 || state.selectedIndex >= state.enabledIds.length) {
-      return { state, effect: null };
-    }
-    const id = state.enabledIds[state.selectedIndex];
-    if (id === undefined) return { state, effect: null };
-    return { state, effect: openKeywordDetailEffect(state, id, state.selectedIndex, context) };
-  }
+  if (key === -5 || key === 5) return keywordGridOkKey(state, context);
   return { state, effect: null };
+}
+
+function keywordGridMove(state, delta, context) {
+  return { state: keywordMoveGrid(state, delta, context.packId, context.patchPolicy), effect: null };
+}
+
+function keywordGridUpKey(state, context) {
+  // Native KeywordMenu_KeyPressed 0x4c970..0x4c988: ldrsb r3, [r3, #3]; cmp r3, #4; bgt.
+  // Signed byte comparison: values <= 4 (including negative values) switch to category focus.
+  const toCategory = context.packId === 1
+    ? ((state.selectedIndex << 24) >> 24) <= 4
+    : (state.selectedIndex >= 0 && state.selectedIndex <= 4);
+  if (toCategory) {
+    return { state: withRevision(Object.freeze({ ...state, focus: 'category' }), state.ownerRevision ?? 0), effect: null };
+  }
+  return { state: keywordMoveGrid(state, -KEYWORD_GRID_COLS, context.packId, context.patchPolicy), effect: null };
+}
+
+function keywordGridOkKey(state, context) {
+  // Approved ROP1-B98 (S12-V01, round 8): the APK indexed _enAbledKeywordIdx[sel & 0xff] out of bounds on OK; the port ignores out-of-range selections.
+  if (!Number.isInteger(state.selectedIndex) || state.selectedIndex < 0 || state.selectedIndex >= state.enabledIds.length) {
+    return { state, effect: null };
+  }
+  const id = state.enabledIds[state.selectedIndex];
+  if (id === undefined) return { state, effect: null };
+  return { state, effect: openKeywordDetailEffect(state, id, state.selectedIndex, context) };
 }
 
 /**
@@ -917,6 +1030,25 @@ export const KEYWORD_CATEGORY_ARROW_ZONES = Object.freeze([
   Object.freeze({ x: 83, y: 119, w: 7, h: 5, delta: -1 }),
   Object.freeze({ x: 157, y: 119, w: 7, h: 5, delta: 1 }),
 ]);
+
+/**
+ * Pack-1 painted category-arrow hit (Approved ROP1-B211, S05-T04).
+ * `null` when no arrow was hit or the policy restores the native inert bar.
+ */
+function keywordArrowCategoryAt(x, y, state, policy = null) {
+  const active = resolvePatchPolicy(policy);
+  if (!active.isEnabled('ROP1-B211')) return null;
+  for (const arrow of KEYWORD_CATEGORY_ARROW_ZONES) {
+    if (!pointInRect(x, y, arrow)) continue;
+    active.patchFired({
+      id: 'ROP1-B211',
+      site: 'secondary-menu.keywordTouch.categoryArrow',
+      detail: { x, y, delta: arrow.delta },
+    });
+    return (state.category + arrow.delta + 3) % 3;
+  }
+  return null;
+}
 
 function keywordCategoryTouchState(state, category, context) {
   // Every native category touch records the raw tab (0x4c1bc..0x4c1d4).
@@ -949,6 +1081,167 @@ function keywordCategoryTouchState(state, category, context) {
 }
 
 /**
+ * Number of live grid cells on this page (ROP1-B34). Native accepts the
+ * whole final row (all 5 cells); the patched port stops at the enabled
+ * item count. Packs 2-6 keep the existing page count unchanged.
+ */
+function keywordTouchCellsFor(state, context) {
+  const pageStart = state.page * KEYWORD_PER_PAGE;
+  const cellsOnPage = Math.max(0, Math.min(KEYWORD_PER_PAGE, state.enabledIds.length - pageStart));
+  if (context.packId !== 1) return cellsOnPage;
+  // Approved ROP1-B34 (S12-01): the APK accepted all 5 cells on the final row; the port limits touch cells to enabled items on page.
+  const nativeCells = Math.min(KEYWORD_PER_PAGE, Math.ceil(cellsOnPage / KEYWORD_GRID_COLS) * KEYWORD_GRID_COLS);
+  const active = resolvePatchPolicy(context.patchPolicy);
+  if (!active.isEnabled('ROP1-B34')) return nativeCells;
+  if (nativeCells !== cellsOnPage) {
+    active.patchFired({
+      id: 'ROP1-B34',
+      site: 'secondary-menu.keywordTouch.touchCells',
+      detail: { cellsOnPage, nativeCells },
+    });
+  }
+  return cellsOnPage;
+}
+
+/** Selected cell first, then the remaining page cells in draw order. */
+function keywordCellOrder(touchCells, selCell) {
+  const order = [];
+  if (selCell >= 0 && selCell < touchCells) order.push(selCell);
+  for (let cell = 0; cell < touchCells; cell++) if (cell !== selCell) order.push(cell);
+  return order;
+}
+
+/** Pack-1 state-aware cell zone or the native 12x14 zone. */
+function keywordCellZoneForTouch(state, cell, context) {
+  if (context.packId !== 1) return keywordCellZone(cell);
+  return keywordCellTouchZone(state, cell, context.keywordStates ?? null, context.patchPolicy);
+}
+
+/** Patched selection index (listIndex) or the native page-local cell index. */
+function keywordTouchSelectionIndex(cell, listIndex, context) {
+  if (context.packId !== 1) return listIndex;
+  const active = resolvePatchPolicy(context.patchPolicy);
+      // Approved ROP1-B35 (S12-03): the APK stored the page-local cell index jumping to page 1; the port uses listIndex to select the item on page.
+  if (!active.isEnabled('ROP1-B35')) return cell;
+  if (listIndex !== cell) {
+    active.patchFired({
+      id: 'ROP1-B35',
+      site: 'secondary-menu.keywordTouch.pageLocalCell',
+      detail: { cell, listIndex },
+    });
+  }
+  return listIndex;
+}
+
+function keywordSelectionState(state, selectedIndex) {
+  return withRevision(Object.freeze({
+    ...state, selectedIndex, page: Math.floor(selectedIndex / KEYWORD_PER_PAGE),
+  }), state.ownerRevision ?? 0);
+}
+
+/** Emit the union telemetry only when the hit needed an extended cell area. */
+function keywordCellExtensionTelemetry(state, cell, x, y, context) {
+  if (context.packId !== 1 || pointInRect(x, y, keywordCellZone(cell))) return;
+  const active = resolvePatchPolicy(context.patchPolicy);
+  const flags = keywordCellExtensionFlags(state, cell, context.keywordStates ?? null);
+  if (flags.mark && active.isEnabled('ROP1-B219')) {
+    active.patchFired({
+      id: 'ROP1-B219',
+      site: 'secondary-menu.keywordTouch.selectedMark',
+      detail: { cell, x, y },
+    });
+  }
+  if (flags.badge && active.isEnabled('ROP1-B212')) {
+    active.patchFired({
+      id: 'ROP1-B212',
+      site: 'secondary-menu.keywordTouch.newBadge',
+      detail: { cell, x, y },
+    });
+  }
+}
+
+/** One grid touch: select, enter grid focus, or open the detail. */
+function keywordGridCellHit(state, cell, pageStart, context) {
+  const listIndex = pageStart + cell;
+  const touchSelectionIndex = keywordTouchSelectionIndex(cell, listIndex, context);
+  if (touchSelectionIndex !== state.selectedIndex) {
+    return { state: keywordSelectionState(state, touchSelectionIndex), effect: null };
+  }
+  if (state.focus === 'category') {
+    return { state: withRevision(Object.freeze({ ...state, focus: 'grid' }), state.ownerRevision ?? 0), effect: null };
+  }
+      // Approved ROP1-B98 (S12-V01, round 8): the APK indexed _enAbledKeywordIdx[sel & 0xff] without bounds; the port confirms only in-range enabledIds.
+  if (keywordConfirmOutOfRange(state, context)) return { state, effect: null };
+  const id = state.enabledIds[state.selectedIndex];
+  if (context.packId === 1 && id === undefined) return { state, effect: null };
+  return { state, effect: openKeywordDetailEffect(state, id, state.selectedIndex, context) };
+}
+
+/** Pack-1 B98 confirm guard: signed/unsigned out-of-range selections are ignored. */
+function keywordConfirmOutOfRange(state, context) {
+  if (context.packId !== 1) return false;
+  return !Number.isInteger(state.selectedIndex)
+    || state.selectedIndex < 0
+    || state.selectedIndex >= state.enabledIds.length;
+}
+
+/** Grid-cell sweep after the category zones. */
+function keywordGridTouch(state, x, y, context) {
+  const pageStart = state.page * KEYWORD_PER_PAGE;
+  const touchCells = keywordTouchCellsFor(state, context);
+  // Approved ROP1-B212 (S05-T05) / ROP1-B219 (S05-T12): Pack 1 uses the
+  // state-aware target (NEW badge and selected cursor mark) and tests the
+  // selected cell before its neighbours.
+  const selCell = state.selectedIndex - pageStart;
+  for (const cell of keywordCellOrder(touchCells, selCell)) {
+    const zone = keywordCellZoneForTouch(state, cell, context);
+    if (!pointInRect(x, y, zone)) continue;
+    keywordCellExtensionTelemetry(state, cell, x, y, context);
+    return keywordGridCellHit(state, cell, pageStart, context);
+  }
+  return null;
+}
+
+/** Mounted Pack-1 grid buttons: native final-row cells or enabled items only. */
+function keywordMountCellCount(state, actions, policy) {
+  const pageStart = state.page * KEYWORD_PER_PAGE;
+  const cellsOnPage = Math.max(0, Math.min(KEYWORD_PER_PAGE, state.enabledIds.length - pageStart));
+  if (actions.packId !== 1 || policy.isEnabled('ROP1-B34')) return cellsOnPage;
+  return Math.min(KEYWORD_PER_PAGE, Math.ceil(cellsOnPage / KEYWORD_GRID_COLS) * KEYWORD_GRID_COLS);
+}
+
+/** Patched mount telemetry for the NEW badge / selected-mark unions. */
+function emitKeywordCellMountTelemetry(state, actions, policy) {
+  if (actions.packId !== 1) return;
+  const counts = keywordMountExtensionCounts(state, actions, keywordMountCellCount(state, actions, policy));
+  if (counts.badges > 0 && policy.isEnabled('ROP1-B212')) {
+    policy.patchFired({
+      id: 'ROP1-B212',
+      site: 'native-secondary-menu.mountKeywordMenu.newBadge',
+      detail: { cells: counts.badges },
+    });
+  }
+  if (counts.marks > 0 && policy.isEnabled('ROP1-B219')) {
+    policy.patchFired({
+      id: 'ROP1-B219',
+      site: 'native-secondary-menu.mountKeywordMenu.selectedMark',
+      detail: { cells: counts.marks },
+    });
+  }
+}
+
+function keywordMountExtensionCounts(state, actions, cells) {
+  let badges = 0;
+  let marks = 0;
+  for (let cell = 0; cell < cells; cell++) {
+    const flags = keywordCellExtensionFlags(state, cell, actions.keywordStates ?? null);
+    if (flags.badge) badges += 1;
+    if (flags.mark) marks += 1;
+  }
+  return { badges, marks };
+}
+
+/**
  * Keyword touch (native `KeywordMenu_checkTouchPoint@0x4c0f4` /
  * `Menu_ProcessTouchTable@0x51d30`): cancel + notebook tabs first
  * (tab routing itself is caller/outer-owner owned), then category
@@ -957,11 +1250,11 @@ function keywordCategoryTouchState(state, category, context) {
  * stays in category focus; touching the already-selected cell sends OK
  * which enters grid focus; a further confirmation from grid focus
  * opens the detail. In grid focus different cell selects, same cell
- * confirms. Pack 1 stores the page-local cell index for every grid touch,
- * in either focus; category focus uses a same-cell touch to enter the
- * grid. Other packs keep the global index. The normal owner never calls
- * the scrollbar helper — the rendered scrollbar is display-only with no
- * dragging.
+ * confirms. The patched Pack 1 uses the list index for every grid touch, in
+ * either focus; strict-original stores the native page-local cell index.
+ * Category focus uses a same-cell touch to enter the grid. Other packs keep
+ * the global index. The normal owner never calls the scrollbar helper — the
+ * rendered scrollbar is display-only with no dragging.
  */
 export function keywordTouch(state, x, y, context = {}) {
   if (!state || state.kind !== 'keyword-menu') throw new TypeError('secondary-menu: keyword-menu required');
@@ -976,11 +1269,9 @@ export function keywordTouch(state, x, y, context = {}) {
   // Approved ROP1-B211 (S05-T04): Pack 1 tests the painted category arrows
   // before the category/grid loops; packs 2-6 keep the APK's inert glyphs.
   if (context.packId === 1) {
-    for (const arrow of KEYWORD_CATEGORY_ARROW_ZONES) {
-      if (pointInRect(x, y, arrow)) {
-        const category = (state.category + arrow.delta + 3) % 3;
-        return keywordCategoryTouchState(state, category, context);
-      }
+    const arrowCategory = keywordArrowCategoryAt(x, y, state, context.patchPolicy);
+    if (arrowCategory !== null) {
+      return keywordCategoryTouchState(state, arrowCategory, context);
     }
   }
   for (let i = 0; i < 3; i++) {
@@ -988,53 +1279,8 @@ export function keywordTouch(state, x, y, context = {}) {
       return keywordCategoryTouchState(state, i, context);
     }
   }
-  const pageStart = state.page * KEYWORD_PER_PAGE;
-  const cellsOnPage = Math.min(KEYWORD_PER_PAGE, state.enabledIds.length - pageStart);
-  // Approved ROP1-B34 (S12-01): the APK accepted all 5 cells on the final row; the port limits touch cells to enabled items on page.
-  const touchCells = cellsOnPage;
-  // Approved ROP1-B212 (S05-T05) / ROP1-B219 (S05-T12): Pack 1 uses the
-  // state-aware target (NEW badge and selected cursor mark) and tests the
-  // selected cell before its neighbours.
-  const selCell = state.selectedIndex - pageStart;
-  const cellOrder = [];
-  if (selCell >= 0 && selCell < touchCells) cellOrder.push(selCell);
-  for (let cell = 0; cell < touchCells; cell++) if (cell !== selCell) cellOrder.push(cell);
-  for (const cell of cellOrder) {
-    const zone = context.packId === 1
-      ? keywordCellTouchZone(state, cell, context.keywordStates ?? null)
-      : keywordCellZone(cell);
-    if (pointInRect(x, y, zone)) {
-      const listIndex = pageStart + cell;
-      // Approved ROP1-B35 (S12-03): the APK stored the page-local cell index jumping to page 1; the port uses listIndex to select the item on page.
-      const touchSelectionIndex = listIndex;
-      if (state.focus === 'category') {
-        if (touchSelectionIndex !== state.selectedIndex) {
-          const next = withRevision(Object.freeze({
-            ...state, selectedIndex: touchSelectionIndex,
-            page: Math.floor(touchSelectionIndex / KEYWORD_PER_PAGE),
-          }), state.ownerRevision ?? 0);
-          return { state: next, effect: null };
-        }
-        const next = withRevision(Object.freeze({ ...state, focus: 'grid' }), state.ownerRevision ?? 0);
-        return { state: next, effect: null };
-      }
-      if (touchSelectionIndex !== state.selectedIndex) {
-        const next = withRevision(Object.freeze({
-          ...state, selectedIndex: touchSelectionIndex,
-          page: Math.floor(touchSelectionIndex / KEYWORD_PER_PAGE),
-        }), state.ownerRevision ?? 0);
-        return { state: next, effect: null };
-      }
-      // Approved ROP1-B98 (S12-V01, round 8): the APK indexed _enAbledKeywordIdx[sel & 0xff] without bounds; the port confirms only in-range enabledIds.
-      if (context.packId === 1
-        && (!Number.isInteger(state.selectedIndex) || state.selectedIndex < 0 || state.selectedIndex >= state.enabledIds.length)) {
-        return { state, effect: null };
-      }
-      const id = state.enabledIds[state.selectedIndex];
-      if (context.packId === 1 && id === undefined) return { state, effect: null };
-      return { state, effect: openKeywordDetailEffect(state, id, state.selectedIndex, context) };
-    }
-  }
+  const gridHit = keywordGridTouch(state, x, y, context);
+  if (gridHit) return gridHit;
   // Approved ROP1-B214 (S05-T07): KeywordMenu_checkTouchPoint 0x4c0f4 has no
   // MainFrame_checkScrollBar call although KeywordMenu_drawBg 0x4ccd8..0x4cd08
   // paints drawScrollBar(175,138,totalPages,currentPage,42), so the whole
@@ -1043,19 +1289,8 @@ export function keywordTouch(state, x, y, context = {}) {
   // parts to one page per direction; the grid keeps its own pixels (tested
   // first), blank pixels around the art stay inert, and packs 2-6 keep the
   // native inert bar.
-  if (context.packId === 1 && state.pageCount > 1) {
-    const direction = keywordPageBarDirection(x, y);
-    if (direction !== 0) {
-      const page = Math.min(state.pageCount - 1, Math.max(0, state.page + direction));
-      if (page === state.page) return { state, effect: null };
-      const within = state.selectedIndex - state.page * KEYWORD_PER_PAGE;
-      const selectedIndex = Math.min(state.enabledIds.length - 1, page * KEYWORD_PER_PAGE + within);
-      return {
-        state: withRevision(Object.freeze({ ...state, selectedIndex, page }), state.ownerRevision ?? 0),
-        effect: null,
-      };
-    }
-  }
+  const pageBar = keywordPageBarTouch(state, x, y, context);
+  if (pageBar) return pageBar;
   return { state, effect: null };
 }
 
@@ -1068,7 +1303,7 @@ export function keywordTouch(state, x, y, context = {}) {
  * `close-keyword-detail` effect (`KeywordMenu_OnMsgOpen(0)`), preserving
  * category/selection and the enabled-ID snapshot. Other keys do nothing.
  */
-export function createKeywordDetail({ id, keywordState, catalogs, category = 0, listIndex = 0, revision = 0, owner = null, packId = null }) {
+export function createKeywordDetail({ id, keywordState, catalogs, category = 0, listIndex = 0, revision = 0, owner = null }) {
   if (!Number.isInteger(id) || id < 0 || id > 80) throw new RangeError('secondary-menu: bad keyword id');
   if (![1, 2, 3].includes(keywordState)) {
     throw new RangeError('secondary-menu: keyword detail needs an acquired state');
@@ -1897,7 +2132,7 @@ export function helpPageCount(bodyText, optsOrLayoutFn = null) {
 export function helpPageLines(bodyText, pageIndex, optsOrLayoutFn = null) {
   if (typeof optsOrLayoutFn === 'function') {
     const lines = optsOrLayoutFn(bodyText);
-    const count = helpPageCount(bodyText, (t) => lines);
+    const count = helpPageCount(bodyText, () => lines);
     if (!Number.isInteger(pageIndex) || pageIndex < 0 || pageIndex >= count) {
       throw new RangeError('secondary-menu: bad help page');
     }
@@ -2256,7 +2491,7 @@ function beginMount(doc, el, owner) {
         session.live = false;
         for (const { target, type, wrapped } of session.tracked) {
           if (target && typeof target.removeEventListener === 'function') {
-            try { target.removeEventListener(type, wrapped); } catch { /* stub DOM: ignore */ }
+            try { target.removeEventListener(type, wrapped); } catch { /* expected: stub DOM listeners are best-effort */ }
           }
         }
         session.tracked.length = 0;
@@ -2309,6 +2544,7 @@ function optionAccessibleLabel(row, value) {
 }
 // Approved ROP1-B381 (S08-02): the APK draws RTGM 0 '게임복귀' / 3 '게임종료' verbatim (QuitMenu_drawBg 0x5bb48..0x5bb6c); pack 1 serves the spaced '게임 복귀' / '게임 종료' via getUiText and here in the fallback.
 const QUIT_ACCESSIBLE_FALLBACK = Object.freeze(['게임 복귀', '저장하기', '도움말', '게임 종료']);
+const QUIT_ACCESSIBLE_FALLBACK_NATIVE = Object.freeze(['게임복귀', '저장하기', '도움말', '게임종료']);
 const KEYWORD_CATEGORY_HINTS = Object.freeze(['탈출을 위한 힌트', '범인 추리의 단서', '기능 및 시스템 정보']);
 
 /** Scrollbar half-hit rectangles for `scrollBarHit(x, y, length, ...)`.
@@ -2438,6 +2674,7 @@ export function mountKeywordMenu(doc, el, state, actions = {}, owner = null) {
       onActivate: actions.onNativePointerPress, pointForEvent: actions.pointForEvent,
     }) : null;
   const keywordPack1 = actions.packId === 1;
+  const keywordPolicy = resolvePatchPolicy(actions.patchPolicy);
   // S08-02 round 3: pack 1 writes no role=status; expose the selection as non-announced data-* for tests.
   if (keywordPack1) {
     wrap.setAttribute('data-category', state.category);
@@ -2457,7 +2694,7 @@ export function mountKeywordMenu(doc, el, state, actions = {}, owner = null) {
   }
   // Approved ROP1-B211 (S05-T04): Pack 1 mounts the two painted category
   // arrows (drawArrow 0x3a978 7x5 at 83,119 / 157,119) over the exact art.
-  if (actions.packId === 1) {
+  if (actions.packId === 1 && keywordPolicy.isEnabled('ROP1-B211')) {
     for (const arrow of KEYWORD_CATEGORY_ARROW_ZONES) {
       wrap.append(hitButton(doc, track, {
         press, rect: arrow,
@@ -2467,22 +2704,28 @@ export function mountKeywordMenu(doc, el, state, actions = {}, owner = null) {
         onFire: () => actions.onTouch?.(arrow.x + 1, arrow.y + 1),
       }));
     }
+    keywordPolicy.patchFired({
+      id: 'ROP1-B211',
+      site: 'native-secondary-menu.mountKeywordMenu.categoryArrows',
+      detail: { zones: KEYWORD_CATEGORY_ARROW_ZONES.length },
+    });
   }
   const pageStart = state.page * KEYWORD_PER_PAGE;
-  const cellsOnPage = Math.min(KEYWORD_PER_PAGE, state.enabledIds.length - pageStart);
+  const mountCells = keywordMountCellCount(state, actions, keywordPolicy);
+  emitKeywordCellMountTelemetry(state, actions, keywordPolicy);
   const keywordStates = actions.keywordStates ?? null;
-  for (let cell = 0; cell < cellsOnPage; cell++) {
+  for (let cell = 0; cell < mountCells; cell++) {
     // Approved ROP1-B212 (S05-T05) / ROP1-B219 (S05-T12): the mounted Pack-1
     // button shares the state-aware union used by keywordTouch.
     const zone = actions.packId === 1
-      ? keywordCellTouchZone(state, cell, keywordStates)
+      ? keywordCellTouchZone(state, cell, keywordStates, actions.patchPolicy)
       : keywordCellZone(cell);
     const listIndex = pageStart + cell;
     wrap.append(hitButton(doc, track, {
       press,
       rect: zone,
       // S08-02: pack 1 names the cell with the drawn position in Korean; packs 2-6 keep the raw id label.
-      label: keywordPack1 ? `키워드 ${listIndex + 1}` : `keyword ${state.enabledIds[listIndex]}`,
+      label: keywordPack1 ? `키워드 ${listIndex + 1}` : `keyword ${state.enabledIds[listIndex] ?? ''}`,
       action: listIndex === state.selectedIndex ? 'keyword-confirm' : 'keyword-select',
       attrs: { 'data-id': state.enabledIds[listIndex], 'data-list-index': listIndex },
       onFire: () => actions.onTouch?.(zone.x + 1, zone.y + 1),
@@ -2495,7 +2738,7 @@ export function mountKeywordMenu(doc, el, state, actions = {}, owner = null) {
   // MainFrame_checkScrollBar 0x4de3c half split at y159; a real pointer press
   // is routed with its own point by `press`, the fixed fallback only serves
   // keyboard/programmatic clicks.
-  if (actions.packId === 1 && state.pageCount > 1) {
+  if (actions.packId === 1 && state.pageCount > 1 && keywordPolicy.isEnabled('ROP1-B214')) {
     const bar = KEYWORD_PAGE_BAR;
     wrap.append(hitButton(doc, track, {
       press, rect: bar.up, label: '이전 쪽', action: 'keyword-page-up',
@@ -2514,6 +2757,11 @@ export function mountKeywordMenu(doc, el, state, actions = {}, owner = null) {
       press, rect: bar.down, label: '다음 쪽', action: 'keyword-page-down',
       onFire: () => actions.onTouch?.(bar.down.x + Math.floor(bar.down.w / 2), bar.down.y + Math.floor(bar.down.h / 2)),
     }));
+    keywordPolicy.patchFired({
+      id: 'ROP1-B214',
+      site: 'native-secondary-menu.mountKeywordMenu.pageBar',
+      detail: { parts: ['up', 'track', 'down'] },
+    });
   }
   wrap.append(hitButton(doc, track, {
     // S08-02: pack 1 cancel icon is named '취소'; packs 2-6 keep 'cancel'.
@@ -2677,6 +2925,11 @@ export function mountHelpMenu(doc, el, state, actions = {}, owner = null) {
   return done(wrap);
 }
 
+/** Pack-1 quit fallback: native unspaced text or the approved spaced correction. */
+function quitFallbackLabel(textId, patched) {
+  return (patched ? QUIT_ACCESSIBLE_FALLBACK : QUIT_ACCESSIBLE_FALLBACK_NATIVE)[textId];
+}
+
 /**
  * QuitMenu layer: four row zones at the native 50x18 areas
  * (select-then-confirm) plus the common cancel zone (notebook overview,
@@ -2703,11 +2956,17 @@ export function mountQuitMenu(doc, el, state, actions = {}, owner = null, labels
     track(wrap, 'pointerdown', press.down);
   }
   const quitPack1 = actions.packId === 1;
+  const quitPolicy = resolvePatchPolicy(actions.patchPolicy);
+  const quitB381 = quitPack1 && quitPolicy.isEnabled('ROP1-B381');
+  let quitFallbackUsed = false;
   for (const entry of state.rows) {
     // S08-02: pack 1 fallback is the drawn Korean RTGM text; packs 2-6 keep the English fallback.
-    const name = Array.isArray(labels) && typeof labels[entry.textId] === 'string'
-      ? labels[entry.textId]
-      : (quitPack1 ? QUIT_ACCESSIBLE_FALLBACK[entry.textId] : `quit row ${entry.index}`);
+    const labelsEntry = Array.isArray(labels) ? labels[entry.textId] : null;
+    const haveLabel = typeof labelsEntry === 'string';
+    if (!haveLabel && quitPack1) quitFallbackUsed = true;
+    const name = haveLabel
+      ? labelsEntry
+      : (quitPack1 ? quitFallbackLabel(entry.textId, quitB381) : `quit row ${entry.index}`);
     wrap.append(hitButton(doc, track, {
       rect: entry.zone,
       label: name,
@@ -2732,5 +2991,12 @@ export function mountQuitMenu(doc, el, state, actions = {}, owner = null, labels
   }));
   // S08-02: pack 1 puts nothing in a role=status region (QuitMenu_drawBg draws RTGM 0..3 only); packs 2-6 keep the sentence.
   if (!quitPack1) wrap.append(srStatus(doc, `quit menu row ${state.selectedIndex + 1} of ${QUIT_ROW_COUNT}`));
+  if (quitFallbackUsed && quitB381) {
+    quitPolicy.patchFired({
+      id: 'ROP1-B381',
+      site: 'native-secondary-menu.mountQuitMenu.quitFallback',
+      detail: { rows: state.rows.length },
+    });
+  }
   return done(wrap);
 }

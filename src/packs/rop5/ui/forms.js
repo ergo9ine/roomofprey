@@ -8,7 +8,7 @@
  * Record: `.analysis/rop5/audit/F-ui.md` §§2-4,7.
  * @module ui/rop5/forms
  */
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 
 // Control kinds from the factory `tbb` @0x19fe08
 // (`cflUiContainer::ConstructElement` @0x19fddf). Kinds 10/13 and >17

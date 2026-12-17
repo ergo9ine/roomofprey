@@ -54,6 +54,7 @@
 
 import { ROP3_KEYS } from '../ui/frames.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
+import { rop3NetErrorOutcome } from '../core/net-errors.js';
 
 /* ============================== constants =============================== */
 
@@ -82,8 +83,6 @@ export const ROP3_NET_PAGE_BY_STATE = Object.freeze({
 });
 
 /** Offline machine states + the 50 s timeout (0xc300+0x50 @0x7fd14). */
-export const ROP3_NET_ERROR_STATE = 2;
-export const ROP3_NET_SMS_ERROR_STATE = 23;
 export const ROP3_NET_DENIED_STATE = 24;
 export const ROP3_NET_TIMEOUT_STATE = 43;
 export const ROP3_NET_TIMEOUT_MS = 50000;
@@ -779,19 +778,6 @@ export function rop3NetConnectCB(entryR0, mxRet, { serverType = 0 } = {}) {
   if (entryR0 !== 0) return rop3NetErrorOutcome(serverType, true); // bne @0x7f980
   if (mxRet >= 0 || mxRet === -7 || mxRet === -0x13) return Object.freeze({ kind: 'net-cb-ok' });
   return rop3NetErrorOutcome(serverType, true); // b Error @0x7f9c4
-}
-
-/** Network_Error @0x7f740: serverType low-byte==4 -> state 23 else state 2,
- *  then MyTimer_setFrameRateMenu + Network_Close. `viaCallback` only records
- *  the entry path for the host log. */
-export function rop3NetErrorOutcome(serverType, viaCallback = false) {
-  const to = ((serverType ?? 0) & 0xff) === 4 ? ROP3_NET_SMS_ERROR_STATE : ROP3_NET_ERROR_STATE;
-  return Object.freeze({
-    kind: 'error', to, viaCallback,
-    calls: freezeCalls([
-      ['NetMenu_changeNetState', 0, to], ['MyTimer_setFrameRateMenu'], ['Network_Close'],
-    ]),
-  });
 }
 
 /** Network_checkConnTime @0x7fca0. `startHi/startLo` = the armed 64-bit start

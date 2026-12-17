@@ -84,10 +84,10 @@
  *    (@0x181804) plus the success counter; wheel panels OnDraw =
  *    __DrawRollNumber (DrawSprite of the live motion/cut at the panel);
  *    ForeLayer OnDraw @0x167784 = full rect at alpha [0x104]. The BG /
- *    ornament / arrow sprite ELEMENTS of the blob are not ported here
- *    (their authored rest slide is not byte-pinned); `roP5RollPlan`
- *    emits the dim, the live wheel sprites (set 458 motion+cut) and the
- *    Fore fade in scene.js op shapes so the mounted loop paints them.
+ *    ornament / arrow sprite ELEMENTS of the blob are placed from parsed
+ *    form-41 geometry when the host supplies it; `roP5RollPlan` emits the
+ *    dim, the frame plates, the live wheel sprites (set 458 motion+cut) and
+ *    the Fore fade in scene.js op shapes so the mounted loop paints them.
  *
  * Geometry: form-41 gameui blob touch strips (reg 12-15) authored
  * x=-174/-85/4/91, y=0, w=87, h=640, wheel draw panels (reg 3-6) at the
@@ -101,7 +101,7 @@
  * @module ui/rop5/mg-roll
  */
 import { createRoP5Minigame, ROP5_MINIGAME_FORMS } from './minigame.js';
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 import { roP5MinigameSprite } from './form.js';
 import { applyRoP5Patch } from '../patches/policy.js';
 
@@ -205,6 +205,9 @@ export function createRoP5RollNumberLock(params = {}) {
     state: ROP5_ROLL_STATE.OPENING, // [0xd0]
     fore: 100, // [0x104] ForeLayer alpha (state-2 leg @0x167746)
     successTicks: 0, // [0x106] BG counter
+    ticks: 0,
+    outroTick: 0,
+    cancelPressed: false,
     patchPolicy: params.patchPolicy ?? null,
     wheels: [0, 1, 2, 3].map(() => ({
       mode: 0, accum: 0, steps: 0, motion: motionFor(0, 0), cut: 0,
@@ -285,10 +288,20 @@ function drawWheel(ctl, i, fx) {
  * one `{type:'run-event-script', script}` (when result >= 0) followed by
  * `{type:'roll-close'}` — the native order (@0x1677ec fire, then SetDead).
  */
+function beginRollTick(ctl) {
+  ctl.ticks = (Number.isFinite(ctl.ticks) ? ctl.ticks : 0) + 1;
+  if (ctl.state === ROP5_ROLL_STATE.CLOSING) {
+    ctl.outroTick = Math.min((Number.isFinite(ctl.outroTick) ? ctl.outroTick : 0) + 1, 12);
+  } else {
+    ctl.outroTick = 0;
+  }
+}
+
 export function stepRoP5RollNumberLock(ctl) {
   if (!ctl || ctl.kind !== 'roll_number_lock') fail('roll-shape', 'roll controller required');
   const fx = [];
   if (ctl.closed) return fx;
+  beginRollTick(ctl);
   // Native form draw order: BGLayer, all four wheel panels, ForeLayer.
   if (ctl.state === ROP5_ROLL_STATE.SUCCESS) {
     if (ctl.successTicks > ROP5_ROLL_SUCCESS_HOLD) {
@@ -412,6 +425,7 @@ export function roP5RollCancel(ctl, touchType = 3) {
   ctl.result = ctl.cancelScript; // [0xd8]=[0xe0] @0x16788a
   ctl.state = ROP5_ROLL_STATE.CLOSING; // __ChangeState(3) @0x167894
   ctl.fore = 0;
+  ctl.outroTick = 0;
   fx.push({ type: 'sound', sound: ROP5_ROLL_SOUND.CANCEL });
   fx.push({ type: 'roll-cancel', script: ctl.result });
   return fx;
@@ -439,7 +453,7 @@ export function roP5RollSurface(ctl) {
     geometry: ctl.geometry, cancelPressed: ctl.cancelPressed === true,
     result: ctl.result,
     fired: ctl.fired,
-    fore: ctl.fore,
+    fore: ctl.fore, ticks: ctl.ticks, outroTick: ctl.outroTick,
     wheels: Object.freeze(ctl.wheels.map((w) => Object.freeze({
       mode: w.mode, steps: w.steps, accum: s8(w.accum),
       motion: w.motion, cut: w.cut, cutCount: cutsFor(w.mode),
@@ -482,14 +496,116 @@ export function roP5RollRows(surface, surfW, surfH) {
   return Object.freeze(rows);
 }
 
+/** Authored form-41 sprite plates (gameui `1_40.bin`), in form draw order:
+ *  frame BG 42, metal ornament 43, eight dial arrows 44/45, and the two side
+ *  ornaments 40/41. The wheel/cancel controls are runtime-driven elsewhere. */
+export const ROP5_ROLL_FORM_PLATES = Object.freeze([
+  Object.freeze({ dataIdx: 42, role: 'roll-frame', x: -159, y: 87 }),
+  Object.freeze({ dataIdx: 43, role: 'roll-metal-ornament', x: -159, y: 87 }),
+  Object.freeze({ dataIdx: 44, role: 'roll-arrow-up-0', x: 341, y: 143 }),
+  Object.freeze({ dataIdx: 44, role: 'roll-arrow-up-1', x: 428, y: 143 }),
+  Object.freeze({ dataIdx: 44, role: 'roll-arrow-up-2', x: 515, y: 143 }),
+  Object.freeze({ dataIdx: 44, role: 'roll-arrow-up-3', x: 602, y: 143 }),
+  Object.freeze({ dataIdx: 45, role: 'roll-arrow-down-0', x: 341, y: 471 }),
+  Object.freeze({ dataIdx: 45, role: 'roll-arrow-down-1', x: 428, y: 471 }),
+  Object.freeze({ dataIdx: 45, role: 'roll-arrow-down-2', x: 515, y: 471 }),
+  Object.freeze({ dataIdx: 45, role: 'roll-arrow-down-3', x: 602, y: 471 }),
+  Object.freeze({ dataIdx: 40, role: 'roll-ornament-left', x: 84, y: 197 }),
+  Object.freeze({ dataIdx: 41, role: 'roll-ornament-right', x: 654, y: 197 }),
+]);
+
+const ROLL_PLATE_DATA = new Set(ROP5_ROLL_FORM_PLATES.map((p) => p.dataIdx));
+
+function plateRole(dataIdx, rect, n) {
+  const p = ROP5_ROLL_FORM_PLATES.find((plate) => plate.dataIdx === dataIdx
+    && plate.x === Math.round(rect.x) && plate.y === Math.round(rect.y));
+  return p?.role ?? `roll-plate-${dataIdx}-${n}`;
+}
+
+function collectRollPlateControl(control, rects, out) {
+  const t = control?.tail;
+  if (control?.kind === 3 && t && t.spriteSetId === ROP5_ROLL_SPRITE.setNo && ROLL_PLATE_DATA.has(t.spriteIndex)) {
+    const rect = rects?.get(control);
+    if (rect) out.push(roP5MinigameSprite(ROP5_ROLL_SPRITE.setNo, t.spriteIndex, 0, rect.x, rect.y, plateRole(t.spriteIndex, rect, out.length)));
+  }
+  for (const child of control?.children ?? []) collectRollPlateControl(child, rects, out);
+}
+
+const ROLL_FRAME_STATIC_DATA = 42;
+const ROLL_FRAME_INTRO_DATA = 43;
+const ROLL_FRAME_INTRO_CUTS = 9;
+const ROLL_CANCEL_INTRO_CUTS = 7;
+const ROLL_CANCEL_STATIC_CUTS = 20;
+const ROLL_CANCEL_OUTRO_CUTS = 13;
+const ROLL_ARROW_CUTS = 4;
+
+function rollTicksOf(surface) {
+  return Number.isFinite(surface?.ticks) ? Math.max(0, Math.trunc(surface.ticks)) : 0;
+}
+
+function rollOpeningIntroActive(surface, ticks) {
+  return surface?.state === ROP5_ROLL_STATE.OPENING && ticks < ROLL_FRAME_INTRO_CUTS;
+}
+
+function rollPlateVisible(surface, dataIdx, ticks) {
+  if (dataIdx === ROLL_FRAME_STATIC_DATA) return !rollOpeningIntroActive(surface, ticks);
+  if (dataIdx === ROLL_FRAME_INTRO_DATA) return rollOpeningIntroActive(surface, ticks);
+  return true;
+}
+
+function rollPlateCut(dataIdx, ticks) {
+  if (dataIdx === 44 || dataIdx === 45) return Math.floor(ticks / 2) % ROLL_ARROW_CUTS;
+  if (dataIdx === ROLL_FRAME_INTRO_DATA) return Math.min(ticks, ROLL_FRAME_INTRO_CUTS - 1);
+  return 0;
+}
+
+/** The native frame/organ/arrow plates of form 41. Only a parsed form-41
+ *  geometry can place them: the authored rest rects are the same staged
+ *  `1_40.bin` layout, but minimal unit fixtures without geometry must keep
+ *  exactly the four live wheel sprites (no synthetic chrome). */
+export function rop5RollFormPlates(surface) {
+  const geometry = surface?.geometry;
+  if (geometry?.form?.formId !== ROP5_ROLL_FORM_ID || !geometry?.layout?.rects) return Object.freeze([]);
+  const out = [];
+  for (const top of geometry.form.children ?? []) collectRollPlateControl(top, geometry.layout.rects, out);
+  const ticks = rollTicksOf(surface);
+  return Object.freeze(out
+    .filter((op) => rollPlateVisible(surface, op.sprite.dataIdx, ticks))
+    .map((op) => {
+      const cutIdx = rollPlateCut(op.sprite.dataIdx, ticks);
+      return cutIdx === op.sprite.cutIdx ? op
+        : { ...op, sprite: { ...op.sprite, cutIdx } };
+    }));
+}
+
+function rollCancelOp(surface) {
+  const r = surface?.geometry?.layout?.reg?.[7];
+  if (!r) return null;
+  const S = ROP5_ROLL_STATE;
+  const ticks = rollTicksOf(surface);
+  const sprite = (dataIdx, cutIdx) => roP5MinigameSprite(263, dataIdx, cutIdx, r.x, r.y, 'roll-cancel');
+  if (surface.state === S.CLOSING) {
+    const outroTick = Number.isFinite(surface.outroTick) ? surface.outroTick : 0;
+    return sprite(2, Math.min(Math.max(0, Math.trunc(outroTick)), ROLL_CANCEL_OUTRO_CUTS - 1));
+  }
+  if (surface.state === S.OPENING) {
+    if (ticks < ROLL_CANCEL_INTRO_CUTS) return sprite(1, ticks);
+    return sprite(0, (ticks - ROLL_CANCEL_INTRO_CUTS) % ROLL_CANCEL_STATIC_CUTS);
+  }
+  if (surface.cancelPressed === true) return sprite(4, 0);
+  return sprite(0, ticks % ROLL_CANCEL_STATIC_CUTS);
+}
+
 /**
  * The paint plan in scene.js op shapes (paintRoP5Scene consumes these
- * directly): BG dim rect (alpha 0x32 @0x16781a), one 'sprite' op per
- * wheel carrying the LIVE set-458 motion + cut index at the placed draw
- * panel (authored reg 3-6 + centre placement), and the ForeLayer fade
- * rect (@0x16779c, alpha = [0x104]/100) while fore > 0. A missing sprite
- * set is the engine's silent skip in paintSpriteOp, so the digits also
- * ride on each op for hosts/tests that read the plan as data.
+ * directly): BG dim rect (alpha 0x32 @0x16781a), the parsed form-41 frame /
+ * metal ornament / dial arrows / side ornaments (only when the host supplied
+ * form-41 geometry; minimal fixtures keep the four live wheels), one 'sprite'
+ * op per wheel carrying the LIVE set-458 motion + cut index at the placed draw
+ * panel (authored reg 3-6 + centre placement), the PLAY cancel plate, and the
+ * ForeLayer fade rect (@0x16779c, alpha = [0x104]/100) while fore > 0. A
+ * missing sprite set is the engine's silent skip in paintSpriteOp, so the
+ * digits also ride on each op for hosts/tests that read the plan as data.
  */
 export function roP5RollPlan(surface, viewW = 960, viewH = 640) {
   if (!surface || typeof surface !== 'object') fail('roll-shape', 'surface required');
@@ -498,12 +614,9 @@ export function roP5RollPlan(surface, viewW = 960, viewH = 640) {
     el: { box: { x: 0, y: 0, w: viewW, h: viewH }, color: 0xff000000, alpha: 0x32 / 100 },
     addr: '@0x16781a', note: 'BGLayer full dim (alpha 0x32)',
   }];
+  for (const plate of rop5RollFormPlates(surface)) ops.push(plate);
   const cx = Math.trunc(viewW / 2);
   const cy = Math.trunc(viewH / 2);
-  if (surface.geometry) {
-    const r = surface.geometry.layout.reg[1];
-    ops.push(roP5MinigameSprite(458, 42, 0, r.x, r.y, 'roll-frame'));
-  }
   ROP5_ROLL_AUTHORED.drawWheels.forEach((r, i) => {
     const w = surface.wheels[i];
     ops.push({
@@ -519,10 +632,8 @@ export function roP5RollPlan(surface, viewW = 960, viewH = 640) {
       addr: '@0x16792c', note: `wheel ${i} motion ${w.motion} cut ${w.cut}`,
     });
   });
-  if (surface.geometry && surface.state === ROP5_ROLL_STATE.PLAY) {
-    const r = surface.geometry.layout.reg[7];
-    ops.push(roP5MinigameSprite(263, surface.cancelPressed ? 4 : 0, 0, r.x, r.y, 'roll-cancel'));
-  }
+  const cancel = rollCancelOp(surface);
+  if (cancel) ops.push(cancel);
   if (surface.fore > 0) {
     ops.push({
       kind: 'rect',

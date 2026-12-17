@@ -39,6 +39,8 @@ export const ROP6_COSTUME_CHROME = Object.freeze({
   rateBg: 8588, // m_sgTotalComplateRateBG (309,737,153,32)
   charLeft: 8704, // m_sgCharacterList_LeftBtn (464,638,86,130)
   charRight: 8788, // m_sgCharacterList_RightBtn (1194,638,86,130)
+  charBtnNoAct: 8924, // m_sgCharacterBtn_NoAct (549,639,129,130)
+  charBtnAct: 8972, // m_sgCharacterBtn_Act (549,639,129,130)
   cancel: 10588, // m_sgCancelBtn (-3,0,135,106)
 });
 
@@ -49,9 +51,251 @@ export const ROP6_COSTUME_STRIP_AREAS = Object.freeze([
 ]);
 export const ROP6_COSTUME_STRIP_STRIDE = 162; // shipped row art is 162x162 (mount cite)
 
+/** [P6-UI-21] Part-tab captions, character info block and the completion
+ *  rate caption the native OnDraws read from runtime data. */
+export const ROP6_COSTUME_TAB_LABELS = Object.freeze({ info: '캐릭터 정보', costume: '코스튬' });
+export const ROP6_COSTUME_RATE_LABEL = '전체 달성도';
+export const ROP6_COSTUME_TEXT_STYLE = Object.freeze({
+  tabActive: 0xffffffff, tabInactive: 0xffbed3d7, name: 0xffc9e5e5, bio: 0xff779797,
+  title: 0xffc9e5e5, rate: 0xffffffff, slot: 1, alignCenter: 0x12, alignLeft: 0x11,
+});
+
+/** [P6-UI-21] Completion rate: prefer an explicit host value, else count
+ *  owned rows (`state > 1`) across both part listings. */
+export function rop6CostumeCompletionRate(screen) {
+  if (screen && Number.isInteger(screen.completionRate)) return screen.completionRate;
+  let owned = 0;
+  let total = 0;
+  for (let part = 0; part <= 1; part += 1) {
+    let listing = null;
+    try {
+      listing = typeof screen?.listing === 'function' ? screen.listing(part) : null;
+    } catch {
+      continue; // expected: a missing part listing contributes no rows
+    }
+    for (const row of listing && Array.isArray(listing.rows) ? listing.rows : []) {
+      if (!row) continue;
+      total += 1;
+      if (row.owned === true || (Number.isInteger(row.state) && row.state > 1)) owned += 1;
+    }
+  }
+  return total > 0 ? Math.trunc((100 * owned) / total) : 0;
+}
+
 const ROP6_INFO_BASE_Y = 86;
 const ROP6_INFO_ROW_PITCH = 203; // m_pnlInfoFileBase @1016 (h=203)
 const ROP6_INFO_MAX_VISIBLE = 3; // m_pnlInfoBase @976 (h=584)
+
+/** [P6-UI-21] Text anchors over the form-20 art (design px). */
+export const ROP6_COSTUME_TEXT_AREAS = Object.freeze({
+  infoTab: Object.freeze({ x: 463, y: 0, w: 235, h: 87 }),
+  costumeTab: Object.freeze({ x: 696, y: 0, w: 235, h: 87 }),
+  // [P1-18] Left portrait/header block: x135..457 stays left of the char
+  // arrows (464/1194) and the 5-slot carousel (549..1194, 638..768), and
+  // ends above the rate strip (737) — zero overlap with any of them.
+  charName: Object.freeze({ x: 135, y: 696, w: 322, h: 32 }),
+  charBio: Object.freeze({ x: 135, y: 620, w: 322, h: 68 }),
+  rate: Object.freeze({ x: 209, y: 737, w: 245, h: 32 }),
+});
+
+function costumeInfoMeta(screen) {
+  let info = null;
+  try {
+    info = typeof screen?.infoList === 'function' ? screen.infoList() : null;
+  } catch {
+    info = null; // expected: a table-less mount has no profile rows
+  }
+  const roster = Array.isArray(screen?.roster) ? screen.roster : [];
+  const idx = Number.isInteger(screen?.charIndex) ? screen.charIndex : 0;
+  const fallback = roster[idx] && typeof roster[idx].name === 'string' ? roster[idx].name : '';
+  const usableFallback = /^#\d+$/.test(fallback) ? '' : fallback;
+  const name = (info && info.characterName) || usableFallback;
+  let bio = (info && (info.bio || info.characterBio)) || '';
+  if (!bio && info && Array.isArray(info.items)) {
+    const first = info.items.find((it) => it && it.unlocked !== false && (it.detail || it.title));
+    bio = first ? (first.detail || first.title) : '';
+  }
+  return { name, bio };
+}
+
+function pushCostumeText(ops, area, str, color, align = 'center') {
+  const rect = ROP6_COSTUME_TEXT_AREAS[area];
+  ops.push({
+    t: 'text', area, str, x: align === 'left' ? rect.x : rect.x + (rect.w >> 1),
+    y: rect.y + (rect.h >> 1), w: rect.w,
+    mode: align === 'left' ? ROP6_COSTUME_TEXT_STYLE.alignLeft : ROP6_COSTUME_TEXT_STYLE.alignCenter,
+    align, color, slot: ROP6_COSTUME_TEXT_STYLE.slot, alpha: 100, rectProof: 'byte',
+  });
+}
+
+/** Short bio for the 68px-tall `charBio` band (620..688, above `charName`
+ *  at y=696): collapse whitespace, keep short bios verbatim, else the first
+ *  sentence when it fits in 32 chars, else a 32-char ellipsis truncation —
+ *  long multi-sentence bios never collide downward into `charName`. */
+export function costumeShortBio(raw) {
+  const s = String(raw).replace(/\s+/gu, ' ').trim();
+  if (!s) return '';
+  if (s.length <= 32) return s;
+  const m = s.match(/^[^.!?]+[.!?]/u);
+  if (m && m[0].trim().length <= 32) return m[0].trim();
+  return `${s.slice(0, 31).trimEnd()}…`;
+}
+
+function pushCostumeHeaderTexts(screen, infoMode, ops) {
+  const labels = ROP6_COSTUME_TAB_LABELS;
+  pushCostumeText(ops, 'infoTab', labels.info, infoMode ? ROP6_COSTUME_TEXT_STYLE.tabActive : ROP6_COSTUME_TEXT_STYLE.tabInactive);
+  pushCostumeText(ops, 'costumeTab', labels.costume, infoMode ? ROP6_COSTUME_TEXT_STYLE.tabInactive : ROP6_COSTUME_TEXT_STYLE.tabActive);
+  const meta = costumeInfoMeta(screen);
+  if (meta.name) pushCostumeText(ops, 'charName', meta.name, ROP6_COSTUME_TEXT_STYLE.name);
+  if (meta.bio) pushCostumeText(ops, 'charBio', costumeShortBio(meta.bio), ROP6_COSTUME_TEXT_STYLE.bio);
+  const pct = rop6CostumeCompletionRate(screen);
+  pushCostumeText(ops, 'rate', `${ROP6_COSTUME_RATE_LABEL} ${pct}%`, ROP6_COSTUME_TEXT_STYLE.rate);
+}
+
+/** [P1-18] Bottom 5-character carousel geometry (`1_19.bin`): the list
+ *  base is 645 wide = 5 slots of 129 at (549,638); each button template
+ *  sits at (549+slot*129,639) 129x130, its name panel at (+4,685) 120x35
+ *  and its completion-rate panel at (+40,722) 47x17. The rate text box is
+ *  widened to 116 and centred on the slot so `"100%"` never wraps. */
+const ROP6_COSTUME_CHAR_BASE_X = 549;
+const ROP6_COSTUME_CHAR_BTN_Y = 639;
+const ROP6_COSTUME_CHAR_SLOT_W = 129;
+const ROP6_COSTUME_CHAR_NAME_Y = 685;
+const ROP6_COSTUME_CHAR_NAME_W = 120;
+const ROP6_COSTUME_CHAR_RATE_Y = 722;
+const ROP6_COSTUME_CHAR_RATE_W = 116;
+/** Dark charcoal ink for the selected (bright `charBtnAct`) carousel slot. */
+const ROP6_COSTUME_CHAR_SELECTED_INK = 0xff222a33;
+
+function costumeApiValue(owner, key) {
+  const value = owner?.[key];
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'function') return value;
+  try {
+    return owner[key]();
+  } catch {
+    return null; // expected: a mount without this window lane contributes no slots
+  }
+}
+
+function costumeWindowStart(...values) {
+  for (const value of values) {
+    if (Number.isInteger(value) && value >= 0) return value;
+  }
+  return 0;
+}
+
+function costumeWindowList(win) {
+  if (Array.isArray(win)) return win;
+  if (!win || typeof win !== 'object') return null;
+  const list = win.bands ?? win.slots ?? win.entries ?? win.items ?? win.visible
+    ?? win.chars ?? win.characters ?? win.roster ?? win.window ?? null;
+  return Array.isArray(list) ? list : null;
+}
+
+function normalizeCostumeCharEntry(entry, pos, start) {
+  if (typeof entry === 'string') return { charIndex: start + pos, name: entry };
+  if (!entry || typeof entry !== 'object') return null;
+  const slotPos = Number.isInteger(entry.slot) ? entry.slot : pos;
+  const charIndex = entry.charIndex ?? entry.idx ?? entry.charIdx ?? entry.index ?? (start + slotPos);
+  const name = typeof entry.name === 'string' ? entry.name
+    : (typeof entry.title === 'string' ? entry.title : '');
+  return { ...entry, charIndex, name };
+}
+
+/** First array roster on the screen (`roster`, then `characters`, then
+ *  `chars`), or an empty list. Simple branches — no nested ternaries. */
+function costumeFallbackRoster(screen) {
+  if (Array.isArray(screen?.roster)) return screen.roster;
+  if (Array.isArray(screen?.characters)) return screen.characters;
+  if (Array.isArray(screen?.chars)) return screen.chars;
+  return [];
+}
+
+/** [P1-18] Windowed carousel entries: `charListWindow()` when the mount
+ *  exposes it, else `charBands()`, else `roster` sliced from the char
+ *  window start (`charWindowStart()` / `charIndex` selection). */
+function costumeCharEntries(screen) {
+  const win = costumeApiValue(screen, 'charListWindow');
+  let start = costumeWindowStart(win?.start, win?.windowStart, win?.charWindowStart, win?.charWinStart);
+  let list = costumeWindowList(win);
+  if (Array.isArray(list) && list.length > 5) list = list.slice(start, start + 5);
+  if (!Array.isArray(list)) {
+    const bands = costumeApiValue(screen, 'charBands');
+    list = Array.isArray(bands) ? bands : null;
+  }
+  if (!Array.isArray(list)) {
+    start = costumeWindowStart(start, costumeApiValue(screen, 'charWindowStart'),
+      screen?.charWindowStart, screen?.charWinStart);
+    const roster = costumeFallbackRoster(screen);
+    list = roster.slice(start, start + 5);
+  }
+  return list.slice(0, 5).map((entry, i) => normalizeCostumeCharEntry(entry, i, start));
+}
+
+const ROP6_COSTUME_SLOT_RATE_KEYS = Object.freeze([
+  'rateText', 'compRateText', 'rate', 'completionRate', 'compRate',
+  'completeRate', 'pct', 'percent', 'achievementRate', 'achievement',
+]);
+
+function costumeSlotRateText(entry, screen, selected) {
+  let raw;
+  for (const key of ROP6_COSTUME_SLOT_RATE_KEYS) {
+    if (entry?.[key] !== undefined && entry?.[key] !== null) { raw = entry[key]; break; }
+  }
+  const value = (raw === undefined || raw === null)
+    ? (selected ? rop6CostumeCompletionRate(screen) : 0)
+    : raw;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    return trimmed.endsWith('%') ? trimmed : `${trimmed}%`;
+  }
+  return Number.isFinite(value) ? `${Math.trunc(value)}%` : null;
+}
+
+function pushCostumeSlotText(ops, spec) {
+  ops.push({
+    t: 'text', ...spec,
+    mode: ROP6_COSTUME_TEXT_STYLE.alignCenter, align: 'center',
+    slot: ROP6_COSTUME_TEXT_STYLE.slot, alpha: 100, rectProof: 'byte',
+  });
+}
+
+/** [P1-18] Emit the 5 bottom carousel slots (Act for the selected
+ *  character, NoAct otherwise) plus each entry's name/rate texts. */
+function pushCostumeCharCarousel(screen, ops) {
+  const entries = costumeCharEntries(screen);
+  const selectedIdx = Number.isInteger(screen?.charIndex) ? screen.charIndex : null;
+  for (let slot = 0; slot < 5; slot += 1) {
+    const entry = entries[slot] ?? null;
+    const baseX = ROP6_COSTUME_CHAR_BASE_X + slot * ROP6_COSTUME_CHAR_SLOT_W;
+    const selected = entry !== null && selectedIdx !== null && entry.charIndex === selectedIdx;
+    ops.push({
+      t: 'blob', name: `charSlot${slot}`,
+      off: selected ? ROP6_COSTUME_CHROME.charBtnAct : ROP6_COSTUME_CHROME.charBtnNoAct,
+      x: baseX, y: ROP6_COSTUME_CHAR_BTN_Y, state: 1, rectProof: 'blob',
+    });
+    if (!entry) continue;
+    if (entry.name) {
+      pushCostumeSlotText(ops, {
+        area: `charSlot${slot}-name`, str: entry.name,
+        x: baseX + 4 + (ROP6_COSTUME_CHAR_NAME_W >> 1), y: ROP6_COSTUME_CHAR_NAME_Y + 17,
+        w: ROP6_COSTUME_CHAR_NAME_W,
+        color: selected ? ROP6_COSTUME_CHAR_SELECTED_INK : ROP6_COSTUME_TEXT_STYLE.name,
+      });
+    }
+    const rateText = costumeSlotRateText(entry, screen, selected);
+    if (rateText) {
+      pushCostumeSlotText(ops, {
+        area: `charSlot${slot}-rate`, str: rateText,
+        x: baseX + (ROP6_COSTUME_CHAR_SLOT_W >> 1), y: ROP6_COSTUME_CHAR_RATE_Y + 8,
+        w: ROP6_COSTUME_CHAR_RATE_W,
+        color: selected ? ROP6_COSTUME_CHAR_SELECTED_INK : ROP6_COSTUME_TEXT_STYLE.rate,
+      });
+    }
+  }
+}
 
 function pushBlobList(ops, specs) {
   for (const [name, off, x, y] of specs) {
@@ -117,11 +361,21 @@ function planCostumeStrips(screen, ops, refused) {
     for (let k = win.start; k < Math.min(win.start + win.count, rows.length); k += 1) {
       const row = rows[k];
       if (!row || !row.art || !Number.isInteger(row.art.set)) continue;
+      const rx = area.x + (k - win.start) * stride;
       ops.push({
         t: 'strip', area: `part${part}row${k}`, set: row.art.set, cut: row.art.cut ?? 0,
-        x: area.x + (k - win.start) * stride, y: area.y, w: stride, h: stride,
+        x: rx, y: area.y, w: stride, h: stride,
         rectProof: 'byte',
       });
+      if (row.name) {
+        ops.push({
+          t: 'text', area: `part${part}row${k}-title`, str: row.name,
+          x: rx + (stride >> 1), y: area.y + 148, w: stride,
+          mode: ROP6_COSTUME_TEXT_STYLE.alignCenter, align: 'center',
+          color: ROP6_COSTUME_TEXT_STYLE.title, slot: ROP6_COSTUME_TEXT_STYLE.slot,
+          alpha: 100, rectProof: 'byte',
+        });
+      }
     }
   }
 }
@@ -158,8 +412,10 @@ export function planRoP6CostumePaint(screen) {
     ['charRight', C.charRight, 1194, 638],
     ['cancel', C.cancel, -3, 0],
   ]);
+  pushCostumeCharCarousel(screen, ops);
   if (infoMode) planCostumeInfoTab(screen, ops, refused);
   else planCostumeStrips(screen, ops, refused);
+  pushCostumeHeaderTexts(screen, infoMode, ops);
   return { ops, refused };
 }
 
@@ -188,7 +444,7 @@ function paintOneCostumeOp(op, target, art, painted, refused) {
       return;
     }
     target.text(op.str, op.x, op.y, {
-      w: op.w, mode: op.mode, align: op.align, color: op.color, slot: op.slot, alpha: op.alpha,
+      area: op.area, w: op.w, mode: op.mode, align: op.align, color: op.color, slot: op.slot, alpha: op.alpha,
     });
     painted.text += 1;
     return;

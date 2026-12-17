@@ -996,13 +996,10 @@ test('public first render starts evidence panels hidden without touching genuine
 });
 
 test('app wires evidence visibility through hidden without clearing mounted data', () => {
-  const app = fs.readFileSync(join(ROOT, 'src', 'app.js'), 'utf8');
-  assert.ok(app.includes('shouldShowEvidencePanels(location.search'), 'app reads the policy from location.search');
-  assert.ok(
-    app.includes('shouldShowEvidencePanels(location.search, nativeMenuArtAvailable())'),
-    'app feeds the real nativeMenuArtAvailable() probe into the policy',
-  );
-  assert.ok(!app.includes('nativeEvidenceCapable'), 'app never uses the removed test-only probe');
+  const chromeFrame = fs.readFileSync(join(ROOT, 'src', 'packs', 'rop1', 'host', 'chrome-frame.js'), 'utf8');
+  assert.ok(chromeFrame.includes('shouldShowEvidencePanels(searchOf(c), artAvailable)'), 'chrome-frame feeds location search and art probe into evidence policy');
+  assert.ok(chromeFrame.includes('nativeMenuArtAvailable(c)'), 'chrome-frame probes nativeMenuArtAvailable');
+  assert.ok(!chromeFrame.includes('nativeEvidenceCapable'), 'chrome-frame never uses the removed test-only probe');
   // Every evidence panel toggles hidden from the same policy signal while
   // its mount* call stays intact (data never cleared).
   for (const stmt of [
@@ -1012,14 +1009,14 @@ test('app wires evidence visibility through hidden without clearing mounted data
     'panelKeywords.hidden = !showEvidence',
     'panelProfile.hidden = !showEvidence',
   ]) {
-    assert.ok(app.includes(stmt), `app wires ${stmt}`);
+    assert.ok(chromeFrame.includes(stmt), `chrome-frame wires ${stmt}`);
   }
   for (const mount of ['mountInventory(', 'mountTransfer(', 'mountCharacters(', 'mountKeywords(', 'mountProfile(']) {
-    assert.ok(app.includes(mount), `app still mounts ${mount}`);
+    assert.ok(chromeFrame.includes(mount), `chrome-frame still mounts ${mount}`);
   }
   // Genuine save-slot management is never gated by the evidence policy.
-  assert.ok(app.includes('panelSaves.hidden = false'), 'saves stay owned by the game screen');
-  assert.ok(!app.includes('panelSaves.hidden = !showEvidence'), 'evidence policy never touches saves');
+  assert.ok(chromeFrame.includes('panelSaves.hidden = false'), 'saves stay owned by the game screen');
+  assert.ok(!chromeFrame.includes('panelSaves.hidden = !showEvidence'), 'evidence policy never touches saves');
 });
     });
   } finally {
@@ -1061,12 +1058,16 @@ const p4 = load('pack4.json');
 const shell = readFileSync(join(root, 'src', 'ui', 'frame-shell.js'), 'utf8');
 const renderer = readFileSync(join(root, 'src', 'render', 'renderer.js'), 'utf8');
 const maps = readFileSync(join(root, 'src', 'resources', 'maps.js'), 'utf8');
-const app = readFileSync(join(root, 'src', 'app.js'), 'utf8');
-const host4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'index.js'), 'utf8');
+const app = readFileSync(join(root, 'src', 'packs', 'rop1', 'host', 'world-input.js'), 'utf8');
+const host4 = [
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'geometry.js'), 'utf8'),
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8'),
+  readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8'),
+].join('\n');
 const hostShell = readFileSync(join(root, 'src', 'platform', 'shell', 'host-shell.js'), 'utf8');
 const css = readFileSync(join(root, 'public', 'styles.css'), 'utf8');
 const registry = readFileSync(join(root, 'src', 'game', 'registry.js'), 'utf8');
-const boot4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'core', 'boot.js'), 'utf8');
+const boot4 = readFileSync(join(root, 'src', 'packs', 'rop4', 'host', 'boot.js'), 'utf8');
 
 test('packs 1-3 native geometry was fingerprinted per APK, not inherited', () => {
   for (const [name, f] of [['pack1', p1], ['pack2', p2], ['pack3', p3]]) {
@@ -1126,17 +1127,18 @@ test('pack 4 bypasses the shared shell on its own 400x240 path', () => {
   // uniform min scale + centered letterbox margins + trunc + edge clamp) over the
   // LIVE halves (`logicalWidth: logicalW`, `logicalHeight: logicalH` from canvas.width/height,
   // audit `tap-mapping-bakes-400x240`: never baked literals).
-  assert.ok(host4.includes('projectRoP4TouchPoint({') && host4.includes('logicalWidth: logicalW') && host4.includes('logicalHeight: logicalH'),
+  assert.ok(host4.includes('projectRoP4TouchPoint({') && host4.includes('logicalWidth: live.width') && host4.includes('logicalHeight: live.height'),
     'pack-4 touch projection delegates live canvas halves to projectRoP4TouchPoint');
   assert.ok(host4.includes('Math.min(viewW / lw, viewH / lh)')
     && host4.includes('Math.trunc((rawX - marginX) / scale)')
     && host4.includes('Math.trunc((rawY - marginY) / scale)'),
     'pack-4 FixedRenderGeometry uses uniform min scale, centered margins, and native truncation');
-  assert.ok(host4.includes('canvas.width = mount.width') && host4.includes('canvas.height = mount.height'),
-    'startRoP4 mounts the landscape halves at title time');
+  assert.ok(host4.includes('host.canvas.width = mount.width') && host4.includes('host.canvas.height = mount.height'),
+    'the session mounts the landscape halves at title time');
   // The landscape frame box is pack-4-scoped CSS only, behind the boot flag.
-  assert.ok(host4.includes('setDataPack: true') && hostShell.includes("root.setAttribute('data-pack', String(pack.id))"),
-    'boot sets the pack-4 flag');
+  const browserPorts = readFileSync(join(root, 'src', 'runtime', 'browser-ports.js'), 'utf8');
+  assert.ok(browserPorts.includes('applyPackDocumentAttributes({') && hostShell.includes("root.setAttribute('data-pack', String(pack.id))"),
+    'the runtime browser ports set the pack-4 flag');
   assert.ok(css.includes('html[data-pack="4"] .frame-wrap'), 'landscape frame override exists');
   assert.ok(css.includes('aspect-ratio: 400 / 240'), 'landscape ratio 400/240');
   for (const c of css.split('}').filter((x) => x.includes('400 / 240'))) {

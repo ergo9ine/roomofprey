@@ -496,7 +496,7 @@ async function proveFieldArt(page, map, { quietRetry = true } = {}) {
   const bbox = shot.ds.rop6Banner ? bannerBackRect() : null; // [p6-KFA8] the mission banner's panel, only while up
   const cmp = compositeCheck(canvas, placedAll, (dx, dy, cx, cy) => {
     if (cy >= textTop - 2) return false; // the talk layer (text, cells) paints over the field
-    if (dx < 135 && dy < 210) return false; // the HUD stand-in twins (_pnlTMenuBut / _pnlTItemTog*) at the frontier
+    if ((dx < 135 || dx >= 1030) && dy < 210) return false; // [P6-C18] Form-1 anchored HUD corners: upper-left MenuBut (0..119) and upper-right ItemBut/ItemBack/Tog/Pass (1033..1280)
     if (bbox && dx >= bbox.x && dx < bbox.x + bbox.w && dy >= bbox.y && dy < bbox.y + bbox.h) return false;
     return !(pbox && cx >= pbox[0] && cx <= pbox[2] && cy >= pbox[1] && cy <= pbox[3]);
   });
@@ -633,7 +633,7 @@ function faRecorder() {
   const W = { maps: {}, cover: [], px: {}, reveal: [], revealPx: [], uid13: [], track: {}, hits: [], blocks: {}, blocksLast: {}, frames: 0, ticks: 0, lastTick: '', lastHits: '', stats: '', miss: '', err: null };
   // [p6-FAN2 MF1] per-map field-art snapshots: up to K qualifying frames, spread STRIDE ticks
   // apart (locals: this function is serialized into the page, so no outer references allowed).
-  const MAP_SNAPS = 4;
+  const MAP_SNAPS = 16;
   const MAP_STRIDE = 40;
   window.__fa = W;
   const snap = (c) => {
@@ -715,8 +715,10 @@ function faRecorder() {
           if (!tr.length || tr[tr.length - 1].e !== e) tr.push({ t, e });
         }
         if (art) {
-          const overlay = !!d.rop6Cover || !!d.rop6Ring || !!d.rop6Verdict || !!d.rop6MinigameLive || (!!d.rop6Popup && d.rop6Popup !== 'pending')
-            || (d.rop6Inven || '').indexOf('shown') === 0 || (d.rop6MenuScreen || '').indexOf('open') === 0;
+          const overlay = !!d.rop6PaintOverlay || !!d.rop6Cover || !!d.rop6Ring || !!d.rop6Verdict || !!d.rop6MinigameLive
+            || (!!d.rop6Popup && d.rop6Popup !== 'pending') || !!d.rop6Mono || !!d.rop6ItemPop || !!d.rop6Tutorial || !!d.rop6ChallengePop
+            || (d.rop6Inven || '').indexOf('shown') === 0 || (d.rop6MenuScreen || '').indexOf('open') === 0
+            || (d.rop6Backlog || '').indexOf('open') === 0 || (d.rop6Backlog || '').indexOf('scroll') === 0;
           if ((map === 1 || map === 4 || map === 8) && complete && +art[3] > 0 && !overlay) {
             const portrait = !!d.rop6Text && !(d.rop6Portrait || '').startsWith('refused');
             const cls = !d.rop6Waits && !d.rop6Text ? 0 : (portrait ? 2 : 1);
@@ -753,7 +755,7 @@ async function snapshotComposite(s) {
   const bbox = s.banner ? bannerBackRect() : null; // [p6-KFA8] the mission banner's panel, only while up
   const cmp = compositeCheck(canvas, placedAll, (dx, dy, cx, cy) => {
     if (cy >= textTop - 2) return false;
-    if (dx < 135 && dy < 210) return false;
+    if ((dx < 135 || dx >= 1030) && dy < 210) return false; // [P6-C18] Form-1 anchored HUD corners: upper-left MenuBut (0..119) and upper-right ItemBut/ItemBack/Tog/Pass (1033..1280)
     if (bbox && dx >= bbox.x && dx < bbox.x + bbox.w && dy >= bbox.y && dy < bbox.y + bbox.h) return false;
     return !(pbox && cx >= pbox[0] && cx <= pbox[2] && cy >= pbox[1] && cy <= pbox[3]);
   });
@@ -885,18 +887,31 @@ const rop6FaWalkMaps = {
       // cut vetoes every grid point it covers, so a single kept frame's cut is timing luck (map 1
       // uid 9, set 466 data 0, 80 cuts: part links on cuts 1-20 and 31-59, none on 0, 21-30 and 60-79,
       // so the longest linked run is 29 cuts, shorter than the 60-cut span of 4 strided keeps);
-      // selection is canvas-independent (covered comes from bytes + geometry), the match ratio
-      // stays the verdict.
+      // covered comes from bytes + geometry (canvas-independent) and the match ratio stays the
+      // verdict; eligibility additionally requires visible canvas ink (below).
+      // [PG6-16] map 4 entry: 3018's op158 (SetFadeState FadeOut, fade0) holds the canvas solid
+      // black (lit 0) until 4002's op159 (FadeIn), so the first recorded cls-0 frame can be the
+      // pure-black fade-out transition — geometry-covered yet showing no field. Map-8 entry also
+      // paints mission banner 1:100 (~6.3% ink) over the still-dark fade/cover before CoverOut
+      // lifts, so representative eligibility checks the same ink.frac > 0.2 threshold as
+      // assertPixelProof (not merely lit > 0 above the text band), so the representative is
+      // the first post-fade-in cls-0 frame (lowest class, earliest, covered >= 20), never that
+      // black (or banner-only) entry frame; fail closed if a map has cls-0 frames but ALL are
+      // at or below the 0.2 ink-fraction threshold.
       const snaps = Array.isArray(W.maps[m]) ? W.maps[m] : (W.maps[m] ? [W.maps[m]] : []);
       assert.ok(snaps.length, `map ${m}: a fully streamed field-art frame was recorded on the walk (walk: ${walkError || 'ok'})`);
       let sel = -1;
       const scored = [];
+      const fracOf = [];
       for (let i = 0; i < snaps.length; i += 1) {
-        const { cmp } = await snapshotComposite(snaps[i]);
-        scored.push(`#${i + 1}cls${snaps[i].cls}@t${snaps[i].t}:covered${cmp.covered}/eligible${cmp.eligible}`);
-        if (cmp.covered >= 20 && (sel < 0 || snaps[i].cls < snaps[sel].cls)) sel = i;
+        const { cmp, ink } = await snapshotComposite(snaps[i]);
+        fracOf[i] = ink.frac;
+        scored.push(`#${i + 1}cls${snaps[i].cls}@t${snaps[i].t}:covered${cmp.covered}/eligible${cmp.eligible}:lit${ink.lit}:${(100 * ink.frac).toFixed(1)}%`);
+        if (cmp.covered >= 20 && ink.frac > 0.2 && (sel < 0 || snaps[i].cls < snaps[sel].cls)) sel = i;
       }
-      assert.ok(sel >= 0, `map ${m}: a recorded frame with >= 20 covered grid points exists (candidates ${scored.join(', ')})`);
+      const cls0Idx = snaps.map((s, i) => (s.cls === 0 ? i : -1)).filter((i) => i >= 0);
+      assert.ok(cls0Idx.length === 0 || cls0Idx.some((i) => fracOf[i] > 0.2), `map ${m}: a cls-0 recorded frame has visible ink (the PG6-16 fade-in lifted; candidates ${scored.join(', ')})`);
+      assert.ok(sel >= 0, `map ${m}: a recorded frame with >= 20 covered grid points and visible ink exists (candidates ${scored.join(', ')})`);
       const r = await proveSnapshot(m, snaps[sel]);
       assertPixelProof(r, `map ${m} (frame ${sel + 1}/${snaps.length}, class ${snaps[sel].cls} at block ${snaps[sel].block}, waits '${snaps[sel].waits}', live portrait box '${snaps[sel].pbox}', banner '${snaps[sel].banner || ''}')`);
       maps[m] = { block: r.block, quiet: r.cls === 0, art: r.art, uids: r.perUid, ink: +r.ink.frac.toFixed(3), pixels: `${r.cmp.match}/${r.cmp.eligible} (covered ${r.cmp.covered})` };

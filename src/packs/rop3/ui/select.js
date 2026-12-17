@@ -103,8 +103,9 @@ import { selectBackZoneAt, ROP3_SELECT } from '../render/select.js';
 import { makePublisher, callSeam, clientPointer, jsonCap } from '../../../platform/shell/surface-contract.js';
 // [rop3-parity-select] the native popup words / drawSelectBar / checkTouchSelect
 import {
-  rop3SelectPopup, rop3SelectTouchRects, rop3SelectTouch, rop3SelectDrawPlan, paintRoP3SelectBar, rop3STimerSeconds,
+  rop3SelectPopup, rop3SelectTouchRects, rop3SelectTouch, rop3SelectDrawPlan, paintRoP3SelectBar,
 } from '../render/selectbar.js';
+import { rop3STimerSeconds } from '../core/select-timer.js';
 import {
   dmFillRectBlendingAlphaRGB3, dmFillRectAlphaRGB, rop3Css565, dmFillRectRGB, dmFillRectBlendingRGB3, rop3MenuFrameRoundLineRect,
 } from '../render/prim565.js';

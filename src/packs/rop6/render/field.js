@@ -100,14 +100,19 @@
  * gives the field (0, self, data) so [field+0xc] = self) and [field+0x70] is
  * the RUNTIME zoom — the field record's +0x10 is NEVER copied into it; the
  * ctor writes the constant 100 (@0x1ab5c6 `movs r2,#0x64; str r2,[r4,#0x70]`).
- * Z changes at runtime ONLY via `cSlmObj_Field::SetZoomValue @0x1ab8e4`
- * (v<=0 rejected @0x1ab8e8; Z = min(v, int(100.0f + 1.0f*0.5f)) = min(v,100)
- * @0x1ab904-@0x1ab914, float lits 0x42c80000/0x3f000000 @0x1ab924/@0x1ab928;
- * dispatched through a record table — u32 0x1ab8e5 stored @0x18b28) and
- * `SetZoomFactor(float) @0x1ab7e8` (0<f, clamped to [this+0x68]=1.0f
- * @0x1ab7fc-@0x1ab80c, Z = int(0.5f + f*100.0f) @0x1ab814-@0x1ab820,
- * u32 0x1ab7e9 @0x18ae8) — so Z is (0,100], ZOOM-OUT ONLY, and each ends
- * blx vtbl+0x30 reflash (@0x1ab824/@0x1ab91e). The arithmetic, exactly (all
+ * Z changes at runtime ONLY via `cSlmObj_Field::SetZoomValue` and
+ * `SetZoomFactor(float)` — on the THEATER build (`libmyst2.theater.
+ * 5579f076.arm32`, the build this pack boots) both are ZOOM-IN floors:
+ * `SetZoomValue @0x201768` (v<=0 rejected @0x20176c `ble`; threshold
+ * r3 = int(0.5f + [this+0x68]*100.0f) = 100 at the shipped min factor 1.0f,
+ * then `subs r3,r1,r3; and r3,r3,r3,asr#31; subs r1,r1,r3` @0x201788-0x20178e
+ * = max(v, 100); stores Z @+0x70 and Z/100 @+0x6c @0x201798-0x20179e, blx
+ * vtbl+0x30 reflash @0x2017a2-0x2017a4) and `SetZoomFactor @0x20166c`
+ * (f<=0 rejected @0x20167a `bls`; `vcmp.f32 s14,s15; it gt; vmov s15,s14`
+ * @0x201680-0x201690 = max(f, [this+0x68]=1.0f); Z = int(0.5f + f*100.0f)
+ * @0x201698-0x2016a4, [this+0x6c] = clamped f; `SetEvent_Zoom @0x201d04`
+ * applies the same max(..., 1.0) leg) — so Z is [100, inf), ZOOM-IN ONLY,
+ * and each setter ends with the vtbl+0x30 reflash. The arithmetic, exactly (all
  * /100 are the signed truncating smull 0x51eb851f pair — `roP6Div100`):
  *   - the FIELD itself: [field+8] == 0 -> `cmp r0,#0; beq @0x1ad41c`
  *     @0x1ad3aa-@0x1ad3ac — real.x/y = RAW desired (@0x1ad38e/@0x1ad390),
@@ -352,23 +357,26 @@ export function roP6FieldReflash(view) {
   return view;
 }
 
-/** `cSlmObj_Field::SetZoomValue @0x1ab8e4` — integer percent, rejected when
- *  v <= 0 (@0x1ab8e8), clamped to min(v, 100) (@0x1ab904-@0x1ab914), then
- *  vtbl+0x30 reflash (@0x1ab91e). */
+/** `cSlmObj_Field::SetZoomValue @0x201768` (THEATER) — integer percent,
+ *  rejected when v <= 0 (@0x20176c), floored to max(v, 100) (@0x201788-
+ *  @0x20178e `subs/and asr#31/subs`; [this+0x6c] = Z/100 rides along
+ *  @0x20179a-0x20179e), then vtbl+0x30 reflash (@0x2017a4). Zoom-IN only:
+ *  Z stays in [100, inf). */
 export function roP6FieldSetZoom(view, v) {
   const iv = v | 0;
   if (iv <= 0) return false;
-  view.zoom = Math.min(iv, 100);
+  view.zoom = Math.max(iv, 100);
   roP6FieldReflash(view);
   return true;
 }
 
-/** `cSlmObj_Field::SetZoomFactor(float) @0x1ab7e8` — rejects f <= 0
- *  (@0x1ab7f6), clamps to [this+0x68] = 1.0f (@0x1ab7fc-@0x1ab80c),
- *  Z = int(0.5f + f*100.0f) (@0x1ab814-@0x1ab820), reflash (@0x1ab824). */
+/** `cSlmObj_Field::SetZoomFactor(float) @0x20166c` (THEATER) — rejects
+ *  f <= 0 (@0x20167a), floored to max(f, [this+0x68] = 1.0f) (@0x201680-
+ *  @0x201690 `vcmp/it gt`), Z = int(0.5f + f*100.0f) (@0x201698-@0x2016a4),
+ *  reflash (@0x2016aa). The percent/factor sync keeps Z >= 100. */
 export function roP6FieldSetZoomFactor(view, f) {
   if (!(f > 0)) return false;
-  const clamped = f > 1 ? 1 : f;
+  const clamped = f < 1 ? 1 : f;
   view.zoom = Math.trunc(0.5 + clamped * 100);
   roP6FieldReflash(view);
   return true;
@@ -666,10 +674,16 @@ export function roP6FieldStepPan(view) {
 /** `cSlmObj_Field::MoveField`-style camera focus (clamped; @0x1ab92c,
  *  clamp window @0x1ab964-@0x1ab988): the camera centres the viewport on
  *  (tx,ty) and is kept inside [0, field - view] per axis (0 when the field is
- *  smaller than the viewport). */
+ *  smaller than the viewport). MoveField reads the field's own REAL rect
+ *  (@0x1ab940), so the clamp window is the SCALED `view.real.w/h` (the
+ *  ReflashRealAreaImp fold at the runtime zoom >= 100), never the unscaled
+ *  record header; a view without a flashed real rect (a bare {header, cam}
+ *  probe) falls back to the header box, which is the real box at zoom 100. */
 export function roP6FieldCameraFocus(view, tx, ty) {
-  view.cam.x = clampRoP6Cam(tx - view.viewW / 2, view.header.w, view.viewW);
-  view.cam.y = clampRoP6Cam(ty - view.viewH / 2, view.header.h, view.viewH);
+  const fw = view.real && Number.isFinite(view.real.w) ? view.real.w : view.header.w;
+  const fh = view.real && Number.isFinite(view.real.h) ? view.real.h : view.header.h;
+  view.cam.x = clampRoP6Cam(tx - view.viewW / 2, fw, view.viewW);
+  view.cam.y = clampRoP6Cam(ty - view.viewH / 2, fh, view.viewH);
   return { ...view.cam };
 }
 

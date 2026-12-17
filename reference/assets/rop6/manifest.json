@@ -105541,6 +105541,54 @@
       "path": "public/assets6/fonts/NanumBarunGothic.ttf",
       "bytes": 2326316,
       "sha256": "8066abc76a374f6b4706bc97e7315a0859179d7bad13ab74b9865393c3782e32"
+    },
+    {
+      "index": 13191,
+      "name": "assets/banners/coupon_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f636f75706f6e5f302e706e67",
+      "path": "public/assets6/banners/coupon_0.png",
+      "bytes": 82113,
+      "sha256": "bfba9fe74d1bf1d974f578073f715b3ad6fe53f09f4ac2b459ee9b5b07e5accc"
+    },
+    {
+      "index": 13192,
+      "name": "assets/banners/epi_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f6570695f302e706e67",
+      "path": "public/assets6/banners/epi_0.png",
+      "bytes": 128782,
+      "sha256": "7e628eb04dbd7bc09ccf190134c7d623cc4e7d5b76be0c393d72aa921895b26c"
+    },
+    {
+      "index": 13193,
+      "name": "assets/banners/free_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f667265655f302e706e67",
+      "path": "public/assets6/banners/free_0.png",
+      "bytes": 95937,
+      "sha256": "4fe86d14c3d8e887d81f92a6837eb898328886b78f1b58a81a62e027188804b4"
+    },
+    {
+      "index": 13194,
+      "name": "assets/banners/movie_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f6d6f7669655f302e706e67",
+      "path": "public/assets6/banners/movie_0.png",
+      "bytes": 111325,
+      "sha256": "5a4b7fc67179df510245ca96387351644db5783cf5a7bc0a48160e324dd98193"
+    },
+    {
+      "index": 13195,
+      "name": "assets/banners/shop_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f73686f705f302e706e67",
+      "path": "public/assets6/banners/shop_0.png",
+      "bytes": 107787,
+      "sha256": "cbaa09973f028ebd50a0e18773cfacc6f7b2c4a65f8267608b781e98c6729880"
+    },
+    {
+      "index": 13196,
+      "name": "assets/banners/shop_left_0.png",
+      "nameHex": "6173736574732f62616e6e6572732f73686f705f6c6566745f302e706e67",
+      "path": "public/assets6/banners/shop_left_0.png",
+      "bytes": 374200,
+      "sha256": "8f173cac8bc2e5a75e32ef115af9589bb326822162f5a0cc9c2001284accfac4"
     }
   ],
   "runtime": {
@@ -157474,6 +157522,30 @@
         "bytes": 51307,
         "sha256": "406997c2f7324f50912795035a420ccd175b1fe3664c19ca147f43b4200fbed5"
       },
+      "banners/coupon_0.png": {
+        "bytes": 82113,
+        "sha256": "bfba9fe74d1bf1d974f578073f715b3ad6fe53f09f4ac2b459ee9b5b07e5accc"
+      },
+      "banners/epi_0.png": {
+        "bytes": 128782,
+        "sha256": "7e628eb04dbd7bc09ccf190134c7d623cc4e7d5b76be0c393d72aa921895b26c"
+      },
+      "banners/free_0.png": {
+        "bytes": 95937,
+        "sha256": "4fe86d14c3d8e887d81f92a6837eb898328886b78f1b58a81a62e027188804b4"
+      },
+      "banners/movie_0.png": {
+        "bytes": 111325,
+        "sha256": "5a4b7fc67179df510245ca96387351644db5783cf5a7bc0a48160e324dd98193"
+      },
+      "banners/shop_0.png": {
+        "bytes": 107787,
+        "sha256": "cbaa09973f028ebd50a0e18773cfacc6f7b2c4a65f8267608b781e98c6729880"
+      },
+      "banners/shop_left_0.png": {
+        "bytes": 374200,
+        "sha256": "8f173cac8bc2e5a75e32ef115af9589bb326822162f5a0cc9c2001284accfac4"
+      },
       "blobs/cmd.png/container.bin": {
         "bytes": 17330,
         "sha256": "ab02fc4ff304d5c1a5290fd449fb535232812eaea39a9e1c833e2e9c7d3e1298"
@@ -165435,8 +165507,8 @@
         "sha256": "82df2e23d55a25593fbdfb2033a971804dc5c74910f90a093416c178b6f80ffe"
       },
       "manifest.json": {
-        "bytes": 1751980,
-        "sha256": "f895e6c0e9844d7699e7a97f6217d02c035fe5f14341d01e015097f668126916"
+        "bytes": 1752763,
+        "sha256": "2c946dd48d11413918335400a471ab75bc8f024f28deeb16b1945e70d187592d"
       }
     }
   }

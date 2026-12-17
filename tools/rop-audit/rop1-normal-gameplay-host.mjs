@@ -5,7 +5,9 @@ import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { performance as wallPerformance } from 'node:perf_hooks';
-import { createNormalRealm, assertNormalRealm } from './rop1-normal-realm.mjs';
+import { createNormalRealm, assertNormalRealm, NORMAL_PACK_CLOSURE_USE,
+  extractNormalPackSourceClosure, isNormalPackSourcePath } from './rop1-normal-realm.mjs';
+import { ROP1_HOST_ENTRY, ROP1_HOST_FILES } from './pack-config.mjs';
 import { enhanceNormalDom, createSharedFrameQueue, inputNodeInfo, assertFrameOwners } from './rop1-normal-dom.mjs';
 import { replayFocusedKeyPair, validateFocusedKeyTape } from './rop1-normal-input-tape.mjs';
 import { replayLogicalPointerPair, validateLogicalPointerInput } from './rop1-normal-pointer-tape.mjs';
@@ -806,21 +808,45 @@ const FIRST_ENDING_SOURCE_EPOCH_CHAIN = Object.freeze({
   FIRST_ENDING_NATIVE_CURSOR_CONTACT_SOURCE_SHA256, FIRST_ENDING_NATIVE_ZERO_ALPHA_SOURCE_SHA256, FIRST_ENDING_NATIVE_MINI_TIMER_ENTRY_SOURCE_SHA256,
   FIRST_ENDING_NATIVE_ROP6_INT7_SOURCE_SHA256, FIRST_ENDING_NATIVE_MAP_CURSOR_INDEX_SOURCE_SHA256, FIRST_ENDING_NATIVE_MENU_BGM_RETURN_SOURCE_SHA256,
 });
+/** Source paths pinned for the first-ending scene lane. The legacy whole-file
+ * table remains historical provenance; its deleted `src/app.js` member is
+ * replaced by the actual modular Pack-1 entry/descriptor/host lanes that exist
+ * in the working tree. Never fails merely because the monolithic app is gone. */
+function fixedEndingSegmentSourcePaths(root) {
+  const paths = Object.keys(FIRST_ENDING_SEGMENT_SOURCE_SHA256).filter(path => path !== 'src/app.js');
+  for (const path of ROP1_HOST_FILES) if (existsSync(resolve(root, path))) paths.push(path);
+  return [...new Set(paths)].sort();
+}
 /** Records the ACTUAL hashes of the working-tree files. It never rejects an edited file: routine src/ edits must not break the tool.
  * An unreadable or missing file is still a real fault and throws. Whether the tuple is a reviewed epoch is classified separately. */
 function fixedEndingSegmentSourcePins(root) {
-  return Object.keys(FIRST_ENDING_SEGMENT_SOURCE_SHA256).map(path => {
+  return fixedEndingSegmentSourcePaths(root).map(path => {
     const bytes = readFileSync(resolve(root, path)), hash = sha(bytes);
     return { path, bytes: bytes.length, sha256: hash };
   });
+}
+/** Source-metadata-only closure for the modular host, stored in place of the
+ * monolithic app closure. It records the exact loaded entry/descriptor/host
+ * bytes that the realm compiled; no game initializer is executed here. */
+function normalPackSourceClosure(root, modules) {
+  const rows = modules.map(row => {
+    const relativePath = relative(root, row.path).split(sep).join('/');
+    return { path: relativePath.startsWith('src/') ? relativePath.slice(4) : relativePath, bytes: row.bytes, sha256: row.sha256 };
+  }).filter(row => isNormalPackSourcePath(row.path));
+  return extractNormalPackSourceClosure(rows);
 }
 /** Reviewed only when the complete tuple equals exactly one reviewed epoch table; any other tuple (an edit, or files mixed from two
  * epochs) is 'unreviewed'. Never throws for drift. Duplicate matches mean the tables themselves are defective and still throw. */
 function classifyFixedEndingSegmentSourceEpoch(pins) {
   const chain = Object.entries(FIRST_ENDING_SOURCE_EPOCH_CHAIN);
+  const [latestName, latest] = chain[chain.length - 1];
+  // The historical tables key on the monolithic app; without that pin the
+  // remaining files can be shared by several epochs, so this is provenance
+  // only and classified unreviewed rather than throwing on duplicate matches.
+  if (!pins.some(pin => pin.path === 'src/app.js')) return { status: 'unreviewed', reviewed_epoch: null,
+    latest_reviewed_epoch: latestName, files_differing_from_latest_reviewed: pins.filter(pin => pin.sha256 !== latest[pin.path]).map(pin => pin.path) };
   const matched = chain.filter(([, epoch]) => pins.every(pin => pin.sha256 === epoch[pin.path]));
   assert.ok(matched.length <= 1, 'Reviewed source epoch tables must be disjoint');
-  const [latestName, latest] = chain[chain.length - 1];
   return { status: matched.length === 1 ? 'reviewed' : 'unreviewed', reviewed_epoch: matched.length === 1 ? matched[0][0] : null,
     latest_reviewed_epoch: latestName, files_differing_from_latest_reviewed: pins.filter(pin => pin.sha256 !== latest[pin.path]).map(pin => pin.path) };
 }
@@ -1044,19 +1070,19 @@ function nativeKeyProductClosure(appHash) {
   if (!tupleSets.length) tupleSets.push([expectedFiles]);
   return { reviewedApp, expectedFiles, tupleSets };
 }
-/** Records the ACTUAL hashes of src/app.js and its product closure. It never rejects an edited file: routine src/ edits must not break
- * the tool. An unreadable or missing file is still a real fault and throws. Review status is classified separately. */
+/** Records the ACTUAL hashes of the modular Pack-1 entry and its product closure. It never rejects an edited file: routine src/
+ * edits must not break the tool. An unreadable or missing file is still a real fault and throws. Review status is classified separately. */
 function fixedNativeKeyProductPins(root) {
-  const appBytes = readFileSync(resolve(root, 'src/app.js')), appHash = sha(appBytes);
-  const pins = Object.keys(nativeKeyProductClosure(appHash).expectedFiles).map(path => {
+  const entryPath = ROP1_HOST_ENTRY, entryBytes = readFileSync(resolve(root, entryPath)), entryHash = sha(entryBytes);
+  const pins = Object.keys(nativeKeyProductClosure(entryHash).expectedFiles).map(path => {
     const bytes = readFileSync(resolve(root, path));
     return { path, bytes: bytes.length, sha256: sha(bytes) };
   });
-  return [{ path: 'src/app.js', bytes: appBytes.length, sha256: appHash }, ...pins];
+  return [{ path: entryPath, bytes: entryBytes.length, sha256: entryHash }, ...pins];
 }
 function classifyFixedNativeKeyProductEpoch(pins) {
   const [app, ...files] = pins;
-  assert.equal(app?.path, 'src/app.js', 'Product pins start with the app');
+  assert.equal(app?.path, ROP1_HOST_ENTRY, 'Product pins start with the modular Pack-1 entry');
   const { reviewedApp, tupleSets } = nativeKeyProductClosure(app.sha256);
   const reviewed = reviewedApp && tupleSets.every(set => {
     const matched = set.filter(tuple => files.every(pin => pin.sha256 === tuple[pin.path]));
@@ -1064,7 +1090,7 @@ function classifyFixedNativeKeyProductEpoch(pins) {
     return matched.length === 1;
   });
   const latestApp = Object.values(FIRST_ENDING_SOURCE_EPOCH_CHAIN).at(-1)['src/app.js'];
-  const latest = { 'src/app.js': latestApp, ...FIRST_ENDING_NATIVE_MINI_TIMER_ENTRY_PRODUCT_SHA256 };
+  const latest = { [ROP1_HOST_ENTRY]: latestApp, ...FIRST_ENDING_NATIVE_MINI_TIMER_ENTRY_PRODUCT_SHA256 };
   return { status: reviewed ? 'reviewed' : 'unreviewed', app_in_reviewed_epoch: reviewedApp,
     files_differing_from_latest_reviewed: pins.filter(pin => pin.sha256 !== latest[pin.path]).map(pin => pin.path) };
 }
@@ -1427,8 +1453,6 @@ async function runNormalHost({ root, outputDirectory }, profile, popupAckEnter =
       removeItem(key) { record('isolated-storage-remove', { key }); values.delete(key); }, get length() { return values.size; }, key(i) { return [...values.keys()][i] ?? null; } };
     env.dom.window.matchMedia = query => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} });
     env.dom.window.innerWidth = 240; env.dom.window.innerHeight = 400;
-    report.app_closure = extractNormalAppClosure(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
-    report.app_closure_use = 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX';
     realm = createNormalRealm({ root, readSource: path => readFileSync(path), observe: row => record('realm', row),
       ...(earned ? { miniClockAlias: true, earnedObserver: true } : {}),
       ...(firstEnding ? { firstEndingObserver: true } : {}),
@@ -1444,6 +1468,18 @@ async function runNormalHost({ root, outputDirectory }, profile, popupAckEnter =
       requestAnimationFrame: frames.appRequest, cancelAnimationFrame: frames.cancel, localStorage: storage,
     } });
     assertNormalRealm(realm); stage = 'actual-module-boot'; await bounded(realm.evaluateEntry()); live();
+    const realmModules = realm.inventory(), observerModule = realmModules.find(row => row.observer_appended === true);
+    assert.ok(observerModule, 'Exactly one observer-bearing entry');
+    const observerRelative = relative(root, observerModule.path).split(sep).join('/');
+    if (observerRelative === 'src/app.js') {
+      report.app_closure = extractNormalAppClosure(observerModule.source);
+      report.app_closure_use = 'SOURCE_METADATA_ONLY_FULL_ORIGINAL_APP_MODULE_EXECUTED_WITH_READ_ONLY_OBSERVER_SUFFIX';
+    } else {
+      report.app_closure = normalPackSourceClosure(root, realmModules);
+      report.app_closure_use = NORMAL_PACK_CLOSURE_USE;
+    }
+    report.app_entry = { path: observerRelative, relative_path: observerRelative.startsWith('src/') ? observerRelative.slice(4) : observerRelative,
+      sha256: observerModule.sha256 };
     const renderer = owner.renderer, actualRender = renderer.render;
     renderer.render = function (...args) {
       const before = live(), request = before.request, session = before.session, map = session?.mapId ?? null, beforeId = session ? sessionId : null;

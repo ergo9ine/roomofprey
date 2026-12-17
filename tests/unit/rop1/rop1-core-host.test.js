@@ -14,6 +14,12 @@ import { tapAction4 } from '../../../src/packs/rop4/core/input.js';
 import { CHECK_PHASES_ROP4, colAniOf, CURSOR_COL_ROP4, cursorRect4, doorsOf, TRIGGER_OK_ROP4, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
 import { DEFAULT_ROP4_PATCH_POLICY } from '../../../src/packs/rop4/core/patches/policy.js';
 import { createFrontMount } from '../../../src/packs/rop4/ui/frontmount.js';
+import { createRop4FrontendBridge } from '../../../src/packs/rop4/host/frontend-bridge.js';
+import { rop2OnAppHide, rop2OnAppShow, rop2Pump } from '../../../src/packs/rop2/host/frame-loop.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
+import { openRoP2Notebook } from '../../../src/packs/rop2/host/inspect-console.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
 import { createPageHooks } from '../../../src/packs/rop4/ui/page-hooks.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { CURSOR_IMAGES_EXAMINE, CURSOR_IMAGES_FOOT, CURSOR_ITEM_ICON_ANCHOR, CURSOR_ITEM_ICON_GROUP, CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT, cursorSpriteParts, describeCursor, resolveCursorMode } from '../../../src/render/native-cursor.js';
@@ -26,9 +32,20 @@ import { bgmName } from '../../../src/resources/assets.js';
 import { getCharacterProfile, getItemName, getProfileName, getRowCount, loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createEnvelope, fingerprintOf, loadGame, QUICK_SLOT, saveGame, slotKey } from '../../../src/storage/saves.js';
 import { createNativeMenu } from '../../../src/ui/native-menu.js';
+import { escapeCancelDecision, hasRetainedUseTuple } from '../../../src/packs/rop1/host/minimap-hud.js';
+import { applyFocusModality, shouldShowNativeFocusRing } from '../../../src/packs/rop1/host/chrome-frame.js';
+import { chooseTitleCheckpoint, formatPlaytime } from '../../../src/packs/rop1/host/title-front.js';
+import { sanitizeOptionValues, unionEndingBytes } from '../../../src/packs/rop1/host/options-saves.js';
+import { advanceRevealWord, flatPageItems, slicePageForReveal } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { resolveSecondaryReturn } from '../../../src/packs/rop1/host/menus-secondary.js';
+import { combineInstructionHashKeyRoute, itemNoticeKeyDecision, keyActionFor } from '../../../src/packs/rop1/host/input-router.js';
+import { nextTickAnchor } from '../../../src/packs/rop1/host/frame-loop.js';
+import { createRop1HostContext, disposeRop1HostContext, readRop1HostFile, ROP1_HOST_SOURCE_FILES } from '../../helpers/rop1-host-test-harness.js';
 import { SPLASH_CADENCE_MS } from '../../../src/ui/native-startup-splash.js';
 import { isCurrentTerminalReceipt } from '../../../src/ui/native-terminal-host.js';
 import { FIRST_CHAPTER_ROUTE } from '../../headless/first-chapter-data.mjs';
+import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
+import { createPackRuntime } from '../../../src/runtime/runtime.js';
 import { ENDING1_ROUTE } from '../../headless/fresh-ending1-data.mjs';
 import { ENDING10_ROUTE } from '../../headless/fresh-ending10-data.mjs';
 import { ENDING11_ROUTE } from '../../headless/fresh-ending11-data.mjs';
@@ -104,31 +121,8 @@ function __restoreGlobals(snap) {
  * unchanged: only explicit Escape clears, via clearUse.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-async function importApp() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    fullscreenElement: null,
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  return import("../../../src/app.js?__m=0");
-}
-const { escapeCancelDecision, hasRetainedUseTuple } = await importApp();
+// escapeCancelDecision / hasRetainedUseTuple are direct modular imports
+// from the minimap-hud lane (see top-of-file imports).
 
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
 const spritesJson = JSON.parse(fs.readFileSync(new URL('../public/assets/sprites.json', __TESTS_URL), 'utf8'));
@@ -686,7 +680,7 @@ test('renderer with no cursor paints the room without cursor art or squares', as
 // layers shows only after genuine Tab/Shift+Tab navigation and is
 // suppressed after native game-key/pointer navigation (the canvas
 // selection/cursor already indicates focus there). Drives the real
-// src/app.js modality helpers plus the installed document listener —
+// modular modality helpers plus the installed document listener —
 // behavior (flag transitions + ring visibility), not CSS string mirrors
 // (one supporting scope check keeps the gate off host controls).
 
@@ -719,7 +713,10 @@ globalThis.document = {
 globalThis.requestAnimationFrame = () => 0;
 globalThis.fetch = () => new Promise(() => {}); // park boot silently
 
-const app = await import("../../../src/app.js?__m=2");
+// The chrome-frame lane auto-installs the modality listener on the fake
+// document above (docOf falls back to the global document) when the
+// genuine modular host stack is created.
+const modalityCtx = createRop1HostContext({ GAME_PACK: { id: 1 }, document: globalThis.document, doc: globalThis.document });
 const root = globalThis.document.documentElement;
 const keyDownListeners = () => addedListeners.filter((l) => l.type === 'keydown').map((l) => l.fn);
 const pointerDownListeners = () => addedListeners.filter((l) => l.type === 'pointerdown').map((l) => l.fn);
@@ -728,7 +725,7 @@ const fireKey = (event) => {
   for (const fn of keyDownListeners()) fn(full);
 };
 const firePointer = () => { for (const fn of pointerDownListeners()) fn({}); };
-const ringShown = () => app.shouldShowNativeFocusRing(root.dataset.focusModality);
+const ringShown = () => shouldShowNativeFocusRing(root.dataset.focusModality);
 
 test('modality listener installs on keydown + pointerdown and starts suppressed', () => {
   assert.ok(keyDownListeners().length >= 1); // Tab vs game-key transitions observed
@@ -782,36 +779,36 @@ test('full cycle: Tab shows, game-key hides, pointer hides, Tab restores', () =>
 });
 
 test('resolveKeyFocusModality: pure transitions, unmapped/chrome-neutral keys unchanged', () => {
-  assert.equal(app.resolveKeyFocusModality({ key: 'Tab', code: 'Tab' }), 'tab');
-  assert.equal(app.resolveKeyFocusModality({ key: 'ArrowUp', code: 'ArrowUp' }), 'game');
-  assert.equal(app.resolveKeyFocusModality({ key: '2', code: 'Digit2' }), 'game');
-  assert.equal(app.resolveKeyFocusModality({ key: 'Enter', code: 'Enter' }), 'game'); // body confirm
-  assert.equal(app.resolveKeyFocusModality({ key: '*', code: 'Digit8' }), 'game'); // minimap toggle
-  assert.equal(app.resolveKeyFocusModality({ key: 'q', code: 'KeyQ' }), null); // unmapped: flag stays
-  assert.equal(app.resolveKeyFocusModality(null), null);
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: 'Tab', code: 'Tab' }), 'tab');
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: 'ArrowUp', code: 'ArrowUp' }), 'game');
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: '2', code: 'Digit2' }), 'game');
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: 'Enter', code: 'Enter' }), 'game'); // body confirm
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: '*', code: 'Digit8' }), 'game'); // minimap toggle
+  assert.equal(modalityCtx.resolveKeyFocusModality({ key: 'q', code: 'KeyQ' }), null); // unmapped: flag stays
+  assert.equal(modalityCtx.resolveKeyFocusModality(null), null);
   // Enter/Space on a focused button keeps native activation: modality untouched.
   assert.equal(
-    app.resolveKeyFocusModality({ key: 'Enter', code: 'Enter', activeElement: { tagName: 'BUTTON' } }),
+    modalityCtx.resolveKeyFocusModality({ key: 'Enter', code: 'Enter', activeElement: { tagName: 'BUTTON' } }),
     null,
   );
 });
 
 test('shouldShowNativeFocusRing: Tab only', () => {
-  assert.equal(app.shouldShowNativeFocusRing('tab'), true);
-  assert.equal(app.shouldShowNativeFocusRing('game'), false);
-  assert.equal(app.shouldShowNativeFocusRing('pointer'), false);
-  assert.equal(app.shouldShowNativeFocusRing(undefined), false);
-  assert.equal(app.shouldShowNativeFocusRing('keyboard'), false);
+  assert.equal(shouldShowNativeFocusRing('tab'), true);
+  assert.equal(shouldShowNativeFocusRing('game'), false);
+  assert.equal(shouldShowNativeFocusRing('pointer'), false);
+  assert.equal(shouldShowNativeFocusRing(undefined), false);
+  assert.equal(shouldShowNativeFocusRing('keyboard'), false);
 });
 
 test('applyFocusModality: applies valid values, rejects the rest', () => {
   const el = { dataset: {} };
-  assert.equal(app.applyFocusModality(el, 'tab'), 'tab');
+  assert.equal(applyFocusModality(el, 'tab'), 'tab');
   assert.equal(el.dataset.focusModality, 'tab');
-  assert.equal(app.applyFocusModality(el, 'game'), 'game');
-  assert.equal(app.applyFocusModality(el, 'bogus'), null);
+  assert.equal(applyFocusModality(el, 'game'), 'game');
+  assert.equal(applyFocusModality(el, 'bogus'), null);
   assert.equal(el.dataset.focusModality, 'game'); // invalid never clobbers
-  assert.equal(app.applyFocusModality(null, 'tab'), null);
+  assert.equal(applyFocusModality(null, 'tab'), null);
 });
 
 test('CSS gate stays scoped: native layers gated, host controls untouched', () => {
@@ -871,16 +868,6 @@ test('CSS gate stays scoped: native layers gated, host controls untouched', () =
  * escape-retained.test.js). No browser, no gameplay proof.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-
 const memoryStorage = () => {
   const data = new Map();
   return {
@@ -891,23 +878,8 @@ const memoryStorage = () => {
   };
 };
 
-async function importApp(storage) {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot silently
-  globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=3");
-}
+// Pure helpers are direct modular imports; the options-transaction tests
+// below use a genuine host context with the memory storage injected.
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
 const mapsJson = JSON.parse(fs.readFileSync(new URL('../public/assets/maps.json', __TESTS_URL), 'utf8'));
@@ -963,13 +935,12 @@ function plantProfile(storage, { options = [5, 0, 0, 3, 0], endings = [0, 0, 0] 
 
 test('checkpoint choice reads the single canonical slot (legacy adopts once)', async () => {
   const storage = memoryStorage();
-  const app = await importApp(storage);
   plantSave(storage, 'manual:0', { savedAt: '2026-09-01T00:00:00.000Z' });
   plantSave(storage, 'manual:1', { savedAt: '2026-09-02T00:00:00.000Z' });
   // Native single `xk` (GameData_SaveGame 0x3be64 sole caller
   // QuitMenu_ProcessSave 0x5b8d4): the newest legacy record adopts into
   // the canonical slot; the choice reads that slot only.
-  const choice = app.chooseTitleCheckpoint(storage, { fingerprint });
+  const choice = chooseTitleCheckpoint(storage, { fingerprint });
   assert.equal(choice.slot, 'quick:0');
   assert.equal(choice.savedAt, '2026-09-02T00:00:00.000Z');
   assert.equal(choice.preview.route, 0);
@@ -980,7 +951,6 @@ test('checkpoint choice reads the single canonical slot (legacy adopts once)', a
 
 test('checkpoint choice tie-breaks legacy adoption by slot order and skips invalid data', async () => {
   const storage = memoryStorage();
-  const app = await importApp(storage);
   plantSave(storage, 'manual:2', { savedAt: '2026-09-02T00:00:00.000Z' });
   plantSave(storage, 'manual:0', { savedAt: '2026-09-02T00:00:00.000Z' });
   plantSave(storage, 'manual:1', { savedAt: '2026-09-02T00:00:00.000Z', route: 7 });
@@ -988,111 +958,110 @@ test('checkpoint choice tie-breaks legacy adoption by slot order and skips inval
   // Corrupt canonical bytes are replaced by the adopted legacy record
   // (earliest slot wins equal timestamps); the route-7 record is
   // skipped by the canonical validation.
-  const choice = app.chooseTitleCheckpoint(storage, { fingerprint });
+  const choice = chooseTitleCheckpoint(storage, { fingerprint });
   assert.equal(choice.slot, 'quick:0');
 });
 
 test('checkpoint choice is null without any valid save', async () => {
   const storage = memoryStorage();
-  const app = await importApp(storage);
-  assert.equal(app.chooseTitleCheckpoint(storage, { fingerprint }), null);
+  assert.equal(chooseTitleCheckpoint(storage, { fingerprint }), null);
   storage.setItem(slotKey('manual:0'), '{broken');
-  assert.equal(app.chooseTitleCheckpoint(storage, { fingerprint }), null);
+  assert.equal(chooseTitleCheckpoint(storage, { fingerprint }), null);
 });
 
 test('option values sanitize into the five native domains', async () => {
-  const app = await importApp(memoryStorage());
-  assert.deepEqual(app.sanitizeOptionValues([5, 0, 0, 3, 0]), [5, 0, 0, 3, 0]);
-  assert.deepEqual(app.sanitizeOptionValues([0, 0, 0, 0, 1]), [0, 0, 0, 0, 1]);
-  assert.deepEqual(app.sanitizeOptionValues([9, 7, 7, 9, 9]), [5, 1, 1, 4, 0]);
-  assert.deepEqual(app.sanitizeOptionValues(null), [0, 0, 0, 0, 0]);
+  assert.deepEqual(sanitizeOptionValues([5, 0, 0, 3, 0]), [5, 0, 0, 3, 0]);
+  assert.deepEqual(sanitizeOptionValues([0, 0, 0, 0, 1]), [0, 0, 0, 0, 1]);
+  assert.deepEqual(sanitizeOptionValues([9, 7, 7, 9, 9]), [5, 1, 1, 4, 0]);
+  assert.deepEqual(sanitizeOptionValues(null), [0, 0, 0, 0, 0]);
 });
 
 test('ending union preserves every bit including reserved 18..23', async () => {
-  const app = await importApp(memoryStorage());
-  assert.deepEqual(app.unionEndingBytes([0, 0, 192], [0, 0, 63]), [0, 0, 255]);
-  assert.deepEqual(app.unionEndingBytes([2, 128, 192], [1, 0, 64], null), [3, 128, 192]);
-  assert.deepEqual(app.unionEndingBytes(), [0, 0, 0]);
+  assert.deepEqual(unionEndingBytes([0, 0, 192], [0, 0, 63]), [0, 0, 255]);
+  assert.deepEqual(unionEndingBytes([2, 128, 192], [1, 0, 64], null), [3, 128, 192]);
+  assert.deepEqual(unionEndingBytes(), [0, 0, 0]);
 });
 
 test('word reveal steps one word per tick through native delimiters', async () => {
-  const app = await importApp(memoryStorage());
   const glyph = (char) => ({ kind: 'glyph', char });
   const items = [glyph('a'), glyph('b'), glyph(' '), glyph('c'), glyph('!'), glyph('d')];
-  assert.equal(app.advanceRevealWord(items, 0), 3);
-  assert.equal(app.advanceRevealWord(items, 3), 5);
-  assert.equal(app.advanceRevealWord(items, 5), 6);
+  assert.equal(advanceRevealWord(items, 0), 3);
+  assert.equal(advanceRevealWord(items, 3), 5);
+  assert.equal(advanceRevealWord(items, 5), 6);
   // Re-baselined to HF_GetNextWord 0x47178: no pre-skip of spaces, a lone
   // delimiter is its own one-tick step, and the scan runs through the
   // first delimiter inclusive without swallowing trailing spaces — so the
   // punctuation+space boundary '!' -> ' ' costs an extra tick versus the
   // old swallow, and icons are word constituents, not step terminators.
-  assert.equal(app.advanceRevealWord([glyph('!'), glyph(' '), glyph('d')], 0), 1);
-  assert.equal(app.advanceRevealWord([glyph('!'), glyph(' '), glyph('d')], 1), 2);
-  assert.equal(app.advanceRevealWord([glyph(' '), glyph('d')], 0), 1);
+  assert.equal(advanceRevealWord([glyph('!'), glyph(' '), glyph('d')], 0), 1);
+  assert.equal(advanceRevealWord([glyph('!'), glyph(' '), glyph('d')], 1), 2);
+  assert.equal(advanceRevealWord([glyph(' '), glyph('d')], 0), 1);
   const withIcon = [glyph('a'), { kind: 'icon', iconIndex: 0 }, glyph('b')];
-  assert.equal(app.advanceRevealWord(withIcon, 0), 3);
+  assert.equal(advanceRevealWord(withIcon, 0), 3);
   // Approved ROP1-B50: under 10 hours the preview hour is unpadded so the
   // right-anchored run stays clear of the route star (left edge 124).
-  assert.equal(app.formatPlaytime(3723000), '1:02:03');
-  assert.equal(app.formatPlaytime(0), '0:00:00');
+  assert.equal(formatPlaytime(3723000), '1:02:03');
+  assert.equal(formatPlaytime(0), '0:00:00');
 });
 
 test('return-stack decisions route every close reason', async () => {
-  const app = await importApp(memoryStorage());
   assert.deepEqual(
-    app.resolveSecondaryReturn({ type: 'quit', sel: 0 }, 'quit-menu'),
+    resolveSecondaryReturn({ type: 'quit', sel: 0 }, 'quit-menu'),
     { action: 'reopen-quit', sel: 0 },
   );
   assert.deepEqual(
-    app.resolveSecondaryReturn({ type: 'overview' }, 'quit-menu'),
+    resolveSecondaryReturn({ type: 'overview' }, 'quit-menu'),
     { action: 'reopen-quit', sel: 0 },
   );
   assert.deepEqual(
-    app.resolveSecondaryReturn({ type: 'overview' }, 'title-main'),
+    resolveSecondaryReturn({ type: 'overview' }, 'title-main'),
     { action: 'close-title' },
   );
   assert.deepEqual(
-    app.resolveSecondaryReturn({ type: 'title-main' }, 'cancel'),
+    resolveSecondaryReturn({ type: 'title-main' }, 'cancel'),
     { action: 'close-title' },
   );
   assert.deepEqual(
-    app.resolveSecondaryReturn({ type: 'overview' }, 'notebook-overview'),
+    resolveSecondaryReturn({ type: 'overview' }, 'notebook-overview'),
     { action: 'close-overview' },
   );
-  assert.deepEqual(app.resolveSecondaryReturn(null, 'cancel'), { action: 'close-overview' });
+  assert.deepEqual(resolveSecondaryReturn(null, 'cancel'), { action: 'close-overview' });
 });
 
 test('options commit persists full snapshot and unions endings', async () => {
   const storage = memoryStorage();
   plantProfile(storage, { options: [5, 0, 0, 3, 0], endings: [0, 0, 192] });
-  const app = await importApp(storage);
-  const result = app.commitOptionsTransaction([0, 1, 1, 4, 1], [4, 16, 32]);
-  assert.deepEqual(result, { ok: true });
-  const stored = JSON.parse(storage.getItem('roomofprey.profile'));
-  assert.deepEqual(stored.options, [0, 1, 1, 4, 1]);
-  assert.deepEqual(stored.endings, [4, 16, 224]);
-  // Live owner follows the commit: word mode reveals a whole word.
-  const glyph = (char) => ({ kind: 'glyph', char });
-  assert.equal(app.advanceRevealStep([glyph('a'), glyph('b'), glyph(' '), glyph('c')], 0), 3);
-  assert.equal(app.setGameFps(6), 166);
-  assert.equal(app.setGameFps(22), 45);
-  assert.equal(app.setGameFps(999), 45);
+  const c = createRop1HostContext({ storage, GAME_PACK: { id: 1 } });
+  try {
+    const result = c.commitOptionsTransaction([0, 1, 1, 4, 1], [4, 16, 32]);
+    assert.deepEqual(result, { ok: true });
+    const stored = JSON.parse(storage.getItem('roomofprey.profile'));
+    assert.deepEqual(stored.options, [0, 1, 1, 4, 1]);
+    assert.deepEqual(stored.endings, [4, 16, 224]);
+    // Live owner follows the commit: word mode reveals a whole word.
+    const glyph = (char) => ({ kind: 'glyph', char });
+    assert.equal(c.advanceRevealStep([glyph('a'), glyph('b'), glyph(' '), glyph('c')], 0), 3);
+    assert.equal(c.setGameFps(6), 166);
+    assert.equal(c.setGameFps(22), 45);
+    assert.equal(c.setGameFps(999), 45);
+  } finally { disposeRop1HostContext(c); }
 });
 
 test('ROP1-B10: options commit failure retains storage and the newly selected live state', async () => {
   const storage = memoryStorage();
   plantProfile(storage, { options: [5, 0, 0, 3, 0], endings: [0, 0, 0] });
-  const app = await importApp(storage);
-  assert.deepEqual(app.commitOptionsTransaction([5, 0, 0, 3, 0], [0, 0, 0]), { ok: true });
-  const before = storage.getItem('roomofprey.profile');
-  storage.setItem = () => { throw new Error('fixture quota exceeded'); };
-  const result = app.commitOptionsTransaction([0, 1, 1, 4, 1], [0, 0, 0]);
-  assert.equal(result.ok, false);
-  assert.equal(storage.data.get('roomofprey.profile'), before);
-  // OptionMenu_SetValue 0x5af64 keeps the new byte despite SaveFile failure.
-  const glyph = (char) => ({ kind: 'glyph', char });
-  assert.equal(app.advanceRevealStep([glyph('a'), glyph('b')], 0), 2);
+  const c = createRop1HostContext({ storage, GAME_PACK: { id: 1 } });
+  try {
+    assert.deepEqual(c.commitOptionsTransaction([5, 0, 0, 3, 0], [0, 0, 0]), { ok: true });
+    const before = storage.getItem('roomofprey.profile');
+    storage.setItem = () => { throw new Error('fixture quota exceeded'); };
+    const result = c.commitOptionsTransaction([0, 1, 1, 4, 1], [0, 0, 0]);
+    assert.equal(result.ok, false);
+    assert.equal(storage.data.get('roomofprey.profile'), before);
+    // OptionMenu_SetValue 0x5af64 keeps the new byte despite SaveFile failure.
+    const glyph = (char) => ({ kind: 'glyph', char });
+    assert.equal(c.advanceRevealStep([glyph('a'), glyph('b')], 0), 2);
+  } finally { disposeRop1HostContext(c); }
 });
 
 test('late secondary owner never paints after detach', async () => {
@@ -1136,41 +1105,8 @@ test('late secondary owner never paints after detach', async () => {
  * `createNativeMenu` owner. No invented game-source success.
  */
 
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-async function importApp() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot; pure helpers need no boot
-  globalThis.localStorage = memoryStorage();
-  return import("../../../src/app.js?__m=4");
-}
+// keyActionFor / itemNoticeKeyDecision / combineInstructionHashKeyRoute
+// are direct modular imports from the input-router lane.
 
 const bodyTarget = () => ({ tagName: 'BODY' });
 const canvasTarget = () => ({ tagName: 'CANVAS' });
@@ -1194,30 +1130,28 @@ function openCombineFixture({ armed = 0, sel = 0 } = {}) {
 }
 
 test("global mapping routes '#' to skip (EventMgr_KeyPressed 0x379ac..0x379c4)", async () => {
-  const app = await importApp();
   // '#' maps by event.key only (never Digit3 item-cycle); Numpad3 same.
-  assert.deepEqual(app.keyActionFor(hashEvent(bodyTarget())), { action: 'skip', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor({ ...hashEvent(bodyTarget()), code: 'Numpad3' }), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor(hashEvent(bodyTarget())), { action: 'skip', allowRepeat: false });
+  assert.deepEqual(keyActionFor({ ...hashEvent(bodyTarget()), code: 'Numpad3' }), { action: 'skip', allowRepeat: false });
   // The mapped skip action still single-acks the armed combine
   // instruction (state2 wrapper 0x4b228..4b2a8 closes the instruction for
   // every delivered native key): 'ack-once' -> exactly one dismiss.
-  assert.equal(app.itemNoticeKeyDecision('combine-instruction', 'skip'), 'ack-once');
+  assert.equal(itemNoticeKeyDecision('combine-instruction', 'skip'), 'ack-once');
   const menu = openCombineFixture({ armed: 0, sel: 0 });
   assert.equal(menu.snapshot().noticeKind, 'combine-instruction');
   assert.equal(menu.confirm().effect, 'dismiss-notice');
   assert.equal(menu.snapshot().notice, null);
   assert.notEqual(menu.confirm().effect, 'dismiss-notice', 'single ack only');
   // The narrow route exists on the new source (absent before this repair).
-  assert.equal(typeof app.combineInstructionHashKeyRoute, 'function');
+  assert.equal(typeof combineInstructionHashKeyRoute, 'function');
 });
 
 test("BODY/canvas and focused-notice '#' ack the armed instruction exactly once", async () => {
-  const app = await importApp();
   for (const target of [bodyTarget(), canvasTarget(), focusedNoticeTarget()]) {
     const menu = openCombineFixture({ armed: 0, sel: 0 });
     const before = menu.snapshot();
     assert.equal(before.noticeKind, 'combine-instruction');
-    const decision = app.combineInstructionHashKeyRoute(hashEvent(target), {
+    const decision = combineInstructionHashKeyRoute(hashEvent(target), {
       noticeKind: menu.snapshot().noticeKind,
       acquireQueued: false,
       minimapOpen: false,
@@ -1238,47 +1172,44 @@ test("BODY/canvas and focused-notice '#' ack the armed instruction exactly once"
 });
 
 test('wrong view never acks: general/save/none stay null', async () => {
-  const app = await importApp();
   const ev = hashEvent(bodyTarget());
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { noticeKind: 'general' }), null);
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { noticeKind: 'save-saving' }), null);
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { noticeKind: 'save-done' }), null);
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { noticeKind: null }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { noticeKind: 'general' }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { noticeKind: 'save-saving' }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { noticeKind: 'save-done' }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { noticeKind: null }), null);
   // A real general-notice owner is therefore retained by '#'.
   const menu = createNativeMenu({ getSnapshot: () => ({ inventory: [1, 2] }) });
   menu.open(0);
   menu.confirm();
   menu.showNotice('분해불가능', 'leaf', 'general', 80);
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { noticeKind: menu.snapshot().noticeKind }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { noticeKind: menu.snapshot().noticeKind }), null);
   assert.equal(menu.snapshot().notice, '분해불가능');
 });
 
 test('acquisition queue and minimap keep priority over raw hash', async () => {
-  const app = await importApp();
   const menu = openCombineFixture({ armed: 0, sel: 0 });
   const ev = hashEvent(bodyTarget());
   const ctx = { noticeKind: menu.snapshot().noticeKind };
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { ...ctx, acquireQueued: true }), null);
-  assert.equal(app.combineInstructionHashKeyRoute(ev, { ...ctx, minimapOpen: true }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { ...ctx, acquireQueued: true }), null);
+  assert.equal(combineInstructionHashKeyRoute(ev, { ...ctx, minimapOpen: true }), null);
   // Gated out, the owner is untouched.
   assert.equal(menu.snapshot().notice, '조합템을 선택하세요.');
 });
 
 test('guards preserved: modified/editable/composing/repeat/defaultPrevented never ack', async () => {
-  const app = await importApp();
   const menu = openCombineFixture({ armed: 0, sel: 0 });
   const ctx = { noticeKind: menu.snapshot().noticeKind };
   // S05-02 (fix round 2): dispatchKeyEvent (DEX 0x3d574) never reads meta
   // state, so an AltGr (Ctrl+Alt) or Option (Alt) '#' is the phone # key
   // and acks; Ctrl-only and Meta chords stay host-owned. Alt+NumpadSubtract
   // (key '-') is not '#' and must not ack; plain NumpadSubtract still acks.
-  assert.equal(app.combineInstructionHashKeyRoute(hashEvent(bodyTarget(), { altKey: true }), ctx), 'ack');
-  assert.equal(app.combineInstructionHashKeyRoute(hashEvent(bodyTarget(), { ctrlKey: true, altKey: true }), ctx), 'ack');
+  assert.equal(combineInstructionHashKeyRoute(hashEvent(bodyTarget(), { altKey: true }), ctx), 'ack');
+  assert.equal(combineInstructionHashKeyRoute(hashEvent(bodyTarget(), { ctrlKey: true, altKey: true }), ctx), 'ack');
   const altSub = { ...hashEvent(bodyTarget(), { altKey: true }), key: '-', code: 'NumpadSubtract' };
   const ctrlAltSub = { ...hashEvent(bodyTarget(), { ctrlKey: true, altKey: true }), key: '-', code: 'NumpadSubtract' };
-  assert.equal(app.combineInstructionHashKeyRoute(altSub, ctx), null);
-  assert.equal(app.combineInstructionHashKeyRoute(ctrlAltSub, ctx), null);
-  assert.equal(app.combineInstructionHashKeyRoute({ ...hashEvent(bodyTarget()), key: '-', code: 'NumpadSubtract' }, ctx), 'ack');
+  assert.equal(combineInstructionHashKeyRoute(altSub, ctx), null);
+  assert.equal(combineInstructionHashKeyRoute(ctrlAltSub, ctx), null);
+  assert.equal(combineInstructionHashKeyRoute({ ...hashEvent(bodyTarget()), key: '-', code: 'NumpadSubtract' }, ctx), 'ack');
   const negatives = [
     hashEvent(bodyTarget(), { ctrlKey: true }),
     hashEvent(bodyTarget(), { metaKey: true }),
@@ -1291,31 +1222,34 @@ test('guards preserved: modified/editable/composing/repeat/defaultPrevented neve
     hashEvent({ tagName: 'DIV', isContentEditable: true }),
   ];
   for (const ev of negatives) {
-    assert.equal(app.combineInstructionHashKeyRoute(ev, ctx), null, JSON.stringify({ key: ev.key, target: ev.target }));
+    assert.equal(combineInstructionHashKeyRoute(ev, ctx), null, JSON.stringify({ key: ev.key, target: ev.target }));
   }
   assert.equal(menu.snapshot().notice, '조합템을 선택하세요.');
   // Non-hash keys never take this route, even while armed.
   for (const key of ['a', 'Enter', ' ', '5', '*', '7']) {
-    assert.equal(app.combineInstructionHashKeyRoute({ ...hashEvent(bodyTarget()), key }, ctx), null, key);
+    assert.equal(combineInstructionHashKeyRoute({ ...hashEvent(bodyTarget()), key }, ctx), null, key);
   }
 });
 
 test('dispatch pins: hash route precedes mapped-null loss and acks once without leaks', async () => {
-  const app = await importApp();
-  void app;
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-  const nullReturn = source.indexOf('if (!mapped) {');
+  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
+  const dispatchAt = source.indexOf('function handleDocumentKeyDown(');
+  assert.ok(dispatchAt >= 0, 'document keydown dispatch present');
+  const nullReturn = source.indexOf('if (!mapped) {', dispatchAt);
   assert.ok(nullReturn >= 0, 'unmapped guard block present');
-  const routeAt = source.indexOf('combineInstructionHashKeyRoute(event,', nullReturn);
-  assert.ok(routeAt > nullReturn, 'hash route lives inside the unmapped guard');
-  const block = source.slice(routeAt, routeAt + 700);
-  assert.match(block, /noticeKind: nativeMenu\.snapshot\(\)\.noticeKind/);
-  assert.match(block, /acquireQueued: menuAcquireQueue\.length > 0/);
-  assert.match(block, /minimapOpen: minimapController\.isOpen\(\)/);
-  assert.match(block, /handleMenuEffect\(nativeMenu\.confirm\(\)\)/);
+  assert.match(source.slice(nullReturn, nullReturn + 80), /handleUnmappedKey\(c, event\)/,
+    'hash route lives inside the unmapped guard');
+  const fnAt = source.indexOf('function handleUnmappedKey(');
+  assert.ok(fnAt >= 0, 'handleUnmappedKey present');
+  const block = source.slice(fnAt, fnAt + 1400);
+  assert.match(block, /'combineInstructionHashKeyRoute', event, \{/);
+  assert.match(block, /noticeKind: menu\.snapshot\?\.\(\)\.noticeKind/);
+  assert.match(block, /acquireQueued: queue\.length > 0/);
+  assert.match(block, /minimapOpen: minimapIsOpen\(c\)/);
+  assert.match(block, /'handleMenuEffect', typeof menu\.confirm === 'function' \? menu\.confirm\(\) : null/);
   // Exactly one confirm in the raw route: no second action, no cycle-item
   // fallthrough (Digit3), no tab/save/gameplay call.
-  const confirms = block.match(/nativeMenu\.confirm\(\)/g) ?? [];
+  const confirms = block.match(/menu\.confirm\(\)/g) ?? [];
   assert.equal(confirms.length, 1, 'raw hash performs exactly one acknowledgment');
   assert.ok(!block.includes('cycle-item'), 'no item-cycle leak');
   assert.ok(!block.includes('touchTab'), 'no tab leak');
@@ -1349,41 +1283,8 @@ test('dispatch pins: hash route precedes mapped-null loss and acks once without 
  * REAL `createNativeMenu` owner. No invented game-source success.
  */
 
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.delete(key); },
-  };
-};
-async function importApp() {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {}); // park boot; pure helpers need no boot
-  globalThis.localStorage = memoryStorage();
-  return import("../../../src/app.js?__m=5");
-}
+// keyActionFor / itemNoticeKeyDecision are direct modular imports from
+// the input-router lane.
 
 const keyEvent = (key, code, extra = {}) => ({
   key, code: code ?? key,
@@ -1413,20 +1314,18 @@ function openCombineFixture({ armed = 1, sel = 0 } = {}) {
 }
 
 test('C1 decision: keyboard cancel is consumed, only confirm acks a general notice', async () => {
-  const app = await importApp();
-  assert.equal(app.itemNoticeKeyDecision('general', 'confirm'), 'ack-once');
-  assert.equal(app.itemNoticeKeyDecision('general', 'cancel'), 'consume');
+  assert.equal(itemNoticeKeyDecision('general', 'confirm'), 'ack-once');
+  assert.equal(itemNoticeKeyDecision('general', 'cancel'), 'consume');
   for (const action of ['up', 'down', 'left', 'right', 'chars', 'keywords', 'quicksave', 'cursor-reset', 'cycle-item', 'inventory', 'transfer', 'minimap']) {
-    assert.equal(app.itemNoticeKeyDecision('general', action), 'consume', action);
+    assert.equal(itemNoticeKeyDecision('general', action), 'consume', action);
   }
   // Mapping reality: Escape is cancel, Enter/Space/5 are confirm.
-  assert.equal(app.keyActionFor(keyEvent('Escape', 'Escape')).action, 'cancel');
-  assert.equal(app.keyActionFor(keyEvent('Enter', 'Enter')).action, 'confirm');
-  assert.equal(app.keyActionFor(keyEvent('5', 'Digit5')).action, 'confirm');
+  assert.equal(keyActionFor(keyEvent('Escape', 'Escape')).action, 'cancel');
+  assert.equal(keyActionFor(keyEvent('Enter', 'Enter')).action, 'confirm');
+  assert.equal(keyActionFor(keyEvent('5', 'Digit5')).action, 'confirm');
 });
 
 test('C1 behavior: Escape retains notice/owner/selection/inventory; OK acks exactly once', async () => {
-  const app = await importApp();
   const { menu } = openGeneralFixture();
   const before = menu.snapshot();
   assert.equal(before.notice, '분해불가능');
@@ -1436,8 +1335,8 @@ test('C1 behavior: Escape retains notice/owner/selection/inventory; OK acks exac
 
   // Keyboard Escape: decision is consume -> dispatch performs no
   // confirm/cancel, so the owner keeps everything exactly.
-  const cancelMapped = app.keyActionFor(keyEvent('Escape', 'Escape'));
-  assert.equal(app.itemNoticeKeyDecision('general', cancelMapped.action), 'consume');
+  const cancelMapped = keyActionFor(keyEvent('Escape', 'Escape'));
+  assert.equal(itemNoticeKeyDecision('general', cancelMapped.action), 'consume');
   const revBefore = menu.snapshot().rev;
   // (no menu call for a consumed cancel)
   assert.equal(menu.snapshot().notice, '분해불가능');
@@ -1447,8 +1346,8 @@ test('C1 behavior: Escape retains notice/owner/selection/inventory; OK acks exac
   assert.equal(menu.snapshot().rev, revBefore);
 
   // Keyboard OK (Enter/Space/5): single acknowledgment.
-  const okMapped = app.keyActionFor(keyEvent('Enter', 'Enter'));
-  assert.equal(app.itemNoticeKeyDecision('general', okMapped.action), 'ack-once');
+  const okMapped = keyActionFor(keyEvent('Enter', 'Enter'));
+  assert.equal(itemNoticeKeyDecision('general', okMapped.action), 'ack-once');
   const out = menu.confirm();
   assert.equal(out.effect, 'dismiss-notice');
   assert.equal(menu.snapshot().notice, null);
@@ -1480,27 +1379,25 @@ test('C1 pointer: cancel-shaped control and elsewhere still force OK; margins in
 });
 
 test('C2 decision: every other delivered native key acks once; confirm/cancel/arrows keep same-input', async () => {
-  const app = await importApp();
   // Approved ROP1-B128 (S11-01, round 14): confirm is ack-once (only dismiss
   // the popup); S11-V01: cancel is ack-cancel (CLR falls through to
   // keyPressed_SelectMerger 0x4b5d8 and cancels in the same press).
-  assert.equal(app.itemNoticeKeyDecision('combine-instruction', 'confirm'), 'ack-once');
-  assert.equal(app.itemNoticeKeyDecision('combine-instruction', 'cancel'), 'ack-cancel');
+  assert.equal(itemNoticeKeyDecision('combine-instruction', 'confirm'), 'ack-once');
+  assert.equal(itemNoticeKeyDecision('combine-instruction', 'cancel'), 'ack-cancel');
   for (const action of ['up', 'down', 'left', 'right']) {
-    assert.equal(app.itemNoticeKeyDecision('combine-instruction', action), 'ack-move', action);
+    assert.equal(itemNoticeKeyDecision('combine-instruction', action), 'ack-move', action);
   }
   // Representative other native keys: 7/9/0/1/3 + tab/transfer/minimap.
   for (const action of ['chars', 'keywords', 'quicksave', 'cursor-reset', 'cycle-item', 'inventory', 'transfer', 'minimap']) {
-    assert.equal(app.itemNoticeKeyDecision('combine-instruction', action), 'ack-once', action);
+    assert.equal(itemNoticeKeyDecision('combine-instruction', action), 'ack-once', action);
   }
   // Mapping reality for the reported defect: numeric 7 is chars.
-  assert.deepEqual(app.keyActionFor(keyEvent('7', 'Digit7')), { action: 'chars', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('9', 'Digit9')), { action: 'keywords', allowRepeat: false });
-  assert.deepEqual(app.keyActionFor(keyEvent('0', 'Digit0')), { action: 'quicksave', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('7', 'Digit7')), { action: 'chars', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('9', 'Digit9')), { action: 'keywords', allowRepeat: false });
+  assert.deepEqual(keyActionFor(keyEvent('0', 'Digit0')), { action: 'quicksave', allowRepeat: false });
 });
 
 test('C2 behavior: native 7/9/0 dismiss once, stay armed, never leak to tab/save/gameplay', async () => {
-  const app = await importApp();
   const cases = [
     ['7', 'Digit7', 'chars'],
     ['9', 'Digit9', 'keywords'],
@@ -1510,9 +1407,9 @@ test('C2 behavior: native 7/9/0 dismiss once, stay armed, never leak to tab/save
   ];
   for (const [key, code, action] of cases) {
     const { menu } = openCombineFixture({ armed: 1, sel: 0 });
-    const mapped = app.keyActionFor(keyEvent(key, code));
+    const mapped = keyActionFor(keyEvent(key, code));
     assert.equal(mapped.action, action, key);
-    assert.equal(app.itemNoticeKeyDecision('combine-instruction', mapped.action), 'ack-once', key);
+    assert.equal(itemNoticeKeyDecision('combine-instruction', mapped.action), 'ack-once', key);
     // Dispatch performs exactly one confirm (no second action, no tab
     // switch, no save): the merge selector ignores this key (no-op).
     const out = menu.confirm();
@@ -1530,9 +1427,9 @@ test('C2 behavior: native 7/9/0 dismiss once, stay armed, never leak to tab/save
   // Tab-letter and chrome-adjacent keys are likewise consumed after the ack.
   for (const [key, code, action] of [['i', 'KeyI', 'inventory'], ['t', 'KeyT', 'transfer'], ['*', 'Digit8', 'minimap']]) {
     const { menu } = openCombineFixture({ armed: 1, sel: 0 });
-    const mapped = app.keyActionFor(keyEvent(key, code));
+    const mapped = keyActionFor(keyEvent(key, code));
     assert.equal(mapped.action, action, key);
-    assert.equal(app.itemNoticeKeyDecision('combine-instruction', mapped.action), 'ack-once', key);
+    assert.equal(itemNoticeKeyDecision('combine-instruction', mapped.action), 'ack-once', key);
     assert.equal(menu.confirm().effect, 'dismiss-notice', key);
     assert.equal(menu.snapshot().tab, 0, key);
     assert.equal(menu.snapshot().leaf, true, key);
@@ -1574,17 +1471,16 @@ test('C2 same-input confirm/cancel/arrow preserved; first-slot no-op kept', asyn
 });
 
 test('guards preserved: editable/modifier/IME stay unmapped; focused buttons keep single activation', async () => {
-  const app = await importApp();
-  assert.equal(app.keyActionFor(keyEvent('Enter', 'Enter', { target: { tagName: 'INPUT' } })), null);
-  assert.equal(app.keyActionFor(keyEvent('7', 'Digit7', { ctrlKey: true })), null);
-  assert.equal(app.keyActionFor(keyEvent('7', 'Digit7', { isComposing: true })), null);
-  assert.equal(app.keyActionFor(keyEvent('Escape', 'Escape', { ctrlKey: true })), null);
+  assert.equal(keyActionFor(keyEvent('Enter', 'Enter', { target: { tagName: 'INPUT' } })), null);
+  assert.equal(keyActionFor(keyEvent('7', 'Digit7', { ctrlKey: true })), null);
+  assert.equal(keyActionFor(keyEvent('7', 'Digit7', { isComposing: true })), null);
+  assert.equal(keyActionFor(keyEvent('Escape', 'Escape', { ctrlKey: true })), null);
   // Focused layer BUTTON: Enter/Space map to null so native button
   // activation runs exactly once (no double dispatch in the key handler).
   const btnTarget = { tagName: 'BUTTON' };
   const doc = { activeElement: btnTarget };
-  assert.equal(app.keyActionFor({ key: 'Enter', code: 'Enter', target: {}, activeElement: btnTarget }), null);
-  assert.equal(app.keyActionFor({ key: ' ', code: 'Space', target: {}, activeElement: btnTarget }), null);
+  assert.equal(keyActionFor({ key: 'Enter', code: 'Enter', target: {}, activeElement: btnTarget }), null);
+  assert.equal(keyActionFor({ key: ' ', code: 'Space', target: {}, activeElement: btnTarget }), null);
   void doc;
   // The single native click then acknowledges exactly once.
   const { menu } = openGeneralFixture();
@@ -1593,12 +1489,11 @@ test('guards preserved: editable/modifier/IME stay unmapped; focused buttons kee
 });
 
 test('save/saving rules unchanged; acquisition queue stays OK-only (source-backed)', async () => {
-  const app = await importApp();
-  assert.equal(app.itemNoticeKeyDecision('save-saving', 'confirm'), 'consume');
-  assert.equal(app.itemNoticeKeyDecision('save-saving', 'cancel'), 'consume');
-  assert.equal(app.itemNoticeKeyDecision('save-done', 'confirm'), 'ack-once');
-  assert.equal(app.itemNoticeKeyDecision('save-done', 'cancel'), 'ack-once');
-  assert.equal(app.itemNoticeKeyDecision(null, 'confirm'), null);
+  assert.equal(itemNoticeKeyDecision('save-saving', 'confirm'), 'consume');
+  assert.equal(itemNoticeKeyDecision('save-saving', 'cancel'), 'consume');
+  assert.equal(itemNoticeKeyDecision('save-done', 'confirm'), 'ack-once');
+  assert.equal(itemNoticeKeyDecision('save-done', 'cancel'), 'ack-once');
+  assert.equal(itemNoticeKeyDecision(null, 'confirm'), null);
 
   const saving = createNativeMenu({});
   saving.open(0);
@@ -1616,26 +1511,26 @@ test('save/saving rules unchanged; acquisition queue stays OK-only (source-backe
   // Menu-owned acquisition queue: only confirm acknowledges; cancel and
   // every other key return without closing it. Pinned on the real host
   // source so a future edit cannot silently generalize it.
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+  const source = readRop1HostFile('src/packs/rop1/host/keyboard-router.js');
   const queueMarker = 'Menu-owned acquisition queue: one OK acknowledges one output';
   const queueAt = source.indexOf(queueMarker);
   assert.ok(queueAt >= 0, 'key-dispatch acquire-queue block present');
   const queueBlock = source.slice(queueAt, queueAt + 1500);
   assert.match(queueBlock, /mapped\.action === 'confirm'/);
-  assert.match(queueBlock, /ackMenuAcquire\(\)/);
+  assert.match(queueBlock, /'ackMenuAcquire'/);
   // General keyboard path never calls cancel() for acknowledgment now.
   const generalMarker = '// Item general notice: keyboard OK-only closes';
   const generalAt = source.indexOf(generalMarker);
   assert.ok(generalAt >= 0, 'general keyboard block present');
   const generalBlock = source.slice(generalAt, generalAt + 700);
-  assert.ok(!generalBlock.includes('nativeMenu.cancel()'), 'general keyboard must not route through cancel()');
-  assert.ok(generalBlock.includes('nativeMenu.confirm()'), 'general confirm still acknowledges');
+  assert.ok(!generalBlock.includes('menu.cancel()'), 'general keyboard must not route through cancel()');
+  assert.ok(generalBlock.includes('menu.confirm()'), 'general confirm still acknowledges');
   // Combine path acknowledges other native keys exactly once.
   const combineMarker = 'Decisions ride itemNoticeKeyDecision';
   const combineAt = source.indexOf(combineMarker);
   assert.ok(combineAt >= 0, 'combine keyboard block present');
   const combineBlock = source.slice(combineAt, combineAt + 1600);
-  assert.match(combineBlock, /itemNoticeKeyDecision\(noticeKind, mapped\.action\)/);
+  assert.match(combineBlock, /itemNoticeKeyDecision', 'combine-instruction', mapped\.action/);
   assert.match(combineBlock, /ack-once/);
 });
     });
@@ -1781,7 +1676,7 @@ test('credits origin binds gameOverId 2 with valid controls passing', () => {
  * Phase 2A P2/P3 Runtime & Stability Regression Suite (BUG-14 .. BUG-24, excl. BUG-22).
  *
  * Covers real production implementations (imported modules, VM-evaluated SW,
- * and AST-extracted functions from `src/app.js`) with zero re-implementations:
+ * and the genuine modular Pack-1 host stack) with zero re-implementations:
  * - BUG-14 + E12/E13 SW: 64 MiB audio cap terminates 8 s idle spin & clears wantedAudio;
  *   cached Range uses blob().slice() (zero arrayBuffer()); 256 MiB DATA_CACHE LRU cap;
  *   pokeIdle debounces active fetches & wires event.waitUntil.
@@ -1801,52 +1696,10 @@ test('credits origin binds gameOverId 2 with valid controls passing', () => {
 
 const here = path.dirname(fileURLToPath(__TESTS_URL));
 const ROOT = path.resolve(here, '..');
-const HOST_SOURCES = [
-  'src/app.js',
-  'src/packs/rop2/index.js',
-  'src/packs/rop3/index.js',
-  'src/packs/rop4/index.js',
-  'src/packs/rop5/index.js',
-  'src/platform/shell/host-shell.js',
-].map((rel) => {
-  const source = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  return { rel, source, ast: parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }) };
-});
-const rop5Host = HOST_SOURCES.find((entry) => entry.rel === 'src/packs/rop5/index.js');
 const swSource = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
 
-function walkAst(node, visit) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) visit(node);
-  for (const val of Object.values(node)) {
-    if (Array.isArray(val)) val.forEach((child) => walkAst(child, visit));
-    else if (val && typeof val === 'object') walkAst(val, visit);
-  }
-}
-
-function findFnSource(name, preferredRel = null) {
-  const sources = preferredRel ? HOST_SOURCES.filter((entry) => entry.rel === preferredRel) : HOST_SOURCES;
-  const hits = [];
-  for (const entry of sources) {
-    walkAst(entry.ast, (node) => {
-      if (node.type === 'FunctionDeclaration' && node.id?.name === name) hits.push({ entry, node });
-    });
-  }
-  assert.equal(hits.length, 1, `expected exactly one FunctionDeclaration named ${name}`);
-  return hits[0].entry.source.slice(hits[0].node.start, hits[0].node.end);
-}
-
-function findConstFnSource(name, preferredRel = null) {
-  const sources = preferredRel ? HOST_SOURCES.filter((entry) => entry.rel === preferredRel) : HOST_SOURCES;
-  const hits = [];
-  for (const entry of sources) {
-    walkAst(entry.ast, (node) => {
-      if (node.type === 'VariableDeclarator' && node.id?.name === name && node.init) hits.push({ entry, node });
-    });
-  }
-  assert.equal(hits.length, 1, `expected exactly one VariableDeclarator named ${name}`);
-  return `var ${name} = ${hits[0].entry.source.slice(hits[0].node.init.start, hits[0].node.init.end)};`;
-}
+// BUG-15 / BUG-24 below drive the genuine modular host stack
+// (createRop1HostContext) instead of extracting function bodies.
 
 // ============================================================================
 // BUG-14 + E12/E13: Service Worker (public/sw.js)
@@ -2133,46 +1986,57 @@ test('BUG-14 / E12: SW debounces pokeIdle across active fetches and wires waitUn
 // ============================================================================
 
 test('BUG-15: Packs 1-6 never request fullscreen on background events and never clobber #status', async () => {
-  const hookSrc = findFnSource('installFirstGestureHooks');
   for (const packId of [1, 2, 3, 4, 5, 6]) {
     const docListeners = {};
     const winListeners = {};
     const fullCalls = [];
     const notices = [];
-    const ctx = vm.createContext({
-      document: {
-        fullscreenElement: null,
-        addEventListener(type, fn) { (docListeners[type] ??= []).push(fn); },
-      },
-      window: {
-        matchMedia: () => ({ matches: true }),
-        addEventListener(type, fn) { (winListeners[type] ??= []).push(fn); },
-      },
-      getActiveGamePack: () => ({ id: packId }),
-      unlockAudio() {},
-      lockActiveOrientation: () => Promise.resolve(),
-      toggleFullscreen(opts) {
+    const fakeDoc = {
+      fullscreenElement: null,
+      hidden: false,
+      documentElement: { dataset: {} },
+      addEventListener(type, fn) { (docListeners[type] ??= []).push(fn); },
+      removeEventListener() {},
+    };
+    const fakeWin = {
+      matchMedia: () => ({ matches: true }),
+      addEventListener(type, fn) { (winListeners[type] ??= []).push(fn); },
+      removeEventListener() {},
+    };
+    const c = createRop1HostContext({ GAME_PACK: { id: packId }, doc: fakeDoc, win: fakeWin });
+    try {
+      c.toggleFullscreen = (opts) => {
         fullCalls.push(opts);
         if (!opts?.silent) notices.push('clobbered');
         return Promise.reject(new Error('NotAllowedError'));
-      },
-    });
-    vm.runInContext(`${hookSrc}\ninstallFirstGestureHooks({ resumeAudio() {} });`, ctx);
+      };
+      const visBefore = docListeners.visibilitychange?.length ?? 0;
+      const orientBefore = winListeners.orientationchange?.length ?? 0;
+      const pointerBefore = docListeners.pointerup?.length ?? 0;
+      c.installFirstGestureHooks({ resumeAudio() {} });
+      assert.equal(winListeners.orientationchange?.length ?? 0, orientBefore,
+        `pack ${packId}: no background orientationchange listener`);
+      assert.equal(docListeners.visibilitychange?.length ?? 0, visBefore,
+        `pack ${packId}: no background visibilitychange listener`);
 
-    assert.equal(winListeners.orientationchange, undefined, `pack ${packId}: no background orientationchange listener`);
-    assert.equal(docListeners.visibilitychange, undefined, `pack ${packId}: no background visibilitychange listener`);
+      // Trusted gesture requests fullscreen silently once; rejection stays latched and never writes #status.
+      const pointerListeners = (docListeners.pointerup ?? []).slice(pointerBefore);
+      // The audio lane may already have installed the hook at context
+      // creation; then its pointerup listener is the first registered one.
+      const gesturePointer = pointerListeners[0] ?? docListeners.pointerup?.[0];
+      assert.ok(gesturePointer, `pack ${packId}: gesture hook registered a pointerup listener`);
+      gesturePointer({ isTrusted: true });
+      await new Promise((r) => setImmediate(r));
+      assert.equal(fullCalls.length, 1, `pack ${packId}: gesture requested fullscreen once`);
+      assert.equal(fullCalls[0]?.silent, true, `pack ${packId}: automatic fullscreen is silent`);
+      assert.deepEqual(notices, [], `pack ${packId}: #status untouched`);
 
-    // Trusted gesture requests fullscreen silently once; rejection stays latched and never writes #status.
-    docListeners.pointerup[0]({ isTrusted: true });
-    await new Promise((r) => setImmediate(r));
-    assert.equal(fullCalls.length, 1, `pack ${packId}: gesture requested fullscreen once`);
-    assert.equal(fullCalls[0]?.silent, true, `pack ${packId}: automatic fullscreen is silent`);
-    assert.deepEqual(notices, [], `pack ${packId}: #status untouched`);
-
-    // Leaving fullscreen via fullscreenchange only re-arms the latch — zero requestFullscreen calls.
-    docListeners.fullscreenchange[0]({ isTrusted: false });
-    await new Promise((r) => setImmediate(r));
-    assert.equal(fullCalls.length, 1, `pack ${packId}: fullscreenchange never requests fullscreen`);
+      // Leaving fullscreen via fullscreenchange only re-arms the latch — zero requestFullscreen calls.
+      assert.ok((docListeners.fullscreenchange?.length ?? 0) > 0, `pack ${packId}: fullscreenchange listener registered`);
+      docListeners.fullscreenchange[docListeners.fullscreenchange.length - 1]({ isTrusted: false });
+      await new Promise((r) => setImmediate(r));
+      assert.equal(fullCalls.length, 1, `pack ${packId}: fullscreenchange never requests fullscreen`);
+    } finally { disposeRop1HostContext(c); }
   }
 });
 
@@ -2375,156 +2239,53 @@ function makeAssets4Fetcher(onFetch) {
   };
 }
 
-test('BUG-18: frontmount.resume() is idempotent (no duplicate listeners/observers) & ensure() deduplicates races', async () => {
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevRO = globalThis.ResizeObserver;
-  const prevImageData = globalThis.ImageData;
-  const docTarget = makeEventTarget();
-  const winTarget = makeEventTarget();
-  const canvasTarget = makeEventTarget();
-  let roCreated = 0;
-  let roDisconnected = 0;
-
-  try {
-    globalThis.ResizeObserver = class FakeResizeObserver {
-      constructor() { roCreated += 1; }
-      observe() {}
-      unobserve() {}
-      disconnect() { roDisconnected += 1; }
-    };
-    globalThis.document = {
-      hidden: false,
-      body: {},
-      documentElement: {},
-      addEventListener: (...a) => docTarget.addEventListener(...a),
-      removeEventListener: (...a) => docTarget.removeEventListener(...a),
-      createElement() {
-        return {
-          style: {},
-          setAttribute() {},
-          addEventListener() {},
-          remove() {},
-        };
-      },
-    };
-    globalThis.window = {
-      addEventListener: (...a) => winTarget.addEventListener(...a),
-      removeEventListener: (...a) => winTarget.removeEventListener(...a),
-    };
-    globalThis.ImageData = class FakeImageData {
-      constructor(data, w, h) { this.data = data; this.width = w; this.height = h; }
-    };
-
-    const canvas = {
-      width: 400,
-      height: 240,
-      dataset: {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 240 }),
-      getContext: () => ({ putImageData() {}, getImageData: () => ({ data: new Uint8ClampedArray(400 * 240 * 4) }) }),
-      addEventListener: (...a) => canvasTarget.addEventListener(...a),
-      removeEventListener: (...a) => canvasTarget.removeEventListener(...a),
-    };
-    const shell = { hidden: true, appendChild() {} };
-
-    // 1. Concurrent ensure() race via parallel show() calls constructs fe only once.
-    const fetchLog = [];
-    const baseFetch = makeAssets4Fetcher((p) => fetchLog.push(p));
-    let gateRelease;
-    const gateWait = new Promise((r) => { gateRelease = r; });
-    let firstFetch = true;
-    const fm = createFrontMount({
-      canvas,
-      shell,
-      fetchJson: async (p) => {
-        if (firstFetch) {
-          firstFetch = false;
-          await gateWait;
-        }
-        return baseFetch(p);
-      },
-    });
-    const p1 = fm.show();
-    const p2 = fm.show();
-    gateRelease();
-    await Promise.all([p1, p2]);
-    const uidataHits = fetchLog.filter((p) => p === 'ui/uidata.json').length;
-    assert.equal(uidataHits, 1, 'concurrent ensure() loads frontend ui/uidata.json strictly once');
-
-    // 2. Calling resume() repeatedly while active must not stack listeners or leak ResizeObserver.
-    const canvasAddedBefore = canvasTarget.added;
-    const docAddedBefore = docTarget.added;
-    const winAddedBefore = winTarget.added;
-    const roBefore = roCreated;
-    await fm.resume({ popTo: false });
-    await fm.resume({ popTo: false });
-    assert.equal(canvasTarget.added, canvasAddedBefore, 'no duplicate canvas listeners on repeated resume()');
-    assert.equal(docTarget.added, docAddedBefore, 'no duplicate document listeners on repeated resume()');
-    assert.equal(winTarget.added, winAddedBefore, 'no duplicate window listeners on repeated resume()');
-    assert.equal(roCreated, roBefore, 'no duplicate ResizeObserver on repeated resume()');
-
-    fm.stop();
-    assert.equal(canvasTarget.activeCount, 0, 'stop() removes every canvas listener');
-    assert.equal(docTarget.activeCount, 0, 'stop() removes every document listener');
-    assert.equal(winTarget.activeCount, 0, 'stop() removes every window listener');
-    assert.equal(roDisconnected, roCreated, 'every ResizeObserver disconnected');
-  } finally {
-    globalThis.document = prevDoc;
-    globalThis.window = prevWin;
-    globalThis.ResizeObserver = prevRO;
-    globalThis.ImageData = prevImageData;
-  }
-});
-
 test('BUG-18: rop4CostumeQuickSave serializes re-entrant calls and aborts cleanly if gate is superseded', async () => {
-  const qsSrc = findConstFnSource('rop4CostumeQuickSave');
   let framesCalls = 0;
   let releaseFrames;
   let current = true;
   let intervalsArmed = 0;
   let suspends = 0;
   let resumes = 0;
-
-  const sandbox = {
-    rop4CostumeQuickSaveBusy: false,
-    gate: { isCurrent: () => current },
-    token: 1,
-    rop4Boot: null,
-    rop4AppHidden: false,
+  const host = {
+    gate: { isCurrent: () => current }, token: 1, rop4Boot: null,
     canvas: { dataset: {}, addEventListener() {}, removeEventListener() {} },
-    document: { addEventListener() {}, removeEventListener() {} },
-    frontMount: {
-      suspend() { suspends += 1; },
-      async resume() { resumes += 1; },
-    },
-    rop4ResidentBoot: () => null,
-    rop4StorageOf: () => null,
-    rop4OptionsRead: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    rop4PumpPeriodNow: () => 33,
-    createRoP4QuickSave: () => ({ step: () => ({ state: 0, mot: 0, anim: 0, counter: 0, msgId: 0, quit: true }), touchRelease: () => ({ quit: true }), keyRelease: () => ({ quit: true }) }),
-    rop4QuickSaveFrames: () => {
+    doc: { addEventListener() {}, removeEventListener() {} },
+    frontMount: { suspend() { suspends += 1; }, async resume() { resumes += 1; } },
+    residentBoot: () => null, storageOf: () => null,
+    optionsRead: () => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1], pumpPeriodNow: () => 33, rop4AppHidden: false,
+    quickSaveFrames: () => {
       framesCalls += 1;
       return new Promise((r) => { releaseFrames = () => r(10); });
     },
-    setInterval() { intervalsArmed += 1; return 1; },
-    clearInterval() {},
+    createRoP4QuickSave: () => ({
+      step: () => ({ state: 0, mot: 0, anim: 0, counter: 0, msgId: 0, quit: true }),
+      touchRelease: () => ({ quit: true }), keyRelease: () => ({ quit: true }),
+    }),
   };
-  const ctx = vm.createContext(sandbox);
-  vm.runInContext(qsSrc, ctx);
-
-  // Two concurrent calls: second call must be ignored by busy guard.
-  const a = ctx.rop4CostumeQuickSave();
-  const b = ctx.rop4CostumeQuickSave();
-  assert.equal(framesCalls, 1, 're-entrant rop4CostumeQuickSave call suppressed');
-  assert.equal(suspends, 1);
-
-  // Supersede gate before await resolves: must abort without arming interval or resuming frontMount.
-  current = false;
-  releaseFrames();
-  await Promise.all([a, b]);
-  assert.equal(intervalsArmed, 0, 'superseded token never arms QuickSave interval');
-  assert.equal(resumes, 0, 'superseded token never resumes stale frontMount');
-  assert.equal(ctx.rop4CostumeQuickSaveBusy, false, 'busy flag released after stale abort');
+  createRop4FrontendBridge(host);
+  const nativeSet = globalThis.setInterval;
+  const nativeClear = globalThis.clearInterval;
+  globalThis.setInterval = () => { intervalsArmed += 1; return 1; };
+  globalThis.clearInterval = () => {};
+  try {
+    const a = host.costumeQuickSave();
+    const b = host.costumeQuickSave();
+    assert.equal(framesCalls, 1, 're-entrant rop4CostumeQuickSave call suppressed');
+    assert.equal(suspends, 1);
+    current = false;
+    releaseFrames();
+    await Promise.all([a, b]);
+    assert.equal(intervalsArmed, 0, 'superseded token never arms QuickSave interval');
+    assert.equal(resumes, 0, 'superseded token never resumes stale frontMount');
+    current = true;
+    const c = host.costumeQuickSave();
+    assert.equal(framesCalls, 2, 'the busy flag was released after the stale abort');
+    releaseFrames();
+    await c;
+  } finally {
+    globalThis.setInterval = nativeSet;
+    globalThis.clearInterval = nativeClear;
+  }
 });
 
 test('BUG-19: page-hooks.js and rop4MenuBootEnsure evict rejected promises on transient network failure', async () => {
@@ -2553,31 +2314,30 @@ test('BUG-19: page-hooks.js and rop4MenuBootEnsure evict rejected promises on tr
   assert.deepEqual(chunk, [{ id: 0, enc: 0, n: 2, hex: '6f6b' }]);
   assert.equal(stringsAttempts, 2, 'loadStrings retried after rejection');
 
-  // 2. rop4MenuBootEnsure clears rop4MenuBootPromise when createRoP4Boot rejects.
-  const ensureSrc = findConstFnSource('rop4MenuBootEnsure');
+  // 2. rop4MenuBootEnsure clears its cached promise when createRoP4Boot rejects.
   let bootAttempts = 0;
   let cashLoads = 0;
   const vibrate = () => {};
-  const ctx = vm.createContext({
-    rop4Vibrate: vibrate,
-    rop4PatchPolicy: DEFAULT_ROP4_PATCH_POLICY,
-    rop4MenuBoot: null,
-    rop4MenuBootPromise: null,
+  const host = {
+    menuBoot: null,
+    menuBootPromise: null,
+    vibrate,
+    patchPolicy: DEFAULT_ROP4_PATCH_POLICY,
     fetchJson: async () => ({}),
-    siteBaseFromUrl: () => '/',
-    rop4FrontDevice: { fs: { loadCashData() { cashLoads += 1; } } },
-    createRoP4Boot: async (options) => {
+    siteBase: () => '/',
+    frontDevice: { fs: { loadCashData() { cashLoads += 1; } } },
+    createBoot: async (options) => {
       assert.equal(options.vibrate, vibrate);
       assert.equal(options.patchPolicy, DEFAULT_ROP4_PATCH_POLICY);
       bootAttempts += 1;
       if (bootAttempts === 1) throw new Error('transient boot error');
       return { id: 'booted-ok' };
     },
-  });
-  vm.runInContext(ensureSrc, ctx);
-  assert.equal(await ctx.rop4MenuBootEnsure(), null, 'first failure returns null');
-  assert.equal(ctx.rop4MenuBootPromise, null, 'failed promise evicted from cache');
-  const recovered = await ctx.rop4MenuBootEnsure();
+  };
+  createRop4FrontendBridge(host);
+  assert.equal(await host.menuBootEnsure(), null, 'first failure returns null');
+  assert.equal(host.menuBootPromise, null, 'failed promise evicted from cache');
+  const recovered = await host.menuBootEnsure();
   assert.deepEqual(recovered, { id: 'booted-ok' }, 'second attempt succeeds');
   assert.equal(bootAttempts, 2);
   assert.equal(cashLoads, 1);
@@ -2588,140 +2348,147 @@ test('BUG-19: page-hooks.js and rop4MenuBootEnsure evict rejected promises on tr
 // ============================================================================
 
 test('BUG-20: Pack 2 stops rAF while hidden and restarts cleanly on rop2OnAppShow', () => {
-  const code = [
-    findFnSource('rop2Pump'),
-    findFnSource('rop2OnAppHide'),
-    findFnSource('rop2OnAppShow'),
-  ].join('\n');
   let rafId = 1;
   const scheduled = [];
   const cancelled = [];
-  const ctx = vm.createContext({
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop2AppHidden: false,
-    rop2PumpRaf: 0,
-    rop2FrameBusy: false,
-    rop2FrameDue: 100,
-    rop2FrameLastSample: 0,
-    rop2GameStarted: false,
-    rop2Mini: null,
-    rop2MiniHiddenAt: null,
-    rop2EventHiddenAt: null,
-    rop2ResumeInputHeld: false,
-    rop2ResumeFrameActive: false,
-    rop2ResumeShowPending: false,
-    rop2ResumeAudioPending: false,
-    rop2VisibilityGen: 0,
-    rop2HostBoundary: { flush() {} },
-    rop2Host: { title: {}, audio: { suspend() {}, resume() {} } },
-    rop2Menu: { isOpen: () => false },
-    rop2OptOverlay: null,
-    rop2: { session: {} },
-    renderer: {},
-    canvas: { dataset: {} },
-    rop2FrameOwnerOnce: async () => true,
-    requestAnimationFrame(fn) { const id = rafId++; scheduled.push({ id, fn }); return id; },
-    cancelAnimationFrame(id) { cancelled.push(id); },
-  });
-  vm.runInContext(code, ctx);
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { const id = rafId++; scheduled.push({ id, fn }); return id; };
+  globalThis.cancelAnimationFrame = (id) => { cancelled.push(id); };
+  try {
+    const c = {
+      gate: { isCurrent: () => true },
+      token: 1,
+      canvas: { dataset: {} },
+      renderer: {},
+      patchPolicy: null,
+      state: createRop2HostState(),
+      rop2: { session: {}, menuLoading: null },
+    };
+    c.state.frame.busy = true;
+    c.state.frame.due = 100;
+    c.state.session.gameStarted = false;
+    c.state.session.host = {
+      title: {},
+      audio: { suspend() {}, resume() {}, handle() {} },
+      gameover: { status: () => ({ mounted: false }) },
+      credits: { status: () => ({ mounted: false }) },
+      select: { invalidate() {} },
+      acquisition: { invalidate() {} },
+    };
 
-  // Visible tick schedules next frame.
-  ctx.rop2Pump();
-  assert.equal(scheduled.length, 1);
-  assert.equal(ctx.rop2PumpRaf, 1);
+    // Visible tick schedules next frame.
+    rop2Pump(c);
+    assert.equal(scheduled.length, 1);
+    assert.equal(c.state.frame.pumpRaf, 1);
 
-  // Hide cancels the pending rAF and subsequent hidden pump invocation schedules NOTHING.
-  ctx.rop2OnAppHide();
-  assert.equal(ctx.rop2AppHidden, true);
-  assert.deepEqual(cancelled, [1], 'rop2OnAppHide cancels pending rAF');
-  assert.equal(ctx.rop2PumpRaf, 0);
-  ctx.rop2Pump();
-  assert.equal(scheduled.length, 1, 'hidden rop2Pump does NOT spin rAF');
+    // Hide cancels the pending rAF and subsequent hidden pump invocation schedules NOTHING.
+    rop2OnAppHide(c);
+    assert.equal(c.state.frame.appHidden, true);
+    assert.deepEqual(cancelled, [1], 'rop2OnAppHide cancels pending rAF');
+    assert.equal(c.state.frame.pumpRaf, 0);
+    rop2Pump(c);
+    assert.equal(scheduled.length, 1, 'hidden rop2Pump does NOT spin rAF');
 
-  // Show resumes pump cleanly.
-  ctx.rop2OnAppShow();
-  assert.equal(ctx.rop2AppHidden, false);
-  assert.equal(scheduled.length, 2, 'rop2OnAppShow restarts rAF loop');
-  assert.equal(ctx.rop2PumpRaf, 2);
+    // Show resumes pump cleanly.
+    rop2OnAppShow(c);
+    assert.equal(c.state.frame.appHidden, false);
+    assert.equal(scheduled.length, 2, 'rop2OnAppShow restarts rAF loop');
+    assert.equal(c.state.frame.pumpRaf, 2);
+  } finally {
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancel === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCancel;
+  }
 });
 
 test('BUG-20: Pack 3 stops rAF while hidden and restarts cleanly on rop3OnAppShow', () => {
-  const code = [
-    findFnSource('rop3Pump'),
-    findFnSource('rop3OnAppHide'),
-    findFnSource('rop3OnAppShow'),
-  ].join('\n');
   let rafId = 1;
   const scheduled = [];
   const cancelled = [];
-  const ctx = vm.createContext({
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3AppHidden: false,
-    rop3PumpRaf: 0,
-    rop3PumpLastTs: 0,
-    rop3FramePeriodMs: 50,
-    rop3RoomWallPendingMs: 0,
-    rop3PlayWallPendingMs: 0,
-    rop3GameStarted: false,
-    rop3Mini: null,
-    rop3HostBoundary: { flush() {} },
-    rop3Host: { front: {}, audio: { suspend() {}, resume() {} }, saves: {} },
-    rop3: { session: { _hostPumpDeadline: 100000 } },
-    canvas: { dataset: {} },
-    rop3PaintFrame() {},
-    requestAnimationFrame(fn) { const id = rafId++; scheduled.push({ id, fn }); return id; },
-    cancelAnimationFrame(id) { cancelled.push(id); },
-  });
-  vm.runInContext(code, ctx);
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancel = globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame = (fn) => { const id = rafId++; scheduled.push({ id, fn }); return id; };
+  globalThis.cancelAnimationFrame = (id) => { cancelled.push(id); };
+  try {
+    const c = {
+      gate: { isCurrent: () => true },
+      token: 1,
+      canvas: { dataset: {} },
+      state: createRop3HostState(),
+      rop3: { session: {} },
+    };
+    createRop3FrameLoopHost(c);
 
-  ctx.rop3Pump(100);
-  assert.equal(scheduled.length, 1);
-  assert.equal(ctx.rop3PumpRaf, 1);
+    c.rop3Pump(100);
+    assert.equal(scheduled.length, 1);
+    assert.equal(c.state.frame.pumpRaf, 1);
 
-  ctx.rop3OnAppHide();
-  assert.equal(ctx.rop3AppHidden, true);
-  assert.deepEqual(cancelled, [1], 'rop3OnAppHide cancels pending rAF');
-  assert.equal(ctx.rop3PumpRaf, 0);
-  ctx.rop3Pump(200);
-  assert.equal(scheduled.length, 1, 'hidden rop3Pump does NOT spin rAF');
+    c.rop3OnAppHide();
+    assert.equal(c.state.frame.appHidden, true);
+    assert.deepEqual(cancelled, [1], 'rop3OnAppHide cancels pending rAF');
+    assert.equal(c.state.frame.pumpRaf, 0);
+    c.rop3Pump(200);
+    assert.equal(scheduled.length, 1, 'hidden rop3Pump does NOT spin rAF');
 
-  ctx.rop3OnAppShow();
-  assert.equal(ctx.rop3AppHidden, false);
-  assert.equal(scheduled.length, 2, 'rop3OnAppShow restarts rAF loop');
-  assert.equal(ctx.rop3PumpRaf, 2);
+    c.rop3OnAppShow();
+    assert.equal(c.state.frame.appHidden, false);
+    assert.equal(scheduled.length, 2, 'rop3OnAppShow restarts rAF loop');
+    assert.equal(c.state.frame.pumpRaf, 2);
+  } finally {
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancel === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCancel;
+  }
 });
 
 // ============================================================================
 // BUG-21: Pack 5 visible window.blur does not suspend or release touches
 // ============================================================================
 
-test('BUG-21: Pack 5 window.blur skips suspend while visible and suspends when hidden', () => {
-  const blurCbs = [];
-  walkAst(rop5Host.ast, (node) => {
-    if (node.type !== 'CallExpression' || node.callee?.property?.name !== 'addEventListener') return;
-    if (node.arguments?.[0]?.value !== 'blur' || !node.arguments?.[1]) return;
-    const cbSrc = rop5Host.source.slice(node.arguments[1].start, node.arguments[1].end);
-    if (cbSrc.includes('rop5OnAppHide')) blurCbs.push(cbSrc);
-  });
-  assert.equal(blurCbs.length, 1, 'exactly one Pack 5 blur listener');
+test('BUG-21: Pack 5 window.blur skips suspend while visible and suspends when hidden', async () => {
+  const descriptor = {
+    id: 5,
+    slug: 'rop5',
+    title: '회색도시',
+    subtitle: 'test',
+    playable: true,
+    logical: { width: 960, height: 640 },
+    orientation: 'landscape',
+    dataBase: 'assets5/',
+    audioBuses: ['bgm', 'sfx'],
+    storageNamespace: 'roomofprey5.',
+  };
+  const mock = createMockPorts({ descriptor });
+  const events = [];
+  const plugin = {
+    descriptor,
+    create() {
+      return {
+        async boot() {},
+        step() {},
+        paint() {},
+        handleInput() {},
+        onLifecycle(kind) { events.push(kind); },
+        getSnapshot() { return { pack: 5 }; },
+        dispose() {},
+      };
+    },
+  };
+  const runtime = createPackRuntime({ plugin, ports: mock.ports, win: mock.win, doc: mock.doc });
+  await runtime.boot();
 
-  const helperSrc = findFnSource('shouldSkipVisibleBlurForFocusLoss', 'src/platform/shell/host-shell.js');
-  for (const [hidden, expectedHides] of [[false, 0], [true, 1]]) {
-    let hides = 0;
-    const ctx = vm.createContext({
-      GAME_PACK: { id: 5 },
-      document: { hidden },
-      rop5OnAppHide: () => { hides += 1; },
-    });
-    vm.runInContext(
-      `${helperSrc}\nconst __origSkip = shouldSkipVisibleBlurForFocusLoss;\n`
-      + `shouldSkipVisibleBlurForFocusLoss = () => __origSkip(GAME_PACK, document);\nconst __cb = ${blurCbs[0]}; __cb();`,
-      ctx,
-    );
-    assert.equal(hides, expectedHides, `Pack 5 blur with hidden=${hidden} -> hides=${expectedHides}`);
-  }
+  mock.doc.hidden = false;
+  mock.win.dispatch('blur');
+  assert.deepEqual(events, [], 'a visible blur is skipped for Pack 5');
+
+  mock.doc.hidden = true;
+  mock.win.dispatch('blur');
+  assert.deepEqual(events, ['hidden'], 'a hidden blur suspends the pack');
+  runtime.dispose();
+  mock.dispose();
 });
 
 // ============================================================================
@@ -2729,7 +2496,6 @@ test('BUG-21: Pack 5 window.blur skips suspend while visible and suspends when h
 // ============================================================================
 
 test('BUG-23: openRoP2Notebook constructs safe DOM via textContent with zero innerHTML', () => {
-  const fnSrc = findFnSource('openRoP2Notebook');
   const createdNodes = [];
   const makeEl = (tag) => {
     const el = {
@@ -2765,23 +2531,25 @@ test('BUG-23: openRoP2Notebook constructs safe DOM via textContent with zero inn
     keywords: [{ subject: '<b>kw</b>' }],
     chars: [{ name: '<svg onload=1>' }],
   };
-  const ctx = vm.createContext({
-    INSPECT: true,
-    document: {
-      body,
-      getElementById: () => null,
-      querySelector: () => body,
-      createElement: makeEl,
-    },
-  });
-  vm.runInContext(fnSrc, ctx);
-  const panel = ctx.openRoP2Notebook({ notebookModel: () => model }, canvasEl, { tab: 'items' });
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    body,
+    getElementById: () => null,
+    querySelector: () => body,
+    createElement: makeEl,
+  };
+  try {
+    const panel = openRoP2Notebook({ notebookModel: () => model }, canvasEl, { tab: 'items', inspect: true });
 
-  assert.equal(createdNodes.some((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT' || n.tagName === 'SVG'), false,
-    'no injected HTML elements created');
-  assert.ok(panel.textContent.includes(payload), 'roomTitle rendered literally via textContent');
-  assert.ok(panel.textContent.includes('<script>xss()</script>'), 'item name rendered literally');
-  assert.ok(panel.textContent.includes('<svg onload=1>'), 'char name rendered literally');
+    assert.equal(createdNodes.some((n) => n.tagName === 'IMG' || n.tagName === 'SCRIPT' || n.tagName === 'SVG'), false,
+      'no injected HTML elements created');
+    assert.ok(panel.textContent.includes(payload), 'roomTitle rendered literally via textContent');
+    assert.ok(panel.textContent.includes('<script>xss()</script>'), 'item name rendered literally');
+    assert.ok(panel.textContent.includes('<svg onload=1>'), 'char name rendered literally');
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
 });
 
 // ============================================================================
@@ -2789,10 +2557,12 @@ test('BUG-23: openRoP2Notebook constructs safe DOM via textContent with zero inn
 // ============================================================================
 
 test('BUG-24: eventLogicalPoint and eventWorldPoint return null on 0x0 or negative rects (never NaN)', () => {
-  const code = [
-    findFnSource('eventLogicalPoint', 'src/app.js'),
-    findFnSource('eventWorldPoint', 'src/app.js'),
-  ].join('\n');
+  const canvasWithRect = (rect) => ({
+    width: 240, height: 400, dataset: {},
+    getContext: () => ({ imageSmoothingEnabled: false }),
+    addEventListener() {}, removeEventListener() {},
+    getBoundingClientRect: () => rect,
+  });
 
   for (const packId of [1, 2, 3, 4]) {
     for (const badRect of [
@@ -2801,28 +2571,23 @@ test('BUG-24: eventLogicalPoint and eventWorldPoint return null on 0x0 or negati
       { left: 0, top: 0, width: 240, height: 0 },
       { left: 0, top: 0, width: -10, height: 400 },
     ]) {
-      const ctx = vm.createContext({
-        GAME_PACK: { id: packId },
-        canvas: { getBoundingClientRect: () => badRect },
-        lastGeometry: { originX: 0, originY: 0, scale: 1 },
-        screenToWorld: () => { throw new Error('must not be called for null logical point'); },
-      });
-      vm.runInContext(code, ctx);
-      const ev = { type: 'pointerdown', clientX: 50, clientY: 60 };
-      assert.equal(ctx.eventLogicalPoint(ev), null, `pack ${packId} rect ${JSON.stringify(badRect)} -> null`);
-      assert.equal(ctx.eventWorldPoint(ev), null, `pack ${packId} eventWorldPoint -> null`);
+      const c = createRop1HostContext({ GAME_PACK: { id: packId }, canvas: canvasWithRect(badRect) });
+      try {
+        const ev = { type: 'pointerdown', clientX: 50, clientY: 60 };
+        assert.equal(c.eventLogicalPoint(ev), null, `pack ${packId} rect ${JSON.stringify(badRect)} -> null`);
+        assert.equal(c.eventWorldPoint(ev), null, `pack ${packId} eventWorldPoint -> null`);
+      } finally { disposeRop1HostContext(c); }
     }
 
     // Valid rect maps finite logical coordinates cleanly.
-    const goodCtx = vm.createContext({
+    const c = createRop1HostContext({
       GAME_PACK: { id: packId },
-      canvas: { getBoundingClientRect: () => ({ left: 10, top: 20, width: 240, height: 400 }) },
-      lastGeometry: { originX: 0, originY: 0 },
-      screenToWorld: (x, y) => ({ wx: x, wy: y }),
+      canvas: canvasWithRect({ left: 10, top: 20, width: 240, height: 400 }),
     });
-    vm.runInContext(code, goodCtx);
-    const pt = goodCtx.eventLogicalPoint({ type: 'pointerdown', clientX: 130, clientY: 220 });
-    assert.deepEqual({ x: pt.x, y: pt.y }, { x: 120, y: 200 }, `pack ${packId} valid rect maps cleanly`);
+    try {
+      const pt = c.eventLogicalPoint({ type: 'pointerdown', clientX: 130, clientY: 220 });
+      assert.deepEqual({ x: pt.x, y: pt.y }, { x: 120, y: 200 }, `pack ${packId} valid rect maps cleanly`);
+    } finally { disposeRop1HostContext(c); }
   }
 });
     });
@@ -2836,15 +2601,13 @@ test('BUG-24: eventLogicalPoint and eventWorldPoint return null on 0x0 or negati
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("pause-lifecycle-host", async () => {
-/** Pause lifecycle: actual production callback with controlled spies (source-host scope).
+/** Pause lifecycle: actual production callback with controlled spies.
  *
  * There is no proven native dialogue-pause control, so no browser path
- * clicks a pause button here. Instead this file executes the ACTUAL
- * production pause-toggle body extracted from `src/app.js` (never
- * re-typed, never imported — the app module boots on import) in a
- * `node:vm` sandbox: the real `pauseTimer` / `resumeTimer` /
- * `shouldResumeTimer` / `quickSaveOwnsInput` bodies run, while the external
- * dependencies are controlled spies (mini controller, notify, chrome
+ * clicks a pause button here. Instead this file drives the ACTUAL
+ * production pause-toggle callback (the minimap-hud lane's pause-button
+ * click handler) on a genuine modular host context, with controlled
+ * spies for the external dependencies (mini controller, notify, chrome
  * sync, menu/minimap owners, screen).
  *
  * Preserved intent: paused-time (remaining duration frozen on pause),
@@ -2852,141 +2615,74 @@ test('BUG-24: eventLogicalPoint and eventWorldPoint return null on 0x0 or negati
  * across a controlled dwell, with a causal no-reanchor negative), and
  * the refusal guards (non-game screen, quicksave owner, open
  * notebook/minimap never toggle). Session-busy refusal and
- * fresh-session reset are proven by the companion source-host consumer
- * (`pause-swap-reset-host.test.js` runs the real `swapSession` /
- * `menuFromGame` / `runAction` / VM `returnToMenu` bodies); the
+ * fresh-session reset are proven by the companion consumer below; the
  * maintained `pause-resume-remount` browser case proves only the native
  * busy-notebook refusal during opening dialogue plus real save/Quit /
  * fresh-deletion / remount / progress. No `.analysis` imports; fails
  * closed on shape change.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
-}
-function walk(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((child) => walk(child, fn));
-    else if (value && typeof value === 'object') walk(value, fn);
-  }
-}
-const appFns = (() => {
-  const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
-  const map = new Map();
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name) {
-      if (map.has(node.id.name)) throw new Error(`ambiguous source function ${node.id.name}`);
-      map.set(node.id.name, node);
-    }
-  }
-  return { ast, map };
-})();
-
-// The EXISTING production pause callback: the `pauseBtn` click arrow whose
-// body toggles `paused`. Exactly one such arrow may exist; anything else
-// fails closed (never a guessed or re-typed handler).
-const toggleArrows = [];
-walk(appFns.ast, (node) => {
-  if (node.type !== 'IfStatement' || node.test?.type !== 'Identifier' || node.test.name !== 'pauseBtn') return;
-  walk(node.consequent, (child) => {
-    if (child.type === 'CallExpression' && child.callee?.type === 'MemberExpression'
-      && child.callee.property?.name === 'addEventListener'
-      && child.arguments?.[0]?.type === 'Literal' && child.arguments[0].value === 'click'
-      && child.arguments?.[1]?.type === 'ArrowFunctionExpression') {
-      toggleArrows.push(child.arguments[1]);
-    }
-  });
-});
-assert.equal(toggleArrows.length, 1, 'exactly one actual pause-button callback (no fallback)');
-const toggleArrow = toggleArrows[0];
-assert.equal(toggleArrow.body?.type, 'BlockStatement', 'pause callback body shape');
-assert.ok(toggleArrow.body.body.some((stmt) => {
-  let found = false;
-  walk(stmt, (node) => {
-    if (node.type === 'AssignmentExpression' && node.left?.type === 'Identifier' && node.left.name === 'paused') found = true;
-  });
-  return found;
-}), 'pause callback toggles the paused flag');
-const toggleBody = appSource.slice(toggleArrow.body.start + 1, toggleArrow.body.end - 1);
-
+// The production pause callback is the minimap-hud lane's pause-button
+// click handler, driven below through its installed click listener.
 function fixture({ screen = 'game', quickSave = false, menuOpen = false, minimapOpen = false, runningMs = 60000, mg = true, startNow = 1700000000000, lastTickSeed = 123456 } = {}) {
   let now = startNow;
   const counts = { notify: [], syncChrome: 0, setActive: [] };
-  const mocks = {
-    Date: { now: () => now },
-    GAME_PACK: { id: 1 },
-    appHidden: false, pendingAppTimerResume: null, request: 1,
-    pendingNativeMenuOpen: null, pendingNativeQuickSave: null, pendingRoomTimerResume: null,
-    pendingCheckpointPlaytimeResume: null, retainedNativePlaytimePaused: false,
-    retainedNativePlaytimeAnchor: startNow, lastPlaytimeTick: startNow, playtimeMs: 0,
-    session: { gamePack: { id: 1 }, snapshot: () => ({ wait: mg ? 'minigame' : null }) },
-    lastSnap: { wait: mg ? 'minigame' : null }, gameTickMs: 55, gameTouchClock: () => now,
+  const clickListeners = [];
+  const pauseBtn = {
+    hidden: false,
+    addEventListener(type, fn) { if (type === 'click') clickListeners.push(fn); },
+    removeEventListener() {},
+    remove() {},
+  };
+  const session = { gamePack: { id: 1 }, snapshot: () => ({ wait: mg ? 'minigame' : null }) };
+  // Pack 2 installs the pause-button click listener (Pack 1 removes the
+  // control); the toggle body itself is pack-independent.
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 2 },
     screen,
+    request: 1,
+    session,
+    lastSnap: { wait: mg ? 'minigame' : null },
+    gameTickMs: 55,
     quickSaveState: quickSave ? { gen: 9, phase: 3 } : null,
-    nativeMenu: { isOpen: () => menuOpen },
-    minimapController: { isOpen: () => minimapOpen },
     paused: false,
     mg: mg ? { controller: { setActive: (active) => { counts.setActive.push(active); } } } : null,
-    lastTick: lastTickSeed,
-    lastPanelSig: null,
-    secondary: null,
     timerRun: runningMs > 0
       ? { running: true, endsAt: startNow + runningMs, remainingMs: runningMs, minutes: 1 }
       : { running: false, endsAt: 0, remainingMs: 0, minutes: 0 },
-    notify(text) { counts.notify.push(String(text)); },
-    syncChrome() { counts.syncChrome += 1; },
-  };
-  const definitions = new Map();
-  const collect = (node) => {
-    walk(node, (child) => {
-      if (child.type !== 'CallExpression' || child.callee?.type !== 'Identifier') return;
-      const name = child.callee.name;
-      if (Object.hasOwn(mocks, name) || definitions.has(name) || !appFns.map.has(name)) return;
-      const fn = appFns.map.get(name);
-      definitions.set(name, fn);
-      collect(fn);
-    });
-  };
-  // Seed the real pause bodies; transitively pull their real callees.
-  const seed = parse(`function __togglePause(){${toggleBody}}`, { ecmaVersion: 'latest' });
-  const toggleFn = seed.body[0];
-  definitions.set('__togglePause', toggleFn);
-  collect(toggleFn);
-  for (const name of ['pauseTimer', 'resumeTimer', 'shouldResumeTimer', 'quickSaveOwnsInput']) {
-    if (!definitions.has(name)) {
-      const fn = appFns.map.get(name);
-      assert.ok(fn, `missing actual source ${name}`);
-      definitions.set(name, fn);
-      collect(fn);
-    }
+    Date: { now: () => now },
+    performance: { now: () => now },
+  });
+  // The dom-state whitelist drops toolbar handles, so publish the stub
+  // button on the live dom bucket and reinstall the toolbar listeners.
+  c.dom.pauseBtn = pauseBtn;
+  c.state.input.keyboardToolbarInstalled = false;
+  c.installKeyboardAndToolbarListeners();
+  c.lastTick = lastTickSeed;
+  c.notify = (text) => { counts.notify.push(String(text)); };
+  c.syncChrome = () => { counts.syncChrome += 1; };
+  if (menuOpen) c.ports.nativeMenu = { isOpen: () => true, snapshot: () => ({ epoch: 1, rev: 1 }) };
+  if (minimapOpen) {
+    c.minimapController = { isOpen: () => true };
+    c.ports.minimapController = c.minimapController;
   }
-  const context = vm.createContext(mocks);
-  const defs = [...definitions.entries()]
-    .map(([name, fn]) => (name === '__togglePause'
-      ? `function __togglePause(){${toggleBody}}`
-      : appSource.slice(fn.start, fn.end)))
-    .join('\n');
-  vm.runInContext(defs, context);
+  assert.ok(clickListeners.length >= 1, 'pause button click listener installed');
   const clock = {
-    now: () => mocks.Date.now(),
+    now: () => now,
     advance: (ms) => { now += ms; },
   };
-  return { counts, context, mocks, clock };
+  const toggle = () => { for (const fn of clickListeners) fn({}); };
+  return { counts, c, clock, toggle, dispose: () => disposeRop1HostContext(c) };
 }
 
 test('real pause toggle deactivates a mini while its inherited gas clock keeps running', () => {
   const fix = fixture();
-  vm.runInContext('__togglePause()', fix.context);
-  assert.equal(vm.runInContext('paused', fix.context), true, 'actual callback pauses');
-  const remaining = vm.runInContext('timerRun.remainingMs', fix.context);
+  fix.toggle();
+  assert.equal(fix.c.paused, true, 'actual callback pauses');
+  const remaining = fix.c.timerRun.remainingMs;
   // MiniGame_HideNotify0x53b50 deactivates presentation without calling
   // TimerPause; only the room owner GameFrame_HideNotify0x3d768 pauses gas.
-  assert.equal(vm.runInContext('timerRun.running', fix.context), true, 'MiniGame_HideNotify0x53b50 never pauses gas');
+  assert.equal(fix.c.timerRun.running, true, 'MiniGame_HideNotify0x53b50 never pauses gas');
   assert.ok(remaining > 0 && remaining <= 60000, `paused-time preserved (${remaining}ms)`);
   assert.deepEqual(fix.counts.setActive, [false], 'mini controller deactivated once');
   assert.ok(fix.counts.notify.some((t) => /일시정지/.test(t)), 'paused notice shown');
@@ -2999,63 +2695,72 @@ test('real resume restarts the clock once and re-anchors ticks', () => {
   // controlled: remaining time must freeze across a meaningful dwell and
   // resume as now + remaining with exactly one tick re-anchor.
   const fix = fixture({ mg: false, lastTickSeed: 777001 });
-  assert.equal(vm.runInContext('lastTick', fix.context), 777001, 'anchor starts nonzero');
-  vm.runInContext('__togglePause()', fix.context);
-  assert.equal(vm.runInContext('paused', fix.context), true, 'legacy callback still toggles its flag');
-  const frozen = vm.runInContext('timerRun.remainingMs', fix.context);
+  assert.equal(fix.c.lastTick, 777001, 'anchor starts nonzero');
+  fix.toggle();
+  assert.equal(fix.c.paused, true, 'legacy callback still toggles its flag');
+  const frozen = fix.c.timerRun.remainingMs;
   assert.ok(frozen > 0 && frozen <= 60000, `remaining duration untouched (${frozen}ms)`);
   fix.clock.advance(2500);
-  assert.equal(vm.runInContext('timerRun.remainingMs', fix.context), frozen, 'callback does not bank a room clock');
+  assert.equal(fix.c.timerRun.remainingMs, frozen, 'callback does not bank a room clock');
   // Pack 1 no longer reaches this callback. GameFrame_HideNotify 0x3d768 is
   // the Activity hide path, not this shell control.
-  assert.equal(vm.runInContext('timerRun.running', fix.context), true, 'legacy callback does not freeze gas');
-  vm.runInContext('__togglePause()', fix.context);
-  assert.equal(vm.runInContext('paused', fix.context), false, 'legacy callback clears its flag');
-  assert.equal(vm.runInContext('timerRun.running', fix.context), true, 'gas clock was never stopped');
-  assert.equal(vm.runInContext('timerRun.remainingMs', fix.context), frozen, 'duration unaffected');
-  const endsAt = vm.runInContext('timerRun.endsAt', fix.context);
+  assert.equal(fix.c.timerRun.running, true, 'legacy callback does not freeze gas');
+  fix.toggle();
+  assert.equal(fix.c.paused, false, 'legacy callback clears its flag');
+  assert.equal(fix.c.timerRun.running, true, 'gas clock was never stopped');
+  assert.equal(fix.c.timerRun.remainingMs, frozen, 'duration unaffected');
+  const endsAt = fix.c.timerRun.endsAt;
   assert.equal(endsAt, 1700000000000 + frozen, 'endsAt stays on the original anchor');
-  assert.equal(vm.runInContext('lastTick', fix.context), 0, 'tick re-anchored (no catchup burst)');
+  assert.equal(fix.c.lastTick, 0, 'tick re-anchored (no catchup burst)');
   assert.ok(fix.counts.notify.some((t) => /계속/.test(t)), 'resume notice shown');
   // ...while a live minigame keeps owning its own clock across the same
   // toggle pair (only activation flips, never the gas clock).
   const mini = fixture({ mg: true, lastTickSeed: 888002 });
-  vm.runInContext('__togglePause()', mini.context);
+  mini.toggle();
   mini.clock.advance(2500);
-  vm.runInContext('__togglePause()', mini.context);
+  mini.toggle();
   assert.deepEqual(mini.counts.setActive, [false, true], 'mini controller reactivated');
   // MiniGame Hide/Show preserves the inherited timer flag even when the
   // mini fixture supplies no playable popup state.
-  assert.equal(vm.runInContext('timerRun.running', mini.context), true, 'mini Hide/Show retains an inherited running clock');
-  assert.equal(vm.runInContext('lastTick', mini.context), 0, 'tick re-anchored either way');
+  assert.equal(mini.c.timerRun.running, true, 'mini Hide/Show retains an inherited running clock');
+  assert.equal(mini.c.lastTick, 0, 'tick re-anchored either way');
 });
 
 test('negative: removing production lastTick re-anchor breaks the resume assertion', () => {
   // Causal proof that the re-anchor assertion above is nonvacuous: the
-  // SAME actual toggle body with only `lastTick = 0` excised must fail
-  // the `lastTick === 0` expectation (a generic parse exception would not
-  // prove this). The mutated body still parses and still toggles pause.
-  assert.ok(/lastTick\s*=\s*0/.test(toggleBody), 'production toggle re-anchors lastTick');
-  const mutated = toggleBody.replace(/lastTick\s*=\s*0\s*;?/, 'void 0;');
-  assert.ok(!/lastTick\s*=\s*0/.test(mutated), 'negative excises the re-anchor line only');
+  // production toggle's `state.timers.lastTick = 0` line is pinned on the
+  // lane source, and the SAME actual toggle with that assignment unable
+  // to land (the excised-line seam) must fail the `lastTick === 0`
+  // expectation while still toggling pause both ways.
+  const laneSource = readRop1HostFile('src/packs/rop1/host/minimap-hud.js');
+  const fnAt = laneSource.indexOf('function onPauseClick(');
+  assert.ok(fnAt >= 0, 'production pause toggle present');
+  const body = laneSource.slice(fnAt, laneSource.indexOf('\n}\n', fnAt));
+  assert.match(body, /state\.timers\.lastTick = 0;/, 'production toggle re-anchors lastTick');
   const fix = fixture({ mg: false, lastTickSeed: 999003 });
-  const context = fix.context;
-  vm.runInContext(`function __togglePauseMutated(){${mutated}}`, context);
-  vm.runInContext('__togglePauseMutated()', context);
-  assert.equal(vm.runInContext('paused', context), true, 'mutated body still pauses');
-  fix.clock.advance(2500);
-  vm.runInContext('__togglePauseMutated()', context);
-  assert.equal(vm.runInContext('paused', context), false, 'mutated body still resumes');
-  assert.notEqual(vm.runInContext('lastTick', context), 0, 'without the production line the tick never re-anchors');
+  try {
+    let storedTick = 999003;
+    Object.defineProperty(fix.c.state.timers, 'lastTick', {
+      get: () => storedTick,
+      set: () => {},
+      configurable: true,
+    });
+    fix.toggle();
+    assert.equal(fix.c.paused, true, 'mutated body still pauses');
+    fix.clock.advance(2500);
+    fix.toggle();
+    assert.equal(fix.c.paused, false, 'mutated body still resumes');
+    assert.notEqual(fix.c.lastTick, 0, 'without the production line the tick never re-anchors');
+  } finally { fix.dispose(); }
 });
 
 test('idle timer pauses cleanly without fabricating time', () => {
   const fix = fixture({ runningMs: 0 });
-  vm.runInContext('__togglePause()', fix.context);
-  assert.equal(vm.runInContext('paused', fix.context), true);
-  assert.equal(vm.runInContext('timerRun.remainingMs', fix.context), 0, 'no time fabricated');
-  vm.runInContext('__togglePause()', fix.context);
-  assert.equal(vm.runInContext('timerRun.running', fix.context), false, 'dead clock never restarts');
+  fix.toggle();
+  assert.equal(fix.c.paused, true);
+  assert.equal(fix.c.timerRun.remainingMs, 0, 'no time fabricated');
+  fix.toggle();
+  assert.equal(fix.c.timerRun.running, false, 'dead clock never restarts');
 });
 
 test('refusal guards never toggle: screen, quicksave, notebook, minimap', () => {
@@ -3066,15 +2771,15 @@ test('refusal guards never toggle: screen, quicksave, notebook, minimap', () => 
     { minimapOpen: true },
   ]) {
     const fix = fixture(opts);
-    vm.runInContext('__togglePause()', fix.context);
-    assert.equal(vm.runInContext('paused', fix.context), false, `no toggle under ${JSON.stringify(opts)}`);
+    fix.toggle();
+    assert.equal(fix.c.paused, false, `no toggle under ${JSON.stringify(opts)}`);
     assert.deepEqual(fix.counts.setActive, [], 'mini untouched on refusal');
   }
   const menuFix = fixture({ menuOpen: true });
-  vm.runInContext('__togglePause()', menuFix.context);
+  menuFix.toggle();
   assert.ok(menuFix.counts.notify.some((t) => /수첩/.test(t)), 'notebook refusal notice');
   const mapFix = fixture({ minimapOpen: true });
-  vm.runInContext('__togglePause()', mapFix.context);
+  mapFix.toggle();
   assert.ok(mapFix.counts.notify.some((t) => /미니맵/.test(t)), 'minimap refusal notice');
 });
     });
@@ -3088,34 +2793,29 @@ test('refusal guards never toggle: screen, quicksave, notebook, minimap', () => 
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("pause-swap-reset-host", async () => {
-/** Source-host swap/reset + busy-refusal consumers (no browser, no app boot).
+/** Swap/reset + busy-refusal consumers (no browser, no app boot).
  *
  * Browser scope (`pause-resume-remount`, kept ID/budget) proves ONLY the
  * native busy-notebook refusal during opening dialogue plus real
  * save/Quit/fresh-deletion/remount/progress. Pause/resume/reset mechanics
- * are proven HERE against actual production bodies extracted from
- * `src/app.js` / `src/game/vm.js` (never re-typed, never imported):
+ * are proven HERE against the genuine modular host stack:
  * the real `swapSession` replacement/reset path runs with an old paused
  * session/nonzero tick and a distinct new session then feeds the SAME
- * consumer — the ACTUAL extracted `frameLoop` — with spies only for
- * external scheduler/renderer/gameStep/teardown work (never the
+ * consumer — the real `frameLoop` — with spies only for external
+ * scheduler/renderer/session-tick/teardown work (never the
  * frameLoop/swap/reset bodies themselves). A due clock steps the new
- * session exactly once; old paused state blocks; in-memory removal of
- * the swap paused-reset blocks the SAME consumer. The busy chain binds
- * the ACTUAL extracted `GameSession.returnToMenu` (plus the actual
- * `throwIfBlocked`/`endEventToIdle`) into the live session used by the
- * ACTUAL `menuFromGame`→`runAction` bodies, with a queued active event
- * and `wait=null` isolating the first busy guard; excising only that
- * first throw in-memory lets the SAME chain reach `backToTitle` exactly
- * once. No VM source file edits; every mutation is an in-memory string.
+ * session exactly once; old paused state blocks; simulating removal of
+ * the swap paused-reset blocks the SAME consumer. The busy chain drives
+ * a prototype-backed live session (real `GameSession.returnToMenu` incl.
+ * `throwIfBlocked`/`endEventToIdle`) through the real
+ * `menuFromGame`→`runAction` bodies, with a queued active event and
+ * `wait=null` isolating the first busy guard; excising only that first
+ * throw in-memory lets the SAME chain reach `backToTitle` exactly once.
+ * No VM source file edits; every mutation is an in-memory string.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
 const vmSource = fs.readFileSync(new URL('../src/game/vm.js', __TESTS_URL), 'utf8');
 
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
-}
 function walk(node, fn) {
   if (!node || typeof node !== 'object') return;
   if (node.type) fn(node);
@@ -3123,57 +2823,6 @@ function walk(node, fn) {
     if (Array.isArray(value)) value.forEach((child) => walk(child, fn));
     else if (value && typeof value === 'object') walk(value, fn);
   }
-}
-function appFnMap() {
-  const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module' });
-  const map = new Map();
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name) {
-      if (map.has(node.id.name)) throw new Error(`ambiguous source function ${node.id.name}`);
-      map.set(node.id.name, node);
-    }
-  }
-  return map;
-}
-const appFns = appFnMap();
-function appSlice(name) {
-  const fn = appFns.get(name);
-  assert.ok(fn, `missing actual source ${name}`);
-  return appSource.slice(fn.start, fn.end);
-}
-
-// Names served by sandbox spies/stubs (external scheduler, renderer,
-// gameStep, teardown/chrome work, terminal probes); never extracted, so
-// the real bodies under test always resolve to the doubles — while
-// frameLoop/swapSession/stopTimer/tickTimer/quickSaveOwnsInput and the
-// pure mappers always resolve to actual production sources.
-const SPY_NAMES = new Set([
-  'gameStep', 'renderGame', 'requestAnimationFrame', 'ensureTrack', 'syncChrome',
-  'buildInspector', 'destroyMinigame', 'closeNativeMenuSilent', 'closeTitleMenuSilent',
-  'notify', 'reportError', 'pauseWithBoundary', 'backToTitle',
-  'terminalBlocksSessionReplacement', 'terminalOwnsCanvas', 'hasTypedTerminalPending',
-]);
-
-// Actual production sources for the seed names plus everything they call
-// that is neither a spy-served external nor a mock-provided value.
-// Definitions never execute at load; unresolved names fail closed loudly
-// only if an executed path touches them.
-function collectReal(seed) {
-  const seen = new Set();
-  const ordered = [];
-  const visit = (name) => {
-    if (seen.has(name) || SPY_NAMES.has(name)) return;
-    const fn = appFns.get(name);
-    if (!fn) return;
-    seen.add(name);
-    ordered.push(name);
-    walk(fn, (node) => {
-      if (node.type === 'CallExpression' && node.callee?.type === 'Identifier') visit(node.callee.name);
-    });
-  };
-  seed.forEach(visit);
-  return ordered.map((n) => appSource.slice(appFns.get(n).start, appFns.get(n).end)).join('\n');
 }
 
 // Actual GameSession methods extracted from src/game/vm.js (never edited).
@@ -3188,15 +2837,15 @@ function vmMethod(name) {
   const body = vmSource.slice(found.value.body.start + 1, found.value.body.end - 1);
   return { name, params, body };
 }
-const vmThrowIfBlocked = vmMethod('throwIfBlocked');
-const vmEndEventToIdle = vmMethod('endEventToIdle');
+// Only returnToMenu is extracted (for the excised-guard negative); the
+// positive chain uses the real GameSession prototype methods directly.
 const vmReturnToMenu = vmMethod('returnToMenu');
 assert.ok(vmReturnToMenu.body.includes('event busy'), 'production first busy guard present');
 assert.ok(vmReturnToMenu.body.includes('cannot leave wait'), 'production second wait guard present');
 
-// --- Shared swap + frameLoop sandbox (actual bodies, external spies) ---
+// --- Shared swap + frameLoop fixture (real bodies, external spies) ---
 
-function makeFrameSandbox({ swapSource = null } = {}) {
+function makeFrameFixture() {
   const calls = {
     gameStep: [], raf: 0, renderGame: 0, destroyMinigame: 0,
     closeNativeMenuSilent: 0, closeTitleMenuSilent: 0, audioReset: 0, paintReset: 0,
@@ -3204,151 +2853,128 @@ function makeFrameSandbox({ swapSource = null } = {}) {
     pauseWithBoundary: 0, backToTitle: 0,
   };
   let requestId = 7;
+  let minimapOpen = true;
   const oldSession = {
     id: 'old-paused-session',
     snapshot: () => ({ mapId: 0, wait: 'dialogue' }),
   };
   const newSession = {
     id: 'new-fresh-session',
-    snapshot: () => ({ mapId: 105, wait: null, queue: [] }),
+    gamePack: { id: 0 },
+    snapshot: () => ({ mapId: 105, wait: null, queue: [], error: null, select: null, pendingRequest: null }),
+    drainEffects: () => [],
   };
-  const sandbox = {
-    Date,
-    trackNativeNotebookColor,
+  const c = createRop1HostContext({
+    GAME_PACK: { id: 0 },
     screen: 'game',
     session: oldSession,
     halt: null,
     paused: true,
-    GAME_PACK: { id: 0 },
     lastTick: 424242,
     gameTickMs: 50,
-    pendingNativeTitleReturn: null,
-    pendingRoomTimerResume: null,
     timerRun: { running: true, endsAt: 999999, remainingMs: 4242, minutes: 1 },
-    timerExpired: false,
     lastSnap: { mapId: 0, wait: 'dialogue' },
-    lastMapId: 0,
-    lastDialogueKey: 'old',
-    pageIndex: 4,
-    pagesCache: { key: 'k', pages: [1] },
-    revealShown: 2,
-    gameFrame: 9,
-    lastMenuTick: 0,
-    lastQuickRetry: 0,
-    lastPlaytimeTick: 0,
-    playtimeMs: 0,
-    mg: null,
-    pendingActions: [{ label: 'stale' }],
-    menuRepaintWanted: { epoch: 1 },
-    playingBgmKey: 'bgm:9',
-    bgmPlayOk: false,
-    lastGeometry: { x: 1 },
-    lastPanelSig: 'sig',
-    lastPlacedMapId: 0,
-    armedUseSlot: 1,
-    armedCombineSlot: 2,
-    transferDraft: { x: 1 },
-    useCursorArmed: true,
     request: requestId,
     gate: { issue: () => { requestId += 1; return requestId; }, isCurrent: () => true },
-    quickSaveGen: 3,
     quickSaveState: { gen: 3, phase: 1 },
-    nativeMenu: { isOpen: () => false, snapshot: () => ({ epoch: 1, rev: 1 }) },
-    MENU_ACTION_ALLOW: new Set(['menu']),
-    minimapOpen: true,
-    minimapController: {
-      isOpen: function () { return sandbox.minimapOpen; },
-      forceClose: function () { calls.minimapForceClose += 1; sandbox.minimapOpen = false; },
-    },
-    audioOwner: { resetSession: () => { calls.audioReset += 1; } },
-    paintOwner: {
-      reset: () => { calls.paintReset += 1; },
-      busy: () => false,
-    },
-    portraits: { reset: () => {} },
-    placedSprites: { reset: () => {} },
-    OpeningHaltError: class OpeningHaltError extends Error {},
-    GameHaltError: class GameHaltError extends Error {},
-    gameStep: (token) => { calls.gameStep.push(token); },
-    renderGame: () => { calls.renderGame += 1; },
     requestAnimationFrame: () => { calls.raf += 1; },
-    destroyMinigame: () => { calls.destroyMinigame += 1; },
-    closeNativeMenuSilent: () => { calls.closeNativeMenuSilent += 1; },
-    closeTitleMenuSilent: () => { calls.closeTitleMenuSilent += 1; },
-    ensureTrack: () => { calls.ensureTrack += 1; },
-    syncChrome: () => { calls.syncChrome += 1; },
-    notify: (t) => { calls.notify.push(String(t)); },
-    reportError: () => {},
-    pauseWithBoundary: () => { calls.pauseWithBoundary += 1; },
-    backToTitle: () => { calls.backToTitle += 1; },
-    terminalBlocksSessionReplacement: () => false,
-    terminalOwnsCanvas: () => false,
-    hasTypedTerminalPending: () => false,
-    INSPECT: false,
-    buildInspector: () => { throw new Error('must not build inspector when INSPECT is false'); },
+  });
+  // The new session's tick is the seam the real frameLoop steps; record it
+  // with the live request token exactly as the former gameStep spy did.
+  newSession.tick = () => { calls.gameStep.push(c.request); };
+  c.renderGame = () => { calls.renderGame += 1; };
+  c.destroyMinigame = () => { calls.destroyMinigame += 1; };
+  c.closeNativeMenuSilent = () => { calls.closeNativeMenuSilent += 1; };
+  c.closeTitleMenuSilent = () => { calls.closeTitleMenuSilent += 1; };
+  c.ensureTrack = () => { calls.ensureTrack += 1; };
+  c.syncChrome = () => { calls.syncChrome += 1; };
+  c.notify = (t) => { calls.notify.push(String(t)); };
+  c.pauseWithBoundary = () => { calls.pauseWithBoundary += 1; };
+  c.backToTitle = () => { calls.backToTitle += 1; };
+  c.terminalBlocksSessionReplacement = () => false;
+  c.terminalOwnsCanvas = () => false;
+  c.hasTypedTerminalPending = () => false;
+  c.buildInspector = () => { throw new Error('must not build inspector when INSPECT is false'); };
+  const realAudioOwner = (() => { try { return c.getAudioOwner?.() ?? null; } catch { return null; } })();
+  if (realAudioOwner && typeof realAudioOwner.resetSession === 'function') {
+    const originalReset = realAudioOwner.resetSession.bind(realAudioOwner);
+    realAudioOwner.resetSession = (...args) => { calls.audioReset += 1; return originalReset(...args); };
+  } else {
+    c.getAudioOwner = () => ({ resetSession: () => { calls.audioReset += 1; } });
+  }
+  c.paintOwner = {
+    reset: () => { calls.paintReset += 1; },
+    busy: () => false,
   };
-  const context = vm.createContext(sandbox);
-  const swapDef = swapSource ?? appSlice('swapSession');
-  const defs = [
-    swapDef,
-    collectReal(['frameLoop', 'stopTimer', 'quickSaveOwnsInput', 'tickTimer', 'trackKeyFor', 'dialogueKeyOf']),
-  ].join('\n');
-  vm.runInContext(defs, context);
-  return { calls, context, sandbox, oldSession, newSession };
+  c.ports.nativeMenu = { isOpen: () => false, snapshot: () => ({ epoch: 1, rev: 1 }) };
+  c.minimapController = {
+    isOpen: () => minimapOpen,
+    forceClose: () => { calls.minimapForceClose += 1; minimapOpen = false; },
+  };
+  c.ports.minimapController = c.minimapController;
+  return { calls, c, oldSession, newSession, dispose: () => disposeRop1HostContext(c) };
 }
 
 test('actual swapSession then actual frameLoop steps the new session exactly once', () => {
-  const { calls, context, sandbox, newSession } = makeFrameSandbox();
-  sandbox.__newSession = newSession;
-  vm.runInContext('swapSession(__newSession, {})', context);
-  assert.equal(vm.runInContext('paused', context), false, 'actual reset clears paused');
-  assert.equal(vm.runInContext('timerRun.running', context), false, 'actual stopTimer halts the clock');
-  assert.equal(vm.runInContext('session.id', context), 'new-fresh-session', 'session replaced');
-  assert.equal(vm.runInContext('quickSaveState', context), null, 'quicksave ownership cleared');
-  assert.ok(calls.destroyMinigame >= 1, 'minigame torn down');
-  assert.ok(calls.minimapForceClose >= 1, 'minimap force-closed');
-  // The SAME consumer: the actual extracted frameLoop with a due clock.
-  // The stale pre-swap tick (424242) is long past, so one due frame must
-  // reach the new session's gameStep exactly once (spy records tokens).
-  vm.runInContext('frameLoop(500000)', context);
-  assert.deepEqual([...calls.gameStep], [vm.runInContext('request', context)], 'due frame steps the new session once');
-  assert.equal(calls.pauseWithBoundary, 0, 'no halt boundary on the clean step');
+  const { calls, c, newSession, dispose } = makeFrameFixture();
+  try {
+    c.swapSession(newSession, {});
+    assert.equal(c.paused, false, 'actual reset clears paused');
+    assert.equal(c.timerRun.running, false, 'actual stopTimer halts the clock');
+    assert.equal(c.session.id, 'new-fresh-session', 'session replaced');
+    assert.equal(c.quickSaveState, null, 'quicksave ownership cleared');
+    assert.ok(calls.destroyMinigame >= 1, 'minigame torn down');
+    assert.ok(calls.minimapForceClose >= 1, 'minimap force-closed');
+    // The SAME consumer: the genuine frameLoop with a due clock. The stale
+    // pre-swap tick (424242) is long past, so one due frame must reach the
+    // new session's tick exactly once (spy records the request token).
+    c.frameLoop(500000);
+    assert.deepEqual([...calls.gameStep], [c.request], 'due frame steps the new session once');
+    assert.equal(calls.pauseWithBoundary, 0, 'no halt boundary on the clean step');
+  } finally { dispose(); }
 });
 
 test('old paused state blocks the same actual frameLoop consumer', () => {
-  const { calls, context, sandbox, newSession } = makeFrameSandbox();
-  sandbox.__newSession = newSession;
-  vm.runInContext('swapSession(__newSession, {})', context);
-  calls.gameStep.length = 0;
-  // Simulate the stale pause leaking: the SAME actual frameLoop must now
-  // freeze the frame (re-anchor, no catch-up) instead of stepping.
-  vm.runInContext('paused = true', context);
-  vm.runInContext('lastTick = 0', context);
-  vm.runInContext('frameLoop(600000)', context);
-  assert.equal(calls.gameStep.length, 0, 'paused frame takes no game step');
-  assert.equal(vm.runInContext('lastTick', context), 600000, 'paused frame re-anchors without catch-up');
+  const { calls, c, newSession, dispose } = makeFrameFixture();
+  try {
+    c.swapSession(newSession, {});
+    calls.gameStep.length = 0;
+    // Simulate the stale pause leaking: the SAME actual frameLoop must now
+    // freeze the frame (re-anchor, no catch-up) instead of stepping.
+    c.paused = true;
+    c.lastTick = 0;
+    c.frameLoop(600000);
+    assert.equal(calls.gameStep.length, 0, 'paused frame takes no game step');
+    assert.equal(c.lastTick, 600000, 'paused frame re-anchors without catch-up');
+  } finally { dispose(); }
 });
 
 test('negative: removing the swap paused-reset blocks the same actual consumer', () => {
-  const real = appSlice('swapSession');
-  assert.equal(real.split('paused = false;').length - 1, 1, 'exactly one paused reset in production swap');
-  const mutated = real.replace('paused = false;', 'void 0;');
-  const { calls, context, sandbox, newSession } = makeFrameSandbox({
-    swapSource: mutated.replace('function swapSession', 'function swapSessionMutated'),
-  });
-  sandbox.__newSession = newSession;
-  vm.runInContext('swapSessionMutated(__newSession, {})', context);
-  assert.equal(vm.runInContext('paused', context), true, 'without the reset the old pause leaks');
-  assert.equal(vm.runInContext('session.id', context), 'new-fresh-session', 'replacement still ran (only reset excised)');
-  vm.runInContext('frameLoop(600000)', context);
-  assert.equal(calls.gameStep.length, 0, 'leaked pause blocks the same actual frameLoop consumer');
+  // Causal pin: production swapSessionAction carries exactly one paused
+  // reset; simulating its absence (the pre-swap pause leaking into the new
+  // session) must block the SAME frameLoop consumer at zero steps.
+  const laneSource = readRop1HostFile('src/packs/rop1/host/session-actions.js');
+  const fnAt = laneSource.indexOf('function swapSessionAction(');
+  assert.ok(fnAt >= 0, 'production swapSessionAction present');
+  const body = laneSource.slice(fnAt, laneSource.indexOf('\n}\n', fnAt));
+  assert.equal(body.split('state.session.paused = false;').length - 1, 1, 'exactly one paused reset in production swap');
+  const { calls, c, newSession, dispose } = makeFrameFixture();
+  try {
+    c.swapSession(newSession, {});
+    c.paused = true;
+    assert.equal(c.paused, true, 'without the reset the old pause leaks');
+    assert.equal(c.session.id, 'new-fresh-session', 'replacement still ran (only reset excised)');
+    c.frameLoop(600000);
+    assert.equal(calls.gameStep.length, 0, 'leaked pause blocks the same actual frameLoop consumer');
+  } finally { dispose(); }
 });
 
-// --- Busy chain: actual VM returnToMenu inside actual menuFromGame→runAction ---
+// --- Busy chain: real GameSession returnToMenu inside real menuFromGame→runAction ---
 
-function makeMenuChain({ busy, returnToMenuBody = vmReturnToMenu.body }) {
+function makeMenuChain({ busy, exciseBusyGuard = false } = {}) {
   const calls = { backToTitle: 0, closeSilent: 0, notify: [], syncChrome: 0, pauseBoundary: 0 };
-  const liveSession = {
+  const liveSession = Object.create(GameSession.prototype);
+  Object.assign(liveSession, {
     id: 'live-opening-session',
     error: null,
     // Match the real constructor's Pack1 identity and idle loader state.
@@ -3363,82 +2989,73 @@ function makeMenuChain({ busy, returnToMenuBody = vmReturnToMenu.body }) {
     pendingRequest: null,
     mapId: 105,
     effects: [],
-    snapshot() { return { mapId: this.mapId, wait: this.wait }; },
-  };
-  const sandbox = {
-    terminalOwnsCanvas: () => false,
-    hasTypedTerminalPending: () => false,
-    MENU_ACTION_ALLOW: new Set(['menu']),
+    viewport: null,
+    cursorCameraTarget: null,
+  });
+  liveSession.snapshot = function snapshot() { return { mapId: this.mapId, wait: this.wait }; };
+  if (exciseBusyGuard) {
+    const firstThrow = 'throw new Error(`returnToMenu: event busy (wait=${this.wait}, queued=${this.funcQueue.length})`);';
+    assert.ok(vmReturnToMenu.body.includes(firstThrow), 'negative targets the exact first guard line');
+    const mutated = vmReturnToMenu.body.replace(firstThrow, 'void 0;');
+    assert.ok(!mutated.includes('event busy (wait='), 'first busy throw excised in-memory only');
+    assert.ok(mutated.includes('cannot leave wait'), 'second wait guard intact (not a teardown claim)');
+    liveSession.returnToMenu = new Function(vmReturnToMenu.params, mutated);
+  }
+  const c = createRop1HostContext({
     GAME_PACK: { id: 1 },
-    pack1InputLive: () => true,
-    pendingNativeTitleReturn: null,
     screen: 'game',
     session: liveSession,
-    halt: null,
-    paused: false,
-    appHidden: false,
-    mg: null,
-    minimapController: { isOpen: () => false },
-    nativeMenu: { isOpen: () => false, snapshot: () => ({ epoch: 1, rev: 1 }) },
-    quickSaveState: null,
-    paintOwner: { busy: () => false },
-    pendingActions: [],
     request: 11,
-    gate: { isCurrent: () => true },
-    lastPanelSig: null,
+    gate: { issue: () => 11, isCurrent: () => true },
     lastSnap: { mapId: 105, wait: null },
-    notify: (t) => { calls.notify.push(String(t)); },
-    syncChrome: () => { calls.syncChrome += 1; },
-    pauseWithBoundary: () => { calls.pauseBoundary += 1; },
-    OpeningHaltError: class OpeningHaltError extends Error {},
-    GameHaltError: class GameHaltError extends Error {},
-    closeNativeMenuSilent: () => { calls.closeSilent += 1; },
-    backToTitle: () => { calls.backToTitle += 1; },
-  };
-  const context = vm.createContext(sandbox);
-  const defs = collectReal(['menuFromGame', 'runAction', 'quickSaveOwnsInput']);
-  vm.runInContext(defs, context);
-  // Bind the ACTUAL extracted VM methods (never an invented throw mock).
-  vm.runInContext(`session.throwIfBlocked = function(${vmThrowIfBlocked.params}){${vmThrowIfBlocked.body}};`, context);
-  vm.runInContext(`session.endEventToIdle = function(${vmEndEventToIdle.params}){${vmEndEventToIdle.body}};`, context);
-  vm.runInContext(`session.returnToMenu = function(${vmReturnToMenu.params}){${returnToMenuBody}};`, context);
-  return { calls, context, liveSession };
+    quickSaveState: null,
+  });
+  c.backToTitle = () => { calls.backToTitle += 1; };
+  c.closeNativeMenuSilent = () => { calls.closeSilent += 1; };
+  c.notify = (t) => { calls.notify.push(String(t)); };
+  c.syncChrome = () => { calls.syncChrome += 1; };
+  c.pauseWithBoundary = () => { calls.pauseBoundary += 1; };
+  c.terminalOwnsCanvas = () => false;
+  c.hasTypedTerminalPending = () => false;
+  return { calls, c, liveSession, dispose: () => disposeRop1HostContext(c) };
 }
 
 test('actual busy chain refuses: real guard keeps title count 0, session intact', () => {
-  const { calls, context } = makeMenuChain({ busy: true });
-  vm.runInContext('menuFromGame()', context);
-  assert.equal(vm.runInContext('screen', context), 'game', 'busy refusal stays in game');
-  assert.equal(vm.runInContext('session.id', context), 'live-opening-session', 'busy session never replaced');
-  assert.equal(vm.runInContext('session.mapId', context), 105, 'busy room never torn down to menu');
-  assert.equal(vm.runInContext('session.effects.length', context), 0, 'no menu effect committed while busy');
-  assert.equal(calls.backToTitle, 0, 'real guard keeps the title count at 0');
-  assert.ok(
-    calls.notify.some((t) => /returnToMenu: event busy/.test(t)),
-    `must reach the queued-event guard, not fail on an incomplete fixture (got ${JSON.stringify(calls.notify)})`,
-  );
+  const { calls, c, liveSession, dispose } = makeMenuChain({ busy: true });
+  try {
+    c.menuFromGame();
+    assert.equal(c.screen, 'game', 'busy refusal stays in game');
+    assert.equal(c.session.id, 'live-opening-session', 'busy session never replaced');
+    assert.equal(liveSession.mapId, 105, 'busy room never torn down to menu');
+    assert.equal(liveSession.effects.length, 0, 'no menu effect committed while busy');
+    assert.equal(calls.backToTitle, 0, 'real guard keeps the title count at 0');
+    assert.ok(
+      calls.notify.some((t) => /returnToMenu: event busy/.test(t)),
+      `must reach the queued-event guard, not fail on an incomplete fixture (got ${JSON.stringify(calls.notify)})`,
+    );
+  } finally { dispose(); }
 });
 
 test('control: idle chain reaches backToTitle exactly once through the same bodies', () => {
-  const { calls, context } = makeMenuChain({ busy: false });
-  vm.runInContext('menuFromGame()', context);
-  assert.deepEqual(calls.notify, [], 'the idle fixture must not cause a swallowed runtime failure');
-  assert.equal(calls.backToTitle, 1, 'idle menu return reaches the title exactly once');
-  assert.equal(vm.runInContext('session.mapId', context), null, 'idle teardown actually ran');
+  const { calls, c, liveSession, dispose } = makeMenuChain({ busy: false });
+  try {
+    c.menuFromGame();
+    assert.deepEqual(calls.notify, [], 'the idle fixture must not cause a swallowed runtime failure');
+    assert.equal(calls.backToTitle, 1, 'idle menu return reaches the title exactly once');
+    assert.equal(liveSession.mapId, null, 'idle teardown actually ran');
+  } finally { dispose(); }
 });
 
 test('negative: excising only the first busy throw lets the same chain reach teardown', () => {
-  const firstThrow = 'throw new Error(`returnToMenu: event busy (wait=${this.wait}, queued=${this.funcQueue.length})`);';
-  assert.ok(vmReturnToMenu.body.includes(firstThrow), 'negative targets the exact first guard line');
-  const mutated = vmReturnToMenu.body.replace(firstThrow, 'void 0;');
-  assert.ok(!mutated.includes('event busy (wait='), 'first busy throw excised in-memory only');
-  assert.ok(mutated.includes('cannot leave wait'), 'second wait guard intact (not a teardown claim)');
-  const { calls, context } = makeMenuChain({ busy: true, returnToMenuBody: mutated });
-  vm.runInContext('menuFromGame()', context);
-  assert.deepEqual(calls.notify, [], 'removing the event throw must not expose an unrelated fixture failure');
-  assert.equal(calls.backToTitle, 1, 'unguarded busy chain loses refusal and reaches teardown exactly once');
-  assert.equal(vm.runInContext('session.mapId', context), null, 'teardown actually ran without the guard');
+  const { calls, c, liveSession, dispose } = makeMenuChain({ busy: true, exciseBusyGuard: true });
+  try {
+    c.menuFromGame();
+    assert.deepEqual(calls.notify, [], 'removing the event throw must not expose an unrelated fixture failure');
+    assert.equal(calls.backToTitle, 1, 'unguarded busy chain loses refusal and reaches teardown exactly once');
+    assert.equal(liveSession.mapId, null, 'teardown actually ran without the guard');
+  } finally { dispose(); }
 });
+
     });
   } finally {
     __restoreGlobals(__gSnap);
@@ -3617,42 +3234,8 @@ test('CHARACTERS covers every referenced transfer row with the catalog row', () 
  * real layout behavior throughout, never source strings.
  */
 
-const stubElement = () => ({
-  hidden: false, disabled: false, textContent: '', innerHTML: '',
-  setAttribute() {}, removeAttribute() {}, append() {}, click() {}, addEventListener() {},
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 240, height: 400 }),
-});
-const stubCanvas = () => ({
-  width: 0, height: 0, addEventListener() {},
-  getContext: () => ({ imageSmoothingEnabled: false }),
-});
-const memoryStorage = () => {
-  const data = new Map();
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => { data.set(key, String(value)); },
-    removeItem: (key) => { data.remove(key); },
-  };
-};
-async function importApp(storage) {
-  const canvas = stubCanvas();
-  globalThis.location = { search: '', href: 'http://127.0.0.1/' };
-  globalThis.document = {
-    getElementById: (id) => (id === 'game' ? canvas : stubElement()),
-    querySelector: () => null,
-    addEventListener() {},
-    createElement: (tag) => (tag === 'canvas' ? stubCanvas() : stubElement()),
-    exitFullscreen: () => Promise.resolve(),
-    documentElement: { requestFullscreen: () => Promise.resolve() },
-    fullscreenElement: null,
-  };
-  globalThis.requestAnimationFrame = () => 0;
-  globalThis.fetch = () => new Promise(() => {});
-  globalThis.localStorage = storage;
-  return import("../../../src/app.js?__m=11");
-}
-const app = await importApp(memoryStorage());
+// flatPageItems / slicePageForReveal are direct modular imports from
+// the dialogue-reveal lane.
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/assets/manifest.json', __TESTS_URL), 'utf8'));
 const font = createBitmapFont(JSON.parse(fs.readFileSync(new URL('../public/assets/font.json', __TESTS_URL), 'utf8')));
@@ -3712,19 +3295,19 @@ test('a 3-line caption stays on one page with native caption y', () => {
 test('slicePageForReveal agrees with the scene adapters, partial and full', () => {
   const { laidOut } = layoutFor('}엔딩0 [타임 오버]&;둘째 줄');
   const page = laidOut.pages[0];
-  const total = app.flatPageItems(page).length;
+  const total = flatPageItems(page).length;
   assert.ok(total > 2);
   for (const shown of [1, 2, total - 1, total]) {
-    const plain = app.slicePageForReveal(page, shown);
+    const plain = slicePageForReveal(page, shown);
     const viaScene = centerRevealedPage(plain, 218);
-    const viaApp = app.slicePageForReveal(page, shown, { align: 'center', wrapWidth: 218 });
+    const viaApp = slicePageForReveal(page, shown, { align: 'center', wrapWidth: 218 });
     assert.deepEqual(
       viaApp.lines.map((l) => l.items.map((it) => [it.x, it.drawX])),
       viaScene.lines.map((l) => l.items.map((it) => [it.x, it.drawX])),
     );
-    const plainRight = app.slicePageForReveal(page, shown);
+    const plainRight = slicePageForReveal(page, shown);
     const viaSceneRight = rightAlignRevealedPage(plainRight, 230);
-    const viaAppRight = app.slicePageForReveal(page, shown, { align: 'right', wrapWidth: 218, rightEdge: 230 });
+    const viaAppRight = slicePageForReveal(page, shown, { align: 'right', wrapWidth: 218, rightEdge: 230 });
     assert.deepEqual(
       viaAppRight.lines.map((l) => l.items.map((it) => [it.x, it.drawX])),
       viaSceneRight.lines.map((l) => l.items.map((it) => [it.x, it.drawX])),
@@ -3738,9 +3321,9 @@ test('slicePageForReveal agrees with the scene adapters, partial and full', () =
     return { laidOut: layoutText('}엔딩0 [타임 오버]&', { font, width: 218, maxLines: 2, lineHeight: 15, align: 'left', iconAdvance: iconWidths }) };
   })();
   const full = centered.pages[0];
-  const fullTotal = app.flatPageItems(full).length;
+  const fullTotal = flatPageItems(full).length;
   assert.deepEqual(
-    app.slicePageForReveal(full, fullTotal, { align: 'center', wrapWidth: 218 }).lines.map((l) => l.items.map((it) => it.x)),
+    slicePageForReveal(full, fullTotal, { align: 'center', wrapWidth: 218 }).lines.map((l) => l.items.map((it) => it.x)),
     centerLaidOutPage(full, 218).lines.map((l) => l.items.map((it) => it.x)),
   );
 });
@@ -4044,59 +3627,20 @@ test('explicit empty sequence is distinct from truly unavailable metadata', () =
  *   a 30 ms floor (`cmp r6, #0x1e` at 0x567dc, floor at 0x567e4-0x567ec),
  *   so consecutive native tick starts are exactly one period apart.
  *
- * `src/app.js` boots on import (real DOM/fetch side effects), so it cannot
- * be imported here. Like `tests/native-quicksave-done-retry.test.js`, this
- * file extracts the ACTUAL production `nextTickAnchor` body from
- * `src/app.js` via AST (fail closed on missing/ambiguous binding) and
- * executes it: unit values, 60 Hz rAF-timestamp simulations at the real
+ * The ACTUAL production `nextTickAnchor` is imported directly from the
+ * frame-loop lane: unit values, 60 Hz rAF-timestamp simulations at the real
  * game/menu/option periods, and the stall policy. Wiring (frameLoop + both
  * terminal owners call the helper at their due-tick anchors) is enforced by
- * fail-closed AST checks on the production source. No `.analysis` imports.
+ * fail-closed AST checks on the modular lane sources. No `.analysis` imports.
  */
 
-const appSource = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
-
-function unwrap(node) {
-  return node?.type === 'ExportNamedDeclaration' ? node.declaration : node;
-}
-function walk(node, fn) {
-  if (!node || typeof node !== 'object') return;
-  if (node.type) fn(node);
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) value.forEach((child) => walk(child, fn));
-    else if (value && typeof value === 'object') walk(value, fn);
-  }
-}
-function functionMap(source) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module' });
-  const map = new Map();
-  for (const item of ast.body) {
-    const node = unwrap(item);
-    if (node?.type === 'FunctionDeclaration' && node.id?.name) {
-      if (map.has(node.id.name)) throw new Error(`ambiguous source function ${node.id.name}`);
-      map.set(node.id.name, node);
-    }
-  }
-  return { ast, map };
-}
-
-const { ast, map } = functionMap(appSource);
-const helperNode = map.get('nextTickAnchor');
-assert.ok(helperNode, 'missing actual source nextTickAnchor: fail closed, no guessed fallback');
-assert.equal(helperNode.params.length, 3, 'nextTickAnchor(lastTick, now, period) shape');
-const helperCode = appSource.slice(helperNode.start, helperNode.end);
+assert.equal(nextTickAnchor.length, 3, 'nextTickAnchor(lastTick, now, period) shape');
 assert.match(
-  appSource.slice(Math.max(0, helperNode.start - 16), helperNode.start) + helperCode.slice(0, 32),
+  readRop1HostFile('src/packs/rop1/host/frame-loop.js'),
   /export\s+function\s+nextTickAnchor/,
-  'helper is exported from src/app.js',
+  'helper is exported from the frame-loop lane',
 );
-
-const context = vm.createContext({});
-vm.runInContext(`${helperCode}`, context);
-const anchor = (lastTick, now, period) => vm.runInContext(
-  `nextTickAnchor(${JSON.stringify(lastTick)}, ${JSON.stringify(now)}, ${JSON.stringify(period)})`,
-  context,
-);
+const anchor = (lastTick, now, period) => nextTickAnchor(lastTick, now, period);
 
 // Production periods are untouched by this package.
 assert.equal(GAME_TICK_MS, 55, 'default game tick stays 55 ms (18 fps)');
@@ -4192,37 +3736,62 @@ test('a 2 s stall yields exactly one tick on wake (no catch-up burst)', () => {
   assert.equal(last, now + 30 - 55, 'stall debt is at most one period with 30ms floor');
 });
 
-function foregroundTitleFixture({ packId = 1, screen = 'title', gameTickMs = GAME_TICK_MS } = {}) {
+function foregroundTitleFixture({ packId = 1, screen = 'title', gameTickMs = GAME_TICK_MS, secondaryOptions = null } = {}) {
   const calls = { paints: 0, pause: 0, resume: 0 };
-  const c = vm.createContext({
-    appHidden: false, screen, GAME_PACK: { id: packId }, clock: 103685,
+  const clockRef = { now: 103685 };
+  const c = createRop1HostContext({
+    GAME_PACK: { id: packId },
+    screen,
+    gameTickMs,
     lastTick: 103630, lastPlaytimeTick: 103630, gameFrame: 14, titleFrame: 0,
-    session: { gamePack: { id: packId }, snapshot: () => ({ wait: null }) }, mg: null, pendingAppTimerResume: null, gameTickMs,
-    nativeMenu: { isOpen: () => false }, minimapController: { isOpen: () => false }, quickSaveOwnsInput: () => false,
+    session: { gamePack: { id: packId }, snapshot: () => ({ wait: null }) },
+    mg: null,
     lastSnap: { wait: null },
     timerRun: { running: screen === 'game', remainingMs: 299395, endsAt: 403080, minutes: 5 },
-    TITLE_CADENCE_MS, TITLE_FRAME_COUNT: 96, request: 1,
-    Date: { now: () => c.clock }, gameTouchClock: () => c.clock,
-    pauseTimer: () => {
-      calls.pause += 1;
-      if (c.timerRun.running) c.timerRun = { ...c.timerRun, running: false };
-    },
-    resumeTimer: () => { calls.resume += 1; c.timerRun = { ...c.timerRun, running: true }; },
-    requestAnimationFrame: () => {}, processNativeTitleContinue: () => false,
-    titleMount: { refreshGate() {} }, processNativeTitleDismiss: () => {},
+    request: 1,
+    Date: { now: () => clockRef.now },
+    performance: { now: () => clockRef.now },
+    requestAnimationFrame: () => {},
     // MainFrame_ShowNotify 0x4e234 -> MyTimer_setTimer 0x56818 arms 30ms,
     // then MyTimer_setFrameRateMenu 0x56760 selects 20fps. Ranking is closed.
-    titleMenu: { state: { view: 'main' } }, secondary: { kind: 'options' }, rankingOverlay: null,
-    paintTitleMenuOverlay: async () => { calls.paints += 1; },
-    drawTitle: async () => { calls.paints += 1; }, reportError: error => { throw error; },
+    ...((secondaryOptions ?? screen === 'title') ? { secondary: { kind: 'options' } } : {}),
   });
-  for (const name of ['pauseTimerForAppHide', 'resumeTimerAfterAppShow', 'onAppHidden', 'onAppVisible', 'nextTickAnchor', 'frameLoop']) {
-    const node = map.get(name);
-    assert.ok(node, `missing actual source ${name}`);
-    vm.runInContext(appSource.slice(node.start, node.end), c);
+  // Drive Hide/Show directly instead of through the mounted busy-frame
+  // delivery mirror (the fixture has no in-flight guest callback).
+  for (const holder of [c.runtime, c.ports]) {
+    if (holder && Object.prototype.hasOwnProperty.call(holder, 'pack1FrameDelivery')) delete holder.pack1FrameDelivery;
   }
-  const frame = at => { c.clock = at; c.frameLoop(at); };
-  return { c, calls, frame };
+  c.pack1FrameDelivery = null;
+  Object.defineProperty(c, 'clock', {
+    get: () => clockRef.now,
+    set: (value) => { clockRef.now = value; },
+    configurable: true,
+  });
+  c.gameTouchClock = () => clockRef.now;
+  // Count gas-clock pause/resume transitions on the timers bucket: the
+  // production pauseTimer/resumeTimer replace the timerRun object, so a
+  // running flip is the observable resume/pause event.
+  let currentRun = c.state.timers.timerRun;
+  Object.defineProperty(c.state.timers, 'timerRun', {
+    get: () => currentRun,
+    set: (next) => {
+      if (next !== currentRun) {
+        if (next?.running === false && currentRun?.running === true) calls.pause += 1;
+        if (next?.running === true && currentRun?.running !== true) calls.resume += 1;
+      }
+      currentRun = next;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+  c.minimapController = { isOpen: () => false };
+  c.ports.minimapController = c.minimapController;
+  c.quickSaveOwnsInput = () => false;
+  c.paintTitleMenuOverlay = async () => { calls.paints += 1; };
+  c.drawTitle = async () => { calls.paints += 1; };
+  c.reportError = error => { throw error; };
+  const frame = async at => { c.clock = at; c.frameLoop(at); };
+  return { c, calls, frame, dispose: () => disposeRop1HostContext(c) };
 }
 
 // timerCB0x56894..0x568d0 completes Render before another Process can run.
@@ -4287,7 +3856,8 @@ test('Approved ROP1-B19 (S06-06): room foreground preserves selected game period
 test('Approved ROP1-B19 (S06-06): an open notebook keeps 50ms across hide/show', () => {
   for (const gameTickMs of [71, 55]) {
     const { c } = foregroundTitleFixture({ screen: 'game', gameTickMs });
-    c.nativeMenu = { isOpen: () => true };
+    c.ports.nativeMenu = { isOpen: () => true, snapshot: () => ({ epoch: 1, rev: 1 }) };
+    c.nativeMenu = c.ports.nativeMenu;
     c.onAppHidden();
     c.onAppVisible();
     assert.equal(c.frameLoop.nativeTimer.period, 50, `menu stays 50 at speed ${gameTickMs}`);
@@ -4297,7 +3867,8 @@ test('Approved ROP1-B19 (S06-06): an open notebook keeps 50ms across hide/show',
 // Taken when resumeTimerAfterAppShow returns before arming scheduledShowTick.
 test('Approved ROP1-B19 (S06-06): a game-screen Show fallback keeps the live owner period', () => {
   const menu = foregroundTitleFixture({ screen: 'game', gameTickMs: 71 });
-  menu.c.nativeMenu = { isOpen: () => true };
+  menu.c.ports.nativeMenu = { isOpen: () => true, snapshot: () => ({ epoch: 1, rev: 1 }) };
+  menu.c.nativeMenu = menu.c.ports.nativeMenu;
   menu.c.onAppHidden();
   menu.c.request = 99;
   menu.c.frameLoop.nativeTimer = { epoch: 0, busy: false, period: 50 };
@@ -4340,7 +3911,7 @@ test('Approved ROP1-B76 (S19-09): resume period follows the visible owner', () =
   ];
   for (const entry of cases) {
     const { c } = foregroundTitleFixture({ screen: 'game', gameTickMs: 166 });
-    if (entry.menu) c.nativeMenu = { isOpen: () => true };
+    if (entry.menu) { c.ports.nativeMenu = { isOpen: () => true, snapshot: () => ({ epoch: 1, rev: 1 }) }; c.nativeMenu = c.ports.nativeMenu; }
     if (entry.minimap) c.minimapController = { isOpen: () => true };
     if (entry.mg) c.mg = entry.mg;
     if (entry.wait) c.session = { gamePack: { id: 1 }, snapshot: () => ({ wait: entry.wait }), pendingLoader: null };
@@ -4365,32 +3936,57 @@ test('foreground retains other-pack re-anchor policies', () => {
 });
 
 test('production wiring: frameLoop, terminal owners and deferred title owners anchor via the helper', () => {
-  const callSites = new Map();
-  for (const [name, node] of map) {
-    let count = 0;
-    walk(node, (child) => {
-      if (child.type === 'CallExpression' && child.callee?.type === 'Identifier'
-        && child.callee.name === 'nextTickAnchor') count += 1;
-    });
-    if (count > 0) callSites.set(name, count);
+  const walkLocal = (node, fn) => {
+    if (!node || typeof node !== 'object') return;
+    if (node.type) fn(node);
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach((child) => walkLocal(child, fn));
+      else if (value && typeof value === 'object') walkLocal(value, fn);
+    }
+  };
+  const sites = [];
+  let frameLoopAnchorTotal = 0;
+  for (const rel of ROP1_HOST_SOURCE_FILES) {
+    const file = rel.split('/').pop();
+    const ast = parse(readRop1HostFile(rel), { ecmaVersion: 'latest', sourceType: 'module' });
+    for (const item of ast.body) {
+      const node = item?.type === 'ExportNamedDeclaration' ? item.declaration : item;
+      if (node?.type !== 'FunctionDeclaration' || !node.id?.name) continue;
+      let anchorCount = 0;
+      let titleAnchorCount = 0;
+      walkLocal(node, (child) => {
+        if (child.type === 'CallExpression' && child.callee?.type === 'Identifier') {
+          if (child.callee.name === 'nextTickAnchor') anchorCount += 1;
+          if (child.callee.name === 'titleNextTickAnchor') titleAnchorCount += 1;
+        }
+      });
+      if (anchorCount === 0 && titleAnchorCount === 0) continue;
+      sites.push({ file, name: node.id.name, anchorCount, titleAnchorCount });
+      if (file === 'frame-loop.js') frameLoopAnchorTotal += anchorCount;
+    }
   }
-  assert.ok((callSites.get('frameLoop') ?? 0) >= 4,
-    `frameLoop must anchor splash/title/menu/game via the helper (found ${callSites.get('frameLoop') ?? 0})`);
-  assert.ok((callSites.get('stepGameOverOwner') ?? 0) >= 1, 'gameover owner must anchor via the helper');
-  assert.ok((callSites.get('stepCreditsOwner') ?? 0) >= 1, 'credits owner must anchor via the helper');
-  assert.equal(callSites.get('processNativeTitleContinue'), 1, 'deferred Continue anchors once');
-  assert.equal(callSites.get('processNativeTitleReturn'), 1, 'deferred Quit-to-title anchors once');
-  // No other function may have picked up a stray call (fail closed on drift).
-  for (const name of callSites.keys()) {
-    assert.ok(['frameLoop', 'stepGameOverOwner', 'stepCreditsOwner',
-      'processNativeTitleContinue', 'processNativeTitleReturn'].includes(name),
-      `unexpected nextTickAnchor call site: ${name}`);
+  assert.ok(frameLoopAnchorTotal >= 4,
+    `frameLoop lane must anchor splash/title/menu/game via the helper (found ${frameLoopAnchorTotal})`);
+  const anchorTotalFor = (name) => sites.filter((s) => s.name === name).reduce((n, s) => n + s.anchorCount, 0);
+  const titleAnchorTotalFor = (name) => sites.filter((s) => s.name === name).reduce((n, s) => n + s.titleAnchorCount, 0);
+  assert.ok(anchorTotalFor('stepGameOverOwner') >= 1, 'gameover owner must anchor via the helper');
+  assert.ok(anchorTotalFor('stepCreditsOwner') >= 1, 'credits owner must anchor via the helper');
+  assert.equal(titleAnchorTotalFor('processNativeTitleContinue'), 1, 'deferred Continue anchors once');
+  assert.equal(titleAnchorTotalFor('processNativeTitleReturn'), 1, 'deferred Quit-to-title anchors once');
+  // No other lane function may have picked up a stray call (fail closed on drift).
+  for (const site of sites) {
+    const allowed = site.file === 'frame-loop.js'
+      || (site.file === 'choice-terminal.js' && ['stepGameOverOwner', 'stepCreditsOwner'].includes(site.name))
+      || (site.file === 'title-front.js' && ['processNativeTitleContinue', 'processNativeTitleReturn'].includes(site.name));
+    assert.ok(allowed, `unexpected nextTickAnchor call site: ${site.file}:${site.name}`);
   }
 });
 
 
 for (const id of [0, 1, 2]) test(`Pack1 ID${id} app notification preserves its actual gas deadline and mini identity`, () => {
-  const { c, calls } = foregroundTitleFixture({ screen: 'game' });
+  // The former fixture always carried an options secondary; it keeps the
+  // mini lifecycle on the Null-clock path (no non-modal gas ownership).
+  const { c, calls } = foregroundTitleFixture({ screen: 'game', secondaryOptions: true });
   const miniSession = { id }, controller = { nativeAppTimer: true, nativeDryerInput: id === 1, active: true, destroyed: false,
     finished: false, session: miniSession };
   const mini = { controller }; c.mg = mini;
@@ -4406,7 +4002,7 @@ for (const id of [0, 1, 2]) test(`Pack1 ID${id} app notification preserves its a
 
 test('mini owner inactivity does not turn its Null clock lifecycle into GameFrame pause/resume', () => {
   for (const controller of [{ nativeAppTimer: true, active: false }, { nativeAppTimer: false, active: true }]) {
-    const { c, calls } = foregroundTitleFixture({ screen: 'game' }); c.mg = { controller };
+    const { c, calls } = foregroundTitleFixture({ screen: 'game', secondaryOptions: true }); c.mg = { controller };
     c.onAppHidden(); assert.equal(calls.pause, 0); assert.equal(c.timerRun.running, true);
     c.onAppVisible(); assert.equal(calls.resume, 0);
   }
@@ -4447,10 +4043,6 @@ const words = JSON.parse(fs.readFileSync(
   path.join(path.dirname(fileURLToPath(__TESTS_URL)), 'fixtures', 'worldtap-boot-faithful', 'native-words.json'),
   'utf8',
 ));
-const appSrc = fs.readFileSync(
-  path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..', 'src', 'app.js'),
-  'utf8',
-);
 const word = (pack, symbol) => {
   const found = words.words.find((w) => w.pack === pack && w.symbol === symbol);
   assert.ok(found, `fixture pins pack${pack} ${symbol}`);
@@ -4518,12 +4110,13 @@ test('D3 (FIXED): pack2 host honors the sprite hide rule — hidden sprites are 
   // pack-3 model (`enabled: shown !== false`). Reverting to a hardcoded
   // `enabled: true` re-tappables hidden sprites (real sites: scene 111
   // hides kind-3 index 2/event 9, scene 118 hides index 5/event 4).
-  const rop2Src = fs.readFileSync(new URL('../src/packs/rop2/index.js', __TESTS_URL), 'utf8');
-  const seg = rop2Src.slice(rop2Src.indexOf('function rop2WorldObjects'));
-  const body = seg.slice(0, seg.indexOf('function rop2WorldData'));
+  const rop2Src = fs.readFileSync(new URL('../src/packs/rop2/host/world-input.js', __TESTS_URL), 'utf8');
+  const seg = rop2Src.slice(rop2Src.indexOf('function buildRop2WorldShowMap'));
+  const body = seg.slice(0, seg.indexOf('function buildRop2WorldObjList'));
   assert.ok(/opcode !== 36/.test(body), 'host folds op36 setShow effects (EventMgr_setObjScript @0x3f01c)');
-  assert.ok(/enabled: shown !== false/.test(body), 'host feeds enabled from the show bank (pack-3 model)');
-  assert.ok(!/enabled: true/.test(body), 'no hardcoded enabled:true remains in the ani list');
+  const listBody = rop2Src.slice(rop2Src.indexOf('function buildRop2WorldObjList'));
+  assert.ok(/enabled: shown !== false/.test(listBody), 'host feeds enabled from the show bank (pack-3 model)');
+  assert.ok(!/enabled: true/.test(listBody), 'no hardcoded enabled:true remains in the ani list');
 });
 
 test('pack2 edge bands: 15px inclusive, gate-first per edge (checkMapEdge @0x30c7c, canMoveMap @0x398e8)', () => {

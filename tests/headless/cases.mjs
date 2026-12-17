@@ -105,10 +105,12 @@ import {
   rop2TouchNewGame,
   rop2TouchStartRow,
   rop2TouchToPhase,
+  tapRoP2CanvasVisible,
 } from './rop2-host-play.mjs';
 import {
   rop2OpenStateLog,
   rop2OpeningStateLogRead,
+  rop2PlayCutsceneToGameOver,
   rop2PlayOpeningToMap0,
 } from './rop2-opening-play.mjs';
 import {
@@ -158,7 +160,7 @@ import {
 } from './rop2-surface-minigame.mjs';
 import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/packs/rop2/core/minigames/index.js';
 import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
-import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/core/boot.js';
+import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/host/boot.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import {
   armRoP2UseViaNativeMenuMouse,
@@ -197,6 +199,33 @@ import { runFreshEnding3 } from './fresh-ending3-route.mjs';
 import { runFreshEnding7 } from './fresh-ending7-route.mjs';
 import { runFreshEnding5 } from './fresh-ending5-route.mjs';
 import { runFreshEnding1 } from './fresh-ending1-driver.mjs';
+import { runFreshRoP2Ending1Canvas } from './rop2-ending1-canvas.mjs';
+import { runFreshRoP2Ending2Canvas } from './rop2-ending2-canvas.mjs';
+import { runFreshRoP2Ending3Canvas } from './rop2-ending3-canvas.mjs';
+import { runFreshRoP2Ending4Canvas } from './rop2-ending4-canvas.mjs';
+import { runFreshRoP2Ending5Canvas } from './rop2-ending5-canvas.mjs';
+import { runFreshRoP2Ending6Canvas } from './rop2-ending6-canvas.mjs';
+import { runFreshRoP2Ending7Canvas } from './rop2-ending7-canvas.mjs';
+import { runFreshRoP2Ending8Native } from './rop2-ending8-native.mjs';
+import { runFreshRoP2Ending9Native } from './rop2-ending9-native.mjs';
+import { runFreshRoP2Ending10Native } from './rop2-ending10-native.mjs';
+import { runFreshRoP2Ending11Canvas } from './rop2-ending11-canvas.mjs';
+import { runFreshRoP2Ending12Canvas } from './rop2-ending12-canvas.mjs';
+import { runFreshRoP2Ending13Canvas } from './rop2-ending13-canvas.mjs';
+import { runFreshRoP2Ending14Canvas } from './rop2-ending14-canvas.mjs';
+import { runFreshRoP2Ending15Canvas } from './rop2-ending15-canvas.mjs';
+import { runFreshRoP2Ending16Canvas } from './rop2-ending16-canvas.mjs';
+import { runFreshRoP2Ending17Canvas } from './rop2-ending17-canvas.mjs';
+import { runFreshRoP2Ending18Canvas } from './rop2-ending18-canvas.mjs';
+import { runFreshRoP2Ending19Canvas } from './rop2-ending19-canvas.mjs';
+import { runFreshRoP2Ending20Canvas } from './rop2-ending20-canvas.mjs';
+import { runFreshRoP2Ending21Canvas } from './rop2-ending21-canvas.mjs';
+import { runFreshRoP2Ending22Canvas } from './rop2-ending22-canvas.mjs';
+import { runFreshRoP2Ending23Canvas } from './rop2-ending23-canvas.mjs';
+import { runFreshRoP2Ending24Canvas } from './rop2-ending24-canvas.mjs';
+import { runFreshRoP2Ending25Canvas } from './rop2-ending25-canvas.mjs';
+import { runFreshRoP2Ending26Canvas } from './rop2-ending26-canvas.mjs';
+import { runFreshRoP2Ending0Canvas } from './rop2-ending0-canvas.mjs';
 import { ENDING4_CHAIN_TIMEOUT_MS, runFreshEnding4 } from './fresh-ending4-route.mjs';
 import { ENDING6_CHAIN_TIMEOUT_MS, runFreshEnding6 } from './fresh-ending6-route.mjs';
 import { ENDING9_CHAIN_TIMEOUT_MS, runFreshEnding9 } from './fresh-ending9-route.mjs';
@@ -1209,7 +1238,14 @@ const rop2MobileSoftkeyMenuSkip = {
         ? { ok: true, value: st } : { ok: false, detail: `menu=${st.menu} tap=${st.tap}` };
     }, { timeoutMs: 10000, intervalMs: 50, describe: 'cancel band closes the native menu' });
     assert.equal(closed.state, 'idle', 'room still idle after the native menu closes');
-    const afterClose = await readBand();
+    // The menu-closed mirror can publish one frame before the HUD band
+    // repaint restores the idle owner, so poll for the restored band
+    // instead of sampling it once.
+    const afterClose = await poll(page, async () => {
+      const st = await readBand();
+      return st.bandJson?.owner === 'idle' && st.bandJson?.menuLabel?.child === 12 && (st.bandJson?.icons ?? []).length === 5
+        ? { ok: true, value: st } : { ok: false, detail: `owner ${st.bandJson?.owner}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'HUD band owner restored after menu close' });
     assert.equal(afterClose.bandJson?.owner, 'idle', 'the HUD band owner is restored after close');
     assert.deepEqual(afterClose.bandJson?.menuLabel, { child: 12, x: 202, y: 392, w: 36, h: 7 }, 'the idle MENU label is restored with the GameFrame element (0x432f4)');
     assert.equal((afterClose.bandJson?.icons ?? []).length, 5, 'the quick-row icons return after close');
@@ -1749,6 +1785,77 @@ const itemCharacterTransferRoom0 = {
   },
 };
 
+/**
+ * Drain a keyboard-confirm investigation without a stale-idle race
+ * (QA-04): Enter/Numpad5 first runs the native OK confirmation (and a
+ * camera move), during which the inspector snapshot can still read
+ * room-idle with no dialogue for about a second. Poll until the
+ * dialogue/popup wait is actually observable, only then hand off to
+ * driveToIdle, which advances the dialogue to completion and returns
+ * at real idle.
+ */
+async function drainKeyboardInvestigation(ctx, label) {
+  const { page } = ctx;
+  await poll(page, async () => {
+    const live = await needSnapshot(page, `${label}:progress`);
+    if (live.wait === 'dialogue' || live.wait === 'popup' || live.dialogue || live.popup) {
+      return { ok: true, value: live };
+    }
+    return {
+      ok: false,
+      detail: `investigation not open yet (wait=${live.wait} queue=${live.queue?.length ?? '?'} `
+        + `camera=${live.cursorCameraTarget ? 'moving' : 'still'})`,
+    };
+  }, { timeoutMs: 30000, intervalMs: 25, describe: `${label} investigation dialogue` });
+  const drained = await driveToIdle(ctx, { label });
+  assert.ok(drained.dialogues >= 1, `${label}: investigation dialogue completed (${drained.dialogues} advances)`);
+  assert.ok(snapshotIdle(drained.snap), `${label}: room idle after completed investigation dialogue`);
+  return drained;
+}
+
+/**
+ * Poll until the session cursor reaches an exact position. This is the
+ * synchronization for a direction tap: the movement itself, observed in
+ * the inspector snapshot, never a fixed sleep.
+ */
+async function waitForCursorAt(page, expected, label) {
+  return poll(page, async () => {
+    const cur = (await needSnapshot(page, `${label}:cursor`)).cursor;
+    if (cur.x === expected.x && cur.y === expected.y) return { ok: true, value: cur };
+    return { ok: false, detail: `cursor (${cur.x},${cur.y}), want (${expected.x},${expected.y})` };
+  }, { timeoutMs: 15000, intervalMs: 25, describe: `${label} cursor step` });
+}
+
+/**
+ * Press one direction key and poll for its exact short-tap step
+ * (6px unmodified, 9px with physical Shift). Consecutive direction
+ * presses are separated past the product 199ms double-tap window
+ * (320ms from the previous key-down, waiting only the remainder after
+ * the previous step was observed) so a same-direction tap is a tap,
+ * never an accidental 40px double-tap.
+ */
+function makeDirectionStepper(page, label) {
+  let lastDownAt = null;
+  return async (key, before, dx, dy, stepLabel, { shift = false } = {}) => {
+    if (lastDownAt !== null) {
+      const separationMs = 320 - (Date.now() - lastDownAt);
+      if (separationMs > 0) await page.waitForTimeout(separationMs);
+    }
+    lastDownAt = Date.now();
+    if (shift) {
+      await page.keyboard.down('Shift');
+      try {
+        await page.keyboard.press(key);
+      } finally {
+        await page.keyboard.up('Shift');
+      }
+    } else {
+      await page.keyboard.press(key);
+    }
+    return waitForCursorAt(page, { x: before.x + dx, y: before.y + dy }, `${label}:${stepLabel}`);
+  };
+}
+
 const keyboardImplemented = {
   id: 'keyboard-cursor-regression',
   title: 'Keyboard: arrows/repeat/focus/Escape/transfer-focus and Korean code path',
@@ -1761,27 +1868,21 @@ const keyboardImplemented = {
     const entry = await needSnapshot(page, 'keyboard-entry');
     assert.deepEqual([entry.cursor.x, entry.cursor.y], [80, 103], 'native entry cursor');
     await page.keyboard.press('Enter');
-    const inspected = await driveToIdle(ctx, { label: 'keyboard-enter-inspect' });
-    assert.ok(inspected.dialogues >= 1, 'keyboard Enter inspects the hotspot');
-    // Arrow steps move the session cursor by the native speeds (5, fast 9
-    // from the live cursor bank).
+    await drainKeyboardInvestigation(ctx, 'keyboard-enter-inspect');
+    // Short arrow taps move by the native timing step (6px; the 5px step
+    // is only the timestamp-zero pulse), and a physical Shift+Arrow tap
+    // moves by the 9px fast step. Each step is synchronized on the
+    // observed cursor position, not on a fixed delay.
     const at = async () => (await needSnapshot(page, 'keyboard-cursor')).cursor;
     const base = await at();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
-    const right = await at();
-    assert.equal(right.x - base.x, 5, 'ArrowRight moves +5 (native speed)');
+    const stepDirection = makeDirectionStepper(page, 'keyboard-cursor');
+    const right = await stepDirection('ArrowRight', base, 6, 0, 'ArrowRight');
+    assert.equal(right.x - base.x, 6, 'ArrowRight short tap moves +6 (native timing)');
     assert.equal(right.y - base.y, 0, 'ArrowRight keeps y');
-    await page.keyboard.down('Shift');
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.up('Shift');
-    await page.waitForTimeout(400);
-    const fast = await at();
-    assert.equal(fast.x - right.x, 9, 'Shift+ArrowRight moves +9 (native fast speed)');
-    await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(400);
-    const left = await at();
-    assert.equal(left.x - fast.x, -5, 'ArrowLeft moves -5');
+    const fast = await stepDirection('ArrowRight', right, 9, 0, 'Shift+ArrowRight', { shift: true });
+    assert.equal(fast.x - right.x, 9, 'Shift+ArrowRight short tap moves +9 (PC fast step)');
+    const left = await stepDirection('ArrowLeft', fast, -6, 0, 'ArrowLeft');
+    assert.equal(left.x - fast.x, -6, 'ArrowLeft short tap moves -6 (Shift speed does not latch)');
     // Held-key repeat is verified as an explicit repeated-keydown
     // sequence: one Playwright/CDP down synthesizes no OS auto-repeat,
     // while each subsequent down carries repeat=true, which the product
@@ -1795,8 +1896,11 @@ const keyboardImplemented = {
       await page.waitForTimeout(250);
     }
     await page.keyboard.up('ArrowRight');
-    await page.waitForTimeout(400);
-    const held = await at();
+    const held = await poll(page, async () => {
+      const cur = (await needSnapshot(page, 'keyboard-held:cursor')).cursor;
+      if (cur.x - holdBase.x >= 10) return { ok: true, value: cur };
+      return { ok: false, detail: `held cursor ${cur.x - holdBase.x}px from start, want >= 10px` };
+    }, { timeoutMs: 15000, intervalMs: 25, describe: 'held ArrowRight accumulation' });
     assert.ok(held.x - holdBase.x >= 10, `repeated ArrowRight keydowns accumulate (moved ${held.x - holdBase.x})`);
     // Item setup for focus/Escape legs: legal chain order (door-register
     // enables the box-cutter acquisition, per routes-data expectations).
@@ -1891,30 +1995,23 @@ const keyboardNativeNumeric = {
     const entry = await needSnapshot(page, 'numeric-entry');
     assert.deepEqual([entry.cursor.x, entry.cursor.y], [80, 103], 'native entry cursor');
     await page.keyboard.press('Numpad5');
-    const confirmed = await driveToIdle(ctx, { label: 'numeric-5-confirm' });
-    assert.ok(confirmed.dialogues >= 1, 'Numpad5 confirms the hotspot');
-    // Numpad directions move the session cursor (keypad layout: 6 east,
-    // 4 west, 2 north, 8 south; magnitudes recorded, signs asserted).
+    await drainKeyboardInvestigation(ctx, 'numeric-5-confirm');
+    // Numpad directions move the session cursor by the native short-tap
+    // step (keypad layout: 6 east, 4 west, 2 north, 8 south), each
+    // synchronized on the exact observed cursor position.
     const at = async () => (await needSnapshot(page, 'numeric-cursor')).cursor;
     const base = await at();
-    await page.keyboard.press('Numpad6');
-    await page.waitForTimeout(400);
-    const east = await at();
-    assert.ok(east.x - base.x > 0, `Numpad6 moves east (moved ${east.x - base.x})`);
+    const stepDirection = makeDirectionStepper(page, 'numeric-cursor');
+    const east = await stepDirection('Numpad6', base, 6, 0, 'Numpad6');
+    assert.equal(east.x - base.x, 6, 'Numpad6 short tap moves east +6 (native timing)');
     ctx.record({ numpad6Delta: east.x - base.x });
-    await page.keyboard.press('Numpad4');
-    await page.waitForTimeout(400);
-    const west = await at();
-    assert.ok(west.x - east.x < 0, `Numpad4 moves west (moved ${west.x - east.x})`);
+    const west = await stepDirection('Numpad4', east, -6, 0, 'Numpad4');
+    assert.equal(west.x - east.x, -6, 'Numpad4 short tap moves west -6');
     // host convention: PC numpad 789/456/123 (user 2026-09-20); native phone keypad had 2 = up
-    await page.keyboard.press('Numpad2');
-    await page.waitForTimeout(400);
-    const south = await at();
-    assert.ok(south.y - west.y > 0, `Numpad2 moves south/down (moved ${south.y - west.y})`);
-    await page.keyboard.press('Numpad8');
-    await page.waitForTimeout(400);
-    const north = await at();
-    assert.ok(north.y - south.y < 0, `Numpad8 moves north/up (moved ${north.y - south.y})`);
+    const south = await stepDirection('Numpad2', west, 0, 6, 'Numpad2');
+    assert.equal(south.y - west.y, 6, 'Numpad2 short tap moves south/down +6');
+    const north = await stepDirection('Numpad8', south, 0, -6, 'Numpad8');
+    assert.equal(north.y - south.y, -6, 'Numpad8 short tap moves north/up -6');
     // Ordinary room 7/9 open the notebook OVERVIEW tab 1/2
     // (GameFrame_KeyProcess -> GMenuFrame_OnMsgGameMenu, never
     // OpenShortMenu while the room is active). A literal other digit
@@ -2437,9 +2534,10 @@ const minimapModalMap0 = {
     }
     const preMove = await needSnapshot(page, 'minimap-premove');
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(400);
-    const postMove = await needSnapshot(page, 'minimap-postmove');
-    assert.equal(postMove.cursor.x - preMove.cursor.x, 5, 'normal movement restored after Escape');
+    const postCursor = await waitForCursorAt(
+      page, { x: preMove.cursor.x + 6, y: preMove.cursor.y }, 'minimap-postmove',
+    );
+    assert.equal(postCursor.x - preMove.cursor.x, 6, 'normal movement restored after Escape (short tap +6)');
     await checkpointShot(ctx, 'minimap-closed');
     ctx.record({ case: 'minimap-modal-map0' });
     return { coverage: { maps: [105, 106, 0], endings: [], features: ['minimap'] } };
@@ -2714,20 +2812,13 @@ const firstChapterMinigame0 = {
     ctx.record({ caseStep: 'minigame-success', text: successText });
     // Actual result confirmation closes the pack and returns via the atomic
     // core handoff (success bit + origin-map reload, no callback faking).
+    // The shared close wait then synchronizes BOTH the panel hide and the
+    // inspector-published VM handoff (a stale wait:'minigame' snapshot can
+    // lag the panel hiding by frames, and driveToIdle below must never read
+    // that transient as still-in-minigame) plus the same teardown
+    // observation, before settling to idle.
     await page.click('#panel-minigame >> button:text-is("확인")');
-    await poll(page, async () => {
-      const hidden = await page.evaluate(() => document.getElementById('panel-minigame')?.hidden !== false);
-      if (hidden) return { ok: true, value: true };
-      return { ok: false, detail: 'minigame panel still open' };
-    }, { timeoutMs: 30000, intervalMs: 100, describe: 'minigame panel closes' });
-    {
-      // Same-page teardown observation: mini surface gone, room canvas
-      // restored (inspect-only geometry; solver/schedule untouched).
-      const { readMiniFrame, assertMiniFrameOwned } = await import('./mini-frame-observe.mjs');
-      const obsT = await readMiniFrame(page, { label: 'fc-minigame0-teardown' });
-      const checkedT = assertMiniFrameOwned(obsT, { phase: 'teardown', miniId: null });
-      ctx.record({ miniFrame: 'fc-minigame0', phase: 'teardown', inspectOnly: checkedT.inspectOnly, canvasVisible: checkedT.canvas.visible });
-    }
+    await awaitMinigameClose(ctx, 'fc-minigame0');
     const settled = await driveToIdle(ctx, { label: 'fc-minigame-exit', timeoutMs: 300000 });
     for (const p of settled.popupIds ?? []) popupIdsSeen.add(p);
     assert.ok(snapshotIdle(settled.snap), 'post-minigame settles to room idle');
@@ -2751,13 +2842,12 @@ const firstChapterMinigame0 = {
   },
 };
 
+// Long-hold targets for the four native check regions; the driver observes
+// published stage 2 past the original 1500 ms threshold while still held.
 const MINI1_HOLDS = Object.freeze([
   Object.freeze({ index: 0, ms: 1600 }),
   Object.freeze({ index: 1, ms: 1600 }),
   Object.freeze({ index: 2, ms: 1600 }),
-  // Native gate for stage 2 is 1500 ms (DRY_RELEASE_TIME[3]); 1600 ms holds
-  // past the gate with 100 ms margin like regions 0..2. A move back to 1500
-  // means region 5 has zero margin over the native gate and flakes under load.
   Object.freeze({ index: 5, ms: 1600 }),
 ]);
 const MINI2_CELLS = Object.freeze([7, 6, 3, 0, 1, 4, 5, 2, 1, 4, 7, 6, 3, 4, 7, 8, 5, 2, 1, 4, 5, 8]);
@@ -2849,31 +2939,342 @@ async function dryerCellCenter(page, index) {
   return center;
 }
 
-/** Hold one dryer cell past the native gate with REAL input (touch or mouse).
- *
- * The phone profile has no touch-hold on page.touchscreen (tap only), so the
- * CDP Input.dispatchTouchEvent stream carries one pointerId through
- * start/end — the same channel tests/headless/rop4-mobile.mjs uses for its
- * touch drag. The desktop profile uses real mouse holds, the discipline of
- * the shared driveMini1Steam pack-1 steam driver. */
-async function dryerHoldCell(ctx, index, holdMs, { cdp = null } = {}) {
-  const { page } = ctx;
-  const center = await dryerCellCenter(page, index);
-  if (cdp) {
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchStart',
-      touchPoints: [{ x: center.x, y: center.y, id: index + 1 }],
-    });
-    await page.waitForTimeout(holdMs);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  } else {
-    await page.mouse.move(center.x, center.y);
-    await page.mouse.down();
-    await page.waitForTimeout(holdMs);
-    await page.mouse.up();
+const DRYER_HOLD_GATE_MS = 400;
+const DRYER_STAGE2_HEAT_MS = 1500;
+const DRYER_SHORT_REQUEST_MS = 150;
+const DRYER_POST_UP_WAIT_MS = 120;
+const DRYER_SHORT_SETTLE_MIN_MS = DRYER_HOLD_GATE_MS + 100;
+
+/**
+ * Run one short down/wait/up hold against a monotonic total budget measured
+ * from immediately before the real down command. Down dispatch time is
+ * deducted from the budget; only the nonnegative remainder is waited via a
+ * Node timer (free of page instrumentation), and up always runs in finally
+ * once down has succeeded. Exported for deterministic unit regressions.
+ */
+export async function runShortDownUp({
+  down,
+  up,
+  budgetMs = DRYER_SHORT_REQUEST_MS,
+  now = () => performance.now(),
+  wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+} = {}) {
+  assert.equal(typeof down, 'function', 'runShortDownUp: down callback required');
+  assert.equal(typeof up, 'function', 'runShortDownUp: up callback required');
+  assert.ok(Number.isFinite(budgetMs) && budgetMs > 0, 'runShortDownUp: positive budget required');
+  const startedAtMs = now();
+  await down();
+  try {
+    const downResolvedAtMs = now();
+    const dispatchElapsedMs = Math.max(0, downResolvedAtMs - startedAtMs);
+    const remainingDelayMs = Math.max(0, budgetMs - dispatchElapsedMs);
+    let waitedMs = 0;
+    if (remainingDelayMs > 0) {
+      const waitStartedAtMs = now();
+      await wait(remainingDelayMs);
+      waitedMs = Math.max(0, now() - waitStartedAtMs);
+    }
+    return {
+      budgetMs,
+      dispatchElapsedMs: +dispatchElapsedMs.toFixed(3),
+      remainingDelayMs: +remainingDelayMs.toFixed(3),
+      waitedMs: +waitedMs.toFixed(3),
+    };
+  } finally {
+    await up();
   }
-  await page.waitForTimeout(120);
-  ctx.record({ dryerHold: { cell: index, ms: holdMs, input: cdp ? 'touch' : 'mouse', point: { x: +center.x.toFixed(1), y: +center.y.toFixed(1) } } });
+}
+
+/**
+ * Pure release check for one dryer hold (exported for unit regressions):
+ * exactly one trusted pointerdown/pointerup pair for the expected
+ * pointerType on the target cell (an auto-ended success rebuild may move
+ * the lift off-cell), no pointercancel, a positive measured duration
+ * (<400 ms short, >=1500 ms long), an observed post-handler pressed
+ * selection/hold, no held input after release (including the settled
+ * window), short heat 0 + release stamp beyond the gate, and long
+ * published stage 2/success. Returns { ok, errors, ... }; never throws.
+ */
+export function assessDryerHoldRelease(evidence) {
+  const errors = [];
+  const { kind, index, pointerType } = evidence ?? {};
+  if (!Number.isInteger(index) || index < 0 || index > 5) errors.push(`invalid hold cell ${index}`);
+  if (kind !== 'short' && kind !== 'long') errors.push(`invalid hold kind ${kind}`);
+  if (pointerType !== 'mouse' && pointerType !== 'touch') errors.push(`invalid pointerType ${pointerType}`);
+  const edges = Array.isArray(evidence?.edges) ? evidence.edges : [];
+  const afterWait = evidence?.afterWait ?? null;
+  const afterSettle = evidence?.afterSettle ?? null;
+  const whileHeld = evidence?.whileHeld ?? null;
+  const autoSuccess = kind === 'long' && afterSettle?.popup === 2
+    && [0, 1, 2, 5].every((i) => afterSettle.stages?.[i] === 2);
+  const downs = edges.filter((e) => e?.isTrusted === true && e.type === 'pointerdown'
+    && e.pointerType === pointerType && e.targetCellIndex === index);
+  const down = downs.length === 1 ? downs[0] : null;
+  if (downs.length !== 1) errors.push(`expected one trusted pointerdown on cell ${index} (${pointerType}), got ${downs.length}`);
+  const onCellUps = down ? edges.filter((e) => e?.isTrusted === true && e.type === 'pointerup'
+    && e.pointerType === pointerType && e.targetCellIndex === index) : [];
+  const matchedUps = down ? edges.filter((e) => e?.isTrusted === true && e.type === 'pointerup'
+    && e.pointerType === pointerType && e.pointerId === down.pointerId
+    && (e.targetCellIndex === index || autoSuccess)) : [];
+  const up = matchedUps.length === 1 ? matchedUps[0] : null;
+  if (matchedUps.length !== 1) {
+    if (onCellUps.length > 0 && !onCellUps.some((e) => e.pointerId === down?.pointerId)) {
+      errors.push(`trusted pointerup on cell ${index} did not match pointerdown pointerId`);
+    } else if (matchedUps.length === 0) {
+      errors.push(`lost pointerup on hold cell ${index} (${pointerType})`);
+    } else {
+      errors.push(`expected one matched trusted pointerup on cell ${index} (${pointerType}), got ${matchedUps.length}`);
+    }
+  }
+  const cancels = edges.filter((e) => e?.type === 'pointercancel');
+  if (cancels.length > 0) errors.push(`unexpected pointercancel (${cancels.length})`);
+  let durationMs = null;
+  if (down && up) {
+    if (!Number.isFinite(down.perfNow) || !Number.isFinite(up.perfNow)) {
+      errors.push('non-finite pointer timestamps');
+    } else {
+      durationMs = +(up.perfNow - down.perfNow).toFixed(3);
+      if (!(durationMs > 0)) errors.push(`non-positive measured hold duration ${durationMs}ms`);
+      if (kind === 'short' && !(durationMs < DRYER_HOLD_GATE_MS)) {
+        errors.push(`short hold measured ${durationMs}ms is not < ${DRYER_HOLD_GATE_MS}ms`);
+      }
+      if (kind === 'long' && !(durationMs >= DRYER_STAGE2_HEAT_MS)) {
+        errors.push(`long hold measured ${durationMs}ms is not past ${DRYER_STAGE2_HEAT_MS}ms`);
+      }
+    }
+  }
+  const pressed = evidence?.pressed ?? null;
+  if (!pressed) errors.push('missing observed post-handler pressed state');
+  else {
+    if (pressed.selected !== index) errors.push(`pressed selection was ${pressed.selected}, expected cell ${index}`);
+    if (!pressed.holding || pressed.holding.index !== index) errors.push(`pressed hold was not cell ${index}`);
+  }
+  if (!afterWait) errors.push('missing post-release 120ms observation');
+  else if (afterWait.holding !== null) errors.push(`input still held after release wait: ${JSON.stringify(afterWait.holding)}`);
+  if (!afterSettle) errors.push('missing settled post-release observation');
+  else if (afterSettle.holding !== null) errors.push(`input still held after settling window: ${JSON.stringify(afterSettle.holding)}`);
+  if (kind === 'short') {
+    if (!(Number.isFinite(evidence?.settleElapsedMs) && evidence.settleElapsedMs >= DRYER_HOLD_GATE_MS)) {
+      errors.push(`short hold settled window ${evidence?.settleElapsedMs}ms is not past ${DRYER_HOLD_GATE_MS}ms gate`);
+    }
+    if (afterSettle) {
+      const heat = afterSettle.heat?.[index];
+      if (heat !== 0) errors.push(`short hold heat after settling beyond gate is ${heat}, expected 0`);
+      if (afterSettle.releasedAt?.[index] == null) errors.push('short hold release timestamp not stamped');
+    }
+  }
+  if (kind === 'long') {
+    if (!whileHeld) errors.push('missing while-held stage observation');
+    else {
+      if (whileHeld.stages?.[index] !== 2) errors.push(`stage 2 not published while held on cell ${index}`);
+      if (!(Number.isFinite(whileHeld.heat?.[index]) && whileHeld.heat[index] >= DRYER_STAGE2_HEAT_MS)) {
+        errors.push(`held heat ${whileHeld.heat?.[index]} below stage-2 threshold on cell ${index}`);
+      }
+    }
+    if (afterSettle) {
+      if (afterSettle.stages?.[index] !== 2) errors.push(`stage 2 not retained after release on cell ${index}`);
+      if (afterSettle.releasedAt?.[index] == null && !autoSuccess) errors.push(`long hold release not stamped on cell ${index}`);
+    }
+  }
+  return {
+    ok: errors.length === 0,
+    errors,
+    durationMs,
+    pointerId: down?.pointerId ?? null,
+    matchedPointer: Boolean(down && up),
+    autoEndedSuccess: autoSuccess,
+  };
+}
+
+/** Passive observer: trusted capture edge stamps + bubble-phase pressed state. */
+async function installDryerHoldObserver(page) {
+  await page.evaluate(() => {
+    if (window.__dryerObserver) return;
+    const snapshot = () => {
+      try {
+        const s = window.__mgSession?.snapshot?.();
+        if (!s) return null;
+        return {
+          heat: [...s.heat], stages: [...s.stages],
+          holding: s.holding ? { ...s.holding } : null,
+          selected: s.selected, popup: s.popup,
+          releasedAt: [...s.releasedAt], timerRunning: s.timerRunning,
+        };
+      } catch (error) {
+        return { error: String(error) };
+      }
+    };
+    const cellIndex = (event) => {
+      const cell = event.target?.closest?.('#panel-minigame button.mg-hold') ?? null;
+      return [...document.querySelectorAll('#panel-minigame button.mg-hold')].indexOf(cell);
+    };
+    const state = { edges: [], presses: [], snapshot };
+    const onEdge = (event) => {
+      if (event.isTrusted !== true || state.edges.length >= 128) return;
+      state.edges.push({
+        type: event.type, isTrusted: true,
+        pointerId: event.pointerId ?? null, pointerType: event.pointerType ?? null,
+        targetCellIndex: cellIndex(event),
+        perfNow: performance.now(), eventTimeStamp: event.timeStamp ?? null, dateNow: Date.now(),
+      });
+    };
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+      window.addEventListener(type, onEdge, { capture: true, passive: true });
+    }
+    // Bubble phase runs after the target cell handler updates session state.
+    window.addEventListener('pointerdown', (event) => {
+      if (event.isTrusted !== true || state.presses.length >= 64) return;
+      state.presses.push({ pointerId: event.pointerId ?? null, targetCellIndex: cellIndex(event), session: snapshot() });
+    }, { capture: false, passive: true });
+    window.__dryerObserver = state;
+  });
+}
+
+async function readDryerObservation(page, pre) {
+  return page.evaluate(({ edges, presses }) => {
+    const state = window.__dryerObserver;
+    return {
+      edges: state ? state.edges.slice(edges) : [],
+      presses: state ? state.presses.slice(presses) : [],
+      perfNow: performance.now(),
+      session: state ? state.snapshot() : null,
+    };
+  }, pre);
+}
+
+/** Hold one dryer cell with REAL input (touch or mouse) and verify release.
+ *
+ * Short holds request a duration with dispatch headroom and verify the
+ * measured trusted down->up duration (<400 ms), then settle past the gate.
+ * Long holds observe published stage 2 past 1500 ms while still held and
+ * always release the pointer in finally. */
+async function dryerHoldCell(ctx, index, { kind = 'short', requestMs = DRYER_SHORT_REQUEST_MS } = {}, { cdp = null } = {}) {
+  const { page } = ctx;
+  const pointerType = cdp ? 'touch' : 'mouse';
+  assert.ok(kind === 'short' || kind === 'long', `dryer hold kind must be short|long (got ${kind})`);
+  const center = await dryerCellCenter(page, index);
+  const pre = await page.evaluate(() => {
+    const state = window.__dryerObserver;
+    return { edges: state ? state.edges.length : 0, presses: state ? state.presses.length : 0 };
+  });
+  let downSent = false;
+  let whileHeld = null;
+  let shortHold = null;
+  const touchStart = () => cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: center.x, y: center.y, id: index + 1 }],
+  });
+  const touchEnd = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  try {
+    if (kind === 'short') {
+      if (cdp) {
+        shortHold = await runShortDownUp({ down: touchStart, up: touchEnd, budgetMs: requestMs });
+      } else {
+        await page.mouse.move(center.x, center.y);
+        shortHold = await runShortDownUp({
+          down: () => page.mouse.down(),
+          up: () => page.mouse.up(),
+          budgetMs: requestMs,
+        });
+      }
+    } else {
+      if (cdp) await touchStart();
+      else {
+        await page.mouse.move(center.x, center.y);
+        await page.mouse.down();
+      }
+      downSent = true;
+      whileHeld = await poll(page, async () => {
+        const live = await page.evaluate(({ cursor, cell, ptype }) => {
+          const state = window.__dryerObserver;
+          const down = state ? state.edges.slice(cursor).find((e) => e.type === 'pointerdown'
+            && e.isTrusted === true && e.pointerType === ptype && e.targetCellIndex === cell) : null;
+          return { session: state ? state.snapshot() : null, elapsedMs: down ? performance.now() - down.perfNow : null };
+        }, { cursor: pre.edges, cell: index, ptype: pointerType });
+        const snap = live.session;
+        if (!snap) return { ok: false, detail: 'no published session snapshot' };
+        if (snap.stages?.[index] === 2 && snap.heat?.[index] >= DRYER_STAGE2_HEAT_MS
+          && live.elapsedMs >= DRYER_STAGE2_HEAT_MS) return { ok: true, value: snap };
+        return { ok: false, detail: `cell ${index} stage=${snap.stages?.[index]} heat=${snap.heat?.[index]} elapsed=${live.elapsedMs}` };
+      }, { timeoutMs: 15000, intervalMs: 25, describe: `dryer long hold stage 2 cell ${index}` });
+    }
+  } finally {
+    if (downSent) {
+      if (cdp) await touchEnd();
+      else await page.mouse.up();
+    }
+  }
+  await page.waitForTimeout(DRYER_POST_UP_WAIT_MS);
+  const observed = await readDryerObservation(page, pre);
+  const down = observed.edges.find((e) => e.type === 'pointerdown' && e.isTrusted === true
+    && e.pointerType === pointerType && e.targetCellIndex === index) ?? null;
+  const pressed = observed.presses.find((p) => p.pointerId === down?.pointerId
+    && p.targetCellIndex === index)?.session ?? null;
+  let afterSettle = { perfNow: observed.perfNow, session: observed.session };
+  if (kind === 'short' && down && Number.isFinite(down.perfNow)) {
+    afterSettle = await poll(page, async () => {
+      const live = await page.evaluate(({ downPerfNow }) => {
+        const state = window.__dryerObserver;
+        const now = performance.now();
+        return { perfNow: now, elapsedMs: now - downPerfNow, session: state ? state.snapshot() : null };
+      }, { downPerfNow: down.perfNow });
+      if (!(live.elapsedMs >= DRYER_SHORT_SETTLE_MIN_MS)) {
+        return { ok: false, detail: `settling window not reached (${live.elapsedMs}ms)` };
+      }
+      return { ok: true, value: { perfNow: live.perfNow, session: live.session } };
+    }, { timeoutMs: 5000, intervalMs: 25, describe: `dryer short hold settle beyond gate cell ${index}` });
+  }
+  const settleElapsedMs = down && Number.isFinite(down.perfNow) && Number.isFinite(afterSettle.perfNow)
+    ? +(afterSettle.perfNow - down.perfNow).toFixed(3) : null;
+  const assessment = assessDryerHoldRelease({
+    kind, index, pointerType,
+    edges: observed.edges,
+    pressed,
+    whileHeld,
+    afterWait: observed.session,
+    afterSettle: afterSettle.session,
+    settleElapsedMs,
+  });
+  const up = observed.edges.find((e) => e.type === 'pointerup' && e.isTrusted === true
+    && e.pointerType === pointerType && e.pointerId === down?.pointerId
+    && (e.targetCellIndex === index || assessment.autoEndedSuccess)) ?? null;
+  ctx.record({
+    dryerHold: {
+      cell: index, ms: requestMs, kind,
+      input: pointerType,
+      point: { x: +center.x.toFixed(1), y: +center.y.toFixed(1) },
+      pointer: {
+        matched: assessment.matchedPointer,
+        pointerId: assessment.pointerId,
+        pointerType,
+        durationMs: assessment.durationMs,
+        downPerfNow: down?.perfNow ?? null,
+        upPerfNow: up?.perfNow ?? null,
+        downEventTimeStamp: down?.eventTimeStamp ?? null,
+        upEventTimeStamp: up?.eventTimeStamp ?? null,
+        downDateNow: down?.dateNow ?? null,
+        upDateNow: up?.dateNow ?? null,
+        targetCellIndex: down?.targetCellIndex ?? null,
+        upTargetCellIndex: up?.targetCellIndex ?? null,
+      },
+      pressed,
+      shortHold: kind === 'short' ? shortHold : null,
+      whileHeld: kind === 'long' ? whileHeld : null,
+      release: {
+        afterWait: observed.session,
+        afterSettle: afterSettle.session,
+        settleElapsedMs,
+        autoEndedSuccess: assessment.autoEndedSuccess,
+      },
+      edges: observed.edges,
+      assessment: { ok: assessment.ok, errors: assessment.errors },
+    },
+  });
+  assert.equal(
+    assessment.ok,
+    true,
+    `dryer ${kind} hold cell ${index} release check failed: ${assessment.errors.join('; ')}`,
+  );
 }
 
 /** Shared run body for both dryer profiles: mount, pixel proof, hold win. */
@@ -2881,14 +3282,29 @@ async function runDryerMinigameProof(ctx, profile) {
   const { page } = ctx;
   const touch = profile === 'phone';
   const base = String(ctx.baseUrl).replace(/\/+$/, '');
-  await page.goto(`${base}/?inspect=1`, { waitUntil: 'domcontentloaded' });
-  ctx.record({ helper: 'gotoInspect', url: `${base}/?inspect=1` });
-  await waitForBoot(page);
+  // Isolated same-origin render-fixture document: real index.html/CSS/DOM
+  // without booting the unrelated game entry module (bounded one-shot page
+  // route), so the documented host capture boundary never owns this mount.
+  const fixtureUrl = `${base}/?renderFixture=dryer-id1`;
+  const entryRoute = '**/src/entry.js';
+  let entrySuppressed = 0;
+  await page.route(entryRoute, async (route) => {
+    entrySuppressed += 1;
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      body: '/* isolated Pack-1 render fixture: app entry suppressed */',
+    });
+  }, { times: 1 });
+  try {
+    await page.goto(fixtureUrl, { waitUntil: 'load' });
+  } finally {
+    await page.unroute(entryRoute).catch(() => {});
+  }
+  assert.equal(entrySuppressed, 1, `isolated dryer fixture suppressed the app entry module once (${profile})`);
+  ctx.record({ helper: 'gotoIsolatedDryerFixture', url: fixtureUrl, entrySuppressed });
 
   const mounted = await page.evaluate(async () => {
-    const titleLayer = document.getElementById('title-layer');
-    if (titleLayer) titleLayer.remove();
-
     const panelMinigame = document.getElementById('panel-minigame');
     const frameWrap = document.querySelector('.frame-wrap');
     const canvas = document.getElementById('game');
@@ -2933,8 +3349,7 @@ async function runDryerMinigameProof(ctx, profile) {
       nativeRgb565Presentation: true,
     });
 
-    Object.defineProperty(panelMinigame, 'hidden', { get: () => false, set: () => {}, configurable: true });
-    panelMinigame.removeAttribute('hidden');
+    panelMinigame.hidden = false;
 
     presentMini({
       frameWrap,
@@ -2947,10 +3362,30 @@ async function runDryerMinigameProof(ctx, profile) {
       window.__mgMounted.firstPaint,
       new Promise((resolve) => setTimeout(() => resolve('timed out'), 10000)),
     ]);
-    return { firstPaint, note: panelMinigame.querySelector('.mg-note')?.textContent };
+    return {
+      firstPaint,
+      note: panelMinigame.querySelector('.mg-note')?.textContent,
+      hostBooted: Boolean(document.querySelector('div[data-native-title-menu]')),
+      bootOverlayHidden: getComputedStyle(document.getElementById('boot-loading')).display === 'none',
+      styleSheets: document.styleSheets.length,
+      dpr: window.devicePixelRatio,
+    };
   });
   assert.equal(mounted.firstPaint, 'painted', `ID1 art loaded in the ${profile} profile (${mounted.note ?? ''})`);
-  ctx.record({ dryerMount: { profile, firstPaint: mounted.firstPaint } });
+  assert.equal(mounted.hostBooted, false, `isolated fixture has no booted host title in the ${profile} profile`);
+  assert.equal(mounted.bootOverlayHidden, true, `isolated fixture has no boot-loading overlay in the ${profile} profile`);
+  assert.ok(mounted.styleSheets > 0, `real stylesheet loaded in the ${profile} profile`);
+  ctx.record({
+    dryerMount: {
+      profile,
+      firstPaint: mounted.firstPaint,
+      isolatedDocument: true,
+      hostBooted: mounted.hostBooted,
+      bootOverlayHidden: mounted.bootOverlayHidden,
+      styleSheets: mounted.styleSheets,
+      dpr: mounted.dpr,
+    },
+  });
 
   // Dismiss the instructions with real input.
   if (touch) {
@@ -2987,6 +3422,7 @@ async function runDryerMinigameProof(ctx, profile) {
     assert.equal(style.radius, '0px', `dryer hit cell radius is zero in the ${profile} profile`);
   }
 
+  await installDryerHoldObserver(page);
   const cdp = touch ? await page.context().newCDPSession(page) : null;
   try {
     // Tool pixel proof: the dryer tool drawn at steamToolOrigin(0) = (88,162).
@@ -2999,21 +3435,24 @@ async function runDryerMinigameProof(ctx, profile) {
     // (152,162) and the SAME box shows only the opaque mirror. If the tool
     // child had not loaded (the d4aeb50 regression), the two boxes would be
     // identical; the drawn tool must differ from the mirror-only box.
-    await dryerHoldCell(ctx, 1, 200, { cdp });
+    await dryerHoldCell(ctx, 1, { kind: 'short', requestMs: DRYER_SHORT_REQUEST_MS }, { cdp });
     const mirrorOnly = await dryerToolBoxPixels(page, DRYER_TOOL_BOX);
     assert.equal(mirrorOnly.ok, true, `dryer mirror-only box readable in the ${profile} profile`);
     const diff = tool.signature.reduce((n, v, i) => n + (v !== mirrorOnly.signature[i] ? 1 : 0), 0);
     assert.ok(diff > 0, `dryer tool box differs from the mirror-only box in the ${profile} profile (diff ${diff} channels)`);
     ctx.record({ dryerTool: { profile, lit: tool.lit, samples: tool.samples, originAlpha: tool.originAlpha, diff } });
 
-    // Native hold gate: a < 400 ms hold accumulates no heat.
-    await dryerHoldCell(ctx, 0, 200, { cdp });
+    // Native hold gate: a < 400 ms hold accumulates no heat (the short-hold
+    // release check also settles beyond the gate and requires holding null).
+    await dryerHoldCell(ctx, 0, { kind: 'short', requestMs: DRYER_SHORT_REQUEST_MS }, { cdp });
     let snap = await page.evaluate(() => window.__mgSession.snapshot());
     assert.equal(snap.heat[0], 0, `hold < 400 ms accumulated no heat in the ${profile} profile`);
+    assert.equal(snap.holding, null, `short hold released with no held input in the ${profile} profile`);
 
-    // Four native check regions [0,1,2,5], each held past the gate.
+    // Four native check regions [0,1,2,5], each observed while held past the
+    // real 1500 ms stage-2 threshold until stage 2 is published.
     for (const hold of MINI1_HOLDS) {
-      await dryerHoldCell(ctx, hold.index, hold.ms, { cdp });
+      await dryerHoldCell(ctx, hold.index, { kind: 'long', requestMs: hold.ms }, { cdp });
       snap = await page.evaluate(() => window.__mgSession.snapshot());
       assert.equal(snap.stages[hold.index], 2, `region ${hold.index} reached stage 2 in the ${profile} profile`);
     }
@@ -4057,6 +4496,9 @@ const rop2BootFirstRoom = {
     await rop2PlayOpeningToMap0(ctx, { tap: (x, y, l) => clickCanvasLogical(ctx, x, y, l) });
     const idle = await poll(page, async () => {
       const st = await readState();
+      if (typeof st.status === 'string' && st.status.startsWith('오류')) {
+        throw new Error(`game 2 first room failed: ${st.status}`);
+      }
       if (st.state === 'idle' && st.map === '0') return { ok: true, value: st };
       return { ok: false, detail: `first room not idle: ${JSON.stringify(st)}` };
     }, { timeoutMs: 20000, intervalMs: 100, describe: 'game 2 first room idle render' });
@@ -4064,7 +4506,11 @@ const rop2BootFirstRoom = {
     assert.ok(roomCanvas.lit > 200, `first room canvas non-blank (lit: ${roomCanvas.lit})`);
     assert.equal(idle.map, '0', 'first playable room is map 0');
     assert.ok(Number(idle.markers) >= 1, `first room has door/object/sprite placements (${idle.markers})`);
-    assert.match(idle.status ?? '', /검은방 2/, 'first room status names game 2');
+    // P2-G01 (session.js clearRop2BootStatus): the boot loading sentence is
+    // cleared once the title owns the frame, so a successful first room
+    // leaves the hidden #status empty — clean, and never an error.
+    assert.ok(!(idle.status ?? '').startsWith('오류'), `first room has no error status (${idle.status})`);
+    assert.equal(idle.status ?? '', '', 'first room status is clean and cleared after boot (P2-G01)');
     await checkpointShot(ctx, 'rop2-first-room');
     ctx.record({
       case: 'rop2-boot-first-room',
@@ -4558,6 +5004,723 @@ const freshChainRoP2EndingCases = Object.freeze([
   rop2EndingCase(26, 'gallery dispatch op70 unlock'),
   rop2EndingCase(27, 'timer-room event-dispatch gameover'),
 ]);
+/** Ending 1 NATIVE CANVAS lane: the shortest fully-navigated Pack-2 route
+ *  (ending-1.json, zero loader enters). Every world action is a real canvas
+ *  pointer tap; item use/combine/disassemble/character transfer ride the
+ *  native raster menu hit tests. The route first examines the three scene-3
+ *  objects that arm _isSituOn, then the duct (C13/F32 -> situSwitch[4,1]),
+ *  then the ordinary '*' situation key (C11/F38). No ?inspect=1, no console
+ *  gameplay verbs, no checkpoint/fast lane, no loader enter. */
+const freshChainRoP2Ending1Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending1-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 1 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending1', 'native-canvas'],
+  timeoutMs: 1_200_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending1Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending1-canvas',
+      ending: 1,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 2 NATIVE CANVAS lane: the 105-step frozen guide corrected with the
+ *  scene-3 situation arming (C2/F4, C3/F9, C5/F18, C13/F32) and the native
+ *  DOWN edge walks. Every world action is a real canvas pointer tap; item
+ *  use/merge/disassemble/character pass ride the native QuickMenu keyboard.
+ *  No ?inspect=1, no console gameplay verbs, no checkpoint/fast lane, no
+ *  loader enter. */
+const freshChainRoP2Ending2Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending2-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 2 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending2', 'native-canvas'],
+  timeoutMs: 1_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending2Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending2-canvas',
+      ending: 2,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 3 NATIVE CANVAS lane: the frozen 104-step guide with the proven
+ *  scene-3 situation arming and scene-4 button switch, the native DOWN edge
+ *  walks, and the real conditional 2F chapter chain that replaces the frozen
+ *  loader enter:24 (scene23 C9/F15 -> scene15 C8/F19 -> scene23 C15/F21 ->
+ *  MAP_CHANGE[24]). Map 24 arms the real 10-minute chapter clock; the native
+ *  alarms walk 24 -> 25 -> 26 and the expiry dispatches GAMEOVER[3]. No
+ *  ?inspect=1, no console gameplay verbs, no checkpoint/fast lane, no clock
+ *  injection, zero loader enters. */
+const freshChainRoP2Ending3Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending3-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 3 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending3', 'native-canvas'],
+  timeoutMs: 2_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending3Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending3-canvas',
+      ending: 3,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 0 NATIVE CANVAS lane: the frozen guide's loader enter:5 is replaced
+ *  by the map-6 door-3 conditional chain (C3/F10 event43 -> C3/F9 op46[5]);
+ *  scene 3 plays the four gadget events and the gated '*' select (C11/F38 ->
+ *  C15/F36 event27 + item12); map 14 uses the native item12+char2 arm; map 5
+ *  plays the Digi slot-2 door-lock minigame. No ?inspect=1, no console verbs,
+ *  no checkpoint/fast lane, zero loader enters. */
+/** Ending 4 NATIVE CANVAS lane: the ending-3 corrected prefix plus the
+ *  ending-4 map-23 C7/F7 object-7 switch (events 97+98), the real conditional
+ *  chapter chain (scene23 C9/F15 -> scene15 C8/F19 -> scene23 C15/F21 ->
+ *  MAP_CHANGE[24]), and the map-24 C16/C8 door chain 24 -> 27. Map 24 arms
+ *  the real 10-minute chapter clock; the 5-minute scene-27 alarm walks
+ *  27 -> 28 and the expiry dispatches GAMEOVER[4]. No ?inspect=1, no console
+ *  gameplay verbs, no checkpoint/fast lane, no clock injection, zero loader
+ *  enters. */
+const freshChainRoP2Ending4Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending4-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 4 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending4', 'native-canvas'],
+  timeoutMs: 2_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending4Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending4-canvas',
+      ending: 4,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 5 NATIVE CANVAS lane: the ending-4 corrected prefix through map 23
+ *  plus the map-24 C16/C8 door chain 24 -> 27, then scene-27 door 2 starts the
+ *  native Balance minigame (slot 6). Its ordinary-input failure verdict sets
+ *  FAIL[6] = event 59 and scene-27 C0 -> F10 dispatches GAMEOVER[5]. No
+ *  ?inspect=1, no console gameplay verbs, no checkpoint/fast lane, no clock
+ *  injection, zero loader enters. */
+const freshChainRoP2Ending5Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending5-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 5 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending5', 'native-canvas'],
+  timeoutMs: 1_900_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending5Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending5-canvas',
+      ending: 5,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 6 NATIVE CANVAS lane: the ending-4 corrected prefix through scene 27,
+ *  then the native Balance SUCCESS (scene 30), the scene-30 item36 -> 41 -> 42
+ *  + event114 chain, the kitchen scene-20 item42/event8 -> event116 detour,
+ *  scene-30 event7 -> event119, scene 43 -> scene 31, and the real 20-minute
+ *  chapter clock to GAMEOVER[6]. No ?inspect=1, no console gameplay verbs, no
+ *  checkpoint/fast lane, no clock injection, zero loader enters. */
+const freshChainRoP2Ending6Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending6-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 6 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending6', 'native-canvas'],
+  timeoutMs: 2_700_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending6Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending6-canvas',
+      ending: 6,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 7 NATIVE CANVAS lane: the proven ending-6 chapter-2 native prefix
+ *  through scene 31, then the real 2F east branch scene 31 -> 33 -> 35 -> 37
+ *  -> 38 and the scene-38 event2 C2/F3 + C2/F4 select 0 -> GAMEOVER[7].
+ *  No ?inspect=1, no console gameplay verbs, no checkpoint/fast lane, zero
+ *  loader enters. */
+const freshChainRoP2Ending7Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending7-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 7 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending7', 'native-canvas'],
+  timeoutMs: 2_700_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending7Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending7-canvas',
+      ending: 7,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 8 NATIVE CANVAS lane: the proven ending-7 native prefix through
+ *  scene 38, then the ordinary select-row-1/backtrack, the real 2F item chain
+ *  (38 + 37 -> 39, 35 + 39 -> 40), the actor-7 battery use that arms
+ *  situSwitch[12,1], the native C11 situation key, scene-31 door 3 -> scene 39,
+ *  and the scene-39 steel-ruler use -> event140 -> GAMEOVER[8].
+ *  No ?inspect=1, no console gameplay verbs, no checkpoint/fast lane, zero
+ *  loader enters. */
+const freshChainRoP2Ending8Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending8-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 8 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending8', 'native-canvas'],
+  timeoutMs: 2_700_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending8Native(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending8-canvas',
+      ending: 8,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/* Ending 9 native-canvas: the frozen guide's scene23->39 / scene31->41 loader
+ * enters are replaced by real in-engine state: scene-38 event6 gives item36
+ * and the proven DOWN edge returns M38 -> M37 -> M35; the ending-8 battery
+ * chain unlocks M31 door3 -> M39; scene39 item36+43 -> 45 reaches scene44;
+ * its card-key puzzle sets switch158; M35/M36 entry sets switch168; the
+ * scene41/42 171/178/176/177/179/180 chain launches the native Timing
+ * minigame slot4 and its real 25 s timeout FAIL[4]=event56 reloads the scene
+ * to C0 GAMEOVER[9]. Zero loader, inspect, console verbs, or state writes. */
+const freshChainRoP2Ending9Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending9-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 9 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending9', 'native-canvas'],
+  timeoutMs: 2_700_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending9Native(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending9-canvas',
+      ending: 9,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 10 NATIVE CANVAS lane: the proven ending-7 native prefix through
+ *  scene 38, item36 + the ending-8 2F battery unlock, the scene-39/44
+ *  card-key chain, the scene-41 item-50/171 finale and native Timing slot 4
+ *  success -> scene121/53/46, then the ordinary 3F 46/47/48/49 item and
+ *  Digi-minigame chain, the scene-50/51 235/236/237/388/52/238 chain with
+ *  native Clock and Ana minigames, and scene-57 event15 select row0 ->
+ *  GAMEOVER[10]. No ?inspect=1, no console gameplay verbs, no
+ *  checkpoint/fast lane, zero loader enters. */
+const freshChainRoP2Ending10Native = Object.freeze({
+  id: 'fresh-chain-rop2-ending10-native',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 10 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending10', 'native-canvas'],
+  timeoutMs: 3_300_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending10Native(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending10-native',
+      ending: 10,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 11 NATIVE CANVAS lane: the proven ending-7 prefix through scene 38,
+ *  the proven ending-10 native 2F/3F branch through scene 57, the real
+ *  timer-gated 4F access at scene 30 (event119/event120), the scene-57
+ *  non-ending-10 select row1, the real 57/60/54/59 -> 58 -> 51/52 -> 59/58
+ *  chapter loop (item64, event256, items77/78, event258), and the ordinary
+ *  58 -> 62 -> 64 -> 82 -> 86 -> 85 stairs walk to the scene-85 staircase
+ *  select row1 -> GAMEOVER[11]. No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending11Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending11-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 11 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending11', 'native-canvas'],
+  timeoutMs: 4_200_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending11Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending11-canvas',
+      ending: 11,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+const freshChainRoP2Ending12Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending12-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 12 unlock (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending12', 'native-canvas', 'unlock'],
+  timeoutMs: 5_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending12Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending12-canvas',
+      ending: 12,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 13 NATIVE CANVAS lane: the frozen ending-13 guide's `enter:71`
+ *  loader is replaced by the real 2F/3F chapter and the scene-64 -> scene-71
+ *  doorway. No ?inspect=1, no console verbs, no loader, no seeds. */
+const freshChainRoP2Ending13Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending13-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 13 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending13', 'native-canvas'],
+  // QA second run finished in 1_813_089 ms; budget is that +~15%.
+  timeoutMs: 2_100_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending13Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending13-canvas',
+      ending: 13,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 14 NATIVE CANVAS lane: ending-10 prefix (no scene-30 timer, so
+ *  event120 stays clear), ending-12 verified 3F/4F segment (second item64 via
+ *  scene61, 287-293/item94), then 64->82->81->77->76->75 item53, the
+ *  78/83/84/71/64 return, 69 item88/303, 65->91 -> scene92 F26 op15[14].
+ *  No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending14Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending14-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 14 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending14', 'native-canvas'],
+  timeoutMs: 5_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending14Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending14-canvas',
+      ending: 14,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 15 NATIVE CANVAS lane: the same proven ending-7/2F/3F/4F/5F
+ *  native route to scene 92, then the authored Timing slot-8 SUCCESS branch
+ *  (event 61 -> C0 F31 select6 option 4 / select 26 -> F28 op15[15]). No
+ *  ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending15Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending15-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 15 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending15', 'native-canvas'],
+  timeoutMs: 6_000_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending15Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending15-canvas',
+      ending: 15,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 16 NATIVE CANVAS lane: ending-14 native prefix through scene 91,
+ *  scene-92 Timing slot-8 SUCCESS + F31 select row1 (normal room), the 5F
+ *  chip/circuit puzzle (123/125/113/115/116/117/122/124/114/119/134), then
+ *  92->93 use134 on event15 and scene-93 door7 select row0 -> F29 op15[16].
+ *  No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending16Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending16-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 16 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending16', 'native-canvas'],
+  timeoutMs: 5_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending16Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending16-canvas',
+      ending: 16,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 17 NATIVE CANVAS lane: proven 2F/3F/4F/5F route with the map10->
+ *  9->8 event69 detour, first scene-92 option-1 F29 reset to map5 (event54),
+ *  second 2F->5F pass with event54/70, 92->93->88, 88 C14/F25 -> 108, and
+ *  scene108 F9 op15[17]. No inspect, console verbs, loader or checkpoint. */
+const freshChainRoP2Ending17Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending17-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 17 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending17', 'native-canvas'],
+  timeoutMs: 5_300_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending17Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending17-canvas',
+      ending: 17,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 18 NATIVE CANVAS lane: the proven ending-16 native prefix through
+ *  scene 92 + the scene-92 door-2 item134 gate, then the 5F-right chapter:
+ *  93 event4 (event65+event1) -> 88 -> item99/char5 (event69) -> event3
+ *  (event70) -> 108 button4 select31 (event74) -> event6 (event77) -> 89
+ *  door3 -> native Balance slot-9 failure (event64) -> C0 idle -> F25
+ *  op15[18]. No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending18Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending18-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 18 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending18', 'native-canvas'],
+  timeoutMs: 5_700_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending18Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending18-canvas',
+      ending: 18,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 19 NATIVE CANVAS lane: the proven ending-16/18 prefix through the
+ *  scene-93 event-4 cutscene to scene 88 and the scene-108 button-4 select-31
+ *  return, then the ending-19 bridge/remote circuit: scene-88 item100/item106,
+ *  scene-89 native Balance slot-9 SUCCESS (event63), items 104/103/102,
+ *  merges 102+106->101 and 100+101->107, scene-89 event16 remote (event339)
+ *  and door3 -> scene 90, then scene-90 event13/event21/event5/event3 ->
+ *  F53 op15[19]. No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending19Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending19-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 19 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending19', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending19Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending19-canvas',
+      ending: 19,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 20 NATIVE CANVAS lane: the proven ending-16 native prefix through
+ *  scene 92 + the scene-92 door-2 item134 gate, then the 5F-right chapter
+ *  93 event4 -> 88 -> 108 -> 88 item hand (100/106/102 -> 101 -> 107) -> 89
+ *  Balance slot-9 SUCCESS (event63) + item103/item102 + 107 on event16
+ *  (event339, second 101) -> 90 plate/battery/poker chain (events
+ *  340/344/345/341/347/348) -> 96 arrival conversation -> timed select row 1
+ *  (select 44) -> C1/F2 op15[20]. No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending20Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending20-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 20 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending20', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending20Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending20-canvas',
+      ending: 20,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 21 NATIVE CANVAS lane: the full proven ending-7/8/16/19/20 native
+ *  prefix through scene 96, then the 5F-right tail 96 row0 -> 97 -> 98 -> 100
+ *  -> 104 -> 103 -> 102 (350..353) -> 103 -> 104 -> 105, the item122/F9 and
+ *  black-chip 118 + actor4/F13 event358 prerequisites, 106 C3/F5 -> 94 -> 109
+ *  -> 111 F0 op15[21]. No ?inspect=1, no console verbs, no loader enter. */
+const freshChainRoP2Ending21Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending21-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 21 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending21', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending21Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending21-canvas',
+      ending: 21,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+const freshChainRoP2Ending22Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending22-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 22 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending22', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending22Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending22-canvas',
+      ending: 22,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 23 NATIVE CANVAS lane: the current-tree full chapter chain through
+ *  the 5F central stairs timer chapter to the scene-116 op70(23) gallery
+ *  unlock. No ?inspect=1, no console verbs, no loader. */
+const freshChainRoP2Ending23Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending23-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 23 gallery unlock (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending23', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending23Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending23-canvas',
+      ending: 23,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 24 NATIVE CANVAS lane: the proven ending-16/20 native prefix through
+ *  scene 90 -> 96 row0 -> 97/98/100 -> 101/104 -> 102/103 -> 105/106 -> 94 ->
+ *  109, the authored event366 stair detour 109->115->109 (item126 -> item128),
+ *  the native Puzzle slot-7 success (event60), event369/370 and the scene-95
+ *  deduction-quiz rows 0,2,2 -> C15/F2 op15[24]. No ?inspect=1, no console
+ *  verbs, no loader. */
+const freshChainRoP2Ending24Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending24-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 24 gameover (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending24', 'native-canvas'],
+  timeoutMs: 5_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending24Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending24-canvas',
+      ending: 24,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 25 NATIVE CANVAS lane: the certified ending-24 native prefix to
+ *  scene 95, then the other authored F4 row (select 46) into scene 122 and the
+ *  true-culprit quiz rows 2,1,1 -> 145/143/144/146 -> 123 -> 142 -> 123 ->
+ *  124 staff roll -> 125 F0 op70[25] `상처 자국` + QuikSave(1). No ?inspect=1,
+ *  no console verbs, no loader. */
+const freshChainRoP2Ending25Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending25-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 25 true-ending unlock (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending25', 'native-canvas'],
+  timeoutMs: 4_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending25Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending25-canvas',
+      ending: 25,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+/** Ending 26 NATIVE CANVAS lane: the proven ending-24 native prefix through
+ *  scene 109 -> scene 95, then the TRUE-ending branch (95 row1 -> 122 rows
+ *  2,1,1 -> 145/143/144/146 -> 123 -> 142 -> 123 -> 124 credits -> 125
+ *  op70[25]), the native title Restart that carries the earned ending-25
+ *  prerequisite, scene 0 C0 endBit(25) -> F22 -> op46[155] (the only native
+ *  scene-155 entry), and scene 155's hidden-ending conversation + credits ->
+ *  op70[26]. No ?inspect=1, no console verbs, no loader, no synthetic state. */
+const freshChainRoP2Ending26Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending26-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 26 hidden gallery unlock (earned ending-25 prerequisite, native restart, no inspect/no console verbs/no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending26', 'native-canvas'],
+  timeoutMs: 8_400_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending26Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending26-canvas',
+      ending: 26,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
+const freshChainRoP2Ending0Canvas = Object.freeze({
+  id: 'fresh-chain-rop2-ending0-canvas',
+  title: 'Game pack 2 fresh FULL native-canvas playthrough to ending 0 (no inspect, no console verbs, no loader)',
+  layer: 'browser-live',
+  tags: ['extended', 'rop2', 'game2', 'ending', 'ending0', 'native-canvas'],
+  timeoutMs: 1_500_000,
+  run: async (ctx) => {
+    const result = await runFreshRoP2Ending0Canvas(ctx);
+    ctx.record({
+      case: 'fresh-chain-rop2-ending0-canvas',
+      ending: 0,
+      terminalKind: result.terminal.kind,
+      terminalLine: result.terminal.line,
+      mapsSeen: result.mapsSeen,
+      inputLayer: result.coverage.inputLayer,
+      nativeStart: result.nativeStart,
+    });
+    return result;
+  },
+});
+
 
 /** G6 FAST full-playthrough cases: every frozen VERIFIED-MODEL route (all
  *  30 endings) played in ONE boot — real 새 게임 click (opening), the game's
@@ -4725,17 +5888,15 @@ const rop2Op20Minigame = {
     assert.equal(resolved.outcome, 'success', `typing the live commands wins honestly (${pressed.length} key presses)`);
     assert.equal(resolved.switchSet, '1', 'the SUC switch was set by the real verdict');
     assert.equal(resolved.switchId, '61', 'slot 8 resolves into event switch 61 (SUC table)');
-    // NATIVE TERMINAL (op21 re-derivation, 559f788): the verdict re-enters
-    // scene 92 through the SUC-61 entry arm (C0's cond-2 {61} triple routes
-    // F31), whose select ("did you press the switch?", 15 s timer) ends in
-    // op21[13] — a condition-chunk DISPATCH (native @0x3ec78/@0x3fa30/
-    // @0x3fa58), not show-text. The unanswered select commits the default
-    // cursor row 0 (native 15 s expiry = OK-key commit), latching
-    // select-switch 26, so staged cond-13 (cond7[26] -> F28) routes F28,
-    // whose staged bytes run their text pages into op15[15] (GAMEOVER id 15
-    // = ending 15, persisted to the profile bank). The old idle expectation
-    // encoded the show-text mislabel (F31's op21 parked as a dialogue and
-    // the chunk ended); idle here would CONTRADICT the staged bytes.
+    // NATIVE TERMINAL (op21 re-derivation, 559f788; scene re-entry since
+    // S01-03/S21-06): the verdict re-enters scene 92 through the SUC-61
+    // entry arm (C0's cond-2 {61} triple routes F31). Since S01-03/S21-06
+    // the re-entry natively plays F31's dialogue (skipped with the native
+    // '#' softkey) -> the timed op65 select (15 s timer; confirm row 0,
+    // latching select-switch 26) -> F28 -> op15[15] (GAMEOVER id 15 =
+    // ending 15, persisted to the profile bank) via genuine player input
+    // rather than runToIdle. Idle here would CONTRADICT the staged bytes.
+    await rop2PlayCutsceneToGameOver(ctx, { tap: (x, y, l) => clickCanvasLogical(ctx, x, y, l), label: 'rop2-op20-f31' });
     const after = await poll(page, async () => {
       const st = await rop2Game2State(page);
       return st.state === 'gameover' && st.map === '92' && String(st.gameOverId) === '15' && st.gameOverEvent === 'ending-bank-persist'
@@ -4897,7 +6058,15 @@ const freshChainRoP2GameoverReturn = {
       }
       return { ok: false, detail: `return: ${JSON.stringify({ key: st.gameOverKey, dest: st.gameOverDestination, applied: st.gameOverApplied, state: st.state, map: st.map, go: st.gameOver })}` };
     }, { timeoutMs: 20000, intervalMs: 100, describe: 'one accepted touch resolved the gameover and re-entered map 15' });
-    const lit = await canvasLitPixels(page);
+    // Scene 15 F0 opens with op53[1,0,0,0,0] (mapDeleted + camFx.hidden),
+    // 8 yield frames, and 10 delay frames before painting op43[1,0]; poll
+    // until the rewind destination paints instead of sampling yield frame 0.
+    const lit = await poll(page, async () => {
+      const sample = await canvasLitPixels(page);
+      return sample.lit > 100
+        ? { ok: true, value: sample }
+        : { ok: false, detail: `lit ${sample.lit}` };
+    }, { timeoutMs: 15000, intervalMs: 100, describe: 'the rewind destination is painted (lit > 100)' });
     assert.ok(lit.lit > 100, `the rewind destination is painted (lit ${lit.lit})`);
     await checkpointShot(ctx, 'rop2-gameover-returned-map15');
     ctx.record({ case: 'fresh-chain-rop2-gameover-return', gameoverId: surfaced.gameOverId, destination: gone.gameOverDestination, map: Number(gone.map) });
@@ -4999,12 +6168,29 @@ const rop2SaveContinueRun = {
     // 저장완료 popup is modal first (SysMenu_KeyPressForSave 0x49a28 swallows
     // and ACKS while step == 1 — the two-phase save flow of D4): the first
     // cancel-band tap acknowledges it, then leaf -> root -> close.
+    // S22-07: each cancel tap latches the single _tPoint slot until the next
+    // menu frame consumes it, so pace every tap on its published effect
+    // (saveStep 1 -> 0 ack, leaf -> overview tabKey 'main') instead of firing
+    // the cascade inside one frame. The old `menu === 'open'` poll could
+    // return on its first iteration, before the ack was even consumed.
+    const readSavePaint = async () => {
+      let paint = null;
+      try { paint = JSON.parse(await page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPaint ?? 'null')); } catch { paint = null; }
+      return paint;
+    };
     await tapCanvasLogical(ctx, 120, 395, 'rop2-save-menu-close-ack');
     await poll(page, async () => {
+      const paint = await readSavePaint();
       const st = await rop2Game2State(page);
-      return st.menu === 'open' ? { ok: true, value: st } : { ok: false, detail: `menu: ${st.menu}` };
-    }, { timeoutMs: 8000, intervalMs: 80, describe: 'the 완료 popup acknowledged (menu still open)' });
+      return paint?.meta?.saveStep === 0 && st.menu === 'open'
+        ? { ok: true, value: { paint, st } }
+        : { ok: false, detail: `saveStep: ${paint?.meta?.saveStep} menu: ${st.menu}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'the 완료 popup acknowledged (saveStep 0, menu still open)' });
     await tapCanvasLogical(ctx, 120, 395, 'rop2-save-menu-close-1');
+    await poll(page, async () => {
+      const paint = await readSavePaint();
+      return paint?.tabKey === 'main' ? { ok: true, value: paint } : { ok: false, detail: `tabKey: ${paint?.tabKey}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'first cancel returned to the overview (tabKey main)' });
     await tapCanvasLogical(ctx, 120, 395, 'rop2-save-menu-close-2');
     await poll(page, async () => {
       const st = await rop2Game2State(page);
@@ -5118,10 +6304,12 @@ const rop2MinigameTouchSuccess = {
     assert.equal(SUC_SWITCH[8], 61, 'native SUC byte for slot 8 is 61 (@0x8642c)');
     assert.equal(FAIL_SWITCH[8], 62, 'native FAIL byte for slot 8 is 62 (@0x86438)');
     assert.equal(resolved.switchId, String(SUC_SWITCH[8]), 'slot 8 success latched the native SUC byte');
-    // Same native terminal as rop2-op20-minigame (see note there): the
-    // verdict re-enters scene 92 via the SUC-61 arm into F31's select, the
-    // unanswered select commits row 0 (select-switch 26), staged cond-13
-    // routes F28, and F28's staged bytes end at op15[15] (ending 15).
+    // Same native terminal as rop2-op20-minigame (see note there): since
+    // S01-03/S21-06 the SUC-61 re-entry into scene 92 plays F31 dialogue
+    // (skipped with the native '#' softkey) -> the timed op65 select
+    // (confirm row 0, select-switch 26) -> F28 -> op15[15] (ending 15) via
+    // genuine player input rather than runToIdle.
+    await rop2PlayCutsceneToGameOver(ctx, { tap: (x, y, l) => tapRoP2CanvasVisible(ctx, x, y, l), label: 'rop2-mg-touch-f31' });
     const after = await poll(page, async () => {
       const st = await rop2Game2State(page);
       return st.state === 'gameover' && st.map === '92' && String(st.gameOverId) === '15' && st.gameOverEvent === 'ending-bank-persist'
@@ -6241,24 +7429,36 @@ const rop2NativeMenuContentLeaves = {
       const q = await readPaint();
       return q.tab === '2' && q.tabKey === 'keyword' ? { ok: true, value: q } : { ok: false, detail: `tab=${q.tab} key=${q.tabKey}` };
     }, { timeoutMs: 10000, intervalMs: 80, describe: 'native menu keyword leaf (elem 2 -> KeywordMenu_OnMsgOpen 0x5ae68)' });
-    // sel 0 is keyword 7 (unacquired); one native RIGHT step reaches the
-    // acquired keyword 9 (cat-0 order [7,9,...] from the content model).
-    await page.keyboard.press('ArrowRight');
+    // Under native orderInGameKeywordIds ([sw1 desc][sw2 desc][sw3 desc]),
+    // with kw 7 (PDA, sw=2) and kw 9 acquired, cat-0 in-game order is [9, 7]:
+    // sel 0 is already focused at keyword 9, so check it before any RIGHT.
+    const kw9 = content.keywordById.get(9);
     const kwFoot = await poll(page, async () => {
       const q = await readPaint();
       const nt = q.leaf?.numTitle ?? null;
-      return nt && nt.number === 1 ? { ok: true, value: nt } : { ok: false, detail: JSON.stringify(nt) };
+      return nt && nt.number === 0 ? { ok: true, value: nt } : { ok: false, detail: JSON.stringify(nt) };
     }, { timeoutMs: 8000, intervalMs: 80, describe: 'keyword cursor on the acquired entry' });
-    const kw9 = content.keywordById.get(9);
     assert.equal(kwFoot.catalog, true, 'the acquired keyword shows its catalog subject (not the locked label)');
     assert.equal(kwFoot.text, kw9.subject.slice(0, 24), `keyword footer subject is the real '${kw9.subject}'`);
 
-    // (4) KEYWORD-DSC leaf: tap the keyword-9 cell twice; the body is the
-    // real content.json description.
-    const cell1 = scanPoint(20, 200, 160, 245, (x, y) => keywordCellAt(x, y, 32), 1, 'keyword cell 1');
-    await clickRoP2Logical(ctx, cell1.x, cell1.y, 'rop2-leaves-kw-cell-1a');
+    // One native RIGHT step: sel 1 is keyword 7 (PDA).
+    await page.keyboard.press('ArrowRight');
+    const kw7 = content.keywordById.get(7);
+    const kw7Foot = await poll(page, async () => {
+      const q = await readPaint();
+      const nt = q.leaf?.numTitle ?? null;
+      return nt && nt.number === 1 ? { ok: true, value: nt } : { ok: false, detail: JSON.stringify(nt) };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'keyword cursor on keyword 7' });
+    assert.equal(kw7Foot.text, kw7.subject.slice(0, 24), `keyword footer subject is the real '${kw7.subject}'`);
+
+    // (4) KEYWORD-DSC leaf: tap cell 0 (= sel 0 = kw 9 in [9, 7] order)
+    // twice; the first tap moves the cursor back from sel 1 to cell 0,
+    // the second opens keyword-dsc for kw 9. The body is the real
+    // content.json description.
+    const cell0 = scanPoint(20, 200, 160, 245, (x, y) => keywordCellAt(x, y, 32), 0, 'keyword cell 0');
+    await clickRoP2Logical(ctx, cell0.x, cell0.y, 'rop2-leaves-kw-cell-0a');
     await page.waitForTimeout(240);
-    await clickRoP2Logical(ctx, cell1.x, cell1.y, 'rop2-leaves-kw-cell-1b');
+    await clickRoP2Logical(ctx, cell0.x, cell0.y, 'rop2-leaves-kw-cell-0b');
     const dsc = await poll(page, async () => {
       const q = await readPaint();
       return q.tabKey === 'keyword-dsc' ? { ok: true, value: q } : { ok: false, detail: q.tabKey };
@@ -6715,6 +7915,7 @@ const rop2GameoverScriptResume = {
     }, { timeoutMs: 15000, intervalMs: 100, describe: 'wait=minigame mounted the contract surface' });
     const { resolved } = await playRoP2Timing(ctx, { input: 'tap' });
     assert.equal(resolved.outcome, 'success', 'touch-typed commands won honestly');
+    await rop2PlayCutsceneToGameOver(ctx, { tap: (x, y, l) => tapRoP2CanvasVisible(ctx, x, y, l), label: 'rop2-goresume-f31' });
     const surfaced = await poll(page, async () => {
       const st = await rop2Game2State(page);
       assert.ok(!st.gameOverError, `gameover landing error: ${st.gameOverError}`);
@@ -6736,7 +7937,7 @@ const rop2GameoverScriptResume = {
       assert.ok(!st.gameOverError, `gameover landing error: ${st.gameOverError}`);
       return st.gameOverSaveStep === '1' ? { ok: true, value: st } : { ok: false, detail: `saveStep ${st.gameOverSaveStep}` };
     }, { timeoutMs: 20000, intervalMs: 100, describe: 'the QuikSave modal reached saveStep 1 (accept armed)' });
-    await tapCanvasLogical(ctx, 120, 200, 'rop2-goresume-key');
+    await tapRoP2CanvasVisible(ctx, 120, 200, 'rop2-goresume-key');
     const gone = await poll(page, async () => {
       const st = await rop2Game2State(page);
       assert.ok(!st.gameOverError, `gameover landing error: ${st.gameOverError}`);
@@ -6869,7 +8070,7 @@ const rop2QuitToMainMenu = {
     const quit = await poll(page, async () => {
       const st = await rop2Game2State(page);
       const w = await page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuLoadWhat ?? null);
-      return st.state === 'title' && w === '5' ? { ok: true, value: { st, w } } : { ok: false, detail: `state: ${st.state} loadWhat: ${w}` };
+      return st.state === 'title' && w === '5' && (st.titlePhase === 'menu' || st.titlePhase === 'title') ? { ok: true, value: { st, w } } : { ok: false, detail: `state: ${st.state} loadWhat: ${w} phase: ${st.titlePhase}` };
     }, { timeoutMs: 12000, intervalMs: 100, describe: '예 answers loadWhat 5 and the title returns' });
     assert.ok(quit.st.titlePhase === 'menu' || quit.st.titlePhase === 'title',
       `quit lands on the main menu surface (phase ${quit.st.titlePhase})`);
@@ -7047,7 +8248,10 @@ const rop2TimerHudVisible = {
       return nav && Number(nav.mapId) === Number(hud.map) ? { ok: true, value: nav } : { ok: false, detail: JSON.stringify(nav) };
     }, { timeoutMs: 15000, intervalMs: 100, describe: `world-nav anchor published for map ${hud.map}` });
     // The browser closure cannot see the Node import: pass the HUD words in.
-    const probe = await page.evaluate(({ cells, originYdy, frameWidth, height }) => {
+    // Scene transfer publishes the 8-cell mark before the first complete
+    // frame is visible (a transition frame can read all-zero red ink), so
+    // poll briefly for the next fully painted frame at the same thresholds.
+    const readProbe = () => page.evaluate(({ cells, originYdy, frameWidth, height }) => {
       const canvas = document.getElementById('game');
       const c2d = canvas.getContext('2d');
       const w = canvas.width; // LIVE width — the native reads _lcdG+0x48 (W>>1) the same way
@@ -7067,6 +8271,18 @@ const rop2TimerHudVisible = {
       const ds = canvas.dataset;
       return { w, originX, mapId: nav.mapId, showY: nav.showY, y, cellInk, total: cellInk.reduce((a, b) => a + b, 0), canvasH: canvas.height, hudNow: ds.rop2TimerHud ?? null, artErr: ds.rop2TimerArtError ?? null, hudErr: ds.rop2TimerHudError ?? null };
     }, { cells: [...ROP2_TIMER_HUD.cellXOffsets], originYdy: ROP2_TIMER_HUD.originYdy, frameWidth: ROP2_TIMER_HUD.frameWidth, height: ROP2_TIMER_HUD.height });
+    const probe = await poll(page, async () => {
+      let p;
+      try {
+        p = await readProbe();
+      } catch (err) {
+        return { ok: false, detail: `probe read failed: ${err?.message ?? err}` };
+      }
+      assert.ok(!p.hudErr && !p.artErr, `timer HUD/art error: hudErr ${p.hudErr} artErr ${p.artErr}`);
+      return p.mapId === Number(hud.map) && p.y >= 0 && p.total >= 24 && p.cellInk.every((c) => c >= 1)
+        ? { ok: true, value: p }
+        : { ok: false, detail: JSON.stringify(p) };
+    }, { timeoutMs: 3000, intervalMs: 100, describe: 'visible red ink in all 8 countdown cells on the same painted frame' });
     assert.notEqual(Number(hud.map), 109, `a timed scene past the arming chapter owns the frame (map ${hud.map})`);
     assert.equal(probe.mapId, Number(hud.map), 'the probe reads the timed scene\u2019s live show-origin');
     assert.ok(probe.y >= 0, `the digit row is on-screen at y = showY - 0x13 (${probe.y})`);
@@ -7616,14 +8832,17 @@ const rop2TitleRows = {
       return t.sel === 'net:0,1' ? { ok: true, value: true } : { ok: false, detail: t.sel };
     }, { timeoutMs: 8000, intervalMs: 80, describe: 'the 예 tap moves the _isAskConn cursor (two-tap rule)' });
     await tapCanvasLogical(ctx, netYes.x, netYes.y, 'rop2-rows-net-yes-go');
+    await poll(page, async () => {
+      const t = await readTitle();
+      return t.sel === 'net:2,1' && t.event === 'tap:net-attempt'
+        ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'OK on consent enters the connecting state (S18-17)' });
+    await tapCanvasLogical(ctx, 120, 395, 'rop2-rows-net-cancel');
     const netFail = await poll(page, async () => {
       const t = await readTitle();
-      if (t.event !== 'net-attempt' && t.event !== 'net-retry') {
-        return { ok: false, detail: `event ${t.event}` };
-      }
       const lines = bankLines('t/T_MAINM', ROP2_NET_POPUP.bodyIds.failed);
-      return t.ops && lines.every((l) => bodyOps(t).includes(l))
-        ? { ok: true, value: t } : { ok: false, detail: `failure T_MAINM[${ROP2_NET_POPUP.bodyIds.failed}] not painted (${t.ops === null ? 'no paint' : 'texts'})` };
+      return t.sel.startsWith('net:1,') && (t.event === 'tap:net-cancel' || t.event === 'net-cancel') && t.ops && lines.every((l) => bodyOps(t).includes(l))
+        ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event} failure T_MAINM[${ROP2_NET_POPUP.bodyIds.failed}] not painted (${t.ops === null ? 'no paint' : 'texts'})` };
     }, { timeoutMs: 10000, intervalMs: 100, describe: 'the attempt resolves to the offline failure text (T_MAINM[26], sync offline resolve named)' });
     assert.ok((netFail.ops ?? []).some((e) => e.kind === 'sprite' && e.sprite === 'M_SUB' && e.action === ROP2_NET_POPUP.subTitle),
       'the net frame threads the subtitle strip (F4)');
@@ -7662,10 +8881,10 @@ const rop2TitleRows = {
     await backToMenu('menu:3', 'rop2-rows-net');
     // (5) Row 4 아이템구매 -> NetMenu state 30 (@0x6a778, dee1359): the
     // two-item shop list under the subtitle strip; a tap on the selected
-    // row attempts the purchase and, with no carrier billing, lands on the
-    // state-35 offline popup: T_CASH[11] body, NO subtitle strip (F6), 예
-    // retries in place, 아니오 returns to the SHOP, CLR closes the shop.
-    // [tick-fix] agy wide-anchor handoff: the old 'cash:1' pin predates the shop.
+    // row opens the state-31 purchase detail (S07-10), 예 advances to
+    // confirmA (state 33) then confirmB (state 34, _isCashBuy = 0, cursor
+    // on 취소), and 아니오 there returns cleanly to the shop (state 30)
+    // with no purchase triggered. CLR closes the shop.
     await openRow(4, async () => (await readTitle()).phase === 'cash', 'rop2-rows-cash');
     const shop = await poll(page, async () => {
       const t = await readTitle();
@@ -7674,49 +8893,63 @@ const rop2TitleRows = {
     }, { timeoutMs: 8000, intervalMs: 80, describe: 'cash shop (state 30) paint mirror published, row 0 selected' });
     assert.ok((shop.ops ?? []).some((e) => e.kind === 'sprite' && e.sprite === 'M_SUB'),
       'state 30 draws the subtitle strip (drawSubMenuTitle rides the shop list)');
-    // the selected shop row (49,149 142x22, step 28): one tap on the selected
-    // row = activate (the title two-tap rule) -> cashAttempt -> state 35
-    await tapCanvasLogical(ctx, 120, 160, 'rop2-rows-cash-attempt');
-    const cash = await poll(page, async () => {
-      const t = await readTitle();
-      assertRowsClean(t, 'rop2-rows-cash-paint');
-      // state 35 arrives with _isCashBuy = 1 (the attempt needed 예), so the
-      // popup opens on the yes cursor.
-      return t.ops && t.sel === 'cash:35,1' ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event} ops ${t.ops === null ? 'null' : 'pending'}` };
-    }, { timeoutMs: 8000, intervalMs: 80, describe: 'cash offline popup (state 35) after the row attempt' });
-    for (const line of bankLines('t/T_CASH', ROP2_CASH_OFFLINE.bodyId)) {
-      assert.ok(bodyOps(cash).includes(line), `the cash popup paints T_CASH[${ROP2_CASH_OFFLINE.bodyId}] line '${line}'`);
-    }
-    assert.ok(!(cash.ops ?? []).some((e) => e.kind === 'sprite' && e.sprite === 'M_SUB'),
-      'the state-35 arm draws NO subtitle strip (F6: @0x6bd84 never calls drawSubMenuTitle)');
     const cashYes = zoneCentre(ROP2_CASH_OFFLINE.zones.yes);
     const cashNo = zoneCentre(ROP2_CASH_OFFLINE.zones.no);
+    // The cash bodies carry CTT colour escapes ($ & { ...): layout
+    // strips them into glyph colours and formatPopupLineWithColors
+    // re-emits an escape only where a glyph's colour changes — a
+    // trailing reset before a newline is dropped, and long bodies
+    // wrap mid-line (re-emitting the escape at each wrapped line).
+    // Compare escape-stripped joined text so the full bank entry must
+    // still paint contiguously, modulo escapes and wrap breaks. The
+    // check rides INSIDE each state poll: the sel mirror can publish
+    // the new cash state one frame before the paint audit catches up.
+    const stripCashColorEscapes = (s) => String(s).replace(/[&|$_{}'"\\]/g, '');
+    const cashPaints = (t, id) => stripCashColorEscapes(bodyOps(t).join(''))
+      .includes(stripCashColorEscapes(bankLines('t/T_CASH', id).join('')));
+    const assertCashPaints = (t, id, label) => {
+      assert.ok(cashPaints(t, id), `${label} paints T_CASH[${id}] '${stripCashColorEscapes(bankLines('t/T_CASH', id).join(''))}'`);
+    };
+    // the selected shop row (49,149 142x22, step 28): one tap on the selected
+    // row = activate (the title two-tap rule) -> state 31 detail.
+    await tapCanvasLogical(ctx, 120, 160, 'rop2-rows-cash-attempt');
+    const cashDetail = await poll(page, async () => {
+      const t = await readTitle();
+      assertRowsClean(t, 'rop2-rows-cash-detail-paint');
+      return t.ops && t.sel === 'cash:31,1' && cashPaints(t, 6) ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event} ops ${t.ops === null ? 'null' : 'pending'}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'cash detail (state 31) after the row attempt' });
+    assert.ok((cashDetail.ops ?? []).some((e) => e.kind === 'sprite' && e.sprite === 'M_SUB'),
+      'the state-31 detail draws the subtitle strip');
+    assertCashPaints(cashDetail, 6, 'the cash detail');
     await tapCanvasLogical(ctx, cashYes.x, cashYes.y, 'rop2-rows-cash-yes');
-    const cashRetry = await poll(page, async () => {
+    const cashConfirmA = await poll(page, async () => {
       const t = await readTitle();
-      return t.phase === 'cash' && t.event === 'cash-retry' ? { ok: true, value: t } : { ok: false, detail: `phase ${t.phase} event ${t.event}` };
-    }, { timeoutMs: 8000, intervalMs: 80, describe: '예 retries the cash attempt IN PLACE (state 35 stays)' });
-    assert.ok(!(cashRetry.ops ?? []).some((e) => e.kind === 'sprite' && e.sprite === 'M_SUB'),
-      'the retry repaint still carries no strip (F6)');
-    // [tick-fix] 아니오 (two-tap on _isCashBuy) resolves back to the SHOP
-    // (state 35 -> 30, event 'cash-shop'), never straight to the menu.
-    await tapCanvasLogical(ctx, cashNo.x, cashNo.y, 'rop2-rows-cash-no-move');
-    const backInShop = await poll(page, async () => {
+      assertRowsClean(t, 'rop2-rows-cash-confirm-a-paint');
+      return t.ops && t.sel === 'cash:33,1' && cashPaints(t, 7) ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event} ops ${t.ops === null ? 'null' : 'pending'}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'cash confirmA (state 33) after 예 on the detail' });
+    assertCashPaints(cashConfirmA, 7, 'the cash confirmA');
+    await tapCanvasLogical(ctx, cashYes.x, cashYes.y, 'rop2-rows-cash-yes-2');
+    const cashConfirmB = await poll(page, async () => {
       const t = await readTitle();
+      assertRowsClean(t, 'rop2-rows-cash-confirm-b-paint');
+      return t.ops && t.sel === 'cash:34,0' && cashPaints(t, 8) ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event} ops ${t.ops === null ? 'null' : 'pending'}` };
+    }, { timeoutMs: 8000, intervalMs: 80, describe: 'cash confirmB (state 34, _isCashBuy = 0) after 예 on confirmA' });
+    assertCashPaints(cashConfirmB, 8, 'the cash confirmB');
+    // confirmB opens on 취소 (_isCashBuy = 0): one 아니오 tap resolves
+    // back to the SHOP (state 34 -> 30), never straight to the menu and
+    // with no purchase triggered.
+    await tapCanvasLogical(ctx, cashNo.x, cashNo.y, 'rop2-rows-cash-no');
+    await poll(page, async () => {
+      const t = await readTitle();
+      assertRowsClean(t, 'rop2-rows-cash-back-shop-paint');
       return t.phase === 'cash' && t.sel.startsWith('cash:30') ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event}` };
-    }, { timeoutMs: 2500, intervalMs: 80, describe: 'first 아니오 tap (cash cursor move)' }).catch(() => null);
-    if (!backInShop) {
-      await tapCanvasLogical(ctx, cashNo.x, cashNo.y, 'rop2-rows-cash-no-go');
-      await poll(page, async () => {
-        const t = await readTitle();
-        return t.phase === 'cash' && t.sel.startsWith('cash:30') ? { ok: true, value: t } : { ok: false, detail: `sel ${t.sel} event ${t.event}` };
-      }, { timeoutMs: 8000, intervalMs: 80, describe: '아니오 returns to the shop (state 30)' });
-    }
+    }, { timeoutMs: 8000, intervalMs: 80, describe: '아니오 returns to the shop (state 30) cleanly, no purchase' });
     // CLR on the shop closes to the menu (dismiss-cash -> MenuFrame_OnMsgOpen(0)).
     await page.keyboard.press('Escape');
     await backToMenu('menu:4', 'rop2-rows-cash');
     // (6) Row 5 종료 -> QuitApp: pills at CX-+0x2f (73/167 centres, drawn
-    // bodies == touch zones), 아니오 closes, 예 exits to the title splash.
+    // bodies == touch zones), 아니오 closes, 예 exits the pack session
+    // (MC_knlExit -> titleExit -> navigateToPackSelector, bare URL).
     await openRow(5, async () => (await readTitle()).phase === 'quit', 'rop2-rows-quit');
     const quit = await poll(page, async () => {
       const t = await readTitle();
@@ -7742,12 +8975,25 @@ const rop2TitleRows = {
       return t.sel === 'quit:1' ? { ok: true, value: true } : { ok: false, detail: t.sel };
     }, { timeoutMs: 8000, intervalMs: 80, describe: 'the 예 tap moves _isQuitGame (two-tap rule)' });
     await tapCanvasLogical(ctx, quitYes.x, quitYes.y, 'rop2-rows-quit-yes-go');
+    // MC_knlExit terminates the pack session: the titleExit seam unmounts
+    // the title, cancels the pump and navigateToPackSelector() assigns the
+    // bare pathname (dropping ?game=2), so the series selector mounts
+    // (html[data-series-select="1"]) instead of a title splash. The
+    // evaluate can race the navigation itself, so a destroyed context
+    // just reads as not-there-yet.
     const splash = await poll(page, async () => {
-      const t = await readTitle();
-      assertRowsClean(t, 'rop2-rows-quit-exit');
-      return t.phase === 'title' && t.mot === 'idle' ? { ok: true, value: t } : { ok: false, detail: `phase ${t.phase} mot ${t.mot}` };
-    }, { timeoutMs: 15000, intervalMs: 100, describe: 'quit 예 lands on the title splash, mot idle (web knlExit stand-in, named)' });
-    assert.equal(splash.audioBgm, 'bgm:0', 'the title BGM 0 stays latched across the quit handoff');
+      let sel = null;
+      try {
+        sel = await page.evaluate(() => ({
+          seriesSelect: document.documentElement.dataset.seriesSelect ?? '',
+          phase: document.getElementById('game')?.dataset?.rop2TitlePhase ?? '',
+        }));
+      } catch { sel = null; }
+      return sel && sel.seriesSelect === '1'
+        ? { ok: true, value: sel } : { ok: false, detail: `seriesSelect=${sel?.seriesSelect ?? 'unavailable'} phase=${sel?.phase ?? '-'}` };
+    }, { timeoutMs: 15000, intervalMs: 100, describe: 'quit 예 exits to the series selector (knlExit -> navigateToPackSelector)' });
+    assert.equal(splash.seriesSelect, '1', 'the series selector owns the page after quit (html[data-series-select="1"])');
+    assert.equal(new URL(page.url()).searchParams.get('game'), null, 'quit 예 navigates to the bare selector URL (the ?game=2 pack session is gone)');
     await checkpointShot(ctx, 'rop2-title-rows');
     ctx.record({ case: 'rop2-title-rows', firstMenuActions: actions, selAfterHelp: 'menu:2', quitPills: [40, 134] });
     return { coverage: { maps: [], endings: [], features: ['rop2', 'title-rows', 'native-menu-motion'] } };
@@ -7779,12 +9025,24 @@ const rop2OptionsAudioRoundtrip = {
         ? { ok: true, value: st } : { ok: false, detail: `rop2AudioBgm=${st.audioBgm}` };
     }, { timeoutMs: 20000, intervalMs: 100, describe: 'the title lane latches BGM 0 (D-G baseline)' });
     await rop2TouchToPhase(ctx, { xy: [120, 200], target: 'menu', label: 'rop2-oar-title', tap: (x, y, l) => clickCanvasLogical(ctx, x, y, l) });
+    // S22-07: tap 0 only moves the menu cursor onto row 1 and tap 1 activates
+    // it, but firing both inside one frame drops tap 1 on the _tPoint latch.
+    // Poll for the published selection/overlay update after each tap (the
+    // openRow pattern in rop2-title-rows) before sending the next one.
     for (let k = 0; k < 2; k += 1) {
       const c = ROP2_MAIN_MENU_ROWS[1].origin;
       await clickCanvasLogical(ctx, c.x, c.y, `rop2-oar-row1-${k}`);
-      const opened = await page.evaluate(() => document.getElementById('game')?.dataset?.rop2OptOverlay ?? '');
-      if (opened === 'open') break;
-      if (k === 1) throw new Error(`rop2-options-audio-roundtrip: the options row never opened the overlay (rop2OptOverlay=${opened})`);
+      const settled = await poll(page, async () => {
+        const v = await page.evaluate(() => {
+          const d = document.getElementById('game')?.dataset ?? {};
+          return { overlay: d.rop2OptOverlay ?? '', sel: d.rop2TitleSel ?? '' };
+        });
+        return (k === 1 ? (v.overlay === 'open') : (v.overlay === 'open' || v.sel === 'menu:1'))
+          ? { ok: true, value: v }
+          : { ok: false, detail: `sel ${v.sel} overlay ${v.overlay}` };
+      }, { timeoutMs: 4000, intervalMs: 80, describe: `rop2-oar-row1 tap ${k + 1} settled` }).catch(() => null);
+      if (settled?.overlay === 'open') break;
+      if (k === 1) throw new Error(`rop2-options-audio-roundtrip: the options row never opened the overlay (rop2OptOverlay=${settled?.overlay ?? ''} sel=${settled?.sel ?? ''})`);
     }
     const silent = await poll(page, async () => {
       const st = await rop2Game2State(page);
@@ -7875,6 +9133,33 @@ export const cases = [
   rop2WorldTapEdgeCross,
   freshChainRoP2GameoverReturn,
   rop2NotebookContent,
+  freshChainRoP2Ending1Canvas,
+  freshChainRoP2Ending2Canvas,
+  freshChainRoP2Ending3Canvas,
+  freshChainRoP2Ending4Canvas,
+  freshChainRoP2Ending5Canvas,
+  freshChainRoP2Ending6Canvas,
+  freshChainRoP2Ending7Canvas,
+  freshChainRoP2Ending8Canvas,
+  freshChainRoP2Ending9Canvas,
+  freshChainRoP2Ending10Native,
+  freshChainRoP2Ending11Canvas,
+  freshChainRoP2Ending12Canvas,
+  freshChainRoP2Ending13Canvas,
+  freshChainRoP2Ending14Canvas,
+  freshChainRoP2Ending15Canvas,
+  freshChainRoP2Ending16Canvas,
+  freshChainRoP2Ending17Canvas,
+  freshChainRoP2Ending18Canvas,
+  freshChainRoP2Ending19Canvas,
+  freshChainRoP2Ending20Canvas,
+  freshChainRoP2Ending21Canvas,
+  freshChainRoP2Ending22Canvas,
+  freshChainRoP2Ending23Canvas,
+  freshChainRoP2Ending24Canvas,
+  freshChainRoP2Ending25Canvas,
+  freshChainRoP2Ending26Canvas,
+  freshChainRoP2Ending0Canvas,
   ...freshChainRoP2EndingCases,
   ...freshChainRoP2FastCases,
   freshChainRoP2Nav,

@@ -7,9 +7,32 @@ import { MiniGameSession } from './session.js';
 import { DRY_CHECK_IDX } from './constants.js';
 import { digitOf, isAltChordHashStar, isEditableTarget, isGuardedKeyEvent, minigameKeyAction, wallMove } from './input.js';
 import { createGestureGate } from '../ui/gesture-gate.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 /** Scheduler gaps above this are not charged (hidden tab / suspend). */
 export const FRAME_GAP_CLAMP_MS = 250;
+
+/**
+ * One controller's Pack 1 PatchPolicy gate. Every behavioural site resolves
+ * `enabled()` first; `fired()` repeats that check so a `'strict-original'`
+ * policy (or a `{ overrides: { 'ROP1-Bxx': false } }` table) emits no events.
+ */
+function createPatchGate(policy) {
+  const active = policy ?? getActivePatchPolicy();
+  return Object.freeze({
+    enabled: (id) => active.isEnabled(id),
+    fired: (id, site, detail = null) => {
+      if (active.isEnabled(id)) active.patchFired({ id, site, detail });
+    },
+  });
+}
+
+/** Validate the controller's required callbacks in one shallow pass. */
+function requireControllerFunctions(entries) {
+  for (const [name, fn] of entries) {
+    if (typeof fn !== 'function') throw new TypeError(`minigame controller: ${name}() required`);
+  }
+}
 
 const defaultScheduler = () => {
   const raf = globalThis.requestAnimationFrame?.bind(globalThis);
@@ -26,142 +49,20 @@ const defaultNow = () => {
   return Date.now();
 };
 
-export function createMiniGameController(session, deps = {}) {
-  if (!(session instanceof MiniGameSession)) {
-    throw new TypeError('minigame controller: MiniGameSession required');
-  }
-  const nativeWallClock = deps.nativeKeyRender === true || deps.nativeDryerInput === true;
-  // Approved ROP1-B70 (S18-08): APK hold/heat clocks use wall time; use the monotonic default clock and exclude negative elapsed time.
-  // Approved ROP1-B83 (S21-23): APK holds use ftime wall time; use the monotonic performance clock instead.
-  const nowFn = deps.now ?? defaultNow;
-  if (nativeWallClock) session.nativeWallClock = true;
-  // MC_knlCurrentTime/currentTime (0x620bc, 0x690c8..0x690e0) samples
-  // integer milliseconds. Quantize each native sample before subtraction.
-  const nativeNow = () => Math.trunc(nowFn());
-  const scheduler = deps.scheduler ?? defaultScheduler();
-  const onPaint = deps.onPaint ?? (() => {});
-  const onFrame = deps.onFrame ?? (() => {});
-  const onTimerPause = deps.onTimerPause ?? (() => {});
-  const onEffects = deps.onEffects ?? (() => {});
-  const onExit = deps.onExit ?? (() => {});
-  const onNativeWallHit = deps.onNativeWallHit ?? (() => {});
-  const onNativeWallPoint = deps.onNativeWallPoint ?? (() => null);
-  const onNativeDryerPoint = deps.onNativeDryerPoint ?? (() => null);
-  const onNativeSlatePoint = deps.onNativeSlatePoint ?? (() => {});
-  const onNativePuzzlePoint = deps.onNativePuzzlePoint ?? (() => {});
-  const onNativeLockPoint = deps.onNativeLockPoint ?? (() => null);
-  // Pack1's KeyPressed stores a first-key latch. Render owns KeyProc,
-  // then Process and paint. ID3 retains direction keys until release.
-  // ID1 active heat stays on its callback clock. Its instruction and
-  // result popups share the unconsumed-tap rule below (ROP1-B45).
-  const nativeKeyRender = deps.nativeKeyRender === true && [0, 2, 3, 4, 5, 6].includes(session.id);
-  const nativeDryerInput = deps.nativeDryerInput === true && session.id === 1;
-  // Approved ROP1-B84 (S21-27): APK leaves hidden mini gas running; retain input lifetime here and pause gas in _syncTimer.
-  const nativeAppTimer = nativeDryerInput || nativeKeyRender;
-  const normalizedNativeKey = (event) => {
-    // S22-01: the native normalization boundary — and only this boundary
-    // plus the raw Slate mapper — admits the Option/AltGr symbol chord.
-    // The shared guard still rejects it in legacy paths. Editable targets
-    // stay typing even for the admitted chord; the physical code is still
-    // recorded below so key-up releases the latch afterwards.
-    if (!isAltChordHashStar(event) && isGuardedKeyEvent(event)) return null;
-    if (isEditableTarget(event?.target)) return null;
-    const key = event.key ?? '', code = event.code ?? '';
-    // Phone symbols occupy the first slot in every family, including
-    // families whose KeyProc treats them as unused (0x54010..0x5402c).
-    // S22-K01 rule (1): the literal '#'/'*' characters are the phone's #/*
-    // keys on key-down (Shift+3/Shift+8); plain 3/8 keep their digit slots.
-    // Both literal symbols resolve immediately after the guards, before
-    // every physical-code alias (Escape/Enter/Space, arrows, Numpad
-    // aliases), so an AltGr '#' that reports code Space or ArrowLeft
-    // is still '#' (phone 35 -> MiniGame_KeyProc 0x54540 -> layer 2) and
-    // an AltGr '*' that reports Escape is still '*' (phone 42 ->
-    // 0x5455c -> layer 0). ToWipiKey DEX 0x3d634 keys on the delivered
-    // symbol, not the physical code.
-    if (key === '*') return Object.freeze({ key: '*', code: 'NumpadMultiply' });
-    if (key === '#') return Object.freeze({ key: '#', code: 'NumpadSubtract' });
-    if (key === 'Escape' || code === 'Escape') return Object.freeze({ key: 'Escape', code: 'Escape' });
-    if (key === 'Enter' || key === ' ' || key === 'Spacebar' || code === 'Enter' || code === 'Space') {
-      return Object.freeze({ key: 'Enter', code: 'Enter' });
-    }
-    if (code === 'NumpadMultiply') return Object.freeze({ key: '*', code: 'NumpadMultiply' });
-    if (code === 'NumpadSubtract') return Object.freeze({ key: '#', code: 'NumpadSubtract' });
-    // A physical Digit/Numpad code is its phone digit whatever NumLock says
-    // (MainActivity.toWipiKey DEX 0x3d634: KEYCODE_2/4/6/8 -> 50/52/54/56;
-    // MiniGame_KeyProc 0x548bc takes 0x31..0x39 as cells 0..8 before any
-    // DPAD test, so NumLock-off Numpad2 = key ArrowDown, code Numpad2 is the
-    // digit 2, not DPAD_DOWN).
-    const digit = digitOf(event);
-    // An unused phone digit still occupies the first slot until release.
-    if (digit !== null) return Object.freeze({ key: digit, code: `Digit${digit}` });
-    for (const arrow of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
-      if (key === arrow || code === arrow) return Object.freeze({ key: arrow, code: arrow });
-    }
-    return null;
-  };
-  const physicalNativeKeyCode = (event) => {
-    const code = event?.code;
-    return typeof code === 'string' && code !== '' && code !== 'Unidentified' ? code : null;
-  };
-  // MainActivity.toWipiKey (DEX 0x3d634) maps Enter/DPAD_CENTER (and touch
-  // 0x4e124/0x4e200) to -5 and KEYCODE_5 to 53; MiniGame_KeyPressed 0x5402c
-  // stores that raw code without folding 53 onto -5. Match key-up by the
-  // recorded physical KeyboardEvent.code when present (Shift+8/Shift+3,
-  // NumLock or layout/IME changes alter .key between down and up) or by the
-  // normalized native key code.
-  const sameLatchedNativeKey = (latched, released, latchedPhysicalCode = null, releasedPhysicalCode = null) => {
-    if (latchedPhysicalCode !== null && releasedPhysicalCode !== null
-      && latchedPhysicalCode === releasedPhysicalCode) {
-      return true;
-    }
-    if (!latched || !released) return false;
-    return latched.key === released.key && latched.code === released.code;
-  };
-  const sameLatchedDryerKey = sameLatchedNativeKey;
-  const isPopupAckAction = (id, keyEvent, snap) => {
-    if (!keyEvent || snap?.popup === -1) return false;
-    const kind = minigameKeyAction(id, keyEvent, snap)?.kind;
-    return kind === 'confirm' || kind === 'cancel';
-  };
-  const hasEffectiveNativeKeyAction = (id, keyEvent, snap) => {
-    if (!keyEvent) return false;
-    if (snap?.popup !== -1) return isPopupAckAction(id, keyEvent, snap);
-    const kind = minigameKeyAction(id, keyEvent, snap)?.kind;
-    if (id === 0) return kind === 'move' || kind === 'confirm';
-    if (id === 1) return kind === 'move' || kind === 'hold';
-    if (id === 2) return kind === 'cell' || kind === 'confirm';
-    if (id === 3) return kind === 'move' || kind === 'layer' || kind === 'exit';
-    return kind === 'digit' || kind === 'selectDigit' || kind === 'confirm';
-  };
-  const makeQueuedNativeKeyEntry = (normalized, physicalCode = null) => ({
-    event: normalized,
-    physicalCode,
-    released: false,
-    slatePressedAt: session.id === 3 ? nativeNow() : null,
-    slateKeyHeld: session.id === 3 && minigameKeyAction(3, normalized)?.kind === 'move',
-    // S13-02: MiniGame_KeyPressed 0x54020..0x5408c stamps _lMouseCTime at the key-down.
-    dryerPressedAt: session.id === 1 ? nativeNow() : null,
-  });
-  if (typeof onNativeWallHit !== 'function') throw new TypeError('minigame controller: onNativeWallHit() required');
-  if (typeof onNativeWallPoint !== 'function') throw new TypeError('minigame controller: onNativeWallPoint() required');
-  if (typeof onNativeDryerPoint !== 'function') throw new TypeError('minigame controller: onNativeDryerPoint() required');
-  if (typeof onNativeSlatePoint !== 'function') throw new TypeError('minigame controller: onNativeSlatePoint() required');
-  if (typeof onNativePuzzlePoint !== 'function') throw new TypeError('minigame controller: onNativePuzzlePoint() required');
-  if (typeof onNativeLockPoint !== 'function') throw new TypeError('minigame controller: onNativeLockPoint() required');
-  if (typeof nowFn !== 'function') throw new TypeError('minigame controller: now() required');
-  if (typeof scheduler?.requestFrame !== 'function' || typeof scheduler?.cancelFrame !== 'function') {
-    throw new TypeError('minigame controller: scheduler {requestFrame,cancelFrame} required');
-  }
+/** Native ftime wall clock, used only as the ID1 default when ROP1-B83 is off. */
+const wallNow = () => Date.now();
 
-  const ctl = {
+/** Build the mutable controller state bag (behaviour-neutral extraction). */
+function createControllerState(session, deps, native) {
+  return {
     session,
     active: true,
     ready: deps.ready !== false,
     destroyed: false,
     finished: false,
-    nativeKeyRender,
-    nativeDryerInput,
-    nativeAppTimer,
+    nativeKeyRender: native.nativeKeyRender,
+    nativeDryerInput: native.nativeDryerInput,
+    nativeAppTimer: native.nativeAppTimer,
     // Native steam pointer tracking (v6 GameSurface.activeTouches): the view
     // marks every admitted pointerdown id; only a tracked UP/cancel/hide
     // delivers. Keyboard keys never mark: bare key releases keep their own
@@ -197,16 +98,134 @@ export function createMiniGameController(session, deps = {}) {
     _nativeLockIndex: null,
     _nativeLockCounter: -1,
     _nativeSlatePressedAt: null,
-    _lastDryerPaint: nativeDryerInput ? session.snapshot() : null,
+    _lastDryerPaint: native.nativeDryerInput ? session.snapshot() : null,
     _nativeDryerPressRevision: 0,
     nowMs: 0,
-    _lastT: nativeDryerInput && deps.ready !== false ? nativeNow() : null,
+    _lastT: native.nativeDryerInput && deps.ready !== false ? native.nativeNow() : null,
     _frameId: null,
     _lastTimerPaused: null,
     _nativeAppInactive: false,
     _nativeAppInputInactive: false,
+    _nativeAppHideAt: null,
     _lastPopup: session.snapshot().popup,
+  };
+}
 
+/** Normalize a KeyboardEvent into the native MiniGame key vocabulary. */
+function normalizedNativeKey(event) {
+  // S22-01: the native normalization boundary — and only this boundary
+  // plus the raw Slate mapper — admits the Option/AltGr symbol chord.
+  // The shared guard still rejects it in legacy paths. Editable targets
+  // stay typing even for the admitted chord; the physical code is still
+  // recorded below so key-up releases the latch afterwards.
+  if (!isAltChordHashStar(event) && isGuardedKeyEvent(event)) return null;
+  if (isEditableTarget(event?.target)) return null;
+  const key = event.key ?? '', code = event.code ?? '';
+  // Phone symbols occupy the first slot in every family, including
+  // families whose KeyProc treats them as unused (0x54010..0x5402c).
+  // S22-K01 rule (1): the literal '#'/'*' characters are the phone's #/*
+  // keys on key-down (Shift+3/Shift+8); plain 3/8 keep their digit slots.
+  // Both literal symbols resolve immediately after the guards, before
+  // every physical-code alias (Escape/Enter/Space, arrows, Numpad
+  // aliases), so an AltGr '#' that reports code Space or ArrowLeft
+  // is still '#' (phone 35 -> MiniGame_KeyProc 0x54540 -> layer 2) and
+  // an AltGr '*' that reports Escape is still '*' (phone 42 ->
+  // 0x5455c -> layer 0). ToWipiKey DEX 0x3d634 keys on the delivered
+  // symbol, not the physical code.
+  if (key === '*') return Object.freeze({ key: '*', code: 'NumpadMultiply' });
+  if (key === '#') return Object.freeze({ key: '#', code: 'NumpadSubtract' });
+  if (key === 'Escape' || code === 'Escape') return Object.freeze({ key: 'Escape', code: 'Escape' });
+  if (key === 'Enter' || key === ' ' || key === 'Spacebar' || code === 'Enter' || code === 'Space') {
+    return Object.freeze({ key: 'Enter', code: 'Enter' });
+  }
+  if (code === 'NumpadMultiply') return Object.freeze({ key: '*', code: 'NumpadMultiply' });
+  if (code === 'NumpadSubtract') return Object.freeze({ key: '#', code: 'NumpadSubtract' });
+  // A physical Digit/Numpad code is its phone digit whatever NumLock says
+  // (MainActivity.toWipiKey DEX 0x3d634: KEYCODE_2/4/6/8 -> 50/52/54/56;
+  // MiniGame_KeyProc 0x548bc takes 0x31..0x39 as cells 0..8 before any
+  // DPAD test, so NumLock-off Numpad2 = key ArrowDown, code Numpad2 is the
+  // digit 2, not DPAD_DOWN).
+  const digit = digitOf(event);
+  // An unused phone digit still occupies the first slot until release.
+  if (digit !== null) return Object.freeze({ key: digit, code: `Digit${digit}` });
+  for (const arrow of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
+    if (key === arrow || code === arrow) return Object.freeze({ key: arrow, code: arrow });
+  }
+  return null;
+}
+
+function physicalNativeKeyCode(event) {
+  const code = event?.code;
+  return typeof code === 'string' && code !== '' && code !== 'Unidentified' ? code : null;
+}
+
+// MainActivity.toWipiKey (DEX 0x3d634) maps Enter/DPAD_CENTER (and touch
+// 0x4e124/0x4e200) to -5 and KEYCODE_5 to 53; MiniGame_KeyPressed 0x5402c
+// stores that raw code without folding 53 onto -5. Match key-up by the
+// recorded physical KeyboardEvent.code when present (Shift+8/Shift+3,
+// NumLock or layout/IME changes alter .key between down and up) or by the
+// normalized native key code.
+function sameLatchedNativeKey(latched, released, latchedPhysicalCode = null, releasedPhysicalCode = null) {
+  if (latchedPhysicalCode !== null && releasedPhysicalCode !== null
+    && latchedPhysicalCode === releasedPhysicalCode) {
+    return true;
+  }
+  if (!latched || !released) return false;
+  return latched.key === released.key && latched.code === released.code;
+}
+
+const sameLatchedDryerKey = sameLatchedNativeKey;
+
+function isPopupAckAction(id, keyEvent, snap) {
+  if (!keyEvent || snap?.popup === -1) return false;
+  const kind = minigameKeyAction(id, keyEvent, snap)?.kind;
+  return kind === 'confirm' || kind === 'cancel';
+}
+
+function hasEffectiveNativeKeyAction(id, keyEvent, snap) {
+  if (!keyEvent) return false;
+  if (snap?.popup !== -1) return isPopupAckAction(id, keyEvent, snap);
+  const kind = minigameKeyAction(id, keyEvent, snap)?.kind;
+  if (id === 0) return kind === 'move' || kind === 'confirm';
+  if (id === 1) return kind === 'move' || kind === 'hold';
+  if (id === 2) return kind === 'cell' || kind === 'confirm';
+  if (id === 3) return kind === 'move' || kind === 'layer' || kind === 'exit';
+  return kind === 'digit' || kind === 'selectDigit' || kind === 'confirm';
+}
+
+function makeQueuedNativeKeyEntry(normalized, physicalCode = null, sessionId = 0, now) {
+  return {
+    event: normalized,
+    physicalCode,
+    released: false,
+    slatePressedAt: sessionId === 3 ? now() : null,
+    slateKeyHeld: sessionId === 3 && minigameKeyAction(3, normalized)?.kind === 'move',
+    // S13-02: MiniGame_KeyPressed 0x54020..0x5408c stamps _lMouseCTime at the key-down.
+    dryerPressedAt: sessionId === 1 ? now() : null,
+  };
+}
+
+function isDryerOkReleaseKey(event) {
+  const k = event?.key;
+  return k === '5' || k === 'Enter' || k === ' ' || k === 'Spacebar'
+    || event?.code === 'Digit5' || event?.code === 'Numpad5';
+}
+
+function isHiddenNativeKeyUpDrop(touchRelease, nativeDryerInput, nativeKeyRender) {
+  return !touchRelease && (nativeDryerInput || nativeKeyRender)
+    && globalThis.document?.hidden === true;
+}
+
+function isUnmappedNativeKeyUpDrop(released, releasedPhysicalCode, activePhysicalCode) {
+  const matchesActivePhysical = activePhysicalCode !== null
+    && activePhysicalCode === releasedPhysicalCode;
+  return released === null && !matchesActivePhysical;
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createCoreMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, signedDryerWallClock, onPaint, onTimerPause, onEffects, onExit, nativeNow } = ctx;
+  return {
     now() {
       return this.nowMs;
     },
@@ -219,7 +238,10 @@ export function createMiniGameController(session, deps = {}) {
       // or across a long foreground gap. Ordinary pause excludes inactivity;
       // an explicit app-hidden OK release includes that span too. Sampling
       // never changes nowMs or the hide anchor charged by the next Process.
-      return this.nowMs + (Number.isFinite(dt) && dt >= 0 ? dt : 0);
+      // Signed dryer spans (ROP1-B70 and ROP1-B83 both disabled) keep a
+      // backward wall sample signed so the session's strict subtraction
+      // receives it; otherwise negative spans stay excluded here.
+      return this.nowMs + (Number.isFinite(dt) && (dt >= 0 || signedDryerWallClock) ? dt : 0);
     },
 
     _requireLive() {
@@ -318,7 +340,13 @@ export function createMiniGameController(session, deps = {}) {
         || (!['success', 'failure'].includes(outcome) && !slateRenderReturn)) return false;
       return this._checkFinish({ kind: 'native-key-render-exit', boundary, session, controller: this });
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createDryerInputMethods(ctx) {
+  const { session, nativeDryerInput, patch, onNativeDryerPoint } = ctx;
+  return {
     _consumeNativeDryerKey() {
       const event = this._pendingNativeKey;
       if (event === null) return false;
@@ -333,6 +361,7 @@ export function createMiniGameController(session, deps = {}) {
         // swallow the next OK. Process may still clear a solved Dry key.
         if (!['confirm', 'cancel'].includes(action?.kind)) {
           if (this._pendingNativeKeyReleased) {
+            patch.fired('ROP1-B45', 'dryer.consume.popupIgnoredRelease', { popup: snap.popup });
             this._pendingNativeKey = null;
             this._pendingNativeKeyPhysicalCode = null;
             this._pendingNativeKeyReleased = false;
@@ -396,7 +425,13 @@ export function createMiniGameController(session, deps = {}) {
         if (Number.isInteger(index) && index >= 0 && index <= 5) this.press(index, point.pointerId ?? null);
       }
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createPointMethods(ctx) {
+  const { session, nativeKeyRender, onNativeWallPoint, onNativeSlatePoint, onNativePuzzlePoint } = ctx;
+  return {
     queueNativeWallPoint(point) {
       if (!nativeKeyRender || session.id !== 0 || !this.ready || this.destroyed || this.finished || !this.active) return false;
       if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
@@ -475,7 +510,13 @@ export function createMiniGameController(session, deps = {}) {
       this._syncTimer();
       return this._checkNativeAck('scheduled-render');
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createLockInputMethods(ctx) {
+  const { session, nativeKeyRender, patch, nativeNow } = ctx;
+  return {
     _clearNativeLockInput() {
       this._pendingNativeLockPoint = null;
       this._lockHoldPointerId = null;
@@ -503,7 +544,7 @@ export function createMiniGameController(session, deps = {}) {
       // freezes repeat behind popups). Only an actual arrow hold (direction
       // installed) or an unconsumed point owns the repeat gate; a resting
       // non-arrow finger (popup ACK / bezel / digit select) owns nothing.
-      const activeArrowHoldOwnedByOther = session.snapshot().popup === -1
+      const activeArrowHoldOwnedByOther = patch.enabled('ROP1-B326') && session.snapshot().popup === -1
         && this._nativeLockReleased === false && this._lockHoldPointerId !== null
         && (this._nativeLockDirection !== null || this._pendingNativeLockPoint !== null)
         && id !== this._lockHoldPointerId;
@@ -518,7 +559,8 @@ export function createMiniGameController(session, deps = {}) {
         // ROP1-B48 which arms ID6 on that clock. The owner stays A
         // (releaseNativeLockPoint ignores B's lift) and _nativeLockReleased
         // stays false.
-        this._nativeLockPressedAt = nativeNow();
+        patch.fired('ROP1-B326', 'lock.press.ownerPreserved', { pointerId: id, keeper: this._lockHoldPointerId });
+        this._recordNativeLockPress();
         this._nativeLockCounter = -1;
         // The pending slot stays single; _consumeNativeLockPoint fires this
         // press and installs lock[6] (direction) at Render.
@@ -527,11 +569,20 @@ export function createMiniGameController(session, deps = {}) {
       }
       this._pendingNativeLockPoint = { x: point.x, y: point.y, pointerId: id };
       // Approved ROP1-B48 (S14-08): the APK omits timestamp gate for ID6; the port records touch timestamp and allows ID6 to repeat.
-      this._nativeLockPressedAt = nativeNow();
+      this._recordNativeLockPress();
       this._nativeLockReleased = false;
       this._lockHoldPointerId = id;
       this._nativeLockCounter = -1;
       return true;
+    },
+
+    _recordNativeLockPress() {
+      // Approved ROP1-B48 (S14-08): only IDs 4/5 stamp MainFrame_setTouchPointTime's press clock in the APK; ID6 never repeats.
+      if (session.id === 6) {
+        if (!patch.enabled('ROP1-B48')) return;
+        patch.fired('ROP1-B48', 'lock.press.id6Clock', null);
+      }
+      this._nativeLockPressedAt = nativeNow();
     },
 
     releaseNativeLockPoint(pointerId = undefined) {
@@ -543,16 +594,26 @@ export function createMiniGameController(session, deps = {}) {
       // quick tap lifted before Render never leaves a stale owner.
       if (pointerId !== undefined) {
         const id = pointerId ?? 1;
-        if (this._lockHoldPointerId !== null && id !== this._lockHoldPointerId) return false;
+        if (patch.enabled('ROP1-B326') && this._lockHoldPointerId !== null && id !== this._lockHoldPointerId) {
+          patch.fired('ROP1-B326', 'lock.release.ownerOnly', { pointerId: id, keeper: this._lockHoldPointerId });
+          return false;
+        }
         // A keyboard-started hold carries no pointer (null), so finger
-        // lifts never end it (approved rule).
+        // lifts never end it (approved rule). Native (strict) lets any
+        // finger lift end the hold.
       }
       // Release only closes the repeat gate, never the pending point slot.
       this._nativeLockReleased = true;
       this._lockHoldPointerId = null;
       return true;
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createLockLoopMethods(ctx) {
+  const { session, nativeKeyRender, patch, onNativeLockPoint, nativeNow } = ctx;
+  return {
     _consumeNativeLockPoint() {
       const point = this._pendingNativeLockPoint;
       if (point === null || point.x < 0) return false;
@@ -633,97 +694,47 @@ export function createMiniGameController(session, deps = {}) {
 
     repeatNativeLockAfterPaint() {
       if (!nativeKeyRender || ![4, 5, 6].includes(session.id) || this.destroyed || this.finished || !this.active) return;
+      const snap = session.snapshot();
       // Approved ROP1-B04: the APK repeats ID4/5 lock digits behind popups; the port freezes digits and the repeat counter.
-      if (session.snapshot().popup !== -1 || this._nativeLockReleased || !(this._nativeLockPressedAt > 0)) return;
+      if (snap.popup !== -1 && patch.enabled('ROP1-B04')) {
+        patch.fired('ROP1-B04', 'lock.repeat.popupFreeze', { popup: snap.popup });
+        return;
+      }
+      if (this._nativeLockReleased || !(this._nativeLockPressedAt > 0)) return;
       const elapsed = nativeNow() - this._nativeLockPressedAt;
       if (!Number.isFinite(elapsed) || elapsed <= 1000) return;
       // Approved ROP1-B46 (S14-06): the APK cycles -1..99 causing a five-render repeat gap; the port cycles 0..99 for an even four-render repeat.
-      this._nativeLockCounter = this._nativeLockCounter < 99 ? this._nativeLockCounter + 1 : 0;
+      if (patch.enabled('ROP1-B46')) {
+        if (this._nativeLockCounter === 99) patch.fired('ROP1-B46', 'lock.repeat.counterCycle', { next: 0 });
+        this._nativeLockCounter = this._nativeLockCounter < 99 ? this._nativeLockCounter + 1 : 0;
+      } else {
+        // Strict original MiniGame_Render 0x54d88 / Lock_set_LockFrm 0x52bf8 cycle -1..99.
+        this._nativeLockCounter = this._nativeLockCounter < 99 ? this._nativeLockCounter + 1 : -1;
+      }
       if ((this._nativeLockCounter & 3) === 0 && this._nativeLockDirection !== null) {
         // Approved ROP1-B158 (S14-01): the APK repeats lock[lock[0]+1] using the wheel selected at repeat time even after a LEFT/RIGHT selection change; the port keeps repeating the wheel whose arrow started the hold.
         // ReleaseTouch writes only the digit byte (0x52b38), so the repeat
         // must not re-select the held wheel over a keyboard selection change.
         // Do not repaint: native draws before repeating.
-        session.dispatch({ type: 'digit', index: this._nativeLockIndex, dir: this._nativeLockDirection, keepSelection: true });
-      }
-    },
-
-    _consumeNativeKey() {
-      const event = this._pendingNativeKey;
-      if (event === null) return false;
-      this._nativeKeyConsumed = true;
-      const snap = session.snapshot();
-      const action = minigameKeyAction(session.id, event, snap);
-      if (snap.popup !== -1) {
-        // Ignored popup keys stay latched while the physical key is down.
-        // A tap whose key-up already happened is dropped here, so the next
-        // OK is not swallowed by a key the player has already released.
-        if (action?.kind !== 'confirm' && action?.kind !== 'cancel') {
-          if (this._pendingNativeKeyReleased) {
-            this._pendingNativeKey = null;
-            this._pendingNativeKeyPhysicalCode = null;
-            this._nativeSlatePressedAt = null;
-            this._pendingNativeKeyReleased = false;
-            this._promoteQueuedNativeKey();
-          }
-          return false;
-        }
-        this._pendingNativeKey = null;
-        this._pendingNativeKeyPhysicalCode = null;
-        this._nativeSlatePressedAt = null;
-        this._pendingNativeKeyReleased = false;
-        session.dispatch({ type: 'confirm' });
-      } else {
-        // Original ID3 direction codes survive KeyProc and move again at
-        // each Render; ACK/layer/CLR and unused active keys are one-shot.
-        if (!(session.id === 3 && action?.kind === 'move' && this._nativeSlateKeyHeld)) {
-          this._pendingNativeKey = null;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._nativeSlatePressedAt = null;
-          this._pendingNativeKeyReleased = false;
-        }
-        if (session.id === 0) {
-          if (action?.kind === 'move') {
-            const next = wallMove(snap.selected, action.direction);
-            if (next !== snap.selected) session.dispatch({ type: 'select', index: next });
-          } else if (action?.kind === 'confirm') {
-            session.dispatch({ type: 'hit', index: snap.selected, deferSuccessToProcess: true });
-            // Queue one visual hit, including capped15->15, before Process.
-            // The callback must not sync-paint or dispatch another action.
-            onNativeWallHit({ index: snap.selected, before: snap, after: session.snapshot() });
-          }
-        } else if (session.id === 2) {
-          if (action?.kind === 'cell') session.dispatch({ type: 'move', cell: action.cell });
-          else if (action?.kind === 'confirm') session.dispatch({ type: 'confirm' });
-        } else if (session.id === 3) {
-          if (action?.kind === 'move') {
-            // Sla_Move 0x52e40 samples at movement, after frame bookkeeping;
-            // a zero press anchor bypasses its strict >500ms speed test.
-            const elapsed = this._nativeSlatePressedAt ? nativeNow() - this._nativeSlatePressedAt : 0;
-            const heldMs = this._nativeSlatePressedAt !== null && Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : 0;
-            session.dispatch({ type: 'slateMove', direction: action.direction, heldMs });
-          }
-          else if (action?.kind === 'layer') session.dispatch({ type: 'selectLayer', layer: action.layer });
-          else if (action?.kind === 'exit') session.dispatch({ type: 'exit' });
-          // Active OK is a no-op: slate is a viewer, never an answer test.
-        } else if (action?.kind === 'digit') {
-          session.dispatch({ type: 'digit', index: snap.selectedDigit, dir: action.dir });
-        } else if (action?.kind === 'selectDigit') {
-          session.dispatch({ type: 'selectDigit', index: action.index });
-        } else if (action?.kind === 'confirm') {
-          session.dispatch({ type: 'confirm' });
+        const pinnedWheel = patch.enabled('ROP1-B158');
+        const repeatIndex = pinnedWheel ? this._nativeLockIndex : snap.selectedDigit;
+        if (snap.popup !== -1) {
+          // Strict ROP1-B04: native ReleaseTouch 0x52b38 still writes the
+          // digit byte behind a popup; use the throw-free native write.
+          session.repeatNativeLockDigit(repeatIndex, this._nativeLockDirection);
+        } else {
+          if (pinnedWheel) patch.fired('ROP1-B158', 'lock.repeat.pinnedWheel', { digit: repeatIndex });
+          session.dispatch({ type: 'digit', index: repeatIndex, dir: this._nativeLockDirection, keepSelection: pinnedWheel });
         }
       }
-      // MiniGame_SetPop 0x53894 banks before SM_PlayEff 0x538c8.
-      this._syncTimer();
-      this._forwardEffects();
-      if (this.destroyed || this.finished || !this.active) return true;
-      // Native ACK exits inside KeyProc, before Process or any new paint.
-      if (this._checkNativeAck('scheduled-render')) return true;
-      this._promoteQueuedNativeKey();
-      return false;
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createFrameMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, nativeWallClock, signedDryerWallClock, onFrame, scheduler, nowFn, nativeNow } = ctx;
+  return {
     _afterAction() {
       this._forwardEffects();
       if (this._checkNativeAck()) return session.snapshot();
@@ -753,29 +764,32 @@ export function createMiniGameController(session, deps = {}) {
       this._frameId = scheduler.requestFrame((t) => this._frame(t));
     },
 
-    _frame() {
-      this._frameId = null;
-      if (this.destroyed || !this.ready || !this.active || this.finished) return;
-      onFrame();
-      if ((nativeKeyRender || nativeDryerInput) && (this.destroyed || !this.active || this.finished)) return;
+    _advanceFrameClock() {
       const t = nativeWallClock ? nativeNow() : nowFn();
       if (this._lastT === null) {
         this._lastT = t;
-      } else {
-        let dt = t - this._lastT;
-        this._lastT = nativeWallClock ? Math.max(this._lastT, t) : t;
-        if (!Number.isFinite(dt) || !(dt >= 0)
-          || (!nativeDryerInput && dt > FRAME_GAP_CLAMP_MS)) dt = 0;
-        this.nowMs += dt;
+        return;
       }
+      let dt = t - this._lastT;
+      this._lastT = signedDryerWallClock ? t : nativeWallClock ? Math.max(this._lastT, t) : t;
+      if (!Number.isFinite(dt) || (!(dt >= 0) && !signedDryerWallClock)
+        || (!nativeDryerInput && dt > FRAME_GAP_CLAMP_MS)) dt = 0;
+      this.nowMs += dt;
+    },
+
+    _consumePendingFrameInput() {
       // Original MiniGame_Render checks the pending touch before KeyProc.
       if (nativeDryerInput) this._consumeNativeDryerPoint();
       if (nativeKeyRender && session.id === 0) this._consumeNativeWallPoint();
-      if (nativeKeyRender && session.id === 3 && this._consumeNativeSlatePoint()) return;
-      if (nativeKeyRender && session.id === 2 && this._consumeNativePuzzlePoint()) return;
-      if (nativeKeyRender && session.id >= 4 && this._consumeNativeLockPoint()) return;
-      if (nativeKeyRender && this._consumeNativeKey()) return;
-      if (nativeDryerInput && this._consumeNativeDryerKey()) return;
+      if (nativeKeyRender && session.id === 3 && this._consumeNativeSlatePoint()) return true;
+      if (nativeKeyRender && session.id === 2 && this._consumeNativePuzzlePoint()) return true;
+      if (nativeKeyRender && session.id >= 4 && this._consumeNativeLockPoint()) return true;
+      if (nativeKeyRender && this._consumeNativeKey()) return true;
+      if (nativeDryerInput && this._consumeNativeDryerKey()) return true;
+      return false;
+    },
+
+    _tickFrameProcess() {
       session.tick(this.nowMs, nativeDryerInput
         ? { nativeDryerNow: () => this._inputNow(nativeNow()) }
         : nativeKeyRender && session.id === 0 ? { nativeWallProcess: true } : undefined);
@@ -793,8 +807,12 @@ export function createMiniGameController(session, deps = {}) {
         // Process -> SetPop 0x53894 pauses before its popup sound.
         this._syncTimer();
         this._forwardEffects();
-        if (this.destroyed || this.finished || !this.active) return;
+        if (this.destroyed || this.finished || !this.active) return true;
       }
+      return false;
+    },
+
+    _renderFrameTail() {
       const before = session.snapshot().popup;
       const consumed = this._paint(true) === true;
       if (consumed || this.destroyed || this.finished || !this.active) return;
@@ -813,6 +831,17 @@ export function createMiniGameController(session, deps = {}) {
       if (!this._checkFinish()) this._schedule();
     },
 
+    _frame() {
+      this._frameId = null;
+      if (this.destroyed || !this.ready || !this.active || this.finished) return;
+      onFrame();
+      if ((nativeKeyRender || nativeDryerInput) && (this.destroyed || !this.active || this.finished)) return;
+      this._advanceFrameClock();
+      if (this._consumePendingFrameInput()) return;
+      if (this._tickFrameProcess()) return;
+      this._renderFrameTail();
+    },
+
     /** Advance one frame synchronously (tests / host-driven schedulers). */
     step() {
       if (this.destroyed || !this.ready || !this.active || this.finished) return session.snapshot();
@@ -820,7 +849,13 @@ export function createMiniGameController(session, deps = {}) {
       this._frame();
       return session.snapshot();
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createDryerActionMethods(ctx) {
+  const { session, nativeDryerInput } = ctx;
+  return {
     press(index, pointerId = null) {
       this._requireLive();
       if (session.id !== 1) throw new Error('minigame controller: press is ID1-only');
@@ -868,12 +903,28 @@ export function createMiniGameController(session, deps = {}) {
       });
       return this._afterAction();
     },
+    cancelPress() {
+      this._requireLive();
+      if (session.id !== 1) throw new Error('minigame controller: cancelPress is ID1-only');
+      if (nativeDryerInput) {
+        this._pendingNativeKey = null;
+        this._pendingNativeKeyPhysicalCode = null;
+        this._pendingNativeKeyReleased = false;
+        this._clearQueuedNativeKeys();
+      }
+      if (session.snapshot().holding === null) return session.snapshot();
+      // Approved ROP1-B326 (S24-01): cancelling the hold clears its pointer.
+      this._dryerHoldPointerId = null;
+      session.dispatch({ type: 'cancelPress' });
+      return this._afterAction();
+    },
+  };
+}
 
-    // Native DOWN admission (v6 onTouchEvent 197@0x26-0x71, shared gate):
-    // a primary DOWN flushes the stale gesture first (one release per
-    // tracked id, ascending), then opens a gesture; non-primary DOWNs need
-    // an open gesture and the two-finger cap. Returns admission; a dropped
-    // DOWN must not dispatch. Callers pass validated logical coords.
+/** Controller method group (behaviour-neutral extraction). */
+function createPointerMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, patch } = ctx;
+  return {
     notePointerDown(id, { x = null, y = null, isPrimary = true, event = null } = {}) {
       this._requireLive();
       if (!this.ready || !this.active) return { admitted: false };
@@ -945,7 +996,9 @@ export function createMiniGameController(session, deps = {}) {
         this._consumeNativeDryerPoint();
         // Approved ROP1-B326 (S24-01): a lift ends the steam hold only when
         // it is the pointer that started it; a keyboard hold ignores lifts.
-        if (session.snapshot().holding !== null && resolvedId !== this._dryerHoldPointerId) {
+        if (patch.enabled('ROP1-B326')
+          && session.snapshot().holding !== null && resolvedId !== this._dryerHoldPointerId) {
+          patch.fired('ROP1-B326', 'dryer.deliverTouchUp.otherFinger', { pointerId: resolvedId });
           return session.snapshot();
         }
         return this.routeKeyUp({ key: 'Enter', code: 'Enter' }, { touchRelease: true });
@@ -954,11 +1007,13 @@ export function createMiniGameController(session, deps = {}) {
       if ([4, 5, 6].includes(session.id) && nativeKeyRender) this.releaseNativeLockPoint(resolvedId);
       return session.snapshot();
     },
+  };
+}
 
-    // Native cancel (v6 cancelActiveTouches 181): UP(20) per tracked id in
-    // ascending order, identical to a lift; an untracked cancel delivers
-    // nothing and a bare cancel never touches the guest. Flushes route
-    // through the busy-frame FIFO when frame delivery is busy.
+/** Controller method group (behaviour-neutral extraction). */
+function createPointerMiscMethods(ctx) {
+  const { session } = ctx;
+  return {
     pointerCancel() {
       this._requireLive();
       const flushed = this._gesture.cancel();
@@ -1005,23 +1060,6 @@ export function createMiniGameController(session, deps = {}) {
       }
       return session.snapshot();
     },
-
-    cancelPress() {
-      this._requireLive();
-      if (session.id !== 1) throw new Error('minigame controller: cancelPress is ID1-only');
-      if (nativeDryerInput) {
-        this._pendingNativeKey = null;
-        this._pendingNativeKeyPhysicalCode = null;
-        this._pendingNativeKeyReleased = false;
-        this._clearQueuedNativeKeys();
-      }
-      if (session.snapshot().holding === null) return session.snapshot();
-      // Approved ROP1-B326 (S24-01): cancelling the hold clears its pointer.
-      this._dryerHoldPointerId = null;
-      session.dispatch({ type: 'cancelPress' });
-      return this._afterAction();
-    },
-
     confirm() {
       this._requireLive();
       session.dispatch({ type: 'confirm' });
@@ -1039,7 +1077,13 @@ export function createMiniGameController(session, deps = {}) {
       session.dispatch({ type: 'timeout' });
       return this._afterAction();
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createLifecycleMethods(ctx) {
+  const { nativeKeyRender, nativeDryerInput, nativeAppTimer } = ctx;
+  return {
     setReady() {
       if (this.destroyed || this.finished || this.ready) return;
       this.ready = true;
@@ -1057,31 +1101,72 @@ export function createMiniGameController(session, deps = {}) {
         // revoke gas and retained input, even without another RAF transition.
         if (!want && ((this._nativeAppInactive && !nativeAppTimerHide)
           || (this._nativeAppInputInactive && !nativeAppInputHide))) {
-          this._nativeAppInactive = false;
-          this._nativeAppInputInactive = false;
-          this._pendingNativeKey = null;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._pendingNativeKeyReleased = false;
-          this._nativeSlateKeyHeld = false;
-          this._clearQueuedNativeKeys();
-          this._pendingNativeWallPoint = null;
-          this._pendingNativeDryerPoint = null;
-          this._pendingNativeSlatePoint = null;
-          this._pendingNativePuzzlePoint = null;
-          this._clearNativeLockInput();
-          this._nativeSlatePressedAt = null;
-          this._gesture.cancel();
-          this._cancelTransientHold();
-          this._syncTimer();
+          this._revokeInactiveAppState();
         }
         return this;
       }
-      if (nativeDryerInput && this.ready && !want) {
+      if (want) {
+        this.active = true;
+        this._resumeNativeAppShow(appNotification);
+        this._syncTimer();
+        return this;
+      }
+      this._beginNativeAppHide(appNotification, nativeAppTimerHide);
+      const keys = this._preserveNativeKeys(nativeAppInputHide);
+      const points = this._preserveNativePoints(nativeAppInputHide);
+      this.active = false;
+      this._applyNativeAppHide(keys, points, nativeAppTimerHide);
+      this._syncTimer();
+      return this;
+    },
+    pause() {
+      return this.setActive(false);
+    },
+
+    resume() {
+      return this.setActive(true);
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createHidePreserveMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, nativeAppTimer, signedDryerWallClock, patch, nativeNow } = ctx;
+  return {
+    _revokeInactiveAppState() {
+      this._nativeAppInactive = false;
+      this._nativeAppInputInactive = false;
+      this._pendingNativeKey = null;
+      this._pendingNativeKeyPhysicalCode = null;
+      this._pendingNativeKeyReleased = false;
+      this._nativeSlateKeyHeld = false;
+      this._clearQueuedNativeKeys();
+      this._pendingNativeWallPoint = null;
+      this._pendingNativeDryerPoint = null;
+      this._pendingNativeSlatePoint = null;
+      this._pendingNativePuzzlePoint = null;
+      this._clearNativeLockInput();
+      this._nativeSlatePressedAt = null;
+      this._gesture.cancel();
+      this._cancelTransientHold();
+      this._syncTimer();
+    },
+
+    _beginNativeAppHide(appNotification, nativeAppTimerHide) {
+      if (nativeAppTimer && appNotification === true) {
+        this._nativeAppHideAt = nativeNow();
+        // Approved ROP1-B84 (S21-27): the port pauses the gas clock on hide;
+        // the native MiniGame_HideNotify 0x53b50 leaves it running.
+        patch.fired('ROP1-B84', 'minigame.setActive.hideGasPause', { id: session.id });
+      }
+      if (nativeDryerInput && this.ready) {
         const hideClock = nativeNow();
         this.nowMs = this._inputNow(hideClock);
-        this._lastT = this._lastT === null ? hideClock : Math.max(this._lastT, hideClock);
+        this._lastT = this._lastT === null || signedDryerWallClock
+          ? hideClock : Math.max(this._lastT, hideClock);
+        this._nativeAppHideAt = hideClock;
       }
-      if (!want && appNotification === true && (nativeDryerInput || nativeKeyRender)) {
+      if (appNotification === true && (nativeDryerInput || nativeKeyRender)) {
         // v6 pauseGuestForActivity (198@0x00) runs cancelActiveTouches before
         // the pause lambda: one UP(20) per tracked id, ascending, each with
         // its pause stamp (grace on resume), exactly like a lift. Lock-hide
@@ -1090,123 +1175,214 @@ export function createMiniGameController(session, deps = {}) {
         try {
           const flushed = this._gesture.cancel();
           for (const entry of flushed) this._releaseFlushedPointer(entry.id, true);
-        } catch { /* hide boundary never fails */ }
+        } catch { /* expected: hide boundary never fails */ }
       }
-      if (nativeDryerInput && nativeAppTimerHide && this.ready && !this.finished) {
-        // Approved ROP1-B113 (S05-01, round 10): the APK retains an active ID1 keyboard hold and _lMouseCTime across HideNotify while Android drops hidden key-up; the port releases a live dryer hold at the hide clock before deactivating.
-        const dryerSnap = session.snapshot();
-        if (dryerSnap.popup === -1 && (dryerSnap.holding !== null || session.abandonedHold !== null)) {
-          this.release({ keyRelease: true, atMs: this.nowMs });
-        }
+      if (!(nativeDryerInput && nativeAppTimerHide && this.ready && !this.finished)) return;
+      // Approved ROP1-B113 (S05-01, round 10): the APK retains an active ID1 keyboard hold and _lMouseCTime across HideNotify while Android drops hidden key-up; the port releases a live dryer hold at the hide clock before deactivating.
+      if (!patch.enabled('ROP1-B113')) return;
+      const dryerSnap = session.snapshot();
+      if (dryerSnap.popup === -1 && (dryerSnap.holding !== null || session.abandonedHold !== null)) {
+        patch.fired('ROP1-B113', 'dryer.setActive.hideRelease', { cell: dryerSnap.holding?.index ?? null });
+        this.release({ keyRelease: true, atMs: this.nowMs });
       }
-      const preserveWallPoint = nativeAppInputHide && session.id === 0 && !this.finished
-        && this._pendingNativeWallPoint !== null;
-      const preserveDryerPoint = nativeAppInputHide && session.id === 1 && !this.finished
-        && this._pendingNativeDryerPoint !== null;
+    },
+
+    _preserveNativeKeys(nativeAppInputHide) {
+      if (!nativeAppInputHide || this.finished) {
+        return { oneShotKey: false, slateKey: false, pendingAction: null };
+      }
       const snap = session.snapshot();
       const pendingAction = this._pendingNativeKey !== null
         ? minigameKeyAction(session.id, this._pendingNativeKey, snap)
         : null;
+      return {
+        oneShotKey: this._preserveOneShotKey(snap, pendingAction),
+        slateKey: this._preserveSlateKey(snap),
+        pendingAction,
+      };
+    },
+
+    _preserveOneShotKey(snap, pendingAction) {
       // Intro and result ACKs use the common key slot before the ID-specific map.
       // Approved ROP1-B103 (S14-03, round 9): the APK retains ignored popup keys across HideNotify while Android drops hidden key-up; the port clears ignored S14 popup keys on Hide while keeping admitted confirm/cancel keys and B45 short-press taps.
       // Approved ROP1-B113 (S05-01, round 10): the APK retains ignored ID0/ID1 popup keys across HideNotify while Android drops hidden key-up; the port clears ignored wall/dryer popup keys on Hide while keeping admitted confirm/cancel keys and B45 short-press taps.
-      const preservePopupKey = [0, 2, 3].includes(snap.popup) && (
-        pendingAction?.kind === 'confirm'
-        || pendingAction?.kind === 'cancel'
-      );
-      const preserveOneShotKey = nativeAppInputHide && !this.finished && this._pendingNativeKey !== null
+      const popupAck = pendingAction?.kind === 'confirm' || pendingAction?.kind === 'cancel';
+      const strictPopupLatch = [0, 1].includes(session.id)
+        ? !patch.enabled('ROP1-B113')
+        : !patch.enabled('ROP1-B103');
+      const preservePopupKey = [0, 2, 3].includes(snap.popup) && (popupAck || strictPopupLatch);
+      const strictDryerLatch = nativeDryerInput && !patch.enabled('ROP1-B113')
+        && this._pendingNativeKey !== null;
+      const preserveOneShotKey = this._pendingNativeKey !== null
         && (preservePopupKey
+          || strictDryerLatch
           || (snap.popup === -1 && (
             [0, 2, 4, 5, 6].includes(session.id)
             // Approved ROP1-B224 (S13-01): a direction tap released before Render was already cleared by the APK key-up, so Hide drops the retained ID1 move; a still-held direction keeps the B113 latch.
             || (session.id === 1 && pendingAction?.kind !== 'hold'
               && !this._pendingNativeKeyReleased)
           )));
-      const preserveLockPoint = nativeAppInputHide && [4, 5, 6].includes(session.id) && !this.finished
-        && this._pendingNativeLockPoint !== null;
-      const preservePuzzlePoint = nativeAppInputHide && session.id === 2 && !this.finished
-        && this._pendingNativePuzzlePoint !== null;
-      const preserveSlatePoint = nativeAppInputHide && session.id === 3 && !this.finished
-        && this._pendingNativeSlatePoint !== null;
+      if (this._pendingNativeKey !== null && [0, 2, 3].includes(snap.popup) && !popupAck) {
+        if ([0, 1].includes(session.id)) {
+          patch.fired('ROP1-B113', 'wallDryer.setActive.hideIgnoredPopupKey', { id: session.id, popup: snap.popup });
+        } else {
+          patch.fired('ROP1-B103', 'slate.setActive.hideIgnoredPopupKey', { id: session.id, popup: snap.popup });
+        }
+      }
+      return preserveOneShotKey;
+    },
+
+    _preserveSlateKey(snap) {
       // MiniGame_HideNotify 0x53b50..0x53b8c touches only the sound and the
       // ID4..6 lock direction: it leaves the ID3 key latch (_iKeyCode,
       // 0x53ff0/0x53f20) and its callback stamp intact.
       // Approved ROP1-B103 (S14-03, round 9): the APK keeps a held ID3 slate direction and press stamp across HideNotify while Android drops hidden key-up; the port clears a held slate direction on Hide while keeping selector/CLR/unused keys and the B45 short-press latch.
-      const preserveSlateKey = nativeAppInputHide && session.id === 3 && snap.popup === -1
+      const preserveSlateKey = session.id === 3 && snap.popup === -1
         && this._pendingNativeKey !== null && this._nativeSlatePressedAt !== null
-        && !this._nativeSlateKeyHeld;
-      this.active = want;
-      if (want) {
-        // Approved ROP1-B379 (S18-01): the APK burns Dry steam grace/cooling across Hide/Show (wall clock, Dry struct untouched); the port pauses them by re-anchoring the frame clock here so the hidden span never enters nowMs and grace/cooling resume from their hide values. A tracked hold was already released with its pause stamp above. A backward Show sample never lowers the Hide high-water anchor (same Math.max floor as Hide and _frame), so a backward sample charges no time on the first resumed Process. The floor applies only to a paired Dryer app Hide/Show (appNotification true with a preceding app Hide in _nativeAppInactive, read before it is cleared); ordinary pause()/resume() and app Show after an ordinary pause keep the base anchor (re-anchor to nativeNow()).
-        const pairedDryerAppShow = nativeDryerInput && appNotification === true && this._nativeAppInactive;
-        this._lastT = pairedDryerAppShow ? (this._lastT === null ? nativeNow() : Math.max(this._lastT, nativeNow())) : (nativeDryerInput ? nativeNow() : null);
-        this._nativeAppInactive = false;
-        this._nativeAppInputInactive = false;
-        this._schedule();
-      } else {
-        this._nativeAppInactive = nativeAppTimerHide;
-        this._nativeAppInputInactive = preserveWallPoint || preserveDryerPoint || preserveOneShotKey
-          || preservePuzzlePoint || preserveSlatePoint || preserveSlateKey || preserveLockPoint;
-        this._stopFrames();
-        // Retained one-shot keys are consumed only in the first Render
-        // after Show; a delivered UP cancels the key first.
-        if (!preserveOneShotKey && !preserveSlateKey) {
-          this._pendingNativeKey = null;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._pendingNativeKeyReleased = false;
-          this._nativeSlateKeyHeld = false;
-          this._clearQueuedNativeKeys();
-        } else if (this._queuedNativeKeys.length > 0) {
-          if (session.id === 3) {
-            this._queuedNativeKeys = this._queuedNativeKeys.filter(entry => !entry.slateKeyHeld);
-            for (const entry of this._queuedNativeKeys) {
-              if (entry.released && minigameKeyAction(3, entry.event)?.kind === 'move') {
-                entry.slatePressedAt = 0;
-              }
-            }
-          } else if (session.id === 1) {
-            this._queuedNativeKeys = this._queuedNativeKeys.filter(
-              entry => minigameKeyAction(1, entry.event)?.kind !== 'hold',
-            );
-          }
-          // Android drops the hidden key-up (v6 lambda$queueKey 0x3cea8), and
-          // the guest keeps only one _iKeyCode slot (MiniGame_KeyPressed
-          // 0x54010..0x54018) which the first resumed active KeyProc clears
-          // (0x54440). Retire the hidden physical holds of the B45/B130 queue
-          // too, so a held tail cannot come back as a held key after Show and
-          // swallow the result-popup acknowledgement. Released one-shot taps
-          // keep their admitted action.
-          for (const entry of this._queuedNativeKeys) {
-            if (!entry.released) {
-              entry.released = true;
-              entry.slateKeyHeld = false;
-            }
-          }
-        }
-        // HideNotify keeps XY in every popup; resumed Render checks it
-        // before KeyProc, including intro/result ANY-touch ACKs.
-        if (!preserveSlatePoint) this._pendingNativeSlatePoint = null;
-        if (!preservePuzzlePoint) this._pendingNativePuzzlePoint = null;
-        if (!preserveWallPoint) this._pendingNativeWallPoint = null;
-        if (!preserveDryerPoint) this._pendingNativeDryerPoint = null;
-        // Hide writes only lock direction (+6) to FF. Keep the pending XY
-        // and the press/release/counter. Approved ROP1-B48 (S14-08): the
-        // APK clocks only IDs 4 and 5; the port keeps ID6 on that clock too.
-        if (preserveLockPoint) this._nativeLockDirection = null;
-        else this._clearNativeLockInput();
-        if (!preserveSlateKey) this._nativeSlatePressedAt = null;
-        else if (this._pendingNativeKeyReleased && pendingAction?.kind === 'move') this._nativeSlatePressedAt = 0;
-        if (!(nativeDryerInput && nativeAppTimerHide)) {
-          // Abandoned gestures leave no tracked finger: an ordinary pause has
-          // no v6 counterpart and stays silent, like legacy app-hide cleanup.
-          this._gesture.cancel();
-          this._cancelTransientHold();
-        }
+        && (!this._nativeSlateKeyHeld || !patch.enabled('ROP1-B103'));
+      if (patch.enabled('ROP1-B103') && session.id === 3 && this._nativeSlateKeyHeld) {
+        patch.fired('ROP1-B103', 'slate.setActive.hideHeldDirection', null);
       }
-      this._syncTimer();
-      return this;
+      return preserveSlateKey;
     },
 
+    _preserveNativePoints(nativeAppInputHide) {
+      if (!nativeAppInputHide || this.finished) {
+        return { wall: false, dryer: false, lock: false, puzzle: false, slate: false };
+      }
+      return {
+        wall: session.id === 0 && this._pendingNativeWallPoint !== null,
+        dryer: session.id === 1 && this._pendingNativeDryerPoint !== null,
+        lock: [4, 5, 6].includes(session.id) && this._pendingNativeLockPoint !== null,
+        puzzle: session.id === 2 && this._pendingNativePuzzlePoint !== null,
+        slate: session.id === 3 && this._pendingNativeSlatePoint !== null,
+      };
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createHideApplyMethods(ctx) {
+  const { session, nativeDryerInput, nativeAppTimer, signedDryerWallClock, patch, nativeNow } = ctx;
+  return {
+    _applyNativeAppHide(keys, points, nativeAppTimerHide) {
+      this._nativeAppInactive = nativeAppTimerHide;
+      this._nativeAppInputInactive = points.wall || points.dryer || keys.oneShotKey
+        || points.puzzle || points.slate || keys.slateKey || points.lock;
+      this._stopFrames();
+      // Retained one-shot keys are consumed only in the first Render
+      // after Show; a delivered UP cancels the key first.
+      if (!keys.oneShotKey && !keys.slateKey) {
+        this._pendingNativeKey = null;
+        this._pendingNativeKeyPhysicalCode = null;
+        this._pendingNativeKeyReleased = false;
+        this._nativeSlateKeyHeld = false;
+        this._clearQueuedNativeKeys();
+      } else {
+        this._retireHiddenNativeQueue();
+      }
+      // HideNotify keeps XY in every popup; resumed Render checks it
+      // before KeyProc, including intro/result ANY-touch ACKs.
+      if (!points.slate) this._pendingNativeSlatePoint = null;
+      if (!points.puzzle) this._pendingNativePuzzlePoint = null;
+      if (!points.wall) this._pendingNativeWallPoint = null;
+      if (!points.dryer) this._pendingNativeDryerPoint = null;
+      // Hide writes only lock direction (+6) to FF. Keep the pending XY
+      // and the press/release/counter. Approved ROP1-B48 (S14-08): the
+      // APK clocks only IDs 4 and 5; the port keeps ID6 on that clock too.
+      if (points.lock) this._nativeLockDirection = null;
+      else this._clearNativeLockInput();
+      if (!keys.slateKey) this._nativeSlatePressedAt = null;
+      else if (this._pendingNativeKeyReleased && keys.pendingAction?.kind === 'move') this._nativeSlatePressedAt = 0;
+      if (!(nativeDryerInput && nativeAppTimerHide)) {
+        // Abandoned gestures leave no tracked finger: an ordinary pause has
+        // no v6 counterpart and stays silent, like legacy app-hide cleanup.
+        this._gesture.cancel();
+        this._cancelTransientHold();
+      }
+    },
+
+    _retireHiddenNativeQueue() {
+      if (this._queuedNativeKeys.length === 0) return;
+      if (session.id === 3 && patch.enabled('ROP1-B103')) {
+        this._queuedNativeKeys = this._queuedNativeKeys.filter(entry => !entry.slateKeyHeld);
+        for (const entry of this._queuedNativeKeys) {
+          if (entry.released && minigameKeyAction(3, entry.event)?.kind === 'move') {
+            entry.slatePressedAt = 0;
+          }
+        }
+      } else if (session.id === 1) {
+        this._queuedNativeKeys = this._queuedNativeKeys.filter(
+          entry => minigameKeyAction(1, entry.event)?.kind !== 'hold',
+        );
+      }
+      // Android drops the hidden key-up (v6 lambda$queueKey 0x3cea8), and
+      // the guest keeps only one _iKeyCode slot (MiniGame_KeyPressed
+      // 0x54010..0x54018) which the first resumed active KeyProc clears
+      // (0x54440). Retire the hidden physical holds of the B45/B130 queue
+      // too, so a held tail cannot come back as a held key after Show and
+      // swallow the result-popup acknowledgement. Released one-shot taps
+      // keep their admitted action.
+      for (const entry of this._queuedNativeKeys) {
+        if (!entry.released) {
+          entry.released = true;
+          entry.slateKeyHeld = false;
+        }
+      }
+    },
+
+    _resumeNativeAppShow(appNotification) {
+      const pairedAppShow = appNotification === true && this._nativeAppInactive;
+      if (pairedAppShow && nativeDryerInput) {
+        // Approved ROP1-B379 (S18-01): the APK burns Dry steam grace/cooling across Hide/Show (wall clock, Dry struct untouched); the port pauses them by re-anchoring the frame clock here so the hidden span never enters nowMs and grace/cooling resume from their hide values. A tracked hold was already released with its pause stamp above. A backward Show sample never lowers the Hide high-water anchor (same Math.max floor as Hide and _frame), so a backward sample charges no time on the first resumed Process. The floor applies only to a paired Dryer app Hide/Show (appNotification true with a preceding app Hide in _nativeAppInactive, read before it is cleared); ordinary pause()/resume() and app Show after an ordinary pause keep the base anchor (re-anchor to nativeNow()). Signed dryer spans (ROP1-B70/ROP1-B83 both disabled) re-anchor instead, preserving a backward hidden span.
+        if (!patch.enabled('ROP1-B379')) this._chargeHiddenSpan();
+        else patch.fired('ROP1-B379', 'dryer.setActive.showClockAnchor', null);
+      } else if (pairedAppShow && nativeAppTimer && !patch.enabled('ROP1-B84')) {
+        // Strict ROP1-B84: MiniGame_HideNotify/ShowNotify 0x53b50/0x53b08
+        // leave the gas clock running; charge the hidden wall span so the
+        // player pays for it, without relying on DOM visibility events.
+        this._chargeHiddenSpan();
+      }
+      if (nativeDryerInput) {
+        const keepHiddenHeat = pairedAppShow && patch.enabled('ROP1-B379')
+          && !patch.enabled('ROP1-B113') && session.snapshot().holding !== null;
+        if (keepHiddenHeat) {
+          // Strict ROP1-B113 keeps the native absolute _lMouseCTime: leave the
+          // hide anchor so the first resumed KeyProc charges hidden heating.
+          if (this._lastT === null) this._lastT = nativeNow();
+        } else if (pairedAppShow) {
+          // Signed dryer spans re-anchor to the Show sample; every other
+          // paired app Show keeps the Hide high-water floor above.
+          this._lastT = this._lastT === null || signedDryerWallClock
+            ? nativeNow() : Math.max(this._lastT, nativeNow());
+        } else {
+          // Ordinary pause()/resume() has no app high-water floor.
+          this._lastT = nativeNow();
+        }
+      } else {
+        this._lastT = null;
+      }
+      this._nativeAppInactive = false;
+      this._nativeAppInputInactive = false;
+      this._nativeAppHideAt = null;
+      this._schedule();
+    },
+
+    /** Charge a hidden app span to the native gas/heat clock (strict only). */
+    _chargeHiddenSpan() {
+      const hideAt = this._nativeAppHideAt;
+      if (hideAt === null) return;
+      const hiddenMs = nativeNow() - hideAt;
+      if (Number.isFinite(hiddenMs) && (hiddenMs > 0 || signedDryerWallClock)) this.nowMs += hiddenMs;
+      this._nativeAppHideAt = null;
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createMiscMethods(ctx) {
+  const { session, nativeKeyRender } = ctx;
+  return {
     /**
      * Ordinary pause-boundary cleanup: abandon a transient ID1 hold without
      * scoring a release (no release timestamp, no decay grace), so a
@@ -1224,19 +1400,10 @@ export function createMiniGameController(session, deps = {}) {
           this.session.dispatch({ type: 'cancelPress' });
         }
       } catch {
-        // Pause boundary never fails: guards, popups, and finished
+        // expected: pause boundary never fails; guards, popups, and finished
         // sessions all fall through with the hold untouched-or-absent.
       }
     },
-
-    pause() {
-      return this.setActive(false);
-    },
-
-    resume() {
-      return this.setActive(true);
-    },
-
     sync() {
       if (this.destroyed) return null;
       if (nativeKeyRender && this.finished) return session.snapshot();
@@ -1248,168 +1415,247 @@ export function createMiniGameController(session, deps = {}) {
       this._checkFinish();
       return session.snapshot();
     },
+  };
+}
 
+/** Controller method group (behaviour-neutral extraction). */
+function createRouteMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, patch, nativeNow } = ctx;
+  return {
     // [audit-J1] Native key routing for minigames 0..6
     routeKeyEvent(event) {
       if (this.destroyed || !this.ready || !this.active || this.finished) return { handled: false, action: null };
       if ((nativeDryerInput || nativeKeyRender) && globalThis.document?.hidden === true) return { handled: false, action: null };
       const snap = session.snapshot();
-      if (nativeKeyRender) {
-        const normalized = normalizedNativeKey(event);
-        if (normalized === null) return { handled: false, action: null };
-        // Approved ROP1-B127 (S13-V01, round 14): MiniGame_KeyPressed 0x53ff0 latches any ACTION_DOWN when _iKeyCode is -9999 (no repeat filter); KeyProc 0x542f8..0x54390 / 0x54360..0x5438c then acknowledges popup 0/2/3 on OK (-5), '5' (0x35) or CLR (-16). The port drops only auto-repeating acknowledge keys (confirm/cancel) while a popup is open; other repeats still occupy the first-key slot (0x54010..0x5402c / 0x5430c).
-        if (snap.popup !== -1 && event?.repeat === true
-          && ['confirm', 'cancel'].includes(minigameKeyAction(session.id, normalized, snap)?.kind)) {
-          return { handled: true, action: null, pending: false };
-        }
-        // Approved ROP1-B130 (S14-01, round 14): the APK drops every key-down while _iKeyCode != -9999 (MiniGame_KeyPressed 0x54010..0x54018); the port allows a press when the latched key is no longer physically held, queuing it after any released unconsumed action retained by ROP1-B45 (popup ack stays single-action), and popup touch acknowledgement is never swallowed.
-        if (snap.popup !== -1 && event?.touchAck === true) {
-          this._clearQueuedNativeKeys();
-          this._pendingNativeKey = normalized;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._nativeKeyConsumed = false;
-          this._pendingNativeKeyReleased = false;
-          if (session.id === 3) this._nativeSlatePressedAt = nativeNow();
-          this._nativeSlateKeyHeld = false;
-          return { handled: true, action: null, pending: true };
-        }
-        // MiniGame_checkTouchPoint ID0 branch 0x532a4..0x5334c stores the
-        // touched region, then calls MiniGame_KeyPressed(-5). That down is
-        // dropped while the newest queued key is still held (it owns
-        // _iKeyCode; 0x54010..0x54018) and replaces a released key
-        // (0x54010..0x5402c) instead of joining the keyboard B45/B130 queue.
-        const pointerOk = event?.pointer === true;
-        const physicalCode = pointerOk ? null : physicalNativeKeyCode(event);
-        if (pointerOk) {
-          // KeyPressed(-5/-16) returns at 0x54018 while _iKeyCode is owned. The
-          // newest chained key that is still down owns it; the older released
-          // taps were cleared by their key-ups (0x53f54..0x53f60). The
-          // promoted held key keeps its ID3 press stamp/direction latch
-          // (KeyProc 0x54b9c) exactly like a queue promotion.
-          const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
-          if (tail && !tail.released) {
-            this._pendingNativeKey = tail.event;
-            this._pendingNativeKeyPhysicalCode = tail.physicalCode ?? null;
-            this._nativeKeyConsumed = false;
-            this._pendingNativeKeyReleased = false;
-            if (session.id === 3) {
-              this._nativeSlatePressedAt = tail.slatePressedAt;
-              this._nativeSlateKeyHeld = tail.slateKeyHeld;
-            }
-            this._clearQueuedNativeKeys();
-            return { handled: true, action: null, pending: true };
-          }
-          this._clearQueuedNativeKeys();
-        }
-        if (!pointerOk && this._queuedNativeKeys.length > 0) {
-          const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
-          if (tail.released
-            && !(isPopupAckAction(session.id, this._pendingNativeKey, snap)
-              && isPopupAckAction(session.id, normalized, snap))) {
-            const postSnap = snap.popup === 0 && isPopupAckAction(session.id, this._pendingNativeKey, snap)
-              ? { ...snap, popup: -1 }
-              : snap;
-            if (!hasEffectiveNativeKeyAction(session.id, tail.event, postSnap) || this._queuedNativeKeys.length >= 8) {
-              this._queuedNativeKeys[this._queuedNativeKeys.length - 1] = makeQueuedNativeKeyEntry(normalized, physicalCode);
-            } else {
-              this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode));
-            }
-          }
-          return { handled: true, action: null, pending: true };
-        }
-        if (!pointerOk && this._pendingNativeKey !== null && this._pendingNativeKeyReleased
-          && hasEffectiveNativeKeyAction(session.id, this._pendingNativeKey, snap)
-          && !(isPopupAckAction(session.id, this._pendingNativeKey, snap)
-            && isPopupAckAction(session.id, normalized, snap))) {
-          this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode));
-          return { handled: true, action: null, pending: true };
-        }
-        const canTakeLatch = this._pendingNativeKey === null || this._pendingNativeKeyReleased;
-        if (canTakeLatch) {
-          this._pendingNativeKey = normalized;
-          this._pendingNativeKeyPhysicalCode = physicalCode;
-          this._nativeKeyConsumed = false;
-          this._pendingNativeKeyReleased = false;
-          if (session.id === 3) this._nativeSlatePressedAt = nativeNow();
-          // GameFrame_IsDirectionKey 0x3c43c is true for -1..-4 and ASCII
-          // 0x32/0x34/0x36/0x38 ('2','4','6','8'). ID3 KeyProc 0x54474
-          // routes those to Sla_Move, and 0x54b9c retains them while held.
-          this._nativeSlateKeyHeld = session.id === 3
-            && minigameKeyAction(3, normalized)?.kind === 'move';
-        }
+      if (nativeKeyRender) return this._routeNativeRenderKeyDown(event, snap);
+      if (nativeDryerInput) return this._routeNativeDryerKeyDown(event, snap);
+      return this._routeLegacyKeyDown(event, snap);
+    },
+
+    _routeNativeRenderKeyDown(event, snap) {
+      const normalized = normalizedNativeKey(event);
+      if (normalized === null) return { handled: false, action: null };
+      if (this._dropRepeatingPopupAck(event, snap, normalized)) {
+        return { handled: true, action: null, pending: false };
+      }
+      // Approved ROP1-B130 (S14-01, round 14): the APK drops every key-down while _iKeyCode != -9999 (MiniGame_KeyPressed 0x54010..0x54018); the port allows a press when the latched key is no longer physically held, queuing it after any released unconsumed action retained by ROP1-B45 (popup ack stays single-action), and popup touch acknowledgement is never swallowed.
+      if (snap.popup !== -1 && event?.touchAck === true) {
+        return this._admitPopupTouchAck(normalized, false);
+      }
+      const physicalCode = event?.pointer === true ? null : physicalNativeKeyCode(event);
+      return this._admitNativeKeyDown(event, snap, normalized, physicalCode);
+    },
+
+    _dropRepeatingPopupAck(event, snap, normalized) {
+      // Approved ROP1-B127 (S13-V01, round 14): MiniGame_KeyPressed 0x53ff0 latches any ACTION_DOWN when _iKeyCode is -9999 (no repeat filter); KeyProc 0x542f8..0x54390 / 0x54360..0x5438c then acknowledges popup 0/2/3 on OK (-5), '5' (0x35) or CLR (-16). The port drops only auto-repeating acknowledge keys (confirm/cancel) while a popup is open; other repeats still occupy the first-key slot (0x54010..0x5402c / 0x5430c).
+      if (snap.popup === -1 || event?.repeat !== true) return false;
+      const kind = minigameKeyAction(session.id, normalized, snap)?.kind;
+      if (!['confirm', 'cancel'].includes(kind) || !patch.enabled('ROP1-B127')) return false;
+      patch.fired('ROP1-B127', 'minigame.routeKeyEvent.repeatAck', { popup: snap.popup, id: session.id });
+      return true;
+    },
+
+    _admitPopupTouchAck(normalized, dryer) {
+      const occupied = this._pendingNativeKey !== null;
+      if (!patch.enabled('ROP1-B130')) {
+        if (occupied) return { handled: true, action: null, pending: true };
+      } else if (occupied) {
+        patch.fired('ROP1-B130', 'minigame.routeKeyEvent.popupTouchAck', { id: session.id });
+      }
+      this._clearQueuedNativeKeys();
+      this._pendingNativeKey = normalized;
+      this._pendingNativeKeyPhysicalCode = null;
+      this._nativeKeyConsumed = false;
+      this._pendingNativeKeyReleased = false;
+      if (dryer) {
+        this._nativeDryerPressRevision++;
+      } else {
+        if (session.id === 3) this._nativeSlatePressedAt = nativeNow();
+        this._nativeSlateKeyHeld = false;
+      }
+      return { handled: true, action: null, pending: true };
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createAdmitMethods(ctx) {
+  const { session, patch, nativeNow } = ctx;
+  return {
+    _admitNativeKeyDown(event, snap, normalized, physicalCode) {
+      if (event?.pointer === true) return this._admitPointerNativeKey(normalized);
+      if (!patch.enabled('ROP1-B130')) return this._admitSingleLatchKey(normalized, physicalCode);
+      if (this._queuedNativeKeys.length > 0) return this._queueNativeKeyDown(normalized, physicalCode, snap);
+      if (this._pendingNativeKey !== null && this._pendingNativeKeyReleased
+        && hasEffectiveNativeKeyAction(session.id, this._pendingNativeKey, snap)
+        && !(isPopupAckAction(session.id, this._pendingNativeKey, snap)
+          && isPopupAckAction(session.id, normalized, snap))) {
+        patch.fired('ROP1-B130', 'minigame.routeKeyEvent.queueReleasedPress', { id: session.id });
+        this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode, session.id, nativeNow));
         return { handled: true, action: null, pending: true };
       }
-      if (nativeDryerInput) {
-        const normalized = normalizedNativeKey(event);
-        if (normalized === null) return { handled: false, action: null };
-        // Approved ROP1-B127 (S13-V01, round 14): MiniGame_KeyPressed 0x53ff0 latches any ACTION_DOWN when _iKeyCode is -9999 (no repeat filter); KeyProc 0x542f8..0x54390 / 0x54360..0x5438c then acknowledges popup 0/2/3 on OK (-5), '5' (0x35) or CLR (-16). The port drops only auto-repeating acknowledge keys (confirm/cancel) while a popup is open; other repeats still occupy the first-key slot (0x54010..0x5402c / 0x5430c).
-        if (snap.popup !== -1 && event?.repeat === true
-          && ['confirm', 'cancel'].includes(minigameKeyAction(session.id, normalized, snap)?.kind)) {
-          return { handled: true, action: null, pending: false };
+      const canTakeLatch = this._pendingNativeKey === null || this._pendingNativeKeyReleased;
+      if (canTakeLatch) {
+        if (this._pendingNativeKey !== null) {
+          patch.fired('ROP1-B130', 'minigame.routeKeyEvent.reclaimReleasedLatch', { id: session.id });
         }
-        // Approved ROP1-B130 (S14-01, round 14): the APK drops every key-down while _iKeyCode != -9999 (MiniGame_KeyPressed 0x54010..0x54018); the port allows a press when the latched key is no longer physically held, queuing it after any released unconsumed popup acknowledgement retained by ROP1-B45 (popup ack stays single-action), and popup touch acknowledgement is never swallowed.
-        if (snap.popup !== -1 && event?.touchAck === true) {
-          this._clearQueuedNativeKeys();
-          this._pendingNativeKey = normalized;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._nativeKeyConsumed = false;
-          this._pendingNativeKeyReleased = false;
-          this._nativeDryerPressRevision++;
-          return { handled: true, action: null, pending: true };
+        this._takeNativeKeyLatch(normalized, physicalCode);
+      }
+      return { handled: true, action: null, pending: true };
+    },
+
+    _admitSingleLatchKey(normalized, physicalCode) {
+      // Native MiniGame_KeyPressed 0x54010..0x54018 drops every key-down while
+      // _iKeyCode is occupied; only a fully cleared latch takes a new key.
+      if (this._pendingNativeKey !== null) return { handled: true, action: null, pending: true };
+      this._takeNativeKeyLatch(normalized, physicalCode);
+      return { handled: true, action: null, pending: true };
+    },
+
+    _takeNativeKeyLatch(normalized, physicalCode) {
+      this._pendingNativeKey = normalized;
+      this._pendingNativeKeyPhysicalCode = physicalCode;
+      this._nativeKeyConsumed = false;
+      this._pendingNativeKeyReleased = false;
+      if (session.id === 3) this._nativeSlatePressedAt = nativeNow();
+      // GameFrame_IsDirectionKey 0x3c43c is true for -1..-4 and ASCII
+      // 0x32/0x34/0x36/0x38 ('2','4','6','8'). ID3 KeyProc 0x54474
+      // routes those to Sla_Move, and 0x54b9c retains them while held.
+      this._nativeSlateKeyHeld = session.id === 3
+        && minigameKeyAction(3, normalized)?.kind === 'move';
+    },
+
+    _admitPointerNativeKey(normalized) {
+      if (!patch.enabled('ROP1-B130')) return this._admitSingleLatchKey(normalized, null);
+      // KeyPressed(-5/-16) returns at 0x54018 while _iKeyCode is owned. The
+      // newest chained key that is still down owns it; the older released
+      // taps were cleared by their key-ups (0x53f54..0x53f60). The
+      // promoted held key keeps its ID3 press stamp/direction latch
+      // (KeyProc 0x54b9c) exactly like a queue promotion.
+      const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
+      if (tail && !tail.released) {
+        if (this._pendingNativeKey !== null) {
+          patch.fired('ROP1-B130', 'minigame.routeKeyEvent.promoteHeldPointer', { id: session.id });
         }
-        const physicalCode = physicalNativeKeyCode(event);
-        if (this._queuedNativeKeys.length > 0) {
-          const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
-          if (tail.released
-            && !(isPopupAckAction(1, this._pendingNativeKey, snap)
-              && isPopupAckAction(1, normalized, snap))) {
-            const postSnap = snap.popup === 0 && isPopupAckAction(1, this._pendingNativeKey, snap)
-              ? { ...snap, popup: -1 }
-              : snap;
-            if (!hasEffectiveNativeKeyAction(1, tail.event, postSnap) || this._queuedNativeKeys.length >= 8) {
-              this._queuedNativeKeys[this._queuedNativeKeys.length - 1] = makeQueuedNativeKeyEntry(normalized, physicalCode);
-            } else {
-              this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode));
-            }
-          }
-          return { handled: true, action: null, pending: true };
+        this._pendingNativeKey = tail.event;
+        this._pendingNativeKeyPhysicalCode = tail.physicalCode ?? null;
+        this._nativeKeyConsumed = false;
+        this._pendingNativeKeyReleased = false;
+        if (session.id === 3) {
+          this._nativeSlatePressedAt = tail.slatePressedAt;
+          this._nativeSlateKeyHeld = tail.slateKeyHeld;
         }
-        if (this._pendingNativeKey !== null && this._pendingNativeKeyReleased
-          && hasEffectiveNativeKeyAction(1, this._pendingNativeKey, snap)
-          && !(isPopupAckAction(1, this._pendingNativeKey, snap)
-            && isPopupAckAction(1, normalized, snap))) {
-          this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode));
-          return { handled: true, action: null, pending: true };
-        }
-        const canTakeLatch = this._pendingNativeKey === null || this._pendingNativeKeyReleased;
-        if (canTakeLatch) {
-          this._pendingNativeKey = normalized;
-          this._pendingNativeKeyPhysicalCode = physicalCode;
-          this._nativeKeyConsumed = false;
-          this._pendingNativeKeyReleased = false;
-          // First-key ownership is shared by directions and OK. Only
-          // admitted active OK has a callback timestamp/hold side effect.
-          const action = minigameKeyAction(1, normalized, snap);
-          // KeyPressed resets _iPlayMotCnt only for a newly admitted OK,
-          // even if release/new-press share a clock or backdated heat stamp.
-          if (action?.kind === 'hold' || action?.kind === 'confirm') {
-            this._nativeDryerPressRevision++;
-          }
-          if (snap.popup === -1 && action?.kind === 'hold') {
-            session.dispatch({ type: 'press', index: snap.selected, atMs: this._inputNow() });
-            // Approved ROP1-B326 (S24-01): a keyboard hold has no pointer.
-            this._dryerHoldPointerId = null;
-            this._afterAction();
-          }
-        }
+        this._clearQueuedNativeKeys();
         return { handled: true, action: null, pending: true };
       }
+      this._clearQueuedNativeKeys();
+      if (this._pendingNativeKey === null || this._pendingNativeKeyReleased) {
+        if (this._pendingNativeKey !== null) {
+          patch.fired('ROP1-B130', 'minigame.routeKeyEvent.pointerReclaim', { id: session.id });
+        }
+        this._takeNativeKeyLatch(normalized, null);
+      }
+      return { handled: true, action: null, pending: true };
+    },
+
+    _queueNativeKeyDown(normalized, physicalCode, snap) {
+      const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
+      if (tail.released
+        && !(isPopupAckAction(session.id, this._pendingNativeKey, snap)
+          && isPopupAckAction(session.id, normalized, snap))) {
+        const postSnap = snap.popup === 0 && isPopupAckAction(session.id, this._pendingNativeKey, snap)
+          ? { ...snap, popup: -1 }
+          : snap;
+        if (!hasEffectiveNativeKeyAction(session.id, tail.event, postSnap) || this._queuedNativeKeys.length >= 8) {
+          this._queuedNativeKeys[this._queuedNativeKeys.length - 1] = makeQueuedNativeKeyEntry(normalized, physicalCode, session.id, nativeNow);
+        } else {
+          this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode, session.id, nativeNow));
+        }
+      }
+      return { handled: true, action: null, pending: true };
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createDryerRouteMethods(ctx) {
+  const { session, patch, nativeNow } = ctx;
+  return {
+    _routeNativeDryerKeyDown(event, snap) {
+      const normalized = normalizedNativeKey(event);
+      if (normalized === null) return { handled: false, action: null };
+      if (this._dropRepeatingPopupAck(event, snap, normalized)) {
+        return { handled: true, action: null, pending: false };
+      }
+      if (snap.popup !== -1 && event?.touchAck === true) {
+        return this._admitPopupTouchAck(normalized, true);
+      }
+      const physicalCode = physicalNativeKeyCode(event);
+      return this._admitDryerKeyDown(normalized, physicalCode, snap);
+    },
+
+    _admitDryerKeyDown(normalized, physicalCode, snap) {
+      if (!patch.enabled('ROP1-B130')) {
+        if (this._pendingNativeKey !== null) return { handled: true, action: null, pending: true };
+        this._takeNativeDryerLatch(normalized, physicalCode, snap);
+        return { handled: true, action: null, pending: true };
+      }
+      if (this._queuedNativeKeys.length > 0) return this._queueNativeKeyDown(normalized, physicalCode, snap);
+      if (this._pendingNativeKey !== null && this._pendingNativeKeyReleased
+        && hasEffectiveNativeKeyAction(1, this._pendingNativeKey, snap)
+        && !(isPopupAckAction(1, this._pendingNativeKey, snap)
+          && isPopupAckAction(1, normalized, snap))) {
+        patch.fired('ROP1-B130', 'minigame.routeKeyEvent.dryerQueueReleasedPress', { id: 1 });
+        this._queuedNativeKeys.push(makeQueuedNativeKeyEntry(normalized, physicalCode, session.id, nativeNow));
+        return { handled: true, action: null, pending: true };
+      }
+      const canTakeLatch = this._pendingNativeKey === null || this._pendingNativeKeyReleased;
+      if (canTakeLatch) {
+        if (this._pendingNativeKey !== null) {
+          patch.fired('ROP1-B130', 'minigame.routeKeyEvent.dryerReclaimReleasedLatch', { id: 1 });
+        }
+        this._takeNativeDryerLatch(normalized, physicalCode, snap);
+      }
+      return { handled: true, action: null, pending: true };
+    },
+
+    _takeNativeDryerLatch(normalized, physicalCode, snap) {
+      this._pendingNativeKey = normalized;
+      this._pendingNativeKeyPhysicalCode = physicalCode;
+      this._nativeKeyConsumed = false;
+      this._pendingNativeKeyReleased = false;
+      // First-key ownership is shared by directions and OK. Only
+      // admitted active OK has a callback timestamp/hold side effect.
+      const action = minigameKeyAction(1, normalized, snap);
+      // KeyPressed resets _iPlayMotCnt only for a newly admitted OK,
+      // even if release/new-press share a clock or backdated heat stamp.
+      if (action?.kind === 'hold' || action?.kind === 'confirm') {
+        this._nativeDryerPressRevision++;
+      }
+      if (snap.popup === -1 && action?.kind === 'hold') {
+        session.dispatch({ type: 'press', index: snap.selected, atMs: this._inputNow() });
+        // Approved ROP1-B326 (S24-01): a keyboard hold has no pointer.
+        this._dryerHoldPointerId = null;
+        this._afterAction();
+      }
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createLegacyRouteMethods(ctx) {
+  const { session, nativeDryerInput, patch } = ctx;
+  return {
+    _routeLegacyKeyDown(event, snap) {
       const action = minigameKeyAction(session.id, event, snap);
       if (!action) return { handled: false, action: null };
       if (snap.popup !== -1) {
         // Approved ROP1-B127 (S13-V01, round 14): the APK acknowledged popups on repeating OK/CLR/5; the port requires a fresh acknowledge press or touch, while other repeating keys still occupy the slot.
         if (event?.repeat === true && (action.kind === 'confirm' || action.kind === 'cancel')) {
-          return { handled: true, action: null };
+          if (patch.enabled('ROP1-B127')) {
+            patch.fired('ROP1-B127', 'minigame.routeKeyEvent.legacyRepeatAck', { popup: snap.popup, id: session.id });
+            return { handled: true, action: null };
+          }
         }
         if (action.kind === 'confirm' || action.kind === 'cancel') {
           this.confirm();
@@ -1417,88 +1663,211 @@ export function createMiniGameController(session, deps = {}) {
         }
         return { handled: false, action };
       }
-      switch (session.id) {
-        case 0:
-          if (action.kind === 'move') {
-            const next = wallMove(snap.selected, action.direction);
-            if (next !== snap.selected) {
-              session.dispatch({ type: 'select', index: next });
-              this.sync();
-            }
-            return { handled: true, action };
-          }
-          if (action.kind === 'confirm') {
-            session.dispatch({ type: 'confirm' });
-            this._afterAction();
-            return { handled: true, action };
-          }
-          break;
-        case 1:
-          if (action.kind === 'move') {
-            const next = wallMove(snap.selected, action.direction);
-            if (next !== snap.selected) {
-              session.dispatch({ type: 'select', index: next });
-              if (nativeDryerInput) this._afterAction();
-              else this.sync();
-            }
-            return { handled: true, action };
-          }
-          if (action.kind === 'hold' || action.kind === 'confirm') {
-            if (snap.holding === null) this.press(snap.selected);
-            return { handled: true, action };
-          }
-          break;
-        case 2:
-          if (action.kind === 'cell') {
-            session.dispatch({ type: 'move', cell: action.cell });
-            this.sync();
-            return { handled: true, action };
-          }
-          if (action.kind === 'confirm') {
-            this.confirm();
-            return { handled: true, action };
-          }
-          break;
-        case 3:
-          if (action.kind === 'move') {
-            session.dispatch({ type: 'slateMove', direction: action.direction });
-            this.sync();
-            return { handled: true, action };
-          }
-          if (action.kind === 'layer') {
-            session.dispatch({ type: 'selectLayer', layer: action.layer });
-            this.sync();
-            return { handled: true, action };
-          }
-          if (action.kind === 'exit') {
-            this.exit();
-            return { handled: true, action };
-          }
-          break;
-        case 4:
-        case 5:
-        case 6:
-          if (action.kind === 'digit') {
-            session.dispatch({ type: 'digit', index: snap.selectedDigit, dir: action.dir });
-            this.sync();
-            return { handled: true, action };
-          }
-          if (action.kind === 'selectDigit') {
-            session.dispatch({ type: 'selectDigit', index: action.index });
-            this.sync();
-            return { handled: true, action };
-          }
-          if (action.kind === 'confirm') {
-            this.confirm();
-            return { handled: true, action };
-          }
-          break;
-        default:
-          break;
+      return this._routeLegacyGameplay(action, snap);
+    },
+
+    _routeLegacyGameplay(action, snap) {
+      if (session.id === 0) return this._routeLegacyWall(action, snap);
+      if (session.id === 1) return this._routeLegacyDryer(action, snap);
+      if (session.id === 2) return this._routeLegacyPuzzle(action, snap);
+      if (session.id === 3) return this._routeLegacySlate(action, snap);
+      return this._routeLegacyLock(action, snap);
+    },
+
+    _routeLegacyWall(action, snap) {
+      if (action.kind === 'move') {
+        const next = wallMove(snap.selected, action.direction);
+        if (next !== snap.selected) {
+          session.dispatch({ type: 'select', index: next });
+          this.sync();
+        }
+        return { handled: true, action };
+      }
+      if (action.kind === 'confirm') {
+        session.dispatch({ type: 'confirm' });
+        this._afterAction();
+        return { handled: true, action };
       }
       return { handled: false, action };
     },
 
+    _routeLegacyDryer(action, snap) {
+      if (action.kind === 'move') {
+        const next = wallMove(snap.selected, action.direction);
+        if (next !== snap.selected) {
+          session.dispatch({ type: 'select', index: next });
+          if (nativeDryerInput) this._afterAction();
+          else this.sync();
+        }
+        return { handled: true, action };
+      }
+      if (action.kind === 'hold' || action.kind === 'confirm') {
+        if (snap.holding === null) this.press(snap.selected);
+        return { handled: true, action };
+      }
+      return { handled: false, action };
+    },
+
+    _routeLegacyPuzzle(action, _snap) {
+      if (action.kind === 'cell') {
+        session.dispatch({ type: 'move', cell: action.cell });
+        this.sync();
+        return { handled: true, action };
+      }
+      if (action.kind === 'confirm') {
+        this.confirm();
+        return { handled: true, action };
+      }
+      return { handled: false, action };
+    },
+
+    _routeLegacySlate(action, _snap) {
+      if (action.kind === 'move') {
+        session.dispatch({ type: 'slateMove', direction: action.direction });
+        this.sync();
+        return { handled: true, action };
+      }
+      if (action.kind === 'layer') {
+        session.dispatch({ type: 'selectLayer', layer: action.layer });
+        this.sync();
+        return { handled: true, action };
+      }
+      if (action.kind === 'exit') {
+        this.exit();
+        return { handled: true, action };
+      }
+      return { handled: false, action };
+    },
+
+    _routeLegacyLock(action, snap) {
+      if (action.kind === 'digit') {
+        session.dispatch({ type: 'digit', index: snap.selectedDigit, dir: action.dir });
+        this.sync();
+        return { handled: true, action };
+      }
+      if (action.kind === 'selectDigit') {
+        session.dispatch({ type: 'selectDigit', index: action.index });
+        this.sync();
+        return { handled: true, action };
+      }
+      if (action.kind === 'confirm') {
+        this.confirm();
+        return { handled: true, action };
+      }
+      return { handled: false, action };
+    },
+  };
+}
+
+/** Consume the latched native key inside MiniGame_Render's KeyProc. */
+function createNativeKeyMethods(ctx) {
+  const { session, patch, nativeNow, onNativeWallHit } = ctx;
+  return {
+    _consumeNativeKey() {
+      const event = this._pendingNativeKey;
+      if (event === null) return false;
+      this._nativeKeyConsumed = true;
+      const snap = session.snapshot();
+      const action = minigameKeyAction(session.id, event, snap);
+      if (snap.popup !== -1) {
+        if (!this._consumeNativeKeyPopup(snap, action)) return false;
+      } else {
+        this._consumeActiveNativeKey(snap, action);
+      }
+      // MiniGame_SetPop 0x53894 banks before SM_PlayEff 0x538c8.
+      this._syncTimer();
+      this._forwardEffects();
+      if (this.destroyed || this.finished || !this.active) return true;
+      // Native ACK exits inside KeyProc, before Process or any new paint.
+      if (this._checkNativeAck('scheduled-render')) return true;
+      this._promoteQueuedNativeKey();
+      return false;
+    },
+
+    _consumeNativeKeyPopup(snap, action) {
+      // Ignored popup keys stay latched while the physical key is down.
+      // A tap whose key-up already happened is dropped here, so the next
+      // OK is not swallowed by a key the player has already released.
+      if (action?.kind !== 'confirm' && action?.kind !== 'cancel') {
+        if (this._pendingNativeKeyReleased) {
+          patch.fired('ROP1-B45', 'minigame.consume.popupIgnoredRelease', { popup: snap.popup, id: session.id });
+          this._pendingNativeKey = null;
+          this._pendingNativeKeyPhysicalCode = null;
+          this._nativeSlatePressedAt = null;
+          this._pendingNativeKeyReleased = false;
+          this._promoteQueuedNativeKey();
+        }
+        return false;
+      }
+      this._pendingNativeKey = null;
+      this._pendingNativeKeyPhysicalCode = null;
+      this._nativeSlatePressedAt = null;
+      this._pendingNativeKeyReleased = false;
+      session.dispatch({ type: 'confirm' });
+      return true;
+    },
+
+    _consumeActiveNativeKey(snap, action) {
+      // Original ID3 direction codes survive KeyProc and move again at
+      // each Render; ACK/layer/CLR and unused active keys are one-shot.
+      if (!(session.id === 3 && action?.kind === 'move' && this._nativeSlateKeyHeld)) {
+        this._pendingNativeKey = null;
+        this._pendingNativeKeyPhysicalCode = null;
+        this._nativeSlatePressedAt = null;
+        this._pendingNativeKeyReleased = false;
+      }
+      if (session.id === 0) this._consumeNativeWallKey(snap, action);
+      else if (session.id === 2) this._consumeNativePuzzleKey(action);
+      else if (session.id === 3) this._consumeNativeSlateKey(action);
+      else this._consumeNativeLockKey(snap, action);
+    },
+
+    _consumeNativeWallKey(snap, action) {
+      if (action?.kind === 'move') {
+        const next = wallMove(snap.selected, action.direction);
+        if (next !== snap.selected) session.dispatch({ type: 'select', index: next });
+      } else if (action?.kind === 'confirm') {
+        session.dispatch({ type: 'hit', index: snap.selected, deferSuccessToProcess: true });
+        // Queue one visual hit, including capped15->15, before Process.
+        // The callback must not sync-paint or dispatch another action.
+        onNativeWallHit({ index: snap.selected, before: snap, after: session.snapshot() });
+      }
+    },
+
+    _consumeNativePuzzleKey(action) {
+      if (action?.kind === 'cell') session.dispatch({ type: 'move', cell: action.cell });
+      else if (action?.kind === 'confirm') session.dispatch({ type: 'confirm' });
+    },
+
+    _consumeNativeSlateKey(action) {
+      if (action?.kind === 'move') {
+        // Sla_Move 0x52e40 samples at movement, after frame bookkeeping;
+        // a zero press anchor bypasses its strict >500ms speed test.
+        const elapsed = this._nativeSlatePressedAt ? nativeNow() - this._nativeSlatePressedAt : 0;
+        const heldMs = this._nativeSlatePressedAt !== null && Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : 0;
+        session.dispatch({ type: 'slateMove', direction: action.direction, heldMs });
+      }
+      else if (action?.kind === 'layer') session.dispatch({ type: 'selectLayer', layer: action.layer });
+      else if (action?.kind === 'exit') session.dispatch({ type: 'exit' });
+      // Active OK is a no-op: slate is a viewer, never an answer test.
+    },
+
+    _consumeNativeLockKey(snap, action) {
+      if (action?.kind === 'digit') {
+        session.dispatch({ type: 'digit', index: snap.selectedDigit, dir: action.dir });
+      } else if (action?.kind === 'selectDigit') {
+        session.dispatch({ type: 'selectDigit', index: action.index });
+      } else if (action?.kind === 'confirm') {
+        session.dispatch({ type: 'confirm' });
+      }
+    },
+  };
+}
+
+/** Key-up routing for held native actions (ROP1-B42/45/97/130/224). */
+function createKeyUpMethods(ctx) {
+  const { session, nativeKeyRender, nativeDryerInput, patch } = ctx;
+  return {
     // [audit-J1] Key-up release for held actions (ID1 steam heat).
     // Pointer-domain UPs (lift, cancel, stale, pause or size flush) share
     // the keyboard OK-key release. Approved ROP1-B42: stamp a live hold or
@@ -1508,132 +1877,208 @@ export function createMiniGameController(session, deps = {}) {
       // LoadFrame_SetElementFunc 0x4d51c gives both key callbacks NullKey;
       // mini input begins only after LoadRes -> Finalize 0x4d69c.
       if (this.destroyed || !this.ready || this.finished) return false;
-      const k = event?.key;
-      const dryerOkRelease = k === '5' || k === 'Enter' || k === ' ' || k === 'Spacebar'
-        || event?.code === 'Digit5' || event?.code === 'Numpad5';
+      const dryerOkRelease = isDryerOkReleaseKey(event);
       // v6 lambda$queueKey (mid 188 @0x3cea8 pc 0x00-0x10) drops key UP
       // while the pause stands: hidden key releases never reach the guest
       // (retained one-shot keys survive; Approved ROP1-B103/ROP1-B113 clear
       // held directions/dryer holds and ignored popup keys on Hide).
       // Synthetic touch-UP flushes run while still active pre-pause.
       if (!this.active) return false;
-      if (!touchRelease && (nativeDryerInput || nativeKeyRender) && globalThis.document?.hidden === true) return false;
+      if (isHiddenNativeKeyUpDrop(touchRelease, nativeDryerInput, nativeKeyRender)) return false;
       const releasedPhysicalCode = touchRelease ? null : physicalNativeKeyCode(event);
       const released = (nativeKeyRender || nativeDryerInput)
         ? normalizedNativeKey({ key: event?.key, code: event?.code })
         : null;
-      if (nativeKeyRender || nativeDryerInput) {
-        const activePhysicalCode = this._queuedNativeKeys.length > 0
-          ? (!this._queuedNativeKeys[this._queuedNativeKeys.length - 1].released
-            ? this._queuedNativeKeys[this._queuedNativeKeys.length - 1].physicalCode
-            : null)
-          : (this._pendingNativeKey !== null && !this._pendingNativeKeyReleased
-            ? this._pendingNativeKeyPhysicalCode
-            : null);
-        const matchesActivePhysical = activePhysicalCode !== null
-          && activePhysicalCode === releasedPhysicalCode;
+      if ((nativeKeyRender || nativeDryerInput)
+        && isUnmappedNativeKeyUpDrop(released, releasedPhysicalCode, this._activeNativePhysicalCode())) {
         // MainActivity.dispatchKeyEvent (DEX 0x3d574 pc0x15..0x19) drops
         // unmapped UPs. Release follows physical key identity even after
         // focus/modifier/layout changes, so do not apply key-down guards here.
-        if (released === null && !matchesActivePhysical) return false;
+        return false;
       }
-      if (nativeKeyRender) {
-        // Approved ROP1-B45 (S14-05): the APK clears the latch on key-up
-        // before Render. The port keeps an unconsumed key for one Render.
-        // A popup key Render ignores is dropped only if that key-up already
-        // happened; a key that is still down stays latched.
-        const hadKey = this._pendingNativeKey !== null || this._nativeSlateKeyHeld;
-        if (this._queuedNativeKeys.length > 0) {
-          const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
-          if (!tail.released
-            && !sameLatchedNativeKey(tail.event, released, tail.physicalCode, releasedPhysicalCode)) {
-            return true;
-          }
-          tail.released = true;
-          tail.slateKeyHeld = false;
-          return true;
-        }
-        if (this._pendingNativeKey !== null
-          && !sameLatchedNativeKey(
-            this._pendingNativeKey,
-            released,
-            this._pendingNativeKeyPhysicalCode,
-            releasedPhysicalCode,
-          )) {
-          // Approved ROP1-B130 (S14-01, round 14): the APK clears the latch on any key-up (MiniGame_KeyReleased 0x53f54..0x53f60); the port clears the latch only when the released key is the latched key.
-          return hadKey;
-        }
-        if (session.id === 3) this._nativeSlateKeyHeld = false;
-        if (this._nativeKeyConsumed) {
-          this._pendingNativeKey = null;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._nativeSlatePressedAt = null;
-          this._pendingNativeKeyReleased = false;
-        } else if (this._pendingNativeKey !== null) {
-          this._pendingNativeKeyReleased = true;
-        }
-        return hadKey;
-      }
-      if (session.id === 1) {
-        const hadPending = this._pendingNativeKey !== null;
-        const latchedDryerOk = nativeDryerInput
-          && (this._pendingNativeKey?.key === 'Enter' || this._pendingNativeKey?.key === '5');
-        if (nativeDryerInput && this._queuedNativeKeys.length > 0) {
-          const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
-          if (!tail.released
-            && !sameLatchedDryerKey(tail.event, released, tail.physicalCode, releasedPhysicalCode)) {
-            return true;
-          }
-          tail.released = true;
-          return true;
-        }
-        if (nativeDryerInput && hadPending) {
-          if (!sameLatchedDryerKey(
-            this._pendingNativeKey,
-            released,
-            this._pendingNativeKeyPhysicalCode,
-            releasedPhysicalCode,
-          )) {
-            // Approved ROP1-B97 (S13-02): APK MiniGame_KeyReleased 0x53f5c..0x53fd8 clears the dryer latch on any key-up and stamps OK grace for any OK key-up; while a key is latched, the port ignores a release of a different native key (preserving the latch/hold and skipping the release stamp).
-            return true;
-          }
-        }
-        // Approved ROP1-B224 (S13-01): MiniGame_KeyReleased 0x53f54..0x53f60 clears the latch on every release, so the APK loses an active Dry direction tap released between renders; the port keeps that unconsumed move for one Render. OK heat and popups stay on ROP1-B45's clock.
-        if (nativeDryerInput && session.snapshot().popup === -1
-          && hadPending && !this._nativeKeyConsumed
-          && minigameKeyAction(1, this._pendingNativeKey)?.kind === 'move') {
-          this._pendingNativeKeyReleased = true;
-          return true;
-        }
-        // Approved ROP1-B45 (S14-05): the APK clears the latch at KeyReleased
-        // 0x53f5c, and KeyProc 0x542d0 returns before the popup, so an ID1
-        // instruction or result tap between renders is lost. The port keeps
-        // that unconsumed popup key for one Render. Active heat stays on the
-        // callback clock: popup -1 still releases on key-up, and a popup
-        // acknowledgement does not start a hold or a cooldown.
-        if (nativeDryerInput && session.snapshot().popup !== -1
-          && hadPending && !this._nativeKeyConsumed) {
-          this._pendingNativeKeyReleased = true;
-          return true;
-        }
-        if (nativeDryerInput) {
-          this._pendingNativeKey = null;
-          this._pendingNativeKeyPhysicalCode = null;
-          this._pendingNativeKeyReleased = false;
-        }
-        if (dryerOkRelease || latchedDryerOk) {
-          this.release({ keyRelease: true });
-          return true;
-        }
-        if (nativeDryerInput) {
-          const hadHold = session.snapshot().holding !== null;
-          if (hadHold) this.cancelPress();
-          return hadPending || hadHold;
-        }
-      }
+      if (nativeKeyRender) return this._routeNativeRenderKeyUp(released, releasedPhysicalCode);
+      if (session.id === 1) return this._routeDryerKeyUp(released, releasedPhysicalCode, dryerOkRelease);
       return false;
     },
 
+    _activeNativePhysicalCode() {
+      if (this._queuedNativeKeys.length > 0) {
+        const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
+        return !tail.released ? tail.physicalCode : null;
+      }
+      return this._pendingNativeKey !== null && !this._pendingNativeKeyReleased
+        ? this._pendingNativeKeyPhysicalCode
+        : null;
+    },
+
+    _clearNativeRenderLatch() {
+      this._pendingNativeKey = null;
+      this._pendingNativeKeyPhysicalCode = null;
+      this._nativeSlatePressedAt = null;
+      this._pendingNativeKeyReleased = false;
+    },
+
+    _routeNativeRenderKeyUp(released, releasedPhysicalCode) {
+      // Approved ROP1-B45 (S14-05): the APK clears the latch on key-up
+      // before Render. The port keeps an unconsumed key for one Render.
+      // A popup key Render ignores is dropped only if that key-up already
+      // happened; a key that is still down stays latched.
+      const hadKey = this._pendingNativeKey !== null || this._nativeSlateKeyHeld;
+      if (this._queuedNativeKeys.length > 0) {
+        const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
+        if (!tail.released
+          && !sameLatchedNativeKey(tail.event, released, tail.physicalCode, releasedPhysicalCode)) {
+          if (patch.enabled('ROP1-B130')) return true;
+          // Strict ROP1-B130: MiniGame_KeyReleased 0x53f54..0x53f60 clears
+          // the single latch on any key-up.
+          tail.released = true;
+          tail.slateKeyHeld = false;
+          this._clearQueuedNativeKeys();
+          this._nativeSlateKeyHeld = false;
+          this._clearNativeRenderLatch();
+          return hadKey;
+        }
+        tail.released = true;
+        tail.slateKeyHeld = false;
+        return true;
+      }
+      if (this._pendingNativeKey !== null
+        && !sameLatchedNativeKey(
+          this._pendingNativeKey,
+          released,
+          this._pendingNativeKeyPhysicalCode,
+          releasedPhysicalCode,
+        )) {
+        // Approved ROP1-B130 (S14-01, round 14): the APK clears the latch on any key-up (MiniGame_KeyReleased 0x53f54..0x53f60); the port clears the latch only when the released key is the latched key.
+        if (patch.enabled('ROP1-B130')) return hadKey;
+        this._nativeSlateKeyHeld = false;
+        this._clearNativeRenderLatch();
+        return hadKey;
+      }
+      if (session.id === 3) this._nativeSlateKeyHeld = false;
+      if (this._nativeKeyConsumed) {
+        this._clearNativeRenderLatch();
+      } else if (this._pendingNativeKey !== null) {
+        if (patch.enabled('ROP1-B45')) {
+          this._pendingNativeKeyReleased = true;
+          patch.fired('ROP1-B45', 'minigame.routeKeyUp.retainUnconsumed', { id: session.id });
+        } else {
+          // Strict ROP1-B45: KeyReleased 0x53f5c clears the latch before Render.
+          this._clearNativeRenderLatch();
+        }
+      }
+      return hadKey;
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createDryerKeyUpMethods(ctx) {
+  const { session, nativeDryerInput, patch } = ctx;
+  return {
+    _clearDryerLatch() {
+      this._pendingNativeKey = null;
+      this._pendingNativeKeyPhysicalCode = null;
+      this._pendingNativeKeyReleased = false;
+    },
+
+    _nativeDryerLatchCleared(stampOk) {
+      const hadPending = this._pendingNativeKey !== null;
+      const hadHold = session.snapshot().holding !== null;
+      this._clearDryerLatch();
+      this._clearQueuedNativeKeys();
+      if (stampOk) {
+        this.release({ keyRelease: true });
+        return true;
+      }
+      if (hadHold) {
+        try { this.cancelPress(); } catch { /* expected: popup/finished never crashes key-up */ }
+      }
+      return hadPending || hadHold;
+    },
+
+    _routeDryerKeyUp(released, releasedPhysicalCode, dryerOkRelease) {
+      const hadPending = this._pendingNativeKey !== null;
+      const latchedDryerOk = nativeDryerInput
+        && (this._pendingNativeKey?.key === 'Enter' || this._pendingNativeKey?.key === '5');
+      if (nativeDryerInput && this._queuedNativeKeys.length > 0) {
+        const tail = this._queuedNativeKeys[this._queuedNativeKeys.length - 1];
+        if (!tail.released
+          && !sameLatchedDryerKey(tail.event, released, tail.physicalCode, releasedPhysicalCode)) {
+          if (patch.enabled('ROP1-B130')) return true;
+          tail.released = true;
+          this._clearQueuedNativeKeys();
+          this._clearDryerLatch();
+          return hadPending;
+        }
+        tail.released = true;
+        return true;
+      }
+      if (nativeDryerInput && hadPending) {
+        if (!sameLatchedDryerKey(
+          this._pendingNativeKey,
+          released,
+          this._pendingNativeKeyPhysicalCode,
+          releasedPhysicalCode,
+        )) {
+          // Approved ROP1-B97 (S13-02): APK MiniGame_KeyReleased 0x53f5c..0x53fd8 clears the dryer latch on any key-up and stamps OK grace for any OK key-up; while a key is latched, the port ignores a release of a different native key (preserving the latch/hold and skipping the release stamp).
+          if (patch.enabled('ROP1-B97')) {
+            patch.fired('ROP1-B97', 'dryer.routeKeyUp.otherKeyIgnored', { latched: this._pendingNativeKey?.key ?? null });
+            return true;
+          }
+          // Strict ROP1-B97: any key-up clears the dryer latch; only an OK
+          // key-up stamps release grace (MiniGame_KeyReleased 0x53f5c..0x53fd8).
+          return this._nativeDryerLatchCleared(dryerOkRelease);
+        }
+      }
+      return this._finishDryerKeyUp(hadPending, dryerOkRelease, latchedDryerOk);
+    },
+
+    _finishDryerKeyUp(hadPending, dryerOkRelease, latchedDryerOk) {
+      // Approved ROP1-B224 (S13-01): MiniGame_KeyReleased 0x53f54..0x53f60 clears the latch on every release, so the APK loses an active Dry direction tap released between renders; the port keeps that unconsumed move for one Render. OK heat and popups stay on ROP1-B45's clock.
+      if (nativeDryerInput && session.snapshot().popup === -1
+        && hadPending && !this._nativeKeyConsumed
+        && this._pendingNativeKey !== null
+        && minigameKeyAction(1, this._pendingNativeKey)?.kind === 'move') {
+        this._pendingNativeKeyReleased = true;
+        return true;
+      }
+      // Approved ROP1-B45 (S14-05): the APK clears the latch at KeyReleased
+      // 0x53f5c, and KeyProc 0x542d0 returns before the popup, so an ID1
+      // instruction or result tap between renders is lost. The port keeps
+      // that unconsumed popup key for one Render. Active heat stays on the
+      // callback clock: popup -1 still releases on key-up, and a popup
+      // acknowledgement does not start a hold or a cooldown.
+      if (nativeDryerInput && session.snapshot().popup !== -1
+        && hadPending && !this._nativeKeyConsumed) {
+        if (patch.enabled('ROP1-B45')) {
+          this._pendingNativeKeyReleased = true;
+          patch.fired('ROP1-B45', 'dryer.routeKeyUp.retainPopupKey', null);
+          return true;
+        }
+        // Strict ROP1-B45: the popup tap is lost at KeyReleased 0x53f5c.
+        this._clearDryerLatch();
+        return true;
+      }
+      if (nativeDryerInput) this._clearDryerLatch();
+      if (dryerOkRelease || latchedDryerOk) {
+        this.release({ keyRelease: true });
+        return true;
+      }
+      if (nativeDryerInput) {
+        const hadHold = session.snapshot().holding !== null;
+        if (hadHold) this.cancelPress();
+        return hadPending || hadHold;
+      }
+      return false;
+    },
+  };
+}
+
+/** Controller method group (behaviour-neutral extraction). */
+function createTailMethods(ctx) {
+  const { session, nativeDryerInput } = ctx;
+  return {
     // Approved ROP1-B224 (S13-01): a visible-blur or Hide cancel between an
     // active Dry direction tap and its Render drops that retained move; the
     // APK's delivered key-up had already cleared the latch at 0x53f60, so no
@@ -1677,7 +2122,115 @@ export function createMiniGameController(session, deps = {}) {
       this._syncTimer();
     },
   };
+}
 
+const CONTROLLER_METHOD_FACTORIES = Object.freeze([
+  createCoreMethods,
+  createDryerInputMethods,
+  createPointMethods,
+  createLockInputMethods,
+  createLockLoopMethods,
+  createNativeKeyMethods,
+  createFrameMethods,
+  createDryerActionMethods,
+  createPointerMethods,
+  createPointerMiscMethods,
+  createLifecycleMethods,
+  createHidePreserveMethods,
+  createHideApplyMethods,
+  createMiscMethods,
+  createRouteMethods,
+  createAdmitMethods,
+  createDryerRouteMethods,
+  createLegacyRouteMethods,
+  createKeyUpMethods,
+  createDryerKeyUpMethods,
+  createTailMethods,
+]);
+
+/** Resolve the controller's optional callbacks in one place. */
+function resolveControllerCallbacks(deps) {
+  return {
+    onPaint: deps.onPaint ?? (() => {}),
+    onFrame: deps.onFrame ?? (() => {}),
+    onTimerPause: deps.onTimerPause ?? (() => {}),
+    onEffects: deps.onEffects ?? (() => {}),
+    onExit: deps.onExit ?? (() => {}),
+    onNativeWallHit: deps.onNativeWallHit ?? (() => {}),
+    onNativeWallPoint: deps.onNativeWallPoint ?? (() => null),
+    onNativeDryerPoint: deps.onNativeDryerPoint ?? (() => null),
+    onNativeSlatePoint: deps.onNativeSlatePoint ?? (() => {}),
+    onNativePuzzlePoint: deps.onNativePuzzlePoint ?? (() => {}),
+    onNativeLockPoint: deps.onNativeLockPoint ?? (() => null),
+  };
+}
+
+export function createMiniGameController(session, deps = {}) {
+  if (!(session instanceof MiniGameSession)) {
+    throw new TypeError('minigame controller: MiniGameSession required');
+  }
+  const patch = createPatchGate(deps.patchPolicy);
+  // A caller-supplied controller policy also governs its session when the
+  // session did not choose one of its own. This propagation is what makes
+  // the session's ROP1-B70/B83 wall-clock gate follow the host policy:
+  // patched clamps negative native spans (firing the patch), while
+  // strict-original preserves the APK's signed subtraction.
+  if (deps.patchPolicy && session.patchPolicy == null) session.patchPolicy = deps.patchPolicy;
+  const nativeKeyRender = deps.nativeKeyRender === true && [0, 2, 3, 4, 5, 6].includes(session.id);
+  const nativeDryerInput = deps.nativeDryerInput === true && session.id === 1;
+  const nativeWallClock = deps.nativeKeyRender === true || deps.nativeDryerInput === true;
+  // Approved ROP1-B70 (S18-08): APK hold/heat clocks use wall time; use the monotonic default clock and exclude negative elapsed time.
+  // Approved ROP1-B83 (S21-23): APK holds use ftime wall time; use the monotonic performance clock instead.
+  // WEB-03: the session's effective B83 (after the propagation above, so a
+  // host/controller-only policy governs too) selects the ID1 DEFAULT clock:
+  // B83 on keeps the monotonic performance default, B83 off follows the
+  // native wall clock. An injected `deps.now` always wins, and non-dryer
+  // timing is untouched. Negative spans stay excluded while either
+  // ROP1-B70 or ROP1-B83 is enabled (the session gate); only when both are
+  // disabled does the controller keep backward spans signed for it.
+  // A detached harness policy may reject an ID at creation; keep the
+  // previous monotonic default then instead of failing the mount.
+  const dryerPatchEnabled = (id) => {
+    try { return session.patchEnabled(id); } catch { return true; }
+  };
+  const dryerB83Enabled = nativeDryerInput && dryerPatchEnabled('ROP1-B83');
+  const signedDryerWallClock = nativeDryerInput && !dryerB83Enabled
+    && !dryerPatchEnabled('ROP1-B70');
+  const nowFn = deps.now ?? (nativeDryerInput && !dryerB83Enabled ? wallNow : defaultNow);
+  if (nativeWallClock) session.nativeWallClock = true;
+  // MC_knlCurrentTime/currentTime (0x620bc, 0x690c8..0x690e0) samples
+  // integer milliseconds. Quantize each native sample before subtraction.
+  const nativeNow = () => Math.trunc(nowFn());
+  const scheduler = deps.scheduler ?? defaultScheduler();
+  const {
+    onPaint, onFrame, onTimerPause, onEffects, onExit, onNativeWallHit,
+    onNativeWallPoint, onNativeDryerPoint, onNativeSlatePoint, onNativePuzzlePoint, onNativeLockPoint,
+  } = resolveControllerCallbacks(deps);
+  // Pack1's KeyPressed stores a first-key latch. Render owns KeyProc,
+  // then Process and paint. ID3 retains direction keys until release.
+  // ID1 active heat stays on its callback clock. Its instruction and
+  // result popups share the unconsumed-tap rule below (ROP1-B45).
+  // Approved ROP1-B84 (S21-27): APK leaves hidden mini gas running; retain input lifetime here and pause gas in _syncTimer.
+  const nativeAppTimer = nativeDryerInput || nativeKeyRender;
+  requireControllerFunctions([
+    ['onNativeWallHit', onNativeWallHit], ['onNativeWallPoint', onNativeWallPoint],
+    ['onNativeDryerPoint', onNativeDryerPoint], ['onNativeSlatePoint', onNativeSlatePoint],
+    ['onNativePuzzlePoint', onNativePuzzlePoint], ['onNativeLockPoint', onNativeLockPoint],
+  ]);
+  if (typeof nowFn !== 'function') throw new TypeError('minigame controller: now() required');
+  if (typeof scheduler?.requestFrame !== 'function' || typeof scheduler?.cancelFrame !== 'function') {
+    throw new TypeError('minigame controller: scheduler {requestFrame,cancelFrame} required');
+  }
+  const ctx = {
+    session, patch, nativeKeyRender, nativeDryerInput, nativeAppTimer, nativeWallClock, signedDryerWallClock,
+    onPaint, onFrame, onTimerPause, onEffects, onExit,
+    onNativeWallHit, onNativeWallPoint, onNativeDryerPoint, onNativeSlatePoint,
+    onNativePuzzlePoint, onNativeLockPoint, scheduler, nowFn, nativeNow,
+  };
+  const ctl = Object.assign(
+    createControllerState(session, deps, { nativeKeyRender, nativeDryerInput, nativeAppTimer, nativeNow }),
+    ...CONTROLLER_METHOD_FACTORIES.map((create) => create(ctx)),
+  );
   ctl._syncTimer();
   if (deps.autoStart !== false) ctl._schedule();
   return ctl;

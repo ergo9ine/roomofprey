@@ -3,7 +3,7 @@ import { setSwitchKeyword } from '../../../src/game/state.js';
 import { applyCollectionRewards, COLLECTION_REWARDS, computeCompPercent, countOpenEndings, countOpenKeywords, countOpenProfiles, getCollSwitch, pendingRewards, rewardDue, setCollSwitch } from '../../../src/packs/rop2/core/collection.js';
 import { applyItemLoad, decodeItemSave, encodeItemSave, ITEM_SAVE_BYTES } from '../../../src/packs/rop2/core/saves.js';
 import { setSwitchProfile } from '../../../src/packs/rop2/core/state.js';
-import { createRoP2CollectionAdapter } from '../../../src/packs/rop2/ui/host/collection.js';
+import { createRoP2CollectionAdapter } from '../../helpers/rop2-collection-adapter.js';
 import { createRoP2SavesAdapter } from '../../../src/packs/rop2/ui/host/saves.js';
 import { drain, loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
 import assert from 'node:assert/strict';

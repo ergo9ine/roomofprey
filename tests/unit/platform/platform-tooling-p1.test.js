@@ -19,13 +19,20 @@ import { createRoP2KeyLatch, ROP2_NOKEY, rop2GameFrameKeyPressed, rop2GameFrameK
 import { createRoP2NativeMenu } from '../../../src/packs/rop2/ui/menu.js';
 import { createRoP2NetManage, netManageFrame, netManageKey, netManageTap, ROP2_NETMANAGE_TIMEOUT_MS } from '../../../src/packs/rop2/ui/net-manage.js';
 import { createRoP2QuickMenu, openRoP2QuickMenu, rop2QuickMenuFrame, rop2QuickMenuKey } from '../../../src/packs/rop2/ui/quick-menu.js';
+import { applyRoP2TitleNetManage } from '../../../src/packs/rop2/host/options.js';
+import { accrueRop2HiddenEventClockAtShow, accrueRop2HiddenMiniClockAtShow } from '../../../src/packs/rop2/host/frame-loop.js';
+import { createRop2HostState } from '../../../src/packs/rop2/host/state.js';
 import { advanceRoP3Audio, bgmSrc as rop3BgmSrc, createRoP3AudioAdapter, initialRoP3AudioState, sfxSrc as rop3SfxSrc } from '../../../src/packs/rop3/core/audio-policy.js';
 import { createMiniGame as __imp_4_createMiniGame, KEY as __imp_5_MG_KEY, miniFrame, miniKeyPressed } from '../../../src/packs/rop3/core/minigames/index.js';
 import { createRoP3PatchPolicy, DEFAULT_ROP3_PATCH_POLICY, getActiveRoP3PatchPolicy, parseApprovedIds as __imp_3_parseApprovedIds, PATCH_MODES, ROP3_APPROVED_PATCHES, ROP3_BEHAVIORAL_PATCH_IDS, setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, playtimePauseRoP3, RUN_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
+import { createRoP3PlayClock, decodeRunSave, defaultProfileSave, encodeItemSave, encodeProfileSave, encodeRunSave, RUN_SAVE_BYTES } from '../../../src/packs/rop3/core/saves.js';
 import { RoP3GameSession } from '../../../src/packs/rop3/core/vm.js';
 import * as W3 from '../../../src/packs/rop3/core/world.js';
 import { ROP3_DESCRIPTOR, ROP3_HUD_DESCRIPTOR, ROP3_HUD_TOUCH_ZONES } from '../../../src/packs/rop3/descriptor.js';
+import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/host/collection-front.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+import { createRop3MenusShellHost } from '../../../src/packs/rop3/host/menus-shell.js';
+import { createRop3HostState, rop3ShowPeriodWithPolicy } from '../../../src/packs/rop3/host/state.js';
 import { ROP3_HUD_ACT_TO_KEY, ROP3_HUD_LCD, ROP3_HUD_PAGE, ROP3_HUD_SOFTKEY_LABELS, rop3SkipZone } from '../../../src/packs/rop3/render/hud.js';
 import { describeRoP3TimeLineNative, nbTimeLineOpen, nbTimeLineTap, nbTimeTimeSetCurPage } from '../../../src/packs/rop3/render/notebook.js';
 import { rop3Css565 } from '../../../src/packs/rop3/render/prim565.js';
@@ -36,7 +43,7 @@ import { createRoP3HostAdapters } from '../../../src/packs/rop3/ui/index.js';
 import { createRoP3OfflineService, createRoP3RankingStore, ROP3_RANKING_STORAGE_KEY } from '../../../src/packs/rop3/ui/offline-service.js';
 import { createRoP3QuickSaveMachine, SAVE_STEP } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
-import { createRoP4Boot } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { Battle4 } from '../../../src/packs/rop4/core/battle.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { checkResult as checkDoorBlockResult } from '../../../src/packs/rop4/core/minigames/door-block.js';
@@ -48,15 +55,17 @@ import { Keyword } from '../../../src/packs/rop4/ui/frames/keyword.js';
 import { Option } from '../../../src/packs/rop4/ui/frames/option.js';
 import { createTitleFlow, ROP4_FRAME_CLASSES, ROP4_GAMESTART_BUTTONS, ROP4_MENUFRAME_ENTRIES, ROP4_OPTION_ROWS, ROP4_TITLE_ROW_TARGETS } from '../../../src/packs/rop4/core/titleflow.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { projectRoP4TouchPoint } from '../../../src/packs/rop4/index.js';
+import { projectRoP4TouchPoint } from '../../../src/packs/rop4/host/geometry.js';
 import { createRoP4AudioPlayer } from '../../../src/packs/rop4/ui/audio-host.js';
 import { createRoP4Network } from '../../../src/packs/rop4/ui/network.js';
 import { answerRoP4Request, createRoP4OfflineService } from '../../../src/packs/rop4/ui/offline-service.js';
 import { createRoP5EmptyPayload, readRoP5Save, rop5SaveKey, writeRoP5Save } from '../../../src/packs/rop5/core/save.js';
+import { ROP4_DESCRIPTOR, ROP4_PLUGIN } from '../../../src/packs/rop4/index.js';
+import { ROP5_PLUGIN } from '../../../src/packs/rop5/index.js';
 import { createRop5AssetLoader } from '../../../src/packs/rop5/resources/assets.js';
 import { createRoP5ArtMount } from '../../../src/packs/rop5/resources/mount.js';
 import { createRoP6AudioController } from '../../../src/packs/rop6/core/audio.js';
-import { rop6DecodeScript } from '../../../src/packs/rop6/core/boot.js';
+import { rop6DecodeScript } from '../../../src/packs/rop6/host/boot.js';
 import { countRoP6Script, parseRoP6Script } from '../../../src/packs/rop6/core/script.js';
 import { createRoP6FetchGate, paintRoP6Refusal } from '../../../src/packs/rop6/core/session-resilience.js';
 import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
@@ -67,6 +76,7 @@ import { createRoP6AudioHost, ROP6_AUDIO_CHANNEL_IDS, ROP6_SILENT_WAV } from '..
 import { createRoP6Transfer, ROP6_TRANSFER_STRINGS, rop6PickFile } from '../../../src/packs/rop6/ui/transfer.js';
 import { rop1NearestPresenterFor } from '../../../src/platform/adapters/nearest-presenter.js';
 import { BoundedAssetCache, isIosRuntime, PACK_MEMORY_BUDGETS, packMemoryBudget, releaseDrawable, ResourceScope } from '../../../src/platform/adapters/resource-scope.js';
+import { createPackRuntime } from '../../../src/runtime/runtime.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { decodeLzmaRaw, decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
 import { attachRop1Display } from '../../../src/render/rop1-display.js';
@@ -78,7 +88,7 @@ import { compareStep, injectCanaryMutation } from '../../../tools/diff-harness/c
 import { runSeededFuzz } from '../../../tools/diff-harness/fuzzer.mjs';
 import { DiffWorkerClient, REPO_ROOT } from '../../../tools/diff-harness/worker-client.mjs';
 import { drain, loadWorld, newSession } from '../../fixtures/rop2-routes/lib.mjs';
-import { fnSource } from '../../helpers/host-input-source.js';
+import { createMockPorts } from '../../helpers/runtime-mock-ports.js';
 import { bootRoP3 } from '../../helpers/rop3-s12-boot.js';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -623,49 +633,54 @@ test('BUG-25: decodeLzmaRaw preserves lc=0 parity and decodes lc>0 streams using
   const __gSnap = __snapshotGlobals();
   try {
     await __suiteDescribe("p0-bugs-p6", async () => {
-/** Phase 0 P1 bug regression suite for Pack 6 + src/app.js (`BUG-05`, `BUG-09`..`BUG-13`). */
+/** Phase 0 P1 bug regression suite for Pack 6 + the Pack-1 host lanes (`BUG-05`, `BUG-09`..`BUG-13`). */
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
-const ROP2_INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
-const ROP3_INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-const ROP4_INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'index.js'), 'utf8');
+const ROP1_BOOT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop1', 'host', 'boot.js'), 'utf8');
+const ROP2_HOST_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8');
+const ROP3_SESSION_BRIDGE_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
+const ROP4_AUDIO_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'audio-bridge.js'), 'utf8');
+const ROP4_FRONT_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js'), 'utf8');
 const ROP6_INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
+const ROP6_TOOLS_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'host', 'tools-transfer.js'), 'utf8');
 
 // ---------------------------------------------------------------------------
 // BUG-05: Pack 2-4 host entrypoints subpath audio wiring
 // ---------------------------------------------------------------------------
 
 test('BUG-05: Packs 2-4 host entrypoints pass siteBase to audio hosts and rebase rop4UiAudioHostGet', () => {
+  // Pack 1 boot lane rebases the manifest media base against the page URL.
   assert.match(
-    APP_SRC,
-    /import \{[^}]*\bsiteBaseFromUrl\b[^}]*\bresolveAssetSrc\b[^}]*\} from '\.\/resources\/assets\.js';/,
-    'app.js imports resolveAssetSrc alongside siteBaseFromUrl',
+    ROP1_BOOT_SRC,
+    /import \{[^}]*\bsiteBaseFromUrl\b[^}]*\} from '\.\.\/\.\.\/\.\.\/resources\/assets\.js';/,
+    'the Pack-1 boot lane imports siteBaseFromUrl',
+  );
+  assert.match(
+    ROP1_BOOT_SRC,
+    /loadManifest\(manifestJson, \{ base: siteBaseFromUrl\(locationHrefOf\(c\)\) \}\)/,
+    'the Pack-1 boot lane rebases runtime media URLs against the page base',
   );
   // Pack 2 hostCtx passes siteBase without double-rebasing in createPlayer.
   assert.match(
-    ROP2_INDEX_SRC,
-    /kwImage: \(idx\) => rop2HubKwImage\(idx\),\s+siteBase: siteBaseFromUrl\([^)]+\),\s+createPlayer: \(src\) => new Audio\(src\),/,
+    ROP2_HOST_SRC,
+    /kwImage: \(idx\) => rop2HubKwImage\(c, idx\),[\s\S]*?siteBase: siteBaseFromUrl\([\s\S]*?\),[\s\S]*?createPlayer: \(src\) => createRop2AudioPlayer\(c, src\),/,
   );
   // Pack 3 hostCtx passes siteBase without double-rebasing in createPlayer.
   assert.match(
-    ROP3_INDEX_SRC,
-    /hudTouch: \(\) => rop3TouchLayouts\?\.\['td\/T_D_IG'\] \?\? null,\s+siteBase: siteBaseFromUrl\([^)]+\),\s+createPlayer: \(src\) => new Audio\(src\),/,
+    ROP3_SESSION_BRIDGE_SRC,
+    /hudTouch: \(\) => c\.state\.art\.touchLayouts\?\.\['td\/T_D_IG'\] \?\? null,\s+siteBase: siteBaseFromUrl\([^)]+\),\s+createPlayer: \(src\) => rop3CreatePlayer\(c, src\),/,
   );
   // Pack 4 UI audio host rebases both manifest audio src and hash fallback via resolveAssetSrc.
-  const uiAudioStart = ROP4_INDEX_SRC.indexOf('const rop4UiAudioHostGet = async () => {');
-  const uiAudioEnd = ROP4_INDEX_SRC.indexOf('const rop4UiSfx = async', uiAudioStart);
+  const uiAudioStart = ROP4_AUDIO_SRC.indexOf('host.uiAudioHostGet = async () => {');
+  const uiAudioEnd = ROP4_AUDIO_SRC.indexOf('host.uiSfx = async', uiAudioStart);
   assert.ok(uiAudioStart > 0 && uiAudioEnd > uiAudioStart);
-  const uiAudioBlock = ROP4_INDEX_SRC.slice(uiAudioStart, uiAudioEnd);
+  const uiAudioBlock = ROP4_AUDIO_SRC.slice(uiAudioStart, uiAudioEnd);
   assert.match(uiAudioBlock, /resolveAssetSrc\(entry\.src, siteBase\)/);
   assert.match(uiAudioBlock, /resolveAssetSrc\(`\/assets4\/audio\/\$\{hash\}\.ogg`, siteBase\)/);
   // Pack 4 createRoP4Boot call sites pass base.
-  const bootCalls = [...ROP4_INDEX_SRC.matchAll(/createRoP4Boot\(\{[^\n]+/g)].map((m) => m[0]);
-  assert.equal(bootCalls.length, 2);
-  for (const call of bootCalls) {
-    assert.match(call, /\bbase: siteBaseFromUrl\(/, `createRoP4Boot passes siteBase: ${call}`);
-  }
+  assert.equal((ROP4_FRONT_SRC.match(/base: host\.siteBase\(\)/g) ?? []).length, 2,
+    'both Pack 4 createRoP4Boot call sites pass the site base');
   // Subpath resolution sanity check.
   const sub = siteBaseFromUrl('https://example.github.io/roomofprey/?game=4');
   assert.equal(sub, '/roomofprey/');
@@ -976,12 +991,12 @@ test('BUG-10: async clipboardWrite waits for actual write result before confirmi
   assert.deepEqual(await btnCopyP, { ok: true, copied: true });
   assert.deepEqual(okToasts, [ROP6_TRANSFER_STRINGS.H_COPY_OK.text]);
 
-  // 3) Verify Pack 6 host (src/packs/rop6/index.js) transfer host uses rop6PickFile and awaits navigator.clipboard.writeText.
-  const dcStart = ROP6_INDEX_SRC.indexOf('const rop6DcTransfer = createRoP6Transfer({');
-  const dcEnd = ROP6_INDEX_SRC.indexOf('// [p6-DC end] host', dcStart);
+  // 3) Verify Pack 6 host (src/packs/rop6/host/tools-transfer.js) transfer host uses rop6PickFile and awaits navigator.clipboard.writeText.
+  const dcStart = ROP6_TOOLS_SRC.indexOf('const rop6DcTransfer = h.createRoP6Transfer({');
+  const dcEnd = ROP6_TOOLS_SRC.indexOf('function installTransferPaint(', dcStart);
   assert.ok(dcStart > 0 && dcEnd > dcStart);
-  const dcBlock = ROP6_INDEX_SRC.slice(dcStart, dcEnd);
-  assert.match(ROP6_INDEX_SRC, /const rop6DcPickFile = \(\) => rop6PickFile\(\{/);
+  const dcBlock = ROP6_TOOLS_SRC.slice(dcStart, dcEnd);
+  assert.match(ROP6_TOOLS_SRC, /const rop6DcPickFile = \(\) => rop6PickFile\(\{/);
   assert.match(dcBlock, /clipboardWrite: async \(text\) => \{[\s\S]{0,260}?await navigator\.clipboard\.writeText\(str\);/);
   assert.doesNotMatch(dcBlock, /void navigator\.clipboard\.writeText/);
 });
@@ -1273,7 +1288,7 @@ test('BUG-13: silent-WAV ended/error events during unlock() never trigger spurio
   assert.deepEqual(ended, ['2:0']);
 });
 
-test('BUG-13: audiohost install() is idempotent and dispose() removes all listeners; app.js wires AbortController cleanup', () => {
+test('BUG-13: audiohost install() is idempotent and dispose() removes all listeners; the Pack-6 host wires AbortController cleanup', () => {
   const env = makeAudioEnv();
   const host = createRoP6AudioHost({ doc: env.doc, win: env.win });
   host.install();
@@ -1613,10 +1628,11 @@ test('MEM-13: Packs 2, 3, 4 audio release() clears src attribute and calls load(
 });
 
 test('MEM-07 & LK-03: Pack 4 raster cache keys by rgba identity and surface timer checks gate.isCurrent(token)', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop4/index.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src/packs/rop4/host/surfaces.js'), 'utf8');
   assert.doesNotMatch(src, /raster\.rgba\[0\]:\$\{raster\.rgba\[1\]\}/, 'MEM-07 broken 2-byte collision key removed');
   assert.match(src, /const key = raster\.rgba;/, 'MEM-07 keyed by Uint8Array object identity');
-  assert.match(src, /rop4SurfaceTimer = setInterval\(\(\) => \{\s*if \(!gate\.isCurrent\(token\)\)/, 'LK-03 surface interval checks gate.isCurrent(token)');
+  assert.match(src, /createDynamicIntervalLoop\(\{/, 'LK-03 the surface pump is the dynamic interval loop');
+  assert.match(src, /function rop4SurfaceTickPump\(\) \{[\s\S]{0,160}host\.gate\.isCurrent\(host\.token\)/, 'LK-03 surface loop checks gate.isCurrent(token)');
 });
 
 // ---------------------------------------------------------------------------
@@ -2117,17 +2133,41 @@ test('LK-01..09: ResourceScope detaches listeners, cancels timers/rAF, runs LIFO
   assert.deepEqual(order, ['second', 'first'], 'cleanups execute in LIFO order');
   assert.equal(scope.disposed, true);
 
+  const rop2SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'session.js'), 'utf8');
+  assert.match(rop2SessionSrc, /const sessionAbort = new AbortController\(\)/, 'pack2 session creates sessionAbort AbortController');
+  const rop2StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'stack.js'), 'utf8');
+  assert.match(rop2StackSrc, /sessionAbort\??\.abort\?\.\(\)/, 'pack2 host stack aborts sessionAbort on teardown');
+  const rop3SessionSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session.js'), 'utf8');
+  assert.match(rop3SessionSrc, /const sessionAbort = new AbortController\(\)/, 'pack3 session creates sessionAbort AbortController');
+  const rop3StackSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'stack.js'), 'utf8');
+  assert.match(rop3StackSrc, /sessionAbort\??\.abort\?\.\(\)/, 'pack3 host stack aborts sessionAbort on teardown');
   for (const rel of [
-    'src/packs/rop2/index.js',
-    'src/packs/rop3/index.js',
-    'src/packs/rop4/index.js',
-    'src/packs/rop5/index.js',
     'src/packs/rop6/index.js',
   ]) {
     const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
     assert.match(src, /const sessionAbort = /, `${rel} creates sessionAbort AbortController`);
     assert.match(src, /sessionAbort\??\.abort\(\)/, `${rel} aborts sessionAbort on teardown`);
   }
+  // Pack 4 owns its listeners through the runtime scope (LK-10 shape).
+  const mock4 = createMockPorts({ descriptor: ROP4_DESCRIPTOR, rect: { width: 400, height: 240 } });
+  const runtime4 = createPackRuntime({ plugin: ROP4_PLUGIN, ports: mock4.ports, win: mock4.win, doc: mock4.doc });
+  assert.equal(runtime4.scope.signal.aborted, false);
+  runtime4.dispose();
+  runtime4.dispose();
+  assert.equal(runtime4.scope.disposed, true);
+  assert.equal(runtime4.scope.signal.aborted, true);
+  mock4.dispose();
+});
+
+test('LK-10: Pack 5 owns its listeners through the runtime scope; dispose aborts the signal', () => {
+  const mock = createMockPorts({ rect: { width: 960, height: 640 } });
+  const runtime = createPackRuntime({ plugin: ROP5_PLUGIN, ports: mock.ports, win: mock.win, doc: mock.doc });
+  assert.equal(runtime.scope.signal.aborted, false);
+  runtime.dispose();
+  runtime.dispose();
+  assert.equal(runtime.scope.disposed, true);
+  assert.equal(runtime.scope.signal.aborted, true);
+  mock.dispose();
 });
     });
   } finally {
@@ -2417,9 +2457,9 @@ test('ROP2-B03 (S07-15/S08-22) & ROP2-B04 (S23-23 NetMenu offline ranking cancel
 });
 
 test('ROP2-B05 (S05-03 (3차) first-draw door OK lock) & ROP2-B06 (S05-06 (2차) Key 1 OK latch clear)', async () => {
-  // ROP2-B05: verify first-draw rescan order in src/packs/rop2/index.js rop2GameSlice
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/index.js'), 'utf8');
-  assert.match(indexSrc, /rop2PatchPolicy\?\.isEnabled\('ROP2-B05'\)/, 'ROP2-B05 gate wired in rop2GameSlice');
+  // ROP2-B05: verify first-draw rescan order in the modular frame lane
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(indexSrc, /c\.patchPolicy\?\.isEnabled\('ROP2-B05'\)/, 'ROP2-B05 gate wired in the frame loop');
   assert.match(indexSrc, /GameFrame_Process:first-draw-before-keyproc/, 'ROP2-B05 telemetry site wired');
   // Execute policy gate directly for both modes to confirm write-set telemetry
   const b05Strict = makeTrackedPolicy('strict-original');
@@ -2430,7 +2470,7 @@ test('ROP2-B05 (S05-03 (3차) first-draw door OK lock) & ROP2-B06 (S05-06 (2차)
   assert.equal(b05Patched.events[0].id, 'ROP2-B05');
 
   // ROP2-B06: toggleRoomCursorType via boot.js preserves okLatch=1 in strict-original, clears okLatch=0 in patched
-  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/core/boot.js'), 'utf8');
+  const bootSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/boot.js'), 'utf8');
   assert.match(bootSrc, /Cursor_changeCursor:clear-ok-latch/, 'ROP2-B06 wired in boot.js toggleRoomCursorType');
   const b06Strict = makeTrackedPolicy('strict-original');
   const b06Patched = makeTrackedPolicy('patched');
@@ -2452,21 +2492,25 @@ test('ROP2-B05 (S05-03 (3차) first-draw door OK lock) & ROP2-B06 (S05-06 (2차)
 });
 
 test('ROP2-B07 (S02-03/S02-V01/S10-02/S13-V01/S18-04 hidden clocks) & ROP2-B08 (S18-09/S13-06 minigame hide/popup)', () => {
-  // Execute REAL accrueHiddenEventClockAtShow extracted from src/packs/rop2/index.js
+  // Execute the REAL modular hidden-clock owners from host/frame-loop.js.
   for (const mode of ['strict-original', 'patched']) {
     const { policy, events } = makeTrackedPolicy(mode);
     const charged = { select: 0, chapter: 0, play: 0 };
-    const ctx = vm.createContext({
-      rop2EventHiddenAt: 1000,
-      rop2GameStarted: true,
-      rop2WorldSaveStep: 0,
-      rop2Mini: null,
+    const c = {
+      patchPolicy: policy,
+      state: createRop2HostState(),
       rop2: {
+        gameStarted: true,
+        worldSaveStep: 0,
+        mini: null,
         playtimePaused: false,
         session: {
           playTimePaused: false,
           entrySettle: false,
           wait: 'select',
+          select: null,
+          game: { timer2: { loaded: false } },
+          funcQueue: [],
           advanceSelectClock: (ms) => { charged.select += ms; },
           accrueChapterTime: (ms) => { charged.chapter += ms; },
           accruePlayTime: (ms) => { charged.play += ms; },
@@ -2475,25 +2519,17 @@ test('ROP2-B07 (S02-03/S02-V01/S10-02/S13-V01/S18-04 hidden clocks) & ROP2-B08 (
         chapterClockSampleAt: 0,
         lastClockSampleAt: 0,
       },
-      rop2QuickMenuOpen: () => false,
-      rop2Qm: { open: false },
-      rop2Menu: { isOpen: () => false },
-      rop2OptOverlay: null,
-      rop2WorldSaveModalInput: () => false,
-      rop2PatchPolicy: policy,
-      applyRoP2Patch,
-      rop2VmFn: (name) => ctx.rop2.session[name],
-      syncRoP2SelectOverlay: () => {},
-      Number,
-      Math,
-    });
-    vm.runInContext(fnSource('framePatchFlag', 'rop2'), ctx);
-    vm.runInContext(fnSource('clampFrameWallDelta', 'rop2'), ctx);
-    vm.runInContext(fnSource('updateShowClockAnchors', 'rop2'), ctx);
-    vm.runInContext(fnSource('accrueHiddenEventWholeMs', 'rop2'), ctx);
-    vm.runInContext(fnSource('accrueHiddenEventWaitAtShow', 'rop2'), ctx);
-    vm.runInContext(fnSource('accrueHiddenEventClockAtShow', 'rop2'), ctx);
-    vm.runInContext("accrueHiddenEventClockAtShow(6000, { wait: 'select', queue: [1] })", ctx);
+      rop2VmFn: (name) => c.rop2.session[name],
+      rop2AccrueInheritedMenuPlaytime: () => {},
+      rop2MenuInheritsPlaytime: () => false,
+    };
+    c.state.frame.eventHiddenAt = 1000;
+    c.state.session.gameStarted = true;
+    c.state.save.worldSaveStep = 0;
+    c.state.mini.active = null;
+    c.state.qm.active = { open: false };
+    c.state.menu.active = { isOpen: () => false };
+    accrueRop2HiddenEventClockAtShow(c, 6000, { wait: 'select', queue: [1] });
     if (mode === 'patched') {
       assert.deepEqual(charged, { select: 0, chapter: 0, play: 0 }, 'patched ROP2-B07 freezes all hidden clocks');
       assert.ok(events.some((e) => e.id === 'ROP2-B07'), 'patched emits ROP2-B07 telemetry');
@@ -2507,19 +2543,14 @@ test('ROP2-B07 (S02-03/S02-V01/S10-02/S13-V01/S18-04 hidden clocks) & ROP2-B08 (
   for (const mode of ['strict-original', 'patched']) {
     const { policy, events } = makeTrackedPolicy(mode);
     const mini = { clockMs: 1000, state: { timer: { limitMs: 30000 } } };
-    const ctxMini = vm.createContext({
-      rop2MiniHiddenAt: 5000,
-      rop2Mini: mini,
+    const c = {
+      patchPolicy: policy,
+      state: createRop2HostState(),
       rop2: { miniCtxWallAt: 0 },
-      rop2PatchPolicy: policy,
-      applyRoP2Patch,
-      Number,
-      Math,
-    });
-    vm.runInContext(fnSource('framePatchFlag', 'rop2'), ctxMini);
-    vm.runInContext(fnSource('clampFrameWallDelta', 'rop2'), ctxMini);
-    vm.runInContext(fnSource('accrueHiddenMiniClockAtShow', 'rop2'), ctxMini);
-    vm.runInContext('accrueHiddenMiniClockAtShow(15000)', ctxMini);
+    };
+    c.state.mini.active = mini;
+    c.state.mini.hiddenAt = 5000;
+    accrueRop2HiddenMiniClockAtShow(c, 15000);
     if (mode === 'patched') {
       assert.equal(mini.clockMs, 1000, 'patched ROP2-B08 freezes minigame ctx clock during hide');
       assert.ok(events.some((e) => e.id === 'ROP2-B08' && e.site === 'MiniGame_ShowNotify:freeze-ctx-timer'));
@@ -2528,7 +2559,7 @@ test('ROP2-B07 (S02-03/S02-V01/S10-02/S13-V01/S18-04 hidden clocks) & ROP2-B08 (
       assert.equal(events.length, 0);
     }
   }
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/index.js'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/host/frame-loop.js'), 'utf8');
   assert.match(indexSrc, /MiniGame_ShowNotify:freeze-ctx-timer/);
   assert.match(indexSrc, /MiniGame_ShowNotify:keep-chapter-paused-behind-popup/);
 });
@@ -2596,27 +2627,41 @@ test('ROP2-B10 (S23-02 DSP state-8 softlock & S08-21/S09-31/S23-07 Cancel tap of
 });
 
 test('ROP2-B11 (S08-01 (5차) NetMenu state-6 CLR saves edited options)', () => {
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/index.js'), 'utf8');
-  assert.match(indexSrc, /NetMenu_clearKey:title-state6-persist-options/);
-  assert.match(indexSrc, /NetMenu_clearKey:ingame-state6-persist-options/);
+  const titleSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2', 'host', 'options.js'), 'utf8');
+  assert.match(titleSrc, /NetMenu_clearKey:title-state6-persist-options/);
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2', 'host', 'menus.js'), 'utf8');
+  assert.match(menusSrc, /NetMenu_clearKey:ingame-state6-persist-options/);
 
   for (const mode of ['strict-original', 'patched']) {
     const { policy, events } = makeTrackedPolicy(mode);
-    const savedCalls = [];
-    const ctx = vm.createContext({
-      rop2OptOverlay: { netmanage: { netState: 6 } },
-      rop2PatchPolicy: policy,
-      closeRoP2TitleOptions: (opts) => savedCalls.push(opts),
+    let saves = 0;
+    let opt = synchOptions(createRoP2Options());
+    opt = cycleOption(opt, 0, 'right').state;
+    const c = {
+      canvas: { dataset: {} },
+      patchPolicy: policy,
+      state: createRop2HostState(),
+      rop2: {},
       rop2ApplyNetworkCadence: () => {},
-    });
-    vm.runInContext(fnSource('applyRoP2TitleNetManage', 'rop2'), ctx);
-    vm.runInContext("applyRoP2TitleNetManage({ effect: 'exit-root', ack: false, state: { netState: 6 } })", ctx);
-    assert.equal(savedCalls.length, 1);
+      persistRoP2Profile: () => { saves += 1; },
+    };
+    c.state.session.hfPen = { color: '#ffffff' };
+    c.state.menu.optOverlay = { netmanage: { netState: 6 }, state: opt };
+    c.state.session.host = {
+      title: { mount() {}, unmount() {}, status: () => ({ mounted: false }) },
+      audio: { handle() {}, noteGesture() {} },
+      saves: { saveRun: () => true },
+      select: { invalidate: () => {} },
+      acquisition: { invalidate: () => {} },
+      gameover: { status: () => ({ mounted: false }) },
+      credits: { status: () => ({ mounted: false }) },
+    };
+    applyRoP2TitleNetManage(c, { effect: 'exit-root', ack: false, state: { netState: 6 } });
     if (mode === 'patched') {
-      assert.equal(savedCalls[0].saveOptions, true, 'patched ROP2-B11 persists edited options on state-6 CLR');
+      assert.equal(saves, 1, 'patched ROP2-B11 persists edited options on state-6 CLR');
       assert.ok(events.some((e) => e.id === 'ROP2-B11'));
     } else {
-      assert.equal(savedCalls[0].saveOptions, false, 'strict-original skips saveOptions on state-6 CLR');
+      assert.equal(saves, 0, 'strict-original skips saveOptions on state-6 CLR');
       assert.equal(events.length, 0);
     }
   }
@@ -2848,10 +2893,11 @@ test('ROP2-B15 (S15-05 listUpChar, S07-02 clearCount, P2-S06-18/S06-18/S13-V01/S
   assert.equal(runBeginNewGame(strict.policy), 1, 'strict-original leaks clearCount=1 into New Game auto-save');
   assert.equal(runBeginNewGame(patched.policy), 0, 'patched ROP2-B15 clears clearCount=0 before New Game auto-save');
 
-  // S06-18 / S13-V01 / S10-01 (2차) & S10-04 (3차) wiring in index.js
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2/index.js'), 'utf8');
-  assert.match(indexSrc, /MainFrame_ShowNotify:preserve-user-fps/);
-  assert.match(indexSrc, /EventMgr_Render:keep-stimer-paused-on-touch-notebook/);
+  // S06-18 / S13-V01 / S10-01 (2차) & S10-04 (3차) wiring in the modular host
+  const frameSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2', 'host', 'frame-loop.js'), 'utf8');
+  assert.match(frameSrc, /MainFrame_ShowNotify:preserve-user-fps/);
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop2', 'host', 'menus.js'), 'utf8');
+  assert.match(menusSrc, /EventMgr_Render:keep-stimer-paused-on-touch-notebook/);
 
   assert.equal(strict.events.length, 0);
   assert.ok(patched.events.length >= 2 && patched.events.every((e) => e.id === 'ROP2-B15'));
@@ -3112,7 +3158,7 @@ test('Pack 2 ARM32-vs-JS differential lockstep (strict-original) + 20-seed Map 0
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const INDEX_SRC = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+const ROP3_INPUT_ROUTER_SRC = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/host/input-router.js'), 'utf8');
 
 function withPolicy(policy, fn) {
   const prev = getActiveRoP3PatchPolicy();
@@ -3285,24 +3331,21 @@ test('ROP3-B01 (P3L3-01) & ROP3-B02 (S07-19) & ROP3-B03 (S07-R2-09): cold-boot O
   assert.equal(b03Host.ds().rop3CollectionView, 'KeywordMenu', 'ROP3-B03 opens KeywordMenu cleanly');
   assert.ok(b03Events.some((e) => e.id === 'ROP3-B03'), 'ROP3-B03 telemetry fired');
 
-  // Direct ROP3-B01 (P3L3-01) unit check on rop3PauseForTitleTimeline in both modes
-  const fnStart = INDEX_SRC.indexOf('    function rop3PauseForTitleTimeline(g) {');
-  const fnEnd = INDEX_SRC.indexOf('    function rop3PlaytimeSlice(dtMs) {', fnStart);
-  const fnCode = `${INDEX_SRC.slice(fnStart, fnEnd)}\nglobalThis.__pause = rop3PauseForTitleTimeline;`;
+  // Direct ROP3-B01 (P3L3-01) unit check on the real modular frame-loop owner
   for (const mode of ['strict-original', 'patched']) {
     const events = [];
     const pol = createRoP3PatchPolicy(mode, null, (e) => events.push(e));
     const clock = createRoP3PlayClock();
     const g = { playTimeMs: 0, missionSwitchBytes: [0, 0, 0] };
-    const ctx = vm.createContext({
-      rop3GameStarted: false,
-      rop3PlayClock: clock,
-      rop3WallNow: () => 1_800_000_000_000,
-      playtimePauseRoP3,
-      rop3PatchEnabled: (id, site) => { const on = pol.isEnabled(id); if (on) pol.patchFired({ id, site }); return on; },
-    });
-    vm.runInContext(fnCode, ctx);
-    const ran = ctx.__pause(g);
+    const c = {
+      state: createRop3HostState(),
+      canvas: { dataset: {} },
+      nowMs: () => 1_800_000_000_000,
+      patchOn: (id, site) => { const on = pol.isEnabled(id); if (on) pol.patchFired({ id, site }); return on; },
+    };
+    c.state.frame.playClock = clock;
+    createRop3FrameLoopHost(c);
+    const ran = c.rop3PauseForTitleTimeline(g);
     if (mode === 'strict-original') {
       assert.equal(ran, true);
       assert.equal(g.playTimeMs, 1_800_000_000_000, 'strict-original folds epoch time (P3L3-01)');
@@ -3319,37 +3362,30 @@ test('ROP3-B01 (P3L3-01) & ROP3-B02 (S07-19) & ROP3-B03 (S07-R2-09): cold-boot O
  * ========================================================================== */
 
 test('ROP3-B04 (S06-19 / S07-R2-12 / S15-01): manual save notice modal vs non-modal in both modes', () => {
-  const modalStart = INDEX_SRC.indexOf('    function rop3MaybeModalPreGameSysKey(mapped) {');
-  const modalEnd = INDEX_SRC.indexOf('    /** A retained manual tap', modalStart);
-  const preKeyStart = INDEX_SRC.indexOf('    function rop3PreGameSysKey(mapped) {');
-  const preKeyEnd = INDEX_SRC.indexOf('    function rop3PreGameSysTap(', preKeyStart);
-  const code = `${INDEX_SRC.slice(preKeyStart, preKeyEnd)}\n${INDEX_SRC.slice(modalStart, modalEnd)}\nglobalThis.__preSysKey = rop3PreGameSysKey;`;
-
   for (const mode of ['strict-original', 'patched']) {
     const events = [];
     const pol = createRoP3PatchPolicy(mode, null, (e) => events.push(e));
     let closedLeaf = false;
     let dismissedSave = false;
     const savePopup = { open: true, deferred: false };
-    const ctx = vm.createContext({
+    const c = {
+      state: createRop3HostState(),
+      patchPolicy: pol,
       canvas: { dataset: {} },
-      rop3Shell: { leaf: { kind: 'sys', cursor: 1, subLeaf: null, paper: { paperMot: 0xd } } },
-      isMovingPaperMot: () => false,
-      rop3Host: {
-        saves: {
-          quickSavePopup: savePopup,
-          saveStep: SAVE_STEP.BUSY,
-          status: () => ({ quickSaveState: 0 }),
-          handleKey: () => { dismissedSave = true; return { closed: true, step: 0 }; },
-        },
-      },
       rop3DetailMenuClose: () => { closedLeaf = true; return 'closed'; },
-      rop3GameMenuTabSelect: () => 'tab-switched',
       rop3SysActivate: () => 'activated',
-      rop3PatchEnabled: (id, site) => { const on = pol.isEnabled(id); if (on) pol.patchFired({ id, site }); return on; },
-    });
-    vm.runInContext(code, ctx);
-    const clrDuringBusy = ctx.__preSysKey('CLR');
+    };
+    c.state.shell.shell.leaf = { kind: 'sys', cursor: 1, subLeaf: null, paper: { paperMot: 0xd } };
+    c.state.session.host = {
+      saves: {
+        quickSavePopup: savePopup,
+        saveStep: SAVE_STEP.BUSY,
+        status: () => ({ quickSaveState: 0 }),
+        handleKey: () => { dismissedSave = true; return { closed: true, step: 0 }; },
+      },
+    };
+    createRop3CollectionFrontHost(c);
+    const clrDuringBusy = c.rop3PreGameSysKey('CLR');
     if (mode === 'strict-original') {
       assert.equal(closedLeaf, true, 'strict-original S06-19 lets CLR close SysMenu and defer save');
       assert.equal(savePopup.deferred, true);
@@ -3358,10 +3394,10 @@ test('ROP3-B04 (S06-19 / S07-R2-12 / S15-01): manual save notice modal vs non-mo
       assert.equal(savePopup.deferred, false);
       assert.match(clrDuringBusy, /modal-busy/);
       // Cursor navigation during DONE is also swallowed, while OK/CLR dismisses notice cleanly
-      ctx.rop3Host.saves.saveStep = SAVE_STEP.DONE;
-      ctx.__preSysKey('down');
-      assert.equal(ctx.rop3Shell.leaf.cursor, 1, 'patched ROP3-B04 blocks hidden cursor movement');
-      ctx.__preSysKey('CLR');
+      c.state.session.host.saves.saveStep = SAVE_STEP.DONE;
+      c.rop3PreGameSysKey('down');
+      assert.equal(c.state.shell.shell.leaf.cursor, 1, 'patched ROP3-B04 blocks hidden cursor movement');
+      c.rop3PreGameSysKey('CLR');
       assert.equal(dismissedSave, true, 'patched ROP3-B04 dismisses DONE notice on CLR');
       assert.ok(events.some((e) => e.id === 'ROP3-B04'), 'ROP3-B04 telemetry fired');
     }
@@ -3640,38 +3676,29 @@ test('ROP3-B15 (S06-06) & ROP3-B21 (S05-04): QuickMenu notice tail bounds & Curs
 
 test('ROP3-B07, B08, B12, B17, B18, B19, B20: host behavioral patches verified in strict-original vs patched', () => {
   // ROP3-B07 (S15-08): rop3OptTabSelect saves options before switching tab
-  const b07Start = INDEX_SRC.indexOf('    function rop3OptTabSelect(arg) {');
-  const b07End = INDEX_SRC.indexOf('    function rop3OptKeyNative(', b07Start);
-  const b07Code = `${INDEX_SRC.slice(b07Start, b07End)}\nglobalThis.__sel = rop3OptTabSelect;`;
   for (const mode of ['strict-original', 'patched']) {
     let saved = 0;
     const pol = createRoP3PatchPolicy(mode);
-    const ctx = vm.createContext({
-      rop3PatchEnabled: (id) => pol.isEnabled(id),
-      rop3Host: { saves: { saveOptData: () => { saved += 1; } } },
-      rop3OptionCells: () => [5, 1, 1, 1, 1, 1, 1, 0, 0, 1],
-      rop3OptSms: 0,
-      rop3LeafSelectTab: (t) => `tab:${t}`,
-    });
-    vm.runInContext(b07Code, ctx);
-    assert.equal(ctx.__sel(2), 'tab:2');
-    assert.equal(saved, mode === 'patched' ? 1 : 0, `ROP3-B07 (${mode})`);
+    const c = { state: createRop3HostState(), patchPolicy: pol, canvas: { dataset: {} } };
+    c.state.session.host = { saves: { saveOptData: () => { saved += 1; } } };
+    createRop3MenusShellHost(c);
+    c.rop3OptionCells = () => [5, 1, 1, 1, 1, 1, 1, 0, 0, 1];
+    c.rop3LeafSelectTab = (t) => `tab:${t}`;
+    assert.equal(c.rop3OptTabSelect(2), 'tab:2');    assert.equal(saved, mode === 'patched' ? 1 : 0, `ROP3-B07 (${mode})`);
   }
 
   // ROP3-B08 (S07-R2-13 / S12-V01 / S15-05): rop3LeafBankAct uses td/T_D_GM in patched mode
-  const b08Start = INDEX_SRC.indexOf('    function rop3LeafBankAct(');
-  const b08End = INDEX_SRC.indexOf('    function rop3CountMissionSwitches(', b08Start);
-  const b08Code = `${INDEX_SRC.slice(b08Start, b08End)}\nglobalThis.__act = rop3LeafBankAct;`;
   for (const mode of ['strict-original', 'patched']) {
     const banksSeen = [];
     const pol = createRoP3PatchPolicy(mode);
-    const ctx = vm.createContext({
-      rop3GameStarted: false,
-      rop3PatchEnabled: (id) => pol.isEnabled(id),
-      rop3BankAct: (bank) => { banksSeen.push(bank); return 15005; },
-    });
-    vm.runInContext(b08Code, ctx);
-    ctx.__act('sys', 120, 223);
+    const c = {
+      state: createRop3HostState(),
+      patchPolicy: pol,
+      canvas: { dataset: {} },
+    };
+    createRop3MenusShellHost(c);
+    c.rop3BankAct = (bank) => { banksSeen.push(bank); return 15005; };
+    c.rop3LeafBankAct('sys', 120, 223);
     assert.equal(banksSeen[0], mode === 'patched' ? 'td/T_D_GM' : 'td/T_D_MM', `ROP3-B08 (${mode})`);
   }
 
@@ -3684,66 +3711,53 @@ test('ROP3-B07, B08, B12, B17, B18, B19, B20: host behavioral patches verified i
   }
 
   // ROP3-B17 (S15-02): rop3PlaytimeSlice does not resume playtime on scripted save state 1 in patched mode
-  const b17Start = INDEX_SRC.indexOf('    function rop3PlaytimeSlice(dtMs) {');
-  const b17End = INDEX_SRC.indexOf('    let rop3RoomWallPendingMs;', b17Start);
-  const b17Code = `${INDEX_SRC.slice(b17Start, b17End)}\nglobalThis.__slice = rop3PlaytimeSlice;`;
   for (const mode of ['strict-original', 'patched']) {
     const pol = createRoP3PatchPolicy(mode);
     const clock = createRoP3PlayClock();
     clock.started = true;
     clock.paused = 1;
     const g = { playTimeMs: 1000, missionSwitchBytes: [0, 0, 0] };
-    const ctx = vm.createContext({
-      rop3GameStarted: true,
-      rop3LoadingRes: false,
-      rop3Shell: { menu: null, leaf: null },
-      rop3Host: { saves: { quickSavePopup: { open: true }, status: () => ({ quickSaveState: 1 }) } },
-      rop3PlayClock: clock,
-      rop3: { session: { game: g } },
+    const c = {
+      state: createRop3HostState(),
       canvas: { dataset: {} },
-      playtimePauseRoP3,
-      playtimeAdvanceRoP3: (c, dt) => { c.runMs += dt; },
-      rop3PatchEnabled: (id) => pol.isEnabled(id),
-    });
-    vm.runInContext(b17Code, ctx);
-    ctx.__slice(50);
+      patchPolicy: null,
+      patchOn: (id) => pol.isEnabled(id),
+      rop3: { session: { game: g } },
+    };
+    c.state.session.gameStarted = true;
+    c.state.session.loadingRes = false;
+    c.state.frame.playClock = clock;
+    c.state.session.host = { saves: { quickSavePopup: { open: true }, status: () => ({ quickSaveState: 1 }) } };
+    createRop3FrameLoopHost(c);
+    c.rop3PlaytimeSlice(50);
     assert.equal(clock.paused, mode === 'patched' ? 1 : 0, `ROP3-B17 (${mode})`);
   }
 
   // ROP3-B18 (S08-V02): NetMenu digit 5 maps to -5 in patched mode, 0x35 in strict-original
-  assert.match(INDEX_SRC, /rop3Host\?\.patchOn\?\.\('ROP3-B18', 'rop3OnKey:netMenuDigit5'\) \? -5 : 0x35/);
+  assert.match(ROP3_INPUT_ROUTER_SRC, /rop3AdapterHost\(c\)\?\.patchOn\?\.\('ROP3-B18', 'rop3OnKey:netMenuDigit5'\) \? -5 : 0x35/);
   assert.equal(STRICT_ROP3_PATCH_POLICY.isEnabled('ROP3-B18') ? -5 : 0x35, 0x35);
   assert.equal(DEFAULT_ROP3_PATCH_POLICY.isEnabled('ROP3-B18') ? -5 : 0x35, -5);
 
   // ROP3-B19 (S21-11): rop3ShowPeriodWithPolicy preserves player game speed in patched mode
-  const b19Start = INDEX_SRC.indexOf('function rop3ShowPeriodWithPolicy(');
-  const b19End = INDEX_SRC.indexOf('function rop3ShowCallbackWithPolicy(', b19Start);
-  const b19Code = `${INDEX_SRC.slice(b19Start, b19End)}\nglobalThis.__period = rop3ShowPeriodWithPolicy;`;
-  const b19Ctx = vm.createContext({});
-  vm.runInContext(b19Code, b19Ctx);
   const speedTable = [13, 19, 25];
-  assert.equal(b19Ctx.__period({ patchOn: () => false }, () => [5, 1, 1, 1, 1, 1, 2], speedTable, true, 40), 50, 'strict-original forces 50ms (S21-11)');
-  assert.equal(b19Ctx.__period({ patchOn: () => true }, () => [5, 1, 1, 1, 1, 1, 2], speedTable, true, 40), 40, 'patched ROP3-B19 keeps 25fps (40ms)');
+  assert.equal(rop3ShowPeriodWithPolicy({ patchOn: () => false }, () => [5, 1, 1, 1, 1, 1, 2], speedTable, true, 40), 50, 'strict-original forces 50ms (S21-11)');
+  assert.equal(rop3ShowPeriodWithPolicy({ patchOn: () => true }, () => [5, 1, 1, 1, 1, 1, 2], speedTable, true, 40), 40, 'patched ROP3-B19 keeps 25fps (40ms)');
 
   // ROP3-B20 (S07-22): rop3CollCharSprite uses persistent listUpChar(10) in patched mode
-  const b20Start = INDEX_SRC.indexOf('    function rop3CollCharSprite(ch) {');
-  const b20End = INDEX_SRC.indexOf('    function rop3CollPublish() {', b20Start);
-  const b20Code = `${INDEX_SRC.slice(b20Start, b20End)}\nglobalThis.__spr = rop3CollCharSprite;`;
   for (const mode of ['strict-original', 'patched']) {
     const pol = createRoP3PatchPolicy(mode);
-    const seen = [];
-    const ctx = vm.createContext({
-      rop3: { session: { game: {} } },
-      rop3CollListUp: (id) => (id === 10 ? 1 : 0),
-      rop3SafeSwitch: () => 0,
-      getSwitchCharRop3: () => 0,
-      rop3NbNotShow: false,
-      nbCharSpriteIds: (ch, opts) => { seen.push(opts.sw10); return opts; },
-      rop3PatchEnabled: (id) => pol.isEnabled(id),
-    });
-    vm.runInContext(b20Code, ctx);
-    ctx.__spr(4);
-    assert.equal(seen[0], mode === 'patched', `ROP3-B20 (${mode})`);
+    const c = {
+      state: createRop3HostState(),
+      patchPolicy: pol,
+      canvas: { dataset: {} },
+      // _switchListUpChar bit 10 set (2-bit MSB-first bank index 2, shift 2)
+      rop3: { session: { game: { listUpCharBytes: [0, 0, 4] } } },
+      rop3SafeSwitch: () => 0, // current-run _switchChar lookup (strict leg only)
+      rop3NbNotShow: () => false,
+    };
+    createRop3CollectionFrontHost(c);
+    const sprite = c.rop3CollCharSprite(4);
+    assert.equal(sprite.spr, mode === 'patched' ? 10 : 4, `ROP3-B20 (${mode})`);
   }
 });
 
@@ -3751,7 +3765,7 @@ test('ROP3-B07, B08, B12, B17, B18, B19, B20: host behavioral patches verified i
  * 7. ROP3_HUD_DESCRIPTOR & html[data-pack] omission contract
  * ========================================================================== */
 
-test('ROP3_HUD_DESCRIPTOR: matches render/hud.js and decoded td/T_D_IG page 0 byte-for-byte', () => {
+test('ROP3_HUD_DESCRIPTOR: matches render/hud.js and decoded td/T_D_IG page 0 byte-for-byte', async () => {
   assert.equal(ROP3_HUD_DESCRIPTOR.id, 3);
   assert.equal(ROP3_HUD_DESCRIPTOR.uiRecord, 'i/MGR_GUI');
   assert.equal(ROP3_HUD_DESCRIPTOR.bandRecord, 'i/MGR_GUI');
@@ -3789,7 +3803,35 @@ test('ROP3_HUD_DESCRIPTOR: matches render/hud.js and decoded td/T_D_IG page 0 by
   assert.equal(descSrc.includes('./render/'), false, 'descriptor.js has zero render imports');
   assert.equal(ROP3_DESCRIPTOR.id, 3);
   assert.equal(ROP3_DESCRIPTOR.slug, 'rop3');
-  assert.match(INDEX_SRC, /setDataPack:\s*false/, 'Pack 3 preserves html[data-pack] omission contract');
+  // Pack 3's launcher stamps data-inspect but omits html[data-pack]
+  // (setDataPack: false). Drive the REAL bootPack3 shell stamp against a
+  // recording document; the runtime is handed an invalid port bundle on
+  // purpose so the boot stops straight after the stamp (no pack side effects).
+  const stamped = [];
+  const fakeDoc = {
+    documentElement: { setAttribute: (name, value) => { stamped.push([name, value]); } },
+    getElementById: () => null,
+    querySelector: () => null,
+  };
+  const prevDocument = globalThis.document;
+  const prevWindow = globalThis.window;
+  globalThis.document = fakeDoc;
+  globalThis.window = { document: fakeDoc };
+  try {
+    const { bootPack3 } = await import('../../../src/packs/rop3/index.js');
+    await assert.rejects(
+      () => bootPack3({ win: globalThis.window, doc: fakeDoc, ports: {} }),
+      /media port must be an object/,
+      'invalid port bundle must reject before the pack boots',
+    );
+    assert.ok(stamped.some(([name]) => name === 'data-inspect'), 'Pack 3 stamps data-inspect');
+    assert.equal(stamped.some(([name]) => name === 'data-pack'), false, 'Pack 3 preserves html[data-pack] omission contract');
+  } finally {
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
 });
 
 /* ============================================================================
@@ -4220,10 +4262,10 @@ test('op34 minigame VM wait parks on launch and resolves cleanly on verdict deli
   assert.equal(verdict.trigger, VERDICT_TRIGGER);
 
   // Verify index.js rop4FeedVerdict is live-wired (no obsolete fail-closed stub comment)
-  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'index.js'), 'utf8');
+  const indexSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'session.js'), 'utf8');
   assert.ok(!/op34 fail-closed|still fail-closes op34/.test(indexSrc), 'obsolete op34 fail-closed comment removed');
   assert.match(indexSrc, /if \(vm && vm\.wait === 'minigame' && vm\.minigame === target\)/);
-  assert.match(indexSrc, /const verdict = rop4MiniCommit\(\{ bool: win \}\)/);
+  assert.match(indexSrc, /const verdict = host\.miniCommit\(\{ bool: win \}\)/);
 });
 
 test('v6 FixedRenderGeometry touch projection matches classes.dex truncation & edge clamping', () => {
@@ -4298,10 +4340,10 @@ test('titleflow.js & frontend.js metadata are reconciled with ported frames and 
   assert.ok(!/page bodies are completed separately/.test(feSrc), 'stale Phase-1 shell comment removed');
 });
 
-test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 35 policy IDs, and 49/49 triage parity', () => {
+test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 36 policy IDs, and 49/49 triage parity', () => {
   const catalogIds = Object.keys(ROP4_PATCH_CATALOG);
-  assert.equal(catalogIds.length, 35);
-  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 33);
+  assert.equal(catalogIds.length, 36);
+  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 34);
   assert.equal(applyRoP4Patch(STRICT_ORIGINAL_ROP4_POLICY, 'ROP4-B07', 'p4-pack4-completion'), false);
 
   const bugDoc = fs.readFileSync(path.join(ROOT, 'docs', 'rop4-original-bug-fixes.md'), 'utf8');

@@ -12,8 +12,10 @@
  * @module ui/rop5/inquiry
  */
 
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 import { getRoP5Text, getRoP5InsightRightIdx } from '../core/tables.js';
+import { roP5AnchoredLayout } from '../core/coords.js';
+import { ROP5_ID_HIDDEN } from './forms.js';
 
 export const ROP5_FORM_INQUIRY = 31; // cBaseFormInquiry::ID @0x2b60b8 = 31
 export const ROP5_FORM_SUBS = 34; // cBaseFormSubs::ID @0x2b60ac = 34
@@ -147,6 +149,298 @@ export function rop5InvestigationWiringFor(formId) {
   return null;
 }
 
+/* ---------------- native form geometry (1_30 / 1_33 / 1_21) -------------
+ * Canonical anchored rest bounds at the 960x640 ViewBox, computed with
+ * `roP5AnchoredLayout(parseRoP5Form(blob), 960, 640)` from the shipped
+ * `gameui.png` forms 31 / 34 / 22. The rows builders resolve optional
+ * live `{ formTree, placedRects, form }` first, then fall back to these
+ * byte-exact native rects (scaled/clamped when a non-native surface asks). */
+
+function panelSeed(reg, x, y, w, h) {
+  return Object.freeze({ reg, rect: Object.freeze({ x, y, w, h }) });
+}
+
+const INQUIRY_PANEL_SEEDS = Object.freeze({
+  pnlAllTouch: panelSeed(87, 0, 0, 960, 640),
+  pnlLBut: panelSeed(88, 0, 0, 160, 640),
+  pnlRBut: panelSeed(89, 798, 0, 162, 640),
+  pnlQuestBut: panelSeed(90, 350, 356, 261, 108),
+  pnlInfoBut: panelSeed(91, 404, 48, 153, 56),
+  pnlIntuBut: panelSeed(92, 745, 362, 215, 88),
+  pnlTalkBox: panelSeed(36, 120, 505, 720, 95),
+  pnlQuestButTxt: panelSeed(58, 380, 387, 201, 48),
+  pnlTimerNum: panelSeed(7, 433, 13, 91, 30),
+  pnlLGauge_00: panelSeed(9, 207, 9, 212, 32),
+  pnlRGauge_00: panelSeed(12, 537, 9, 212, 32),
+  pnlLFace: panelSeed(14, -17, 0, 160, 72),
+  pnlRFace: panelSeed(15, 817, 0, 160, 72),
+  pnlLName: panelSeed(16, 0, 0, 65, 140),
+  pnlRName: panelSeed(17, 895, 0, 65, 140),
+  pnlLProperty: panelSeed(18, 341, 41, 96, 53),
+  pnlRProperty: panelSeed(19, 520, 41, 96, 53),
+  pnlIntuNum: panelSeed(76, 881, 332, 60, 27),
+  pnlStart_Text: panelSeed(85, 0, 291, 960, 100),
+});
+
+const SUBS_PANEL_SEEDS = Object.freeze({
+  cusBefDraw: panelSeed(0, 171, 92, 32, 32),
+  pnlDownInfo: panelSeed(4, -267, 580, 1495, 50),
+  pnlFilm: panelSeed(5, 0, 0, 960, 640),
+  pnlClue_00: panelSeed(7, 0, 425, 130, 130),
+  pnlClue_01: panelSeed(8, 150, 425, 130, 130),
+  pnlClue_02: panelSeed(9, 300, 425, 130, 130),
+  pnlClue_03: panelSeed(10, 450, 425, 130, 130),
+  pnlClue_04: panelSeed(11, 600, 425, 130, 130),
+  pnlSubsGauge: panelSeed(12, 0, 0, 960, 640),
+  cusDraw1: panelSeed(17, 185, 174, 32, 32),
+  pnlStart_Text: panelSeed(26, 0, 291, 960, 100),
+  pnlAllTouch: panelSeed(34, 0, 0, 960, 640),
+  pnlInfoBut: panelSeed(35, 404, 2, 153, 56),
+});
+
+const INSIGHT_PANEL_SEEDS = Object.freeze({
+  cusDrawBef: panelSeed(0, 232, 148, 32, 32),
+  cusRUChain: panelSeed(28, 176, 66, 32, 32),
+  cusRDChain: panelSeed(29, 258, 95, 32, 32),
+  pnlLAns: panelSeed(41, 59, 99, 335, 195),
+  pnlRAns: panelSeed(52, 575, 99, 335, 195),
+  cusRAngel: panelSeed(53, 268, 301, 32, 32),
+  pnlCharPosition: panelSeed(78, 0, 0, 960, 640),
+  pnlLCurIdx: panelSeed(86, 8, 288, 24, 19),
+  pnlLTotalIdx: panelSeed(87, 40, 288, 24, 19),
+  pnlRCurIdx: panelSeed(88, 896, 288, 24, 19),
+  pnlRTotalIdx: panelSeed(89, 928, 288, 24, 19),
+  pnlIntuNum: panelSeed(93, 884, 14, 60, 27),
+  cusDraw0: panelSeed(122, 246, 198, 32, 32),
+  pnlCandle00: panelSeed(123, 478, 553, 55, 87),
+  pnlCandle01: panelSeed(124, 433, 553, 55, 87),
+  pnlCandle02: panelSeed(125, 523, 553, 55, 87),
+  pnlCandle03: panelSeed(126, 388, 553, 55, 87),
+  pnlCandle04: panelSeed(127, 568, 553, 55, 87),
+  pnlCandle05: panelSeed(128, 343, 553, 55, 87),
+  pnlCandle06: panelSeed(129, 613, 553, 55, 87),
+  pnlCandle07: panelSeed(130, 298, 553, 55, 87),
+  pnlCandle08: panelSeed(131, 658, 553, 55, 87),
+  pnlCandle09: panelSeed(132, 253, 553, 55, 87),
+  pnlYesButTxt: panelSeed(140, 314, 496, 107, 50),
+  pnlNoButTxt: panelSeed(145, 558, 496, 107, 50),
+  pnlInsightTxt: panelSeed(150, 433, 496, 107, 48),
+  pnlTalkBox: panelSeed(154, 0, 587, 960, 50),
+  cusDraw1: panelSeed(155, 259, 236, 32, 32),
+  pnlStart_Txt: panelSeed(164, 0, 291, 960, 100),
+  pnlAllTouch: panelSeed(178, 0, 0, 960, 640),
+  pnlLeftTouch: panelSeed(179, 0, 0, 480, 640),
+  pnlRightTouch: panelSeed(180, 480, 0, 480, 640),
+  pnlPlusBut: panelSeed(181, 429, 142, 101, 97),
+  pnlLUpBut: panelSeed(182, 232, 50, 145, 60),
+  pnlLDownBut: panelSeed(183, 231, 284, 145, 60),
+  pnlRUpBut: panelSeed(184, 589, 51, 145, 60),
+  pnlRDownBut: panelSeed(185, 589, 288, 145, 60),
+  pnlYesBut: panelSeed(186, 278, 490, 169, 64),
+  pnlNoBut: panelSeed(187, 530, 490, 169, 64),
+  pnlInsightBut: panelSeed(188, 400, 491, 169, 64),
+  pnlInfoBut: panelSeed(189, 409, 21, 143, 46),
+  pnlIntuButR: panelSeed(190, 755, 36, 205, 90),
+  pnlIntuButL: panelSeed(191, 6, 36, 205, 90),
+});
+
+function rectsOfSeeds(seeds) {
+  const out = {};
+  for (const [panel, entry] of Object.entries(seeds)) out[panel] = entry.rect;
+  return Object.freeze(out);
+}
+
+export const ROP5_INQUIRY_NATIVE_RECTS = rectsOfSeeds(INQUIRY_PANEL_SEEDS);
+export const ROP5_SUBS_NATIVE_RECTS = rectsOfSeeds(SUBS_PANEL_SEEDS);
+export const ROP5_INSIGHT_NATIVE_RECTS = rectsOfSeeds(INSIGHT_PANEL_SEEDS);
+
+function clampInt(value, min, max, fallback = 0) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(min, Math.min(max, Math.trunc(value)));
+}
+
+function normalizeRect(value) {
+  if (!value || typeof value !== 'object') return null;
+  const src = value.rect && typeof value.rect === 'object' ? value.rect : value;
+  const w = Number.isFinite(src.w) ? src.w : src.width;
+  const h = Number.isFinite(src.h) ? src.h : src.height;
+  const x = Number(src.x);
+  const y = Number(src.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  if (w <= 0 || h <= 0) return null;
+  return { x, y, w, h };
+}
+
+function clampSurfaceRect(rect, surfW, surfH) {
+  let { x, y, w, h } = rect;
+  if (x < 0) { w += x; x = 0; }
+  if (y < 0) { h += y; y = 0; }
+  if (x >= surfW) { x = Math.max(0, surfW - 1); w = 1; }
+  if (y >= surfH) { y = Math.max(0, surfH - 1); h = 1; }
+  w = Math.max(1, Math.min(w, surfW - x));
+  h = Math.max(1, Math.min(h, surfH - y));
+  return { x, y, w, h };
+}
+
+function fitSeedRect(rect, surfW, surfH) {
+  if (surfW === 960 && surfH === 640) {
+    return { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+  }
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  return clampSurfaceRect({
+    x: Math.round(rect.x * sx),
+    y: Math.round(rect.y * sy),
+    w: Math.max(1, Math.round(rect.w * sx)),
+    h: Math.max(1, Math.round(rect.h * sy)),
+  }, surfW, surfH);
+}
+
+function mapLookup(source, key) {
+  if (!source) return null;
+  if (typeof source.get === 'function') return source.get(key) ?? null;
+  if (typeof source === 'object') return source[key] ?? null;
+  return null;
+}
+
+function lookupRectIn(source, reg, panel) {
+  if (!source) return null;
+  if (Array.isArray(source)) {
+    const hit = source.find((entry) => entry && (
+      entry.reg === reg || entry.regIndex === reg || entry.panel === panel
+    ));
+    if (hit) return normalizeRect(hit);
+    return Number.isInteger(reg) ? normalizeRect(source[reg]) : null;
+  }
+  const direct = mapLookup(source, reg) ?? mapLookup(source, String(reg));
+  if (direct) return normalizeRect(direct);
+  const byPanel = mapLookup(source, panel);
+  if (byPanel) return normalizeRect(byPanel);
+  const byReg = mapLookup(source, 'byReg');
+  if (byReg) return normalizeRect(mapLookup(byReg, reg));
+  return null;
+}
+
+function treeRectOf(tree, reg) {
+  if (!tree) return null;
+  if (typeof tree.nodeByReg === 'function') {
+    const node = tree.nodeByReg(reg);
+    return node ? normalizeRect(node) : null;
+  }
+  const direct = mapLookup(tree, reg);
+  if (direct) return normalizeRect(direct);
+  const nodes = Array.isArray(tree.nodes) ? tree.nodes : null;
+  if (!nodes) return null;
+  const hit = nodes.find((node) => node && (node.regIndex === reg || node.reg === reg));
+  return hit ? normalizeRect(hit) : null;
+}
+
+function layoutRectOf(layout, form, reg) {
+  if (!layout || !form || !Array.isArray(form.regOrder)) return null;
+  const control = form.regOrder[reg];
+  if (!control) return null;
+  return normalizeRect(layout.get(control));
+}
+
+function placedControlRect(placed, form, reg) {
+  if (!placed || !form || !Array.isArray(form.regOrder)) return null;
+  const control = form.regOrder[reg];
+  if (!control) return null;
+  return normalizeRect(mapLookup(placed, control));
+}
+
+function makeRectResolver(opts, seeds, surfW, surfH) {
+  const safe = opts && typeof opts === 'object' ? opts : {};
+  const form = safe.form && Array.isArray(safe.form.regOrder) ? safe.form : null;
+  let layout = null;
+  if (form) {
+    try {
+      layout = roP5AnchoredLayout(form, surfW, surfH);
+    } catch {
+      layout = null; /* expected: malformed fixture form falls back to native seeds */
+    }
+  }
+  return (panel, regValue) => {
+    const entry = seeds[panel] ?? null;
+    const reg = Number.isInteger(regValue) ? regValue : (entry?.reg ?? -1);
+    const fromExplicit = lookupRectIn(safe.rects ?? null, reg, panel);
+    if (fromExplicit) return fromExplicit;
+    const fromPlaced = lookupRectIn(safe.placedRects ?? null, reg, panel);
+    if (fromPlaced) return fromPlaced;
+    const fromPlacedControl = placedControlRect(safe.placedRects ?? null, form, reg);
+    if (fromPlacedControl) return fromPlacedControl;
+    const fromTree = treeRectOf(safe.formTree ?? null, reg);
+    if (fromTree) return fromTree;
+    const fromForm = layoutRectOf(layout, form, reg);
+    if (fromForm) return fromForm;
+    return entry ? fitSeedRect(entry.rect, surfW, surfH) : null;
+  };
+}
+
+function firstSpriteDesc(control) {
+  if (!control || typeof control !== 'object') return null;
+  const t = control.tail;
+  if (control.kind === 3 && t && Number.isFinite(t.spriteSetId) && Number.isFinite(t.spriteIndex)) {
+    return Object.freeze({ setNo: t.spriteSetId, dataIdx: t.spriteIndex, cutIdx: 0 });
+  }
+  for (const child of control.children ?? []) {
+    const found = firstSpriteDesc(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+function panelSlotOf(form, layout, panel, seedEntry, surface) {
+  const reg = seedEntry?.reg ?? -1;
+  const control = form && Array.isArray(form.regOrder) ? form.regOrder[reg] ?? null : null;
+  let rect = control && layout ? normalizeRect(layout.get(control)) : null;
+  if (!rect && seedEntry) rect = fitSeedRect(seedEntry.rect, surface.w, surface.h);
+  return Object.freeze({
+    panel,
+    reg,
+    rect: rect ? Object.freeze(rect) : null,
+    x: rect ? rect.x : null,
+    y: rect ? rect.y : null,
+    w: rect ? rect.w : null,
+    h: rect ? rect.h : null,
+    sprite: firstSpriteDesc(control),
+    hidden: control ? (control.idWord & ROP5_ID_HIDDEN) !== 0 : false,
+  });
+}
+
+function collectFormPanels(form, layout, seeds, surface, visibleFor) {
+  const out = [];
+  for (const [panel, entry] of Object.entries(seeds)) {
+    const slot = panelSlotOf(form, layout, panel, entry, surface);
+    const visible = typeof visibleFor === 'function' ? Boolean(visibleFor(panel)) : true;
+    out.push(Object.freeze({ ...slot, visible }));
+  }
+  return Object.freeze(out);
+}
+
+function collectSpritePlates(form, layout, shownRegs) {
+  const plates = [];
+  const walk = (control) => {
+    const hidden = (control.idWord & ROP5_ID_HIDDEN) !== 0;
+    const reg = form.regOrder?.indexOf(control) ?? -1;
+    if (hidden && !shownRegs.has(reg)) return;
+    const t = control.tail;
+    if (control.kind === 3 && t && t.spriteSetId >= 0 && t.spriteIndex >= 0) {
+      const rect = layout?.get(control);
+      plates.push(Object.freeze({
+        kind: 'sprite',
+        reg,
+        x: rect?.x ?? control.x,
+        y: rect?.y ?? control.y,
+        sprite: Object.freeze({ setNo: t.spriteSetId, dataIdx: t.spriteIndex, cutIdx: 0 }),
+      }));
+    }
+    for (const child of control.children ?? []) walk(child);
+  };
+  for (const top of form.children ?? []) walk(top);
+  return Object.freeze(plates);
+}
+
 /* ---------------- 1. the inquiry (op150 -> op152 -> [153] -> op154) ------ */
 
 export const ROP5_INQUIRY_NATIVE = Object.freeze({
@@ -197,13 +491,18 @@ export const ROP5_INQUIRY_NATIVE = Object.freeze({
   // 28/27 and 26/25; SetEachGaugeMot @0x17eba0-a4 builds the cell on sprite
   // set s16[+0xdc] = 201, motion = data index (SetActionIndex @0x1928d8).
   gaugeSpriteSet: 201,
+  // [side0 = protagonist/right gauge, side1 = opponent/left gauge].
+  // Damage plays 201:26 (side0, 13 cuts) / 201:25 (side1, 12 cuts) and ends
+  // on 201:18 (0x12, the depleted/broken cell overlay painted on top of the
+  // lost cells); heal plays 201:28 (side0, 8 cuts) / 201:27 (side1, 8 cuts)
+  // and ends on -1 (removed, revealing the filled cell underneath).
   gaugeMotion: Object.freeze({ heal: Object.freeze([0x1c, 0x1b]), damage: Object.freeze([0x1a, 0x19]) }), // [side0, side1]
   // Set 201 cut counts, every duration 0: DrawGauge draws each cell with
   // DrawSprite(..,1) @0x18156c -> Draw @0x192aac -> one NextCut @0x192976 per
   // frame, and IsEnd @0x192a46 trips on the cut wrap (@0x1929f2-fa).
   gaugeMotionLen: Object.freeze({ 0x19: 12, 0x1a: 13, 0x1b: 8, 0x1c: 8 }),
-  // DrawGauge end map @0x17ef94-c0: a damage cell (0x19/0x1a) ends on 0x12,
-  // a heal cell (0x1b/0x1c) is removed (-1).
+  // DrawGauge end map @0x17ef94-c0: a damage cell (0x1a/0x19) ends on 0x12
+  // (depleted overlay), a heal cell (0x1c/0x1b) is removed (-1).
   gaugeCellEnd: Object.freeze({ 0x19: 0x12, 0x1a: 0x12, 0x1b: -1, 0x1c: -1 }),
   titleRelease: 0x17f6e0, // [0x1d4] end -> SetInquiryState(2) @0x17edfc
   questEnd: 0x17f78a, // [0x164] end -> SetInquiryState(4) @0x17ee10
@@ -235,22 +534,65 @@ export const ROP5_INQUIRY_NATIVE = Object.freeze({
   // bytes — see `roP5InquiryAnsRecord`.
   ansRecord: Object.freeze({ set: 26, stride: 12, result: 0, str: 4, gate: 8 }),
   resultRead: '@0x17f0a8-c0 (SelectCurAns); gate read @0x17f620-28 (SetAnsIdx)',
-  verdictFlash: 0xff481727, // FillFullAlphaRect(gfx,0x27,0x17,0x48,alpha) @0x140d8a-9e (round 6)
+  verdictFlash: 0xff271748, // FillFullAlphaRect(gfx,0x27,0x17,0x48,alpha) @0x140d8a-9e (round 6)
   timerMs: 1000, // op150 a@14 * 1000 @0x1490d4 -> SetTimer @0x140184
   intuitionUse: 0x17f288, // UseIntuition -> net @0x17f39c (server-fed)
+  // [w3f-inquiry] Settled Form-31 plates/text from the native Unicorn trace
+  // `ingame_inquiry_31` (SetInquiry + SetInquiryState(1,0) at tick 45):
+  // the rest QuestBut plate is SET_201 data 14 at (306, 323), the pressed /
+  // pulse variant is data 17; the quest caption is slot 0 (28px RoP5Yba)
+  // white with a #0d89b9 outline centred in [380, 392, 201, 28]; the
+  // statement/testimony sits at (120, 505) in the bottom SET_201:3 box.
+  // Data 1/4 are the enter-transition appear motions (state 0 only, never
+  // settled beside the rest bars 0/3), and data 20..24 are the 1x1 layout
+  // anchors in 1_30.bin that GameEvSpInquiry hides and never draws.
+  questPlateRest: 14,
+  questPlatePressed: 17,
+  // QuestBut release ChangeMotSpr(7,[0x164]) @0x17ea76 plays SET_201 data
+  // 16 (12 cuts, duration 0 -> 12 ticks); the [0x164] end @0x17f78a then
+  // enters state 4 (CommonPopup type 2).
+  questOutDataIdx: 16,
+  questOutTicks: 12,
+  questPlatePos: Object.freeze({ x: 306, y: 323 }),
+  questTextRect: Object.freeze({ x: 380, y: 392, w: 201, h: 28 }),
+  questTextInk: Object.freeze({ fill: '#ffffff', outline: '#0d89b9' }),
+  dialogueTextPos: Object.freeze({ x: 120, y: 505 }),
+  appearTop: 1,
+  appearBottom: 4,
+  anchorSprites: Object.freeze([20, 21, 22, 23, 24]),
 });
 
 export function createRoP5Inquiry(model = {}) {
   const answers = Array.isArray(model.answers) ? model.answers : [];
   const gauges = Array.isArray(model.gauges) ? [...model.gauges] : [10, 10];
   const fail = model.failScripts ?? {};
+  // [w4d-inquiry] StartInquiry timer contract (op150 operand b @14,
+  // ETimerOn(1, b*1000) @0x1490d4): an explicit `timerSec` wins, else it
+  // derives from a positive `timeMs` lane (host/boot pass timeMs=b*1000),
+  // else 0. An explicit zero operand still ARMS lane 1 (`ETimerOn(1,0)`):
+  // `0 >= 0` expires on the first timer draw (state 3), it is not "no
+  // timer". Only a fully omitted timer lane (`timerArmed:false`) is the
+  // settled static probe's no-timer behaviour.
+  const timerSecRaw = Number.isFinite(model.timerSec) ? Math.trunc(model.timerSec) : null;
+  const timeMsRaw = Number.isFinite(model.timeMs) ? model.timeMs : null;
+  const timerSec = timerSecRaw !== null
+    ? Math.max(0, timerSecRaw)
+    : (timeMsRaw !== null && timeMsRaw > 0 ? Math.ceil(timeMsRaw / 1000) : 0);
+  const timerArmed = timerSecRaw !== null || timeMsRaw !== null;
   return Object.freeze({
+    ...model,
+    // [w3f-inquiry] 'statement' (QuestBut shows the quest caption) until
+    // op152/SetAnswers puts the form into explicit answer-choice mode.
+    mode: typeof model.mode === 'string' && model.mode ? model.mode : 'statement',
     stage: 'start',
+    state: Number.isInteger(model.state) ? model.state : 0,
     question: typeof model.question === 'string' ? model.question : null,
-    timeMs: Number.isFinite(model.timeMs) ? model.timeMs : 0, // @0x1490d4 (a14 * 1000)
+    timerSec, // op150 b operand (@0x1490d4); explicit 0 arms a zero lane
+    timerArmed, // ETimerOn(1, ...) was issued (explicit timerSec/timeMs lane)
+    timeMs: timeMsRaw !== null ? timeMsRaw : (timerSec > 0 ? timerSec * 1000 : 0), // @0x1490d4 (a14 * 1000)
     gauges: Object.freeze([gauges[0] ?? 10, gauges[1] ?? 10]), // @0x17b7f8-ff
     gaugeUnit: 0, // [form+0x202] SetInquiryGaugeUnit @0x17eb62 (not op151's callee)
-    // [p5-S04] P5-C22: the 20 gauge cells (0-9 left, 10-19 right). SetGaugeMot
+    // [p5-S04] P5-C22: the 20 gauge cells (0-9 side0/right, 10-19 side1/left). SetGaugeMot
     // op==1 @0x17f048 marks cells with sprite motion 0x13; null = untouched.
     gaugeCellMot: Object.freeze(new Array(20).fill(null)),
     answers: Object.freeze([...answers]),
@@ -268,6 +610,7 @@ export function createRoP5Inquiry(model = {}) {
     done: false,
     // [p5-S06] P5-C28 motion/state lanes:
     mot: null, // the active sprite motion id ('title-out'|'quest-in'|'quest-out'|'ans-out'|'close')
+    motFrame: 0, // ticks since `mot` started (live quest-out 201:16 gate)
     motFresh: false, // an event-started motion spans one frame
     mainLoop: false, // [0x94] end -> (0,[0x90]) loop (the timer panel is visible)
     gaugeMot: null, // SetGaugeMot/CheckAndSetGaugeMot state
@@ -278,6 +621,7 @@ export function createRoP5Inquiry(model = {}) {
     }),
     closeScript: -1, // [form+0x266] OnConstruct -1 @0x17b9dc
     timerHold: false, // [0x26e] (Info/collection hold)
+    animKey: '', animFrame: 0, stateFrame: 0, titleFrame: 0, gaugePreviewFrame: 0,
   });
 }
 
@@ -303,11 +647,15 @@ export function roP5InquirySetAnswers(view, answers7, results7 = null) {
     count,
     cursor: 0, // @0x17f5d0/@0x17f5d8
     selected: -1,
+    mode: 'answers', // [w3f-inquiry] explicit answer-choice mode (op152)
     stage: 'answer', // SetInquiryState(1,0) @0x149434-38 (unconditional)
+    state: 1,
     // [p5-S06] P5-C28: state-1 entry ChangeMotSpr(7,[0x160]) @0x17eda8-b0,
     // started by the op152 event (fresh = one full frame).
     mot: 'quest-in',
+    motFrame: 0,
     motFresh: true,
+    animKey: '', animFrame: 0, stateFrame: 0,
   });
 }
 
@@ -376,7 +724,7 @@ export function roP5InquiryDamage(view, side, delta) {
     cells[r.mot.anim] = r.mot.motion;
     next.gaugeCellMot = Object.freeze(cells);
   } else if (r.outcome === 'close') {
-    next.stage = 'closing'; next.mot = 'close'; next.motFresh = false;
+    next.stage = 'closing'; next.state = 3; next.mot = 'close'; next.motFrame = 0; next.motFresh = false;
     next.closeScript = r.closeScript; next.gaugeMot = null; // unshipped
   } else {
     next.gaugeMot = null; stuck = true; // [0x162] re-armed @0x149474 -> a native hang (unshipped)
@@ -409,7 +757,7 @@ export function roP5InquiryGaugePreview(view, v) {
 /** op154 leg: CloseInquiry arms [ev+0x163] and enters state 3 @0x1494bc/@0x1494c2. */
 export function roP5InquiryClose(view) {
   return Object.freeze({
-    ...view, closeRequested: true, stage: 'closing', mot: 'close', motFresh: true, gaugeMot: null,
+    ...view, closeRequested: true, stage: 'closing', state: 3, mot: 'close', motFrame: 0, motFresh: true, gaugeMot: null,
   });
 }
 
@@ -435,10 +783,292 @@ export function roP5InquirySelectPopYesNo(view, yes) {
   if (view.stage !== 'confirm') return { view, fx: [{ type: 'note', kind: 'inq-popup-stale' }] };
   return {
     view: Object.freeze({
-      ...view, stage: 'answer', mot: yes ? 'ans-out' : 'quest-in', motFresh: false, fx: Object.freeze([]),
+      ...view, stage: 'answer', state: 1, mot: yes ? 'ans-out' : 'quest-in', motFrame: 0, motFresh: false, fx: Object.freeze([]),
     }),
     fx: [{ type: 'note', kind: 'inq-popup-answer', yes }],
   };
+}
+
+function finiteFieldOf(source, keys) {
+  if (!source || typeof source !== 'object') return null;
+  for (const key of keys) {
+    const value = source[key];
+    if (Number.isFinite(value)) return Math.trunc(value);
+  }
+  return null;
+}
+
+function nextAnimFrame(view, key) {
+  const prevKey = typeof view?.animKey === 'string' ? view.animKey : '';
+  const prevFrame = finiteFieldOf(view, ['animFrame']) ?? 0;
+  return prevKey === key ? prevFrame + 1 : 0;
+}
+
+function stepInquiryAnimFrames(view, next) {
+  // [w4c-live] The native sprite counters (argC on 201:6/10/14) count
+  // ticks since the state-1 entry, across the quest-in -> idle ->
+  // quest-out -> confirm sprite legs, and the entry tick itself counts
+  // as tick 1 (35 ticks after SetInquiryState(1) draws idle 24 on
+  // 201:14: cut 6). Keying by stage family (not by mot) and counting
+  // inclusively keeps stateFrame on that native counter; keying by mot
+  // dropped the quest-in ticks and lagged the plate/arrow cuts by 2.
+  const stage = next.stage ?? '';
+  const family = stage === 'start' ? 'start'
+    : (stage === 'closing' || stage === 'done') ? stage : 'answer';
+  const key = `${family}:`;
+  const prevKey = typeof view?.animKey === 'string' ? view.animKey : '';
+  const prevAnimFrame = finiteFieldOf(view, ['animFrame']) ?? 0;
+  const animFrame = prevKey === key ? prevAnimFrame + 1 : 1;
+  const titleFrame = next.stage === 'start' ? (finiteFieldOf(view, ['titleFrame']) ?? 0) + 1 : 0;
+  const cells = Array.isArray(next.gaugeCellMot) ? next.gaugeCellMot
+    : (Array.isArray(view?.gaugeCellMot) ? view.gaugeCellMot : []);
+  const previewOn = cells.some((cell) => cell === ROP5_INQUIRY_NATIVE.gaugePreviewMot);
+  const gaugePreviewFrame = previewOn ? (finiteFieldOf(view, ['gaugePreviewFrame']) ?? 0) + 1 : 0;
+  const stageState = { start: 0, answer: 1, verdict: 2, closing: 3, confirm: 4 };
+  const state = stageState[next.stage];
+  return {
+    state: Number.isInteger(state) ? state : (Number.isInteger(view?.state) ? view.state : 0),
+    animKey: key, animFrame, stateFrame: animFrame, titleFrame, gaugePreviewFrame,
+  };
+}
+
+function stepSubsAnimFrames(view, next) {
+  const key = `${next.stage ?? ''}:${next.state ?? ''}:${next.phase ?? ''}`;
+  const animFrame = nextAnimFrame(view, key);
+  const answerFrame = next.state === 4 ? animFrame : 0;
+  return { animKey: key, animFrame, stateFrame: animFrame, answerFrame };
+}
+
+function stepInsightAnimFrames(view, next) {
+  const key = `${next.stage ?? ''}:${next.phase ?? ''}`;
+  const animFrame = nextAnimFrame(view, key);
+  const prevSlide = finiteFieldOf(view, ['slideStep']) ?? 5;
+  const slideStep = next.stage === 'intro' ? Math.max(0, prevSlide - 1) : 5;
+  const stageState = { title: 0, intro: 1, select: 2, confirm: 3, verdict: 4, candle: 5, outro: 6, done: 7 };
+  const state = stageState[next.stage];
+  return {
+    state: Number.isInteger(state) ? state : (Number.isInteger(view?.state) ? view.state : 0),
+    animKey: key, animFrame, stateFrame: animFrame, slideStep,
+  };
+}
+
+function investigationLiveMode(view) {
+  return view?.live === true || view?.liveCut === true
+    || typeof view?.cutData === 'function'
+    || typeof view?.liveCutData === 'function'
+    || typeof view?.cutDataLookup === 'function';
+}
+
+function liveAnimationFrame(view) {
+  return finiteFieldOf(view, ['stateFrame', 'animFrame', 'frame']) ?? 0;
+}
+
+function liveCutCycle(view, setNo, action, fallback) {
+  const fn = view?.cutData ?? view?.liveCutData ?? view?.cutDataLookup;
+  if (typeof fn !== 'function') return fallback;
+  try {
+    const cuts = fn(setNo, action)?.cuts;
+    if (!Array.isArray(cuts) || cuts.length === 0) return fallback;
+    let total = 0;
+    for (const cut of cuts) {
+      total += (Number.isFinite(cut?.duration) ? Math.max(0, Math.trunc(cut.duration)) : 0) + 1;
+    }
+    return Math.max(1, total);
+  } catch {
+    return fallback;
+  }
+}
+
+function liveHoldFrame(view, threshold) {
+  return investigationLiveMode(view) && liveAnimationFrame(view) < threshold - 1;
+}
+
+function liveThreshold(view, pairs, fallback) {
+  let threshold = fallback;
+  for (const [setNo, action, base] of pairs) {
+    const frames = liveCutCycle(view, setNo, action, base);
+    if (frames > threshold) threshold = frames;
+  }
+  return threshold;
+}
+
+/** Tick env carries the mounted assets in the live trace (`{assets}` from
+ *  the router's stepVmScreen); the view lanes are the offline fallback. */
+function inquiryEnvLiveCutCycle(view, env, setNo, dataIdx, fallback) {
+  const fromView = liveCutCycle(view, setNo, dataIdx, fallback);
+  if (fromView !== fallback) return fromView;
+  const assets = env?.assets ?? env;
+  let data = null;
+  try {
+    data = (typeof assets?.cutData === 'function' ? assets.cutData(setNo, dataIdx) : null)
+      ?? assets?.spriteSet?.(setNo)?.spriteDatas?.[dataIdx]
+      ?? null;
+  } catch {
+    /* expected: a partial host adapter without SET_201 keeps the fallback */
+    data = null;
+  }
+  const cuts = Array.isArray(data?.cuts) ? data.cuts : null;
+  if (!cuts?.length) return fallback;
+  let total = 0;
+  for (const cut of cuts) total += (Number.isFinite(cut?.duration) ? Math.max(0, Math.trunc(cut.duration)) : 0) + 1;
+  return Math.max(1, total);
+}
+
+function inquiryEnvIsLive(view, env) {
+  if (investigationLiveMode(view)) return true;
+  const assets = env?.assets ?? env;
+  return typeof assets?.cutData === 'function' || typeof assets?.spriteSet === 'function';
+}
+
+/** Live quest-out gate: ChangeMotSpr(7,[0x164]) plays 201:16 to its end
+ *  (12 ticks) before the [0x164] end enters state 4 @0x17f78a. Offline
+ *  views (no live cut lane) keep the one-tick sprite-end contract. */
+function inquiryQuestOutHeld(view, env, motFrame) {
+  if (!inquiryEnvIsLive(view, env)) return false;
+  const cycle = inquiryEnvLiveCutCycle(
+    view, env, ROP5_INQUIRY_NATIVE.gaugeSpriteSet,
+    ROP5_INQUIRY_NATIVE.questOutDataIdx, ROP5_INQUIRY_NATIVE.questOutTicks,
+  );
+  return motFrame < cycle - 1;
+}
+
+function enterInquiryClosing(s, id) {
+  s.stage = 'closing';
+  s.mot = 'close';
+  s.motFrame = 0;
+  s.motFresh = false;
+  s.closeScript = id;
+  s.gaugeMot = null;
+}
+
+function stepInquiryClosingStage(s, fx) { // [0x98] end @0x17f7f4-3c
+  if (s.motFresh) {
+    s.motFresh = false;
+    return;
+  }
+  s.stage = 'done';
+  s.done = true;
+  s.mot = null;
+  s.motFrame = 0;
+  fx.push({ type: 'inquiry-closed', fire: s.closeScript });
+}
+
+function inquiryGaugeStage(stage) {
+  return stage === 'answer' || stage === 'answer-wait' || stage === 'verdict';
+}
+
+function stepInquiryGauge(s, view, cells, fx) {
+  if (!s.gaugeMot || !inquiryGaugeStage(s.stage)) return;
+  // [p5-S06 mfix] A-03: one NextCut per drawn frame; the cell ends on its
+  // wrap (12/13 frames per damage cell, 8 per heal cell), then the DrawGauge
+  // end map and the tail CheckAndSetGaugeMot (@0x17efe0-ee).
+  if (s.gaugeMot.remain > 1) {
+    s.gaugeMot = Object.freeze({ ...s.gaugeMot, remain: s.gaugeMot.remain - 1 });
+    return;
+  }
+  cells[s.gaugeMot.anim] = ROP5_INQUIRY_NATIVE.gaugeCellEnd[s.gaugeMot.motion]; // DrawGauge end map @0x17ef94-c0
+  const r = checkAndSetGaugeMot({ ...s.gaugeMot, anim: null }, view.gauges, view.failScripts);
+  if (r.outcome === 'anim') { // SetEachGaugeMot @0x17eee4
+    s.gaugeMot = r.mot;
+    cells[r.mot.anim] = r.mot.motion;
+    return;
+  }
+  if (r.outcome === 'release') {
+    s.gaugeMot = null;
+    fx.push({ type: 'vm-verb', verb: 'resolveInquiryDamage' });
+    return;
+  }
+  enterInquiryClosing(s, r.closeScript);
+  fx.push({ type: 'note', kind: 'inq-gauge-empty', fire: s.closeScript });
+}
+
+function stepInquiryInfoHold(s, fx) {
+  if (!s.infoPaused) return;
+  // [0xdc] end @0x17f85e-98 -> mount Collection @0x12a024 (keeps timerHold until Collection closes)
+  s.infoPaused = false;
+  fx.push({
+    type: 'screen',
+    screen: 'collection',
+    owner: 'inquiry',
+    via: 'cGameInCollectionMenu::CreateForm @0x12a024 (@0x17f890); CollMenuCB @0x17b0cc',
+  });
+}
+
+function stepInquiryMotionPhase(view, s, fx, env = {}) {
+  if (s.motFresh) {
+    s.motFresh = false;
+    return null;
+  }
+  if (s.stage === 'start' && s.mot === 'title-out') { // [0x1d4] end -> state 2
+    s.stage = 'answer-wait';
+    s.mot = null;
+    s.motFrame = 0;
+    fx.push({ type: 'vm-verb', verb: 'resolveInquiryOpen' });
+    return null;
+  }
+  if (s.stage !== 'answer') return null;
+  if (s.mot === 'quest-in') { // [0x160] end -> QuestBut idle
+    s.mot = null;
+    s.motFrame = 0;
+    return null;
+  }
+  if (s.mot === 'quest-out') { // [0x164] end -> state 4 @0x17f78a
+    if (inquiryQuestOutHeld(view, env, s.motFrame)) {
+      s.motFrame += 1; // 201:16 still playing (12 live ticks)
+      return null;
+    }
+    s.stage = 'confirm';
+    s.mot = null;
+    s.motFrame = 0;
+    fx.push({ type: 'popup', popupType: ROP5_INQUIRY_NATIVE.popupType, text: null }); // ShowCommonPopup(2) @0x17ee26
+    fx.push({ type: 'sound', id: ROP5_INQUIRY_NATIVE.popupOpenSound }); // SetCommonType(2) tail @0x12ed5e
+    return null;
+  }
+  if (s.mot !== 'ans-out') return null;
+  // [0xf0] end -> SelectCurAns @0x17f7be
+  const sel = roP5InquirySelectCurAns({ ...view, stage: s.stage, mot: null });
+  s.stage = sel.view.stage;
+  s.mot = null;
+  s.motFrame = 0;
+  fx.push(...sel.fx);
+  return sel.view;
+}
+
+function stepInquiryLiveStage(view, s, cells, env, fx) {
+  const shownAtStart = roP5InquiryTimerShown(view);
+  if (!s.mainLoop) s.mainLoop = true; // [0x94] end -> (0,[0x90])
+  // pnlTimerNum @0x17ee5a-70: [0x266]=[ev+0x15c]=d, state 3. A zero lane
+  // armed by ETimerOn(1,0) expires `0 >= 0` on this same draw even when
+  // the host did not supply the session-lane expiry flag.
+  const timer = inquiryTimerState(view);
+  const zeroArmed = timer.armed && timer.timerSec === 0 && timer.timeMs === 0;
+  if (shownAtStart && (env.timerExpired === true || zeroArmed)) {
+    enterInquiryClosing(s, view.failScripts.d);
+    fx.push({ type: 'note', kind: 'inq-timeout', fire: s.closeScript });
+    return false;
+  }
+  // gauges shown in states 1/2 only; DrawGauge/CheckAndSetGaugeMot @0x17ef3c/@0x17ee7c
+  stepInquiryGauge(s, view, cells, fx);
+  return s.stage !== 'closing';
+}
+
+function inquiryTickSelectedResult(selectedView, s, cells, flash, shake, fx) {
+  return Object.freeze({
+    ...selectedView,
+    ...stepInquiryAnimFrames(selectedView, { stage: s.stage, mot: s.mot }),
+    flash,
+    shake,
+    mot: s.mot,
+    motFrame: s.motFrame,
+    motFresh: s.motFresh,
+    mainLoop: s.mainLoop,
+    gaugeMot: s.gaugeMot,
+    gaugeCellMot: Object.freeze(cells),
+    closeScript: s.closeScript,
+    infoPaused: s.infoPaused,
+    timerHold: s.timerHold,
+    fx: Object.freeze(fx),
+  });
 }
 
 /** One frame of the inquiry state chain (P5-C28). One call = one frame; the
@@ -448,68 +1078,43 @@ export function roP5InquiryTick(view, env = {}) {
   const flash = view.flash > 0 ? Math.max(0, view.flash - 10) : 0; // -10/frame @0x140d74-86
   const shake = view.shake > 0 ? view.shake - 1 : 0; // -1/frame @0x140d0c
   const fx = [];
-  let {
-    stage, mot, motFresh, mainLoop, gaugeMot, closeScript, infoPaused, timerHold, done,
-  } = view;
-  const cells = [...view.gaugeCellMot];
-  const enterClosing = (id) => {
-    stage = 'closing'; mot = 'close'; motFresh = false; closeScript = id; gaugeMot = null;
+  const s = {
+    stage: view.stage,
+    mot: view.mot,
+    motFrame: finiteFieldOf(view, ['motFrame']) ?? 0,
+    motFresh: view.motFresh,
+    mainLoop: view.mainLoop,
+    gaugeMot: view.gaugeMot,
+    closeScript: view.closeScript,
+    infoPaused: view.infoPaused,
+    timerHold: view.timerHold,
+    done: view.done,
   };
-  if (stage === 'closing') { // [0x98] end @0x17f7f4-3c
-    if (motFresh) motFresh = false;
-    else {
-      stage = 'done'; done = true; mot = null; fx.push({ type: 'inquiry-closed', fire: closeScript });
-    }
-  } else if (stage !== 'done') {
-    const shownAtStart = roP5InquiryTimerShown(view);
-    if (!mainLoop) mainLoop = true; // [0x94] end -> (0,[0x90])
-    // pnlTimerNum @0x17ee5a-70: [0x266]=[ev+0x15c]=d, state 3.
-    if (env.timerExpired === true && shownAtStart) {
-      enterClosing(view.failScripts.d);
-      fx.push({ type: 'note', kind: 'inq-timeout', fire: closeScript });
-    } else {
-      // gauges shown in states 1/2 only; DrawGauge/CheckAndSetGaugeMot @0x17ef3c/@0x17ee7c
-      if (gaugeMot && (stage === 'answer' || stage === 'answer-wait' || stage === 'verdict')) {
-        // [p5-S06 mfix] A-03: one NextCut per drawn frame; the cell ends on its
-        // wrap (12/13 frames per damage cell, 8 per heal cell), then the
-        // DrawGauge end map and the tail CheckAndSetGaugeMot (@0x17efe0-ee).
-        if (gaugeMot.remain > 1) gaugeMot = Object.freeze({ ...gaugeMot, remain: gaugeMot.remain - 1 });
-        else {
-          cells[gaugeMot.anim] = ROP5_INQUIRY_NATIVE.gaugeCellEnd[gaugeMot.motion]; // DrawGauge end map @0x17ef94-c0
-          const r = checkAndSetGaugeMot({ ...gaugeMot, anim: null }, view.gauges, view.failScripts);
-          if (r.outcome === 'anim') { gaugeMot = r.mot; cells[r.mot.anim] = r.mot.motion; } // SetEachGaugeMot @0x17eee4
-          else if (r.outcome === 'release') { gaugeMot = null; fx.push({ type: 'vm-verb', verb: 'resolveInquiryDamage' }); } else { enterClosing(r.closeScript); fx.push({ type: 'note', kind: 'inq-gauge-empty', fire: closeScript }); }
-        }
-      }
-      if (stage !== 'closing') {
-        if (infoPaused) { // [0xdc] end @0x17f85e-98 -> mount Collection @0x12a024 (keeps timerHold until Collection closes)
-          infoPaused = false;
-          fx.push({
-            type: 'screen',
-            screen: 'collection',
-            owner: 'inquiry',
-            via: 'cGameInCollectionMenu::CreateForm @0x12a024 (@0x17f890); CollMenuCB @0x17b0cc',
-          });
-        }
-        if (motFresh) motFresh = false;
-        else if (stage === 'start' && mot === 'title-out') { stage = 'answer-wait'; mot = null; fx.push({ type: 'vm-verb', verb: 'resolveInquiryOpen' }); } // [0x1d4] end -> state 2
-        else if (stage === 'answer' && mot === 'quest-in') mot = null; // [0x160] end -> QuestBut idle
-        else if (stage === 'answer' && mot === 'quest-out') { // [0x164] end -> state 4 @0x17f78a
-          stage = 'confirm'; mot = null;
-          fx.push({ type: 'popup', popupType: ROP5_INQUIRY_NATIVE.popupType, text: null }); // ShowCommonPopup(2) @0x17ee26
-          fx.push({ type: 'sound', id: ROP5_INQUIRY_NATIVE.popupOpenSound }); // SetCommonType(2) tail @0x12ed5e
-        } else if (stage === 'answer' && mot === 'ans-out') { // [0xf0] end -> SelectCurAns @0x17f7be
-          const sel = roP5InquirySelectCurAns({ ...view, stage, mot: null });
-          stage = sel.view.stage; mot = null; fx.push(...sel.fx);
-          return Object.freeze({
-            ...sel.view, flash, shake, mot, motFresh, mainLoop, gaugeMot, gaugeCellMot: Object.freeze(cells), closeScript, infoPaused, timerHold, fx: Object.freeze(fx),
-          });
-        }
-      }
-    }
+  const cells = [...view.gaugeCellMot];
+  if (s.stage === 'closing') {
+    stepInquiryClosingStage(s, fx);
+  } else if (s.stage !== 'done' && stepInquiryLiveStage(view, s, cells, env, fx)) {
+    stepInquiryInfoHold(s, fx);
+    const selected = stepInquiryMotionPhase(view, s, fx, env);
+    if (selected) return inquiryTickSelectedResult(selected, s, cells, flash, shake, fx);
   }
   return Object.freeze({
-    ...view, flash, shake, stage, mot, motFresh, mainLoop, gaugeMot, gaugeCellMot: Object.freeze(cells), closeScript, infoPaused, timerHold, done, fx: Object.freeze(fx),
+    ...view,
+    ...stepInquiryAnimFrames(view, { stage: s.stage, mot: s.mot, gaugeCellMot: cells }),
+    flash,
+    shake,
+    stage: s.stage,
+    mot: s.mot,
+    motFrame: s.motFrame,
+    motFresh: s.motFresh,
+    mainLoop: s.mainLoop,
+    gaugeMot: s.gaugeMot,
+    gaugeCellMot: Object.freeze(cells),
+    closeScript: s.closeScript,
+    infoPaused: s.infoPaused,
+    timerHold: s.timerHold,
+    done: s.done,
+    fx: Object.freeze(fx),
   });
 }
 
@@ -545,7 +1150,7 @@ export function roP5InquirySelectCurAns(view) {
     fx.push({ type: 'vm-verb', verb: 'resolveInquiryAns' });
     fx.push({ type: 'refusal', reason: `rop5-inquiry-ans-result-unresolved:${String(answerId)} (SET_26 s16[id*12] @0x17f0b6-c0)` });
   }
-  return { view: Object.freeze({ ...view, stage: 'verdict', selected: view.cursor }), fx };
+  return { view: Object.freeze({ ...view, stage: 'verdict', state: 2, selected: view.cursor }), fx };
 }
 
 /** Host leg: the inquiry answer record. The table is SET_26 (see
@@ -583,7 +1188,7 @@ export function roP5InquiryAnsRecord(tables, ansId) {
 /** Host confirmed the teardown sprite finished (OnSpriteEnd @0x17f670): the view is
  *  done and the op154 park may resolve. */
 export function roP5InquiryEndClosed(view) {
-  return Object.freeze({ ...view, stage: 'done', done: true });
+  return Object.freeze({ ...view, stage: 'done', state: 4, done: true });
 }
 
 /* Finger layout. The native rest layout of the six buttons is custom-input
@@ -624,32 +1229,285 @@ const INQ_PANEL_REG = Object.freeze({
   pnlQuestButTxt: 58,
 });
 
+function inquiryEntryText(entry) {
+  if (typeof entry === 'string') return entry;
+  if (typeof entry === 'number' && Number.isFinite(entry)) return String(entry);
+  if (entry && typeof entry === 'object') {
+    return inquiryEntryText(entry.text ?? entry.label ?? entry.title ?? entry.name);
+  }
+  return '';
+}
+
+/**
+ * [w3f-inquiry] True only in explicit answer-choice mode: an explicit
+ * `mode` mentioning answers (op152 sets `mode: 'answers'`), an answer-mode
+ * flag, or — for plain host view-models without a mode — a real selected
+ * answer string. Statement/question-press views (no explicit answers, or
+ * `mode !== 'answers'`) are false: QuestBut then carries the native
+ * '추궁하기' caption and must never be overprinted with an answer string.
+ */
+export function rop5InquiryAnswerChoiceActive(view) {
+  const mode = typeof view?.mode === 'string' ? view.mode.trim().toLowerCase() : '';
+  if (mode) return mode.includes('answer');
+  if (view?.answerMode === true || view?.answersMode === true) return true;
+  const answers = Array.isArray(view?.answers) ? view.answers : [];
+  const cursor = Number.isInteger(view?.cursor) ? view.cursor : 0;
+  const entry = answers[cursor];
+  if (entry === -1 || entry === null || entry === undefined) return false;
+  const text = inquiryEntryText(entry);
+  return Boolean(text && text !== '질문 선택');
+}
+
+/** Panels the native `GameEvSpInquiry` `OnConstruct`/`ShowWindow` leaves
+ *  visible for the current stage (the same set `roP5InquiryRows` exposes). */
+export function rop5InquiryPanelVisibility(view) {
+  const stage = view?.stage;
+  const names = stage === 'answer'
+    ? inquiryAnswerRows(view)
+    : (INQ_ROWS_BY_STAGE[stage] ?? []);
+  const shown = new Set(names);
+  return Object.freeze(Object.entries(INQ_PANEL_REG).map(([panel, reg]) => Object.freeze({
+    panel,
+    reg,
+    visible: shown.has(panel),
+  })));
+}
+
+function hasInquiryGaugeSprite(control) {
+  const t = control?.tail;
+  if (control?.kind === 3 && (control.idWord & ROP5_ID_HIDDEN) === 0
+    && t && t.spriteSetId === ROP5_INQUIRY_NATIVE.gaugeSpriteSet
+    && (t.spriteIndex === 18 || t.spriteIndex === 19)) return true;
+  return (control?.children ?? []).some(hasInquiryGaugeSprite);
+}
+
+function inquiryPanelControl(form, panel) {
+  const reg = INQ_PANEL_REG[panel];
+  return Number.isInteger(reg) ? form.regOrder?.[reg] ?? null : null;
+}
+
+function inquiryTimerState(view) {
+  const timeMsRaw = Number.isFinite(view?.timeMs) ? Math.max(0, view.timeMs) : 0;
+  // [w4d-inquiry] `timerSec` (StartInquiry operand b) is the timer contract:
+  // explicit wins, else derived from a positive timeMs lane, else 0.
+  const timerSecRaw = Number.isFinite(view?.timerSec) ? Math.trunc(view.timerSec) : null;
+  const timerSec = timerSecRaw !== null
+    ? Math.max(0, timerSecRaw)
+    : (timeMsRaw > 0 ? Math.ceil(timeMsRaw / 1000) : 0);
+  const timeMs = timeMsRaw > 0 ? timeMsRaw : timerSec * 1000;
+  const totalSeconds = Math.max(0, Math.ceil(timeMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+  const digits = Object.freeze([
+    Math.floor(minutes / 10) % 10, minutes % 10,
+    Math.floor(seconds / 10) % 10, seconds % 10,
+  ]);
+  return Object.freeze({
+    timeMs,
+    timerSec,
+    // ETimerOn(1,0) armed lane: expires `0 >= 0` on the first timer draw.
+    // Only the explicit create-time `timerArmed` flag counts — the derived
+    // `timerSec: 0` of an omitted lane must never read as armed.
+    armed: view?.timerArmed === true,
+    active: timerSec > 0 || timeMs > 0,
+    totalSeconds,
+    minutes,
+    seconds,
+    text: `${mm}:${ss}`,
+    digits,
+    running: view && typeof view === 'object' ? roP5InquiryTimerRuns(view) : false,
+    shown: view && typeof view === 'object' ? roP5InquiryTimerShown(view) : false,
+  });
+}
+
+function inquiryGaugeState(view) {
+  const raw = Array.isArray(view?.gaugeCellMot) ? [...view.gaugeCellMot] : [];
+  while (raw.length < 20) raw.push(null);
+  const cells = Object.freeze(raw.slice(0, 20));
+  const gauges = Array.isArray(view?.gauges) ? view.gauges : [10, 10];
+  return Object.freeze({
+    spriteSet: ROP5_INQUIRY_NATIVE.gaugeSpriteSet,
+    cellMot: cells,
+    cells,
+    leftCells: Object.freeze(cells.slice(10, 20)),
+    rightCells: Object.freeze(cells.slice(0, 10)),
+    left: Number.isFinite(gauges[1]) ? gauges[1] : 10,
+    right: Number.isFinite(gauges[0]) ? gauges[0] : 10,
+    mot: view?.gaugeMot ?? null,
+    motions: ROP5_INQUIRY_NATIVE.gaugeMotion,
+    ends: ROP5_INQUIRY_NATIVE.gaugeCellEnd,
+  });
+}
+
+function inquiryQuestionFields(view) {
+  const answers = Array.isArray(view?.answers) ? view.answers : [];
+  let count = Number.isInteger(view?.count) ? view.count : 0;
+  if (!Number.isInteger(view?.count)) {
+    for (const answer of answers) if (answer !== -1) count += 1;
+  }
+  const index = clampInt(view?.cursor, 0, Math.max(0, count - 1), 0);
+  return { index, count };
+}
+
+function inquiryAnchorFreeSlot(slot) {
+  // [w3f-inquiry] SET_201 data 20..24 under the face/name/prop panels are
+  // 1x1 layout anchors (rect computation only); GameEvSpInquiry hides them
+  // and never draws them, so a draw slot must not surface them as sprites.
+  const sprite = slot?.sprite;
+  if (sprite?.setNo !== 201 || !ROP5_INQUIRY_NATIVE.anchorSprites.includes(sprite.dataIdx)) {
+    return slot;
+  }
+  return Object.freeze({ ...slot, sprite: null });
+}
+
+function inquiryDrawSlotsOf(form, layout, surface) {
+  return Object.freeze({
+    timerPanel: panelSlotOf(form, layout, 'pnlTimerNum', INQUIRY_PANEL_SEEDS.pnlTimerNum, surface),
+    leftFace: inquiryAnchorFreeSlot(panelSlotOf(form, layout, 'pnlLFace', INQUIRY_PANEL_SEEDS.pnlLFace, surface)),
+    rightFace: inquiryAnchorFreeSlot(panelSlotOf(form, layout, 'pnlRFace', INQUIRY_PANEL_SEEDS.pnlRFace, surface)),
+    leftProp: inquiryAnchorFreeSlot(panelSlotOf(form, layout, 'pnlLProperty', INQUIRY_PANEL_SEEDS.pnlLProperty, surface)),
+    rightProp: inquiryAnchorFreeSlot(panelSlotOf(form, layout, 'pnlRProperty', INQUIRY_PANEL_SEEDS.pnlRProperty, surface)),
+  });
+}
+
+/**
+ * Form-31 sprite plates with the native Show/ShowWindow state applied: the
+ * authored gauge plates live under `0x8000` parents and therefore contributed
+ * `0 eff vis sprites`; they are re-shown when their gauge side still has value
+ * (and the active stage panels are re-shown per `rop5InquiryPanelVisibility`).
+ * Returns `{plates, panels, visibleCount}` plus the native draw state: `gauge`
+ * (SET_201 cell motions), `flash`, `shake`, `timer` (`ETimerDraw` MM:SS + digit
+ * parts), `backAlpha` (`DrawInquiryBackAlpha` 0xff271748), `leftFace` /
+ * `rightFace`, `leftProp` / `rightProp`, `questionIndex` and `questionCount`.
+ */
+export function rop5InquiryFormView(form, view, surfW = 960, surfH = 640) {
+  const hasForm = Boolean(form && Array.isArray(form.children));
+  const layout = hasForm ? roP5AnchoredLayout(form, surfW, surfH) : new Map();
+  const panels = hasForm ? rop5InquiryPanelVisibility(view) : Object.freeze([]);
+  const shownRegs = new Set(panels.filter((p) => p.visible).map((p) => p.reg));
+  const plates = [];
+  if (hasForm) {
+    const walk = (control) => {
+      const hidden = (control.idWord & ROP5_ID_HIDDEN) !== 0;
+      const reg = form.regOrder?.indexOf(control) ?? -1;
+      const rect = layout.get(control);
+      const gaugeSide = rect && rect.x < surfW / 2 ? 0 : 1;
+      const gaugeOn = hidden && hasInquiryGaugeSprite(control) && (view?.gauges?.[gaugeSide] ?? 0) > 0;
+      if (hidden && !shownRegs.has(reg) && !gaugeOn) return;
+      const t = control.tail;
+      if (control.kind === 3 && t && t.spriteSetId >= 0 && t.spriteIndex >= 0) {
+        plates.push(Object.freeze({
+          kind: 'sprite',
+          reg,
+          x: rect?.x ?? control.x,
+          y: rect?.y ?? control.y,
+          sprite: Object.freeze({ setNo: t.spriteSetId, dataIdx: t.spriteIndex, cutIdx: 0 }),
+        }));
+      }
+      for (const child of control.children ?? []) walk(child);
+    };
+    for (const top of form.children) walk(top);
+  }
+  const panelOut = panels.map((p) => {
+    const c = hasForm ? inquiryPanelControl(form, p.panel) : null;
+    const r = c ? layout.get(c) : null;
+    let rect = r ? { x: r.x, y: r.y, w: r.w, h: r.h } : null;
+    if (!rect) {
+      const seedEntry = INQUIRY_PANEL_SEEDS[p.panel];
+      if (seedEntry) rect = fitSeedRect(seedEntry.rect, surfW, surfH);
+    }
+    return Object.freeze({ ...p, rect: rect ? Object.freeze(rect) : null });
+  });
+  const surface = { w: surfW, h: surfH };
+  const gauge = inquiryGaugeState(view);
+  const timer = inquiryTimerState(view);
+  const flash = Number.isFinite(view?.flash) ? Math.max(0, view.flash) : 0;
+  const shake = Number.isFinite(view?.shake) ? Math.max(0, view.shake) : 0;
+  const backAlpha = Object.freeze({
+    color: ROP5_INQUIRY_NATIVE.verdictFlash,
+    argb: ROP5_INQUIRY_NATIVE.verdictFlash,
+    r: 0x27,
+    g: 0x17,
+    b: 0x48,
+    alpha: flash,
+    value: flash,
+    active: flash > 0,
+  });
+  const slots = inquiryDrawSlotsOf(hasForm ? form : null, layout, surface);
+  const question = inquiryQuestionFields(view);
+  return Object.freeze({
+    formId: ROP5_FORM_INQUIRY,
+    plates: Object.freeze(plates),
+    panels: Object.freeze(panelOut),
+    visibleCount: plates.length,
+    stage: typeof view?.stage === 'string' ? view.stage : null,
+    mode: typeof view?.mode === 'string' ? view.mode : null,
+    answerChoice: rop5InquiryAnswerChoiceActive(view),
+    state: Number.isInteger(view?.state) ? view.state
+      : ({ start: 0, answer: 1, verdict: 2, closing: 3, confirm: 4 }[view?.stage] ?? null),
+    animFrame: finiteFieldOf(view, ['animFrame', 'stateFrame', 'frame']) ?? 0,
+    titleFrame: finiteFieldOf(view, ['titleFrame']) ?? 0,
+    gaugePreviewFrame: finiteFieldOf(view, ['gaugePreviewFrame']) ?? 0,
+    gauge,
+    gaugeAnim: gauge.mot,
+    gaugeCellMot: gauge.cellMot,
+    flash,
+    shake,
+    timer,
+    timerSec: timer.timerSec,
+    timerArmed: timer.armed,
+    timerActive: timer.active,
+    backAlpha,
+    timerPanel: slots.timerPanel,
+    leftFace: slots.leftFace,
+    rightFace: slots.rightFace,
+    leftProp: slots.leftProp,
+    rightProp: slots.rightProp,
+    questionIndex: question.index,
+    questionCount: question.count,
+  });
+}
+
+/** Native QuestBut hit rect (reg 90 seed): only an explicit form-blob
+ *  `opts.rects` entry may override it; the legacy band fallback must never
+ *  move the button (raw touch at (480,410) on a 960x640 surface hits). */
+function inquiryQuestButRect(opts, surfW, surfH) {
+  const explicit = lookupRectIn(opts?.rects ?? null, INQ_PANEL_REG.pnlQuestBut, 'pnlQuestBut');
+  if (explicit) return explicit;
+  return fitSeedRect(INQUIRY_PANEL_SEEDS.pnlQuestBut.rect, surfW, surfH);
+}
+
 export function roP5InquiryRows(view, surfW, surfH, opts = {}) {
   if (!Number.isFinite(surfW) || !Number.isFinite(surfH)) fail('surface', 'surfW/surfH required');
   const stage = view.stage;
   const names = stage === 'answer' ? inquiryAnswerRows(view) : (INQ_ROWS_BY_STAGE[stage] ?? []);
-  const rects = opts.rects ?? {};
+  const resolveRect = makeRectResolver(opts, INQUIRY_PANEL_SEEDS, surfW, surfH);
   const rows = [];
   const rowH = Math.min(56, Math.max(40, Math.trunc(surfH * 0.24)));
   const bandY = surfH - rowH;
-  // side by side: L | QUEST | R, then the small buttons top-right, AllTouch
-  // is the full-surface backdrop (the native panel is (0,0,w,h)-style).
+  // Legacy port-page fallback (used only when a panel has no seed/form rect).
+  // pnlQuestBut keeps the native seed rect even here — never the band rect.
   const layout = {
     pnlLBut: { x: 0, y: bandY, w: Math.trunc(surfW * 0.25), h: rowH },
     pnlRBut: { x: surfW - Math.trunc(surfW * 0.25), y: bandY, w: Math.trunc(surfW * 0.25), h: rowH },
-    pnlQuestBut: { x: Math.trunc(surfW * 0.25), y: bandY, w: surfW - 2 * Math.trunc(surfW * 0.25), h: rowH },
+    pnlQuestBut: fitSeedRect(INQUIRY_PANEL_SEEDS.pnlQuestBut.rect, surfW, surfH),
     pnlInfoBut: { x: 0, y: 0, w: Math.trunc(surfW * 0.2), h: 40 },
     pnlIntuBut: { x: surfW - Math.trunc(surfW * 0.2), y: 0, w: Math.trunc(surfW * 0.2), h: 40 },
     pnlAllTouch: { x: 0, y: 0, w: surfW, h: Math.max(1, bandY) },
   };
   for (const panel of names) {
     const reg = INQ_PANEL_REG[panel];
-    const rect = rects[reg] ?? layout[panel];
+    const rect = panel === 'pnlQuestBut'
+      ? inquiryQuestButRect(opts, surfW, surfH)
+      : (resolveRect(panel, reg) ?? layout[panel]);
     if (!rect) continue;
     rows.push(Object.freeze({
       kind: panel === 'pnlAllTouch' ? 'alltouch' : 'button',
       panel,
       reg,
+      visible: true,
       rect: Object.freeze({ ...rect }),
       answerIndex: panel === 'pnlQuestBut' && stage === 'answer' ? view.cursor : null,
     }));
@@ -657,14 +1515,25 @@ export function roP5InquiryRows(view, surfW, surfH, opts = {}) {
   return rows;
 }
 
-export function roP5InquiryHit(rows, x, y) {
+function hitBestRow(rows, x, y) {
   let best = null;
+  let bestBack = false;
+  let bestReg = -1;
   for (const row of rows) {
-    const r = row.rect;
-    if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
-    if (!best || (best.kind === 'alltouch' && row.kind !== 'alltouch')) best = row;
+    const r = row?.rect;
+    if (!r || !(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
+    const back = row.kind === 'alltouch';
+    const reg = Number.isInteger(row.reg) ? row.reg : -1;
+    if (!best) { best = row; bestBack = back; bestReg = reg; continue; }
+    if (bestBack && !back) { best = row; bestBack = false; bestReg = reg; continue; }
+    if (!bestBack && back) continue;
+    if (reg > bestReg || (reg === bestReg && !back)) { best = row; bestReg = reg; }
   }
   return best;
+}
+
+export function rop5InquiryHit(rows, x, y) {
+  return hitBestRow(rows, x, y);
 }
 
 /**
@@ -694,7 +1563,7 @@ export function roP5InquiryActivate(view, row) {
       return { view, fx: [{ type: 'note', kind: 'inq-title-out-pending' }] };
     }
     return {
-      view: Object.freeze({ ...view, mot: 'title-out', motFresh: false }),
+      view: Object.freeze({ ...view, mot: 'title-out', motFrame: 0, motFresh: false }),
       fx: [{ type: 'note', kind: 'inq-title-out', via: 'AllTouch @0x17eac4-ee: ChangeMotSpr(1,[0x1c4]) + (3,[0x1d4])' }],
     };
   }
@@ -721,7 +1590,7 @@ export function roP5InquiryActivate(view, row) {
     // -> CommonPopup type 2; SelectCurAns runs at the [0xf0] end after YES.
     if (view.mot !== null) return { view, fx: [{ type: 'note', kind: 'inq-questbut-hidden' }] };
     return {
-      view: Object.freeze({ ...view, mot: 'quest-out', motFresh: false }),
+      view: Object.freeze({ ...view, mot: 'quest-out', motFrame: 0, motFresh: false }),
       fx: [
         { type: 'sound', id: ROP5_INQUIRY_NATIVE.questButSound },
         { type: 'note', kind: 'inq-quest-out' },
@@ -731,9 +1600,13 @@ export function roP5InquiryActivate(view, row) {
   }
   if (panel === 'pnlIntuBut') {
     if (view.mot === 'ans-out') return { view, fx: [{ type: 'note', kind: 'inq-intu-hidden' }] };
+    // [P5-G09] the native lane is UseIntuition @0x17f288 -> StartNetwork
+    // (NetProcCB_UsetIntuition @0x17f39c, req 0x13 consumable): offline the
+    // router surfaces a visible notice popup (fx 'offline-notice') instead
+    // of a dead refusal the player never sees.
     return {
       view,
-      fx: [{ type: 'refusal', reason: 'rop5-inquiry-intuition-server-fed (@0x17f288 -> StartNetwork; NetProcCB_UsetIntuition @0x17f39c)' }],
+      fx: [{ type: 'offline-notice', kind: 'intuition', via: 'UseIntuition @0x17f288 (req 0x13 consumable, offline notice)' }],
     };
   }
   if (panel === 'pnlInfoBut') {
@@ -837,6 +1710,10 @@ export const ROP5_SUBS_NATIVE = Object.freeze({
   verdictArms: { state11: 0x180326, eqIdiom: 0x18035e, flagArray: 0x144, text: 0x12ea82 },
   // [p5-S06] P5-C26 state chain / confirm / fail legs.
   stateTable: 0x1801dc, // SetSubsState tbh
+  states: Object.freeze({
+    answer: 4, highlight: 5, zoom: 6, filmCorrect: 7, filmWrong: 8,
+    damage: 9, done: 10, confirm: 11, endSuccess: 12, fail: 13,
+  }),
   highlight: Object.freeze({ from: 100, step: 10, at: 0x1806fe }), // state 5 [0x128]
   zoomFrames: 10, // _pnlFilm__OnDraw state 6 @0x1808d8
   film: Object.freeze({ from: 100, step: 10, at: 0x180922 }), // state 7/8 [0x126]
@@ -890,10 +1767,82 @@ export function roP5SubsClueFlag(k) {
   return Object.freeze({ k: kk, flag: 0, element: 7, via: 'roP5SubsClueFlag: [0x144] calloc/memset-only @0x180586-0x1805a5, no setter' });
 }
 
-export function createRoP5SubsView(model = {}) {
+const SUBS_STATE_OF_STAGE = Object.freeze({
+  title: 1, intro: 1, answer: 4, highlight: 5, zoom: 6, confirm: 11,
+  damage: 9, done: 10, fail: 13, 'end-success': 12,
+});
+
+function subsNativeState(stage, correct) {
+  if (stage === 'film') return correct === true ? 7 : 8;
+  return SUBS_STATE_OF_STAGE[stage] ?? 0;
+}
+
+function subsClueCardsOf(view) {
+  const shown = clampInt(view?.shown, 0, 5, 0);
+  const selected = Number.isInteger(view?.selected) && view.selected >= 0 ? view.selected : -1;
+  const stage = view?.stage;
+  const active = stage === 'highlight' || stage === 'zoom';
+  const timer = Number.isFinite(view?.verdictTimer) ? Math.max(0, view.verdictTimer) : 0;
+  const texts = Array.isArray(view?.clueTexts) ? view.clueTexts : [];
+  const answers = Array.isArray(view?.clueAns) ? view.clueAns : [];
+  const cards = [];
+  for (let i = 0; i < 5; i += 1) {
+    const isSelected = selected === i;
+    cards.push(Object.freeze({
+      index: i,
+      panel: `pnlClue_0${i}`,
+      reg: 7 + i,
+      text: texts[i] ?? null,
+      answer: answers[i] ?? null,
+      revealed: i < shown,
+      selected: isSelected,
+      highlight: active && isSelected ? timer : 0,
+      distance: selected >= 0 ? Math.abs(i - selected) : null,
+    }));
+  }
+  return Object.freeze(cards);
+}
+
+function subsHighlightOf(view) {
+  const selected = Number.isInteger(view?.selected) && view.selected >= 0 ? view.selected : -1;
+  if (selected < 0) return null;
+  const stage = view?.stage;
+  if (stage !== 'highlight' && stage !== 'zoom') return null;
+  const timer = Number.isFinite(view?.verdictTimer) ? Math.max(0, view.verdictTimer) : 0;
+  return Object.freeze({ index: selected, timer, state: stage === 'highlight' ? 5 : 6 });
+}
+
+function subsGaugeState(view) {
+  const meter = clampInt(view?.meter, 0, 10, 10);
+  const shake = Number.isFinite(view?.shake) ? Math.max(0, Math.trunc(view.shake)) : 0;
   return Object.freeze({
+    meter,
+    value: meter,
+    max: 10,
+    shake,
+    active: shake > 0,
+    danger: meter <= 3,
+  });
+}
+
+function withSubsDerived(view) {
+  return Object.freeze({
+    ...view,
+    clueCards: subsClueCardsOf(view),
+    highlight: subsHighlightOf(view),
+    gauge: subsGaugeState(view),
+  });
+}
+
+export function createRoP5SubsView(model = {}) {
+  return withSubsDerived({
+    ...model,
     stage: 'intro', // SetSubsState chain; 'answer' = native state 4
+    state: Number.isInteger(model.state) ? model.state : 1, // [form+0x116] s8 native state byte
     idx: Number.isFinite(model.idx) ? model.idx : -1,
+    filmSetNo: Number.isInteger(model.filmSetNo) ? model.filmSetNo : null,
+    clueImgSet: Number.isInteger(model.clueImgSet) ? model.clueImgSet : null,
+    clueCount: Number.isInteger(model.clueCount) ? model.clueCount : null,
     text: typeof model.text === 'string' ? model.text : null, // StartSubs arg1
     n: Number.isFinite(model.n) ? model.n : 0,
     question: null, // SetSubsQuestion @0x1493ac leg
@@ -918,6 +1867,7 @@ export function createRoP5SubsView(model = {}) {
     // [p5-S06] P5-C26 state-chain lanes:
     zoom: 0, // [0x12a] state-6 countdown (@0x1802dc/@0x1808d8)
     film: 0, // [0x126] state-7/8 countdown (@0x1802f0/@0x180922)
+    filmMot: Number.isInteger(model.filmMot) ? model.filmMot : 0, // op159 ChangeFilmMot
     phase: null, // 'in' (intro) | 'mot' | 'loop' | 'out'
     fresh: false, // an event-started motion spans one full frame
     busy: true, // [ev+0x181] armed @0x149bb6
@@ -929,7 +1879,16 @@ export function createRoP5SubsView(model = {}) {
     doneScript: Number.isInteger(model.doneScript) ? model.doneScript : -1, // [0x138] = op160 c
     damage: Number.isInteger(model.damage) ? model.damage : 0, // [0x132] = op160 d
     doneScriptFired: false, // [p5-EC] the @0x18043a/@0x180962 RunEventScript leg, once
+    animKey: '', animFrame: 0, stateFrame: 0, answerFrame: 0, filmAction: null,
   });
+}
+
+/** op159 ChangeFilmMot: update the Form-34 film sprite motion lane. */
+export function rop5SubsChangeFilmMot(view, mot) {
+  if (!view || typeof view !== 'object') fail('subs-shape', 'view required');
+  const value = Number.isFinite(mot) ? Math.trunc(mot) : (Number.isInteger(view.filmMot) ? view.filmMot : 0);
+  if (value === view.filmMot) return view;
+  return withSubsDerived({ ...view, filmMot: value });
 }
 
 /**
@@ -944,8 +1903,9 @@ export function createRoP5SubsView(model = {}) {
  * carries the ids; `roP5SubsTick` emits the fire at the terminal tick.
  */
 export function roP5SubsSetQuestion(view, a, text, b, c, d) {
-  return Object.freeze({
+  return withSubsDerived({
     ...view,
+    state: 4, // SetSubsState(4,1) @0x1805ae
     question: { a, text, b, c, d },
     filmScript: Number.isInteger(b) ? b : -1, // [0x136] @0x180540
     doneScript: Number.isInteger(c) ? c : -1, // [0x138] @0x18054e
@@ -966,6 +1926,7 @@ export function roP5SubsSetQuestion(view, a, text, b, c, d) {
     done: false,
     busy: true,
     fx: Object.freeze([]),
+    animKey: '', animFrame: 0, stateFrame: 0, answerFrame: 0,
   });
 }
 
@@ -988,11 +1949,9 @@ export function roP5SubsRevealCount(tables, idx) {
 
 export function roP5SubsReveal(view, shown) {
   const s = Math.max(0, Math.min(5, shown | 0));
-  return Object.freeze({
-    ...view,
-    shown: s,
-    stage: view.stage === 'intro' && s > 0 ? 'answer' : view.stage,
-  });
+  const stage = view.stage === 'intro' && s > 0 ? 'answer' : view.stage;
+  const state = stage === 'answer' ? 4 : (Number.isInteger(view.state) ? view.state : subsNativeState(view.stage, view.correct));
+  return withSubsDerived({ ...view, shown: s, stage, state });
 }
 
 export function roP5SubsDamage(view, delta) {
@@ -1000,7 +1959,7 @@ export function roP5SubsDamage(view, delta) {
   // the sxtb of that byte is clamped 0..10 (@0x140e1c-26), then [0x183] = 8.
   const r = ((((view.meter - ((delta | 0) << 16 >> 16)) & 0xff) << 24) >> 24);
   const meter = r < 0 ? 0 : (r > 10 ? 10 : r);
-  return Object.freeze({ ...view, meter, shake: 8 });
+  return withSubsDerived({ ...view, meter, shake: 8 });
 }
 
 /** [p5-S04] P5-C05 op162 success leg: `SetEndSucMot` @0x180454 = SetSubsState
@@ -1008,8 +1967,9 @@ export function roP5SubsDamage(view, delta) {
  *  form (CloseSubs(-1) @0x180c2a). The port parks the view in 'end-success' (the
  *  real motion length is form art, withheld) and `roP5SubsTick` ends it. */
 export function roP5SubsSetEndSucMot(view) {
-  return Object.freeze({
-    ...view, stage: 'end-success', phase: 'mot', fresh: true, fx: Object.freeze([]),
+  return withSubsDerived({
+    ...view, stage: 'end-success', state: 12, phase: 'mot', fresh: true, fx: Object.freeze([]),
+    animKey: 'end-success:12:mot', animFrame: 0, stateFrame: 0,
   });
 }
 
@@ -1021,7 +1981,7 @@ export function roP5SubsSelectPopYesNo(view, yes) {
   if (view.stage !== 'confirm') return { view, fx: [{ type: 'note', kind: 'subs-popup-stale' }] };
   if (!yes) {
     return {
-      view: Object.freeze({ ...view, stage: 'answer', fx: Object.freeze([]) }),
+      view: withSubsDerived({ ...view, stage: 'answer', state: 4, fx: Object.freeze([]), animKey: '', animFrame: 0, stateFrame: 0, answerFrame: 0 }),
       fx: [{ type: 'note', kind: 'subs-popup-no' }],
     };
   }
@@ -1029,8 +1989,14 @@ export function roP5SubsSelectPopYesNo(view, yes) {
   const fx = correct === false ? [{ type: 'sound', id: ROP5_SUBS_NATIVE.sounds.wrong }] : [];
   fx.push({ type: 'note', kind: 'subs-popup-yes', correct });
   return {
-    view: Object.freeze({
-      ...view, stage: 'film', film: ROP5_SUBS_NATIVE.film.from, correct, fx: Object.freeze([]),
+    view: withSubsDerived({
+      ...view,
+      stage: 'film',
+      state: correct === true ? 7 : 8,
+      film: ROP5_SUBS_NATIVE.film.from,
+      correct,
+      fx: Object.freeze([]),
+      animKey: '', animFrame: 0, stateFrame: 0,
     }),
     fx,
   };
@@ -1063,40 +2029,62 @@ function stepSubsInfoHold(view) {
   return view.fx.length ? Object.freeze({ ...view, fx: Object.freeze([]) }) : view;
 }
 
+function subsLiveHold(view, setNo, dataIdx, fallback) {
+  return liveHoldFrame(view, liveThreshold(view, [[setNo, dataIdx, fallback]], fallback));
+}
+
+function stepSubsFailStage(view, s, fx) {
+  if (s.phase === 'mot') {
+    if (subsLiveHold(view, 67, 13, 35)) return;
+    s.phase = 'loop'; // [0x104] end -> (6,[0x100]) @0x180bd8
+    return;
+  }
+  if (s.phase !== 'out') return; // [0x108] end -> CloseSubs(n) @0x180bf2
+  if (subsLiveHold(view, 67, 14, 10)) return;
+  s.stage = 'closed'; s.state = 13; s.done = true; s.busy = false;
+  fx.push({ type: 'vm-verb', verb: 'resolveSubs', close: true });
+  if (view.n !== -1) {
+    fx.push({ type: 'run-event-script', id: view.n, lane: 0x11c, via: 'OnSpriteEnd [0x108] @0x180bf2 -> CloseSubs(n) @0x180aec -> RunEventScript @0x180b0a' });
+  }
+}
+
+function stepSubsEndSuccessStage(view, s, fx) {
+  if (s.fresh) {
+    s.fresh = false;
+    return;
+  }
+  if (s.phase === 'mot') { // [0xf8] end -> (5,[0xf4]) @0x180c0e
+    if (subsLiveHold(view, 67, 10, 45)) return;
+    s.phase = 'loop';
+    return;
+  }
+  if (s.phase !== 'out') return; // [0xfc] end -> CloseSubs(-1) @0x180c2a
+  if (subsLiveHold(view, 67, 11, 10)) return;
+  s.stage = 'closed'; s.state = 12; s.done = true; s.busy = false;
+  fx.push({ type: 'note', kind: 'subs-end-success', via: 'SetEndSucMot @0x180454 -> [0xfc] end CloseSubs(-1) @0x180c2a' });
+  fx.push({ type: 'vm-verb', verb: 'resolveSubs', close: true });
+}
+
 function stepSubsClosingStage(view, s, fx) {
   if (s.stage === 'damage') {
-    if (s.shake <= 0) { // ProcSubsDamage done <= 0 @0x140e68-70, then ProcSubs @0x180404
-      if (s.meter > 0) {
-        s.stage = 'done'; s.done = true; s.busy = false;
-        if (view.question && !view.doneScriptFired && Number.isInteger(view.doneScript)) {
-          fx.push({ type: 'run-event-script', id: view.doneScript, lane: 0x138, via: 'ProcSubs @0x180432 -> RunEventScript @0x18043a' });
-          s.fired = true;
-        }
-        fx.push({ type: 'vm-verb', verb: 'resolveSubs' });
-      } else { // SetSubsState(13,1) @0x18040c
-        s.stage = 'fail'; s.phase = 'mot';
-        fx.push({ type: 'sound', id: ROP5_SUBS_NATIVE.sounds.fail }); // 0x70 @0x18039c
-        fx.push({ type: 'note', kind: 'subs-state13' });
+    if (s.shake > 0) return; // ProcSubsDamage poll continues
+    if (s.meter > 0) { // ProcSubsDamage done <= 0 @0x140e68-70, then ProcSubs @0x180404
+      s.stage = 'done'; s.state = 10; s.done = true; s.busy = false;
+      if (view.question && !view.doneScriptFired && Number.isInteger(view.doneScript)) {
+        fx.push({ type: 'run-event-script', id: view.doneScript, lane: 0x138, via: 'ProcSubs @0x180432 -> RunEventScript @0x18043a' });
+        s.fired = true;
       }
+      fx.push({ type: 'vm-verb', verb: 'resolveSubs' });
+      return;
     }
-  } else if (s.stage === 'fail') {
-    if (s.phase === 'mot') s.phase = 'loop'; // [0x104] end -> (6,[0x100]) @0x180bd8
-    else if (s.phase === 'out') { // [0x108] end -> CloseSubs(n) @0x180bf2
-      s.stage = 'closed'; s.done = true; s.busy = false;
-      fx.push({ type: 'vm-verb', verb: 'resolveSubs', close: true });
-      if (view.n !== -1) {
-        fx.push({ type: 'run-event-script', id: view.n, lane: 0x11c, via: 'OnSpriteEnd [0x108] @0x180bf2 -> CloseSubs(n) @0x180aec -> RunEventScript @0x180b0a' });
-      }
-    }
-  } else if (s.stage === 'end-success') {
-    if (s.fresh) s.fresh = false;
-    else if (s.phase === 'mot') s.phase = 'loop'; // [0xf8] end -> (5,[0xf4]) @0x180c0e
-    else if (s.phase === 'out') { // [0xfc] end -> CloseSubs(-1) @0x180c2a
-      s.stage = 'closed'; s.done = true; s.busy = false;
-      fx.push({ type: 'note', kind: 'subs-end-success', via: 'SetEndSucMot @0x180454 -> [0xfc] end CloseSubs(-1) @0x180c2a' });
-      fx.push({ type: 'vm-verb', verb: 'resolveSubs', close: true });
-    }
+    // SetSubsState(13,1) @0x18040c
+    s.stage = 'fail'; s.state = 13; s.phase = 'mot';
+    fx.push({ type: 'sound', id: ROP5_SUBS_NATIVE.sounds.fail }); // 0x70 @0x18039c
+    fx.push({ type: 'note', kind: 'subs-state13' });
+    return;
   }
+  if (s.stage === 'fail') stepSubsFailStage(view, s, fx);
+  else if (s.stage === 'end-success') stepSubsEndSuccessStage(view, s, fx);
 }
 
 /** Resume Subs after the Collection overlay closes (`Collection::__Exit`). */
@@ -1120,6 +2108,7 @@ export function roP5SubsTick(view) {
     shake,
     shakeOut: shake,
     stage: view.stage,
+    state: Number.isInteger(view.state) ? view.state : subsNativeState(view.stage, view.correct),
     phase: view.phase,
     fresh: view.fresh,
     done: view.done,
@@ -1135,11 +2124,12 @@ export function roP5SubsTick(view) {
   const fx = [];
   if (s.stage === 'highlight') {
     s.verdictTimer = ((s.verdictTimer - 10) << 16) >> 16; // [0x128] -= 10 @0x1806fe-706
-    if (s.verdictTimer <= 0) { s.stage = 'zoom'; s.zoom = 0; fx.push({ type: 'note', kind: 'subs-state6' }); } // SetSubsState(6,1) @0x180710
+    if (s.verdictTimer <= 0) { s.stage = 'zoom'; s.state = 6; s.zoom = 0; fx.push({ type: 'note', kind: 'subs-state6' }); } // SetSubsState(6,1) @0x180710
   } else if (s.stage === 'zoom') {
     s.zoom += 1; // [0x12a] += 1 @0x1808d8
     if (s.zoom > 9) { // SetSubsState(11,1) -> ShowCommonPopup(1) @0x180326
       s.stage = 'confirm';
+      s.state = 11;
       s.correct = Number.isInteger(view.answer) ? view.answer === view.selected : null; // @0x18035e-62
       const cf = roP5SubsClueFlag(view.selected);
       s.subtitle = Object.freeze({
@@ -1158,19 +2148,19 @@ export function roP5SubsTick(view) {
     s.film = (s.film - 10) & 0xff; // [0x126] -= 10 @0x180922
     if (s.film & 0x80) {
       if (s.correct === true) { // state-7 end -> SetSubsState(10,1) + RunEventScript([0x136])
-        s.stage = 'done'; s.done = true; s.busy = false;
+        s.stage = 'done'; s.state = 10; s.done = true; s.busy = false;
         if (view.question && !view.doneScriptFired && Number.isInteger(view.filmScript)) {
           fx.push({ type: 'run-event-script', id: view.filmScript, lane: 0x136, via: '_pnlFilm__OnDraw @0x18095a -> RunEventScript @0x180962' });
           s.fired = true;
         }
         fx.push({ type: 'vm-verb', verb: 'resolveSubs' });
       } else if (s.correct === false) { // state-8 -> SetSubsState(9) AddSubsDamage([0x132])
-        s.stage = 'damage';
+        s.stage = 'damage'; s.state = 9;
         s.meter = roP5SubsDamage(view, view.damage).meter; // @0x18030e-18
         s.shakeOut = 8;
         fx.push({ type: 'subs-meter', meter: s.meter, via: 'SetSubsState(9) AddSubsDamage([0x132]) @0x18030e-18' });
       } else {
-        s.stage = 'done'; s.done = true; s.busy = false;
+        s.stage = 'done'; s.state = 10; s.done = true; s.busy = false;
         fx.push({ type: 'note', kind: 'subs-verdict-unknown' });
         fx.push({ type: 'vm-verb', verb: 'resolveSubs' });
       }
@@ -1178,8 +2168,10 @@ export function roP5SubsTick(view) {
   } else if (s.stage !== 'confirm') {
     stepSubsClosingStage(view, s, fx);
   }
-  return Object.freeze({
+  return withSubsDerived({
     ...view,
+    ...stepSubsAnimFrames(view, s),
+    state: s.state,
     meter: s.meter,
     shake: s.shakeOut,
     verdictTimer: s.verdictTimer,
@@ -1213,27 +2205,30 @@ const SUBS_PANEL_REG = Object.freeze({
 });
 
 export function roP5SubsRows(view, surfW, surfH, opts = {}) {
-  const rects = opts.rects ?? {};
+  const resolveRect = makeRectResolver(opts, SUBS_PANEL_SEEDS, surfW, surfH);
   const rows = [];
   // [p5-S06] P5-C26: only the fail/end-success loop row (AllTouch @0x180072/
   // @0x180086) is live while the T13/T12 legs wait for the player's tap.
   if (view.stage === 'confirm' || view.stage === 'closed') return rows;
   if (view.stage === 'fail' || view.stage === 'end-success') {
     if (view.phase !== 'loop') return rows;
+    const rect = resolveRect('pnlAllTouch', 34) ?? { x: 0, y: 0, w: surfW, h: surfH };
     rows.push(Object.freeze({
       kind: 'alltouch',
       panel: 'pnlAllTouch',
       reg: 34,
-      rect: Object.freeze(rects[34] ?? { x: 0, y: 0, w: surfW, h: surfH }),
+      rect: Object.freeze({ ...rect }),
     }));
     return rows;
   }
   const startY = Math.trunc(surfH * 0.3);
   const gap = 4;
-  const clueH = Math.max(18, Math.trunc((surfH - startY - 4 * gap) / 5)); // 5 rows always fit
+  const clueH = Math.max(18, Math.trunc((surfH - startY - 4 * gap) / 5)); // fallback only
   for (let k = 0; k < 5; k += 1) {
     const panel = `pnlClue_0${k}`;
     const reg = SUBS_PANEL_REG[panel];
+    const rect = resolveRect(panel, reg)
+      ?? { x: Math.trunc(surfW * 0.06), y: Math.trunc(surfH * 0.30) + k * (clueH + 4), w: Math.trunc(surfW * 0.88), h: clueH };
     rows.push(Object.freeze({
       kind: 'clue',
       panel,
@@ -1241,32 +2236,111 @@ export function roP5SubsRows(view, surfW, surfH, opts = {}) {
       index: k,
       revealed: k < view.shown,
       selected: view.selected === k,
-      rect: Object.freeze(rects[reg] ?? { x: Math.trunc(surfW * 0.06), y: Math.trunc(surfH * 0.30) + k * (clueH + 4), w: Math.trunc(surfW * 0.88), h: clueH }),
+      rect: Object.freeze({ ...rect }),
     }));
   }
+  const allRect = resolveRect('pnlAllTouch', 34) ?? { x: 0, y: 0, w: surfW, h: Math.max(1, Math.trunc(surfH * 0.30)) };
   rows.push(Object.freeze({
     kind: 'alltouch',
     panel: 'pnlAllTouch',
     reg: 34,
-    rect: Object.freeze(rects[34] ?? { x: 0, y: 0, w: surfW, h: Math.max(1, Math.trunc(surfH * 0.30)) }),
+    rect: Object.freeze({ ...allRect }),
   }));
+  const infoRect = resolveRect('pnlInfoBut', 35) ?? { x: surfW - 48, y: surfH - 48, w: 48, h: 48 };
   rows.push(Object.freeze({
     kind: 'button',
     panel: 'pnlInfoBut',
     reg: 35,
-    rect: Object.freeze(rects[35] ?? { x: surfW - 48, y: surfH - 48, w: 48, h: 48 }),
+    rect: Object.freeze({ ...infoRect }),
   }));
   return rows;
 }
 
 export function roP5SubsHit(rows, x, y) {
-  let best = null;
-  for (const row of rows) {
-    const r = row.rect;
-    if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
-    if (!best || (best.kind === 'alltouch' && row.kind !== 'alltouch')) best = row;
-  }
-  return best;
+  return hitBestRow(rows, x, y);
+}
+
+const SUBS_CLUE_PANELS = Object.freeze(new Set([
+  'pnlClue_00', 'pnlClue_01', 'pnlClue_02', 'pnlClue_03', 'pnlClue_04',
+]));
+
+function subsPanelVisible(panel, view) {
+  const stage = view?.stage;
+  if (panel === 'pnlAllTouch') return (stage === 'fail' || stage === 'end-success') && view?.phase === 'loop';
+  if (SUBS_CLUE_PANELS.has(panel)) return stage !== 'fail' && stage !== 'end-success' && stage !== 'closed';
+  if (panel === 'pnlInfoBut') return stage !== 'fail' && stage !== 'end-success' && stage !== 'closed';
+  return stage !== 'closed';
+}
+
+function subsFormPlatesOf(hasForm, form, layout, panels) {
+  if (!hasForm) return Object.freeze([]);
+  const shownRegs = new Set(panels.filter((p) => p.visible).map((p) => p.reg));
+  return collectSpritePlates(form, layout, shownRegs);
+}
+
+function subsFormStateOf(view) {
+  return Number.isInteger(view?.state) ? view.state : subsNativeState(view?.stage, view?.correct);
+}
+
+function subsFormTextOf(view) {
+  return {
+    stage: typeof view?.stage === 'string' ? view.stage : null,
+    phase: typeof view?.phase === 'string' ? view.phase : null,
+  };
+}
+
+function subsFormMotionOf(view, state) {
+  return {
+    filmState: state === 7 || state === 8 ? state : null,
+    filmMot: Number.isInteger(view?.filmMot) ? view.filmMot : 0,
+    film: Number.isFinite(view?.film) ? view.film : 0,
+    verdictTimer: Number.isFinite(view?.verdictTimer) ? view.verdictTimer : 0,
+  };
+}
+
+/** Expose the Form-34 draw model: native panel rects, film motion/advance
+ *  state, damage gauge + shake, clue cards and highlights. */
+export function rop5SubsFormView(form, view, surfW = 960, surfH = 640) {
+  const hasForm = Boolean(form && Array.isArray(form.children));
+  const layout = hasForm ? roP5AnchoredLayout(form, surfW, surfH) : null;
+  const surface = { w: surfW, h: surfH };
+  const formArg = hasForm ? form : null;
+  const panels = collectFormPanels(formArg, layout, SUBS_PANEL_SEEDS, surface, (panel) => subsPanelVisible(panel, view));
+  const plates = subsFormPlatesOf(hasForm, form, layout, panels);
+  const gauge = subsGaugeState(view);
+  const state = subsFormStateOf(view);
+  const text = subsFormTextOf(view);
+  const motion = subsFormMotionOf(view, state);
+  return Object.freeze({
+    formId: ROP5_FORM_SUBS,
+    stage: text.stage,
+    phase: text.phase,
+    state,
+    ...motion,
+    shown: clampInt(view?.shown, 0, 5, 0),
+    selected: Number.isInteger(view?.selected) ? view.selected : -1,
+    gauge,
+    damageGauge: gauge,
+    meter: gauge.meter,
+    shake: gauge.shake,
+    idx: Number.isInteger(view?.idx) ? view.idx : -1,
+    filmSetNo: Number.isInteger(view?.filmSetNo) ? view.filmSetNo : null,
+    clueImgSet: Number.isInteger(view?.clueImgSet) ? view.clueImgSet : null,
+    clueCount: Number.isInteger(view?.clueCount) ? view.clueCount : null,
+    animFrame: Number.isFinite(view?.animFrame) ? view.animFrame : 0,
+    stateFrame: Number.isFinite(view?.stateFrame) ? view.stateFrame : 0,
+    filmAction: Number.isInteger(view?.filmAction) ? view.filmAction : null,
+    clueCards: subsClueCardsOf(view),
+    highlight: subsHighlightOf(view),
+    subtitle: view?.subtitle ?? null,
+    plates,
+    panels,
+    visibleCount: plates.length,
+  });
+}
+
+export function rop5SubsClueCards(view) {
+  return subsClueCardsOf(view);
 }
 
 export function roP5SubsActivate(view, row) {
@@ -1287,8 +2361,14 @@ export function roP5SubsActivate(view, row) {
     // verdict + subtitle card now publish at the state-11 confirm entry
     // (@0x18035e-62/@0x12ea82), not on the raw tap.
     return {
-      view: Object.freeze({
-        ...view, selected: row.index, stage: 'highlight', verdictTimer: 100, correct: null, subtitle: null,
+      view: withSubsDerived({
+        ...view,
+        selected: row.index,
+        stage: 'highlight',
+        state: 5,
+        verdictTimer: 100,
+        correct: null,
+        subtitle: null,
       }),
       fx: [{ type: 'note', kind: 'subs-answer', index: row.index, ans }],
     };
@@ -1363,6 +2443,68 @@ export const ROP5_INSIGHT_NATIVE = Object.freeze({
   candles: 10, // pnlCandle00..09 regs 123..132
 });
 
+function insightCandleCountOf(view) {
+  return clampInt(view?.candles, 0, 10, 0);
+}
+
+function insightGaugeOf(view) {
+  const candleCount = insightCandleCountOf(view);
+  const max = clampInt(view?.candlesMax, 0, 10, 10);
+  const cells = [];
+  for (let i = 0; i < 10; i += 1) cells.push(i < candleCount);
+  return Object.freeze({
+    candleCount,
+    value: candleCount,
+    max,
+    spriteSet: 31,
+    cells: Object.freeze(cells),
+  });
+}
+
+function insightTimerOf(view) {
+  const countdown = clampInt(view?.countdown, 0, 0x7fffffff, 0);
+  return Object.freeze({
+    countdown,
+    active: view?.stage === 'outro' && countdown > 0,
+  });
+}
+
+function insightSelectedIndexes(view) {
+  const left = Array.isArray(view?.left) ? view.left : [];
+  const right = Array.isArray(view?.right) ? view.right : [];
+  return {
+    left,
+    right,
+    li: clampInt(view?.leftCursor, 0, Math.max(0, left.length - 1), 0),
+    ri: clampInt(view?.rightCursor, 0, Math.max(0, right.length - 1), 0),
+  };
+}
+
+function insightAnsOf(view) {
+  const s = insightSelectedIndexes(view);
+  return Object.freeze({ left: s.left[s.li] ?? null, right: s.right[s.ri] ?? null });
+}
+
+function insightKeywordOf(view) {
+  const s = insightSelectedIndexes(view);
+  return Object.freeze({
+    left: Object.freeze({ index: s.li, text: s.left[s.li] ?? null, total: s.left.length }),
+    right: Object.freeze({ index: s.ri, text: s.right[s.ri] ?? null, total: s.right.length }),
+  });
+}
+
+function withInsightDerived(view) {
+  const gauge = insightGaugeOf(view);
+  return Object.freeze({
+    ...view,
+    candleCount: gauge.candleCount,
+    gauge,
+    timer: insightTimerOf(view),
+    ans: insightAnsOf(view),
+    keyword: insightKeywordOf(view),
+  });
+}
+
 /**
  * GetExcelDataCnt @0x17ca50 over a SET_23 row (cols 0..5). GetSpInsightRightIdx
  * @0x18d6ae loads `ldrb` but its SHARED return sign-extends (`sxtb` @0x18d722),
@@ -1399,6 +2541,10 @@ export function roP5InsightVerdict(view) {
     && (view.rightCursor & 0xffff) === (s[1] & 0xffff);
 }
 
+const INSIGHT_STATE_OF_STAGE = Object.freeze({
+  title: 0, intro: 1, select: 2, confirm: 3, verdict: 4, candle: 5, outro: 6, done: 7,
+});
+
 export function createRoP5InsightView(model = {}) {
   const left = Array.isArray(model.left) ? model.left : [];
   const right = Array.isArray(model.right) ? model.right : [];
@@ -1407,8 +2553,10 @@ export function createRoP5InsightView(model = {}) {
   // op164 ContinueInsight starts at S1 (SetInsightState(1) @0x148de0).
   const stage = ['title', 'intro', 'select'].includes(model.stage)
     ? model.stage : (model.intro ? 'intro' : 'select');
-  return Object.freeze({
+  return withInsightDerived({
+    ...model,
     stage,
+    state: Number.isInteger(model.state) ? model.state : (INSIGHT_STATE_OF_STAGE[stage] ?? 2),
     fresh: model.fresh === true, // an event-started motion spans one full frame
     text: typeof model.text === 'string' ? model.text : null, // op163 pool string
     left: Object.freeze([...left]),
@@ -1435,6 +2583,7 @@ export function createRoP5InsightView(model = {}) {
     timerHold: false, // true from InfoBut release until Collection exits
     fx: Object.freeze([]), // per-tick effects the host drains
     done: false,
+    animKey: '', animFrame: 0, stateFrame: 0, slideStep: 5,
   });
 }
 
@@ -1444,9 +2593,10 @@ export function createRoP5InsightView(model = {}) {
  *  (@0x17cdfc). `model` = { text, candles, left, right }. */
 export function roP5InsightContinue(view, model = {}) {
   const candles = Number.isFinite(model.candles) ? model.candles : view.candles;
-  return Object.freeze({
+  return withInsightDerived({
     ...view,
     stage: 'intro', // [p5-S06] ContinueInsight -> SetInsightState(1) @0x148de0
+    state: 1,
     fresh: true, // the op164 event starts the [0x16c] intro motion
     text: null, // [form+0x39c] = NULL @0x17cdfc
     left: Object.freeze([...(model.left ?? [])]),
@@ -1469,36 +2619,33 @@ export function roP5InsightContinue(view, model = {}) {
     timerHold: false,
     fx: Object.freeze([]),
     done: false,
+    animKey: '', animFrame: 0, stateFrame: 0, slideStep: 5,
   });
 }
 
 export function roP5InsightRows(view, surfW, surfH, opts = {}) {
-  const rects = opts.rects ?? {};
+  const resolveRect = makeRectResolver(opts, INSIGHT_PANEL_SEEDS, surfW, surfH);
   // [p5-S06] P5-C27: S0 title = only AllTouch (AllTouch @0x17c9a4); S4 correct
   // tap = AllTouch @0x17c9ca; S3 YES/NO shown only after their intros
   // (@0x17d30e-22/@0x17e308/@0x17e324); S2 = the 9 select rows (YES/NO hidden,
   // @0x17d278; the 0x1b Insight intro during `phase==='in'` hides pnlInsightBut
   // @0x17d28c-9e). Every other state hides AllTouch/Left/Right (@0x17cfb4-e2).
-  if (view.stage === 'title') {
+  if (view.stage === 'title' || (view.stage === 'verdict' && view.phase === 'wait-tap')) {
+    const rect = resolveRect('pnlAllTouch', ROP5_INSIGHT_NATIVE.allTouchReg) ?? { x: 0, y: 0, w: surfW, h: surfH };
     return [Object.freeze({
       kind: 'alltouch',
       panel: 'pnlAllTouch',
       reg: ROP5_INSIGHT_NATIVE.allTouchReg,
-      rect: Object.freeze(rects[ROP5_INSIGHT_NATIVE.allTouchReg] ?? { x: 0, y: 0, w: surfW, h: surfH }),
-    })];
-  }
-  if (view.stage === 'verdict' && view.phase === 'wait-tap') {
-    return [Object.freeze({
-      kind: 'alltouch',
-      panel: 'pnlAllTouch',
-      reg: ROP5_INSIGHT_NATIVE.allTouchReg,
-      rect: Object.freeze(rects[ROP5_INSIGHT_NATIVE.allTouchReg] ?? { x: 0, y: 0, w: surfW, h: surfH }),
+      rect: Object.freeze({ ...rect }),
     })];
   }
   const bandH = Math.max(40, Math.trunc(surfH * 0.16));
   const yBand = surfH - bandH;
   const mk = (panel, reg, rect) => Object.freeze({
-    kind: 'button', panel, reg, rect: Object.freeze(rects[reg] ?? rect),
+    kind: 'button',
+    panel,
+    reg,
+    rect: Object.freeze({ ...(resolveRect(panel, reg) ?? rect) }),
   });
   if (view.stage === 'confirm') {
     if (view.phase === 'in') return []; // the YES/NO intros are still playing
@@ -1526,13 +2673,91 @@ export function roP5InsightRows(view, surfW, surfH, opts = {}) {
 }
 
 export function roP5InsightHit(rows, x, y) {
-  let best = null;
-  for (const row of rows) {
-    const r = row.rect;
-    if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
-    best = row; // later rows (YES/NO band) win over the tall column touches
-  }
-  return best;
+  return hitBestRow(rows, x, y);
+}
+
+const INSIGHT_SELECT_PANELS = Object.freeze(new Set([
+  'pnlLUpBut', 'pnlLDownBut', 'pnlRUpBut', 'pnlRDownBut',
+  'pnlLeftTouch', 'pnlRightTouch', 'pnlPlusBut', 'pnlInsightBut', 'pnlInfoBut',
+]));
+
+function insightPanelVisible(panel, view) {
+  const stage = view?.stage;
+  const phase = view?.phase;
+  if (panel === 'pnlAllTouch') return stage === 'title' || (stage === 'verdict' && phase === 'wait-tap');
+  if (panel === 'pnlYesBut' || panel === 'pnlNoBut') return stage === 'confirm' && phase !== 'in';
+  if (panel === 'pnlInsightBut') return stage === 'select' && phase !== 'in';
+  if (INSIGHT_SELECT_PANELS.has(panel)) return stage === 'select';
+  return stage !== 'done';
+}
+
+function insightCandleViews(panels, candleCount) {
+  return panels
+    .filter((p) => p.panel.startsWith('pnlCandle'))
+    .map((p) => {
+      const index = Number(p.panel.slice(-2));
+      return Object.freeze({ ...p, index, lit: index < candleCount });
+    });
+}
+
+function insightFormPlatesOf(hasForm, form, layout, panels) {
+  if (!hasForm) return Object.freeze([]);
+  const shownRegs = new Set(panels.filter((p) => p.visible).map((p) => p.reg));
+  return collectSpritePlates(form, layout, shownRegs);
+}
+
+function insightFormStageFields(view) {
+  const stage = typeof view?.stage === 'string' ? view.stage : null;
+  const phase = typeof view?.phase === 'string' ? view.phase : null;
+  const state = Number.isInteger(view?.state)
+    ? view.state : (INSIGHT_STATE_OF_STAGE[view?.stage] ?? null);
+  return {
+    stage,
+    phase,
+    state,
+    animFrame: finiteFieldOf(view, ['animFrame', 'stateFrame', 'frame']) ?? 0,
+    slideStep: finiteFieldOf(view, ['slideStep']) ?? 5,
+  };
+}
+
+function insightFormColumns(view) {
+  return {
+    left: Array.isArray(view?.left) ? view.left : Object.freeze([]),
+    right: Array.isArray(view?.right) ? view.right : Object.freeze([]),
+    leftCursor: clampInt(view?.leftCursor, 0, 0x7fffffff, 0),
+    rightCursor: clampInt(view?.rightCursor, 0, 0x7fffffff, 0),
+  };
+}
+
+/** Expose the Form-22 draw model: candle count 0..10, selected answer/keyword
+ *  columns, ProcAnsPanel nudge and derived gauge/timer state. */
+export function rop5InsightFormView(form, view, surfW = 960, surfH = 640) {
+  const hasForm = Boolean(form && Array.isArray(form.children));
+  const layout = hasForm ? roP5AnchoredLayout(form, surfW, surfH) : null;
+  const surface = { w: surfW, h: surfH };
+  const panels = collectFormPanels(hasForm ? form : null, layout, INSIGHT_PANEL_SEEDS, surface, (panel) => insightPanelVisible(panel, view));
+  const plates = insightFormPlatesOf(hasForm, form, layout, panels);
+  const gauge = insightGaugeOf(view);
+  const stage = insightFormStageFields(view);
+  const columns = insightFormColumns(view);
+  return Object.freeze({
+    formId: ROP5_FORM_INSIGHT,
+    ...stage,
+    candleCount: gauge.candleCount,
+    candlesMax: gauge.max,
+    gauge,
+    timer: insightTimerOf(view),
+    ans: insightAnsOf(view),
+    keyword: insightKeywordOf(view),
+    nudge: view?.nudge ?? null,
+    answer: view?.answer ?? null,
+    verdict: view?.verdict ?? null,
+    ...columns,
+    candles: Object.freeze(insightCandleViews(panels, gauge.candleCount)),
+    plates,
+    panels,
+    visibleCount: plates.length,
+  });
 }
 
 /** [p5-S06] P5-C27 PressUpDown(side, dir) @0x17dd5c: side 1 = LEFT
@@ -1555,7 +2780,7 @@ export function roP5InsightPressUpDown(view, side, dir) {
   };
   if (side) next.leftCursor = cur; else next.rightCursor = cur;
   return {
-    view: Object.freeze(next),
+    view: withInsightDerived(next),
     fx: [
       { type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.move },
       { type: 'note', kind: 'insight-move', column: side ? 'L' : 'R', cursor: cur },
@@ -1580,93 +2805,20 @@ export function roP5InsightActivate(view, row) {
     fail('insight-shape', 'view + row required');
   }
   const panel = row.panel;
-  if (panel === 'pnlLUpBut' || panel === 'pnlLDownBut' || panel === 'pnlRUpBut' || panel === 'pnlRDownBut') {
-    // The four cursor buttons all call PressUpDown with (side, dir) — side 1 =
-    // LEFT, 0 = RIGHT (@0x17de04/@0x17de5e/@0x17deb8/@0x17df12); dir 1 = Up.
-    const map = {
-      pnlLUpBut: [1, 1], pnlLDownBut: [1, 0], pnlRUpBut: [0, 1], pnlRDownBut: [0, 0],
-    };
-    const [side, dir] = map[panel];
-    // isPressableUpDown @0x17d978: only S2 (s8[0x3d4]==2) is pressable.
-    if (view.stage !== 'select') {
-      return { view, fx: [{ type: 'note', kind: `insight-updown-inert:${view.stage}` }] };
-    }
-    return roP5InsightPressUpDown(view, side, dir);
-  }
-  if (panel === 'pnlPlusBut' || panel === 'pnlInsightBut') {
-    // [p5-S06] P5-C27: Plus @0x17da60 / Insight @0x17da00 are LOCAL S2 -> S3
-    // legs (sounds 89/90), NOT server-fed. S3 is the YES/NO confirm.
-    if (view.stage !== 'select') {
-      return { view, fx: [{ type: 'note', kind: `insight-confirm-inert:${view.stage}` }] };
-    }
-    if (panel === 'pnlInsightBut' && view.phase === 'in') {
-      return { view, fx: [{ type: 'note', kind: 'insight-insightbut-hidden' }] };
-    }
-    const plus = panel === 'pnlPlusBut';
-    return {
-      view: Object.freeze({ ...view, stage: 'confirm', phase: 'in', answer: null, fx: Object.freeze([]) }),
-      fx: [
-        { type: 'sound', id: plus ? ROP5_INSIGHT_NATIVE.sounds.plus : ROP5_INSIGHT_NATIVE.sounds.insight },
-        { type: 'note', kind: 'insight-confirm', via: plus ? 'PlusBut @0x17da82-94' : 'InsightBut @0x17da22-34' },
-      ],
-    };
-  }
-  if (panel === 'pnlYesBut' || panel === 'pnlNoBut') {
-    // [p5-S06] P5-C27: YES/NO are reachable only in S3 (their panels are
-    // visible only after the S3 intros @0x17d30e). YES @0x17d91c ->
-    // PressInsightYes @0x17d900 (word compare) -> S4 + sound 94 + (wrong)
-    // SetSwitchEvent(625,1) @0x17d39e + sound 91. NO @0x17d606 -> S2 + sound 92.
-    if (!(view.stage === 'confirm' && view.phase === null)) {
-      return { view, fx: [{ type: 'note', kind: `insight-yesno-inert:${view.stage}${view.phase ? `:${view.phase}` : ''}` }] };
-    }
-    const yes = panel === 'pnlYesBut';
-    if (!yes) {
-      // IS-03: NO -> SetInsightState(2): re-enter select, answer 'no'.
-      return {
-        view: Object.freeze({ ...view, stage: 'select', phase: 'in', answer: 'no', fx: Object.freeze([]) }),
-        fx: [
-          { type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.no },
-          { type: 'note', kind: 'insight-answer', yes: false },
-        ],
-      };
-    }
-    const correct = roP5InsightVerdict(view);
-    const fx = [{ type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.verdict }];
-    if (!correct) {
-      fx.push({ type: 'vm-verb', verb: 'setFormSwitchEvent', args: [ROP5_INSIGHT_NATIVE.wrongSwitch, 1] });
-    }
-    fx.push({ type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.yes });
-    fx.push({ type: 'note', kind: 'insight-answer', yes: true, correct });
-    return {
-      view: Object.freeze({
-        ...view, stage: 'verdict', verdict: correct, phase: 'mot', answer: 'yes', fx: Object.freeze([]),
-      }),
-      fx,
-    };
-  }
-  if (panel === 'pnlAllTouch') {
-    // S0 title tap @0x17c9a4: (0x1c,[0x300]) + (0x1e,[0x310]); its end -> S1.
-    // S4 correct-path tap @0x17c9ca: [0x31c] shown -> ChangeMotSpr(0x1f,
-    // [0x324]); its end @0x17e3dc -> S6.
-    if (view.stage === 'title') {
-      if (view.phase === 'out') return { view, fx: [{ type: 'note', kind: 'insight-title-out-pending' }] };
-      return {
-        view: Object.freeze({ ...view, phase: 'out', fx: Object.freeze([]) }),
-        fx: [{ type: 'note', kind: 'insight-title-out', via: 'AllTouch @0x17c9a4: (0x1c,[0x300]) + (0x1e,[0x310])' }],
-      };
-    }
-    if (view.stage === 'verdict' && view.phase === 'wait-tap') {
-      return {
-        view: Object.freeze({ ...view, phase: 'exit-mot', fx: Object.freeze([]) }),
-        fx: [{ type: 'note', kind: 'insight-exit-mot' }],
-      };
-    }
-    return { view, fx: [{ type: 'note', kind: 'insight-alltouch-inert' }] };
-  }
+  const cursor = activateInsightCursor(view, panel);
+  if (cursor) return cursor;
+  const confirmResult = activateInsightConfirm(view, panel);
+  if (confirmResult) return confirmResult;
+  const yesNo = activateInsightYesNo(view, panel);
+  if (yesNo) return yesNo;
+  const allTouch = activateInsightAllTouch(view, panel);
+  if (allTouch) return allTouch;
   if (panel === 'pnlIntuButL' || panel === 'pnlIntuButR') {
+    // [P5-G09] same offline-notice lane as the inquiry intuition button
+    // (UseIntuition @0x17dac0 -> NetProcHdr_UseIntuition @0x1831b8, req 0x13).
     return {
       view,
-      fx: [{ type: 'refusal', reason: `rop5-insight-netlane-refused:${panel} (UseIntuition @0x17dac0 -> NetProcHdr_UseIntuition @0x1831b8, server-fed)` }],
+      fx: [{ type: 'offline-notice', kind: 'intuition', panel, via: 'UseIntuition @0x17dac0 (req 0x13 consumable, offline notice)' }],
     };
   }
   if (panel === 'pnlInfoBut') return activateInsightInfo(view);
@@ -1675,6 +2827,98 @@ export function roP5InsightActivate(view, row) {
     return { view, fx: [{ type: 'note', kind: 'insight-column-touch-inert' }] };
   }
   return { view, fx: [{ type: 'refusal', reason: `rop5-insight-unknown-panel:${panel ?? '?'}` }] };
+}
+
+function activateInsightCursor(view, panel) {
+  if (!['pnlLUpBut', 'pnlLDownBut', 'pnlRUpBut', 'pnlRDownBut'].includes(panel)) return null;
+  // The four cursor buttons all call PressUpDown with (side, dir) — side 1 =
+  // LEFT, 0 = RIGHT (@0x17de04/@0x17de5e/@0x17deb8/@0x17df12); dir 1 = Up.
+  const map = {
+    pnlLUpBut: [1, 1], pnlLDownBut: [1, 0], pnlRUpBut: [0, 1], pnlRDownBut: [0, 0],
+  };
+  const [side, dir] = map[panel];
+  // isPressableUpDown @0x17d978: only S2 (s8[0x3d4]==2) is pressable.
+  if (view.stage !== 'select') {
+    return { view, fx: [{ type: 'note', kind: `insight-updown-inert:${view.stage}` }] };
+  }
+  return roP5InsightPressUpDown(view, side, dir);
+}
+
+function activateInsightConfirm(view, panel) {
+  if (panel !== 'pnlPlusBut' && panel !== 'pnlInsightBut') return null;
+  // [p5-S06] P5-C27: Plus @0x17da60 / Insight @0x17da00 are LOCAL S2 -> S3
+  // legs (sounds 89/90), NOT server-fed. S3 is the YES/NO confirm.
+  if (view.stage !== 'select') {
+    return { view, fx: [{ type: 'note', kind: `insight-confirm-inert:${view.stage}` }] };
+  }
+  if (panel === 'pnlInsightBut' && view.phase === 'in') {
+    return { view, fx: [{ type: 'note', kind: 'insight-insightbut-hidden' }] };
+  }
+  const plus = panel === 'pnlPlusBut';
+  return {
+    view: Object.freeze({ ...view, stage: 'confirm', state: 3, phase: 'in', answer: null, fx: Object.freeze([]), animKey: 'confirm:in', animFrame: 0, stateFrame: 0 }),
+    fx: [
+      { type: 'sound', id: plus ? ROP5_INSIGHT_NATIVE.sounds.plus : ROP5_INSIGHT_NATIVE.sounds.insight },
+      { type: 'note', kind: 'insight-confirm', via: plus ? 'PlusBut @0x17da82-94' : 'InsightBut @0x17da22-34' },
+    ],
+  };
+}
+
+function activateInsightYesNo(view, panel) {
+  if (panel !== 'pnlYesBut' && panel !== 'pnlNoBut') return null;
+  // [p5-S06] P5-C27: YES/NO are reachable only in S3 (their panels are
+  // visible only after the S3 intros @0x17d30e). YES @0x17d91c ->
+  // PressInsightYes @0x17d900 (word compare) -> S4 + sound 94 + (wrong)
+  // SetSwitchEvent(625,1) @0x17d39e + sound 91. NO @0x17d606 -> S2 + sound 92.
+  if (!(view.stage === 'confirm' && view.phase === null)) {
+    return { view, fx: [{ type: 'note', kind: `insight-yesno-inert:${view.stage}${view.phase ? `:${view.phase}` : ''}` }] };
+  }
+  const yes = panel === 'pnlYesBut';
+  if (!yes) {
+    // IS-03: NO -> SetInsightState(2): re-enter select, answer 'no'.
+    return {
+      view: Object.freeze({ ...view, stage: 'select', state: 2, phase: 'in', answer: 'no', fx: Object.freeze([]), animKey: 'select:in', animFrame: 0, stateFrame: 0 }),
+      fx: [
+        { type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.no },
+        { type: 'note', kind: 'insight-answer', yes: false },
+      ],
+    };
+  }
+  const correct = roP5InsightVerdict(view);
+  const fx = [{ type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.verdict }];
+  if (!correct) {
+    fx.push({ type: 'vm-verb', verb: 'setFormSwitchEvent', args: [ROP5_INSIGHT_NATIVE.wrongSwitch, 1] });
+  }
+  fx.push({ type: 'sound', id: ROP5_INSIGHT_NATIVE.sounds.yes });
+  fx.push({ type: 'note', kind: 'insight-answer', yes: true, correct });
+  return {
+    view: Object.freeze({
+      ...view, stage: 'verdict', state: 4, verdict: correct, phase: 'mot', answer: 'yes', fx: Object.freeze([]),
+      animKey: 'verdict:mot', animFrame: 0, stateFrame: 0,
+    }),
+    fx,
+  };
+}
+
+function activateInsightAllTouch(view, panel) {
+  if (panel !== 'pnlAllTouch') return null;
+  // S0 title tap @0x17c9a4: (0x1c,[0x300]) + (0x1e,[0x310]); its end -> S1.
+  // S4 correct-path tap @0x17c9ca: [0x31c] shown -> ChangeMotSpr(0x1f,
+  // [0x324]); its end @0x17e3dc -> S6.
+  if (view.stage === 'title') {
+    if (view.phase === 'out') return { view, fx: [{ type: 'note', kind: 'insight-title-out-pending' }] };
+    return {
+      view: Object.freeze({ ...view, state: 1, phase: 'out', fx: Object.freeze([]), animKey: 'title:out', animFrame: 0, stateFrame: 0 }),
+      fx: [{ type: 'note', kind: 'insight-title-out', via: 'AllTouch @0x17c9a4: (0x1c,[0x300]) + (0x1e,[0x310])' }],
+    };
+  }
+  if (view.stage === 'verdict' && view.phase === 'wait-tap') {
+    return {
+      view: Object.freeze({ ...view, state: 4, phase: 'exit-mot', fx: Object.freeze([]), animKey: 'verdict:exit-mot', animFrame: 0, stateFrame: 0 }),
+      fx: [{ type: 'note', kind: 'insight-exit-mot' }],
+    };
+  }
+  return { view, fx: [{ type: 'note', kind: 'insight-alltouch-inert' }] };
 }
 
 function activateInsightInfo(view) {
@@ -1724,42 +2968,66 @@ export function rop5InsightCollectionClosed(view) {
   };
 }
 
+function stepInsightCorrectStage(view, s, fx, S) {
+  if (s.phase === 'mot') {
+    if (liveHoldFrame(view, liveThreshold(view, [[67, 10, 45], [31, 16, 20]], 45))) return;
+    s.phase = 'wait-tap';
+    fx.push({ type: 'sound', id: S.correct }); // [0x320] end @0x17e32e-56
+    return;
+  }
+  if (s.phase !== 'exit-mot') return;
+  if (liveHoldFrame(view, liveThreshold(view, [[67, 11, 10], [31, 17, 10]], 10))) return;
+  s.stage = 'outro';
+  s.phase = null;
+  s.countdown = ROP5_INSIGHT_NATIVE.outroFrames; // [0x324] end -> S6
+  fx.push({ type: 'sound', id: S.outro });
+}
+
+function stepInsightWrongStage(view, s, fx, S) {
+  if (s.phase === 'mot') {
+    if (liveHoldFrame(view, liveThreshold(view, [[67, 13, 35], [31, 19, 20]], 35))) return;
+    s.phase = 'mot2';
+    fx.push({ type: 'sound', id: S.wrong }); // [0x32c] end @0x17e374-9c
+    return;
+  }
+  if (s.phase !== 'mot2') return;
+  if (liveHoldFrame(view, liveThreshold(view, [[67, 14, 10], [31, 20, 10]], 10))) return;
+  s.stage = 'candle';
+  s.phase = null;
+  s.candles = ((s.candles - 1) << 16) >> 16; // [0x3bc]-- (u16) @0x17d3f8
+  fx.push({ type: 'sound', id: S.candle }); // [0x330] end -> S5
+}
+
+function stepInsightOutroStage(view, s, fx) {
+  if (s.countdown > 0) {
+    s.countdown -= 1;
+    return;
+  }
+  s.stage = 'done';
+  s.done = true;
+  const script = view.verdict === true ? view.scripts?.[0] : view.scripts?.[1];
+  fx.push({ type: 'candle-writeback', candles: s.candles & 0xffff }); // strb [ev+0x185] @0x17d5b2
+  fx.push({ type: 'set-dead' }); // SetDead(1) @0x17d5b6
+  fx.push(Number.isInteger(script)
+    ? { type: 'vm-verb', verb: 'resolveInsight', args: [script] }
+    : { type: 'vm-verb', verb: 'resolveInsight' });
+}
+
 function stepInsightVerdictStage(view, s, fx, S) {
   if (s.stage === 'verdict' && view.verdict === true) {
-    if (s.phase === 'mot') {
-      s.phase = 'wait-tap';
-      fx.push({ type: 'sound', id: S.correct }); // [0x320] end @0x17e32e-56
-    } else if (s.phase === 'exit-mot') {
-      s.stage = 'outro';
-      s.phase = null;
-      s.countdown = ROP5_INSIGHT_NATIVE.outroFrames; // [0x324] end -> S6
-      fx.push({ type: 'sound', id: S.outro });
-    }
-  } else if (s.stage === 'verdict' && view.verdict === false) {
-    if (s.phase === 'mot') {
-      s.phase = 'mot2';
-      fx.push({ type: 'sound', id: S.wrong }); // [0x32c] end @0x17e374-9c
-    } else if (s.phase === 'mot2') {
-      s.stage = 'candle';
-      s.phase = null;
-      s.candles = ((s.candles - 1) << 16) >> 16; // [0x3bc]-- (u16) @0x17d3f8
-      fx.push({ type: 'sound', id: S.candle }); // [0x330] end -> S5
-    }
-  } else if (s.stage === 'candle') {
-    if (s.candles > 0) { s.stage = 'select'; s.phase = 'in'; } else { s.stage = 'outro'; s.countdown = ROP5_INSIGHT_NATIVE.outroFrames; fx.push({ type: 'sound', id: S.outro }); }
-  } else if (s.stage === 'outro') {
-    if (s.countdown > 0) s.countdown -= 1;
-    else {
-      s.stage = 'done';
-      s.done = true;
-      const script = view.verdict === true ? view.scripts?.[0] : view.scripts?.[1];
-      fx.push({ type: 'candle-writeback', candles: s.candles & 0xffff }); // strb [ev+0x185] @0x17d5b2
-      fx.push({ type: 'set-dead' }); // SetDead(1) @0x17d5b6
-      fx.push(Number.isInteger(script)
-        ? { type: 'vm-verb', verb: 'resolveInsight', args: [script] }
-        : { type: 'vm-verb', verb: 'resolveInsight' });
-    }
+    stepInsightCorrectStage(view, s, fx, S);
+    return;
   }
+  if (s.stage === 'verdict' && view.verdict === false) {
+    stepInsightWrongStage(view, s, fx, S);
+    return;
+  }
+  if (s.stage === 'candle') {
+    if (liveHoldFrame(view, liveThreshold(view, [[31, 6, 24]], 24))) return;
+    if (s.candles > 0) { s.stage = 'select'; s.phase = 'in'; } else { s.stage = 'outro'; s.countdown = ROP5_INSIGHT_NATIVE.outroFrames; fx.push({ type: 'sound', id: S.outro }); }
+    return;
+  }
+  if (s.stage === 'outro') stepInsightOutroStage(view, s, fx);
 }
 
 function stepInsightLockNudge(s) {
@@ -1797,6 +3065,8 @@ function stepInsightMainStage(view, s, fx, S) {
 
 function hasInsightTickChanged(view, s, fx) {
   if (fx.length > 0) return true;
+  if (s.stage === 'select' || s.stage === 'confirm') return true;
+  if (investigationLiveMode(view) && (s.stage === 'verdict' || s.stage === 'candle')) return true;
   if (s.stage !== view.stage || s.phase !== view.phase || s.candles !== view.candles) return true;
   if (s.countdown !== view.countdown || s.lock !== view.lock || s.fresh !== view.fresh) return true;
   const on = view.nudge;
@@ -1836,7 +3106,221 @@ export function rop5InsightTick(view) {
   if (!hasInsightTickChanged(view, s, fx)) {
     return view.fx.length ? Object.freeze({ ...view, fx: Object.freeze([]) }) : view;
   }
+  return withInsightDerived({
+    ...view, ...s, ...stepInsightAnimFrames(view, s), fx: Object.freeze(fx),
+  });
+}
+
+/* ---------------- 4. shared mouse-wheel step helper ---------------------- */
+
+function investigationWheelDelta(raw) {
+  if (raw && typeof raw === 'object') {
+    const value = Number(raw.deltaY ?? raw.wheelDeltaY ?? raw.wheelDelta ?? raw.delta ?? 0);
+    if (!Number.isFinite(value) || value === 0) return 0;
+    const mode = Number(raw.deltaMode ?? 0);
+    if (mode === 1) return value * 100; // DOM_DELTA_LINE
+    if (mode === 2) return value * 400; // DOM_DELTA_PAGE
+    return value;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function investigationWheelStep(deltaY) {
+  const delta = investigationWheelDelta(deltaY);
+  if (delta === 0) return 0;
+  const count = Math.max(1, Math.round(Math.abs(delta) / 100));
+  return delta > 0 ? count : -count;
+}
+
+function investigationViewKind(view) {
+  if (!view || typeof view !== 'object') return null;
+  if (Array.isArray(view.clueTexts) || Array.isArray(view.clueAns) || Number.isInteger(view.verdictTimer)) return 'subs';
+  if (Number.isInteger(view.selected) && (Number.isInteger(view.shown) || Number.isInteger(view.max))) return 'subs';
+  if (Array.isArray(view.left) && Array.isArray(view.right)) return 'insight';
+  if (Number.isInteger(view.leftCursor) || Number.isInteger(view.rightCursor)) return 'insight';
+  if (Array.isArray(view.answers) || Array.isArray(view.gauges) || ('cursor' in view && 'count' in view)) return 'inquiry';
+  return null;
+}
+
+function wheelInquiryStep(view, step) {
+  if (view.stage !== undefined && view.stage !== 'answer') return { view, fx: [] };
+  const count = Number.isInteger(view.count) ? view.count : (Array.isArray(view.answers) ? view.answers.length : 0);
+  if (count <= 0) return { view, fx: [] };
+  const cur = clampInt(view.cursor, 0, count - 1, 0);
+  const next = Math.max(0, Math.min(count - 1, cur + step));
+  if (next === view.cursor) return { view, fx: [] };
+  return {
+    view: Object.freeze({ ...view, cursor: next }),
+    fx: [{ type: 'note', kind: 'inq-wheel', cursor: next }],
+  };
+}
+
+function wheelSubsStep(view, step) {
+  if (view.stage !== undefined && view.stage !== 'answer') return { view, fx: [] };
+  const limit = Number.isInteger(view.shown) ? clampInt(view.shown, 0, 5, 0)
+    : (Number.isInteger(view.max) ? clampInt(view.max + 1, 0, 5, 0) : 5);
+  const shown = limit;
+  if (shown <= 0) return { view, fx: [] };
+  const max = shown - 1;
+  const cur = Number.isInteger(view.selected) && view.selected >= 0 ? Math.min(view.selected, max) : -1;
+  let next;
+  if (cur < 0) next = step > 0 ? 0 : max;
+  else next = Math.max(0, Math.min(max, cur + step));
+  if (next === view.selected) return { view, fx: [] };
+  return {
+    view: withSubsDerived({ ...view, selected: next, fx: Object.freeze([]) }),
+    fx: [{ type: 'note', kind: 'subs-wheel', selected: next }],
+  };
+}
+
+function stepInsightSide(view, side, step) {
+  const items = side === 'L' ? view.left : view.right;
+  const countKey = side === 'L' ? 'leftCount' : 'rightCount';
+  const key = side === 'L' ? 'leftCursor' : 'rightCursor';
+  const n = Array.isArray(items) ? items.length : (Number.isInteger(view[countKey]) ? view[countKey] : 0);
+  if (n <= 0) return view;
+  const cur = clampInt(view[key], 0, n - 1, 0);
+  const nextCursor = ((cur + step) % n + n) % n;
+  if (nextCursor === view[key]) return view;
+  const next = { ...view };
+  next[key] = nextCursor;
+  next.lock = ROP5_INSIGHT_NATIVE.lockFrames;
+  next.lockSide = side;
+  next.lockDir = step < 0 ? 1 : 0;
+  return next;
+}
+
+function insightSideValueOf(raw) {
+  if (raw === 'L' || raw === 'left' || raw === 1) return 'L';
+  if (raw === 'R' || raw === 'right' || raw === 0) return 'R';
+  return null;
+}
+
+function insightSideRawOf(carrier, view) {
+  const fromCarrier = carrier?.side ?? carrier?.activeSide ?? carrier?.wheelSide ?? carrier?.column;
+  if (fromCarrier !== undefined && fromCarrier !== null) return fromCarrier;
+  return view?.wheelSide ?? view?.activeSide;
+}
+
+function insightPointerXOf(carrier) {
+  return Number(carrier?.x ?? carrier?.pointerX ?? carrier?.pointer?.x);
+}
+
+function insightSurfaceWidthOf(carrier) {
+  return Number(carrier?.surfW ?? carrier?.width ?? carrier?.surface?.width ?? 960);
+}
+
+function requestedInsightSide(carrier, view) {
+  const fromRaw = insightSideValueOf(insightSideRawOf(carrier, view));
+  if (fromRaw) return fromRaw;
+  const x = insightPointerXOf(carrier);
+  if (!Number.isFinite(x)) return null;
+  const w = insightSurfaceWidthOf(carrier);
+  return x < w / 2 ? 'L' : 'R';
+}
+
+function wheelInsightStep(view, step, side) {
+  const sides = side ? [side] : ['L', 'R'];
+  let next = view;
+  for (const s of sides) next = stepInsightSide(next, s, step);
+  if (next === view) return { view, fx: [] };
+  const clean = withInsightDerived({ ...next, fx: Object.freeze([]) });
+  return {
+    view: clean,
+    fx: [{
+      type: 'note',
+      kind: 'insight-wheel',
+      side: side ?? 'both',
+      leftCursor: clean.leftCursor,
+      rightCursor: clean.rightCursor,
+    }],
+  };
+}
+
+function mutateInquiryWheelState(state, step) {
+  const max = Number.isInteger(state.count) ? Math.max(0, state.count - 1) : 0;
+  const cur = Number.isInteger(state.cursor) ? state.cursor : 0;
+  const next = Math.max(0, Math.min(max, cur + step));
+  if (next === state.cursor) return false;
+  state.cursor = next;
+  return true;
+}
+
+function mutateSubsWheelState(state, step) {
+  let max = 4;
+  if (Number.isInteger(state.shown)) max = Math.max(0, Math.min(5, state.shown) - 1);
+  else if (Number.isInteger(state.max)) max = Math.max(0, Math.min(4, state.max));
+  const cur = Number.isInteger(state.selected) ? state.selected : -1;
+  let next;
+  if (cur < 0) next = step > 0 ? 0 : max;
+  else next = Math.max(0, Math.min(max, cur + step));
+  if (next === state.selected) return false;
+  state.selected = next;
+  return true;
+}
+
+function mutateInsightWheelState(state, step) {
+  let changed = false;
+  for (const side of ['L', 'R']) {
+    const key = side === 'L' ? 'leftCursor' : 'rightCursor';
+    const list = side === 'L' ? state.left : state.right;
+    const countKey = side === 'L' ? 'leftCount' : 'rightCount';
+    let n = Array.isArray(list) ? list.length : 0;
+    if (n <= 0 && Number.isInteger(state[countKey])) n = state[countKey];
+    if (n <= 0 || !Number.isInteger(state[key])) continue;
+    const nextCursor = ((state[key] + step) % n + n) % n;
+    if (nextCursor !== state[key]) { state[key] = nextCursor; changed = true; }
+  }
+  return changed;
+}
+
+function mutateInvestigationState(state, kind, step) {
+  if (kind === 'inquiry') return mutateInquiryWheelState(state, step);
+  if (kind === 'subs') return mutateSubsWheelState(state, step);
+  return mutateInsightWheelState(state, step);
+}
+
+/**
+ * Mouse-wheel stepping for the three investigation models: Inquiry advances
+ * the answer cursor (clamped, answer state), Subs steps the selected clue
+ * (clamped within the revealed range), and Insight scrolls keyword choices
+ * with PressUpDown's wrap. Accepts a view directly (returns a rebuilt frozen
+ * view result with the step metadata), a wrapper `{view|vmView}` (updated in
+ * place / rebuilt when frozen), or a mutable minimal selection state.
+ */
+export function rop5InvestigationWheel(state, deltaY) {
+  if (!state || typeof state !== 'object') return state;
+  const step = investigationWheelStep(deltaY);
+  if (step === 0) return state;
+  const wrappedKey = state.view && typeof state.view === 'object' ? 'view'
+    : (state.vmView && typeof state.vmView === 'object' ? 'vmView' : null);
+  const target = wrappedKey ? state[wrappedKey] : state;
+  const kind = investigationViewKind(target) ?? investigationViewKind(state);
+  if (!kind) return state;
+  if (!wrappedKey && typeof target.stage !== 'string' && !Object.isFrozen(target)) {
+    return mutateInvestigationState(target, kind, step);
+  }
+  let result;
+  if (kind === 'inquiry') result = wheelInquiryStep(target, step);
+  else if (kind === 'subs') result = wheelSubsStep(target, step);
+  else result = wheelInsightStep(target, step, requestedInsightSide(state, target));
+  if (result.view === target) return state;
+  if (wrappedKey) {
+    if (!Object.isFrozen(state)) {
+      state[wrappedKey] = result.view;
+      return true;
+    }
+    return Object.freeze({
+      ...state, [wrappedKey]: result.view, fx: Object.freeze(result.fx), handled: true,
+    });
+  }
   return Object.freeze({
-    ...view, ...s, fx: Object.freeze(fx),
+    ...result.view,
+    view: result.view,
+    model: result.view,
+    action: 'select',
+    handled: true,
+    fx: Object.freeze(result.fx),
   });
 }

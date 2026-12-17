@@ -232,7 +232,7 @@ export function rop2CreditsStateAt({ text, lineCount }, frame, keyFrames = []) {
  *  One native frame per gameTickMs (frame cadence UNKNOWN — record, never
  *  assert, wall-clock). After the threshold frame the roll is free: the plan
  *  returns `done` so the host stops driving and unblocks the script. */
-export function rop2CreditsPlanAt(args, elapsedMs, { gameTickMs, keyElapsedMs = [] } = {}) {
+export function rop2CreditsPlanAt(args, elapsedMs, { gameTickMs, keyElapsedMs = [], policy } = {}) {
   if (!(Number.isFinite(gameTickMs) && gameTickMs > 0)) throw new RangeError('rop2 credits: gameTickMs > 0 required (host frame pitch)');
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0) throw new RangeError(`rop2 credits: bad elapsedMs ${elapsedMs}`);
   const frame = Math.floor(elapsedMs / gameTickMs);
@@ -240,7 +240,7 @@ export function rop2CreditsPlanAt(args, elapsedMs, { gameTickMs, keyElapsedMs = 
     .filter((ms) => Number.isFinite(ms))
     .map((ms) => Math.floor(ms / gameTickMs));
   const state = rop2CreditsStateAt(args, frame, keyFrames);
-  return describeRoP2CreditsDraw(state);
+  return describeRoP2CreditsDraw(state, { policy });
 }
 
 /* ------------------------------------------------------------------ draw plan */

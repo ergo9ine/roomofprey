@@ -44,7 +44,7 @@
  * Record: `.analysis/rop5/audit/L-screens.md`.
  */
 
-import { getRoP5Text } from '../core/tables.js';
+import { getRoP5Text, getRoP5CharIndex } from '../core/tables.js';
 import { ROP5_OPT_VOL_DEFAULTS } from '../core/audio.js';
 import { answerRoP5Net } from '../core/net.js';
 import { formHitAt } from './hittest.js';
@@ -66,11 +66,34 @@ export const ROP5_FORM_COLLECTION_INTRO = 55; // cBaseFormCollectionIntro::ID @0
 export const ROP5_FORM_COLLECTION_CHAR = 56; // cBaseFormCollectionCharacter::ID @0x2b6054
 export const ROP5_FORM_COLLECTION_OTHER = 57; // cBaseFormCollectionOther::ID @0x2b6050
 export const ROP5_FORM_COLLECTION_COMMON = 58; // cBaseFormCollectionCommon::ID @0x2b604c
+/** F15 @0x2b60f8 is `cBaseFormCommonInfo` (NOT `CollectionPop`; audit P5-UI-26). */
+export const ROP5_FORM_COMMON_INFO = 15;
 export const ROP5_FORM_LOADMENU_DEAD = 16; // ID @0x2b60f4; no game deriver (§2)
 export const ROP5_FORM_USERSAVE_DEAD = 10; // ID @0x2b6108; no game deriver (§2)
 
 /** Release-inside activation, `CheckAreaTouchTypeState` @0x1a067e. */
 export const ROP5_TOUCH_ACTIVATE = 3;
+
+/**
+ * Modal screens that pause every covered frame's animation tick while on
+ * top of the router stack. Native ground: `cflUi::Process` runs the modal
+ * top form only — a covered form (e.g. GameMenu form 4 under the form-8
+ * save popup, event_gamemenu_to_save_popup f[3]) does not advance its
+ * ProcessTick until the modal closes. `info` names the form-28/29 info
+ * popups (`popupItem`/`popupInfo`/`popupChar`); `offline` names the
+ * offline notice lane (opened as `popup` type 8). The router's `tick`
+ * consults this set so underlying `frame.tick` stays frozen under a modal.
+ */
+export const ROP5_MODAL_TICK_SCREENS = Object.freeze(new Set([
+  'popup', 'info', 'offline',
+  'popupInfo', 'popupItem', 'popupChar',
+  'confirm', 'timeup', 'gameover',
+]));
+
+/** True when `screen` on the stack top suspends covered frames' ticks. */
+export function rop5IsModalTickScreen(screen) {
+  return ROP5_MODAL_TICK_SCREENS.has(screen);
+}
 
 /* ---------------- dead-form guard ---------------- */
 
@@ -197,7 +220,7 @@ export const GAMEMENU_WIRING = Object.freeze([
   wiringRow(58, 1, 'CancelBut', '_pnlCancelBut__OnKeypress', 0x101d5c, { dest: { close: true }, sound: 18 }),
   wiringRow(59, 1, 'SaveBut', '_pnlSaveBut__OnKeypress', 0x101d68, { dest: { popup: 0 }, sound: 19 }),
   wiringRow(60, 1, 'StoryBut', '_pnlStoryBut__OnKeypress', 0x101d74, { dest: { popup: 9 }, sound: 19 }),
-  wiringRow(61, 1, 'CollBut', '_pnlCollBut__OnKeypress', 0x101d80, { dest: { state: [7, 1] }, sound: 19 }),
+  wiringRow(61, 1, 'CollBut', '_pnlCollBut__OnKeypress', 0x101d80, { dest: { state: [7, 1] }, sound: 19, label: '컬렉션' }),
   wiringRow(62, 1, 'SystemBut', '_pnlSystemBut__OnKeypress', 0x101d8c, { dest: { state: [8, 1] }, sound: 19 }),
   wiringRow(63, 6, 'customProc', '_customProc__OnProcess', 0x101d98),
 ]);
@@ -239,7 +262,7 @@ export const POPUP_WIRING = Object.freeze([
 export const SYSTEMMENU_WIRING = Object.freeze([
   wiringRow(46, 3, 'NoneAppearDirection', '_pnlNoneAppearDirection__OnDraw', 0x1023d1),
   wiringRow(52, 1, 'OptionBtn', '_pnlOptionBtn__OnKeypress', 0x15244d, { dest: { exit: 2 }, sound: 17 }),
-  wiringRow(53, 1, 'HelpBtn', '_pnlHelpBtn__OnKeypress', 0x151df9, { dest: { webview: true } }),
+  wiringRow(53, 1, 'HelpBtn', '_pnlHelpBtn__OnKeypress', 0x151df9, { dest: { webview: true }, label: '도움말' }),
   wiringRow(54, 1, 'MainMenuBtn', '_pnlMainMenuBtn__OnKeypress', 0x151d79, { dest: { confirm: 'BackToMainMenu' }, sound: 17 }),
   wiringRow(55, 1, 'CancelBtn', '_pnlCancelBtn__OnKeypress', 0x1523bd, { dest: { resume: true }, sound: 18 }),
   wiringRow(56, 3, 'customTransMenu', '_customTransMenu__OnDraw', 0x10240d),
@@ -290,7 +313,9 @@ export function systemMenuPress(panel, touchType = ROP5_SYS_TOUCH_ACTIVATE) {
   } else if (dest.exit !== undefined) {
     fx.push({ type: 'exit', code: dest.exit });
     fx.push({ type: 'close' });
-    fx.push({ type: 'screen', screen: 'options', origin: 'menu' }); // CreateForm(0) @0x151ef0
+    // CreateForm(false) @0x151ef0: the SystemMenu variant, never the
+    // MainMenu variant — `fromMainMenu:false` records that on the frame.
+    fx.push({ type: 'screen', screen: 'options', origin: 'menu', fromMainMenu: false });
   } else if (dest.confirm) {
     const cb = ROP5_SMALLPOPUP_CALLBACKS[dest.confirm];
     fx.push({
@@ -426,6 +451,10 @@ export function canActivateSubChapter(openCheck, completionByChapter) {
  * stay caller inputs: both are runtime-fed (heap/server), never
  * defaulted here.
  */
+/**
+ * @param {{ curChapter: number, completion: Record<string, number>, chapterCount?: number }} [args]
+ * @returns {{ curChapter: number, clear: number[], open: number[], completion: any }}
+ */
 export function offlineFreshProgress({ curChapter, completion, chapterCount = 25 } = {}) {
   if (!Number.isInteger(curChapter) || curChapter < 0) {
     fail('missing-curchapter', 'curChapter (u16 GameSwitch+0) is runtime-fed; pass it explicitly');
@@ -455,6 +484,176 @@ function u8(view, off) { return view.getUint8(off); }
 function u16(view, off) { return view.getUint16(off, true); }
 function s8of(byte) { return byte > 127 ? byte - 256 : byte; }
 
+const ROUTE_PART_KIND = SUBCHAPTER_KIND_ZERO;
+const ROUTE_DEFAULT_FACE_SET = 471;
+export const ROP5_ROUTE_DEFAULT_CURRENCIES = Object.freeze({ film: 5, maxFilm: 5, token: 0, cash: 0 });
+
+function routeSheetRowOf(tables, rowIdx) {
+  const sheet = tables?.sheets?.SET_32;
+  if (!sheet?.rows || !Number.isInteger(sheet.stride) || sheet.stride < 0x2e) return null;
+  if (!Number.isInteger(rowIdx) || rowIdx < 0 || rowIdx >= sheet.count) return null;
+  const base = rowIdx * sheet.stride;
+  if (base < 0 || base + 0x2e > sheet.rows.byteLength) return null;
+  return {
+    dv: new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength),
+    base,
+  };
+}
+
+function existDgFromSource(source, row) {
+  if (typeof source === 'boolean') return source;
+  if (typeof source === 'function') {
+    try { return Boolean(source(row)); } catch { return false; }
+  }
+  if (source instanceof Set) return source.has(row.index) || source.has(row.chapter) || source.has(row.row);
+  if (Array.isArray(source)) return source.includes(row.index) || source.includes(row.chapter) || source.includes(row.row);
+  if (source && typeof source === 'object') {
+    const keys = [row.index, row.chapter, row.row];
+    for (const key of keys) {
+      if (key !== undefined && source[key] !== undefined) return Boolean(source[key]);
+    }
+    return false;
+  }
+  return null;
+}
+
+function focusMatchOf(focus, row) {
+  if (focus === null || focus === undefined) return false;
+  if (typeof focus === 'number' || typeof focus === 'string') {
+    return [row.index, row.chapter, row.row, row.nodeIndex].some((value) => value !== undefined && String(value) === String(focus));
+  }
+  if (typeof focus === 'object') {
+    if (focus === row) return true;
+    return Number.isInteger(focus.index) && focus.index === row.index
+      && (focus.kind === undefined || !Number.isInteger(row.kind) || focus.kind === row.kind);
+  }
+  return false;
+}
+
+function routeFocusFlagOf(row, ctx) {
+  if (typeof ctx?.isFocus === 'function') {
+    try { return Boolean(ctx.isFocus(row)); } catch { return false; }
+  }
+  if (typeof ctx?.isFocus === 'boolean') return ctx.isFocus;
+  if (ctx && ('focusNode' in ctx || 'focusNodeIndex' in ctx || 'focus' in ctx)) {
+    return focusMatchOf(ctx.focusNode, row) || focusMatchOf(ctx.focusNodeIndex, row) || focusMatchOf(ctx.focus, row);
+  }
+  return row.isFocus === true;
+}
+
+function routeSheetArtOf(tables, rowIdx, row) {
+  const result = {
+    kind: Number.isInteger(row.kind) ? row.kind : (Number.isInteger(row.nodeKind) ? row.nodeKind : null),
+    faceSet: Number.isInteger(row.faceSet) ? row.faceSet : null,
+    faceIdx: Number.isInteger(row.faceIdx) ? row.faceIdx : null,
+    partIdx: Number.isInteger(row.partIdx) ? row.partIdx : null,
+    totalColl: Number.isInteger(row.totalColl) ? row.totalColl : null,
+  };
+  const sheetRef = routeSheetRowOf(tables, rowIdx);
+  if (!sheetRef) return result;
+  const { dv, base } = sheetRef;
+  result.kind = dv.getInt16(base + 2, true);
+  if (result.kind === ROUTE_PART_KIND) {
+    result.partIdx = dv.getInt16(base + 8, true);
+    return result;
+  }
+  result.faceSet = dv.getInt16(base + 6, true);
+  result.faceIdx = dv.getInt16(base + 8, true);
+  result.totalColl = dv.getInt16(base + 0x2c, true);
+  return result;
+}
+
+function routeFaceIdxOf(row, art) {
+  if (Number.isInteger(art.faceIdx) && art.faceIdx >= 0) return art.faceIdx;
+  if (Number.isInteger(row.faceIdx) && row.faceIdx >= 0) return row.faceIdx;
+  if (Number.isInteger(row.chapter)) return row.chapter;
+  return Number.isInteger(row.index) ? row.index : 0;
+}
+
+/**
+ * Enrich one SET_32 row with native RouteMap art fields. Pure: returns a new
+ * object and never mutates `row`. Part dividers (kind 0) carry `partIdx`
+ * (s16@+8) and are non-clickable; chapter nodes (kinds 1/2/3) carry the
+ * faceplate/portrait fields `faceSet` (s16@+6), `faceIdx` (s16@+8),
+ * `totalColl` (s16@+0x2c), `isFocus` and `existDg`.
+ */
+export function enrichRouteNodeArt(row, tables, ctx = {}) {
+  const input = Number.isInteger(row) ? { row } : row;
+  if (!input || typeof input !== 'object') return input ?? null;
+  row = input;
+  const rowIdx = Number.isInteger(row.row) ? row.row : (Number.isInteger(row.sheetRow) ? row.sheetRow : -1);
+  const art = routeSheetArtOf(tables, rowIdx, row);
+  if (art.kind === ROUTE_PART_KIND) {
+    const part = Number.isInteger(art.partIdx) ? art.partIdx : (Number.isInteger(row.faceIdx) ? row.faceIdx : 0);
+    return { ...row, partIdx: part, clickable: false, playable: false };
+  }
+  const exist = existDgFromSource(ctx?.existDg, row);
+  return {
+    ...row,
+    faceSet: Number.isInteger(art.faceSet) && art.faceSet > 0 ? art.faceSet : ROUTE_DEFAULT_FACE_SET,
+    faceIdx: routeFaceIdxOf(row, art),
+    totalColl: Number.isInteger(art.totalColl) ? art.totalColl : (Number.isInteger(row.totalColl) ? row.totalColl : 0),
+    isFocus: routeFocusFlagOf(row, ctx),
+    existDg: exist === null ? Boolean(row.existDg) : exist,
+  };
+}
+
+/** Shared SET_32 row fields for one route node (texts + sprite sets). */
+function routeNodeRecord(tables, view, base, fields) {
+  const record = {
+    kind: fields.kind, row: fields.row, index: fields.index, chapter: fields.chapter,
+    parent: fields.parent, state: fields.state, playable: fields.playable,
+    completion: fields.completion,
+    summary: getRoP5Text(tables, 'pool', view.getUint32(base + 0x14, true)),
+    numeral: getRoP5Text(tables, 'pool', view.getUint32(base + 0x1c, true)),
+    title: getRoP5Text(tables, 'pool', view.getUint32(base + 0x20, true)),
+    bgSpriteSet: s16(view, base + 0x0c),
+    numSpriteSet: s16(view, base + 0x0e),
+    titleSpriteSet: s16(view, base + 0x10),
+    openCheck: fields.openCheck,
+    layout: fields.layout,
+    vectorIndex: -1,
+  };
+  return Object.assign(record, enrichRouteNodeArt(record, tables, {}));
+}
+
+/** Main-loop node state (@0x15dc6c..0x15dcda); queues new-open indices. */
+function mainNodeState(input) {
+  const { kind, prev, clearSet, openSet, index, chapter, curChapter, row, newOpen } = input;
+  if (kind === SUBCHAPTER_KIND_ZERO) return prev ? prev.state : ROP5_NODE_STATE.CLEARED; // @0x15dc6c
+  if (clearSet.has(index)) return ROP5_NODE_STATE.CLEARED; // @0x15dc86
+  if (chapter > curChapter && !prev) {
+    // Native dereferences the null prev (@0x15dca0); loud instead.
+    fail('node-chain', `row ${row}: no prev node for the new-open check`);
+  }
+  if (chapter > curChapter && prev.state === ROP5_NODE_STATE.CLEARED && !openSet.has(index)) {
+    newOpen.push(index); // @0x15dca0..0x15dcd4
+    return ROP5_NODE_STATE.NEWOPEN;
+  }
+  if (chapter > curChapter || index !== curChapter) {
+    // @0x15dcee via fallthrough or via the 0x15dfc6 back-edge.
+    return openSet.has(index) ? ROP5_NODE_STATE.CURRENT : ROP5_NODE_STATE.LOCKED;
+  }
+  return ROP5_NODE_STATE.CURRENT; // index == curChapter @0x15dcda
+}
+
+/** Sub-loop node state (@0x15de34/@0x15de48/@0x15de58); queues new-open. */
+function subNodeState(input) {
+  const { index, clearSet, openSet, newOpen } = input;
+  if (clearSet.has(index)) return ROP5_NODE_STATE.CLEARED;
+  if (openSet.has(index)) return ROP5_NODE_STATE.CURRENT;
+  newOpen.push(index);
+  return ROP5_NODE_STATE.NEWOPEN;
+}
+
+/** Layout chain @0x15dd4c: x advances by kind pair, y copies prev. */
+function nextMainLayout(prev, kind) {
+  if (!prev) return { x: 0, y: 0 };
+  const prevStep = prev.kind === 0 ? 0xc3 : 0x9c;
+  const nodeStep = kind === 0 ? 0xc3 : 0x9e;
+  return { x: (prev.layout.x + prevStep + nodeStep) & 0xffff, y: prev.layout.y };
+}
+
 /**
  * Build the route-map node model, mirroring `RouteMap::Init` @0x15db98.
  *
@@ -475,7 +674,10 @@ function s8of(byte) { return byte > 127 ? byte - 256 : byte; }
  *   @0x15dcc8/0x15de58 drained by `__SendNewOpenChapter` @0x15bb44).
  *
  * Node = `{ kind, row, index, chapter, parent, state, playable,
- * completion, summary, numeral, title, openCheck, layout, vectorIndex }`.
+ * completion, summary, numeral, title, bgSpriteSet, numSpriteSet,
+ * titleSpriteSet, openCheck, layout, vectorIndex }`.
+ * The three sprite sets are the `SET_32` s16 fields at `+0x0c/+0x0e/+0x10`
+ * read by `cGameMainMenuForm::StartUp` @0x15f1be (EP.1 = 72/512/545).
  * `summary` (pool slot s5 @row+0x14) is the briefing text
  * (`__DrawSummaryText` @0x15a544). `numeral` (s7) / `title` (s8) are
  * DATA-GROUNDED labels (s7 = digit-bearing short, s8 = Hangul short);
@@ -522,46 +724,18 @@ export function buildRouteNodes(tables, progress) {
       continue; // side vector @0x15dc22, consumed by the sub loop
     }
     const chapter = s8of(u8(view, base + 0)); // node[1] @0x15dc4c (u8!)
-    const node = {
+    const node = routeNodeRecord(tables, view, base, {
       kind, row, index, chapter,
       parent: prev ? nodes.indexOf(prev) : null,
       state: 0, // memset 0 (@0x15bab8); branches below overwrite
       playable: false,
       completion: completionOf(index),
-      summary: getRoP5Text(tables, 'pool', view.getUint32(base + 0x14, true)),
-      numeral: getRoP5Text(tables, 'pool', view.getUint32(base + 0x1c, true)),
-      title: getRoP5Text(tables, 'pool', view.getUint32(base + 0x20, true)),
       openCheck: null,
       layout: { x: 0, y: 0 },
-      vectorIndex: -1,
-    };
-    if (kind === SUBCHAPTER_KIND_ZERO) {
-      node.state = prev ? prev.state : ROP5_NODE_STATE.CLEARED; // @0x15dc6c
-    } else if (clearSet.has(index)) {
-      node.state = ROP5_NODE_STATE.CLEARED; // @0x15dc86
-    } else if (chapter > curChapter && !prev) {
-      // Native dereferences the null prev (@0x15dca0); loud instead.
-      fail('node-chain', `row ${row}: no prev node for the new-open check`);
-    } else if (
-      chapter > curChapter
-      && prev.state === ROP5_NODE_STATE.CLEARED
-      && !openSet.has(index)
-    ) {
-      node.state = ROP5_NODE_STATE.NEWOPEN; // @0x15dca0..0x15dcd4
-      newOpen.push(index);
-    } else if (chapter > curChapter || index !== curChapter) {
-      // @0x15dcee via fallthrough or via the 0x15dfc6 back-edge.
-      node.state = openSet.has(index) ? ROP5_NODE_STATE.CURRENT : ROP5_NODE_STATE.LOCKED;
-    } else {
-      node.state = ROP5_NODE_STATE.CURRENT; // index == curChapter @0x15dcda
-    }
+    });
+    node.state = mainNodeState({ kind, prev, clearSet, openSet, index, chapter, curChapter, row, newOpen });
     node.playable = isNodePlayable(kind, node.state);
-    // Layout chain @0x15dd4c: x advances by kind pair, y copies prev.
-    if (prev) {
-      const prevStep = prev.kind === 0 ? 0xc3 : 0x9c;
-      const nodeStep = kind === 0 ? 0xc3 : 0x9e;
-      node.layout = { x: (prev.layout.x + prevStep + nodeStep) & 0xffff, y: prev.layout.y };
-    }
+    node.layout = nextMainLayout(prev, kind);
     nodes.push(node);
     insertVector(node, index);
     prev = node;
@@ -587,27 +761,16 @@ export function buildRouteNodes(tables, progress) {
       insertVector(parent, index); // locked: parent re-inserted @0x15ddca
       continue;
     }
-    const node = {
+    const node = routeNodeRecord(tables, view, base, {
       kind: SUBCHAPTER_KIND_SUB, row, index, chapter: parent.chapter,
       parent: chainPos,
       state: ROP5_NODE_STATE.CURRENT,
       playable: true, // kind 2 is always playable (@0x15bc50)
       completion: completionOf(index),
-      summary: getRoP5Text(tables, 'pool', view.getUint32(base + 0x14, true)),
-      numeral: getRoP5Text(tables, 'pool', view.getUint32(base + 0x1c, true)),
-      title: getRoP5Text(tables, 'pool', view.getUint32(base + 0x20, true)),
       openCheck,
       layout: { x: parent.layout.x, y: (parent.layout.y + 0x92) & 0xffff }, // @0x15de9e
-      vectorIndex: -1,
-    };
-    if (clearSet.has(index)) {
-      node.state = ROP5_NODE_STATE.CLEARED; // @0x15de34
-    } else if (openSet.has(index)) {
-      node.state = ROP5_NODE_STATE.CURRENT; // @0x15de48
-    } else {
-      node.state = ROP5_NODE_STATE.NEWOPEN; // @0x15de58
-      newOpen.push(index);
-    }
+    });
+    node.state = subNodeState({ index, clearSet, openSet, newOpen });
     nodes.push(node);
     insertVector(node, index);
   }
@@ -734,6 +897,28 @@ export function routeChapterContinueLands() {
 }
 
 /**
+ * Does the offline policy answer the options close path's push sync
+ * (`__CloseForm_PreProc` @0x14e0b0 -> req 0x66 -> `NetCB_ChangePushOnOff`
+ * @0x14e825, eq1 gate)? The net policy's profile row answers result 1, so
+ * a changed push resolves offline; otherwise the router keeps the named
+ * refusal. Mirrors `routeChapterContinueLands` (fail-closed, never guessed).
+ */
+export function optionPushSyncLands() {
+  const answer = answerRoP5Net('cGameInOptionMenu::NetCB_ChangePushOnOff');
+  const result = answer && Number.isFinite(answer.result) ? answer.result : null;
+  if (result === 1) {
+    return Object.freeze({
+      lands: true, req: 0x66, result,
+      cite: 'NetCB_ChangePushOnOff @0x14e825 (eq1 gate, req 0x66) — offline result 1',
+    });
+  }
+  return Object.freeze({
+    lands: false, req: 0x66, result,
+    reason: 'rop5-option-push-sync-not-offline-resolvable (eq1 gate @0x14e825 unsatisfied by the current net policy)',
+  });
+}
+
+/**
  * The route map's SELECTABLE node rows. The native selects a node through the
  * canvas `InputProc` @0x15cd8d: a per-node sprite hit test (`GetElementAt`
  * vtable slot @0x15d166) sets the tap latch `strb #1,[route+0xa]` @0x15d19e and
@@ -753,46 +938,509 @@ export function routeChapterContinueLands() {
  * vector index (stable across a serialized model) so the router can feed
  * `selectRouteNode` with the exact node a finger covered.
  */
-export function routeNodeRows(route, surfW = 960, surfH = 640) {
+function clampInt(value, min, max) {
+  return Math.max(min, Math.min(max, Math.round(value)));
+}
+
+/**
+ * Native `1_42.bin` main-step in `buildRouteNodes` layout units
+ * (`0x9c + 0x9e`): kind-1/3 mains advance by this chain step, and sub
+ * chapters copy their parent's x (`parent.layout.x` @0x15de9e).
+ */
+const ROUTE_NATIVE_STEP = 314;
+const ROUTE_EMBLEM_W = 154; // SET_463 main parts span dx -77..+77 at 960 design px.
+
+function routeNodeKindOf(node) {
+  if (Number.isInteger(node?.nodeKind)) return node.nodeKind;
+  return Number.isInteger(node?.kind) ? node.kind : SUBCHAPTER_KIND_MAIN;
+}
+
+function resolveRouteParentNodeIndex(node, nodesByPos) {
+  if (Number.isInteger(node?.parentNodeIndex)) return node.parentNodeIndex;
+  if (!Number.isInteger(node?.parent)) return null;
+  const parentNode = nodesByPos?.[node.parent];
+  return Number.isInteger(parentNode?.index) ? parentNode.index : node.parent;
+}
+
+function routeNodeRank(node, fallback = 0) {
+  if (Number.isInteger(node?.index)) return node.index;
+  if (Number.isInteger(node?.nodeIndex)) return node.nodeIndex;
+  if (Number.isInteger(node?.chapter)) return node.chapter;
+  return fallback;
+}
+
+function sameRouteNode(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const aIndex = Number.isInteger(a.index) ? a.index : a.nodeIndex;
+  const bIndex = Number.isInteger(b.index) ? b.index : b.nodeIndex;
+  if (!Number.isInteger(aIndex) || !Number.isInteger(bIndex)) return false;
+  if (aIndex !== bIndex) return false;
+  const aKind = routeNodeKindOf(a);
+  const bKind = routeNodeKindOf(b);
+  return aKind === bKind;
+}
+
+/**
+ * Focus node: highest unlocked, non-cleared main-spine node (kinds 1/3);
+ * when every main is cleared, the last cleared main. Returns the node
+ * object or null.
+ */
+export function routeFocusNode(route) {
+  const list = Array.isArray(route?.vector) && route.vector.length > 0
+    ? route.vector
+    : (Array.isArray(route?.nodes) ? route.nodes : []);
+  const seen = new Set();
+  let bestOpen = null;
+  let bestOpenRank = -Infinity;
+  let bestCleared = null;
+  let bestClearedRank = -Infinity;
+  for (let i = 0; i < list.length; i += 1) {
+    const node = list[i];
+    if (!node || typeof node !== 'object') continue;
+    const kind = routeNodeKindOf(node);
+    if (kind === SUBCHAPTER_KIND_ZERO || kind === SUBCHAPTER_KIND_SUB) continue;
+    const key = `${kind}:${Number.isInteger(node.index) ? node.index : (Number.isInteger(node.row) ? `r${node.row}` : `i${i}`)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rank = routeNodeRank(node, i);
+    const state = node.state;
+    if (state === ROP5_NODE_STATE.CLEARED || state === 'CLEARED') {
+      if (rank >= bestClearedRank) { bestCleared = node; bestClearedRank = rank; }
+      continue;
+    }
+    if (state === ROP5_NODE_STATE.LOCKED || state === 'LOCKED') continue;
+    if (node.playable === false || node.playable === 0) continue;
+    if (rank >= bestOpenRank) { bestOpen = node; bestOpenRank = rank; }
+  }
+  return bestOpen ?? bestCleared;
+}
+
+/** Numeric SET_32 index of the route focus node (or null). */
+export function routeFocusNodeIndex(route) {
+  const focus = routeFocusNode(route);
+  if (!focus) return null;
+  if (Number.isInteger(focus.index)) return focus.index;
+  if (Number.isInteger(focus.nodeIndex)) return focus.nodeIndex;
+  return Number.isInteger(focus.chapter) ? focus.chapter : null;
+}
+
+/** Normalize a route currencies source to the four top-bar fields. */
+export function resolveRouteCurrencies(source = null) {
+  const raw = source && typeof source === 'object'
+    ? (source.currencies && typeof source.currencies === 'object' ? source.currencies : source)
+    : {};
+  const pick = (keys, fallback) => {
+    for (const key of keys) {
+      if (Number.isFinite(raw[key])) return raw[key];
+    }
+    return fallback;
+  };
+  return Object.freeze({
+    film: pick(['film', 'curFilm'], 5),
+    maxFilm: pick(['maxFilm', 'filmMax'], 5),
+    token: pick(['token', 'curToken', 'coin', 'curCoin'], 0),
+    cash: pick(['cash', 'curCash'], 0),
+  });
+}
+
+function normalizeRouteTapBurst(value) {
+  if (!value || typeof value !== 'object' || !Number.isInteger(value.nodeIndex)) return null;
+  const rawCut = Number.isFinite(value.cutIdx) ? Math.trunc(value.cutIdx) : 0;
+  return Object.freeze({ nodeIndex: value.nodeIndex, cutIdx: Math.max(0, Math.min(14, rawCut)) });
+}
+
+/** Chapter entries in vector order, deduped by SET_32 index. By default only
+ *  playable chapters enter (the selectable-tile contract: a locked route
+ *  tiles just the current node plus the kind-0 part dividers). With
+ *  `includeLocked`, locked main chapters (kinds other than 0/2) also enter
+ *  as inert locked emblems (native Form 43 `463:23`); locked sub-chapters
+ *  still drop out. */
+function routeVectorEntries(route, nodesByPos, entries, seen, includeLocked = false) {
+  route.vector.forEach((node, vectorIndex) => {
+    if (!node || typeof node !== 'object') return;
+    const nodeKind = routeNodeKindOf(node);
+    if (nodeKind === SUBCHAPTER_KIND_ZERO) return;
+    const locked = node.state === ROP5_NODE_STATE.LOCKED || node.state === 'LOCKED';
+    const unplayable = node.playable === false || node.playable === 0 || locked;
+    const isMainChapter = nodeKind !== SUBCHAPTER_KIND_SUB;
+    if (unplayable && !(includeLocked && isMainChapter)) return;
+    const nodeIndex = Number.isInteger(node.index) ? node.index
+      : (Number.isInteger(node.chapter) ? node.chapter : vectorIndex);
+    if (seen.has(nodeIndex)) return;
+    seen.add(nodeIndex);
+    entries.push({
+      node,
+      vectorIndex,
+      nodeIndex,
+      nodeKind,
+      parent: Number.isInteger(node.parent) ? node.parent : null,
+      parentNodeIndex: resolveRouteParentNodeIndex(node, nodesByPos),
+      layoutX: null,
+    });
+  });
+}
+
+/** kind === 0 Part Divider nodes (from route.nodes, non-clickable medallions). */
+function appendRoutePartEntries(route, nodesByPos, entries, seen) {
+  const nodes = Array.isArray(route?.nodes) ? route.nodes : [];
+  for (const node of nodes) {
+    if (!node || typeof node !== 'object' || routeNodeKindOf(node) !== SUBCHAPTER_KIND_ZERO) continue;
+    const key = `part:${Number.isInteger(node.row) ? node.row : entries.length}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({
+      node,
+      vectorIndex: Number.isInteger(node.vectorIndex) ? node.vectorIndex : -1,
+      nodeIndex: Number.isInteger(node.index) ? node.index : -1,
+      nodeKind: SUBCHAPTER_KIND_ZERO,
+      parent: Number.isInteger(node.parent) ? node.parent : null,
+      parentNodeIndex: resolveRouteParentNodeIndex(node, nodesByPos ?? nodes),
+      layoutX: null,
+      isPart: true,
+    });
+  }
+}
+
+function routeEntriesLayout(entries) {
+  const byNodeIndex = new Map(entries.map((entry) => [entry.nodeIndex, entry]));
+  let mainRank = 0;
+  for (const entry of entries) {
+    if (entry.nodeKind === SUBCHAPTER_KIND_SUB) continue;
+    entry.layoutX = Number.isFinite(entry.node.layout?.x) ? entry.node.layout.x : mainRank * ROUTE_NATIVE_STEP;
+    mainRank += 1;
+  }
+  let precedingMain = null;
+  for (const entry of entries) {
+    if (entry.nodeKind !== SUBCHAPTER_KIND_SUB) {
+      precedingMain = entry;
+      continue;
+    }
+    if (entry.parentNodeIndex == null && precedingMain) entry.parentNodeIndex = precedingMain.nodeIndex;
+    if (Number.isFinite(entry.node.layout?.x)) {
+      entry.layoutX = entry.node.layout.x;
+    } else {
+      const parent = byNodeIndex.get(entry.parentNodeIndex);
+      entry.layoutX = parent ? parent.layoutX : (entry.parentNodeIndex ?? 0) * ROUTE_NATIVE_STEP;
+    }
+  }
+}
+
+/**
+ * Route timeline entries: playable chapter nodes in vector order plus the
+ * kind === 0 Part Divider medallions from `route.nodes`, each carrying its
+ * native timeline `layoutX` (real `node.layout.x` when present, otherwise a
+ * sequential main rank; subs copy their parent's x, mirroring `@0x15de9e`).
+ * `includeLocked` adds inert locked main chapters (paint-only emblems).
+ */
+function playableRouteEntries(route, includeLocked = false) {
+  const nodesByPos = Array.isArray(route?.nodes) ? route.nodes : null;
+  const entries = [];
+  const seen = new Set();
+  routeVectorEntries(route, nodesByPos, entries, seen, includeLocked === true);
+  appendRoutePartEntries(route, nodesByPos, entries, seen);
+  routeEntriesLayout(entries);
+  return entries;
+}
+
+/** Native timeline geometry: 1:1 native pitch, spine at surfH/2, sub +146px. */
+function routeTimelineGeometry(opts) {
+  const { layout, surfW, mainLayoutXs = [], layoutXs = [] } = opts;
+  const surfH = Number.isFinite(opts.surfH) && opts.surfH > 0 ? opts.surfH : 640;
+  const scale = Math.max(0.25, Math.min(1, surfW / 960));
+  const distinctMains = [...new Set(mainLayoutXs.filter(Number.isFinite))].sort((a, b) => a - b);
+  let nativePitch = ROUTE_NATIVE_STEP;
+  for (let i = 1; i < distinctMains.length; i += 1) {
+    if (distinctMains[i] - distinctMains[i - 1] > 0) {
+      nativePitch = distinctMains[i] - distinctMains[i - 1];
+      break;
+    }
+  }
+  const tileW0 = Math.max(16, Math.round(ROUTE_EMBLEM_W * scale));
+  const pitch = Math.max(tileW0 + (layout.gap ?? 6), Math.round(nativePitch * (surfW / 960)));
+  const tileW = Math.max(16, Math.min(tileW0, pitch));
+  const tileH = Math.max(20, Math.min(
+    Math.round(ROUTE_EMBLEM_W * scale),
+    Math.round(layout.viewport.h * 0.34),
+  ));
+  const minX = layoutXs.length > 0 ? Math.min(...layoutXs) : 0;
+  const maxX = layoutXs.length > 0 ? Math.max(...layoutXs) : minX;
+  const span = Math.round((maxX - minX) * (pitch / nativePitch));
+  const contentW = layoutXs.length > 0 ? span + tileW : 0;
+  const halfH = Math.floor(tileH / 2);
+  const vpTop = layout.viewport.y;
+  const vpBottom = layout.viewport.y + layout.viewport.h;
+  const yMain = Math.max(vpTop + halfH, Math.min(vpBottom - halfH, Math.round(surfH * 0.5)));
+  const ySub = Math.min(vpBottom - halfH, Math.round(yMain + 146 * (surfH / 640)));
+  return Object.freeze({
+    pitch,
+    tileW,
+    tileH,
+    contentW,
+    maxScroll: Math.max(0, contentW - layout.viewport.w),
+    minX,
+    nativePitch,
+    yMain,
+    ySub,
+  });
+}
+
+/**
+ * RouteMap viewport (native `1_42.bin` clear corridor). The timeline lives
+ * strictly between the top resource bar (bottom edge y=62), the left rail
+ * (x=148), and the bottom social dock (top edge y=surfH-130). There is no
+ * right rail: `RouteMapArea` (reg 5 `(0, 0, 960, 640)`) spans cleanly to
+ * the right edge (x=surfW) — `FREE캐시` sits at y=65..125 and `설정`/`상점`
+ * at y=430..640, leaving the timeline band (y=138..420) open to x=surfW.
+ * So `leftRail = 148`, `rightRail = 0`, and `viewport.w = surfW - leftRail`
+ * (812 on 960x640). Anchors are the design values, scaled down smoothly on
+ * compact surfaces and capped at the design values above it. The HScrollBar
+ * track sits just under the viewport and above the bottom dock (`FriendBtn`
+ * y=530 at design size).
+ */
+export function rop5RouteLayout(surfW = 960, surfH = 640) {
+  if (!Number.isFinite(surfW) || !Number.isFinite(surfH) || surfW < 40 || surfH < 40) {
+    fail('route-surface', `surface ${String(surfW)}x${String(surfH)} too small`);
+  }
+  const railCap = Math.min(148, Math.floor(surfW * 0.45));
+  const leftRail = clampInt(148 * (surfW / 960), 16, railCap);
+  const rightRail = 0;
+  const top = clampInt(62 * (surfH / 640), 8, Math.min(62, Math.floor(surfH * 0.4)));
+  const bottomReserve = clampInt(130 * (surfH / 640), 24, Math.min(130, Math.floor(surfH * 0.6)));
+  const bottom = Math.max(top + 36, surfH - bottomReserve);
+  const viewportW = Math.max(40, surfW - leftRail - rightRail);
+  return Object.freeze({
+    headerH: top,
+    topBarH: top,
+    gap: 6,
+    leftRail,
+    rightRail,
+    top,
+    bottom: Math.min(surfH, bottom),
+    viewport: Object.freeze({ x: leftRail, y: top, w: viewportW, h: Math.max(36, bottom - top) }),
+    track: Object.freeze({ x: leftRail, y: Math.min(surfH - 12, bottom + 6), w: viewportW, h: 10 }),
+  });
+}
+
+/**
+ * Native branching-timeline scroll metrics. `nodeCount` is a playable-node
+ * count (sequential mains) or, when an array of raw route nodes is passed,
+ * their real `layout.x` span normalized by `minX`. `cellW`/`cellH`/`cols`/
+ * `rowsN` stay as legacy aliases (`pitch`, two spine bands) for callers that
+ * still read them; the grid itself is gone.
+ */
+function routeMetricsExtrasOf(routeLike, opts) {
+  const focus = routeLike ? routeFocusNode(routeLike) : null;
+  const currenciesSource = opts?.currencies ?? routeLike?.currencies ?? routeLike?.routeState?.currencies ?? null;
+  const scrollAlphaRaw = opts?.scrollAlpha ?? routeLike?.scrollAlpha ?? routeLike?.routeState?.scrollAlpha;
+  const scrollAlpha = Number.isFinite(scrollAlphaRaw) ? Math.max(0, Math.min(100, Math.trunc(scrollAlphaRaw))) : 0;
+  const tapBurst = normalizeRouteTapBurst(opts?.tapBurst ?? routeLike?.tapBurst ?? routeLike?.routeState?.tapBurst);
+  return {
+    focusNode: focus,
+    focusNodeIndex: focus ? routeFocusNodeIndex(routeLike) : null,
+    currencies: resolveRouteCurrencies(currenciesSource),
+    scrollAlpha,
+    tapBurst,
+  };
+}
+
+function routeScrollGeometryInputs(nodeCount, routeLike) {
+  if (!routeLike) {
+    const mainCount = Math.max(0, nodeCount | 0);
+    const mainLayoutXs = Array.from({ length: mainCount }, (_, i) => i * ROUTE_NATIVE_STEP);
+    return { mainLayoutXs, layoutXs: mainLayoutXs, mainCount };
+  }
+  const entries = playableRouteEntries(routeLike);
+  const layoutXs = entries.map((entry) => entry.layoutX);
+  const mainLayoutXs = entries
+    .filter((entry) => entry.nodeKind !== SUBCHAPTER_KIND_SUB && entry.nodeKind !== SUBCHAPTER_KIND_ZERO)
+    .map((entry) => entry.layoutX);
+  return { mainLayoutXs, layoutXs, mainCount: mainLayoutXs.length };
+}
+
+export function rop5RouteScrollMetrics(nodeCount, surfW = 960, surfH = 640, opts = {}) {
+  const layout = rop5RouteLayout(surfW, surfH);
+  const routeLike = nodeCount && typeof nodeCount === 'object' && Array.isArray(nodeCount.vector)
+    ? nodeCount
+    : (Array.isArray(nodeCount) ? { vector: nodeCount, nodes: nodeCount.nodes ?? null } : null);
+  const { mainLayoutXs, layoutXs, mainCount } = routeScrollGeometryInputs(nodeCount, routeLike);
+  const geometry = routeTimelineGeometry({ layout, surfW, surfH, mainLayoutXs, layoutXs });
+  return Object.freeze({
+    layout,
+    cols: Math.max(1, mainCount),
+    rowsN: 2,
+    tileW: geometry.tileW,
+    tileH: geometry.tileH,
+    cellW: geometry.pitch,
+    cellH: geometry.tileH,
+    pitch: geometry.pitch,
+    contentW: geometry.contentW,
+    maxScroll: geometry.maxScroll,
+    viewport: layout.viewport,
+    yMain: geometry.yMain,
+    ySub: geometry.ySub,
+    ...routeMetricsExtrasOf(routeLike, opts),
+  });
+}
+
+/** The interactive HScrollBar row (drag/click pans the node viewport). On a
+ *  very short surface the bottom ring owns the y band, so the port omits the
+ *  track rather than parking it under FriendBtn. */
+export function rop5RouteScrollRow(surfW = 960, surfH = 640) {
+  if (surfH < 400) return null;
+  const layout = rop5RouteLayout(surfW, surfH);
+  return Object.freeze({
+    kind: 'route-scroll',
+    panel: 'HScrollBar',
+    reg: 88,
+    label: '타임라인',
+    rect: layout.track,
+  });
+}
+
+function routeNodeArtFields(entry, node, context) {
+  if (entry.nodeKind === SUBCHAPTER_KIND_ZERO) {
+    return {
+      partIdx: Number.isInteger(node.partIdx) ? node.partIdx : (Number.isInteger(node.faceIdx) ? node.faceIdx : 0),
+      clickable: false,
+      playable: false,
+      isFocus: false,
+    };
+  }
+  const enriched = context.tables
+    ? enrichRouteNodeArt(node, context.tables, { existDg: context.existDg, focusNode: context.focusNode })
+    : node;
+  const overrideExist = existDgFromSource(context.existDg, node);
+  const focus = context.focusNode;
+  const lockedState = node.state === ROP5_NODE_STATE.LOCKED
+    || (typeof node.state === 'string' && node.state.toUpperCase() === 'LOCKED');
+  const playable = node.playable !== false && node.playable !== 0 && !lockedState;
+  return {
+    faceSet: Number.isInteger(enriched?.faceSet) && enriched.faceSet > 0 ? enriched.faceSet : ROUTE_DEFAULT_FACE_SET,
+    faceIdx: Number.isInteger(enriched?.faceIdx) && enriched.faceIdx >= 0
+      ? enriched.faceIdx
+      : (Number.isInteger(node.chapter) ? node.chapter : entry.nodeIndex),
+    totalColl: Number.isInteger(enriched?.totalColl) ? enriched.totalColl : 0,
+    isFocus: sameRouteNode(focus, node),
+    existDg: overrideExist === null ? Boolean(node.existDg) : overrideExist,
+    clickable: playable,
+    playable,
+  };
+}
+
+/** One timeline row: native x normalized by minX, spine/branch y by kind. */
+function routeNodeRowFor(entry, context, index) {
+  const { layout, geometry, scrollX } = context;
+  const { node } = entry;
+  const viewport = layout.viewport;
+  const offset = Math.round((entry.layoutX - geometry.minX) * (geometry.pitch / geometry.nativePitch));
+  const centerY = entry.nodeKind === SUBCHAPTER_KIND_SUB ? geometry.ySub : geometry.yMain;
+  const paintRect = Object.freeze({
+    x: viewport.x + offset - scrollX,
+    y: centerY - Math.floor(geometry.tileH / 2),
+    w: geometry.tileW,
+    h: geometry.tileH,
+  });
+  const rectX = Math.max(viewport.x, Math.min(paintRect.x, viewport.x + viewport.w));
+  const rectY = Math.max(viewport.y, Math.min(paintRect.y, viewport.y + viewport.h));
+  const rectW = Math.max(0, Math.min(viewport.x + viewport.w, paintRect.x + paintRect.w) - Math.max(viewport.x, paintRect.x));
+  const rectH = Math.max(0, Math.min(viewport.y + viewport.h, paintRect.y + paintRect.h) - Math.max(viewport.y, paintRect.y));
+  const isPart = entry.nodeKind === SUBCHAPTER_KIND_ZERO;
+  const artFields = routeNodeArtFields(entry, node, context);
+  const partDrawable = !isPart || (Number.isInteger(artFields.partIdx) && artFields.partIdx >= 0);
+  const label = `EP.${Number.isInteger(node.chapter) ? node.chapter + 1 : entry.nodeIndex + 1}`;
+  const panel = isPart ? `RoutePart#${Number.isInteger(node.row) ? node.row : index}` : `RouteNode#${entry.nodeIndex}`;
+  return Object.freeze({
+    kind: 'route-node',
+    nodeKind: entry.nodeKind,
+    panel,
+    reg: 200 + index,
+    label,
+    title: typeof node.title === 'string' ? node.title : '',
+    numeral: typeof node.numeral === 'string' && node.numeral ? node.numeral : label,
+    completion: Number.isFinite(node.completion) ? node.completion : 0,
+    parent: entry.parent,
+    parentNodeIndex: entry.parentNodeIndex,
+    nodeIndex: entry.nodeIndex,
+    vectorIndex: entry.vectorIndex,
+    chapter: node.chapter,
+    state: node.state,
+    bgSpriteSet: node.bgSpriteSet,
+    numSpriteSet: node.numSpriteSet,
+    titleSpriteSet: node.titleSpriteSet ?? null,
+    ...artFields,
+    scrollX,
+    contentX: paintRect.x,
+    tileW: geometry.tileW,
+    viewport,
+    clipped: rectW < paintRect.w || rectH < paintRect.h,
+    visible: partDrawable && rectW > 0 && rectH > 0,
+    rect: Object.freeze({ x: rectX, y: rectY, w: rectW, h: rectH }),
+    // Unclipped node box centered at (x, y); the painter clips to viewport.
+    paintRect,
+    placement: 'rop5-route-node-layout-port-placed (native buildRouteNodes timeline: node.layout.x normalized by minX, main spine + sub branch, HScrollBar pan)',
+  });
+}
+
+/**
+ * RouteMap playable nodes on the native branching timeline, clipped to the
+ * viewport. Main/kind-3 nodes run along `yMain` by normalized `layout.x`;
+ * unlocked sub-chapters branch below their parent at `ySub` with the
+ * parent's x. `opts.includeLocked === true` also tiles locked main chapters
+ * as inert rows (`playable: false, clickable: false`, native state kept) so
+ * the painter can draw their locked `463:23` emblems; by default locked
+ * mains have no tile. `opts.scrollX` pans the strip (clamped to `[0, maxScroll]`);
+ * every returned `rect` stays inside the viewport, so a node can never sit
+ * under the left rail (`ReflashBtn` x=0..148) or past the right edge
+ * (x=surfW; `1_42.bin` reg 5 leaves the timeline band open to it).
+ */
+export function routeNodeRows(route, surfW = 960, surfH = 640, opts = {}) {
   if (!route || !Array.isArray(route.vector)) {
     fail('route-model', 'routeNodeRows needs a buildRouteNodes result ({vector:[...]})');
   }
-  const mains = [];
-  const seen = new Set();
-  route.vector.forEach((n, i) => {
-    if (n && n.kind !== SUBCHAPTER_KIND_ZERO && n.playable && Number.isInteger(n.index) && !seen.has(n.index)) { // [p5-S12] EG-06: kind 3 (node 22, map 173) is a tile; kind 0 is never selectable
-      seen.add(n.index);
-      mains.push({ node: n, vectorIndex: i });
-    }
+  const layout = rop5RouteLayout(surfW, surfH);
+  const entries = playableRouteEntries(route, opts?.includeLocked === true);
+  const geometry = routeTimelineGeometry({
+    layout,
+    surfW,
+    surfH,
+    mainLayoutXs: entries
+      .filter((e) => e.nodeKind !== SUBCHAPTER_KIND_SUB && e.nodeKind !== SUBCHAPTER_KIND_ZERO)
+      .map((e) => e.layoutX),
+    layoutXs: entries.map((e) => e.layoutX),
   });
-  const count = mains.length;
-  // [p5-S12 mfix A-06] Keep the pre-S12 column count (4): ceil(sqrt(21))=5 moved mains 5/10/15 into
-  // column 0, which the phone contain-fit projection clips. Extra nodes take extra ROWS instead;
-  // the band grows (within the surface) so every tile keeps a tappable height.
-  const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(count))));
-  const rowsN = Math.max(1, Math.ceil(count / cols));
-  const bandY = Math.round(surfH * 0.28); // below the ring title strip, above the menu ring
-  const bandH = Math.max(1, Math.min(surfH - bandY, Math.max(Math.round(surfH * 0.34), rowsN * 28)));
-  const cellW = Math.floor(surfW / cols);
-  const cellH = Math.floor(bandH / rowsN);
-  const w = Math.max(20, Math.min(140, cellW - 8));
-  const h = Math.max(20, Math.min(84, cellH - 8));
-  return Object.freeze(mains.map(({ node, vectorIndex }, i) => {
-    const col = i % cols;
-    const rowN = Math.floor(i / cols);
-    const x = Math.max(0, Math.min(surfW - w, col * cellW + Math.floor((cellW - w) / 2)));
-    const y = Math.max(0, Math.min(surfH - h, bandY + rowN * cellH + Math.floor((cellH - h) / 2)));
-    return Object.freeze({
-      kind: 'route-node',
-      panel: `RouteNode#${node.index}`,
-      reg: 200 + i,
-      nodeIndex: node.index,
-      vectorIndex,
-      chapter: node.chapter,
-      state: node.state,
-      rect: Object.freeze({ x, y, w, h }),
-      placement: 'rop5-route-node-layout-port-placed (native canvas InputProc @0x15d166 GetElementAt + HScrollBar; refused custom-input rest layout)',
-    });
+  const scrollX = clampInt(Number.isFinite(opts?.scrollX) ? opts.scrollX : 0, 0, geometry.maxScroll);
+  const context = {
+    layout,
+    geometry,
+    scrollX,
+    tables: opts?.tables ?? null,
+    existDg: opts?.existDg ?? route?.existDg ?? null,
+    focusNode: opts?.focusNode !== undefined ? opts.focusNode : routeFocusNode(route),
+  };
+  return Object.freeze(entries.map((entry, i) => routeNodeRowFor(entry, context, i)));
+}
+
+/**
+ * Keep every native `1_42.bin` control in its anchored rect (there is no
+ * fake 50px port header to clear, so the top resource bar never shifts).
+ * The only adjustment separates the touching right-rail panels:
+ * `ShopBtn.y = max(shop.y, OptionBtn.y + OptionBtn.h)` when `OptionBtn`
+ * exists (native Option 435..514, Shop y=514 h=126 at design size).
+ */
+export function adjustRoP5RouteControls(rows, surfW = 960, surfH = 640) {
+  if (!Array.isArray(rows)) fail('route-rows', 'adjustRoP5RouteControls needs row objects');
+  rop5RouteLayout(surfW, surfH);
+  const rectOf = (row) => row?.rect ?? row?.abs ?? null;
+  const option = rectOf(rows.find((r) => r.panel === 'OptionBtn'));
+  return Object.freeze(rows.map((row) => {
+    if (row.panel !== 'ShopBtn' || !option) return row;
+    const source = rectOf(row);
+    if (!source || !Number.isFinite(source.y)) return row;
+    const y = Math.max(source.y, option.y + option.h);
+    if (y === source.y) return row;
+    const rect = Object.freeze({ ...source, y });
+    return Object.freeze({ ...row, ...(row.rect ? { rect } : { abs: rect }) });
   }));
 }
 
@@ -814,6 +1462,14 @@ export function routeNodeRows(route, surfW = 960, surfH = 640) {
  *   @0x15f8bc, with a conditional camera release); when neither is
  *   active the drawable gate applies instead (@0x15f8e4).
  */
+/** Close+sound fx pair in ARM32 handler order (117 sound-first, else close-first). */
+function routeCloseSoundFx(row, closeEntry) {
+  if (row.sound === 117) return [{ type: 'sound', id: row.sound }, closeEntry];
+  const fx = [closeEntry];
+  if (typeof row.sound === 'number') fx.push({ type: 'sound', id: row.sound });
+  return fx;
+}
+
 export function routeButtonPress(panel, input = {}) {
   const row = ROUTE_WIRING.find((w) => w.event === 1 && w.panel === panel);
   if (!row) fail('unknown-button', `no keypress panel '${String(panel)}' on form 43`);
@@ -832,15 +1488,34 @@ export function routeButtonPress(panel, input = {}) {
     return swallowed('tutorial');
   }
   const fx = [];
-  if (typeof row.sound === 'number') fx.push({ type: 'sound', id: row.sound });
   const { dest } = row;
   if (dest.close !== undefined) {
+    // Native CloseForm transition order (event_routemap_nav_and_sound,
+    // OptionBtn): form_close 43 -> ui_sound 98 -> form_open 14. The close
+    // selector therefore precedes the button sound in the fx list; the
+    // host closes the old form, plays the sound, then opens the
+    // destination the close entry names. Overlays/refresh (no close) keep
+    // sound-first below. The options destination (case 1) is the MainMenu
+    // variant — `InOptionMenu::CreateForm(true)` @0x1600a4 — so the close
+    // entry records `origin:'route', fromMainMenu:true` for the opened
+    // options frame (vs the SystemMenu `CreateForm(false)` above).
     const target = routeCloseDestination(dest.close);
-    fx.push({ type: 'close', selector: dest.close, screen: target.screen, formId: target.formId });
+    const closeEntry = { type: 'close', selector: dest.close, screen: target.screen, formId: target.formId };
+    if (target.screen === 'options') {
+      closeEntry.origin = 'route';
+      closeEntry.fromMainMenu = true;
+    }
+    // ARM32 order split: the 98 buttons (Option/Collection/Extra) run
+    // __CloseForm -> PlayUISoundFx(98); the 117 buttons (Shop/Friend/
+    // Invitation) run PlayUISoundFx(117) -> __CloseForm.
+    fx.push(...routeCloseSoundFx(row, closeEntry));
   } else if (dest.screen !== undefined) {
+    if (typeof row.sound === 'number') fx.push({ type: 'sound', id: row.sound });
     fx.push({ type: 'overlay', screen: dest.screen });
   } else if (dest.refresh === true) {
-    fx.push({ type: 'refresh' });
+    if (typeof row.sound === 'number') fx.push({ type: 'sound', id: row.sound });
+    const refresh = dest.target !== undefined ? { type: 'refresh', target: dest.target } : { type: 'refresh' };
+    fx.push(refresh);
   } else {
     fail('button-dest', `panel '${panel}' has no traced destination`);
   }
@@ -858,6 +1533,93 @@ export const ROP5_OPTION_VOL_STEP = 10; // vol = level * 10
 export const ROP5_OPTION_MODE_INITIAL = 0xff; // ctor @0x14cb26; BtnA switches
 export const ROP5_OPTION_MODE_GAMEPLAY = 0; // GamePlayBtnA passes [0x2e5]
 export const ROP5_OPTION_MODE_SOUND = 1; // SoundBtnA passes 1 @0x14db81
+
+/**
+ * Native option page names (form 14 has exactly two pages, switched by the
+ * bottom-left GamePlayBtnA/SoundBtnA tabs; mode 0 = gameplay, mode 1 = sound).
+ * Account rows live on the gameplay page (regs 57..59).
+ */
+export const ROP5_OPTION_TABS = Object.freeze({
+  GAMEPLAY: 'gameplay',
+  SOUND: 'sound',
+  NOTIFY: 'notify',
+  ACCOUNT: 'account',
+});
+
+const OPTION_TAB_GAMEPLAY = ROP5_OPTION_TABS.GAMEPLAY;
+const OPTION_TAB_SOUND = ROP5_OPTION_TABS.SOUND;
+const OPTION_TABS = Object.freeze([OPTION_TAB_GAMEPLAY, OPTION_TAB_SOUND]);
+
+const OPTION_TAB_BY_MODE = Object.freeze({
+  [ROP5_OPTION_MODE_GAMEPLAY]: OPTION_TAB_GAMEPLAY,
+  [ROP5_OPTION_MODE_SOUND]: OPTION_TAB_SOUND,
+});
+
+const OPTION_MODE_BY_TAB = Object.freeze({
+  [OPTION_TAB_GAMEPLAY]: ROP5_OPTION_MODE_GAMEPLAY,
+  [OPTION_TAB_SOUND]: ROP5_OPTION_MODE_SOUND,
+});
+
+const OPTION_LABELS = Object.freeze({
+  GamePlay_Line1_LBtn: '진동',
+  GamePlay_Line1_RBtn: '진동',
+  GamePlay_Line2_LBtn: '게임 알림',
+  GamePlay_Line2_RBtn: '게임 알림',
+  Sound_Line1_LBtn: '배경음',
+  Sound_Line1_RBtn: '배경음',
+  Sound_Line2_LBtn: '효과음',
+  Sound_Line2_RBtn: '효과음',
+  Sound_Line3_LBtn: '음성',
+  Sound_Line3_RBtn: '음성',
+  CancelBtn: '닫기',
+  DefaultBtn: '초기화',
+  SoundBtnA: '사운드',
+  GamePlayBtnA: '게임플레이',
+  Touch_LogoutBtn: '로그아웃',
+  Touch_WithdrawalBtn: '회원 탈퇴',
+  Touch_CustomerCenterBtn: '고객센터',
+});
+
+function optionTabSwitch(state, tab) {
+  if (!OPTION_TABS.includes(tab)) fail('option-tab', `unknown option tab '${String(tab)}'`);
+  const mode = OPTION_MODE_BY_TAB[tab];
+  const fx = [{ type: 'sound', id: 105 }, { type: 'mode', value: mode }];
+  return {
+    state: optionStateWith(state, { tab, mode }),
+    fx: Object.freeze(fx),
+  };
+}
+
+/** Clean Korean row caption for a native option panel (form-paint reads `row.label`). */
+export function optionRowLabel(state, panel) {
+  const label = OPTION_LABELS[panel];
+  if (!label) return null;
+  if (panel === 'GamePlay_Line1_LBtn' || panel === 'GamePlay_Line1_RBtn') {
+    return `${label} ${state.vib === 1 ? '켜짐' : '꺼짐'}`;
+  }
+  if (panel === 'GamePlay_Line2_LBtn' || panel === 'GamePlay_Line2_RBtn') {
+    if (state.push === ROP5_OPTION_PUSH_UNKNOWN) return `${label} 확인 필요`;
+    return `${label} ${state.push === 1 ? '켜짐' : '꺼짐'}`;
+  }
+  if (panel.startsWith('Sound_Line')) {
+    const bus = panel.includes('Line1') ? 'bg' : panel.includes('Line2') ? 'eff' : 'voice';
+    const sign = panel.endsWith('_LBtn') ? '−' : '+';
+    return `${label} ${state.vol[bus]}% ${sign}`;
+  }
+  return label;
+}
+
+/**
+ * Native form 14 has no top-bar tab strip: GamePlay/Sound are switched by
+ * the bottom-left GamePlayBtnA/SoundBtnA controls. Keep this export empty so
+ * callers never receive invisible top-bar hitboxes (Wave 4 removes it).
+ */
+export function rop5OptionTabRows(surfW, surfH, state) {
+  void surfW;
+  void surfH;
+  void state;
+  return Object.freeze([]);
+}
 
 /**
  * Named unknown: the push toggle's fresh value. Push lives at
@@ -897,7 +1659,7 @@ function checkVol(name, value) {
  * the off-scale level 10 until first touched. `push` has no default
  * (see `ROP5_OPTION_PUSH_UNKNOWN`).
  */
-export function createOptionState({ vol = {}, vib = 1, push = ROP5_OPTION_PUSH_UNKNOWN, mode = ROP5_OPTION_MODE_INITIAL } = {}) {
+export function createOptionState({ vol = {}, vib = 1, push = ROP5_OPTION_PUSH_UNKNOWN, mode = ROP5_OPTION_MODE_INITIAL, tab = null } = {}) {
   const bg = checkVol('bg', vol.bg ?? ROP5_OPT_VOL_DEFAULTS.bg);
   const eff = checkVol('eff', vol.eff ?? ROP5_OPT_VOL_DEFAULTS.eff);
   const voice = checkVol('voice', vol.voice ?? ROP5_OPT_VOL_DEFAULTS.voice);
@@ -908,6 +1670,8 @@ export function createOptionState({ vol = {}, vib = 1, push = ROP5_OPTION_PUSH_U
   if (mode !== ROP5_OPTION_MODE_INITIAL && mode !== ROP5_OPTION_MODE_GAMEPLAY && mode !== ROP5_OPTION_MODE_SOUND) {
     fail('option-mode', `mode ${String(mode)} is not 0xff/0/1`);
   }
+  const resolvedTab = tab ?? OPTION_TAB_BY_MODE[mode] ?? OPTION_TAB_GAMEPLAY;
+  if (!OPTION_TABS.includes(resolvedTab)) fail('option-tab', `tab ${String(resolvedTab)} is not a known option tab`);
   return Object.freeze({
     vol: Object.freeze({ bg, eff, voice }),
     level: Object.freeze({
@@ -919,6 +1683,7 @@ export function createOptionState({ vol = {}, vib = 1, push = ROP5_OPTION_PUSH_U
     push,
     pushSnapshot: push, // entry snapshot [0x2e1] @0x14c8e4; synced on close
     mode,
+    tab: resolvedTab,
     entry: Object.freeze({
       vib,
       push,
@@ -937,6 +1702,7 @@ function optionStateWith(state, patch) {
     push: patch.push ?? state.push,
     pushSnapshot: patch.pushSnapshot ?? state.pushSnapshot,
     mode: patch.mode ?? state.mode,
+    tab: patch.tab ?? state.tab ?? OPTION_TAB_BY_MODE[patch.mode ?? state.mode] ?? OPTION_TAB_GAMEPLAY,
     entry: patch.entry ?? state.entry,
   });
 }
@@ -967,7 +1733,7 @@ export const ROP5_OPTION_MODE_ROWS = Object.freeze({
 /** OnSpriteEnd @0x14dd1c-26: the appear sprite [0x28c] ends -> __ChangeOptionMenuMode(0). */
 export function optionAppearEnd(state) {
   if (!state || !state.vol) fail('option-state', 'state must come from createOptionState()');
-  return optionStateWith(state, { mode: ROP5_OPTION_MODE_GAMEPLAY });
+  return optionStateWith(state, { mode: ROP5_OPTION_MODE_GAMEPLAY, tab: OPTION_TAB_GAMEPLAY });
 }
 
 /**
@@ -980,19 +1746,62 @@ export function optionAppearEnd(state) {
  * `{ type: 'popup', kind, callback }`, `{ type: 'net', req, ... }`,
  * `{ type: 'close' }`, `{ type: 'refusal', reason }`.
  */
-export function optionPress(state, panel, touchType = ROP5_TOUCH_ACTIVATE) {
+function optionVolumePress(state, panel, setting) {
+  const key = setting === 'sound1' ? 'bg' : setting === 'sound2' ? 'eff' : 'voice';
+  const level = state.level[key];
+  const dir = panel.endsWith('_RBtn') ? 1 : -1;
+  const next = dir === 1
+    ? Math.min(level + 1, ROP5_OPTION_LEVEL_MAX) // @0x14d282
+    : Math.max(level - 1, ROP5_OPTION_LEVEL_MIN); // @0x14d302
+  const value = next * ROP5_OPTION_VOL_STEP;
+  const fx = [
+    key === 'eff'
+      ? { type: 'sound', id: 106 } // Line2 uses PlayUISoundFx @0x14d1ca
+      : { type: 'sound-option', line: key === 'bg' ? 0 : 2, id: key === 'bg' ? 106 : 184 },
+    { type: 'volume', bus: key, value },
+  ];
+  return {
+    state: optionStateWith(state, { vol: { [key]: value }, level: { [key]: next } }),
+    fx: Object.freeze(fx),
+  };
+}
+
+function optionTabPanelPress(state, panel) {
+  if (panel === 'GamePlayBtnA') return optionTabSwitch(state, OPTION_TAB_GAMEPLAY);
+  if (panel === 'SoundBtnA') return optionTabSwitch(state, OPTION_TAB_SOUND);
+  return null;
+}
+
+/**
+ * Option press reducer. Touch type 3 (release inside) is the only acting arm.
+ * The native options form holds every row in one bank; the reducer accepts any
+ * wired row, while the rendered row builder gates the visible panels per mode
+ * (mode 0 gameplay + account rows, mode 1 sound rows).
+ */
+export function optionPress(state, panel, activationType = ROP5_TOUCH_ACTIVATE) {
   if (!state || !state.vol) fail('option-state', 'state must come from createOptionState()');
+  if (activationType !== ROP5_TOUCH_ACTIVATE) return { state, fx: Object.freeze([]) };
+  const tabPress = optionTabPanelPress(state, panel);
+  if (tabPress) return tabPress;
+  if (panel === 'GamePlayBtnB' || panel === 'SoundBtnB') {
+    return { state, fx: Object.freeze([]) }; // 4 B stubs @0x14c564: return 1
+  }
   const row = OPTION_WIRING.find((w) => w.event === 1 && w.panel === panel);
   if (!row) fail('unknown-button', `no keypress panel '${String(panel)}' on form 14`);
-  if (touchType !== ROP5_TOUCH_ACTIVATE) return { state, fx: Object.freeze([]) };
-  const fx = [];
   const setting = row.row;
   if (setting === 'gameplay1') {
     // Toggle [0x2db] ^= 1 and mirror to GameSwitch+0x2c1c0 (@0x14d5de).
+    // The vib fx only reaches `audio.setOption('vib', vib)` via the
+    // router; `setOption` records nothing (no PlayVib/StopVib), so no
+    // spurious vib_stop is emitted on toggle-off.
     const vib = state.vib ^ 1;
-    fx.push({ type: 'sound', id: 106 });
-    fx.push({ type: 'vib', value: vib });
-    return { state: optionStateWith(state, { vib }), fx: Object.freeze(fx) };
+    return {
+      state: optionStateWith(state, { vib }),
+      fx: Object.freeze([
+        { type: 'sound', id: 106 },
+        { type: 'vib', value: vib },
+      ]),
+    };
   }
   if (setting === 'gameplay2') {
     // Toggle local [0x2dc] (@0x14d516); the server sync happens on
@@ -1000,58 +1809,47 @@ export function optionPress(state, panel, touchType = ROP5_TOUCH_ACTIVATE) {
     if (state.push === ROP5_OPTION_PUSH_UNKNOWN) {
       fail('unknown-push', 'push is ROP5_OPTION_PUSH_UNKNOWN (GameSwitch+0x714 fresh); resolve it before toggling');
     }
-    fx.push({ type: 'sound', id: 106 });
-    return { state: optionStateWith(state, { push: state.push ^ 1 }), fx: Object.freeze(fx) };
-  }
-  if (setting === 'sound1' || setting === 'sound2' || setting === 'sound3') {
-    const key = setting === 'sound1' ? 'bg' : setting === 'sound2' ? 'eff' : 'voice';
-    const level = state.level[key];
-    const next = row.dir === 1
-      ? Math.min(level + 1, ROP5_OPTION_LEVEL_MAX) // @0x14d282
-      : Math.max(level - 1, ROP5_OPTION_LEVEL_MIN); // @0x14d302
-    const value = next * ROP5_OPTION_VOL_STEP;
-    fx.push(key === 'eff'
-      ? { type: 'sound', id: 106 } // Line2 uses PlayUISoundFx @0x14d1ca
-      : { type: 'sound-option', line: key === 'bg' ? 0 : 2, id: key === 'bg' ? 106 : 184 });
-    fx.push({ type: 'volume', bus: key, value });
     return {
-      state: optionStateWith(state, { vol: { [key]: value }, level: { [key]: next } }),
-      fx: Object.freeze(fx),
+      state: optionStateWith(state, { push: state.push ^ 1 }),
+      fx: Object.freeze([{ type: 'sound', id: 106 }]),
     };
   }
-  if (panel === 'GamePlayBtnA') {
-    fx.push({ type: 'sound', id: 105 });
-    fx.push({ type: 'mode', value: ROP5_OPTION_MODE_GAMEPLAY });
-    return { state: optionStateWith(state, { mode: ROP5_OPTION_MODE_GAMEPLAY }), fx: Object.freeze(fx) };
-  }
-  if (panel === 'SoundBtnA') {
-    fx.push({ type: 'sound', id: 105 });
-    fx.push({ type: 'mode', value: ROP5_OPTION_MODE_SOUND });
-    return { state: optionStateWith(state, { mode: ROP5_OPTION_MODE_SOUND }), fx: Object.freeze(fx) };
-  }
-  if (panel === 'GamePlayBtnB' || panel === 'SoundBtnB') {
-    return { state, fx: Object.freeze([]) }; // 4 B stubs @0x14c564: return 1
+  if (setting === 'sound1' || setting === 'sound2' || setting === 'sound3') {
+    return optionVolumePress(state, panel, setting);
   }
   if (panel === 'DefaultBtn') {
-    fx.push({ type: 'sound', id: 99 });
-    fx.push({ type: 'popup', kind: 'only-text', callback: 'NoticeDefaultTouched' });
-    return { state, fx: Object.freeze(fx) };
+    return {
+      state,
+      fx: Object.freeze([
+        { type: 'sound', id: 99 },
+        { type: 'popup', kind: 'only-text', callback: 'NoticeDefaultTouched' },
+      ]),
+    };
   }
-  if (panel === 'CancelBtn') {
-    return optionClose(state);
-  }
+  if (panel === 'CancelBtn') return optionClose(state);
   if (panel === 'Touch_LogoutBtn' || panel === 'Touch_WithdrawalBtn') {
     // Confirm popup + Kakao callback chain (online-only).
-    fx.push({ type: 'sound', id: 106 });
-    fx.push({ type: 'popup', kind: 'only-text', callback: panel === 'Touch_LogoutBtn' ? 'Logout' : 'Withdrawal' });
-    fx.push({ type: 'refusal', reason: 'online-only' });
-    return { state, fx: Object.freeze(fx) };
+    return {
+      state,
+      fx: Object.freeze([
+        { type: 'sound', id: 106 },
+        { type: 'popup', kind: 'only-text', callback: panel === 'Touch_LogoutBtn' ? 'Logout' : 'Withdrawal' },
+        { type: 'refusal', reason: 'online-only' },
+      ]),
+    };
   }
   if (panel === 'Touch_CustomerCenterBtn') {
-    // `cflSystem` webview call @0x14d3a0 (online-only).
-    fx.push({ type: 'sound', id: 106 });
-    fx.push({ type: 'refusal', reason: 'online-only' });
-    return { state, fx: Object.freeze(fx) };
+    // `cflSystem` webview call @0x14d3a0 (online-only). [P5-G27] emit the
+    // same only-text popup fx as Logout/Withdrawal so the router surfaces a
+    // visible offline notice instead of dropping the tap.
+    return {
+      state,
+      fx: Object.freeze([
+        { type: 'sound', id: 106 },
+        { type: 'popup', kind: 'only-text', callback: 'CustomerCenter' },
+        { type: 'refusal', reason: 'online-only' },
+      ]),
+    };
   }
   fail('button-dest', `panel '${panel}' has no traced press semantics`);
 }
@@ -1062,7 +1860,7 @@ export function optionDefaultConfirm(state, yes) {
   if (!yes) return { state, fx: Object.freeze([]) };
   // `InitOptionData` @0x11b298 + reseed of vib + levels; push ([0x2dc])
   // is deliberately NOT reseeded (no 0x2dc store in the callback).
-  const fresh = createOptionState({ push: state.push, mode: state.mode });
+  const fresh = createOptionState({ push: state.push, mode: state.mode, tab: state.tab });
   return {
     state: optionStateWith(fresh, { pushSnapshot: state.pushSnapshot, entry: state.entry }),
     fx: Object.freeze([
@@ -1074,9 +1872,21 @@ export function optionDefaultConfirm(state, yes) {
   };
 }
 
-/** Close path (`CancelBtn` -> `__CloseForm_PreProc` @0x14e0b0). */
+/**
+ * Close path (`CancelBtn` -> `__CloseForm_PreProc` @0x14e0b0).
+ *
+ * Native transition order (event_options_interactions): form_close 14 ->
+ * ui_sound(99) -> form_open(parent), where the parent is form 13 when
+ * Options was opened from the SystemMenu and form 43 when opened from
+ * the RouteMap (the host picks the parent from its own origin; this
+ * reducer owns only the close+sound prefix). The close entry therefore
+ * leads the fx list; the push-sync req 0x66 and the OnSpriteEnd
+ * SaveDataType(1) leg follow as persistence legs the host applies while
+ * closing. No vib effect is emitted on Cancel either: the native
+ * `_pnlCancelBtn__OnKeypress` never calls StopVib.
+ */
 export function optionClose(state) {
-  const fx = [{ type: 'sound', id: 99 }];
+  const fx = [{ type: 'close' }, { type: 'sound', id: 99 }];
   if (state.push !== ROP5_OPTION_PUSH_UNKNOWN && state.push !== state.pushSnapshot) {
     fx.push({ type: 'net', req: 0x66, name: 'cGameInOptionMenu::NetCB_ChangePushOnOff', push: state.push });
   }
@@ -1087,7 +1897,6 @@ export function optionClose(state) {
     || state.level.eff !== e.eff || state.level.voice !== e.voice)) {
     fx.push({ type: 'save-data', saveType: 1, via: 'cGameInOptionMenu::OnSpriteEnd @0x14dc22' });
   }
-  fx.push({ type: 'close' });
   return { state, fx: Object.freeze(fx) };
 }
 
@@ -1257,8 +2066,8 @@ export function loadingBtnCallback(yes) {
 export const ROP5_TIMEUP_POPUP_TYPE = 0; // __StartUp type [form+0x1d4] @0x176d70
 export const ROP5_TIMEUP_SOUND_YES = 0x7c; // 124 @0x176346
 export const ROP5_TIMEUP_SOUND_NO = 0x7d; // 125 @0x1762ea/@0x1763a2
-export const ROP5_TIMEUP_TEXT_REFUSAL
-  = 'rop5-timeup-text-offset-runtime (pool field [mgr+0x454] @0x142572 is set at load time; GetXlsString @0x18d465)';
+export const ROP5_TIMEUP_TEXT_ROW = 277; // [mgr+0x454] / 4 @0x142572
+const ROP5_TIMEUP_FALLBACK_TEXT = '미션 시작지점에서\n다시 진행하시겠습니까?\n시작하면 자동 저장됩니다.';
 
 export function createRoP5TimeUpView(model = {}) {
   const idOrNull = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
@@ -1274,14 +2083,27 @@ export function createRoP5TimeUpView(model = {}) {
       labelRefusal = `rop5-timeup-labels-unresolved (${String(err?.message ?? err).slice(0, 80)})`;
     }
   }
+  let text = typeof model.text === 'string' ? model.text : null;
+  let textRefusal = null;
+  if (text === null) {
+    const row = Number.isInteger(model.textRow) ? model.textRow : ROP5_TIMEUP_TEXT_ROW;
+    try {
+      const resolved = popupSet39Text(model.tables ?? null, row);
+      text = typeof resolved === 'string' && resolved.length > 0 ? resolved : ROP5_TIMEUP_FALLBACK_TEXT;
+    } catch {
+      text = ROP5_TIMEUP_FALLBACK_TEXT;
+      textRefusal = `rop5-timeup-text-row-${row}-unresolved`;
+    }
+  }
   return Object.freeze({
     screen: 'timeup',
     popupType: ROP5_TIMEUP_POPUP_TYPE,
     closeAnswersNo: true, // [form+0x1d5] == 2 -> X answers NO @0x1763ae
     yesScript: idOrNull(model.yesScript), // [ev+0x240] op256 u32@8
     noScript: idOrNull(model.noScript), // [ev+0x244] op256 u32@12
-    text: typeof model.text === 'string' ? model.text : null,
-    textRefusal: typeof model.text === 'string' ? null : ROP5_TIMEUP_TEXT_REFUSAL,
+    text,
+    textRow: Number.isInteger(model.textRow) ? model.textRow : ROP5_TIMEUP_TEXT_ROW,
+    textRefusal,
     labels: labels ? Object.freeze(labels) : null,
     labelRefusal,
     answer: null, // [popup+0x240]: null | 1 (YES) | 0 (NO)
@@ -1289,22 +2111,47 @@ export function createRoP5TimeUpView(model = {}) {
   });
 }
 
-/** Port-page rows (the native rest layout is code-driven, as for the
- *  game-over card): card + YES/NO halves + close corner, all in bounds. */
+/**
+ * Form-59 (`SmallPopup`) centered modal geometry. At 960x640 this is the
+ * native `1_58.bin` rest: card 457x391 at (251,124), Left/Yes reg 77
+ * (247,380,230,109) and Right/No reg 78 (477,380,230,109). One-button cards
+ * use a centered OK in the same row (P5-UI-04).
+ */
+export function rop5ModalButtonLayout(surfW, surfH, { single = false } = {}) {
+  if (!Number.isFinite(surfW) || !Number.isFinite(surfH)) fail('surface', 'surfW/surfH required');
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  const cardW = Math.max(1, Math.min(surfW, Math.round(457 * sx)));
+  const cardH = Math.max(1, Math.min(surfH, Math.round(391 * sy)));
+  const cardX = Math.floor((surfW - cardW) / 2);
+  const cardY = Math.floor((surfH - cardH) / 2);
+  const btnW = Math.max(1, Math.min(cardW, Math.round(230 * sx)));
+  const btnH = Math.max(1, Math.min(cardH, Math.round(109 * sy)));
+  const btnY = Math.max(0, Math.min(surfH - btnH, Math.round(surfH / 2 + 60 * sy)));
+  const leftX = Math.max(0, Math.min(surfW - btnW, Math.round(surfW / 2 - 233 * sx)));
+  const rightX = Math.max(0, Math.min(surfW - btnW, Math.round(surfW / 2 - 3 * sx)));
+  const okX = Math.max(0, Math.min(surfW - btnW, Math.round(surfW / 2 - 115 * sx)));
+  const closeSize = Math.max(24, Math.min(48, Math.round(40 * Math.min(sx, sy))));
+  return {
+    pnlCard: { x: cardX, y: cardY, w: cardW, h: cardH },
+    pnlTouch_CloseBtn: { x: cardX + cardW - closeSize, y: cardY, w: closeSize, h: closeSize },
+    pnlTouch_LeftBtn: { x: leftX, y: btnY, w: btnW, h: btnH },
+    pnlTouch_RightBtn: { x: rightX, y: btnY, w: btnW, h: btnH },
+    pnlTouch_OkBtn: { x: okX, y: btnY, w: btnW, h: btnH },
+    single: Boolean(single),
+  };
+}
+
+/** Form-59 rows: centered card + centered native YES/NO (or one OK) + close. */
 export function roP5TimeUpRows(view, surfW, surfH, opts = {}) {
   if (!view || typeof view !== 'object') fail('timeup-shape', 'view required');
   if (!Number.isFinite(surfW) || !Number.isFinite(surfH)) fail('surface', 'surfW/surfH required');
   if (view.closed) return Object.freeze([]);
   const rects = opts.rects ?? {};
-  const rowH = Math.min(64, Math.max(40, Math.trunc(surfH * 0.24)));
-  const half = Math.trunc(surfW / 2);
-  const layout = {
-    pnlCard: { x: 0, y: 0, w: surfW, h: surfH - rowH },
-    pnlTouch_LeftBtn: { x: 0, y: surfH - rowH, w: half, h: rowH },
-    pnlTouch_RightBtn: { x: half, y: surfH - rowH, w: surfW - half, h: rowH },
-    pnlTouch_CloseBtn: { x: surfW - 40, y: 0, w: Math.min(40, surfW), h: Math.min(40, surfH) },
-  };
-  const regOf = { pnlTouch_CloseBtn: 76, pnlTouch_LeftBtn: 77, pnlTouch_RightBtn: 78 }; // @0x105944 ev-1 regs
+  const layout = rop5ModalButtonLayout(surfW, surfH, { single: opts.singleButton === true });
+  const regOf = {
+    pnlTouch_CloseBtn: 76, pnlTouch_LeftBtn: 77, pnlTouch_RightBtn: 78, pnlTouch_OkBtn: 77,
+  }; // @0x105944 ev-1 regs
   const rows = [];
   const push = (panel, kind) => {
     const rect = rects[regOf[panel]] ?? layout[panel];
@@ -1313,8 +2160,12 @@ export function roP5TimeUpRows(view, surfW, surfH, opts = {}) {
   };
   push('pnlCard', 'card');
   push('pnlTouch_CloseBtn', 'button'); // X = NO for sub 2 (@0x1763ae)
-  push('pnlTouch_LeftBtn', 'yes'); // YES -> [ev+0x240]
-  push('pnlTouch_RightBtn', 'no'); // NO -> [ev+0x244]
+  if (layout.single) {
+    push('pnlTouch_OkBtn', 'ok');
+  } else {
+    push('pnlTouch_LeftBtn', 'yes'); // YES -> [ev+0x240]
+    push('pnlTouch_RightBtn', 'no'); // NO -> [ev+0x244]
+  }
   return Object.freeze(rows);
 }
 
@@ -1327,7 +2178,7 @@ export function roP5TimeUpActivate(view, row) {
   }
   if (view.closed) return { view, fx: [{ type: 'note', kind: 'timeup-already-closed' }] };
   const panel = row.panel;
-  if (panel === 'pnlTouch_LeftBtn') {
+  if (panel === 'pnlTouch_LeftBtn' || panel === 'pnlTouch_OkBtn') {
     return {
       view: Object.freeze({ ...view, answer: 1, closed: true }),
       fx: [
@@ -1368,10 +2219,10 @@ export function roP5TimeUpPlan(view, rows) {
     addr: '@0x176ad8', note: 'port dim behind the card (native BG sprite pnlBGLayer @0x1058b5)',
   });
   ops.push({
-    kind: 'text', text: view.text ?? view.textRefusal ?? '', rect: card.rect, color: 0xffffffff,
-    addr: '@0x1768fc', note: view.text ? 'host-resolved notice string (GetXlsString @0x18d465)' : ROP5_TIMEUP_TEXT_REFUSAL,
+    kind: 'text', text: view.text ?? '', rect: card.rect, color: 0xffffffff,
+    addr: '@0x1768fc', note: 'SET_39 row 277 notice string (GetXlsString @0x18d465)',
   });
-  const yes = rows.find((r) => r.kind === 'yes');
+  const yes = rows.find((r) => r.kind === 'yes' || r.kind === 'ok');
   const no = rows.find((r) => r.kind === 'no');
   if (view.labels && yes) {
     ops.push({
@@ -1402,6 +2253,14 @@ export const ROP5_SMALLPOPUP_CALLBACKS = Object.freeze({
     code: 0x15240c,
     owner: 'menu',
     textRow: 279, // [gClGameUtilXls+0x90]+0x45c @0x151dca (S10's "110" is not this handler's row)
+  }),
+  /** [P5-UI-10] host exit confirm: Intro/RouteMap Escape mounts form 59 over
+   *  the same SET_39 row 279 and exits only on YES (never bypasses to `/`). */
+  ExitToSelector: Object.freeze({
+    name: 'rop5-host:exit-to-selector',
+    code: null,
+    owner: 'host',
+    textRow: 279,
   }),
 });
 
@@ -1473,7 +2332,7 @@ export function roP5ConfirmActivate(view, row) {
   }
   if (view.closed) return { view, fx: [{ type: 'note', kind: 'confirm-row-inert' }] };
   const panel = row.panel;
-  if (panel === 'pnlTouch_LeftBtn') {
+  if (panel === 'pnlTouch_LeftBtn' || panel === 'pnlTouch_OkBtn') {
     return {
       view: Object.freeze({ ...view, answer: 1, closed: true }),
       fx: [
@@ -1531,6 +2390,10 @@ export function gameMenuPress(panel, touchType = ROP5_TOUCH_ACTIVATE, menuState 
   const { dest } = row;
   if (dest.popup !== undefined) {
     fx.push({ type: 'popup', formId: ROP5_FORM_COMMONPOPUP, popupType: dest.popup });
+    // CommonPopup::StartUp plays ui_sound(0) after the form opens
+    // (event_gamemenu_to_save_popup: ui_sound 19 -> form_open 8 ->
+    // ui_sound 0), so the startup sound follows the popup entry.
+    fx.push({ type: 'sound', id: 0 });
   } else if (dest.state !== undefined) {
     fx.push({ type: 'dead' });
     fx.push({ type: 'game-state', state: dest.state[0], arg: dest.state[1] });
@@ -1618,6 +2481,7 @@ export const ROP5_FORM_REACHABILITY = Object.freeze({
     Object.freeze({ formId: ROP5_FORM_GAMEMENU, screen: 'gameMenu', enter: 'state 5 ShowForm @0x150a2c' }),
     Object.freeze({ formId: ROP5_FORM_COMMONPOPUP, screen: 'popup', enter: 'SaveBut @0x14aa24 / StoryBut @0x14a950 / ShowCommonPopup @0x1518e8' }),
     Object.freeze({ formId: ROP5_FORM_COLLECTION_MAIN, screen: 'collection', enter: 'router case 8 @0x160132 (port page; tab bar form 58 @0x1272ed)' }),
+    Object.freeze({ formId: 48, screen: 'extra', enter: 'router case 3 ShowForm(0x30) @0x160110 — port-backed local-progression Extra (0 NetCB) [P5-G25]' }),
   ]),
   notReached: Object.freeze({
     hostOwned: Object.freeze([
@@ -1629,9 +2493,7 @@ export const ROP5_FORM_REACHABILITY = Object.freeze({
       Object.freeze({ formId: 64, screen: 'friend', reason: 'FriendMenu::NetCB_Init (net.js)' }),
       Object.freeze({ formId: 67, screen: 'boasting', reason: 'BoastingMenu::NetCB_Boasting (net.js), no MainMenu-button source (L U2)' }),
     ]),
-    unwired: Object.freeze([
-      Object.freeze({ formId: 48, screen: 'extra', reason: 'router case 3 ShowForm(0x30) @0x160110; the extra menu is an online content lane (no offline wiring decoded)' }),
-    ]),
+    unwired: Object.freeze([]), // [P5-G25] form 48 (extra) is reached above; nothing remains unwired in this census
     dead: Object.freeze([
       Object.freeze({ formId: 16, screen: 'loadmenu', reason: 'abstract base, zero derivers (L section 2)' }),
       Object.freeze({ formId: 10, screen: 'usersave', reason: 'abstract base, zero derivers (L section 2)' }),
@@ -1698,21 +2560,164 @@ export const ROP5_COLLECTION_SHEETS = Object.freeze({
   [ROP5_COLLECTION_CATEGORY.MISCELLANY]: 'SET_18',
 });
 
+/** Native Form 58 tab keys in left-rail order. */
+export const ROP5_COLLECTION_TAB_KEYS = Object.freeze(['character', 'case', 'location', 'misc']);
+
+/** Korean tab fallbacks; `rop5CollectionCategoryLabel` prefers the SET_39 notice rows. */
+export const ROP5_COLLECTION_CATEGORY_LABELS = Object.freeze({
+  [ROP5_COLLECTION_CATEGORY.CHARACTER]: '인물',
+  [ROP5_COLLECTION_CATEGORY.CASEFILE]: '사건',
+  [ROP5_COLLECTION_CATEGORY.LOCATION]: '지역',
+  [ROP5_COLLECTION_CATEGORY.MISCELLANY]: '잡학',
+});
+
+const COLLECTION_NOTICE_ROWS = Object.freeze([50, 51, 52, 53]); // SET_39 "… 정보가 컬렉션에 추가되었습니다."
+const COLLECTION_NOTICE_SUFFIX = ' 정보가 컬렉션에 추가되었습니다.';
+const COLLECTION_CATEGORIES = Object.freeze([
+  ROP5_COLLECTION_CATEGORY.CHARACTER,
+  ROP5_COLLECTION_CATEGORY.CASEFILE,
+  ROP5_COLLECTION_CATEGORY.LOCATION,
+  ROP5_COLLECTION_CATEGORY.MISCELLANY,
+]);
+
+/** Real Korean category tab name from SET_39 rows 50..53, falling back to the fixed labels. */
+export function rop5CollectionCategoryLabel(tables, category) {
+  const fallback = ROP5_COLLECTION_CATEGORY_LABELS[category] ?? '컬렉션';
+  const row = COLLECTION_NOTICE_ROWS[category];
+  if (!Number.isInteger(row)) return fallback;
+  try {
+    const text = popupSet39Text(tables, row);
+    if (text.endsWith(COLLECTION_NOTICE_SUFFIX)) return text.slice(0, -COLLECTION_NOTICE_SUFFIX.length);
+    return text || fallback;
+  } catch {
+    return fallback; // expected: missing SET_39 in a hostless/tables-less harness
+  }
+}
+
 export const ROP5_COLLECTION_COUNTS = Object.freeze({
-  [ROP5_COLLECTION_CATEGORY.CHARACTER]: 53,
+  [ROP5_COLLECTION_CATEGORY.CHARACTER]: 9,
   [ROP5_COLLECTION_CATEGORY.CASEFILE]: 304,
   [ROP5_COLLECTION_CATEGORY.LOCATION]: 76,
   [ROP5_COLLECTION_CATEGORY.MISCELLANY]: 161,
-  CHARACTER: 53,
+  CHARACTER: 9,
   CASEFILE: 304,
   LOCATION: 76,
   MISCELLANY: 161,
-  TOTAL: 594,
+  CHARACTER_SHEET_ROWS: 53,
+  TOTAL: 550,
 });
+
+function collectionSheetView(tables, sheetName) {
+  const sheet = tables?.sheets?.[sheetName];
+  if (!sheet || !sheet.rows) return null;
+  return {
+    sheet,
+    dv: new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength),
+  };
+}
+
+/** SET_06 rows that pass __SetCharacterInfo's s16@+0x20 >= 0 playable-char gate. */
+function collectionCharacterSourceRows(tables) {
+  const view = collectionSheetView(tables, 'SET_06');
+  if (!view) return [];
+  const { sheet, dv } = view;
+  const rows = [];
+  for (let row = 0; row < sheet.count; row += 1) {
+    const off = row * sheet.stride;
+    if (off + 0x24 > sheet.rows.byteLength) break;
+    if (dv.getInt16(off + 0x20, true) < 0) continue;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** SET_17 rows 0..99 grouped by character code -> SET_06 raw row; unlock is SET_17-indexed. */
+function collectionCharacterNotes(tables, rawRow, isOpen, unreadPred = null) {
+  const view = collectionSheetView(tables, 'SET_17');
+  if (!view) return [];
+  const { sheet, dv } = view;
+  const limit = Math.min(100, sheet.count);
+  const notes = [];
+  for (let idx = 0; idx < limit; idx += 1) {
+    const off = idx * sheet.stride;
+    if (off + 0x10 > sheet.rows.byteLength) break;
+    const charCode = dv.getInt8(off);
+    if (getRoP5CharIndex(tables, charCode) !== rawRow) continue;
+    const title = getRoP5Text(tables, 'pool', dv.getUint32(off + 4, true));
+    const description = getRoP5Text(tables, 'pool', dv.getUint32(off + 8, true));
+    const unlocked = typeof isOpen === 'function'
+      ? Boolean(isOpen(ROP5_COLLECTION_CATEGORY.CHARACTER, idx))
+      : true;
+    notes.push(Object.freeze({
+      index: idx,
+      row: idx,
+      set17Idx: idx,
+      set17Index: idx,
+      charCode,
+      charRow: rawRow,
+      charIndex: rawRow,
+      name: title,
+      title,
+      desc: description,
+      description,
+      unlocked,
+      ...(unreadPred ? { unread: Boolean(unlocked && unreadPred(ROP5_COLLECTION_CATEGORY.CHARACTER, idx)) } : {}),
+    }));
+  }
+  return notes;
+}
+
+function locationCollectionItem(tables, category, index, dv, rowOff) {
+  const areaIdx = dv.getUint32(rowOff + 4, true);
+  const titleIdx = dv.getUint32(rowOff + 8, true);
+  const descIdx = dv.getUint32(rowOff + 12, true);
+  const chapterIdx = dv.getInt16(rowOff + 0x02, true);
+  const spriteSet = dv.getInt16(rowOff + 0x12, true);
+  const title = getRoP5Text(tables, 'pool', titleIdx);
+  const desc = getRoP5Text(tables, 'pool', descIdx);
+  const area = getRoP5Text(tables, 'pool', areaIdx);
+  return Object.freeze({
+    category,
+    index,
+    area,
+    title,
+    desc,
+    description: desc,
+    chapter: chapterIdx,
+    chapterIdx,
+    imgSet: chapterIdx,
+    spriteSet,
+    artwork: Object.freeze({ sheet: 'SET_19', row: index, area, chapterIdx, imgSet: chapterIdx, spriteSet }),
+  });
+}
+
+function miscellanyCollectionItem(tables, category, index, dv, rowOff) {
+  const catIdx = dv.getUint32(rowOff + 4, true);
+  const titleIdx = dv.getUint32(rowOff + 8, true);
+  const descIdx = dv.getUint32(rowOff + 12, true);
+  const groupId = dv.getInt16(rowOff + 0, true);
+  const imgSet = dv.getInt16(rowOff + 0x10, true);
+  const spriteSet = -1;
+  const title = getRoP5Text(tables, 'pool', titleIdx);
+  const desc = getRoP5Text(tables, 'pool', descIdx);
+  const categoryName = getRoP5Text(tables, 'pool', catIdx);
+  return Object.freeze({
+    category,
+    index,
+    categoryName,
+    title,
+    desc,
+    description: desc,
+    groupId,
+    imgSet,
+    spriteSet,
+    artwork: Object.freeze({ sheet: 'SET_18', row: index, categoryName, groupId, imgSet, spriteSet }),
+  });
+}
 
 /**
  * Read a single collection item from the parsed XLSX tables.
- * Category: 0 (Character), 1 (CaseFile), 2 (Location), 3 (Miscellany).
+ * Category: 0 Character, 1 CaseFile, 2 Location, 3 Miscellany.
  * Index: 0-based row index in the corresponding sheet.
  */
 export function readRoP5CollectionItem(tables, category, index) {
@@ -1735,55 +2740,68 @@ export function readRoP5CollectionItem(tables, category, index) {
       const birthIdx = dv.getUint32(rowOff + 12, true);
       const bloodIdx = dv.getUint32(rowOff + 16, true);
       const jobIdx = dv.getUint32(rowOff + 20, true);
-      const spriteSet = dv.getUint16(rowOff + 0x22, true);
+      const age = dv.getInt16(rowOff + 0x18, true);
+      const heightCm = dv.getInt16(rowOff + 0x1a, true);
+      const weightKg = dv.getInt16(rowOff + 0x1c, true);
+      const charImgIdx = dv.getInt16(rowOff + 0x1e, true);
+      const charLinkIdx = dv.getInt16(rowOff + 0x20, true);
+      const spriteSet = dv.getInt16(rowOff + 0x22, true);
+      const name = getRoP5Text(tables, 'pool', nameIdx);
+      const job = getRoP5Text(tables, 'pool', jobIdx);
+      const description = [job, getRoP5Text(tables, 'pool', genderIdx), getRoP5Text(tables, 'pool', birthIdx), getRoP5Text(tables, 'pool', bloodIdx)]
+        .filter((part) => typeof part === 'string' && part.length > 0).join(' · ');
+      const notes = charLinkIdx >= 0 ? collectionCharacterNotes(tables, index, null) : [];
       return Object.freeze({
         category,
         index,
         englishName: getRoP5Text(tables, 'pool', engIdx),
-        name: getRoP5Text(tables, 'pool', nameIdx),
+        name,
         gender: getRoP5Text(tables, 'pool', genderIdx),
         birthday: getRoP5Text(tables, 'pool', birthIdx),
         bloodType: getRoP5Text(tables, 'pool', bloodIdx),
-        job: getRoP5Text(tables, 'pool', jobIdx),
+        job,
+        age,
+        heightCm,
+        weightKg,
+        charImgIdx,
+        charLinkIdx,
         spriteSet,
+        faceSprite: spriteSet,
+        notes: Object.freeze(notes),
+        dossierNotes: Object.freeze(notes),
+        title: name,
+        description,
+        artwork: Object.freeze({
+          sheet: 'SET_06', row: index, charLinkIdx, spriteSet, faceSprite: spriteSet,
+          age, heightCm, weightKg, charImgIdx,
+        }),
       });
     }
     case ROP5_COLLECTION_CATEGORY.CASEFILE: {
       const tagIdx = dv.getUint32(rowOff + 4, true);
       const titleIdx = dv.getUint32(rowOff + 8, true);
       const descIdx = dv.getUint32(rowOff + 16, true);
+      const imgSet = dv.getInt16(rowOff + 0x0c, true);
+      const spriteSet = dv.getInt16(rowOff + 0x0e, true);
+      const title = getRoP5Text(tables, 'pool', titleIdx);
+      const desc = getRoP5Text(tables, 'pool', descIdx);
+      const tag = getRoP5Text(tables, 'pool', tagIdx);
       return Object.freeze({
         category,
         index,
-        tag: getRoP5Text(tables, 'pool', tagIdx),
-        title: getRoP5Text(tables, 'pool', titleIdx),
-        desc: getRoP5Text(tables, 'pool', descIdx),
+        tag,
+        title,
+        desc,
+        description: desc,
+        imgSet,
+        spriteSet,
+        artwork: Object.freeze({ sheet: 'SET_16', row: index, tag, imgSet, spriteSet }),
       });
     }
-    case ROP5_COLLECTION_CATEGORY.LOCATION: {
-      const areaIdx = dv.getUint32(rowOff + 4, true);
-      const titleIdx = dv.getUint32(rowOff + 8, true);
-      const descIdx = dv.getUint32(rowOff + 12, true);
-      return Object.freeze({
-        category,
-        index,
-        area: getRoP5Text(tables, 'pool', areaIdx),
-        title: getRoP5Text(tables, 'pool', titleIdx),
-        desc: getRoP5Text(tables, 'pool', descIdx),
-      });
-    }
-    case ROP5_COLLECTION_CATEGORY.MISCELLANY: {
-      const catIdx = dv.getUint32(rowOff + 4, true);
-      const titleIdx = dv.getUint32(rowOff + 8, true);
-      const descIdx = dv.getUint32(rowOff + 12, true);
-      return Object.freeze({
-        category,
-        index,
-        categoryName: getRoP5Text(tables, 'pool', catIdx),
-        title: getRoP5Text(tables, 'pool', titleIdx),
-        desc: getRoP5Text(tables, 'pool', descIdx),
-      });
-    }
+    case ROP5_COLLECTION_CATEGORY.LOCATION:
+      return locationCollectionItem(tables, category, index, dv, rowOff);
+    case ROP5_COLLECTION_CATEGORY.MISCELLANY:
+      return miscellanyCollectionItem(tables, category, index, dv, rowOff);
     default:
       fail('collection-category', `unhandled category ${category}`);
   }
@@ -1797,66 +2815,136 @@ export function readRoP5CollectionItem(tables, category, index) {
  * - A boolean (true = all unlocked, false = all locked)
  * - If undefined/null, all items default to unlocked.
  */
-export function buildRoP5CollectionState(tables, unlocks = null) {
-  let isUnlocked;
+function collectionUnlockPredicate(unlocks) {
   if (typeof unlocks === 'function') {
-    isUnlocked = unlocks;
-  } else if (typeof unlocks === 'boolean') {
-    isUnlocked = () => unlocks;
-  } else if (unlocks && typeof unlocks === 'object') {
-    isUnlocked = (cat, idx) => {
+    return (cat, idx) => {
+      const value = unlocks(cat, idx);
+      return value === true || value === 1 || value > 1;
+    };
+  }
+  if (typeof unlocks === 'boolean') return () => unlocks;
+  if (unlocks && typeof unlocks === 'object') {
+    return (cat, idx) => {
       const catVal = unlocks[cat];
       if (typeof catVal === 'boolean') return catVal;
       if (catVal instanceof Set) return catVal.has(idx);
       if (Array.isArray(catVal)) return catVal.includes(idx);
       return false;
     };
-  } else {
-    isUnlocked = () => true;
   }
+  return () => true;
+}
 
-  const categories = [
-    ROP5_COLLECTION_CATEGORY.CHARACTER,
-    ROP5_COLLECTION_CATEGORY.CASEFILE,
-    ROP5_COLLECTION_CATEGORY.LOCATION,
-    ROP5_COLLECTION_CATEGORY.MISCELLANY,
-  ];
+/** Optional unread predicate from `opts.unread` (true | (cat, idx) => boolean). */
+function collectionUnreadPredicate(opts) {
+  if (opts?.unread === true) return () => true;
+  if (typeof opts?.unread === 'function') return (cat, idx) => Boolean(opts.unread(cat, idx));
+  return null;
+}
 
+/** Optional character-ordinal set from `opts.profileRead` (Array | Set). */
+function collectionProfileReadSet(opts) {
+  const raw = opts?.profileRead;
+  if (raw instanceof Set) return raw;
+  if (Array.isArray(raw)) return new Set(raw);
+  return null;
+}
+
+/** Unread flag for one item; SET_18 dummy rows (`groupId < 0`) are never unread. */
+function collectionItemUnread(unreadPred, unlocked, cat, idx, item) {
+  if (!unreadPred || !unlocked) return false;
+  if (cat === ROP5_COLLECTION_CATEGORY.MISCELLANY && item?.groupId < 0) return false;
+  return Boolean(unreadPred(cat, idx));
+}
+
+function buildCollectionCharacterItems(tables, isUnlocked, unreadPred = null, profileRead = null) {
+  const sourceRows = collectionCharacterSourceRows(tables);
+  const hasDossierSheet = Boolean(collectionSheetView(tables, 'SET_17'));
+  const list = [];
+  for (let ordinal = 0; ordinal < sourceRows.length; ordinal += 1) {
+    const rawRow = sourceRows[ordinal];
+    const item = readRoP5CollectionItem(tables, ROP5_COLLECTION_CATEGORY.CHARACTER, rawRow);
+    const notes = collectionCharacterNotes(tables, rawRow, isUnlocked, unreadPred);
+    const notesUnlocked = notes.filter((note) => note.unlocked).length;
+    const unlocked = hasDossierSheet
+      ? (notes.length > 0 && notesUnlocked > 0)
+      : isUnlocked(ROP5_COLLECTION_CATEGORY.CHARACTER, ordinal);
+    list.push(Object.freeze({
+      ...item,
+      ordinal,
+      row: rawRow,
+      sourceRow: rawRow,
+      set06Row: rawRow,
+      charLinkIdx: item.charLinkIdx,
+      notes: Object.freeze(notes),
+      dossierNotes: Object.freeze(notes),
+      noteCount: notes.length,
+      openNoteCount: notesUnlocked,
+      unlocked,
+      ...(unreadPred ? { unread: Boolean(unlocked && unreadPred(ROP5_COLLECTION_CATEGORY.CHARACTER, ordinal)) } : {}),
+      ...(profileRead ? { profileRead: profileRead.has(ordinal) } : {}),
+    }));
+  }
+  return list;
+}
+
+function buildCollectionCategoryItems(tables, cat, isUnlocked, unreadPred = null, profileRead = null, nativeFilter = false) {
+  if (cat === ROP5_COLLECTION_CATEGORY.CHARACTER) {
+    return buildCollectionCharacterItems(tables, isUnlocked, unreadPred, profileRead);
+  }
+  const sheetName = ROP5_COLLECTION_SHEETS[cat];
+  const count = tables?.sheets?.[sheetName]?.count ?? 0;
+  const list = [];
+  for (let i = 0; i < count; i += 1) {
+    const item = readRoP5CollectionItem(tables, cat, i);
+    const dummy = cat === ROP5_COLLECTION_CATEGORY.MISCELLANY && item.groupId < 0;
+    const unlocked = nativeFilter && dummy ? false : isUnlocked(cat, i);
+    list.push(Object.freeze({
+      ...item,
+      unlocked,
+      ...(unreadPred ? { unread: collectionItemUnread(unreadPred, unlocked, cat, i, item) } : {}),
+    }));
+  }
+  return list;
+}
+
+export function buildRoP5CollectionState(tables, unlocks = null, opts = {}) {
+  const isUnlocked = collectionUnlockPredicate(unlocks);
+  const unreadPred = collectionUnreadPredicate(opts);
+  const profileRead = collectionProfileReadSet(opts);
+  const nativeFilter = opts?.nativeFilter === true;
   const itemsByCategory = {};
   const countsByCategory = {};
+  const labelsByCategory = {};
   let totalUnlocked = 0;
   let totalCount = 0;
 
-  for (const cat of categories) {
-    const sheetName = ROP5_COLLECTION_SHEETS[cat];
-    const sheet = tables?.sheets?.[sheetName];
-    const count = sheet ? sheet.count : 0;
-    const list = [];
-    let catUnlocked = 0;
-    for (let i = 0; i < count; i += 1) {
-      const item = readRoP5CollectionItem(tables, cat, i);
-      const unlocked = isUnlocked(cat, i);
-      if (unlocked) catUnlocked += 1;
-      list.push(Object.freeze({ ...item, unlocked }));
-    }
+  for (const cat of COLLECTION_CATEGORIES) {
+    const list = buildCollectionCategoryItems(tables, cat, isUnlocked, unreadPred, profileRead, nativeFilter);
+    const catUnlocked = list.filter((item) => item.unlocked).length;
     itemsByCategory[cat] = Object.freeze(list);
+    labelsByCategory[cat] = rop5CollectionCategoryLabel(tables, cat);
     countsByCategory[cat] = Object.freeze({
-      total: count,
+      total: list.length,
       unlocked: catUnlocked,
     });
-    totalCount += count;
+    totalCount += list.length;
     totalUnlocked += catUnlocked;
   }
 
+  const percent = totalCount > 0 ? Math.floor((totalUnlocked * 100) / totalCount) : 0;
   return Object.freeze({
+    tables,
     activeCategory: ROP5_COLLECTION_CATEGORY.CHARACTER,
     selectedIndex: 0,
+    labels: Object.freeze(labelsByCategory),
     items: Object.freeze(itemsByCategory),
     counts: Object.freeze({
       total: totalCount,
       unlocked: totalUnlocked,
       byCategory: Object.freeze(countsByCategory),
     }),
+    completion: Object.freeze({ open: totalUnlocked, total: totalCount, percent }),
   });
 }
 
@@ -2013,6 +3101,26 @@ export function roP5CollectionUnlocksFromGameSwitch(gb) {
  */
 export const ROP5_COLLECTION_PAGE_ROWS_DEFAULT = 5;
 
+/** Form 55 `17:16` appear length in ProcessTicks; its OnSpriteEnd fires
+ *  `SetSwitchExtra(1, 27, 1, 1, ...)` -> `ui_sound(110)` (router tick). */
+export const ROP5_COLLECTION_INTRO_APPEAR_TICKS = 9;
+export const ROP5_COLLECTION_INTRO_SOUND_ID = 110;
+
+const COLLECTION_TAB_LAYOUT = Object.freeze([
+  Object.freeze({ cat: ROP5_COLLECTION_CATEGORY.CHARACTER, key: 'character', y: 248 }),
+  Object.freeze({ cat: ROP5_COLLECTION_CATEGORY.CASEFILE, key: 'case', y: 344 }),
+  Object.freeze({ cat: ROP5_COLLECTION_CATEGORY.LOCATION, key: 'location', y: 440 }),
+  Object.freeze({ cat: ROP5_COLLECTION_CATEGORY.MISCELLANY, key: 'misc', y: 535 }),
+]);
+const COLLECTION_TAB_W = 160;
+const COLLECTION_TAB_H = 80;
+const COLLECTION_CREST_RECT = Object.freeze({ x: 0, y: 0, w: 114, h: 231 });
+const COLLECTION_DOSSIER_TOGGLE_RECT = Object.freeze({ x: 878, y: 556, w: 80, h: 80 });
+const COLLECTION_DETAIL_THUMB_RECT = Object.freeze({ x: 159, y: 200, w: 260, h: 260 });
+const COLLECTION_INTRO_GRID_X = Object.freeze([375, 515, 655, 795]);
+const COLLECTION_INTRO_GRID_Y = Object.freeze([340, 460]);
+const COLLECTION_INTRO_SLOT_SIZE = 110;
+
 function checkCollectionView(view) {
   if (!view || typeof view !== 'object' || !view.state || !Number.isInteger(view.pageSize)) {
     fail('collection-view', 'view must come from createRoP5CollectionView()');
@@ -2020,17 +3128,145 @@ function checkCollectionView(view) {
   return view;
 }
 
+function collectionTabKey(category) {
+  return ROP5_COLLECTION_TAB_KEYS[category] ?? 'character';
+}
+
+function collectionTabCategory(tab) {
+  const idx = ROP5_COLLECTION_TAB_KEYS.indexOf(tab);
+  return idx >= 0 ? idx : null;
+}
+
+function collectionFormIdOfTab(tab) {
+  if (tab === 'intro') return ROP5_FORM_COLLECTION_INTRO;
+  if (tab === 'character') return ROP5_FORM_COLLECTION_CHAR;
+  if (tab === 'case' || tab === 'location' || tab === 'misc') return ROP5_FORM_COLLECTION_OTHER;
+  if (tab === 'detail') return ROP5_FORM_COMMON_INFO;
+  return ROP5_FORM_COLLECTION_INTRO;
+}
+
+function collectionCompletionOf(state) {
+  const counts = state?.counts ?? null;
+  let open = Number.isFinite(counts?.unlocked) ? Math.trunc(counts.unlocked) : null;
+  let total = Number.isFinite(counts?.total) ? Math.trunc(counts.total) : null;
+  if (open === null || total === null) {
+    open = 0;
+    total = 0;
+    for (const cat of COLLECTION_CATEGORIES) {
+      const list = state?.items?.[cat] ?? [];
+      total += Array.isArray(list) ? list.length : 0;
+      open += Array.isArray(list) ? list.filter((item) => item?.unlocked !== false).length : 0;
+    }
+  }
+  const percent = total > 0 ? Math.floor((open * 100) / total) : 0;
+  return Object.freeze({ open, total, percent });
+}
+
 /**
- * Build a pageable collection view over `state` (from
- * `buildRoP5CollectionState`). `pageSize` = item rows per page (port page
- * height; default 5). `page` is the current 0-based page of the active
- * category. `selected` = the currently focused item index (absolute, -1 none).
+ * Up to 8 SET_16 case files belonging to `chapter` (`s16@+2`), mapped
+ * through the live collection state when available.
  */
-export function createRoP5CollectionView(state, { pageSize = ROP5_COLLECTION_PAGE_ROWS_DEFAULT, page = 0, selected = -1 } = {}) {
+export function rop5CollectionIntroItems(tables, chapter, state = null) {
+  if (!tables || !Number.isInteger(chapter) || chapter < 0) return Object.freeze([]);
+  const sheet = tables.sheets?.SET_16;
+  if (!sheet?.rows || !Number.isInteger(sheet.stride) || sheet.stride < 4) return Object.freeze([]);
+  const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+  const stateList = state?.items?.[ROP5_COLLECTION_CATEGORY.CASEFILE] ?? [];
+  const items = [];
+  for (let row = 0; row < sheet.count && items.length < 8; row += 1) {
+    const base = row * sheet.stride;
+    if (base + 4 > dv.byteLength) break;
+    if (dv.getInt16(base + 2, true) !== chapter) continue;
+    const fromState = stateList[row];
+    if (fromState) {
+      items.push(fromState);
+      continue;
+    }
+    try {
+      items.push(Object.freeze({
+        ...readRoP5CollectionItem(tables, ROP5_COLLECTION_CATEGORY.CASEFILE, row),
+        unlocked: true,
+        unread: false,
+      }));
+    } catch {
+      /* expected: a partial table fixture may omit SET_16 pool text */
+    }
+  }
+  return Object.freeze(items);
+}
+
+/** First finite non-negative tick wins (explicit opts first, then a tick
+ *  carried on the source model/state across a rebuild); else 0. Keeps the
+ *  per-frame ProcessTick count alive when a view is rebuilt mid-appear. */
+function viewTickOf(primary, secondary) {
+  if (Number.isFinite(primary) && primary >= 0) return Math.trunc(primary);
+  if (Number.isFinite(secondary) && secondary >= 0) return Math.trunc(secondary);
+  return 0;
+}
+
+function collectionIntroItemsFor(state, opts) {
+  if (Array.isArray(opts?.introItems)) return Object.freeze(opts.introItems.slice(0, 8));
+  if (Array.isArray(state?.introItems)) return Object.freeze(state.introItems.slice(0, 8));
+  const chapter = Number.isInteger(opts?.chapter) ? opts.chapter
+    : (Number.isInteger(state?.chapter) ? state.chapter : null);
+  const tables = opts?.tables ?? state?.tables ?? null;
+  return rop5CollectionIntroItems(tables, chapter, state);
+}
+
+/**
+ * Build the collection view over `state` (from `buildRoP5CollectionState`).
+ * Defaults to native State 1 / Form 55 (`tab: 'intro'`). `pageSize` = item
+ * rows per page (port page height; default 5). `selected` = focused item
+ * index (absolute, -1 none). `dossierMode` (1 = bust dossier, 0 = 2-card
+ * file list) and `detailFullscreen` are Form 56 / Form 15 state bits.
+ */
+export function createRoP5CollectionView(state, opts = {}) {
   if (!state || !state.items) fail('collection-state', 'state must come from buildRoP5CollectionState()');
+  const {
+    pageSize = ROP5_COLLECTION_PAGE_ROWS_DEFAULT,
+    page = 0,
+    selected = -1,
+    tab = 'intro',
+    chapter = null,
+    dossierMode = 1,
+    detailFullscreen = false,
+    tick = 0,
+    subformTick = null,
+  } = opts;
   if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 64) fail('collection-page', `pageSize ${pageSize} outside 1..64`);
   if (!Number.isInteger(page) || page < 0) fail('collection-page', `page ${page} must be >= 0`);
-  return Object.freeze({ state, pageSize, page, selected });
+  const resolvedTab = tab === 'intro' || tab === 'detail' || collectionTabCategory(tab) !== null
+    ? tab
+    : 'intro';
+  const tabCat = collectionTabCategory(resolvedTab);
+  const normalizedState = tabCat !== null && state.activeCategory !== tabCat
+    ? selectRoP5CollectionCategory(state, tabCat)
+    : state;
+  const introItems = collectionIntroItemsFor(normalizedState, { chapter, introItems: opts.introItems, tables: opts.tables });
+  const completion = collectionCompletionOf(normalizedState);
+  return Object.freeze({
+    state: normalizedState,
+    pageSize,
+    page,
+    selected,
+    tab: resolvedTab,
+    formId: collectionFormIdOfTab(resolvedTab),
+    dossierMode: dossierMode === 0 ? 0 : 1,
+    detailFullscreen: detailFullscreen === true,
+    introItems,
+    completion,
+    overallCompletion: completion,
+    // Tick preservation (native cflUiForm::ProcessTick): an explicit
+    // opts.tick wins; otherwise a tick carried on the source state (a
+    // rebuilt view) survives the rebuild instead of resetting to 0, so
+    // per-frame steps already applied by the host are never lost.
+    tick: viewTickOf(tick, state.tick),
+    // Sub-form age (Form 55/56/57 over the continuous Form 58 rail):
+    // 0 when this sub-form opens; the router increments it per tick and
+    // resets it on every tab/detail switch. `tick` above stays the
+    // continuous common-rail clock and never resets across tabs.
+    subformTick: viewTickOf(subformTick, state.subformTick ?? tick),
+  });
 }
 
 /** Page count for the active category. */
@@ -2040,14 +3276,69 @@ export function roP5CollectionPageCount(view) {
   return Math.max(1, Math.ceil(list.length / view.pageSize));
 }
 
+function collectionItemRow(it, idx, catCounts, pane, row) {
+  const unlocked = Boolean(it.unlocked);
+  const title = unlocked ? (it.title ?? it.name ?? it.categoryName ?? null) : null;
+  return Object.freeze({
+    id: idx,
+    kind: 'item',
+    panel: `CollectionItem_${idx}`,
+    unlocked,
+    lockedLook: unlocked ? null : ROP5_COLLECTION_NATIVE.lockedLook.lockTint,
+    title,
+    label: unlocked ? (title ?? `항목 ${idx + 1}`) : '잠김',
+    description: unlocked ? (it.description ?? it.desc ?? null) : null,
+    artwork: unlocked ? (it.artwork ?? null) : null,
+    spriteSet: unlocked && Number.isInteger(it.spriteSet) ? it.spriteSet : null,
+    imgSet: unlocked && Number.isInteger(it.imgSet) ? it.imgSet : null,
+    faceSprite: unlocked && Number.isInteger(it.faceSprite) ? it.faceSprite : null,
+    charLinkIdx: Number.isInteger(it.charLinkIdx) ? it.charLinkIdx : null,
+    artIdx: Number.isInteger(it.artIdx) ? it.artIdx : null,
+    notes: Array.isArray(it.notes) ? it.notes : null,
+    unlockCount: catCounts.unlocked,
+    totalCount: catCounts.total,
+    reg: 100 + idx,
+    rect: Object.freeze({ x: pane.x, y: row.y, w: pane.w, h: row.h }),
+  });
+}
+
+function collectionItemRows(view, pane, bodyY, bodyH, page) {
+  const list = view.state.items[view.state.activeCategory] ?? [];
+  const baseH = Math.floor(bodyH / view.pageSize);
+  const extraH = bodyH % view.pageSize;
+  const catCounts = view.state.counts?.byCategory?.[view.state.activeCategory] ?? { unlocked: 0, total: 0 };
+  const start = page * view.pageSize;
+  const rows = [];
+  let rowY = bodyY;
+  for (let r = 0; r < view.pageSize; r += 1) {
+    const rowH = baseH + (r < extraH ? 1 : 0); // zero-gap distribution (P5-UI-02)
+    const idx = start + r;
+    if (idx >= list.length) break;
+    rows.push(collectionItemRow(list[idx], idx, catCounts, pane, { y: rowY, h: rowH }));
+    rowY += rowH;
+  }
+  return rows;
+}
+
+function collectionBottomRows({ surfW, surfH, pane, bottomH, page, pageCount }) {
+  const halfW = Math.trunc(pane.w / 2);
+  const btnY = surfH - bottomH;
+  return [
+    Object.freeze({ id: 'prev', kind: 'prev', panel: 'PagePrev', label: '이전', reg: 400, disabled: page <= 0, rect: Object.freeze({ x: pane.x, y: btnY, w: halfW, h: bottomH }) }),
+    collectionCancelRow(surfW, surfH),
+    Object.freeze({ id: 'next', kind: 'next', panel: 'PageNext', label: '다음', reg: 401, disabled: page >= pageCount - 1, rect: Object.freeze({ x: pane.x + halfW, y: btnY, w: pane.w - halfW, h: bottomH }) }),
+  ];
+}
+
 /**
  * Lay out the finger-pageable collection rows on a surface. Returns a flat
  * array of rows, each `{ id, kind, rect, ... }`:
- *   kind 'tab'   — one per category (4), across the top strip; id = cat.
- *   kind 'item'  — up to pageSize rows in the list body; id = absolute index,
+ *   kind 'tab'   — one per category (5), stacked on the native Form 58 left
+ *                  category rail; id = cat.
+ *   kind 'item'  — up to pageSize rows in the right list pane; id = absolute index,
  *                  carries `unlocked` and (locked) the tile the native draws.
- *   kind 'prev' / 'next' — page step buttons (bottom corners).
- *   kind 'cancel' — close the collection (bottom centre).
+ *   kind 'prev' / 'next' — page step buttons (bottom of the right pane).
+ *   kind 'cancel' — close the collection (top-right Form 58 close X).
  * Rects rest fully inside [0,surfW) x [0,surfH) (port placement; disjoint).
  */
 export function roP5CollectionViewRows(view, surfW, surfH) {
@@ -2055,66 +3346,180 @@ export function roP5CollectionViewRows(view, surfW, surfH) {
   if (!Number.isInteger(surfW) || !Number.isInteger(surfH) || surfW < 40 || surfH < 40) {
     fail('collection-surface', `surface ${surfW}x${surfH} too small to lay out`);
   }
-  const cats = [
-    ROP5_COLLECTION_CATEGORY.CHARACTER,
-    ROP5_COLLECTION_CATEGORY.CASEFILE,
-    ROP5_COLLECTION_CATEGORY.LOCATION,
-    ROP5_COLLECTION_CATEGORY.MISCELLANY,
-  ];
-  const rows = [];
-  const tabH = Math.max(24, Math.trunc(surfH * 0.14));
-  const tabW = Math.trunc(surfW / 4);
-  for (let i = 0; i < cats.length; i += 1) {
-    rows.push(Object.freeze({
-      id: cats[i], kind: 'tab', panel: `CategoryTab_${cats[i]}`,
-      active: cats[i] === view.state.activeCategory,
-      rect: Object.freeze({ x: i * tabW, y: 0, w: tabW, h: tabH }),
-    }));
-  }
-  const list = view.state.items[view.state.activeCategory] ?? [];
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  const bottomH = Math.max(28, Math.trunc(surfH * 0.16));
+  const bodyY = Math.round(132 * sy);
+  const bodyH = Math.max(1, surfH - bodyY - bottomH);
+  const paneX = Math.round(200 * sx);
+  const pane = Object.freeze({ x: paneX, w: Math.max(1, surfW - paneX) });
   const pageCount = roP5CollectionPageCount(view);
   const page = Math.min(view.page, pageCount - 1);
-  const bottomH = Math.max(28, Math.trunc(surfH * 0.16));
-  const bodyY = tabH;
-  const bodyH = Math.max(1, surfH - tabH - bottomH);
-  const rowH = Math.trunc(bodyH / view.pageSize);
-  const start = page * view.pageSize;
-  for (let r = 0; r < view.pageSize; r += 1) {
-    const idx = start + r;
-    if (idx >= list.length) break;
-    const it = list[idx];
+  if (view.tab === 'detail' && view.detailFullscreen === true) {
+    return Object.freeze([collectionFullscreenCloseRow(surfW, surfH)]);
+  }
+  const common = [collectionCrestRow(sx, sy), ...collectionTabRows(view, sx, sy)];
+  if (view.tab === 'intro') {
+    return Object.freeze([...common, ...collectionIntroItemRows(view, sx, sy), collectionCancelRow(surfW, surfH)]);
+  }
+  if (view.tab === 'detail') {
+    return Object.freeze([...common, collectionDetailThumbRow(sx, sy), collectionCancelRow(surfW, surfH)]);
+  }
+  const extras = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER
+    ? [collectionDossierToggleRow(sx, sy, view)]
+    : [];
+  return Object.freeze([
+    ...common,
+    ...collectionItemRows(view, pane, bodyY, bodyH, page),
+    ...extras,
+    ...collectionBottomRows({ surfW, surfH, pane, bottomH, page, pageCount }),
+  ]);
+}
+
+function collectionScaleRect(base, sx, sy) {
+  return Object.freeze({
+    x: Math.round(base.x * sx),
+    y: Math.round(base.y * sy),
+    w: Math.max(1, Math.round(base.w * sx)),
+    h: Math.max(1, Math.round(base.h * sy)),
+  });
+}
+
+function collectionCrestRow(sx, sy) {
+  return Object.freeze({
+    id: 'crest', kind: 'crest', panel: 'CollectionCrest', label: '컬렉션',
+    reg: 5, rect: collectionScaleRect(COLLECTION_CREST_RECT, sx, sy),
+  });
+}
+
+function collectionDossierToggleRow(sx, sy, view) {
+  return Object.freeze({
+    id: 'dossier-toggle', kind: 'dossier-toggle', panel: 'DossierToggle',
+    label: view.dossierMode === 0 ? '프로필' : '목록',
+    active: view.dossierMode === 1,
+    reg: 500,
+    rect: collectionScaleRect(COLLECTION_DOSSIER_TOGGLE_RECT, sx, sy),
+  });
+}
+
+function collectionDetailThumbRow(sx, sy) {
+  return Object.freeze({
+    id: 'detail-thumb', kind: 'detail-thumb', panel: 'DetailThumbnail',
+    label: '전체 화면', reg: 500,
+    rect: collectionScaleRect(COLLECTION_DETAIL_THUMB_RECT, sx, sy),
+  });
+}
+
+function collectionFullscreenCloseRow(surfW, surfH) {
+  return Object.freeze({
+    id: 'fullscreen-close', kind: 'detail-fullscreen-close', panel: 'DetailFullscreenClose',
+    label: '닫기', reg: 2000,
+    rect: Object.freeze({ x: 0, y: 0, w: surfW, h: surfH }),
+  });
+}
+
+function collectionIntroItemRows(view, sx, sy) {
+  const rows = [];
+  const items = Array.isArray(view.introItems) ? view.introItems : [];
+  for (let i = 0; i < items.length && i < 8; i += 1) {
+    const item = items[i] ?? null;
+    const x = Math.round(COLLECTION_INTRO_GRID_X[i % 4] * sx);
+    const y = Math.round(COLLECTION_INTRO_GRID_Y[Math.floor(i / 4)] * sy);
+    const size = Math.max(1, Math.round(COLLECTION_INTRO_SLOT_SIZE * sx));
+    const unlocked = item?.unlocked !== false && item?.locked !== true;
     rows.push(Object.freeze({
-      id: idx, kind: 'item', panel: `CollectionItem_${idx}`,
-      unlocked: Boolean(it.unlocked),
-      lockedLook: it.unlocked ? null : ROP5_COLLECTION_NATIVE.lockedLook.lockTint,
-      title: it.unlocked ? (it.title ?? it.name ?? it.categoryName ?? null) : null,
-      rect: Object.freeze({ x: 0, y: bodyY + r * rowH, w: surfW, h: rowH }),
+      id: Number.isInteger(item?.index) ? item.index : i,
+      kind: 'intro-item', panel: `IntroItem_${i}`,
+      unlocked,
+      title: unlocked ? (item?.title ?? item?.name ?? null) : null,
+      label: unlocked ? (item?.title ?? item?.name ?? `항목 ${i + 1}`) : '잠김',
+      reg: 300 + i,
+      rect: Object.freeze({ x, y, w: size, h: size }),
     }));
   }
-  const btnW = Math.trunc(surfW / 3);
-  const btnY = surfH - bottomH;
-  rows.push(Object.freeze({
-    id: 'prev', kind: 'prev', panel: 'PagePrev', disabled: page <= 0,
-    rect: Object.freeze({ x: 0, y: btnY, w: btnW, h: bottomH }),
-  }));
-  rows.push(Object.freeze({
-    id: 'cancel', kind: 'cancel', panel: 'CollectionCancel',
-    rect: Object.freeze({ x: btnW, y: btnY, w: btnW, h: bottomH }),
-  }));
-  rows.push(Object.freeze({
-    id: 'next', kind: 'next', panel: 'PageNext', disabled: page >= pageCount - 1,
-    rect: Object.freeze({ x: btnW * 2, y: btnY, w: surfW - btnW * 2, h: bottomH }),
-  }));
-  return Object.freeze(rows);
+  return rows;
+}
+
+function collectionTabRows(view, sx, sy) {
+  const tabW = Math.max(1, Math.round(COLLECTION_TAB_W * sx));
+  const tabH = Math.max(1, Math.round(COLLECTION_TAB_H * sy));
+  return COLLECTION_TAB_LAYOUT.map((def, i) => {
+    const active = view.tab === def.key;
+    const label = view.state.labels?.[def.cat] ?? ROP5_COLLECTION_CATEGORY_LABELS[def.cat];
+    const count = view.state.counts?.byCategory?.[def.cat] ?? { unlocked: 0, total: 0 };
+    return Object.freeze({
+      id: def.cat, kind: 'tab', panel: `CategoryTab_${def.cat}`,
+      key: def.key, name: def.key, tab: def.key,
+      active,
+      reg: 10 + i,
+      label: `${active ? '▶ ' : ''}${label} ${count.unlocked}/${count.total}`,
+      unlockedCount: count.unlocked,
+      totalCount: count.total,
+      rect: Object.freeze({ x: 0, y: Math.round(def.y * sy), w: tabW, h: tabH }),
+    });
+  });
+}
+
+function collectionCloseRect(surfW, surfH) {
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  const w = Math.max(1, Math.min(surfW, Math.round(130 * sx)));
+  const h = Math.max(1, Math.min(surfH, Math.round(130 * sy)));
+  return Object.freeze({ x: Math.max(0, surfW - w), y: 0, w, h });
+}
+
+function collectionCancelRow(surfW, surfH) {
+  return Object.freeze({
+    id: 'cancel', kind: 'cancel', panel: 'CollectionCancel', label: '닫기', reg: 999,
+    rect: collectionCloseRect(surfW, surfH),
+  });
 }
 
 /** Resolve a surface point to a collection row (rect rule [X,X+W) x [Y,Y+H)). */
 export function roP5CollectionHit(rows, x, y) {
+  let best = null;
   for (const row of rows) {
     const r = row.rect;
-    if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return row;
+    if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
+    if (!best || (row.reg ?? 0) > (best.reg ?? 0)) best = row;
   }
-  return null;
+  return best;
+}
+
+function collectionTabActivate(view, row) {
+  const state = selectRoP5CollectionCategory(view.state, row.id);
+  const tab = collectionTabKey(row.id);
+  const formId = collectionFormIdOfTab(tab);
+  return {
+    view: Object.freeze({
+      ...view, state, tab, formId,
+      page: 0, selected: -1, detailFullscreen: false, subformTick: 0,
+    }),
+    // Native tab switch (event_extra_and_collection_nav): ui_sound(24)
+    // then the sub-form opens (56 Character / 57 CaseFile) over the
+    // shared 58 tab rail — no form_close for the replaced sub-form.
+    fx: Object.freeze([
+      { type: 'sound', id: 24 },
+      { type: 'collection-category', category: row.id, tab, formId },
+    ]),
+  };
+}
+
+function collectionDetailOpenActivate(view, row) {
+  if (!row.unlocked) {
+    return {
+      view,
+      fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-item-locked', at: '@0x12ac62 (locked tile, identity withheld)' }]),
+    };
+  }
+  const state = selectRoP5CollectionItem(view.state, row.id);
+  return {
+    view: Object.freeze({
+      ...view, state, tab: 'detail', formId: ROP5_FORM_COMMON_INFO,
+      selected: row.id, detailFullscreen: false, subformTick: 0,
+    }),
+    fx: Object.freeze([{ type: 'collection-select', category: state.activeCategory, index: row.id }]),
+  };
 }
 
 /**
@@ -2126,9 +3531,33 @@ export function roP5CollectionActivate(view, row) {
   checkCollectionView(view);
   if (!row || !row.kind) fail('collection-row', 'activate needs a collection row');
   const pageCount = roP5CollectionPageCount(view);
-  if (row.kind === 'tab') {
-    const state = selectRoP5CollectionCategory(view.state, row.id);
-    return { view: Object.freeze({ ...view, state, page: 0, selected: -1 }), fx: Object.freeze([{ type: 'collection-category', category: row.id }]) };
+  if (row.kind === 'tab') return collectionTabActivate(view, row);
+  if (row.kind === 'crest') {
+    return {
+      view: Object.freeze({
+        ...view, tab: 'intro', formId: ROP5_FORM_COLLECTION_INTRO, detailFullscreen: false, subformTick: 0,
+      }),
+      fx: Object.freeze([{ type: 'collection-home', tab: 'intro' }]),
+    };
+  }
+  if (row.kind === 'dossier-toggle') {
+    const dossierMode = view.dossierMode === 0 ? 1 : 0;
+    return {
+      view: Object.freeze({ ...view, dossierMode }),
+      fx: Object.freeze([{ type: 'collection-dossier', dossierMode }]),
+    };
+  }
+  if (row.kind === 'detail-thumb') {
+    return {
+      view: Object.freeze({ ...view, detailFullscreen: true }),
+      fx: Object.freeze([{ type: 'collection-detail-fullscreen', fullscreen: true, category: view.state.activeCategory, index: view.selected }]),
+    };
+  }
+  if (row.kind === 'detail-fullscreen-close') {
+    return {
+      view: Object.freeze({ ...view, detailFullscreen: false }),
+      fx: Object.freeze([{ type: 'collection-detail-fullscreen', fullscreen: false, category: view.state.activeCategory, index: view.selected }]),
+    };
   }
   if (row.kind === 'prev') {
     if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-page-min' }]) };
@@ -2142,12 +3571,856 @@ export function roP5CollectionActivate(view, row) {
   if (row.kind === 'cancel') {
     return { view, fx: Object.freeze([{ type: 'close' }]) };
   }
-  if (row.kind === 'item') {
-    if (!row.unlocked) {
-      return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-item-locked', at: '@0x12ac62 (locked tile, identity withheld)' }]) };
-    }
-    const state = selectRoP5CollectionItem(view.state, row.id);
-    return { view: Object.freeze({ ...view, state, selected: row.id }), fx: Object.freeze([{ type: 'collection-select', category: state.activeCategory, index: row.id }]) };
+  if (row.kind === 'item') return collectionDetailOpenActivate(view, row);
+  if (row.kind === 'intro-item') {
+    const castView = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CASEFILE
+      ? view
+      : Object.freeze({ ...view, state: selectRoP5CollectionCategory(view.state, ROP5_COLLECTION_CATEGORY.CASEFILE) });
+    return collectionDetailOpenActivate(castView, row);
   }
   return { view, fx: Object.freeze([{ type: 'refusal', reason: `rop5-collection-unknown-row:${row.kind}` }]) };
 }
+
+/* ---------------- [P5-UI-16] Extra (F48..F52) local-progression views ------
+ *
+ * The archival menu is local-only in this build (ELF audit: F48..52/68/71/73/
+ * 75/76 carry `0 NetCB`). The shipped tables hold the four catalogues the
+ * native Extra pages list:
+ *   kind 0 ending      SET_12 (55)  title slot 0, explanation slot 5
+ *   kind 1 achievement SET_10 (47)  title slot 0, condition slot 2
+ *   kind 2 artwork     SET_13 (113) title slot 2, category slot 1
+ *   kind 3 soundtrack  SET_11 (39)  title slot 2, category slot 3
+ * `GameSwitch::GetSwitchExtra(kind, idx)` @0x11ae6d is the unlock bit; the
+ * host supplies it as a predicate. Locked rows mask title/description exactly
+ * like the native archive lists, and no empty `SpriteSet 30` unread oval is
+ * invented for a catalogue that has nothing unread.
+ */
+export const ROP5_EXTRA_CATEGORY = Object.freeze({
+  ENDING: 0,
+  ACHIEVEMENT: 1,
+  ARTWORK: 2,
+  SOUNDTRACK: 3,
+});
+
+export const ROP5_EXTRA_CATEGORY_DEFS = Object.freeze([
+  Object.freeze({ category: 0, key: 'ending', label: '엔딩', sheet: 'SET_12', titleSlot: 0, descSlot: 5 }),
+  Object.freeze({ category: 1, key: 'achievement', label: '도전과제', sheet: 'SET_10', titleSlot: 0, descSlot: 2 }),
+  Object.freeze({ category: 2, key: 'artwork', label: '아트워크', sheet: 'SET_13', titleSlot: 2, descSlot: 1 }),
+  Object.freeze({ category: 3, key: 'soundtrack', label: '사운드트랙', sheet: 'SET_11', titleSlot: 2, descSlot: 3 }),
+]);
+
+export const ROP5_EXTRA_PAGE_ROWS_DEFAULT = 5;
+/** Form 48 `22:2` close-transition length in ProcessTicks (`__CloseForm(1..4)`). */
+export const ROP5_EXTRA_CLOSE_TICKS = 9;
+export const ROP5_EXTRA_HUB_FORM = 48;
+export const ROP5_EXTRA_FIRST_PAGE_FORM = 49;
+export const ROP5_EXTRA_HUB_BUTTONS = Object.freeze([
+  Object.freeze({ category: 0, key: 'ending', panel: 'EndingBtn', rect: Object.freeze({ x: 207, y: 225, w: 140, h: 140 }) }),
+  Object.freeze({ category: 1, key: 'achievement', panel: 'AchievementBtn', rect: Object.freeze({ x: 380, y: 225, w: 140, h: 140 }) }),
+  Object.freeze({ category: 2, key: 'artwork', panel: 'ArtworkBtn', rect: Object.freeze({ x: 557, y: 225, w: 140, h: 140 }) }),
+  Object.freeze({ category: 3, key: 'soundtrack', panel: 'SoundBtn', rect: Object.freeze({ x: 724, y: 225, w: 140, h: 140 }) }),
+]);
+const EXTRA_CLOSE_BASE_RECT = Object.freeze({ x: 830, y: 0, w: 130, h: 130 });
+
+function extraScaleRect(base, surfW, surfH) {
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  const w = Math.max(1, Math.min(surfW, Math.round(base.w * sx)));
+  const h = Math.max(1, Math.min(surfH, Math.round(base.h * sy)));
+  const x = Math.max(0, Math.min(surfW - w, Math.round(base.x * sx)));
+  const y = Math.max(0, Math.min(surfH - h, Math.round(base.y * sy)));
+  return Object.freeze({ x, y, w, h });
+}
+
+function extraCancelRect(surfW, surfH) {
+  return extraScaleRect(EXTRA_CLOSE_BASE_RECT, surfW, surfH);
+}
+
+function extraCategoryDef(category) {
+  return ROP5_EXTRA_CATEGORY_DEFS.find((def) => def.category === category) ?? null;
+}
+
+function extraIsHub(view) {
+  return view?.hub === true || view?.formId === ROP5_EXTRA_HUB_FORM || view?.menu === 'hub';
+}
+
+function extraUnlockPredicate(source) {
+  if (typeof source === 'function') {
+    return (cat, idx) => {
+      const value = source(cat, idx);
+      return value === true || (typeof value === 'number' && value > 0);
+    };
+  }
+  if (typeof source === 'boolean') return () => source;
+  if (source && typeof source === 'object') {
+    return (cat, idx) => {
+      const value = source[cat] ?? source[String(cat)];
+      if (typeof value === 'boolean') return value;
+      if (typeof value === 'number') return value > 0;
+      if (value instanceof Set) return value.has(idx);
+      if (Array.isArray(value)) return value.includes(idx);
+      return false;
+    };
+  }
+  return () => false;
+}
+
+function extraText(tables, sheetName, row, slot) {
+  const sheet = tables?.sheets?.[sheetName];
+  if (!sheet || !sheet.rows || row < 0 || row >= sheet.count || slot < 0 || slot * 4 + 4 > sheet.stride) return null;
+  const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+  const off = row * sheet.stride + slot * 4;
+  if (off + 4 > sheet.rows.byteLength) return null;
+  try {
+    return getRoP5Text(tables, 'pool', dv.getUint32(off, true));
+  } catch {
+    return null; // expected: a catalogue row may point outside the pool on a partial host fixture
+  }
+}
+
+function extraInt16(tables, sheetName, row, byteOff) {
+  const sheet = tables?.sheets?.[sheetName];
+  if (!sheet?.rows || row < 0 || row >= sheet.count || byteOff < 0) return null;
+  if (byteOff + 2 > sheet.stride) return null;
+  const off = row * sheet.stride + byteOff;
+  if (off + 2 > sheet.rows.byteLength) return null;
+  try {
+    const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+    return dv.getInt16(off, true);
+  } catch {
+    return null;
+  }
+}
+
+/** Build the Extra model from tables + the live `GetSwitchExtra` predicate. */
+export function buildRoP5ExtraState(tables = null, unlocked = null, opts = {}) {
+  const isUnlocked = extraUnlockPredicate(unlocked);
+  const unreadPred = collectionUnreadPredicate(opts);
+  const categories = ROP5_EXTRA_CATEGORY_DEFS.map((def) => {
+    const sheet = tables?.sheets?.[def.sheet];
+    const total = sheet?.count ?? 0;
+    const items = [];
+    let count = 0;
+    let unreadCount = 0;
+    for (let idx = 0; idx < total; idx += 1) {
+      const open = isUnlocked(def.category, idx) === true;
+      if (open) count += 1;
+      const unread = unreadPred ? Boolean(open && unreadPred(def.category, idx)) : false;
+      if (unread) unreadCount += 1;
+      const title = open ? extraText(tables, def.sheet, idx, def.titleSlot) : null;
+      const rawDescription = extraText(tables, def.sheet, idx, def.descSlot);
+      const condition = def.category === ROP5_EXTRA_CATEGORY.ACHIEVEMENT ? rawDescription : null;
+      const description = def.category === ROP5_EXTRA_CATEGORY.ACHIEVEMENT
+        ? rawDescription
+        : (open ? rawDescription : null);
+      const bgmId = def.category === 3 ? extraInt16(tables, def.sheet, idx, 4) : null;
+      const imgSet = def.category === 2 ? extraInt16(tables, def.sheet, idx, 12) : null;
+      items.push(Object.freeze({
+        id: idx,
+        title,
+        description,
+        condition,
+        unlocked: open,
+        ...(unreadPred ? { unread } : {}),
+        bgmId,
+        bgmTrackId: bgmId,
+        imgSet,
+        spriteSetNo: imgSet,
+        artwork: Object.freeze({ sheet: def.sheet, row: idx, ...(Number.isInteger(imgSet) && imgSet >= 0 ? { imgSet } : {}) }),
+      }));
+    }
+    return Object.freeze({
+      category: def.category,
+      key: def.key,
+      label: def.label,
+      sheet: def.sheet,
+      items: Object.freeze(items),
+      total,
+      unlocked: count,
+      unread: unreadPred ? unreadCount : 0,
+    });
+  });
+  return Object.freeze({ categories: Object.freeze(categories), activeCategory: 0, page: 0, selected: -1 });
+}
+
+function checkExtraView(view) {
+  if (!view || !Array.isArray(view.categories) || !Number.isInteger(view.pageSize)) {
+    fail('extra-view', 'view must come from createRoP5ExtraView()');
+  }
+  return view;
+}
+
+function extraViewMode(opts, model) {
+  const explicitForm = Number.isInteger(opts.formId) ? opts.formId : null;
+  const directCategory = explicitForm !== null && explicitForm >= ROP5_EXTRA_FIRST_PAGE_FORM
+    ? explicitForm - ROP5_EXTRA_FIRST_PAGE_FORM
+    : null;
+  if (opts.hub === false || directCategory !== null) {
+    const activeCategory = Number.isInteger(opts.activeCategory)
+      ? opts.activeCategory
+      : (directCategory ?? model.activeCategory ?? 0);
+    return { hub: false, activeCategory };
+  }
+  if (Number.isInteger(opts.activeCategory) && opts.hub !== true) {
+    return { hub: false, activeCategory: opts.activeCategory };
+  }
+  return { hub: true, activeCategory: Number.isInteger(opts.activeCategory) ? opts.activeCategory : (model.activeCategory ?? 0) };
+}
+
+function extraTextOf(value) {
+  if (typeof value === 'string') return value;
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function extraFullscreenArtworkOf(opts) {
+  const raw = opts?.fullscreenArtwork;
+  if (!raw || typeof raw !== 'object') return null;
+  const spriteSetNo = Number.isInteger(raw.spriteSetNo) ? raw.spriteSetNo
+    : (Number.isInteger(raw.imgSet) ? raw.imgSet : null);
+  const selectedIdx = Number.isInteger(opts.selected) ? opts.selected : -1;
+  return Object.freeze({
+    spriteSetNo,
+    title: extraTextOf(raw.title),
+    idx: Number.isInteger(raw.idx) ? raw.idx : selectedIdx,
+  });
+}
+
+function extraBgmFieldsOf(opts) {
+  const playing = opts.bgmPlaying === true || opts.playing === true;
+  const track = Number.isInteger(opts.bgmTrackId) ? opts.bgmTrackId
+    : (Number.isInteger(opts.playingBgmId) ? opts.playingBgmId : null);
+  const playingBgmId = Number.isInteger(opts.playingBgmId) ? opts.playingBgmId : (playing ? track : null);
+  return {
+    playing,
+    bgmTrackId: playing ? track : null,
+    playingBgmId,
+    playingIndex: Number.isInteger(opts.playingIndex) ? opts.playingIndex : -1,
+  };
+}
+
+function extraFolderIndexOf(opts) {
+  const raw = Number.isInteger(opts.folderIndex) ? opts.folderIndex : 0;
+  return raw >= 0 && raw < 3 ? raw : 0;
+}
+
+/** Router-owned Extra clocks carried on the view (see createRoP5ExtraView). */
+function extraClockFieldsOf(opts, model) {
+  return {
+    // Sub-form age (Form 48 hub / 49..52 pages): 0 when the current
+    // sub-form opens; the router increments it per tick and resets it on
+    // every page open. `tick` stays the cumulative Extra-screen clock.
+    subformTick: viewTickOf(opts.subformTick, model.subformTick ?? opts.tick),
+    // Form 48 genuine 9-tick `22:2` close transition clocks (router-owned
+    // while closing; fresh page views start idle at 0).
+    closingTick: viewTickOf(opts.closingTick, model.closingTick),
+    closingState: typeof opts.closingState === 'string'
+      ? opts.closingState
+      : (typeof model.closingState === 'string' ? model.closingState : null),
+    // Soundtrack playback age: 0 on track select, incremented by the
+    // router while playing (both names ride the view for painters).
+    playTick: viewTickOf(opts.playTick ?? opts.bgmTick, model.playTick ?? model.bgmTick),
+    bgmTick: viewTickOf(opts.bgmTick ?? opts.playTick, model.bgmTick ?? model.playTick),
+  };
+}
+
+export function createRoP5ExtraView(state = null, opts = {}) {
+  const model = state && Array.isArray(state.categories) ? state : buildRoP5ExtraState(null, null);
+  const pageSize = opts.pageSize ?? ROP5_EXTRA_PAGE_ROWS_DEFAULT;
+  const page = opts.page ?? 0;
+  const selected = opts.selected ?? -1;
+  if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 64) fail('extra-page', `pageSize ${pageSize} outside 1..64`);
+  if (!Number.isInteger(page) || page < 0) fail('extra-page', `page ${page} must be >= 0`);
+  const { hub, activeCategory } = extraViewMode(opts, model);
+  const def = extraCategoryDef(activeCategory);
+  const fullscreenArtwork = extraFullscreenArtworkOf(opts);
+  const bgm = extraBgmFieldsOf(opts);
+  const fullscreen = opts.fullscreen === true || fullscreenArtwork !== null;
+  return Object.freeze({
+    ...model,
+    pageSize,
+    page,
+    selected,
+    activeCategory,
+    hub,
+    formId: hub ? ROP5_EXTRA_HUB_FORM : ROP5_EXTRA_FIRST_PAGE_FORM + activeCategory,
+    menu: hub ? 'hub' : (def?.key ?? 'ending'),
+    folderIndex: extraFolderIndexOf(opts),
+    playingIndex: bgm.playingIndex,
+    playingBgmId: bgm.playingBgmId,
+    playing: bgm.playing,
+    bgmPlaying: bgm.playing,
+    bgmTrackId: bgm.bgmTrackId,
+    fullscreen,
+    artworkFullscreen: fullscreen || opts.artworkFullscreen === true,
+    fullscreenArtwork,
+    // Tick preservation (native ProcessTick): explicit opts.tick wins,
+    // else a tick carried on the model (a rebuilt Extra view) survives
+    // instead of resetting to 0 mid-appear.
+    tick: viewTickOf(opts.tick, model.tick),
+    ...extraClockFieldsOf(opts, model),
+  });
+}
+
+export function rop5ExtraPageCount(view) {
+  checkExtraView(view);
+  const cat = view.categories[view.activeCategory] ?? view.categories[0];
+  return Math.max(1, Math.ceil((cat?.items.length ?? 0) / view.pageSize));
+}
+
+function extraHubRows(view, surfW, surfH) {
+  const rows = ROP5_EXTRA_HUB_BUTTONS.map((def, i) => {
+    const cat = view.categories?.[def.category] ?? null;
+    return Object.freeze({
+      id: def.category,
+      kind: 'medallion',
+      panel: def.panel,
+      category: def.category,
+      key: def.key,
+      formId: ROP5_EXTRA_FIRST_PAGE_FORM + def.category,
+      label: `${cat?.label ?? def.key} ${cat?.unlocked ?? 0}/${cat?.total ?? 0}`,
+      unlockedCount: cat?.unlocked ?? 0,
+      totalCount: cat?.total ?? 0,
+      unread: cat?.unread ?? 0,
+      reg: 10 + i,
+      rect: extraScaleRect(def.rect, surfW, surfH),
+    });
+  });
+  rows.push(Object.freeze({
+    id: 'cancel',
+    kind: 'cancel',
+    panel: 'ExtraCancel',
+    label: '닫기',
+    reg: 999,
+    rect: extraCancelRect(surfW, surfH),
+  }));
+  return Object.freeze(rows);
+}
+
+const EXTRA_REPLAY_BASE = Object.freeze({ x: 184, y: 373, w: 204, h: 62 });
+const EXTRA_KAKAO_BASE = Object.freeze({ x: 678, y: 0, w: 282, h: 70 });
+const EXTRA_JUKEBOX_BASE = Object.freeze({ x: 0, y: 540, w: 93, h: 100 });
+const EXTRA_FOLDER_BASES = Object.freeze([
+  Object.freeze({ x: 196, y: 124, w: 102, h: 98 }),
+  Object.freeze({ x: 196, y: 243, w: 102, h: 98 }),
+  Object.freeze({ x: 196, y: 367, w: 102, h: 98 }),
+]);
+const EXTRA_ITEM_ROW_YS = Object.freeze([132, 204, 276, 348, 420]);
+const EXTRA_ITEM_ROW_H = 70;
+
+function extraPageItemRow(view, item, idx, layout) {
+  const { r, rowY, itemX, itemW, h } = layout;
+  const activeCategory = view.activeCategory;
+  const playing = activeCategory === ROP5_EXTRA_CATEGORY.SOUNDTRACK
+    && (view.bgmPlaying === true || view.playing === true) && view.playingIndex === idx;
+  return Object.freeze({
+    id: idx,
+    kind: 'item',
+    panel: `ExtraItem_${idx}`,
+    unlocked: item.unlocked,
+    title: item.unlocked ? item.title : null,
+    label: item.unlocked ? (item.title ?? `항목 ${idx + 1}`) : '잠김',
+    description: item.description ?? null,
+    condition: item.condition ?? (activeCategory === ROP5_EXTRA_CATEGORY.ACHIEVEMENT ? item.description : null),
+    artwork: item.unlocked ? item.artwork : null,
+    bgmId: item.unlocked ? (item.bgmId ?? null) : null,
+    bgmTrackId: item.unlocked ? (item.bgmId ?? item.bgmTrackId ?? null) : null,
+    imgSet: item.unlocked ? (item.imgSet ?? null) : null,
+    spriteSetNo: item.unlocked ? (item.imgSet ?? item.spriteSetNo ?? null) : null,
+    selected: view.selected === idx,
+    playing,
+    unread: 0,
+    reg: 100 + r,
+    rect: Object.freeze({ x: itemX, y: rowY, w: itemW, h }),
+  });
+}
+
+function extraFolderRows(view, surfW, surfH) {
+  const active = Number.isInteger(view.folderIndex) ? view.folderIndex : 0;
+  return EXTRA_FOLDER_BASES.map((base, i) => Object.freeze({
+    id: i,
+    kind: 'folder',
+    panel: `ExtraFolder_${i}`,
+    folderIndex: i,
+    active: i === active,
+    label: `폴더 ${i + 1}`,
+    reg: 50 + i,
+    rect: extraScaleRect(base, surfW, surfH),
+  }));
+}
+
+function extraReplayRow(surfW, surfH) {
+  return Object.freeze({
+    id: 'replay', kind: 'replay', panel: 'ExtraReplay', label: '다시보기',
+    reg: 500, rect: extraScaleRect(EXTRA_REPLAY_BASE, surfW, surfH),
+  });
+}
+
+function extraJukeboxRow(view, surfW, surfH) {
+  const playing = view.bgmPlaying === true || (view.playing === true && view.playingIndex >= 0);
+  return Object.freeze({
+    id: 'play', kind: 'play', panel: 'SoundPlayBtn', label: playing ? '정지' : '재생',
+    active: playing, reg: 520,
+    rect: extraScaleRect(EXTRA_JUKEBOX_BASE, surfW, surfH),
+  });
+}
+
+function extraFullscreenRows(view, surfW, surfH) {
+  const outside = Object.freeze({
+    id: 'fullscreen-close', kind: 'fullscreen-close', panel: 'ExtraFullscreenClose',
+    label: '닫기', reg: 900, rect: Object.freeze({ x: 0, y: 0, w: surfW, h: surfH }),
+  });
+  const back = view.fullscreenArtwork && typeof view.fullscreenArtwork === 'object' ? view.fullscreenArtwork : null;
+  const kakao = Object.freeze({
+    id: 'kakao-story', kind: 'kakao-story', panel: 'KakaoStory', label: 'KakaoStory',
+    reg: 1000, spriteSetNo: back?.spriteSetNo ?? null,
+    rect: extraScaleRect(EXTRA_KAKAO_BASE, surfW, surfH),
+  });
+  return Object.freeze([outside, kakao]);
+}
+
+function extraPageBottomRows(view, ctx) {
+  const { surfW, surfH, bottomH, page, pageCount } = ctx;
+  const btnW = Math.trunc(surfW / 3);
+  const btnY = surfH - bottomH;
+  const rows = [];
+  const rect = (x, w) => Object.freeze({ x, y: btnY, w, h: bottomH });
+  rows.push(Object.freeze({ id: 'prev', kind: 'prev', panel: 'ExtraPrev', label: '이전', reg: 400, disabled: page <= 0, rect: rect(0, btnW) }));
+  if (view.activeCategory === ROP5_EXTRA_CATEGORY.ARTWORK) {
+    const fs = view.fullscreen === true || (view.fullscreenArtwork && typeof view.fullscreenArtwork === 'object');
+    rows.push(Object.freeze({
+      id: 'fullscreen', kind: 'fullscreen', panel: 'ArtworkFullscreen',
+      label: fs ? '전체 화면 닫기' : '전체 화면', active: Boolean(fs), reg: 500,
+      disabled: view.selected < 0, rect: rect(btnW, btnW),
+    }));
+  } else if (view.activeCategory === ROP5_EXTRA_CATEGORY.SOUNDTRACK) {
+    rows.push(extraJukeboxRow(view, surfW, surfH));
+  }
+  rows.push(Object.freeze({ id: 'next', kind: 'next', panel: 'ExtraNext', label: '다음', reg: 401, disabled: page >= pageCount - 1, rect: rect(btnW * 2, surfW - btnW * 2) }));
+  rows.push(Object.freeze({ id: 'cancel', kind: 'cancel', panel: 'ExtraCancel', label: '뒤로', reg: 999, rect: extraCancelRect(surfW, surfH) }));
+  return rows;
+}
+
+function extraItemColumn(view, surfW, sx) {
+  if (view.activeCategory <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT) {
+    return {
+      x: Math.round(485 * sx),
+      w: Math.max(40, surfW - Math.round(505 * sx)),
+    };
+  }
+  const x = Math.round(415 * sx);
+  return {
+    x,
+    w: Math.max(40, surfW - x),
+  };
+}
+
+function extraPageItemRows(view, cat, ctx) {
+  const { surfW, sx, sy, page } = ctx;
+  const column = extraItemColumn(view, surfW, sx);
+  const rows = [];
+  const start = page * view.pageSize;
+  for (let r = 0; r < view.pageSize && r < EXTRA_ITEM_ROW_YS.length; r += 1) {
+    const idx = start + r;
+    const item = cat?.items?.[idx];
+    if (!item) break;
+    const rowY = Math.max(0, Math.round(EXTRA_ITEM_ROW_YS[r] * sy));
+    const h = Math.max(1, Math.round(EXTRA_ITEM_ROW_H * sy));
+    rows.push(extraPageItemRow(view, item, idx, {
+      r, rowY, itemX: column.x, itemW: column.w, h,
+    }));
+  }
+  return rows;
+}
+
+export function rop5ExtraRows(view, surfW, surfH) {
+  checkExtraView(view);
+  if (!Number.isInteger(surfW) || !Number.isInteger(surfH) || surfW < 40 || surfH < 40) {
+    fail('extra-surface', `surface ${surfW}x${surfH} too small`);
+  }
+  if (extraIsHub(view)) return extraHubRows(view, surfW, surfH);
+  const artworkFullscreen = view.activeCategory === ROP5_EXTRA_CATEGORY.ARTWORK
+    && (view.fullscreenArtwork !== null && typeof view.fullscreenArtwork === 'object'
+      || view.fullscreen === true || view.artworkFullscreen === true);
+  if (artworkFullscreen) return extraFullscreenRows(view, surfW, surfH);
+  const sx = surfW / 960;
+  const sy = surfH / 640;
+  const bottomH = Math.max(28, Math.trunc(surfH * 0.16));
+  const cat = view.categories[view.activeCategory] ?? view.categories[0];
+  const pageCount = rop5ExtraPageCount(view);
+  const page = Math.min(view.page, pageCount - 1);
+  const ctx = { surfW, surfH, sx, sy, bottomH, page, pageCount };
+  const rows = [];
+  if (view.activeCategory === ROP5_EXTRA_CATEGORY.ARTWORK
+    || view.activeCategory === ROP5_EXTRA_CATEGORY.SOUNDTRACK) {
+    rows.push(...extraFolderRows(view, surfW, surfH));
+  }
+  rows.push(...extraPageItemRows(view, cat, ctx));
+  if (view.activeCategory === ROP5_EXTRA_CATEGORY.ENDING) {
+    rows.push(extraReplayRow(surfW, surfH));
+  }
+  rows.push(...extraPageBottomRows(view, ctx));
+  return Object.freeze(rows);
+}
+
+function extraHubActivate(view, row) {
+  const category = row.category ?? row.id;
+  if (!Number.isInteger(category) || !view.categories?.[category]) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-unknown-category' }]) };
+  }
+  const def = extraCategoryDef(category);
+  const next = Object.freeze({
+    ...view,
+    activeCategory: category,
+    page: 0,
+    selected: -1,
+    hub: false,
+    formId: ROP5_EXTRA_FIRST_PAGE_FORM + category,
+    menu: def?.key ?? 'ending',
+    folderIndex: 0,
+    fullscreen: false,
+    artworkFullscreen: false,
+    fullscreenArtwork: null,
+    subformTick: 0,
+    closingTick: 0,
+    closingState: null,
+    playTick: 0,
+    bgmTick: 0,
+  });
+  // Every hub button (__CloseForm(1..4) -> PlayUISoundFx(98)): the close
+  // selector leads, then the click, then the page opens. The router runs
+  // Form 48's genuine 9-tick `22:2` close between the prefix and the page
+  // open; the soundtrack page's StartUp additionally stops BGM channel 0.
+  const fx = [
+    { type: 'extra-category', category },
+    { type: 'sound', id: 98 },
+    { type: 'extra-page-open', formId: next.formId },
+  ];
+  if (category === ROP5_EXTRA_CATEGORY.SOUNDTRACK) {
+    fx.push({ type: 'extra-bgm-stop', category, index: -1, bgmId: null });
+  }
+  return {
+    view: next,
+    fx: Object.freeze(fx),
+  };
+}
+
+function extraCancelActivate(view) {
+  // CloseBtn plays ui_sound(99) on both the hub close and the page back.
+  if (extraIsHub(view)) {
+    return { view, fx: Object.freeze([{ type: 'sound', id: 99 }, { type: 'close' }]) };
+  }
+  const fromCategory = view.activeCategory;
+  const def = extraCategoryDef(fromCategory);
+  const next = Object.freeze({
+    ...view,
+    hub: true,
+    formId: ROP5_EXTRA_HUB_FORM,
+    menu: 'hub',
+    selected: -1,
+    fullscreen: false,
+    artworkFullscreen: false,
+    fullscreenArtwork: null,
+    subformTick: 0,
+    closingState: null,
+    closingTick: 0,
+    ...(fromCategory === 3 ? {
+      playing: false, playingIndex: -1, playingBgmId: null, bgmPlaying: false, bgmTrackId: null,
+      playTick: 0, bgmTick: 0,
+    } : {}),
+  });
+  return {
+    view: next,
+    fx: Object.freeze([
+      { type: 'sound', id: 99 },
+      { type: 'extra-hub', fromCategory, fromKey: def?.key ?? null },
+    ]),
+  };
+}
+
+function extraArtworkFullscreenFor(view, idx, row = null) {
+  const item = view.categories?.[ROP5_EXTRA_CATEGORY.ARTWORK]?.items?.[idx] ?? null;
+  const candidates = [item?.imgSet, item?.spriteSetNo, row?.spriteSetNo, row?.imgSet];
+  let spriteSetNo = null;
+  for (const value of candidates) {
+    if (Number.isInteger(value)) { spriteSetNo = value; break; }
+  }
+  const title = item?.title ?? row?.title ?? '';
+  return Object.freeze({
+    spriteSetNo,
+    title: typeof title === 'string' ? title : '',
+    idx: Number.isInteger(idx) ? idx : -1,
+  });
+}
+
+function extraArtworkActivate(view, row) {
+  const back = extraArtworkFullscreenFor(view, row.id, row);
+  return {
+    view: Object.freeze({
+      ...view,
+      selected: row.id,
+      fullscreen: true,
+      artworkFullscreen: true,
+      fullscreenArtwork: back,
+    }),
+    fx: Object.freeze([
+      { type: 'extra-select', category: ROP5_EXTRA_CATEGORY.ARTWORK, index: row.id },
+      { type: 'extra-fullscreen', fullscreen: true, category: ROP5_EXTRA_CATEGORY.ARTWORK, index: row.id, fullscreenArtwork: back },
+    ]),
+  };
+}
+
+function extraSoundtrackActivate(view, row) {
+  const category = ROP5_EXTRA_CATEGORY.SOUNDTRACK;
+  const item = view.categories?.[category]?.items?.[row.id] ?? null;
+  const bgmId = item?.bgmId ?? row.bgmId ?? null;
+  const wasPlaying = (view.bgmPlaying === true || view.playing === true) && view.playingIndex === row.id;
+  if (wasPlaying) {
+    return {
+      view: Object.freeze({
+        ...view,
+        selected: row.id,
+        playing: false,
+        playingIndex: -1,
+        playingBgmId: null,
+        bgmPlaying: false,
+        bgmTrackId: null,
+        playTick: 0,
+        bgmTick: 0,
+      }),
+      fx: Object.freeze([
+        { type: 'sound', id: 98 },
+        { type: 'extra-bgm-stop', category, index: row.id, bgmId },
+        { type: 'extra-select', category, index: row.id, stop: true },
+      ]),
+    };
+  }
+  const trackId = Number.isInteger(bgmId) ? bgmId : null;
+  return {
+    view: Object.freeze({
+      ...view,
+      selected: row.id,
+      playing: true,
+      playingIndex: row.id,
+      playingBgmId: trackId,
+      bgmPlaying: true,
+      bgmTrackId: trackId,
+      playTick: 0,
+      bgmTick: 0,
+    }),
+    // Native `_Proc_FileSelected` (Form 52): ui_sound(98) -> bgm_stop(0)
+    // -> bgm_play(track). The stop leg precedes the select so the host
+    // stops channel 0 before starting the picked track.
+    fx: Object.freeze([
+      { type: 'sound', id: 98 },
+      { type: 'extra-bgm-stop', category, index: row.id, bgmId },
+      { type: 'extra-select', category, index: row.id },
+    ]),
+  };
+}
+
+function extraItemActivate(view, row) {
+  if (!row.unlocked) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-item-locked' }]) };
+  const category = view.activeCategory;
+  if (category === ROP5_EXTRA_CATEGORY.ARTWORK) return extraArtworkActivate(view, row);
+  if (category === ROP5_EXTRA_CATEGORY.SOUNDTRACK) return extraSoundtrackActivate(view, row);
+  return {
+    view: Object.freeze({ ...view, selected: row.id, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null }),
+    fx: Object.freeze([{ type: 'extra-select', category, index: row.id }]),
+  };
+}
+
+function extraSoundButtonActivate(view) {
+  const list = view.categories[view.activeCategory]?.items ?? [];
+  let idx = view.selected;
+  if (!Number.isInteger(idx) || idx < 0) {
+    idx = list.findIndex((entry) => entry?.unlocked);
+    if (idx < 0) {
+      return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-sound-no-selection' }]) };
+    }
+  }
+  const item = list[idx] ?? null;
+  if (!item || !item.unlocked) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-item-locked' }]) };
+  }
+  const bgmId = Number.isInteger(item.bgmId) ? item.bgmId : null;
+  const playing = view.bgmPlaying === true || view.playing === true;
+  if (playing) {
+    return {
+      view: Object.freeze({
+        ...view,
+        selected: idx,
+        playing: false,
+        playingIndex: -1,
+        playingBgmId: null,
+        bgmPlaying: false,
+        bgmTrackId: null,
+        playTick: 0,
+        bgmTick: 0,
+      }),
+      fx: Object.freeze([
+        { type: 'sound', id: 98 },
+        { type: 'extra-bgm-stop', category: view.activeCategory, index: idx, bgmId: item.bgmId ?? null },
+        { type: 'extra-select', category: view.activeCategory, index: idx, stop: true },
+      ]),
+    };
+  }
+  return {
+    view: Object.freeze({
+      ...view,
+      selected: idx,
+      playing: true,
+      playingIndex: idx,
+      playingBgmId: bgmId,
+      bgmPlaying: true,
+      bgmTrackId: bgmId,
+      playTick: 0,
+      bgmTick: 0,
+    }),
+    // Same native file-select sequence as extraSoundtrackActivate:
+    // ui_sound(98) -> bgm_stop(0) -> bgm_play(track).
+    fx: Object.freeze([
+      { type: 'sound', id: 98 },
+      { type: 'extra-bgm-stop', category: view.activeCategory, index: idx, bgmId: item.bgmId ?? null },
+      { type: 'extra-select', category: view.activeCategory, index: idx },
+    ]),
+  };
+}
+
+function extraFullscreenToggle(view, row) {
+  if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-fullscreen-no-selection' }]) };
+  const hasArtwork = view.fullscreenArtwork !== null && typeof view.fullscreenArtwork === 'object';
+  const closing = view.fullscreen === true || view.artworkFullscreen === true || hasArtwork;
+  if (closing) {
+    return {
+      view: Object.freeze({ ...view, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null }),
+      fx: Object.freeze([{ type: 'extra-fullscreen', fullscreen: false, category: view.activeCategory, index: view.selected }]),
+    };
+  }
+  const back = extraArtworkFullscreenFor(view, view.selected, row);
+  return {
+    view: Object.freeze({ ...view, fullscreen: true, artworkFullscreen: true, fullscreenArtwork: back }),
+    fx: Object.freeze([{ type: 'extra-fullscreen', fullscreen: true, category: view.activeCategory, index: view.selected, fullscreenArtwork: back }]),
+  };
+}
+
+function extraFolderActivate(view, row) {
+  const folder = Number.isInteger(row.folderIndex) ? row.folderIndex : row.id;
+  return {
+    view: Object.freeze({ ...view, folderIndex: folder, page: 0, selected: -1 }),
+    fx: Object.freeze([{ type: 'extra-folder', category: view.activeCategory, folder }]),
+  };
+}
+
+function extraPageStepActivate(view, row, pageCount) {
+  if (row.disabled) {
+    return {
+      view,
+      fx: Object.freeze([{ type: 'refusal', reason: row.kind === 'prev' ? 'rop5-extra-page-min' : 'rop5-extra-page-max' }]),
+    };
+  }
+  const page = row.kind === 'prev' ? view.page - 1 : Math.min(view.page + 1, pageCount - 1);
+  return {
+    view: Object.freeze({ ...view, page, selected: -1 }),
+    fx: Object.freeze([{ type: 'extra-page', page }]),
+  };
+}
+
+function extraSpecialRowActivate(view, row) {
+  if (row.kind === 'fullscreen') return extraFullscreenToggle(view, row);
+  if (row.kind === 'fullscreen-close') {
+    return {
+      view: Object.freeze({ ...view, fullscreen: false, artworkFullscreen: false, fullscreenArtwork: null }),
+      fx: Object.freeze([{ type: 'extra-fullscreen', fullscreen: false, category: ROP5_EXTRA_CATEGORY.ARTWORK, index: view.selected }]),
+    };
+  }
+  if (row.kind === 'kakao-story') {
+    const back = view.fullscreenArtwork && typeof view.fullscreenArtwork === 'object' ? view.fullscreenArtwork : null;
+    return {
+      view,
+      fx: Object.freeze([{
+        type: 'extra-kakao-story', category: ROP5_EXTRA_CATEGORY.ARTWORK,
+        index: back?.idx ?? view.selected, spriteSetNo: back?.spriteSetNo ?? null, title: back?.title ?? '',
+      }]),
+    };
+  }
+  if (row.kind === 'replay') {
+    const item = view.categories?.[ROP5_EXTRA_CATEGORY.ENDING]?.items?.[view.selected] ?? null;
+    return {
+      view,
+      fx: Object.freeze([{
+        type: 'extra-replay', category: ROP5_EXTRA_CATEGORY.ENDING,
+        index: view.selected, title: item?.title ?? null,
+      }]),
+    };
+  }
+  if (row.kind === 'play') {
+    if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-sound-no-selection' }]) };
+    return extraSoundButtonActivate(view);
+  }
+  return null;
+}
+
+export function rop5ExtraActivate(view, row) {
+  checkExtraView(view);
+  if (!row || !row.kind) fail('extra-row', 'activate needs an Extra row');
+  if (row.kind === 'medallion' || row.kind === 'tab') {
+    if (extraIsHub(view) || row.kind === 'medallion') return extraHubActivate(view, row);
+    return { view: Object.freeze({ ...view, activeCategory: row.id, page: 0, selected: -1, fullscreenArtwork: null, fullscreen: false, artworkFullscreen: false }), fx: Object.freeze([{ type: 'extra-category', category: row.id }]) };
+  }
+  if (row.kind === 'folder') return extraFolderActivate(view, row);
+  if (row.kind === 'prev' || row.kind === 'next') {
+    return extraPageStepActivate(view, row, rop5ExtraPageCount(view));
+  }
+  if (row.kind === 'cancel') return extraCancelActivate(view);
+  const special = extraSpecialRowActivate(view, row);
+  if (special) return special;
+  if (row.kind === 'item') return extraItemActivate(view, row);
+  return { view, fx: Object.freeze([{ type: 'refusal', reason: `rop5-extra-unknown-row:${row.kind}` }]) };
+}
+
+/* ---------------- [P5-UI-24] offline RouteMap / Help notices ---------------- */
+
+export const ROP5_OFFLINE_ROUTE_NOTICES = Object.freeze({
+  postbox: '오프라인 모드에서는 우편함을 사용할 수 없습니다.',
+  pointshop: '오프라인 모드에서는 상점/충전을 사용할 수 없습니다.',
+  cpipop: '오프라인 모드에서는 CPI 혜택을 사용할 수 없습니다.',
+  GiftBoxBtn: '오프라인 모드에서는 우편함을 사용할 수 없습니다.',
+  CPI_Icon: '오프라인 모드에서는 CPI 혜택을 사용할 수 없습니다.',
+  FilmBuyBtn: '오프라인 모드에서는 필름 상점을 사용할 수 없습니다.',
+  TokenBuyBtn: '오프라인 모드에서는 토큰 충전을 사용할 수 없습니다.',
+  CashBuyBtn: '오프라인 모드에서는 캐시 충전을 사용할 수 없습니다.',
+});
+
+export const ROP5_OFFLINE_HELP_TEXT = '오프라인 모드에서는 도움말 웹뷰를 열 수 없습니다.\n게임 메뉴의 기능은 그대로 사용할 수 있습니다.';
+
+/** [P5-G09] offline notice for the intuition buttons (inquiry/insight/CommonPopup). */
+export const ROP5_OFFLINE_INTUITION_TEXT = '오프라인 모드에서는 직감 힌트를 사용할 수 없습니다.\n단서를 모아 직접 추리해 보세요.';
+
+/** [P5-G27] offline notice for the account rows (Logout/Withdrawal/CustomerCenter). */
+export const ROP5_OFFLINE_ACCOUNT_TEXT = '오프라인 모드에서는 계정 관련 기능을 사용할 수 없습니다.\n로그아웃·회원탈퇴·고객센터는 온라인에서 이용해 주세요.';
+export const ROP5_STORY_CONFIRM_TEXT_ROW = 135;
+
+/** Native top-right close rect for offline Forms 62..64 (and profile/boasting). */
+const ROP5_OFFLINE_CLOSE_BASE = { x: 830, y: 0, w: 130, h: 130 };
+Object.defineProperty(ROP5_OFFLINE_CLOSE_BASE, 'panel', { value: 'CloseBtn', enumerable: false });
+Object.defineProperty(ROP5_OFFLINE_CLOSE_BASE, 'rect', { value: ROP5_OFFLINE_CLOSE_BASE, enumerable: false });
+export const ROP5_OFFLINE_CLOSE_RECT = Object.freeze(ROP5_OFFLINE_CLOSE_BASE);
+function offlineScreenEntry(formId, screen) {
+  const closeRow = Object.freeze({ panel: 'CloseBtn', reg: 0, rect: ROP5_OFFLINE_CLOSE_RECT });
+  return Object.freeze({
+    formId,
+    screen,
+    closeRect: ROP5_OFFLINE_CLOSE_RECT,
+    closePanel: 'pnlTouch_CloseBtn',
+    CloseBtn: ROP5_OFFLINE_CLOSE_RECT,
+    closeBtn: ROP5_OFFLINE_CLOSE_RECT,
+    rows: Object.freeze([closeRow]),
+  });
+}
+export const ROP5_OFFLINE_SCREENS = Object.freeze({
+  shop: offlineScreenEntry(62, 'shop'),
+  invitation: offlineScreenEntry(63, 'invitation'),
+  friend: offlineScreenEntry(64, 'friend'),
+  boasting: offlineScreenEntry(67, 'boasting'),
+  profile: offlineScreenEntry(66, 'profile'),
+});

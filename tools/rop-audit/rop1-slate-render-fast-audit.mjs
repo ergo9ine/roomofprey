@@ -13,7 +13,7 @@ import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { readPack1ApkMember } from './rop1-opening-resource-fast-audit.mjs';
 import { readSlateGeometry, readSlateTouchContract, NativeSlateTouch } from './rop1-slate-touch-fast-audit.mjs';
 import { decodeVisibilityPng } from './rop1-room-visibility-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, createMiniExitDomFactory, createMiniExitHost, loadMiniExitModules } from './rop1-mini-exit-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { attachAuditRaster, countPixelDifferences } from './rop1-raster-canvas.mjs';
@@ -226,7 +226,7 @@ export async function runSlateRenderAudit(root, { measureSource = true } = {}) {
   const corpus = readVmCorpus(root, modules);
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets/manifest.json'), 'utf8'));
   const art = loadSlateRasters(root, vfs, geometry, manifest);
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const playback = await replaySlateRenders(root, host, modules, geometry, art), after = measureSource ? fingerprint(root) : null;
   const toolsUnchanged = names.every((n, i) => sha(readFileSync(resolve(HERE, n))) === hashes[i]);
   const inputsUnchanged = art.paths.every(p => sha(readFileSync(p.path)) === p.sha256) && sha(readFileSync(resolve(root, 'roomofprey1_64bit_v6.apk'))) === sha(apk);

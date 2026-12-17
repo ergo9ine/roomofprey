@@ -2,7 +2,7 @@
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { advanceRoP3Audio, applyVolumeOption, createRoP3AudioAdapter, initialRoP3AudioState, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_LEVEL_MAX, withVolumeLevel } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { createMiniGame, miniFrame, miniKeyPressed, POPUP as MG_POPUP } from '../../../src/packs/rop3/core/minigames/index.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
 import { getSwitchEventRop3 } from '../../../src/packs/rop3/core/state.js';
@@ -15,21 +15,20 @@ import { advanceMotion3, cellHasDrawables3, createLoadedMotionState3, createMoti
 import { bgiRecordName, COL_BOX_SENTINEL, containerChildCount3, getCell3, getMaxFrame3, IMAGE_CHILD_STRIDE, imageOfDefinition, loadRoP3ParsedSprites, overlayNamesForPlacement3, parseSpriteRecord3, particleTriple, projectToSpec3, ROOM_EVENT_ID_NONE, SECOND_SET_ID_DELTA, simulateRuntimeCollision3, spritePair } from '../../../src/packs/rop3/resources/sprites.js';
 import { decodeTextBank, getText, loadShellTexts, ROP3_FONT_IDENTITY_TO_ROP2, ROP3_SHELL_TEXT_BANKS, ROP3_TEXT_BANK_RECORDS } from '../../../src/packs/rop3/resources/texts.js';
 import { ACT_BASE, ANCHOR_RULES, createRoP3Stu, decodeTouchLayout, resolveOrigin, ROP3_SCREEN, TOUCH_PRESS, TOUCH_RELEASE } from '../../../src/packs/rop3/resources/touch-layout.js';
-import { laneWithOptionCells, OPTION_LANE_DEFAULTS, optionCellsFromLane, optionCellsOf, optionTapOutcome, optRowFromAct, readOptionsLane, writeOptionsLane } from '../../../src/packs/rop3/ui/options.js';
+import { laneWithOptionCells, OPTION_LANE_DEFAULTS, optionCellsFromLane, optionCellsOf, optionTapOutcome, optRowFromAct, readOptionsLane, writeOptionsLane } from '../../../src/packs/rop3/core/options.js';
 import { createRoP3QuickSaveMachine } from '../../../src/packs/rop3/ui/quicksave.js';
 import { createRoP3SavesAdapter } from '../../../src/packs/rop3/ui/saves.js';
 import { ALPHA_DOMAINS, alphaFraction, assertAlpha255, assertAlphaPct } from '../../../src/platform/primitives/alpha-domains.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { makeSoftwareCanvas } from '../../helpers/rop2-pixel-oracle.mjs';
-import { parse } from 'espree';
+import { createRop3HostContext, makeStubRenderer } from '../../helpers/rop3-host-test-harness.js';
 import assert from 'node:assert/strict';
 import crypto, { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 // --- tests/rop3-sprite.test.js ---
@@ -1117,26 +1116,6 @@ await __suiteDescribe("rop3-terminal-mainframe-counter", async () => {
 const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
 const readAsset = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets3', rel), 'utf8'));
 
-function extractSliceFromApp(appSource) {
-  const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  let fnSlice = null;
-
-  function walk(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3GameSlice') {
-      fnSlice = appSource.slice(...node.range);
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  }
-
-  walk(ast);
-  assert.ok(fnSlice, 'rop3GameSlice must be declared in src/app.js');
-  return fnSlice;
-}
-
 test('S17-V03: MainFrame_Process 1001->0 wrap rule and export on boot', async () => {
   const sw = makeSoftwareCanvas(240, 400);
   const boot = await createRoP3Boot({
@@ -1230,15 +1209,19 @@ test('S17-V03: Terminal frames advance shared MainFrame counter and preserve ret
   );
 });
 
-test('S17-V03: rop3GameSlice steps rop3.stepMainFrame across game slices', () => {
-  const appSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const fnSlice = extractSliceFromApp(appSource);
+test('S17-V03: rop3GameSlice steps rop3.stepMainFrame across game slices', async () => {
+  let steps = 0;
+  const { c, dispose } = createRop3HostContext({
+    rop3: { stepMainFrame: () => { steps += 1; } },
+  });
 
-  assert.match(
-    fnSlice,
-    /rop3\.stepMainFrame\?\.?\(\)/,
-    'rop3GameSlice in src/app.js must step rop3.stepMainFrame() on every host game slice',
-  );
+  await c.rop3GameSlice();
+  assert.equal(steps, 1,
+    'rop3GameSlice in the modular frame loop steps rop3.stepMainFrame() on every host game slice');
+
+  await c.rop3GameSlice();
+  assert.equal(steps, 2, 'the shared MainFrame_Process counter steps once per host game slice');
+  dispose();
 });
 });
 
@@ -1258,128 +1241,85 @@ await __suiteDescribe("rop3-terminal-mission-popup", async () => {
  * active gameover and credits frames.
  */
 
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-
-function extractAppFunctions(appSource) {
-  const ast = parse(appSource, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  let fnPaintFrame = null;
-  let fnOverlay = null;
-
-  function walk(node) {
-    if (!node || typeof node !== 'object') return;
-    if (node.type === 'FunctionDeclaration') {
-      if (node.id?.name === 'rop3PaintFrame') fnPaintFrame = appSource.slice(...node.range);
-      if (node.id?.name === 'rop3PaintMissionPopupOverlay') fnOverlay = appSource.slice(...node.range);
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach(walk);
-      else if (v && typeof v === 'object') walk(v);
-    }
-  }
-
-  walk(ast);
-  assert.ok(fnPaintFrame, 'rop3PaintFrame must be present in src/app.js');
-  return { fnPaintFrame, fnOverlay };
+/**
+ * Build the real modular host context for one terminal frame: the owner
+ * adapters are injected through the harness contract (they replace the installed
+ * host set), the toast op list is published in the live `frame.waitOverlayPop`
+ * cell, and the catalog/font art seams the mission-pop painter reads are fed a
+ * one-line font so the real painter reports a full paint.
+ * @param {any} hostAdapters
+ * @returns {{ c: any, canvas: any, dispose: () => void }}
+ */
+function terminalMissionPopHost(hostAdapters) {
+  const canvas = { dataset: {} };
+  const { c, dispose } = createRop3HostContext({
+    canvas,
+    renderer: makeStubRenderer(),
+    hostAdapters,
+    cOverrides: { rop3ShellCatalog: () => 'MISSION 4' },
+  });
+  c.state.frame.waitOverlayPop = [{ kind: 'text', role: 'title', missionId: 4 }];
+  c.state.art.hostArt = {
+    banks: {},
+    font: { font: {}, layout: () => ({ pages: [{ lines: [{ lineIndex: 0, width: 10 }] }] }) },
+  };
+  return { c, canvas, dispose };
 }
 
 test('S17-06: rop3PaintFrame paints mission popup overlay over active gameover frame', () => {
-  const appSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const { fnPaintFrame, fnOverlay } = extractAppFunctions(appSource);
+  let paintedGameOver = 0;
+  const { c, canvas, dispose } = terminalMissionPopHost({
+    gameover: {
+      status: () => ({ mounted: true, running: true }),
+      paint: () => { paintedGameOver += 1; },
+    },
+    credits: { status: () => ({ mounted: false, running: false }) },
+  });
 
-  assert.ok(
-    fnOverlay,
-    'rop3PaintMissionPopupOverlay must be declared in src/app.js to paint mission popups during terminal frames',
+  assert.equal(
+    typeof c.rop3PaintMissionPopupOverlay,
+    'function',
+    'rop3PaintMissionPopupOverlay must be installed by the modular frame loop to paint mission popups during terminal frames',
   );
 
-  const canvas = { dataset: {} };
-  let paintedGameOver = 0;
-  let paintedMissionPop = 0;
-
-  const context = {
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3Host: {
-      gameover: {
-        status: () => ({ mounted: true, running: true }),
-        paint: () => { paintedGameOver += 1; },
-      },
-      credits: { status: () => ({ mounted: false, running: false }) },
-    },
-    rop3WaitOverlayPop: [{ kind: 'text', role: 'title', missionId: 4 }],
-    renderer: { ctx: {} },
-    paintRoP3MissionPop: (ctx, ops) => {
-      paintedMissionPop += 1;
-      return { painted: ops.length, missing: [] };
-    },
-    canvas,
-    rop3HostArt: null,
-    getMissionTitle: null,
-    rop3ShellCatalog: null,
-    rop3ShellText: null,
-  };
-
-  const script = `${fnOverlay}\n${fnPaintFrame}\nrop3PaintFrame();`;
-  vm.runInNewContext(script, context);
+  c.rop3PaintFrame();
+  const audit = JSON.parse(canvas.dataset.rop3MissionPopPaint);
+  dispose();
 
   assert.equal(paintedGameOver, 1, 'gameover adapter paint was called');
   assert.equal(
-    paintedMissionPop,
+    audit.painted,
     1,
     'native MainFrame_Render @0x6e674 tail-calls MissionData_drawPop over gameover frame',
   );
-  assert.equal(
-    canvas.dataset.rop3MissionPopPaint,
-    '{"painted":1,"missing":[]}',
-    'mission pop audit recorded in dataset.rop3MissionPopPaint',
-  );
+  assert.deepEqual(audit, { painted: 1, missing: [] },
+    'mission pop audit recorded in dataset.rop3MissionPopPaint');
 });
 
 test('S17-06: rop3PaintFrame paints mission popup overlay over active credits frame', () => {
-  const appSource = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const { fnPaintFrame, fnOverlay } = extractAppFunctions(appSource);
-
-  assert.ok(fnOverlay, 'rop3PaintMissionPopupOverlay must be declared');
-
-  const canvas = { dataset: {} };
   let paintedCredits = 0;
-  let paintedMissionPop = 0;
-
-  const context = {
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3Host: {
-      gameover: { status: () => ({ mounted: false, running: false }) },
-      credits: {
-        status: () => ({ mounted: true, running: true }),
-        paint: () => { paintedCredits += 1; },
-      },
+  const { c, canvas, dispose } = terminalMissionPopHost({
+    gameover: { status: () => ({ mounted: false, running: false }) },
+    credits: {
+      status: () => ({ mounted: true, running: true }),
+      paint: () => { paintedCredits += 1; },
     },
-    rop3WaitOverlayPop: [{ kind: 'text', role: 'title', missionId: 4 }],
-    renderer: { ctx: {} },
-    paintRoP3MissionPop: (ctx, ops) => {
-      paintedMissionPop += 1;
-      return { painted: ops.length, missing: [] };
-    },
-    canvas,
-    rop3HostArt: null,
-    getMissionTitle: null,
-    rop3ShellCatalog: null,
-    rop3ShellText: null,
-  };
+  });
 
-  const script = `${fnOverlay}\n${fnPaintFrame}\nrop3PaintFrame();`;
-  vm.runInNewContext(script, context);
+  assert.equal(typeof c.rop3PaintMissionPopupOverlay, 'function',
+    'rop3PaintMissionPopupOverlay must be installed');
+
+  c.rop3PaintFrame();
+  const audit = JSON.parse(canvas.dataset.rop3MissionPopPaint);
+  dispose();
 
   assert.equal(paintedCredits, 1, 'credits adapter paint was called');
   assert.equal(
-    paintedMissionPop,
+    audit.painted,
     1,
     'native MainFrame_Render @0x6e674 tail-calls MissionData_drawPop over credits frame',
   );
-  assert.equal(
-    canvas.dataset.rop3MissionPopPaint,
-    '{"painted":1,"missing":[]}',
-  );
+  assert.deepEqual(audit, { painted: 1, missing: [] });
 });
 });
 
@@ -1731,7 +1671,11 @@ const HERE = path.dirname(fileURLToPath(__TESTS_URL));
 const ROOT = path.join(HERE, '..');
 const FIXTURE = JSON.parse(fs.readFileSync(
   path.join(HERE, 'fixtures', 'rop3-timer-map-faithful', 'native-words.json'), 'utf8'));
-const appSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/index.js'), 'utf8');
+// The modular host lanes that own the wiring this suite pins (RW-1 cut-over:
+// the behaviour lives in host/*.js, not in the former src/app.js monolith).
+const hostFrameSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3', 'host', 'frame-loop.js'), 'utf8');
+const hostMiniSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3', 'host', 'minigames.js'), 'utf8');
+const hostSessionSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3', 'host', 'session-bridge.js'), 'utf8');
 const NATIVE_LIB = path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32');
 const BIN = fs.readFileSync(NATIVE_LIB);
 const u32 = (va) => BIN.readUInt32LE(va);
@@ -2552,22 +2496,26 @@ test('SB-03/P3-C04: in-room quicksave freezes chapter/R until dismiss (real sess
 test('SB-03/P3-C04: host wiring banks the transition frame and never ticks under the quicksave notice', () => {
   // Supplemental seam inventory. The actual host branches and ordering
   // execute with the VM/reducers/save codec in rop3-sb03-boundaries.test.js.
-  assert.match(appSrc, /miniStateAfter\.popup === ROP3_MG_POPUP\.PLAY && !miniStateAfter\.done\) \{\s*rop3Session\.minigameAdvanceClock\(sliceWallMs\);/,
+  assert.match(hostFrameSrc, /miniStateAfter\.popup === ROP3_MG_POPUP\.PLAY && !miniStateAfter\.done\) \{\s*c\.state\.session\.sessionObj\.minigameAdvanceClock\(sliceWallMs\);/,
     'PLAY frames still accrue through drawTimer(1), on the room slice wall');
-  assert.match(appSrc, /!doneBeforeStep && \(s\.done \|\| \(popupBeforeStep === 'play' && s\.popup !== 'play'\)\)/,
+  assert.match(hostMiniSrc, /!\(s\.done \|\| \(popupBefore === 'play' && s\.popup !== 'play'\)\)/,
     'rop3MiniStep banks at every SetPop/Exit instant (including result -> done)');
-  assert.match(appSrc, /minigameBankClock\(deltaMs\) \{\s*try \{ rop3\.session\.bankRoP3Timers\(deltaMs\);/,
+  assert.match(hostSessionSrc, /function rop3MinigameBankClock\(c, deltaMs\) \{\s*try \{ c\.rop3\.session\.bankRoP3Timers\(deltaMs\);/,
     'rop3Session exposes the TimerPause(1) bank lane for transitions');
-  assert.match(appSrc, /pauseRoP3Timers\(flag\) \{\s*try \{[\s\S]{0,2000}?flag === true[\s\S]{0,800}?rop3\.session\.bankRoP3Timers\(wholeMs\)/,
+  assert.match(hostSessionSrc, /function rop3PauseBanksEligible\(c, flag, options\) \{[\s\S]{0,200}?if \(flag !== true\) return false;/,
+    'the pause seam only banks for flag === true (a flagless call resumes)');
+  assert.match(hostSessionSrc, /const bankEligible = rop3PauseBanksEligible\(c, flag, options\);[\s\S]{0,200}?if \(bankEligible\) \{[\s\S]{0,200}?rop3BankRoomTimers\(c, boundaryMs\);/,
     'the pause seam samples the boundary and banks pending running room time at modal opening');
-  assert.match(appSrc, /&& !\(snap\.wait === null && rop3Host\.saves\?\.quickSavePopup\)\) \{/,
+  assert.match(hostSessionSrc, /function rop3BankRoomTimers\(c, boundaryMs\) \{[\s\S]{0,1400}?c\.rop3\.session\.bankRoP3Timers\(wholeMs\);/,
+    'the pause bank forwards the whole pending ms to the VM TimerPause(1) lane');
+  assert.match(hostFrameSrc, /&& !\(snap\.wait === null && host\.saves\?\.quickSavePopup\)\) \{/,
     'room-idle slices do not tick (resume+accrue+poll) under the quicksave notice');
   const quicksaveSrc = fs.readFileSync(path.join(ROOT, 'src/packs/rop3/ui/quicksave.js'), 'utf8');
   assert.ok(quicksaveSrc.includes("callSeam(this.session, 'pauseRoP3Timers', true)"),
     'the machine passes flag = true (QuickSave_OnMsgOpen r0 = 1)');
-  const stepBody = appSrc.slice(appSrc.indexOf('function rop3MiniStep('), appSrc.indexOf('async function resolveRoP3Minigame('));
-  assert.ok(stepBody.indexOf('minigameBankClock') !== -1
-    && stepBody.indexOf('minigameBankClock') < stepBody.indexOf('resolveRoP3Minigame(s)'),
+  const stepBody = hostMiniSrc.slice(hostMiniSrc.indexOf('function rop3MiniStep('), hostMiniSrc.indexOf('async function resolveRoP3Minigame('));
+  assert.ok(stepBody.indexOf('bankRop3MiniTransition(') !== -1
+    && stepBody.indexOf('bankRop3MiniTransition(') < stepBody.indexOf('resolveRoP3Minigame('),
     'the step banks before the resolver unmounts (ExitMiniGame banks @0x7d578, loads @0x7d5a0)');
 });
 
@@ -3246,7 +3194,7 @@ await __suiteDescribe("rop3-volume-path-built", async () => {
  *
  * Port landing: src/packs/rop3/core/audio-policy.js (volumeLevel cell, options event,
  * per-play applyVolume, @0x8a2a4 twin in handle(), handleOptionRow) +
- * src/packs/rop3/ui/options.js (act->row decode, tap cycle, sob lane persistence
+ * src/packs/rop3/core/options.js (act->row decode, tap cycle, sob lane persistence
  * through the saves seam — `roomofprey3.profile` options[0..2]).
  * app.js itself is NOT edited (sibling ownership): the leaf mount is the
  * reported one-liner in src/app.js rop3LeafTap — see the analysis note.

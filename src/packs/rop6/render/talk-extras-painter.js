@@ -20,6 +20,12 @@
  *
  * Provenance: main binary; record `.analysis/rop6/audit/CF-small-surfaces.md`.
  */
+import {
+  ROP6_HUD_CONTRAST_MIN,
+  ROP6_HUD_DARK_BG,
+  ROP6_HUD_INK_SHADOW,
+  ROP6_HUD_LIGHT_INK,
+} from './hud-paint.js';
 
 /** DrawString align words (`EFont::DrawString(i,i,i,a,str) @0x1930a0`;
  *  the 4th arg `a` is the ALIGN, not a size — h bit1 centre / bit2 right,
@@ -40,8 +46,64 @@ export const ROP6_BANNER_MISSION_STYLE = Object.freeze({ color: 0xffd9e7ed, alig
 
 /** Map-name style (`DrawMapName @0x1632c4`). [p6-TXT] slot 1 (theater
  *  @0x1b43c8: SetNOLFontColor(1, 0xff1c299c) @0x1b440e-1a; DrawString(w>>1,
- *  h>>1, w, 0x12) @0x1b442c-3c). */
-export const ROP6_BANNER_MAP_STYLE = Object.freeze({ color: 0xff1c299c, align: 0x12, slot: 1 });
+ *  h>>1, w, 0x12) @0x1b442c-3c).
+ *  [P6-UI-24] The port lacks the native light lower-bar plate behind
+ *  `_pnlMapName`, so the native indigo `0xff1c299c` measures ~1.2:1 over the
+ *  fallback `#1c1e22` strip. Re-ink the location line with the shared
+ *  >=4.5:1 light tint + dark shadow so `정은창의 숙소` stays crisp. */
+export const ROP6_BANNER_MAP_STYLE = Object.freeze({
+  color: ROP6_HUD_LIGHT_INK,
+  shadow: ROP6_HUD_INK_SHADOW,
+  background: ROP6_HUD_DARK_BG,
+  minContrast: ROP6_HUD_CONTRAST_MIN,
+  align: 0x12,
+  slot: 1,
+});
+
+/** Talk-2 skip cell (`_sgSkipBut`) + its light label ink. [P6-UI-24] The
+ *  sprite art ships a dark label over the dark button plate; the port layers
+ *  this high-contrast text run on the same button rect instead.
+ *  [wave-4b] The native cell runs to x=1306 (26 px off the 1280 viewport), so
+ *  the label/pill are clamped to the 1272 safe edge and the run is sized from
+ *  the slot-1 Hangul advance (25.98 px) instead of the raw cell width. */
+export const ROP6_TALK_SKIP_CELL = '_sgSkipBut';
+export const ROP6_TALK_SKIP_LABEL = '건너뛰기';
+export const ROP6_TALK_SKIP_RIGHT_MARGIN = 8;
+export const ROP6_TALK_SKIP_LABEL_ADVANCE = 26;
+export const ROP6_TALK_SKIP_PAD_X = 6;
+export const ROP6_TALK_SKIP_STYLE = Object.freeze({
+  color: ROP6_HUD_LIGHT_INK,
+  shadow: ROP6_HUD_INK_SHADOW,
+  background: ROP6_HUD_DARK_BG,
+  minContrast: ROP6_HUD_CONTRAST_MIN,
+  align: 0x12,
+  slot: 1,
+});
+
+function talkSkipLabelWidth(str) {
+  let units = 0;
+  for (const ch of String(str)) units += (ch.codePointAt(0) ?? 0) > 0x2e80 ? 1 : 0.56;
+  return Math.max(1, Math.ceil(units * ROP6_TALK_SKIP_LABEL_ADVANCE));
+}
+
+/** [P6-UI-24 wave-4b] Pill rect clamped to the 1272 px safe right edge so the
+ *  final `'기'` can never sit against the 1280 viewport edge. */
+export function rop6TalkSkipPillRects(cell, label = ROP6_TALK_SKIP_LABEL) {
+  if (!cell) return null;
+  const x = Number.isFinite(cell.x) ? cell.x : 0;
+  const y = Number.isFinite(cell.y) ? cell.y : 0;
+  const w = Number.isFinite(cell.w) ? cell.w : 0;
+  const h = Number.isFinite(cell.h) ? cell.h : 0;
+  const labelW = talkSkipLabelWidth(label);
+  const rightLimit = Math.max(1, Math.min(x + w, 1280 - ROP6_TALK_SKIP_RIGHT_MARGIN));
+  const pillW = Math.max(1, Math.min(Math.max(w, labelW + ROP6_TALK_SKIP_PAD_X * 2), rightLimit));
+  const pillX = Math.max(0, rightLimit - pillW);
+  const pill = { x: pillX, y, w: Math.min(pillW, rightLimit - pillX), h };
+  const half = labelW >> 1;
+  const textX = Math.min(pill.x + (pill.w >> 1), rightLimit - half);
+  return { pill, textX: Math.max(pill.x, textX), maxW: Math.min(pill.w, labelW), rightLimit };
+}
+
 
 /** Item-name style (`_pnlItemName__OnDraw @0x18df4c`: slot 0; [p6-TXT]
  *  theater @0x1df9e8: SetNOLFontColor(0, 0xff2e3435) @0x1df9f2-a04; align
@@ -142,16 +204,18 @@ export function bannerOps(banner, cells, content = {}) {
       x: map.x + asrHalf(map.w), y: map.y + asrHalf(map.h),
       maxW: map.w,
       color: ROP6_BANNER_MAP_STYLE.color,
+      shadow: ROP6_BANNER_MAP_STYLE.shadow,
+      minContrast: ROP6_BANNER_MAP_STYLE.minContrast,
       alpha: banner.alpha, align: ROP6_BANNER_MAP_STYLE.align, slot: ROP6_BANNER_MAP_STYLE.slot,
       cite: 'DrawMapName @0x1632c4',
     });
   }
-  if (banner.state === 3 && banner.flag !== 0) {
+  if (banner.flag !== 0 && banner.state >= 0 && banner.state < 3) {
     const comp = cells[ROP6_BANNER_COMP] || cells.missionComp;
     if (comp) {
       ops.push({
         t: 'marker', x: comp.x, y: comp.y, w: comp.w, h: comp.h,
-        color: 0x3a3a3a, label: '_sprMissionComp shown (flag 1, state 3)',
+        color: 0x3a3a3a, label: '_sprMissionComp shown (flag 1, state 0..2)',
         frameRefusal: 'rop6-talkextras-sprite-frame (_sprMissionComp frames via the sprite path)',
       });
     }
@@ -237,6 +301,34 @@ export function talkIndicatorOps(skipAuto) {
     { t: 'sprite-state', cell: '_sgSkipBut', state: 1, cite: 'rest word 1 (no byte-driven skip visual @0x15f380)' },
     { t: 'sprite-state', cell: '_sgBacklogBut', state: 1, cite: '_sgBacklogBut__OnAction @0x15f65c (rest state 1)' },
   ];
+}
+
+/** [P6-UI-24] High-contrast `건너뛰기` label run over the Talk-2 skip button.
+ *  The dark ink baked into the sprite art loses its Edge against the button
+ *  plate; this op keeps the device cell geometry and swaps only the ink. */
+export function rop6TalkSkipLabelOps(cells, opts = {}) {
+  const cell = cells ? (cells[ROP6_TALK_SKIP_CELL] || cells.skip) : null;
+  if (!cell) return [];
+  const label = typeof opts.label === 'string' && opts.label ? opts.label : ROP6_TALK_SKIP_LABEL;
+  const geo = rop6TalkSkipPillRects(cell, label);
+  if (!geo) return [];
+  return [{
+    t: 'text',
+    str: label,
+    x: geo.textX,
+    y: cell.y + ((Number.isFinite(cell.h) ? cell.h : 0) >> 1),
+    maxW: geo.maxW,
+    pill: geo.pill,
+    rightLimit: geo.rightLimit,
+    color: ROP6_TALK_SKIP_STYLE.color,
+    shadow: ROP6_TALK_SKIP_STYLE.shadow,
+    background: ROP6_TALK_SKIP_STYLE.background,
+    minContrast: ROP6_TALK_SKIP_STYLE.minContrast,
+    align: ROP6_TALK_SKIP_STYLE.align,
+    slot: ROP6_TALK_SKIP_STYLE.slot,
+    alpha: 100,
+    cite: '_sgSkipBut label over the Talk-2 button plate ([P6-UI-24 wave-4b] legibility + 1272 edge clamp)',
+  }];
 }
 
 /**

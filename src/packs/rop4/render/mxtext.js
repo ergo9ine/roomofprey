@@ -14,6 +14,74 @@
 import { hexToBytes } from '../../../platform/primitives/binary.js';
 import { createCp949EncoderFromCodes } from '../../../platform/primitives/cp949.js';
 
+function parseGlyphRaw(raw) {
+  return { dx: raw[0], dy: raw[1], w: raw[2], h: raw[3], fore: hexToBytes(raw[4]), bold: hexToBytes(raw[5]) };
+}
+
+/** Absolute fore points of a glyph (relative to the draw origin). */
+function mxForePoints(g) {
+  const pts = [];
+  for (let yy = 0; yy < g.h; yy += 1) {
+    for (let xx = 0; xx < g.w; xx += 1) {
+      if (bitAt(g.fore, yy * g.w + xx)) pts.push([g.dx + xx, g.dy + yy]);
+    }
+  }
+  return pts;
+}
+
+/** 8-neighbour dilation of `fore` minus `fore` itself (the mode-3 outline arm). */
+function mxDilatedPoints(fore) {
+  const own = new Set(fore.map(([x, y]) => `${x},${y}`));
+  const out = [];
+  for (const [x, y] of fore) {
+    for (let dy = -1; dy <= 1; dy += 1) {
+      for (let dx = -1; dx <= 1; dx += 1) {
+        if (!own.has(`${x + dx},${y + dy}`)) out.push([x + dx, y + dy]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Tight-bbox pack (the bake's `pack()`): both bitmaps share the bbox, zero-filled. */
+function packMxPoints(forePts, boldPts) {
+  const all = forePts.concat(boldPts);
+  if (all.length === 0) return { dx: 0, dy: 0, w: 0, h: 0, fore: new Uint8Array(0), bold: new Uint8Array(0) };
+  let x1 = Infinity; let x2 = -Infinity; let y1 = Infinity; let y2 = -Infinity;
+  for (const [x, y] of all) {
+    if (x < x1) x1 = x;
+    if (x > x2) x2 = x;
+    if (y < y1) y1 = y;
+    if (y > y2) y2 = y;
+  }
+  const w = x2 - x1 + 1;
+  const h = y2 - y1 + 1;
+  const size = Math.ceil((w * h) / 8);
+  const fore = new Uint8Array(size);
+  const bold = new Uint8Array(size);
+  const stamp = (bits, pts) => {
+    for (const [x, y] of pts) bits[((y - y1) * w + (x - x1)) >> 3] |= 0x80 >> (((y - y1) * w + (x - x1)) & 7);
+  };
+  stamp(fore, forePts);
+  stamp(bold, boldPts);
+  return { dx: x1, dy: y1, w, h, fore, bold };
+}
+
+/**
+ * Deterministically synthesize a mode-1 / mode-3 glyph from its mode-0 glyph
+ * (verified bit-exact against all 1313 baked mode-1/3 entries: mode 1 is
+ * `fore0 | {(x+1,y)}` with empty bold; mode 3 is `fore0` plus the
+ * 8-neighbour dilation of `fore0` as bold). The shipped atlas is never
+ * edited — synthesis only fills codes the bake missed (e.g. UI syllables
+ * absent from modes 1/3 while present in mode 0).
+ */
+export function synthesizeMxModeGlyph(mode, base) {
+  const fore = mxForePoints(base);
+  if (mode === 1) return packMxPoints(fore.concat(fore.map(([x, y]) => [x + 1, y])), []);
+  if (mode === 3) return packMxPoints(fore, mxDilatedPoints(fore));
+  return null;
+}
+
 /** Parse font-mx.json into a lookup {height, glyph(mode, code)}. */
 export function createMxFont(json) {
   if (!json || json.format !== 'roomofprey4-font-mx-v2') throw new TypeError('mxtext: font-mx.json (roomofprey4-font-mx-v2) required');
@@ -22,9 +90,16 @@ export function createMxFont(json) {
     const key = (mode << 24) | code;
     let g = cache.get(key);
     if (g !== undefined) return g;
-    const raw = json.modes[String(mode)]?.[code.toString(16)];
-    if (!raw) { cache.set(key, null); return null; }
-    g = { dx: raw[0], dy: raw[1], w: raw[2], h: raw[3], fore: hexToBytes(raw[4]), bold: hexToBytes(raw[5]) };
+    const hex = code.toString(16);
+    const raw = json.modes[String(mode)]?.[hex];
+    if (raw) {
+      g = parseGlyphRaw(raw);
+    } else if (mode === 1 || mode === 3) {
+      const raw0 = json.modes['0']?.[hex];
+      g = raw0 ? synthesizeMxModeGlyph(mode, parseGlyphRaw(raw0)) : null;
+    } else {
+      g = null;
+    }
     cache.set(key, g);
     return g;
   };

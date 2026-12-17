@@ -218,6 +218,35 @@ function parseBank(st, what) {
   return JSON.parse(st.bankJson);
 }
 
+// Stale-fixture compatibility for the ONE field the frozen banks predate:
+// the live bank now carries profileSwitchBytes (the 23-byte native
+// _switchProfile bank), which old recorded banks lack. When the recorded
+// bank has no such field, the actual bank is still validated explicitly
+// (dense Array, length 23, every entry an integer byte 0..255 with no
+// holes) before the field is dropped for the old-shape comparison — never
+// a blind strip. When the recorded bank DOES carry the field, the actual
+// bank is returned untouched so the caller's deepEqual requires it exact.
+function normalizeBankForOracle(actual, expected) {
+  if (!actual || typeof actual !== 'object' || !expected || typeof expected !== 'object') return actual;
+  if (!Object.hasOwn(expected, 'profileSwitchBytes') && Object.hasOwn(actual, 'profileSwitchBytes')) {
+    const bytes = actual.profileSwitchBytes;
+    assert.ok(
+      Array.isArray(bytes) && bytes.length === 23,
+      'profileSwitchBytes must carry the 23-byte native _switchProfile bank',
+    );
+    for (let i = 0; i < bytes.length; i += 1) {
+      assert.ok(
+        Object.hasOwn(bytes, i) && Number.isInteger(bytes[i]) && bytes[i] >= 0 && bytes[i] <= 255,
+        `profileSwitchBytes[${i}] must be a dense byte (integer 0..255, no holes)`,
+      );
+    }
+    const copy = { ...actual };
+    delete copy.profileSwitchBytes;
+    return copy;
+  }
+  return actual;
+}
+
 function parseTerminal(st) {
   assert.ok(st.terminalJson && st.terminalJson !== 'none', `terminal payload not published (${st.terminalJson})`);
   return JSON.parse(st.terminalJson);
@@ -540,7 +569,7 @@ export async function runFreshRoP2EndingNative(ctx, ending) {
         describe: `ending ${ending} step ${step.n} drained to ${step.bank.wait ?? 'idle'}`,
       });
     }
-    assert.deepEqual(parseBank(st, `step ${step.n}`), step.bank, `ending ${ending}: step ${step.n} bank oracle`);
+    assert.deepEqual(normalizeBankForOracle(parseBank(st, `step ${step.n}`), step.bank), step.bank, `ending ${ending}: step ${step.n} bank oracle`);
     assertEffectsHaveNoTextMissing(ending, step.n, st.effects);
     if (step.action.waitTimer === 'expire') {
       // NATIVE CONSEQUENCE of the honest clock expiry, asserted against the

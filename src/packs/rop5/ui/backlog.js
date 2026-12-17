@@ -22,8 +22,9 @@
  *   xrefs; deliberately not ported.
  * @module ui/rop5/backlog
  */
-import { roP5AnchoredLayout } from './coords.js';
+import { roP5AnchoredLayout } from '../core/coords.js';
 import { isRoP5SmallUi, layoutRoP5Dialogue } from './dialogue.js';
+import { rop5FontSlot, ROP5_FONT_SLOTS } from '../render/typography.js';
 import { getRoP5Text } from '../core/tables.js';
 import { applyRoP5Patch } from '../core/patches/policy.js';
 
@@ -204,12 +205,29 @@ export function measureRoP5BacklogRecords(records, {
 const VOICE_STOP = (via) => ({ type: 'audio', event: { k: 'stop', bus: 2, ch: 0 }, via });
 const VOICE_PLAY = (id, via) => ({ type: 'audio', event: { k: 'play', bus: 2, ch: 0, id, loop: 1 }, via });
 
+/** Native Slot 0 render height (`50` big / `36` small, `EFont+4`), with the
+ * legacy font-size caller value normalized to the render height so the BackLog
+ * line pitch is always the native `63` / `49` px. */
+function rop5BacklogRenderHeight(fontHeight, font, smallUi) {
+  const slot0 = rop5FontSlot(0, smallUi);
+  let raw = null;
+  if (font && typeof font === 'object' && Number.isFinite(font.height)) raw = font.height;
+  else if (Number.isFinite(fontHeight)) raw = fontHeight;
+  else if (font && typeof font === 'object' && Number.isFinite(font.size)) raw = font.size;
+  if (!Number.isFinite(raw) || raw <= 0) return u8(slot0.height);
+  const n = Math.round(raw);
+  const bigSize = ROP5_FONT_SLOTS.slot0.big.size;
+  const smallSize = ROP5_FONT_SLOTS.slot0.small.size;
+  if (n === slot0.size || n === bigSize || n === smallSize) return u8(slot0.height);
+  return u8(n);
+}
+
 /** ShowForm -> OnConstruct @0x13d8cc (+ __CheckLogData, __CheckScrollBarEnable). */
-export function createRoP5Backlog({ records, surface, fontHeight, measure, nameOf, cache, art }) {
+export function createRoP5Backlog({ records, surface, fontHeight, font, measure, nameOf, cache, art, instant, patchPolicy }) {
   const geom = roP5BacklogGeometry(surface.width, surface.height);
   const textW = geom.area.w;
   const areaH = geom.area.h;
-  const fontH = u8(fontHeight);
+  const fontH = rop5BacklogRenderHeight(fontHeight, font, geom.smallUi);
   const lineH = s8(fontH + ROP5_BACKLOG_LINE_GAP);
   const voiceW = ROP5_BACKLOG_IMG.voice.w;
   const voiceH = ROP5_BACKLOG_IMG.voice.h;
@@ -225,11 +243,12 @@ export function createRoP5Backlog({ records, surface, fontHeight, measure, nameO
     cfg: art ?? ROP5_BACKLOG_ART_DEFAULTS,
     textW, areaH, fontH, lineH, voiceW, voiceH, voiceDy, visible,
     records: recs, total, bottom,
-    patchPolicy: arguments[0]?.patchPolicy ?? null,
-    dir: 0, speed: 0, textCaptured: false, thumbCaptured: false, touchX: 0, touchY: 0,
+    patchPolicy: patchPolicy ?? arguments[0]?.patchPolicy ?? null,
+    dir: 0, speed: 0, textCaptured: false, thumbCaptured: false, dragMode: null, touchX: 0, touchY: 0,
     firstLine: 0, offset: 0, snap: false, lineChanged: false, thumbY: 0, travel: 0,
     thumbW: ROP5_BACKLOG_IMG.thumb.w, thumbH: ROP5_BACKLOG_IMG.thumb.h, pxPerLine: 0,
-    voiceHeld: -1, voiceRect: null,
+    voiceHeld: -1, voiceRect: null, pressedVoiceEntryIndex: -1,
+    appearTick: instant === true ? 25 : 0,
     scrollbarShown: false, areaShown: false, backShown: false,
     artState: {
       line: { mode: 'appear', t: 0 }, deco: { mode: 'appear', t: 0 }, title: { mode: 'appear', t: 0 },
@@ -250,6 +269,14 @@ export function createRoP5Backlog({ records, surface, fontHeight, measure, nameO
     state.firstLine = u16(total - visible);
     state.offset = bottom;
   }
+  if (instant === true) {
+    state.artState.line = { mode: 'rest', t: 0 };
+    state.artState.deco = { mode: 'rest', t: 0 };
+    state.artState.title = { mode: 'rest', t: 0 };
+    state.areaShown = true;
+    state.backShown = true;
+    state.drawn = state.records.length > 0 ? drawLogList(state) : null;
+  }
   const fx = [VOICE_STOP('cGameInBackLogMenu::OnConstruct tail ChStopVoice(0) @0x13da84')];
   return { state, fx };
 }
@@ -265,6 +292,52 @@ function changeFirstLineIndex(st) { // @0x13db74
   const off = s16(st.offset);
   const idx = off >= 0 ? 0 : u16(Math.trunc(f32(f32(f32(-off) / f32(st.lineH)) + 0.5)));
   if (idx !== st.firstLine) { st.firstLine = idx; st.lineChanged = true; }
+}
+
+function applyBacklogFirstLine(st, firstLine) {
+  const maxIdx = Math.max(0, s16(st.total - st.visible));
+  const next = u16(Math.max(0, Math.min(s16(firstLine), maxIdx)));
+  st.firstLine = next;
+  st.offset = s16(u16(-(next * st.lineH)));
+  st.dir = 0;
+  st.speed = 0;
+  st.snap = false;
+  st.lineChanged = false;
+  const thumb = s16(Math.trunc(f32(0.5 + f32(f32(next) * st.pxPerLine))));
+  st.thumbY = s16(Math.max(0, Math.min(thumb, s16(st.travel))));
+  return next;
+}
+
+function backlogWheelDelta(raw) {
+  if (raw && typeof raw === 'object') {
+    const value = Number(raw.deltaY);
+    if (!Number.isFinite(value)) return 0;
+    const mode = Number(raw.deltaMode);
+    if (mode === 1) return value * 100; // DOM_DELTA_LINE
+    if (mode === 2) return value * 400; // DOM_DELTA_PAGE
+    return value;
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Mouse-wheel scroll for Form 9: DOM `deltaY > 0` (wheel down) moves toward
+ * newer entries (`firstLine` increases, offset toward the bottom); `deltaY < 0`
+ * moves toward older entries. Pure state mutation, returns whether consumed.
+ */
+export function rop5BacklogWheel(state, deltaY) {
+  const st = state;
+  if (!st || st.scrollbarShown !== true) return false;
+  const delta = backlogWheelDelta(deltaY);
+  if (delta === 0) return false;
+  const maxIdx = Math.max(0, s16(st.total - st.visible));
+  if (maxIdx <= 0) return false;
+  const lines = Math.max(1, Math.round(Math.abs(delta) / 100));
+  const dir = delta > 0 ? 1 : -1;
+  const next = Math.max(0, Math.min(maxIdx, s16(st.firstLine) + dir * lines));
+  applyBacklogFirstLine(st, next);
+  return true;
 }
 
 function scrollProc(st) { // @0x13dbc0
@@ -302,12 +375,12 @@ function inputProcScrollBarBody(st) { // @0x13d27c
   let capturedNow = false;
   if (inp.down && !st.thumbCaptured) {
     const { x, y } = inp.down;
-    const ty0 = B.y + s16(st.thumbY);
-    if (x >= B.x && x < B.x + st.thumbW && y >= ty0 && y < ty0 + st.thumbH) {
+    if (x >= B.x && x < B.x + B.w && y >= B.y && y < B.y + B.h) {
       st.touchX = x;
-      st.thumbCaptured = true;
-      st.lineChanged = false;
       st.touchY = y;
+      st.thumbCaptured = true;
+      st.dragMode = 'thumb';
+      st.lineChanged = false;
       capturedNow = true;
     }
   }
@@ -316,19 +389,24 @@ function inputProcScrollBarBody(st) { // @0x13d27c
     return;
   }
   if (inp.move) {
-    let t = s16(st.thumbY) + s16(u16(inp.move.y) - u16(st.touchY));
+    // VScrollBar thumb drag: finger down (dy > 0) advances the thumb toward the
+    // bottom and increases `firstLine` / scroll toward newer entries.
+    const dy = s16(u16(inp.move.y) - u16(st.touchY));
+    let t = s16(st.thumbY) + dy;
     t = t < 0 ? 0 : Math.min(t, s16(st.travel));
     st.thumbY = t;
     const idx = s16(Math.trunc(f32(f32(f32(t) / st.pxPerLine) + 0.5)));
-    st.firstLine = u16(Math.min(idx, s16(st.total - st.visible)));
+    const maxIdx = Math.max(0, s16(st.total - st.visible));
+    st.firstLine = u16(Math.max(0, Math.min(idx, maxIdx)));
     st.snap = true;
+    st.lineChanged = false;
     st.touchX = inp.move.x;
     st.touchY = inp.move.y;
     if (!(inp.up && applyRoP5Patch(st.patchPolicy, 'ROP5-B12', 'backlog.scrollBarMoveUpSameFrame', { y: inp.move.y }))) {
       return;
     }
   }
-  if (inp.up) { st.thumbCaptured = false; st.lineChanged = true; }
+  if (inp.up) { st.thumbCaptured = false; st.dragMode = null; st.lineChanged = true; }
 }
 
 function thumbAnim(st) { // @0x13d3fa-74
@@ -368,16 +446,25 @@ function shouldBlockBacklogTextSameFrame(st, inp, capturedNow) {
 }
 
 function finishBacklogVoiceTap(st, fx) {
+  st.pressedVoiceEntryIndex = -1;
   if (st.voiceHeld < 0) return;
   const r = st.voiceRect;
   const tx = s16(st.touchX);
   const ty = s16(st.touchY);
-  if (tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) {
+  if (r && tx >= r.x && tx < r.x + r.w && ty >= r.y && ty < r.y + r.h) {
     const voice = st.records[st.voiceHeld].voice;
     fx.push(VOICE_STOP('__InputProc_TextArea @0x13ded2'));
     fx.push(VOICE_PLAY(voice, 'ChPlayVoice(voice,0,1) @0x13dee6'));
   }
   st.voiceHeld = -1;
+}
+
+function dragBacklogContent(st, move) {
+  if (st.voiceHeld >= 0) return;
+  // logArea content drag: finger up (dy < 0) increases scroll toward newer.
+  const n = s16(u16(st.offset) + u16(move.y) - u16(st.touchY));
+  st.offset = n >= st.bottom ? s16(u16(Math.min(n, 0))) : st.bottom;
+  changeFirstLineIndex(st);
 }
 
 function inputProcTextArea(st, fx) { // @0x13dcfc
@@ -393,6 +480,7 @@ function inputProcTextArea(st, fx) { // @0x13dcfc
       setScrollParam(st, 0, 0);
       st.snap = false;
       st.textCaptured = true;
+      st.dragMode = 'content';
       capturedNow = true;
     }
   }
@@ -401,40 +489,56 @@ function inputProcTextArea(st, fx) { // @0x13dcfc
   if (inp.flick && st.scrollbarShown && st.voiceHeld < 0 && inp.flick.pctY > 3) {
     setScrollParam(st, s16(inp.flick.relY - inp.flick.downY) <= 0 ? -1 : 1, inp.flick.pctY >> 2);
     st.textCaptured = false;
+    st.dragMode = null;
   }
   if (inp.move && st.scrollbarShown && st.dir === 0) {
-    if (st.voiceHeld < 0) {
-      const n = s16(u16(st.offset) + u16(inp.move.y) - u16(st.touchY));
-      st.offset = n >= st.bottom ? s16(u16(Math.min(n, 0))) : st.bottom;
-      changeFirstLineIndex(st);
-    }
+    dragBacklogContent(st, inp.move);
     st.touchX = inp.move.x;
     st.touchY = inp.move.y;
   }
   if (inp.up && st.dir === 0) {
     st.textCaptured = false;
+    st.dragMode = null;
     st.snap = true;
     finishBacklogVoiceTap(st, fx);
   }
-  if (!inp.fingerDown) { st.textCaptured = false; st.snap = true; st.voiceHeld = -1; }
+  if (!inp.fingerDown) {
+    st.textCaptured = false;
+    if (st.dragMode === 'content') st.dragMode = null;
+    st.snap = true;
+    st.voiceHeld = -1;
+    st.pressedVoiceEntryIndex = -1;
+  }
 }
 
 function isBacklogVoicePressed(st, i, y) {
-  if (!st.textCaptured || (st.voiceHeld >= 0 && st.voiceHeld !== i)) return false;
+  if (!st.textCaptured || (st.voiceHeld >= 0 && st.voiceHeld !== i)) {
+    if (st.pressedVoiceEntryIndex === i) st.pressedVoiceEntryIndex = -1;
+    return false;
+  }
   const A = st.geom.area;
   const bx = A.x + ROP5_BACKLOG_TEXT_X;
   const by = A.y + y + st.voiceDy;
   const w2 = st.voiceW * 2;
   const h2 = st.voiceH * 2;
-  const tx = s16(st.touchX);
-  const ty = s16(st.touchY);
-  if (tx < bx || tx >= bx + w2 || ty < by || ty >= by + h2) return false;
+  const pointer = st.input?.move ?? { x: st.touchX, y: st.touchY };
+  const tx = s16(pointer.x);
+  const ty = s16(pointer.y);
+  if (tx < bx || tx >= bx + w2 || ty < by || ty >= by + h2) {
+    if (st.pressedVoiceEntryIndex === i) st.pressedVoiceEntryIndex = -1;
+    return false;
+  }
   if (st.input.down) {
     st.voiceHeld = i;
     st.voiceRect = { x: bx, y: by, w: w2, h: h2 };
+    st.pressedVoiceEntryIndex = i;
     return true;
   }
-  return st.voiceHeld === i;
+  if (st.voiceHeld === i) {
+    st.pressedVoiceEntryIndex = i;
+    return true;
+  }
+  return false;
 }
 
 function buildBacklogRow(st, i, rec, y) {
@@ -495,6 +599,8 @@ function drawLogList(st) { // @0x13df4c-da + __DrawLogData @0x13d564 (absolute c
 /** One drawn frame of form 9, in tree order (sprite ends, thumb, text area). */
 export function stepRoP5Backlog(st) {
   const fx = [];
+  const tick = Number.isFinite(st.appearTick) ? st.appearTick : 0;
+  st.appearTick = Math.min(25, tick + 1);
   for (const g of ['line', 'deco', 'title']) { // OnSpriteEnd @0x13d220
     const a = st.artState[g];
     if (a.mode !== 'appear') continue;
@@ -531,7 +637,9 @@ function cancelBacklogInput(st) {
   st.capture = null;
   st.thumbCaptured = false;
   st.textCaptured = false;
+  st.dragMode = null;
   st.voiceHeld = -1;
+  st.pressedVoiceEntryIndex = -1;
   st.input.down = null;
   st.input.move = null;
   st.input.up = false;
@@ -569,6 +677,33 @@ function dispatchBacklogCapturedPanel(st, cap, ph, inside, out) {
   }
 }
 
+function recordBacklogInputPhase(st, inp, ph, rec, now, classifyFlick) {
+  const x = rec.x;
+  const y = rec.y;
+  if (ph === 'press') {
+    inp.down = { x, y };
+    inp.fingerDown = true;
+    inp.downAt = { x, y, t: now };
+    return;
+  }
+  if (ph === 'moved') {
+    inp.move = { x, y };
+    const r = st.voiceRect;
+    if (st.pressedVoiceEntryIndex >= 0 && r && (x < r.x || x >= r.x + r.w || y < r.y || y >= r.y + r.h)) {
+      st.pressedVoiceEntryIndex = -1;
+    }
+    return;
+  }
+  inp.up = true;
+  inp.fingerDown = false;
+  st.pressedVoiceEntryIndex = -1;
+  if (inp.downAt && typeof classifyFlick === 'function') {
+    const fl = classifyFlick(x - inp.downAt.x, y - inp.downAt.y, now - inp.downAt.t);
+    if (fl) inp.flick = { downY: inp.downAt.y, relY: y, pctX: fl.pctX, pctY: fl.pctY };
+  }
+  inp.downAt = null;
+}
+
 /** One input record: parser mask + cflUi press-capture dispatch. */
 export function roP5BacklogTouch(st, rec, { now = 0, classifyFlick = null } = {}) {
   const out = { panel: null, verb: null, type: 0, close: false, fx: [] };
@@ -578,17 +713,7 @@ export function roP5BacklogTouch(st, rec, { now = 0, classifyFlick = null } = {}
   const x = rec.x;
   const y = rec.y;
   const inp = st.input;
-  if (ph === 'press') { inp.down = { x, y }; inp.fingerDown = true; inp.downAt = { x, y, t: now }; }
-  else if (ph === 'moved') inp.move = { x, y };
-  else {
-    inp.up = true;
-    inp.fingerDown = false;
-    if (inp.downAt && typeof classifyFlick === 'function') {
-      const fl = classifyFlick(x - inp.downAt.x, y - inp.downAt.y, now - inp.downAt.t);
-      if (fl) inp.flick = { downY: inp.downAt.y, relY: y, pctX: fl.pctX, pctY: fl.pctY };
-    }
-    inp.downAt = null;
-  }
+  recordBacklogInputPhase(st, inp, ph, rec, now, classifyFlick);
   if (ph === 'press') st.capture = hitPanel(st, x, y);
   const cap = st.capture;
   if (!cap) return out;
@@ -599,46 +724,85 @@ export function roP5BacklogTouch(st, rec, { now = 0, classifyFlick = null } = {}
   return out;
 }
 
+function backlogViewTick(st, frame) {
+  const external = typeof frame === 'number' ? frame : frame?.tick;
+  const raw = Number.isFinite(external) ? external : (Number.isFinite(st?.appearTick) ? st.appearTick : null);
+  if (raw == null) return 25;
+  return Math.max(0, Math.min(25, Math.trunc(raw)));
+}
+
+function backlogAppearSprite(st, role, clip, at, tick) {
+  const rest = ROP5_BACKLOG_SPRITE_DATA[role];
+  let dataIdx = rest.rest;
+  let cutIdx = 0;
+  if (role === 'line' && tick < ROP5_BACKLOG_APPEAR_TICKS.line) {
+    dataIdx = rest.appear;
+    cutIdx = tick;
+  } else if (role === 'deco' && tick < ROP5_BACKLOG_APPEAR_TICKS.deco) {
+    dataIdx = rest.appear;
+    cutIdx = tick;
+  } else if (role === 'title') {
+    if (tick < ROP5_BACKLOG_APPEAR_TICKS.title) {
+      dataIdx = rest.appear;
+      cutIdx = tick;
+    } else if (st.artState?.title?.mode === 'pressed') {
+      dataIdx = rest.pressed;
+    }
+  }
+  return Object.freeze({
+    role, clip, x: at.x, y: at.y, setNo: ROP5_BACKLOG_SPRITE_SET, dataIdx, cutIdx,
+  });
+}
+
+function backlogScrollbarVisible(st) {
+  if (!st.scrollbarShown) return false;
+  if (Number.isFinite(st.total) && Number.isFinite(st.visible)) return st.total > st.visible;
+  return true;
+}
+
+function backlogArrowMode(st, key) {
+  return st.artState?.[key] === 'pressed' ? 'pressed' : 'normal';
+}
+
 /** Frozen paint view in ABSOLUTE coordinates (see backlog-paint.js). */
 export function roP5BacklogView(st) {
-  const spriteOf = (role, clip, at) => {
-    const a = st.artState[role];
-    const ticks = ROP5_BACKLOG_APPEAR_TICKS[role];
-    return Object.freeze({
-      role, clip, x: at.x, y: at.y, setNo: ROP5_BACKLOG_SPRITE_SET,
-      dataIdx: ROP5_BACKLOG_SPRITE_DATA[role][a.mode],
-      cutIdx: a.mode === 'appear' ? Math.min(Math.max(a.t - 1, 0), ticks - 1) : 0,
-    });
-  };
+  const tick = backlogViewTick(st, arguments[1] ?? null);
+  const revealed = tick >= ROP5_BACKLOG_APPEAR_TICKS.title;
+  const cfg = st.cfg ?? ROP5_BACKLOG_ART_DEFAULTS;
   const body = st.geom.body;
   return Object.freeze({
     surface: Object.freeze({ w: st.geom.surface.w, h: st.geom.surface.h }),
     dim: Object.freeze({ x: 0, y: 0, w: st.geom.surface.w, h: st.geom.surface.h, color: ROP5_BACKLOG_DIM.color, alpha: ROP5_BACKLOG_DIM.alpha }),
+    appearTick: tick,
+    totalLines: st.total,
+    visibleLines: st.visible,
+    pressedVoiceEntryIndex: Number.isInteger(st.pressedVoiceEntryIndex) ? st.pressedVoiceEntryIndex : -1,
+    voicePressedImgNo: cfg.voicePressed,
     sprites: Object.freeze([
-      spriteOf('line', st.geom.linePanel, st.geom.lineSprite),
-      spriteOf('deco', st.geom.decoPanel, st.geom.decoSprite),
-      spriteOf('title', st.geom.titlePanel, st.geom.titleSprite),
+      backlogAppearSprite(st, 'line', st.geom.linePanel, st.geom.lineSprite, tick),
+      backlogAppearSprite(st, 'deco', st.geom.decoPanel, st.geom.decoSprite, tick),
+      backlogAppearSprite(st, 'title', st.geom.titlePanel, st.geom.titleSprite, tick),
     ]),
-    scrollbar: st.scrollbarShown ? Object.freeze({
+    scrollbar: revealed && backlogScrollbarVisible(st) ? Object.freeze({
       up: Object.freeze({
         clip: st.geom.up, x: st.geom.upSprite.x, y: st.geom.upSprite.y,
-        setNo: ROP5_BACKLOG_SPRITE_SET, dataIdx: ROP5_BACKLOG_SPRITE_DATA.up[st.artState.up],
+        setNo: ROP5_BACKLOG_SPRITE_SET, dataIdx: ROP5_BACKLOG_SPRITE_DATA.up[backlogArrowMode(st, 'up')],
       }),
       body,
       track: Object.freeze({
-        setNo: st.cfg.uiSet, imgNo: st.cfg.track, x: body.x, y: body.y,
+        setNo: cfg.uiSet, imgNo: cfg.track, x: body.x, y: body.y,
         scaleY: Math.trunc((body.h * 100) / ROP5_BACKLOG_IMG.track.h),
       }),
-      thumb: Object.freeze({ setNo: st.cfg.uiSet, imgNo: st.cfg.thumb, x: body.x, y: body.y + s16(st.thumbY) }),
+      thumb: Object.freeze({ setNo: cfg.uiSet, imgNo: cfg.thumb, x: body.x, y: body.y + s16(st.thumbY) }),
       down: Object.freeze({
         clip: st.geom.down, x: st.geom.downSprite.x, y: st.geom.downSprite.y,
-        setNo: ROP5_BACKLOG_SPRITE_SET, dataIdx: ROP5_BACKLOG_SPRITE_DATA.down[st.artState.down],
+        setNo: ROP5_BACKLOG_SPRITE_SET, dataIdx: ROP5_BACKLOG_SPRITE_DATA.down[backlogArrowMode(st, 'down')],
       }),
     }) : null,
-    area: st.drawn ? Object.freeze({
+    area: revealed && st.drawn ? Object.freeze({
       clip: st.geom.area, rows: st.drawn.rows, rules: st.drawn.rules,
       rule: Object.freeze({
-        setNo: st.cfg.ruleSet, left: st.cfg.ruleL, mid: st.cfg.ruleM, right: st.cfg.ruleR,
+        setNo: cfg.ruleSet, left: cfg.ruleL, mid: cfg.ruleM, right: cfg.ruleR,
         xLeft: st.geom.area.x, xMid: st.geom.area.x + ROP5_BACKLOG_RULE_CAP,
         xRight: st.geom.area.x + st.textW - ROP5_BACKLOG_RULE_CAP,
         midScaleX: Math.trunc(f32(f32(f32(f32(st.textW - ROP5_BACKLOG_RULE_INSET) * 100) / ROP5_BACKLOG_RULE_CAP) + 0.5)),
@@ -668,5 +832,7 @@ export function roP5BacklogSummary(st) {
     textCaptured: st.textCaptured,
     thumbCaptured: st.thumbCaptured,
     voiceHeld: st.voiceHeld,
+    pressedVoiceEntryIndex: st.pressedVoiceEntryIndex ?? -1,
+    appearTick: Number.isFinite(st.appearTick) ? st.appearTick : 25,
   });
 }

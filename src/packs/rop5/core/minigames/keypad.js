@@ -59,7 +59,7 @@
  *
  * @module ui/rop5/mg-keypad
  */
-import { rop5UiError } from '../../ui/errors.js';
+import { rop5UiError } from '../errors.js';
 
 function fail(kind, message) {
   throw rop5UiError(kind, message);
@@ -124,9 +124,9 @@ export const ROP5_KEYPAD_SPRITE_SET = 457;
 /** Plate sprites in form-child (paint) order: idx0 under the keys, idx34
  * and idx1 above them (authored rects, centred anchor; staged form 40). */
 export const ROP5_KEYPAD_PLATES = Object.freeze([
-  Object.freeze({ sprite: 0, rect: Object.freeze([-227, -237, 433, 497]), anchor: 'center', over: false }),
-  Object.freeze({ sprite: 34, rect: Object.freeze([-228, -238, 433, 235]), anchor: 'center', over: true }),
-  Object.freeze({ sprite: 1, rect: Object.freeze([-290, -277, 576, 568]), anchor: 'center', over: true }),
+  Object.freeze({ sprite: 0, dataIdx: 0, role: 'keypad-frame', rect: Object.freeze([-227, -237, 433, 497]), anchor: 'center', over: false }),
+  Object.freeze({ sprite: 34, dataIdx: 34, role: 'keypad-panel-top', rect: Object.freeze([-228, -238, 433, 235]), anchor: 'center', over: true }),
+  Object.freeze({ sprite: 1, dataIdx: 1, role: 'keypad-metal-frame', rect: Object.freeze([-290, -277, 576, 568]), anchor: 'center', over: true }),
 ]);
 
 /** Verdict panels (form regs 2/5): anim sprite plays first, the static
@@ -385,6 +385,27 @@ const surfaceRect = (rect, anchor, width, height) => {
   return { x, y, w, h };
 };
 
+function keypadPlateRect(geometry, plate, width, height) {
+  const form = geometry?.form;
+  if (form?.formId !== 40 || !geometry?.layout?.rects) {
+    return surfaceRect(plate.rect, plate.anchor, width, height);
+  }
+  let found = null;
+  const walk = (control) => {
+    if (found) return;
+    const tail = control?.tail;
+    if (control?.kind === 3 && tail?.spriteSetId === ROP5_KEYPAD_SPRITE_SET
+      && tail.spriteIndex === plate.sprite) {
+      const rect = geometry.layout.rects.get(control);
+      if (rect) found = { x: rect.x, y: rect.y, w: rect.w, h: rect.h };
+      return;
+    }
+    for (const child of control?.children ?? []) walk(child);
+  };
+  for (const top of form.children ?? []) walk(top);
+  return found ?? surfaceRect(plate.rect, plate.anchor, width, height);
+}
+
 /**
  * The player-visible surface: state, the entered characters (slots past
  * the cursor read as ''), the cursor slot, the fade level [0x16c] as an
@@ -406,8 +427,17 @@ export function roP5KeypadSurface(st, { width = 960, height = 640 } = {}) {
     slots: Math.min(st.len, ROP5_KEYPAD_SLOTS),
     fade: st.fade,
     alpha: st.fade / ROP5_KEYPAD_FADE_MAX,
+    geometry: st.geometry,
+    plates: Object.freeze(ROP5_KEYPAD_PLATES.map((p) => Object.freeze({
+      dataIdx: p.dataIdx,
+      sprite: p.sprite,
+      role: p.role,
+      over: p.over,
+      rect: Object.freeze(keypadPlateRect(st.geometry, p, width, height)),
+    }))),
     display: Object.freeze({
-      ...surfaceRect(ROP5_KEYPAD_DISPLAY.rect, ROP5_KEYPAD_DISPLAY.anchor, width, height),
+      ...(st.geometry?.layout?.reg?.[1]
+        ?? surfaceRect(ROP5_KEYPAD_DISPLAY.rect, ROP5_KEYPAD_DISPLAY.anchor, width, height)),
       slotW: ROP5_KEYPAD_DISPLAY.slotW,
     }),
     spriteSet: ROP5_KEYPAD_SPRITE_SET,
@@ -450,6 +480,23 @@ const spriteOp = (setNo, dataIdx, cutIdx, rect) => ({
   sprite: { setNo, dataIdx, cutIdx },
 });
 
+/** Native form-40 frame plates in form draw order. The rects are
+ *  geometry-anchored when the mount published form 40 and fall back to
+ *  the authored centre rects otherwise. `over` marks the plates drawn
+ *  above the key faces. */
+export function rop5KeypadFormPlates(surface) {
+  if (!surface) return Object.freeze([]);
+  const plates = surface.plates ?? ROP5_KEYPAD_PLATES.map((p) => ({
+    dataIdx: p.sprite, sprite: p.sprite, role: p.role, over: p.over,
+    rect: surfaceRect(p.rect, p.anchor, 960, 640),
+  }));
+  return Object.freeze(plates.map((p) => ({
+    ...spriteOp(ROP5_KEYPAD_SPRITE_SET, p.dataIdx ?? p.sprite, 0, p.rect),
+    role: p.role,
+    over: p.over === true,
+  })));
+}
+
 /**
  * Paint plan for one frame (form-40 draw order = form children order):
  * BGLayer dim (`FillFullAlphaRect(0,0,0,50)` @0x1642d2), plate idx0, the
@@ -470,8 +517,8 @@ export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 
     kind: 'rect', stage: 'uiOverlay',
     el: { color: 0xff000000, alpha: ROP5_KEYPAD_DIM_ALPHA / 100, box: { x: 0, y: 0, w: width, h: height } },
   }];
-  const plate = (p) => spriteOp(ROP5_KEYPAD_SPRITE_SET, p.sprite, 0, surfaceRect(p.rect, p.anchor, width, height));
-  for (const p of ROP5_KEYPAD_PLATES) if (!p.over) ops.push(plate(p));
+  const plates = rop5KeypadFormPlates(surface);
+  for (const p of plates) if (!p.over) ops.push(p);
   const inVerdict = surface.state === ROP5_KEYPAD_STATE.SUCCESS || surface.state === ROP5_KEYPAD_STATE.FAIL;
   if (!inVerdict) {
     const art = roP5KeypadDigitArt(tables);
@@ -499,7 +546,7 @@ export function roP5KeypadFx(surface, { tables = null, cutIdxOf = null, width = 
       ops.push(spriteOp(ROP5_KEYPAD_SPRITE_SET, k.sprite, 0, k.rect));
     }
   }
-  for (const p of ROP5_KEYPAD_PLATES) if (p.over) ops.push(plate(p));
+  for (const p of plates) if (p.over) ops.push(p);
   const cancelData = {
     intro: ROP5_KEYPAD_CANCEL.intro, static: ROP5_KEYPAD_CANCEL.statik,
     outro: ROP5_KEYPAD_CANCEL.outro, pressed: ROP5_KEYPAD_CANCEL.pressed,

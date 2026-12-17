@@ -94,7 +94,7 @@
  *
  * @module ui/rop5/gameover
  */
-import { rop5UiError } from './errors.js';
+import { rop5UiError } from '../core/errors.js';
 import { getRoP5Text } from '../core/tables.js';
 import { popupYesNoLabels } from './screens.js';
 
@@ -148,6 +148,90 @@ export const ROP5_GAMEOVER_YES_REFUSAL
 export const ROP5_GAMEOVER_TEXT_REFUSAL
   = 'rop5-gameover-text-offset-runtime (pool field [mgr+0x284] @0x1423ec is set at load time; GetXlsString @0x18d465)';
 
+/** `StartGameOverRetryPop` @0x1423d0 reads `GetXlsString([mgr+0x90] row 161)`
+ *  (`0x284 / 4`): the prompt is the shipped SET_39[161] string. */
+export const ROP5_GAMEOVER_TEXT_ROW = 161;
+/** Time-up popup string row used when the view is opened for op256. */
+export const ROP5_GAMEOVER_TIMEUP_TEXT_ROW = 162;
+
+/** Localized offline fallback for the row-161 prompt (display copy only). */
+export const ROP5_GAMEOVER_TEXT_FALLBACK = '토큰을 사용해\n즉시 재도전하실 수 있습니다.';
+
+const GAMEOVER_DESIGN = Object.freeze({
+  width: 960,
+  height: 640,
+  card: Object.freeze({ x: 268, y: 137, w: 423, h: 365 }),
+  close: Object.freeze({ x: 612, y: 88, w: 120, h: 120 }),
+  yes: Object.freeze({ x: 247, y: 380, w: 230, h: 109 }),
+  no: Object.freeze({ x: 477, y: 380, w: 230, h: 109 }),
+});
+
+function cleanGameOverText(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/\u0007[\s\S]?/g, '')
+    .replace(/[\u0008\u000b-\u000d]/g, '')
+    .replace(/[\u0000-\u0006\u000e-\u001f]/g, '')
+    .trim();
+}
+
+function readGameOverPrompt(tables, row = ROP5_GAMEOVER_TEXT_ROW) {
+  const sheet = tables?.sheets?.SET_39;
+  if (!sheet || sheet.stride < 4 || sheet.count <= row || !sheet.rows) return '';
+  try {
+    const base = sheet.rows.byteOffset + row * sheet.stride;
+    const dv = new DataView(sheet.rows.buffer, base, 4);
+    return cleanGameOverText(getRoP5Text(tables, 'pool', dv.getUint32(0, true)));
+  } catch (err) {
+    void err; // expected: partial/stub tables fall back to the localized prompt
+    return '';
+  }
+}
+
+function resolveGameOverTextRow(model) {
+  return (model?.timeup === true || model?.opts?.timeup === true)
+    ? ROP5_GAMEOVER_TIMEUP_TEXT_ROW
+    : ROP5_GAMEOVER_TEXT_ROW;
+}
+
+function resolveGameOverText(model, row) {
+  if (typeof model?.text === 'string') return model.text;
+  return readGameOverPrompt(model?.tables, row) || ROP5_GAMEOVER_TEXT_FALLBACK;
+}
+
+function resolveGameOverTextRefusal(model, row) {
+  if (typeof model?.text === 'string') return null;
+  return readGameOverPrompt(model?.tables, row) ? null : ROP5_GAMEOVER_TEXT_REFUSAL;
+}
+
+function scaledGameOverRect(base, surfW, surfH) {
+  const sx = surfW / GAMEOVER_DESIGN.width;
+  const sy = surfH / GAMEOVER_DESIGN.height;
+  const w = Math.max(1, Math.min(surfW, Math.round(base.w * sx)));
+  const h = Math.max(1, Math.min(surfH, Math.round(base.h * sy)));
+  const x = Math.max(0, Math.min(surfW - w, Math.round(base.x * sx)));
+  const y = Math.max(0, Math.min(surfH - h, Math.round(base.y * sy)));
+  return { x, y, w, h };
+}
+
+function gameOverLayout(surfW, surfH) {
+  const sx = surfW / GAMEOVER_DESIGN.width;
+  const sy = surfH / GAMEOVER_DESIGN.height;
+  const cardW = Math.max(1, Math.min(surfW, Math.round(GAMEOVER_DESIGN.card.w * sx)));
+  const cardH = Math.max(1, Math.min(surfH, Math.round(GAMEOVER_DESIGN.card.h * sy)));
+  return {
+    pnlCard: {
+      x: Math.max(0, Math.floor((surfW - cardW) / 2)),
+      y: Math.max(0, Math.floor((surfH - cardH) / 2)),
+      w: cardW,
+      h: cardH,
+    },
+    pnlTouch_CloseBtn: scaledGameOverRect(GAMEOVER_DESIGN.close, surfW, surfH),
+    pnlTouch_LeftBtn: scaledGameOverRect(GAMEOVER_DESIGN.yes, surfW, surfH),
+    pnlTouch_RightBtn: scaledGameOverRect(GAMEOVER_DESIGN.no, surfW, surfH),
+  };
+}
+
 /**
  * The game-over popup view. `model`:
  *   retryScript    [ev+0x234] — op255 u32@8 (the RETRY id; host/server leg)
@@ -167,14 +251,17 @@ export const ROP5_GAMEOVER_TEXT_REFUSAL
  *   tables         optional parsed-xlsx handle for the default labels
  */
 export function createRoP5GameOverView(model = {}) {
+  const opts = model?.opts && typeof model.opts === 'object' ? model.opts : {};
+  const source = { ...opts, ...model };
+  const textRow = resolveGameOverTextRow(source);
   const idOrNull = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
-  let labels = model.labels && typeof model.labels === 'object'
-    ? { yes: String(model.labels.yes ?? ''), no: String(model.labels.no ?? '') }
+  let labels = source.labels && typeof source.labels === 'object'
+    ? { yes: String(source.labels.yes ?? ''), no: String(source.labels.no ?? '') }
     : null;
   let labelRefusal = null;
   if (!labels) {
     try {
-      labels = popupYesNoLabels(model.tables ?? null);
+      labels = popupYesNoLabels(source.tables ?? null);
     } catch (err) {
       labels = null;
       labelRefusal = `rop5-gameover-labels-unresolved (${String(err?.message ?? err).slice(0, 80)})`;
@@ -185,11 +272,12 @@ export function createRoP5GameOverView(model = {}) {
     formId: ROP5_FORM_SMALLPOPUP,
     popupType: ROP5_GAMEOVER_POPUP_TYPE, // [popup+0x1d4] @0x1763dc
     closeAnswersNo: true, // [popup+0x1d5] == 2 -> X arm @0x1763ae-ba yields 0
-    retryScript: idOrNull(model.retryScript),
-    giveUpScript: idOrNull(model.giveUpScript),
-    text: typeof model.text === 'string' ? model.text : null,
-    textRefusal: typeof model.text === 'string' ? null : ROP5_GAMEOVER_TEXT_REFUSAL,
-    cost: Number.isInteger(model.cost) && model.cost >= 0 ? model.cost : null,
+    retryScript: idOrNull(source.retryScript),
+    giveUpScript: idOrNull(source.giveUpScript),
+    text: resolveGameOverText(source, textRow),
+    textRow,
+    textRefusal: resolveGameOverTextRefusal(source, textRow),
+    cost: Number.isInteger(source.cost) && source.cost >= 0 ? source.cost : null,
     labels: labels ? Object.freeze(labels) : null,
     labelRefusal,
     answer: null, // [popup+0x240]: null | 1 (YES) | 0 (NO)
@@ -198,33 +286,27 @@ export function createRoP5GameOverView(model = {}) {
 }
 
 /**
- * Port-page rows on the live surface (the native rest layout is code-driven —
- * see the module header). The card sits centred; YES/NO side by side below
- * it, every row fully in bounds (finger rule of `placeRoP5ChoiceRows`).
- * `opts.rects` overrides a reg's rect (host-provided blob rects).
+ * Port-page rows on the live surface aligned to Form 59 (`1_58.bin`) regs
+ * 76/77/78: Close (reg 76), YES/Left (reg 77), NO/Right (reg 78), scaled
+ * from the 960x640 rest rects. `opts.rects` overrides a reg/panel rect
+ * (host-provided blob rects); partial overrides keep the Form 59 defaults.
  */
 export function roP5GameOverRows(view, surfW, surfH, opts = {}) {
   if (!view || typeof view !== 'object') fail('gameover-shape', 'view required');
   if (!Number.isFinite(surfW) || !Number.isFinite(surfH)) fail('surface', 'surfW/surfH required');
   if (view.closed) return Object.freeze([]);
   const rects = opts.rects ?? {};
-  const rowH = Math.min(64, Math.max(40, Math.trunc(surfH * 0.24)));
-  const half = Math.trunc(surfW / 2);
-  const layout = {
-    pnlCard: { x: 0, y: 0, w: surfW, h: surfH - rowH },
-    pnlTouch_LeftBtn: { x: 0, y: surfH - rowH, w: half, h: rowH },
-    pnlTouch_RightBtn: { x: half, y: surfH - rowH, w: surfW - half, h: rowH },
-    pnlTouch_CloseBtn: { x: surfW - 40, y: 0, w: Math.min(40, surfW), h: Math.min(40, surfH) },
-  };
+  const layout = gameOverLayout(surfW, surfH);
   const regOf = Object.fromEntries(ROP5_SMALLPOPUP_WIRING.map((w) => [w.panel, w.reg]));
   const rows = [];
   const push = (panel, kind) => {
-    const rect = rects[regOf[panel]] ?? layout[panel];
+    const reg = regOf[panel];
+    const rect = rects[reg] ?? rects[panel] ?? layout[panel];
     if (!rect) return;
     rows.push(Object.freeze({
       kind,
       panel,
-      reg: regOf[panel] ?? -1, // the card has no native reg: it hit-TESTS FIRST
+      reg: reg ?? -1, // the card has no native reg: it hit-TESTS FIRST
       rect: Object.freeze({ ...rect }),
     }));
   };
@@ -334,14 +416,14 @@ export function roP5GameOverPlan(view, rows) {
     addr: '@0x176ad8',
     note: 'port dim behind the card (the native full-screen blackout is the form BG sprite pnlBGLayer @0x1058b5)',
   });
-  const line = view.text ?? view.textRefusal ?? '';
+  const line = typeof view.text === 'string' ? view.text : '';
   ops.push({
     kind: 'text',
     text: formatGameOverText(line, view.cost),
     rect: card.rect,
     color: 0xffffffff,
     addr: '@0x1768fd',
-    note: view.text ? 'host-resolved popup string (GetXlsString @0x18d465)' : ROP5_GAMEOVER_TEXT_REFUSAL,
+    note: 'SET_39 row 161 (StartGameOverRetryPop @0x1423d0; GetXlsString @0x18d465)',
   });
   const yes = rows.find((r) => r.kind === 'yes');
   const no = rows.find((r) => r.kind === 'no');

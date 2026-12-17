@@ -1,10 +1,10 @@
 // Consolidated unit suite (7 source files): tests/unit/rop1/rop1-routes-endings-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { validateEndingEvidence } from '../../../scripts/qa-headless.mjs';
-import { createProfile, ENDING_MAX_ID } from '../../../src/game/profile.js';
+import { createProfile } from '../../../src/game/profile.js';
 import { GameSession } from '../../../src/game/vm.js';
 import { TIMER_CLIP_X, TIMER_COLON_SRCX, TIMER_DIGIT_H, TIMER_DIGIT_W, TIMER_DOT_SRCX, TIMER_STRIP_DIMS, TIMER_Y } from '../../../src/render/native-hud.js';
-import { getEndingTitle, loadCatalogs } from '../../../src/resources/catalogs.js';
+import { loadCatalogs } from '../../../src/resources/catalogs.js';
 import { createNativeGameOver } from '../../../src/ui/native-gameover.js';
 import { cases } from '../../headless/cases.mjs';
 import { decodeTimerStripMs, timerStripMsFromDigits } from '../../headless/fresh-ending0-route.mjs';
@@ -19,12 +19,12 @@ import { buildEnding13Evidence, ENDING13_BIT_MASK, ENDING13_CHAIN_TIMEOUT_MS, EN
 import { ENDING14_FINAL, ENDING14_PREFIX_ACTIONS, ENDING14_ROUTE } from '../../headless/fresh-ending14-data.mjs';
 import { awaitEnding14TitleDestination, BELIEVE_CHOICE_LABELS as __imp_44_BELIEVE_CHOICE_LABELS, BELIEVE_CHOICE_PICK as __imp_45_BELIEVE_CHOICE_PICK, BIND_CHOICE_LABELS as __imp_46_BIND_CHOICE_LABELS, BIND_CHOICE_PICK as __imp_47_BIND_CHOICE_PICK, buildEnding14Evidence, CULPRIT_CHOICE_LABELS as __imp_48_CULPRIT_CHOICE_LABELS, CULPRIT_CHOICE_PICK as __imp_49_CULPRIT_CHOICE_PICK, CULPRIT24_CHOICE_LABELS as __imp_50_CULPRIT24_CHOICE_LABELS, CULPRIT24_CHOICE_PICK as __imp_51_CULPRIT24_CHOICE_PICK, DREAM_REALITY_LABELS as __imp_52_DREAM_REALITY_LABELS, DREAM_REALITY_PICK as __imp_53_DREAM_REALITY_PICK, ELBOW_CHOICE_LABELS as __imp_54_ELBOW_CHOICE_LABELS, ELBOW_CHOICE_PICK as __imp_55_ELBOW_CHOICE_PICK, ENDING14_CHAIN_TIMEOUT_MS, ENDING14_CHOICE_SITES, ENDING14_FINAL_NATIVE_STATE, ENDING14_HANDOFF_META, ENDING14_LOCK4_ANSWER, ENDING14_LOCK4_EDITS, ENDING14_LOCK6_ANSWER, ENDING14_LOCK6_EDITS, ENDING14_MINI1_HOLDS, ENDING14_MINI2_CELLS, ENDING14_MINI3_LAYERS, ENDING14_PROFILE_ENDINGS, ENDING14_PROFILE_OPTIONS, ENDING14_TERMINAL_EVENTS, ENDING14_TERMINAL_MAP, ENDING14_TERMINAL_QUEST, ENDING14_TEXT, ENDING14_TITLE_MAIN_CONTROLS, ending14ChoiceSite, ending14DestinationReadback, isEnding14ChoiceBody, isEnding14CompletionRetained, isEnding14OptionsPreserved, isEnding14ProfileEnvelope, isEnding14ReceiptCurrent, isEnding14TerminalBanks, isEnding14TerminalInventory, isEnding14TerminalReady, isEnding14TitleDestination, latestEnding14CompletionReceipt, LEAD_CHOICE_LABELS as __imp_56_LEAD_CHOICE_LABELS, LEAD_CHOICE_PICK as __imp_57_LEAD_CHOICE_PICK, LINGER_CHOICE_LABELS as __imp_58_LINGER_CHOICE_LABELS, LINGER_CHOICE_PICK as __imp_59_LINGER_CHOICE_PICK, METHOD_TRACE_LABELS as __imp_60_METHOD_TRACE_LABELS, METHOD_TRACE_PICK as __imp_61_METHOD_TRACE_PICK, noteEnding14Sighting, PILLAR_CHOICE_LABELS as __imp_62_PILLAR_CHOICE_LABELS, PILLAR_CHOICE_PICK as __imp_63_PILLAR_CHOICE_PICK, PRESS_CHOICE_LABELS as __imp_64_PRESS_CHOICE_LABELS, PRESS_CHOICE_PICK as __imp_65_PRESS_CHOICE_PICK, readEnding14CompletionSeam, RETIRED_OFFER_CANARY as __imp_66_RETIRED_OFFER_CANARY, runFreshEnding14, TELL_CHOICE_LABELS as __imp_67_TELL_CHOICE_LABELS, TELL_CHOICE_PICK as __imp_68_TELL_CHOICE_PICK, WAIT_MOVE_LABELS as __imp_69_WAIT_MOVE_LABELS, WAIT_MOVE_PICK as __imp_70_WAIT_MOVE_PICK } from '../../headless/fresh-ending14-route.mjs';
 import { statusText } from '../../headless/helpers.mjs';
+import { endingStatusText } from '../../../src/packs/rop1/host/dialogue-reveal.js';
+import { createRop1HostContext, disposeRop1HostContext, readRop1HostSources } from '../../helpers/rop1-host-test-harness.js';
 import { CHARACTERS } from '../../headless/routes-data.mjs';
-import { parse } from 'espree';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -68,11 +68,11 @@ function __restoreGlobals(snap) {
 /** Bounded ending/clock host seam through the actual `processEffects` consumer.
  *
  * Uses the repository established host-seam approach: the real
- * `endingStatusText` + private `isNewCycleGameoverResolve` /
- * `handleGameoverResolveClock` / `processEffects` sources are
- * espree-extracted from `src/app.js` and executed in a vm sandbox with
- * real core/catalog dependencies. No shipped test-only clock mutation API
- * is used (none remains in product source). Inputs are realistic
+ * `endingStatusText` (direct modular lane import) plus the private
+ * `isNewCycleGameoverResolve` / `handleGameoverResolveClock` /
+ * `processEffects` consumer on a genuine `createRop1HostContext(...)`
+ * host with real core/catalog dependencies. No shipped test-only clock
+ * mutation API is used (none remains in product source). Inputs are realistic
  * VM-emitted shapes (synth opcode-54 ending unlocks and synth opcode-18
  * typed gameover confirms drained from a real GameSession).
  *
@@ -86,53 +86,33 @@ function __restoreGlobals(snap) {
 const root = new URL('..', __TESTS_URL);
 const catalogs = loadCatalogs(JSON.parse(fs.readFileSync(new URL('public/assets/catalogs.json', root), 'utf8')));
 
-function extractedHostFunctions() {
-  const source = fs.readFileSync(new URL('../src/app.js', __TESTS_URL), 'utf8');
+function assertHostSourceGuards() {
+  const source = readRop1HostSources();
   // Product-surface guard: no permanent clock/state mutation hooks for tests.
   assert.ok(!source.includes('__setHostPlaytimeForTest'), 'shipped __setHostPlaytimeForTest must be absent');
   assert.ok(!source.includes('__hostPlaytimeForTest'), 'shipped __hostPlaytimeForTest must be absent');
   assert.ok(!source.includes('export function isNewCycleGameoverResolve'), 'clock predicate must stay private');
   assert.ok(!source.includes('export function handleGameoverResolveClock'), 'clock handler must stay private');
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  const names = new Set([
-    'endingStatusText',
-    'isNewCycleGameoverResolve',
-    'handleGameoverResolveClock',
-    'processEffects',
-  ]);
-  const parts = [];
-  for (const node of ast.body) {
-    if (node.type === 'FunctionDeclaration' && names.has(node.id.name)) {
-      parts.push(source.slice(...node.range));
-    } else if (
-      node.type === 'ExportNamedDeclaration'
-      && node.declaration?.type === 'FunctionDeclaration'
-      && names.has(node.declaration.id.name)
-    ) {
-      parts.push(source.slice(...node.declaration.range));
-    }
-  }
-  assert.equal(parts.length, 4, `expected 4 extracted host functions, got ${parts.length}`);
-  const joined = parts.join('\n');
-  assert.ok(joined.includes('ENDING_MAX_ID'), 'ending status must use the core packed-bank bound');
-  return joined;
+  assert.ok(source.includes('ENDING_MAX_ID'), 'ending status must use the core packed-bank bound');
 }
 
-const functions = extractedHostFunctions();
+assertHostSourceGuards();
 
 function sandbox({ playtimeMs = 0, lastPlaytimeTick = 0, request = 7 } = {}) {
   const notices = [];
   const profileCanary = { version: 1, options: [0, 1, 1, 4, 1], endings: [2, 128, 192] };
   const timerCanary = { running: false, endsAt: 0, remainingMs: 0, minutes: 0 };
-  const ctx = {
-    // Live host clock owner (module lets in product source).
+  // The explicit non-Pack-1 session preserves the original sandbox's null-session
+  // else-branch (kind-1 zeroes both clock words). The lane's packIdOf defaults a
+  // null session to Pack 1, so the session must say so explicitly here.
+  const ctx = createRop1HostContext({
+    GAME_PACK: { id: 2 },
+    // Live host clock owner (timers state in the modular host).
     playtimeMs,
     lastPlaytimeTick,
     request,
-    gate: null,
+    gate: { issue: () => request, isCurrent: (token) => token === request },
     catalogs,
-    getEndingTitle,
-    ENDING_MAX_ID,
     notify: (message) => notices.push(message),
     // Unrelated branches stay stubbed; ending/gameoverResolve never touch them.
     ensureTrack: () => {},
@@ -140,7 +120,7 @@ function sandbox({ playtimeMs = 0, lastPlaytimeTick = 0, request = 7 } = {}) {
     startTimer: () => {},
     stopTimer: () => {},
     profile: { ...profileCanary, options: [...profileCanary.options], endings: [...profileCanary.endings] },
-    session: null,
+    session: { gamePack: { id: 2 } },
     localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     mergeProfile: (value) => value,
     loadProfile: () => profileCanary,
@@ -158,20 +138,17 @@ function sandbox({ playtimeMs = 0, lastPlaytimeTick = 0, request = 7 } = {}) {
     timerRun: { ...timerCanary },
     mapTitleText: () => null,
     pendingScriptBgm: null,
-  };
-  ctx.gate = { isCurrent: (token) => token === ctx.request };
-  vm.createContext(ctx);
-  vm.runInContext(functions, ctx);
+    Date: { now: () => 0 },
+    performance: { now: () => 0 },
+  });
   return {
     ctx,
     notices,
     profileCanary,
     timerCanary,
-    run: (effects, token = ctx.request) => {
-      ctx.noticesCountBefore = notices.length;
-      vm.runInContext(`processEffects(${JSON.stringify(effects)}, ${JSON.stringify(token)})`, ctx);
-    },
-    runRaw: (code) => vm.runInContext(code, ctx),
+    dispose: () => disposeRop1HostContext(ctx),
+    run: (effects, token = ctx.request) => ctx.processEffects(effects, token),
+    statusText: (effect) => endingStatusText(ctx.catalogs, effect),
   };
 }
 
@@ -261,7 +238,7 @@ function realGameoverResolve(kind) {
   return { session, effect: resolve };
 }
 
-/** Exact frameLoop playtime lines (src/app.js): falsy anchor reanchors without catchup. */
+/** Exact frameLoop playtime lines (frame-loop lane): falsy anchor reanchors without catchup. */
 function accrueFrame(ctx, now) {
   if (!ctx.lastPlaytimeTick) ctx.lastPlaytimeTick = now;
   ctx.playtimeMs += Math.max(0, now - ctx.lastPlaytimeTick);
@@ -279,7 +256,7 @@ test('actual processEffects does not notify ending title on unlock (GameOver_Ren
   const seam = sandbox();
   seam.run([effect]);
   assert.equal(seam.notices.length, 0, 'no status notice from ending effect');
-  assert.equal(seam.runRaw(`endingStatusText(catalogs, ${JSON.stringify(effect)})`), '엔딩: 종극');
+  assert.equal(seam.statusText(effect), '엔딩: 종극');
   assert.deepEqual(seam.ctx.profile.endings, [2, 128, 192]);
 });
 
@@ -289,16 +266,16 @@ test('endingStatusText formats valid ending0/2 titles (never a bare zero fallbac
     const seam = sandbox();
     seam.run([effect]);
     assert.equal(seam.notices.length, 0, 'no status notice from ending effect');
-    assert.equal(seam.runRaw(`endingStatusText(catalogs, ${JSON.stringify(effect)})`), title, `ending ${id} title`);
+    assert.equal(seam.statusText(effect), title, `ending ${id} title`);
   }
 });
 
 test('endingStatusText uses legal-bank fallback and generic safety without inventing unlocks', () => {
   const seam = sandbox();
   // Legal named + legal unnamed bank ids through the real consumer.
-  assert.equal(seam.runRaw(`endingStatusText(catalogs, { type: 'ending', mapId: 109, endingId: 1, unlocked: true, isNew: true })`), '엔딩: 종극');
+  assert.equal(seam.statusText({ type: 'ending', mapId: 109, endingId: 1, unlocked: true, isNew: true }), '엔딩: 종극');
   for (const id of [18, 23]) {
-    assert.equal(seam.runRaw(`endingStatusText(catalogs, { type: 'ending', mapId: 109, endingId: ${id}, unlocked: true, isNew: true })`), `엔딩 ${id}번.`, `legal unnamed bank id ${id} keeps numeric fallback`);
+    assert.equal(seam.statusText({ type: 'ending', mapId: 109, endingId: id, unlocked: true, isNew: true }), `엔딩 ${id}번.`, `legal unnamed bank id ${id} keeps numeric fallback`);
   }
   // Missing/non-integer/out-of-range ids through the real consumer.
   for (const effect of [
@@ -316,7 +293,7 @@ test('endingStatusText uses legal-bank fallback and generic safety without inven
     null,
     undefined,
   ]) {
-    const res = seam.runRaw(`endingStatusText(catalogs, ${JSON.stringify(effect)})`);
+    const res = seam.statusText(effect);
     assert.equal(res, '엔딩 안내를 표시합니다.', `generic for ${JSON.stringify(effect)}`);
     assert.ok(!res.includes('undefined'));
     assert.ok(!res.includes('종극'), 'malformed id must not invent the ending1 title');
@@ -324,13 +301,13 @@ test('endingStatusText uses legal-bank fallback and generic safety without inven
   // Missing host catalogs degrade a legal id to numeric, never undefined.
   const noCatalog = sandbox();
   noCatalog.ctx.catalogs = null;
-  assert.equal(noCatalog.runRaw(`endingStatusText(catalogs, { type: 'ending', mapId: 109, endingId: 1, unlocked: true, isNew: true })`), '엔딩 1번.');
+  assert.equal(noCatalog.statusText({ type: 'ending', mapId: 109, endingId: 1, unlocked: true, isNew: true }), '엔딩 1번.');
 });
 
 test('endingStatusText never conflates a GameOver kind with the unlocked ending id', () => {
   const seam = sandbox();
-  assert.equal(seam.runRaw(`endingStatusText(catalogs, { type: 'ending', mapId: 109, kind: 1, gameOverId: 1, id: 1, value: 1 })`), '엔딩 안내를 표시합니다.', 'kind-only effect stays generic');
-  assert.equal(seam.runRaw(`endingStatusText(catalogs, { type: 'ending', mapId: 109, endingId: 2, kind: 1, unlocked: true, isNew: true })`), '엔딩: 시작되는 악몽', 'ending2 with unrelated kind still renders ending 2');
+  assert.equal(seam.statusText({ type: 'ending', mapId: 109, kind: 1, gameOverId: 1, id: 1, value: 1 }), '엔딩 안내를 표시합니다.', 'kind-only effect stays generic');
+  assert.equal(seam.statusText({ type: 'ending', mapId: 109, endingId: 2, kind: 1, unlocked: true, isNew: true }), '엔딩: 시작되는 악몽', 'ending2 with unrelated kind still renders ending 2');
 });
 
 // ---------- actual consumer: gameoverResolve clock ----------
@@ -436,7 +413,7 @@ test('actual non-kind-1 handoffs never reset the host clock and stale tokens do 
  * never a live region / `#status` text), and keeps the shared `statusText`
  * semantics untouched. No browser play is performed here.
  *
- * Note: src/app.js `timerStatusText()` has no production caller any more
+ * Note: the host `timerStatusText()` has no production caller any more
  * (syncChrome keeps the room line; S18-01); it is kept only for the B122
  * extraction tests (tests/rop1-approved-b122-gas-monotonic-clock.test.js),
  * which pin the strip-format parity through it. This file must never be

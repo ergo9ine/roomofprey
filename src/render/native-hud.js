@@ -26,6 +26,7 @@
  * VM, storage, menus, or controllers.
  */
 import { applyAnchor } from '../platform/primitives/anchors.js';
+import { getActivePatchPolicy } from '../packs/rop1/core/patches/policy.js';
 
 export const HUD_LOGICAL_W = 240;
 export const HUD_LOGICAL_H = 400;
@@ -126,10 +127,29 @@ export const TIMER_CLIP_X = Object.freeze([178, 187, 196, 199, 208, 217, 222, 23
  * (x, srcX) clip pairs in draw order (minute tens/ones, colon, second
  * tens/ones, dot, hundredth tens/ones). Pure over the input for unit tests
  * and the minigame painter seam.
+ *
+ * `policy` gates the patched overdue clamp: when disabled the native signed
+ * decomposition is returned, leaving negative digit crops for the painter to
+ * skip (`srcX < 0`).
  */
-export function timerDigitDraws(remainingMs) {
+export function timerDigitDraws(remainingMs, policy = null) {
+  const effectivePolicy = policy ?? getActivePatchPolicy();
+  const raw = Number.isFinite(remainingMs) ? Math.trunc(remainingMs) : 0;
   // Approved ROP1-B26 (S09-V01): the APK decomposes signed overdue time before clamping only the fraction, omitting negative digit crops; the port clamps remainingMs to 0 so the final screen displays 00:00.00.
-  const ms = Number.isFinite(remainingMs) ? Math.max(0, Math.trunc(remainingMs)) : 0;
+  if (effectivePolicy.isEnabled('ROP1-B26')) {
+    if (raw < 0) {
+      effectivePolicy.patchFired({
+        id: 'ROP1-B26',
+        site: 'nativeHud.timerDigitDraws.overdueClamp',
+        detail: { remainingMs: raw },
+      });
+    }
+    return timerCells(Math.max(0, raw));
+  }
+  return timerCells(raw);
+}
+
+function timerCells(ms) {
   const minutes = Math.trunc((ms % 3600000) / 60000);
   const seconds = Math.trunc((ms % 60000) / 1000);
   const hundredths = Math.trunc(Math.max(0, ms % 1000) / 10);
@@ -152,14 +172,14 @@ export function timerDigitDraws(remainingMs) {
  * paused (0x3d268..0x3d278 draws the frozen limit-elapsed value, which the
  * caller passes in). Synchronous; no asset loads.
  */
-export function paintTimerReadout(ctx, strip, remainingMs) {
+export function paintTimerReadout(ctx, strip, remainingMs, policy = null) {
   if (!ctx || typeof ctx.drawImage !== 'function') throw new TypeError('hud: timer ctx must be a Canvas2D context');
   if (!strip || strip.width !== TIMER_STRIP_DIMS.w || strip.height !== TIMER_STRIP_DIMS.h) {
     throw new Error(
       `hud: ${TIMER_STRIP_RECORD} is ${strip?.width}x${strip?.height}, need ${TIMER_STRIP_DIMS.w}x${TIMER_STRIP_DIMS.h}`,
     );
   }
-  for (const draw of timerDigitDraws(remainingMs)) {
+  for (const draw of timerDigitDraws(remainingMs, policy)) {
     // internalGrpCopyFrameBuffer 0x5f144..0x5f15c/0x5f1e8: a negative
     // whole-digit source crop has no intersection with the strip.
     if (draw.srcX < 0) continue;

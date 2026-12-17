@@ -66,13 +66,8 @@ function shouldSuppressPreGameCharMenuResume(owner, inGame, policy) {
     && applyRoP2Patch(policy, 'ROP2-B14', 'CharMenu_ShowNotify:suppress-pregame-bgm', { owner });
 }
 
-export function createRoP2AudioAdapter(ctx = {}) {
-  const publish = makePublisher(ctx);
-  const createPlayer = typeof ctx.createPlayer === 'function'
-    ? ctx.createPlayer
-    : (src) => (typeof Audio === 'function' ? new Audio(src) : null);
-  let nextDirectHandle = -1;
-  const live = {
+function createInitialAudioLive() {
+  return {
     mounted: false,
     policy: initialAudioState(),
     loadedClipHandle: null, // _pBgmClip handle identity (null when _pBgmClip == NULL)
@@ -88,359 +83,396 @@ export function createRoP2AudioAdapter(ctx = {}) {
     lastIntents: [],
     suspended: false, // [p2-F1] app hidden: BGM stopped / clocks frozen (HideNotify)
   };
+}
 
-  function syncLoadedFromPolicy() {
-    live.loadedClipHandle = live.policy.bgmClipLoaded ? live.policy.bgmClipHandle : null;
-    live.loadedClipId = live.policy.bgmClipLoaded ? live.policy.loadedBgmIdx : null;
+function releaseAudioPlayer(el, { pause = true } = {}) {
+  if (!el) return;
+  if (pause) {
+    try { el.pause(); } catch { /* expected: released player hint */ }
   }
+  try { el.onended = null; el.onerror = null; } catch { /* expected: listener hint */ }
+  try { el.src = ''; } catch { /* expected: src hint */ }
+  try { if (typeof el.removeAttribute === 'function') el.removeAttribute('src'); } catch { /* expected: attr hint */ }
+  try { if (typeof el.load === 'function') el.load(); } catch { /* expected: load hint */ }
+}
 
-  function release(el, { pause = true } = {}) {
-    if (!el) return;
-    if (pause) {
-      try { el.pause(); } catch { /* released player hint */ }
-    }
-    try { el.onended = null; el.onerror = null; } catch { /* listener hint */ }
-    try { el.src = ''; } catch { /* src hint */ }
-    try { if (typeof el.removeAttribute === 'function') el.removeAttribute('src'); } catch { /* attr hint */ }
-    try { if (typeof el.load === 'function') el.load(); } catch { /* load hint */ }
+function syncAudioLoadedFromPolicy(live) {
+  live.loadedClipHandle = live.policy.bgmClipLoaded ? live.policy.bgmClipHandle : null;
+  live.loadedClipId = live.policy.bgmClipLoaded ? live.policy.loadedBgmIdx : null;
+}
+
+function applyAudioVolume(live, el) {
+  // SetBgmVolume @0x71380 / SetEffectVolume @0x71338 hand the clip
+  // `_iVolumeLevel * 0x14` (`mov r1,#0x14; mul r1,r0,r1` @0x7139c/@0x71360)
+  // through MC_mdaClipSetVolume @0x7a3e0 to AndroidService
+  // setMusicVolume/setSoundVolume; the APK's AudioBridge.volume([J)I clamps
+  // that argument to 0..100 (Math.min(100, v) / Math.max(0, v)) and
+  // outputGain(I)F returns v/100f (no AUDIO_ON_GAIN_PERCENT override in the
+  // manifest). So every non-zero level (0x28 init, 20 = on/off "on") plays at
+  // full gain and only 0 mutes. Instant set, never a fade; stub players
+  // without a volume sink stay loud.
+  const level = live.policy.volumeLevel;
+  const gain = Math.max(0, Math.min(100, level * 0x14)) / 100;
+  try { el.volume = gain; } catch { /* expected: volume is best-effort on stub players */ }
+  return gain;
+}
+
+function publishAudioState(rt) {
+  rt.publish('rop2AudioState', jsonCap(rt.live.policy));
+}
+
+function settleAudioBgm(rt, el, syncError, promise) {
+  const live = rt.live;
+  const fail = (error) => {
+    if (live.bgmEl !== el) return;
+    live.bgmBlocked = live.bgmId;
+    rt.publish('rop2AudioBlocked', '1');
+    rt.publish('rop2AudioError', String(error?.name === 'NotAllowedError' ? 'autoplay-blocked' : (error?.message ?? error)));
+  };
+  if (syncError) { fail(syncError); return; }
+  if (promise && typeof promise.then === 'function') {
+    promise.then(
+      () => { if (live.bgmEl === el) { live.bgmBlocked = null; rt.publish('rop2AudioBlocked', '0'); } },
+      (error) => fail(error),
+    );
   }
+}
 
-  function applyVolume(el) {
-    // SetBgmVolume @0x71380 / SetEffectVolume @0x71338 hand the clip
-    // `_iVolumeLevel * 0x14` (`mov r1,#0x14; mul r1,r0,r1` @0x7139c/@0x71360)
-    // through MC_mdaClipSetVolume @0x7a3e0 to AndroidService
-    // setMusicVolume/setSoundVolume; the APK's AudioBridge.volume([J)I clamps
-    // that argument to 0..100 (Math.min(100, v) / Math.max(0, v)) and
-    // outputGain(I)F returns v/100f (no AUDIO_ON_GAIN_PERCENT override in the
-    // manifest). So every non-zero level (0x28 init, 20 = on/off "on") plays at
-    // full gain and only 0 mutes. Instant set, never a fade; stub players
-    // without a volume sink stay loud.
-    const level = live.policy.volumeLevel;
-    const gain = Math.max(0, Math.min(100, level * 0x14)) / 100;
-    try { el.volume = gain; } catch { /* volume is best-effort on stub players */ }
-    return gain;
+function playAudioBgm(rt, id, loop = 1, targetHandle = rt.live.loadedClipHandle) {
+  const live = rt.live;
+  live.bgmDeferredResume = false;
+  live.bgmPendingReplay = false;
+  const src = bgmSrc(id, rt.ctx.siteBase);
+  const resolvedHandle = targetHandle ?? rt.nextDirectHandle--;
+  if (live.bgmEl && live.playingClipHandle === resolvedHandle && live.bgmId === id) {
+    try { live.bgmEl.loop = loop !== 0; } catch { /* expected: loop hint */ }
+    return; // reducer coalesced; DEX AudioBridge.playMusic @0x3bc0e-0x3bc3a keeps matching handle
   }
-
-  function playBgm(id, loop = 1, targetHandle = live.loadedClipHandle) {
-    live.bgmDeferredResume = false;
-    live.bgmPendingReplay = false;
-    const src = bgmSrc(id, ctx.siteBase);
-    const resolvedHandle = targetHandle ?? nextDirectHandle--;
-    if (live.bgmEl && live.playingClipHandle === resolvedHandle && live.bgmId === id) {
-      try { live.bgmEl.loop = loop !== 0; } catch { /* loop hint */ }
-      return; // reducer coalesced; DEX AudioBridge.playMusic @0x3bc0e-0x3bc3a keeps matching handle
-    }
-    release(live.bgmEl); // DEX AudioBridge.playMusic @0x3bc3c releases any prior handle
-    live.bgmEl = null;
-    live.playingClipHandle = null;
-    const el = createPlayer(src);
-    if (!el) { publish('rop2AudioError', `audio adapter: no player factory (id ${id})`); return; }
-    live.bgmEl = el;
-    live.playingClipHandle = resolvedHandle;
-    live.bgmId = id;
-    if (
-      live.policy.bgmClipLoaded
-      && live.policy.bgmClipHandle === resolvedHandle
-      && live.policy.playingMusicHandle !== resolvedHandle
-    ) {
-      live.policy = Object.freeze({
-        ...live.policy,
-        playingMusicHandle: resolvedHandle,
-        playingBgmIdx: id,
-        bgmClipPlaying: true,
-      });
-    }
-    applyVolume(el);
-    try { el.loop = loop !== 0; } catch { /* loop hint */ }
-    el.onended = () => {
-      if (live.bgmEl === el) {
-        live.bgmEl = null;
-        live.playingClipHandle = null;
-        live.bgmId = null;
-      }
-      release(el, { pause: false });
-    };
-    el.onerror = () => {
-      if (live.bgmEl === el) publish('rop2AudioError', `bgm ${id} media error`);
-      release(el);
-    };
-    let played;
-    try { played = el.play(); } catch (error) { settleBgm(el, error); return; }
-    settleBgm(el, null, played);
-    publish('rop2AudioBgm', `bgm:${id}`);
+  releaseAudioPlayer(live.bgmEl); // DEX AudioBridge.playMusic @0x3bc3c releases any prior handle
+  live.bgmEl = null;
+  live.playingClipHandle = null;
+  const el = rt.createPlayer(src);
+  if (!el) { rt.publish('rop2AudioError', `audio adapter: no player factory (id ${id})`); return; }
+  live.bgmEl = el;
+  live.playingClipHandle = resolvedHandle;
+  live.bgmId = id;
+  if (
+    live.policy.bgmClipLoaded
+    && live.policy.bgmClipHandle === resolvedHandle
+    && live.policy.playingMusicHandle !== resolvedHandle
+  ) {
+    live.policy = Object.freeze({
+      ...live.policy,
+      playingMusicHandle: resolvedHandle,
+      playingBgmIdx: id,
+      bgmClipPlaying: true,
+    });
   }
-
-  function settleBgm(el, syncError, promise) {
-    const fail = (error) => {
-      if (live.bgmEl !== el) return;
-      live.bgmBlocked = live.bgmId;
-      publish('rop2AudioBlocked', '1');
-      publish('rop2AudioError', String(error?.name === 'NotAllowedError' ? 'autoplay-blocked' : (error?.message ?? error)));
-    };
-    if (syncError) { fail(syncError); return; }
-    if (promise && typeof promise.then === 'function') {
-      promise.then(
-        () => { if (live.bgmEl === el) { live.bgmBlocked = null; publish('rop2AudioBlocked', '0'); } },
-        (error) => fail(error),
-      );
-    }
-  }
-
-  function stopBgm() {
-    live.bgmDeferredResume = false;
-    release(live.bgmEl);
-    live.bgmEl = null;
-    live.playingClipHandle = null;
-    live.bgmId = null;
-    live.bgmBlocked = null;
-    live.bgmPendingReplay = false;
-    publish('rop2AudioBgm', 'silent');
-    publish('rop2AudioBlocked', '0');
-  }
-
-  function dropSfx(el, id) {
-    live.sfx.delete(el);
-    if (id !== undefined) {
-      if (live.latestSfxById.get(id) === el) live.latestSfxById.delete(id);
-    } else {
-      for (const [k, v] of live.latestSfxById) {
-        if (v === el) live.latestSfxById.delete(k);
-      }
-    }
-  }
-
-  function playSfx(id) {
-    const src = sfxSrc(id, ctx.siteBase);
-    const el = createPlayer(src);
-    if (!el) { publish('rop2AudioError', `audio adapter: no player factory (sfx ${id})`); return; }
-    while (live.sfx.size >= 8) {
-      // AudioBridge.init DEX @0x3c38c SoundPool.Builder.setMaxStreams(8):
-      // equal-priority play (priority 1 @0x3c4b4) stops/evicts the oldest stream.
-      const oldest = live.sfx.values().next().value;
-      release(oldest);
-      dropSfx(oldest);
-    }
-    // ORIGINAL-BUG P2-S16-11: AudioBridge overwrites SoundClip.streamId on repeat plays; older overlapping streams retain volume and are not updated on mute
-    live.sfx.add(el);
-    live.latestSfxById.set(id, el);
-    applyVolume(el);
-    el.onended = () => { dropSfx(el, id); release(el, { pause: false }); publish('rop2AudioSfx', String(live.sfx.size)); };
-    el.onerror = () => { dropSfx(el, id); release(el); publish('rop2AudioSfx', String(live.sfx.size)); };
-    let played;
-    try { played = el.play(); } catch { /* SFX never blocks the BGM lane */ }
-    if (played && typeof played.catch === 'function') {
-      played.catch(() => { dropSfx(el, id); release(el); publish('rop2AudioSfx', String(live.sfx.size)); });
-    }
-    publish('rop2AudioSfx', String(live.sfx.size));
-  }
-
-  function execute(intent) {
-    validateAudioIntent(intent); // fail loud on a foreign shape
-    if (intent.play === 'bgm') playBgm(intent.id, intent.loop);
-    else if (intent.stop === 'bgm') stopBgm();
-    else if (intent.play === 'sfx') playSfx(intent.id);
-  }
-
-  /** [p2-F1] GameFrame_HideNotify @0x43158 leg `bl SM_StopSound @0x714f4`
-   *  (word e4 b8 00 eb): SM_StopSound tails through Stop @0x714f0 to
-   *  StopBgmSound @0x71484, which runs MC_mdaStop @0x7a4c4 on the single
-   *  _pBgmClip + timeBgmInit + _currentBgmClipIdx := -1 — and touches NO
-   *  effect state (plain `ldr r0,[r3]`, never StopEffectSound's indexed
-   *  load @0x71454). So the looping BGM element is STOPPED+RELEASED while
-   *  its id stays in live.bgmId (_iBgIdx @0xa3b11 survives the stop; the
-   *  show leg replays it), and every live SFX one-shot is left alone to
-   *  finish its tail (it self-releases on 'ended'). The reducer state is
-   *  untouched, so the F1 world-freeze policy stands. */
-  function suspend() {
-    if (live.suspended) return false;
-    live.suspended = true;
-    live.bgmDeferredResume = false;
-    live.bgmPendingReplay = false;
-    // ORIGINAL-BUG P2-S16-01: MainFrame_HideNotify @0x5c0f4 -> StopBgmSound @0x71498-@0x714a4 stops only _pBgmClip; DEX AudioBridge.stopMusic @0x3bf34-@0x3bf40 ignores mismatches with playingMusicHandle, leaving an older superseded player audible while hidden
-    const handleMatch = live.loadedClipHandle !== null && live.playingClipHandle === live.loadedClipHandle;
-    const stopOrphan = !handleMatch && live.bgmEl
-      && applyRoP2Patch(ctx.policy, 'ROP2-B14', 'AudioBridge_stopMusic:suspend-orphan-bgm');
-    if (live.bgmEl && (handleMatch || stopOrphan)) {
-      live.bgmBlocked = null;
-      release(live.bgmEl); // the MC_mdaStop leg: halt the matching voice, drop the element
-      live.bgmEl = null; // ... but RETAIN live.bgmId for the show replay
+  applyAudioVolume(live, el);
+  try { el.loop = loop !== 0; } catch { /* expected: loop hint */ }
+  el.onended = () => {
+    if (live.bgmEl === el) {
+      live.bgmEl = null;
       live.playingClipHandle = null;
+      live.bgmId = null;
     }
-    publish('rop2AudioSuspended', '1');
-    return true;
-  }
+    releaseAudioPlayer(el, { pause: false });
+  };
+  el.onerror = () => {
+    if (live.bgmEl === el) rt.publish('rop2AudioError', `bgm ${id} media error`);
+    releaseAudioPlayer(el);
+  };
+  let played;
+  try { played = el.play(); } catch (error) { settleAudioBgm(rt, el, error); return; }
+  settleAudioBgm(rt, el, null, played);
+  rt.publish('rop2AudioBgm', `bgm:${id}`);
+}
 
-  /** [p2-F1] GameFrame_ShowNotify @0x43138 leg `mov r0,#1; bl SM_PlayBg
-   *  @0x71618` (same shape in GameShowNotifySM @0x5bfe8 / ShowNotifySM
-   *  @0x5c014): SM_PlayBg loads the preserved _iBgIdx and PlayBgmSound
-   *  @0x71570 runs MC_mdaPlay @0x7a60c FRESH — the retained track restarts
-   *  from offset 0 through a NEW looping element, never a mid-track
-   *  unpause. Owners whose show callback does NOT call SM_PlayBg(1)
-   *  (Title_ShowNotify @0x3808c clears MainFrame+0x58; MenuFrame_SetElementFunc
-   *  @0x633c4 installs MainFrame_Null @0x5b884) replay nothing inside
-   *  MainFrame_ShowNotify @0x5c048 and restart on the next scheduled
-   *  Title_Render @0x387dc / MenuFrame_Render @0x63fac / CheckPlayBGM @0x68cb4.
-   *  Silent stays silent (null clip leg). SFX are NOT replayed: ResumeSound
-   *  @0x71268 (MainFrame_ShowNotify @0x5c094 tail) only arms the 126/127
-   *  latch, outside valid SFX ids 0..27. */
-  function resume(opts = {}) {
-    if (!live.suspended) return false;
-    live.suspended = false;
-    const { owner, inGame, isNoOp, hasInGame, shouldRestart } = resolveResumeShowNotifyMeta(opts, ctx);
-    // ORIGINAL-BUG P2-S16-R2-V01: CharMenu uses ungated MainFrame_ShowNotifySM @0x5c014 and arms _iBgIdx even when _bInGame == 0
-    // ORIGINAL-BUG P2-S07-R2-13: CharMenu_OnMsgOpen @0x2fabc installs ungated MainFrame_ShowNotifySM @0x5c014, arming released title BGM 0 on pre-game resume
-    // ORIGINAL-BUG P2-S16-01: ResumeSound @0x71268 -> AudioBridge.resumeMusic @0x3beb4-@0x3bec0 ignores _pBgmClip when it does not match playingMusicHandle, keeping the superseded player audible across ShowNotify until SM_PlayBg replaces it
-    if (live.loadedClipId !== null) {
-      const suppressPreGameCharMenu = shouldSuppressPreGameCharMenuResume(owner, inGame, opts?.policy ?? ctx.policy);
-      if (shouldRestart && !ROP2_SHOW_NOTIFY_DEFERRED_BGM_OWNERS.has(owner) && !suppressPreGameCharMenu) {
-        live.bgmDeferredResume = false;
-        live.bgmPendingReplay = false;
-        if (live.policy.bgmEnabled) {
-          playBgm(live.loadedClipId, 1, live.loadedClipHandle); // fresh-play the retained _pBgmClip from 0
-        }
-      } else if (!isNoOp && !suppressPreGameCharMenu) {
-        // S16-03 / S07-11 / S16-R3-04: MainFrame_ShowNotify @0x5c048 does not call
-        // SM_PlayBg(1) for Title / MenuFrame / Collection / LoadFrame
-        // (LoadFrame_SetElementFunc @0x5b53c -> MainFrame_Null @0x5b884) or null
-        // pre-game owners; replay happens on the next scheduled Title_Render
-        // @0x387dc / MenuFrame_Render @0x63fac / destination loader / CheckPlayBGM @0x68cb4.
-        live.bgmDeferredResume = true;
-        live.bgmPendingReplay = true;
-      }
-    } else if (shouldRestart) {
-      // ORIGINAL-BUG P2-S16-12: MainFrame_GameShowNotifySM @0x5bfe8 / GameFrame_ShowNotify @0x43138 call SM_PlayBg(1) whenever in-game (_bInGame != 0), even with a NULL clip
-      const step = advanceAudio(
-        live.policy,
-        { type: 'showNotify', inGame: hasInGame ? inGame : true, owner: owner ?? 'GameFrame' },
-        { policy: opts?.policy ?? ctx.policy },
-      );
-      live.policy = step.state;
-      syncLoadedFromPolicy();
-      for (const intent of step.intents) execute(intent);
-      publishState();
+function stopAudioBgm(rt) {
+  const live = rt.live;
+  live.bgmDeferredResume = false;
+  releaseAudioPlayer(live.bgmEl);
+  live.bgmEl = null;
+  live.playingClipHandle = null;
+  live.bgmId = null;
+  live.bgmBlocked = null;
+  live.bgmPendingReplay = false;
+  rt.publish('rop2AudioBgm', 'silent');
+  rt.publish('rop2AudioBlocked', '0');
+}
+
+function dropAudioSfx(live, el, id) {
+  live.sfx.delete(el);
+  if (id !== undefined) {
+    if (live.latestSfxById.get(id) === el) live.latestSfxById.delete(id);
+  } else {
+    for (const [k, v] of live.latestSfxById) {
+      if (v === el) live.latestSfxById.delete(k);
     }
-    publish('rop2AudioSuspended', '0');
-    return true;
   }
+}
 
-  function publishState() {
-    publish('rop2AudioState', jsonCap(live.policy));
+function playAudioSfx(rt, id) {
+  const live = rt.live;
+  const src = sfxSrc(id, rt.ctx.siteBase);
+  const el = rt.createPlayer(src);
+  if (!el) { rt.publish('rop2AudioError', `audio adapter: no player factory (sfx ${id})`); return; }
+  while (live.sfx.size >= 8) {
+    // AudioBridge.init DEX @0x3c38c SoundPool.Builder.setMaxStreams(8):
+    // equal-priority play (priority 1 @0x3c4b4) stops/evicts the oldest stream.
+    const oldest = live.sfx.values().next().value;
+    releaseAudioPlayer(oldest);
+    dropAudioSfx(live, oldest);
   }
+  // ORIGINAL-BUG P2-S16-11: AudioBridge overwrites SoundClip.streamId on repeat plays; older overlapping streams retain volume and are not updated on mute
+  live.sfx.add(el);
+  live.latestSfxById.set(id, el);
+  applyAudioVolume(live, el);
+  el.onended = () => { dropAudioSfx(live, el, id); releaseAudioPlayer(el, { pause: false }); rt.publish('rop2AudioSfx', String(live.sfx.size)); };
+  el.onerror = () => { dropAudioSfx(live, el, id); releaseAudioPlayer(el); rt.publish('rop2AudioSfx', String(live.sfx.size)); };
+  let played;
+  try { played = el.play(); } catch { /* expected: SFX never blocks the BGM lane */ }
+  if (played && typeof played.catch === 'function') {
+    played.catch(() => { dropAudioSfx(live, el, id); releaseAudioPlayer(el); rt.publish('rop2AudioSfx', String(live.sfx.size)); });
+  }
+  rt.publish('rop2AudioSfx', String(live.sfx.size));
+}
 
-  function handle(event, opts = null) {
-    const prevLevel = live.policy.volumeLevel;
-    const stepPolicy = opts?.policy ?? ctx.policy;
-    const step = advanceAudio(live.policy, event, { policy: stepPolicy });
-    live.policy = step.state;
-    syncLoadedFromPolicy();
-    live.lastIntents = [...step.intents];
-    // SetEffectVolume @0x71338 + AudioBridge.applySoundVolume: setting sound
-    // volume updates active SoundPool voices immediately as well as future playback.
-    if (live.policy.volumeLevel !== prevLevel) {
-      // ORIGINAL-BUG P2-S16-R4-02: OptMenu_setValue / SetEffectVolume @0x71338 updates only SoundPool stream gains, leaving surviving orphan BGM playing at its previous gain
-      // ORIGINAL-BUG P2-S16-R2-01: AudioBridge.applySoundVolume (@0x3c1d4) updates only the single remembered SoundClip.streamId per effect id (@0x3c4c0), leaving older overlapping voices at their previous gain
-      const updateAll = applyRoP2Patch(stepPolicy, 'ROP2-B14', 'AudioBridge_applySoundVolume:update-all-live-voices', { sfxCount: live.sfx.size });
-      const targets = updateAll ? live.sfx : live.latestSfxById.values();
-      for (const sfxEl of targets) {
-        applyVolume(sfxEl);
-      }
-      if (updateAll && live.bgmEl) applyVolume(live.bgmEl);
-    }
-    for (const intent of step.intents) execute(intent);
-    if ((live.bgmDeferredResume || live.bgmPendingReplay) && (
-      event.type === 'bgmCheck'
-      || (event.type === 'menu' && event.menu === 'main' && event.phase === 'render')
-      || (event.type === 'title' && event.phase === 'render')
-    )) {
+function executeAudioIntent(rt, intent) {
+  validateAudioIntent(intent); // fail loud on a foreign shape
+  if (intent.play === 'bgm') playAudioBgm(rt, intent.id, intent.loop);
+  else if (intent.stop === 'bgm') stopAudioBgm(rt);
+  else if (intent.play === 'sfx') playAudioSfx(rt, intent.id);
+}
+
+/** [p2-F1] GameFrame_HideNotify @0x43158 leg `bl SM_StopSound @0x714f4`
+ *  (word e4 b8 00 eb): SM_StopSound tails through Stop @0x714f0 to
+ *  StopBgmSound @0x71484, which runs MC_mdaStop @0x7a4c4 on the single
+ *  _pBgmClip + timeBgmInit + _currentBgmClipIdx := -1 — and touches NO
+ *  effect state (plain `ldr r0,[r3]`, never StopEffectSound's indexed
+ *  load @0x71454). So the looping BGM element is STOPPED+RELEASED while
+ *  its id stays in live.bgmId (_iBgIdx @0xa3b11 survives the stop; the
+ *  show leg replays it), and every live SFX one-shot is left alone to
+ *  finish its tail (it self-releases on 'ended'). The reducer state is
+ *  untouched, so the F1 world-freeze policy stands. */
+function suspendAudioAdapter(rt) {
+  const live = rt.live;
+  if (live.suspended) return false;
+  live.suspended = true;
+  live.bgmDeferredResume = false;
+  live.bgmPendingReplay = false;
+  // ORIGINAL-BUG P2-S16-01: MainFrame_HideNotify @0x5c0f4 -> StopBgmSound @0x71498-@0x714a4 stops only _pBgmClip; DEX AudioBridge.stopMusic @0x3bf34-@0x3bf40 ignores mismatches with playingMusicHandle, leaving an older superseded player audible while hidden
+  const handleMatch = live.loadedClipHandle !== null && live.playingClipHandle === live.loadedClipHandle;
+  const stopOrphan = !handleMatch && live.bgmEl
+    && applyRoP2Patch(rt.ctx.policy, 'ROP2-B14', 'AudioBridge_stopMusic:suspend-orphan-bgm');
+  if (live.bgmEl && (handleMatch || stopOrphan)) {
+    live.bgmBlocked = null;
+    releaseAudioPlayer(live.bgmEl); // the MC_mdaStop leg: halt the matching voice, drop the element
+    live.bgmEl = null; // ... but RETAIN live.bgmId for the show replay
+    live.playingClipHandle = null;
+  }
+  rt.publish('rop2AudioSuspended', '1');
+  return true;
+}
+
+/** [p2-F1] GameFrame_ShowNotify @0x43138 leg `mov r0,#1; bl SM_PlayBg
+ *  @0x71618` (same shape in GameShowNotifySM @0x5bfe8 / ShowNotifySM
+ *  @0x5c014): SM_PlayBg loads the preserved _iBgIdx and PlayBgmSound
+ *  @0x71570 runs MC_mdaPlay @0x7a60c FRESH — the retained track restarts
+ *  from offset 0 through a NEW looping element, never a mid-track
+ *  unpause. Owners whose show callback does NOT call SM_PlayBg(1)
+ *  (Title_ShowNotify @0x3808c clears MainFrame+0x58; MenuFrame_SetElementFunc
+ *  @0x633c4 installs MainFrame_Null @0x5b884) replay nothing inside
+ *  MainFrame_ShowNotify @0x5c048 and restart on the next scheduled
+ *  Title_Render @0x387dc / MenuFrame_Render @0x63fac / CheckPlayBGM @0x68cb4.
+ *  Silent stays silent (null clip leg). SFX are NOT replayed: ResumeSound
+ *  @0x71268 (MainFrame_ShowNotify @0x5c094 tail) only arms the 126/127
+ *  latch, outside valid SFX ids 0..27. */
+function resumeAudioAdapter(rt, opts = {}) {
+  const live = rt.live;
+  if (!live.suspended) return false;
+  live.suspended = false;
+  const { owner, inGame, isNoOp, hasInGame, shouldRestart } = resolveResumeShowNotifyMeta(opts, rt.ctx);
+  // ORIGINAL-BUG P2-S16-R2-V01: CharMenu uses ungated MainFrame_ShowNotifySM @0x5c014 and arms _iBgIdx even when _bInGame == 0
+  // ORIGINAL-BUG P2-S07-R2-13: CharMenu_OnMsgOpen @0x2fabc installs ungated MainFrame_ShowNotifySM @0x5c014, arming released title BGM 0 on pre-game resume
+  // ORIGINAL-BUG P2-S16-01: ResumeSound @0x71268 -> AudioBridge.resumeMusic @0x3beb4-@0x3bec0 ignores _pBgmClip when it does not match playingMusicHandle, keeping the superseded player audible across ShowNotify until SM_PlayBg replaces it
+  if (live.loadedClipId !== null) {
+    const suppressPreGameCharMenu = shouldSuppressPreGameCharMenuResume(owner, inGame, opts?.policy ?? rt.ctx.policy);
+    if (shouldRestart && !ROP2_SHOW_NOTIFY_DEFERRED_BGM_OWNERS.has(owner) && !suppressPreGameCharMenu) {
       live.bgmDeferredResume = false;
       live.bgmPendingReplay = false;
-      if (
-        !live.suspended
-        && live.loadedClipId !== null
-        && live.playingClipHandle !== live.loadedClipHandle
-        && live.policy.bgmEnabled
-      ) {
-        playBgm(live.loadedClipId, live.policy.currentEffClipIdx === 0 ? 0 : 1, live.loadedClipHandle);
+      if (live.policy.bgmEnabled) {
+        playAudioBgm(rt, live.loadedClipId, 1, live.loadedClipHandle); // fresh-play the retained _pBgmClip from 0
       }
+    } else if (!isNoOp && !suppressPreGameCharMenu) {
+      // S16-03 / S07-11 / S16-R3-04: MainFrame_ShowNotify @0x5c048 does not call
+      // SM_PlayBg(1) for Title / MenuFrame / Collection / LoadFrame
+      // (LoadFrame_SetElementFunc @0x5b53c -> MainFrame_Null @0x5b884) or null
+      // pre-game owners; replay happens on the next scheduled Title_Render
+      // @0x387dc / MenuFrame_Render @0x63fac / destination loader / CheckPlayBGM @0x68cb4.
+      live.bgmDeferredResume = true;
+      live.bgmPendingReplay = true;
     }
-    publish('rop2AudioIntents', jsonCap(step.intents));
-    publishState();
-    return step.intents;
+  } else if (shouldRestart) {
+    // ORIGINAL-BUG P2-S16-12: MainFrame_GameShowNotifySM @0x5bfe8 / GameFrame_ShowNotify @0x43138 call SM_PlayBg(1) whenever in-game (_bInGame != 0), even with a NULL clip
+    const step = advanceAudio(
+      live.policy,
+      { type: 'showNotify', inGame: hasInGame ? inGame : true, owner: owner ?? 'GameFrame' },
+      { policy: opts?.policy ?? rt.ctx.policy },
+    );
+    live.policy = step.state;
+    syncAudioLoadedFromPolicy(live);
+    for (const intent of step.intents) executeAudioIntent(rt, intent);
+    publishAudioState(rt);
   }
+  rt.publish('rop2AudioSuspended', '0');
+  return true;
+}
 
+function handleAudioEvent(rt, event, opts = null) {
+  const live = rt.live;
+  const prevLevel = live.policy.volumeLevel;
+  const stepPolicy = opts?.policy ?? rt.ctx.policy;
+  const step = advanceAudio(live.policy, event, { policy: stepPolicy });
+  live.policy = step.state;
+  syncAudioLoadedFromPolicy(live);
+  live.lastIntents = [...step.intents];
+  // SetEffectVolume @0x71338 + AudioBridge.applySoundVolume: setting sound
+  // volume updates active SoundPool voices immediately as well as future playback.
+  if (live.policy.volumeLevel !== prevLevel) {
+    // ORIGINAL-BUG P2-S16-R4-02: OptMenu_setValue / SetEffectVolume @0x71338 updates only SoundPool stream gains, leaving surviving orphan BGM playing at its previous gain
+    // ORIGINAL-BUG P2-S16-R2-01: AudioBridge.applySoundVolume (@0x3c1d4) updates only the single remembered SoundClip.streamId per effect id (@0x3c4c0), leaving older overlapping voices at their previous gain
+    const updateAll = applyRoP2Patch(stepPolicy, 'ROP2-B14', 'AudioBridge_applySoundVolume:update-all-live-voices', { sfxCount: live.sfx.size });
+    const targets = updateAll ? live.sfx : live.latestSfxById.values();
+    for (const sfxEl of targets) {
+      applyAudioVolume(live, sfxEl);
+    }
+    if (updateAll && live.bgmEl) applyAudioVolume(live, live.bgmEl);
+  }
+  for (const intent of step.intents) executeAudioIntent(rt, intent);
+  if ((live.bgmDeferredResume || live.bgmPendingReplay) && (
+    event.type === 'bgmCheck'
+    || (event.type === 'menu' && event.menu === 'main' && event.phase === 'render')
+    || (event.type === 'title' && event.phase === 'render')
+  )) {
+    live.bgmDeferredResume = false;
+    live.bgmPendingReplay = false;
+    if (
+      !live.suspended
+      && live.loadedClipId !== null
+      && live.playingClipHandle !== live.loadedClipHandle
+      && live.policy.bgmEnabled
+    ) {
+      playAudioBgm(rt, live.loadedClipId, live.policy.currentEffClipIdx === 0 ? 0 : 1, live.loadedClipHandle);
+    }
+  }
+  if (step.intents.length > 0) rt.publish('rop2AudioIntents', jsonCap(step.intents));
+  publishAudioState(rt);
+  return step.intents;
+}
+
+function playDirectAudioIntent(rt, intent) {
+  const live = rt.live;
+  validateAudioIntent(intent);
+  if (intent.play === 'bgm') {
+    if (live.loadedClipHandle === null || live.loadedClipId !== intent.id) {
+      live.loadedClipHandle = rt.nextDirectHandle--;
+      live.loadedClipId = intent.id;
+    }
+  } else if (intent.stop === 'bgm') {
+    live.loadedClipHandle = null;
+    live.loadedClipId = null;
+  }
+  executeAudioIntent(rt, intent);
+  live.lastIntents = [intent];
+  rt.publish('rop2AudioIntents', jsonCap([intent]));
+  return true;
+}
+
+function retryBlockedAudioOnGesture(rt) {
+  const live = rt.live;
+  try { rt.ctx.audioContext?.resume?.(); } catch { /* expected: best-effort */ }
+  if (live.suspended || live.bgmPendingReplay || live.bgmBlocked === null) return false;
+  const id = live.bgmBlocked;
+  const retryHandle = live.playingClipHandle ?? live.loadedClipHandle;
+  live.bgmBlocked = null;
+  releaseAudioPlayer(live.bgmEl);
+  live.bgmEl = null; live.bgmId = null; live.playingClipHandle = null;
+  playAudioBgm(rt, id, live.policy.currentEffClipIdx === 0 ? 0 : 1, retryHandle);
+  return true;
+}
+
+function unmountAudioAdapter(rt) {
+  const live = rt.live;
+  live.loadedClipHandle = null;
+  live.loadedClipId = null;
+  stopAudioBgm(rt);
+  for (const el of live.sfx) releaseAudioPlayer(el);
+  live.sfx.clear();
+  live.latestSfxById.clear();
+  live.mounted = false;
+  live.suspended = false;
+  rt.publish('rop2AudioSfx', '0');
+  return true;
+}
+
+function getAudioAdapterStatus(rt) {
+  const live = rt.live;
+  return {
+    mounted: live.mounted,
+    policy: live.policy,
+    bgmId: live.bgmId,
+    blocked: live.bgmBlocked,
+    suspended: live.suspended,
+    sfxLive: live.sfx.size,
+    lastIntents: live.lastIntents.slice(),
+  };
+}
+
+export function createRoP2AudioAdapter(ctx = {}) {
+  const rt = {
+    ctx,
+    publish: makePublisher(ctx),
+    createPlayer: typeof ctx.createPlayer === 'function'
+      ? ctx.createPlayer
+      : (src) => (typeof Audio === 'function' ? new Audio(src) : null),
+    nextDirectHandle: -1,
+    live: createInitialAudioLive(),
+  };
   return Object.freeze({
     surface: 'audio',
-    mount() { live.mounted = true; publishState(); publish('rop2AudioBgm', live.policy.playingBgmIdx === null ? 'silent' : `bgm:${live.policy.playingBgmIdx}`); return true; },
-    /** Feed one policy event: runs the reducer and executes its intents. */
-    handle,
-    handleAll: (events) => events.flatMap((e) => [...handle(e)]),
-    /** Execute a hand-built intent (bypasses the reducer; still validated). */
-    playIntent(intent) {
-      validateAudioIntent(intent);
-      if (intent.play === 'bgm') {
-        if (live.loadedClipHandle === null || live.loadedClipId !== intent.id) {
-          live.loadedClipHandle = nextDirectHandle--;
-          live.loadedClipId = intent.id;
-        }
-      } else if (intent.stop === 'bgm') {
-        live.loadedClipHandle = null;
-        live.loadedClipId = null;
-      }
-      execute(intent);
-      live.lastIntents = [intent];
-      publish('rop2AudioIntents', jsonCap([intent]));
+    mount() {
+      const live = rt.live;
+      live.mounted = true;
+      publishAudioState(rt);
+      rt.publish('rop2AudioIntents', '[]');
+      rt.publish('rop2AudioBgm', live.policy.playingBgmIdx === null ? 'silent' : `bgm:${live.policy.playingBgmIdx}`);
       return true;
     },
-    setBgmEnabled(on) { live.policy = withBgmEnabled(live.policy, on); publishState(); return live.policy.bgmEnabled; },
-    setSfxEnabled(on) { live.policy = withSfxEnabled(live.policy, on); publishState(); return live.policy.sfxEnabled; },
+    /** Feed one policy event: runs the reducer and executes its intents. */
+    handle(event, opts = null) { return handleAudioEvent(rt, event, opts); },
+    handleAll: (events) => events.flatMap((e) => [...handleAudioEvent(rt, e)]),
+    /** Execute a hand-built intent (bypasses the reducer; still validated). */
+    playIntent(intent) { return playDirectAudioIntent(rt, intent); },
+    setBgmEnabled(on) { rt.live.policy = withBgmEnabled(rt.live.policy, on); publishAudioState(rt); return rt.live.policy.bgmEnabled; },
+    setSfxEnabled(on) { rt.live.policy = withSfxEnabled(rt.live.policy, on); publishAudioState(rt); return rt.live.policy.sfxEnabled; },
     /** [p2-F1] lifecycle verbs (GameFrame_HideNotify/ShowNotify @0x43158/@0x43138
      *  SM_StopSound/SM_PlayBg legs): stop-and-retain the BGM on hide, replay it
      *  on show. Idempotent; return false when the requested state already holds. */
-    suspend,
-    resume,
+    suspend() { return suspendAudioAdapter(rt); },
+    resume(opts = {}) { return resumeAudioAdapter(rt, opts); },
     /** User gesture: resume the graph (if the host injected one) and retry a
      *  blocked BGM through the direct-play path. Releases the blocked element
      *  first so playBgm creates a fresh player (autoplay-policy-safe: the
      *  element that failed inside rAF cannot play inside a gesture). */
-    noteGesture() {
-      try { ctx.audioContext?.resume?.(); } catch { /* best-effort */ }
-      if (live.suspended || live.bgmPendingReplay || live.bgmBlocked === null) return false;
-      const id = live.bgmBlocked;
-      const retryHandle = live.playingClipHandle ?? live.loadedClipHandle;
-      live.bgmBlocked = null;
-      release(live.bgmEl);
-      live.bgmEl = null; live.bgmId = null; live.playingClipHandle = null;
-      playBgm(id, live.policy.currentEffClipIdx === 0 ? 0 : 1, retryHandle);
-      return true;
-    },
+    noteGesture() { return retryBlockedAudioOnGesture(rt); },
     tick() { return 0; }, // audio is event-driven: no frame cadence to hold
     paint() { return null; },
     handlePointer() { return null; },
     handleClientPointer() { return null; },
     handleKey() { return null; },
     dismiss() { return false; },
-    unmount() {
-      live.loadedClipHandle = null;
-      live.loadedClipId = null;
-      stopBgm();
-      for (const el of live.sfx) release(el);
-      live.sfx.clear();
-      live.latestSfxById.clear();
-      live.mounted = false;
-      live.suspended = false;
-      publish('rop2AudioSfx', '0');
-      return true;
-    },
-    status() {
-      return {
-        mounted: live.mounted,
-        policy: live.policy,
-        bgmId: live.bgmId,
-        blocked: live.bgmBlocked,
-        suspended: live.suspended,
-        sfxLive: live.sfx.size,
-        lastIntents: live.lastIntents.slice(),
-      };
-    },
+    unmount() { return unmountAudioAdapter(rt); },
+    status() { return getAudioAdapterStatus(rt); },
   });
 }

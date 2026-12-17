@@ -27,7 +27,7 @@ export const DEFAULT_IDB_STORE_NAME = 'kv';
 export const DEFAULT_IDB_STORAGE_NOTICE =
   '이 브라우저는 저장소를 쓸 수 없어 이번 접속 동안만 저장됩니다. 창을 닫으면 진행 상황이 사라집니다.';
 
-const shortErr = (err) => String((err && (err.name || err.code || err.message)) || 'Error').slice(0, 80);
+const shortErr = (/** @type {any} */ err) => String((err && (err.name || err.code || err.message)) || 'Error').slice(0, 80);
 
 /**
  * Resolve the optional `localStorage`-shaped fallback store safely (never throws).
@@ -225,7 +225,7 @@ function commitIdbOps(db, storeName, ops) {
     const store = tx.objectStore(storeName);
     let settled = false;
     const done = () => { if (!settled) { settled = true; resolve(); } };
-    const fail = (err) => { if (!settled) { settled = true; reject(err); } };
+    const fail = (/** @type {any} */ err) => { if (!settled) { settled = true; reject(err); } };
     tx.oncomplete = done;
     tx.onerror = () => fail(tx.error || new Error('indexedDB tx error'));
     tx.onabort = () => fail(tx.error || new Error('indexedDB tx aborted'));
@@ -271,245 +271,305 @@ function resolveIdbFactory(explicit, win) {
  *   onError?: ((info: { op: string, key?: string, reason: string }) => void) | null,
  * }} [options]
  */
-export function createIndexedDbBackedStorage(options = {}) {
+/** @param {Record<string, any>} options @returns {Record<string, any>} */
+function createIdbState(options) {
   const dbName = options.dbName ?? DEFAULT_IDB_DB_NAME;
   const storeName = options.storeName ?? DEFAULT_IDB_STORE_NAME;
   const prefix = options.prefix ?? '';
   const win = options.win ?? globalThis;
-  const onNotice = typeof options.onNotice === 'function' ? options.onNotice : null;
-  const onError = typeof options.onError === 'function' ? options.onError : null;
-
   const fallback = resolveFallbackStore(options.fallbackStorage, win);
   const idbFactory = resolveIdbFactory(options.indexedDB, win);
-
   /** @type {Map<string, string>} */
   const cache = new Map();
-  /** @type {Array<[string, string]>} */
   const seededFromFallback = readPrefixedEntries(fallback.readable, prefix);
-  for (const [k, v] of seededFromFallback) cache.set(k, v);
-
-  /** @type {'opening'|'idb'|'local'|'memory'} */
-  let mode = idbFactory ? 'opening' : (fallback.writable ? 'local' : 'memory');
-  let isReady = false;
-  let migrated = 0;
-  let loaded = 0;
-  /** @type {string | null} */
-  let reason = idbFactory ? null : (fallback.writable ? 'idb-unavailable' : (fallback.reason || 'idb-and-local-unavailable'));
-  /** @type {string | null} */
-  let lastError = null;
-  /** @type {any} */
-  let db = null;
-  let closed = false;
-  let pendingWrites = 0;
-  /** @type {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>} */
-  const preReadyOps = [];
-  /** @type {Set<string>} */
-  const preReadyTouched = new Set();
-  /** @type {Promise<void>} */
-  let writeChain = Promise.resolve();
-
-  const reportError = (op, key, err) => {
-    lastError = `${op}:${shortErr(err)}`;
-    if (onError) {
-      try { onError({ op, key, reason: lastError }); } catch { /* listener errors never break storage */ }
-    }
+  for (const [key, value] of seededFromFallback) cache.set(key, value);
+  return {
+    dbName,
+    storeName,
+    prefix,
+    win,
+    onNotice: typeof options.onNotice === 'function' ? options.onNotice : null,
+    onError: typeof options.onError === 'function' ? options.onError : null,
+    fallback,
+    idbFactory,
+    cache,
+    seededFromFallback,
+    mode: idbFactory ? 'opening' : (fallback.writable ? 'local' : 'memory'),
+    isReady: false,
+    migrated: 0,
+    loaded: 0,
+    reason: idbFactory ? null : (fallback.writable ? 'idb-unavailable' : (fallback.reason || 'idb-and-local-unavailable')),
+    lastError: null,
+    db: null,
+    closed: false,
+    pendingWrites: 0,
+    preReadyOps: [],
+    preReadyTouched: new Set(),
+    writeChain: Promise.resolve(),
+    ready: null,
   };
+}
 
-  const mirrorSetFallback = (key, value) => {
-    if (!fallback.writable) return false;
-    try {
-      fallback.writable.setItem(key, value);
-      return true;
-    } catch (err) {
-      if (mode === 'local') {
-        reportError('local-setItem', key, err);
-        if (isQuotaError(err)) {
-          mode = 'memory';
-          reason = `local-quota:${shortErr(err)}`;
-          if (onNotice) onNotice({ mode, reason, text: DEFAULT_IDB_STORAGE_NOTICE });
+/**
+ * @param {Record<string, any>} state
+ * @param {string} op
+ * @param {string | undefined} key
+ * @param {any} err
+ * @returns {void}
+ */
+function idbReportError(state, op, key, err) {
+  state.lastError = `${op}:${shortErr(err)}`;
+  if (state.onError) {
+    try { state.onError({ op, key, reason: state.lastError }); } catch { /* expected: listener errors never break storage */ }
+  }
+}
+
+/**
+ * @param {Record<string, any>} state
+ * @param {string} key
+ * @param {string} value
+ * @returns {boolean}
+ */
+function idbMirrorSetFallback(state, key, value) {
+  if (!state.fallback.writable) return false;
+  try {
+    state.fallback.writable.setItem(key, value);
+    return true;
+  } catch (err) {
+    if (state.mode === 'local') {
+      idbReportError(state, 'local-setItem', key, err);
+      if (isQuotaError(err)) {
+        state.mode = 'memory';
+        state.reason = `local-quota:${shortErr(err)}`;
+        if (state.onNotice) {
+          state.onNotice({ mode: state.mode, reason: state.reason, text: DEFAULT_IDB_STORAGE_NOTICE });
         }
       }
-      return false;
     }
-  };
+    return false;
+  }
+}
 
-  const mirrorRemoveFallback = (key) => {
-    if (!fallback.writable || typeof fallback.writable.removeItem !== 'function') return;
+/**
+ * @param {Record<string, any>} state
+ * @param {string} key
+ * @returns {void}
+ */
+function idbMirrorRemoveFallback(state, key) {
+  if (!state.fallback.writable || typeof state.fallback.writable.removeItem !== 'function') return;
+  try {
+    state.fallback.writable.removeItem(key);
+  } catch {
+    /* expected: best-effort cleanup on fallback store */
+  }
+}
+
+/**
+ * @param {Record<string, any>} state
+ * @param {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>} ops
+ * @returns {void}
+ */
+function idbEnqueueOps(state, ops) {
+  if (state.closed || ops.length === 0) return;
+  if (!state.isReady) {
+    for (const op of ops) state.preReadyOps.push(op);
+    return;
+  }
+  if (!state.db || state.mode !== 'idb') return;
+  state.pendingWrites += ops.length;
+  const count = ops.length;
+  const firstKey = ops[0]?.key;
+  state.writeChain = state.writeChain.then(async () => {
+    if (state.closed || !state.db) return;
     try {
-      fallback.writable.removeItem(key);
-    } catch {
-      /* expected: best-effort cleanup on fallback store */
-    }
-  };
-
-  /**
-   * @param {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>} ops
-   */
-  const enqueueIdbOps = (ops) => {
-    if (closed || ops.length === 0) return;
-    if (!isReady) {
-      for (const op of ops) preReadyOps.push(op);
-      return;
-    }
-    if (!db || mode !== 'idb') return;
-    pendingWrites += ops.length;
-    const count = ops.length;
-    const firstKey = ops[0]?.key;
-    writeChain = writeChain.then(async () => {
-      if (closed || !db) return;
-      try {
-        await commitIdbOps(db, storeName, ops);
-      } catch (err) {
-        reportError('idb-commit', firstKey, err);
-      } finally {
-        pendingWrites = Math.max(0, pendingWrites - count);
-      }
-    });
-  };
-
-  const finishFallbackMode = (nextReason) => {
-    db = null;
-    isReady = true;
-    mode = fallback.writable ? 'local' : 'memory';
-    reason = nextReason;
-    loaded = seededFromFallback.length;
-    preReadyOps.length = 0;
-    if (mode === 'memory' && onNotice) {
-      onNotice({ mode, reason, text: DEFAULT_IDB_STORAGE_NOTICE });
-    }
-    return Object.freeze({ mode, migrated: 0, loaded, reason });
-  };
-
-  /**
-   * Merge loaded IndexedDB entries with the sync cache and queue legacy fallback migrations.
-   * @param {Map<string, string>} existing
-   */
-  const mergeAndMigrateIdb = (existing) => {
-    loaded = existing.size;
-    for (const [k, v] of existing.entries()) {
-      if (prefix && !k.startsWith(prefix)) continue;
-      if (!preReadyTouched.has(k)) cache.set(k, v);
-    }
-    /** @type {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>} */
-    const migrationOps = [];
-    for (const [k, v] of seededFromFallback) {
-      if (!existing.has(k) && !preReadyTouched.has(k)) {
-        migrationOps.push({ kind: 'put', key: k, value: v });
-        migrated += 1;
-      }
-    }
-    return migrationOps;
-  };
-
-  const init = async () => {
-    if (!idbFactory || typeof idbFactory.open !== 'function') {
-      const fallbackReason = fallback.writable
-        ? 'idb-unavailable'
-        : (fallback.reason || 'idb-and-local-unavailable');
-      return finishFallbackMode(fallbackReason);
-    }
-    try {
-      const opened = await openIdbDatabase(idbFactory, dbName, storeName);
-      if (closed) {
-        try { opened?.close?.(); } catch { /* best-effort */ }
-        isReady = true;
-        return Object.freeze({ mode: 'memory', migrated: 0, loaded: 0, reason: 'closed' });
-      }
-      db = opened;
-      const migrationOps = mergeAndMigrateIdb(await loadAllIdbRecords(db, storeName));
-      mode = 'idb';
-      reason = null;
-      isReady = true;
-      const batch = [...migrationOps, ...preReadyOps];
-      preReadyOps.length = 0;
-      if (batch.length > 0) {
-        enqueueIdbOps(batch);
-        await writeChain;
-      }
-      return Object.freeze({ mode, migrated, loaded, reason });
+      await commitIdbOps(state.db, state.storeName, ops);
     } catch (err) {
-      reportError('idb-open', dbName, err);
-      return finishFallbackMode(`idb-denied:${shortErr(err)}`);
+      idbReportError(state, 'idb-commit', firstKey, err);
+    } finally {
+      state.pendingWrites = Math.max(0, state.pendingWrites - count);
     }
-  };
+  });
+}
 
-  const ready = init();
+/**
+ * @param {Record<string, any>} state
+ * @param {string} nextReason
+ * @returns {Readonly<Record<string, any>>}
+ */
+function idbFinishFallbackMode(state, nextReason) {
+  state.db = null;
+  state.isReady = true;
+  state.mode = state.fallback.writable ? 'local' : 'memory';
+  state.reason = nextReason;
+  state.loaded = state.seededFromFallback.length;
+  state.preReadyOps.length = 0;
+  if (state.mode === 'memory' && state.onNotice) {
+    state.onNotice({ mode: state.mode, reason: state.reason, text: DEFAULT_IDB_STORAGE_NOTICE });
+  }
+  return Object.freeze({ mode: state.mode, migrated: 0, loaded: state.loaded, reason: state.reason });
+}
 
-  const listKeys = () => {
-    /** @type {string[]} */
-    const out = [];
-    for (const k of cache.keys()) {
-      if (!prefix || k.startsWith(prefix)) out.push(k);
+/**
+ * @param {Record<string, any>} state
+ * @param {Map<string, string>} existing
+ * @returns {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>}
+ */
+function idbMergeAndMigrate(state, existing) {
+  state.loaded = existing.size;
+  for (const [key, value] of existing.entries()) {
+    if (state.prefix && !key.startsWith(state.prefix)) continue;
+    if (!state.preReadyTouched.has(key)) state.cache.set(key, value);
+  }
+  /** @type {Array<{ kind: 'put'|'delete'|'clear', key?: string, value?: string }>} */
+  const migrationOps = [];
+  for (const [key, value] of state.seededFromFallback) {
+    if (!existing.has(key) && !state.preReadyTouched.has(key)) {
+      migrationOps.push({ kind: 'put', key, value });
+      state.migrated += 1;
     }
-    return out;
-  };
+  }
+  return migrationOps;
+}
 
+/**
+ * @param {Record<string, any>} state
+ * @returns {Promise<Readonly<Record<string, any>>>}
+ */
+async function idbInit(state) {
+  const factory = state.idbFactory;
+  if (!factory || typeof factory.open !== 'function') {
+    const fallbackReason = state.fallback.writable
+      ? 'idb-unavailable'
+      : (state.fallback.reason || 'idb-and-local-unavailable');
+    return idbFinishFallbackMode(state, fallbackReason);
+  }
+  try {
+    const opened = await openIdbDatabase(factory, state.dbName, state.storeName);
+    if (state.closed) {
+      try { opened?.close?.(); } catch { /* expected: best-effort close after disposal */ }
+      state.isReady = true;
+      return Object.freeze({ mode: 'memory', migrated: 0, loaded: 0, reason: 'closed' });
+    }
+    state.db = opened;
+    const migrationOps = idbMergeAndMigrate(state, await loadAllIdbRecords(state.db, state.storeName));
+    state.mode = 'idb';
+    state.reason = null;
+    state.isReady = true;
+    const batch = [...migrationOps, ...state.preReadyOps];
+    state.preReadyOps.length = 0;
+    if (batch.length > 0) {
+      idbEnqueueOps(state, batch);
+      await state.writeChain;
+    }
+    return Object.freeze({ mode: state.mode, migrated: state.migrated, loaded: state.loaded, reason: state.reason });
+  } catch (err) {
+    idbReportError(state, 'idb-open', state.dbName, err);
+    return idbFinishFallbackMode(state, `idb-denied:${shortErr(err)}`);
+  }
+}
+
+/**
+ * @param {Record<string, any>} state
+ * @returns {string[]}
+ */
+function idbListKeys(state) {
+  /** @type {string[]} */
+  const out = [];
+  for (const key of state.cache.keys()) {
+    if (!state.prefix || key.startsWith(state.prefix)) out.push(key);
+  }
+  return out;
+}
+
+/**
+ * Create a synchronous-mirror storage backed durably by IndexedDB with
+ * automatic first-boot `localStorage` migration and graceful in-memory fallback.
+ *
+ * @param {{
+ *   dbName?: string,
+ *   storeName?: string,
+ *   prefix?: string,
+ *   fallbackStorage?: any,
+ *   indexedDB?: any,
+ *   win?: any,
+ *   onNotice?: ((info: { mode: string, reason: string | null, text: string }) => void) | null,
+ *   onError?: ((info: { op: string, key?: string, reason: string }) => void) | null,
+ * }} [options]
+ * @returns {any}
+ */
+export function createIndexedDbBackedStorage(options = {}) {
+  const state = createIdbState(options);
+  state.ready = idbInit(state);
   return {
-    ready,
+    ready: state.ready,
+    /** @param {string} key @returns {string | null} */
     getItem(key) {
-      const k = String(key);
-      return cache.has(k) ? (cache.get(k) ?? null) : null;
+      const name = String(key);
+      return state.cache.has(name) ? (state.cache.get(name) ?? null) : null;
     },
+    /** @param {string} key @param {string} value @returns {boolean} */
     setItem(key, value) {
-      const k = String(key);
-      const v = String(value);
-      cache.set(k, v);
-      if (!isReady) preReadyTouched.add(k);
-      mirrorSetFallback(k, v);
-      enqueueIdbOps([{ kind: 'put', key: k, value: v }]);
+      const name = String(key);
+      const stored = String(value);
+      state.cache.set(name, stored);
+      if (!state.isReady) state.preReadyTouched.add(name);
+      idbMirrorSetFallback(state, name, stored);
+      idbEnqueueOps(state, [{ kind: 'put', key: name, value: stored }]);
       return true;
     },
+    /** @param {string} key @returns {void} */
     removeItem(key) {
-      const k = String(key);
-      cache.delete(k);
-      if (!isReady) preReadyTouched.add(k);
-      mirrorRemoveFallback(k);
-      enqueueIdbOps([{ kind: 'delete', key: k }]);
+      const name = String(key);
+      state.cache.delete(name);
+      if (!state.isReady) state.preReadyTouched.add(name);
+      idbMirrorRemoveFallback(state, name);
+      idbEnqueueOps(state, [{ kind: 'delete', key: name }]);
     },
     clear() {
-      const targetKeys = listKeys();
-      for (const k of targetKeys) {
-        cache.delete(k);
-        if (!isReady) preReadyTouched.add(k);
-        mirrorRemoveFallback(k);
+      const targetKeys = idbListKeys(state);
+      for (const key of targetKeys) {
+        state.cache.delete(key);
+        if (!state.isReady) state.preReadyTouched.add(key);
+        idbMirrorRemoveFallback(state, key);
       }
-      if (!prefix) {
-        enqueueIdbOps([{ kind: 'clear' }]);
+      if (!state.prefix) {
+        idbEnqueueOps(state, [{ kind: 'clear' }]);
       } else if (targetKeys.length > 0) {
-        enqueueIdbOps(targetKeys.map((k) => ({ kind: 'delete', key: k })));
+        idbEnqueueOps(state, targetKeys.map((key) => ({ kind: 'delete', key })));
       }
     },
-    keys: listKeys,
+    keys: () => idbListKeys(state),
+    /** @param {number} index @returns {string | null} */
     key(index) {
-      const n = Number(index);
-      const all = listKeys();
-      if (!Number.isInteger(n) || n < 0 || n >= all.length) return null;
-      return all[n] ?? null;
+      const position = Number(index);
+      const all = idbListKeys(state);
+      if (!Number.isInteger(position) || position < 0 || position >= all.length) return null;
+      return all[position] ?? null;
     },
     get length() {
-      return listKeys().length;
+      return idbListKeys(state).length;
     },
     async flush() {
-      await ready;
-      await writeChain;
+      await state.ready;
+      await state.writeChain;
     },
     close() {
-      closed = true;
-      try { db?.close?.(); } catch { /* best-effort */ }
-      db = null;
+      state.closed = true;
+      try { state.db?.close?.(); } catch { /* expected: best-effort close after disposal */ }
+      state.db = null;
     },
     status() {
       return Object.freeze({
-        mode,
-        ready: isReady,
-        migrated,
-        loaded,
-        pendingWrites,
-        reason,
-        lastError,
-        dbName,
-        storeName,
-        prefix,
+        mode: state.mode,
+        ready: state.isReady,
+        migrated: state.migrated,
+        loaded: state.loaded,
+        pendingWrites: state.pendingWrites,
+        reason: state.reason,
+        lastError: state.lastError,
+        dbName: state.dbName,
+        storeName: state.storeName,
+        prefix: state.prefix,
       });
     },
     isQuotaError,

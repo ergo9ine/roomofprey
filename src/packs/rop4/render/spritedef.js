@@ -210,19 +210,6 @@ export function spriteMaxFrame(def, action, sub) {
   return v >= 0x80 ? v - 0x100 : v;
 }
 
-/** `{x, y, w, h}` of the collision cell of `action`, or null for a definition without the hi flag. */
-export function spriteColRect(def, action) {
-  if (!def.flags.hiFlag || def.flags.loFlag) return null;
-  const a = def.actions[action];
-  if (!a) return null;
-  let t = null;
-  for (const sub of a.subs) {
-    if (sub.seqs.length > 0) t = sub.seqs[0].trailer;
-  }
-  if (!t) return Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
-  return Object.freeze({ x: t[0], y: t[1] ?? 0, w: t[2] ?? 0, h: t[3] ?? 0 });
-}
-
 /**
  * The frame an action presents, as the Draw-side consumer reads it: the
  * first NON-BLANK frame of the action (in sub/sequence/frame walk order),

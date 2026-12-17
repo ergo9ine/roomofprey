@@ -32,6 +32,7 @@
  *  moves the cursor (strhne @0x41f10), on the cursor row posts OK (-5).
  */
 import { rop3Cells, rop3NativeLineCount } from './textbox.js';
+import { rop3STimerSeconds } from '../core/select-timer.js';
 import { applyRoP3Patch } from '../core/patches/policy.js';
 
 /** Resolve a policy passed directly or as { policy } wrapper. */
@@ -181,18 +182,6 @@ export const ROP3_STIMER = Object.freeze({
   bar: Object.freeze({ dx: 5, dy: 5, w: 0x57, h: 5, back: 0x847c74, fill: 0x32302d }), // DM_FillRectRGB @0x48fec / @0x49030
   digits: Object.freeze({ dx: 0x62, dy: 2 }), // GM_DrawEffectClip @0x49108 / @0x491b0 (anchor 9)
 });
-
-/** The countdown seconds drawSTimer derives (@0x48db8-0x48e84): remaining =
- *  limit - elapsed (64-bit ms), 0 unless limit > elapsed, then
- *  (remaining % 3600000 % 60000) / 1000 truncated — FLOOR seconds, so the
- *  select expires once less than one second remains (s16 seconds <= 0).
- *  ORIGINAL-BUG P3-S18-05: the original tests the DISPLAYED floor seconds,
- *  so it confirms with up to 999 real ms still on the clock. */
-export function rop3STimerSeconds(limitMs, elapsedMs) {
-  if (!(limitMs > elapsedMs)) return 0;
-  const rem = limitMs - elapsedMs;
-  return Math.trunc(((rem % 3600000) % 60000) / 1000);
-}
 
 /** One drawSTimer frame: { calls, seconds, timeout }. `show` = +0x451 (op89/90
  *  operand 1 == 1; ops 87/88 run the clock unshown), `loaded` = the image's

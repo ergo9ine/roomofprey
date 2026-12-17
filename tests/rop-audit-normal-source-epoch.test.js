@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { parse } from 'acorn';
 import { reviewInt5AppTransition, reviewPack4AppTransition, reviewPack4VmTransition, INT5_APP_SHA, PACK4_APP_SHA, PACK4_VM_SHA } from '../tools/rop-audit/rop1-app-integration-review.mjs';
 import { extractNormalAppClosure, freeNames } from '../tools/rop-audit/rop1-normal-app-closure.mjs';
+import { ROP1_HOST_FILES } from '../tools/rop-audit/pack-config.mjs';
 
 const root=path.resolve(import.meta.dirname,'..');
 // The reviewed master epoch (mini-timer-paint app, mini-loader vm) right before the pack-4 native-frame port + series selector was merged:
@@ -36,6 +37,16 @@ assert.ok(start>=0&&end>start);
 const code=source.slice(start,end);
 const allCode=source.slice(start,source.indexOf('function assertFirstEndingSegmentReceipts(',end));
 const sha=b=>createHash('sha256').update(b).digest('hex');
+// The forty-five reviewed epochs below were recorded against the pre-cutover monolithic app. Their proofs replay that exact
+// single-app tuple from immutable commit blobs, so the sandbox is told that `src/app.js` is the whole-file host for those
+// fixtures. The live working tree instead probes the modular Pack-1 corpus (`src/packs/rop1/**`), which is the current host.
+const LEGACY_APP_PATH='src/app.js';
+const MODULAR_HOST_ENTRY='src/packs/rop1/index.js';
+const LEGACY_HOST_FILES=Object.freeze([LEGACY_APP_PATH]);
+const hostExists=read=>p=>{try{return Boolean(read(p));}catch{return false;}};
+const hostSurface=(read,{entry=LEGACY_APP_PATH,hostFiles=LEGACY_HOST_FILES,exists=hostExists(read)}={})=>
+ ({ROP1_HOST_ENTRY:entry,ROP1_HOST_FILES:hostFiles,existsSync:exists});
+const modularHost={entry:MODULAR_HOST_ENTRY,hostFiles:ROP1_HOST_FILES};
 // The recorded pins must be exactly what was actually read and hashed: an unreviewed edit is never hidden, rounded or defaulted.
 function recordedEqualsActual(pins,read,hash){
  assert.ok(pins.length>0);
@@ -57,8 +68,8 @@ function assertUnreviewed(g){
  if('reviewed_epoch' in epoch)assert.equal(epoch.reviewed_epoch,null);
  return {pins,epoch};
 }
-function gate(read,hash=sha){
- const ctx=vm.createContext({assert,resolve:path.resolve,readFileSync:read,sha:hash,Object});
+function gate(read,hash=sha,surface={}){
+ const ctx=vm.createContext({assert,resolve:path.resolve,readFileSync:read,sha:hash,Object,...hostSurface(read,surface)});
  vm.runInContext(code,ctx);
  return {run:()=>vm.runInContext('fixedEndingSegmentSourcePins("/fixture")',ctx),
   epoch:pins=>{ctx.pins=pins;return JSON.parse(JSON.stringify(vm.runInContext('classifyFixedEndingSegmentSourceEpoch(pins)',ctx)));},
@@ -112,7 +123,8 @@ function gate(read,hash=sha){
 }
 function synthetic(choose){
  const seen=[];
- const g=gate(p=>{const rel=path.relative('/fixture',p).split(path.sep).join('/');seen.push(rel);return Buffer.from(rel);},b=>choose(b.toString()));
+ // Every table path of a synthetic epoch exists by construction; probing it must not be recorded as an extra file read.
+ const g=gate(p=>{const rel=path.relative('/fixture',p).split(path.sep).join('/');seen.push(rel);return Buffer.from(rel);},b=>choose(b.toString()),{exists:()=>true});
  return {g,seen};
 }
 test('the newest reviewed epoch is admitted exactly from its immutable commit blobs before any game boot',()=>{
@@ -133,10 +145,12 @@ test('the newest reviewed epoch is admitted exactly from its immutable commit bl
  assert.deepEqual(g.table(LATEST_REVIEWED_NAME),Object.fromEntries(Array.from(pins,p=>[p.path,p.sha256])));
 });
 test('the working tree is recorded with its actual hashes and labelled reviewed or unreviewed, never rejected',()=>{
- // Deliberately no constant hash of the live src/app.js or src/game/vm.js: every routine edit changes those, and an edit is not a failure.
+ // Deliberately no constant hash of the live modular Pack-1 host or src/game/vm.js: every routine edit changes those, and an edit is not a failure.
  const read=p=>fs.readFileSync(path.resolve(root,path.relative('/fixture',p)));
- const g=gate(read),pins=g.run();
- assert.deepEqual(Array.from(pins,p=>p.path),Object.keys(g.baseline));
+ const g=gate(read,sha,modularHost),pins=g.run();
+ // The legacy whole-file app is retired; the modular entry/descriptor/lane corpus takes its place in the same tuple.
+ const expected=[...Object.keys(g.baseline).filter(p=>p!==LEGACY_APP_PATH),...ROP1_HOST_FILES.filter(p=>fs.existsSync(path.join(root,p)))].sort();
+ assert.deepEqual(Array.from(pins,p=>p.path),expected);
  assert.ok(g.recorded(pins),'recorded hashes are the actual working-tree hashes');
  const epoch=g.epoch(pins);
  assert.ok(['reviewed','unreviewed'].includes(epoch.status));
@@ -232,7 +246,8 @@ test('mini timer entry pins its app and view together, without changing historic
 test('all forty-five declared source epochs are reviewed for exactly their seven files, not a caller hash override',()=>{
  for(const name of ['baseline','current','placed','integrated','nativeAck','textboxProceed','miniLoader','menuTimer','miniTimerPaint','pack4','menuEntry','mini6RenderAck','lockRenderAck','mini02RenderAck','nativeDryerInput','nativeFallingInput','nativeMenuClock','nativeHelpPuzzle','nativeWorldTouch','nativeCreditsAlpha','nativeTerminalDryer','nativeMenuSky','nativeUseData','nativePortraitFocus','nativeQuickSavePhase','nativeQuitLoader','nativeGameoverRetry','nativeQuickSaveTouch','nativeNewGameTick','nativeHostClock','nativePlaytimeCap','nativeFreshLoader','nativeCreditsLoader','nativeSplashGamma','nativeTitleLoader','nativeRop6Integration','nativeTitleProcessGate','nativeWorldTimerProcess','nativeContinueLoader','nativeMapAudio','nativeCursorMap','nativeCoverComplete','nativeSfxPool','nativeRoomCamera','nativeMenuLive']){
   let epoch;const {g,seen}=synthetic(key=>epoch[key]);epoch=g[name];
-  const pins=g.run();assert.equal(pins.length,7);assert.deepEqual(seen,Object.keys(epoch));
+  const pins=g.run();assert.equal(pins.length,7);
+  assert.deepEqual(seen,[...Object.keys(epoch)].sort(),'each declared epoch file is read exactly once');
   for(const p of pins)assert.equal(p.sha256,epoch[p.path]);
   const label=g.epoch(pins);assert.equal(label.status,'reviewed');
   assert.deepEqual(g.table(label.reviewed_epoch),Object.fromEntries(Object.entries(epoch)),'the recorded label names exactly the matched epoch table');
@@ -323,8 +338,8 @@ test('no source metadata getter, arbitrary external file or real game module is 
  assert.ok(!allCode.includes('requires a reviewed app epoch'));
  assert.ok(!allCode.includes('Fixed corrected native-key product source'));
 });
-function productGate(read,hash=sha){
- const ctx=vm.createContext({assert,resolve:path.resolve,readFileSync:read,sha:hash,Object});
+function productGate(read,hash=sha,surface={}){
+ const ctx=vm.createContext({assert,resolve:path.resolve,readFileSync:read,sha:hash,Object,...hostSurface(read,surface)});
  vm.runInContext(allCode,ctx);
  return {run:()=>vm.runInContext('fixedNativeKeyProductPins("/fixture")',ctx),
   epoch:pins=>{ctx.pins=pins;return JSON.parse(JSON.stringify(vm.runInContext('classifyFixedNativeKeyProductEpoch(pins)',ctx)));},
@@ -407,11 +422,11 @@ test('the newest reviewed app binds input/player-actions/helper to one reviewed 
   'src/render/native-cursor.js':'f1a559d689a14767b211a300253283d23daaf9d0081c663f0705661e2b51d44a',
  });
 });
-test('the working-tree app and product closure are recorded with their actual hashes, reviewed or unreviewed, never rejected',()=>{
- // No constant hash of the live src/app.js: any routine app edit changes it, and an edit is a labelled record, not a failure.
- const g=productGate(p=>fs.readFileSync(path.resolve(root,path.relative('/fixture',p))));
+test('the working-tree modular entry and product closure are recorded with their actual hashes, reviewed or unreviewed, never rejected',()=>{
+ // No constant hash of the live modular Pack-1 entry: any routine entry edit changes it, and an edit is a labelled record, not a failure.
+ const g=productGate(p=>fs.readFileSync(path.resolve(root,path.relative('/fixture',p))),sha,modularHost);
  const pins=g.run(),epoch=g.epoch(pins);
- assert.equal(pins[0].path,'src/app.js');assert.ok(g.recorded(pins),'recorded hashes are the actual working-tree hashes');
+ assert.equal(pins[0].path,MODULAR_HOST_ENTRY);assert.ok(g.recorded(pins),'recorded hashes are the actual working-tree hashes');
  assert.ok(['reviewed','unreviewed'].includes(epoch.status));
  if(epoch.status==='reviewed')assert.equal(epoch.app_in_reviewed_epoch,true);
  else assert.ok(Array.isArray(epoch.files_differing_from_latest_reviewed));
@@ -809,8 +824,28 @@ test('the newest reviewed app retains both mini-exit helpers while boot-only met
  assert.equal(sha(app),'41bebbbc103699638d872cb79aa8dffbcaa1cd6b55c1a0b9f43f59e5d5c43431');
  assertMiniExitHelpersRetained(app);
 });
-test('the working-tree app retains both mini-exit helpers; its hash is recorded, not pinned',()=>{
- assertMiniExitHelpersRetained(fs.readFileSync(path.join(root,'src/app.js'),'utf8'));
+const MINI_EXIT_LANE='src/packs/rop1/host/minigames.js';
+function assertModularMiniExitHelpersRetained(lane,app){
+ assert.ok(ROP1_HOST_FILES.includes(lane),'the modular mini-exit lane is part of the canonical Pack-1 host corpus');
+ const declarations=parse(app,{ecmaVersion:'latest',sourceType:'module'}).body;
+ const functions=new Map(declarations.filter(n=>n.type==='FunctionDeclaration').map(n=>[n.id.name,app.slice(n.start,n.end)]));
+ for(const name of ['onMiniExit','miniExitDeliveryIsCurrent','retainMiniExitSurface']){
+  assert.ok(functions.has(name),`Actual modular host lane must retain ${name}`);
+ }
+ const dependencies=freeNames(functions.get('onMiniExit'));
+ assert.ok(dependencies.includes('miniExitDeliveryIsCurrent'));
+ // The lane routes staged retention through its named before-resolve helper, which calls retainMiniExitSurface itself.
+ assert.ok(dependencies.includes('rop1RetainMiniExitBeforeResolve'));
+ assert.ok(freeNames(functions.get('rop1RetainMiniExitBeforeResolve')).includes('retainMiniExitSurface'));
+ // The same lane compiles as source metadata with the runtime mini owner excluded from boot units.
+ const manifest=extractNormalAppClosure([{path:lane,source:app}],{roots:['onMiniExit'],includeRegistrations:false});
+ const closure=manifest.modules[0].closure;
+ assert.ok(closure.excluded.includes('onMiniExit'),'Boot metadata must not be mistaken for the runtime full-app module');
+ assert.ok(!closure.functions.some(fn=>fn.name==='onMiniExit'));
+ assert.equal(manifest.modules[0].source_sha256,sha(app),'the manifest records the actual hash of the source it compiled');
+}
+test('the working-tree modular host retains both mini-exit helpers; its hash is recorded, not pinned',()=>{
+ assertModularMiniExitHelpersRetained(MINI_EXIT_LANE,fs.readFileSync(path.join(root,MINI_EXIT_LANE),'utf8'));
 });
 
 test('historical V18 mini6-only source and controller remain pinned independently',()=>{

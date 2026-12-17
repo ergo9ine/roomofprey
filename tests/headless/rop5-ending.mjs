@@ -547,6 +547,7 @@ const rop5EndingPlaythrough = {
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
+    await page.mouse.click(live.x + (480 * live.width) / 960, live.y + (320 * live.height) / 640); // [P5-G02] pre-title advance
     await page.mouse.click(live.x + (790 * live.width) / 960, live.y + (585 * live.height) / 640);
     const started = await poll(page, async () => {
       const cur = await page.evaluate(() => {

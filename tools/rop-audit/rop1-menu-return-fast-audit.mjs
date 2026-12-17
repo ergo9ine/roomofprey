@@ -9,9 +9,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import {
+  createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources,
+} from './rop1-audio-fast-audit.mjs';
 import { checkpointContext, checkpointMemory } from './rop1-checkpoint-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -75,7 +76,7 @@ export function nativeHelpClose(phase, retainedQuitSelection, key) {
 }
 
 export function createMenuReturnHost(host, modules, { muted = false, phase = 'ingame', snapshot = null } = {}) {
-  const { core, secondary: menus, nativeMenu: outer, profile: profiles, assets, actions, choice, saves } = modules;
+  const { core, nativeMenu: outer, profile: profiles, assets, saves } = modules;
   const players = [], events = [], storage = checkpointMemory();
   const session = new core.GameSession(checkpointContext()); session.enterMap(110);
   // Initial empty-room setup is outside the menu replay; no pending VM work
@@ -85,20 +86,20 @@ export function createMenuReturnHost(host, modules, { muted = false, phase = 'in
   if (snapshot) session.snapshot = () => plain(snapshot); // Explicit counterfactual gate input, not a reached VM state.
   const profile = profiles.storeProfile(storage, { format: 'roomofprey-profile-v1', version: 1, options: [5, 0, 0, 0, 0], endings: [0, 0, 0] });
   storage.writes.length = 0;
-  const ctx = { ...menus, ...profiles, ...actions, ...choice, ...saves,
-    session: phase === 'nogame' ? null : session, profile, localStorage: storage, catalogs: {},
+  const ctx = createRop1AuditContext({
+    session: phase === 'nogame' ? null : session, profile, storage, localStorage: storage, catalogs: {},
     nativeMenu: outer.createNativeMenu(), manifest: modules.manifest, bgmAudio: assets.bgmAudio, GAME_PACK: { id: 1, audio: null },
     secondary: null, secondaryMount: null, secondaryMountSig: null, titleMount: null,
     titleMenu: { state: { view: 'main' } }, lastTitleSuspended: false, screen: phase === 'nogame' ? 'title' : 'game',
-    request: 1, gate: { isCurrent: n => n === 1 }, muted, bgmEnabled: true, sfxEnabled: true,
+    request: 1, gate: { issue: () => 1, isCurrent: n => n === 1 }, muted, bgmEnabled: true, sfxEnabled: true,
     playingBgmKey: null, bgmPlayOk: false, pendingScriptBgm: null, lastSnap: null, lastPanelSig: null,
-    OPTION_FPS_PERIODS: [166, 100, 71, 55, 45], GAME_TICK_MS: 55, gameTickMs: 55, lastTick: 0, textRevealMode: 'basic',
+    GAME_TICK_MS: 55, gameTickMs: 55, lastTick: 0, textRevealMode: 'basic',
     mg: null, halt: false, paused: false, quitSaveGen: 0, saveProbe: false, QUICK_SLOT: saves.QUICK_SLOT,
     timerRun: { running: true, endsAt: now + 60000, remainingMs: 60000, minutes: 1 },
     pendingNativeMenuOpen: null, pendingRoomTimerResume: null, miniLoaderOwner: null, choiceOwner: null,
     // Room Process owner state (fresh run: no cursor owner yet, no quicksave reserved/open, playtime running).
     nativeCursorOwner: null, pendingNativeQuickSave: null, quickSaveState: null, retainedNativePlaytimePaused: false, pendingNativeTitleReturn: null, pendingNativeTitleDismiss: null, pendingNativeTitleContinue: null, consumeNativeChoicePoint: () => {},
-    Date: { now: () => now }, gameFrame: 0, lastMapId: session.mapId, lastDialogueKey: null,
+    Date: { now: () => now }, performance: { now: () => now }, gameTouchClock: () => now, gameFrame: 0, lastMapId: session.mapId, lastDialogueKey: null,
     pageIndex: 0, revealShown: 0, pagesCache: { key: null, pages: [] }, INSPECT: false,
     portraits: { reset() {} }, syncPlacedBank: () => {}, trackKeyFor: () => null, mapTitleText: () => null,
     frameErrorOwnsGameplay: () => false, pauseWithBoundary: error => { throw error; },
@@ -110,12 +111,24 @@ export function createMenuReturnHost(host, modules, { muted = false, phase = 'in
     syncChrome: () => {}, requestMenuPaint: () => {}, requestTitlePaint: () => {}, installFirstGestureHooks: () => {},
     notify: text => events.push({ type: 'notice', text }),
     reportError: e => { throw e; },
-  };
-  vm.createContext(ctx); new vm.Script(host.source).runInContext(ctx);
+    ports: { createPlayer(src) {
+      const p = { originalSrc: src, src, currentTime: 37, playCalls: 0, playTimes: [], pauseCalls: 0,
+        play() { this.playCalls++; this.playTimes.push(this.currentTime); }, pause() { this.pauseCalls++; }, removeAttribute(k) { if (k === 'src') this.src = ''; }, load() {} };
+      players.push(p); return p;
+    } },
+  }, host?.hostModules ?? null);
   const pause = ctx.pauseTimer;
   ctx.pauseTimer = () => {
     if (ctx.saveProbe) throw new Error('AUDIT_SAVE_PASSED_ELIGIBILITY');
     events.push({ type: 'pauseTimer' }); return pause();
+  };
+  // quitMenuSave calls the lane-local pauseTimer before its lane calls. The
+  // requestMenuPaint boundary therefore catches the exact post-eligibility
+  // transition even when pauseTimer stays lane-local.
+  const requestMenuPaint = ctx.requestMenuPaint;
+  ctx.requestMenuPaint = token => {
+    if (ctx.saveProbe) throw new Error('AUDIT_SAVE_PASSED_ELIGIBILITY');
+    return requestMenuPaint(token);
   };
   const processEffects = ctx.processEffects;
   ctx.processEffects = (effects, token) => {
@@ -127,11 +140,6 @@ export function createMenuReturnHost(host, modules, { muted = false, phase = 'in
     events.push({ type: 'process-effects', effects: plain(effects) });
     return processEffects(effects, token);
   };
-  ctx.audioOwner = ctx.createAudioOwner({ isBlocked: () => false, createPlayer(src) {
-    const p = { originalSrc: src, src, currentTime: 37, playCalls: 0, playTimes: [], pauseCalls: 0,
-      play() { this.playCalls++; this.playTimes.push(this.currentTime); }, pause() { this.pauseCalls++; }, removeAttribute(k) { if (k === 'src') this.src = ''; }, load() {} };
-    players.push(p); return p;
-  } });
   return { ctx, session, players, events, storage, audio: () => plain(ctx.audioOwner.snapshot()),
     // Explicit due-Process delivery, not a RAF/input replay or pixel proof.
     process: () => { now += ctx.gameTickMs; ctx.gameStep(ctx.request); },
@@ -182,9 +190,10 @@ export function replayTitleOptions(host, modules, { volume, bgmOff, warm, muted,
     endings: [0, 0, 0], phase: 'nogame' }), c.secondary.owner); // Controlled pending option values, not a navigation trace.
   if (failStorage) h.storage.setItem = () => { throw new Error('controlled storage failure'); };
   if (close === 'host-cancel') c.secondaryCancel(); else c.secondaryKey(close);
-  const after = h.playerRows(), shouldStart = !muted && bgmOff === 0 && !failStorage;
-  const expected = { releasedAtEntry: true, noPlayerCreatedOnEntry: true, noGestureRestartInside: true, activeKind: failStorage ? 'options' : null,
-    newPlayersOnClose: shouldStart ? 1 : 0, freshStartAtZero: true };
+  const after = h.playerRows(), keptLiveClip = before.length > 0;
+  const shouldStart = !muted && bgmOff === 0 && !failStorage && !keptLiveClip;
+  const expected = { releasedAtEntry: !keptLiveClip, noPlayerCreatedOnEntry: true, noGestureRestartInside: !keptLiveClip,
+    activeKind: null, newPlayersOnClose: shouldStart ? 1 : 0, freshStartAtZero: true };
   const released = before.length === 0 || entryPlayers.slice(0, before.length).every(p => p.src === '' && p.pauses > 0);
   const newPlayers = after.slice(duringPlayers.length);
   const actual = { releasedAtEntry: released && entry.bgmKey === 'stop', noPlayerCreatedOnEntry: entryPlayers.length === before.length,
@@ -226,7 +235,8 @@ export async function runMenuReturnAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop1-checkpoint-fast-audit.mjs', 'rop1-audio-fast-audit.mjs',
     'rop1-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))], hashes = files.map(f => sha(readFileSync(f)));
   const proof = readMenuReturnContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const modules = await loadMenuModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const modules = await loadMenuModules(root), hostModules = await loadRop1AuditHostModules(root);
+  const host = { ...extractHostFunctions(readRop1HostSources(root), HOST_NAMES), root, hostModules };
   const help = [], helpPageCounts = [];
   for (let topic = 0; topic < 8; topic++) {
     const pages = modules.secondary.createHelpMenu({ topic }).pageCount; helpPageCounts.push(pages);

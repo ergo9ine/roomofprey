@@ -258,7 +258,9 @@ const rop6MobileCostumeBuyTouch = {
     await page.evaluate(() => window.__r6.seedBuyable(0, 3));
     assert.equal(await page.evaluate(() => window.__r6.owned(0, 3)), 1);
     // (3) a REAL tap on row band 3 opens the question and grants nothing.
-    const t0 = await realTap(page, 620, 232);
+    // Form 20 anchoring (adjustCostumeForm): headArea x=532, rowSize=162, so
+    // row 3 spans 532+3*162=1018..1180 (center 1099,232).
+    const t0 = await realTap(page, 1099, 232);
     assert.equal(t0.out.hit, 2312, 'the band point resolves to the head area through the real hit-test');
     assert.equal(t0.out.economy.action, 'buy-question');
     assert.equal(t0.out.economy.refusal, 'rop6-ui-cos-buy-is-server-verdict');

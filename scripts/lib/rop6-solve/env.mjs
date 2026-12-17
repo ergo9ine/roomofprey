@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP6Boot, rop6FieldRecord, ROP6_DESIGN_SIZE } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6Boot, rop6FieldRecord, ROP6_DESIGN_SIZE } from '../../../src/packs/rop6/host/boot.js';
 import { createRoP6GameSwitch } from '../../../src/packs/rop6/core/save.js';
 import { createRoP6FieldView, roP6FieldHitTest, roP6FieldSpriteAreas, roP6FieldLiveObject, createRoP6SlmResolver, ROP6_SLM_DIR } from '../../../src/packs/rop6/render/field.js';
 import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';

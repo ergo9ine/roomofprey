@@ -20,7 +20,40 @@ export const CFL_BLEND_TEXTURED = [0x302, 0x303]; // (SRC_ALPHA, ONE_MINUS_SRC_A
 
 /**
  * @typedef {{ x: number, y: number, w: number, h: number }} CflBox
+ * @typedef {{ x: number, y: number }} CflPoint
  * @typedef {{ viewBox: CflBox | null, stack?: CflBox[], clipBox?: CflBox | null, disabled: boolean }} CflClipState
+ * @typedef {{ x: number, y: number }} CflOverlap
+ * @typedef {{ flags: number, scaleX: number, scaleY: number, alpha: number }} CflFx
+ * @typedef {object} CflBlitRequest
+ * @property {number} imgW
+ * @property {number} imgH
+ * @property {number} sx
+ * @property {number} sy
+ * @property {number} sw
+ * @property {number} sh
+ * @property {number} dx
+ * @property {number} dy
+ * @property {number} [align]
+ * @property {CflFx | null} [fx]
+ * @property {CflClipState | null} [clip]
+ * @property {number} [flip]
+ * @property {CflBox | null} [atlas]
+ * @property {boolean} [premultiplied]
+ * @typedef {object} CflBlitDraw
+ * @property {number} sx
+ * @property {number} sy
+ * @property {number} sw
+ * @property {number} sh
+ * @property {number} dx
+ * @property {number} dy
+ * @property {number} dw
+ * @property {number} dh
+ * @property {boolean} flipX
+ * @property {boolean} flipY
+ * @property {number} alpha
+ * @property {number[]} blend
+ * @property {CflPoint | null} pivot
+ * @typedef {{ draw: CflBlitDraw | null, skipped: string | null }} CflBlitPlan
  */
 
 /**
@@ -45,7 +78,12 @@ export function freshCflClipState(mode = 'stack') {
   return { viewBox: null, stack: [], disabled: false };
 }
 
-/** Box intersection (`x/y = max`, `w/h = min(r) - x`). Empty when `w <= 0 || h <= 0`. */
+/**
+ * Box intersection (`x/y = max`, `w/h = min(r) - x`). Empty when `w <= 0 || h <= 0`.
+ * @param {CflBox} a
+ * @param {CflBox} b
+ * @returns {CflBox}
+ */
 export function intersectCflBox(a, b) {
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
@@ -54,11 +92,15 @@ export function intersectCflBox(a, b) {
   return { x, y, w, h };
 }
 
+/** @param {CflBox} b @returns {boolean} */
 function isEmptyBox(b) {
   return b.w <= 0 || b.h <= 0;
 }
 
-/** `flSetViewBox`: ignores boxes with `w <= 0 || h <= 0`. */
+/** `flSetViewBox`: ignores boxes with `w <= 0 || h <= 0`.
+ * @param {CflClipState} st
+ * @param {CflBox} box
+ * @returns {CflClipState} */
 export function setCflViewBox(st, box) {
   if (box.w <= 0 || box.h <= 0) return st;
   if (Array.isArray(st.stack)) {
@@ -67,7 +109,10 @@ export function setCflViewBox(st, box) {
   return { viewBox: { ...box }, clipBox: st.clipBox, disabled: st.disabled };
 }
 
-/** `flClipBoxPush`: appends to clip stack (stack mode) or narrows single clipBox. */
+/** `flClipBoxPush`: appends to clip stack (stack mode) or narrows single clipBox.
+ * @param {CflClipState} st
+ * @param {CflBox} box
+ * @returns {CflClipState} */
 export function pushCflClip(st, box) {
   if (Array.isArray(st.stack)) {
     return { viewBox: st.viewBox, stack: st.stack.concat([{ ...box }]), disabled: st.disabled };
@@ -76,7 +121,10 @@ export function pushCflClip(st, box) {
   return { viewBox: st.viewBox, clipBox: cur, disabled: st.disabled };
 }
 
-/** `flClipBoxPop`: pops last box (stack mode) or restores caller-saved box (single mode). */
+/** `flClipBoxPop`: pops last box (stack mode) or restores caller-saved box (single mode).
+ * @param {CflClipState} st
+ * @param {CflBox | null} [restore]
+ * @returns {CflClipState} */
 export function popCflClip(st, restore = null) {
   if (Array.isArray(st.stack)) {
     return { viewBox: st.viewBox, stack: st.stack.slice(0, -1), disabled: st.disabled };
@@ -84,7 +132,10 @@ export function popCflClip(st, restore = null) {
   return { viewBox: st.viewBox, clipBox: restore ? { ...restore } : null, disabled: st.disabled };
 }
 
-/** `flDoClipTest`: returns true if `box` overlaps active clip(s) or clipping is disabled/empty. */
+/** `flDoClipTest`: returns true if `box` overlaps active clip(s) or clipping is disabled/empty.
+ * @param {CflClipState} st
+ * @param {CflBox} box
+ * @returns {boolean} */
 export function clipTestCfl(st, box) {
   if (st.disabled) return true;
   if (Array.isArray(st.stack)) {
@@ -99,7 +150,11 @@ export function clipTestCfl(st, box) {
   return !isEmptyBox(intersectCflBox(st.clipBox, box));
 }
 
-/** Apply viewBox offset to a destination point (`flFixSourceAndTargetAreas`). */
+/** Apply viewBox offset to a destination point (`flFixSourceAndTargetAreas`).
+ * @param {CflClipState} st
+ * @param {number} x
+ * @param {number} y
+ * @returns {CflPoint} */
 export function applyCflViewBox(st, x, y) {
   if (!st.viewBox) return { x, y };
   return { x: x + st.viewBox.x, y: y + st.viewBox.y };
@@ -113,16 +168,22 @@ export function createClipController({ mode = 'stack' } = {}) {
   let state = freshCflClipState(mode);
   return {
     get state() { return state; },
+    /** @param {CflBox} box @returns {CflClipState} */
     setViewBox(box) { state = setCflViewBox(state, box); return state; },
+    /** @param {CflBox} box @returns {CflClipState} */
     push(box) { state = pushCflClip(state, box); return state; },
+    /** @param {CflBox | null} [restore] @returns {CflClipState} */
     pop(restore = null) { state = popCflClip(state, restore); return state; },
+    /** @param {CflBox} box @returns {boolean} */
     test(box) { return clipTestCfl(state, box); },
+    /** @param {number} x @param {number} y @returns {CflPoint} */
     applyViewBox(x, y) { return applyCflViewBox(state, x, y); },
     reset() { state = freshCflClipState(mode); return state; },
   };
 }
 
-/** `GetXByAlign`: right -> `base - size`, centre -> `base - (size >> 1)`. */
+/** `GetXByAlign`: right -> `base - size`, centre -> `base - (size >> 1)`.
+ * @param {number} align @param {number} base @param {number} size @returns {number} */
 export function alignCflX(align, base, size) {
   const a = align & 0xff;
   if ((a & CFL_ALIGN_HRIGHT) !== 0) return base - size;
@@ -130,7 +191,8 @@ export function alignCflX(align, base, size) {
   return base;
 }
 
-/** `GetYByAlign`: bottom -> `base - size`, centre -> `base - (size >> 1)`. */
+/** `GetYByAlign`: bottom -> `base - size`, centre -> `base - (size >> 1)`.
+ * @param {number} align @param {number} base @param {number} size @returns {number} */
 export function alignCflY(align, base, size) {
   const a = align & 0xff;
   if ((a & CFL_ALIGN_VBOTTOM) !== 0) return base - size;
@@ -138,18 +200,30 @@ export function alignCflY(align, base, size) {
   return base;
 }
 
-/** Scaled blit extent (`DrawImg`): when `fxFlags & 0x100`, `trunc(len * pct / 100)`. */
+/** Scaled blit extent (`DrawImg`): when `fxFlags & 0x100`, `trunc(len * pct / 100)`.
+ * @param {number} len @param {number} fxFlags @param {number} pct @returns {number} */
 export function scaleCflSize(len, fxFlags, pct) {
   if ((fxFlags & 0x100) === 0) return len;
   return Math.trunc((len * pct) / 100);
 }
 
-/** Flip/rotation pivot: destination-rect centre `(x + w * 0.5, y + h * 0.5)`. */
+/** Flip/rotation pivot: destination-rect centre `(x + w * 0.5, y + h * 0.5)`.
+ * @param {number} x @param {number} y @param {number} w @param {number} h @returns {CflPoint} */
 export function flipCflPivot(x, y, w, h) {
   return { x: x + w * 0.5, y: y + h * 0.5 };
 }
 
-/** Clamp a source rect against whole-image or atlas bounds (`oesInitBlitSrc`). */
+/** Clamp a source rect against whole-image or atlas bounds (`oesInitBlitSrc`).
+ * @param {number} imgW
+ * @param {number} imgH
+ * @param {number} sx
+ * @param {number} sy
+ * @param {number} sw
+ * @param {number} sh
+ * @param {number} dx
+ * @param {number} dy
+ * @param {CflBox | null} atlas
+ * @returns {{ sx: number, sy: number, sw: number, sh: number, dx: number, dy: number } | null} */
 export function clampCflSrc(imgW, imgH, sx, sy, sw, sh, dx, dy, atlas) {
   const bx = atlas ? atlas.x : 0;
   const by = atlas ? atlas.y : 0;
@@ -163,7 +237,12 @@ export function clampCflSrc(imgW, imgH, sx, sy, sw, sh, dx, dy, atlas) {
   return { sx: x0, sy: y0, sw: x1 - x0, sh: y1 - y0, dx: dx + (x0 - sx), dy: dy + (y0 - sy) };
 }
 
-/** Tile a box (`cflUi::DrawImageImpl`): `step = img - overlap`, clipped row-major. */
+/** Tile a box (`cflUi::DrawImageImpl`): `step = img - overlap`, clipped row-major.
+ * @param {CflBox} box
+ * @param {number} imgW
+ * @param {number} imgH
+ * @param {CflOverlap | null} overlap
+ * @returns {Array<{ dx: number, dy: number, sx: number, sy: number, sw: number, sh: number }>} */
 export function describeCflTile(box, imgW, imgH, overlap) {
   const stepX = imgW - (overlap ? overlap.x : 0);
   const stepY = imgH - (overlap ? overlap.y : 0);
@@ -180,7 +259,9 @@ export function describeCflTile(box, imgW, imgH, overlap) {
   return out;
 }
 
-/** Pure image blit planner: returns `{ draw, skipped }` (exactly one non-null). */
+/** Pure image blit planner: returns `{ draw, skipped }` (exactly one non-null).
+ * @param {CflBlitRequest} req
+ * @returns {CflBlitPlan} */
 export function describeCflBlit(req) {
   const fxFlags = req.fx ? req.fx.flags : 0;
   const w = req.fx ? scaleCflSize(req.sw, fxFlags, req.fx.scaleX) : req.sw;
@@ -220,7 +301,11 @@ export function describeCflBlit(req) {
   };
 }
 
-/** Paint one planned CFL blit onto a duck-typed Canvas2D context. */
+/** Paint one planned CFL blit onto a duck-typed Canvas2D context.
+ * @param {any} ctx
+ * @param {CflBlitPlan} plan
+ * @param {any} drawable
+ * @returns {number} */
 export function paintCflBlit(ctx, plan, drawable) {
   const d = plan.draw;
   if (!d) return 0;

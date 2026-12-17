@@ -144,26 +144,17 @@ test('unowned item, stale slot, locked actor and busy room cannot fabricate menu
 // --- tests/rop-audit-rop1-native-chapter.test.js ---
 await __suiteDescribe("rop-audit-rop1-native-chapter", async () => {
 const root = resolve(__TESTS_DIR, '..'), routePrefix = FIRST_CHAPTER_ROUTE.slice(0, 101);
-// Approved ROP1-B115 (S03-01, round 10): the APK's map-4 opcode-31 moves write unused door 6 so [123, 151] hits zone 16; the port moves sprite 6 to (117, 149) so [123, 151] hits sprite 6 (event 9). Keep the APK-comparator inputs on event 16 while asserting the improved route and real hitTest on event 9.
-const prefix = routePrefix.map(step => (step.n === 35
-  ? { ...step, action: { ...step.action, inspect: 16 }, eventId: 16 }
-  : step));
+// Reviewed route used untouched. Historical fabrication removed: step 35 was
+// rewritten to inspect=16 with a hitTest override at the old [123,151] point
+// to feed the obsolete payload; the guarded chapterApproachActions now rejects
+// that mutation (asserted below), and real replay dispatches the live contact.
+// Approved ROP1-B115 (S03-01, round 10) is retained only as a separate generic
+// hitTest diagnostic control at the old coordinate (see the live-web test):
+// the APK's map-4 opcode-31 moves write unused door 6 so [123, 151] hits
+// zone 16, while the port moves sprite 6 to (117, 149) so [123, 151] hits
+// sprite 6 (event 9). It no longer spoofs story-route hit behaviour.
+const prefix = routePrefix;
 const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m);
-const apkM = {
-  ...m,
-  actions: {
-    ...m.actions,
-    hitTest(world, snapshot, mapRecord, spriteDefs) {
-      if (mapRecord?.id === 4 && world?.x === 123 && world?.y === 151
-        && snapshot?.objPos?.['5:6']?.x === 117 && snapshot?.objPos?.['5:6']?.y === 149) {
-        const apkObjPos = { ...snapshot.objPos, '4:6': snapshot.objPos['5:6'] };
-        delete apkObjPos['5:6'];
-        return m.actions.hitTest(world, { ...snapshot, objPos: apkObjPos }, mapRecord, spriteDefs);
-      }
-      return m.actions.hitTest(world, snapshot, mapRecord, spriteDefs);
-    },
-  },
-};
 const actions = chapterApproachActions(prefix, m.originalContext);
 const job = { start_map: 105, max_frames: 3000, step_ms: 55, confirm_every: 1, host_call_limit: 80000000, actions };
 
@@ -174,14 +165,17 @@ test('reviewed101-input plan pins semantics and emits only keys and coordinates,
   assert.deepEqual(actions[30].keys, [-16, 53, 54, 53, 56, 53, 53, 53, -16, -16]);
   assert.deepEqual(actions[32].keys, [-16, 53, 54, 53, 56, 54, 53, 56, 56, 56, 56, 56, 53]);
   for (const mutate of [p => p.pop(), p => p[30].action.disassemble++,
-    p => p[32].action.transfer.row = 19, p => p[34].inv.reverse(), p => p[45].action.edge = 3]) {
+    p => p[32].action.transfer.row = 19, p => p[34].inv.reverse(), p => p[45].action.edge = 3,
+    p => { p[34].action.inspect = 16; p[34].eventId = 16; }]) {
     const bad = structuredClone(prefix); mutate(bad); assert.throws(() => chapterApproachActions(bad, m.originalContext));
   }
 });
 
 test('explicit integer point review and all12 down-edge inputs preserve the original route file', () => {
-  // Approved ROP1-B342 (S05-03): step 35 is (118.8,146.3) for the icon rect; the integer world [123,151] is still hardcoded in chapterApproachActions.
-  assert.deepEqual(actions[34].world, [123, 151]);
+  // Approved ROP1-B342 (S05-03): step 35 is (118.8,146.3) for the icon rect, so
+  // the integer world is its authored floor [118,146] — not the historical
+  // hardcoded [123,151] (rejected below in the live-web test).
+  assert.deepEqual(actions[34].world, [118, 146]);
   assert.deepEqual(prefix[34].world, { x: 118.8, y: 146.3 });
   const edges = prefix.filter(p => p.action.edge !== undefined);
   assert.deepEqual(edges.map(p => p.n), [46, 47, 53, 56, 60, 63, 66, 69, 73, 77, 82, 94]);
@@ -206,14 +200,30 @@ test('live web model earns101 actions and five transfer candidate lists before, 
   assert.equal(routePrefix[34].action.inspect, 9);
   assert.equal(routePrefix[34].eventId, 9);
   const map4 = m.mapsJson.maps.find(x => x.id === 4);
+  // ROP1-B115 generic old-coordinate diagnostic control (separate from story
+  // routing): port layout at [123,151] hits sprite 6 / event 9, while the APK
+  // layout (opcode-31 wrote unused door 6 instead of sprite 6) hits zone 16.
+  // Zones/doors come from a real map-4 entry snapshot; only objPos differs.
+  const s4 = new m.core.GameSession({ ...m.originalContext, clearCount: 0 }); s4.enterMap(4);
+  const snap4 = s4.snapshot();
+  const base4 = { doors: snap4.doors, zones: snap4.zones, spriteMotions: { '6': 1 } };
   const improvedHit = m.actions.hitTest(
     { x: 123, y: 151 },
-    { objPos: { '5:6': { x: 117, y: 149 } }, spriteMotions: { '6': 1 }, doors: [], zones: map4.zones },
+    { ...base4, objPos: { '5:6': { x: 117, y: 149 } } },
     map4,
     m.sprites,
   );
   assert.deepEqual(improvedHit, { kind: 'sprite', index: 6, eventId: 9 });
-  const w = replayWebStory(apkM, corpus, job, prefix);
+  const apkHit = m.actions.hitTest(
+    { x: 123, y: 151 },
+    { ...base4, objPos: { '4:6': { x: 117, y: 149 } } },
+    map4,
+    m.sprites,
+  );
+  assert.equal(apkHit?.eventId, 16, 'B115 APK-layout control still selects event 16 at the old coordinate');
+  const w = replayWebStory(m, corpus, job, prefix);
+  assert.deepEqual(w.phases.find(p => p.id === '35').hit, { kind: 'sprite', eventId: 9, index: 6 },
+    'real phase 35 contact at the reviewed [118,146] coordinate');
   // Approved ROP1-B270: the route re-enters Map 3 with switch 18 set, so the
   // synthetic o33(6,4,0) zone re-hide (APPROVED_CORRECTED_INSTRUCTION_SITES,
   // synthetic: true) adds one instruction and one unique site here.
@@ -231,8 +241,11 @@ test('live web model earns101 actions and five transfer candidate lists before, 
   assert.deepEqual(w.menu.find(p => p.phase === '24').transfer.rows, [0, 2, 6, 9, 13, 15, 19]);
   assert.deepEqual(w.menu.find(p => p.phase === '33').transfer.rows, [2, 6, 9, 13, 15, 20]);
   assert.deepEqual(w.menu.find(p => p.phase === '35').transfer.rows, [2, 6, 9, 13, 15, 20]);
-  const malformed = structuredClone(job); malformed.actions[34].world = [122, 150];
-  assert.throws(() => replayWebStory(apkM, corpus, malformed, prefix), /Expected values/);
+  for (const world of [[122, 150], [123, 151]]) {
+    const malformed = structuredClone(job); malformed.actions[34].world = world;
+    assert.throws(() => replayWebStory(m, corpus, malformed, prefix), /Expected values/,
+      `hardcoded/non-authored step-35 world ${world} must be rejected`);
+  }
 });
 
 function transferFixture() {
@@ -300,31 +313,19 @@ assert n.host_count==3 and n.host_counts['memcpy']==3
 await __suiteDescribe("rop-audit-rop1-native-cycle", async () => {
   const first = FIRST_CHAPTER_ROUTE;
 const root = resolve(__TESTS_DIR, '..'), m = await loadCycleModules(root), corpus = readVmCorpus(root, m);
-// Approved ROP1-B115 (S03-01, round 10): the APK's map-4 opcode-31 moves write unused door 6 so [123, 151] hits zone 16; the port moves sprite 6 to (117, 149) so [123, 151] hits sprite 6 (event 9). Keep the APK-comparator inputs on event 16 while asserting the improved route on event 9.
-const apkFirst = first.map(step => (step.n === 35
-  ? { ...step, action: { ...step.action, inspect: 16 }, eventId: 16 }
-  : step));
-const apkM = {
-  ...m,
-  actions: {
-    ...m.actions,
-    hitTest(world, snapshot, mapRecord, spriteDefs) {
-      if (mapRecord?.id === 4 && world?.x === 123 && world?.y === 151
-        && snapshot?.objPos?.['5:6']?.x === 117 && snapshot?.objPos?.['5:6']?.y === 149) {
-        const apkObjPos = { ...snapshot.objPos, '4:6': snapshot.objPos['5:6'] };
-        delete apkObjPos['5:6'];
-        return m.actions.hitTest(world, { ...snapshot, objPos: apkObjPos }, mapRecord, spriteDefs);
-      }
-      return m.actions.hitTest(world, snapshot, mapRecord, spriteDefs);
-    },
-  },
-};
+// Reviewed route used untouched (see the chapter suite above): the historical
+// step-35 inspect=16 fabrication and [123,151] hitTest override are removed;
+// ROP1-B115 old-coordinate provenance is retained there as a generic diagnostic.
 const job = { wall: { prefix: { start_map: 105, max_frames: 3000, step_ms: 55, confirm_every: 1, host_call_limit: 80000000,
-  actions: chapterApproachActions(apkFirst.slice(0, 101), m.originalContext) }, entry: structuredClone(WALL_ENTRY), keys: wallKeys() },
+  actions: chapterApproachActions(first.slice(0, 101), m.originalContext) }, entry: structuredClone(WALL_ENTRY), keys: wallKeys() },
   actions: firstEndingActions(ending, m.originalContext), heap_limit_bytes: 0xc000000 };
 const limits = [{ x: 77, y: 103 }, { x: 69, y: 95 }, { x: 23, y: 49 }];
 
 test('first-ending continuation pins52 semantic actions and emits only real input stimuli', () => {
+  assert.deepEqual(job.wall.prefix.actions[34].world, [118, 146]);
+  const badFirst = structuredClone(first.slice(0, 101));
+  badFirst[34].action.inspect = 16; badFirst[34].eventId = 16;
+  assert.throws(() => chapterApproachActions(badFirst, m.originalContext), /Unreviewed chapter input plan/);
   assert.equal(job.actions.length, 52);
   assert.deepEqual(job.actions.filter(a => a.mini !== undefined).map(a => [a.id, a.mini]), [['109', 1], ['118', 2], ['134', 3], ['137', 4], ['153', 5]]);
   assert.deepEqual(job.actions.find(a => a.id === '135'), { id: '135', keys: [49] });
@@ -376,14 +377,16 @@ test('web mini plans earn their typed outcomes without result or state injection
 test('actual earned wall session is handed on without mutating the earlier wall trace', () => {
   assert.equal(first[34].action.inspect, 9);
   assert.equal(first[34].eventId, 9);
-  let s; const w = replayWebWall(apkM, corpus, job.wall, apkFirst, value => { s = value; });
+  let s; const w = replayWebWall(m, corpus, job.wall, first, value => { s = value; });
+  assert.deepEqual(w.prefix.phases.find(p => p.id === '35').hit, { kind: 'sprite', eventId: 9, index: 6 },
+    'real phase 35 contact at the reviewed [118,146] coordinate');
   assert.equal(s.mapId, 19); assert.deepEqual(s.game.itemSlots, []);
   const frozen = JSON.stringify(w); s.inspect(4); assert.equal(JSON.stringify(w), frozen);
-  assert.throws(() => replayWebWall(apkM, corpus, job.wall, apkFirst, {}));
+  assert.throws(() => replayWebWall(m, corpus, job.wall, first, {}));
 });
 
 test('all155 actual web actions reach ending1 with898 new instruction observations', () => {
-  const before = JSON.stringify([first, ending]), w = replayWebCycle(apkM, corpus, job, apkFirst, ending, limits);
+  const before = JSON.stringify([first, ending]), w = replayWebCycle(m, corpus, job, first, ending, limits);
   // Approved ROP1-B172 merges Map 22's entry tables, so the entry no longer
   // queues function 2 after minigame 4. The four instructions it used to run
   // are fn 2's 32(100)@0, 32(101)@2, 47(0,5)@4 and 28@7: all four counts below

@@ -14,8 +14,8 @@ import { objectRunnerFiles } from './rop1-residual-object-review.mjs';
 import { projectFlow } from './rop1-residual-flow-review.mjs';
 import { CLOCK_FLOW, timerFields, validateCallTrace } from './rop1-residual-timer-review.mjs';
 import { readClockContract } from './rop1-clock-lifecycle-fast-audit.mjs';
-import { createCheckpointHost, SAVE_HOST_NAMES } from './rop1-checkpoint-fast-audit.mjs';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { checkpointContext, checkpointMemory } from './rop1-checkpoint-fast-audit.mjs';
+import { ROP1_HOST_FILES } from './pack-config.mjs';
 import { ROOM_BOOT } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, sha } from './rop1-cpu-render-harness.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -69,17 +69,60 @@ export function compareTimerLoad(c, native) {
 }
 export async function webTimerLoads(root, cases) {
   const load = p => import(pathToFileURL(resolve(root, p)).href);
-  const [core, saves, quick, actions] = await Promise.all(['src/game/vm.js', 'src/storage/saves.js', 'src/ui/native-quicksave.js', 'src/game/player-actions.js'].map(load));
-  const host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), SAVE_HOST_NAMES), rows = [];
+  const [core, saves, profile, stateModule, optionsSaves] = await Promise.all([
+    'src/game/vm.js', 'src/storage/saves.js', 'src/storage/profile.js',
+    'src/packs/rop1/host/state.js', 'src/packs/rop1/host/options-saves.js',
+  ].map(load));
+  // The Pack-1 host is the modular corpus (index + host lanes), not a
+  // single-file app entry. Every target below is a real repository file.
+  const corpus = ROP1_HOST_FILES.map(name => ({ name, bytes: readFileSync(resolve(root, name)) }));
+  const context = checkpointContext(), rows = [];
   for (const c of cases) for (const mode of ['direct-warm', 'off-control', 'released-resources']) {
-    const h = createCheckpointHost(host, { core, saves, quick, actions }, { remaining: mode === 'direct-warm' ? 593000 : 0, running: false });
+    const storage = checkpointMemory(), host = stateModule.createRop1HostContextBase();
+    host.storage = storage;
+    // Frozen monotonic clock: the load interval must bank exactly 0 ms.
+    host.gameTouchClock = () => 1000000;
+    host.state.assets.mapsJsonRaw = context.mapsJson;
+    host.state.assets.spritesJsonRaw = context.spritesJson;
+    host.state.assets.imageDimensions = context.imageDimensions;
+    host.state.assets.maps = new Map(context.mapsJson.maps.map(map => [map.id, map]));
+    host.state.assets.fingerprint = 'controlled-timer-audit';
+    host.state.screen.screen = 'game';
+    // Prior clock boundaries retained from the former checkpoint fixture:
+    // direct-warm starts paused on 593000 ms, the controls start at zero.
+    host.state.timers.timerRun = {
+      running: false, endsAt: 0, remainingMs: mode === 'direct-warm' ? 593000 : 0, minutes: 1,
+    };
+    const session = new core.GameSession(context);
+    session.enterMap(110);
+    assert.equal(session.wait, null);
+    host.state.session.session = session;
+    host.state.session.request = host.gate.issue();
+    host.state.session.characterData = undefined;
+    host.state.session.profile = profile.loadProfile(storage);
+    host.state.session.retainedNativeUseData = [-1, -1, -1];
+    const noop = () => {};
+    host.api.terminalBlocksSessionReplacement = () => false;
+    host.api.notify = noop;
+    host.api.showFrameError = noop;
+    host.api.hideFrameError = noop;
+    host.api.menuUiText = (_id, fallback) => fallback;
+    host.api.swapSession = (next) => {
+      host.state.session.session = next;
+      host.state.session.request = host.gate.issue();
+      host.state.session.lastSnap = next.snapshot();
+    };
+    optionsSaves.installRop1OptionsSavesLane(host);
     // Controlled empty-map host fixture, not an earned story. Only the actual
     // save envelope/loadFromSlot countdown transport is compared in this lane.
-    saves.saveGame(h.storage, saves.RUN_SLOT, h.ctx.session, { timerRemainingMs: c.minutes * 60000 - c.elapsed });
-    const result = h.load();
-    rows.push({ ...c, mode, remaining: result.timer.remainingMs, paused: !result.timer.running, map: result.map });
+    saves.saveGame(storage, saves.RUN_SLOT, session, { timerRemainingMs: c.minutes * 60000 - c.elapsed });
+    const loaded = host.api.loadFromSlot(saves.RUN_SLOT);
+    assert.notEqual(loaded, 'stale', 'Pack-1 host load must not be superseded by a later request');
+    const run = host.state.timers.timerRun;
+    rows.push({ ...c, mode, remaining: run.remainingMs, paused: !run.running, map: host.state.session.session.mapId });
   }
-  return { rows, host_function_sha256: host.hashes_lf ?? host.hashes ?? sha(host.source) };
+  return { rows, host_function_sha256: sha(corpus.map(({ name, bytes }) => `${name}:${sha(bytes)}`).join('\n')),
+    host_corpus_files: corpus.map(({ name }) => name) };
 }
 export async function reviewTimerArming(root, base) {
   const m = await loadMiniExitModules(root), corpus = readVmCorpus(root, m), flow = projectFlow(m, corpus, TIMER_FLOW);

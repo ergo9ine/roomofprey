@@ -187,12 +187,11 @@ async function realTap(page, dx, dy, store = '__r6') {
 
 
 /** P6-AD FIELD STAGE: real slm.png/1_1.bin through field.js; the in-page
- *  touchend runs roP6FieldTap (ui/rop6/fieldtap.js) against a RECORDING
- *  session — the P6-AC contract `session.fieldTap({objectId})`. */
+ *  touchend runs the canonical field.js resolver against a RECORDING session —
+ *  the live boot.js leg `roP6FieldTapResolve` -> `session.fieldTap({objectId})`. */
 async function buildFieldStage(page) {
   return page.evaluate(async ({ design }) => {
     const fld = await import('/src/packs/rop6/render/field.js');
-    const ft = await import('/src/packs/rop6/ui/field-tap.js');
     const res = await fetch('/assets6/blobs/slm.png/1_1.bin');
     if (!res.ok) throw new Error(`rop6-mobile: cannot fetch 1_1.bin (${res.status})`);
     const parsed = fld.parseRoP6Field(new Uint8Array(await res.arrayBuffer()), 1);
@@ -233,7 +232,14 @@ async function buildFieldStage(page) {
     canvas.addEventListener('touchend', (ev) => {
       ev.preventDefault();
       const d = window.__r6f.toDesign(ev);
-      const out = ft.roP6FieldTap({ session, view, x: d.x, y: d.y });
+      const r = fld.roP6FieldTapResolve(view, { x: d.x, y: d.y });
+      let out;
+      if (!r.resolved) out = { fired: null, resolved: null, refusal: r.refusal };
+      else if (!r.fires) out = { fired: null, resolved: r.resolved, scriptId: r.scriptId ?? null, refusal: r.refusal ?? null };
+      else {
+        const fired = session.fieldTap({ objectId: r.resolved.uid });
+        out = { fired, objectId: r.resolved.uid, resolved: r.resolved, scriptId: r.scriptId };
+      }
       const x = Math.max(0, Math.min(design.w - 1, d.x));
       const y = Math.max(0, Math.min(design.h - 1, d.y));
       const px = ctx.getImageData(x, y, 1, 1).data;
@@ -245,7 +251,6 @@ async function buildFieldStage(page) {
       w: parsed.header.w,
       h: parsed.header.h,
       objects: view.objects.map((o) => ({ uid: o.uid, kind: o.kind, at: o.at, x: o.x, y: o.y, w: o.w, h: o.h, fires: o.eventFlag && (o.scriptNum | 0) >= 0, scriptNum: o.scriptNum })),
-      contract: ft.ROP6_FIELDTAP_CONTRACT,
     };
   }, { design: DESIGN });
 }
@@ -470,7 +475,7 @@ async function buildAbsStage(page, formId, mode) {
     const { forms } = fmod.parseRoP6Forms(dec.get('/0'), blobs);
     const form = forms[fid - 1];
 
-    let root; let absForm = null; let store = null; let tapFn; let episode = null; let windowKP = null; let catalogInfo = null; let windowMenuRec = null; let episodeStart = null; let missionDragFn = null;
+    let root; let absForm = null; let store = null; let tapFn; let episode = null; let windowKP = null; let catalogInfo = null; let windowMenuRec = null; let episodeStart = null; let missionDragFn = null; let kpDigitOffsets = [];
     if (md === 'costume') {
       store = cos.createRoP6CostumeStore({ charCount: 1 });
       root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, formBytes: blobs[fid - 1] });
@@ -706,21 +711,30 @@ async function buildAbsStage(page, formId, mode) {
       tapFn = (x, y) => root.tap(x, y);
     } else if (md === 'keypad-join') {
       const bnd = await import('/src/packs/rop6/ui/binder.js');
-      const kpm = await import('/src/packs/rop6/ui/keypad.js');
+      const mg = await import('/src/packs/rop6/core/minigames/minigame.js');
       root = scr.mountRoP6Screen(form);
       const els = bnd.rop6UiFormElements(blobs[fid - 1], dec.get('/0'), form);
+      kpDigitOffsets = els.filter((e) => bnd.roP6KeypadCellKey(e.name)).map((e) => e.offset);
       const nameOf = new Map(els.map((e) => [e.offset, e.name]));
-      const kp = kpm.createRoP6KeypadModel({ answer: '5' });
+      const args = new Uint8Array(12);
+      const spec = mg.roP6MinigameSpec(228, args, { keyText: '519' });
+      const kp = mg.createRoP6Minigame(spec);
+      kp.state.tick(); // intro mode 3: +0x220 -> 0 @0x1ff286
+      kp.state.tick(); // intro mode 3 -> input mode 0
       tapFn = (x, y) => {
         const out = root.tap(x, y);
         if (out.activated) {
           const nm = nameOf.get(out.hit);
           if (nm) {
-            const r = kp.pressNamedCell(nm);
-            out.cell = { name: nm, key: (bnd.roP6KeypadCellKey(nm) || {}).key ?? null, result: r };
+            const joined = bnd.roP6KeypadCellKey(nm);
+            let result = null;
+            if (nm === 'm_pnlTouch_KeyBack') result = kp.state.back();
+            else if (nm === 'm_pnlTouch_KeyEnter') result = kp.state.enter();
+            else if (joined) result = kp.state.digit(joined.key);
+            out.cell = { name: nm, key: joined ? joined.key : null, char: joined ? joined.char : null, result };
           }
         }
-        out.pad = kp.entered();
+        out.pad = kp.state.read().input.join('');
         return out;
       };
       windowKP = kp;
@@ -824,7 +838,7 @@ async function buildAbsStage(page, formId, mode) {
       // (SetIngameCloseMot @0x15e504), a second button tap swallows (mot set
       // @0x15e508-16), step lands the close (CheckCloseMot @0x15e1b8), and
       // the toggle flips [Item+0x29] (ChangeItemToggleBut @0x15e44c).
-      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const bmod = await import('/src/packs/rop6/host/boot.js');
       const vmod = await import('/src/packs/rop6/core/vm.js');
       const smod = await import('/src/packs/rop6/core/script.js');
       const tb = await import('/src/packs/rop6/core/tables.js');
@@ -849,7 +863,7 @@ async function buildAbsStage(page, formId, mode) {
         r = loop.tick();
       }
       const mount = hmod.mountRoP6Hud(form, blobs[fid - 1], dec.get('/0'));
-      const st = hmod.showRoP6Hud({ mount, ...loop.hudInputs(), backFlag: -1 });
+      let st = hmod.showRoP6Hud({ mount, ...loop.hudInputs(), backFlag: -1 });
       root = scr.mountRoP6Screen(form);
       tapFn = (x, y) => {
         const t = hmod.tapRoP6Hud(st, x, y);
@@ -867,6 +881,14 @@ async function buildAbsStage(page, formId, mode) {
       window.__r6Hud = {
         inputs: () => loop.hudInputs(),
         menuMot: () => loop.menuState().mot,
+        armSlot0: () => {
+          const use = loop.invenUse(0);
+          // Use arms with [Item+0x29]=1; the device's TogOff button is the
+          // off-state face, so land the toggle store at 0 for the tap lane.
+          loop.setItemUseFlag(1);
+          st = hmod.showRoP6Hud({ mount, ...loop.hudInputs(), backFlag: -1 });
+          return { use, armed: loop.hudInputs() };
+        },
         twin: (name, dx = 0, dy = 0) => {
           const h = st.hits.find((v) => v.name === name);
           return h ? { x: h.x + (h.w >> 1) + dx, y: h.y + (h.h >> 1) + dy } : null;
@@ -901,7 +923,7 @@ async function buildAbsStage(page, formId, mode) {
       // slot 0 (use-armed -> step -> the use tuple -> play.invenUse, which
       // fires nothing for script -1 @0x1596be); GoGame closes back through
       // play.invenClose ([0x29]=0, [0x2a]=0xff @0x159404-18).
-      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const bmod = await import('/src/packs/rop6/host/boot.js');
       const vmod = await import('/src/packs/rop6/core/vm.js');
       const smod = await import('/src/packs/rop6/core/script.js');
       const tb = await import('/src/packs/rop6/core/tables.js');
@@ -990,7 +1012,7 @@ async function buildAbsStage(page, formId, mode) {
       // loop's REAL pools (MissionMenu::__Init @0x1707d1), the title + sub
       // paint with ink, a viewport tap is the device no-op (zero OnAction
       // binds), and a CDP touch drag scrolls clamped (SetMaxLine @0x19cfe0).
-      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const bmod = await import('/src/packs/rop6/host/boot.js');
       const vmod = await import('/src/packs/rop6/core/vm.js');
       const smod = await import('/src/packs/rop6/core/script.js');
       const tb = await import('/src/packs/rop6/core/tables.js');
@@ -1308,8 +1330,14 @@ async function buildAbsStage(page, formId, mode) {
       });
     }
     if (md === 'keypad-join') {
-      window.__r6.kpState = () => ({ entered: windowKP ? windowKP.entered() : null, count: windowKP ? windowKP.count : null });
-      window.__r6.kpEnter = () => (windowKP ? windowKP.enter() : null);
+      window.__r6.kpState = () => {
+        const s = windowKP ? windowKP.state.read() : null;
+        return { entered: s ? s.input.join('') : null, count: s ? s.inputLen : null };
+      };
+      window.__r6.kpEnter = () => (windowKP ? windowKP.state.enter() : null);
+      // Only the digit panels: KeyBack/KeyEnter must not be tapped while
+      // collecting digits (Back pops, Enter judges and locks the model).
+      window.__r6.kpDigitOffsets = kpDigitOffsets.filter((off) => reach[off]);
     }
     if (md === 'episode-ladder' || md === 'mainmenu-continue' || md === 'episode-side') {
       window.__r6.paintHangul = (text) => {
@@ -1524,7 +1552,7 @@ const rop6MobileTalentJoinTouch = {
 // ------------------------------------------- P6-AD keypad digit by real finger
 const rop6MobileKeypadJoinTouch = {
   id: 'rop6-mobile-keypad-join-touch',
-  title: '회색도시 2 mobile: a REAL touchscreen tap on a digit cell reaches the keypad model THROUGH the P6-AD cell join — the blob name decides the digit (the model keys only on engine indices); enter still refuses its verdict',
+  title: '회색도시 2 mobile: a REAL touchscreen tap on a digit cell reaches the canonical minigame keypad model THROUGH the P6-AD cell join — the blob name decides the digit (the model keys only on engine indices); ENTER judges the byte compare',
   layer: 'render-fixture',
   tags: ['mobile', 'touch', 'seam', 'minigame', 'binder', 'rop6', 'game6'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -1536,13 +1564,14 @@ const rop6MobileKeypadJoinTouch = {
     const stage = await buildAbsStage(page, 11, 'keypad-join');
     assert.equal(stage.cells, 15);
     const seen = [];
-    for (const off of Object.keys(stage.reach).filter((k) => stage.reach[k]).map(Number)) {
+    const digitOffs = await page.evaluate(() => window.__r6.kpDigitOffsets);
+    for (const off of digitOffs) {
       const p2 = await page.evaluate((o) => window.__r6.tapPoint(o), off);
       if (!p2) continue;
       const res = await realTap(page, p2.x, p2.y);
       const cell = res.out.cell;
       if (cell && cell.key !== null && cell.result && cell.result.accepted) {
-        seen.push({ name: cell.name, key: cell.key, char: cell.result.char, entered: res.out.pad });
+        seen.push({ name: cell.name, key: cell.key, char: cell.char, entered: res.out.pad });
         if (seen.length >= 3) break;
       }
     }
@@ -1551,7 +1580,8 @@ const rop6MobileKeypadJoinTouch = {
     const joined = seen.map((s) => s.char).join('');
     assert.equal(state.entered, joined, 'the digits land in the model in tap order — through the JOIN, not invented ids');
     const enter = await page.evaluate(() => window.__r6.kpEnter());
-    assert.equal(enter.refusal, 'rop6-ui-keypad-verdict-unresolved', 'enter still refuses by name — the UI never wins the pad');
+    assert.equal(enter.judged, true, 'ENTER runs the canonical byte compare @0x1ff1d8-@0x1ff1e8');
+    assert.equal(enter.won, state.entered === '519', 'the compare decides the verdict from the typed digits');
     ctx.record({ rop6KeypadJoin: { seen, state } });
     return { coverage: { maps: [], endings: [], features: ['rop6-mobile-keypad-join-touch', 'rop6-binder-join'] }, digits: joined, count: state.count };
   },
@@ -1571,7 +1601,7 @@ const rop6MobileFieldTap = {
     await openOrigin(page, baseUrl);
     const stage = await buildFieldStage(page);
     assert.equal(stage.uid, 1, 'field 1 header uid');
-    assert.equal(stage.contract.verb, 'session.fieldTap');
+    assert.equal(stage.objects.filter((o) => o.fires).length, 7, 'field 1 ships 7 eventable taps');
     const fire = stage.objects.filter((o) => o.fires && o.x < 1180 && o.y < 700);
     assert.ok(fire.length >= 2, 'field 1 ships tappable event objects inside the viewport');
     const t1 = fire.find((o) => o.uid === 3) ?? fire[0];
@@ -1935,7 +1965,7 @@ const rop6MobileSideUnlockTouch = {
     assert.ok(painted > 150, `the side row text painted: ${painted} lit px`);
     // THE REAL LOOP ARMS THE HUB AND RUNS THE SIDE'S FIRST BLOCK.
     const [{ createRoP6Boot, createRoP6PlayLoop }] = await Promise.all([
-      import('../../src/packs/rop6/core/boot.js'),
+      import('../../src/packs/rop6/host/boot.js'),
     ]);
     const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 'utf8'));
     const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));
@@ -2141,7 +2171,7 @@ const rop6MobileSurfaceRouterTouch = {
     assert.deepEqual(t3.out.opened, { mode: 3, formId: 21 }, 'row 3 opens CollectionMenu (order join)');
     assert.ok(t3.ink[0] + t3.ink[1] + t3.ink[2] > 60, 'ink landed on the row-3 band');
     // A rail tap inside the collection switches mode (device rects).
-    const tm = await realTap(page, 915, 187);
+    const tm = await realTap(page, 268, 234);
     assert.equal(tm.out.collection.key, 'ending', 'the mode rail switches (fresh screen, honest-zero switches)');
     const tc = await realTap(page, 70, 45);
     assert.equal(tc.out.collection.kind, 'cancel', 'Cancel (@0x16a448) returns to the menu');
@@ -2292,7 +2322,10 @@ const rop6MobileHudTouch = {
     const closed = await page.evaluate(() => window.__r6Hud.stepClose());
     assert.equal(closed.intent.type, 'rop6-hud-close', 'step lands the close (CheckCloseMot @0x15e1b8)');
     assert.equal(closed.mot, -1, 'IngameClose cleared the mode (@0x15e13c)');
-    // Toggle twin -> [Item+0x29] flips.
+    // Toggle twin appears only once a slot is armed ([Item+0x2a] >= 0).
+    assert.equal(await page.evaluate(() => window.__r6Hud.twin('_pnlTItemTogOff')), null, 'unarmed HUD hides the item toggle');
+    const armed = await page.evaluate(() => window.__r6Hud.armSlot0());
+    assert.equal(armed.armed.armedSlot, 0, 'Use arms slot 0 ([Item+0x2a])');
     const tog = await page.evaluate(() => window.__r6Hud.twin('_pnlTItemTogOff'));
     const tt = await realTap(page, tog.x, tog.y);
     assert.equal(tt.out.intent.type, 'rop6-hud-toggle', 'the toggle twin routes (ChangeItemToggleBut @0x15e44c)');
@@ -2700,7 +2733,7 @@ async function buildDragStage(page) {
   return page.evaluate(async ({ design }) => {
     const ftt = await import('/src/platform/primitives/ftt-container.js');
     const fmod = await import('/src/packs/rop6/ui/forms.js');
-    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const bmod = await import('/src/packs/rop6/host/boot.js');
     const vmod = await import('/src/packs/rop6/core/vm.js');
     const smod = await import('/src/packs/rop6/core/script.js');
     const tb = await import('/src/packs/rop6/core/tables.js');

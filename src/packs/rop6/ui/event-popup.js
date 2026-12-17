@@ -28,6 +28,7 @@
 import { parseRoP6Form } from './forms.js';
 import { rop6UiFormElements } from './binder.js';
 import { formHitAt } from './hittest.js';
+import { rop6AdjustFormTree, rop6CloneFormAdjusted } from './summary.js';
 
 /** EventPopup form id (blob 1_40.bin). */
 export const ROP6_EVENTPOPUP_FORM = 41;
@@ -75,7 +76,7 @@ export const ROP6_EVENTPOPUP_RUNNING_SHOWN = Object.freeze([
   'm_pnlTouch_BannerSlot1',
 ]);
 
-/** Mount form 41: parse + named elements (+ running visibility). */
+/** Mount form 41: parse + anchored tree + named elements (+ running visibility). */
 export function mountRoP6EventPopup(formBytes, infoBytes, opts = {}) {
   let form;
   try {
@@ -83,16 +84,22 @@ export function mountRoP6EventPopup(formBytes, infoBytes, opts = {}) {
   } catch (err) {
     return { refusal: `rop6-eventpopup-bad-blob (form 41: ${err?.message ?? err})` };
   }
+  let anchored = form;
+  let adjusted = null;
+  try {
+    adjusted = rop6AdjustFormTree(form, formBytes);
+    anchored = rop6CloneFormAdjusted(form, adjusted);
+  } catch { /* expected: raw rects when the anchored tree is unreadable */ }
   let elements;
   try {
-    elements = rop6UiFormElements(formBytes, infoBytes, form);
+    elements = rop6UiFormElements(formBytes, infoBytes, anchored);
   } catch (err) {
     return { refusal: `rop6-eventpopup-bad-names (form 41: ${err?.message ?? err})` };
   }
   const byName = new Map();
   for (const el of elements) byName.set(el.name, el);
   const shown = opts.blobView ? [] : (opts.shown ?? ROP6_EVENTPOPUP_RUNNING_SHOWN);
-  return { formId: ROP6_EVENTPOPUP_FORM, form, elements, byName, shown: [...shown] };
+  return { formId: ROP6_EVENTPOPUP_FORM, form: anchored, rawForm: form, adjusted, elements, byName, shown: [...shown] };
 }
 
 /** Named hit-test (the shared `formHitAt` rule + running visibility). */

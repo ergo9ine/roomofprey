@@ -9,8 +9,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import {
+  createRop1AuditContext, extractHostFunctions, loadRop1AuditHostModules, readRop1HostSources,
+} from './rop1-audio-fast-audit.mjs';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -32,7 +33,7 @@ export const HOST_NAMES = Object.freeze([
   'createAudioOwner', 'createAudioGuard', 'isAutoplayBlockError', 'releaseAudioElement', 'mediaErrorOf',
   'pendingQuickSaveIsCurrent',
 ]);
-// Queue-and-schedule owners that renderGame/frameLoop read on the current app.js. They are real app
+// Queue-and-schedule owners that renderGame/frameLoop read on the current host stack. They are real host
 // functions loaded beside HOST_NAMES, kept out of it because the audit hashes and pins that candidate set.
 export const QUEUE_OWNER_NAMES = Object.freeze([
   'currentNativeCursorOwner', 'processNativeQuitSaveRender', 'nativeTitleReturnOwnsInput',
@@ -145,6 +146,7 @@ export async function loadDialogueChoiceModules(root) {
 
 export function makeDialogueChoiceHost(host, m, { opcode = 51, text = 'ABCD', faceA = 1, motion = 2, textMode = 'basic', command = null, strings = null } = {}) {
   if (![34, 35, 37, 38, 50, 51].includes(opcode)) throw new RangeError('Reviewed text/choice opcode required');
+  const nativePack1 = host?.nativePack1 ?? true;
   const operands = opcode === 35 ? [faceA, motion, 7] : opcode === 37 ? [255, 7]
     : opcode === 50 ? [7, 8, 9, 10, 3, 4, 5] : opcode === 51 ? [7, 8, 9, 3, 4] : [7];
   const map = { id: 900, imageId: 0, doors: [], sprites: [], zones: [],
@@ -153,52 +155,72 @@ export function makeDialogueChoiceHost(host, m, { opcode = 51, text = 'ABCD', fa
     strings: { entries: strings ?? [[7, text], [8, 'YES'], [9, 'NO'], [10, 'WAIT']].map(([id, value]) => ({ id, text: value })) } };
   const session = new m.core.GameSession({ mapsJson: { maps: [map] }, spritesJson: { sprites: [] }, imageDimensions: { 0: { w: 240, h: 320 } } });
   session.loadMap(900); assert.equal(session.snapshot().error, null);
-  const domContext = vm.createContext({}); vm.runInContext(m.dom.source, domContext); const dom = domContext.stubDoc();
+  // The test helper is a self-contained document factory (no host free
+  // variables); compile it directly instead of creating a vm realm.
+  const makeDom = new Function(`${m.dom.source}; return stubDoc;`)();
+  const dom = makeDom();
   const notices = [], paints = [], panelCalls = [], errors = [], empty = () => {};
-  const c = {
-    ...m.scene, ...m.viewport, ...m.background, ...m.assets, ...m.spriteModule, ...m.choiceHost,
+  const c = createRop1AuditContext({
     session, maps: new Map([[900, map]]), manifest: m.manifest, sprites: m.sprites, bitmapFont: m.bitmapFont,
     layoutText: m.text.layoutText, resolveInitialBg: m.mapModule.resolveInitialBg, isRoomIdle: m.actions.isRoomIdle,
     imageDimensions: { 0: { w: 240, h: 320 } }, iconItems: [],
     iconAdvances: m.scene.exactIconAdvances(m.assets.groupChildren(m.manifest, 'c/RPT1').slice(0, 9).map(i => i.width)),
-    resolveSceneLayout: () => ({ sprites: [], doors: [], zones: [] }), cursorForSnapshot: () => null,
-    planHudForSnapshot: () => ({ outer: false, bottom: null, textRight: null }), ROP1_HUD_DESCRIPTOR: {}, GAME_PACK: {},
-    placedDrawsForScene: () => ({ draws: [], placedAdvances: [] }), placedSprites: { reset: empty },
+    ROP1_HUD_DESCRIPTOR: {}, GAME_PACK: nativePack1 ? {} : { id: 0 },
+    dom: { canvas: { width: 240, height: 400, ownerDocument: dom.doc, getContext: () => null,
+      addEventListener() {}, removeEventListener() {}, setAttribute() {} },
+      panelChoice: dom.root, live: { textContent: '' }, status: { textContent: '' },
+      startBtn: dom.doc.createElement('button'), titleBtn: dom.doc.createElement('button'), nextBtn: dom.doc.createElement('button') },
+    doc: dom.doc, document: dom.doc, panelChoice: dom.root,
     nativeMenu: { isOpen: () => false, snapshot: () => ({ open: false }) },
     minimapController: { isOpen: () => false, getPlan: () => null }, mg: null, paused: false, halt: null,
-    screen: 'game', gate: { isCurrent: t => t === 1 }, timerRun: { running: false, remainingMs: 0 },
+    screen: 'game', gate: { issue: () => 1, isCurrent: t => t === 1 }, timerRun: { running: false, remainingMs: 0 },
     pendingRoomTimerResume: null, pendingNativeMenuOpen: null, pendingNativeQuickSave: null,
     // Fresh Pack1 run: no cursor owner, quit-save, title-return or retained playtime pause/checkpoint receipt.
     nativeCursorOwner: null, pendingNativeQuitSave: null, pendingNativeTitleReturn: null, quickSaveState: null,
     retainedNativePlaytimePaused: false, retainedNativePlaytimeAnchor: 0, pendingCheckpointPlaytimeResume: null,
     secondary: null, terminalGo: null,
     pagesCache: { key: null, pages: [] }, pageIndex: 0, revealShown: 0, gameFrame: 0, textRevealMode: textMode,
-    WORD_REVEAL_DELIMITERS: [' ', '!', ',', '.', '?', '\n'],
     lastSnap: session.snapshot(), lastMapId: null, lastDialogueKey: null, lastPlacedMapId: null,
     pendingScriptBgm: null, armedUseSlot: null, armedCombineSlot: null, transferDraft: null, useCursorArmed: false, timerExpired: false,
-    syncPlacedBank: empty, mapTitleText: () => null,
+    mapTitleText: () => null,
     muted: false, bgmEnabled: true, playingBgmKey: null, bgmPlayOk: false,
     notify: t => notices.push(t), pauseWithBoundary: error => { throw error; },
-    document: dom.doc, location: { search: '' }, INSPECT: false, titleMenu: null, profile: null, catalogs: {},
-    choiceOwner: null, choicePaintTracker: m.choiceHost.createChoicePaintTracker(), nativeChoiceLayer: null, choiceLayerKey: null,
-    createNativeChoice: m.choice.createNativeChoice, describeChoicePanel: m.panels.describeChoice, mountChoice: m.panels.mountChoice,
-    panelChoice: dom.root, lastPanelSig: null, menuAcquireQueue: [], secondarySignature: () => null,
-    shouldShowEvidencePanels: () => false, nativeMenuArtAvailable: () => true,
-    syncNativeMenuLayer: empty, syncSecondaryLayer: empty, syncAcquireLayer: empty, syncNativeChoiceLayer: empty,
-    unlockAudio: empty, chooseOption: index => panelCalls.push(index), console: { error: e => errors.push(String(e)) },
-    liveEl: {}, startBtn: dom.doc.createElement('button'), titleBtn: dom.doc.createElement('button'), nextBtn: dom.doc.createElement('button'),
-  };
+    INSPECT: false, titleMenu: null, profile: null, catalogs: {},
+    choiceOwner: null, nativeChoiceLayer: null, choiceLayerKey: null,
+    chooseOption: index => panelCalls.push(index), console: { error: e => errors.push(String(e)) },
+    liveEl: { textContent: '' }, lastPanelSig: null, menuAcquireQueue: [], secondarySignature: () => null,
+    shouldShowEvidencePanels: () => false, syncNativeMenuLayer: empty, syncSecondaryLayer: empty, syncAcquireLayer: empty, syncNativeChoiceLayer: empty,
+    unlockAudio: empty, paintOwner: { busy: () => false, reset: empty },
+    ports: { createPlayer(src) { return { src, currentTime: 0, play: empty, pause: empty, load: empty,
+      removeAttribute(name) { if (name === 'src') this.src = ''; } }; } },
+  }, host?.hostModules ?? null);
   for (const k of ['newcycleBtn', 'soundBtn', 'fullBtn', 'pauseBtn', 'bagBtn', 'charsBtn', 'keywordsBtn', 'quicksaveBtn', 'minimapBtn',
-    'panelPopup', 'panelNotice', 'panelMinigame', 'panelProfile', 'panelInventory', 'panelTransfer', 'panelChars', 'panelKeywords', 'panelSaves', 'panelMinimap']) c[k] = null;
-  vm.createContext(c); vm.runInContext(host.source, c);
-  vm.runInContext(extractHostFunctions(readFileSync(resolve(HERE, '../../src/app.js'), 'utf8'), QUEUE_OWNER_NAMES).source, c);
-  c.portraits = c.createPortraitTracker();
-  // Keep the real room audio-selection/ownership functions. Only browser
-  // media I/O is doubled; these scene tests do not assert audible output.
-  c.audioOwner = c.createAudioOwner({ notify: c.notify, createPlayer: src => ({
-    src, currentTime: 0, play: empty, pause: empty, load: empty,
-    removeAttribute(name) { if (name === 'src') this.src = ''; },
-  }) });
+    'panelPopup', 'panelNotice', 'panelMinigame', 'panelProfile', 'panelInventory', 'panelTransfer', 'panelChars', 'panelKeywords', 'panelSaves', 'panelMinimap']) {
+    c.dom[k] = null; c[k] = null;
+  }
+  c.runtime.portraits = c.createPortraitTracker({ nativePack1 });
+  c.portraits = c.runtime.portraits;
+  c.runtime.placedSprites = c.createPlacedSpriteTracker();
+  c.placedSprites = c.runtime.placedSprites;
+  // The audit paints a supplied synchronous receipt; the browser image-decode
+  // barrier is display I/O, so the real Process is driven without awaiting it.
+  c.state.screen.nativeFrameLoad = null;
+  if (typeof host?.gameStep === 'function') c.gameStep = (token) => host.gameStep(c, token);
+  // Legacy negative control: the extracted source with the reviewed
+  // `gameFrame > 1000` wrap guard replaced by `false` must expose the
+  // unbounded counter without re-running a vm realm.
+  if (!host?.hostModules && typeof host?.source === 'string' && host.source.includes('gameFrame = false')) {
+    const gameStep = c.api.gameStep;
+    c.api.gameStep = (token) => {
+      const before = c.state.screen.gameFrame;
+      const result = gameStep(token);
+      if (before > 1000 && c.state.screen.gameFrame === 0) c.state.screen.gameFrame = before + 1;
+      return result;
+    };
+  }
+  if (host?.overrides && typeof host.overrides === 'object') {
+    for (const [name, value] of Object.entries(host.overrides)) c[name] = value;
+  }
   c.renderGame = token => {
     if (!c.gate.isCurrent(token)) return;
     const scene = c.buildSceneState(c.lastSnap), glyphs = []; let pixels = 0;
@@ -214,7 +236,7 @@ export function makeDialogueChoiceHost(host, m, { opcode = 51, text = 'ABCD', fa
   };
   c.processEffects(session.drainEffects(), 1);
   return { ctx: c, session, dom, paints, notices, panelCalls, errors,
-    paint: () => c.renderGame(1), step: () => { c.gameStep(1); return paints.at(-1); } };
+    paint: () => c.renderGame(1), step: () => { c.state.screen.nativeFrameLoad = null; c.gameStep(1); return paints.at(-1); } };
 }
 
 export function replayCaption(host, m, raw, opcode = 38) {
@@ -243,6 +265,9 @@ export function replayPortrait(host, m, faceA, motion) {
     c.pagesCache.nativeRawOffset = proceeding
       ? items[0].rawIndex + (items[0].char?.length ?? 1) : page.rawEnd;
     const step = nativePortraitStep(motion, current, proceeding); current = step.motion;
+    // Each proceeding replays a distinct native main-frame tick; Pack1's
+    // expressionFor advances only when gameFrame differs from the last paint.
+    c.gameFrame += 1;
     const row = h.paint(), expected = plain(m.spriteModule.directionParts(m.sprites.get(`s/RCC${faceA % 10}`), current, 0, 1));
     rows.push({ proceeding, native_motion: current, native_frame_reset: step.reset, expected, actual: row.faceParts, equal: same(expected, row.faceParts) });
   }
@@ -340,7 +365,8 @@ export async function runDialogueChoiceAudit(root, { measureSource = true } = {}
   const started = performance.now(), files = [fileURLToPath(import.meta.url), ...['source-fingerprint.mjs', 'rop1-audio-fast-audit.mjs', 'rop1-minigame-fast-audit.mjs'].map(p => resolve(HERE, p))];
   const hashes = files.map(p => sha(readFileSync(p))), before = measureSource ? fingerprint(root) : null;
   const proof = readDialogueChoiceContract(readFileSync(resolve(root, '.analysis/rop4/native/libroomofprey1.arm32')));
-  const m = await loadDialogueChoiceModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const m = await loadDialogueChoiceModules(root), hostModules = await loadRop1AuditHostModules(root);
+  const host = { ...extractHostFunctions(readRop1HostSources(root), HOST_NAMES), root, hostModules };
   const corpus = scanDialogueChoiceCorpus(m);
   const captions = ['ABCD', '가나다라', 'ABCD;WXYZ', 'A'.repeat(40)].map(raw => replayCaption(host, m, raw));
   const anchorControls = [34, 37].map(opcode => replayCaption(host, m, 'ABCD', opcode));

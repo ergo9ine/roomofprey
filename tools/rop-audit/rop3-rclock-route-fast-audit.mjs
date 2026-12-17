@@ -10,7 +10,7 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { clockSnapshot, createClockRouteHost, extractClockRouteHost, readClockRouteContract } from './rop3-clock-route-fast-audit.mjs';
 import { CLOCK_RECORDS, clockState, clockView, nativeClockPoll, nativeROffNoScore, setupClockScene } from './rop3-gameclock-fast-audit.mjs';
-import { dimensionRenderer, readReturnRecord } from './rop3-return-fast-audit.mjs';
+import { dimensionRenderer, loadRop3HostLanes, readRop3HostLaneSources, readReturnRecord } from './rop3-return-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = (b) => createHash('sha256').update(b).digest('hex');
@@ -157,13 +157,14 @@ export async function runRClockRouteAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-clock-route-fast-audit.mjs', 'rop3-gameclock-fast-audit.mjs', 'rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((p) => resolve(HERE, p))];
   const hashes = files.map((p) => sha(readFileSync(p))), c = readRRouteContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, ...mods] = await Promise.all(['src/packs/rop3/core/boot.js', 'src/packs/rop3/core/minigames/index.js',
+  const [{ createRoP3Boot }, ...mods] = await Promise.all(['src/packs/rop3/host/boot.js', 'src/packs/rop3/core/minigames/index.js',
     'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js',
     'src/packs/rop3/core/state.js', 'src/packs/rop3/core/scenario.js', 'src/packs/rop3/core/cursor.js'].map(load));
   const modules = mods.slice(0, 6), getBit = mods[5].getSwitchEventRop3, targetModules = { ...mods[4], ...mods[6], ...mods[7] };
   const maps = read('maps.json'), manifest = read('manifest.json'), scripts = readRRouteScripts(root, maps), s103 = scripts.get(103);
+  const lanes = await loadRop3HostLanes(load), linkedText = read('linked-text.json');
   for (const p of R_ROUTE_ROOMS) readRRouteRoom(readFileSync(resolve(root, '.analysis/rop3/analysis/records', p.file)), p, maps.maps.find((m) => m.id === p.room));
-  const host = extractClockRouteHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), touchLayouts = mods[3].loadTouchLayouts(read('shell-records.json'));
+  const host = extractClockRouteHost(readRop3HostLaneSources(root)), touchLayouts = mods[3].loadTouchLayouts(read('shell-records.json'));
   const checks = [], routes = [], check = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0 }; checks.push(row);
     return (expected, actual) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) row.mismatches += 1; }; };
   const suppression = check('r-mini-holds-and-play-control', '8 mounted slot9 paths: intro/result200ms holds, earned outcomes and no mini timer event');
@@ -173,7 +174,7 @@ export async function runRClockRouteAudit(root, { measureSource = true } = {}) {
   for (const remainingMs of [3000, 1500]) for (const stopReturnDrain of [false, true]) for (const outcome of ['success', 'failure']) {
     const renderer = dimensionRenderer(manifest), boot = await createRoP3Boot({ renderer, fetchJson: async (p) => read(p), href: 'http://audit.invalid/' });
     const setup = await setupRReleaseRoute(boot, targetModules, remainingMs), s = boot.session;
-    const h = createClockRouteHost(host, boot, renderer, modules, async (p) => read(p), touchLayouts, { stopReturnDrain });
+    const h = createClockRouteHost(host, boot, renderer, modules, async (p) => read(p), touchLayouts, { stopReturnDrain, lanes, linkedText });
     await h.mount(); const introBefore = clockSnapshot(s, getBit); h.setPhase('intro-hold'); for (let i = 0; i < 4; i += 1) await h.slice();
     const introAfter = clockSnapshot(s, getBit); h.key('Enter'); h.setPhase('play');
     // MiniGame_KeyPressed @0x78d0c latches only while _iKeyCode is NOKEY: the

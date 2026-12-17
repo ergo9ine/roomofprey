@@ -34,7 +34,7 @@ import { createRoP4CameraFx, setSwitchProfile4 } from '../../../src/packs/rop4/c
 import { createTextBox, keyPressedInTextBox } from '../../../src/packs/rop4/core/textbox.js';
 import { RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
 import { eyeScreenPos } from '../../../src/packs/rop4/render/effect-sprites.js';
-import { getNextLenEvent } from '../../../src/packs/rop4/render/efont.js';
+import { getNextLenEvent } from '../../../src/packs/rop4/core/efont-metrics.js';
 import { paintRoP4GameOverFrame, resolveRoP4GameOverFrame } from '../../../src/packs/rop4/render/gameover.js';
 import { change255Alpha4, drawMap4 } from '../../../src/packs/rop4/render/mapdraw.js';
 import { createMxFont } from '../../../src/packs/rop4/render/mxtext.js';
@@ -58,7 +58,7 @@ import { MiniMap } from '../../../src/packs/rop4/ui/frames/minimap.js';
 import { Mission } from '../../../src/packs/rop4/ui/frames/mission.js';
 import { NewLoad } from '../../../src/packs/rop4/ui/frames/new-load.js';
 import { ProfileBase } from '../../../src/packs/rop4/ui/frames/profile-base.js';
-import { SS_SCENE } from '../../../src/packs/rop4/ui/frames/save-slot-select.js';
+import { SelSaveSlotFrame, SS_SCENE } from '../../../src/packs/rop4/ui/frames/save-slot-select.js';
 import { Timeline } from '../../../src/packs/rop4/ui/frames/timeline.js';
 import { frontLabel, touchPoint } from '../../../src/packs/rop4/ui/frontmount.js';
 import { createMinigamePresenter } from '../../../src/packs/rop4/ui/minigame.js';
@@ -745,6 +745,28 @@ test('ROP4-B28..ROP4-B33: BlockPuzzle zero, QTE release, Synchro save/cap, KeyPa
   }
 });
 
+test('ROP4-B34: SelSaveSlotFrame bottom Back (comp 3) returns like comp 0xb only in patched mode', () => {
+  const { fired, strict, patched, reset } = mkPolicies();
+  for (const [policy, expectLeave] of [[strict, false], [patched, true]]) {
+    reset();
+    const h = makeHost({ patchPolicy: policy });
+    const frame = new SelSaveSlotFrame({ ...h, patchPolicy: policy }, 28);
+    frame.pressed = -1;
+    frame.warn = 0;
+    const leaves = [];
+    frame.host.changeFrame = (kind, id) => leaves.push([kind, id]);
+    frame.host.touchInitAll = () => {};
+    frame.onReleasedComponent(3);
+    assert.deepEqual(leaves, expectLeave ? [[3, 2]] : [], `comp 3 release leaves=${JSON.stringify(leaves)} (patched=${expectLeave})`);
+    assert.equal(fired.some((e) => e.id === 'ROP4-B34' && e.site === 'saveSlotSelect.bottomBack'), expectLeave);
+    // The top-right comp 0xb arm is native in both modes.
+    reset();
+    leaves.length = 0;
+    frame.onReleasedComponent(0xb);
+    assert.deepEqual(leaves, [[3, 2]], 'comp 0xb leaves in both modes');
+  }
+});
+
 test('Unconditional Round-3 porting fixes: timerhud, gameover, presenter/eventmgr, minigame/buy-col/help/ep-buy/qtehost/vm/ss', async () => {
   // 1. timerhud.js width/height destructuring writes real RGBA pixels
   const frameImg = container('df2119_0').children[0];
@@ -851,6 +873,43 @@ test('Unconditional Round-3 porting fixes: timerhud, gameover, presenter/eventmg
   assert.equal(s.execute(e1, e1.instructions[0]), 1);
   assert.equal(s.wait, null, 'op117 flag=1 skips immediately when already set and skipping=true');
 
-  assert.equal(Object.keys(ROP4_PATCH_CATALOG).length, 35);
-  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 33);
+  // [P4-G01] op75: the VM decodes the 5-byte s16 operands into the live
+  // 3-slot bank, and the bank dies on dialogue advance / scene load.
+  const s75 = new RoP4GameSession({
+    mapsJson: {
+      maps: [{
+        id: 1, name: 'v', imageId: 0, conditions: { chunks: [{ id: 0, hex: '00' }] },
+        functions: { chunks: [{ id: 0, hex: '4b0214001e00' }] },
+        events: [], placements: [],
+      }],
+    },
+    spritesJson: { sprites: [] }, imageDimensions: new Map([[0, { w: 400, h: 240 }]]), gamePack: ROP4_PACK,
+  });
+  s75.loadMap(1);
+  s75.icons75.length = 0; // the entry pump already ran chunk 0's op75 once
+  const run75 = (hex) => {
+    s75.wait = null;
+    const e = { id: 0, pc: 0, instructions: decodeRoP4Function(hex, { mapId: 1, chunkId: 0 }) };
+    return s75.execute(e, e.instructions[0]);
+  };
+  assert.equal(run75('4b0214001e00'), 0, 'op75 yields one frame');
+  assert.deepEqual(s75.icons75, [{ child: 2, x: 20, y: 30, mapId: 1 }], '5-byte s16 decode into the live bank');
+  run75('4b03fcff2c01');
+  assert.deepEqual(s75.icons75[1], { child: 3, x: -4, y: 300, mapId: 1 }, 'negative x / wide y sign-extend');
+  run75('4b0414001e00');
+  run75('4b0514001e00');
+  assert.equal(s75.icons75.length, 3, 'the bank caps at three (@0x80290 bgt drop)');
+  s75.wait = 'dialogue';
+  s75.advanceDialogue();
+  assert.deepEqual(s75.icons75, [], 'dialogue advance (RemoveUI 0x4e) clears the bank');
+  run75('4b0714001e00');
+  assert.deepEqual(s75.icons75, [{ child: 7, x: 20, y: 30, mapId: 1 }], 'bank refills for the next box');
+  s75.wait = null;
+  s75.loadMap(1); // clears, then the entry pump re-queues chunk 0's own icon
+  assert.deepEqual(s75.icons75, [{ child: 2, x: 20, y: 30, mapId: 1 }], 'a scene load clears the previous bank (only the fresh entry icon remains)');
+
+  assert.equal(Object.keys(ROP4_PATCH_CATALOG).length, 36);
+  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 34);
+  assert.ok(ROP4_PATCH_CATALOG['ROP4-B34'], 'ROP4-B34 documented in the catalog');
+  assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B34'), 'ROP4-B34 is a behavioral patch id');
 });

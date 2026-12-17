@@ -17,16 +17,18 @@ import { changeTitleSprMot, describeRoP3TitleUDGra, initialRoP3TitleState, title
 import { getMaxFrame3, parObjNames, parseSpriteRecord3, rop3IsSecondSetRoom, rop3RoomSpritePair } from '../../../src/packs/rop3/resources/sprites.js';
 import { ANCHOR_CENTER, applyAnchor } from '../../../src/platform/primitives/anchors.js';
 import { createBitmapFont } from '../../../src/render/font.js';
+import { createRop3CollectionFrontHost } from '../../../src/packs/rop3/host/collection-front.js';
+import { createRop3FrameLoopHost } from '../../../src/packs/rop3/host/frame-loop.js';
+import { createRop3HostState } from '../../../src/packs/rop3/host/state.js';
+import { createRop3WorldInputHost } from '../../../src/packs/rop3/host/world-input.js';
 import { loadWorld, newSession } from '../../fixtures/rop3-routes/lib.mjs';
 import { replayParticleCase } from '../../helpers/rop3-particle-replay.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -563,7 +565,8 @@ test('S1: the adapter honours "none": first tap moves, second confirms; OK on no
 test('STimer: drawSTimer @0x48d64 call list + timeout replay the guest (limits 3..65 s, shown/unshown, a pause window, close phase)', async () => {
   const fsm = await import('node:fs');
   const pathm = await import('node:path');
-  const { rop3STimerDraw, rop3STimerSeconds } = await import("../../../src/packs/rop3/render/selectbar.js");
+  const { rop3STimerDraw } = await import("../../../src/packs/rop3/render/selectbar.js");
+  const { rop3STimerSeconds } = await import("../../../src/packs/rop3/core/select-timer.js");
   const F = pathm.resolve(pathm.dirname(fileURLToPath(__TESTS_URL)), 'fixtures/rop3-parity-select/stimer-vectors.json');
   const V = JSON.parse(fsm.readFileSync(F, 'utf8'));
   assert.deepEqual(V.image, { name: 'i/IMG_STIMER', w: 80, h: 11 });
@@ -637,7 +640,6 @@ after(() => setActiveRoP3PatchPolicy(null));
 
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
 const ELF = fs.readFileSync(path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32'));
 const w = (va) => ELF.readUInt32LE(va);
 
@@ -1099,12 +1101,12 @@ test('frame rate: GameFrame_SetElementFunc applies 1000/_iOptionSpeed[cell 6]; S
   assert.equal(w(0x7e934), 0xe3a00014, 'setFrameRateMenu: 20 fps');
   assert.equal(w(0x7ea38), 0xeaffffbd, 'MyTimer_setTimer tails setFrameRateMenu');
   assert.deepEqual([...ROP3_OPTION_SPEED], [...ELF.subarray(0xa80f8 - 0x1000, 0xa80fd - 0x1000)], '_iOptionSpeed_Set1 @0xa80f8 (RW segment: file = va - 0x1000)');
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
+  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'frame-loop.js'), 'utf8');
   // [P3-S21-12] the pump runs on the native one-shot deadline: the kernel's
   // 10 ms early window (timerLoop @0x9a7d4/@0x9a8f4) dispatches when
   // now+10 > deadline; MyTimer_setTimerAfterPaint re-arms from the frame start.
   assert.ok(app.includes('const mainFrameDue = (now + 10) > pumpState._hostPumpDeadline;'), 'the pump runs on the MyTimer deadline');
-  assert.ok(app.includes('rop3FramePeriodMs = Math.trunc(1000 / fps);'));
+  assert.ok(app.includes('frame.periodMs = Math.trunc(1000 / fps);'));
 });
 
 test('graphics cells 3..5: the native readers gate the fgi/bgi layers, the _cTObj and _cParObj draws', async () => {
@@ -1230,44 +1232,37 @@ test('[P3-C27] main-menu Help/Options: selMain rows 1/2, out-of-game opens, Help
   assert.ok(firstRect && firstRect.x === 12 && firstRect.y === 173);
   assert.equal(optFrame.draws.filter((d) => d.kind === 'hftext').length, 5, '5 row labels');
 
-  // App source pins
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.match(app, /if \(target === 'help' \|\| target === 'optmain'\) \{ rop3OpenTitleLeaf\(/);
+  // Host lane source pins
+  const bridgeSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'session-bridge.js'), 'utf8');
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
+  assert.match(bridgeSrc, /if \(target === 'help' \|\| target === 'optmain'\) \{ c\.rop3OpenTitleLeaf\(target === 'help' \? 'help' : 'opt'\); return; \}/);
   let releaseLeaf;
   const leafPromise = new Promise((resolve) => { releaseLeaf = resolve; });
   let audioPolls = 0;
   const testLeaf = { kind: 'help', paper: { changePaperState() {} } };
-  const mockCtx = {
-    gate: { isCurrent: () => true }, token: 1, rop3AppHidden: false,
-    rop3GameStarted: false, rop3SliceBusy: false,
-    rop3Shell: { front: null, collection: null, titleLeaf: testLeaf },
+  const hostCtx = {
+    canvas: { dataset: {} },
+    state: createRop3HostState(),
+    gate: { isCurrent: () => true },
+    token: 1,
+    rop3: { stepMainFrame() {}, session: {} },
     rop3TitleLeafSlice: () => leafPromise,
-    rop3Host: { audio: { poll() { audioPolls += 1; } } },
+    drainRoP3Audio: () => {},
+    rop3PublishWorld3Dispatch: () => {},
+    rop3ConsumeMainMenuHandoff: () => false,
+    rop3FinishWorldDispatchJournal: () => {},
+    rop3ResetWorldNav: () => {},
   };
-  const sliceMatch = app.match(/async function rop3GameSlice\(\) \{[\s\S]*?\n    \}/);
-  assert.ok(sliceMatch, 'rop3GameSlice definition in app.js');
+  hostCtx.state.shell.shell.titleLeaf = testLeaf;
+  hostCtx.state.session.host = {
+    audio: { poll() { audioPolls += 1; }, noteGesture() {} },
+    saves: {}, gameover: { status: () => ({}) }, credits: { status: () => ({}) }, title: { tick: () => {} },
+  };
+  createRop3FrameLoopHost(hostCtx);
   // [S19-05/V02] rop3GameSlice reads the live boot object at its top (MainFrame_Process and the
-  // deferred LoadFrame leg), so the extraction harness supplies the production binding.
-  const sliceFn = new Function('rop3Shell', 'rop3TitleLeafSlice', 'gate', 'token', 'rop3AppHidden', 'rop3Host', 'rop3GameStarted', 'rop3', `
-    return (async () => {
-      let rop3SliceBusy = false;
-      let rop3RoomWallPendingMs;
-      let rop3RoomWallFracMs = 0;
-      ${sliceMatch[0]}
-      return rop3GameSlice();
-    })();
-  `);
+  // deferred LoadFrame leg) and the real title-leaf owner runs inside the production frame loop.
   let sliceSettled = false;
-  const p = sliceFn(
-    mockCtx.rop3Shell,
-    mockCtx.rop3TitleLeafSlice,
-    mockCtx.gate,
-    mockCtx.token,
-    mockCtx.rop3AppHidden,
-    mockCtx.rop3Host,
-    mockCtx.rop3GameStarted,
-    { stepMainFrame() {}, session: {} },
-  ).then(() => { sliceSettled = true; });
+  const p = hostCtx.rop3GameSlice().then(() => { sliceSettled = true; });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(audioPolls, 0, 'audio.poll() not called while titleLeaf paint promise is pending');
   assert.equal(sliceSettled, false, 'rop3GameSlice is unsettled while titleLeaf paint promise is pending');
@@ -1275,9 +1270,9 @@ test('[P3-C27] main-menu Help/Options: selMain rows 1/2, out-of-game opens, Help
   await p;
   assert.equal(sliceSettled, true, 'rop3GameSlice settles after titleLeaf paint completes');
   assert.equal(audioPolls, 1, 'audio.poll() called exactly once after titleLeaf paint completes');
-  assert.ok(app.includes("rop3BankAct('td/T_D_MM', ROP3_HELP_TD_PAGE_OUT"));
-  assert.ok(app.includes('ROP3_OPT_TD_PAGES_OUT[st.page]'));
-  assert.ok(app.includes('paper.changePaperState(0x0f); // HelpMenu_OnMsgOpen'));
+  assert.ok(collSrc.includes("c.rop3BankAct('td/T_D_MM', ROP3_HELP_TD_PAGE_OUT"));
+  assert.ok(collSrc.includes('ROP3_OPT_TD_PAGES_OUT[st.page]'));
+  assert.ok(collSrc.includes('paper.changePaperState(0x0f); // HelpMenu_OnMsgOpen'));
 
   // Title adapter: rows 1 and 2 activate help and optmain cleanly
   const calls = [];
@@ -1364,48 +1359,32 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
   MM.paintRoP3HfPage(ctx, { text: helpEntries[h.page + 1], x: 14, y: 206, w: 0xc6, from: h.scroll * 6, lines: 6, color: 0xffffff }, font);
   assert.equal(px.size, 1173, 'page 4 at scroll 2 paints 1173 body pixels (never blank from=30)');
 
-  const app = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  assert.ok(app.includes('leaf.help = rop3HelpSetText({ page: 0, scroll: 0, lines: 0 }, 0);'));
-  assert.ok(app.includes('setText: rop3HelpSetText'));
-  assert.ok(app.includes("if (r.kind === 'page') { rop3HelpSetText(leaf.help, r.page);"));
-  assert.match(app, /leaf\.help\.page === plan\.page && Number\.isInteger\(r\??\.helpLines\)/);
+  const menusSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'menus-shell.js'), 'utf8');
+  const nbSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'notebook.js'), 'utf8');
+  const collSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'collection-front.js'), 'utf8');
+  assert.ok(menusSrc.includes('leaf.help = c.rop3HelpSetText({ page: 0, scroll: 0, lines: 0 }, 0);'));
+  assert.ok(nbSrc.includes('setText: c.rop3HelpSetText'));
+  assert.ok(nbSrc.includes("if (r.kind === 'page') {") && nbSrc.includes('c.rop3HelpSetText(h, r.page);'));
+  assert.match(collSrc, /leaf\.help\.page === plan\.page && Number\.isInteger\(r\??\.helpLines\)/);
 
-  const makeSliceCtx = (leaf, paintMock) => ({
-    rop3Shell: { titleLeaf: leaf },
-    rop3TitleLeafPending: null,
-    rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 0, 1], // step = 6
-    rop3HelpLines: () => 6,
-    rop3HelpPageScroll: (lines, { step }) => M.rop3HelpPageScroll(lines, { step }),
-    canvas: { dataset: {} },
-    rop3ShellText: () => '',
-    rop3: {
-      paintTitleLeafFrame: paintMock,
-    },
-  });
-
-  let leafSliceCode = '';
-  (function walk(node) {
-    if (!node?.type) return;
-    if (node.type === 'FunctionDeclaration' && node.id?.name === 'rop3TitleLeafSlice') {
-      leafSliceCode = app.slice(...node.range);
-    }
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(walk);
-      else if (value?.type) walk(value);
-    }
-  })(parse(app, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  assert.ok(leafSliceCode.length > 0, 'extracted production rop3TitleLeafSlice');
-  const fullCode = `
-    let rop3TitleLeafPending = null;
-    ${leafSliceCode}
-    globalThis.__run = rop3TitleLeafSlice;
-  `;
+  const makeSliceCtx = (leaf, paintMock) => {
+    const c = {
+      canvas: { dataset: {} },
+      state: createRop3HostState(),
+      rop3OptionCells: () => [0, 0, 0, 0, 0, 0, 0, 1, 0, 0], // step = 6
+      rop3HelpLines: () => 6,
+      rop3ShellText: () => '',
+      rop3: { paintTitleLeafFrame: paintMock },
+    };
+    c.state.shell.shell.titleLeaf = leaf;
+    createRop3CollectionFrontHost(c);
+    return c;
+  };
 
   // Happy path: paint resolves helpLines: 35
   const leaf = { kind: 'help', help: { page: 3, lines: 6, scroll: 0, maxScroll: 0 }, paper: {}, mainSel: 0 };
   const sliceCtx = makeSliceCtx(leaf, async () => ({ helpLines: 35, paperMot: 1 }));
-  vm.runInNewContext(fullCode, sliceCtx);
-  await sliceCtx.__run();
+  await sliceCtx.rop3TitleLeafSlice();
   assert.equal(leaf.help.lines, 35, 'lines updated from awaited paint result');
   assert.equal(leaf.help.maxScroll, 5, 'maxScroll updated from awaited paint result');
 
@@ -1415,16 +1394,14 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
     leafA.help.page = 4;
     return { helpLines: 35, paperMot: 1 };
   });
-  vm.runInNewContext(fullCode, sliceCtxA);
-  await sliceCtxA.__run();
+  await sliceCtxA.rop3TitleLeafSlice();
   assert.equal(leafA.help.lines, 6, 'page changed: lines stay unmutated (6)');
   assert.equal(leafA.help.maxScroll, 0, 'page changed: maxScroll stays unmutated (0)');
 
   // (b) paint resolves without helpLines -> lines/maxScroll stay 6/0
   const leafB = { kind: 'help', help: { page: 3, lines: 6, scroll: 0, maxScroll: 0 }, paper: {}, mainSel: 0 };
   const sliceCtxB = makeSliceCtx(leafB, async () => ({ paperMot: 1 }));
-  vm.runInNewContext(fullCode, sliceCtxB);
-  await sliceCtxB.__run();
+  await sliceCtxB.rop3TitleLeafSlice();
   assert.equal(leafB.help.lines, 6, 'missing helpLines: lines stay unmutated (6)');
   assert.equal(leafB.help.maxScroll, 0, 'missing helpLines: maxScroll stays unmutated (0)');
 
@@ -1432,17 +1409,16 @@ test('[P3-C27 A-01] HelpMenu_setText synchronously updates line count and maxScr
   const leafC = { kind: 'help', help: { page: 3, lines: 6, scroll: 0, maxScroll: 0 }, paper: {}, mainSel: 0 };
   let sliceCtxC;
   sliceCtxC = makeSliceCtx(leafC, async () => {
-    sliceCtxC.rop3Shell.titleLeaf = null;
+    sliceCtxC.state.shell.shell.titleLeaf = null;
     return { helpLines: 35, paperMot: 1 };
   });
-  vm.runInNewContext(fullCode, sliceCtxC);
-  await sliceCtxC.__run();
+  await sliceCtxC.rop3TitleLeafSlice();
   assert.equal(leafC.help.lines, 6, 'titleLeaf cleared: lines stay unmutated (6)');
   assert.equal(leafC.help.maxScroll, 0, 'titleLeaf cleared: maxScroll stays unmutated (0)');
 });
 
 test('[SB-13] the start paper honours the menu speed (GameMenu_changePaperState @0x52198/@0x521c4; Unicorn 0xf -> 0x11)', async () => {
-  const { createRoP3Boot } = await import("../../../src/packs/rop3/core/boot.js");
+  const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
   const read = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets3', p), 'utf8'));
   const boot = await createRoP3Boot({ renderer: { ctx: { canvas: { width: 240, height: 400 } }, loadImage: async () => ({ width: 0, height: 0 }) },
     fetchJson: async (p) => read(p), href: 'http://localhost/?game=3' });
@@ -2944,7 +2920,7 @@ test('defect 8 FIXED: boot.js renderRoom plans and paints sprites/overlays with 
   // tests/rop3-room-paint-built.test.js, which bootstraps the real renderRoom):
   // renderRoom now calls planRoomSprites3, blits wide parts through the shared
   // 565 rasterizer, mirrors narrow parts, and returns spritesDrawn/partsDrawn.
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.match(src, /planRoomSprites3\(/, 'FIXED: renderRoom plans room sprites');
   assert.match(src, /paintWidePartOp\(ctx, \{ \.\.\.part, leaf565: ROP3_LEAF565 \}, surface, undefined, 'room'\)/,
     'FIXED: wide parts paint through the shared rasterizer with pack 3\'s blending leaf (GM_RevisionAlpha565)');
@@ -2963,7 +2939,7 @@ test('defect 9 FIXED: the room host publishes DRAWN counts so phone cases stop r
   // canvas dataset. boot.renderRoom now returns real painted counts, and the
   // app.js publish DIFF (recorded in .analysis/rop3/room-paint-build.md) routes
   // them to d.rop3Sprites / d.rop3Parts; the headless DIFF asserts them.
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'core', 'boot.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'host', 'boot.js'), 'utf8');
   assert.match(src, /spritesDrawn,\n\s*partsDrawn,/,
     'FIXED: renderRoom returns the DRAWN counts (not metadata)');
   const buildDoc = fs.readFileSync(
@@ -3545,7 +3521,7 @@ test('[P3-C31] the stamp precedes the entry chunk; an empty scene stamps; a head
 });
 
 test('[P3-C09] the kind-3 hit boxes of rooms 100/101 come from the +230 records (Unicorn Objects_getEvtObjCol)', async () => {
-  const { createRoP3Boot } = await import("../../../src/packs/rop3/core/boot.js");
+  const { createRoP3Boot } = await import("../../../src/packs/rop3/host/boot.js");
   const A3 = path.join(ROOT, 'public', 'assets3');
   const fetchJson = async (n) => JSON.parse(fs.readFileSync(path.join(A3, n), 'utf8'));
   const renderer = { ctx: { canvas: { width: 240, height: 400 } }, loadImage: async () => ({ width: 1, height: 1, px: new Uint8ClampedArray(4) }) };
@@ -3568,25 +3544,18 @@ test('[P3-C09] the kind-3 hit boxes of rooms 100/101 come from the +230 records 
   }
 });
 
-test('[P3-C09] app rop3WorldObjects hit-tests second-set placements through rop3RoomSpritePair', async () => {
-  const { runInNewContext } = await import('node:vm');
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const a = src.indexOf('    function rop3WorldObjects() {');
-  const b = src.indexOf('    /** Publish the +0x41c banner/camera gate state', a);
-  assert.ok(a > 0 && b > a, 'rop3WorldObjects is present');
+test('[P3-C09] the modular world-input lane hit-tests second-set placements through rop3RoomSpritePair', async () => {
   const { loadRoP3Scenario } = await import("../../../src/packs/rop3/core/scenario.js");
-  const { parseSpriteRecord3 } = await import("../../../src/packs/rop3/render/sprite.js");
-  const { rop3RoomSpritePair } = await import("../../../src/packs/rop3/resources/sprites.js");
-  const { spriteCollisionRectRoP3 } = await import("../../../src/packs/rop3/core/cursor.js");
   const A3 = path.join(ROOT, 'public', 'assets3');
   const scenario = loadRoP3Scenario(JSON.parse(fs.readFileSync(path.join(A3, 'maps.json'), 'utf8')));
   const spritesJson = JSON.parse(fs.readFileSync(path.join(A3, 'sprites.json'), 'utf8'));
   const hits = (mapId, motions) => {
-    const list = [...runInNewContext(`${src.slice(a, b)}\nrop3WorldObjects();`, {
-      Uint8Array, // the host realm's: parseSpriteRecord3 rejects a foreign typed array
+    const c = {
+      state: createRop3HostState(),
       rop3: { pack3: { scenario, spritesJson }, session: { mapId, game: { spriteMotions: {} }, spriteMotion: (i) => motions[i] } },
-      rop3WorldObjCache: null, rop3SpriteDefCache: new Map(), parseSpriteRecord3, spriteCollisionRectRoP3, rop3RoomSpritePair,
-    })];
+    };
+    createRop3WorldInputHost(c);
+    const list = c.rop3WorldObjects();
     return list.map((o, i) => [i, o.rect.w > 0 ? [o.x + o.rect.x, o.y + o.rect.y, o.rect.w, o.rect.h] : null]).filter(([, r]) => r);
   };
   assert.deepEqual(hits(42, [0, 0, 0, 0, 1, 0, 1, 0, 0]), [[0, [56, 121, 16, 10]], [2, [167, 115, 33, 85]], [4, [277, 106, 21, 67]], [8, [29, 171, 34, 32]]]);

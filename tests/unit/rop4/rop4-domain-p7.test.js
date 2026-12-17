@@ -1,6 +1,6 @@
 // Consolidated unit suite (16 source files): tests/unit/rop4/rop4-domain-p7.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { createRoP4Boot } from '../../../src/packs/rop4/core/boot.js';
+import { createRoP4Boot } from '../../../src/packs/rop4/host/boot.js';
 import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import { CHECK_PHASES_ROP4, colAniOf, doorsOf, ncolAniOf, parOf, zonesOf } from '../../../src/packs/rop4/core/map-file.js';
 import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
@@ -9,11 +9,6 @@ import { decodeRoP4MapFile, decodeRoP4MapRecord } from '../../../src/packs/rop4/
 import { clampTimelinePage, getCharTimeLineIdx, getTimeCharOn, getTimeLineCharIdx, getTimeLineData, makeTimelineBank, makeTimelineSwitches, resetTimeLineData, ROP4_TIMELINE_CHAR_IDS, ROP4_TIMELINE_LOCKED, ROP4_TIMELINE_ROWS, ROP4_TIMELINE_TOTAL, setTimeCharOn, setTimeLineData } from '../../../src/packs/rop4/core/timeline.js';
 import { ROP4_FRAME_CLASSES } from '../../../src/packs/rop4/core/titleflow.js';
 import { ROP4_FUNCTION_ROUTES, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { CHARMENU_COLLECT_OPEN_DISPATCH_ROP4, CHARMENU_CURSOR_DISPATCH_ROP4, CHARMENU_FAIL_CLOSED_ROP4, CHARMENU_ICONTALK_DISPATCH_ROP4, CHARMENU_ICONTALK_REFUSED_DISPATCH_ROP4, CHARMENU_INVENTORY_OPEN_DISPATCH_ROP4, CHARMENU_LOCK_POPUP_DISPATCH_ROP4, CHARMENU_MAP_OPEN_DISPATCH_ROP4, CHARMENU_SYSTEM_MENU_OPEN_DISPATCH_ROP4, CHARMENU_SYSTEM_MENU_ROP4, CHARMENU_TIMELINE_OPEN_DISPATCH_ROP4, layoutCharacterMenu4, selectCharacterMenuAt } from '../../../src/packs/rop4/legacy-v1/render/charactermenu.js';
-import { buildRoP4SystemMenuPage, describeRoP4SystemMenuDraw, hitRoP4SystemMenu, ROP4_SYSTEM_MENU_STATE, SYSTEM_MENU_BACK_ROP4, SYSTEM_MENU_ROWS_ROP4, SYSTEM_MENU_SCENE0_BLOBS, SYSTEM_MENU_SFX_ROP4, SYSTEM_MENU_TEXT_ROP4 } from '../../../src/packs/rop4/legacy-v1/render/systemmenu.js';
-import { buildRoP4TimelinePage, hitRoP4Timeline, paintRoP4TimelinePage, ROP4_TIMELINE_LAYOUT, ROP4_TIMELINE_TOUCH, TIMELINE_SCENE10_BLOBS } from '../../../src/packs/rop4/legacy-v1/render/timeline.js';
-import { createRoP4SystemMenuController, ROP4_SYSTEM_MENU_DISPATCH } from '../../../src/packs/rop4/legacy-v1/ui/systemmenu.js';
-import { createRoP4TimelineController, ROP4_TIMELINE_SFX } from '../../../src/packs/rop4/legacy-v1/ui/timeline.js';
 import { CONTROLS_ROP4, SELECT_MENU_ROP4, SELECT_SYSTEM_MENU_ROP4, SUBMENU_COMP_ROP4, UISCENE_BLOB_ROP4 } from '../../../src/packs/rop4/render/controls.js';
 import { layoutRoP4Dialogue } from '../../../src/packs/rop4/render/dialogue.js';
 import { compositeEffectSprite, evtSprChildIndex, evtSprDefPlacement, evtSprScreenPos, resolveEvtSprChild } from '../../../src/packs/rop4/render/effect-sprites.js';
@@ -1487,10 +1482,10 @@ await __suiteDescribe("rop4-statusline", async () => {
  *
  * Cause (see .analysis/rop4/spec-play/statusline.md): NEITHER a stale
  * variable NOR a wrong-time read — the line is written exactly once, at boot
- * (src/app.js `showFunnel`), and no tap path ever re-publishes it. Third of
+ * (the host `showFunnel` lane), and no tap path ever re-publishes it. Third of
  * the three bugs: never re-published after a map transition.
  *
- * Two tests below are RED against today's `src/app.js` and go green when the
+ * Two tests below are RED against the pre-fix host and go green when the
  * specified diff lands (chunk-path sceneId re-anchor + notify inside
  * `publishRoP4Drain`); they pin that exact fix shape. The mechanism tests pin
  * the boot contract the fix relies on and stay green. Never opens an image:
@@ -1502,7 +1497,7 @@ const ROOT = fileURLToPath(new URL('../', __TESTS_URL));
 const A4 = path.join(ROOT, 'public', 'assets4');
 const fetchJson = async (p) => JSON.parse(fs.readFileSync(path.join(A4, p), 'utf8'));
 const stubCanvas = () => ({ width: 0, height: 0, getContext: () => null });
-const APP_SRC = path.join(ROOT, 'src', 'packs', 'rop4', 'index.js');
+const APP_SRC = path.join(ROOT, 'src', 'packs', 'rop4', 'host', 'frontend-bridge.js');
 const OBS = JSON.parse(fs.readFileSync(
   path.join(ROOT, 'tests', 'fixtures', 'rop4-statusline', 'walk-observation.json'), 'utf8'));
 
@@ -1538,14 +1533,14 @@ test('statusline mechanism: runToIdle carries mapId but NO sceneId; only current
   assert.equal(after.mapId, 1, 'the drain knows the live map');
   assert.ok(!('sceneId' in after), 'the drain carries no sceneId (the trap)');
   assert.equal(boot.currentSceneId, 1, 'the host re-anchored to the live bank');
-  // Verbatim mirror of src/app.js publishRoP4Drain's scene line: what the
+  // Verbatim mirror of the frontend-bridge publishRoP4Drain scene line: what the
   // UNPATCHED chunk path publishes for this drain.
   const published = String(after.sceneId);
   assert.equal(published, 'undefined', 'unpatched publish names no bank');
   assert.notEqual(published, String(boot.currentSceneId), 'published bank trails the live bank');
 });
 
-test('statusline guard: room-tap chunk path re-anchors sceneId (FAILS today at src/app.js:17841)', () => {
+test('statusline guard: room-tap chunk path re-anchors sceneId', () => {
   const src = fs.readFileSync(APP_SRC, 'utf8');
   assert.ok(!src.includes('publishRoP4Drain(after, frame)'),
     'chunk path must publish { ...after, sceneId: rop4Boot.currentSceneId } like its 9 siblings');
@@ -1553,11 +1548,11 @@ test('statusline guard: room-tap chunk path re-anchors sceneId (FAILS today at s
 
 test('statusline guard: every publish refreshes the status line (FAILS today: notify only at boot)', () => {
   const src = fs.readFileSync(APP_SRC, 'utf8');
-  const start = src.indexOf('const publishRoP4Drain = (drain, frame) => {');
-  assert.ok(start !== -1, 'publishRoP4Drain exists');
+  const start = src.indexOf('host.publishDrain = (drain, frame) => {');
+  assert.ok(start !== -1, 'publishDrain exists');
   const body = src.slice(start, start + 2500);
-  assert.ok(body.includes('notify(') && body.includes('장면'),
-    'publishRoP4Drain must notify `검은방 4 — 장면 …` so the line tracks every transition');
+  assert.ok(body.includes('host.notify(') && body.includes('장면'),
+    'publishDrain must notify the scene line so it tracks every transition');
 });
 });
 
@@ -1731,272 +1726,6 @@ test('census: dispatch tables fixture matches the words pinned above', () => {
   assert.equal(byName['MiniGame::Initialize @0xb26d0'].addls, '0xb270c');
   assert.equal(byName['MiniGame::Initialize @0xb26d0'].base, '0xb2714');
   assert.ok(fixture.dispatch.appliedPcPlus8.includes('addls address + 8'), 'PC+8 application stated');
-});
-});
-
-// --- tests/rop4-system-menu-wired.test.js ---
-await __suiteDescribe("rop4-system-menu-wired", async () => {
-/** RoP4 SYSTEM MENU (GameFrame state 4) wired: proof for
- *  src/render/rop4/{charactermenu,systemmenu}.js + src/ui/rop4/systemmenu.js.
- *
- *  Every served byte is cross-checked against the committed decoders
- *  (controls.js rects/arms), the df1882_0 UI-scene record (re-walked here)
- *  and the native words (libroomofprey4.arm32, VA == file offset) — never
- *  against itself. No DOM, no VM, no image is opened (hard rule).
- */
-
-
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const BIN = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'));
-const BLOB = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records', '0980-e7806031.bin'));
-const u32 = (va) => BIN.readUInt32LE(va);
-const branchTarget = (va) => {
-  let off = u32(va) & 0xffffff;
-  if (off & 0x800000) off -= 0x1000000;
-  return (va + 8 + off * 4) >>> 0;
-};
-
-/* ------------------------- 1. state-3 outcome table ------------------------- */
-
-test('system menu: comp 12 OPENS STATE 4 (SelectMenu(6,1) @0x97614 -> SetGFState(4) @0x97488) — not dismiss', () => {
-  // The native arms, straight from the binary (the ingame-menu audit table).
-  assert.equal(branchTarget(0x97610), 0x97614, 'release table slot @0x97610 -> comp-12 arm @0x97614');
-  assert.equal(u32(0x97618), 0xe3a01006, 'mov r1,#6 @0x97618');
-  assert.equal(u32(0x9761c), 0xe3a02001, 'mov r2,#1 @0x9761c (bypass the [0x94] check)');
-  assert.equal(branchTarget(0x97620), 0x9727c, 'bl @0x9727c SelectMenu');
-  assert.equal(branchTarget(0x972b8), 0x972bc, 'case 6 slot @0x972b8 -> @0x972bc');
-  assert.equal(branchTarget(0x972c0), 0x97458, 'beq @0x97458 (the TAIL IS THE STATE-4 ENTRY)');
-  assert.equal(branchTarget(0x97470), 0xc9570, 'bl StopSound @0x97470');
-  assert.equal(branchTarget(0x9747c), 0x91d88, 'bl AllTimerPause @0x9747c');
-  assert.equal(u32(0x97484), 0xe3a01004, 'mov r1,#4 @0x97484 (state 4)');
-  assert.equal(branchTarget(0x97488), 0x96d00, 'bl SetGFState @0x97488');
-
-  const layout = layoutCharacterMenu4();
-  const e12 = layout.entries.find((e) => e.comp === 12);
-  assert.deepEqual(e12.dest, { kind: 'system-menu' });
-  assert.equal(e12.selectMenu, 6);
-  const out = selectCharacterMenuAt(layout, 382, 226);
-  assert.equal(out.outcome, 'system-menu');
-  assert.equal(out.dispatch, CHARMENU_SYSTEM_MENU_OPEN_DISPATCH_ROP4);
-  assert.equal(out.dispatch, 'menu:system-menu-open');
-  assert.deepEqual({ ...CHARMENU_SYSTEM_MENU_ROP4 }, {
-    comp: 12, selectMenu: 6, r2: 1, selectAddr: 0x972bc, enterAddr: 0x97458,
-    setState4Addr: 0x97484, setGFStateAddr: 0x96d00, releaseAddr: 0x97614,
-  });
-  // Move BACK means: the deleted CHARMENU_CLOSE_ROP4 ({kind:'close'}) made
-  // comp 12 dismiss to play — the CRITICAL bug (ingame-menu.md §5): Save,
-  // Option, Help and Title were unreachable in play.
-});
-
-test('system menu: the other state-3 rows land on their native outcomes (gates read from VM cells)', () => {
-  const layout = layoutCharacterMenu4();
-  const open = { menuFlags4: [0, 0, 0], mapId: 163, situDraw: 1 };
-  const taps = [
-    [4, 67, 218, 'icontalk', CHARMENU_ICONTALK_DISPATCH_ROP4, 5, 0x976a4],
-    [6, 379, 25, 'cursor', CHARMENU_CURSOR_DISPATCH_ROP4, 0, 0x97690],
-    [7, 379, 25, 'cursor', CHARMENU_CURSOR_DISPATCH_ROP4, 0, 0x97690],
-    [8, 381, 78, 'inventory', CHARMENU_INVENTORY_OPEN_DISPATCH_ROP4, 1, 0x9767c],
-    [9, 382, 118, 'collect', CHARMENU_COLLECT_OPEN_DISPATCH_ROP4, 2, 0x97668],
-    [10, 381, 192, 'timeline', CHARMENU_TIMELINE_OPEN_DISPATCH_ROP4, 3, 0x97654],
-    [11, 380, 157, 'map', CHARMENU_MAP_OPEN_DISPATCH_ROP4, 4, 0x97640],
-    [12, 382, 226, 'system-menu', CHARMENU_SYSTEM_MENU_OPEN_DISPATCH_ROP4, 6, 0x97614],
-  ];
-  for (const [comp, x, y, outcome, dispatch, selMenu, addr] of taps) {
-    const out = selectCharacterMenuAt(layout, x, y, open);
-    assert.equal(out.outcome, outcome, `comp${comp} outcome`);
-    assert.equal(out.dispatch, dispatch, `comp${comp} dispatch`);
-    assert.equal(out.selectMenu, selMenu, `comp${comp} SelectMenu index`);
-    const e = layout.entries.find((v) => v.comp === comp);
-    assert.equal(e.releaseAddr, addr, `comp${comp} release arm`);
-    assert.equal(e.dest.kind, outcome === 'icontalk' ? 'icontalk' : outcome, `comp${comp} dest kind`);
-  }
-  // Nothing fails closed anymore: every entry routes (or takes its lock arm).
-  assert.deepEqual({ ...CHARMENU_FAIL_CLOSED_ROP4 }, {});
-});
-
-test('system menu: closed gates raise SetMenuLockPop @0x95228, never a silent open', () => {
-  assert.equal(u32(0x9732c), 0xe2833038, 'add r3,#0x38 @0x9732c (gd+0x1878 CharMenu lock)');
-  assert.equal(u32(0x9736c), 0xe283303a, 'add r3,#0x3a @0x9736c (gd+0x187a MiniMap lock)');
-  assert.equal(branchTarget(0x9731c), 0x95228, 'comp8-arm fail @0x9731c -> SetMenuLockPop @0x95228');
-  const layout = layoutCharacterMenu4();
-  const closed9 = selectCharacterMenuAt(layout, 382, 118, { menuFlags4: [1, 0, 0], mapId: 163 });
-  assert.equal(closed9.outcome, 'lock-popup');
-  assert.equal(closed9.dispatch, CHARMENU_LOCK_POPUP_DISPATCH_ROP4);
-  assert.equal(closed9.gate.cell, 'gd+0x1878');
-  const closed11 = selectCharacterMenuAt(layout, 380, 157, { menuFlags4: [0, 0, 0], mapId: 0 });
-  assert.equal(closed11.outcome, 'lock-popup', 'map row == 0 closes the minimap arm @0x973a8');
-  const closed10 = selectCharacterMenuAt(layout, 381, 192, { menuFlags4: [0, 1, 0], mapId: 163 });
-  assert.equal(closed10.outcome, 'lock-popup');
-  // comp 4 refuses on a supplied CLOSED situ gate (native return 0 @0x972d0);
-  // with NO cell supplied (the port has no [GF+0xd0] cell) the dispatch rides
-  // the VM's own CheckAndDoEvent decision — never a baked open.
-  assert.equal(selectCharacterMenuAt(layout, 67, 218, { menuFlags4: [0, 0, 0], mapId: 163, situDraw: 0 }).dispatch,
-    CHARMENU_ICONTALK_REFUSED_DISPATCH_ROP4);
-  assert.equal(selectCharacterMenuAt(layout, 67, 218, { menuFlags4: [0, 0, 0], mapId: 163 }).outcome, 'icontalk');
-  assert.equal(u32(0x973c4), 0xe5d030d0, 'ldrb r3,[r0,#0xd0] @0x973c4 (the gate with no port cell)');
-  assert.equal(branchTarget(0x973e4), 0x88eb8, 'bl CheckAndDoEvent @0x973e4');
-});
-
-/* ------------------- 2. the 06_system blob re-walk (live halves) ------------------- */
-
-function walkComp(off) {
-  const cl = BLOB.readUInt8(off);
-  const label = BLOB.subarray(off + 1, off + 1 + cl).toString('latin1');
-  let p = off + 1 + cl;
-  const x = BLOB.readInt16LE(p); const y = BLOB.readInt16LE(p + 2);
-  const wp = BLOB.readUInt8(p + 4); const hp = BLOB.readUInt8(p + 5);
-  const art = BLOB.readUInt8(p + 6); const act = BLOB.readUInt8(p + 7);
-  const nf = BLOB.readUInt8(p + 8); p += 9;
-  const frames = [];
-  for (let f = 0; f < nf; f += 1) {
-    frames.push(Object.freeze({ dx: BLOB.readInt16LE(p + f * 8), dy: BLOB.readInt16LE(p + f * 8 + 2), w: BLOB.readInt16LE(p + f * 8 + 4), h: BLOB.readInt16LE(p + f * 8 + 6) }));
-  }
-  return { label: label.replace(/\0.*$/, ''), x, y, wp, hp, art, act, frames };
-}
-
-test('system menu: the state-4 blob cells re-walk from df1882_0 and the rects equal the committed controls.js rects at 400x240', () => {
-  const sys = walkComp(0x18e);
-  assert.equal(sys.label, '06_system');
-  const b = SYSTEM_MENU_SCENE0_BLOBS.system;
-  assert.equal(b.at, 0x18e);
-  assert.deepEqual({ x: sys.x, y: sys.y, wp: sys.wp, hp: sys.hp, art: sys.art }, { x: b.x, y: b.y, wp: b.wp, hp: b.hp, art: b.art });
-  assert.deepEqual(sys.frames.map((f) => ({ ...f })), b.frames.map((f) => ({ ...f })));
-  const back = walkComp(0x220);
-  assert.equal(back.label, '03_i_btn_back');
-  const bb = SYSTEM_MENU_SCENE0_BLOBS.back;
-  assert.deepEqual({ x: back.x, y: back.y, wp: back.wp, hp: back.hp, art: back.art }, { x: bb.x, y: bb.y, wp: bb.wp, hp: bb.hp, art: bb.art });
-  const bg = walkComp(0x0a4);
-  assert.equal(bg.label, '01_m_bg');
-  assert.equal(bg.art, SYSTEM_MENU_SCENE0_BLOBS.bg.art);
-
-  // 400x240 rows byte-equal the committed CONTROLS_ROP4 rects; back too.
-  const plan = buildRoP4SystemMenuPage({ w: 400, h: 240 });
-  const c13 = CONTROLS_ROP4.find((c) => c.control === 'submenu-open-13');
-  assert.deepEqual(plan.rows.map((r) => ({ ...r.rect })),
-    [c13.rect.state0, c13.rect.state1, c13.rect.state2, c13.rect.state3].map((r) => ({ ...r })));
-  const c17 = CONTROLS_ROP4.find((c) => c.control === 'system-menu-17');
-  assert.deepEqual({ ...plan.comps.back.rect }, { ...c17.rect });
-});
-
-test('system menu: header + rows shift (+200,+120) from 400x240 to 800x480 (LIVE halves, never baked)', () => {
-  const small = buildRoP4SystemMenuPage({ w: 400, h: 240 });
-  const big = buildRoP4SystemMenuPage({ w: 800, h: 480 });
-  // comp 13/17 carry (wp,hp) = (50,50)/(100,50): X += wp*(800-400)/100 = +200,
-  // Y += hp*(480-240)/100 = +120 — every 06_system row and the header.
-  for (let i = 0; i < 4; i += 1) {
-    assert.equal(big.rows[i].rect.x - small.rows[i].rect.x, 200, `row ${i} X shift`);
-    assert.equal(big.rows[i].rect.y - small.rows[i].rect.y, 120, `row ${i} Y shift`);
-    assert.deepEqual({ ...big.rows[i].rect }, { ...small.rows[i].rect, x: small.rows[i].rect.x + 200, y: small.rows[i].rect.y + 120 });
-  }
-  assert.equal(big.header.at.x - small.header.at.x, 200, 'header X shifts +200');
-  assert.equal(big.header.at.y - small.header.at.y, 120, 'header Y shifts +120');
-  // The header offset (X+0x2e, Y+0x32) is the native add-pair @0x96450/@0x96430.
-  assert.equal(u32(0x96450), 0xe281102e, 'add r1,r1,#0x2e @0x96450');
-  assert.equal(u32(0x96430), 0xe2899032, 'add r9,r9,#0x32 @0x96430');
-  assert.equal(small.header.at.x - small.comps.system.pos.x, 0x2e);
-  assert.equal(small.header.at.y - small.comps.system.pos.y, 0x32);
-  // Colors + the missing-display refusal (never a default size).
-  assert.equal(u32(0x965c4), 0x00222222, 'shadow literal @0x965c4');
-  assert.equal(u32(0x965c8), 0x00948b7f, 'text literal @0x965c8');
-  assert.equal(SYSTEM_MENU_TEXT_ROP4.shadow, 0x00222222);
-  assert.equal(SYSTEM_MENU_TEXT_ROP4.fg, 0x00948b7f);
-  assert.throws(() => buildRoP4SystemMenuPage({ gates: {} }), /LIVE display halves/);
-});
-
-/* ----------------------- 3. SelectSystemMenu arms ----------------------- */
-
-test('system menu: each row lands on its target or its lock popup per gate (@0x97128 PC+8 arms)', () => {
-  assert.equal(u32(0x97140), 0xe3510004, 'cmp r1,#4 @0x97140');
-  assert.equal(u32(0x97144), 0x908ff101, 'addls pc,pc,r1,lsl#2 @0x97144 (base 0x9714c PC+8)');
-  assert.equal(branchTarget(0x9714c), 0x971d0, 'case 0 (Save) @0x9714c -> @0x971d0');
-  assert.equal(u32(0x971d8), 0xe283303b, 'add r3,#0x3b @0x971d8 (gd+0x187B Save lock)');
-  assert.equal(branchTarget(0x971ec), 0x9724c, 'beq @0x9724c (unlocked -> open)');
-  assert.equal(u32(0x97250), 0xe3a0101c, 'mov r1,#0x1c @0x97250 (frame 28)');
-  assert.equal(branchTarget(0x97258), 0x97bc8, 'b ChangeFrame @0x97258 -> (2,28)');
-  assert.equal(branchTarget(0x971f8), 0x95228, 'gate-fail tail @0x971f8 -> SetMenuLockPop @0x95228');
-  assert.equal(branchTarget(0x97150), 0x971fc, 'case 1 (Option) @0x97150 -> @0x971fc');
-  assert.equal(branchTarget(0x97204), 0x97bc8, 'bl ChangeFrame @0x97204 (2,27)');
-  assert.equal(branchTarget(0x97154), 0x9721c, 'case 2 (Help) @0x97154 -> @0x9721c');
-  assert.equal(branchTarget(0x97228), 0x97bc8, 'b ChangeFrame @0x97228 (2,25)');
-  assert.equal(branchTarget(0x97158), 0x9722c, 'case 3 (Title) @0x97158 -> @0x9722c');
-  assert.equal(branchTarget(0x97238), 0xc9570, 'bl StopSound @0x97238');
-  assert.equal(branchTarget(0x97244), 0x97bc8, 'bl ChangeFrame @0x97244 (1,0)');
-  assert.equal(branchTarget(0x9715c), 0x97160, 'case 4 (Back) @0x9715c -> @0x97160');
-  assert.equal(u32(0x97184), 0xe3a01003, 'mov r1,#3 @0x97184');
-  assert.equal(branchTarget(0x97190), 0x96d00, 'bl SetGFState(3) @0x97190');
-  // The committed controls table agrees with the arms above.
-  assert.deepEqual(SELECT_SYSTEM_MENU_ROP4.map((a) => a.changeFrame), [[2, 28], [2, 27], [2, 25], [1, 0], null]);
-  assert.deepEqual(SYSTEM_MENU_ROWS_ROP4.map((r) => [...r.changeFrame]), [[2, 28], [2, 27], [2, 25], [1, 0]]);
-
-  // Touch -> {save | options | help | title | back} with the gate on Save.
-  const calls = [];
-  const ctl = createRoP4SystemMenuController({
-    gates: { menuByte4: 1 },
-    sfx: (id) => calls.push(['sfx', id]),
-    changeFrame: (v, s) => calls.push(['frame', v, s]),
-  });
-  const at = (x, y) => ctl.tap(x, y, { w: 400, h: 240 });
-  const locked = at(141, 61); // row 0 centre (103,43,77,37)
-  assert.equal(locked.action, 'lock-popup');
-  assert.equal(locked.dispatch, ROP4_SYSTEM_MENU_DISPATCH.lock);
-  assert.equal(locked.gate.cell, 'gd+0x187b');
-  assert.equal(locked.gate.readAddr, 0x971e4);
-  assert.equal(locked.textIds.save, 0x15, "lock text GetText(0x15) '저장 불가능' @0x9529c");
-  assert.equal(u32(0x9529c), 0xe3a00015, 'mov r0,#0x15 @0x9529c');
-  assert.equal(u32(0x952e8), 0xe3a0000c, 'mov r0,#0xc @0x952e8 (generic text)');
-  assert.equal(branchTarget(0x952a8), 0x77748, 'tail b GetText @0x952a8');
-  assert.equal(calls.filter((c) => c[0] === 'frame').length, 0, 'a locked row fires no ChangeFrame');
-  assert.deepEqual(calls.at(-1), ['sfx', SYSTEM_MENU_SFX_ROP4.row], 'the row arm plays SFX 1618 @0x97578 even when locked');
-
-  const openCtl = createRoP4SystemMenuController({
-    gates: { menuByte4: 0 },
-    sfx: (id) => calls.push(['sfx', id]),
-    changeFrame: (v, s) => calls.push(['frame', v, s]),
-  });
-  const oSaved = openCtl.tap(141, 61, { w: 400, h: 240 });
-  assert.equal(oSaved.action, 'save');
-  assert.deepEqual([oSaved.verb, oSaved.frame], [2, 28]);
-  assert.equal(oSaved.dispatch, 'system-menu:save');
-  const opt = openCtl.tap(229, 66, { w: 400, h: 240 }); // row 1 (191,48,77,36)
-  assert.equal(opt.action, 'options');
-  assert.equal(opt.frame, 27);
-  assert.equal(opt.optionsSource, 'ingame-menu', 'options routes to the committed in-game entry');
-  assert.equal(ROP4_SYSTEM_MENU_DISPATCH.options, 'system-menu:options');
-  const help = openCtl.tap(133, 108, { w: 400, h: 240 }); // row 2 (100,91,67,34)
-  assert.equal(help.action, 'help');
-  assert.deepEqual([help.verb, help.frame], [2, 25]);
-  const title = openCtl.tap(221, 113, { w: 400, h: 240 }); // row 3 (174,95,95,37)
-  assert.equal(title.action, 'title');
-  assert.deepEqual([title.verb, title.frame], [1, 0]);
-  assert.match(title.stopSound, /@0xc9570/, 'Title stops sound @0x97238 before the frame switch');
-  const back = openCtl.tap(379, 220, { w: 400, h: 240 }); // comp 17 (357,203,45,34)
-  assert.equal(back.action, 'back');
-  assert.equal(back.comp, 17);
-  assert.equal(back.sfx, 1622, 'back plays SFX 1622 @0x975b8');
-  assert.equal(back.nativeState, 'SetGFState(3) @0x97190 (back to the in-game HUD strip)');
-  assert.match(back.portHost, /CHARMENU_CLOSE_DISPATCH_ROP4/);
-  assert.deepEqual(SUBMENU_COMP_ROP4.openButtons.system17, Object.freeze({ comp: 0x11, release: 0x975a0, systemMenu: 4, sound: 0x656 }));
-  assert.equal(ROP4_SYSTEM_MENU_STATE.gfState, 4);
-  assert.deepEqual(SYSTEM_MENU_BACK_ROP4.selIndex, 4);
-  // A miss parks; no display size fails closed.
-  assert.equal(openCtl.tap(60, 60, { w: 400, h: 240 }).action, 'miss', 'a point inside no row/back rect parks');
-  assert.throws(() => openCtl.plan({}), /LIVE display halves/);
-});
-
-test('system menu: chrome draw records carry staged refs (0 composited), PreRender dimming is NOT inherited', () => {
-  const plan = buildRoP4SystemMenuPage({ w: 400, h: 240 });
-  const desc = describeRoP4SystemMenuDraw(plan);
-  assert.deepEqual(desc.calls.map((c) => c.kind), [
-    'system-menu-bg', 'system-menu-row', 'system-menu-row', 'system-menu-row', 'system-menu-row', 'system-menu-back', 'system-menu-header',
-  ]);
-  for (const c of desc.calls.filter((x) => x.staged)) assert.match(c.staged, /^STAGED:df\d{4}_0/);
-  assert.match(desc.geometry, /LIVE 400x240 halves/);
-  assert.match(desc.paint, /UNDIMMED/, 'PreRender @0x965d0 paints the room without dimming');
-  assert.match(desc.transparency, /0x0000 stays opaque/);
-  assert.match(SYSTEM_MENU_TEXT_ROP4.textSource, /FAILS CLOSED BY NAME/);
-  // hit-test inclusive AABB on the live halves
-  assert.equal(hitRoP4SystemMenu(plan, 103, 43).row, 0, 'top-left corner of row 0 hits');
-  assert.equal(hitRoP4SystemMenu(plan, 102, 43), null);
 });
 });
 
@@ -3497,37 +3226,6 @@ test('timeline frame: layout and paging derived from live display halves (never 
   assert.equal(u32(0xcb7f0), 0xe3570029, 'cmp r7,#0x29 @0xcb7f0 (comp 41 Close/Back)');
 });
 
-test('timeline frame port comparison: BUILT (frame 14 renderer + touch; app mount = reported DIFF)', () => {
-  // Port has frame 14 defined in titleflow and BUILT in src/render/rop4/timeline.js
-  assert.equal(ROP4_FRAME_CLASSES[14].cls, 'Timeline');
-  assert.equal(ROP4_FRAME_CLASSES[14].uiScene, '10_GITA_TIMELINE');
-  assert.equal(SELECT_MENU_ROP4.find((r) => r.index === 3)?.changeFrame[1], 14);
-
-  // FIXED (timeline build): comp 10 no longer fails closed — 'menu:unbuilt-
-  // timeline' left CHARMENU_FAIL_CLOSED_ROP4 for the live alias 'menu:
-  // timeline-open' (CHARMENU_TIMELINE_OPEN_DISPATCH_ROP4, the SelectMenu(3)
-  // @0x973ec arm; gates [gd+0x1879]/@0x97404 + [gd+0x192b]/@0x97420 applied
-  // by the host — app mount is the DIFF in timeline-build.md §3). Move BACK
-  // means: restoring the map row re-breaks the live route in
-  // layoutCharacterMenu4/selectCharacterMenuAt and §1.4 goes ABSENT again.
-  assert.equal(CHARMENU_FAIL_CLOSED_ROP4[10], undefined);
-
-  // The renderer exists now; the paint/touch/model trio is pinned by its own
-  // wired suite (FIXED — was "assert.ok(!fs.existsSync(...timeline.js))"
-  // pinning the ABSENT state; move BACK means: delete src/render/rop4/
-  // timeline.js and the modules orphan).
-  assert.ok(fs.existsSync(path.join(ROOT, 'src', 'packs', 'rop4', 'legacy-v1', 'render', 'timeline.js')),
-    'port timeline renderer is BUILT: src/render/rop4/timeline.js');
-
-  // Defect documentation (LANDED 2026-09-19):
-  // fix means: implement Timeline frame (2,14) with 5-character tabs [1,2,0,4,6] unlocked via
-  // gd+0x58..0x5c, 33 rows per char in gd+0x16b8, 5 visible rows per page at live (display_W/2 - 92, 58)
-  // with 23px pitch, paging +/-6 via comps 11/105 with SFX 1622, and selected event description at
-  // (display_W/2 - 100, display_H/2 + 77). -> src/game/rop4/timeline4.js (model),
-  // src/render/rop4/timeline.js (paint), src/ui/rop4/timeline.js (touch),
-  // tests/rop4-timeline-wired.test.js; app/vm/save mounts reported as DIFFs in
-  // .analysis/rop4/spec-content/timeline-build.md.
-});
 
 /* -------------------------------------------------------------------------
  * 2. QTE Presentation (id: 'qte-presentation')
@@ -3658,53 +3356,6 @@ await __suiteDescribe("rop4-timeline-wired", async () => {
  */
 
 
-const ROOT = path.join(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
-
-/** putImageData-backed 2D context over a real RGBA buffer (no DOM). */
-function fakeCtx(w, h) {
-  const data = new Uint8ClampedArray(w * h * 4);
-  return {
-    width: w, height: h, data,
-    createImageData(cw, ch) { return { width: cw, height: ch, data: new Uint8ClampedArray(cw * ch * 4) }; },
-    putImageData(img, x, y) {
-      for (let r = 0; r < img.height; r += 1) {
-        for (let c = 0; c < img.width; c += 1) {
-          const dx = x + c; const dy = y + r;
-          if (dx < 0 || dy < 0 || dx >= w || dy >= h) continue;
-          const si = (r * img.width + c) * 4; const di = (dy * w + dx) * 4;
-          data[di] = img.data[si]; data[di + 1] = img.data[si + 1];
-          data[di + 2] = img.data[si + 2]; data[di + 3] = img.data[si + 3];
-        }
-      }
-    },
-  };
-}
-
-/** Synthetic served catalogs: timeline rows 5/9 + the rooms they point at +
- *  the five CharData names (ids 1,2,0,4,6). */
-const TIMELINE_ROWS = Object.freeze([
-  { id: 5, roomIdx: 3, dsc: 'event-5 dsc', link: -1 },
-  { id: 9, roomIdx: 4, dsc: 'event-9 dsc', link: 7 },
-]);
-const ROOMS_ROWS = Object.freeze([
-  { id: 3, episode: 1, name: 'room-3', bgIdx: 0, sceneIdx: 0 },
-  { id: 4, episode: 1, name: 'room-4', bgIdx: 0, sceneIdx: 0 },
-]);
-const CHARS_ROWS = Object.freeze([0, 1, 2, 4, 6].map((id) => ({ id, name: `char-${id}` })));
-
-/** bank with an event for char 1 (tab 0, row 7) and char 4 (tab 3, row 7)
- *  plus a second event for char 1 at row 0; tabs 1/2/4 (chars 2/0/6) empty. */
-function wiredBanks() {
-  const bank = makeTimelineBank();
-  setTimeLineData(bank, 7, 0, 5); // char 1 row 7
-  setTimeLineData(bank, 0, 0, 9); // char 1 row 0
-  setTimeLineData(bank, 7, 3, 9); // char 4 row 7
-  const switches = makeTimelineSwitches();
-  setTimeCharOn(switches, 1); // tab 0 (char 1)
-  return { bank, switches };
-}
-
 /* ---------------- 1. model round-trip (set/get/reset, maps, latches) ---------------- */
 
 test('model: 165-word bank set/get/reset + the SetTimeLineSelect latch + both char maps', () => {
@@ -3738,243 +3389,23 @@ test('model: 165-word bank set/get/reset + the SetTimeLineSelect latch + both ch
 
 /* ---------------- 2. live halves: the (+200,+120) proof ---------------- */
 
-test('page at 400x240 and 800x480: row x and the detail box shift EXACTLY (+200,+120); Ys stay 58/66+23k (CONSTANT-RAM)', () => {
-  const { bank, switches } = wiredBanks();
-  const small = buildRoP4TimelinePage({
-    w: 400, h: 240, bank, switches, tab: 0, page: 0, selected: 5,
-    timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS,
-  });
-  const big = buildRoP4TimelinePage({
-    w: 800, h: 480, bank, switches, tab: 0, page: 0, selected: 5,
-    timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS,
-  });
-  assert.equal(small.rowX.x, 400 / 2 - 92, 'x = trunc(W/2) - 92 (@0xcbf10/@0xcbf20)');
-  assert.equal(big.rowX.x - small.rowX.x, 200, 'row x is DEVICE-DERIVED: +200 with the halves');
-  assert.deepEqual(small.rows.map((r) => r.textY), [58, 81, 104, 127, 150], 'text y from 58, pitch 23 — @0xcbea0/@0xcbf68 CONSTANT-RAM');
-  assert.deepEqual(small.rows.map((r) => r.markerY), [66, 89, 112, 135, 158], 'time/marker column from 66 — @0xcbe9c/@0xcbf6c');
-  assert.deepEqual(big.rows.map((r) => r.textY), [58, 81, 104, 127, 150], '800x480 does NOT move the constant y start');
-  assert.deepEqual(big.rows.map((r) => r.x), [308, 308, 308, 308, 308], 'every row x shifted +200');
-  assert.equal(small.detail.line1.x, 400 / 2 - 100);
-  assert.equal(small.detail.line1.y, 240 / 2 + 77);
-  assert.equal(small.detail.line2.y, 240 / 2 + 93);
-  assert.equal(big.detail.line1.x - small.detail.line1.x, 200, 'detail x DEVICE-DERIVED');
-  assert.equal(big.detail.line1.y - small.detail.line1.y, 120, 'detail y1 DEVICE-DERIVED (H/2+77)');
-  assert.equal(big.detail.line2.y - small.detail.line2.y, 120, 'detail y2 DEVICE-DERIVED (H/2+93)');
-  assert.equal(small.tabs[0].nameY, 240 / 2 - 81, 'TL_DrawName y = H/2-81 (@0xcc2a8/@0xcc2ac) — live');
-  assert.equal(big.tabs[0].nameY, 480 / 2 - 81);
-  assert.throws(() => buildRoP4TimelinePage({ bank, switches }), /DEVICE-DERIVED.*never baked/, 'no halves -> fail closed, no default size');
-  assert.throws(() => buildRoP4TimelinePage({ w: 400, h: 240, bank, switches, page: 28 }), /clamps/, 'page past the @0xcb97c clamp fails closed');
-});
 
 /* ---------------- 3. the READER decides: rows under their tab's column ---------------- */
 
-test('rows set for chars 1 and 4 show under tabs 0 and 3 only (bank column = tab)', () => {
-  const { bank, switches } = wiredBanks();
-  const base = { w: 400, h: 240, bank, switches, timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS };
-  const byTab = {};
-  for (const tab of [0, 1, 2, 3, 4]) {
-    const p = buildRoP4TimelinePage({ ...base, tab, page: 7 });
-    byTab[tab] = p.rows.map((r) => r.value).filter((v) => v !== ROP4_TIMELINE_LOCKED);
-  }
-  assert.deepEqual(byTab[0], [5], 'char 1 (tab 0): the row-7 event, page 7 = rows 7..11');
-  assert.deepEqual(byTab[3], [9], 'char 4 (tab 3): its own event');
-  assert.deepEqual([byTab[1], byTab[2], byTab[4]], [[], [], []], 'chars 2/0/6 (tabs 1/2/4): empty column');
-  const t0 = buildRoP4TimelinePage({ ...base, tab: 0, page: 7 });
-  assert.equal(t0.tabs[0].charId, 1);
-  assert.equal(t0.tabs[0].locked, false, 'gd+0x58 byte set via setTimeCharOn(char 1)');
-  assert.equal(t0.tabs[3].locked, true, 'tab 3 still locked — its byte was never written (the lock follows the SWITCH bank, not the rows)');
-  assert.equal(t0.tabCharId, 1);
-  assert.equal(t0.rows[0].text, 'room-3', 'row text rides the proven room join (detail-1 reader); -1 slots keep the named fail-close');
-});
 
 /* ---------------- 4. touch: tab refusal, paging clamps, detail + close ---------------- */
 
-test('touch: locked tab tap refused; pages clamp at 0 and 27 with SFX 1622 and detail clear', () => {
-  const { bank, switches } = wiredBanks();
-  const played = [];
-  const ctl = createRoP4TimelineController({
-    bank, switches, timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS,
-    sfx: (id) => played.push(id),
-  });
-  const refused = ctl.tapTab(3); // char 4 tab — byte never written -> locked
-  assert.equal(refused.action, 'tab-refused');
-  assert.equal(refused.locked, true);
-  assert.equal(refused.sfx, null);
-  assert.match(refused.via, /GetSwitchTimeCharOn @0x901fc/);
-  const ok = ctl.tapTab(0);
-  assert.equal(ok.action, 'timeline-tab');
-  assert.equal(ok.charId, 1);
-  // a tap on the locked tab's header strip refuses too:
-  const strip = ctl.plan({ w: 400, h: 240 }).tabs.find((t) => t.tab === 3);
-  const hitRefused = ctl.tap(strip.rect.x + 2, strip.rect.y + 2, { w: 400, h: 240 });
-  assert.equal(hitRefused.action, 'tab-refused', 'locked tab tap refused via tap(x,y)');
-  // paging clamps: 6-step down to 27, 6-step up to 0, nothing invents a page.
-  let page = 0;
-  for (let i = 0; i < 12; i += 1) page = ctl.tapPage(105).page;
-  assert.equal(page, 27, 'add #6 clamps at 27 (@0xcb97c)');
-  for (let i = 0; i < 12; i += 1) page = ctl.tapPage(11).page;
-  assert.equal(page, 0, 'sub #6 clamps at 0 (@0xcb838)');
-  assert.deepEqual([...new Set(played)], [1622], 'paging SFX 1622 only (0x650+6 @0xcb9b4)');
-  assert.equal(ROP4_TIMELINE_SFX.page, 1622);
-  assert.equal(ROP4_TIMELINE_SFX.close, 1618);
-});
 
-test('touch: an unlocked row tap sets the detail flag, moves the tab to sel%5, and repaints the two lines', () => {
-  const { bank, switches } = wiredBanks();
-  const played = [];
-  let backed = 0;
-  const ctl = createRoP4TimelineController({
-    bank, switches, page: 7, timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS,
-    sfx: (id) => played.push(id), back: () => { backed += 1; },
-  });
-  const rec = ctl.tapCell(0, 3); // row 7, char 4's column
-  assert.equal(rec.action, 'timeline-cell');
-  assert.equal(rec.sel, 7 * 5 + 3);
-  assert.equal(rec.value, 9);
-  assert.equal(rec.detail, true, '[this,#0x8d] := 1 (@0xcb768/@0xcb76c)');
-  assert.equal(rec.detailShown, true);
-  assert.equal(rec.tab, 3, 'drawn tab = sel%5 (TL_DrawName @0xcc264-@0xcc270)');
-  assert.equal(rec.comp, 43 + 0 * 5 + 3, 'i-band comp (comps 43..72 select a row)');
-  const p = ctl.plan({ w: 400, h: 240 });
-  assert.equal(p.selected, 38);
-  assert.equal(p.detail.line1.text, 'room-4', 'line 1 = room name via the proven join (@0xcc64c ldrsb roomIdx / @0xcc658 mla Room+12*idx / @0xcc664 [row,#4])');
-  assert.equal(p.detail.line2.text, 'event-9 dsc', 'line 2 = event dsc (@0xcc6a8 [TimeLine row,#4])');
-  assert.equal(p.detail.line1.y, 197);
-  assert.equal(p.detail.line2.y, 213);
-  // a locked-slot tap answers as the DOT arm: flag 0, no box (@0xcb7bc / @0xcc614)
-  const locked = ctl.tapCell(0, 1);
-  assert.equal(locked.action, 'timeline-cell-locked');
-  assert.equal(locked.detail, false);
-  assert.equal(ctl.plan({ w: 400, h: 240 }).detail, null, 'no box while the flag is 0');
-  // paging drops the flag (@0xcb9c0)
-  ctl.tapCell(0, 3);
-  ctl.tapPage(105);
-  assert.equal(ctl.plan({ w: 400, h: 240 }).detail, null, 'page arm clears the detail flag');
-  // close: state 0xe + SFX 1618 + the host back
-  const close = ctl.tapClose();
-  assert.equal(close.action, 'back');
-  assert.equal(close.state, 0xe);
-  assert.equal(close.sfx, 1618);
-  assert.equal(played[played.length - 1], 1618);
-  assert.equal(backed, 1, 'close -> the host back');
-  assert.match(close.via, /0xcb900/);
-});
 
-test('hit test: page arrows, close, tab strip and the reader-chosen cell band answer from the LIVE rects', () => {
-  const { bank, switches } = wiredBanks();
-  const display = { w: 400, h: 240 };
-  const plan = buildRoP4TimelinePage({ ...display, bank, switches, tab: 0, page: 7, timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS });
-  assert.equal(plan.rowX.x, 108);
-  const up = plan.pageUpRect; const down = plan.pageDownRect;
-  assert.equal(up.x, 121 + Math.trunc(50 * 400 / 100) + 0, 'comp 11 blob x + wp (05_time_scroll at 8695)');
-  assert.deepEqual(hitRoP4Timeline(plan, down.x + 2, down.y + 2), { kind: 'page', comp: 105 });
-  assert.deepEqual(hitRoP4Timeline(plan, up.x + 2, up.y + 2), { kind: 'page', comp: 11 });
-  assert.equal(hitRoP4Timeline(plan, plan.closeRect.x + 1, plan.closeRect.y + 1).comp, ROP4_TIMELINE_TOUCH.close.comp, 'close = comp 42 (00_c_close; spec "41" is the cmp #0x29 bound @0xcb7f0)');
-  const cell = plan.cells.find((c) => c.slot === 0 && c.col === 0);
-  const h1 = hitRoP4Timeline(plan, cell.rect.x + 2, cell.rect.y + 2);
-  assert.equal(h1.kind, 'cell');
-  assert.equal(h1.comp, 43, 'unlocked cell answers on the i band (comps 43..72)');
-  const dot = plan.cells.find((c) => c.slot === 0 && c.col === 1);
-  assert.equal(dot.locked, true);
-  assert.equal(hitRoP4Timeline(plan, dot.dotRect.x + 2, dot.dotRect.y + 2).comp, 75, 'locked cell answers on the dot band, dot2 = comp 75 (TL_ReplaceComponent @0xcb58c/@0xcb2e8 arms)');
-  assert.equal(hitRoP4Timeline(plan, 2, 2), null);
-});
 
 /* ---------------- 5. pixels: NOTHING is staged, the canvas scores 0 ---------------- */
 
-test('paint: every timeline surface fails closed by NAME and the full page paints 0 pixels', () => {
-  assert.ok(!fs.existsSync(path.join(ROOT, 'public', 'assets4', 'images', 'df2127_0.json')),
-    'merger df2127_0 stays UNSTAGED (staging is another job\'s) — named, not faked');
-  const { bank, switches } = wiredBanks();
-  const display = { w: 400, h: 240 };
-  const plan = buildRoP4TimelinePage({
-    ...display, bank, switches, tab: 0, page: 0, selected: 0,
-    timeline: TIMELINE_ROWS, rooms: ROOMS_ROWS, chars: CHARS_ROWS,
-  });
-  assert.equal(plan.stagedArt.length, 0, 'no staged record backs any comp today');
-  const names = JSON.stringify({
-    chrome: plan.chrome.map((c) => c.artFailClosed),
-    rows: plan.rows.map((r) => r.artFailClosed),
-    cells: plan.cells.map((c) => c.artFailClosed),
-    tabs: plan.tabs.map((t) => t.artFailClosed),
-    staged: plan.stagedArtFailClosed,
-  });
-  for (const art of ['df2127_0', 'tag_GbmData_for_UI']) assert.ok(names.includes(art), `${art} named in the fail-closed set`);
-  const ctx = fakeCtx(display.w, display.h);
-  const receipt = paintRoP4TimelinePage(ctx, plan, null);
-  assert.equal(receipt.paintedPixels, 0);
-  assert.equal(countRop4PaintedPixels(ctx.data, display.w * display.h), 0, 'blank canvas scores 0 — no invented pixels');
-  assert.throws(() => paintRoP4TimelinePage(null, plan), /2D context/);
-  // row text fails closed BY NAME when the catalogs are not supplied:
-  const bare = buildRoP4TimelinePage({ ...display, bank, switches, tab: 0, page: 7, selected: 35 });
-  assert.ok(bare.rows[0].textFailClosed.includes('TL_DrawTime row text'), 'the native row strings are not statically decodable — named, not invented');
-  assert.ok(bare.tabs[0].nameFailClosed, 'char name needs the served CharData rows');
-  assert.equal(bare.detail.line1.text, null);
-  assert.ok(bare.detail.line1.failClosed.includes('fail closed by name'));
-});
 
 /* ---------------- 6. geometry provenance: re-walk scene 10 from the record ---------------- */
 
-test('scene-10 blob: all 106 comps re-walked byte-exact from record df1882_0 match the painted table', () => {
-  const blob = fs.readFileSync(path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records', '0980-e7806031.bin'));
-  assert.equal(crypto.createHash('sha256').update(blob).digest('hex'), UISCENE_BLOB_ROP4.recordSha256, 'record identity');
-  let p = 0;
-  const nlen = blob[p]; p += 1; p += nlen; p += 2;
-  const sceneCount = blob[p]; p += 1;
-  assert.equal(sceneCount, 27);
-  const seen = [];
-  for (let s = 0; s < sceneCount; s += 1) {
-    const sl = blob[p]; p += 1; p += sl;
-    p += 1;
-    const compCount = blob[p]; p += 1;
-    for (let c = 0; c < compCount; c += 1) {
-      const at = p;
-      const cl = blob[p]; p += 1;
-      const label = blob.toString('latin1', p, p + cl).replace(/\x00+$/, ''); p += cl;
-      const x = blob.readInt16LE(p); const y = blob.readInt16LE(p + 2);
-      const wp = blob[p + 4]; const hp = blob[p + 5]; const art = blob[p + 6];
-      p += 8;
-      const nf = blob[p]; p += 1;
-      const frames = [];
-      for (let f = 0; f < nf; f += 1) {
-        frames.push(Object.freeze({ dx: blob.readInt16LE(p + f * 8), dy: blob.readInt16LE(p + 2 + f * 8), w: blob.readInt16LE(p + 4 + f * 8), h: blob.readInt16LE(p + 6 + f * 8) }));
-      }
-      p += nf * 8;
-      const subs = blob[p]; p += 1; p += subs * 0x56;
-      if (s === 10) seen.push({ comp: c, at, label, x, y, wp, hp, art, frame: frames.length ? frames[0] : null });
-    }
-  }
-  assert.equal(p, blob.length, 'exact-EOF walk');
-  assert.equal(seen.length, 106, '10_GITA_TIMELINE ships 106 comps (uiscene.md §4)');
-  assert.deepEqual(TIMELINE_SCENE10_BLOBS.comps.map((c) => ({ ...c, frame: c.frame ? { ...c.frame } : null })),
-    seen.map((c) => ({ ...c, frame: c.frame ? { ...c.frame } : null })),
-    'the painted table is the record, comp for comp, byte for byte');
-  // the touch bands sit on the 330px-wide grid the spec names: i-band first = 43
-  assert.equal(ROP4_TIMELINE_TOUCH.iBandFirst, 43);
-  assert.equal(ROP4_TIMELINE_TOUCH.nBandFirst, 12);
-  assert.equal(ROP4_TIMELINE_TOUCH.dotFirst, 74);
-  assert.equal(ROP4_TIMELINE_TOUCH.pageUpComp, 11);
-  assert.equal(ROP4_TIMELINE_TOUCH.pageDownComp, 105);
-  assert.equal(ROP4_TIMELINE_LAYOUT.rowsPerPage, 5);
-  assert.equal(ROP4_TIMELINE_LAYOUT.pitch, 23);
-});
 
 /* ---------------- 7. the served catalog: Set_TimeLine group 8 is real bytes ---------------- */
 
-test('CSV Set_TimeLine (staged group 8 = df1590_0): 262 rows {id, roomIdx, dsc, link} served through content.json', () => {
-  assert.equal(CONTENT.counts.timeline, 262, '262 rows @0x90f70 index domain (no re-staging happened for this build)');
-  assert.ok(CONTENT.timeline.every((r) => typeof r.id === 'number' && 'roomIdx' in r && typeof r.dsc === 'string' && 'link' in r));
-  assert.equal(CHARMENU_TIMELINE_OPEN_DISPATCH_ROP4, 'menu:timeline-open', 'the comp-10 live route shares the menu-side dispatch word');
-  const { bank, switches } = wiredBanks();
-  const first = CONTENT.timeline[getTimeLineData(bank, 0, 0)];
-  assert.equal(first.id, 9, 'word 9 at (0,0) indexes the 9th served Set_TimeLine row');
-  const room = CONTENT.rooms.find((r) => r.id === first.roomIdx) ?? null;
-  const plan = buildRoP4TimelinePage({
-    w: 400, h: 240, bank, switches, tab: 0, page: 0,
-    timeline: CONTENT.timeline, rooms: CONTENT.rooms, chars: CONTENT.chars,
-  });
-  assert.equal(plan.rows[0].text, room ? room.name : null, 'the join lands real served bytes or fails closed by name — never invented');
-});
 });
 
 // --- tests/rop4-timer-hud-faithful.test.js ---

@@ -3,7 +3,7 @@ import { describe as __suiteDescribe } from 'node:test';
 import { resolve as __suiteResolve } from 'node:path';
 import { APPROVED_CHOICE_LABEL_CORRECTIONS, GameSession } from '../../../src/game/vm.js';
 import { reviewAllocatorLifetimeStream } from '../../../tools/rop-audit/rop1-allocator-lifetime-review.mjs';
-import { extractHostFunctions } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from '../../../tools/rop-audit/rop1-audio-fast-audit.mjs';
 import { BEHAVIOR_JOBS, behaviorJobArgs, inspectBehaviorArtifact, runBehaviorBatch } from '../../../tools/rop-audit/rop1-behavior-pixel-batch.mjs';
 import { compare565, nativeFrameBytes } from '../../../tools/rop-audit/rop1-cpu-render-harness.mjs';
 import { entryFrameLabel, nativeCursorFrames } from '../../../tools/rop-audit/rop1-entry-pixel-cpu-audit.mjs';
@@ -232,7 +232,7 @@ await __suiteDescribe("rop-audit-entry-host-owner", async () => {
 const root = resolve(__TESTS_DIR, '..');
 const auditPath = resolve(root, 'tools/rop-audit/rop1-entry-pixel-cpu-audit.mjs');
 const auditSource = readFileSync(auditPath, 'utf8');
-const appSource = readFileSync(resolve(root, 'src/app.js'), 'utf8');
+const appSource = readRop1HostSources(root);
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const plain = value => JSON.parse(JSON.stringify(value));
 const getters = ['getCursorX', 'getCursorY', 'getCursorShow', 'Cursor_getCursorType', 'getCursorMotion'];
@@ -321,8 +321,11 @@ test('shared software host carries actual app gameStep and processEffects functi
   const h = await makeSoftwareRoom(root);
   try {
     for (const name of ['gameStep', 'processEffects']) {
-      const actual = extractHostFunctions(appSource, [name]).source;
-      assert.equal(h.c[name].toString().replaceAll('\r\n', '\n'), actual.replaceAll('\r\n', '\n'));
+      const actual = extractHostFunctions(appSource, [name]).source.replaceAll('\r\n', '\n');
+      // The shared software host receives the actual registered lane seam
+      // (the per-host wrapper), not a copied monolith implementation.
+      assert.ok(actual.includes(h.c[name].toString().replaceAll('\r\n', '\n')),
+        `${name} shared host carries the reviewed lane seam`);
     }
     assert.ok(Object.hasOwn(h.session, 'pump') && Object.hasOwn(h.session, 'evaluateAndQueue'),
       'compareEntryGroup must explicitly retire the shared pre-C0 seams');

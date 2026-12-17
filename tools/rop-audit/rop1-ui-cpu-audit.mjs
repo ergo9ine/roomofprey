@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
+import { extractHostFunctions, readRop1HostSources } from './rop1-audio-fast-audit.mjs';
 import { HOST_NAMES, ENTRY, loadMiniExitModules, createMiniExitDomFactory, createMiniExitHost } from './rop1-mini-exit-fast-audit.mjs';
 import { runAuditPool } from './rop1-recheck-batch.mjs';
 import { createSoftwareCanvas, runCpuJob, NATIVE_BOOT, nativeFrameBytes, compare565, sha, saveNativeFrame, canvasRuntimeEvidence } from './rop1-cpu-render-harness.mjs';
@@ -92,7 +92,7 @@ export function createRasterMiniEnvironment(root) {
   return { ...env, raster, canvases, restore() { raster.restore(); env.restore(); } };
 }
 async function compareMini(root, native, id, prefix) {
-  const m = await loadMiniExitModules(root), host = extractHostFunctions(readFileSync(resolve(root, 'src/app.js'), 'utf8'), HOST_NAMES);
+  const m = await loadMiniExitModules(root), host = extractHostFunctions(readRop1HostSources(root), HOST_NAMES);
   const env = createRasterMiniEnvironment(root); let h;
   try {
     h = createMiniExitHost(host, m, env, id, { beforeMount(c) {

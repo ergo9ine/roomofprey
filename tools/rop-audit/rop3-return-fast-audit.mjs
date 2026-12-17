@@ -6,15 +6,194 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
 import { decodeBranchTable, readReviewedRop3Native } from './rop3-minigame-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = (b) => createHash('sha256').update(b).digest('hex');
+
+/** Modular Pack-3 host lane sources the fast audits read (no monolithic entrypoint). */
+export const ROP3_HOST_LANE_FILES = Object.freeze([
+  'src/packs/rop3/host/minigames.js',
+  'src/packs/rop3/host/input-router.js',
+  'src/packs/rop3/host/room-paint.js',
+  'src/packs/rop3/host/frame-loop.js',
+  'src/packs/rop3/host/session-bridge.js',
+]);
+
+/**
+ * Read the modular host lane sources for seam extraction.
+ * @param {string} root
+ * @param {readonly string[]} [files]
+ * @returns {string[]}
+ */
+export function readRop3HostLaneSources(root, files = ROP3_HOST_LANE_FILES) {
+  return files.map((file) => readFileSync(resolve(root, file), 'utf8'));
+}
+
+/**
+ * @param {string | string[]} source
+ * @param {string[]} extraSources
+ * @returns {string[]}
+ */
+function normalizeHostSources(source, extraSources) {
+  return Array.isArray(source) ? source : [source, ...extraSources];
+}
+
+/**
+ * Render one session-adapter property as method-shorthand text so the
+ * historical `const rop3Session=({...});` hash surface stays recognizable
+ * across the modular arrow-function lane style.
+ * @param {string} source
+ * @param {any} property
+ * @returns {string}
+ */
+function renderAdapterProperty(source, property) {
+  if (property.method) return source.slice(...property.range);
+  const name = property.key?.name ?? property.key?.value;
+  /** @type {any} */
+  const value = property.value;
+  const params = (value?.params ?? []).map((param) => source.slice(...param.range)).join(', ');
+  if (value?.body?.type === 'BlockStatement') return `${name}(${params}) ${source.slice(...value.body.range)}`;
+  return `${name}(${params}) { return ${source.slice(...value.body.range)}; }`;
+}
+
+/**
+ * Extract named host functions and session-adapter methods from one or more
+ * modular lane sources (or synthetic source strings supplied by tests).
+ * @param {string | string[]} source
+ * @param {string[]} extraSources
+ * @param {Set<string>} names
+ * @param {Set<string>} methods
+ * @param {string} label - error prefix, e.g. 'return'
+ * @returns {{ source: string, hashes: Record<string, string> }}
+ */
+export function extractSessionHostSeams(source, extraSources, names, methods, label) {
+  const found = new Map(), adapters = new Map();
+  const add = (where, name, text) => {
+    assert.equal(where.has(name), false, `Duplicate ${label} seam ${name}`);
+    where.set(name, text);
+  };
+  for (const text of normalizeHostSources(source, extraSources)) {
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.type === 'FunctionDeclaration' && names.has(node.id?.name)) add(found, node.id.name, text.slice(...node.range));
+      if (node.type === 'Property' && methods.has(node.key?.name)
+        && (node.method || node.value?.type === 'ArrowFunctionExpression' || node.value?.type === 'FunctionExpression')) {
+        add(adapters, node.key.name, renderAdapterProperty(text, node));
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) { for (const child of value) if (child?.type) walk(child); }
+        else if (value?.type) walk(value);
+      }
+    };
+    walk(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
+  for (const name of names) assert.ok(found.has(name), `Missing ${label} seam ${name}`);
+  for (const name of methods) assert.ok(adapters.has(name), `Missing ${label} adapter ${name}`);
+  const adapterText = `const rop3Session=({${[...adapters.values()].join(',\n')}});`;
+  return {
+    source: [...found.values(), adapterText].join('\n'),
+    hashes: Object.fromEntries([...found, ...adapters].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])),
+  };
+}
+
+/**
+ * Read the linked-text bank next to the audit module's repository checkout.
+ * Callers auditing a different root must pass the root's parsed JSON.
+ * @returns {any | null}
+ */
+export function readDefaultRop3LinkedText() {
+  try { return JSON.parse(readFileSync(resolve(HERE, '../../public/assets3/linked-text.json'), 'utf8')); } catch { return null; }
+}
+
+/**
+ * Seed the real lane's `t/T_MINI` / `t/T_TOUCH_MINI` bank. Callers may pass
+ * parsed/prefetched data; otherwise the injected fetchJson is used, with the
+ * repository's staged linked-text bank as the last resort. A failure is left
+ * on `canvas.dataset.rop3MiniTextError` so mounts fail their text-bank gate.
+ * @param {any} c
+ * @param {{ linkedText?: any, miniTexts?: any, fetchJson?: any }} [options]
+ * @returns {Promise<void>}
+ */
+export async function seedRop3MiniTexts(c, { linkedText = null, miniTexts = null, fetchJson = null } = {}) {
+  if (miniTexts) { c.state.art.miniTexts = miniTexts; return; }
+  try {
+    const bank = linkedText ?? (typeof fetchJson === 'function' ? await fetchJson('linked-text.json') : readDefaultRop3LinkedText());
+    if (bank) c.state.art.miniTexts = c.parseRoP3MiniTexts(bank);
+  } catch (error) {
+    c.canvas.dataset.rop3MiniTextError = String(error?.message ?? error);
+  }
+}
+
+/**
+ * Build the shared Pack-3 host context used by the live audit runners. All
+ * mutable state comes from the real `createRop3HostState`; missing cross-lane
+ * methods resolve to inert no-ops exactly like the extracted-harness proxies
+ * did, while every owned seam executes the real modular lane.
+ * @param {{ boot: any, renderer: any, fetchJson?: any, lanes?: any, events?: any[] }} args
+ * @returns {{ c: any, canvas: any, events: any[] }}
+ */
+export function createRop3AuditContext({ boot, renderer, fetchJson = null, lanes = null, events = [] }) {
+  const hostLanes = lanes ?? requireRop3HostLanes();
+  if (!hostLanes?.state?.createRop3HostState || !hostLanes?.minigames?.createRop3MinigamesHost
+    || !hostLanes?.frameLoop?.createRop3FrameLoopHost || !hostLanes?.sessionBridge?.createRop3SessionBridgeHost) {
+    throw new Error('Pack-3 audit host requires the modular host lanes (state/minigames/frameLoop/sessionBridge)');
+  }
+  const canvas = { dataset: {}, width: 240, height: 400 }, noop = () => {};
+  const c = { canvas, renderer, rop3: boot, patchPolicy: null, gate: { isCurrent: () => true }, token: 1 };
+  if (fetchJson) c.fetchJson = fetchJson;
+  c.state = hostLanes.state.createRop3HostState({ patchPolicy: null });
+  c.state.session.gameStarted = true;
+  c.state.art.content = { textBanks: {} };
+  // The real lanes read `c.*` dynamically; a missing cross-lane seam is an
+  // inert no-op (room/menu/audio/UI owners are outside these audits).
+  const proxy = new Proxy(c, {
+    get(target, key, receiver) {
+      if (key in target) return Reflect.get(target, key, receiver);
+      if (typeof key === 'symbol') return undefined;
+      return noop;
+    },
+  });
+  if (hostLanes.roomPaint?.createRop3RoomPaintHost) hostLanes.roomPaint.createRop3RoomPaintHost(proxy);
+  hostLanes.minigames.createRop3MinigamesHost(proxy);
+  hostLanes.frameLoop.createRop3FrameLoopHost(proxy);
+  hostLanes.sessionBridge.createRop3SessionBridgeHost(proxy);
+  c.notify = (message) => { events.push({ type: 'notify', message }); };
+  return { c: proxy, canvas, events };
+}
+
+/**
+ * Load the modular host lane modules for the live runners.
+ * @param {(path: string) => Promise<any>} load
+ * @returns {Promise<any>}
+ */
+export async function loadRop3HostLanes(load) {
+  const [state, minigames, frameLoop, roomPaint, sessionBridge] = await Promise.all([
+    'src/packs/rop3/host/state.js', 'src/packs/rop3/host/minigames.js', 'src/packs/rop3/host/frame-loop.js',
+    'src/packs/rop3/host/room-paint.js', 'src/packs/rop3/host/session-bridge.js',
+  ].map(load));
+  return { state, minigames, frameLoop, roomPaint, sessionBridge };
+}
+
+/**
+ * Synchronous fallback lane loader for callers that do not preload the host
+ * modules (Node >=22.13 `require(esm)` shares the import cache). Audit CLIs
+ * always pass root-accurate lanes from `loadRop3HostLanes`.
+ * @returns {any}
+ */
+export function requireRop3HostLanes() {
+  const requireFromHere = createRequire(import.meta.url);
+  const lane = (name) => requireFromHere(`../../src/packs/rop3/host/${name}.js`);
+  return {
+    state: lane('state'), minigames: lane('minigames'), frameLoop: lane('frame-loop'),
+    roomPaint: lane('room-paint'), sessionBridge: lane('session-bridge'),
+  };
+}
 export const RETURN_RECORDS = Object.freeze([
   { scene: 39, file: '0753-6c7ac093.bin', size: 3676, sha256: '82d2b074ce7d81411fdc0c4533dbe1cafbf2f07ca1223fd184bf1d82490c8245' },
   { scene: 27, file: '0741-6c7ac070.bin', size: 3038, sha256: 'fa665dec7103a216ebbccaf74f26d9548aeb4c015257b6b7e87453f685781b7b' },
@@ -66,21 +245,10 @@ export function readReturnRecord(bytes, pin, staged) {
   return { ...pin, room: bytes[3], conditions: banks[0], functions: banks[1], texts };
 }
 
-export function extractReturnHost(source) {
-  const names = new Set(['resolveRoP3Minigame', 'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3RenderRoomWithBand']), found = new Map();
-  const add = (name, text) => { assert.equal(found.has(name), false, `Duplicate return seam ${name}`); found.set(name, text); };
-  const walk = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && names.has(n.id?.name)) add(n.id.name, source.slice(...n.range));
-    if (n.type === 'VariableDeclarator' && n.id?.name === 'rop3Session') {
-      const prop = n.init?.properties?.find((p) => p.key?.name === 'minigameResolve'); assert.ok(prop?.method, 'Actual minigame resolve adapter');
-      add('minigameResolve', `const rop3Session = ({${source.slice(...prop.range)}});`);
-    }
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && walk(x)); else if (v?.type) walk(v); }
-  };
-  walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  for (const name of [...names, 'minigameResolve']) assert.ok(found.has(name), `Missing return seam ${name}`);
-  return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([n, t]) => [n, sha(t.replace(/\r\n/g, '\n'))])) };
+export function extractReturnHost(source, extraSources = []) {
+  return extractSessionHostSeams(source, extraSources,
+    new Set(['resolveRoP3Minigame', 'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv', 'rop3MiniKeyForEvent', 'rop3RenderRoomWithBand']),
+    new Set(['minigameResolve']), 'return');
 }
 
 export function dimensionRenderer(manifest) {
@@ -122,20 +290,22 @@ function observeSession(s) {
   return calls;
 }
 
-export function createReturnHost(host, boot, rules, state) {
-  const canvas = { dataset: {} }, events = [], noop = () => {};
-  const bindings = { canvas, rop3: boot, rop3MiniTexts: null, rop3Mini: { slot: 7, state: rules.createMiniGame(7, { nowMs: 0 }), sfxSent: false, clockMs: 0 },
-    ROP3_MG_KEY: rules.KEY, ROP3_MG_SUC_SWITCH: rules.SUC_SWITCH, ROP3_MG_FAIL_SWITCH: rules.FAIL_SWITCH,
-    stepRoP3MiniGame: rules.stepMiniGame, rop3MiniKeyPressed: rules.miniKeyPressed, rop3MiniKeyReleased: rules.miniKeyReleased, rop3MiniTouch: rules.miniTouch, rop3MiniFrame: rules.miniFrame, rop3MiniTimerRemaining: rules.timerRemaining, rop3WorldNav: null,  disposeRoP3MiniGame: rules.disposeMiniGame, getSwitchEventRop3: state.getSwitchEventRop3,
-    rop3Fx: { lastMap: boot.session.mapId }, publishRoP3MiniState: noop, publishRoP3VmState: noop,
-    rop3Host: { audio: { handle(e) { events.push({ type: 'audio', event: e }); } } },
-    rop3ResetWorldNav() { events.push({ type: 'nav-reset-request', map: boot.session.mapId }); },
-    publishRoP3RoomStats(room) { events.push({ type: 'room-render', room, scene: boot.currentSceneId, vmMap: boot.session.mapId }); },
-    async paintRoP3HudBandFromLoop() { events.push({ type: 'hud-request' }); },
-    notify(message) { events.push({ type: 'notify', message }); } };
-  const actual = vm.runInNewContext(`${host.source}\n({state:()=>rop3Mini?.state??null,
-    key:(key)=>rop3MiniStep({type:'key',key:rop3MiniKeyForEvent({key})}),
-    tick:(nowMs)=>rop3MiniStep({type:'tick',nowMs,frames:1})})`, bindings);
+export function createReturnHost(host, boot, rules, state, lanes) {
+  const { c, canvas, events } = createRop3AuditContext({
+    boot, renderer: { ctx: {} }, lanes,
+  });
+  // The return audit starts in the mounted slot7 play state, exactly like the
+  // original extracted host; the real rules reducer owns every transition.
+  c.state.mini.active = {
+    slot: 7, state: rules.createMiniGame(7, { nowMs: 0 }), art: null, stu: null,
+    sfxSent: false, clockMs: 0, env: { roomImage: null, roomMirror: 0 }, loading: false,
+    touchPointX: -1, touchReleaseX: -1,
+  };
+  const actual = {
+    state: () => c.state.mini.active?.state ?? null,
+    key: (key) => c.rop3MiniStep({ type: 'key', key: c.rop3MiniKeyForEvent({ key }) }),
+    tick: (nowMs) => c.rop3MiniStep({ type: 'tick', nowMs, frames: 1 }),
+  };
   return { ...actual, dataset: canvas.dataset, events,
     async finish() {
       assert.ok(['success', 'failure'].includes(actual.state()?.popup)); actual.key('Enter');
@@ -159,13 +329,14 @@ export async function runReturnAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), resolve(HERE, 'rop3-minigame-fast-audit.mjs'), resolve(HERE, 'source-fingerprint.mjs')];
   const hashes = files.map((p) => sha(readFileSync(p))), contract = readReturnContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/packs/rop3/core/boot.js', 'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/opcode.js'].map(load));
+  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/packs/rop3/host/boot.js', 'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/opcode.js'].map(load));
+  const lanes = await loadRop3HostLanes(load);
   const manifest = read('manifest.json'), maps = read('maps.json');
   const records = RETURN_RECORDS.map((pin) => readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === pin.scene)));
-  const host = extractReturnHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), routes = [];
+  const host = extractReturnHost(readRop3HostLaneSources(root)), routes = [];
   for (const outcome of ['success', 'failure']) {
     const renderer = dimensionRenderer(manifest), boot = await createRoP3Boot({ renderer, fetchJson: async (p) => read(p), href: 'http://audit.invalid/' });
-    const setup = await setupOriginalPressRoute(boot), live = createReturnHost(host, boot, rules, state), keys = [], frames = [];
+    const setup = await setupOriginalPressRoute(boot), live = createReturnHost(host, boot, rules, state, lanes), keys = [], frames = [];
     const key = (k) => { live.key(k); keys.push({ key: k, popup: live.state()?.popup, gauge: live.state()?.gauge }); };
     key('Enter'); // close intro
     assert.equal(live.state().step, contract.pressStep); assert.equal(live.state().timer.durationMs, contract.durationMs);

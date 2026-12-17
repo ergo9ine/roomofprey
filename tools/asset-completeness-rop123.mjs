@@ -5302,7 +5302,7 @@ export const INLINE_BANK_OVERRIDES = Object.freeze({
  *  folded into `claims`; this is the declared set of data records that no served JSON carries. */
 export const DEAD_DATA = Object.freeze({
   1: {
-    '(vfs-name-catalog)': 'bc909d54: the original filename catalog; consumed at extract time to name the other 521 records (src/resources/vfs.js parseCatalog), never at runtime',
+    '(vfs-name-catalog)': 'bc909d54: the original filename catalog; consumed at extract time to name the other 521 records (scripts/lib/vfs.js parseCatalog), never at runtime',
     't/RTH': 'non-touch help bank; the native loads t/RTH_TOUCH (guest strings) and the port serves that one (src/resources/native-help-text.js)',
     't/_T_M': 'legacy key-pad minigame strings; the native loads t/_T_M_TOUCH (guest strings), carried by minigames.json',
     't/_T_MD': 'in-game patch-note text (수정사항); no guest string names it',
@@ -5739,7 +5739,7 @@ async function collectPack1(pack, R, mods) {
 /** Pairing exceptions the port's own call sites prove (file:literal evidence is asserted below). */
 export const PAIR_OVERRIDES = Object.freeze({
   3: {
-    's/SPR_P_CUR_1': { images: ['i/MGR_P_CUR_0'], evidence: ["src/packs/rop3/core/boot.js", "'i/MGR_P_CUR_0'"] },
+    's/SPR_P_CUR_1': { images: ['i/MGR_P_CUR_0'], evidence: ["src/packs/rop3/host/boot.js", "'i/MGR_P_CUR_0'"] },
     's/SPR_CH_09': { images: ['i/MGR_CH_03'], evidence: ['src/packs/rop3/render/faces.js', 'face === 9 ? 3'] },
     's/SPR_CH_10': { images: ['i/MGR_CH_04'], evidence: ['src/packs/rop3/render/faces.js', 'face === 10 ? 4'] },
   },
@@ -6326,7 +6326,11 @@ export function checkCodeFindings(pack, F, code) {
     if (a === 'ic/IMG_EFF_') continue; // named by the guest only; the port never requests it
     if (!seen.has(a)) F.fail(S, `declared native-absent stem ${a} is no longer requested by the port: update NATIVE_ABSENT`);
   }
-  return { unresolved: [...code.unresolved].map(([k, v]) => ({ name: k, files: [...v] })) };
+  return {
+    unresolved: [...code.unresolved]
+      .map(([k, v]) => ({ name: k, files: [...v].sort() }))
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+  };
 }
 
 /** Family members of the data-driven families that no enumerated data source requests (informational:

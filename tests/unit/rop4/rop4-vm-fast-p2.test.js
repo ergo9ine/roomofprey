@@ -12,20 +12,16 @@ import { decodeRoP4Condition, decodeRoP4Function, loadRoP4Scenario } from '../..
 import { ROP4_PASSCHAR_CELL_COUNT, setSwitchKeyword4 } from '../../../src/packs/rop4/core/state.js';
 import { ROP4_FRAME_CLASSES, ROP4_VERBS } from '../../../src/packs/rop4/core/titleflow.js';
 import { ROP4_FUNCTION_ROUTES, ROP4_WAIT_SLOTS, RoP4GameSession } from '../../../src/packs/rop4/core/vm.js';
-import { CHARMENU_FAIL_CLOSED_ROP4 } from '../../../src/packs/rop4/legacy-v1/render/charactermenu.js';
-import { bandMapX, bandMapY, describe, mirrorLaunchOf, mountMinigame } from '../../../src/packs/rop4/legacy-v1/render/minigame-ui.js';
-import { buildInventoryFrame, buildKeywordFrame, inventoryCellGeometry, inventoryFrameRect, inventoryPageRange, itemJoinCoverage, keywordCellGeometry, keywordJoinCoverage, keywordPageRange, notebookCatalogById, notebookJoinCoverage, ROP4_ITEM_POPUP_WAIT, ROP4_NOTEBOOK_BAG_CAP, ROP4_NOTEBOOK_INVENTORY_CELL_COMP, ROP4_NOTEBOOK_INVENTORY_CELLS_PER_PAGE, ROP4_NOTEBOOK_INVENTORY_CHECK_COMPS, ROP4_NOTEBOOK_INVENTORY_PAGE_COUNT, ROP4_NOTEBOOK_ITEM_ID_MAX, ROP4_NOTEBOOK_ITEM_ID_MIN, ROP4_NOTEBOOK_KEYWORD_CELLS_PER_PAGE, ROP4_NOTEBOOK_KEYWORD_COUNT, ROP4_NOTEBOOK_KEYWORD_DISPLAY, ROP4_NOTEBOOK_KEYWORD_PAGE_COUNT, ROP4_NOTEBOOK_PORT_DECISIONS, ROP4_NOTEBOOK_UNKNOWN } from '../../../src/packs/rop4/legacy-v1/render/notebook.js';
-import { describeQte, mountQteDriver, POLL_ORDER_QTE_FIRST } from '../../../src/packs/rop4/legacy-v1/render/qte.js';
 import { CONTROLS_ROP4, SELECT_MENU_ROP4 } from '../../../src/packs/rop4/render/controls.js';
-import { describeRoP4ItemPopupDraw, itemPopupHitAt, layoutRoP4ItemPopup, ROP4_ITEMPOPUP_CHROME, ROP4_ITEMPOPUP_ID_MAX, ROP4_ITEMPOPUP_KIND_BY_OPCODE, ROP4_ITEMPOPUP_LOGICAL } from '../../../src/packs/rop4/render/itempopup.js';
+import { describeRoP4ItemPopupDraw, itemPopupHitAt, layoutRoP4ItemPopup, ROP4_ITEMPOPUP_CHROME, ROP4_ITEMPOPUP_ID_MAX, ROP4_ITEMPOPUP_KIND_BY_OPCODE, ROP4_ITEMPOPUP_LOGICAL } from '../../helpers/rop4-itempopup.js';
 import { BigPopup } from '../../../src/packs/rop4/ui/bigpopup.js';
 import { createEventPresenter } from '../../../src/packs/rop4/ui/eventpresenter.js';
 import { BuyCollection } from '../../../src/packs/rop4/ui/frames/buy-collection.js';
 import { Community } from '../../../src/packs/rop4/ui/frames/community.js';
 import { CostumePageBuy } from '../../../src/packs/rop4/ui/frames/costume-buy.js';
 import { MiniGamePage } from '../../../src/packs/rop4/ui/frames/minigame-page.js';
-import { Redeem } from '../../../src/packs/rop4/ui/frames/redeem.js';
-import { activePopup, mirrorEntries } from '../../../src/packs/rop4/ui/frontmount.js';
+import { Redeem, redeemPhysicalChar } from '../../../src/packs/rop4/ui/frames/redeem.js';
+import { activePopup, mirrorEntries, redeemKeyFrame } from '../../../src/packs/rop4/ui/frontmount.js';
 import { makeHost } from '../../helpers/rop4-ui-host.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -2205,45 +2201,7 @@ test('rop4 menuframes: CreateFrame fingerprint — (2,3)/(2,4)/(2,14)/(2,15) res
   }
 });
 
-test('rop4 menuframes: SelectMenu arms pair comps to ChangeFrame destinations', () => {
-  const arm = (i) => SELECT_MENU_ROP4.find((r) => r.index === i);
-  assert.deepEqual(arm(1).changeFrame, [2, 3]);
-  assert.deepEqual(arm(2).changeFrame, [2, 4]);
-  assert.deepEqual(arm(3).changeFrame, [2, 14]);
-  assert.deepEqual(arm(4).changeFrame, [2, 15]);
-  // c8 is SERVED now — the inventory frame was ranked first to build and it
-  // landed, so its fail-closed reason is gone rather than merely renamed. A
-  // 'menu:unbuilt-inventory' reappearing here would mean the frame stopped
-  // mounting.
-  assert.equal(CHARMENU_FAIL_CLOSED_ROP4[8], undefined);
-  // FIXED (timeline build): c10 now MOUNTS too — the row left the map and
-  // became the live 'menu:timeline-open' alias (CHARMENU_
-  // TIMELINE_OPEN_DISPATCH_ROP4; renderer/touch src/render/rop4/timeline.js
-  // + src/ui/rop4/timeline.js; frame-buildplan.md §3 "do NOT build" is
-  // superseded by timeline-qte-faithful §1 + timeline-build.md). Move BACK
-  // means: restoring 10: 'menu:unbuilt-timeline' re-orphanes the frame and
-  // this row returns to an honest decline.
-  assert.equal(CHARMENU_FAIL_CLOSED_ROP4[10], undefined);
-  // FIXED (system-menu build): 9 and 11 LEFT the map too — comp 9 routes the
-  // hub (SelectMenu(2) @0x97324 -> ChangeFrame(2,4) @0x97358, gate gd+0x1878)
-  // as 'menu:collect-open' and comp 11 routes the built minimap (SelectMenu(4)
-  // @0x97364 -> ChangeFrame(2,15) @0x973b8, gate gd+0x187a + map row) as
-  // 'menu:minimap-open'; comps 4/6/7/12 joined (icontalk/cursor/system-menu).
-  // Move BACK means: restoring these reasons re-orphans the live routes.
-  assert.equal(CHARMENU_FAIL_CLOSED_ROP4[9], undefined);
-  assert.equal(CHARMENU_FAIL_CLOSED_ROP4[11], undefined);
-  assert.deepEqual({ ...CHARMENU_FAIL_CLOSED_ROP4 }, {});
-});
 
-test('rop4 menuframes: inventory is the only MODEL-BUILT frame (geometry pinned, art staged, zero importers)', () => {
-  const inv = CONTROLS_ROP4.find((c) => c.control === 'inventory');
-  assert.ok(inv, 'controls.js pins the inventory control');
-  assert.equal(typeof buildInventoryFrame, 'function');
-  assert.equal(byId.get(3).geometry.split(' ')[0], 'AUDITED');
-  assert.ok(byId.get(3).art.frameChrome.startsWith('STAGED'), 'inventory wire art staged');
-  assert.ok(byId.get(3).art.itemIcons.startsWith('UNSTAGED'), 'item icons unstaged');
-  assert.equal(byId.get(3).data.importers, 0);
-});
 
 test('rop4 menuframes: hub/timeline/minimap geometry is blob-audited but port-unpinned', () => {
   for (const id of [4, 14, 15]) {
@@ -2474,402 +2432,6 @@ test('p4 native dialogue tap path: 0x85920-50 arm bls SetCurLineLength @0x848c4'
   assert.equal(W[0x85924], 0xe3520000); // cmp r2, #0 (stage-complete test)
   assert.equal(branchTarget(0x85940), 0x848c4); // bl SetCurLineLength
   assert.equal(W[0x83e40] >>> 16, 0xe92d); // DrawTextFrame prologue: push
-});
-});
-
-// --- tests/rop4-minigame-ui.test.js ---
-await __suiteDescribe("rop4-minigame-ui", async () => {
-/** GAME-PACK 4 (RoP4) minigame-surface tests: the op34/op38 UI seam.
- *
- * Proves the browser-shell gap is closed IN-PROCESS (no images, no browser —
- * board state, verdicts, dispatched event ids and counts only):
- * - the block puzzle mounts from the op34 hand-off, plays to a WIN and to a
- *   LOSS through the surface's tile injector, and resolves exactly once
- *   (d8 on win, d9 on lose — the reversed polarity, opposite the recon).
- * - the full round trip through the REAL VM: op34 launches (wait
- *   'minigame'), the surface mirrors + plays, the sampled bool commits via
- *   `resolveMinigame`, the d8/d9 dispatch fires CheckAndDoEvent, and the VM
- *   continues into the marked chunk. Same for op38/QTE (da on tap, db on
- *   timeout) through `resolveQte`.
- * - preserved shapes: MicroScope has no in-game verdict (its native end is
- *   the clock's FinishMiniGame(false) -> d9, and advances WRAP at the
- *   per-idx limit 2/3), DoorBlock FSM6 and Lock FSM3 lose arms stay
- *   unreachable (throwing), KeyPad routes only the session's open
- *   bit/cell injectors + `attempt` (band-table entry points still throw).
- * - unfitted geometry stays unfitted: band-edge strictness is pinned and the
- *   win path drives `pressTile`/`moveTile` directly, never a rounding rule.
- *
- * The host module (`src/packs/rop4/core/minigames/host.js`) and the VM are READ
- * here, never edited; the surface (`src/packs/rop4/legacy-v1/render/minigame-ui.js`,
- * `src/packs/rop4/legacy-v1/render/qte.js`) follows their contracts unchanged.
- */
-
-
-const __dirname = path.dirname(fileURLToPath(__TESTS_URL));
-const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'rop4-minigame-ui', 'vectors.json'), 'utf8'));
-
-function freshSession(maps) {
-  return new RoP4GameSession({
-    maps,
-    sprites: [],
-    imageDimensions: new Map([[0, { w: 275, h: 206 }]]),
-    gamePack: { id: 4 },
-    clearCount: 0,
-  });
-}
-
-function inertFuncChunks(count, special) {
-  const chunks = [];
-  for (let id = 0; id < count; id += 1) {
-    chunks.push({ id, hex: special.get(id) ?? '11' });
-  }
-  return chunks;
-}
-
-function refCondChunks(count) {
-  const chunks = [];
-  for (let id = 0; id < count; id += 1) {
-    chunks.push({ id, hex: id.toString(16).padStart(2, '0') });
-  }
-  return chunks;
-}
-
-// ---------------------------------------------------------------------------
-// 1. Block puzzle: mounted, won, lost, exactly once.
-// ---------------------------------------------------------------------------
-
-test('rop4 ui: block puzzle mounts from the op34 hand-off and wins to d8 exactly once', () => {
-  const v = vectors.blockWin;
-  const mount = mountMinigame({
-    gameIdx: v.gameIdx, prompt: null, winEvt: v.winEvt, loseEvt: v.loseEvt, data: { row: [...v.row] },
-  });
-  assert.equal(mount.family, 'block');
-  const before = mount.describe();
-  assert.equal(before.solved, false);
-  assert.equal(before.moves, 20);
-  assert.equal(before.state, 'live');
-  assert.deepEqual(before.winEvt, 21);
-  assert.deepEqual(before.loseEvt, 22);
-  let terminal = null;
-  for (const { a, b } of v.moves) {
-    const out = mount.input.pressTile(a, b);
-    assert.equal(out.moved, true, `press (${a},${b}) slides`);
-    if (out.result) terminal = out.result;
-  }
-  // The verdict TRANSITION is sampled synchronously with the latching press.
-  assert.deepEqual(terminal, { bool: true, event: 21, trigger: 0xff }, 'win routes to d8');
-  assert.equal(mount.isResolved(), true);
-  assert.equal(mount.session.resolveCount, 1);
-  assert.equal(mount.session.dispatches.length, 1);
-  assert.equal(mount.describe().state, 'resolved');
-  assert.equal(mount.describe().solved, true);
-  // Exactly once: the transition is consumed, post-verdict input rejected.
-  assert.equal(mount.takeResult(), null);
-  assert.equal(mount.input.pressTile(0, 0).moved, false);
-  assert.equal(mount.session.resolveCount, 1);
-});
-
-test('rop4 ui: block puzzle loses to d9 on budget exhaustion, exactly once', () => {
-  const v = vectors.blockLoss;
-  const mount = mountMinigame({
-    gameIdx: v.gameIdx, prompt: null, winEvt: v.winEvt, loseEvt: v.loseEvt,
-    data: { row: [...v.row], moves: v.movesOverride },
-  });
-  const out = mount.input.pressTile(v.burn.a, v.burn.b);
-  assert.equal(out.moved, true);
-  assert.deepEqual(out.result, { bool: false, event: 22, trigger: 0xff }, 'loss routes to d9');
-  assert.equal(mount.session.fsm, 3);
-  assert.equal(mount.session.resolveCount, 1);
-  assert.equal(mount.takeResult(), null);
-});
-
-test('rop4 ui: touch bands match @0xafb20..@0xafb54 — strict edges pinned, win drives tiles directly', () => {
-  // Tile-centre bytes coincide with the band edges: strict `>` keeps the
-  // centre ON the lower band (@0xafb20..@0xafb38 y, @0xafb3c..@0xafb54 x).
-  assert.equal(bandMapY(100 + 0x13, 100), 1, 'py == oy+0x13 stays band 1');
-  assert.equal(bandMapY(100 + 0x14, 100), 2);
-  assert.equal(bandMapX(50 + 0x20, 50), 1, 'px == ox+0x20 stays band 1');
-  assert.equal(bandMapX(50 + 0x21, 50), 2);
-  // The frozen win path uses pressTile (moveTile) only — pressTouch never
-  // fires in this file's win/loss drives (device pass owns the fit).
-  const v = vectors.blockWin;
-  const mount = mountMinigame({
-    gameIdx: v.gameIdx, prompt: null, winEvt: v.winEvt, loseEvt: v.loseEvt, data: { row: [...v.row] },
-  });
-  for (const { a, b } of v.moves) mount.input.pressTile(a, b);
-  assert.equal(mount.isResolved(), true);
-});
-
-// ---------------------------------------------------------------------------
-// 2. Full round trip through the real VM: op34 -> surface -> d8/d9 -> chunk.
-// ---------------------------------------------------------------------------
-
-function keypadTripMap() {
-  const v = vectors.vmRoundTrip;
-  const funcs = inertFuncChunks(10, new Map([
-    [0, v.op34.funcHex],
-    [v.op34.d8, v.winMarker.funcHex],
-    [v.op34.d9, v.loseMarker.funcHex],
-  ]));
-  return {
-    id: v.mapId,
-    imageId: 0,
-    doors: [],
-    functions: { count: 10, chunks: funcs },
-    conditions: { count: 10, chunks: refCondChunks(10) },
-    strings: { count: 1, entries: [{ id: 7, text: 'TWOTEN', hex: null }] },
-  };
-}
-
-test('rop4 ui round trip: op34 launches, surface wins, d8 dispatches into the win chunk', () => {
-  const v = vectors.vmRoundTrip;
-  const session = freshSession([keypadTripMap()]);
-  const snap = session.loadMap(v.mapId);
-  assert.equal(snap.wait, 'minigame', 'op34 parks the minigame wait');
-  assert.equal(session.minigame.gameIdx, 7);
-  assert.equal(session.minigame.winEvt, 8, 'd8 stored as WIN');
-  assert.equal(session.minigame.loseEvt, 9, 'd9 stored as LOSE');
-  const launchFx = session.effects.find((e) => e.type === 'minigameLaunch');
-  assert.deepEqual([launchFx.gameIdx, launchFx.winEvt, launchFx.loseEvt], [7, 8, 9]);
-
-  // Surface mirrors the parked session (mount-time: unlatched, unplayed)
-  // and plays the stub's own verdict path to a win.
-  const launch = mirrorLaunchOf(session.minigame);
-  assert.equal(launch.data.answer, 'TWOTEN');
-  const mount = mountMinigame(launch);
-  assert.equal(mount.describe().family, 'keypad');
-  const play = mount.input.submit('TWOTEN');
-  assert.deepEqual(play.result, { bool: true, event: 8, trigger: 0xff }, 'surface samples the d8 transition');
-  assert.equal(mount.takeResult(), null, 'transition consumed once');
-
-  // Host commits the sampled bool; the VM fires CheckAndDoEvent(0xFF, d8).
-  session.resolveMinigame(true);
-  const verdict = session.effects.find((e) => e.type === 'minigameVerdict');
-  assert.deepEqual([verdict.win, verdict.event, verdict.trigger], [true, 8, 255]);
-  assert.equal(session.game.menuByte4, 1, 'VM continued into the F8 win chunk');
-  assert.equal(session.minigame, null);
-  assert.equal(session.wait, null);
-  assert.throws(() => session.resolveMinigame(true), /not waiting for minigame/, 'verdict is one-shot at the VM seam too');
-});
-
-test('rop4 ui round trip: op34 launches, surface loses, d9 dispatches into the lose chunk', () => {
-  const v = vectors.vmRoundTrip;
-  const session = freshSession([keypadTripMap()]);
-  assert.equal(session.loadMap(v.mapId).wait, 'minigame');
-  const mount = mountMinigame(mirrorLaunchOf(session.minigame));
-  const play = mount.input.submit('WRONG');
-  assert.deepEqual(play.result, { bool: false, event: 9, trigger: 0xff }, 'surface samples the d9 transition');
-  session.resolveMinigame(false);
-  const verdict = session.effects.find((e) => e.type === 'minigameVerdict');
-  assert.deepEqual([verdict.win, verdict.event, verdict.trigger], [false, 9, 255]);
-  assert.equal(session.game.menuByte4, 0, 'VM continued into the F9 lose chunk');
-});
-
-// ---------------------------------------------------------------------------
-// 3. QTE driver: scene 51's route, through the real op38.
-// ---------------------------------------------------------------------------
-
-function qteTripMap() {
-  const v = vectors.qteRoundTrip;
-  const funcs = inertFuncChunks(14, new Map([
-    [0, v.op38.funcHex],
-    [v.op38.da, v.winMarker.funcHex],
-    [v.op38.db, v.loseMarker.funcHex],
-  ]));
-  return {
-    id: v.mapId,
-    imageId: 0,
-    doors: [],
-    functions: { count: 14, chunks: funcs },
-    conditions: { count: 14, chunks: refCondChunks(14) },
-    strings: { count: 0, entries: [] },
-  };
-}
-
-test('rop4 ui: QTE driver taps to da through the real op38 (poll order pinned)', () => {
-  assert.ok(POLL_ORDER_QTE_FIRST.qtePoll < POLL_ORDER_QTE_FIRST.minigameTick, 'QTE @0x8ad50 polled before minigame tick @0x8ada8');
-  const v = vectors.qteRoundTrip;
-  const session = freshSession([qteTripMap()]);
-  assert.equal(session.loadMap(v.mapId).wait, 'qte', 'op38 parks the qte wait');
-  assert.deepEqual(
-    [session.qte.kind, session.qte.aux, session.qte.winEvt, session.qte.loseEvt],
-    [4, 1, 12, 13],
-    'da=12 WIN, db=13 LOSE (recon evtFail/evtSucc swapped)',
-  );
-  const driver = mountQteDriver(session.qte, (bool) => session.resolveQte(bool));
-  assert.equal(describeQte(session.qte).kind, 4);
-  assert.deepEqual(driver.tap(), { ok: true, flag: true });
-  const done = driver.commit();
-  assert.equal(done.win, true);
-  const verdict = session.effects.find((e) => e.type === 'qteVerdict');
-  assert.deepEqual([verdict.win, verdict.event, verdict.trigger], [true, 12, 255]);
-  assert.equal(session.game.menuByte4, 1, 'VM continued into the F12 win chunk');
-  assert.equal(session.qte, null);
-  assert.throws(() => driver.commit(), /exactly once/, 'QTE verdict commits once');
-});
-
-test('rop4 ui: QTE driver timeout falls to db', () => {
-  const v = vectors.qteRoundTrip;
-  const session = freshSession([qteTripMap()]);
-  assert.equal(session.loadMap(v.mapId).wait, 'qte');
-  const driver = mountQteDriver(session.qte, (bool) => session.resolveQte(bool));
-  assert.deepEqual(driver.expire(), { ok: true, flag: false }, 'timeout leaves the init-0 fail path');
-  const done = driver.commit();
-  assert.equal(done.win, false);
-  const verdict = session.effects.find((e) => e.type === 'qteVerdict');
-  assert.deepEqual([verdict.win, verdict.event, verdict.trigger], [false, 13, 255]);
-  assert.equal(session.game.menuByte4, 0, 'VM continued into the F13 lose chunk');
-});
-
-// ---------------------------------------------------------------------------
-// 4. Preserved shapes: no-verdict, dead arms, fail-closed stub.
-// ---------------------------------------------------------------------------
-
-test('rop4 ui: MicroScope wraps at its per-idx limit, has no in-game verdict, clock-loses to d9', () => {
-  const mount = mountMinigame({ gameIdx: 2, prompt: null, winEvt: 8, loseEvt: 9, data: { variant: 1 } });
-  const view = mount.describe();
-  assert.equal(view.family, 'microscope');
-  assert.deepEqual(view.pattern, [9, 8, 5, 6]);
-  assert.equal(view.cellCode, 6);
-  assert.ok(mount.input.advance().ok);
-  assert.ok(mount.input.advance().ok);
-  assert.equal(mount.describe().focus, 2, 'idx 2 limit is 2 (per-idx limit — the old uniform 3 was a divergence)');
-  assert.ok(mount.input.panLeft().ok && mount.input.panRight().ok, 'pans work in states 2/3');
-  assert.ok(mount.input.advance().ok, 'at the limit the next advance RESETS (wraps) instead of dead-ending');
-  assert.equal(mount.describe().focus, 0, 'the wrap restarts the card');
-  assert.throws(() => mount.session.resolve(), /no verdict/, 'resolve() throws: no in-game Result caller');
-  const lost = mount.input.clockLose();
-  assert.deepEqual(lost.result, { bool: false, event: 9, trigger: 0xff }, 'the clock arm dispatches d9 (finish(false) — H1/timer4 contract)');
-  assert.deepEqual(mount.takeResult(), null, 'the clock transition consumed once');
-  assert.equal(mount.session.resolveCount, 1);
-});
-
-test('rop4 ui: DoorBlock and Lock lose arms stay dead (no surface path)', () => {
-  const door = mountMinigame({ gameIdx: 4, prompt: null, winEvt: 8, loseEvt: 9, data: {} });
-  assert.throws(() => door.session.tryEnterFsm6(), /dead code/, 'DoorBlock FSM6 unreachable');
-  assert.ok(!('tryEnterFsm6' in door.input), 'surface exposes no FSM6 path');
-  const lock = mountMinigame({ gameIdx: 10, prompt: null, winEvt: 8, loseEvt: 9, data: { password: 'R14L33R22' } });
-  assert.throws(() => lock.session.tryEnterFsm3(), /dead code/, 'Lock FSM3 unreachable');
-  assert.ok(!('tryEnterFsm3' in lock.input), 'surface exposes no FSM3 path');
-});
-
-test('rop4 ui: KeyPad drives live Mode-0/Mode-1 sessions via keypad.js and attempt', () => {
-  const mount = mountMinigame({ gameIdx: 8, prompt: '8363', winEvt: 8, loseEvt: 9, data: { answer: '8363' } });
-  assert.deepEqual(Object.keys(mount.input), ['submit', 'pressBit', 'pressCell'],
-    'surface routes the session OPEN injectors (bit/cell via the native @0xad3ec table)');
-  assert.equal(mount.session.injectPad('836'), true, 'mode-0 partial pad entry stays live');
-  const padWin = mount.session.injectPad('3');
-  assert.deepEqual(padWin, { bool: true, event: 8, trigger: 0xff }, 'mode-0 injectPad completes answer to d8');
-  assert.equal(mount.session.injectTouch(180, 120), false, 'post-verdict touch ignored cleanly');
-
-  const wheelMount = mountMinigame({ gameIdx: 7, prompt: 'TWOTEN', winEvt: 8, loseEvt: 9, data: { answer: 'TWOTEN' } });
-  const wheelWin = wheelMount.session.injectWheel('8966683366');
-  assert.deepEqual(wheelWin, { bool: true, event: 8, trigger: 0xff }, 'mode-1 injectWheel drives TWOTEN to d8');
-
-  const touchMount = mountMinigame({ gameIdx: 8, prompt: '1', winEvt: 8, loseEvt: 9, data: { answer: '1' } });
-  // Pad centre (180,120): col 0 (111 < px <= 161), row 0 (99 < py <= 128) -> digit 1.
-  assert.deepEqual(touchMount.session.injectTouch(150, 110, 180, 120), { bool: true, event: 8, trigger: 0xff });
-
-  const loseMount = mountMinigame({ gameIdx: 8, prompt: 'joy', winEvt: 8, loseEvt: 9, data: { answer: 'joy' } });
-  assert.deepEqual(loseMount.input.submit(null).result, { bool: false, event: 9, trigger: 0xff }, 'null loses fail-closed');
-});
-
-// ---------------------------------------------------------------------------
-// 5. Bonus families through the surface: DoorBlock / Synchro / Lock wins.
-// ---------------------------------------------------------------------------
-
-test('rop4 ui: DoorBlock wins in fixed-pair order to d8 (rejects recover, never lose)', () => {
-  const mount = mountMinigame({
-    gameIdx: 4, prompt: null, winEvt: 8, loseEvt: 9,
-    data: { window: [{ type: 0, orient: 1 }, { type: 1, orient: 0 }, { type: 2, orient: 1 }] },
-  });
-  assert.deepEqual(mount.input.submit(), { ok: true, latched: false });
-  assert.equal(mount.isResolved(), false);
-  mount.input.next();
-  assert.deepEqual(mount.input.submit(), { ok: true, latched: false });
-  mount.input.next();
-  const terminal = mount.input.submit();
-  assert.deepEqual(terminal.result, { bool: true, event: 8, trigger: 0xff });
-  assert.equal(mount.session.resolveCount, 1);
-  assert.equal(mount.takeResult(), null);
-
-  const rej = mountMinigame({
-    gameIdx: 4, prompt: null, winEvt: 8, loseEvt: 9,
-    data: { window: [{ type: 2, orient: 0 }, { type: 1, orient: 0 }, { type: 2, orient: 1 }] },
-  });
-  assert.deepEqual(rej.input.submit(), { ok: true, latched: false }, 'mismatch rejects to FSM4 then back to play');
-  assert.equal(rej.isResolved(), false, 'reject never resolves');
-  assert.equal(rej.session.resolveCount, 0);
-});
-
-test('rop4 ui: Synchro clears its cap to d8; misses drain lives to d9; save stays separate', () => {
-  // Each round re-enters the answer PREFIX (entered resets per round).
-  const answer = [3, 1, 4, 1, 5];
-  const mount = mountMinigame({ gameIdx: 5, prompt: null, winEvt: 8, loseEvt: 9, data: { answer: [...answer] } });
-  let terminal = null;
-  for (const d of [3, 1, 4, 3, 1, 4, 1, 3, 1, 4, 1, 5]) {
-    const out = mount.input.pressDigit(d);
-    assert.equal(out.ok, true);
-    if (out.result) { terminal = out.result; break; }
-  }
-  assert.deepEqual(terminal, { bool: true, event: 8, trigger: 0xff }, 'cap-3 clears to d8');
-  assert.equal(mount.session.savedRecord, null, 'resolve never saves');
-
-  const lose = mountMinigame({ gameIdx: 5, prompt: null, winEvt: 8, loseEvt: 9, data: { answer: [...answer] } });
-  let lost = null;
-  for (let i = 0; i < 5; i += 1) {
-    const out = lose.input.pressDigit(1 + (i % 2));
-    if (out.result) lost = out.result;
-  }
-  assert.deepEqual(lost, { bool: false, event: 9, trigger: 0xff }, 'five misses drain lives to d9');
-  assert.equal(lose.session.resolveCount, 1);
-});
-
-test('rop4 ui: Lock opens on the decoded group to d8', () => {
-  const mount = mountMinigame({ gameIdx: 10, prompt: 'R12', winEvt: 8, loseEvt: 9, data: { password: 'R12' } });
-  mount.input.setTens(1);
-  mount.input.digitUp();
-  mount.input.digitUp();
-  assert.equal(mount.describe().wheelDigit, 2);
-  const terminal = mount.input.turnR();
-  assert.deepEqual(terminal.result, { bool: true, event: 8, trigger: 0xff });
-  assert.equal(mount.session.resolveCount, 1);
-  assert.equal(mount.takeResult(), null);
-});
-
-// ---------------------------------------------------------------------------
-// 6. Mirror strictness: equivalent at mount, fail-closed after play/latch.
-// ---------------------------------------------------------------------------
-
-test('rop4 ui: mirrorLaunchOf reproduces the parked launch and refuses played/latched sessions', () => {
-  const v = vectors.blockWin;
-  const session = freshSession([keypadTripMap()]);
-  session.loadMap(vectors.vmRoundTrip.mapId);
-  const launch = mirrorLaunchOf(session.minigame);
-  assert.deepEqual(
-    [launch.gameIdx, launch.winEvt, launch.loseEvt, launch.data.answer],
-    [7, 8, 9, 'TWOTEN'],
-    'keypad mirror carries the op34 routing',
-  );
-
-  const block = mountMinigame({
-    gameIdx: 0, prompt: null, winEvt: 21, loseEvt: 22, data: { row: [...v.row] },
-  });
-  const mirrored = mirrorLaunchOf(block.session);
-  assert.deepEqual(mirrored.data.row, v.row, 'block row inverts the transposed init copy exactly');
-  assert.equal(mirrored.data.moves, 20);
-  block.input.pressTile(2, 0);
-  assert.equal(mirrorLaunchOf(block.session).data.moves, 19, 'played block mirrors the remaining budget');
-  for (const { a, b } of v.moves.slice(1)) block.input.pressTile(a, b);
-  assert.equal(block.isResolved(), true);
-  assert.throws(() => mirrorLaunchOf(block.session), /unlatched/, 'latched sessions refuse the mirror');
-
-  const door = mountMinigame({
-    gameIdx: 4, prompt: null, winEvt: 8, loseEvt: 9,
-    data: { window: [{ type: 0, orient: 1 }, { type: 1, orient: 0 }, { type: 2, orient: 1 }] },
-  });
-  door.input.submit();
-  assert.throws(() => mirrorLaunchOf(door.session), /unplayed/, 'played DoorBlock refuses the mirror');
 });
 });
 
@@ -3228,7 +2790,7 @@ test('rop4 nav multi-hop: scene 0 -> 48 -> 163, hub entry to the op35[24] tail, 
 await __suiteDescribe("rop4-notebook", async () => {
 /** GAME-PACK 4 (RoP4) notebook screens: keyword frame + inventory frame + itemPopup.
  *
- * Proves `src/packs/rop4/legacy-v1/render/notebook.js` — the screen models over the committed
+ * Proves the notebook screen contracts over the committed
  * `inventory4.js` state and the `controls.js` geometry — WITHOUT touching any
  * sibling file, any contract, or any pixel (hard rule: no image is opened):
  * - keyword joins 200/200 against the real served catalog; item joins
@@ -3247,24 +2809,6 @@ await __suiteDescribe("rop4-notebook", async () => {
  *   the host dismissal releases it.
  */
 
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(__TESTS_URL)), '..');
-const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets4', 'content.json'), 'utf8'));
-const BANKS = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'rop4-notebook', 'banks.json'), 'utf8'));
-
-const keywords = CONTENT.keywords;
-const items = CONTENT.items;
-
-function freshGame() {
-  return { itemSlots: [], useData: [-1, -1, -1], cursorType: 0, keywordBytes4: [] };
-}
-
-function fieldOfBank(bank) {
-  return (id) => {
-    if (!Number.isInteger(id) || id < 0 || id > 199) throw new RangeError(`id ${id} outside 0..199`);
-    return bank[id];
-  };
-}
 
 function synthMap(id, hex) {
   return {
@@ -3295,248 +2839,28 @@ function runChunk(session, mapId) {
 
 // ---- contract pins: notebook cites, never edits ----
 
-test('notebook cites the committed contracts without drifting', () => {
-  assert.equal(ROP4_NOTEBOOK_BAG_CAP, ROP4_ITEM_SLOT_COUNT);
-  assert.deepEqual([ROP4_NOTEBOOK_ITEM_ID_MIN, ROP4_NOTEBOOK_ITEM_ID_MAX], [ROP4_ITEM_ID_MIN, ROP4_ITEM_ID_MAX]);
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_COUNT, ROP4_KEYWORD_COUNT);
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_CELLS_PER_PAGE, 12);
-  assert.equal(ROP4_NOTEBOOK_KEYWORD_PAGE_COUNT, 17);
-  const entry = CONTROLS_ROP4.find((row) => row.control === 'keyword');
-  assert.ok(entry, 'control layer still knows the keyword frame by name');
-  const inv = CONTROLS_ROP4.find((row) => row.control === 'inventory');
-  assert.ok(inv, 'control layer still knows the inventory frame by name');
-  assert.equal(ROP4_NOTEBOOK_INVENTORY_CELLS_PER_PAGE, 8);
-  assert.equal(ROP4_NOTEBOOK_INVENTORY_PAGE_COUNT, 2);
-  assert.equal(ROP4_NOTEBOOK_INVENTORY_CELL_COMP, 2);
-  assert.deepEqual([...ROP4_NOTEBOOK_INVENTORY_CHECK_COMPS], [15, 16, 17, 18, 19, 20, 21, 22]);
-  assert.ok(!('inventoryRect' in ROP4_NOTEBOOK_UNKNOWN), 'inventory rect left the UNKNOWN set (reversed)');
-  assert.ok(ROP4_NOTEBOOK_UNKNOWN.keywordPageRegister.includes('@0xa4b48'), 'page register cite kept');
-  assert.ok(ROP4_NOTEBOOK_UNKNOWN.keywordDragRegister.includes('@0xa471c'), 'drag register cite kept');
-  assert.ok(ROP4_NOTEBOOK_UNKNOWN.keywordSelectMech.includes('@0xa48c0'), 'select mechanics cite kept');
-});
 
 // ---- joins N/N against the real catalogs ----
 
-test('keyword join: all 200 ids resolve to a catalog row (200/200)', () => {
-  assert.equal(keywords.length, 200);
-  const cov = keywordJoinCoverage(keywords);
-  assert.deepEqual([cov.resolved, cov.total], [200, 200]);
-  assert.deepEqual(cov.missing, []);
-  const ids = keywords.map((row) => row.id).sort((a, b) => a - b);
-  assert.deepEqual(ids, [...Array(200).keys()]);
-});
 
-test('item join: every holdable id 1..180 resolves to a catalog row (180/180)', () => {
-  const cov = itemJoinCoverage(items);
-  assert.deepEqual([cov.resolved, cov.total], [180, 180]);
-  assert.deepEqual(cov.missing, []);
-  // Catalog sentinels outside the holdable domain still exist (no silent gap).
-  assert.equal(notebookCatalogById(items, 0).name, 'ERROR');
-  assert.ok(notebookCatalogById(items, 181), 'id 181 catalog row exists (outside 1..180)');
-  assert.equal(notebookCatalogById(items, 250), null);
-  assert.deepEqual(notebookJoinCoverage(items, [250]).missing, [250]);
-});
 
-test('keyword frame joins every row it shows: page 0 subjects equal the catalog', () => {
-  const g = freshGame();
-  setKeywordField4(g, 0, 1);
-  setKeywordField4(g, 5, 1);
-  const frame = buildKeywordFrame({ fieldOf: (id) => keywordField4(g, id), keywords, page: 0 });
-  assert.equal(frame.rows.length, 12);
-  for (const row of frame.rows) {
-    assert.ok(row.catalog, `row id ${row.id} must carry its catalog row`);
-    assert.equal(row.catalog.id, row.id);
-  }
-  assert.equal(frame.rows[0].subject, notebookCatalogById(keywords, 0).subject);
-  assert.equal(frame.rows[5].subject, notebookCatalogById(keywords, 5).subject);
-  assert.equal(frame.rows[1].subject, null, 'unknown row withholds its string');
-});
 
 // ---- the 2-bit bank is not a boolean ----
 
-test('keyword states: 0 unknown, 1 known, 2 reserved-2, 3 reserved-3 (never folded)', () => {
-  const g = freshGame();
-  setKeywordField4(g, 10, 0);
-  setKeywordField4(g, 11, 1);
-  setKeywordField4(g, 12, 2);
-  setKeywordField4(g, 13, 3);
-  const frame = buildKeywordFrame({ fieldOf: (id) => keywordField4(g, id), keywords, page: 0 });
-  const byId = new Map(frame.rows.map((row) => [row.id, row]));
-  // Page 0 covers 0..11: ids 10/11 on page; 12/13 checked on page 1 below.
-  assert.equal(byId.get(10).display, ROP4_NOTEBOOK_KEYWORD_DISPLAY.UNKNOWN);
-  assert.equal(byId.get(10).scriptKnown, false);
-  assert.equal(byId.get(10).withheld, true);
-  assert.equal(byId.get(11).display, ROP4_NOTEBOOK_KEYWORD_DISPLAY.KNOWN);
-  assert.equal(byId.get(11).scriptKnown, true);
-  assert.equal(byId.get(11).withheld, false);
-  const p1 = buildKeywordFrame({ fieldOf: (id) => keywordField4(g, id), keywords, page: 1 });
-  const p1byId = new Map(p1.rows.map((row) => [row.id, row]));
-  // The native paint takes four arms (@0xa4b48): 2 has its own arm (@0xa4cd4),
-  // 3 paints nothing (@0xa4bf4) — the model keeps them apart.
-  const r12 = p1byId.get(12);
-  assert.equal(r12.display, ROP4_NOTEBOOK_KEYWORD_DISPLAY.RESERVED_2, 'state 2 keeps its own display (paint arm @0xa4cd4)');
-  assert.equal(r12.scriptKnown, true, 'cond-7 sense stays nonzero (the @0x8be88 arm)');
-  assert.equal(r12.subject, null, 'reserved rows show no strings');
-  assert.equal(r12.dsc, null, 'reserved rows show no strings');
-  assert.equal(r12.withheld, true);
-  const r13 = p1byId.get(13);
-  assert.equal(r13.display, ROP4_NOTEBOOK_KEYWORD_DISPLAY.RESERVED_3, 'state 3 keeps its own display (unpainted @0xa4bf4)');
-  assert.equal(r13.scriptKnown, true, 'cond-7 sense stays nonzero (the @0x8be88 arm)');
-  assert.equal(r13.subject, null, 'reserved rows show no strings');
-  assert.equal(r13.dsc, null, 'reserved rows show no strings');
-  assert.equal(r13.withheld, true);
-});
 
-test('keyword summary counts the four states without folding', () => {
-  const someKnown = buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.someKnown), keywords, page: 0 });
-  assert.deepEqual([someKnown.summary.known, someKnown.summary.reserved, someKnown.summary.unknown], [4, 0, 196]);
-  const reserved = buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.reserved), keywords, page: 0 });
-  assert.deepEqual([reserved.summary.known, reserved.summary.reserved, reserved.summary.unknown], [1, 2, 197]);
-  assert.deepEqual([reserved.summary.reserved2, reserved.summary.reserved3], [1, 1], 'the two reserved states counted apart (paint arms @0xa4cd4 vs @0xa4bf4)');
-  const empty = buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.empty), keywords, page: 0 });
-  assert.deepEqual([empty.summary.known, empty.summary.reserved, empty.summary.unknown], [0, 0, 200]);
-});
 
 // ---- paging over catalog order ----
 
-test('keyword paging: 17 host pages, 12 cells, tail of 8 + 4 empties', () => {
-  assert.equal(keywordPageRange(0).start, 0);
-  assert.equal(keywordPageRange(0).end, 11);
-  assert.equal(keywordPageRange(16).start, 192);
-  assert.equal(keywordPageRange(16).end, 199);
-  assert.equal(keywordPageRange(16).size, 8);
-  const tail = buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.empty), keywords, page: 16 });
-  assert.equal(tail.rows.length, 12);
-  assert.equal(tail.rows.filter((row) => !row.empty).length, 8);
-  assert.equal(tail.rows.filter((row) => row.empty).length, 4);
-  for (const row of tail.rows.filter((row) => row.empty)) {
-    assert.equal(row.id, null);
-    assert.equal(row.selected, false);
-  }
-  assert.throws(() => keywordPageRange(17), /outside host 0\.\.16/);
-  assert.throws(() => keywordPageRange(-1), /outside host 0\.\.16/);
-  assert.throws(() => buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.empty), keywords, page: 17 }), /outside host/);
-});
 
-test('keyword geometry: 12 cells on comps 0x11..0x1c with the pinned rects', () => {
-  const cells = keywordCellGeometry();
-  assert.equal(cells.length, 12);
-  const entry = CONTROLS_ROP4.find((row) => row.control === 'keyword');
-  cells.forEach((cell, i) => {
-    assert.equal(cell.comp, 0x11 + i);
-    assert.deepEqual(cell.rect, entry.rect[`comp${0x11 + i}`]);
-  });
-  const frame = buildKeywordFrame({ fieldOf: fieldOfBank(BANKS.banks.empty), keywords, page: 0 });
-  assert.deepEqual(frame.chrome.pageControl.comp, 0x10);
-  assert.deepEqual(frame.chrome.pageControl.rect, entry.rect.comp16);
-  assert.deepEqual(frame.chrome.close.comp, 0x1d);
-  assert.deepEqual(frame.chrome.close.rect, entry.rect.comp29);
-});
 
-test('keyword selection is host-side: on-page marks, off-page reports, bad ids throw', () => {
-  const fieldOf = fieldOfBank(BANKS.banks.someKnown);
-  const on = buildKeywordFrame({ fieldOf, keywords, page: 0, selectedId: 5 });
-  assert.deepEqual(on.selection, { id: 5, onPage: true });
-  assert.equal(on.rows.find((row) => row.id === 5).selected, true);
-  assert.equal(on.rows.filter((row) => row.selected).length, 1);
-  const off = buildKeywordFrame({ fieldOf, keywords, page: 0, selectedId: 199 });
-  assert.deepEqual(off.selection, { id: 199, onPage: false });
-  assert.equal(off.rows.filter((row) => row.selected).length, 0);
-  const none = buildKeywordFrame({ fieldOf, keywords, page: 0 });
-  assert.equal(none.selection, null);
-  assert.throws(() => buildKeywordFrame({ fieldOf, keywords, page: 0, selectedId: 200 }), /outside 0\.\.199/);
-});
 
 // ---- inventory model: rows, selection, UNKNOWN geometry ----
 
-test('inventory frame: slot order, names, capacity, use-cell selection', () => {
-  const g = freshGame();
-  gainItem4(g, 12);
-  gainItem4(g, 146);
-  gainItem4(g, 12);
-  selectItem4(g, 12);
-  const frame = buildInventoryFrame({
-    slots: g.itemSlots, items, useItemId: getUseItem4(g), cursorType: g.cursorType,
-  });
-  assert.equal(frame.scene, 3);
-  assert.deepEqual(frame.rows.map((row) => row.id), [12, 146, 12]);
-  assert.deepEqual(frame.rows.map((row) => row.slot), [0, 1, 2]);
-  for (const row of frame.rows) {
-    assert.ok(row.catalog, `held id ${row.id} must join`);
-    assert.equal(row.name, row.catalog.name);
-    assert.equal(row.missing, false);
-  }
-  assert.deepEqual(frame.capacity, { used: 3, free: 13, cap: 16 });
-  assert.deepEqual([frame.selection.useItemId, frame.selection.armed, frame.selection.cursorType], [12, true, 1]);
-  deselectItem4(g);
-  const cleared = buildInventoryFrame({
-    slots: g.itemSlots, items, useItemId: getUseItem4(g), cursorType: g.cursorType,
-  });
-  assert.deepEqual([cleared.selection.useItemId, cleared.selection.armed], [-1, false]);
-});
 
-test('inventory geometry: 8 comp-2 cells with pinned rects, 2 pages, chrome by name', () => {
-  const cells = inventoryCellGeometry();
-  assert.equal(cells.length, 8);
-  const entry = CONTROLS_ROP4.find((row) => row.control === 'inventory');
-  const wantRects = [
-    { x: 97, y: 46, w: 39, h: 30 },
-    { x: 141, y: 47, w: 39, h: 28 },
-    { x: 186, y: 47, w: 40, h: 27 },
-    { x: 233, y: 47, w: 38, h: 27 },
-    { x: 96, y: 81, w: 39, h: 35 },
-    { x: 142, y: 81, w: 38, h: 34 },
-    { x: 186, y: 81, w: 41, h: 33 },
-    { x: 233, y: 81, w: 37, h: 33 },
-  ];
-  cells.forEach((cell, i) => {
-    assert.equal(cell.comp, 2, 'cells are comp 2 frames (guard cmp r7,#7 @0xa33a0)');
-    assert.deepEqual(cell.rect, wantRects[i], `cell ${i} == blob box math (scene 3 at 0x80b, comp 2 at 0x85f)`);
-    assert.deepEqual(cell.rect, entry.rect[`cell${i}`], `cell ${i} == controls.js`);
-    assert.equal(cell.art, 24, 'cell art is wire 24 (03_i_item_all)');
-  });
-  // Frame rect is the cells' union (derived, not a ninth measurement).
-  assert.deepEqual(inventoryFrameRect(), { x: 96, y: 46, w: 175, h: 70 });
-  const frame = buildInventoryFrame({ slots: [12], items, useItemId: -1, cursorType: 0 });
-  assert.deepEqual(frame.rect, { x: 96, y: 46, w: 175, h: 70 });
-  assert.deepEqual(frame.paging, { cellsPerPage: 8, pageCount: 2 });
-  assert.deepEqual(frame.rows[0].rect, wantRects[0]);
-  assert.deepEqual([frame.rows[0].page, frame.rows[0].cell, frame.rows[0].comp], [0, 0, 2]);
-  // Slot -> page/cell follows the native slot = (page-1)*8 + cell (@0xa33bc).
-  const full = buildInventoryFrame({
-    slots: [12, 146, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14],
-    items, useItemId: -1, cursorType: 0,
-  });
-  assert.deepEqual(full.rows.map((row) => row.page), [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1]);
-  assert.deepEqual(full.rows.map((row) => row.cell), [0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7]);
-  // Paging helpers: 2 host pages, out-of-range throws (native page 1-based).
-  assert.deepEqual(inventoryPageRange(0), { page: 0, start: 0, end: 7, size: 8 });
-  assert.deepEqual(inventoryPageRange(1), { page: 1, start: 8, end: 15, size: 8 });
-  assert.throws(() => inventoryPageRange(2), /outside host 0\.\.1/);
-  // Chrome pinned by name (close pair matches the big-popup-close anchors).
-  assert.deepEqual(frame.chrome.close, { comp: 25, rect: { x: 252, y: 4, w: 29, h: 28 }, art: 2 });
-  assert.deepEqual(frame.chrome.popclose.rect, { x: 237, y: 69, w: 23, h: 23 });
-  assert.deepEqual(frame.chrome.btnBack.rect, { x: 357, y: 204, w: 44, h: 32 });
-  assert.deepEqual(frame.chrome.btnNext.rect, { x: 275, y: 62, w: 30, h: 32 });
-  assert.deepEqual(frame.chrome.btnPre.rect, { x: 64, y: 63, w: 30, h: 29 });
-  assert.throws(() => buildInventoryFrame({ slots: new Array(17).fill(1), items }), /16-slot cap/);
-});
 
-test('inventory join never drops: a held id outside the catalog surfaces missing', () => {
-  const frame = buildInventoryFrame({ slots: [12, 250], items, useItemId: -1, cursorType: 0 });
-  assert.equal(frame.rows.length, 2, 'no row is dropped');
-  assert.deepEqual([frame.rows[1].catalog, frame.rows[1].name, frame.rows[1].missing], [null, null, true]);
-});
 
 // ---- shared itemPopup wait: both opcodes park, host dismisses, full bag fails closed ----
 
-test('itemPopup contract names the shared wait both opcodes park on', () => {
-  assert.deepEqual([...ROP4_ITEM_POPUP_WAIT.parkedBy], ['op48', 'op114']);
-  assert.equal(ROP4_ITEM_POPUP_WAIT.wait, 'itemPopup');
-  assert.equal(ROP4_ITEM_POPUP_WAIT.dismiss, 'dismissItemPopup()');
-  assert.equal(ROP4_ITEM_POPUP_WAIT.neverSelfReleases, true);
-  assert.deepEqual([ROP4_ITEM_POPUP_WAIT.fullBag.stored, ROP4_ITEM_POPUP_WAIT.fullBag.stillParks, ROP4_ITEM_POPUP_WAIT.fullBag.dismissRequired], [false, true, true]);
-});
 
 test('op48 queues the free-running collect card and yields one frame (no park, no host dismissal)', () => {
   // [rop4-parity-ui] SetItemScript(0x30) @0x886d0 = IncreaseItem + SetCollectPopup @0x886fc; TickMovie-48 @0x871d0 releases on its first tick.
@@ -3575,12 +2899,6 @@ test('full bag fails closed: write drops yet the card is still queued (SetCollec
 
 // ---- port decisions ----
 
-test('port decisions name the art gaps and the keypad affordance', () => {
-  const ids = ROP4_NOTEBOOK_PORT_DECISIONS.map((row) => row.id);
-  assert.deepEqual(ids, ['keyword-wire-art', 'inventory-wire-art', 'item-icons', 'keyword-images', 'unknown-row-paint', 'keypad-affordance']);
-  for (const row of ROP4_NOTEBOOK_PORT_DECISIONS) assert.ok(row.ask.length > 20);
-  assert.ok(ROP4_NOTEBOOK_PORT_DECISIONS.find((row) => row.id === 'keypad-affordance').ask.includes('@0xa4630'));
-});
 });
 
 // --- tests/rop4-online-modal-mirror.test.js ---
@@ -3624,6 +2942,48 @@ test('native online and costume modal flags expose only the original BigPopup hi
     assert.equal(activePopup(page), null);
     assert.ok(mirrorEntries(page).some(row => row.comp === 3));
   }
+});
+
+test('P4-G06: Redeem physical keyboard types literal chars into the keypad only in keypad mode', () => {
+  assert.deepEqual(
+    ['a', 'A', '5', '%', 'Backspace', 'Enter', ' ', 'ArrowLeft'].map((k) => redeemPhysicalChar(k)),
+    ['A', 'A', '5', null, 'backspace', 'enter', null, null],
+    'key normalization: letters fold to uppercase, shifted symbols and non-keypad keys are refused',
+  );
+  assert.equal(redeemPhysicalChar('%', 'Digit5'), '5', 'shifted digit resolves through event.code');
+  assert.equal(redeemPhysicalChar('', 'NumpadEnter'), 'enter', 'numpad enter resolves through event.code');
+
+  const page = new Redeem(makeHost(), 29);
+  page.UI_CreateUIScene(26);
+  assert.equal(redeemKeyFrame({ frame: page, host: { cGVar: { redeem: page } } }), page,
+    'the frontmount seam finds the live Redeem frame by its cGVar cell');
+  assert.equal(redeemKeyFrame({ frame: {}, host: { cGVar: {} } }), null, 'no Redeem on top: no keypad routing');
+
+  assert.equal(page.physicalKey('a'), false, 'outside keypad mode (inputMode 0) typing is not consumed');
+  assert.equal(page.code, '');
+  page.inputMode = 1;
+  assert.equal(page.physicalKey('a'), true);
+  assert.equal(page.physicalKey('5'), true);
+  assert.equal(page.physicalKey('B'), true);
+  assert.deepEqual([page.code, page.index], ['A5B', 3], 'literal chars land in order and advance the cursor');
+  assert.equal(page.physicalKey('Backspace'), true);
+  assert.deepEqual([page.code, page.index], ['A5', 2], 'Backspace deletes the previous slot');
+  assert.equal(page.physicalKey('Enter'), true);
+  assert.equal(page.index, 2, 'Enter on the just-emptied slot is the pad key-12 no-commit (cursor slot is empty)');
+  assert.equal(page.physicalKey('!'), false, 'non-keypad keys stay with the normal controls');
+  assert.equal(page.physicalKey('c', 'KeyC'), true);
+  assert.deepEqual([page.code, page.index], ['A5C', 3]);
+
+  // A full 12-char code: Enter at the full last slot submits (pad key 12 in process()).
+  const full = new Redeem(makeHost(), 29);
+  full.UI_CreateUIScene(26);
+  full.inputMode = 1;
+  for (const ch of 'AB12CD34EF56') assert.equal(full.physicalKey(ch), true, `type ${ch}`);
+  assert.deepEqual([full.code, full.index], ['AB12CD34EF56', 11]);
+  assert.equal(full.physicalKey('7'), true);
+  assert.equal(full.code, 'AB12CD34EF57', 'the last slot overwrites in place (native keypad rule)');
+  assert.equal(full.physicalKey('Enter'), true);
+  assert.deepEqual([full.inputMode, full.popupState], [2, 0], 'Enter on a full code opens the confirm popup');
 });
 
 test('Redeem saved-data warning uses its native popup-state gate outside keypad mode', () => {

@@ -1,21 +1,22 @@
 // Consolidated unit suite (15 source files): tests/unit/rop3/rop3-slices-s01-12-p3.test.js
 import { describe as __suiteDescribe } from 'node:test';
 import { createRoP3AudioAdapter } from '../../../src/packs/rop3/core/audio-policy.js';
-import { createRoP3Boot } from '../../../src/packs/rop3/core/boot.js';
+import { createRoP3Boot } from '../../../src/packs/rop3/host/boot.js';
 import { setActiveRoP3PatchPolicy, STRICT_ROP3_PATCH_POLICY } from '../../../src/packs/rop3/core/patches/policy.js';
-import { createRoP3PlayClock, incTimeLCntRoP3, playtimeAdvanceRoP3, playtimePauseRoP3, playtimeStartRoP3 } from '../../../src/packs/rop3/core/saves.js';
+import { createRoP3PlayClock, playtimePauseRoP3 } from '../../../src/packs/rop3/core/saves.js';
 import { paintRoP3HfPage, paintRoP3HfText } from '../../../src/packs/rop3/render/mainmenu.js';
 import { drawRoP3Page, layoutRoP3Text } from '../../../src/packs/rop3/render/text.js';
 import { createRoP3RunDriver, createRoP3TitleAdapter } from '../../../src/packs/rop3/ui/index.js';
 import { createBitmapFont } from '../../../src/render/font.js';
 import { bootPack3 as __imp_0_bootPack3 } from '../../helpers/rop3-boot-fixture.js';
+import { createRop3HostContext } from '../../helpers/rop3-host-test-harness.js';
 import { reachPregameLeaf } from '../../helpers/rop3-s07-pregame-route.js';
+import { createRop3SessionHost } from '../../../src/packs/rop3/host/session.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import vm, { runInNewContext } from 'node:vm';
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
 
 const __TRACKED_GLOBALS = [
@@ -50,6 +51,52 @@ function __restoreGlobals(snap) {
     if (process.env[k] !== v) process.env[k] = v;
   }
 }
+
+/**
+ * Boot the modular Pack-3 host exactly as the pack entrypoint does
+ * (`createRop3SessionHost`), over a block's fake DOM/canvas. The net port
+ * serves the staged `assets3` JSON from disk; the input port projects pointer
+ * client coordinates onto the 240x400 logical frame.
+ * @param {{ canvas: any, doc: any, win?: any, jsonBase: string }} options
+ * @returns {Promise<any>} the live pack instance
+ */
+async function bootModularPackHost({ canvas, doc, win = null, jsonBase }) {
+  const ports = {
+    diag: { setStatus() {}, reportError() {} },
+    input: {
+      projectClientPoint(event) {
+        const rect = typeof canvas.getBoundingClientRect === 'function'
+          ? canvas.getBoundingClientRect()
+          : { left: 0, top: 0, width: canvas.width ?? 240, height: canvas.height ?? 400 };
+        const width = rect.width || 240;
+        const height = rect.height || 400;
+        return {
+          x: Math.floor(((Number(event?.clientX) || 0) - rect.left) * 240 / width),
+          y: Math.floor(((Number(event?.clientY) || 0) - rect.top) * 400 / height),
+        };
+      },
+      isPrimaryButton: (event) => event?.button === 0,
+      bindGestureBoundary: () => ({ flush() {} }),
+      isEditableTarget: () => false,
+    },
+    net: {
+      fetchJson: async (name) => JSON.parse(fs.readFileSync(path.join(jsonBase, name), 'utf8')),
+    },
+    surface: { canvas },
+  };
+  const instance = createRop3SessionHost(ports, { doc, win });
+  await instance.boot();
+  return instance;
+}
+
+/** Inert terminal adapter for pump frames with no gameover/credits owner. */
+const IDLE_TERMINAL = Object.freeze({
+  status: () => ({ mounted: false, running: false, freed: false }),
+  paint() {},
+  tick() {},
+  unmount() {},
+  handleKey() { return 'inert'; },
+});
 
 // --- tests/rop3-s07-r2-02-title-menu-handoff.test.js ---
 {
@@ -127,37 +174,14 @@ async function createHarness() {
     renderer, fetchJson, href: 'http://localhost/?game=3', splash: true,
   });
 
-  let rop3TitleObserved = null;
-  const rop3Host = { audio: audioAdapter };
-  const canvas = canvasEl;
-  const titleOnPhase = (phase, opts) => {
-    const prev = rop3TitleObserved;
-    rop3TitleObserved = String(phase);
-    canvas.dataset.rop3TitlePhase = String(phase);
-    if (phase === 'title') { canvas.dataset.rop3State = 'title'; canvas.dataset.rop3VmState = 'title'; }
-    try {
-      if (phase === 'menu' && prev !== 'start-cancel' && opts?.silent !== true) rop3Host.audio.handle({ type: 'menu', menu: 'main', phase: 'open' });
-      else if (phase === 'start') rop3Host.audio.handle({ type: 'menu', menu: 'start', phase: 'open' });
-      else if (phase === 'start-cancel') rop3Host.audio.handle({ type: 'menu', menu: 'start', phase: 'cancel' });
-    } catch (error) {
-      canvas.dataset.rop3AudioDrainError = String(error?.message ?? error);
-    }
-  };
-
+  const { c } = createRop3HostContext({ rop3: boot, canvas: canvasEl, renderer });
+  c.state.session.host.audio = audioAdapter;
   const hostSession = {
-    titleOnPhase: (phase, opts) => titleOnPhase(phase, opts),
+    titleOnPhase: (phase, opts) => c.state.session.sessionObj.titleOnPhase(phase, opts),
     titleHasSave: () => false,
     titleActivate: () => {},
   };
-
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const nativeMatch = appSrc.match(/titleNative:\s*\{([\s\S]*?)\n\s{6}\},/);
-  assert.ok(nativeMatch, 'titleNative must be present in src/app.js');
-  const makeTitleNative = new Function(
-    'rop3', 'rop3Host', 'canvas', 'rop3OptionCells',
-    `return { ${nativeMatch[1]} };`
-  );
-  const titleNative = makeTitleNative(boot, rop3Host, canvas, () => []);
+  const titleNative = c.state.session.hostCtx.titleNative;
 
   const title = createRoP3TitleAdapter({
     canvas: canvasEl,
@@ -430,22 +454,11 @@ test('S07-R2-03: Title_Render advances cells only on even counters; pre-game sli
 });
 
 test('S07-R2-03: rop3GameSlice sets rop3SliceBusy during pre-game paints, preventing duplicate stepMainFrame and audio polls', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const sliceMatch = appSrc.match(/async function rop3GameSlice\(\) \{([\s\S]*?)\n    \}/);
-  assert.ok(sliceMatch, 'rop3GameSlice found in src/app.js');
-
   let finishPaint = null;
   let pollCount = 0;
   let mainFrameSteps = 0;
-
-  const mockBoot = {
-    stepMainFrame() {
-      mainFrameSteps += 1;
-      return mainFrameSteps;
-    },
-  };
-
   let tickStarted = 0;
+
   const mockTitleAdapter = {
     tick() {
       tickStarted += 1;
@@ -454,49 +467,38 @@ test('S07-R2-03: rop3GameSlice sets rop3SliceBusy during pre-game paints, preven
       });
     },
   };
-
   const mockAudio = {
     poll() {
       pollCount += 1;
     },
   };
 
-  const canvas = { dataset: {} };
-  const ctx = {
-    rop3SliceBusy: false,
-    rop3: { stepMainFrame: () => mockBoot.stepMainFrame() },
-    rop3RoomWallPendingMs: undefined,
-    rop3RoomWallFracMs: 0,
-    rop3GameStarted: false,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3AppHidden: false,
-    rop3Host: {
-      title: mockTitleAdapter,
-      audio: mockAudio,
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: {},
+      stepMainFrame() {
+        mainFrameSteps += 1;
+        return mainFrameSteps;
+      },
     },
-    canvas,
-  };
-
-  // Construct rop3GameSlice in mock context
-  const runSlice = new Function(
-    'ctx',
-    `with (ctx) {
-      return async function rop3GameSlice() {
-        ${sliceMatch[1]}
-      };
-    }`
-  )(ctx);
+    canvas: { dataset: {}, width: 240, height: 400 },
+    hostAdapters: { title: mockTitleAdapter, audio: mockAudio },
+  });
+  c.state.session.gameStarted = false;
+  c.state.frame.roomWallPendingMs = undefined;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.appHidden = false;
+  c.state.shell.shell = { front: null, collection: null, titleLeaf: null, leaf: null, menu: null };
 
   // First call to rop3GameSlice begins pre-game tick
-  const p1 = runSlice();
-  assert.equal(ctx.rop3SliceBusy, true, 'rop3SliceBusy must be true while pre-game slice is in flight');
+  const p1 = c.rop3GameSlice();
+  await Promise.resolve();
+  assert.equal(c.state.frame.sliceBusy, true, 'rop3SliceBusy must be true while pre-game slice is in flight');
   assert.equal(mainFrameSteps, 1, 'stepMainFrame ran once');
   assert.equal(tickStarted, 1, 'title tick started');
 
   // Second call while first is in-flight: must be rejected by rop3SliceBusy
-  const p2 = runSlice();
+  const p2 = c.rop3GameSlice();
   assert.equal(mainFrameSteps, 1, 'stepMainFrame must NOT run again while slice is busy');
   assert.equal(tickStarted, 1, 'title tick must NOT run again');
 
@@ -504,69 +506,80 @@ test('S07-R2-03: rop3GameSlice sets rop3SliceBusy during pre-game paints, preven
   finishPaint();
   await Promise.all([p1, p2]);
 
-  assert.equal(ctx.rop3SliceBusy, false, 'rop3SliceBusy reset after slice finishes');
+  assert.equal(c.state.frame.sliceBusy, false, 'rop3SliceBusy reset after slice finishes');
   assert.equal(pollCount, 1, 'audio.poll ran exactly once, not duplicated');
   assert.equal(mainFrameSteps, 1, 'stepMainFrame remained 1');
 });
-
-function productionPumpSource() {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const extract = (name, isAsync) => {
-    const body = appSrc.match(new RegExp(`${isAsync ? 'async ' : ''}function ${name}\\([^]*?\\n    \\}`));
-    assert.ok(body, `${name} is present in src/app.js`);
-    return body[0];
-  };
-  // timerCB @0x7ea48 and MyTimer_setTimerAfterPaint @0x7e94c, as the host pump.
-  return `${extract('rop3GameSlice', true)}\n${extract('rop3Pump', false)}`;
-}
 
 function hostPump() {
   let wall = 1000;
   let releasePaint = null;
   const pending = new Promise((resolve) => { releasePaint = resolve; });
   const counts = { steps: 0, polls: 0, pops: 0, menus: 0, saves: 0 };
-  const c = vm.createContext({
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    Number,
-    Math,
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3AppHidden: false,
-    rop3: { session: { _hostPumpDeadline: 1001 }, stepMainFrame: () => { counts.steps += 1; return counts.steps; } },
-    rop3SliceBusy: false,
-    rop3GameStarted: false,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
+  const { c } = createRop3HostContext({
+    rop3: {
+      session: { _hostPumpDeadline: 1001 },
+      stepMainFrame() {
+        counts.steps += 1;
+        return counts.steps;
+      },
+    },
+    canvas: { dataset: {}, width: 240, height: 400 },
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame() {} },
+    nowMs: () => wall,
+    perfNowMs: () => wall,
+    rop3WallNow: () => wall,
+    rop3MonotonicNow: () => wall,
+    hostAdapters: {
       saves: {
         quickSavePopup: { deferred: false },
         advanceSave() { counts.saves += 1; },
         consumePendingTouch() {},
       },
-      title: { tick: () => pending },
+      title: { tick: () => pending, paint() {} },
       audio: { poll: () => { counts.polls += 1; } },
+      gameover: IDLE_TERMINAL,
+      credits: IDLE_TERMINAL,
     },
-    rop3Mini: null,
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3PumpPerfLastMs: 1000,
-    rop3RoomWallPendingMs: undefined,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
-    rop3WallNow: () => wall,
-    rop3PlaytimeSlice: () => {},
-    rop3GameMenuSlice: () => { counts.menus += 1; },
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => { counts.pops += 1; },
-    rop3QuickSaveBandSlice: () => {},
-    rop3PaintFrame: () => {},
-    rop3SyncElementFrameRate: () => { c.rop3FramePeriodMs = 100; },
-    requestAnimationFrame: () => {},
-    canvas: { dataset: {} },
   });
-  vm.runInContext(productionPumpSource(), c);
+  // Count the production MissionData_drawPop slice by its dataset write; the
+  // pump calls the lane function directly, so a context seam would not see it.
+  const dataset = new Proxy({}, {
+    set(target, key, value) {
+      if (key === 'rop3MissionPop') counts.pops += 1;
+      target[key] = value;
+      return true;
+    },
+  });
+  c.canvas.dataset = dataset;
+  c.state.session.gameStarted = false;
+  c.state.frame.pumpLastTs = 1000;
+  c.state.frame.pumpWallLastMs = 1000;
+  c.state.frame.pumpPerfLastMs = 1000;
+  c.state.frame.roomWallPendingMs = undefined;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.periodMs = 50;
+  c.state.mini.active = null;
+  c.state.shell.shell = {
+    front: null,
+    collection: null,
+    titleLeaf: null,
+    leaf: null,
+    menu: { outOfGame: true, paper: { paperMot: 0x11 }, tab: 0, snapshot: null, ui: { gmUiState: 3 } },
+  };
+  c.rop3PlaytimeSlice = () => {};
+  // The out-of-game GameMenu painter: one call per pump delivery; clearing the
+  // menu here leaves the title owner to the frame's Process phase.
+  c.rop3.paintCollectionFrame = async () => {
+    counts.menus += 1;
+    c.state.shell.shell.menu = null;
+    return { events: [], paperMot: 0x11, state: 3 };
+  };
+  c.rop3QuickMenuSlice = () => {};
+  c.rop3NotebookSlice = () => {};
+  c.rop3QuickSaveBandSlice = () => {};
+  c.rop3PaintFrame = () => {};
   return {
     c,
     counts,
@@ -577,7 +590,7 @@ function hostPump() {
 
 test('S07-R2-03: production rop3Pump serializes timerCB and arms from the completion clock (0x7ea48, 0x7e94c)', async () => {
   const host = hostPump();
-  host.c.rop3Pump(1000);
+  const firstFrame = host.c.rop3Pump(1000);
   assert.equal(host.counts.steps, 1, 'one MainFrame_Process');
   assert.equal(host.counts.pops, 0, 'MissionData_drawPop waits for owner paint (S17-V01)');
   assert.equal(host.counts.menus, 1, 'one menu slice');
@@ -600,13 +613,15 @@ test('S07-R2-03: production rop3Pump serializes timerCB and arms from the comple
   // The completing callback reads the period SetElementFunc stored during Render.
   host.setWall(1200);
   host.releasePaint();
+  await firstFrame;
   for (let i = 0; i < 8; i += 1) await Promise.resolve();
   assert.equal(host.counts.polls, 1, 'the post-flush poll runs once, after the paint');
   assert.equal(host.counts.pops, 1, 'one MissionData_drawPop after owner paint completes');
   assert.equal(host.counts.steps, 1);
   assert.equal(host.c.rop3.session._hostFrameSeq, 1);
-  // frameStart 1000, completion 1200, elapsed 200; period updated to 100.
-  // delay = max(100, 200 + 10) = 210, deadline = 1210. MyTimer_setTimerAfterPaint @0x7e978/@0x7e9b0.
+  // frameStart 1000, completion 1200, elapsed 200; the title sync keeps the
+  // 50 ms period. delay = max(50, 200 + 10) = 210, deadline = 1210.
+  // MyTimer_setTimerAfterPaint @0x7e978/@0x7e9b0.
   assert.equal(host.c.rop3.session._hostPumpDeadline, 1210);
   assert.equal(host.c.canvas.dataset.rop3HostError, undefined);
 });
@@ -640,44 +655,41 @@ test('S07-R2-03: QuitMenu tick returns the owner paint promise (QuitMenu_Render 
 
 test('S07-R2-03: pump deadline isolates frameStart clock domain from completion clock domain (0x7ea48, 0x7e94c)', async () => {
   let wall = 2766;
-  const c = vm.createContext({
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    Number,
-    Math,
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3AppHidden: false,
+  let perf = 150;
+  const { c } = createRop3HostContext({
     rop3: { session: { _hostPumpDeadline: 151 }, stepMainFrame: () => 1 },
-    rop3SliceBusy: false,
-    rop3GameStarted: false,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
-      saves: { quickSavePopup: null },
-      title: { tick: () => null },
-      audio: { poll() {} },
-    },
-    rop3Mini: null,
-    rop3PumpLastTs: 100,
-    rop3PumpWallLastMs: 100,
-    rop3PumpPerfLastMs: 100,
-    rop3RoomWallPendingMs: undefined,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
+    canvas: { dataset: {}, width: 240, height: 400 },
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame() {} },
+    nowMs: () => wall,
+    perfNowMs: () => perf,
     rop3WallNow: () => wall,
-    rop3PlaytimeSlice: () => {},
-    rop3GameMenuSlice: () => {},
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => {},
-    rop3QuickSaveBandSlice: () => {},
-    rop3PaintFrame: () => {},
-    rop3SyncElementFrameRate: () => {},
-    requestAnimationFrame: () => {},
-    canvas: { dataset: {} },
+    rop3MonotonicNow: () => perf,
+    hostAdapters: {
+      saves: { quickSavePopup: null },
+      title: { tick: () => null, paint() {} },
+      audio: { poll() {} },
+      gameover: IDLE_TERMINAL,
+      credits: IDLE_TERMINAL,
+    },
   });
-  vm.runInContext(productionPumpSource(), c);
+  c.state.session.gameStarted = false;
+  c.state.frame.pumpLastTs = 100;
+  c.state.frame.pumpWallLastMs = 100;
+  c.state.frame.pumpPerfLastMs = 100;
+  c.state.frame.roomWallPendingMs = undefined;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.periodMs = 50;
+  c.state.mini.active = null;
+  c.state.shell.shell = { front: null, collection: null, titleLeaf: null, leaf: null, menu: null };
+  c.rop3PlaytimeSlice = () => {};
+  c.rop3GameMenuSlice = () => {};
+  c.rop3QuickMenuSlice = () => {};
+  c.rop3NotebookSlice = () => {};
+  c.rop3MissionPopSlice = () => {};
+  c.rop3QuickSaveBandSlice = () => {};
+  c.rop3PaintFrame = () => {};
+
   // Delivery with synthetic rAF ts 150 while native wall clock (MC_knlCurrentTime,
   // S18-02) is 2766: frameStart and completion both stay in the wall domain, so
   // elapsed is 0 and deadline is 2766 + 50 = 2816 (never subtracting ts 150).
@@ -687,8 +699,6 @@ test('S07-R2-03: pump deadline isolates frameStart clock domain from completion 
 
   // Fallback harness without rop3WallNow: frameStart uses rAF ts (150) and
   // sampleCompletionClock pairs performance.now (150) instead of Date.now (2766).
-  let perf = 150;
-  c.performance = { now: () => perf };
   c.rop3WallNow = undefined;
   c.rop3.session._hostPumpDeadline = 151;
   c.rop3Pump(150);
@@ -702,14 +712,8 @@ function hostGameOverPump(renderMs) {
   // still on the stack; the completion sample must see that duration.
   let wall = 1000;
   const counts = { paints: 0, polls: 0 };
-  const c = vm.createContext({
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    Number,
-    Math,
-    gate: { isCurrent: () => true },
-    token: 1,
-    rop3AppHidden: false,
+  let paintedWall = null;
+  const { c } = createRop3HostContext({
     rop3: {
       session: {
         _hostPumpDeadline: 1001,
@@ -717,57 +721,67 @@ function hostGameOverPump(renderMs) {
         snapshot: () => ({ wait: 'gameover', error: null }),
         clearPopupAckFrame() {},
         retireAckedPopup() {},
+        retireAckedDialogue() {},
         mapId: 1,
         game: {},
+        funcQueue: [],
+        effects: [],
       },
     },
-    rop3SliceBusy: false,
-    rop3GameStarted: true,
-    rop3Shell: { front: null, collection: null, titleLeaf: null, leaf: null, menu: null },
-    rop3Host: {
+    canvas: { dataset: {}, width: 240, height: 400 },
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame() {} },
+    nowMs: () => wall,
+    perfNowMs: () => wall,
+    rop3WallNow: () => wall,
+    rop3MonotonicNow: () => wall,
+    hostAdapters: {
       saves: { quickSavePopup: null },
       gameover: {
         tick() { wall += renderMs; },
         status: () => ({ mounted: true, running: true, freed: false }),
-        paint() { counts.paints += 1; },
+        paint() {
+          // terminal dispatch and MainFrame_Render paint the same completed
+          // synchronous frame; count painted instants, not repeated draws.
+          if (paintedWall === wall) return;
+          paintedWall = wall;
+          counts.paints += 1;
+        },
       },
       audio: { poll: () => { counts.polls += 1; } },
+      credits: IDLE_TERMINAL,
     },
-    rop3Mini: null,
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3PumpPerfLastMs: 1000,
-    rop3RoomWallPendingMs: undefined,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
-    rop3WallNow: () => wall,
-    rop3PlaytimeSlice: () => {},
-    rop3GameMenuSlice: () => {},
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => {},
-    rop3QuickSaveBandSlice: () => {},
-    rop3PaintFrame: () => {},
-    rop3SyncElementFrameRate: () => {},
-    ensureRoP3GameOverMount: () => {},
-    syncRoP3SelectMount: () => {},
-    publishRoP3VmState: () => {},
-    requestAnimationFrame: () => {},
-    canvas: { dataset: {} },
   });
-  vm.runInContext(productionPumpSource(), c);
+  c.state.session.gameStarted = true;
+  c.state.frame.pumpLastTs = 1000;
+  c.state.frame.pumpWallLastMs = 1000;
+  c.state.frame.pumpPerfLastMs = 1000;
+  c.state.frame.roomWallPendingMs = undefined;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.periodMs = 50;
+  c.state.mini.active = null;
+  c.state.shell.shell = { front: null, collection: null, titleLeaf: null, leaf: null, menu: null };
+  c.rop3PlaytimeSlice = () => {};
+  c.rop3GameMenuSlice = () => {};
+  c.rop3QuickMenuSlice = () => {};
+  c.rop3NotebookSlice = () => {};
+  c.rop3MissionPopSlice = () => {};
+  c.rop3QuickSaveBandSlice = () => {};
+  c.rop3PaintFrame = () => {};
+  c.ensureRoP3GameOverMount = () => {};
+  c.syncRoP3SelectMount = () => {};
+  c.publishRoP3VmState = () => {};
   return { c, counts };
 }
 
-test('S07-R2-03: a synchronous slow owner measures paired-clock elapsed too (0x7e954..0x7e9c0)', () => {
+test('S07-R2-03: a synchronous slow owner measures paired-clock elapsed too (0x7e954..0x7e9c0)', async () => {
   // timerCB @0x7ea64 stores MC_knlCurrentTime; MyTimer_setTimerAfterPaint
   // @0x7e954 samples it again and @0x7e96c subtracts -> elapsed is the real
   // callback duration. @0x7e978 computes period - elapsed and @0x7e9b0/
   // @0x7e9b8 floor it at 10 ms. The owner's paint being synchronous does not
   // skip that measurement.
   const slow = hostGameOverPump(200);
-  slow.c.rop3Pump(1000);
+  await slow.c.rop3Pump(1000);
   assert.equal(slow.counts.paints, 1, 'the synchronous GameOver paint ran once');
   // frameStart 1000, elapsed 200, period 50: 1000 + max(50, 200 + 10) = 1210.
   assert.equal(slow.c.rop3.session._hostPumpDeadline, 1210,
@@ -777,10 +791,10 @@ test('S07-R2-03: a synchronous slow owner measures paired-clock elapsed too (0x7
   // The 10 ms floor boundary: elapsed 40 -> max(50, 50) = 50 (1050);
   // elapsed 41 -> max(50, 51) = 51 (1051), exactly the native @0x7e978/@0x7e9b0 split.
   const under = hostGameOverPump(40);
-  under.c.rop3Pump(1000);
+  await under.c.rop3Pump(1000);
   assert.equal(under.c.rop3.session._hostPumpDeadline, 1050, 'elapsed 40 keeps the 50 ms period');
   const over = hostGameOverPump(41);
-  over.c.rop3Pump(1000);
+  await over.c.rop3Pump(1000);
   assert.equal(over.c.rop3.session._hostPumpDeadline, 1051, 'elapsed 41 outruns period - 10');
 });
     });
@@ -897,20 +911,56 @@ test('S07-R2-04: DOWN then UP between paints resets MainMenu selection animation
 
 
 
-const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
+/**
+ * Build the real run-lifecycle/playtime host over a fresh-game driver.
+ * `wall.v` is the injected MC_knlCurrentTime sample; the tests drive the
+ * production `startRoP3Run`, `rop3PlaytimeSlice` and `rop3Pump` lanes.
+ * @param {{ game: any, playClock: any, session: any, saves: any, runDriver: any, wall: { v: number } }} options
+ * @returns {any}
+ */
+function createPlaytimeHost({ game, playClock, session, saves, runDriver, wall }) {
+  const { c } = createRop3HostContext({
+    rop3: { session },
+    canvas: { dataset: {}, width: 240, height: 400 },
+    win: { requestAnimationFrame: () => 0, cancelAnimationFrame() {} },
+    nowMs: () => wall.v,
+    perfNowMs: () => wall.v,
+    rop3WallNow: () => wall.v,
+    rop3MonotonicNow: () => wall.v,
+    hostAdapters: {
+      saves,
+      title: { mount() {}, unmount() {}, paint() {} },
+      audio: { poll() {} },
+      gameover: IDLE_TERMINAL,
+      credits: IDLE_TERMINAL,
+    },
+  });
+  c.state.frame.playClock = playClock;
+  c.state.session.runDriver = runDriver;
+  c.state.session.loadingRes = false;
+  c.state.session.loadAccruedMs = 0;
+  c.state.frame.pumpLastTs = 1000;
+  c.state.frame.pumpWallLastMs = 1000;
+  c.state.frame.pumpPerfLastMs = 1000;
+  c.state.frame.playWallPendingMs = 0;
+  c.state.frame.roomWallPendingMs = 0;
+  c.state.frame.roomWallFracMs = 0;
+  c.state.frame.periodMs = 50;
+  c.state.frame.appHidden = false;
+  c.state.mini.active = null;
+  c.state.shell.shell = { leaf: null, menu: null, front: null, collection: null, titleLeaf: null };
+  // The started-run GameFrame body is measured by the S07-R2-03 pump tests;
+  // here the pump owns only the playtime fold and the LoadFrame deadline.
+  session.snapshot = () => ({ wait: null, error: 'playtime-harness', mapId: 0, funcQueue: [] });
+  c.syncRoP3SelectMount = () => {};
+  c.publishRoP3VmState = () => {};
+  return c;
+}
 
 test('S07-R2-05: Fresh-game resource loading time counts toward playtime clock (2000 ms load + 50 ms play = 2050 ms)', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-
-  // Extract startRoP3Run and rop3PlaytimeSlice from app.js
-  const startMatch = appSrc.match(/async function startRoP3Run\(mode\) \{([\s\S]*?)\n    \}/);
-  assert.ok(startMatch, 'startRoP3Run must be present in src/app.js');
-
-  const sliceMatch = appSrc.match(/function rop3PlaytimeSlice\(dtMs\) \{([\s\S]*?)\n    \}/);
-  assert.ok(sliceMatch, 'rop3PlaytimeSlice must be present in src/app.js');
-
   const game = { playTimeMs: 0 };
   const playClock = createRoP3PlayClock();
+  const wall = { v: 1000 };
   let finishLoad = null;
 
   const session = {
@@ -942,53 +992,25 @@ test('S07-R2-05: Fresh-game resource loading time counts toward playtime clock (
     title: { unmount: () => {} },
   });
 
-  const canvas = { dataset: {} };
-  const ctx = {
-    rop3GameStarted: false,
-    rop3StartInFlight: false,
-    rop3LoadingRes: false,
-    rop3LoadAccruedMs: 0,
-    rop3: { session },
-    rop3PlayClock: playClock,
-    rop3Host: { saves, title: { mount: () => {} } },
-    rop3RunDriver: runDriver,
-    rop3Shell: { leaf: null, menu: null },
-    canvas,
-    rop3SyncElementFrameRate: () => {},
-    notify: () => {},
-    playtimeStartRoP3,
-    playtimeAdvanceRoP3,
-    playtimePauseRoP3,
-  };
-
-  const startRoP3Run = new Function('ctx', `with (ctx) {
-    return async function startRoP3Run(mode) {
-      ${startMatch[1]}
-    };
-  }`)(ctx);
-
-  const rop3PlaytimeSlice = new Function('ctx', `with (ctx) {
-    return function rop3PlaytimeSlice(dtMs) {
-      ${sliceMatch[1]}
-    };
-  }`)(ctx);
+  const c = createPlaytimeHost({ game, playClock, session, saves, runDriver, wall });
+  c.rop3.session._hostRunLoaderLeg = true;
 
   // Start fresh game (mode 'new')
-  const startPromise = startRoP3Run('new');
+  const startPromise = c.startRoP3Run('new');
 
   // Simulate 40 timer deliveries of 50 ms each (= 2000 ms total load time) during resource loading
   for (let i = 0; i < 40; i += 1) {
-    rop3PlaytimeSlice(50);
+    c.rop3PlaytimeSlice(50);
   }
 
   // Complete resource loading
   finishLoad({ mapId: 0 });
   await startPromise;
 
-  assert.equal(ctx.rop3GameStarted, true, 'Game must be marked started after startup');
+  assert.equal(c.state.session.gameStarted, true, 'Game must be marked started after startup');
 
   // 1 slice of 50 ms gameplay
-  rop3PlaytimeSlice(50);
+  c.rop3PlaytimeSlice(50);
 
   // Fold playtime (e.g. quick save, menu open or pause: GameFrame_PlaytimePause(1))
   playtimePauseRoP3(playClock, game, 1);
@@ -1003,19 +1025,9 @@ test('S07-R2-05: Fresh-game resource loading time counts toward playtime clock (
 });
 
 test('S07-R2-05: load time folded once at PlaytimePause is not charged again by the next pump (0x6d968, 0x4fd30, 0x4fcc4)', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const take = (re, label) => {
-    const body = appSrc.match(re);
-    assert.ok(body, `${label} is present in src/app.js`);
-    return body[0];
-  };
-  const startSrc = take(/async function startRoP3Run\(mode\) \{[\s\S]*?\n    \}/, 'startRoP3Run');
-  const sliceSrc = take(/function rop3PlaytimeSlice\(dtMs\) \{[\s\S]*?\n    \}/, 'rop3PlaytimeSlice');
-  const pumpSrc = take(/function rop3Pump\(ts\) \{[\s\S]*?\n    \}/, 'rop3Pump');
-
   const game = { playTimeMs: 0 };
   const playClock = createRoP3PlayClock();
-  let wall = 1000;
+  const wall = { v: 1000 };
   let finishLoad = null;
   const session = {
     game,
@@ -1039,83 +1051,28 @@ test('S07-R2-05: load time folded once at PlaytimePause is not charged again by 
     audio: {},
     title: { unmount: () => {} },
   });
-  const ctx = {
-    rop3GameStarted: false,
-    rop3StartInFlight: false,
-    rop3LoadingRes: false,
-    rop3LoadAccruedMs: 0,
-    rop3PlayWallCreditMs: 0,
-    rop3: { session },
-    rop3PlayClock: playClock,
-    rop3Host: { saves, title: { mount: () => {} }, audio: { poll() {} } },
-    rop3RunDriver: runDriver,
-    rop3Shell: { leaf: null, menu: null, front: null, collection: null, titleLeaf: null },
-    canvas: { dataset: {} },
-    rop3SyncElementFrameRate: () => {},
-    notify: () => {},
-    playtimeStartRoP3,
-    playtimeAdvanceRoP3,
-    playtimePauseRoP3,
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    rop3WallNow: () => wall,
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3PumpPerfLastMs: 1000,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3SliceBusy: false,
-    gate: { isCurrent: () => true },
-    token: 1,
-    requestAnimationFrame: () => {},
-    rop3PaintFrame: () => {},
-    rop3GameSlice: () => {},
-    rop3GameMenuSlice: () => {},
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => {},
-    rop3QuickSaveBandSlice: () => {},
-  };
-  const api = new Function('ctx', `with (ctx) {
-    ${sliceSrc}
-    ${startSrc}
-    ${pumpSrc}
-    return { startRoP3Run, rop3PlaytimeSlice, rop3Pump };
-  }`)(ctx);
+  const c = createPlaytimeHost({ game, playClock, session, saves, runDriver, wall });
+  c.rop3.session._hostRunLoaderLeg = true;
 
-  const started = api.startRoP3Run('new');
-  wall = 1025;
+  const started = c.startRoP3Run('new');
+  wall.v = 1025;
   finishLoad({ mapId: 0 });
   await started;
   assert.equal(playClock.runMs, 25, 'PlaytimeStart @0x4fd30 through load end folds 25 ms once');
 
-  wall = 1050;
-  api.rop3Pump(1050);
+  wall.v = 1050;
+  await c.rop3Pump(1050);
   playtimePauseRoP3(playClock, game, 1);
   // The pump's wall delta is 50 ms (1000..1050) and already contains the 25 ms
   // load. Native folds that load once, so the pause total is 50, not 75.
   assert.equal(game.playTimeMs, 50, `next pump must not count the load again, got ${game.playTimeMs}`);
-  assert.equal(ctx.canvas.dataset.rop3HostError, undefined);
+  assert.equal(c.canvas.dataset.rop3HostError, undefined);
 });
 
 test('S07-R2-05: start between pump deliveries excludes pre-start interval (start 1015, end 1025, pause 1050 = 35 ms) (0x6d968, 0x4fd30, 0x4fcc4)', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const take = (re, label) => {
-    const body = appSrc.match(re);
-    assert.ok(body, `${label} is present in src/app.js`);
-    return body[0];
-  };
-  const startSrc = take(/async function startRoP3Run\(mode\) \{[\s\S]*?\n    \}/, 'startRoP3Run');
-  const sliceSrc = take(/function rop3PlaytimeSlice\(dtMs\) \{[\s\S]*?\n    \}/, 'rop3PlaytimeSlice');
-  const pumpSrc = take(/function rop3Pump\(ts\) \{[\s\S]*?\n    \}/, 'rop3Pump');
-
   const game = { playTimeMs: 0 };
   const playClock = createRoP3PlayClock();
-  let wall = 1000;
+  const wall = { v: 1000 };
   let finishLoad = null;
   const session = {
     game,
@@ -1139,85 +1096,30 @@ test('S07-R2-05: start between pump deliveries excludes pre-start interval (star
     audio: {},
     title: { unmount: () => {} },
   });
-  const ctx = {
-    rop3GameStarted: false,
-    rop3StartInFlight: false,
-    rop3LoadingRes: false,
-    rop3LoadAccruedMs: 0,
-    rop3PlayWallCreditMs: 0,
-    rop3: { session },
-    rop3PlayClock: playClock,
-    rop3Host: { saves, title: { mount: () => {} }, audio: { poll() {} } },
-    rop3RunDriver: runDriver,
-    rop3Shell: { leaf: null, menu: null, front: null, collection: null, titleLeaf: null },
-    canvas: { dataset: {} },
-    rop3SyncElementFrameRate: () => {},
-    notify: () => {},
-    playtimeStartRoP3,
-    playtimeAdvanceRoP3,
-    playtimePauseRoP3,
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    rop3WallNow: () => wall,
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3PumpPerfLastMs: 1000,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3SliceBusy: false,
-    gate: { isCurrent: () => true },
-    token: 1,
-    requestAnimationFrame: () => {},
-    rop3PaintFrame: () => {},
-    rop3GameSlice: () => {},
-    rop3GameMenuSlice: () => {},
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => {},
-    rop3QuickSaveBandSlice: () => {},
-  };
-  const api = new Function('ctx', `with (ctx) {
-    ${sliceSrc}
-    ${startSrc}
-    ${pumpSrc}
-    return { startRoP3Run, rop3PlaytimeSlice, rop3Pump };
-  }`)(ctx);
+  const c = createPlaytimeHost({ game, playClock, session, saves, runDriver, wall });
+  c.rop3.session._hostRunLoaderLeg = true;
 
   // Previous pump finished at 1000. Fresh run starts at 1015 (unaligned).
-  wall = 1015;
-  const started = api.startRoP3Run('new');
-  wall = 1025;
+  wall.v = 1015;
+  const started = c.startRoP3Run('new');
+  wall.v = 1025;
   finishLoad({ mapId: 0 });
   await started;
   assert.equal(playClock.runMs, 10, 'PlaytimeStart @0x4fd30 (1015) through load end (1025) folds 10 ms');
 
-  wall = 1050;
-  api.rop3Pump(1050);
+  wall.v = 1050;
+  await c.rop3Pump(1050);
   playtimePauseRoP3(playClock, game, 1);
   // Interval 1015..1050 is 35 ms total. At base commit fc6984d828fab95e213d876999222382bf420c12,
   // pre-start 1000..1015 was not excluded, giving 50 ms.
   assert.equal(game.playTimeMs, 35, `playtime must be 35 ms from start 1015 to 1050, got ${game.playTimeMs}`);
-  assert.equal(ctx.canvas.dataset.rop3HostError, undefined);
+  assert.equal(c.canvas.dataset.rop3HostError, undefined);
 });
 
 test('S07-R2-05: start between pump deliveries with pump during loading folds each interval once (start 1015, mid 1050, end 1075, final 1100 = 85 ms) (0x6d968, 0x4fd30, 0x4fcc4)', async () => {
-  const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
-  const take = (re, label) => {
-    const body = appSrc.match(re);
-    assert.ok(body, `${label} is present in src/app.js`);
-    return body[0];
-  };
-  const startSrc = take(/async function startRoP3Run\(mode\) \{[\s\S]*?\n    \}/, 'startRoP3Run');
-  const sliceSrc = take(/function rop3PlaytimeSlice\(dtMs\) \{[\s\S]*?\n    \}/, 'rop3PlaytimeSlice');
-  const pumpSrc = take(/function rop3Pump\(ts\) \{[\s\S]*?\n    \}/, 'rop3Pump');
-
   const game = { playTimeMs: 0 };
   const playClock = createRoP3PlayClock();
-  let wall = 1000;
+  const wall = { v: 1000 };
   let finishLoad = null;
   const session = {
     game,
@@ -1241,74 +1143,29 @@ test('S07-R2-05: start between pump deliveries with pump during loading folds ea
     audio: {},
     title: { unmount: () => {} },
   });
-  const ctx = {
-    rop3GameStarted: false,
-    rop3StartInFlight: false,
-    rop3LoadingRes: false,
-    rop3LoadAccruedMs: 0,
-    rop3PlayWallCreditMs: 0,
-    rop3: { session },
-    rop3PlayClock: playClock,
-    rop3Host: { saves, title: { mount: () => {} }, audio: { poll() {} } },
-    rop3RunDriver: runDriver,
-    rop3Shell: { leaf: null, menu: null, front: null, collection: null, titleLeaf: null },
-    canvas: { dataset: {} },
-    rop3SyncElementFrameRate: () => {},
-    notify: () => {},
-    playtimeStartRoP3,
-    playtimeAdvanceRoP3,
-    playtimePauseRoP3,
-    performance: { now: () => wall },
-    Date: { now: () => wall },
-    rop3WallNow: () => wall,
-    rop3PumpLastTs: 1000,
-    rop3PumpWallLastMs: 1000,
-    rop3PumpPerfLastMs: 1000,
-    rop3PlayWallPendingMs: 0,
-    rop3RoomWallPendingMs: 0,
-    rop3RoomWallFracMs: 0,
-    rop3FramePeriodMs: 50,
-    rop3AppHidden: false,
-    rop3Mini: null,
-    rop3SliceBusy: false,
-    gate: { isCurrent: () => true },
-    token: 1,
-    requestAnimationFrame: () => {},
-    rop3PaintFrame: () => {},
-    rop3GameSlice: () => {},
-    rop3GameMenuSlice: () => {},
-    rop3QuickMenuSlice: () => {},
-    rop3NotebookSlice: () => {},
-    rop3MissionPopSlice: () => {},
-    rop3QuickSaveBandSlice: () => {},
-  };
-  const api = new Function('ctx', `with (ctx) {
-    ${sliceSrc}
-    ${startSrc}
-    ${pumpSrc}
-    return { startRoP3Run, rop3PlaytimeSlice, rop3Pump };
-  }`)(ctx);
+  const c = createPlaytimeHost({ game, playClock, session, saves, runDriver, wall });
+  c.rop3.session._hostRunLoaderLeg = true;
 
-  wall = 1015;
-  const started = api.startRoP3Run('new');
+  wall.v = 1015;
+  const started = c.startRoP3Run('new');
   // Pump during loading at 1050
-  wall = 1050;
-  api.rop3Pump(1050);
+  wall.v = 1050;
+  await c.rop3Pump(1050);
 
   // Load completes at 1075
-  wall = 1075;
+  wall.v = 1075;
   finishLoad({ mapId: 0 });
   await started;
   assert.equal(playClock.runMs, 60, 'PlaytimeStart (1015) through load completion (1075) folds 60 ms');
 
   // Final pump at 1100
-  wall = 1100;
-  api.rop3Pump(1100);
+  wall.v = 1100;
+  await c.rop3Pump(1100);
   playtimePauseRoP3(playClock, game, 1);
   // Total interval 1015..1100 is 85 ms. At base commit fc6984d828fab95e213d876999222382bf420c12,
   // pre-start interval was charged, giving 100 ms.
   assert.equal(game.playTimeMs, 85, `playtime must be 85 ms, got ${game.playTimeMs}`);
-  assert.equal(ctx.canvas.dataset.rop3HostError, undefined);
+  assert.equal(c.canvas.dataset.rop3HostError, undefined);
 });
     });
   } finally {
@@ -1626,8 +1483,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=5");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
 
@@ -1913,8 +1774,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=6");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-R2-10: Title-side TimeLine latches LR, CLR, 1/3 and executes during Process slice', async () => {
   // New game → room 1 → System Quit → Options digits 1, 1. Tab 1 is the fatal shortcut.
@@ -1980,30 +1845,26 @@ test('S07-R2-10: Title-side TimeLine latches LR, CLR, 1/3 and executes during Pr
  */
 
 
-test('S07-R2-10: extracted rop3OpenLeaf(timeline) does not throw when rop3NbPublish is unbound', () => {
-  const source = fs.readFileSync(new URL('../src/packs/rop3/index.js', __TESTS_URL), 'utf8');
-  const start = source.indexOf('    function rop3OpenLeaf(');
-  const end = source.indexOf('    /** Same-tab key', start);
-  assert.ok(start >= 0 && end > start, 'rop3OpenLeaf slice located');
-  const game = { itemSlots: [], invenCnt: 29, timeLCnt: 29, swMissionBytes: [0, 0, 0], timeCharCurIdx: 0, timeTimeCurIdx: 0 };
-  const shell = { leaf: null };
-  const open = runInNewContext(`${source.slice(start, end)}\nrop3OpenLeaf;`, {
-    canvas: { dataset: {} },
-    rop3: { session: { game, world3: { cur: new Uint8Array(0x26) } } },
-    rop3Shell: shell,
-    incTimeLCntRoP3,
-    rop3TimelineCursorDsc: () => 0,
-    getTimeLineDsc() {},
-    rop3ShellCatalog: () => null,
-    nbTimeLineOpen: () => ({}),
-    createPaperMachine: () => ({ changePaperState() {} }),
-    rop3OptionCells: () => [],
-    ROP3_LEAF_NATIVE: {},
-    PAPER_OPEN_MOTIONS: {},
+test('S07-R2-10: extracted rop3OpenLeaf(timeline) does not throw when rop3NbPublish is unbound', async () => {
+  // The publication seam is internal to the menus-shell lane now: the real
+  // modular lane opens TimeLine without any host-only publisher binding.
+  const { boot, renderer } = await __imp_0_bootPack3();
+  const { c } = createRop3HostContext({
+    rop3: boot,
+    canvas: { dataset: {}, width: 240, height: 400 },
+    renderer,
   });
-  assert.equal(open('timeline', { fromMenu: true }), 'leaf:timeline');
+  const game = c.rop3.session.game;
+  game.itemSlots = [];
+  game.invenCnt = 29;
+  game.timeLCnt = 29;
+  game.swMissionBytes = [0, 0, 0];
+  game.timeCharCurIdx = 0;
+  game.timeTimeCurIdx = 0;
+  const out = c.rop3OpenLeaf('timeline', { fromMenu: true });
+  assert.equal(out, 'leaf:timeline');
   assert.equal(game.timeLCnt, 30, 'TimeLine_OnMsgOpen @0x54f08 still increments');
-  assert.equal(shell.leaf.nb.view, 'timeline');
+  assert.equal(c.state.shell.shell.leaf.nb.view, 'timeline');
 });
     });
   } finally {
@@ -2239,8 +2100,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=8");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-R2-11: Mission completion banner paints in pre-game / title side without active game session', async () => {
   // New game → room 1 → System Quit → Options digits 1, 1. Tab 1 is the fatal shortcut.
@@ -2524,8 +2389,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=9");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-R2-12: Pre-game System save notices follow native non-modal key ownership and touch dismissal', async () => {
   // New game → room 1 → System Quit → Options digit 1 then 3. Skips the fatal keyword tab.
@@ -2870,8 +2739,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=10");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-R2-13: Title-side TimeLine, System and Quit retain td/T_D_MM touch bank', async () => {
   const tap = async (x, y) => {
@@ -3145,8 +3018,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=11");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-R2-14: Touching a tab from title-side TimeLine dispatches tab 0 without null dereference', async () => {
   const tap = async (x, y) => {
@@ -3414,7 +3291,7 @@ test('S07-08: centered text origin matches native HF_GetWidth2 (sl = 1 initializ
 
 const ROOT = fileURLToPath(new URL('..', __TESTS_URL));
 
-async function createHarness(appFile = 'src/packs/rop3/index.js') {
+async function createHarness() {
   const base = path.join(ROOT, 'public', 'assets3');
   assert.ok(fs.existsSync(path.join(base, 'manifest.json')), 'assets3 must be staged');
   const fetchJson = async (n) => JSON.parse(fs.readFileSync(path.join(base, n), 'utf8'));
@@ -3465,42 +3342,22 @@ async function createHarness(appFile = 'src/packs/rop3/index.js') {
     renderer, fetchJson, href: 'http://localhost/?game=3', splash: true,
   });
 
-  // Extract production titleOnPhase and titleNative from src/app.js
-  const appSrc = fs.readFileSync(path.join(ROOT, appFile), 'utf8');
-
-  // Extract pack-3 titleOnPhase body
-  const phaseMatch = appSrc.match(/titleOnPhase\(phase,\s*opts\)\s*\{([\s\S]*?)\n\s{6}\},/);
-  assert.ok(phaseMatch, 'pack 3 titleOnPhase must be present in src/app.js');
-
-  let rop3TitleObserved = null;
-  const rop3Host = { audio: audioAdapter };
-  const canvas = canvasEl;
-  // Construct titleOnPhase function from app.js source
-  const titleOnPhase = new Function(
-    'phase', 'opts', 'rop3Host', 'canvas', 'rop3TitleObserved',
-    phaseMatch[1]
-  ).bind(null);
+  // Execute the real modular title lane over the headless boot.
+  const { c } = createRop3HostContext({ rop3: boot, canvas: canvasEl, renderer });
+  c.state.session.host.audio = audioAdapter;
 
   const hostSession = {
-    titleOnPhase: (phase, opts) => titleOnPhase(phase, opts, rop3Host, canvas, rop3TitleObserved),
+    titleOnPhase: (phase, opts) => c.state.session.sessionObj.titleOnPhase(phase, opts),
     titleHasSave: () => false,
     titleActivate: () => {},
   };
-
-  // Extract titleNative from src/app.js
-  const nativeMatch = appSrc.match(/titleNative:\s*\{([\s\S]*?)\n\s{6}\},/);
-  assert.ok(nativeMatch, 'titleNative must be present in src/app.js');
-  const makeTitleNative = new Function(
-    'rop3', 'rop3Host', 'canvas',
-    `return { ${nativeMatch[1]} };`
-  );
-  const titleNative = makeTitleNative(boot, rop3Host, canvas);
+  const titleNative = c.state.session.hostCtx.titleNative;
 
   return { boot, audioAdapter, audioIntents, canvasEl, hostSession, titleNative };
 }
 
 test('S07-05: Title BGM does not play at mount; plays only on first non-splash Title frame', async () => {
-  const { boot, audioIntents, canvasEl, hostSession, titleNative } = await createHarness('src/packs/rop3/index.js');
+  const { boot, audioIntents, canvasEl, hostSession, titleNative } = await createHarness();
 
   const title = createRoP3TitleAdapter({
     canvas: canvasEl,
@@ -3756,8 +3613,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=14");
-await bootPack3();
+await bootModularPackHost({
+  canvas,
+  doc,
+  win: globalThis,
+  jsonBase: path.join(root, 'public', 'assets3'),
+});
 
 test('S07-V01: Native keypad digits skip and activate title screen to main menu', async () => {
   await driveUntil(() => canvas.dataset.rop3AudioBgm === 'bgm:0', 600, 'title active and bgm playing');

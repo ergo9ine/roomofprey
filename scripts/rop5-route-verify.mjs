@@ -146,7 +146,7 @@ export function classifyRefusal(r) {
 
 /** Boot once per worker: decode script000 + parse the router forms. */
 export async function buildDeps() {
-  const bootMod = await import('../src/packs/rop5/core/boot.js');
+  const bootMod = await import('../src/packs/rop5/host/boot.js');
   const { createRoP5Boot, createRoP5PlayLoop, rop5RouterForms } = bootMod;
   const { createRoP5FormRouter } = await import('../src/packs/rop5/ui/router.js');
   const { createRoP5MapEdgeTable } = await import('../src/packs/rop5/render/field.js');

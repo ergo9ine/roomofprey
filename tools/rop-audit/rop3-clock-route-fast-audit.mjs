@@ -9,13 +9,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
-import { parse } from 'espree';
-import { dimensionRenderer, readReturnContract, readReturnRecord } from './rop3-return-fast-audit.mjs';
+import {
+  createRop3AuditContext, dimensionRenderer, extractSessionHostSeams, loadRop3HostLanes,
+  readRop3HostLaneSources, readReturnContract, readReturnRecord, seedRop3MiniTexts,
+} from './rop3-return-fast-audit.mjs';
 import { decodeBranchTable } from './rop3-minigame-fast-audit.mjs';
 import { CLOCK_RECORDS, clockState, clockView, nativeClockPoll, readGameClockContract, setupClockScene } from './rop3-gameclock-fast-audit.mjs';
 
-const OTHER_SLICE = /^(rop3[A-Z]\w*(Slice|Dispatch|Handoff|Overlays|Overlay|Journal)|paintRoP3\w*Overlay\w*)$/;
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -61,24 +61,11 @@ export function classifyPollErrors(observations, dataset) {
   return 'double-dispatch-busy';
 }
 
-export function extractClockRouteHost(source) {
-  const names = new Set(['mountRoP3Minigame', 'ensureRoP3MiniArt', 'parseRoP3MiniTexts', 'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv',
-    'rop3MiniKeyForEvent', 'resolveRoP3Minigame', 'rop3RenderRoomWithBand', 'rop3GameSlice']);
-  const methods = new Set(['minigameCreateCtx', 'minigameResolve', 'minigameAdvanceClock', 'minigameBankClock', 'pauseRoP3Timers']), found = new Map(), adapters = new Map();
-  const add = (where, name, text) => { assert.equal(where.has(name), false, `Duplicate clock route seam ${name}`); where.set(name, text); };
-  const walk = (n) => {
-    if (!n || typeof n !== 'object') return;
-    if (n.type === 'FunctionDeclaration' && names.has(n.id?.name)) add(found, n.id.name, source.slice(...n.range));
-    if (n.type === 'VariableDeclarator' && n.id?.name === 'rop3Session') {
-      for (const p of n.init?.properties ?? []) if (methods.has(p.key?.name)) { assert.ok(p.method); add(adapters, p.key.name, source.slice(...p.range)); }
-    }
-    for (const v of Object.values(n)) { if (Array.isArray(v)) v.forEach((x) => x?.type && walk(x)); else if (v?.type) walk(v); }
-  };
-  walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
-  for (const n of names) assert.ok(found.has(n), `Missing clock route seam ${n}`);
-  for (const n of methods) assert.ok(adapters.has(n), `Missing clock route adapter ${n}`);
-  return { source: [...found.values(), `const rop3Session=({${[...adapters.values()].join(',\n')}});`].join('\n'),
-    hashes: Object.fromEntries([...found, ...adapters].map(([n, t]) => [n, sha(t.replace(/\r\n/g, '\n'))])) };
+export function extractClockRouteHost(source, extraSources = []) {
+  return extractSessionHostSeams(source, extraSources,
+    new Set(['mountRoP3Minigame', 'ensureRoP3MiniArt', 'parseRoP3MiniTexts', 'rop3MiniStep', 'rop3MiniTextFn', 'rop3MiniRoomEnv',
+      'rop3MiniKeyForEvent', 'resolveRoP3Minigame', 'rop3RenderRoomWithBand', 'rop3GameSlice']),
+    new Set(['minigameCreateCtx', 'minigameResolve', 'minigameAdvanceClock', 'minigameBankClock', 'pauseRoP3Timers']), 'clock route');
 }
 
 export function clockSnapshot(s, getBit) {
@@ -127,9 +114,10 @@ export async function setupTimedPressRoute(boot) {
   return { entry, inputs, ticks, checkpoints, request: { ...s.pendingRequest }, timer: { ...s.game.timer2 }, alarm: [s.game.tickTimeS, s.game.tickEvtNum] };
 }
 
-export function createClockRouteHost(host, boot, renderer, modules, fetchJson, touchLayouts, { stopReturnDrain = false } = {}) {
-  const [rules, contract, touch, layouts, sprite, state] = modules, s = boot.session, canvas = { dataset: {} }, events = [], observations = [];
-  const noop = () => {}, surface = { status: () => ({ mounted: false, running: false, freed: false, done: false }), tick: noop, paint: noop, unmount: noop };
+export function createClockRouteHost(host, boot, renderer, modules, fetchJson, touchLayouts, options = {}) {
+  const { stopReturnDrain = false, lanes, linkedText = null } = options;
+  const state = modules[5], s = boot.session, events = [], observations = [];
+  const noop = () => {};
   let phase = 'mount';
   for (const name of ['advanceGameClock', 'dispatchEvent', 'advanceDialogue', 'respondSelect', 'dismissPopup']) {
     const original = s[name];
@@ -145,37 +133,33 @@ export function createClockRouteHost(host, boot, renderer, modules, fetchJson, t
     // automatic drain; later dialogue confirmations are recorded player inputs.
     boot.runToIdle = (limit) => { events.push({ type: 'suppressed-return-drain', limit }); return { idle: !s.busy, steps: 0, wait: s.wait }; };
   }
-  const bindings = { rop3: boot, rop3Mini: null, rop3MiniTexts: null, rop3HostArt: null, renderer, canvas, fetchJson, Uint8Array,
-    rop3GameStarted: true, rop3SliceBusy: false, rop3PumpDrainWaits: false, rop3SelectFrameNo: 0,
-    rop3Shell: { menu: null, leaf: null }, rop3Fx: { lastMap: s.mapId }, rop3DialoguePaging: { pageIndex: 0 },
-    rop3TouchLayouts: touchLayouts,
-    createRoP3Stu: layouts.createRoP3Stu, rop3MiniStuPages: touch.stuPagesForSlot,
-    createRoP3MiniGame: rules.createMiniGame, stepRoP3MiniGame: rules.stepMiniGame, rop3MiniKeyPressed: rules.miniKeyPressed, rop3MiniKeyReleased: rules.miniKeyReleased, rop3MiniTouch: rules.miniTouch, rop3MiniFrame: rules.miniFrame, rop3MiniTimerRemaining: rules.timerRemaining, rop3WorldNav: null,  disposeRoP3MiniGame: rules.disposeMiniGame,
-    ROP3_MG_KEY: rules.KEY, ROP3_MG_POPUP: contract.POPUP, ROP3_MG_SUC_SWITCH: rules.SUC_SWITCH, ROP3_MG_FAIL_SWITCH: rules.FAIL_SWITCH,
-    artRecordRoP3: contract.artRecord, imbRecordRoP3: contract.imbRecord, parseSpriteRecord3: sprite.parseSpriteRecord3,
-    getSwitchEventRop3: state.getSwitchEventRop3,
-    rop3Host: { audio: { handle(e) { events.push({ type: 'audio-request', event: e }); } }, title: surface, gameover: surface, credits: surface, select: surface },
-    syncRoP3SelectMount: noop, syncRoP3DialoguePaging: noop, publishRoP3MiniState: noop, publishRoP3VmState: noop,
-    drainRoP3Audio: noop, rop3FinishWorldDispatchJournal: noop, ensureRoP3GameOverMount: noop, ensureRoP3CreditsMount: noop,
-    async refreshRoP3RoomAfterTerminal() { throw new Error('Clock route does not implement terminal surfaces'); },
-    async rop3PaintRoomAndDialogue() { events.push({ type: 'dialogue-paint-request' }); },
-    publishRoP3RoomStats(room) { events.push({ type: 'room-render', room, scene: boot.currentSceneId, vmMap: s.mapId }); },
-    rop3ResetWorldNav() { events.push({ type: 'nav-reset-request' }); },
-    async paintRoP3HudBandFromLoop() { events.push({ type: 'hud-request' }); },
-    notify(message) { events.push({ type: 'notify', message }); },
+  // Execute the REAL modular Pack-3 host lanes (minigame mount/step, frame
+  // slice and session seam). Other pack-3 owners' per-slice publishers (world
+  // dispatch, menus, journals, overlays) resolve to inert no-ops; the clock,
+  // registry reducer and mounted-state assignment are the real lane code.
+  const { c, canvas } = createRop3AuditContext({ boot, renderer, fetchJson, lanes, events });
+  c.state.art.touchLayouts = touchLayouts;
+  // linkedText is seeded before mount; without it mount() uses fetchJson,
+  // then the repository's staged bank (failures stay on the dataset).
+  c.state.art.miniTexts = null;
+  c.syncRoP3DialoguePaging = noop;
+  c.rop3PaintRoomAndDialogue = async () => { events.push({ type: 'dialogue-paint-request' }); };
+  c.rop3ResetWorldNav = () => { events.push({ type: 'nav-reset-request' }); };
+  const actual = {
+    mount: c.mountRoP3Minigame,
+    slice: c.rop3GameSlice,
+    state: () => c.state.mini.active?.state ?? null,
+    art: () => c.state.mini.active?.art ?? null,
+    stu: () => c.state.mini.active?.stu ?? null,
+    key: (key) => c.rop3MiniStep({ type: 'key', key: c.rop3MiniKeyForEvent({ key }) }),
   };
-  const actual = vm.runInNewContext(`${host.source}\n({mount:mountRoP3Minigame,slice:rop3GameSlice,
-    state:()=>rop3Mini?.state??null,art:()=>rop3Mini?.art??null,stu:()=>rop3Mini?.stu??null,
-    key:key=>rop3MiniStep({type:'key',key:rop3MiniKeyForEvent({key})})})`,
-  // Other pack-3 owners' per-slice publishers inside rop3GameSlice (world
-  // dispatch, menus, journals, overlays) are outside this audit: inert no-ops.
-  new Proxy(bindings, { has: (t, k) => k in t || OTHER_SLICE.test(String(k)), get: (t, k) => (k in t ? t[k] : (OTHER_SLICE.test(String(k)) ? noop : globalThis[k])) }));
   const check = () => {
     assert.ok(!canvas.dataset.rop3MiniError, canvas.dataset.rop3MiniError); assert.ok(!canvas.dataset.rop3HostError, canvas.dataset.rop3HostError);
     const error = observations.find((o) => o.error); assert.ok(!error, `Unexpected VM error: ${error?.error}`);
   };
   return { state: actual.state, events, observations, dataset: canvas.dataset, setPhase(p) { phase = p; },
     async mount() {
+      await seedRop3MiniTexts(c, { linkedText, fetchJson });
       actual.mount(); for (let i = 0; !actual.art() && !canvas.dataset.rop3MiniError && i < 1000; i += 1) await Promise.resolve();
       check(); assert.ok(actual.art() && actual.stu(), 'Actual asynchronous art/STU mount must settle');
       for (const bank of ['t/T_MINI', 't/T_TOUCH_MINI']) assert.equal(actual.art().texts?.[bank]?.length, 70, 'No degraded text-bank mount'); assert.ok(!canvas.dataset.rop3MiniTextError); // both MiniGame_LoadMiniGame banks (4 and 0xb)
@@ -206,11 +190,12 @@ export async function runClockRouteAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-gameclock-fast-audit.mjs', 'rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((p) => resolve(HERE, p))];
   const hashes = files.map((p) => sha(readFileSync(p))), c = readClockRouteContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/packs/rop3/core/boot.js', 'src/packs/rop3/core/minigames/index.js',
+  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/packs/rop3/host/boot.js', 'src/packs/rop3/core/minigames/index.js',
     'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js', 'src/packs/rop3/core/state.js'].map(load));
   const getBit = modules[5].getSwitchEventRop3, pin = CLOCK_RECORDS[0], manifest = read('manifest.json'), scene = read('maps.json').scenes.find((s) => s.id === 22);
+  const lanes = await loadRop3HostLanes(load), linkedText = read('linked-text.json');
   const script = readClockRouteRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), scene);
-  const host = extractClockRouteHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), routes = [], checks = [];
+  const host = extractClockRouteHost(readRop3HostLaneSources(root)), routes = [], checks = [];
   const touchLayouts = modules[3].loadTouchLayouts(read('shell-records.json'));
   const check = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0 }; checks.push(row);
     return (expected, actual) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) row.mismatches += 1; }; };
@@ -220,7 +205,7 @@ export async function runClockRouteAudit(root, { measureSource = true } = {}) {
   const timeoutWait = check('actual-timeout-first-player-wait', 'Same four first-poll continuations to original fn8 text35, then200ms held dialogue; not the complete timeout ending');
   for (const stopReturnDrain of [false, true]) for (const outcome of ['success', 'failure']) {
     const renderer = dimensionRenderer(manifest), boot = await createRoP3Boot({ renderer, fetchJson: async (p) => read(p), href: 'http://audit.invalid/' });
-    const setup = await setupTimedPressRoute(boot), s = boot.session, h = createClockRouteHost(host, boot, renderer, modules, async (p) => read(p), touchLayouts, { stopReturnDrain });
+    const setup = await setupTimedPressRoute(boot), s = boot.session, h = createClockRouteHost(host, boot, renderer, modules, async (p) => read(p), touchLayouts, { stopReturnDrain, lanes, linkedText });
     await h.mount(); const frames = [], introBefore = clockSnapshot(s, getBit);
     h.setPhase('intro-hold'); for (let i = 0; i < 4; i += 1) await h.slice(); const introAfter = clockSnapshot(s, getBit);
     h.key('Enter'); h.setPhase('play'); let presses = 0, slices = 0;

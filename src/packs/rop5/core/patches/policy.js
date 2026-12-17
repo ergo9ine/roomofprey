@@ -10,10 +10,16 @@
  * matches `/^ROP[1-6]-[BD]\d+$/`. Pure ES2022, browser-safe, zero DOM/I/O deps.
  */
 
-export const ROP5_PATCH_MODES = Object.freeze(['strict-original', 'patched']);
-const CANONICAL_ID_RE = /ROP[1-6]-[BD]\d+/g;
-const SINGLE_ID_RE = /^ROP[1-6]-[BD]\d+$/;
-const EMPTY_OVERRIDES = Object.freeze(Object.create(null));
+import {
+  PATCH_MODES,
+  applyPatchPolicy,
+  createActivePolicyStore,
+  createPatchPolicyFactory,
+  parseApprovedIds,
+  resolveSearchPatchPolicy,
+} from '../../../../platform/contracts/patch-policy.js';
+
+export const ROP5_PATCH_MODES = PATCH_MODES;
 
 /** Approved Pack 5 behavioral bug fixes (see docs/rop5-original-bug-fixes.md). */
 export const ROP5_PATCH_CATALOG = Object.freeze({
@@ -93,7 +99,7 @@ export const ROP5_PATCH_CATALOG = Object.freeze({
     id: 'ROP5-B10',
     title: 'Clear autoFrm on SetAutoMode(false) and gate popup auto-close on autoMode',
     nativeRef: 'cGameInGameEvent::ProcAutoMode @0x1440fc / SetAutoMode @0x13ee5c',
-    site: 'src/packs/rop5/core/boot.js',
+    site: 'src/packs/rop5/host/boot.js',
     strictOriginal: 'Disabling Auto Mode leaves autoFrm positive and ProcAutoMode auto-closes the next popup even when autoMode is off.',
     patched: 'Resets autoFrm = 0 in SetAutoMode(false) and requires autoMode === true before auto-closing popups.',
   }),
@@ -101,7 +107,7 @@ export const ROP5_PATCH_CATALOG = Object.freeze({
     id: 'ROP5-B11',
     title: 'Pass loop channel index to ChSetVolFx in CheckAndPlayForFirstPlay',
     nativeRef: 'cSoundEngineController::CheckAndPlayForFirstPlay @0x10f362..@0x10f3cc',
-    site: 'src/packs/rop5/core/boot.js',
+    site: 'src/packs/rop5/host/boot.js',
     strictOriginal: 'Hardcoded ch=0 clobbers FX channel 0 volume when restoring saved looping SFX channels 1 and 2.',
     patched: 'Applies each restored SFX volume to its matching channel c.',
   }),
@@ -202,126 +208,15 @@ export const ROP5_PATCH_CATALOG = Object.freeze({
  */
 export function parseRoP5ApprovedIds(raw) {
   if (typeof raw !== 'string' || raw.length === 0) return [];
-  const matches = raw.match(CANONICAL_ID_RE);
-  if (!matches) return [];
-  return [...new Set(matches)];
+  return [...parseApprovedIds(raw)];
 }
 
-/**
- * @param {unknown} raw
- * @returns {Record<string, boolean>}
- */
-function normalizeOverrides(raw) {
-  if (raw === null || raw === undefined) return EMPTY_OVERRIDES;
-  if (typeof raw !== 'object') {
-    throw new TypeError('RoP5PatchPolicy: overrides must be a plain object, Map, null, or undefined');
-  }
-  const entries = raw instanceof Map ? [...raw.entries()] : Object.entries(raw);
-  if (entries.length === 0) return EMPTY_OVERRIDES;
-  /** @type {Record<string, boolean>} */
-  const map = Object.create(null);
-  for (const [id, flag] of entries) {
-    if (typeof id !== 'string' || !SINGLE_ID_RE.test(id)) {
-      throw new RangeError(`RoP5PatchPolicy: invalid override id '${String(id)}'`);
-    }
-    if (typeof flag !== 'boolean') {
-      throw new TypeError(`RoP5PatchPolicy: override for '${id}' must be a boolean`);
-    }
-    map[id] = flag;
-  }
-  return Object.freeze(map);
-}
-
-/**
- * @param {unknown} modeOrOptions
- * @param {unknown} overrides
- * @param {unknown} extra
- */
-function normalizeCreateArgs(modeOrOptions, overrides, extra) {
-  const extraObj = /** @type {Record<string, unknown> | null} */ (extra && typeof extra === 'object' ? extra : null);
-  if (typeof modeOrOptions === 'string') {
-    return { mode: modeOrOptions, overrides: overrides ?? null, onPatchFired: extraObj?.onPatchFired ?? null };
-  }
-  if (modeOrOptions === null || modeOrOptions === undefined) {
-    return { mode: 'patched', overrides: overrides ?? null, onPatchFired: extraObj?.onPatchFired ?? null };
-  }
-  if (typeof modeOrOptions === 'object') {
-    const opt = /** @type {Record<string, unknown>} */ (modeOrOptions);
-    return {
-      mode: opt.mode ?? 'patched',
-      overrides: opt.overrides ?? overrides ?? null,
-      onPatchFired: opt.onPatchFired ?? extraObj?.onPatchFired ?? null,
-    };
-  }
-  throw new RangeError(`RoP5PatchPolicy: invalid mode '${String(modeOrOptions)}'`);
-}
-
-/**
- * Create an immutable Pack 5 PatchPolicy.
- * @param {'strict-original' | 'patched' | {
- *   mode?: 'strict-original' | 'patched',
- *   overrides?: Record<string, boolean> | Map<string, boolean> | null,
- *   onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null,
- * }} [modeOrOptions]
- * @param {Record<string, boolean> | Map<string, boolean> | null} [overrides]
- * @param {{ onPatchFired?: ((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null } | null} [extra]
- */
-export function createRoP5PatchPolicy(modeOrOptions = 'patched', overrides = null, extra = null) {
-  const { mode, overrides: rawOverrides, onPatchFired } = normalizeCreateArgs(modeOrOptions, overrides, extra);
-  if (mode !== 'strict-original' && mode !== 'patched') {
-    throw new RangeError(`RoP5PatchPolicy: invalid mode '${String(mode)}'; expected one of ${ROP5_PATCH_MODES.join(', ')}`);
-  }
-  if (onPatchFired !== null && onPatchFired !== undefined && typeof onPatchFired !== 'function') {
-    throw new TypeError('RoP5PatchPolicy: onPatchFired must be a function or null');
-  }
-  const cb = /** @type {((event: Readonly<{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }>) => void) | null} */ (onPatchFired ?? null);
-  const overrideTable = normalizeOverrides(rawOverrides);
-  const overrideKeys = Object.keys(overrideTable);
-  const hasOverrides = overrideKeys.length > 0;
-  const hasTelemetry = typeof cb === 'function';
-  const defaultEnabled = mode === 'patched';
-  const isStrictOriginal = mode === 'strict-original' && !overrideKeys.some((k) => overrideTable[k] === true);
-
-  /** @param {string} id */
-  function isIdEnabled(id) {
-    if (hasOverrides && id in overrideTable) return overrideTable[id];
-    return defaultEnabled;
-  }
-
-  /** @param {string} approvedId */
-  function isEnabled(approvedId) {
-    const ids = parseRoP5ApprovedIds(approvedId);
-    if (ids.length === 0 || !hasOverrides) return defaultEnabled;
-    return ids.some((id) => isIdEnabled(id));
-  }
-
-  /**
-   * @param {{ id: string, site: string, detail?: unknown, channels?: readonly string[] | null, paths?: readonly string[] | null }} params
-   */
-  function patchFired({ id, site, detail = null, channels = null, paths = null }) {
-    if (!hasTelemetry) return;
-    const ids = parseRoP5ApprovedIds(id);
-    const activeIds = hasOverrides ? ids.filter((single) => isIdEnabled(single)) : ids;
-    for (const singleId of activeIds) {
-      /** @type {{ id: string, site: string, detail: unknown, channels?: readonly string[], paths?: readonly string[] }} */
-      const event = { id: singleId, site: String(site ?? ''), detail };
-      if (channels) event.channels = channels;
-      if (paths) event.paths = paths;
-      cb(Object.freeze(event));
-    }
-  }
-
-  return Object.freeze({
-    pack: 'rop5',
-    mode,
-    overrides: overrideTable,
-    isStrictOriginal,
-    hasTelemetry,
-    isIdEnabled,
-    isEnabled,
-    patchFired,
-  });
-}
+export const createRoP5PatchPolicy = createPatchPolicyFactory({
+  pack: 'rop5',
+  label: 'RoP5PatchPolicy',
+  argsStyle: 'positional-extra',
+  strictOverrides: true,
+});
 
 export const ROP5_BEHAVIORAL_PATCH_IDS = Object.freeze(
   Object.keys(ROP5_PATCH_CATALOG).filter((id) => id.startsWith('ROP5-B')),
@@ -330,48 +225,31 @@ export const ROP5_BEHAVIORAL_PATCH_IDS = Object.freeze(
 export const DEFAULT_ROP5_PATCH_POLICY = createRoP5PatchPolicy('patched');
 export const STRICT_ORIGINAL_ROP5_POLICY = createRoP5PatchPolicy('strict-original');
 
-let activePolicy = DEFAULT_ROP5_PATCH_POLICY;
+const activePolicyStore = createActivePolicyStore({
+  label: 'RoP5PatchPolicy',
+  defaultPolicy: DEFAULT_ROP5_PATCH_POLICY,
+});
 
 /** Current process-wide Pack 5 PatchPolicy (used when callers omit explicit `policy`). */
-export function getActiveRoP5PatchPolicy() {
-  return activePolicy;
-}
+export const getActiveRoP5PatchPolicy = activePolicyStore.getActive;
 
 /**
  * Set process-wide Pack 5 PatchPolicy (pass `null`/`undefined` to reset to default).
  * @param {ReturnType<typeof createRoP5PatchPolicy> | null | undefined} policy
  */
-export function setActiveRoP5PatchPolicy(policy) {
-  if (policy === null || policy === undefined) {
-    activePolicy = DEFAULT_ROP5_PATCH_POLICY;
-    return activePolicy;
-  }
-  if (typeof policy !== 'object' || typeof policy.isEnabled !== 'function' || typeof policy.patchFired !== 'function') {
-    throw new TypeError('RoP5PatchPolicy: policy must be created by createRoP5PatchPolicy()');
-  }
-  activePolicy = policy;
-  return activePolicy;
-}
+export const setActiveRoP5PatchPolicy = activePolicyStore.setActive;
 
 /**
  * Resolve explicit/options/query patch policy.
  * @param {{ patchPolicy?: ReturnType<typeof createRoP5PatchPolicy>, patchMode?: string, search?: string } | null} [options]
  */
 export function resolveRoP5PatchPolicy(options = null) {
-  if (options?.patchPolicy) return options.patchPolicy;
-  if (typeof options?.patchMode === 'string') {
-    return createRoP5PatchPolicy(/** @type {'strict-original' | 'patched'} */ (options.patchMode));
-  }
-  const search = typeof options?.search === 'string'
-    ? options.search
-    : (typeof location !== 'undefined' && typeof location.search === 'string' ? location.search : '');
-  if (search) {
-    const qs = new URLSearchParams(search);
-    const param = qs.get('patchMode') || qs.get('patch');
-    if (param === 'strict-original' || param === 'original') return STRICT_ORIGINAL_ROP5_POLICY;
-    if (param === 'patched') return DEFAULT_ROP5_PATCH_POLICY;
-  }
-  return getActiveRoP5PatchPolicy();
+  return resolveSearchPatchPolicy(options, {
+    defaultPolicy: DEFAULT_ROP5_PATCH_POLICY,
+    strictPolicy: STRICT_ORIGINAL_ROP5_POLICY,
+    createPolicy: createRoP5PatchPolicy,
+    getActive: activePolicyStore.getActive,
+  });
 }
 
 /**
@@ -383,8 +261,5 @@ export function resolveRoP5PatchPolicy(options = null) {
  * @returns {boolean}
  */
 export function applyRoP5Patch(policy, id, site, detail = null) {
-  const active = policy ?? getActiveRoP5PatchPolicy();
-  if (!active?.isEnabled?.(id)) return false;
-  active.patchFired({ id, site, detail });
-  return true;
+  return applyPatchPolicy(policy ?? activePolicyStore.getActive(), id, site, detail);
 }

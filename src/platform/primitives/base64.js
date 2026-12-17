@@ -10,6 +10,7 @@
 const STD_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const URL_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
+/** @param {number} code @returns {number} */
 function charValStd(code) {
   if (code >= 65 && code <= 90) return code - 65;
   if (code >= 97 && code <= 122) return code - 71;
@@ -19,6 +20,7 @@ function charValStd(code) {
   return -1;
 }
 
+/** @param {number} code @returns {number} */
 function charValUrl(code) {
   if (code >= 65 && code <= 90) return code - 65;
   if (code >= 97 && code <= 122) return code - 71;
@@ -28,6 +30,7 @@ function charValUrl(code) {
   return -1;
 }
 
+/** @param {Uint8Array} vals @returns {Uint8Array} */
 function decodeFromVals(vals) {
   const outLen = Math.floor((vals.length * 3) / 4);
   const out = new Uint8Array(outLen);
@@ -42,6 +45,7 @@ function decodeFromVals(vals) {
   return out;
 }
 
+/** @param {string} text @returns {string} */
 function stripTerminalPadding(text) {
   if (text.endsWith('==')) return text.slice(0, -2);
   if (text.endsWith('=')) return text.slice(0, -1);

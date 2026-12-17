@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Reviewed ARM reference + real VM, extracted app methods and save/gameover adapters.
+// Reviewed ARM reference + real modular host lanes, extracted app methods and save/gameover adapters.
 // No native CPU, browser storage, paint, real-time clock or full story certificate.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -9,8 +9,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import vm from 'node:vm';
 import { parse } from 'espree';
+import { createRop2SessionSeam } from '../../src/packs/rop2/host/session-bridge.js';
+import { createRop2HostState } from '../../src/packs/rop2/host/state.js';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
@@ -23,6 +24,26 @@ export const END_SAVE_BANKS = Object.freeze([
 export const END_SAVE_HOST_NAMES = Object.freeze(['saveGameState', 'saveRunRecord', 'saveItemState',
   'saveProfileState', 'installRunSave', 'gameoverId', 'gameoverFlushEndings']);
 export const PLAYTIME_CAP = 359999000;
+// Native ARM32 oracle for the gameover-modal fixture, from independent native
+// execution of EventMgr_Render / QuikSave_Render / SysMenu_ProcessSave (not
+// the port): 50 ms fixed frames, authored last sprite frame 7; renders 15/26
+// step to state 1/2 and render 57 opens QuikSave @0x43c48, pausing playtime
+// @0x45b48; render 58 resumes @0x3fcd0 with no charge; render 59 commits at
+// SysMenu_ProcessSave @0x46560 after exactly 57 charged frames. The
+// setSwitchEndOn tail @0x40cc4 sets clear count 1 when the ending id is 25.
+const NATIVE_GAMEOVER_FRAME_MS = 50;
+const NATIVE_GAMEOVER_CHARGED_FRAMES = 57;
+const NATIVE_GAMEOVER_PERSIST_FRAME = 59;
+const NATIVE_GAMEOVER_CLEAR_COUNT_ENDING = 25;
+const NATIVE_GAMEOVER_CLEAR_COUNT_VALUE = 1;
+// Fresh-session fixture words: zero-initialised clear/rank, and the fixture
+// ticks accrue playtime only, leaving the rank word at its fresh value.
+const MODAL_FIXTURE_FRESH_CLEAR_COUNT = 0;
+const MODAL_FIXTURE_FRESH_RANK_TIME_MS = 0;
+// setSwitchEndOn @0x40c80 applied to the fresh zero ending bank.
+function nativeEndingsAfterGameover(endingId) {
+  const endings = [0, 0, 0, 0]; endings[endingId >> 3] |= 1 << (endingId & 7); return endings;
+}
 
 export function readEndSaveContract(bytes) {
   const native = readReviewedRop2Native(bytes), word = at => native.read(at, 4).readUInt32LE();
@@ -84,21 +105,36 @@ export function nativeEndSaveRecord(stored, game, endings) {
   record.writeBigInt64LE(BigInt(clocks.playTimeMs), 0x1ea); record.writeBigInt64LE(BigInt(clocks.rankTimeMs), 0x1f2);
   return record;
 }
-export function extractEndSaveHost(source) {
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }), owners = [];
+function objectMethodsOwner(source, key) {
+  const owners = [];
   const walk = node => {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'ObjectExpression' && node.properties.some(p => p.key?.name === 'saveRunRecord')) owners.push(node);
-    for (const [key, value] of Object.entries(node)) if (key !== 'range') {
+    if (node.type === 'ObjectExpression' && node.properties.some(p => p.key?.name === key)) owners.push(node);
+    for (const [k, value] of Object.entries(node)) if (k !== 'range') {
       if (Array.isArray(value)) value.forEach(walk); else if (value?.type) walk(value);
     }
-  }; walk(ast);
-  assert.equal(owners.length, 1, 'Expected unique app saveRunRecord owner; review changed seam');
+  };
+  walk(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  return owners;
+}
+export function extractEndSaveHost(source) {
+  const texts = Array.isArray(source) ? source : [source], owners = new Map(), runOwners = [], overOwners = [];
+  for (const text of texts) {
+    for (const key of ['saveRunRecord', 'gameoverId']) {
+      for (const node of objectMethodsOwner(text, key)) {
+        owners.set(node, { text, node });
+        (key === 'saveRunRecord' ? runOwners : overOwners).push(node);
+      }
+    }
+  }
+  assert.equal(runOwners.length, 1, 'Expected unique app saveRunRecord owner; review changed seam');
+  assert.equal(overOwners.length, 1, 'Expected unique app gameoverId owner; review changed seam');
   const methods = END_SAVE_HOST_NAMES.map(name => {
-    const matches = owners[0].properties.filter(p => p.key?.name === name);
+    const matches = [...owners.values()].flatMap(owner => owner.node.properties
+      .filter(p => p.key?.name === name).map(p => [owner.text, p]));
     assert.equal(matches.length, 1, `Missing/duplicate app method ${name}`);
-    assert.ok(matches[0].method && !matches[0].computed, `Expected method ${name}`);
-    return [name, source.slice(...matches[0].range)];
+    assert.ok(matches[0][1].method && !matches[0][1].computed, `Expected method ${name}`);
+    return [name, matches[0][0].slice(...matches[0][1].range)];
   });
   return { source: `({${methods.map(([, body]) => body).join(',\n')}})`,
     hashes_lf: Object.fromEntries(methods.map(([name, body]) => [name, sha(body.replace(/\r\n/g, '\n'))])) };
@@ -110,17 +146,31 @@ export function endSaveMemory() {
     removeItem: key => data.delete(key) };
 }
 export function createEndSaveHost(extracted, modules) {
+  const hostState = modules?.hostState ?? { createRop2HostState };
+  const sessionBridge = modules?.sessionBridge ?? { createRop2SessionSeam };
   const session = new modules.core.RoP2GameSession({ mapsJson: { maps: [] }, spritesJson: { sprites: [] }, gamePack: modules.registry.ROP2_PACK });
   const storage = endSaveMemory(), events = [], rop2Host = {};
-  const sandbox = { rop2: { session }, rop2Host, projectRoP2RunRecord: modules.saves.projectRoP2RunRecord,
+  const c = {
+    canvas: { dataset: {} },
+    patchPolicy: null,
+    rop2: { session },
+    state: hostState.createRop2HostState(),
     persistRoP2Profile() { throw new Error('Unexpected profile-only fallback'); },
-    applyRoP2RunLanding(decoded, options) { events.push({ type: 'load-handoff-only', decoded, options }); } };
-  const seams = vm.runInNewContext(extracted.source, sandbox), ctx = { storage, session: seams, tickMs: 50,
+    applyRop2RunLanding(decoded, options) { events.push({ type: 'load-handoff-only', decoded, options }); },
+  };
+  c.state.session.host = rop2Host;
+  const baseSeams = sessionBridge.createRop2SessionSeam(c);
+  const overrideSeams = extracted?.overrideSeams ?? modules?.overrideSeams;
+  const seams = typeof overrideSeams === 'function'
+    ? overrideSeams(baseSeams, { c, session, rop2Host, events, storage })
+    : baseSeams;
+  c.state.session.sessionObj = seams;
+  const ctx = { storage, session: seams, tickMs: 50,
     publish(key, value) { if (key.endsWith('Error') && value) throw new Error(`${key}: ${value}`); events.push({ key, value }); } };
   const saves = modules.saves.createRoP2SavesAdapter(ctx); rop2Host.saves = saves;
   const over = modules.gameover.createRoP2GameOverAdapter(ctx), keys = saves.status().keys;
   const readRun = () => { const raw = storage.getItem(keys.runKey); return raw ? JSON.parse(raw) : null; };
-  return { session, storage, saves, over, keys, events, readRun,
+  return { c, session, storage, saves, over, keys, events, readRun,
     readAt: () => { const env = readRun(); return env ? Buffer.from(env.at, 'hex') : null; },
     beginGameover(endingId) {
       assert.ok(Number.isInteger(endingId) && endingId >= 0 && endingId < 30);
@@ -153,9 +203,11 @@ export async function runEndSaveAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), native = readEndSaveContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, codec] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js',
-    'src/packs/rop2/ui/host/saves.js', 'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8')), modules = { core, registry, saves, gameover, codec };
+  const [core, registry, saves, gameover, codec, hostState, sessionBridge] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js',
+    'src/packs/rop2/ui/host/saves.js', 'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js',
+    'src/packs/rop2/host/state.js', 'src/packs/rop2/host/session-bridge.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'host', 'session-bridge.js'), 'utf8'));
+  const modules = { core, registry, saves, gameover, codec, hostState, sessionBridge };
   const checks = [], routes = [], addCheck = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;
       if (row.examples.length < 5) row.examples.push({ context, expected, actual }); } }; };
@@ -203,10 +255,22 @@ export async function runEndSaveAudit(root, { measureSource = true } = {}) {
     const r = createEndSaveHost(extracted, modules), live = r.session.game;
     r.session.tick(1000); live.itemSlots = [4, 7]; assert.equal(r.saves.saveRun(), true);
     const prior = r.readAt(), priorIa = r.readRun().ia;
-    for (let i = 0; i < 20; i++) r.session.tick(50);
+    for (let i = 0; i < 20; i++) r.session.tick(NATIVE_GAMEOVER_FRAME_MS);
     live.clearCount = clearCount; live.itemSlots = [9]; r.beginGameover(endingId);
-    const profile = r.session.exportProfile(), expected = nativeEndSaveRecord(prior, live, profile.endings), expectedClock = nativeClockPair(live);
-    const atPersist = r.persistGameover(), actual = r.readAt();
+    const profile = r.session.exportProfile();
+    // Expected snapshot, derived before driving the modal lane from the
+    // authored fixture (1000 + 20 frames) plus the native charged frames.
+    // Ending 25 forces clear count 1 (@0x40cc4); otherwise the supplied
+    // count stands. Banks/endings are the fresh zero fixture banks with the
+    // ending bit set — never post-beginGameover live outputs.
+    const expectedGame = { clearCount: endingId === NATIVE_GAMEOVER_CLEAR_COUNT_ENDING ? NATIVE_GAMEOVER_CLEAR_COUNT_VALUE : clearCount,
+      playTimeMs: 1000 + 20 * NATIVE_GAMEOVER_FRAME_MS + NATIVE_GAMEOVER_CHARGED_FRAMES * NATIVE_GAMEOVER_FRAME_MS,
+      rankTimeMs: MODAL_FIXTURE_FRESH_RANK_TIME_MS,
+      keywordBytes: new Array(42).fill(0), profileSwitchBytes: new Array(23).fill(0), listUpCharBytes: new Array(3).fill(0) };
+    const expected = nativeEndSaveRecord(prior, expectedGame, nativeEndingsAfterGameover(endingId)), expectedClock = nativeClockPair(expectedGame);
+    const atPersist = r.persistGameover();
+    assert.equal(atPersist.frame, NATIVE_GAMEOVER_PERSIST_FRAME, `Native QuikSave persist frame for ending ${endingId} clearCount ${clearCount}`);
+    const actual = r.readAt();
     modal(expectedClock, clocksOf(actual), { endingId, clearCount, phase: 'persist' });
     const body = b => [...b.subarray(0, 0x1ea), ...b.subarray(0x1fa)];
     controls(body(expected), body(actual), { endingId, clearCount, field: 'non-clock-at' });
@@ -221,7 +285,13 @@ export async function runEndSaveAudit(root, { measureSource = true } = {}) {
   const missing = addCheck('missing-run-record-branch', 'Absent at at a supplied gameover boundary; native zero-fill and continue-write, not normal story reachability');
   for (const endingId of [0, 3, 29]) {
     const r = createEndSaveHost(extracted, modules); r.session.tick(1000); r.beginGameover(endingId);
-    const expected = nativeEndSaveRecord(null, r.session.game, r.session.exportProfile().endings); r.persistGameover();
+    const expectedGame = { clearCount: endingId === NATIVE_GAMEOVER_CLEAR_COUNT_ENDING ? NATIVE_GAMEOVER_CLEAR_COUNT_VALUE : MODAL_FIXTURE_FRESH_CLEAR_COUNT,
+      playTimeMs: 1000 + NATIVE_GAMEOVER_CHARGED_FRAMES * NATIVE_GAMEOVER_FRAME_MS,
+      rankTimeMs: MODAL_FIXTURE_FRESH_RANK_TIME_MS,
+      keywordBytes: new Array(42).fill(0), profileSwitchBytes: new Array(23).fill(0), listUpCharBytes: new Array(3).fill(0) };
+    const expected = nativeEndSaveRecord(null, expectedGame, nativeEndingsAfterGameover(endingId));
+    const atPersist = r.persistGameover();
+    assert.equal(atPersist.frame, NATIVE_GAMEOVER_PERSIST_FRAME, `Native QuikSave persist frame for missing-record ending ${endingId}`);
     missing({ exists: true, bytes: 508, clocks: clocksOf(expected) }, r.readAt() ? { exists: true, bytes: r.readAt().length, clocks: clocksOf(r.readAt()) } : { exists: false }, { endingId });
   }
   const after = measureSource ? fingerprint(root) : null, unchanged = files.every((f, i) => sha(readFileSync(f)) === hashes[i]);

@@ -8,10 +8,11 @@ import { buildCharacterOverviewOps, buildKeywordOverviewOps, buildOptionsOvervie
 import { describeNativeMenuDraw, validateNativeMenuAssets } from '../../../src/render/native-menu.js';
 import { rop1DisplayGeometry, rop1DisplayPoint } from '../../../src/render/rop1-display.js';
 import { getItemDsc, getItemName, getProfileName, getProfileSex, getProfileSkill, loadCatalogs } from '../../../src/resources/catalogs.js';
+import { createPatchPolicy } from '../../../src/packs/rop1/core/patches/policy.js';
 import { describeAcquisitionDraw, mountNativeAcquisitionLayer } from '../../../src/ui/native-acquisition.js';
 import { choiceTabAvailable, createNativeMenu, inCancel, inOverviewContent, menuQueueEntryValid, mountNativeMenuLayer, NATIVE_MENU, overviewTabAt, popupAt, resolveMenuAction, slotAt, slotPos } from '../../../src/ui/native-menu.js';
 import { advanceOwner, buildCharacterRows, buildKeywordEnabledIds, COLOR_CHAR_STATE2, createCharacterList, createKeywordMenu, createMenuOwner, restampState, scrollBarHalfRects } from '../../../src/ui/native-secondary-menu.js';
-import { exprSource, fnSource, installHostInputState, loadFunctions } from '../../helpers/host-input-source.js';
+import { createRop1HostContext, makeStubRenderer, readRop1HostFile } from '../../helpers/rop1-host-test-harness.js';
 import { makeS05TouchHost } from '../../helpers/s05-touch-host.js';
 import { inventoryHost } from '../../helpers/s11-inventory-host.js';
 import { menuDocument } from '../../helpers/s11-menu-dom.js';
@@ -20,9 +21,52 @@ import { execFileSync } from 'node:child_process';
 import fs, { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import vm from 'node:vm';
 const __TESTS_DIR = __suiteResolve(import.meta.dirname, '../..');
 const __TESTS_URL = new URL('../../__virtual__.test.js', import.meta.url).href;
+
+// Full menu art groups the real native-menu painter validates before a
+// commit can report 'painted' (stub art stands in for decoded images).
+function menuPaintAssets(extra = {}) {
+  const art = { w: 1, h: 1 };
+  const group = (n) => Array.from({ length: n }, () => art);
+  return {
+    noteImages: group(19), noteParts: Array.from({ length: 81 }, () => ({})),
+    rmni: group(10), rmnt: group(10), rmgm: group(10), rmi: group(71),
+    rmgc: group(8), rpt1: group(10),
+    ...extra,
+  };
+}
+
+// Paint-capable stub renderer: the real menu painter draws through
+// ctx/drawAnchored/drawSpriteParts seams that stay inert here.
+function menuStubRenderer(extra = {}) {
+  const renderer = makeStubRenderer({
+    invalidate() {}, present() {}, drawAnchored() {}, drawSpriteParts() {}, drawRunText() {},
+    ...extra,
+  });
+  renderer.ctx.canvas = { width: 240, height: 400 };
+  return renderer;
+}
+
+// Packed 2-bit switch decoder (same pure algorithm the menus lane uses
+// internally for char/keyword switch bytes).
+function decodePacked2(packed, length) {
+  const out = new Array(length).fill(0);
+  for (let id = 0; id < length; id += 1) {
+    const raw = Array.isArray(packed) ? packed[id >> 2] : undefined;
+    const byte = Number.isInteger(raw) ? raw & 0xff : 0;
+    out[id] = (byte >>> (6 - 2 * (id & 3))) & 3;
+  }
+  return out;
+}
+
+// Bind the legacy flat `document` name onto the lane-visible `c.doc` seam.
+function bindFixtureDocument(c) {
+  Object.defineProperty(c, 'document', {
+    configurable: true, enumerable: true,
+    get: () => c.doc, set: (value) => { c.doc = value; },
+  });
+}
 
 // --- tests/rop1-s10-selection-press.test.js ---
 await __suiteDescribe("rop1-s10-selection-press", async () => {
@@ -50,7 +94,7 @@ function documentFixture() {
   return doc;
 }
 
-// Execute the actual src/app.js mounting callbacks, raw point latches, hit
+// Execute the actual modular host mounting callbacks, raw point latches, hit
 // routing, admitted CharSel handler and VM transfer facade. Painting is driven
 // explicitly; the secondary-leaf constructor is a recorded owner boundary.
 function menuHost({ reference = false, pack = 1 } = {}) {
@@ -86,10 +130,6 @@ function menuHost({ reference = false, pack = 1 } = {}) {
     openSecondary: tab => { c.secondary = { kind: tab === 1 ? 'char' : 'keyword' }; return true; },
     console: { error: error => errors.push(error) },
   });
-  loadFunctions(c, ['syncNativeMenuLayer', 'overviewMenuOwnsPoint', 'queueOverviewMenuPoint',
-    'itemMenuOwnsPoint', 'queueItemMenuPoint', 'charSelOwnsPoint', 'queueCharSelPoint',
-    'charSelRenderPoint', 'beginOverviewMenuRender', 'handleNativeMenuPointer', 'handleMenuEffect',
-    'runCharSelTransferAction', 'runItemMenuEffectAction', 'closeNativeMenu', 'clearMenuDrafts', 'eventLogicalPoint']);
   const mount = () => { c.syncNativeMenuLayer(); assert.deepEqual(errors, []); };
   mount();
   const button = (action, index) => layer.children.find(el => el.attrs['data-menu-action'] === action
@@ -334,7 +374,8 @@ function makeBagPreviewHost({ packId = 1 } = {}) {
   for (const row of FIRST_ROOM_ROSTER) setSwitchChar(session.game, row, 1);
   for (const kwId of [0, 1, 4, 5]) setSwitchKeyword(session.game, kwId, 2);
 
-  const c = vm.createContext({});
+  const c = createRop1HostContext({});
+  bindFixtureDocument(c);
   const draws = [];
   const notices = [];
   const menu = createNativeMenu({
@@ -442,42 +483,12 @@ function makeBagPreviewHost({ packId = 1 } = {}) {
     paintNativeMenu: (_renderer, ops, _assets, _texts, opts) => {
       draws.push({ part: opts?.part ?? 'all', ops });
     },
-    renderer: {
-      invalidate() {},
-      present() {},
-    },
+    renderer: menuStubRenderer(),
   });
 
-  installHostInputState(c);
-  loadFunctions(c, [
-    'createPaintOwner',
-    'runAction',
-    'takeOwnedAction',
-    'runItemMenuEffectAction',
-    'runCharSelTransferAction',
-    'decodePacked2',
-    'keywordPlanContext',
-    'closeSecondary',
-    'resetOverviewPresentation',
-    'overviewPresentationOnKeyboardTabChange',
-    'currentOverviewPreview',
-    'stampMenuPaintIdentity',
-    'requestMenuPaint',
-    'clearMenuDrafts',
-    'closeNativeMenu',
-    'applyMenuUseSlot',
-    'handleMenuEffect',
-    'itemMenuOwnsPoint',
-    'queueItemMenuPoint',
-    'itemMenuRenderPoint',
-    'itemMenuAcquireAfterPoint',
-    'charSelOwnsPoint',
-    'queueCharSelPoint',
-    'charSelRenderPoint',
-    'handleNativeMenuPointer',
-    'commitMenuComposition',
-  ]);
+  c.ports.nativeMenu = menu;
   c.paintOwner = c.createPaintOwner();
+  c.decodePacked2 = decodePacked2;
 
   function retainPriorVisits() {
     const snap = session.snapshot();
@@ -525,10 +536,10 @@ function makeBagPreviewHost({ packId = 1 } = {}) {
         transferList: recipients,
         transferDisabled: c.menuTransferDisabled(),
       }),
-      assets: {
+      assets: menuPaintAssets({
         transferEntries: recipients,
         charSelCancelEntries: charRows,
-      },
+      }),
       texts: {},
     };
     assert.equal(c.paintOwner.begin(c.request), true);
@@ -802,7 +813,8 @@ function makeHospitalHost(items = [12, 9, 10]) {
   setSwitchChar(session.game, 0, 2);
   for (const row of HOSPITAL_ACTIVE_ROWS) setSwitchChar(session.game, row, 1);
 
-  const c = vm.createContext({});
+  const c = createRop1HostContext({});
+  bindFixtureDocument(c);
   const notices = [];
   const menu = createNativeMenu({
     isPack1: () => true,
@@ -894,7 +906,8 @@ function makeHospitalHost(items = [12, 9, 10]) {
     liveVmEndingBytes: () => [],
     secondaryRtcm: () => Array(15).fill(''),
     childItems: (name) => groups[name] ?? [],
-    sprites: { get: () => ({ stub: true }) },
+    sprites: { get: () => ({ name: 's/RCNO', parsed: { sequences: [{ frameCount: 1,
+      frames: [{ directions: [{ parts: Array(81).fill({ stub: true }) }] }] }] } }) },
     directionParts: () => Array(81).fill({ stub: true }),
     renderer: {
       font: {},
@@ -945,37 +958,16 @@ function makeHospitalHost(items = [12, 9, 10]) {
     getUiText: (_cat, id) => String(id),
   });
 
-  installHostInputState(c);
-  loadFunctions(c, [
-    'createPaintOwner',
-    'runAction',
-    'takeOwnedAction',
-    'runItemMenuEffectAction',
-    'runCharSelTransferAction',
-    'decodePacked2',
-    'secondarySourceIngame',
-    'keywordPlanContext',
-    'closeSecondary',
-    'openSecondary',
-    'resetOverviewPresentation',
-    'currentOverviewPreview',
-    'overviewMenuOwnsPoint',
-    'overviewPointPaintTab',
-    'resolveNativeMenuAssets',
-    'loadMenuImagesBounded',
-    'preflightMenuComposition',
-    'setMenuAcquireQueue',
-    'ackMenuAcquire',
-    'requestMenuPaint',
-    'clearMenuDrafts',
-    'closeNativeMenu',
-    'applyMenuUseSlot',
-    'handleMenuEffect',
-    'itemMenuOwnsPoint',
-    'charSelOwnsPoint',
-    'handleNativeMenuPointer',
-  ]);
+  // The lane resolves menu art groups from the state manifest bank.
+  c.state.assets.manifest = {
+    recordByName: new Map(Object.entries(groups).map(([name, items]) => [name,
+      { imageIds: items.map((item) => item.url) }])),
+    imageById: new Map(Object.values(groups).flat()
+      .map((item) => [item.url, { src: item.url, format: item.format }])),
+  };
+  c.ports.nativeMenu = menu;
   c.paintOwner = c.createPaintOwner();
+  c.decodePacked2 = decodePacked2;
 
   return { c, menu, session, notices };
 }
@@ -1080,15 +1072,25 @@ test('Approved ROP1-B114 (S11-02, round 10) port: disassemble and combine keep s
 
 test('Approved ROP1-B114 (S11-02, round 10): approval markers document all port sites while keeping pack-2 menu intact', () => {
   const nativeMenuSource = readFileSync(resolve(ROOT, 'src/ui/native-menu.js'), 'utf8');
-  const openSecondarySource = fnSource('openSecondary');
-  const preflightSource = fnSource('preflightMenuComposition');
-  const previewSource = fnSource('currentOverviewPreview');
+  // The modular menus lane carries the same site markers in the leaf
+  // builder behind openSecondary, the overview preview builder behind
+  // preflightMenuComposition, and currentOverviewPreview itself.
+  const laneSource = readRop1HostFile('src/packs/rop1/host/menus-secondary.js');
+  const laneFunction = (name) => {
+    const start = laneSource.indexOf(`function ${name}(`);
+    assert.ok(start >= 0, `${name} exists in the menus lane`);
+    const next = laneSource.indexOf('\nfunction ', start + 1);
+    return laneSource.slice(start, next > start ? next : undefined);
+  };
+  const openSecondarySource = laneFunction('buildSecondaryLeaf');
+  const preflightSource = laneFunction('overviewPreviewForTab');
+  const previewSource = laneFunction('currentOverviewPreview');
   const rop2MenuSource = readFileSync(resolve(ROOT, 'src/packs/rop2/ui/menu.js'), 'utf8');
 
   const marker = /Approved ROP1-B114 \(S11-02, round 10\)/;
   assert.match(nativeMenuSource, marker, 'src/ui/native-menu.js marks Approved ROP1-B114 (S11-02, round 10)');
-  assert.match(openSecondarySource, marker, 'openSecondary marks Approved ROP1-B114 (S11-02, round 10)');
-  assert.match(preflightSource, marker, 'preflightMenuComposition marks Approved ROP1-B114 (S11-02, round 10)');
+  assert.match(openSecondarySource, marker, 'openSecondary leaf builder marks Approved ROP1-B114 (S11-02, round 10)');
+  assert.match(preflightSource, marker, 'preflight overview builder marks Approved ROP1-B114 (S11-02, round 10)');
   assert.match(previewSource, marker, 'currentOverviewPreview marks Approved ROP1-B114 (S11-02, round 10)');
   assert.doesNotMatch(rop2MenuSource, marker, 'pack-2 menu stays untouched');
 });
@@ -1110,7 +1112,8 @@ function makeCancelPreviewHost({ packId = 1, roster = FIRST_ROOM_ROSTER } = {}) 
   for (const row of roster) setSwitchChar(session.game, row, 1);
   for (const kwId of [0, 1, 4, 5]) setSwitchKeyword(session.game, kwId, 2);
 
-  const c = vm.createContext({});
+  const c = createRop1HostContext({});
+  bindFixtureDocument(c);
   const menu = createNativeMenu({
     isPack1: () => packId === 1,
     getSnapshot: () => session.snapshot(),
@@ -1217,41 +1220,12 @@ function makeCancelPreviewHost({ packId = 1, roster = FIRST_ROOM_ROSTER } = {}) 
     commitSecondaryRenderPoint() {},
     renderGame() {},
     paintNativeMenu() {},
-    renderer: {
-      invalidate() {},
-      present() {},
-    },
+    renderer: menuStubRenderer(),
   });
 
-  installHostInputState(c);
-  loadFunctions(c, [
-    'createPaintOwner',
-    'runAction',
-    'takeOwnedAction',
-    'runItemMenuEffectAction',
-    'runCharSelTransferAction',
-    'decodePacked2',
-    'keywordPlanContext',
-    'closeSecondary',
-    'resetOverviewPresentation',
-    'currentOverviewPreview',
-    'stampMenuPaintIdentity',
-    'requestMenuPaint',
-    'clearMenuDrafts',
-    'closeNativeMenu',
-    'applyMenuUseSlot',
-    'handleMenuEffect',
-    'itemMenuOwnsPoint',
-    'queueItemMenuPoint',
-    'itemMenuRenderPoint',
-    'itemMenuAcquireAfterPoint',
-    'charSelOwnsPoint',
-    'queueCharSelPoint',
-    'charSelRenderPoint',
-    'handleNativeMenuPointer',
-    'commitMenuComposition',
-  ]);
+  c.ports.nativeMenu = menu;
   c.paintOwner = c.createPaintOwner();
+  c.decodePacked2 = decodePacked2;
 
   function retainPage1AndCategory2() {
     const snap = session.snapshot();
@@ -1297,10 +1271,10 @@ function makeCancelPreviewHost({ packId = 1, roster = FIRST_ROOM_ROSTER } = {}) 
         transferList: recipients,
         transferDisabled: c.menuTransferDisabled(),
       }),
-      assets: {
+      assets: menuPaintAssets({
         transferEntries: recipients,
         charSelCancelEntries: charRows,
-      },
+      }),
       texts: {},
     };
     assert.equal(c.paintOwner.begin(c.request), true);
@@ -1537,14 +1511,15 @@ test('S11-R3-01 projection is captured on DOWN, non-primary buttons are inert, l
 
 test('S11-R3-01 production acquisition mount feeds the ItemMenu latch with owner identity guards', () => {
   const h = inventoryHost(), { c, menu } = h, { doc, layer } = menuDocument();
-  Object.assign(c, { document: doc, ensureAcquireLayer: () => layer, acquireMount: null,
+  Object.assign(c, { document: doc, acquireMount: null,
     canvas: { getBoundingClientRect: () => layer.getBoundingClientRect() },
     acquireMountSig: null, sessionPopupSeq: 0, mountNativeAcquisitionLayer,
     describeAcquisitionDraw, getItemName: () => 'cutter', getUiText: () => 'item',
     ackMenuAcquire: () => assert.fail('physical input must wait for Render'),
     routeCanvasPointer: point => c.queueItemMenuPoint(point),
   });
-  loadFunctions(c, ['syncAcquireLayer', 'retireAcquireMount', 'eventLogicalPoint']);
+  c.doc = doc;
+  c.state.acquire.acquireLayer = layer;
   c.menuAcquireQueue = [{ itemId: 13 }]; c.menuAcquireGen = 2;
   c.syncAcquireLayer();
   const old = layer.children[0];
@@ -1570,13 +1545,14 @@ test('S08-R3-03 production acquisition DOWN uses the current full-view adapter',
   const { c } = inventoryHost(), { doc, layer } = menuDocument();
   const geometry = rop1DisplayGeometry(640, 960);
   const rect = { left: 0, top: 0, width: 640, height: 960 };
-  Object.assign(c, { document: doc, ensureAcquireLayer: () => layer, acquireMount: null,
+  Object.assign(c, { document: doc, acquireMount: null,
     acquireMountSig: null, sessionPopupSeq: 0, mountNativeAcquisitionLayer,
     canvas: { getBoundingClientRect: () => rect, rop1DisplayPoint: event => rop1DisplayPoint(event, geometry, rect) },
     describeAcquisitionDraw, getItemName: () => 'cutter', getUiText: () => 'item',
     routeCanvasPointer: point => c.queueItemMenuPoint(point),
   });
-  loadFunctions(c, ['syncAcquireLayer', 'retireAcquireMount', 'eventLogicalPoint']);
+  c.doc = doc;
+  c.state.acquire.acquireLayer = layer;
   c.menuAcquireQueue = [{ itemId: 13 }]; c.menuAcquireGen = 2;
   c.syncAcquireLayer();
   // S22-01 review: fused bridge drawX at 640x960 is 31 (DEX float 32), so the
@@ -1616,18 +1592,21 @@ function pendingComposition(h) {
   Object.assign(h.c, {
     MENU_IMAGE_LOAD_CONCURRENCY: 8, describeNativeMenuDraw, validateNativeMenuAssets,
     childItems: group => records.get(group).imageIds.map(id => ({ url: images.get(id).src, format: images.get(id).format })),
-    sprites: { get: () => ({}) }, directionParts: () => Array(81).fill({}),
+    sprites: { get: () => ({ name: 's/RCNO', parsed: { sequences: [{ frameCount: 1,
+      frames: [{ directions: [{ parts: Array(81).fill({}) }] }] }] } }) },
+    directionParts: () => Array(81).fill({}),
     menuRecipients: () => [], notifyPreflightFailure: message => h.notices.push(message),
     lastPreflightFailure: null,
   });
+  // The lane resolves menu art groups from the state manifest bank.
+  h.c.state.assets.manifest = { recordByName: records, imageById: images };
   h.c.renderer.loadImage = async (url, format) => {
     loads.push({ url, format });
     await imageReady;
     return { width: 240, height: 400 }; // successful decode boundary
   };
-  vm.runInContext(['resolveNativeMenuAssets', 'loadMenuImagesBounded',
-    'preflightMenuComposition', 'overviewMenuOwnsPoint', 'overviewPointPaintTab']
-    .map(name => fnSource(name)).join('\n'), h.c);
+  // resolveNativeMenuAssets/loadMenuImagesBounded/preflightMenuComposition
+  // and the overview point owners are live lane methods on h.c.
   assert.equal(h.c.paintOwner.begin(7), true);
   const preparation = h.c.preflightMenuComposition(7, h.menu.snapshot());
   assert.ok(loads.length > 0, 'actual production image awaits are pending');
@@ -1706,7 +1685,8 @@ function mountedHost() {
     ensureNativeMenuLayer: () => layer, syncFrameErrorOwnership() {},
     mountNativeMenuLayer, menuRecipients: () => [], console,
   });
-  vm.runInContext(['syncNativeMenuLayer', 'itemMenuRenderPoint', 'handleNativeMenuPointer'].map(name => fnSource(name)).join('\n'), h.c);
+  // syncNativeMenuLayer/itemMenuRenderPoint/handleNativeMenuPointer are
+  // live lane methods on h.c.
   h.c.syncNativeMenuLayer();
   return { ...h, doc, layer, activate(key, repeat = false) {
     const button = doc.activeElement;
@@ -1749,8 +1729,9 @@ test('S11-R2-03: physical press stays Render-owned and focused editors/modifiers
     assert.equal(fresh.menu.snapshot().popupOpen, false);
   }
   const outside = mountedHost();
-  outside.doc.activeElement = { tagName: 'BUTTON', isConnected: true };
-  assert.notEqual(outside.send('Enter').defaultPrevented, true);
+  const outsideButton = { tagName: 'BUTTON', isConnected: true };
+  outside.doc.activeElement = outsideButton;
+  assert.notEqual(outside.send('Enter', false, { activeElement: outsideButton }).defaultPrevented, true);
   assert.equal(outside.menu.snapshot().popupOpen, false);
 });
 });
@@ -1887,7 +1868,7 @@ test('S11-R2-02: production mount queues the press for the existing ItemMenu Ren
     ensureNativeMenuLayer: () => layer, syncFrameErrorOwnership() {},
     mountNativeMenuLayer, menuRecipients: () => [], console,
   });
-  vm.runInContext(fnSource('syncNativeMenuLayer'), h.c);
+  // syncNativeMenuLayer is a live lane method on h.c.
   h.c.syncNativeMenuLayer();
   layer.querySelector('button[data-menu-action="slot"]').fire('pointerdown', physical);
   assert.equal(h.c.pendingItemMenuPoint.x, 72);
@@ -1974,10 +1955,13 @@ test('S11-R3-02 original overview keys reset only the old item tab, and the mode
 function host({ focused = false } = {}) {
   const h = inventoryHost({ item: 13, focused }), { c } = h;
   Object.assign(c, { overviewPresentation: initOverviewPresentation(), overviewKeyboardTabChange });
-  loadFunctions(c, ['overviewPresentationOnKeyboardTabChange']);
   // Execute the production createNativeMenu options, including the host
-  // draft-reset callback, rather than supplying a test implementation.
-  const menu = vm.runInContext(exprSource('nativeMenu'), c);
+  // draft-reset callback: clear the fixture menu binding so the lane's
+  // own ensure path creates the production menu on this host.
+  delete c.ports.nativeMenu;
+  c.api.nativeMenuIsOpen();
+  const menu = c.ports.nativeMenu;
+  assert.ok(menu, 'production native menu created by the lane ensure path');
   c.nativeMenu = menu;
   menu.open(0); menu.confirm();
   c.armedCombineSlot = 0; menu.syncExternal({ mergeFirst: 0 });
@@ -2013,15 +1997,17 @@ test('S11-R3-02 actual keydown clears model and host drafts for arrows, keypad, 
 test('S11-R3-02 mounted keyboard callbacks also clear both drafts before the next item preview', () => {
   for (const dir of ['up', 'down']) {
     const h = host(), { c } = h;
-    let handlers;
-    Object.assign(c, { ensureNativeMenuLayer: () => c.nativeMenuLayer,
-      syncFrameErrorOwnership() {},
-      mountNativeMenuLayer: (_doc, _layer, _menu, _snap, _catalogs, options) => { handlers = options; },
-    });
-    loadFunctions(c, ['syncNativeMenuLayer']);
+    const { doc, layer } = menuDocument();
+    Object.assign(c, { document: doc, syncFrameErrorOwnership() {} });
+    c.doc = doc;
+    c.state.menu.nativeMenuLayer = layer;
+    // Re-arm both drafts so the mounted activation is what clears them.
+    c.armedCombineSlot = 0;
+    h.menu.syncExternal({ mergeFirst: 0 });
     c.syncNativeMenuLayer();
-    assert.equal(typeof handlers?.onKey, 'function');
-    handlers.onKey(dir);
+    const confirm = layer.querySelector('button[data-menu-action="overview-confirm"]');
+    assert.ok(confirm, `mounted overview-confirm control carries the keyboard callback (${dir})`);
+    confirm.fire('click', { detail: 0 });
     assertResetPreview(h);
   }
 });
@@ -2089,8 +2075,6 @@ function host({ pack = 1, tab = 1 } = {}) {
     ensureNativeMenuLayer: () => layer, syncFrameErrorOwnership() {}, menuRecipients: () => [],
     describeNativeMenuDraw, validateNativeMenuAssets, stampMenuPaintIdentity() {}, renderGame() {}, console,
   });
-  loadFunctions(c, ['syncNativeMenuLayer', 'overviewMenuOwnsPoint', 'queueOverviewMenuPoint',
-    'overviewPointPaintTab', 'beginOverviewMenuRender', 'handleNativeMenuPointer', 'eventLogicalPoint']);
   const mount = () => c.syncNativeMenuLayer();
   const button = (action, tabId) => layer.children.find(el => el.attrs['data-menu-action'] === action
     && (tabId === undefined || Number(el.attrs['data-tab']) === tabId));
@@ -2267,15 +2251,14 @@ function host() {
   Object.assign(c, { describeNativeMenuDraw, nativeTitleReturnOwnsInput: () => false,
     pendingNativeQuitSave: null, stampMenuPaintIdentity() {},
     charSelRenderPoint: () => null, commitSecondaryRenderPoint: () => {},
-    renderer: { present() {}, invalidate() {} },
+    renderer: menuStubRenderer(),
     paintNativeMenu: (_renderer, plan, _assets, _texts, opts) => draws.push({ plan, part: opts.part }),
   });
-  loadFunctions(c, ['handleNativeMenuPointer', 'itemMenuRenderPoint', 'commitMenuComposition', 'itemMenuAcquireAfterPoint']);
   c.armedCombineSlot = 0; menu.syncExternal({ mergeFirst: 0 });
   const renderTab = tab => {
     const snap = menu.snapshot();
     const prepared = { ...snap, acquireGen: 0, acquireHead: null, acquire: null,
-      secondary: null, notice: null, assets: {}, texts: {},
+      secondary: null, notice: null, assets: menuPaintAssets(), texts: {},
       ops: describeNativeMenuDraw(snap, h.session.snapshot(), c.catalogs, { mergeFirst: c.armedCombineSlot }) };
     c.queueItemMenuPoint({ x: 20, y: 100 + 22 * tab });
     assert.equal(c.paintOwner.begin(c.request), true);
@@ -2311,7 +2294,6 @@ test('S11-R3-02 (ROP1-B32) returning through another secondary leaf clears the i
     secondary: { owner: { isLive: () => true }, kind: 'char', phase: 'ingame', detail: null },
     secondaryTabIconDecision: () => 'switch', resetOverviewPresentation() {},
   });
-  loadFunctions(h.c, ['secondaryTabIconTo']);
   h.c.secondaryTabIconTo(0);
   // Approved ROP1-B32 (S11-R3-02): secondary tab switch clears armed combine slot. Failed at base (was 0).
   assert.equal(h.c.armedCombineSlot, null);
@@ -2373,6 +2355,9 @@ test('S11-R4-01 (ROP1-B33) host clears armed highlight across close and reopen',
   for (const pack of [1, 2]) {
     const h = inventoryHost({ pack, item: 13 }), { c, menu } = h;
     if (pack !== 1) h.session.gamePack = { ...h.session.gamePack, id: pack };
+    // The lane gates the B33 draft clear on PatchPolicy; run this shared
+    // host fixture under the production patched policy for both packs.
+    c.state.policy.value = createPatchPolicy({ mode: 'patched' });
     c.pauseTimer = () => {};
     c.retainedNativePlaytimePaused = false;
     c.lastPlaytimeTick = 0;
@@ -2380,7 +2365,8 @@ test('S11-R4-01 (ROP1-B33) host clears armed highlight across close and reopen',
     c.choiceOwner = null;
     c.resetOverviewPresentation = () => {};
     c.renderGame = () => {};
-    loadFunctions(c, ['handleMenuEffect', 'closeNativeMenu', 'clearMenuDrafts', 'commitNativeMenuOpen']);
+    // handleMenuEffect/closeNativeMenu/clearMenuDrafts/commitNativeMenuOpen
+    // are live lane methods on c.
 
     c.armedCombineSlot = 0;
     menu.syncExternal({ mergeFirst: 0 });

@@ -352,6 +352,21 @@ function accumulateQteAdvance(cur, delta, patchPolicy, site) {
   return delta;
 }
 
+function makeQteFireSfx(geom) {
+  const onSfx = typeof geom?.onSfx === 'function' ? geom.onSfx : null;
+  return (op, rawId) => {
+    if (!onSfx || !Number.isInteger(rawId)) return;
+    const id = rawId | 0;
+    if (id < 0) return;
+    try { onSfx({ op, id }); } catch { /* expected: host audio optional */ }
+  };
+}
+
+
+function qteGeomPaused(geom) {
+  return typeof geom.paused === 'function' ? !!geom.paused() : !!geom.paused;
+}
+
 /** Element kind per op (MiniGame_QTE::Play_* callee, round-3 opcodes.js). */
 export const ROP6_QTE_OPS = Object.freeze({
   135: 'rush', // Play_Rush @0x1a9de8
@@ -648,7 +663,7 @@ export function roP6QteTabCentre(xPct, yPct, view = ROP6_QTE_TAB.view) {
  *  null or the touch-DOWN point of THIS frame. `notify(result, el)` is
  *  `__NoticeResult_ToOwner @0x1f7b3c` (result 1 win / 2 lose). */
 function createTabElement({
-  x, y, budget, sfx, notify, cuts = ROP6_QTE_TAB.cuts, radius = ROP6_QTE_TAB.radius, patchPolicy = null,
+  x, y, budget, sfx, notify, cuts = ROP6_QTE_TAB.cuts, radius = ROP6_QTE_TAB.radius, patchPolicy = null, fireSfx = null,
 }) {
   const cutsOf = (s) => [cuts.current, cuts.appear, cuts.success, cuts.fail][s];
   const el = {
@@ -685,6 +700,7 @@ function createTabElement({
     const dx = press.x - el.x; const dy = press.y - el.y;
     if (dx * dx + dy * dy > el.radius * el.radius) return 0; // __CollisionCheck @0x1f76cc: dist^2 <= r^2
     el.hit = { x: press.x, y: press.y };
+    if (typeof fireSfx === 'function') fireSfx('play', el.sfx);
     return 1; // + __PlayTouchSEE(1) @0x1f8152-0x1f815c
   };
   const proc = (press) => {
@@ -736,16 +752,8 @@ function createTabElement({
  *  (the device's per-frame `BeenTouchDown @0x27b844` flag): it is queued and
  *  judged by the NEXT frame tick — never an extra tick — so the tick counts
  *  stay the guest's. Coordinates are DESIGN units (1280x768). */
-function createTabFamilyModel(spec, geom) {
-  const kind = spec.kind;
-  const patchPolicy = resolveQtePolicy(geom);
-  const view = {
-    w: Number.isFinite(geom.viewW) ? geom.viewW : ROP6_QTE_TAB.view.w,
-    h: Number.isFinite(geom.viewH) ? geom.viewH : ROP6_QTE_TAB.view.h,
-  };
-  const cuts = geom.cuts || ROP6_QTE_TAB.cuts;
-  const radius = Number.isFinite(geom.tabRadius) ? geom.tabRadius : ROP6_QTE_TAB.radius;
-  const state = {
+function createTabFamilyState(kind) {
+  return {
     kind,
     phase: 0, // this model's own numbering (see ROP6_QTE_ELEMENT_STATE)
     verdict: 0, // MiniGame_QTE +0xc
@@ -761,76 +769,163 @@ function createTabFamilyModel(spec, geom) {
     chainCounter: 0, // TabRush +0x64
     children: [], // live QTEElementTab snapshots (plan order)
   };
-  let pending = null; // the touch-down event waiting for the next frame
-  const live = []; // the chain's live child list (+0x58): QTEElementTab elements in spawn order
-  let nextIdx = 0; // TabRush +0x60
-  let success = 0; // TabRush +0x68
-  const paused = () => (typeof geom.paused === 'function' ? !!geom.paused() : !!geom.paused);
-  const finish = (result) => { // `__NoticeResult` @0x1ffd60 then Update's verdict read @0x1ffa3c
-    if (state.verdict) return;
-    state.verdict = result === 1 ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose;
-    state.phase = result === 1 ? TAB_PHASE.success : TAB_PHASE.fail;
-  };
-  const centreOf = (xPct, yPct) => roP6QteTabCentre(xPct, yPct, view);
-  let solo = null;
-  if (kind === 'tab') {
-    const c = centreOf(spec.x, spec.y);
-    solo = createTabElement({
-      x: c.x, y: c.y, budget: spec.budget, sfx: spec.sfx ?? spec.extra, cuts, radius, patchPolicy, notify: (r) => finish(r),
-    });
-    solo.tag = 1;
-  }
-  const chainNotify = (result, child) => { // QTEElementTabRush::__NoticeResult_ChildNode @0x1f791c
-    const i = live.indexOf(child);
-    if (i < 0) return; // not in the list: the loop at @0x1f7928-0x1f7938 falls out
-    live.splice(i, 1);
-    state.nodesDone += 1;
-    if (result === 1) { success += 1; state.hits = success; } else state.misses += 1; // @0x1f7950-0x1f7958
-  };
-  const spawn = (node) => { // @0x1f8cec-0x1f8d2e
-    const c = centreOf(node.x, node.y);
-    const child = createTabElement({
-      x: c.x, y: c.y, budget: node.budget, sfx: node.sfx, cuts, radius, patchPolicy, notify: chainNotify,
-    });
-    state.spawned += 1;
-    child.tag = state.spawned;
-    live.push(child);
-    state.chainCounter = 0; // str r8(=0),[r4,#0x64] @0x1f8d28
-    nextIdx += 1;
-  };
-  const chainUpdate = (press, doDraw = true) => { // QTEElementTabRush::__Update @0x1f8c6c
-    const n = state.nodes.length;
-    // __ResultCheck @0x1f7808: nodes left -> 0; live children -> 0; else success >= N ? 1 : 2
-    if (nextIdx >= n && live.length === 0) { finish(success >= n ? 1 : 2); return; }
-    if (nextIdx < n) { // @0x1f8c96-0x1f8d38
-      let counter = state.chainCounter;
-      for (;;) {
-        const node = state.nodes[nextIdx];
-        if (node.delay <= counter || live.length === 0) { // `cmp r3,r2; ble` @0x1f8cb2-0x1f8cb4 / empty list `beq` @0x1f8cbc
-          spawn(node);
-          if (nextIdx >= n) break; // `bge` @0x1f8d32
-          counter = 0; // `movs r2,#0` @0x1f8d36 — the next node is tested at counter 0 THIS frame
-          continue;
-        }
-        state.chainCounter = counter + 1; // @0x1f8cbe-0x1f8cc0
-        break;
-      }
+}
+
+function finishTabFamily(ctx, result) { // `__NoticeResult` @0x1ffd60 then Update's verdict read @0x1ffa3c
+  const { state } = ctx;
+  if (state.verdict) return;
+  state.verdict = result === 1 ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose;
+  state.phase = result === 1 ? TAB_PHASE.success : TAB_PHASE.fail;
+}
+
+function notifyTabChild(ctx, result, child) { // QTEElementTabRush::__NoticeResult_ChildNode @0x1f791c
+  const i = ctx.live.indexOf(child);
+  if (i < 0) return; // not in the list: the loop at @0x1f7928-0x1f7938 falls out
+  ctx.live.splice(i, 1);
+  ctx.state.nodesDone += 1;
+  if (result === 1) { ctx.success += 1; ctx.state.hits = ctx.success; } else ctx.state.misses += 1; // @0x1f7950-0x1f7958
+}
+
+function spawnTabChild(ctx, node) { // @0x1f8cec-0x1f8d2e (the caller owns the chain index)
+  const c = roP6QteTabCentre(node.x, node.y, ctx.view);
+  const child = createTabElement({
+    x: c.x, y: c.y, budget: node.budget, sfx: node.sfx, cuts: ctx.cuts, radius: ctx.radius,
+    patchPolicy: ctx.patchPolicy, fireSfx: ctx.fireSfx, notify: (r, el) => notifyTabChild(ctx, r, el),
+  });
+  ctx.state.spawned += 1;
+  child.tag = ctx.state.spawned;
+  ctx.live.push(child);
+  ctx.state.chainCounter = 0; // str r8(=0),[r4,#0x64] @0x1f8d28
+}
+
+function stepTabChainNodes(state, live, nextIdx, spawnFn) {
+  const n = state.nodes.length;
+  let idx = nextIdx;
+  let counter = state.chainCounter;
+  for (;;) {
+    const node = state.nodes[idx];
+    if (node.delay <= counter || live.length === 0) { // `cmp r3,r2; ble` @0x1f8cb2-0x1f8cb4 / empty list `beq` @0x1f8cbc
+      spawnFn(node);
+      idx += 1;
+      if (idx >= n) break; // `bge` @0x1f8d32
+      counter = 0; // `movs r2,#0` @0x1f8d36 — the next node is tested at counter 0 THIS frame
+      continue;
     }
-    for (const child of live.slice()) child.update(press, doDraw); // @0x1f8cc2-0x1f8cd8 (vptr+8 per child, list order)
-  };
-  const refreshChildren = () => {
-    const els = kind === 'tab' ? (solo ? [solo] : []) : live;
-    state.children = els.map((e) => e.snapshot());
-    if (kind === 'tab' && solo) state.phase = TAB_PHASE[TAB_STATE_NAME[solo.state]];
-    else if (kind === 'tabRush' && !state.verdict) state.phase = TAB_PHASE.current; // the chain element itself never leaves state -1
-  };
-  const isHitAnywhere = (press) => {
-    const els = kind === 'tab' ? (solo ? [solo] : []) : live;
-    return els.some((e) => {
-      const dx = press.x - e.x; const dy = press.y - e.y;
-      return dx * dx + dy * dy <= e.radius * e.radius;
+    state.chainCounter = counter + 1; // @0x1f8cbe-0x1f8cc0
+    break;
+  }
+  return idx;
+}
+
+function stepTabChainFrame(ctx, press, doDraw) { // QTEElementTabRush::__Update @0x1f8c6c
+  const n = ctx.state.nodes.length;
+  // __ResultCheck @0x1f7808: nodes left -> 0; live children -> 0; else success >= N ? 1 : 2
+  if (ctx.nextIdx >= n && ctx.live.length === 0) { finishTabFamily(ctx, ctx.success >= n ? 1 : 2); return; }
+  if (ctx.nextIdx < n) { // @0x1f8c96-0x1f8d38
+    ctx.nextIdx = stepTabChainNodes(ctx.state, ctx.live, ctx.nextIdx, (node) => spawnTabChild(ctx, node));
+  }
+  for (const child of ctx.live.slice()) child.update(press, doDraw); // @0x1f8cc2-0x1f8cd8 (vptr+8 per child, list order)
+}
+
+function refreshTabChildren(ctx) {
+  const els = ctx.kind === 'tab' ? (ctx.solo ? [ctx.solo] : []) : ctx.live;
+  ctx.state.children = els.map((e) => e.snapshot());
+  if (ctx.kind === 'tab' && ctx.solo) ctx.state.phase = TAB_PHASE[TAB_STATE_NAME[ctx.solo.state]];
+  else if (ctx.kind === 'tabRush' && !ctx.state.verdict) ctx.state.phase = TAB_PHASE.current; // the chain element itself never leaves state -1
+}
+
+function isTabHitAnywhere(ctx, press) {
+  const els = ctx.kind === 'tab' ? (ctx.solo ? [ctx.solo] : []) : ctx.live;
+  return els.some((e) => {
+    const dx = press.x - e.x; const dy = press.y - e.y;
+    return dx * dx + dy * dy <= e.radius * e.radius;
+  });
+}
+
+function planTabFamilyModelOps(state, cuts) {
+  if (state.frames === 0 && state.verdict === 0) return [];
+  const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
+  for (const c of state.children) {
+    const motion = ROP6_QTE_TAB.motion[c.name];
+    const count = [cuts.current, cuts.appear, cuts.success, cuts.fail][c.state];
+    ops.push({
+      op: 'sprite', set: ROP6_QTE_TAB.set, motion, cut: Math.max(0, Math.min(c.elapsed, count - 1)),
+      x: c.x, y: c.y, radius: c.radius, state: c.name, tag: c.tag, left: c.left, budget: c.budget,
     });
+  }
+  return ops;
+}
+
+function tickTabFamilyModel(ctx, touch = null, tickOpts = null) {
+  const { state } = ctx;
+  if (touch && touch.press) { // BeenTouchDown's status bit (+0x10 & 0x40) — one per frame, the latest down wins
+    ctx.pending = { x: Number(touch.x), y: Number(touch.y) };
+    state.queued += 1;
+    return planTabFamilyModelOps(state, ctx.cuts);
+  }
+  // [p6-QX] a MOVE or UP edge is a parser bit too (TMove @0x27b5e0 / TUp @0x27b5b4), never a frame.
+  // In strict-original, TMove clobbers the +0x24 down point; under ROP6-B18, TDown stays separate.
+  if (touch && touch.move) {
+    if (ctx.pending && Number.isFinite(Number(touch.x)) && Number.isFinite(Number(touch.y))
+      && !applyRoP6Patch(ctx.patchPolicy, 'ROP6-B18', 'qte.tabPreserveDownPoint', {
+        downPt: ctx.pending, movePt: { x: Number(touch.x), y: Number(touch.y) },
+      })) {
+      ctx.pending = { x: Number(touch.x), y: Number(touch.y) };
+    }
+    return planTabFamilyModelOps(state, ctx.cuts);
+  }
+  if (touch && touch.lift) return planTabFamilyModelOps(state, ctx.cuts);
+  state.frames += 1;
+  const press = ctx.pending && Number.isFinite(ctx.pending.x) && Number.isFinite(ctx.pending.y) ? ctx.pending : null;
+  ctx.pending = null;
+  if (state.verdict) { refreshTabChildren(ctx); return planTabFamilyModelOps(state, ctx.cuts); }
+  if (qteGeomPaused(ctx.geom)) { refreshTabChildren(ctx); return planTabFamilyModelOps(state, ctx.cuts); } // Singleton<Tutorial> alive: @0x1f81f4-0x1f8202 / @0x1f8c6c-0x1f8c80
+  if (press) {
+    state.taps += 1;
+    if (!isTabHitAnywhere(ctx, press)) state.outside += 1; // judged against the rings alive at the START of the frame
+  }
+  const doDraw = tickOpts?.draw !== false;
+  if (ctx.kind === 'tab') ctx.solo.update(press, doDraw);
+  else stepTabChainFrame(ctx, press, doDraw);
+  refreshTabChildren(ctx);
+  return planTabFamilyModelOps(state, ctx.cuts);
+}
+
+function drawTabFamilyModel(ctx) {
+  if (ctx.kind === 'tab' && ctx.solo) ctx.solo.draw();
+  else for (const child of ctx.live) child.draw();
+  refreshTabChildren(ctx);
+  return planTabFamilyModelOps(ctx.state, ctx.cuts);
+}
+
+function createTabFamilyModel(spec, geom) {
+  const kind = spec.kind;
+  const ctx = {
+    spec, geom, kind,
+    fireSfx: makeQteFireSfx(geom),
+    patchPolicy: resolveQtePolicy(geom),
+    view: {
+      w: Number.isFinite(geom.viewW) ? geom.viewW : ROP6_QTE_TAB.view.w,
+      h: Number.isFinite(geom.viewH) ? geom.viewH : ROP6_QTE_TAB.view.h,
+    },
+    cuts: geom.cuts || ROP6_QTE_TAB.cuts,
+    radius: Number.isFinite(geom.tabRadius) ? geom.tabRadius : ROP6_QTE_TAB.radius,
+    state: createTabFamilyState(kind),
+    pending: null, // the touch-down event waiting for the next frame
+    live: [], // the chain's live child list (+0x58): QTEElementTab elements in spawn order
+    nextIdx: 0, // TabRush +0x60
+    success: 0, // TabRush +0x68
+    solo: null,
   };
+  if (kind === 'tab') {
+    const c = roP6QteTabCentre(spec.x, spec.y, ctx.view);
+    ctx.solo = createTabElement({
+      x: c.x, y: c.y, budget: spec.budget, sfx: spec.sfx ?? spec.extra, cuts: ctx.cuts, radius: ctx.radius,
+      patchPolicy: ctx.patchPolicy, fireSfx: ctx.fireSfx, notify: (r) => finishTabFamily(ctx, r),
+    });
+    ctx.solo.tag = 1;
+  }
+  const { state } = ctx;
   return {
     state,
     kind: () => kind,
@@ -855,62 +950,20 @@ function createTabFamilyModel(spec, geom) {
      * then the verdict read). Nothing ever wins by itself: a timeout is a LOSE.
      */
     tick(touch = null, tickOpts = null) {
-      if (touch && touch.press) { // BeenTouchDown's status bit (+0x10 & 0x40) — one per frame, the latest down wins
-        pending = { x: Number(touch.x), y: Number(touch.y) };
-        state.queued += 1;
-        return this.plan();
-      }
-      // [p6-QX] a MOVE or UP edge is a parser bit too (TMove @0x27b5e0 / TUp @0x27b5b4), never a frame.
-      // In strict-original, TMove clobbers the +0x24 down point; under ROP6-B18, TDown stays separate.
-      if (touch && touch.move) {
-        if (pending && Number.isFinite(Number(touch.x)) && Number.isFinite(Number(touch.y))
-          && !applyRoP6Patch(patchPolicy, 'ROP6-B18', 'qte.tabPreserveDownPoint', {
-            downPt: pending, movePt: { x: Number(touch.x), y: Number(touch.y) },
-          })) {
-          pending = { x: Number(touch.x), y: Number(touch.y) };
-        }
-        return this.plan();
-      }
-      if (touch && touch.lift) return this.plan();
-      state.frames += 1;
-      const press = pending && Number.isFinite(pending.x) && Number.isFinite(pending.y) ? pending : null;
-      pending = null;
-      if (state.verdict) { refreshChildren(); return this.plan(); }
-      if (paused()) { refreshChildren(); return this.plan(); } // Singleton<Tutorial> alive: @0x1f81f4-0x1f8202 / @0x1f8c6c-0x1f8c80
-      if (press) {
-        state.taps += 1;
-        if (!isHitAnywhere(press)) state.outside += 1; // judged against the rings alive at the START of the frame
-      }
-      const doDraw = tickOpts?.draw !== false;
-      if (kind === 'tab') solo.update(press, doDraw);
-      else chainUpdate(press, doDraw);
-      refreshChildren();
-      return this.plan();
+      return tickTabFamilyModel(ctx, touch, tickOpts);
     },
     draw() {
-      if (kind === 'tab' && solo) solo.draw();
-      else for (const child of live) child.draw();
-      refreshChildren();
-      return this.plan();
+      return drawTabFamilyModel(ctx);
     },
     /** Frame ops for the renderer: the 80% dim (@0x1ff9de-0x1ffa00) and one set-29
      *  sprite per live ring (`Base::__Draw @0x1f7b58`: motion by state, cut
      *  = elapsed clamped to the motion's cuts). The hit circle is `radius`. */
     plan() {
-      if (state.frames === 0 && state.verdict === 0) return [];
-      const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
-      for (const c of state.children) {
-        const motion = ROP6_QTE_TAB.motion[c.name];
-        const count = [cuts.current, cuts.appear, cuts.success, cuts.fail][c.state];
-        ops.push({
-          op: 'sprite', set: ROP6_QTE_TAB.set, motion, cut: Math.max(0, Math.min(c.elapsed, count - 1)),
-          x: c.x, y: c.y, radius: c.radius, state: c.name, tag: c.tag, left: c.left, budget: c.budget,
-        });
-      }
-      return ops;
+      return planTabFamilyModelOps(state, ctx.cuts);
     },
   };
 }
+
 
 // ---------------------------------------------------------------------------
 // [p6-QX] the touch parser bits, rush/release (the Timer family) and the slide
@@ -1017,16 +1070,9 @@ export const ROP6_QTE_FILL = Object.freeze({
  *  An unresolved widget (no rate: geom.widgetH/surfaceW/surfaceH missing — or a 0 rate / 0 radius, the loop's
  *  pre-landing getter shape [p6-QX2 MF1]) FREEZES the element — it never judges and never times out (named in QX1 §8:
  *  the port's async widget read, not a device state; the device loads the widget synchronously in the ctor). */
-function createTimerFamilyModel(spec, geom) {
-  const kind = spec.kind;
-  const patchPolicy = resolveQtePolicy(geom);
-  const S = ROP6_QTE_ELEMENT_STATE;
-  const art = ROP6_QTE_FILL[kind];
-  const cuts = geom.fillCuts || ROP6_QTE_FILL.cuts;
-  const cutsOf = (s) => [cuts.current, cuts.appear, cuts.success, cuts.fail][s];
-  const edges = createParserEdges(patchPolicy);
-  const state = {
-    kind,
+function createTimerFamilyState(spec, cuts) {
+  return {
+    kind: spec.kind,
     phase: 0, // the model's numbering (0 appear, 1 current, 2 success, 3 fail) — device numbering in `el`
     verdict: 0, // MiniGame_QTE +0xc
     frames: 0,
@@ -1040,7 +1086,7 @@ function createTimerFamilyModel(spec, geom) {
     pos: 0, dir: 1, inWindow: false, // timing fields (inert here)
     scale: null, rate: null, window: null,
     nodes: [], nodesDone: 0, drag: 0, dragging: false,
-    el: S.appear, // QTEElementBase +0x18 (device numbering)
+    el: ROP6_QTE_ELEMENT_STATE.appear, // QTEElementBase +0x18 (device numbering)
     elName: 'appear',
     duration: cuts.appear, // +0x2c
     counter: 0, // +0xc
@@ -1050,91 +1096,182 @@ function createTimerFamilyModel(spec, geom) {
     held: 0, // CURRENT frames whose in-circle hold stood the clock (release)
     frozen: 0, // frames the element did not run (unresolved widget / geom.paused)
   };
-  let advance = 0;
-  const paused = () => (typeof geom.paused === 'function' ? !!geom.paused() : !!geom.paused);
-  const scaleOf = () => {
-    const s = roP6QteScaleFromSurface(geom.surfaceW, geom.surfaceH);
-    state.scale = s;
-    return s;
+}
+
+function carryQteTimerBar(state, acc) { // vcvt.s32.f32 RZ @0x1f81b8 / @0x1f80e2 / @0x1f805e, then the 0..100 clamp
+  const carry = roP6QteTrunc(acc);
+  state.bar = Math.min(100, Math.max(0, state.bar + carry)); // `cmp r3,#0x64; it ge; movs #0x64; bic r3,r3,r3,asr#31`
+  state.barF = f32(acc - f32(carry)); // vsub s15, s15, s13 (s13 = float(carry))
+}
+
+function enterTimerFamilyState(ctx, s) { // Base::__ChangeState @0x1f75f4 (+ Timer::__ChangeState @0x1f7d3c)
+  const { state } = ctx;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  if (state.el === s) return; // `cmp r1,r2; beq` @0x1f75fe-@0x1f7600
+  const leavingCurrent = state.el === S.current && state.holding;
+  state.el = s;
+  state.elName = ELEMENT_STATE_NAME[s];
+  state.phase = MODEL_PHASE_OF[s];
+  state.elapsed = 0; ctx.advance = 0; // SetBaseSprite_byState zeroes +0x24/+0x28 @0x1f7adc-@0x1f7ade
+  state.duration = [ctx.cuts.current, ctx.cuts.appear, ctx.cuts.success, ctx.cuts.fail][s];
+  if (s === S.current) state.armed = 0; // Timer::__ChangeState(0): `str r1(=0),[r4,#0x4c]` @0x1f7d5c
+  if (leavingCurrent) { state.holding = false; ctx.fireSfx('stop', ctx.sfxId); }
+}
+
+function addTimerAdvance(ctx, n) {
+  ctx.advance = accumulateQteAdvance(ctx.advance, n, ctx.patchPolicy, 'qte.timerAccumulateAdvance');
+}
+
+function flushTimerDraw(ctx) {
+  if (ctx.advance) { ctx.state.elapsed += ctx.advance; ctx.advance = 0; } // the same frame's Base::__Draw @0x1f7c16-@0x1f7c20
+}
+
+function isTimerPointInside(ctx, t) {
+  if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.y)) return false;
+  const dx = t.x - (ctx.geom.cx ?? 0); const dy = t.y - (ctx.geom.cy ?? 0);
+  const r = ctx.geom.radius ?? 0;
+  return dx * dx + dy * dy <= r * r; // __CollisionCheck @0x1f76cc (inclusive: cmp; ite gt @0x1f76e6)
+}
+
+function timerScaleOf(ctx) {
+  const s = roP6QteScaleFromSurface(ctx.geom.surfaceW, ctx.geom.surfaceH);
+  ctx.state.scale = s;
+  return s;
+}
+
+function timerRateOf(ctx) {
+  const { geom, spec, kind, state } = ctx;
+  const explicit = (kind === 'release') ? (geom.fillPerSec ?? geom.fillPerTap ?? null) : (geom.fillPerTap ?? null);
+  if (explicit != null && Number.isFinite(explicit)) { state.rate = explicit; timerScaleOf(ctx); return explicit; }
+  const r = roP6QteFillRate(geom.widgetH, spec.rateDiv, timerScaleOf(ctx));
+  state.rate = r;
+  return r;
+}
+
+function applyTimerExactFrameTieWin(ctx, armedNow) {
+  if (!armedNow || ctx.state.bar < 100) return;
+  if (applyRoP6Patch(ctx.patchPolicy, 'ROP6-B18', 'qte.timerExactFrameBar100TieWin', {
+    kind: ctx.kind, bar: ctx.state.bar, counter: ctx.state.counter, budget: ctx.state.budget,
+  })) {
+    ctx.state.armed = 0;
+  }
+}
+
+function stepQteTimerCurrent(ctx, rate, e, pressed) {
+  const { state, kind, spec } = ctx;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  const r = state.armed === 1 ? 2 : (state.bar > 0x63 ? 1 : 0); // Timer::__ResultCheck FIRST, then +0x90 > 0x63
+  if (r === 1) { enterTimerFamilyState(ctx, S.success); return; } // vtbl+0x10 ChangeState(2) @0x1f7cb4-@0x1f7cbc
+  if (r === 2) { enterTimerFamilyState(ctx, S.fail); return; } // ChangeState(3) @0x1f7cc2-@0x1f7cca
+  const armedNow = state.armed === 0 && state.budget > 0 && state.budget <= state.counter;
+  if (armedNow) state.armed = 1; // @0x1f7e4e
+  if (kind === 'rush') {
+    const downPt = e.downPt ?? e.pt;
+    if (!e.down || !downPt) return; // BeenTouchDown: no down edge this frame
+    if (!isTimerPointInside(ctx, downPt)) { state.outside += 1; return; } // the collision `beq` @0x1f8198 skips the fill
+    state.taps += 1;
+    const acc = f32(state.barF + rate); // vadd @0x1f81a2
+    state.barF = acc; // vstr FIRST @0x1f81ae
+    if (acc >= 1) carryQteTimerBar(state, acc); // `blt` @0x1f81b6 skips acc < 1.0f (@0x1f81f0)
+    applyTimerExactFrameTieWin(ctx, armedNow);
+    ctx.fireSfx('play', ctx.sfxId);
+    return; // __PlayTouchSEE(1) @0x1f81e0-@0x1f81e8 (sound — not modelled)
+  }
+  if (pressed && isTimerPointInside(ctx, pressed)) { // IsTouchPressed + collision @0x1f8088-@0x1f8098
+    const acc = f32(state.barF + rate); // vadd @0x1f80a2
+    state.barF = acc; // vstr FIRST @0x1f80ae
+    if (acc >= 1) carryQteTimerBar(state, acc); // `bge` @0x1f80b6 -> @0x1f80e2
+    applyTimerExactFrameTieWin(ctx, armedNow);
+    state.counter -= 1; // @0x1f80c2/@0x1f80c8: the clock stands this frame (Base::__Update adds it back)
+    state.held += 1;
+    const wasHolding = state.holding;
+    state.holding = true; // +0x9c := 1 (+ PlayTouchSEE on the first held frame @0x1f80ce-@0x1f80dc)
+    if (!wasHolding) ctx.fireSfx('play', ctx.sfxId);
+    return;
+  }
+  const drain = f32(f32(rate) * f32(spec.drainScale ?? 0.1)); // vmls s15, s13(+0x94), s14(0.1f @0x1f810c)
+  const acc = f32(state.barF - drain);
+  state.barF = acc; // vstr @0x1f803a
+  if (acc <= -1) carryQteTimerBar(state, acc); // `bls` @0x1f8042: only a whole negative unit carries
+  const wasHolding = state.holding;
+  state.holding = false; // +0x9c := 0 + __StopTouchSEE @0x1f8044-@0x1f8056
+  if (wasHolding) ctx.fireSfx('stop', ctx.sfxId);
+}
+
+function refreshQteTimerLeft(ctx) {
+  const { state } = ctx;
+  state.left = state.el === ROP6_QTE_ELEMENT_STATE.current
+    ? (state.armed === 1 ? 0 : Math.max(state.budget - state.counter, 0)) : null;
+}
+
+function planQteTimerOps(ctx) {
+  const { state, geom, art, kind } = ctx;
+  if (state.frames === 0 && state.verdict === 0) return [];
+  const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
+  ops.push({
+    op: 'sprite', set: art.set, motion: art.motion[state.elName],
+    cut: Math.max(0, Math.min(state.elapsed, state.duration - 1)),
+    x: geom.cx ?? 640, y: geom.cy ?? 384, radius: geom.radius ?? null,
+    state: state.elName, bar: state.bar, left: state.left, budget: state.budget, kind,
+  });
+  return ops;
+}
+
+function tickTimerFamilyModel(ctx, touch = null, tickOpts = null) {
+  const { state, geom } = ctx;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  if (ctx.edges.push(touch)) { state.queued = ctx.edges.downs(); return planQteTimerOps(ctx); }
+  state.frames += 1;
+  const e = ctx.edges.take();
+  const pressed = touch && Number.isFinite(Number(touch.x)) && Number.isFinite(Number(touch.y))
+    ? { x: Number(touch.x), y: Number(touch.y) } : null;
+  if (state.verdict) return planQteTimerOps(ctx);
+  const rate = timerRateOf(ctx);
+  // [p6-QX2 MF1] A 0 rate or a 0 radius is the same unresolved widget (the loop's getters read 0 until the async
+  // staged read lands; the device loads the widget synchronously inside the element ctor — LoadImgSet @0x1f44bc from
+  // bl LoadImgSet @0x1f8af4/@0x1f8974 inside Rush C1 @0x1f8a6c / Release C1 @0x1f88e8, before APPEAR is even entered @0x1ffcae — so it never runs a frame with
+  // rate 0 / radius 0). Freeze instead of running the new time limit into a LOSE the player never earned.
+  if (rate == null || !(rate > 0) || !(Number(geom.radius) > 0) || qteGeomPaused(geom)) { state.frozen += 1; refreshQteTimerLeft(ctx); return planQteTimerOps(ctx); }
+  switch (state.el) {
+    case S.appear: // __UpdateProc_Appear @0x1f7cd0: the parser bits are not read
+      if (state.elapsed < state.duration) addTimerAdvance(ctx, 1); else enterTimerFamilyState(ctx, S.current); // ChangeState(0) @0x1f7ce6-@0x1f7cea
+      break;
+    case S.current:
+      stepQteTimerCurrent(ctx, rate, e, pressed);
+      break;
+    default: // __UpdateProc_Success @0x1f7cf4 / _Fail @0x1f7d18
+      if (state.elapsed < state.duration) addTimerAdvance(ctx, 1);
+      else { ctx.advance = 0; state.verdict = state.el === S.success ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose; } // vptr+0x3c(1|2)
+      break;
+  }
+  if (state.el === S.current && state.budget > 0) state.counter += 1; // Base::__Update post @0x1f8212-@0x1f8222
+  if (tickOpts?.draw !== false) flushTimerDraw(ctx);
+  refreshQteTimerLeft(ctx);
+  return planQteTimerOps(ctx);
+}
+
+function drawTimerFamilyModel(ctx) {
+  flushTimerDraw(ctx);
+  refreshQteTimerLeft(ctx);
+  return planQteTimerOps(ctx);
+}
+
+function createTimerFamilyModel(spec, geom) {
+  const kind = spec.kind;
+  const cuts = geom.fillCuts || ROP6_QTE_FILL.cuts;
+  const patchPolicy = resolveQtePolicy(geom);
+  const ctx = {
+    spec, geom, kind,
+    fireSfx: makeQteFireSfx(geom),
+    sfxId: spec.sfx ?? spec.extra ?? -1,
+    patchPolicy,
+    art: ROP6_QTE_FILL[kind],
+    cuts,
+    edges: createParserEdges(patchPolicy),
+    state: createTimerFamilyState(spec, cuts),
+    advance: 0,
   };
-  const rateOf = () => {
-    const explicit = (kind === 'release') ? (geom.fillPerSec ?? geom.fillPerTap ?? null) : (geom.fillPerTap ?? null);
-    if (explicit != null && Number.isFinite(explicit)) { state.rate = explicit; scaleOf(); return explicit; }
-    const r = roP6QteFillRate(geom.widgetH, spec.rateDiv, scaleOf());
-    state.rate = r;
-    return r;
-  };
-  const inside = (t) => {
-    if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.y)) return false;
-    const dx = t.x - (geom.cx ?? 0); const dy = t.y - (geom.cy ?? 0);
-    const r = geom.radius ?? 0;
-    return dx * dx + dy * dy <= r * r; // __CollisionCheck @0x1f76cc (inclusive: cmp; ite gt @0x1f76e6)
-  };
-  const enter = (s) => { // Base::__ChangeState @0x1f75f4 (+ Timer::__ChangeState @0x1f7d3c)
-    if (state.el === s) return; // `cmp r1,r2; beq` @0x1f75fe-@0x1f7600
-    state.el = s;
-    state.elName = ELEMENT_STATE_NAME[s];
-    state.phase = MODEL_PHASE_OF[s];
-    state.elapsed = 0; advance = 0; // SetBaseSprite_byState zeroes +0x24/+0x28 @0x1f7adc-@0x1f7ade
-    state.duration = cutsOf(s);
-    if (s === S.current) state.armed = 0; // Timer::__ChangeState(0): `str r1(=0),[r4,#0x4c]` @0x1f7d5c
-  };
-  const carryIntoBar = (acc) => { // vcvt.s32.f32 RZ @0x1f81b8 / @0x1f80e2 / @0x1f805e, then the 0..100 clamp
-    const carry = roP6QteTrunc(acc);
-    state.bar = Math.min(100, Math.max(0, state.bar + carry)); // `cmp r3,#0x64; it ge; movs #0x64; bic r3,r3,r3,asr#31`
-    state.barF = f32(acc - f32(carry)); // vsub s15, s15, s13 (s13 = float(carry))
-  };
-  const addAdvance = (n) => {
-    advance = accumulateQteAdvance(advance, n, patchPolicy, 'qte.timerAccumulateAdvance');
-  };
-  const flushDraw = () => {
-    if (advance) { state.elapsed += advance; advance = 0; } // the same frame's Base::__Draw @0x1f7c16-@0x1f7c20
-  };
-  const winExactFrameTie = (armedNow) => {
-    if (!armedNow || state.bar < 100) return;
-    if (applyRoP6Patch(patchPolicy, 'ROP6-B18', 'qte.timerExactFrameBar100TieWin', {
-      kind, bar: state.bar, counter: state.counter, budget: state.budget,
-    })) {
-      state.armed = 0;
-    }
-  };
-  const current = (rate, e, pressed) => {
-    const r = state.armed === 1 ? 2 : (state.bar > 0x63 ? 1 : 0); // Timer::__ResultCheck FIRST, then +0x90 > 0x63
-    if (r === 1) { enter(S.success); return; } // vtbl+0x10 ChangeState(2) @0x1f7cb4-@0x1f7cbc
-    if (r === 2) { enter(S.fail); return; } // ChangeState(3) @0x1f7cc2-@0x1f7cca
-    const armedNow = state.armed === 0 && state.budget > 0 && state.budget <= state.counter;
-    if (armedNow) state.armed = 1; // @0x1f7e4e
-    if (kind === 'rush') {
-      const downPt = e.downPt ?? e.pt;
-      if (!e.down || !downPt) return; // BeenTouchDown: no down edge this frame
-      if (!inside(downPt)) { state.outside += 1; return; } // the collision `beq` @0x1f8198 skips the fill
-      state.taps += 1;
-      const acc = f32(state.barF + rate); // vadd @0x1f81a2
-      state.barF = acc; // vstr FIRST @0x1f81ae
-      if (acc >= 1) carryIntoBar(acc); // `blt` @0x1f81b6 skips acc < 1.0f (@0x1f81f0)
-      winExactFrameTie(armedNow);
-      return; // __PlayTouchSEE(1) @0x1f81e0-@0x1f81e8 (sound — not modelled)
-    }
-    if (pressed && inside(pressed)) { // IsTouchPressed + collision @0x1f8088-@0x1f8098
-      const acc = f32(state.barF + rate); // vadd @0x1f80a2
-      state.barF = acc; // vstr FIRST @0x1f80ae
-      if (acc >= 1) carryIntoBar(acc); // `bge` @0x1f80b6 -> @0x1f80e2
-      winExactFrameTie(armedNow);
-      state.counter -= 1; // @0x1f80c2/@0x1f80c8: the clock stands this frame (Base::__Update adds it back)
-      state.held += 1;
-      state.holding = true; // +0x9c := 1 (+ PlayTouchSEE on the first held frame @0x1f80ce-@0x1f80dc)
-      return;
-    }
-    const drain = f32(f32(rate) * f32(spec.drainScale ?? 0.1)); // vmls s15, s13(+0x94), s14(0.1f @0x1f810c)
-    const acc = f32(state.barF - drain);
-    state.barF = acc; // vstr @0x1f803a
-    if (acc <= -1) carryIntoBar(acc); // `bls` @0x1f8042: only a whole negative unit carries
-    state.holding = false; // +0x9c := 0 + __StopTouchSEE @0x1f8044-@0x1f8056
-  };
-  const refreshLeft = () => {
-    state.left = state.el === S.current
-      ? (state.armed === 1 ? 0 : Math.max(state.budget - state.counter, 0)) : null;
-  };
+  const { state } = ctx;
   return {
     state,
     kind: () => kind,
@@ -1145,54 +1282,18 @@ function createTimerFamilyModel(spec, geom) {
      * parser edge between frames: queued for the next frame, never a frame itself).
      */
     tick(touch = null, tickOpts = null) {
-      if (edges.push(touch)) { state.queued = edges.downs(); return this.plan(); }
-      state.frames += 1;
-      const e = edges.take();
-      const pressed = touch && Number.isFinite(Number(touch.x)) && Number.isFinite(Number(touch.y))
-        ? { x: Number(touch.x), y: Number(touch.y) } : null;
-      if (state.verdict) return this.plan();
-      const rate = rateOf();
-      // [p6-QX2 MF1] A 0 rate or a 0 radius is the same unresolved widget (the loop's getters read 0 until the async
-      // staged read lands; the device loads the widget synchronously inside the element ctor — LoadImgSet @0x1f44bc from
-      // bl LoadImgSet @0x1f8af4/@0x1f8974 inside Rush C1 @0x1f8a6c / Release C1 @0x1f88e8, before APPEAR is even entered @0x1ffcae — so it never runs a frame with
-      // rate 0 / radius 0). Freeze instead of running the new time limit into a LOSE the player never earned.
-      if (rate == null || !(rate > 0) || !(Number(geom.radius) > 0) || paused()) { state.frozen += 1; refreshLeft(); return this.plan(); }
-      switch (state.el) {
-        case S.appear: // __UpdateProc_Appear @0x1f7cd0: the parser bits are not read
-          if (state.elapsed < state.duration) addAdvance(1); else enter(S.current); // ChangeState(0) @0x1f7ce6-@0x1f7cea
-          break;
-        case S.current:
-          current(rate, e, pressed);
-          break;
-        default: // __UpdateProc_Success @0x1f7cf4 / _Fail @0x1f7d18
-          if (state.elapsed < state.duration) addAdvance(1);
-          else { advance = 0; state.verdict = state.el === S.success ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose; } // vptr+0x3c(1|2)
-          break;
-      }
-      if (state.el === S.current && state.budget > 0) state.counter += 1; // Base::__Update post @0x1f8212-@0x1f8222
-      if (tickOpts?.draw !== false) flushDraw();
-      refreshLeft();
-      return this.plan();
+      return tickTimerFamilyModel(ctx, touch, tickOpts);
     },
     draw() {
-      flushDraw();
-      refreshLeft();
-      return this.plan();
+      return drawTimerFamilyModel(ctx);
     },
     /** The 80% dim + the widget (set 28 rush / 27 release; motion by the device state) at the circle. */
     plan() {
-      if (state.frames === 0 && state.verdict === 0) return [];
-      const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
-      ops.push({
-        op: 'sprite', set: art.set, motion: art.motion[state.elName],
-        cut: Math.max(0, Math.min(state.elapsed, state.duration - 1)),
-        x: geom.cx ?? 640, y: geom.cy ?? 384, radius: geom.radius ?? null,
-        state: state.elName, bar: state.bar, left: state.left, budget: state.budget, kind,
-      });
-      return ops;
+      return planQteTimerOps(ctx);
     },
   };
 }
+
 
 /** [p6-QX] The slide quick-time on the THEATER blob: a CHECKPOINT-NODE CHAIN (`QTEElementSlide`, 0x16c,
  *  C1 @0x200be8). Constants by address:
@@ -1302,12 +1403,9 @@ function createStateSprite(onChange = null) {
  *    notifies the owner (EvtHdr old 2 @0x2002f8-@0x20030c) during the Draw, and `MiniGame_QTE::Update` reads the
  *    verdict at the next frame.
  *  Frozen (never judges, never times out) until the zoom (geom.surfaceW/surfaceH) and the node key resolve. */
-function createSlideModel(spec, geom) {
-  const SL = ROP6_QTE_SLIDE;
-  const S = ROP6_QTE_ELEMENT_STATE;
-  const edges = createParserEdges(resolveQtePolicy(geom));
+function createSlideModelState(spec) {
   const budget = Math.max(Number.isFinite(spec.budget) ? Math.trunc(spec.budget) : 0, 0);
-  const state = {
+  return {
     kind: 'slide',
     phase: 0, verdict: 0, frames: 0, elapsed: 0,
     bar: 0, barF: 0, holding: false, taps: 0, outside: 0, queued: 0,
@@ -1316,7 +1414,7 @@ function createSlideModel(spec, geom) {
     idle: [], // the checkpoints the key does not use (drawn, never collided)
     nodesDone: 0, // +0x50
     drag: 0, dragging: false,
-    el: S.appear, elName: 'appear',
+    el: ROP6_QTE_ELEMENT_STATE.appear, elName: 'appear',
     sub: -1, // +0x4c
     seg: 0, // +0x58 (guide segment; = N-1 once the guide is done)
     guide: null, // {x,y} while the guide runs (+0x6c/+0x70)
@@ -1328,152 +1426,241 @@ function createSlideModel(spec, geom) {
     frozen: 0,
     radius: null, // 110·zoom (framebuffer units)
   };
-  let pts = null; // resolved key points
-  let speed = 0; // +0x5c
-  let rem = 0; // +0x60
-  let dir = { x: 0, y: 0 }; // +0x64/+0x68
-  let noticed = 0; // the verdict byte the banner's end wrote during the last Draw
-  const paused = () => (typeof geom.paused === 'function' ? !!geom.paused() : !!geom.paused);
-  const enter = (s) => { // Base::__ChangeState @0x1f75f4 (+ Slide::__ChangeState @0x1fffe4: Tutorial::Run(6) on 0)
-    if (state.el === s) return;
-    state.el = s;
-    state.elName = ELEMENT_STATE_NAME[s];
-    state.phase = MODEL_PHASE_OF[s];
-    state.elapsed = 0;
-  };
-  const segmentFrom = (a, b) => { // the direction / length idiom @0x200128-@0x2001fc and @0x2003c0-@0x200466
-    const dx = f32(f32(b.x) - f32(a.x));
-    const dy = f32(f32(b.y) - f32(a.y));
-    const len = f32(Math.sqrt(f32(f32(dy * dy) + f32(dx * dx)))); // vmul + vmla (f32), vsqrt.f64, vcvt.f32.f64
-    return { len, x: f32(dx / len), y: f32(dy / len) };
-  };
-  const timerH = createStateSprite((h, old) => { // EvtHdr_ChangedSpriteState @0x200290, helper == this+0x118
-    if (old !== 0) return; // `cmp r2,#0; bne` @0x2002ac-@0x2002ae
-    changeSubState(-1); // @0x2002b2-@0x2002b8
-    enter(S.current); // vtbl+0x10 ChangeState(0) @0x2002bc-@0x2002c6
-    state.step = budget > 0 ? f32(f32(SL.timerCuts) / f32(budget)) : 0; // @0x2002c8-@0x2002ea / @0x200310
-    state.acc = 0; // @0x2002ee-@0x2002f0
-  });
-  const resultH = createStateSprite(null); // +0x140: no callback (its slots stay 0 from the C1 @0x200c86-@0x200c8c)
-  const banner = createStateSprite((h, old) => { // EvtHdr, helper == this+0xf0
-    if (old === 0) changeSubState(0); // `cbz r2` @0x2002f6 -> b.w __ChangeSubState(0) @0x200318-@0x200322
-    else if (old === 2) noticed = state.el === S.success ? 1 : 2; // vtbl+0x3c(state == 2 ? 1 : 2) @0x2002f8-@0x20030c
-  });
-  function changeSubState(s0) { // __ChangeSubState @0x2000f8
-    let s = s0;
+}
+
+function slideSegmentFrom(a, b) { // the direction / length idiom @0x200128-@0x2001fc and @0x2003c0-@0x200466
+  const dx = f32(f32(b.x) - f32(a.x));
+  const dy = f32(f32(b.y) - f32(a.y));
+  const len = f32(Math.sqrt(f32(f32(dy * dy) + f32(dx * dx)))); // vmul + vmla (f32), vsqrt.f64, vcvt.f32.f64
+  return { len, x: f32(dx / len), y: f32(dy / len) };
+}
+
+function enterSlideState(ctx, s) { // Base::__ChangeState @0x1f75f4 (+ Slide::__ChangeState @0x1fffe4: Tutorial::Run(6) on 0)
+  if (ctx.state.el === s) return;
+  ctx.state.el = s;
+  ctx.state.elName = ELEMENT_STATE_NAME[s];
+  ctx.state.phase = MODEL_PHASE_OF[s];
+  ctx.state.elapsed = 0;
+}
+
+function changeSlideSubState(ctx, s0) { // __ChangeSubState @0x2000f8
+  const { state } = ctx;
+  const SL = ROP6_QTE_SLIDE;
+  let s = s0;
+  if (s === state.sub) return;
+  if (s === 0) {
+    state.seg = 0; // @0x200116
+    if (ctx.pts.length >= 2) { // byte size > 7 @0x20011a-@0x20011c
+      ctx.speed = f32(f32(state.zoom) * f32(SL.guideSpeed)); // @0x200132-@0x20013a
+      const g = slideSegmentFrom(ctx.pts[0], ctx.pts[1]);
+      ctx.rem = g.len; // +0x60 @0x2001c8
+      ctx.dir = { x: g.x, y: g.y }; // +0x64/+0x68 @0x2001fc-@0x200200
+      state.guide = { x: f32(ctx.pts[0].x), y: f32(ctx.pts[0].y) }; // +0x6c/+0x70 @0x200204
+      state.sub = 0; // @0x200214
+      return;
+    }
+    s = 1; // fewer than two nodes: no guide (@0x20011e-@0x200120)
     if (s === state.sub) return;
-    if (s === 0) {
-      state.seg = 0; // @0x200116
-      if (pts.length >= 2) { // byte size > 7 @0x20011a-@0x20011c
-        speed = f32(f32(state.zoom) * f32(SL.guideSpeed)); // @0x200132-@0x20013a
-        const g = segmentFrom(pts[0], pts[1]);
-        rem = g.len; // +0x60 @0x2001c8
-        dir = { x: g.x, y: g.y }; // +0x64/+0x68 @0x2001fc-@0x200200
-        state.guide = { x: f32(pts[0].x), y: f32(pts[0].y) }; // +0x6c/+0x70 @0x200204
-        state.sub = 0; // @0x200214
-        return;
-      }
-      s = 1; // fewer than two nodes: no guide (@0x20011e-@0x200120)
-      if (s === state.sub) return;
-    }
-    if (s === 1) {
-      timerH.init([SL.motion.timerAppear, SL.motion.timerLoop, -1, -1], true); // @0x20022a-@0x20023c (callback armed after @0x200240-@0x20024c)
-      state.sub = 1;
-      return;
-    }
-    state.sub = s;
   }
-  const hits = (node, p) => { // QTEElementSlide_Node::__CollisionCheck @0x2007d4 (all f32)
-    const dy = f32(f32(p.y) - f32(node.y));
-    const dx = f32(f32(p.x) - f32(node.x));
-    const d2 = f32(f32(dy * dy) + f32(dx * dx)); // vmul + vmla @0x200810/@0x200820
-    const r = f32(f32(state.zoom) * f32(SL.radius)); // @0x20081c
-    return !(f32(r * r) < d2); // vcmpe s14, s15; ite lt -> 0 / 1 @0x200828-@0x200834
-  };
-  const resultCheck = () => { // __ResultCheck @0x1ffe74
-    if (timerH.state !== 1) return 0; // [+0x124] == 1 @0x1ffe76-@0x1ffe7c
-    if (state.nodesDone >= pts.length) return 1; // `cmp.w r3, r2, asr #2; bhs` @0x1ffe8e-@0x1ffe92
-    if (!timerH.has) return 2; // +0x13c null @0x1ffe98
-    return (SL.timerCuts - 1 <= timerH.cut) ? 2 : 0; // @0x1ffe9e-@0x1ffeaa
-  };
-  const current = (e) => { // __UpdateProc_Current @0x200844
-    const r = resultCheck();
-    if (r === 1) { enter(S.success); return; } // @0x2008c8-@0x2008d0
-    if (r === 2) { enter(S.fail); return; } // @0x2008bc-@0x2008c4
-    const idx = state.nodesDone;
-    const hitPt = e.move ? (e.movePt ?? e.pt) : (e.downPt ?? e.pt);
-    if (idx >= 0 && idx < pts.length && (e.move || e.down) && hitPt) { // move edge first, else down (@0x2008d4-@0x2008fe)
-      state.taps += 1;
-      if (hits(state.nodes[idx], hitPt)) { // nodes[+0x50] only @0x200900-@0x20090e
-        state.nodes[idx].hit = true; // Node::__ChangeState(2) @0x20091a
-        state.nodesDone = idx + 1; // @0x200920-@0x200928 (+ __PlayTouchSEE(1))
-      } else state.outside += 1;
-    }
-    state.acc = f32(state.acc + state.step); // @0x200872-@0x200886
-    while (state.acc >= 1) { // 1.0f @0x200930
-      state.acc = f32(state.acc - 1);
-      timerH.next(0); // ToNextCut(+0x118, 0) @0x2008a0
-    }
-  };
-  const appear = (e) => { // __UpdateProc_Appear @0x200328
-    if (state.sub === 0) {
-      rem = f32(rem - speed); // @0x20033e
-      if (rem > 0) { // `bhi` @0x20034e
-        state.guide = { x: f32(state.guide.x + f32(speed * dir.x)), y: f32(state.guide.y + f32(speed * dir.y)) }; // vmla @0x2003ac-@0x2003b0
-        current(e);
-        return;
-      }
-      state.seg += 1; // @0x20035c-@0x20035e
-      if (state.seg >= pts.length - 1) { // `blo` @0x200366 not taken
-        state.guide = null; // the guide sprite +0x168 is deleted @0x200368-@0x20037a
-        changeSubState(1); // @0x20037e — and NO current proc this frame (`movs r0,#1; b` @0x200382)
-        return;
-      }
-      const a = pts[state.seg];
-      const g = segmentFrom(a, pts[state.seg + 1]);
-      dir = { x: g.x, y: g.y };
-      const over = f32(-rem); // vneg @0x20046e
-      state.guide = { x: f32(f32(a.x) + f32(over * dir.x)), y: f32(f32(a.y) + f32(over * dir.y)) }; // @0x200476-@0x20047a
-      rem = f32(rem + g.len); // @0x200492
-      current(e);
+  if (s === 1) {
+    ctx.timerH.init([SL.motion.timerAppear, SL.motion.timerLoop, -1, -1], true); // @0x20022a-@0x20023c (callback armed after @0x200240-@0x20024c)
+    state.sub = 1;
+    return;
+  }
+  state.sub = s;
+}
+
+function createSlideSprites(ctx) {
+  const SL = ROP6_QTE_SLIDE;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  ctx.timerH = createStateSprite((h, old) => { // EvtHdr_ChangedSpriteState @0x200290, helper == this+0x118
+    if (old !== 0) return; // `cmp r2,#0; bne` @0x2002ac-@0x2002ae
+    changeSlideSubState(ctx, -1); // @0x2002b2-@0x2002b8
+    enterSlideState(ctx, S.current); // vtbl+0x10 ChangeState(0) @0x2002bc-@0x2002c6
+    ctx.state.step = ctx.budget > 0 ? f32(f32(SL.timerCuts) / f32(ctx.budget)) : 0; // @0x2002c8-@0x2002ea / @0x200310
+    ctx.state.acc = 0; // @0x2002ee-@0x2002f0
+  });
+  ctx.resultH = createStateSprite(null); // +0x140: no callback (its slots stay 0 from the C1 @0x200c86-@0x200c8c)
+  ctx.banner = createStateSprite((h, old) => { // EvtHdr, helper == this+0xf0
+    if (old === 0) changeSlideSubState(ctx, 0); // `cbz r2` @0x2002f6 -> b.w __ChangeSubState(0) @0x200318-@0x200322
+    else if (old === 2) ctx.noticed = ctx.state.el === S.success ? 1 : 2; // vtbl+0x3c(state == 2 ? 1 : 2) @0x2002f8-@0x20030c
+  });
+}
+
+function slideNodeHit(ctx, node, p) { // QTEElementSlide_Node::__CollisionCheck @0x2007d4 (all f32)
+  const dy = f32(f32(p.y) - f32(node.y));
+  const dx = f32(f32(p.x) - f32(node.x));
+  const d2 = f32(f32(dy * dy) + f32(dx * dx)); // vmul + vmla @0x200810/@0x200820
+  const r = f32(f32(ctx.state.zoom) * f32(ROP6_QTE_SLIDE.radius)); // @0x20081c
+  return !(f32(r * r) < d2); // vcmpe s14, s15; ite lt -> 0 / 1 @0x200828-@0x200834
+}
+
+function slideResultCheck(ctx) { // __ResultCheck @0x1ffe74
+  const { state, timerH } = ctx;
+  if (timerH.state !== 1) return 0; // [+0x124] == 1 @0x1ffe76-@0x1ffe7c
+  if (state.nodesDone >= ctx.pts.length) return 1; // `cmp.w r3, r2, asr #2; bhs` @0x1ffe8e-@0x1ffe92
+  if (!timerH.has) return 2; // +0x13c null @0x1ffe98
+  return (ROP6_QTE_SLIDE.timerCuts - 1 <= timerH.cut) ? 2 : 0; // @0x1ffe9e-@0x1ffeaa
+}
+
+function stepSlideCurrent(ctx, e) { // __UpdateProc_Current @0x200844
+  const { state, spec } = ctx;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  const r = slideResultCheck(ctx);
+  if (r === 1) { enterSlideState(ctx, S.success); return; } // @0x2008c8-@0x2008d0
+  if (r === 2) { enterSlideState(ctx, S.fail); return; } // @0x2008bc-@0x2008c4
+  const idx = state.nodesDone;
+  const hitPt = e.move ? (e.movePt ?? e.pt) : (e.downPt ?? e.pt);
+  if (idx >= 0 && idx < ctx.pts.length && (e.move || e.down) && hitPt) { // move edge first, else down (@0x2008d4-@0x2008fe)
+    state.taps += 1;
+    if (slideNodeHit(ctx, state.nodes[idx], hitPt)) { // nodes[+0x50] only @0x200900-@0x20090e
+      state.nodes[idx].hit = true; // Node::__ChangeState(2) @0x20091a
+      ctx.fireSfx('play', spec.sfx ?? spec.extra ?? -1);
+      state.nodesDone = idx + 1; // @0x200920-@0x200928 (+ __PlayTouchSEE(1))
+    } else state.outside += 1;
+  }
+  state.acc = f32(state.acc + state.step); // @0x200872-@0x200886
+  while (state.acc >= 1) { // 1.0f @0x200930
+    state.acc = f32(state.acc - 1);
+    ctx.timerH.next(0); // ToNextCut(+0x118, 0) @0x2008a0
+  }
+}
+
+function stepSlideAppearGuide(ctx, e) { // __UpdateProc_Appear @0x200328
+  const { state } = ctx;
+  if (state.sub === 0) {
+    ctx.rem = f32(ctx.rem - ctx.speed); // @0x20033e
+    if (ctx.rem > 0) { // `bhi` @0x20034e
+      state.guide = { x: f32(state.guide.x + f32(ctx.speed * ctx.dir.x)), y: f32(state.guide.y + f32(ctx.speed * ctx.dir.y)) }; // vmla @0x2003ac-@0x2003b0
+      stepSlideCurrent(ctx, e);
       return;
     }
-    if (state.sub === 1) timerH.next(1); // @0x20049c-@0x2004a0 (its end may enter CURRENT through the callback)
-    current(e); // vtbl+0x28 @0x20038c-@0x200392
-  };
-  const resultProc = () => { // __UpdateProc_Success @0x200574 / _Fail @0x200544
-    if (!resultH.has) { // +0x164 == 0 -> Init (@0x200578-@0x20059c / @0x200548-@0x20056c)
-      resultH.init(state.el === S.success
-        ? [SL.motion.success, SL.motion.successLoop, SL.motion.successEnd, -1]
-        : [SL.motion.fail, SL.motion.failLoop, SL.motion.failEnd, -1]);
+    state.seg += 1; // @0x20035c-@0x20035e
+    if (state.seg >= ctx.pts.length - 1) { // `blo` @0x200366 not taken
+      state.guide = null; // the guide sprite +0x168 is deleted @0x200368-@0x20037a
+      changeSlideSubState(ctx, 1); // @0x20037e — and NO current proc this frame (`movs r0,#1; b` @0x200382)
       return;
     }
-    if (resultH.state !== 1) return; // ResultCommon @0x2004d0-@0x2004d6
-    state.result.hold += 1; // +0x54 @0x2004da-@0x2004de
-    if (state.result.hold <= SL.resultHold - 1) return; // `cmp #0x1d; ble` @0x2004e0-@0x2004e2
-    resultH.change(2); // every sprite to its END state (@0x2004e4-@0x200530)
-    banner.change(2);
-    timerH.change(2);
+    const a = ctx.pts[state.seg];
+    const g = slideSegmentFrom(a, ctx.pts[state.seg + 1]);
+    ctx.dir = { x: g.x, y: g.y };
+    const over = f32(-ctx.rem); // vneg @0x20046e
+    state.guide = { x: f32(f32(a.x) + f32(over * ctx.dir.x)), y: f32(f32(a.y) + f32(over * ctx.dir.y)) }; // @0x200476-@0x20047a
+    ctx.rem = f32(ctx.rem + g.len); // @0x200492
+    stepSlideCurrent(ctx, e);
+    return;
+  }
+  if (state.sub === 1) ctx.timerH.next(1); // @0x20049c-@0x2004a0 (its end may enter CURRENT through the callback)
+  stepSlideCurrent(ctx, e); // vtbl+0x28 @0x20038c-@0x200392
+}
+
+function stepSlideResult(ctx) { // __UpdateProc_Success @0x200574 / _Fail @0x200544
+  const { state, resultH, banner, timerH } = ctx;
+  const SL = ROP6_QTE_SLIDE;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  if (!resultH.has) { // +0x164 == 0 -> Init (@0x200578-@0x20059c / @0x200548-@0x20056c)
+    resultH.init(state.el === S.success
+      ? [SL.motion.success, SL.motion.successLoop, SL.motion.successEnd, -1]
+      : [SL.motion.fail, SL.motion.failLoop, SL.motion.failEnd, -1]);
+    return;
+  }
+  if (resultH.state !== 1) return; // ResultCommon @0x2004d0-@0x2004d6
+  state.result.hold += 1; // +0x54 @0x2004da-@0x2004de
+  if (state.result.hold <= SL.resultHold - 1) return; // `cmp #0x1d; ble` @0x2004e0-@0x2004e2
+  resultH.change(2); // every sprite to its END state (@0x2004e4-@0x200530)
+  banner.change(2);
+  timerH.change(2);
+}
+
+function resolveSlideModel(ctx) {
+  if (ctx.pts) return true;
+  const { state, spec, geom } = ctx;
+  const SL = ROP6_QTE_SLIDE;
+  const z = roP6QteZoomFromSurface(geom.surfaceW, geom.surfaceH);
+  if (!z || !Array.isArray(spec.nodes) || spec.nodes.length === 0) return false;
+  const grid = roP6QteSlideGrid(z.scale);
+  state.scale = z.scale;
+  state.zoom = z.zoom;
+  state.radius = f32(f32(z.zoom) * f32(SL.radius));
+  ctx.pts = spec.nodes.map((d) => grid[d - 1]);
+  state.nodes = spec.nodes.map((d) => ({ digit: d, x: grid[d - 1].x, y: grid[d - 1].y, hit: false }));
+  state.idle = grid.map((p, i) => ({ digit: i + 1, x: p.x, y: p.y })).filter((p) => !spec.nodes.includes(p.digit));
+  ctx.banner.init([SL.motion.bannerAppear, SL.motion.bannerLoop, SL.motion.bannerEnd, -1], true); // __Init @0x200b36-@0x200b4a
+  return true;
+}
+
+function publishSlideSprites(ctx) {
+  const { state, timerH, banner, resultH } = ctx;
+  state.timer = { state: timerH.state, cut: timerH.cut };
+  state.banner = { state: banner.state, cut: banner.cut };
+  state.result = { state: resultH.state, cut: resultH.cut, hold: state.result.hold };
+}
+
+function planSlideModelOps(ctx) {
+  const { state } = ctx;
+  const SL = ROP6_QTE_SLIDE;
+  if (state.frames === 0 && state.verdict === 0) return [];
+  const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
+  if (!ctx.pts) return ops;
+  for (const p of state.idle) ops.push({ op: 'slideNode', x: p.x, y: p.y, radius: state.radius, digit: p.digit, order: -1, role: 'idle' });
+  state.nodes.forEach((n, i) => ops.push({
+    op: 'slideNode', x: n.x, y: n.y, radius: state.radius, digit: n.digit, order: i,
+    role: n.hit ? 'hit' : (i === state.nodesDone ? 'next' : 'wait'),
+  }));
+  const segs = Math.min(state.seg, state.nodes.length - 1);
+  for (let i = 0; i < segs; i += 1) {
+    ops.push({ op: 'slideLine', x0: state.nodes[i].x, y0: state.nodes[i].y, x1: state.nodes[i + 1].x, y1: state.nodes[i + 1].y });
+  }
+  if (state.sub === 0 && state.guide) {
+    const a = state.nodes[state.seg];
+    const gx = roP6QteTrunc(f32(state.guide.x + 0.5)); const gy = roP6QteTrunc(f32(state.guide.y + 0.5)); // @0x20074c-@0x200770
+    ops.push({ op: 'slideLine', x0: a.x, y0: a.y, x1: gx, y1: gy, live: true });
+    ops.push({ op: 'slideGuide', x: gx, y: gy });
+  }
+  const last = state.nodes[state.nodes.length - 1];
+  ops.push({ op: 'slideTimer', x: last.x, y: last.y, state: ctx.timerH.state, cut: ctx.timerH.cut, cuts: SL.timerCuts, budget: ctx.budget });
+  return ops;
+}
+
+function tickSlideModel(ctx, touch = null) {
+  const { state, edges } = ctx;
+  const S = ROP6_QTE_ELEMENT_STATE;
+  if (edges.push(touch)) { state.queued = edges.downs(); return planSlideModelOps(ctx); }
+  state.frames += 1;
+  const e = edges.take();
+  if (state.verdict) return planSlideModelOps(ctx);
+  if (qteGeomPaused(ctx.geom) || !resolveSlideModel(ctx)) { state.frozen += 1; return planSlideModelOps(ctx); }
+  if (state.el === S.appear) stepSlideAppearGuide(ctx, e);
+  else if (state.el === S.current) stepSlideCurrent(ctx, e);
+  else stepSlideResult(ctx);
+  if (ctx.noticed) { // MiniGame_QTE::Update @0x1ffa1c reads +0xc AFTER the element update (@0x1ffa3c)
+    state.verdict = ctx.noticed === 1 ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose;
+    publishSlideSprites(ctx);
+    return planSlideModelOps(ctx);
+  }
+  // the same frame's Draw (@0x200640): the banner always (Draw(adv 1) @0x20072e-@0x20073a), the result
+  // sprite in SUCCESS/FAIL (@0x20073e-@0x2007c2) — the timer helper is drawn with adv 0 (@0x2006a2-@0x2006ae)
+  ctx.banner.next(1);
+  if (state.el === S.success || state.el === S.fail) ctx.resultH.next(1);
+  publishSlideSprites(ctx);
+  return planSlideModelOps(ctx);
+}
+
+function createSlideModel(spec, geom) {
+  const state = createSlideModelState(spec);
+  const ctx = {
+    spec, geom, state,
+    fireSfx: makeQteFireSfx(geom),
+    edges: createParserEdges(resolveQtePolicy(geom)),
+    budget: state.budget,
+    pts: null, // resolved key points
+    speed: 0, // +0x5c
+    rem: 0, // +0x60
+    dir: { x: 0, y: 0 }, // +0x64/+0x68
+    noticed: 0, // the verdict byte the banner's end wrote during the last Draw
+    timerH: null, resultH: null, banner: null,
   };
-  const resolve = () => {
-    if (pts) return true;
-    const z = roP6QteZoomFromSurface(geom.surfaceW, geom.surfaceH);
-    if (!z || !Array.isArray(spec.nodes) || spec.nodes.length === 0) return false;
-    const grid = roP6QteSlideGrid(z.scale);
-    state.scale = z.scale;
-    state.zoom = z.zoom;
-    state.radius = f32(f32(z.zoom) * f32(SL.radius));
-    pts = spec.nodes.map((d) => grid[d - 1]);
-    state.nodes = spec.nodes.map((d) => ({ digit: d, x: grid[d - 1].x, y: grid[d - 1].y, hit: false }));
-    state.idle = grid.map((p, i) => ({ digit: i + 1, x: p.x, y: p.y })).filter((p) => !spec.nodes.includes(p.digit));
-    banner.init([SL.motion.bannerAppear, SL.motion.bannerLoop, SL.motion.bannerEnd, -1], true); // __Init @0x200b36-@0x200b4a
-    return true;
-  };
-  const publish = () => {
-    state.timer = { state: timerH.state, cut: timerH.cut };
-    state.banner = { state: banner.state, cut: banner.cut };
-    state.result = { state: resultH.state, cut: resultH.cut, hold: state.result.hold };
-  };
+  createSlideSprites(ctx);
   return {
     state,
     kind: () => 'slide',
@@ -1481,54 +1668,17 @@ function createSlideModel(spec, geom) {
     addNode() { return false; },
     /** `touch` as for rush/release: null | {x,y} = a frame; {press|move|lift:true,x,y} = a queued parser edge. */
     tick(touch = null) {
-      if (edges.push(touch)) { state.queued = edges.downs(); return this.plan(); }
-      state.frames += 1;
-      const e = edges.take();
-      if (state.verdict) return this.plan();
-      if (paused() || !resolve()) { state.frozen += 1; return this.plan(); }
-      if (state.el === S.appear) appear(e);
-      else if (state.el === S.current) current(e);
-      else resultProc();
-      if (noticed) { // MiniGame_QTE::Update @0x1ffa1c reads +0xc AFTER the element update (@0x1ffa3c)
-        state.verdict = noticed === 1 ? ROP6_QTE_VERDICT.win : ROP6_QTE_VERDICT.lose;
-        publish();
-        return this.plan();
-      }
-      // the same frame's Draw (@0x200640): the banner always (Draw(adv 1) @0x20072e-@0x20073a), the result
-      // sprite in SUCCESS/FAIL (@0x20073e-@0x2007c2) — the timer helper is drawn with adv 0 (@0x2006a2-@0x2006ae)
-      banner.next(1);
-      if (state.el === S.success || state.el === S.fail) resultH.next(1);
-      publish();
-      return this.plan();
+      return tickSlideModel(ctx, touch);
     },
     /** The dim, every checkpoint (the key's nodes in order + the idle ones), the trail the guide has drawn
      *  (`__DrawLine` per finished segment @0x2006ba-@0x2006e0, the live segment to the guide point
      *  @0x20074c-@0x200782), the guide, and the timer drawn at the LAST node (@0x20069e-@0x2006ae). */
     plan() {
-      if (state.frames === 0 && state.verdict === 0) return [];
-      const ops = [{ op: 'qteDim', rgb: [0, 0, 0], alpha: 0x50 }];
-      if (!pts) return ops;
-      for (const p of state.idle) ops.push({ op: 'slideNode', x: p.x, y: p.y, radius: state.radius, digit: p.digit, order: -1, role: 'idle' });
-      state.nodes.forEach((n, i) => ops.push({
-        op: 'slideNode', x: n.x, y: n.y, radius: state.radius, digit: n.digit, order: i,
-        role: n.hit ? 'hit' : (i === state.nodesDone ? 'next' : 'wait'),
-      }));
-      const segs = Math.min(state.seg, state.nodes.length - 1);
-      for (let i = 0; i < segs; i += 1) {
-        ops.push({ op: 'slideLine', x0: state.nodes[i].x, y0: state.nodes[i].y, x1: state.nodes[i + 1].x, y1: state.nodes[i + 1].y });
-      }
-      if (state.sub === 0 && state.guide) {
-        const a = state.nodes[state.seg];
-        const gx = roP6QteTrunc(f32(state.guide.x + 0.5)); const gy = roP6QteTrunc(f32(state.guide.y + 0.5)); // @0x20074c-@0x200770
-        ops.push({ op: 'slideLine', x0: a.x, y0: a.y, x1: gx, y1: gy, live: true });
-        ops.push({ op: 'slideGuide', x: gx, y: gy });
-      }
-      const last = state.nodes[state.nodes.length - 1];
-      ops.push({ op: 'slideTimer', x: last.x, y: last.y, state: timerH.state, cut: timerH.cut, cuts: SL.timerCuts, budget });
-      return ops;
+      return planSlideModelOps(ctx);
     },
   };
 }
+
 
 /** [PG6-30] Timing QTE (op 137) art & timing constants from `QTEElementTiming`
  *  (@T `0x1fbcd4` 9-cut banner appear set 225 motion 16; `0x1fc2a4` 30-frame
@@ -1541,6 +1691,7 @@ export const ROP6_QTE_TIMING = Object.freeze({
 });
 
 function createTimingFallbackModel(spec, geom) {
+  const fireSfx = makeQteFireSfx(geom);
   const kind = spec && spec.kind;
   const appear = geom.appearFrames ?? ROP6_QTE_TIMING.appearCuts;
   const resultHoldTarget = geom.resultHoldFrames ?? ROP6_QTE_TIMING.resultHold;
@@ -1609,7 +1760,7 @@ function createTimingFallbackModel(spec, geom) {
     const tw = windowOf();
     if (!hadWindow && tw) state.inWindow = state.pos >= tw.start && state.pos <= tw.start + tw.span;
     if (touch && touch.press) {
-      if (tw) enterResult(state.inWindow); // flag set -> 2 (success), clear -> 3 (fail) (`ite eq` @0x1fbcca-@0x1fbcce)
+      if (tw) { fireSfx('play', spec.sfx ?? spec.extra ?? -1); enterResult(state.inWindow); } // flag set -> 2 (success), clear -> 3 (fail) (`ite eq` @0x1fbcca-@0x1fbcce)
       return;
     }
     if (!tw) return;
@@ -1656,7 +1807,7 @@ function createTimingFallbackModel(spec, geom) {
       // Press edges outside CURRENT (during appear or result hold) are likewise ignored without advancing frames.
       if (touch && (touch.move || touch.lift)) return plan();
       if (touch && touch.press && state.phase !== 1) return plan();
-      state.frames += 1;
+      if (!touch) state.frames += 1;
       if (state.verdict) return plan();
       if (paused()) { state.frozen += 1; return plan(); }
       if (state.phase === 0) stepAppear();
