@@ -1,0 +1,135 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "talk_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        2
+      ],
+      "ops": [
+        {
+          "kind": "sprite",
+          "formId": 2,
+          "setNo": 4,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -49,
+          "y": 518,
+          "w": 1380,
+          "h": 254,
+          "srcRect": [
+            0,
+            0,
+            1380,
+            254
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            518,
+            1280,
+            250
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 2,
+          "setNo": 18,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 1190,
+          "y": 729,
+          "w": 90,
+          "h": 39,
+          "srcRect": [
+            0,
+            0,
+            90,
+            39
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1190,
+            729,
+            90,
+            39
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 2,
+          "setNo": 19,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 44,
+          "y": 715,
+          "w": 236,
+          "h": 53,
+          "srcRect": [
+            0,
+            0,
+            236,
+            53
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            44,
+            715,
+            236,
+            53
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 2,
+          "setNo": 20,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 301,
+          "y": 715,
+          "w": 236,
+          "h": 53,
+          "srcRect": [
+            0,
+            0,
+            236,
+            53
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            301,
+            715,
+            236,
+            53
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

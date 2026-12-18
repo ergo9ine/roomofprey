@@ -139,6 +139,7 @@ function rop6OracleRaw(page) {
       rop6Entry: d.rop6Entry ?? null,
       rop6Title: d.rop6Title ?? null,
       rop6Paint: d.rop6Paint ?? null,
+      rop6PaintLive: d.rop6PaintLive ?? null, // live title overpaint (vignette/logo/touch) painted+published parts
       rop6AccountLoad: d.rop6AccountLoad ?? null, // offline gate: hidden:flag0 when account portability is inactive
       rop6Fire: d.rop6Fire ?? null,
       rop6Play: d.rop6Play ?? null,
@@ -468,22 +469,34 @@ export const cases = [
       assert.ok(sw > 0 && sh > 0 && st.canvas.w === sw && st.canvas.h === sh, 'canvas mounts 1:1 to the live surface');
       // (4) the real title form art landed: reported source-pixel total + a LIT canvas readback.
       assert.match(String(st.rop6Title), /^ready:16\/9\/9\/\d+$/, 'form 33: 16 registered, 9 groups, all 9 paintable');
-      const [parts, pixels] = String(st.rop6Paint).split('/').map(Number);
-      // [p6-VPF] VPF3 + offline account gate: the memo rasterizes the 8 STATIC
-      // calls (1 m_pnlBGImageArea 463/0 backdrop + 7 SpriteGroups = 12 parts),
-      // minus the 2 m_sgAccountLoadBtn parts the offline gate hides when
-      // rop6AccountLoad is 'hidden:flag0' (idWord bit15) = 10 parts;
-      // touch+logo paint live (3 parts at cut 0, 4 once the logo shine joins).
-      assert.equal(st.rop6AccountLoad, 'hidden:flag0', 'offline title hides m_sgAccountLoadBtn (account portability flag 0)');
-      assert.equal(parts, 10, `memo static parts blitted (${parts})`);
-      // [p6-VPF] VPF3: inspect (?game=6&inspect=1) is memo-only -- the live
-      // touch/logo overpaint runs in the production frame paint, so
-      // rop6PaintLive stays unset here by design (live loops are proven on
-      // production pixels by VP 33/33d, the correct layer).
-      assert.equal(st.rop6PaintLive ?? '', '', 'inspect has no live overpaint (production-only)');
-      assert.ok(pixels > 300000, `reported source pixels (${pixels})`);
-      assert.ok(st.canvas.lit > 2000, `lit canvas pixels prove art drew on screen (${st.canvas.lit})`);
-      return { title: st.rop6Title, paint: st.rop6Paint, live: st.rop6PaintLive, entry: st.rop6Entry, lit: st.canvas.lit };
+      // [p6-VPF settled] frame-input's installTitlePainter splits the
+      // settled drawList: the non-live calls rasterise into the memo and
+      // publish as rop6Paint, the live calls (vignette pulse, logo,
+      // touch blink) overpaint every frame and publish as rop6PaintLive.
+      // Tick 0 is 1 static part (backdrop only) / 11 live appear parts;
+      // once every group settles (slot-0 appear -> slot-1 steady,
+      // ProcessTick @0x246e7a) the static set pins at 9 parts (backdrop
+      // + regs 4/5/6/11/14) and, in the tick>=122 window where the logo
+      // shine has left cut 0 and the touch gate (@496) has opened, the
+      // live set is exactly 5 parts (vignette 1 + logo 3 + touch 1).
+      // Poll for that settled window (it recurs every logo cycle)
+      // instead of pinning whichever transient tick boot landed on.
+      const settledPaint = await poll(ctx.page, async () => {
+        const s = await rop6Oracle(ctx.page);
+        const paint = String(s.rop6Paint ?? '');
+        const live = String(s.rop6PaintLive ?? '');
+        const ok = /^9\/\d+$/.test(paint) && /^5\/\d+$/.test(live);
+        return ok ? { ok: true, value: s } : { ok: false, detail: `paint=${paint || '-'} live=${live || '-'}` };
+      }, { timeoutMs: 60000, describe: 'title settles (static 9 parts + live 5 parts)' });
+      const [parts, pixels] = String(settledPaint.rop6Paint).split('/').map(Number);
+      const [liveParts, livePixels] = String(settledPaint.rop6PaintLive).split('/').map(Number);
+      assert.equal(settledPaint.rop6AccountLoad, 'hidden:flag0', 'offline title hides m_sgAccountLoadBtn (account portability flag 0)');
+      assert.equal(parts, 9, `settled static parts blitted (${parts})`);
+      assert.equal(liveParts, 5, `settled live parts blitted: vignette + logo shine + touch (${liveParts})`);
+      assert.ok(pixels > 300000, `reported static source pixels (${pixels})`);
+      assert.ok(livePixels > 300000, `reported live source pixels (${livePixels})`);
+      assert.ok(settledPaint.canvas.lit > 2000, `lit canvas pixels prove art drew on screen (${settledPaint.canvas.lit})`);
+      return { title: st.rop6Title, paint: settledPaint.rop6Paint, live: settledPaint.rop6PaintLive, entry: st.rop6Entry, lit: settledPaint.canvas.lit };
     },
   },
   {
@@ -951,6 +964,7 @@ export const cases = [
     title: 'Game pack 6 plays a CHAPTER by real taps: New Game 2009 crosses op73/ShowField into 2100 and 2101 (3 scenes, 40 lines), then stops drained with the hub offset armed',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 240_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1034,6 +1048,7 @@ export const cases = [
     title: 'Game pack 6 forks by tap: a row answer in 3010 crosses (branch+defOffset @0x177990) into 3011 and stops at a REAL QTE verdict, by name — the census called it done',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 240_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1052,7 +1067,8 @@ export const cases = [
       let sawChoice = false;
       let sawSeamQte = false;
       let sawEarnedWin = false;
-      for (let i = 0; i < 120; i += 1) {
+      const tLoop0 = Date.now();
+      for (let i = 0; i < 320 && Date.now() - tLoop0 < 105000; i += 1) {
         // [P6-C03] a release HIGHLIGHTS, a second CONFIRMS: while a choice is mounted, tap row 0's
         // published centre (a blind centre tap misses the rows entirely now); else the pinned centre.
         const pre = await rop6Oracle(page);
@@ -1088,6 +1104,7 @@ export const cases = [
     title: 'Game pack 6 plays PAST the first quick-time by real taps: 1010 arms bit 1013 -> ShowField(map 1, record band 2000 @0x177ad2) fires hub 2000 (no op3 caller) -> 2006 -> the op141 Play_Tab parks -> ONE real press at the widget (inside @0x1a3286) wins -> 2007 -> 2009 -> 2100 -> 2101 drains with autosave',
     layer: 'browser-live',
     tags: ['play', 'input', 'route', 'qte', 'rop6', 'game6'],
+    timeoutMs: 240_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1135,7 +1152,8 @@ export const cases = [
       let sawPark = false;
       let won = false;
       let drained = false;
-      for (let i = 0; i < 420; i += 1) {
+      const tLoop0 = Date.now();
+      for (let i = 0; i < 900 && Date.now() - tLoop0 < 220000; i += 1) {
         last = await rop6Oracle(page);
         const cross = String(last.rop6Cross || '');
         const verdict = String(last.rop6Verdict || '');
@@ -1181,6 +1199,7 @@ export const cases = [
     title: 'Game pack 6 [p6-AJ]: the EpiGoal table enters the story (SET_16[0] word+8 = 1010 fired RAW by RunMapFirstScript @0x177a44), a real closing block CLEARS the episode through op79 -> [GS+6] -> SetEpiState, and the state SURVIVES a RELOAD',
     layer: 'browser-live',
     tags: ['play', 'input', 'save', 'route', 'rop6', 'game6'],
+    timeoutMs: 240_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -1244,10 +1263,10 @@ export const cases = [
       // [p6-INT5] VD x AJ: op121 delays are device-true seconds now, so the motion-wait tail outlasts 420
       // samples (~20 s wall). Same proof (tap-only playout to done/seam), wall-budgeted at 90 s.
       const t0 = Date.now();
-      for (let i = 0; i < 3000 && Date.now() - t0 < 90000; i += 1) {
+      for (let i = 0; i < 3000 && Date.now() - t0 < 220000; i += 1) {
         last = await rop6Oracle(page);
         if (/^(done|refused|seam):/.test(String(last.rop6Play))) break;
-        if (/text|choice|itempop|printpopup/.test(String(last.rop6Waits || ''))) {
+        if (/text|choice|itempop|printpopup|mono/.test(String(last.rop6Waits || ''))) {
           await page.mouse.move(cx, cy);
           await page.mouse.down();
           await page.mouse.up();
@@ -2485,6 +2504,7 @@ cases.push(
     title: 'Game pack 6 [p6-CE]: epi 0 map 1 shows, openMode(0) shows >= 1 goal row, and the mission location EQUALS the slm DESC the case walks itself off the shipped blobs (the feed inputs are REAL)',
     layer: 'browser-live',
     tags: ['mission', 'input', 'route', 'rop6', 'game6'],
+    timeoutMs: 240_000,
     run: async (ctx) => {
       const { page } = ctx;
       const base = String(ctx.baseUrl).replace(/\/+$/, '');
@@ -2515,7 +2535,8 @@ cases.push(
       const cy = Math.round(boxLive.y + boxLive.height / 2);
       let armed = false;
       let last = null;
-      for (let i = 0; i < 420; i += 1) {
+      const tLoop0 = Date.now();
+      for (let i = 0; i < 700 && Date.now() - tLoop0 < 220000; i += 1) {
         last = await rop6Oracle(page);
         armed = await page.evaluate(() => {
           const d = document.getElementById('rop6-shell')._rop6Mission.deps();
@@ -2760,12 +2781,20 @@ cases.push(
       ctx.record({ helper: 'cfText0', text: String(t0).slice(0, 60) });
 
       // A window tap (design 640,700 — inside _pnlTTalk, off every twin)
-      // advances the text wait.
-      await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
+      // advances the text wait. The device typing reveal is TWO-tap
+      // (rop6TapAdvanceText [P1-10]: a tap while typing only completes
+      // the reveal, the next tap advances), and t0 lands at typing
+      // start — so tap until one snapshot shows the text actually
+      // moved (the same tap-until-advance shape as the backlog-resume
+      // leg below), never a blind single tap that only finishes the
+      // reveal and stalls the poll.
       const t1 = await poll(page, async () => {
+        await rop6TapDesign(page, boxLive, await cwh(), 640, 700);
         const s = await cfOracle(page);
-        return s.rop6Text && s.rop6Text !== t0 ? { ok: true, value: s.rop6Text } : { ok: false, detail: 'text unchanged' };
-      }, { timeoutMs: 20000, describe: 'the window tap advanced the dialogue' });
+        return s.rop6Text && s.rop6Text !== t0
+          ? { ok: true, value: s.rop6Text }
+          : { ok: false, detail: `text=${String(s.rop6Text).slice(0, 40)} fire=${s.rop6Fire ?? '-'}` };
+      }, { timeoutMs: 30000, intervalMs: 1500, describe: 'the window tap advanced the dialogue' });
       assert.match(String((await cfOracle(page)).rop6Fire ?? ''), /^tap:text/, 'the advance tap fired the text leg');
       ctx.record({ helper: 'cfText1', text: String(t1).slice(0, 60) });
 

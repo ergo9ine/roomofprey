@@ -45,7 +45,13 @@ if (shouldShowFrontDoor(location.search)) {
     await bootPack2();
   } else if (gameId === 3) {
     const { bootPack3 } = await import('./packs/rop3/index.js');
-    await bootPack3();
+    try {
+      await bootPack3();
+    } catch (error) {
+      // The pack has already offered a reload. Keep all other boot failures visible.
+      if (!(error instanceof Error && error.cause instanceof Error
+        && error.cause.name === 'RoP3ContentError' && document.getElementById('frame-error')?.hidden === false)) throw error;
+    }
   } else if (gameId === 4) {
     const { bootPack4 } = await import('./packs/rop4/index.js');
     await bootPack4();

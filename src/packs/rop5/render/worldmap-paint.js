@@ -15,16 +15,15 @@
 import { paintRoP5Scene } from './scene.js';
 import {
   ROP5_FONT_SLOTS,
-  measureRop5Text,
   paintRop5TextBlock,
 } from './typography.js';
 import {
   ROP5_WORLDMAP_SET15_PINS,
   ROP5_WORLDMAP_SET15_PIN_SETS,
   ROP5_WORLDMAP_PIN_IMG_SIZE,
+  ROP5_WORLDMAP_OPEN_CAM,
 } from '../ui/worldmap.js';
 import { describeCflBlit, paintCflBlit } from '../../../platform/primitives/cfl-draw.js';
-import { getRoP5Text } from '../core/tables.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../core/sprite-anim.js';
 
 function spriteEntry(set, data, role) {
@@ -55,11 +54,6 @@ const PIN_IMG_SET = 465;
 const PIN_IMG_COUNT = 10;
 const WORLD_W = 1600;
 const WORLD_H = 1600;
-const RAIL_W = 1495;
-const RAIL_H = 83;
-const RAIL_Y_OFFSET = 71;
-const PROMPT_TEXT_BYTES_OFF = 0x1c8;
-const PROMPT_TEXT_FALLBACK = '\u00072목적지\u000b를 선택해 주세요';
 const VIGNETTE_SPECS = Object.freeze([
   Object.freeze({ data: 23, x: 0, y: 0 }),
   Object.freeze({ data: 24, x: 560, y: 0 }),
@@ -133,10 +127,11 @@ function paintOps(ctx2d, ops, view, assets) {
   }
 }
 
-/** Opaque dark base so nothing under Form 35 ever bleeds through. */
+/** Opaque black base so nothing under Form 35 ever bleeds through
+ *  (native `FillFullAlphaRect(0,0,0,255)` under the map). */
 function paintWorldMapBase(ctx2d, view) {
   if (typeof ctx2d?.fillRect !== 'function') return 0;
-  ctx2d.fillStyle = '#080b10';
+  ctx2d.fillStyle = '#000000';
   ctx2d.fillRect(0, 0, view.viewW, view.viewH);
   return 1;
 }
@@ -219,13 +214,49 @@ function projectedPin(loc, exitState, view) {
   };
 }
 
-/** SET_423 world-map backdrop drawn under the panned camera offset. */
-function paintWorldMapBackdrop(ctx2d, view, cam, assets, frame, plan) {
-  const tick = mapTickOf(frame, plan);
-  const entry = frame?.mapEntry === true || frame?.entry === true || frame?.mapEnter === true
+/** Entry-state gate shared by the backdrop and the location layer:
+ *  during Form 35 entry only the SET_422 vignette corners + arrows show. */
+function worldMapEntryState(frame) {
+  return frame?.mapEntry === true || frame?.entry === true || frame?.mapEnter === true
     || frame?.state === 1 || frame?.vmView?.state === 1 || frame?.view?.state === 1;
-  const dataIdx = entry ? 1 : 0;
-  const cutCount = entry ? 9 : 90;
+}
+
+/** Draws before the SET_423:0 backdrop counter starts (the entry leg).
+ *  The native backdrop sprite counter advances once per Form 35 draw
+ *  after entry: the static probe's 15 warmup draws leave the sampled
+ *  frame on cut 0, while the event lane's settle draws walk the counter
+ *  to cut 21 by tick 45 (90 duration-0 cuts, frames panning the decor
+ *  tiles). Keyed on the live vmView identity; frames without one keep
+ *  the settled cut-0 rest paint. */
+const WORLDMAP_ENTRY_DRAWS = 15;
+const backdropDrawCounts = new WeakMap();
+
+function nextWorldMapDraws(vmView) {
+  if (!vmView || (typeof vmView !== 'object' && typeof vmView !== 'function')) return 0;
+  const next = (backdropDrawCounts.get(vmView) ?? 0) + 1;
+  backdropDrawCounts.set(vmView, next);
+  return next;
+}
+
+/** Entry-leg gate: an explicit entry state always enters; a ticked live
+ *  view (`openTick`) settles on its tick count, while unticked views keep
+ *  the draw-counter leg. `draws` still drives backdrop/arrow cut indices. */
+function worldMapEntryLeg(frame, draws) {
+  if (worldMapEntryState(frame)) return true;
+  const vmView = frame?.vmView ?? frame?.view ?? null;
+  if (Number.isFinite(vmView?.openTick)) return vmView.openTick <= WORLDMAP_ENTRY_DRAWS;
+  return draws > 0 && draws <= WORLDMAP_ENTRY_DRAWS;
+}
+
+/** SET_423 world-map backdrop drawn under the panned camera offset. The
+ *  rest map (data 0) counter advances per draw after the entry leg (see
+ *  `WORLDMAP_ENTRY_DRAWS`); during the entry state the backdrop element
+ *  is not drawn at all (only the SET_422 vignette corners + arrows). */
+function paintWorldMapBackdrop(ctx2d, view, cam, assets, { frame, plan, draws = 0 } = {}) {
+  if (worldMapEntryLeg(frame, draws)) return 0;
+  const cutIdx = draws > 0
+    ? loopCutFor(assets, 423, 0, draws - WORLDMAP_ENTRY_DRAWS - 1, 90)
+    : 0;
   const op = {
     kind: 'sprite',
     stage: 'uiForm',
@@ -234,8 +265,8 @@ function paintWorldMapBackdrop(ctx2d, view, cam, assets, frame, plan) {
     y: 0,
     sprite: {
       setNo: 423,
-      dataIdx,
-      cutIdx: loopCutFor(assets, 423, dataIdx, tick, cutCount),
+      dataIdx: 0,
+      cutIdx,
     },
   };
   const canTransform = typeof ctx2d?.save === 'function'
@@ -363,7 +394,10 @@ function entryLocations(entries, pinSource, cam) {
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
     if (!entry || typeof entry !== 'object') continue;
-    if (Number.isInteger(entry.mapNo) && entry.mapNo < 0) continue;
+    // Pins draw for every authored loc slot (loc >= 0), including mapNo -1
+    // padding slots whose pin still marks the map; loc -1 slots draw none.
+    const loc = Number.isInteger(entry.loc) ? entry.loc : i;
+    if (loc < 0) continue;
     out.push(entryLocation(entry, i, pinSource, cam));
   }
   return out;
@@ -511,21 +545,6 @@ function worldMapLocations(frame, cam) {
   return [];
 }
 
-function locMatchesKey(loc, key) {
-  return Number.isInteger(key) && (key === loc.index || key === loc.loc || key === loc.entry);
-}
-
-function pinActionFor(loc, frame, vmView) {
-  const pressedPanel = typeof frame?.pressedPanel === 'string' ? frame.pressedPanel : null;
-  if (loc.pressed || loc.active || loc.selected || pressedPanel === loc.panel) return 2;
-  const selected = vmView?.selected ?? frame?.selected;
-  if (locMatchesKey(loc, selected) && selected >= 0) return 2;
-  const hoverPanel = typeof frame?.hoveredPanel === 'string' ? frame.hoveredPanel : null;
-  if (loc.hovered || hoverPanel === loc.panel) return 1;
-  if (locMatchesKey(loc, vmView?.cursor ?? frame?.cursor)) return 1;
-  return 0;
-}
-
 function paintText(ctx2d, opts) {
   if (typeof ctx2d?.fillText !== 'function') return 0;
   const spec = typeof ctx2d.strokeText === 'function' ? opts : { ...opts, outline: null };
@@ -574,6 +593,13 @@ function selectedLocationOf(locations, frame, vmView) {
 function currentLocationOf(locations, frame, vmView) {
   const flag = locations.find((loc) => loc.current === true);
   if (flag) return flag;
+  // The SET_14 cursor indexes the location slots: match by slot index
+  // before falling back to loc-id matching.
+  const cursor = vmView?.cursor ?? frame?.cursor;
+  if (Number.isInteger(cursor)) {
+    const byIndex = locations.find((loc) => loc.index === cursor);
+    if (byIndex) return byIndex;
+  }
   return firstMatchingLocation(locations, [
     vmView?.currentLocation, vmView?.currentLoc, vmView?.current,
     vmView?.cursor, frame?.currentLocation, frame?.currentLoc, frame?.current, frame?.cursor,
@@ -602,26 +628,21 @@ function pinIconIndex(loc, selected) {
   return selected ? 5 + iconType : iconType;
 }
 
-function paintPinImages(ctx2d, locations, frame, vmView, view, assets) {
+function paintOnePinImage(ctx2d, loc, isSelected, assets) {
   if (typeof assets?.imageAt !== 'function') return 0;
-  const selected = selectedLocationOf(locations, frame, vmView);
-  let painted = 0;
-  for (const loc of locations) {
-    const imgNo = pinIconIndex(loc, selected && loc.panel === selected.panel);
-    const img = assets.imageAt(PIN_IMG_SET, imgNo);
-    if (!img?.drawable) continue;
-    const w = positiveSize(img.w ?? img.width, ROP5_WORLDMAP_PIN_IMG_SIZE);
-    const h = positiveSize(img.h ?? img.height, ROP5_WORLDMAP_PIN_IMG_SIZE);
-    const plan = describeCflBlit({
-      imgW: w, imgH: h, set: PIN_IMG_SET, imgNo,
-      sx: 0, sy: 0, sw: w, sh: h,
-      dx: Math.round(loc.screenX), dy: Math.round(loc.screenY),
-      align: 0x12,
-      fx: { flags: 0x100, scaleX: 100, scaleY: 100, alpha: 100 },
-    });
-    painted += paintCflBlit(ctx2d, plan, img.drawable) || 0;
-  }
-  return painted;
+  const imgNo = pinIconIndex(loc, isSelected);
+  const img = assets.imageAt(PIN_IMG_SET, imgNo);
+  if (!img?.drawable) return 0;
+  const w = positiveSize(img.w ?? img.width, ROP5_WORLDMAP_PIN_IMG_SIZE);
+  const h = positiveSize(img.h ?? img.height, ROP5_WORLDMAP_PIN_IMG_SIZE);
+  const plan = describeCflBlit({
+    imgW: w, imgH: h, set: PIN_IMG_SET, imgNo,
+    sx: 0, sy: 0, sw: w, sh: h,
+    dx: Math.round(loc.screenX), dy: Math.round(loc.screenY),
+    align: 0x12,
+    fx: { flags: 0x100, scaleX: 100, scaleY: 100, alpha: 100 },
+  });
+  return paintCflBlit(ctx2d, plan, img.drawable) || 0;
 }
 
 function cardDataIdxOf(frame, vmView) {
@@ -666,9 +687,22 @@ function indicatorOp(role, x, y, dataIdx, cutIdx) {
 
 function pushLocationIndicatorOps(ops, loc, kind, assets, tick) {
   if (kind === 'current') {
-    ops.push(indicatorOp('worldmap-current-pulse', loc.screenX, loc.screenY, 22, loopCutFor(assets, 422, 22, tick, 18)));
-    ops.push(indicatorOp('worldmap-current-mark', loc.screenX, loc.screenY, 18, 0));
-    ops.push(indicatorOp('worldmap-current-label', loc.screenX, loc.screenY, 19, loopCutFor(assets, 422, 19, tick, 13)));
+    // The current-pin pulse/mark elements appear once the opening camera
+    // pan settles on the cursor pin; their sprite counters start ticking
+    // from that settle (36 form ticks into the opening), not from Run.
+    // While the settled pin centre sits outside the viewport the mark
+    // element holds its rest sprite (422:18, cut 0) and no pulse draws:
+    // the guest's settled world-map frames show exactly that pose for
+    // the offscreen cursor pin, with the pulse/mark anim pair appearing
+    // only once the pin rides onscreen.
+    const onscreen = loc.screenX >= 0 && loc.screenX < 960 && loc.screenY >= 0 && loc.screenY < 640;
+    if (!onscreen) {
+      ops.push(indicatorOp('worldmap-current-mark', loc.screenX, loc.screenY, 18, 0));
+      return;
+    }
+    const elapsed = Math.max(0, tick - 36);
+    ops.push(indicatorOp('worldmap-current-pulse', loc.screenX, loc.screenY, 22, loopCutFor(assets, 422, 22, elapsed, 18)));
+    ops.push(indicatorOp('worldmap-current-mark', loc.screenX, loc.screenY, 19, loopCutFor(assets, 422, 19, elapsed, 13)));
   } else if (kind === 'selected') {
     ops.push(indicatorOp('worldmap-selected-halo', loc.screenX, loc.screenY, 21, loopCutFor(assets, 422, 21, tick, 18)));
   } else if (kind === 'goal') {
@@ -677,21 +711,57 @@ function pushLocationIndicatorOps(ops, loc, kind, assets, tick) {
   }
 }
 
-function paintLocationIndicators(ctx2d, locations, frame, vmView, view, assets) {
-  const tick = mapTickOf(frame, null);
+function indicatorOpsFor(loc, kind, assets, tick) {
   const ops = [];
+  pushLocationIndicatorOps(ops, loc, kind, assets, tick);
+  return ops;
+}
+
+/** Per-location layer in native draw order (loc ascending): the current
+ *  pulse under the pin image, the current mark over it, then the
+ *  nameplate; goal/selected halos ride their own location likewise. */
+function paintLocationLayer(ctx2d, locations, frame, vmView, view, assets) {
+  const tick = mapTickOf(frame, null);
   const current = currentLocationOf(locations, frame, vmView);
   const selected = selectedLocationOf(locations, frame, vmView);
   const goal = goalLocationOf(locations, frame, vmView);
-  if (current) pushLocationIndicatorOps(ops, current, 'current', assets, tick);
-  if (goal) pushLocationIndicatorOps(ops, goal, 'goal', assets, tick);
-  if (selected) pushLocationIndicatorOps(ops, selected, 'selected', assets, tick);
-  return ops.length > 0 ? paintOps(ctx2d, ops, view, assets) : 0;
+  const ordered = [...locations].sort((a, b) => (a.loc ?? 0) - (b.loc ?? 0));
+  let painted = 0;
+  for (const loc of ordered) {
+    const isCurrent = current !== null && loc.panel === current.panel;
+    const isSelected = selected !== null && loc.panel === selected.panel;
+    const isGoal = goal !== null && loc.panel === goal.panel;
+    if (isGoal) painted += paintOps(ctx2d, indicatorOpsFor(loc, 'goal', assets, tick), view, assets);
+    if (isCurrent) {
+      const ops = indicatorOpsFor(loc, 'current', assets, tick);
+      // A lone current op is the offscreen rest mark: it rides over the
+      // pin image like the settled mark, with no pulse underneath.
+      if (ops.length > 1 && ops[0]) painted += paintOps(ctx2d, [ops[0]], view, assets);
+    }
+    painted += paintOnePinImage(ctx2d, loc, isSelected, assets);
+    if (isCurrent) {
+      const ops = indicatorOpsFor(loc, 'current', assets, tick);
+      const mark = ops.length > 1 ? ops[1] : ops[0];
+      if (mark) painted += paintOps(ctx2d, [mark], view, assets);
+    }
+    if (isSelected) painted += paintOps(ctx2d, indicatorOpsFor(loc, 'selected', assets, tick), view, assets);
+    painted += paintOneNameplate(ctx2d, loc, isSelected);
+  }
+  return painted;
 }
 
-function nameplateRect(loc, textW, font) {
-  const w = Math.max(1, textW) + 12;
-  const h = font.height + 12;
+/** Native nameplate box (`__DrawMapLocationIcon` @0x17a998): the box is
+ *  `(flTextWidth + 12) x (fontHeight + 12)` placed by the nameDir switch
+ *  around the pin anchor, and the label text is anchored at the box
+ *  centre (align 0x12). Both measure calls at this site return their
+ *  padding-only default (0) in the reference build — the slot-1 cache
+ *  font is not built when the nameplate is measured — so the box
+ *  collapses to 12x12 and the text centre sits 6px inside it. */
+const WORLDMAP_NAMEPLATE_PAD = 12;
+
+function nameplateRect(loc) {
+  const w = WORLDMAP_NAMEPLATE_PAD;
+  const h = WORLDMAP_NAMEPLATE_PAD;
   const half = ROP5_WORLDMAP_PIN_IMG_SIZE / 2;
   const dir = Number.isInteger(loc.nameDir) ? loc.nameDir : 3;
   if (dir === 0) return { x: Math.round(loc.screenX - w / 2), y: Math.round(loc.screenY - half - h), w, h };
@@ -700,45 +770,31 @@ function nameplateRect(loc, textW, font) {
   return { x: Math.round(loc.screenX + half), y: Math.round(loc.screenY - h / 2), w, h };
 }
 
-function paintPinNameplates(ctx2d, locations, frame, vmView) {
-  let painted = 0;
-  const selected = selectedLocationOf(locations, frame, vmView);
+function paintOneNameplate(ctx2d, loc, isSelected) {
+  if (!loc.label) return 0;
   const font = ROP5_FONT_SLOTS.slot1;
-  for (const loc of locations) {
-    if (!loc.label) continue;
-    const textW = measureRop5Text(ctx2d, loc.label, font);
-    const rect = nameplateRect(loc, textW, font);
-    if (typeof ctx2d.fillRect === 'function') {
-      ctx2d.fillStyle = '#000000';
-      ctx2d.fillRect(rect.x, rect.y, rect.w, rect.h);
-      painted += 1;
-    }
-    const isSelected = selected && loc.panel === selected.panel;
-    painted += paintText(ctx2d, {
-      text: loc.label,
-      font,
-      x: rect.x,
-      y: rect.y,
-      w: rect.w,
-      h: rect.h,
-      align: 'center',
-      valign: 'middle',
-      fill: isSelected ? '#eb7400' : '#ffffff',
-      outline: '#000000',
-      strokeWidth: 2,
-      clip: false,
-    });
+  let painted = 0;
+  const rect = nameplateRect(loc);
+  if (typeof ctx2d.fillRect === 'function') {
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(rect.x, rect.y, rect.w, rect.h);
+    painted += 1;
   }
+  painted += paintText(ctx2d, {
+    text: loc.label,
+    font,
+    x: rect.x,
+    y: rect.y,
+    w: rect.w,
+    h: rect.h,
+    align: 'center',
+    valign: 'middle',
+    fill: isSelected ? '#eb7400' : '#ffffff',
+    outline: '#000000',
+    strokeWidth: 2,
+    clip: false,
+  });
   return painted;
-}
-
-function railRect(view) {
-  return {
-    x: Math.trunc((view.viewW - RAIL_W) / 2),
-    y: Math.max(0, Math.round(view.viewH - RAIL_Y_OFFSET)),
-    w: RAIL_W,
-    h: RAIL_H,
-  };
 }
 
 function arrowRect(dir, view) {
@@ -763,24 +819,63 @@ function arrowRect(dir, view) {
   return { x, y, w: 33, h: 61 };
 }
 
-function arrowVisible(dir, cam) {
-  if (dir === 'up') return cam.camY > 0;
-  if (dir === 'down') return cam.camY < cam.maxY;
+function arrowVisible(dir, cam, frame) {
+  // Left/right edge arrows track the camera bounds from the first frame;
+  // the up/down arrows only appear once the player has panned the map
+  // (or a select pan is running), matching the native rest frame.
+  const vmView = frame?.vmView ?? frame?.view ?? null;
+  const panned = vmView?.userPanned === true || vmView?.panTarget != null
+    || (Number.isFinite(vmView?.state) && vmView.state >= 3);
+  if (dir === 'up') return panned && cam.camY > 0;
+  if (dir === 'down') return panned && cam.camY < cam.maxY;
   if (dir === 'left') return cam.camX > 0;
   return cam.camX < cam.maxX;
 }
 
-function chromeOps(view, cam, frame, plan, assets) {
-  const rail = railRect(view);
+/** Per-view arrow appear-leg starts (live ticked views only): an arrow
+ *  visible from the first paint plays its appear variant (data+1) from
+ *  tick 0 and then idles on the rest variant; an arrow that first
+ *  becomes visible later (the left arrow once the opening pan moves
+ *  the camera) starts its appear leg at the opening endpoint, fading
+ *  in over the appear cuts before settling onto the rest idle. The
+ *  appear cuts themselves encode the fade (422:4/7/10/13 cut alphas run
+ *  10..90%), so no extra op alpha is layered on top — doing so would
+ *  double-fade the first appear frame (26 native vs 3 web). */
+const arrowAppearStates = new WeakMap();
+
+function arrowAppearStateOf(vmView) {
+  if (!vmView || (typeof vmView !== 'object' && typeof vmView !== 'function')) return null;
+  let state = arrowAppearStates.get(vmView);
+  if (!state) {
+    state = { firstPaintTick: null, starts: new Map() };
+    arrowAppearStates.set(vmView, state);
+  }
+  return state;
+}
+
+function appearTotalFor(assets, dataIdx) {
+  const parsed = assets?.spriteSet?.(422);
+  const data = parsed?.spriteDatas?.[dataIdx] ?? parsed?.datas?.[dataIdx];
+  const cuts = data?.cuts;
+  if (!Array.isArray(cuts) || cuts.length === 0) return 0;
+  let total = 0;
+  for (const cut of cuts) total += (Number(cut?.duration) || 0) + 1;
+  return total;
+}
+
+function chromeOps(view, cam, frame, plan, assets, draws = 0) {
   const tick = mapTickOf(frame, plan);
-  const ops = [{
-    kind: 'sprite',
-    stage: 'uiForm',
-    role: 'worldmap-rail',
-    x: rail.x,
-    y: rail.y,
-    sprite: { setNo: 422, dataIdx: 0, cutIdx: 0 },
-  }];
+  // During the entry leg the edge arrows animate on the draw counter
+  // (first entry draw -> cut 1); at rest they hold cut 0. Ticked live
+  // views instead run the appear->rest arrow legs on the process-tick
+  // clock (the same clock the vignette strips use).
+  const entryDraws = worldMapEntryLeg(frame, draws);
+  const vmView = tick > 0 ? (frame?.vmView ?? frame?.view ?? null) : null;
+  const appearState = arrowAppearStateOf(vmView);
+  if (appearState && appearState.firstPaintTick === null) {
+    appearState.firstPaintTick = tick;
+  }
+  const ops = [];
   for (const spec of VIGNETTE_SPECS) {
     ops.push({
       kind: 'sprite',
@@ -788,13 +883,40 @@ function chromeOps(view, cam, frame, plan, assets) {
       role: 'worldmap-vignette',
       x: spec.x,
       y: spec.y,
-      sprite: { setNo: 422, dataIdx: spec.data, cutIdx: 0 },
+      sprite: { setNo: 422, dataIdx: spec.data, cutIdx: loopCutFor(assets, 422, spec.data, tick, 8) },
     });
   }
   for (const spec of ARROW_SPECS) {
-    if (!arrowVisible(spec.dir, cam)) continue;
+    if (!arrowVisible(spec.dir, cam, frame)) continue;
     const rect = arrowRect(spec.dir, view);
-    ops.push({
+    let dataIdx = spec.data;
+    let cutIdx = 0;
+    if (appearState) {
+      if (!appearState.starts.has(spec.dir)) {
+        const atFirstPaint = tick === appearState.firstPaintTick;
+        appearState.starts.set(
+          spec.dir,
+          atFirstPaint ? 0 : Math.max(tick, ROP5_WORLDMAP_OPEN_CAM.ticks),
+        );
+      }
+      const start = appearState.starts.get(spec.dir);
+      const appearData = spec.data + 1;
+      const appearTotal = appearTotalFor(assets, appearData);
+      if (appearTotal > 0 && tick >= start) {
+        const elapsed = tick - start;
+        if (elapsed < appearTotal) {
+          dataIdx = appearData;
+          cutIdx = loopCutFor(assets, 422, appearData, elapsed, 0);
+        } else {
+          cutIdx = loopCutFor(assets, 422, spec.data, elapsed - appearTotal, 0);
+        }
+      } else if (tick > start) {
+        cutIdx = loopCutFor(assets, 422, spec.data, tick - start, 0);
+      }
+    } else if (entryDraws) {
+      cutIdx = loopCutFor(assets, 422, spec.data, draws, 6);
+    }
+    const op = {
       kind: 'sprite',
       stage: 'uiForm',
       role: 'worldmap-arrow',
@@ -803,10 +925,11 @@ function chromeOps(view, cam, frame, plan, assets) {
       y: rect.y,
       sprite: {
         setNo: 422,
-        dataIdx: spec.data,
-        cutIdx: loopCutFor(assets, 422, spec.data, tick, 6),
+        dataIdx,
+        cutIdx,
       },
-    });
+    };
+    ops.push(op);
   }
   return ops;
 }
@@ -823,49 +946,6 @@ function paintFrameExtraOps(ctx2d, frame, view, assets) {
   const ops = Array.isArray(frame?.spriteOps) ? frame.spriteOps : [];
   const extra = ops.filter((op) => op && !isFormChromeOp(op));
   return paintOps(ctx2d, extra, view, assets);
-}
-
-function smallUiOf(view, frame) {
-  if (frame?.smallUi === true) return true;
-  return view.viewW < 960 || view.viewH < 640;
-}
-
-function slot0FontFor(view, frame) {
-  return smallUiOf(view, frame) ? ROP5_FONT_SLOTS.slot0.small : ROP5_FONT_SLOTS.slot0.big;
-}
-
-function promptTextOf(frame, plan) {
-  if (typeof frame?.promptText === 'string' && frame.promptText) return frame.promptText;
-  const tables = frame?.tables ?? frame?.vmView?.tables ?? frame?.view?.tables ?? plan?.tables ?? null;
-  const sheet = tables?.sheets?.SET_39;
-  if (!sheet?.rows || !Number.isInteger(sheet.stride) || sheet.stride < 4) return PROMPT_TEXT_FALLBACK;
-  try {
-    const off = PROMPT_TEXT_BYTES_OFF;
-    if (off + 4 > sheet.rows.byteLength) return PROMPT_TEXT_FALLBACK;
-    const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
-    return getRoP5Text(tables, 'pool', dv.getUint32(off, true)) || PROMPT_TEXT_FALLBACK;
-  } catch {
-    return PROMPT_TEXT_FALLBACK;
-  }
-}
-
-function paintPromptRailText(ctx2d, frame, view, plan) {
-  const rail = railRect(view);
-  const rect = { x: rail.x, y: rail.y + 11, w: RAIL_W, h: 50 };
-  return paintText(ctx2d, {
-    text: promptTextOf(frame, plan),
-    font: slot0FontFor(view, frame),
-    x: rect.x,
-    y: rect.y,
-    w: rect.w,
-    h: rect.h,
-    align: 'center',
-    valign: 'middle',
-    fill: '#ffffff',
-    outline: '#000000',
-    strokeWidth: 2,
-    clip: true,
-  });
 }
 
 function paintExitFade(ctx2d, view, exitState) {
@@ -897,21 +977,27 @@ export function paintRoP5WorldMap(ctx2d, frame, plan, assets) {
   const locations = worldMapLocations(frame, cam);
   const exitState = mapExitState(frame, plan);
   const shownLocations = locations.map((loc) => projectedPin(loc, exitState, view));
+  // One backdrop-counter increment per live draw of this view; frames
+  // without a vmView never enter the draw-driven entry leg.
+  const draws = nextWorldMapDraws(vmView);
+  const entryLeg = worldMapEntryLeg(frame, draws);
+  const entryState = worldMapEntryState(frame);
   let painted = paintWorldMapBase(ctx2d, view);
   if (assets) {
     for (const setNo of WORLDMAP_REQUEST_SETS) assets.requestSet?.(setNo);
     requestPinImages(assets);
-    painted += paintWorldMapBackdrop(ctx2d, view, cam, assets, frame, plan);
-    painted += paintPinImages(ctx2d, shownLocations, frame, vmView, view, assets);
-    painted += paintLocationIndicators(ctx2d, shownLocations, frame, vmView, view, assets);
-    painted += paintOps(ctx2d, paintPinCardOps(shownLocations, frame, vmView), view, assets);
+    painted += paintWorldMapBackdrop(ctx2d, view, cam, assets, { frame, plan, draws });
   }
-  painted += paintPinNameplates(ctx2d, shownLocations, frame, vmView);
+  if (!entryLeg && !entryState) {
+    painted += paintLocationLayer(ctx2d, shownLocations, frame, vmView, view, assets);
+    if (assets) {
+      painted += paintOps(ctx2d, paintPinCardOps(shownLocations, frame, vmView), view, assets);
+    }
+  }
   if (assets) {
     painted += paintFrameExtraOps(ctx2d, frame, view, assets);
-    painted += paintOps(ctx2d, chromeOps(view, cam, frame, plan, assets), view, assets);
+    painted += paintOps(ctx2d, chromeOps(view, cam, frame, plan, assets, draws), view, assets);
   }
-  painted += paintPromptRailText(ctx2d, frame, view, plan);
   painted += paintExitFade(ctx2d, view, exitState);
   return painted;
 }

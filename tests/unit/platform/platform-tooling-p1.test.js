@@ -2184,8 +2184,8 @@ test('LK-10: Pack 5 owns its listeners through the runtime scope; dispose aborts
       const createMiniGame = __imp_1_createMiniGame;
       const MG_KEY = __imp_2_MG_KEY;
 /**
- * Phase 4 Pack 2 (`검은방 2`) Declarative PatchPolicy, ROP2-B01..B15 Dual-Mode
- * Verification, 126/126 Candidate Triage Completeness & ARM32 Differential Lockstep.
+ * Phase 4 Pack 2 (`검은방 2`) Declarative PatchPolicy, ROP2-B01..B26 Dual-Mode
+ * Verification, 153/153 Candidate Triage Completeness & ARM32 Differential Lockstep.
  *
  * Proves:
  *  1. `createRoP2PatchPolicy` API contract (`patched` vs `strict-original`,
@@ -2194,7 +2194,7 @@ test('LK-10: Pack 5 owns its listeners through the runtime scope; dispose aborts
  *       - `'strict-original'`: verbatim ARM32 native reproduction + 0 `patchFired`
  *       - `'patched'`: approved fixed behavior + structured `onPatchFired` telemetry
  *  3. Finalized Pack 2 NetMenu offline policy (`ROP2-B04` + `ROP2-B10`).
- *  4. 126/126 `ORIGINAL-BUG` candidate disposition completeness across
+ *  4. 153/153 `ORIGINAL-BUG` candidate disposition completeness across
  *     `docs/rop2-original-bug-candidates.md`, `docs/rop2-original-bug-fixes.md`,
  *     and `ROP2_APPROVED_PATCHES`.
  *  5. Live ARM32-vs-JS differential lockstep (`libroomofprey2.arm32`) in
@@ -2247,13 +2247,18 @@ test('RoP2PatchPolicy API: modes, positional/object forms, overrides, validation
   assert.equal(STRICT_ORIGINAL_ROP2_POLICY.mode, 'strict-original');
   assert.equal(STRICT_ORIGINAL_ROP2_POLICY.isStrictOriginal, true);
 
-  assert.equal(Object.keys(ROP2_APPROVED_PATCHES).length, 25);
-  for (let i = 1; i <= 25; i += 1) {
+  assert.equal(Object.keys(ROP2_APPROVED_PATCHES).length, 26);
+  for (let i = 1; i <= 26; i += 1) {
     const id = `ROP2-B${String(i).padStart(2, '0')}`;
     assert.ok(ROP2_APPROVED_PATCHES[id], `catalog includes ${id}`);
     assert.equal(DEFAULT_ROP2_PATCH_POLICY.isEnabled(id), true);
     assert.equal(STRICT_ORIGINAL_ROP2_POLICY.isEnabled(id), false);
   }
+  // P2-24 maps solely to ROP2-B26 (visual-only channels/paths).
+  const b26 = ROP2_APPROVED_PATCHES['ROP2-B26'];
+  assert.deepEqual(b26.candidates, ['P2-24'], 'ROP2-B26 maps solely to P2-24');
+  assert.deepEqual(b26.channels, ['visual'], 'ROP2-B26 write-set is visual-only (channels)');
+  assert.deepEqual(b26.paths, ['visual'], 'ROP2-B26 write-set is visual-only (paths)');
 
   // Object vs positional invocation + per-ID overrides
   const firedObj = [];
@@ -2900,7 +2905,17 @@ test('ROP2-B15 (S15-05 listUpChar, S07-02 clearCount, P2-S06-18/S06-18/S13-V01/S
   assert.match(menusSrc, /EventMgr_Render:keep-stimer-paused-on-touch-notebook/);
 
   assert.equal(strict.events.length, 0);
-  assert.ok(patched.events.length >= 2 && patched.events.every((e) => e.id === 'ROP2-B15'));
+  // BeginNewGame also trips ROP2-B19 save protection (newgame-preserve-ia).
+  assert.deepEqual(
+    patched.events.map((e) => ({ id: e.id, site: e.site })),
+    [
+      { id: 'ROP2-B15', site: 'GameData_initSwitch:clear-listUpChar' },
+      { id: 'ROP2-B19', site: 'GameData_LoadGame:newgame-preserve-ia' },
+      { id: 'ROP2-B15', site: 'GameData_initSwitch:clear-listUpChar' },
+      { id: 'ROP2-B15', site: 'GameData_LoadGame:newgame-reset-clearCount' },
+    ],
+    'patched events are exactly B15 initSwitch, B19 preserve-ia, B15 initSwitch, B15 clearCount reset',
+  );
 });
 
 test('ROP2-B16 (S12-R6-01 CharInfo UP/DOWN KeywordMenu_init): strict-original vs patched', () => {
@@ -2994,10 +3009,10 @@ test('ROP2-B16 (S12-R6-01 CharInfo UP/DOWN KeywordMenu_init): strict-original vs
 });
 
 /* =========================================================================
- * 3. 152/152 Candidate Triage Completeness Audit
+ * 3. 153/153 Candidate Triage Completeness Audit
  * ========================================================================= */
 
-test('152/152 ORIGINAL-BUG candidate triage completeness across docs and policy.js', () => {
+test('153/153 ORIGINAL-BUG candidate triage completeness across docs and policy.js', () => {
   const candDoc = fs.readFileSync(path.join(ROOT, 'docs/rop2-original-bug-candidates.md'), 'utf8');
   const fixDoc = fs.readFileSync(path.join(ROOT, 'docs/rop2-original-bug-fixes.md'), 'utf8');
 
@@ -3010,7 +3025,7 @@ test('152/152 ORIGINAL-BUG candidate triage completeness across docs and policy.
       candRows.set(cols[0], cols[6]);
     }
   }
-  assert.equal(candRows.size, 152, 'candidates.md must have all 152 triaged rows');
+  assert.equal(candRows.size, 153, 'candidates.md must have all 153 triaged rows');
 
   const fixRows = new Map();
   for (const line of fixDoc.split(/\r?\n/)) {
@@ -3021,7 +3036,7 @@ test('152/152 ORIGINAL-BUG candidate triage completeness across docs and policy.
     const ruleM = reason.match(/`(ROP2-B\d+)`/);
     fixRows.set(id, { verdict, rule: ruleM ? ruleM[1] : null });
   }
-  assert.equal(fixRows.size, 152, 'fixes.md disposition table must map all 152 candidates');
+  assert.equal(fixRows.size, 153, 'fixes.md disposition table must map all 153 candidates');
 
   // Verify 1:1 exact match between both docs and ROP2_APPROVED_PATCHES
   const policyCandidates = new Set();
@@ -3046,10 +3061,14 @@ test('152/152 ORIGINAL-BUG candidate triage completeness across docs and policy.
       assert.equal(policyCandidates.has(id), false, `keep-native ${id} not listed as approved in policy.js`);
     }
   }
-  assert.equal(approvedCount, 142, 'exact approved candidate count from candidates.md');
+  assert.equal(approvedCount, 143, 'exact approved candidate count from candidates.md');
   assert.equal(keepNativeCount, 10, 'exact keep-native candidate count');
-  assert.equal(approvedCount + keepNativeCount, 152);
-  assert.equal(policyCandidates.size, 142);
+  assert.equal(approvedCount + keepNativeCount, 153);
+  assert.equal(policyCandidates.size, 143);
+  // P2-24 maps solely to ROP2-B26 as Approved in both docs and policy.js.
+  assert.deepEqual(fixRows.get('P2-24'), { verdict: 'Approved', rule: 'ROP2-B26' }, 'fixes.md maps P2-24 solely to ROP2-B26 (Approved)');
+  assert.ok(candRows.get('P2-24').includes('Approved (ROP2-B26)'), 'candidates.md marks P2-24 Approved (ROP2-B26)');
+  assert.deepEqual(ROP2_APPROVED_PATCHES['ROP2-B26'].candidates, ['P2-24'], 'policy.js ROP2-B26 lists solely P2-24');
 });
 
 /* =========================================================================
@@ -3150,9 +3169,9 @@ test('Pack 2 ARM32-vs-JS differential lockstep (strict-original) + 20-seed Map 0
 /**
  * Phase 4 Pack 3 (`검은방 3`) verification suite:
  *  - Declarative `RoP3PatchPolicy` contract (`patched` vs `strict-original`, overrides, telemetry)
- *  - Every approved behavioral fix `ROP3-B01..ROP3-B32` proven in BOTH `strict-original` and `patched` modes
+ *  - Every approved behavioral fix `ROP3-B01..ROP3-B35` proven in BOTH `strict-original` and `patched` modes
  *  - Audited `ROP3_HUD_DESCRIPTOR` geometry cross-checked against `render/hud.js` and `td/T_D_IG` page 0
- *  - 105/105 original-bug candidate triage completeness (`rop3-original-bug-candidates.md` <-> `rop3-original-bug-fixes.md`)
+ *  - 108/108 original-bug candidate triage completeness (`rop3-original-bug-candidates.md` <-> `rop3-original-bug-fixes.md`)
  *  - Pack 3 `html[data-pack]` omission contract (`setDataPack: false`) & R3 `S09`/`S10` closure
  */
 
@@ -3219,16 +3238,16 @@ test('RoP3PatchPolicy: modes, overrides, validation, telemetry, and active singl
   assert.equal(DEFAULT_ROP3_PATCH_POLICY.isStrictOriginal, false);
   assert.equal(STRICT_ROP3_PATCH_POLICY.mode, 'strict-original');
   assert.equal(STRICT_ROP3_PATCH_POLICY.isStrictOriginal, true);
-  assert.equal(ROP3_BEHAVIORAL_PATCH_IDS.length, 32);
-  const expectedBehavioralIds = Array.from({ length: 32 }, (_, i) => `ROP3-B${String(i + 1).padStart(2, '0')}`);
-  assert.deepEqual(ROP3_BEHAVIORAL_PATCH_IDS, expectedBehavioralIds, 'ROP3_BEHAVIORAL_PATCH_IDS is exactly ROP3-B01..ROP3-B32');
+  assert.equal(ROP3_BEHAVIORAL_PATCH_IDS.length, 35);
+  const expectedBehavioralIds = Array.from({ length: 35 }, (_, i) => `ROP3-B${String(i + 1).padStart(2, '0')}`);
+  assert.deepEqual(ROP3_BEHAVIORAL_PATCH_IDS, expectedBehavioralIds, 'ROP3_BEHAVIORAL_PATCH_IDS is exactly ROP3-B01..ROP3-B35');
   for (const id of expectedBehavioralIds) {
     assert.ok(id in ROP3_APPROVED_PATCHES, `${id} must be registered in ROP3_APPROVED_PATCHES`);
   }
   assert.ok('ROP3-D1' in ROP3_APPROVED_PATCHES, 'ROP3-D1 must be registered in ROP3_APPROVED_PATCHES');
   const behavioralAuditIds = expectedBehavioralIds.flatMap((id) => ROP3_APPROVED_PATCHES[id].auditIds);
-  assert.equal(behavioralAuditIds.length, 100, 'ROP3-B01..ROP3-B32 cover exactly 100 behavioral audit IDs');
-  assert.equal(new Set(behavioralAuditIds).size, 100, 'behavioral audit IDs are unique across ROP3-B01..ROP3-B32');
+  assert.equal(behavioralAuditIds.length, 103, 'ROP3-B01..ROP3-B35 cover exactly 103 behavioral audit IDs');
+  assert.equal(new Set(behavioralAuditIds).size, 103, 'behavioral audit IDs are unique across ROP3-B01..ROP3-B35');
   assert.deepEqual(ROP3_APPROVED_PATCHES['ROP3-D1'].auditIds, ['D1'], 'ROP3-D1 keeps its separate platform decision audit ID');
 
   // Positional signature createRoP3PatchPolicy(mode, overrides, onPatchFired)
@@ -3835,16 +3854,17 @@ test('ROP3_HUD_DESCRIPTOR: matches render/hud.js and decoded td/T_D_IG page 0 by
 });
 
 /* ============================================================================
- * 8. 105/105 Original-Bug Candidate Triage Completeness & R3/R4 Audit Addendum
+ * 8. 108/108 Original-Bug Candidate Triage Completeness & R3/R4 Audit Addendum
  * ========================================================================== */
 
-test('Docs 105/105 triage completeness: every candidate in rop3-original-bug-candidates.md has an explicit disposition in rop3-original-bug-fixes.md', () => {
+test('Docs 108/108 triage completeness: every candidate in rop3-original-bug-candidates.md has an explicit disposition in rop3-original-bug-fixes.md', () => {
   const candDoc = fs.readFileSync(path.join(ROOT, 'docs/rop3-original-bug-candidates.md'), 'utf8');
   const fixDoc = fs.readFileSync(path.join(ROOT, 'docs/rop3-original-bug-fixes.md'), 'utf8');
   const auditDoc = fs.readFileSync(path.join(ROOT, 'docs/rop3-cleanroom-audit.md'), 'utf8');
 
   const candLines = candDoc.split(/\r?\n/);
   const candIds = [];
+  const candidateVerdicts = new Map();
   let inCandTable = false;
   for (const line of candLines) {
     if (line.startsWith('| ID | 항목 |')) { inCandTable = true; continue; }
@@ -3852,9 +3872,13 @@ test('Docs 105/105 triage completeness: every candidate in rop3-original-bug-can
     if (line.startsWith('|---|')) continue;
     if (!line.startsWith('|')) break;
     const cells = line.split('|').map((c) => c.trim());
-    if (cells[1]) candIds.push(cells[1]);
+    if (cells[1]) {
+      candIds.push(cells[1]);
+      candidateVerdicts.set(cells[1], cells.at(-2).replaceAll('`', ''));
+    }
   }
-  assert.equal(candIds.length, 105, `expected 105 candidates in rop3-original-bug-candidates.md, got ${candIds.length}`);
+  assert.equal(candIds.length, 108, `expected 108 candidates in rop3-original-bug-candidates.md, got ${candIds.length}`);
+  assert.equal(candidateVerdicts.size, candIds.length, 'Pack 3 candidate IDs are unique');
 
   const fixLines = fixDoc.split(/\r?\n/);
   const dispositions = new Map();
@@ -3881,9 +3905,9 @@ test('Docs 105/105 triage completeness: every candidate in rop3-original-bug-can
     dispositions.set(id, { verdict, rule });
   }
 
-  assert.equal(dispositions.size, 105, `expected 105 dispositions in rop3-original-bug-fixes.md, got ${dispositions.size}`);
-  assert.equal(approvedCount + keepNativeCount, 105);
-  assert.equal(approvedCount, 100);
+  assert.equal(dispositions.size, 108, `expected 108 dispositions in rop3-original-bug-fixes.md, got ${dispositions.size}`);
+  assert.equal(approvedCount + keepNativeCount, 108);
+  assert.equal(approvedCount, 103);
   assert.equal(keepNativeCount, 5);
   const expectedKeepNativeIds = ['S01-13', 'S02-02 (2차)', 'S09-05 (2차)', 'S18-05', 'S22-01 (2차)'];
   const keepNativeIds = [...dispositions.entries()]
@@ -3896,6 +3920,9 @@ test('Docs 105/105 triage completeness: every candidate in rop3-original-bug-can
   );
   for (const id of candIds) {
     assert.ok(dispositions.has(id), `missing disposition for candidate '${id}'`);
+    const { verdict, rule } = dispositions.get(id);
+    const expected = verdict === 'Approved' ? `Approved (${rule})` : verdict;
+    assert.equal(candidateVerdicts.get(id), expected, `disposition mismatch for candidate '${id}'`);
   }
 
   // R3 Addendum preserves historical R1–R2 table and records S09/S10 closure

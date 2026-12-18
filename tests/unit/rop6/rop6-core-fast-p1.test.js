@@ -276,26 +276,26 @@ test('P6-CC form 21: blob pins + cited rects resolve by name', () => {
   assert.equal(els.length, 127);
   const byName = new Map(els.map((e) => [e.name, e]));
   const want = [
-    ['m_pnlTouch_TrophyBtn', 8176, 911, 79, 220, 104], ['m_pnlTouch_EndingBtn', 8208, 911, 183, 220, 104],
-    ['m_pnlTouch_ArtworkBtn', 8240, 911, 288, 220, 104], ['m_pnlTouch_SoundBtn', 8272, 911, 392, 220, 104],
-    ['m_pnlTouch_TabBtn0', 8048, 758, -7, 154, 84], ['m_pnlTouch_TabBtn3', 8144, 295, -7, 154, 84],
-    ['m_pnlTouch_CancelBtn', 8304, 5, -7, 135, 106],
-    ['m_pnlTrophyBase', 1304, 0, 86, 904, 622], ['m_pnlEndingBase', 3240, 0, 86, 904, 622],
-    ['m_pnlArtSoundBase', 4144, 0, 86, 904, 622],
-    ['m_pnlTrophyFileBase', 1340, 0, 86, 942, 224], ['m_pnlEndingFileBase', 3276, 0, 86, 904, 203],
-    ['m_pnlArtSoundFileBase', 4180, 0, 86, 904, 150],
-    ['m_pnlEachModeCompRateArea', 5896, 169, 14, 465, 35], ['m_pnlTotalCompRateArea', 5864, 16, 14, 669, 35],
-    ['m_pnlArtworkScreen', 8336, 0, 0, 1281, 769],
+    ['m_pnlTouch_TrophyBtn', 8176, 910, 78, 220, 104], ['m_pnlTouch_EndingBtn', 8208, 910, 182, 220, 104],
+    ['m_pnlTouch_ArtworkBtn', 8240, 910, 286, 220, 104], ['m_pnlTouch_SoundBtn', 8272, 910, 390, 220, 104],
+    ['m_pnlTouch_TabBtn0', 8048, 757, -8, 154, 84], ['m_pnlTouch_TabBtn3', 8144, 294, -8, 154, 84],
+    ['m_pnlTouch_CancelBtn', 8304, 4, -8, 135, 106],
+    ['m_pnlTrophyBase', 1304, 0, 86, 903, 621], ['m_pnlEndingBase', 3240, 0, 86, 903, 621],
+    ['m_pnlArtSoundBase', 4144, 0, 86, 903, 621],
+    ['m_pnlTrophyFileBase', 1340, 0, 86, 941, 224], ['m_pnlEndingFileBase', 3276, 0, 86, 903, 203],
+    ['m_pnlArtSoundFileBase', 4180, 0, 86, 903, 150],
+    ['m_pnlEachModeCompRateArea', 5896, 169, 14, 464, 35], ['m_pnlTotalCompRateArea', 5864, 16, 14, 668, 35],
+    ['m_pnlArtworkScreen', 8336, 0, 0, 1280, 768],
     ['m_pnlTouch_TrophyFile_Reword_AcceptBtn', 2892, 45, 138, 127, 101],
     ['m_pnlTouch_ArtSoundFile_ViewBtn', 4904, 25, 119, 124, 75],
-    ['m_pnlTrophyFile_GageArea', 1872, 56, 233, 501, 16],
+    ['m_pnlTrophyFile_GageArea', 1872, 56, 233, 500, 16],
     ['m_sgArtSoundFile_StopBtn', 4788, 25, 119, 124, 75],
-    ['m_sgSoundPlayingMark', 5732, 307, 471, 67, 27],
-    ['m_pnlUpdateCount_Trophy0', 6452, 930, 82, 22, 35],
-    ['m_pnlUpdateCount_Trophy2', 6644, 901, 82, 51, 35],
-    ['m_pnlUpdateCount_Sound2', 7628, 901, 395, 51, 35],
-    ['m_sgTabBtn0_NewMark', 7696, 729, -19, 114, 69],
-    ['m_sgTabBtn3_NewMark', 7948, 266, -19, 114, 69],
+    ['m_sgSoundPlayingMark', 5732, 306, 470, 67, 27],
+    ['m_pnlUpdateCount_Trophy0', 6452, 929, 82, 22, 35],
+    ['m_pnlUpdateCount_Trophy2', 6644, 900, 82, 51, 35],
+    ['m_pnlUpdateCount_Sound2', 7628, 900, 394, 51, 35],
+    ['m_sgTabBtn0_NewMark', 7696, 728, -20, 114, 69],
+    ['m_sgTabBtn3_NewMark', 7948, 265, -20, 114, 69],
   ];
   for (const [name, off, x, y, w, h] of want) {
     const e = byName.get(name);
@@ -310,9 +310,9 @@ test('P6-CC form 21: blob pins + cited rects resolve by name', () => {
   assert.ok(!els.some((e) => /Stop.*Touch|Touch.*Stop/.test(e.name)), 'no stop touch panel');
   // Tab-mark const pins (reversed order, matching the tab buttons).
   assert.deepEqual(ROP6_COLLECTION_TABMARKS.map((t) => [t.x, t.w, t.off]),
-    [[729, 114, 7696], [574, 114, 7780], [420, 114, 7864], [266, 114, 7948]]);
+    [[728, 114, 7696], [573, 114, 7780], [419, 114, 7864], [265, 114, 7948]]);
   assert.deepEqual([ROP6_COLLECTION_RECTS.playingMark.x, ROP6_COLLECTION_RECTS.playingMark.y,
-    ROP6_COLLECTION_RECTS.playingMark.w, ROP6_COLLECTION_RECTS.playingMark.h], [307, 471, 67, 27]);
+    ROP6_COLLECTION_RECTS.playingMark.w, ROP6_COLLECTION_RECTS.playingMark.h], [306, 470, 67, 27]);
 });
 
 test('P6-CC sheets: counts, strides, category census, subtab/rate/locked strings', () => {
@@ -479,14 +479,14 @@ test('P6-CC mount: mode/subtab taps, form cross-check, scroll windows', () => {
   assert.equal(scr.tapTab(690, 10).sub, 2);
   assert.equal(scr.subtab().rows.length, 0); // 보너스 artwork: empty on shipped data
   assert.deepEqual(scr.window(), { first: 0, last: -1, y0: 0, scroll: 0, max: 0, count: 0 });
-  // Scroll: trophy sub 0 (18 rows x 224 over 622): first/last/y0 verbatim.
+  // Scroll: trophy sub 0 (18 rows x 224 over 621): first/last/y0 verbatim.
   scr.tapMode(165, 83); scr.tapTab(380, 10);
-  assert.deepEqual(scr.window(), { first: 0, last: 2, y0: 0, scroll: 0, max: 18 * 224 - 622, count: 18 });
+  assert.deepEqual(scr.window(), { first: 0, last: 2, y0: 0, scroll: 0, max: 18 * 224 - 621, count: 18 });
   scr.scrollTo(224);
-  assert.deepEqual(scr.window(), { first: 1, last: 3, y0: 0, scroll: 224, max: 18 * 224 - 622, count: 18 });
+  assert.deepEqual(scr.window(), { first: 1, last: 3, y0: 0, scroll: 224, max: 18 * 224 - 621, count: 18 });
   scr.scrollTo(10 ** 9);
   const wmax = scr.window();
-  assert.equal(wmax.scroll, 18 * 224 - 622);
+  assert.equal(wmax.scroll, 18 * 224 - 621);
   assert.equal(wmax.last, 17);
   const r0 = scr.rowRect(1);
   assert.deepEqual([r0.x, r0.w, r0.h], [377, 903, 224]); // anchored Form 21 base origin + pitch stack @0x168894
@@ -559,22 +559,22 @@ test('P6-CC taps: claim/view/play intents, refusals, release-new writes', () => 
 test('P6-CC paint: plans, pixels, rates, scrollbar, real artwork', async () => {
   const model = roP6CollectionRowsModel({ tables: T, sw: { tiers: tiersOf, getNewread: seedsOf, getExtra: (k, id) => (k === 0 && id < 3 ? 1 : 0) } });
   const scr = mountRoP6CollectionScreen(FORM21, model);
-  const px = new Uint8Array(1281 * 769);
+  const px = new Uint8Array(1280 * 768);
   const texts = [];
   const ctx = {
     fill: 'none',
     setFill(k) { this.fill = k; },
     fillRect(x, y, w, h) {
-      const y0 = Math.max(0, y); const y1 = Math.min(769, y + h);
-      const x0 = Math.max(0, x); const x1 = Math.min(1281, x + w);
-      for (let yy = y0; yy < y1; yy += 1) for (let xx = x0; xx < x1; xx += 1) px[yy * 1281 + xx] = 1;
+      const y0 = Math.max(0, y); const y1 = Math.min(768, y + h);
+      const x0 = Math.max(0, x); const x1 = Math.min(1280, x + w);
+      for (let yy = y0; yy < y1; yy += 1) for (let xx = x0; xx < x1; xx += 1) px[yy * 1280 + xx] = 1;
     },
     text(str, x, y, w, h, role) { texts.push({ str, x, y, w, h, role }); },
     drawImage() { texts.push({ str: '[art]', x: 0, y: 0, w: 0, h: 0, role: 'art' }); },
   };
   const plan = planRoP6CollectionList(scr);
   assert.equal(plan.mode, 'trophy');
-  assert.equal(plan.rows.length, 3); // 622/224 -> first..last 0..2
+  assert.equal(plan.rows.length, 3); // 621/224 -> first..last 0..2
   assert.ok(plan.rows[0].texts.some((t) => t.role === 'title' && t.str.length > 0));
   assert.ok(plan.rows.every((r) => r.gauge && r.medals));
   const stats = paintRoP6CollectionList(ctx, plan);
@@ -590,16 +590,16 @@ test('P6-CC paint: plans, pixels, rates, scrollbar, real artwork', async () => {
   // Ending paint: locked rows show the locked template, unlocked show name+hint.
   scr.tapMode(165, 187); scr.tapTab(380, 10);
   const eplan = planRoP6CollectionList(scr);
-  assert.equal(eplan.rows.length, 4); // 622/203 -> 0..3
+  assert.equal(eplan.rows.length, 4); // 621/203 -> 0..3
   assert.ok(eplan.rows[0].texts.some((t) => t.role === 'title' && t.str === '핸들링'));
   assert.ok(eplan.rows[0].texts.some((t) => t.role === 'hint'));
   assert.ok(eplan.rows[3].texts.some((t) => t.role === 'locked' && t.str === '--수집하지 못한 항목--'));
-  // Scrollbar: trophy sub 0 scrolls (18*224 > 622); sound sub 1 does not.
+  // Scrollbar: trophy sub 0 scrolls (18*224 > 621); sound sub 1 does not.
   scr.tapMode(165, 83); scr.tapTab(380, 10);
   const sb = paintRoP6CollectionScrollbar(ctx, scr);
   assert.ok(sb.thumb && sb.thumb.h >= 20 && sb.thumb.h < 551);
   scr.tapMode(165, 396); scr.tapTab(535, 10);
-  assert.deepEqual(paintRoP6CollectionScrollbar(ctx, scr), { thumb: null }); // 1x150 < 622
+  assert.deepEqual(paintRoP6CollectionScrollbar(ctx, scr), { thumb: null }); // 1x150 < 621
   // Real artwork through the real loader: opaque pixels land, blank fails.
   const manifest = JSON.parse(fs.readFileSync(path.join(A6, 'manifest.json'), 'utf8'));
   const loader = createRop6AssetLoader({ manifest, fetchBytes: async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel))) });
@@ -608,7 +608,7 @@ test('P6-CC paint: plans, pixels, rates, scrollbar, real artwork', async () => {
   assert.ok(art.opaquePx > 1000, `art 727/0 opaque ${art.opaquePx}`);
   const painted = paintRoP6CollectionArt(ctx, art);
   assert.equal(painted.painted, true);
-  assert.deepEqual(painted.dst, { x: 0, y: 0, w: 1281, h: 769, off: 8336, id16: 0x7f });
+  assert.deepEqual(painted.dst, { x: 0, y: 0, w: 1280, h: 768, off: 8336, id16: 0x7f });
   const bad = await loadRoP6CollectionArt({ kind: 'view-art', id: 0, set: 99999, cut: 0 }, loader.loadImage);
   assert.ok(bad.refusal.includes('rop6-collection-art-missing')); // refused by name, never throws
   assert.deepEqual(await loadRoP6CollectionArt({ kind: 'play-sound' }, loader.loadImage), { refusal: 'rop6-collection-art-bad-intent:play-sound' });
@@ -703,7 +703,7 @@ test('P6-CC stop: plan button follows [menu+0x7f4], mark paints only while playi
   await routeRoP6CollectionIntent(scr, scr.tapRow(pt.x, pt.y), { audio: ctl });
   assert.equal(planRoP6CollectionList(scr).rows[0].button, 'stop', 'Stop clone for idx == +0x7f4 (@0x169c74)');
   const shown = paintRoP6CollectionMark(mctx, scr);
-  assert.deepEqual([shown.shown, shown.rect.x, shown.rect.y, shown.rect.w, shown.rect.h], [true, 307, 471, 67, 27]);
+  assert.deepEqual([shown.shown, shown.rect.x, shown.rect.y, shown.rect.w, shown.rect.h], [true, 306, 470, 67, 27]);
   const stop = scr.tapRow(pt.x, pt.y);
   assert.equal(stop.kind, 'stop-sound');
   await routeRoP6CollectionIntent(scr, stop, { audio: ctl });
@@ -868,10 +868,11 @@ test('rop6 collection VPF: ops plan rebases rows onto the template', () => {
   const blobs = new Map(ops.filter((o) => o.t === 'blob').map((o) => [o.name, o]));
   assert.deepEqual([blobs.get('contentsBg').off, blobs.get('contentsBg').x, blobs.get('contentsBg').y], [248, 377, 0]);
   assert.equal(blobs.get('cancel').off, 5964);
-  // Tabs: trophy has 3, sub 0 -> visual 2 Act, the rest NoAct.
-  assert.equal(blobs.get('tab2Act').off, 888);
-  assert.equal(blobs.get('tab0NoAct').off, 336);
+  // Tabs: trophy has 3, sub 0 -> visual 0 Act (native collection_main),
+  // the rest NoAct directly (no reversal).
+  assert.equal(blobs.get('tab0Act').off, 384);
   assert.equal(blobs.get('tab1NoAct').off, 588);
+  assert.equal(blobs.get('tab2NoAct').off, 840);
   assert.ok(!blobs.has('tab3NoAct'));
   // Row 0 sits on the template: BG at (377,86), title text left at x=478.
   const bg0 = blobs.get('row0Bg');
@@ -881,7 +882,7 @@ test('rop6 collection VPF: ops plan rebases rows onto the template', () => {
   const title0 = texts.get('row0-title') ?? texts.get('row0-locked');
   assert.ok(title0 && title0.str.length > 0);
   if (texts.has('row0-title')) {
-    assert.deepEqual([title0.x, title0.y, title0.slot, title0.mode, title0.color], [478, 117 + 22, 0, 0x11, 0xffc9e5e5]);
+    assert.deepEqual([title0.x, title0.y, title0.slot, title0.mode, title0.color], [478, 117 + 22, 0, 0x11, 0xffffffff]);
   }
   // Rates ride device-abs rects (the mount's are parent-relative).
   assert.ok(texts.has('eachRate') && texts.has('totalRate'));
@@ -1443,7 +1444,7 @@ function spriteSetOf(set) {
 }
 
 test('P6-AM r10: initCosBuyableData seeds costume 0 owned per part per char (phase 2 @0x151fdc-@0x152006)', () => {
-  const store = createRoP6CostumeStore({ charCount: 2 });
+  const store = createRoP6CostumeStore({ charCount: 2, theater: false });
   assert.equal(store.getCosBuyState(0, 0, 0), 0, 'the constructor stays the raw alloc (pinned fresh rows keep passing)');
   const out = store.initCosBuyableData();
   assert.deepEqual(out, { seeded: 2 });
@@ -1478,7 +1479,7 @@ test('P6-AM r10: ItemPriceInfo mirrors the 20-B rows (ubfx splits, last-match-wi
 });
 
 test('P6-AM r10: T18 through the real net handle yields zero price rows (bridge sends [])', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net, patchPolicy: STRICT_ORIGINAL_ROP6_POLICY });
   const out = cs.refreshPrices();
@@ -1493,7 +1494,7 @@ test('P6-AM r10: T18 through the real net handle yields zero price rows (bridge 
 });
 
 test('P6-AM r10: injected T18-shaped rows price through GetCostumeInfo (part/cos key)', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog });
   // Host-fed rows in the T18 shape (the bridge never sends any; this pins
   // the Make/Set/Get call sequence @0x199a76-@0x199aee, not live data).
@@ -1512,7 +1513,7 @@ test('P6-AM r10: injected T18-shaped rows price through GetCostumeInfo (part/cos
 });
 
 test('P6-AM r10: raw-1 row tap opens the buy question; YES sends task 23 and the grant lands owned', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const popupMount = mountRoP6Popup(byId(3), blobs[2], UIINFO);
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net, popupMount });
@@ -1553,7 +1554,7 @@ test('P6-AM r10: raw-1 row tap opens the buy question; YES sends task 23 and the
 });
 
 test('P6-AM r10: buy NO sends nothing and writes nothing', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const popupMount = mountRoP6Popup(byId(3), blobs[2], UIINFO);
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net, popupMount });
@@ -1570,7 +1571,7 @@ test('P6-AM r10: buy NO sends nothing and writes nothing', () => {
 });
 
 test('P6-AM r10: equip YES rides T15 and persists the native A-sub7 lane', () => {
-  const store = createRoP6CostumeStore({ charCount: 2 });
+  const store = createRoP6CostumeStore({ charCount: 2, theater: false });
   const net = createRoP6Net();
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net });
   store.setCosBuyState(0, 0, 2, 2); // host grant (pinned pattern)
@@ -1589,13 +1590,13 @@ test('P6-AM r10: equip YES rides T15 and persists the native A-sub7 lane', () =>
   assert.equal(dv.getInt32(0, true), 2, 'header = charCount');
   assert.equal(dv.getInt32(4, true), 2, 'wear[0]');
   assert.equal(dv.getInt32(4 + 4 * 4, true), -1, 'buy stays -1 (freshBuy @0x151e72)');
-  const back = createRoP6CostumeStore({ charCount: 2 });
+  const back = createRoP6CostumeStore({ charCount: 2, theater: false });
   assert.deepEqual(back.decodeLane(done.save), { charCount: 2 });
   assert.equal(back.wear[0], 2, 'the lane round-trips the worn costume');
 });
 
 test('P6-AM r10: equip NO sends nothing; default YES wears (0,0)', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net });
   const no = cs.answerEquipQuestion(false, { part: 0, costume: 2 });
@@ -1614,7 +1615,7 @@ test('P6-AM r10: equip NO sends nothing; default YES wears (0,0)', () => {
 });
 
 test('P6-AM r10: no-net / no-popup-mount fail closed by name, never a throw', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const bare = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog });
   assert.equal(bare.refreshPrices().refusal, 'rop6-ui-cos-price-no-net');
   assert.equal(bare.openBuyQuestion(3, 0).refusal, 'rop6-ui-cos-buy-no-popup-mount');
@@ -1665,7 +1666,7 @@ test('P6-AM r10: the rest frame resolves for all 59 layers at costume 0 (census)
 
 test('P6-AM r10: the preview cell paints the equipped layers with real ink', async () => {
   const loader = loadLoader();
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   store.initCosBuyableData();
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog });
   const plans = cs.previewPlan({ spriteSetOf });
@@ -1690,7 +1691,7 @@ test('P6-AM r10: the preview cell paints the equipped layers with real ink', asy
 });
 
 test('P6-AM r10 gate (a): buying an already-owned costume labels already-owned (no write needed)', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const popupMount = mountRoP6Popup(byId(3), blobs[2], UIINFO);
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net, popupMount });
@@ -1705,7 +1706,7 @@ test('P6-AM r10 gate (a): buying an already-owned costume labels already-owned (
 });
 
 test('P6-AM r10 gate (b): the display follows only landed wear writes', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const net = createRoP6Net();
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog, net });
   // Costume 2 locked (fresh raw 0): the T15 mirror write is refused by the mode-0 ownership gate.
@@ -1723,7 +1724,7 @@ test('P6-AM r10 gate (b): the display follows only landed wear writes', () => {
   assert.equal(landed.displayed[0], 2);
 });
 
-test('P6-AM r10 step c: theater-device store reads always-2 (T stub @0x1a2e44), O default unchanged', () => {
+test('P6-AM r10 step c: theater-device store reads always-2 (T stub @0x1a2e44), explicit theater:false keeps O pool', () => {
   const dev = createRoP6CostumeStore({ charCount: 1, theater: true });
   assert.equal(dev.theater, true);
   assert.equal(dev.getCosBuyState(0, 0, 3), 2, 'fresh pool still reads owned on device (unowned leg dead)');
@@ -1732,20 +1733,23 @@ test('P6-AM r10 step c: theater-device store reads always-2 (T stub @0x1a2e44), 
   assert.equal(dev.getCosBuyState(-1, 0, 0), 2, 'char -1 reads 2 too (the heap-leg contents stay refused, but the stub value is exact)');
   const w = dev.setCosData(0, 0, 5, 0);
   assert.equal(w.written, true, 'the mode-0 ownership gate passes on device (st=2 > 1 @0x15210a)');
-  const o = createRoP6CostumeStore({ charCount: 1 });
-  assert.equal(o.theater, false, 'default stays O behavior');
+  const dflt = createRoP6CostumeStore({ charCount: 1 });
+  assert.equal(dflt.theater, true, 'the default is the theater stub (T GetCosBuyState always 2)');
+  assert.equal(dflt.getCosBuyState(0, 0, 3), 2);
+  const o = createRoP6CostumeStore({ charCount: 1, theater: false });
+  assert.equal(o.theater, false, 'explicit theater:false keeps O behavior (the default is now the T stub)');
   assert.equal(o.getCosBuyState(0, 0, 3), 0, 'O fresh pool reads 0');
   assert.equal(o.getCosBuyState(0, 0, 9999), 0, 'O out-of-pool reads 0');
 });
 
 // [p6-VPF] F3: the mode paint plan — chrome always, strips iff catalog-fed.
 test('rop6 costume VPF: ops plan pins chrome; catalog rows emit strip art', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog });
   const { ops, refused } = planRoP6CostumePaint(cs);
   assert.deepEqual(refused, []);
   const blobs = new Map(ops.filter((o) => o.t === 'blob').map((o) => [o.name, o]));
-  assert.deepEqual([blobs.get('contentBg').off, blobs.get('contentBg').x, blobs.get('contentBg').y], [256, 460, 0]);
+  assert.deepEqual([blobs.get('contentBg').off, blobs.get('contentBg').x, blobs.get('contentBg').y], [256, 461, 0]);
   assert.equal(blobs.get('costumeTab').off, 644);
   assert.equal(blobs.get('infoTab').off, 344);
   assert.equal(blobs.get('cancel').off, 10588);
@@ -1758,7 +1762,7 @@ test('rop6 costume VPF: ops plan pins chrome; catalog rows emit strip art', () =
   assert.deepEqual([head0.x, head0.y], [ROP6_COSTUME_STRIP_AREAS[0].x, ROP6_COSTUME_STRIP_AREAS[0].y]);
   // Bare mount (no catalog, the menu router's shape): chrome blobs + the
   // P6-UI-21 tab captions / completion-rate texts, never strip art.
-  const bare = mountRoP6CostumeScreen(byId(20), { store: createRoP6CostumeStore({ charCount: 1 }), charIndex: 0 });
+  const bare = mountRoP6CostumeScreen(byId(20), { store: createRoP6CostumeStore({ charCount: 1, theater: false }), charIndex: 0 });
   const pb = planRoP6CostumePaint(bare);
   assert.ok(pb.ops.length > 0);
   assert.ok(pb.ops.some((o) => o.t === 'blob'));
@@ -1769,7 +1773,7 @@ test('rop6 costume VPF: ops plan pins chrome; catalog rows emit strip art', () =
 
 // [p6-VPF] F3: the painter — chrome inks, gaps refuse, never throws.
 test('rop6 costume VPF: painter inks chrome; gaps refuse, never throw', () => {
-  const store = createRoP6CostumeStore({ charCount: 1 });
+  const store = createRoP6CostumeStore({ charCount: 1, theater: false });
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog });
   const plan = planRoP6CostumePaint(cs);
   const calls = [];
@@ -1904,12 +1908,12 @@ test('rop6 coupon: the latch is one-shot (show @0x1dc928, re-show @0x1dc490)', (
 test('rop6 coupon: form-28 strip twins, guard chain and rects', () => {
   assert.equal(ROP6_COUPON_FORM, 28);
   const byRole = new Map(ROP6_COUPON_CELLS.map((cell) => [cell.role, cell]));
-  assert.deepEqual(byRole.get('add-touch').rect, { x: 13, y: 324, w: 188, h: 53 });
+  assert.deepEqual(byRole.get('add-touch').rect, { x: 13, y: 323, w: 188, h: 53 });
   assert.equal(byRole.get('add-touch').blob, 4368);
   // sic: the shipped Use twin name is "UsnBtn".
   assert.equal(byRole.get('use-touch').name, 'm_pnlTouch_DiscountCoupon_UsnBtn');
-  assert.deepEqual(byRole.get('use-touch').rect, { x: -135, y: 59, w: 277, h: 74 });
-  assert.deepEqual(byRole.get('count').rect, { x: 61, y: 338, w: 88, h: 24 });
+  assert.deepEqual(byRole.get('use-touch').rect, { x: -136, y: 59, w: 276, h: 74 });
+  assert.deepEqual(byRole.get('count').rect, { x: 61, y: 337, w: 88, h: 24 });
   const panel = mountRoP6CouponPanel(F28, INFO, { count: 3, selected: 1, indexCount: 6, entryType: 2, busy254: 0 });
   assert.equal(panel.formId, 28);
   assert.equal(panel.count, 3);
@@ -1952,9 +1956,9 @@ test('rop6 coupon: form-37 field, submit gate, twins and refusals', () => {
   assert.equal(ROP6_RECOMMEND_FORM, 37);
   assert.deepEqual({ ...ROP6_RECOMMEND_POPUP_ORIGIN }, { x: 640, y: 384 });
   const byRole = new Map(ROP6_RECOMMEND_CELLS.map((cell) => [cell.role, cell]));
-  assert.deepEqual(byRole.get('input-touch').rect, { x: -149, y: -196, w: 500, h: 73 });
-  assert.deepEqual(byRole.get('submit-touch').rect, { x: 350, y: -196, w: 125, h: 73 });
-  assert.deepEqual(byRole.get('field').rect, { x: -131, y: -177, w: 330, h: 35 });
+  assert.deepEqual(byRole.get('input-touch').rect, { x: -150, y: -197, w: 499, h: 73 });
+  assert.deepEqual(byRole.get('submit-touch').rect, { x: 349, y: -197, w: 125, h: 73 });
+  assert.deepEqual(byRole.get('field').rect, { x: -132, y: -178, w: 329, h: 35 });
   const rec = mountRoP6Recommend(F37, INFO, {});
   assert.equal(rec.formId, 37);
   // Design twins = the anchored Form-37 store (P6-UI-17).

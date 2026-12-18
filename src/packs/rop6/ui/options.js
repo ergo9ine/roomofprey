@@ -96,8 +96,11 @@
 //   @0x194318 (@0x179785); Withdraw → DrapOutMenu::Create @0x18ddfc
 //   (@0x179294); Account Set/inputs → NetCB_SetAccount @0x179628 lane;
 //   CollaboBtn → [0x560] server URL (@0x17929d). Logout has NO handler symbol
-//   and NO touch panel in the blob → dead with the row. HelpBtn: sprite always
-//   covered by DefaultBtn_Center + 1x1 touch @7700 → vestigial.
+//   and NO touch panel in the blob → dead with the row. HelpBtn (@6820,
+//   member +0x270): __ShowCommonUI never shows/hides it (only __Appear/
+//   __Disappear ChangeState(0)), so its sprite rides the game/sound
+//   bottom bar between DefaultBtn_Center and MainMenuBtn; its image is a
+//   genuine 1x1 (set 92 data 22, image 10) under a 1x1 touch @7700.
 
 import { PackError } from '../../../platform/primitives/errors.js';
 import { parseRoP6Form } from './forms.js';
@@ -142,7 +145,7 @@ export const ROP6_OPTION_TAB_TEXT = Object.freeze([
   Object.freeze({ x: 791, y: 23, w: 155, h: 35, blob: 1164 }),
 ]);
 
-const gameRow = (row, titleCell, labelCells, title, center, centerBg, touchL, touchR, blobs) => Object.freeze({
+const gameRow = ({ row, titleCell, labelCells, title, center, centerBg, touchL, touchR, blobs }) => Object.freeze({
   row, titleCell, labelCells: Object.freeze(labelCells), count: 2,
   title: Object.freeze(title), center: Object.freeze(center), centerBg: Object.freeze(centerBg),
   touchL: Object.freeze(touchL), touchR: Object.freeze(touchR), blobs: Object.freeze(blobs),
@@ -151,21 +154,27 @@ const gameRow = (row, titleCell, labelCells, title, center, centerBg, touchL, to
 /** Game rows: touch panels (283x74 @2744..2904), titles (@1432/@1748/@2064),
  *  center texts (@1632/@1948/@2264), center art (@1584/@1900/@2216). */
 export const ROP6_OPTION_GAME_ROWS = Object.freeze([
-  gameRow(0, 0xc4, [0xc8, 0xcc],
-    { x: 204, y: 252, w: 249, h: 45 }, { x: 573, y: 253, w: 434, h: 45 }, { x: 555, y: 236, w: 472, h: 80 },
-    { x: 481, y: 238, w: 283, h: 74 }, { x: 817, y: 238, w: 283, h: 74 },
-    { title: 1432, center: 1632, touchL: 2744, touchR: 2776 }),
-  gameRow(1, 0xd0, [0xd4, 0xd8],
-    { x: 204, y: 349, w: 249, h: 45 }, { x: 573, y: 350, w: 434, h: 45 }, { x: 555, y: 333, w: 472, h: 80 },
-    { x: 481, y: 335, w: 283, h: 74 }, { x: 817, y: 335, w: 283, h: 74 },
-    { title: 1748, center: 1948, touchL: 2808, touchR: 2840 }),
-  gameRow(2, 0xdc, [0xe0, 0xe4],
-    { x: 204, y: 447, w: 249, h: 45 }, { x: 573, y: 448, w: 434, h: 45 }, { x: 555, y: 431, w: 472, h: 80 },
-    { x: 481, y: 433, w: 283, h: 74 }, { x: 817, y: 433, w: 283, h: 74 },
-    { title: 2064, center: 2264, touchL: 2872, touchR: 2904 }),
+  gameRow({
+    row: 0, titleCell: 0xc4, labelCells: [0xc8, 0xcc],
+    title: { x: 204, y: 252, w: 249, h: 45 }, center: { x: 573, y: 253, w: 434, h: 45 }, centerBg: { x: 555, y: 236, w: 472, h: 80 },
+    touchL: { x: 481, y: 238, w: 283, h: 74 }, touchR: { x: 817, y: 238, w: 283, h: 74 },
+    blobs: { title: 1432, center: 1632, touchL: 2744, touchR: 2776 },
+  }),
+  gameRow({
+    row: 1, titleCell: 0xd0, labelCells: [0xd4, 0xd8],
+    title: { x: 204, y: 349, w: 249, h: 45 }, center: { x: 573, y: 350, w: 434, h: 45 }, centerBg: { x: 555, y: 333, w: 472, h: 80 },
+    touchL: { x: 481, y: 335, w: 283, h: 74 }, touchR: { x: 817, y: 335, w: 283, h: 74 },
+    blobs: { title: 1748, center: 1948, touchL: 2808, touchR: 2840 },
+  }),
+  gameRow({
+    row: 2, titleCell: 0xdc, labelCells: [0xe0, 0xe4],
+    title: { x: 204, y: 447, w: 249, h: 45 }, center: { x: 573, y: 448, w: 434, h: 45 }, centerBg: { x: 555, y: 431, w: 472, h: 80 },
+    touchL: { x: 481, y: 433, w: 283, h: 74 }, touchR: { x: 817, y: 433, w: 283, h: 74 },
+    blobs: { title: 2064, center: 2264, touchL: 2872, touchR: 2904 },
+  }),
 ]);
 
-const soundRow = (row, titleCell, title, center, centerBg, touchL, touchR, blobs) => Object.freeze({
+const soundRow = ({ row, titleCell, title, center, centerBg, touchL, touchR, blobs }) => Object.freeze({
   row, titleCell, count: 11,
   title: Object.freeze(title), center: Object.freeze(center), centerBg: Object.freeze(centerBg),
   touchL: Object.freeze(touchL), touchR: Object.freeze(touchR), blobs: Object.freeze(blobs),
@@ -174,18 +183,24 @@ const soundRow = (row, titleCell, title, center, centerBg, touchL, touchR, blobs
 /** Sound rows: touch panels (@4836..4996), titles (@3844/@4160/@4476),
  *  center texts (@4044/@4360/@4676), center art (@3996/@4312/@4628). */
 export const ROP6_OPTION_SOUND_ROWS = Object.freeze([
-  soundRow(0, 0xe8,
-    { x: 204, y: 251, w: 249, h: 45 }, { x: 573, y: 252, w: 434, h: 45 }, { x: 555, y: 235, w: 472, h: 80 },
-    { x: 481, y: 238, w: 283, h: 74 }, { x: 817, y: 238, w: 283, h: 74 },
-    { title: 3844, center: 4044, touchL: 4836, touchR: 4868 }),
-  soundRow(1, 0xec,
-    { x: 204, y: 348, w: 249, h: 45 }, { x: 573, y: 349, w: 434, h: 45 }, { x: 555, y: 332, w: 472, h: 80 },
-    { x: 481, y: 335, w: 283, h: 74 }, { x: 817, y: 335, w: 283, h: 74 },
-    { title: 4160, center: 4360, touchL: 4900, touchR: 4932 }),
-  soundRow(2, 0xf0,
-    { x: 204, y: 446, w: 249, h: 45 }, { x: 573, y: 447, w: 434, h: 45 }, { x: 555, y: 430, w: 472, h: 80 },
-    { x: 481, y: 433, w: 283, h: 74 }, { x: 817, y: 433, w: 283, h: 74 },
-    { title: 4476, center: 4676, touchL: 4964, touchR: 4996 }),
+  soundRow({
+    row: 0, titleCell: 0xe8,
+    title: { x: 204, y: 251, w: 249, h: 45 }, center: { x: 573, y: 252, w: 434, h: 45 }, centerBg: { x: 555, y: 235, w: 472, h: 80 },
+    touchL: { x: 481, y: 238, w: 283, h: 74 }, touchR: { x: 817, y: 238, w: 283, h: 74 },
+    blobs: { title: 3844, center: 4044, touchL: 4836, touchR: 4868 },
+  }),
+  soundRow({
+    row: 1, titleCell: 0xec,
+    title: { x: 204, y: 348, w: 249, h: 45 }, center: { x: 573, y: 349, w: 434, h: 45 }, centerBg: { x: 555, y: 332, w: 472, h: 80 },
+    touchL: { x: 481, y: 335, w: 283, h: 74 }, touchR: { x: 817, y: 335, w: 283, h: 74 },
+    blobs: { title: 4160, center: 4360, touchL: 4900, touchR: 4932 },
+  }),
+  soundRow({
+    row: 2, titleCell: 0xf0,
+    title: { x: 204, y: 446, w: 249, h: 45 }, center: { x: 573, y: 447, w: 434, h: 45 }, centerBg: { x: 555, y: 430, w: 472, h: 80 },
+    touchL: { x: 481, y: 433, w: 283, h: 74 }, touchR: { x: 817, y: 433, w: 283, h: 74 },
+    blobs: { title: 4476, center: 4676, touchL: 4964, touchR: 4996 },
+  }),
 ]);
 
 /** Account title panels (m_pnlAccount_{ID,Mail,PW,PWRe}_Title @5092/@5324/@5604/
@@ -354,12 +369,15 @@ const optionRowTouches = (list, rows, tabKey) => {
   }
 };
 
-const optionVisibleTouches = (layout, { tab, inGame, ingameBar, centerDefault, canExitToMain }) => {
+const optionVisibleTouches = (layout, { tab, inGame, ingameBar, centerDefault, canExitToMain, fullviewOn }) => {
   const list = [];
   for (let i = 0; i < 4; i += 1) list.push({ kind: 'tab', tab: i, rect: layout.tabs[i].rect, blob: layout.tabs[i].blob });
   const B = layout.buttons;
   if (tab === 0 || tab === 1) {
-    optionRowTouches(list, tab === 0 ? layout.gameRows : layout.soundRows, tab === 0 ? 'game' : 'sound');
+    // List2 (game row 2, 화면표시) hides with the server flag (see the
+    // __Appear gate in createRoP6OptionScreen): no title/centre/arrows.
+    const rows = tab === 0 ? (fullviewOn === false ? layout.gameRows.slice(0, 2) : layout.gameRows) : layout.soundRows;
+    optionRowTouches(list, rows, tab === 0 ? 'game' : 'sound');
     if (ingameBar) {
       list.push({ kind: 'default', rect: B.defaultBtn, blob: 7636 });
       if (centerDefault) list.push({ kind: 'default', rect: B.defaultCenter, blob: 7668 });
@@ -409,6 +427,27 @@ const applyOptionSoundRow = (bytes, row, v, volumesNow, I) => {
   ];
 };
 
+// Default legs (PopupCB_DefaultInGame @0x1795e5 / PopupCB_DefaultSound
+// @0x1796ad): SetOptDefVal re-seeds the rows, values + snapshot inputs here.
+const applyOptionDefaultGame = (bytes, values, I) => {
+  bytes[I.vib] = 1;
+  bytes[I.fullview] = 1;
+  values.game[0] = bytes[I.vib];
+  values.game[1] = bytes[I.push];
+  values.game[2] = bytes[I.fullview];
+  return [{ type: 'option-default-applied', tab: 0, vib: 1, fullview: 1 }, { type: 'option-fullview', fullview: 1 }];
+};
+
+const applyOptionDefaultSound = (bytes, values, I, volumesNow) => {
+  bytes[I.bgm] = 50;
+  bytes[I.eff] = 60;
+  bytes[I.voice] = 100;
+  values.sound[0] = rop6OptionSeedSoundValue(50);
+  values.sound[1] = rop6OptionSeedSoundValue(60);
+  values.sound[2] = rop6OptionSeedSoundValue(100);
+  return [{ type: 'option-default-applied', tab: 1, ...volumesNow() }, { type: 'option-volumes', ...volumesNow() }];
+};
+
 /**
  * The Option screen state machine.
  *
@@ -430,6 +469,15 @@ const applyOptionSoundRow = (bytes, row, v, volumesNow, I) => {
  *   in-game [0x56c]==0 leg (adds the centre default); no device path sets it.
  * @param {boolean} [args.canExitToMain=true] — legacy QA override for the
  *   in-game [0x56c]==0 leg (drops MainMenuBtn); no device path clears it.
+ * @param {boolean} [args.fullviewAllowed] — `OptionMenu::__Appear` List2
+ *   gate: with `[ServerData+0x2e5] == 0` the five cached List2 controls
+ *   get `Show(0)` (@0x17bc54 `ldrb.w [r1,#0x2e5]`; cmp/beq @0x17bc58-5a ->
+ *   hide leg @0x17bd94: members +0x404/+0x400/+0x408/+0x3f8/+0x3fc), so
+ *   game row 2 (화면표시) draws/taps nothing. `serverFullview` is an
+ *   alias. When neither is given the gate follows `loggedIn` (no server
+ *   session -> `result_switch` never armed +0x2e5, core/net.js T4), which
+ *   keeps legacy callers (logged-in default) on the shown row.
+ * @param {boolean} [args.serverFullview] — alias of `fullviewAllowed`.
  * @param {object} [args.form=null] — optional parsed Form 22.
  * @param {Uint8Array} [args.formBytes=null] — optional Form 22 bytes (`1_21.bin`)
  *   to derive runtime rects via `rop6AdjustFormTree` / `rop6CloneFormAdjusted`.
@@ -438,6 +486,7 @@ const applyOptionSoundRow = (bytes, row, v, volumesNow, I) => {
 export function createRoP6OptionScreen({
   mode = 'ingame', option9, strings, centerDefault = false, canExitToMain = true, createArg = 0,
   form = null, formBytes = null, infoBytes = null, loggedIn = true,
+  fullviewAllowed = undefined, serverFullview = undefined,
 } = {}) {
   if (mode !== 'ingame' && mode !== 'standalone') fail('bad-mode', `mode ${mode}`);
   if (!option9 || option9.length !== 9) fail('bad-option9', 'option9 must be 9 bytes in ROP6_OPTION_BYTE_INDEX order');
@@ -455,6 +504,12 @@ export function createRoP6OptionScreen({
   const arg56c = createArg ? 1 : 0;
   const ingameBar = inGame && arg56c === 0;
   const accountAllowed = loggedIn !== false;
+  // __Appear List2 gate ([ServerData+0x2e5], @0x17bc54-5a): explicit
+  // fullviewAllowed/serverFullview wins; otherwise the offline session
+  // (loggedIn === false, result_switch never armed) hides List2.
+  const fullviewPick = fullviewAllowed !== undefined ? fullviewAllowed
+    : serverFullview !== undefined ? serverFullview : null;
+  const fullviewOn = fullviewPick === null ? accountAllowed : Boolean(fullviewPick);
 
   const valueLabel = (tabKey, row) => {
     const v = values[tabKey][row];
@@ -471,7 +526,7 @@ export function createRoP6OptionScreen({
     || values.sound.some((v, i) => v !== snap.sound[i])
   );
 
-  const visible = () => optionVisibleTouches(layout, { tab: st.tab, inGame, ingameBar, centerDefault, canExitToMain });
+  const visible = () => optionVisibleTouches(layout, { tab: st.tab, inGame, ingameBar, centerDefault, canExitToMain, fullviewOn });
   const volumesNow = () => ({ bgm: (bytes[I.bgm] << 24) >> 24, eff: (bytes[I.eff] << 24) >> 24, voice: (bytes[I.voice] << 24) >> 24 });
 
   const pressRow = (tabKey, row, dir) => {
@@ -521,6 +576,19 @@ export function createRoP6OptionScreen({
         tab: st.tab,
         mode,
         createArg: arg56c,
+        // Account-tab visibility (the tap gate above): the paint lane hides
+        // the account tab button + title while logged out, matching the
+        // oracle frame where no account login was seeded.
+        loggedIn: accountAllowed,
+        // List2 (game row 2) visibility from the __Appear server-flag gate
+        // (@0x17bc54): the paint lane hides the row's title/centre/arrows.
+        fullviewAllowed: fullviewOn,
+        serverFullview: fullviewOn,
+        // Anchored rects (rop6OptionFormLayout when formBytes were given,
+        // static authored tables otherwise): the paint lane reads text
+        // anchors from here so centred/right anchors land on the runtime
+        // panel edges, not the pre-anchor authored offsets.
+        layout,
         game: layout.gameRows.map((r) => ({ row: r.row, value: values.game[r.row], label: valueLabel('game', r.row) })),
         sound: layout.soundRows.map((r) => ({ row: r.row, value: values.sound[r.row], label: valueLabel('sound', r.row) })),
       };
@@ -542,21 +610,8 @@ export function createRoP6OptionScreen({
       st.popup = null;
       if (!yes) return [{ type: 'option-popup-dismissed', kind }];
       if (kind === 'exit-main') return [{ type: 'option-exit-main', dirty: dirty() }];
-      if (kind === 'default-game') {
-        bytes[I.vib] = 1;
-        bytes[I.fullview] = 1;
-        values.game[0] = bytes[I.vib];
-        values.game[1] = bytes[I.push];
-        values.game[2] = bytes[I.fullview];
-        return [{ type: 'option-default-applied', tab: 0, vib: 1, fullview: 1 }, { type: 'option-fullview', fullview: 1 }];
-      }
-      bytes[I.bgm] = 50;
-      bytes[I.eff] = 60;
-      bytes[I.voice] = 100;
-      values.sound[0] = rop6OptionSeedSoundValue(50);
-      values.sound[1] = rop6OptionSeedSoundValue(60);
-      values.sound[2] = rop6OptionSeedSoundValue(100);
-      return [{ type: 'option-default-applied', tab: 1, ...volumesNow() }, { type: 'option-volumes', ...volumesNow() }];
+      if (kind === 'default-game') return applyOptionDefaultGame(bytes, values, I);
+      return applyOptionDefaultSound(bytes, values, I, volumesNow);
     },
     back() {
       return st.popup ? [] : [{ type: 'option-close', dirty: dirty() }];

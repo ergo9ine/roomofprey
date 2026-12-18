@@ -842,6 +842,15 @@ function stepSubsAnimFrames(view, next) {
 function stepInsightAnimFrames(view, next) {
   const key = `${next.stage ?? ''}:${next.phase ?? ''}`;
   const animFrame = nextAnimFrame(view, key);
+  // [w6a-insight] Stage-scoped counter: native sprite motions that span
+  // the appear->settled phase change inside one stage (the 31:104 strip
+  // runs cut 6 -> cut 18 across select-in -> settled select) keep
+  // counting from stage entry, while `animFrame` stays phase-scoped
+  // for the appear-hold thresholds.
+  const stageKey = `${next.stage ?? ''}`;
+  const prevStageKey = typeof view?.stageAnimKey === 'string' ? view.stageAnimKey : '';
+  const prevStageFrame = finiteFieldOf(view, ['stageFrame']) ?? 0;
+  const stageFrame = prevStageKey === stageKey ? prevStageFrame + 1 : 0;
   const prevSlide = finiteFieldOf(view, ['slideStep']) ?? 5;
   const slideStep = next.stage === 'intro' ? Math.max(0, prevSlide - 1) : 5;
   const stageState = { title: 0, intro: 1, select: 2, confirm: 3, verdict: 4, candle: 5, outro: 6, done: 7 };
@@ -849,6 +858,7 @@ function stepInsightAnimFrames(view, next) {
   return {
     state: Number.isInteger(state) ? state : (Number.isInteger(view?.state) ? view.state : 0),
     animKey: key, animFrame, stateFrame: animFrame, slideStep,
+    stageAnimKey: stageKey, stageFrame,
   };
 }
 
@@ -1768,7 +1778,7 @@ export function roP5SubsClueFlag(k) {
 }
 
 const SUBS_STATE_OF_STAGE = Object.freeze({
-  title: 1, intro: 1, answer: 4, highlight: 5, zoom: 6, confirm: 11,
+  title: 1, intro: 1, 'intro-reel': 2, answer: 4, highlight: 5, zoom: 6, confirm: 11,
   damage: 9, done: 10, fail: 13, 'end-success': 12,
 });
 
@@ -1880,6 +1890,12 @@ export function createRoP5SubsView(model = {}) {
     damage: Number.isInteger(model.damage) ? model.damage : 0, // [0x132] = op160 d
     doneScriptFired: false, // [p5-EC] the @0x18043a/@0x180962 RunEventScript leg, once
     animKey: '', animFrame: 0, stateFrame: 0, answerFrame: 0, filmAction: null,
+    // Reel film draw clock (`pnlFilm` DrawSprite NextCut runs per
+    // Draw, not per Process tick): a mutable counter shared through
+    // the frozen view spreads, reset on reel entry, incremented by
+    // the painter once per drawn frame.
+    filmClock: (model.filmClock && typeof model.filmClock === 'object')
+      ? model.filmClock : { draws: 0 },
   });
 }
 
@@ -2374,6 +2390,28 @@ export function roP5SubsActivate(view, row) {
     };
   }
   if (row.panel === 'pnlAllTouch') {
+    // [w6a-subs] The state-1 title tap advances the intro to the reel
+    // state (SetSubsState(2,1)): the 67 title strip/text drop and the
+    // film (299:0) plays from cut 0 (`event_insight_22_and_subs_34`
+    // ticks 95/110). Gated on the title stages only.
+    if ((view.stage === 'intro' || view.stage === 'title') && view.state !== 2) {
+      if (view.filmClock && typeof view.filmClock === 'object') view.filmClock.draws = 0;
+      return {
+        view: withSubsDerived({
+          ...view,
+          stage: 'intro-reel',
+          state: 2,
+          fx: Object.freeze([]),
+          animKey: '', animFrame: 0, stateFrame: 0, answerFrame: 0,
+        }),
+        fx: [
+          { type: 'note', kind: 'subs-intro-reel', via: 'pnlAllTouch state 1 -> SetSubsState(2,1)' },
+          // Native tap-confirm sound on the state-1 -> state-2 advance
+          // (`event_insight_22_and_subs_34` tick-95 ui_sound 79 req).
+          { type: 'sound', id: 79 },
+        ],
+      };
+    }
     // GameEvSpSubs::pnlAllTouch__OnKeypress @0x180039: the T13/T12 loop tap
     // (@0x180072 / @0x180086) starts the fail/success outro; otherwise inert.
     if ((view.stage === 'fail' || view.stage === 'end-success') && view.phase === 'loop') {
@@ -2578,6 +2616,7 @@ export function createRoP5InsightView(model = {}) {
     lockSide: null, // [0x3c9]
     lockDir: null, // [0x3ca]
     nudge: null, // ProcAnsPanel panel y-offset { side, px }
+    columnDrag: null, // MoveLRPanel drag anchor [+0x384]/[+0x388] ({panel,x,y} | null)
     intuLatch: false, // [0x3b9] (intuition latch; server-fed, stays false offline)
     infoPaused: false, // [form+0x425] info motion opening leg @0x17d9ca
     timerHold: false, // true from InfoBut release until Collection exits
@@ -2716,6 +2755,7 @@ function insightFormStageFields(view) {
     phase,
     state,
     animFrame: finiteFieldOf(view, ['animFrame', 'stateFrame', 'frame']) ?? 0,
+    stageFrame: finiteFieldOf(view, ['stageFrame']) ?? 0,
     slideStep: finiteFieldOf(view, ['slideStep']) ?? 5,
   };
 }
@@ -2788,6 +2828,56 @@ export function roP5InsightPressUpDown(view, side, dir) {
   };
 }
 
+/** Native column-drag threshold: `cmp #0x1e; ble` @0x17dfd2 (30 px, form space). */
+export const ROP5_INSIGHT_DRAG_THRESHOLD = 30;
+
+/**
+ * Genuine `MoveLRPanel` @0x17df6c (via `_pnlLeftTouch` @0x17dffc side=1 /
+ * `_pnlRightTouch` @0x17dfec side=0): touch type 1 (press) stores the
+ * [+0x384]/[+0x388] anchor; types 3/4 clear it to -1; every event then
+ * re-reads the pointer and, when |anchorY - curY| > 30, re-anchors and
+ * fires `PressUpDown(side, delta>0 ? 1 : 0)` (finger up -> cursor up).
+ * The [+0x3b9] latch short-circuits both touch handlers before the call.
+ * `touch` = { touchType: 1|2|3|4, x, y } in form space.
+ */
+export function rop5InsightColumnTouch(view, panel, touch) {
+  const side = panel === 'pnlLeftTouch' ? 1 : 0;
+  if (view.intuLatch) {
+    return { view, fx: [{ type: 'note', kind: 'insight-column-drag-latched', column: side ? 'L' : 'R' }] };
+  }
+  const type = touch?.touchType;
+  const x = Number.isFinite(touch?.x) ? touch.x : 0;
+  const y = Number.isFinite(touch?.y) ? touch.y : 0;
+  let drag = view.columnDrag ?? null;
+  if (type === 1) drag = Object.freeze({ panel, x, y });
+  else if (type === 3 || type === 4) drag = null;
+  const anchored = drag && drag.panel === panel ? drag : null;
+  if (!anchored) {
+    const nextView = drag ? view : Object.freeze({ ...view, columnDrag: null });
+    return { view: nextView, fx: [{ type: 'note', kind: 'insight-column-touch', column: side ? 'L' : 'R', touchType: type ?? null }] };
+  }
+  const delta = anchored.y - y;
+  if (Math.abs(delta) <= ROP5_INSIGHT_DRAG_THRESHOLD) {
+    return {
+      view: Object.freeze({ ...view, columnDrag: anchored }),
+      fx: [{ type: 'note', kind: 'insight-column-drag', column: side ? 'L' : 'R', delta }],
+    };
+  }
+  const moved = roP5InsightPressUpDown(
+    Object.freeze({ ...view, columnDrag: Object.freeze({ panel, x, y: anchored.y }) }),
+    side,
+    delta > 0 ? 1 : 0,
+  );
+  const reanchored = Object.freeze({ ...moved.view, columnDrag: Object.freeze({ panel, x, y }) });
+  return {
+    view: withInsightDerived(reanchored),
+    fx: [
+      ...moved.fx,
+      { type: 'note', kind: 'insight-column-drag-move', column: side ? 'L' : 'R', delta },
+    ],
+  };
+}
+
 /** [p5-S06] P5-C27 painter data (pnlLAns/pnlRAns draw ONLY the selected option
  *  @0x17bf66-7c; LCurIdx = cursor+1 @0x17d86a, LTotalIdx = count @0x17d85a;
  *  `nudge` = ProcAnsPanel's slide of the moved panel @0x17d884-c6). */
@@ -2801,6 +2891,7 @@ export function roP5InsightPanels(view) {
 }
 
 export function roP5InsightActivate(view, row) {
+  const point = arguments[2] ?? null;
   if (!view || typeof view !== 'object' || !row || typeof row !== 'object') {
     fail('insight-shape', 'view + row required');
   }
@@ -2823,8 +2914,13 @@ export function roP5InsightActivate(view, row) {
   }
   if (panel === 'pnlInfoBut') return activateInsightInfo(view);
   if (panel === 'pnlLeftTouch' || panel === 'pnlRightTouch') {
-    // drag-only columns on native @0x17dfec/@0x17dffc
-    return { view, fx: [{ type: 'note', kind: 'insight-column-touch-inert' }] };
+    // Drag-only columns (`MoveLRPanel` @0x17df6c): a plain release (the
+    // router's type-3 dispatch) clears the anchor; press/move phases
+    // arrive with `point.touchType` from the router feed.
+    const touch = point && Number.isInteger(point.touchType)
+      ? { touchType: point.touchType, x: point.x ?? 0, y: point.y ?? 0 }
+      : { touchType: 3, x: point?.x ?? 0, y: point?.y ?? 0 };
+    return rop5InsightColumnTouch(view, panel, touch);
   }
   return { view, fx: [{ type: 'refusal', reason: `rop5-insight-unknown-panel:${panel ?? '?'}` }] };
 }
@@ -2853,6 +2949,13 @@ function activateInsightConfirm(view, panel) {
   }
   if (panel === 'pnlInsightBut' && view.phase === 'in') {
     return { view, fx: [{ type: 'note', kind: 'insight-insightbut-hidden' }] };
+  }
+  // [w6a-insight] During the select intro (`phase==='in'`) the confirm
+  // controls are still playing their appear motions and answer no tap
+  // (the native tap at the Plus rect during select-in emits nothing;
+  // `event_insight_22_and_subs_34` tick 60->70).
+  if (view.phase === 'in') {
+    return { view, fx: [{ type: 'note', kind: 'insight-confirm-in-inert', panel }] };
   }
   const plus = panel === 'pnlPlusBut';
   return {
@@ -3040,7 +3143,33 @@ function stepInsightLockNudge(s) {
   s.lock -= 1;
 }
 
-function stepInsightMainStage(view, s, fx, S) {
+/** [w6a-insight] Env-live stage holds: the intro (S1) plays the SET_67
+ *  title rig (band appear 67:7, plate appear 67:19 — the same cycles the
+ *  Inquiry/Subs title lanes use) and select-in plays the appear motions
+ *  (31:30 chains, 31:90 answer plates, 31:100 buttons, 31:10 candles)
+ *  before settling. The tick env carries the mounted assets in the live
+ *  trace; offline views (no live cut lane) keep the one-tick transitions,
+ *  mirroring the inquiry quest-out gate. */
+function insightEnvThreshold(view, env, pairs, fallback) {
+  let threshold = fallback;
+  for (const [setNo, dataIdx, base] of pairs) {
+    const frames = inquiryEnvLiveCutCycle(view, env, setNo, dataIdx, base);
+    if (frames > threshold) threshold = frames;
+  }
+  return threshold;
+}
+
+function insightStageHeld(view, env, pairs, fallback) {
+  if (!inquiryEnvIsLive(view, env)) return false;
+  return liveAnimationFrame(view) < insightEnvThreshold(view, env, pairs, fallback) - 1;
+}
+
+const INSIGHT_INTRO_MOTIONS = Object.freeze([[67, 7, 9], [67, 19, 10]]);
+const INSIGHT_SELECT_IN_MOTIONS = Object.freeze([
+  [31, 30, 9], [31, 90, 9], [31, 100, 10], [31, 10, 9],
+]);
+
+function stepInsightMainStage(view, s, fx, S, env) {
   if (s.fresh) {
     s.fresh = false;
     return;
@@ -3052,19 +3181,27 @@ function stepInsightMainStage(view, s, fx, S) {
     return;
   }
   if (s.stage === 'intro') {
+    if (insightStageHeld(view, env, INSIGHT_INTRO_MOTIONS, 10)) return;
     s.stage = 'select';
     s.phase = 'in';
     return;
   }
   if ((s.stage === 'select' || s.stage === 'confirm') && s.phase === 'in') {
+    if (insightStageHeld(view, env, INSIGHT_SELECT_IN_MOTIONS, 10)) return;
     s.phase = null;
     return;
   }
   stepInsightVerdictStage(view, s, fx, S);
 }
 
-function hasInsightTickChanged(view, s, fx) {
+function hasInsightTickChanged(view, s, fx, env) {
   if (fx.length > 0) return true;
+  // [w6a-insight] Env-live intro/select-in holds still advance the
+  // stage anim counters toward their sprite-end transitions.
+  if (inquiryEnvIsLive(view, env)
+    && (s.stage === 'intro' || ((s.stage === 'select' || s.stage === 'confirm') && s.phase === 'in'))) {
+    return true;
+  }
   if (s.stage === 'select' || s.stage === 'confirm') return true;
   if (investigationLiveMode(view) && (s.stage === 'verdict' || s.stage === 'candle')) return true;
   if (s.stage !== view.stage || s.phase !== view.phase || s.candles !== view.candles) return true;
@@ -3084,7 +3221,7 @@ function hasInsightTickChanged(view, s, fx) {
  *   wrong:   S4 (mot) -> 96 -> mot2 -> 93 + candles-- -> S2 retry (candles > 0)
  *            or S6 (candles == 0) -> S7 ExitInsight(failure).
  */
-export function rop5InsightTick(view) {
+export function rop5InsightTick(view, env = {}) {
   const held = stepInsightInfoHold(view);
   if (held) return held;
   const S = ROP5_INSIGHT_NATIVE.sounds;
@@ -3102,8 +3239,8 @@ export function rop5InsightTick(view) {
   };
   const fx = [];
   stepInsightLockNudge(s);
-  stepInsightMainStage(view, s, fx, S);
-  if (!hasInsightTickChanged(view, s, fx)) {
+  stepInsightMainStage(view, s, fx, S, env);
+  if (!hasInsightTickChanged(view, s, fx, env)) {
     return view.fx.length ? Object.freeze({ ...view, fx: Object.freeze([]) }) : view;
   }
   return withInsightDerived({

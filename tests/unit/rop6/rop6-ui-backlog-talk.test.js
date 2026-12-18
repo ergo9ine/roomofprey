@@ -6,7 +6,6 @@ import test from 'node:test';
 
 import {
   mountRoP6BacklogScreen,
-  ROP6_BACKLOG_DIM,
   ROP6_BACKLOG_RECTS,
   ROP6_BACKLOG_SPINE_MIN_X,
   ROP6_BACKLOG_TEXT_LEFT,
@@ -73,13 +72,14 @@ function bottomOf(rect) {
   return rect ? rect.y + rect.h : 0;
 }
 
-test('P6-UI-09: BackLog emits and paints the full-screen 80% modal dim first', () => {
+test('P6-UI-09: BackLog emits and paints the full-screen modal dim first', () => {
   const screen = mountRoP6BacklogScreen({ tables: backlogTables(), lines: backlogLines() });
   const plan = planRoP6Backlog(screen);
-  assert.deepEqual(plan.dim, ROP6_BACKLOG_DIM);
+  // Genuine FillAlphaRect veil: #120600 at alpha 230/255 (oracle-verified),
+  // overriding the ui layer's generic 80% black constant.
   assert.equal(plan.dim.op, 'dim');
-  assert.equal(plan.dim.alpha, 0.80);
-  assert.equal(plan.dim.css, 'rgba(0,0,0,0.80)');
+  assert.equal(plan.dim.alpha, 230 / 255);
+  assert.equal(plan.dim.css, 'rgba(18,6,0,0.902)');
   assert.deepEqual(
     [plan.dim.x, plan.dim.y, plan.dim.w, plan.dim.h],
     [0, 0, 1280, 768],
@@ -89,7 +89,7 @@ test('P6-UI-09: BackLog emits and paints the full-screen 80% modal dim first', (
   const out = paintRoP6Backlog(ctx, plan);
   assert.equal(out.dimPlanned, 1);
   assert.equal(out.dim, 1, 'a canvas-shaped sink receives the dim fill');
-  assert.deepEqual(ctx.calls[0], { x: 0, y: 0, w: 1280, h: 768, fill: 'rgba(0,0,0,0.80)' });
+  assert.deepEqual(ctx.calls[0], { x: 0, y: 0, w: 1280, h: 768, fill: 'rgba(18,6,0,0.902)' });
   assert.ok(ctx.calls.slice(1).some((c) => c.fill === 'rule'), 'rules paint after the veil');
 });
 

@@ -291,6 +291,67 @@ describe('wave1 GameSwitch obj lanes (@0x119d38 init + setters)', () => {
     assert.equal(gs.getSwitchObjObserve(0, 5), 0); // fill 0 @0x119e02
     gs.setSwitchObjObserve(0, 5, 1);
     assert.equal(gs.getSwitchObjObserve(0, 5), 1);
+    // Show normalizes val>0 (@0x11a088); Observe stores raw (on iff ==1 @0x119c04).
+    gs.setSwitchObjShow(0, 2, 5);
+    assert.equal(gs.getSwitchObjShow(0, 2), 1, 'show val 5 normalizes to 1');
+    gs.setSwitchObjObserve(0, 6, 2);
+    assert.equal(gs.getSwitchObjObserve(0, 6), 0, 'observe val 2 clears (==1 only)');
+    // Negative map aliases into the neighbouring lane byte (contiguous GS region):
+    // door idx -70 reads the show lane trailing 0xff; its setter shifts out of the byte.
+    assert.equal(gs.getSwitchObjDoorOpen(-1, 0), 3);
+    gs.setSwitchObjDoorOpen(-1, 0, 1);
+    assert.equal(gs.getSwitchObjDoorOpen(-1, 0), 3, 'door setter at idx -70 leaves the byte unchanged');
+    assert.equal(gs.getSwitchObjDoorOpen(0, 0), 2, 'door lane itself untouched');
+    gs.setSwitchObjMotion(-1, 0, 5);
+    assert.equal(gs.getSwitchObjMotion(-1, 0), 5, 'motion idx -70 lands in the gap lane nibble');
+    gs.setSwitchObjShake(-1, 0, 1, 9, 9, 9);
+    assert.deepEqual({ ...gs.getSwitchObjShake(-1, 0) }, { on: 1, a: 9, b: 9, c: 9 });
+    // Masking: motion 31 reads back 15; door val 4 at idx 1 packs 0 into its field.
+    gs.setSwitchObjMotion(0, 3, 31);
+    assert.equal(gs.getSwitchObjMotion(0, 3), 15);
+    const gd = createRoP5GameSwitch();
+    gd.setSwitchObjDoorOpen(0, 1, 4);
+    assert.equal(gd.getSwitchObjDoorOpen(0, 1), 0);
+    assert.equal(gd.getSwitchObjDoorOpen(0, 0), 3);
+  });
+
+  it('goal state/show, pass-char list and extra-menu lock match the native lanes', () => {
+    const rows = { 5: { kind: 1, arg: 0xffff }, 7: { kind: 2, arg: 0xffff } };
+    const gs = createRoP5GameSwitch({
+      goalSheet: { count: () => 200, row: (i) => rows[i] ?? { kind: 0, arg: 0 } },
+      passSheet: { count: () => 100, passableField: () => 0 },
+    });
+    assert.equal(gs.getSwitchGoalShown(5), 0);
+    gs.setSwitchGoalState(5, 1); // kind 1, arg == big (0xffff fresh) -> small0
+    assert.deepEqual([...gs.goalScalars()], [-1, 5, -1, -1]);
+    assert.equal(gs.getSwitchGoalShown(5), 0, 'kind != 0 tail does not mark shown');
+    assert.equal(gs.getSwitchGoalState(5), 1);
+    gs.setSwitchGoalState(7, 5); // mode clamps to 2; kind 2 does not clear
+    assert.equal(gs.getSwitchGoalState(7), 2);
+    assert.deepEqual([...gs.goalScalars()], [-1, 5, -1, -1]);
+    assert.deepEqual(gs.showAllLastSmallGoal().map((r) => [...r]), [[5, 0, -1]], 'state-2 small goal is skipped');
+    gs.setSwitchExtraMenuLock(3, 2);
+    assert.equal(gs.getSwitchExtraMenuLock(3), 0, 'lock stores on iff ==1 (@0x11ae30)');
+    gs.setSwitchExtraMenuLock(3, 1);
+    assert.equal(gs.getSwitchExtraMenuLock(3), 1);
+    assert.equal(gs.getSwitchExtraMenuLock(4), -1);
+    assert.equal(gs.getSwitchExtraMenuLock(-1), -1);
+    gs.setSwitchPassChar(10, 1);
+    gs.setSwitchPassChar(3, 1);
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => gs.getPassCharIndex(i)), [3, 10, -1, -1, -1, -1], 'insertion sorts');
+    assert.equal(gs.checkCntExistPassChar(), 2);
+    gs.setSwitchPassChar(10, 1); // duplicate with flag 1: refused by IsAddable
+    assert.equal(gs.checkCntExistPassChar(), 2);
+    gs.setSwitchPassChar(0, 1); // char 0 is a valid slot-0 id
+    assert.equal(gs.getPassCharIndex(0), 0);
+    gs.setSwitchPassChar(127, 1); // > SET_06 count 100: ignored
+    gs.setSwitchPassChar(3, 0); // removal shifts left
+    assert.deepEqual([0, 1, 2, 3, 4, 5].map((i) => gs.getPassCharIndex(i)), [0, 10, -1, -1, -1, -1]);
+    gs.setSwitchExtra(1, 9, 300);
+    assert.equal(gs.getSwitchExtra(1, 9), 0, 'extra stores val & 3');
+    gs.setSwitchExtra(1, 9, 2);
+    assert.equal(gs.getSwitchExtra(1, 9), 2);
+    assert.equal(gs.getSwitchExtraNewRead(1, 9), 0, 'extra val 2 clears ExtraNewRead');
   });
 });
 

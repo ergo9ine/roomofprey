@@ -223,7 +223,7 @@ src/packs/ropN/
 - 모드: `patched`(기본값, 승인 보정 활성화 + 구조화 `patchFired({ id, site, detail })` 텔레메트리)와 `strict-original`(보정 우회, 원본 바이너리 거동 재현, 패치 이벤트 0건).
 - 팩별 진입 파일: `src/packs/rop1/core/patches/policy.js`부터 `src/packs/rop6/core/patches/policy.js`까지 6개. 공통 계약 위에서 팩별 기본 정책·카탈로그·공개 이름만 소유한다.
 - 팩 1: `policy.js`는 얇은 계약(`DEFAULT_PATCH_POLICY`, `STRICT_ORIGINAL_POLICY`, `getActivePatchPolicy()`/`setActivePatchPolicy()`)이고, 대사·카탈로그·도움말·스크립트 오버레이는 같은 폴더의 `dialogue-overlay.js`·`catalog-overlay.js`·`help-overlay.js`·`script-overlay.js`가 맡는다. 범위 `ROP1-B01..B410`의 카탈로그 사이트 **403개**(숫자 간격 포함)가 100% 게이팅된다.
-- 팩 2–6 카탈로그 규격: `ROP2-B01..B25`(25), `ROP3-B01..B32`+`ROP3-D1`(33), `ROP4-B01..B33`+`ROP4-D01..D02`(35), `ROP5-B01..B22`(22), `ROP6-B01..B24`(24). `D` 계열은 오프라인 서비스 결정이다(팩 3 `ROP3-D1`, 팩 4 `ROP4-D01` 로컬 응답·`ROP4-D02` 에피소드 패치 상태 리맵).
+- 팩 2–6 카탈로그 규격: `ROP2-B01..B26`(26), `ROP3-B01..B35`+`ROP3-D1`(36), `ROP4-B01..B33`+`ROP4-D01..D02`(35), `ROP5-B01..B22`(22), `ROP6-B01..B24`(24). `D` 계열은 오프라인 서비스 결정이다(팩 3 `ROP3-D1`, 팩 4 `ROP4-D01` 로컬 응답·`ROP4-D02` 에피소드 패치 상태 리맵).
 - 모든 ID는 `/^ROP[1-6]-[BD]\d+$/` 정규식을 따르며, 차등 하네스(`tools/diff-harness/comparator.mjs`)의 write-set 계약과 같은 형태의 텔레메트리를 발행한다.
 
 ### 4.7 코드분할 빌드와 패키징: `scripts/build.mjs`

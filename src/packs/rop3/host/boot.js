@@ -23,6 +23,7 @@
 import { describeRoP3OptMain, describeRoP3OptSub } from '../render/optmenu.js';
 import { loadManifest, siteBaseFromUrl } from '../../../resources/assets.js';
 import { loadRoP3Scenario, roomPlacements } from '../core/scenario.js';
+import { validateRoP3BootContent } from '../resources/catalogs.js';
 import { createBitmapFont } from '../../../render/font.js';
 import {
   layoutRoP3Text, layoutRoP3HfText, drawRoP3Page, rope3DialoguePage,
@@ -245,6 +246,17 @@ export function classifyRoP3Effect(effect) {
   }
 }
 
+async function fetchContent(fetchJson) {
+  try {
+    return validateRoP3BootContent(await fetchJson('content.json'));
+  } catch (cause) {
+    // Propagate to the shell's reload control before mounting any save writers.
+    const error = new Error('검은방 3 필수 자료(content.json)를 불러오지 못했습니다.', { cause });
+    error.name = 'RoP3ContentError';
+    throw error;
+  }
+}
+
 /** Fetch the pack's boot JSON set through the caller's base-bound fetcher. */
 async function fetchAll(fetchJson) {
   const [manifestJson, mapsJson, fontJson, glyphsJson, spritesJson, contentJson, particlesJson] = await Promise.all([
@@ -253,7 +265,7 @@ async function fetchAll(fetchJson) {
     fetchJson('font.json').catch(() => null),
     fetchJson('font-glyphs.json').catch(() => null),
     fetchJson('sprites.json').catch(() => null),
-    fetchJson('content.json').catch(() => null),
+    fetchContent(fetchJson),
     fetchJson('particles.json').catch(() => null), // [rop3-parity-room] p/P_CUR
   ]);
   return { manifestJson, mapsJson, fontJson, glyphsJson, spritesJson, contentJson, particlesJson };
@@ -303,9 +315,8 @@ export async function createRoP3Boot({ renderer, fetchJson, href, setStatus = ()
   for (const scene of scenario.byScene.values()) {
     vmMaps.push({ ...scene, id: scene.sceneId, conditions: scene.conditions, functions: scene.functions, strings: scene.strings });
   }
-  // d/DI_05 section column for the op18/op95 setSwitchEndOn cascade (the ONLY
-  // data source for it). Absent content.json => cascade skipped, never invented.
-  const endSections = Array.isArray(contentJson?.endings) ? contentJson.endings.map((r) => r.section) : null;
+  // d/DI_05 section column for both the op18 and op95 mission cascades.
+  const endSections = contentJson.endings.map((r) => r.section);
   const session = new RoP3GameSession({
     maps: vmMaps,
     sprites: [],

@@ -290,25 +290,37 @@ test('P5-G10: an in-band pos wins over the band head; below-band pos keeps nativ
 
 // --- P5-G14: live goal store ---------------------------------------------------
 test('P5-G14: GameSwitch goal lanes are live, fresh -1, and round-trip', () => {
-  const gs = createRoP5GameSwitch({});
+  const gs = createRoP5GameSwitch({ goalSheet: { count: () => 200, row: () => ({ kind: 0, arg: 0 }) } });
   assert.equal(gs.getSwitchGoalIdx(), -1, 'fresh profile arms no goal');
   assert.equal(gs.getSwitchGoalShown(0), 0);
-  gs.setSwitchGoalState(3, 2);
+  assert.equal(gs.getSwitchGoalShown(-1), -1, 'unsigned idx > 0xbb7 answers -1 @0x11a668');
+  gs.setSwitchGoalState(3, 1); // kind-0 row: big scalar + shown bit (tail @0x11a5f2)
   assert.equal(gs.getSwitchGoalIdx(), 3);
-  assert.equal(gs.goalScalars()[2], 2, 'mode lane recorded');
+  assert.deepEqual([...gs.goalScalars()], [3, -1, -1, -1]);
+  assert.equal(gs.getSwitchGoalState(3), 1, '2-bit state field @0x25238');
+  assert.equal(gs.getSwitchGoalShown(3), 1, 'kind-0 tail marks the shown bit');
   gs.startBigGoalIdx(7);
-  assert.equal(gs.goalScalars()[1], 7);
-  assert.equal(gs.getSwitchGoalShown(3), 0);
-  gs.setSwitchGoalShown(3);
-  assert.equal(gs.getSwitchGoalShown(3), 1);
-  assert.equal(gs.getSwitchGoalShown(4), 0);
+  assert.equal(gs.getStartBigGoalIdx(), 7, 'UserData+4 lane @0x11b7b8, not the small0 scalar');
+  assert.equal(gs.goalScalars()[1], -1);
+  gs.setSwitchGoalShown(4);
+  assert.equal(gs.getSwitchGoalShown(4), 1);
+  assert.equal(gs.getSwitchGoalShown(5), 0);
+  assert.equal(gs.getSwitchGoalShown(3000), -1);
+  gs.setSwitchGoalState(3, 2); // mode 2 on a kind-0 row clears all four scalars
+  assert.deepEqual([...gs.goalScalars()], [-1, -1, -1, -1]);
+  assert.equal(gs.getSwitchGoalState(3), 2);
+  gs.setSwitchGoalState(3, 1);
   const saved = gs.goalScalars();
+  const savedStates = gs.goalStateBytes();
   const gs2 = createRoP5GameSwitch({});
   assert.equal(gs2.restoreGoalScalars(saved), null);
+  assert.equal(gs2.restoreGoalStateBytes(savedStates), null);
   assert.equal(gs2.getSwitchGoalIdx(), 3);
-  assert.equal(gs2.getSwitchGoalShown(3), 1);
+  assert.equal(gs2.getSwitchGoalState(3), 1);
+  assert.equal(gs2.getSwitchGoalShown(3), 0, 'shown bits are not part of the D scalars/state spans');
   gs2.initSaveDGameData();
   assert.equal(gs2.getSwitchGoalIdx(), -1, 'InitSaveDGameData resets the goal lanes');
+  assert.equal(gs2.getSwitchGoalState(3), 0);
 });
 
 // --- P5-G15: quick-scroll 8-frame animation ------------------------------------

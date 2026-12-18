@@ -1,7 +1,13 @@
 // Pause & In-Game Menu painter fixes: P6-UI-08/18/20/21/22/23.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
 import {
+  mountRoP6OptionScreen,
   ROP6_INGAMEMENU_RAIL_LABELS,
   ROP6_INGAMEMENU_RAIL_STYLE,
   rop6ContrastRatio,
@@ -12,7 +18,6 @@ import {
   paintRoP6SummaryPlan,
   planRoP6Summary,
   planRoP6SummaryPaint,
-  ROP6_SUMMARY_BACKING,
   ROP6_SUMMARY_TAB_STYLE,
 } from '../../../src/packs/rop6/render/summary-paint.js';
 import {
@@ -37,7 +42,14 @@ import {
   optionOps,
   ROP6_OPTION_DEBUG_MARKER_COLOR,
   ROP6_OPTION_EXTRA_LABELS,
+  ROP6_OPT_FULLVIEW_BLOBS,
 } from '../../../src/packs/rop6/render/options-paint.js';
+import { createRoP6OptionScreen } from '../../../src/packs/rop6/ui/options.js';
+import {
+  invenDetail,
+  visibleRoP6InvenCells,
+} from '../../../src/packs/rop6/ui/inventory-screen.js';
+import { planRoP6MainMenu } from '../../../src/packs/rop6/render/main-menu-painter.js';
 
 const TITLE_SIZE = 38; // ROP6_FONT_SLOTS[0]
 const BODY_SIZE = 28; // ROP6_FONT_SLOTS[1]
@@ -211,22 +223,26 @@ test('P6-UI-08: InGameMenu rail + Save/Load labels are >= 4.5:1', () => {
   assert.notEqual(ROP6_INGAMEMENU_RAIL_STYLE.text, ROP6_INGAMEMENU_RAIL_STYLE.backdrop);
 });
 
-test('P6-UI-18: Summary paints tab numeral "1" and an opaque film backing', () => {
+test('P6-UI-18: Summary paints tab numeral "1부" with the filmBg sprite backing', () => {
   const plan = planRoP6SummaryPaint(summaryScreen());
   const tabs = plan.ops.filter((o) => o.t === 'tabText');
   assert.deepEqual(tabs.map((o) => [o.str, o.color]), [
-    ['1', ROP6_SUMMARY_TAB_STYLE.active],
-    ['2', ROP6_SUMMARY_TAB_STYLE.inactive],
+    ['1부', ROP6_SUMMARY_TAB_STYLE.active],
+    ['2부', ROP6_SUMMARY_TAB_STYLE.inactive],
   ]);
   assert.ok(tabs.every((o) => o.area === 'tab0-numeral' || o.area === 'tab1-numeral'));
-  const backing = plan.ops.find((o) => o.t === 'backing');
-  assert.ok(backing, 'backing op present');
-  assert.deepEqual([backing.x, backing.y, backing.w, backing.h], [
-    ROP6_SUMMARY_BACKING.x, ROP6_SUMMARY_BACKING.y, ROP6_SUMMARY_BACKING.w, ROP6_SUMMARY_BACKING.h,
-  ]);
-  assert.equal(backing.color, ROP6_SUMMARY_BACKING.color);
-  // The backing is dark/opaque, not a translucent wash.
-  assert.ok(((backing.color >>> 24) & 0xff) === 0xff);
+  // Device caption panels (1204,179/250,64,35) at slot 1, centred
+  // (native summary_default op [59]: Act panel x=1197, centre=1229).
+  assert.deepEqual(tabs.map((o) => [o.x, o.y, o.w, o.slot]), [[1229, 196, 64, 1], [1236, 267, 64, 1]]);
+  // Form-19 regOrder: backdrop, filmBg, bookmark/top/bottom chrome, cancel last.
+  const blobNames = plan.ops.filter((o) => o.t === 'blob').map((o) => o.name);
+  assert.deepEqual(blobNames.slice(0, 5), ['backdrop', 'filmBg', 'bookmarkBg', 'topBg', 'bottomBg']);
+  assert.equal(blobNames[blobNames.length - 1], 'cancel');
+  assert.equal(plan.ops.find((o) => o.name === 'topBg').x, 368);
+  assert.equal(plan.ops.find((o) => o.name === 'bottomBg').x, 178);
+  // No synthetic backing plate: the filmBg chrome sprite owns the area.
+  assert.equal(plan.ops.some((o) => o.t === 'backing'), false);
+  assert.ok(plan.ops.some((o) => o.t === 'blob' && o.name === 'filmBg'), 'filmBg sprite op present');
   const calls = [];
   const target = {
     text: (str, x, y) => calls.push(['text', str, x, y]),
@@ -235,8 +251,8 @@ test('P6-UI-18: Summary paints tab numeral "1" and an opaque film backing', () =
   };
   const result = paintRoP6SummaryPlan(plan, target, { still: () => ({ w: 1, h: 1 }), blob: () => ({}) });
   assert.equal(result.painted.tabText, 2);
-  assert.equal(result.painted.backing, 1);
-  assert.ok(calls.some((c) => c[0] === 'text' && c[1] === '1'));
+  assert.equal(result.painted.backing, 0);
+  assert.ok(calls.some((c) => c[0] === 'text' && c[1] === '1부'));
   const canvasCalls = [];
   const ctx = {
     setFill: () => {},
@@ -246,7 +262,7 @@ test('P6-UI-18: Summary paints tab numeral "1" and an opaque film backing', () =
   };
   const canvasPaint = paintRoP6Summary(ctx, planRoP6Summary(summaryScreen()), { get: () => null });
   assert.equal(canvasPaint.tabTexts, 2);
-  assert.ok(canvasCalls.some((c) => c[0] === 'text' && c[1] === '1'));
+  assert.ok(canvasCalls.some((c) => c[0] === 'text' && c[1] === '1부'));
 });
 
 test('P6-UI-20: Mission title/sub rows and the bottom chapter/location bar never overlap', () => {
@@ -284,6 +300,21 @@ test('P6-UI-21: Character paints tabs, name/bio, costume titles and rate', () =>
   const byArea = new Map(texts.map((o) => [o.area, o]));
   assert.equal(byArea.get('infoTab').str, '캐릭터 정보');
   assert.equal(byArea.get('costumeTab').str, '코스튬');
+  // Device tab-caption panels (491/724,22,180,35) at slot 1, centred
+  // (native costume_character_default tab titles ride fontSlot 1).
+  assert.deepEqual([byArea.get('infoTab').x, byArea.get('infoTab').y, byArea.get('infoTab').slot], [581, 39, 1]);
+  assert.deepEqual([byArea.get('costumeTab').x, byArea.get('costumeTab').y, byArea.get('costumeTab').slot], [814, 39, 1]);
+  // Form-20 regOrder chrome anchors: backdrop first, contentBg anchored
+  // x=461, bound0 at panel y=82, cancel (x=-4) after the char carousel.
+  const blobOps = plan.ops.filter((o) => o.t === 'blob');
+  assert.equal(blobOps[0].name, 'backdrop');
+  assert.deepEqual([blobOps[0].x, blobOps[0].y], [-2, -2]);
+  assert.equal(plan.ops.find((o) => o.name === 'contentBg').x, 461);
+  assert.equal(plan.ops.find((o) => o.name === 'bound0').y, 82);
+  const cancelIdx = plan.ops.findIndex((o) => o.name === 'cancel');
+  const carouselIdx = plan.ops.findIndex((o) => o.name === 'charSlot0');
+  assert.ok(cancelIdx > carouselIdx, 'cancel paints after the char carousel (regOrder)');
+  assert.equal(plan.ops[cancelIdx].x, -4);
   assert.equal(byArea.get('charName').str, '홍길동');
   assert.equal(byArea.get('charBio').str, '서울역의 형사');
   assert.equal(byArea.get('part0row0-title').str, '기본 모자');
@@ -327,6 +358,17 @@ test('P6-UI-22: Collection tab labels, footer clip, mode tabs and non-duplicated
   assert.ok(tabTexts.includes('B.G.M'));
   assert.ok(tabTexts.includes('아트워크'));
   assert.equal(tabTexts.includes('아트웍크'), false, 'typo repaired');
+  // Form-21 regOrder head + container clips: backdrop first, contentsBg
+  // clipped to the (377,0,903,707) contents panel; every row clone rides
+  // the native row-base clip (377,86,903,621) (collection_main.json).
+  const blobOps = artPlan.ops.filter((o) => o.t === 'blob');
+  assert.deepEqual([blobOps[0].name, blobOps[0].off, blobOps[0].x, blobOps[0].y], ['backdrop', 164, -2, -2]);
+  assert.deepEqual(blobOps[1].clip, { x: 377, y: 0, w: 903, h: 707 });
+  const rowBg = blobOps.find((o) => o.name === 'row0Bg');
+  assert.deepEqual(rowBg.clip, { x: 377, y: 86, w: 903, h: 621 });
+  const cancelOp = artPlan.ops.find((o) => o.name === 'cancel');
+  assert.equal(cancelOp.x, -4, 'cancel anchored at the authored -4 (not -3)');
+  assert.ok(artPlan.ops.indexOf(cancelOp) > artPlan.ops.findIndex((o) => o.name === 'bottomBg'), 'cancel paints after the bottom band (regOrder)');
   assert.ok(!artPlan.ops.some((o) => String(o.area).startsWith('row5')), 'row 5 clipped entirely');
   for (const op of artPlan.ops) {
     if (!String(op.area).startsWith('row')) continue;
@@ -442,4 +484,94 @@ test('P6-UI-23: Option paints Network/Account captions and no in-game debug bord
     assert.equal(marker.color, ROP6_OPTION_DEBUG_MARKER_COLOR);
     assert.ok(rop6ContrastRatio(marker.color, 0xff14181e) < 2, 'debug marker is not stark');
   }
+});
+
+test('W6C1: fresh empty Form 14 hides the detail header (SetState(2) got gate)', () => {
+  const emptyRow = { item: -1, name: '', desc: '' };
+  const empty = {
+    type: 1, selected: -1, passCount: 0, passNames: [null, null],
+    slots: Array(9).fill(-1), rows: Array.from({ length: 9 }, () => ({ ...emptyRow })),
+    sel: { a47a: -1, a478: -1, a47d: -1, a481: -1 },
+  };
+  const vis = visibleRoP6InvenCells(empty);
+  assert.ok(vis.includes('_sgInvenBack'), 'back skin paints');
+  assert.ok(vis.includes('_sgGoGame'), 'GoGame (USE) paints on the empty show');
+  for (const name of ['_sgOption', '_pnlTOption', '_sgTextBack0', '_sgTextBack1', '_pnlText0', '_pnlText1', '_pnlItemUseTxt']) {
+    assert.equal(vis.includes(name), false, `${name} hidden while got == 0`);
+  }
+  assert.equal(invenDetail(empty).text, '', 'no detail text op on the empty bag');
+  const filled = {
+    ...empty,
+    slots: [12, ...Array(8).fill(-1)],
+    rows: empty.rows.map((r, i) => (i === 0 ? { ...r, item: 12, name: 'n', desc: 'd' } : r)),
+  };
+  const filledVis = visibleRoP6InvenCells(filled);
+  for (const name of ['_sgOption', '_sgTextBack0', '_pnlItemUseTxt']) {
+    assert.ok(filledVis.includes(name), `${name} shows once got > 0`);
+  }
+});
+
+test('W6C1: OptionMenu List2 hides game row 2 when the server flag is off', () => {
+  const option9 = [1, 1, 0, 1, 50, 60, 100, 0, 0];
+  const off = createRoP6OptionScreen({
+    mode: 'standalone', option9, strings: OPTION_STRINGS, loggedIn: false,
+  });
+  assert.equal(off.snapshot().fullviewAllowed, false, 'offline session defaults the __Appear gate off');
+  const offOps = optionOps({ shot: off.snapshot(), strings: OPTION_STRINGS, view: { mode: 'standalone' } });
+  const offTexts = offOps.filter((o) => o.t === 'text').map((o) => o.str);
+  assert.equal(offTexts.includes(OPTION_STRINGS.gameTitle[2]), false, 'row-2 title hidden');
+  assert.equal(offTexts.includes(OPTION_STRINGS.gameLabels[2][1]), false, 'row-2 centre hidden');
+  assert.ok(offTexts.includes(OPTION_STRINGS.gameTitle[0]), 'row 0 still paints');
+  assert.equal(offOps.some((o) => o.t === 'sprite' && ROP6_OPT_FULLVIEW_BLOBS.has(o.blob)), false, 'row-2 art hidden');
+  assert.equal(off.visible().some((v) => v.kind === 'row' && v.row === 2), false, 'row-2 touches hidden');
+
+  const explicit = createRoP6OptionScreen({
+    mode: 'standalone', option9, strings: OPTION_STRINGS, fullviewAllowed: true,
+  });
+  assert.equal(explicit.snapshot().fullviewAllowed, true, 'explicit flag beats the logged-in default');
+  const onOps = optionOps({ shot: explicit.snapshot(), strings: OPTION_STRINGS, view: { mode: 'standalone' } });
+  assert.ok(onOps.some((o) => o.t === 'text' && o.str === OPTION_STRINGS.gameTitle[2]), 'row 2 paints when allowed');
+  const viewOff = optionOps({
+    shot: explicit.snapshot(), strings: OPTION_STRINGS,
+    view: { mode: 'standalone', serverFullview: false },
+  });
+  assert.equal(
+    viewOff.some((o) => o.t === 'text' && o.str === OPTION_STRINGS.gameTitle[2]), false,
+    'view override hides row 2 too',
+  );
+
+  // Live browser play: netLogin arms [ServerData+0x2e5] (screenRate=1)
+  // while the account session stays logged out — the mount must keep
+  // game row 2 (화면표시) visible and tappable off serverFullview alone.
+  const assets6 = path.join(fileURLToPath(new URL('../../../', import.meta.url)), 'public', 'assets6');
+  const tables = parseRoP6Tables(new Uint8Array(fs.readFileSync(path.join(assets6, 'blobs', 'xlsx.png', 'container.bin'))));
+  const formBytes = new Uint8Array(fs.readFileSync(path.join(assets6, 'blobs', 'gameui.png', '1_21.bin')));
+  const form22 = parseRoP6Form(formBytes, { formIndex: 21 });
+  const live = mountRoP6OptionScreen(form22, {
+    tables, option9, mode: 'standalone', loggedIn: false, serverFullview: true,
+  });
+  assert.equal(live.screen.snapshot().fullviewAllowed, true, 'serverFullview beats loggedIn:false at the mount');
+  const row2 = live.screen.visible().find((v) => v.kind === 'row' && v.row === 2 && v.dir === 'R');
+  assert.ok(row2, 'game row 2 touches stay visible when serverFullview is on');
+  const intents = live.screen.tap(row2.rect.x + (row2.rect.w >> 1), row2.rect.y + (row2.rect.h >> 1));
+  assert.ok(intents.some((i) => i.type === 'option-row' && i.tab === 'game' && i.row === 2), 'game row 2 stays tappable');
+});
+
+test('W6C1: Form 25 rate outline is the channel-swapped SetNOLFontColor word', () => {
+  const hub = {
+    refusal: null,
+    artSets: () => ({ bg: 247, contSpr: -1, epi: 0 }),
+    visible: [],
+    flags: { hasSave: false },
+    byName: new Map(),
+    anchoredByName: null,
+    rateText: () => '0%',
+    continueText: () => '',
+  };
+  const plan = planRoP6MainMenu(hub, {});
+  const rate = plan.texts.find((t) => t.role === 'rate');
+  assert.ok(rate, 'rate text planned');
+  assert.equal(rate.shadow, 0xff828080, 'swap(0xff808082) outline, not the raw word');
+  assert.equal(rate.color, 0xffffffff);
+  assert.equal(rate.slot, 1, 'SetCurFont(1) slot');
 });

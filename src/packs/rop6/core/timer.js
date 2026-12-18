@@ -47,6 +47,9 @@
  *     (the appear motion). It never writes the paused byte itself; it
  *     rewrites every clock word, so it also re-arms a STALE slot (loadData)
  *     as a fresh countdown.
+ *   AddTimer @0x1b2fdc  total <= 0 no-ops (@0x1b30bc-c2); deltaMs =
+ *     deltaSec*1000 applied with sign = flag (@0x1b3040-88); a new total
+ *     <= 0 clamps to 0 (@0x1b3132-4c); initialMs untouched.
  *   PauseTimer @0x1b2c9c  no-op when total <= 0 (@0x1b2cda-@0x1b2ce0) or
  *     when the paused byte already equals the request (@0x1b2ce4-@0x1b2cea);
  *     pause banks now-start (@0x1b2d3a-@0x1b2d78), resume sets start = now
@@ -191,6 +194,19 @@ export function roP6TimerVerbOf(e) {
       return { verb: 'init', idx: ROP6_TIMER_SLOT.hud };
     case 219:
       return { verb: 'init', idx: ROP6_TIMER_SLOT.hidden };
+    case 214:
+      // [m2-p6-core-vm-save-timer] AddTimer @T 0x19b09e: slot HARDCODED 2
+      // (`movs r1,#2` @0x19b0cc), delta = s16@10 sign-extended to int64,
+      // the stack flag = (s16@8 == 1) via the rsbs/adc idiom @0x19b0b4-c2.
+      return { verb: 'add', idx: ROP6_TIMER_SLOT.hud, sec: s16(e.args[1]), flag: s16(e.args[0]) === 1 };
+    case 215:
+      // SetCheckPointTimer @T 0x19b06c: sec = s16@8 (int64 sign-extended),
+      // script = s16@10 (stack), flag r3 = 0 (`movs r3,#0` @0x19b094).
+      return { verb: 'checkpoint', sec: s16(e.args[0]), script: s16(e.args[1]), flag: 0 };
+    case 216:
+      // SetCheckPointTimer @T 0x19b03e: sec = u32@8 (int64 sign-extended),
+      // script = u32@12 (stack), flag r3 = 1 (`movs r3,#1` @0x19b062).
+      return { verb: 'checkpoint', sec: i32(e.args[0]), script: i32(e.args[1]), flag: 1 };
     default:
       return null;
   }
@@ -260,6 +276,27 @@ function parseRoP6TimerLoadRows(data, now) {
   if (rows.some((r) => !r || r.length !== 3 || r.some((v) => !Number.isInteger(v)))) return null;
   const [initialMs, remainingMs, show, script] = rows;
   return { initialMs, remainingMs, show, script };
+}
+
+/** `EventTimer::AddTimer @T 0x1b2fdc` (slot, int64 deltaSec, flag):
+ *  deltaMs = deltaSec*1000 (the umull/mla @0x1b3022-2e); applied =
+ *  deltaMs when flag!=0 else -deltaMs (the limit 1/-1 multiply
+ *  @0x1b3040-48 + @0x1b307c-88); total <= 0 is a NO-OP return (the
+ *  0-vs-total compare @0x1b30bc-c2 blt); else total += applied
+ *  (@0x1b30fc-106) and a non-positive result clamps to 0 (the
+ *  0-vs-new compare @0x1b3132-38, store @0x1b313a-4c). initialMs is
+ *  never touched. A stale (loadData-remnant) slot refuses like pause. */
+function addRoP6TimerDelta(slots, okIdx, i, deltaSec, flag) {
+  if (!okIdx(i)) return { added: false, refused: `rop6-timer-add-bad-slot:${String(i)}` };
+  const n = Number(deltaSec);
+  if (!Number.isInteger(n)) return { added: false, refused: `rop6-timer-add-bad-delta:${String(deltaSec)}` };
+  const s = slots[i];
+  if (s.stale) return { added: false }; // a stale clock expires at its first on-check (loadData)
+  if (!(s.totalMs > 0)) return { added: false }; // @0x1b30bc-c2: total <= 0 -> return (unarmed -1 included)
+  const deltaMs = n * 1000;
+  s.totalMs += flag ? deltaMs : -deltaMs; // @0x1b30fc-106 (limit*deltaMs)
+  if (s.totalMs <= 0) s.totalMs = 0; // @0x1b3132-4c clamp
+  return { added: true, totalMs: s.totalMs };
 }
 
 function viewRoP6TimerSlot(ctx, i, now, viewOpts) {
@@ -403,6 +440,7 @@ export function createRoP6EventTimer(opts = null) {
     checkpoint = { ms: n * 1000, script: i32(script), armed: true };
     return { armed: true, ms: checkpoint.ms, script: checkpoint.script };
   }
+
   function checkCheckpointFire(i, remainingMs, pol) {
     if (!checkpoint.armed || remainingMs > checkpoint.ms) return null;
     if (i !== ROP6_TIMER_SLOT.hud
@@ -471,6 +509,7 @@ export function createRoP6EventTimer(opts = null) {
   }
   return {
     start, init, pause, setCheckPoint,
+    addTimer: (i, deltaSec, flag) => addRoP6TimerDelta(slots, okIdx, i, deltaSec, flag), // EventTimer::AddTimer @T 0x1b2fdc
     pauseGame: (p, now) => [pause(1, p, now), pause(2, p, now)], // @0x1b2f30
     pauseAll: (p, now) => [pause(0, p, now), pause(1, p, now), pause(2, p, now)], // @0x1b2f4c
     armed, measure, step, isShow, view, saveData, loadData,

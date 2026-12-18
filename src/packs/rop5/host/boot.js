@@ -1252,6 +1252,25 @@ export function rop5ProcReplay(menu, replayState = {}) {
   });
 }
 
+/**
+ * Offline replay rows for the chapter Intro (`__Proc_Replay` @0x15a9c4
+ * reads `s16[[+0x224]+0xa]` / `s16[[+0x228]+0xa]`; those row pointers are
+ * server-fed by `NetCB_InitIntro`). The staged equivalent is the chapter's
+ * SET_32 SUBCHAPTER row: `rop5IntroRowMeta` resolves the row and its
+ * `s16@+0xa` film id becomes both replay legs (no second row is supplied
+ * offline, so both pointers resolve to the chapter row). Returns null when
+ * the tables carry no such row — never an invented chapter.
+ */
+export function rop5ReplayStateForChapter(tables, chapterIdx = 0) {
+  const meta = rop5IntroRowMeta(tables, chapterIdx);
+  if (!meta) return null;
+  const sheet = tables?.sheets?.SET_32;
+  const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+  const filmId = dv.getInt16(meta.row * sheet.stride + 0x0a, true);
+  if (!Number.isInteger(filmId)) return null;
+  return Object.freeze({ chA: filmId, chB: filmId, filmId, chapter: meta.index, row: meta.row });
+}
+
 /** RBB2 type-3 branches (CODE 0x15ac6c, @0x15acd0 reads). Fresh menu
  * (0,0,0) takes the CostCash popup. */
 function rop5Rbb2Branch(menu, vm, replayState) {
@@ -2027,7 +2046,17 @@ export async function createRoP5TitleHosts({
 } = {}) {
   const titlePatchPolicy = arguments[0]?.patchPolicy ?? null;
   const rt = {};
-  Object.assign(rt, { fetchJson, fetchBytes, manifest, tables, surface, menuState, replayState, voiceOwned, vm, createDrawable, createAudioElement, titlePatchPolicy });
+  Object.assign(rt, { fetchJson, fetchBytes, manifest, tables, surface, menuState, voiceOwned, vm, createDrawable, createAudioElement, titlePatchPolicy });
+  // Replay rows derive live from the chapter the Intro is showing
+  // (`rt.introMeta` swaps per chapter in the StartUp leg), under any
+  // host-supplied explicit replayState.
+  Object.defineProperty(rt, 'replayState', {
+    enumerable: true,
+    get() {
+      const derived = rop5ReplayStateForChapter(rt.tables, rt.introMeta?.index ?? ROP5_BOOT_INTRO_CHAPTER);
+      return derived ? { ...derived, ...replayState } : { ...replayState };
+    },
+  });
   rop5BindTitleMethods(rt);
   rop5BindTitleBootHelpers(rt);
   await rop5InitTitleA(rt);
@@ -5522,7 +5551,8 @@ function rop5PlayBuildApi(rt, enterChapter) {
     answerGameOverRetry: rt.answerGameOverRetry, dismissPopup: rt.dismissPopup, dismissBoast: rt.dismissBoast, answerPopupTimeUp: rt.answerPopupTimeUp, // [p5-FA/S02] decision legs
     openGameMenu: ({ via = 'host' } = {}) => frozenPlay(rt.openInGameMenu(via)),
     gameMenuMetaOf: () => frozenPlay(rop5PlayGameMenuMeta(rt)),
-    openInven: ({ via = 'host' } = {}) => frozenPlay(rt.openInvenDrawer(via)), invenOf: () => rt.invenDrawer,
+    openInven: ({ via = 'host', itemSnapshot = null, form = null } = {}) => frozenPlay(rt.openInvenDrawer(via, { itemSnapshot, form })), invenOf: () => rt.invenDrawer,
+    invenTouch: (rec) => rt.invenTouch(rec), closeInven: (via = 'host') => rt.closeInvenDrawer(via),
     takeBacklogRequest: () => rt.backlogRequests.shift() ?? null,
     backlogView: () => (rt.backlog ? roP5BacklogView(rt.backlog) : null), backlogOpenOf: () => rt.backlogExists(),
     closeBacklog: (via = 'host') => rt.backlogClose(via), autoModeOf: () => rt.autoMode,

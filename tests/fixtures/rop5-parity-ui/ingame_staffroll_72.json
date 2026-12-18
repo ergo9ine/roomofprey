@@ -1,0 +1,108 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_staffroll_72",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        72
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 72,
+          "box": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "color": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 72,
+          "text": "\u00074[TEAM ALTAIR]\u000b\n\n",
+          "box": [
+            480,
+            565,
+            900,
+            24
+          ],
+          "align": 10,
+          "fontSlot": 1,
+          "color": "#989898",
+          "outlineColor": "#1d1d1d",
+          "alpha": 255,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 72,
+          "text": "\u00072Level/Network Design\u000b\n",
+          "box": [
+            480,
+            595,
+            900,
+            24
+          ],
+          "align": 10,
+          "fontSlot": 1,
+          "color": "#989898",
+          "outlineColor": "#1d1d1d",
+          "alpha": 255,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 72,
+          "text": "정태준\n\n\n\n\n",
+          "box": [
+            480,
+            620,
+            900,
+            24
+          ],
+          "align": 10,
+          "fontSlot": 1,
+          "color": "#989898",
+          "outlineColor": "#1d1d1d",
+          "alpha": 255,
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

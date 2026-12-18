@@ -1025,7 +1025,13 @@ function successTask15(ctx, task, json, rec, args) {
   else rec.skipped.push(`${leg}:slot0(h=-99)`);
   if (b !== -99) calls.push({ char: ch, slot: 1, value: b, flag }); // @0x1997c8
   else rec.skipped.push(`${leg}:slot1(b=-99)`);
-  if (ctx.gs && typeof ctx.gs.setCosData === 'function') {
+  if (task === 16 && h === -1 && b === -1 && ctx.gs && typeof ctx.gs.returnScriptCosData === 'function') {
+    // [m2-p6-core-vm-save-timer] the op248 echo: both staged slots are -1
+    // (ReturnScriptCosData already cleared them locally @T 0x1a2f0c), so the
+    // response leg is that same return, not two resurrecting writes.
+    const ok = ctx.gs.returnScriptCosData(ch);
+    rec.applied.push(`${leg}:returnScriptCosData(${ch}):${ok ? 'ok' : 'noop'}`);
+  } else if (ctx.gs && typeof ctx.gs.setCosData === 'function') {
     for (const c of calls) {
       const ok = ctx.gs.setCosData(c.char, c.slot, c.value, c.flag);
       rec.applied.push(`${leg}:setCosData(${c.char},${c.slot},${c.value},${c.flag}):${ok ? 'ok' : 'noop'}`);

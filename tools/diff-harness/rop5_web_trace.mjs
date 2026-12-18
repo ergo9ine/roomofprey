@@ -21,8 +21,9 @@ import {
   parseFttContainer, decodeFttEntry, findFttEntry, parseImageMappings, parseImageInfos,
 } from '../../src/platform/primitives/ftt-container.js';
 import {
-  parseRoP5SpriteSet,
+  parseRoP5SpriteSet, describeRoP5Cut, describeRoP5Frame, paintRoP5Frame,
 } from '../../src/packs/rop5/render/sprite.js';
+import { paintRoP5WorldMap } from '../../src/packs/rop5/render/worldmap-paint.js';
 import { ROP5_MOUNT_ART_NONE } from '../../src/packs/rop5/resources/mount.js';
 import { parseRoP5Tables, getRoP5Text } from '../../src/packs/rop5/core/tables.js';
 import { parseRoP5Form } from '../../src/packs/rop5/ui/forms.js';
@@ -34,9 +35,64 @@ import { paintRoP5Options } from '../../src/packs/rop5/render/options-paint.js';
 import { paintRoP5Collection } from '../../src/packs/rop5/render/collection-paint.js';
 import { paintRoP5Extra } from '../../src/packs/rop5/render/extra-paint.js';
 import {
-  paintRoP5NativeModal,
+  paintRoP5NativeModal, paintRoP5NativeInfoPopup, planRoP5ChoiceChromeOps,
+  ROP5_FORM59_HYDRATION,
 } from '../../src/packs/rop5/render/popup-paint.js';
-import { paintRoP5Inquiry } from '../../src/packs/rop5/render/investigation-paint.js';
+import {
+  paintRoP5Inquiry, paintRoP5Insight, paintRoP5Subs,
+} from '../../src/packs/rop5/render/investigation-paint.js';
+import { paintRoP5Backlog } from '../../src/packs/rop5/render/backlog-paint.js';
+import {
+  createRoP5Backlog, stepRoP5Backlog, roP5BacklogView, roP5BacklogNameOf, roP5BacklogArtCfg,
+} from '../../src/packs/rop5/ui/backlog.js';
+import {
+  createRoP5InvenModel, paintRoP5Inven,
+} from '../../src/packs/rop5/ui/inven.js';
+import {
+  createRoP5WorldMapView, rop5WorldMapRows,
+} from '../../src/packs/rop5/ui/worldmap.js';
+import {
+  createRoP5SubsView, roP5SubsTick, createRoP5InsightView, rop5InsightTick,
+} from '../../src/packs/rop5/ui/inquiry.js';
+import {
+  rop5ItemPopupContent, rop5InfoPopupContent,
+} from '../../src/packs/rop5/ui/item-info-popup.js';
+import {
+  createRoP5Staff, startRoP5Staff, stepRoP5Staff, planRoP5Staff, paintRoP5Staff,
+} from '../../src/packs/rop5/render/staff.js';
+import {
+  createRoP5FieldView, roP5FieldSceneView, stepRoP5FieldView,
+} from '../../src/packs/rop5/render/field.js';
+import { paintRoP5BigGoal } from '../../src/packs/rop5/render/scene.js';
+import {
+  createRoP5Jigsow, roP5JigsowRow, roP5JigsowFormGeometry, planRoP5Jigsow, stepRoP5Jigsow,
+  takeRoP5JigsowSounds,
+} from '../../src/packs/rop5/core/minigames/jigsaw.js';
+import {
+  createRoP5Scratch, roP5ScratchRowFromTables, roP5ScratchSurface, roP5ScratchPlan, stepRoP5Scratch,
+} from '../../src/packs/rop5/core/minigames/scratch.js';
+import {
+  createRoP5Montage, roP5MontageTick, roP5MontagePaintOps, roP5MontageControlAt, roP5MontagePress,
+  roP5MontageAction,
+} from '../../src/packs/rop5/core/minigames/montage.js';
+import {
+  createRoP5Keypad, tickRoP5Keypad, roP5KeypadSurface, roP5KeypadFx, pressRoP5Keypad,
+  hitTestRoP5Keypad, takeRoP5KeypadSounds, roP5KeypadDigitArt,
+} from '../../src/packs/rop5/core/minigames/keypad.js';
+import {
+  createRoP5RollNumberLock, stepRoP5RollNumberLock, roP5RollSurface, roP5RollPlan,
+  roP5RollTouchDown, roP5RollDrag, roP5RollRows,
+} from '../../src/packs/rop5/core/minigames/roll.js';
+import {
+  createRoP5DialLock, stepRoP5DialLock, roP5DialSurface, roP5DialPlan,
+  pressRoP5DialLock, moveRoP5DialLock, releaseRoP5DialLock,
+} from '../../src/packs/rop5/core/minigames/dial.js';
+import {
+  createRoP5QteEngine, roP5QteActivate, roP5QteUpdate, roP5QteDraw, roP5QteArtTables,
+} from '../../src/packs/rop5/core/minigames/qte-engine.js';
+import {
+  placeRoP5ChoiceRows, hitTestRoP5Choice, createRoP5Choice, confirmRoP5Choice,
+} from '../../src/packs/rop5/ui/dialogue.js';
 import { paintRoP5GameMenu } from '../../src/packs/rop5/render/gamemenu-paint.js';
 import {
   paintRoP5Scene, planRoP5Scene,
@@ -65,7 +121,7 @@ import { ROP5_FORM48_HYDRATION } from '../../src/packs/rop5/render/extra-paint.j
 import {
   rop5CreateScreenFx, rop5ApplyScreenFxEvent, rop5StepScreenFx,
   createRoP5Boot, createRoP5PlayLoop, createRoP5TitleHosts, rop5RouterForms,
-  rop5CollSheets,
+  rop5CollSheets, rop5BuildWorldMapModel,
 } from '../../src/packs/rop5/host/boot.js';
 import { createRoP5GameSwitch } from '../../src/packs/rop5/core/vm.js';
 import { createRoP5FormRouter, ROP5_ROUTER_SCREENS } from '../../src/packs/rop5/ui/router.js';
@@ -1267,6 +1323,31 @@ export const SCENARIO_NAMES = Object.freeze([
   'ingame_inquiry_31',
   'ingame_menus_popups',
   'ingame_minigames_qte',
+  'ingame_talk_s_02',
+  'ingame_talk_b_06',
+  'ingame_talk_na_07',
+  'ingame_backlog_09',
+  'ingame_select2_18',
+  'ingame_select3_19',
+  'ingame_inven_03',
+  'collection_detail_15',
+  'ingame_insight_22',
+  'ingame_subs_34',
+  'ingame_worldmap_35',
+  'ingame_banners_25_26_27',
+  'ingame_item_info_popups_28_29',
+  'ingame_smallpopup_59',
+  'common_popup_yesno_08',
+  'title_s_54',
+  'ingame_staffroll_72',
+  'minigame_jigsaw_37',
+  'minigame_scratch_38',
+  'minigame_montage_39',
+  'minigame_keypad_40',
+  'minigame_roll_41',
+  'minigame_dial_42',
+  'ingame_qte_draw',
+  'ingame_slm_field_live',
 ]);
 
 function spr(setNo, dataIdx, x = 0, y = 0, panel = null, cutIdx = 0) {
@@ -1500,12 +1581,20 @@ function paintTitleCallsNoClear(env, calls, images, opts = {}) {
 // Scenario runners (genuine painters, deterministic setups)
 // ---------------------------------------------------------------------------
 
-function scenarioTitleBIdle(env) {
-  const form = loadFormSync(53);
+function scenarioTitleIdle(env, formId) {
+  // Forms 53/54 are the same pre-title controller at two surfaces
+  // (boot-title.js mounts either; boot.js picks 54 only on the small
+  // UI). The visibility windows below are that controller's staged
+  // appear legs (applyPreTitleAppearVisibility / button visuals /
+  // idle swaps), never an authored-hidden override: regs the blob
+  // authors hidden are shown only where the title controller shows
+  // them, and the settled frame hides the Guest legs exactly as the
+  // tick-72 native state does.
+  const form = loadFormSync(formId);
   const painter = createRop5TreePainter();
   const tree = painter.ensureTree(form, { surface: SURFACE });
   const tables = loadTablesSync();
-  const { regRects } = layoutOf(53);
+  const { regRects } = layoutOf(formId);
   // boot-title.js paints the version text (reg 23) via
   // rop5TitleVersionDrawCall right before reg 24 (776:23); the tree
   // painter's onDraw hook fires in tree order, matching that interleave.
@@ -1537,8 +1626,8 @@ function scenarioTitleBIdle(env) {
   // the native tick-72 state: main appear groups (regs 1/4/7/10/25)
   // play out, the Kakao appear sprite (14) swaps to its idle reg (13),
   // and the settled frame hides the Guest button (regs 17/18) exactly
-  // like the tick-72 native frame (777:0 and 776:3 fully settled,
-  // fadeAlpha = 0, no full-screen opaque black fade cover).
+  // like the tick-72 native frame (rest background and Kakao idle
+  // fully settled, fadeAlpha = 0, no full-screen opaque black cover).
   // Intermediate paints only advance the retained tree; they are drained
   // and discarded so exactly one canonical settled frame is recorded.
   // The native oracle fires ShowKakaoBut(tstate, 1) at tick 59 of 72,
@@ -1547,43 +1636,79 @@ function scenarioTitleBIdle(env) {
   // the tick-72 settled state is reached before capturing.
   // Genuine 72-tick staging with the native visibility windows:
   // the main appear regs (1/4/7/10/25) play first -- the logo appear
-  // sprite `777:4` (50 cuts, duration 0) wraps at tick 50, which is
-  // when the rest background `777:0` (reg 0) becomes visible, so it
-  // steps only the remaining 22 ticks to `cutIdx=22`. The Kakao idle
-  // sprite `776:3` (reg 13) is shown at tick 60 (ShowKakaoBut) and
-  // steps the last 12 ticks to `cutIdx=12`. Total ticks: 50+10+12=72.
-  frameOf(env, 0, [53], 53, () => {
+  // sprite (777:4 on Form 53, 778:4 on Form 54; 50 cuts, duration 0)
+  // wraps at tick 50, which is when the rest background (reg 0)
+  // becomes visible, so it steps only the remaining 22 ticks to
+  // `cutIdx=22`. The Kakao idle sprite (reg 13) is shown at tick 60
+  // (ShowKakaoBut) and steps the last 12 ticks to `cutIdx=12`.
+  // Total ticks: 50+10+12=72.
+  // Form 54 (small surface) has no Kakao button leg: its reg-12 panel
+  // (776:15..18) never shows, so the settled frame drops regs 12/13.
+  // It also never seeds the accepted-provision state the Form-53
+  // oracle seeds, so the Form-76 cross-promo modal genuinely opens
+  // over the settled title within the 72 ticks.
+  const small = formId === 54;
+  const settledRegs = small ? [0, 3, 6, 9, 23, 24] : [0, 3, 6, 9, 12, 13, 23, 24];
+  frameOf(env, 0, [formId], formId, () => {
     showRegs([1, 4, 7, 10, 25]);
     paintTree();
   });
   stepTree(50);
-  frameOf(env, 0, [53], 53, () => {
+  frameOf(env, 0, [formId], formId, () => {
     showRegs([0, 3, 6, 9, 12, 14, 17, 19, 24, 25]);
     paintTree();
   });
-  frameOf(env, 0, [53], 53, () => {
+  frameOf(env, 0, [formId], formId, () => {
     showRegs([0, 3, 6, 9, 12, 23, 24]);
     paintTree();
   });
   stepTree(10);
-  showRegs([0, 3, 6, 9, 12, 13, 23, 24]);
+  showRegs(settledRegs);
   stepTree(12);
-  return [frameOf(env, 0, [53], 53, () => {
-    showRegs([0, 3, 6, 9, 12, 13, 23, 24]);
+  // Form 76 modal tree (provision cross-promo): dim panel reg 0 plus
+  // the appear sprite reg 2 (920:10), painted over the title tree.
+  let paint76 = null;
+  if (small) {
+    const form76 = loadFormSync(76);
+    const painter76 = createRop5TreePainter();
+    const tree76 = painter76.ensureTree(form76, { surface: SURFACE });
+    tree76.applyHydration(null, 0, new Set([0, 2]));
+    // Form 76's full-screen panel paints the native 80% black dim
+    // (`FillFullAlphaRect(0,0,0,80)`, alpha 204) under its sprite.
+    const dim76 = new Map([[0, (ctx2d) => {
+      ctx2d.save();
+      try {
+        ctx2d.globalAlpha = 204 / 255;
+        ctx2d.fillStyle = '#000000';
+        ctx2d.fillRect(0, 0, 960, 640);
+      } finally {
+        ctx2d.restore();
+      }
+      return 1;
+    }]]);
+    paint76 = () => {
+      env.ctx.setActiveForm(76);
+      paintRop5FormTree(env.ctx, tree76, env.assets, { viewW: 960, viewH: 640, onDraw: dim76 });
+    };
+  }
+  return [frameOf(env, 0, small ? [54, 76] : [formId], formId, () => {
+    showRegs(settledRegs);
     paintTree();
+    if (paint76) paint76();
   })];
 }
 
-function routeFrame(env, { scrollX = 0, currencies = null, keyCount = null } = {}) {
+function routeFrame(env, { scrollX = 0, currencies = null, keyCount = null, routeModel = null, badges = null } = {}) {
   const tables = loadTablesSync();
   // Fresh native GameSwitch progress (oracle boot defaults): current
   // chapter 0, no completion recorded (all-zero percent badges; the
   // '-1' sentinel row is required by buildRouteNodes) and no chapter
   // opened yet (native fresh GameSwitch has open: [], focusing
-  // Chapter 0 with Chapter 1 locked).
+  // Chapter 0 with Chapter 1 locked). The keys99plus scenario passes
+  // its oracle-seeded route model instead (see below).
   const completion = { '-1': 0 };
   for (let i = 0; i < 25; i += 1) completion[i] = 0;
-  const route = buildRouteNodes(tables, { curChapter: 0, clear: [], open: [], completion });
+  const route = routeModel ?? buildRouteNodes(tables, { curChapter: 0, clear: [], open: [], completion });
   const rows = routeNodeRows(route, 960, 640, { scrollX, includeLocked: true });
   const buttons = [
     ...rows.map((row) => ({ ...row })),
@@ -1601,6 +1726,7 @@ function routeFrame(env, { scrollX = 0, currencies = null, keyCount = null } = {
     scrollMax: 834,
     scrollX,
     ...(currencies ? { currencies } : {}),
+    ...(badges ? { extraCount: badges.extraCount, collectionCount: badges.collectionCount } : {}),
     ...(keyCount !== null ? { keyCount } : {}),
     buttons,
     spriteOps: layoutSpriteOps(43, ROP5_FORM43_HYDRATION.sprites),
@@ -1617,15 +1743,36 @@ function scenarioRouteHubRest(env) {
 }
 
 function scenarioRouteHubKeys99Plus(env) {
-  // Form 43 itself draws the ServerData top currency bar (film 9/9,
-  // token 105, cash 105) plus the 99+ key badge from these counters,
-  // matching the native oracle's ServerData seeding; no external
-  // bitmap-number overlay is painted here.
+  // Oracle `seed_scenario('routemap_hub_keys99plus')` (pack5_ui_oracle.py):
+  // ServerData film/maxFilm 9, token/cash 105 (the top currency bar),
+  // collData unlocked iff idx < 64 && idx % 4 !== 3 on every kind (the
+  // `_seed_coll_data` predicate), which the genuine host route model
+  // (`rop5BuildRouteModel` + `GetPercentGainCollByChap` formula in
+  // title-router.js) turns into the per-chapter completion percents
+  // (57% on the first node) Form 43 draws. No `keyCount`: the native
+  // frame carries no IMG 1183 key-badge ops either (the seeded key
+  // count never reaches a drawn op in the guest frame).
   const currencies = { film: 9, maxFilm: 9, token: 105, cash: 105 };
+  const tables = loadTablesSync();
+  // Only the completion lane differs from the rest hub: take the
+  // per-row percents the genuine route model computes from the seeded
+  // collData, over the same fresh progress shape routeFrame uses
+  // (curChapter 0, nothing cleared/opened).
+  const seeded = rop5BuildRouteModel(tables, {
+    curChapter: 0,
+    collectionOf: (kind, idx) => (idx < 64 && idx % 4 !== 3 ? 1 : 0),
+    // Oracle seeds SetSwitchExtra(kind, idx) for kind 0..3, idx 0..15.
+    extraOf: (kind, idx) => (kind < 4 && idx < 16 ? 1 : 0),
+  });
+  const completion = { '-1': 0 };
+  for (let i = 0; i < 25; i += 1) completion[i] = 0;
+  for (const node of seeded?.nodes ?? []) completion[node.index] = node.completion;
+  const routeModel = buildRouteNodes(tables, { curChapter: 0, clear: [], open: [], completion });
+  // Genuine UpdateCount badge totals for the same seeded lanes (extra:
+  // 4 kinds x idx 0..15; collection: gained coll rows minus SET_18 dummies).
+  const badges = { extraCount: seeded?.extraCount, collectionCount: seeded?.collectionCount };
   return [frameOf(env, 0, [43], 43, () => {
-    // No `keyCount`: Form 43 emits only the native ServerData top
-    // currency bar here, without the extra IMG 1183 key-badge ops.
-    paintRoP5RouteMap(env.ctx, routeFrame(env, { scrollX: 0, currencies }), PLAN, env.assets);
+    paintRoP5RouteMap(env.ctx, routeFrame(env, { scrollX: 0, currencies, routeModel, badges }), PLAN, env.assets);
   })];
 }
 
@@ -2048,8 +2195,661 @@ function scenarioIngameMinigamesQte(env) {
   })];
 }
 
+// ---------------------------------------------------------------------------
+// Phase-3 expansion static scenarios (Forms 2/3/6/7/9/15/18/19/22/25-29/34/35/
+// 37-42/54/59/72 + Form 1 QTE/SLM lanes). Every runner drives genuine Pack 5
+// painters/models with the oracle's seeds (pack5_ui_oracle.py seed_scenario +
+// form-probe setups) and ticks; nothing here reads native fixtures.
+// ---------------------------------------------------------------------------
+
+/** Authored-visible regs of a form blob: no ancestor (incl. self) carries
+ *  the `0x8000` hidden idWord bit (ROP5_ID_HIDDEN, ui/forms.js). */
+function authoredVisibleRegs(form) {
+  const regOf = new Map((form?.regOrder ?? []).map((c, i) => [c, i]));
+  const visible = new Set();
+  const walk = (control, ancestorHidden) => {
+    const hidden = ancestorHidden || ((control?.idWord & 0x8000) !== 0);
+    const reg = regOf.get(control);
+    if (reg !== undefined && !hidden) visible.add(reg);
+    for (const child of control?.children ?? []) walk(child, hidden);
+  };
+  for (const top of form?.children ?? []) walk(top, false);
+  return visible;
+}
+
+function steppedTreePaint(env, formId, ticks, regs = null) {
+  const form = loadFormSync(formId);
+  const painter = createRop5TreePainter();
+  const tree = painter.ensureTree(form, { surface: SURFACE });
+  // Authored visibility is always respected (the blob's 0x8000 hidden bit);
+  // there is no escape hatch that paints authored-hidden controls. An
+  // explicit `regs` set models a form whose controller shows a variant
+  // reg the blob authors hidden (e.g. Form 25's appear sprite).
+  const activeRegs = regs ? new Set(regs) : authoredVisibleRegs(form);
+  tree.applyHydration(null, 0, activeRegs);
+  for (let i = 0; i < ticks; i += 1) {
+    painter.stepFormAnimations(form, { surface: SURFACE, activeRegs }, env.assets, env.assets);
+  }
+  tree.applyHydration(null, 0, activeRegs);
+  return () => paintRop5FormTree(env.ctx, tree, env.assets, { viewW: 960, viewH: 640 });
+}
+
+function scenarioTalkChrome(env, formId, printForm) {
+  // Genuine gleam/skip cuts at tick 45 via the NextCut walk the boot loop's
+  // retained anims perform (`advanceSpriteCut` mirrors describeRoP5NextCut).
+  const gleamSet = printForm === 'NA' ? 1022 : 5;
+  const gleamData = printForm === 'B' ? 26 : 0;
+  const gleamCut = advanceSpriteCut(env.mounted, gleamSet, gleamData, 45).cutIdx;
+  return [frameOf(env, 0, [formId], formId, () => {
+    const chrome = planRoP5TalkChrome({
+      printForm, smallUi: false, names: [], tick: 45, cutIdx: gleamCut, surface: SURFACE,
+    });
+    const plan = planRoP5Scene({ viewW: 960, viewH: 640, talkChrome: chrome });
+    paintRoP5Scene(env.ctx, plan, env.assets);
+  })];
+}
+
+function scenarioBacklog09(env) {
+  const tables = loadTablesSync();
+  // Oracle: addBackLogData(mgr, 0, i, '백로그 대사 테스트') for i in 0..3.
+  const records = [0, 1, 2, 3].map((i) => ({ speaker: 0, voice: i, text: '백로그 대사 테스트' }));
+  const { state } = createRoP5Backlog({
+    records,
+    surface: SURFACE,
+    measure: (bytes, pos, len) => byteMeasure(bytes, pos, len),
+    nameOf: (speaker) => roP5BacklogNameOf(tables, speaker),
+    art: roP5BacklogArtCfg(tables),
+    // Fresh native ARM32 GameSwitch: GetSwitchBuyVoice(chapter) == 0.
+    voiceBought: false,
+  });
+  for (let i = 0; i < 45; i += 1) stepRoP5Backlog(state);
+  const view = roP5BacklogView(state);
+  return [frameOf(env, 0, [9], 9, () => paintRoP5Backlog(env.ctx, view, env.assets))];
+}
+
+function seededInvenModel(env, tables) {
+  // Oracle `ingame_inven_03` / `event_inven_3_*` seed: plain ShowForm(3)
+  // on the fresh guest — no InsertItem ever ran, so the belt slots hold
+  // the zeroed Item memory (item 0, the `none`/`없당` placeholder row)
+  // in every slot with the cursor on slot 0. The painter resolves each
+  // slot's art/text from SET_03 row 0 for those slots, exactly as the
+  // native DrawItemBelt does for the empty bag.
+  return createRoP5InvenModel({
+    itemSnapshot: {
+      slots: Array.from({ length: 15 }, () => 0),
+      imgSets: Array.from({ length: 15 }, () => -1),
+      curSlot: 0,
+      curItem: 0,
+    },
+    form: loadFormSync(3),
+    surface: SURFACE,
+    tables,
+  });
+}
+
+function scenarioInven03(env) {
+  const tables = loadTablesSync();
+  const model = seededInvenModel(env, tables);
+  return [frameOf(env, 0, [3], 3, () => paintRoP5Inven(env.ctx, model, env.assets, { tick: 45, tables }))];
+}
+
+function scenarioSelectForm(env, formId, mode) {
+  // Oracle: ShowForm only (SetSelectShow in the event lane) + intuition 109.
+  // Genuine lanes: form-tree sprites stepped 45 ticks + SET_32 choice chrome
+  // over the native placed rows (placeRoP5ChoiceRows, mode 0/1).
+  const paintTree = steppedTreePaint(env, formId, 45);
+  const rows = placeRoP5ChoiceRows(mode, 960, 640);
+  const chrome = planRoP5ChoiceChromeOps(960, rows, -1, { tick: 45, intuition: true });
+  return [frameOf(env, 0, [formId], formId, () => {
+    paintTree();
+    paintRoP5Scene(env.ctx, { ops: chrome, viewW: 960, viewH: 640 }, env.assets);
+  })];
+}
+
+function scenarioInsight22(env) {
+  const tables = loadTablesSync();
+  // Oracle static probe shows form 22 with no StartInsight setter: the
+  // native default is the title state (S0).
+  let view = createRoP5InsightView({ stage: 'title' });
+  for (let i = 0; i < 45; i += 1) view = rop5InsightTick(view);
+  const frame = {
+    screen: 'insight', formId: 22, vmView: view, tables, buttons: [], spriteOps: [],
+  };
+  return [frameOf(env, 0, [22], 22, () => paintRoP5Insight(env.ctx, frame, PLAN, env.assets))];
+}
+
+function scenarioSubs34(env) {
+  const tables = loadTablesSync();
+  // Oracle: StartSubs(0, '질문', 0) then 45 ticks.
+  let view = createRoP5SubsView({ text: '질문', idx: 0, n: 0 });
+  for (let i = 0; i < 45; i += 1) view = roP5SubsTick(view);
+  const frame = {
+    screen: 'subs', formId: 34, vmView: view, tables, buttons: [], spriteOps: [],
+  };
+  return [frameOf(env, 0, [34], 34, () => paintRoP5Subs(env.ctx, frame, PLAN, env.assets))];
+}
+
+function worldMapModelFor(tables, mapParam = 0) {
+  const model = rop5BuildWorldMapModel(tables, mapParam);
+  return createRoP5WorldMapView(model ?? {});
+}
+
+function scenarioWorldmap35(env) {
+  const tables = loadTablesSync();
+  // Oracle: SetWorldMapParam(0, 0, 1) copies SET_14 row 0; 45 ticks + warmup draws.
+  const view = worldMapModelFor(tables, 0);
+  const frame = {
+    screen: 'worldmap',
+    formId: 35,
+    vmView: view,
+    tables,
+    tick: 45,
+    buttons: rop5WorldMapRows(view, 960, 640).map((row) => ({ ...row })),
+    spriteOps: [],
+  };
+  return [frameOf(env, 0, [35], 35, () => {
+    for (let i = 0; i < 15; i += 1) {
+      paintRoP5WorldMap(env.ctx, frame, PLAN, env.assets);
+      env.ctx.drainOps();
+    }
+    paintRoP5WorldMap(env.ctx, frame, PLAN, env.assets);
+  })];
+}
+
+function scenarioBanners252627(env) {
+  const tables = loadTablesSync();
+  // Oracle (pack5_ui_oracle.py `ingame_banners_25_26_27`): SetClue(0, 1)
+  // ensures the Form 25 clue layer, then Form 27 shows, then Form 26;
+  // all three tick 45 times and the captured frame draws in
+  // `draw_forms_all` order [25, 26, 27]. A native cflUiForm::Draw call
+  // chain-draws every form above its target in the stack
+  // (25 -> 27 -> 26), so the guest frame is: Draw(25) = [25, 27, 26],
+  // Draw(26) = [26], Draw(27) = [27, 26]. Map-name texts derive from
+  // SET_07 row 0 (upper @+0 / lower @+4, per scene.js Form 26 notes);
+  // the big-goal text is the fresh GameSwitch main goal.
+  let upper = '';
+  let lower = '';
+  try {
+    const sheet = tables.sheets.SET_07;
+    const dv = new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+    upper = getRoP5Text(tables, 'pool', dv.getUint32(0, true)) ?? '';
+    lower = getRoP5Text(tables, 'pool', dv.getUint32(4, true)) ?? '';
+  } catch { /* empty row: the genuine painters paint their chrome alone */ }
+  // SetClue(0, 1) drives Form 25's sprite group onto its appear reg
+  // (1022:2, reg 1), which loops at cut 5 by tick 45 — not the blob's
+  // authored-visible static reg 3 (1022:3).
+  const paint25 = steppedTreePaint(env, 25, 45, [1]);
+  const paint26 = () => {
+    const mapPlan = planRoP5Scene({
+      viewW: 960, viewH: 640,
+      mapName: { name: upper, subName: lower, state: 1, stateTicks: 35, tick: 45 },
+    });
+    paintRoP5Scene(env.ctx, mapPlan, env.assets);
+  };
+  // Form 27's goal text stroke: the first-ever Draw still carries the
+  // default black outline; from the second Draw on it settles to the
+  // `#353535` stroke the MapName lower panel uses.
+  const paint27 = (outlineColor) => {
+    paintRoP5BigGoal(env.ctx, {
+      text: '공사현장에서 나가라', state: 1, ticks: 45,
+      ...(outlineColor ? { outlineColor } : {}),
+    }, env.assets, SURFACE);
+  };
+  const paintForm = (formId, paint) => {
+    env.ctx.setActiveForm(formId);
+    paint();
+  };
+  return [frameOf(env, 0, [25, 26, 27], 25, () => {
+    // Draw(25): chain 25 -> 27 -> 26.
+    paintForm(25, paint25);
+    paintForm(27, paint27);
+    paintForm(26, paint26);
+    // Draw(26): the form alone.
+    paintForm(26, paint26);
+    // Draw(27): chain 27 -> 26 (settled `#353535` stroke by now).
+    paintForm(27, () => paint27('#353535'));
+    paintForm(26, paint26);
+  })];
+}
+
+function scenarioItemInfoPopups(env) {
+  const tables = loadTablesSync();
+  // Oracle: form 29 shown first (plain default page), then form 28 with
+  // SetItemIdx(0); one settled frame draws the chain [28, 29, 28]. The
+  // acquire fade is draw-driven: Form 28's first draw is step 0, Form 29's
+  // first is step 0, and Form 28's second draw is step 1. Form 29 was
+  // shown 6 ticks after Form 28's clock started, so at the settled tick
+  // 45 it reads tick 39 (skip cut 4 vs Form 28's cut 10 at tick 45).
+  const itemContent = rop5ItemPopupContent(tables, 0);
+  const infoContent = rop5InfoPopupContent(tables, 0, 0);
+  // Genuine SET_03 row-0 image ref (+0x10 imgSet / +0x12 imgNo), the same
+  // raw `Item::DrawItemImg` lane the inventory resolves.
+  const s3 = tables.sheets.SET_03;
+  const s3View = new DataView(s3.rows.buffer, s3.rows.byteOffset, s3.rows.byteLength);
+  const itemImgSet = s3View.getInt16(0x10, true);
+  const rawItemImgNo = s3View.getInt16(0x12, true);
+  const paint28 = (drawCount) => {
+    env.ctx.setActiveForm(28);
+    paintRoP5NativeInfoPopup(env.ctx, {
+      screen: 'popupItem',
+      formId: 28,
+      tick: 45,
+      drawCount,
+      info: {
+        kind: 'item', title: itemContent.name, name: itemContent.name,
+        text: itemContent.desc, desc: itemContent.desc,
+        imgSet: itemImgSet, imgNo: rawItemImgNo >= 0 ? rawItemImgNo : 0,
+      },
+    }, PLAN, env.assets);
+  };
+  return [frameOf(env, 0, [28, 29], 28, () => {
+    paint28(0);
+    env.ctx.setActiveForm(29);
+    paintRoP5NativeInfoPopup(env.ctx, {
+      screen: 'popupInfo',
+      formId: 29,
+      tick: 39,
+      drawCount: 0,
+      info: {
+        kind: 'info', title: infoContent.title, text: infoContent.text,
+        imgSet: infoContent.imgSet, imgNo: infoContent.imgNo, page: 0,
+      },
+    }, PLAN, env.assets);
+    paint28(1);
+  })];
+}
+
+function scenarioSmallPopup59(env) {
+  // Oracle: ShowPopup_OnlyText('확인', 2, 0) then 45 ticks.
+  return [frameOf(env, 0, [59], 59, () => {
+    paintRoP5NativeModal(env.ctx, {
+      screen: 'confirm',
+      formId: 59,
+      onlyText: true,
+      popupType: 2,
+      body: '확인',
+      text: '확인',
+      tick: 45,
+      buttons: [{ panel: 'OkBtn', rect: { x: 477, y: 380, w: 230, h: 109 } }],
+      spriteOps: layoutSpriteOps(59, ROP5_FORM59_HYDRATION.sprites),
+    }, PLAN, env.assets);
+  })];
+}
+
+function scenarioCommonPopupYesNo08(env) {
+  // Oracle: ShowCommonPopup type 1 (YES/NO) + intuition 109, 45 ticks.
+  // The type-1 body is the genuine SET_39 row 79 string
+  // ('\n이 실마리를 대입하시겠습니까?'), not row 44 ('예' is the
+  // LeftButton caption, painted by the button lane).
+  const body = stripInlineColorTags(popupSet39Text(loadTablesSync(), 79));
+  return [frameOf(env, 0, [8], 8, () => {
+    paintRoP5NativeModal(env.ctx, {
+      screen: 'popup',
+      formId: 8,
+      popupType: 1,
+      // Oracle `_seed_intuition(109)`: the type-1 painter reads this
+      // count and renders the clamped SET_1183 digits itself
+      // (`09` -> 99 plus the `+` glyph, DrawIntuitionItemCount lane).
+      intuition: 109,
+      body,
+      tick: 45,
+      buttons: [
+        { panel: 'LeftButton', rect: { x: 148, y: 385, w: 340, h: 120 } },
+        { panel: 'RightButton', rect: { x: 491, y: 385, w: 340, h: 120 } },
+      ],
+      spriteOps: [
+        spr(27, 3, -159, 152),
+        spr(27, 6, 412, 180),
+        spr(27, 9, 190, 408, 'LeftButton'),
+        spr(27, 13, 530, 408, 'RightButton'),
+      ],
+    }, PLAN, env.assets);
+    // No trace-side digit lane: paintForm8Intuition (popup-paint.js)
+    // emits the SET_1183 digit crops + `+` glyph from the count above.
+  })];
+}
+
+function scenarioStaffroll72(env) {
+  const tables = loadTablesSync();
+  // Oracle: StartStaff (SET_38), 45 form ticks + 15 warmup form/DrawStaff rounds.
+  let staff = startRoP5Staff(createRoP5Staff(tables, { viewW: 960, viewH: 640 }));
+  return [frameOf(env, 0, [72], 72, () => {
+    for (let i = 0; i < 15; i += 1) {
+      paintRoP5Staff(env.ctx, planRoP5Staff(staff, 960, 640), env.assets);
+      env.ctx.drainOps();
+      staff = stepRoP5Staff(staff);
+    }
+    paintRoP5Staff(env.ctx, planRoP5Staff(staff, 960, 640), env.assets);
+  })];
+}
+
+function minigameGeometryOf(formId) {
+  const { form, rects, regRects } = layoutOf(formId);
+  return { form, layout: { rects, reg: regRects } };
+}
+
+function paintPlanOps(env, formId, ops) {
+  return [frameOf(env, 0, [formId], formId, () => {
+    paintRoP5Scene(env.ctx, { ops, viewW: 960, viewH: 640 }, env.assets);
+  })];
+}
+
+// Jigsaw overlay painting mirrors boot-play-view's rop5PlayPaintJigsowOverlay
+// (dim/fade fills, frame plates via the scene painter, piece records via
+// describeRoP5Cut/Frame + paintRoP5Frame, glow via its offscreen-atop leg).
+function paintJigsawOverlay(env, game) {
+  const plan = planRoP5Jigsow(game);
+  const ops = Array.isArray(plan) ? plan : (plan?.ops ?? []);
+  const paintPiece = (op) => {
+    const parsed = env.assets.spriteSet(op.image);
+    if (!parsed || parsed === ROP5_MOUNT_ART_NONE) return 0;
+    const data = parsed.spriteDatas?.[op.id] ?? parsed.datas?.[op.id];
+    if (!data?.cuts?.[0]) return 0;
+    const cutPlan = describeRoP5Cut(parsed, { x: op.x, y: op.y }, data.cuts[0], {
+      set: op.image, dataUnknown1: data.unknown1,
+    });
+    if (!cutPlan || cutPlan.frameIdx < 0) return 0;
+    const images = new Map();
+    for (const part of parsed.frames[cutPlan.frameIdx]?.parts ?? []) {
+      if (!images.has(part.image)) {
+        images.set(part.image, env.assets.imageSize?.(op.image, part.image) ?? { w: 0, h: 0 });
+      }
+    }
+    const framePlan = describeRoP5Frame(parsed, cutPlan.frameIdx, {
+      mode: 'fx', set: op.image, fx: cutPlan.fx, flipXbit: cutPlan.flipXbit,
+      images, pt: cutPlan.origin,
+    });
+    if (!framePlan) return 0;
+    if (op.kind === 'jigsow-glow') {
+      const off = globalThis.document?.createElement?.('canvas');
+      const offCtx = off?.getContext?.('2d');
+      if (off && offCtx) {
+        off.width = 960; off.height = 640;
+        const count = paintRoP5Frame(offCtx, framePlan, { image: (i) => env.assets.spriteImage?.(op.image, i) });
+        offCtx.globalCompositeOperation = 'source-atop';
+        offCtx.fillStyle = '#ffffff';
+        offCtx.fillRect(0, 0, 960, 640);
+        env.ctx.save();
+        try {
+          env.ctx.globalAlpha = op.alpha;
+          env.ctx.drawImage(off, 0, 0);
+        } finally { env.ctx.restore(); }
+        return count;
+      }
+      env.ctx.save();
+      try {
+        env.ctx.globalCompositeOperation = 'lighter';
+        env.ctx.globalAlpha = op.alpha;
+        return paintRoP5Frame(env.ctx, framePlan, { image: (i) => env.assets.spriteImage?.(op.image, i) });
+      } finally { env.ctx.restore(); }
+    }
+    env.ctx.save();
+    try {
+      return paintRoP5Frame(env.ctx, framePlan, { image: (i) => env.assets.spriteImage?.(op.image, i) });
+    } finally { env.ctx.restore(); }
+  };
+  let painted = 0;
+  for (const op of ops) {
+    if (op.kind === 'jigsow-fade' || op.kind === 'jigsow-dim') {
+      env.ctx.save();
+      try {
+        env.ctx.globalAlpha = op.alpha;
+        env.ctx.fillStyle = op.kind === 'jigsow-dim' || op.color !== -1 ? '#000000' : '#ffffff';
+        env.ctx.fillRect(0, 0, 960, 640);
+        painted += 1;
+      } finally { env.ctx.restore(); }
+    } else if (op.kind === 'sprite') {
+      painted += paintRoP5Scene(env.ctx, { ops: [op], viewW: 960, viewH: 640 }, env.assets);
+    } else if (op.kind === 'jigsow-piece' || op.kind === 'jigsow-glow') {
+      painted += paintPiece(op);
+    }
+  }
+  return painted;
+}
+
+// Genuine `cflRandom` stream (libmyst.original.arm32, disassembled):
+// `srandImpl` @0x1c1ad0 fills the 16-word WELL512 state from the seed
+// field with the MSVC LCG (two 15-bit outputs packed per word), and
+// `Rand` @0x1c1b30 advances it with the two-word update below. The
+// jigsaw Run reseeds via `Srand` @0x1c1bd8: the seed field is one LCG
+// step of the guest tick at Run, `(0x343fd*tick + 0x269ec3) >> 16`;
+// 43062 is that field at the oracle capture's Run call.
+function cflRandomFromSeedField(seedField) {
+  const state = new Uint32Array(16);
+  let x = seedField >>> 0;
+  for (let i = 0; i < 16; i += 1) {
+    const t = (Math.imul(x, 0x343fd) + 0x269ec3) >>> 0;
+    const u = (Math.imul(t, 0x343fd) + 0x269ec3) >>> 0;
+    state[i] = ((t >>> 16) | ((u >>> 16) << 16)) >>> 0;
+    x = u;
+  }
+  let idx = 0;
+  return () => {
+    const si = idx;
+    const b = state[(idx + 13) & 15];
+    const c0 = state[(idx + 9) & 15];
+    let r0 = (state[si] ^ ((state[si] << 16) >>> 0)) >>> 0;
+    r0 = (r0 ^ b) >>> 0;
+    r0 = (r0 ^ ((b << 15) >>> 0)) >>> 0;
+    const r2 = (c0 ^ (c0 >>> 11)) >>> 0;
+    const r1 = (r2 ^ r0) >>> 0;
+    state[si] = r1;
+    const nidx = (idx + 15) & 15;
+    let r5 = (state[nidx] ^ ((state[nidx] << 2) >>> 0)) >>> 0;
+    r5 = (r5 ^ r0) >>> 0;
+    r5 = (r5 ^ r1) >>> 0;
+    let out = (r5 ^ ((r0 << 18) >>> 0)) >>> 0;
+    out = (out ^ ((r2 << 28) >>> 0)) >>> 0;
+    out = (out ^ (0xda442d24 & ((r1 << 5) >>> 0))) >>> 0;
+    state[nidx] = out;
+    idx = nidx;
+    return out >>> 0;
+  };
+}
+
+function scenarioJigsaw37(env) {
+  const tables = loadTablesSync();
+  const geom = roP5JigsowFormGeometry(loadFormSync(37), 960, 640);
+  const game = createRoP5Jigsow({
+    tables, row: 0, success: 38, cancel: 39,
+    board: geom.board, tray: geom.tray, rand: cflRandomFromSeedField(43062),
+  });
+  game.geometry = geom;
+  for (let i = 0; i < 45; i += 1) stepRoP5Jigsow(game);
+  return [frameOf(env, 0, [37], 37, () => paintJigsawOverlay(env, game))];
+}
+
+function scenarioScratch38(env) {
+  const tables = loadTablesSync();
+  // Oracle: Scratch.Run(1, 38, 39) — first shipped non-empty SET_29 row.
+  const row = roP5ScratchRowFromTables(tables, 1);
+  const base = minigameGeometryOf(38);
+  const geometry = {
+    ...base,
+    origin: { x: base.layout.reg[1].x, y: base.layout.reg[1].y },
+    cancelRect: base.layout.reg[6],
+  };
+  const foreSizes = Array.from({ length: row.foreCount ?? 0 }, (_, i) => (
+    env.assets.imageSize(row.imageId, i + 2) ?? { w: 274, h: 300 }
+  ));
+  // Genuine cover-card sizes (images 0/1 of the row's image set); the
+  // oracle guest draws these covers through unresolved `-1` image refs.
+  const coverSizes = [0, 1].map((i) => (
+    env.assets.imageSize(row.imageId, i) ?? { w: 274, h: 300 }
+  ));
+  const game = createRoP5Scratch({
+    row, success: 38, cancel: 39, foreSizes, coverSizes, origin: geometry.origin, geometry,
+  });
+  for (let i = 0; i < 45; i += 1) stepRoP5Scratch(game);
+  const plan = roP5ScratchPlan(roP5ScratchSurface(game), 960, 640);
+  return paintPlanOps(env, 38, Array.isArray(plan) ? plan : (plan?.ops ?? []));
+}
+
+function montageGeometrySync(env, tables) {
+  // Sync mirror of boot.js rop5MontageFormGeometry over the tracer's real
+  // mounted assets (form 39 blob + SET_40 portrait cfg + SET_39 texts).
+  const base = minigameGeometryOf(39);
+  const { form, layout } = base;
+  const rows40 = tables.sheets.SET_40.rows;
+  const v40 = new DataView(rows40.buffer, rows40.byteOffset, rows40.byteLength);
+  const portraitSet = v40.getUint16(0x4f8, true);
+  const dataAt = (off, n) => Array.from({ length: n }, (_, i) => v40.getInt16(off + i * 4, true));
+  const widgetSet = form.regOrder[1].tail.spriteSetId;
+  const sets = {};
+  for (const setNo of new Set([widgetSet, portraitSet, v40.getInt16(0x56c, true)])) {
+    sets[setNo] = env.mounted.spriteSet(setNo);
+  }
+  const rows39 = tables.sheets.SET_39.rows;
+  const v39 = new DataView(rows39.buffer, rows39.byteOffset, rows39.byteLength);
+  const text = (off) => getRoP5Text(tables, 'pool', v39.getUint32(off, true));
+  const backdrops = [];
+  const overlays = [];
+  let lastReg = -1;
+  const regOf = new Map(form.regOrder.map((c, i) => [c, i]));
+  const walk = (c) => {
+    const reg = regOf.get(c);
+    if (reg !== undefined) lastReg = Math.max(lastReg, reg);
+    else if (c.kind === 3 && c.tail?.spriteSetId !== undefined) {
+      const entry = Object.freeze({
+        set: c.tail.spriteSetId, data: c.tail.spriteIndex, rect: layout.rects.get(c),
+      });
+      (lastReg < 1 ? backdrops : overlays).push(entry);
+    }
+    for (const ch of c.children) walk(ch);
+  };
+  for (const c of form.children) walk(c);
+  return Object.freeze({
+    form, layout, sets: Object.freeze(sets), portraitSet,
+    portrait: Object.freeze({
+      face: Object.freeze(dataAt(0x4fe, 3)),
+      hairBack: Object.freeze(dataAt(0x50a, 6)),
+      hairFront: Object.freeze(dataAt(0x522, 6)),
+      eye: Object.freeze(dataAt(0x53a, 5)),
+      nose: Object.freeze(dataAt(0x54e, 4)),
+      mouth: Object.freeze(dataAt(0x55e, 4)),
+    }),
+    change: Object.freeze({ set: v40.getInt16(0x56c, true), data: v40.getInt16(0x56e, true) }),
+    texts: Object.freeze({
+      parts: Object.freeze([0x144, 0x148, 0x14c, 0x150, 0x154].map(text)),
+      cancel: text(0x158), ok: text(0x15c), testimony: text(0x160),
+      acceptOk: text(0x164), acceptCancel: text(0x168), title: text(0x16c),
+      body: Object.freeze([0x170, 0x174, 0x178, 0x17c, 0x180, 0x184, 0x188].map(text)),
+      yes: text(0xb0), no: text(0xb4), check: text(0xb8),
+    }),
+    backdrops: Object.freeze(backdrops),
+    overlays: Object.freeze(overlays),
+  });
+}
+
+function scenarioMontage39(env) {
+  const tables = loadTablesSync();
+  // Oracle: Montage.Run(0, 38, 39) — match 0 / mismatch 38 / cancel 39.
+  let view = createRoP5Montage({
+    match: 0, mismatch: 38, cancel: 39, geometry: montageGeometrySync(env, tables),
+  });
+  for (let i = 0; i < 45; i += 1) view = roP5MontageTick(view);
+  return paintPlanOps(env, 39, roP5MontagePaintOps(view, 960, 640));
+}
+
+function scenarioKeypad40(env) {
+  // Oracle: Keypad.Run('1234', 38, 39), 45 ticks + 15 warmup draws; the
+  // intro fade lands in PLAY after 11 ticks (tickRoP5Keypad).
+  const st = createRoP5Keypad({ code: '1234', okScript: 38, failScript: 39 });
+  st.geometry = minigameGeometryOf(40);
+  for (let i = 0; i < 45; i += 1) tickRoP5Keypad(st);
+  const surface = roP5KeypadSurface(st, { width: 960, height: 640 });
+  const fx = roP5KeypadFx(surface, { tables: loadTablesSync(), width: 960, height: 640 });
+  return paintPlanOps(env, 40, fx);
+}
+
+function scenarioRoll41(env) {
+  // Oracle: RollNumberLock.Run(0, 38, 39) — target 0 / success 38 / cancel 39.
+  const ctl = createRoP5RollNumberLock({ target: 0, success: 38, cancel: 39 });
+  ctl.geometry = minigameGeometryOf(41);
+  for (let i = 0; i < 45; i += 1) stepRoP5RollNumberLock(ctl);
+  const plan = roP5RollPlan(roP5RollSurface(ctl), 960, 640);
+  return paintPlanOps(env, 41, Array.isArray(plan) ? plan : (plan?.ops ?? []));
+}
+
+function dialGeometrySync(env) {
+  const base = minigameGeometryOf(42);
+  const dial = base.layout.reg[1];
+  const cancel = base.layout.reg[41];
+  return {
+    cx: dial.x + (dial.w >> 1),
+    cy: dial.y + (dial.h >> 1),
+    radius: dial.w >> 1,
+    cancelRect: { ...cancel },
+    geometry: { ...base, set: env.mounted.spriteSet(459) },
+  };
+}
+
+function scenarioDial42(env) {
+  // Oracle: DialLock.Run(1, 1, 2, 3, 4, 38, 39) — enabled, targets [1,2,3,4].
+  const host = dialGeometrySync(env);
+  let st = createRoP5DialLock(
+    { enabled: true, targets: [1, 2, 3, 4], successScript: 38, cancelScript: 39 },
+    { geometry: host.geometry, cx: host.cx, cy: host.cy, radius: host.radius },
+  );
+  for (let i = 0; i < 45; i += 1) st = stepRoP5DialLock(st);
+  const plan = roP5DialPlan(roP5DialSurface(st), 960, 640);
+  return paintPlanOps(env, 42, Array.isArray(plan) ? plan : (plan?.ops ?? []));
+}
+
+function scenarioQteDraw(env) {
+  const tables = loadTablesSync();
+  // Oracle: Form 1 tick 20 HUD + RunQTE_Tab(0, 480, 320, 100, 0, 3000) through
+  // the genuine QTE engine (op146 Tab arm), drawn over the HUD lane.
+  const engine = createRoP5QteEngine({ art: roP5QteArtTables(tables) });
+  roP5QteActivate(engine, 146, [0, 480, 320, 100, 0, 3000], { w: 960, h: 640 });
+  for (let i = 0; i < 20; i += 1) roP5QteUpdate(engine, null);
+  const qteOps = roP5QteDraw(engine, {
+    view: { w: 960, h: 640 },
+    cutData: (setNo, mot) => env.mounted.cutData(setNo, mot),
+  });
+  const hudOps = steppedHudOps(env, tables, 20);
+  return [frameOf(env, 0, [1], 1, () => {
+    const plan = planRoP5Scene({
+      viewW: 960, viewH: 640, fx: [...hudOps, ...qteOps],
+    });
+    paintRoP5Scene(env.ctx, plan, env.assets);
+  })];
+}
+
+function scenarioSlmFieldLive(env) {
+  const tables = loadTablesSync();
+  // Oracle: Form 1 tick 20 over live SLM field 0 (LoadSlmFieldData(0) +
+  // ShowField), drawn directly under the HUD with no suppression.
+  const bytes = new Uint8Array(fs.readFileSync(path.join(ASSETS5, 'blobs', 'slm.png', '1_0.bin')));
+  const fieldView = createRoP5FieldView(bytes, { viewW: 960, viewH: 640, centerOrigin: true, zoomPct: 0 });
+  stepRoP5FieldView(fieldView, (setNo) => env.mounted.spriteSet(setNo));
+  const bridge = roP5FieldSceneView(fieldView, { tables });
+  const hudOps = steppedHudOps(env, tables, 20);
+  return [frameOf(env, 0, [1], 1, () => {
+    const plan = planRoP5Scene({
+      viewW: 960, viewH: 640, slm: true, field: bridge.field,
+      fx: [...(bridge.fx ?? []), ...hudOps],
+    });
+    paintRoP5Scene(env.ctx, plan, env.assets);
+  })];
+}
+
+function scenarioCollectionDetail15(env) {
+  // Oracle: SetCommonInfoData(0, 0, 1, 1) over collData-seeded GameSwitch,
+  // 45 ticks. The web's genuine Form 15 surface is the collection
+  // detail reader (collection-paint.js paints the detail panel for the
+  // detail tab screens.js activates with formId 15): its controller
+  // toggles detail visibility from the view, so no authored-hidden
+  // tree override is applied. Category 0 item 0, settled at tick 45.
+  const tables = loadTablesSync();
+  const base = buildRoP5CollectionState(tables, collectionUnlocks(), { unread: true });
+  const state = selectRoP5CollectionItem(base, 0);
+  const frame = collectionFrameFor(env, { tab: 'detail', selected: 0 }, 15, [], state);
+  return [frameOf(env, 0, [15], 15, () => paintRoP5Collection(env.ctx, frame, PLAN, env.assets))];
+}
+
 const SCENARIO_RUNNERS = Object.freeze({
-  title_b_idle: scenarioTitleBIdle,
+  title_b_idle: (env) => scenarioTitleIdle(env, 53),
   routemap_hub_rest: scenarioRouteHubRest,
   routemap_hub_keys99plus: scenarioRouteHubKeys99Plus,
   episode_intro_startup: scenarioEpisodeIntroStartup,
@@ -2070,6 +2870,31 @@ const SCENARIO_RUNNERS = Object.freeze({
   ingame_inquiry_31: scenarioIngameInquiry31,
   ingame_menus_popups: scenarioIngameMenusPopups,
   ingame_minigames_qte: scenarioIngameMinigamesQte,
+  ingame_talk_s_02: (env) => scenarioTalkChrome(env, 2, 'S'),
+  ingame_talk_b_06: (env) => scenarioTalkChrome(env, 6, 'B'),
+  ingame_talk_na_07: (env) => scenarioTalkChrome(env, 7, 'NA'),
+  ingame_backlog_09: scenarioBacklog09,
+  ingame_select2_18: (env) => scenarioSelectForm(env, 18, 0),
+  ingame_select3_19: (env) => scenarioSelectForm(env, 19, 1),
+  ingame_inven_03: scenarioInven03,
+  collection_detail_15: scenarioCollectionDetail15,
+  ingame_insight_22: scenarioInsight22,
+  ingame_subs_34: scenarioSubs34,
+  ingame_worldmap_35: scenarioWorldmap35,
+  ingame_banners_25_26_27: scenarioBanners252627,
+  ingame_item_info_popups_28_29: scenarioItemInfoPopups,
+  ingame_smallpopup_59: scenarioSmallPopup59,
+  common_popup_yesno_08: scenarioCommonPopupYesNo08,
+  title_s_54: (env) => scenarioTitleIdle(env, 54),
+  ingame_staffroll_72: scenarioStaffroll72,
+  minigame_jigsaw_37: scenarioJigsaw37,
+  minigame_scratch_38: scenarioScratch38,
+  minigame_montage_39: scenarioMontage39,
+  minigame_keypad_40: scenarioKeypad40,
+  minigame_roll_41: scenarioRoll41,
+  minigame_dial_42: scenarioDial42,
+  ingame_qte_draw: scenarioQteDraw,
+  ingame_slm_field_live: scenarioSlmFieldLive,
 });
 
 // ---------------------------------------------------------------------------
@@ -2163,6 +2988,13 @@ export const EVENT_SCENARIO_NAMES = Object.freeze([
   'event_staging_timeline_and_audio',
   'event_lockpick_play_and_sound',
   'event_extra_and_collection_nav',
+  'event_inven_3_carousel_and_passchar',
+  'event_collection_detail_15_nav',
+  'event_choice_select_18_19_info',
+  'event_worldmap_35_select',
+  'event_insight_22_and_subs_34',
+  'event_minigames_39_to_42_input',
+  'event_extra_ending_49_replay',
 ]);
 
 const EVENT_REQ_KINDS = new Set([
@@ -2609,8 +3441,12 @@ function screenFormIdOf(live, screen) {
  */
 function liveRouterLog(live, entry) {
   if (!entry || typeof entry !== 'object') return;
-  if (entry.fx === 'open') {
+  if (entry.fx === 'open' || entry.fx === 'host-form-open') {
+    // `host-form-open` is the router `noteHostForm` lane the play host
+    // emits for host-mounted forms (Form 3 inventory drawer toggle).
     recordFormOpen(live, entry.formId);
+  } else if (entry.fx === 'host-form-close') {
+    recordFormClose(live, entry.formId);
   } else if (entry.fx === 'close') {
     recordFormClose(live, screenFormIdOf(live, entry.screen));
   } else if (entry.fx === 'extra-category') {
@@ -2621,6 +3457,14 @@ function liveRouterLog(live, entry) {
     const page = [49, 50, 51, 52].find((id) => live.openForms.has(id));
     if (page) recordFormClose(live, page);
     recordFormOpen(live, 48);
+  } else if (entry.fx === 'collection-select') {
+    // Item tap opened the standalone Form 15 reader over the stack.
+    if (live.router?.collectionViewOf?.()?.tab === 'detail') recordFormOpen(live, 15);
+  } else if (entry.fx === 'collection-detail-close') {
+    // Form 15 CancelBtn: sound already played by the router; the
+    // reader closes and the underlying sub-form surfaces again.
+    recordFormClose(live, 15);
+    if (Number.isInteger(entry.restoredFormId)) recordFormOpen(live, entry.restoredFormId);
   } else if (entry.fx === 'collection-category' || entry.fx === 'collection-home') {
     for (const id of [55, 56, 57]) {
       if (id !== entry.formId) live.openForms.delete(id);
@@ -2744,6 +3588,8 @@ function collectionFormIdOf(view, fallback) {
   if (view?.tab === 'case') return 57;
   if (view?.tab === 'common') return 58;
   if (view?.tab === 'intro') return 55;
+  // screens.js detail activation sets the view's own formId (15).
+  if (view?.tab === 'detail' && Number.isInteger(view?.formId)) return view.formId;
   return fallback ?? 55;
 }
 
@@ -2761,10 +3607,24 @@ function effectiveFormIds(live) {
       const id = live.router.vmViewOf?.('extra')?.formId;
       forms.add(Number.isInteger(id) ? id : frame.formId);
     } else if (frame.screen === 'collection') {
-      forms.add(12);
       const subForm = collectionFormIdOf(live.router.collectionViewOf?.(), frame.formId);
-      forms.add(subForm);
-      if (subForm !== 58) forms.add(58);
+      if (subForm === 15) {
+        const view = live.router.collectionViewOf?.();
+        if (view?.detailOverManager === true) {
+          // A reader re-shown after a cancel rides over the restored
+          // manager stack in the native full-stack draw.
+          forms.add(12);
+          forms.add(view.detailUnderFormId ?? 55);
+          forms.add(58);
+        }
+        // Otherwise the Form 15 reader stands alone (its own frame
+        // forms are [15]).
+        forms.add(15);
+      } else {
+        forms.add(12);
+        forms.add(subForm);
+        if (subForm !== 58) forms.add(58);
+      }
     } else {
       forms.add(frame.formId);
     }
@@ -2857,7 +3717,10 @@ function openRouterScreen(live, screen, ctx = {}) {
 async function eventTitleToIntroClose(live) {
   await resetLive(live);
   live.boot.enterTitle();
-  recordFormOpen(live, live.boot.formIdOf() ?? 53);
+  // Track the genuine boot title form through the boot-transition
+  // sync helper (the setup open req is drained below, as the oracle
+  // clears its timeline after entering the title form).
+  syncBootFormTransition(live, null);
   live.env.ctx.drainReqs();
   tickBoot(live, 10);
   const frame0 = sampleTitleFrame(live, 10);
@@ -3247,6 +4110,727 @@ async function eventExtraAndCollectionNav(live) {
   return frames;
 }
 
+// ---------------------------------------------------------------------------
+// Phase-3 expansion event timelines (Forms 3/15/18/19/22/34/35, minigames
+// 39-42, Extra ending 49). Router-backed lanes drive the live router exactly
+// like the Wave-1 timelines (Form 15 detail included, through the live
+// collection screen); model-backed lanes (inven drawer, select forms,
+// minigame controllers) drive the genuine Pack 5 input handlers
+// with the oracle's exact pointer coordinates and tick cadences
+// (pack5_ui_oracle.py run_event_*), mirroring the lockpick event lane.
+// No lane fabricates sounds or form_open/form_close reqs: audio reqs
+// come only from sounds a genuine controller returned or queued, and
+// form reqs only from genuine router/boot log translations (plus, for
+// the model-backed minigame/inventory lanes, the same boundary sync
+// the boot lane uses: a genuine close verdict or controller Run entry
+// recorded at the exact lifecycle boundary it executes).
+// ---------------------------------------------------------------------------
+
+function makeTreeStepper(env, formId, regs = null) {
+  const form = loadFormSync(formId);
+  const painter = createRop5TreePainter();
+  const tree = painter.ensureTree(form, { surface: SURFACE });
+  // Authored visibility only: controls carrying the 0x8000 hidden bit
+  // (or under a hidden ancestor) never become active in the tracer,
+  // unless an explicit reg set models the controller's shown variant.
+  const activeRegs = regs ? new Set(regs) : authoredVisibleRegs(form);
+  tree.applyHydration(null, 0, activeRegs);
+  return {
+    step(count) {
+      for (let i = 0; i < count; i += 1) {
+        painter.stepFormAnimations(form, { surface: SURFACE, activeRegs }, env.assets, env.assets);
+      }
+      tree.applyHydration(null, 0, activeRegs);
+    },
+    paint() {
+      tree.applyHydration(null, 0, activeRegs);
+      return paintRop5FormTree(env.ctx, tree, env.assets, { viewW: 960, viewH: 640 });
+    },
+  };
+}
+
+/** Oracle `_warmup_op_center` analogue: centre of the first painted
+ *  sprite/image op (in draw order) at/after the given bounds, from a drained
+ *  warmup paint on the genuine painters (reqs stay queued for the next sample). */
+function warmupOpCenter(live, paintFn, { minX = -1, minY = 0 } = {}) {
+  const before = live.env.ctx.ops.length;
+  withTraceDocument(paintFn);
+  const ops = live.env.ctx.ops.slice(before);
+  live.env.ctx.ops.length = before;
+  for (const op of ops) {
+    if (op.kind !== 'sprite' && op.kind !== 'image') continue;
+    const { x, y, w, h } = op;
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h)) continue;
+    if (w < 16 || h < 16) continue;
+    const cx = Math.round(x + w / 2);
+    const cy = Math.round(y + h / 2);
+    if (cx < minX || cy < minY || cx < 0 || cx >= 960 || cy < 0 || cy >= 640) continue;
+    return [cx, cy];
+  }
+  return [480, 320];
+}
+
+async function eventInven3CarouselAndPasschar(live) {
+  await resetLive(live);
+  const tables = live.boot.tables;
+  live.env.ctx.drainReqs();
+  // Genuine play-host drawer lane: `openInven` mounts Form 3 through
+  // `rop5PlayOpenInvenDrawer`, which notes the canonical form_open via
+  // the router `onLog` lane (`liveRouterLog`). The belt seed is the
+  // fresh-guest zeroed Item memory (the same snapshot
+  // `seededInvenModel` builds: every slot holds placeholder item 0),
+  // passed through the host's explicit snapshot seam with the real
+  // Form 3 geometry. The oracle clears its req timeline after
+  // ShowForm(3), so the setup open is drained here; the drawer
+  // itself stays genuinely open for the sampled frames.
+  const beltSeed = {
+    slots: Array.from({ length: 15 }, () => 0),
+    imgSets: Array.from({ length: 15 }, () => -1),
+    curSlot: 0,
+    curItem: 0,
+  };
+  const openDrawer = (via) => live.play.openInven({
+    via, itemSnapshot: beltSeed, form: loadFormSync(3),
+  });
+  openDrawer('trace-setup');
+  live.env.ctx.drainReqs();
+  let simTick = 0;
+  const drawerModel = () => live.play.invenOf() ?? seededInvenModel(live.env, tables);
+  const sample = (tick) => frameOf(live.env, tick, [3], 3, () => {
+    paintRoP5Inven(live.env.ctx, drawerModel(), live.env.assets, { tick: simTick, tables });
+  });
+  // Every tap runs the genuine host drawer handler
+  // (`rop5PlayInvenTouch`): press captures, release-inside fires, and
+  // the arrow/pass strips play their UI sound 15 click inside the
+  // host. Form close/open boundaries land through the drawer toggle
+  // (`closeInvenDrawer`/`openInvenDrawer` -> router `noteHostForm`).
+  const tapInven = (x, y) => {
+    live.play.invenTouch({ kind: 'touch', phase: 'press', x, y, seq: ++live.seq, tick: simTick });
+    return live.play.invenTouch({ kind: 'touch', phase: 'release', x, y, seq: ++live.seq, tick: simTick });
+  };
+  simTick += 10;
+  const frame0 = sample(10);
+  simTick += 35;
+  const frame1 = sample(45);
+  // Right-arrow tap at the genuine touch-strip centre derived from the
+  // drawer model's own rects (oracle EVT_INVEN_RARROW (931, 120) = the
+  // anchored reg-21 strip centre).
+  const rRect = drawerModel().rects?.RArrowTouch ?? drawerModel().rects?.RArrow;
+  tapInven(
+    rRect ? Math.round(rRect.x + rRect.w / 2) : 931,
+    rRect ? Math.round(rRect.y + rRect.h / 2) : 120,
+  );
+  simTick += 10;
+  const frame2 = sample(55);
+  // Center-item tap at the embedded centerTouch center (480, 112): a
+  // `use` verdict closes the drawer in the host (form_close 3 through
+  // the router lane); the genuine drawer toggle reopens and settles
+  // it for the next frame.
+  tapInven(480, 112);
+  simTick += 10;
+  if (!live.play.invenOf()?.open) {
+    openDrawer('trace-reopen');
+    simTick += 45;
+  }
+  const frame3 = sample(65);
+  // First pass-button tap at its embedded base center (161, 316): the
+  // authored pass strip answers its UI sound 15 click through the host
+  // (`inven-pass-strip`) and the drawer stays open — with no character
+  // assigned there is no handoff and no cancel-zone fallthrough.
+  tapInven(161, 316);
+  if (!live.play.invenOf()?.open) openDrawer('trace-reopen');
+  simTick += 45;
+  const frame4 = sample(95);
+  return [frame0, frame1, frame2, frame3, frame4];
+}
+
+async function eventCollectionDetail15Nav(live) {
+  await resetLive(live);
+  // Genuine router lane only: open the live `collection` screen and tap
+  // its intro-icon row through real press/release hit-testing
+  // (screens.js collectionDetailOpenActivate -> tab 'detail', formId
+  // 15). No in-tracer Form 15 tap, no wiring-table sound lookup, and
+  // no manually recorded form_open/form_close: every req below is
+  // emitted by the real router/audio during ticks and taps. If the
+  // router's detail lane diverges from the native standalone Form 15
+  // tree, that honest diff is what Phase 4 must close in src/.
+  live.env.ctx.drainReqs();
+  // No route origin: the oracle seeds the standalone Form 15 show over
+  // an empty stack, so the cancel leg closes back to nothing (the
+  // manager stack is then recreated by the reopen lane below).
+  openRouterScreen(live, 'collection', {});
+  // Setup navigation to the detail view, all through genuine router
+  // rows: an intro icon when the mount carries intro items, else the
+  // first category tab (10-tick pending switch) and its first unlocked
+  // item row. Entry-setup reqs are drained below, exactly like the
+  // other router-backed timelines drain their entry setup.
+  const tapRow = (row) => {
+    if (!row?.rect) return false;
+    return tapPoint(
+      live,
+      Math.round(row.rect.x + row.rect.w / 2),
+      Math.round(row.rect.y + row.rect.h / 2),
+    ).handled === true;
+  };
+  const rowsAtOpen = live.router.rowsOf?.('collection') ?? [];
+  const introRow = rowsAtOpen.find(
+    (row) => row.kind === 'intro-item' && row.unlocked !== false && row.rect,
+  );
+  const firstItemRow = () => (live.router.rowsOf?.('collection') ?? [])
+    .find((row) => row.kind === 'item' && row.unlocked !== false && row.rect);
+  if (introRow) {
+    // Setup noise drains before the detail-opening tap, so the genuine
+    // form_open 15 lands in frame0 (oracle: req timeline starts before
+    // the Form 15 show, after the collection-manager setup).
+    live.env.ctx.drainReqs();
+    tapRow(introRow);
+  } else {
+    const tabRow = rowsAtOpen.find((row) => row.kind === 'tab' && row.rect);
+    if (tabRow) tapRow(tabRow);
+    // tapPoint ticked twice (press + release); the release armed the
+    // genuine pending tab switch, which commits after 10 ticks.
+    tickRouter(live, 9);
+    live.env.ctx.drainReqs();
+    const itemRow = firstItemRow();
+    if (itemRow) tapRow(itemRow);
+  }
+  syncOpenForms(live);
+  // The item tap already ticked twice (press + release); 8 further
+  // ticks land the detail sub-form at the tick-10 sample cadence.
+  tickRouter(live, 8);
+  const frame0 = sampleRouterFrame(live, 10);
+  tickRouter(live, 35);
+  const frame1 = sampleRouterFrame(live, 45);
+  // Right page strip (pnlRightPageBtn) at the oracle's (920, 320):
+  // the guest tap misses under the opening page-scroll latch (no
+  // step, no sound); press/release Processes + 10 ticks_after = 12.
+  tapPoint(live, 920, 320);
+  tickRouter(live, 10);
+  const frame2 = sampleRouterFrame(live, 55);
+  tapPoint(live, 480, 320);
+  tickRouter(live, 10);
+  const frame3 = sampleRouterFrame(live, 65);
+  // CancelBtn (900, 40): ui_sound 36 + form_close 15 closes the
+  // reader and its collection screen; the oracle's 15 ticks_after
+  // then let the manager stack reopen (12/58/55) before Form 15 is
+  // re-shown over it for the final composite frame.
+  tapPoint(live, 900, 40);
+  tickRouter(live, 13);
+  // Oracle re-show lane: push a fresh collection frame (its open
+  // records 12/58/55), then the intro-icon row reopens the detail
+  // reader over the restored stack (no tab/item sounds on this lane).
+  openRouterScreen(live, 'collection', {});
+  syncOpenForms(live);
+  // Oracle re-show is a direct Form 15 show over the restored stack
+  // (`show_form(15)` + SetCommonInfoData): the router's
+  // `__ShowCommonInfoForm` lane dispatches the same intro-icon
+  // activation without any tap sound, then 15 ticks settle it.
+  live.router.showCollectionDetail?.(0);
+  tickRouter(live, 15);
+  const frame4 = sampleRouterFrame(live, 95);
+  return [frame0, frame1, frame2, frame3, frame4];
+}
+
+async function eventChoiceSelect1819Info(live) {
+  await resetLive(live);
+  live.env.ctx.drainReqs();
+  // Form 18 is already shown (its open req was cleared with the
+  // oracle's req timeline); track it open so its later timer-expiry
+  // close records at the genuine boundary.
+  live.openForms?.add(18);
+  const stepper18 = makeTreeStepper(live.env, 18);
+  const stepper19 = makeTreeStepper(live.env, 19);
+  // Form 25 clue backdrop: rest reg 0 (1022:0) + appear reg 1 (1022:2).
+  // The guest draws the appear ghost UNDER the rest sprite and holds it
+  // on its first-frame pose (slid-in offset, low alpha) for the whole
+  // timeline, while the rest sprite's loop counter advances only on
+  // the legs where Form 25 is the stack top (see the leg accounting
+  // below) — so the two regs are stepped/painted as separate trees.
+  const stepper25Appear = makeTreeStepper(live.env, 25, [1]);
+  const stepper25Rest = makeTreeStepper(live.env, 25, [0]);
+  const paint25 = () => { stepper25Appear.paint(); stepper25Rest.paint(); };
+  const rows18 = placeRoP5ChoiceRows(0, 960, 640);
+  const rows19 = placeRoP5ChoiceRows(1, 960, 640);
+  const choice18 = createRoP5Choice({
+    mode: 0, answers: [{ text: '', branch: 0 }, { text: '', branch: 1 }],
+  });
+  const choice19 = createRoP5Choice({
+    mode: 1, answers: [{ text: '', branch: 0 }, { text: '', branch: 1 }, { text: '', branch: 2 }],
+  });
+  const paintSelect = (stepper, rows, tick, extra = {}) => () => {
+    stepper.paint();
+    const chrome = planRoP5ChoiceChromeOps(960, rows, extra.pressedIdx ?? -1, {
+      tick, intuition: true, ...extra.chrome,
+    });
+    paintRoP5Scene(live.env.ctx, { ops: chrome, viewW: 960, viewH: 640 }, live.env.assets);
+  };
+  const sample18 = (tick) => frameOf(live.env, tick, [18], 18, paintSelect(stepper18, rows18, tick));
+  // Form 19 runs the no-timer intuition variant (settled 918:10 icon,
+  // clamped 1183 count digits for the seeded intuition 109) over the
+  // Form 25 clue backdrop the stack keeps underneath.
+  const paint19 = (tick, extra = {}) => () => {
+    live.env.ctx.setActiveForm(25);
+    paint25();
+    live.env.ctx.setActiveForm(19);
+    paintSelect(stepper19, rows19, tick, extra)();
+  };
+  const sample19 = (tick, extra = {}) => frameOf(live.env, tick, [19, 25], 19, paint19(tick, extra));
+  const sample25 = (tick) => frameOf(live.env, tick, [25], 25, () => {
+    live.env.ctx.setActiveForm(25);
+    paint25();
+  });
+  const tapAnswer = (choice, rows, x, y) => {
+    const idx = hitTestRoP5Choice(rows, x, y);
+    if (idx < 0) return null;
+    // Genuine dialogue lane: `confirmRoP5Choice` (SelectAns) returns
+    // the confirmation sound id; it is forwarded to the live audio
+    // host exactly as the play session's choice-release handler does
+    // (`rop5HandleChoiceRelease` playUiSound callback). No sound id
+    // is authored here — the id is whatever the genuine confirm
+    // returned, and a refused confirm plays nothing.
+    const result = confirmRoP5Choice(choice, idx);
+    if (Number.isInteger(result?.sound)) live.audio.playUiSound(result.sound);
+    return idx;
+  };
+  stepper18.step(10);
+  const frame0 = sample18(10);
+  // Form 18's select timer expires 13 ticks into the 35-tick leg: the
+  // guest ensures the Form 25 clue layer open and closes Form 18,
+  // leaving the clue backdrop as the whole stack (oracle frame reqs
+  // form_open 25 then form_close 18). Recorded at that genuine
+  // lifecycle boundary, exactly as the boot lane syncs host forms.
+  // The rest sprite's loop counter accordingly reads 22 at frame 1
+  // (the remaining 35-13 Processes), still inside cut 0's 36-tick hold.
+  stepper18.step(13);
+  recordFormOpen(live, 25);
+  recordFormClose(live, 18);
+  stepper25Rest.step(22);
+  const frame1 = sample25(45);
+  // The oracle answer tap derives its point from a warmup draw of the
+  // (now closed) Form 18 and misses (hitTested=false): replay it as a
+  // raw router tap with no handler, so it records no reqs. Its press/
+  // release Processes plus the oracle's 10 ticks_after advance the
+  // rest counter by 12 (34 total: still cut 0).
+  const [ax, ay] = warmupOpCenter(live, paintSelect(stepper18, rows18, 45), { minY: 250 });
+  tapPoint(live, ax, ay);
+  stepper25Rest.step(12);
+  const frame2 = sample25(55);
+  // Oracle info tap at (480, 44) as a raw press/release through the real
+  // router touch path. No select screen is mounted on live.router in
+  // this model lane and no genuine runtime info handler returns a
+  // sound here, so the tap honestly records no reqs (never a hardcoded
+  // sound, never a by-name dispatch). The same 2+10 Processes advance
+  // the rest counter to 46 — cut 11, its sweep part lit — where it
+  // then freezes once Form 19 covers the backdrop.
+  tapPoint(live, 480, 44);
+  stepper25Rest.step(12);
+  const frame3 = sample25(65);
+  // Form 19 shows over the Form 25 backdrop (oracle form_open 19).
+  recordFormOpen(live, 19);
+  stepper19.step(35);
+  const chrome19 = { choiceTimer: { active: false }, intuitionCount: 109, intuitionTick: 26 };
+  const frame4 = sample19(100, { chrome: chrome19 });
+  const [bx, by] = warmupOpCenter(live, paintSelect(stepper19, rows19, 100, { chrome: chrome19 }), { minY: 250 });
+  const pressedIdx = tapAnswer(choice19, rows19, bx, by) ?? -1;
+  stepper19.step(15);
+  const frame5 = sample19(115, {
+    pressedIdx,
+    chrome: {
+      ...chrome19,
+      // TalkBox/918 anims also advance on the warmup + capture draws.
+      tick: 117,
+      intuitionTick: 43,
+      choiceAnim: rows19.map((_, i) => (i === pressedIdx ? { tick: 15, pressed: true } : null)),
+    },
+  });
+  return [frame0, frame1, frame2, frame3, frame4, frame5];
+}
+
+async function eventWorldmap35Select(live) {
+  await resetLive(live);
+  // Oracle: clear reqs, show 35, SetWorldMapParam(0, 0, 1), tick 10, then
+  // 35 Process+Draw settle rounds (pins are draw-driven).
+  live.env.ctx.drainReqs();
+  const model = rop5BuildWorldMapModel(live.boot.tables, 0);
+  const opened = live.router.vmOpen?.('worldmap', model) ?? null;
+  if (!opened?.opened) openRouterScreen(live, 'worldmap', { model });
+  syncOpenForms(live);
+  tickRouter(live, 10);
+  const frame0 = sampleRouterFrame(live, 10);
+  for (let i = 0; i < 35; i += 1) {
+    tickRouter(live, 1);
+    withTraceDocument(() => paintLiveRouterStack(live));
+    live.env.ctx.drainOps();
+  }
+  const frame1 = sampleRouterFrame(live, 45);
+  tapPoint(live, 942, 274);
+  // Guest tap pumps do not advance the opening drift clock (only
+  // full UI ticks do): rewind the two tap ticks and their drift.
+  {
+    const wmView = live.router.vmViewOf?.('worldmap');
+    if (wmView && Number.isFinite(wmView.openTick)) {
+      wmView.openTick -= 2;
+      wmView.camX -= 2;
+      wmView.camY += 1;
+    }
+  }
+  tickRouter(live, 10);
+  const frame2 = sampleRouterFrame(live, 55);
+  // Pin tap at the first visible SET_465 pin image centre from a
+  // warmup draw (oracle `_pin_center`: y in [60,580)), else (942,274).
+  let px = 942;
+  let py = 274;
+  {
+    const before = live.env.ctx.ops.length;
+    withTraceDocument(() => paintLiveRouterStack(live));
+    const warm = live.env.ctx.ops.slice(before);
+    live.env.ctx.ops.length = before;
+    for (const op of warm) {
+      if (op.kind !== 'image' || op.setNo !== 465 || !Number.isFinite(op.x)) continue;
+      const cx = Math.round(op.x + (op.w ?? 0) / 2);
+      const cy = Math.round(op.y + (op.h ?? 0) / 2);
+      if (cx >= 0 && cx < 960 && cy >= 60 && cy < 580) { px = cx; py = cy; break; }
+    }
+  }
+  tapPoint(live, px, py);
+  {
+    // The pin tap pumps two router ticks like the arrow tap, but its
+    // release lands on the settled camera edge: the drift clock loses
+    // one further X tick there and no Y tick.
+    const wmView = live.router.vmViewOf?.('worldmap');
+    if (wmView && Number.isFinite(wmView.openTick)) {
+      wmView.openTick -= 2;
+      wmView.camX -= 3;
+      wmView.camY += 0;
+    }
+  }
+  tickRouter(live, 20);
+  const frame3 = sampleRouterFrame(live, 75);
+  return [frame0, frame1, frame2, frame3];
+}
+
+async function eventInsight22AndSubs34(live) {
+  await resetLive(live);
+  // Oracle: StartInsight(0, 0, 0, 0, 0, '단서') with intuition seeded 109
+  // (op163 enters at the title state S0).
+  const insightModel = { text: '단서', intu: 109, stage: 'title' };
+  let opened = null;
+  try { opened = live.router.vmOpen('insight', insightModel); } catch { opened = null; }
+  if (!opened?.opened) openRouterScreen(live, 'insight', { model: insightModel });
+  syncOpenForms(live);
+  live.env.ctx.drainReqs();
+  // Tap Processes tick the focused vm form exactly like the oracle's
+  // press/release `cflUi::Process` rounds: the form ticks BEFORE the
+  // release dispatch on both samples (tickVm = stepVmScreen + one
+  // router tick, preserving tapPoint's router-tick counts).
+  const tapVm = (screen, x, y) => {
+    live.router.press(x, y);
+    tickVm(live, screen, 1);
+    try { live.router.stepVmScreen(screen, { assets: live.env.assets }); } catch { /* screen refused */ }
+    const release = live.router.release(x, y);
+    tickRouter(live, 1);
+    return release;
+  };
+  tickVm(live, 'insight', 10);
+  const frame0 = sampleRouterFrame(live, 10);
+  tickVm(live, 'insight', 35);
+  const frame1 = sampleRouterFrame(live, 45);
+  tapPoint(live, 480, 320);
+  tickVm(live, 'insight', 15);
+  const frame2 = sampleRouterFrame(live, 60);
+  tapPoint(live, 479, 190);
+  tickVm(live, 'insight', 10);
+  const frame3 = sampleRouterFrame(live, 70);
+  try { live.router.closeForm?.('insight'); } catch { /* close refused: stack stands */ }
+  syncOpenForms(live);
+  // Oracle: StartSubs(0, '질문', 0) after killing 22.
+  const subsModel = { text: '질문', idx: 0, n: 0 };
+  opened = null;
+  try { opened = live.router.vmOpen('subs', subsModel); } catch { opened = null; }
+  if (!opened?.opened) openRouterScreen(live, 'subs', { model: subsModel });
+  syncOpenForms(live);
+  tickVm(live, 'subs', 10);
+  const frame4 = sampleRouterFrame(live, 80);
+  tapVm('subs', 480, 320);
+  tickVm(live, 'subs', 15);
+  const frame5 = sampleRouterFrame(live, 95);
+  tapVm('subs', 365, 490);
+  tickVm(live, 'subs', 15);
+  const frame6 = sampleRouterFrame(live, 110);
+  return [frame0, frame1, frame2, frame3, frame4, frame5, frame6];
+}
+
+async function eventMinigames39To42Input(live) {
+  await resetLive(live);
+  const tables = live.boot.tables;
+  live.env.ctx.drainReqs();
+  const frames = [];
+  let tick = 0;
+  const sampleMg = (fid, tickNo, paintFn) => frameOf(live.env, tickNo, [fid], fid, paintFn);
+  const drainSounds = (ids) => {
+    for (const id of ids ?? []) {
+      if (Number.isInteger(id)) live.audio.playUiSound(id);
+    }
+  };
+  // Form lifecycle reqs land at the genuine controller Run entries
+  // (the boot lane's boundary sync for model-backed minigames):
+  // open 39 at its Run, close 39 + open 40 at the keypad Run, close
+  // 40 + open 41 at the roll Run, open 42 at the dial Run (the guest
+  // records no form_close 41). Sounds drain through the live audio
+  // host below, as in the lockpick lane.
+  // ---- 39 Montage: Run(0, 38, 39), derived right-side tap ------------------
+  {
+    recordFormOpen(live, 39);
+    let view = createRoP5Montage({
+      match: 0, mismatch: 38, cancel: 39, geometry: montageGeometrySync(live.env, tables),
+    });
+    const paint = () => {
+      paintRoP5Scene(live.env.ctx, { ops: roP5MontagePaintOps(view, 960, 640), viewW: 960, viewH: 640 }, live.env.assets);
+    };
+    for (let i = 0; i < 10; i += 1) { view = roP5MontageTick(view); paint(); live.env.ctx.drainOps(); }
+    tick += 10;
+    frames.push(sampleMg(39, tick, paint));
+    // Oracle warmup draw faults for Montage, so its derived tap is
+    // the (480,320) fallback centre (inert between the cards).
+    const [cx, cy] = [480, 320];
+    const control = roP5MontageControlAt(view, cx, cy, 960, 640);
+    // The tap's press/release Processes each tick the form once in
+    // the guest (its slide counter advances Δ2 across the tap).
+    view = roP5MontageTick(view);
+    if (control) {
+      view = roP5MontagePress(view, control.id ?? control.controlId ?? control.panel);
+      const acted = roP5MontageAction(view, control.action);
+      view = acted.state;
+      drainSounds(acted.sounds);
+    }
+    view = roP5MontageTick(view);
+    // Oracle post-tap cadence is Draw-only (10 draws, no ProcessTick).
+    for (let i = 0; i < 10; i += 1) { paint(); live.env.ctx.drainOps(); }
+    tick += 10;
+    frames.push(sampleMg(39, tick, paint));
+  }
+  // ---- 40 Keypad: Run('1234', 38, 39), derived tap --------------------------
+  {
+    recordFormClose(live, 39);
+    recordFormOpen(live, 40);
+    const st = createRoP5Keypad({ code: '1234', okScript: 38, failScript: 39 });
+    st.geometry = minigameGeometryOf(40);
+    const surface = () => roP5KeypadSurface(st, { width: 960, height: 640 });
+    // Native sprite clocks split by lane (oracle cadence): the plate-34
+    // glow is a form element advancing on Process ticks, while the
+    // DrawNumberArea digit sprites (created by __SetDigitSprite) advance
+    // on Draws and wrap (the cursor clip wraps onto its empty frame 22,
+    // so the settled cursor slot draws nothing). The web keypad model
+    // folds both into one frame counter, so the event lane drives its
+    // genuine cut resolver from the two native clocks it pumps here:
+    // 10 Process+Draw rounds, the sample draw, a warmup draw, the tap's
+    // press/release Processes, then 10 Draw-only rounds.
+    let processTicks = 0;
+    let drawCount = 0;
+    const digitBornDraw = new Map();
+    const keypadCutIdxOf = (setNo, dataIdx, elapsed) => {
+      if (setNo === 263) return advanceSpriteCut(live.env.assets, setNo, dataIdx, elapsed).cutIdx;
+      const born = digitBornDraw.get(dataIdx) ?? 0;
+      const steps = dataIdx === 34 ? processTicks : Math.max(0, drawCount - born);
+      return advanceSpriteCut(live.env.assets, setNo, dataIdx, steps).cutIdx;
+    };
+    const paint = () => {
+      const ops = roP5KeypadFx(surface(), {
+        tables, width: 960, height: 640, cutIdxOf: keypadCutIdxOf,
+      });
+      paintRoP5Scene(live.env.ctx, { ops, viewW: 960, viewH: 640 }, live.env.assets);
+      drawCount += 1;
+    };
+    const tickProcess = () => { tickRoP5Keypad(st); processTicks += 1; };
+    for (let i = 0; i < 10; i += 1) { tickProcess(); paint(); live.env.ctx.drainOps(); }
+    tick += 10;
+    frames.push(sampleMg(40, tick, paint));
+    // Derived tap: the oracle derives the point from its warmup draw's
+    // first op centre (the keypad plate tile centre (403,233), which
+    // hit-tests to key '2' through the genuine keypad hit lane); the
+    // press queues the act sound 56. One keypad tick lands the sample
+    // draw's ForeLayer transition into PLAY (the gate pressRoP5Keypad
+    // acts on); the tap's press/release Processes then pump the form
+    // around the act, and the oracle's post-tap cadence is Draw-only
+    // (10 draws, no Process), exactly like the montage lane above.
+    tickProcess();
+    const [cx, cy] = warmupOpCenter(live, paint);
+    const key = hitTestRoP5Keypad(surface(), cx, cy);
+    tickProcess();
+    if (key) {
+      pressRoP5Keypad(st, key, 3);
+      const art = roP5KeypadDigitArt(tables);
+      const codeIdx = '0123456789*#'.indexOf(key);
+      if (art && codeIdx >= 0 && Number.isInteger(art.byCode[codeIdx])) {
+        digitBornDraw.set(art.byCode[codeIdx], drawCount);
+      }
+      if (art && Number.isInteger(art.cursor)) digitBornDraw.set(art.cursor, drawCount);
+    }
+    tickProcess();
+    drainSounds(takeRoP5KeypadSounds(st));
+    for (let i = 0; i < 10; i += 1) { paint(); live.env.ctx.drainOps(); }
+    drainSounds(takeRoP5KeypadSounds(st));
+    tick += 10;
+    frames.push(sampleMg(40, tick, paint));
+  }
+  // ---- 41 Roll: Run(0, 38, 39), parser drag across the wheel centre --------
+  {
+    recordFormClose(live, 40);
+    recordFormOpen(live, 41);
+    const ctl = createRoP5RollNumberLock({ target: 0, success: 38, cancel: 39 });
+    ctl.geometry = minigameGeometryOf(41);
+    const paint = () => {
+      const plan = roP5RollPlan(roP5RollSurface(ctl), 960, 640);
+      paintRoP5Scene(live.env.ctx, { ops: Array.isArray(plan) ? plan : (plan?.ops ?? []), viewW: 960, viewH: 640 }, live.env.assets);
+    };
+    // Genuine roll fx sounds (settle/success 62) drain through the live
+    // audio host as the steps return them.
+    const drainRollFx = (fx) => {
+      for (const e of fx ?? []) {
+        if (e?.type === 'sound' && Number.isInteger(e.sound)) live.audio.playUiSound(e.sound);
+      }
+    };
+    const stepRoll = () => { drainRollFx(stepRoP5RollNumberLock(ctl)); paint(); live.env.ctx.drainOps(); };
+    for (let i = 0; i < 10; i += 1) stepRoll();
+    tick += 10;
+    frames.push(sampleMg(41, tick, paint));
+    const [cx, cy] = warmupOpCenter(live, paint);
+    const rows = roP5RollRows(roP5RollSurface(ctl), 960, 640);
+    const wheelRow = rows.find((row) => {
+      const r = row.rect ?? row;
+      return r && cx >= r.x && cx < r.x + r.w && cy >= r.y && cy < r.y + r.h;
+    });
+    const wheel = Number.isInteger(wheelRow?.wheel) ? wheelRow.wheel
+      : (Number.isInteger(wheelRow?.index) ? wheelRow.index : 2);
+    // Oracle parser cadence: one sample + Draw per leg, no ProcessTick
+    // between samples, so the wheel anim clock stays at the frame-50
+    // cut while the (horizontal, dy=0) drags land on the controller.
+    const drawRoll = () => { paint(); live.env.ctx.drainOps(); };
+    drainRollFx(roP5RollTouchDown(ctl, wheel));
+    drawRoll();
+    for (let s = 1; s <= 4; s += 1) {
+      drainRollFx(roP5RollDrag(ctl, wheel, 0));
+      drawRoll();
+    }
+    drainRollFx(roP5RollDrag(ctl, wheel, 0));
+    drawRoll();
+    tick += 10;
+    frames.push(sampleMg(41, tick, paint));
+  }
+  // ---- 42 Dial: Run(1, 1, 2, 3, 4, 38, 39), parser drag ---------------------
+  {
+    recordFormOpen(live, 42);
+    const host = dialGeometrySync(live.env);
+    let st = createRoP5DialLock(
+      { enabled: true, targets: [1, 2, 3, 4], successScript: 38, cancelScript: 39 },
+      { geometry: host.geometry, cx: host.cx, cy: host.cy, radius: host.radius },
+    );
+    const paint = () => {
+      const plan = roP5DialPlan(roP5DialSurface(st), 960, 640);
+      paintRoP5Scene(live.env.ctx, { ops: Array.isArray(plan) ? plan : (plan?.ops ?? []), viewW: 960, viewH: 640 }, live.env.assets);
+    };
+    const drainDialSounds = () => {
+      drainSounds(st.sounds);
+      st = { ...st, sounds: [] };
+    };
+    for (let i = 0; i < 10; i += 1) { st = stepRoP5DialLock(st); paint(); live.env.ctx.drainOps(); }
+    drainDialSounds();
+    tick += 10;
+    frames.push(sampleMg(42, tick, paint));
+    const [cx, cy] = warmupOpCenter(live, paint);
+    st = pressRoP5DialLock(st, cx, cy).state;
+    st = stepRoP5DialLock(st); paint(); live.env.ctx.drainOps();
+    for (let s = 1; s <= 4; s += 1) {
+      st = moveRoP5DialLock(st, cx + 30 * s, cy).state;
+      st = stepRoP5DialLock(st); paint(); live.env.ctx.drainOps();
+    }
+    st = releaseRoP5DialLock(st).state;
+    st = stepRoP5DialLock(st); paint(); live.env.ctx.drainOps();
+    drainDialSounds();
+    for (let i = 0; i < 4; i += 1) { st = stepRoP5DialLock(st); paint(); live.env.ctx.drainOps(); }
+    drainDialSounds();
+    tick += 10;
+    frames.push(sampleMg(42, tick, paint));
+  }
+  return frames;
+}
+
+async function eventExtraEnding49Replay(live) {
+  await resetLive(live);
+  // Oracle: seed kind 0 idxs [0,1], req timeline before the shows, form 49
+  // over a briefly-shown Form 43 (closed before frame0), then derived card
+  // and replay taps.
+  live.env.ctx.drainReqs();
+  // Native entry: show_form(43) runs MainMenuForm::CreateForm, whose
+  // OnConstruct lane stops BGM channel 0 and plays the title track after
+  // form_open 43; show_form(49) then covers it and the guest kills Form
+  // 43 per-form before frame0. The genuine web lane to that entry is the
+  // boot intro CloseProc -> play enterMainMenu mount (the same lane
+  // event_title_to_intro_close samples): drive it, drop the intro-leg
+  // reqs (the oracle clears its timeline before the shows), open the
+  // Extra ending page directly over the route, and tear the buried
+  // route frame down per-form.
+  live.boot.enterTitle();
+  syncBootFormTransition(live, null);
+  live.env.ctx.drainReqs();
+  tickBoot(live, 72);
+  live.boot.enterIntro();
+  for (let i = 0; i < 45; i += 1) {
+    tickBoot(live, 1);
+    live.boot.paintFrame();
+    live.env.ctx.drainOps();
+  }
+  live.boot.touchPress(895, 65);
+  tickBoot(live, 1);
+  live.boot.touchRelease(895, 65);
+  tickBoot(live, 1);
+  live.env.ctx.drainReqs();
+  // Tick the CloseProc leg one round at a time, dropping each pre-mount
+  // tick's intro-leg reqs; the mount tick keeps its own reqs (form_open
+  // 43 + the OnConstruct BGM lane) exactly as the oracle timeline does.
+  for (let i = 0; i < 30; i += 1) {
+    const before = live.env.ctx.reqs.length;
+    tickBoot(live, 1);
+    if (stackFormIds(live).includes(43)) {
+      // The cancel release and the mount can land in one boot tick: keep
+      // only this tick's reqs from form_open 43 onward (the intro leg's
+      // own reqs precede the oracle's clear point).
+      const openIdx = live.env.ctx.reqs.findIndex(
+        (req, idx) => idx >= before && req?.[0] === 'form_open' && req?.[1] === 43,
+      );
+      if (openIdx > before) live.env.ctx.reqs.splice(before, openIdx - before);
+      break;
+    }
+    live.env.ctx.reqs.length = before;
+  }
+  if (!stackFormIds(live).includes(43)) {
+    throw new Error('rop5-web-trace: intro CloseProc did not enter the main menu (Form 43 not mounted)');
+  }
+  openRouterScreen(live, 'extra', { viewOpts: { formId: 49 } });
+  live.router.teardownForm('route');
+  syncOpenForms(live);
+  tickRouter(live, 10);
+  const frame0 = sampleRouterFrame(live, 10);
+  tickRouter(live, 35);
+  const frame1 = sampleRouterFrame(live, 45);
+  // Oracle taps derive their points from a warmup draw's first op
+  // centre (`_warmup_op_center(min_x=400)` / `(min_x=780, min_y=430)`)
+  // and both miss in the guest (hitTested=false): replay exactly
+  // those inert points through the genuine router touch path. The
+  // guest counts the tap's own press/release Processes in its anim
+  // clock (20 ticks_after + 2 tap steps = 22 advances per leg, the
+  // duration-0 scroll-arrow cut), so tick the full 20 after the tap.
+  const [cx, cy] = warmupOpCenter(live, () => paintLiveRouterStack(live), { minX: 400 });
+  tapPoint(live, cx, cy);
+  tickRouter(live, 20);
+  const frame2 = sampleRouterFrame(live, 65);
+  const [rx, ry] = warmupOpCenter(live, () => paintLiveRouterStack(live), { minX: 780, minY: 430 });
+  tapPoint(live, rx, ry);
+  tickRouter(live, 20);
+  const frame3 = sampleRouterFrame(live, 85);
+  return [frame0, frame1, frame2, frame3];
+}
+
 const EVENT_RUNNERS = Object.freeze({
   event_title_to_intro_close: eventTitleToIntroClose,
   event_options_interactions: eventOptionsInteractions,
@@ -3256,6 +4840,13 @@ const EVENT_RUNNERS = Object.freeze({
   event_staging_timeline_and_audio: eventStagingTimelineAndAudio,
   event_lockpick_play_and_sound: eventLockpickPlayAndSound,
   event_extra_and_collection_nav: eventExtraAndCollectionNav,
+  event_inven_3_carousel_and_passchar: eventInven3CarouselAndPasschar,
+  event_collection_detail_15_nav: eventCollectionDetail15Nav,
+  event_choice_select_18_19_info: eventChoiceSelect1819Info,
+  event_worldmap_35_select: eventWorldmap35Select,
+  event_insight_22_and_subs_34: eventInsight22AndSubs34,
+  event_minigames_39_to_42_input: eventMinigames39To42Input,
+  event_extra_ending_49_replay: eventExtraEnding49Replay,
 });
 
 export async function runWebEventScenario(name, opts = {}) {

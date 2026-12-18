@@ -168,6 +168,93 @@ export function roP6CutAtTick(cuts, tick) {
 }
 
 /**
+ * Total guest ticks one data's cut list occupies (NextCut @0x24dc44: cut k
+ * shows for duration[k]+1 ticks; the list wraps after the sum).
+ * @param {Array<{duration:number}> | null | undefined} cuts parsed cuts.
+ * @returns {number} period in ticks (0 when the list is unusable).
+ */
+export function rop6CutPeriodTicks(cuts) {
+  if (!Array.isArray(cuts) || cuts.length === 0) return 0;
+  let period = 0;
+  for (const c of cuts) period += (Number.isInteger(c?.duration) ? c.duration : 0) + 1;
+  return period;
+}
+
+/**
+ * One slot's cut list through a parsed-set lookup (null when the slot is a
+ * none slot or its data does not resolve).
+ * @param {{set:number, data:number} | null | undefined} slot one record pair.
+ * @param {(setNo: number) => any} parsedFor parsed sprite-set loader.
+ * @returns {Array<{duration:number}> | null}
+ */
+export function rop6SlotCuts(slot, parsedFor) {
+  if (!slot || !Number.isInteger(slot.set) || slot.set < 0 || slot.set === 0xffff
+    || !Number.isInteger(slot.data) || slot.data < 0 || slot.data === 0xffff) return null;
+  if (typeof parsedFor !== 'function') return null;
+  let parsed = null;
+  try { parsed = parsedFor(slot.set); } catch { return null; }
+  const data = parsed && Array.isArray(parsed.spriteDatas) ? parsed.spriteDatas[slot.data] : null;
+  return data && Array.isArray(data.cuts) && data.cuts.length > 0 ? data.cuts : null;
+}
+
+/**
+ * Genuine `cflUiSpriteGroup::ProcessTick @0x246e14` settle for a steady
+ * blit: a group constructed in state 0 (slot 0, appear) auto-advances to
+ * state 1 (slot 1, steady/rest) when slot 0's cuts finish after
+ * `sum(duration+1)` ticks (@0x246e7a NextCut one-shot @0x24dc44), and slot 1
+ * then steps at the REMAINING tick count. A group whose slot 0 resolves
+ * nothing starts at state 1 (Construct fallback @0x247088-9e). Callers that
+ * blit a fixed (set, data) at the full guest tick must pass the settled
+ * tick, not the raw one — e.g. HUD _sgMenuBut (slot0 data 1, 9 ticks) at
+ * tick 45 shows rest data 0 at tick 36 (cut 18), never tick 45 (cut 22).
+ * @param {Array<{set:number,data:number}>} slots the record's slot pairs.
+ * @param {number} state the driver-held state (0 or 1 for steady lanes).
+ * @param {number} tick guest ticks since the form went live.
+ * @param {(setNo: number) => any} parsedFor parsed sprite-set loader.
+ * @returns {{slot: {set:number,data:number} | null, state: number, tick: number, cutIdx: number}}
+ *   settled slot + state + surface-local tick + cut index (slot null when
+ *   the requested slot resolves no cuts).
+ */
+const ROP6_STATE_TO_SLOT = Object.freeze({ 0: 0, 1: 1, 2: 2, 3: 3, 5: 3, 4: 4 });
+
+export function rop6SettledSteady(slots, state, tick, parsedFor) {
+  const total = Number.isInteger(tick) && tick >= 0 ? tick : 0;
+  const want = Number.isInteger(state) ? state : 1;
+  const slotFor = (n) => {
+    const idx = ROP6_STATE_TO_SLOT[n];
+    return idx !== undefined && Array.isArray(slots) ? slots[idx] ?? null : null;
+  };
+  const done = (slot, st, tk) => {
+    const cuts = rop6SlotCuts(slot, parsedFor);
+    let cutIdx = 0;
+    if (cuts) { try { cutIdx = roP6CutAtTick(cuts, tk); } catch { cutIdx = 0; } }
+    return { slot, state: st, tick: tk, cutIdx };
+  };
+  const slot0 = slotFor(0);
+  const slot1 = slotFor(1);
+  const cuts0 = rop6SlotCuts(slot0, parsedFor);
+  // Single-pair records (kind-3 lanes indexed as one slot) loop their only
+  // data at the full tick — there is no appear/rest pair to settle between.
+  const singlePair = !Array.isArray(slots) || slots.length <= 1 || !slot1
+    || (slot1.set === 0xffff && slot1.data === 0xffff);
+  if (singlePair) {
+    const slot = slotFor(want) ?? slot0;
+    return done(slot, want, total);
+  }
+  if (!cuts0) {
+    // Construct fallback: no appear data -> steady state 1 at the full tick.
+    return done(want === 0 ? slot1 : (slotFor(want) ?? slot1), want === 0 ? 1 : want, total);
+  }
+  // Groups construct in state 0 (@0x24708a) and auto-advance to state 1
+  // when slot 0's cuts finish (@0x246e7a): the steady loop therefore runs
+  // at tick - period(slot0), whichever steady state the driver holds.
+  const slot0Ticks = rop6CutPeriodTicks(cuts0);
+  if (total < slot0Ticks) return done(slot0, 0, total);
+  const slot = slotFor(want) ?? slot1;
+  return done(slot, want === 0 ? 1 : want, total - slot0Ticks);
+}
+
+/**
  * A sprite data's frame parts AT a guest tick (the stepper through
  * `roP6CutAtTick`; parts carry their link index so callers can apply the
  * proven fillFx legs — DrawFrameImplFx honors part links @0x24d114-22).

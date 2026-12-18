@@ -12,8 +12,8 @@
 | ID | 작품명 | 진입 URL | 해상도/방향 | VM/UI 패밀리 | 자산 파일/바이트 | `src/packs/ropN/` 모듈 수 | Host 레인 수 | PatchPolicy ID 수 | 오프라인 정책 |
 |---:|---|---|---|---|---|---:|---:|---:|---|
 | 1 | 검은방 | `?game=1` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 공용 도메인 렌더/UI | `assets/` 719파일 / 7,910,140 B | 27 | 19 | 403 사이트 (`ROP1-B01..B410`) | 로컬 전용, 클라우드 세이브 영구 보류(미배선) |
-| 2 | 검은방 2 | `?game=2` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets2/` 1,358파일 / 11,703,521 B | 85 | 15 | 25 (`ROP2-B01..B25`) | 로컬 저장 기본값(`storageMode: 'local'`) |
-| 3 | 검은방 3 | `?game=3` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets3/` 1,712파일 / 15,123,785 B | 97 | 16 | 33 (`ROP3-B01..B32` + `ROP3-D1`) | `ROP3-D1` 로컬 오프라인 서비스(종류 0·1·4·5) |
+| 2 | 검은방 2 | `?game=2` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets2/` 1,358파일 / 11,703,521 B | 85 | 15 | 26 (`ROP2-B01..B26`) | 로컬 저장 기본값(`storageMode: 'local'`) |
+| 3 | 검은방 3 | `?game=3` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets3/` 1,712파일 / 15,123,785 B | 98 | 16 | 36 (`ROP3-B01..B35` + `ROP3-D1`) | `ROP3-D1` 로컬 오프라인 서비스(종류 0·1·4·5) |
 | 4 | 검은방 4 | `?game=4` | 400×240 가로 (`landscape`) | EventMgr VM 조합 코어 + 프레임 호스트 | `assets4/` 2,056파일 / 45,690,331 B | 162 | 9 | 35 (`ROP4-B01..B33` + `ROP4-D01..D02`) | `ROP4-D01` 로컬 응답(종류 0·1·2·4·5·6·20·21) |
 | 5 | 회색도시 | `?game=5` | 960×640 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT | `assets5/` 6,004파일 / 419,390,288 B | 59 | 5 | 22 (`ROP5-B01..B22`) | 로컬 NetCB 스텁 정책 50개 콜백(`core/net.js`) |
 | 6 | 회색도시 2 | `?game=6` | 1280×768 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT/SLM | `assets6/` 14,973파일 / 1,165,367,535 B | 118 | 14 | 24 (`ROP6-B01..B24`) | 로컬 오프라인 서버 재현(`core/offline-server.js`) |
@@ -57,7 +57,7 @@
 - **디렉터리와 Host 레인(15).** 루트 2 + `core/` 27 + `host/` 15 + `render/` 20 + `resources/` 3 + `ui/` 18 = 85파일이다.
   `host/boot.js` · `host/frame-loop.js` · `host/input-router.js` · `host/inspect-console.js` · `host/menus.js` · `host/minigames.js` · `host/options.js` · `host/quick-menu.js` · `host/run-lifecycle.js` · `host/save-flows.js` · `host/session-bridge.js` · `host/session.js` · `host/stack.js` · `host/state.js` · `host/world-input.js`
 - **렌더·오디오·저장·UI.** `core/vm.js`가 EventMgr 조합 코어 위에 오피코드 너비(`core/opcode.js`)와 시나리오(`core/scenario.js`)를 얹고, `render/`가 방·제목·선택·텍스트박스 등을, `ui/`가 메뉴·퀵메뉴·네트 관리를 맡는다. 런처 `bootPack2()`는 기본 저장 방식을 `storageMode: 'local'`로 지정한다. 네이티브 세이브 레코드 3종(`at` 508B·`ia` 25B·`sob` 12B)은 `core/saves.js`가 순수 코덱으로 직렬화한다(브라우저 사본은 평문 레이아웃을 유지한다).
-- **PatchPolicy와 오프라인.** `src/packs/rop2/core/patches/policy.js`의 `ROP2_APPROVED_PATCHES`가 `ROP2-B01..B25` 25규칙을 선언한다. 저장 실패를 성공으로 거짓 표시하지 않는 등의 거동 보정이 `patched` 기본값 아래에서 발화하고, `strict-original`은 원본 ARM32 거동을 재현한다.
+- **PatchPolicy와 오프라인.** `src/packs/rop2/core/patches/policy.js`의 `ROP2_APPROVED_PATCHES`가 `ROP2-B01..B26` 26규칙을 선언한다. 저장 실패를 성공으로 거짓 표시하지 않는 등의 거동 보정이 `patched` 기본값 아래에서 발화하고, `strict-original`은 원본 ARM32 거동을 재현한다.
 - **감사·원장.** [rop2 클린룸 감사](rop2-cleanroom-audit.md) · [rop2 원본 버그 후보](rop2-original-bug-candidates.md) · [rop2 원본 버그 수정](rop2-original-bug-fixes.md) · [rop2 실동선 패리티 감사](rop2-live-parity-audit.md)
 
 ### Pack 3 — 검은방 3 (Room of Prey 3)
@@ -76,7 +76,7 @@
 - **디렉터리와 Host 레인(16).** 루트 2 + `core/` 30 + `host/` 16 + `render/` 35 + `resources/` 5 + `ui/` 9 = 97파일이다. 방 설명자는 `resources/hud-descriptor.js`에서 온 HUD 기술자(`ROP3_HUD_DESCRIPTOR`)를 재노출한다.
   `host/art-saves.js` · `host/boot.js` · `host/collection-front.js` · `host/frame-loop.js` · `host/input-router.js` · `host/menus-shell.js` · `host/minigames.js` · `host/notebook.js` · `host/quick-menu.js` · `host/room-paint.js` · `host/run-lifecycle.js` · `host/session-bridge.js` · `host/session.js` · `host/stack.js` · `host/state.js` · `host/world-input.js`
 - **렌더·오디오·저장·UI.** `render/` 35파일이 방·전투·수집·크레딧·노트북·HUD·선택 바 등을 그리고, `core/audio-policy.js`가 씬 헤더 음악 바이트를 BGM으로 해석한다. 퀵메뉴·노트북·컬렉션 프론트는 전용 호스트 레인이 맡는다.
-- **PatchPolicy와 오프라인.** `src/packs/rop3/core/patches/policy.js`의 `ROP3_APPROVED_PATCHES`는 `ROP3-B01..B32` 32규칙과 오프라인 결정 `ROP3-D1`을 선언한다. `ui/offline-service.js`(`ROP3_OFFLINE_POLICY`)가 종류 0 랭킹(로컬 기록만)·1 캐시 구매(즉시 성공)·4 SMS 동의·5 설문(로컬 서버 날짜)을 로컬로 답한다.
+- **패치와 오프라인 서비스.** `src/packs/rop3/core/patches/policy.js`에 `ROP3-B01..B35`와 오프라인 결정 `ROP3-D1`을 등록했다. `patched`에서 랭킹과 설문 제출, 상점 구매, SMS 동의, 날짜 요청은 브라우저 안에서 처리한다. 구매 결과는 저장에 성공해야 반영된다. `strict-original`은 해당 요청에 원본의 실패 화면을 표시한다. 어느 모드도 외부 서버를 호출하지 않는다.
 - **감사·원장.** [rop3 클린룸 감사](rop3-cleanroom-audit.md) · [rop3 원본 버그 후보](rop3-original-bug-candidates.md) · [rop3 원본 버그 수정](rop3-original-bug-fixes.md) · [rop3 실동선 패리티 감사](rop3-live-parity-audit.md)
 
 ### Pack 4 — 검은방 4 (Room of Prey 4)

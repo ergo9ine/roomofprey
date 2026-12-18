@@ -1,5 +1,5 @@
 // Consolidated unit suite (6 source files): tests/unit/rop3/rop3-domain-p1.test.js
-import { setActiveRoP3PatchPolicy as __p3StrictSet, STRICT_ROP3_PATCH_POLICY as __p3StrictPol } from '../../../src/packs/rop3/core/patches/policy.js';
+import { createRoP3PatchPolicy } from '../../../src/packs/rop3/core/patches/policy.js';
 import { describe as __suiteDescribe } from 'node:test';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { advanceRoP3Audio, BGM_ID_MAX, BGM_OP, BGM_RECORD_NAMES, BGM_RELEASE_OP, BGM_SCENE_DEFAULT, BGM_STOP, BGM_TRACK_COUNT, bgmSrc, createRoP3AudioAdapter, HOST_CUES, initialRoP3AudioState, resolveSceneMusic, SFX_OP, SFX_RECORD_NAMES, SFX_TRACK_COUNT, sfxSrc, signed8, validateRoP3AudioState, VOLUME_LEVEL_INIT, VOLUME_NATIVE_SCALE, withBgmEnabled, withSfxEnabled } from '../../../src/packs/rop3/core/audio-policy.js';
@@ -338,10 +338,12 @@ async function driveUntil(pred, maxFrames, label) {
   if (!pred()) throw new Error(`rop3 host: ${label} not reached in ${maxFrames} frames`);
 }
 
-__p3StrictSet(__p3StrictPol);
+// The board, survey and late-response checks require the local service.
+const hostParityPolicy = createRoP3PatchPolicy('strict-original', { 'ROP3-D1': true });
+setActiveRoP3PatchPolicy(hostParityPolicy);
 const { bootPack3 } = await import("../../../src/packs/rop3/index.js?__m=0");
-await bootPack3();
-after(() => __p3StrictSet(null));
+await bootPack3({ patchPolicy: hostParityPolicy });
+after(() => setActiveRoP3PatchPolicy(null));
 
 const { ROP3_MAINMENU_ROWS } = await import("../../../src/packs/rop3/render/mainmenu.js");
 const { ACT_BASE, loadTouchLayouts } = await import("../../../src/packs/rop3/resources/touch-layout.js");

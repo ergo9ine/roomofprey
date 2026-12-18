@@ -48,7 +48,7 @@ export const ROP6_SPRITEGROUP_STATE_TO_SLOT = Object.freeze({ 0: 0, 1: 1, 2: 2, 
  * @property {number} spriteSetId
  * @property {number} spriteIndex
  * @property {TreeSlot[] | null} slots
- * @property {number} groupIndex
+ * @property {number} parentLinkOffset
  * @property {number} soundNameOffset
  * @property {string | null} soundName
  * @property {number} state
@@ -190,7 +190,7 @@ function baseNode(control, regIndex, ctx, rect) {
     spriteSetId: tailFieldOf(control, kind, 'spriteSetId', -1),
     spriteIndex: tailFieldOf(control, kind, 'spriteIndex', -1),
     slots: slotsOf(control, kind),
-    groupIndex: kind === 4 ? intOf(control?.tail?.groupIndex, -1) : -1,
+    parentLinkOffset: kind === 4 ? intOf(control?.tail?.parentLinkOffset, -1) : -1,
     soundNameOffset: kind === 4 ? intOf(control?.tail?.soundNameOffset, -1) : -1,
     soundName: soundNameOf(control, ctx.infoBytes),
     state: initialStateOf(control, kind, ctx.defaultState),
@@ -411,7 +411,7 @@ function snapshotNode(node) {
     spriteSetId: node.spriteSetId,
     spriteIndex: node.spriteIndex,
     slots: node.slots ? node.slots.map((slot) => ({ ...slot })) : null,
-    groupIndex: node.groupIndex,
+    parentLinkOffset: node.parentLinkOffset,
     soundNameOffset: node.soundNameOffset,
     soundName: node.soundName,
     state: node.state,

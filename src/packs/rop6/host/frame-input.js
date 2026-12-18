@@ -164,7 +164,11 @@ function installTitlePainter(c) {
     clearFrame();
     const titleHosts = c.titleHosts;
     if (!titleHosts || !ctx2d) return null;
-    const listAll = titleHosts.formHost.drawList(c.tkRun);
+    // Title loops run on the title form's own age (first paint = age 0),
+    // not the global run clock spent loading/booting before landing.
+    if (c.vpfOpenedAt && c.vpfOpenedAt.title == null) c.vpfOpenedAt.title = c.tkRun;
+    const titleTick = typeof c.rop6VpfTickFor === 'function' ? c.rop6VpfTickFor('title') : c.tkRun;
+    const listAll = titleHosts.formHost.drawList(titleTick);
     c.rop6VpfTickNote();
     const list = { formId: listAll.formId, calls: listAll.calls.filter((call) => !call.live), stats: listAll.stats };
       const key = rop6DpTitleKey(list);
@@ -1129,6 +1133,11 @@ function installBacklogPaint(c) {
     ctx2d.fillRect(0, 0, canvas.width, canvas.height);
     const backlogArt = rop6BacklogArt();
     let btick = 0;
+    // Backlog art rests at state 1 on the backlog age: settle the appear ->
+    // steady clock (same lane the trace painter settles).
+    const blitBacklog = (/** @type {any} */ slots, /** @type {{x:number,y:number}} */ origin) => {
+      (c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit)(slots, 1, origin, btick);
+    };
     // [P1-11] Form-29 chrome FIRST (`[464, 112]`: the red `지난글` spine +
     // close bar): the log content paints over it, so the spine/overlay
     // chrome can never cover the rows.
@@ -1145,7 +1154,7 @@ function installBacklogPaint(c) {
           if (!o) continue;
           let slots = null;
           try { slots = roP6SpriteSlots7(backlogArt.f29.bytes, off); } catch { slots = null; /* expected: missing slots skip the blit */ }
-          c.rop6VpfSteadyBlit(slots, 1, { x: o.x, y: o.y }, btick);
+          blitBacklog(slots, { x: o.x, y: o.y });
         }
       } catch { /* expected: art lags a frame; the content still paints */ } finally {
         ctx2d.restore();
@@ -1172,7 +1181,7 @@ function installBacklogPaint(c) {
         for (const r of livePlan.rows || []) {
           const voiceRect = r.voiceSpriteRect ?? r.voiceRect;
           if (!voiceRect) continue;
-          c.rop6VpfSteadyBlit(voiceSlots, 1, { x: voiceRect.x, y: voiceRect.y }, btick);
+          blitBacklog(voiceSlots, { x: voiceRect.x, y: voiceRect.y });
         }
       } catch { /* expected: art lags a frame; the content already painted */ } finally {
         ctx2d.restore();

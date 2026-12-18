@@ -2926,10 +2926,14 @@ test('thm editor: bar twins follow __ChangeItemEditMode @0x231a3c', () => {
     assert.equal(tm.tap(640, 141).intent, 'theater-back');
     run(tm, 3);
   }
-  // BG's centre (640,729.5) opens content 12: BG is hidden and Sound's rect 433..641 is on top.
+  // BG's centre (640,729.5) opens content 17 under the exact raw Form 54
+  // bounds (1_53.bin): Sound's touch twin m_pnlBottomBar_Touch_SoundBtn is
+  // {431,691,208,77} (half-open x 431..639) and Delay's twin starts at x=639,
+  // so x=640 lands on Delay (content 17), not Sound (content 12). BG's twin
+  // {512,691,252,77} spans the point but Delay is on top.
   const over = cat54(tm, 'BG');
   assert.equal(over.intent, 'theater-script-new');
-  assert.equal(over.content, 12);
+  assert.equal(over.content, 17);
   assert.equal(tm.tap(640, 141).intent, 'theater-back');
   run(tm, 3);
 });

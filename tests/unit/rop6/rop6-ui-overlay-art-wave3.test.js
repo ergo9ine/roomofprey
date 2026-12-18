@@ -77,15 +77,16 @@ test('P6-UI-05/19: paintRop6CiOps clips clipped art and paints notice banners', 
     fallbackText: (...args) => fallbacks.push(args),
   });
 
-  // The two clipped draws each open a clip path on their own rect; the plain
-  // `rect` op does not (no clip on it).
+  // The bg veil opens the viewport clip first; the two clipped draws each
+  // open a clip path on their own rect; the plain `rect` op does not.
   const clipRects = calls.filter((c) => c[0] === 'rect').map((c) => c.slice(1));
   assert.deepEqual(clipRects, [
+    [0, 0, 1280, 768],
     [spriteClip.x, spriteClip.y, spriteClip.w, spriteClip.h],
     [bannerClip.x, bannerClip.y, bannerClip.w, bannerClip.h],
   ]);
-  assert.equal(calls.filter((c) => c[0] === 'beginPath').length, 2);
-  assert.equal(calls.filter((c) => c[0] === 'clip').length, 2);
+  assert.equal(calls.filter((c) => c[0] === 'beginPath').length, 3);
+  assert.equal(calls.filter((c) => c[0] === 'clip').length, 3);
   const saves = calls.filter((c) => c[0] === 'save').length;
   const restores = calls.filter((c) => c[0] === 'restore').length;
   assert.ok(saves >= 5, `outer layer + clip wraps + notice plates (${saves})`);
@@ -129,27 +130,24 @@ function summaryScreen() {
   };
 }
 
-test('P6-UI-18: paintRoP6SummaryPlan paints the opaque film backing via target.fillRect', () => {
+test('P6-UI-18: paintRoP6SummaryPlan draws the filmBg sprite, never a synthetic backing plate', () => {
   const plan = planRoP6SummaryPaint(summaryScreen());
-  const backing = plan.ops.find((o) => o.t === 'backing');
-  assert.ok(backing, 'backing op present');
+  assert.equal(plan.ops.some((o) => o.t === 'backing'), false, 'no synthetic backing op: filmBg owns the area');
+  const filmBg = plan.ops.find((o) => o.t === 'blob' && o.name === 'filmBg');
+  assert.ok(filmBg, 'filmBg sprite op present');
   const fills = [];
+  const blobs = [];
   const target = {
-    // createPlanPaintContext contract: (x, y, w, h, packedArgb|css)
     fillRect: (x, y, w, h, argb) => fills.push([x, y, w, h, argb]),
     text: () => {},
     still: () => {},
-    blitBlob: () => {},
+    blitBlob: (off) => blobs.push(off),
   };
   const result = paintRoP6SummaryPlan(plan, target, { still: () => ({ w: 1, h: 1 }), blob: () => ({}) });
-  assert.equal(result.painted.backing, 1);
+  assert.equal(result.painted.backing, 0);
   assert.equal(result.refused.length, 0, `no refusals (${result.refused.join(',')})`);
-  assert.equal(fills.length, 1, 'only the backing op fills through the context');
-  assert.deepEqual(fills[0].slice(0, 4), [
-    ROP6_SUMMARY_BACKING.x, ROP6_SUMMARY_BACKING.y, ROP6_SUMMARY_BACKING.w, ROP6_SUMMARY_BACKING.h,
-  ]);
-  assert.equal(fills[0][4], ROP6_SUMMARY_BACKING.color);
-  assert.equal((fills[0][4] >>> 24) & 0xff, 0xff, 'backing color stays opaque ARGB');
+  assert.equal(fills.length, 0, 'no synthetic fill plate when real art resolves');
+  assert.ok(blobs.includes(filmBg.off), 'filmBg sprite painted through blitBlob');
 });
 
 function episodeHost(calls) {

@@ -166,7 +166,7 @@ const LIVE_CHECKS = Object.freeze({
     assertSetsWarm(seen, [422, 423, ...Array.from({ length: 22 }, (_, i) => 424 + i)], 'worldmap live');
     assertImagesWarm(seen, Array.from({ length: 10 }, (_, i) => `465:${i}`), 'worldmap live');
     assert.ok(dataOf(seen, 423).includes(0), 'worldmap live paints SET_423:0 Seoul map');
-    assert.ok(dataOf(seen, 422).includes(0), 'worldmap live paints the SET_422:0 rail');
+    assert.ok(dataOf(seen, 422).includes(23), 'worldmap live paints the SET_422:23 vignette corner');
   },
   inquiry(seen) {
     assertSetsWarm(seen, [67, 201, 289, 564, 918], 'inquiry live');
@@ -180,7 +180,7 @@ const LIVE_CHECKS = Object.freeze({
   insight(seen, rec) {
     assertSetsWarm(seen, [31, 37, 67, 564], 'insight live');
     assert.ok(dataOf(seen, 31).includes(104), 'insight live paints the 31:104 background');
-    assert.ok(rec.texts.some((entry) => entry.text === '통찰'), 'insight live paints 통찰');
+    assert.ok(dataOf(seen, 31).includes(86), 'insight live paints the 31:86 통찰 button art');
   },
 });
 
@@ -332,8 +332,9 @@ test('w3-integration 2: extra opens on the Form 48 hub then enters the native En
   // Locked row refusal (no unlocks supplied): selection stays closed.
   const firstItem = endingRows.find((row) => row.kind === 'item');
   assert.ok(firstItem && firstItem.unlocked === false, 'Ending rows start locked without unlocks');
-  const ix = Math.round(firstItem.rect.x + firstItem.rect.w / 2);
-  const iy = Math.round(firstItem.rect.y + firstItem.rect.h / 2);
+  const hit = firstItem.hitRect ?? firstItem.rect;
+  const ix = Math.round(hit.x + hit.w / 2);
+  const iy = Math.round(hit.y + hit.h / 2);
   router.press(ix, iy);
   const itemReleased = router.release(ix, iy);
   assert.equal(itemReleased.handled, true, 'locked item row still answers the touch');
@@ -377,6 +378,11 @@ test('w3-integration 3: stack dispatches collection/worldmap/inquiry/subs/insigh
   for (const screen of ['collection', 'worldmap', 'inquiry', 'subs', 'insight']) {
     for (const live of [true, false]) {
       const { router, tables } = await openedRouter(screen);
+      // Form 35 opens in its entry state (no backdrop until the
+      // 36-tick fade-in settles); tick past it before painting.
+      if (screen === 'worldmap') {
+        for (let i = 0; i < 45; i += 1) router.tick();
+      }
       const seen = [];
       const rec = paintRouter(router, tables, live ? recordingAssets(seen) : null);
       const mode = live ? 'live' : 'headless';

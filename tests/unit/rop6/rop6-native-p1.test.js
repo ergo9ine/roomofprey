@@ -633,7 +633,7 @@ const { byId, blobs, info: UIINFO } = loadForms();
 test('the talk form (2) exposes a real, visible, release-inside advance target', () => {
   const adv = roP6TalkAdvanceTarget(byId(ROP6_TALK_FORM));
   assert.equal(adv.offset, ROP6_TALK_ADVANCE_OFFSET, '@836 Panel (forms.js id 2 driver EventTalk @0x163e99)');
-  assert.deepEqual(adv.rect, { x: 0, y: 0, w: 1281, h: 769 }, 'runtime full-frame band, +1 fma artifact on w/h');
+  assert.deepEqual(adv.rect, { x: 0, y: 0, w: 1280, h: 768 }, 'runtime full-frame band (zoom-1.0 band store = authored)');
   assert.equal(adv.visibleWithoutShow, true, 'authored id 0x4001 (bit15 clear) — no Show needed to advance');
   assert.throws(() => roP6TalkAdvanceTarget(byId(3)), (e) => e.code === 'rop6-ui-not-talk-form');
 });
@@ -678,8 +678,8 @@ test('the Sel2/Sel3 forms ship authored-hidden answer rows that a shown tap reac
   assert.equal(two.length, 2, 'form 4 has 2 answer cells');
   assert.equal(three.length, 3, 'form 5 has 3 answer cells');
   assert.ok(two.every((r) => r.authoredHidden), 'id-word 0xc001 (bit15) — revealed only at Show');
-  assert.deepEqual(two.map((r) => r.rect.y), [175, 297], 'rows stack in authored order @664/@696');
-  assert.deepEqual(three.map((r) => r.rect.y), [139, 241, 343], 'three rows @832/@864/@896');
+  assert.deepEqual(two.map((r) => r.rect.y), [175, 296], 'rows stack in authored order @664/@696');
+  assert.deepEqual(three.map((r) => r.rect.y), [139, 241, 342], 'three rows @832/@864/@896');
   assert.throws(() => roP6ChoiceRows(byId(2)), (e) => e.code === 'rop6-ui-not-select-form');
 });
 
@@ -902,7 +902,7 @@ test('openRoP6Seam returns named info (never throws) for the motion parks and mo
 
 // ------------------------------------------------------- P6-S costume economy
 test('the costume store replicates GameSwitch GetCosData/SetCosData byte lanes', () => {
-  const st = createRoP6CostumeStore({ charCount: 2 });
+  const st = createRoP6CostumeStore({ charCount: 2, theater: false });
   // fresh: wear memset 0 (@0x151e6a), buy memset -1 (@0x151e72)
   assert.equal(st.getCosData(0, 0, 0), 0, 'fresh head wear 0');
   assert.equal(st.wear.length, 2 * 2, 'wear i32[2*charCount] (2 slots/char @0x151ede)');
@@ -957,7 +957,7 @@ test('the costume save lane is byte-exact (4 + 16*charCount) and round-trips', (
 test('the costume screen (real form 20) equips by a real tap once owned, stays locked fresh', () => {
   const form = byId(ROP6_COSTUME_FORM);
   assert.equal(form.formId, 20, 'registry row 20 is cBaseFormCharacterMenu');
-  const store = createRoP6CostumeStore({ charCount: 2 });
+  const store = createRoP6CostumeStore({ charCount: 2, theater: false });
   const cs = mountRoP6CostumeScreen(form, { store, charIndex: 0 });
   // role cells all authored-visible (id 0x4001), pinned against the array length.
   const authored = cs.authoredControls.map((c) => c.offset);
@@ -1210,8 +1210,8 @@ test('the EpisodeMenu screen (real form 28) mounts, activates a control, and pub
   assert.equal(em.driver, 'EpisodeMenu');
   assert.equal(em.controls.length, 31, 'shown touchable roster (fixture-pinned)');
   assert.equal(em.rows.length, 24);
-  // a real tap inside the mission-list panel (the big (130,244,980,508) cell):
-  const list = em.controls.find((c) => c.rect.w === 980 && c.rect.h === 508);
+  // a real tap inside the mission-list panel (the big (130,244,979,507) cell):
+  const list = em.controls.find((c) => c.rect.w === 979 && c.rect.h === 507);
   assert.ok(list, 'the list-area panel ships in the shown roster');
   const p = rop6FindTapPointFor(em.screen, list.offset);
   assert.ok(p, 'the list-area cell resolves through the real hit-test');
@@ -1387,11 +1387,11 @@ test('roP6EpisodeStartApply calls session.startEpisode({epiNum, goalIdx}) - and 
 test('P6-AX: the mission-list geometry is the blob + the ScrollContainer math (viewport, rowH, twins, scroll window)', () => {
   const mount = mountRoP6EpisodeScreen(byId(ROP6_EPISODE_FORM), episodeModelWithGoals(), { formBytes: blobs[27], infoBytes: UIINFO, selected: 1 });
   // The viewport + row template resolve BY NAME and match the model constants.
-  assert.deepEqual(mount.listAreaCell.rect, { x: 130, y: 244, w: 980, h: 508 }, 'm_pnlMissionListArea @0x1450 ([+0x1d0]+0x28 -> Init viewport)');
-  assert.deepEqual(mount.itemCell.rect, { x: 130, y: 244, w: 980, h: 96 }, 'm_pnlMissionItem @0x1474 ([+0x1d4]+0x28 -> Init itemH)');
+  assert.deepEqual(mount.listAreaCell.rect, { x: 130, y: 244, w: 979, h: 507 }, 'm_pnlMissionListArea @0x1450 ([+0x1d0]+0x28 -> Init viewport)');
+  assert.deepEqual(mount.itemCell.rect, { x: 130, y: 244, w: 979, h: 96 }, 'm_pnlMissionItem @0x1474 ([+0x1d4]+0x28 -> Init itemH)');
   assert.deepEqual(ROP6_MISSION_LIST.viewport, { x: 130, y: 244, w: 980, h: 508 });
   assert.equal(ROP6_MISSION_LIST.rowH, 96);
-  assert.deepEqual(mount.startCell.rect, { x: 980, y: 249, w: 114, h: 85 }, 'm_pnlTouch_MissionItem_StartBtn @0x17ac — row 0, scroll 0, exactly');
+  assert.deepEqual(mount.startCell.rect, { x: 979, y: 249, w: 114, h: 85 }, 'm_pnlTouch_MissionItem_StartBtn @0x17ac — row 0, scroll 0, exactly');
   // Row 0's Start twin (model) == the template rect (blob): the offset join holds.
   const sc0 = rop6MissionScroll(8, 0);
   assert.deepEqual(rop6MissionTwinRect(rop6MissionRowRect(0, sc0), 'start'), { x: 980, y: 249, w: 114, h: 85 });
@@ -1519,7 +1519,7 @@ test('P6-AX: MainMenu continue (form 25) taps the shipped cell and resumes the S
   assert.equal(ROP6_MAINMENU_FORM, 25, 'cBaseFormMainMenu (idWord 0x940050)');
   assert.equal(ROP6_MAINMENU_CONTINUE_CELL, 'm_pnlTouch_ContinueBtn');
   const mm = mountRoP6MainMenuScreen(byId(ROP6_MAINMENU_FORM), { formBytes: blobs[24], infoBytes: UIINFO });
-  assert.deepEqual(mm.continueCell.rect, { x: 0, y: 151, w: 262, h: 88 }, 'the shipped touch cell @0xefc');
+  assert.deepEqual(mm.continueCell.rect, { x: 0, y: 151, w: 261, h: 88 }, 'the shipped touch cell @0xefc');
   const calls = [];
   const out = mm.tapContinue(100, 180, { session: { startEpisode: (x) => { calls.push(x); return { epiNum: x.epiNum, hubMap: 31 }; } }, continueEpi: 1 });
   assert.equal(out.activated, true, 'release-inside on the real hit-test');
@@ -1756,7 +1756,7 @@ test('P6-AM: the costume screen paints its rows from the REAL staged art and a r
     fetchBytes: async (rel) => new Uint8Array(fs.readFileSync(path.join(here, '..', 'public', 'assets6', rel))),
     manifest: JSON.parse(fs.readFileSync(path.join(here, '..', 'public', 'assets6', 'manifest.json'), 'utf8')),
   });
-  const store = createRoP6CostumeStore({ charCount: 2 });
+  const store = createRoP6CostumeStore({ charCount: 2, theater: false });
   const cs = mountRoP6CostumeScreen(byId(20), { store, charIndex: 0, catalog: cat });
   const list0 = cs.listing(0);
   assert.equal(list0.catalog.refusal, null, 'the catalogue refusal is RETIRED');
@@ -2265,9 +2265,9 @@ test('H-CA1: the popup host mounts once and runs show/step/tap/back/close with t
   assert.equal(pop.phase, 'shown', 'fade +10/tick to 100 (@0x18de3e-@0x18de4e)');
   const yes = pop.hits.find((h) => h.button === 'yes');
   assert.ok(yes, 'short 1 = YesNo buttons');
-  assert.deepEqual([yes.x + (yes.w >> 1), yes.y + (yes.h >> 1)], [478, 524], 'Yes = authored (-293,100,263,81) + cluster origin (640,384)');
+  assert.deepEqual([yes.x + (yes.w >> 1), yes.y + (yes.h >> 1)], [477, 524], 'Yes = authored (-294,100,262,81) + cluster origin (640,384)');
   const no = pop.hits.find((h) => h.button === 'no');
-  assert.deepEqual([no.x + (no.w >> 1), no.y + (no.h >> 1)], [821, 524], 'No = authored (50,100,263,81) + cluster origin');
+  assert.deepEqual([no.x + (no.w >> 1), no.y + (no.h >> 1)], [821, 524], 'No = authored (50,100,262,81) + cluster origin');
   const tap = host.tap(pop, 478, 524);
   assert.equal(tap.intent.type, 'rop6-popup');
   assert.deepEqual([tap.intent.pressed, tap.intent.confirm], [0, true], 'Yes -> id 0, confirm (@0x18eb70-@0x18ebce)');

@@ -242,8 +242,8 @@ test('w3-worldmap: paintRoP5WorldMap paints Seoul map + SET_422 chrome + Korean 
   // Live mode warms the Seoul map, all native pin sets, and chrome, then fills base.
   assert.deepEqual(requested, [...ROP5_WORLDMAP_REQUIRED_SETS], 'requestSet warms 423, 424..445, 422');
   assert.deepEqual(
-    { ...fills[0] }, { x: 0, y: 0, w: 960, h: 640, style: '#080b10' },
-    'opaque #080b10 base first',
+    { ...fills[0] }, { x: 0, y: 0, w: 960, h: 640, style: '#000000' },
+    'opaque #000000 base first',
   );
   assert.equal(fills.length, 2, 'only the opaque base + one black nameplate fill: no synthetic pill or cards');
   assert.equal(fills[1].style, '#000000', 'pin nameplate sits on a #000000 plate');
@@ -266,12 +266,15 @@ test('w3-worldmap: paintRoP5WorldMap paints Seoul map + SET_422 chrome + Korean 
   }
 
   // No location is selected in the default frame, so no SET_424..445
-  // location card is painted yet; SET_422 rail/vignette + camera-gated
-  // down/right arrows paint, while up/left stay hidden at cam (0,0).
+  // location card is painted yet; SET_422 vignettes + the right arrow
+  // paint, while up/down stay hidden until the player pans and left
+  // stays hidden at camX 0. The 422:0 rail plate is never drawn.
   const pinSet = 424 + locRow.loc;
   assert.deepEqual(seenData(seen, pinSet), [], 'unselected frame paints no SET_424..445 location card');
-  for (const data of [0, 6, 12, 23, 24, 25, 26]) assert.ok(seenData(seen, 422).includes(data), `422:${data} chrome`);
-  assert.ok(!seenData(seen, 422).includes(3), 'up arrow hidden at camY 0');
+  for (const data of [12, 23, 24, 25, 26]) assert.ok(seenData(seen, 422).includes(data), `422:${data} chrome`);
+  assert.ok(!seenData(seen, 422).includes(0), 'no SET_422:0 rail plate drawn');
+  assert.ok(!seenData(seen, 422).includes(3), 'up arrow hidden before any pan');
+  assert.ok(!seenData(seen, 422).includes(6), 'down arrow hidden before any pan');
   assert.ok(!seenData(seen, 422).includes(9), 'left arrow hidden at camX 0');
 
   // Slot 1 pin label (once, #ffffff unselected) + the Slot 0 rail prompt.
@@ -283,7 +286,7 @@ test('w3-worldmap: paintRoP5WorldMap paints Seoul map + SET_422 chrome + Korean 
     'place name painted once as the Slot 1 pin label',
   );
   assert.ok(!paintedTexts.includes(locRow.district), 'no selected location: district info text not painted');
-  assert.ok(paintedTexts.includes('목적지'), 'rail prompt lead painted');
+  assert.ok(!paintedTexts.includes('목적지'), 'no rail prompt text in the native rest frame');
   assert.ok(
     texts.some((t) => t.text === locRow.label && t.style === '#ffffff'),
     'pin label white',
@@ -292,13 +295,15 @@ test('w3-worldmap: paintRoP5WorldMap paints Seoul map + SET_422 chrome + Korean 
   assert.ok(!paintedTexts.includes('닫기'), 'no synthetic CancelBtn label');
   assertNoWireframes(fills);
 
-  // Interior camera reveals all four SET_422 pan-arrow groups.
+  // Interior camera after a user pan reveals all four SET_422 pan-arrow
+  // groups (still no rail plate).
   const camSeen = [];
-  const camFrame = { ...worldMapFrame(model), vmView: { camX: 100, camY: 100 } };
+  const camFrame = { ...worldMapFrame(model), vmView: { camX: 100, camY: 100, userPanned: true } };
   paintRoP5WorldMap(recordingCtx().ctx, camFrame, PLAN, recordingAssets(camSeen, []));
-  for (const data of [0, 3, 6, 9, 12]) {
+  for (const data of [3, 6, 9, 12]) {
     assert.ok(seenData(camSeen, 422).includes(data), `interior camera 422:${data} chrome`);
   }
+  assert.ok(!seenData(camSeen, 422).includes(0), 'interior camera still paints no rail plate');
 
   // Pressed location paints its SET_424..445 location card (dataIdx 0),
   // the SET_422:21 selected halo, and turns the pin label #eb7400.
@@ -314,22 +319,52 @@ test('w3-worldmap: paintRoP5WorldMap paints Seoul map + SET_422 chrome + Korean 
   assertNoWireframes(pressedCtx.fills);
 });
 
+test('w3-worldmap: live view entry leg hides backdrop+pins for 15 draws, then settles', () => {
+  const tables = loadTables();
+  const model = rop5BuildWorldMapModel(tables, 0);
+  const view = createRoP5WorldMapView(model);
+  const frame = { screen: 'worldmap', formId: 35, vmView: view, buttons: [], spriteOps: [] };
+  const locRow = rop5WorldMapRows(view, 960, 640).find((b) => b.kind === 'location');
+
+  // First live draw is inside the entry leg: vignette chrome paints, but
+  // the SET_423 backdrop and the location layer stay hidden (native
+  // tick-10 frame shows only corners + arrows).
+  const firstSeen = [];
+  const firstCtx = recordingCtx();
+  paintRoP5WorldMap(firstCtx.ctx, frame, PLAN, recordingAssets(firstSeen, []));
+  assert.ok(!seenData(firstSeen, 423).includes(0), 'entry draw paints no SET_423 backdrop');
+  assert.ok(seenData(firstSeen, 422).includes(23), 'entry draw paints the vignette corners');
+  assert.ok(!firstCtx.texts.some((t) => t.text === locRow.label), 'entry draw paints no pin label');
+
+  // After 15 further draws the entry leg completes: backdrop at cut 0
+  // (the static probe's sampled frame) and the pin label appear.
+  let settledSeen = [];
+  let settledCtx = recordingCtx();
+  for (let i = 0; i < 15; i += 1) {
+    settledSeen = [];
+    settledCtx = recordingCtx();
+    paintRoP5WorldMap(settledCtx.ctx, frame, PLAN, recordingAssets(settledSeen, []));
+  }
+  assert.ok(seenData(settledSeen, 423).includes(0), 'settled draw paints SET_423:0 backdrop');
+  assert.ok(settledCtx.texts.some((t) => t.text === locRow.label), 'settled draw paints the pin label');
+});
+
 test('w3-worldmap: headless paint + locked + minimal ctx never throw', () => {
   const tables = loadTables();
   const model = rop5BuildWorldMapModel(tables, 0);
   const frame = worldMapFrame(model);
   const locRow = frame.buttons.find((b) => b.kind === 'location');
 
-  // Headless (assets null): opaque base + Slot 1 pin label on its #000000
-  // plate + Slot 0 rail prompt paint cleanly; no synthetic pill, cards,
+  // Headless (assets null): opaque base + Slot 1 pin labels on their
+  // #000000 plates paint cleanly; no synthetic pill, cards, rail prompt,
   // or Cancel control exists, and no district info text without a selection.
   const headless = recordingCtx();
   const painted = paintRoP5WorldMap(headless.ctx, frame, PLAN, null);
   assert.ok(painted > 0, 'headless base + labels + info text painted');
   assert.deepEqual(
     { ...headless.fills[0] },
-    { x: 0, y: 0, w: 960, h: 640, style: '#080b10' },
-    'headless opaque #080b10 base',
+    { x: 0, y: 0, w: 960, h: 640, style: '#000000' },
+    'headless opaque #000000 base',
   );
   assert.equal(headless.fills.length, 2, 'headless paints only base + black nameplate fills');
   assert.equal(headless.fills[1].style, '#000000', 'headless pin nameplate plate is #000000');
@@ -338,7 +373,7 @@ test('w3-worldmap: headless paint + locked + minimal ctx never throw', () => {
   const headlessTexts = headless.texts.map((t) => t.text);
   assert.ok(headlessTexts.includes(locRow.label), 'headless Korean place name painted');
   assert.ok(!headlessTexts.includes(locRow.district), 'headless unselected frame paints no district info text');
-  assert.ok(headlessTexts.includes('목적지'), 'headless rail prompt lead painted');
+  assert.ok(!headlessTexts.includes('목적지'), 'headless paints no rail prompt text');
   assert.ok(!headlessTexts.includes('이동할 장소를 선택하세요'), 'no synthetic move-prompt pill');
   assert.ok(!headlessTexts.includes('닫기'), 'no synthetic Form 35 cancel label');
   assertNoWireframes(headless.fills);
@@ -353,7 +388,7 @@ test('w3-worldmap: headless paint + locked + minimal ctx never throw', () => {
   assert.ok(lockedPainted > 0, 'locked map still paints base + native labels');
   assert.deepEqual(
     { ...lockedCtx.fills[0] },
-    { x: 0, y: 0, w: 960, h: 640, style: '#080b10' },
+    { x: 0, y: 0, w: 960, h: 640, style: '#000000' },
     'locked mode keeps the opaque base',
   );
   assert.equal(lockedCtx.fills.length, 2, 'locked mode paints only base + black nameplate fills');
@@ -372,7 +407,7 @@ test('w3-worldmap: headless paint + locked + minimal ctx never throw', () => {
   assert.ok(minimalPainted > 0, 'minimal ctx still paints base + labels');
   assert.ok(minimal.texts.some((t) => t.text === locRow.label), 'minimal ctx paints the name');
   assert.ok(!minimal.texts.some((t) => t.text === locRow.district), 'minimal ctx paints no district info text');
-  assert.ok(minimal.texts.some((t) => t.text === '목적지'), 'minimal ctx paints the rail prompt lead');
+  assert.ok(!minimal.texts.some((t) => t.text === '목적지'), 'minimal ctx paints no rail prompt text');
   const bare = {
     fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: '', textBaseline: '',
     fillRect() {}, strokeRect() {}, fillText() {}, strokeText() {},

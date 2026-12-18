@@ -321,7 +321,9 @@ export function planRoP6ShopMenu(screen, opts = {}) {
     costText: texts.cost,
     buyVisible: screen.visible.includes('m_pnlTouch_BuyBtn'),
   });
-  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#101418' });
+  // Genuine form-30 veil (`FillAlphaRect @0x1a057c`): #120600 at fade
+  // percent 0 on the settled-open frame (oracle-verified alpha 0).
+  ops.push({ op: 'bg', screen: 'shop', rect: { x: 0, y: 0, w: 1280, h: 768 }, fill: '#120600', alpha: 0 });
   pushShopBannerOp(ops, elements, layout, opts);
   pushShopSkinOps(ops, elements, screen, layout, art);
   pushShopSlotOps(ops, elements, screen, art);

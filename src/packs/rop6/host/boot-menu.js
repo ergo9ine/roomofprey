@@ -80,6 +80,9 @@ function rop6LoopSurfaceDeps(rt) {
     sw: rt.collectionSw(),
     mission: rt.missionDeps(),
     option9: rt.option9(),
+    // [ServerData+0x2e5] screenRate: the OptionMenu List2 gate. Live play
+    // arms it in netLogin even when the account session (loggedIn) is off.
+    serverFullview: Boolean(rt.net?.sd?.screenRate),
     costume: {
       wear: Array.from(rt.session.gameSwitch.costume.wear),
       buy: Array.from(rt.session.gameSwitch.costume.buy),

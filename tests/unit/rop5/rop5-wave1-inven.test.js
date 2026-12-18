@@ -136,6 +136,37 @@ test('wave1-inven: arrows cycle with wrap, slot tap selects or uses', () => {
   assert.equal(centre.close, true);
 });
 
+test('wave1-inven: arrows stop only on real items, placeholder belt keeps selection', () => {
+  // Zeroed Item memory: every slot holds the SET_03 row-0 placeholder.
+  // The native belt draws it everywhere but arrow navigation only stops
+  // on occupied (itemIdx > 0) slots, so both arrows keep the selection.
+  const placeholders = createRoP5InvenModel({
+    itemSnapshot: { slots: new Array(15).fill(0), imgSets: new Array(15).fill(-1) },
+    surface: SURFACE,
+  });
+  assert.equal(placeholders.count, 15);
+  assert.equal(placeholders.selected, 0);
+  const right = tap(placeholders, placeholders.rects.RArrow);
+  assert.equal(right.action, 'select');
+  assert.equal(right.selected, 0, 'right arrow with no real item keeps selection');
+  assert.equal(right.model.curSelSlot, 0);
+  const left = tap(placeholders, placeholders.rects.LArrow);
+  assert.equal(left.selected, 0, 'left arrow with no real item keeps selection');
+
+  // Mixed belt: placeholder slots are skipped en route to the real item.
+  const mixed = createRoP5InvenModel({
+    itemSnapshot: {
+      slots: [0, 0, 3, ...new Array(12).fill(0)],
+      imgSets: [-1, -1, 12, ...new Array(12).fill(-1)],
+    },
+    surface: SURFACE,
+  });
+  assert.equal(mixed.items[2].itemIdx, 3);
+  const seek = tap(mixed, mixed.rects.RArrow);
+  assert.equal(seek.selected, 2, 'right arrow skips placeholder slots to the real item');
+  assert.equal(seek.model.curSelSlot, 2);
+});
+
 test('wave1-inven: UseButton uses, ButCancel and CancelZone close', () => {
   const model = createRoP5InvenModel({ itemSnapshot: snapshot({ curSlot: 2 }), surface: SURFACE });
   const used = tap(model, model.rects.useButton);
@@ -275,23 +306,25 @@ test('wave1-inven: paint draws SET_230 + item icons + Korean SET_03 text', () =>
   assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 12 && imgNo === 0), 'imageAt(12, 0) for slot 0');
   assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 14 && imgNo === 0), 'imageAt(14, 0) for slot 2');
   // Belt indicators are raw SET_230 images via imageAt: selected 230:3,
-  // occupied (slot 2) 230:4, empty 230:5 (DrawItemBelt).
+  // every other belt slot 230:4 (DrawItemBelt).
   assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 230 && imgNo === 3), 'belt marker imageAt(230, 3) selected');
-  assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 230 && imgNo === 4), 'belt marker imageAt(230, 4) occupied');
-  assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 230 && imgNo === 5), 'belt marker imageAt(230, 5) empty');
+  assert.ok(imageCalls.some(([setNo, imgNo]) => setNo === 230 && imgNo === 4), 'belt marker imageAt(230, 4) unselected');
+  assert.ok(!imageCalls.some(([setNo, imgNo]) => setNo === 230 && imgNo === 5), 'no 230:5 belt marker');
   assert.equal(spriteCalls.includes(12), false, 'spriteSet must not load item image set 12');
   assert.equal(spriteCalls.includes(14), false, 'spriteSet must not load item image set 14');
   const itemDraw = (tag) => draws.find((args) => args[0]?.tag === tag);
-  // Selected centre item: native 1_2.bin SET_230:6 centre slot at
-  // (420, 52) on the 960x640 surface, drawn 100% (120x120).
+  // Selected centre item: native 1_2.bin centre panel (400, 57) on the
+  // 960x640 surface; DrawItemBelt anchor is the panel centre (480, 117),
+  // drawn 100% (120x120) -> left (420, 57).
   assert.deepEqual(itemDraw('img:12:0')?.slice(1), [
-    0, 0, 120, 120, 420, 52, 120, 120,
-  ], 'selected item draws 100% (120x120) at the native centre slot (420, 52)');
-  // Belt distance 2 (slot 2 at native [750, 62]): 80% scale (96x96),
-  // centred on slotX + 50 / slotY + 50 -> (752, 64).
+    0, 0, 120, 120, 420, 57, 120, 120,
+  ], 'selected item draws 100% (120x120) at the native centre slot (420, 57)');
+  // Belt distance 2 (rightmost panel (721, 57)): 80% scale (96x96),
+  // anchor = panel centre (801, 117) + (120-96)/2 -> (813, 129),
+  // so the scaled left is (765, 81).
   assert.deepEqual(itemDraw('img:14:0')?.slice(1), [
-    0, 0, 120, 120, 752, 64, 96, 96,
-  ], 'belt-distance-2 item draws 80% (96x96) at (752, 64)');
+    0, 0, 120, 120, 765, 81, 96, 96,
+  ], 'belt-distance-2 item draws 80% (96x96) at (765, 81)');
 });
 
 test('wave1-inven: real SET_03 crowbar (item 1) paints raw image 982/0, not spriteSet(982)', () => {
@@ -327,14 +360,19 @@ test('wave1-inven: real SET_03 crowbar (item 1) paints raw image 982/0, not spri
   };
   const painted = paintRoP5Inven(ctx, model, assets, { tables });
   assert.ok(painted > 0, 'crowbar paint executed');
-  // Live Form 3 paint order: the 15 belt indicators first (selected
-  // 230:3, then fourteen empty 230:5 markers for this one-item belt),
-  // then the crowbar item icon via imageAt(982, 0) exactly once.
+  // Live Form 3 paint order: belt icons first (empty slots draw the
+  // SET_03 row-0 placeholder 981:0, the crowbar 982:0 exactly once at
+  // centre), then the 15 belt indicators (selected 230:3, then fourteen
+  // 230:4 markers for this one-item belt).
   assert.deepEqual(imageCalls, [
-    [230, 3],
-    ...Array.from({ length: 14 }, () => [230, 5]),
+    [981, 0],
+    [981, 0],
     [982, 0],
-  ], 'imageAt(230, 3..5) belt markers + imageAt(982, 0) crowbar');
+    [981, 0],
+    [981, 0],
+    [230, 3],
+    ...Array.from({ length: 14 }, () => [230, 4]),
+  ], 'imageAt(981/982, 0) belt icons + imageAt(230, 3/4) belt markers');
   assert.equal(
     imageCalls.filter(([setNo, imgNo]) => setNo === 982 && imgNo === 0).length,
     1,
@@ -345,8 +383,8 @@ test('wave1-inven: real SET_03 crowbar (item 1) paints raw image 982/0, not spri
   assert.ok(draw, 'real image 982/0 drawable reached drawImage');
   assert.deepEqual(
     draw.slice(1),
-    [0, 0, 120, 120, 420, 52, 120, 120],
-    'selected crowbar draws at 100% (120x120) at the native centre slot (420, 52)',
+    [0, 0, 120, 120, 420, 57, 120, 120],
+    'selected crowbar draws at 100% (120x120) at the native centre slot (420, 57)',
   );
 });
 
@@ -586,6 +624,41 @@ test('wave1-inven: pass-char clears tutorial bits 1 and 6', () => {
   assert.equal(item.snapshot().passChar, 7);
   assert.equal(gs.getTutorialSwitch(1), 0);
   assert.equal(gs.getTutorialSwitch(6), 0);
+});
+
+test('wave1-inven: unassigned pass strip answers sound 15 only and keeps the drawer open', () => {
+  const model = createRoP5InvenModel({ itemSnapshot: snapshot(), surface: SURFACE });
+  assert.deepEqual([...model.rects.passButtons], [], 'no pass chars assigned');
+  assert.equal(model.rects.passBase.length, 6, 'authored pass strip panels exist regardless');
+  const stripTap = tap(model, model.rects.passBase[0]);
+  assert.equal(stripTap.action, 'pass-strip');
+  assert.equal(stripTap.close, false);
+  assert.equal(stripTap.selected, model.selected);
+
+  const { rt } = makeTutoRt([]);
+  const sounds = [];
+  rt.audio = { playUiSound: (id) => { sounds.push(id); } };
+  rop5PlayOpenInvenDrawer(rt, 'itembut');
+  const verdict = tapDrawer(rt, rt.invenDrawer.rects.passBase[0]);
+  assert.equal(verdict.verb, 'inven-pass-strip');
+  assert.deepEqual(sounds, [15], 'pass strip plays the UI click through the host');
+  assert.ok(rt.invenDrawer?.open, 'drawer stays open after an unassigned pass tap');
+});
+
+test('wave1-inven: carousel select stamps the reg-3 drawer sweep start tick', () => {
+  const model = createRoP5InvenModel({ itemSnapshot: snapshot(), surface: SURFACE });
+  assert.equal(model.drawerAnimStart, null);
+  const rect = model.rects.RArrowTouch;
+  const press = handleRoP5InvenTouch(model, { phase: 'press', x: rect.x + 2, y: rect.y + 2, seq: 1, tick: 45 }, null);
+  const released = handleRoP5InvenTouch(
+    model, { phase: 'release', x: rect.x + 2, y: rect.y + 2, seq: 2, tick: 45 }, press.captured,
+  );
+  assert.equal(released.action, 'select');
+  assert.equal(released.model.drawerAnimStart, 45, 'select stamps the sweep start');
+  // Without a tick on the rec the host drawer clock stamps it instead.
+  const unticked = createRoP5InvenModel({ itemSnapshot: snapshot(), surface: SURFACE });
+  const plain = tap(unticked, unticked.rects.RArrowTouch);
+  assert.equal(plain.model.drawerAnimStart, null, 'tick-less rec leaves the stamp to the host');
 });
 
 test('wave1-inven: observe release grants observe and clears tutorial bit 19', () => {

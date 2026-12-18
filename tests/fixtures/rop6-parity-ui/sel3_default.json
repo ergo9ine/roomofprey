@@ -1,0 +1,109 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "sel3_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        5
+      ],
+      "ops": [
+        {
+          "kind": "sprite",
+          "formId": 5,
+          "setNo": 4,
+          "dataIdx": 1,
+          "cutIdx": 3,
+          "argC": 3,
+          "imgNo": 0,
+          "x": -49,
+          "y": 561,
+          "w": 1380,
+          "h": 254,
+          "srcRect": [
+            0,
+            0,
+            1380,
+            254
+          ],
+          "alpha": 204,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            518,
+            1280,
+            250
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 5,
+          "setNo": 242,
+          "dataIdx": 1,
+          "cutIdx": 3,
+          "argC": 3,
+          "imgNo": 0,
+          "x": 0,
+          "y": 0,
+          "w": 116,
+          "h": 116,
+          "srcRect": [
+            0,
+            0,
+            116,
+            116
+          ],
+          "alpha": 102,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            116,
+            116
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 5,
+          "setNo": 242,
+          "dataIdx": 1,
+          "cutIdx": 3,
+          "argC": 3,
+          "imgNo": 1,
+          "x": -22,
+          "y": 0,
+          "w": 88,
+          "h": 88,
+          "srcRect": [
+            0,
+            0,
+            88,
+            88
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            116,
+            116
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 3
+    }
+  ]
+}

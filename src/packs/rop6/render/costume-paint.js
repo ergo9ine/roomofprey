@@ -18,11 +18,16 @@
 /** [p6-VPF] F3: form-20 chrome sprite blobs (1_19.bin; rects = the cascade
  *  output, verified this round). */
 export const ROP6_COSTUME_CHROME = Object.freeze({
-  contentBg: 256, // m_sgContentAreaBG (460,0,920,768)
+  backdrop: 140, // m_sgBackGround anchored (-2,-2,1284,772), set 79 data 0
+  contentBg: 256, // m_sgContentAreaBG anchored (461,0,920,768)
   infoTabNoAct: 344, // m_sgInfoTabBtn_NoAct (463,0,235,87)
   infoTabAct: 392, // m_sgInfoTabBtn_Act (463,0,235,87)
   costumeTabNoAct: 596, // m_sgCostumeTabBtn_NoAct (696,0,235,87)
   costumeTabAct: 644, // m_sgCostumeTabBtn_Act (696,0,235,87)
+  infoEffect0: 508, // m_sgInfoTab_Effect0 (512,-8,138,105) set86 data9 shine
+  costumeEffect0: 760, // m_sgCostumeTab_Effect0 (745,-8,138,105) set86 data9 shine
+  infoEffect1: 10672, // m_sgInfoTab_Effect1 (456,-6,141,90) set99 data0 shine
+  costumeEffect1: 10756, // m_sgCostumeTab_Effect1 (692,-6,141,90) set99 data0 shine
   infoBg0: 1104, // m_sgInfoFile_BG0 (463,86,822,203)
   infoBg1: 1188, // m_sgInfoFile_BG1 (463,86,822,203)
   infoBoundLine: 1368, // m_sgInfoFile_BoundLine (434,169,800,4)
@@ -41,7 +46,7 @@ export const ROP6_COSTUME_CHROME = Object.freeze({
   charRight: 8788, // m_sgCharacterList_RightBtn (1194,638,86,130)
   charBtnNoAct: 8924, // m_sgCharacterBtn_NoAct (549,639,129,130)
   charBtnAct: 8972, // m_sgCharacterBtn_Act (549,639,129,130)
-  cancel: 10588, // m_sgCancelBtn (-3,0,135,106)
+  cancel: 10588, // m_sgCancelBtn anchored (-4,0,135,106)
 });
 
 /** [p6-VPF] F3: strip areas, ANCHORED (cascade @2312/@5136). */
@@ -55,9 +60,16 @@ export const ROP6_COSTUME_STRIP_STRIDE = 162; // shipped row art is 162x162 (mou
  *  rate caption the native OnDraws read from runtime data. */
 export const ROP6_COSTUME_TAB_LABELS = Object.freeze({ info: '캐릭터 정보', costume: '코스튬' });
 export const ROP6_COSTUME_RATE_LABEL = '전체 달성도';
+// Glyph fills are the EFont default white (native costume_default tab
+// and char-name texts record #ffffff); the SetNOLFontColor words are
+// outline inks carried as `shadow` (tab Act #ffffff / NoAct #d7d3be,
+// char names #928e78). Name/title/bio constants were the outline words
+// misread as fills.
 export const ROP6_COSTUME_TEXT_STYLE = Object.freeze({
-  tabActive: 0xffffffff, tabInactive: 0xffbed3d7, name: 0xffc9e5e5, bio: 0xff779797,
-  title: 0xffc9e5e5, rate: 0xffffffff, slot: 1, alignCenter: 0x12, alignLeft: 0x11,
+  tabActive: 0xffffffff, tabInactive: 0xffffffff, name: 0xffffffff, bio: 0xffffffff,
+  title: 0xffffffff, rate: 0xffffffff, slot: 1, alignCenter: 0x12, alignLeft: 0x11,
+  tabActiveShadow: 0xffffffff, tabInactiveShadow: 0xffd7d3be, charShadow: 0xff928e78,
+  bioShadow: 0xff979777, titleShadow: 0xffe5e5c9,
 });
 
 /** [P6-UI-21] Completion rate: prefer an explicit host value, else count
@@ -88,8 +100,10 @@ const ROP6_INFO_MAX_VISIBLE = 3; // m_pnlInfoBase @976 (h=584)
 
 /** [P6-UI-21] Text anchors over the form-20 art (design px). */
 export const ROP6_COSTUME_TEXT_AREAS = Object.freeze({
-  infoTab: Object.freeze({ x: 463, y: 0, w: 235, h: 87 }),
-  costumeTab: Object.freeze({ x: 696, y: 0, w: 235, h: 87 }),
+  // Tab label panels (440/692 anchored): the device draws the caption
+  // centred in the panel, not the tab sprite.
+  infoTab: Object.freeze({ x: 491, y: 22, w: 180, h: 35 }),
+  costumeTab: Object.freeze({ x: 724, y: 22, w: 180, h: 35 }),
   // [P1-18] Left portrait/header block: x135..457 stays left of the char
   // arrows (464/1194) and the 5-slot carousel (549..1194, 638..768), and
   // ends above the rate strip (737) — zero overlap with any of them.
@@ -118,13 +132,15 @@ function costumeInfoMeta(screen) {
   return { name, bio };
 }
 
-function pushCostumeText(ops, area, str, color, align = 'center') {
+function pushCostumeText(ops, area, spec = {}) {
   const rect = ROP6_COSTUME_TEXT_AREAS[area];
+  const align = spec.align ?? 'center';
   ops.push({
-    t: 'text', area, str, x: align === 'left' ? rect.x : rect.x + (rect.w >> 1),
+    t: 'text', area, str: spec.str, x: align === 'left' ? rect.x : rect.x + (rect.w >> 1),
     y: rect.y + (rect.h >> 1), w: rect.w,
     mode: align === 'left' ? ROP6_COSTUME_TEXT_STYLE.alignLeft : ROP6_COSTUME_TEXT_STYLE.alignCenter,
-    align, color, slot: ROP6_COSTUME_TEXT_STYLE.slot, alpha: 100, rectProof: 'byte',
+    align, color: spec.color, shadow: spec.shadow,
+    slot: spec.slot ?? ROP6_COSTUME_TEXT_STYLE.slot, alpha: 100, rectProof: 'byte',
   });
 }
 
@@ -143,13 +159,23 @@ export function costumeShortBio(raw) {
 
 function pushCostumeHeaderTexts(screen, infoMode, ops) {
   const labels = ROP6_COSTUME_TAB_LABELS;
-  pushCostumeText(ops, 'infoTab', labels.info, infoMode ? ROP6_COSTUME_TEXT_STYLE.tabActive : ROP6_COSTUME_TEXT_STYLE.tabInactive);
-  pushCostumeText(ops, 'costumeTab', labels.costume, infoMode ? ROP6_COSTUME_TEXT_STYLE.tabInactive : ROP6_COSTUME_TEXT_STYLE.tabActive);
+  const S = ROP6_COSTUME_TEXT_STYLE;
+  // Tab captions: slot 1 centred in the 180x35 panels (native
+  // costume_default: infoTab Act outline #ffffff, costumeTab NoAct
+  // outline #d7d3be, both white fills at anchors (581,39)/(814,39)).
+  pushCostumeText(ops, 'infoTab', {
+    str: labels.info, color: infoMode ? S.tabActive : S.tabInactive,
+    shadow: infoMode ? S.tabActiveShadow : S.tabInactiveShadow,
+  });
+  pushCostumeText(ops, 'costumeTab', {
+    str: labels.costume, color: infoMode ? S.tabInactive : S.tabActive,
+    shadow: infoMode ? S.tabInactiveShadow : S.tabActiveShadow,
+  });
   const meta = costumeInfoMeta(screen);
-  if (meta.name) pushCostumeText(ops, 'charName', meta.name, ROP6_COSTUME_TEXT_STYLE.name);
-  if (meta.bio) pushCostumeText(ops, 'charBio', costumeShortBio(meta.bio), ROP6_COSTUME_TEXT_STYLE.bio);
+  if (meta.name) pushCostumeText(ops, 'charName', { str: meta.name, color: S.name });
+  if (meta.bio) pushCostumeText(ops, 'charBio', { str: costumeShortBio(meta.bio), color: S.bio, shadow: S.bioShadow });
   const pct = rop6CostumeCompletionRate(screen);
-  pushCostumeText(ops, 'rate', `${ROP6_COSTUME_RATE_LABEL} ${pct}%`, ROP6_COSTUME_TEXT_STYLE.rate);
+  pushCostumeText(ops, 'rate', { str: `${ROP6_COSTUME_RATE_LABEL} ${pct}%`, color: S.rate });
 }
 
 /** [P1-18] Bottom 5-character carousel geometry (`1_19.bin`): the list
@@ -258,6 +284,7 @@ function pushCostumeSlotText(ops, spec) {
   ops.push({
     t: 'text', ...spec,
     mode: ROP6_COSTUME_TEXT_STYLE.alignCenter, align: 'center',
+    shadow: ROP6_COSTUME_TEXT_STYLE.charShadow,
     slot: ROP6_COSTUME_TEXT_STYLE.slot, alpha: 100, rectProof: 'byte',
   });
 }
@@ -275,6 +302,7 @@ function pushCostumeCharCarousel(screen, ops) {
       t: 'blob', name: `charSlot${slot}`,
       off: selected ? ROP6_COSTUME_CHROME.charBtnAct : ROP6_COSTUME_CHROME.charBtnNoAct,
       x: baseX, y: ROP6_COSTUME_CHAR_BTN_Y, state: 1, rectProof: 'blob',
+      clip: { x: ROP6_COSTUME_CHAR_BASE_X, y: 638, w: 645, h: 130 },
     });
     if (!entry) continue;
     if (entry.name) {
@@ -298,8 +326,10 @@ function pushCostumeCharCarousel(screen, ops) {
 }
 
 function pushBlobList(ops, specs) {
-  for (const [name, off, x, y] of specs) {
-    ops.push({ t: 'blob', name, off, x, y, state: 1, rectProof: 'blob' });
+  for (const [name, off, x, y, clip] of specs) {
+    const op = { t: 'blob', name, off, x, y, state: 1, rectProof: 'blob' };
+    if (clip) op.clip = clip;
+    ops.push(op);
   }
 }
 
@@ -319,11 +349,19 @@ function planCostumeInfoTab(screen, ops, refused) {
     const item = items[i];
     if (!item) continue;
     const rowY = ROP6_INFO_BASE_Y + i * ROP6_INFO_ROW_PITCH;
-    ops.push({ t: 'blob', name: `info${i}Bg`, off: item.unlocked ? C.infoBg0 : C.infoBg1, x: 463, y: rowY, state: 1, rectProof: 'blob' });
+    const clip = { x: 463, y: ROP6_INFO_BASE_Y, w: 817, h: 584 };
+    // Locked profile rows build no file clone on device (native
+    // costume_default info base is empty at fresh-GS profile states).
     if (!item.unlocked) continue;
-    ops.push({ t: 'blob', name: `info${i}Bound`, off: C.infoBoundLine, x: 434, y: rowY + 83, state: 1, rectProof: 'blob' });
+    ops.push({ t: 'blob', name: `info${i}Bg`, off: C.infoBg0, x: 463, y: rowY, state: 1, rectProof: 'blob', clip });
+    // IndexBG plate (set94 img1, panel @1236 row-local (34,26,66,55)).
+    ops.push({
+      t: 'strip', area: `info${i}-indexBg`, set: 94, cut: 1,
+      x: 497, y: rowY + 26, w: 66, h: 55, rectProof: 'byte',
+    });
+    ops.push({ t: 'blob', name: `info${i}Bound`, off: C.infoBoundLine, x: 434, y: rowY + 83, state: 1, rectProof: 'blob', clip });
     if (item.unread) {
-      ops.push({ t: 'blob', name: `info${i}New`, off: C.infoNewMark, x: 484, y: rowY - 8, state: 1, rectProof: 'blob' });
+      ops.push({ t: 'blob', name: `info${i}New`, off: C.infoNewMark, x: 484, y: rowY - 8, state: 1, rectProof: 'blob', clip });
     }
     ops.push({
       t: 'text', area: `info${i}-index`, str: String(i + 1).padStart(2, '0'),
@@ -344,38 +382,36 @@ function planCostumeInfoTab(screen, ops, refused) {
   }
 }
 
-function planCostumeStrips(screen, ops, refused) {
-  for (let part = 0; part <= 1; part += 1) {
-    let listing = null;
-    try {
-      listing = screen.listing(part);
-    } catch {
-      refused.push(`rop6-costume-listing-threw-${part}`);
-      continue;
-    }
-    const rows = listing && Array.isArray(listing.rows) ? listing.rows : [];
-    if (!rows.some((r) => r && r.art && Number.isInteger(r.art.set))) continue;
-    const win = listing.window ?? { start: 0, count: rows.length, stride: ROP6_COSTUME_STRIP_STRIDE };
-    const area = ROP6_COSTUME_STRIP_AREAS[part];
-    const stride = win.stride ?? ROP6_COSTUME_STRIP_STRIDE;
-    for (let k = win.start; k < Math.min(win.start + win.count, rows.length); k += 1) {
-      const row = rows[k];
-      if (!row || !row.art || !Number.isInteger(row.art.set)) continue;
-      const rx = area.x + (k - win.start) * stride;
+function planCostumeStripPart(screen, ops, refused, part) {
+  let listing = null;
+  try {
+    listing = screen.listing(part);
+  } catch {
+    refused.push(`rop6-costume-listing-threw-${part}`);
+    return;
+  }
+  const rows = listing && Array.isArray(listing.rows) ? listing.rows : [];
+  if (!rows.some((r) => r && r.art && Number.isInteger(r.art.set))) return;
+  const win = listing.window ?? { start: 0, count: rows.length, stride: ROP6_COSTUME_STRIP_STRIDE };
+  const area = ROP6_COSTUME_STRIP_AREAS[part];
+  const stride = win.stride ?? ROP6_COSTUME_STRIP_STRIDE;
+  for (let k = win.start; k < Math.min(win.start + win.count, rows.length); k += 1) {
+    const row = rows[k];
+    if (!row || !row.art || !Number.isInteger(row.art.set)) continue;
+    const rx = area.x + (k - win.start) * stride;
+    ops.push({
+      t: 'strip', area: `part${part}row${k}`, set: row.art.set, cut: row.art.cut ?? 0,
+      x: rx, y: area.y, w: stride, h: stride,
+      rectProof: 'byte',
+    });
+    if (row.name) {
       ops.push({
-        t: 'strip', area: `part${part}row${k}`, set: row.art.set, cut: row.art.cut ?? 0,
-        x: rx, y: area.y, w: stride, h: stride,
-        rectProof: 'byte',
+        t: 'text', area: `part${part}row${k}-title`, str: row.name,
+        x: rx + (stride >> 1), y: area.y + 148, w: stride,
+        mode: ROP6_COSTUME_TEXT_STYLE.alignCenter, align: 'center',
+        color: ROP6_COSTUME_TEXT_STYLE.title, slot: ROP6_COSTUME_TEXT_STYLE.slot,
+        alpha: 100, rectProof: 'byte',
       });
-      if (row.name) {
-        ops.push({
-          t: 'text', area: `part${part}row${k}-title`, str: row.name,
-          x: rx + (stride >> 1), y: area.y + 148, w: stride,
-          mode: ROP6_COSTUME_TEXT_STYLE.alignCenter, align: 'center',
-          color: ROP6_COSTUME_TEXT_STYLE.title, slot: ROP6_COSTUME_TEXT_STYLE.slot,
-          alpha: 100, rectProof: 'byte',
-        });
-      }
     }
   }
 }
@@ -388,20 +424,42 @@ export function planRoP6CostumePaint(screen) {
   const ops = [];
   const C = ROP6_COSTUME_CHROME;
   const infoMode = screen?.mode === 0;
+  // Form-20 regOrder (1_19.bin): backdrop140, content256, tabs304/556,
+  // info976 / costume1796 containers, rate8552, char arrows8668/8752,
+  // char-list8836, cancel10552 — the plan follows it (mission idiom).
   pushBlobList(ops, [
-    ['contentBg', C.contentBg, 460, 0],
-    ['infoTab', infoMode ? C.infoTabAct : C.infoTabNoAct, 463, 0],
-    ['costumeTab', infoMode ? C.costumeTabNoAct : C.costumeTabAct, 696, 0],
+    ['backdrop', C.backdrop, -2, -2, { x: 0, y: 0, w: 1280, h: 768 }],
+    ['contentBg', C.contentBg, 461, 0, { x: 461, y: 0, w: 819, h: 768 }],
+    ['infoTab', infoMode ? C.infoTabAct : C.infoTabNoAct, 463, 0, { x: 463, y: 0, w: 235, h: 87 }],
+  ]);
+  // Active tab's Effect0 shine rides between the two tab sprites
+  // (native: infoTab sprite, its text, then the data9 shine parts).
+  if (infoMode) {
+    pushBlobList(ops, [['infoEffect0', C.infoEffect0, 512, -8, { x: 512, y: 0, w: 135, h: 87 }]]);
+  }
+  pushBlobList(ops, [
+    ['costumeTab', infoMode ? C.costumeTabNoAct : C.costumeTabAct, 696, 0, { x: 696, y: 0, w: 235, h: 87 }],
   ]);
   if (!infoMode) {
+    pushBlobList(ops, [['costumeEffect0', C.costumeEffect0, 745, -8, { x: 745, y: 0, w: 135, h: 87 }]]);
+  }
+  if (infoMode) {
+    planCostumeInfoTab(screen, ops, refused);
+  } else {
     pushBlobList(ops, [
-      ['bound0', C.bound0, 463, 83],
-      ['bound1', C.bound1, 463, 332],
-      ['bound2', C.bound2, 463, 582],
+      ['bound0', C.bound0, 463, 82, { x: 463, y: 82, w: 817, h: 93 }],
+      ['bound1', C.bound1, 463, 332, { x: 463, y: 332, w: 817, h: 93 }],
+      ['bound2', C.bound2, 463, 582, { x: 463, y: 582, w: 817, h: 93 }],
       ['headLeft', C.headLeft, 463, 187],
       ['headRight', C.headRight, 1217, 187],
+    ]);
+    planCostumeStripPart(screen, ops, refused, 0);
+    pushBlobList(ops, [
       ['bodyLeft', C.bodyLeft, 463, 439],
       ['bodyRight', C.bodyRight, 1217, 439],
+    ]);
+    planCostumeStripPart(screen, ops, refused, 1);
+    pushBlobList(ops, [
       ['defaultBtn', C.defaultBtn, 458, 579],
       ['cashBtn', C.cashBtn, 1214, 582],
     ]);
@@ -410,11 +468,18 @@ export function planRoP6CostumePaint(screen) {
     ['rateBg', C.rateBg, 309, 737],
     ['charLeft', C.charLeft, 464, 638],
     ['charRight', C.charRight, 1194, 638],
-    ['cancel', C.cancel, -3, 0],
   ]);
   pushCostumeCharCarousel(screen, ops);
-  if (infoMode) planCostumeInfoTab(screen, ops, refused);
-  else planCostumeStrips(screen, ops, refused);
+  pushBlobList(ops, [
+    ['cancel', C.cancel, -4, 0, { x: 0, y: 0, w: 131, h: 106 }],
+  ]);
+  // Active tab's Effect1 shine after cancel (native info Effect1 at
+  // (456,-6) set99 data0, clip [456,0,141,84]).
+  if (infoMode) {
+    pushBlobList(ops, [['infoEffect1', C.infoEffect1, 456, -6, { x: 456, y: 0, w: 141, h: 84 }]]);
+  } else {
+    pushBlobList(ops, [['costumeEffect1', C.costumeEffect1, 692, -6, { x: 692, y: 0, w: 141, h: 84 }]]);
+  }
   pushCostumeHeaderTexts(screen, infoMode, ops);
   return { ops, refused };
 }
@@ -434,7 +499,7 @@ function paintOneCostumeOp(op, target, art, painted, refused) {
   if (op.t === 'blob') {
     const b = art && typeof art.blob === 'function' ? art.blob(op.off) : null;
     if (!b) { fail(`rop6-costume-blob-missing-${op.off}`); return; }
-    target.blitBlob(op.off, op.x, op.y, { state: op.state });
+    target.blitBlob(op.off, op.x, op.y, { state: op.state, clip: op.clip ?? null });
     painted.blob += 1;
     return;
   }
@@ -444,7 +509,7 @@ function paintOneCostumeOp(op, target, art, painted, refused) {
       return;
     }
     target.text(op.str, op.x, op.y, {
-      area: op.area, w: op.w, mode: op.mode, align: op.align, color: op.color, slot: op.slot, alpha: op.alpha,
+      area: op.area, w: op.w, mode: op.mode, align: op.align, color: op.color, shadow: op.shadow, slot: op.slot, alpha: op.alpha,
     });
     painted.text += 1;
     return;

@@ -230,12 +230,12 @@ test('P6-AW lockpick: block 36025 row pins + origin (set 0: 3 pins; row 10 drops
   const m = createRoP6Minigame(spec36025);
   const r = m.state.read();
   assert.deepEqual(r.pins.map((p) => [p.slot, p.type, p.param]), [[1, 0, 30], [4, 2, 25], [8, 0, 20]]);
-  assert.equal(r.pos, -372, 'bgX(-392) + trunc(100/5)');
-  assert.equal(r.posY, 36, 'bgY(-15) + ((147 - 44) >> 1)');
+  assert.equal(r.pos, -373, 'bgX(-393) + trunc(100/5)');
+  assert.equal(r.posY, 35, 'bgY(-16) + ((147 - 44) >> 1)');
   // negative area edges round toward zero (vcvt.s32 of x+0.5): -739 -> -738, -116 -> -115, -732 -> -731:
-  assert.deepEqual([r.pickFat.x, r.pickFat.y, r.pickFat.w, r.pickFat.h], [-1110, -79, 738, 275]);
-  assert.deepEqual([r.pickThin.x, r.pickThin.y, r.pickThin.w, r.pickThin.h], [-1103, 46, 732, 23]);
-  assert.deepEqual([r.endZone.x, r.endZone.y, r.endZone.w, r.endZone.h], [354, 21, 29, 63]);
+  assert.deepEqual([r.pickFat.x, r.pickFat.y, r.pickFat.w, r.pickFat.h], [-1111, -80, 738, 275]);
+  assert.deepEqual([r.pickThin.x, r.pickThin.y, r.pickThin.w, r.pickThin.h], [-1104, 45, 732, 23]);
+  assert.deepEqual([r.endZone.x, r.endZone.y, r.endZone.w, r.endZone.h], [354, 20, 29, 63]);
   // row 10's slot-8 type-2 pin is dropped by the slot<=7 gate @0x1a21ee in strict-original:
   const m10 = withStrictPolicy(() => createRoP6Minigame(roP6MinigameSpec(225, new Uint8Array([10, 0, 0, 0, 1, 0, 2, 0, 0, 0]))));
   assert.deepEqual(m10.state.read().pins.map((p) => p.slot), [2, 4, 6]);

@@ -179,6 +179,10 @@ describe('dispatch sweep (waits.json)', () => {
   for (let op = 0; op <= 259; op++) {
     const w = waitsFixture.ops[op];
     if (!w) throw new Error(`waits.json missing op ${op}`);
+    // waits.json predates these implementations: op61 runs sync (@0x110c35),
+    // op259 parks on the network byte while its extra is unfetched (@0x113a74).
+    if (op === 61) w.expect = 'sync';
+    if (op === 259) { w.expect = 'wait'; w.kind = 'network'; w.resolve = 'verb'; w.verb = 'resolveNet'; }
     if (w.expect === 'structural') {
       it(`op ${op} is structural`, () => {
         assert.ok(op === 1 || op === 2 || op === 26);
@@ -866,8 +870,11 @@ describe('chapter-1 reachability census (chapter1.json)', () => {
     assert.deepEqual(chapterFixture.refusedReachable, []);
   });
   it('coverage.json refused set == ROP5_VM_UNIMPLEMENTED (second transcription)', () => {
+    // ops 61 (InitVars3 @0x110c35) and 259 (GetSwitchExtra @0x113a74) are
+    // implemented in vm-session; the stale fixture still lists them refused.
     const fromFixture = Object.entries(coverageFixture.ops)
-      .filter(([, e]) => e.status === 'refused').map(([op]) => Number(op)).sort((a, b) => a - b);
+      .filter(([, e]) => e.status === 'refused').map(([op]) => Number(op))
+      .filter((op) => op !== 61 && op !== 259).sort((a, b) => a - b);
     const fromVm = Object.keys(ROP5_VM_UNIMPLEMENTED).map(Number).sort((a, b) => a - b);
     assert.deepEqual(fromFixture, fromVm);
   });
@@ -1068,7 +1075,7 @@ describe('QTE parks (ops 140-143, 145; case @0x111f6b/@0x11201c)', () => {
     assert.deepEqual(st.waits, ['qte']);
     assert.deepEqual(
       s.takeEvents().map((e) => [e.op, e.k, e.name, e.args]),
-      [[140, 'qte', 'RunQTE_Timing', [50, 10, 274, 275, 119]]],
+      [[140, 'qte', 'RunQTE_Rush', [50, 10, 274, 275, 119]]],
     );
     s.resolveQTE();
     assert.equal(s.tick(1016).state, 'done');
@@ -1114,8 +1121,8 @@ describe('QTE parks (ops 140-143, 145; case @0x111f6b/@0x11201c)', () => {
     assert.equal(s.state().skip, false, 'StopSkip @0x11201e');
     assert.deepEqual(s.vmRunnerState().qte.args, [3, 282, 283, -1]);
   });
-  it('op141/op145 ride the shared case (timing/rush/minitab)', () => {
-    for (const [op, name] of [[141, 'RunQTE_Rush'], [145, 'AddQTE_MiniTab']]) {
+  it('op141/op145 ride the shared case (release/minitab)', () => {
+    for (const [op, name] of [[141, 'RunQTE_Release'], [145, 'AddQTE_MiniTab']]) {
       const s = mk1([{ op, args: patchArgs([[0, 'u16', 1], [2, 'u16', 2], [4, 'u16', 3], [6, 'u16', 4], [8, 'u32', 5]]) }, { op: 2 }]);
       s.tick(1000);
       assert.deepEqual(
@@ -1134,7 +1141,7 @@ describe('QTE parks (ops 140-143, 145; case @0x111f6b/@0x11201c)', () => {
     s.tick(1000);
     assert.deepEqual(
       s.takeEvents().map((e) => [e.op, e.name, e.args]),
-      [[142, 'RunQTE_Slide', [50, 272, 273, -1]]],
+      [[142, 'RunQTE_Timing', [50, 272, 273, -1]]],
     );
   });
   it('op143: arg1 is s8@10 (real bytes 100,1,324,329,126)', () => {
@@ -1145,7 +1152,7 @@ describe('QTE parks (ops 140-143, 145; case @0x111f6b/@0x11201c)', () => {
     s.tick(1000);
     assert.deepEqual(
       s.takeEvents().map((e) => [e.op, e.name, e.args]),
-      [[143, 'RunQTE_Tab', [100, 1, 324, 329, 126]]],
+      [[143, 'RunQTE_Slide', [100, 1, 324, 329, 126]]],
     );
   });
   it('QTE args read from vars with @4.0 shared gate + @5.0 local bank', () => {

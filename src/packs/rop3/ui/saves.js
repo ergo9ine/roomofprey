@@ -36,12 +36,13 @@
 import {
   encodeProfileSave, decodeProfileSave, encodeRunSave, decodeRunSave, applyLoad,
   encodeItemSave, decodeItemSave, applyItemLoad, defaultProfileSave, isCollItemRop3,
-  PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELD_BY_NAME,
+  PROFILE_SAVE_BYTES, PROFILE_SAVE_FIELD_BY_NAME, setMissionSwitchRoP3,
   RUN_SAVE_BYTES, ITEM_SAVE_BYTES, RECORD_NAMES,
   ROP3_SAVED_LANES, OPT_RECORD_NAME, OPT_SAVE_BYTES, OPT_FIRST_CELLS, encodeOptSave, decodeOptSave, migrateLegacyOptionLane,
 } from '../core/saves.js';
 import { ROP3_PACK } from '../../../game/registry.js';
 import { safeBrowserStorage } from '../../../storage/safe-storage.js';
+import { createRoP3SaveStorage } from './save-storage.js';
 import { computeRoP3CompPercent } from '../core/checkpoint.js';
 import { makePublisher, callSeam, jsonCap } from '../../../platform/shell/surface-contract.js';
 import {
@@ -63,41 +64,71 @@ function normalizeSvAnswers(raw, fallback = DEFAULT_SV_ANSWER) {
   return out;
 }
 
-function persistCashRecord(readEnvelope, writeEnvelope, cashKey, { cash, collItem, svAnswers }) {
-  let resolvedSv;
-  if (Array.isArray(svAnswers)) {
-    resolvedSv = normalizeSvAnswers(svAnswers);
-  } else {
-    const prev = readEnvelope(cashKey);
-    resolvedSv = normalizeSvAnswers(prev && !prev.corrupt ? prev.svAnswers : null);
-  }
-  return writeEnvelope(cashKey, {
+function numericBank(values, size) {
+  return Array.isArray(values) && values.length === size && values.every(Number.isInteger);
+}
+
+function validCashRecord(env) {
+  return env && !env.corrupt && env.format === 'rop3-c_d'
+    && numericBank(env.cash, 5) && numericBank(env.collItem, 4)
+    && (env.svAnswers === undefined || numericBank(env.svAnswers, SV_ANSWER_COUNT));
+}
+
+function cashRecord(prev, { cash, collItem, svAnswers }) {
+  if (prev && !validCashRecord(prev)) throw new Error('rop3 saves: cannot update unreadable c_d');
+  const next = {
     format: 'rop3-c_d',
     version: 1,
-    cash: [...cash],
-    collItem: [...collItem],
-    svAnswers: resolvedSv,
-  });
+    cash: (cash ?? prev?.cash ?? [0, 0, 0, 0, 0]).slice(0, 5),
+    collItem: (collItem ?? prev?.collItem ?? [0, 0, 0, 0]).slice(0, 4),
+    svAnswers: normalizeSvAnswers(svAnswers ?? prev?.svAnswers),
+  };
+  if (!validCashRecord(next)) throw new Error('rop3 saves: invalid c_d');
+  return next;
 }
 
 function readCashRecord(readEnvelope, cashKey) {
   const env = readEnvelope(cashKey);
-  const ok = env && !env.corrupt && Array.isArray(env.cash) && Array.isArray(env.collItem);
+  const ok = validCashRecord(env);
   return {
+    ...(env && !ok ? { readFailed: true } : {}),
     cash: ok ? env.cash.slice(0, 5) : [0, 0, 0, 0, 0],
     collItem: ok ? env.collItem.slice(0, 4) : [0, 0, 0, 0],
     svAnswers: normalizeSvAnswers(ok && Array.isArray(env.svAnswers) ? env.svAnswers : null),
   };
 }
 
+function validEndings(endings) {
+  return numericBank(endings, 4) && endings.every((n) => n >= 0 && n <= 255);
+}
+
+function validGallery(env, format) {
+  return env && !env.corrupt && env.format === format && Array.isArray(env.options) && validEndings(env.endings);
+}
+
 function readProfileRecord(readEnvelope, profileKey, profileFormat) {
   const env = readEnvelope(profileKey);
-  if (env && !env.corrupt && env.format === profileFormat
-    && Array.isArray(env.options) && Array.isArray(env.endings)) {
+  if (validGallery(env, profileFormat)) {
     return { options: [...env.options], endings: [...env.endings], via: 'profile' };
   }
   const d = defaultProfileSave();
   return { options: [5, 1, 1, 4, 0, 1, 0], endings: [...d.endSwitchBytes], via: 'default' };
+}
+
+function validHex(record, size) {
+  return typeof record === 'string' && record.length === size * 2 && !/[^0-9a-f]/i.test(record);
+}
+
+// A collection or cash write can legitimately precede the first full save.
+// Keep every existing lane intact and refuse to treat an unreadable one as absent.
+function runForUpdate(env) {
+  if (env && (env.corrupt || env.format !== NATIVE_RUN_FORMAT
+    || ('kg_h' in env && !validHex(env.kg_h, PROFILE_SAVE_BYTES))
+    || ('dg_u' in env && !validHex(env.dg_u, RUN_SAVE_BYTES))
+    || ('it_e' in env && !validHex(env.it_e, ITEM_SAVE_BYTES)))) {
+    throw new Error('rop3 saves: cannot update unreadable run');
+  }
+  return { ...env, format: NATIVE_RUN_FORMAT, savedAtMs: Date.now() };
 }
 
 function hasValidRunEnvelope(readEnvelope, runKey) {
@@ -106,9 +137,9 @@ function hasValidRunEnvelope(readEnvelope, runKey) {
   // exist (each size >= 0) before a continue is offered. A run envelope
   // missing any half can never be continued honestly.
   return !!env && !env.corrupt && env.format === NATIVE_RUN_FORMAT
-    && typeof env.kg_h === 'string' && env.kg_h.length === PROFILE_SAVE_BYTES * 2
-    && typeof env.dg_u === 'string' && env.dg_u.length === RUN_SAVE_BYTES * 2
-    && typeof env.it_e === 'string' && env.it_e.length === ITEM_SAVE_BYTES * 2;
+    && validHex(env.kg_h, PROFILE_SAVE_BYTES)
+    && validHex(env.dg_u, RUN_SAVE_BYTES)
+    && validHex(env.it_e, ITEM_SAVE_BYTES);
 }
 
 function buildSavesStatus({ mounted, hasRun, runKey, profileKey, quickSave }) {
@@ -360,53 +391,119 @@ function rop3SysNoticeText(ctx, id) {
   return typeof v === 'string' ? v : '';
 }
 
-function readStorageEnvelope(storageOf, publish, key) {
-  const storage = storageOf();
-  if (!storage) return null;
-  let raw = null;
-  try { raw = storage.getItem(key); } catch (error) { publish('rop3SaveError', String(error?.message ?? error)); return null; }
-  if (!raw) return null;
-  try { return JSON.parse(raw); } catch { return { corrupt: true }; }
-}
-
-function writeStorageEnvelope(storageOf, publish, key, envelope) {
-  const storage = storageOf();
-  if (!storage) { publish('rop3SaveError', 'rop3 saves: no storage available'); return false; }
-  try {
-    storage.setItem(key, JSON.stringify(envelope)); // ORIGINAL-BUG P3-S15-V02: a rejected write reports false here, but SysMenu_ProcessSave ignores every saveType return (MX_sdSaveData -1101 @0x2f470-0x2f47c) and still shows 저장완료.
-    return true;
-  } catch (error) {
-    publish('rop3SaveError', String(error?.message ?? error));
-    return false;
+// op95 may have persisted the gallery just before the save popup was closed.
+// Recover only real ending IDs and the rewards that follow unconditionally
+// from DI_05. Patch the bytes in place so play/rank time and padding survive.
+function repairCollection(kgHex, gallery, sections) {
+  const bytes = kgHex ? fromHex(kgHex) : new Uint8Array(PROFILE_SAVE_BYTES);
+  const kg = decodeProfileSave(bytes);
+  const endings = [...kg.endSwitchBytes];
+  const bank = {
+    swMissionBytes: kg.missionSwitchBytes,
+    swKeywordBytes: kg.keywordSwitchBytes,
+    swProfileBytes: kg.profileSwitchBytes,
+  };
+  let changed = false;
+  for (let id = 0; id < 30; id += 1) {
+    const slot = id >> 3;
+    const bit = 1 << (id & 7);
+    const other = gallery?.endings[slot] ?? 0;
+    if (!((endings[slot] | other) & bit)) continue;
+    if ((endings[slot] ^ other) & bit) changed = true;
+    endings[slot] |= bit;
+    const section = sections[id];
+    const mission = [4, 5, 14][section];
+    if (mission !== undefined && setMissionSwitchRoP3(bank, mission, 1)) changed = true;
+    if (section === 2 && kg.clearCnt === 0) {
+      bytes[PROFILE_SAVE_FIELD_BY_NAME.clearCnt.offset] = 1;
+      changed = true;
+    }
   }
+  if (!changed) return null;
+  bytes.set(endings, PROFILE_SAVE_FIELD_BY_NAME.endSwitchBytes.offset);
+  bytes.set(kg.missionSwitchBytes, PROFILE_SAVE_FIELD_BY_NAME.missionSwitchBytes.offset);
+  bytes[PROFILE_SAVE_FIELD_BY_NAME.compPercent.offset] = computeRoP3CompPercent(bank, { endings });
+  return toHex(bytes);
 }
 
-export function createRoP3SavesAdapter(ctx = {}) {
-  const publish = makePublisher(ctx);
-  const keys = { ...ROP3_PACK.storage, ...(ctx.storageKeys ?? {}) };
-  const runKey = `${keys.savePrefix}run`; // roomofprey3.save.run — the native ONE-slot trio
-  const profileKey = keys.profileKey;     // roomofprey3.profile
-  const optKey = `${keys.savePrefix}${OPT_RECORD_NAME}`; // roomofprey3.save.o_g — the native options record
-  const cashKey = `${keys.savePrefix}c_d`; // roomofprey3.save.c_d — native cash/collItem/svAnswers record
-  const storageOf = () => safeBrowserStorage(ctx.storage);
-  const state = { mounted: false };
+function createGalleryAccess(ctx, keys, io, publish) {
+  const { readEnvelope, writeEnvelope, writePair } = io;
+  const { profileKey, runKey } = keys;
+  function readGallery() {
+    const prev = readEnvelope(profileKey);
+    if (prev && !validGallery(prev, keys.profileFormat)) throw new Error('rop3 saves: cannot update unreadable gallery');
+    return prev;
+  }
 
-  const readEnvelope = (key) => readStorageEnvelope(storageOf, publish, key);
-  const writeEnvelope = (key, envelope) => writeStorageEnvelope(storageOf, publish, key, envelope);
+  // A queued op95 effect can follow a transient read failure. Keep the bits on
+  // disk even if this session did not import them. Only a fresh run may clear.
+  function saveProfile(profile) {
+    try {
+      const p = profile ?? callSeam(ctx.session, 'saveProfileState');
+      if (!validEndings(p?.endings)) throw new Error('rop3 saves: profile object with endings[] required');
+      const prev = readGallery();
+      const endings = p.endings.map((byte, i) => byte | (prev?.endings[i] ?? 0));
+      endings[3] &= 0x3f;
+      const ok = writeEnvelope(profileKey, {
+        format: keys.profileFormat, version: 1, options: [...(p.options ?? prev?.options ?? [])], endings,
+      });
+      if (ok) publish('rop3SaveProfile', endings.join(','));
+      return ok;
+    } catch (error) {
+      publish('rop3SaveError', String(error?.message ?? error));
+      return false;
+    }
+  }
 
-  const hasRunSave = () => hasValidRunEnvelope(readEnvelope, runKey);
+  function writeGallery(run, profile, { reset = false } = {}) {
+    const prev = readGallery();
+    if (prev && !reset) run.kg_h = repairCollection(run.kg_h, prev, ctx.endSections ?? []) ?? run.kg_h;
+    const gallery = {
+      format: keys.profileFormat, version: 1,
+      options: profile?.options ?? prev?.options ?? [5, 1, 1, 4, 0, 1, 0],
+      endings: decodeProfileSave(fromHex(run.kg_h)).endSwitchBytes,
+    };
+    gallery.endings[3] &= 0x3f;
+    // On a clean device there is no second record to reset.
+    if (!prev && !profile && !gallery.endings.some(Boolean)) return writeEnvelope(runKey, run);
+    writePair(run, profileKey, gallery);
+    publish('rop3SaveProfile', gallery.endings.join(','));
+    return true;
+  }
 
-  let quickSave = null;
+  function storedRun() {
+    const env = readEnvelope(runKey);
+    const gallery = readEnvelope(profileKey);
+    if (!gallery && !ctx.endSections) return env;
+    if (gallery && !validGallery(gallery, keys.profileFormat)) return env;
+    let result = env;
+    try {
+      const run = runForUpdate(env);
+      const repair = repairCollection(run.kg_h, gallery, ctx.endSections ?? []);
+      if (!repair) return env;
+      result = { ...run, kg_h: repair };
+      writeGallery(result, gallery);
+    } catch (error) {
+      publish('rop3SaveError', String(error?.message ?? error));
+    }
+    return result;
+  }
+  return { readGallery, saveProfile, writeGallery, storedRun };
+}
 
-  const status = () => buildSavesStatus({ mounted: state.mounted, hasRun: hasRunSave(), runKey, profileKey, quickSave });
+function saveKeys(storageKeys) {
+  const { savePrefix, profileKey, profileFormat } = { ...ROP3_PACK.storage, ...storageKeys };
+  return {
+    profileKey, profileFormat, runKey: savePrefix + 'run', optKey: savePrefix + OPT_RECORD_NAME,
+    cashKey: savePrefix + 'c_d', pendingKey: savePrefix + 'pending',
+  };
+}
 
-  const adapter = Object.freeze({
-    surface: 'saves',
-    mount() {
-      state.mounted = true;
-      publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
-      return true;
-    },
+function createProgressSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
+  const { readEnvelope, writeEnvelope } = io;
+  const { writeGallery } = gallery;
+  const { runKey } = keys;
+  return {
     /** Native GameData_saveType(0) @0x4f144: saveKGameData + saveDGameData +
      *  saveItemData — the whole trio in ONE envelope.
      *  [p3-G3] The arm @0x4f180 RUNS GameData_incSaveCnt @0x4f0fc FIRST (the
@@ -443,7 +540,7 @@ export function createRoP3SavesAdapter(ctx = {}) {
           publish('rop3SaveStored',
             `${PROFILE_SAVE_BYTES}+${RUN_SAVE_BYTES}+${ITEM_SAVE_BYTES}B@${runKey}`);
         }
-        publish('rop3SaveHasRun', ok ? '1' : '0');
+        publish('rop3SaveHasRun', ok || hasRunSave() ? '1' : '0');
         return ok;
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
@@ -465,29 +562,32 @@ export function createRoP3SavesAdapter(ctx = {}) {
         publish('rop3SaveError', 'rop3 saves: saveGameState seam missing');
         return false;
       }
-      let okKg = false;
       try {
         const kg = encodeProfileSave(bundle.profile ?? {});
-        const env = readEnvelope(runKey);
-        const base = (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT) ? env : null;
-        const out = { format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(), kg_h: toHex(kg) };
-        // Preserve the live run half when it exists; never fabricate a
-        // checkpoint (isLoadGDExist @0x4d53c still requires all three records).
-        if (base && typeof base.dg_u === 'string' && typeof base.it_e === 'string') {
-          out.dg_u = base.dg_u;
-          out.it_e = base.it_e;
-        }
-        okKg = writeEnvelope(runKey, out);
-        if (okKg) publish('rop3SaveStored', `${PROFILE_SAVE_BYTES}B@${runKey} (collection kg_h)`);
+        const out = runForUpdate(readEnvelope(runKey));
+        out.kg_h = toHex(kg);
+        if (!writeGallery(out, profile ?? callSeam(ctx.session, 'saveProfileState'))) return false;
+        publish('rop3SaveStored', `${PROFILE_SAVE_BYTES}B@${runKey} (collection kg_h)`);
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
+        return true;
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
         return false;
       }
-      const okProfile = this.saveProfile(profile ?? callSeam(ctx.session, 'saveProfileState'));
-      return okKg && okProfile;
     },
     hasRunSave,
+    canStartWithoutSave() {
+      const env = readEnvelope(runKey);
+      if (!env) return true;
+      try { return !runForUpdate(env).dg_u; } catch { return false; }
+    },
+  };
+}
+
+function createRewardSaves({ ctx, io, keys, publish, hasRunSave }) {
+  const { readEnvelope, writeEnvelope, writePair } = io;
+  const { runKey, cashKey } = keys;
+  return {
     /** `GameData_saveType(2)` — CollMain_Proc state 5 @0x8dae8 `mov r0,#2; bl @0x4f144`
      *  (state := 6 @0x8daf0). Table slot @0x4f15c -> case @0x4f168: saveCashData
      *  @0x4e2b0, saveItemData @0x4e34c, then the case-3 tail @0x4f170-@0x4f174 `pop;
@@ -511,15 +611,13 @@ export function createRoP3SavesAdapter(ctx = {}) {
         }
         const kgHex = toHex(encodeProfileSave(bundle.profile));
         const itHex = toHex(encodeItemSave({ itemSlots }));
-        const env = readEnvelope(runKey);
-        const base = (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT) ? env : {};
-        const out = { ...base, format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(), it_e: itHex, kg_h: kgHex };
-        delete out.corrupt;
-        const okRun = writeEnvelope(runKey, out);
-        const okCash = persistCashRecord(readEnvelope, writeEnvelope, cashKey, { cash, collItem, svAnswers });
+        const out = runForUpdate(readEnvelope(runKey));
+        out.it_e = itHex;
+        out.kg_h = kgHex;
+        writePair(out, cashKey, cashRecord(readEnvelope(cashKey), { cash, collItem, svAnswers }));
         publish('rop3SaveCollReward', `${itemSlots.length}:${[...collItem].join('')}`);
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
-        return okRun && okCash;
+        return true;
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
         return false;
@@ -532,18 +630,14 @@ export function createRoP3SavesAdapter(ctx = {}) {
      *  (Unicorn: saveType(1) -> saveCashData, saveItemData), unlike saveType(2). */
     saveCashPurchase({ itemSlots, cash, collItem, svAnswers }) {
       try {
-        const env = readEnvelope(runKey);
-        const base = (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT) ? env : {};
-        const out = { ...base, format: NATIVE_RUN_FORMAT, savedAtMs: Date.now() };
+        const out = runForUpdate(readEnvelope(runKey));
         // itemSlots === null means the caller has NO live inventory
         // snapshot: the stored it_e is preserved, never replaced with
         // an invented empty bag (native saveItemData writes live RAM).
         if (itemSlots != null) out.it_e = toHex(encodeItemSave({ itemSlots }));
-        delete out.corrupt;
-        const okIt = writeEnvelope(runKey, out);
-        const okCash = persistCashRecord(readEnvelope, writeEnvelope, cashKey, { cash, collItem, svAnswers });
+        writePair(out, cashKey, cashRecord(readEnvelope(cashKey), { cash, collItem, svAnswers }));
         publish('rop3SavePurchase', `${itemSlots == null ? 'keep' : itemSlots.length}:${[...collItem].join('')}`);
-        return okIt && okCash;
+        return true;
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
         return false;
@@ -552,12 +646,7 @@ export function createRoP3SavesAdapter(ctx = {}) {
     /** GameData_saveCashData @0x4e2b0: persist the c_d lane without writing it_e/run. */
     saveCashData({ cash, collItem, svAnswers } = {}) {
       try {
-        const prev = this.loadCashData();
-        return persistCashRecord(readEnvelope, writeEnvelope, cashKey, {
-          cash: Array.isArray(cash) ? cash.slice(0, 5) : prev.cash,
-          collItem: Array.isArray(collItem) ? collItem.slice(0, 4) : prev.collItem,
-          svAnswers,
-        });
+        return writeEnvelope(cashKey, cashRecord(readEnvelope(cashKey), { cash, collItem, svAnswers }));
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
         return false;
@@ -565,15 +654,24 @@ export function createRoP3SavesAdapter(ctx = {}) {
     },
     /** GameData_loadCashData analog: the c_d lane (zeros on a fresh profile; svAnswers defaults to [7 x 10]). */
     loadCashData() { return readCashRecord(readEnvelope, cashKey); },
+  };
+}
+
+function createStartSaves({ ctx, io, keys, gallery, publish, hasRunSave }) {
+  const { readEnvelope, writeEnvelope } = io;
+  const { readGallery, writeGallery, storedRun } = gallery;
+  const { runKey } = keys;
+  return {
     /** [rop3-parity-lifecycle] Decode the stored trio WITHOUT installing it
      *  (StartMenu_initVal @0x8eed8 probes isExistDGData/isExistKGData and
      *  reads the records for the start-menu RAM). Returns { hasKg, hasDg,
      *  profile|null, run|null, item|null }; corrupt halves read as absent. */
     peekStoredRun() {
-      const env = readEnvelope(runKey);
+      const env = storedRun();
       const out = { hasKg: false, hasDg: false, profile: null, run: null, item: null };
-      if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) return out;
+      if (!env) return out;
       try {
+        runForUpdate(env);
         if (typeof env.kg_h === 'string' && env.kg_h.length === PROFILE_SAVE_BYTES * 2) {
           out.profile = decodeProfileSave(fromHex(env.kg_h)); out.hasKg = true;
         }
@@ -585,6 +683,7 @@ export function createRoP3SavesAdapter(ctx = {}) {
         }
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
+        return { ...out, readFailed: true };
       }
       return out;
     },
@@ -597,8 +696,12 @@ export function createRoP3SavesAdapter(ctx = {}) {
      *  Absent / foreign / corrupt -> [] (a corrupt half also publishes rop3SaveError;
      *  native would load the bytes and filter them — the port fails closed). Never
      *  writes. */
-    freshRunBag() {
+    freshRunBag({ requireReadable = false } = {}) {
       const env = readEnvelope(runKey);
+      if (requireReadable) {
+        runForUpdate(env);
+        readGallery();
+      }
       if (!env || env.corrupt || env.format !== NATIVE_RUN_FORMAT) return [];
       if (typeof env.it_e !== 'string' || env.it_e.length !== ITEM_SAVE_BYTES * 2) return [];
       try {
@@ -629,8 +732,7 @@ export function createRoP3SavesAdapter(ctx = {}) {
         if (withKg) {
           kgHex = toHex(encodeProfileSave(bundle.profile ?? {}));
         } else {
-          const env = readEnvelope(runKey);
-          const base = (env && !env.corrupt && env.format === NATIVE_RUN_FORMAT) ? env : null;
+          const base = runForUpdate(readEnvelope(runKey));
           if (!base || typeof base.kg_h !== 'string' || base.kg_h.length !== PROFILE_SAVE_BYTES * 2) {
             publish('rop3SaveError', 'rop3 saves: mode-2 write needs the stored kg_h (refusing to fabricate one)');
             return false;
@@ -639,10 +741,11 @@ export function createRoP3SavesAdapter(ctx = {}) {
         }
         const dg = encodeRunSave(bundle.game);
         const it = encodeItemSave(bundle.item ?? bundle.game);
-        const ok = writeEnvelope(runKey, {
+        const run = {
           format: NATIVE_RUN_FORMAT, savedAtMs: Date.now(),
           kg_h: kgHex, dg_u: toHex(dg), it_e: toHex(it),
-        });
+        };
+        const ok = withKg ? writeGallery(run, callSeam(ctx.session, 'saveProfileState'), { reset: true }) : writeEnvelope(runKey, run);
         if (ok) publish('rop3SaveStored', `${withKg ? 'kg+' : ''}dg+it fresh run@${runKey}`);
         publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
         return ok;
@@ -651,6 +754,14 @@ export function createRoP3SavesAdapter(ctx = {}) {
         return false;
       }
     },
+  };
+}
+
+function createRunLoads({ ctx, io, keys, gallery, publish }) {
+  const { open } = io;
+  const { storedRun } = gallery;
+  const { runKey } = keys;
+  return {
     /** Native GameData_loadDataType branches (mode table @0x4e940): full
      *  (mode 1 Continue, @0x4e96c) vs restart-keeping-meta (mode 2, @0x4e950:
      *  kg_h restored, dg_u re-initialised, bag filtered to coll 166..169).
@@ -660,7 +771,7 @@ export function createRoP3SavesAdapter(ctx = {}) {
      *  NOTHING (returns null with rop3SaveError published, live state
      *  untouched). */
     loadRun({ full = true, handoff = true } = {}) {
-      const env = readEnvelope(runKey);
+      const env = storedRun();
       if (!env) return null;
       if (env.corrupt || env.format !== NATIVE_RUN_FORMAT) {
         publish('rop3SaveError', 'rop3 saves: run envelope corrupt/foreign format');
@@ -703,42 +814,50 @@ export function createRoP3SavesAdapter(ctx = {}) {
       return callSeam(ctx.session, 'installRunSave', decoded, options);
     },
     clearRun() {
-      const storage = storageOf();
-      if (!storage) return false;
-      try { storage.removeItem(runKey); } catch { return false; }
+      try { open().removeItem(runKey); } catch { return false; }
       publish('rop3SaveHasRun', '0');
       return true;
     },
-    /** The browser profile envelope (RoP1/RoP2 mirror; native "kg_h" meta and
-     *  the option/"sob" analog are pack-3-owned JSON here — RoP3's native
-     *  options record GameData_saveOptData @0x4e228 (11 B) and cash record
-     *  GameData_saveCashData @0x4e2b0 are EXCLUDED by browser-local policy,
-     *  vm-runtime.md Step 35). */
-    saveProfile(profile) {
-      const p = profile ?? callSeam(ctx.session, 'saveProfileState');
-      if (!p || !Array.isArray(p.endings)) {
-        publish('rop3SaveError', 'rop3 saves: profile object with endings[] required');
-        return false;
-      }
-      try {
-        const ok = writeEnvelope(profileKey, {
-          format: keys.profileFormat, version: 1,
-          options: [...(p.options ?? [])], endings: [...p.endings],
-        });
-        publish('rop3SaveProfile', [...p.endings].join(','));
-        return ok;
-      } catch (error) {
-        publish('rop3SaveError', String(error?.message ?? error));
-        return false;
-      }
+  };
+}
+
+export function createRoP3SavesAdapter(ctx = {}) {
+  const publish = makePublisher(ctx);
+  const keys = saveKeys(ctx.storageKeys);
+  const { runKey, profileKey, optKey, cashKey, pendingKey } = keys;
+  const storageOf = () => safeBrowserStorage(ctx.storage);
+  const state = { mounted: false };
+
+  const io = createRoP3SaveStorage(storageOf, publish, keys);
+  const { readEnvelope, writeEnvelope } = io;
+  const gallery = createGalleryAccess(ctx, keys, io, publish);
+
+  const hasRunSave = () => hasValidRunEnvelope(readEnvelope, runKey);
+  const records = { ctx, io, keys, gallery, publish, hasRunSave };
+
+  let quickSave = null;
+
+  const status = () => buildSavesStatus({ mounted: state.mounted, hasRun: hasRunSave(), runKey, profileKey, quickSave });
+
+  const adapter = Object.freeze({
+    surface: 'saves',
+    mount() {
+      state.mounted = true;
+      publish('rop3SaveHasRun', hasRunSave() ? '1' : '0');
+      return true;
     },
+    ...createProgressSaves(records),
+    ...createRewardSaves(records),
+    ...createStartSaves(records),
+    ...createRunLoads(records),
+    saveProfile: gallery.saveProfile,
     /** GameData_saveOptData @0x4e228 (GameData_saveType(4) @0x4f17c): the
      *  11-byte "o_g" record (ten _iOptionSel cells + _iDidAgreeSmsCnt). */
     saveOptData(opt) {
       try {
         const bytes = encodeOptSave(opt);
         const ok = writeEnvelope(optKey, { format: 'rop3-o_g', version: 1, o_g: toHex(bytes) });
-        publish('rop3SaveOpt', [...bytes].join(','));
+        if (ok) publish('rop3SaveOpt', [...bytes].join(','));
         return ok;
       } catch (error) {
         publish('rop3SaveError', String(error?.message ?? error));
@@ -761,11 +880,11 @@ export function createRoP3SavesAdapter(ctx = {}) {
       const legacy = prof && !prof.corrupt && prof.format === keys.profileFormat && Array.isArray(prof.options) ? prof.options : null;
       const sel = legacy ? migrateLegacyOptionLane(legacy) : [...OPT_FIRST_CELLS];
       const out = { sel, didAgreeSmsCnt: 0, via: legacy ? 'migrated' : 'default' };
-      this.saveOptData(out);
+      if (!env?.readFailed && !prof?.readFailed) this.saveOptData(out);
       return out;
     },
     loadProfile() { return readProfileRecord(readEnvelope, profileKey, keys.profileFormat); },
-    clearAll() { return clearAdapterStorage(storageOf(), publish, [runKey, profileKey, optKey, cashKey]); },
+    clearAll() { return clearAdapterStorage(storageOf(), publish, [pendingKey, runKey, profileKey, optKey, cashKey]); },
     requestQuickSave(effect) { return quickSave.requestQuickSave(effect); },
     // SysMenu_OnMsgOpen @0x555e8-@0x555f4: both save words are zeroed on
     // every entry, cancelling a notice parked by the CLR bypass.

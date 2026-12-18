@@ -1362,7 +1362,7 @@ test('theater paint: VScrollBarBase thumb vectors (track 562, page 574)', () => 
   assert.equal(thumb(701, 9999).pos, thumb(701, 701).maxPos);
   // Box intersection (@0x244a2c): max origins, min far edges; empty -> w 0.
   assert.deepEqual(roP6TheaterRectAnd({ x: 0, y: 0, w: 10, h: 10 }, { x: 20, y: 0, w: 5, h: 5 }), { x: 20, y: 0, w: 0, h: 5 });
-  assert.equal(ROP6_THEATER_THUMB_ARGB, 0xff8cb7c8);
+  assert.equal(ROP6_THEATER_THUMB_ARGB, 0xffc8b78c);
   assert.deepEqual(ROP6_THEATER_LABEL_BAND, { row: 34, slot: 26 });
 });
 

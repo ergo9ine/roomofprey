@@ -458,6 +458,28 @@ async function dialogueWithGlyphBand(ctx, { attempts = 25, label = 'rop3-glyphs'
 
 /* ================================ cases ================================= */
 
+// A well-formed but empty response used to open a playable title without
+// recipes or ending sections. Exercise the actual reload control as well.
+async function checkContentRetry(ctx) {
+  const { page } = ctx;
+  const readRun = () => page.evaluate((key) => localStorage.getItem(key), ROP3_RUN_KEY);
+  const before = await readRun();
+  await page.route((url) => url.pathname.endsWith('/assets3/content.json'), (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }), { times: 1 });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  const retry = page.locator('[data-frame-error-retry]');
+  await retry.waitFor({ state: 'visible', timeout: 15000 });
+  assert.match(await page.locator('[data-frame-error-text]').innerText(), /content\.json/);
+  assert.equal(await page.locator('[data-frame-error-continue]').isVisible(), false);
+  assert.equal(await readRun(), before, 'failed boot preserves the previous run');
+  await checkpointShot(ctx, 'rop3-content-retry');
+  await Promise.all([page.waitForEvent('domcontentloaded'), retry.click()]);
+  const title = await waitRoP3Title(ctx, { label: 'rop3-content-retry' });
+  assert.equal(await retry.isVisible(), false);
+  assert.equal(await readRun(), before, 'retry returns to the title without starting a new run');
+  ctx.record({ helper: 'rop3-content-retry', titlePhase: title.titlePhase });
+}
+
 const bootTitleNative = {
   id: 'rop3-boot-title-native',
   title: 'RoP3: plain ?game=3 boots the native title with a nonblank canvas and zero visible DOM controls',
@@ -472,6 +494,7 @@ const bootTitleNative = {
     const controls = await visibleDomControls(ctx.page);
     assert.deepEqual(controls, [], `native title has zero visible DOM controls (got ${JSON.stringify(controls)})`);
     await checkpointShot(ctx, 'rop3-boot-title-native');
+    await checkContentRetry(ctx);
     ctx.record({ case: 'rop3-boot-title-native', lit: canvas.lit, titlePhase: title.titlePhase, state: title.state });
     return {
       coverage: { maps: [], endings: [], features: ['rop3', 'boot', 'title', 'native-start'] },

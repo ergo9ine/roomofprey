@@ -1,0 +1,91 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "shop_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        30
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 30,
+          "box": [
+            0,
+            0,
+            1280,
+            768
+          ],
+          "color": "#120600",
+          "alpha": 0,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 30,
+          "text": "구입할 항목을 선택하세요.",
+          "box": [
+            1260,
+            61,
+            790,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#848170",
+          "alpha": 0,
+          "clip": [
+            470,
+            44,
+            790,
+            35
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 30,
+          "setNo": 112,
+          "imgNo": 2,
+          "x": 1204,
+          "y": 721,
+          "w": 15,
+          "h": 24,
+          "srcRect": [
+            0,
+            0,
+            15,
+            24
+          ],
+          "alpha": 0,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "align": 9,
+          "clip": [
+            1105,
+            721,
+            114,
+            24
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

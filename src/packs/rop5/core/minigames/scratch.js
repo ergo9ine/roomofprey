@@ -50,60 +50,9 @@
  * @module ui/rop5/mg-scratch
  */
 import { rop5UiError } from '../errors.js';
-import { roP5MinigameSprite } from './form.js';
-import { describeRoP5NextCut, freshRoP5Anim } from '../sprite-anim.js';
-
+import { rop5CancelAnimAt, rop5CancelOutroCut, roP5MinigameSprite } from './form.js';
 function fail(kind, message) {
   throw rop5UiError(kind, message);
-}
-
-const SCRATCH_CANCEL_CUTS = Object.freeze({ 0: 20, 1: 7, 2: 13, 4: 1 });
-
-function cutIndexFromFrames(data, dataIdx, frames, fallbackCuts) {
-  const ticks = Number.isFinite(frames) ? Math.max(0, Math.trunc(frames)) : 0;
-  if (dataIdx === 0) return ticks % 20; // SET_263:0 static 20-cut idle loop
-  const cutData = data?.cuts?.length
-    ? (data.cutCount ? data : { ...data, cutCount: data.cuts.length })
-    : null;
-  if (cutData) {
-    const cycle = cutData.cuts.reduce((sum, cut) => sum + (Number.isFinite(cut?.duration) ? cut.duration : 0) + 1, 0);
-    let anim = freshRoP5Anim(dataIdx);
-    const steps = cycle > 0 ? ticks % cycle : 0;
-    for (let i = 0; i < steps; i += 1) anim = describeRoP5NextCut(cutData, anim).state;
-    if (Number.isInteger(anim.cutIdx)) return Math.min(anim.cutIdx, cutData.cutCount - 1);
-  }
-  const count = fallbackCuts[dataIdx] ?? 1;
-  return count > 0 ? ticks % count : 0;
-}
-
-function set263SetFrom(geometry) {
-  const sets = geometry ? geometry.sets : null;
-  if (sets && sets[263]) return sets[263];
-  const raw = geometry ? geometry.cutData : null;
-  if (raw && raw.spriteDatas) return raw;
-  if (raw && raw[263]) return raw[263];
-  if (geometry && geometry.setNo === 263) return geometry.set;
-  return null;
-}
-
-function set263Data(source, dataIdx) {
-  const geometry = source ? source.geometry : null;
-  const set = set263SetFrom(geometry);
-  if (set && set.spriteDatas) return set.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(set)) return set[dataIdx] ?? null;
-  if (set && set.cuts) return set;
-  const cut = source ? source.cutData : null;
-  const direct = typeof cut === 'function' ? cut(263, dataIdx) : cut;
-  if (direct && direct.spriteDatas) return direct.spriteDatas[dataIdx] ?? null;
-  if (Array.isArray(direct)) return direct[dataIdx] ?? null;
-  return null;
-}
-
-function scratchCancelDataIdx(surface) {
-  if (surface.cancelPressed === true) return 4;
-  if (surface.closing === true || surface.state === ROP5_SCRATCH_STATE.EXIT) return 2;
-  if (surface.opening === true || surface.state === ROP5_SCRATCH_STATE.INTRO) return 1;
-  return 0;
 }
 
 function scratchCancelOp(surface) {
@@ -111,9 +60,18 @@ function scratchCancelOp(surface) {
   // 1_37.bin reg[2] sprite draw rect is (851,0); reg[6] stays the 850,0 hit panel.
   const cancel = geometry?.layout?.reg?.[2] ?? { x: 851, y: 0 };
   if (!cancel) return null;
-  const dataIdx = scratchCancelDataIdx(surface);
-  const frames = surface.stateFrames ?? surface.frames ?? 0;
-  const cutIdx = cutIndexFromFrames(set263Data(surface, dataIdx), dataIdx, frames, SCRATCH_CANCEL_CUTS);
+  // Form-draw clock from Run (intro clip -> static walk); pressed/outro legs.
+  let dataIdx;
+  let cutIdx;
+  if (surface.cancelPressed === true) {
+    dataIdx = 4;
+    cutIdx = 0;
+  } else if (surface.closing === true || surface.state === ROP5_SCRATCH_STATE.EXIT) {
+    dataIdx = 2;
+    cutIdx = rop5CancelOutroCut(surface.stateFrames ?? 0);
+  } else {
+    ({ dataIdx, cutIdx } = rop5CancelAnimAt(surface.frames ?? 0));
+  }
   return roP5MinigameSprite(263, dataIdx, cutIdx, cancel.x, cancel.y, 'scratch-cancel');
 }
 
@@ -710,6 +668,12 @@ export function roP5ScratchPlan(surface, viewW = 960, viewH = 640) {
   const ops = [{ kind: 'fade', role: 'scratch-dim', rect: { x: 0, y: 0, w: viewW, h: viewH },
     color: 0xff000000, alpha: 0.5 }];
   for (const plate of rop5ScratchFormPlates(surface)) ops.push(plate);
+  // Native draw order: frame card, cancel cluster, cover cards, fore grids.
+  if (surface.geometry && surface.state !== ROP5_SCRATCH_STATE.COMPLETE
+    && surface.state !== ROP5_SCRATCH_STATE.SUCCESS && surface.state !== ROP5_SCRATCH_STATE.HOLD) {
+    const cancel = scratchCancelOp(surface);
+    if (cancel) ops.push(cancel);
+  }
   for (let i = 0; i < 2; i += 1) {
     const size = surface.coverSizes?.[i];
     const x = ox + (i === 0 ? 0 : surface.coverSizes?.[0]?.w ?? 0);
@@ -729,16 +693,13 @@ export function roP5ScratchPlan(surface, viewW = 960, viewH = 640) {
       addr: '@0x1680ec', note: 'fore image revealed by scratch discs (alpha only rises)',
     });
   }
-  if (surface.geometry && surface.state !== ROP5_SCRATCH_STATE.COMPLETE
-    && surface.state !== ROP5_SCRATCH_STATE.SUCCESS && surface.state !== ROP5_SCRATCH_STATE.HOLD) {
-    const cancel = scratchCancelOp(surface);
-    if (cancel) ops.push(cancel);
+  if (surface.fade > 0) {
+    ops.push({
+      kind: 'fade', op: 'fill',
+      rect: { x: 0, y: 0, w: viewW, h: viewH },
+      color: surface.fadeColor ?? 0xff000000, alpha: surface.fade / 100,
+      addr: '@0x167e5c', note: `state fade [0xcc]/[0xd0]=${surface.fade} (intro black, success white, exit black)`,
+    });
   }
-  ops.push({
-    kind: 'fade', op: 'fill',
-    rect: { x: 0, y: 0, w: viewW, h: viewH },
-    color: surface.fadeColor ?? 0xff000000, alpha: surface.fade / 100,
-    addr: '@0x167e5c', note: `state fade [0xcc]/[0xd0]=${surface.fade} (intro black, success white, exit black)`,
-  });
   return Object.freeze({ ops: Object.freeze(ops), viewW, viewH });
 }

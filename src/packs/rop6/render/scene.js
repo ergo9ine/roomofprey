@@ -46,7 +46,7 @@ import {
 const freshRoP6ClipState = () => freshCflClipState('single');
 import { paintRoP6Frame, describeRoP6Cut, describeRoP6Frame, freshRoP6Fx, mirrorRoP6PartsX } from './sprite.js'; // [p6-FA] no by-id step (RC1 F6); the data1 mirror
 import { paintRoP6Portrait } from './paint.js';
-import { layoutRoP6Text, paintRoP6Text } from './text.js';
+import { layoutRoP6Text, paintRoP6Text, roP6FontCss } from './text.js';
 import { roP6FieldSceneOps } from './field.js';
 import {
   roP6TalentPlan,
@@ -322,7 +322,13 @@ function paintSceneStaffroll(ctx, op, painted) {
   ctx.save();
   try {
     ctx.globalAlpha = Math.max(0, Math.min(1, (req.alpha ?? 100) / 100));
-    ctx.fillStyle = '#ffffff';
+    // EventStaffroll::DrawStaff @0x1655b4 -> @0x1633c0: slot-1 font
+    // (28px RoP6NanumGothic), fill 0xff989898 @0x1633e2-e6, centred over a
+    // top baseline.
+    ctx.font = roP6FontCss(1);
+    ctx.fillStyle = '#989898';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
     const y0 = Number.isFinite(req.scrollY) ? req.scrollY : 0;
     for (let i = 0; i < req.lines.length; i += 1) {
       const line = req.lines[i];
@@ -342,7 +348,7 @@ function paintSceneSprite(ctx, op, deps, painted) {
     return;
   }
   const framePlan = { pt: op.pt, images: op.images, fx: op.fx, extra: op.extra };
-  const fp = (op.parsed && op.parsed.frames) ? { parts: describeRoP6Parts(op.parsed, op.frameIdx, framePlan) } : null;
+  const fp = (op.parsed && op.parsed.frames) ? describeRoP6Frame(op.parsed, op.frameIdx, framePlan) : null;
   if (fp && fp.parts.length) { paintRoP6Frame(ctx, { parts: fp.parts }, op.assets); painted.push('sprite'); }
   else painted.push('sprite:empty');
 }
@@ -425,25 +431,6 @@ export function paintRoP6Scene(ctx, plan, deps) {
   const painted = [];
   for (const op of plan.ops) paintSceneOp(ctx, op, deps, painted);
   return { painted, ops: plan.ops };
-}
-
-// Small helper so scene.js does not need to import sprite.js's plan at the
-// top (keeps the op->parts projection local and pure).
-function describeRoP6Parts(parsed, frameIdx, plan) {
-  const frame = parsed.frames[frameIdx];
-  if (!frame) return [];
-  const out = [];
-  for (const part of frame.parts) {
-    const img = plan.images ? plan.images.get(part.image) : { w: 0, h: 0 };
-    if (img === null || img === undefined) continue;
-    out.push({
-      image: part.image, imgW: img.w, imgH: img.h,
-      x: plan.pt.x + part.dx + (plan.extra ? plan.extra.x : 0),
-      y: plan.pt.y + part.dy + (plan.extra ? plan.extra.y : 0),
-      flip: part.flip, fx: plan.fx,
-    });
-  }
-  return out;
 }
 
 /** Full-target alpha rect (FillAlphaRect @0x1a057c / cover fill @0x14bcf4):

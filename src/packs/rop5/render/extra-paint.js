@@ -1415,8 +1415,19 @@ function paintExtraCategory(ctx2d, frame, view, assets, category, env = null) {
   }
   painted += paintCloseX(ctx2d, view, assets);
   const sidebarData = category >= ARTWORK_CATEGORY ? 3 : 6;
+  // Ending/Achievement sidebar appear leg: the rail plays its appear
+  // data (`headerSet:7`, part dx 26) while the page-local tick is inside
+  // the mounted appear duration, then settles on the rest rail data
+  // (part dx 66). Settled/static paints (tick 0 or past the leg) keep
+  // the rest rail.
+  const sidebarLocal = env?.localTick ?? 0;
+  const sidebarAppear = sidebarData === 6 && sidebarLocal > 0
+    && sidebarLocal < extraAppearDurationOf(assets, headerSet, sidebarData + 1);
   painted += paintClippedOps(ctx2d, [
-    spriteOp(headerSet, sidebarData, 0, -63, 'form-rail'),
+    sidebarAppear
+      ? spriteOp(headerSet, sidebarData + 1, 0, -63, 'form-rail',
+        extraTickCut(assets, headerSet, sidebarData + 1, sidebarLocal, 9))
+      : spriteOp(headerSet, sidebarData, 0, -63, 'form-rail'),
   ], view, assets, { x: 0, y: 0, w: 137, h: 640 });
   painted += paintClippedOps(ctx2d, [
     spriteOp(22, 0, 0, -79, 'form-rail'),

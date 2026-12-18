@@ -13,9 +13,14 @@ function rop6LoopTimerOn(rt, idx) {
 }
 function rop6LoopTimerEvent(rt, e) {
   const v = roP6TimerVerbOf(e) || roP6SelectTimerVerbOf(e);
-  if (v && v.verb === 'start') rt.timer.start(v.idx, v.sec, v.script, v.show, rt.frame);
-  else if (v && v.verb === 'init') rt.timer.init(v.idx);
-  else if ((e.k === 'qte' || e.k === 'minigame') && rt.TIMER_RESUME_OPS.has(e.op)) rt.timer.pauseGame(false, rt.frame);
+  switch (v?.verb) {
+    case 'start': rt.timer.start(v.idx, v.sec, v.script, v.show, rt.frame); return;
+    case 'init': rt.timer.init(v.idx); return;
+    case 'add': rt.timer.addTimer(v.idx, v.sec, v.flag); return;
+    case 'checkpoint': rt.timer.setCheckPoint(v.sec, v.script); return;
+    default: break;
+  }
+  if ((e.k === 'qte' || e.k === 'minigame') && rt.TIMER_RESUME_OPS.has(e.op)) rt.timer.pauseGame(false, rt.frame);
   else if (e.k === 'fire-script') rt.timer.pauseGame(true, rt.frame); // op211 -> RunEventScript(10,1) @0x19b164 -> @0x1c8fa8
 }
 function rop6LoopTimerExpire(rt, { idx, script }, now) {

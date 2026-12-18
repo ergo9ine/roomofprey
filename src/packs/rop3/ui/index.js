@@ -84,6 +84,7 @@ import {
   rop3NetLibCB, rop3MtxResult, rop3InsertItem, ROP3_CASH_PRICE,
 } from '../core/net-packet-codec.js';
 import { createRoP3OfflineService } from './offline-service.js';
+import { rop3NetErrorOutcome } from '../core/net-errors.js';
 import {
   ROP3_INQUERY, createInqueryMenu, openInqueryMenu, inqueryMenuKeyPressed,
   inqueryMenuCheckTouchByAct, describeRoP3Inquery, rop3InqueryInputOpen,
@@ -1052,46 +1053,7 @@ export function createRoP3TitleAdapter(ctx = {}) {
 }
 
 /* --------------------------- terminal: gameover ------------------------- */
-/** RoP3 GAMEOVER (op18 wait). Steps the committed 5-state machine per tick and
- *  paints with `paintRoP3GameOverPlan`. On entry to state 3 (frame 81) it
- *  mounts the SAME collection QuikSave modal the menu save uses
- *  (`QuickSave_OnMsgOpen(1) @0x4452c` -> `SysMenu_ProcessSave @0x531e8`):
- *  busy `t/T_SYS` 0x12 at width 80 -> step-2 `saveType(3)` kg_h write ->
- *  done 0x13 at width 240. Input during the modal is swallowed; the step-1
- *  acknowledgement is the ONLY key that writes em+0x503 = 4
- *  (`QuickSave_KeyPressed @0x53020`), i.e. `roP3GameOverDismiss`.
- *
- * ctx.session SEAM: gameoverId() -> integer | null; gameoverResolve();
- *  gameoverFlushEndings(); gameoverCollectionSave() -> boolean (kg_h-only
- *  `saveType(3)`); gameoverWait() -> { kind:'gameover', busy, release }.
- *
- * Dataset keys: rop3GameOver, rop3GameOverId, rop3GameOverPhase,
- * rop3GameOverFrame, rop3GameOverWait, rop3GameOverPaint, rop3GameOverError,
- * rop3GameOverModal, rop3GameOverModalMsg, rop3GameOverModalWidth. */
-export function createRoP3GameOverAdapter(ctx = {}) {
-  const publish = makePublisher(ctx);
-  const state = {
-    mounted: false,
-    run: null,
-    drawSnapshot: null,
-    endingId: null,
-    quickSave: null,
-    modalPaint: false,
-    pendingRelease: false,
-    freed: false,
-    inputRetired: false,
-    cleanupOnly: false,
-  };
-
-  function releaseWait() {
-    // The native free (EventMgr_freeGameOver @0x43548) is the ONLY release:
-    // if the host supplied a wait object, ask it; otherwise the VM's own
-    // resolveGameOver is the release half.
-    const wait = callSeam(ctx.session, 'gameoverWait');
-    if (wait && typeof wait.release === 'function') return wait.release();
-    return true;
-  }
-
+function createGameOverModal(ctx, state, publish) {
   /** Resolve a t/T_SYS notice word (MenuFrame_setPopupMsg reads the bank). */
   function modalText(id) {
     return bankText(ctx.content?.() ?? null, 't/T_SYS', id) ?? '';
@@ -1118,6 +1080,7 @@ export function createRoP3GameOverAdapter(ctx = {}) {
       session: ctx.session,
       publish,
       textFor: (id) => modalText(id),
+      doneWidth: () => ctx.lcdWidth?.() ?? ctx.canvas?.width,
       policy: ctx.policy ?? null,
     });
     // D3: the modal is now open and NOT done -> em+0x503 stays 3 (the wait).
@@ -1164,6 +1127,125 @@ export function createRoP3GameOverAdapter(ctx = {}) {
     publish('rop3GameOverWait', r.accepted ? 'accepted' : 'inert');
     return r.accepted ? 'accepted' : 'inert';
   }
+  return { openSaveModal, stepSaveModal, handleKey };
+}
+
+function createGameOverFrames(ctx, state, publish, modal) {
+  const { openSaveModal, stepSaveModal } = modal;
+  function releaseWait() {
+    // The native free (EventMgr_freeGameOver @0x43548) is the ONLY release:
+    // if the host supplied a wait object, ask it; otherwise the VM's own
+    // resolveGameOver is the release half.
+    const wait = callSeam(ctx.session, 'gameoverWait');
+    if (wait && typeof wait.release === 'function') return wait.release();
+    return true;
+  }
+  return {
+    tick(dtMs) {
+      if (!state.mounted || !state.run) return 0;
+      const due = Number.isFinite(dtMs) && dtMs >= ROP3_HOST_TICK_MS ? 1 : 0;
+      if (!due) return 0;
+      if (state.pendingRelease) {
+        state.pendingRelease = false;
+        state.freed = true;
+        if (!state.cleanupOnly) {
+          releaseWait();
+          callSeam(ctx.session, 'gameoverFlushEndings');
+          callSeam(ctx.session, 'gameoverResolve');
+        }
+        publish('rop3GameOver', 'done');
+        return 1;
+      }
+      // Native EventMgr_drawGameOver @0x442a8 renders the frame BEFORE the
+      // counter/cell increments and state transition (0x44368-0x443a0 s0,
+      // 0x444a4 s1, 0x44510-0x4452c s2 -> QuickSave_OnMsgOpen @0x4452c).
+      state.drawSnapshot = { ...state.run };
+      const stepped = advanceRoP3GameOver(state.run, { policy: ctx.policy ?? null });
+      state.run = stepped.state;
+      const opened = stepped.events.includes('modal-open');
+      if (opened) openSaveModal(); // frame 81: QuickSave_OnMsgOpen(1) @0x4452c
+      // The OPENING render is EventMgr_drawGameOver's own frame (no band); the
+      // NEXT render is the first QuickSave_Render and runs 3 -> 2.
+      if (state.quickSave && !opened) stepSaveModal(dtMs);
+      if (stepped.events.includes('teardown')) {
+        // Native EventMgr_drawGameOver @0x442a8: state 4 renders the final black/free
+        // frame while tickMovie(op18) keeps the interpreter parked. Continuation
+        // resumes on the next admitted EventMgr frame.
+        state.pendingRelease = true;
+      }
+      return 1;
+    },
+    paint() {
+      if (!state.mounted || !ctx.ctx || !state.run) return null;
+      const drawState = state.drawSnapshot ?? state.run;
+      publish('rop3GameOverFrame', String(drawState.frame));
+      const assets = ctx.assets?.() ?? null;
+      if (!assets) { publish('rop3GameOverArt', 'pending'); return null; }
+      try {
+        const plan = roP3GameOverRenderFrame(drawState);
+        publish('rop3GameOverPhase', plan.phase);
+        const audit = paintRoP3GameOverPlan(ctx.ctx, plan, assets);
+        publish('rop3GameOverPaint', jsonCap(audit, 900));
+        // [S15-04] QuickSave_Render @0x532c8 owns the gameover frame once the
+        // modal opens: DM_FillRectBlendingRGB(CX-0x70, CY-0x17, 0xe1, 0x28,
+        // mode 3, 0x6e685c) @0x53338 + MenuFrame_drawPopupOnlyMsgY(0xdbd6cf,
+        // outline 0x494949, y=CY-3-HEIGHT_HAN/2) @0x53364, over the current
+        // state-3 black frame. Both the busy (0x12) and done (0x13) notices use
+        // the same band, never a sized popup frame.
+        if (state.quickSave?.popup && state.modalPaint) {
+          try {
+            const modalAudit = paintRoP3MainMenuNative(ctx.ctx, {
+              kind: 'rop3-quicksave',
+              draws: describeRoP3QuickSaveBand({ text: state.quickSave.popup.text ?? '', lcd: ROP3_GAMEOVER_LCD }),
+            }, assets);
+            publish('rop3GameOverModalPaint', jsonCap(modalAudit, 900));
+          } catch {
+            publish('rop3GameOverModalPaint', JSON.stringify({ kind: 'rop3-quicksave', fallback: true }));
+          }
+        }
+        publish('rop3GameOverError', '');
+        return audit;
+      } catch (error) {
+        publish('rop3GameOverError', String(error?.message ?? error));
+        return null;
+      }
+    },
+  };
+}
+
+/** RoP3 GAMEOVER (op18 wait). Steps the committed 5-state machine per tick and
+ *  paints with `paintRoP3GameOverPlan`. On entry to state 3 (frame 81) it
+ *  mounts the SAME collection QuikSave modal the menu save uses
+ *  (`QuickSave_OnMsgOpen(1) @0x4452c` -> `SysMenu_ProcessSave @0x531e8`):
+ *  busy `t/T_SYS` 0x12 at width 80 -> step-2 `saveType(3)` kg_h write ->
+ *  done 0x13 at width 240. Input during the modal is swallowed; the step-1
+ *  acknowledgement is the ONLY key that writes em+0x503 = 4
+ *  (`QuickSave_KeyPressed @0x53020`), i.e. `roP3GameOverDismiss`.
+ *
+ * ctx.session SEAM: gameoverId() -> integer | null; gameoverResolve();
+ *  gameoverFlushEndings(); gameoverCollectionSave() -> boolean (kg_h-only
+ *  `saveType(3)`); gameoverWait() -> { kind:'gameover', busy, release }.
+ *
+ * Dataset keys: rop3GameOver, rop3GameOverId, rop3GameOverPhase,
+ * rop3GameOverFrame, rop3GameOverWait, rop3GameOverPaint, rop3GameOverError,
+ * rop3GameOverModal, rop3GameOverModalMsg, rop3GameOverModalWidth. */
+export function createRoP3GameOverAdapter(ctx = {}) {
+  const publish = makePublisher(ctx);
+  const state = {
+    mounted: false,
+    run: null,
+    drawSnapshot: null,
+    endingId: null,
+    quickSave: null,
+    modalPaint: false,
+    pendingRelease: false,
+    freed: false,
+    inputRetired: false,
+    cleanupOnly: false,
+  };
+
+  const modal = createGameOverModal(ctx, state, publish);
+  const { handleKey } = modal;
 
   return Object.freeze({
     surface: 'gameover',
@@ -1237,75 +1319,7 @@ export function createRoP3GameOverAdapter(ctx = {}) {
       publish('rop3GameOverPhase', 'dismiss');
       return true;
     },
-    tick(dtMs) {
-      if (!state.mounted || !state.run) return 0;
-      const due = Number.isFinite(dtMs) && dtMs >= ROP3_HOST_TICK_MS ? 1 : 0;
-      if (!due) return 0;
-      if (state.pendingRelease) {
-        state.pendingRelease = false;
-        state.freed = true;
-        if (!state.cleanupOnly) {
-          releaseWait();
-          callSeam(ctx.session, 'gameoverFlushEndings');
-          callSeam(ctx.session, 'gameoverResolve');
-        }
-        publish('rop3GameOver', 'done');
-        return 1;
-      }
-      // Native EventMgr_drawGameOver @0x442a8 renders the frame BEFORE the
-      // counter/cell increments and state transition (0x44368-0x443a0 s0,
-      // 0x444a4 s1, 0x44510-0x4452c s2 -> QuickSave_OnMsgOpen @0x4452c).
-      state.drawSnapshot = { ...state.run };
-      const stepped = advanceRoP3GameOver(state.run, { policy: ctx.policy ?? null });
-      state.run = stepped.state;
-      const opened = stepped.events.includes('modal-open');
-      if (opened) openSaveModal(); // frame 81: QuickSave_OnMsgOpen(1) @0x4452c
-      // The OPENING render is EventMgr_drawGameOver's own frame (no band); the
-      // NEXT render is the first QuickSave_Render and runs 3 -> 2.
-      if (state.quickSave && !opened) stepSaveModal(dtMs);
-      if (stepped.events.includes('teardown')) {
-        // Native EventMgr_drawGameOver @0x442a8: state 4 renders the final black/free
-        // frame while tickMovie(op18) keeps the interpreter parked. Continuation
-        // resumes on the next admitted EventMgr frame.
-        state.pendingRelease = true;
-      }
-      return 1;
-    },
-    paint() {
-      if (!state.mounted || !ctx.ctx || !state.run) return null;
-      const drawState = state.drawSnapshot ?? state.run;
-      publish('rop3GameOverFrame', String(drawState.frame));
-      const assets = ctx.assets?.() ?? null;
-      if (!assets) { publish('rop3GameOverArt', 'pending'); return null; }
-      try {
-        const plan = roP3GameOverRenderFrame(drawState);
-        publish('rop3GameOverPhase', plan.phase);
-        const audit = paintRoP3GameOverPlan(ctx.ctx, plan, assets);
-        publish('rop3GameOverPaint', jsonCap(audit, 900));
-        // [S15-04] QuickSave_Render @0x532c8 owns the gameover frame once the
-        // modal opens: DM_FillRectBlendingRGB(CX-0x70, CY-0x17, 0xe1, 0x28,
-        // mode 3, 0x6e685c) @0x53338 + MenuFrame_drawPopupOnlyMsgY(0xdbd6cf,
-        // outline 0x494949, y=CY-3-HEIGHT_HAN/2) @0x53364, over the current
-        // state-3 black frame. Both the busy (0x12) and done (0x13) notices use
-        // the same band, never a sized popup frame.
-        if (state.quickSave?.popup && state.modalPaint) {
-          try {
-            const audit = paintRoP3MainMenuNative(ctx.ctx, {
-              kind: 'rop3-quicksave',
-              draws: describeRoP3QuickSaveBand({ text: state.quickSave.popup.text ?? '', lcd: ROP3_GAMEOVER_LCD }),
-            }, assets);
-            publish('rop3GameOverModalPaint', jsonCap(audit, 900));
-          } catch {
-            publish('rop3GameOverModalPaint', JSON.stringify({ kind: 'rop3-quicksave', fallback: true }));
-          }
-        }
-        publish('rop3GameOverError', '');
-        return audit;
-      } catch (error) {
-        publish('rop3GameOverError', String(error?.message ?? error));
-        return null;
-      }
-    },
+    ...createGameOverFrames(ctx, state, publish, modal),
     handlePointer() { return handleKey('OK'); }, // a touch resolves like the OK softkey
     handleClientPointer: clientPointer(ctx, () => handleKey('OK')),
     handleKey,
@@ -1653,6 +1667,45 @@ export function createRoP3CollectionAdapter(ctx = {}) {
 }
 
 /* ------------------------------ net adapter ----------------------------- */
+// An unavailable inventory must fail the transaction. A missing snapshot on
+// an otherwise readable device preserves the saved item record.
+function purchaseItemSlots(s, saves) {
+  if (s && typeof s.netPurchaseBank === 'function') {
+    const bank = s.netPurchaseBank();
+    if (bank?.readFailed) return undefined;
+    if (bank && Array.isArray(bank.itemSlots)) return [...bank.itemSlots];
+  }
+  if (s && typeof s.saveGameState === 'function') {
+    const bundle = s.saveGameState();
+    const slots = bundle?.item?.itemSlots ?? bundle?.game?.itemSlots;
+    if (Array.isArray(slots)) return [...slots];
+  }
+  if (saves && typeof saves.peekStoredRun === 'function') {
+    const saved = saves.peekStoredRun();
+    if (saved?.readFailed) return undefined;
+    const item = saved?.item;
+    if (item && Array.isArray(item.itemSlots)) return [...item.itemSlots];
+  }
+  return null;
+}
+
+function commitPurchase(saves, slots, draft, res) {
+  // Native order: setCashSwitch inserts the collection items
+  // into the LIVE bag (Item_insertItem 166/167) and only then
+  // does saveType(1) serialize that bag. A missing snapshot
+  // (null) preserves the stored it_e instead of emptying it.
+  // The 16-slot guard mirrors rop3InsertItem (full bag keeps nothing).
+  if (slots) for (const id of res.inserts || []) {
+    if (slots.length >= 16) break;
+    rop3InsertItem(slots, id);
+  }
+  return saves.saveCashPurchase({
+    itemSlots: slots,
+    cash: [...draft.cash],
+    collItem: [...draft.collItem],
+  });
+}
+
 /** Server-packet host adapter (PB-N3; surface 'net') — mounted by the
  *  composition root (createRoP3HostAdapters); the NetMenu/CashMain/
  *  RankMain surfaces that call it are SB-19. It owns the Network
@@ -1675,34 +1728,24 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
   const g = createRoP3NetGlobals();
   const state = { mounted: false, lastOutcome: null, sink: null, accept: null };
   const accepting = () => typeof state.accept !== 'function' || state.accept() === true;
-
-  /** The live inventory snapshot for saveType(1): the session's
-   *  purchase bank when present, else the saveGameState projection,
-   *  else the stored it_e. null = no snapshot anywhere (the saves
-   *  adapter then preserves the stored item record untouched). */
-  const liveItemSlots = () => {
-    const s = ctx.session;
-    if (s && typeof s.netPurchaseBank === 'function') {
-      const bank = s.netPurchaseBank();
-      if (bank && Array.isArray(bank.itemSlots)) return [...bank.itemSlots];
-    }
-    if (s && typeof s.saveGameState === 'function') {
-      const bundle = s.saveGameState();
-      const slots = bundle?.item?.itemSlots ?? bundle?.game?.itemSlots;
-      if (Array.isArray(slots)) return [...slots];
-    }
-    if (saves && typeof saves.peekStoredRun === 'function') {
-      const item = saves.peekStoredRun()?.item;
-      if (item && Array.isArray(item.itemSlots)) return [...item.itemSlots];
-    }
-    return null;
-  };
+  const liveItemSlots = () => purchaseItemSlots(ctx.session, saves);
 
   const applyOutcome = (res) => {
     state.lastOutcome = res;
     if (res && Number.isInteger(res.to)) publish('rop3NetState', String(res.to));
     state.sink?.(res);
     return res;
+  };
+
+  const localServiceEnabled = (serverType) =>
+    applyRoP3Patch(ctx.policy, 'ROP3-D1', 'net:offline', { serverType });
+  const failRequest = (serverType, frame) => {
+    // Retired servers are never contacted, including in strict-original.
+    queueMicrotask(() => {
+      if (serverType === 1 || accepting()) applyOutcome(rop3NetErrorOutcome(serverType));
+      else publish('rop3NetDropped', String(serverType));
+    });
+    return frame;
   };
 
   const adapter = Object.freeze({
@@ -1733,9 +1776,16 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
     requestRank(rankType, live = {}) {
       rop3SetServerType(g, 0);
       rop3SetRankType(g, rankType);
+      if (!localServiceEnabled(0)) return failRequest(0, null);
+      const survey = s8(live.connType ?? 0) === 8;
+      const previous = survey ? saves?.loadCashData?.() : null;
+      if (previous?.readFailed) return failRequest(0, null);
+      if (previous?.svAnswers) g.svAnswers = [...previous.svAnswers];
+      const oldAnswers = survey ? [...g.svAnswers] : null;
       rop3SetMyData(g, live, ctx.policy ?? null); // writes _cRankData[0] (§3.3)
-      if (s8(live.connType ?? 0) === 8 && saves && typeof saves.saveCashData === 'function') {
-        saves.saveCashData({ svAnswers: [...g.svAnswers] }); // GameData_saveCashData @0x7fc80
+      if (survey && saves?.saveCashData?.({ svAnswers: [...g.svAnswers] }) === false) { // GameData_saveCashData @0x7fc80
+        g.svAnswers = oldAnswers;
+        return failRequest(0, null);
       }
       const frame = rop3SendRank(g);
       const mine = g.records[0];
@@ -1762,31 +1812,25 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
     requestPurchase(selIdx) {
       rop3SetServerType(g, 1);
       g.selIdx = selIdx | 0;
+      if (!localServiceEnabled(1)) return failRequest(1, null);
       if (saves && typeof saves.loadCashData === 'function') {
         const bank = saves.loadCashData();
+        if (bank.readFailed) return failRequest(1, null);
         g.cash = [...bank.cash];
         g.collItem = [...bank.collItem];
       }
       const frame = rop3SendCommon(g, ctx.handset || {});
       service.request(1, { selIdx }, (answer) => {
         const slots = liveItemSlots();
-        const res = rop3MtxResult(g, answer.result, answer.selIdx, { itemSlots: slots, policy: ctx.policy ?? null });
+        if (slots === undefined) return applyOutcome(rop3NetErrorOutcome(1));
+        const draft = { ...g, cash: [...g.cash], collItem: [...g.collItem] };
+        const res = rop3MtxResult(draft, answer.result, answer.selIdx, { itemSlots: slots, policy: ctx.policy ?? null });
         if (res.to === 12 && saves && typeof saves.saveCashPurchase === 'function') {
-          // Native order: setCashSwitch inserts the collection items
-          // into the LIVE bag (Item_insertItem 166/167) and only then
-          // does saveType(1) serialize that bag. A missing snapshot
-          // (null) preserves the stored it_e instead of emptying it.
-          // The 16-slot guard mirrors rop3InsertItem (full bag keeps nothing).
-          if (slots) for (const id of res.inserts || []) {
-            if (slots.length >= 16) break;
-            rop3InsertItem(slots, id);
-          }
-          saves.saveCashPurchase({
-            itemSlots: slots,
-            cash: [...g.cash],
-            collItem: [...g.collItem],
-          });
+          const saved = commitPurchase(saves, slots, draft, res);
+          if (saved === false) return applyOutcome(rop3NetErrorOutcome(1));
         }
+        g.cash = draft.cash;
+        g.collItem = draft.collItem;
         if (res.popups) publish('rop3NetPurchasePopups', res.popups.join(','));
         applyOutcome(res);
       });
@@ -1795,6 +1839,7 @@ export function createRoP3NetAdapter(ctx = {}, deps = {}) {
     /** serverType 4 (SMS consent) / 5 (survey): frame + local answer. */
     requestCommon(serverType) {
       rop3SetServerType(g, serverType);
+      if (!localServiceEnabled(serverType)) return failRequest(serverType, null);
       if (serverType === 4) rop3SetSmsAccept(g, ctx.smsAccept ? 1 : 0);
       const frame = rop3SendCommon(g, ctx.handset || {});
       service.request(serverType, {}, (answer) => {
@@ -2410,6 +2455,14 @@ export function pumpRoP3Adapters(adapters, dtMs) {
 }
 
 /* --------------------------- run-start driver --------------------------- */
+// loadDataType's legs are synchronous: the result card opens on the persisted state.
+function requireSyncLoad(name, value) {
+  if (value && typeof value.then === 'function') {
+    throw new Error(`rop3 run driver: ${name} must be synchronous (loadDataType persists before the result card opens)`);
+  }
+  return value;
+}
+
 /** The ONE place the run-start order is defined (the app's startRoP3Run
  *  calls this). Native `GameData_loadDataType @0x4e920` + `LoadFrame lw3`:
  *   - new / gameinit (modes 0 / 3, @0x4e980): `resetRun({ wipeMeta:true })`
@@ -2435,23 +2488,26 @@ export function pumpRoP3Adapters(adapters, dtMs) {
  * [P3-C26] `prepare('restart'|'gameinit')` runs `loadDataType(2|3)` synchronously
  * at the 예 answer BEFORE the result card opens; the following `start(mode)` on
  * the card's key is `LoadFrame_setLoadWhat(3)` only. */
-export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit = null, audio = null, title = null, resetRun = null } = {}) {
+export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit = null, audio = null, title = null, resetRun = null, onSaveError = null } = {}) {
   let busy = false;
   let prepared = null; // [P3-C26] { mode, decoded } — loadDataType(2|3) already ran at the 예 answer
   const order = [];
-  // loadDataType's legs are synchronous: the result card opens on the persisted state.
-  const syncLeg = (name, value) => {
-    if (value && typeof value.then === 'function') {
-      throw new Error(`rop3 run driver: ${name} must be synchronous (loadDataType persists before the result card opens)`);
-    }
-    return value;
-  };
+  function rejectSave(message = '저장된 게임을 읽을 수 없습니다.', cause = undefined) {
+    onSaveError?.(message);
+    throw new Error(message, { cause });
+  }
   /** GameData_loadDataType modes 0/3 @0x4e980-@0x4e9b0 (no lw3). */
   function loadDataFresh() {
-    if (typeof resetRun === 'function') { order.push('reset:wipe-meta'); syncLeg('resetRun', resetRun({ wipeMeta: true })); }
+    let bag;
+    try { bag = saves?.freshRunBag?.({ requireReadable: true }); }
+    catch (error) { rejectSave(undefined, error); }
+    if (typeof resetRun === 'function') { order.push('reset:wipe-meta'); requireSyncLoad('resetRun', resetRun({ wipeMeta: true })); }
     // [P3-C35] loadItemData + initItemData @0x4e99c-@0x4e9a0 before the fresh trio
-    if (typeof saves?.freshRunBag === 'function') { order.push('seed:coll-bag'); callSeam(session, 'installFreshRunBag', saves.freshRunBag()); }
-    if (typeof saves?.writeFreshRun === 'function') { order.push('write:kg+dg+it'); saves.writeFreshRun({ withKg: true }); }
+    if (typeof saves?.freshRunBag === 'function') { order.push('seed:coll-bag'); callSeam(session, 'installFreshRunBag', bag); }
+    if (typeof saves?.writeFreshRun === 'function') {
+      order.push('write:kg+dg+it');
+      if (saves.writeFreshRun({ withKg: true }) === false) rejectSave('새 게임을 저장하지 못했습니다.');
+    }
   }
   /** GameData_loadDataType mode 2 @0x4e950-@0x4e968 (no lw3); the keep-meta record or null. */
   function loadDataRestart() {
@@ -2459,14 +2515,35 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
       throw new Error('rop3 host seam MISSING: dgReinit (mode-2 initDGameData must run BEFORE loadRun({full:false}))');
     }
     order.push('dg-reinit');
-    syncLeg('dgReinit', dgReinit());
+    requireSyncLoad('dgReinit', dgReinit());
     order.push('loadRun:restart');
     const decoded = saves.loadRun({ full: false });
+    if (!decoded && saves.canStartWithoutSave?.() === false) rejectSave();
     if (decoded && typeof saves.writeFreshRun === 'function') {
       order.push('write:dg+it');
-      saves.writeFreshRun({ withKg: false });
+      if (saves.writeFreshRun({ withKg: false }) === false) rejectSave('다시 시작할 위치를 저장하지 못했습니다.');
     }
     return decoded;
+  }
+  function continueRun(mode) {
+    if (typeof saves.hasRunSave === 'function' && saves.hasRunSave() !== true) {
+      if (saves.canStartWithoutSave?.() === false) rejectSave();
+      order.push('continue:no-save->mode0');
+      return freshRun('new');
+    }
+    order.push('loadRun:full');
+    // [P3-S21-10] ContinueMenu_KeyPressed @0x8f258..@0x8f268: the record
+    // restoration (loadDataType(1) @0x4e96c) is synchronous, then
+    // LoadFrame_setLoadWhat(3) @0x6d750 only installs the loader. The
+    // adapter's installRunSave stages the lw3 map load/Render for the
+    // next host frame; the app awaits that staged transaction before
+    // PlaytimeStart and the run hand-off (startRoP3Run).
+    const decoded = saves.loadRun({ full: true, handoff: false });
+    if (!decoded && saves.canStartWithoutSave?.() === false) rejectSave();
+    if (decoded && typeof saves.installRunSave === 'function') {
+      saves.installRunSave(decoded, { full: true });
+    }
+    return { mode, decoded };
   }
   async function freshRun(mode) {
     if (typeof newGame !== 'function') throw new Error('rop3 run driver: new-game handler required');
@@ -2532,24 +2609,7 @@ export function createRoP3RunDriver({ session, saves, newGame = null, dgReinit =
           return { mode, decoded: pre.decoded, opened };
         }
         if (mode === 'new' || mode === 'gameinit') return await freshRun(mode);
-        if (mode === 'continue') {
-          if (typeof saves.hasRunSave === 'function' && saves.hasRunSave() !== true) {
-            order.push('continue:no-save->mode0');
-            return await freshRun('new');
-          }
-          order.push('loadRun:full');
-          // [P3-S21-10] ContinueMenu_KeyPressed @0x8f258..@0x8f268: the record
-          // restoration (loadDataType(1) @0x4e96c) is synchronous, then
-          // LoadFrame_setLoadWhat(3) @0x6d750 only installs the loader. The
-          // adapter's installRunSave stages the lw3 map load/Render for the
-          // next host frame; the app awaits that staged transaction before
-          // PlaytimeStart and the run hand-off (startRoP3Run).
-          const decoded = saves.loadRun({ full: true, handoff: false });
-          if (decoded && typeof saves.installRunSave === 'function') {
-            saves.installRunSave(decoded, { full: true });
-          }
-          return { mode, decoded };
-        }
+        if (mode === 'continue') return await continueRun(mode);
         if (mode === 'restart') {
           const decoded = loadDataRestart();
           if (!decoded) return { mode, decoded };

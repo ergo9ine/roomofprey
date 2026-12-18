@@ -1859,12 +1859,22 @@ function paintCollectionIntro(ctx2d, env) {
   const items = collectionResolveIntroItems(env.frame, env.collectionView, env.state);
   const hasTargetGoal = env.collectionView?.hasTargetGoal ?? env.frame?.hasTargetGoal
     ?? env.state?.hasTargetGoal;
+  // The no-goal message is part of the settled intro pose: on a live
+  // sub-form clock it only lands once the intro settles (the restored
+  // stack under a re-shown Form 15 is still in its appear leg at
+  // local tick 15 and carries no such text). Frames without a live
+  // clock are settled poses and always carry it.
+  const liveIntroClock = env.entryTracked === true
+    || (Number.isFinite(env.subformTick) && env.subformTick > 0);
+  const introSettled = !liveIntroClock || env.localTick >= 45;
   if (items.length === 0 || hasTargetGoal === false) {
-    painted += collectionSlot1(ctx2d, '현재 목표와 관련된 정보가 없습니다.', {
-      x: 343, y: 456, w: 607, h: 24,
-    }, {
-      fill: '#7a6f69', outline: '#262121', align: 'center', valign: 'middle', maxLines: 1,
-    });
+    if (introSettled) {
+      painted += collectionSlot1(ctx2d, '현재 목표와 관련된 정보가 없습니다.', {
+        x: 343, y: 456, w: 607, h: 24,
+      }, {
+        fill: '#7a6f69', outline: '#262121', align: 'center', valign: 'middle', maxLines: 1,
+      });
+    }
     return painted;
   }
   let slot = 0;
@@ -2504,14 +2514,33 @@ function collectionDetailCounter(ctx2d, env, detail) {
   return painted + (detail ? 0 : 0);
 }
 
+/** Form 15 (`1_14.bin`) native control rects, by reg (paint anchors). */
+export const ROP5_COLLECTION_DETAIL_CONTROLS = Object.freeze({
+  1: Object.freeze({ x: 32, y: 75, w: 896, h: 545 }),
+  25: Object.freeze({ x: 0, y: 100, w: 100, h: 540 }),
+  26: Object.freeze({ x: 860, y: 100, w: 100, h: 540 }),
+  27: Object.freeze({ x: 830, y: 0, w: 130, h: 130 }),
+  28: Object.freeze({ x: 0, y: 0, w: 960, h: 640 }),
+});
+
+function collectionDetailValidTotal(env) {
+  const list = env.state?.items?.[env.activeCat] ?? env.state?.items?.[String(env.activeCat)] ?? [];
+  return (Array.isArray(list) ? list : []).filter((item) => item?.unlocked === true).length;
+}
+
 function paintCollectionDetail(ctx2d, env, detail) {
   if (env.detailFullscreen) return collectionDetailFullscreen(ctx2d, detail, env.view, env.assets);
   const ops = [];
   collectionPushSprite(ops, 17, 0, 119, 144, 'collection-detail-frame');
   collectionPushSprite(ops, 17, collectionDetailTagData(detail), 145, 160, 'collection-detail-tag');
   collectionPushSprite(ops, 263, 0, 759, 112, 'collection-detail-close');
-  collectionPushSprite(ops, 17, 13, 126, 300, 'collection-detail-prev');
-  collectionPushSprite(ops, 17, 14, 770, 300, 'collection-detail-next');
+  // Form 15 page buttons (regs 25/26) only show when more than one valid
+  // entry exists (`__ChangeUICtrlVisable` gate on count > 1 @0x12d0ee).
+  const validTotal = collectionDetailValidTotal(env);
+  if (validTotal > 1) {
+    collectionPushSprite(ops, 17, 13, 126, 300, 'collection-detail-prev');
+    collectionPushSprite(ops, 17, 14, 770, 300, 'collection-detail-next');
+  }
   const art = artworkOf(detail);
   const artPainted = art
     ? paintArtworkBox(ctx2d, art, { x: 159, y: 200, w: 260, h: 260 }, env.view, env.assets)
@@ -2612,6 +2641,19 @@ function collectionCloseCut(env) {
 }
 
 function paintCollectionClose(ctx2d, frame, view, assets, env = null) {
+  // A Form 58 rail drawn as an underlay beneath a re-shown Form 15
+  // paints its full-screen black base rect ahead of the close X
+  // (the in-menu top-form draw suppresses it).
+  if (env?.collectionView?.detailUnderlay === true && typeof ctx2d?.fillRect === 'function') {
+    ctx2d.save();
+    try {
+      ctx2d.globalAlpha = 1;
+      ctx2d.fillStyle = '#000000';
+      ctx2d.fillRect(0, 0, view.viewW, view.viewH);
+    } finally {
+      ctx2d.restore();
+    }
+  }
   const dataIdx = collectionCancelHeld(frame) ? 2 : 0;
   const op = collectionSpriteOp(263, dataIdx, 851, 0, 'collection-close', {
     cutIdx: dataIdx === 0 ? collectionCloseCut(env) : 0,
@@ -2763,9 +2805,182 @@ function warmCollectionAssets(assets, env) {
  * @param {any} assets scene assets adapter, or null for the headless fallback
  * @returns {number} painted count
  */
+/**
+ * Standalone Form 15 (`cGameCommonInfoForm`, `1_14.bin`) reader chrome:
+ * the opaque black reader base (reg 0), the `16:0` header bar (reg 4
+ * group) clipped to the top 56px band, the index-number area (reg 7
+ * `16:3` plate + reg 8 three big `17` glyphs), the total-number area
+ * (reg 9 `16:4` plate + reg 10 three small `17` glyphs), and the
+ * `263:0` close button (reg 21) on its looping cut clock. The info
+ * text/title panels (regs 1/11/12) carry no chrome of their own here.
+ */
+/** Form 15 entry leg before the reg-21 cancel sprite (`263:0`) counter
+ *  starts (native ticks: local 10 -> cut 0, 45 -> cut 18, tap-inclusive
+ *  57 -> cut 0, 69 -> cut 2; the Form 58 common close has no such leg). */
+const COLLECTION_COMMON_INFO_CLOSE_ENTRY_TICKS = 7;
+
+/** Total-number area value: the `stInfoData` vector size built by
+ *  `__SetDataByInfoType` @0x12dd9c (empty for info types other than
+ *  16/18/19, hence 000 on a default-constructed form). Only an explicit
+ *  frame total supplies a non-zero vector size. */
+function collectionCommonInfoTotal(frame, collectionView) {
+  const candidates = [
+    frame?.commonInfoTotal, collectionView?.commonInfoTotal,
+    frame?.totalNumber, collectionView?.totalNumber,
+  ];
+  for (const value of candidates) {
+    if (Number.isInteger(value) && value >= 0) return value;
+  }
+  return 0;
+}
+
+/** Form 15 close cut on the sub-form-local clock (reset when the reader
+ *  opens), stepped through the genuine `263:0` cut durations. Static
+ *  frames carry no live sub-form clock, so the local tick falls back to
+ *  the total tick exactly as in `attachCollectionLocalTick`. */
+function collectionCommonInfoCloseCut(frame, collectionView, assets) {
+  const env = attachCollectionLocalTick(frame, collectionView, {});
+  // On the live router lane the reader-open release tick lands in the
+  // total clock before the sub-form clock starts (`entryTracked`), while
+  // the native sprite counter starts on that same Process tick; the
+  // standalone probe counts it in the local tick directly. Compensate
+  // the one-tick lag only when a live sub-form clock is behind the total.
+  const liveLag = env.entryTracked === true ? 1 : 0;
+  const idle = Math.max(0, env.localTick + liveLag - COLLECTION_COMMON_INFO_CLOSE_ENTRY_TICKS);
+  return collectionLoopCut(assets, 263, 0, idle, 20);
+}
+
+function paintCollectionCommonInfo(ctx2d, frame, plan, view, assets) {
+  const { apply: applyScope, prev: prevScope } = collectionScopeSetter(ctx2d, frame, plan);
+  applyScope?.(15);
+  let painted = 0;
+  if (typeof ctx2d?.fillRect === 'function') {
+    ctx2d.fillStyle = '#000000';
+    ctx2d.fillRect(0, 0, view.viewW, view.viewH);
+    painted += 1;
+  }
+  painted += paintOps(ctx2d, [
+    collectionSpriteOp(16, 0, 0, 0, 'collection-info-header', {
+      clip: { x: 0, y: 0, w: view.viewW, h: 56 },
+    }),
+    collectionSpriteOp(16, 3, 0, 3, 'collection-info-index-plate', {
+      clip: { x: 0, y: 3, w: 36, h: 53 },
+    }),
+  ].filter(Boolean), view, assets);
+  const collectionView = collectionViewOf(frame);
+  const total = collectionCommonInfoTotal(frame, collectionView);
+  const index = Math.max(0, collectionSelectedIndex(frame));
+  // The index number is three per-glyph `17:(2+digit)` images (33x52 at
+  // a 31px advance); the total number is three zero-padded slices of the
+  // `17:18` strip (15x24 cells).
+  const drawIndexRow = (value) => {
+    const digits = collectionPaddedDigits(value, 3);
+    let count = 0;
+    for (let i = 0; i < digits.length; i += 1) {
+      const digit = digits.charCodeAt(i) - 48;
+      if (digit < 0 || digit > 9) continue;
+      count += collectionDrawImage(ctx2d, assets, 17, 2 + digit, {
+        x: 35 + i * 31, y: 4, w: 33, h: 52,
+      });
+    }
+    return count;
+  };
+  const drawTotalRow = (value) => {
+    const entry = collectionImageAt(assets, 17, 18);
+    if (!entry || !(entry.w > 0) || !(entry.h > 0)) return 0;
+    const cellW = Math.max(1, Math.round(entry.w / 10));
+    const digits = collectionPaddedDigits(value, 3);
+    let count = 0;
+    for (let i = 0; i < digits.length; i += 1) {
+      const digit = digits.charCodeAt(i) - 48;
+      if (digit < 0 || digit > 9) continue;
+      count += collectionDrawEntry(ctx2d, entry, {
+        x: 146 + i * 15, y: 15, w: cellW, h: 24,
+      }, {
+        x: digit * cellW, y: 0, w: cellW, h: entry.h,
+      });
+    }
+    return count;
+  };
+  painted += drawIndexRow(index);
+  painted += paintOps(ctx2d, [
+    collectionSpriteOp(16, 4, 131, 15, 'collection-info-total-plate', {
+      clip: { x: 131, y: 15, w: 15, h: 24 },
+    }),
+  ].filter(Boolean), view, assets);
+  painted += drawTotalRow(total);
+  const closeCut = collectionCommonInfoCloseCut(frame, collectionView, assets);
+  painted += paintOps(ctx2d, [
+    collectionSpriteOp(263, 0, 851, 0, 'collection-info-close', {
+      cutIdx: closeCut,
+      clip: { x: 851, y: 0, w: 109, h: 110 },
+    }),
+  ].filter(Boolean), view, assets);
+  if (prevScope !== null && prevScope !== undefined) applyScope?.(prevScope);
+  return painted;
+}
+
+/**
+ * Form 12 manager pane under a re-shown Form 15 (`[12, sub, 58, 15]`
+ * full-stack composite): the shared `21:23` menu background, the
+ * animating `17:23` tile field, and the rest chrome/rail sprites of
+ * `1_11.bin` regs 2/5/8/11/14/17. The tile-field counter starts a few
+ * ticks into the restored manager's life (entry leg), hence the offset.
+ */
+const COLLECTION_FORM12_BG_ENTRY_TICKS = 4;
+
+function paintCollectionForm12Pane(ctx2d, frame, view, assets) {
+  const { apply: applyScope, prev: prevScope } = collectionScopeSetter(ctx2d, frame, null);
+  applyScope?.(12);
+  const env = attachCollectionLocalTick(frame, collectionViewOf(frame), {});
+  const idle = Math.max(0, env.totalTick - COLLECTION_FORM12_BG_ENTRY_TICKS);
+  const ops = [
+    collectionSpriteOp(21, 23, -159, -79, 'collection-form12-menu-bg'),
+    collectionSpriteOp(17, 23, -159, -79, 'collection-form12-background', {
+      cutIdx: collectionLoopCut(assets, 17, 23, idle, 20),
+    }),
+    collectionSpriteOp(17, 0, 0, 415, 'collection-form12-chrome', {
+      clip: { x: 0, y: 415, w: 428, h: 225 },
+    }),
+    collectionSpriteOp(17, 3, 0, 0, 'collection-form12-chrome', {
+      clip: { x: 0, y: 0, w: 428, h: 326 },
+    }),
+    collectionSpriteOp(17, 6, 697, 0, 'collection-form12-chrome', {
+      clip: { x: 697, y: 0, w: 428, h: 326 },
+    }),
+    collectionSpriteOp(17, 9, 825, 424, 'collection-form12-chrome', {
+      clip: { x: 825, y: 424, w: 428, h: 326 },
+    }),
+    collectionSpriteOp(17, 15, -80, 0, 'collection-form12-rail'),
+  ].filter(Boolean);
+  const painted = paintOps(ctx2d, ops, view, assets);
+  if (prevScope !== null && prevScope !== undefined) applyScope?.(prevScope);
+  return painted;
+}
+
 export function paintRoP5Collection(ctx2d, frame, plan, assets) {
   if (!ctx2d || !frame) return 0;
   const view = viewSize(plan);
+  if (frame?.formId === 15) {
+    const detailView = collectionViewOf(frame);
+    if (detailView?.detailOverManager === true && hasNativeSurface(frame, assets)) {
+      // Re-shown reader over the restored manager stack: Form 12 pane,
+      // the underlying sub-form + Form 58 rail, then the Form 15 reader
+      // on top (native `[12, 15, 55, 58]` full-stack draw).
+      const underTab = detailView.detailUnderTab ?? 'intro';
+      const underFormId = Number.isInteger(detailView.detailUnderFormId)
+        ? detailView.detailUnderFormId : 55;
+      const underView = {
+        ...detailView, tab: underTab, formId: underFormId,
+        detailFullscreen: false, detailOverManager: false, detailUnderlay: true, selected: -1,
+      };
+      let painted = paintCollectionForm12Pane(ctx2d, frame, view, assets);
+      painted += paintNativeCollection(ctx2d, { ...frame, formId: underFormId, collectionView: underView }, plan, view, assets);
+      painted += paintCollectionCommonInfo(ctx2d, frame, plan, view, assets);
+      return painted;
+    }
+    return paintCollectionCommonInfo(ctx2d, frame, plan, view, assets);
+  }
   if (hasNativeSurface(frame, assets)) {
     return paintNativeCollection(ctx2d, frame, plan, view, assets);
   }

@@ -395,6 +395,48 @@ const TALK_LOOP_CUTS = Object.freeze({
   skip: 25,
 });
 
+/**
+ * Native `cflUiSpriteGroup` settle for the TalkBox/skip controls: the group
+ * plays its open data first (6 ticks for the SET_5 TalkS box `5:1` and the
+ * skip groups `5:20`/`1022:2`, the second reg of each skip group in Forms
+ * 2/6/7), then the loop data starts from cut 0. TalkB's box (`5:26`) is a
+ * loose looping sprite with no open leg. Loop patterns are the shipped
+ * `1_5.bin`/`1_1022.bin` cut durations: a long first cut, then 1 tick/cut.
+ */
+const TALK_LOOP_PATTERNS = Object.freeze({
+  boxBig: Object.freeze({ first: 30, cuts: 35, appear: 6 }),
+  boxSmall: Object.freeze({ first: 30, cuts: 38, appear: 6 }),
+  skip: Object.freeze({ first: 35, cuts: 25, appear: 6 }),
+  talkB: Object.freeze({ first: 0, cuts: 82, appear: 0 }),
+});
+
+/** Cut a looping sprite reaches after `steps` NextCut ticks (duration walk). */
+function talkLoopCutAt(pattern, steps) {
+  const total = Math.max(0, Math.trunc(steps) || 0);
+  const cycle = pattern.first + pattern.cuts;
+  const rest = total % cycle;
+  if (rest <= pattern.first) return 0;
+  return Math.min(pattern.cuts - 1, rest - pattern.first);
+}
+
+/**
+ * Settle a supplied loop cut: when `supplied` is exactly the cut the loop
+ * data reaches at total `tick` (the harness/live raw-cut contract), return
+ * the cut at `tick - appear` (the open leg has consumed the first ticks).
+ * Any other supplied cut is already settled and forwards verbatim.
+ */
+function settledTalkCut(pattern, tick, supplied) {
+  if (!Number.isFinite(tick) || !(tick > 0)) return supplied;
+  if (supplied !== talkLoopCutAt(pattern, tick)) return supplied;
+  return talkLoopCutAt(pattern, Math.max(0, tick - pattern.appear));
+}
+
+/** Divider glow (`5:48`): one-shot fade-in held at its last cut, starting when the TalkBox gleam sweep starts (open 6 + first cut 31). */
+function talkDividerGlowCut(tick) {
+  if (!Number.isFinite(tick) || !(tick > 0)) return 0;
+  return Math.max(0, Math.min(8, Math.trunc(tick) - 37));
+}
+
 function firstLiveCut(values) {
   for (const value of values) {
     if (Number.isInteger(value) && value >= 0) return value;
@@ -408,59 +450,98 @@ function loopCutValue(values, fallback, count) {
   return count > 0 ? value % count : value;
 }
 
-function talkSChromeOps(W, H, smallUi, names, opts = {}) {
-  const { pressed = null, hideButtons = false, gleam = null, skipCut = 0 } = opts;
-  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
-  // Native TalkS chrome only: the `5:0` gleam box (live cut/tick, clipped
-  // cleanly at the surface bottom so the left orange bar never bleeds past
-  // `H`) plus the native `SET_5:47` divider at x=417, y=H-48. No scrim rect.
-  const ops = [
-    talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
-      cutIdx: gleam?.cutIdx ?? 0,
-      tick: gleam?.tick ?? 0,
-      clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
-    }),
-    talkSpriteOp('talk-divider', 417, Math.max(0, H - 48), 47),
+function talkDividerOps(x, y, tick, clip) {
+  return [
+    talkSpriteOp('talk-divider', x, y, 47, { clip }),
+    talkSpriteOp('talk-divider-gleam', x, y, 48, { cutIdx: talkDividerGlowCut(tick), clip }),
   ];
-  for (const nm of names ?? []) {
+}
+
+function talkSkipClip(W, H) {
+  return { x: Math.max(0, W - 116), y: Math.max(0, H - 57), w: 116, h: 48 };
+}
+
+function talkNameplateOps(W, H, smallUi, names) {
+  return (names ?? []).map((nm) => {
     const right = nm?.side === 'R';
     const plateX = right ? (smallUi ? W - 257 : W - 368) : 0;
     const plateY = smallUi ? Math.max(0, H - 202) : Math.max(0, H - 277);
     const dataIdx = right ? (smallUi ? 15 : 12) : (smallUi ? 9 : 6);
-    ops.push(talkSpriteOp('talk-nameplate', plateX, plateY, dataIdx));
-  }
+    return talkSpriteOp('talk-nameplate', plateX, plateY, dataIdx);
+  });
+}
+
+function talkSkipButtonOp(W, H, pressed, hideButtons, skipCut) {
+  if (hideButtons) return [];
+  const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
+  return [talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, {
+    cutIdx: skipCut, clip: talkSkipClip(W, H),
+  })];
+}
+
+function talkMidButtonOps(W, H, pressed, hideButtons) {
+  if (hideButtons) return [];
   const autoX = Math.max(0, Math.round(W / 2) - 33);
   const logX = Math.max(0, Math.round(W / 2) + 145);
   const btnY = Math.max(0, H - 37);
-  const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
-  // [P5-G19] gated contexts (print type 4 tutorial-field hints, QTE parks,
-  // the [GS+0x26] main-character flag @0x142a44) hide the Auto/BackLog/Skip
-  // corner controls entirely — the box + nameplates still paint.
-  if (!hideButtons) {
-    // The native corner sprites are the plate: no debug box behind them.
-    ops.push(talkButtonSprite(pressed, 'auto', autoX, btnY));
-    ops.push(talkButtonSprite(pressed, 'backlog', logX, btnY));
-    ops.push(talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, { cutIdx: skipCut }));
-  }
+  return [
+    talkButtonSprite(pressed, 'auto', autoX, btnY, { clip: { x: autoX, y: btnY, w: 177, h: 37 } }),
+    talkButtonSprite(pressed, 'backlog', logX, btnY, { clip: { x: logX, y: btnY, w: 177, h: 37 } }),
+  ];
+}
+
+function talkSChromeOps(W, H, smallUi, names, opts = {}) {
+  const { pressed = null, hideButtons = false, gleam = null, skipCut = 0, boxCut = null } = opts;
+  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
+  // Native TalkS draw order (Form 2 regs): gleam box, skip group, name
+  // plates, Auto/BackLog, then the `5:47` divider + `5:48` glow at
+  // x=417, y=H-48. No scrim rect. [P5-G19] gated contexts hide the
+  // Auto/BackLog/Skip corner controls — box + nameplates still paint.
+  const ops = [
+    talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
+      cutIdx: Number.isInteger(boxCut) ? boxCut : (gleam?.cutIdx ?? 0),
+      tick: gleam?.tick ?? 0,
+      clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
+    }),
+    ...talkSkipButtonOp(W, H, pressed, hideButtons, skipCut),
+    ...talkNameplateOps(W, H, smallUi, names),
+    ...talkMidButtonOps(W, H, pressed, hideButtons),
+  ];
+  const dividerY = Math.max(0, H - 48);
+  ops.push(...talkDividerOps(417, dividerY, gleam?.tick ?? 0, { x: 417, y: dividerY, w: 512, h: 1 }));
   return ops;
 }
 
 function talkBChromeOps(W, H, pressed = null, hideButtons = false, opts = {}) {
-  const { skipCut = 0, talkBCut = 0 } = opts;
+  const { skipCut = 0, talkBCut = 0, tick = 0 } = opts;
   const skipRect = rop5TalkButtonRect('skip', { width: W, height: H });
-  const logX = Math.max(0, W - 513);
-  const autoX = Math.max(0, W - 335);
+  const autoX = Math.max(0, W - 513);
+  const logX = Math.max(0, W - 335);
   const btnY = Math.max(0, H - 37);
-  return [
-    talkSpriteOp('talk-box-b', Math.round((W - 1280) / 2), 0, 26, { cutIdx: talkBCut }),
-    talkSpriteOp('talk-divider', -320, Math.max(0, H - 48), 47),
-    // [P5-G19] same gated-context hide as TalkS.
-    ...(hideButtons ? [] : [
-      talkButtonSprite(pressed, 'backlog', logX, btnY),
-      talkButtonSprite(pressed, 'auto', autoX, btnY),
-      talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, { cutIdx: skipCut }),
-    ]),
+  const dividerY = Math.max(0, H - 48);
+  // Native TalkB order (Form 6): `5:26` box at the panel origin (0,0) —
+  // the 1280-wide control is left-anchored, not centred — then skip,
+  // Auto, BackLog, and the divider pair at x=-320 under the full-width
+  // TalkB panel clip. [P5-G19] same gated-context hide as TalkS.
+  const ops = [
+    talkSpriteOp('talk-box-b', 0, 0, 26, {
+      cutIdx: talkBCut,
+      clip: { x: 0, y: 0, w: W, h: H },
+    }),
   ];
+  if (!hideButtons) {
+    ops.push(talkButtonSprite(pressed, 'skip', skipRect.x, skipRect.y, {
+      cutIdx: skipCut, clip: talkSkipClip(W, H),
+    }));
+    ops.push(talkButtonSprite(pressed, 'auto', autoX, btnY, {
+      clip: { x: autoX, y: btnY, w: 177, h: 37 },
+    }));
+    ops.push(talkButtonSprite(pressed, 'backlog', logX, btnY, {
+      clip: { x: logX, y: btnY, w: 177, h: 37 },
+    }));
+  }
+  ops.push(...talkDividerOps(-320, dividerY, tick, { x: 0, y: dividerY, w: Math.max(0, W - 128), h: 1 }));
+  return ops;
 }
 
 function talkChromeSize(surface) {
@@ -542,12 +623,12 @@ function talkNaSkipShown(options, names, view, pressed) {
 function talkChromeFormOps({ key, W, H, smallUi, names, pressed, hideButtons, gleam, cuts, showNaSkip = true }) {
   if (key === 'S') {
     return talkSChromeOps(W, H, smallUi, names, {
-      pressed, hideButtons, gleam, skipCut: cuts?.skipCut ?? 0,
+      pressed, hideButtons, gleam, skipCut: cuts?.skipCut ?? 0, boxCut: cuts?.boxCut ?? null,
     });
   }
   if (key === 'B') {
     return talkBChromeOps(W, H, pressed, hideButtons, {
-      skipCut: cuts?.skipCut ?? 0, talkBCut: cuts?.talkBCut ?? 0,
+      skipCut: cuts?.skipCut ?? 0, talkBCut: cuts?.talkBCut ?? 0, tick: gleam?.tick ?? 0,
     });
   }
   if (key === 'NA') {
@@ -556,6 +637,7 @@ function talkChromeFormOps({ key, W, H, smallUi, names, pressed, hideButtons, gl
     return [talkSpriteOp('talk-skip', Math.max(0, W - 116), Math.max(0, H - 57), skipPressed ? 3 : 0, {
       setNo: 1022,
       cutIdx: skipPressed ? 0 : (cuts?.skipCut ?? 0),
+      clip: talkSkipClip(W, H),
     })];
   }
   return [];
@@ -570,14 +652,13 @@ function choiceQuestionText(choiceRows, value) {
   return typeof raw === 'string' ? raw.trim() : '';
 }
 
-function talkQuestionBoxOp({ key, W, H, smallUi, gleam }) {
-  if (key === 'S') return null;
-  const boxY = smallUi ? Math.max(0, H - 157) : Math.max(0, H - 245);
-  return talkSpriteOp('talk-box', 0, boxY, smallUi ? 3 : 0, {
-    cutIdx: gleam?.cutIdx ?? 0,
-    tick: gleam?.tick ?? 0,
-    clip: { x: 0, y: boxY, w: W, h: Math.max(0, H - boxY) },
-  });
+function talkQuestionBoxOp({ boxCut = null, gleam }) {
+  // The choice chrome (`planRoP5ChoiceChromeOps`) owns the question TalkBox
+  // (settled cut, native driver order); this lane stays only for callers
+  // that plan a question box without choice rows.
+  void boxCut;
+  void gleam;
+  return null;
 }
 
 function talkAutoMarkOp({ view, autoMode, autoSprMotion, autoMarkDataIdx, cuts }) {
@@ -614,10 +695,28 @@ function roleCutOf(view, explicit, viewKeys, baseCut, count) {
 
 function talkChromeCutsOf(params, smallUi, view, gleam) {
   const base = Number.isInteger(gleam.cutIdx) && gleam.cutIdx >= 0 ? gleam.cutIdx : 0;
+  const tick = Number.isFinite(gleam.tick) ? Math.trunc(gleam.tick) : 0;
   const autoValues = [params.autoMarkCutIdx, view?.autoMarkCutIdx, view?.autoMark?.cutIdx];
+  const boxPattern = smallUi ? TALK_LOOP_PATTERNS.boxSmall : TALK_LOOP_PATTERNS.boxBig;
+  const explicitSkip = firstLiveCut([
+    params.skipCutIdx, view?.skipCutIdx, view?.talkSkipCutIdx,
+  ]);
+  const explicitTalkB = firstLiveCut([
+    params.talkBCutIdx, view?.talkBCutIdx, view?.boxBCutIdx, view?.talkBBoxCutIdx,
+  ]);
   return {
-    talkBCut: roleCutOf(view, params.talkBCutIdx, ['talkBCutIdx', 'boxBCutIdx', 'talkBBoxCutIdx'], base, TALK_LOOP_CUTS.talkB),
-    skipCut: roleCutOf(view, params.skipCutIdx, ['skipCutIdx', 'talkSkipCutIdx'], base, TALK_LOOP_CUTS.skip),
+    boxCut: settledTalkCut(boxPattern, tick, base),
+    // TalkB's box loops from tick 0 (no open leg); an explicit live cut wins.
+    talkBCut: explicitTalkB !== null
+      ? explicitTalkB % TALK_LOOP_CUTS.talkB
+      : (tick > 0 ? talkLoopCutAt(TALK_LOOP_PATTERNS.talkB, tick) : base % TALK_LOOP_CUTS.talkB),
+    // Skip settles after its 6-tick open leg; an explicit cut settles only
+    // when it is the raw loop cut at this tick (already-settled cuts pass).
+    skipCut: explicitSkip !== null
+      ? settledTalkCut(TALK_LOOP_PATTERNS.skip, tick, explicitSkip)
+      : (tick > 0
+        ? talkLoopCutAt(TALK_LOOP_PATTERNS.skip, Math.max(0, tick - TALK_LOOP_PATTERNS.skip.appear))
+        : base % TALK_LOOP_CUTS.skip),
     markerCut: roleCutOf(view, params.markerCutIdx, ['markerCutIdx'], base, smallUi ? TALK_LOOP_CUTS.markerSmall : TALK_LOOP_CUTS.markerBig),
     autoCut: loopCutValue(autoValues, base, 0),
   };
@@ -629,10 +728,13 @@ function appendTalkQuestionOp(ops, choiceRows, questionValue, questionArgs) {
   if (questionOp) ops.push(questionOp);
 }
 
-function talkChoiceExtraOf(gleam, view) {
+function talkChoiceExtraOf(gleam, view, options = {}) {
   const choiceExtra = {};
   if (Number.isFinite(gleam.tick)) choiceExtra.tick = Math.trunc(gleam.tick);
   if (typeof view?.pressedPanel === 'string') choiceExtra.pressedPanel = view.pressedPanel;
+  const choiceTimer = options.choiceTimer ?? view?.choiceTimer ?? null;
+  if (choiceTimer) choiceExtra.choiceTimer = choiceTimer;
+  else if (options.choiceTimer === null) choiceExtra.choiceTimer = null;
   return choiceExtra;
 }
 
@@ -663,6 +765,7 @@ export function planRoP5TalkChrome(options = {}) {
     tick = null,
     pressedChoiceIdx = -1,
     choiceQuestion = null,
+    choiceTimer = null,
   } = options;
   const { W, H } = talkChromeSize(surface);
   const key = typeof printForm === 'string' ? printForm.toUpperCase() : '';
@@ -680,7 +783,7 @@ export function planRoP5TalkChrome(options = {}) {
     cuts,
   });
   if (autoMark) ops.push(autoMark);
-  const choiceExtra = talkChoiceExtraOf(gleam, view);
+  const choiceExtra = talkChoiceExtraOf(gleam, view, { ...options, choiceTimer });
   return [...ops, ...planRoP5ChoiceChromeOps(W, choiceRows, pressedChoiceIdx, choiceExtra)];
 }
 
@@ -742,13 +845,14 @@ function playTalkOverlayInput(opts = {}) {
     hideTalkButtons = false, cutIdx = null, tick = null, pressedChoiceIdx = null,
     talkBCutIdx = null, skipCutIdx = null, markerCutIdx = null, autoMarkCutIdx = null,
     autoMarkDataIdx = null, autoMode = null, autoSprMotion = null, choiceQuestion = null,
+    choiceTimer = null,
   } = opts ?? {};
   return {
     print, printWindow, printForm, rawNames, choiceState, choiceOpen, choiceRows, choiceColorsOf,
     smallUi, surface, tables, playFont, printStyle, measureBytes, view, pressedTalkBtn,
     hideTalkButtons, cutIdx, tick, pressedChoiceIdx,
     talkBCutIdx, skipCutIdx, markerCutIdx, autoMarkCutIdx,
-    autoMarkDataIdx, autoMode, autoSprMotion, choiceQuestion,
+    autoMarkDataIdx, autoMode, autoSprMotion, choiceQuestion, choiceTimer,
   };
 }
 
@@ -784,6 +888,7 @@ function playTalkChromeOf(input, activePrint, names, activeChoiceRows) {
     autoMode: input.autoMode,
     autoSprMotion: input.autoSprMotion,
     choiceQuestion: input.choiceQuestion,
+    choiceTimer: input.choiceTimer,
   });
 }
 

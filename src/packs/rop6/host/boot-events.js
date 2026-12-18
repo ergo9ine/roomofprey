@@ -1,6 +1,7 @@
 // Pack 6 play-loop event routing: talent ops, talk-char placement, field
 // object motion and fan clocks, moved out of the play-loop factory onto `rt`.
 import { createRoP6TalentModel } from '../core/minigames/talent.js';
+import { roP6TimerVerbOf } from '../core/timer.js';
 import { ROP6_TALENT_NO_FORM_SITES } from '../ui/talent-screen.js';
 import { freshRoP6Fan, fanSetAction, stepRoP6FanCut, fanFadeRate } from '../render/field-animation.js';
 import { applyRoP6Patch } from '../core/patches/policy.js';
@@ -419,7 +420,41 @@ function rop6ObjLiveFanLeg(rt, e, a, kind, prev) {
   rop6ObjFadeChangeLeg(rt, e, a, fan);
 }
 
+/** [m2-p6-core-vm-save-timer] op126 SetEvent_DoorState @T 0x20444c: the
+ *  per-uid door-open value (the GameSwitch span1 pool already persisted it
+ *  in the vm handler @T 0x1a45c8; this keeps the host paint lane's mirror). */
+function rop6LoopRouteObjDoorEvent(rt, e) {
+  if (!Number.isInteger(e.uid)) return { ignored: e.op ?? 'obj-door' };
+  if (!rt.objDoorsByUid) rt.objDoorsByUid = new Map();
+  const key = typeof rt.objKey === 'function' ? rt.objKey(e.uid) : String(e.uid);
+  const val = Number.isInteger(e.val) ? e.val : 0;
+  rt.objDoorsByUid.set(key, val);
+  return { door: e.uid, val };
+}
+/** The host mirror of GetSwitchObjDoorOpen(uid) for the paint lane (the
+ *  persisted pool on the session GameSwitch stays authoritative). */
+function rop6LoopObjDoorOf(rt, uid) {
+  if (!Number.isInteger(uid) || !rt.objDoorsByUid) return null;
+  const key = typeof rt.objKey === 'function' ? rt.objKey(uid) : String(uid);
+  return rt.objDoorsByUid.has(key) ? rt.objDoorsByUid.get(key) : null;
+}
+/** [m2-p6-core-vm-save-timer] the op214 AddTimer / op215-216 checkpoint verbs
+ *  (decoded in timer.js roP6TimerVerbOf): apply them to the loop's EventTimer
+ *  so the countdown the HUD draws is the one the script adjusted. */
+function rop6LoopRouteTimerAddEvent(rt, e) {
+  const v = roP6TimerVerbOf(e);
+  if (!v || !rt.timer) return { ignored: e.op ?? 'timer' };
+  if (v.verb === 'add' && typeof rt.timer.addTimer === 'function') {
+    const r = rt.timer.addTimer(v.idx, v.sec, v.flag); // AddTimer @T 0x1b2fdc (slot 2)
+    return { added: v.idx, totalMs: r && r.totalMs !== undefined ? r.totalMs : null };
+  }
+  if (v.verb === 'checkpoint' && typeof rt.timer.setCheckPoint === 'function') {
+    return rt.timer.setCheckPoint(v.sec, v.script); // SetCheckPointTimer @T 0x1b362c
+  }
+  return { ignored: e.op ?? 'timer' };
+}
 function rop6LoopRouteObjEvent(rt, e) {
+  if (e.op === 126) return rop6LoopRouteObjDoorEvent(rt, e); // [m2-p6-core-vm-save-timer] door lane
   if ((e.op !== 122 && e.op !== 123 && e.op !== 124) || !Number.isInteger(e.uid)) return { ignored: e.op ?? 'obj' };
   const kind = e.op === 122 ? 2 : e.op === 124 ? 1 : 0; // [p6-FA] @0x19b85e / @0x19b7ce / @0x19b80c
   const a = e.a | 0;
@@ -535,6 +570,9 @@ export function rop6RegisterEventsRt(rt) {
   rt.talkShakeOffset = (...args) => rop6LoopTalkShakeOffset(rt, ...args);
   rt.seedFansForSwap = (...args) => rop6LoopSeedFansForSwap(rt, ...args);
   rt.routeObjEvent = (...args) => rop6LoopRouteObjEvent(rt, ...args);
+  rt.routeObjDoorEvent = (...args) => rop6LoopRouteObjDoorEvent(rt, ...args);
+  rt.objDoorOf = (...args) => rop6LoopObjDoorOf(rt, ...args);
+  rt.routeTimerAddEvent = (...args) => rop6LoopRouteTimerAddEvent(rt, ...args);
   rt.fanTick = (...args) => rop6LoopFanTick(rt, ...args);
   rt.objMotion = (...args) => rop6LoopObjMotion(rt, ...args);
   rt.routeCharPosEvent = (...args) => rop6LoopRouteCharPosEvent(rt, ...args);

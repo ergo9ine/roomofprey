@@ -115,11 +115,52 @@ export function planRoP6Frame({ slots, state = 0, cutIdx = 0, sets, dims, x = 0,
 }
 
 /**
- * Paint a `planRoP6Frame` plan. `image(set, img)` resolves loaded pixels
- * ({w,h,data|rgba} or null). Returns the part-draw count; ink is measured
- * on the raster (trap #7: a count is not a proof pixels landed).
+ * True when `rect` can drive a genuine canvas clip (`{x,y,w,h}` finite,
+ * positive area — a zero-area panel clip would erase the draw).
+ * @param {any} rect
+ * @returns {boolean}
  */
-export function paintRoP6FramePlanned(ctx, plan, { image }) {
+export function rop6ClipRectValid(rect) {
+  return Boolean(rect && Number.isFinite(rect.x) && Number.isFinite(rect.y)
+    && Number.isFinite(rect.w) && Number.isFinite(rect.h) && rect.w > 0 && rect.h > 0);
+}
+
+/**
+ * Run `fn` under the device panel/control clip
+ * (`save; beginPath; rect(x,y,w,h); clip; …; restore` — the
+ * `cflUiContainer::Draw` clip intersection @0x244a2c). No-op clip (fn still
+ * runs) on contexts without the path/clip surface (headless fakes).
+ * @template T
+ * @param {any} ctx canvas-2d-shaped context.
+ * @param {{x:number,y:number,w:number,h:number} | null | undefined} rect clip box.
+ * @param {() => T} fn clipped work.
+ * @returns {T}
+ */
+export function withRoP6Clip(ctx, rect, fn) {
+  const canClip = rop6ClipRectValid(rect) && ctx
+    && typeof ctx.save === 'function' && typeof ctx.beginPath === 'function'
+    && typeof ctx.rect === 'function' && typeof ctx.clip === 'function'
+    && typeof ctx.restore === 'function';
+  if (!canClip) return fn();
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(Math.trunc(rect.x), Math.trunc(rect.y), Math.trunc(rect.w), Math.trunc(rect.h));
+    ctx.clip();
+    return fn();
+  } finally {
+    ctx.restore();
+  }
+}
+
+/**
+ * Paint a `planRoP6Frame` plan. `image(set, img)` resolves loaded pixels
+ * ({w,h,data|rgba} or null). `clip` (optional `{x,y,w,h}`) applies the
+ * device panel/control clip around the part blits. Returns the part-draw
+ * count; ink is measured on the raster (trap #7: a count is not a proof
+ * pixels landed).
+ */
+export function paintRoP6FramePlanned(ctx, plan, { image, clip = null }) {
   if (!plan) return 0;
   const assets = {
     image(i) {
@@ -127,7 +168,7 @@ export function paintRoP6FramePlanned(ctx, plan, { image }) {
       return raw ? { width: raw.w ?? raw.width, height: raw.h ?? raw.height, rgba: raw.rgba ?? raw.data } : null;
     },
   };
-  return paintRoP6Frame(ctx, { parts: plan.frame.parts }, assets);
+  return withRoP6Clip(ctx, clip, () => paintRoP6Frame(ctx, { parts: plan.frame.parts }, assets));
 }
 
 /** Popup ImageFont config (`CommonPop::SetState @0x18e654` + `@0x7b21d8`). */

@@ -186,6 +186,22 @@ function endSectionOf(session, id) {
   return undefined;
 }
 
+// The two successful panel sequences share scene 82, condition 7. The
+// shipped f4 2c 01 tests an s8 of 44. Do not widen the bytecode globally.
+function timerThresholdSeconds(session, chunkId, seconds, mode, rOn) {
+  if (session.mapId === 82 && chunkId === 7 && rOn !== 0 && seconds === 44 && mode === 1
+    && applyRoP3Patch(session.patchPolicy, 'ROP3-B33', 'vm:floor4Panel', { seconds, threshold: 300 })) {
+    return 300;
+  }
+  return seconds;
+}
+
+function reachedAffinityGoal(hp, policy) {
+  if (hp[0] >= 5) return true;
+  const index = hp.findIndex((value) => value >= 5);
+  return index !== -1 && applyRoP3Patch(policy, 'ROP3-B34', 'vm:affinity', { index, hp: hp[index] });
+}
+
 /**
  * tickMovie @0x49D7C wait-KIND table (vm-runtime steps 14/15), keyed on the
  * opcode that yielded (_eventManager[8]). This is DATA (the spec's "port the
@@ -1724,23 +1740,7 @@ export class RoP3GameSession {
       case 1: // cursorTypeEq: low-byte compare BOTH sides (native shl#24 idiom)
         result = (op[0] & 0xff) === (src.read('cursorType', { elemSize: 1, signed: true }) & 0xff);
         break;
-      case 2: { // defaultSwTriple: three s16 LE event ids, -1 skipped, else bit != 0
-        const ids = [i16(op[0], op[1]), i16(op[2], op[3]), i16(op[4], op[5])];
-        result = true;
-        for (const id of ids) {
-          if (id === -1) continue;
-          if (id < 0 || id >= ROP3_CAPACITIES.switchEvent) {
-            src.guardReject(`event id ${id} out of 0..751`);
-            result = false;
-            break;
-          }
-          if (src.read('switchEvent', { index: id, elemSize: 1, signed: false }) !== 1) {
-            result = false;
-            break;
-          }
-        }
-        break;
-      }
+      case 2: result = this._matchEventSwitches(op); break;
       case 3: { // endBit(id s8 -> s16): 4-byte LSB-first profile bank; id > 31 -> false
         const id = s8(op[0]);
         if (id < 0 || id > 31) {
@@ -1751,19 +1751,7 @@ export class RoP3GameSession {
         }
         break;
       }
-      case 4: { // charHp(charIdx s8, threshold s8, mode s8) — NEW. mode 0: hp < thr; != 0: hp >= thr
-        const idx = s8(op[0]);
-        const threshold = s8(op[1]);
-        const mode = s8(op[2]);
-        if (idx < 0 || idx > 4) {
-          src.guardReject(`charHp index ${idx} out of 0..4`);
-          result = false;
-        } else {
-          const hp = src.read('charHp', { index: idx, elemSize: 1, signed: false });
-          result = mode === 0 ? hp < threshold : hp >= threshold;
-        }
-        break;
-      }
+      case 4: result = this._matchCharacterHealth(op); break;
       case 5: { // haveItem(itemId u8 — UNSIGNED operand; native ldrb both packs)
         const itemId = op[0] & 0xff;
         result = false;
@@ -1804,25 +1792,7 @@ export class RoP3GameSession {
         }
         break;
       }
-      case 10: { // timerRemain(SECONDS s8, mode s8) — frame+0x58 selector, limit==0 off-guard
-        const seconds = s8(op[0]);
-        const mode = s8(op[1]);
-        const rOn = src.read('rTimerOn', { elemSize: 1, signed: false });
-        let limit;
-        let remaining;
-        if (rOn !== 0) {
-          limit = src.read('rTimerLimit', { elemSize: 8, signed: true });
-          if (limit === 0) { result = false; break; } // off-guard: remaining is NEVER read
-          remaining = src.read('rTimerRemaining', { elemSize: 8, signed: true });
-        } else {
-          limit = src.read('timerLimit', { elemSize: 8, signed: true });
-          if (limit === 0) { result = false; break; }
-          remaining = src.read('timerRemaining', { elemSize: 8, signed: true });
-        }
-        const thresholdMs = seconds * ROP3_MS_PER_SECOND; // SECONDS, not RoP2's 60000
-        result = mode === 0 ? remaining < thresholdMs : remaining >= thresholdMs;
-        break;
-      }
+      case 10: result = this._matchTimer(op, chunkId); break;
       case 11: // eventKindEq(kind u8) — the RELABELLED code: _eventManager+0 trigger byte
         result = (op[0] & 0xff) === (src.read('eventKind', { elemSize: 1, signed: false }) & 0xff);
         break;
@@ -1835,6 +1805,67 @@ export class RoP3GameSession {
         }
         break;
       }
+      default: result = this._applyMapCondition(node, op, chunkId);
+    }
+    src.endEval(result);
+    return result;
+  }
+
+  // defaultSwTriple uses three signed event IDs. Preserve the native short circuit and read order.
+  _matchEventSwitches(op) {
+    const src = this.src;
+    const ids = [i16(op[0], op[1]), i16(op[2], op[3]), i16(op[4], op[5])];
+    for (const id of ids) {
+      if (id === -1) continue;
+      if (id < 0 || id >= ROP3_CAPACITIES.switchEvent) {
+        src.guardReject(`event id ${id} out of 0..751`);
+        return false;
+      }
+      if (src.read('switchEvent', { index: id, elemSize: 1, signed: false }) !== 1) return false;
+    }
+    return true;
+  }
+
+  _matchCharacterHealth(op) {
+    const src = this.src;
+    const idx = s8(op[0]);
+    const threshold = s8(op[1]);
+    const mode = s8(op[2]);
+    if (idx < 0 || idx > 4) {
+      src.guardReject(`charHp index ${idx} out of 0..4`);
+      return false;
+    }
+    const hp = src.read('charHp', { index: idx, elemSize: 1, signed: false });
+    return mode === 0 ? hp < threshold : hp >= threshold;
+  }
+
+  // timerRemain compares seconds against the timer selected by frame+0x58.
+  _matchTimer(op, chunkId) {
+    const src = this.src;
+    const seconds = s8(op[0]);
+    const mode = s8(op[1]);
+    const rOn = src.read('rTimerOn', { elemSize: 1, signed: false });
+    let limit;
+    let remaining;
+    if (rOn !== 0) {
+      limit = src.read('rTimerLimit', { elemSize: 8, signed: true });
+      if (limit === 0) return false; // off-guard: remaining is NEVER read
+      remaining = src.read('rTimerRemaining', { elemSize: 8, signed: true });
+    } else {
+      limit = src.read('timerLimit', { elemSize: 8, signed: true });
+      if (limit === 0) return false;
+      remaining = src.read('timerRemaining', { elemSize: 8, signed: true });
+    }
+    const thresholdMs = timerThresholdSeconds(this, chunkId, seconds, mode, rOn) * ROP3_MS_PER_SECOND;
+    return mode === 0 ? remaining < thresholdMs : remaining >= thresholdMs;
+  }
+
+  // Codes 13–18 set map data during condition evaluation.
+  _applyMapCondition(node, op, chunkId) {
+    const src = this.src;
+    const g = this.game;
+    let result = false;
+    switch (node.code) {
       case 13: { // setBgiType(bgiIdx s8, scrollMode s8, tint s32 LE) — side effect, always true
         const idx = s8(op[0]);
         const mode = s8(op[1]);
@@ -1925,7 +1956,6 @@ export class RoP3GameSession {
         });
         result = false;
     }
-    src.endEval(result);
     return result;
   }
 
@@ -3060,7 +3090,11 @@ export class RoP3GameSession {
   }
 
   _roP3PrepareText(textId, mode) {
-    const rawText = this.mapStringSafe(textId);
+    let rawText = this.mapStringSafe(textId);
+    if (this.mapId === 21 && textId === 10 && rawText === '{배드엔딩5& [철의 세례]'
+      && applyRoP3Patch(this.patchPolicy, 'ROP3-B35', 'vm:endingHeading', { mapId: 21, textId })) {
+      rawText = '{배드엔딩& [철의 세례]';
+    }
     if (rawText === '') this.effects.push({ type: 'textMissing', mapId: this.mapId, textId });
     return { textId, mode, rawText };
   }
@@ -3433,38 +3467,7 @@ export class RoP3GameSession {
     const g = this.game;
     const o = operands;
     switch (op) {
-      case 93: case 94: { // CHAR switch [id s8][value s8]; RoP2 op68/69 body
-        // mirrored: read current, NO-OP when s8(value) === current, else
-        // write; popup ONLY for 93 and ONLY when the written value is 1.
-        const id = s8(o[0]);
-        const value = s8(o[1]);
-        if (id >= 0 && id < ROP3_CAPACITIES.switchChar) {
-          const cur = bankGet2(g.swCharBytes, id);
-          if (value !== cur) {
-            bankSet2(g.swCharBytes, id, value & 3);
-            this.effects.push({ type: 'charReg', mapId: this.mapId, row: id, value });
-            // GameData_setSwitchChar tails @0x4efb0-0x4eff0 (mutually
-            // exclusive, both behind the id <= 0xb setter guard @0x4ef80):
-            // value 1 mirrors into _switchListUpChar when that row is not
-            // already 1 (getSwitchListUpChar @0x4c95c guard); value 2
-            // completes mission 3. Shipped op93/94 ids never exceed 10.
-            if (id <= 11) {
-              if (value === 1) {
-                if (bankGet2(g.listUpCharBytes, id) !== 1) {
-                  bankSet2(g.listUpCharBytes, id, 1);
-                }
-              } else if (value === 2) {
-                setMissionSwitchRoP3(g, 3, 1);
-                this.effects.push({ type: 'missionSwitch', mapId: this.mapId, id: 3, value: 1, via: `op${op}-char` });
-              }
-            }
-            if (op === 93 && value === 1) {
-              return this._openRoP3Popup(1, { characterRow: id }, { arg: -1 });
-            }
-          }
-        }
-        return op === 94 ? this._yieldFrame() : this._skipEpilogue(); // [rop3-parity-vm] 93 -> @0x4aecc epilogue
-      }
+      case 93: case 94: return this._changeCharacterSwitch(op, o);
       case 95: { // END-UNLOCK + auto-quicksave (opcodes.md step 14). EventMgr_setSwitch
         // table slot @0x44f68 -> @0x450a0: bl EventMgr_stopSkip @0x4187c; ldrb r0,
         // [interp,#0xe] @0x450a8; bl GameData_setSwitchEndOn @0x4f458 (the op18
@@ -3518,13 +3521,13 @@ export class RoP3GameSession {
         return this._yieldFrame();
       }
       case 98: { // GameData_setCharHp(s8 char, s8 delta) — additive, clamp
-        // [0,0x32]; then auto-fires setMissionSwitch(0xb,1) when
-        // checkCharHp(0, 5, 1) (hp0 >= 5) is true (GameData_setCharHp @0x4effc).
+        // [0,0x32]. GameData_setCharHp @0x4effc checks only character 0.
+        // B34 applies the mission description to all five characters.
         const idx = s8(o[0]);
         const delta = s8(o[1]);
         if (idx >= 0 && idx < ROP3_CAPACITIES.charHp) {
           g.charHp[idx] = clamp0_50(g.charHp[idx] + delta);
-          if (g.charHp[0] >= 5) {
+          if (reachedAffinityGoal(g.charHp, this.patchPolicy)) {
             setMissionSwitchRoP3(g, 0xb, 1); // [rop3-parity-lifecycle] GameData_setMissionSwitch (push + 19-all cascade)
             this.effects.push({ type: 'missionSwitch', mapId: this.mapId, id: 0xb, value: 1, via: 'op98-charHp' });
           }
@@ -3532,23 +3535,59 @@ export class RoP3GameSession {
         this.effects.push({ type: 'charHp', mapId: this.mapId, idx, delta, hp: idx >= 0 && idx < 5 ? g.charHp[idx] : null });
         return this._yieldFrame();
       }
-      case 99: case 100: { // KEYWORD [id u8][value s8]; RoP2 op72/73 guards
-        // mirrored: current > 1 aborts, value === current aborts; popup ONLY
-        // for 99 and ONLY when the written value is 2.
-        const id = u8(o[0]);
-        const value = s8(o[1]);
-        if (id < ROP3_CAPACITIES.switchKeyword) {
-          const cur = bankGet2(g.swKeywordBytes, id);
-          if (cur <= 1 && value !== cur) {
-            bankSet2(g.swKeywordBytes, id, value);
-            this.effects.push({ type: 'keyword', mapId: this.mapId, id, value });
-            if (op === 99 && value === 2) {
-              return this._openRoP3Popup(2, { keywordId: id }, { arg: -1 });
-            }
-          }
-        }
-        return op === 100 ? this._yieldFrame() : this._skipEpilogue(); // [rop3-parity-vm] 99 -> @0x4aecc epilogue
+      case 99: case 100: return this._changeKeywordSwitch(op, o);
+      default: return this._executeNotebookSwitch(op, o, diag);
+    }
+  }
+
+  _changeCharacterSwitch(op, o) {
+    const g = this.game;
+    // Ops 93/94 mirror the RoP2 switch. Only a change to value 1 on op93 opens the popup.
+    const id = s8(o[0]);
+    const value = s8(o[1]);
+    if (id >= 0 && id < ROP3_CAPACITIES.switchChar && bankGet2(g.swCharBytes, id) !== value) {
+      bankSet2(g.swCharBytes, id, value & 3);
+      this.effects.push({ type: 'charReg', mapId: this.mapId, row: id, value });
+      // GameData_setSwitchChar tails @0x4efb0-0x4eff0 (mutually
+      // exclusive, both behind the id <= 0xb setter guard @0x4ef80):
+      // value 1 mirrors into _switchListUpChar when that row is not
+      // already 1 (getSwitchListUpChar @0x4c95c guard); value 2
+      // completes mission 3. Shipped op93/94 ids never exceed 10.
+      if (id <= 11 && value === 1 && bankGet2(g.listUpCharBytes, id) !== 1) {
+        bankSet2(g.listUpCharBytes, id, 1);
+      } else if (id <= 11 && value === 2) {
+        setMissionSwitchRoP3(g, 3, 1);
+        this.effects.push({ type: 'missionSwitch', mapId: this.mapId, id: 3, value: 1, via: `op${op}-char` });
       }
+      if (op === 93 && value === 1) {
+        return this._openRoP3Popup(1, { characterRow: id }, { arg: -1 });
+      }
+    }
+    return op === 94 ? this._yieldFrame() : this._skipEpilogue(); // [rop3-parity-vm] 93 -> @0x4aecc epilogue
+  }
+
+  _changeKeywordSwitch(op, o) {
+    const g = this.game;
+    // mirrored: current > 1 aborts, value === current aborts; popup ONLY
+    // for 99 and ONLY when the written value is 2.
+    const id = u8(o[0]);
+    const value = s8(o[1]);
+    if (id < ROP3_CAPACITIES.switchKeyword) {
+      const cur = bankGet2(g.swKeywordBytes, id);
+      if (cur <= 1 && value !== cur) {
+        bankSet2(g.swKeywordBytes, id, value);
+        this.effects.push({ type: 'keyword', mapId: this.mapId, id, value });
+        if (op === 99 && value === 2) {
+          return this._openRoP3Popup(2, { keywordId: id }, { arg: -1 });
+        }
+      }
+    }
+    return op === 100 ? this._yieldFrame() : this._skipEpilogue(); // [rop3-parity-vm] 99 -> @0x4aecc epilogue
+  }
+
+  _executeNotebookSwitch(op, o, diag) {
+    const g = this.game;
+    switch (op) {
       case 101: { // GameData_setMissionSwitch(s8 id, 1) — NEW
         const id = s8(o[0]);
         if (id >= 0 && id < ROP3_CAPACITIES.switchMission) {

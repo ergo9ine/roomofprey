@@ -13,6 +13,7 @@ import { parseRoP6SpriteSet } from '../render/sprite.js';
 import { rop6UiFormElements, roP6KeypadCellKey } from '../ui/binder.js';
 import { rop6AdjustFormTree, rop6CloneFormAdjusted } from '../ui/summary.js';
 import { formHitAt } from '../ui/hittest.js';
+import { roP6TutorialRow } from '../core/timer.js';
 import {
   roP6ElementSkin, planRoP6ElementArt, planRoP6FormArt, createRoP6GroupClock,
   roP6KeypadVisible, roP6DialVisible, roP6RollVisible, roP6ScratchVisible,
@@ -148,14 +149,6 @@ export function createRop6ScratchController(deps) {
 
 /**
  * @param {any} c
- * @param {string} name
- */
-function mgPlayUiSound(c, name) {
-  if (c && typeof c.rop6UiSound === 'function') c.rop6UiSound(name);
-}
-
-/**
- * @param {any} c
  */
 function installMinigameForms(c) {
   const { assetsHost, memBudget, rop6FetchForm } = c;
@@ -206,23 +199,10 @@ function installMinigameForms(c) {
       if (bgEl && bgEl.rect && bgM) return { x: Math.round(bgM.x - bgEl.rect.x), y: Math.round(bgM.y - bgEl.rect.y) };
       return { x: 639, y: 383 };
     };
-    const rop6MgHitNamed = (mount, x, y) => { // [p6-MG] engine hit walk on the adjusted clone in the open-form shown view (touch cells shown; skins as-authored)
+    const rop6MgHitNamed = (mount, x, y) => { // [p6-MG] engine hit walk on the adjusted clone with AUTHORED id-words (BeenHit skips bit15 @T 0x247d7c-82): form 42's authored-hidden touch twins (m_pnlTouch_CancelBtn/TutorialBtn, 0xc001) are never shown natively (no Show leg in PassDecode OnConstruct/__Init/__ChangeState; input rides the m_sg* twins bound ev2 @T 0x173efe), while every other form's touch panels author 0x4001 and hit as-is
       if (!mount || !mount.form) return null;
-      const shown = new Set();
-      for (const el of mount.elements || []) {
-        // [P6-UI-16] only Panel touch cells are made hit-live (0x8000 is the
-        // authored-hidden bit). Kind-3 art sprites that share the m_pnlTouch_
-        // prefix (Form 11's 12/12 Morse key sprites) keep their authored bit:
-        // clearing it un-hid the inactive twins under the live pad.
-        if (!el || typeof el.name !== 'string' || !el.name.startsWith('m_pnlTouch_')) continue;
-        if (!(el.kind === 9 || el.kind === 'Panel' || el.kind === 15)) continue;
-        shown.add(el.offset);
-      }
-      const opts = {
-        idWordOf: (control) => (shown.has(control.offset) ? ((control.idWord >>> 0) & ~0x8000) >>> 0 : (control.idWord >>> 0)),
-      };
       let hit = null;
-      try { hit = formHitAt(mount.formAdj || mount.form, Math.trunc(x), Math.trunc(y), opts); } catch { return null; }
+      try { hit = formHitAt(mount.formAdj || mount.form, Math.trunc(x), Math.trunc(y)); } catch { return null; }
       if (!hit || !('control' in hit) || !hit.control) return null;
       const found = (mount.elements || []).find((el) => el.offset === hit.control.offset);
       if (!found) return null;
@@ -279,7 +259,7 @@ function installMinigameSnapshot(c) {
 }
 
 function installMinigameKeyTaps(c) {
-  const { ROP6_MG_FORM, rop6MgFeed, rop6MgHitNamed, rop6MgSnapshot, rop6UiSound, rop6UiSoundLinked } = c;
+  const { ROP6_MG_FORM, rop6DsSet, rop6MgFeed, rop6MgHitNamed, rop6UiSound, rop6UiSoundLinked } = c;
     const rop6MgKeyCellId = (name) => { // [p6-MG] touch cell OR skin twin -> digit id 0..11 (O join + T derived stores @0x1fe75e / @0x1fc636)
       const direct = roP6KeypadCellKey(name);
       if (direct) return direct.key;
@@ -288,6 +268,30 @@ function installMinigameKeyTaps(c) {
       m = /^m_pnlKeyPushed?_([0-9]|Star|Sharp)$/.exec(name || '');
       if (m) { const t = roP6KeypadCellKey(`m_pnlTouch_Key${m[1]}`); return t ? t.key : null; }
       return null;
+    };
+    // [p6-MG] the PassDecode tutorial twin: m_sgTutorialBtn__OnAction
+    // @T 0x1fc598 -> Tutorial::Run(45, 0, NULL, 1) @T 0x1a56ec. With b=1 the
+    // Run lane shows form 36 over SET_08[45] whenever switchId <= 199
+    // (cmp #0xc7 @0x1a5728; no done gate on the b=1 path). The port's Run
+    // record is the sceneFx op240 shape boot.js writes for VM op240;
+    // record the run on host state (dataset + return leg) and drive that
+    // lane when the play facade exposes sceneFx. Verdict-inert: the
+    // machine is never fed.
+    const rop6MgTutorialBtn = (game) => {
+      rop6UiSoundLinked(ROP6_MG_FORM[game] - 1, 'm_pnlTouch_TutorialBtn'); // generic SG button sound (minigame_passdecoder_help_btn via the linked twin)
+      const row = roP6TutorialRow(c.boot?.tables, 45);
+      if (!row || row.switchId < 0 || row.switchId > 199) return `minigame:${game}:tutorial-refused`;
+      const play = c.play;
+      const gs = play && typeof play.gameSwitch === 'function' ? play.gameSwitch() : null;
+      const prev = gs && typeof gs.getSwitchTutorial === 'function' ? gs.getSwitchTutorial(row.switchId) : 0;
+      const fx = play && play.sceneFx ? play.sceneFx : null;
+      if (fx) {
+        fx.op240Tutorial = { source: 'op240', id: row.id, formId: row.formId, switchId: row.switchId, steps: row.steps, state: prev, shown: true, completed: false, step: 0, frame: play.frame ?? 0 };
+        fx.op240Paused = true;
+      }
+      c.state.tutorialRun = { id: 45, switchId: row.switchId, steps: row.steps, formId: row.formId, shown: true };
+      if (typeof rop6DsSet === 'function') { try { rop6DsSet('rop6MinigameTutorial', `45:${row.switchId}`); } catch { /* expected: publish never breaks the tap */ } }
+      return `minigame:${game}:tutorial`;
     };
     const rop6MgTapKeys = (game, mount, down, up) => { // [p6-MG] keypad/passDecode: release-inside (type 3 @0x248cc4; T TBBs judge on r0==2) on a cell
       const dn = rop6MgHitNamed(mount, down.x, down.y);
@@ -302,12 +306,11 @@ function installMinigameKeyTaps(c) {
       if (unn === 'm_pnlTouch_KeyBack') { mgSnd('back'); rop6MgFeed('back'); return `minigame:${game}:back`; }
       if (unn === 'm_pnlTouch_KeyEnter') {
         mgSnd('enter');
-        const r = rop6MgFeed('enter');
-        if (game === 'passDecode' && r?.out?.judged === true && r?.out?.won === false && rop6MgSnapshot()?.mode === 3) mgPlayUiSound(c, 'minigame_passdecoder_retry');
+        rop6MgFeed('enter'); // the judged-lose retry sound fires in-model via onSfx (boot-tick lane)
         return `minigame:${game}:enter`;
       }
       if (unn === 'm_pnlTouch_CancelBtn' || unn === 'm_sgCancelBtn') { rop6UiSoundLinked(ROP6_MG_FORM[game] - 1, 'm_pnlTouch_CancelBtn'); rop6MgFeed('cancel'); return `minigame:${game}:cancel`; } // T cancels: keypad @0x1ff171 / pass @0x1fcdec (lose-pending, no gate)
-      if (unn === 'm_pnlTouch_TutorialBtn' || unn === 'm_sgTutorialBtn') return `minigame:${game}:tutorial-ignored`; // Tutorial::Run(45) @0x1fc599 — verdict-inert help, no model verb
+      if (unn === 'm_pnlTouch_TutorialBtn' || unn === 'm_sgTutorialBtn') return rop6MgTutorialBtn(game);
       const id = rop6MgKeyCellId(unn);
       if (id === null || id === undefined) return `minigame:${game}:miss`;
       mgSnd('number'); // [p6-AUA]
@@ -345,8 +348,7 @@ function installMinigameWheelTaps(c) {
         const steps = Math.trunc(Math.abs(span) / ROP6_MG_ROLL_DRAG_PX);
         const termBefore = c.state.terminal;
         for (let s = 0; s < steps; s += 1) {
-          const r = rop6MgFeed('roll', wi, dir);
-          if (!r?.error && r?.status === 'input') mgPlayUiSound(c, 'minigame_rolllock_rolling');
+          rop6MgFeed('roll', wi, dir); // rolling sound fires in-model via onSfx
           if (c.state.terminal !== termBefore) break;
         }
         return `minigame:rollNumber:w${wi}:${dir > 0 ? '+' : ''}${dir * steps}`;
@@ -354,8 +356,7 @@ function installMinigameWheelTaps(c) {
       const area = rop6MgRect(mount, `m_pnlRollNumberArea_${wi}`); // draw-area centre = the half split (A1, record MG1 §3)
       const cy = area ? area.y + area.h / 2 : 383;
       const dir = up.y < cy ? 1 : -1;
-      const r = rop6MgFeed('roll', wi, dir);
-      if (!r?.error && r?.status === 'input') mgPlayUiSound(c, 'minigame_rolllock_rolling');
+      rop6MgFeed('roll', wi, dir); // rolling sound fires in-model via onSfx
       return `minigame:rollNumber:w${wi}:tap${dir > 0 ? '+' : ''}${dir}`;
     };
     const rop6MgTapDial = (mount, down, up, trail) => { // [p6-MG] dialLock: press on the ring arms, moves rotate, lift commits (T +0x5c/+0x64/+0x60 @0x1fb176/@0x1fb264/@0x1fb14c)
@@ -381,18 +382,18 @@ function installMinigameWheelTaps(c) {
         const p0 = trail[i - 1];
         const p1 = trail[i];
         if (dist(p1) < ROP6_MG_DIAL_RING_LO || dist(p1) > ROP6_MG_DIAL_RING_HI) {
-          if (total !== 0 && rop6MgFeed('rotate', (total * 180) / Math.PI)?.out?.shed === true) mgPlayUiSound(c, 'minigame_diallock_dial_roll'); // rotation already swept still sheds (only the commit is skipped)
+          if (total !== 0) rop6MgFeed('rotate', (total * 180) / Math.PI); // rotation already swept still sheds (only the commit is skipped); shed sound fires in-model via onSfx
           return 'minigame:dialLock:move-outside-ring'; // move-outside unarms (@0x1fb35c); no commit
         }
         total += Math.atan2(Math.sin(phi(p1) - phi(p0)), Math.cos(phi(p1) - phi(p0)));
       }
-      if (total !== 0 && rop6MgFeed('rotate', (total * 180) / Math.PI)?.out?.shed === true) mgPlayUiSound(c, 'minigame_diallock_dial_roll'); // 7.2-degree detents shed in the model (@0x1fb4a6)
+      if (total !== 0) rop6MgFeed('rotate', (total * 180) / Math.PI); // 7.2-degree detents shed in the model (@0x1fb4a6); shed sound fires in-model via onSfx
       rop6MgFeed('enter'); // lift commits the wheel (ProcChange(b=1) @0x1fb158; last wheel memcmp-compares @0x1a6bf4)
       return `minigame:dialLock:commit:${trail.length - 1}`;
     };
     const rop6MgTapPick = (down, up, trail) => { // [p6-MG] lockpick: raw stream (form 8 binds no touch cells; T press/move/release @0x1f6c96/@0x1f6cc2/@0x1f6caa)
       const off8 = rop6MgForm8Off(); // [P6-UI-16] live anchor delta
-      if (rop6MgFeed('press', Math.trunc(down.x) - off8.x, Math.trunc(down.y) - off8.y)?.out?.hit === true) mgPlayUiSound(c, 'minigame_lockpick_start'); // design -> blob frame; fat-box grab (model; T leg @0x1f6e1c)
+      rop6MgFeed('press', Math.trunc(down.x) - off8.x, Math.trunc(down.y) - off8.y); // design -> blob frame; fat-box grab sound fires in-model via onSfx (T leg @0x1f6e1c)
       for (let i = 1; i < trail.length; i += 1) rop6MgFeed('dragTo', Math.trunc(trail[i].x) - off8.x); // rightward ratchet (model; T @0x1f6cde-6fa)
       rop6MgFeed('lift'); // unlatch (T strb 0,[+0x230] @0x1f6cac)
       return 'minigame:lockpick:stroke'; // [P6-UI-R3] form 8 has 0 cancel controls natively: never a cancel leg
@@ -416,10 +417,10 @@ function installMinigameTapAt(c) {
         rop6MgFeed('cancel'); // T MiniGame_Jigsaw cancel (lose-pending, no gate)
         return 'minigame:jigsaw:cancel';
       }
-      if (rop6MgFeed('press', down.x, down.y)?.out?.hit === true) mgPlayUiSound(c, 'minigame_jigsaw_piece_take'); // piece grab (model; MiniGame_Jigsaw OnKeypress press leg)
+      rop6MgFeed('press', down.x, down.y); // piece-grab sound fires in-model via onSfx (MiniGame_Jigsaw OnKeypress press leg)
       for (let i = 1; i < trail.length; i += 1) rop6MgFeed('dragTo', trail[i].x, trail[i].y); // intermediate samples keep the piece under the finger
       rop6MgFeed('dragTo', up.x, up.y); // the release point is the last drag sample
-      if (rop6MgFeed('lift')?.out?.placed === true) mgPlayUiSound(c, 'minigame_jigsaw_piece_match'); // snap / drop (model; the 14px both-axis snap)
+      rop6MgFeed('lift'); // snap sound fires in-model via onSfx (the 14px both-axis snap)
       return 'minigame:jigsaw:move';
     };
     const rop6MgTapAt = (ux, uy) => { // [p6-MG] route one release (+ its trail) to the live minigame; returns the tap leg for rop6Fire
@@ -512,7 +513,7 @@ function installMinigameLiveDown(c) {
     };
     const liveDownLockpick = (dp, pointerId) => {
       const off8 = rop6MgForm8Off();
-      if (rop6MgFeed('press', Math.trunc(dp.x) - off8.x, Math.trunc(dp.y) - off8.y)?.out?.hit === true) mgPlayUiSound(c, 'minigame_lockpick_start');
+      rop6MgFeed('press', Math.trunc(dp.x) - off8.x, Math.trunc(dp.y) - off8.y); // grab sound fires in-model via onSfx
       c.liveDrag = { game: 'lockpick', pointerId, off8 };
       return true;
     };
@@ -523,7 +524,7 @@ function installMinigameLiveDown(c) {
         c.liveDrag = { game: 'jigsaw', pointerId, mount, cancelDown: true };
         return true;
       }
-      if (rop6MgFeed('press', dp.x, dp.y)?.out?.hit === true) mgPlayUiSound(c, 'minigame_jigsaw_piece_take');
+      rop6MgFeed('press', dp.x, dp.y); // piece-grab sound fires in-model via onSfx
       c.liveDrag = { game: 'jigsaw', pointerId, mount, cancelDown: false };
       return true;
     };
@@ -597,7 +598,7 @@ function installMinigameLiveMove(c) {
       const shed = k * 7.2;
       ld.carryDeg -= shed;
       ld.steps += Math.abs(k);
-      if (rop6MgFeed('rotate', shed)?.out?.shed === true) mgPlayUiSound(c, 'minigame_diallock_dial_roll');
+      rop6MgFeed('rotate', shed); // shed sound fires in-model via onSfx
     };
     const liveMoveDial = (ld, dp) => {
       if (ld.cancelDown || ld.outside) return true;
@@ -622,8 +623,7 @@ function installMinigameLiveMove(c) {
         ld.accumY += dir * ROP6_MG_ROLL_DRAG_PX;
         ld.steps += 1;
         const tb = c.state.terminal;
-        const r = rop6MgFeed('roll', ld.wheelIdx, dir);
-        if (!r?.error && r?.status === 'input') mgPlayUiSound(c, 'minigame_rolllock_rolling');
+        rop6MgFeed('roll', ld.wheelIdx, dir); // rolling sound fires in-model via onSfx
         if (c.state.terminal !== tb) break;
       }
       return true;
@@ -661,7 +661,7 @@ function installMinigameLiveUp(c) {
     const liveUpJigsaw = (ld, dp) => {
       if (ld.cancelDown) return liveUpJigsawCancel(ld, dp);
       rop6MgFeed('dragTo', dp.x, dp.y);
-      if (rop6MgFeed('lift')?.out?.placed === true) mgPlayUiSound(c, 'minigame_jigsaw_piece_match');
+      rop6MgFeed('lift'); // snap sound fires in-model via onSfx
       return 'minigame:jigsaw:move';
     };
     const liveUpDialCancel = (ld, dp) => {
@@ -687,8 +687,7 @@ function installMinigameLiveUp(c) {
       const area = rop6MgRect(ld.mount, `m_pnlRollNumberArea_${ld.wheelIdx}`);
       const cy = area ? area.y + area.h / 2 : 383;
       const dir = dp.y < cy ? 1 : -1;
-      const r = rop6MgFeed('roll', ld.wheelIdx, dir);
-      if (!r?.error && r?.status === 'input') mgPlayUiSound(c, 'minigame_rolllock_rolling');
+      rop6MgFeed('roll', ld.wheelIdx, dir); // rolling sound fires in-model via onSfx
       return `minigame:rollNumber:w${ld.wheelIdx}:tap${dir > 0 ? '+' : ''}${dir}`;
     };
     const liveUpRoll = (ld, dp) => {
@@ -1359,13 +1358,10 @@ function installMinigamePaint(c) {
       jigsaw: rop6MgPaintJigsaw,
     };
     const rop6MgPaint = (snap) => { // [p6-MG] overlay: title + state + one filled+stroked rect per finger target (fills stand-in; geometry device-exact)
-      if (!snap || snap.game !== 'lockpick' || snap.mode === 4) c.state.pickCrashedPark = null;
       if (!snap) return;
       const game = snap.game;
-      if (game === 'lockpick' && snap.mode === 2 && c.play && c.state.pickCrashedPark !== c.play.block) {
-        c.state.pickCrashedPark = c.play.block;
-        mgPlayUiSound(c, 'minigame_lockpick_crash');
-      }
+      // The lockpick crash sound fires in-model via onSfx at the mode-2
+      // transition (no paint-side detection any more).
       const vpf2mount = ROP6_MG_FORM[game] ? rop6MgMount(ROP6_MG_FORM[game]) : null; // [p6-VPF2] device art first (cached mount); the overlay below keeps what art misses
       const vpf2 = vpf2mount ? rop6Vpf2PaintMg(game, snap, vpf2mount) : rop6Vpf2Empty; // [p6-VPF2]
       if (c.debugHud) {
@@ -1385,7 +1381,7 @@ export function createRop6MinigamesHost(deps) {
   const c = deps;
   c.liveDrag = null;
   c.pressedPassKey = null;
-  c.state = { terminal: null, scratchRaster: null, lastGame: null, wasLive: false, toast: null, pickCrashedPark: null };
+  c.state = { terminal: null, scratchRaster: null, lastGame: null, wasLive: false, toast: null };
   c.vpf2 = {
     frame: 0,
     dial: { key: null, m: null },

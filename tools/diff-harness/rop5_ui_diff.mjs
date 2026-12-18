@@ -58,11 +58,36 @@ export const CANONICAL_SCENARIOS = Object.freeze([
   'ingame_inquiry_31',
   'ingame_menus_popups',
   'ingame_minigames_qte',
+  'ingame_talk_s_02',
+  'ingame_talk_b_06',
+  'ingame_talk_na_07',
+  'ingame_backlog_09',
+  'ingame_select2_18',
+  'ingame_select3_19',
+  'ingame_inven_03',
+  'collection_detail_15',
+  'ingame_insight_22',
+  'ingame_subs_34',
+  'ingame_worldmap_35',
+  'ingame_banners_25_26_27',
+  'ingame_item_info_popups_28_29',
+  'ingame_smallpopup_59',
+  'common_popup_yesno_08',
+  'title_s_54',
+  'ingame_staffroll_72',
+  'minigame_jigsaw_37',
+  'minigame_scratch_38',
+  'minigame_montage_39',
+  'minigame_keypad_40',
+  'minigame_roll_41',
+  'minigame_dial_42',
+  'ingame_qte_draw',
+  'ingame_slm_field_live',
 ]);
 
 /**
  * Multi-tick event-timeline scenarios (`--all-events` / `--scenario <name>`),
- * exactly the 8 timelines shared by `pack5_ui_oracle.py` and
+ * exactly the 15 timelines shared by `pack5_ui_oracle.py` and
  * `rop5_web_trace.mjs`. Compared with `requireEvents: true` under
  * `--all-events` (>= 2 frames and > 0 observable reqs on both sides);
  * tolerances, op comparison and req comparison are unchanged.
@@ -76,11 +101,18 @@ export const EVENT_SCENARIO_NAMES = Object.freeze([
   'event_staging_timeline_and_audio',
   'event_lockpick_play_and_sound',
   'event_extra_and_collection_nav',
+  'event_inven_3_carousel_and_passchar',
+  'event_collection_detail_15_nav',
+  'event_choice_select_18_19_info',
+  'event_worldmap_35_select',
+  'event_insight_22_and_subs_34',
+  'event_minigames_39_to_42_input',
+  'event_extra_ending_49_replay',
 ]);
 
 const EVENT_SCENARIO_SET = new Set(EVENT_SCENARIO_NAMES);
 
-/** Whether a scenario name is one of the 8 event-timeline scenarios. */
+/** Whether a scenario name is one of the 15 event-timeline scenarios. */
 export function isEventScenario(scenario) {
   return typeof scenario === 'string' && EVENT_SCENARIO_SET.has(scenario);
 }
@@ -122,6 +154,31 @@ export const SCENARIO_MODULES = Object.freeze({
     R_POPUP,
   ]),
   ingame_minigames_qte: Object.freeze(['src/packs/rop5/render/qte-paint.js', 'src/packs/rop5/core/minigames/']),
+  ingame_talk_s_02: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  ingame_talk_b_06: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  ingame_talk_na_07: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  ingame_backlog_09: Object.freeze(['src/packs/rop5/render/backlog-paint.js', 'src/packs/rop5/ui/backlog.js']),
+  ingame_select2_18: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/render/popup-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  ingame_select3_19: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/render/popup-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  ingame_inven_03: Object.freeze(['src/packs/rop5/ui/inven.js']),
+  collection_detail_15: Object.freeze(['src/packs/rop5/render/tree-painter.js', 'src/packs/rop5/ui/screens.js']),
+  ingame_insight_22: Object.freeze(['src/packs/rop5/render/investigation-paint.js', 'src/packs/rop5/ui/inquiry.js']),
+  ingame_subs_34: Object.freeze(['src/packs/rop5/render/investigation-paint.js', 'src/packs/rop5/ui/inquiry.js']),
+  ingame_worldmap_35: Object.freeze(['src/packs/rop5/render/worldmap-paint.js', 'src/packs/rop5/ui/worldmap.js', 'src/packs/rop5/render/field.js']),
+  ingame_banners_25_26_27: Object.freeze(['src/packs/rop5/render/scene.js', 'src/packs/rop5/render/field.js']),
+  ingame_item_info_popups_28_29: Object.freeze(['src/packs/rop5/render/popup-paint.js', 'src/packs/rop5/ui/item-info-popup.js']),
+  ingame_smallpopup_59: Object.freeze(['src/packs/rop5/render/popup-paint.js']),
+  common_popup_yesno_08: Object.freeze([R_POPUP]),
+  title_s_54: Object.freeze(['src/packs/rop5/render/title-paint.js', 'src/packs/rop5/render/tree-painter.js']),
+  ingame_staffroll_72: Object.freeze(['src/packs/rop5/render/staff.js']),
+  minigame_jigsaw_37: Object.freeze(['src/packs/rop5/core/minigames/jigsaw.js']),
+  minigame_scratch_38: Object.freeze(['src/packs/rop5/core/minigames/scratch.js']),
+  minigame_montage_39: Object.freeze(['src/packs/rop5/core/minigames/montage.js']),
+  minigame_keypad_40: Object.freeze(['src/packs/rop5/core/minigames/keypad.js']),
+  minigame_roll_41: Object.freeze(['src/packs/rop5/core/minigames/roll.js']),
+  minigame_dial_42: Object.freeze(['src/packs/rop5/core/minigames/dial.js']),
+  ingame_qte_draw: Object.freeze(['src/packs/rop5/core/minigames/qte-engine.js', 'src/packs/rop5/ui/qte.js', R_SCENE]),
+  ingame_slm_field_live: Object.freeze(['src/packs/rop5/render/field.js', R_SCENE]),
   event_title_to_intro_close: Object.freeze([R_TITLE, R_ROUTE, R_SCREENS]),
   event_options_interactions: Object.freeze([R_OPTIONS]),
   event_routemap_nav_and_sound: Object.freeze([R_ROUTE, R_SCREENS, R_OPTIONS]),
@@ -134,11 +191,45 @@ export const SCENARIO_MODULES = Object.freeze({
   event_staging_timeline_and_audio: Object.freeze([R_SCENE, 'src/packs/rop5/render/field.js', 'src/packs/rop5/render/cutin.js']),
   event_lockpick_play_and_sound: Object.freeze(['src/packs/rop5/render/qte-paint.js', 'src/packs/rop5/core/minigames/']),
   event_extra_and_collection_nav: Object.freeze([R_EXTRA, R_COLLECTION]),
+  event_inven_3_carousel_and_passchar: Object.freeze(['src/packs/rop5/ui/inven.js']),
+  event_collection_detail_15_nav: Object.freeze(['src/packs/rop5/render/tree-painter.js', 'src/packs/rop5/ui/screens.js']),
+  event_choice_select_18_19_info: Object.freeze(['src/packs/rop5/render/form-paint.js', 'src/packs/rop5/render/popup-paint.js', 'src/packs/rop5/ui/dialogue.js']),
+  event_worldmap_35_select: Object.freeze(['src/packs/rop5/render/worldmap-paint.js', 'src/packs/rop5/ui/worldmap.js']),
+  event_insight_22_and_subs_34: Object.freeze(['src/packs/rop5/render/investigation-paint.js', 'src/packs/rop5/ui/inquiry.js']),
+  event_minigames_39_to_42_input: Object.freeze(['src/packs/rop5/core/minigames/']),
+  event_extra_ending_49_replay: Object.freeze([R_EXTRA]),
 });
 
 /** FormId -> owning module(s), for the form ids named by canonical scenarios. */
 export const FORM_ID_MODULES = Object.freeze({
+  1: Object.freeze(SCENARIO_MODULES.ingame_hud_dialogue),
+  2: Object.freeze(SCENARIO_MODULES.ingame_talk_s_02),
+  3: Object.freeze(SCENARIO_MODULES.ingame_inven_03),
+  6: Object.freeze(SCENARIO_MODULES.ingame_talk_b_06),
+  7: Object.freeze(SCENARIO_MODULES.ingame_talk_na_07),
+  8: Object.freeze(SCENARIO_MODULES.common_popup_yesno_08),
+  9: Object.freeze(SCENARIO_MODULES.ingame_backlog_09),
+  15: Object.freeze(SCENARIO_MODULES.collection_detail_15),
+  18: Object.freeze(SCENARIO_MODULES.ingame_select2_18),
+  19: Object.freeze(SCENARIO_MODULES.ingame_select3_19),
+  22: Object.freeze(SCENARIO_MODULES.ingame_insight_22),
+  25: Object.freeze(SCENARIO_MODULES.ingame_banners_25_26_27),
+  26: Object.freeze(SCENARIO_MODULES.ingame_banners_25_26_27),
+  27: Object.freeze(SCENARIO_MODULES.ingame_banners_25_26_27),
+  28: Object.freeze(SCENARIO_MODULES.ingame_item_info_popups_28_29),
+  29: Object.freeze(SCENARIO_MODULES.ingame_item_info_popups_28_29),
   31: Object.freeze(SCENARIO_MODULES.ingame_inquiry_31),
+  34: Object.freeze(SCENARIO_MODULES.ingame_subs_34),
+  35: Object.freeze(SCENARIO_MODULES.ingame_worldmap_35),
+  37: Object.freeze(SCENARIO_MODULES.minigame_jigsaw_37),
+  38: Object.freeze(SCENARIO_MODULES.minigame_scratch_38),
+  39: Object.freeze(SCENARIO_MODULES.minigame_montage_39),
+  40: Object.freeze(SCENARIO_MODULES.minigame_keypad_40),
+  41: Object.freeze(SCENARIO_MODULES.minigame_roll_41),
+  42: Object.freeze(SCENARIO_MODULES.minigame_dial_42),
+  54: Object.freeze(SCENARIO_MODULES.title_s_54),
+  59: Object.freeze(SCENARIO_MODULES.ingame_smallpopup_59),
+  72: Object.freeze(SCENARIO_MODULES.ingame_staffroll_72),
   48: Object.freeze([R_EXTRA]),
   49: Object.freeze([R_EXTRA]),
   50: Object.freeze([R_EXTRA]),
@@ -666,7 +757,7 @@ export function effectiveClip(op) {
  * the glyph body (e.g. a scrolling list clipping a line) still
  * returns its viewport-intersected clip and compares strictly.
  */
-function effectiveTextClipForRect(clip, rect, bottomSlackPx) {
+function effectiveTextClipForRect(clip, rect, bottomSlackPx, strict = false) {
   if (!Array.isArray(clip) || clip.length < 4) return null;
   const c = clip.slice(0, 4).map((v) => Number(v));
   if (!c.every((v) => Number.isFinite(v))) return null;
@@ -675,14 +766,19 @@ function effectiveTextClipForRect(clip, rect, bottomSlackPx) {
   const vis = intersectRect(rect, VIEWPORT_RECT);
   if (!vis) return null;
   if (!effClip) return [0, 0, 0, 0];
-  const bottomSlack = Number.isFinite(bottomSlackPx) && bottomSlackPx > 2 ? bottomSlackPx : 2;
-  const contains = effClip[0] <= vis[0] + 2 && effClip[1] <= vis[1] + 2
-    && effClip[0] + effClip[2] >= vis[0] + vis[2] - 2
+  // Strict mode drops the representation slack entirely: a clip must
+  // contain the full glyph rect (side and bottom slack 0) to normalize
+  // to null, so even a 6px bottom crop is caught as a clip mismatch.
+  const sideSlack = strict ? 0 : 2;
+  const bottomSlack = strict ? 0
+    : (Number.isFinite(bottomSlackPx) && bottomSlackPx > 2 ? bottomSlackPx : 2);
+  const contains = effClip[0] <= vis[0] + sideSlack && effClip[1] <= vis[1] + sideSlack
+    && effClip[0] + effClip[2] >= vis[0] + vis[2] - sideSlack
     && effClip[1] + effClip[3] >= vis[1] + vis[3] - bottomSlack;
   return contains ? null : effClip;
 }
 
-function pairEffectiveClips(nOp, wOp) {
+function pairEffectiveClips(nOp, wOp, strict = false) {
   if (nOp?.kind === 'text' || wOp?.kind === 'text') {
     const glyphRect = boxArrayOf(wOp) ?? boxArrayOf(nOp);
     const lineH = glyphRect ? Number(glyphRect[3]) || 0 : 0;
@@ -691,10 +787,10 @@ function pairEffectiveClips(nOp, wOp) {
     // fall back to the line height itself, i.e. a safe 2px slack, and cap
     // the descent slack at 10px when the font size IS known.
     const fontSizePx = fontSizePxOf(wOp) ?? lineH;
-    const bottomSlack = Math.min(10, Math.max(2, lineH - fontSizePx));
+    const bottomSlack = strict ? 0 : Math.min(10, Math.max(2, lineH - fontSizePx));
     return [
-      effectiveTextClipForRect(nOp?.clip, glyphRect, bottomSlack),
-      effectiveTextClipForRect(wOp?.clip, glyphRect, bottomSlack),
+      effectiveTextClipForRect(nOp?.clip, glyphRect, bottomSlack, strict),
+      effectiveTextClipForRect(wOp?.clip, glyphRect, bottomSlack, strict),
     ];
   }
   return [effectiveClip(nOp), effectiveClip(wOp)];
@@ -1084,15 +1180,22 @@ function pushDigitSizeChecks(args) {
  * anchored candidate start (per ref rect) and Y must match a ref top
  * or a vertically-centred position inside a taller ref cell (some
  * native counters centre digits inside a 70px cell box), each within
- * `coordTol + 6`; the axes are judged independently because fixtures
+ * `coordTol + 6` (or exactly `coordTol` under `strict`, with no +6px
+ * padding); the axes are judged independently because fixtures
  * mix box/clip conventions per axis. A +40px/+40px shift matches no
  * candidate on either axis and always flags.
  */
 function pushDigitGeometryCheck(args) {
-  const { sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, layout } = args;
+  const { sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, layout, strict } = args;
   const { refs, startsList, prefixes } = layout;
   if (refs.length === 0 || !Number.isFinite(Number(imgOp?.x)) || !Number.isFinite(Number(imgOp?.y))) return;
-  const tolBand = (Number.isFinite(coordTol) ? Math.max(0, coordTol) : 0) + 6;
+  // Strict mode applies no silent +6px glyph padding: the digit must sit
+  // exactly on an anchored candidate (within coordTol), so a 5px shift
+  // under strict coordTol=0 is rejected. Clean digits anchor tightly on
+  // at least one ref (align band / raw box / sub-viewport clip).
+  const tolBand = strict
+    ? (Number.isFinite(coordTol) ? Math.max(0, coordTol) : 0)
+    : (Number.isFinite(coordTol) ? Math.max(0, coordTol) : 0) + 6;
   const digitH = Number(imgOp?.h) || 0;
   let minDx = Infinity;
   let minDy = Infinity;
@@ -1180,7 +1283,7 @@ function pushDigitStyleChecks(args) {
  * digit candidate is present / the number op cannot be derived).
  */
 function matchNumberExpansion(args) {
-  const { numberOp, numberSide, numberIndex, imageOps, imageStart, tick, coordTol, sink, summary } = args;
+  const { numberOp, numberSide, numberIndex, imageOps, imageStart, tick, coordTol, sink, summary, strict } = args;
   const alphaTol = Number.isFinite(args.alphaTol) ? Math.max(0, args.alphaTol) : 2;
   const seq = deriveNumberSequences(numberOp);
   if (!seq.primary) return 0;
@@ -1247,7 +1350,7 @@ function matchNumberExpansion(args) {
       });
     }
     pushDigitSizeChecks({ sink, baseDiag, sideValues, imgOp, runOps, k, coordTol });
-    pushDigitGeometryCheck({ sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, layout });
+    pushDigitGeometryCheck({ sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, layout, strict: Boolean(strict) });
     pushDigitStyleChecks({ sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, alphaTol });
   };
 
@@ -1390,7 +1493,7 @@ function explicitBreaksAligned(nOp, lines) {
  * anchor for the matched group. Returns web ops consumed, or 0.
  */
 function matchMultilineText(args) {
-  const { nOp, nIndex, wOps, wStart, tick, coordTol, sink, summary } = args;
+  const { nOp, nIndex, wOps, wStart, tick, coordTol, sink, summary, strict } = args;
   const alphaTol = Number.isFinite(args.alphaTol) ? Math.max(0, args.alphaTol) : 2;
   if (!isPlainObject(nOp) || nOp.kind !== 'text') return 0;
   const nativeNorm = collapseJoinText(nOp.text ?? '');
@@ -1462,12 +1565,13 @@ function matchMultilineText(args) {
     // Same anti-inflation rule as pairEffectiveClips: no parseable font
     // falls back to the line height (2px slack), never to fontSize 0.
     const mlFontSizePx = fontSizePxOf(first) ?? mlLineH;
-    const mlBottomSlack = Math.min(10, Math.max(2, mlLineH - mlFontSizePx));
-    const effN = effectiveTextClipForRect(nOp?.clip, union, mlBottomSlack);
+    const mlStrict = Boolean(strict);
+    const mlBottomSlack = mlStrict ? 0 : Math.min(10, Math.max(2, mlLineH - mlFontSizePx));
+    const effN = effectiveTextClipForRect(nOp?.clip, union, mlBottomSlack, mlStrict);
     let effW = null;
     for (let k = 0; k < count; k += 1) {
       const lw = wOps[wStart + k];
-      const effLine = effectiveTextClipForRect(lw?.clip, boxArrayOf(lw), mlBottomSlack);
+      const effLine = effectiveTextClipForRect(lw?.clip, boxArrayOf(lw), mlBottomSlack, mlStrict);
       if (effLine) { effW = effLine; break; }
     }
     if (union && !clipsEqual(effN, effW, coordTol)) {
@@ -1510,7 +1614,7 @@ class DiagSink {
  * Compare one aligned op pair field by field.
  * @param {any} nOp native op
  * @param {any} wOp web op
- * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, sink: DiagSink}} ctx
+ * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, strict?: boolean, sink: DiagSink}} ctx
  */
 function compareOpPair(nOp, wOp, ctx) {
   const before = ctx.sink.total;
@@ -1552,7 +1656,7 @@ function compareOpPair(nOp, wOp, ctx) {
     } else if (kind === 'text' && field === 'text') {
       hit = stripInlineColorTags(a ?? '') === stripInlineColorTags(b ?? '') ? null : field;
     } else if (field === 'clip') {
-      const [effN, effW] = pairEffectiveClips(nOp, wOp);
+      const [effN, effW] = pairEffectiveClips(nOp, wOp, Boolean(ctx.strict));
       hit = clipsEqual(effN, effW, ctx.coordTol) ? null : field;
     } else {
       hit = deepFieldMismatch(field, a, b, ctx.coordTol, ctx.alphaTol, field);
@@ -1595,7 +1699,7 @@ function compareOpPair(nOp, wOp, ctx) {
 /**
  * Align and compare one frame's op lists in strict draw (Z) order.
  * @param {any[]} nOps @param {any[]} wOps
- * @param {{tick: any, coordTol: number, alphaTol: number, sink: DiagSink, summary: Record<string, number>}} ctx
+ * @param {{tick: any, coordTol: number, alphaTol: number, strict?: boolean, sink: DiagSink, summary: Record<string, number>}} ctx
  */
 function compareOps(nOps, wOps, ctx) {
   const n = nOps.length;
@@ -1630,7 +1734,7 @@ function compareOps(nOps, wOps, ctx) {
         const consumed = matchNumberExpansion({
           numberOp: nOps[i], numberSide: 'native', numberIndex: i,
           imageOps: wOps, imageStart: j + 1, tick: ctx.tick,
-          coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+          coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
         });
         if (consumed > 0) {
           ctx.sink.push({
@@ -1654,7 +1758,7 @@ function compareOps(nOps, wOps, ctx) {
           const consumed = matchNumberExpansion({
             numberOp: nOps[i + 1], numberSide: 'native', numberIndex: i + 1,
             imageOps: wOps, imageStart: j, tick: ctx.tick,
-            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
           });
           if (consumed > 0) {
             ctx.sink.push({
@@ -1678,7 +1782,7 @@ function compareOps(nOps, wOps, ctx) {
         const consumed = matchNumberExpansion({
           numberOp: wOps[j], numberSide: 'web', numberIndex: j,
           imageOps: nOps, imageStart: i + 1, tick: ctx.tick,
-          coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+          coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
         });
         if (consumed > 0) {
           ctx.sink.push({
@@ -1705,7 +1809,7 @@ function compareOps(nOps, wOps, ctx) {
           const consumed = matchNumberExpansion({
             numberOp: nOps[i], numberSide: 'native', numberIndex: i,
             imageOps: wOps, imageStart: j, tick: ctx.tick,
-            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
           });
           if (consumed > 0) {
             i += 1;
@@ -1725,7 +1829,7 @@ function compareOps(nOps, wOps, ctx) {
           const consumed = matchNumberExpansion({
             numberOp: wOps[j], numberSide: 'web', numberIndex: j,
             imageOps: nOps, imageStart: i, tick: ctx.tick,
-            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+            coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
           });
           if (consumed > 0) {
             i += consumed;
@@ -1742,7 +1846,7 @@ function compareOps(nOps, wOps, ctx) {
       && !(i + 1 < n && strongIdentity(nOps[i + 1]) === strongIdentity(wOps[j]))) {
       const consumedText = matchMultilineText({
         nOp: nOps[i], nIndex: i, wOps, wStart: j, tick: ctx.tick,
-        coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary,
+        coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary,
       });
       if (consumedText > 0) {
         i += 1;
@@ -2025,7 +2129,7 @@ function comparePairedFrame(nf, wf, tick, ctx) {
   ctx.summary.framesCompared += 1;
   const nOps = Array.isArray(nf?.ops) ? nf.ops : [];
   const wOps = Array.isArray(wf?.ops) ? wf.ops : [];
-  compareOps(nOps, wOps, { tick, coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, sink: ctx.sink, summary: ctx.summary });
+  compareOps(nOps, wOps, { tick, coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary });
   compareFrameForms(nf, wf, tick, ctx.sink);
   compareFrameReqs(nf, wf, tick, ctx.sink, ctx.requireEvents);
   checkEmptyPairedFrame(nOps, wOps, tick, ctx.sink, ctx.requireEvents);
@@ -2177,7 +2281,7 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
     }
   }
 
-  const frameCtx = { coordTol, alphaTol, sink, summary, requireEvents };
+  const frameCtx = { coordTol, alphaTol, strict, sink, summary, requireEvents };
   // Single settled frame on both sides (native may settle at tick 45
   // while web settles at tick 0): pair positionally and ignore the tick
   // number. Multi-frame traces are strictly temporal: frames pair
@@ -2342,7 +2446,7 @@ function splitCanaryMultiline(web) {
   return { line1, line2 };
 }
 
-/** Run the 18 mandatory synthetic fault injections; every one MUST be caught. */
+/** Run the 20 mandatory synthetic fault injections; every one MUST be caught. */
 export function runCanary() {
   const native = buildCanaryBaseline();
   const baseline = compareTraces(native, structuredClone(native), { strict: true });
@@ -2534,6 +2638,38 @@ export function runCanary() {
         const frame = web.frames.find((f) => f.tick === 0);
         if (!frame) throw new Error('canary setup: tick 0 frame not found');
         delete frame.reqs;
+      },
+    },
+    {
+      name: 'strict_digit_shift_5px',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'x',
+      compareOpts: { strict: true },
+      inject(web) {
+        const frame = web.frames.find((f) => f.tick === 0);
+        if (!frame) throw new Error('canary setup: tick 0 frame not found');
+        // Real web shape: digit images without the native number op (and
+        // without the baseline's duplicate native digit-image ops).
+        const numIdx = frame.ops.findIndex((op) => op.kind === 'number' && op.setNo === 999);
+        if (numIdx < 0) throw new Error('canary setup: number 999 op not found');
+        const digitA = frame.ops.find((op) => op.kind === 'image' && op.setNo === 999 && op.imgNo === 14);
+        const digitB = frame.ops.find((op) => op.kind === 'image' && op.setNo === 999 && op.imgNo === 12);
+        if (!digitA || !digitB) throw new Error('canary setup: digit images 999:14/999:12 not found');
+        const shifted = { ...digitA, x: digitA.x + 5 };
+        frame.ops.splice(numIdx, 3, shifted, digitB);
+      },
+    },
+    {
+      name: 'strict_text_clip_bottom_6px',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'clip',
+      compareOpts: { strict: true },
+      inject(web) {
+        const hit = findCanaryOp(web, (op) => op.kind === 'text' && op.text === 'staging');
+        if (!hit) throw new Error('canary setup: staging text op not found');
+        const box = hit.op.box;
+        if (!Array.isArray(box) || box.length < 4) throw new Error('canary setup: staging text box not found');
+        hit.op.clip = [box[0], box[1], box[2], box[3] - 6];
       },
     },
   ];
@@ -2861,7 +2997,7 @@ const USAGE = [
   '`pack5_ui_oracle.py` / `rop5_web_trace.mjs` are invoked.',
   '--strict exits 0 iff 0 mismatches and 0 blocked scenarios.',
   '--require-events requires >= 2 frames and > 0 observable reqs on both sides.',
-  '--all-events implies --require-events for the 8 event scenarios.',
+  '--all-events implies --require-events for the 15 event scenarios.',
 ].join('\n');
 
 /** @param {string[]} argv */
@@ -2931,8 +3067,8 @@ export function parseCliArgs(argv) {
 
 /**
  * Effective `requireEvents` for one selected scenario: the explicit flag
- * always applies; `--all-events` additionally forces it for the 8 event
- * timelines (and only those — the 21 static `--all` scenarios keep their
+ * always applies; `--all-events` additionally forces it for the 15 event
+ * timelines (and only those — the 46 static `--all` scenarios keep their
  * `reqs: []` settled-frame semantics unless `--require-events` is passed).
  * @param {any} opts parsed CLI opts (or a raw buildReport opts object)
  * @param {string} scenario
@@ -2949,6 +3085,11 @@ export function buildReport(opts) {
     : (opts.allEvents ? [...EVENT_SCENARIO_NAMES] : [...CANONICAL_SCENARIOS]);
   // Report-level flag: true when every selected scenario is event-forced.
   const reportRequireEvents = Boolean(opts.requireEvents) || Boolean(opts.allEvents);
+  // --strict without an explicit --alpha-tol means exact alpha (0); the
+  // report must state that effective tolerance, not the CLI default (2).
+  const effectiveAlphaTol = Boolean(opts.strict) && opts.alphaTolExplicit !== true
+    ? 0
+    : (Number.isFinite(opts.alphaTol) ? Math.max(0, opts.alphaTol) : 2);
   const genAllCache = Object.create(null);
   const tmpDirs = [];
   const results = [];
@@ -2993,8 +3134,7 @@ export function buildReport(opts) {
       }
       const cmp = compareTraces(native.trace, web.trace, {
         coordTol: opts.coordTol,
-        // --strict without an explicit --alpha-tol means exact alpha.
-        alphaTol: (opts.strict && opts.alphaTolExplicit !== true ? 0 : opts.alphaTol),
+        alphaTol: effectiveAlphaTol,
         strict: Boolean(opts.strict),
         requireEvents: scenarioRequireEvents(opts, scenario),
       });
@@ -3057,7 +3197,8 @@ export function buildReport(opts) {
     allEvents: Boolean(opts.allEvents),
     requireEvents: reportRequireEvents,
     coordTol: opts.coordTol,
-    alphaTol: opts.alphaTol,
+    alphaTol: effectiveAlphaTol,
+    effectiveAlphaTol,
     summary: {
       scenariosTotal: results.length,
       scenariosOk: okCount,

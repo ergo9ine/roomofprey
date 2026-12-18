@@ -7,8 +7,13 @@
 
 import { rop5IntroRbbRect, rop5WithDesignTransform } from '../render/title-paint.js';
 import { paintRoP5RouterStack } from '../render/form-paint.js';
-import { buildRouteNodes, buildRoP5CollectionState, offlineFreshProgress } from '../ui/screens.js';
-import { ROP5_COLL_SHEETS, ROP5_DESIGN_SURFACE, rop5CollSheets } from './boot.js';
+import {
+  ROP5_EXTRA_CATEGORY_DEFS,
+  buildRouteNodes,
+  buildRoP5CollectionState,
+  offlineFreshProgress,
+} from '../ui/screens.js';
+import { ROP5_COLL_SHEETS, ROP5_DESIGN_SURFACE, rop5CollSheets, rop5ReplayStateForChapter } from './boot.js';
 
 /**
  * [p5-M] Offline Intro menu policy (PORT-PLAN §10: chapter-open answers
@@ -24,7 +29,11 @@ export function rop5BranchSummary(branch) {
   if (!branch || typeof branch !== 'object') return 'none';
   if (branch.kind === 'popup') return `popup:${branch.popup}`;
   if (branch.kind === 'network') return `network:0x${Number(branch.req).toString(16)}:${branch.next?.status ?? '?'}`;
-  if (branch.kind === 'replay') return 'replay:rop5-replay-unported';
+  if (branch.kind === 'replay') {
+    if (branch.leg === 'popup') return 'replay:popup';
+    const ch = Number.isInteger(branch.chA) && Number.isInteger(branch.chB) ? `${branch.chA}/${branch.chB}` : 'unproven';
+    return `replay:run:${ch}`;
+  }
   if (branch.closed === true) return 'closed';
   return branch.kind ?? 'none';
 }
@@ -235,11 +244,109 @@ function routeCurChapter(opts) {
   return routeChapterFromPlay(play);
 }
 
+/** SET_18 dummy rows (`groupId < 0`, s16@+0) never count as unread. */
+function routeCollDummyRows(tables, kind) {
+  if (kind !== 3) return null;
+  const sheet = tables?.sheets?.SET_18;
+  if (!sheet || sheet.stride !== 20) return null;
+  try {
+    return new DataView(sheet.rows.buffer, sheet.rows.byteOffset, sheet.rows.byteLength);
+  } catch { return null; }
+}
+
+function safeCountCall(fn) {
+  try { return fn() > 0; } catch { return false; }
+}
+
+/**
+ * Form 43 corner unread-badge counts (`GameUtil_UIHandler_UpdateCount`):
+ * the collection badge counts gained collection rows over the coll
+ * sheets, excluding SET_18 dummy rows (`groupId < 0`); the extra badge
+ * counts gained extra rows over the extra category sheets. Explicit
+ * `extraCount`/`collectionCount` opts win; a dedicated unread lane
+ * (`collectionUnreadOf`/`extraUnreadOf`) overrides the gained lane.
+ */
+function countBadgeRows(count, isHit, dummyView) {
+  let total = 0;
+  for (let idx = 0; idx < count; idx += 1) {
+    if (!isHit(idx)) continue;
+    if (dummyView && dummyView.getInt16(idx * 20, true) < 0) continue;
+    total += 1;
+  }
+  return total;
+}
+
+function routeCollectionBadgeCount(tables, opts, collectionOf) {
+  if (Number.isFinite(opts?.collectionCount)) return Math.max(0, Math.trunc(opts.collectionCount));
+  if (!collectionOf) return null;
+  const unreadOf = typeof opts?.collectionUnreadOf === 'function' ? opts.collectionUnreadOf : collectionOf;
+  const sheets = routeCollSheets(tables);
+  if (!sheets) return null;
+  let total = 0;
+  for (let kind = 0; kind < 4; kind += 1) {
+    let count = 0;
+    try { count = sheets.count(kind); } catch { count = 0; }
+    total += countBadgeRows(
+      count,
+      (idx) => safeCountCall(() => unreadOf(kind, idx)),
+      routeCollDummyRows(tables, kind),
+    );
+  }
+  return total;
+}
+
+function routeExtraBadgeCount(tables, opts) {
+  if (Number.isFinite(opts?.extraCount)) return Math.max(0, Math.trunc(opts.extraCount));
+  const play = routePlayOf(opts);
+  const extraOf = typeof opts?.extraUnreadOf === 'function' ? opts.extraUnreadOf
+    : (typeof opts?.extraOf === 'function' ? opts.extraOf : play?.extraOf);
+  if (typeof extraOf !== 'function') return null;
+  let total = 0;
+  for (const def of ROP5_EXTRA_CATEGORY_DEFS) {
+    const count = tables?.sheets?.[def.sheet]?.count ?? 0;
+    total += countBadgeRows(count, (idx) => safeCountCall(() => extraOf(def.category, idx)), null);
+  }
+  return total;
+}
+
+function routeBadgeCounts(tables, opts, collectionOf) {
+  const badges = {};
+  const collectionCount = routeCollectionBadgeCount(tables, opts, collectionOf);
+  if (collectionCount != null) badges.collectionCount = collectionCount;
+  const extraCount = routeExtraBadgeCount(tables, opts);
+  if (extraCount != null) badges.extraCount = extraCount;
+  return badges;
+}
+
+function withRouteBadges(model, badges) {
+  if (!model || (badges?.extraCount == null && badges?.collectionCount == null)) return model;
+  return {
+    ...model,
+    ...(badges.extraCount != null ? { extraCount: badges.extraCount } : {}),
+    ...(badges.collectionCount != null ? { collectionCount: badges.collectionCount } : {}),
+  };
+}
+
 function applyExplicitCompletion(completion, explicit) {
   if (!explicit || typeof explicit !== 'object') return;
   for (const [key, value] of Object.entries(explicit)) {
     if (typeof value === 'number' && Number.isFinite(value)) completion[key] = value;
   }
+}
+
+/**
+ * Replay rows for the chapter Intro replay leg (__Proc_Replay 0x15a9c4):
+ * derive from the staged SET_32 row of the current chapter (GS+0 via
+ * routeCurChapter), falling back to chapter 0. Returns null when the
+ * tables carry no row — the replay branch then refuses by name instead
+ * of inventing a film id.
+ * @param {any} tables
+ * @param {any} [opts]
+ * @returns {any}
+ */
+export function rop5TitleReplayState(tables, opts = {}) {
+  const chapter = routeCurChapter(opts) ?? 0;
+  return rop5ReplayStateForChapter(tables, chapter);
 }
 
 /**
@@ -257,12 +364,13 @@ export function rop5BuildRouteModel(tables, opts = {}) {
     for (let i = 0; i < 25; i += 1) completion[i] = 0;
     const explicitCur = routeCurChapter(opts);
     const collectionOf = routeCollectionOf(opts);
+    const badges = routeBadgeCounts(tables, opts, collectionOf);
     if (collectionOf && fillRouteCompletion(tables, collectionOf, completion)) {
       applyExplicitCompletion(completion, opts?.completion);
       const cleared = Array.isArray(opts?.cleared) || opts.cleared instanceof Set
         ? [...opts.cleared].filter((ch) => typeof ch === 'number' && Number.isFinite(ch)) : [];
       const curChapter = explicitCur ?? (cleared.length ? Math.min(24, Math.max(...cleared) + 1) : 0);
-      return buildRouteNodes(tables, offlineFreshProgress({ curChapter, completion }));
+      return withRouteBadges(buildRouteNodes(tables, offlineFreshProgress({ curChapter, completion })), badges);
     }
     let curChapter = explicitCur ?? 0;
     if (opts?.completion && typeof opts.completion === 'object') {
@@ -275,10 +383,10 @@ export function rop5BuildRouteModel(tables, opts = {}) {
     } else if (explicitCur !== null) {
       curChapter = explicitCur;
     }
-    return buildRouteNodes(
+    return withRouteBadges(buildRouteNodes(
       tables,
       offlineFreshProgress({ curChapter, completion }),
-    );
+    ), badges);
   } catch {
     return null;
   }

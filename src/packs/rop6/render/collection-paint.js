@@ -54,7 +54,8 @@ export const ROP6_COLLECTION_TAB_LABELS = Object.freeze({
 });
 
 export const ROP6_COLLECTION_TAB_STYLE = Object.freeze({
-  active: 0xffffffff, inactive: 0xffbed3d7, slot: 1, align: 0x12,
+  active: 0xffffffff, inactive: 0xffffffff, slot: 1, align: 0x12,
+  activeShadow: 0xffffffff, inactiveShadow: 0xffd7d3be,
 });
 
 /** Repair the one shipped tab-label typo without discarding the pool text. */
@@ -320,11 +321,13 @@ export function paintRoP6CollectionScrollbar(ctx, screen) {
   if (totalH <= m.base.h) return stats; // no scroll, no thumb (max = 0 @0x19cd0c)
   const w = screen.window();
   const frac = w.max > 0 ? w.scroll / w.max : 0;
-  const thumbH = Math.max(20, Math.trunc((track.h * m.base.h) / totalH));
-  const thumbY = track.y + Math.trunc(frac * (track.h - thumbH));
+  // Body panel (1230,140,34,532): centred 16px thumb at x+9 (native).
+  const bodyH = 532;
+  const thumbH = Math.max(20, Math.round((bodyH * m.base.h) / totalH));
+  const thumbY = 140 + Math.trunc(frac * (bodyH - thumbH));
   ctx.setFill('scroll-thumb');
-  ctx.fillRect(track.x, thumbY, track.w, thumbH);
-  stats.thumb = { x: track.x, y: thumbY, w: track.w, h: thumbH };
+  ctx.fillRect(track.x + 9, thumbY, 16, thumbH);
+  stats.thumb = { x: track.x + 9, y: thumbY, w: 16, h: thumbH };
   return stats;
 }
 
@@ -361,8 +364,9 @@ export function paintRoP6CollectionArt(ctx, loaded) {
  *  rects = the cascade output, verified this round). Row templates sit at
  *  the (377,86) origin in all three modes; rows stack at +pitch. */
 export const ROP6_COLLECTION_CHROME = Object.freeze({
+  backdrop: 164, // m_sgBackGround anchored (-2,-2,1284,772), set 79 data 0
   contentsBg: 248, // m_sgContentsAreaBG (377,0,907,768)
-  cancel: 5964, // m_sgCancelBtn (-3,0,135,106)
+  cancel: 5964, // m_sgCancelBtn (-4,0,135,106)
   playingMark: 5732, // m_sgSoundPlayingMark (306,470,67,27)
   bottomBg: 5816, // m_sgBottomAreaBG anchored (-2,707,1284,61), set 83 images 6..8
   modes: Object.freeze([
@@ -408,43 +412,54 @@ export const ROP6_COLLECTION_CHROME = Object.freeze({
  *  past +0x5a6 stays unread). Points ride count; locked rides title;
  *  ending hint rides detail; rates ride detail; ending/art roles reuse the
  *  trophy styles (flagged `xmode` — their own sites stay unread). */
+// EFont register split (native collection_main): the immediates above
+// are SetNOLFontColor OUTLINE words — every row glyph fill records
+// #ffffff and the recorded outline is the word channel-swapped
+// (index #342f2f, title #e5e5c9, detail #979777), carried here as
+// `shadow` for the host stroke pass. Count/points ride the imagefont
+// digits on device; the text fallback keeps the white fill.
 export const ROP6_COLLECTION_TEXT_STYLE = Object.freeze({
-  index: Object.freeze({ slot: 1, color: 0xff2f2f34, align: 0x12, proof: 'order' }),
-  title: Object.freeze({ slot: 0, color: 0xffc9e5e5, align: 0x11, proof: 'order' }),
-  detail: Object.freeze({ slot: 1, color: 0xff779797, align: 0x11, proof: 'order' }),
-  count: Object.freeze({ slot: 1, color: 0xff3d5559, align: 0x12, proof: 'order-hostalign' }),
-  points: Object.freeze({ slot: 1, color: 0xff3d5559, align: 0x12, proof: 'order-hostalign' }),
-  reward: Object.freeze({ slot: 1, color: 0xff3d5559, align: 0x14, proof: 'host' }),
-  locked: Object.freeze({ slot: 0, color: 0xffc9e5e5, align: 0x11, proof: 'order-infer' }),
-  hint: Object.freeze({ slot: 1, color: 0xff779797, align: 0x11, proof: 'xmode' }),
-  rate: Object.freeze({ slot: 1, color: 0xff779797, align: 0x11, proof: 'host' }),
+  index: Object.freeze({ slot: 1, color: 0xffffffff, shadow: 0xff342f2f, align: 0x12, proof: 'order' }),
+  title: Object.freeze({ slot: 0, color: 0xffffffff, shadow: 0xffe5e5c9, align: 0x11, proof: 'order' }),
+  detail: Object.freeze({ slot: 1, color: 0xffffffff, shadow: 0xff979777, align: 0x11, proof: 'order' }),
+  count: Object.freeze({ slot: 1, color: 0xffffffff, align: 0x12, proof: 'order-hostalign' }),
+  points: Object.freeze({ slot: 1, color: 0xffffffff, align: 0x12, proof: 'order-hostalign' }),
+  reward: Object.freeze({ slot: 1, color: 0xffffffff, align: 0x14, proof: 'host' }),
+  locked: Object.freeze({ slot: 0, color: 0xffffffff, shadow: 0xffe5e5c9, align: 0x11, proof: 'order-infer' }),
+  hint: Object.freeze({ slot: 1, color: 0xffffffff, shadow: 0xff979777, align: 0x11, proof: 'xmode' }),
+  rate: Object.freeze({ slot: 1, color: 0xffffffff, align: 0x11, proof: 'host' }),
 });
 
+/** Container clip for every row clone: the trophy/ending/art base panel
+ *  (377,86,903,621) clips the row stack (native row ops all carry
+ *  clip [377,86,903,621]; the contents panel clip [377,0,903,707] only
+ *  clips the contentsBg tiles above the rows). */
+export const ROP6_COLLECTION_ROW_CLIP = Object.freeze({ x: 377, y: 86, w: 903, h: 621 });
+
 function pushCollectionTrophyRowOps({ ops, row, screen, r, cells, tpl, X0 }) {
+  const clip = { ...ROP6_COLLECTION_ROW_CLIP };
   const cell = (c) => ({ x: r.x + c.x, y: r.y + c.y, w: c.w, h: c.h });
-  ops.push({ t: 'blob', name: `row${row.index}Gage`, off: tpl.gageBg, x: r.x + 50, y: r.y + 140, state: 1, rectProof: 'blob' });
+  ops.push({ t: 'blob', name: `row${row.index}Gage`, off: tpl.gageBg, x: r.x + 50, y: r.y + 140, state: 1, rectProof: 'blob', clip });
   const medals = row.medals ?? {};
+  // Every medal slot shows its lit element or the shared blank element
+  // (native grade-0 rows draw the blank data19 at all three positions).
   for (const [k, lit, off, mc] of [
     ['bronze', medals.bronze, tpl.bronze, cells.bronze],
     ['silver', medals.silver, tpl.silver, cells.silver],
     ['gold', medals.gold, tpl.gold, cells.gold],
   ]) {
-    if (lit) {
-      const mr = cell(mc);
-      ops.push({ t: 'blob', name: `row${row.index}Medal${k}`, off, x: mr.x, y: mr.y, state: 1, rectProof: 'blob' });
-    }
-  }
-  if (medals.blank) {
-    const mr = cell(cells.bronze);
-    ops.push({ t: 'blob', name: `row${row.index}MedalBlank`, off: tpl.blank, x: mr.x, y: mr.y, state: 1, rectProof: 'blob' });
+    const mr = cell(mc);
+    ops.push({ t: 'blob', name: `row${row.index}Medal${k}`, off: lit ? off : tpl.blank, x: mr.x, y: mr.y, state: 1, rectProof: 'blob', clip });
   }
   const srow = screen.subtab().rows[row.index];
   if (srow && srow.achieved) {
-    ops.push({ t: 'blob', name: `row${row.index}Reword`, off: tpl.rewordBg, x: X0 + 723, y: r.y + 52, state: 1, rectProof: 'blob' });
-    ops.push({ t: 'blob', name: `row${row.index}RewordMark`, off: tpl.rewordMark, x: X0 + 734, y: r.y + 65, state: 1, rectProof: 'blob' });
+    ops.push({ t: 'blob', name: `row${row.index}Reword`, off: tpl.rewordBg, x: X0 + 723, y: r.y + 52, state: 1, rectProof: 'blob', clip });
+    ops.push({ t: 'blob', name: `row${row.index}RewordMark`, off: tpl.rewordMark, x: X0 + 734, y: r.y + 65, state: 1, rectProof: 'blob', clip });
+    // Kind-3 point icon (set100 data0) beside the reward digits.
+    ops.push({ t: 'blob', name: `row${row.index}PointIcon`, off: 2576, x: X0 + 731, y: r.y + 99, state: 0, rectProof: 'blob', clip });
   }
   if (row.claimable) {
-    ops.push({ t: 'blob', name: `row${row.index}Accept`, off: tpl.acceptBtn, x: X0 + 719, y: r.y + 93, state: 1, rectProof: 'blob' });
+    ops.push({ t: 'blob', name: `row${row.index}Accept`, off: tpl.acceptBtn, x: X0 + 719, y: r.y + 93, state: 1, rectProof: 'blob', clip });
   }
 }
 
@@ -461,7 +476,7 @@ function pushCollectionRowTexts(ops, row, dx, suppressReward = false) {
       t: 'text', area: `row${row.index}-${tx.role}`, str: tx.str,
       x: centered ? cr.x + (cr.w >> 1) : (mode === 0x14 ? cr.x + cr.w : cr.x), y: cr.y + (cr.h >> 1),
       w: cr.w, mode, align: centered ? 'center' : (mode === 0x14 ? 'right' : 'left'),
-      color: style.color, slot: style.slot, alpha: 100, rectProof: 'byte', styleProof: style.proof,
+      color: style.color, shadow: style.shadow, slot: style.slot, alpha: 100, rectProof: 'byte', styleProof: style.proof,
     });
   }
 }
@@ -487,6 +502,7 @@ function pushCollectionModeTabs(ops, m) {
         t: 'blob', name: `mode${modeIdx}${active ? 'Act' : 'NoAct'}`,
         off: active ? native.act : native.noAct,
         x: native.x, y: native.y, w: native.w, h: native.h, state: 1, rectProof: 'blob',
+        clip: { x: 57, y: native.y, w: 337, h: 114 },
       });
     }
     ops.push({
@@ -531,17 +547,37 @@ function pushCollectionModeCountOps(ops, screen) {
 function pushCollectionScrollbarOps(ops, screen, m, C) {
   const sb = m.key === 'trophy' ? C.scrollbar.trophy : (m.key === 'ending' ? C.scrollbar.ending : C.scrollbar.art);
   // Kind-3 cflUiSprite caps (set 96, single slot at index 0): state 0, not 1.
-  ops.push({ t: 'blob', name: 'sbarUpper', off: sb.upper, x: sb.x, y: sb.upperY, w: sb.w, h: 10, state: 0, rectProof: 'blob' });
-  ops.push({ t: 'blob', name: 'sbarLower', off: sb.lower, x: sb.x, y: sb.lowerY, w: sb.w, h: 10, state: 0, rectProof: 'blob' });
+  ops.push({ t: 'blob', name: 'sbarUpper', off: sb.upper, x: sb.x, y: sb.upperY, w: sb.w, h: 10, state: 0, rectProof: 'blob', clip: { x: sb.x, y: sb.upperY, w: sb.w, h: 10 } });
+  ops.push({ t: 'blob', name: 'sbarLower', off: sb.lower, x: sb.x, y: sb.lowerY, w: sb.w, h: 10, state: 0, rectProof: 'blob', clip: { x: sb.x, y: sb.lowerY, w: sb.w, h: 10 } });
   const rows = screen.subtab ? screen.subtab().rows : [];
   const totalH = rows.length * m.pitch;
   if (!(totalH > m.base.h)) return;
   const win = screen.window ? screen.window() : { scroll: 0, max: 0 };
-  const thumbH = Math.max(20, Math.trunc((sb.h * m.base.h) / totalH));
+  // Thumb inside the SBar body panel (1230,140,34,532): centred 16px
+  // wide at x=1239, height proportional to the visible fraction
+  // (native: 82px for 18 trophy rows at pitch 224), ink #535041.
+  const body = { x: sb.x, y: 140, w: sb.w, h: 532 };
+  const thumbH = Math.max(20, Math.round((body.h * m.base.h) / totalH));
   let frac = 0;
   if (win.max > 0) frac = Math.min(1, Math.max(0, win.scroll / win.max));
-  const thumbY = sb.y + Math.trunc(frac * (sb.h - thumbH));
-  ops.push({ t: 'rect', area: 'scrollbar-thumb', x: sb.x, y: thumbY, w: sb.w, h: thumbH, fill: 0xff607288, rectProof: 'byte' });
+  const thumbY = body.y + Math.trunc(frac * (body.h - thumbH));
+  ops.push({ t: 'rect', area: 'scrollbar-thumb', x: body.x + 9, y: thumbY, w: 16, h: thumbH, fill: 0xff535041, rectProof: 'byte', clip: { x: body.x, y: body.y, w: body.w, h: body.h } });
+}
+
+/** IndexBG plate + new-mark sprite for one row (native order: after the
+ *  bound line, before gauge/medals). */
+function pushCollectionRowMarkOps({ ops, row, r, cells, tpl, m, X0, clip }) {
+  if (cells.indexBg) {
+    ops.push({
+      t: 'strip', area: `row${row.index}-indexBg`, set: 94, cut: 1,
+      x: r.x + cells.indexBg.x, y: r.y + cells.indexBg.y, w: cells.indexBg.w, h: cells.indexBg.h,
+      rectProof: 'byte',
+    });
+  }
+  if (row.isNew && tpl.newMark) {
+    const nm = m.key === 'trophy' ? { x: 15, y: -8 } : m.key === 'ending' ? { x: 21, y: -8 } : { x: 144, y: 10 };
+    ops.push({ t: 'blob', name: `row${row.index}New`, off: tpl.newMark, x: X0 + nm.x, y: r.y + nm.y, state: 1, rectProof: 'blob', clip });
+  }
 }
 
 function pushCollectionRowOps(ops, row, screen, m, C, X0) {
@@ -550,22 +586,23 @@ function pushCollectionRowOps(ops, row, screen, m, C, X0) {
   const cells = m.key === 'trophy' ? ROP6_COLLECTION_RECTS.trophyCells
     : m.key === 'ending' ? ROP6_COLLECTION_RECTS.endingCells : ROP6_COLLECTION_RECTS.artSoundCells;
   const tpl = m.key === 'trophy' ? C.trophy : m.key === 'ending' ? C.ending : C.art;
-  ops.push({ t: 'blob', name: `row${row.index}Bg`, off: row.unlocked ? tpl.bg0 : tpl.bg1, x: X0, y: r.y, state: 1, rectProof: 'blob' });
+  const clip = { ...ROP6_COLLECTION_ROW_CLIP };
+  // Zebra BG pair (native rows 0/1/2 = BG0/BG1/BG0): even unlocked rows
+  // take BG0, odd/locked rows take the dimmed BG1.
+  const bgOff = row.unlocked && row.index % 2 === 0 ? tpl.bg0 : tpl.bg1;
+  ops.push({ t: 'blob', name: `row${row.index}Bg`, off: bgOff, x: X0, y: r.y, state: 1, rectProof: 'blob', clip });
   if (tpl.bound) {
     const bc = m.key === 'trophy' ? { x: 1, y: 83 } : { x: 26, y: 83 };
-    ops.push({ t: 'blob', name: `row${row.index}Bound`, off: tpl.bound, x: X0 + bc.x, y: r.y + bc.y, state: 1, rectProof: 'blob' });
+    ops.push({ t: 'blob', name: `row${row.index}Bound`, off: tpl.bound, x: X0 + bc.x, y: r.y + bc.y, state: 1, rectProof: 'blob', clip });
   }
+  pushCollectionRowMarkOps({ ops, row, r, cells, tpl, m, X0, clip });
   if (m.key === 'trophy' && row.unlocked) pushCollectionTrophyRowOps({ ops, row, screen, r, cells, tpl, X0 });
   if (m.key !== 'trophy' && row.button) {
     const off = row.button === 'view' ? tpl.viewBtn : row.button === 'stop' ? tpl.stopBtn : tpl.playBtn;
     if (off) {
       const vb = ROP6_COLLECTION_RECTS.viewBtn;
-      ops.push({ t: 'blob', name: `row${row.index}Btn${row.button}`, off, x: r.x + vb.x, y: r.y + vb.y, state: 1, rectProof: 'blob' });
+      ops.push({ t: 'blob', name: `row${row.index}Btn${row.button}`, off, x: r.x + vb.x, y: r.y + vb.y, state: 1, rectProof: 'blob', clip });
     }
-  }
-  if (row.isNew && tpl.newMark) {
-    const nm = m.key === 'trophy' ? { x: 15, y: -7 } : m.key === 'ending' ? { x: 21, y: -7 } : { x: 144, y: 10 };
-    ops.push({ t: 'blob', name: `row${row.index}New`, off: tpl.newMark, x: X0 + nm.x, y: r.y + nm.y, state: 1, rectProof: 'blob' });
   }
   const srow = m.key === 'trophy' ? screen.subtab().rows[row.index] : null;
   const nativeReword = !!(m.key === 'trophy' && row.unlocked && srow?.achieved);
@@ -588,13 +625,46 @@ function pushCollectionRowOps(ops, row, screen, m, C, X0) {
   }
 }
 
+/** Subtab row (visual tab v = subtab v directly) + active SelEffect. */
+function pushCollectionTabOps(ctx) {
+  const { ops, m, st, C, catCount } = ctx;
+  for (let v = 0; v < catCount && v < C.tabs.length; v += 1) {
+    const active = v === st.sub;
+    ops.push({
+      t: 'blob', name: active ? `tab${v}Act` : `tab${v}NoAct`,
+      off: active ? C.tabs[v].act : C.tabs[v].noAct,
+      x: 378 + v * 154, y: 0, state: 1, rectProof: 'blob',
+      clip: { x: 378 + v * 154, y: 0, w: 176, h: 105 },
+    });
+    const subDef = (m.subs ?? [])[v] ?? {};
+    const label = rop6CollectionTabLabel(subDef.name, ROP6_COLLECTION_TAB_LABELS[m.key] ?? '');
+    if (label) {
+      ops.push({
+        t: 'text', area: `tab${v}-label`, str: label,
+        x: 398 + v * 154 + 58, y: 40, w: 117,
+        mode: ROP6_COLLECTION_TAB_STYLE.align, align: 'center',
+        color: active ? ROP6_COLLECTION_TAB_STYLE.active : ROP6_COLLECTION_TAB_STYLE.inactive,
+        shadow: active ? ROP6_COLLECTION_TAB_STYLE.activeShadow : ROP6_COLLECTION_TAB_STYLE.inactiveShadow,
+        slot: ROP6_COLLECTION_TAB_STYLE.slot, alpha: 100, rectProof: 'byte',
+      });
+    }
+    if (active) {
+      ops.push({
+        t: 'blob', name: `tab${v}SelEffect`, off: 500 + v * 252,
+        x: 387 + v * 154, y: -9, state: 1, rectProof: 'blob',
+        clip: { x: 387 + v * 154, y: 0, w: 135, h: 96 },
+      });
+    }
+  }
+}
+
 /** [p6-VPF] F3: ops plan for the mode paint (mission-paint idiom). Row
  *  content uses anchored row rects directly once `row.rect.x >= 377` (and
  *  rebases by +377 only for legacy x=0 row frames so row 0 always lands at
  *  the (377,86) container origin at scroll 0).
- *  BG0/BG1 selection is host-assumed (unlocked->BG0, locked->BG1); the
- *  reward panel paints iff achieved; subtab->visual tab map is the
- *  mount's reversal (visual = catCount-1-sub). */
+ *  BG0/BG1 selection is the native zebra pair (even unlocked->BG0,
+ *  odd/locked->BG1); the reward panel paints iff achieved; visual tab
+ *  v is subtab v directly (native tab0 = sub0 Act). */
 export function planRoP6CollectionPaint(screen) {
   const refused = [];
   const ops = [];
@@ -603,63 +673,62 @@ export function planRoP6CollectionPaint(screen) {
   const m = screen.mode();
   const st = screen.state;
   const X0 = 377; // the (377,86) container origin (row 0 == template at scroll 0)
-  ops.push({ t: 'blob', name: 'contentsBg', off: C.contentsBg, x: 377, y: 0, state: 1, rectProof: 'blob' });
-  ops.push({ t: 'blob', name: 'cancel', off: C.cancel, x: -3, y: 0, state: 1, rectProof: 'blob' });
+  // Form-21 regOrder (1_20.bin): backdrop164, contents248, subtabs336..,
+  // row templates1304.., modes5204.., playingMark5732, bottom5816, rates,
+  // cancel5964, counts6348.., tab-marks7696... — the plan follows it so
+  // sprite z-order matches the device tree (mission-paint idiom).
+  ops.push({ t: 'blob', name: 'backdrop', off: C.backdrop, x: -2, y: -2, state: 1, rectProof: 'blob', clip: { x: 0, y: 0, w: 1280, h: 768 } });
+  ops.push({ t: 'blob', name: 'contentsBg', off: C.contentsBg, x: 377, y: 0, state: 1, rectProof: 'blob', clip: { x: 377, y: 0, w: 903, h: 707 } });
   const catCount = m.catCount ?? 0;
-  for (let v = 0; v < catCount && v < C.tabs.length; v += 1) {
-    const s = catCount - 1 - v;
-    const active = s === st.sub;
-    ops.push({
-      t: 'blob', name: active ? `tab${v}Act` : `tab${v}NoAct`,
-      off: active ? C.tabs[v].act : C.tabs[v].noAct,
-      x: 378 + v * 154, y: 0, state: 1, rectProof: 'blob',
-    });
-    const subDef = (m.subs ?? [])[s] ?? {};
-    const label = rop6CollectionTabLabel(subDef.name, ROP6_COLLECTION_TAB_LABELS[m.key] ?? '');
-    if (label) {
-      ops.push({
-        t: 'text', area: `tab${v}-label`, str: label,
-        x: 378 + v * 154 + 77, y: 43, w: 154,
-        mode: ROP6_COLLECTION_TAB_STYLE.align, align: 'center',
-        color: active ? ROP6_COLLECTION_TAB_STYLE.active : ROP6_COLLECTION_TAB_STYLE.inactive,
-        slot: ROP6_COLLECTION_TAB_STYLE.slot, alpha: 100, rectProof: 'byte',
-      });
-    }
-  }
-  pushCollectionModeTabs(ops, m);
+  pushCollectionTabOps({ ops, m, st, C, catCount });
   for (const row of list.rows) {
     if (row.rect.y >= ROP6_COLLECTION_FOOTER_TOP) continue; // [P6-UI-22] never paint row 5 over the footer
     pushCollectionRowOps(ops, row, screen, m, C, X0);
   }
+  pushCollectionScrollbarOps(ops, screen, m, C);
+  pushCollectionModeTabs(ops, m);
+  if (st.markShown) ops.push({ t: 'blob', name: 'playingMark', off: C.playingMark, x: 306, y: 470, state: 1, rectProof: 'blob', clip: { x: 306, y: 470, w: 67, h: 27 } });
+  // Bottom band behind the comp-rate strings (5816 anchored -2,707,1284,61).
+  ops.push({ t: 'blob', name: 'bottomBg', off: C.bottomBg, x: -2, y: 707, w: 1284, h: 61, state: 1, rectProof: 'blob', clip: { x: 0, y: 707, w: 1280, h: 61 } });
+  // Comp-rate strings (adjusted Form 21 coords @5896/@5864) precede cancel
+  // in regOrder. Native: total right-anchored (align 0x14, anchor
+  // x=1264, outline #979777), each left-anchored (align 0x11, x=169,
+  // outline #595943), both slot1 white at centre-y 736.
+  const rs = ROP6_COLLECTION_TEXT_STYLE.rate;
+  for (const [area, rect, str, mode, shadow] of [
+    ['totalRate', ROP6_COLLECTION_ADJUSTED_RATES.totalRate, screen.model.totalRateText, 0x14, 0xff979777],
+    ['eachRate', ROP6_COLLECTION_ADJUSTED_RATES.eachRate, m.rateText, 0x11, 0xff595943],
+  ]) {
+    if (!str) continue;
+    const right = mode === 0x14;
+    ops.push({
+      t: 'text', area, str, x: right ? rect.x + rect.w : rect.x, y: rect.y + (rect.h >> 1), w: rect.w,
+      mode, align: right ? 'right' : 'left', color: rs.color, shadow, slot: rs.slot, alpha: 100, rectProof: 'byte', styleProof: 'host',
+      clip: { x: rect.x, y: rect.y, w: rect.w, h: rect.h },
+    });
+  }
+  ops.push({ t: 'blob', name: 'cancel', off: C.cancel, x: -4, y: 0, state: 1, rectProof: 'blob', clip: { x: 0, y: 0, w: 131, h: 106 } });
+  // Active tab's SelFrmEffect shine after cancel (@6048+sub*252, set99).
+  if (st.sub >= 0 && st.sub < 4) {
+    ops.push({
+      t: 'blob', name: `tab${st.sub}SelFrm`, off: 6048 + st.sub * 252,
+      x: 371 + st.sub * 154, y: -6, state: 1, rectProof: 'blob',
+      clip: { x: 371 + st.sub * 154, y: 0, w: 141, h: 84 },
+    });
+  }
+  pushCollectionModeCountOps(ops, screen);
   // Subtab new-marks on the visual tabs (the module predicate over rows).
   const subs = m.subs ?? [];
   subs.forEach((s, si) => {
     const has = (s.rows ?? []).some((x) => x.isNew);
     if (!has) return;
-    const v = catCount - 1 - si;
+    const v = si;
     if (v < 0 || v >= C.tabs.length) return;
     const mk = ROP6_COLLECTION_TABMARKS_ANCHORED[v];
     const mx = mk ? mk.x : 438 + v * 155;
     const my = mk ? mk.y : -19;
-    ops.push({ t: 'blob', name: `tab${v}New`, off: C.tabs[v].newMark, x: mx, y: my, state: 1, rectProof: 'blob' });
+    ops.push({ t: 'blob', name: `tab${v}New`, off: C.tabs[v].newMark, x: mx, y: my, state: 1, rectProof: 'blob', clip: { x: mx, y: -20, w: 114, h: 69 } });
   });
-  pushCollectionModeCountOps(ops, screen);
-  pushCollectionScrollbarOps(ops, screen, m, C);
-  // Bottom band behind the comp-rate strings (5816 anchored -2,707,1284,61).
-  ops.push({ t: 'blob', name: 'bottomBg', off: C.bottomBg, x: -2, y: 707, w: 1284, h: 61, state: 1, rectProof: 'blob' });
-  // Comp-rate strings (adjusted Form 21 coords @5896/@5864) + playing mark + artwork.
-  const rs = ROP6_COLLECTION_TEXT_STYLE.rate;
-  for (const [area, rect, str] of [
-    ['eachRate', ROP6_COLLECTION_ADJUSTED_RATES.eachRate, m.rateText],
-    ['totalRate', ROP6_COLLECTION_ADJUSTED_RATES.totalRate, screen.model.totalRateText],
-  ]) {
-    if (!str) continue;
-    ops.push({
-      t: 'text', area, str, x: rect.x, y: rect.y + (rect.h >> 1), w: rect.w,
-      mode: rs.align, align: 'left', color: rs.color, slot: rs.slot, alpha: 100, rectProof: 'byte', styleProof: 'host',
-    });
-  }
-  if (st.markShown) ops.push({ t: 'blob', name: 'playingMark', off: C.playingMark, x: 306, y: 470, state: 1, rectProof: 'blob' });
   if (st.artOpen) ops.push({ t: 'artwork', area: 'artwork', set: st.artOpen.set, cut: st.artOpen.cut ?? 0, rectProof: 'byte' });
   return { ops, refused };
 }
@@ -673,11 +742,18 @@ function execRoP6CollectionOp(op, target, art, painted, fail) {
       return;
     }
     target.text(op.str, op.x, op.y, {
-      w: op.w, mode: op.mode, align: op.align, color: op.color, slot: op.slot, alpha: op.alpha,
+      w: op.w, mode: op.mode, align: op.align, color: op.color, shadow: op.shadow, slot: op.slot, alpha: op.alpha,
       boxRect: op.boxRect, boxActive: op.boxActive, boxStyle: op.boxStyle,
       fallbackBox: op.fallbackBox, area: op.area,
     });
     painted.text += 1;
+    return;
+  }
+  if (op.t === 'strip') {
+    if (typeof target?.strip === 'function') {
+      target.strip(op.set, op.cut, op.x, op.y, op.w, op.h);
+      painted.strip = (painted.strip || 0) + 1;
+    }
     return;
   }
   if (op.t === 'artwork') {
@@ -696,7 +772,7 @@ function execRoP6CollectionOp(op, target, art, painted, fail) {
       fail(op, `rop6-collection-blob-missing-${op.off}`);
       return;
     }
-    target.blitBlob(op.off, op.x, op.y, { state: op.state });
+    target.blitBlob(op.off, op.x, op.y, { state: op.state, clip: op.clip ?? null });
     painted.blob += 1;
     return;
   }
@@ -715,7 +791,7 @@ function execRoP6CollectionOp(op, target, art, painted, fail) {
  *  `artwork(set,cut)->{w,h}|null`). Returns counts + named refusals. */
 export function paintRoP6CollectionPlan(plan, target, art) {
   const refused = [...(plan.refused || [])];
-  const painted = { blob: 0, artwork: 0, text: 0, rect: 0, skipped: 0 };
+  const painted = { blob: 0, artwork: 0, text: 0, rect: 0, strip: 0, skipped: 0 };
   const fail = (op, why) => {
     painted.skipped += 1;
     refused.push(why);

@@ -94,6 +94,14 @@ function threadLeaf(op, cmd, sess) {
     return v === 1 ? 1 : 0;
   }
   if (THREAD_LEAF_GOAL_OPS.has(op)) return threadLeafGoal(op, cmd, sess);
+  if (op === 259) {
+    // @0x11073c: threaded iff GetSwitchExtra(sxtb(a), sxth(b)) == 0 (the
+    // 1-v unsigned-lo idiom @0x110770-78), a/b = shared-gate u32 words.
+    const gate = (off) => (cmdU8(cmd, 4) & 1)
+      ? sess.readVar((cmdU8(cmd, 5) & 1) ? 1 : 0, cmdU32(cmd, off))
+      : cmdU32(cmd, off);
+    return sess.gameState.getSwitchExtra(s8(gate(8)), s16(gate(12))) === 0 ? 1 : 0;
+  }
   return null;
 }
 
@@ -185,9 +193,11 @@ const scanRangeTable = (entries, sid, sign) => {
 };
 
 const selectControl = (id, sign, splitId) => {
-  if (sign > 0) return 0; // @0x1d74e1
+  // SelectControlEx @0x1d74e0: sign>0 -> control 0, sign<0 -> control 1,
+  // sign==0 -> unsigned (bhs @0x1d74f8) id >= split ? 0 : 1 (id -1 reads huge).
+  if (sign > 0) return 0;
   if (sign < 0) return 1;
-  return i32(id) >= splitId ? 0 : 1;
+  return (id >>> 0) >= splitId ? 0 : 1;
 };
 
 const createChunkStore = (chunks) => {
@@ -289,8 +299,10 @@ function rop5HandleItemIdx(ctx, cmd) { // Insert/RemoveItemIdx(sxth) @0x1117ec t
   ctx.emit({ k: 'item', itemOp: cmd.op === 114 ? 'insert' : 'remove', idx: id });
 }
 
-function rop5HandleMenuLock(ctx, cmd) { // SetSwitchExtraMenuLock(sxth) @0x111866 (tail 0x11ae30)
-  ctx.emit({ k: 'menu-lock', v: rop5OpIndirectS16(ctx, cmd, 8) });
+function rop5HandleMenuLock(ctx, cmd) { // SetSwitchExtraMenuLock(sxth, 1) @0x111866 (tail 0x11ae30)
+  const v = rop5OpIndirectS16(ctx, cmd, 8);
+  ctx.gs.setSwitchExtraMenuLock?.(v, 1);
+  ctx.emit({ k: 'menu-lock', v });
 }
 
 function rop5HandleSwitchExtra117(ctx, cmd) { // SetSwitchExtra(key op-115) @0x11189b:
@@ -333,6 +345,7 @@ function rop5HandleSaveNet(ctx, cmd) { // save + network (guard re-check at case
   ctx.eng.netFlag = false; // [0x36d]=0 @0x111944/0x111a22
   ctx.gstate.netState11 = 1; // [state+0x11]=1 (poll clears on done)
   ctx.emit({ k: 'network', req: op === 119 ? 'save119' : 'save121' });
+  if (op === 119) ctx.gs.setSwitchGoalState?.(100, 2); // tail @0x1119aa-b6: SetSwitchGoalState(GS, 100, 2)
 }
 
 function rop5HandleSaveLoadData(ctx, cmd) {
@@ -574,25 +587,25 @@ function rop5HandleTalkCharAllLeave(ctx, cmd) { // SetTalkCharAllLeave @0x111f5f
   }
 }
 
-function rop5HandleQteMiniRush(ctx, cmd) {
-  // [p5-S13] RunQTE_MiniRush: the shared arm @0x11201c (StopSkip @0x11201e;
-  // s16(u32@8) bars, u16@c win, u16@e lose, u32@0x10 unused) -> @0x149518 ->
-  // ActivateQTE_MiniRush @0x11df5c. SYNC (tbh default @0x110522): no waiter;
-  // the op145 parks that follow poll the singleton.
-  // RunQTE_Slide @0x11201d (r6 0x8e -> @0x1495fc): arg0 is the
-  // u32@8 word (sxth'd), @10-11 dead pad.
+function rop5HandleQteTimingMiniRush(ctx, cmd) {
+  // Shared arm @0x11201c (StopSkip @0x11201e; arg0 = sxth'd u32@8 word,
+  // @10-11 dead pad): op142 (r6 0x8e) -> RunQTE_Timing @0x1495fc ->
+  // ActivateQTE_Timing; op144 (r6 0x90) -> RunQTE_MiniRush @0x149518 ->
+  // ActivateQTE_MiniRush @0x11df5c (bars, win, lose, se). SYNC for op144
+  // (tbh default @0x110522): no waiter; the op145 parks that follow poll
+  // the singleton.
   ctx.qteCase(cmd, [ctx.qgT(cmd, 8), ctx.qg16(cmd, 12), ctx.qg16(cmd, 14), ctx.qgT(cmd, 16)]);
 }
 
 function rop5HandleQte5(ctx, cmd) {
-  // RunQTE_Timing/Rush/AddQTE_MiniTab
+  // RunQTE_Rush/Release/AddQTE_MiniTab
   // @0x111f6b (r6 0x8c/0x8d/0x91 -> @0x149640/@0x14968c/@0x1494cc):
   // 4 sxth'd i16 + u32@16 sxth'd at the callee; StopSkip head.
   ctx.qteCase(cmd, [ctx.qg16(cmd, 8), ctx.qg16(cmd, 10), ctx.qg16(cmd, 12), ctx.qg16(cmd, 14), ctx.qgT(cmd, 16)]);
 }
 
-function rop5HandleQteTab143(ctx, cmd) {
-  // RunQTE_Tab @0x111f6b (r6 0x8f -> @0x1495b0): arg1 sxtb.
+function rop5HandleQteSlide143(ctx, cmd) {
+  // RunQTE_Slide @0x111f6b (r6 0x8f -> @0x1495b0): arg1 sxtb.
   ctx.qteCase(cmd, [ctx.qg16(cmd, 8), ctx.qgS8(cmd, 10), ctx.qg16(cmd, 12), ctx.qg16(cmd, 14), ctx.qgT(cmd, 16)]);
 }
 
@@ -1002,6 +1015,12 @@ function rop5HandleStopSkip(ctx) { // StopSkip
   ctx.emit({ k: 'stop-skip' });
 }
 
+function rop5HandleOp124(ctx, cmd) { // @0x111b06: StopSkip, then strb (u8@9 == 1) -> [gClSaveData]
+  ctx.ev.skip = false; // StopSkip @0x111b0a
+  ctx.ev.saveDataByte0 = cmdU8(cmd, 9) === 1 ? 1 : 0; // ==1 idiom @0x111b10-1e, GOT gClSaveData
+  ctx.emit({ k: 'stop-skip', v: ctx.ev.saveDataByte0 });
+}
+
 function rop5HandleSetMainChar(ctx, cmd) { // SetMainCharacter @0x112c1c: id = u16@8 (var-indirect on
   // @4.0 like op205, but no closure instance sets @4.0) -> strb & 0xff
   // at GameSwitch+0x26 (@0x11a7fa); the chars emit is unchanged.
@@ -1018,6 +1037,7 @@ function rop5HandleSetPopupChar(ctx, cmd) { // SetPopupChar @0x112c4c: direct s8
   // call (0x11a878) is unconditional.
   const shown = a === 1 && flag === 1;
   if (shown) ctx.ev.popup = true;
+  ctx.gs.setSwitchPassChar?.(id, s8(flag)); // tail b.w SetSwitchPassChar @0x11a878 (unconditional)
   ctx.emit({ k: 'popup-char', id, flag: s8(flag), shown });
 }
 
@@ -1203,7 +1223,7 @@ const GAME_CASE2_HANDLERS = Object.freeze({
   117: rop5HandleSwitchExtra117, 118: rop5HandleSwitchExtra117,
   119: rop5HandleSaveNet, 121: rop5HandleSaveNet,
   120: rop5HandleSaveLoadData, 122: rop5HandleSaveLoadData, 123: rop5HandleSaveLoadData,
-  124: rop5HandleEmitScene,
+  124: rop5HandleOp124,
   125: rop5HandleDelayFrames,
   126: rop5HandleDelayMs,
   127: rop5HandleObj127, 128: rop5HandleObj128, 129: rop5HandleObj129,
@@ -1215,8 +1235,8 @@ const GAME_CASE2_HANDLERS = Object.freeze({
   138: rop5HandleTalkCharShake,
   139: rop5HandleTalkCharAllLeave,
   140: rop5HandleQte5, 141: rop5HandleQte5, 145: rop5HandleQte5,
-  142: rop5HandleQteMiniRush, 144: rop5HandleQteMiniRush,
-  143: rop5HandleQteTab143,
+  142: rop5HandleQteTimingMiniRush, 144: rop5HandleQteTimingMiniRush,
+  143: rop5HandleQteSlide143,
   146: rop5HandleQteTab146,
   147: rop5HandleStartFight,
   148: rop5HandleAddFightValue,
@@ -1305,6 +1325,7 @@ function createEngState() {
     sametimeOps: [], // [eng+0x344], cap 10
     sametimeFlag: false, // [eng+0x340]
     netFlag: true, // [eng+0x36d], set by GetInstance @0x11000c
+    netExtra: null, // [eng+0x370/+0x374/+0x378] op259 network-staged extra query
     fileNo: [0, 0], // per-control file ([0x6a]/[0x68]); control 1 always 0
   };
 }
@@ -1318,6 +1339,7 @@ function createGstateState() {
     loadNextMap: -1, // [state+0x18] (InitStateParam @0x14f14a)
     curMap: -1, // [state+0x14] (InitStateParam @0x14f14a; op75/76/250/LoadEandD write it)
     firstExecCount: 0, // [state+0x25]: CTor strb 0 @0x14f5b4; RunEventScript b1 tail @0x150f56-66 (read by SetFadeState chan 2 @0x13fdca, S16)
+    endingReplay: 0, // [state+0x2f]: only RunEnding @0x1517f0 writes it (op80 gate)
     p1c: -1, // [state+0x1c] (SetSubField show @0x14f198 / InitStateParam @0x14f14a)
     p1e: -1, // [state+0x1e] (SetSubField show @0x14f19a / hide @0x14f1c2 / InitStateParam)
     // [p5-S01] P5-C18: the RunEventScript @0x150ea4 deferral stash —
@@ -1361,6 +1383,7 @@ function createScState(vmDefs) {
 function createEvStateA() {
   return {
     skip: false, // [ev+8]
+    saveDataByte0: 0, // [gClSaveData] byte 0, written by op124 @0x111b1e
     delayFrames: 0, // [ev+0xb8]
     delayMs: 0n, // [ev+0xbc]
     delayMsStart: 0n, // [ev+0xc4]
@@ -1515,13 +1538,13 @@ function createEvState(vmDefs) {
 
   const RESERVED_DEFAULT = new Set([0, 1, 17, 35, 36, 58, 59]);
   const QTE_ROLES = Object.freeze({
-    140: { win: 2, lose: 3 }, // rush   (u16@8,@a,@c,@e): q,arg2,win,lose
-    141: { win: 2, lose: 3 }, // release
-    142: { win: 1, lose: 2 }, // timing (u32@8,u16@c,u16@e): q,win,lose
-    143: { win: 2, lose: 3 }, // slide  (refused)
+    140: { win: 2, lose: 3 }, // rush   (u16@8,@a,@c,@e): q,arg2,win,lose -> ActivateQTE_Rush @0x11e208/212
+    141: { win: 2, lose: 3 }, // release -> ActivateQTE_Release (same +0x20/+0x22 store)
+    142: { win: 1, lose: 2 }, // timing (u32@8,u16@c,u16@e): q,win,lose -> ActivateQTE_Timing @0x11e1a4/b2
+    143: { win: 2, lose: 3 }, // slide (i16,s8,i16,i16,u32) -> ActivateQTE_Slide @0x11e13c/13e
     144: { win: 1, lose: 2 }, // [p5-S13] mini-rush (bars, win, lose): ActivateQTE_MiniRush @0x11df8a/@0x11df96
-    145: { win: 2, lose: 3 }, // mini-rush-extend: (q, xPct, yPct, delay, se) — these slots are NOT win/lose
-    146: { win: 3, lose: 4, xPct: 1, yPct: 2 }, // tab (u32@8,u16@c,@e,@10,@12)
+    145: {}, // mini-tab EXTEND @0x11dfac: (q, xPct, yPct, delay, se) — no win/lose slots are stored
+    146: { win: 3, lose: 4, xPct: 1, yPct: 2 }, // tab (u32@8,u16@c,@e,@10,@12): [+0x20]=@10, [+0x22]=@12 @0x11e0c2/c8
   });
 
 function cameraFocusCtx(st) {
@@ -1886,7 +1909,8 @@ function gameCaseOp78(st, cmd) {
       }
 }
 
-function gameCaseOp79(st, _cmd) {
+function gameCaseOp79(st, _cmd) { // SetShowMapName @0x11103a: StopSkip + SetShowMapName(ev, 1)
+st.ev.skip = false; // StopSkip @0x11103c
 st.ev.mapName = true;
 emit(st, { k: 'map-name' });
 return;
@@ -1894,9 +1918,11 @@ return;
 
 function gameCaseOp80(st, cmd) {
   const { op } = cmd;
-  if (op === 80) { // SetGoWorldMap: StopSkip + [ev+0xea]
-    st.ev.goWorldMap = true;
-    st.ev.skip = false;
+  if (op === 80) { // SetGoMainMenu @0x11104e, gated on [state+0x2f] != 0 (@0x11105a-60)
+    if (!st.gstate.endingReplay) return;
+    st.ev.goMainMenu = true;
+    st.ev.goMainMenuOp = op;
+    st.ev.skip = false; // StopSkip @0x111066
   } else if (op === 81) { // SetGoMainMenu: StopSkip + [ev+0xe8]
     st.ev.goMainMenu = true;
     st.ev.goMainMenuOp = op;
@@ -1916,9 +1942,13 @@ return;
 
 function gameCaseOp84(st, cmd) {
   const { op } = cmd;
-st.ev.fieldBusy = true;
-emit(st, { k: 'field', name: opName(st, op), args: cmdArgs(st, cmd) });
-return;
+  // 84-87 SetMoveFieldEvent cases open with StopSkip (@0x111198/@0x1111fa)
+  // and park on procEvent; 88 SetJumpFieldEvent / 92 AlignToCameraCenter are
+  // sync tails with no field park (tbh default @0x110522).
+  if (op >= 84 && op <= 87) st.ev.skip = false;
+  if (op !== 88 && op !== 92) st.ev.fieldBusy = true;
+  emit(st, { k: 'field', name: opName(st, op), args: cmdArgs(st, cmd) });
+  return;
 }
 
 function gameCaseOp90(st, cmd) {
@@ -2202,14 +2232,17 @@ export function returnFromBL(st) {
 // engine on miss; jump terminates; the port throws unknown-block).
 export function loadBlock(st, id, sign) {
     const splitId = st.vmDefs.controlSplitId;
+    // Native callers run SelectControlEx before Load (@0x1d7498 publishes the
+    // control lanes), so the control selection stands even when the file
+    // lookup below misses.
     const control = selectControl(id, sign, splitId);
+    st.sc.control = control;
     const file = mapScriptToFile(st.store.rangeTable, id, sign, splitId);
     if (file < 0) return 0x100;
     const chunk = file + 1; // LoadScriptSub loads chunk fileNo+1 @0x18fd86
     const p = st.store.ensure(chunk);
     if (!p || !p.byId.has(id)) return 0x100;
     pushLocalFrame(st); // Load pushes before publishing state @0x1d7db4
-    st.sc.control = control;
     st.sc.chunk = chunk;
     st.sc.file = file;
     st.eng.fileNo[control] = file;
@@ -3933,10 +3966,11 @@ function gameCase3Op235(st, cmd) {
       }
 }
 
-function gameCase3Op237(st, cmd) {
+function gameCase3Op237(st, cmd) { // ShowAllLastSmallGoal @0x11381d -> @0x11a4d8 (sync)
   const { op } = cmd;
-emit(st, { k: 'goal', name: opName(st, op), args: cmdArgs(st, cmd) });
-return;
+  const smallGoals = typeof st.gs.showAllLastSmallGoal === 'function' ? st.gs.showAllLastSmallGoal() : null;
+  emit(st, { k: 'goal', name: opName(st, op), args: cmdArgs(st, cmd), smallGoals });
+  return;
 }
 
 function gameCase3Op239(st, cmd) {
@@ -4050,6 +4084,21 @@ function gameCase3Op257(st, cmd) { // SetCurrentFieldObservable @0x1139b8 ->
   return;
 }
 
+function gameCase3Op259(st, cmd) { // GetSwitchExtra (network-staged) @0x113a74
+  const gate = (off) => (cmdU8(cmd, 4) & 1)
+    ? readVar(st, (cmdU8(cmd, 5) & 1) ? 1 : 0, cmdU32(cmd, off))
+    : cmdU32(cmd, off);
+  const a = gate(8);
+  const b = gate(12);
+  const kind = s8(a);
+  const idx = s16(b);
+  const dest = cmdU8(cmd, 16);
+  if (st.gs.getSwitchExtra(kind, idx) > 0) return; // already fetched: sync advance @0x113aac-b0
+  st.eng.netFlag = false; // [eng+0x36d]=0 @0x113ab8
+  st.eng.netExtra = Object.freeze({ a: i32(a), b: i32(b), dest }); // [eng+0x370/+0x374/+0x378] @0x113aca-d2
+  emit(st, { k: 'network', req: 0x60, args: cmdArgs(st, cmd), extraKind: kind, extraIdx: idx, dest: s8(dest) }); // StartNetwork(0x60) @0x113b24-28
+}
+
 function gameCase3Op258(st, cmd) {
 { // [p5-S07] Present @0x1139ec: clears [0x36d] (@0x113a0a),
         // installs cGameScript::GameScript_NetCB @0x10fc79 (GOT 0x2b4920), copies
@@ -4100,6 +4149,7 @@ const RUN_GAME_CASE3_HANDLERS = Object.freeze({
   256: gameCase3Op256,
   257: gameCase3Op257,
   258: gameCase3Op258,
+  259: gameCase3Op259,
 });
 
 const SINGLE_QUERY_HANDLERS = Object.freeze({
@@ -4247,7 +4297,7 @@ const POLL_SPECIAL_HANDLERS = Object.freeze({
   69: pollPrintBox,
   71: (st) => !st.ev.printPopup, // ^1 @0x11038c
   154: (st) => !st.ev.inquiryClosing,
-  83: pollNetFlag, 208: pollNetFlag, 258: pollNetFlag,
+  83: pollNetFlag, 208: pollNetFlag, 258: pollNetFlag, 259: pollNetFlag,
   117: pollNetFlag, 118: pollNetFlag, 210: pollNetFlag,
   119: pollNet119, 121: pollNet119,
   109: (st) => !st.ev.popup && st.eng.netFlag, // ProcShowPopup AND [0x36d] @0x110314
@@ -4325,7 +4375,7 @@ function buildWaitKindMap() {
   add([71], 'printpopup');
   addRange(72, 74, 'mono');
   add([79], 'mapname');
-  add([83, 119, 121, 208, 258], 'network');
+  add([83, 119, 121, 208, 258, 259], 'network');
   addRange(84, 87, 'field');
   add([89, 94], 'field');
   add([90, 91], 'camera');
@@ -4452,6 +4502,7 @@ export function buildSessionApi(st) {
     vmTimerState: (...args) => vmTimerState(st, ...args),
     vmInGameState: (...args) => vmInGameState(st, ...args),
     setInGameState: (...args) => setInGameState(st, ...args),
+    setEndingReplay: (v) => { st.gstate.endingReplay = v ? 1 : 0; }, // [state+0x2f] @0x1517f0
     drawClue: (...args) => drawClue(st, ...args),
     drawTimers: (...args) => drawTimers(st, ...args),
     pauseAllTimers: (...args) => pauseAllTimers(st, ...args),

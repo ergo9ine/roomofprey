@@ -20,8 +20,8 @@ import { parseRoP6Form } from '../ui/forms.js';
 import { rop6PrefetchFormArt } from '../render/ui-art-host.js';
 import { sliceRop6TypingPlan } from '../render/play-overlay.js';
 import { planRoP6Frame, paintRoP6FramePlanned, roP6SpriteGroupSlotForState } from '../render/frame.js';
-import { roP6CutAtTick } from '../render/spritestate.js';
-import { applyRoP6LinkFx, parseRoP6SpriteSet } from '../render/sprite.js';
+import { roP6CutAtTick, rop6SettledSteady } from '../render/spritestate.js';
+import { parseRoP6SpriteSet } from '../render/sprite.js';
 import { paintRoP6FieldOps } from '../render/paint.js';
 import { rop6CreateFaCaches } from './state.js';
 
@@ -787,12 +787,8 @@ function installRop6VpfBlit(h) {
       }, x: origin.x, y: origin.y,
     });
     if (!plan) return 'loading';
-    for (const p of plan.frame.parts) {
-      if (p.link) {
-        const link = parsed.links[p.link];
-        if (link) applyRoP6LinkFx(p.fx, link, {});
-      }
-    }
+    // Frame/part links already applied canonically by describeRoP6Frame
+    // inside planRoP6Frame; never re-apply them here.
     for (const p of plan.frame.parts) {
       const r = rop6VpfImages.get(`${imageSet}/${p.image}`);
       if (!r || r.st !== 'ready') return r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading';
@@ -805,8 +801,50 @@ function installRop6VpfBlit(h) {
     });
     return 'ready';
   };
+  /**
+   * Settle-aware steady blit for host callers that hold a RAW form age:
+   * `cflUiSpriteGroup::ProcessTick` construct-state-0 appear auto-advances
+   * to the steady slot when slot-0's cuts finish, and slot 1 then steps at
+   * the remaining tick (`rop6SettledSteady`, render/spritestate.js). The
+   * settled (state, tick) pair rides the surface-local blit above — the
+   * raw blit itself stays surface-local so pre-settled render lanes
+   * (`blitSettled` in render/ui-art-host.js) never settle twice.
+   * @param {any} slots record slot pairs (or a single-pair list)
+   * @param {number} state driver-held state
+   * @param {{x:number,y:number}} origin blit origin
+   * @param {number} tick guest ticks since the form went live
+   * @returns {string} host blit result (`ready` | `loading` | refused…)
+   */
+  const rop6VpfSettledBlit = (slots, state, origin, tick) => {
+    if (!Array.isArray(slots) || slots.length === 0) return 'refused:rop6-spritestate-none-slot';
+    // Warm ONLY the appear slot (the settle clock) and the requested
+    // steady slot (the `roP6SpriteGroupSlotForState` pick, slots[0] on
+    // the state-0 fallback — the same resolution `rop6VpfSteadyBlit`
+    // uses). Tail slots past the requested state are uninitialized
+    // record bytes on some forms (Form 29 backlog read set 23968
+    // there); ensuring them fired a spurious 404 sprite fetch.
+    const targetState = Number.isInteger(state) ? state : 1;
+    const appear = slots.length > 1 ? slots[0] : null;
+    const steady = roP6SpriteGroupSlotForState(slots, targetState) || slots[0];
+    for (const slot of [appear, steady]) {
+      if (slot && Number.isInteger(slot.set) && slot.set >= 0 && slot.set < 0xffff) rop6VpfSpriteEnsure(slot.set);
+    }
+    // The appear slot gates the settle clock: while it is still loading a
+    // fallback pick would paint the steady slot at the raw tick for one
+    // frame. Hold the blit instead (the host retries next frame).
+    if (appear && Number.isInteger(appear.set) && appear.set >= 0 && appear.set !== 0xffff) {
+      const rec = rop6VpfSpriteSets.get(appear.set);
+      if (!rec || rec.st !== 'ready') return rec && rec.st === 'refused' ? `refused:${rec.why ?? 'sprite-set'}` : 'loading';
+    }
+    const settled = rop6SettledSteady(slots, targetState, tick, (setNo) => {
+      const rec = rop6VpfSpriteSets.get(setNo);
+      return rec && rec.st === 'ready' ? rec.parsed : null;
+    });
+    if (!settled.slot) return 'refused:rop6-spritestate-none-slot';
+    return rop6VpfSteadyBlit(slots, settled.state, origin, settled.tick);
+  };
   void rop6VpfSpriteSets;
-  Object.assign(h, { rop6VpfSteadyBlit });
+  Object.assign(h, { rop6VpfSteadyBlit, rop6VpfSettledBlit });
 }
 
 /** @param {any} h */
@@ -824,6 +862,7 @@ function installRop6ArtHost(h) {
     spriteSetsToParsed: h.rop6VpfSpriteSetsToParsed,
     imageSetOfSprite: h.imageSetOfSprite,
     blitSteady: h.rop6VpfSteadyBlit,
+    blitSettled: h.rop6VpfSettledBlit,
     fetchForm: h.rop6FetchForm,
     infoBytes: () => h.infoBytes,
     tables: () => boot.tables,
@@ -919,6 +958,7 @@ function buildRop6AssetsApi(h) {
     rop6VpfSpriteEnsure: h.rop6VpfSpriteEnsure,
     rop6VpfImageEnsure: h.rop6VpfImageEnsure,
     rop6VpfSteadyBlit: h.rop6VpfSteadyBlit,
+    rop6VpfSettledBlit: h.rop6VpfSettledBlit,
     rop6VpfSpriteSetsToParsed: h.rop6VpfSpriteSetsToParsed,
     rop6UiArtHost: h.rop6UiArtHost,
     rop6FaPaintField: h.rop6FaPaintField,

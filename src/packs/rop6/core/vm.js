@@ -279,11 +279,9 @@ export const ROP6_VM_UNIMPLEMENTED = Object.freeze({
   156: 'SetCutIn', // p5-197 lane; cnt 0
   185: 'SetFixedSpr', // cnt 0
   186: 'FreeFixedSpr', // cnt 0
-  202: 'GetSwitchCharProfile', // cnt 0
-  205: 'GetSwitchCharProfile', // cnt 0
-  214: 'AddTimer', // cnt 0
-  215: 'SetCheckPointTimer', // cnt 0 (exact p5-230 join, but no shipped witness)
-  216: 'SetCheckPointTimer2', // cnt 0
+  // [m2-p6-core-vm-save-timer] 202/205 (GetSwitchCharProfile), 214 (AddTimer)
+  // and 215/216 (SetCheckPointTimer) now have live cases below — still
+  // cnt 0 in the shipped corpus, but implemented, not refused.
   // [p6-AO r10p2] T renumber: 226 (minigame Create @0x1f6268), 236 (dead slot),
   // 237 (LoadPreSprite), 238 (ShowSubField), 239 (ShowSubFieldZero), 240 (Run),
   // 241-245 (dead slots), 246-250 (costume) all have live cases above — the
@@ -517,17 +515,18 @@ export const ROP6_VM_GAME_QUERIES = Object.freeze([
   'checkUseCursor', // op211 (@0x1484a8)
   'isHaveItemIdx', // op209 (@0x14de70)
   'getChallengeGrade', 'addChallengeCnt', // op212 / op199 (@0x150d3c / @0x151194)
-  'setHintShow', 'getShowGoal', 'getGoalIdx', // op224 / ops220/221/223 lanes
+  'setHintShow', 'getShowGoal', 'setShowGoal', 'getGoalIdx', // op224 / ops220/221/223 lanes
   'goalTypeOf', // [p6-AS] ops220/223: GetGoalType(idx) via the host's SET_16 (byte@+4 @0x152bd0); absent -> null legs
   'getSwitchCharProfile', 'setSwitchCharProfile', // ops202/205 / op106 (@0x151a74/@0x151aa0)
   'charLink', // [p6-AO round 10] op106's char leg: the host's SET_14 {count,stride,rows} (s16 row+0 @0x151b06); absent -> the profile write still lands, the link skips
   'getEpiState', 'setSwitchSummary', 'setSwitchPassChar', // op204 / op200 / op194
-  'setSwitchObjDoorOpen', 'setObjOnAndMotion', // op126 / ops122/124
+  'setSwitchObjDoorOpen', 'getSwitchObjDoorOpen', 'setSwitchObjMotion', 'getSwitchObjMotion', // op126 / ops122-124 object switches (@T 0x1a45c8/@T 0x1a4600)
+  'setSwitchObjOnAndMotion', 'getObjOnBit', 'setObjShowBit', 'setCurMap', // ops122/124 (@T 0x198218) / op123 inline bit leg (@T 0x19b83c)
   'insertItem', 'removeItemIdx', 'useSpecificItem', // ops108/109 / op110 / op234 (was O231)
   'removeSlotIdx', 'itemGotCount', 'slotIdxByItemIdx', 'setItemUseFlag', // [p6-AS step 7] H-CH1/2/3 (@0x14d978/@0x14de54/@0x14de8c/@0x15e44c)
   'initItemCursor', 'itemCursorState', // [p6-AS step 7] H-CG1/H-CH3 (@0x14d9d4; the [0x28]/[0x29]/[0x2a]/[0x2b] read)
   'getCosBuyState', // T249/T250 send gates (stubbed always-2 @0x1a2e44; the 2-bit pool is unread on device)
-  'getCosData', 'getRealCosDataForNetwork', // T246 gate / T248 h,b (@0x1a2c40 / @0x1a2cbc, story O-legs)
+  'getCosData', 'getRealCosDataForNetwork', 'setCosData', 'returnScriptCosData', // T246 gate / T248 h,b (@0x1a2c40 / @0x1a2cbc, story O-legs) + ChangeScriptCos writes (@T 0x198d08/@T 0x198d18) / ReturnScriptCosData (@T 0x1a2f0c)
 ]);
 
 const freshGameState = () => ({
@@ -1030,13 +1029,14 @@ function rop6HandleObjMot2(ctx, cmd) {
   // at dispatch ("before the waiter installs" @0x14ba9e; sb has no def
   // in RunRunningGame 0x14ba41-0x14bad0, so main-pump sb==0 -> flag 1;
   // a worker-drain context would be 0 — the port never drains on a
-  // worker, noted here) + GameSwitch::SetSwitchObjOnAndMotion @0x147b60
-  // (the gsState seam: heap [GS+0x34278] bit 2 = flag (T @0x19b82e; O
-  // +0x3426c) + SetSwitchObjMotion(uid,a) — the POOLS stay unmodelled,
-  // heap shape unread). The k:'obj' emit is the loop's field-verb call
+  // worker, noted here) + GameSwitch::SetSwitchObjOnAndMotion @T 0x198218
+  // (stage-2 @T 0x19b870-88: uid=s16@8, motion=s8@12 (ldrb+sxtb), on =
+  // (sb==0) sxtb'd, stack flag = 0) — the save.js span pools now carry it.
+  // The k:'obj' emit is the loop's field-verb call
   // site (the AY render hunk applies it to the live sprite).
   const { op } = cmd;
-  if (ctx.gsState.setObjOnAndMotion) ctx.gsState.setObjOnAndMotion(op, ...ctx.cmdArgsOut(cmd));
+  const onFlag = s8(cmdU8(cmd, 14)) === 0 ? 1 : 0;
+  if (ctx.gsState.setSwitchObjOnAndMotion) ctx.gsState.setSwitchObjOnAndMotion(s16(cmdU16(cmd, 8)), s8(cmdU8(cmd, 12)), onFlag, 0);
   // [p6-FA] THEATER stub @0x19b848: r2 = KIND 2 (`movs r2,#2` @0x19b85e), a = s16@10 (r3),
   // b = s16@12 (r6 -> stack arg) = the MOTION, flag = (s8@14 == 0) (stage-1 @0x199d02-08
   // GetScriptValue<signed char>(cmd,6) -> sb; `cmp.w sb,#0` @0x19b860); the old
@@ -1047,7 +1047,13 @@ function rop6HandleObjMot2(ctx, cmd) {
 
 function rop6HandleObjMot01(ctx, cmd) {
   const { op } = cmd;
-  if (ctx.gsState.setObjOnAndMotion) ctx.gsState.setObjOnAndMotion(op, ...ctx.cmdArgsOut(cmd));
+  // [m2-p6-core-vm-save-timer] the GameSwitch legs (stage-2 @T 0x19b7e2-fa /
+  // @T 0x19b81e-40): op124 = SetSwitchObjOnAndMotion(uid, s8@12, (sb==0), 1);
+  // op123 = SetBitSwitch(cur+uid, ident 0, 0) inline (save.js setObjShowBit).
+  const uid = s16(cmdU16(cmd, 8));
+  if (op === 124) {
+    if (ctx.gsState.setSwitchObjOnAndMotion) ctx.gsState.setSwitchObjOnAndMotion(uid, s8(cmdU8(cmd, 12)), s8(cmdU8(cmd, 14)) === 0 ? 1 : 0, 1);
+  } else if (ctx.gsState.setObjShowBit) ctx.gsState.setObjShowBit(uid, 0);
   // [p6-FA] op124 @0x19b7b8: kind 1 (`movs r2,#1` @0x19b7ce), a = s16@10, b = s16@12 =
   // the motion, flag = (s8@14 == 0) (@0x19b7d0-d8); op123 @0x19b802: kind 0 (hide),
   // a = s16@10, b = 0, flag = 0 (`mov r2,r4` / `str r4,[sp]` / `str r4,[sp,#4]` @0x19b80c-16).
@@ -1061,10 +1067,13 @@ function rop6HandleObjEmit(ctx, cmd) { // SetEvent_ShakeObject @0x1ae5a4 / SetEv
   ctx.emit({ k: 'obj', name: opName(cmd.op), args: ctx.cmdArgsOut(cmd) });
 }
 
-function rop6HandleObjDoor(ctx, cmd) { // INHERITED p5 op131 (exact): SetEvent_DoorState @0x1ae5cc +
-  // GameSwitch::SetSwitchObjDoorOpen @0x1537b8
-  if (ctx.gsState.setSwitchObjDoorOpen) ctx.gsState.setSwitchObjDoorOpen(s16(cmdU16(cmd, 8)), s8(cmdU8(cmd, 10)));
-  ctx.emit({ k: 'obj-door', args: ctx.cmdArgsOut(cmd) });
+function rop6HandleObjDoor(ctx, cmd) { // INHERITED p5 op131 (exact): SetEvent_DoorState @T 0x20444c +
+  // GameSwitch::SetSwitchObjDoorOpen @T 0x1a45c8 (stage-2 @T 0x19b7a6-b0:
+  // uid = s16@8, val = s8@10 raw — the ==1 idiom feeds only the sprite leg)
+  const uid = s16(cmdU16(cmd, 8));
+  const val = s8(cmdU8(cmd, 10));
+  if (ctx.gsState.setSwitchObjDoorOpen) ctx.gsState.setSwitchObjDoorOpen(uid, val);
+  ctx.emit({ k: 'obj-door', op: cmd.op, uid, val, args: ctx.cmdArgsOut(cmd) });
 }
 
 function rop6HandleStoreEventBack(ctx, cmd) { // @0x14b006: [Event+0x10] = (u32@8 == 1 ? u32@12 : -1) — ite eq READ with its legs (trap #1)
@@ -1398,6 +1407,16 @@ function rop6HandleFieldDiff(ctx, cmd) { // @T 0x19b5cc / @T 0x19c0be: var[dest 
   ctx.emit({ k: 'field-diff', v, headSlot: s, arg: arg0 });
 }
 
+function rop6HandleGetCharProfile(ctx, cmd) { // [m2-p6-core-vm-save-timer] ops202/205 GetSwitchCharProfile @T 0x1a27c4:
+  // var[dest s8@0xa, bank @5.0] = GetSwitchCharProfile(s16@8)
+  // (stage-2 @T 0x19b616 (op202) / @T 0x19b266 (op205) — the same fetch +
+  // var-write shape as op204; the value rides RAW (no ==1 remap).
+  const id = ctx.readArg(cmd, ['i16', 8]);
+  const v = typeof ctx.gsState.getSwitchCharProfile === 'function' ? ctx.gsState.getSwitchCharProfile(id) : -1;
+  ctx.writeVar(bankBit(cmd, 0), s8(cmdU8(cmd, 0xa)), v);
+  ctx.emit({ k: 'get-char-profile', id, v });
+}
+
 function rop6HandleGetEpiState(ctx, cmd) { // @T 0x19b28c / @T 0x19c0e2: var[dest s8@0xa, bank @5.0] = (GetEpiState(arg0) === 3 ? 1 : 0)
   const epiId = ctx.readArg(cmd, ['i16', 8]);
   const st = ctx.defGs && typeof ctx.defGs.getEpiState === 'function' ? ctx.defGs.getEpiState(epiId) : -1;
@@ -1418,6 +1437,9 @@ function rop6HandleTimer(ctx, cmd) { // timer lanes (p5 228-234 emit-only model;
   // @0x19b024, op217 InitTimer(2) @0x19b036, op219 InitTimer(1) @0x19aff4
   // — the play loop's EventTimer (src/game/rop6/timer.js) consumes this
   // emit (args = the resolved operands); the census never counts time.
+  // [m2-p6-core-vm-save-timer] + op214 AddTimer(2,...) @T 0x19b09e, op215
+  // SetCheckPointTimer(flag 0) @T 0x19b06c, op216 SetCheckPointTimer(flag 1)
+  // @T 0x19b03e — same emit; timer.js decodes the verb per op.
   ctx.emit({ k: 'timer', name: opName(cmd.op), args: ctx.cmdArgsOut(cmd) });
 }
 
@@ -1530,21 +1552,41 @@ function rop6HandleCostumeWear246(ctx, cmd) { // T renumber (was O243): GetCosDa
     wSend = (d0 | d1) === 0;
   }
   if (!wSend) return; // the gate-failed leg: no send, no park (advance)
+  // [m2-p6-core-vm-save-timer] ChangeScriptCos @T 0x198ce4 applies the LOCAL
+  // writes synchronously (SetCosData(char,0,h,1) @T 0x198d08, then
+  // (char,1,b,1) @T 0x198d18) before staging/sending — land them here.
+  if (typeof ctx.gsState.setCosData === 'function') {
+    ctx.gsState.setCosData(wChar, 0, wH, 1);
+    ctx.gsState.setCosData(wChar, 1, wB, 1);
+  }
   ctx.eng.netFlag = false;
   ctx.emit({ k: 'costume-wear', args: ctx.cmdArgsOut(cmd), netTask: ROP6_COSTUME_NET_TASK[cmd.op], op: cmd.op, s: wChar, h: wH, b: wB });
   ctx.armPark(cmd, 'costume');
 }
 
 function rop6HandleCostumeWear247(ctx, cmd) { // T renumber (was O244): ChangeScriptCos @0x198ce4 -> StartScriptNetwork(16) (tail b.w @0x198d76)
+  const cChar = s16(cmdU16(cmd, 8));
+  const cH = s16(cmdU16(cmd, 10));
+  const cB = s16(cmdU16(cmd, 12));
+  // [m2-p6-core-vm-save-timer] the same synchronous ChangeScriptCos writes
+  // as op246 (stage-2 @T 0x19a81e-2c calls ChangeScriptCos directly).
+  if (typeof ctx.gsState.setCosData === 'function') {
+    ctx.gsState.setCosData(cChar, 0, cH, 1);
+    ctx.gsState.setCosData(cChar, 1, cB, 1);
+  }
   ctx.eng.netFlag = false;
-  ctx.emit({ k: 'costume-wear', args: ctx.cmdArgsOut(cmd), netTask: ROP6_COSTUME_NET_TASK[cmd.op], op: cmd.op, s: s16(cmdU16(cmd, 8)), h: s16(cmdU16(cmd, 10)), b: s16(cmdU16(cmd, 12)) });
+  ctx.emit({ k: 'costume-wear', args: ctx.cmdArgsOut(cmd), netTask: ROP6_COSTUME_NET_TASK[cmd.op], op: cmd.op, s: cChar, h: cH, b: cB });
   ctx.armPark(cmd, 'costume');
 }
 
 function rop6HandleCostumeWear248(ctx, cmd) { // T renumber (was O245): ReturnScriptCosData + GetRealCosDataForNetwork x2 -> StartScriptNetwork(16) @0x19a816
-  // The H2 @0x19a7a6 stages s = u16@8 and h/b = the DATA (wear) array
-  // ([GS+0x344]; GetRealCosDataForNetwork(char,slot,1) @0x1a2cbc, OOB -> -1).
+  // The H2 @T 0x19a7a6 FIRST runs ReturnScriptCosData(char) @T 0x1a2f0c
+  // (SetCosData(char,0,-1,1) + (char,1,-1,1)), THEN stages s = s16@8 and
+  // h/b = GetRealCosDataForNetwork(char,slot,1) @T 0x1a2cbc — after the
+  // return both buy slots read -1 for an in-range char, so the send stages
+  // [char,-1,-1], never the pre-return costume.
   const rChar = s16(cmdU16(cmd, 8));
+  if (typeof ctx.gsState.returnScriptCosData === 'function') ctx.gsState.returnScriptCosData(rChar);
   const rH = typeof ctx.gsState.getRealCosDataForNetwork === 'function' ? ctx.gsState.getRealCosDataForNetwork(rChar, 0, 1) : -1;
   const rB = typeof ctx.gsState.getRealCosDataForNetwork === 'function' ? ctx.gsState.getRealCosDataForNetwork(rChar, 1, 1) : -1;
   ctx.eng.netFlag = false;
@@ -1701,9 +1743,10 @@ const GAME_CASE_HANDLERS = Object.freeze({
   199: rop6HandleChallengeCnt,
   200: rop6HandleSwitchSummary,
   201: rop6HandleFieldDiff,
+  202: rop6HandleGetCharProfile, 205: rop6HandleGetCharProfile,
   204: rop6HandleGetEpiState,
   211: rop6HandleCheckUseCursor,
-  213: rop6HandleTimer, 217: rop6HandleTimer, 218: rop6HandleTimer, 219: rop6HandleTimer,
+  213: rop6HandleTimer, 214: rop6HandleTimer, 215: rop6HandleTimer, 216: rop6HandleTimer, 217: rop6HandleTimer, 218: rop6HandleTimer, 219: rop6HandleTimer,
   220: rop6HandleGoalSet, 223: rop6HandleGoalSet,
   221: rop6HandleGoalShow,
   222: rop6HandleNoOp, // NoOp222 (advance; 13 corpus commands)
@@ -2078,6 +2121,15 @@ function rop6VmBuildChallengeState(st) {
   // (GetCosData @0x1a2c40 / GetRealCosDataForNetwork @0x1a2cbc, story O-legs).
   if (!st.gsState.getCosData) st.gsState.getCosData = (c, s, t) => st.defGs.getCosData(c, s, t);
   if (!st.gsState.getRealCosDataForNetwork) st.gsState.getRealCosDataForNetwork = (c, s, t) => st.defGs.getRealCosDataForNetwork(c, s, t);
+  // [m2-p6-core-vm-save-timer] the costume writes + ShowGoal + object-switch
+  // fallbacks (the save.js GameSwitch methods; a host override via gameState
+  // still wins): ChangeScriptCos's synchronous SetCosData legs, op248's
+  // ReturnScriptCosData, op221's GetShowGoal, ops122-126's span pools.
+  for (const name of ['setCosData', 'returnScriptCosData', 'getShowGoal', 'setShowGoal', 'getSwitchCharProfile',
+    'setSwitchObjMotion', 'getSwitchObjMotion', 'setSwitchObjDoorOpen', 'getSwitchObjDoorOpen',
+    'setSwitchObjOnAndMotion', 'getObjOnBit', 'setObjShowBit', 'getObjShowBit', 'setCurMap']) {
+    if (!st.gsState[name]) st.gsState[name] = (...args) => st.defGs[name](...args);
+  }
   // [p6-HT] op194's store had NO fallback (the pass slots never moved): T
   // case @0x19b4a6 sxtb's the fetched bytes 1/2/3 (sl/fp/sb @0x19b4a8-b0)
   // into SetSwitchPassChar(GS, c, on, mot) @0x1a1680; byte 0 is the popup

@@ -220,13 +220,32 @@ function planMainMenuBadges(hub, visible, counts) {
 
 function planMainMenuTexts(hub, counts, t5, anchRect) {
   return [
-    // [p6-TXT] RC2-04: rate = slot 1 (MainMenu::m_pnlComplateRateBG__OnDraw theater @0x1e22a4: SetNOLFontColor(1, ..) @0x1e22b8-cc;
-    // DrawString(w, h>>1, w, 0x14) right-aligned @0x1e22da-ee - the old 20 was that align byte); continue text = slot 1
-    // (m_pnlContinueInfoTextArea__OnDraw @0x1e263c: SetNOLFontColor(1, 0xff747475) @0x1e2706-18).
-    { role: 'rate', str: hub.rateText(counts.owned ?? 0, counts.total ?? 0), rect: anchRect('m_pnlComplateRateBG', ROP6_MAINMENU_CONTENT.rateText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: ROP6_MAINMENU_CONTRAST.rateFill, shadow: ROP6_MAINMENU_CONTRAST.rateShadow, minContrast: ROP6_MAINMENU_CONTRAST.minContrast },
+    // Rate (m_pnlComplateRateBG__OnDraw): SetCurFont(1) — slot 1, white
+    // ink, right-aligned (0x14) — the device values, not the [P6-UI-18]
+    // contrast override the continue line keeps. The SetNOLFontColor word
+    // 0xff808082 (@0x1905a0-a8) lands in the font outline register
+    // channel-swapped (R<->B, the EFont store layout), so the recorded
+    // outline is #828080: shadow = rop6SwapRgbChannels(0xff808082).
+    // Continue text = slot 1 (m_pnlContinueInfoTextArea__OnDraw @0x1e263c:
+    // SetNOLFontColor(1, 0xff747475) @0x1e2706-18).
+    { role: 'rate', str: hub.rateText(counts.owned ?? 0, counts.total ?? 0), rect: anchRect('m_pnlComplateRateBG', ROP6_MAINMENU_CONTENT.rateText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: 0xffffffff, shadow: 0xff828080 },
     ...(hub.continueText() ? [{ role: 'continue', str: hub.continueText(), rect: anchRect('m_pnlContinueInfoTextArea', ROP6_MAINMENU_CONTENT.contText.rect), size: 28, slot: 1, color: ROP6_MAINMENU_CONTRAST.continueFill, shadow: ROP6_MAINMENU_CONTRAST.continueShadow, minContrast: ROP6_MAINMENU_CONTRAST.minContrast }] : []),
+    // Point stays in the text plan for text-lane callers; the dock's
+    // digit lane owns it whenever `plan.pointDigits` is present (the
+    // text lane below skips the role then — never both).
     { role: 'point', str: t5.point, rect: anchRect('m_pnlPointArea', ROP6_MAINMENU_CONTENT.pointText.rect), size: 28, slot: 1, deviceAlign: 0x14, color: 0xffffffff, cash: true },
   ];
+}
+
+/** CashPointViewer point digits: image-set glyphs (base image + digit),
+ *  never a text run (`UIHelper_CashPointViewer::Draw @0x19ee80`). */
+function planMainMenuPointDigits(t5, anchRect) {
+  return {
+    str: t5.point,
+    rect: anchRect('m_pnlPointArea', ROP6_MAINMENU_CONTENT.pointText.rect),
+    set: 112,
+    baseImg: 2,
+  };
 }
 
 function planMainMenuBanners(visible, anchRect) {
@@ -285,10 +304,11 @@ export function planRoP6MainMenu(hub, counts = {}) {
     formId: 25,
     hasSave: hub.flags?.hasSave === true,
     bg: { set: sets.bg, data: 0, epi: sets.epi, placed: ROP6_MAINMENU_PLACED_SETS.has(sets.bg) },
-    contSpr: { set: sets.contSpr, data: 0, epi: sets.epi, rect: anchRect('m_pnlContinueInfoSprArea', ROP6_MAINMENU_CONTENT.contSpr.rect), placed: ROP6_MAINMENU_PLACED_SETS.has(sets.contSpr) },
+    contSpr: { name: 'm_pnlContinueInfoSprArea', set: sets.contSpr, data: 0, epi: sets.epi, rect: anchRect('m_pnlContinueInfoSprArea', ROP6_MAINMENU_CONTENT.contSpr.rect), placed: ROP6_MAINMENU_PLACED_SETS.has(sets.contSpr) },
     chrome,
     buttons,
     texts: planMainMenuTexts(hub, counts, t5, anchRect),
+    pointDigits: planMainMenuPointDigits(t5, anchRect),
     badges,
     mailBadge,
     t5,
@@ -346,7 +366,7 @@ function drawMainMenuImage(ctx, img, r) {
 function paintMainMenuSprite(ctx, images, item, opts = {}) {
   const dataIdx = item.data ?? item.frame ?? 0;
   if (typeof images?.drawSprite === 'function') {
-    return images.drawSprite({ set: item.set, data: dataIdx, rect: item.rect, centered: opts.centered === true, role: opts.role || item.key || '' });
+    return images.drawSprite({ set: item.set, data: dataIdx, rect: item.rect, centered: opts.centered === true, role: opts.role || item.key || '', name: item.name || item.sprite || null, clip: opts.clip ?? null });
   }
   const img = typeof images?.get === 'function' ? (images.get(item.set, dataIdx) ?? images.get(item.set, 0)) : null;
   return img ? drawMainMenuImage(ctx, img, item.rect) : 0;
@@ -365,12 +385,13 @@ function paintMainMenuPlate(ctx, b, out) {
 function paintMainMenuButton(ctx, images, b, out) {
   // [P6-UI-18] Try the steady state first, then every authored frame; only a
   // button whose whole set fails falls back to a native plate (never a
-  // hollow `strokeRect` wireframe).
+  // hollow `strokeRect` wireframe). Parts ride the touch-cell panel clip
+  // (the device container clip, e.g. episode [20,228,453,224]).
   let px = 0;
   const datas = [b.data, ...(Array.isArray(b.frames) ? b.frames : [])]
     .filter((v, i, arr) => Number.isInteger(v) && arr.indexOf(v) === i);
   for (const data of datas) {
-    px = paintMainMenuSprite(ctx, images, { ...b, data }, { role: b.key });
+    px = paintMainMenuSprite(ctx, images, { ...b, data }, { role: b.key, clip: b.touch ?? b.rect });
     if (px > 0) break;
   }
   if (px > 0) {
@@ -380,26 +401,70 @@ function paintMainMenuButton(ctx, images, b, out) {
   paintMainMenuPlate(ctx, b, out);
 }
 
+/** CashPointViewer digits in native dock order (after the point-area
+ *  BG, before the point-buy button): image-number lane when offered,
+ *  else the point text fallback in the same panel. */
+function paintMainMenuPointDigits(ctx, plan, images, out) {
+  if (!plan.pointDigits) return;
+  const px = typeof images?.drawImageNumber === 'function' ? Number(images.drawImageNumber(plan.pointDigits)) : 0;
+  if (px > 0) {
+    out.pointDigits = px;
+  } else if (typeof ctx.text === 'function') {
+    ctx.text(plan.pointDigits.str, plan.pointDigits.rect, { role: 'point', slot: 0, deviceAlign: 0x14, color: 0xffffffff });
+    out.texts += 1;
+  }
+}
+
 function paintMainMenuDock(ctx, plan, images, out) {
   const chromeList = Array.isArray(plan.chrome) ? plan.chrome : [];
   for (const c of chromeList) {
-    if (c.layer === 'bottomBg') out.real += paintMainMenuSprite(ctx, images, c, { role: c.key });
+    if (c.layer === 'bottomBg') out.real += paintMainMenuSprite(ctx, images, c, { role: c.key, clip: c.rect });
   }
   for (const b of plan.buttons) {
     if (ROP6_MAINMENU_BOTTOM_KEYS.has(b.key) && b.key !== 'pointbuy') paintMainMenuButton(ctx, images, b, out);
   }
+  // Native dock order: point-area BG, point digits, point-buy button,
+  // rate BG (the rate text follows in the text lane).
   for (const c of chromeList) {
-    if (c.layer === 'bottomChrome') out.real += paintMainMenuSprite(ctx, images, c, { role: c.key });
+    if (c.layer === 'bottomChrome' && c.key === 'pointAreaBg') out.real += paintMainMenuSprite(ctx, images, c, { role: c.key, clip: c.rect });
   }
+  paintMainMenuPointDigits(ctx, plan, images, out);
   for (const b of plan.buttons) {
     if (b.key === 'pointbuy') paintMainMenuButton(ctx, images, b, out);
+  }
+  for (const c of chromeList) {
+    if (c.layer === 'bottomChrome' && c.key !== 'pointAreaBg') out.real += paintMainMenuSprite(ctx, images, c, { role: c.key, clip: c.rect });
+  }
+}
+
+function withMainMenuTextClip(ctx, rect, fn) {
+  const canClip = ctx && typeof ctx.save === 'function' && typeof ctx.beginPath === 'function'
+    && typeof ctx.rect === 'function' && typeof ctx.clip === 'function' && typeof ctx.restore === 'function';
+  if (!canClip) return fn();
+  ctx.save();
+  try {
+    ctx.beginPath();
+    ctx.rect(Math.trunc(rect.x), Math.trunc(rect.y), Math.trunc(rect.w), Math.trunc(rect.h));
+    ctx.clip();
+    return fn();
+  } finally {
+    ctx.restore();
   }
 }
 
 function paintMainMenuTextsAndBadges(ctx, plan, out) {
   for (const t of plan.texts) {
-    if (typeof ctx.text === 'function') ctx.text(t.str, t.rect, { role: t.role, size: t.size, slot: t.slot, deviceAlign: t.deviceAlign, color: t.color, shadow: t.shadow, minContrast: t.minContrast });
-    else fillRect(ctx, { x: t.rect.x, y: t.rect.y, w: Math.min(Math.trunc(t.rect.w), 64), h: Math.min(Math.trunc(t.rect.h), 12) }, '#808082');
+    // The point digits already painted in the dock lane (image-number
+    // or its text fallback) — never both lanes for the same panel.
+    if (t.role === 'point' && plan.pointDigits) continue;
+    const paint = () => {
+      if (typeof ctx.text === 'function') ctx.text(t.str, t.rect, { role: t.role, size: t.size, slot: t.slot, deviceAlign: t.deviceAlign, color: t.color, shadow: t.shadow, minContrast: t.minContrast });
+      else fillRect(ctx, { x: t.rect.x, y: t.rect.y, w: Math.min(Math.trunc(t.rect.w), 64), h: Math.min(Math.trunc(t.rect.h), 12) }, '#808082');
+    };
+    // The rate panel (h35) crops the slot-0 line box (h45) on device:
+    // clip the run to its panel like the container does.
+    if (t.role === 'rate') withMainMenuTextClip(ctx, t.rect, paint);
+    else paint();
     out.texts += 1;
   }
   for (const b of plan.badges) {
@@ -441,9 +506,11 @@ export function paintRoP6MainMenu(ctx, plan, images = { get: () => null }) {
   if (!plan || plan.refusal) return { refusal: plan?.refusal ?? 'rop6-mainmenu-paint-no-plan' };
   const W = 1280;
   const H = 768;
-  fillRect(ctx, { x: 0, y: 0, w: W, h: H }, '#000000');
   const out = { bg: 0, real: 0, standin: 0, plates: 0, banners: 0, texts: 0, badges: 0, mailBadges: 0 };
-  const bgPx = paintMainMenuSprite(ctx, images, { set: plan.bg.set, data: plan.bg.data ?? 0, rect: { x: 0, y: 0, w: W, h: H } }, { centered: true, role: 'bg' });
+  // DrawBGSprite @0x191b49 blits the 1566x768 art at the origin under the
+  // viewport clip (never centre-fitted); the black plate is a cold-lane
+  // stand-in only, painted when the BG art itself fails.
+  const bgPx = paintMainMenuSprite(ctx, images, { set: plan.bg.set, data: plan.bg.data ?? 0, rect: { x: 0, y: 0, w: W, h: H } }, { centered: false, role: 'bg', clip: { x: 0, y: 0, w: W, h: H } });
   if (bgPx > 0) {
     out.bg = bgPx;
   } else {
@@ -456,7 +523,7 @@ export function paintRoP6MainMenu(ctx, plan, images = { get: () => null }) {
   }
   paintMainMenuDock(ctx, plan, images, out);
   if (plan.hasSave !== false && plan.contSpr && plan.contSpr.set >= 0) {
-    out.real += paintMainMenuSprite(ctx, images, { set: plan.contSpr.set, data: 0, rect: plan.contSpr.rect }, { role: 'contSpr' });
+    out.real += paintMainMenuSprite(ctx, images, { set: plan.contSpr.set, data: 0, rect: plan.contSpr.rect, name: plan.contSpr.name ?? null }, { role: 'contSpr', clip: plan.contSpr.rect });
   }
   paintMainMenuTextsAndBadges(ctx, plan, out);
   return out;

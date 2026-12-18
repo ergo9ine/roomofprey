@@ -98,8 +98,55 @@ function recordingCtx() {
     fillText: () => {},
     strokeText: () => {},
     measureText: (text) => ({ width: String(text).length * 8 }),
+    // Pixel readback surface for the vivid-light composite: identity CTM,
+    // destination pixels preset via `ctx._dstData` (RGBA, row-major).
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    setTransform: () => {},
+    transform: () => {},
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      if (ctx._dstData) data.set(ctx._dstData.subarray(0, data.length));
+      return { data, width: w, height: h };
+    },
+    putImageData(img, dx, dy) {
+      draws.push({ args: ['putImageData', img, dx, dy], alpha: ctx.globalAlpha, composite: ctx.globalCompositeOperation });
+    },
   };
   return { ctx, draws, fills };
+}
+
+/** Scratch-canvas mock: records the part render, serves source pixels. */
+function mockScratchCanvasClass(srcRgba) {
+  class MockScratchCtx {
+    constructor() {
+      this.globalAlpha = 1;
+      this.globalCompositeOperation = 'source-over';
+      this.filter = 'none';
+      this.drawn = [];
+      this.put = null;
+    }
+    setTransform() {}
+    transform() {}
+    translate() {}
+    scale() {}
+    rotate() {}
+    save() {}
+    restore() {}
+    clearRect() {}
+    fillRect() {}
+    drawImage(...args) { this.drawn.push(args); }
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) data.set(srcRgba, i);
+      return { data, width: w, height: h };
+    }
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; }
+    putImageData(img, dx, dy) { this.put = { img, dx, dy }; }
+  }
+  return class MockScratchCanvas {
+    constructor(w, h) { this.width = w; this.height = h; this.ctx = new MockScratchCtx(); }
+    getContext() { return this.ctx; }
+  };
 }
 
 function spriteAssets({ datas, links = [{ flags: 0 }] }) {
@@ -159,12 +206,12 @@ test('anti-hack: sprite data blends composite screen/multiply/color-dodge/lighte
   }
 });
 
-test('anti-hack: link blend selectors 0..7 composite through the PS map', () => {
+test('anti-hack: link blend selectors 0..6 composite through the PS map', () => {
   const expected = [
     'multiply', 'lighter', 'screen', 'color-dodge',
-    'hard-light', 'color-burn', 'overlay', 'hard-light', // vivid-light -> hard-light
+    'hard-light', 'color-burn', 'overlay',
   ];
-  for (let selector = 0; selector <= 7; selector += 1) {
+  for (let selector = 0; selector <= 6; selector += 1) {
     const links = [
       { flags: 0 },
       { flags: ROP5_LINKFLAG_BLEND, selector, amount: 100, index: 1 },
@@ -181,6 +228,49 @@ test('anti-hack: link blend selectors 0..7 composite through the PS map', () => 
     assert.ok(painted > 0, `selector ${selector}: sprite painted`);
     assert.equal(draws.length, 1, `selector ${selector}: exactly one blit`);
     assert.equal(draws[0].composite, expected[selector], `selector ${selector} composite`);
+  }
+});
+
+test('anti-hack: vivid-light (selector 7) blends per-pixel, never hard-light', () => {
+  const links = [
+    { flags: 0 },
+    { flags: ROP5_LINKFLAG_BLEND, selector: 7, amount: 100, index: 1 },
+  ];
+  const assets = spriteAssets({
+    datas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 1 }] }],
+    links,
+  });
+  const op = {
+    kind: 'sprite', stage: 'uiOverlay', x: 0, y: 0,
+    sprite: { setNo: 999, dataIdx: 0, cutIdx: 0 },
+  };
+  const rec = recordingCtx();
+  const dst = [200, 30, 90, 255];
+  const src = [16, 128, 240, 255];
+  rec.ctx._dstData = new Uint8ClampedArray(8 * 8 * 4);
+  for (let i = 0; i < rec.ctx._dstData.length; i += 4) rec.ctx._dstData.set(dst, i);
+  const prev = globalThis.OffscreenCanvas;
+  globalThis.OffscreenCanvas = mockScratchCanvasClass(src);
+  let painted = 0;
+  try {
+    painted = paintRoP5Scene(rec.ctx, { ops: [op], viewW: 960, viewH: 640 }, assets);
+  } finally {
+    globalThis.OffscreenCanvas = prev;
+  }
+  assert.ok(painted > 0, 'selector 7: sprite painted');
+  assert.equal(rec.draws.length, 1, 'selector 7: exactly one write-back blit');
+  assert.equal(rec.draws[0].composite, 'copy', 'selector 7: blended write-back, not a native composite');
+  assert.ok(!rec.draws.some((d) => d.composite === 'hard-light'), 'no hard-light fallback');
+  const scratch = rec.draws[0].args[0];
+  assert.equal(scratch.ctx.drawn.length, 1, 'part rendered once to scratch');
+  assert.deepEqual(scratch.ctx.drawn[0].slice(1), [0, 0, 8, 8], 'scratch render at the part rect');
+  assert.ok(scratch.ctx.put, 'blended pixels written to scratch');
+  const blended = scratch.ctx.put.img.data;
+  const expectedPx = dst.map((d, c) => (c < 3
+    ? Math.round(255 * rop5VividLightChannel(dst[c] / 255, src[c] / 255))
+    : 255));
+  for (let i = 0; i < blended.length; i += 4) {
+    assert.deepEqual([...blended.subarray(i, i + 4)], expectedPx, `vivid pixel ${i / 4}`);
   }
 });
 

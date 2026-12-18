@@ -14,14 +14,19 @@ import {
   rop5HudTouchStep,
 } from '../../../src/packs/rop5/ui/hud.js';
 import {
+  ROP5_CHOICE_INFO_RECT,
   ROP5_DIALOGUE_CLIP_SLACK_X,
   ROP5_DIALOGUE_CLIP_SLACK_Y,
   ROP5_HIGHLIGHT_COLORS,
   ROP5_TALK_BUTTONS,
+  SELECT_THREE_WIRING,
+  SELECT_TWO_WIRING,
   createRoP5TalkPressTracker,
   layoutRoP5Dialogue,
   lineColorsRoP5,
   paintRoP5Dialogue,
+  rop5ChoiceInfoRect,
+  rop5SelectWiringFor,
   rop5TalkButtonArt,
   rop5TalkButtonRect,
   rop5TalkPressStep,
@@ -579,4 +584,33 @@ test('P5-UI-25: hovered Intro button keeps native text and emits no synthetic gl
   assert.deepEqual(fills.map((e) => e.args), [[0, 0, 960, 640]], 'only the canvas clear fill');
   const idle = recordingCtx();
   assert.equal(rop5PaintTitleCalls(idle, list, new Map()).hovers, 0);
+});
+
+test('m2-p5: SelectTwo/Three wiring carries the native ev1 regs + thunks', () => {
+  const ev1 = (table) => table.filter((r) => r.ev === 1).map((r) => [r.reg, r.panel, r.code]);
+  assert.deepEqual(ev1(SELECT_TWO_WIRING), [
+    [60, 'pnlTouchAns0', 0x102d4c],
+    [61, 'pnlTouchAns1', 0x102d58],
+    [62, 'pnlInfoBut', 0x102d64],
+    [63, 'pnlTouch_IntuitionBtn1', 0x102d70],
+    [64, 'pnlTouch_IntuitionBtn2', 0x102d7c],
+  ]);
+  assert.deepEqual(ev1(SELECT_THREE_WIRING), [
+    [77, 'pnlTouchAns0', 0x102f0c],
+    [78, 'pnlTouchAns1', 0x102f18],
+    [79, 'pnlTouchAns2', 0x102f24],
+    [80, 'pnlInfoBut', 0x102f30],
+    [81, 'pnlTouch_IntuitionBtn1', 0x102f3c],
+    [82, 'pnlTouch_IntuitionBtn2', 0x102f48],
+    [83, 'pnlTouch_IntuitionBtn3', 0x102f54],
+  ]);
+  assert.equal(rop5SelectWiringFor(18), SELECT_TWO_WIRING);
+  assert.equal(rop5SelectWiringFor(19), SELECT_THREE_WIRING);
+  assert.equal(rop5SelectWiringFor(1), null);
+});
+
+test('m2-p5: native _pnlInfoBut rect is the blob rect for both select modes', () => {
+  assert.deepEqual(ROP5_CHOICE_INFO_RECT, { x: 0, y: 0, w: 160, h: 80 });
+  assert.equal(rop5ChoiceInfoRect(0), ROP5_CHOICE_INFO_RECT);
+  assert.equal(rop5ChoiceInfoRect(1), ROP5_CHOICE_INFO_RECT);
 });

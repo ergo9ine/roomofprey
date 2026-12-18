@@ -465,7 +465,10 @@ test('measured dist against a 1 GiB reference (no host limit applies; deploy tar
   // source-bytes / staticTotal arithmetic remain unchanged (TEXT_SHELL subtracted).
   // [Wave0 MOVE-BACK] styles.css 51552 -> 51613 (+61): the file itself changed in Wave 0
   // (Stage 1); dist-ships-source-bytes / staticTotal arithmetic remain unchanged (TEXT_SHELL subtracted).
-  const TEXT_SHELL = { 'index.html': 4546, 'styles.css': 51613, 'manifest.webmanifest': 469 };
+  // [MOVE-BACK] styles.css 51613 -> 51877 (+264): the tracked public/styles.css from
+  // commit c2883a122; dist-ships-source-bytes / staticTotal arithmetic remain unchanged
+  // (TEXT_SHELL subtracted).
+  const TEXT_SHELL = { 'index.html': 4546, 'styles.css': 51877, 'manifest.webmanifest': 469 };
   let textShellDistBytes = 0;
   for (const [k, lfBytes] of Object.entries(TEXT_SHELL)) {
     const src = fs.readFileSync(path.join(ROOT, 'public', k));

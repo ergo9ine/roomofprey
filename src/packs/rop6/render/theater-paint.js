@@ -141,8 +141,11 @@ export function roP6TheaterSelCountText(n) {
 // ---------------------------------------------------------------------------
 
 /** VSBar1::Draw @0x208870 thumb fill colour (movw/movt 0xff8cb7c8
- *  @0x2088f6/@0x2088fc; the port treats engine fills as ARGB, cover.js). */
-export const ROP6_THEATER_THUMB_ARGB = 0xff8cb7c8;
+ *  @0x2088f6/@0x2088fc). The immediate's little-endian stored bytes are
+ *  c8 b7 8c ff, and the engine fill reads them R=c8,G=b7,B=8c (the same
+ *  FillAlphaRect byte packing as fade.js), so the ARGB word the port
+ *  paints is 0xffc8b78c — oracle-verified (#c8b78c). */
+export const ROP6_THEATER_THUMB_ARGB = 0xffc8b78c;
 
 /** Stand-in label bands of the host painter (app.js rop6TmPaint: 20px sans,
  *  row label baseline `y+28`, slot text baseline `y+20`; plus ~6 px descent).

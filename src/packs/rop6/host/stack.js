@@ -204,7 +204,7 @@ function installHubHost(c) {
     canvas: c.canvas, ctx2d: c.ctx2d, boot: c.boot, assetsHost: c.assetsHost, gate: c.gate, token: c.token, patchPolicy: c.patchPolicy, titleHosts: c.titleHosts, hostState: c.hostState, notify: c.notify,
     fetchBytes6: c.fetchBytes6, fetchJson6: c.fetchJson6,
     rop6FetchForm: c.rop6FetchForm, rop6FormWait: c.rop6FormWait, rop6InfoEnsure: c.rop6InfoEnsure, rop6FetchMenuForms: c.rop6FetchMenuForms, rop6DsSet: c.rop6DsSet, refusalOf: c.refusalOf,
-    rop6Txt: c.rop6Txt, rop6TxtFontReady: c.rop6TxtFontReady, rop6TxtDraw: c.rop6TxtDraw, rop6PpText: c.rop6PpText, rop6PaintCtxOf: c.rop6PaintCtxOf, rop6VpfSteadyBlit: c.rop6VpfSteadyBlit,
+    rop6Txt: c.rop6Txt, rop6TxtFontReady: c.rop6TxtFontReady, rop6TxtDraw: c.rop6TxtDraw, rop6PpText: c.rop6PpText, rop6PaintCtxOf: c.rop6PaintCtxOf, rop6VpfSteadyBlit: c.rop6VpfSteadyBlit, rop6VpfSettledBlit: c.rop6VpfSettledBlit,
     paintShopOp: (...args) => c.rop6Vpf2PaintShopOp(...args), rop6Ph2Landed: c.rop6Ph2Landed,
     robustHost: c.rb,
     ensurePlay: (...args) => c.playSessionHost.rop6EnsurePlay(...args),
@@ -324,7 +324,7 @@ function installIngameHosts(c) {
     canvas: c.canvas, ctx2d: c.ctx2d, assetsHost: c.assetsHost, hostState: c.hostState, rop6HostState: c.hostState, patchPolicy: c.patchPolicy,
     rop6FetchForm: c.rop6FetchForm, rop6DsSet: c.rop6DsSet, rop6PpCss: c.rop6PpCss, rop6PpRect: c.rop6PpRect, rop6PpText: c.rop6PpText,
     rop6Txt: c.rop6Txt, rop6TxtDraw: c.rop6TxtDraw, rop6TxtFontReady: c.rop6TxtFontReady, rop6TxtFormRect: c.rop6TxtFormRect, rop6UiArtHost: c.rop6UiArtHost,
-    rop6PaintCtxOf: c.rop6PaintCtxOf, rop6VpfSteadyBlit: c.rop6VpfSteadyBlit, rop6VpfImages: c.rop6VpfImages, rop6VpfSpriteSets: c.rop6VpfSpriteSets, rop6VpfSpriteEnsure: c.rop6VpfSpriteEnsure, rop6VpfImageEnsure: c.rop6VpfImageEnsure,
+    rop6PaintCtxOf: c.rop6PaintCtxOf, rop6VpfSteadyBlit: c.rop6VpfSteadyBlit, rop6VpfSettledBlit: c.rop6VpfSettledBlit, rop6VpfImages: c.rop6VpfImages, rop6VpfSpriteSets: c.rop6VpfSpriteSets, rop6VpfSpriteEnsure: c.rop6VpfSpriteEnsure, rop6VpfImageEnsure: c.rop6VpfImageEnsure,
     rop6SpriteMap: c.rop6SpriteMap, rop6PortraitImgCache: c.rop6PortraitImgCache, rop6Vpf2EnsureSet: c.rop6Vpf2EnsureSet, rop6Vpf2EnsureImage: c.rop6Vpf2EnsureImage,
     rop6ApplyOptionIntent: c.rop6ApplyOptionIntent, rop6CollectionHosts: c.rop6CollectionHosts, rop6CollectionSound: c.rop6CollectionSound, rop6CostumeSound: c.rop6CostumeSound,
     rop6EnterMainMenu: c.rop6EnterMainMenu, rop6PopupMountReady: c.rop6PopupMountReady, rop6PopupOpen: c.rop6PopupOpen, rop6SummarySound: c.rop6SummarySound, rop6UiSound: c.rop6UiSound,
@@ -378,6 +378,7 @@ function installSessionHosts(c) {
     getMode: () => c.mode,
     setMode: (value) => { c.mode = value; },
     getTitleHosts: () => c.titleHosts,
+    getTkRun: () => c.tkRun,
   });
   c.playSessionHost = playSessionHost;
   for (const key of ['rop6EnsurePlay', 'rop6DeferEntryFire', 'rop6WarmOwedArt', 'rop6PumpOwedEntryFire', 'rop6GameStartAudio', 'rop6EnterPlay']) c[key] = playSessionHost[key];

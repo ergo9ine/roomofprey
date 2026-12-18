@@ -91,8 +91,11 @@ export function planRoP6MissionPaint(screen, opts) {
   const rectOf = (m) => (typeof o.rectOf === 'function' ? o.rectOf(m.off) : null) || ROP6_MISSION_ANCHORED_RECTS[m.name] || ROP6_MISSION_BOTTOM_RECTS[m.name] || m.rect;
   const byName = (name) => rectOf(memberByName(name));
 
-  // Background bands, regOrder paint order (ids 1..3, 5, 26).
-  for (const name of ['m_sgBackGround', 'm_sgMissionBG', 'm_sgMissionInfoAreaBG', 'm_sgMissionTitleBoundLine', 'm_sgBottomInfoAreaBG']) {
+  // Background bands, regOrder paint order (ids 1..3, 5, 26). The
+  // m_sgBackGround/m_sgMissionBG bands are steady-blitted by the host
+  // before plan execution (ingame-menus VPF lane), so the plan omits them
+  // — drawing them here again would double-paint both bands.
+  for (const name of ['m_sgMissionInfoAreaBG', 'm_sgMissionTitleBoundLine', 'm_sgBottomInfoAreaBG']) {
     const m = memberByName(name);
     ops.push({ t: 'blob', name, off: m.off, ...rectOf(m), rectProof: 'blob' });
   }
@@ -239,7 +242,7 @@ export function paintRoP6MissionPlan(plan, target, art) {
           fail(op, `rop6-mission-blob-missing-${op.off}`);
           continue;
         }
-        target.blitBlob(op.off, op.x, op.y, { w: op.w, h: op.h });
+        target.blitBlob(op.off, op.x, op.y, { w: op.w, h: op.h, clip: { x: op.x, y: op.y, w: op.w, h: op.h } });
         painted.blob += 1;
       } else {
         fail(op, `rop6-mission-unknown-op-${op.t || '?'}`);

@@ -124,10 +124,10 @@ function rop3TitleActivate(c, target) {
 function rop3TitleStartMenuInit(c) {
   const peek = c.state.session.host.saves.peekStoredRun();
   c.state.session.titleRead.hasKg = peek.hasKg;
-  if (!peek.hasDg) return;
   const g = c.rop3.session.game;
   try {
     if (peek.profile) applyProfileSave(g, c.rop3.session.profile, peek.profile, { full: true });
+    if (!peek.hasDg) return; // Gallery-only saves never create a Continue checkpoint.
     c.importRoP3RunRecord({ run: peek.run }, { full: true, mode0: true });
     if (Number.isInteger(peek.run?.miniMapIdx)) g.miniMapIdx = peek.run.miniMapIdx & 0xff; // [P3-C31] StartMenu_initVal @0x8ef58 loadDGameData(0) -> @0x4dfac
     if (Number.isInteger(peek.run?.heroChar)) g.heroChar = peek.run.heroChar;
@@ -224,14 +224,19 @@ function rop3FrontAudio(c, kind) {
  */
 function rop3FrontCashBank(c) {
   let cash = { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0] };
-  try { cash = c.state.session.host.saves.loadCashData(); } catch { /* expected: fresh lanes */ }
+  try { cash = c.state.session.host.saves.loadCashData(); } catch { cash.readFailed = true; }
   if (c.state.session.host?.net?.globals && Array.isArray(cash.svAnswers)) {
     c.state.session.host.net.globals.svAnswers = [...cash.svAnswers];
   }
   let itemSlots = [];
-  try { itemSlots = [...(c.state.session.host.saves.peekStoredRun()?.item?.itemSlots ?? [])]; } catch { /* expected: fresh saves keep an empty bag */ itemSlots = []; }
-  if (c.rop3.session?.game) c.rop3.session.game.itemSlots = [...itemSlots];
-  return { ...cash, itemSlots };
+  try {
+    const saved = c.state.session.host.saves.peekStoredRun();
+    if (saved?.readFailed) cash.readFailed = true;
+    itemSlots = [...(saved?.item?.itemSlots ?? [])];
+  } catch { cash.readFailed = true; }
+  if (!cash.readFailed && c.rop3.session?.game) c.rop3.session.game.itemSlots = [...itemSlots];
+  // An empty bag is a valid purchase target. A failed read must block the grant.
+  return { ...cash, itemSlots: cash.readFailed ? null : itemSlots };
 }
 
 /**
@@ -1822,6 +1827,7 @@ function buildRop3HostCtx(c, session) {
     gameTickMs: 50,
     now: () => c.rop3WallNow(),
     content: () => c.state.art.content,
+    endSections: c.rop3.session.endSections,
     assets: () => c.state.art.hostArt,
     touch: () => c.state.art.touchLayouts,
     hudTouch: () => c.state.art.touchLayouts?.['td/T_D_IG'] ?? null,
@@ -1854,10 +1860,7 @@ function rop3ClearRunFx(c) {
  */
 function rop3WipeProfileEndings(c) {
   c.rop3.session.profile.endings = new Array(c.rop3.session.profile.endings?.length ?? 4).fill(0);
-  try { c.state.session.host.saves.saveProfile(c.rop3.session.exportProfile()); } catch (error) {
-    /* expected: a wiped ending bank still reports a failed meta write */
-    c.canvas.dataset.rop3SaveError = String(error?.message ?? error);
-  }
+  // writeFreshRun commits this reset together with kg_h, even on a storage fault.
 }
 
 /**
@@ -1906,6 +1909,9 @@ function buildRop3RunDriver(c, session, host) {
   return createRoP3RunDriver({
     session,
     saves: host.saves,
+    // A failed restart may already have cleared the in-memory gameplay bank.
+    // Reload the last committed save before accepting a new title action.
+    onSaveError: (message) => c.shell?.showFrameError?.(message),
     // [P3-S21-10] StartMenu_select only installs lw3 (@0x8ee28); the next
     // host frame runs LoadFrame_Process and its Render (see stageRoP3Opening).
     newGame: () => c.stageRoP3Opening(),
@@ -1950,7 +1956,10 @@ function rop3FrontSeam(c) {
     frontKgExists: () => rop3FrontKgExists(c),
     frontMainSel: () => rop3FrontMainSel(c),
     frontResetMainFrame: () => c.rop3.resetMainFrame(),
-    netPurchaseBank: () => ({ itemSlots: c.state.session.host.front.cashBag() }), // the it_e bag CashMain loaded (saveType(1) source)
+    netPurchaseBank: () => {
+      const itemSlots = c.state.session.host.front.cashBag();
+      return { itemSlots, readFailed: itemSlots === null };
+    },
   };
 }
 

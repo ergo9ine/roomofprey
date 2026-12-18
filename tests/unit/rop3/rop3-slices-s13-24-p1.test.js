@@ -2775,6 +2775,8 @@ test('the mode-0 reset keeps the pause latch instead of forcing it to 0', () => 
   const clock = createRoP3PlayClock();
   clock.paused = 1;
   const c = createFreshHost(clock, { playTimeMs: 0, swMissionBytes: [] });
+  const storage = memStorage();
+  c.state.session.hostCtx.storage = storage;
   // The loadDataType(0/3) fresh leg runs resetRun before the fresh trio; the
   // default saves adapter asks the session seam for the RAM bundle.
   c.state.session.sessionObj.saveGameState = () => ({
@@ -2783,6 +2785,7 @@ test('the mode-0 reset keeps the pause latch instead of forcing it to 0', () => 
     item: { itemSlots: [] },
   });
   c.state.session.runDriver.prepare('gameinit');
+  assert.ok(storage.getItem('roomofprey3.save.run'), 'the reset committed before the result card');
   assert.equal(clock.paused, 1, 'PlaytimeInit @0x4f79c clears the bank, not +0x68');
   assert.equal(clock.runMs, 0, 'the 64-bit bank is cleared');
 });

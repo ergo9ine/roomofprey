@@ -74,7 +74,7 @@
 import { rop5UiError } from '../core/errors.js';
 import { ROP5_TITLE_BGM_ID } from '../core/audio.js';
 import { roP5AnchoredLayout, roP5ClipToSurface } from '../core/coords.js';
-import { ROP5_TOUCH_PRESS, ROP5_TOUCH_RELEASE, touchType } from './input.js';
+import { ROP5_TOUCH_MOVE, ROP5_TOUCH_PRESS, ROP5_TOUCH_RELEASE, touchType } from './input.js';
 import { PackError } from '../../../platform/primitives/errors.js';
 import { createFormStack } from '../../../platform/ui-stack/form-stack.js';
 import {
@@ -86,6 +86,7 @@ import {
   ROP5_FORM_COLLECTION_MAIN,
   ROP5_FORM_COLLECTION_INTRO,
   ROP5_FORM_COLLECTION_COMMON,
+  ROP5_FORM_COMMON_INFO,
   ROP5_TOUCH_ACTIVATE,
   ROP5_SYS_TOUCH_ACTIVATE,
   ROP5_GAMEMENU_STATE,
@@ -138,9 +139,12 @@ import {
   roP5CollectionViewRows,
   rop5CollectionIntroItems,
   roP5CollectionActivate,
+  rop5CollectionCommonPress,
+  COLLECTION_COMMON_WIRING,
   ROP5_COLLECTION_INTRO_APPEAR_TICKS,
   ROP5_COLLECTION_INTRO_SOUND_ID,
   ROP5_EXTRA_CLOSE_TICKS,
+  ROP5_EXTRA_CATEGORY,
   ROP5_EXTRA_HUB_FORM,
   buildRoP5ExtraState,
   createRoP5ExtraView,
@@ -194,6 +198,7 @@ import {
   createRoP5WorldMapView,
   rop5WorldMapRows,
   rop5WorldMapActivate,
+  rop5WorldMapTick,
 } from './worldmap.js';
 
 export { ROP5_OFFLINE_SCREENS };
@@ -260,7 +265,7 @@ export const ROP5_ROUTER_SCREENS = Object.freeze({
     vmScreen: true,
     optionalModel: true,
     enter: 'router case 3: ShowForm(0x30) @0x160110 (local-progression Extra pages F48..F52; 0 NetCB)',
-    build: (model) => createRoP5ExtraView(model ?? null),
+    build: (model, opts) => createRoP5ExtraView(model ?? null, opts ?? {}),
     rowsFn: (view, w, h) => rop5ExtraRows(view, w, h),
     viewActivate: rop5ExtraActivate,
     activate: ROP5_TOUCH_ACTIVATE,
@@ -443,6 +448,10 @@ const ROP5_MODAL_ROUTER_SCREENS = Object.freeze(new Set([
 export const ROP5_ROUTE_CLOSE_TICKS = 8;
 export const ROP5_GAMEMENU_CLOSE_TICKS = 20;
 export const ROP5_COLLECTION_TAB_CLOSE_TICKS = 10;
+/** Form 15 page-scroll latch (`__ProcPageScroll` @0x12d3ae): the opening
+ *  scroll keeps the `[form+0x13d]` latch set, so Left/RightPageBtn taps
+ *  are ignored (no step, no sound 34) until it clears. */
+export const ROP5_COLLECTION_DETAIL_SCROLL_LATCH_TICKS = 60;
 
 /** Deterministic router clock read: a non-negative integer tick or 0. */
 function tickCountOf(value) {
@@ -861,7 +870,9 @@ function routerRowHit(frame, x, y) {
   let best = null;
   for (const row of frame.rows) {
     if (row?.kind === 'route-node' && (row.clickable === false || row.nodeKind === 0)) continue;
-    const r = row.rect;
+    // A row may narrow its touch area below the layout rect (e.g. the
+    // Extra ending/achievement icon touch panel): hit-test there.
+    const r = row.hitRect ?? row.rect;
     if (!(x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)) continue;
     if (!best) {
       best = row;
@@ -930,6 +941,11 @@ function normalizeExtraViewTicks(view) {
   });
 }
 
+/** Form id a vm screen actually shows (Extra page views ride their page). */
+function vmOpenFormIdOf(view, spec) {
+  return Number.isInteger(view?.formId) ? view.formId : spec.formId;
+}
+
 function routerOpenVmScreen(rt, screen, spec, ctx) {
   let model = ctx.model;
   if (!model && screen === 'extra') model = resolveExtraState(rt);
@@ -940,8 +956,15 @@ function routerOpenVmScreen(rt, screen, spec, ctx) {
   }
   const surfW = rt.surface?.width ?? 960;
   const surfH = rt.surface?.height ?? 640;
-  const built = spec.build(model ?? {});
-  const view = screen === 'extra' ? normalizeExtraViewTicks(built) : built;
+  const built = spec.build(model ?? {}, ctx.viewOpts);
+  // Form 35 opens in its entry state (state 1: SET_422 vignette corners
+  // + arrows only, no SET_423 backdrop) and settles to rest at tick 36
+  // (the pin indicators start from that tick in worldmap-paint).
+  const view = screen === 'extra'
+    ? normalizeExtraViewTicks(built)
+    : (screen === 'worldmap' && built && typeof built === 'object'
+      ? { ...built, state: 1, tick: 0 }
+      : built);
   const native = spec.anchorRegs ? routerAnchoredVmRects(rt, spec, surfW, surfH) : {};
   const rects = { ...native, ...(ctx.rects ?? {}) };
   const frame = {
@@ -961,7 +984,7 @@ function routerOpenVmScreen(rt, screen, spec, ctx) {
     bgmTick: 0,
   };
   pushRouterFrame(rt.formStack, frame);
-  routerRecord(rt, { fx: 'open', screen, formId: spec.formId, portBacked: true, vmScreen: true });
+  routerRecord(rt, { fx: 'open', screen, formId: vmOpenFormIdOf(view, spec), portBacked: true, vmScreen: true });
   return { opened: true, screen, rows: frame.rows };
 }
 
@@ -1408,6 +1431,22 @@ function routerCloseForm(rt, screen) {
     return frame.screen;
   });
   return Object.freeze({ closed: true, removed: Object.freeze(removed) });
+}
+
+/** Per-form teardown (`cflUiForm::SetDead` @0x1a0634): remove exactly the
+ *  named frame and nothing above it — the engine kills one form window
+ *  without touching the forms shown over it (the route-close commit and
+ *  the GameMenu collection hop already remove a buried frame this way). */
+function routerTeardownForm(rt, screen) {
+  const frames = routerFrames(rt);
+  const idx = frames.map((f) => f.screen).lastIndexOf(screen);
+  if (idx < 0) return Object.freeze({ closed: false, removed: Object.freeze([]) });
+  const frame = frames[idx];
+  if (frame?.screen === 'extra') routerCloseExtra(rt, frame);
+  if (frame?.screen === 'collection') routerPersistCollectionRead(rt, frame);
+  removeRouterFrameAt(rt.formStack, idx);
+  routerRecord(rt, { fx: 'close', screen: frame.screen, via: 'teardownForm' });
+  return Object.freeze({ closed: true, removed: Object.freeze([frame.screen]) });
 }
 
 /** [p5-S11] cflUi::CloseUI @0x199b4e (vtbl+0x14): every mounted form goes (SystemMenu exit-4 arm @0x151f0a, intro
@@ -2182,6 +2221,48 @@ function routerApplyExtraSelect(rt, frame, fx) {
   routerRecord(rt, { fx: 'extra-select', category: fx.category, index: fx.index });
 }
 
+/**
+ * Ending-replay dispatch (`OnEventProc_ReplayBtn` @0x130940): the native
+ * callback stores `s_isReplayEnding=1` + the selected ending index, then
+ * `Disappear` @0x130fac hands the menu state to `Run_ReplayChapter`
+ * @0x183a10. The port mirrors the channel route taps use: tear the Extra
+ * frame down and publish `hostTransitions.enterGame` for the session to
+ * open the chapter Intro (whose RBB replay leg is `__Proc_Replay`). The
+ * chapter node comes from the ending item when the host model carries
+ * one; SET_12 itself has no chapter field (s16@+4/+6 are icon kinds), so
+ * an underived node refuses BY NAME instead of guessing.
+ */
+function routerExtraReplayNode(item, fx) {
+  if (Number.isInteger(fx.node)) return fx.node;
+  if (Number.isInteger(item?.node)) return item.node;
+  if (Number.isInteger(item?.chapter)) return item.chapter;
+  return null;
+}
+
+function routerStartExtraReplay(rt, frame, fx) {
+  const item = frame?.vmView?.categories?.[ROP5_EXTRA_CATEGORY.ENDING]?.items?.[fx.index] ?? null;
+  const node = routerExtraReplayNode(item, fx);
+  routerClose(rt);
+  rt.hostTransitions.enterGame = Object.freeze({
+    node,
+    chapter: node,
+    replayEnding: fx.index,
+    title: fx.title ?? item?.title ?? null,
+    via: 'OnEventProc_ReplayBtn @0x130940 -> Disappear @0x130fac',
+    runVia: 0x183a10,
+  });
+  routerRecord(rt, {
+    fx: 'replay-start', category: fx.category, index: fx.index, node,
+    title: fx.title ?? item?.title ?? null, runVia: 0x183a10,
+  });
+  if (node === null) {
+    routerRecord(rt, {
+      fx: 'refusal',
+      reason: `rop5-extra-replay-node-unproven (ending ${fx.index} carries no chapter/node; SET_12 s16@+4/+6 are icon kinds @0x131892, the ending->chapter edge is server-fed)`,
+    });
+  }
+}
+
 function routerApplyExtraMetaFx(rt, frame, fx) {
   if (fx.type === 'extra-folder') {
     routerRecord(rt, { fx: 'extra-folder', category: fx.category, folder: fx.folder });
@@ -2189,6 +2270,7 @@ function routerApplyExtraMetaFx(rt, frame, fx) {
   }
   if (fx.type === 'extra-replay') {
     routerRecord(rt, { fx: 'extra-replay', category: fx.category, index: fx.index, title: fx.title ?? null });
+    routerStartExtraReplay(rt, frame, fx);
     return true;
   }
   if (fx.type === 'extra-kakao-story') {
@@ -2545,11 +2627,82 @@ function routerCommitCollectionPendingTab(rt, frame) {
   return view;
 }
 
+/** Native Form 58 file-scroll reg for a page row (CharForm 67/68, OtherForm 73/74). */
+function routerCollectionFileScrollReg(frame, row) {
+  const other = frame.collection?.formId === 57;
+  if (row.kind === 'prev') return other ? 73 : 67;
+  if (row.kind === 'next') return other ? 74 : 68;
+  return null;
+}
+
+/** Form 15 CancelBtn (reg 27): ui_sound(36), then SetDead(15)
+ *  (probe-verified in the guest oracle), closing the port's detail
+ *  tab through the collection close path back to its origin screen.
+ *  Returns the dispatch result, or null when not a detail cancel. */
+function routerDispatchCollectionDetailCancel(rt, frame, row) {
+  if (frame.collection?.tab !== 'detail' || row.kind !== 'cancel') return null;
+  routerGenericEffects(rt, [{ type: 'sound', id: 36 }]);
+  // The manager stack reopens under the next CommonInfo show (the
+  // guest re-shows Form 15 over the freshly restored `[12, sub, 58]`
+  // stack): remember the cancel so the next detail open paints the
+  // composite stack instead of the standalone reader.
+  rt.collectionDetailCancelled = true;
+  frame.collectionBeforeDetail = null;
+  routerRecord(rt, { fx: 'collection-detail-close', formId: ROP5_FORM_COMMON_INFO });
+  routerHandleCollectionClose(rt, frame);
+  return {
+    panel: row.panel,
+    fx: Object.freeze([{ type: 'sound', id: 36 }, { type: 'collection-detail-close', formId: ROP5_FORM_COMMON_INFO }]),
+  };
+}
+
+function routerRecordCollectionCommonPress(rt, row) {
+  if (!Number.isInteger(row.commonReg)) return;
+  const wired = COLLECTION_COMMON_WIRING.find((w) => w.reg === row.commonReg && w.event === 1);
+  if (wired) {
+    routerRecord(rt, { fx: 'collection-common-press', reg: row.commonReg, role: wired.role, panel: row.panel });
+  }
+}
+
+/** Page-scroll latch: while the opening scroll runs, the Form 15
+ *  page buttons ignore the tap entirely (no step, no sound). */
+function routerCollectionDetailLatched(prevView, row) {
+  return (row.kind === 'detail-prev' || row.kind === 'detail-next')
+    && prevView?.tab === 'detail'
+    && tickCountOf(prevView.subformTick) < ROP5_COLLECTION_DETAIL_SCROLL_LATCH_TICKS;
+}
+
+/** A reader re-shown after a cancel paints over the restored manager
+ *  stack (`[12, sub, 58]` under Form 15); the first show after a fresh
+ *  collection open stands alone. */
+function routerTrackCollectionDetailOpen(rt, frame, prevView, view) {
+  if (view.tab !== 'detail' || prevView?.tab === 'detail') return;
+  if (rt.collectionDetailCancelled !== true) return;
+  rt.collectionDetailCancelled = false;
+  frame.collection = Object.freeze({
+    ...view,
+    detailOverManager: true,
+    detailUnderTab: prevView?.tab ?? 'intro',
+    detailUnderFormId: prevView?.formId ?? 55,
+  });
+}
+
 function routerDispatchCollectionRow(rt, frame, row) {
   // A locked tile, an out-of-range page button etc. all come back as DATA
   // refusals, never a throw (`rop5-collection-item-locked` @0x12ac62).
   const prevView = frame.collection;
-  const { view: activated, fx } = roP5CollectionActivate(frame.collection, row);
+  const detailCancel = routerDispatchCollectionDetailCancel(rt, frame, row);
+  if (detailCancel) return detailCancel;
+  if (routerCollectionDetailLatched(prevView, row)) {
+    return { panel: row.panel, fx: Object.freeze([]) };
+  }
+  const fileScrollReg = routerCollectionFileScrollReg(frame, row);
+  const { view: activated, fx } = fileScrollReg !== null
+    // Page rows ARE the native file-scroll buttons: route through the
+    // Form 58 wiring (`__SetScrollValue(2, dir)`), not a port invention.
+    ? rop5CollectionCommonPress(frame.collection, fileScrollReg)
+    : roP5CollectionActivate(frame.collection, row);
+  routerRecordCollectionCommonPress(rt, row);
   const pending = routerBeginCollectionPendingTab(rt, frame, row, activated, fx);
   if (pending) return pending;
   const subformChanged = activated.tab !== prevView?.tab || activated.formId !== prevView?.formId;
@@ -2564,6 +2717,7 @@ function routerDispatchCollectionRow(rt, frame, row) {
       routerCollectionLeaveCharacterRead(rt, frame, prevView);
     }
   }
+  routerTrackCollectionDetailOpen(rt, frame, prevView, view);
   const surfW = rt.surface?.width ?? frame.formW;
   const surfH = rt.surface?.height ?? frame.formH;
   frame.rows = roP5CollectionViewRows(view, surfW, surfH);
@@ -2713,8 +2867,18 @@ function routerFeedPressRoute(rt, frame, row, x, y) {
   return null;
 }
 
+function routerColumnTouchRow(frame, row) {
+  return frame.screen === 'insight' && row
+    && (row.panel === 'pnlLeftTouch' || row.panel === 'pnlRightTouch');
+}
+
 function routerFeedPress(rt, frame, row, x, y) {
-  frame.down = row ? { panel: row.panel, x } : null;
+  frame.down = row ? { panel: row.panel, x, y } : null;
+  if (routerColumnTouchRow(frame, row)) {
+    // `MoveLRPanel` press leg (@0x17df6c): anchor the column drag.
+    const result = routerDispatchVmRow(rt, frame, row, { x, y, touchType: 1 });
+    return { handled: false, frame: frame.screen, panel: row.panel, result, touchType: touchType(ROP5_TOUCH_PRESS, true) };
+  }
   rt.pressedPanel = row ? row.panel : null;
   if (frame.screen === 'route' && row?.kind === 'route-node'
     && row.clickable !== false && row.nodeKind !== 0 && Number.isInteger(row.nodeIndex)) {
@@ -2732,7 +2896,16 @@ function routerFeedPress(rt, frame, row, x, y) {
   return { handled: false, frame: frame.screen, touchType: type };
 }
 
-function routerFeedMove(rt, frame, row, x, _y) {
+function routerFeedMove(rt, frame, row, x, y) {
+  if (frame.screen === 'insight' && frame.down
+    && (frame.down.panel === 'pnlLeftTouch' || frame.down.panel === 'pnlRightTouch')) {
+    // `MoveLRPanel` move leg: |deltaY| > 30 fires PressUpDown.
+    const downRow = frame.rows.find((r) => r.panel === frame.down.panel) ?? row;
+    if (downRow) {
+      const result = routerDispatchVmRow(rt, frame, downRow, { x, y, touchType: 2 });
+      return { handled: true, frame: frame.screen, panel: downRow.panel, result, touchType: touchType(ROP5_TOUCH_MOVE, true) };
+    }
+  }
   if (frame.routePending) {
     const pending = frame.routePending;
     if (pending.kind === 'scrollbar') {
@@ -2938,6 +3111,51 @@ function routerTickCollectionFrame(rt, frame) {
   }
 }
 
+/** Form 35 entry length: pins start ticking 36 form ticks into the opening. */
+const ROP5_WORLDMAP_ENTRY_TICKS = 36;
+
+/** Entry-settle music leg (guest-verified order): two BGM stops, the
+ *  evt_sound 11 jingle, another stop, then BGM 11 (the map theme). */
+function routerWorldmapEntryMusic(rt) {
+  const audio = rt.audio;
+  if (!audio) return;
+  const stopBgm = () => {
+    try {
+      if (typeof audio.playAudioEvent === 'function') audio.playAudioEvent({ k: 'chStopBgm', ch: 0 });
+      else if (typeof audio.stopBgm === 'function') audio.stopBgm(0);
+    } catch { /* expected: best-effort UI audio, like routerRunSound */ }
+  };
+  stopBgm();
+  stopBgm();
+  try {
+    audio.playAudioEvent?.({ k: 'evtPlaySound', bus: 0, ch: 0, id: 11, vol: 100, loopArg: 0, frames: 0, period: 0 });
+  } catch { /* expected: best-effort UI audio */ }
+  stopBgm();
+  try {
+    if (typeof audio.playBgmBySheetId === 'function') audio.playBgmBySheetId(11);
+    else audio.playAudioEvent?.({ k: 'chPlayBgm', id: 11, ch: 0, loop: 1 });
+  } catch { /* expected: best-effort UI audio */ }
+  routerRecord(rt, { fx: 'worldmap-entry-music', bgmId: 11 });
+}
+
+/** One router tick of the world-map view: entry fade-in (state 1 until
+ *  tick 36, then rest + entry music), select pan, and exit zoom/fade
+ *  staging (`rop5WorldMapTick`, the ui/worldmap.js state machine). */
+function routerTickWorldmapFrame(rt, frame) {
+  if (frame.screen !== 'worldmap' || !frame.vmView) return;
+  const view = frame.vmView;
+  const before = { camX: view.camX, camY: view.camY, state: view.state };
+  rop5WorldMapTick(view, { liveStaging: true });
+  view.tick = frame.tick;
+  const entryDone = view.state === 1 && frame.tick >= ROP5_WORLDMAP_ENTRY_TICKS;
+  if (entryDone) view.state = 0;
+  if (view.camX !== before.camX || view.camY !== before.camY || view.state !== before.state) {
+    const spec = ROP5_ROUTER_SCREENS.worldmap;
+    frame.rows = spec.rowsFn(view, rt.surface?.width ?? frame.formW, rt.surface?.height ?? frame.formH, { rects: frame.vmRects });
+  }
+  if (entryDone) routerWorldmapEntryMusic(rt);
+}
+
 function extraViewIsPlaying(frame, view) {
   return view?.playing === true || view?.bgmPlaying === true || frame?.extraBgmStarted === true;
 }
@@ -3039,6 +3257,7 @@ function routerTickFrame(rt, frame, out) {
   routerTickRouteFrame(rt, frame);
   routerTickRouteTransient(frame);
   routerTickCollectionFrame(rt, frame);
+  routerTickWorldmapFrame(rt, frame);
   routerTickExtraFrame(rt, frame, out);
   // cGameCommonPopup::_cusUIDraw__OnProcess @0x12e2d0: s16[0x140] == 0x100 (type 0, mode 1) @0x12e2d8
   if (frame.screen !== 'popup' || (frame.popupType ?? 0) !== POPUP_TYPES.SAVE || frame.subsMode !== 1) return;
@@ -3174,6 +3393,26 @@ function buildRouterVmApi(rt) {
         popupType: type, popupText: text, subsMode, popupOwner: owner,
       });
     },
+    /**
+     * `__ShowCommonInfoForm` @0x128088 lane: show the standalone
+     * Form 15 reader for a collection index over the live manager
+     * stack (the Form 58 intro icons dispatch exactly this row).
+     */
+    showCollectionDetail(index) {
+      const frame = frames().findLast((f) => f.screen === 'collection');
+      if (!frame?.collection || !Number.isInteger(index) || index < 0) {
+        return { opened: false, refusal: 'rop5-router-no-collection-detail-show' };
+      }
+      const row = Object.freeze({
+        kind: 'intro-item', panel: 'IntroItem_0', id: index, unlocked: true,
+      });
+      const result = routerDispatchCollectionRow(rt, frame, row);
+      return {
+        opened: frame.collection?.tab === 'detail',
+        panel: result?.panel ?? row.panel,
+        fx: result?.fx ?? Object.freeze([]),
+      };
+    },
     vmOpen(screen, model, ctx = {}) {
       if (!ROP5_ROUTER_SCREENS[screen]?.vmScreen) {
         return { opened: false, refusal: `rop5-router-not-vm-screen:${screen}` };
@@ -3233,8 +3472,27 @@ function buildRouterCoreApi(rt) {
     gameMenuStateOf: () => routerFrames(rt).findLast((f) => f.screen === 'gameMenu')?.menuState ?? null,
     gameMenuSlideOf: () => routerFrames(rt).findLast((f) => f.screen === 'gameMenu')?.menuSlide ?? null,
     closeForm: (screen) => routerCloseForm(rt, screen),
+    /**
+     * Host-owned form lifecycle note (forms the play host mounts outside
+     * the router stack, e.g. the Form 3 inventory drawer toggled by
+     * `rop5PlayOpenInvenDrawer`/`rop5PlayCloseInvenDrawer`): records the
+     * `host-form-open`/`host-form-close` fx through the genuine `onLog`
+     * lane so hosts can interleave the canonical form req with the
+     * drawer sounds at the toggle point. Refuses by name (returns
+     * false, no record) for a non-form id.
+     */
+    noteHostForm: (formId, opened, via = null) => {
+      if (!Number.isInteger(formId) || formId < 1 || formId > 76) return false;
+      routerRecord(rt, {
+        fx: opened === true ? 'host-form-open' : 'host-form-close',
+        formId,
+        ...(typeof via === 'string' && via ? { via } : {}),
+      });
+      return true;
+    },
     closeUI: (via) => routerCloseUI(rt, via),
     vmClose: (screen) => routerCloseForm(rt, screen),
+    teardownForm: (screen) => routerTeardownForm(rt, screen),
     escape: () => routerEscape(rt),
     cancel: () => routerCancel(rt),
     dispatch: (screen, panel, activationType = ROP5_TOUCH_ACTIVATE, frame = routerTopFrame(rt)) => (
@@ -3292,7 +3550,17 @@ function routerFrameOriginFields(frame, screen) {
 
 function buildRouterQueryApi(rt) {
   return {
-    stackOf: () => frozen(routerFrames(rt).map((f) => ({ screen: f.screen, formId: f.formId, popupType: f.popupType }))),
+    // The collection detail sub-view paints as the standalone Form 15
+    // reader (`cGameCommonInfoForm`, ShowForm over the manager stack):
+    // report its effective form id so painters dispatch the Form 15
+    // branch of paintRoP5Collection instead of the 55/56/57 panes.
+    stackOf: () => frozen(routerFrames(rt).map((f) => ({
+      screen: f.screen,
+      formId: f.screen === 'collection' && f.collection?.tab === 'detail'
+        ? ROP5_FORM_COMMON_INFO
+        : f.formId,
+      popupType: f.popupType,
+    }))),
     /** Shared `platform/ui-stack/form-stack.js` snapshot: entry order, modal
      *  top and focus-trap truth (the frames themselves stay in `payload.frame`
      *  because stack entries are frozen). */

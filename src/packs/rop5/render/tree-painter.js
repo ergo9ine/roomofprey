@@ -244,8 +244,27 @@ function paintTreeOp(ctx2d, op, assets, options) {
  * @param {any} options
  * @returns {number}
  */
+/**
+ * Forms 18/19 (`Select2`/`Select3`) carry two talkbox sprite groups in
+ * the bin: the big box container (regs 18-21, every variant authored
+ * hidden) and the small box container (regs 22-25, authored-visible
+ * variant `5:4`). The native select Draw never paints the small box —
+ * the question talkbox is the big `5:0` box painted by the choice
+ * chrome — so the authored-visible small-box sprite is suppressed on
+ * these two forms.
+ * @param {any} tree
+ * @param {any} node
+ * @returns {boolean}
+ */
+function isSuppressedSelectSmallTalkBox(tree, node) {
+  const formId = tree?.formId;
+  if (formId !== 18 && formId !== 19) return false;
+  return node?.spriteSetId === 5 && node?.spriteIndex === 4;
+}
+
 function paintNodeSelf(ctx2d, tree, node, assets, options) {
   let painted = dispatchNodeHook(ctx2d, tree, node, assets, options);
+  if (isSuppressedSelectSmallTalkBox(tree, node)) return painted;
   const op = typeof tree.opForNode === 'function' ? tree.opForNode(node) : null;
   if (op) painted += paintTreeOp(ctx2d, op, assets, options);
   return painted;

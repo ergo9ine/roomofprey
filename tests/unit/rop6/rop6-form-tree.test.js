@@ -157,7 +157,7 @@ test('ELF leaf tails: Sprite decodes cflUiSprite::Construct fields (0x1bc2d4)', 
 
 test('ELF leaf tails: SpriteGroup holds all 5 ChangeState slots + 28 B raw (0x1bc7e8)', () => {
   let groups = 0;
-  let groupIndexes = 0;
+  let parentLinks = 0;
   let soundNames = 0;
   let useParent = 0;
   let slot4Sets = 0;
@@ -172,7 +172,7 @@ test('ELF leaf tails: SpriteGroup holds all 5 ChangeState slots + 28 B raw (0x1b
         assert.ok(Number.isInteger(slot.set));
         assert.ok(Number.isInteger(slot.data));
       }
-      if (tail.groupIndex >= 0) groupIndexes += 1;
+      if (tail.parentLinkOffset >= 0) parentLinks += 1;
       if (tail.soundNameOffset >= 0) {
         soundNames += 1;
         const name = rop6UiStringAt(INFO, tail.soundNameOffset);
@@ -186,7 +186,7 @@ test('ELF leaf tails: SpriteGroup holds all 5 ChangeState slots + 28 B raw (0x1b
     });
   }
   assert.equal(groups, 1156);
-  assert.equal(groupIndexes, 379);
+  assert.equal(parentLinks, 379);
   assert.equal(soundNames, 374);
   assert.equal(useParent, 446);
   assert.equal(slot4Sets, 16, '16 SpriteGroups carry a non-empty slot 4 (the +0x24 pair)');
@@ -200,7 +200,7 @@ test('ELF leaf tails: SpriteGroup holds all 5 ChangeState slots + 28 B raw (0x1b
   }).nodeByOffset(1660);
   assert.equal(keypad.soundNameOffset, 2420);
   assert.equal(keypad.soundName, 'minigame_keypad_close_btn', 'FormTree attaches the pool SFX name');
-  assert.equal(keypad.groupIndex, 1905);
+  assert.equal(keypad.parentLinkOffset, 1905);
 });
 
 test('ELF leaf tails: Custom decodes [this+0x3c] and the shared pool decoder validates', () => {

@@ -24,36 +24,63 @@ import {
 
 export const ROP6_BACKLOG_RULE_SET = 0x146; // SetSprite(0x146,4,1) @0x15d714-1e
 
+/**
+ * Genuine backlog veil (`FillAlphaRect @0x1a057c`): colour #120600 at alpha
+ * 230/255 ≈ 90.2% (oracle-verified) — the plan's dim rides the device
+ * values, not the ui layer's generic 80% black.
+ */
+export const ROP6_BACKLOG_PAINT_DIM = Object.freeze({
+  ...ROP6_BACKLOG_DIM,
+  alpha: 230 / 255,
+  css: 'rgba(18,6,0,0.902)',
+});
+
 /** Build the paint plan (no canvas needed). Rules step 60px from the window
- *  y0 while < contents bottom (`__DrawLine` loop @0x15dce8-f0). The plan opens
- *  with the [P6-UI-09] full-screen 80% modal `dim` op so a host that replays
- *  the plan can never leak the room/HUD behind the log. */
+ *  y0 while < contents bottom (`__DrawLine` loop @0x15dce8-f0), one per log
+ *  line — an empty log draws no rules (the device loop walks entries).
+ *  The plan opens with the full-screen modal `dim` op so a host that
+ *  replays the plan can never leak the room/HUD behind the log. */
 export function planRoP6Backlog(screen) {
   const c = ROP6_BACKLOG_RECTS.contents;
   const w = screen.window();
-  const rules = [];
-  for (let y = w.y0; y < c.y + c.h; y += ROP6_BACKLOG_LINE_STEP) {
-    if (y >= c.y) rules.push({ x: c.x, y, w: c.w, h: 1, set: ROP6_BACKLOG_RULE_SET });
-  }
   const rows = screen.paintRows().filter((r) => {
     const bottom = r.top + r.height * ROP6_BACKLOG_LINE_STEP;
     return bottom > c.y && r.top < c.y + c.h && (r.nameRect || r.bodyRect);
   });
-  return { dim: ROP6_BACKLOG_DIM, rules, rows, window: w };
+  const rules = [];
+  if (rows.length > 0) {
+    for (let y = w.y0; y < c.y + c.h; y += ROP6_BACKLOG_LINE_STEP) {
+      if (y >= c.y) rules.push({ x: c.x, y, w: c.w, h: 1, set: ROP6_BACKLOG_RULE_SET });
+    }
+  }
+  return { dim: ROP6_BACKLOG_PAINT_DIM, rules, rows, window: w };
 }
 
 /** [p6-VPF] F6: the voice-button art (the m_sgVoiceBtn_Sample clone source,
  *  form 29 @580, slot 0 = set 326 data 7 = 72x72 = ROP6_BACKLOG_VOICE_W). */
 export const ROP6_BACKLOG_VOICE_ART = Object.freeze({ set: 0x146, data: 6, cut: 0 }); // [p6-VPF] VPF3: m_sgVoiceBtn_Sample @580 slot 1 (the 16-cut loop); cut steps on the backlog tick
 
-/** [P6-UI-09] Paint the full-screen 80% modal veil. Canvas-shaped sinks get
- *  the explicit `rgba(0,0,0,0.80)` fill before any rule/row; op-sink hosts
- *  (`index.js`) already own the same veil and replay `plan.dim`, so the module
- *  never double-darkens a host that exposes no writable `fillStyle`. */
+/** [P6-UI-09] Paint the full-screen modal veil (#120600 @ 230/255). Canvas-
+ *  shaped sinks get the explicit fill before any rule/row under the
+ *  viewport clip; op-sink hosts (`index.js`) already own the same veil and
+ *  replay `plan.dim`, so the module never double-darkens a host that
+ *  exposes no writable `fillStyle`. */
 function paintRoP6BacklogDim(ctx, dim) {
   if (!dim || typeof ctx.fillStyle !== 'string') return 0;
-  ctx.fillStyle = dim.css;
-  ctx.fillRect(dim.x, dim.y, dim.w, dim.h);
+  const canClip = typeof ctx.save === 'function' && typeof ctx.beginPath === 'function'
+    && typeof ctx.rect === 'function' && typeof ctx.clip === 'function' && typeof ctx.restore === 'function';
+  if (canClip) ctx.save();
+  try {
+    if (canClip) {
+      ctx.beginPath();
+      ctx.rect(dim.x, dim.y, dim.w, dim.h);
+      ctx.clip();
+    }
+    ctx.fillStyle = dim.css;
+    ctx.fillRect(dim.x, dim.y, dim.w, dim.h);
+  } finally {
+    if (canClip) ctx.restore();
+  }
   return 1;
 }
 

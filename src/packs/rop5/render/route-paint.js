@@ -1728,6 +1728,106 @@ function paintRouteKeyHud(ctx2d, frame, assets) {
   return painted;
 }
 
+/** First finite `key` value across `containers`, keys in priority order. */
+function firstBadgeValue(containers, keys) {
+  for (const key of keys) {
+    for (const obj of containers) {
+      if (obj == null) continue;
+      if (Number.isFinite(obj[key])) return obj[key];
+    }
+  }
+  return null;
+}
+
+function cleanBadgeCount(value) {
+  return value == null ? 0 : Math.max(0, Math.trunc(value));
+}
+
+/** Unread badge counts (`GameUtil_UIHandler_UpdateCount` lanes on the frame). */
+function routeBadgeCounts(frame) {
+  const routeState = frame?.routeState;
+  const nested = [frame?.badges, routeState?.badges, frame?.unreadCounts, routeState?.unreadCounts];
+  const extra = firstFinite([
+    firstBadgeValue([routeState, frame], ['extraCount', 'extraUnreadCount']),
+    firstBadgeValue(nested, ['extra']),
+  ]);
+  const collection = firstFinite([
+    firstBadgeValue([routeState, frame], ['collectionCount', 'collectionUnreadCount']),
+    firstBadgeValue(nested, ['collection']),
+  ]);
+  return { extra: cleanBadgeCount(extra), collection: cleanBadgeCount(collection) };
+}
+
+/** SET_30 badge variant by digit count (`1..9 -> 1`, `10..99 -> 0`, `>=100 -> 2`). */
+function routeBadgeVariant(count) {
+  if (count >= 100) return { dataIdx: 2, w: 57, panelW: 33 };
+  if (count >= 10) return { dataIdx: 0, w: 46, panelW: 22 };
+  return { dataIdx: 1, w: 35, panelW: 11 };
+}
+
+/**
+ * One corner unread badge: the SET_30 plate at the corner panel origin
+ * plus its SET_32 bitmap count in the inset number panel (clip = panel).
+ */
+function paintRouteBadge(ctx2d, view, assets, count, origin) {
+  if (!(count > 0) || !assets) return 0;
+  const variant = routeBadgeVariant(count);
+  const op = chromeOp(30, variant.dataIdx, origin.x, origin.y, null, 'route-badge');
+  op.clip = { x: origin.x, y: origin.y, w: variant.w, h: 34 };
+  let painted = paintOps(ctx2d, [op], view, assets);
+  const numRect = { x: origin.x + 11, y: origin.y + 9, w: variant.panelW, h: 16 };
+  const spec = {
+    imgSet: 32, imgIdx: 1, value: count, digitW: 11, digitH: 16, stepX: 11,
+    x: numRect.x, y: numRect.y, w: numRect.w, align: 'left',
+  };
+  if (!canClipTo(ctx2d, numRect)) return painted + paintBitmapNumber(ctx2d, assets, spec);
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(numRect.x, numRect.y, numRect.w, numRect.h);
+    ctx2d.clip();
+    painted += paintBitmapNumber(ctx2d, assets, spec);
+  } finally {
+    ctx2d.restore();
+  }
+  return painted;
+}
+
+const CORNER_GROUP_BY_PANEL = new Map([
+  ['ExtraBtn', 'extra'], ['ShopBtn', 'shop'],
+  ['OptionBtn', 'option'], ['CollectionBtn', 'collection'],
+]);
+const CORNER_GROUP_BY_DATA = new Map([
+  [7, 'extra'], [9, 'extra'], [26, 'shop'], [28, 'shop'],
+  [40, 'option'], [42, 'option'], [45, 'collection'], [47, 'collection'],
+]);
+
+function cornerGroupOf(op) {
+  return CORNER_GROUP_BY_PANEL.get(op?.panel)
+    ?? CORNER_GROUP_BY_DATA.get(op?.sprite?.dataIdx)
+    ?? 'other';
+}
+
+/**
+ * Perimeter corners in native order, interleaving the unread badges:
+ * Extra + badge, Shop, Option, Collection + badge (960x640 anchors,
+ * the same lane as the fallback corner ops).
+ */
+function paintRouteCorners(ctx2d, frame, view, assets, bucket) {
+  const ops = bucket?.length ? bucket : bucketFallbackOps('corners', frame);
+  const groups = { extra: [], shop: [], option: [], collection: [], other: [] };
+  for (const op of ops) groups[cornerGroupOf(op)].push(op);
+  const counts = routeBadgeCounts(frame);
+  let painted = paintOps(ctx2d, groups.extra, view, assets);
+  painted += paintRouteBadge(ctx2d, view, assets, counts.extra, { x: 10, y: 524 });
+  painted += paintOps(ctx2d, groups.shop, view, assets);
+  painted += paintOps(ctx2d, groups.option, view, assets);
+  painted += paintOps(ctx2d, groups.collection, view, assets);
+  painted += paintRouteBadge(ctx2d, view, assets, counts.collection, { x: 10, y: 442 });
+  painted += paintOps(ctx2d, groups.other, view, assets);
+  return painted;
+}
+
 /**
  * Paint the native RouteMap page in native Form 43 order: SET_72
  * panoramic BG (opaque black base only when the BG paints nothing),
@@ -1771,7 +1871,7 @@ export function paintRoP5RouteMap(ctx2d, frame, plan, assets) {
   painted += paintOps(ctx2d, buckets.reflash, view, assets);
   painted += paintRouteTopBar(ctx2d, frame, view, assets, buckets);
   painted += paintOps(ctx2d, buckets.cpi, view, assets);
-  painted += paintChromeBucket(ctx2d, buckets.corners, 'corners', bucketEnv);
+  painted += paintRouteCorners(ctx2d, frame, view, assets, buckets.corners);
   painted += paintRouteNumeral(ctx2d, resolved.numSetNo, view, assets, drawCount);
   painted += paintChromeBucket(ctx2d, buckets.crest, 'crest', bucketEnv);
   painted += paintRouteScrollbar(ctx2d, { frame, plan, routeNodes, otherControls, view, assets });

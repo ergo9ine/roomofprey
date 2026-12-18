@@ -1,6 +1,6 @@
 {
  "note": "sha256 fingerprint of the VM source set that produced every replay oracle in this directory. tests/rop2-routes-freshness.test.js fails when the sources drift without `npm run rop2:regen`.",
- "hash": "4ace07c41db0f6313fcefd4352b5579b9acae87f4b4c15b999123dcf58ceba12",
+ "hash": "79e3b68dd17c36b3f8bf02a55b70c9f2c729c6b697bfca9df22975bd2298f116",
  "files": [
   "src/packs/rop2/core/audio.js",
   "src/packs/rop2/core/cadence.js",

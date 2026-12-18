@@ -854,13 +854,13 @@ test('P1 paint (RV): dim, voice blit, name/body text, rules, area clip', () => {
   assert.ok(draws.some((a) => a.slice(5).join(',') === '95,17,28,38'), 'voice blit at (95,17) 28x38');
   for (const dy of [42, 69]) {
     assert.ok(draws.some((a) => a.slice(5).join(',') === `65,${dy},40,1`), `rule L dy ${dy}`);
-    assert.ok(draws.some((a) => a.slice(5).join(',') === `105,${dy},753,1`), `rule M dy ${dy}`);
+    assert.ok(draws.some((a) => a.slice(5).join(',') === `-252,${dy},753,1`), `rule M dy ${dy}`);
     assert.ok(draws.some((a) => a.slice(5).join(',') === `858,${dy},40,1`), `rule R dy ${dy}`);
   }
   const texts = ctx.log.filter((e) => e.kind === 'fillText');
   const name = texts.find((e) => e.args[0] === 'N24');
   assert.deepEqual(name.args, ['N24', 133, 23]);
-  assert.equal(name.fill, '#748790');
+  assert.equal(name.fill, '#908774'); // ABGR word 0xff748790 decoded R/B-swapped
   const body = texts.find((e) => e.args[0] === '젠장, 갑자기 나타나서는..!');
   assert.deepEqual(body.args, ['젠장, 갑자기 나타나서는..!', 95, 50]);
   assert.equal(body.fill, '#ffffff');

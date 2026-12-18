@@ -114,7 +114,8 @@ test('wave1-field: SLM sprite (type 4) event/door/trig read from +0x44/+0x50/+0x
 
   // The cabinet is touchable at its sprite cut area; the uid=1 background
   // sprite has event=-1 so the touch scan never stops on it.
-  const view = createRoP5FieldView(field);
+  const created = createRoP5FieldView(field);
+  const view = { ...created, camera: { ...created.camera, x: 0, y: 0, zoomPct: 100 } };
   const set79 = parseRoP5SpriteSet(
     new Uint8Array(fs.readFileSync(path.join(ROOT, 'public', 'assets5', 'blobs', 'sprite.png', '1_79.bin'))),
     79,
@@ -193,6 +194,10 @@ test('wave1-field: runtime objects carry clean defaults (loop/cutIdx/tick/fade/s
   assert.equal(o.eventMode, null);
   assert.equal(o.eventFramesLeft, 0);
   assert.equal(view.camera.zoomPct, 100);
+  assert.equal(
+    createRoP5FieldView(parseRoP5Field(MAP0), { centerOrigin: true }).camera.zoomPct, 0,
+    'only an explicit centerOrigin request reproduces the pre-ShowField zero zoom',
+  );
   assert.equal(view.camera.zoomTarget, null);
   assert.equal(view.camera.zoomStep, 0);
 });
@@ -512,7 +517,7 @@ test('wave1-field: observeActive emits observe-hotspot ops only for actionable o
   const idx = view0.objects.find((o) => o.uid === 29).index;
   const view = {
     ...view0,
-    camera: { ...view0.camera, x: 0, y: 0 },
+    camera: { ...view0.camera, x: 0, y: 0, zoomPct: 100 },
     objects: view0.objects.map((o) => (o.index === idx ? { ...o, action: 1 } : o)),
   };
   const off = roP5FieldViewPlan(view, {});
@@ -596,7 +601,7 @@ test('wave1-field: observeActive emits observe-hotspot ops only for actionable o
 // --- 4d. tutorial pointer ---------------------------------------------------------
 test('wave1-field: tutorial target (uid) emits a tutorial-icon that paints a pointer', () => {
   const view0 = createRoP5FieldView(parseRoP5Field(MAP0));
-  const view = { ...view0, camera: { ...view0.camera, x: 0, y: 0 } };
+  const view = { ...view0, camera: { ...view0.camera, x: 0, y: 0, zoomPct: 100 } };
   const base = roP5FieldViewPlan(view, {});
   const idx = view.objects.find((o) => o.uid === 29).index;
   const plannedEl = base.elements.find((e) => e.index === idx);

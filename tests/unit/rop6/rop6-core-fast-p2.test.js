@@ -5,14 +5,14 @@ import { createRoP6ScratchRaster } from '../../../src/packs/rop6/core/minigames/
 import { getRoP6Cell, getRoP6Text, parseRoP6Tables } from '../../../src/packs/rop6/core/tables.js';
 import { createRoP6SlmResolver, parseRoP6Field, parseRoP6SlmIndex, ROP6_SLM_DIR } from '../../../src/packs/rop6/render/field.js';
 import { hudPaintOps, resolveRoP6SpriteFrames, ROP6_HUD_COUNT_MAX, ROP6_HUD_ICON_REST, ROP6_HUD_ICON_SIZE, ROP6_HUD_SLIDE_X } from '../../../src/packs/rop6/render/hud-paint.js';
-import { createRoP6DialDigits, createRoP6GroupClock, paintRoP6InplayList, planRoP6ElementArt, planRoP6FormArt, planRoP6KeypadDigits, planRoP6LockpickWidgets, planRoP6PassDecodeWidgets, planRoP6RollWheels, planRoP6TalentTimer, ROP6_INPLAY_IMAGE_SETS, ROP6_KEYPAD_DIGIT_DATA, ROP6_KEYPAD_EMPTY, ROP6_KEYPAD_EMPTY_CURSOR, ROP6_LOCKPICK_PIN_BASE, ROP6_PASSDECODE_INPUT_BASE, ROP6_PASSDECODE_OFFSETS, ROP6_PASSDECODE_RECORD_BASE, ROP6_PASSDECODE_TRY_GLYPHS, ROP6_ROLL_BANK, ROP6_ROLL_MODE_OFF, ROP6_SCRATCH_BG, ROP6_TALENT_RING, roP6DialDigitData, roP6ElementSkin, roP6GroupFrame, roP6ShopIconData, roP6TalentVisible, stepRoP6DialDigits } from '../../../src/packs/rop6/render/inplay-art.js';
+import { createRoP6DialDigits, createRoP6GroupClock, paintRoP6InplayList, planRoP6ElementArt, planRoP6FormArt, planRoP6KeypadDigits, planRoP6LockpickWidgets, planRoP6PassDecodeWidgets, planRoP6RollWheels, planRoP6TalentTimer, ROP6_FORM_STATIC_SKINS, ROP6_INPLAY_IMAGE_SETS, ROP6_KEYPAD_DIGIT_DATA, ROP6_KEYPAD_EMPTY, ROP6_KEYPAD_EMPTY_CURSOR, ROP6_LOCKPICK_PIN_BASE, ROP6_PASSDECODE_INPUT_BASE, ROP6_PASSDECODE_OFFSETS, ROP6_PASSDECODE_RECORD_BASE, ROP6_PASSDECODE_TRY_GLYPHS, ROP6_ROLL_BANK, ROP6_ROLL_MODE_OFF, ROP6_SCRATCH_BG, ROP6_TALENT_RING, roP6DialDigitData, roP6DialVisible, roP6ElementSkin, roP6GroupFrame, roP6KeypadVisible, roP6ShopIconData, roP6TalentVisible, stepRoP6DialDigits } from '../../../src/packs/rop6/render/inplay-art.js';
 import { invenPaintOps, rop6InvenFadeAlpha } from '../../../src/packs/rop6/render/inventory-painter.js';
 import { loadRoP6MainMenuArt, paintRoP6MainMenu, planRoP6MainMenu } from '../../../src/packs/rop6/render/main-menu-painter.js';
 import { paintRoP6MissionPlan, planRoP6MissionPaint } from '../../../src/packs/rop6/render/mission-paint.js';
 import { rop6PaintScreenRateFrame, screenRateOps } from '../../../src/packs/rop6/render/screen-rate-painter.js';
 import { rop6BlitSpriteData } from '../../../src/packs/rop6/render/ui-art-host.js';
 import { paintRoP6FramePlanned, planRoP6Frame } from '../../../src/packs/rop6/render/frame.js';
-import { applyRoP6LinkFx, parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
 import { rop6UiFormElements } from '../../../src/packs/rop6/ui/binder.js';
 import { parseRoP6Form, parseRoP6Forms } from '../../../src/packs/rop6/ui/forms.js';
@@ -768,22 +768,25 @@ test('roll banks + shop icon +1 + talent ring + lockpick bases', () => {
   assert.deepEqual([...ROP6_LOCKPICK_PIN_BASE], [9, 12, 15]);
 });
 
-test('group clock: intro plays once then rests; state 2 hides; kind-3 frozen', () => {
+test('group clock: advance-then-paint intro then rest; state 2 hides; kind-3 loops', () => {
   const clock = createRoP6GroupClock();
-  // The keypad cancel button (142/1 cc9 -> 142/0 cc1 -> 142/2).
+  // The keypad cancel button (142/1 cc9 -> 142/0 cc1 -> 142/2). ProcessTick
+  // precedes Draw, so each call advances first: calls 1-8 paint intro cuts
+  // 1-8 and call 9 (the wrap) already paints the rest pair at cut 0.
   const slots = [
     { set: 142, data: 1 }, { set: 142, data: 0 }, { set: 142, data: 2 },
     { set: 142, data: 3 }, { set: -1, data: -1 },
   ];
   let last = null;
-  for (let f = 0; f < 9; f += 1) {
+  for (let f = 0; f < 8; f += 1) {
     last = roP6GroupFrame(clock, 'btn', slots, true, getSet);
     assert.ok(last, `frame ${f} paints`);
     assert.equal(last.set, 142);
     assert.equal(last.data, 1, `frame ${f} still intro`);
+    assert.equal(last.cut, f + 1, `frame ${f} paints the post-tick cut`);
   }
   last = roP6GroupFrame(clock, 'btn', slots, true, getSet);
-  assert.equal(last.data, 0, 'rest after the 9-cut intro wraps');
+  assert.equal(last.data, 0, 'rest paints on the wrap call after the 9-cut intro');
   assert.equal(last.cut, 0);
   // Rest (cc1) holds forever.
   for (let f = 0; f < 5; f += 1) {
@@ -811,15 +814,28 @@ test('group clock: intro plays once then rests; state 2 hides; kind-3 frozen', (
     const a = planRoP6ElementArt(clock, 'key', 3, skin3, true, getSet);
     assert.deepEqual(a, { set: 24, data: 2, cut: 0 });
   }
-  // Kind-3 multi-cut, auto-started mode-0: steady = the LAST cut
-  // (cflUiSprite::ProcessTick @0x2445bd one-shots and holds). Keypad glow 24/34
-  // (cc38), passdecode glow 794/87 (cc28), shop SelFrame 333/27 (cc40).
-  for (const [set, data] of [[24, 34], [794, 87], [333, 27]]) {
+  // Kind-3 multi-cut, auto-started mode-0: advance-then-paint, looping at
+  // the end (cflUiSprite::ProcessTick @0x2445bd). The settled 45-tick
+  // frames pin it exactly: keypad glow 24/34 (cc38) at cut 7 = 45 mod 38,
+  // passdecode glow 794/87 (cc28) at cut 17 = 45 mod 28 — never the last cut.
+  for (const [set, data, at45] of [[24, 34, 7], [794, 87, 17], [333, 27, 5]]) {
     const parsed = getSet(set);
-    const want = parsed.spriteDatas[data].cuts.length - 1;
-    assert.ok(want > 0, `${set}/${data} is multi-cut`);
-    const a = planRoP6ElementArt(clock, `k3-${set}`, 3, { idWord: 0, slots: [{ set, data }] }, true, getSet);
-    assert.deepEqual(a, { set, data, cut: want });
+    const cc = parsed.spriteDatas[data].cuts.length;
+    assert.ok(cc > 1, `${set}/${data} is multi-cut`);
+    assert.equal(at45, 45 % cc, `${set}/${data} 45-tick cut is the loop residue`);
+    const skin = { idWord: 0, slots: [{ set, data }] };
+    let a = planRoP6ElementArt(clock, `k3-${set}`, 3, skin, true, getSet);
+    assert.deepEqual(a, { set, data, cut: 1 }, `${set}/${data} first paint is post-tick cut 1`);
+    for (let f = 1; f < 45; f += 1) a = planRoP6ElementArt(clock, `k3-${set}`, 3, skin, true, getSet);
+    assert.equal(a.cut, at45, `${set}/${data} after 45 ticks`);
+  }
+  // Talent _sgBotLight group (144/7 cc9 intro -> 144/6 cc30 rest): after 45
+  // advances the settled talent frame stands at rest cut 6.
+  {
+    const botSlots = [{ set: 144, data: 7 }, { set: 144, data: 6 }, { set: 144, data: 8 }];
+    let b = null;
+    for (let f = 0; f < 45; f += 1) b = roP6GroupFrame(clock, 'botlight', botSlots, true, getSet);
+    assert.deepEqual({ set: b.set, data: b.data, cut: b.cut }, { set: 144, data: 6, cut: 6 });
   }
   // Never-started (bit23 set): frozen at cut 0.
   const ns = planRoP6ElementArt(clock, 'k3-ns', 3, { idWord: 0x800000, slots: [{ set: 24, data: 34 }] }, true, getSet);
@@ -832,7 +848,7 @@ test('group clock: intro plays once then rests; state 2 hides; kind-3 frozen', (
   assert.deepEqual(shown, { set: 24, data: 2, cut: 0 });
 });
 
-test('kind-3 audit: every VPF2-form sprite is auto-started mode-0 (steady = last cut)', () => {
+test('kind-3 audit: every VPF2-form sprite is auto-started mode-0 (looping clock)', () => {
   // Guards the planRoP6ElementArt kind-3 branch: modes 1/2 and bit23-set must
   // not appear in the VPF2 forms (forms 8/9/10/11/12/13/42/23/26/27/30).
   // skin.idWord is the TRUE [el+0x14] word (u32 at the record start @0x242a0e).
@@ -873,17 +889,47 @@ test('form-art walk: blob order, intro first then rest (form 11 cancel)', () => 
   };
   const vis = (n) => n === 'm_sgCancelBtn';
   const first = planRoP6FormArt(ctx, vis);
-  assert.equal(first.sprites.length, 1);
-  assert.equal(first.sprites[0].set, 142);
-  assert.equal(first.sprites[0].data, 1, 'intro first');
+  // The unnamed blob-visible skins (BG 24/0, glow 24/34, keys BG 24/1) paint
+  // alongside the one visible named element, in blob-offset order.
+  assert.deepEqual(first.sprites.map((s) => s.key), ['skinBg11', 'skinGlow11', 'skinKeys11', 'm_sgCancelBtn']);
+  const cancel0 = first.sprites.find((s) => s.key === 'm_sgCancelBtn');
+  assert.equal(cancel0.set, 142);
+  assert.equal(cancel0.data, 1, 'intro first (post-tick cut 1)');
+  assert.equal(first.sprites.find((s) => s.key === 'skinGlow11').cut, 1, 'glow advances on the first tick');
   assert.deepEqual(first.missingSets, []);
   for (let f = 0; f < 9; f += 1) planRoP6FormArt(ctx, vis);
   const rest = planRoP6FormArt(ctx, vis);
-  assert.equal(rest.sprites[0].data, 0, 'rest after intro');
-  // Blob order: the cancel button paints after the keys.
+  assert.equal(rest.sprites.find((s) => s.key === 'm_sgCancelBtn').data, 0, 'rest after intro');
+  assert.equal(rest.sprites.find((s) => s.key === 'skinGlow11').cut, 11, 'glow at tick 11 (45-tick frame: cut 7)');
+  // Blob order: the cancel button paints after the keys and the skins.
   const all = planRoP6FormArt(ctx, () => true);
   const keys = all.sprites.filter((s) => s.key.indexOf('m_sprKeyPush_') === 0).map((s) => s.key);
   assert.ok(keys.length >= 14, `normal keys walk, got ${keys.length}`);
+  const idx = (k) => all.sprites.findIndex((s) => s.key === k);
+  assert.ok(idx('skinBg11') < idx('skinGlow11') && idx('skinGlow11') < idx('skinKeys11') && idx('skinKeys11') < idx('m_sgCancelBtn'), 'skins and cancel in blob order');
+});
+
+test('minigame cancel visibility: play mode only (keypad/dial touch panels)', () => {
+  // Bare pre-__Init snaps carry no play mode (keypad refused shell, dial
+  // mode 3 intro): the settled bare frames paint no cancel on forms 11/13,
+  // while roll/passdecode/scratch cancels paint from the bare frame on.
+  assert.equal(roP6KeypadVisible({ mode: 3 })('m_sgCancelBtn'), false);
+  assert.equal(roP6KeypadVisible({})('m_sgCancelBtn'), false);
+  assert.equal(roP6KeypadVisible({ mode: 0 })('m_sgCancelBtn'), true);
+  assert.equal(roP6KeypadVisible({ mode: 1 })('m_sgCancelBtn'), false);
+  assert.equal(roP6DialVisible({ mode: 3, count: 3 })('m_sgCancelBtn'), false);
+  assert.equal(roP6DialVisible({ mode: 0, count: 3 })('m_sgCancelBtn'), true);
+  // The dial count gate still selects exactly one number BG in play.
+  const dial = roP6DialVisible({ mode: 0, count: 3 });
+  assert.equal(dial('m_sgNumberBG_3Digit'), true);
+  assert.equal(dial('m_sgNumberBG_2Digit'), false);
+  // Static skins: every minigame form with a bare board carries its unnamed
+  // blob-visible skins, keyed in strictly increasing blob-offset order.
+  for (const fid of [8, 9, 10, 11, 12, 13, 42]) {
+    const skins = ROP6_FORM_STATIC_SKINS[fid];
+    assert.ok(skins && skins.length >= 1, `form ${fid} static skins`);
+    for (let i = 1; i < skins.length; i += 1) assert.ok(skins[i].offset > skins[i - 1].offset, `form ${fid} skin offsets increase`);
+  }
 });
 
 test('dial digits: fresh data 1, wheel 0 settles to 3, preview banks, commit', () => {
@@ -938,7 +984,7 @@ test('roll wheels: live values + duo bank; passdecode input/records/try', () => 
   const panels = [{ x: 1, y: 2, w: 87, h: 214 }, { x: 3, y: 4, w: 87, h: 214 }];
   const roll = planRoP6RollWheels({ wheels: [3, 7], duo: true }, panels);
   assert.equal(roll.sprites.length, 4);
-  assert.deepEqual(roll.sprites[0], { key: 'wheel0a', set: 25, data: 3, cut: 0, x: 1, y: 2 });
+  assert.deepEqual(roll.sprites[0], { key: 'wheel0a', set: 25, data: 3, cut: 0, x: 1, y: 2, clip: { x: 1, y: 2, w: 87, h: 214 } });
   assert.equal(roll.sprites[1].data, 46);
   assert.equal(roll.sprites[3].data, 54);
   const numRects = [{ x: 314, y: 146, w: 53, h: 84 }, { x: 367, y: 146, w: 53, h: 84 }, { x: 420, y: 146, w: 53, h: 84 }];
@@ -1062,8 +1108,14 @@ test('executor paints sprites + rawimg and reports drew boxes', async () => {
   }
   images.set('32:2', await assets.loadImage(32, 2));
   const calls = [];
+  const fills = [];
+  const saveStack = [];
   const pctx = {
-    save() {}, restore() {}, translate() {}, rotate() {},
+    fillStyle: '', globalAlpha: 1,
+    save() { saveStack.push({ fillStyle: this.fillStyle, globalAlpha: this.globalAlpha }); },
+    restore() { const s = saveStack.pop(); if (s) { this.fillStyle = s.fillStyle; this.globalAlpha = s.globalAlpha; } },
+    translate() {}, rotate() {},
+    fillRect(...args) { fills.push({ args, fillStyle: this.fillStyle, globalAlpha: this.globalAlpha }); },
     drawImage(src, ...rest) { calls.push([src.width, src.height, ...rest]); },
   };
   const host = {
@@ -1083,6 +1135,10 @@ test('executor paints sprites + rawimg and reports drew boxes', async () => {
   );
   assert.equal(r.drawn, 2);
   assert.equal(r.missing, false);
+  // Set 24 rides the minigame dim veil (ROP6_MINIGAME_DIM_LEAD 128): the
+  // genuine fullscreen dim paints alongside the sprites/rawimg.
+  assert.deepEqual(fills, [{ args: [0, 0, 1280, 768], fillStyle: '#000000', globalAlpha: 128 / 255 }], 'dim veil fillRect with traced alpha');
+  assert.equal(pctx.globalAlpha, 1, 'dim save/restore leaves the ctx alpha untouched');
   assert.ok(calls.length >= 2, 'parts reached drawImage');
   const byKey = new Map(r.boxes.map((b) => [b.key, b]));
   assert.deepEqual(byKey.get('digit0'), { key: 'digit0', x0: 100, y0: 200, x1: 159, y1: 286 });
@@ -1110,8 +1166,14 @@ test('executor blits carry real dims (dims rides the planner arg)', async () => 
     images.set(`${iset22}:${pt.image}`, await assets.loadImage(iset22, pt.image));
   }
   const calls = [];
+  const fills = [];
+  const saveStack = [];
   const pctx = {
-    save() {}, restore() {}, translate() {}, rotate() {},
+    fillStyle: '', globalAlpha: 1,
+    save() { saveStack.push({ fillStyle: this.fillStyle, globalAlpha: this.globalAlpha }); },
+    restore() { const s = saveStack.pop(); if (s) { this.fillStyle = s.fillStyle; this.globalAlpha = s.globalAlpha; } },
+    translate() {}, rotate() {}, scale() {},
+    fillRect(...args) { fills.push({ args, fillStyle: this.fillStyle, globalAlpha: this.globalAlpha }); },
     drawImage(src, ...rest) { calls.push([src.width, src.height, ...rest]); },
   };
   const host = {
@@ -1131,6 +1193,9 @@ test('executor blits carry real dims (dims rides the planner arg)', async () => 
   );
   assert.equal(r.drawn, 1);
   assert.equal(r.missing, false);
+  // Set 22 rides the same minigame dim veil (lead alpha 128): the veil
+  // paints under the lockpick parts, never instead of them.
+  assert.deepEqual(fills, [{ args: [0, 0, 1280, 768], fillStyle: '#000000', globalAlpha: 128 / 255 }], 'dim veil fillRect with traced alpha');
   assert.equal(calls.length, frame.parts.length);
   for (const c of calls) {
     assert.ok(c[4] > 0 && c[5] > 0, `no 0x0 blit (${c.join(',')})`);
@@ -1840,12 +1905,18 @@ test('rop6 mainmenu: form 25 is 105 controls / 55 named; the 14 touch twins matc
   const els = rop6UiFormElements(FORM, INFO, form);
   assert.equal(els.length, 55);
   const byName = new Map(els.map((el) => [el.name, el]));
+  // Expected rects derive from the AUTHORED record fields (x/y/w/h summed
+  // over ancestors), independent of the runtime scaling lane: at zoom 100
+  // the band store keeps runtime == authored.
+  const authored = new Map();
+  const walkAuth = (c, ax, ay) => { const x = ax + c.x; const y = ay + c.y; authored.set(c.offset, { x, y, w: c.w, h: c.h }); for (const k of c.children) walkAuth(k, x, y); };
+  for (const c of form.children) walkAuth(c, 0, 0);
   assert.equal(ROP6_MAINMENU_BUTTONS.length, 14);
   for (const b of ROP6_MAINMENU_BUTTONS) {
     const twin = byName.get(b.cell);
     assert.ok(twin, `twin ${b.cell} resolves from the pool`);
     assert.equal(twin.offset, b.blob);
-    assert.deepEqual(twin.rect, b.rect);
+    assert.deepEqual(twin.rect, authored.get(b.blob), `${b.key} rect = authored blob rect`);
     const spr = byName.get(b.sprite);
     assert.ok(spr, `sprite ${b.sprite} resolves from the pool`);
   }
@@ -2281,6 +2352,11 @@ test('P6-CD members: 28 joins match the real blob bytes', () => {
   const els = rop6UiFormElements(blob18, info0, form18);
   assert.equal(els.length, 28);
   const abs = rop6AbsoluteRects(form18);
+  // Expected rects from the AUTHORED record fields (see the mainmenu join
+  // above): runtime == authored at zoom 100 under the band store.
+  const authored = new Map();
+  const walkAuth18 = (c, ax, ay) => { const x = ax + c.x; const y = ay + c.y; authored.set(c.offset, { x, y, w: c.w, h: c.h }); for (const k of c.children) walkAuth18(k, x, y); };
+  for (const c of form18.children) walkAuth18(c, 0, 0);
   const byOff = new Map(els.map((e) => [e.offset, e]));
   const kindsSeen = new Set();
   ROP6_MISSION_MEMBERS.forEach((m, i) => {
@@ -2291,7 +2367,7 @@ test('P6-CD members: 28 joins match the real blob bytes', () => {
     assert.equal(e.id16, m.id16);
     assert.equal(e.id16, i + 1); // link words run 1..28 in member order
     const r = abs.get(m.off);
-    assert.deepEqual({ x: r.x, y: r.y, w: r.w, h: r.h }, { ...m.rect });
+    assert.deepEqual({ x: r.x, y: r.y, w: r.w, h: r.h }, authored.get(m.off), `${m.name} rect = authored blob rect`);
     kindsSeen.add(m.kind);
     const reg = form18.regOrder.find((c) => c.offset === m.off);
     assert.ok(reg, `${m.name} registered`);
@@ -2320,7 +2396,7 @@ test('P6-CD binds: 6 base + 7 sub-row draws, zero OnAction', () => {
   // Sub rows are a 38px pitch starting at y 103.
   subs.forEach((b, i) => {
     const m = ROP6_MISSION_MEMBERS.find((x) => x.mem === b.mem);
-    assert.deepEqual({ ...m.rect }, { x: 198, y: 103 + 38 * i, w: 863, h: 35 });
+    assert.deepEqual({ ...m.rect }, { x: 198, y: 103 + 38 * i, w: 862, h: 35 });
   });
 });
 
@@ -2484,16 +2560,16 @@ test('P6-CD model: chapter from SET_15 col3, location is a host input', () => {
   assert.equal(m2.location, '');
 });
 
-test('P6-CD scroll: GetDrawItemIndex shape on viewport 324 / rowH 117', () => {
-  assert.equal(ROP6_MISSION_HINT_LIST.viewportH, 324);
+test('P6-CD scroll: GetDrawItemIndex shape on viewport 323 / rowH 117', () => {
+  assert.equal(ROP6_MISSION_HINT_LIST.viewportH, 323);
   assert.equal(ROP6_MISSION_HINT_LIST.rowH, 117);
   assert.deepEqual(rop6MissionHintScroll(0, 0), { first: 0, last: -1, y0: 0, max: 0, count: 0, scroll: 0 });
   const two = rop6MissionHintScroll(2, 50);
-  assert.equal(two.max, 0); // 2*117 < 324: no travel
+  assert.equal(two.max, 0); // 2*117 < 323: no travel
   assert.deepEqual([two.first, two.last, two.y0], [0, 1, 0]);
   const ten = rop6MissionHintScroll(10, 0);
-  assert.equal(ten.max, 10 * 117 - 324);
-  assert.deepEqual([ten.first, ten.last, ten.y0], [0, 2, 0]); // 324/117 = 2.76
+  assert.equal(ten.max, 10 * 117 - 323);
+  assert.deepEqual([ten.first, ten.last, ten.y0], [0, 2, 0]); // 323/117 = 2.76
   const exact = rop6MissionHintScroll(10, 27);
   assert.deepEqual([exact.first, exact.last], [0, 2]); // span 351 = 3*117 -> -1
   const sc = rop6MissionHintScroll(10, 200);
@@ -2879,10 +2955,15 @@ test('P6-CE round 10: executor left-center matches the device adjust legs', () =
           createDrawable: async ({ key, w, h, rgba }) => ({ key, w, h, rgba }),
         });
         hosts.formHost.enterForm();
+        // Tick 0 (appear lane): backdrop + 7 active groups — @812 account
+        // driver-hidden, @496 touch delayed until the logo shine leaves
+        // cut 0 at tick 122, when the touch call joins as the 9th call.
         const dl = hosts.formHost.drawList(0);
-        assert.equal(dl.calls.length, 10);
+        assert.equal(dl.calls.length, 8);
         assert.equal(dl.calls[0].kind, 'panel-bg');
         assert.equal(dl.calls[0].parts[0].image, '463/0');
+        assert.equal(hosts.formHost.drawList(122).calls.length, 9);
+        assert.equal(hosts.formHost.drawList(122).calls[0].parts[0].image, '463/0');
       });
 
       test('ScreenRate (Form 31) frame paints BG + 6 active sprites + 3 Hangul texts', () => {
@@ -2956,9 +3037,8 @@ test('P6-CE round 10: executor left-center matches the device adjust legs', () =
             x: 0,
             y: 0,
           });
-          for (const p of plan.frame.parts) {
-            if (p.link && parsed.links[p.link]) applyRoP6LinkFx(p.fx, parsed.links[p.link], {});
-          }
+          // Part links apply canonically inside describeRoP6Frame (via
+          // planRoP6Frame); never re-applied here.
           const glow = plan.frame.parts.find((p) => p.fx.blend === 'lighter');
           assert.ok(glow, `spr ${setNo} d${dataIdx} cut${cutIdx} marks selector-1 part lighter`);
           assert.equal(glow.fx.alpha, 100, `spr ${setNo} keeps fx.alpha=100 for bit4 link`);

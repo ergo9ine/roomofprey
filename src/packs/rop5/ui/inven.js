@@ -129,9 +129,12 @@ function normSurface(surface) {
  */
 function embeddedRects(surfW, surfH) {
   const cx = truncHalf(surfW);
+  // Blob-anchored regs 11..15 at the 960 design size are
+  // x = 81, 241, 400, 561, 721 (centre-anchored, not linear 160 steps).
+  const slotStripOffsets = [-399, -239, -80, 81, 241];
   const slotStrip = [];
   for (let i = 0; i < 5; i += 1) {
-    slotStrip.push(freezeRect({ x: cx - 399 + i * 160, y: 57, w: 160, h: 120 }));
+    slotStrip.push(freezeRect({ x: cx + slotStripOffsets[i], y: 57, w: 160, h: 120 }));
   }
   const passBase = [];
   for (let i = 0; i < 6; i += 1) {
@@ -307,6 +310,7 @@ function buildRects(base, itemSlots, passButtons) {
     slotStrip: Object.freeze([.../** @type {InvenRect[]} */ (base.slotStrip)]),
     itemSlots: Object.freeze(itemSlots),
     passButtons: Object.freeze(passButtons),
+    passBase: Object.freeze([.../** @type {InvenRect[]} */ (base.passBase)]),
     indicators: Object.freeze([.../** @type {InvenRect[]} */ (base.indicators)]),
   });
 }
@@ -327,14 +331,17 @@ function buildSprites(rects) {
     pressedCutIdx: action.pressed?.cutIdx ?? action.rest.cutIdx,
     x: rect.x, y: rect.y + dy, w: rect.w, h: rect.h, reg,
   });
+  // Native Form 3 Draw order (`1_2.bin` reg order): background (reg 0),
+  // cancel top-box (reg 3), bottom strip (reg 6), then the carousel
+  // arrows. The centre-display/use sprites follow the arrows.
   return [
     sprite('background', A.background, rects.background, 0),
+    sprite('cancel', A.cancel, rects.cancelButton, 3),
     sprite('strip', A.strip, rects.strip, 6),
     sprite('prev', A.prev, rects.LArrow, 20),
     sprite('next', A.next, rects.RArrow, 21),
     sprite('center', A.center, rects.centerDisplay, 56),
     sprite('use', A.use, rects.useButton, 50),
-    sprite('cancel', A.cancel, rects.cancelButton, 3),
   ];
 }
 
@@ -485,6 +492,7 @@ function buildOpenModel(parts) {
     curSelSlot: parts.items[parts.selected]?.slot ?? -1,
     passChars: Object.freeze(parts.passChars),
     passOpen: parts.passOpen ?? null,
+    drawerAnimStart: Number.isFinite(parts.drawerAnimStart) ? Math.trunc(parts.drawerAnimStart) : null,
     tables: parts.tables ?? null,
     rects,
     sprites: Object.freeze(buildSprites(rects)),
@@ -533,6 +541,7 @@ export function createRoP5InvenModel(opts = {}, surfaceArg = null) {
     passChars: normalizePassChars(opts.passChars ?? null, tables),
     tables,
     passOpen: opts.passOpen ?? null,
+    drawerAnimStart: opts.drawerAnimStart ?? null,
   });
 }
 
@@ -588,6 +597,13 @@ function hitInven(model, x, y) {
   for (let i = 0; i < rects.passButtons.length; i += 1) {
     if (insideRect(rects.passButtons[i], x, y)) return `pass:${i}`;
   }
+  // The authored pass strip panels (regs 92..97) exist whether or not a
+  // character is assigned: tapping an unassigned panel answers only the
+  // UI click (guest probe) and never closes into the cancel zone below.
+  const passBase = Array.isArray(rects.passBase) ? rects.passBase : [];
+  for (let i = 0; i < passBase.length; i += 1) {
+    if (insideRect(passBase[i], x, y)) return `pass-strip:${i}`;
+  }
   if (insideRect(rects.useButton, x, y)) return 'use';
   if (insideRect(rects.LArrowTouch ?? rects.LArrow, x, y)) return 'lArrow';
   if (insideRect(rects.RArrowTouch ?? rects.RArrow, x, y)) return 'rArrow';
@@ -639,6 +655,29 @@ function withSelected(model, selected) {
     passChars: [...model.passChars],
     tables: model.tables ?? null,
     passOpen: model.passOpen ?? null,
+    drawerAnimStart: model.drawerAnimStart ?? null,
+  });
+}
+
+/**
+ * Rebuild the open model stamped with the tick its top-box (reg 3)
+ * drawer animation started (a carousel select replays the
+ * `230:21` sweep; see `paintModelSprites`).
+ * @param {any} model
+ * @param {number} startTick
+ * @returns {any}
+ */
+export function rop5InvenWithDrawerAnimStart(model, startTick) {
+  if (!model?.open || !Number.isFinite(startTick)) return model;
+  return buildOpenModel({
+    items: [...model.items],
+    selected: model.selected,
+    form: model.form ?? null,
+    surface: normSurface(model.surface),
+    passChars: [...model.passChars],
+    tables: model.tables ?? null,
+    passOpen: model.passOpen ?? null,
+    drawerAnimStart: Math.trunc(startTick),
   });
 }
 
@@ -693,22 +732,45 @@ function cancelResult(model) {
   });
 }
 
+/** Next belt index holding a real item (`itemIdx > 0`): the `SET_03` row-0
+ *  placeholder (`none`) marks an empty slot for navigation — the native
+ *  belt draws it in every empty slot but the arrows/wheel only stop on
+ *  occupied slots, so an all-placeholder belt keeps its selection. */
+function invenNextOccupiedIndex(items, from, dir) {
+  const count = Array.isArray(items) ? items.length : 0;
+  if (count <= 0) return from;
+  const stepDir = dir < 0 ? -1 : 1;
+  for (let step = 1; step <= count; step += 1) {
+    const idx = (((from + stepDir * step) % count) + count) % count;
+    if ((items[idx]?.itemIdx ?? 0) > 0) return idx;
+  }
+  return from;
+}
+
 /**
  * @param {any} model
  * @param {string} key
+ * @param {number | null} startTick
  */
-function activateInven(model, key) {
-  const count = model.count;
+function activateInven(model, key, startTick = null) {
+  const stamp = (/** @type {any} */ next) => (
+    startTick !== null ? rop5InvenWithDrawerAnimStart(next, startTick) : next
+  );
   if (key === 'lArrow') {
-    const selected = (model.selected - 1 + count) % count;
-    return selectResult(model, 'select', withSelected(model, selected), selected);
+    const selected = invenNextOccupiedIndex(model.items, model.selected, -1);
+    return selectResult(model, 'select', stamp(withSelected(model, selected)), selected);
   }
   if (key === 'rArrow') {
-    const selected = (model.selected + 1) % count;
-    return selectResult(model, 'select', withSelected(model, selected), selected);
+    const selected = invenNextOccupiedIndex(model.items, model.selected, 1);
+    return selectResult(model, 'select', stamp(withSelected(model, selected)), selected);
   }
   if (key === 'use') return useResult(model);
   if (key === 'cancelButton' || key === 'cancelZone') return cancelResult(model);
+  if (key.startsWith('pass-strip:')) {
+    // Unassigned pass panel: the press answers with the UI click only
+    // (host plays sound 15) and the drawer stays open.
+    return selectResult(model, 'pass-strip', stamp(model), model.selected);
+  }
   if (key.startsWith('pass:')) {
     const index = Number(key.slice(5));
     const item = model.items[model.selected];
@@ -724,7 +786,7 @@ function activateInven(model, key) {
   }
   const index = Number(key.slice(5));
   if (index === model.selected) return useResult(model);
-  return selectResult(model, 'select', withSelected(model, index), index);
+  return selectResult(model, 'select', stamp(withSelected(model, index)), index);
 }
 
 /**
@@ -763,7 +825,9 @@ export function handleRoP5InvenTouch(model, rec, capture = null) {
   if (cap !== null && cap !== nowKey) return heldResult(model, null, 'release');
   const key = cap ?? nowKey;
   if (key === null) return heldResult(model, null, 'release');
-  return activateInven(model, key);
+  const rawTick = Number(rec.tick ?? rec.simTick ?? rec.timeTick);
+  const startTick = Number.isFinite(rawTick) ? Math.trunc(rawTick) : null;
+  return activateInven(model, key, startTick);
 }
 
 /**
@@ -1001,6 +1065,22 @@ function invenAnimatedCut(assets, art, tick, fallback) {
 }
 
 /**
+ * Total ticks a multi-cut sprite plays (`sum(duration + 1)`) from the
+ * staged bytes; 0 when the set/data is unavailable.
+ * @param {any} assets
+ * @param {number} setNo
+ * @param {number} dataIdx
+ * @returns {number}
+ */
+function invenAnimTotal(assets, setNo, dataIdx) {
+  const cuts = assets?.spriteSet?.(setNo)?.spriteDatas?.[dataIdx]?.cuts;
+  if (!Array.isArray(cuts) || cuts.length === 0) return 0;
+  let total = 0;
+  for (const cut of cuts) total += (Number(cut?.duration) || 0) + 1;
+  return total;
+}
+
+/**
  * @param {any} ctx
  * @param {any} model
  * @param {any} assets
@@ -1008,14 +1088,41 @@ function invenAnimatedCut(assets, art, tick, fallback) {
  * @param {number} tick
  * @returns {number}
  */
-function paintModelSprites(ctx, model, assets, pressedId = null, tick = 0) {
+function paintModelSprites(ctx, model, assets, pressedId = null, tick = 0, opts = {}) {
   const sprites = Array.isArray(model.sprites) && model.sprites.length > 0
     ? model.sprites
     : buildSprites(model.rects ?? buildRects(embeddedRects(960, 640), [], []));
+  // The centre-display (regs 53-56) and Use-button (reg 49) sprite groups
+  // are authored hidden in `1_2.bin` and only show while the pass-char
+  // drawer is open; the rest frame carries neither.
+  const passOpen = invenPassDrawerOpen(model, opts);
   let painted = 0;
   for (const sprite of sprites) {
+    if (!passOpen && (sprite.role === 'center' || sprite.role === 'use')) continue;
     const art = invenSpriteArt(sprite, pressedId);
-    art.cutIdx = invenAnimatedCut(assets, art, tick, art.cutIdx);
+    // The reg-3 top-box replays its `230:21` drawer sweep for one anim
+    // pass after a carousel select (stamped at the tap tick), then
+    // settles back on the rest `230:19`. Elapsed counts the release
+    // Process after the act plus the ticks since, matching the native
+    // counter the settled frame samples (tap at 45 -> cut 11 at 55).
+    let drawerAnim = false;
+    if (sprite.role === 'cancel' && pressedId !== 'cancel'
+      && Number.isFinite(model.drawerAnimStart)) {
+      const elapsed = tick - model.drawerAnimStart + 1;
+      const total = invenAnimTotal(assets, ROP5_INVEN_SPRITE_SET, 21);
+      if (elapsed > 0 && total > 0 && elapsed < total) {
+        art.setNo = ROP5_INVEN_SPRITE_SET;
+        art.dataIdx = 21;
+        art.cutIdx = invenAnimatedCut(assets, art, elapsed, 0);
+        drawerAnim = true;
+      } else if (elapsed >= total && total > 0) {
+        art.setNo = sprite.setNo ?? ROP5_INVEN_SPRITE_SET;
+        art.dataIdx = sprite.dataIdx ?? 19;
+        art.cutIdx = sprite.cutIdx ?? 0;
+        drawerAnim = true;
+      }
+    }
+    if (!drawerAnim) art.cutIdx = invenAnimatedCut(assets, art, tick, art.cutIdx);
     painted += paintRecord(ctx, assets, {
       setNo: art.setNo, dataIdx: art.dataIdx, cutIdx: art.cutIdx,
       x: sprite.x, y: sprite.y,
@@ -1025,8 +1132,10 @@ function paintModelSprites(ctx, model, assets, pressedId = null, tick = 0) {
 }
 
 /**
- * Draw the 15/16 belt slot indicators (`DrawItemBelt`): selected `230:3`,
- * occupied `230:4`, empty `230:5` (no cuts, silent skip).
+ * Draw the 15 belt slot indicators (`DrawItemBelt`): the selected slot
+ * draws `230:3` and every other belt slot draws `230:4` (the native
+ * empty-bag frame carries the selected marker plus fourteen `230:4`
+ * markers; no cuts, silent skip).
  * @param {any} ctx
  * @param {any} model
  * @param {any} assets
@@ -1034,17 +1143,13 @@ function paintModelSprites(ctx, model, assets, pressedId = null, tick = 0) {
  */
 function paintInvenIndicators(ctx, model, assets) {
   const rects = Array.isArray(model.rects?.indicators) ? model.rects.indicators : [];
-  const items = Array.isArray(model.items) ? model.items : [];
-  const occupied = new Set(items.map((item) => item.slot));
   const selected = Number.isInteger(model.curSelSlot) && model.curSelSlot >= 0
     ? model.curSelSlot
     : model.selected;
   let painted = 0;
   for (let i = 0; i < rects.length; i += 1) {
     const rect = rects[i];
-    let dataIdx = 5;
-    if (i === selected) dataIdx = 3;
-    else if (occupied.has(i)) dataIdx = 4;
+    const dataIdx = i === selected ? 3 : 4;
     const img = assets?.imageAt?.(ROP5_INVEN_SPRITE_SET, dataIdx);
     if (!img?.drawable || !(img.w > 0) || !(img.h > 0)) continue;
     const plan = describeRoP5Blit({
@@ -1136,6 +1241,13 @@ function invenBeltEntries(model, smallUi, opts) {
     const [baseX, baseY] = positions[j];
     const slotX = baseX + slidePx;
     const alphaPct = passOpen && dist > 0 ? 30 : itemIconAlphaPct(dist);
+    // Big-UI belt anchors come from the regs 11..15 panels themselves
+    // (`DrawItemBelt` @0x154508 reads its slotX/slotY arrays and passes
+    // them to `DrawItemImg` @0x11c8e8 as the 0x12-centre anchor): panel
+    // centre at the design size. The icon painter adds the native
+    // `(img - scaled) / 2` anchor term on top of this centre.
+    const panel = !smallUi && Array.isArray(model.rects?.slotStrip)
+      ? model.rects.slotStrip[j] : null;
     entries.push({
       j,
       item: bySlot.get(slotIdx) ?? null,
@@ -1144,6 +1256,8 @@ function invenBeltEntries(model, smallUi, opts) {
       dist,
       slotX,
       slotY: baseY,
+      beltAnchorX: panel ? panel.x + Math.trunc(panel.w / 2) + slidePx : null,
+      beltAnchorY: panel ? panel.y + Math.trunc(panel.h / 2) : null,
       scalePct: itemIconScalePct(dist),
       alphaPct,
     });
@@ -1151,14 +1265,41 @@ function invenBeltEntries(model, smallUi, opts) {
   return entries;
 }
 
+/**
+ * Belt entry item, or the `SET_03` row-0 placeholder (`none` / `없당`,
+ * image `981:0`) for an empty belt slot — the native carousel draws the
+ * placeholder icon and name in every empty slot.
+ * @param {any} entry
+ * @param {any} model
+ * @returns {InvenItem | null}
+ */
+function beltEntryItem(entry, model, tables = null) {
+  if (entry.item) return entry.item;
+  const ref = imgRefFromTables(tables ?? model?.tables ?? null, 0);
+  if (!Number.isInteger(ref.imgSet) || ref.imgSet < 0) return null;
+  return Object.freeze({ slot: entry.slotIdx, itemIdx: 0, imgSet: ref.imgSet, imgNo: ref.imgNo });
+}
+
 function paintBeltIcon(ctx, model, assets, entry) {
-  const item = entry.item;
+  const item = beltEntryItem(entry, model);
   if (!item || !Number.isInteger(item.imgSet) || item.imgSet < 0) return 0;
   const img = assets.imageAt(item.imgSet, item.imgNo ?? 0);
   if (!img?.drawable || !(img.w > 0) || !(img.h > 0)) return 0;
+  // Native anchor (`DrawItemBelt` slot arrays -> `DrawItemImg` 0x12):
+  // panel centre plus `(img - scaled) / 2` on each axis (120px icon:
+  // +12 at 80%, +6 at 90%, +0 at 100%). The small-UI lane keeps the
+  // legacy slot+50 anchor.
+  const scaledW = Math.trunc((img.w * entry.scalePct) / 100);
+  const scaledH = Math.trunc((img.h * entry.scalePct) / 100);
+  const anchorX = entry.beltAnchorX != null
+    ? entry.beltAnchorX + Math.trunc((img.w - scaledW) / 2)
+    : entry.slotX + 50;
+  const anchorY = entry.beltAnchorY != null
+    ? entry.beltAnchorY + Math.trunc((img.h - scaledH) / 2)
+    : entry.slotY + 50;
   const plan = describeRoP5Blit({
     imgW: img.w, imgH: img.h, sx: 0, sy: 0, sw: img.w, sh: img.h,
-    dx: entry.slotX + 50, dy: entry.slotY + 50,
+    dx: anchorX, dy: anchorY,
     align: 0x12,
     fx: {
       flags: 0x100, scaleX: entry.scalePct, scaleY: entry.scalePct,
@@ -1184,8 +1325,9 @@ function paintSlotNames(ctx, model, tables, opts = {}) {
   const font = ROP5_FONT_SLOTS.slot1;
   let painted = 0;
   for (const entry of entries) {
-    if (!entry.item) continue;
-    const text = itemText(tables, entry.item.itemIdx ?? -1);
+    const item = beltEntryItem(entry, model, tables);
+    if (!item) continue;
+    const text = itemText(tables, item.itemIdx ?? -1);
     if (!text.name) continue;
     const rect = freezeRect({ x: entry.slotX - 30, y: 18, w: 160, h: 30 });
     painted += paintInvenTextBlock(ctx, text.name, rect, font, {
@@ -1243,10 +1385,12 @@ export function paintRoP5Inven(ctx2d, model, assets, opts = {}) {
   );
   const tick = invenTickOf(opts, model);
   const tables = opts.tables ?? model.tables ?? null;
-  return paintModelSprites(ctx2d, model, assets, pressedId, tick)
+  // Native Form 3 Draw order: chrome sprites, belt item icons, belt
+  // indicators, slot names, then the selected-item description.
+  return paintModelSprites(ctx2d, model, assets, pressedId, tick, opts)
+    + paintItemIcons(ctx2d, model, assets, opts)
     + paintInvenIndicators(ctx2d, model, assets)
     + paintInvenPassButtons(ctx2d, model, assets, pressedId, opts)
-    + paintItemIcons(ctx2d, model, assets, opts)
     + paintSlotNames(ctx2d, model, tables, opts)
     + paintModelText(ctx2d, model, tables, opts);
 }
@@ -1281,7 +1425,7 @@ export function rop5HandleInvenWheel(model, input, opts = {}) {
   const delta = invenWheelDelta(input, opts);
   if (!Number.isFinite(delta) || delta === 0) return null;
   const direction = delta < 0 ? -1 : 1;
-  const selected = ((model.selected + direction) % count + count) % count;
+  const selected = invenNextOccupiedIndex(model.items, model.selected, direction);
   const base = selectResult(model, 'select', withSelected(model, selected), selected);
   return Object.freeze({ ...base, wheel: true, delta, direction });
 }

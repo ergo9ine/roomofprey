@@ -6,10 +6,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  ROP5_COLLECTION_DETAIL_CONTROLS,
   ROP5_FORM12_HYDRATION,
   ROP5_COLLECTION_REQUIRED_SETS,
   paintRoP5Collection,
 } from '../../../src/packs/rop5/render/collection-paint.js';
+import {
+  COLLECTION_COMMON_WIRING,
+  COMMON_INFO_WIRING,
+  createRoP5CollectionView,
+  roP5CollectionActivate,
+  roP5CollectionViewRows,
+  rop5CollectionCommonPress,
+  rop5WiringForForm,
+} from '../../../src/packs/rop5/ui/screens.js';
 
 const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
 
@@ -1047,4 +1057,92 @@ test('wave3b-collection: pressed Cancel swaps the close X to 263:2, badge 30:2 a
   assert.ok(spriteDrawIndex(draws, 263, 851, 0) >= 0, 'pressed close X drawn at (851,0)');
   assert.equal(countSeenData(seen, 30, 2), 1, 'badge 30:2 for 101 unread');
   assert.equal(digitTextAt(draws, 266), '101', 'badge digits render 101 centred at y=266');
+});
+
+function m2CollectionState() {
+  const item = (idx, unlocked, extra = {}) => Object.freeze({
+    id: idx, title: `항목${idx}`, unlocked, description: '설명', ...extra,
+  });
+  return Object.freeze({
+    activeCategory: 0,
+    selectedIndex: 0,
+    labels: Object.freeze({}),
+    items: Object.freeze({
+      0: Object.freeze([item(0, true, { tag: '갑' }), item(1, false, { tag: '갑' }), item(2, true, { tag: '을' }), item(3, true, { tag: '병' })]),
+      1: Object.freeze([item(0, true)]),
+      2: Object.freeze([]),
+      3: Object.freeze([]),
+    }),
+    counts: Object.freeze({
+      total: 5, unlocked: 4,
+      byCategory: Object.freeze({
+        0: Object.freeze({ unlocked: 3, total: 4 }),
+        1: Object.freeze({ unlocked: 1, total: 1 }),
+        2: Object.freeze({ unlocked: 0, total: 0 }),
+        3: Object.freeze({ unlocked: 0, total: 0 }),
+      }),
+    }),
+  });
+}
+
+test('m2-p5: Form 15 wiring + detail rows page prev/next over valid entries', () => {
+  assert.equal(rop5WiringForForm(15), COMMON_INFO_WIRING);
+  const ev1 = COMMON_INFO_WIRING.filter((r) => r.event === 1).map((r) => r.reg);
+  assert.deepEqual(ev1, [1, 25, 26, 27, 28]);
+  assert.deepEqual(ROP5_COLLECTION_DETAIL_CONTROLS[25], { x: 0, y: 100, w: 100, h: 540 });
+  assert.deepEqual(ROP5_COLLECTION_DETAIL_CONTROLS[26], { x: 860, y: 100, w: 100, h: 540 });
+  assert.deepEqual(ROP5_COLLECTION_DETAIL_CONTROLS[27], { x: 830, y: 0, w: 130, h: 130 });
+
+  const view = createRoP5CollectionView(m2CollectionState(), { tab: 'detail', selected: 0, pageSize: 2 });
+  const rows = roP5CollectionViewRows(view, 960, 640);
+  const prev = rows.find((r) => r.kind === 'detail-prev');
+  const next = rows.find((r) => r.kind === 'detail-next');
+  assert.ok(prev && next, 'detail tab carries Form 15 page rows');
+  assert.equal(prev.panel, 'pnlLeftPageBtn');
+  assert.equal(next.panel, 'pnlRightPageBtn');
+  assert.deepEqual(prev.rect, { x: 0, y: 100, w: 100, h: 540 });
+  assert.deepEqual(next.rect, { x: 860, y: 100, w: 100, h: 540 });
+
+  const stepped = roP5CollectionActivate(view, next);
+  assert.equal(stepped.view.selected, 2, 'next skips the locked entry (valid-index step)');
+  assert.ok(stepped.fx.some((e) => e.type === 'sound' && e.id === 34), '__SetPageScrollDir sound 34');
+  assert.ok(stepped.fx.some((e) => e.type === 'collection-detail-page' && e.index === 2));
+  const back = roP5CollectionActivate(stepped.view, prev);
+  assert.equal(back.view.selected, 0);
+  const wrapped = roP5CollectionActivate(stepped.view, next);
+  assert.equal(wrapped.view.selected, 3);
+  const wrappedBack = roP5CollectionActivate(wrapped.view, next);
+  assert.equal(wrappedBack.view.selected, 0, 'next wraps to the first valid entry');
+});
+
+test('m2-p5: Form 58 common press drives tabs/scrolls/profile/cancel', () => {
+  assert.equal(rop5WiringForForm(58), COLLECTION_COMMON_WIRING);
+  const ev1Regs = COLLECTION_COMMON_WIRING.filter((r) => r.event === 1).map((r) => r.reg);
+  assert.deepEqual(ev1Regs, [50, 51, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 65, 66, 67, 68, 69, 71, 72, 73, 74]);
+
+  const view = createRoP5CollectionView(m2CollectionState(), { tab: 'character', pageSize: 2 });
+  const inert = rop5CollectionCommonPress(view, 51, 1);
+  assert.equal(inert.view, view, 'touch type 1 only swaps sprites natively');
+  assert.deepEqual(inert.fx, []);
+
+  const tabbed = rop5CollectionCommonPress(view, 52);
+  assert.equal(tabbed.view.tab, 'case');
+  assert.ok(tabbed.fx.some((e) => e.type === 'sound' && e.id === 24));
+
+  const pageDown = rop5CollectionCommonPress(view, 68);
+  assert.equal(pageDown.view.page, 1, 'file scroll down steps the page');
+  const pageFloor = rop5CollectionCommonPress(pageDown.view, 68);
+  assert.ok(pageFloor.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-page-max'));
+
+  const folder = rop5CollectionCommonPress(view, 66);
+  assert.equal(folder.view, view, 'folder window cannot scroll past the last page (3 folders, window 3)');
+  assert.ok(folder.fx.some((e) => e.type === 'refusal' && e.reason === 'rop5-collection-folder-max'));
+
+  const profile = rop5CollectionCommonPress(view, 69);
+  assert.equal(profile.view.dossierMode, 0, 'ProfileBtn toggles dossier mode');
+  assert.ok(profile.fx.some((e) => e.type === 'sound' && e.id === 28));
+
+  const closed = rop5CollectionCommonPress(view, 50);
+  assert.ok(closed.fx.some((e) => e.type === 'close'));
+  assert.ok(closed.fx.some((e) => e.type === 'sound' && e.id === 18));
 });

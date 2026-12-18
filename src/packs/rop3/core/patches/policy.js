@@ -7,7 +7,7 @@
  *   verbatim, including every `ORIGINAL-BUG` defect (used by ARM32 differential
  *   verification and golden-route / cleanroom parity tests).
  * - `'patched'` (default product mode) activates approved behavioral fixes
- *   (`ROP3-B01..ROP3-B32`) while keeping `keep-native` quirks untouched.
+ *   (`ROP3-B01..ROP3-B35`) while keeping `keep-native` quirks untouched.
  *
  * Structured `patchFired({ id, site, detail, channels, paths })` telemetry
  * matches `tools/diff-harness/comparator.mjs` write-set contracts: every emitted
@@ -27,7 +27,7 @@ import {
 export { PATCH_MODES, parseApprovedIds };
 
 /**
- * Declarative registry of all approved Pack 3 behavioral fixes (`ROP3-B01..ROP3-B32`)
+ * Declarative registry of all approved Pack 3 fixes (`ROP3-B01..ROP3-B35`)
  * plus offline-service decision `ROP3-D1`, matching `docs/rop3-original-bug-fixes.md`.
  */
 export const ROP3_APPROVED_PATCHES = Object.freeze({
@@ -286,6 +286,30 @@ export const ROP3_APPROVED_PATCHES = Object.freeze({
     channels: Object.freeze(['state', 'visual']),
     paths: Object.freeze(['minigame']),
     summary: 'Pause pressReleaseDraw spriteFrame on popups and use gauge < 100 fill, clear keyCode latch on Analog/Digi/Intro early returns, and clear Grasp held only on swapStage=2.',
+  }),
+  'ROP3-B33': Object.freeze({
+    id: 'ROP3-B33',
+    auditIds: Object.freeze(['P3-01']),
+    title: 'Enforce the five-minute fourth-floor puzzle bonus',
+    channels: Object.freeze(['state']),
+    paths: Object.freeze(['funcQueue', 'game.charHp', 'game.swMissionBytes']),
+    summary: 'Scene 82 condition 7 checks for 300 seconds remaining on the ten-minute timer.',
+  }),
+  'ROP3-B34': Object.freeze({
+    id: 'ROP3-B34',
+    auditIds: Object.freeze(['P3-02']),
+    title: 'Award affinity for any character reaching five',
+    channels: Object.freeze(['state']),
+    paths: Object.freeze(['game.swMissionBytes', 'game.missionPushLog']),
+    summary: 'Check all five affinity values after op98 and use the usual mission cascade.',
+  }),
+  'ROP3-B35': Object.freeze({
+    id: 'ROP3-B35',
+    auditIds: Object.freeze(['P3-03']),
+    title: 'Remove the stray 5 in the Iron Baptism ending heading',
+    channels: Object.freeze(['state', 'visual']),
+    paths: Object.freeze(['dialogue.rawText']),
+    summary: 'Correct the heading of scene 21 string 10 without changing ending ID 7.',
   }),
   'ROP3-D1': Object.freeze({
     id: 'ROP3-D1',

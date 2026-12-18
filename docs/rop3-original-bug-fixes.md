@@ -1,15 +1,15 @@
-# ROP3 승인된 원본 동작 개선 (Pack 3 Patch Policy & 105-Candidate Disposition)
+# 검은방 3 원본 버그 보정과 후보 108건의 판정
 > [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
 >
 > **Wave 4 모듈 전환 반영 (`d47a9d04c`)**: 팩 1–3 호스트는 각각 [`src/packs/rop1/index.js`](../src/packs/rop1/index.js) (`src/packs/rop1/host/` `19`모듈), [`src/packs/rop2/index.js`](../src/packs/rop2/index.js) (`src/packs/rop2/host/` `15`모듈), [`src/packs/rop3/index.js`](../src/packs/rop3/index.js) (`src/packs/rop3/host/` `16`모듈)로 모듈화되어 있으며, 구 단일 파일(`src/app.js` 등)은 `Wave 4`에서 폐지·이관되었다. 모든 `cleanroom` 후보 판정 및 `PatchPolicy` (`patched` / `strict-original`) 계약은 동일하게 유지된다.
 
-검은방 3(`Pack 3`)에서 **선언적 패치 정책(`src/packs/rop3/core/patches/policy.js`)** 하에 원본 ARM32 APK(`roomofprey3_64bit_v6.apk` / `assets/guest/libroomofprey3.arm32`)와 다르게 처리하는 승인된 동작 개선(`ROP3-B01`..`ROP3-B32`, `D1`)과, 클린룸 감사에서 수집된 105개 `ORIGINAL-BUG` 후보 전체의 행동-전용(behavioral-only) 분류 판정(2026-11-25 76건 + 2026-11-26 3차 2건 + 2026-11-28 4차 27건)을 기록한다.
+원본 ARM32 APK(`roomofprey3_64bit_v6.apk`의 `assets/guest/libroomofprey3.arm32`)와 게임 데이터를 대조해 2026-11-28까지 수집한 후보 105건에 2026-12-18 실플레이에서 확인한 3건을 더했다. 원본 버그 보정은 `ROP3-B01`부터 `ROP3-B35`까지다. 저장·부팅 등 포팅 결함은 [클린룸 감사](rop3-cleanroom-audit.md)에 별도로 기록한다.
 
 ## 런타임 정책 (RoP3PatchPolicy)
 
 - **모듈**: `src/packs/rop3/core/patches/policy.js` (`createRoP3PatchPolicy`, `DEFAULT_ROP3_PATCH_POLICY`, `STRICT_ROP3_PATCH_POLICY`, `getActiveRoP3PatchPolicy`, `setActiveRoP3PatchPolicy`, `resolveRoP3PatchPolicy`, `isRoP3PatchEnabled`, `fireRoP3Patch`, `ROP3_APPROVED_PATCHES`, `ROP3_BEHAVIORAL_PATCH_IDS`)
-- **`strict-original` 모드**: 모든 `ROP3-B01`..`ROP3-B32` 패치를 비활성화하여 ARM32 ELF 원본 동작을 1:1 재현한다(`onPatchFired` 이벤트 0건). `tools/diff-harness/pack3_adapter.py` 차등 검증과 20개 골든 루트 0-byte 일치 회귀 테스트에서 사용한다. 브라우저 호스트에서도 `?game=3&patchMode=strict-original`로 활성화할 수 있다.
-- **`patched` 모드 (브라우저 호스트 `src/packs/rop3/index.js` 기본값)**: 승인된 행동 결함 보정 `ROP3-B01`..`ROP3-B32` 및 `D1`(`ROP3-D1`)을 활성화하고, 각 보정이 발동할 때마다 `onPatchFired({ id, site, detail, channels, paths })` 구조화 텔레메트리를 발행한다(`tools/diff-harness/comparator.mjs` write-set 계약 준수).
+- **`strict-original`**은 원본 버그 보정 35개와 오프라인 서비스 D1을 끈다. 차등 검증과 골든 루트 재생에 쓰며 브라우저에서는 `?game=3&patchMode=strict-original`로 선택한다. 저장 보호, 부팅 실패 안내 등 브라우저 호스트의 안전장치는 두 모드에서 작동한다.
+- **`patched`**는 브라우저 기본값이다. `ROP3-B01`부터 `ROP3-B35`까지와 `ROP3-D1`을 켠다. 적용 지점과 영향 범위는 `onPatchFired({ id, site, detail, channels, paths })`로 확인할 수 있다.
 - **2026-11-25 행동-전용(Behavioral-Only) 분류 기준**:
   - **승인 (`Approved ROP3-Bxx`)**: 콜드 부트 세이브 덮어쓰기 및 플레이타임/미션 오염, 널 역참조 크래시, 수동 저장 모달·실패 오표시, 효과음/BGM 제어 무력화, 타임라인 OOB 메모리 노출, 미니게임/메뉴 입력 먹통·소프트락, 앱 복귀 FPS 강제 덮어쓰기 등 실제 플레이·세이브 무결성을 훼손하는 행동 결함.
   - **원본 유지 (`keep-native`)**: 비치명적 시각·외곽선·알파·커서 잔류·단일 프레임 레이아웃 quirk, OS 벽시계 추종 특성, 특수 엔딩 손상 문자열 원문 해석, 단일 포인터/공유 키 래치 등 원작 패리티를 보존하는 비파괴적 특성.
@@ -20,13 +20,13 @@
 
 | ID | 조건 | 원본 동작 | 승인된 제품 동작 |
 |---|---|---|---|
-| D1 | 서버와 통신하는 화면: 랭킹, 유료 결제, SMS 동의, 설문의 날짜 요청 | 지금은 없는 서버에 접속하므로 응답을 받지 못하고 시간 초과·실패 경로로 간다 | `src/packs/rop3/ui/offline-service.js`의 로컬 오프라인 서비스가 성공 응답을 원본의 수신 경로로 넘긴다. 랭킹 보드는 이 브라우저의 기록만 보여 준다. 유료 결제는 성공하고 지급 내용은 원본 저장 경로로 저장된다. SMS 동의는 수락 응답을, 날짜 요청은 브라우저의 현재 연·월을 받는다. 응답을 받은 뒤의 화면·문구·상태·저장·전환은 원본과 같다 |
+| D1 | 랭킹·설문 제출(0), 상점 구매(1), SMS 동의(4), 설문 날짜(5) | 서버 응답이 없으면 실패한다. `strict-original`에서는 통신 없이 원본의 실패 상태로 돌아간다 | `patched`는 로컬 기록과 브라우저 날짜를 이용해 응답한다. 상점 지급은 저장 성공 시에만 확정한다. 실제 결제, 문자 발송, 외부 통신은 발생하지 않는다 |
 
 옵션의 게임데이터관리(DSP) 항목에는 빈 서비스 연결부만 있다. 기본으로 아무 응답도 하지 않으므로, 서버가 없을 때의 원본과 똑같이 시간 초과·실패 경로로 간다.
 
 ---
 
-## 승인된 동작 개선 목록 (`ROP3-B01`..`ROP3-B32`)
+## 승인된 동작 개선 목록 (`ROP3-B01`..`ROP3-B35`)
 
 | ID | 원본 후보 ID | 심각도 | 원본 위치 / 포트 구현 | 원본 동작 (`strict-original`) | 승인된 제품 동작 (`patched`) |
 |---|---|---|---|---|---|
@@ -52,22 +52,25 @@
 | `ROP3-B20` | `S07-22` | MEDIUM | `CharMenu_loadSprite` / `src/packs/rop3/index.js` | 타이틀 컬렉션 캐릭터 4 프로필이 영구 수집 스위치(`listUpChar 10`) 대신 현재 회차 스위치(`switchChar 10`)를 참조해 재시작 후 대체 스프라이트가 풀림 | 컬렉션 캐릭터 스프라이트 조회 시 영구 수집 스위치 `listUpChar(10)`를 사용한다 |
 | `ROP3-B21` | `S05-04 (2차)` | MEDIUM | `Cursor_moveCenter @0x361ec` / `src/packs/rop3/core/world.js` | 스크립트 카메라 이동 후 커서를 중앙으로 옮길 때 `checkMapEdge`를 호출하지 않아 내부 위치에서 이전 방 가장자리 이동이 발동함 | `cursorMoveCenter`에서 `cursorCheckMapEdge(w)`를 호출해 새 위치의 가장자리 상태를 갱신한다 |
 | `ROP3-B22` | `S07-24`, `S08-15` | MEDIUM | `NetMenu_goMainMenu`, `MainFrame_ShowNotify @0x6e534` / `src/packs/rop3/ui/index.js`, `src/packs/rop3/core/audio-policy.js`, `src/packs/rop3/index.js` | 게임데이터 관리 복귀(`S07-24`)나 타이틀 도움말/환경설정 중 앱 숨김→복귀(`S08-15`) 시 메인 메뉴 BGM이 무음으로 고착됨 | 데이터 관리 복귀 및 아웃게임 도움말/환경설정 복귀 시 메인 메뉴 BGM을 정상 재개한다 |
-| `ROP3-B23` | `S02-01 (2차)`, `S02-05`, `S06-26`, `S13-07`, `S18-01`, `S18-02`, `S18-09 (2차)` | HIGH | `Pause gameplay, STimer, and minigame clocks on app hide across EventMgr, QuickMenu, MiniMap, LoadFrame, and Minigame / EventMgr/QuickMenu/MiniMap/LoadFrame/Minigame Hide/ShowNotify / `src/packs/rop3/index.js`` | 원본 동작 재현: Pause gameplay, STimer, and minigame clocks on app hide across EventMgr, QuickMenu, MiniMap, LoadFrame, and Minigame | 승인된 제품 동작: Freeze playtime, chapter/R, STimer, and minigame countdown clocks while hidden across all screen owners. |
-| `ROP3-B24` | `S06-14`, `S18-02 (2차)`, `S18-07`, `S18-07 (2차)` | HIGH | `Use monotonic non-negative elapsed deltas and clamp negative countdown timer HUD display to zero / scheduler/timers/particles monotonic clock / `src/packs/rop3/index.js`, `src/packs/rop3/render/timerhud.js`` | 원본 동작 재현: Use monotonic non-negative elapsed deltas and clamp negative countdown timer HUD display to zero | 승인된 제품 동작: Clamp negative wall-clock deltas to 0 across scheduler/timers/particles and clamp expired countdown min/sec display to 00:00. |
-| `ROP3-B25` | `S12-07 (2차)`, `S16-05`, `S16-10`, `S16-13`, `S16-16`, `S16-18`, `S16-R2-04`, `S16-R4-01 (4차)` | HIGH | `Enforce silent-room requestedBgmIdx tracking, reload freed BGM, update all SFX tails, and restore Title/Options BGM after NetMenu / SM_PlayBg/SM_SetVolume/NetMenu_dspClear / `src/packs/rop3/core/audio-policy.js`, `src/packs/rop3/index.js`` | 원본 동작 재현: Enforce silent-room requestedBgmIdx tracking, reload freed BGM, update all SFX tails, and restore Title/Options BGM after NetMenu | 승인된 제품 동작: Prevent stale loadedBgmIdx resurrection across silent rooms and CharMenu resume, coalesce sound-menu back PlayBg, update all overlapping SFX volumes, and restore Title BGM after NetMenu_dspClear. |
-| `ROP3-B26` | `S05-01 (2차)`, `S05-10`, `S05-V02 (2차)`, `S22-05 (2차)`, `S05-R4-01 (4차)`, `S05-R4-02 (4차)`, `S05-R4-03 (4차)` | HIGH | `Fix world cursor centering, LAST_DIR order, key-release double-click latch, edge bag-key pause leak, and HUD act/xy desync / Cursor_moveCenter/Cursor_moveAndCheck/GameFrame_KeyReleased / `src/packs/rop3/core/world.js`, `src/packs/rop3/core/vm.js`` | 원본 동작 재현: Fix world cursor centering, LAST_DIR order, key-release double-click latch, edge bag-key pause leak, and HUD act/xy desync | 승인된 제품 동작: Omit DPY viewport offset in Cursor_moveCenter, store LAST_DIR before cursor move, clear _isDoubleClick on key release, restore timer on rejected edge bag key, and sync stu act with accepted touch coordinates. |
-| `ROP3-B27` | `S11-R4-01 (4차)`, `S11-R4-02 (4차)`, `S11-R4-03 (4차)`, `S11-R4-04 (4차)` | HIGH | `Fix QuickMenu pass blocklist bypass, pass carousel touch, merge/empty counter, and full-bag two-output disassembly / QuickMenu_PassKey / td/T_D_IG page 9 / Item_processItemMerge / `src/packs/rop3/render/quickmenu.js`, `src/packs/rop3/core/items.js`` | 원본 동작 재현: Fix QuickMenu pass blocklist bypass, pass carousel touch, merge/empty counter, and full-bag two-output disassembly | 승인된 제품 동작: Enforce special-item transfer blocklist in Pass mode, wire td/T_D_IG page 9 carousel touch zones, show live merge/empty bag index, and guard full-bag two-output disassembly against item loss. |
-| `ROP3-B28` | `S06-10 (2차)`, `S10-13 (2차)`, `S12-06`, `S12-06 (2차)`, `S12-09 (2차)`, `S12-15`, `S12-15 (2차)`, `S12-K01 (3차)`, `S22-10 (2차)`, `S12-R4-01 (4차)` | HIGH | `Fix notebook touch-page sync, KeywordMenu footer ink/len, Pascal lineCount, key latch leakage, and pointer isolation / stuSetPage / KeywordMenu_drawBg / MenuFrame_initPageText / `src/packs/rop3/render/notebook.js`, `src/packs/rop3/ui/keyword.js`` | 원본 동작 재현: Fix notebook touch-page sync, KeywordMenu footer ink/len, Pascal lineCount, key latch leakage, and pointer isolation | 승인된 제품 동작: Sync touch pages on keyboard paging and close-up exit, guard KeywordDscMenu act 15000 page restore, preserve KeywordMenu room highlight color and full text length, fix Pascal lineCount, preserve short TimeLine taps, and isolate multi-touch releases. |
-| `ROP3-B29` | `S17-03 (2차)`, `S07-R4-01 (4차)`, `S07-R4-02 (4차)`, `S15-R4-01 (4차)`, `S15-R4-02 (4차)`, `S15-R4-03 (4차)` | HIGH | `Fix full-bag collection/cashshop key drops, blocked-save touch softlock, opt-net save loss, SurveyQ stride-2 display and persistence, and QuickSave black flash / CollMain_Proc / SysMenu_checkTouchPoint / OptMainMenu_select / SurveyQ_Render / `src/packs/rop3/index.js`, `src/packs/rop3/render/frontmenu.js`` | 원본 동작 재현: Fix full-bag collection/cashshop key drops, blocked-save touch softlock, opt-net save loss, SurveyQ stride-2 display and persistence, and QuickSave black flash | 승인된 제품 동작: Guard collection/cashshop key grants on full bags, let taps dismiss SAVE_STEP.BLOCKED, save options before NetMenu row 4, use stride-2 SurveyQ question/answer indexing, and skip spurious gameover cleanup frame on non-death QuickSave close. |
-| `ROP3-B30` | `S03-01`, `S03-04`, `S08-10`, `S03-R4-01 (4차)`, `S03-R4-02 (4차)`, `S03-R4-03 (4차)`, `S03-R4-04 (4차)`, `S03-R4-05 (4차)`, `S17-R4-01 (4차)` | MEDIUM | `Fix room camera/tone skips, overlay hold=0 loop, particle double-step, kind-3 motion reset, misc-effect gate, and ending/gameover fades / Map_procCamera / Map_EffdrawMap / Objects_drawObject / EventMgr_drawGameOver / `src/packs/rop3/core/world.js`, `src/packs/rop3/core/vm.js`` | 원본 동작 재현: Fix room camera/tone skips, overlay hold=0 loop, particle double-step, kind-3 motion reset, misc-effect gate, and ending/gameover fades | 승인된 제품 동작: Fix Map_procCamera state-18/19 overflow, op80/83/86 skip color/target, op82 SCROLL_FRAME reset, sao hold=0 freeze, op20 particle double-step, kind-3 resource reset, sTone own step clamp, cell-5 particle gate, credits 70..100 gradient, and gameover state-0 fade. |
-| `ROP3-B31` | `S01-V02 (2차)`, `S05-18`, `S06-22`, `S07-16`, `S09-07`, `S09-08`, `S09-11`, `S10-05`, `S07-R4-03 (4차)`, `S09-R4-01 (4차)`, `S09-R4-02 (4차)`, `S09-R4-03 (4차)`, `S10-R4-01 (4차)` | MEDIUM | `Fix text wrap/width/centering, select box sizing, outline colors, alpha conversions, cold speaker side, and OOB glyph 쫒 / HF_DrawTextAnchorH2ForPanicR / HF_GetWidth / EventMgr_setSelect / `src/packs/rop3/render/textbox.js`, `src/packs/rop3/render/selectbar.js`` | 원본 동작 재현: Fix text wrap/width/centering, select box sizing, outline colors, alpha conversions, cold speaker side, and OOB glyph 쫒 | 승인된 제품 동작: Measure CTT/controls before wrap and in centered width/lines, fix selectbar double 0x1d subtraction, pass RGB outline colors, convert alpha percents once, reset +0x9c on new textboxes, init cold pdir=-1, and render authentic HNF glyph 쫒. |
-| `ROP3-B32` | `S13-K01 (3차)`, `S13-R4-01 (4차)`, `S13-R4-02 (4차)` | MEDIUM | `Fix minigame Release/Press idle anim & gauge fill, stuck keyCode latch clears, and Grasp swapStage=1 pick wipe / MiniGame_Press_Release_draw / Analog Lock / Grasp / `src/packs/rop3/core/minigames/native.js`` | 원본 동작 재현: Fix minigame Release/Press idle anim & gauge fill, stuck keyCode latch clears, and Grasp swapStage=1 pick wipe | 승인된 제품 동작: Pause pressReleaseDraw spriteFrame on popups and use gauge < 100 fill, clear keyCode latch on Analog/Digi/Intro early returns, and clear Grasp held only on swapStage=2. |
+| `ROP3-B23` | `S02-01 (2차)`, `S02-05`, `S06-26`, `S13-07`, `S18-01`, `S18-02`, `S18-09 (2차)` | HIGH | `host/frame-loop.js`, `core/minigames/` | 화면을 숨긴 동안 플레이 시간과 일부 카운트다운이 계속 흐른다 | 게임, 빠른 메뉴, 미니맵, 불러오기, 미니게임에서 숨긴 동안 플레이 시간과 제한 시간을 멈춘다 |
+| `ROP3-B24` | `S06-14`, `S18-02 (2차)`, `S18-07`, `S18-07 (2차)` | HIGH | `host/frame-loop.js`, `core/particles.js`, `render/timerhud.js` | 시스템 시각이 뒤로 이동하면 경과 시간이 음수가 되고, 만료된 제한 시간에 음수가 표시된다 | 음수 경과량을 0으로 제한하고 만료된 타이머를 `00:00`으로 표시한다 |
+| `ROP3-B25` | `S12-07 (2차)`, `S16-05`, `S16-10`, `S16-13`, `S16-16`, `S16-18`, `S16-R2-04`, `S16-R4-01 (4차)` | HIGH | `core/audio-policy.js`, `host/frame-loop.js`, `render/netmenu.js` | 무음 방에서 이전 곡이 되살아나거나 메뉴 복귀 후 배경음이 끊기고 겹친 효과음의 음량이 일부만 바뀐다 | 요청한 곡과 현재 자원을 구분하고 중복 재생을 막는다. 설정에 따라 모든 효과음의 음량을 갱신하고 메뉴 음악을 복구한다 |
+| `ROP3-B26` | `S05-01 (2차)`, `S05-10`, `S05-V02 (2차)`, `S22-05 (2차)`, `S05-R4-01 (4차)`, `S05-R4-02 (4차)`, `S05-R4-03 (4차)` | HIGH | `core/world.js`, `core/vm.js`, `host/state.js` | 커서의 중앙 좌표, 이동 방향, 더블클릭 상태와 마지막 터치가 어긋난다. 가장자리에서 가방 입력이 거절되면 시간이 멈춘다 | 화면 오프셋을 한 번만 적용하고 이동 전 방향과 수락한 터치를 기록한다. 키를 놓을 때 더블클릭을 지우고 거절된 입력 후 타이머를 재개한다 |
+| `ROP3-B27` | `S11-R4-01 (4차)`, `S11-R4-02 (4차)`, `S11-R4-03 (4차)`, `S11-R4-04 (4차)` | HIGH | `core/items.js`, `render/quickmenu.js` | 양도할 수 없는 물건을 넘기거나 가득 찬 가방에서 분해 결과가 사라진다. 조합 화면의 선택과 터치 영역도 어긋난다 | 양도 제한과 두 결과물의 여유 공간을 먼저 검사한다. 조합 화면에서 9쪽 터치 영역과 현재 선택을 사용한다 |
+| `ROP3-B28` | `S06-10 (2차)`, `S10-13 (2차)`, `S12-06`, `S12-06 (2차)`, `S12-09 (2차)`, `S12-15`, `S12-15 (2차)`, `S12-K01 (3차)`, `S22-10 (2차)`, `S12-R4-01 (4차)` | HIGH | `host/notebook.js`, `render/notebook.js`, `host/state.js` | 키로 쪽을 바꾸거나 확대 화면을 닫으면 터치 영역이 이전 쪽에 남는다. 키워드 출처가 잘리고 타임라인 단타와 동시 터치가 누락된다 | 화면과 터치 쪽을 맞추고 키워드 복귀 쪽, 강조색, 출처 길이와 줄 수를 바로잡는다. 짧은 탭과 손가락별 입력 해제를 구분한다 |
+| `ROP3-B29` | `S17-03 (2차)`, `S07-R4-01 (4차)`, `S07-R4-02 (4차)`, `S15-R4-01 (4차)`, `S15-R4-02 (4차)`, `S15-R4-03 (4차)` | HIGH | `core/net-packet-codec.js`, `ui/quicksave.js`, `ui/index.js` | 가방이 가득 차면 열쇠 지급이 누락되며 저장 불가 안내를 눌러도 닫히지 않는다. 설정 저장, 설문 순서와 빠른 저장 복귀에도 문제가 있다 | 열쇠 지급 공간을 확인하고 안내를 터치로 닫는다. 데이터 관리 진입 전에 설정을 저장하고 설문 문답을 두 칸씩 읽는다. 사망하지 않았으면 게임 오버 정리 화면을 건너뛴다 |
+| `ROP3-B30` | `S03-01`, `S03-04`, `S08-10`, `S03-R4-01 (4차)`, `S03-R4-02 (4차)`, `S03-R4-03 (4차)`, `S03-R4-04 (4차)`, `S03-R4-05 (4차)`, `S17-R4-01 (4차)` | MEDIUM | `core/world.js`, `core/event-effects.js`, `render/sprite.js`, `render/credits.js`, `render/gameover.js` | 카메라가 목표를 넘고 건너뛰기 후 색상과 좌표가 달라진다. 일부 효과가 멈추거나 두 번 갱신되며 크레디트와 게임 오버의 명암 변화가 끊긴다 | 카메라와 효과의 종료 조건, 색상, 스크롤 초기화, 입자 갱신 횟수를 바로잡는다. 크레디트 그라데이션과 게임 오버 페이드를 단계적으로 그린다 |
+| `ROP3-B31` | `S01-V02 (2차)`, `S05-18`, `S06-22`, `S07-16`, `S09-07`, `S09-08`, `S09-11`, `S10-05`, `S07-R4-03 (4차)`, `S09-R4-01 (4차)`, `S09-R4-02 (4차)`, `S09-R4-03 (4차)`, `S10-R4-01 (4차)` | MEDIUM | `render/font.js`, `render/textbox.js`, `render/selectbar.js` | 제어문자가 들어간 문장의 줄바꿈과 가운데 정렬, 선택지 폭, 윤곽선 색, 불투명도와 일부 글자 표시가 잘못된다 | 제어문자를 반영해 폭을 재고 중복 차감과 알파 중복 변환을 막는다. 색상과 대화창 초기값을 복구하고 HNF 글꼴의 ‘쫒’을 사용한다 |
+| `ROP3-B32` | `S13-K01 (3차)`, `S13-R4-01 (4차)`, `S13-R4-02 (4차)` | MEDIUM | `core/minigames/native.js` | 팝업에서 애니메이션이 계속 움직이고 게이지가 초과해도 배경을 채운다. 일부 게임은 키가 남거나 교환 중 선택한 조각이 지워진다 | 팝업에서 프레임 진행을 멈추고 100 미만일 때만 게이지 배경을 채운다. 입력 처리를 일찍 끝낼 때도 키를 해제하고 Grasp는 교환 2단계에서만 선택을 지운다 |
+| `ROP3-B33` | `P3-01` | HIGH | 장면 82 조건 7, `core/vm.js` | 4층 제한 시간 10분 중 44초 이상 남으면 스프린터 보너스를 준다 | 두 정답 경로에서 남은 시간이 300초 이상일 때 미션 10과 관계도 보너스를 준다. 시간이 부족해도 문은 열린다 |
+| `ROP3-B34` | `P3-02` | MEDIUM | `GameData_setCharHp` @0x4effc, `core/vm.js` | 관계도 변경 후 0번 인물만 5 이상인지 확인한다 | 다섯 명 중 한 명이라도 관계도가 5 이상이면 미션 11을 해금하고 기존 미션 19 판정을 거친다 |
+| `ROP3-B35` | `P3-03` | LOW | 장면 21 문자열 10, `core/vm.js` | ‘배드엔딩5 [철의 세례]’라고 표시한다 | 제목에서 숫자 5만 제거한다. ID 7과 컬렉션 순번 8은 유지한다 |
 
 ---
 
-## 105개 원본 버그 후보 전체 판정표 (2026-11-28 4차 반영)
+## 원본 버그 후보 108건 전체 판정표 (2026-12-18)
 
-요약: `docs/rop3-original-bug-candidates.md`의 **105/105** 후보 전체 분류 완료 — **승인 (`Approved`) 100건** (32개 정책 규칙 `ROP3-B01..ROP3-B32`, 플랫폼 결정 `D1` 별도) / **원본 유지 (`keep-native`) 5건** (비치명적 시각·코스메틱·저위험 네이티브 타이밍/벽시계/입력 래치 특성).
+[후보 목록](rop3-original-bug-candidates.md) **108/108**의 판정을 마쳤다. **보정 승인 103건**을 35개 규칙으로 처리하고 **원본 유지 5건**은 두 모드에서 그대로 둔다. 오프라인 서비스 D1은 별도 결정이다.
 
 | # | 후보 ID | 판정 | 규칙 ID | 판정 근거 |
 |---:|---|---|---|---|
@@ -176,10 +179,14 @@
 | 103 | `S10-R4-01 (4차)` | Approved | `ROP3-B31` | EventMgr_setSelect가 폭 0x1d를 이중 차감(135px)해 선택창 세로 중앙 어긋남 |
 | 104 | `S13-R4-01 (4차)` | Approved | `ROP3-B32` | Analog Lock count==4 비선택 셀 탭 및 Digi/인트로 조기 반환 시 _iKeyCode 래치 고착 |
 | 105 | `S13-R4-02 (4차)` | Approved | `ROP3-B32` | Grasp 미니게임 swapStage === 1 프레임에 고른 타일이 s.held = -1로 지워짐 |
+| 106 | `P3-01` | Approved | `ROP3-B33` | 스프린터의 5분 조건이 남은 시간 44초로 적용됨 |
+| 107 | `P3-02` | Approved | `ROP3-B34` | 친화력 미션이 0번 인물만 검사함 |
+| 108 | `P3-03` | Approved | `ROP3-B35` | 철의 세례 제목에 숫자 5가 붙음 |
 
 ---
 
 ## 검증 참고
 
-- `tests/unit/platform/platform-tooling-p1.test.js` (`p4-pack3-fixes` 스위트)가 모든 `ROP3-B01`..`ROP3-B32` 규칙을 `strict-original`(원본 재현 + `patchFired` 0건) 및 `patched`(수정 동작 + `onPatchFired` 텔레메트리 검증) 양쪽 모드에서 검증하며, 위 105/105 후보 ID가 [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) 및 `ROP3_APPROVED_PATCHES`(`src/packs/rop3/core/patches/policy.js`)와 1:1 일치함을 자동 확인한다.
+- `tests/unit/platform/platform-tooling-p1.test.js`는 108개 후보 ID와 판정, 승인 규칙의 `auditIds`를 대조하고 원본 유지 5건을 확인한다.
+- `tests/unit/rop3/rop3-port-audit.test.js`는 실제 장면과 두 모드에서 B33~B35의 경계값, 개별 비활성화, D1의 성공·실패 분기, 저장 복구와 부팅 검사를 수행한다. [브라우저 확인 결과](rop3-live-parity-audit.md)도 함께 기록했다.
 - [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md)는 R1–R2 역사적 표(`S09` 보류 3, `S10` 보류 1) 보존, Phase 4 R3 자동 ARM32 차등 검증·행동 종결 결과, 및 2026-11-26 3차 클린룸 감사 추록(도달 가능 신규 `keep-native` 2건·도달 불가/휴면 8건·봉인 자산/반박 항목)을 기록한다.

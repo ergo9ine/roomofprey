@@ -1263,7 +1263,19 @@ test('boost parity investigation: live painters filter controlled/out-of-range f
   assert.ok(seenData(insightSeen, 31).includes(92), 'right answer plate op');
   assert.equal(seenData(insightSeen, 31).filter((d) => d === 3).length, 7, '7 lit candles');
   assert.equal(seenData(insightSeen, 31).filter((d) => d === 7).length, 3, '3 extinguished candles');
-  assert.ok(insightCtx.texts.map((t) => t.text).includes('통찰 질문'));
+  // ARM32 Insight S2 (stage 'select') suppresses the question prompt: the
+  // TalkBox text only paints in title (S0) / confirm-or-later (S>=3) stages,
+  // matching the native S2 frame (plates 89/92 + candles above, no prompt).
+  assert.ok(!insightCtx.texts.map((t) => t.text).includes('통찰 질문'),
+    'S2 select suppresses the prompt (native S2 frame)');
+  const insightConfirmCtx = makeCtx();
+  const insightConfirmFrame = insightLiveFrame();
+  insightConfirmFrame.vmView = { ...insightConfirmFrame.vmView, stage: 'confirm' };
+  assert.ok(paintRoP5Insight(
+    insightConfirmCtx.ctx, insightConfirmFrame, PLAN, makeRecordingAssets([]),
+  ) > 0);
+  assert.ok(insightConfirmCtx.texts.map((t) => t.text).includes('통찰 질문'),
+    'confirm (S3) paints the prompt');
 });
 
 test('boost parity extra: Form 51 artwork has no inline detail panel; selection paints fullscreen CG + 929:0 stamp', () => {

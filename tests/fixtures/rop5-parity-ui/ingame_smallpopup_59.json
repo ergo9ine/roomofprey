@@ -1,0 +1,220 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_smallpopup_59",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        59
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 59,
+          "box": [
+            0,
+            0,
+            960,
+            640
+          ],
+          "color": "#000000",
+          "alpha": 204,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            960,
+            640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 59,
+          "setNo": 906,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 268,
+          "y": 129,
+          "w": 423,
+          "h": 365,
+          "srcRect": [
+            0,
+            0,
+            423,
+            365
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            251,
+            116,
+            457,
+            391
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 59,
+          "setNo": 906,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 3,
+          "x": 634,
+          "y": 120,
+          "w": 67,
+          "h": 67,
+          "srcRect": [
+            0,
+            0,
+            67,
+            67
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            634,
+            120,
+            67,
+            67
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 59,
+          "setNo": 906,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": 304,
+          "y": 395,
+          "w": 149,
+          "h": 69,
+          "srcRect": [
+            0,
+            0,
+            149,
+            69
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            304,
+            395,
+            149,
+            69
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 59,
+          "text": "예",
+          "box": [
+            377,
+            430,
+            113,
+            24
+          ],
+          "align": 18,
+          "fontSlot": 1,
+          "color": "#ffd598",
+          "outlineColor": "#3d560e",
+          "alpha": 255,
+          "clip": [
+            321,
+            410,
+            113,
+            40
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 59,
+          "setNo": 906,
+          "dataIdx": 3,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": 506,
+          "y": 395,
+          "w": 149,
+          "h": 69,
+          "srcRect": [
+            0,
+            0,
+            149,
+            69
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            506,
+            395,
+            149,
+            69
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 59,
+          "text": "아니오",
+          "box": [
+            579,
+            430,
+            113,
+            24
+          ],
+          "align": 18,
+          "fontSlot": 1,
+          "color": "#ffd598",
+          "outlineColor": "#3d560e",
+          "alpha": 255,
+          "clip": [
+            523,
+            410,
+            113,
+            40
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 59,
+          "text": "확인",
+          "box": [
+            479,
+            268,
+            328,
+            24
+          ],
+          "align": 18,
+          "fontSlot": 1,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "clip": [
+            315,
+            161,
+            328,
+            214
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

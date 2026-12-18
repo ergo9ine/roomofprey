@@ -85,6 +85,54 @@ export const ROP3_GROUP_NAMES = Object.freeze(
 export const ROP3_EXPECTED_ROWS = Object.freeze({
   0: 12, 1: 100, 2: 174, 3: 77, 4: 142, 5: 30, 6: 210, 7: 93, 8: 45, 9: 20, 10: 118,
 });
+
+// Table order follows d/DI_00..10. A successful JSON parse alone does not
+// ensure that inventory references and ending rewards can be resolved.
+const BOOT_TABLES = [
+  ['chars', 'name', 'job', 'talent'], ['profiles', 'subject', 'dsc'],
+  ['items', 'name', 'dsc'], ['recipes'], ['disassembly'],
+  ['endings', 'title', 'summary', 'dsc', 'hint'], ['keywords', 'subject', 'dsc'],
+  ['goals', 'title', 'dsc'], ['roomTitles', 'name'], ['missions', 'title', 'dsc'], ['timeline', 'dsc'],
+];
+const isItemId = (id) => Number.isInteger(id) && id >= 0 && id < ROP3_EXPECTED_ROWS[2];
+
+function validItemLinks(item, doc) {
+  const mix = (id) => id === -1 || (Number.isInteger(id) && doc.recipes[id]?.reachable === true
+    && [doc.recipes[id].in0, doc.recipes[id].in1].includes(item.id));
+  return Array.isArray(item.mix) && item.mix.length === 4 && item.mix.every(mix)
+    && (item.disAsm === -1 || (Number.isInteger(item.disAsm) && doc.disassembly[item.disAsm]?.padding === false));
+}
+
+function validateBootItems(doc) {
+  if (!doc.items.every((item) => validItemLinks(item, doc))) throw new Error('content.json — items');
+  if (!doc.recipes.every((r) => [r.in0, r.in1, r.result0].every(isItemId)
+    && (r.result1 === -1 || isItemId(r.result1)))) throw new Error('content.json — recipes');
+  if (!doc.disassembly.every((r) => Array.isArray(r.outputs) && r.outputs.every(isItemId)
+    && r.outputs.length === (r.padding ? 0 : r.count))) throw new Error('content.json — disassembly');
+}
+
+export function validateRoP3BootContent(doc) {
+  if (doc?.format !== 'roomofprey3-content-v1') throw new Error('content.json — format');
+  BOOT_TABLES.forEach(([name, ...fields], group) => {
+    const rows = doc[name];
+    if (!Array.isArray(rows) || rows.length !== ROP3_EXPECTED_ROWS[group]
+      || !rows.every((row, id) => row?.id === id && fields.every((k) => typeof row[k] === 'string' && row[k]))) {
+      throw new Error(`content.json — ${name}`);
+    }
+  });
+  validateBootItems(doc);
+  if (!doc.endings.every((r) => Number.isInteger(r.section) && r.section >= 0 && r.section <= 4)) {
+    throw new Error('content.json — endings');
+  }
+  for (const [key, count] of Object.entries({ 't/T_SYS': 37, 't/T_CASH': 40, 't/T_NET': 12, 't/T_SURVEY': 40 })) {
+    const lines = doc.textBanks?.[key]?.entries;
+    if (!Array.isArray(lines) || lines.length !== count || !lines.every((s) => typeof s === 'string' && s)) {
+      throw new Error(`content.json — ${key}`);
+    }
+  }
+  return doc;
+}
+
 /** [fixedBodyBytes, stringCount, reservedTrailingBytes] per group (shape walk
  *  must consume the body exactly — the independent re-parse proved all 11
  *  groups exact-EOF under this table; g8 alone reserves 1 byte per row). */

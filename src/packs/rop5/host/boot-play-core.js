@@ -30,12 +30,43 @@ export function rop5PlayStaffRowHeight(rt, bytes, wrapW) {
   );
 }
 
-// [p5-S08] Live mirrors of K save-lane bytes with no reachable native writer (k0/k3);
-  // k2 (ProfileNewRead, cGameProfileMenu dtor @0x16d85e) and k10 (SwitchSelectBef,
-  // RunSelectEvent @0x14054a) now live directly on `gameSwitch`.
+// [p5-S08] K save-lane passthrough byte with no live GS lane (k3);
+// k0 (ExtraMenuLock GS+0x259ae), k1 (ExtraNewRead), k2 (ProfileNewRead,
+// cGameProfileMenu dtor @0x16d85e), k4-k9 (collection) and k10 (SwitchSelectBef,
+// RunSelectEvent @0x14054a) live directly on `gameSwitch`.
 export function rop5PlayFreshKPass(_rt) {
-  return { k0: 0, k3: [0, 0] };
+  return { k3: [0, 0] };
 } // InitSaveKGameData @0x119e5c
+
+// GameSwitch excel providers, resolved lazily from the live tables like
+// rop5CollSheets (boot.js constructs the switch before the sheets bind here):
+// SET_08 rows (kind u16@+4, arg u16@+6 @0x11a5a8-aa) for SetSwitchGoalState,
+// SET_06 rows (passable s16@+0x24 @0x11a85e) for IsAddablePassChar.
+export function rop5PlayGoalSheet(tables) {
+  const sheetOf = () => tables?.sheets?.SET_08 ?? null;
+  return {
+    count: () => sheetOf()?.count ?? 0,
+    row: (idx) => {
+      const sh = sheetOf();
+      if (!sh || !Number.isInteger(idx) || idx < 0 || idx >= sh.count) return { kind: 0, arg: 0 };
+      const dv = new DataView(sh.rows.buffer, sh.rows.byteOffset, sh.rows.byteLength);
+      return { kind: dv.getUint16(idx * sh.stride + 4, true), arg: dv.getUint16(idx * sh.stride + 6, true) };
+    },
+  };
+}
+export function rop5PlayPassSheet(tables) {
+  const sheetOf = () => tables?.sheets?.SET_06 ?? null;
+  return {
+    count: () => sheetOf()?.count ?? 0,
+    passableField: (charId) => {
+      const sh = sheetOf();
+      if (!sh || !Number.isInteger(charId) || charId < 0 || charId > sh.count) return -1;
+      if (charId === sh.count) return 0; // zero padding past the last row (native reads it)
+      const dv = new DataView(sh.rows.buffer, sh.rows.byteOffset, sh.rows.byteLength);
+      return dv.getInt16(charId * sh.stride + 0x24, true);
+    },
+  };
+}
 
 // [cGameInGameState+0x2f]: only RunEnding @0x1517f0 sets it (EXTRA ending replay, S24)
 export function rop5PlayGuestFlag(rt) {
@@ -108,7 +139,9 @@ export function rop5PlayNewSession(rt) {
     if (rt.gameState && typeof rt.gameState.objEventPending !== 'function') {
       rt.gameState.objEventPending = () => rop5FieldObjEventPending(rt.fieldView);
     }
+    rt.gameSwitch?.bindSheets?.({ goalSheet: rop5PlayGoalSheet(rt.tables), passSheet: rop5PlayPassSheet(rt.tables) });
     rt.session = createRoP5Session({ chunks: rt.boot.script.streams, gameState: rt.gameState, rng: rt.rng, patchPolicy: rt.playPatchPolicy });
+    rt.session.setEndingReplay?.(rt.endingReplay === true); // [state+0x2f] op80 gate (@0x1517f0)
     rt.timerFormDrawn = -1;
     rt.timerMenuReturnMode = null;
     rt.extraPop.reset();
@@ -1438,12 +1471,13 @@ export function rop5PlayApplyDCompare(rt, dc) {
 /** LoadKGameData @0x189cec (11 spans, Unicorn-run order) / InitKGameData @0x189cdc -> InitSaveKGameData @0x119e5c. */
 export function rop5PlayApplyKLane(rt, k) {
     if (!k) { rt.kPass = rt.freshKPass(); rt.gameSwitch.initSaveKGameData(); return null; }
-    const bad = rt.gameSwitch.restoreExtraNewReadKSpan(k.k1)
+    const bad = rt.gameSwitch.restoreExtraMenuLockByte(k.k0) // GS+0x259ae (K k0) @0x189bf0
+      ?? rt.gameSwitch.restoreExtraNewReadKSpan(k.k1)
       ?? rt.gameSwitch.restoreProfileNewReadKSpan(k.k2)
       ?? rt.gameSwitch.restoreCollKSpans(k)
       ?? rt.gameSwitch.restoreSelectBefKSpan(k.k10);
     if (bad) { rt.kPass = rt.freshKPass(); rt.gameSwitch.initSaveKGameData(); return `rop5-play-save-k-lane-malformed (${bad})`; }
-    rt.kPass = { k0: k.k0, k3: [...k.k3] };
+    rt.kPass = { k3: [...k.k3] };
     return null;
   }
 
@@ -1621,7 +1655,7 @@ export function rop5PlayBuildEandD(rt) {
     ed.u64_232 = rop5Int64LE(vm.timer.cpMs); ed.u8_240 = vm.timer.cpAbs ? 1 : 0; ed.u32_241 = vm.timer.cpId >>> 0;
     ed.timerLimit2 = rop5Int64LE(vm.timer2.limit); ed.u32_253 = vm.timer2.id >>> 0;
     ed.gs_2c1b0 = (vm.fight ?? rt.dPass.fightByte) & 0xff;
-    ed.m1 = rt.dPass.m1; ed.m2 = rt.gameSwitch.serializeEvents(); ed.m3 = rt.dPass.m3; ed.m4 = rt.gameSwitch.selectCurDSpan();
+    ed.m1 = rt.gameSwitch.passCharBytes(); ed.m2 = rt.gameSwitch.serializeEvents(); ed.m3 = rt.gameSwitch.goalStateBytes(); ed.m4 = rt.gameSwitch.selectCurDSpan(); // live GS spans m1 (pass ids @0x18a1e6) / m3 (goal states @0x18a216)
     const a = rt.s16(vm.print.align) & 0xffff;
     ed.ingameEvt = [vm.print.type & 0xff, a & 0xff, a >>> 8, vm.print.inputMode & 0xff, vm.print.autoTimer & 0xff, ...rt.dPass.evFade];
     ed.m5 = rt.dPass.m5; ed.m6 = rt.dPass.m6; ed.m7 = rt.dPass.m7; ed.m8 = rt.dPass.m8; ed.m9 = rt.dPass.m9;
@@ -1633,7 +1667,7 @@ export function rop5PlayBuildEandD(rt) {
   }
 
 export function rop5PlayKGameFields(rt) {
-  return { ...rt.kPass, k1: rt.gameSwitch.extraNewReadKSpan(), k2: rt.gameSwitch.profileNewReadKSpan(), ...rt.gameSwitch.collKSpans(), k10: rt.gameSwitch.selectBefKSpan() };
+  return { ...rt.kPass, k0: rt.gameSwitch.extraMenuLockByte(), k1: rt.gameSwitch.extraNewReadKSpan(), k2: rt.gameSwitch.profileNewReadKSpan(), ...rt.gameSwitch.collKSpans(), k10: rt.gameSwitch.selectBefKSpan() };
 } // SaveKGameData @0x189bd4
 
 // SaveKGameData @0x189bd4
@@ -1854,6 +1888,10 @@ export function rop5PlayLoadEandD(rt, ed) {
     }
     const sw = rt.gameSwitch.restoreEvents(ed.m2); // m2 @0x18a84a
     if (sw) notes.push(sw);
+    const pcb = rt.gameSwitch.restorePassCharBytes(ed.m1); // m1 pass-char ids @0x18a1e6
+    if (pcb) notes.push(`pass-char:${pcb}`);
+    const gst = rt.gameSwitch.restoreGoalStateBytes(ed.m3); // m3 goal states @0x18a216
+    if (gst) notes.push(`goal-state:${gst}`);
     if (typeof rt.audio.loadSavedValues === 'function') {
       try {
         rt.audio.loadSavedValues({ bgm: ed.bgm, fx: ed.fx, fxRepeat: ed.fxRepeat });

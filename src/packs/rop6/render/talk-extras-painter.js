@@ -107,8 +107,22 @@ export function rop6TalkSkipPillRects(cell, label = ROP6_TALK_SKIP_LABEL) {
 
 /** Item-name style (`_pnlItemName__OnDraw @0x18df4c`: slot 0; [p6-TXT]
  *  theater @0x1df9e8: SetNOLFontColor(0, 0xff2e3435) @0x1df9f2-a04; align
- *  0x14 @0x1dfa36). */
-export const ROP6_ITEMPOP_NAME_STYLE = Object.freeze({ color: 0xff2e3435, align: 0x14, slot: 0 });
+ *  0x14 @0x1dfa36). EFont registers (oracle choke point): SetNOLFontColor
+ *  sets ONLY the outline word (stored AABBGGRR at font+0x30, recorded
+ *  channel-swapped #35342e); the glyph fill (`color`) is SetFontInColor's
+ *  register, never written by this panel, so it rests at the font default
+ *  white 0xffffffff. `outlineWord` is the raw SetNOLFontColor argument;
+ *  `shadow` is its channel-swapped form (`rop6SwapRgbChannels`) for hosts
+ *  that stroke an outline pass. */
+export const ROP6_ITEMPOP_NAME_STYLE = Object.freeze({
+  color: 0xffffffff, outlineWord: 0xff2e3435, shadow: 0xff35342e, align: 0x14, slot: 0,
+});
+
+/** Channel-swap an ARGB word (R<->B): the device font outline store layout. */
+export function rop6SwapRgbChannels(argb) {
+  const v = argb >>> 0;
+  return ((v & 0xff000000) | ((v & 0x000000ff) << 16) | (v & 0x0000ff00) | ((v & 0x00ff0000) >>> 16)) >>> 0;
+}
 
 /** Narration text style (`DrawMonoFade @0x1610f4`: color -1, align 0xa).
  *  [p6-TXT] slot 0 (theater @0x1b2014: SetNOLFontColor(0, -1) @0x1b2038-50;
@@ -173,9 +187,12 @@ function monoAlpha(mono) {
  * (alpha `[0xc0]`), + the completion-sprite marker in state 3 iff flag.
  * `cells` = name→rect (from the mount); `content` = {label, mapName}.
  */
+/** Form 6/15 `_pnlBlack` veil (`FillAlphaRect @0x1a057c`, 80% -> trace 204). */
+export const ROP6_TALKEXTRA_DIM_ALPHA = 80;
+
 export function bannerOps(banner, cells, content = {}) {
   if (!banner || banner.state === -1) return [];
-  const ops = [];
+  const ops = [{ t: 'dim', x: 0, y: 0, w: 1280, h: 768, alpha: ROP6_TALKEXTRA_DIM_ALPHA, cite: '_pnlBlack FillAlphaRect @0x1a057c (form 6)' }];
   const back = cells[ROP6_BANNER_BACK] || cells.back;
   if (back) {
     ops.push({
@@ -235,7 +252,7 @@ const ROP6_BANNER_COMP = '_sprMissionComp';
  */
 export function itemPopOps(pop, cells, item = {}) {
   if (!pop || pop.state === -1) return [];
-  const ops = [];
+  const ops = [{ t: 'dim', x: 0, y: 0, w: 1280, h: 768, alpha: ROP6_TALKEXTRA_DIM_ALPHA, cite: '_pnlBlack FillAlphaRect @0x1a057c (form 15)' }];
   const backName = pop.variant === 1 ? '_sgPopBack1' : '_sgPopBack0';
   const back = cells[backName];
   if (back) {
@@ -252,6 +269,7 @@ export function itemPopOps(pop, cells, item = {}) {
       x: name.x + name.w, y: name.y + asrHalf(name.h),
       maxW: name.w,
       color: ROP6_ITEMPOP_NAME_STYLE.color,
+      shadow: ROP6_ITEMPOP_NAME_STYLE.shadow,
       alpha: pop.alpha, align: ROP6_ITEMPOP_NAME_STYLE.align, slot: ROP6_ITEMPOP_NAME_STYLE.slot,
       cite: '_pnlItemName__OnDraw @0x18df4c',
     });
@@ -263,6 +281,7 @@ export function itemPopOps(pop, cells, item = {}) {
       x: desc.x + desc.w, y: desc.y + asrHalf(desc.h),
       maxW: desc.w,
       color: ROP6_ITEMPOP_DESC_STYLE.color,
+      shadow: ROP6_ITEMPOP_DESC_STYLE.shadow,
       alpha: pop.alpha, align: ROP6_ITEMPOP_DESC_STYLE.align, slot: ROP6_ITEMPOP_DESC_STYLE.slot,
       cite: '_pnlItemDsc__OnDraw @0x18dee8',
     });
@@ -280,8 +299,12 @@ export function itemPopOps(pop, cells, item = {}) {
 }
 
 /** Item-desc style (`_pnlItemDsc__OnDraw @0x18dee8`: slot 1; [p6-TXT]
- *  theater @0x1df984: SetNOLFontColor(1, 0xff8c999b) @0x1df98e-a0). */
-export const ROP6_ITEMPOP_DESC_STYLE = Object.freeze({ color: 0xff8c999b, align: 0x14, slot: 1 });
+ *  theater @0x1df984: SetNOLFontColor(1, 0xff8c999b) @0x1df98e-a0). Same
+ *  register split as the name style: fill rests at the font default white,
+ *  the SetNOLFontColor word is the outline (recorded #9b998c). */
+export const ROP6_ITEMPOP_DESC_STYLE = Object.freeze({
+  color: 0xffffffff, outlineWord: 0xff8c999b, shadow: 0xff9b998c, align: 0x14, slot: 1,
+});
 
 /**
  * Talk indicator ops: the auto/skip/backlog sprite STATE words the device
@@ -340,9 +363,10 @@ export function rop6TalkSkipLabelOps(cells, opts = {}) {
  *   ONE / ONE_MINUS_SRC_ALPHA (`K-draw`) times op.alpha/100. A null image
  *   refuses BY NAME (never a throw, never phantom pixels).
  * - `marker`: solid fill of the proven rect (GEOMETRY proof, not art).
- * - `text` / `sprite-state`: recorded, never rasterized (host font /
- *   sprite paths own those pixels).
- * @returns {{imgPx, markerPx, texts, sprites, refused}}.
+ * - `text` / `sprite-state` / `dim`: recorded, never rasterized (host
+ *   font / sprite / veil paths own those pixels; a `dim` veil neither
+ *   refuses nor alters the marker geometry proof).
+ * @returns {{imgPx, markerPx, texts, sprites, dims, refused}}.
  */
 function blitSingleImgOp(op, deps, raster, out) {
   let im = null;
@@ -370,17 +394,18 @@ function blitSingleImgOp(op, deps, raster, out) {
   }
   const dx = (box.x | 0) + (((box.w | 0) - dw) >> 1);
   const dy = (box.y | 0) + (((box.h | 0) - dh) >> 1);
-  out.imgPx += blitNearest(raster, im, dx, dy, dw, dh, (op.alpha ?? 100) / 100);
+  out.imgPx += blitNearest({ raster, im, dx, dy, dw, dh, alphaMul: (op.alpha ?? 100) / 100 });
 }
 
 export function blitRoP6ImageOps(ops, deps, raster) {
-  const out = { imgPx: 0, markerPx: 0, texts: [], sprites: [], refused: [] };
+  const out = { imgPx: 0, markerPx: 0, texts: [], sprites: [], dims: [], refused: [] };
   if (!raster || !raster.rgba) {
     out.refused.push('rop6-talkextras-no-raster (executor needs a raster)');
     return out;
   }
   for (const op of ops || []) {
     if (!op || typeof op !== 'object') continue;
+    if (op.t === 'dim') { out.dims.push(op); continue; }
     if (op.t === 'text') { out.texts.push(op); continue; }
     if (op.t === 'sprite-state' || op.t === 'sprite') { out.sprites.push(op); continue; }
     if (op.t === 'marker') { out.markerPx += fillRect(raster, op.x | 0, op.y | 0, op.w | 0, op.h | 0, op.color); continue; }
@@ -412,7 +437,7 @@ function fillRect(raster, x, y, w, h, color) {
   return n;
 }
 
-function blitNearest(raster, im, dx, dy, dw, dh, alphaMul) {
+function blitNearest({ raster, im, dx, dy, dw, dh, alphaMul }) {
   let n = 0;
   for (let yy = 0; yy < dh; yy += 1) {
     const sy = Math.min(im.h - 1, (yy * im.h / dh) | 0);

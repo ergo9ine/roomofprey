@@ -19,9 +19,11 @@
  *    table (pack 6 kind 4 is `cflUiSpriteGroup`, a class pack 5 never had;
  *    Button..SplitContainer all moved +1, DERect/DEImage +1, and the tail
  *    kinds +1 — kind 18 is now SplitCell);
- *  - geometry is stored as `trunc(v * zoom + 0.9999901)` in float32 whenever
- *    the runtime UI zoom `[cflUi+0x98]` > 0.5f (@0x1b81e0-0x1b825a, ctor
- *    default 1.0f @0x1b319c-0x1b31a2), else raw integers (@0x1b8286-0x1b8298);
+ *  - geometry is stored raw at zoom 1.0: outside the band
+ *    [0.99998999f, 1.00001001f] the store is `trunc(v * zoom + 0.5f)` in
+ *    float32 (@0x1b81e0-0x1b825a; T @0x242a00; ctor default 1.0f
+ *    @0x1b319c-0x1b31a2), inside the band the authored integers verbatim
+ *    (@0x1b8286-0x1b8298);
  *  - the Register gate is the link word, NOT id-word bit0 (pack 5's rule):
  *    every `cBaseForm*::Register` skips `[el+0x34]==0` (e.g.
  *    `cBaseFormScreenRateMenu::Register` @0x1127b8-0x1127be).
@@ -90,18 +92,14 @@ function u32ToF32(u) {
   return f32view.getFloat32(0, true);
 }
 
-/** 0x3f7fff58 = 0.9999901f — the addend of the single-rounded `vmla.f32`
- *  @0x1b8206. Because it is 1-2^-16 (approx), the fma result `v*scale + bias`
- *  rounds to `v+1` in float32 for every integer |v| >= 256 at zoom 1.0 —
- *  the engine's own runtime rects carry that +1 (see J-ui.md §1). */
-const ZOOM_BIAS = u32ToF32(0x3f7fff58);
-/** 0x3f000000 = 0.5f — the path threshold @0x1b81d0 (`vcmpe …; bls`). */
-const ZOOM_INT_THRESHOLD = u32ToF32(0x3f000000);
-/** 0x00784d26 — denormal ≈1.1e-38 guard @0x1b82b8 (`vcmpe …; blt` @0x1b8284):
- *  only a zero/NaN-ish scale below this AND <= 0.5 still takes the float
- *  path; 1.1e-38 <= scale <= 0.5 stores the raw authored integers
- *  (@0x1b8286-0x1b8298). */
-const ZOOM_MIN = u32ToF32(0x00784d26);
+/** Zoom band from `cflUiElement::Construct` float compares (T @0x242a00 /
+ *  O @0x1b81c8): `vcmpe scale, ZOOM_HI; bls lo_chk` then
+ *  `vcmpe scale, ZOOM_LO; blt float` — inside [ZOOM_LO, ZOOM_HI] the store
+ *  is the raw authored integer; outside, `trunc(v * scale + ZOOM_BIAS)`. */
+const ZOOM_HI = u32ToF32(0x3f800054); // 1.00001001f
+const ZOOM_LO = u32ToF32(0x3f7fff58); // 0.99998999f
+/** 0x3f000000 = 0.5f — the addend of the single-rounded `vmla.f32` @0x1b8206. */
+const ZOOM_BIAS = u32ToF32(0x3f000000);
 
 /** Runtime zoom as the engine computes it: float32 `rate / 100.0f`
  *  (`ChangeUIZoomRate` @0x1b4be4-0x1b4bf0, 100.0f literal @0x1b4c2c). */
@@ -114,18 +112,16 @@ export function uiZoomScale(zoomRate) {
 
 /**
  * Replicate one axis of `cflUiElement::Construct`'s geometry store
- * (@0x1b81e8-0x1b825a float path, @0x1b8278-0x1b8298 integer path).
- * `scale > 0.5f || scale < 1.1e-38f` -> `trunc(v * scale + 0.9999901f)`
- * (fma = single round; double intermediates here are exact for the inputs
- * the engine can produce); otherwise the stored integer is the authored one.
+ * (T @0x242a00 / O @0x1b81c8): inside the zoom band
+ * [ZOOM_LO, ZOOM_HI] (1.0 included) the authored integer is stored raw;
+ * outside, `trunc(v * scale + 0.5f)` (fma = single round; double
+ * intermediates here are exact for the inputs the engine can produce).
  */
 export function scaleUiCoord(value, scale) {
-  if (scale > ZOOM_INT_THRESHOLD || scale < ZOOM_MIN) {
-    // VMLA.F32 = single rounding; the double intermediates below are exact
-    // for the whole int16 input domain, so one fround reproduces it bit-exact.
-    return Math.trunc(Math.fround(value * scale + ZOOM_BIAS));
-  }
-  return value;
+  if (scale <= ZOOM_HI && scale >= ZOOM_LO) return value;
+  // VMLA.F32 = single rounding; the double intermediates below are exact
+  // for the whole int16 input domain, so one fround reproduces it bit-exact.
+  return Math.trunc(Math.fround(value * scale + ZOOM_BIAS));
 }
 
 function u16(bytes, at, what) {
@@ -204,7 +200,7 @@ function decodeLeafTail(bytes, at, kind, idWord, loc) {
     }
     return {
       slots,
-      groupIndex: at + 0x2c <= bytes.length ? s32(bytes, at + 0x28, `${loc} groupIndex`) : -1,
+      parentLinkOffset: at + 0x2c <= bytes.length ? s32(bytes, at + 0x28, `${loc} parentLinkOffset`) : -1,
       soundNameOffset: at + 0x30 <= bytes.length ? s32(bytes, at + 0x2c, `${loc} soundNameOffset`) : -1,
       useParentState: Boolean((idWord & 0x00400000) !== 0),
       raw: bytes.slice(tailFrom, Math.min(tailFrom + 0x1c, bytes.length)),
@@ -458,17 +454,14 @@ const FORM_REGISTRY = Object.freeze({
   39: { base: 'cBaseFormAccountRegister', idWord: 0x940018, driver: 'AccountRegisterMenu', open: 'AccountRegisterMenu::Create @0x174129 <- CashShopMenu::PopupCB_PurchaseSuccess; opener calls StartNetwork @0x1979ac', verdict: 'server-fed' },
   40: { base: 'cBaseFormTextSkip', idWord: 0x940014, driver: 'EventOnlySkipUI', open: 'ManageShowForm<EventOnlySkipUI> @0x165409; dispatch-lane', verdict: 'local' },
   41: { base: 'cBaseFormEventPopup', idWord: 0x940010, driver: 'EventPopupMenu', open: 'EventPopupMenu::Create @0x1867e1 <- MainMenu::m_sgEventBtn__OnAction', verdict: 'local' },
-  // id 42: staged blob with NO entry in the ID block (0x940010..0x9400b0
-  // covers exactly 41 words, 41..1) -> no class can index it via
-  // CreateForm<T> (`sl=formId-1` @0x15c976 only ever yields 0..40 for T from
-  // this build). It parses fine (asserted in tests). (The theater build
-  // constructs form 42 via MiniGame_PassDecode::Create @0x1fd9b4 — see
-  // screens.js ROP6_MINIGAME_OP_FORM 233: 42; the map row stays never
-  // until a lane re-derives it.)
+  // id 42: THEATER form (no entry in the main-binary ID block
+  // 0x940010..0x9400b0, which tops out at 41). The theater build constructs
+  // it via MiniGame_PassDecode::Create @0x1fd9b4 (ShowForm(42) @0x1fd6b4;
+  // ID word 42 @0x9f3048) — see screens.js ROP6_MINIGAME_OP_FORM 233: 42.
   // ids 43..56: THEATER forms (P6-TM round 10; all 14 Creates + 13 Shows
   // dynsym-verified below, IDs 56..43 @0x9f3010..0x9f3044). No 0x9400 word —
   // constructed via TheaterUI Creates, entered from the hub theater twin.
-  42: { base: null, idWord: null, driver: null, open: null, verdict: 'never', why: 'no cBaseForm ID word 42 anywhere in .dynsym (ID block @0x940010..0x9400b0 tops out at 41); blob ships staged but nothing in the main binary indexes it' },
+  42: { base: 'cBaseFormMiniGame_PasswordDecode', idWord: 0x9f3048, driver: 'MiniGame_PassDecode', open: 'MiniGame_PassDecode::Create @0x1fd9b4; ShowForm(42) @0x1fd6b4 (THEATER; ID 42 @0x9f3048)', verdict: 'local' },
   43: { base: 'cBaseFormTheaterStory', idWord: 0x9f3044, driver: 'TheaterUI_StoryMenu', open: 'TheaterUI_StoryMenu::Create @0x239998; ShowForm @0x23993c <- hub m_pnlTouch_MistTheaterBtn twin (THEATER; my-story list; ID 43 @0x9f3044)', verdict: 'local' },
   44: { base: 'cBaseFormTheaterScene', idWord: 0x9f3040, driver: 'TheaterUI_SceneMenu', open: 'TheaterUI_SceneMenu::Create @0x22dd54; ShowForm @0x22dcf8 (THEATER; my-scene list; ID 44 @0x9f3040)', verdict: 'local' },
   45: { base: 'cBaseFormTheaterStorage', idWord: 0x9f303c, driver: 'TheaterUI_StorageMenu', open: 'TheaterUI_StorageMenu::Create @0x227cb8; ShowForm @0x22746c (THEATER; my-box storage; ID 45 @0x9f303c)', verdict: 'local' },

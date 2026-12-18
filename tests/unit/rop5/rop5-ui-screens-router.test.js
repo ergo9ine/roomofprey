@@ -810,7 +810,7 @@ test('P5-UI-16 Extra opens at the Form 48 medallion hub before entering category
   assert.ok(router.rowsOf('extra').some((r) => r.kind === 'item' && r.title === '엔딩0'));
   const locked = router.rowsOf('extra').find((r) => r.kind === 'item' && !r.unlocked);
   assert.ok(locked);
-  tap(router, locked.rect);
+  tap(router, locked.hitRect ?? locked.rect);
   assert.ok(router.logOf().some((e) => e.fx === 'refusal' && e.reason === 'rop5-extra-item-locked'));
   tap(router, rowOf(router, 'extra', 'ExtraCancel').rect);
   assert.deepEqual(router.stackOf().map((f) => f.screen), ['extra']);

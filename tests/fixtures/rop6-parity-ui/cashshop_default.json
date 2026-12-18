@@ -1,0 +1,232 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "cashshop_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        26,
+        36
+      ],
+      "ops": [
+        {
+          "kind": "rect",
+          "formId": 26,
+          "box": [
+            0,
+            0,
+            1280,
+            768
+          ],
+          "color": "#000000",
+          "alpha": 184,
+          "blend": "source-over",
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 26,
+          "setNo": 243,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 121,
+          "y": 119,
+          "w": 1018,
+          "h": 516,
+          "srcRect": [
+            0,
+            0,
+            1018,
+            516
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            121,
+            119,
+            1018,
+            525
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 26,
+          "setNo": 243,
+          "dataIdx": 13,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 4,
+          "x": 145,
+          "y": 141,
+          "w": 59,
+          "h": 59,
+          "srcRect": [
+            0,
+            0,
+            59,
+            59
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            145,
+            141,
+            59,
+            68
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 26,
+          "setNo": 243,
+          "dataIdx": 17,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 5,
+          "x": 1067,
+          "y": 145,
+          "w": 37,
+          "h": 47,
+          "srcRect": [
+            0,
+            0,
+            37,
+            47
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1067,
+            145,
+            37,
+            56
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 26,
+          "setNo": 243,
+          "dataIdx": 21,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 6,
+          "x": 848,
+          "y": 143,
+          "w": 176,
+          "h": 52,
+          "srcRect": [
+            0,
+            0,
+            176,
+            52
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            848,
+            143,
+            176,
+            61
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 26,
+          "setNo": 112,
+          "imgNo": 2,
+          "x": 989,
+          "y": 156,
+          "w": 15,
+          "h": 24,
+          "srcRect": [
+            0,
+            0,
+            15,
+            24
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            901,
+            156,
+            103,
+            24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 26,
+          "text": "포인트 구입하기",
+          "box": [
+            237,
+            168,
+            424,
+            28
+          ],
+          "align": 17,
+          "fontSlot": 0,
+          "color": "#ffffff",
+          "outlineColor": "#f2eee4",
+          "alpha": 255,
+          "clip": [
+            237,
+            146,
+            424,
+            45
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 36,
+          "setNo": 562,
+          "dataIdx": 0,
+          "cutIdx": 8,
+          "argC": 8,
+          "imgNo": 0,
+          "x": -2,
+          "y": -2,
+          "w": 1284,
+          "h": 772,
+          "srcRect": [
+            0,
+            0,
+            1284,
+            772
+          ],
+          "alpha": 230,
+          "blend": "source-over",
+          "rawBlend": 512,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            1280,
+            768
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

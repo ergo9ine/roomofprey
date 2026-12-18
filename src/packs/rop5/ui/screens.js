@@ -68,6 +68,10 @@ export const ROP5_FORM_COLLECTION_OTHER = 57; // cBaseFormCollectionOther::ID @0
 export const ROP5_FORM_COLLECTION_COMMON = 58; // cBaseFormCollectionCommon::ID @0x2b604c
 /** F15 @0x2b60f8 is `cBaseFormCommonInfo` (NOT `CollectionPop`; audit P5-UI-26). */
 export const ROP5_FORM_COMMON_INFO = 15;
+export const ROP5_FORM_EXTRA_ENDING = 49; // cBaseFormExtraEnding::ID (Handler1 Init via cGameExtraMenu_Ending)
+export const ROP5_FORM_EXTRA_ACHIEVEMENT = 50; // cBaseFormExtraAchievement
+export const ROP5_FORM_EXTRA_ARTWORK = 51; // cBaseFormExtraArtwork
+export const ROP5_FORM_EXTRA_SOUND = 52; // cBaseFormExtraSound
 export const ROP5_FORM_LOADMENU_DEAD = 16; // ID @0x2b60f4; no game deriver (§2)
 export const ROP5_FORM_USERSAVE_DEAD = 10; // ID @0x2b6108; no game deriver (§2)
 
@@ -369,6 +373,125 @@ export const LOADMENU_WIRING_DEAD = Object.freeze([
   wiringRow(34, 1, 'Touch_CancelBtn', '_pnlTouch_CancelBtn__OnKeypress', 0x102b1c),
 ]);
 
+/**
+ * CommonInfo form 15 wiring (base `cBaseFormCommonInfo::OnConstruct`
+ * thunks 0x1028b8..0x102954; driver `cGameCommonInfoForm` handlers).
+ * Roles: reg 25 LeftPageBtn = prev valid index (`__SetPageScrollDir(1)`
+ * @0x12da10), reg 26 RightPageBtn = next (`__SetPageScrollDir(-1)`
+ * @0x12d9ca), reg 27 CancelBtn = close-to-origin (`__CloseForm` @0x12cc84
+ * via OnSpriteEnd), reg 1 InfoTextArea = vertical text drag + horizontal
+ * page flick (@0x12da26), reg 28 ImageViewer = original-image hide
+ * (@0x12ca60 ACT -> Show(0) + sound 36).
+ */
+export const COMMON_INFO_WIRING = Object.freeze([
+  wiringRow(0, 3, 'pnlBackGround', '_pnlBackGround__OnDraw', 0x1028b8),
+  wiringRow(1, 3, 'pnlInfoTextArea', '_pnlInfoTextArea__OnDraw', 0x1028c4),
+  wiringRow(1, 1, 'pnlInfoTextArea', '_pnlInfoTextArea__OnKeypress', 0x1028d0, { role: 'text-drag' }),
+  wiringRow(2, 3, 'pnlTextCoverTop', '_pnlTextCoverTop__OnDraw', 0x1028dc),
+  wiringRow(3, 3, 'pnlTextCoverBottom', '_pnlTextCoverBottom__OnDraw', 0x1028e8),
+  wiringRow(8, 3, 'pnlIndexNumberArea', '_pnlIndexNumberArea__OnDraw', 0x1028f4),
+  wiringRow(10, 3, 'pnlTotalNumberArea', '_pnlTotalNumberArea__OnDraw', 0x102900),
+  wiringRow(11, 3, 'pnlInfoTitleArea1', '_pnlInfoTitleArea1__OnDraw', 0x10290c),
+  wiringRow(12, 3, 'pnlInfoTitleArea2', '_pnlInfoTitleArea2__OnDraw', 0x102918),
+  wiringRow(25, 1, 'pnlLeftPageBtn', '_pnlLeftPageBtn__OnKeypress', 0x102924, { role: 'prev', sound: 34 }),
+  wiringRow(26, 1, 'pnlRightPageBtn', '_pnlRightPageBtn__OnKeypress', 0x102930, { role: 'next', sound: 34 }),
+  wiringRow(27, 1, 'pnlCancelBtn', '_pnlCancelBtn__OnKeypress', 0x10293c, { role: 'cancel', sound: 36 }),
+  wiringRow(28, 3, 'pnlImageViewer', '_pnlImageViewer__OnDraw', 0x102948),
+  wiringRow(28, 1, 'pnlImageViewer', '_pnlImageViewer__OnKeypress', 0x102954, { role: 'image-hide', sound: 36 }),
+]);
+
+/**
+ * CollectionCommon form 58 wiring (`cGameInCollectionMenu_Common::
+ * OnConstruct` free-function handlers; all gate on `[form+0x1da]==0`).
+ * Tabs: Character reg 51 -> state 2, CaseFile 52 -> 3, Region 53 -> 4,
+ * Miscellany 54 -> 5 (`__ChangeState` @0x127d6a, sound 24); IntroForm_Icon
+ * regs 56..63 open CommonInfo (`__ShowCommonInfoForm` @0x128088);
+ * CharForm scrolls call Character `__SetScrollValue` @0x125da2 (folder
+ * kind 1 / file kind 2, dir +1 up / -1 down), OtherForm scrolls call
+ * Other `__SetScrollValue` @0x12b588; ProfileBtn reg 69 ->
+ * Character `__ChangeMode` @0x125884 (sound 28).
+ */
+export const COLLECTION_COMMON_WIRING = Object.freeze([
+  wiringRow(16, 3, 'UpdateCount_CharTab', '__OnDraw_UpdateCount_CharTab', 0x12830a),
+  wiringRow(17, 3, 'UpdateCount_CharTab', '__OnDraw_UpdateCount_CharTab', 0x12830a),
+  wiringRow(18, 3, 'UpdateCount_CharTab', '__OnDraw_UpdateCount_CharTab', 0x12830a),
+  wiringRow(26, 3, 'UpdateCount_CaseTab', '__OnDraw_UpdateCount_CaseTab', 0x12831a),
+  wiringRow(27, 3, 'UpdateCount_CaseTab', '__OnDraw_UpdateCount_CaseTab', 0x12831a),
+  wiringRow(28, 3, 'UpdateCount_CaseTab', '__OnDraw_UpdateCount_CaseTab', 0x12831a),
+  wiringRow(36, 3, 'UpdateCount_RegionTab', '__OnDraw_UpdateCount_RegionTab', 0x12832a),
+  wiringRow(37, 3, 'UpdateCount_RegionTab', '__OnDraw_UpdateCount_RegionTab', 0x12832a),
+  wiringRow(38, 3, 'UpdateCount_RegionTab', '__OnDraw_UpdateCount_RegionTab', 0x12832a),
+  wiringRow(46, 3, 'UpdateCount_MiscTab', '__OnDraw_UpdateCount_MiscTab', 0x12833a),
+  wiringRow(47, 3, 'UpdateCount_MiscTab', '__OnDraw_UpdateCount_MiscTab', 0x12833a),
+  wiringRow(48, 3, 'UpdateCount_MiscTab', '__OnDraw_UpdateCount_MiscTab', 0x12833a),
+  wiringRow(50, 1, 'OnInputProc_CancelBtn', '__OnInputProc_CancelBtn', 0x127cec, { role: 'cancel', sound: 18 }),
+  wiringRow(51, 1, 'OnInputProc_CharacterBtn', '__OnInputProc_CharacterBtn', 0x127f0c, { role: 'tab', category: 0, state: 2, sound: 24 }),
+  wiringRow(52, 1, 'OnInputProc_CaseFileBtn', '__OnInputProc_CaseFileBtn', 0x127ec8, { role: 'tab', category: 1, state: 3, sound: 24 }),
+  wiringRow(53, 1, 'OnInputProc_RegionBtn', '__OnInputProc_RegionBtn', 0x127e84, { role: 'tab', category: 2, state: 4, sound: 24 }),
+  wiringRow(54, 1, 'OnInputProc_MiscellanyBtn', '__OnInputProc_MiscellanyBtn', 0x127e40, { role: 'tab', category: 3, state: 5, sound: 24 }),
+  wiringRow(56, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 0 }),
+  wiringRow(57, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 1 }),
+  wiringRow(58, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 2 }),
+  wiringRow(59, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 3 }),
+  wiringRow(60, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 4 }),
+  wiringRow(61, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 5 }),
+  wiringRow(62, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 6 }),
+  wiringRow(63, 1, 'OnInputProc_IntroForm_Icon', '__OnInputProc_IntroForm_Icon', 0x1282fa, { role: 'intro-icon', icon: 7 }),
+  wiringRow(65, 1, 'OnInputProc_CharForm_FolderScrollUp', '__OnInputProc_CharForm_FolderScrollUp', 0x1283b4, { role: 'folder-scroll', dir: 1 }),
+  wiringRow(66, 1, 'OnInputProc_CharForm_FolderScrollDown', '__OnInputProc_CharForm_FolderScrollDown', 0x128430, { role: 'folder-scroll', dir: -1 }),
+  wiringRow(67, 1, 'OnInputProc_CharForm_FileScrollUp', '__OnInputProc_CharForm_FileScrollUp', 0x1284aa, { role: 'file-scroll', dir: 1 }),
+  wiringRow(68, 1, 'OnInputProc_CharForm_FileScrollDown', '__OnInputProc_CharForm_FileScrollDown', 0x128526, { role: 'file-scroll', dir: -1 }),
+  wiringRow(69, 1, 'OnInputProc_CharForm_ProfileBtn', '__OnInputProc_CharForm_ProfileBtn', 0x12856c, { role: 'profile', sound: 28 }),
+  wiringRow(71, 1, 'OnInputProc_OtherForm_FolderScrollUp', '__OnInputProc_OtherForm_FolderScrollUp', 0x1285e6, { role: 'folder-scroll', dir: 1 }),
+  wiringRow(72, 1, 'OnInputProc_OtherForm_FolderScrollDown', '__OnInputProc_OtherForm_FolderScrollDown', 0x128662, { role: 'folder-scroll', dir: -1 }),
+  wiringRow(73, 1, 'OnInputProc_OtherForm_FileScrollUp', '__OnInputProc_OtherForm_FileScrollUp', 0x1286dc, { role: 'file-scroll', dir: 1 }),
+  wiringRow(74, 1, 'OnInputProc_OtherForm_FileScrollDown', '__OnInputProc_OtherForm_FileScrollDown', 0x128758, { role: 'file-scroll', dir: -1 }),
+  wiringRow(75, 3, 'OnDraw_TransMenuDir', '__OnDraw_TransMenuDir', 0x127d4c),
+]);
+
+/**
+ * Extra Ending form 49 wiring (Handler1 `Init` @0x132a1c dispatch through
+ * `cGameExtraMenu_Ending__OnProc_UIHandler` @0x130c10). Blob rects
+ * (`1_48.bin`): reg 26 replay area {141,415,271,107}, reg 35 list-scroll
+ * up {614,98,58,38}, reg 40 list-scroll down {614,476,58,38}, reg 67 close
+ * {830,0,130,130}. The replay press leg (__OnInputProc_ReplayBtn
+ * @0x131320 ACT -> sound 98 + callback) lands in
+ * `OnEventProc_ReplayBtn` @0x130940.
+ */
+export const EXTRA_ENDING_WIRING = Object.freeze([
+  wiringRow(26, 1, 'UIHandler', '_OnProc_UIHandler', 0x130c18, { role: 'replay' }),
+  wiringRow(35, 1, 'UIHandler', '_OnProc_UIHandler', 0x130c18, { role: 'list-scroll', dir: 1 }),
+  wiringRow(40, 1, 'UIHandler', '_OnProc_UIHandler', 0x130c18, { role: 'list-scroll', dir: -1 }),
+  wiringRow(67, 1, 'UIHandler', '_OnProc_UIHandler', 0x130c18, { role: 'cancel' }),
+]);
+
+/** Extra Achievement form 50 wiring (Handler1; regs 32 up / 37 down / 64 close). */
+export const EXTRA_ACHIEVEMENT_WIRING = Object.freeze([
+  wiringRow(32, 1, 'UIHandler', '_OnProc_UIHandler', 0x1300d0, { role: 'list-scroll', dir: 1 }),
+  wiringRow(37, 1, 'UIHandler', '_OnProc_UIHandler', 0x1300d0, { role: 'list-scroll', dir: -1 }),
+  wiringRow(64, 1, 'UIHandler', '_OnProc_UIHandler', 0x1300d0, { role: 'cancel' }),
+]);
+
+/** Extra Artwork form 51 wiring (Handler2 `Init` @0x13552c; folder regs 12/18, file regs 47/53, close 83, KakaoStory 89). */
+export const EXTRA_ARTWORK_WIRING = Object.freeze([
+  wiringRow(12, 1, 'UIHandler', '_OnProc_UIHandler', 0x130534, { role: 'folder-scroll', dir: 1 }),
+  wiringRow(18, 1, 'UIHandler', '_OnProc_UIHandler', 0x130534, { role: 'folder-scroll', dir: -1 }),
+  wiringRow(47, 1, 'UIHandler', '_OnProc_UIHandler', 0x130534, { role: 'file-scroll', dir: 1 }),
+  wiringRow(53, 1, 'UIHandler', '_OnProc_UIHandler', 0x130534, { role: 'file-scroll', dir: -1 }),
+  wiringRow(83, 1, 'UIHandler', '_OnProc_UIHandler', 0x130534, { role: 'cancel' }),
+  wiringRow(89, 1, 'pnlTouch_KakaoStoryBtn', '_pnlTouch_KakaoStoryBtn__OnKeypress', 0x105710, { role: 'kakao-story' }),
+]);
+
+/** Extra Sound form 52 wiring (Handler2; folder 12/18, file 46/52, close 87, play 88). */
+export const EXTRA_SOUND_WIRING = Object.freeze([
+  wiringRow(12, 1, 'UIHandler', '_OnProc_UIHandler', 0x136f5c, { role: 'folder-scroll', dir: 1 }),
+  wiringRow(18, 1, 'UIHandler', '_OnProc_UIHandler', 0x136f5c, { role: 'folder-scroll', dir: -1 }),
+  wiringRow(46, 1, 'UIHandler', '_OnProc_UIHandler', 0x136f5c, { role: 'file-scroll', dir: 1 }),
+  wiringRow(52, 1, 'UIHandler', '_OnProc_UIHandler', 0x136f5c, { role: 'file-scroll', dir: -1 }),
+  wiringRow(87, 1, 'UIHandler', '_OnProc_UIHandler', 0x136f5c, { role: 'cancel' }),
+  wiringRow(88, 1, 'pnlTouch_SoundPlayBtn', '_pnlTouch_SoundPlayBtn__OnKeypress', 0x105754, { role: 'play' }),
+]);
+
 /** Wiring table per live screen (frozen). */
 export function wiringForScreen(formId) {
   assertLiveForm(formId);
@@ -378,6 +501,17 @@ export function wiringForScreen(formId) {
   if (formId === ROP5_FORM_SYSTEMMENU) return SYSTEMMENU_WIRING;
   if (formId === ROP5_FORM_COMMONPOPUP) return POPUP_WIRING;
   fail('no-wiring', `form ${String(formId)} has no static wiring table`);
+}
+
+/** Wiring table for the collection/extra forms (15/49..52/58). */
+export function rop5WiringForForm(formId) {
+  if (formId === ROP5_FORM_COMMON_INFO) return COMMON_INFO_WIRING;
+  if (formId === ROP5_FORM_EXTRA_ENDING) return EXTRA_ENDING_WIRING;
+  if (formId === ROP5_FORM_EXTRA_ACHIEVEMENT) return EXTRA_ACHIEVEMENT_WIRING;
+  if (formId === ROP5_FORM_EXTRA_ARTWORK) return EXTRA_ARTWORK_WIRING;
+  if (formId === ROP5_FORM_EXTRA_SOUND) return EXTRA_SOUND_WIRING;
+  if (formId === ROP5_FORM_COLLECTION_COMMON) return COLLECTION_COMMON_WIRING;
+  return null;
 }
 
 /* ---------------- route map: SUBCHAPTER kinds and node states ---------------- */
@@ -3117,6 +3251,9 @@ const COLLECTION_TAB_H = 80;
 const COLLECTION_CREST_RECT = Object.freeze({ x: 0, y: 0, w: 114, h: 231 });
 const COLLECTION_DOSSIER_TOGGLE_RECT = Object.freeze({ x: 878, y: 556, w: 80, h: 80 });
 const COLLECTION_DETAIL_THUMB_RECT = Object.freeze({ x: 159, y: 200, w: 260, h: 260 });
+/** Form 15 (`1_14.bin`) page-button touch rects: regs 25/26. */
+const COLLECTION_DETAIL_PREV_RECT = Object.freeze({ x: 0, y: 100, w: 100, h: 540 });
+const COLLECTION_DETAIL_NEXT_RECT = Object.freeze({ x: 860, y: 100, w: 100, h: 540 });
 const COLLECTION_INTRO_GRID_X = Object.freeze([375, 515, 655, 795]);
 const COLLECTION_INTRO_GRID_Y = Object.freeze([340, 460]);
 const COLLECTION_INTRO_SLOT_SIZE = 110;
@@ -3323,6 +3460,9 @@ function collectionItemRows(view, pane, bodyY, bodyH, page) {
 function collectionBottomRows({ surfW, surfH, pane, bottomH, page, pageCount }) {
   const halfW = Math.trunc(pane.w / 2);
   const btnY = surfH - bottomH;
+  // Native Form 58 file-scroll regs: CharForm 67/68, OtherForm 73/74
+  // (up = page-1). `collectionBottomRows` has no tab context beyond the
+  // page, so the router resolves the reg from the frame formId.
   return [
     Object.freeze({ id: 'prev', kind: 'prev', panel: 'PagePrev', label: '이전', reg: 400, disabled: page <= 0, rect: Object.freeze({ x: pane.x, y: btnY, w: halfW, h: bottomH }) }),
     collectionCancelRow(surfW, surfH),
@@ -3363,7 +3503,18 @@ export function roP5CollectionViewRows(view, surfW, surfH) {
     return Object.freeze([...common, ...collectionIntroItemRows(view, sx, sy), collectionCancelRow(surfW, surfH)]);
   }
   if (view.tab === 'detail') {
-    return Object.freeze([...common, collectionDetailThumbRow(sx, sy), collectionCancelRow(surfW, surfH)]);
+    // Form 15 native touch strips (`1_14.bin` regs 25/26): LeftPageBtn
+    // {0,100,100,540} / RightPageBtn {860,100,100,540}; the cancel row is
+    // the native reg 27 CancelBtn rect {830,0,130,130} (see
+    // `collectionCloseRect`). Prev/next hide when only one valid entry
+    // exists (native shows ctrls 2/3 only when count > 1 @0x12d0ee).
+    const validCount = collectionValidCount(view);
+    return Object.freeze([
+      ...common,
+      collectionDetailThumbRow(sx, sy),
+      ...(validCount > 1 ? [collectionDetailPageRow(sx, sy, 'prev'), collectionDetailPageRow(sx, sy, 'next')] : []),
+      collectionCancelRow(surfW, surfH),
+    ]);
   }
   const extras = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CHARACTER
     ? [collectionDossierToggleRow(sx, sy, view)]
@@ -3397,8 +3548,37 @@ function collectionDossierToggleRow(sx, sy, view) {
     id: 'dossier-toggle', kind: 'dossier-toggle', panel: 'DossierToggle',
     label: view.dossierMode === 0 ? '프로필' : '목록',
     active: view.dossierMode === 1,
-    reg: 500,
+    reg: 500, commonReg: 69, // native Form 58 CharForm_ProfileBtn reg 69
     rect: collectionScaleRect(COLLECTION_DOSSIER_TOGGLE_RECT, sx, sy),
+  });
+}
+
+/** Form 15 valid-entry count (byte+4 unlock flag per `__GetValidInfoIndex_*` @0x12d340/@0x12d370). */
+function collectionValidCount(view) {
+  const list = view.state?.items?.[view.state.activeCategory] ?? [];
+  return list.filter((item) => item?.unlocked === true).length;
+}
+
+/** Next valid (unlocked) index from `from` in `dir` (+1 next / -1 prev), wrapping like `__SetPageScrollDir` @0x12d8f0 fallbacks. */
+function collectionValidStepIndex(list, from, dir) {
+  const n = list.length;
+  if (n === 0) return -1;
+  for (let step = 1; step <= n; step += 1) {
+    const idx = ((from + dir * step) % n + n) % n;
+    if (list[idx]?.unlocked === true) return idx;
+  }
+  return -1;
+}
+
+function collectionDetailPageRow(sx, sy, which) {
+  const prev = which === 'prev';
+  return Object.freeze({
+    id: prev ? 'detail-prev' : 'detail-next',
+    kind: prev ? 'detail-prev' : 'detail-next',
+    panel: prev ? 'pnlLeftPageBtn' : 'pnlRightPageBtn',
+    label: prev ? '이전' : '다음',
+    reg: prev ? 25 : 26,
+    rect: collectionScaleRect(prev ? COLLECTION_DETAIL_PREV_RECT : COLLECTION_DETAIL_NEXT_RECT, sx, sy),
   });
 }
 
@@ -3429,7 +3609,7 @@ function collectionIntroItemRows(view, sx, sy) {
     const unlocked = item?.unlocked !== false && item?.locked !== true;
     rows.push(Object.freeze({
       id: Number.isInteger(item?.index) ? item.index : i,
-      kind: 'intro-item', panel: `IntroItem_${i}`,
+      kind: 'intro-item', panel: `IntroItem_${i}`, commonReg: 56 + i,
       unlocked,
       title: unlocked ? (item?.title ?? item?.name ?? null) : null,
       label: unlocked ? (item?.title ?? item?.name ?? `항목 ${i + 1}`) : '잠김',
@@ -3452,6 +3632,7 @@ function collectionTabRows(view, sx, sy) {
       key: def.key, name: def.key, tab: def.key,
       active,
       reg: 10 + i,
+      commonReg: 51 + i, // native Form 58 tab regs 51..54
       label: `${active ? '▶ ' : ''}${label} ${count.unlocked}/${count.total}`,
       unlockedCount: count.unlocked,
       totalCount: count.total,
@@ -3471,6 +3652,7 @@ function collectionCloseRect(surfW, surfH) {
 function collectionCancelRow(surfW, surfH) {
   return Object.freeze({
     id: 'cancel', kind: 'cancel', panel: 'CollectionCancel', label: '닫기', reg: 999,
+    commonReg: 50, // native Form 58 CancelBtn reg 50 ({830,0,130,130})
     rect: collectionCloseRect(surfW, surfH),
   });
 }
@@ -3553,6 +3735,28 @@ export function roP5CollectionActivate(view, row) {
       fx: Object.freeze([{ type: 'collection-detail-fullscreen', fullscreen: true, category: view.state.activeCategory, index: view.selected }]),
     };
   }
+  if (row.kind === 'detail-prev' || row.kind === 'detail-next') {
+    // `__SetPageScrollDir` @0x12d8f0: dir>0 (LeftPageBtn) -> Prev valid,
+    // dir<0 (RightPageBtn) -> Next valid, wrapping at both ends; sound 34
+    // tails the call (@0x12d97c). The native dir latch `[form+0x13d]` is
+    // cleared when `__ProcPageScroll` @0x12d3ae finishes, so successive
+    // ACT taps step one valid entry each.
+    const dir = row.kind === 'detail-next' ? 1 : -1;
+    const list = view.state.items[view.state.activeCategory] ?? [];
+    const from = Number.isInteger(view.selected) && view.selected >= 0 ? view.selected : 0;
+    const to = collectionValidStepIndex(list, from, dir);
+    if (to < 0 || to === from) {
+      return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-detail-no-valid' }]) };
+    }
+    const state = selectRoP5CollectionItem(view.state, to);
+    return {
+      view: Object.freeze({ ...view, state, selected: to, detailFullscreen: false }),
+      fx: Object.freeze([
+        { type: 'sound', id: 34 },
+        { type: 'collection-detail-page', dir, index: to, category: state.activeCategory },
+      ]),
+    };
+  }
   if (row.kind === 'detail-fullscreen-close') {
     return {
       view: Object.freeze({ ...view, detailFullscreen: false }),
@@ -3579,6 +3783,76 @@ export function roP5CollectionActivate(view, row) {
     return collectionDetailOpenActivate(castView, row);
   }
   return { view, fx: Object.freeze([{ type: 'refusal', reason: `rop5-collection-unknown-row:${row.kind}` }]) };
+}
+
+/** Form 58 folder count (distinct folder keys of the active category, paint's grouping). */
+function collectionFolderTotal(view) {
+  const list = view.state?.items?.[view.state.activeCategory] ?? [];
+  const seen = new Set();
+  for (const item of list) {
+    const key = item?.folder ?? item?.tag ?? item?.area ?? item?.categoryName ?? item?.artwork?.tag ?? item?.artwork?.area ?? item?.artwork?.categoryName ?? '';
+    seen.add(typeof key === 'string' ? key : String(key));
+  }
+  return seen.size;
+}
+
+/** Folder scroll (`__SetScrollValue(1, dir)` @0x125da2/@0x12b588): window start +-1, clamped. */
+function collectionFolderScroll(view, dir, role) {
+  const total = collectionFolderTotal(view);
+  const maxStart = Math.max(0, total - 3);
+  const start = Number.isInteger(view.folderWindowStart) ? view.folderWindowStart : 0;
+  const next = Math.max(0, Math.min(maxStart, start - (dir > 0 ? 1 : -1)));
+  if (next === start) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-folder-min' : 'rop5-collection-folder-max' }]) };
+  }
+  return {
+    view: Object.freeze({ ...view, folderWindowStart: next }),
+    fx: Object.freeze([{ type: 'collection-folder-scroll', dir, start: next, role }]),
+  };
+}
+
+/** File scroll (`__SetScrollValue(2, dir)`): the item page steps with the list. */
+function collectionFileScroll(view, dir, role) {
+  const pageCount = roP5CollectionPageCount(view);
+  const next = view.page + dir;
+  if (next < 0 || next >= pageCount) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: dir > 0 ? 'rop5-collection-page-max' : 'rop5-collection-page-min' }]) };
+  }
+  return {
+    view: Object.freeze({ ...view, page: next, selected: -1 }),
+    fx: Object.freeze([{ type: 'collection-page', page: next, dir, role }]),
+  };
+}
+
+/**
+ * Form 58 common-rail press reducer over `COLLECTION_COMMON_WIRING`.
+ * Non-ACT touch types (1/2) only swap sprites natively, so they return the
+ * view untouched; ACT (type 3) runs the traced handler leg.
+ */
+export function rop5CollectionCommonPress(view, reg, touchType = ROP5_TOUCH_ACTIVATE) {
+  checkCollectionView(view);
+  const row = COLLECTION_COMMON_WIRING.find((w) => w.reg === reg && w.event === 1);
+  if (!row) fail('collection-common-reg', `form 58 has no event-1 wiring for reg ${String(reg)}`);
+  if (touchType !== ROP5_TOUCH_ACTIVATE) return { view, fx: Object.freeze([]) };
+  if (row.role === 'cancel') {
+    return { view, fx: Object.freeze([{ type: 'sound', id: 18 }, { type: 'close' }]) };
+  }
+  if (row.role === 'tab') return collectionTabActivate(view, { id: row.category });
+  if (row.role === 'intro-icon') {
+    const item = (view.introItems ?? [])[row.icon] ?? null;
+    if (!item) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-collection-intro-icon-empty' }]) };
+    const castView = view.state.activeCategory === ROP5_COLLECTION_CATEGORY.CASEFILE
+      ? view
+      : Object.freeze({ ...view, state: selectRoP5CollectionCategory(view.state, ROP5_COLLECTION_CATEGORY.CASEFILE) });
+    return collectionDetailOpenActivate(castView, { kind: 'intro-item', id: item.index, unlocked: item.unlocked !== false && item.locked !== true });
+  }
+  if (row.role === 'folder-scroll') return collectionFolderScroll(view, row.dir, row.role);
+  if (row.role === 'file-scroll') return collectionFileScroll(view, row.dir > 0 ? -1 : 1, row.role);
+  if (row.role === 'profile') {
+    const act = roP5CollectionActivate(view, { kind: 'dossier-toggle' });
+    return { view: act.view, fx: Object.freeze([{ type: 'sound', id: 28 }, ...act.fx.filter((e) => e.type !== 'sound')]) };
+  }
+  return { view, fx: Object.freeze([{ type: 'refusal', reason: `rop5-collection-common-unhandled:${row.role}` }]) };
 }
 
 /* ---------------- [P5-UI-16] Extra (F48..F52) local-progression views ------
@@ -3908,7 +4182,7 @@ const EXTRA_ITEM_ROW_YS = Object.freeze([132, 204, 276, 348, 420]);
 const EXTRA_ITEM_ROW_H = 70;
 
 function extraPageItemRow(view, item, idx, layout) {
-  const { r, rowY, itemX, itemW, h } = layout;
+  const { r, rowY, itemX, itemW, h, hitRect } = layout;
   const activeCategory = view.activeCategory;
   const playing = activeCategory === ROP5_EXTRA_CATEGORY.SOUNDTRACK
     && (view.bgmPlaying === true || view.playing === true) && view.playingIndex === idx;
@@ -3931,6 +4205,11 @@ function extraPageItemRow(view, item, idx, layout) {
     unread: 0,
     reg: 100 + r,
     rect: Object.freeze({ x: itemX, y: rowY, w: itemW, h }),
+    // Ending/Achievement rows hit-test on the icon touch panel only
+    // (Form 49 reg 44 {525,142,55,50} at row 0): the text sub-panel
+    // carries no handler in the guest, so a tap there is inert. The
+    // layout `rect` stays the full row for paint/pin parity.
+    ...(hitRect ? { hitRect } : {}),
   });
 }
 
@@ -3951,7 +4230,7 @@ function extraFolderRows(view, surfW, surfH) {
 function extraReplayRow(surfW, surfH) {
   return Object.freeze({
     id: 'replay', kind: 'replay', panel: 'ExtraReplay', label: '다시보기',
-    reg: 500, rect: extraScaleRect(EXTRA_REPLAY_BASE, surfW, surfH),
+    reg: 26, rect: extraScaleRect(EXTRA_REPLAY_BASE, surfW, surfH), // native Form 49 reg 26
   });
 }
 
@@ -4025,8 +4304,14 @@ function extraPageItemRows(view, cat, ctx) {
     if (!item) break;
     const rowY = Math.max(0, Math.round(EXTRA_ITEM_ROW_YS[r] * sy));
     const h = Math.max(1, Math.round(EXTRA_ITEM_ROW_H * sy));
+    const hitRect = view.activeCategory <= ROP5_EXTRA_CATEGORY.ACHIEVEMENT
+      ? Object.freeze({
+        x: Math.round(525 * sx), y: rowY + Math.round(10 * sy),
+        w: Math.max(1, Math.round(55 * sx)), h: Math.max(1, Math.round(50 * sy)),
+      })
+      : null;
     rows.push(extraPageItemRow(view, item, idx, {
-      r, rowY, itemX: column.x, itemW: column.w, h,
+      r, rowY, itemX: column.x, itemW: column.w, h, hitRect,
     }));
   }
   return rows;
@@ -4325,6 +4610,24 @@ function extraPageStepActivate(view, row, pageCount) {
   };
 }
 
+function extraReplayActivate(view) {
+  const item = view.categories?.[ROP5_EXTRA_CATEGORY.ENDING]?.items?.[view.selected] ?? null;
+  // `__OnInputProc_ReplayBtn` @0x131320 only invokes the replay callback
+  // on ACT for an unlocked row (locked rows keep the 466:44 sprite leg).
+  if (!item?.unlocked) {
+    return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-replay-locked' }]) };
+  }
+  return {
+    view,
+    fx: Object.freeze([{
+      type: 'extra-replay', category: ROP5_EXTRA_CATEGORY.ENDING,
+      index: view.selected, title: item?.title ?? null,
+      chapter: Number.isInteger(item.chapter) ? item.chapter : null,
+      node: Number.isInteger(item.node) ? item.node : (Number.isInteger(item.chapter) ? item.chapter : null),
+    }]),
+  };
+}
+
 function extraSpecialRowActivate(view, row) {
   if (row.kind === 'fullscreen') return extraFullscreenToggle(view, row);
   if (row.kind === 'fullscreen-close') {
@@ -4343,16 +4646,7 @@ function extraSpecialRowActivate(view, row) {
       }]),
     };
   }
-  if (row.kind === 'replay') {
-    const item = view.categories?.[ROP5_EXTRA_CATEGORY.ENDING]?.items?.[view.selected] ?? null;
-    return {
-      view,
-      fx: Object.freeze([{
-        type: 'extra-replay', category: ROP5_EXTRA_CATEGORY.ENDING,
-        index: view.selected, title: item?.title ?? null,
-      }]),
-    };
-  }
+  if (row.kind === 'replay') return extraReplayActivate(view);
   if (row.kind === 'play') {
     if (row.disabled) return { view, fx: Object.freeze([{ type: 'refusal', reason: 'rop5-extra-sound-no-selection' }]) };
     return extraSoundButtonActivate(view);

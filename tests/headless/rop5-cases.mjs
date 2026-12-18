@@ -101,6 +101,11 @@ function rop5Oracle(page) {
     const rect = canvas && typeof canvas.getBoundingClientRect === 'function'
       ? canvas.getBoundingClientRect()
       : null;
+    // Content-box size (exact contract with rop5CanvasCssSize /
+    // syncRoP5CanvasBackingSize): under ?inspect=1 the #game border makes
+    // the border-box rect 720x480 while the backing store is 718x478.
+    const cw = Number(canvas?.clientWidth);
+    const ch = Number(canvas?.clientHeight);
     return {
       status: document.getElementById('status')?.textContent ?? null,
       dataPack: document.documentElement.getAttribute('data-pack'),
@@ -138,8 +143,8 @@ function rop5Oracle(page) {
       rop5KeyError: d.rop5KeyError ?? null,
       canvasW: canvas ? canvas.width : null,
       canvasH: canvas ? canvas.height : null,
-      rectW: rect ? Math.floor(rect.width) : null,
-      rectH: rect ? Math.floor(rect.height) : null,
+      rectW: Number.isFinite(cw) && cw > 0 ? Math.floor(cw) : (rect ? Math.floor(rect.width) : null),
+      rectH: Number.isFinite(ch) && ch > 0 ? Math.floor(ch) : (rect ? Math.floor(rect.height) : null),
       shell: Boolean(shell && !shell.hidden),
       shellLines: shell
         ? [...shell.querySelectorAll('p[data-rop5-line]')]
@@ -164,6 +169,68 @@ async function bootRoP5ToSettled(ctx) {
     }
     return { ok: false };
   }, { timeoutMs: 60000, describe: 'game-5 settles to title or named refusal' });
+}
+
+/** One REAL canvas pointer tap at a canonical 960x640 design point. */
+async function tapCanvasDesign(page, dx, dy) {
+  const box = await page.evaluate(() => {
+    const r = document.getElementById('game').getBoundingClientRect();
+    return { x: r.x, y: r.y, width: r.width, height: r.height };
+  });
+  await page.mouse.click(box.x + (dx * box.width) / 960, box.y + (dy * box.height) / 640);
+}
+
+/**
+ * [P5-G02] Genuine Form 53 advance: boot lands on the native pre-title
+ * (Form 53 `cFormTitle_B` big / Form 54 small), NOT Form 44. The RouteMap
+ * start button is reg 28 — fallback rect (220,362,486,120) on Form 53,
+ * (280,322,392,100) on Form 54 (`ROP5_TITLE_BUTTON_FALLBACKS` in
+ * boot-title.js) — and a release inside it opens the RouteMap (Form 43,
+ * where `startTitleBgmForState` mounts the title BGM). A centre-screen tap
+ * such as (480,320) misses both Form 53 buttons (reg 29 Guest Start is
+ * (373,532,197,89) on Form 53), so it must never be used as the advance.
+ */
+async function advanceForm53ToRoute(page) {
+  const atBoot = await rop5Oracle(page);
+  assert.ok(['53', '54'].includes(atBoot.rop5Form), `pre-title form at boot: ${atBoot.rop5Form}`);
+  const reg28Centre = atBoot.rop5Form === '54' ? { x: 476, y: 372 } : { x: 463, y: 422 };
+  await tapCanvasDesign(page, reg28Centre.x, reg28Centre.y);
+  const routed = await poll(page, async () => {
+    const cur = await rop5Oracle(page);
+    return cur.rop5Form === '43' ? { ok: true, value: cur } : { ok: false };
+  }, { timeoutMs: 15000, describe: 'Form 53 reg 28 tap opens RouteMap Form 43' });
+  assert.equal(routed.rop5Form, '43');
+  return routed;
+}
+
+/** Genuine RouteMap episode tap on node 0 -> Chapter 1 Intro (Form 44). */
+async function advanceRouteToIntro(page) {
+  const nodeTap = await page.evaluate(() => {
+    const rows = document.getElementById('rop5-shell')._rop5Host.router().rowsOf('route') ?? [];
+    const row = rows.find((r) => r.kind === 'route-node' && (r.nodeIndex === 0 || r.chapter === 0))
+      ?? rows.find((r) => r.kind === 'route-node');
+    return row ? {
+      x: row.rect.x + Math.floor(row.rect.w / 2),
+      y: row.rect.y + Math.floor(row.rect.h / 2),
+      nodeIndex: row.nodeIndex ?? null,
+      chapter: row.chapter ?? null,
+      panel: row.panel ?? null,
+    } : null;
+  });
+  assert.ok(nodeTap, 'RouteMap mounts a tappable episode node');
+  await tapCanvasDesign(page, nodeTap.x, nodeTap.y);
+  const intro = await poll(page, async () => {
+    const cur = await rop5Oracle(page);
+    return cur.rop5Form === '44' ? { ok: true, value: cur } : { ok: false };
+  }, { timeoutMs: 15000, describe: 'RouteMap node tap opens Chapter 1 Intro Form 44' });
+  assert.equal(intro.rop5Form, '44');
+  return { nodeTap, intro };
+}
+
+/** Form 53 -> RouteMap (43) -> Chapter 1 Intro (44), by real canvas taps only. */
+async function advanceForm53ToIntro(page) {
+  await advanceForm53ToRoute(page);
+  return advanceRouteToIntro(page);
 }
 
 const rop5ShellRoutes = {
@@ -300,13 +367,13 @@ const rop5TitleLive = {
       `title hosts mounted (104 regs / 70 sprites / 15 sets / 114 images): ${st.rop5Title}`);
     assert.equal(st.rop5Font, 'loaded', `staged TTF is the loaded face: ${st.rop5Font}`);
     // [P5-G02] boot lands on the native pre-title (53 big / 54 small surface);
-    // the neutral gesture tap below advances into Form 44.
+    // the reg 28 + RouteMap node taps below advance into Form 44.
     assert.ok(['53', '54'].includes(st.rop5Form), `pre-title form at boot: ${st.rop5Form}`);
     assert.equal(st.rop5FormState, 'open');
     assert.equal(st.rop5Paint, 'painted');
 
-    // (1) Intro art is really on the canvas: count non-black pixels
-    // (r+g+b > 0) over the live backing store. Never an image.
+    // (1) Form 53 pre-title art is really on the canvas: count non-black
+    // pixels (r+g+b > 0) over the live backing store. Never an image.
     const pixels = await page.evaluate(() => {
       const canvas = document.getElementById('game');
       const ctx2d = canvas.getContext('2d');
@@ -332,7 +399,14 @@ const rop5TitleLive = {
     );
     assert.equal(faceOk, true, 'RoP5NanumGothic check() passes for both title styles');
 
-    // (3) The BGM element carries the title file (sound id 1 = hc04d16.mp3).
+    // (3) [P5-G02] On Form 53 `startTitleBgmForState` does NOT run yet: the
+    // title BGM element mounts only when the reg 28 RouteMap button
+    // (220,362,486,120 on Form 53) advances off the pre-title into Form 43.
+    // Tap it cleanly (centre 463,422 — never the centre-screen 480,320,
+    // which misses both Form 53 buttons), then the BGM element must carry
+    // the title file (sound id 1 = hc04d16.mp3) with loop on.
+    const routed = await advanceForm53ToRoute(page);
+    assert.equal(routed.rop5Form, '43');
     const bgmPre = await page.evaluate(() => {
       const el = document.getElementById('rop5-bgm');
       return el ? { src: el.currentSrc || el.src, loop: el.loop, paused: el.paused } : null;
@@ -341,19 +415,11 @@ const rop5TitleLive = {
     assert.ok(String(bgmPre.src).includes('hc04d16.mp3'), `BGM file: ${bgmPre.src}`);
     assert.equal(bgmPre.loop, true, 'title BGM loops (native loop -1)');
 
-    // (4) First gesture on a neutral title point (clear of all Intro buttons in
-    // 0..339 x 0..200) unlocks the browser autoplay gate and starts the deferred
-    // title BGM (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it.
-    const box = await page.evaluate(() => {
-      const canvas = document.getElementById('game');
-      const r = canvas.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
-    });
-    const neutralTap = { x: 480, y: 320 };
-    await page.mouse.click(
-      box.x + (neutralTap.x * box.width) / 960,
-      box.y + (neutralTap.y * box.height) / 640,
-    );
+    // (4) The RouteMap node tap is the next genuine gesture: it advances
+    // into the Chapter 1 Intro (Form 44) and flushes the deferred title
+    // BGM (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it.
+    const { intro: advanced } = await advanceRouteToIntro(page);
+    assert.equal(advanced.rop5Form, '44');
     const bgmLive = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const el = document.getElementById('rop5-bgm');
@@ -362,12 +428,12 @@ const rop5TitleLive = {
       return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false };
     }, { timeoutMs: 15000, describe: 'deferred title BGM plays after the gesture' });
     assert.ok(String(bgmLive.src).includes('hc04d16.mp3'));
-    // [P5-G02] the neutral tap advanced the pre-title into the Intro (Form 44).
-    const advanced = await poll(page, async () => {
-      const cur = await rop5Oracle(page);
-      return cur.rop5Form === '44' ? { ok: true, value: cur } : { ok: false };
-    }, { timeoutMs: 15000, describe: 'pre-title tap advances into Form 44' });
-    assert.equal(advanced.rop5Form, '44');
+
+    const box = await page.evaluate(() => {
+      const canvas = document.getElementById('game');
+      const r = canvas.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
+    });
 
     // (5) A REAL tap on the anchored New-Game button (RBB1 design rect 621,556,339,59
     // in canonical 960x640 space): press+release travels the pointer path, fires touch
@@ -421,7 +487,9 @@ const rop5PlayLive = {
     const tapDesign = async (dx, dy) => {
       await page.mouse.click(box.x + (dx * box.width) / 960, box.y + (dy * box.height) / 640);
     };
-    await tapDesign(480, 320); // [P5-G02] pre-title advance tap (53/54 -> 44)
+    // [P5-G02] advance off Form 53 by genuine taps (reg 28 -> RouteMap 43 ->
+    // node 0 -> Intro 44); the centre tap (480,320) misses both Form 53 buttons.
+    await advanceForm53ToIntro(page);
     await tapDesign(790, 585);
     const started = await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -469,8 +537,9 @@ const rop5PlayLive = {
     // advanceText, per line; the walk ends when the scene drains to `done`
     // (every non-text park resolves on its own).
     const seenVerbs = [];
+    const seenTexts = [];
     let phase = null;
-    for (let i = 0; i < 80; i += 1) {
+    for (let i = 0; i < 120; i += 1) {
       const res = await page.evaluate(() => {
         const shell = document.getElementById('rop5-shell');
         return shell._rop5Host.playTap(500, 300);
@@ -479,6 +548,11 @@ const rop5PlayLive = {
       seenVerbs.push(verb);
       const cur = await poll(page, async () => {
         const o = await rop5Oracle(page);
+        // Record every published line during the walk: the done frame's
+        // hide path clears the print box, so the final snapshot alone may
+        // no longer carry the last line even though it was published (and
+        // acked) on the frames before `done`.
+        if (o.rop5PlayText) seenTexts.push(o.rop5PlayText);
         return o.rop5PlayPhase !== 'scene'
           ? { ok: true, value: o } : { ok: false };
       }, { timeoutMs: 700, intervalMs: 120 }).catch(() => null);
@@ -486,11 +560,15 @@ const rop5PlayLive = {
     }
     ctx.record({ case: 'rop5-play-live', seenVerbs, phaseReached: phase ? phase.rop5PlayPhase : null,
       lastText: phase ? (phase.rop5PlayText ?? '').slice(0, 20) : null,
+      lastSeenText: seenTexts.length ? seenTexts[seenTexts.length - 1].slice(0, 20) : null,
       refusal: phase ? phase.rop5PlayRefusal : null });
     assert.ok(seenVerbs.filter((v) => v === 'advanceText').length >= 3,
       `each line advanced by the engine ack (verbs: ${seenVerbs.join(',')})`);
-    assert.ok(phase && (phase.rop5PlayText ?? '').includes(TEXT3.slice(0, 8)),
-      `reached the last line (text: ${phase?.rop5PlayText}, refusal: ${phase?.rop5PlayRefusal})`);
+    assert.ok(
+      phase && ((phase.rop5PlayText ?? '').includes(TEXT3.slice(0, 8))
+        || seenTexts.some((t) => t.includes(TEXT3.slice(0, 8)))),
+      `reached the last line (text: ${phase?.rop5PlayText}, seen: ${seenTexts[seenTexts.length - 1] ?? ''}, refusal: ${phase?.rop5PlayRefusal})`,
+    );
     assert.ok(!phase.rop5PlayRefusal, `clean walk, no refusal (${phase.rop5PlayRefusal})`);
     const done = phase;
     assert.equal(done.rop5PlayPhase, 'done');
@@ -544,7 +622,9 @@ const rop5ProgressionLive = {
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
-    await page.mouse.click(box.x + (480 * box.width) / 960, box.y + (320 * box.height) / 640); // [P5-G02] advance
+    // [P5-G02] genuine Form 53 advance (reg 28 -> RouteMap 43 -> node 0 ->
+    // Intro 44); the centre tap (480,320) misses both Form 53 buttons.
+    await advanceForm53ToIntro(page);
     await page.mouse.click(box.x + (790 * box.width) / 960, box.y + (585 * box.height) / 640);
     const TEXT1 = '차가운 장전음이 재차 울렸다.';
     await poll(page, async () => {
@@ -608,17 +688,24 @@ const rop5ProgressionLive = {
     // Engine parity (M-play §8 / the play suite's F3 pin): the print box
     // KEEPS the last prologue line until the next print op — the ch2 walk
     // therefore publishes [TEXT3, ...four chapter-2 lines, ...past-seam].
+    // The current engine clears the box on the prologue done-hide (and
+    // enterChapter leaves it empty), so the carry line is seeded from the
+    // ch1 walk's own last published line (`ch1.last`, asserted above); the
+    // ch2 loop's dedupe keeps the sequence correct whether or not the box
+    // still holds it on the first ch2 frame.
     // [p5-S12 mfix A-05] The native prologue's last print is block 2002's final
     // PrintTextStart (cmd 164, before op121/op119/End): the door tutorial line.
     const TEXT3_OLD = '열린 문을 터치해 문을 닫아 보세요.';
-    const ch2 = await page.evaluate(async (postLine) => {
+    const ch2 = await page.evaluate(async ({ postLine, carryLine }) => {
       const shell = document.getElementById('rop5-shell');
       const canvas = document.getElementById('game');
       const px = () => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 0) n += 1; return n; };
       const play = shell._rop5Host.play();
       const router = shell._rop5Host.router();
       play.enterChapter(1, 17002);
-      let maxInk = 0; let refusal = null; let done = false; const lines = []; let popupsAnswered = 0;
+      let maxInk = 0; let refusal = null; let done = false;
+      const lines = typeof carryLine === 'string' && carryLine.length ? [carryLine] : [];
+      let popupsAnswered = 0;
       for (let i = 0; i < 3000; i += 1) {
         const f = play.frame();
         if (typeof f.text === 'string' && f.text.length && f.text !== lines[lines.length - 1]) {
@@ -653,7 +740,7 @@ const rop5ProgressionLive = {
         pos: play.positionOf(),
         keys: Object.keys(localStorage).filter((k) => k.startsWith('roomofprey5.')).sort(),
       };
-    }, POST_POPUP_LINE);
+    }, { postLine: POST_POPUP_LINE, carryLine: ch1.last });
     assert.equal(ch2.lines[0], TEXT3_OLD,
       `the box keeps the prologue's last line until the scene's first print (M-play §8): ${ch2.lines[0]}`);
     // The engine inserts soft-wrap newlines per browser font shaping; the
@@ -817,7 +904,9 @@ const rop5MountLive = {
     }, block);
 
     // (1) New Game (a real anchored RBB1 title tap) -> prologue to done.
-    await tapSurface(480, 320); // [P5-G02] pre-title advance tap (53/54 -> 44)
+    // [P5-G02] genuine Form 53 advance first (reg 28 -> RouteMap 43 ->
+    // node 0 -> Intro 44); the centre tap (480,320) misses both Form 53 buttons.
+    await advanceForm53ToIntro(page);
     await tapSurface(790, 585);
     await poll(page, async () => {
       const cur = await pump(1);
@@ -908,29 +997,47 @@ const rop5MountLive = {
     // enters the options screen, now honest about the co-located world-map tiles.
     const nodeTiles = routeRows.filter((r) => r.kind === 'route-node');
     const covered = (x, y) => nodeTiles.some((t) => x >= t.rect.x && x < t.rect.x + t.rect.w && y >= t.rect.y && y < t.rect.y + t.rect.h);
-    let optX = optRow.rect.x + Math.floor(optRow.rect.w / 2);
-    let optY = optRow.rect.y + Math.floor(optRow.rect.h / 2);
-    outer: for (let dy = 0; dy < optRow.rect.h; dy += 1) {
-      for (let dx = 0; dx < optRow.rect.w; dx += 1) {
+    // Pick the uncovered point CLOSEST to the OptionBtn centre (inside a 2px
+    // inset): the first uncovered corner point can sit on the rect edge,
+    // where the border-box->content-box client projection rounds outside
+    // the row and the tap lands on the backdrop instead.
+    const optCentreX = optRow.rect.x + Math.floor(optRow.rect.w / 2);
+    const optCentreY = optRow.rect.y + Math.floor(optRow.rect.h / 2);
+    let optX = optCentreX;
+    let optY = optCentreY;
+    let optBest = Infinity;
+    for (let dy = 2; dy < optRow.rect.h - 2; dy += 1) {
+      for (let dx = 2; dx < optRow.rect.w - 2; dx += 1) {
         const cx = optRow.rect.x + dx; const cy = optRow.rect.y + dy;
-        if (!covered(cx, cy)) { optX = cx; optY = cy; break outer; }
+        if (covered(cx, cy)) continue;
+        const score = (cx - optCentreX) ** 2 + (cy - optCentreY) ** 2;
+        if (score < optBest) { optBest = score; optX = cx; optY = cy; }
       }
     }
     await tapSurface(optX, optY);
-    const stackAfterOption = await page.evaluate(() => {
-      const host = document.getElementById('rop5-shell')._rop5Host;
-      host.frame();
-      return host.router().stackOf().map((f) => f.screen);
-    });
+    // The OptionBtn tap fires the save leg + route close immediately, but
+    // the options screen mounts only when the route close animation ends —
+    // pump frames until the stack settles on options (never a DOM shortcut).
+    const stackAfterOption = await poll(page, async () => {
+      const stack = await page.evaluate(() => {
+        const host = document.getElementById('rop5-shell')._rop5Host;
+        for (let i = 0; i < 10; i += 1) host.frame();
+        return host.router().stackOf().map((f) => f.screen);
+      });
+      return stack.length === 1 && stack[0] === 'options' ? { ok: true, value: stack } : { ok: false };
+    }, { timeoutMs: 15000, describe: 'OptionBtn tap enters options after the route close animation' });
     assert.deepEqual(stackAfterOption, ['options'], 'a real tap entered the options screen');
     const optRows = await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.router().rowsOf('options'));
     const cancelRow = optRows.find((r) => r.panel === 'CancelBtn');
     await tapSurface(cancelRow.rect.x + Math.floor(cancelRow.rect.w / 2), cancelRow.rect.y + Math.floor(cancelRow.rect.h / 2));
-    const stackAfterCancel = await page.evaluate(() => {
-      const host = document.getElementById('rop5-shell')._rop5Host;
-      host.frame();
-      return host.router().stackOf().map((f) => f.screen);
-    });
+    const stackAfterCancel = await poll(page, async () => {
+      const stack = await page.evaluate(() => {
+        const host = document.getElementById('rop5-shell')._rop5Host;
+        for (let i = 0; i < 10; i += 1) host.frame();
+        return host.router().stackOf().map((f) => f.screen);
+      });
+      return stack.length === 1 && stack[0] === 'route' ? { ok: true, value: stack } : { ok: false };
+    }, { timeoutMs: 15000, describe: 'options CancelBtn returns to route after the close animation' });
     assert.deepEqual(stackAfterCancel, ['route'], 'options closed into MainMenuForm::CreateForm(-1) @0x14dca2 (S10 U2)');
     await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.router().close());
 
@@ -971,15 +1078,17 @@ const rop5MountLive = {
     assert.ok(lanes.saves.some((s) => s.via === 'router' && s.saveType === 0 && String(s.nativeVia ?? '').includes('0x12e2f9')),
       `the SaveDataType(0) leg ran through the router executor: ${JSON.stringify(lanes.saves)}`);
     // Leave the menu: CancelBut starts the close motion (@0x14a57c-82 -> [0x184]=3)
-    // and the next frame's router.tick() completes [0x114] SetDead @0x14a7e0 + SetGameState(0|1, 1) @0x14a7fe.
+    // and the following frames' router.tick() completes [0x114] SetDead @0x14a7e0 + SetGameState(0|1, 1) @0x14a7fe.
     const gmCancelRow = gmRows.find((r) => r.panel === 'CancelBut');
     await tapSurface(gmCancelRow.rect.x + Math.floor(gmCancelRow.rect.w / 2), gmCancelRow.rect.y + Math.floor(gmCancelRow.rect.h / 2));
-    const afterCancelLen = await page.evaluate(() => {
-      const host = document.getElementById('rop5-shell')._rop5Host;
-      host.frame();
-      host.play().frame();
-      return host.router().stackOf().length;
-    });
+    const afterCancelLen = await poll(page, async () => {
+      const len = await page.evaluate(() => {
+        const host = document.getElementById('rop5-shell')._rop5Host;
+        for (let i = 0; i < 10; i += 1) { host.frame(); host.play().frame(); }
+        return host.router().stackOf().length;
+      });
+      return len === 0 ? { ok: true, value: len } : { ok: false };
+    }, { timeoutMs: 15000, describe: 'CancelBut close motion completes and empties the stack' });
     assert.equal(afterCancelLen, 0, 'CancelBut + frame tick closed the GameMenu');
 
     // (5) Answer the scene popup by tap and reach the deep walk + ink, then

@@ -49,9 +49,9 @@
  *   every twin rect from that tree. The author frame stays in
  *   `ROP6_RECOMMEND_CELLS.rect` for audit; author +
  *   `ROP6_RECOMMEND_POPUP_ORIGIN` (640,384) is the pre-anchor
- *   approximation of the skin (author -513,-305 -> design 127,79) and
+ *   approximation of the skin (author -514,-306 -> design 126,78) and
  *   drifts <=1px from the anchored store. The old raw `'absolute'` footer
- *   strip put the cash/coupon pills bottom-left at (419,617)/(304,617)
+ *   strip put the cash/coupon pills bottom-left at (418,616)/(304,616)
  *   instead of the anchored top-right (792,117)/(974,117). Twin z =
  *   reverse blob order (submit covers the input/submit seam at anchored
  *   x=989).
@@ -76,14 +76,14 @@ export const ROP6_RECOMMEND_POPUP_ORIGIN = Object.freeze({ x: 640, y: 384 });
 
 /** Form-28 coupon cells: [name, blob offset, author rect, frame]. */
 export const ROP6_COUPON_CELLS = Object.freeze([
-  Object.freeze({ name: 'm_pnlTouch_DiscountCoupon_AddBtn', blob: 4368, rect: Object.freeze({ x: 13, y: 324, w: 188, h: 53 }), frame: 'absolute', role: 'add-touch' }),
-  Object.freeze({ name: 'm_sgDiscountCoupon_AddBtn', blob: 3640, rect: Object.freeze({ x: 143, y: 318, w: 66, h: 66 }), frame: 'absolute', role: 'add-sprite' }),
+  Object.freeze({ name: 'm_pnlTouch_DiscountCoupon_AddBtn', blob: 4368, rect: Object.freeze({ x: 13, y: 323, w: 188, h: 53 }), frame: 'absolute', role: 'add-touch' }),
+  Object.freeze({ name: 'm_sgDiscountCoupon_AddBtn', blob: 3640, rect: Object.freeze({ x: 143, y: 317, w: 66, h: 66 }), frame: 'absolute', role: 'add-sprite' }),
   // sic: the shipped twin name is "UsnBtn", kept verbatim.
-  Object.freeze({ name: 'm_pnlTouch_DiscountCoupon_UsnBtn', blob: 4208, rect: Object.freeze({ x: -135, y: 59, w: 277, h: 74 }), frame: 'header', role: 'use-touch' }),
-  Object.freeze({ name: 'm_sgDiscountCoupon_UseBtn', blob: 2636, rect: Object.freeze({ x: -146, y: 23, w: 280, h: 101 }), frame: 'header', role: 'use-sprite' }),
-  Object.freeze({ name: 'm_pnlDiscountCouponCnt', blob: 3572, rect: Object.freeze({ x: 61, y: 338, w: 88, h: 24 }), frame: 'absolute', role: 'count' }),
-  Object.freeze({ name: 'm_pnlCashPointArea', blob: 3172, rect: Object.freeze({ x: -133, y: 338, w: 88, h: 24 }), frame: 'header', role: 'cash' }),
-  Object.freeze({ name: 'm_pnlCashPointArea_OtherCase', blob: 3372, rect: Object.freeze({ x: -33, y: 338, w: 88, h: 24 }), frame: 'header', role: 'cash-other' }),
+  Object.freeze({ name: 'm_pnlTouch_DiscountCoupon_UsnBtn', blob: 4208, rect: Object.freeze({ x: -136, y: 59, w: 276, h: 74 }), frame: 'header', role: 'use-touch' }),
+  Object.freeze({ name: 'm_sgDiscountCoupon_UseBtn', blob: 2636, rect: Object.freeze({ x: -147, y: 23, w: 279, h: 101 }), frame: 'header', role: 'use-sprite' }),
+  Object.freeze({ name: 'm_pnlDiscountCouponCnt', blob: 3572, rect: Object.freeze({ x: 61, y: 337, w: 88, h: 24 }), frame: 'absolute', role: 'count' }),
+  Object.freeze({ name: 'm_pnlCashPointArea', blob: 3172, rect: Object.freeze({ x: -134, y: 337, w: 88, h: 24 }), frame: 'header', role: 'cash' }),
+  Object.freeze({ name: 'm_pnlCashPointArea_OtherCase', blob: 3372, rect: Object.freeze({ x: -34, y: 337, w: 88, h: 24 }), frame: 'header', role: 'cash-other' }),
 ]);
 
 /** Form-37 cells: [name, blob offset, authored rect, author frame, tap
@@ -91,23 +91,23 @@ export const ROP6_COUPON_CELLS = Object.freeze([
  *  `mountRoP6Recommend` resolves every runtime twin from
  *  `rop6AdjustFormTree` over `1_36.bin` [P6-UI-17]. */
 export const ROP6_RECOMMEND_CELLS = Object.freeze([
-  Object.freeze({ name: 'm_pnlBGArea', blob: 80, rect: Object.freeze({ x: 0, y: 0, w: 1281, h: 769 }), frame: 'absolute', role: 'bg' }),
-  Object.freeze({ name: 'm_pnlTouch_Recommend_InputBtn', blob: 1784, rect: Object.freeze({ x: -149, y: -196, w: 500, h: 73 }), frame: 'popup', role: 'input-touch' }),
-  Object.freeze({ name: 'm_sgRecommendedID_InputBtn', blob: 812, rect: Object.freeze({ x: 220, y: -201, w: 135, h: 84 }), frame: 'popup', role: 'input-sprite' }),
-  Object.freeze({ name: 'm_pnlRecommendedID', blob: 744, rect: Object.freeze({ x: -131, y: -177, w: 330, h: 35 }), frame: 'popup', role: 'field' }),
-  Object.freeze({ name: 'm_pnlTouch_SendToServerBtn', blob: 1816, rect: Object.freeze({ x: 350, y: -196, w: 125, h: 73 }), frame: 'popup', role: 'submit-touch' }),
-  Object.freeze({ name: 'm_sgSendToServer_Act', blob: 980, rect: Object.freeze({ x: 345, y: -201, w: 135, h: 84 }), frame: 'popup', role: 'submit-act' }),
-  Object.freeze({ name: 'm_sgSendToServer_NoAct', blob: 896, rect: Object.freeze({ x: 345, y: -201, w: 135, h: 84 }), frame: 'popup', role: 'submit-noact' }),
-  Object.freeze({ name: 'm_pnlTouch_RecommendingID_CopyBtn', blob: 1848, rect: Object.freeze({ x: 350, y: -46, w: 124, h: 72 }), frame: 'popup', role: 'copy-touch' }),
-  Object.freeze({ name: 'm_pnlTouch_SNS_Link0', blob: 1880, rect: Object.freeze({ x: -160, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns0-touch' }),
-  Object.freeze({ name: 'm_pnlTouch_SNS_Link1', blob: 1912, rect: Object.freeze({ x: -16, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns1-touch' }),
+  Object.freeze({ name: 'm_pnlBGArea', blob: 80, rect: Object.freeze({ x: 0, y: 0, w: 1280, h: 768 }), frame: 'absolute', role: 'bg' }),
+  Object.freeze({ name: 'm_pnlTouch_Recommend_InputBtn', blob: 1784, rect: Object.freeze({ x: -150, y: -197, w: 499, h: 73 }), frame: 'popup', role: 'input-touch' }),
+  Object.freeze({ name: 'm_sgRecommendedID_InputBtn', blob: 812, rect: Object.freeze({ x: 220, y: -202, w: 135, h: 84 }), frame: 'popup', role: 'input-sprite' }),
+  Object.freeze({ name: 'm_pnlRecommendedID', blob: 744, rect: Object.freeze({ x: -132, y: -178, w: 329, h: 35 }), frame: 'popup', role: 'field' }),
+  Object.freeze({ name: 'm_pnlTouch_SendToServerBtn', blob: 1816, rect: Object.freeze({ x: 349, y: -197, w: 125, h: 73 }), frame: 'popup', role: 'submit-touch' }),
+  Object.freeze({ name: 'm_sgSendToServer_Act', blob: 980, rect: Object.freeze({ x: 344, y: -202, w: 135, h: 84 }), frame: 'popup', role: 'submit-act' }),
+  Object.freeze({ name: 'm_sgSendToServer_NoAct', blob: 896, rect: Object.freeze({ x: 344, y: -202, w: 135, h: 84 }), frame: 'popup', role: 'submit-noact' }),
+  Object.freeze({ name: 'm_pnlTouch_RecommendingID_CopyBtn', blob: 1848, rect: Object.freeze({ x: 349, y: -47, w: 124, h: 72 }), frame: 'popup', role: 'copy-touch' }),
+  Object.freeze({ name: 'm_pnlTouch_SNS_Link0', blob: 1880, rect: Object.freeze({ x: -161, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns0-touch' }),
+  Object.freeze({ name: 'm_pnlTouch_SNS_Link1', blob: 1912, rect: Object.freeze({ x: -17, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns1-touch' }),
   Object.freeze({ name: 'm_pnlTouch_SNS_Link2', blob: 1944, rect: Object.freeze({ x: 127, y: 92, w: 130, h: 130 }), frame: 'popup', role: 'sns2-touch' }),
-  Object.freeze({ name: 'm_pnlTouch_CloseBtn', blob: 1720, rect: Object.freeze({ x: -523, y: -315, w: 123, h: 123 }), frame: 'popup', role: 'close-touch' }),
-  Object.freeze({ name: 'm_pnlTouch_HelpBtn', blob: 1752, rect: Object.freeze({ x: 411, y: -295, w: 84, h: 83 }), frame: 'popup', role: 'help-touch' }),
+  Object.freeze({ name: 'm_pnlTouch_CloseBtn', blob: 1720, rect: Object.freeze({ x: -524, y: -316, w: 123, h: 123 }), frame: 'popup', role: 'close-touch' }),
+  Object.freeze({ name: 'm_pnlTouch_HelpBtn', blob: 1752, rect: Object.freeze({ x: 410, y: -296, w: 84, h: 83 }), frame: 'popup', role: 'help-touch' }),
   // Pre-anchor footer pins (the old 'absolute' twins): the anchored mount
   // lands them top-right at (974,117)/(792,117) with 0px drift [P6-UI-17].
-  Object.freeze({ name: 'm_pnlDiscountCouponArea', blob: 596, rect: Object.freeze({ x: 304, y: 617, w: 39, h: 24 }), frame: 'absolute', role: 'coupon-area' }),
-  Object.freeze({ name: 'm_pnlCashPointArea', blob: 480, rect: Object.freeze({ x: 419, y: 617, w: 103, h: 24 }), frame: 'absolute', role: 'cash-area' }),
+  Object.freeze({ name: 'm_pnlDiscountCouponArea', blob: 596, rect: Object.freeze({ x: 304, y: 616, w: 39, h: 24 }), frame: 'absolute', role: 'coupon-area' }),
+  Object.freeze({ name: 'm_pnlCashPointArea', blob: 480, rect: Object.freeze({ x: 418, y: 616, w: 103, h: 24 }), frame: 'absolute', role: 'cash-area' }),
 ]);
 
 function inRect(rect, px, py) {
@@ -252,7 +252,7 @@ export function mountRoP6CouponPanel(formBytes28, infoBytes, opts = {}) {
  * The mount runs `rop6AdjustFormTree` over `1_36.bin` (the OnResize ->
  * Anchor2 writeback) and derives EVERY twin rect from the adjusted tree
  * [P6-UI-17]: the cash/coupon pills resolve top-right at (792,117) /
- * (974,117), never the authored bottom-left (419,617) / (304,617).
+ * (974,117), never the authored bottom-left (418,616) / (304,616).
  *
  * @param {Uint8Array} formBytes37 — 1_36.bin bytes.
  * @param {Uint8Array} infoBytes — gameui 0.bin bytes.

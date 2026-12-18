@@ -23,8 +23,8 @@
  *   vib=1 (`InitOptionData` @0x11b299; `SetBGSndVol` @0x11b1e9,
  *   `SetEffSndVol` @0x11b215, `SetVoiceSndVol` @0x11b259).
  * - MIX FORMULA: `ChCalcOptVolAndRealVol` @0x10ea0d — RESOLVED in round 5
- *   (@0x10ea3b-@0x10ea47, see below): real = trunc(event*opt/100)
- *   (`rop5MixVol`).
+ *   (@0x10ea3b-@0x10ea47, see below): real = s16(trunc(event*opt/100))
+ *   (the `sxth` @0x10ea46 sign-extends the quotient; `rop5MixVol`).
  * - Fade setup is `EvtChangeVol` @0x10effd: frames<=1 applies immediately
  *   (@0x10f0c2); else target+framesLeft persist and per-tick `ProcSound`
  *   @0x10f0d5 advances: step applies when framesLeft%interval==0
@@ -65,8 +65,9 @@
  * ROUND 5 (P5-P) — what a RUNNING scene does (all re-read at the guest):
  * - MIX FORMULA PROVEN: `ChCalcOptVolAndRealVol` @0x10ea0d tail
  *   @0x10ea3b-@0x10ea47: `ldrsb opt` (bus byte) -> `muls vol*opt` ->
- *   `blx __aeabi_idiv(r=100)` -> `sxth` => real = trunc(eventVol * optVol
- *   / 100) (`rop5MixVol`). `ChSetVolFx` @0x10edfb applies it to the media
+ *   `blx __aeabi_idiv(r=100)` -> `uxth`/`sxth` => real =
+ *   s16(trunc(eventVol * optVol / 100)) (`rop5MixVol`). `ChSetVolFx`
+ *   @0x10edfb applies it to the media
  *   object and stores the RAW event vol at this+0x5c+4ch; `ChSetVolBgm`
  *   @0x10ef11 same shape (raw vol at this+0x58) — option changes re-derive
  *   every channel's real vol (`ChSetAllVol` @0x10f285 loops all six).
@@ -80,8 +81,9 @@
  *   @0x189f3a reads the same slots). Release `SetBgmOriginVol` @0x10f3df:
  *   skips while the lock byte this+0xae != 0 or the voice-playing flag
  *   this+0xbe != 0, else restores +0x7c through `ChSetVolBgm` and sets the
- *   latch back to -1. Byte +0xae: no writer found by a full 0xae `strb`
- *   scan — modelled as 0 (named `ROP5_UNKNOWN_BGM_DUCK_LOCK`).
+ *   latch back to -1. Byte +0xae (the duck lock) is carried as
+ *   `state.duckLock`: a nonzero lock defers the release exactly like the
+ *   voice-playing flag.
  * - DUCK RELEASE LIVES, ROUND 2 WAS WRONG: `SetBgmOriginVol` is reached by
  *   TAIL BRANCHES, not `bl`: `ChStopVoice` @0x10f4f1 and
  *   `ChFreeWithObject`'s voice arm @0x10f473 both `b.w` into it. So every
@@ -100,7 +102,10 @@
  *   (`ChFreeWithObject` @0x10f451); `ProcSound` @0x10f114 counts only
  *   while isLoop != 0 AND guard == 0, replays the stored index with
  *   loop=1 (`mov r3,r6` @0x10f151) at counter==repeat(+0x9e) and re-arms.
- *   Voice fade processing is CH 0 ONLY (@0x10f275 `movs r2,#0`).
+ *   Voice fade processing in the all-channels loop is CH 0 ONLY
+ *   (`ProcSoundEv` @0x10f272 `movs r2,#0`); a direct per-channel
+ *   `ProcSound(bus,ch)` (@0x10f0d5) DOES advance voice ch1, reading its
+ *   current volume from voice ch0 (`ChGetVolVoice(0)` @0x10f17a).
  * - EvtPlaySound ALWAYS FADES THE PLAY VOLUME: @0x10f6cd calls
  *   `EvtChangeVol` with frames = max(p6,1) BEFORE the play — op95 @12 and
  *   op97 @14 are those frame counts (real corpus: block 1003 op95
@@ -206,21 +211,19 @@ export const ROP5_MIX_BASE = 100; // `movs r1,#0x64` @0x10ea3d
 /** Voice duck scale: SetBgmVolDown @0x10f585 `movs r0,#0x46` (70%). */
 export const ROP5_DUCK_NUMERATOR = 70;
 
-/**
- * Named unknown: the `SetBgmOriginVol` lock byte this+0xae (@0x10f3df: a
- * nonzero value defers the duck release). A full 0xae `strb.w` scan over
- * both executable segments finds NO writer, so the port models it as 0
- * (release enabled). If a writer ever surfaces, raise this, do not guess
- * around it here.
- */
-export const ROP5_UNKNOWN_BGM_DUCK_LOCK = 0;
+/** Signed-byte / signed-halfword truncations (`sxtb`/`sxth` stores+loads). */
+const s8 = (v) => ((v & 0xff) ^ 0x80) - 0x80;
+const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
+const u16 = (v) => v & 0xffff;
 
 /** Integer mix of an event volume with an option volume (proven formula). */
 export function rop5MixVol(vol, optVol) {
   if (!Number.isInteger(vol) || !Number.isInteger(optVol)) {
     fail(`rop5MixVol(${String(vol)}, ${String(optVol)}) needs integers`);
   }
-  return Math.trunc((vol * optVol) / ROP5_MIX_BASE); // __aeabi_idiv @0x10ea41
+  // __aeabi_idiv @0x10ea40, then uxth+sxth @0x10ea44/0x10ea46: the
+  // quotient wraps to signed 16-bit (38100 -> -27436).
+  return s16(Math.trunc((vol * optVol) / ROP5_MIX_BASE));
 }
 
 /** Duck scale of a reference volume (`smulbb r0=ref*70; idiv 100` @0x10f58d). */
@@ -272,6 +275,65 @@ const clampVol = (v, what) => {
 
 /** Flat channel slot: bgm0=0, fx0..2=1..3, voice0..1=4..5. */
 const slotOf = (bus, ch) => (bus === 0 ? 0 : bus === 1 ? 1 + ch : 4 + ch);
+
+/**
+ * Current volume `EvtChangeVol`/`ProcSound` read for a fade: `ChGetVol*`
+ * is called with ch for BGM/FX but ALWAYS ch 0 for voice (@0x10f04c
+ * `mov r1,r6` r6=0; @0x10f17a `ChGetVolVoice(0)`), sxth'd on return.
+ */
+function currentVolOf(state, bus, ch) {
+  return s16(state.ch[slotOf(bus, bus === 2 ? 0 : ch)].vol);
+}
+
+/**
+ * `EvtChangeVol` @0x10effd against `state`: stores the RAW target s16
+ * (strh @0x10f06a) and left = frames>1 ? s16(frames) : 0 (strh @0x10f066);
+ * left==0 applies through `ChSetVol` (clamps [0,100]; voice writes ch0
+ * @0x10eff0), else step/interval derive from s8(target-cur) @0x10f076.
+ * No-op when sxth(cur) == the vol register (@0x10f056). Returns true when
+ * the change was applied (the caller emits the vol action).
+ */
+function evtChangeVol(state, bus, ch, vol, frames) {
+  if (!Number.isInteger(vol)) fail(`${audioBusName(bus)}${ch} volume ${String(vol)} is not an integer`);
+  const slot = state.ch[slotOf(bus, ch)];
+  const cur = currentVolOf(state, bus, ch);
+  if (cur === vol) return false;
+  const framesS16 = s16(frames | 0);
+  const left = framesS16 > 1 ? framesS16 : 0;
+  slot.fade.target = s16(vol);
+  slot.fade.left = left;
+  if (left === 0) {
+    const write = bus === 2 ? state.ch[slotOf(2, 0)] : slot;
+    write.vol = clampVol(vol, `${audioBusName(bus)}${ch}`);
+    return true;
+  }
+  const delta = s8(vol - cur);
+  const absByte = s8(Math.abs(delta) & 0xff);
+  if (absByte < left) {
+    slot.fade.interval = s16(absByte === 0 ? 0 : Math.trunc(left / absByte));
+    slot.fade.step = delta >= 0 ? 1 : -1;
+  } else {
+    slot.fade.interval = 0;
+    slot.fade.step = s8(Math.trunc(delta / left));
+  }
+  return true;
+}
+
+/**
+ * `SetBgmOriginVol` @0x10f3df: release the duck only when the lock byte
+ * this+0xae is clear, the voice-playing flag this+0xbe is clear, and the
+ * latch this+0x7c is set; restores the latch through `ChSetVolBgm`
+ * (clamped) and clears it to -1.
+ */
+function releaseBgmDuck(state, actions) {
+  if (state.duckLock || state.voicePlaying) return;
+  if (state.duckRef === -1 || state.duckRef === undefined) return;
+  state.ducked = false;
+  const bgm = state.ch[0];
+  bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
+  state.duckRef = -1;
+  actions.push({ t: 'duck', on: false, vol: bgm.vol });
+}
 
 function deferBgmPlay(state, slot, event, what) {
   const loop = event.loop ?? ROP5_LOOP_SINGLE;
@@ -370,6 +432,7 @@ export function createRoP5Audio({ soundCount, voiceOwned = true } = {}) {
       freshChannel(0), freshChannel(100), freshChannel(100)],
     ducked: false,
     duckRef: -1, // saved BGM event vol while ducked (native latch this+0x7c)
+    duckLock: false, // native lock byte this+0xae (defers SetBgmOriginVol)
     voicePlaying: false, // native this+0xbe (ch0 line-voice; op99 wait gate)
     voiceLine: false, // native [ev+0x24] != -1 (a dialogue voice is armed)
     heldBgm: null, // options overlay hold ([form+0x2e6] @0x14d859)
@@ -495,15 +558,19 @@ function clearBgmDuckOnOverride(state, event, site, detail) {
 }
 
 function duckBgmForVoice(state, actions) {
+  // SetBgmVolDown @0x10f543: latch already set -> exit (@0x10f57c); the
+  // BGM slot word <= 0 -> exit (@0x10f580). The reference is the fade
+  // target (ldrh, uxth) while a fade is active, else the BGM vol (uxth
+  // @0x10f572); the latch stores sxth(ref) and the ducked vol is
+  // clamp(trunc(ref*70/100)) through ChSetVolBgm (@0x10f58a-0x10f59a).
   const bgm = state.ch[0];
-  const baseVol = bgm.fade.left > 0 ? bgm.fade.target : bgm.vol;
-  if (!state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0 && baseVol > 0) {
-    // SetBgmVolDown @0x10f543: skip when bgm.vol <= 0, save fade.target during active fade-in.
-    state.ducked = true;
-    state.duckRef = baseVol;
-    bgm.vol = rop5DuckVol(baseVol);
-    actions.push({ t: 'duck', on: true, vol: bgm.vol });
-  }
+  if (state.duckRef !== -1) return;
+  if (!(bgm.vol > 0)) return;
+  const ref = s16(s16(bgm.fade.left) > 0 ? u16(bgm.fade.target) : u16(bgm.vol));
+  state.ducked = true;
+  state.duckRef = ref;
+  bgm.vol = clampVol(rop5DuckVol(ref), 'bgm0 duck');
+  actions.push({ t: 'duck', on: true, vol: bgm.vol });
 }
 
 /**
@@ -522,19 +589,9 @@ function handleAudioPlay(state, event, actions) {
   checkId(state, event.id);
   if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.playBgmClearsDuck', { id: event.id });
   const slot = state.ch[slotOf(bus, ch)];
-  const unduck = () => {
-    // SetBgmOriginVol via the stop/free tails (@0x10f4f1/@0x10f473):
-    // release is gated on the (writerless) lock byte only.
-    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-      state.ducked = false;
-      const bgm = state.ch[0];
-      if (state.duckRef >= 0) {
-        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-        state.duckRef = -1;
-      }
-      actions.push({ t: 'duck', on: false, vol: bgm.vol });
-    }
-  };
+  // SetBgmOriginVol via the stop/free tails (@0x10f4f1/@0x10f473): the
+  // voice stop clears voicePlaying first, then the gated release runs.
+  const unduck = () => releaseBgmDuck(state, actions);
   // EvtPlaySound stop-first (@0x10f6a2): the voice bus stops CH 0
   // regardless (@0x10f6bb `movs r1,#0`), and ChPlayVoice additionally
   // stops its own target channel when it is playing (@0x10f5eb).
@@ -598,7 +655,7 @@ function handleAudioPlay(state, event, actions) {
   slot.index = event.id;
   slot.loop = event.loop ?? ROP5_LOOP_SINGLE;
   slot.playing = true;
-  handleAudioPlayVolume(slot, event, bus, ch);
+  handleAudioPlayVolume(state, slot, event, bus, ch);
   actions.push({
     t: 'play', bus, ch, id: slot.index, vol: slot.vol, loop: slot.loop,
   });
@@ -610,30 +667,16 @@ function handleAudioPlay(state, event, actions) {
   return;
 }
 
-function handleAudioPlayVolume(slot, event, bus, ch) {
-  const frames = event.frames | 0;
-  if (event.vol !== undefined && frames > 1) {
+function handleAudioPlayVolume(state, slot, event, bus, ch) {
+  if (event.vol !== undefined) {
     // EvtPlaySound @0x10f6cd: the play volume always runs through
-    // EvtChangeVol first — a fresh track STARTS at the old slot volume
-    // and the fade walks it to the target (scene-to-scene crossfade).
-    const target = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
-    if (target !== slot.vol) {
-      const delta = target - slot.vol;
-      const abs = Math.abs(delta);
-      if (abs < frames) {
-        slot.fade = {
-          target, left: frames, interval: Math.trunc(frames / abs),
-          step: delta >= 0 ? 1 : -1,
-        };
-      } else {
-        slot.fade = { target, left: frames, interval: 0, step: Math.trunc(delta / frames) };
-      }
-    } else {
-      slot.fade = { target, left: 0, interval: 0, step: 0 };
-    }
-  } else if (event.vol !== undefined) {
-    slot.vol = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
-    slot.fade = { target: slot.vol, left: 0, interval: 0, step: 0 };
+    // EvtChangeVol(bus, ch, vol, max(frames,1)) BEFORE the play — a
+    // fresh track STARTS at the current volume and the fade walks it
+    // to the raw target (scene-to-scene crossfade). The vol operand is
+    // the s8 byte (@0x10f65c ldrsb: 150 -> -106); opcode events already
+    // carry s8 vols, and EvtChangeVol stores them s16/target-raw.
+    const frames = Math.max(event.frames | 0, 1);
+    evtChangeVol(state, bus, ch, event.vol, frames);
   }
   if (bus === 1) {
     // ChPlayFx @0x10eef7/@0x10eefd: every play guards the repeat
@@ -650,34 +693,34 @@ function handleAudioVol(state, event, actions) {
   const { bus, ch } = event;
   checkChannel(bus, ch);
   if (bus === 0) clearBgmDuckOnOverride(state, event, 'audio.volBgmClearsDuck', { vol: event.vol });
-  const slot = state.ch[slotOf(bus, ch)];
-  const target = clampVol(event.vol, `${audioBusName(bus)}${ch}`);
-  const frames = event.frames | 0;
-  if (target === slot.vol) return; // no-op @0x10f056
-  const left = frames > 1 ? frames : 0;
-  if (left === 0) {
-    slot.vol = target;
-    slot.fade = { target, left: 0, interval: 0, step: 0 };
-    actions.push({ t: 'vol', bus, ch, vol: target });
-    return;
-  }
-  const delta = target - slot.vol; // s8-safe: vols are 0..100
-  const abs = Math.abs(delta);
-  if (abs < left) {
-    slot.fade = {
-      target, left, interval: Math.trunc(left / abs), step: delta >= 0 ? 1 : -1,
-    };
-  } else {
-    slot.fade = { target, left, interval: 0, step: Math.trunc(delta / left) };
+  const applied = evtChangeVol(state, bus, ch, event.vol, event.frames | 0);
+  if (!applied) return; // no-op @0x10f056 (cur == vol register)
+  const writeCh = bus === 2 ? 0 : ch; // ChSetVol voice writes ch0 @0x10eff0
+  const writeSlot = state.ch[slotOf(bus, writeCh)];
+  if (state.ch[slotOf(bus, ch)].fade.left === 0) {
+    actions.push({ t: 'vol', bus, ch: writeCh, vol: writeSlot.vol });
   }
   return;
 }
 
-function handleAudioTickSlot(state, actions, b, ch) {
-  const slot = state.ch[slotOf(b.id, ch)];
-  if (b.id === 1 && slot.repeat.isLoop !== 0 && slot.repeat.guard === 0) {
-    slot.repeat.counter += 1;
-    if (slot.repeat.counter === slot.repeat.frames) {
+/**
+ * `ProcSound(bus,ch)` @0x10f0d5 for ONE channel: the FX repeat machine
+ * (bus 1 only), then the fade advance. The step base is the `ChGetVol*`
+ * current (voice: ALWAYS ch0's vol, @0x10f17a), while the fade pointers
+ * belong to the requested channel; the step write goes to the requested
+ * channel (@0x10f1ea per-bus setters), the last-frame snap goes through
+ * the `ChSetVol` dispatch (@0x10f220 — voice therefore writes ch0).
+ */
+function procSoundOne(state, actions, bus, ch) {
+  const slot = state.ch[slotOf(bus, ch)];
+  const name = audioBusName(bus);
+  if (bus === 1 && slot.repeat.isLoop !== 0 && slot.repeat.guard === 0) {
+    // @0x10f13a-0x10f142: counter++ is stored, but the replay fires when
+    // the OLD counter (ldrh) equals repeat frames — frames 3 / counter 2
+    // ticks to 3 with no play; frames 0 / counter 0 replays at once.
+    const oldCounter = u16(slot.repeat.counter);
+    slot.repeat.counter = s16(oldCounter + 1);
+    if (u16(slot.repeat.frames) === oldCounter) {
       if (slot.index >= 0) {
         // Replay through ChPlayFx with loop 1 (@0x10f14d-@0x10f151,
         // `mov r3,r6` — r6=bus=1); the real ChPlayFx re-arms
@@ -692,38 +735,62 @@ function handleAudioTickSlot(state, actions, b, ch) {
           loop: ROP5_LOOP_SINGLE,
         });
       }
-      slot.repeat.counter = 0; // := guard (was 0) @0x10f157
-    } else if (slot.repeat.counter > 10000) {
+      slot.repeat.counter = 0; // := guard (was 0) @0x10f156
+    }
+    if (s16(slot.repeat.counter) > 10000) {
       slot.repeat.counter = 0; // overflow guard @0x10f16a
     }
   }
   const f = slot.fade;
-  if (f.left > 0) {
-    const fire = f.interval === 0 ? f.left !== 1 : f.left % f.interval === 0;
-    if (fire) {
-      let v = slot.vol + f.step;
-      v = f.step >= 0 ? Math.min(v, f.target) : Math.max(v, f.target);
-      slot.vol = clampVol(v, `${b.name}${ch}`);
-      actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
-    }
-    if (f.left === 1 && slot.vol !== f.target) {
-      slot.vol = f.target; // exact snap @0x10f20a
-      actions.push({ t: 'vol', bus: b.id, ch, vol: slot.vol });
-    }
-    f.left -= 1; // @0x10f224
+  const left = s16(f.left);
+  if (left <= 0) return;
+  const cur = currentVolOf(state, bus, ch);
+  const intervalU = u16(f.interval);
+  let fire = false;
+  if (intervalU === 0) {
+    fire = left !== 1; // @0x10f1a0: last frame snaps instead of stepping
+  } else if (s16(f.interval) > 0) {
+    fire = left % s16(f.interval) === 0; // idivmod remainder @0x10f198
   }
+  const target = s16(f.target);
+  if (fire) {
+    const step = s8(f.step);
+    let v = cur + step;
+    v = step >= 0 ? Math.min(v, target) : Math.max(v, target);
+    slot.vol = clampVol(s8(v & 0xff), `${name}${ch}`);
+    actions.push({ t: 'vol', bus, ch, vol: slot.vol });
+  }
+  if (left === 1) {
+    // Exact snap through ChSetVol dispatch @0x10f20a-0x10f220.
+    const writeCh = bus === 2 ? 0 : ch;
+    const writeSlot = state.ch[slotOf(bus, writeCh)];
+    const snapped = clampVol(target, `${name}${ch}`);
+    if (writeSlot.vol !== snapped) {
+      writeSlot.vol = snapped;
+      actions.push({ t: 'vol', bus, ch: writeCh, vol: snapped });
+    }
+  }
+  f.left = s16(left - 1); // @0x10f224
 }
 
-function handleAudioTick(state, _event, actions) {
-  // ProcSound() @0x10f233 per frame, then ProcSound(bus,ch) @0x10f0d5:
-  // FX repeat machine (isLoop!=0 && guard==0) then the fade advance.
-  // Voice fade processing exists for CH 0 ONLY (@0x10f275 `movs r2,#0`).
-  for (const b of ROP5_AUDIO_BUSES) {
-    for (let ch = 0; ch < b.channels; ch += 1) {
-      if (b.id === 2 && ch !== 0) continue; // @0x10f275
-      handleAudioTickSlot(state, actions, b, ch);
+function handleAudioTick(state, event, actions) {
+  // Targeted: ProcSound(bus,ch) @0x10f0d5 for one channel (voice ch1
+  // DOES advance here, from the voice-ch0 current). Bare: ProcSoundEv
+  // @0x10f233 per frame — BGM only while fading, FX while fading or
+  // looping, voice CH 0 ONLY (@0x10f272 `movs r2,#0`).
+  if (event.bus !== undefined || event.ch !== undefined) {
+    checkChannel(event.bus, event.ch);
+    procSoundOne(state, actions, event.bus, event.ch);
+    return;
+  }
+  if (s16(state.ch[0].fade.left) > 0) procSoundOne(state, actions, 0, 0);
+  for (let ch = 0; ch < 3; ch += 1) {
+    const slot = state.ch[slotOf(1, ch)];
+    if (s16(slot.fade.left) > 0 || slot.repeat.isLoop !== 0) {
+      procSoundOne(state, actions, 1, ch);
     }
   }
+  procSoundOne(state, actions, 2, 0);
   return;
 }
 
@@ -744,15 +811,7 @@ function handleAudioStop(state, event, actions) {
   if (bus === 1) slot.repeat = { ...slot.repeat, isLoop: 0, guard: 0, counter: 0 };
   if (bus === 2) {
     state.voicePlaying = false; // ChFreeVoice @0x10eb9f
-    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-      state.ducked = false;
-      const bgm = state.ch[0];
-      if (state.duckRef >= 0) {
-        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-        state.duckRef = -1;
-      }
-      actions.push({ t: 'duck', on: false, vol: bgm.vol });
-    }
+    releaseBgmDuck(state, actions);
   }
   return;
 }
@@ -774,15 +833,7 @@ function handleAudioStopAll(state, event, actions) {
   state.voicePlaying = false;
   state.heldBgm = null;
   state.deferredBgm = null;
-  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-    state.ducked = false;
-    const bgm = state.ch[0];
-    if (state.duckRef >= 0) {
-      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-      state.duckRef = -1;
-    }
-    actions.push({ t: 'duck', on: false, vol: bgm.vol });
-  }
+  releaseBgmDuck(state, actions);
   return;
 }
 
@@ -799,15 +850,7 @@ function handleAudioEnded(state, event, actions) {
     slot.playing = false;
     slot.index = -1;
     state.voicePlaying = false;
-    if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-      state.ducked = false;
-      const bgm = state.ch[0];
-      if (state.duckRef >= 0) {
-        bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-        state.duckRef = -1;
-      }
-      actions.push({ t: 'duck', on: false, vol: bgm.vol });
-    }
+    releaseBgmDuck(state, actions);
     return;
   }
   if ((bus === 0 || bus === 1) && slot.loop > 1) {
@@ -830,15 +873,9 @@ function handleAudioEnded(state, event, actions) {
 }
 
 function handleAudioUnduck(state, event, actions) {
-  if (state.ducked) {
-    state.ducked = false;
-    const bgm = state.ch[0];
-    if (state.duckRef >= 0) {
-      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-      state.duckRef = -1;
-    }
-    actions.push({ t: 'duck', on: false, vol: bgm.vol });
-  }
+  // SetBgmOriginVol @0x10f3df directly: gated on the lock byte, the
+  // voice-playing flag, and the latch (releaseBgmDuck).
+  releaseBgmDuck(state, actions);
   return;
 }
 
@@ -854,15 +891,7 @@ function handleAudioAdvance(state, event, actions) {
   }
   v0.index = -1;
   state.voicePlaying = false;
-  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-    state.ducked = false;
-    const bgm = state.ch[0];
-    if (state.duckRef >= 0) {
-      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-      state.duckRef = -1;
-    }
-    actions.push({ t: 'duck', on: false, vol: bgm.vol });
-  }
+  releaseBgmDuck(state, actions);
   return;
 }
 
@@ -878,15 +907,7 @@ function handleAudioSkipStart(state, event, actions) {
   }
   v0.index = -1;
   state.voicePlaying = false;
-  if (state.ducked && ROP5_UNKNOWN_BGM_DUCK_LOCK === 0) {
-    state.ducked = false;
-    const bgm = state.ch[0];
-    if (state.duckRef >= 0) {
-      bgm.vol = clampVol(state.duckRef, 'bgm0 unduck');
-      state.duckRef = -1;
-    }
-    actions.push({ t: 'duck', on: false, vol: bgm.vol });
-  }
+  releaseBgmDuck(state, actions);
   return;
 }
 

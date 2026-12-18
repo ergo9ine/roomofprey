@@ -13,7 +13,7 @@ import { getRoP6Text, getRoP6Cell } from '../core/tables.js';
 import { readRoP6Save, readRoP6SaveContinueEpis } from '../core/save.js';
 import {
   rop6BuildCostumeStoreFromGs, rop6ExtractLobbyFlags, rop6HandleCostumeTapWithPopup,
-  rop6IsMistTheaterTwinHit, syncRop6FormStack,
+  rop6IsMistTheaterTwinHit, syncRop6FormStack, rop6NoteFadeOpen, paintRop6FadeOverlay,
 } from './state.js';
 import { createRoP6EpisodeWiring } from './boot.js';
 import { publishRop6LandingStatus } from './session-boot.js';
@@ -497,7 +497,9 @@ function installHubMainMenu(c) {
     rop6DsSet('rop6Mainmenu', `hub:${hub.visible.length}:${save ? `epi${save.epi}` : 'nosave'}`);
     rop6DsSet('rop6MainmenuCont', hub.continueText() ?? '');
     rop6DsSet('rop6MainmenuRate', hub.rateText(feeds.rate.owned, feeds.rate.total));
-    rop6DsSet('rop6MainmenuRefused', '');
+    // A hub subscreen refusal (e.g. CashShop) survives the backdrop
+    // repaint behind it; only a bare hub clears the refusal line.
+    if (!hostState.hub.screen) rop6DsSet('rop6MainmenuRefused', '');
     return hostState.hub.current;
   };
   // [P6-UI-29] Title -> MainMenu BGM swap: the old <audio> may still be
@@ -530,6 +532,7 @@ function installHubMainMenu(c) {
   c.rop6EnterMainMenu = () => {
     const p = ensurePlay();
     if (!p) return; // creation refused (the dataset already names it)
+    rop6NoteFadeOpen(hostState, 'mainmenu', h.tkRun); // Form 36 fade opens over the hub entry
     if (hostState.overlays.ingTalentPop) h.overlays.ingTalentPopEnd('mode'); // [P6-C05] never leave play with gClEFont+0x3b set (no device path; defensive)
     h.mode = 'mainmenu';
     canvas.dataset.rop6State = 'mainmenu';
@@ -774,6 +777,13 @@ function installHubPaint(c) {
     }) : ctx2d;
     const out = paintRoP6MainMenu(rop6TxtHubCtx, m.plan, rop6CreateMainMenuArtBridge(uiArtHost(), h.tkRun));
     ctx2d.restore();
+    // Form 36 fade overlay over the fresh main-menu entry (mainmenu lane,
+    // set 479), painted after the hub base like the device container.
+    const fadeAge = paintRop6FadeOverlay({
+      ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
+      hostState, tkRun: h.tkRun, entry: 'mainmenu', scaleX: sx, scaleY: sy,
+    });
+    if (fadeAge >= 0) rop6DsSet('rop6Fade', `mainmenu:${fadeAge}`);
     rop6DsSet('rop6MainmenuPaint', `${out.real ?? 0}/${out.standin ?? 0}/${out.texts ?? 0}`);
     return (out.real ?? 0) + (out.standin ?? 0) + (out.texts ?? 0);
   };
@@ -856,6 +866,13 @@ function installHubEntry(c) {
   // mounts when they land — click 1 never drops.
 }
 
+/** The [ServerData+0x2e5] screenRate pick for the hub Options mount:
+ *  caller opts win, then the loop surface deps (boot-menu wires
+ *  `Boolean(rt.net.sd.screenRate)`), under either alias name. */
+function rop6HubServerFullview(opts, deps) {
+  return opts?.serverFullview ?? opts?.fullviewAllowed ?? deps?.serverFullview ?? deps?.fullviewAllowed;
+}
+
 /**
  * @param {any} c
  */
@@ -869,7 +886,10 @@ function installHubScreenOpeners(c) {
     }
     hostState.hub.screen = {
       kind: 'options',
-      screen: createRoP6OptionScreen({ mode: 'standalone', option9: deps.option9, strings: c.rop6PpOptionsStrings(), canExitToMain: false, patchPolicy, form: f22?.form ?? null, formBytes: f22?.bytes ?? null, infoBytes: assetsHost?.infoBytes ?? null }),
+      // Offline hub entry: no account session is wired on this lane, so the
+      // native offline cFormOption hides the account tab (loggedIn false)
+      // unless a caller explicitly passes a logged-in session through.
+      screen: createRoP6OptionScreen({ mode: 'standalone', option9: deps.option9, strings: c.rop6PpOptionsStrings(), canExitToMain: false, loggedIn: deps?.loggedIn === true || opts?.loggedIn === true, serverFullview: rop6HubServerFullview(opts, deps), patchPolicy, form: f22?.form ?? null, formBytes: f22?.bytes ?? null, infoBytes: assetsHost?.infoBytes ?? null }),
       returnTo: opts?.returnTo ?? null,
     };
     const optScr = hostState.hub.screen.screen;
@@ -1666,6 +1686,11 @@ function installHubStepBack(c) {
     c.returnToTheaterOrBack(returnTo);
   };
   c.rop6StepBackSubscreen = () => {
+    // Device back sounds `backbtn_common` (PlayUISoundFx stop+play on FX
+    // slot 2) before the subscreen back leg; only when a back step exists.
+    if (h.mode === 'episode' || hostState.hub.screen) {
+      try { c.uiSound?.('backbtn_common'); } catch { /* expected: a refused back sound never blocks the step-back */ }
+    }
     if (h.mode === 'episode') {
       stepBackNonTheater();
       return;

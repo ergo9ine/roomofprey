@@ -273,11 +273,14 @@ test('P5-UI-23: tintColor multiplies RGB while preserving alpha', () => {
   assert.ok(rop5VividLightChannel(0.5, 0.75) > 0.5, 'vivid-light brightens rather than hard-light darkening');
 });
 
-test('P5-UI-23: frame parts blit once with integer-snapped rects and the pinned composite', () => {
+test('P5-UI-23: vivid-light parts blend per-pixel with integer-snapped rects', () => {
   const ops = [];
   let gco = 'source-over';
   let ga = 1;
+  const dstPx = [200, 30, 90, 255];
+  const srcPx = [16, 128, 240, 255];
   const ctx = {
+    canvas: { width: 960, height: 640 },
     save() { ops.push(['save']); },
     restore() { ops.push(['restore']); gco = 'source-over'; ga = 1; },
     translate(x, y) { ops.push(['t', x, y]); },
@@ -288,14 +291,63 @@ test('P5-UI-23: frame parts blit once with integer-snapped rects and the pinned 
     set globalAlpha(v) { ga = v; },
     get globalAlpha() { return ga; },
     drawImage(...args) { ops.push(['draw', gco, ga, ...args]); },
+    getTransform: () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }),
+    setTransform(...a) { ops.push(['setTransform', ...a]); },
+    transform() {},
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) data.set(dstPx, i);
+      return { data, width: w, height: h };
+    },
+    putImageData(img, dx, dy) { ops.push(['put', img, dx, dy]); },
   };
+  class MockScratchCtx {
+    constructor() {
+      this.globalAlpha = 1; this.globalCompositeOperation = 'source-over'; this.filter = 'none';
+      this.drawn = []; this.put = null;
+    }
+    setTransform() {}
+    transform() {}
+    drawImage(...args) { this.drawn.push(args); }
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) data.set(srcPx, i);
+      return { data, width: w, height: h };
+    }
+    createImageData(w, h) { return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h }; }
+    putImageData(img, dx, dy) { this.put = { img, dx, dy }; }
+  }
+  class MockScratchCanvas {
+    constructor(w, h) { this.width = w; this.height = h; this.ctx = new MockScratchCtx(); }
+    getContext() { return this.ctx; }
+  }
   const fx = { ...freshRoP5Fx(), alpha: 75, blend: 'vivid-light' };
   const plan = { parts: [{ image: 0, imgW: 40.4, imgH: 30.6, x: 10.4, y: 20.6, flip: 0, fx, notes: [] }] };
-  assert.equal(paintRoP5Frame(ctx, plan, { image: () => 'D' }), 1);
+  const prev = globalThis.OffscreenCanvas;
+  globalThis.OffscreenCanvas = MockScratchCanvas;
+  let painted = 0;
+  try {
+    painted = paintRoP5Frame(ctx, plan, { image: () => 'D' });
+  } finally {
+    globalThis.OffscreenCanvas = prev;
+  }
+  assert.equal(painted, 1);
   const draws = ops.filter((o) => o[0] === 'draw');
-  assert.equal(draws.length, 1, 'every part executes exactly one drawImage');
-  assert.deepEqual(draws[0], ['draw', 'hard-light', 0.75, 'D', 10, 21, 40, 31],
-    'vivid-light -> hard-light, 75% alpha, integer-snapped x/y/w/h');
+  assert.equal(draws.length, 1, 'exactly one write-back drawImage on the target');
+  assert.equal(draws[0][1], 'copy', 'vivid-light blends per-pixel, then copies back');
+  assert.deepEqual(draws[0].slice(4), [0, 0, 40, 31, 10, 21, 40, 31],
+    'explicit source-crop write-back at the integer-snapped device origin');
+  const scratch = draws[0][3];
+  assert.deepEqual(scratch.ctx.drawn, [['D', 10, 21, 40, 31]], 'part rendered to scratch at the snapped rect');
+  assert.ok(scratch.ctx.put, 'blended pixels written to scratch');
+  const sa = 0.75;
+  const expectedPx = dstPx.map((d, c) => (c < 3
+    ? Math.round(d * (1 - sa) + 255 * rop5VividLightChannel(d / 255, srcPx[c] / 255) * sa)
+    : 255));
+  const blended = scratch.ctx.put.img.data;
+  for (let i = 0; i < blended.length; i += 4) {
+    assert.deepEqual([...blended.subarray(i, i + 4)], expectedPx, `vivid pixel ${i / 4} at 75% alpha`);
+  }
 });
 
 test('P5-UI-23: portrait/tile pixel bleed snaps sub-rects to whole pixels', () => {

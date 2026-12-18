@@ -1655,7 +1655,8 @@ export function describeRoP3CollMainNative({ coll, paperMot, textOf, maxFrame, l
     calls.push(['DM_FillRectAlphaRGB', 'BUF', 0, 0, W, H, 0x3c, 0]);
     nbDrawPopupY(calls, s16(CY - gui16[1]), lcd, gui16);
     calls.push(['HF_SetColor', 0xffffff]);
-    calls.push(['HF_DrawTextAnchorH', 'BUF', CX, s16(CY - (heightHan >> 1)), st === 5 ? 'T0:18' : 'T0:19', 1000, 1]);
+    const notice = st === 5 ? 'T0:18' : coll.saveFailed ? 'S:저장에 실패했습니다.' : 'T0:19';
+    calls.push(['HF_DrawTextAnchorH', 'BUF', CX, s16(CY - (heightHan >> 1)), notice, 1000, 1]);
   }
   return calls;
 }

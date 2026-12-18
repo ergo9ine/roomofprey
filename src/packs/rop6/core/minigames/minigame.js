@@ -51,10 +51,10 @@
  *   are baked below from 1_22.bin); (c) the positions are
  *   form 8's (IDE @0x940094 = 8) 31 named elements (1_7.bin), bound in
  *   slot order by OnConstruct @0x115919 (names at 0x7a9d5c+): m_pnlBackGround
- *   (-392,-15,843,147) anchors the pick, m_pnlCylinder_S/M/B[i] lanes at
- *   x = [-336,-271,-206,-141,-75,-10,55,120,185,250][i] (note the authored
- *   +1 wobble at lane 4), y = -165, m_sprKeyHole_Normal (199,-96) + area 0
- *   = the end zone (354,21,29,63). RULE: press inside the FAT pick box (area 1)
+ *   (-393,-16,842,147) anchors the pick, m_pnlCylinder_S/M/B[i] lanes at
+ *   x = [-337,-272,-207,-142,-77,-12,53,118,183,248][i], y = -166,
+ *   m_sprKeyHole_Normal (199,-97) + area 0
+ *   = the end zone (354,20,29,63). RULE: press inside the FAT pick box (area 1)
  *   grabs it (press x s16 @0x1a29d0 / y u16 @0x1a29d4; offset = pressX -
  *   pos @0x1a29f8); drags move pos = touchX - offset RIGHTWARD ONLY (the
  *   le leg @0x1a2894-@0x1a289a rewrites the offset, never pos — a ratchet);
@@ -420,14 +420,14 @@ export const ROP6_LOCKPICK_CUTS22 = {
 };
 
 /** Form 8 (IDE @0x940094, blob gameui 1_7.bin) verdict-read rects: the pick
- *  anchor m_pnlBackGround, the 10 pin lanes (S/M/B share x/y — NOTE the
- *  authored +1 wobble at lane 4: gaps are 65,65,65,66,65,65,65,65,65, so no
- *  formula; widths differ but only GetX/GetY feed the rule), the keyhole. */
+ *  anchor m_pnlBackGround, the 10 pin lanes (S/M/B share x/y at a uniform
+ *  65px pitch in the raw bytes; widths differ but only GetX/GetY feed the
+ *  rule), the keyhole. */
 export const ROP6_LOCKPICK_FORM8 = {
-  bg: { x: -392, y: -15, w: 843, h: 147 },
-  laneX: [-336, -271, -206, -141, -75, -10, 55, 120, 185, 250],
-  laneY: -165,
-  keyhole: { x: 199, y: -96, w: 74, h: 71 },
+  bg: { x: -393, y: -16, w: 842, h: 147 },
+  laneX: [-337, -272, -207, -142, -77, -12, 53, 118, 183, 248],
+  laneY: -166,
+  keyhole: { x: 199, y: -97, w: 74, h: 71 },
 };
 
 /** Pick frame height: GetFrameHeight(frame 20) = max part extent =

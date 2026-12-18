@@ -508,9 +508,15 @@ async function bootRop3Session(c) {
   try {
     return await bootRop3SessionCore(c);
   } catch (error) {
+    // The session gate is invalidated by disposal and is independent of the
+    // diagnostics port's gate. Only the current boot may show the reload UI.
+    if (!c.disposed && c.gate.isCurrent(c.token)) {
+      if (c.startBtn) c.startBtn.disabled = true;
+      if (error?.name !== 'RoP3ContentError' || !c.shell?.showFrameError?.(error.message)) {
+        c.reportError(error);
+      }
+    }
     disposeSession(c);
-    if (c.startBtn) c.startBtn.disabled = true;
-    c.reportError(error, c.token);
     throw error;
   }
 }

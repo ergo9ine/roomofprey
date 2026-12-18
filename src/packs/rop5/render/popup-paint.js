@@ -33,6 +33,8 @@ import {
   ROP5_FONT_SLOTS,
   paintRop5TextBlock,
 } from './typography.js';
+import { ROP5_CHOICE_INFO_RECT } from '../ui/dialogue.js';
+import { planRoP5ChoiceTimerFx } from './field.js';
 
 function frozenRect(x, y, w, h) {
   return Object.freeze({ x, y, w, h });
@@ -116,12 +118,14 @@ const FORM8_BAND = frozenRect(-159, 152, 1280, 276);
  * (481, 322) in [125, 308, 712, 28], #ffffff with a #501b1a outline.
  */
 const FORM8_BODY_TXT = frozenRect(125, 308, 712, 28);
+/** Form 8 body panel clip (`1_7.bin` reg 9, 800x117 at (81, 264)). */
+const FORM8_BODY_CLIP = frozenRect(81, 264, 800, 117);
 const FORM8_BODY_OUTLINE = '#501b1a';
 /** Form 8 Left/Right button plates (`27:9`/`27:13`) and `18`/`23` labels. */
 const FORM8_LEFT_PLATE = frozenRect(190, 408, 262, 75);
 const FORM8_RIGHT_PLATE = frozenRect(530, 408, 262, 75);
-const FORM8_LEFT_LABEL = frozenRect(229, 423, 190, 48);
-const FORM8_RIGHT_LABEL = frozenRect(569, 423, 190, 48);
+const FORM8_LEFT_LABEL = frozenRect(229, 418, 190, 48);
+const FORM8_RIGHT_LABEL = frozenRect(569, 418, 190, 48);
 const FORM8_YESNO_TYPES = new Set([1, 2, 4, 5, 9]);
 const FORM8_ALLTOUCH_TYPES = new Set([0, 3, 8]);
 /** Form 8 emblem anchor (`27:6`/`27:7` at (412, 180), 136x106). */
@@ -136,7 +140,8 @@ const FORM8_EMBLEM = frozenRect(412, 180, 136, 106);
 const FORM8_APPEAR_TICKS = 9;
 
 /** Form 59 centered card (`SET_906:0..2`, 423x365) and notice text box. */
-const FORM59_CARD = frozenRect(268, 137, 423, 365);
+const FORM59_CARD = frozenRect(251, 116, 423, 365);
+const FORM59_CARD_CLIP = frozenRect(251, 116, 457, 391);
 const FORM59_NOTICE = frozenRect(315, 161, 328, 214);
 /** Form 59 close X (`reg 4`, `906:7/10` inside `reg 76` touch rect (612, 88, 120, 120)). */
 const FORM59_CLOSE = frozenRect(634, 120, 67, 67);
@@ -330,6 +335,26 @@ function paintPopupTextBlock(ctx2d, spec) {
   return paintRop5TextBlock(ctx2d, styled) > 0 ? 1 : 0;
 }
 
+function canApplyCanvasClip(ctx2d) {
+  return typeof ctx2d?.save === 'function' && typeof ctx2d?.restore === 'function'
+    && typeof ctx2d?.beginPath === 'function' && typeof ctx2d?.rect === 'function'
+    && typeof ctx2d?.clip === 'function';
+}
+
+/** Paint a text spec under an exact panel clip rect (no 2px typography pad). */
+function paintPopupTextClipped(ctx2d, spec, clipRect) {
+  if (!canApplyCanvasClip(ctx2d)) return paintPopupTextBlock(ctx2d, spec);
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(clipRect.x, clipRect.y, clipRect.w, clipRect.h);
+    ctx2d.clip();
+    return paintPopupTextBlock(ctx2d, spec);
+  } finally {
+    ctx2d.restore();
+  }
+}
+
 /** Paint one native-metric RoP5 text box (no `maxW` 4th fillText argument). */
 function paintPopupText(ctx2d, text, rect, font, style = {}) {
   if (!text) return 0;
@@ -346,11 +371,17 @@ function paintPopupText(ctx2d, text, rect, font, style = {}) {
     outline: style.outline ?? POPUP_TEXT_OUTLINE,
     strokeWidth: style.strokeWidth ?? 2,
     wrap: style.wrap !== false,
-    clip: style.clip !== false,
+    clip: style.clipRect ? false : style.clip !== false,
     alpha: style.alpha ?? 1,
   };
   if (Number.isFinite(style.maxLines)) spec.maxLines = style.maxLines;
+  if (style.clipRect && rectLikeSize(style.clipRect)) return paintPopupTextClipped(ctx2d, spec, style.clipRect);
   return paintPopupTextBlock(ctx2d, spec);
+}
+
+function rectLikeSize(rect) {
+  return Number.isFinite(rect?.x) && Number.isFinite(rect?.y)
+    && Number.isFinite(rect?.w) && Number.isFinite(rect?.h) && rect.w > 0 && rect.h > 0;
 }
 
 /** Strip raw `\\x07<d>` / `\\x0b` colour-tag controls from Form 8 body text. */
@@ -500,7 +531,10 @@ function form8EmblemOp(frame, ops, assets) {
   const tick = frameAnimTick(frame);
   const baseCut = Number.isInteger(existing?.sprite?.cutIdx) ? existing.sprite.cutIdx : 0;
   const emblemData = tick !== null && tick > 0 ? form8SpriteDataOf(assets, 6) : null;
-  const cutIdx = emblemData ? form8SteppedCutOf(emblemData, tick) : baseCut;
+  // The rest emblem anim starts only after the 9-tick band appear leg
+  // (argC 36 at popup age 45 in the native Yes/No frame).
+  const restTick = tick !== null && tick > 0 ? Math.max(0, tick - form8AppearWindowOf(assets)) : tick;
+  const cutIdx = emblemData ? form8SteppedCutOf(emblemData, restTick) : baseCut;
   if (existing) {
     existing.sprite = { ...existing.sprite, dataIdx: 6, cutIdx };
     return null;
@@ -517,17 +551,29 @@ function form8BodyText(frame) {
     || textOf(frame?.text) || textOf(frame?.modalTitle) || textOf(frame?.title);
 }
 
-function paintForm8Text(ctx2d, frame) {
+/**
+ * Materialise each empty paragraph as one blank (space) line: the shared
+ * typography layout counts empty paragraphs in the centred block height
+ * but emits no fillText run for them, so a leading `\n` body (SET_39 row
+ * 79) would lose its first line box entirely.
+ */
+function materializeBlankParagraphs(text) {
+  return String(text).split('\n').map((para) => (para === '' ? ' ' : para)).join('\n');
+}
+
+function paintForm8Text(ctx2d, frame, type) {
   const text = stripForm8ColourTags(form8BodyText(frame));
   if (!text) return 0;
-  return paintPopupText(ctx2d, text, FORM8_BODY_TXT, ROP5_FONT_SLOTS.slot0.small, {
+  // DrawMediumTxt @0x12e4ac literal pools: type 0 (save) is white on
+  // #501b1a; every other type is #ff7800 on #080908.
+  const orange = Number.isInteger(type) && type !== 0;
+  return paintPopupText(ctx2d, materializeBlankParagraphs(text), FORM8_BODY_TXT, ROP5_FONT_SLOTS.slot0.small, {
     align: 'center',
     valign: 'middle',
-    fill: POPUP_TEXT_FILL,
-    outline: FORM8_BODY_OUTLINE,
+    fill: orange ? '#ff7800' : POPUP_TEXT_FILL,
+    outline: orange ? '#080908' : FORM8_BODY_OUTLINE,
     wrap: true,
-    clip: true,
-    maxLines: 1,
+    clipRect: FORM8_BODY_CLIP,
   });
 }
 
@@ -567,10 +613,10 @@ function paintForm8Buttons(ctx2d, frame, nativePainted) {
   const leftBtn = buttonFor(frame, ['LeftButton', 'LeftBtn', 'YesBtn']);
   const rightBtn = buttonFor(frame, ['RightButton', 'RightBtn', 'NoBtn']);
   painted += paintPopupText(ctx2d, buttonLabel(leftBtn, '예'), FORM8_LEFT_LABEL, ROP5_FONT_SLOTS.slot0.small, {
-    align: 'center', valign: 'middle', wrap: false, clip: true,
+    align: 'center', valign: 'middle', wrap: false, clip: true, outline: '#b96e35',
   });
   painted += paintPopupText(ctx2d, buttonLabel(rightBtn, '아니오'), FORM8_RIGHT_LABEL, ROP5_FONT_SLOTS.slot0.small, {
-    align: 'center', valign: 'middle', wrap: false, clip: true,
+    align: 'center', valign: 'middle', wrap: false, clip: true, outline: '#8a3929',
   });
   return painted;
 }
@@ -604,6 +650,83 @@ function form8AppearOps(showButtons, tick, assets) {
   return ops;
 }
 
+/**
+ * Form 8 type-1 intuition HUD (`IntuBut` row @0x12ecd4; regs 25/29/32):
+ * the SET_918 panel + icon sprites and the SET_1183 count rendered by
+ * `DrawIntuitionItemCount @0x1425a4` — bitmap digits (image 9, 19x27 per
+ * digit) in the two-digit box at (886, 107), clamped at 99 with the
+ * image-10 `+` glyph appended past it for values above 99. The digit
+ * run is centred in the box (the shared number-lane rule), so a single
+ * digit lands on the box centre and two digits fill it exactly.
+ */
+const FORM8_INTU_DIGIT_BOX = frozenRect(886, 107, 38, 27);
+const FORM8_INTU_DIGIT_W = 19;
+const FORM8_INTU_DIGIT_H = 27;
+function form8IntuitionCount(frame) {
+  for (const value of [frame?.vmView?.intuition, frame?.vmView?.intuNum, frame?.intuition, frame?.intuNum]) {
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+}
+
+function paintForm8IntuitionIcon(ctx2d, assets) {
+  if (typeof assets?.imageAt !== 'function') return 0;
+  const icon = assets.imageAt(1183, 10);
+  const drawable = icon?.drawable ?? icon;
+  const w = icon?.w ?? drawable?.w ?? drawable?.width;
+  const h = icon?.h ?? drawable?.h ?? drawable?.height;
+  if (!drawable || !(w > 0) || !(h > 0)) return 0;
+  const plan = describeCflBlit({
+    imgW: w, imgH: h, sx: 0, sy: 0, sw: w, sh: h,
+    dx: 924, dy: 107, align: 9,
+    fx: { flags: 0, scaleX: 100, scaleY: 100, alpha: 100 },
+  });
+  return paintCflBlit(ctx2d, plan, drawable);
+}
+
+/** SET_1183 bitmap digit run for the clamped Form 8 intuition count. */
+function paintForm8IntuitionDigits(ctx2d, assets, text) {
+  if (typeof assets?.imageAt !== 'function' || !text) return 0;
+  const strip = assets.imageAt(1183, 9);
+  const drawable = strip?.drawable ?? strip;
+  const w = strip?.w ?? drawable?.w ?? drawable?.width;
+  const h = strip?.h ?? drawable?.h ?? drawable?.height;
+  if (!drawable || !(w > 0) || !(h > 0)) return 0;
+  const totalW = text.length * FORM8_INTU_DIGIT_W;
+  const startX = Math.trunc(FORM8_INTU_DIGIT_BOX.x + (FORM8_INTU_DIGIT_BOX.w - totalW) / 2);
+  let painted = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const digit = text.charCodeAt(i) - 0x30;
+    if (digit < 0 || digit > 9) continue;
+    const plan = describeCflBlit({
+      imgW: w, imgH: h,
+      sx: digit * FORM8_INTU_DIGIT_W, sy: 0, sw: FORM8_INTU_DIGIT_W, sh: FORM8_INTU_DIGIT_H,
+      dx: startX + i * FORM8_INTU_DIGIT_W, dy: FORM8_INTU_DIGIT_BOX.y, align: 0,
+      fx: { flags: 0, scaleX: 100, scaleY: 100, alpha: 100 },
+    });
+    painted += paintCflBlit(ctx2d, plan, drawable);
+  }
+  return painted;
+}
+
+function paintForm8Intuition(ctx2d, frame, view, assets) {
+  const count = form8IntuitionCount(frame);
+  if (count !== null && count <= 0) return 0;
+  let painted = paintOps(ctx2d, [
+    spriteOp(918, 16, 750, 142, 'form-intuition'),
+    spriteOp(918, 10, 834, 97, 'form-intuition-icon'),
+  ], view, assets);
+  if (count === null) {
+    // No count on the frame: the legacy plate-only lane (panel + glyph).
+    painted += paintForm8IntuitionIcon(ctx2d, assets);
+    return painted;
+  }
+  const value = Math.max(1, Math.trunc(count));
+  if (value > 99) painted += paintForm8IntuitionIcon(ctx2d, assets);
+  painted += paintForm8IntuitionDigits(ctx2d, assets, String(Math.min(99, value)));
+  return painted;
+}
+
 function paintForm8Popup(ctx2d, frame, view, assets) {
   const type = popupTypeOf(frame);
   const showButtons = form8ShowsButtons(frame, type);
@@ -633,14 +756,34 @@ function paintForm8Popup(ctx2d, frame, view, assets) {
   let spritePainted = paintOps(ctx2d, restOps, view, assets);
   painted += spritePainted;
   if (spritePainted === 0) painted += paintCardFallback(ctx2d, FORM8_BAND);
-  painted += paintForm8Text(ctx2d, frame);
+  painted += paintForm8Text(ctx2d, frame, type);
   const emblemPainted = paintOps(ctx2d, emblemOps, view, assets);
   spritePainted += emblemPainted;
   painted += emblemPainted;
-  const buttonPainted = paintOps(ctx2d, buttonOps, view, assets);
+  // Native order interleaves each plate sprite with its label text.
+  let buttonPainted = 0;
+  if (showButtons && assets) {
+    for (const op of buttonOps) {
+      buttonPainted += paintOps(ctx2d, [op], view, assets);
+      const isLeft = String(op.panel ?? '').toLowerCase().includes('left');
+      const btn = buttonFor(frame, isLeft ? ['LeftButton', 'LeftBtn', 'YesBtn'] : ['RightButton', 'RightBtn', 'NoBtn']);
+      buttonPainted += paintPopupText(
+        ctx2d, buttonLabel(btn, isLeft ? '예' : '아니오'),
+        isLeft ? FORM8_LEFT_LABEL : FORM8_RIGHT_LABEL,
+        ROP5_FONT_SLOTS.slot0.small,
+        {
+          align: 'center', valign: 'middle', wrap: false, clip: true,
+          outline: isLeft ? '#b96e35' : '#8a3929',
+        },
+      );
+    }
+    if (buttonPainted === 0) buttonPainted += paintForm8Buttons(ctx2d, frame, false);
+  } else if (showButtons) {
+    buttonPainted += paintForm8Buttons(ctx2d, frame, spritePainted > 0);
+  }
   spritePainted += buttonPainted;
   painted += buttonPainted;
-  if (showButtons) painted += paintForm8Buttons(ctx2d, frame, spritePainted > 0);
+  if (type === 1) painted += paintForm8Intuition(ctx2d, frame, view, assets);
   return painted;
 }
 
@@ -672,9 +815,12 @@ function form59Modes(frame) {
   const costToken = frame?.screen === 'gameover' || frame?.screen === 'timeup';
   const rawType = Number(frame?.popupType);
   const explicitType = Number.isInteger(rawType) ? rawType : null;
-  const onlyText = !costToken && (frame?.offline === true || frame?.onlyText === true
+  // ShowPopup_OnlyText __StartUp @0x1763d8: sub 2 is the two-button
+  // layout (reg 8/14 plates + close), sub 0/1 the single-button layouts.
+  const yesNo = explicitType === 2 || frame?.popupSubType === 2;
+  const onlyText = !costToken && !yesNo && (frame?.offline === true || frame?.onlyText === true
     || explicitType === 0 || frame?.popupSubType === 0);
-  return { onlyText, costToken };
+  return { onlyText, costToken, yesNo };
 }
 
 /**
@@ -685,7 +831,9 @@ function supplementForm59Ops(frame, ops) {
   if (!isForm59Frame(frame, ops)) return ops;
   const modes = form59Modes(frame);
   const { out, cardData } = normalizeForm59Ops(ops);
-  out.unshift(spriteOp(906, cardData, FORM59_CARD.x, FORM59_CARD.y, 'modal-card'));
+  const cardOp = spriteOp(906, cardData, FORM59_CARD.x, FORM59_CARD.y, 'modal-card');
+  cardOp.clip = { ...FORM59_CARD_CLIP };
+  out.unshift(cardOp);
   if (!modes.onlyText) {
     const closeBtn = buttonFor(frame, ['pnlTouch_CloseBtn', 'CloseBtn', 'close']);
     const closePressed = isPanelPressed(frame, closeBtn, ['pnlTouch_CloseBtn', 'CloseBtn', 'pnlCloseBtn', 'close', 'cancel']);
@@ -698,7 +846,14 @@ function supplementForm59Ops(frame, ops) {
     if (!hasSprite(20)) out.push(spriteOp(906, 20, 420, 331, 'modal-token-cost'));
   }
   const dialogs = dialogButtons(frame);
-  if (dialogs.length === 1) {
+  if (modes.yesNo) {
+    const left = dialogs[0] ?? null;
+    const right = dialogs[1] ?? null;
+    const leftPressed = isPanelPressed(frame, left, ['pnlTouch_LeftBtn', 'LeftButton', 'LeftBtn', 'YesBtn']);
+    const rightPressed = isPanelPressed(frame, right, ['pnlTouch_RightBtn', 'RightButton', 'RightBtn', 'NoBtn']);
+    out.push(spriteOp(906, leftPressed ? 6 : 3, FORM59_PLATE_LEFT.x, FORM59_PLATE_LEFT.y, 'form-card', 'pnlTouch_LeftBtn'));
+    out.push(spriteOp(906, rightPressed ? 6 : 3, FORM59_PLATE_RIGHT.x, FORM59_PLATE_RIGHT.y, 'form-card', 'pnlTouch_RightBtn'));
+  } else if (dialogs.length === 1) {
     const btn = dialogs[0];
     const pressed = isPanelPressed(frame, btn, ['pnlTouch_LeftBtn', 'LeftButton', 'OkBtn', 'ConfirmBtn', 'CenterBtn']);
     out.push(spriteOp(906, pressed ? 6 : 3, FORM59_PLATE_CENTER.x, FORM59_PLATE_CENTER.y, 'form-card', btn.panel ?? null));
@@ -787,9 +942,28 @@ function form59LabelRect(plate) {
   );
 }
 
-function paintForm59Buttons(ctx2d, frame, nativePainted) {
+function paintForm59Buttons(ctx2d, frame, nativePainted, modes = null) {
   const dialogs = dialogButtons(frame);
   let painted = 0;
+  if (modes?.yesNo) {
+    const labels = dialogs.length >= 2
+      ? [buttonLabel(dialogs[0], '예'), buttonLabel(dialogs[1], '아니오')]
+      : ['예', '아니오'];
+    const plates = [FORM59_PLATE_LEFT, FORM59_PLATE_RIGHT];
+    for (let i = 0; i < 2; i += 1) {
+      if (!nativePainted) painted += paintButtonPlate(ctx2d, plates[i]);
+      painted += paintPopupText(ctx2d, labels[i], form59LabelRect(plates[i]), ROP5_FONT_SLOTS.slot1, {
+        align: 'center', valign: 'middle', wrap: false, clip: true,
+        fill: '#ffd598', outline: '#3d560e',
+      });
+    }
+    if (!nativePainted) {
+      painted += paintPopupText(ctx2d, '닫기', FORM59_CLOSE, ROP5_FONT_SLOTS.slot1, {
+        align: 'center', valign: 'middle', wrap: false, clip: true,
+      });
+    }
+    return painted;
+  }
   const count = Math.min(dialogs.length, 2);
   for (let i = 0; i < count; i += 1) {
     const btn = dialogs[i];
@@ -820,14 +994,43 @@ function paintForm59Buttons(ctx2d, frame, nativePainted) {
 function paintForm59Popup(ctx2d, frame, view, assets) {
   const ops = supplementForm59Ops(frame, frame?.spriteOps ?? []);
   const modes = form59Modes(frame);
-  let painted = paintScrim(ctx2d, view, 'rgba(3, 6, 12, 0.62)');
+  let painted = paintForm8Scrim(ctx2d, view);
+  if (modes.yesNo) {
+    // Native sub-2 order: card, close, left plate + label, right plate +
+    // label, then the notice text.
+    const dialogs = dialogButtons(frame);
+    const labels = dialogs.length >= 2
+      ? [buttonLabel(dialogs[0], '예'), buttonLabel(dialogs[1], '아니오')]
+      : ['예', '아니오'];
+    const plates = [FORM59_PLATE_LEFT, FORM59_PLATE_RIGHT];
+    const isPlate = (op) => op?.sprite?.setNo === 906
+      && (op.sprite.dataIdx === 3 || op.sprite.dataIdx === 6)
+      && (op.x === plates[0].x || op.x === plates[1].x);
+    const headOps = ops.filter((op) => !isPlate(op));
+    const plateOps = ops.filter(isPlate);
+    let spritePainted = paintOps(ctx2d, headOps, view, assets);
+    painted += spritePainted;
+    if (spritePainted === 0) painted += paintCardFallback(ctx2d, FORM59_CARD);
+    for (let i = 0; i < 2; i += 1) {
+      const platePainted = paintOps(ctx2d, plateOps.filter((op) => op.x === plates[i].x), view, assets);
+      spritePainted += platePainted;
+      painted += platePainted;
+      if (platePainted === 0) painted += paintButtonPlate(ctx2d, plates[i]);
+      painted += paintPopupText(ctx2d, labels[i], form59LabelRect(plates[i]), ROP5_FONT_SLOTS.slot1, {
+        align: 'center', valign: 'middle', wrap: false, clip: true,
+        fill: '#ffd598', outline: '#3d560e',
+      });
+    }
+    painted += paintForm59Notice(ctx2d, frame, modes);
+    return painted;
+  }
   const spritePainted = paintOps(ctx2d, ops, view, assets);
   const nativePainted = spritePainted > 0;
   painted += spritePainted;
   if (!nativePainted) painted += paintCardFallback(ctx2d, FORM59_CARD);
   painted += paintForm59Notice(ctx2d, frame, modes);
   painted += paintForm59Cost(ctx2d, frame, modes);
-  painted += paintForm59Buttons(ctx2d, frame, nativePainted);
+  painted += paintForm59Buttons(ctx2d, frame, nativePainted, modes);
   return painted;
 }
 
@@ -963,18 +1166,18 @@ const ACQ_SKIP_SET = 1022;
 const ACQ_SKIP_POS = Object.freeze({ x: 844, y: 583 });
 const ACQ_FORM28_SPEC = Object.freeze({
   setNo: 85,
-  band: Object.freeze({ x: 0, y: 145, base: 3 }),
-  header: Object.freeze({ x: 0, y: 147, base: 0 }),
-  frame: Object.freeze({ x: 116, y: 188, base: 6 }),
+  band: Object.freeze({ x: 0, y: 145, base: 3, clip: Object.freeze({ x: 0, y: 145, w: 960, h: 261 }) }),
+  header: Object.freeze({ x: 0, y: 147, base: 0, clip: Object.freeze({ x: 0, y: 147, w: 120, h: 33 }) }),
+  frame: Object.freeze({ x: 116, y: 188, base: 6, clip: Object.freeze({ x: 116, y: 188, w: 190, h: 177 }) }),
   icon: FORM28_ICON,
   title: FORM28_NAME,
   desc: FORM28_DESC,
 });
 const ACQ_FORM29_SPEC = Object.freeze({
   setNo: 86,
-  band: Object.freeze({ x: 0, y: 169, base: 3 }),
-  header: Object.freeze({ x: 0, y: 177, base: 0 }),
-  frame: Object.freeze({ x: 90, y: 196, base: 6 }),
+  band: Object.freeze({ x: 0, y: 169, base: 3, clip: Object.freeze({ x: 0, y: 169, w: 960, h: 213 }) }),
+  header: Object.freeze({ x: 0, y: 177, base: 0, clip: Object.freeze({ x: 0, y: 177, w: 130, h: 29 }) }),
+  frame: Object.freeze({ x: 90, y: 196, base: 6, clip: Object.freeze({ x: 90, y: 196, w: 156, h: 151 }) }),
   icon: FORM29_ICON,
   title: FORM29_NAME,
   desc: FORM29_DESC,
@@ -1036,8 +1239,13 @@ function acquireSkipState(frame, tick) {
   }
   const pressed = isSkipPressed(frame);
   const dataIdx = pressed ? POPUP_SKIP_PRESSED_DATA : POPUP_SKIP_IDLE_DATA;
-  const maxCut = pressed ? 8 : 25;
-  const cutIdx = Number.isFinite(tick) && tick >= 0 ? Math.trunc(tick) % maxCut : 0;
+  // SET_1022:0 loop durations: first cut holds 36 ticks, then 1 tick/cut
+  // (cycle 60) — at tick 45 the cut is 10, not 45 % 25.
+  let cutIdx = 0;
+  if (Number.isFinite(tick) && tick >= 0) {
+    const steps = Math.trunc(tick);
+    cutIdx = pressed ? steps % 8 : (steps % 60 <= 35 ? 0 : Math.min(24, (steps % 60) - 35));
+  }
   return { dataIdx, cutIdx };
 }
 
@@ -1047,6 +1255,7 @@ function acquireSpriteOps(kind, tick, phase, skip) {
   const make = (part, role) => {
     const op = spriteOp(spec.setNo, part.base + phase, part.x, part.y, role);
     op.sprite.cutIdx = cutIdx;
+    if (part.clip) op.clip = { ...part.clip };
     return op;
   };
   const ops = [
@@ -1057,14 +1266,34 @@ function acquireSpriteOps(kind, tick, phase, skip) {
   if (skip) {
     const skipOp = spriteOp(ACQ_SKIP_SET, skip.dataIdx, ACQ_SKIP_POS.x, ACQ_SKIP_POS.y, 'form-skip');
     skipOp.sprite.cutIdx = skip.cutIdx;
+    skipOp.clip = { x: ACQ_SKIP_POS.x, y: ACQ_SKIP_POS.y, w: 116, h: 48 };
     ops.push(skipOp);
   }
   return ops;
 }
 
-function acquireFadeAlpha(tick) {
-  if (tick === null || tick === undefined) return 1;
-  return Math.min(1, Math.max(0.1, tick / 10));
+/**
+ * Acquire fade step: the native icon/text alpha advances one 10% step
+ * per Form Draw (draw-driven counter, like the Form 43 numeral), not
+ * per Process tick. An explicit prior-draw count on the frame wins;
+ * otherwise the frame tick is the rendered-frame age (host frames tick
+ * and draw together), preserving the legacy ramp.
+ */
+function acquireFadeAlpha(frame, tick) {
+  const drawStep = firstFiniteLane([
+    frame?.drawCount, frame?.drawTick, frame?.draws,
+    frame?.info?.drawCount, frame?.vmView?.drawCount, frame?.content?.drawCount,
+  ]);
+  const step = drawStep !== null ? drawStep + 1 : tick;
+  if (step === null || step === undefined) return 1;
+  return Math.min(1, Math.max(0.1, step / 10));
+}
+
+function firstFiniteLane(values) {
+  for (const value of values) {
+    if (Number.isFinite(value) && value >= 0) return Math.trunc(value);
+  }
+  return null;
 }
 
 function paintAcquireIcon(ctx2d, frame, iconRect, alpha, assets) {
@@ -1091,22 +1320,45 @@ function paintAcquireIcon(ctx2d, frame, iconRect, alpha, assets) {
     align: ALIGN_CENTER_BOTH,
     fx: { flags: 0x100, scaleX: 100, scaleY: 100, alpha: alphaPct },
   });
-  return paintCflBlit(ctx2d, plan, drawable);
+  // The native icon panel clips its image to the icon rect.
+  if (!canApplyCanvasClip(ctx2d)) return paintCflBlit(ctx2d, plan, drawable);
+  ctx2d.save();
+  try {
+    ctx2d.beginPath();
+    ctx2d.rect(iconRect.x, iconRect.y, iconRect.w, iconRect.h);
+    ctx2d.clip();
+    return paintCflBlit(ctx2d, plan, drawable);
+  } finally {
+    ctx2d.restore();
+  }
 }
 
 function paintAcquireTexts(ctx2d, frame, spec, alpha) {
   const info = infoRecordOf(frame);
   const title = textOf(info.title) || textOf(info.name) || textOf(frame?.title);
   const desc = textOf(info.text) || textOf(info.desc) || textOf(info.description) || textOf(frame?.body);
+  // Form 29's panels carry the opposite styles to Form 28: its upper
+  // FileName panel draws the SET_39 sentence in the small orange style
+  // and the lower FileDsc panel draws the entry caption in the big
+  // yellow style (`_pnlFileNameTxt__OnDraw` / `_pnlFileDscTxt__OnDraw`).
+  const form29 = spec === ACQ_FORM29_SPEC;
+  const upperStyle = form29
+    ? { font: ROP5_FONT_SLOTS.slot0.small, maxLines: 2, fill: '#eb7410' }
+    : { font: ROP5_FONT_SLOTS.slot0.big, maxLines: 1, fill: '#ecba22' };
+  const lowerStyle = form29
+    ? { font: ROP5_FONT_SLOTS.slot0.big, maxLines: 1, fill: '#ecba22' }
+    : { font: ROP5_FONT_SLOTS.slot0.small, maxLines: 2, fill: '#eb7410' };
   let painted = 0;
   if (title) {
-    painted += paintPopupText(ctx2d, title, spec.title, ROP5_FONT_SLOTS.slot0.big, {
-      align: 'left', valign: 'top', wrap: true, clip: true, maxLines: 1, alpha,
+    painted += paintPopupText(ctx2d, title, spec.title, upperStyle.font, {
+      align: 'left', valign: 'middle', wrap: true, clip: true, maxLines: upperStyle.maxLines, alpha,
+      fill: upperStyle.fill, outline: '#321c14',
     });
   }
   if (desc) {
-    painted += paintPopupText(ctx2d, desc, spec.desc, ROP5_FONT_SLOTS.slot0.small, {
-      align: 'left', valign: 'top', wrap: true, clip: false, maxLines: 2, alpha,
+    painted += paintPopupText(ctx2d, desc, spec.desc, lowerStyle.font, {
+      align: 'left', valign: 'middle', wrap: true, clip: false, maxLines: lowerStyle.maxLines, alpha,
+      fill: lowerStyle.fill, outline: '#321c14',
     });
   }
   return painted;
@@ -1117,13 +1369,17 @@ function paintNativeAcquirePopup(ctx2d, frame, view, assets) {
   const spec = ACQ_SPECS[kind] ?? ACQ_FORM28_SPEC;
   const tick = frameAnimTick(frame);
   const phase = acquirePhaseState(frame, tick);
-  const alpha = acquireFadeAlpha(tick);
+  const alpha = acquireFadeAlpha(frame, tick);
   requestSetList(assets, ROP5_POPUP_REQUIRED_SETS);
-  let painted = paintBlackDim(ctx2d, view, 0.8);
+  // Native Forms 28/29 draw no dim rect: the band sprites are the first ops.
+  let painted = 0;
   const ops = acquireSpriteOps(kind, tick, phase, acquireSkipState(frame, tick));
-  painted += paintOps(ctx2d, ops, view, assets);
+  const skipOps = ops.filter((op) => op.role === 'form-skip');
+  const bodyOps = ops.filter((op) => op.role !== 'form-skip');
+  painted += paintOps(ctx2d, bodyOps, view, assets);
   painted += paintAcquireIcon(ctx2d, frame, spec.icon, alpha, assets);
   painted += paintAcquireTexts(ctx2d, frame, spec, alpha);
+  painted += paintOps(ctx2d, skipOps, view, assets);
   return painted;
 }
 
@@ -1158,8 +1414,8 @@ export function paintRoP5NativeInfoPopup(ctx2d, frame, plan, assets) {
 }
 
 const CHOICE_DATA = Object.freeze({
-  shimmer: 0,
-  press: 1,
+  pressedAnimate: 0,
+  rest: 1,
   appear: 2,
   selected: 3,
   unselected: 4,
@@ -1168,12 +1424,12 @@ const CHOICE_PHASE_DATA = Object.freeze({
   appear: CHOICE_DATA.appear,
   in: CHOICE_DATA.appear,
   enter: CHOICE_DATA.appear,
-  shimmer: CHOICE_DATA.shimmer,
-  loop: CHOICE_DATA.shimmer,
-  idle: CHOICE_DATA.shimmer,
-  rest: CHOICE_DATA.shimmer,
-  press: CHOICE_DATA.press,
-  pressed: CHOICE_DATA.press,
+  shimmer: CHOICE_DATA.rest,
+  loop: CHOICE_DATA.rest,
+  idle: CHOICE_DATA.rest,
+  rest: CHOICE_DATA.rest,
+  press: CHOICE_DATA.pressedAnimate,
+  pressed: CHOICE_DATA.pressedAnimate,
   selected: CHOICE_DATA.selected,
   choose: CHOICE_DATA.selected,
   unselected: CHOICE_DATA.unselected,
@@ -1222,12 +1478,12 @@ function choiceCutIdx(tick, fallback) {
 function choiceFlagData(row, options, idx, anim, phase) {
   const pressed = idx === (Number.isInteger(options.pressedIdx) ? options.pressedIdx : -1)
     || row?.pressed === true || anim?.pressed === true;
-  if (pressed) return CHOICE_DATA.press;
+  if (pressed) return CHOICE_DATA.pressedAnimate;
   const closing = row?.closing === true || row?.close === true || anim?.closing === true
     || anim?.close === true || anim?.unselected === true || phase === 'close';
   if (closing) return CHOICE_DATA.unselected;
   const selected = row?.selected === true || anim?.selected === true || idx === options.selectedIdx;
-  return selected ? CHOICE_DATA.selected : CHOICE_DATA.shimmer;
+  return selected ? CHOICE_DATA.selected : CHOICE_DATA.rest;
 }
 
 function choiceDataIndex(row, options, idx, anim, phase) {
@@ -1238,31 +1494,62 @@ function choiceDataIndex(row, options, idx, anim, phase) {
   return choiceFlagData(row, options, idx, anim, phase);
 }
 
+/** SET_32:0 pressed-animation cut at `steps` ticks (29 cuts x 3 ticks, last cut 5 ticks; cycle 92). */
+function choicePressedCut(steps) {
+  const s = Math.max(0, Math.trunc(steps) || 0) % 92;
+  return s < 87 ? Math.floor(s / 3) : 29;
+}
+
+function choiceRowFlags(row, options, idx, anim) {
+  return {
+    pressed: idx === (Number.isInteger(options.pressedIdx) ? options.pressedIdx : -1)
+      || row?.pressed === true || anim?.pressed === true,
+    closing: row?.closing === true || row?.close === true || anim?.closing === true
+      || anim?.close === true || anim?.unselected === true,
+    selected: row?.selected === true || anim?.selected === true || idx === options.selectedIdx,
+  };
+}
+
+function choiceSpriteCut(dataIdx, tick, idx, stagger, rawCut) {
+  if (!Number.isFinite(tick)) return choiceCutIdx(tick, rawCut);
+  if (dataIdx === CHOICE_DATA.pressedAnimate) return choicePressedCut(tick);
+  if (dataIdx === CHOICE_DATA.rest) return 0;
+  if (dataIdx === CHOICE_DATA.appear) return Math.max(0, Math.min(11, tick - idx * stagger));
+  return Math.max(0, Math.min(12, tick - 12 - idx * stagger));
+}
+
 function choiceAnimationSprite(row, options, idx) {
   const anim = choiceRowAnimation(options, idx);
-  const tick = Number.isFinite(options.tick) ? Math.trunc(options.tick)
-    : (Number.isFinite(anim?.tick) ? Math.trunc(anim.tick) : null);
+  // A per-row anim tick (e.g. ticks since that row was pressed) wins
+  // over the frame-global tick, which would mis-cut the pressed leg.
+  const tick = Number.isFinite(anim?.tick) ? Math.trunc(anim.tick)
+    : (Number.isFinite(options.tick) ? Math.trunc(options.tick) : null);
   const phase = anim?.phase ?? anim?.state ?? row?.phase ?? row?.state ?? null;
-  const dataIdx = choiceDataIndex(row, options, idx, anim, phase);
-  const rawCut = anim?.cutIdx ?? row?.cutIdx;
-  let cutIdx = choiceCutIdx(tick, rawCut);
-  if (dataIdx === CHOICE_DATA.shimmer && Number.isFinite(tick)) cutIdx = tick % 30;
-  if (dataIdx === CHOICE_DATA.appear && Number.isFinite(tick)) {
-    const stagger = Number.isFinite(anim?.stagger) ? Math.trunc(anim.stagger) : 4;
-    cutIdx = Math.max(0, Math.min(11, tick - idx * stagger));
+  const stagger = Number.isFinite(anim?.stagger) ? Math.trunc(anim.stagger) : 4;
+  const flags = choiceRowFlags(row, options, idx, anim);
+  // The appear leg (SET_32:2, 12 cuts) staggers 4 ticks per row; rows
+  // settle to the rest plate (32:1) once their leg ends.
+  if (!flags.pressed && !flags.closing && !flags.selected && Number.isFinite(tick)
+    && tick < 12 + idx * stagger && !Number.isInteger(anim?.dataIdx)) {
+    return { dataIdx: CHOICE_DATA.appear, cutIdx: Math.max(0, Math.min(11, tick - idx * stagger)) };
   }
-  return { dataIdx, cutIdx };
+  const dataIdx = choiceDataIndex(row, options, idx, anim, phase);
+  return { dataIdx, cutIdx: choiceSpriteCut(dataIdx, tick, idx, stagger, anim?.cutIdx ?? row?.cutIdx) };
 }
 
 function choiceRowOp(width, row, idx, options) {
-  const baseY = row.touch?.y ?? row.text?.y ?? 160;
+  // Native plate anchor: the row container sits 11px above its text panel
+  // (Form 18 reg 0 y=160 over reg 6 y=171), clipped to the surface width.
+  const textY = row.text?.y ?? ((row.touch?.y ?? 171) + 6);
+  const plateY = Math.round(textY - 11);
   const sprite = choiceAnimationSprite(row, options, idx);
   return {
     kind: 'sprite',
     stage: 'uiOverlay',
     role: 'choice-chrome',
     x: Math.round((width - 1350) / 2) + 36,
-    y: Math.round(baseY - 9),
+    y: plateY,
+    clip: { x: 0, y: plateY, w: width, h: 85 },
     sprite: { setNo: 32, dataIdx: sprite.dataIdx, cutIdx: sprite.cutIdx },
   };
 }
@@ -1275,29 +1562,191 @@ function isPressedName(options, pattern) {
 function choiceBackLogOp(options) {
   const pressed = options.backlogPressed === true || options.backLogPressed === true
     || isPressedName(options, /backlog/i);
+  // Anchored on the native `_pnlInfoBut` touch rect (Form 18 reg 62 /
+  // Form 19 reg 80, `1_17.bin`/`1_18.bin`): the SET_564 sprite rest/press
+  // pair (datas 0/3) sits at the rect origin.
+  const rect = ROP5_CHOICE_INFO_RECT;
   return {
     kind: 'sprite',
     stage: 'uiOverlay',
     role: 'choice-backlog',
-    x: 0,
-    y: 0,
+    x: rect.x,
+    y: rect.y,
+    rect,
+    clip: { x: rect.x, y: rect.y, w: 143, h: 46 },
     sprite: { setNo: 564, dataIdx: pressed ? 3 : 0, cutIdx: 0 },
   };
 }
 
-function choiceIntuitionOp(options, rows) {
-  const shown = options.intuition === true || options.showIntuition === true
-    || options.intuitionVisible === true
+function choiceIntuitionShown(options, rows) {
+  return options.intuition === true || options.showIntuition === true
+    || options.intuitionVisible === true || typeof options.intuition === 'number'
     || rows.some((row) => row?.intuition === true || row?.showIntuition === true);
-  if (!shown) return null;
+}
+
+/**
+ * Whether the choice timer chrome is active. An explicit inactive lane
+ * (`choiceTimer: false/null`, `{active:false}`, `timerActive: false`)
+ * turns it off; absent lanes keep the legacy always-planned timer the
+ * static select probes draw.
+ */
+function choiceTimerActive(options) {
+  if (options.timerActive === false || options.choiceTimerActive === false) return false;
+  if (options.timerActive === true || options.choiceTimerActive === true) return true;
+  const timer = options.choiceTimer;
+  if (timer === false || timer === null) return false;
+  if (timer && typeof timer === 'object'
+    && (timer.active === false || timer.on === false || timer.show === false || timer.enabled === false)) {
+    return false;
+  }
+  return true;
+}
+
+/** Intuition item count for the `DrawIntuitionItemCount` digit lane. */
+function choiceIntuitionCount(options) {
+  const lanes = [
+    options.intuitionCount, options.intuNum, options.intuitionNum,
+    typeof options.intuition === 'number' ? options.intuition : null,
+    options.vmView?.intuition, options.vmView?.intuNum,
+  ];
+  for (const value of lanes) {
+    if (Number.isFinite(value)) return Math.trunc(value);
+  }
+  return null;
+}
+
+/** SET_918:0 shipped durations (30 cuts x 0, last cut 10; cycle 41). */
+const INTUITION_BUTTON_DURATIONS = Object.freeze([...Array(30).fill(0), 10]);
+
+function intuitionButtonCut(step) {
+  const cycle = INTUITION_BUTTON_DURATIONS.reduce((sum, d) => sum + d + 1, 0);
+  let pos = ((Math.trunc(step) % cycle) + cycle) % cycle;
+  for (let i = 0; i < INTUITION_BUTTON_DURATIONS.length; i += 1) {
+    const span = INTUITION_BUTTON_DURATIONS[i] + 1;
+    if (pos < span) return i;
+    pos -= span;
+  }
+  return 0;
+}
+
+/**
+ * `DrawIntuitionItemCount` digits + `+` glyph for the no-timer intuition
+ * variant: SET_1183 crops (19x27) centred in the 38px count box at
+ * (900, countY), clamped at 99 with the image-10 glyph past the run.
+ */
+function choiceIntuitionDigitOps(options, three) {
+  const count = choiceIntuitionCount(options);
+  if (count === null || count <= 0) return [];
+  const countY = three ? 79 : 99;
+  const boxX = 900;
+  const value = Math.min(99, count);
+  const text = String(value);
+  const totalW = text.length * 19;
+  const startX = boxX + Math.trunc((38 - totalW) / 2);
+  const ops = [];
+  if (count > 99) {
+    ops.push({
+      kind: 'blit',
+      stage: 'uiOverlay',
+      role: 'choice-intuition-plus',
+      el: {
+        setNo: 1183, imgNo: 10, box: { x: startX + totalW + 1, y: countY }, align: 9,
+        fx: {
+          flags: 0, scaleX: 100, scaleY: 100, rot: 0, alpha: 100, blend: null, gray: 0, tintColor: null, transforms: [],
+        },
+      },
+    });
+  }
+  for (let i = 0; i < text.length; i += 1) {
+    const digit = text.charCodeAt(i) - 0x30;
+    ops.push({
+      kind: 'clip',
+      stage: 'uiOverlay',
+      role: 'choice-intuition-digit',
+      el: {
+        setNo: 1183, imgNo: 9, sx: digit * 19, sy: 0, sw: 19, sh: 27,
+        box: { x: startX + i * 19, y: countY },
+      },
+    });
+  }
+  return ops;
+}
+
+/**
+ * Native select intuition cluster (Forms 18/19 regs 33..46 / 71..82):
+ * the 918:12 icon plate, one 918:2 button per answer row (op origin at
+ * the row panel, part offset +52/+46), and the 918:15 count plate.
+ * Anchors shift 20px up on the three-row form.
+ */
+function choiceIntuitionOps(options, rows) {
+  if (!choiceIntuitionShown(options, rows)) return [];
+  const three = rows.length >= 3;
+  const iconY = three ? 70 : 90;
+  const plateY = three ? 117 : 137;
+  const buttonOrigins = three ? [94, 174, 255] : [113, 199];
+  // No-timer intuition variant: the settled 918:10 icon, the clamped
+  // 1183 count digits, animated 918:0 row buttons and the 918:13 plate
+  // (the timed variant below keeps 918:12/2/15).
+  const noTimer = !choiceTimerActive(options);
+  const ops = [{
+    kind: 'sprite',
+    stage: 'uiOverlay',
+    role: 'choice-intuition-icon',
+    x: 849,
+    y: iconY,
+    clip: { x: 849, y: iconY, w: 56, h: 47 },
+    sprite: { setNo: 918, dataIdx: noTimer ? 10 : 12, cutIdx: 0 },
+  }];
+  if (noTimer) ops.push(...choiceIntuitionDigitOps(options, three));
+  const buttonStep = Number.isFinite(options.intuitionTick) ? options.intuitionTick : options.tick;
+  const buttonCut = noTimer ? intuitionButtonCut(Number.isFinite(buttonStep) ? buttonStep : 0) : 0;
+  rows.forEach((row, idx) => {
+    const oy = buttonOrigins[idx] ?? 113;
+    ops.push({
+      kind: 'sprite',
+      stage: 'uiOverlay',
+      role: 'choice-intuition',
+      x: 826,
+      y: oy,
+      clip: { x: 826, y: oy, w: 134, h: 180 },
+      sprite: { setNo: 918, dataIdx: noTimer ? 0 : 2, cutIdx: buttonCut },
+    });
+  });
+  ops.push({
+    kind: 'sprite',
+    stage: 'uiOverlay',
+    role: 'choice-intuition-count',
+    x: 879,
+    y: plateY,
+    clip: { x: 879, y: plateY, w: 81, h: 24 },
+    sprite: { setNo: 918, dataIdx: noTimer ? 13 : 15, cutIdx: 0 },
+  });
+  return ops;
+}
+
+/** Question TalkBox (`5:0` big box at y=395, settled cut after the 6-tick open leg). */
+function choiceTalkBoxOp(width, options) {
+  const tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : 0;
+  const idle = Math.max(0, tick - 6);
+  const rest = idle % 65;
+  const cutIdx = rest <= 30 ? 0 : Math.min(34, rest - 30);
   return {
     kind: 'sprite',
     stage: 'uiOverlay',
-    role: 'choice-intuition',
-    x: 820,
-    y: 0,
-    sprite: { setNo: 918, dataIdx: 0, cutIdx: 0 },
+    role: 'choice-talk-box',
+    x: 0,
+    y: 395,
+    clip: { x: 0, y: 395, w: width, h: 245 },
+    sprite: { setNo: 5, dataIdx: 0, cutIdx, tick },
   };
+}
+
+/** Choice timer (11:0 sprite + 656 digits) via the shared field timer plan. */
+function choiceTimerChromeOps(width, options) {
+  if (!choiceTimerActive(options)) return [];
+  const tick = Number.isFinite(options.tick) ? Math.trunc(options.tick) : 0;
+  const timer = options.choiceTimer ?? { remainingMs: 0, motion: { action: 0 }, cutIdx: 0, tick };
+  return planRoP5ChoiceTimerFx(timer, null, width, tick);
 }
 
 /**
@@ -1315,9 +1764,11 @@ export function planRoP5ChoiceChromeOps(W, choiceRows, pressedIdx = -1, extraOpt
   const width = Number.isFinite(W) && W > 0 ? W : 960;
   const { rows, options } = choiceOptionsOf(choiceRows, pressedIdx, extraOptions);
   if (!rows) return [];
-  const ops = rows.filter(Boolean).map((row, idx) => choiceRowOp(width, row, idx, options));
+  const liveRows = rows.filter(Boolean);
+  const ops = liveRows.map((row, idx) => choiceRowOp(width, row, idx, options));
   ops.push(choiceBackLogOp(options));
-  const intuition = choiceIntuitionOp(options, rows);
-  if (intuition) ops.push(intuition);
+  ops.push(choiceTalkBoxOp(width, options));
+  ops.push(...choiceTimerChromeOps(width, options));
+  ops.push(...choiceIntuitionOps(options, liveRows));
   return ops;
 }

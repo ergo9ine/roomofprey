@@ -120,8 +120,8 @@ function diagnosticExcerpt(result) {
   return ` diagnostics=${JSON.stringify(diagnostics.slice(0, 3))}`;
 }
 
-test('golden fixtures: exactly 21 well-formed native traces, no host paths', () => {
-  assert.equal(GOLDENS.length, 21, `expected 21 golden fixtures, found ${GOLDENS.length}`);
+test('golden fixtures: exactly 46 well-formed native traces, no host paths', () => {
+  assert.equal(GOLDENS.length, 46, `expected 46 golden fixtures, found ${GOLDENS.length}`);
 
   const scenarios = new Set();
   for (const golden of GOLDENS) {
@@ -141,16 +141,16 @@ test('golden fixtures: exactly 21 well-formed native traces, no host paths', () 
     assert.ok(!ABSOLUTE_PATH_RE.test(golden.raw),
       `${golden.file}: contains no absolute host filesystem path`);
   }
-  assert.equal(scenarios.size, 21, 'all 21 golden scenarios are distinct');
+  assert.equal(scenarios.size, 46, 'all 46 golden scenarios are distinct');
 });
 
 test('web headless runner: one in-memory run covers exactly the golden set', () => {
   const webTraces = webTracesOnce();
-  assert.equal(webTraces.length, 21, `expected 21 web scenarios, found ${webTraces.length}`);
+  assert.equal(webTraces.length, 46, `expected 46 web scenarios, found ${webTraces.length}`);
 
   const goldenScenarios = GOLDENS.map((golden) => golden.scenario).sort();
   const webScenarios = webTraces.map((trace) => trace.scenario);
-  assert.equal(new Set(webScenarios).size, 21, 'web scenarios are distinct');
+  assert.equal(new Set(webScenarios).size, 46, 'web scenarios are distinct');
   assert.deepEqual([...webScenarios].sort(), goldenScenarios,
     'every web scenario has a checked-in golden fixture, and vice versa');
 
@@ -183,15 +183,15 @@ for (const golden of GOLDENS) {
   });
 }
 
-test('event golden fixtures: exactly the 8 native event traces, well-formed', () => {
-  assert.equal(EVENT_SCENARIO_NAMES.length, 8,
-    `expected 8 event scenarios, found ${EVENT_SCENARIO_NAMES.length}`);
-  assert.equal(EVENT_GOLDENS.length, 8,
-    `expected 8 event golden fixtures, found ${EVENT_GOLDENS.length}: `
+test('event golden fixtures: exactly the 15 native event traces, well-formed', () => {
+  assert.equal(EVENT_SCENARIO_NAMES.length, 15,
+    `expected 15 event scenarios, found ${EVENT_SCENARIO_NAMES.length}`);
+  assert.equal(EVENT_GOLDENS.length, 15,
+    `expected 15 event golden fixtures, found ${EVENT_GOLDENS.length}: `
     + EVENT_GOLDENS.map((golden) => golden.file).join(', '));
 
   const fixtureScenarios = EVENT_GOLDENS.map((golden) => golden.scenario);
-  assert.equal(new Set(fixtureScenarios).size, 8, 'event golden scenarios are distinct');
+  assert.equal(new Set(fixtureScenarios).size, 15, 'event golden scenarios are distinct');
   assert.deepEqual([...fixtureScenarios].sort(), [...EVENT_SCENARIO_NAMES].sort(),
     'event fixtures cover every EVENT_SCENARIO_NAMES entry, and vice versa');
 
@@ -284,13 +284,13 @@ test('event parity: live web event traces match native goldens (strict, requireE
   }
 });
 
-test('comparator canary: all 18 synthetic mutations are detected', () => {
+test('comparator canary: all 20 synthetic mutations are detected', () => {
   const canary = runCanary();
   const names = (canary.results ?? []).map((entry) => entry.name).join(', ');
 
   assert.equal(canary.baselineOk, true, 'canary baseline compares clean');
-  assert.equal(canary.total, 18, `canary total (got ${canary.total}: ${names})`);
-  assert.equal(canary.passed, 18,
+  assert.equal(canary.total, 20, `canary total (got ${canary.total}: ${names})`);
+  assert.equal(canary.passed, 20,
     `canary detected ${canary.passed}/${canary.total} mutations (got ${canary.passed}/${canary.total}: ${names})`);
   assert.equal(canary.passed, canary.total,
     `canary detected ${canary.passed}/${canary.total} mutations (got ${canary.passed}/${canary.total}: ${names})`);

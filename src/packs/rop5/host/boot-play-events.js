@@ -125,6 +125,7 @@ const ROP5_PLAY_EVENT_HANDLERS = {
   "extra-popup": rop5PlayEventCaseExtraPopup,
   "coll-gain-stalled": rop5PlayEventCaseCollGainStalled,
   "popup-char": rop5PlayEventCasePopupChar,
+  "menu-lock": rop5PlayEventCaseMenuLock,
   "fadestate": rop5PlayEventCaseFadestate,
   "field-shake": rop5PlayEventCaseFieldShake,
   "field": rop5PlayEventCaseField,
@@ -369,8 +370,14 @@ rt.collStall = { kind: e.collKind, idx: e.idx };
         return;
 }
 
+function rop5PlayEventCaseMenuLock(rt, e) { // op116 SetSwitchExtraMenuLock(idx, 1) @0x111866
+  rt.gameSwitch?.setSwitchExtraMenuLock?.(e.v, 1);
+  return;
+}
+
 function rop5PlayEventCasePopupChar(rt, e) {
 {
+        rt.gameSwitch?.setSwitchPassChar?.(e.id, e.flag); // SetSwitchPassChar tail @0x112c84 (unconditional)
         if (!e.shown) return;
         const c = rop5InfoPopupContent(rt.tables, 4, e.id); // page 4 = kind 5 (SetInfoIdx [0xd4]=kind-1 @0x143cfc)
         const opened = rt.router?.vmOpen?.('popupChar', { ...c });
@@ -589,6 +596,26 @@ function rop5PlayAddSmallGoalSource(add, source) {
   }
 }
 
+function rop5PlayShowAllGoalRecords(rt, e) { // op237 ShowAllLastSmallGoal records [idx, 0, -1] @0x11a4d8
+  if (Array.isArray(e?.smallGoals)) return e.smallGoals;
+  if (e?.op !== 237) return null;
+  try {
+    const recs = rt.gameSwitch?.showAllLastSmallGoal?.();
+    return Array.isArray(recs) ? recs : null;
+  } catch { /* expected: live switch showAll refusal leaves the scavenged list */ return null; }
+}
+
+function rop5PlayScavengeSmallGoalSources(rt, add) {
+  for (const holder of [rt, rt.gameSwitch]) {
+    for (const name of ROP5_SMALL_GOAL_ACCESSORS) {
+      try {
+        const raw = holder?.[name];
+        rop5PlayAddSmallGoalSource(add, typeof raw === 'function' ? raw.call(holder) : raw);
+      } catch { /* expected: optional small-goal accessor refusal skips the source */ }
+    }
+  }
+}
+
 function rop5PlaySmallGoalList(rt, e) {
   const out = [];
   const seen = new Set();
@@ -598,18 +625,16 @@ function rop5PlaySmallGoalList(rt, e) {
     seen.add(parsed.idx);
     out.push(parsed);
   };
+  const showAll = rop5PlayShowAllGoalRecords(rt, e);
+  if (showAll) {
+    showAll.forEach((value, index) => add(value, index));
+    if (out.length) return out;
+  }
   if (Array.isArray(e?.args)) e.args.forEach((value, index) => add(value, index));
   if (Number.isInteger(e?.idx)) add(e.idx);
   if (Number.isInteger(rt.goalIdx)) add(rt.goalIdx);
   try { add(rt.gameSwitch?.getSwitchGoalIdx?.()); } catch { /* expected: fresh switch answers -1 */ }
-  for (const holder of [rt, rt.gameSwitch]) {
-    for (const name of ROP5_SMALL_GOAL_ACCESSORS) {
-      try {
-        const raw = holder?.[name];
-        rop5PlayAddSmallGoalSource(add, typeof raw === 'function' ? raw.call(holder) : raw);
-      } catch { /* expected: optional small-goal accessor refusal skips the source */ }
-    }
-  }
+  rop5PlayScavengeSmallGoalSources(rt, add);
   if (out.length === 0) {
     try {
       const scalars = rt.gameSwitch?.goalScalars?.();

@@ -668,15 +668,29 @@ test('refusals: unported parks and unknown NetCBs halt by name (fail-closed)', a
   assert.ok(clearNet.clearedChaptersOf().includes(0), 'op208 recorded cleared chapter 0');
   assert.ok(clearNet.status().net.includes('chapter-clear:0'), 'op208 emitted chapter-clear:0 net log');
   assert.equal(clearNet.frame().phase, 'done', 'op208 releases network park cleanly');
-  // op255: ROP5_VM_UNIMPLEMENTED — the session throws, the loop names the
-  // leg and parks (the engine would run its real handler; we do not have it).
-  // op259 (GetSwitchExtraNet): still ROP5_VM_UNIMPLEMENTED (predicate
-  // @0x11073c unresolved, J-vm §5) — session throws, loop names the leg and
-  // parks (the engine has the handler; the port refuses to run unknown code).
-  const badOp = mkLoop(synthChunk(1503, [{ op: 259, arg: [...u32le(0), ...u32le(0), 0] }]), boot.tables, hosts.audio, memStorage());
+  // op45 UpdateCounter: still ROP5_VM_UNIMPLEMENTED (absent from corpus,
+  // body unproven — vm.js) — session throws, loop names the leg and parks
+  // (the engine would run its real handler; we do not have it). Its
+  // opcodes.js row is argc 0 / av [], so the empty synthChunk arg (fwd 0)
+  // parses cleanly and reaches the VM unknown-opcode refusal.
+  const badOp = mkLoop(synthChunk(1503, [{ op: 45, arg: [] }]), boot.tables, hosts.audio, memStorage());
   badOp.startBlock(1503);
   const f3 = badOp.frame();
-  assert.match(f3.refusal, /^rop5-play-script:rop5-vm: unknown-opcode:259/, f3.refusal);
+  assert.match(f3.refusal, /^rop5-play-script:rop5-vm: unknown-opcode:45/, f3.refusal);
+  // op259 GetSwitchExtra is IMPLEMENTED (case @0x113a74 + thread predicate
+  // @0x11073c; vm-session gameCase3Op259) and removed from
+  // ROP5_VM_UNIMPLEMENTED: it executes natively, never an
+  // unknown-opcode:259 refusal. Preset extra(kind 0, idx 0) = 1 via op209
+  // (SetSwitchExtra kind 0) so op259 takes its sync already-fetched path
+  // (@0x113aac) instead of the network-staged leg.
+  const op259 = mkLoop(synthChunk(1505, [
+    { op: 209, arg: [...u16le(0), 0, 0] },
+    { op: 259, arg: [...u32le(0), ...u32le(0), 0] },
+  ]), boot.tables, hosts.audio, memStorage());
+  op259.startBlock(1505);
+  const f259 = op259.frame();
+  assert.ok(!/unknown-opcode:259/.test(String(f259.refusal ?? '')), `op259 must not refuse as unknown-opcode: ${f259.refusal}`);
+  assert.equal(f259.refusal, null, `op259 executed natively (sync already-fetched path): ${f259.refusal}`);
   // op83 chapter clear @0x11109a (Q-progress §1a): SetSwitchClearChapter(ch) +
   // SetGoTitle + save/DG-touch, parking on network. Offline the loop records the
   // cleared node, drops that chapter's DG lane, and resolves the net wait
@@ -3164,14 +3178,15 @@ test('[p5-S14 review] P5-C70/C71: the Render stages paint on a 2d context (staff
   };
   const fills = (fr) => fr.log.filter((l) => l.kind === 'fillRect').map((l) => [l.fill, Math.round(l.alpha * 100)]);
   const texts = (fr) => fr.log.filter((l) => l.kind === 'fillText').map((l) => l.args);
-  // the roll: DrawStaff @0x149878 draws row 0 at y = H on its first draw (x = 480 - 91/2 for the
-  // 13-byte row at the fixed 7 px measure, align 0xa), then UpString scrolls it by 5
+  // the roll: DrawStaff @0x149878 draws row 0 at y = H on its first draw, anchored
+  // centered at (480, H) (align 0xa) with the raw SET_38 payload (tags stripped,
+  // trailing blank lines preserved), then UpString scrolls it by 5
   const roll = await run([{ op: 196 }], 2000);
   assert.equal(roll.length, 1505);
   assert.equal(roll.filter((r) => r.f.waits.includes('staff')).length, 1504);
   assert.equal(roll.at(-1).f.phase, 'done');
-  assert.deepEqual(texts(roll[0]), [['[TEAM ALTAIR]', 435, 640]]);
-  assert.deepEqual(texts(roll[1]), [['[TEAM ALTAIR]', 435, 635]]);
+  assert.deepEqual(texts(roll[0]), [['[TEAM ALTAIR]\n\n', 480, 640]]);
+  assert.deepEqual(texts(roll[1]), [['[TEAM ALTAIR]\n\n', 480, 635]]);
   assert.deepEqual(fills(roll[0]), [['#000000', 100], ['#000000', 100]]); // the target clear, then the 0x64-percent backdrop
   assert.equal(roll.reduce((n, r) => n + texts(r).length, 0), 16896); // every row drawn on every frame it is listed
   // the dead screen (block 8002's pair, a2 7): the true-red ramp 40 % / 80 % on draws 0 / 2

@@ -11,7 +11,7 @@
 import { paintRoP6FlashLight, paintRoP6CameraFocus } from './effects.js';
 import { roP6PortraitOrigin, roP6PortraitPlan, paintRoP6Portrait, paintRoP6CutOp } from './paint.js';
 import { roP6CostumeLayerSet } from './costume.js';
-import { roP6FontSlot } from './text.js';
+import { roP6FontSlot, roP6FontCss } from './text.js';
 import { getActiveRoP6PatchPolicy } from '../core/patches/policy.js';
 import { ROP6_OPT_TAB_OFFSETS, ROP6_OPT_TAB_SPRITES, ROP6_OPT_BOTTOM_BLOBS } from './options-paint.js';
 import { ROP6_SHOP_BANNER_CARD } from './shop-paint.js';
@@ -348,8 +348,24 @@ function paintCiDrawOp(ctx2d, o, hsKind, paintVpfOp) {
 function paintCiBaseOp(ctx2d, o, hsKind, paintVpfOp, queuedTexts) {
   if (!o) return { ink: 0, vpf2n: 0 };
   if (o.op === 'bg') {
-    ctx2d.fillStyle = o.fill;
-    ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    // Genuine veil: colour + fade percent ride the op (`FillAlphaRect
+    // @0x1a057c`); the fill rides the viewport clip.
+    const frac = Number.isFinite(o.alpha) ? Math.max(0, Math.min(1, o.alpha / 100)) : 1;
+    const canClip = typeof ctx2d.save === 'function' && typeof ctx2d.beginPath === 'function'
+      && typeof ctx2d.rect === 'function' && typeof ctx2d.clip === 'function' && typeof ctx2d.restore === 'function';
+    if (canClip) ctx2d.save();
+    try {
+      if (canClip) {
+        ctx2d.beginPath();
+        ctx2d.rect(0, 0, DESIGN_W, DESIGN_H);
+        ctx2d.clip();
+      }
+      ctx2d.globalAlpha = frac;
+      ctx2d.fillStyle = o.fill;
+      ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
+    } finally {
+      if (canClip) ctx2d.restore();
+    }
     return { ink: 1, vpf2n: 0 };
   }
   if (o.op === 'text' && o.text) {
@@ -389,6 +405,32 @@ function rop6CiTextIsSingleLine(op, text) {
   return (op.rect?.w ?? DESIGN_W) < 130 && !/\s/.test(text);
 }
 
+/** Explicit device-text run for painter ops that carry `fontSlot` /
+ *  `alignMode` (the EFont DrawString anchor byte) / `shadow` (the
+ *  SetNOLFontColor outline ink): slot, horizontal anchor (left edge /
+ *  centre / right edge of the panel rect) and vertical-centre anchor
+ *  follow the device panel geometry exactly, with no legacy +6 pad. */
+function rop6CiExplicitTextRun(op, rect, text, fill) {
+  const mode = Number.isInteger(op?.alignMode) ? (op.alignMode & 0xff) : null;
+  if (mode === null && !Number.isInteger(op?.fontSlot)) return null;
+  const align = mode ?? 0x11;
+  const x = (align & 0x04) !== 0 ? rect.x + rect.w
+    : (align & 0x02) !== 0 ? rect.x + (rect.w >> 1)
+      : rect.x;
+  return {
+    text,
+    slot: Number.isInteger(op?.fontSlot) ? op.fontSlot : 1,
+    x,
+    y: rect.y + (rect.h >> 1),
+    w: Math.max(1, rect.w),
+    align,
+    maxLines: op?.singleLine === true || op?.nowrap === true ? 1 : undefined,
+    singleLine: op?.singleLine === true || op?.nowrap === true,
+    fill,
+    shadow: op?.shadow,
+  };
+}
+
 /** Plan one CashShop/Shop text op: currency/badges stay on one centered line, labels use the left lane. */
 export function rop6PlanCiTextRun(op) {
   // [P6-UI-19 wave-4b] A baked-caption replacement may anchor its visible run
@@ -396,6 +438,8 @@ export function rop6PlanCiTextRun(op) {
   const rect = op?.labelRect || op?.rect || { x: 0, y: 0, w: 0, h: 0 };
   const text = String(op?.text ?? '');
   const fill = rop6CiTextInk(op?.fill, text);
+  const explicit = rop6CiExplicitTextRun(op || {}, rect, text, fill);
+  if (explicit) return explicit;
   const singleLine = rop6CiTextIsSingleLine(op || {}, text);
   if (singleLine) {
     return {
@@ -408,6 +452,7 @@ export function rop6PlanCiTextRun(op) {
       maxLines: 1,
       singleLine: true,
       fill,
+      shadow: op?.shadow,
     };
   }
   return {
@@ -420,6 +465,7 @@ export function rop6PlanCiTextRun(op) {
     maxLines: undefined,
     singleLine: false,
     fill,
+    shadow: op?.shadow,
   };
 }
 
@@ -427,7 +473,7 @@ function paintCiTextRun(run, drawText, fallbackText) {
   const rr = typeof drawText === 'function'
     ? drawText({
       text: run.text, slot: run.slot, x: run.x, y: run.y, w: run.w,
-      align: run.align, maxLines: run.maxLines, fill: run.fill,
+      align: run.align, maxLines: run.maxLines, fill: run.fill, shadow: run.shadow,
     })
     : null;
   if (!rr && typeof fallbackText === 'function') {
@@ -1249,7 +1295,7 @@ function paintStaffrollOverlay(staffroll, ctx2d) {
   ctx2d.fillStyle = '#000000';
   ctx2d.fillRect(0, 0, DESIGN_W, DESIGN_H);
   ctx2d.fillStyle = '#989898';
-  ctx2d.font = '26px sans-serif';
+  ctx2d.font = roP6FontCss(1);
   ctx2d.textAlign = 'center';
   ctx2d.textBaseline = 'middle';
   for (let i = 0; i < staffroll.lines.length; i += 1) {

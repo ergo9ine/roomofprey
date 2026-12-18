@@ -101,8 +101,8 @@ import { roP6EpisodeRowsModel, mountRoP6EpisodeScreen, mountRoP6MainMenuScreen, 
 import { createUiSession, dispatchKeypress, touchType, ROP6_TOUCH_RELEASE } from '../ui/input.js';
 import { isAreaInner } from '../ui/hittest.js';
 import { createRop6AssetLoader } from '../resources/assets.js';
-import { parseRoP6SpriteSet, describeRoP6Cut, describeRoP6Frame, applyRoP6LinkFx } from '../render/sprite.js';
-import { roP6CutAtTick } from '../render/spritestate.js'; // [p6-VPF] VPF3: title loops step per NextCut
+import { parseRoP6SpriteSet, describeRoP6Cut, describeRoP6Frame } from '../render/sprite.js';
+import { rop6SettledSteady } from '../render/spritestate.js'; // [p6-VPF] VPF3: title loops settle per NextCut
 import { layoutRoP6Text, paintRoP6Text, ROP6_FONT_FAMILY, ROP6_FONT_SLOTS } from '../render/text.js'; // [p6-TXT] slots
 import { rop6TalkNameTag, stripRoP6TagBytes } from '../ui/dialogue.js'; // [p6-TXT] F03 name tag + typing plain text
 import { paintCflBlit as paintRoP6Blit, describeCflBlit as describeRoP6Blit } from '../../../platform/primitives/cfl-draw.js';
@@ -769,14 +769,60 @@ function rop6BuildTitleBgCall(bgControl, titleAdj, imageCache) {
   };
 }
 
-function rop6BuildTitleControlCall(control, bgControl, bgCall, plans, liveSet, tick) {
+/** Title driver offsets whose visibility the TitleMenu driver owns. */
+const ROP6_TITLE_TOUCH_OFF = 496;
+const ROP6_TITLE_LOGO_OFF = 612;
+const ROP6_TITLE_ACCOUNT_OFF = 812;
+
+/**
+ * Intersect a control rect with its inherited panel clip and the surface.
+ * @param {{x:number,y:number,w:number,h:number}} parent
+ * @param {{x:number,y:number,w:number,h:number}} rect
+ * @param {{width:number,height:number}} surface
+ * @returns {{x:number,y:number,w:number,h:number}}
+ */
+function rop6TitleClipOf(parent, rect, surface) {
+  const x = Math.max(0, parent.x, rect.x);
+  const y = Math.max(0, parent.y, rect.y);
+  const r = Math.min(surface.width, parent.x + parent.w, rect.x + rect.w);
+  const b = Math.min(surface.height, parent.y + parent.h, rect.y + rect.h);
+  return { x, y, w: Math.max(0, r - x), h: Math.max(0, b - y) };
+}
+
+/**
+ * Settled (state, tick, cut) for one title group at a form age: construct
+ * state-0 appear auto-advances to steady slot 1 when slot-0 cuts finish, and
+ * slot 1 steps at the remaining tick (ProcessTick @0x246e7a).
+ * @param {any} plan
+ * @param {number} tick form age in guest ticks
+ * @returns {any} rop6SettledSteady result
+ */
+function rop6TitleSettledFor(plan, tick) {
+  return rop6SettledSteady(plan.slots, 1, tick, plan.parsedFor);
+}
+
+function rop6BuildTitleControlCall(control, ctx) {
+  const { bgControl, bgCall, plans, settledByOffset, clip, touchVisible } = ctx;
   if (control === bgControl && bgCall) return bgCall;
+  // The account group stays driver-hidden on the idle title (no native op
+  // at any captured age); the touch prompt appears only after the logo
+  // shine leaves its first cut (TitleMenu driver visibility).
+  if (control.offset === ROP6_TITLE_ACCOUNT_OFF) return null;
+  if (control.offset === ROP6_TITLE_TOUCH_OFF && !touchVisible) return null;
   const plan = plans.find((p) => p.control === control);
-  if (!plan) return null;
-  const live = liveSet.has(control.offset);
-  const cutIdx = live ? roP6CutAtTick(plan.cuts, tick) : 0;
-  const parts = plan.cutFrames[cutIdx] || plan.cutFrames[0];
-  return { kind: 'sprite', parts, reg: control.id16, live };
+  if (!plan || !plan.byData) return null;
+  const settled = settledByOffset.get(control.offset);
+  if (!settled || !settled.slot) return null;
+  const lane = plan.byData.get(settled.slot.data);
+  if (!lane) return null;
+  const parts = lane.cutFrames[settled.cutIdx];
+  if (!parts) return null;
+  const live = lane.cuts.length > 1;
+  return {
+    kind: 'sprite', parts, reg: control.id16, live,
+    set: settled.slot.set, data: settled.slot.data, cutIdx: settled.cutIdx,
+    state: settled.state, tick: settled.tick, clip,
+  };
 }
 
 function rop6SeedTitleBgImage(form, needTitleImages) {
@@ -806,11 +852,6 @@ function rop6ValidateTitleHostInputs({ fetchBytes, tables, surface }) {
   }
 }
 
-function rop6ApplyTitlePartLinkFx(parsed, part) {
-  const link = part.link ? parsed.links[part.link] : null;
-  if (link) applyRoP6LinkFx(part.fx, link, {});
-}
-
 function rop6CollectTitleCutImages(parsed, cut, needTitleImages) {
   const rawFrame = parsed.frames[cut.frame];
   if (!rawFrame) return;
@@ -829,9 +870,8 @@ function planRoP6TitleCutFrames({ parsed, origin, rec, set, imageCache }) {
     },
   };
   // Precompute every cut's parts (the stepper selects per drawList tick;
-  // part-link fx applies the proven fillFx legs — DrawFrameImplFx honors
-  // part+8 @0x24d114-22; the bit4 selector case stays inert inside
-  // applyRoP6LinkFx, recorded OPEN).
+  // frame/part links apply canonically inside describeRoP6Frame —
+  // DrawFrameImplFx @0x24cff8..0x24d208 — never re-applied here).
   const cutFrames = [];
   for (const cut of rec.cuts) {
     const planned = describeRoP6Cut(parsed, origin, cut, { set });
@@ -839,7 +879,6 @@ function planRoP6TitleCutFrames({ parsed, origin, rec, set, imageCache }) {
     const framed = describeRoP6Frame(parsed, planned.frameIdx, {
       pt: planned.origin, extra: planned.cutExtra, fx: planned.fx, images: dims,
     });
-    for (const p of framed.parts) rop6ApplyTitlePartLinkFx(parsed, p);
     cutFrames.push(framed.parts.map((p) => ({ ...p, image: `${parsed.header.imageSetNo}/${p.image}` })));
   }
   return cutFrames;
@@ -855,6 +894,12 @@ function collectNeedRoP6TitleImages({ spriteSets, validGroups, needTitleImages, 
     }
     const rec = parsed.spriteDatas[g.data];
     for (const cut of rec.cuts) rop6CollectTitleCutImages(parsed, cut, needTitleImages);
+    // The settled lane also paints the slot-0 appear data before the
+    // auto-advance: its images are resident from the same load.
+    const appear = g.slots && g.slots.length > 0 ? g.slots[0] : null;
+    if (appear && appear.set === g.set && appear.data !== g.data && appear.data < parsed.spriteDatas.length) {
+      for (const cut of parsed.spriteDatas[appear.data].cuts) rop6CollectTitleCutImages(parsed, cut, needTitleImages);
+    }
     readyGroups.push({ ...g, parsed, rec });
   }
   return readyGroups;
@@ -878,7 +923,7 @@ async function loadRoP6TitleFormAssets({ fetchBytes, fetchJson, manifest, form, 
     }
     const { set, data } = slots[1];
     needSetIds.add(set);
-    validGroups.push({ control, set, data });
+    validGroups.push({ control, set, data, slots });
   }
   const sortedSetIds = [...needSetIds].sort((a, b) => a - b);
   const loadedSetBytes = await Promise.all(
@@ -895,19 +940,29 @@ async function loadRoP6TitleFormAssets({ fetchBytes, fetchJson, manifest, form, 
   const readyGroups = collectNeedRoP6TitleImages({ spriteSets, validGroups, needTitleImages, stats });
   await rop6LoadTitleImages(assets, needTitleImages, imageCache, stats);
   const bgCall = rop6BuildTitleBgCall(bgControl, titleAdj, imageCache);
-  for (const { control, set, data, parsed, rec } of readyGroups) {
+  for (const { control, set, data, parsed, rec, slots } of readyGroups) {
     // [p6-VPF] F4: plan at the cascade origin (authored fallback only when
     // the cascade refused — production always anchors).
     const ao = titleAdj ? titleAdj.get(control.offset) : null;
     const origin = ao ? { x: ao.x, y: ao.y } : { x: control.runtimeX, y: control.runtimeY };
     const cutFrames = planRoP6TitleCutFrames({ parsed, origin, rec, set, imageCache });
     if (!cutFrames[0]) { stats.refusedGroups.push({ reg: control.id16, why: 'cut-null' }); continue; }
-    plans.push({ control, set, data, cuts: rec.cuts, cutFrames });
+    // Settled lane: pre-plan the slot-0 appear data too, so drawList can
+    // paint the genuine construct -> steady progression per tick.
+    const byData = new Map([[data, { cuts: rec.cuts, cutFrames }]]);
+    const appear = slots && slots.length > 0 ? slots[0] : null;
+    if (appear && appear.set === set && appear.data !== data && appear.data < parsed.spriteDatas.length) {
+      const appearRec = parsed.spriteDatas[appear.data];
+      const appearFrames = planRoP6TitleCutFrames({ parsed, origin, rec: appearRec, set, imageCache });
+      if (appearFrames[0]) byData.set(appear.data, { cuts: appearRec.cuts, cutFrames: appearFrames });
+    }
+    const parsedFor = (/** @type {number} */ s) => spriteSets.get(s) ?? null;
+    plans.push({ control, set, data, cuts: rec.cuts, cutFrames, slots, byData, parsedFor });
   }
   return { assets, spriteSets, imageCache, plans, stats, bgControl, bgCall };
 }
 
-function createRoP6TitleFormHost({ form, surface, policy, session, newGameBlock, groups, bgControl, bgCall, plans, stats }) {
+function createRoP6TitleFormHost({ form, surface, policy, session, newGameBlock, groups, bgControl, bgCall, plans, stats, titleAdj = null }) {
   // UI session + tap handling. The pack-6 title form has ZERO controls passing
   // the `isTouchable` gate (@0x10f2f5: `(id&0x1c000)==0x4000`), so every tap is a
   // FORM self-hit that the engine answers through `TitleMenu::
@@ -962,29 +1017,129 @@ function createRoP6TitleFormHost({ form, surface, policy, session, newGameBlock,
     }
     return freezeTitle({ ...out, seq: evt.seq });
   }
-  // [p6-VPF] VPF3: the title loops that paint LIVE (stepped per drawList
-  // tick): touch @496 (394:9, 30-cut blink) + logo @612 (394:19, 38-cut
-  // shine). They ride tree order over the DP memo raster (neither overlaps
-  // a later-tree control: touch (525,503,223,47) and logo (205,147,980,373)
-  // vs 433/account/rating — disjoint). The vignette @160 stays PINNED at
-  // cut 0 (fullscreen underlay: z-order + the DP memo forbid live paint).
-  const ROP6_TITLE_LIVE_OFFS = new Set([496, 612]);
+  // [p6-VPF] Every title group settles construct-appear -> steady on the
+  // form age (ProcessTick @0x246e7a): at age 45 the vignette @160 already
+  // loops its steady data at the remaining tick, the logo @612 is still in
+  // its appear data, and single-cut groups rest at slot 1. Multi-cut lanes
+  // paint LIVE over the DP memo raster; single-cut lanes rasterise.
   function drawList(tick = 0) {
     if (!entered) throw new Error('rop6 title: enterForm required before drawList');
     const t = Number.isInteger(tick) && tick >= 0 ? tick : 0;
+    const settledByOffset = new Map();
+    for (const plan of plans) settledByOffset.set(plan.control.offset, rop6TitleSettledFor(plan, t));
+    const logoSettled = settledByOffset.get(ROP6_TITLE_LOGO_OFF);
+    const touchVisible = !!(logoSettled && logoSettled.slot && logoSettled.state === 1 && logoSettled.cutIdx > 0);
     let skippedHidden = 0;
     const calls = [];
-    const visitDraw = (control) => {
+    const rootClip = { x: 0, y: 0, w: surface.width, h: surface.height };
+    const visitDraw = (/** @type {any} */ control, /** @type {any} */ parentClip) => {
       if ((control.idWord & 0x00008000) !== 0) { skippedHidden += 1; return; } // bit15 skip subtree @0x19d074 (p5 shape, re-checked)
-      const call = rop6BuildTitleControlCall(control, bgControl, bgCall, plans, ROP6_TITLE_LIVE_OFFS, t);
+      const adj = titleAdj ? titleAdj.get(control.offset) : null;
+      const rect = adj ? { x: adj.x, y: adj.y, w: adj.w, h: adj.h } : { x: control.runtimeX, y: control.runtimeY, w: control.runtimeW, h: control.runtimeH };
+      // A control draws under its ancestors' clip; its own rect clips only
+      // its descendants (credit @412 clips to panel @376, not to itself).
+      const childClip = rop6TitleClipOf(parentClip, rect, surface);
+      const call = rop6BuildTitleControlCall(control, { bgControl, bgCall, plans, settledByOffset, clip: parentClip, touchVisible });
       if (call) calls.push(call);
-      for (const child of control.children) visitDraw(child);
+      for (const child of control.children) visitDraw(child, childClip);
     };
-    for (const top of form.children) visitDraw(top);
+    for (const top of form.children) visitDraw(top, rootClip);
     return freezeTitle({ formId: ROP6_TITLE_FORM_ID, calls, stats: { spriteCalls: calls.length, skippedHidden, imageKeys: stats.imageKeys } });
   }
   const formHost = { enterForm, handleInput, drawList };
   return { formHost, wiring };
+}
+
+const ROP6_TITLE_CANVAS_BLENDS = new Set([
+  'source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+  'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference',
+  'exclusion', 'hue', 'saturation', 'color', 'luminosity', 'lighter',
+]);
+
+/**
+ * Paint one settled title sprite part through the genuine blit plan,
+ * carrying the part's own blend (multiply strips etc.) under the call's
+ * panel clip. Pixel-lane blends keep the shared blit path.
+ * @param {any} ctx2d
+ * @param {any} call
+ * @param {any} part
+ * @param {any} drawable
+ * @param {any} im
+ * @returns {boolean} painted
+ */
+function rop6PaintTitlePart(ctx2d, call, part, drawable, im) {
+  const p = describeRoP6Blit({
+    imgW: im.w, imgH: im.h, sx: 0, sy: 0, sw: im.w, sh: im.h, dx: part.x, dy: part.y, flip: part.flip, fx: part.fx,
+  });
+  if (!p.draw) return false;
+  const blend = part.fx && typeof part.fx.blend === 'string' ? part.fx.blend : 'source-over';
+  if (!ROP6_TITLE_CANVAS_BLENDS.has(blend)) { paintRoP6Blit(ctx2d, p, drawable); return true; }
+  const d = p.draw;
+  // Link-fx scale grows/shrinks the part about its centre (the device
+  // DrawFrameImplFx scale leg), not about its top-left corner. The shared
+  // blit planner only scales under its own flag bit, while the link leg
+  // records the scale on fx directly — honour fx here.
+  const dw = d.dw !== im.w ? d.dw : (part.fx && part.fx.scaleX !== 100 ? (im.w * part.fx.scaleX) / 100 : d.dw);
+  const dh = d.dh !== im.h ? d.dh : (part.fx && part.fx.scaleY !== 100 ? (im.h * part.fx.scaleY) / 100 : d.dh);
+  const drawDx = d.dx - (dw - im.w) / 2;
+  const drawDy = d.dy - (dh - im.h) / 2;
+  ctx2d.save();
+  try {
+    ctx2d.globalAlpha = d.alpha / 100;
+    ctx2d.globalCompositeOperation = blend;
+    if (Number.isInteger(call.set)) ctx2d.__rop6LastSpriteSet = call.set;
+    if (d.flipX || d.flipY) {
+      const piv = d.pivot || { x: drawDx + dw / 2, y: drawDy + dh / 2 };
+      ctx2d.translate(piv.x, piv.y);
+      ctx2d.scale(d.flipX ? -1 : 1, d.flipY ? -1 : 1);
+      ctx2d.translate(-piv.x, -piv.y);
+    }
+    ctx2d.drawImage(drawable, d.sx, d.sy, d.sw, d.sh, drawDx, drawDy, dw, dh);
+  } finally {
+    ctx2d.restore();
+  }
+  return true;
+}
+
+/**
+ * Paint one title call (panel-bg image or one settled sprite group under
+ * its panel clip).
+ * @param {any} ctx2d
+ * @param {any} call
+ * @param {any} drawables
+ * @param {any} imageCache
+ * @returns {{parts:number,pixels:number}}
+ */
+function rop6PaintTitleCall(ctx2d, call, drawables, imageCache) {
+  let parts = 0;
+  let pixels = 0;
+  const isSprite = call.kind === 'sprite' && Number.isInteger(call.set);
+  if (isSprite) {
+    // Genuine sprite identity for this blit list (the art-host seam the
+    // recording/browser adapters stamp planned parts through).
+    try { ctx2d.__rop6SpriteQueue = [{ set: call.set, data: call.data, cut: call.cutIdx, part: 0 }]; } catch { /* expected: a plain ctx may refuse expandos */ }
+  }
+  const clipped = isSprite && call.clip && typeof ctx2d.beginPath === 'function';
+  if (clipped) { ctx2d.save(); ctx2d.beginPath(); ctx2d.rect(call.clip.x, call.clip.y, call.clip.w, call.clip.h); ctx2d.clip(); }
+  try {
+    for (const part of call.parts) {
+      const drawable = drawables.get(part.image);
+      if (!drawable) continue;
+      const im = imageCache.get(part.image);
+      let painted = false;
+      if (isSprite) painted = rop6PaintTitlePart(ctx2d, call, part, drawable, im);
+      else {
+        const p = describeRoP6Blit({
+          imgW: im.w, imgH: im.h, sx: 0, sy: 0, sw: im.w, sh: im.h, dx: part.x, dy: part.y, flip: part.flip, fx: part.fx,
+        });
+        if (p.draw) { paintRoP6Blit(ctx2d, p, drawable); painted = true; }
+      }
+      if (painted) { parts += 1; pixels += opaqueOf(im.rgba); } // [p6-DP] PH-07: per-image memo
+    }
+  } finally {
+    if (clipped) ctx2d.restore();
+  }
+  return { parts, pixels };
 }
 
 function createRoP6TitlePainter({ drawables, imageCache }) {
@@ -999,15 +1154,9 @@ function createRoP6TitlePainter({ drawables, imageCache }) {
       let parts = 0;
       let framePixels = 0;
       for (const call of list.calls) {
-        for (const part of call.parts) {
-          const drawable = drawables.get(part.image);
-          if (!drawable) continue;
-          const im = imageCache.get(part.image);
-          const p = describeRoP6Blit({
-            imgW: im.w, imgH: im.h, sx: 0, sy: 0, sw: im.w, sh: im.h, dx: part.x, dy: part.y, flip: part.flip, fx: part.fx,
-          });
-          if (p.draw) { paintRoP6Blit(ctx2d, p, drawable); parts += 1; framePixels += opaqueOf(im.rgba); } // [p6-DP] PH-07: per-image memo
-        }
+        const r = rop6PaintTitleCall(ctx2d, call, drawables, imageCache);
+        parts += r.parts;
+        framePixels += r.pixels;
       }
       paintedPixels = framePixels; // per-frame source-pixel total (not cumulative)
       return freezeTitle({ painted: parts, pixels: framePixels });
@@ -1179,7 +1328,7 @@ export async function createRoP6TitleHosts({
   if (ph2) ph2.milestone('title');
 
   const { formHost, wiring } = createRoP6TitleFormHost({
-    form, surface, policy, session, newGameBlock, groups, bgControl, bgCall, plans, stats,
+    form, surface, policy, session, newGameBlock, groups, bgControl, bgCall, plans, stats, titleAdj,
   });
   const painters = createRoP6TitlePainter({ drawables, imageCache });
   const { controller, audio } = createRoP6TitleAudioHost({

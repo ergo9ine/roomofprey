@@ -112,14 +112,14 @@ test('MapName hold: dual ribbons 70:0 + 70:3, cut 0, alpha 100, centred anchors'
     name: '폐쇄된 공사장', subName: '공사장 안내', state: 1, counter: 0, alpha: 0, tick: 0,
   });
   const sprites = ops.filter((op) => op.kind === 'sprite');
-  assert.equal(sprites.length, 2);
+  assert.equal(sprites.length, 4, 'backdrop pair + dual ribbons');
   assert.deepEqual(
     sprites.map((op) => [op.x, op.y, op.sprite.dataIdx, op.sprite.cutIdx]),
-    [[256, 236, 0, 0], [306, 281, 3, 0]],
+    [[83, 120, 18, 0], [83, 120, 19, 0], [256, 236, 0, 0], [306, 281, 3, 0]],
     'hold is unshifted (never 70:4 at dx=+110) and cut-pinned',
   );
   assert.ok(sprites.every((op) => op.sprite.setNo === 70));
-  assert.deepEqual(sprites.map((op) => op.role), ['mapname-upper', 'mapname-lower']);
+  assert.deepEqual(sprites.map((op) => op.role), ['mapname-bg', 'mapname-bg-glow', 'mapname-upper', 'mapname-lower']);
   const texts = ops.filter((op) => op.kind === 'mapname');
   assert.equal(texts.length, 2);
   assert.equal(texts[0].text, '폐쇄된 공사장');
@@ -150,24 +150,24 @@ test('MapName appear/close: 70:1+70:4 ramp in, 70:2+70:5 ramp out at CalcAlphaVa
   const appear = mapNamePlan({ name: '항구', dText: '부두 설명', state: 0, counter: 0 });
   assert.deepEqual(
     appear.filter((op) => op.kind === 'sprite').map((op) => op.sprite.dataIdx),
-    [1, 4],
+    [18, 19, 1, 4],
   );
   // Scene CalcAlphaValue: state 0 (appear) text alpha is 0 at every
   // counter; the ribbon sprites carry the animation via their cutIdx.
   assert.equal(appear.find((op) => op.kind === 'mapname').alpha, 0, 'appear text alpha is 0 (state 0)');
-  assert.equal(appear.find((op) => op.kind === 'sprite').sprite.cutIdx, 0);
+  assert.equal(appear.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 0);
 
   const appear2 = mapNamePlan({ name: '항구', state: 0, counter: 2 });
   assert.equal(appear2.find((op) => op.kind === 'mapname').alpha, 0, 'appear alpha stays 0 at counter 2');
-  assert.equal(appear2.find((op) => op.kind === 'sprite').sprite.cutIdx, 2);
+  assert.equal(appear2.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 2);
   // Appear datas are 16-cut loops: counter 16 wraps back to cut 0.
   const appearWrap = mapNamePlan({ name: '항구', state: 0, counter: 16 });
-  assert.equal(appearWrap.find((op) => op.kind === 'sprite').sprite.cutIdx, 0, 'appear cut wraps at 16');
+  assert.equal(appearWrap.find((op) => op.role === 'mapname-upper').sprite.cutIdx, 0, 'appear cut wraps at 16');
 
   const close = mapNamePlan({ name: '항구', subName: '설명', state: 2, counter: 3 });
   assert.deepEqual(
     close.filter((op) => op.kind === 'sprite').map((op) => op.sprite.dataIdx),
-    [2, 5],
+    [18, 19, 2, 5],
   );
   assert.equal(close.find((op) => op.kind === 'mapname').alpha, 30, 'close alpha is (6-3)*10');
   // Close ramp endpoints: counter 0 -> 60, counter 6 -> 0.
@@ -187,13 +187,13 @@ test('MapName appear/close: 70:1+70:4 ramp in, 70:2+70:5 ramp out at CalcAlphaVa
 
 test('MapName: no sub text emits only the upper ribbon; explicit x/y overrides it', () => {
   const bare = mapNamePlan({ name: '항구', state: 1, counter: 0 });
-  assert.equal(bare.filter((op) => op.kind === 'sprite').length, 1);
+  assert.equal(bare.filter((op) => op.kind === 'sprite').length, 3, 'backdrop pair + upper ribbon only');
   assert.equal(bare.filter((op) => op.kind === 'mapname').length, 1);
 
   const placed = mapNamePlan({ name: '항구', subName: '설명', state: 1, counter: 0, x: 100, y: 120 });
   const sprites = placed.filter((op) => op.kind === 'sprite');
-  assert.deepEqual([sprites[0].x, sprites[0].y], [100, 120], 'caller x/y wins for the upper ribbon');
-  assert.deepEqual([sprites[1].x, sprites[1].y], [306, 281], 'lower ribbon keeps its native anchor');
+  assert.deepEqual([sprites[2].x, sprites[2].y], [100, 120], 'caller x/y wins for the upper ribbon');
+  assert.deepEqual([sprites[3].x, sprites[3].y], [306, 281], 'lower ribbon keeps its native anchor');
 });
 
 test('MapName paint: banner measurer only (ctx.measureText), centred Slot 0/Slot 1 text', () => {
@@ -515,4 +515,49 @@ test('HUD badges paint through paintRoP5Scene as hud-badge-text ops', () => {
   );
   assert.equal(fills(bitmapCtx, '3').length, 0, 'bitmap path paints no fallback text');
   assert.equal(fills(bitmapCtx, '7').length, 0, 'bitmap path paints no fallback text');
+});
+
+test('MapName paint: text panels clip to their native rects before the glyphs', () => {
+  const assets = {
+    measure: () => 0,
+    spriteSet: () => null,
+    spriteImage: () => null,
+    imageSize: () => null,
+    imageAt: () => null,
+  };
+  const plan = planRoP5Scene({
+    viewW: 960, viewH: 640,
+    mapName: { name: '폐쇄된 공사장', subName: '공사장 안내', state: 1, stateTicks: 35, tick: 45 },
+  });
+  const ctx = recordingCtx();
+  paintRoP5Scene(ctx, plan, assets);
+  const rectIndex = (rect) => ctx.log.findIndex((e) => e.kind === 'rect' && e.args.join(',') === rect.join(','));
+  const fillIndex = (text) => ctx.log.findIndex((e) => e.kind === 'fillText' && e.args[0] === text);
+  assert.equal(rectIndex([316, 253, 355, 43]) >= 0, true, 'upper text panel clip (316,253,355,43)');
+  assert.ok(rectIndex([316, 253, 355, 43]) < fillIndex('폐쇄된 공사장'), 'upper clip precedes the upper glyphs');
+  assert.equal(rectIndex([328, 302, 355, 30]) >= 0, true, 'lower text panel clip (328,302,355,30)');
+  assert.ok(rectIndex([328, 302, 355, 30]) < fillIndex('공사장 안내'), 'lower clip precedes the lower glyphs');
+});
+
+test('BigGoal paint: text clips to the reg-4 panel and honours an outline override', () => {
+  const ctx = recordingCtx();
+  paintRoP5BigGoal(
+    ctx,
+    { kind: 'big', state: 1, text: '공사현장에서 나가라', ticks: 45, outlineColor: '#353535' },
+    { spriteSet: () => null },
+    SURFACE,
+  );
+  const rectIdx = ctx.log.findIndex((e) => e.kind === 'rect' && e.args.join(',') === '0,282,960,66');
+  const fillIdx = ctx.log.findIndex((e) => e.kind === 'fillText' && e.args[0] === '공사현장에서 나가라');
+  assert.ok(rectIdx >= 0 && rectIdx < fillIdx, 'panel clip (0,282,960,66) precedes the goal glyphs');
+  assert.equal(fills(ctx, '공사현장에서 나가라')[0].strokeStyle, '#353535', 'explicit outline lane wins');
+
+  const plain = recordingCtx();
+  paintRoP5BigGoal(
+    plain,
+    { kind: 'big', state: 1, text: '공사현장에서 나가라', ticks: 45 },
+    { spriteSet: () => null },
+    SURFACE,
+  );
+  assert.equal(fills(plain, '공사현장에서 나가라')[0].strokeStyle, '#000000', 'default outline stays black');
 });

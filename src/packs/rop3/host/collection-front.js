@@ -259,17 +259,17 @@ function rop3OpenCollection(c, fresh = true) {
   const host = hostOf(c);
   const cashRec = (() => {
     try { return host.saves.loadCashData(); } catch {
-      /* expected: uninitialized local cash storage keeps the empty bank */
-      return { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0] };
+      return { cash: [0, 0, 0, 0, 0], collItem: [0, 0, 0, 0], readFailed: true };
     }
   })();
   let bag = Array.isArray(c.rop3.session?.game?.itemSlots) ? [...c.rop3.session.game.itemSlots] : [];
   if (fresh) {
-    try { bag = [...(host.saves.peekStoredRun()?.item?.itemSlots ?? [])]; } catch {
-      /* expected: no stored run keeps the live bag snapshot */
-      bag = [];
-    }
-    if (c.rop3.session?.game) c.rop3.session.game.itemSlots = [...bag];
+    try {
+      const saved = host.saves.peekStoredRun();
+      if (saved?.readFailed) cashRec.readFailed = true;
+      else bag = [...(saved?.item?.itemSlots ?? [])];
+    } catch { cashRec.readFailed = true; }
+    if (!cashRec.readFailed && c.rop3.session?.game) c.rop3.session.game.itemSlots = [...bag];
   }
   // [P3-S21-13] `gen` is the collection view generation: every view change
   // invalidates an in-flight paint (the native resource load completes
@@ -1341,22 +1341,6 @@ function rop3OpenFrontNet(c, { conn, init, state }) {
 }
 
 /**
- * Persist changed survey answers through the cash save record.
- * @param {any} c
- * @returns {void}
- */
-function rop3SyncSurveyCashSave(c) {
-  const sv = hostOf(c)?.net?.globals?.svAnswers;
-  if (!Array.isArray(sv) || typeof hostOf(c)?.saves?.loadCashData !== 'function') return;
-  const cur = hostOf(c).saves.loadCashData();
-  const same = Array.isArray(cur?.svAnswers) && cur.svAnswers.length === sv.length
-    && cur.svAnswers.every((v, i) => v === sv[i]);
-  if (!same && typeof hostOf(c).saves.saveCashData === 'function') {
-    hostOf(c).saves.saveCashData({ cash: cur.cash, collItem: cur.collItem, svAnswers: sv });
-  }
-}
-
-/**
  * Close the active front surface and route its return target.
  * @param {any} c
  * @param {string} to
@@ -1364,7 +1348,7 @@ function rop3SyncSurveyCashSave(c) {
  * @returns {void}
  */
 function rop3CloseFront(c, to, arg = 0) {
-  rop3SyncSurveyCashSave(c);
+  // requestRank commits survey answers only when a submission succeeds.
   const slot = c.state.shell;
   const fr = shellOf(c).front;
   shellOf(c).front = null;
@@ -2211,25 +2195,50 @@ function handleRoP3CollectionTapNow(c, lx, ly) {
  * @returns {void}
  */
 function applyCollEffects(c, cs, game, effects) {
-  for (const [k, x] of effects) {
-    if (k === 'item') {
-      if (cs.bag.length < 16) cs.bag.push(x & 0xff); // Item_insertItem @0x69510
-      if (c.rop3.session?.game) c.rop3.session.game.itemSlots = [...cs.bag];
-    } else if (k === 'mission') {
-      try { setMissionSwitchRoP3(game, x, 1); } catch { /* expected: mission bank absent */ }
-    } else if (k === 'collItem') cs.cashRec.collItem[x] = 1;
-    else if (k === 'cash') {
-      // GameData_setCashSwitch(k, 2) @0x4f1a4: slot k, and 3 + 4 for k 1..2
-      cs.cashRec.cash[x] = 2;
-      if (x === 1 || x === 2) { cs.cashRec.cash[3] = 2; cs.cashRec.cash[4] = 2; }
-    } else if (k === 'save') { // GameData_saveType(2) @0x4f168: saveCashData + saveItemData + saveKGameData
-      try { hostOf(c).saves.saveCollectionReward({ itemSlots: cs.bag, cash: cs.cashRec.cash, collItem: cs.cashRec.collItem }); } catch {
-        /* expected: collection storage best-effort */
-      }
-    }
+  // The popup and save are separate frames. Keep grants pending until both
+  // records commit, so no partial item or mission notification can escape.
+  if (effects[0][0] === 'save') {
+    cs.coll.saveFailed = !saveCollReward(c, cs, game);
+    cs.pendingReward = null;
+  } else {
+    cs.pendingReward = effects;
+    cs.coll.saveFailed = false;
   }
   datasetOf(c).rop3CollectionProc = JSON.stringify(effects);
   rop3CollPublish(c);
+}
+
+/** @param {any} c @param {any} cs @param {any} game */
+function saveCollReward(c, cs, game) {
+  if (cs.cashRec.readFailed || !cs.pendingReward) return false;
+  const itemSlots = [...cs.bag];
+  const cash = [...cs.cashRec.cash];
+  const collItem = [...cs.cashRec.collItem];
+  const missions = game.swMissionBytes;
+  const log = game.missionPushLog;
+  try {
+    game.swMissionBytes = [...missions];
+    game.missionPushLog = [...(log ?? [])];
+    for (const [k, x] of cs.pendingReward) {
+      if (k === 'item' && itemSlots.length < 16) itemSlots.push(x & 0xff);
+      if (k === 'mission') setMissionSwitchRoP3(game, x, 1);
+      if (k === 'collItem') collItem[x] = 1;
+      if (k === 'cash') {
+        cash[x] = 2;
+        if (x === 1 || x === 2) { cash[3] = 2; cash[4] = 2; }
+      }
+    }
+    if (hostOf(c).saves.saveCollectionReward({ itemSlots, cash, collItem })) {
+      cs.bag = itemSlots;
+      game.itemSlots = [...itemSlots];
+      cs.cashRec.cash = cash;
+      cs.cashRec.collItem = collItem;
+      return true;
+    }
+  } catch (error) { datasetOf(c).rop3SaveError = String(error); }
+  game.swMissionBytes = missions;
+  game.missionPushLog = log;
+  return false;
 }
 
 /**
@@ -2512,7 +2521,6 @@ export function createRop3CollectionFrontHost(c) {
     rop3BindManualSaveTouch: bindHost(c, rop3BindManualSaveTouch),
     rop3OpenFront: bindHost(c, rop3OpenFront),
     rop3OpenFrontNet: bindHost(c, rop3OpenFrontNet),
-    rop3SyncSurveyCashSave: bindHost(c, rop3SyncSurveyCashSave),
     rop3CloseFront: bindHost(c, rop3CloseFront),
     rop3FrontSlice: bindHost(c, rop3FrontSlice),
     rop3CollectionTitleFor: bindHost(c, rop3CollectionTitleFor),

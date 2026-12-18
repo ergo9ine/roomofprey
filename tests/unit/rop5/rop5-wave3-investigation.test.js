@@ -20,6 +20,15 @@ import {
   paintRoP5Subs,
   paintRoP5Insight,
 } from '../../../src/packs/rop5/render/investigation-paint.js';
+import {
+  ROP5_INSIGHT_DRAG_THRESHOLD,
+  createRoP5InsightView,
+  createRoP5SubsView,
+  roP5InsightActivate,
+  roP5InsightPressUpDown,
+  roP5SubsActivate,
+  rop5InsightColumnTouch,
+} from '../../../src/packs/rop5/ui/inquiry.js';
 
 const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
 
@@ -373,11 +382,15 @@ function insightSelectFrame(mutate) {
 }
 
 function assertSingleInsightPhase(data31, phaseIndex, label) {
-  for (const group of INSIGHT_CHAIN_GROUPS) {
+  // [w6a-insight] Native S2: the left chain groups follow the sprite
+  // phase, while the upper/lower chain groups (cusRUChain/cusRDChain)
+  // always run their group[1] motion in select.
+  INSIGHT_CHAIN_GROUPS.forEach((group, idx) => {
     const present = group.filter((dataIdx) => data31.includes(dataIdx));
     assert.equal(present.length, 1, `${label}: one phase only in 31:${group.join('/31:')}`);
-    assert.equal(present[0], group[phaseIndex], `${label}: phase ${phaseIndex} picks 31:${group[phaseIndex]}`);
-  }
+    const expected = idx < 7 ? group[phaseIndex] : group[1];
+    assert.equal(present[0], expected, `${label}: 31:${group.join('/31:')} picks 31:${expected}`);
+  });
 }
 
 /* ---------------- tests ---------------- */
@@ -421,8 +434,12 @@ test('wave3-investigation 1: hydrations stay stage-driven; required sets cover e
     const paintedSets = new Set(rec.seen
       .filter((entry) => entry.type === 'spriteSet')
       .map((entry) => entry.setNo));
+    // [w6a-insight] The S2 select additionally paints the SET_918
+    // intuition cluster (native settled select frame), resolved by the
+    // scene painter on demand rather than the prefetch bank.
+    const allowed = label === 'Insight' ? [...required, 918] : required;
     for (const setNo of paintedSets) {
-      assert.ok(required.includes(setNo), `${label} paints only declared live sets (SET_${setNo})`);
+      assert.ok(allowed.includes(setNo), `${label} paints only declared live sets (SET_${setNo})`);
     }
   }
 });
@@ -720,7 +737,7 @@ test('wave3-investigation 5: Subs live paints the 297 band, 300 danger/clue art,
   assert.ok(seenData(intro.seen, 11).includes(0), 'IMG film counter 11:0 on intro');
   assert.ok(seenData(intro.seen, 67).includes(0), '67:0 title band on intro');
   assert.ok(seenData(intro.seen, 67).includes(6), '67:6 title chrome on intro');
-  assert.ok(seenData(intro.seen, 564).includes(0), '564:0 intro card');
+  assert.ok(!seenData(intro.seen, 564).includes(0), 'no 564:0 card on the native title stage');
   assert.ok(seenData(intro.seen, 300).includes(0), '300:0 first danger stamp on intro');
   assert.deepEqual(seenData(intro.seen, 297), [], 'intro paints no settled 297 band');
   for (const setNo of ROP5_SUBS_REQUIRED_SETS) {
@@ -773,6 +790,16 @@ test('wave3-investigation 5: Subs live paints the 297 band, 300 danger/clue art,
   const headless = paintHeadless(paintRoP5Subs, subsAnswerFrame());
   assert.ok(headless.painted > 0, 'headless fallback still paints');
   assertNoNavy(headless.fills);
+});
+
+test('wave3-investigation 5b: Subs reel film draw clock resets on reel entry [w6c-subs]', () => {
+  const view = createRoP5SubsView({ text: '질문', idx: 0, n: 0 });
+  assert.deepEqual({ ...view.filmClock }, { draws: 0 }, 'film clock starts at zero');
+  view.filmClock.draws = 7;
+  const { view: reel } = roP5SubsActivate(view, { kind: 'alltouch', panel: 'pnlAllTouch' });
+  assert.equal(reel.stage, 'intro-reel');
+  assert.equal(reel.filmClock.draws, 0, 'reel entry resets the film draw clock');
+  assert.equal(reel.filmClock, view.filmClock, 'clock object is shared through view spreads');
 });
 
 test('wave3-investigation 6: Insight headless paints candle strip, 1/3 counters, columns and controls', () => {
@@ -828,14 +855,24 @@ test('wave3-investigation 7: Insight live paints candles/chains/angel/counters i
   assert.ok(data31.includes(104), '31:104 background painted');
   assert.equal(data31.filter((dataIdx) => dataIdx === 3).length, 7, '7 lit candle sprites (31:3)');
   assert.equal(data31.filter((dataIdx) => dataIdx === 7).length, 3, '3 unlit candle sprites (31:7)');
-  assert.ok(data31.includes(12), 'phase 0 angel 31:12');
-  assert.ok(!data31.includes(13) && !data31.includes(14), 'phase 0 never stacks the other angels');
+  // [w6a-insight] Native S2 angels: right angel always 31:13, left
+  // angel rest 31:9 settled / appear 31:10 in select-in.
+  assert.ok(data31.includes(13), 'S2 right angel 31:13');
+  assert.ok(data31.includes(9), 'S2 left angel rest 31:9');
+  assert.ok(!data31.includes(12) && !data31.includes(14), 'S2 never stacks the other angels');
   assertSingleInsightPhase(data31, 0, 'select phase 0');
   assert.ok(seenData(select.seen, 564).includes(0), '564:0 insight Info card painted');
   assert.ok(focusedImages(select.seen, 657).includes(0), 'requestImage 657:0 index digits');
-  assert.deepEqual(digitDraws(select, 657, 0, 12), [1, 3, 1, 3],
-    'both columns draw 1/3 bitmap digits at cursor 0');
-  assert.ok(textList(select.texts).includes('3'), 'intuition counter text = 3');
+  // [w6a-insight] Index counters are zero-padded two-digit draws
+  // ("01"/"03"), as in the native settled select frame.
+  assert.deepEqual(digitDraws(select, 657, 0, 12), [0, 1, 0, 3, 0, 1, 0, 3],
+    'both columns draw 01/03 bitmap digits at cursor 0');
+  // [w6a-insight] The intuition counter is the shared 1183 bitmap lane
+  // (digits clamped to 99 with the plus glyph past 99), never slot-0 text.
+  assert.deepEqual(digitDraws(select, 1183, 9, 20), [3], 'intuition counter bitmap digit = 3');
+  assert.ok(focusedImages(select.seen, 1183).includes(9), 'requestImage 1183:9 intuition digits');
+  assert.ok(focusedImages(select.seen, 1183).includes(10), 'requestImage 1183:10 intuition plus');
+  assert.ok(!textList(select.texts).includes('3'), 'no slot-0 intuition text overprint');
   assert.ok(data31.every((dataIdx) => dataIdx >= 0 && dataIdx < 108),
     'zero OOB SET_31 data indices (< 108)');
   assert.ok(!data31.includes(108) && !data31.includes(500), 'OOB 31 fixtures are filtered');
@@ -852,8 +889,8 @@ test('wave3-investigation 7: Insight live paints candles/chains/angel/counters i
     frame.vmView.chainPhase = 2;
   }));
   const phase2Data = seenData(phase2.seen, 31);
-  assert.ok(phase2Data.includes(14), 'phase 2 angel 31:14');
-  assert.ok(!phase2Data.includes(12) && !phase2Data.includes(13), 'phase 2 angel is exclusive');
+  assert.ok(phase2Data.includes(13), 'phase 2 right angel stays 31:13 in S2');
+  assert.ok(!phase2Data.includes(12) && !phase2Data.includes(14), 'phase 2 angel is exclusive');
   assertSingleInsightPhase(phase2Data, 2, 'select phase 2');
 
   const verdict = paintLive(paintRoP5Insight, insightSelectFrame((frame) => {
@@ -872,8 +909,8 @@ test('wave3-investigation 7: Insight live paints candles/chains/angel/counters i
     frame.vmView.rightCursor = 2;
     frame.vmView.right = [{ text: '오른쪽 거울' }, '오른쪽 시계', { label: '오른쪽 편지' }];
   }));
-  assert.deepEqual(digitDraws(moved, 657, 0, 12), [2, 3, 3, 3],
-    'moved cursors recount L/R counters (2/3 + 3/3)');
+  assert.deepEqual(digitDraws(moved, 657, 0, 12), [0, 2, 0, 3, 0, 3, 0, 3],
+    'moved cursors recount L/R counters (02/03 + 03/03)');
   const movedTexts = textList(moved.texts);
   assert.ok(movedTexts.includes('왼쪽 그림자'), 'live left current keyword at cursor 1');
   assert.ok(movedTexts.includes('오른쪽 편지'), 'live right current object keyword at cursor 2');
@@ -891,6 +928,40 @@ test('wave3-investigation 7: Insight live paints candles/chains/angel/counters i
   const headless = paintHeadless(paintRoP5Insight, insightSelectFrame());
   assert.ok(headless.painted > 0, 'headless fallback still paints');
   assertNoNavy(headless.fills);
+});
+
+test('wave3-investigation 7b: Insight title paints the full strip only with a start text [w6a-insight]', () => {
+  const withText = paintLive(paintRoP5Insight, insightSelectFrame((frame) => {
+    frame.vmView.stage = 'title';
+    frame.vmView.state = 0;
+    frame.vmView.text = '단서';
+    frame.spriteOps = [];
+  }));
+  const data67 = seenData(withText.seen, 67);
+  assert.ok(data67.includes(6), 'title strip 67:6 painted with text');
+  assert.ok(data67.includes(0), 'title hairline 67:0 painted with text');
+  assert.ok(data67.includes(3), 'title plate 67:3 painted with text');
+  assert.ok(seenData(withText.seen, 31).includes(22), '31:22 top tile painted with text');
+  assert.ok(textList(withText.texts).includes('단서'), 'start text painted');
+
+  const bare = paintLive(paintRoP5Insight, insightSelectFrame((frame) => {
+    frame.vmView.stage = 'title';
+    frame.vmView.state = 0;
+    delete frame.vmView.text;
+    delete frame.body;
+    frame.spriteOps = [];
+  }));
+  assert.deepEqual(seenData(bare.seen, 67), [], 'bare shown form paints no 67 title strip');
+  assert.ok(!seenData(bare.seen, 31).includes(22), 'bare shown form paints no 31:22 top tile');
+
+  // [w6a-insight] Plus/Insight answer no tap during the select intro.
+  const introView = createRoP5InsightView({
+    stage: 'select', left: ['L0'], right: ['R0'],
+  });
+  const inView = Object.freeze({ ...introView, phase: 'in' });
+  const plusTap = roP5InsightActivate(inView, { panel: 'pnlPlusBut' });
+  assert.equal(plusTap.view.stage, 'select', 'Plus tap during select-in keeps select stage');
+  assert.ok(!plusTap.fx.some((fx) => fx.type === 'sound'), 'Plus tap during select-in emits no sound');
 });
 
 test('wave3-investigation 8: Inquiry character face/name rects match ELF GameEvSpInquiry', () => {
@@ -967,4 +1038,45 @@ test('wave3-investigation 8: Inquiry character face/name rects match ELF GameEvS
     assert.notDeepEqual(args.slice(5, 9), [520, 41, 96, 53],
       'nothing draws into pnlRProperty (520, 41, 96, 53)');
   }
+});
+
+test('m2-p5: Insight column drag anchors, thresholds at 30px, then moves the cursor', () => {
+  assert.equal(ROP5_INSIGHT_DRAG_THRESHOLD, 30);
+  const view = createRoP5InsightView({
+    stage: 'select',
+    left: ['L0', 'L1', 'L2'],
+    right: ['R0', 'R1'],
+  });
+  // Press (type 1) only anchors the drag — no cursor movement.
+  const pressed = rop5InsightColumnTouch(view, 'pnlLeftTouch', { touchType: 1, x: 100, y: 300 });
+  assert.equal(pressed.view.leftCursor, 0);
+  assert.deepEqual(pressed.view.columnDrag, { panel: 'pnlLeftTouch', x: 100, y: 300 });
+  // Move within the threshold (delta = 300-270 = 30, not > 30): still anchored, no move.
+  const small = rop5InsightColumnTouch(pressed.view, 'pnlLeftTouch', { touchType: 2, x: 100, y: 270 });
+  assert.equal(small.view.leftCursor, 0);
+  assert.equal(small.view.columnDrag.y, 300, 'anchor unchanged below threshold');
+  // Finger up past threshold: delta 300-260=40 > 30 -> PressUpDown(L, up=1) -> cursor -1 wraps to last.
+  const moved = rop5InsightColumnTouch(small.view, 'pnlLeftTouch', { touchType: 2, x: 100, y: 260 });
+  assert.equal(moved.view.leftCursor, 2, 'drag up wraps the left cursor to the last entry');
+  assert.equal(moved.view.columnDrag.y, 260, 'anchor re-based to the crossing point');
+  assert.ok(moved.fx.some((e) => e.type === 'note' && e.kind === 'insight-column-drag-move'));
+  assert.ok(moved.fx.some((e) => e.type === 'sound' && e.id === 87), 'PressUpDown sound 87');
+  // Release (type 3) clears the anchor; a later move without press is inert.
+  const released = rop5InsightColumnTouch(moved.view, 'pnlLeftTouch', { touchType: 3, x: 100, y: 260 });
+  assert.equal(released.view.columnDrag, null);
+  const orphan = rop5InsightColumnTouch(released.view, 'pnlLeftTouch', { touchType: 2, x: 100, y: 100 });
+  assert.equal(orphan.view.leftCursor, 2, 'no anchor -> no move');
+  // Right column drags down: cursor +1.
+  const rPress = rop5InsightColumnTouch(view, 'pnlRightTouch', { touchType: 1, x: 700, y: 200 });
+  const rMoved = rop5InsightColumnTouch(rPress.view, 'pnlRightTouch', { touchType: 2, x: 700, y: 260 });
+  assert.equal(rMoved.view.rightCursor, 1, 'drag down moves the right cursor down');
+  // The latch gates the touch handlers before MoveLRPanel (@0x17dfec cbnz).
+  const latched = rop5InsightColumnTouch(
+    Object.freeze({ ...view, intuLatch: true }),
+    'pnlLeftTouch',
+    { touchType: 1, x: 0, y: 0 },
+  );
+  assert.equal(latched.view.columnDrag, null);
+  assert.ok(latched.fx.some((e) => e.kind === 'insight-column-drag-latched'));
+  assert.equal(typeof roP5InsightPressUpDown, 'function');
 });

@@ -33,8 +33,8 @@
 |---|---|---|---|---|
 | 1 · 검은방 | [rop1-cleanroom-audit.md](rop1-cleanroom-audit.md) | [rop1-original-bug-candidates.md](rop1-original-bug-candidates.md) | [rop1-original-bug-fixes.md](rop1-original-bug-fixes.md) | `ROP1-B01..B410` **403**개 사이트 카탈로그, 100% 게이팅 |
 | 1 · 복원 계획 | — | [rewrite/rop1-b-restoration-plan.md](rewrite/rop1-b-restoration-plan.md) | — | 팩 1 B군 복원 실행 계획 |
-| 2 · 검은방 2 | [rop2-cleanroom-audit.md](rop2-cleanroom-audit.md) | [rop2-original-bug-candidates.md](rop2-original-bug-candidates.md) | [rop2-original-bug-fixes.md](rop2-original-bug-fixes.md) | `ROP2-B01..B25` **25**규칙, **152/152** 트리아지 |
-| 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B32` + `ROP3-D1` **33**규칙, **105/105** 트리아지 |
+| 2 · 검은방 2 | [rop2-cleanroom-audit.md](rop2-cleanroom-audit.md) | [rop2-original-bug-candidates.md](rop2-original-bug-candidates.md) | [rop2-original-bug-fixes.md](rop2-original-bug-fixes.md) | `ROP2-B01..B26` **26**규칙, **153/153** 트리아지 |
+| 3 · 검은방 3 | [rop3-cleanroom-audit.md](rop3-cleanroom-audit.md) | [rop3-original-bug-candidates.md](rop3-original-bug-candidates.md) | [rop3-original-bug-fixes.md](rop3-original-bug-fixes.md) | `ROP3-B01..B35` + `ROP3-D1` **36**규칙, **108/108** 트리아지 |
 | 4 · 검은방 4 | [rop4-cleanroom-audit.md](rop4-cleanroom-audit.md) | [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) | [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md) | `ROP4-B01..B33` + `ROP4-D01..D02` **35**규칙, **49/49** 트리아지 |
 | 5 · 회색도시 | [rop5-cleanroom-audit.md](rop5-cleanroom-audit.md) | [rop5-original-bug-candidates.md](rop5-original-bug-candidates.md) | [rop5-original-bug-fixes.md](rop5-original-bug-fixes.md) | `ROP5-B01..B22` + 오프라인 정책 4건, **24/24** 트리아지 |
 | 6 · 회색도시 2 | [rop6-cleanroom-audit.md](rop6-cleanroom-audit.md) | [rop6-original-bug-candidates.md](rop6-original-bug-candidates.md) | [rop6-original-bug-fixes.md](rop6-original-bug-fixes.md) | `ROP6-B01..B24` + 오프라인/호스트 정책 6건, **27/27** 트리아지 |

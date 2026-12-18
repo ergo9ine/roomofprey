@@ -16,15 +16,27 @@
  * Op shapes + the raster executor live in `talkextras-paint.js` (shared).
  */
 
-import { blitRoP6ImageOps, countRoP6RasterPx, createRoP6Raster } from './talk-extras-painter.js';
+import { blitRoP6ImageOps, countRoP6RasterPx, createRoP6Raster, rop6SwapRgbChannels } from './talk-extras-painter.js';
 
 export { blitRoP6ImageOps, countRoP6RasterPx, createRoP6Raster };
 
-/** Title style (`@0x177b4c`: slot 0). */
-export const ROP6_SCREENRATE_TITLE_STYLE = Object.freeze({ color: 0xffc9e5e5, align: 0x12, slot: 0 });
+/** Title style (`@0x177b4c`: slot 0). EFont register split (oracle choke
+ *  point): the SetNOLFontColor word (`outlineWord`) is the OUTLINE ink,
+ *  recorded channel-swapped (`shadow`, see `rop6SwapRgbChannels`); the
+ *  glyph fill (`color`) is the SetFontInColor register, never written by
+ *  this panel, resting at the font default white. */
+export const ROP6_SCREENRATE_TITLE_STYLE = Object.freeze({
+  color: 0xffffffff, outlineWord: 0xffc9e5e5, shadow: rop6SwapRgbChannels(0xffc9e5e5), align: 0x12, slot: 0,
+});
 
-/** Notice style (`@0x1780b8`: slot 1, 2-line caption). */
-export const ROP6_SCREENRATE_NOTICE_STYLE = Object.freeze({ color: 0xff97b1b7, align: 0x12, slot: 1 });
+/** Notice style (`@0x1780b8`, 2-line caption; same fill/outline register
+ *  split as the title style). Slot stays 1 (the SetNOLFontColor outline
+ *  font index, wave-2 theater reading): the oracle choke point records
+ *  `efont_slot` 0 here (SetNOLFontColor does not move the current-font
+ *  slot), a recorder-convention gap the trace lane owns — see Wave 6B. */
+export const ROP6_SCREENRATE_NOTICE_STYLE = Object.freeze({
+  color: 0xffffffff, outlineWord: 0xff97b1b7, shadow: rop6SwapRgbChannels(0xff97b1b7), align: 0x12, slot: 1,
+});
 
 /** BG image name cell value (SET_07 row 104 = "465"). */
 export const ROP6_SCREENRATE_BG_SET = 465;
@@ -80,7 +92,8 @@ export function screenRateOps(screen, cells, strings = {}) {
     ops.push({
       t: 'text', str: strings.title,
       x: title.x + (title.w >> 1), y: title.y + (title.h >> 1), maxW: title.w,
-      color: ROP6_SCREENRATE_TITLE_STYLE.color, alpha: screen?.alpha ?? 0,
+      color: ROP6_SCREENRATE_TITLE_STYLE.color, shadow: ROP6_SCREENRATE_TITLE_STYLE.shadow,
+      alpha: screen?.alpha ?? 0,
       align: ROP6_SCREENRATE_TITLE_STYLE.align, slot: ROP6_SCREENRATE_TITLE_STYLE.slot,
       cite: 'm_pnlTitleText__OnDraw @0x177b4c (SET_07 row 101)',
     });
@@ -95,7 +108,8 @@ export function screenRateOps(screen, cells, strings = {}) {
       ops.push({
         t: 'text', str: strings[key],
         x: panel.x + (panel.w >> 1), y: panel.y + (panel.h >> 1), maxW: panel.w,
-        color: ROP6_SCREENRATE_NOTICE_STYLE.color, alpha: screen?.alpha ?? 0,
+        color: ROP6_SCREENRATE_NOTICE_STYLE.color, shadow: ROP6_SCREENRATE_NOTICE_STYLE.shadow,
+        alpha: screen?.alpha ?? 0,
         align: ROP6_SCREENRATE_NOTICE_STYLE.align, slot: ROP6_SCREENRATE_NOTICE_STYLE.slot,
         cite: `OnDraw_ScreenTypeNotice @0x1780b8 (SET_07 row ${key === 'notice0' ? 102 : 103})`,
       });
@@ -165,20 +179,38 @@ export function rop6PaintScreenRateFrame({ ctx2d, canvas, st, drawImage, blitSte
     }
   }
   const slotsMap = st.route.mount.slotsByName;
+  // Device blob draw order interleaves each text panel right after its
+  // backing SpriteGroup (titleBG -> title text, noticeBG0 -> notice0,
+  // noticeBG1 -> notice1); hosts record ops in draw order, so the text
+  // runs must not trail the whole sprite stack.
+  const textRowBySprite = new Map([
+    ['m_sgTitleBG', 'row 101'],
+    ['m_sgNoticeBG0', 'row 102'],
+    ['m_sgNoticeBG1', 'row 103'],
+  ]);
+  const textByRowTag = new Map();
+  for (const op of ops) {
+    if (op.t !== 'text') continue;
+    for (const tag of textRowBySprite.values()) {
+      if (String(op.cite || '').includes(tag)) textByRowTag.set(tag, op);
+    }
+  }
+  let texts = 0;
+  const drawRunAfter = (name) => {
+    const op = textByRowTag.get(textRowBySprite.get(name));
+    if (!op) return;
+    texts += 1;
+    drawText({
+      text: op.str, slot: op.slot ?? 1, x: op.x, y: op.y, w: op.maxW,
+      align: op.align, fill: op.color, shadow: op.shadow, alpha: op.alpha,
+    });
+  };
   for (const name of rop6ScreenRateSpriteOrder(sc.selected)) {
     const slots = slotsMap ? slotsMap.get(name) : null;
     const rect = st.cells[name];
     if (slots && rect) blitSteady(slots, 1, rect, tick);
+    drawRunAfter(name);
   }
   ctx2d.restore();
-  let texts = 0;
-  for (const op of ops) {
-    if (op.t !== 'text') continue;
-    texts += 1;
-    drawText({
-      text: op.str, slot: op.slot ?? 1, x: op.x, y: op.y, w: op.maxW,
-      align: op.align, fill: op.color, alpha: op.alpha,
-    });
-  }
   return { imgPx, texts };
 }

@@ -298,9 +298,8 @@ const ROP5_PS_BLEND_COMPOSITE = Object.freeze({
   // This map entry is additive only: `ROP5_PS_BLEND_MODES[7]` stays
   // `vivid-light` (the unit-pinned link-blend selector name).
   difference: 'difference',
-  // Canvas2D has no native vivid-light composite; the engine's Photoshop
-  // selector 7 is pinned to hard-light by PG-30/31.
-  'vivid-light': 'hard-light',
+  // 'vivid-light' (selector 7) has no Canvas2D composite: paintRoP5Part
+  // blends it per-pixel via rop5VividLightChannel instead of this map.
 });
 
 /** Split an ABGR tint word (`0xAABBGGRR`, `FillSpriteFx @0x1911fe`) into [r,g,b]. */
@@ -330,8 +329,8 @@ export function rop5ApplyTintToPixels(data, tintColor) {
   return data;
 }
 
-/** Photoshop vivid-light channel (blend = source). Exposed for the seam
- *  painter/tests; Canvas2D has no native vivid-light composite. */
+/** Photoshop vivid-light channel (blend = source). Used by
+ *  paintRoP5Part's per-pixel vivid-light composite (no Canvas2D native). */
 export function rop5VividLightChannel(base, blend) {
   const b = Math.max(0, Math.min(1, base));
   const s = Math.max(0, Math.min(1, blend));
@@ -623,21 +622,167 @@ export function paintRoP5Frame(ctx, plan, assets) {
   return paintFrameEntriesDirectly(ctx, entries);
 }
 
-function applyRoP5PartTransforms(ctx, part, fx, { cx, cy, flipX, flipY }) {
+/** Ordered pivot steps for one part (scale/rotate tags + flip). */
+function partTransformSteps(part, fx, { cx, cy, flipX, flipY }) {
+  const steps = [];
   for (const t of fx.transforms) {
     const isScale = t.kind === 'scale';
     const px = isScale ? (t.tag === 0x101 ? part.x : cx) : (t.tag === 0x04000002 ? cx : part.x);
     const py = isScale ? (t.tag === 0x101 ? part.y : cy) : (t.tag === 0x04000002 ? cy : part.y);
-    ctx.translate(px, py);
-    if (isScale) ctx.scale(t.sx / 100, t.sy / 100);
-    else if (t.kind === 'rotate') ctx.rotate((t.deg * Math.PI) / 180);
-    ctx.translate(-px, -py);
+    steps.push({
+      px, py,
+      scale: isScale ? { x: t.sx / 100, y: t.sy / 100 } : null,
+      rotate: isScale ? 0 : (t.deg * Math.PI) / 180,
+    });
   }
   if (flipX || flipY) {
-    ctx.translate(cx, cy);
-    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
-    ctx.translate(-cx, -cy);
+    steps.push({ px: cx, py: cy, scale: { x: flipX ? -1 : 1, y: flipY ? -1 : 1 }, rotate: 0 });
   }
+  return steps;
+}
+
+function applyRoP5PartTransforms(ctx, part, fx, geom) {
+  for (const s of partTransformSteps(part, fx, geom)) {
+    ctx.translate(s.px, s.py);
+    if (s.scale) ctx.scale(s.scale.x, s.scale.y);
+    else if (s.rotate) ctx.rotate(s.rotate);
+    ctx.translate(-s.px, -s.py);
+  }
+}
+
+const IDENTITY_MATRIX = Object.freeze({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 });
+
+function matMul(m, n) {
+  return {
+    a: m.a * n.a + m.c * n.b,
+    b: m.b * n.a + m.d * n.b,
+    c: m.a * n.c + m.c * n.d,
+    d: m.b * n.c + m.d * n.d,
+    e: m.a * n.e + m.c * n.f + m.e,
+    f: m.b * n.e + m.d * n.f + m.f,
+  };
+}
+
+/** Local matrix of the part transforms (identity caller CTM assumed). */
+function partLocalMatrix(part, fx, geom) {
+  let m = { ...IDENTITY_MATRIX };
+  for (const s of partTransformSteps(part, fx, geom)) {
+    m = matMul(m, { ...IDENTITY_MATRIX, e: s.px, f: s.py });
+    if (s.scale) m = matMul(m, { a: s.scale.x, b: 0, c: 0, d: s.scale.y, e: 0, f: 0 });
+    else if (s.rotate) {
+      const c = Math.cos(s.rotate);
+      const sn = Math.sin(s.rotate);
+      m = matMul(m, { a: c, b: sn, c: -sn, d: c, e: 0, f: 0 });
+    }
+    m = matMul(m, { ...IDENTITY_MATRIX, e: -s.px, f: -s.py });
+  }
+  return m;
+}
+
+function readCtxMatrix(ctx) {
+  if (typeof ctx?.getTransform !== 'function') return null;
+  let t;
+  try { t = ctx.getTransform(); } catch { return null; }
+  if (!t) return null;
+  const num = (v, dflt) => (Number.isFinite(v) ? v : dflt);
+  return { a: num(t.a, 1), b: num(t.b, 0), c: num(t.c, 0), d: num(t.d, 1), e: num(t.e, 0), f: num(t.f, 0) };
+}
+
+/** Integer device-pixel bounds of a rect under a matrix, canvas-clamped. */
+function deviceBounds(m, x, y, w, h, ctx) {
+  const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]];
+  const px = corners.map(([cx, cy]) => m.a * cx + m.c * cy + m.e);
+  const py = corners.map(([cx, cy]) => m.b * cx + m.d * cy + m.f);
+  let bx = Math.floor(Math.min(...px));
+  let by = Math.floor(Math.min(...py));
+  let br = Math.ceil(Math.max(...px));
+  let bb = Math.ceil(Math.max(...py));
+  const cw = ctx?.canvas?.width;
+  const ch = ctx?.canvas?.height;
+  if (Number.isFinite(cw) && Number.isFinite(ch) && cw > 0 && ch > 0) {
+    bx = Math.max(0, bx); by = Math.max(0, by);
+    br = Math.min(cw, br); bb = Math.min(ch, bb);
+  }
+  return { x: bx, y: by, w: Math.max(0, br - bx), h: Math.max(0, bb - by) };
+}
+
+/** W3C separable vivid-light composite over the destination pixels. */
+function blendVividLightPixels(dstData, srcData, globalAlpha) {
+  const clamp255 = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  for (let i = 0; i + 3 < dstData.length && i + 3 < srcData.length; i += 4) {
+    const sa = (srcData[i + 3] / 255) * globalAlpha;
+    if (sa <= 0) continue;
+    for (let c = 0; c < 3; c += 1) {
+      const blended = rop5VividLightChannel(dstData[i + c] / 255, srcData[i + c] / 255) * 255;
+      dstData[i + c] = clamp255(dstData[i + c] * (1 - sa) + blended * sa);
+    }
+    dstData[i + 3] = clamp255(dstData[i + 3] * (1 - sa) + srcData[i + 3] * globalAlpha);
+  }
+}
+
+function vividImageDataLike(sctx, w, h, data) {
+  const img = typeof sctx.createImageData === 'function'
+    ? sctx.createImageData(w, h)
+    : { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+  if (data) img.data.set(data);
+  return img;
+}
+
+/** Write blended pixels back at device bounds (clip-safe 'copy' draw). */
+function writeVividBack(ctx, scratch, bounds, dstImg) {
+  if (typeof ctx.setTransform === 'function' && typeof ctx.drawImage === 'function') {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'copy';
+    if ('filter' in ctx) ctx.filter = 'none';
+    ctx.drawImage(scratch, 0, 0, bounds.w, bounds.h, bounds.x, bounds.y, bounds.w, bounds.h);
+  } else {
+    ctx.putImageData(dstImg, bounds.x, bounds.y);
+  }
+}
+
+/**
+ * Real per-pixel vivid-light part paint: render the (tinted) part onto a
+ * scratch canvas under the full device CTM, blend it over the destination
+ * device pixels with rop5VividLightChannel, and write the result back
+ * (clip-respecting 'copy' blit, or putImageData where no setTransform).
+ */
+function paintVividLightPart(ctx, part, drawable, fx, geom) {
+  if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') {
+    throw rop5SpriteError(
+      'rop5sprite: vivid-light blend needs a pixel-readback context (getImageData/putImageData)',
+      { blend: fx.blend },
+    );
+  }
+  const { x, y, w, h } = geom;
+  if (w <= 0 || h <= 0) return 0;
+  const art = tintDrawable(drawable, w, h, fx.tintColor, ctx);
+  applyRoP5PartTransforms(ctx, { ...part, x, y }, fx, geom);
+  const full = readCtxMatrix(ctx) ?? partLocalMatrix(part, fx, geom);
+  const bounds = deviceBounds(full, x, y, w, h, ctx);
+  if (bounds.w <= 0 || bounds.h <= 0) return 1;
+  const scratch = scratchCanvas(bounds.w, bounds.h, ctx);
+  const sctx = scratch && typeof scratch.getContext === 'function' ? scratch.getContext('2d') : null;
+  if (!sctx || typeof sctx.drawImage !== 'function' || typeof sctx.getImageData !== 'function'
+    || typeof sctx.putImageData !== 'function') {
+    throw rop5SpriteError('rop5sprite: vivid-light blend needs a scratch canvas context', { blend: fx.blend });
+  }
+  if (typeof sctx.setTransform === 'function') sctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (typeof sctx.clearRect === 'function') sctx.clearRect(0, 0, bounds.w, bounds.h);
+  if ('filter' in sctx) sctx.filter = fx.gray > 0 ? `grayscale(${Math.min(100, Math.max(0, fx.gray))}%)` : 'none';
+  if (typeof sctx.setTransform === 'function' && typeof sctx.transform === 'function') {
+    sctx.setTransform(1, 0, 0, 1, -bounds.x, -bounds.y);
+    sctx.transform(full.a, full.b, full.c, full.d, full.e, full.f);
+  }
+  sctx.globalAlpha = 1;
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.drawImage(art, x, y, w, h);
+  const srcData = sctx.getImageData(0, 0, bounds.w, bounds.h).data;
+  const dstImg = ctx.getImageData(bounds.x, bounds.y, bounds.w, bounds.h);
+  blendVividLightPixels(dstImg.data, srcData, Math.min(1, Math.max(0, fx.alpha / 100)));
+  sctx.putImageData(vividImageDataLike(sctx, bounds.w, bounds.h, dstImg.data), 0, 0);
+  writeVividBack(ctx, scratch, bounds, dstImg);
+  return 1;
 }
 
 const TINT_CANVAS_CACHE = new WeakMap();
@@ -713,11 +858,6 @@ function paintRoP5Part(ctx, part, drawable) {
   ctx.save();
   try {
     ctx.globalAlpha = Math.min(1, Math.max(0, fx.alpha / 100));
-    const comp = fx.blend ? ROP5_PS_BLEND_COMPOSITE[fx.blend] : null;
-    if (comp) ctx.globalCompositeOperation = comp;
-    if (fx.gray > 0 && 'filter' in ctx) {
-      ctx.filter = `grayscale(${Math.min(100, Math.max(0, fx.gray))}%)`;
-    }
     const flipX = (part.flip & 1) !== 0 || (fx.flags & 0x4) !== 0;
     const flipY = (part.flip & 2) !== 0 || (fx.flags & 0x8) !== 0;
     // Anchor = dst top-left; engine flips, scales (0x100), and rotates (0x04000002)
@@ -728,7 +868,14 @@ function paintRoP5Part(ctx, part, drawable) {
     const h = Math.max(0, Math.round(part.imgH));
     const cx = x + w * 0.5;
     const cy = y + h * 0.5;
-    applyRoP5PartTransforms(ctx, { ...part, x, y }, fx, { cx, cy, flipX, flipY });
+    const geom = { x, y, w, h, cx, cy, flipX, flipY };
+    if (fx.blend === 'vivid-light') return paintVividLightPart(ctx, part, drawable, fx, geom);
+    const comp = fx.blend ? ROP5_PS_BLEND_COMPOSITE[fx.blend] : null;
+    if (comp) ctx.globalCompositeOperation = comp;
+    if (fx.gray > 0 && 'filter' in ctx) {
+      ctx.filter = `grayscale(${Math.min(100, Math.max(0, fx.gray))}%)`;
+    }
+    applyRoP5PartTransforms(ctx, { ...part, x, y }, fx, geom);
     const art = tintDrawable(drawable, w, h, fx.tintColor, ctx);
     // Exactly one destination blit per part: the tint (when present) is baked
     // into the cached scratch canvas, never extra edge blits on the target.

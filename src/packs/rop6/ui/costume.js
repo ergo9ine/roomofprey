@@ -198,14 +198,15 @@ export const ROP6_COS_ROLES = Object.freeze([
   { role: 'char-arrows', offsets: [10848, 10880], id16: [82, 83], dirs: ['prev', 'next'], cite: 'P6-AD: 10848=@0x2a60 m_pnlTouch_CharacterList_LeftBtn -> OnTouchEvt_CharacterList_LeftBtn @0x182710 (bind @0x180f96) / 10880=@0x2a80 Right -> @0x182744 (@0x180faa); twins m_sgCharacterList_* members +0x1ac/+0x1b0' },
 ]);
 
-export function createRoP6CostumeStore({ charCount = 1, theater = false } = {}) {
+export function createRoP6CostumeStore({ charCount = 1, theater = true } = {}) {
   if (!Number.isInteger(charCount) || charCount < 0) {
     throw rop6UiError('cos-char-count', `charCount ${String(charCount)} must be a non-negative integer`);
   }
   // Theater-device mode (round 10 step c): the T build stubs GetCosBuyState
   // to always-2 (T @0x1a2e44: `movs r0,#2; bx lr` = bytes 02 20 70 47,
   // verified in libmyst2.theater.5579f076.arm32), so every buy-state read
-  // is owned and the unowned leg is dead. Default false = O behavior.
+  // is owned and the unowned leg is dead. Default true = T behavior;
+  // pass { theater: false } for the O pool semantics.
   const slots = ROP6_COS.slotPerChar * charCount;
   const wear = new Int32Array(slots).fill(ROP6_COS.freshWear); // GS+0x33c fresh memset 0
   const buy = new Int32Array(slots).fill(ROP6_COS.freshBuy); // GS+0x340 fresh memset -1

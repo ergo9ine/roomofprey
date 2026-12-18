@@ -964,6 +964,68 @@ export const ROP5_CHOICE_ROWS = Object.freeze({
   ]),
 });
 
+/** Form 18 (`cBaseFormSelectTwo`) id word. */
+export const ROP5_FORM_SELECT_TWO = 18;
+/** Form 19 (`cBaseFormSelectThree`) id word. */
+export const ROP5_FORM_SELECT_THREE = 19;
+
+/**
+ * SelectTwo form 18 wiring (`cBaseFormSelectTwo::OnConstruct` thunks
+ * 0x102d04..0x102d7c; driver `cFormSelectTwo`). Reg 62 `_pnlInfoBut`
+ * ACT opens the event-info pause (flags +0x19d/+0x19e, ETimerPause,
+ * sound 72 @0x1444e0); regs 63/64 are the intuition buttons.
+ */
+export const SELECT_TWO_WIRING = Object.freeze([
+  Object.freeze({ reg: 6, ev: 3, panel: 'pnlAns0Text', code: 0x102d04 }),
+  Object.freeze({ reg: 13, ev: 3, panel: 'pnlAns1Text', code: 0x102d10 }),
+  Object.freeze({ reg: 26, ev: 3, panel: 'pnlTalkBox_B', code: 0x102d1c }),
+  Object.freeze({ reg: 27, ev: 3, panel: 'pnlTalkBox_S', code: 0x102d28 }),
+  Object.freeze({ reg: 31, ev: 3, panel: 'pnlTimerNum', code: 0x102d34 }),
+  Object.freeze({ reg: 36, ev: 3, panel: 'pnlIntuitionItem_Count', code: 0x102d40 }),
+  Object.freeze({ reg: 60, ev: 1, panel: 'pnlTouchAns0', code: 0x102d4c }),
+  Object.freeze({ reg: 61, ev: 1, panel: 'pnlTouchAns1', code: 0x102d58 }),
+  Object.freeze({ reg: 62, ev: 1, panel: 'pnlInfoBut', code: 0x102d64 }),
+  Object.freeze({ reg: 63, ev: 1, panel: 'pnlTouch_IntuitionBtn1', code: 0x102d70 }),
+  Object.freeze({ reg: 64, ev: 1, panel: 'pnlTouch_IntuitionBtn2', code: 0x102d7c }),
+]);
+
+/**
+ * SelectThree form 19 wiring (`cBaseFormSelectThree::OnConstruct` thunks
+ * 0x102eb8..0x102f54; driver `cFormSelectThree`). Reg 80 `_pnlInfoBut`
+ * mirrors form 18 (+0x1e5/+0x1e8, sound 72 @0x1452cc).
+ */
+export const SELECT_THREE_WIRING = Object.freeze([
+  Object.freeze({ reg: 7, ev: 3, panel: 'pnlAns0Text', code: 0x102eb8 }),
+  Object.freeze({ reg: 14, ev: 3, panel: 'pnlAns1Text', code: 0x102ec4 }),
+  Object.freeze({ reg: 21, ev: 3, panel: 'pnlAns2Text', code: 0x102ed0 }),
+  Object.freeze({ reg: 34, ev: 3, panel: 'pnlTalkBox_B', code: 0x102edc }),
+  Object.freeze({ reg: 35, ev: 3, panel: 'pnlTalkBox_S', code: 0x102ee8 }),
+  Object.freeze({ reg: 39, ev: 3, panel: 'pnlTimerNum', code: 0x102ef4 }),
+  Object.freeze({ reg: 43, ev: 3, panel: 'pnlIntuitionItem_Count', code: 0x102f00 }),
+  Object.freeze({ reg: 77, ev: 1, panel: 'pnlTouchAns0', code: 0x102f0c }),
+  Object.freeze({ reg: 78, ev: 1, panel: 'pnlTouchAns1', code: 0x102f18 }),
+  Object.freeze({ reg: 79, ev: 1, panel: 'pnlTouchAns2', code: 0x102f24 }),
+  Object.freeze({ reg: 80, ev: 1, panel: 'pnlInfoBut', code: 0x102f30 }),
+  Object.freeze({ reg: 81, ev: 1, panel: 'pnlTouch_IntuitionBtn1', code: 0x102f3c }),
+  Object.freeze({ reg: 82, ev: 1, panel: 'pnlTouch_IntuitionBtn2', code: 0x102f48 }),
+  Object.freeze({ reg: 83, ev: 1, panel: 'pnlTouch_IntuitionBtn3', code: 0x102f54 }),
+]);
+
+/** Native `_pnlInfoBut` touch rect: Form 18 reg 62 / Form 19 reg 80 (`1_17.bin`/`1_18.bin`, both {0,0,160,80}). */
+export const ROP5_CHOICE_INFO_RECT = Object.freeze({ x: 0, y: 0, w: 160, h: 80 });
+
+/** The native info-button rect for a select mode (mode 0 = two answers, 1 = three). */
+export function rop5ChoiceInfoRect(_mode) {
+  return ROP5_CHOICE_INFO_RECT;
+}
+
+/** Wiring table for the select forms (18/19). */
+export function rop5SelectWiringFor(formId) {
+  if (formId === ROP5_FORM_SELECT_TWO) return SELECT_TWO_WIRING;
+  if (formId === ROP5_FORM_SELECT_THREE) return SELECT_THREE_WIRING;
+  return null;
+}
+
 /**
  * Create a choice state (`SetSelectStart` + Q + answers).
  * `timerSec` <= 0 -> no timer (`ble` `@0x147548`); else `timerMs`.
@@ -1003,7 +1065,11 @@ export function confirmRoP5Choice(st, index, opts = {}) {
   if (!Number.isInteger(index) || index < 0 || index >= st.answers.length) {
     fail('dialogue/choice-index', `index ${index}`);
   }
-  if (opts.rowVisible === false) {
+  // A row whose answer was never set (empty text / visible:false) keeps
+  // its panel hidden (bit15), so confirming it is the denied SelectAns.
+  const answer = st.answers[index];
+  if (opts.rowVisible === false || answer?.visible === false
+    || typeof answer?.text !== 'string' || answer.text.length === 0) {
     return { ok: false, denied: 'hidden', sound: ROP5_CHOICE_SOUND_DENIED };
   }
   st.selection = index;

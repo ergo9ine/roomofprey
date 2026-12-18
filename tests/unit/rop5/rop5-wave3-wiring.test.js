@@ -14,6 +14,15 @@ import {
 import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';
 import { rop5TitlePlaySfxEl } from '../../../src/packs/rop5/host/boot-title.js';
 import { rop5BuildRouteModel } from '../../../src/packs/rop5/host/title-router.js';
+import {
+  rop5PlayOpenInvenDrawer, rop5PlayCloseInvenDrawer, rop5PlayInvenTouch,
+} from '../../../src/packs/rop5/host/boot-play-input.js';
+import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const WIRING_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 function makeTables() {
   const strings = [];
@@ -348,4 +357,203 @@ test('wave3-wiring 6: rop5BuildRouteModel cleared sets completion and zero-arg p
   const withCompletion = rop5BuildRouteModel(tables, { completion: { 0: 55, 1: 66 }, curChapter: 3 });
   assert.equal(byIndex(withCompletion, 0).completion, 55);
   assert.equal(byIndex(withCompletion, 1).completion, 66);
+});
+
+test('m2-p5: ending replay tap dispatches replay-start and refuses an unproven node by name', () => {
+  const tables = makeTables();
+  const router = createRoP5FormRouter({
+    forms: makeForms(),
+    surface: { width: 960, height: 640 },
+    tables,
+    extra: buildRoP5ExtraState(tables, true),
+  });
+  assert.equal(router.open('extra', { origin: 'route' }).opened, true);
+  const medallion = (router.rowsOf('extra') ?? []).find((r) => r.kind === 'medallion' && r.category === 0);
+  assert.ok(medallion, 'ending medallion exists on the hub');
+  tap(router, medallion.rect);
+  for (let i = 0; i < ROP5_EXTRA_CLOSE_TICKS; i += 1) router.tick();
+  const item = (router.rowsOf('extra') ?? []).find((r) => r.kind === 'item' && r.id === 0);
+  assert.ok(item?.unlocked, 'first ending row unlocked');
+  tap(router, item.hitRect ?? item.rect);
+  const replay = (router.rowsOf('extra') ?? []).find((r) => r.kind === 'replay');
+  assert.ok(replay, 'selected ending shows the replay row');
+  assert.equal(replay.reg, 26, 'replay row carries the native Form 49 reg');
+  tap(router, replay.rect);
+  const log = router.logOf();
+  assert.ok(log.some((e) => e.fx === 'extra-replay' && e.index === 0), 'extra-replay record kept');
+  assert.ok(log.some((e) => e.fx === 'replay-start' && e.index === 0 && e.node === null), 'replay-start dispatched');
+  assert.ok(
+    log.some((e) => e.fx === 'refusal' && String(e.reason).includes('rop5-extra-replay-node-unproven')),
+    'SET_12 carries no chapter field, so the node refuses by name (never guessed)',
+  );
+  const enterGame = router.takeEnterGame?.() ?? null;
+  assert.ok(enterGame, 'host transition published for the session drain');
+  assert.equal(enterGame.replayEnding, 0);
+  assert.equal(enterGame.runVia, 0x183a10);
+});
+
+test('wave3-wiring 7: collection detail reports Form 15 and CancelBtn closes it with sound 36', () => {
+  const tables = makeTables();
+  const sounds = [];
+  const router = createRoP5FormRouter({
+    forms: makeForms(),
+    surface: { width: 960, height: 640 },
+    tables,
+    collection: buildRoP5CollectionState(tables, (_cat, idx) => idx < 2),
+    audio: {
+      playUiSound: (id) => { sounds.push(id); },
+      playAudioEvent: () => {},
+      playBgmBySheetId: () => {},
+    },
+  });
+  assert.equal(router.open('collection', { origin: 'route' }).opened, true);
+  const tabRow = (router.rowsOf('collection') ?? []).find((r) => r.kind === 'tab');
+  assert.ok(tabRow, 'intro carries the category tab rows');
+  tap(router, tabRow.rect);
+  for (let i = 0; i < 10; i += 1) router.tick();
+  assert.equal(router.collectionViewOf()?.tab, 'character', 'tab switch commits to Character');
+  const itemRow = (router.rowsOf('collection') ?? []).find((r) => r.kind === 'item' && r.unlocked);
+  assert.ok(itemRow, 'character list carries an unlocked item row');
+  tap(router, itemRow.rect);
+  assert.equal(router.collectionViewOf()?.tab, 'detail', 'item tap opens the detail reader');
+  assert.equal(router.stackOf().at(-1)?.formId, 15, 'detail stack reports the standalone Form 15');
+  const cancelRow = (router.rowsOf('collection') ?? []).find((r) => r.kind === 'cancel');
+  assert.ok(cancelRow, 'detail carries the cancel row');
+  tap(router, cancelRow.rect);
+  assert.ok(sounds.includes(36), 'Form 15 CancelBtn plays ui_sound 36');
+  assert.ok(
+    router.logOf().some((e) => e.fx === 'collection-detail-close' && e.formId === 15),
+    'detail close published for Form 15',
+  );
+  assert.equal(router.collectionViewOf(), null, 'detail cancel closes the collection screen');
+  assert.ok(!router.stackOf().some((f) => f.screen === 'collection'), 'collection popped after detail cancel');
+});
+
+test('wave3-wiring 8: worldmap opens in entry state and settles at tick 36 with the entry music leg', () => {
+  const tables = makeTables();
+  const audioCalls = [];
+  const router = createRoP5FormRouter({
+    forms: makeForms(),
+    surface: { width: 960, height: 640 },
+    tables,
+    audio: {
+      playUiSound: () => {},
+      playAudioEvent: (e) => { audioCalls.push(e.k === 'evtPlaySound' ? `evt:${e.id}` : e.k); },
+      playBgmBySheetId: (id) => { audioCalls.push(`bgm:${id}`); },
+    },
+  });
+  const model = {
+    entries: [{ loc: 0, mapNo: 0, second: 0, unlocked: true }],
+    pins: [{ x: 480, y: 320 }],
+    cursor: 0,
+  };
+  assert.equal(router.vmOpen('worldmap', model).opened, true);
+  assert.equal(router.vmViewOf('worldmap')?.state, 1, 'worldmap opens in the entry state');
+  for (let i = 0; i < 35; i += 1) router.tick();
+  assert.equal(router.vmViewOf('worldmap')?.state, 1, 'still entering before tick 36');
+  assert.deepEqual(audioCalls, [], 'no entry music during the fade-in');
+  router.tick();
+  assert.equal(router.vmViewOf('worldmap')?.state, 0, 'settles to rest at tick 36');
+  assert.deepEqual(
+    audioCalls,
+    ['chStopBgm', 'chStopBgm', 'evt:11', 'chStopBgm', 'bgm:11'],
+    'entry settle plays stop/stop/evt11/stop/bgm11 through the audio host',
+  );
+});
+
+test('wave3-wiring 9: router noteHostForm + host Form 3 drawer toggle emit form lifecycle through onLog', () => {
+  const notes = [];
+  const router = createRoP5FormRouter({
+    forms: makeForms(),
+    surface: { width: 960, height: 640 },
+    onLog: (entry) => { notes.push(entry); },
+  });
+  assert.equal(router.noteHostForm(3, true, 'itembut'), true);
+  assert.equal(router.noteHostForm(3, false, 'use'), true);
+  assert.ok(notes.some((e) => e.fx === 'host-form-open' && e.formId === 3 && e.via === 'itembut'));
+  assert.ok(notes.some((e) => e.fx === 'host-form-close' && e.formId === 3 && e.via === 'use'));
+  assert.ok(router.logOf().some((e) => e.fx === 'host-form-open' && e.formId === 3));
+  // Refusals by name: no record for a non-form id.
+  const before = notes.length;
+  assert.equal(router.noteHostForm(0, true), false);
+  assert.equal(router.noteHostForm(77, true), false);
+  assert.equal(router.noteHostForm('3', true), false);
+  assert.equal(notes.length, before, 'refused ids publish nothing');
+
+  // Host drawer lane: open (explicit zeroed guest belt snapshot) ->
+  // arrow tap (host plays sound 15) -> center use tap closes through
+  // the same router lane. Reopen + explicit close round-trips again.
+  const tables = parseRoP5Tables(new Uint8Array(
+    fs.readFileSync(path.join(WIRING_ROOT, 'public', 'assets5', 'blobs', 'xlsx.png', 'container.bin')),
+  ));
+  const sounds = [];
+  const drawerNotes = [];
+  const drawerRouter = createRoP5FormRouter({
+    forms: makeForms(),
+    surface: { width: 960, height: 640 },
+    tables,
+    onLog: (entry) => { drawerNotes.push(entry); },
+    audio: { playUiSound: (id) => { sounds.push(id); }, playAudioEvent: () => {}, playBgmBySheetId: () => {} },
+  });
+  const guestBelt = {
+    slots: Array.from({ length: 15 }, () => 0),
+    imgSets: Array.from({ length: 15 }, () => -1),
+    curSlot: 0,
+    curItem: 0,
+  };
+  const rt = {
+    item: {
+      snapshot: () => ({ slots: Array.from({ length: 15 }, () => -1), imgSets: Array.from({ length: 15 }, () => -1), curSlot: 0, curItem: 0 }),
+      setCurSelItemSlotIdx: () => {},
+      useSpecificItem: () => {},
+      setPassChar: () => {},
+    },
+    tables,
+    surface: { width: 960, height: 640 },
+    hudState: { passArt: 'rest' },
+    eventLog: [],
+    invenDrawer: null,
+    invenCapture: null,
+    invenForm: null,
+    invenFormPromise: null,
+    fetchBytes: null,
+    mount: null,
+    gameSwitch: null,
+    audio: { playUiSound: (id) => { sounds.push(id); } },
+    router: drawerRouter,
+    frozenPlay: (value) => value,
+  };
+  rt.closeInvenDrawer = (via) => rop5PlayCloseInvenDrawer(rt, via);
+  const tapDrawer = (rect) => {
+    const x = rect.x + Math.max(1, Math.floor(rect.w / 2));
+    const y = rect.y + Math.max(1, Math.floor(rect.h / 2));
+    rop5PlayInvenTouch(rt, { phase: 'press', x, y, seq: 1 });
+    return rop5PlayInvenTouch(rt, { phase: 'release', x, y, seq: 2 });
+  };
+
+  const opened = rop5PlayOpenInvenDrawer(rt, 'itembut', { itemSnapshot: guestBelt });
+  assert.equal(opened.status, 'drawer-open');
+  assert.equal(rt.invenDrawer?.open, true);
+  assert.ok(drawerNotes.some((e) => e.fx === 'host-form-open' && e.formId === 3), 'drawer open notes Form 3');
+
+  const arrowRect = rt.invenDrawer.rects.RArrowTouch ?? rt.invenDrawer.rects.RArrow;
+  assert.ok(arrowRect, 'drawer model carries the right-arrow touch rect');
+  const arrowHit = tapDrawer(arrowRect);
+  assert.equal(arrowHit?.verb, 'inven-select');
+  assert.deepEqual(sounds, [15], 'arrow select plays UI sound 15 inside the host');
+
+  const centerRect = rt.invenDrawer.rects.centerTouch ?? rt.invenDrawer.rects.centerItem;
+  const centerHit = tapDrawer(centerRect);
+  assert.equal(centerHit?.verb, 'inven-use', 'center tap uses the selected item');
+  assert.equal(rt.invenDrawer, null, 'use verdict closes the drawer');
+  assert.ok(drawerNotes.some((e) => e.fx === 'host-form-close' && e.formId === 3), 'use close notes Form 3');
+
+  assert.equal(rop5PlayOpenInvenDrawer(rt, 'itembut', { itemSnapshot: guestBelt }).status, 'drawer-open');
+  assert.equal(rop5PlayCloseInvenDrawer(rt, 'cancel'), true);
+  assert.equal(rop5PlayCloseInvenDrawer(rt, 'cancel'), false, 'second close is a no-op');
+  assert.equal(
+    drawerNotes.filter((e) => e.fx === 'host-form-close' && e.formId === 3).length,
+    2,
+    'exactly one close note per genuine drawer teardown',
+  );
 });

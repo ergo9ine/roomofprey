@@ -5,7 +5,7 @@
 >
 > ※ 후보 목록 아래 '항목별 위치'의 파일 경로는 Wave 4 모듈 경로(`src/packs/rop1|2|3/...`)로 표기했으며, 행 번호는 이관 전 구 파일 기준 기록이다.
 
-팩3(검은방 3) 클린룸 감사에서 **원본 APK 자체의 버그로 보이는 동작**을 모은 문서다. `strict-original` 모드에서는 105개 항목 모두를 원본 그대로 재현하며, 2026-11-28 4차 클린룸 감사 기준 105/105 전체 판정(`Approved ROP3-B01..ROP3-B32` 100건 / `keep-native` 5건)은 [승인된 원본 동작 개선](rop3-original-bug-fixes.md)에 확정·기록되어 있다. (2026-11-26 3차 기준 78/78 — `Approved ROP3-B01..ROP3-B22` 29건 / `keep-native` 49건 — 에서 4차에 27건 추가, 44건 `keep-native`->`Approved` 승격.)
+팩 3의 원본 APK에서 재현한 문제와 처리 결과를 기록한다. 2026-12-18에 실플레이와 원본 대조로 3건을 추가해 **108건 중 103건을 보정하고 5건을 원본대로 유지**한다. `patched`에서 적용하는 35개 규칙과 각 후보의 대응은 [승인된 원본 동작 개선](rop3-original-bug-fixes.md)에 있다. `strict-original`에서는 108건 모두 원래 동작을 따른다.
 
 - 보정하기로 하면 해당 항목을 [승인된 원본 동작 개선](rop3-original-bug-fixes.md) 표에 ROP3-Bxx로 올리고, 코드의 `ORIGINAL-BUG <ID>` 표시 지점을 보정안대로 고친다.
 - 이미 승인되어 포트가 원본과 다르게 동작하는 항목(사용자 결정 D1: 서버 화면의 로컬 오프라인 응답)은 이 문서에 넣지 않는다. 승인된 보정은 [승인된 원본 동작 개선](rop3-original-bug-fixes.md)에 감사 항목 ID와 함께 기록한다.
@@ -15,7 +15,7 @@
 
 > **2026-11-28 4차 행동-전용 분류 완료 (105/105)**: 승인(Approved, `ROP3-B01`..`ROP3-B32`) **100건** + 원본 유지(`keep-native`) **5건** = **105건** 전체 판정 완료 (2026-11-25 76건 + 2026-11-26 3차 2건 `S12-K01 (3차)`·`S13-K01 (3차)` + 2026-11-28 4차 신규 27건, 44건 `keep-native`->`Approved` 승격(`ROP3-B23`..`ROP3-B32`), 플랫폼/오프라인 결정 D1 별도). 상세 보정 위치·정책은 [승인된 원본 동작 개선](rop3-original-bug-fixes.md) 및 `src/packs/rop3/core/patches/policy.js` 참고.
 
-| ID | 항목 | 원본 동작 | 버그로 보는 이유 | 현재 포트 | 보정안 | 2026-11-28 판정 |
+| ID | 항목 | 원본 동작 | 버그로 보는 이유 | 현재 포트 | 보정안 | 판정 |
 |---|---|---|---|---|---|---|
 | P3L3-01 | 인게임 진입 전 콜드 상태에서 TimeLine_OnMsgOpen 진입 시 _bInGame 검사 없이 GameFrame_PlaytimePause(1)이 호출되어 플레이타임이 99:59:59로 고정되고 미션 9·랭킹 기록·컬렉션 달성률이 오염됨 | 한 번도 본편 로더(LoadFrame_Process+0x9c @0x6d968 -> GameFrame_PlaytimeStart @0x4fd30)를 거치지 않은 콜드 프로세스에서는 _gameFrame+0x68(일시정지 플래그)이 0이고 _gameFrame+0x60(시작 시각 스탬프)도 0이다. 타이틀 환경설정(OptMainMenu_OnMsgOpen(1))에서 키 '3'으로 시스템 메뉴(탭 4)까지 이동하는 모든 도달 가능한 콜드 경로는 탭 2(GameMenu_select @0x55cd0-@0x55cdc -> TimeLine_OnMsgOpen(0, 1) @0x54ef4)를 반드시 거치는데, TimeLine_OnMsgOpen은 _bInGame 검사 없이 GameData_incTimeLCnt @0x54f08와 GameFrame_PlaytimePause(1) @0x54fb4-@0x54fb8을 무조건 호출한다. 그 결과 GameFrame_PlaytimePause @0x4fc94가 _gameFrame+0x68을 0에서 1로 바꾸면서 MC_knlCurrentTime()(현재 Unix epoch 밀리초) - 0을 _lPlayTime에 더하고, 합산값이 8시간 임계값(0x1b77400)을 넘으므로 GameData_setMissionSwitch(9, 1) @0x4fcf4-@0x4fd00을 호출해 미션 9를 달성 처리한다. 뒤이어 시스템 메뉴 저장하기(GameData_saveType(0) -> GameData_saveKGameData @0x4e714)가 실행되면 GameFrame_PlaytimeForRank @0x4f7c4가 _lPlayTime을 0x15752618(359,999,000 ms = 99:59:59)로 클램프하여 저장하고, clearCnt == 1일 때는 _lRankTime까지 0x15752618로 덮어쓰며(@0x4e8cc), CollMain_checkCompPercent(0) @0x4e774가 추가된 미션 9 비트를 포함해 달성률(compPercent)을 재계산한다. | 컬렉션 메뉴에서도 열리는 MissionMenu_OnMsgOpen @0x87998은 0x87a40-0x87ad0에서 _bInGame != 0일 때만 GameFrame_PlaytimePause(1)을 호출하도록 가드되어 있는 반면, 본래 인게임 전용으로 설계된 TimeLine_OnMsgOpen에는 _bInGame 가드가 누락되어 있다. 이로 인해 타이틀 환경설정 단축키 우회 경로로 타임라인 탭을 스쳐 지나가기만 해도 시작된 적 없는 타이머 스탬프(0) 기준의 epoch 시각이 누적 플레이타임에 더해져 플레이타임이 최대치(99:59:59)로 고정되고 8시간 플레이 미션(미션 9)과 1회차 클리어 랭킹 시간 기록까지 비정상적으로 변조된다. | patched: ROP3-B01 보정 / strict-original: 원본 재현 | MissionMenu_OnMsgOpen @0x87a40과 동일하게 인게임 진입 전(!rop3GameStarted, _bInGame == 0)에는 TimeLine_OnMsgOpen이 콜드 상태의 플레이타임 시계에 현재 시각(Date.now())을 합산하거나 미션 9를 해금하지 않도록 차단한다. | `Approved (ROP3-B01)` |
 | S01-13 | 대사 속도 테이블이 3바이트뿐인데 범위 검사 없이 인덱싱해 속도 254에서 인접 데이터를 읽음 | setCurLineLength @0x48290이 TALK_SPEED 3바이트 테이블(@0xa805c)을 속도 제어 바이트로 인덱싱합니다. 배포 대사에 있는 아포스트로피-점("'")은 254로, 테이블을 벗어나 인접 .data를 나눗수로 읽습니다. | 해당 문자가 들어간 대사에서 글자 공개 속도가 비정상적으로 빨라지거나 느려집니다. | 원본 그대로 재현 (keep-native) | 속도 값을 테이블 범위로 제한해야 합니다. | `keep-native` |
@@ -93,8 +93,8 @@
 | S22-01 (2차) | 팩 3 화면 원점이 반 여백을 FCVTZU로 잘라 1픽셀 한쪽으로 붙는다 | libmidas_bridge.so 0x1a9e64/0x1a9e74에서 float32 min(W/240, H/400)을 구하고, 0x1a9e88/0x1a9e98 FMADD로 남는 너비·높이를 한 번 반올림한 뒤 0x1a9ea0에서 절반으로 나눈다. 0x1a9eb8/0x1a9ec0 FCVTZU가 그 여백을 부호 없는 정수로 잘라 쿼드 원점으로 쓴다. 320x480의 X 여백 15.999994는 원점 15가 되고, 393x851은 위쪽 97(GL Y 99/754), 1001x800은 왼쪽 260이다. 481x801의 스케일된 크기는 480.6000061035156x801이다. | 거의 정수인 절반 여백을 버림해 프레임이 중앙에서 한 픽셀 벗어나고 남는 여백이 비대칭이 된다. 의도한 가운데 정렬로 보이지 않는다. | 원본 그대로 재현 (keep-native) | 그리기와 터치가 같은 분수 원점을 쓰도록, 잘린 정수 대신 float32 절반 여백을 그대로 원점으로 둔다. | `keep-native` |
 | S22-05 (2차) | HUD 두 번째 누름이 좌표는 두고 액트만 덮어 마지막 버튼이 열린다 | 대기 방에서 (140,380) 미션을 누른 뒤 다음 Process 전에 (175,380) 지도를 누르면 stuOnEvent(0x6e498)가 액트를 15003으로 덮고 MainFrame_setTouchPoint 0x6e120은 첫 좌표 (140,380)을 유지한다. GameFrame_checkTouchPoint 0x4f8a4가 키 57(0x39)을 넣어 지도가 열린다. | 한 누름의 좌표와 다른 누름의 액트가 같이 소비된다. 먼저 누른 미션이 아니라 나중에 누른 지도가 열린다. | patched: ROP3-B26 보정 / strict-original: 원본 재현 | 좌표를 받아들일 때만 그 누름의 액트를 저장한다. (140,380) 다음 (175,380)은 액트 15002와 키 55로 미션이 열린다. | `Approved (ROP3-B26)` |
 | S22-10 (2차) | 타임라인·키워드 릴리스가 다른 접점의 대기 액트를 함께 지운다 | MainFrame_PointRelease 0x6db20..0x6db70은 _isInKeyReleasedMenu가 켜져 있고 현재 키가 세로 방향(-1/-2/0x32/0x38)이면 KeyReleased(50)을 보낸다. TimeLine_KeyReleased 0x53f58은 _lMouseCTime을 0으로, 0x53f5c는 _iKeyCode를 -9999로 바꾸고 0x53f64에서 stuInitActCode 0x8fe18로 분기해 stu의 액트 슬롯을 -1로 지운다. KeywordMenu_KeyReleased 0x6b818/0x6b81c도 같은 두 값을 지우고 0x6b824에서 stuInitActCode로 분기한다. 이 슬롯은 접점별이 아니라 하나뿐이라, 첫 접점을 (223,277)에서 누른 채 Render를 지나 행1을 선택한 뒤 다음 Render 전에 둘째 접점 (17,282)(액트 15035)을 누르고 첫 접점을 떼면, 릴리스가 둘째 접점의 액트까지 지워 다음 Render는 행1을 그대로 둔다. | 한 접점을 떼는 동작이 아직 소비되지 않은 다른 접점의 누름을 조용히 취소한다. 플레이어가 두 손가락으로 이어서 조작하면 두 번째 입력이 사라지므로 의도한 접점별 입력 처리로 보이지 않는다. | patched: ROP3-B28 보정 / strict-original: 원본 재현 | 접점별 대기 액션을 유지해, 한 접점의 릴리스가 다른 접점의 DOWN을 지우지 않게 한다. 첫 접점을 떼도 둘째 접점의 액트 15035가 다음 Render에서 행5를 선택해야 한다. | `Approved (ROP3-B28)` |
-| S12-K01 (3차) | 키워드 목록 하단 출처 문자열 색상이 즉시 덮어써지고 마지막 1바이트가 잘려 그려짐 | KeywordMenu_drawBg(@0x6be3c, @0x6c3c8..@0x6c4c0)는 선택된 키워드의 방과 현재 미니맵 방이 일치하는지 검사해 HF_SetColor(0xcea35d 또는 0x959595)를 호출한 직후, @0x6c474에서 곧바로 HF_SetColor(0x353535)로 색상을 덮어쓰고 @0x6c48c(sub ip, r0, #1)에서 바이트 길이를 len - 1로 줄여 HF_DrawItemTextAnchorH2에 전달합니다. | 방 일치 여부에 따라 계산한 강조 색상이 그리기 직전에 고정 회색(0x353535)으로 덮어써져 무효화되고, 문자열 길이에서 1바이트를 빼 전달하여 출처 문자열의 끝 문자가 1바이트 절단됩니다. | patched: ROP3-B28 보정 / strict-original: 원본 재현 | @0x6c474의 중복 HF_SetColor(0x353535) 덮어쓰기를 제거하고 @0x6c48c에서 len - 1 대신 전체 바이트 길이 len을 전달해야 합니다(비파괴 시각 quirk로 원본 유지). | `Approved (ROP3-B28)` |
-| S13-K01 (3차) | Press·Release 미니게임에서 일시정지 중에도 스프라이트 프레임이 진행되고 게이지 배경을 != 100으로 비교함 | MiniGame_Press_Release_draw(@0x7b6d8, @0x7b960..@0x7ba54)는 팝업이나 감쇠 상태와 무관하게 그리기마다 s.spriteFrame = drawn + 1을 무조건 증가시키며(@0x7b9b4..@0x7b9bc), 게이지 배경 채우기 분기(@0x7ba1c)에서 s8(gauge) < 100이 아니라 s8(gauge) !== 100(cmp r3, #0x64)으로 비교합니다(슬롯 6..9 도달 가능). | 팝업 등으로 정지된 동안에도 매 프레임 캐릭터 애니메이션 프레임이 진행되고, 게이지가 100을 초과했을 때도 미만 판정과 달리 != 100 분기를 타 배경 채우기 폭 계산과 어긋납니다. | patched: ROP3-B32 보정 / strict-original: 원본 재현 | 팝업이 닫힌 활성 플레이 상태에서만 spriteFrame을 증가시키고, 배경 채우기 조건을 s8(gauge) < 100으로 제한해야 합니다(비파괴 시각 quirk로 원본 유지). | `Approved (ROP3-B32)` |
+| S12-K01 (3차) | 키워드 목록 하단 출처 문자열 색상이 즉시 덮어써지고 마지막 1바이트가 잘려 그려짐 | KeywordMenu_drawBg(@0x6be3c, @0x6c3c8..@0x6c4c0)는 선택된 키워드의 방과 현재 미니맵 방이 일치하는지 검사해 HF_SetColor(0xcea35d 또는 0x959595)를 호출한 직후, @0x6c474에서 곧바로 HF_SetColor(0x353535)로 색상을 덮어쓰고 @0x6c48c(sub ip, r0, #1)에서 바이트 길이를 len - 1로 줄여 HF_DrawItemTextAnchorH2에 전달합니다. | 방 일치 여부에 따라 계산한 강조 색상이 그리기 직전에 고정 회색(0x353535)으로 덮어써져 무효화되고, 문자열 길이에서 1바이트를 빼 전달하여 출처 문자열의 끝 문자가 1바이트 절단됩니다. | patched: ROP3-B28 보정 / strict-original: 원본 재현 | @0x6c474의 중복 HF_SetColor(0x353535) 덮어쓰기를 제거하고 @0x6c48c에서 len - 1 대신 전체 바이트 길이 len을 전달한다. | `Approved (ROP3-B28)` |
+| S13-K01 (3차) | Press·Release 미니게임에서 일시정지 중에도 스프라이트 프레임이 진행되고 게이지 배경을 != 100으로 비교함 | MiniGame_Press_Release_draw(@0x7b6d8, @0x7b960..@0x7ba54)는 팝업이나 감쇠 상태와 무관하게 그리기마다 s.spriteFrame = drawn + 1을 무조건 증가시키며(@0x7b9b4..@0x7b9bc), 게이지 배경 채우기 분기(@0x7ba1c)에서 s8(gauge) < 100이 아니라 s8(gauge) !== 100(cmp r3, #0x64)으로 비교합니다(슬롯 6..9 도달 가능). | 팝업 등으로 정지된 동안에도 매 프레임 캐릭터 애니메이션 프레임이 진행되고, 게이지가 100을 초과했을 때도 미만 판정과 달리 != 100 분기를 타 배경 채우기 폭 계산과 어긋납니다. | patched: ROP3-B32 보정 / strict-original: 원본 재현 | 팝업이 닫힌 활성 플레이 상태에서만 spriteFrame을 증가시키고, 배경 채우기 조건을 s8(gauge) < 100으로 제한한다. | `Approved (ROP3-B32)` |
 | S16-R4-01 (4차) | OptMainMenu -> NetMenu 게임 데이터 관리 NetMenu_dspClear @0x82468 복귀 시 타이틀/옵션 BGM 영구 무음 | 옵션에서 게임 데이터 관리 화면으로 진입했다가 NetMenu_dspClear로 복귀하면 타이틀/옵션 메뉴 BGM 트랙이 다시 시작되지 않고 무음 상태로 남음 | 복귀 경로에서 현재 타이틀 BGM 재생 재개 호출이 누락되어 메뉴 BGM이 영구히 무음이 됨 | patched: ROP3-B25 보정 / strict-original: 원본 재현 | NetMenu_dspClear 복귀 시 타이틀/옵션 BGM을 다시 재생해야 함 | `Approved (ROP3-B25)` |
 | S05-R4-01 (4차) | GameFrame_KeyReleased에서 _isDoubleClick 미초기화로 이후 단발 방향키에 40px 대시 잔류 | 물리 키를 떼면 GameFrame_KeyReleased가 _isDoubleClick을 지우지 않아 다음 단발 방향키 입력이 40px 대시로 이동함 | 키 릴리스 시 더블클릭 래치가 해제되지 않아 단일 방향키가 대시로 해석됨 | patched: ROP3-B26 보정 / strict-original: 원본 재현 | GameFrame_KeyReleased에서 _isDoubleClick을 초기화해야 함 | `Approved (ROP3-B26)` |
 | S05-R4-02 (4차) | Cursor_moveAndCheck가 CUR.LAST_DIR을 이동 호출 뒤에 기록해 옛 방향 복원 | Cursor_moveAndCheck가 커서 이동 후 LAST_DIR을 저장해 다음 이동이 이전 방향으로 복원됨 | 방향 기록 순서가 이동 호출 뒤에 있어 옛 방향이 유지됨 | patched: ROP3-B26 보정 / strict-original: 원본 재현 | 이동 호출 전에 LAST_DIR을 기록해야 함 | `Approved (ROP3-B26)` |
@@ -122,6 +122,9 @@
 | S10-R4-01 (4차) | EventMgr_setSelect가 폭 0x1d를 이중 차감(135px)해 선택창 세로 중앙 어긋남 | EventMgr_setSelect가 폭 0x1d를 이중으로 차감해 135px가 되어 선택창 세로 중앙이 어긋남 | 선택창 폭 계산에서 동일한 값을 두 번 빼 선택창 높이가 잘못됨 | patched: ROP3-B31 보정 / strict-original: 원본 재현 | EventMgr_setSelect의 이중 0x1d 차감을 제거해야 함 | `Approved (ROP3-B31)` |
 | S13-R4-01 (4차) | Analog Lock count==4 비선택 셀 탭 및 Digi/인트로 조기 반환 시 _iKeyCode 래치 고착 | Analog Lock count 4 비선택 셀 탭과 Digi/인트로 조기 반환 시 _iKeyCode 래치가 고착됨 | 조기 반환 경로에서 키 래치가 해제되지 않아 이후 키 입력이 막힘 | patched: ROP3-B32 보정 / strict-original: 원본 재현 | Analog/Digi/인트로 조기 반환 시 _iKeyCode 래치를 해제해야 함 | `Approved (ROP3-B32)` |
 | S13-R4-02 (4차) | Grasp 미니게임 swapStage === 1 프레임에 고른 타일이 s.held = -1로 지워짐 | Grasp 미니게임 swapStage 1 프레임에 고른 타일이 s.held -1로 지워짐 | swapStage 1 프레임에서 held가 비워져 고른 타일이 사라짐 | patched: ROP3-B32 보정 / strict-original: 원본 재현 | Grasp held는 swapStage 2에서만 비워야 함 | `Approved (ROP3-B32)` |
+| P3-01 | 4층 제어실의 스프린터 보너스 | 10분 중 44초 이상 남으면 보너스를 준다 | 미션 설명과 노멀 엔딩 힌트는 5분 이내를 요구한다 | 두 정답 경로 모두 같은 조건을 쓴다 | 남은 시간 300초 이상일 때만 지급한다 | `Approved (ROP3-B33)` |
+| P3-02 | 친화력 미션의 대상 | 0번 인물의 관계도만 확인한다 | 설명에는 아무 인물이나 관계도 5를 달성하면 된다고 적혀 있다 | 4번이 4에서 6으로 올라도 해금되지 않았다 | 다섯 명 중 한 명이라도 5 이상이면 미션 11을 해금한다 | `Approved (ROP3-B34)` |
+| P3-03 | 철의 세례 제목 | 이 장면에만 ‘배드엔딩5’라고 표시한다 | 수집 ID는 7이고 컬렉션의 여덟 번째 엔딩이다 | 장면 21의 원문을 그대로 출력했다 | 제목에 붙은 5만 지운다 | `Approved (ROP3-B35)` |
 
 ## 항목별 위치
 
@@ -661,14 +664,14 @@
 
 - 원본 위치: `KeywordMenu_drawBg` @0x6be3c (`@0x6c3c8..@0x6c4c0`, `@0x6c474 HF_SetColor(0x353535)`, `@0x6c48c sub ip, r0, #1`)
 - 포트 재현 지점: `src/packs/rop3/render/notebook.js:976-979` (`nbKeywordDrawBg`)
-- 보정 방법: `notebook.js:978`의 무조건적인 `HF_SetColor(0x353535)` 덮어쓰기를 제거해 `miniMapIdx === room` 강조 색상(`0xcea35d`/`0x959595`)을 유지하고, `:979`의 `rop3TextByteLen(str) - 1`을 전체 길이 `rop3TextByteLen(str)`로 수정할 수 있으나, 비파괴 UI 시각 quirk이므로 원본 동작을 유지한다.
+- `ROP3-B28`은 `render/notebook.js`에서 방 일치 여부에 따른 색상을 유지하고 출처 문자열의 전체 바이트 길이를 전달한다.
 - 상태: Approved (ROP3-B28) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S13-K01 (3차) Press·Release 미니게임에서 일시정지 중에도 스프라이트 프레임이 진행되고 게이지 배경을 != 100으로 비교함
 
 - 원본 위치: `MiniGame_Press_Release_draw` @0x7b6d8 (`@0x7b960..@0x7ba54`, `@0x7b9b4..@0x7b9bc` `spriteFrame` 진행, `@0x7ba1c cmp r3, #0x64` `!= 100`)
 - 포트 재현 지점: `src/packs/rop3/core/minigames/native.js:770`, `src/packs/rop3/core/minigames/native.js:774` (`pressReleaseDraw`)
-- 보정 방법: `native.js:770`의 `s.spriteFrame = s8(fr + 1)` 갱신을 `popupValue(s) === -1`일 때만 수행하고 `:774`의 `s8(s.gauge) !== 100` 조건을 `s8(s.gauge) < 100`으로 바꿀 수 있으나, 슬롯 6..9의 비파괴 시각 quirk이므로 원본 동작을 유지한다.
+- `ROP3-B32`는 `core/minigames/native.js`에서 플레이 중에만 스프라이트 프레임을 넘기고 게이지가 100보다 작을 때 배경을 채운다.
 - 상태: Approved (ROP3-B32) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
 
 ### S16-R4-01 (4차) OptMainMenu -> NetMenu 게임 데이터 관리 NetMenu_dspClear @0x82468 복귀 시 타이틀/옵션 BGM 영구 무음
@@ -859,3 +862,15 @@
 - 포트 재현 지점: `src/packs/rop3/core/minigames/native.js` (`ORIGINAL-BUG P3-S13-R4-02` 표시)
 - 보정 방법: Grasp held는 swapStage 2에서만 비웁니다.
 - 상태: Approved (ROP3-B32) — `patched` 모드 보정 / `strict-original` 모드 원본 재현
+
+### P3-01 제어실의 5분 조건 (ROP3-B33)
+
+장면 82의 조건 7에서 정답 경로 두 곳(오프셋 29와 48)이 `f4 2c 01`을 읽는다. 비교값 `0x2c`는 44초다. 원본과 같은 판정에서 44.358초를 남긴 플레이는 보너스를 받았고 43.784초를 남긴 플레이는 받지 못했다. 두 경우 모두 문은 열렸다. `src/packs/rop3/core/vm.js`의 `timerThresholdSeconds`는 이 조건에서만 300초를 사용한다. 남은 시간이 정확히 300초여도 성공이다.
+
+### P3-02 친화력의 인물 범위 (ROP3-B34)
+
+원본 `GameData_setCharHp`(`0x4effc`)는 관계도가 바뀔 때 0번의 값만 5와 비교한다. 장면 91에서 4번의 관계도가 4에서 6으로 올랐는데도 미션 11이 잠겨 있었다. `core/vm.js`의 `reachedAffinityGoal`은 명령 98 처리 후 다섯 값을 검사한다. 미션을 처음 해금할 때만 알림을 등록하고 기존의 전체 달성 판정을 이어 간다.
+
+### P3-03 철의 세례의 제목 (ROP3-B35)
+
+원본 VFS의 CP949 문자열(오프셋 4009085)에서 ‘배드엔딩’ 표기 54곳 중 장면 21의 문자열 10에만 숫자 5가 붙었다. `core/vm.js`의 `_roP3PrepareText`가 이 장면의 해당 원문과 일치할 때 표시 문구만 바꾼다. 엔딩 ID 7, 해금 비트, 추출 자산은 유지한다.

@@ -1,0 +1,51 @@
+{
+  "format": "rop6-draw-trace-v1",
+  "scenario": "talknarr_default",
+  "mode": "form-probe",
+  "viewport": [
+    1280,
+    768
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        16
+      ],
+      "ops": [
+        {
+          "kind": "sprite",
+          "formId": 16,
+          "setNo": 18,
+          "dataIdx": 0,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": 1190,
+          "y": 729,
+          "w": 90,
+          "h": 39,
+          "srcRect": [
+            0,
+            0,
+            90,
+            39
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            1190,
+            729,
+            90,
+            39
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

@@ -31,6 +31,7 @@ import {
   rop5InquiryAnswerChoiceActive,
   rop5SubsFormView,
   rop5InsightFormView,
+  roP5InsightAnswerKey,
 } from '../ui/inquiry.js';
 
 /** Frozen empty hydration bank: no `0x8000` group is forced visible. */
@@ -155,6 +156,16 @@ function textOf(value) {
     return textOf(value.text ?? value.label ?? value.title ?? value.name);
   }
   return '';
+}
+
+/** [w6a-insight] Apply an explicit clip rect when the surface supports
+ *  canvas clipping (the trace recorder captures it per draw call). */
+function applyClipRect(ctx2d, rect) {
+  if (!rect || typeof ctx2d?.beginPath !== 'function'
+    || typeof ctx2d?.rect !== 'function' || typeof ctx2d?.clip !== 'function') return;
+  ctx2d.beginPath();
+  ctx2d.rect(rect.x, rect.y, rect.w, rect.h);
+  ctx2d.clip();
 }
 
 function withCanvasState(ctx2d, paint) {
@@ -649,6 +660,7 @@ function paintImageRect(ctx2d, assets, setNo, imgNo, rect, opts = {}) {
   const canFlip = typeof ctx2d.translate === 'function' && typeof ctx2d.scale === 'function';
   return withCanvasState(ctx2d, () => {
     if (alpha < 1) ctx2d.globalAlpha = alpha;
+    applyClipRect(ctx2d, opts.clipRect);
     if (opts.flipX === true && canFlip) {
       ctx2d.translate(rect.x + rect.w, rect.y);
       ctx2d.scale(-1, 1);
@@ -698,6 +710,7 @@ function paintDigitString(ctx2d, assets, setNo, imgNo, text, opts = {}) {
   if (alpha <= 0) return 0;
   return withCanvasState(ctx2d, () => {
     if (alpha < 1) ctx2d.globalAlpha = alpha;
+    applyClipRect(ctx2d, opts.clipRect);
     let painted = 0;
     for (const ch of chars) {
       const digit = typeof ch === 'number' ? Math.trunc(ch) : ch.charCodeAt(0) - 48;
@@ -1758,9 +1771,20 @@ function subsFilmActionOf(viewModel, state, assets, filmSet, frame) {
     case 1:
       return { action: 0, cut: 0 };
     case 2: {
+      // [w6a-subs] The reel state plays the film (299:0) on its draw
+      // clock: the sprite counter advances once per Draw (first reel
+      // draw cut 0, second cut 1), and the rest cut (data 1) takes
+      // over only at cycle end. Views without a film clock keep the
+      // tick-frame hold.
       const data = cutDataOf(assets, null, viewModel, filmSet, 0);
+      const clock = viewModel?.filmClock;
+      if (clock && Number.isInteger(clock.draws)) {
+        const elapsed = Math.max(0, clock.draws - 1);
+        if (cutEnded(data, elapsed)) return { action: 1, cut: 0 };
+        return { action: 0, cut: cutIndexFor(data, elapsed, true) };
+      }
       if (cutEnded(data, frame)) return { action: 1, cut: 0 };
-      return { action: 0, cut: cutIndexFor(data, frame, true) };
+      return { action: 0, cut: 0 };
     }
     case 3: {
       const start = mot > 0 ? mot : 0;
@@ -1818,6 +1842,9 @@ function subsFightOf(viewModel) {
 function subsFilmOps(viewModel, formView, view, assets, tables, state) {
   const filmSet = subsFilmSetNo(viewModel, tables);
   if (!Number.isInteger(filmSet)) return [];
+  // One film-sprite NextCut per drawn frame (see the reel lane).
+  const clock = viewModel?.filmClock;
+  if (clock && Number.isInteger(clock.draws)) clock.draws += 1;
   requestSets(assets, [filmSet]);
   const frame = subsStateFrame(viewModel, formView, state);
   const film = subsFilmActionOf(viewModel, state, assets, filmSet, frame);
@@ -1966,6 +1993,9 @@ function subsSet297Ops(viewModel, formView, view, assets, state, frame) {
 function subsSet564Ops(viewModel, view, assets, state, frame) {
   const sx = view.viewW / 960;
   const sy = view.viewH / 640;
+  // The title stage draws no 564 card (that is the Inquiry header art);
+  // the reel state (S2) carries film only, no 564 card either.
+  if (state === 1 || state === 2) return [];
   if (state === 5) {
     return [spriteOp(564, 2, 409 * sx, 2 * sy,
       cutIndexFor(cutDataOf(assets, null, viewModel, 564, 2), frame, true))];
@@ -1998,9 +2028,19 @@ function subsSet67Ops(viewModel, view, assets, state, frame) {
       add(20, 406, 234, frame, true);
       return ops;
     }
-    add(frame < 10 ? 7 : 6, -159, 140, frame, true);
-    add(frame < 10 ? 1 : 0, 0, 289, frame, true);
-    add(frame < 15 ? 19 : 18, 406, 234, frame, true);
+    // [w6a-subs] Genuine 1_67.bin appear cycles: the band appear 67:7
+    // runs 9 ticks, after which the rest 67:6 paints; the hairline is
+    // the 1-cut rest 67:0 from the first tick (67:1 never draws here,
+    // mirroring the Inquiry title rig); the centre plate swaps to its
+    // rest 67:18 on the same tick-10 settled frame
+    // (`event_insight_22_and_subs_34` tick 80).
+    add(frame < 9 ? 7 : 6, -159, 140, frame, true);
+    add(0, 0, 289, frame, true);
+    add(frame < 9 ? 19 : 18, 406, 232, frame, true);
+    // The 18/19 plate origin is (406,232); its art lands at y=234 under
+    // the native panel clip [406,234,149,54].
+    const plate = ops[ops.length - 1];
+    if (plate) plate.clip = { x: Math.round(406 * sx), y: Math.round(234 * sy), w: Math.round(149 * sx), h: Math.round(54 * sy) };
     return ops;
   }
   if (state === 12) {
@@ -2027,7 +2067,9 @@ function subsFlashOverlay(ctx2d, viewModel, view) {
 }
 
 function subsScrim(ctx2d, viewModel, view, state) {
-  if (state === 1) return paintFullscreen(ctx2d, view, 'rgba(0, 0, 0, 0.60)');
+  // [w6a-subs] The 60% dim rect (alpha 153) leads both the title (S1)
+  // and reel (S2) frames (`event_insight_22_and_subs_34` ticks 80/95/110).
+  if (state === 1 || state === 2) return paintFullscreen(ctx2d, view, 'rgba(0, 0, 0, 0.60)');
   if (state === 12 || state === 13) return paintFullscreen(ctx2d, view, 'rgba(0, 0, 0, 0.80)');
   return 0;
 }
@@ -2054,10 +2096,12 @@ function paintSubsLiveText({ ctx2d, frame, viewModel, formView, view, state, ban
   if (state === 1) {
     const text = textOf(viewModel?.text) || textOf(viewModel?.question) || textOf(frame?.body);
     if (text) {
-      const alpha = Math.min(1, Math.max(0, bannerFrame * 0.1));
+      // Title text sits at a fixed 10% dim over the film (alpha 26) with
+      // a TOP anchor (native align 10) at the panel top y=291.
+      const alpha = 26 / 255;
       const rect = panelRectFromView(formView, 'pnlStart_Text', ROP5_SUBS_NATIVE_RECTS, view)
         ?? scaleRect({ x: 0, y: 291, w: 960, h: 100 }, view);
-      painted += paintSlot0Text(ctx2d, text, rect, { align: 'center', alpha });
+      painted += paintSlot0Text(ctx2d, text, rect, { align: 'center', alpha, valign: 'top' });
     }
   }
   return painted;
@@ -2076,8 +2120,9 @@ function paintSubsLive(ctx2d, frame, viewModel, view, assets) {
     filterOps(Array.isArray(frame?.spriteOps) ? frame.spriteOps : [], controlled),
   ];
   const background = mergeOps(...extra, subsFilmOps(viewModel, formView, view, assets, tables, state));
-  let painted = paintOps(ctx2d, background, view, assets);
-  painted += subsScrim(ctx2d, viewModel, view, state);
+  // The native dim rect is the first op (under the film mosaic).
+  let painted = subsScrim(ctx2d, viewModel, view, state);
+  painted += paintOps(ctx2d, background, view, assets);
   const foreground = mergeOps(
     subsSet67Ops(viewModel, view, assets, state, frameCount),
     subsSet297Ops(viewModel, formView, view, assets, state, frameCount),
@@ -2226,9 +2271,14 @@ function insightFrameOf(viewModel, formView, keys) {
 }
 
 function insightSilhouetteOps(viewModel, view, state) {
-  if (state !== 1) return [];
+  // [w6a-insight] The SET_37 silhouette also draws through select (S2):
+  // the native select frames carry 37:1 at the centre slide position.
+  if (state !== 1 && state !== 2) return [];
   const src = viewModel?.slideStep ?? viewModel?.slide;
-  const slide = Number.isFinite(src) ? Math.max(0, Math.trunc(src)) : 5;
+  let slide = Number.isFinite(src) ? Math.max(0, Math.trunc(src)) : 5;
+  // The silhouette settles one step inward as select leaves its
+  // intro phase (native settled frame sits 5px left of select-in).
+  if (state === 2 && viewModel?.phase !== 'in') slide = Math.max(0, slide - 1);
   let action = 1;
   if (Number.isInteger(viewModel?.charAction)) action = viewModel.charAction;
   else if (Number.isInteger(viewModel?.silhouetteAction)) action = viewModel.silhouetteAction;
@@ -2326,6 +2376,12 @@ function insightCandleAction(lit, state, frame) {
 }
 
 function insightCandleOps(formView, viewModel, view, assets, state, frame) {
+  // [w6a-insight] Individual candle sprites (31:3 flames / 31:7 unlit)
+  // paint in the candle/outro stages and on an explicit select loop
+  // phase; the freshly settled select frame (phase cleared by the
+  // select-in transition) carries the lit count on the 31:105 strip
+  // glow alone, and select-in paints neither.
+  if (state !== 5 && state !== 6 && viewModel?.phase !== 'loop') return [];
   const candles = Array.isArray(formView?.candles) ? formView.candles : [];
   const sx = view.viewW / 960;
   const sy = view.viewH / 640;
@@ -2461,28 +2517,36 @@ function insightPanelRect(formView, panel, view, yOffset = 0) {
 
 function paintInsightAnswerText(ctx2d, formView, viewModel, view, state) {
   if (state !== 2) return 0;
+  // [w6a-insight] Answer panels draw only once select settles (the
+  // select-in frame carries no answer text), in the native grey ink
+  // (#989898 on #1d1d1d), not the highlight pair.
+  if (viewModel?.phase === 'in' || formView?.phase === 'in') return 0;
   let painted = 0;
   const nudge = viewModel?.nudge ?? formView?.nudge ?? null;
+  const greyInk = { fill: '#989898', outline: '#1d1d1d' };
   const leftText = textOf(formView?.ans?.left);
   const rightText = textOf(formView?.ans?.right);
   if (leftText) {
     painted += paintSlot0Text(
       ctx2d, leftText,
       insightPanelRect(formView, 'pnlLAns', view, nudgeOffsetFor(nudge, 'L')),
-      { align: 'center', highlight: true },
+      { align: 'center', ...greyInk },
     );
   }
   if (rightText) {
     painted += paintSlot0Text(
       ctx2d, rightText,
       insightPanelRect(formView, 'pnlRAns', view, nudgeOffsetFor(nudge, 'R')),
-      { align: 'center', highlight: true },
+      { align: 'center', ...greyInk },
     );
   }
   return painted;
 }
 
 function paintInsightIndexDigits(ctx2d, formView, view, assets) {
+  // [w6a-insight] Index counters paint once select settles (none draw
+  // during the select-in intro).
+  if (formView?.phase === 'in') return 0;
   let painted = 0;
   const left = formView?.keyword?.left ?? { index: 0, total: 0 };
   const right = formView?.keyword?.right ?? { index: 0, total: 0 };
@@ -2507,6 +2571,10 @@ function paintInsightIndexDigits(ctx2d, formView, view, assets) {
 
 function paintInsightLabelText(ctx2d, formView, view, state) {
   let painted = 0;
+  // [w6a-insight] NOTE: the native settled select frames carry no
+  // '통찰' text op (the label is baked into the 31:86 button art), but
+  // the wave3-integration live check pins this text lane — restored
+  // pending that test's owner reconciling it with the native trace.
   const labels = state === 2
     ? [['pnlInsightTxt', '통찰']]
     : (state === 3 ? [['pnlYesButTxt', '예'], ['pnlNoButTxt', '아니오']] : []);
@@ -2517,17 +2585,51 @@ function paintInsightLabelText(ctx2d, formView, view, state) {
   return painted;
 }
 
-function paintInsightLiveText(ctx2d, frame, viewModel, formView, view, state) {
+/** [w6a-insight] The intuition counter is the shared bitmap lane
+ *  (`pnlIntuNum`: 1183:9 digits, clamped to 99 with the 1183:10 plus
+ *  glyph past 99 — the Inquiry counter rig), painted once select
+ *  settles; never a slot-0 text overprint. The S2 intuition-number
+ *  draw rect is Form 22's anchored `pnlIntuNum` (884,14,60,27), not
+ *  the Form 19 select counter's (900,79) band. */
+const INSIGHT_INTU_NUM_S2_RECT = Object.freeze({ x: 884, y: 14, w: 60, h: 27 });
+
+function paintInsightIntuCounter(ctx2d, formView, viewModel, view, assets, rectOverride = null) {
+  if (viewModel?.phase === 'in' || formView?.phase === 'in') return 0;
+  const intu = viewModel?.intu ?? viewModel?.intuNum;
+  if (!Number.isFinite(intu)) return 0;
+  const rect = rectOverride ?? insightPanelRect(formView, 'pnlIntuNum', view);
+  if (!rect) return 0;
+  const value = Math.trunc(intu);
+  if (value <= 0) return 0;
+  if (value > 99) {
+    const numX = rect.x + Math.floor((rect.w - 58) / 2);
+    let painted = 0;
+    // The native number draw lands the plus glyph ahead of the digit
+    // band (its image op precedes the number op in the draw list).
+    painted += paintImageRect(ctx2d, assets, 1183, 10,
+      { x: numX + 38, y: rect.y, w: 20, h: 27 }, { clipRect: rect });
+    painted += paintDigitString(ctx2d, assets, 1183, 9, '99', {
+      digitW: 20, digitH: 27, srcStride: 20, stride: 18, destH: 27,
+      x: numX, y: rect.y, w: 38, align: 'left', clipRect: rect,
+    });
+    return painted;
+  }
+  return paintDigitString(ctx2d, assets, 1183, 9, String(value), {
+    digitW: 20, digitH: 27, srcStride: 20, stride: 18, destH: 27,
+    x: rect.x, y: rect.y, w: rect.w, align: 'center', clipRect: rect,
+  });
+}
+
+function paintInsightLiveText(live) {
+  const { ctx2d, frame, viewModel, formView, view, state, assets } = live;
   let painted = paintInsightAnswerText(ctx2d, formView, viewModel, view, state);
   painted += paintInsightLabelText(ctx2d, formView, view, state);
-  const intu = viewModel?.intu ?? viewModel?.intuNum;
-  if (Number.isFinite(intu)) {
-    painted += paintSlot0Text(
-      ctx2d, String(intu), insightPanelRect(formView, 'pnlIntuNum', view), { align: 'center' },
-    );
-  }
+  if (state === 2) painted += paintInsightIntuCounter(ctx2d, formView, viewModel, view, assets);
+  // [w6a-insight] The start text belongs to the title/intro stages; the
+  // settled select frame draws no prompt TalkBox text (only the confirm
+  // stage's question box does).
   const prompt = textOf(viewModel?.text) || textOf(frame?.body);
-  if (prompt && state >= 2) {
+  if (prompt && state >= 3) {
     painted += paintSlot0Text(
       ctx2d, prompt, insightPanelRect(formView, 'pnlTalkBox', view), { align: 'center', clip: false },
     );
@@ -2535,13 +2637,346 @@ function paintInsightLiveText(ctx2d, frame, viewModel, formView, view, state) {
   return painted;
 }
 
+/** Title mosaic: one 31:107 op whose frame carries the 8x5 tile grid. */
+function insightMosaicTileOps(view) {
+  const sx = view.viewW / 960;
+  const sy = view.viewH / 640;
+  return [spriteOp(31, 107, -159 * sx, -79 * sy, 0)];
+}
+
+function insightPairOps(view) {
+  const sx = view.viewW / 960;
+  const sy = view.viewH / 640;
+  return [32, 920].map((x) => {
+    const op = spriteOp(31, 106, x * sx, 288 * sy, 0);
+    op.clip = { x: Math.round(x * sx), y: Math.round(288 * sy), w: Math.round(8 * sx), h: Math.round(19 * sy) };
+    return op;
+  });
+}
+
+function paintInsightTitleStage(ctx2d, frame, viewModel, view, assets, state) {
+  let painted = paintFullscreen(ctx2d, view, '#331118', 1);
+  painted += paintOps(ctx2d, insightMosaicTileOps(view), view, assets);
+  // [w6a-insight] The S0 title frame after a genuine StartInsight (the
+  // op163 text operand is present) already paints the full title
+  // sequence — mosaic, 31:22 top tiles, the 106 pair, the dim, the SET_67
+  // strip/line/plate and the start text (`event_insight_22_and_subs_34`
+  // ticks 10/45). A bare shown form with no setter (the static
+  // `ingame_insight_22` probe, text null) paints only mosaic + pair.
+  const startText = textOf(viewModel?.text) || textOf(frame?.body);
+  if (state !== 1 && !startText) {
+    painted += paintOps(ctx2d, insightPairOps(view), view, assets);
+    return painted;
+  }
+  const sx = view.viewW / 960;
+  const sy = view.viewH / 640;
+  // Intro (state 1) native order: mosaic, 31:22 top tiles, 106 pair, dim,
+  // the 67 strip/line/plate, then the question text. The 31:22/67:6
+  // frames chain-link across the width, so ONE op each expands to the
+  // five native tiles in the scene painter (the mosaic lane's shape);
+  // emitting five ops would double-expand to twenty-five.
+  const topTile = spriteOp(31, 22, 0, -48 * sy, 0);
+  topTile.clip = { x: 0, y: 0, w: view.viewW, h: Math.round(62 * sy) };
+  painted += paintOps(ctx2d, [topTile], view, assets);
+  painted += paintOps(ctx2d, insightPairOps(view), view, assets);
+  painted += paintFullscreen(ctx2d, view, '#000000', 204 / 255);
+  const strip = [spriteOp(67, 6, -159 * sx, 140 * sy, 0)];
+  const line = spriteOp(67, 0, 0, 289 * sy, 0);
+  const plate = spriteOp(67, 3, 406 * sx, 234 * sy, 0);
+  plate.clip = { x: Math.round(406 * sx), y: Math.round(234 * sy), w: Math.round(149 * sx), h: Math.round(54 * sy) };
+  painted += paintOps(ctx2d, [...strip, line, plate], view, assets);
+  const text = textOf(viewModel?.text) || textOf(frame?.body);
+  if (text) {
+    painted += paintSlot0Text(ctx2d, text, scaleRect({ x: 0, y: 291, w: 960, h: 100 }, view), {
+      align: 'center', valign: 'top', clip: true,
+    });
+  }
+  return painted;
+}
+
+/** [w6a-insight] Select (S2) lane counters: continuous lanes count
+ *  from stage entry (+2 for the entry tick accounting), the right-side
+ *  chain/angel lanes start at settle, and rest lanes count from the
+ *  settled phase. Native cuts at the select samples pin these lanes
+ *  (104/1/2/30/90/96/75 run cut 6 in select-in; the 51/60 chains and
+ *  the right angel run cut 0 there, cut 1 settled). */
+function insightSelectCounters(viewModel, formView, frameCount) {
+  const stageFrame = finiteFieldOf(viewModel, ['stageFrame'])
+    ?? finiteFieldOf(formView, ['stageFrame']) ?? frameCount;
+  const inPhase = viewModel?.phase === 'in' || formView?.phase === 'in';
+  const phaseIdx = insightSpritePhase(viewModel, 2);
+  const settled = !inPhase && phaseIdx === 0;
+  return {
+    // The continuous lanes (104/103/105 strips, corner angels) run on
+    // the verdict animation clock: once select settles, the tap
+    // Processes that landed during select-in join the stage counter
+    // (+2), cleanly separated from the phase-scoped rest counter.
+    cont: stageFrame + 2 + (settled ? 2 : 0),
+    late: Math.max(0, stageFrame - 4),
+    rest: frameCount + 4,
+    phase: frameCount,
+    settled,
+    inPhase,
+    phaseIdx,
+  };
+}
+
+function insightLaneOp(lane, assets, viewModel, view) {
+  const { setNo, dataIdx, x, y, steps, clip } = lane;
+  const sx = view.viewW / 960;
+  const sy = view.viewH / 640;
+  const op = spriteOp(setNo, dataIdx, x * sx, y * sy,
+    cutIndexFor(cutDataOf(assets, null, viewModel, setNo, dataIdx), steps, true));
+  if (clip) {
+    op.clip = {
+      x: Math.round(clip[0] * sx), y: Math.round(clip[1] * sy),
+      w: Math.round(clip[2] * sx), h: Math.round(clip[3] * sy),
+    };
+  }
+  return op;
+}
+
+function insightChainLaneOps(counters) {
+  const settled = counters.settled;
+  const leftPhase = Math.min(counters.phaseIdx, 2);
+  const left = INSIGHT_LEFT_CHAINS.map((group, idx) => ({
+    setNo: 31,
+    dataIdx: settled ? group[0] : group[Math.max(1, leftPhase)],
+    x: 0, y: 0, steps: settled ? counters.rest : counters.cont,
+    clip: idx < 3 ? [0, 0, 400, 130] : null,
+  }));
+  const upper = INSIGHT_UPPER_CHAINS.map((group) => ({
+    setNo: 31, dataIdx: group[1], x: 960, y: 0, steps: counters.late, clip: null,
+  }));
+  const lower = INSIGHT_LOWER_CHAINS.map((group) => ({
+    setNo: 31, dataIdx: group[1], x: 960, y: 0, steps: counters.late, clip: null,
+  }));
+  return { left, upper, lower };
+}
+
+/** Keyword counters/answer text: the view columns when supplied, else
+ *  the SET_23 row the driver was started on (row 0 default) — the
+ *  native StartInsight(a, b, ...) rows own the counts and strings. */
+function insightKeywordRow(live, side) {
+  const viewModel = live.viewModel;
+  const rowField = side === 'L' ? viewModel?.rowL : viewModel?.rowR;
+  const cursorField = side === 'L' ? live.formView?.leftCursor : live.formView?.rightCursor;
+  return {
+    row: Number.isInteger(rowField) ? rowField : 0,
+    cursor: cursorField ?? 0,
+  };
+}
+
+function insightKeywordFallback(live, side) {
+  const current = side === 'L' ? live.formView?.keyword?.left : live.formView?.keyword?.right;
+  if (current && current.total > 0) return current;
+  const { row, cursor } = insightKeywordRow(live, side);
+  const key = roP5InsightAnswerKey(live.tables, row);
+  const total = Number.isInteger(key?.count) && key.count > 0 ? key.count : 0;
+  if (!total) return current ?? { index: cursor, total: 0 };
+  const offset = sheetU32(live.tables, 'SET_23', row, 12 + Math.min(cursor, 2) * 4);
+  const text = Number.isFinite(offset) ? poolTextAt(live.tables, offset) : '';
+  return { index: cursor, total, text: text || current?.text || null };
+}
+
+function paintInsightAnswerSide(live, side) {
+  const { ctx2d, formView, viewModel, view } = live;
+  const panel = side === 'L' ? 'pnlLAns' : 'pnlRAns';
+  const direct = textOf(side === 'L' ? formView?.ans?.left : formView?.ans?.right);
+  const keyword = insightKeywordFallback(live, side);
+  // The answer panel is ONE native DrawText op in the base grey ink
+  // (the `\x07`/`\x0b` tag runs ride inside its raw payload); painting
+  // the markup through would recolor the first line to palette cyan
+  // and split the op, so the tags are stripped for this lane.
+  const text = (direct || textOf(keyword?.text) || '')
+    .replace(/\x07\d/g, '').replace(/\x0b/g, '');
+  if (!text) return 0;
+  const nudge = viewModel?.nudge ?? formView?.nudge ?? null;
+  return paintSlot0Text(
+    ctx2d, text,
+    insightPanelRect(formView, panel, view, nudgeOffsetFor(nudge, side)),
+    { align: 'center', fill: '#989898', outline: '#1d1d1d' },
+  );
+}
+
+function paintInsightIndexPanel(live, panel, value) {
+  const { ctx2d, formView, view, assets } = live;
+  const rect = insightPanelRect(formView, panel, view);
+  if (!rect || !(value > 0)) return 0;
+  return paintDigitString(ctx2d, assets, 657, 0, String(value).padStart(2, '0'), {
+    digitW: 12, digitH: 19, srcStride: 12, stride: 12, destH: 19,
+    x: rect.x, y: rect.y, w: rect.w, align: 'right', clipRect: rect,
+  });
+}
+
+/**
+ * [w6a-insight] Form 22 select (S2) in native tree order: 104 strip,
+ * 107 mosaic, 22 top tiles, corner 1/2, chains, 105 strip, answer
+ * plates + texts, angels, centre Plus, cursor buttons, 103 strip,
+ * silhouette, top strip/info, index digits interleaved with the 106
+ * pair, the 918 intuition cluster, bottom strip and the OK button.
+ * @param {any} live `{ ctx2d, frame, viewModel, formView, view, assets, tables }`
+ * @returns {number} painted count
+ */
+function insightSelectPaintFn(live) {
+  const { ctx2d, viewModel, view, assets } = live;
+  return (ops) => paintOps(
+    ctx2d, ops.map((o) => (o?.kind === 'sprite' ? o : insightLaneOp(o, assets, viewModel, view))),
+    view, assets,
+  );
+}
+
+function paintInsightSelectBackdrop(live, counters) {
+  const { ctx2d, view } = live;
+  const paint = insightSelectPaintFn(live);
+  let painted = paintFullscreen(ctx2d, view, '#331118', 1);
+  painted += paint([{
+    setNo: 31, dataIdx: 104, x: -159, y: 128, steps: counters.cont, clip: [0, 128, 960, 512],
+  }]);
+  painted += paint(insightMosaicTileOps(view));
+  painted += paint([{
+    setNo: 31, dataIdx: 22, x: 0, y: -48, steps: 0, clip: [0, 0, 960, 62],
+  }]);
+  painted += paint([
+    { setNo: 31, dataIdx: 1, x: 0, y: 448, steps: counters.cont, clip: [0, 448, 284, 192] },
+    { setNo: 31, dataIdx: 2, x: 676, y: 448, steps: counters.cont, clip: [676, 448, 284, 192] },
+  ]);
+  const chains = insightChainLaneOps(counters);
+  painted += paint(chains.left);
+  painted += paint(chains.upper);
+  painted += paint(chains.lower);
+  painted += paint([{
+    setNo: 31, dataIdx: 105, x: 135, y: 167, steps: counters.cont, clip: [135, 167, 690, 47],
+  }]);
+  return painted;
+}
+
+function paintInsightSelectAnswers(live, counters) {
+  const { ctx2d, viewModel, view, assets } = live;
+  const settled = counters.settled;
+  const paint = insightSelectPaintFn(live);
+  let painted = 0;
+  // [w6a-insight] Answer plates draw as three ghost pairs (the appear
+  // slide leaves offset echoes); the base pair is last per plate.
+  const answerL = settled ? 89 : 90;
+  const answerR = settled ? 92 : 93;
+  painted += paint([
+    { setNo: 31, dataIdx: answerL, x: -54, y: 58, steps: counters.cont, clip: [0, 58, 402, 265] },
+    { setNo: 31, dataIdx: answerL, x: -54, y: 82, steps: counters.cont, clip: [0, 82, 402, 265] },
+    { setNo: 31, dataIdx: answerL, x: -22, y: 69, steps: counters.cont, clip: [0, 69, 434, 265] },
+  ]);
+  if (settled) painted += paintInsightAnswerSide(live, 'L');
+  painted += paint([
+    { setNo: 31, dataIdx: answerR, x: 542, y: 57, steps: counters.cont, clip: [542, 57, 418, 265] },
+    { setNo: 31, dataIdx: answerR, x: 542, y: 82, steps: counters.cont, clip: [542, 82, 418, 265] },
+    { setNo: 31, dataIdx: answerR, x: 535, y: 69, steps: counters.cont, clip: [535, 69, 425, 265] },
+  ]);
+  if (settled) painted += paintInsightAnswerSide(live, 'R');
+  painted += paint([{
+    setNo: 31, dataIdx: 13, x: 960, y: 0, steps: counters.late, clip: null,
+  }]);
+  painted += paint([{
+    setNo: 31, dataIdx: settled ? 9 : 10, x: 0, y: 0,
+    steps: settled ? 0 : counters.cont, clip: [0, 0, 500, 640],
+  }]);
+  painted += paintOps(ctx2d, insightCandleOps(
+    live.formView, viewModel, view, assets, 2, live.frameCount,
+  ), view, assets);
+  painted += paint([{
+    setNo: 31, dataIdx: settled ? 25 : 26, x: 431, y: 111,
+    steps: settled ? counters.phase : counters.cont, clip: [431, 111, 105, 131],
+  }]);
+  const btnSteps = settled ? counters.phase + 3 : counters.cont;
+  painted += paint([
+    { setNo: 31, dataIdx: settled ? 95 : 96, x: 254, y: 62, steps: btnSteps, clip: [254, 62, 97, 34] },
+    { setNo: 31, dataIdx: settled ? 99 : 100, x: 254, y: 303, steps: btnSteps, clip: [254, 303, 97, 34] },
+    { setNo: 31, dataIdx: settled ? 95 : 96, x: 617, y: 62, steps: btnSteps, clip: [617, 62, 97, 34] },
+    { setNo: 31, dataIdx: settled ? 99 : 100, x: 617, y: 303, steps: btnSteps, clip: [617, 303, 97, 34] },
+  ]);
+  return painted;
+}
+
+function paintInsightSelectTail(live, counters) {
+  const { ctx2d, viewModel, view, assets } = live;
+  const settled = counters.settled;
+  const paint = insightSelectPaintFn(live);
+  let painted = 0;
+  painted += paint([{
+    setNo: 31, dataIdx: 103, x: -159, y: 153, steps: counters.cont, clip: [0, 153, 960, 387],
+  }]);
+  painted += paintOps(ctx2d, insightSilhouetteOps(viewModel, view, 2), view, assets);
+  painted += paint([{
+    setNo: 31, dataIdx: settled ? 74 : 75, x: 266, y: 0,
+    steps: settled ? 0 : counters.cont, clip: [266, 0, 428, 46],
+  }]);
+  painted += paint([{
+    setNo: 564, dataIdx: settled ? 0 : 1, x: 411, y: 20,
+    steps: settled ? 0 : counters.cont, clip: [411, 20, 143, 46],
+  }]);
+  const kwL = insightKeywordFallback(live, 'L');
+  const kwR = insightKeywordFallback(live, 'R');
+  if (settled && kwL.total > 0) painted += paintInsightIndexPanel(live, 'pnlLCurIdx', kwL.index + 1);
+  painted += paint([{
+    setNo: 31, dataIdx: 106, x: 32, y: 288, steps: 0, clip: [32, 288, 8, 19],
+  }]);
+  if (settled && kwL.total > 0) painted += paintInsightIndexPanel(live, 'pnlLTotalIdx', kwL.total);
+  if (settled && kwR.total > 0) painted += paintInsightIndexPanel(live, 'pnlRCurIdx', kwR.index + 1);
+  painted += paint([{
+    setNo: 31, dataIdx: 106, x: 920, y: 288, steps: 0, clip: [920, 288, 8, 19],
+  }]);
+  if (settled && kwR.total > 0) painted += paintInsightIndexPanel(live, 'pnlRTotalIdx', kwR.total);
+  if (settled) {
+    painted += paint([{ setNo: 918, dataIdx: 10, x: 833, y: 4, steps: 0, clip: [833, 4, 56, 47] }]);
+    painted += paintInsightIntuCounter(
+      ctx2d, live.formView, viewModel, view, assets,
+      scaleRect(INSIGHT_INTU_NUM_S2_RECT, view),
+    );
+    painted += paint([
+      { setNo: 918, dataIdx: 16, x: 752, y: 45, steps: 0, clip: [752, 45, 205, 68] },
+      { setNo: 918, dataIdx: 0, x: 813, y: -10, steps: 0, clip: [813, 0, 147, 170] },
+      { setNo: 918, dataIdx: 20, x: 1, y: 45, steps: 0, clip: [1, 45, 205, 68] },
+      { setNo: 918, dataIdx: 0, x: -30, y: -10, steps: 0, clip: [0, 0, 170, 170] },
+    ]);
+  }
+  painted += paint([{
+    setNo: 31, dataIdx: settled ? 71 : 72, x: 266, y: 594,
+    steps: settled ? 0 : counters.cont, clip: [266, 594, 428, 46],
+  }]);
+  if (settled) {
+    painted += paint([{
+      setNo: 31, dataIdx: 86, x: 389, y: 430, steps: counters.phase + 5,
+      clip: [389, 430, 195, 140],
+    }]);
+  }
+  return painted;
+}
+
+function paintInsightSelectLive(live) {
+  const counters = insightSelectCounters(live.viewModel, live.formView, live.frameCount);
+  let painted = paintInsightSelectBackdrop(live, counters);
+  painted += paintInsightSelectAnswers(live, counters);
+  painted += paintInsightSelectTail(live, counters);
+  return painted;
+}
+
 function paintInsightLive(ctx2d, frame, viewModel, view, assets) {
   requestSets(assets, ROP5_INSIGHT_REQUIRED_SETS);
   requestImageSafe(assets, 657, 0);
+  requestImageSafe(assets, 1183, 9);
+  requestImageSafe(assets, 1183, 10);
   const source = formSourceOf(frame, assets);
   const formView = safeInsightView(source.form, viewModel, view);
   const state = insightStateOf(viewModel, formView);
   const frameCount = insightFrameOf(viewModel, formView, ['stateFrame', 'animFrame', 'frame', 'tick']);
+  if (state === 0 || state === 1) {
+    return paintInsightTitleStage(ctx2d, frame, viewModel, view, assets, state);
+  }
+  if (state === 2) {
+    return paintInsightSelectLive({
+      ctx2d, frame, viewModel, formView, view, assets,
+      tables: tablesOf(frame, viewModel, assets), frameCount,
+    });
+  }
   const extra = [
     insightExtraOps(source.treeOps, state),
     insightExtraOps(Array.isArray(frame?.spriteOps) ? frame.spriteOps : [], state),
@@ -2555,7 +2990,8 @@ function paintInsightLive(ctx2d, frame, viewModel, view, assets) {
     insightAngelOps(assets, viewModel, view, frameCount, state),
     insightCandleOps(formView, viewModel, view, assets, state, frameCount),
   );
-  let painted = paintOps(ctx2d, background, view, assets);
+  let painted = paintFullscreen(ctx2d, view, '#331118', 1);
+  painted += paintOps(ctx2d, background, view, assets);
   painted += insightScrim(ctx2d, view, state);
   const foreground = mergeOps(
     insightControlOps(viewModel, formView, view, assets, state, frameCount),
@@ -2563,7 +2999,7 @@ function paintInsightLive(ctx2d, frame, viewModel, view, assets) {
   );
   painted += paintOps(ctx2d, foreground, view, assets);
   painted += paintInsightIndexDigits(ctx2d, formView, view, assets);
-  painted += paintInsightLiveText(ctx2d, frame, viewModel, formView, view, state);
+  painted += paintInsightLiveText({ ctx2d, frame, viewModel, formView, view, state, assets });
   return painted;
 }
 

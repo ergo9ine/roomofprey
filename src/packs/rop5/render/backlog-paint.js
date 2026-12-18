@@ -96,6 +96,47 @@ export function planRoP5Backlog(view, panelRect = null) {
   return { groups, mask: null };
 }
 
+/** Native little-endian ABGR word -> ARGB (`0xff748790` -> `#908774`):
+ *  the backlog name literals (@0x13d758/@0x13d75c) are ABGR, while
+ *  `paintRoP5Dialogue` consumes ARGB (the DrawNameTag lane swaps the same
+ *  way). CSS-string styles pass through untouched. */
+function backlogStyleArgb(style) {
+  const swap = (word) => {
+    if (typeof word !== 'number') return word;
+    const n = word >>> 0;
+    return (((n & 0xff) << 16) | (n & 0xff00) | ((n >>> 16) & 0xff) | (n & 0xff000000)) >>> 0;
+  };
+  return { fill: swap(style.fill), outline: swap(style.outline) };
+}
+
+/** The dialogue painter clips each line to its laid-out width; when the
+ *  host measure ran at a smaller scale than the entry font, that clip
+ *  would shear glyphs (P5-UI-12). Widen line widths to the rendered glyph
+ *  measure so the clip always contains the glyphs; the panel clip applied
+ *  by this painter still bounds the row. Left-aligned anchors are
+ *  unaffected (x does not depend on width). */
+function backlogGlyphLayout(ctx, layout, t, entryFont) {
+  if (!layout || !Array.isArray(layout.lines) || typeof ctx?.measureText !== 'function') return layout;
+  const dec = new TextDecoder();
+  const prevFont = ctx.font;
+  if (entryFont?.cssFont) ctx.font = entryFont.cssFont;
+  let changed = false;
+  const lines = layout.lines.map((ln) => {
+    const slice = t.bytes && ln.end > ln.start ? t.bytes.subarray(ln.start, ln.end) : null;
+    if (!slice) return ln;
+    const text = dec.decode(slice).replace(/[\u0007\u000b\f\u0008\u0009]/g, '');
+    if (!text) return ln;
+    const glyphCount = Array.from(text).length;
+    const glyphW = (Number(ctx.measureText(text).width) || 0)
+      + (Number(entryFont?.letterSpace) || 0) * Math.max(0, glyphCount - 1);
+    if (!(glyphW > ln.width)) return ln;
+    changed = true;
+    return { ...ln, width: glyphW };
+  });
+  if (prevFont !== undefined) ctx.font = prevFont;
+  return changed ? { ...layout, lines } : layout;
+}
+
 function backlogEntryFont(view, passed) {
   const surface = view?.surface ?? {};
   const w = Number.isFinite(surface.w) ? surface.w : 960;
@@ -168,10 +209,10 @@ export function paintRoP5Backlog(ctx, view, assets, opts = {}) {
           ctx.lineJoin = 'round';
           ctx.lineCap = 'round';
           painted += paintRoP5Dialogue(ctx, {
-            bytes: t.bytes, layout: t.layout,
+            bytes: t.bytes, layout: backlogGlyphLayout(ctx, t.layout, t, entryFont),
             anchor: { x: t.x, y: t.y, align: 9 },
             font: entryFont,
-            style: t.style,
+            style: backlogStyleArgb(t.style),
             highlightColors: ROP5_BACKLOG_HIGHLIGHT_COLORS,
           });
         }

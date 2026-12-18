@@ -60,7 +60,7 @@
  *    store @0x170c7e-@0x170c90, null/empty skipped) -> menu+0x148. The
  *    port resolves it via rop6MissionLocationForField (round 10).
  *  - HINT LIST geometry (derived OnConstruct tail): scroll container
- *    menu+0x1ec Init(viewport = HintArea.H = 324, rowH = BaseHintBox.H =
+ *    menu+0x1ec Init(viewport = HintArea.H = 323, rowH = BaseHintBox.H =
  *    117, @0x16f95e-@0x16f974); part offsets = template abs minus
  *    BaseHintBox abs (@0x16f818-@0x16f934 -> +0x160..+0x194); rows paint at
  *    x = 0, y = y0 + k*117 (@0x170475-@0x1704c6); numbers are `%.2d` of
@@ -119,7 +119,7 @@ export const ROP6_MISSION_SUB_IMAGE_SET = 0x8a; // 138
 export const ROP6_MISSION_HINT_IMAGE_SET = 0x5e; // 94
 
 /** Hint list box: viewport = HintArea.H, rowH = BaseHintBox.H (@0x16f95e). */
-export const ROP6_MISSION_HINT_LIST = Object.freeze({ viewportH: 324, rowH: 117 });
+export const ROP6_MISSION_HINT_LIST = Object.freeze({ viewportH: 323, rowH: 117 });
 
 /** Area text styles: (color ARGB, NOL slot, DrawString x/y/w/align). */
 export const ROP6_MISSION_TEXT = Object.freeze({
@@ -163,34 +163,34 @@ export function rop6MissionAlignDecode(mode) {
  *  `mem` = cBaseFormMissionMenu member; `off` = blob offset; `id16` = the
  *  link word; `touch` only on the hint viewport (idw 0x4001). */
 export const ROP6_MISSION_MEMBERS = Object.freeze([
-  Object.freeze({ mem: 0xa4, name: 'm_sgBackGround', id16: 1, off: 88, kind: 'SpriteGroup', rect: Object.freeze({ x: -1, y: -1, w: 1285, h: 773 }) }),
-  Object.freeze({ mem: 0xa8, name: 'm_sgMissionBG', id16: 2, off: 172, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: -60, w: 1155, h: 769 }) }),
-  Object.freeze({ mem: 0xac, name: 'm_sgMissionInfoAreaBG', id16: 3, off: 256, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: 0, w: 1351, h: 385 }) }),
-  Object.freeze({ mem: 0xb0, name: 'm_pnlMissionTitleArea', id16: 4, off: 304, kind: 'Panel', rect: Object.freeze({ x: 178, y: 20, w: 883, h: 64 }) }),
-  Object.freeze({ mem: 0xb4, name: 'm_sgMissionTitleBoundLine', id16: 5, off: 372, kind: 'SpriteGroup', rect: Object.freeze({ x: 147, y: 84, w: 889, h: 9 }) }),
-  Object.freeze({ mem: 0xb8, name: 'm_pnlSubMissionArea0', id16: 6, off: 468, kind: 'Panel', rect: Object.freeze({ x: 198, y: 103, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xbc, name: 'm_pnlSubMissionArea1', id16: 7, off: 500, kind: 'Panel', rect: Object.freeze({ x: 198, y: 141, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xc0, name: 'm_pnlSubMissionArea2', id16: 8, off: 532, kind: 'Panel', rect: Object.freeze({ x: 198, y: 179, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xc4, name: 'm_pnlSubMissionArea3', id16: 9, off: 564, kind: 'Panel', rect: Object.freeze({ x: 198, y: 217, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xc8, name: 'm_pnlSubMissionArea4', id16: 10, off: 596, kind: 'Panel', rect: Object.freeze({ x: 198, y: 255, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xcc, name: 'm_pnlSubMissionArea5', id16: 11, off: 628, kind: 'Panel', rect: Object.freeze({ x: 198, y: 293, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xd0, name: 'm_pnlSubMissionArea6', id16: 12, off: 660, kind: 'Panel', rect: Object.freeze({ x: 198, y: 331, w: 863, h: 35 }) }),
-  Object.freeze({ mem: 0xd4, name: 'm_pnlHintArea', id16: 13, off: 692, kind: 'Panel', touch: true, rect: Object.freeze({ x: 0, y: 385, w: 1155, h: 324 }) }),
-  Object.freeze({ mem: 0xd8, name: 'm_pnlBaseHintBox', id16: 14, off: 728, kind: 'Panel', rect: Object.freeze({ x: 0, y: 385, w: 1155, h: 117 }) }),
-  Object.freeze({ mem: 0xdc, name: 'm_sgBaseHintBoundLine', id16: 15, off: 812, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: 385, w: 1417, h: 117 }) }),
-  Object.freeze({ mem: 0xe0, name: 'm_pnlBaseHintIndexBG', id16: 16, off: 860, kind: 'Panel', rect: Object.freeze({ x: 140, y: 410, w: 66, h: 55 }) }),
-  Object.freeze({ mem: 0xe4, name: 'm_pnlBaseHintIndexNumber', id16: 17, off: 892, kind: 'Panel', rect: Object.freeze({ x: 151, y: 420, w: 44, h: 35 }) }),
-  Object.freeze({ mem: 0xe8, name: 'm_sgBaseHintMark', id16: 18, off: 960, kind: 'SpriteGroup', rect: Object.freeze({ x: 63, y: 416, w: 63, h: 42 }) }),
-  Object.freeze({ mem: 0xec, name: 'm_pnlBaseHintText', id16: 19, off: 1008, kind: 'Panel', rect: Object.freeze({ x: 243, y: 403, w: 742, h: 70 }) }),
-  Object.freeze({ mem: 0xf0, name: 'm_sgBaseHintNewMark', id16: 20, off: 1076, kind: 'SpriteGroup', rect: Object.freeze({ x: 16, y: 412, w: 73, h: 52 }) }),
-  Object.freeze({ mem: 0xf4, name: 'm_sgBaseHintClearMark', id16: 21, off: 1160, kind: 'SpriteGroup', rect: Object.freeze({ x: 36, y: 409, w: 129, h: 60 }) }),
-  Object.freeze({ mem: 0xf8, name: 'm_pnlHintAreaScrollBar', id16: 22, off: 1208, kind: 'Panel', rect: Object.freeze({ x: 14, y: 394, w: 34, h: 301 }) }),
-  Object.freeze({ mem: 0xfc, name: 'm_sprHintScrollBar_Upper', id16: 23, off: 1284, kind: 'Sprite', rect: Object.freeze({ x: 14, y: 394, w: 34, h: 10 }) }),
-  Object.freeze({ mem: 0x100, name: 'm_pnlHintAreaScrollBar_Body', id16: 24, off: 1312, kind: 'Panel', rect: Object.freeze({ x: 14, y: 403, w: 34, h: 283 }) }),
-  Object.freeze({ mem: 0x104, name: 'm_sprHintScrollBar_Lower', id16: 25, off: 1380, kind: 'Sprite', rect: Object.freeze({ x: 14, y: 394, w: 34, h: 10 }) }),
-  Object.freeze({ mem: 0x108, name: 'm_sgBottomInfoAreaBG', id16: 26, off: 1444, kind: 'SpriteGroup', rect: Object.freeze({ x: -1, y: 0, w: 1285, h: 61 }) }),
-  Object.freeze({ mem: 0x10c, name: 'm_pnlLocationTextArea', id16: 27, off: 1492, kind: 'Panel', rect: Object.freeze({ x: 16, y: 14, w: 629, h: 35 }) }),
-  Object.freeze({ mem: 0x110, name: 'm_pnlCurrentChapterArea', id16: 28, off: 1524, kind: 'Panel', rect: Object.freeze({ x: 169, y: 14, w: 465, h: 35 }) }),
+  Object.freeze({ mem: 0xa4, name: 'm_sgBackGround', id16: 1, off: 88, kind: 'SpriteGroup', rect: Object.freeze({ x: -2, y: -2, w: 1284, h: 772 }) }),
+  Object.freeze({ mem: 0xa8, name: 'm_sgMissionBG', id16: 2, off: 172, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: -61, w: 1154, h: 768 }) }),
+  Object.freeze({ mem: 0xac, name: 'm_sgMissionInfoAreaBG', id16: 3, off: 256, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: 0, w: 1350, h: 384 }) }),
+  Object.freeze({ mem: 0xb0, name: 'm_pnlMissionTitleArea', id16: 4, off: 304, kind: 'Panel', rect: Object.freeze({ x: 178, y: 20, w: 882, h: 64 }) }),
+  Object.freeze({ mem: 0xb4, name: 'm_sgMissionTitleBoundLine', id16: 5, off: 372, kind: 'SpriteGroup', rect: Object.freeze({ x: 147, y: 84, w: 888, h: 9 }) }),
+  Object.freeze({ mem: 0xb8, name: 'm_pnlSubMissionArea0', id16: 6, off: 468, kind: 'Panel', rect: Object.freeze({ x: 198, y: 103, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xbc, name: 'm_pnlSubMissionArea1', id16: 7, off: 500, kind: 'Panel', rect: Object.freeze({ x: 198, y: 141, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xc0, name: 'm_pnlSubMissionArea2', id16: 8, off: 532, kind: 'Panel', rect: Object.freeze({ x: 198, y: 179, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xc4, name: 'm_pnlSubMissionArea3', id16: 9, off: 564, kind: 'Panel', rect: Object.freeze({ x: 198, y: 217, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xc8, name: 'm_pnlSubMissionArea4', id16: 10, off: 596, kind: 'Panel', rect: Object.freeze({ x: 198, y: 255, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xcc, name: 'm_pnlSubMissionArea5', id16: 11, off: 628, kind: 'Panel', rect: Object.freeze({ x: 198, y: 293, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xd0, name: 'm_pnlSubMissionArea6', id16: 12, off: 660, kind: 'Panel', rect: Object.freeze({ x: 198, y: 331, w: 862, h: 35 }) }),
+  Object.freeze({ mem: 0xd4, name: 'm_pnlHintArea', id16: 13, off: 692, kind: 'Panel', touch: true, rect: Object.freeze({ x: 0, y: 384, w: 1154, h: 323 }) }),
+  Object.freeze({ mem: 0xd8, name: 'm_pnlBaseHintBox', id16: 14, off: 728, kind: 'Panel', rect: Object.freeze({ x: 0, y: 384, w: 1154, h: 117 }) }),
+  Object.freeze({ mem: 0xdc, name: 'm_sgBaseHintBoundLine', id16: 15, off: 812, kind: 'SpriteGroup', rect: Object.freeze({ x: 0, y: 384, w: 1416, h: 117 }) }),
+  Object.freeze({ mem: 0xe0, name: 'm_pnlBaseHintIndexBG', id16: 16, off: 860, kind: 'Panel', rect: Object.freeze({ x: 140, y: 409, w: 66, h: 55 }) }),
+  Object.freeze({ mem: 0xe4, name: 'm_pnlBaseHintIndexNumber', id16: 17, off: 892, kind: 'Panel', rect: Object.freeze({ x: 151, y: 419, w: 44, h: 35 }) }),
+  Object.freeze({ mem: 0xe8, name: 'm_sgBaseHintMark', id16: 18, off: 960, kind: 'SpriteGroup', rect: Object.freeze({ x: 63, y: 415, w: 63, h: 42 }) }),
+  Object.freeze({ mem: 0xec, name: 'm_pnlBaseHintText', id16: 19, off: 1008, kind: 'Panel', rect: Object.freeze({ x: 243, y: 402, w: 741, h: 70 }) }),
+  Object.freeze({ mem: 0xf0, name: 'm_sgBaseHintNewMark', id16: 20, off: 1076, kind: 'SpriteGroup', rect: Object.freeze({ x: 16, y: 411, w: 73, h: 52 }) }),
+  Object.freeze({ mem: 0xf4, name: 'm_sgBaseHintClearMark', id16: 21, off: 1160, kind: 'SpriteGroup', rect: Object.freeze({ x: 36, y: 408, w: 129, h: 60 }) }),
+  Object.freeze({ mem: 0xf8, name: 'm_pnlHintAreaScrollBar', id16: 22, off: 1208, kind: 'Panel', rect: Object.freeze({ x: 14, y: 393, w: 34, h: 300 }) }),
+  Object.freeze({ mem: 0xfc, name: 'm_sprHintScrollBar_Upper', id16: 23, off: 1284, kind: 'Sprite', rect: Object.freeze({ x: 14, y: 393, w: 34, h: 10 }) }),
+  Object.freeze({ mem: 0x100, name: 'm_pnlHintAreaScrollBar_Body', id16: 24, off: 1312, kind: 'Panel', rect: Object.freeze({ x: 14, y: 402, w: 34, h: 282 }) }),
+  Object.freeze({ mem: 0x104, name: 'm_sprHintScrollBar_Lower', id16: 25, off: 1380, kind: 'Sprite', rect: Object.freeze({ x: 14, y: 393, w: 34, h: 10 }) }),
+  Object.freeze({ mem: 0x108, name: 'm_sgBottomInfoAreaBG', id16: 26, off: 1444, kind: 'SpriteGroup', rect: Object.freeze({ x: -2, y: 0, w: 1284, h: 61 }) }),
+  Object.freeze({ mem: 0x10c, name: 'm_pnlLocationTextArea', id16: 27, off: 1492, kind: 'Panel', rect: Object.freeze({ x: 16, y: 14, w: 628, h: 35 }) }),
+  Object.freeze({ mem: 0x110, name: 'm_pnlCurrentChapterArea', id16: 28, off: 1524, kind: 'Panel', rect: Object.freeze({ x: 169, y: 14, w: 464, h: 35 }) }),
 ]);
 
 /** Anchored `rop6AdjustFormTree(1280, 768)` rects over `1_17.bin`, keyed by
@@ -538,7 +538,7 @@ export function rop6MissionLocationForField(fieldBytes, slmIndexBytes) {
 
 /**
  * The device's visible-window math (`GetDrawItemIndex @0x19cd58` verbatim —
- * same shape as `rop6MissionScroll`, with the mission viewport 324 / rowH
+ * same shape as `rop6MissionScroll`, with the mission viewport 323 / rowH
  * 117): signed divide, the exact-remainder -1, the count-1 clamp.
  */
 export function rop6MissionHintScroll(count, scroll) {
@@ -557,7 +557,7 @@ export function rop6MissionHintScroll(count, scroll) {
 
 /** Hint row slot's rect at scroll state `sc` (x = anchored HintArea x = 126,
  *  clear of the Pause rail; y0 + k*rowH @0x1704b0). Anchored runtime rects —
- *  the raw member rects keep their authored (0, 385) seat. */
+ *  the raw member rects keep their authored (0, 384) seat. */
 export function rop6MissionHintRowRect(slot, sc) {
   const { rowH } = ROP6_MISSION_HINT_LIST;
   const box = ROP6_MISSION_ANCHORED_RECTS.m_pnlHintArea;

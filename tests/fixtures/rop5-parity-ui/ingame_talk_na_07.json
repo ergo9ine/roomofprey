@@ -1,0 +1,80 @@
+{
+  "format": "rop5-draw-trace-v1",
+  "scenario": "ingame_talk_na_07",
+  "mode": "form-probe",
+  "viewport": [
+    960,
+    640
+  ],
+  "source": "native-unicorn",
+  "status": "ok",
+  "seed": {},
+  "frames": [
+    {
+      "forms": [
+        7
+      ],
+      "ops": [
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 1022,
+          "dataIdx": 0,
+          "cutIdx": 4,
+          "argC": 39,
+          "imgNo": 0,
+          "x": 844,
+          "y": 583,
+          "w": 116,
+          "h": 49,
+          "srcRect": [
+            0,
+            0,
+            116,
+            49
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            844,
+            583,
+            116,
+            48
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 7,
+          "setNo": 1022,
+          "dataIdx": 0,
+          "cutIdx": 4,
+          "argC": 39,
+          "imgNo": 2,
+          "x": 941,
+          "y": 592,
+          "w": 26,
+          "h": 33,
+          "srcRect": [
+            0,
+            0,
+            26,
+            33
+          ],
+          "alpha": 255,
+          "blend": "screen",
+          "rawBlend": 4096,
+          "flip": false,
+          "clip": [
+            844,
+            583,
+            116,
+            48
+          ]
+        }
+      ],
+      "reqs": [],
+      "tick": 45
+    }
+  ]
+}

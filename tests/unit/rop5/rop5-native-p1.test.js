@@ -1,6 +1,6 @@
 // Consolidated unit suite (2 source files): tests/unit/rop5/rop5-native-p1.test.js
 import { describe as __suiteDescribe } from 'node:test';
-import { audioHandle, createRoP5Audio, ROP5_AUDIO_BUSES, ROP5_BUS_BGM, ROP5_BUS_FX, ROP5_BUS_VOICE, ROP5_DUCK_NUMERATOR, ROP5_LOOP_INFINITE, ROP5_LOOP_SINGLE, ROP5_MIX_BASE, ROP5_OPCODE_SOUND, ROP5_OPT_VOL_DEFAULTS, ROP5_TITLE_BGM_ID, ROP5_UNKNOWN_BGM_DUCK_LOCK, ROP5_VOL_MAX, ROP5_VOL_MIN, rop5DuckVol, rop5MixVol, rop5SoundEventFromOpcode, rop5UiSoundFromEntry } from '../../../src/packs/rop5/core/audio.js';
+import { audioHandle, createRoP5Audio, ROP5_AUDIO_BUSES, ROP5_BUS_BGM, ROP5_BUS_FX, ROP5_BUS_VOICE, ROP5_DUCK_NUMERATOR, ROP5_LOOP_INFINITE, ROP5_LOOP_SINGLE, ROP5_MIX_BASE, ROP5_OPCODE_SOUND, ROP5_OPT_VOL_DEFAULTS, ROP5_TITLE_BGM_ID, ROP5_VOL_MAX, ROP5_VOL_MIN, rop5DuckVol, rop5MixVol, rop5SoundEventFromOpcode, rop5UiSoundFromEntry } from '../../../src/packs/rop5/core/audio.js';
 import { rop5LockPickFormGeometry } from '../../../src/packs/rop5/host/boot.js';
 import { createRoP5LockPick, failRoP5LockPick, ROP5_LOCKPICK_CYLINDER_SLOTS, ROP5_LOCKPICK_FORM, ROP5_LOCKPICK_OP, ROP5_LOCKPICK_PICK_HOME_DX, ROP5_LOCKPICK_SET, ROP5_LOCKPICK_SPEED_NUM, ROP5_LOCKPICK_STATE, roP5LockPickBoxesOverlap, roP5LockPickChangeState, roP5LockPickCylinders, roP5LockPickPlan, roP5LockPickProcDone, stepRoP5LockPick } from '../../../src/packs/rop5/core/minigames/lockpick.js';
 import { answerRoP5Net, answerRoP5ScriptSaveNet, createRoP5HostProfile, createRoP5ServerData, findRoP5Net, loadRoP5HostProfile, ROP5_HOST_CHAPTER_COUNT, ROP5_HOST_PROFILE_DEFAULTS, ROP5_HOST_PROFILE_FORMAT, ROP5_HOST_PROFILE_KEY, ROP5_HOST_TOTAL_CAP, ROP5_NETCBS, ROP5_PRESENT_TABLE, ROP5_SCRIPT_SAVE_NET, rop5ProfileMaxPieces } from '../../../src/packs/rop5/core/net.js';
@@ -135,9 +135,19 @@ test('audio voice gates on ownership and ducks BGM (IsPlayableVoice/SetBgmVolDow
   assert.equal(r.state.ch[0].vol, 28); // ducked volume IN the lane (mid-duck save persists it)
   assert.equal(r.state.voicePlaying, true); // this+0xbe (@0x10f637)
   assert.equal(r.state.voiceLine, true); // [ev+0x24] arm
+  // SetBgmOriginVol @0x10f3df is GATED: while the voice-playing flag
+  // this+0xbe is set (the line voice above), an unduck is a no-op — the
+  // genuine release rides the voice stop/free tail (ChFreeVoice clears
+  // +0xbe @0x10eb9f, then tails into SetBgmOriginVol @0x10f473).
   const und = audioHandle(r.state, { k: 'unduck' });
-  assert.deepEqual(und.actions, [{ t: 'duck', on: false, vol: 40 }]);
-  assert.equal(und.state.ch[0].vol, 40);
+  assert.deepEqual(und.actions, []);
+  assert.equal(und.state.ducked, true);
+  assert.equal(und.state.duckRef, 40);
+  assert.equal(und.state.ch[0].vol, 28); // still ducked
+  const ended = audioHandle(r.state, { k: 'ended', bus: 2, ch: 0 });
+  assert.deepEqual(ended.actions, [{ t: 'duck', on: false, vol: 40 }]);
+  assert.equal(ended.state.ch[0].vol, 40);
+  assert.equal(ended.state.ducked, false);
   // stopAll mirrors ChStopAll @0x10f50d: stops+frees all six AND releases
   // the duck (the two ChStopVoice tails b.w into SetBgmOriginVol @0x10f4f1
   // — the round-2 "zero bl sites" reading missed TAIL branches).
@@ -196,7 +206,7 @@ test('audio FX repeat: guard cycle, replay after end, no play-guard counting (Pr
     t = audioHandle(t.state, { k: 'tick' });
     plays.push(t.actions.filter((a) => a.t === 'play').length);
   }
-  assert.deepEqual(plays, [0, 0, 1, 0]); // counter==repeat on tick 3, then reset
+  assert.deepEqual(plays, [0, 0, 0, 1]); // OLD counter==repeat replays (@0x10f13e cmp before store): tick 4
   assert.equal(t.state.ch[1].repeat.guard, 1); // replayed through ChPlayFx (re-armed)
   assert.equal(t.state.ch[1].repeat.counter, 0); // counter reset at the replay (@0x10f157)
   // 10000-overflow reset (@0x10f16a): walk the counter past the repeat.
@@ -521,7 +531,8 @@ test('net refusal: unknown callbacks throw with their own name', () => {
 test('in-play audio: mix + duck arithmetic pinned to the bytes (@0x10ea3b/@0x10f58d)', () => {
   assert.equal(ROP5_MIX_BASE, 100);
   assert.equal(ROP5_DUCK_NUMERATOR, 70);
-  assert.equal(ROP5_UNKNOWN_BGM_DUCK_LOCK, 0); // no writer exists for this+0xae
+  assert.equal(createRoP5Audio({ soundCount: 1 }).duckLock, false); // this+0xae clear at init
+  assert.equal(rop5MixVol(30000, 127), -27436); // sxth quotient wrap @0x10ea46
   assert.equal(rop5MixVol(55, 30), 16); // trunc(1650/100)
   assert.equal(rop5MixVol(40, 40), 16); // BGM default: opt 40 -> real 16
   assert.equal(rop5MixVol(100, 100), 100);

@@ -12,7 +12,7 @@ import { getRoP5CharIndex, getRoP5InsightRightIdx, getRoP5InsightStr, getRoP5Sou
 import { createRoP5Session, ROP5_VM_UNIMPLEMENTED, ROP5_VM_WAITS } from '../../../src/packs/rop5/core/vm.js';
 import { paintRoP5Scene, planRoP5Scene } from '../../../src/packs/rop5/render/scene.js';
 import { describeRoP5NextCut, freshRoP5Anim } from '../../../src/packs/rop5/core/sprite-anim.js';
-import { applyRoP5DataBlend, applyRoP5LinkFx, cloneRoP5Fx, describeRoP5Cut, describeRoP5Frame, describeRoP5IndexWithActionID, freshRoP5Fx, paintRoP5Frame, parseRoP5Link, parseRoP5SpriteSet, resolveRoP5CutLink, resolveRoP5FrameLink, resolveRoP5PartLink } from '../../../src/packs/rop5/render/sprite.js';
+import { applyRoP5DataBlend, applyRoP5LinkFx, cloneRoP5Fx, describeRoP5Cut, describeRoP5Frame, describeRoP5IndexWithActionID, freshRoP5Fx, paintRoP5Frame, parseRoP5Link, parseRoP5SpriteSet, resolveRoP5CutLink, resolveRoP5FrameLink, resolveRoP5PartLink, rop5VividLightChannel } from '../../../src/packs/rop5/render/sprite.js';
 import { advanceRoP5, fontSizeRoP5, layoutRoP5Text, lineHeightRoP5, linePitchRoP5, nextLenRoP5, paintRoP5Text, utf8RoP5Step, wrapRoP5Bytes } from '../../../src/packs/rop5/render/text.js';
 import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';
@@ -2070,13 +2070,66 @@ test('PG-30/31: paintRoP5Frame applies Photoshop blend 5..7 composite + center p
     get globalAlpha() { return ga; },
     drawImage() { ops.push(['draw', gco, ga]); },
   };
-  for (const [sel, mode, comp] of [[5, 'color-burn', 'color-burn'], [6, 'overlay', 'overlay'], [7, 'vivid-light', 'hard-light']]) {
+  for (const [sel, mode, comp] of [[5, 'color-burn', 'color-burn'], [6, 'overlay', 'overlay']]) {
     ops.length = 0;
     const { fx } = applyRoP5LinkFx(freshRoP5Fx(), { index: 1, flags: 0x10, selector: sel, amount: 75, scaleX: 100, scaleY: 100, rot: 0, rgb: [0, 0, 0] }, false);
     assert.equal(fx.blend, mode);
     paintRoP5Frame(ctx, { parts: [{ image: 0, imgW: 40, imgH: 30, x: 10, y: 20, flip: 0, fx, notes: [] }] }, { image: () => 'D' });
     assert.ok(ops.some((o) => o[0] === 'draw' && o[1] === comp && Math.abs(o[2] - 0.75) < 1e-6), `sel ${sel} -> ${comp} at 0.75`);
   }
+  // sel 7 vivid-light: no Canvas2D composite exists — paintRoP5Frame blends
+  // per-pixel via rop5VividLightChannel and writes back with putImageData.
+  // Pixel-backed mocks: destination seeded (200,100,50), scratch source (64,192,32).
+  const dstPx = [200, 100, 50, 255];
+  const srcPx = [64, 192, 32, 255];
+  const storeOf = (canvas) => {
+    if (!canvas.pixels || canvas.pixels.length !== canvas.width * canvas.height * 4) {
+      canvas.pixels = new Uint8ClampedArray(canvas.width * canvas.height * 4);
+    }
+    return canvas.pixels;
+  };
+  const scratchCtxOf = (canvas) => ({
+    canvas,
+    setTransform() {},
+    clearRect() { storeOf(canvas).fill(0); },
+    drawImage() { const px = storeOf(canvas); for (let i = 0; i < px.length; i += 4) px.set(srcPx, i); },
+    getImageData(x, y, w, h) { return { width: w, height: h, data: storeOf(canvas).slice(0, w * h * 4) }; },
+    putImageData(img) { storeOf(canvas).set(img.data); },
+    createImageData(w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; },
+  });
+  const ownerDocument = {
+    createElement() {
+      const canvas = { width: 0, height: 0, pixels: null };
+      canvas.getContext = () => scratchCtxOf(canvas);
+      return canvas;
+    },
+  };
+  let written = null;
+  let ga7 = 1;
+  let gco7 = 'source-over';
+  const ctx7 = {
+    canvas: { width: 960, height: 640, ownerDocument },
+    save() {}, restore() {}, translate() {}, scale() {}, rotate() {},
+    set globalAlpha(v) { ga7 = v; },
+    get globalAlpha() { return ga7; },
+    set globalCompositeOperation(v) { gco7 = v; },
+    get globalCompositeOperation() { return gco7; },
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < data.length; i += 4) data.set(dstPx, i);
+      return { width: w, height: h, data };
+    },
+    putImageData(img, x, y) { written = { img, x, y }; },
+    drawImage() {},
+  };
+  const { fx: fx7 } = applyRoP5LinkFx(freshRoP5Fx(), { index: 1, flags: 0x10, selector: 7, amount: 75, scaleX: 100, scaleY: 100, rot: 0, rgb: [0, 0, 0] }, false);
+  assert.equal(fx7.blend, 'vivid-light');
+  paintRoP5Frame(ctx7, { parts: [{ image: 0, imgW: 40, imgH: 30, x: 10, y: 20, flip: 0, fx: fx7, notes: [] }] }, { image: () => 'D' });
+  assert.ok(written, 'vivid-light writes blended pixels back via putImageData');
+  assert.deepEqual([written.x, written.y], [10, 20], 'write-back at the part device bounds');
+  const expectCh = (d, s) => Math.max(0, Math.min(255, Math.round(d * 0.25 + rop5VividLightChannel(d / 255, s / 255) * 255 * 0.75)));
+  assert.deepEqual([...written.img.data.slice(0, 4)], [expectCh(200, 64), expectCh(100, 192), expectCh(50, 32), 255]);
+  assert.deepEqual([...written.img.data.slice(0, 4)], [159, 177, 13, 255], 'vivid-light at 75% alpha over (200,100,50) with source (64,192,32)');
   ops.length = 0;
   const centerFx = { ...freshRoP5Fx(), transforms: [{ kind: 'scale', tag: 0x100, sx: 200, sy: 50 }, { kind: 'rotate', tag: 0x04000002, deg: 90 }] };
   paintRoP5Frame(ctx, { parts: [{ image: 0, imgW: 40, imgH: 30, x: 10, y: 20, flip: 0, fx: centerFx, notes: [] }] }, { image: () => 'D' });

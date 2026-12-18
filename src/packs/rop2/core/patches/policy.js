@@ -7,7 +7,7 @@
  *     (`assets/guest/libroomofprey2.arm32`) verbatim with 0 `patchFired` events
  *     for `tools/diff-harness/` differential verification and ARM32 parity tests.
  *   - `'patched'` (default in browser host `src/packs/rop2/index.js`) activates
- *     approved behavioral fixes (`ROP2-B01`..`ROP2-B25`) and emits structured
+ *     approved behavioral fixes (`ROP2-B01`..`ROP2-B26`) and emits structured
  *     `patchFired({ id, site, detail, channels, paths })` telemetry matching
  *     `tools/diff-harness/comparator.mjs`.
  *
@@ -26,7 +26,7 @@ export const ROP2_PATCH_MODES = PATCH_MODES;
 export { parseApprovedIds };
 
 /**
- * Canonical catalog of approved Pack 2 behavioral patches (`ROP2-B01`..`ROP2-B25`).
+ * Canonical catalog of approved Pack 2 behavioral patches (`ROP2-B01`..`ROP2-B26`).
  * Every entry documents the triaged cleanroom candidate IDs, write-set channels/paths
  * for `tools/diff-harness/comparator.mjs`, and native vs patched behavior.
  */
@@ -258,6 +258,14 @@ export const ROP2_APPROVED_PATCHES = Object.freeze({
     category: 'audio-ux',
     channels: Object.freeze(['state', 'ledgers']),
     paths: Object.freeze(['state', 'ledgers.audio']),
+  }),
+  'ROP2-B26': Object.freeze({
+    id: 'ROP2-B26',
+    candidates: Object.freeze(['P2-24']),
+    title: 'Make internal game-over 15 (엔딩16) [농락] title black on white fade, keeping the number orange',
+    category: 'visual',
+    channels: Object.freeze(['visual']),
+    paths: Object.freeze(['visual']),
   }),
 });
 

@@ -10,7 +10,7 @@
  */
 
 import { getRoP6Text } from '../core/tables.js';
-import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack } from './state.js';
+import { rop6BuildCostumeStoreFromGs, rop6HandleCostumeTapWithPopup, syncRop6FormStack, paintRop6FadeOverlay, rop6NoteFadeOpen } from './state.js';
 import { mountRoP6MenuScreen, ROP6_INGAMEMENU_CHROME_BLOBS, roP6InGameMenuOpenMode, rop6InGameMenuRailPlan } from '../ui/menus.js';
 import { roP6SpriteSlots7, roP6MenuRowSteady, roP6MenuChromeSteady } from '../render/spritestate.js';
 import { rop6HandleMenuLiveTap, rop6HandleMenuModePreChild, rop6ResolveSaveLoadCorner, rop6ChoiceFillColor, rop6ChoicePlanFor, paintRop6ModeOptionSprites } from '../render/play-overlay.js';
@@ -21,6 +21,7 @@ import { routeRoP6CollectionIntent } from '../ui/collection.js';
 import { planRoP6MissionPaint, paintRoP6MissionPlan } from '../render/mission-paint.js';
 import { planRoP6SummaryPaint, paintRoP6SummaryPlan } from '../render/summary-paint.js';
 import { planRoP6CollectionPaint, paintRoP6CollectionPlan, paintRoP6CollectionScrollbar, paintRoP6CollectionModeCounts } from '../render/collection-paint.js';
+import { describeRoP6Frame, freshRoP6Fx, paintRoP6Frame } from '../render/sprite.js';
 import { planRoP6CostumePaint, paintRoP6CostumePlan } from '../render/costume-paint.js';
 import { optionOps } from '../render/options-paint.js';
 import {
@@ -31,6 +32,7 @@ import { ROP6_SUMMARY_RECTS, rop6AdjustFormTree } from '../ui/summary.js';
 import { mountRoP6TalkextrasForm } from '../ui/talk-extras.js';
 import { ROP6_TXT_ANSWER_COLOR, ROP6_TXT_ANSWER_COLOR_SELECTED_BEFORE } from '../render/text-painter.js';
 import { roP6SelectRowArt } from './boot.js';
+import { withRoP6Clip } from '../render/frame.js';
 
 function installInvenRouter(c) {
   const { canvas, rop6HostState, rop6ItemPopEnsure, rop6PopupOpen, rop6UiSound } = c;
@@ -257,7 +259,7 @@ function installChoice(c) {
     // auto-advances every visible sprite to state 1 without taps.)
     const rop6VpfTickFor = (surface) => Math.max(0, c.tkRun - (c.vpfOpenedAt[surface] ?? 0));
     const rop6VpfTickNote = () => {
-      canvas.dataset.rop6VpfTick = `g:${c.tkRun} menu@${c.vpfOpenedAt.menu} mode@${c.vpfOpenedAt.mode} choice@${c.vpfOpenedAt.choice} backlog@${c.vpfOpenedAt.backlog} title@0`;
+      canvas.dataset.rop6VpfTick = `g:${c.tkRun} menu@${c.vpfOpenedAt.menu} mode@${c.vpfOpenedAt.mode} choice@${c.vpfOpenedAt.choice} backlog@${c.vpfOpenedAt.backlog} title@${c.vpfOpenedAt.title ?? 0} hud@${c.vpfOpenedAt.hud ?? 0}`;
     };
     // [p6-PERF] PH-08: the form mount (a full element walk) is pure in the
     // fetched form object, so it is built once per form and reused across
@@ -822,8 +824,23 @@ function installPaintBasics(c) {
       let hits = [];
       try { hits = hitsRoP6Hud(st); } catch { return; }
       try { rop6DsSet('rop6HudHits', hits.slice(0, 12).map((h) => `${h.name || h.role || '?'}:${h.x},${h.y},${h.w},${h.h}`).join(';') || 'none'); } catch { /* expected: a publish never breaks the paint */ }
-      const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: c.tkRun });
+      // HUD loops run on the HUD form's own age (opened at its first paint
+      // or at play entry), not the global run clock: a long title stay must
+      // not phase-shift the HUD blink/rest cuts.
+      if (c.vpfOpenedAt && c.vpfOpenedAt.hud == null) c.vpfOpenedAt.hud = c.tkRun;
+      const hudTick = typeof c.rop6VpfTickFor === 'function' ? c.rop6VpfTickFor('hud') : c.tkRun;
+      const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: hudTick });
       rop6DsSet('rop6HudArt', `${hudRes.drawn}/${hudRes.total}`);
+      // Form 36 fade overlay over the fresh HUD entry (ingame lane, set 481).
+      if (!rop6HostState.fade || rop6HostState.fade.openedAt?.ingame == null || rop6HostState.fade.openedAt.ingame < 0) {
+        rop6NoteFadeOpen(rop6HostState, 'ingame', c.tkRun);
+      }
+      const fadeAge = paintRop6FadeOverlay({
+        ctx2d: c.ctx2d, blitSettled: c.rop6VpfSettledBlit ?? c.rop6VpfSteadyBlit,
+        hostState: rop6HostState, tkRun: c.tkRun, entry: 'ingame',
+        scaleX: canvas.width / 1280, scaleY: canvas.height / 768,
+      });
+      if (fadeAge >= 0) rop6DsSet('rop6Fade', `ingame:${fadeAge}`);
     };
     const rop6CtTimerFrame = () => {
       if (!c.play || typeof c.play.timerState !== 'function') return;
@@ -992,8 +1009,12 @@ function installMenuPaint(c) {
       ctx2d.save();
       ctx2d.setTransform(sx6, 0, 0, sy6, 0, 0);
       try {
+        const settled6 = c.rop6VpfSettledBlit ?? rop6VpfSteadyBlit;
         const blit6 = (off, state, origin, interim) => {
-          const st = rop6VpfSteadyBlit(slots6.get(off), state, origin, tick6);
+          // Every menu sprite rests at state 1 on the menu age: settle the
+          // construct-appear -> steady clock instead of stepping slot 1 at
+          // the raw age (the trace lane settles identically).
+          const st = settled6(slots6.get(off), state, origin, tick6);
           if (st !== 'ready') {
             if (st !== 'loading' && artSt6 === 'ready') artSt6 = st;
             else if (artSt6 === 'ready') artSt6 = 'loading';
@@ -1121,11 +1142,22 @@ function installVpfCore(c) {
       const keepAlpha = ctx2d.globalAlpha;
       if (Number.isInteger(alpha) && alpha >= 0 && alpha < 100) px.globalAlpha = alpha / 100;
       try {
+        const images = new Map();
         for (const p of fr.parts) {
           const r = rop6VpfImages.get(`${imageSet}/${p.image}`);
           if (!r || r.st !== 'ready') return r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading';
-          px.drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, x + p.dx, y + p.dy, r.im.w, r.im.h);
+          images.set(p.image, { w: r.im.w, h: r.im.h });
         }
+        // Canonical planner + painter: part flips, frame.linkIdx, part.link
+        // and part fx all honored (the old bare drawImage loop dropped them).
+        const planned = describeRoP6Frame(rec.parsed, frame, { pt: { x, y }, fx: freshRoP6Fx(), images });
+        if (!planned) return `refused:rop6-spritestate-no-frame:${frame}`;
+        paintRoP6Frame(px, { parts: planned.parts }, {
+          image: (i) => {
+            const r = rop6VpfImages.get(`${imageSet}/${i}`);
+            return r && r.st === 'ready' ? { width: r.im.w, height: r.im.h, rgba: r.im.rgba } : null;
+          },
+        });
       } finally {
         px.globalAlpha = keepAlpha;
       }
@@ -1235,10 +1267,11 @@ function installVpfMissionSummary(c) {
       ctx2d.save();
       ctx2d.setTransform(sx, 0, 0, sy, 0, 0);
       try {
+        const settledM = c.rop6VpfSettledBlit ?? rop6VpfSteadyBlit;
         const bgO = rop6VpfModeOrigin(mf, 88);
-        fold(bgO ? rop6VpfSteadyBlit(rop6VpfModeSlots(mf, 88), 1, bgO, mtick) : 'refused:rop6-vpf-mode-origin:88');
+        fold(bgO ? settledM(rop6VpfModeSlots(mf, 88), 1, bgO, mtick) : 'refused:rop6-vpf-mode-origin:88');
         const mbO = rop6VpfModeOrigin(mf, 172);
-        fold(mbO ? rop6VpfSteadyBlit(rop6VpfModeSlots(mf, 172), 1, mbO, mtick) : 'refused:rop6-vpf-mode-origin:172');
+        fold(mbO ? settledM(rop6VpfModeSlots(mf, 172), 1, mbO, mtick) : 'refused:rop6-vpf-mode-origin:172');
         rop6VpfSpriteEnsure(138);
         rop6VpfSpriteEnsure(94);
         const w0 = rop6VpfFrameWidth(138, 0);
@@ -1257,7 +1290,9 @@ function installVpfMissionSummary(c) {
           blit: (set, frame, x, y, o) => { fold(rop6VpfFrameBlit(set, frame, x, y, o ? o.alpha : 100)); },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
         };
         const art = {
@@ -1323,7 +1358,9 @@ function installVpfSummary(c) {
           },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
           // [P6-UI-18] the film backing fill honours the ARGB alpha byte (the
           // CSS conversion keeps RGB only, so sub-opaque backings need globalAlpha).
@@ -1412,11 +1449,13 @@ function installVpfCollection(c) {
               fold(r && r.st === 'refused' ? `refused:${r.why ?? 'image'}` : 'loading');
               return;
             }
-            rop6PaintCtxOf(ctx2d).drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, 0, 0, 1281, 769);
+            rop6PaintCtxOf(ctx2d).drawImage({ width: r.im.w, height: r.im.h, rgba: r.im.rgba }, 0, 0, 1280, 768);
           },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
         };
         const art = {
@@ -1579,7 +1618,9 @@ function installVpfCostume(c) {
           },
           blitBlob: (off, x, y, o) => {
             const slots = rop6VpfModeSlots(mf, off);
-            fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick));
+            // Device container clip (DrawContainerImpl @0x244a2c): the plan's
+            // container clip rides o.clip and must bound the steady blit.
+            withRoP6Clip(ctx2d, o?.clip ?? null, () => fold(rop6VpfSteadyBlit(slots, rop6VpfModeSlotState(slots, o), rop6VpfModeBlitAt(mf, off, x, y), mtick)));
           },
         };
         const art = {
@@ -1673,7 +1714,7 @@ function installInvenPaint(c) {
 export function createRop6IngameMenusHost(deps) {
   const c = deps;
   c.state = deps.hostState.ingame;
-  c.vpfOpenedAt = { menu: 0, mode: 0, choice: 0, backlog: 0, title: 0 };
+  c.vpfOpenedAt = { menu: 0, mode: 0, choice: 0, backlog: 0, title: null, hud: null };
   c.menuActive = 0;
   c.invenMountCache = { form: null, info: null, mount: null };
   c.talkMount = null;

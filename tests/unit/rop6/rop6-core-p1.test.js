@@ -575,15 +575,19 @@ test('P6-U: boot->title->play touches exactly containers{image.png,image46.png};
     'containers/image.png', 'containers/image46.png',
   ], 'the title pre-paint read set, IN ORDER (measure.mjs slice reproduced)');
   assert.equal(hosts.stats.groups, 9);
-  // Title preloads 463/0 (m_pnlBGImageArea backdrop) + 15 steady state-1 SpriteGroup images = 16 distinct images.
-  assert.equal(hosts.stats.imageKeys, 16, '16 distinct images of ONE set carry the backdrop + every painted title part');
-  // paint draws from the mounted cache: no new transport read
+  // Title preloads all 23 set-463 images (463/0 backdrop + every slot-0
+  // appear and slot-1 steady cut image) from the SAME single
+  // containers/image46.png read above — zero extra container reads.
+  assert.equal(hosts.stats.imageKeys, 23, '23 distinct set-463 images (backdrop + appear + steady lanes) ride the one image46.png read');
+  // paint draws from the mounted cache: no new transport read. At tick 0
+  // the settled list is 8 calls / 12 parts (backdrop + 7 appear-lane
+  // groups; @812 account hidden, @496 touch not yet visible).
   const prePaint = fetched.length;
   hosts.formHost.enterForm();
   const list = hosts.formHost.drawList();
   let draws = 0;
   hosts.painters.paint({ drawImage: () => { draws += 1; }, save() {}, restore() {}, translate() {}, scale() {}, globalAlpha: 1, globalCompositeOperation: '' }, list);
-  assert.equal(draws, 15);
+  assert.equal(draws, 12);
   assert.equal(fetched.length, prePaint, 'paint triggers ZERO further reads');
   // the first playable stretch: 2009 (34 tap-lines -> done), 2012 (autosave ->
   // done), 2006 (stops at the earned QTE) — ZERO image reads between them.
@@ -1259,7 +1263,7 @@ test('AUA minigame terminals (M1/M2): a cancel quiets the terminal on every arme
     let w = null;
     for (let i = 0; i < 4; i += 1) { const r = loop.minigameInput('roll', i, [3, 1, 9, 5][i]); w = releaseOf(r) || w; }
     assert.ok(w && w.scp === 23, 'roll win fires scp 23');
-    assert.deepEqual(uiSince(hosts, mark), ['minigame_rolllock_success'], 'the win sounds minigame_rolllock_success once');
+    assert.deepEqual(uiSince(hosts, mark), ['minigame_rolllock_rolling', 'minigame_rolllock_rolling', 'minigame_rolllock_rolling', 'minigame_rolllock_rolling', 'minigame_rolllock_success'], 'each non-zero wheel roll sounds minigame_rolllock_rolling (boot-tick onSfx lane) before the win sounds minigame_rolllock_success once');
     assert.equal(park(loop, 8022), 'rollNumber');
     mark = hosts.audio.callsOf().length;
     const c = terminalOf(loop, loop.minigameInput('cancel'));
@@ -1320,22 +1324,25 @@ test('AUA minigame terminals (M1/M2): a cancel quiets the terminal on every arme
       return loop.minigameInput('enter').out;
     };
     // AUA4 MF1: wheels-remain commits play dial_match (tail b.w @T 0x1fb0fa); the final-wheel commit
-    // plays nothing itself — the win harvest below is the only terminal sound
+    // plays nothing itself — the win harvest below is the only terminal sound. Every shed rotate
+    // in dialTo also plays dial_roll in-model via the boot-tick onSfx lane (6/27/2 sheds for the
+    // 6/33/35 targets from the parked dial), before each commit's match leg.
+    const dialRolls = (n) => Array(n).fill('minigame_diallock_dial_roll');
     for (let wi = 0; wi < 3; wi += 1) {
       const wmark = hosts.audio.callsOf().length;
       const e = dialTo([6, 33, 35][wi]);
       assert.equal(e.committed, true, 'the wheel commits');
       if (wi < 2) {
         assert.equal(e.matched, null, `wheel ${wi} of 3 commits with wheels left (matched:null)`);
-        assert.deepEqual(uiSince(hosts, wmark), ['minigame_diallock_dial_match'], `wheel ${wi} of 3 commit plays dial_match once`);
+        assert.deepEqual(uiSince(hosts, wmark), [...dialRolls([6, 27][wi]), 'minigame_diallock_dial_match'], `wheel ${wi} of 3: dialTo sheds play dial_roll, then the commit plays dial_match once`);
       } else {
         assert.equal(e.matched, true, 'the final-wheel commit judges the code');
-        assert.deepEqual(uiSince(hosts, wmark), [], 'the final-wheel commit plays nothing itself');
+        assert.deepEqual(uiSince(hosts, wmark), dialRolls(2), 'the final-wheel commit plays nothing itself (only dialTo sheds)');
       }
     }
     const w = drainTicks(loop);
     assert.ok(w && w.scp === 76, 'dial win fires scp 76');
-    assert.deepEqual(uiSince(hosts, mark), ['minigame_diallock_dial_match', 'minigame_diallock_dial_match', 'minigame_diallock_success'], 'two commit matches then the win harvest, in order');
+    assert.deepEqual(uiSince(hosts, mark), [...dialRolls(6), 'minigame_diallock_dial_match', ...dialRolls(27), 'minigame_diallock_dial_match', ...dialRolls(2), 'minigame_diallock_success'], 'dial sheds, two commit matches, then the win harvest, in order');
     assert.equal(park(loop, 222075), 'dialLock');
     for (let i = 0; i < 12; i += 1) loop.minigameInput('tick');
     mark = hosts.audio.callsOf().length;
@@ -1346,7 +1353,7 @@ test('AUA minigame terminals (M1/M2): a cancel quiets the terminal on every arme
     }
     const l = drainTicks(loop);
     assert.ok(l && l.scp === 77, 'dial loss fires scp 77');
-    assert.deepEqual(uiSince(hosts, mark), ['minigame_diallock_dial_match', 'minigame_diallock_dial_match', 'minigame_diallock_fail'], 'two commit matches then the fail harvest, in order');
+    assert.deepEqual(uiSince(hosts, mark), [...dialRolls(6), 'minigame_diallock_dial_match', ...dialRolls(27), 'minigame_diallock_dial_match', ...dialRolls(1), 'minigame_diallock_fail'], 'dial sheds (6/27/1 for targets 6/33/34), two commit matches, then the fail harvest, in order');
     assert.equal(park(loop, 222075), 'dialLock');
     for (let i = 0; i < 12; i += 1) loop.minigameInput('tick'); // intro -> mode 0
     mark = hosts.audio.callsOf().length;
@@ -3631,12 +3638,19 @@ test('title: form 33 mounts, paints real container art with >0 non-transparent p
   assert.equal(hosts.stats.refusedGroups, 0);
   assert.ok(hosts.stats.imageKeys > 0, 'real image sets decoded through the container loader');
   hosts.formHost.enterForm();
-  const list = hosts.formHost.drawList();
-  assert.equal(list.calls.length, 10);
+  // Tick 0 (construct-appear, ProcessTick @0x246e7a slot 0): the backdrop
+  // + 7 active SpriteGroups; @812 account stays driver-hidden and @496
+  // touch stays hidden until the logo shine leaves cut 0 (tick >= 122).
+  const list = hosts.formHost.drawList(0);
+  assert.equal(list.calls.length, 8, 'tick 0: backdrop + 7 active controls (@812 hidden, @496 delayed)');
   assert.equal(list.calls[0].kind, 'panel-bg', '463/0 bright title backdrop paints first before SpriteGroups');
   assert.deepEqual(list.calls[0].parts[0], { image: '463/0', x: -144, y: -1, flip: 0, fx: null });
+  assert.equal(hosts.formHost.drawList(122).calls.length, 9, 'settled tick 122: touch joins once the logo shine leaves cut 0');
+  // The software raster has no clip stack; panel clips do not change the
+  // painted-part or source-pixel totals (the backdrop fills the frame).
+  R.ctx.clip = () => {};
   const pr = hosts.painters.paint(R.ctx, list);
-  assert.equal(pr.painted, 15, 'backdrop + 14 sprite parts blitted');
+  assert.equal(pr.painted, 12, 'tick 0: backdrop + 11 appear-lane sprite parts blitted');
   assert.ok(pr.pixels > 1_000_000, `source pixels painted (${pr.pixels})`);
   const dst = R.nz();
   assert.ok(dst > 500_000, `rasterised dst non-transparent px = ${dst} (a count is not proof — the raster proves it landed)`);
@@ -3651,14 +3665,22 @@ test('title VPF: touch + credit + logo parts land inside their anchored panels',
     createDrawable: async ({ key, w, h, rgba }) => ({ key, w, h, rgba }),
   });
   hosts.formHost.enterForm();
-  const list = hosts.formHost.drawList();
-  const parts = list.calls.flatMap((c) => c.parts);
-  assert.ok(parts.length > 0);
-  const hits = (x, y, w, h) => parts.filter((p) => p.x + 20 > x && p.x < x + w && p.y + 20 > y && p.y < y + h);
-  assert.ok(hits(525, 503, 223, 47).length > 0, 'touch notice paints at its anchored panel (cascade @496)');
-  assert.ok(hits(494, 733, 292, 32).length > 0, 'bottom credit paints at its anchored panel (cascade @412)');
-  assert.ok(hits(205, 147, 980, 373).length > 0, 'logo paints at its anchored panel (cascade @612)');
-  assert.ok(!parts.some((p) => p.x === 0 && p.y === 0), 'nothing plans at authored (0,0)');
+  const hitsIn = (parts, x, y, w, h) => parts.filter((p) => p.x + 20 > x && p.x < x + w && p.y + 20 > y && p.y < y + h);
+  // Tick 0: credit + logo already anchor at their cascade panels; the
+  // touch notice (@496) is driver-hidden until the logo shine leaves
+  // cut 0, so it is proven on the settled tick-122 list instead.
+  const parts0 = hosts.formHost.drawList(0).calls.flatMap((c) => c.parts);
+  assert.ok(parts0.length > 0);
+  assert.ok(hitsIn(parts0, 494, 733, 292, 32).length > 0, 'bottom credit paints at its anchored panel (cascade @412)');
+  assert.ok(hitsIn(parts0, 205, 147, 980, 373).length > 0, 'logo paints at its anchored panel (cascade @612)');
+  assert.ok(!parts0.some((p) => p.x === 0 && p.y === 0), 'nothing plans at authored (0,0)');
+  const settled = hosts.formHost.drawList(122);
+  const parts122 = settled.calls.flatMap((c) => c.parts);
+  assert.ok(hitsIn(parts122, 525, 503, 223, 47).length > 0, 'touch notice paints at its anchored panel once settled (cascade @496)');
+  const touch = settled.calls.find((c) => c.reg === 7);
+  assert.ok(touch, 'touch call present at tick 122');
+  assert.deepEqual([touch.parts[0].image, touch.parts[0].x, touch.parts[0].y], ['463/5', 525, 503], 'touch part lands exactly on its panel origin');
+  assert.ok(!parts122.some((p) => p.x === 0 && p.y === 0), 'nothing plans at authored (0,0) once settled');
 });
 
 // [p6-VPF] VPF3: drawList(tick) steps the live title loops per NextCut
@@ -3670,25 +3692,51 @@ test('title VPF3: touch + logo step on the guest tick; statics pin cut 0', async
     createDrawable: async ({ key, w, h, rgba }) => ({ key, w, h, rgba }),
   });
   hosts.formHost.enterForm();
+  const callAt = (tick, reg) => hosts.formHost.drawList(tick).calls.find((c) => c.reg === reg);
+  // Genuine settled progression (ProcessTick @0x246e7a): every group
+  // constructs in slot-0 appear and auto-advances to slot-1 steady when
+  // the appear cuts finish; the logo (reg 9) settles at tick 62, and
+  // only then can its shine leave cut 0 — the driver's touch gate.
   const l0 = hosts.formHost.drawList(0);
-  assert.equal(l0.calls.length, 10);
-  const live0 = l0.calls.filter((c) => c.live);
-  assert.deepEqual(live0.map((c) => c.reg).sort((x, y) => x - y), [7, 9], 'touch + logo ride live');
-  const touch0 = live0.find((c) => c.reg === 7);
-  assert.equal(touch0.parts.length, 1);
-  assert.equal(touch0.parts[0].fx.alpha, 100, 'blink cut 0 = full alpha (link 0)');
-  const l15 = hosts.formHost.drawList(15);
-  const touch15 = l15.calls.find((c) => c.reg === 7);
-  assert.equal(touch15.parts[0].fx.alpha, 10, 'blink cut 15 = the trough (link 106 amount 10)');
-  const logo0 = l0.calls.find((c) => c.reg === 9);
-  assert.equal(logo0.parts.length, 2, 'logo cut 0 = base pair (f183)');
-  const logo60 = hosts.formHost.drawList(60).calls.find((c) => c.reg === 9);
-  assert.equal(logo60.parts.length, 3, 'logo cut 1 = shine joins (f184)');
-  const credit0 = l0.calls.find((c) => c.reg === 6);
-  const credit99 = hosts.formHost.drawList(99).calls.find((c) => c.reg === 6);
-  assert.deepEqual(credit99.parts, credit0.parts, 'single-cut statics never move');
-  const vig99 = hosts.formHost.drawList(99).calls.find((c) => c.reg === 3);
-  assert.equal(vig99.live, false, 'the vignette stays pinned (fullscreen underlay)');
+  assert.equal(l0.calls.length, 8, 'tick 0: backdrop + 7 appear-lane groups (@812 hidden, @496 delayed)');
+  assert.equal(callAt(0, 7), undefined, 'touch (@496) is driver-hidden at tick 0');
+  const logo0 = callAt(0, 9);
+  assert.deepEqual([logo0.state, logo0.data, logo0.cutIdx, logo0.parts.length], [0, 20, 0, 2], 'logo tick 0 = appear data 20 cut 0 base pair');
+  const logo30 = callAt(30, 9);
+  assert.deepEqual([logo30.state, logo30.data, logo30.cutIdx, logo30.parts.length], [0, 20, 15, 5], 'logo still in appear at tick 30');
+  const logo45 = callAt(45, 9);
+  assert.deepEqual([logo45.state, logo45.cutIdx, logo45.parts.length], [0, 22, 7], 'logo appear peaks at tick 45 (shine parts fanned)');
+  assert.equal(callAt(45, 7), undefined, 'touch still hidden while the logo appears');
+  const logo62 = callAt(62, 9);
+  assert.deepEqual([logo62.state, logo62.data, logo62.cutIdx, logo62.parts.length], [1, 19, 0, 2], 'logo settles to steady data 19 at tick 62');
+  assert.equal(callAt(62, 7), undefined, 'touch stays hidden while the settled logo rests on cut 0');
+  const logo94 = callAt(94, 9);
+  assert.deepEqual([logo94.state, logo94.cutIdx, logo94.parts.length], [1, 0, 2], 'settled logo still on cut 0 at tick 94 (no shine yet)');
+  assert.equal(callAt(94, 7), undefined, 'touch still hidden at tick 94');
+  // Tick 122: the shine leaves cut 0 (cut 1 = 3 parts incl. 463/18) and
+  // the touch gate opens; its blink then peaks/troughs on its own cuts.
+  const l122 = hosts.formHost.drawList(122);
+  assert.equal(l122.calls.length, 9, 'tick 122: touch joins the 8 tick-0 calls');
+  const logo122 = callAt(122, 9);
+  assert.deepEqual([logo122.state, logo122.cutIdx, logo122.parts.length], [1, 1, 3], 'logo shine joins at tick 122');
+  assert.ok(logo122.parts.some((p) => p.image === '463/18'), 'the shine part 463/18 rides the logo at tick 122');
+  const touch122 = callAt(122, 7);
+  assert.deepEqual([touch122.state, touch122.data, touch122.parts.length], [1, 9, 1], 'touch settles to steady data 9 at tick 122');
+  assert.equal(touch122.parts[0].fx.alpha, 58, 'touch blink alpha at tick 122');
+  assert.equal(callAt(129, 7).parts[0].fx.alpha, 100, 'touch blink peaks at tick 129');
+  assert.equal(callAt(137, 7).parts[0].fx.alpha, 52, 'touch blink falls again by tick 137');
+  assert.equal(callAt(144, 7).parts[0].fx.alpha, 10, 'touch blink trough (alpha 10) at tick 144');
+  assert.deepEqual(
+    l122.calls.filter((c) => c.live).map((c) => c.reg).sort((x, y) => x - y),
+    [3, 7, 9],
+    'once settled only vignette + touch + logo ride live',
+  );
+  // Single-cut statics pin their settled parts from tick 30 onward.
+  const credit30 = callAt(30, 6).parts;
+  for (const tick of [45, 62, 94, 122, 137]) {
+    assert.deepEqual(callAt(tick, 6).parts, credit30, `credit static pinned at tick ${tick}`);
+  }
+  assert.deepEqual(callAt(137, 14).parts, callAt(30, 14).parts, 'corner statics stay pinned once settled');
 });
 
 test('title: [p6-AO round 10 step b] H-CC5 — the audio object forwards the collection sound-mode verbs', async () => {
