@@ -392,7 +392,8 @@ function installCanvasMove(host) {
     if (host.hudGesture) { host.hudInput('drag', x, y); return; }
     if (!host.rop4Cursor || !host.worldGesture) return;
     if (host.rop4Cursor.touch.pressX === -1) return;
-    dragCursor4(host.rop4Cursor, { x, y });
+    const tracked = dragCursor4(host.rop4Cursor, { x, y });
+    if (tracked.kind === 'tracked') requestCursorPaint(host);
   };
 }
 
@@ -446,6 +447,13 @@ function releaseMatchesPress(host, press, x, y) {
   return true;
 }
 
+// Dragging moves the camera even when the release cancels the tap. Keep the
+// rendered room in sync with hit testing, including when no animation is live.
+function requestCursorPaint(host) {
+  host.cursorPaintPending = true;
+  host.pumpEnsure();
+}
+
 async function worldRelease(host, x, y) {
   try {
     const tap = host.rop4Boot.cursorTapAt(host.rop4Cursor, x, y);
@@ -453,6 +461,8 @@ async function worldRelease(host, x, y) {
     host.canvas.dataset.rop4Tap = `${x},${y}:${tap.tap?.kind ?? (tap.kind === 'dropped' ? `drop:${tap.why}` : tap.kind === 'edge' ? `edge:${tap.dir}` : 'latched')}`;
     if (tap.kind === 'edge') { await host.edgeMove(tap.dir); return; }
     if (tap.tap?.kind === 'hit' && tap.resolution?.status === 'chunk') { await dispatchWorldTap(host, tap); return; }
+    // Type 2 (walk) dispatches from ProcCursor after the press animation.
+    if (tap.kind === 'pending') { host.pumpEnsure(); return; }
     if (tap.tap?.kind === 'miss') unlatchCursor4(host.rop4Cursor);
   } catch (error) {
     host.canvas.dataset.rop4TapError = String(error?.message ?? error).slice(0, 300);
@@ -580,6 +590,7 @@ async function keyOkWorld(host) {
   const tap = host.rop4Cursor.world ? host.rop4Boot.cursorConfirm(host.rop4Cursor) : host.rop4Boot.tapAt(x, y);
   if (tap.kind === 'edge') { await host.edgeMove(tap.dir); return; }
   host.canvas.dataset.rop4Tap = `${x},${y}:key-${tap.tap?.kind ?? 'miss'}`;
+  if (tap.kind === 'pending') { host.pumpEnsure(); return; }
   if (tap.tap?.kind === 'hit' && tap.resolution?.status === 'chunk') await dispatchWorldTap(host, tap);
 }
 
@@ -591,6 +602,7 @@ function keyDirection(host, dir) {
   const dirCode4 = { right: 0, up: 1, down: 2, left: 3 }[dir];
   if (dirCode4 === undefined) return null;
   const out = stepCursorDir4(host.rop4Cursor, dirCode4);
+  requestCursorPaint(host);
   return `cursor:${dir}:${out.cursor.x},${out.cursor.y}`;
 }
 

@@ -19,10 +19,11 @@
  *  - a MutationObserver armed BEFORE the new-game drain captures every
  *    created audio[data-rop4="sfx"] node (DOM membership = a live audio node,
  *    even for one-shots the drain cuts within milliseconds);
- *  - performance resource timing holds the byte-0 URL with transferred bytes;
+ *  - the byte-0 response is recorded live with transferred bytes;
  *  - the retained byte-0 node has no MediaError, readyState >= 2 (data
- *    arrived) and played: not paused, or currentTime > 0, or ended after a
- *    full play-through (a blocked element would sit paused at 0, never ended);
+ *    arrived) and played during its lifetime: one captured media snapshot
+ *    (byte-0 src, readyState >= 2, loop = false, playing/ended/advanced)
+ *    taken before the `onended` release (`load()`) resets it to 0;
  *  - the BGM-6 element still plays its staged src with loop = true afterwards
  *    (the byte-0 tail fires AFTER the BGM play in the same drain, so a
  *    surviving BGM node is proof effects neither stop nor duck the music);
@@ -98,11 +99,29 @@ async function bootRoP4ToGame(ctx) {
   // callback time is already empty for cut voices. The staged URL is
   // therefore captured from the src-removal mutation's oldValue (the exact
   // value the live node carried), while addedNodes prove the node itself.
+  // Capture-phase media listeners on the box snapshot the actual node
+  // (WeakMap keyed by element) before its onended release load()s it and
+  // resets readyState/currentTime — a late read races that cleanup.
   await page.evaluate(() => {
     window.__rop4SfxAdds = [];
     window.__rop4SfxSrcs = [];
     window.__rop4SfxEls = [];
+    window.__rop4SfxSnap = new WeakMap();
     const box = document.getElementById('rop4-audio') ?? document.body;
+    const snaps = window.__rop4SfxSnap;
+    const onMedia = (event) => {
+      const el = event.target;
+      if (!el.matches('audio[data-rop4="sfx"]')) return;
+      const held = snaps.get(el) ?? { ok: null, error: null };
+      if (event.type === 'error') {
+        held.error = { type: event.type, src: el.src, code: el.error?.code ?? null, readyState: el.readyState };
+      } else if (!held.ok && el.src && el.readyState >= 2 && el.loop === false
+        && (event.type === 'playing' || event.type === 'ended' || el.currentTime > 0)) {
+        held.ok = { type: event.type, src: el.src, readyState: el.readyState, loop: el.loop, currentTime: el.currentTime, duration: el.duration };
+      }
+      snaps.set(el, held);
+    };
+    for (const type of ['playing', 'timeupdate', 'ended', 'error']) box.addEventListener(type, onMedia, true);
     const take = (node) => {
       if (!(node instanceof Element)) return;
       const hits = node.matches?.('audio[data-rop4="sfx"]') === true
@@ -234,36 +253,47 @@ const rop4AudioSfx = {
     }, { timeoutMs: 30000, intervalMs: 200, describe: 'rop4 SFX byte-0 request carries bytes' });
     ctx.record({ rop4SfxRequests: net });
 
-    // (5) The byte-0 voice itself: no MediaError, data arrived (readyState >=
-    // 2), and it played — not paused, or advanced past 0, or ended after a
-    // full play-through. Read off the LAST retained reference (the drain
-    // plays in effect order, so the tail owns the voice last; every
-    // reference stays readable after DOM removal, including post-ended
-    // stripping) — a 0.3 s one-shot that already left the DOM still
-    // testifies, while a blocked element would sit paused at 0, never ended.
-    const heard = await page.evaluate((src) => {
-      const els = window.__rop4SfxEls ?? [];
-      if (els.length === 0) return { found: false };
-      const el = els[els.length - 1];
-      return {
-        found: true,
-        nodes: els.length,
-        error: el.error ? el.error.code : null,
-        readyState: el.readyState,
-        paused: el.paused,
-        ended: el.ended,
-        pos: el.currentTime,
-        dur: el.duration,
-        loop: el.loop,
-      };
-    }, byte0.src);
+    // (5) The byte-0 voice itself: the LAST retained node (effect order
+    // makes the tail own the voice last), judged by the single WeakMap
+    // snapshot captured on that actual node before the player's
+    // `onended` release load()s it and resets readyState/currentTime to
+    // 0 — a late read races that cleanup. The bounded poll waits for
+    // that snapshot (or a captured error, failed on below); no snapshot
+    // means no real playback. Late state is recorded with it.
+    const heard = await poll(page, async () => {
+      const r = await page.evaluate(() => {
+        const els = window.__rop4SfxEls ?? [];
+        if (els.length === 0) return { found: false, nodes: 0 };
+        const el = els[els.length - 1];
+        const held = window.__rop4SfxSnap?.get(el) ?? null;
+        return {
+          found: true,
+          nodes: els.length,
+          error: el.error ? el.error.code : null,
+          readyState: el.readyState,
+          paused: el.paused,
+          ended: el.ended,
+          pos: el.currentTime,
+          dur: el.duration,
+          loop: el.loop,
+          snap: held?.ok ?? null,
+          snapError: held?.error ?? null,
+        };
+      });
+      if (r.found && (r.snap || r.snapError)) return { ok: true, value: r };
+      return { ok: false, detail: `last-node snapshot pending (found=${r.found} nodes=${r.nodes} snap=${r.snap?.type ?? 'none'}; late ready=${r.readyState ?? '?'} paused=${r.paused ?? '?'} pos=${r.pos ?? '?'})` };
+    }, { timeoutMs: 15000, intervalMs: 100, describe: 'rop4 SFX byte-0 last-node playback snapshot' });
     assert.equal(heard.found, true, 'a retained node exists for the byte-0 sfx voice');
     assert.ok(heard.nodes >= 5, `the drain created a node per fired effect (${heard.nodes} nodes for the 5 entry bytes)`);
-    assert.equal(heard.error, null, `the final sfx voice has no MediaError (code ${heard.error ?? 'none'})`);
-    assert.ok(heard.readyState >= 2, `sfx data arrived (readyState ${heard.readyState})`);
+    assert.equal(heard.snapError, null, `the last node has no media error during playback (${JSON.stringify(heard.snapError)})`);
+    assert.equal(heard.error, null, `the last node has no MediaError on the late read (code ${heard.error ?? 'none'})`);
+    assert.ok(heard.snap, `the last node captured a ready playing snapshot during its lifetime (late readyState=${heard.readyState} paused=${heard.paused} pos=${heard.pos} ended=${heard.ended})`);
+    assert.ok(heard.snap.src.endsWith(byte0.src), `the captured snapshot is on the byte-0 node (src ${heard.snap.src})`);
+    assert.ok(heard.snap.readyState >= 2, `sfx data arrived during playback (snapshot readyState ${heard.snap.readyState}, late read ${heard.readyState} after release)`);
+    assert.equal(heard.snap.loop, false, 'reversed SFX one-shot policy: the effect arm always passes loop = 0 (mov r2,#0 @0xc9644), in the snapshot event');
+    assert.ok(heard.snap.type === 'playing' || heard.snap.type === 'ended' || heard.snap.currentTime > 0,
+      `the snapshot event shows real playback (type=${heard.snap.type} currentTime=${heard.snap.currentTime})`);
     assert.equal(heard.loop, false, 'reversed SFX one-shot policy: the effect arm always passes loop = 0 (mov r2,#0 @0xc9644)');
-    assert.ok(heard.paused === false || heard.pos > 0 || heard.ended === true,
-      `the final voice played, not just recorded (paused=${heard.paused} pos=${heard.pos} ended=${heard.ended})`);
     ctx.record({ rop4SfxHeard: heard });
 
     // (6) No SFX↔BGM interaction: the byte-0 tail fires AFTER the BGM play
@@ -322,6 +352,7 @@ const rop4AudioSfx = {
       record: byte0.record,
       requests: net.count,
       readyState: heard.readyState,
+      snapshot: heard.snap,
       bgmSurvives: true,
     });
     return {

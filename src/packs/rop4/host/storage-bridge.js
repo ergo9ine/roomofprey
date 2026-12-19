@@ -11,11 +11,12 @@ import {
   peekRoP4Run, loadRoP4Profile, saveRoP4Profile, ROP4_OPTION_DEFAULTS,
   peekRoP4Slot, hasRoP4SlotSave, saveRoP4Slot, loadRoP4Slot,
   saveRoP4SlotEvent, loadRoP4SlotEvent, copyRoP4SlotEvent,
-  saveRoP4KGame, markRoP4FirstSave,
+  saveRoP4KGame, markRoP4FirstSave, hasRoP4FirstSave, rop4SlotEventKey, writeRoP4SaveGroup,
 } from '../core/save.js';
-import { ROP4_COUNTER_SAVE } from '../core/common-record.js';
+import { ROP4_COUNTER_SAVE, ROP4_MISSION_ALL_ID } from '../core/common-record.js';
 import { enterGameFromSave } from '../core/titleflow.js';
 import { createRoP4QuickSave, rop4QuickSaveRefused, rop4QuickSaveShouldBumpCounter } from '../ui/quicksave.js';
+import { applyRoP4Patch } from '../core/patches/policy.js';
 import { loadRoP4SpriteDef } from '../render/spritedef.js';
 import { paintNativeMetricsRun } from '../render/nativefont.js';
 
@@ -54,30 +55,35 @@ function installStorageCore(host) {
     try { return hasRoP4SlotSave(storage, { slot }); } catch { return false; }
   };
 
+  host.saveCostumeRecords = (boot) => performSaveGroup(host, host.storageOf(), (store) => {
+    if (!boot?.saveCostume(store)) throw new Error('rop4 saves: costume refused');
+    if (!host.rop4Boot && !boot.saveProfile(store)) throw new Error('rop4 saves: profile refused');
+  });
+
   // SelSaveSlotFrame::DoSaveSlot @0xc8160 / QuickSave::ProcessSave @0xc5ee0-@0xc5f0c.
   host.doSaveSlot = (slot, { onQuit: onQuitOverride = null, mode = 1, onPerformed = null } = {}) => {
     const storage = host.storageOf();
-    if (!storage || !host.rop4Boot) return false;
+    if (!host.rop4Boot) return false;
     void host.quickSaveBegin({
       mode,
       slot,
       perform: () => {
-        let ok = false;
-        try {
-          markRoP4FirstSave(storage);
-          const saved = saveRoP4Slot(storage, host.rop4Boot.session, { slot, publish: host.publishSave });
-          saveRoP4KGame(storage, host.rop4Boot.session.kgame4Record(), { slot, publish: host.publishSave });
-          host.rop4Boot.saveProfile(storage);
-          host.rop4Boot.saveCostume(storage);
-          if (mode === 1) copyRoP4SlotEvent(storage, { from: host.playSlot, to: slot });
-          host.publishSave('rop4SaveStored', `checkpoint@${saved.key}`);
-          host.publishSave('rop4SaveError', null);
-          ok = true;
-        } catch (error) {
-          host.publishSave('rop4SaveError', String(error?.message ?? error).slice(0, 300));
-        }
-        if (typeof onPerformed === 'function') onPerformed(ok);
+        const ok = performSaveGroup(host, storage, (store, publish) => {
+          if (!hasRoP4FirstSave(store) && !markRoP4FirstSave(store)) throw new Error('rop4 saves: marker refused');
+          saveRoP4Slot(store, host.rop4Boot.session, { slot, publish });
+          saveKGame(host, store, slot, publish);
+          if (!host.rop4Boot.saveProfile(store)) throw new Error('rop4 saves: profile refused');
+          if (!host.rop4Boot.saveCostume(store)) throw new Error('rop4 saves: costume refused');
+          if (mode === 1 && store.getItem(rop4SlotEventKey(host.playSlot))
+              && !copyRoP4SlotEvent(store, { from: host.playSlot, to: slot })) {
+            throw new Error('rop4 saves: event copy refused');
+          }
+        });
+        return ok;
       },
+      // [ROP4-B44] The observer runs inside quickSaveBegin's perform wrapper,
+      // after any deferred-bump rollback, so it never sees a failed count.
+      onPerformed,
       onQuit: onQuitOverride ?? (async () => {}),
     });
     return true;
@@ -93,6 +99,58 @@ function installStorageCore(host) {
     return `shell save refused: the GameFrame is not in state 3 (${where}, vm ${vmIdle ? 'idle' : 'busy'}; Touch_Proc @0x94cc8)`;
   };
 
+}
+
+function saveKGame(host, store, slot, publish) {
+  if (!saveRoP4KGame(store, host.rop4Boot.session.kgame4Record(), { slot, publish })) {
+    throw new Error('rop4 saves: K record refused');
+  }
+}
+
+function performSaveGroup(host, storage, prepare) {
+  const updates = new Map();
+  try {
+    writeRoP4SaveGroup(storage, (store) => prepare(store, (key, value) => updates.set(key, value)));
+  } catch (error) {
+    for (const key of ['rop4SaveStored', 'rop4KGameStored', 'rop4SlotEventStored']) host.publishSave(key, null);
+    host.publishSave('rop4SaveError', String(error?.message ?? error).slice(0, 300));
+    return false;
+  }
+  for (const [key, value] of updates) host.publishSave(key, value);
+  host.publishSave('rop4SaveError', null);
+  return true;
+}
+
+/**
+ * [ROP4-B44] Capture the exact prior state `bumpCounter4(ROP4_COUNTER_SAVE)`
+ * mutates, just before the deferred bump: the SAVE counter byte (and counter
+ * length), the two mission-bank bytes holding mission 8 and the chained
+ * all-missions 23 (and mission length, which `setBit4` can extend), and the
+ * collect-popup queue length (the bump only appends). The returned rollback
+ * writes those values back in place, so the array references and everything
+ * queued before the bump survive untouched. Lanes a sparse stub does not
+ * provide are simply absent from the capture.
+ * @param {any} session
+ * @returns {() => void}
+ */
+function captureSaveCounterBump(session) {
+  const counters = session?.game?.counterBytes4;
+  const mission = session?.game?.missionBytes4;
+  const popups = session?.collectPopups4;
+  const missionBytes = [ROP4_COUNTER_SAVE.mission, ROP4_MISSION_ALL_ID].map((id) => id >> 3);
+  const priorCounter = counters?.[ROP4_COUNTER_SAVE.index];
+  const priorCounterLength = Array.isArray(counters) ? counters.length : null;
+  const priorMissionBytes = missionBytes.map((i) => mission?.[i]);
+  const priorMissionLength = Array.isArray(mission) ? mission.length : null;
+  const priorPopupLength = Array.isArray(popups) ? popups.length : 0;
+  return () => {
+    if (counters) counters[ROP4_COUNTER_SAVE.index] = priorCounter;
+    if (priorCounterLength !== null) counters.length = priorCounterLength;
+    if (mission) missionBytes.forEach((byte, n) => { mission[byte] = priorMissionBytes[n]; });
+    if (priorMissionLength !== null) mission.length = priorMissionLength;
+    const queue = Array.isArray(popups) ? popups : session?.collectPopups4;
+    if (Array.isArray(queue)) queue.length = priorPopupLength;
+  };
 }
 
 function installOptions(host) {
@@ -231,18 +289,17 @@ function installQuickSaveOpen(host) {
   host.quickSavePerform = (mode) => {
     const session = host.rop4Boot.session;
     if (mode === 5) {
-      const rec = session.exportRoP4SlotEvent();
-      saveRoP4SlotEvent(host.storageOf(), rec, { slot: host.playSlot, publish: host.publishSave });
+      return performSaveGroup(host, host.storageOf(), (store, publish) => {
+        saveRoP4SlotEvent(store, session.exportRoP4SlotEvent(), { slot: host.playSlot, publish });
+      });
     } else if (mode === 2) {
       const storage = host.storageOf();
       const ending = session.quickSave4?.endingId;
-      let store = 'skipped';
-      try {
-        store = host.rop4Boot.saveProfile(storage) ? 'stored' : 'refused';
-        saveRoP4KGame(storage, session.kgame4Record(), { slot: host.playSlot, publish: host.publishSave });
-      } catch (error) {
-        store = `error:${String(error?.message ?? error).slice(0, 120)}`;
-      }
+      const ok = performSaveGroup(host, storage, (staged, publish) => {
+        if (!host.rop4Boot.saveProfile(staged)) throw new Error('rop4 saves: profile refused');
+        saveKGame(host, staged, host.playSlot, publish);
+      });
+      const store = ok ? 'stored' : 'refused';
       if (Number.isInteger(ending)) {
         const raw = session.profile?.endings ?? [];
         const bank = Uint8Array.from(Array.from({ length: 11 }, (_, i) => (raw[i] | 0) & 0xff));
@@ -250,17 +307,53 @@ function installQuickSaveOpen(host) {
         const mission22 = ((session.game?.missionBytes4?.[2] ?? 0) >> 6) & 1;
         host.publishSurface('rop4EndingStore', `${ending}:${store}:192E=${kg192E}:m22=${mission22}:${[...bank].join(',')}`);
       }
+      return ok;
     }
+    return true; // mode 6 reads the saved event on exit
   };
 
-  host.quickSaveBegin = async ({ mode, slot = host.playSlot, perform, onQuit }) => {
+  host.quickSaveBegin = async ({ mode, slot = host.playSlot, perform, onQuit, onPerformed }) => {
     if (!host.gate.isCurrent(host.token) || host.rop4QuickSave !== null || !host.rop4Boot) return;
     const frames = await host.quickSaveFrames();
     if (!host.gate.isCurrent(host.token) || host.rop4QuickSave !== null) return;
     const lockByte = host.rop4Boot.session.game?.menuByte4 ?? 0;
     const noSave = rop4QuickSaveRefused(mode, lockByte);
-    if (rop4QuickSaveShouldBumpCounter(mode, lockByte, host.rop4PatchPolicy)) {
+    const session = host.rop4Boot.session;
+    const legacyBump = rop4QuickSaveShouldBumpCounter(mode, lockByte, host.rop4PatchPolicy);
+    // [ROP4-B44] Under the patch, an eligible (modes 0/1, not lock-refused) save
+    // counts only when its synchronous perform completes: the Init bump below is
+    // suppressed and re-applied inside the perform wrapper, snapshot-guarded so
+    // a failed write rolls the counter/mission/popups back. Strict-original,
+    // B44-disabled and lock-refused opens (the ROP4-B32 decision in legacyBump,
+    // evaluated independently) keep the legacy pre-increment exactly as before.
+    const deferBump = !noSave && legacyBump
+      && applyRoP4Patch(host.rop4PatchPolicy, 'ROP4-B44', 'quicksave.countOnlyCompletedWrites', { mode, lockByte });
+    if (legacyBump && !deferBump) {
       host.rop4Boot.session.bumpCounter4(ROP4_COUNTER_SAVE);
+    }
+    if (deferBump || typeof onPerformed === 'function') {
+      // The one transaction boundary: the machine calls perform exactly once,
+      // and this wrapper settles the outcome before the observer runs. A
+      // deferred bump is captured, then rolled back once if the write returns
+      // false or throws (a throwing bump likewise propagates, never a silent
+      // uncounted success); a completed write keeps the bump already persisted
+      // by the inner perform's profile write. The observer call sits outside
+      // the try, so a throwing observer can never reverse a settled outcome.
+      const innerPerform = typeof perform === 'function' ? perform : () => undefined;
+      perform = (machine) => {
+        const rollback = deferBump ? captureSaveCounterBump(session) : null;
+        let ok;
+        try {
+          if (deferBump) session.bumpCounter4(ROP4_COUNTER_SAVE);
+          ok = innerPerform(machine);
+        } catch (error) {
+          if (rollback) rollback();
+          throw error;
+        }
+        if (rollback && ok === false) rollback();
+        if (typeof onPerformed === 'function') onPerformed(ok);
+        return ok;
+      };
     }
     let optAnim = true;
     try { optAnim = host.optionsRead()[10] === 1; } catch { /* expected: default option byte 1 */ }
@@ -311,6 +404,10 @@ function installQuickSaveFrame(host) {
     const q = host.rop4QuickSave;
     if (q === null) return;
     const m = q.machine.snapshot();
+    // An in-flight room repaint can finish between Init and the first ProcessSave.
+    // State 1 has no rendered frame. Keep the room (and the open marker) until
+    // ProcessSave advances to 2. A refused save starts at 0 and paints immediately.
+    if (m.state === 1) return;
     host.canvas.dataset.rop4QuickSave = `${q.mode}:state${m.state}:mot${m.mot}:f${m.anim}:t${m.counter}:msg${m.msgId}`;
     paintQuickSaveCanvas(host, q, m); // [P4-G02] real pixels, not just the dataset line
   };

@@ -19,7 +19,8 @@ import { installNotebookA } from '../core/notebook-data.js';
 import { createCsvRows, createCsvRowsA } from '../core/csv-rows.js';
 import { encodeCommon4, emptyCommonLanes4, setSwitchEnd4 } from '../core/common-record.js';
 import { createCostumeRows } from '../core/costume-rows.js';
-import { loadRoP4Costume, loadRoP4Cash, loadRoP4CashHave, peekRoP4Slot } from '../core/save.js';
+import { loadRoP4Costume, loadRoP4Cash, loadRoP4CashHave, peekRoP4Slot, saveRoP4CollectionRead } from '../core/save.js';
+import { applyRoP4Patch } from '../core/patches/policy.js';
 import { getBuyItem4, setBuyItem4 } from '../core/bonus.js';
 
 /**
@@ -60,6 +61,12 @@ export function createCollectServices({ device, content, resident = () => null, 
   const game = {
     ...device.game,
     ...collect,
+    // Only detail views commit read markers. Other SetSwitch callers include
+    // the GameStart delete-data loop, which must never write a profile here.
+    persistCollectionRead(lane, id) {
+      if (!applyRoP4Patch(host?.patchPolicy, 'ROP4-B35', 'collectDetail.read', { lane, id })) return false;
+      return rd(() => saveRoP4CollectionRead(storage(), lane, id), false);
+    },
     setMissionSwitch(id, v) {
       const s = liveSession();
       if (!s) return collect.setMissionSwitch(id, v);

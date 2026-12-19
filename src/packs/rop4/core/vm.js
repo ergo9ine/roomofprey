@@ -673,9 +673,7 @@ export class RoP4GameSession {
     // `GameData::CheckSituSwOn @0x935d4` → `GetEachSituSwitch(gd+0x376,
     // GetMapFileIdx() @0xa70d8) @0x90aa8` → `b GameFrame::SetSituDraw @0x93e1c`.
     // In-port the map-file index is `situSelect4` (set above), so the situ-B
-    // bit at that index is the object auto-DRAW gate. Landing the VM-side
-    // consumer closes the op119 write → scene-load read loop; the per-object
-    // draw application is the render scene-object surface (H9).
+    // bit at that index enables the situation balloon (GameFrame component 4).
     this.game.situDrawOn4 = checkSituSwOn4(this.game);
     this.effects.push({
       type: 'situDraw', mapId, on: this.game.situDrawOn4,
@@ -924,6 +922,12 @@ export class RoP4GameSession {
         // @0x88dd4-d8), TRUE after the third slot (`mov r0,#1` @0x88e08). The read is the RAW
         // GameData bit, past the event bank too — see switchEventBit4.
         const ids = [s16(op[0], op[1]), s16(op[2], op[3]), s16(op[4], op[5])];
+        // Room 103 C7 repeats the rod test at +56, hiding F5 even after F4 set 847.
+        if (this.mapId === 103 && chunkId === 7 && node.offset === 56 &&
+            ids[0] === 848 && ids[1] === -1 && ids[2] === -1 &&
+            applyRoP4Patch(this.patchPolicy, 'ROP4-B39', 'vm.roomCondition', { mapId: 103, from: 848, to: 847 })) {
+          ids[0] = 847;
+        }
         for (const id of ids) {
           if (id === -1) continue;
           if (this.switchEventBit4(id, node, chunkId) === 0) return false;
@@ -1824,6 +1828,9 @@ export class RoP4GameSession {
     if (this.minigame !== null && this.minigame !== undefined) {
       return this.forceLosePendingMinigame(t, { via: 'drawTimerDurThreshold' });
     }
+    // [P4-A14] DrawTimer samples the live remaining time (@0x92258) before the event: capture it
+    // once here, before the ROP4-B14 timerOff below resets the clock the audit record reads.
+    const remainingBefore = this.timerRemain4();
     const qteArm = this.qte !== null && this.qte !== undefined;
     if (qteArm) {
       // The REAL FreeQTE @0x8482c (@0x92908): StopScript + free the QTE
@@ -1844,7 +1851,7 @@ export class RoP4GameSession {
     }
     this.effects.push({
       type: 'timerExpiry', mapId: this.mapId, via: 'drawTimerDurThreshold',
-      durSs: durBefore, remainingMs: this.timerRemain4(),
+      durSs: durBefore, remainingMs: remainingBefore,
       expired: true, event, durCompare: ROP4_TIMER4.native.durCompare,
       fire: ROP4_TIMER4.native.durFire, consume: ROP4_TIMER4.native.durConsume,
       keepScript: !qteArm,
@@ -3316,6 +3323,10 @@ export class RoP4GameSession {
       insTimer4: this.timerRecord4(), // DGame remaining-u64 @+0xf (GetTimerLimit @0x914d0) + show @+0xe + dur @+0x37 + evt @+0x39
       insTimerB4: this.insTimerB4Record(), // DGame remaining-u64 @+0x3d + event byte @+0x45 (@0x8ec88/@0x8ecb8)
       heroChar: u8(g.heroChar, 'heroChar'), // DGame +0x02 (gd+0, `SetHeroChar @0x901d8`)
+      // [P4-A10] cGVar+6, the chosen episode part (DGame +0xb): `RunEpBuyEvent @0x88f3c` writes
+      // it, `FS_SaveDGameData @0x8ebb0..8ebc8` stores it, `FS_LoadDGameData @0x8d9c0..8d9c4`
+      // restores it (the scene-48 EP2/EP3 choice, op22 parts 1/2).
+      epBuyPart4: u8(this.epBuyPart4, 'epBuyPart4'),
       // [p4-H10] V2-D1: the KGame record (gd+0x1890 play-time u64 + gd+0x192E
       // id-36 all-clear byte). Per-slot run record = `FS_SaveSGameData @0x8ef00`
       // save / `FS_LoadKGameData @0x8f820` load (the save side the V2 audit
@@ -3450,6 +3461,9 @@ export class RoP4GameSession {
     // DGame +0x02 (gd+0 hero byte, load `strb [gd] @0x8d9bc`): s8 view (the
     // port cell keeps op28's signed form; the record byte is unsigned).
     g.heroChar = s8(u8(data.heroChar === undefined ? 0 : u8(data.heroChar, 'heroChar')));
+    // DGame +0xb (cGVar+6 episode part, load @0x8d9c0..8d9c4): a legacy v1 record without
+    // the lane is the zero install (byte 0) — never the importing session's live part.
+    this.epBuyPart4 = data.epBuyPart4 === undefined ? 0 : u8(data.epBuyPart4, 'epBuyPart4');
     // DGame +0x58 (gd+0x05/06/07 pass-char bank): the 3-byte record lane.
     // Native load OVERWRITES the three bytes from the record (absent/legacy
     // = the zero-filled install), so a missing lane resets the bank.
@@ -3977,8 +3991,11 @@ export class RoP4GameSession {
     // wait by it.
     this.latch4 = op;
 
+    repairBonusDreamDoor4(this, entry, ins, operands);
     const handler = OPCODE_HANDLERS[op] ?? execOpDefault;
-    return handler.call(this, { entry, ins, operands, diag, op, g });
+    const result = handler.call(this, { entry, ins, operands, diag, op, g });
+    if (entry.pc === entry.instructions?.length) markRoomInspection(this, entry, ins, operands);
+    return result;
   }
 
   // ---- RoP1-shared seams that are the WRONG home for RoP4 ----
@@ -4243,6 +4260,56 @@ export class RoP4GameSession {
   mapString(textId, diag) { return this.core.mapString(textId, diag); }
   halt(info) { return this.core.halt(info); }
   throwIfBlocked() { return this.core.throwIfBlocked(); }
+}
+
+// The shipped return conditions have no matching write. Restrict the repair
+// to the exact final command of each first inspection. Preserve its normal
+// text, timer cost and result, and leave the decoded bytecode unchanged.
+const ROOM_INSPECTIONS = {
+  113: { chunk: 13, offset: 18, op: 73, args: [255, 67], bit: 882, rule: 'ROP4-B40' }, // drawer
+  147: { chunk: 11, offset: 33, op: 45, args: [5, 0, 0], bit: 1061, rule: 'ROP4-B41' }, // red light
+  151: { chunk: 10, offset: 7, op: 66, args: [6, 4, 99], bit: 1067, rule: 'ROP4-B42' }, // rusty box
+};
+
+function markRoomInspection(session, entry, ins, operands) {
+  const site = ROOM_INSPECTIONS[session.mapId];
+  if (!site || site.chunk !== entry.id || site.offset !== ins.offset || site.op !== ins.opcode) return;
+  if (operands.length !== site.args.length || !site.args.every((v, i) => operands[i] === v)) return;
+  if (applyRoP4Patch(session.patchPolicy, site.rule, 'vm.roomInspection', { mapId: session.mapId, id: site.bit })) {
+    setSwitchEvent(session.game, site.bit, 1);
+  }
+}
+
+// [ROP4-B43] Room 297 (system bank asset 469) bonus dream: with E305 on, C8/F22
+// and C9/F24 are byte copies of C7/F20 apart from the op80 transition to M296.
+// Restore each door's own camera object, cover direction and counter from the
+// E305-off twins F21/F23. `execute` hands this helper its operand copy, so the
+// decoded instructions and assets stay untouched; op109/op80 are never matched.
+const BONUS_DREAM_DOORS = {
+  22: { door: 8, coverKind: 0 },
+  24: { door: 9, coverKind: 3 },
+};
+
+function repairBonusDreamDoor4(session, entry, ins, operands) {
+  if (session.mapId !== 297) return;
+  const site = BONUS_DREAM_DOORS[entry?.id];
+  if (!site) return;
+  if (ins.opcode === 1 && ins.offset === 2 && operands.length === 3 &&
+      operands[0] === 1 && operands[1] === 7 && operands[2] === 2 &&
+      applyRoP4Patch(session.patchPolicy, 'ROP4-B43', 'vm.bonusDreamDoor',
+        { mapId: 297, chunkId: entry.id, door: site.door, opcode: 1, offset: 2, from: 7, to: site.door })) {
+    operands[1] = site.door;
+  } else if (ins.opcode === 89 && ins.offset === 6 && operands.length === 3 &&
+      operands[0] === 1 && operands[1] === 1 && operands[2] === 2 &&
+      applyRoP4Patch(session.patchPolicy, 'ROP4-B43', 'vm.bonusDreamDoor',
+        { mapId: 297, chunkId: entry.id, door: site.door, opcode: 89, offset: 6, from: 1, to: site.coverKind })) {
+    operands[1] = site.coverKind;
+  } else if (ins.opcode === 116 && ins.offset === 10 && operands.length === 2 &&
+      operands[0] === 7 && operands[1] === 1 &&
+      applyRoP4Patch(session.patchPolicy, 'ROP4-B43', 'vm.bonusDreamDoor',
+        { mapId: 297, chunkId: entry.id, door: site.door, opcode: 116, offset: 10, from: 7, to: site.door })) {
+    operands[0] = site.door;
+  }
 }
 
 // ---- RoP4 EventMgr::onFunction O(1) opcode dispatch table (@0x8add8) ----
@@ -6876,8 +6943,13 @@ function execOp111({ entry, ins, operands, diag, g }) {
   // (vector-verified, tests/fixtures/rop4-parity-saves/common-vectors.json).
   this.setMissionSwitch4(common4.ROP4_MISSION_ENDING_SEEN, 1);
   this.skipping = false; // StopSkip @0x87eb8
-  const wasLocked = getSwitchEnd(this.profile, endingId, this.endingLayout) === 0;
+  const previous = getSwitchEnd(this.profile, endingId, this.endingLayout);
+  const wasLocked = previous === 0;
   const endSet = common4.setSwitchEnd4(this.profile.endings, this.game.missionBytes4, endingId, 1, { inGame: this.inGame4 !== false });
+  // Preserve the phone's unlock side effects, including id 36 and mission 22.
+  if (previous === 2 && applyRoP4Patch(this.patchPolicy, 'ROP4-B36', 'vm.repeatEnding', { endingId })) {
+    common4.set2Bit4(this.profile.endings, endingId, 2);
+  }
   for (const [kind, ident] of endSet.popups) {
     if (!Array.isArray(this.collectPopups4)) this.collectPopups4 = [];
     this.collectPopups4.push({ kind, id: ident });
@@ -6919,8 +6991,18 @@ function execOp112({ entry, ins, operands, diag, op, g }) {
   // the shared setSwitchEvent shape). Read back by cond 3
   // (`OnCondDefaultSw @0x88d4c` over the same gd+0x5d cells, and past
   // them: see switchEventBit4).
-  const id = s16(operands[0], operands[1]);
+  let id = s16(operands[0], operands[1]);
   const value = u8(operands[2]);
+  // Room 69 borrowed room 38's F0 marker. C0 tests its own visit bit.
+  if (this.mapId === 69 && entry.id === 0 && id === 538 && value === 1 &&
+      applyRoP4Patch(this.patchPolicy, 'ROP4-B37', 'vm.roomEvent', { mapId: 69, from: id, to: 646 })) {
+    id = 646;
+  }
+  // F11 in room 98 reused the door in room 24, including its switch.
+  if (this.mapId === 98 && entry.id === 11 && id === 92 && value === 1 &&
+      applyRoP4Patch(this.patchPolicy, 'ROP4-B38', 'vm.roomEvent', { mapId: 98, from: id, to: 819 })) {
+    id = 819;
+  }
   if (id === -1) {
     this.effects.push({
       type: 'eventSwitch', mapId: this.mapId, opcode: op, operands,
@@ -7277,7 +7359,7 @@ function execOp119({ operands, op, g }) {
   // (`SetEachSituSwitch`: sel = s16 host byte `@0xa70d8`, guard sel <=
   // 0xb3 `@0x93580`, else no second write) stores the same flag at
   // `@0x8ff2c(gd+0x376, sel)` — banked as situBBytes4. The `@0x93e1c`
-  // UI-object tail is effect-class (recorded, banked nothing).
+  // GameFrame tail updates the current HUD even without a map change.
   // `mov r5,#0` unconditional yield; TickMovie-119 is out of range
   // (> 0x75) so DEFAULT `@0x86d30` releases next frame: exact
   // one-frame `yield`. Corpus: 166 sites, ids {0..12,30,32..42,46,47}
@@ -7297,12 +7379,13 @@ function execOp119({ operands, op, g }) {
   let selWrote = false;
   if (sel <= 0xb3) {
     setSwitchSituB4(g, sel, set ? 1 : 0); // @0x93578/@0x8ff2c(gd+0x376)
+    g.situDrawOn4 = set ? 1 : 0; // SetEachSituSwitch @0x935c8 -> SetSituDraw @0x93e1c
     selWrote = true;
   }
   this.effects.push({
     type: 'situSwitch', mapId: this.mapId, opcode: op, operands,
     charId, set, sel, wrote: true, selWrote, via: 'SetSwitchSitu',
-  }); // covers the @0x93e1c UI tail (effect-class)
+  });
   this.wait = 'yield'; // mov r5,#0 + TickMovie-119 DEFAULT @0x86d30
   return 0;
 }

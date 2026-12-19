@@ -53,15 +53,36 @@ export function rop4SlotHeaderOfMap({ scenario = null, rooms = [], level = 0, ma
   return { room, level: Number.isInteger(level) ? level & 0xff : 0 };
 }
 
-function scenarioEntryOf(scenario, mapId) {
+/**
+ * Canonical `header.entry` (the s8 CSV room row) of a VM map id, matching
+ * `boot.roomRecordOf`: regular scenes 0..171 read `byScene`, system banks
+ * 172..310 read `bySystem` at asset `id + 172`. Returns null for unknown or
+ * out-of-range ids so callers keep their own fallbacks (the slot-header room
+ * index, the HUD minimap lock, the collection null). The plain `scenes`
+ * array remains the legacy pre-Map fallback: by VM id (or, for a system
+ * bank, by asset id), then by position only when the record at that index
+ * does not name a different id — never aliasing another room's entry.
+ * @param {any} scenario @param {any} mapId @returns {any}
+ */
+export function scenarioEntryOf(scenario, mapId) {
   if (!scenario || !Number.isInteger(mapId)) return null;
-  const hit = scenario.byScene?.get?.(mapId)?.header?.entry
-    ?? scenario.bySystem?.get?.(mapId + 172)?.header?.entry
-    ?? null;
-  if (hit !== null && hit !== undefined) return hit;
+  if (mapId >= 0 && mapId <= 171) {
+    const hit = scenario.byScene?.get?.(mapId)?.header?.entry;
+    if (hit !== null && hit !== undefined) return hit;
+  } else if (mapId >= 172 && mapId <= 310) {
+    const hit = scenario.bySystem?.get?.(mapId + 172)?.header?.entry;
+    if (hit !== null && hit !== undefined) return hit;
+  } else {
+    return null;
+  }
   const scenes = Array.isArray(scenario.scenes) ? scenario.scenes : [];
-  const scene = scenes.find((s) => s?.id === mapId) ?? scenes[mapId];
-  return scene?.header?.entry ?? null;
+  const assetId = mapId >= 172 ? mapId + 172 : null;
+  const byId = scenes.find((s) => s?.id === mapId)
+    ?? (assetId === null ? undefined : scenes.find((s) => s?.id === assetId));
+  if (byId) return byId.header?.entry ?? null;
+  const positional = scenes[mapId];
+  if (!positional || (positional.id !== undefined && positional.id !== mapId && positional.id !== assetId)) return null;
+  return positional.header?.entry ?? null;
 }
 
 /**
@@ -131,8 +152,8 @@ function mountCollectServices(host, frontFont) {
     resident: host.residentBoot,
     storage: host.storageOf,
     room: () => {
-      const entry = host.rop4Boot?.scenario?.byScene?.get(host.rop4Boot.currentSceneId)?.header?.entry;
-      return host.rop4Boot && Number.isInteger(entry) ? { room: entry << 24 >> 24, flagB: host.rop4Boot.session.epBuyPart4 ?? 0 } : null;
+      const entry = scenarioEntryOf(host.rop4Boot?.scenario, host.rop4Boot?.currentSceneId);
+      return host.rop4Boot && Number.isInteger(entry) ? { room: entry << 24 >> 24, flagB: host.rop4Boot.session?.epBuyPart4 ?? 0 } : null;
     },
   });
   host.offlineService = createRoP4OfflineService({ storage: host.storageOf(), policy: host.patchPolicy });
@@ -420,6 +441,15 @@ function installFrontendFunnel(host) {
   };
 }
 
+/**
+ * Continue requests: `true` (slot 0) or an integer slot. Slot 0 is a valid
+ * restore, so this must never be a plain truthiness test on `restore`.
+ * @param {any} restore @returns {boolean}
+ */
+function isFunnelRestore(restore) {
+  return restore === true || Number.isInteger(restore);
+}
+
 async function showFunnel(host, { restore = false, preview = null } = {}) {
   const funnel = evalScene0Entry({ buy1: true });
   host.canvas.dataset.rop4Phase = 'funnel';
@@ -427,14 +457,15 @@ async function showFunnel(host, { restore = false, preview = null } = {}) {
   try {
     if (!(await bootFunnelScene(host))) return;
     await applyFunnelState(host, restore, preview);
+    if (!host.gate.isCurrent(host.token)) return;
     let drain = await drainFunnel(host, restore, preview);
     if (!host.gate.isCurrent(host.token)) return;
-    if (restore === true || Number.isInteger(restore)) {
+    if (isFunnelRestore(restore)) {
       drain = await restoreFunnel(host, Number.isInteger(restore) ? restore : 0, drain);
-      if (drain === null) return;
+      if (drain === null || !host.gate.isCurrent(host.token)) return;
     }
     drain = await settleOpening(host, drain);
-    if (drain === null) return;
+    if (drain === null || !host.gate.isCurrent(host.token)) return;
     const frame = await paintFunnel(host, drain);
     if (frame === false) return;
     mountFunnelCursor(host);
@@ -469,7 +500,7 @@ async function applyFunnelState(host, restore, preview) {
     } catch { /* expected: a device without storage keeps the in-memory defaults */ }
     host.rop4Preview = { scene: preview, fxMark: host.rop4Boot.session.effects.length };
     host.canvas.dataset.rop4EndingReplay = String(preview);
-  } else if (restore !== true && !Number.isInteger(restore)) {
+  } else if (!isFunnelRestore(restore)) {
     if (host.noSlotExists) host.rop4Boot.session.initRoP4Common();
     host.rop4Boot.session.initNewGame4(host.rop4MiniRand);
     host.rop4Boot.applyStoredKGame(host.storageOf(), host.playSlot);
@@ -481,14 +512,23 @@ async function applyFunnelState(host, restore, preview) {
 }
 
 async function drainFunnel(host, restore, preview) {
-  let drain = preview !== null ? host.rop4Boot.drainScene(preview, host.rop4LiveDrain) : await host.rop4Boot.drainOpening(host.rop4LiveDrain);
+  let drain;
+  if (preview !== null) {
+    drain = host.rop4Boot.drainScene(preview, host.rop4LiveDrain);
+  } else if (isFunnelRestore(restore)) {
+    // Continue pre-import settle (P4-A13): dispatch Continue separately from
+    // New Game. The session is still clean — no scene has been entered — so
+    // this settle dispatches no opening script; it only yields the idle
+    // scaffold drain that restoreFunnel replaces with the imported slot.
+    // Never drainOpening here: entering the first scene would run the
+    // new-game funnel script (with its quicksave park) before the import,
+    // and the VM import guard would then refuse the restore as busy.
+    drain = host.rop4Boot.runToIdle({});
+  } else {
+    drain = await host.rop4Boot.drainOpening(host.rop4LiveDrain);
+  }
   if (!host.gate.isCurrent(host.token)) return null;
   host.rop4Boot.syncSceneFromVm();
-  if (restore === true || Number.isInteger(restore)) {
-    // Continue pre-import settle: the F0 entry scaffold the checkpoint import replaces.
-    drain = host.rop4Boot.runToIdle({});
-    host.rop4Boot.syncSceneFromVm();
-  }
   return drain;
 }
 
@@ -619,11 +659,10 @@ function installFrontendCostume(host) {
     host.frontMount.suspend();
     const perform = () => {
       try {
-        const b = host.residentBoot();
-        const ok = b?.saveCostume(host.storageOf());
-        if (!host.rop4Boot) b?.saveProfile(host.storageOf());
+        const ok = host.saveCostumeRecords(host.residentBoot());
         host.canvas.dataset.rop4CostumeSaved = ok ? '1' : '0';
-      } catch { host.canvas.dataset.rop4CostumeSaved = '0'; }
+        return ok;
+      } catch { host.canvas.dataset.rop4CostumeSaved = '0'; return false; }
     };
     try {
       if (host.rop4Boot) {

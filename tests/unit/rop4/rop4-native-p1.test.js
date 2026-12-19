@@ -3059,16 +3059,18 @@ test('H4: the reached ending writes roomofprey4.profile and the quicksave tap re
 });
 
 // ---------------------------------------------------------------------------
-// 4b. death endings 01 / 17 reach the return by state (op26 park ->
+// 4b. death endings 01 / 17 / 18 reach the return by state (op26 park ->
 //     resolveGameover opens the present window -> op111 unlock -> store ->
 //     dismiss continues to the owning scene). Headless-walked 39/01/17.
 // ---------------------------------------------------------------------------
-for (const endingId of [1, 17]) {
+for (const endingId of [1, 17, 18]) {
   test(`H4: death ending ${String(endingId).padStart(2, '0')} reaches the return by state (gameover -> op111 -> store -> dismiss)`, async () => {
     const s = boot().session;
     // op26 park (0x1a), op111[endingId] (6fXX), op36(1) tail (2401).
-    const chunks = inertFuncChunks(4, new Map([[0, `1a6f${endingId.toString(16).padStart(2, '0')}2401`]]));
-    freshPark(craftMap(endingId === 1 ? 150 : 151, chunks));
+    // Room 58 F1 inserts op115(15) and a one-frame yield before op111.
+    const mission = endingId === 18 ? '730f' : '';
+    const chunks = inertFuncChunks(4, new Map([[0, `1a${mission}6f${endingId.toString(16).padStart(2, '0')}2401`]]));
+    freshPark(craftMap(endingId === 18 ? 58 : endingId === 1 ? 150 : 151, chunks));
     assert.equal(s.wait, 'gameover', 'loadMap parks on the op26 gameover hold');
     // resolveGameover opens its effect window BEFORE the FreeGameOver tail,
     // so the continued drain (op111 -> op36) presents inside that window.

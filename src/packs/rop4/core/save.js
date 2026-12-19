@@ -53,7 +53,7 @@
 
 import { ROP4_PACK } from '../../../game/registry.js';
 import { ROP4_ENDING_LAYOUT } from './state.js';
-import { isCommonRecord4, ROP4_COMMON_LAYOUT } from './common-record.js';
+import { get2Bit4, isCommonRecord4, ROP4_COMMON_LAYOUT, set2Bit4 } from './common-record.js';
 
 /** Envelope tag for the pack-4 run slot (mirrors the registry entry). */
 export const ROP4_RUN_FORMAT = ROP4_PACK.storage.checkpointFormat;
@@ -100,6 +100,11 @@ export const ROP4_SAVED_LANES = Object.freeze([
   // DGame +0x02 (gd+0 hero byte: save `ldrb ip,[gd] @0x8ebb8` +
   // `strb ip,[rec,#2] @0x8ebc4`, load `strb r2,[gd] @0x8d9bc` — op28's
   // 22 sites survive Continue natively).
+  'epBuyPart4',
+  // DGame +0xb (cGVar+6 episode part: `RunEpBuyEvent @0x88f3c` writes it,
+  // `FS_SaveDGameData @0x8ebb0..8ebc8` stores it, `FS_LoadDGameData
+  // @0x8d9c0..8d9c4` restores it — the scene-48 EP2/EP3 choice survives
+  // Continue per slot, at checkpoint version 1 like every lane here).
   'passCharBytes4',
   // DGame +0x58 len 3 (gd+0x05..07, save `@0x8ece8-ff`, load `@0x8db08-1c`):
   // the op37 2-bit pass-char bank (119 sites) that op13's enable-char scan
@@ -485,6 +490,64 @@ function readEnvelope(storage, key, publish) {
   }
 }
 
+/**
+ * A native save updates several files. Web Storage commits one key at a time.
+ * Prepare all envelopes before the first write, and undo the completed writes
+ * if a later one fails (e.g. quota). Never undo another tab's newer value.
+ * This protects synchronous failures, not a browser crash during the writes.
+ */
+export function writeRoP4SaveGroup(storage, prepare) {
+  requireStorage(storage);
+  const before = new Map();
+  const pending = new Map();
+  let readError = null;
+  const read = (key) => {
+    if (pending.has(key)) return pending.get(key);
+    if (!before.has(key)) {
+      try {
+        before.set(key, storage.getItem(key) ?? null);
+      } catch (error) {
+        // Some of the individual native-style readers treat a read error as
+        // a missing record. Never let that fallback authorize a replacement.
+        readError = error;
+        throw error;
+      }
+    }
+    return before.get(key);
+  };
+  const staged = {
+    getItem: read,
+    setItem(key, value) { read(key); pending.set(key, String(value)); },
+    removeItem(key) { read(key); pending.set(key, null); },
+  };
+  const result = prepare(staged);
+  if (readError) throw readError;
+  const applied = [];
+  const write = (key, value) => {
+    if (value === null) storage.removeItem(key);
+    else storage.setItem(key, value);
+  };
+  try {
+    for (const [key, value] of pending) {
+      if (value === before.get(key)) continue;
+      if ((storage.getItem(key) ?? null) !== before.get(key)) throw new Error(`rop4 saves: changed during save: ${key}`);
+      write(key, value);
+      applied.push(key);
+    }
+  } catch (error) {
+    const failed = [];
+    for (const key of applied.reverse()) {
+      try {
+        if ((storage.getItem(key) ?? null) === pending.get(key)) write(key, before.get(key));
+        else failed.push(key);
+      } catch { failed.push(key); }
+    }
+    if (failed.length) throw new Error(`rop4 saves: rollback failed for ${failed.join(', ')}`, { cause: error });
+    throw error;
+  }
+  return result;
+}
+
 function writeEnvelope(storage, key, envelope, publish) {
   try {
     storage.setItem(key, JSON.stringify(envelope));
@@ -857,6 +920,25 @@ export function loadRoP4Profile(storage, { storageKeys = null, publish = null } 
   return { options: [...ROP4_OPTION_DEFAULTS], endings: new Array(ROP4_ENDING_LAYOUT.bankBytes).fill(0), common: null, via: 'default' };
 }
 
+/**
+ * Record a detail view without autosaving the active run. In particular a
+ * newly discovered, unsaved entry must stay locked on disk. Common is the
+ * source of truth when present. Older profiles only have an ending bank.
+ */
+export function saveRoP4CollectionRead(storage, lane, id) {
+  const count = lane === 'endings' ? 40 : lane === 'profile' ? 90 : lane === 'keyword' ? 200 : 0;
+  if (!Number.isInteger(id) || id < 0 || id >= count) return false;
+  return writeRoP4SaveGroup(storage, (store) => {
+    const p = loadRoP4Profile(store);
+    if (p.via !== 'profile' || (!p.common && lane !== 'endings')) return false;
+    const bank = p.common ?? p.endings;
+    const field = p.common ? ROP4_COMMON_LAYOUT[lane].off * 4 + id : id;
+    if (get2Bit4(bank, field) !== 1) return false;
+    set2Bit4(bank, field, 2);
+    return saveRoP4Profile(store, p);
+  });
+}
+
 const eqBytes = (a, b) => Array.isArray(a) && Array.isArray(b)
   && a.length === b.length && a.every((v, i) => v === b[i]);
 const eqJson = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -888,6 +970,9 @@ export function diffRoP4Checkpoint(a, b) {
   };
   if (!eqPadded(a.itemSlots, b.itemSlots)) drift.push('itemSlots');
   if (a.heroChar !== b.heroChar) drift.push('heroChar');
+  // A legacy record without the lane is the zero install (byte 0), so absent
+  // compares equal to a saved 0 and only a real part difference drifts.
+  if ((a.epBuyPart4 ?? 0) !== (b.epBuyPart4 ?? 0)) drift.push('epBuyPart4');
   if (!eqPadded(a.passCharBytes4, b.passCharBytes4)) drift.push('passCharBytes4');
   if (!eqJson(a.insTimerB4, b.insTimerB4)) drift.push('insTimerB4');
   if (!eqBytes(a.situBytes4, b.situBytes4)) drift.push('situBytes4');

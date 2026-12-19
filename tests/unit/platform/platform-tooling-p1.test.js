@@ -4367,10 +4367,12 @@ test('titleflow.js & frontend.js metadata are reconciled with ported frames and 
   assert.ok(!/page bodies are completed separately/.test(feSrc), 'stale Phase-1 shell comment removed');
 });
 
-test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 36 policy IDs, and 49/49 triage parity', () => {
+test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 46 policy IDs, and original triage parity', () => {
   const catalogIds = Object.keys(ROP4_PATCH_CATALOG);
-  assert.equal(catalogIds.length, 36);
-  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 34);
+  assert.equal(catalogIds.length, 46);
+  assert.equal(ROP4_BEHAVIORAL_PATCH_IDS.length, 44);
+  assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B43'), 'ROP4-B43 is a behavioral patch id');
+  assert.ok(ROP4_BEHAVIORAL_PATCH_IDS.includes('ROP4-B44'), 'ROP4-B44 is a behavioral patch id');
   assert.equal(applyRoP4Patch(STRICT_ORIGINAL_ROP4_POLICY, 'ROP4-B07', 'p4-pack4-completion'), false);
 
   const bugDoc = fs.readFileSync(path.join(ROOT, 'docs', 'rop4-original-bug-fixes.md'), 'utf8');
@@ -4386,7 +4388,7 @@ test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 36 
   const parseCandRows = (doc) => {
     const out = new Map();
     for (const line of doc.split(/\r?\n/)) {
-      const m = line.match(/^\|\s*(S\d{2}-R[23]-\d{2})\s*\|.*\|\s*`(Approved(?:\s*\([^)]+\))?|keep-native)`\s*\|$/);
+      const m = line.match(/^\|\s*(S\d{2}-R[234]-\d{2})\s*\|.*\|\s*`(Approved(?:\s*\([^)]+\))?|keep-native)`\s*\|$/);
       if (m) out.set(m[1], m[2].startsWith('Approved') ? 'Approved' : 'keep-native');
     }
     return out;
@@ -4394,20 +4396,25 @@ test('formal Pack 4 audit & bug-fix docs exist with required S01-S24 matrix, 36 
   const parseFixRows = (doc) => {
     const out = new Map();
     for (const line of doc.split(/\r?\n/)) {
-      const m = line.match(/^\|\s*\d+\s*\|\s*`(S\d{2}-R[23]-\d{2})`\s*\|\s*`(Approved|keep-native)`\s*\|/);
+      const m = line.match(/^\|\s*\d+\s*\|\s*`(S\d{2}-R[234]-\d{2})`\s*\|\s*`(Approved|keep-native)`\s*\|/);
       if (m) out.set(m[1], m[2]);
     }
     return out;
   };
   const candRows = parseCandRows(candDoc);
   const fixRows = parseFixRows(bugDoc);
-  assert.equal(candRows.size, 49, 'rop4-original-bug-candidates.md must triage 49 candidates');
-  assert.equal(fixRows.size, 49, 'rop4-original-bug-fixes.md must triage 49 candidates');
+  assert.equal(candRows.size, 59, 'rop4-original-bug-candidates.md must triage 59 candidates');
+  assert.equal(fixRows.size, 59, 'rop4-original-bug-fixes.md must triage 59 candidates');
   assert.deepEqual([...candRows.entries()].sort(), [...fixRows.entries()].sort(), '1:1 candidate ID + verdict parity');
   const approvedCount = [...fixRows.values()].filter((v) => v === 'Approved').length;
   const keepNativeCount = [...fixRows.values()].filter((v) => v === 'keep-native').length;
-  assert.equal(approvedCount, 34);
+  assert.equal(approvedCount, 44);
   assert.equal(keepNativeCount, 15);
+  assert.equal(fixRows.get('S02-R4-07'), 'Approved', 'S02-R4-07 triaged approved');
+  assert.equal(fixRows.get('S15-R4-02'), 'Approved', 'S15-R4-02 triaged approved');
+  const fixLineFor = (candidateId) => bugDoc.split(/\r?\n/).find((line) => line.includes(`\`${candidateId}\``));
+  assert.ok(fixLineFor('S02-R4-07')?.includes('ROP4-B43'), 'S02-R4-07 maps to ROP4-B43 in the fix table');
+  assert.ok(fixLineFor('S15-R4-02')?.includes('ROP4-B44'), 'S15-R4-02 maps to ROP4-B44 in the fix table');
 
   const auditDoc = fs.readFileSync(path.join(ROOT, 'docs', 'rop4-cleanroom-audit.md'), 'utf8');
   for (let i = 1; i <= 24; i += 1) {

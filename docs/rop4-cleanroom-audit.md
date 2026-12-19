@@ -2,15 +2,15 @@
 
 > [홈](../README.md) · [문서 허브](README.md) · [아키텍처](ARCHITECTURE.md) · [6팩 총람](PACKS_OVERVIEW.md) · [개발·운영](DEVELOPMENT.md) · [QA·검증](QA_AND_VERIFICATION.md) · [자산·KB](EXTRACTED_ASSETS.md)
 >
-> **Post-Wave-4 모듈 정합**: 이 팩은 `src/packs/rop4/index.js` 진입점 아래 `host/` (9 lanes)·`core/` (58)·`render/` (35)·`ui/` (51)·`resources/` (7)로 모듈화되어 있고, 선언적 패치는 `core/patches/policy.js` (35 rules)에 모여 있다.
+> 현재 팩 4의 자바스크립트 파일은 `src/packs/rop4/`에 165개 있다. 진입점 등 최상위 파일 2개와 `host/` 12개, `core/` 58개, `render/` 35개, `ui/` 51개, `resources/` 7개로 구성된다.
 
-검은방 4(팩4) 웹 포팅(`src/packs/rop4/**`)을 원본 APK(`roomofprey4_64bit_v6.apk`)와 대조하는 클린룸 감사의 현재 상태다. 이 문서와 [원본 버그 후보](rop4-original-bug-candidates.md)는 자동화 차등 검증 및 감사 기록에서 생성된다.
+검은방 4 웹 포팅을 원본 APK(`roomofprey4_64bit_v6.apk`)와 대조한 기록이다. 1~3차 감사 결과는 각 회차의 기준을 유지했다. 2026년 12월 19일 추가 검증은 [실플레이 감사](rop4-live-parity-audit.md)에 정리했다.
 
 ## 방법
 
 - 근거는 APK 하나다. 게임 코드 `assets/guest/libroomofprey4.arm32`(ARM32 ELF, `1,525,767` B; `PT_LOAD[1]` 코드·데이터 세그먼트 `off=0x0..0xef9a4` = `981,412` B 범위에서 VA == 파일 오프셋), 데이터 `assets/data.vfs.mp3`(`29,605,200` B, SHA-256 `32ac4bd963b11ddbd7f358948533c2d63ed483d68ac44dbc24491a23d7aeae38`, `2,206` VFS 레코드), Android 호스트(`classes.dex`, `libmidas_bridge.so`)를 디스어셈블·Unicorn ARM32 에뮬레이션으로 직접 확인한다.
 - 팩 4(`roomofprey4_64bit_v6.apk`, `35,686,198` B, SHA-256 `7f4f70224e61d4ade79cb2a0e86602cce3b77d3993484e8a89f97d01c53c6d78`)는 `docs/PORT_COMPLETION_PLAN.md` §7 기준에 따라 **Domain A**(정적·단위·KB·에셋 완전성), **Domain B**(83개 ARM32 Unicorn 차분 동치 스위트 + 헤드리스 Chromium), **Domain C**(실물 Android 기기 비교 — 자동 CI 범위 밖)로 검증 증거를 분리해 전 영역(`S01`–`S24`)을 검증한다. 2차 클린룸 감사에서는 전체 모듈을 ARM32 ELF/DEX/VFS 원천과 1:1 재대조하고, 실제 출하 데이터에서 도달 가능한 원본 버그 후보를 분류했다.
-- 원본 ARM32 바이너리 및 v6 오프라인 호스트와 의도적으로 다르게 동작하는 `35`개 규칙(`ROP4-B01`..`ROP4-B33`, `ROP4-D01`, `ROP4-D02`)은 [승인된 원본 동작 개선](rop4-original-bug-fixes.md) 및 `src/packs/rop4/core/patches/policy.js`에 선언한다.
+- 원본 ARM32 및 v6 오프라인 호스트와 동작이 달라지는 규칙은 **46개**다. 원본 버그 보정은 `ROP4-B01`~`ROP4-B44`, 오프라인 서비스 대응은 `ROP4-D01`·`ROP4-D02`다. [보정 근거](rop4-original-bug-fixes.md)와 [정책 코드](../src/packs/rop4/core/patches/policy.js)를 함께 관리한다.
 
 ## 영역별 결과
 
@@ -26,7 +26,7 @@
 | S08 | 시스템 메뉴: 옵션·도움말·종료 (`Option` 27, `Help` 25, `SelSaveSlotFrame` 28) | 검증 완료 (Domain A/B) | 승인된 보정 1 (`ROP4-B02`), 원작 유지 1 (`S08-R2-02`) | `src/packs/rop4/ui/frames/{option,help,save-slot-select}.js`; `rop4-parity-ui-option`(33개 Unicorn 시나리오), `rop4-parity-ui-help`, `rop4-parity-ui-saveslot`. `Option::SetOptionFrame @0xbe76c` 5행·11바이트(`FS+0x12..0x1c`) 증명. `Option::UI_OnSpriteEndFrame @0xbee14` 인게임 닫기 BGM 미재개를 `ROP4-B02`로 승인 보정, `NewLoad`/`Help` 흑색 배경 위 `320x240` 블렌드(`S08-R2-02`) 원작 유지(`Option` page-0 `comp 3` 미도달 분기는 S07 묶음 참조). |
 | S09 | 대화·텍스트·폰트 (`SetTextScript @0x89ec8`, CP949 MX 비트맵 폰트, 마크업, `op77` 플레이트) | 검증 완료 (Domain A/B) | 원작 유지 1 (`S09-R2-01`) | `src/packs/rop4/render/{efont,font,mxtext,markup,dialogue}.js`, `ui/{eventmgr,eventpresenter,uitext}.js`; `rop4-parity-dialogue`, `rop4-parity-text`, `rop4-parity-text16`, `rop4-parity-text-alpha`, `rop4-parity-text-counted`, `rop4-parity-text-mapsetback` 통과. `MX_fntInit @0x41494` 알파 블렌드·`op65` 배경·`EFont::GetNextLenEvent @0x7c0c0` `#` 이스케이프(`814/872`건, `S09-R2-01`; 미도달 형제 `_N` `0`건 별기) 확인. |
 | S10 | 선택지 (`op104..107` `SetSelect`, 타이머 선택지 `STimer`, `op41` 루트 선택) | 검증 완료 (Domain A/B) | 원작 유지 2 (`S10-R2-01`, `S10-R2-02`) | `src/packs/rop4/ui/{eventmgr,routehost}.js`, `core/select.js`; `rop4-parity-select`, `rop4-parity-ui-route`, 헤드리스 `rop4-choice-*` / `rop4-select-timer-no-auto-answer` 검증. `DrawPreRouteSelect @0x82850`(`S10-R2-01`, 22개 `op41`) 및 `onReleasedComponent @0x86734`(`S10-R2-02`, 56개 `op104..107`) 원작 유지. |
-| S11 | 아이템과 인벤토리 (`Inventory` 프레임 3, 182종 아이콘 `df483_0`, 조합/사용/조사) | 검증 완료 (Domain A/B) | 원작 유지 1 (`S11-R2-01`) | `src/packs/rop4/ui/frames/inventory.js`, `core/{inventory,item-bag}.js`; `rop4-parity-inventory`, `rop4-parity-inventory-tables`, `rop4-parity-items` 통과. `182`종 아이템(`1..180`)·`38` 조합식·`17` 분해 행 검증 및 `ProcessItemMerge @0xa4208` 단방향 캐시·만석 가방 무음 탈락(`S11-R2-01`) 원작 유지. |
+| S11 | 아이템과 인벤토리 (프레임 3, 아이콘 `df483_0`, 조합·사용·조사) | 검증 완료 (Domain A/B) | 원작 유지 1 (`S11-R2-01`) | `src/packs/rop4/ui/frames/inventory.js`, `core/{inventory,item-bag}.js`. 아이템 표 182행, 조합식 38개, 분해 표 17행을 원본과 대조했다. 가방이 찬 경우 조합은 두 칸을 먼저 비운다. 두 결과물을 만드는 분해와 빈칸이 없는 직접 지급의 한계는 [후보 목록](rop4-original-bug-candidates.md)에 기록했다. |
 | S12 | 수첩·컬렉션·코스튬 (`CharMenu` 4, `ProfileBase` 5, `CollectDetail` 6, `Keyword` 7, `ColEnd` 8, `Mission` 9, `Timeline` 14, `MiniMap` 15, `Costume` 16..19) | 검증 완료 (Domain A/B) | 승인된 보정 2 (`ROP4-B03`, `ROP4-B04`), 원작 유지 2 (`S12-R2-03`, `S12-R2-04`), 도달 불가 2 | `src/packs/rop4/ui/frames/{character-menu,profile-base,collection-detail,keyword,ending-collection,mission,timeline,minimap,costume,costume-buy,collection-registry}.js`; 24개 `rop4-parity-notebook-*` 및 `rop4-parity-collection-*` 통과. `Keyword` ALL 탭 잠금·`"00."` 번호(`ROP4-B03`) 및 `CollectDetail` 잠금 제목·방명(`ROP4-B04`) 승인 보정, `Timeline`/`MiniMap` 320x240 블렌드(`S12-R2-03`)·`CollectDetail::Free` `CSV_Load(7)`(`S12-R2-04`) 원작 유지, `CostumePageBuy nMissing===2` 및 미도달 CSV/메모리 가드 2건 도달 불가 제외. |
 | S13 | 미니게임 A (`op34` 6개 패밀리 중 BlockPuzzle `0..1`, DoorBlock `4`, Lock `10`, 공통 `MiniGame::Result @0xafc1c` / `FinishMiniGame @0x89810`) | 검증 완료 (Domain A/B) | 승인된 보정 1 (`ROP4-B05`), 원작 유지 1 (`S13-R2-02`) | `src/packs/rop4/core/minigames/{core,block-puzzle,door-block,lock}.js`, `ui/minigame.js`, `index.js`; `rop4-parity-minigames`, `rop4-audit-H4-minigames` 통과. `DoorBlock` `g===1` 검증 생략(`ROP4-B05`) 승인 보정, `BlockPuzzleCheckResult` 9번째 셀 단락·`Lock` `#` 무시(`S13-R2-02`; 미사용 `BlockPuzzleKeyProc @0xad7f8` 호출 0건 제외) 원작 유지. |
 | S14 | 미니게임 B·배틀·QTE (`op34` MicroScope `2..3`, Synchro `5..6`, KeyPad `7..9`, `op60/58/59` 배틀, `op38` QTE, `op25` EyePlay) | 검증 완료 (Domain A/B) | 승인된 보정 1 (`ROP4-B06`), 원작 유지 1 (`S14-R2-02`), 도달 불가 1 | `src/packs/rop4/core/minigames/{microscope,synchro,keypad}.js`, `core/{battle,qte}.js`, `ui/{battlehost,qtehost}.js`; `rop4-parity-minigames`, `rop4-parity-battle`, `rop4-parity-battle-presenter`, `rop4-parity-qte` 통과(6개 패밀리 11개 `gameIdx 0..10` 완비). `DrawEyePlay` `match!==0` Y좌표 오참조(`ROP4-B06`) 승인 보정, `BattleEnd` 페이드 생략(`S14-R2-02`) 원작 유지, `MicroScopeRender` 음수 클램프(`df2170_0` `500x240`, `max=300>=0`) 도달 불가 제외. |
@@ -47,13 +47,23 @@
 
 없음.
 
-결정이 나면 같은 결정에 속한 항목을 함께 처리한다.
+## 2026년 12월 19일 추가 검증
+
+로컬 표준 빌드(`--audio=core`)에서 PC와 터치로 각각 엔딩 40개를 열고, 재실행한 뒤 원래 저장한 방으로 돌아왔다. 컬렉션 달성률은 두 환경 모두 100%였다. 터치는 Chromium의 가로·세로 화면에서 에뮬레이션했다.
+
+| 확인 항목 | 결과 |
+| --- | --- |
+| [트루 엔딩 후 이어하기](rop4-live-parity-audit.md#트루-엔딩-직후-이어하기) | 기존 저장으로 엔딩 등록 지점 114곳을 두 환경에서 확인했다. 저장한 방을 복원해 가방을 조작할 수 있었던 횟수가 226/228회에서 228/228회로 늘었다. |
+| [엔딩 등록 지점](rop4-live-parity-audit.md#같은-엔딩을-등록하는-다른-방) | 명령 111이 있는 124곳 중 114곳에 실플레이로 도달했다. 진입 명령을 찾지 못한 방 9곳과 타이머가 꺼진 뒤의 분기 1곳은 제외했다. |
+| [가방이 가득 찬 경우](rop4-live-parity-audit.md#가방이-가득-찼을-때의-조합과-분해) | 16칸을 인위적으로 채운 뒤 네 종류의 물건을 분해하면 두 번째 결과물이 누락됐다. 누적 플레이 중 관측한 최댓값은 7칸이었다. 원본 유지 후보 `S11-R2-01`에 재현 조건을 남겼다. |
+
+원본 버그 10건을 추가로 확인하고 기본 모드에서 보정했다. 컬렉션 열람과 엔딩 재달성(`ROP4-B35`·`B36`), 여섯 방의 조사 기록(`B37`~`B42`), 꿈속 문의 방향과 횟수(`B43`), 저장 실패 시 미션 횟수(`B44`)가 대상이다. 후보 번호와 원본 근거는 [원본 버그 보정표](rop4-original-bug-fixes.md)에 기록했다. 웹 포트에서 발생한 14건은 [실플레이 검증](rop4-live-parity-audit.md)에 구분했다.
 
 ## 기록 위치
 
 - ARM32 Unicorn 하네스 및 골든 픽스처: `tools/rop-audit/rop4*.py` (66개 + `pack4_adapter.py` · `build_rop4_extras.py` = 68개 Python 파일), `tests/fixtures/rop4-parity-*` (20개 디렉터리, 763개 골든 JSON), `reference/kb/rop4/`.
-- 원본 버그 후보 목록: [rop4-original-bug-candidates.md](rop4-original-bug-candidates.md) (**49건** — 승인 `34`건 + `keep-native` `15`건; 도달 불가 `6`건 제외).
-- 선언적 패치 정책 및 승인된 동작 규칙: [rop4-original-bug-fixes.md](rop4-original-bug-fixes.md), `src/packs/rop4/core/patches/policy.js` (`ROP4-B01`..`ROP4-B33`, `ROP4-D01`, `ROP4-D02` 총 `35`개 규칙).
+- [원본 버그 후보](rop4-original-bug-candidates.md) 59건 중 44건을 보정하고 15건은 원작 동작을 유지했다. 도달 불가 6건은 제외했다.
+- [승인된 보정과 예외](rop4-original-bug-fixes.md)는 총 46개 규칙이다. 여러 후보를 한 규칙으로 다루는 경우와 후보 표 밖의 규칙이 있어 후보 수와 구분한다.
 
 ---
 

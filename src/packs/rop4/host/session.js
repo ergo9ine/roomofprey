@@ -154,6 +154,7 @@ function createSessionState(ports, options) {
     creditsLoading: false,
     creditsRoll: null,
     roomRepaintBusy: false,
+    cursorPaintPending: false,
     lastFrameArgs: { caption: null },
     dispatchLog: [],
     frontTapped: false,

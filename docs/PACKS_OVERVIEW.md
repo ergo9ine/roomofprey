@@ -14,7 +14,7 @@
 | 1 | 검은방 | `?game=1` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 공용 도메인 렌더/UI | `assets/` 719파일 / 7,910,140 B | 27 | 19 | 403 사이트 (`ROP1-B01..B410`) | 로컬 전용, 클라우드 세이브 영구 보류(미배선) |
 | 2 | 검은방 2 | `?game=2` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets2/` 1,358파일 / 11,703,521 B | 85 | 15 | 26 (`ROP2-B01..B26`) | 로컬 저장 기본값(`storageMode: 'local'`) |
 | 3 | 검은방 3 | `?game=3` | 240×400 세로 (`portrait`) | EventMgr VM 조합 코어 + 팩별 렌더/UI | `assets3/` 1,712파일 / 15,123,785 B | 98 | 16 | 36 (`ROP3-B01..B35` + `ROP3-D1`) | `ROP3-D1` 로컬 오프라인 서비스(종류 0·1·4·5) |
-| 4 | 검은방 4 | `?game=4` | 400×240 가로 (`landscape`) | EventMgr VM 조합 코어 + 프레임 호스트 | `assets4/` 2,056파일 / 45,690,331 B | 162 | 9 | 35 (`ROP4-B01..B33` + `ROP4-D01..D02`) | `ROP4-D01` 로컬 응답(종류 0·1·2·4·5·6·20·21) |
+| 4 | 검은방 4 | `?game=4` | 400×240 가로 (`landscape`) | EventMgr VM 조합 코어 + 프레임 호스트 | `assets4/` 2,056파일 / 45,690,331 B | 165 | 12 | 46 (`ROP4-B01..B44` + `ROP4-D01..D02`) | `ROP4-D01` 로컬 응답(종류 0·1·2·4·5·6·20·21) |
 | 5 | 회색도시 | `?game=5` | 960×640 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT | `assets5/` 6,004파일 / 419,390,288 B | 59 | 5 | 22 (`ROP5-B01..B22`) | 로컬 NetCB 스텁 정책 50개 콜백(`core/net.js`) |
 | 6 | 회색도시 2 | `?game=6` | 1280×768 가로 (`landscape`) | cflScript + `FormTree`/`TreePainter` + FTT/SLM | `assets6/` 14,973파일 / 1,165,367,535 B | 118 | 14 | 24 (`ROP6-B01..B24`) | 로컬 오프라인 서버 재현(`core/offline-server.js`) |
 
@@ -90,11 +90,13 @@
 | 저장 네임스페이스 | `roomofprey4.` |
 
 - **네이티브 출처.** 시나리오 소스는 `rop4-scene-merged`다: 하나의 Band-B 에셋이 씬 전체를 담고(오프셋 7 이후 cond/func/text 뱅크), 팩 2·3의 mf/ms 분리가 병합돼 있다. 부트 파일은 `content.json`·`textbanks.json`·`audio.json`이다. 스프라이트 문법은 정수 에셋 ID 기반 `rop4-container`(컨테이너 코덱), 폰트 팩은 `efont`, 카탈로그는 `rop4-csv`다. 오디오는 단일 연속 밴드(기준 1596, BGM 최대 21, SFX 기준 1618, 총 87트랙, `.ogg`)다. 엔딩은 40개(11바이트 2비트 MSB 레코드), 미니게임은 블록 퍼즐·문 블록·키패드·자물쇠·현미경·싱크로 11인덱스이며, QTE(op38)와 배틀(op59/60)은 미니게임 슬롯과 별개 시스템이다.
-- **디렉터리와 Host 레인(9).** 루트 2 + `core/` 58 + `host/` 9 + `render/` 35 + `resources/` 7 + `ui/` 51 = 162파일로 전 팩 중 가장 크다. `ui/frames/` 하위에 제목·인벤토리·컬렉션·옵션 등 화면 프레임이 들어 있다.
+- **디렉터리 구성.** 루트 2개, `core/` 58개, `host/` 12개, `render/` 35개, `resources/` 7개, `ui/` 51개로 총 165개 파일이다. `ui/frames/` 하위에 제목·인벤토리·컬렉션·옵션 등 화면 프레임이 들어 있다.
   `host/audio-bridge.js` · `host/boot.js` · `host/frontend-bridge.js` · `host/geometry.js` · `host/hud-controller.js` · `host/input-bridge.js` · `host/session.js` · `host/storage-bridge.js` · `host/surfaces.js`
 - **렌더·오디오·저장·UI와 fps 속도 옵션.** `ui/framehost.js`의 `optionSetting()`이 옵션 바이트 7을 fps로 해석한다: 표 `[15, 20, 30, 40, 50]`(범위 밖은 30), 시작 프로파일 기본값 30fps이며 `SetMaxFPS` 요청으로 루프를 재동작한다. 프레임 주기는 `trunc(1000 / fps)`(30fps면 33ms)로 환산된다. `core/qte.js`와 `ui/qtehost.js`가 QTE를, `core/battle.js`와 `ui/battlehost.js`가 배틀을 맡는다.
-- **PatchPolicy와 오프라인.** `src/packs/rop4/core/patches/policy.js`의 `ROP4_PATCH_CATALOG`는 `ROP4-B01..B33`와 `ROP4-D01`(Network_Connect 전 종류 로컬 응답)·`ROP4-D02`(번들 에피소드 패치 상태 50 완료 리맵)를 선언한다. `ui/offline-service.js`의 `ROP4_OFFLINE_POLICY`는 종류 0·1 랭킹(로컬 기록)·2 구매·4 타이틀 동의·5 에피소드 버전·6 쿠폰·20 타이틀 공통·21 공통 후속을 원본 결과 경로로 답한다.
-- **감사·원장.** [rop4 클린룸 감사](rop4-cleanroom-audit.md) · [rop4 원본 버그 후보](rop4-original-bug-candidates.md) · [rop4 원본 버그 수정](rop4-original-bug-fixes.md) · [rop4 실동선 패리티 감사](rop4-live-parity-audit.md)
+- **PatchPolicy와 오프라인.** `src/packs/rop4/core/patches/policy.js`의 `ROP4_PATCH_CATALOG`는 `ROP4-B01..B44`와 `ROP4-D01`(Network_Connect 전 종류 로컬 응답)·`ROP4-D02`(번들 에피소드 패치 상태 50 완료 리맵)를 선언한다. `ui/offline-service.js`의 `ROP4_OFFLINE_POLICY`는 종류 0·1 랭킹(로컬 기록)·2 구매·4 타이틀 동의·5 에피소드 버전·6 쿠폰·20 타이틀 공통·21 공통 후속을 원본 결과 경로로 답한다.
+- **[엔딩과 수집 기록](rop4-live-parity-audit.md#특전과-수집-기록)**. PC와 터치에서 각각 빈 저장으로 시작해 한 프로필에 엔딩 40개, 미션 24개, 프로필 80개, 키워드 200개를 모아 달성률 100%를 확인했다.
+- **[기존 저장 호환성](rop4-live-parity-audit.md#부-번호를-저장하지-않은-기존-슬롯)**. 부 번호가 없는 예전 저장은 목록에 1부로 표시된다. 새로 2부나 3부를 시작해 저장하면 각 슬롯의 부 번호가 유지된다.
+- [클린룸 감사](rop4-cleanroom-audit.md) · [원본 버그 후보](rop4-original-bug-candidates.md) · [원본 버그 보정](rop4-original-bug-fixes.md) · [포팅 결함과 수정 확인](rop4-live-parity-audit.md#포팅-결함과-수정-확인)
 
 ### Pack 5 — 회색도시 (Gray City 1)
 

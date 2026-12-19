@@ -1349,13 +1349,22 @@ const rop4MobileAudioBgm = {
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS, viewport: { ...MOBILE_CONTEXT_OPTIONS.viewport } },
   run: async (ctx) => {
     const { page } = ctx;
-    // [p4-M1] `live-drain-eats-dialogue-and-select` network-proof parity
-    // (desktop [p4-H3]): the app boots 249 ES-module scripts + a stylesheet
-    // before the BGM element's first /assets4/audio/ fetch, and Chromium's
-    // DEFAULT resource-timing buffer (250) drops the media entries. Grow the
-    // buffer BEFORE any navigation so the network proof reads real bytes.
+    // Network proof via Playwright's own responses, recorded BEFORE any
+    // navigation/fetch: through an active service worker the page's
+    // PerformanceResourceTiming reports transferSize 0 for the staged
+    // Ogg responses, while the response body still carries the bytes.
+    const audioResponses = [];
+    page.on('response', async (res) => {
+      const url = res.url();
+      if (!url.includes('/assets4/audio/')) return;
+      let bytes = 0;
+      try { bytes = (await res.body()).length; } catch { bytes = 0; }
+      audioResponses.push({
+        url, status: res.status(), bytes,
+        fromServiceWorker: typeof res.fromServiceWorker === 'function' && res.fromServiceWorker(),
+      });
+    });
     await page.addInitScript(() => {
-      try { performance.setResourceTimingBufferSize(4000); } catch { /* hint only */ }
       // [p4-M1] Test-only observer (never product code): under real-time
       // `TickEvent` audio pacing (`rop4OpeningTimed` + `drainRoP4Audio`),
       // `df1650_0` (sfx byte 32, step 112) precedes `df1625_0` (step 138) by
@@ -1535,27 +1544,26 @@ const rop4MobileAudioBgm = {
     assert.equal(want.tailRecord, 'df1618_0', 'the tail voice is record df1618_0');
     assert.equal(decided.rop4AudioBgmSrc, want.bgmSrc, 'the played BGM src is the staged manifest URL');
 
-    // (3) Network proof: >= 2 /assets4/audio/*.ogg requests (BGM + the
-    // surviving SFX tail) with transferred bytes, both staged URLs among
-    // them. Under real-time `TickEvent` pacing (`rop4OpeningTimed`),
-    // `df1650_0` (step 112) and `df1625_0` (step 138) sit ~26 frames apart,
-    // so `df1650_0` may fetch and render before being superseded; single-
-    // voice last-wins (`SM_StopEffectSound @0xc9514` before every
-    // `SM_PlayEffSound @0xc9444`) still guarantees clean release and at
-    // most one live SFX node at every instant (asserted in step 7).
+    // (3) Network proof: >= 2 useful /assets4/audio/*.ogg responses (BGM +
+    // the surviving SFX tail) with actual body bytes, both staged URLs
+    // among them. Bodies come from the Playwright responses recorded
+    // above, not page PerformanceResourceTiming — through an active SW
+    // that reports transferSize 0 for these 206 Ogg responses. Cancelled
+    // predecessor SFX responses (no body bytes) are not useful and cannot
+    // mask a missing BGM or tail URL. Under real-time `TickEvent` pacing
+    // (`rop4OpeningTimed`), `df1650_0` (step 112) and `df1625_0` (step
+    // 138) sit ~26 frames apart, so `df1650_0` may fetch and render before
+    // being superseded; single-voice last-wins (`SM_StopEffectSound
+    // @0xc9514` before every `SM_PlayEffSound @0xc9444`) still guarantees
+    // clean release and at most one live SFX node at every instant
+    // (asserted in step 7).
     const net = await poll(page, async () => {
-      const entries = await page.evaluate(([bgmSrc, tailSrc]) => performance.getEntriesByType('resource')
-        .filter((e) => String(e.name).includes('/assets4/audio/'))
-        .map((e) => ({
-          name: String(e.name), transfer: e.transferSize ?? 0,
-          bgm: String(e.name).endsWith(bgmSrc), sfx: String(e.name).endsWith(tailSrc),
-        })), [want.bgmSrc, want.tailSrc]);
-      const withBytes = entries.filter((e) => e.transfer > 0);
-      const hasBgm = entries.some((e) => e.bgm && e.transfer > 0);
-      const hasSfx = entries.some((e) => e.sfx && e.transfer > 0);
-      return entries.length >= 2 && withBytes.length >= 2 && hasBgm && hasSfx
-        ? { ok: true, value: { count: entries.length, withBytes: withBytes.length, hasBgm, hasSfx } }
-        : { ok: false, detail: `audio requests: ${JSON.stringify(entries.slice(0, 8))}` };
+      const useful = audioResponses.filter((e) => (e.status === 200 || e.status === 206) && e.bytes > 0);
+      const hasBgm = useful.some((e) => e.url.endsWith(want.bgmSrc));
+      const hasSfx = useful.some((e) => e.url.endsWith(want.tailSrc));
+      return useful.length >= 2 && hasBgm && hasSfx
+        ? { ok: true, value: { count: audioResponses.length, withBytes: useful.length, hasBgm, hasSfx, responses: useful } }
+        : { ok: false, detail: `audio responses: ${JSON.stringify(audioResponses.slice(0, 8))} of ${audioResponses.length}` };
     }, { timeoutMs: 30000, intervalMs: 200, describe: 'mobile staged Ogg requests carry bytes' });
     ctx.record({ rop4MobileAudioRequests: net });
 

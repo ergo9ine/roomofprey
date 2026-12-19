@@ -2294,9 +2294,9 @@ function synthMap(id) {
   };
 }
 
-test('rop4 seam key symmetry: save4.js and vm-rop4.js agree on all 28 saved lanes', () => {
-  // ROP4_SAVED_LANES (save4.js) holds exactly the 25 persistent run lanes.
-  // exportRoP4Checkpoint emits exactly those 25 lanes (+ version and kind
+test('rop4 seam key symmetry: save4.js and vm-rop4.js agree on all 29 saved lanes', () => {
+  // ROP4_SAVED_LANES (save4.js) holds exactly the 29 persistent run lanes.
+  // exportRoP4Checkpoint emits exactly those 29 lanes (+ version and kind
   // metadata). importRoP4Checkpoint validates and restores every one of them.
   // 20 pre-H1 + the four native-persisted lanes H1 closed (itemSlots,
   // heroChar, passCharBytes4, insTimerB4 — see .analysis/rop4/audit/H1-vm.md)
@@ -2310,12 +2310,15 @@ test('rop4 seam key symmetry: save4.js and vm-rop4.js agree on all 28 saved lane
   });
   session.enterMap(1);
   const cp = session.exportRoP4Checkpoint();
+  assert.equal(cp.epBuyPart4, 0, 'P4-A10: fresh checkpoint carries epBuyPart4 at its initial 0-based part 0');
   const cpKeys = Object.keys(cp).filter((k) => k !== 'version' && k !== 'kind');
   assert.deepEqual([...ROP4_SAVED_LANES].sort(), [...cpKeys].sort(), 'save4 and vm-rop4 keys MATCH');
   // [rop4-parity-saves] +timeSwitches4 / +timelineSel4 (the FS_LoadDGameData survival map, tests/rop4-parity-saves-lanes.test.js)
   // [rop4-parity-ui] +eventCostume4: FS_SaveDGameData @0x8eb30 writes gd+8..0x2b at record +0x1559 and FS_LoadDGameData @0x8d90c
   // restores it (Unicorn: tests/rop4-parity-notebook-costume-save.test.js) - the 28th native-persisted lane.
-  assert.equal(ROP4_SAVED_LANES.length, 28, 'exactly 28 persistent lanes');
+  // [P4-A10] +epBuyPart4 (cGVar +6, saved DGame +0x0b @0x8ebb0..0x8ebc8, loaded @0x8d9c0..0x8d9c4): the 29th lane.
+  assert.equal(ROP4_SAVED_LANES.length, 29, 'exactly 29 persistent lanes');
+  assert.ok(ROP4_SAVED_LANES.includes('epBuyPart4'), 'P4-A10 lane rides (cGVar +6, DGame +0x0b @0x8ebb0..0x8ebc8)');
   // Ensure excluded lanes are not present
   for (const excluded of ROP4_EXCLUDED_LANES) {
     assert.ok(!Object.hasOwn(cp, excluded), `${excluded} must be excluded from checkpoint`);

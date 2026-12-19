@@ -153,10 +153,7 @@ export class GameHud extends BaseFrame {
         if (!gf.cursor.isItemCursor()) this.UI_SetComponentSingle(6, true); // @0x96f90
         for (let k = 7; k <= 12; k += 1) this.UI_SetComponentSingle(k, true);
         this.setDeliveryUI();
-        if (this.delivery) {
-          this.UI_SetComponentActivated(4, true);
-          this.UI_SetComponentAction(4, 0, false);
-        } else this.UI_SetComponentActivated(4, false);
+        this.syncSituButton();
         break;
       case 4: // @0x96d3c
         gf.cGSet(9, 0);
@@ -187,6 +184,12 @@ export class GameHud extends BaseFrame {
     place(4, cam.x + 6, cam.y + cam.h - 0x23);
     place(0xe, cam.x + 6, cam.y + 5);
     place(0x10, cam.x + 6, cam.y + 0x1b);
+  }
+
+  /** SetGFState(3) @0x96f4c: the situation balloon opens scene event 4. */
+  syncSituButton() {
+    this.UI_SetComponentActivated(4, Boolean(this.delivery));
+    if (this.delivery) this.UI_SetComponentAction(4, 0, false);
   }
 
   /** GameFrame::SetDeliveryUI @0x94884. */
