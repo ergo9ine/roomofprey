@@ -1991,27 +1991,6 @@ export function setRoP5SpriteAction(anim, action, dataCount, fresh) {
   return fresh(action);
 }
 
-/**
- * Native draw lists still record alpha-0 sprite parts (the guest issues
- * the blit and early-outs on pixels at `BlitBlendComplex`), but the web
- * part painter skips alpha<=0 parts entirely, so they vanish from the
- * draw list (e.g. the `918:0` choice-chrome ghost parts). Lift them to
- * an epsilon alpha: the blit lands in part order with no visible
- * effect, and the recorded alpha rounds back to 0.
- */
-function withVisibleZeroAlphaParts(framePlan) {
-  const parts = framePlan?.parts;
-  if (!Array.isArray(parts) || !parts.some((p) => p?.fx && !(p.fx.alpha > 0))) return framePlan;
-  return {
-    ...framePlan,
-    parts: parts.map((part) => (
-      part?.fx && !(part.fx.alpha > 0)
-        ? { ...part, fx: { ...part.fx, alpha: 0.01 } }
-        : part
-    )),
-  };
-}
-
 function applyOpAlphaToFrame(framePlan, alphaPct) {
   if (alphaPct == null || alphaPct >= 100 || !framePlan?.parts) return framePlan;
   const pct = Math.max(0, Math.min(100, alphaPct));
@@ -2128,7 +2107,7 @@ function paintSpriteOp(ctx, op, assets) {
       images.set(part.image, size ?? { w: 0, h: 0 });
     }
   }
-  const framePlan = withVisibleZeroAlphaParts(applyOpAlphaToFrame(
+  const framePlan = applyOpAlphaToFrame(
     describeRoP5Frame(parsed, cutPlan.frameIdx, {
       mode: 'fx',
       set: s.setNo,
@@ -2138,7 +2117,7 @@ function paintSpriteOp(ctx, op, assets) {
       pt: cutPlan.origin,
     }),
     op.alpha ?? s.alpha ?? 100,
-  ));
+  );
   const paintFrame = () => paintRoP5Frame(ctx, framePlan, {
     image: (i) => assets.spriteImage(s.setNo, i),
   });

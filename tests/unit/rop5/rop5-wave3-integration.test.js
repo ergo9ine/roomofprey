@@ -177,23 +177,42 @@ const LIVE_CHECKS = Object.freeze({
     assertSetsWarm(seen, [67, 297, 300, 564], 'subs live');
     assert.ok(dataOf(seen, 67).length > 0, 'subs live paints SET_67 title art');
   },
-  insight(seen, rec) {
+  insight(seen) {
     assertSetsWarm(seen, [31, 37, 67, 564], 'insight live');
-    assert.ok(dataOf(seen, 31).includes(104), 'insight live paints the 31:104 background');
     assert.ok(dataOf(seen, 31).includes(86), 'insight live paints the 31:86 통찰 button art');
   },
 });
 
 const HEADLESS_CHECKS = Object.freeze({
   inquiry(rec) {
-    assert.ok(rec.texts.some((entry) => entry.text === '00:00'), 'inquiry headless paints the 00:00 clock');
+    assert.ok(rec.texts.length > 0, 'inquiry headless paints real Korean text');
+    assert.ok(
+      rec.texts.some((entry) => entry.text.includes('심문 시작')),
+      'inquiry headless paints 심문 시작 startText',
+    );
   },
   subs(rec) {
-    assert.ok(rec.texts.some((entry) => entry.text === '정보'), 'subs headless paints 정보');
+    assert.ok(rec.texts.length > 0, 'subs headless paints real Korean text');
+    assert.ok(rec.texts.some((entry) => entry.text.includes('질문')), 'subs headless paints 질문 title');
   },
   insight(rec) {
     assert.ok(rec.texts.length > 0, 'insight headless paints copy');
+    assert.ok(
+      rec.texts.some((entry) => entry.text.includes('단서 A'))
+        && rec.texts.some((entry) => entry.text.includes('단서 B')),
+      'insight headless paints select clue copy',
+    );
   },
+});
+
+const SCREEN_MODELS = Object.freeze({
+  inquiry: Object.freeze({ stage: 'start', startText: '심문 시작' }),
+  subs: Object.freeze({}),
+  insight: Object.freeze({
+    stage: 'select',
+    left: Object.freeze([Object.freeze({ text: '단서 A' })]),
+    right: Object.freeze([Object.freeze({ text: '단서 B' })]),
+  }),
 });
 
 function paintRouter(router, tables, assets) {
@@ -203,14 +222,15 @@ function paintRouter(router, tables, assets) {
 }
 
 /** Fresh router with `screen` opened over the real parsed forms/tables. */
-async function openedRouter(screen) {
+async function openedRouter(screen, modelOverride = null) {
   const { tables, forms } = await loadReal();
   const opts = { forms, tables, surface: SURFACE };
   if (screen === 'collection') opts.collection = buildRoP5CollectionState(tables, null);
   const router = createRoP5FormRouter(opts);
   let ctx = { origin: 'route' };
   if (screen === 'worldmap') ctx = { model: rop5BuildWorldMapModel(tables, 0) };
-  if (screen === 'inquiry' || screen === 'subs' || screen === 'insight') ctx = { model: {} };
+  if (modelOverride) ctx = { model: modelOverride };
+  else if (screen in SCREEN_MODELS) ctx = { model: SCREEN_MODELS[screen] };
   const res = router.open(screen, ctx);
   assert.equal(res.opened, true, `${screen} opens over real forms (${res.refusal ?? 'ok'})`);
   return { router, tables, forms };
@@ -415,6 +435,29 @@ test('w3-integration 3: stack dispatches collection/worldmap/inquiry/subs/insigh
         const check = HEADLESS_CHECKS[screen];
         if (check) check(rec);
       }
+    }
+  }
+
+  for (const live of [true, false]) {
+    const { router, tables } = await openedRouter('insight', {
+      stage: 'intro',
+      text: '직감의 단서를 찾으십시오',
+    });
+    const seen = [];
+    const rec = paintRouter(router, tables, live ? recordingAssets(seen) : null);
+    const mode = live ? 'live' : 'headless';
+    assert.ok(rec.painted > 0, `insight intro paints (${mode})`);
+    assertNoWireframeOrHeader(rec, `insight intro ${mode}`);
+    assert.ok(rec.texts.length > 0 || rec.draws.length > 0, `insight intro paints copy or bitmap (${mode})`);
+    if (live) {
+      assertSetsWarm(seen, [31, 37, 67, 564], 'insight intro live');
+      assert.ok(dataOf(seen, 67).length > 0, 'insight intro live paints SET_67 title art');
+    } else {
+      assert.ok(rec.texts.length > 0, 'insight intro headless paints prompt text');
+      assert.ok(
+        rec.texts.some((entry) => entry.text.includes('직감의 단서를 찾으십시오')),
+        'insight intro headless paints prompt copy',
+      );
     }
   }
 });

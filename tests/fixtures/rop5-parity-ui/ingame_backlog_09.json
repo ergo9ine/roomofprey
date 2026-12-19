@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "backlogEntries": 4
   },
@@ -156,18 +157,31 @@
             95,
             23,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#908774",
           "outlineColor": "#352518",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -176,20 +190,33 @@
           "text": "백로그 대사 테스트",
           "box": [
             95,
-            36,
+            86,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "백로그 대사 테스트"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "백로그 대사 테스트"
+            }
           ]
         },
         {
@@ -198,20 +225,33 @@
           "text": "양시백",
           "box": [
             95,
-            49,
+            149,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#908774",
           "outlineColor": "#352518",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -220,20 +260,33 @@
           "text": "백로그 대사 테스트",
           "box": [
             95,
-            62,
+            212,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "백로그 대사 테스트"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "백로그 대사 테스트"
+            }
           ]
         },
         {
@@ -242,20 +295,33 @@
           "text": "양시백",
           "box": [
             95,
-            75,
+            275,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#908774",
           "outlineColor": "#352518",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -264,20 +330,33 @@
           "text": "백로그 대사 테스트",
           "box": [
             95,
-            88,
+            338,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "백로그 대사 테스트"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "백로그 대사 테스트"
+            }
           ]
         },
         {
@@ -286,20 +365,33 @@
           "text": "양시백",
           "box": [
             95,
-            101,
+            401,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#908774",
           "outlineColor": "#352518",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "양시백"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백"
+            }
           ]
         },
         {
@@ -308,20 +400,33 @@
           "text": "백로그 대사 테스트",
           "box": [
             95,
-            114,
+            464,
             773,
-            28
+            63
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             65,
             23,
             833,
             559
+          ],
+          "wrappedLines": [
+            "백로그 대사 테스트"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "백로그 대사 테스트"
+            }
           ]
         },
         {
@@ -330,7 +435,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 28,
+          "y": 78,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -356,7 +461,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 28,
+          "y": 78,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -382,7 +487,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 28,
+          "y": 78,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -408,7 +513,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 41,
+          "y": 141,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -434,7 +539,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 41,
+          "y": 141,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -460,7 +565,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 41,
+          "y": 141,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -486,7 +591,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 54,
+          "y": 204,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -512,7 +617,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 54,
+          "y": 204,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -538,7 +643,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 54,
+          "y": 204,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -564,7 +669,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 67,
+          "y": 267,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -590,7 +695,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 67,
+          "y": 267,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -616,7 +721,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 67,
+          "y": 267,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -642,7 +747,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 80,
+          "y": 330,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -668,7 +773,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 80,
+          "y": 330,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -694,7 +799,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 80,
+          "y": 330,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -720,7 +825,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 93,
+          "y": 393,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -746,7 +851,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 93,
+          "y": 393,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -772,7 +877,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 93,
+          "y": 393,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -798,7 +903,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 106,
+          "y": 456,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -824,7 +929,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 106,
+          "y": 456,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -850,7 +955,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 106,
+          "y": 456,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -876,7 +981,7 @@
           "setNo": 17,
           "imgNo": 25,
           "x": 65,
-          "y": 119,
+          "y": 519,
           "w": 40,
           "h": 1,
           "srcRect": [
@@ -902,7 +1007,7 @@
           "setNo": 17,
           "imgNo": 26,
           "x": -252,
-          "y": 119,
+          "y": 519,
           "w": 753,
           "h": 1,
           "srcRect": [
@@ -928,7 +1033,7 @@
           "setNo": 17,
           "imgNo": 27,
           "x": 858,
-          "y": 119,
+          "y": 519,
           "w": 40,
           "h": 1,
           "srcRect": [

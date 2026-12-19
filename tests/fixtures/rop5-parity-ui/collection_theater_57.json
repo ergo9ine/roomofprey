@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "collDataUnlocked": {
       "0": [
@@ -764,14 +765,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffe700",
           "outlineColor": "#b97000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "메인스트림"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "메인스트림"
+            }
           ]
         },
         {
@@ -882,14 +896,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -1000,14 +1027,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             186,
             166,
             162,
             394
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -1416,18 +1456,31 @@
             510,
             215,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "억울한 채무"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "억울한 채무"
+            }
           ]
         },
         {
@@ -1486,18 +1539,31 @@
             510,
             287,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "관장님의 기억"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "관장님의 기억"
+            }
           ]
         },
         {
@@ -1556,18 +1622,31 @@
             510,
             359,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "유상일과 홍설희"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "유상일과 홍설희"
+            }
           ]
         },
         {
@@ -1626,18 +1705,31 @@
             510,
             431,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#828282",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -1696,18 +1788,31 @@
             510,
             503,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#c78716",
           "outlineColor": "#361c0b",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             179,
             545,
             360
+          ],
+          "wrappedLines": [
+            "바운티 헌터"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "바운티 헌터"
+            }
           ]
         },
         {

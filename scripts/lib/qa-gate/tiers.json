@@ -254,6 +254,7 @@
     "tests/unit/rop5/rop5-core-p1.test.js",
     "tests/unit/rop5/rop5-core-p2.test.js",
     "tests/unit/rop5/rop5-core-p3.test.js",
+    "tests/unit/rop5/rop5-mobile-seam.test.js",
     "tests/unit/rop5/rop5-route-verify.test.js",
     "tests/unit/rop6/rop6-core-p1.test.js",
     "tests/unit/rop6/rop6-core-p2.test.js",
@@ -503,6 +504,12 @@
           "title": "Pack 5 mobile lane",
           "module": "tests/headless/rop5-mobile.mjs",
           "filter": "rop5-mobile"
+        },
+        {
+          "id": "pack5-ending",
+          "title": "Pack 5 browser-live ending lane",
+          "module": "tests/headless/rop5-ending.mjs",
+          "filter": "rop5-ending"
         }
       ],
       "pack6": "inherit-rop6-gate"

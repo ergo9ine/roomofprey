@@ -459,9 +459,9 @@ test('T1 form tree: ROP5_BACKLOG_FORM pins the staged 1_8.bin blob', () => {
     assert.deepEqual([a.x, a.y, a.w, a.h], [b.x, b.y, b.w, b.h], `rect @${b.offset}`);
     assert.equal(a.reg, regOf.get(b.offset) ?? -1, `reg @${b.offset}`);
     if (b.kind === 8) {
-      assert.equal(a.tail.UNKNOWN_HEAD_S8, b.tail.UNKNOWN_HEAD_S8, `s8 @${b.offset}`);
-      assert.equal(a.tail.UNKNOWN_HEAD_U16B, b.tail.UNKNOWN_HEAD_U16B, `m1 @${b.offset}`);
-      assert.equal(a.tail.UNKNOWN_HEAD_U16C, b.tail.UNKNOWN_HEAD_U16C, `m2 @${b.offset}`);
+      assert.equal(a.tail.anchorMode, b.tail.anchorMode, `s8 @${b.offset}`);
+      assert.equal(a.tail.marginX, b.tail.marginX, `m1 @${b.offset}`);
+      assert.equal(a.tail.marginY, b.tail.marginY, `m2 @${b.offset}`);
     } else {
       assert.equal(a.tail.spriteSetId, b.tail.spriteSetId, `set @${b.offset}`);
       assert.equal(a.tail.spriteIndex, b.tail.spriteIndex, `data @${b.offset}`);
@@ -471,6 +471,57 @@ test('T1 form tree: ROP5_BACKLOG_FORM pins the staged 1_8.bin blob', () => {
   };
   assert.equal(ROP5_BACKLOG_FORM.children.length, parsed.children.length);
   ROP5_BACKLOG_FORM.children.forEach((ch, i) => cmp(ch, parsed.children[i]));
+});
+
+test('T1b gameui tails: shipped blobs decode ARM32-proven fields (Button/LabelNum/LabelStr/Sprite/DERect)', () => {
+  const dir = path.join(ASSETS5, 'blobs/gameui.png');
+  const files = fs.readdirSync(dir)
+    .filter((f) => /^1_\d+\.bin$/.test(f))
+    .sort((a, b) => Number(a.slice(2, -4)) - Number(b.slice(2, -4)));
+  assert.equal(files.length, 76, '76 shipped forms');
+  const s16le = (b, off) => { const v = b[off] | (b[off + 1] << 8); return v >= 0x8000 ? v - 0x10000 : v; };
+  const counts = { buttonMode2: 0, labelNum: 0, labelStr: 0, sprite: 0, derect: 0 };
+  const visit = (c, bytes, formIndex) => {
+    const t = c.tail ?? {};
+    if (c.kind === 4 && t.buttonMode === 2) {
+      counts.buttonMode2 += 1;
+      assert.equal(t.buttonMode, 2, `form ${formIndex} @${c.offset} buttonMode`);
+      assert.equal(t.buttonMode, bytes[c.offset + 0x16], `form ${formIndex} @${c.offset} buttonMode raw +0x16`);
+      assert.equal(t.buttonSpriteSetId, s16le(bytes, c.offset + 0x10), `form ${formIndex} @${c.offset} buttonSpriteSetId raw +0x10`);
+      assert.equal(t.buttonSpriteIndex, s16le(bytes, c.offset + 0x12), `form ${formIndex} @${c.offset} buttonSpriteIndex raw +0x12`);
+      assert.ok(t.buttonSpriteSetId >= 0 && t.buttonSpriteIndex >= 0, `form ${formIndex} @${c.offset} button sprite refs >= 0`);
+    } else if (c.kind === 1) {
+      counts.labelNum += 1;
+      assert.equal(typeof t.imageSetId, 'number', `form ${formIndex} @${c.offset} imageSetId`);
+      assert.equal(typeof t.baseImg, 'number', `form ${formIndex} @${c.offset} baseImg`);
+      assert.equal(typeof t.alignFlags, 'number', `form ${formIndex} @${c.offset} alignFlags`);
+      assert.equal(typeof t.leadingZero, 'boolean', `form ${formIndex} @${c.offset} leadingZero`);
+      assert.equal(typeof t.autoDigits, 'boolean', `form ${formIndex} @${c.offset} autoDigits`);
+    } else if (c.kind === 2) {
+      counts.labelStr += 1;
+      assert.equal(typeof t.alignFlags, 'number', `form ${formIndex} @${c.offset} alignFlags`);
+      assert.equal(typeof t.textColor, 'number', `form ${formIndex} @${c.offset} textColor`);
+      assert.equal(typeof t.multiline, 'boolean', `form ${formIndex} @${c.offset} multiline`);
+    } else if (c.kind === 3) {
+      counts.sprite += 1;
+      assert.equal(typeof t.spriteSetId, 'number', `form ${formIndex} @${c.offset} spriteSetId`);
+      assert.equal(typeof t.spriteIndex, 'number', `form ${formIndex} @${c.offset} spriteIndex`);
+      assert.equal(typeof t.spriteRepeatMode, 'number', `form ${formIndex} @${c.offset} spriteRepeatMode`);
+      assert.equal(typeof t.spriteAutoStart, 'boolean', `form ${formIndex} @${c.offset} spriteAutoStart`);
+    } else if (c.kind === 11) {
+      counts.derect += 1;
+      assert.ok(t.colorRgb >= 0 && t.colorRgb <= 0xffffff, `form ${formIndex} @${c.offset} colorRgb range`);
+      assert.ok(t.alpha >= 0 && t.alpha <= 0xff, `form ${formIndex} @${c.offset} alpha range`);
+    }
+    for (const ch of c.children ?? []) visit(ch, bytes, formIndex);
+  };
+  for (const f of files) {
+    const formIndex = Number(f.slice(2, -4));
+    const bytes = new Uint8Array(fs.readFileSync(path.join(dir, f)));
+    const parsed = parseRoP5Form(bytes, { formIndex });
+    for (const ch of parsed.children) visit(ch, bytes, formIndex);
+  }
+  assert.ok(counts.sprite > 0, 'shipped corpus contains Sprite controls (scan coverage)');
 });
 
 test('T2 geometry: anchored rects at 960x640 / 1136x640 / 800x480', () => {

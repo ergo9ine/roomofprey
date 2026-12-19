@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -538,14 +539,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#adbdb2",
           "outlineColor": "#edefee",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             10,
             5,
             940,
             32
+          ],
+          "wrappedLines": [
+            "1.0.0"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "1.0.0"
+            }
           ]
         },
         {

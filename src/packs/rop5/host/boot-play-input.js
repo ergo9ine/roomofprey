@@ -316,6 +316,13 @@ export function rop5PlayOpenInvenDrawer(rt, via = 'itembut', opts = null) {
     // form_open lands ahead of every touch sound inside the drawer.
     rt.router?.noteHostForm?.(3, true, via);
     rt.eventLog.push(`inven:open:${via}:${model.count}`);
+    rt.cflUiBridge?.syncInven?.({
+      active: true,
+      model: rt.invenDrawer,
+      tables: rt.tables ?? null,
+      pressedId: rt.invenPressedId ?? null,
+      slideFrames: rt.invenSlideFrames ?? 0,
+    });
     return rt.frozenPlay({ status: 'drawer-open', screen: 'inven', count: model.count, via });
   }
 
@@ -324,6 +331,7 @@ export function rop5PlayCloseInvenDrawer(rt, via = 'touch') {
     rt.invenDrawer = null;
     rt.invenCapture = null;
     rt.hudState.passArt = 'rest';
+    rt.cflUiBridge?.syncInven?.({ active: false });
     // Canonical Form 3 close through the router log lane (`onLog`), at
     // the genuine drawer-teardown boundary (use/pass-char/cancel).
     rt.router?.noteHostForm?.(3, false, via);
@@ -873,6 +881,27 @@ export function rop5PlayBacklogAudio(rt, fx, why) {
     }
   }
 
+const ROP5_BACKLOG_DECODER = new TextDecoder();
+
+function rop5PlayBacklogBridgeView(rt, baseView = null) {
+  if (!rt.backlog) return null;
+  const view = baseView ?? roP5BacklogView(rt.backlog);
+  const entries = Array.isArray(rt.backlog.records)
+    ? rt.backlog.records.map((rec) => ({
+      speaker: Number.isInteger(rec?.speaker) ? rec.speaker : -1,
+      speakerName: rec?.nameBytes instanceof Uint8Array ? ROP5_BACKLOG_DECODER.decode(rec.nameBytes) : null,
+      voice: Number.isInteger(rec?.voice) ? rec.voice : -1,
+      text: typeof rec?.text === 'string' ? rec.text : '',
+    }))
+    : [];
+  const hasOffset = Number.isFinite(rt.backlog.offset);
+  return {
+    ...view,
+    entries,
+    ...(hasOffset ? { scrollOffset: rt.backlog.offset } : {}),
+  };
+}
+
 /** ShowForm<cGameInBackLogMenu>(9) @0x145d68: CreateForm @0x145ca0 -> Construct @0x19dd2c (SetSize(viewBox) @0x19de18,
    *  OnConstruct @0x13d8cc via vt+0x120 @0x19de36) -> SetFocusedForm @0x145d96. Records: the live store (addBackLogData @0x13cf50). */
 export function rop5PlayBacklogOpen(rt, via) {
@@ -890,6 +919,11 @@ export function rop5PlayBacklogOpen(rt, via) {
       patchPolicy: rt.playPatchPolicy,
     });
     rt.backlog = made.state;
+    rt.cflUiBridge?.syncBackLog?.({
+      active: true,
+      view: rt.backlog ? rop5PlayBacklogBridgeView(rt) : null,
+      tables: rt.tables ?? null,
+    });
     if (rt.choiceOpen) rt.session?.choiceTimerPause?.(true, rt.now());
     rt.eventLog.push(`backlog:open:${via}`);
     rt.backlogAudio(made.fx, 'open'); // OnConstruct tail ChStopVoice(0) @0x13da84
@@ -926,10 +960,12 @@ export function rop5PlayBacklogClose(rt, via = 'host') {
     }
     if (rt.backlog) {
       rt.backlog = null;
+      rt.cflUiBridge?.syncBackLog?.({ active: false });
       if (rt.choiceOpen) rt.session?.choiceTimerPause?.(false, rt.now());
       rt.eventLog.push(`backlog:close:${via}:fallback`);
       return true;
     }
+    rt.cflUiBridge?.syncBackLog?.({ active: false });
     rt.eventLog.push(`backlog:close:${via}`);
     return true;
   }
@@ -943,11 +979,26 @@ export function rop5PlayBacklogStep(rt) {
       rt.eventLog.push(`backlog:error:${String(err?.message ?? err).slice(0, 80)}`);
       rt.backlog = null;
     }
+    rt.cflUiBridge?.syncBackLog?.({
+      active: Boolean(rt.backlog),
+      view: rt.backlog ? rop5PlayBacklogBridgeView(rt) : null,
+      tables: rt.tables ?? null,
+    });
   }
 
 export function rop5PlayBacklogPaint(rt, ctx, assets) {
-    if (!rt.backlog) return 0;
-    return paintRoP5Backlog(ctx, roP5BacklogView(rt.backlog), assets, { font: rt.slotFonts.slot0 });
+    if (!rt.backlog) {
+      rt.cflUiBridge?.syncBackLog?.({ active: false });
+      return 0;
+    }
+    const view = roP5BacklogView(rt.backlog);
+    if (typeof rt.cflUiBridge?.paintBackLog === 'function') {
+      const painted = rt.cflUiBridge.paintBackLog(ctx, rop5PlayBacklogBridgeView(rt, view), assets, {
+        tables: rt.tables ?? null,
+      });
+      if (painted >= 0) return painted;
+    }
+    return paintRoP5Backlog(ctx, view, assets, { font: rt.slotFonts.slot0 });
   }
 
 export function rop5PlayBacklogSummary(rt) { return rt.backlog ? roP5BacklogSummary(rt.backlog) : null; }

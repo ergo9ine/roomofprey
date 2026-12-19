@@ -23,6 +23,7 @@ import {
   ROP5_DESIGN_SURFACE,
   ROP5_INTRO_FORM_ID,
   ROP5_TITLE_FORM_ID,
+  ROP5_TITLE_FORM_S_ID,
   ROP5_PLAY_ENTRY_BLOCK,
   ROP5_PLAY_NEWGAME_REQ,
   ROP5_TITLE_FONTS,
@@ -35,6 +36,8 @@ import {
 } from '../core/patches/policy.js';
 import { rop5ListSavedChapters } from '../core/save.js';
 import { rop5TransferCreateLane } from '../core/save-archive.js';
+import { createRoP5Clock, ROP5_FRAME_MS } from '../core/clock.js';
+import { createRoP5GameManager } from '../core/game-manager.js';
 import { createRoP5MapEdgeTable, parseRoP5SlmIndex } from '../render/field.js';
 import { createRoP5FormRouter } from '../ui/router.js';
 import {
@@ -58,12 +61,50 @@ import {
 } from './title-router.js';
 import { createRoP5AudioController } from './audio-bridge.js';
 import { createRoP5LogoState, paintRoP5LogoState } from './logo-state.js';
-import { rop5WithDesignTransform } from '../render/title-paint.js';
+import { rop5TitleVersionDrawCall, rop5WithDesignTransform } from '../render/title-paint.js';
 import { ensureRop5FontsLoaded } from '../render/typography.js';
+import { setRop5FontMetrics } from '../render/typography.js';
+import { ROP5_FONT_METRICS } from '../render/font-metrics.js';
 import { ROP5_TOUCH_ACTIVATE } from '../ui/screens.js';
 import { isRoP5SmallUi } from '../ui/dialogue.js';
+import { createCflUiManager, drawCflUiForm } from '../ui/cfl-ui/index.js';
+import { createRoP5CflUiBridge, loadRoP5TitleForms } from './cfl-ui-bridge.js';
+import {
+  createCflUiCollectionForm,
+  createCflUiExtraForm,
+  createCflUiGameMenuForm,
+  createCflUiIntroForm,
+  createCflUiOptionsForm,
+  createCflUiPopupForm,
+  createCflUiRouteMapForm,
+  createCflUiTitleForm,
+} from '../ui/cfl-ui/forms/index.js';
+import {
+  createCflUiBackLogForm,
+  createCflUiBannerForm,
+  createCflUiHudForm,
+  createCflUiInquiryForm,
+  createCflUiInsightForm,
+  createCflUiInvenForm,
+  createCflUiItemInfoPopupForm,
+  createCflUiSelectForm,
+  createCflUiStaffRollForm,
+  createCflUiSubsForm,
+  createCflUiSystemMenuForm,
+  createCflUiTalkForm,
+  createCflUiWorldMapForm,
+} from '../ui/cfl-ui/ingame/index.js';
+import {
+  createCflUiDialForm,
+  createCflUiJigsawForm,
+  createCflUiKeypadForm,
+  createCflUiLockPickForm,
+  createCflUiMontageForm,
+  createCflUiQteForm,
+  createCflUiRollForm,
+  createCflUiScratchForm,
+} from '../ui/cfl-ui/minigames/index.js';
 import { bindRoP5InputBridge, handleRoP5EscapeKey } from './input-bridge.js';
-import { createDeadlineRafLoop } from '../../../runtime/lifecycle.js';
 import { createGate } from '../../../runtime/shell.js';
 
 const ROP5_FONT_SPECS_BY_FAMILY = Object.freeze({
@@ -300,6 +341,14 @@ function createSessionState(ports, options) {
     audioCtrl: null,
     inputBridge: null,
     loop: null,
+    clock: null,
+    cflUi: null,
+    cflUiBridge: null,
+    titleForms: null,
+    gameManager: null,
+    cflUiFormFactories: null,
+    cflUiInGameFactories: null,
+    cflUiMinigameFactories: null,
     layoutObserver: null,
     storageErrors: null,
     patchCtx: null,
@@ -1036,6 +1085,7 @@ function createSessionPlayLoop(state, geometry, mapEdge) {
       keypadGeometry: geometry.keypad,
       montageGeometry: geometry.montage,
       mapEdge,
+      cflUiBridge: state.cflUiBridge ?? null,
       qteCenter: () => ({
         cx: designSurface.width >> 1,
         cy: designSurface.height >> 1,
@@ -1202,6 +1252,7 @@ function publishTitleNewGameBranch(state, branch) {
       ? `network:0x1e:${fired.status}:${fired.entry}`
       : `replay:${fired?.status ?? 'none'}:${entry}`;
     state.canvas.dataset.rop5PlayPhase = String(fired?.status === 'fired' ? 'scene' : fired?.status);
+    if (fired?.status === 'fired') syncGameManagerState(state, 'play');
     state.loop?.start();
   } catch (error) {
     state.canvas.dataset.rop5NewGame = `refused:${refusalOf(error)}`;
@@ -1301,6 +1352,12 @@ function safePlayPhaseOf(state) {
   } catch { /* expected: a foreign play shim without a phase answers null */ return null; }
 }
 
+/** @param {any} state @param {string} next @returns {void} */
+function syncGameManagerState(state, next) {
+  if (!state?.gameManager || !next) return;
+  try { state.gameManager.setState(next); } catch { /* expected: manager refuses unknown states */ }
+}
+
 /**
  * Canonical router dataset sync for BOTH title and play lanes: publishes the
  * mounted stack (`route`, `gameMenu>options`, `none`, ...) and the active
@@ -1325,10 +1382,53 @@ export function syncRouterDataset(state) {
   if (routesOpen) {
     canvas.dataset.rop5State = 'route';
     canvas.dataset.rop5Form = '43';
+    syncGameManagerState(state, 'route');
   } else if (stack.length === 0 && safePlayPhaseOf(state) === 'scene') {
     canvas.dataset.rop5State = 'play';
     canvas.dataset.rop5Form = '1';
+    syncGameManagerState(state, 'play');
   }
+  // The play lane also owns the manager once the episode is running
+  // (`done`/`refused` phases included), even before a `scene` publishes.
+  if (stack.length === 0 && isPlayActive(state)) syncGameManagerState(state, 'play');
+}
+
+/** @param {any} state @returns {boolean} */
+function isTitleRouterSurfaceActive(state) {
+  const stack = state.router?.stackOf?.() ?? [];
+  return stack.some((f) => !ROP5_TITLE_MODAL_ROUTER_SCREENS.has(f.screen))
+    || state.canvas?.dataset?.rop5State === 'route';
+}
+
+/** @param {any} state @returns {string} */
+function titleVersionTextForBridge(state) {
+  return rop5TitleVersionDrawCall(23, null, state.boot?.tables ?? null)?.text ?? '1.0.0';
+}
+
+/** @param {any} state @returns {void} */
+function syncBridgeForms(state) {
+  const bridge = state.cflUiBridge;
+  if (!bridge) return;
+  const routerOwnsSurface = isTitleRouterSurfaceActive(state);
+  const formId = state.boot?.formIdOf?.();
+  const logoActive = Boolean(state.logoState && !state.logoState.snapshot().done);
+  const titleActive = !isPlayActive(state)
+    && !logoActive
+    && !routerOwnsSurface
+    && !state.boot?.suspendedOf?.()
+    && (formId === ROP5_TITLE_FORM_ID || formId === ROP5_TITLE_FORM_S_ID);
+  bridge.syncTitle({
+    active: titleActive,
+    formId,
+    parsedForm: titleActive ? (state.titleForms?.[formId] ?? null) : null,
+    versionText: titleActive ? titleVersionTextForBridge(state) : undefined,
+    titleState: 'idle',
+    pressedReg: null,
+  });
+  bridge.syncRouter(
+    state.router,
+    (id) => state.router?.formOf?.(id) ?? state.routerForms?.[id] ?? null,
+  );
 }
 
 /** @param {any} state @returns {number} */
@@ -1340,6 +1440,7 @@ function paintTitleRouterLayer(state) {
     surface: { width: ROP5_DESIGN_SURFACE.width, height: ROP5_DESIGN_SURFACE.height },
     tables: state.boot?.tables ?? null,
     artMount: state.artMount ?? null,
+    cflUiBridge: state.cflUiBridge ?? null,
   });
 }
 
@@ -1356,6 +1457,25 @@ function paintTitleRouterBackdropBlack(state) {
   });
 }
 
+/** @param {any} state @returns {boolean} */
+function paintTitleViaCflUiBridge(state) {
+  const formId = state.boot.formIdOf?.();
+  if (formId !== ROP5_TITLE_FORM_ID && formId !== ROP5_TITLE_FORM_S_ID) return false;
+  if (!state.cflUiBridge || state.boot.suspendedOf?.()) return false;
+  const ctx2d = state.boot?.ctx2dOf?.() ?? null;
+  const routerAssets = createSessionRouterAssets(state);
+  if (!ctx2d || !routerAssets) return false;
+  const synced = state.cflUiBridge.syncTitle({
+    active: true,
+    formId,
+    parsedForm: state.titleForms?.[formId] ?? null,
+    versionText: titleVersionTextForBridge(state),
+    titleState: 'idle',
+    pressedReg: null,
+  });
+  return synced && state.cflUiBridge.paintTitle(ctx2d, routerAssets);
+}
+
 /**
  * Paint the title surface: Form 53 underneath any modal router popup, or the
  * router stack alone (black backdrop, never Form 53 bleed) once a RouteMap /
@@ -1365,14 +1485,19 @@ function paintTitleRouterBackdropBlack(state) {
  */
 function paintTitleSurfaceLayer(state) {
   const stack = state.router?.stackOf?.() ?? [];
-  const routerOwnsSurface = stack.some((f) => !ROP5_TITLE_MODAL_ROUTER_SCREENS.has(f.screen))
-    || state.canvas?.dataset?.rop5State === 'route';
+  const routerOwnsSurface = isTitleRouterSurfaceActive(state);
   if (!routerOwnsSurface) {
+    if (paintTitleViaCflUiBridge(state)) {
+      state.canvas.dataset.rop5Paint = 'painted';
+      paintTitleRouterLayer(state);
+      return { painted: true };
+    }
     const painted = state.boot.paintFrame({ hoverReg: state.hoverReg });
     state.canvas.dataset.rop5Paint = painted.painted === true ? 'painted' : 'structure-only';
     if (paintTitleRouterLayer(state) > 0) state.canvas.dataset.rop5Paint = 'painted';
     return painted;
   }
+  state.cflUiBridge?.syncTitle?.({ active: false });
   const backdrop = stack.length > 0 ? paintTitleRouterBackdropBlack(state) : 0;
   const painted = paintTitleRouterLayer(state) > 0;
   if (painted || backdrop > 0) state.canvas.dataset.rop5Paint = 'painted';
@@ -1455,15 +1580,34 @@ function drainTitleRouteTransitions(state) {
 }
 
 /** @param {any} state @returns {void} */
+function drawCflUiIfVisible(state) {
+  if (!state.cflUi) return;
+  const standalone = state.cflUi.visibleForms().filter((form) => !state.cflUiBridge?.ownsForm?.(form));
+  if (standalone.length === 0) return;
+  const ctx2d = state.boot?.ctx2dOf?.() ?? null;
+  if (!ctx2d) return;
+  const w = state.designSurface?.width ?? ROP5_DESIGN_SURFACE.width;
+  const h = state.designSurface?.height ?? ROP5_DESIGN_SURFACE.height;
+  const traceSink = (op) => state.ports.diag.emitTrace?.({ kind: 'cflUiDrawOp', op });
+  rop5WithDesignTransform(ctx2d, w, h, () => {
+    for (const form of standalone) {
+      drawCflUiForm(ctx2d, form, state.artMount ?? null, { traceSink });
+    }
+  });
+}
+
+/** @param {any} state @returns {void} */
 function repaintCurrentFrame(state) {
-  if (state.logoState && !state.logoState.snapshot().done && !isPlayActive(state)) { paintLogoFrame(state); return; }
+  if (state.logoState && !state.logoState.snapshot().done && !isPlayActive(state)) { paintLogoFrame(state); drawCflUiIfVisible(state); return; }
   if (isPlayActive(state)) {
     if (typeof state.play.paintFrame === 'function') publishPlayFrame(state, state.play.paintFrame());
     else publishPlayFrame(state, state.play.frame([]));
+    drawCflUiIfVisible(state);
     return;
   }
   if (state.boot?.suspendedOf?.()) return;
   repaintTitleFrame(state);
+  drawCflUiIfVisible(state);
 }
 
 /**
@@ -1651,6 +1795,7 @@ function cleanAudioDom(doc) {
 /** @param {any} state @returns {void} */
 function onSessionResize(state) {
   if (!state.isCurrent()) return;
+  state.cflUi?.resize?.(state.designSurface.width, state.designSurface.height);
   state.inputBridge?.cancelTracked({ route: true, after: true });
   syncRoP5InspectLayout(state.canvas, state.shell);
   const sized = syncRoP5CanvasBackingSize(state.canvas, state.win);
@@ -1680,6 +1825,7 @@ function hideSession(state) {
   if (!state.isCurrent() || state.hidden) return;
   state.hidden = true;
   state.loop?.stop();
+  state.gameManager?.suspend();
   state.canvas.dataset.rop5Hidden = '1';
   try { void state.storage?.flush?.().catch?.(() => {}); } catch { /* expected: best-effort IDB flush on hide */ }
   try { state.boot?.suspend?.(); } catch (error) { state.canvas.dataset.rop5SuspendError = refusalOf(error); }
@@ -1702,6 +1848,7 @@ function showSession(state) {
   try { state.play?.resume?.(); } catch (error) { state.canvas.dataset.rop5SuspendError = refusalOf(error); }
   state.audioCtrl?.resume();
   syncBgm(state);
+  state.gameManager?.resume();
   state.loop?.start();
 }
 
@@ -1714,6 +1861,8 @@ function sessionNow(state) {
 
 /** @param {any} state @returns {any} */
 function createSessionLoop(state) {
+  const clock = state.clock ?? createRoP5Clock({ frameMs: ROP5_FRAME_MS });
+  state.clock = clock;
   const hostOptions = state.hostOptions;
   const win = state.win;
   const requestFrame = typeof hostOptions.requestFrame === 'function'
@@ -1722,13 +1871,62 @@ function createSessionLoop(state) {
   const cancelFrame = typeof hostOptions.cancelFrame === 'function'
     ? hostOptions.cancelFrame
     : (typeof win?.cancelAnimationFrame === 'function' ? (handle) => win.cancelAnimationFrame(handle) : () => {});
-  return createDeadlineRafLoop({
-    minPeriodMs: 33,
-    now: () => sessionNow(state),
-    requestFrame,
-    cancelFrame,
-    onStep: () => { stepSessionFrame(state); },
+  let running = false;
+  /** @type {any} */
+  let frameHandle = null;
+
+  const tick = () => {
+    stepSessionFrame(state);
+  };
+
+  /** @param {any} ts @returns {void} */
+  function onFrame(ts) {
+    frameHandle = null;
+    if (!running) return;
+    clock.poll(Number.isFinite(ts) ? ts : sessionNow(state), tick);
+    schedule();
+  }
+
+  /** @returns {void} */
+  function schedule() {
+    if (!running) return;
+    frameHandle = requestFrame(onFrame);
+  }
+
+  return Object.freeze({
+    start: () => {
+      if (running) return;
+      running = true;
+      if (clock.paused) clock.resume();
+      schedule();
+    },
+    stop: () => {
+      clock.pause();
+      if (!running && frameHandle === null) return;
+      running = false;
+      if (frameHandle !== null) {
+        const pending = frameHandle;
+        frameHandle = null;
+        cancelFrame(pending);
+      }
+    },
+    stepNow: (/** @type {any} */ nowMs) => {
+      const ts = Number.isFinite(nowMs) ? nowMs : sessionNow(state);
+      return clock.step(ts, tick).stepped;
+    },
+    resetAnchor: () => { clock.resetAnchor(); },
+    isRunning: () => running,
+    lastAnchor: () => clock.anchorMs ?? 0,
   });
+}
+
+/** @param {any} state @returns {any} */
+function runSessionStep(state) {
+  // An externally skipped (done) logo still routes through stepLogoFrame
+  // for its Title handoff — unless play was entered underneath it (shell
+  // oracles can fire blocks during the splash), which owns the lane.
+  if (state.logoState && !isPlayActive(state)) return stepLogoFrame(state);
+  return isPlayActive(state) ? stepPlayFrame(state) : stepTitleFrame(state);
 }
 
 /**
@@ -1738,11 +1936,15 @@ function createSessionLoop(state) {
 function stepSessionFrame(state) {
   if (!state.isCurrent()) return null;
   try {
-    // An externally skipped (done) logo still routes through stepLogoFrame
-    // for its Title handoff — unless play was entered underneath it (shell
-    // oracles can fire blocks during the splash), which owns the lane.
-    if (state.logoState && !isPlayActive(state)) return stepLogoFrame(state);
-    return isPlayActive(state) ? stepPlayFrame(state) : stepTitleFrame(state);
+    const gm = state.gameManager;
+    if (!gm) return runSessionStep(state);
+    /** @type {any} */
+    const ctx = { result: undefined };
+    const run = gm.runFrame(ctx);
+    // Suspended cadence gates the poll loop; a direct step still publishes
+    // the held frame, mirroring `clock.step()` bypassing `paused`.
+    if (!run.stepped) return runSessionStep(state);
+    return ctx.result;
   } catch (error) {
     state.canvas.dataset.rop5Paint = `refused:${refusalOf(error)}`;
     return { refusal: refusalOf(error) };
@@ -1783,6 +1985,7 @@ function stepPlayFrame(state) {
     state.canvas.dataset.rop5Form = String(ROP5_INTRO_FORM_ID);
     state.canvas.dataset.rop5FormState = 'open';
     state.canvas.dataset.rop5State = 'title';
+    syncGameManagerState(state, 'intro');
     state.boot.tick();
     const painted = state.boot.paintFrame();
     state.canvas.dataset.rop5Paint = painted.painted === true ? 'painted' : 'structure-only';
@@ -1883,6 +2086,10 @@ function disposeSession(state) {
   if (state.disposed) return;
   state.disposed = true;
   try { state.loop?.stop(); } catch { /* expected: loop teardown */ }
+  try { state.cflUiBridge?.dispose?.(); } catch { /* expected: cfl-ui bridge teardown */ }
+  try { state.cflUi?.cancel?.(); } catch { /* expected: cfl-ui teardown */ }
+  try { state.clock?.pause?.(); } catch { /* expected: clock teardown */ }
+  try { setRop5FontMetrics(null); } catch { /* expected: font metrics teardown */ }
   try { state.inputBridge?.dispose(); } catch { /* expected: input teardown */ }
   try { state.layoutObserver?.disconnect?.(); } catch { /* expected: layout observer teardown */ }
   try { state.storage?.close?.(); } catch { /* expected: storage close */ }
@@ -1908,6 +2115,12 @@ function createShellHandle(state) {
     onResize: () => onSessionResize(state),
     ...createShellPlayOracles(state),
     router: () => state.router,
+    cflUi: () => state.cflUi ?? null,
+    gameManager: () => state.gameManager ?? null,
+    cflUiForms: () => state.cflUiFormFactories ?? null,
+    cflUiInGameForms: () => state.cflUiInGameFactories ?? null,
+    cflUiMinigameForms: () => state.cflUiMinigameFactories ?? null,
+    clock: () => state.clock ?? null,
     transfer: () => state.transfer,
     storageStatus: () => state.storage.status(),
     storageFlush: () => state.storage.flush(),
@@ -2037,8 +2250,77 @@ async function bootSession(state) {
     createRoP5SessionArtMount(state, fetchBytes5);
     await mountSessionRouter(state, fetchBytes5);
     if (!state.isCurrent()) return;
-    await loadSessionTitleFonts(state);
+    state.titleForms = await loadRoP5TitleForms(fetchBytes5);
     if (!state.isCurrent()) return;
+    await loadSessionTitleFonts(state);
+    setRop5FontMetrics(ROP5_FONT_METRICS);
+    if (!state.isCurrent()) return;
+    state.clock = state.clock ?? createRoP5Clock({ frameMs: ROP5_FRAME_MS });
+    state.cflUi = createCflUiManager({
+      surface: state.designSurface,
+      clock: state.clock,
+      onReq: (req) => state.ports.diag.emitTrace?.({ kind: 'cflUiReq', req }),
+    });
+    state.cflUiFormFactories = Object.freeze({
+      title: createCflUiTitleForm,
+      options: createCflUiOptionsForm,
+      gameMenu: createCflUiGameMenuForm,
+      routeMap: createCflUiRouteMapForm,
+      intro: createCflUiIntroForm,
+      popup: createCflUiPopupForm,
+      extra: createCflUiExtraForm,
+      collection: createCflUiCollectionForm,
+    });
+    state.cflUiInGameFactories = Object.freeze({
+      hud: createCflUiHudForm,
+      talk: createCflUiTalkForm,
+      select: createCflUiSelectForm,
+      inven: createCflUiInvenForm,
+      backLog: createCflUiBackLogForm,
+      banner: createCflUiBannerForm,
+      itemInfoPopup: createCflUiItemInfoPopupForm,
+      worldMap: createCflUiWorldMapForm,
+      systemMenu: createCflUiSystemMenuForm,
+      staffRoll: createCflUiStaffRollForm,
+      inquiry: createCflUiInquiryForm,
+      insight: createCflUiInsightForm,
+      subs: createCflUiSubsForm,
+    });
+    state.cflUiMinigameFactories = Object.freeze({
+      lockPick: createCflUiLockPickForm,
+      jigsaw: createCflUiJigsawForm,
+      scratch: createCflUiScratchForm,
+      montage: createCflUiMontageForm,
+      keypad: createCflUiKeypadForm,
+      roll: createCflUiRollForm,
+      dial: createCflUiDialForm,
+      qte: createCflUiQteForm,
+    });
+    state.cflUiBridge = createRoP5CflUiBridge({
+      cflUi: state.cflUi,
+      factories: state.cflUiFormFactories,
+      ingameFactories: state.cflUiInGameFactories,
+      designSurface: state.designSurface,
+      artMount: state.artMount,
+      emitTrace: (event) => state.ports.diag.emitTrace?.(event),
+      parseForm: (formId) => state.titleForms?.[formId]
+        ?? state.router?.formOf?.(formId)
+        ?? state.routerForms?.[formId]
+        ?? null,
+    });
+    state.gameManager = createRoP5GameManager({
+      clock: state.clock,
+      initialState: 'boot',
+      phases: {
+        tickScript: (frame) => { frame.ctx.result = runSessionStep(state); },
+        tickForms: () => {
+          syncBridgeForms(state);
+          state.cflUiBridge?.tick((setNo) => state.artMount?.spriteSet?.(setNo) ?? null);
+        },
+        drawForms: () => drawCflUiIfVisible(state),
+        flushAudio: () => syncBgm(state),
+      },
+    });
     if (state.router && state.routerForms) {
       wireSessionRouterPrefetch(state, state.routerForms, fetchBytes5);
     }
@@ -2112,6 +2394,7 @@ function enterLogoState(state) {
   canvas.dataset.rop5State = 'logo';
   canvas.dataset.rop5Form = 'logo';
   canvas.dataset.rop5FormState = 'open';
+  syncGameManagerState(state, 'logo');
   paintLogoFrame(state);
 }
 
@@ -2137,6 +2420,7 @@ function openIntroState(state) {
   state.canvas.dataset.rop5State = 'title';
   state.canvas.dataset.rop5Form = '44';
   state.canvas.dataset.rop5FormState = 'open';
+  syncGameManagerState(state, 'intro');
   syncRouterDataset(state);
 }
 
@@ -2182,6 +2466,7 @@ function handleTitleAdvance(state, advance) {
     canvas.dataset.rop5State = 'play';
     canvas.dataset.rop5Form = '1';
     canvas.dataset.rop5FormState = 'open';
+    syncGameManagerState(state, 'play');
     syncRouterDataset(state);
     return;
   }
@@ -2190,6 +2475,7 @@ function handleTitleAdvance(state, advance) {
   canvas.dataset.rop5State = 'route';
   canvas.dataset.rop5Form = '43';
   canvas.dataset.rop5FormState = 'open';
+  syncGameManagerState(state, 'route');
   syncRouterDataset(state);
 }
 
@@ -2219,4 +2505,5 @@ function enterTitleState(state) {
   }
   if (fallbackToIntro) startTitleBgmForState(state);
   else syncBgm(state);
+  syncGameManagerState(state, fallbackToIntro ? 'intro' : 'title');
 }

@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "timerStart": -1,
     "taps": [
@@ -38,6 +39,91 @@
         4
       ],
       "ops": [
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -150,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": -123,
+          "y": 17,
+          "w": 93,
+          "h": 34,
+          "srcRect": [
+            0,
+            0,
+            93,
+            34
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 17,
+          "x": -24,
+          "y": -12,
+          "w": 293,
+          "h": 148,
+          "srcRect": [
+            0,
+            0,
+            244,
+            123
+          ],
+          "alpha": 51,
+          "blend": "screen",
+          "rawBlend": 4224,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
         {
           "kind": "sprite",
           "formId": 1,
@@ -489,6 +575,91 @@
         4
       ],
       "ops": [
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -150,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": -123,
+          "y": 17,
+          "w": 93,
+          "h": 34,
+          "srcRect": [
+            0,
+            0,
+            93,
+            34
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 17,
+          "x": -24,
+          "y": -12,
+          "w": 293,
+          "h": 148,
+          "srcRect": [
+            0,
+            0,
+            244,
+            123
+          ],
+          "alpha": 51,
+          "blend": "screen",
+          "rawBlend": 4224,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
         {
           "kind": "sprite",
           "formId": 1,
@@ -1279,18 +1450,31 @@
             34,
             87,
             446,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             62,
             446,
             50
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -1305,14 +1489,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -1327,14 +1524,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -1349,14 +1559,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -1627,18 +1850,31 @@
             34,
             597,
             886,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             572,
             886,
             50
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장/서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장/서대문구 북아현동"
+            }
           ]
         }
       ],
@@ -1652,6 +1888,91 @@
         8
       ],
       "ops": [
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -150,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": -123,
+          "y": 17,
+          "w": 93,
+          "h": 34,
+          "srcRect": [
+            0,
+            0,
+            93,
+            34
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 17,
+          "x": -24,
+          "y": -12,
+          "w": 293,
+          "h": 148,
+          "srcRect": [
+            0,
+            0,
+            244,
+            123
+          ],
+          "alpha": 51,
+          "blend": "screen",
+          "rawBlend": 4224,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
         {
           "kind": "sprite",
           "formId": 1,
@@ -2442,18 +2763,31 @@
             34,
             87,
             446,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             62,
             446,
             50
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -2468,14 +2802,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -2490,14 +2837,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -2512,14 +2872,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -2790,18 +3163,31 @@
             34,
             597,
             886,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             572,
             886,
             50
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장/서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장/서대문구 북아현동"
+            }
           ]
         },
         {
@@ -2915,18 +3301,35 @@
             481,
             322,
             800,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#501b1a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             81,
             264,
             800,
             117
+          ],
+          "wrappedLines": [
+            "게임 저장이 완료되었습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": 2,
+              "text": "게임 저장"
+            },
+            {
+              "colorIndex": null,
+              "text": "이 완료되었습니다."
+            }
           ]
         },
         {
@@ -2980,6 +3383,91 @@
         4
       ],
       "ops": [
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 0,
+          "x": -150,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 1,
+          "x": -123,
+          "y": 17,
+          "w": 93,
+          "h": 34,
+          "srcRect": [
+            0,
+            0,
+            93,
+            34
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 17,
+          "x": -24,
+          "y": -12,
+          "w": 293,
+          "h": 148,
+          "srcRect": [
+            0,
+            0,
+            244,
+            123
+          ],
+          "alpha": 51,
+          "blend": "screen",
+          "rawBlend": 4224,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
         {
           "kind": "sprite",
           "formId": 1,
@@ -3798,18 +4286,31 @@
             34,
             87,
             446,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             62,
             446,
             50
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -3824,14 +4325,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -3846,14 +4360,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -3868,14 +4395,27 @@
           ],
           "align": 16,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             119,
             446,
             238
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -4146,18 +4686,31 @@
             34,
             597,
             886,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#1d7fb7",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             34,
             572,
             886,
             50
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장/서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장/서대문구 북아현동"
+            }
           ]
         }
       ],
@@ -4174,6 +4727,120 @@
         1
       ],
       "ops": [
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 10,
+          "argC": 10,
+          "imgNo": 0,
+          "x": -3,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 10,
+          "argC": 10,
+          "imgNo": 0,
+          "x": -3,
+          "y": 0,
+          "w": 162,
+          "h": 70,
+          "srcRect": [
+            0,
+            0,
+            162,
+            70
+          ],
+          "alpha": 128,
+          "blend": "lighter",
+          "rawBlend": 1024,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 10,
+          "argC": 10,
+          "imgNo": 1,
+          "x": 24,
+          "y": 17,
+          "w": 93,
+          "h": 34,
+          "srcRect": [
+            0,
+            0,
+            93,
+            34
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 1,
+          "setNo": 3,
+          "dataIdx": 1,
+          "cutIdx": 10,
+          "argC": 10,
+          "imgNo": 17,
+          "x": 0,
+          "y": 0,
+          "w": 244,
+          "h": 123,
+          "srcRect": [
+            0,
+            0,
+            244,
+            123
+          ],
+          "alpha": 128,
+          "blend": "screen",
+          "rawBlend": 4096,
+          "flip": false,
+          "clip": [
+            0,
+            0,
+            267,
+            134
+          ]
+        },
         {
           "kind": "sprite",
           "formId": 1,

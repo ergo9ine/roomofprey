@@ -24,7 +24,10 @@
  *   (mobile-touch-first-room, mobile-softkey-menu-skip).
  * - pack2/pack3 = `rop2-`/`rop3-` ids in the tracked cases.mjs.
  * - pack4 = rop4-mobile.mjs + rop4-controls.mjs.
- * - pack5 = rop5-mobile.mjs; pack6 = rop6-mobile.mjs.
+ * - pack5 = rop5-mobile.mjs (the six browser-live phone cases only; the
+ *   thirteen pure-Node runtime-seam cases moved to
+ *   tests/unit/rop5/rop5-mobile-seam.test.js and are not headless cases);
+ *   pack6 = rop6-mobile.mjs.
  * - mobileTagged = carries the 'mobile' tag; phoneProfile = isMobile flag.
  * - phoneProfileTotal = the six phoneProfile counts summed.
  * - registryHeadlines = { tracked: cases.mjs length, total: the

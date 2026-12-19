@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "subchapterRow": 0
   },
@@ -194,18 +195,31 @@
             120,
             505,
             0,
-            28
+            50
           ],
           "align": 9,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             120,
             505,
             720,
             95
+          ],
+          "wrappedLines": [
+            "친구와 같이 길 저쪽으로 가고 있었습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "친구와 같이 길 저쪽으로 가고 있었습니다."
+            }
           ]
         },
         {
@@ -273,18 +287,31 @@
             480,
             406,
             201,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#0d89b9",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             380,
             387,
             201,
             48
+          ],
+          "wrappedLines": [
+            "추궁하기"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "추궁하기"
+            }
           ]
         }
       ],

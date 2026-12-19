@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -1089,18 +1090,31 @@
             480,
             291,
             960,
-            28
+            50
           ],
           "align": 10,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 26,
+          "blend": "source-over",
           "clip": [
             0,
             291,
             960,
             100
+          ],
+          "wrappedLines": [
+            "질문"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "질문"
+            }
           ]
         }
       ],

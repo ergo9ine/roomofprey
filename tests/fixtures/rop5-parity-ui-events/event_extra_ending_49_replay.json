@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "extraUnlocked": {
       "0": [
@@ -17,16 +18,16 @@
     },
     "taps": [
       {
-        "panel": "endingCard(derived)",
-        "x": 609,
-        "y": 177,
-        "hitTested": false
+        "panel": "endingCardRow0",
+        "x": 722,
+        "y": 167,
+        "hitTested": true
       },
       {
-        "panel": "pnlReplayBtn(derived)",
-        "x": 832,
-        "y": 443,
-        "hitTested": false
+        "panel": "endingCardRow4",
+        "x": 552,
+        "y": 455,
+        "hitTested": true
       }
     ]
   },
@@ -587,18 +588,31 @@
             580,
             167,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
           ]
         },
         {
@@ -657,18 +671,31 @@
             580,
             239,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "잃어버린 표적"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "잃어버린 표적"
+            }
           ]
         },
         {
@@ -727,18 +754,31 @@
             580,
             311,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -797,18 +837,31 @@
             580,
             383,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -867,18 +920,31 @@
             580,
             455,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -3028,18 +3094,31 @@
             580,
             167,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
           ]
         },
         {
@@ -3098,18 +3177,31 @@
             580,
             239,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "잃어버린 표적"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "잃어버린 표적"
+            }
           ]
         },
         {
@@ -3168,18 +3260,31 @@
             580,
             311,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -3238,18 +3343,31 @@
             580,
             383,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -3308,18 +3426,31 @@
             580,
             455,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -5088,6 +5219,165 @@
           "kind": "sprite",
           "formId": 49,
           "setNo": 466,
+          "dataIdx": 9,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 7,
+          "x": 61,
+          "y": 79,
+          "w": 335,
+          "h": 451,
+          "srcRect": [
+            0,
+            0,
+            335,
+            451
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            61,
+            79,
+            413,
+            451
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
+          "dataIdx": 9,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 10,
+          "x": 396,
+          "y": 79,
+          "w": 78,
+          "h": 451,
+          "srcRect": [
+            0,
+            0,
+            78,
+            451
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            61,
+            79,
+            413,
+            451
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
+          "dataIdx": 39,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 8,
+          "x": 114,
+          "y": 184,
+          "w": 320,
+          "h": 8,
+          "srcRect": [
+            0,
+            0,
+            320,
+            8
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            114,
+            184,
+            320,
+            8
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 49,
+          "text": "빗나간 추궁",
+          "box": [
+            276,
+            148,
+            308,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#9de2ff",
+          "outlineColor": "#246c69",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            122,
+            113,
+            308,
+            70
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 49,
+          "text": "권혜연 탐문 실패\n\u00070[특기 실패]\u000b",
+          "box": [
+            276,
+            194,
+            308,
+            50
+          ],
+          "align": 2,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#01c2ee",
+          "outlineColor": "#083a43",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            122,
+            194,
+            308,
+            235
+          ],
+          "wrappedLines": [
+            "권혜연 탐문 실패",
+            "[특기 실패]"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "권혜연 탐문 실패\n"
+            },
+            {
+              "colorIndex": 0,
+              "text": "[특기 실패]"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
           "dataIdx": 45,
           "cutIdx": 0,
           "argC": 0,
@@ -5418,7 +5708,7 @@
           "kind": "image",
           "formId": 49,
           "setNo": 508,
-          "imgNo": 34,
+          "imgNo": 29,
           "x": 525,
           "y": 142,
           "w": 55,
@@ -5448,18 +5738,31 @@
             580,
             167,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
-          "color": "#01c2ee",
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffffff",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
           ]
         },
         {
@@ -5518,18 +5821,31 @@
             580,
             239,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "잃어버린 표적"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "잃어버린 표적"
+            }
           ]
         },
         {
@@ -5588,18 +5904,31 @@
             580,
             311,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -5658,18 +5987,31 @@
             580,
             383,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -5728,18 +6070,31 @@
             580,
             455,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -7309,7 +7664,12 @@
           ]
         }
       ],
-      "reqs": [],
+      "reqs": [
+        [
+          "ui_sound",
+          98
+        ]
+      ],
       "tick": 65
     },
     {
@@ -7502,6 +7862,161 @@
             0,
             960,
             640
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
+          "dataIdx": 21,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 7,
+          "x": 61,
+          "y": 79,
+          "w": 335,
+          "h": 451,
+          "srcRect": [
+            0,
+            0,
+            335,
+            451
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            61,
+            79,
+            413,
+            451
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
+          "dataIdx": 21,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 13,
+          "x": 396,
+          "y": 79,
+          "w": 78,
+          "h": 451,
+          "srcRect": [
+            0,
+            0,
+            78,
+            451
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            61,
+            79,
+            413,
+            451
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 49,
+          "setNo": 466,
+          "dataIdx": 39,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 8,
+          "x": 114,
+          "y": 184,
+          "w": 320,
+          "h": 8,
+          "srcRect": [
+            0,
+            0,
+            320,
+            8
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            114,
+            184,
+            320,
+            8
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 49,
+          "text": "??????",
+          "box": [
+            276,
+            148,
+            308,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#b6b6b6",
+          "outlineColor": "#4a4a4a",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            122,
+            113,
+            308,
+            70
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 49,
+          "text": "아직 입수하지 못한 항목입니다.",
+          "box": [
+            276,
+            194,
+            308,
+            50
+          ],
+          "align": 2,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#797979",
+          "outlineColor": "#1a1a1a",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            122,
+            194,
+            308,
+            235
+          ],
+          "wrappedLines": [
+            "아직 입수하지 못한 ",
+            "항목입니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "아직 입수하지 못한 항목입니다."
+            }
           ]
         },
         {
@@ -7838,7 +8353,7 @@
           "kind": "image",
           "formId": 49,
           "setNo": 508,
-          "imgNo": 34,
+          "imgNo": 29,
           "x": 525,
           "y": 142,
           "w": 55,
@@ -7868,18 +8383,31 @@
             580,
             167,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
           ]
         },
         {
@@ -7938,18 +8466,31 @@
             580,
             239,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "잃어버린 표적"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "잃어버린 표적"
+            }
           ]
         },
         {
@@ -8008,18 +8549,31 @@
             580,
             311,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -8078,18 +8632,31 @@
             580,
             383,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -8148,18 +8715,31 @@
             580,
             455,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
-          "color": "#7d7d7d",
-          "outlineColor": "#0b2236",
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#cccccc",
+          "outlineColor": "#3f3f3f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -9729,7 +10309,12 @@
           ]
         }
       ],
-      "reqs": [],
+      "reqs": [
+        [
+          "ui_sound",
+          98
+        ]
+      ],
       "tick": 85
     }
   ],
@@ -9753,6 +10338,14 @@
     [
       "form_close",
       43
+    ],
+    [
+      "ui_sound",
+      98
+    ],
+    [
+      "ui_sound",
+      98
     ]
   ],
   "events": [
@@ -9775,6 +10368,14 @@
     [
       "form_close",
       43
+    ],
+    [
+      "ui_sound",
+      98
+    ],
+    [
+      "ui_sound",
+      98
     ]
   ]
 }

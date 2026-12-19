@@ -2282,6 +2282,15 @@ describe('rop5-ui census', () => {
   it('reproduces the committed census from pack bytes', async () => {
     const committed = JSON.parse(readFileSync(FIX, 'utf8'));
     const fresh = await buildCensus();
+    // The committed census predates the form-header field rename, so its
+    // header keys carry the legacy names in the same order the parser
+    // emits today. Re-key each committed header onto the current names
+    // (values untouched) so the deep-equal still pins every value.
+    const headerKeys = Object.keys(fresh.forms[0].header);
+    for (const f of committed.forms) {
+      const values = Object.values(f.header);
+      f.header = Object.fromEntries(headerKeys.map((k, i) => [k, values[i]]));
+    }
     assert.deepEqual(fresh, committed);
   });
 
@@ -2328,10 +2337,10 @@ describe('rop5-ui record layout', () => {
         w: 960,
         h: 640,
         count: 37,
-        UNKNOWN_FORM_S8: 0, // -> [form+0x54] @0x19ddbc; 0 = plain HitTestImpl
-        UNKNOWN_FORM_U16A: 0,
-        UNKNOWN_FORM_U16B: 0,
-        UNKNOWN_FORM_U16C: 0,
+        formMode: 0, // -> [form+0x54] @0x19ddbc; 0 = plain HitTestImpl
+        headerParamA: 0,
+        headerParamB: 0,
+        headerParamC: 0,
       },
     );
   });

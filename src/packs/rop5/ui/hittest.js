@@ -127,7 +127,7 @@ function isContainerKind(kind) {
  *   the form itself (empty-area self hit), or null.
  */
 export function formHitAt(form, sx, sy, opts = {}) {
-  const formMode = opts.formMode ?? form.header.UNKNOWN_FORM_S8 ?? 0;
+  const formMode = opts.formMode ?? form.header.formMode ?? 0;
   if (formMode !== 0) {
     throw rop5UiError(
       'unsupported-form-mode',

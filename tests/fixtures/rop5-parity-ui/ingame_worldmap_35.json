@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -1318,9 +1319,9 @@
           "formId": 35,
           "box": [
             134,
-            314,
-            12,
-            12
+            302,
+            134,
+            36
           ],
           "color": "#000000",
           "alpha": 255,
@@ -1338,21 +1339,34 @@
           "formId": 35,
           "text": "폐쇄된 공사장",
           "box": [
-            140,
+            201,
             320,
-            12,
+            134,
             24
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장"
+            }
           ]
         },
         {
@@ -1387,9 +1401,9 @@
           "formId": 35,
           "box": [
             1180,
-            22,
-            12,
-            12
+            10,
+            134,
+            36
           ],
           "color": "#000000",
           "alpha": 255,
@@ -1407,21 +1421,34 @@
           "formId": 35,
           "text": "양지 태권도장",
           "box": [
-            1186,
+            1247,
             28,
-            12,
+            134,
             24
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "양지 태권도장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양지 태권도장"
+            }
           ]
         },
         {

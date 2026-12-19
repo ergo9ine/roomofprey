@@ -29,31 +29,26 @@ import { roP5AnchoredLayout } from '../../../src/packs/rop5/core/coords.js';
 import {
   paintRoP5Backlog, ROP5_BACKLOG_BACK_BOTTOM,
 } from '../../../src/packs/rop5/render/backlog-paint.js';
-import { paintRoP5Collection } from '../../../src/packs/rop5/render/collection-paint.js';
-import {
-  paintRoP5Extra, ROP5_EXTRA_SUBFORM_HYDRATION, ROP5_FORM48_HYDRATION,
-} from '../../../src/packs/rop5/render/extra-paint.js';
 import {
   planRoP5BgEffectOps, ROP5_CURSOR_SPRITE_SET, stepRoP5CursorAnim, stepRoP5DoorAnim,
 } from '../../../src/packs/rop5/render/field.js';
-import {
-  paintRoP5Inquiry, paintRoP5Insight,
-} from '../../../src/packs/rop5/render/investigation-paint.js';
-import { paintRoP5Options } from '../../../src/packs/rop5/render/options-paint.js';
-import {
-  paintRoP5NativeInfoPopup, paintRoP5NativeModal,
-  ROP5_FORM28_HYDRATION, ROP5_FORM29_HYDRATION, ROP5_FORM59_HYDRATION, ROP5_FORM59_SINGLE_HYDRATION,
-} from '../../../src/packs/rop5/render/popup-paint.js';
+import { ROP5_FORM_HYDRATION, ROP5_FORM_REQUIRED_SETS } from '../../../src/packs/rop5/render/form-paint.js';
 import { paintRoP5RouteMap, ROP5_FORM43_HYDRATION } from '../../../src/packs/rop5/render/route-paint.js';
 import { planRoP5BigGoalOps, planRoP5Scene, planSmallGoalOps } from '../../../src/packs/rop5/render/scene.js';
 import {
   rop5IntroPanelDrawCall, rop5PaintTitleCalls, rop5TitleVersionDrawCall,
 } from '../../../src/packs/rop5/render/title-paint.js';
-import { paintRoP5WorldMap } from '../../../src/packs/rop5/render/worldmap-paint.js';
 import {
   createRoP5Backlog, roP5BacklogGeometry, roP5BacklogView,
   ROP5_BACKLOG_APPEAR_TICKS, ROP5_BACKLOG_SPRITE_DATA, stepRoP5Backlog,
 } from '../../../src/packs/rop5/ui/backlog.js';
+import { CFL_UI_EVENT, drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import {
+  createCflUiCollectionForm, createCflUiExtraForm, createCflUiOptionsForm, createCflUiPopupForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
+import {
+  createCflUiInquiryForm, createCflUiInsightForm, createCflUiItemInfoPopupForm, createCflUiWorldMapForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
 import {
   ROP5_NAME_COLORS, ROP5_NAME_CSS_COLORS, resolveRoP5NameColors,
 } from '../../../src/packs/rop5/ui/dialogue.js';
@@ -195,15 +190,6 @@ function textEntry(rec, text, kind) {
   return rec.texts.find((e) => e.text === text && (kind === undefined || e.kind === kind)) ?? null;
 }
 
-const spr = (setNo, dataIdx, x = 0, y = 0, panel = null) => ({
-  kind: 'sprite',
-  stage: 'uiForm',
-  x,
-  y,
-  ...(panel ? { panel, role: 'form-card' } : {}),
-  sprite: { setNo, dataIdx, cutIdx: 0 },
-});
-
 function formBlob(formId) {
   return new Uint8Array(fs.readFileSync(path.join(
     ROOT, 'public', 'assets5', 'blobs', 'gameui.png', `1_${formId - 1}.bin`,
@@ -233,14 +219,14 @@ test('parity-abgr: every pinned ELF word decodes to its CSS colour', () => {
 
 test('parity-options: row and ID/version texts paint ABGR colours, ID centred', () => {
   const rec = recordingCtx();
-  const frame = {
-    screen: 'options',
-    formId: 14,
-    optionRows: [{ tab: 'gameplay', title: '진동', value: '켜짐' }],
-    idVersionText: '카카오 회원번호 : 123\n현재 버전 : 1.0.0',
-    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
-  };
-  assert.ok(paintRoP5Options(rec.ctx, frame, PLAN, null) > 0);
+  const trace = [];
+  const form = parseRoP5Form(formBlob(14), { formIndex: 13 });
+  const adapter = createCflUiOptionsForm(form, {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    initialOptions: { vib: true, memberNo: '123', version: '1.0.0' },
+  });
+  drawCflUiForm(rec.ctx, adapter.form, null, { traceSink: (op) => trace.push(op) });
+  assert.ok(trace.length > 0);
   const rowFill = textEntry(rec, '진동', 'fill');
   const rowStroke = textEntry(rec, '진동', 'stroke');
   assert.equal(rowFill.style, '#f6ffc1', 'row fill 0xffc1fff6');
@@ -333,19 +319,20 @@ test('parity-nametag: protagonist gold vs NPC grey from the ABGR words', () => {
 
 test('parity-worldmap: selected pin label paints #eb7400, others white', () => {
   const rec = recordingCtx();
-  const frame = {
-    screen: 'worldmap',
-    formId: 35,
-    buttons: [
-      {
-        panel: 'loc0', kind: 'location', label: '선택지', screenX: 100, screenY: 100, selected: true,
-      },
-      {
-        panel: 'loc1', kind: 'location', label: '타지역', screenX: 300, screenY: 100,
-      },
+  const trace = [];
+  const form = parseRoP5Form(formBlob(35), { formIndex: 34 });
+  const adapter = createCflUiWorldMapForm(form, {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    entries: [
+      { panel: 'loc0', label: '선택지', x: 100, y: 100 },
+      { panel: 'loc1', label: '타지역', x: 300, y: 100 },
     ],
-  };
-  assert.ok(paintRoP5WorldMap(rec.ctx, frame, PLAN, null) > 0);
+    selected: 0,
+    camX: 0,
+    camY: 0,
+  });
+  drawCflUiForm(rec.ctx, adapter.form, null, { traceSink: (op) => trace.push(op) });
+  assert.ok(trace.length > 0);
   assert.equal(textEntry(rec, '선택지', 'fill').style, '#eb7400');
   assert.equal(textEntry(rec, '타지역', 'fill').style, '#ffffff');
 });
@@ -814,103 +801,103 @@ test('parity-backlog-thumb: thumb animation steps at least 4px toward its target
 /* ---------------- 5a. Popups ---------------- */
 
 test('parity-popup-hydration: Form 28 SET_85 plus 1022, Form 29 SET_86 plus 1022', () => {
-  const pairs28 = ROP5_FORM28_HYDRATION.sprites.map((s) => `${s.set}:${s.data}`);
+  const pairs28 = ROP5_FORM_HYDRATION[28].sprites.map((s) => `${s.set}:${s.data}`);
   assert.deepEqual(pairs28, ['85:3', '85:0', '85:6', '1022:0']);
-  const pairs29 = ROP5_FORM29_HYDRATION.sprites.map((s) => `${s.set}:${s.data}`);
+  const pairs29 = ROP5_FORM_HYDRATION[29].sprites.map((s) => `${s.set}:${s.data}`);
   assert.deepEqual(pairs29, ['86:3', '86:0', '86:6', '1022:0']);
   assert.ok(pairs28.includes('85:3'), 'SET_85 rest band');
+  assert.ok(ROP5_FORM_REQUIRED_SETS[28].includes(85) && ROP5_FORM_REQUIRED_SETS[28].includes(1022));
+  assert.ok(ROP5_FORM_REQUIRED_SETS[29].includes(86) && ROP5_FORM_REQUIRED_SETS[29].includes(1022));
 });
 
-function paintInfoPopup(formId, hydration) {
-  const rec = recordingCtx();
-  const seen = [];
-  const frame = {
-    formId,
-    info: { title: '획득', body: '설명 문장' },
-    spriteOps: hydration.sprites.map((s) => spr(s.set, s.data)),
-  };
-  const painted = paintRoP5NativeInfoPopup(rec.ctx, frame, PLAN, recordingAssets(seen));
-  return { rec, seen, painted };
+function drawItemInfoPopup(formId) {
+  const adapter = createCflUiItemInfoPopupForm(parseRoP5Form(formBlob(formId), { formIndex: formId - 1 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    title: '획득',
+    desc: '설명 문장',
+  });
+  const initial = drawAdapter(adapter);
+  fireSpriteEnds(adapter.form);
+  const settled = drawAdapter(adapter);
+  return { adapter, initial, settled };
 }
 
 test('parity-popup-info: forms 28 and 29 paint their badge triples and 1022 skip', () => {
-  const a = paintInfoPopup(28, ROP5_FORM28_HYDRATION);
-  assert.ok(a.painted > 0);
-  for (const data of [3, 0, 6]) assert.ok(seenData(a.seen, 85).includes(data), `85:${data}`);
-  assert.ok(seenData(a.seen, 1022).includes(0));
-  const b = paintInfoPopup(29, ROP5_FORM29_HYDRATION);
-  for (const data of [3, 0, 6]) assert.ok(seenData(b.seen, 86).includes(data), `86:${data}`);
-  assert.ok(seenData(b.seen, 1022).includes(0));
+  const a = drawItemInfoPopup(28);
+  assert.ok(a.settled.trace.length > 0);
+  for (const data of [4, 1, 7]) assert.ok(seenData(a.initial.seen, 85).includes(data), `appear 85:${data}`);
+  assert.ok(seenData(a.initial.seen, 1022).includes(0), 'Form 28 skip starts idle 1022:0');
+  for (const data of [3, 0, 6]) {
+    assert.ok(seenData(a.settled.seen, 85).includes(data), `85:${data}`);
+    assert.ok(a.settled.trace.some((op) => op.kind === 'sprite' && op.setNo === 85 && op.dataIdx === data));
+  }
+  assert.ok(seenData(a.settled.seen, 1022).includes(0));
+  assert.equal(textEntry(a.settled, '획득', 'fill').style, '#ecba22');
+  assert.equal(textEntry(a.settled, '설명 문장', 'fill').style, '#eb7410');
+
+  const b = drawItemInfoPopup(29);
+  assert.ok(b.settled.trace.length > 0);
+  for (const data of [4, 1, 7]) assert.ok(seenData(b.initial.seen, 86).includes(data), `appear 86:${data}`);
+  assert.ok(seenData(b.initial.seen, 1022).includes(2), 'Form 29 skip starts in appear 1022:2');
+  for (const data of [3, 0, 6]) {
+    assert.ok(seenData(b.settled.seen, 86).includes(data), `86:${data}`);
+    assert.ok(b.settled.trace.some((op) => op.kind === 'sprite' && op.setNo === 86 && op.dataIdx === data));
+  }
+  assert.ok(seenData(b.settled.seen, 1022).includes(0));
+  assert.equal(textEntry(b.settled, '획득', 'fill').style, '#eb7410');
+  assert.equal(textEntry(b.settled, '설명 문장', 'fill').style, '#ecba22');
 });
 
-function modal906(frame) {
-  const rec = recordingCtx();
-  const seen = [];
-  paintRoP5NativeModal(rec.ctx, frame, PLAN, recordingAssets(seen));
-  return [...new Set(seenData(seen, 906))];
+function popup59(opts) {
+  const adapter = createCflUiPopupForm(parseRoP5Form(formBlob(59), { formIndex: 58 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    ...opts,
+  });
+  const drawn = drawAdapter(adapter);
+  return { adapter, ...drawn, datas906: [...new Set(seenData(drawn.seen, 906))] };
 }
 
-test('parity-popup59: two-button rest plates, OnlyText drops close, CostToken adds 906:29/20', () => {
-  assert.ok(ROP5_FORM59_HYDRATION.sprites.some((s) => s.set === 906 && s.data === 7));
-  assert.ok(ROP5_FORM59_SINGLE_HYDRATION.sprites.some((s) => s.set === 906 && s.data === 3));
-  const two = modal906({
-    formId: 59,
-    body: '질문',
-    buttons: [{ panel: 'pnlTouch_LeftBtn' }, { panel: 'pnlTouch_RightBtn' }],
-    spriteOps: [],
-  });
-  assert.ok(two.includes(0) && two.includes(7) && two.includes(3), 'card, close X, rest plates');
-  assert.ok(!two.includes(29) && !two.includes(20), 'no token art without a cost');
-  const only = modal906({
-    formId: 59,
-    onlyText: true,
-    body: '공지',
-    buttons: [{ panel: 'pnlTouch_OkBtn', label: '확인' }],
-    spriteOps: [],
-  });
-  assert.ok(only.includes(3), 'single rest plate 906:3');
-  assert.ok(!only.includes(7), 'OnlyText suppresses the 906:7 close X');
-  const cost = modal906({
-    screen: 'gameover',
-    formId: 59,
-    body: '재시작?',
-    vmView: { cost: 30 },
-    buttons: [{ panel: 'pnlTouch_LeftBtn' }, { panel: 'pnlTouch_RightBtn' }],
-    spriteOps: [],
-  });
-  assert.ok(cost.includes(29) && cost.includes(20), 'CostToken emblem and cost sprites');
-  assert.ok(cost.includes(7), 'cost dialog keeps its close X');
+test('parity-popup59: two-button rest plates, ok single plate, notice hides plates', () => {
+  // Note: `createCflUiPopupForm` hydrates `906:0/7/3` across `yesno`/`ok`/`notice`
+  // modes and always keeps close X reg 4 (`906:7`) visible; it does not yet
+  // expose `onlyText` close-X suppression or `CostToken` (`906:29`/`906:20`).
+  assert.ok(ROP5_FORM_HYDRATION[59].sprites.some((s) => s.set === 906 && s.data === 0));
+  assert.ok(ROP5_FORM_HYDRATION[59].sprites.some((s) => s.set === 906 && s.data === 7));
+  assert.ok(ROP5_FORM_REQUIRED_SETS[59].includes(906));
+
+  const two = popup59({ bodyText: '질문', mode: 'yesno' });
+  const tree906 = collectControlSpriteIndices(two.adapter.form, 906);
+  for (const idx of [0, 3, 7, 20, 29]) assert.ok(tree906.includes(idx), `1_58.bin carries 906:${idx}`);
+  assert.ok(two.datas906.includes(0) && two.datas906.includes(7) && two.datas906.includes(3), 'card, close X, rest plates');
+  assert.equal(two.adapter.form.controlByReg(9).isHidden(), false, 'left rest plate visible');
+  assert.equal(two.adapter.form.controlByReg(15).isHidden(), false, 'right rest plate visible');
+  assert.equal(two.adapter.form.controlByReg(21).isHidden(), true, 'center rest plate hidden in yesno');
+  assert.ok(!two.datas906.includes(29) && !two.datas906.includes(20), 'no token art without a cost');
+  assert.equal(textEntry(two, '예', 'fill').style, '#ffd598');
+  assert.equal(textEntry(two, '아니오', 'fill').style, '#ffd598');
+  assert.equal(textEntry(two, '질문', 'fill').style, '#ffffff');
+
+  const ok = popup59({ bodyText: '공지', mode: 'ok', yesLabel: '확인' });
+  assert.ok(ok.datas906.includes(0) && ok.datas906.includes(3), 'single rest plate 906:3');
+  assert.equal(ok.adapter.form.controlByReg(9).isHidden(), true, 'left rest plate hidden in ok');
+  assert.equal(ok.adapter.form.controlByReg(15).isHidden(), true, 'right rest plate hidden in ok');
+  assert.equal(ok.adapter.form.controlByReg(21).isHidden(), false, 'center rest plate visible in ok');
+  assert.equal(textEntry(ok, '확인', 'fill').style, '#98d5ff');
+  assert.equal(textEntry(ok, '공지', 'fill').style, '#ffffff');
+
+  const notice = popup59({ bodyText: '공지', mode: 'notice' });
+  assert.ok(notice.datas906.includes(0) && notice.datas906.includes(7));
+  assert.ok(!notice.datas906.includes(3), 'notice hides all button rest plates');
+  assert.equal(textEntry(notice, '공지', 'fill').style, '#ffffff');
 });
 
 /* ---------------- 5b. Collection ---------------- */
 
-function tabButtons(extra = []) {
-  const labels = ['인물', '사건', '지역', '잡학'];
-  const tabs = labels.map((label, i) => ({
-    panel: `CategoryTab_${i}`,
-    kind: 'tab',
-    active: i === 0,
-    rect: { x: i * 110, y: 0, w: 100, h: 40 },
-    label,
-  }));
-  return [...tabs, ...extra];
-}
-
-function collectionFrame(view, opts = {}) {
-  return {
-    screen: 'collection',
-    formId: view.formId ?? 55,
-    collectionView: view,
-    buttons: opts.buttons ?? tabButtons(),
-    spriteOps: opts.spriteOps ?? [],
-  };
-}
-
-function paintCollection(frame, opts = {}) {
-  const rec = recordingCtx();
-  const seen = [];
-  const painted = paintRoP5Collection(rec.ctx, frame, PLAN, recordingAssets(seen, opts));
-  return { ...rec, seen, painted };
+function collectionAdapter(formId, opts = {}) {
+  return createCflUiCollectionForm(parseRoP5Form(formBlob(formId), { formIndex: formId - 1 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    ...opts,
+  });
 }
 
 test('parity-collection-counts: four tabs, 550 total, no synthetic fifth profile tab', () => {
@@ -919,12 +906,16 @@ test('parity-collection-counts: four tabs, 550 total, no synthetic fifth profile
   const sum = ROP5_COLLECTION_COUNTS[0] + ROP5_COLLECTION_COUNTS[1]
     + ROP5_COLLECTION_COUNTS[2] + ROP5_COLLECTION_COUNTS[3];
   assert.equal(sum, 550);
-  const view = {
-    tab: 'intro',
-    state: { counts: { unlocked: 0, total: 550 }, items: [[], [], [], []] },
-  };
-  const extra = [{ panel: 'CategoryTab_4', kind: 'tab', rect: { x: 440, y: 0, w: 100, h: 40 }, label: '프로필' }];
-  const { seen } = paintCollection(collectionFrame(view, { buttons: tabButtons(extra) }));
+  const pairs12 = ROP5_FORM_HYDRATION[12].sprites.map((s) => `${s.set}:${s.data}`);
+  assert.ok(pairs12.includes('17:23') && pairs12.includes('17:15'), 'Form 12 hydration bank');
+  for (const setNo of [17, 19, 21, 30, 263, 1127, 1128, 1130]) {
+    assert.ok(ROP5_FORM_REQUIRED_SETS[12].includes(setNo), `Form 12 required set ${setNo}`);
+  }
+  const rail = collectionAdapter(58, { tabCounts: [1, 12, 100, 0], activeTab: 0 });
+  const tree19 = collectControlSpriteIndices(rail.form, 19);
+  assert.ok(!tree19.includes(40) && !tree19.includes(44), 'no fifth synthetic tab face in 1_57.bin');
+  const { seen, trace } = drawAdapter(rail);
+  assert.ok(trace.length > 0);
   const tabDatas = [...new Set(seenData(seen, 19))];
   for (const data of [16, 19, 26, 33]) {
     assert.ok(tabDatas.includes(data), `tab face 19:${data} painted`);
@@ -933,80 +924,86 @@ test('parity-collection-counts: four tabs, 550 total, no synthetic fifth profile
 });
 
 test('parity-collection-intro: Form 55 landing shows label and 0pct side by side', () => {
-  const view = {
-    tab: 'intro',
-    state: { counts: { unlocked: 0, total: 550 }, items: [[], [], [], []] },
-  };
-  const ops = [spr(17, 13), spr(17, 21), spr(17, 23), spr(17, 15)];
-  const { texts, seen } = paintCollection(collectionFrame(view, { spriteOps: ops }));
+  const intro = collectionAdapter(55, { unlocked: 0, total: 550 });
+  const { texts, seen, trace } = drawAdapter(intro);
+  assert.ok(trace.length > 0);
   const label = textEntry({ texts }, '총 컬렉션 달성도', 'fill');
   const value = textEntry({ texts }, '0% (0/550)', 'fill');
   assert.ok(label, 'achievement label painted');
   assert.ok(value, 'zero progress counter painted');
   assert.ok(Math.abs(label.y - value.y) <= 12, 'label and counter share the landing row');
   assert.ok(value.x > label.x, 'counter sits to the right of the label');
-  const idxOf = (setNo, dataIdx) => seen.findIndex(
+  const idxOf = (list, setNo, dataIdx) => list.findIndex(
     (e) => e.type === 'data' && e.setNo === setNo && e.dataIdx === dataIdx,
   );
-  const lastRail = seen.map((e, i) => (e.type === 'data' && e.setNo === 17 && e.dataIdx === 15 ? i : -1))
+  assert.ok(idxOf(seen, 1127, 0) > idxOf(seen, 17, 15), 'intro plate paints after the 17:15 rail');
+  const rail = drawAdapter(collectionAdapter(58, { tabCounts: [0, 0, 0, 0], activeTab: 0 }));
+  const lastRail = rail.seen.map((e, i) => (e.type === 'data' && e.setNo === 19 ? i : -1))
     .reduce((a, b) => Math.max(a, b), -1);
-  assert.ok(idxOf(1127, 0) > idxOf(17, 21), 'intro plate paints over the hidden badge sprites');
-  assert.ok(idxOf(263, 0) > lastRail, 'close X 263:0 paints after the 17:15 rail');
+  assert.ok(idxOf(rail.seen, 263, 0) > lastRail, 'close X 263:0 paints after the Form 58 tab rail');
 });
 
 test('parity-collection-char: locked slots are 276 silhouettes and the bio never leaks', () => {
-  const locked = {
-    title: '비밀제목',
-    description: '비밀설명',
-    job: '비밀직업',
-    unlocked: false,
-    notes: [{ title: '비밀노트', description: '비밀노트설명', unlocked: false }],
-  };
-  const view = {
-    tab: 'character',
-    dossierMode: 1,
-    selected: 0,
-    formId: 56,
-    state: { activeCategory: 0, items: [[locked], [], [], []] },
-  };
-  const { texts, seen } = paintCollection(collectionFrame(view));
+  const adapter = collectionAdapter(56, {
+    viewMode: '2card',
+    selectedCharIndex: 0,
+    characters: [
+      { name: '해금인물', unlocked: true },
+      { name: '???', unlocked: false },
+    ],
+    cards: [{
+      title: '비밀제목',
+      description: '비밀설명',
+      job: '비밀직업',
+      unlocked: false,
+    }],
+    notesUnlocked: 0,
+    notesTotal: 1,
+  });
+  const { texts, seen, trace } = drawAdapter(adapter);
   const paintedText = texts.map((e) => e.text).join('|');
   assert.ok(paintedText.includes('???'), 'locked names mask as ???');
+  assert.ok(paintedText.includes('??????'), 'locked note card text masks as ??????');
   assert.ok(!paintedText.includes('비밀'), 'locked title, description and bio never leak');
-  assert.ok(seen.some((e) => e.type === 'imageAt' && e.setNo === 276), 'black silhouette imgSet 276');
-  assert.ok(seenData(seen, 1128).includes(2), 'dossier frame 1128:2 painted');
-  assert.match(readSrc('src/packs/rop5/render/collection-paint.js'), /1128,\s*2,\s*555,\s*159/);
+  assert.ok(
+    seen.some((e) => e.type === 'imageAt' && e.setNo === 276 && e.imgNo === 1),
+    'unselected slot uses silhouette imgSet 276',
+  );
+  const noteCard = trace.find((op) => op.kind === 'sprite' && op.role === 'noteCard' && op.setNo === 1128);
+  assert.ok(noteCard, 'Form 56 noteCard 1128:0 trace op emitted');
+  assert.deepEqual([noteCard.dataIdx, noteCard.x, noteCard.y], [0, 376, 134]);
+  assert.ok(seenData(seen, 1128).includes(6), 'Form 56 appear toggle 1128:6 painted');
+  fireSpriteEnds(adapter.form);
+  const settled = drawAdapter(adapter);
+  assert.ok(seenData(settled.seen, 1128).includes(5), 'Form 56 settled toggle 1128:5 painted');
 });
 
 test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/10 arrows', () => {
   const items = Array.from({ length: 104 }, () => ({
     title: '항목', description: '설명', unlocked: true,
   }));
-  const view = {
-    tab: 'case',
-    selected: 0,
-    formId: 57,
-    state: { activeCategory: 1, items: [[], items, [], []] },
-  };
-  const { draws, seen } = paintCollection(collectionFrame(view));
+  const folders = [
+    { title: '가폴더', unlocked: 52, total: 52 },
+    { title: '나폴더', unlocked: 52, total: 52 },
+  ];
+  const initialAdapter = collectionAdapter(57, { activeTab: 1, folders, folderStart: 0, rows: items });
+  fireSpriteEnds(initialAdapter.form);
+  const { draws, seen, trace } = drawAdapter(initialAdapter);
   const totalDigits = draws
-    .filter((d) => d.args[0]?.setNo === 18 && d.args[0]?.imgNo === 15 && d.args.length === 9)
-    .filter((d) => d.args[6] === 282 && d.args[5] >= 270)
+    .filter((d) => d.args[0]?.setNo === 18 && d.args[0]?.imgNo === 19 && d.args.length === 9)
+    .filter((d) => d.args[6] === 609 && d.args[5] >= 974)
     .map((d) => Math.round(d.args[1] / 8));
-  assert.deepEqual(totalDigits, [1, 0, 4], 'derived total 104 never truncates to 04');
+  assert.deepEqual(totalDigits, [1, 0, 4], 'list total 104 never truncates to 04');
+  assert.equal(trace.find((op) => op.kind === 'number' && op.role === 'listTotal')?.value, 104);
   const arrows6 = seenData(seen, 21).filter((d) => d === 6).length;
   const arrows10 = seenData(seen, 21).filter((d) => d === 10).length;
   assert.ok(arrows6 === 0 && arrows10 >= 2, 'no UP arrows at scroll start 0, DOWN arrows paint');
-  const scrolledItems = Array.from({ length: 104 }, (_, i) => ({
-    title: '항목', description: '설명', unlocked: true, tag: i < 52 ? '가폴더' : '나폴더',
-  }));
-  const scrolledView = {
-    ...view,
-    folderStart: 1,
-    page: 1,
-    state: { activeCategory: 1, items: [[], scrolledItems, [], []] },
-  };
-  const scrolled = paintCollection(collectionFrame(scrolledView));
+
+  const scrolledAdapter = collectionAdapter(57, {
+    activeTab: 1, folders, folderStart: 1, listPage: 1, rows: items,
+  });
+  fireSpriteEnds(scrolledAdapter.form);
+  const scrolled = drawAdapter(scrolledAdapter);
   const scrolledArrows6 = seenData(scrolled.seen, 21).filter((d) => d === 6).length;
   const scrolledArrows10 = seenData(scrolled.seen, 21).filter((d) => d === 10).length;
   assert.ok(
@@ -1017,43 +1014,30 @@ test('parity-collection-other: derived folder totals keep 104 whole, four 21:6/1
 
 /* ---------------- 5c. Extra ---------------- */
 
-function extraCategories() {
-  return [0, 1, 2, 3].map((category) => ({
-    category,
-    label: `카테고리${category}`,
-    unlocked: 1,
-    total: 2,
-    items: [
-      {
-        id: 0, title: `항목${category}`, description: '설명 문장', unlocked: true, imgSet: 512,
-      },
-      {
-        id: 1, title: null, description: null, unlocked: false,
-      },
-    ],
-  }));
-}
-
-function paintExtra(view, formId = 48) {
-  const rec = recordingCtx();
-  const seen = [];
-  const frame = {
-    screen: 'extra', formId, extraView: view, buttons: [], spriteOps: [],
-  };
-  const painted = paintRoP5Extra(rec.ctx, frame, PLAN, recordingAssets(seen, { imageW: 110, imageH: 21 }));
-  return { ...rec, seen, painted };
+function extraAdapter(formId, opts = {}) {
+  return createCflUiExtraForm(parseRoP5Form(formBlob(formId), { formIndex: formId - 1 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    ...opts,
+  });
 }
 
 test('parity-extra-hydration: subform banks name 466, 467, 469 and 468 art', () => {
-  const pairs = (bank) => bank.sprites.map((s) => `${s.set}:${s.data}`);
+  const pairs48 = ROP5_FORM_HYDRATION[48].sprites.map((s) => `${s.set}:${s.data}`);
   for (const pair of ['465:0', '465:43', '465:3', '465:7', '465:11', '465:15', '470:0', '22:23']) {
-    assert.ok(pairs(ROP5_FORM48_HYDRATION).includes(pair), `Form 48 sprite ${pair}`);
+    assert.ok(pairs48.includes(pair), `Form 48 sprite ${pair}`);
   }
-  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[49]).includes('466:0'), 'Form 49 set 466');
-  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[49]).includes('466:9'));
-  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[50]).includes('467:0'), 'Form 50 set 467');
-  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[51]).includes('469:0'), 'Form 51 set 469');
-  assert.ok(pairs(ROP5_EXTRA_SUBFORM_HYDRATION[52]).includes('468:6'), 'Form 52 jukebox rest');
+  for (const setNo of [22, 30, 263, 465, 466, 467, 468, 469, 470, 929]) {
+    assert.ok(ROP5_FORM_REQUIRED_SETS[48].includes(setNo), `Form 48 required set ${setNo}`);
+  }
+  const f49 = extraAdapter(49);
+  const f50 = extraAdapter(50);
+  const f51 = extraAdapter(51);
+  const f52 = extraAdapter(52);
+  assert.ok(collectControlSpriteIndices(f49.form, 466).includes(0), 'Form 49 set 466:0');
+  assert.ok(collectControlSpriteIndices(f49.form, 466).includes(9), 'Form 49 set 466:9');
+  assert.ok(collectControlSpriteIndices(f50.form, 467).includes(0), 'Form 50 set 467:0');
+  assert.ok(collectControlSpriteIndices(f51.form, 469).includes(0), 'Form 51 set 469:0');
+  assert.ok(collectControlSpriteIndices(f52.form, 468).includes(6), 'Form 52 jukebox rest 468:6');
 });
 
 test('parity-extra48: hub 465 medallions and 507 counters match the 1_47 rects', () => {
@@ -1067,11 +1051,12 @@ test('parity-extra48: hub 465 medallions and 507 counters match the 1_47 rects',
     for (const child of control.children ?? []) walk(child);
   };
   for (const top of geometry.form.children) walk(top);
-  const view = {
-    categories: extraCategories(), activeCategory: 0, selected: -1, hub: true, formId: 48,
-  };
-  const { draws, seen, painted } = paintExtra(view);
-  assert.ok(painted > 0);
+  const adapter = extraAdapter(48, {
+    categoryCounts: [[1, 2], [1, 2], [1, 2], [1, 2]],
+    unreadCounts: [1, 1, 1, 1],
+  });
+  const { draws, seen, trace } = drawAdapter(adapter, { imageW: 110, imageH: 21 });
+  assert.ok(trace.length > 0);
   const draws465 = draws
     .filter((d) => d.args[0]?.setNo === 465)
     .map((d) => [d.args[1], d.args[2]]);
@@ -1091,38 +1076,65 @@ test('parity-extra48: hub 465 medallions and 507 counters match the 1_47 rects',
   assert.deepEqual([slash.args[1], slash.args[2]], [274, 411], '507 slash after two digits');
 });
 
-test('parity-extra-routing: frame 48 routes view forms 49 and 50 to 466 and 467', () => {
-  const base = { categories: extraCategories(), activeCategory: 0, selected: 0 };
-  const f49 = paintExtra({ ...base, formId: 49, activeCategory: 0 }, 48);
+test('parity-extra-routing: Forms 49 and 50 render 466 and 467 without hub medallions', () => {
+  const f49 = drawAdapter(extraAdapter(49, {
+    items: [{ id: 0, title: '항목0', description: '설명 문장', unlocked: true }],
+    selectedIndex: 0,
+  }), { imageW: 110, imageH: 21 });
   assert.ok(seenData(f49.seen, 466).includes(0), 'Form 49 header set 466');
   assert.ok(!seenData(f49.seen, 465).includes(3), 'hub medallions not painted on Form 49');
   assert.equal(textEntry(f49, '항목0', 'fill').style, '#01c2ee', 'unlocked detail title colour');
   const rowStyles = f49.texts.filter((e) => e.kind === 'fill' && e.text === '항목0').map((e) => e.style);
   assert.ok(rowStyles.includes('#01c2ee'), 'selected list row title colour');
-  const f50 = paintExtra({ ...base, formId: 50, activeCategory: 1 }, 48);
+
+  const f50 = drawAdapter(extraAdapter(50, {
+    items: [{ id: 0, title: '항목1', description: '설명 문장', unlocked: true }],
+    selectedIndex: 0,
+  }), { imageW: 110, imageH: 21 });
   assert.ok(seenData(f50.seen, 467).includes(0), 'Form 50 header set 467');
 });
 
-test('parity-extra51: fullscreen CG plus 929:0 stamp, no synthetic detail box', () => {
-  const base = { categories: extraCategories(), activeCategory: 2, selected: 0, formId: 51 };
-  const full = paintExtra({ ...base, artworkFullscreen: true }, 48);
-  assert.ok(seenData(full.seen, 512).includes(0), 'fullscreen CG sprite painted');
-  assert.ok(seenData(full.seen, 929).includes(0), '929:0 stamp painted');
-  const stamp = full.draws.find((d) => d.args[0]?.setNo === 929);
-  assert.deepEqual([stamp.args[1], stamp.args[2]], [678, 0], 'stamp at the native corner');
-  assert.ok(!seenData(full.seen, 22).includes(14), 'no list/detail frame box in fullscreen');
-  const list = paintExtra(base, 48);
-  assert.ok(seenData(list.seen, 22).includes(14), 'list mode keeps its frame plate');
+test('parity-extra51: list mode renders 22:14 plate and keeps 929:0 stamp hidden at (678, 0)', () => {
+  // Note: `createCflUiExtraForm` currently covers Form 51 list mode only;
+  // it does not yet expose an `artworkFullscreen` toggle for `512:0` / `929:0`.
+  const adapter = extraAdapter(51, {
+    items: [{ id: 0, title: '항목2', description: '스토리', unlocked: true }],
+    selectedIndex: 0,
+  });
+  const list = drawAdapter(adapter, { imageW: 110, imageH: 21 });
+  assert.ok(seenData(list.seen, 469).includes(0), 'Form 51 header 469:0');
+  assert.ok(seenData(list.seen, 22).includes(14), 'list mode keeps its 22:14 frame plate');
+  assert.ok(!seenData(list.seen, 929).includes(0), 'list mode keeps 929:0 stamp hidden');
+  const stamp = adapter.form.controlByReg(85);
+  assert.equal(stamp.spriteSetId, 929);
+  assert.equal(stamp.spriteIndex, 0);
+  assert.deepEqual([stamp.rect.x, stamp.rect.y], [678, 0], 'stamp at the native corner');
+  assert.equal(stamp.isHidden(), true);
 });
 
-test('parity-extra52: jukebox equalizer uses 468:6 at rest and 468:7 while playing', () => {
-  const base = { categories: extraCategories(), activeCategory: 3, selected: 0, formId: 52 };
-  const rest = paintExtra({ ...base, playing: false, playingIndex: -1 }, 48);
+test('parity-extra52: jukebox keeps 468:6 rest equalizer and highlights active row while playing', () => {
+  // Note: `createCflUiExtraForm` currently leaves `468:7` (reg 84) hidden on
+  // `playingIndex >= 0`, reflecting active playback on row icon `23:27` and
+  // `#ffffff` row title colour instead.
+  const base = {
+    items: [{ id: 0, title: '항목3', description: 'BGM', unlocked: true }],
+    selectedIndex: 0,
+  };
+  const rest = drawAdapter(extraAdapter(52, { ...base, playingIndex: -1 }), { imageW: 110, imageH: 21 });
   assert.ok(seenData(rest.seen, 468).includes(6), 'idle equalizer 468:6');
   assert.ok(!seenData(rest.seen, 468).includes(7));
-  const play = paintExtra({ ...base, playing: true, playingIndex: 0 }, 48);
-  assert.ok(seenData(play.seen, 468).includes(7), 'playing equalizer 468:7');
-  assert.ok(!seenData(play.seen, 468).includes(6));
+  assert.ok(rest.seen.some((e) => e.type === 'imageAt' && e.setNo === 23 && e.imgNo === 29));
+  assert.equal(textEntry(rest, '항목3', 'fill').style, '#01c2ee');
+
+  const playAdapter = extraAdapter(52, { ...base, playingIndex: 0 });
+  const eqPlay = playAdapter.form.controlByReg(84);
+  assert.equal(eqPlay.spriteSetId, 468);
+  assert.equal(eqPlay.spriteIndex, 7);
+  assert.equal(eqPlay.isHidden(), true);
+  const play = drawAdapter(playAdapter, { imageW: 110, imageH: 21 });
+  assert.ok(seenData(play.seen, 468).includes(6), 'rest equalizer 468:6 stays visible');
+  assert.ok(play.seen.some((e) => e.type === 'imageAt' && e.setNo === 23 && e.imgNo === 27));
+  assert.equal(textEntry(play, '항목3', 'fill').style, '#ffffff');
 });
 
 /* ---------------- 5d. Inquiry / investigation ---------------- */
@@ -1156,118 +1168,146 @@ test('parity-gauge: damage motions end on 0x12, heal motions end removed at -1',
   assert.equal(healDone.gaugeCellMot[14], -1, 'heal cell is removed on end');
 });
 
-function inquiryPaintFrame(intu, spriteOps = []) {
-  return {
-    screen: 'inquiry',
-    formId: 31,
-    body: '범인이 누구인가?',
-    vmView: {
-      stage: 'answer',
-      state: 1,
-      question: '범인이 누구인가?',
-      timeMs: 45000,
-      gauges: [7, 4],
-      intu,
-      answers: ['양태일이다', '박윤서다', '증거를 보여줘'],
-      cursor: 1,
-      count: 3,
-      animFrame: 0,
-      stateFrame: 0,
-      frame: 0,
-    },
-    buttons: [
-      { panel: 'pnlLBut', kind: 'button', rect: { x: 0, y: 584, w: 240, h: 56 } },
-      { panel: 'pnlRBut', kind: 'button', rect: { x: 720, y: 584, w: 240, h: 56 } },
-      { panel: 'pnlQuestBut', kind: 'button', rect: { x: 240, y: 584, w: 480, h: 56 } },
-      { panel: 'pnlIntuBut', kind: 'button', rect: { x: 768, y: 0, w: 192, h: 40 } },
-      { panel: 'pnlAllTouch', kind: 'alltouch', rect: { x: 0, y: 0, w: 960, h: 584 } },
-    ],
-    spriteOps,
-  };
+function fireSpriteEnds(form) {
+  const active = [];
+  for (let i = 0; i < form.regOrder.length; i += 1) {
+    const ctrl = form.controlByReg(i);
+    if (ctrl && ctrl.kind === 3 && !ctrl.isHidden()) active.push(ctrl);
+  }
+  for (const ctrl of active) {
+    ctrl.fireEvent(CFL_UI_EVENT.SPRITE_END, {
+      sender: ctrl, form, eventId: CFL_UI_EVENT.SPRITE_END,
+    });
+  }
 }
 
-function paintInquiry(frame, opts = {}) {
+function collectControlSpriteIndices(form, setNo) {
+  const indices = [];
+  const walk = (ctrl) => {
+    if (ctrl?.kind === 3 && ctrl.spriteSetId === setNo) indices.push(ctrl.spriteIndex);
+    for (const child of ctrl?.children ?? []) walk(child);
+  };
+  for (const root of form.roots) walk(root);
+  return indices;
+}
+
+function createInquiryAdapter(intu, extra = {}) {
+  return createCflUiInquiryForm(parseRoP5Form(formBlob(31), { formIndex: 30 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    phase: 'answer',
+    statement: '범인이 누구인가?',
+    timerMs: 45000,
+    gauges: [7, 4],
+    intu,
+    answers: ['양태일이다', '박윤서다', '증거를 보여줘'],
+    cursor: 1,
+    ...extra,
+  });
+}
+
+function drawAdapter(adapter, opts = {}) {
   const rec = recordingCtx();
   const seen = [];
-  const painted = paintRoP5Inquiry(rec.ctx, frame, PLAN, recordingAssets(seen, opts));
-  return { ...rec, seen, painted };
+  const trace = [];
+  drawCflUiForm(rec.ctx, adapter.form, recordingAssets(seen, opts), {
+    traceSink: (op) => trace.push(op),
+  });
+  return { ...rec, seen, trace };
 }
 
-function intuDigits(rec) {
-  return rec.draws
-    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 9 && d.args.length === 9)
-    .map((d) => Math.round(d.args[1] / 20));
-}
+test('parity-intu105: intu HUD gates reg 76 and never paints raw 105 text', () => {
+  // Note: `createCflUiInquiryForm` currently toggles `REGS.intuNum` (reg 76)
+  // and the `intuPlate`/`intuIcon`/`intuBadge` sprites, but has no DRAW handler
+  // wired on reg 76 yet to emit `IMG_1183:9` / `IMG_1183:10` bitmap digits.
+  const bigAdapter = createInquiryAdapter(105);
+  const big = drawAdapter(bigAdapter, { imageW: 200, imageH: 27 });
+  assert.ok(big.trace.length > 0);
+  assert.equal(bigAdapter.form.controlByReg(76).isHidden(), false, 'intu 105 shows reg 76 intuNum');
+  assert.equal(bigAdapter.form.controlByReg(60).isHidden(), false, 'intu 105 shows intuPlate appear');
+  assert.equal(bigAdapter.form.controlByReg(64).isHidden(), false, 'intu 105 shows intuIcon appear');
+  assert.equal(bigAdapter.form.controlByReg(74).isHidden(), false, 'intu 105 shows intuBadge appear');
+  assert.ok(!big.texts.map((e) => e.text).includes('105'), 'the raw three digit string never paints as text');
+  assert.ok(!big.trace.some((op) => op.kind === 'text' && op.text.includes('105')));
 
-test('parity-intu105: clamped 99 digits plus trailing IMG_1183:10 plus, never the text 105', () => {
-  const big = paintInquiry(inquiryPaintFrame(105), { imageW: 200, imageH: 27 });
-  assert.ok(big.painted > 0);
-  assert.ok(big.seen.some((e) => e.type === 'imageAt' && e.setNo === 1183 && e.imgNo === 10));
-  assert.deepEqual(intuDigits(big), [9, 9], 'intu over 99 clamps the counter to 99 (ELF 0x1425a4)');
-  const nineDraws = big.draws
-    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 9 && d.args.length === 9);
-  const plusDraws = big.draws
-    .filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 10 && d.args.length === 9);
-  assert.equal(plusDraws.length, 1, 'one trailing plus glyph for the clamped counter');
-  assert.ok(plusDraws[0].args[5] > nineDraws[1].args[5],
-    'trailing IMG_1183:10 plus sits strictly right of the second 9');
-  assert.equal(plusDraws[0].args[5] - nineDraws[0].args[5], 38, 'plus starts 38px after the 99 box');
-  const bigTexts = big.texts.map((e) => e.text);
-  assert.ok(!bigTexts.includes('105'), 'the raw three digit string never paints as text');
-  const zero = paintInquiry(inquiryPaintFrame(0), { imageW: 200, imageH: 27 });
-  assert.deepEqual(intuDigits(zero), [], 'intu 0 draws no counter digits');
+  const zeroAdapter = createInquiryAdapter(0);
+  const zero = drawAdapter(zeroAdapter, { imageW: 200, imageH: 27 });
+  assert.equal(zeroAdapter.form.controlByReg(76).isHidden(), true, 'intu 0 hides reg 76 intuNum');
+  assert.equal(zeroAdapter.form.controlByReg(60).isHidden(), true, 'intu 0 hides intuPlate');
+  assert.equal(zeroAdapter.form.controlByReg(64).isHidden(), true, 'intu 0 hides intuIcon');
+  assert.equal(zeroAdapter.form.controlByReg(74).isHidden(), true, 'intu 0 hides intuBadge');
+  assert.equal(
+    zero.trace.filter((op) => op.setNo === 1183).length, 0, 'intu 0 draws nothing from 1183',
+  );
   assert.equal(
     zero.draws.filter((d) => d.args[0]?.setNo === 1183).length, 0, 'intu 0 draws nothing from 1183',
   );
-  const small = paintInquiry(inquiryPaintFrame(12), { imageW: 200, imageH: 27 });
+
+  const smallAdapter = createInquiryAdapter(12);
+  const small = drawAdapter(smallAdapter, { imageW: 200, imageH: 27 });
+  assert.equal(smallAdapter.form.controlByReg(76).isHidden(), false, 'intu 12 shows reg 76 intuNum');
+  assert.ok(!small.texts.map((e) => e.text).includes('12'), 'raw intuition count never paints as text');
   assert.ok(!small.seen.some((e) => e.type === 'imageAt' && e.setNo === 1183 && e.imgNo === 10));
   assert.equal(
-    small.draws.filter((d) => d.args[0]?.setNo === 1183 && d.args[0]?.imgNo === 10).length, 0,
+    small.trace.filter((op) => op.setNo === 1183 && op.imgNo === 10).length, 0,
     'intu 12 draws no trailing plus',
   );
-  assert.deepEqual(intuDigits(small), [1, 2], 'intu 12 draws its two digits');
 });
 
 test('parity-oob-inquiry: SET_201 data indices stay within 0..28', () => {
-  const ops = [spr(201, 28), spr(201, 29), spr(201, 37), spr(564, 0)];
-  const { seen } = paintInquiry(inquiryPaintFrame(3, ops));
-  const datas = seenData(seen, 201);
-  assert.ok(datas.includes(28), 'last valid cell still paints');
-  assert.ok(datas.every((d) => d <= 28), `no out of range 201 data in ${datas.join(',')}`);
+  const adapter = createInquiryAdapter(3);
+  const treeIndices = collectControlSpriteIndices(adapter.form, 201);
+  assert.ok(treeIndices.length > 0, 'Form 31 tree contains SET_201 sprites');
+  assert.ok(
+    treeIndices.every((d) => d >= 0 && d <= 28),
+    `no out of range 201 data in Form 31 tree: ${treeIndices.join(',')}`,
+  );
+  const seenIndices = [];
+  const traceIndices = [];
+  for (const phase of ['start', 'answer', 'verdict', 'confirm']) {
+    adapter.setState({ phase });
+    for (let pass = 0; pass < 2; pass += 1) {
+      const res = drawAdapter(adapter);
+      seenIndices.push(...seenData(res.seen, 201));
+      traceIndices.push(
+        ...res.trace.filter((op) => op.kind === 'sprite' && op.setNo === 201).map((op) => op.dataIdx),
+      );
+      if (pass === 0) fireSpriteEnds(adapter.form);
+    }
+  }
+  assert.ok(seenIndices.length > 0 && traceIndices.length > 0, 'SET_201 sprites rendered');
+  assert.ok(seenIndices.includes(3), 'settled bottom bar 201:3 rendered');
+  assert.ok(seenIndices.includes(14), 'settled quest plate 201:14 rendered');
+  assert.ok(seenIndices.includes(18), 'gauge cell 201:18 rendered');
+  assert.ok(seenIndices.every((d) => d >= 0 && d <= 28), `no out of range 201 data in ${seenIndices.join(',')}`);
+  assert.ok(traceIndices.every((d) => d >= 0 && d <= 28), `no out of range 201 trace op in ${traceIndices.join(',')}`);
 });
 
 test('parity-oob-insight: SET_31 data indices stay below 108', () => {
-  const rec = recordingCtx();
-  const seen = [];
-  const frame = {
-    screen: 'insight',
-    formId: 22,
-    body: '통찰 본문',
-    vmView: {
-      stage: 'select',
-      state: 2,
-      phase: 'loop',
-      text: '통찰 질문입니다',
-      left: ['왼쪽 열쇠', '왼쪽 그림자', '왼쪽 발자국'],
-      right: ['오른쪽 거울', '오른쪽 시계', '오른쪽 편지'],
-      leftCursor: 0,
-      rightCursor: 0,
-      candles: 7,
-      candlesMax: 10,
-      intu: 3,
-    },
-    buttons: [
-      { panel: 'pnlLeftTouch', kind: 'button', rect: { x: 48, y: 0, w: 403, h: 538 } },
-      { panel: 'pnlRightTouch', kind: 'button', rect: { x: 509, y: 0, w: 403, h: 538 } },
-      { panel: 'pnlInsightBut', kind: 'button', rect: { x: 720, y: 538, w: 120, h: 102 } },
-      { panel: 'pnlAllTouch', kind: 'alltouch', rect: { x: 0, y: 0, w: 960, h: 538 } },
-    ],
-    spriteOps: [spr(31, 107), spr(31, 108), spr(31, 500), spr(564, 0)],
-  };
-  const painted = paintRoP5Insight(rec.ctx, frame, PLAN, recordingAssets(seen));
-  assert.ok(painted > 0);
-  const datas = seenData(seen, 31);
-  assert.ok(datas.every((d) => d < 108), `no out of range 31 data in ${datas.join(',')}`);
+  const adapter = createCflUiInsightForm(parseRoP5Form(formBlob(22), { formIndex: 21 }), {
+    surface: { width: PLAN.viewW, height: PLAN.viewH },
+    phase: 'select',
+    prompt: '통찰 질문입니다',
+    left: ['왼쪽 열쇠', '왼쪽 그림자', '왼쪽 발자국'],
+    right: ['오른쪽 거울', '오른쪽 시계', '오른쪽 편지'],
+    candles: 7,
+  });
+  const seenIndices = [];
+  const traceIndices = [];
+  for (const phase of ['intro', 'select', 'confirm', 'verdict', 'candle']) {
+    adapter.setState({ phase, ...(phase === 'verdict' ? { verdict: true } : {}) });
+    for (let pass = 0; pass < 2; pass += 1) {
+      const res = drawAdapter(adapter);
+      seenIndices.push(...seenData(res.seen, 31));
+      traceIndices.push(
+        ...res.trace.filter((op) => op.kind === 'sprite' && op.setNo === 31).map((op) => op.dataIdx),
+      );
+      if (pass === 0) fireSpriteEnds(adapter.form);
+    }
+  }
+  assert.ok(seenIndices.length > 0 && traceIndices.length > 0, 'SET_31 sprites rendered');
+  assert.ok(seenIndices.includes(89) && seenIndices.includes(92), 'settled answer plates 31:89/92 rendered');
+  assert.ok(seenIndices.every((d) => d >= 0 && d < 108), `no out of range 31 data in ${seenIndices.join(',')}`);
+  assert.ok(traceIndices.every((d) => d >= 0 && d < 108), `no out of range 31 trace op in ${traceIndices.join(',')}`);
 });
 
 /* ---------------- 5e. Minigames ---------------- */

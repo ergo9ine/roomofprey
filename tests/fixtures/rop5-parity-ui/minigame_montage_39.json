@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -382,14 +383,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             521,
             158,
             234,
             39
+          ],
+          "wrappedLines": [
+            "얼굴형"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "얼굴형"
+            }
           ]
         },
         {
@@ -404,14 +418,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             521,
             212,
             234,
             39
+          ],
+          "wrappedLines": [
+            "머리형"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리형"
+            }
           ]
         },
         {
@@ -426,14 +453,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             521,
             266,
             234,
             39
+          ],
+          "wrappedLines": [
+            "눈"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "눈"
+            }
           ]
         },
         {
@@ -448,14 +488,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             521,
             320,
             234,
             39
+          ],
+          "wrappedLines": [
+            "코"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "코"
+            }
           ]
         },
         {
@@ -470,14 +523,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             521,
             374,
             234,
             39
+          ],
+          "wrappedLines": [
+            "입"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "입"
+            }
           ]
         },
         {
@@ -576,14 +642,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#d8fafd",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             488,
             456,
             110,
             37
+          ],
+          "wrappedLines": [
+            "취소"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "취소"
+            }
           ]
         },
         {
@@ -682,14 +761,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#d8fafd",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             154,
             146,
             64,
             37
+          ],
+          "wrappedLines": [
+            "증언"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "증언"
+            }
           ]
         },
         {
@@ -1376,14 +1468,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#79a8af",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             185,
             135,
             636,
             47
+          ],
+          "wrappedLines": [
+            "File 07-023. 범인 인상착의에 대한 증언 모음"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "File 07-023. 범인 인상착의에 대한 증언 모음"
+            }
           ]
         },
         {
@@ -1398,14 +1503,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 범인은 약간 길고 둥근 계란형의 얼굴형을 갖고 있다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 범인은 약간 길고 둥근 계란형의 얼굴형을 갖고 있다."
+            }
           ]
         },
         {
@@ -1420,14 +1538,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 앞머리 가르마를 오른쪽에서 왼쪽으로 늘어뜨렸다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 앞머리 가르마를 오른쪽에서 왼쪽으로 늘어뜨렸다."
+            }
           ]
         },
         {
@@ -1442,14 +1573,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 크고 약간 처진 눈을 갖고 있었다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 크고 약간 처진 눈을 갖고 있었다."
+            }
           ]
         },
         {
@@ -1464,14 +1608,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 눈썹은 조금 위로 올라가 있었다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 눈썹은 조금 위로 올라가 있었다."
+            }
           ]
         },
         {
@@ -1486,14 +1643,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 입은 크지도 작지도 않고, 윗입술은 얇고 아랫입술은 도톰했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 입은 크지도 작지도 않고, 윗입술은 얇고 아랫입술은 도톰했다."
+            }
           ]
         },
         {
@@ -1508,14 +1678,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 콧날이 날렵하고 콧선이 뚜렸했다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 콧날이 날렵하고 콧선이 뚜렸했다."
+            }
           ]
         },
         {
@@ -1530,14 +1713,27 @@
           ],
           "align": 9,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#93d0d9",
           "outlineColor": "#161e1f",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             132,
             197,
             689,
             236
+          ],
+          "wrappedLines": [
+            "- 미인이었지만 나이가 어린 여성으로 보이지는 않았다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "- 미인이었지만 나이가 어린 여성으로 보이지는 않았다."
+            }
           ]
         },
         {
@@ -1636,14 +1832,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#d8fafd",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             419,
             435,
             110,
             36
+          ],
+          "wrappedLines": [
+            "확인"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "확인"
+            }
           ]
         },
         {

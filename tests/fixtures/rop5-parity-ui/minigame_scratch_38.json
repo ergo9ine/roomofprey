@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -178,8 +179,8 @@
         {
           "kind": "image",
           "formId": 38,
-          "setNo": -1,
-          "imgNo": -1,
+          "setNo": 1355,
+          "imgNo": 0,
           "x": 200,
           "y": 169,
           "w": 274,
@@ -204,8 +205,8 @@
         {
           "kind": "image",
           "formId": 38,
-          "setNo": -1,
-          "imgNo": -1,
+          "setNo": 1355,
+          "imgNo": 1,
           "x": 474,
           "y": 169,
           "w": 274,
@@ -230,8 +231,8 @@
         {
           "kind": "image",
           "formId": 38,
-          "setNo": -1,
-          "imgNo": -1,
+          "setNo": 1355,
+          "imgNo": 2,
           "x": 200,
           "y": 169,
           "w": 274,
@@ -256,8 +257,8 @@
         {
           "kind": "image",
           "formId": 38,
-          "setNo": -1,
-          "imgNo": -1,
+          "setNo": 1355,
+          "imgNo": 3,
           "x": 474,
           "y": 169,
           "w": 274,

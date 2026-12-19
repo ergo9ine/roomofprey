@@ -1463,17 +1463,36 @@ export function rop5PlayBuildPublishedFrame(rt, view, plan, painted, verdicts) {
  *  dark-band fallback covers the headless/no-set path). Frame tick forwards
  *  as the sprite-plan tick so appear/close cuts track the banner clock. */
 export function rop5PlayPaintRoP5GoalBanner(rt, ctx, assets) {
-    if (!rt.goalBanner || !ctx) return 0;
+    if (!rt.goalBanner) {
+      rt.cflUiBridge?.syncGoalBanner?.({ active: false });
+      return 0;
+    }
+    if (!ctx) return 0;
     const banner = {
       ...rt.goalBanner,
       tick: rt.goalBanner.tick ?? rt.goalBanner.ticks ?? 0,
     };
+    if (typeof rt.cflUiBridge?.paintGoalBanner === 'function') {
+      const painted = rt.cflUiBridge.paintGoalBanner(ctx, banner, assets, { tables: rt.tables ?? null });
+      if (painted >= 0) return painted;
+    }
     return paintRoP5BigGoal(ctx, banner, assets, rt.surface);
   }
 
-/** Canonical Form 3 (`cFormInven`) painted over the field via ui/inven.js. */
+/** Canonical Form 3 (`cFormInven`) painted over the field via `cfl-ui` bridge or legacy ui/inven.js. */
 export function rop5PlayPaintRoP5InvenDrawer(rt, ctx, assets) {
-    if (!rt.invenDrawer?.open || !ctx) return 0;
+    if (!rt.invenDrawer?.open || !ctx) {
+      if (!rt.invenDrawer?.open) rt.cflUiBridge?.syncInven?.({ active: false });
+      return 0;
+    }
+    if (typeof rt.cflUiBridge?.paintInven === 'function') {
+      const painted = rt.cflUiBridge.paintInven(ctx, rt.invenDrawer, assets, {
+        pressedId: rt.invenPressedId ?? null,
+        tables: rt.tables ?? null,
+        slideFrames: rt.invenSlideFrames ?? 0,
+      });
+      if (painted >= 0) return painted;
+    }
     return paintRoP5Inven(ctx, rt.invenDrawer, assets, {
       tick: rt.invenTick ?? 0,
       pressedId: rt.invenPressedId ?? null,

@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "collDataUnlocked": {
       "0": [
@@ -544,18 +545,31 @@
             769,
             162,
             336,
-            28
+            50
           ],
           "align": 6,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f2fa18",
           "outlineColor": "#343a10",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             433,
             162,
             336,
             60
+          ],
+          "wrappedLines": [
+            "총 컬렉션 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "총 컬렉션 달성도"
+            }
           ]
         },
         {
@@ -570,14 +584,27 @@
           ],
           "align": 20,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#99b113",
           "outlineColor": "#4f560a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             784,
             162,
             176,
             60
+          ],
+          "wrappedLines": [
+            "31% (173/544)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "31% (173/544)"
+            }
           ]
         },
         {
@@ -592,14 +619,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#7a6f69",
           "outlineColor": "#262121",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             343,
             452,
             607,
             32
+          ],
+          "wrappedLines": [
+            "현재 목표와 관련된 정보가 없습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "현재 목표와 관련된 정보가 없습니다."
+            }
           ]
         },
         {

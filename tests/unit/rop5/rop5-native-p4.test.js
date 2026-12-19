@@ -3,10 +3,11 @@ import { audioHandle, createRoP5Audio, ROP5_OPT_VOL_DEFAULTS, rop5MixVol } from 
 import { getActiveRoP5PatchPolicy, setActiveRoP5PatchPolicy, STRICT_ORIGINAL_ROP5_POLICY } from '../../../src/packs/rop5/core/patches/policy.js';
 import { createRoP5EmptyPayload, installRoP5Save, readRoP5Save, writeRoP5Save } from '../../../src/packs/rop5/core/save.js';
 import { getRoP5InsightRightIdx, getRoP5InsightStr, getRoP5SubsAns, getRoP5SubsClue, getRoP5SubsPointX, getRoP5SubsPointY, getRoP5Text, parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
-import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
+import { parseRoP5Form, parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 import { beenHit, isTouchable } from '../../../src/packs/rop5/ui/hittest.js';
 import { assertLiveForm, buildRoP5CollectionState, buildRouteNodes, canActivateSubChapter, continueAvailable, createOptionState, createRoP5CollectionView, createRoP5ConfirmView, GAMEMENU_WIRING, gameMenuPress, hitRowAt, isNodePlayable, loadingBtnCallback, LOADMENU_WIRING_DEAD, offlineFreshProgress, OPTION_ROWS, OPTION_WIRING, optionAppearEnd, optionClose, optionDefaultConfirm, optionLabels, optionOpen, optionPress, POPUP_TYPES, POPUP_WIRING, popupYesNo, popupYesNoLabels, readRoP5CollectionItem, ROP5_COLLECTION_CATEGORY, ROP5_COLLECTION_COUNTS, ROP5_COLLECTION_NATIVE, ROP5_COLLECTION_SHEETS, ROP5_COMMON_POPUP_ROWS, ROP5_FORM_COLLECTION_CHAR, ROP5_FORM_COLLECTION_COMMON, ROP5_FORM_COLLECTION_COMMON_DRIVER, ROP5_FORM_COLLECTION_INTRO, ROP5_FORM_COLLECTION_MAIN, ROP5_FORM_COLLECTION_OTHER, ROP5_FORM_COMMONPOPUP, ROP5_FORM_GAMEMENU, ROP5_FORM_LOADMENU_DEAD, ROP5_FORM_OPTIONS, ROP5_FORM_REACHABILITY, ROP5_FORM_ROUTE, ROP5_FORM_SYSTEMMENU, ROP5_FORM_USERSAVE_DEAD, ROP5_GAMEMENU_STATE, ROP5_NODE_STATE, ROP5_OPTION_LEVEL_MAX, ROP5_OPTION_LEVEL_MIN, ROP5_OPTION_MODE_GAMEPLAY, ROP5_OPTION_MODE_INITIAL, ROP5_OPTION_MODE_ROWS, ROP5_OPTION_MODE_SOUND, ROP5_OPTION_PUSH_UNKNOWN, ROP5_OPTION_VOL_STEP, ROP5_POPUP_CALLBACKS, ROP5_SAVE_POPUP_TEXT_ROWS, ROP5_SMALLPOPUP_CALLBACKS, ROP5_SYS_TOUCH_ACTIVATE, ROP5_SYSMENU_EXIT, ROP5_TOUCH_ACTIVATE, roP5CollectionActivate, roP5CollectionHit, roP5CollectionPageCount, roP5CollectionUnlocksFromGameSwitch, roP5CollectionViewRows, roP5ConfirmActivate, roP5ConfirmRows, rop5FormControlCensus, rop5RouterReachability, ROUTE_CLOSE_DESTINATIONS, ROUTE_WIRING, routeButtonPress, routeChapterContinueLands, routeCloseDestination, routeNodeRows, selectRoP5CollectionCategory, selectRoP5CollectionItem, selectRouteNode, SUBCHAPTER_KIND_MAIN, SUBCHAPTER_KIND_SUB, summarizeSaveSlots, SYSTEMMENU_WIRING, systemMenuBackToMain, systemMenuPress, wiredRegsFor, wiringForScreen } from '../../../src/packs/rop5/ui/screens.js';
-import { paintRoP5Collection } from '../../../src/packs/rop5/render/collection-paint.js';
+import { drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import { createCflUiCollectionForm } from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
 import { PackError } from '../../../src/platform/primitives/errors.js';
 import { loadGameui } from '../../fixtures/rop5-ui/regen.mjs';
 import { referencePackEntry } from '../../helpers/rop5-reference-pack.js';
@@ -1808,7 +1809,7 @@ function collectionPaintAssets(seen, { hasSet19 = true } = {}) {
         datas: proxied,
       };
     },
-    spriteImage: (setNo, idx) => ({ setNo, idx }),
+    spriteImage: (setNo, idx) => ({ setNo, idx, w: 8, h: 8 }),
     imageSize: () => ({ w: 8, h: 8 }),
     imageAt: () => wrapper,
     requestSet() {},
@@ -1822,42 +1823,16 @@ function collectionSeenData(seen, setNo) {
     .map((entry) => entry.dataIdx);
 }
 
-function collectionPaintFrame(activeCategory) {
-  return {
-    screen: 'collection',
-    formId: 12,
-    spriteOps: [{
-      kind: 'sprite',
-      stage: 'uiForm',
-      x: -159,
-      y: -79,
-      sprite: { setNo: 17, dataIdx: 23, cutIdx: 0 },
-    }],
-    collectionView: {
-      state: {
-        activeCategory,
-        items: { 0: [] },
-        counts: {
-          byCategory: {
-            0: { unlocked: 2, total: 9 },
-            1: { unlocked: 1, total: 304 },
-            2: { unlocked: 0, total: 76 },
-            3: { unlocked: 4, total: 161 },
-          },
-        },
-      },
-    },
-    buttons: [
-      { panel: 'CategoryTab_0', kind: 'tab', active: activeCategory === 0, label: '인물 2/9' },
-      { panel: 'CategoryTab_1', kind: 'tab', active: activeCategory === 1, label: '사건 1/304' },
-      { panel: 'CategoryTab_2', kind: 'tab', active: activeCategory === 2, label: '지역 0/76' },
-      { panel: 'CategoryTab_3', kind: 'tab', active: activeCategory === 3, label: '잡학 4/161' },
-    ],
-  };
+function loadParsedCollectionForm(formId) {
+  const bytes = new Uint8Array(fs.readFileSync(
+    path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png', `1_${formId - 1}.bin`),
+  ));
+  return parseRoP5Form(bytes, { formIndex: formId - 1 });
 }
 
 test('collection paint: native tabs keep SET_19 art clean and never emit 19:33/37 twice', () => {
-  const view = { viewW: 960, viewH: 640 };
+  const surface = { width: 960, height: 640 };
+  const parsed58 = loadParsedCollectionForm(58);
   // Form 58 native tabs: inactive bases 19:12/19/26/33, the active tab adds
   // 4 (19:16/23/30/37). The header chrome emits SET_19:0 (title crest) and
   // SET_19:3 (title label) exactly once each, no other SET_19 index bleeds
@@ -1866,9 +1841,11 @@ test('collection paint: native tabs keep SET_19 art clean and never emit 19:33/3
   const inactiveBases = [12, 19, 26, 33];
   for (let active = 0; active < 4; active += 1) {
     const seen = [];
+    const ops = [];
     const rec = collectionPaintCtx();
-    const painted = paintRoP5Collection(rec.ctx, collectionPaintFrame(active), view, collectionPaintAssets(seen));
-    assert.ok(painted > 0, `active ${active}: native collection painted`);
+    const coll = createCflUiCollectionForm(parsed58, { surface, activeTab: active });
+    drawCflUiForm(rec.ctx, coll.form, collectionPaintAssets(seen), { traceSink: (op) => ops.push(op) });
+    assert.ok(ops.length > 0, `active ${active}: native collection painted`);
     const data = collectionSeenData(seen, 19);
     const expectedTabs = inactiveBases.map((base, i) => (i === active ? base + 4 : base));
     assert.deepEqual(
@@ -1898,10 +1875,14 @@ test('collection paint: native tabs keep SET_19 art clean and never emit 19:33/3
   // Without SET_19 art the tab/title sprites silently skip (native miss):
   // no SET_19 data is drawn and no fallback tab-label text is painted over.
   const seenNo19 = [];
+  const opsNo19 = [];
   const recNo19 = collectionPaintCtx();
-  paintRoP5Collection(recNo19.ctx, collectionPaintFrame(0), view,
-    collectionPaintAssets(seenNo19, { hasSet19: false }));
+  const collNo19 = createCflUiCollectionForm(parsed58, { surface, activeTab: 0 });
+  drawCflUiForm(recNo19.ctx, collNo19.form, collectionPaintAssets(seenNo19, { hasSet19: false }),
+    { traceSink: (op) => opsNo19.push(op) });
   assert.deepEqual(collectionSeenData(seenNo19, 19), [], 'missing SET_19 paints no tab/title sprites');
+  assert.deepEqual(opsNo19.filter((op) => op.kind === 'sprite' && op.setNo === 19), [],
+    'missing SET_19 emits no sprite trace ops for set 19');
   const railTextsNo19 = recNo19.texts
     .filter((entry) => ['인물', '사건', '지역', '잡학'].includes(entry.text) && entry.x < 160);
   assert.deepEqual(railTextsNo19, [], 'missing-SET_19 fallback does not paint tab labels on the rail');
@@ -1953,41 +1934,32 @@ test('[p5-character] collection paint: Form 56 locked slots use imgSet 276 silho
     (e) => e.code === 'collection-category');
   assert.throws(() => readRoP5CollectionItem(tables, 4, 0), (e) => e.code === 'collection-category');
 
-  // Form 56 character strip: slot 0 collected+selected, slots 1..2 locked.
-  const frame = collectionPaintFrame(ROP5_COLLECTION_CATEGORY.CHARACTER);
-  frame.collectionView = {
-    tab: 'character',
-    dossierMode: 1,
-    page: 0,
-    selected: 0,
-    state: {
-      activeCategory: 0,
-      items: {
-        0: [
-          { index: 0, row: 0, title: '양시백', description: '태권도 사범', unlocked: true, charImgIdx: 0 },
-          { index: 1, row: 1, title: '비공개 신원', description: '비공개 설명', unlocked: false, charImgIdx: 1 },
-          { index: 2, row: 3, title: '또 다른 비공개', description: '비공개 설명 2', unlocked: false, charImgIdx: 3 },
-        ],
-        1: [],
-        2: [],
-        3: [],
-      },
-      counts: {
-        byCategory: {
-          0: { unlocked: 1, total: 9 },
-          1: { unlocked: 0, total: 304 },
-          2: { unlocked: 0, total: 76 },
-          3: { unlocked: 0, total: 161 },
-        },
-      },
-    },
-  };
-  const view = { viewW: 960, viewH: 640 };
+  // Form 56 character strip: slot 0 collected+selected, slots 1..2 unselected/locked.
+  // Note: paintForm56Characters expects caller-masked names on locked entries;
+  // internal unlocked===false masking to '??????' is enforced on Form 56 2-card notes.
+  const coll = createCflUiCollectionForm(loadParsedCollectionForm(56), {
+    surface: { width: 960, height: 640 },
+    viewMode: '2card',
+    selectedCharIndex: 0,
+    charStart: 0,
+    characters: [
+      { name: '양시백', unlocked: true, imgNo: 0 },
+      { unlocked: false, imgNo: 1 },
+      { unlocked: false, imgNo: 3 },
+    ],
+    cards: [
+      { title: '비공개 신원', description: '비공개 설명', unlocked: false, indexValue: 1 },
+      { title: '또 다른 비공개', description: '비공개 설명 2', unlocked: false, indexValue: 2 },
+    ],
+    notesUnlocked: 1,
+    notesTotal: 9,
+  });
   const seen = [];
+  const ops = [];
   const assets = collectionCharacterPaintAssets(seen);
   const rec = collectionCharacterPaintCtx();
-  const painted = paintRoP5Collection(rec.ctx, frame, view, assets);
-  assert.ok(painted > 0, 'Form 56 character pane painted');
+  drawCflUiForm(rec.ctx, coll.form, assets, { traceSink: (op) => ops.push(op) });
+  assert.ok(ops.length > 0, 'Form 56 character pane painted');
 
   // SET_36 belongs to standalone Form 66, never to a Form 56 character bust.
   assert.equal(seen.filter((entry) => entry.type === 'spriteSet' && entry.setNo === 36).length, 0,
@@ -1996,8 +1968,8 @@ test('[p5-character] collection paint: Form 56 locked slots use imgSet 276 silho
     'SET_36 is never warmed, requested, or drawn as a sprite set');
   assert.equal(collectionSeenData(seen, 36).length, 0, 'no spriteSet(36) data drawn');
   assert.ok(assets.imageCalls.every((call) => call.setNo !== 36), 'imageAt never uses set 36');
-  // Locked slots resolve through the imgSet 276 silhouette (tinted black);
-  // the selected collected slot resolves through imgSet 275.
+  // Unselected/locked slots resolve through imgSet 276; the selected collected
+  // slot resolves through imgSet 275.
   assert.ok(assets.imageCalls.some((call) => call.setNo === 276 && call.imgNo === 1),
     'locked slot 1 silhouette requested via imageAt(276, 1)');
   assert.ok(assets.imageCalls.some((call) => call.setNo === 276 && call.imgNo === 3),
@@ -2005,12 +1977,12 @@ test('[p5-character] collection paint: Form 56 locked slots use imgSet 276 silho
   assert.ok(assets.imageCalls.some((call) => call.setNo === 275 && call.imgNo === 0),
     'selected collected slot requested via imageAt(275, 0)');
 
-  // Locked slots keep identity masked: their strip names paint '???' and
-  // neither locked title nor locked description ever reaches the canvas,
-  // while the collected character's name paints normally.
+  // Locked 2-card notes keep identity masked as '??????' and never leak
+  // locked title or description to the canvas, while the collected character's
+  // name paints normally.
   const texts = rec.texts.map((entry) => entry.text);
   assert.ok(texts.includes('양시백'), 'collected character name painted');
-  assert.ok(texts.includes('???'), 'locked slots paint the masked ??? name');
+  assert.ok(texts.includes('??????'), 'locked cards paint the masked ?????? placeholder');
   for (const leaked of ['비공개 신원', '또 다른 비공개', '비공개 설명', '비공개 설명 2']) {
     assert.ok(!texts.includes(leaked), `locked identity ${leaked} is never painted`);
   }
@@ -3432,7 +3404,7 @@ test('screens: [p5-S06 mfix] A-01 the CommonPopup rests at the engine\'s anchore
   // centre-anchor; IntuBut (0x84) right-anchors. Authored (-332,65)/(11,65)/(0,-189).
   const forms = await routerForms();
   const f8 = forms[8];
-  assert.deepEqual([44, 45, 46].map((r) => f8.regOrder[r].tail.UNKNOWN_HEAD_S8 & 0xff), [0x44, 0x44, 0x84]);
+  assert.deepEqual([44, 45, 46].map((r) => f8.regOrder[r].tail.anchorMode & 0xff), [0x44, 0x44, 0x84]);
   const at = (W, H) => {
     const L = roP5AnchoredLayout(f8, W, H);
     return [43, 44, 45, 46].map((r) => { const q = L.get(f8.regOrder[r]); return [q.x, q.y, q.w, q.h]; });

@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "collDataUnlocked": {
       "0": [
@@ -214,15 +215,15 @@
     "taps": [
       {
         "panel": "pnlRightPageBtn",
-        "x": 920,
-        "y": 320,
-        "hitTested": false
+        "x": 910,
+        "y": 370,
+        "hitTested": true
       },
       {
-        "panel": "pnlInfoTextArea",
-        "x": 480,
-        "y": 320,
-        "hitTested": false
+        "panel": "pnlLeftPageBtn",
+        "x": 50,
+        "y": 370,
+        "hitTested": true
       },
       {
         "panel": "pnlCancelBtn",
@@ -255,6 +256,568 @@
             0,
             960,
             640
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": 332,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            62,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 22,
+          "x": 0,
+          "y": 562,
+          "w": 128,
+          "h": 78,
+          "srcRect": [
+            0,
+            0,
+            128,
+            78
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            0,
+            562,
+            960,
+            78
           ]
         },
         {
@@ -425,16 +988,16 @@
           "kind": "image",
           "formId": 15,
           "setNo": 17,
-          "imgNo": 2,
+          "imgNo": 3,
           "x": 97,
           "y": 4,
-          "w": 33,
-          "h": 52,
+          "w": 28,
+          "h": 53,
           "srcRect": [
             0,
             0,
-            33,
-            52
+            28,
+            53
           ],
           "alpha": 255,
           "blend": "source-over",
@@ -511,7 +1074,7 @@
           "w": 15,
           "h": 24,
           "srcRect": [
-            0,
+            30,
             0,
             15,
             24
@@ -551,6 +1114,132 @@
             15,
             55,
             24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "빡빡이",
+          "box": [
+            460,
+            27,
+            500,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffd200",
+          "outlineColor": "#380801",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            210,
+            5,
+            500,
+            45
+          ],
+          "wrappedLines": [
+            "빡빡이"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빡빡이"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "문화",
+          "box": [
+            860,
+            27,
+            150,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
+          "color": "#f0a647",
+          "outlineColor": "#3c0e03",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            710,
+            5,
+            150,
+            45
+          ],
+          "wrappedLines": [
+            "문화"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "문화"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 20,
+          "x": 0,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            238,
+            40,
+            164
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 11,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 19,
+          "x": 920,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            238,
+            40,
+            164
           ]
         },
         {
@@ -643,6 +1332,568 @@
           ]
         },
         {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": 332,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            62,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 22,
+          "x": 0,
+          "y": 562,
+          "w": 128,
+          "h": 78,
+          "srcRect": [
+            0,
+            0,
+            128,
+            78
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            0,
+            562,
+            960,
+            78
+          ]
+        },
+        {
           "kind": "sprite",
           "formId": 15,
           "setNo": 16,
@@ -810,16 +2061,16 @@
           "kind": "image",
           "formId": 15,
           "setNo": 17,
-          "imgNo": 2,
+          "imgNo": 3,
           "x": 97,
           "y": 4,
-          "w": 33,
-          "h": 52,
+          "w": 28,
+          "h": 53,
           "srcRect": [
             0,
             0,
-            33,
-            52
+            28,
+            53
           ],
           "alpha": 255,
           "blend": "source-over",
@@ -896,7 +2147,7 @@
           "w": 15,
           "h": 24,
           "srcRect": [
-            0,
+            30,
             0,
             15,
             24
@@ -936,6 +2187,132 @@
             15,
             55,
             24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "빡빡이",
+          "box": [
+            460,
+            27,
+            500,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffd200",
+          "outlineColor": "#380801",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            210,
+            5,
+            500,
+            45
+          ],
+          "wrappedLines": [
+            "빡빡이"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빡빡이"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "문화",
+          "box": [
+            860,
+            27,
+            150,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
+          "color": "#f0a647",
+          "outlineColor": "#3c0e03",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            710,
+            5,
+            150,
+            45
+          ],
+          "wrappedLines": [
+            "문화"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "문화"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 20,
+          "x": 0,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            238,
+            40,
+            164
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 11,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 19,
+          "x": 920,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            238,
+            40,
+            164
           ]
         },
         {
@@ -1052,6 +2429,1104 @@
           ]
         },
         {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": 153,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            -117,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -147,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -495,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 709,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1715,
+          "imgNo": 0,
+          "x": 1049,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "연대보증이라고도 한다.\n돈을 빌릴 때 신용을 보증하기 위해 대신 빚을 갚아줄 사람을 미리 내세우는 것이다.\n빚을 갚지 못할경우 보증자가 대신 갚아야 된다.\n위험성을 모른채 관행적으로 서주는 경우가 대부분이나, 경제위기가 올때마다 이로 인해 가정이 파탄나는등의 사회문제가 되기도 한다.\n빚 보증하는 자식은 낳지도 말라는 속담이 있다. ",
+          "box": [
+            779,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "연대보증이라고도 한다.",
+            "돈을 빌릴 때 신용을 보증하기 위해 대신 빚을 갚아줄 사",
+            "람을 미리 내세우는 것이다.",
+            "빚을 갚지 못할경우 보증자가 대신 갚아야 된다.",
+            "위험성을 모른채 관행적으로 서주는 경우가 대부분이나, ",
+            "경제위기가 올때마다 이로 인해 가정이 파탄나는등의 사회",
+            "문제가 되기도 한다.",
+            "빚 보증하는 자식은 낳지도 말라는 속담이 있다. "
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "연대보증이라고도 한다.\n돈을 빌릴 때 신용을 보증하기 위해 대신 빚을 갚아줄 사람을 미리 내세우는 것이다.\n빚을 갚지 못할경우 보증자가 대신 갚아야 된다.\n위험성을 모른채 관행적으로 서주는 경우가 대부분이나, 경제위기가 올때마다 이로 인해 가정이 파탄나는등의 사회문제가 되기도 한다.\n빚 보증하는 자식은 낳지도 말라는 속담이 있다. "
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 749,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": 401,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 1605,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 22,
+          "x": 0,
+          "y": 562,
+          "w": 128,
+          "h": 78,
+          "srcRect": [
+            0,
+            0,
+            128,
+            78
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            0,
+            562,
+            960,
+            78
+          ]
+        },
+        {
           "kind": "sprite",
           "formId": 15,
           "setNo": 16,
@@ -1219,7 +3694,7 @@
           "kind": "image",
           "formId": 15,
           "setNo": 17,
-          "imgNo": 2,
+          "imgNo": 4,
           "x": 97,
           "y": 4,
           "w": 33,
@@ -1305,7 +3780,7 @@
           "w": 15,
           "h": 24,
           "srcRect": [
-            0,
+            30,
             0,
             15,
             24
@@ -1345,6 +3820,132 @@
             15,
             55,
             24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "빡빡이",
+          "box": [
+            460,
+            27,
+            500,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffd200",
+          "outlineColor": "#380801",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            210,
+            5,
+            500,
+            45
+          ],
+          "wrappedLines": [
+            "빡빡이"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빡빡이"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "문화",
+          "box": [
+            860,
+            27,
+            150,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
+          "color": "#f0a647",
+          "outlineColor": "#3c0e03",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            710,
+            5,
+            150,
+            45
+          ],
+          "wrappedLines": [
+            "문화"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "문화"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 20,
+          "x": 0,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            238,
+            40,
+            164
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 11,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 19,
+          "x": 920,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            238,
+            40,
+            164
           ]
         },
         {
@@ -1404,7 +4005,12 @@
           ]
         }
       ],
-      "reqs": [],
+      "reqs": [
+        [
+          "ui_sound",
+          34
+        ]
+      ],
       "tick": 55
     },
     {
@@ -1429,6 +4035,1104 @@
             0,
             960,
             640
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": 332,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            62,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": -564,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            -834,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": -864,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -1212,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": -8,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 22,
+          "x": 0,
+          "y": 562,
+          "w": 128,
+          "h": 78,
+          "srcRect": [
+            0,
+            0,
+            128,
+            78
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            0,
+            562,
+            960,
+            78
           ]
         },
         {
@@ -1599,16 +5303,16 @@
           "kind": "image",
           "formId": 15,
           "setNo": 17,
-          "imgNo": 2,
+          "imgNo": 3,
           "x": 97,
           "y": 4,
-          "w": 33,
-          "h": 52,
+          "w": 28,
+          "h": 53,
           "srcRect": [
             0,
             0,
-            33,
-            52
+            28,
+            53
           ],
           "alpha": 255,
           "blend": "source-over",
@@ -1685,7 +5389,7 @@
           "w": 15,
           "h": 24,
           "srcRect": [
-            0,
+            30,
             0,
             15,
             24
@@ -1725,6 +5429,132 @@
             15,
             55,
             24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "빡빡이",
+          "box": [
+            460,
+            27,
+            500,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffd200",
+          "outlineColor": "#380801",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            210,
+            5,
+            500,
+            45
+          ],
+          "wrappedLines": [
+            "빡빡이"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빡빡이"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "문화",
+          "box": [
+            860,
+            27,
+            150,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
+          "color": "#f0a647",
+          "outlineColor": "#3c0e03",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            710,
+            5,
+            150,
+            45
+          ],
+          "wrappedLines": [
+            "문화"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "문화"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 20,
+          "x": 0,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            238,
+            40,
+            164
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 11,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 19,
+          "x": 920,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            238,
+            40,
+            164
           ]
         },
         {
@@ -1813,7 +5643,12 @@
           ]
         }
       ],
-      "reqs": [],
+      "reqs": [
+        [
+          "ui_sound",
+          34
+        ]
+      ],
       "tick": 65
     },
     {
@@ -1997,11 +5832,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": -164,
-          "y": -84,
+          "x": -162,
+          "y": -82,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2025,11 +5860,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 236,
-          "y": -84,
+          "x": 238,
+          "y": -82,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2053,11 +5888,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 636,
-          "y": -84,
+          "x": 638,
+          "y": -82,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2081,11 +5916,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 1036,
-          "y": -84,
+          "x": 1038,
+          "y": -82,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2109,11 +5944,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": -164,
-          "y": 316,
+          "x": -162,
+          "y": 318,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2137,11 +5972,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 236,
-          "y": 316,
+          "x": 238,
+          "y": 318,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2165,11 +6000,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 636,
-          "y": 316,
+          "x": 638,
+          "y": 318,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2193,11 +6028,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 1036,
-          "y": 316,
+          "x": 1038,
+          "y": 318,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2221,11 +6056,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": -164,
-          "y": 716,
+          "x": -162,
+          "y": 718,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2249,11 +6084,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 236,
-          "y": 716,
+          "x": 238,
+          "y": 718,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2277,11 +6112,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 636,
-          "y": 716,
+          "x": 638,
+          "y": 718,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2305,11 +6140,11 @@
           "formId": 12,
           "setNo": 17,
           "dataIdx": 23,
-          "cutIdx": 5,
-          "argC": 11,
+          "cutIdx": 3,
+          "argC": 6,
           "imgNo": 18,
-          "x": 1036,
-          "y": 716,
+          "x": 1038,
+          "y": 718,
           "w": 400,
           "h": 400,
           "srcRect": [
@@ -2880,18 +6715,31 @@
             769,
             162,
             336,
-            28
+            50
           ],
           "align": 6,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f2fa18",
           "outlineColor": "#343a10",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             433,
             162,
             336,
             60
+          ],
+          "wrappedLines": [
+            "총 컬렉션 달성도"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "총 컬렉션 달성도"
+            }
           ]
         },
         {
@@ -2906,14 +6754,27 @@
           ],
           "align": 20,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#99b113",
           "outlineColor": "#4f560a",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             784,
             162,
             176,
             60
+          ],
+          "wrappedLines": [
+            "31% (173/544)"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "31% (173/544)"
+            }
           ]
         },
         {
@@ -3299,7 +7160,7 @@
             22,
             16
           ],
-          "value": 42,
+          "value": 40,
           "setNo": 32,
           "baseImg": 1,
           "digits": 1,
@@ -3337,7 +7198,7 @@
           "setNo": 263,
           "dataIdx": 0,
           "cutIdx": 0,
-          "argC": 11,
+          "argC": 6,
           "imgNo": 1,
           "x": 851,
           "y": 0,
@@ -3365,7 +7226,7 @@
           "setNo": 263,
           "dataIdx": 0,
           "cutIdx": 0,
-          "argC": 11,
+          "argC": 6,
           "imgNo": 3,
           "x": 891,
           "y": 27,
@@ -3404,6 +7265,568 @@
             0,
             960,
             640
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 1670,
+          "imgNo": 0,
+          "x": 332,
+          "y": 75,
+          "w": 356,
+          "h": 160,
+          "srcRect": [
+            0,
+            0,
+            356,
+            160
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라.",
+          "box": [
+            62,
+            243,
+            836,
+            63
+          ],
+          "align": 9,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 63,
+          "baselineOffset": 40,
+          "color": "#ffffff",
+          "outlineColor": "#000000",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ],
+          "wrappedLines": [
+            "머리숱이 적은 사람을 막되게 부르는 말.",
+            "현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, ",
+            "탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다",
+            ".",
+            "이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러",
+            "한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.",
+            "이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 ",
+            "것은 아니다. 정말이다. 믿어달라."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+            }
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 298,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 298,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 361,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 361,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 424,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 424,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 487,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 487,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 550,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 550,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 25,
+          "x": 32,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 26,
+          "x": -316,
+          "y": 613,
+          "w": 816,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 27,
+          "x": 888,
+          "y": 613,
+          "w": 40,
+          "h": 1,
+          "srcRect": [
+            0,
+            0,
+            40,
+            1
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 9,
+          "clip": [
+            32,
+            75,
+            896,
+            545
+          ]
+        },
+        {
+          "kind": "image",
+          "formId": 15,
+          "setNo": 17,
+          "imgNo": 22,
+          "x": 0,
+          "y": 562,
+          "w": 128,
+          "h": 78,
+          "srcRect": [
+            0,
+            0,
+            128,
+            78
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "align": 0,
+          "clip": [
+            0,
+            562,
+            960,
+            78
           ]
         },
         {
@@ -3574,16 +7997,16 @@
           "kind": "image",
           "formId": 15,
           "setNo": 17,
-          "imgNo": 2,
+          "imgNo": 3,
           "x": 97,
           "y": 4,
-          "w": 33,
-          "h": 52,
+          "w": 28,
+          "h": 53,
           "srcRect": [
             0,
             0,
-            33,
-            52
+            28,
+            53
           ],
           "alpha": 255,
           "blend": "source-over",
@@ -3660,7 +8083,7 @@
           "w": 15,
           "h": 24,
           "srcRect": [
-            0,
+            30,
             0,
             15,
             24
@@ -3700,6 +8123,132 @@
             15,
             55,
             24
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "빡빡이",
+          "box": [
+            460,
+            27,
+            500,
+            50
+          ],
+          "align": 18,
+          "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffd200",
+          "outlineColor": "#380801",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            210,
+            5,
+            500,
+            45
+          ],
+          "wrappedLines": [
+            "빡빡이"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빡빡이"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "formId": 15,
+          "text": "문화",
+          "box": [
+            860,
+            27,
+            150,
+            24
+          ],
+          "align": 20,
+          "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
+          "color": "#f0a647",
+          "outlineColor": "#3c0e03",
+          "alpha": 255,
+          "blend": "source-over",
+          "clip": [
+            710,
+            5,
+            150,
+            45
+          ],
+          "wrappedLines": [
+            "문화"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "문화"
+            }
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 7,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 20,
+          "x": 0,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            0,
+            238,
+            40,
+            164
+          ]
+        },
+        {
+          "kind": "sprite",
+          "formId": 15,
+          "setNo": 16,
+          "dataIdx": 11,
+          "cutIdx": 0,
+          "argC": 0,
+          "imgNo": 19,
+          "x": 920,
+          "y": 238,
+          "w": 40,
+          "h": 164,
+          "srcRect": [
+            0,
+            0,
+            40,
+            164
+          ],
+          "alpha": 255,
+          "blend": "source-over",
+          "flip": false,
+          "clip": [
+            920,
+            238,
+            40,
+            164
           ]
         },
         {
@@ -3795,6 +8344,14 @@
     ],
     [
       "ui_sound",
+      34
+    ],
+    [
+      "ui_sound",
+      34
+    ],
+    [
+      "ui_sound",
       36
     ],
     [
@@ -3822,6 +8379,14 @@
     [
       "form_open",
       15
+    ],
+    [
+      "ui_sound",
+      34
+    ],
+    [
+      "ui_sound",
+      34
     ],
     [
       "ui_sound",

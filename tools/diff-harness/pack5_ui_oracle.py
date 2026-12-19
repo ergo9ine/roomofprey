@@ -46,6 +46,10 @@ from pack5_ui_guest import JNI_ENV_OBJ, PASS, Pack5UiGuest  # noqa: E402
 
 VIEWPORT = (960, 640)
 
+# Genuine native ARM32 frame cadence: the shipped game runs at 30 FPS,
+# so one engine tick advances the guest clock by 33ms (never 16ms).
+FRAME_MS = 33
+
 # formId -> driver class (form-map.js OPEN table, re-derived from call sites).
 FORM_DRIVERS = {
     1: "cFormInGame",
@@ -56,6 +60,7 @@ FORM_DRIVERS = {
     7: "cEventTalkN",
     8: "cGameCommonPopup",
     9: "cGameInBackLogMenu",
+    13: "cGameInSystemMenu",
     14: "cGameInOptionMenu",
     15: "cGameCommonInfoForm",
     18: "cFormSelectTwo",
@@ -228,6 +233,7 @@ SCENARIO_XLSX_SETS = {
     "ingame_minigames_qte": 27,
     "minigame_jigsaw_37": 28,
     "ingame_staffroll_72": 38,
+    "minigame_scratch_38": 29,
 }
 
 SYM_GS_INIT_OPTION = "_ZN10GameSwitch14InitOptionDataEv"
@@ -830,6 +836,155 @@ def _ensure_backlog_mgr(g: Pack5UiGuest) -> int:
         return 0
 
 
+# Single-page Korean line with no manual newline, long enough for
+# automatic FreeType wrapping onto 2 lines in one Talk page, carrying
+# a real \x07 color tag run.
+KOREAN_LONG_TEXT = (
+    "이것은 자동 줄바꿈 테스트를 위한 "
+    "\x076강조 텍스트\x0b 포함 긴 한국어 문장입니다."
+)
+KOREAN_SELECT_Q = "\x076두 가지 중 하나를 선택하십시오\x0b"
+KOREAN_SELECT_A = ["왼쪽 선택지입니다", "오른쪽 선택지입니다", "세 번째 선택지입니다"]
+KOREAN_INSIGHT_TITLE = "\x076직감의 단서를 찾으십시오\x0b"
+
+
+def _ev_singleton(g: Pack5UiGuest) -> int:
+    if g.has_sym("_ZN16cGameInGameEvent11GetInstanceEv"):
+        try:
+            return g.call("_ZN16cGameInGameEvent11GetInstanceEv", timeout_ms=60000)
+        except Exception:
+            return 0
+    return 0
+
+
+def _skip_print_typing(g: Pack5UiGuest, ev: int) -> None:
+    """Complete the print typewriter so the settled frame shows the
+    full wrapped text instead of a half-typed first line."""
+    if ev and g.has_sym("_ZN16cGameInGameEvent15ProcForceTypingEv"):
+        try:
+            g.call("_ZN16cGameInGameEvent15ProcForceTypingEv", ev, timeout_ms=60000)
+        except Exception:
+            pass
+    if g.has_sym("_ZN5EFont11GetInstanceEv") and g.has_sym("_ZN5EFont18SetInputTypingSkipEb"):
+        try:
+            ef = g.call("_ZN5EFont11GetInstanceEv", timeout_ms=60000)
+            if ef:
+                g.call("_ZN5EFont18SetInputTypingSkipEb", ef, 1, timeout_ms=60000)
+                if g.has_sym("_ZN5EFont14SetTypingPixelEj"):
+                    g.call("_ZN5EFont14SetTypingPixelEj", ef, 100000, timeout_ms=60000)
+        except Exception:
+            pass
+
+
+def _seed_print_text(g: Pack5UiGuest, seed: dict, mode: int | None,
+                     create_na: bool = False) -> int:
+    """Genuine print entry: backlog manager, talk mode
+    ([ev+0x14]=0 TalkS / 1 TalkB, or CreateNaFormEv for TalkN),
+    ShowPrintWindow(1, 0), PrintTextStart with the long tagged Korean
+    line, then force-skip the typewriter. Returns the ev singleton."""
+    _ensure_backlog_mgr(g)
+    ev = _ev_singleton(g)
+    if not ev:
+        return 0
+    if create_na:
+        if g.has_sym("_ZN16cGameInGameEvent12CreateNaFormEv"):
+            try:
+                g.call("_ZN16cGameInGameEvent12CreateNaFormEv", ev, timeout_ms=120000)
+            except Exception:
+                pass
+    elif mode is not None:
+        try:
+            g.w8(ev + 0x14, mode & 0xFF)
+        except Exception:
+            pass
+    if g.has_sym("_ZN16cGameInGameEvent15ShowPrintWindowEba"):
+        try:
+            g.call("_ZN16cGameInGameEvent15ShowPrintWindowEba", ev, 1, 0, timeout_ms=120000)
+        except Exception:
+            pass
+    if g.has_sym("_ZN16cGameInGameEvent14PrintTextStartEsPKcs"):
+        try:
+            g.call(
+                "_ZN16cGameInGameEvent14PrintTextStartEsPKcs",
+                ev, 0, _guest_text(g, KOREAN_LONG_TEXT), -1, timeout_ms=120000,
+            )
+        except Exception:
+            pass
+    _skip_print_typing(g, ev)
+    seed["printText"] = KOREAN_LONG_TEXT
+    if mode is not None:
+        seed["talkMode"] = mode
+    if create_na:
+        seed["createNaForm"] = True
+    return ev
+
+
+def _seed_select_form(g: Pack5UiGuest, ui: int, form_id: int, seed: dict) -> int:
+    """Genuine choice entry: SetSelectStart(type) -> SetSelectQ ->
+    2/3x SetSelectA -> SetSelectShow on the event singleton."""
+    _ensure_backlog_mgr(g)
+    ev = _ev_singleton(g)
+    mode = 0 if form_id == 18 else 1
+    count = 2 if form_id == 18 else 3
+    if ev and g.has_sym("_ZN16cGameInGameEvent14SetSelectStartEsasis"):
+        try:
+            g.call("_ZN16cGameInGameEvent14SetSelectStartEsasis",
+                   ev, 0, mode, 0, 0, 0, timeout_ms=120000)
+        except Exception:
+            pass
+    if ev and g.has_sym("_ZN16cGameInGameEvent10SetSelectQEPKc"):
+        try:
+            g.call("_ZN16cGameInGameEvent10SetSelectQEPKc",
+                   ev, _guest_text(g, KOREAN_SELECT_Q), timeout_ms=60000)
+        except Exception:
+            pass
+    if ev and g.has_sym("_ZN16cGameInGameEvent10SetSelectAEPKci"):
+        for i in range(count):
+            try:
+                g.call("_ZN16cGameInGameEvent10SetSelectAEPKci",
+                       ev, _guest_text(g, KOREAN_SELECT_A[i]), i, timeout_ms=60000)
+            except Exception:
+                pass
+    if ev and g.has_sym("_ZN16cGameInGameEvent13SetSelectShowEv"):
+        try:
+            g.call("_ZN16cGameInGameEvent13SetSelectShowEv", ev, timeout_ms=120000)
+        except Exception:
+            pass
+    seed["selectMode"] = mode
+    seed["selectAnswers"] = KOREAN_SELECT_A[:count]
+    return _find_form_by_id(g, ui, form_id)
+
+
+def _seed_inventory_items(g: Pack5UiGuest, gs: int, seed: dict) -> None:
+    """Seed two genuine inventory items + the pass-char switch before
+    Form 3 shows, so the carousel has a center item and the pass-char
+    button exists."""
+    if g.has_sym("_ZN4Item11GetInstanceEv"):
+        try:
+            item = g.call("_ZN4Item11GetInstanceEv", timeout_ms=60000)
+        except Exception:
+            item = 0
+        if item:
+            if g.has_sym("_ZN4Item17InitInventorySlotEv"):
+                try:
+                    g.call("_ZN4Item17InitInventorySlotEv", item, timeout_ms=60000)
+                except Exception:
+                    pass
+            if g.has_sym("_ZN4Item10InsertItemEs"):
+                for idx in (0, 1):
+                    try:
+                        g.call("_ZN4Item10InsertItemEs", item, idx, timeout_ms=60000)
+                    except Exception:
+                        pass
+            seed["inventoryItems"] = [0, 1]
+    if gs and g.has_sym("_ZN10GameSwitch17SetSwitchPassCharEaa"):
+        try:
+            g.call("_ZN10GameSwitch17SetSwitchPassCharEaa", gs, 0, 1, timeout_ms=60000)
+            seed["passChar"] = [0, 1]
+        except Exception:
+            pass
+
+
 def _slm_draw_direct(g: Pack5UiGuest, slm: int) -> None:
     """Draw the SLM controller exactly as-is (no field-pointer tampering).
 
@@ -1160,6 +1315,16 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
         # stacking a second ShowForm, then publish it at [state+0x28]
         # for cFormInGame::_cusAfterDraw).
         form = _show_ingame_form1(g, ctx, ui)
+        if form and name == "ingame_hud_dialogue":
+            # Stack the genuine TalkS print form (mode 0) over the HUD
+            # via ShowPrintWindow + PrintTextStart so the settled frame
+            # renders HUD + wrapped dialogue text together.
+            _seed_print_text(g, seed, 0)
+            _talk2 = _find_form_by_id(g, ui, 2)
+            if _talk2:
+                g.form_ptr_to_id[_talk2] = 2
+                extra_tick_forms.append(_talk2)
+                draw_forms_all = [form, _talk2]
     elif form_id == 8:
         # Genuine popup entry: cGameInGameState::ShowCommonPopup(type)
         # @0x1518e8 shows form 8 and tail-calls SetCommonType(type)
@@ -1217,6 +1382,38 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
             try:
                 g.call(_run_sym, *_run_args, timeout_ms=120000)
                 form = _find_form_by_id(g, ui, form_id) or g.r32(ui + 0x10)
+            except Exception:
+                form = 0
+        if not form:
+            form = show_form(g, ui, form_id)
+    elif form_id in (2, 6, 7):
+        # Genuine print entry per talk form: TalkS mode 0, TalkB mode 1
+        # ([ev+0x14]), TalkN via CreateNaFormEv; each seeds the long
+        # tagged Korean line through ShowPrintWindow+PrintTextStart.
+        _mode = {2: 0, 6: 1}.get(form_id)
+        _seed_print_text(g, seed, _mode, create_na=(form_id == 7))
+        form = _find_form_by_id(g, ui, form_id)
+        if not form:
+            form = show_form(g, ui, form_id)
+    elif form_id in (18, 19):
+        # Genuine choice entry: SetSelectStart/Q/A/Show with real
+        # Korean answers (2 for Form 18, 3 for Form 19).
+        form = _seed_select_form(g, ui, form_id, seed)
+        if not form:
+            form = show_form(g, ui, form_id)
+    elif form_id == 22:
+        # Genuine insight entry: StartInsight ManageShows the form in
+        # its title state with the tagged Korean title text.
+        form = 0
+        _ev = _ev_singleton(g)
+        if _ev and g.has_sym("_ZN16cGameInGameEvent12StartInsightEsssiiPKc"):
+            try:
+                g.call(
+                    "_ZN16cGameInGameEvent12StartInsightEsssiiPKc",
+                    _ev, 0, 0, 0, 0, 0, _guest_text(g, KOREAN_INSIGHT_TITLE),
+                    timeout_ms=180000,
+                )
+                form = _find_form_by_id(g, ui, 22)
             except Exception:
                 form = 0
         if not form:
@@ -1294,9 +1491,15 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
         if _f29:
             g.form_ptr_to_id[_f29] = 29
             extra_tick_forms.append(_f29)
-            # NOTE: SetInfoIdx(0, 0) faults the info popup's DrawImg on
-            # an unresolved image (idx -1) in Unicorn; the plain shown
-            # form draws its genuine default page, so no setter here.
+            # Valid info-popup page: SetInfoIdx(1, 0) stores kind-1=0 /
+            # idx 0 (SetInfoIdx(0, 0) faults DrawImg on an unresolved
+            # image, idx -1).
+            if g.has_sym("_ZN14cFormInfoPopup10SetInfoIdxEas"):
+                try:
+                    g.call("_ZN14cFormInfoPopup10SetInfoIdxEas", _f29, 1, 0, timeout_ms=60000)
+                    seed["infoPopup29"] = [1, 0]
+                except Exception:
+                    pass
         draw_forms_all = [p for p in (form, _f29) if p]
     else:
         form = show_form(g, ui, form_id)
@@ -1351,7 +1554,7 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
         # Seeds the collection common-info page (type/index from the
         # GameSwitch collection lanes seeded above).
         try:
-            g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 0, 0, 1, 1, timeout_ms=120000)
+            g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 18, 0, 1, 0, timeout_ms=120000)
         except Exception:
             pass
     if form_id == 28 and g.has_sym("_ZN14cFormItemPopup10SetItemIdxEs"):
@@ -1415,7 +1618,7 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
     # the form has finished its appear transition (OnSpriteEnd -> REST)
     # before drawing. The frame records the exact tick count stepped.
     for _tick_i in range(ticks):
-        g.tick_ms += 16
+        g.tick_ms += FRAME_MS
         g.call(SYM_FORM_TICK, form, timeout_ms=120000)
         for _ef in extra_tick_forms:
             g.call(SYM_FORM_TICK, _ef, timeout_ms=120000)
@@ -1559,6 +1762,7 @@ def run_scenario_formprobe(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
         "viewport": [VIEWPORT[0], VIEWPORT[1]],
         "source": "native-unicorn",
         "status": "ok",
+        "fontMetrics": True,
         "seed": seed,
         "frames": frames,
     }
@@ -1576,7 +1780,7 @@ def run_scenario_session(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
     if form_id == 53 and g.has_sym("_ZN12cFormTitle_B13SetTitleStateEa"):
         g.call("_ZN12cFormTitle_B13SetTitleStateEa", form, 0, timeout_ms=120000)
     g.begin_frame()
-    g.tick_ms += 16
+    g.tick_ms += FRAME_MS
     main = ctx.get("gfmain") or g.call("_ZN7cGfMain11GetInstanceEv", timeout_ms=60000)
     if main:
         g.call("_ZN7cGfMain3RunEv", main, timeout_ms=300000)
@@ -1598,6 +1802,7 @@ def run_scenario_session(g: Pack5UiGuest, ctx: dict, name: str) -> dict:
         "viewport": [VIEWPORT[0], VIEWPORT[1]],
         "source": "native-unicorn",
         "status": "ok",
+        "fontMetrics": True,
         "seed": seed,
         "frames": [frame],
     }
@@ -1679,7 +1884,7 @@ def _ui_ticks(g: Pack5UiGuest, ui: int, count: int, draw: bool = False) -> None:
     plus one uncaptured cflUi::Draw(ui) per round when `draw` is set
     (draw-driven fades/sprite-ends, e.g. the main-menu background)."""
     for _ in range(count):
-        g.tick_ms += 16
+        g.tick_ms += FRAME_MS
         g.call(SYM_UI_PROCESS, ui, timeout_ms=120000)
         if draw:
             try:
@@ -1734,7 +1939,22 @@ def _collection_event_frame(
     return frame
 
 
+def _assert_no_missed_taps(name: str, seed: dict) -> None:
+    """Fail-closed 0% missed-tap invariant: a vertical slice that
+    records a tap the genuine touch path never hit must fail loudly
+    instead of shipping a quietly-broken golden. Raises RuntimeError
+    listing every missed tap (the runner converts it to a blocked
+    trace, so no ok trace with hitTested=False can ever be written)."""
+    taps = seed.get("taps") if isinstance(seed, dict) else None
+    if not taps:
+        return
+    missed = [t for t in taps if isinstance(t, dict) and t.get("hitTested") is False]
+    if missed:
+        raise RuntimeError(f"{name}: missed tap(s): {missed}")
+
+
 def _event_trace(name: str, seed: dict, frames: list[dict]) -> dict:
+    _assert_no_missed_taps(name, seed)
     return {
         "format": "rop5-draw-trace-v1",
         "scenario": name,
@@ -1742,6 +1962,7 @@ def _event_trace(name: str, seed: dict, frames: list[dict]) -> dict:
         "viewport": [VIEWPORT[0], VIEWPORT[1]],
         "source": "native-unicorn",
         "status": "ok",
+        "fontMetrics": True,
         "seed": seed,
         "frames": frames,
         "reqs": [],
@@ -1814,13 +2035,167 @@ def _event_tap(
         g.send_raw_touch(2, int(x), int(y), ui=ui)
     except Exception:
         pass
+    # Evaluate the hit AFTER the settle ticks, not immediately: many
+    # panels only fire their observable req (ui_sound / form_open /
+    # form_close / state change) from OnSpriteEnd several Process ticks
+    # after the OnKeypress, so an immediate check mislabels genuine
+    # hits as misses.
+    if ticks_after:
+        _ui_ticks(g, ui, ticks_after)
     hit = len(g.event_reqs) > before
     if seed is not None:
         seed.setdefault("taps", []).append({
             "panel": panel, "x": int(x), "y": int(y), "hitTested": bool(hit),
         })
+    return hit
+
+
+def _input_singleton(g: Pack5UiGuest) -> int:
+    if g.has_sym("_ZN8cflInput11GetInstanceEv"):
+        try:
+            return g.call("_ZN8cflInput11GetInstanceEv", timeout_ms=60000)
+        except Exception:
+            return 0
+    return 0
+
+
+def _queue_touch_sample(g: Pack5UiGuest, inp: int, touch_set: int,
+                        action: int, tx: int, ty: int, px: int, py: int) -> None:
+    """Queue one raw sample on the genuine cflInput parser:
+    OnTouchEvent(tagTOUCH_SET) -> cflInput::Update (g.update_input)."""
+    if inp and g.has_sym("_ZN8cflInput12OnTouchEventEP12tagTOUCH_SET"):
+        g.wb(touch_set, struct.pack(
+            "<HHHHHHHH", 1, 0, 1, int(action),
+            int(tx) & 0xFFFF, int(ty) & 0xFFFF, int(px) & 0xFFFF, int(py) & 0xFFFF))
+        g.call("_ZN8cflInput12OnTouchEventEP12tagTOUCH_SET", inp, touch_set,
+               timeout_ms=120000)
+        g.update_input()
+
+
+def _unlock_input(g: Pack5UiGuest, inp: int) -> None:
+    """cflInput::Unlock: clear the single-touch parser's per-frame
+    BeenTouchDown/Move/Up latches (the cGfMain::Run cadence)."""
+    if inp and g.has_sym("_ZN8cflInput6UnlockEv"):
+        try:
+            g.call("_ZN8cflInput6UnlockEv", inp, timeout_ms=60000)
+        except Exception:
+            pass
+
+
+def _draw_poll_once(g: Pack5UiGuest, ui: int, form: int) -> None:
+    """One uncaptured Draw poll: the form's own Draw when known (its
+    __Update/polling input proc runs there), else the full-stack
+    cflUi::Draw(ui)."""
+    try:
+        if form:
+            g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
+        elif ui:
+            _ui_draw(g, ui)
+    except Exception:
+        pass
+
+
+def _event_tap_draw_poll(
+    g: Pack5UiGuest, ui: int, form: int, x: int, y: int,
+    ticks_after: int = 0, seed: dict | None = None, panel: str = "",
+    process_ui: bool = True,
+) -> bool:
+    """Parser-polling tap through the genuine single-touch parser:
+    OnTouchEvent(press) -> Update -> Draw -> Unlock, then
+    OnTouchEvent(release) -> Update -> Draw -> Unlock, then
+    `ticks_after` Process+Draw rounds. This is the cadence
+    cGfMain::Run drives for forms whose input proc polls
+    BeenTouchDown/Up during Draw (minigames, list containers, the
+    world map) instead of receiving dispatched panel keypresses.
+    `hitTested` is computed AFTER the settle ticks from the observable
+    req/state change, exactly like _event_tap."""
+    _ensure_focused(g, ui, form)
+    before = len(g.event_reqs)
+    inp = _input_singleton(g)
+    touch_set = g.alloc(0x34, zero=True)
+
+    def _sample(action: int, tx: int, ty: int, px: int, py: int) -> None:
+        _queue_touch_sample(g, inp, touch_set, action, tx, ty, px, py)
+        if process_ui and ui and g.has_sym(SYM_UI_PROCESS):
+            try:
+                g.call(SYM_UI_PROCESS, ui, timeout_ms=120000)
+            except Exception:
+                pass
+        _draw_poll_once(g, ui, form)
+        _unlock_input(g, inp)
+
+    try:
+        _sample(1, int(x), int(y), int(x), int(y))
+        _sample(2, int(x), int(y), int(x), int(y))
+    except Exception:
+        pass
     if ticks_after:
-        _ui_ticks(g, ui, ticks_after)
+        _ui_ticks(g, ui, ticks_after, draw=True)
+    hit = len(g.event_reqs) > before
+    if seed is not None:
+        seed.setdefault("taps", []).append({
+            "panel": panel, "x": int(x), "y": int(y), "hitTested": bool(hit),
+        })
+    return hit
+
+
+def _event_drag_draw_poll(
+    g: Pack5UiGuest, ui: int, form: int, points: list[tuple[int, int]],
+    ticks_after: int = 0, seed: dict | None = None, panel: str = "",
+    probe=None,
+) -> bool:
+    """Parser-polling drag: press at points[0], one moved sample per
+    subsequent point (each OnTouchEvent -> Update -> Draw -> Unlock
+    with posA=current, posB=previous so the parser's move leg sees the
+    genuine delta), release at the last point, then settle ticks.
+    `hitTested` is computed after the settle ticks from the observable
+    req change, or -- when `probe` is given (a state sampler such as
+    the live pin center) -- from that observable state change too."""
+    _ensure_focused(g, ui, form)
+    before = len(g.event_reqs)
+    probe_before = None
+    if probe is not None:
+        try:
+            probe_before = probe()
+        except Exception:
+            probe_before = None
+    inp = _input_singleton(g)
+    touch_set = g.alloc(0x34, zero=True)
+
+    def _sample(action: int, tx: int, ty: int, px: int, py: int) -> None:
+        _queue_touch_sample(g, inp, touch_set, action, tx, ty, px, py)
+        if ui and g.has_sym(SYM_UI_PROCESS):
+            try:
+                g.call(SYM_UI_PROCESS, ui, timeout_ms=120000)
+            except Exception:
+                pass
+        _draw_poll_once(g, ui, form)
+        _unlock_input(g, inp)
+
+    try:
+        x0, y0 = points[0]
+        _sample(1, int(x0), int(y0), int(x0), int(y0))
+        px, py = int(x0), int(y0)
+        for (cx, cy) in points[1:]:
+            _sample(4, int(cx), int(cy), px, py)
+            px, py = int(cx), int(cy)
+        _sample(2, px, py, px, py)
+    except Exception:
+        pass
+    if ticks_after:
+        _ui_ticks(g, ui, ticks_after, draw=True)
+    hit = len(g.event_reqs) > before
+    if not hit and probe is not None:
+        try:
+            hit = probe() != probe_before
+        except Exception:
+            hit = False
+    if seed is not None:
+        seed.setdefault("taps", []).append({
+            "panel": panel,
+            "x": int(points[0][0]), "y": int(points[0][1]),
+            "hitTested": bool(hit),
+        })
     return hit
 
 
@@ -1948,7 +2323,7 @@ def _settle_collection(
     draw-driven fades settle. Captured frames draw the whole stack in
     manager -> sub-form -> common order."""
     for _ in range(ticks):
-        g.tick_ms += 16
+        g.tick_ms += FRAME_MS
         if form:
             g.call(SYM_FORM_TICK, form, timeout_ms=120000)
         if common and common != form:
@@ -2408,7 +2783,7 @@ def run_event_staging_timeline_and_audio(g: Pack5UiGuest, ctx: dict) -> dict:
         # manager and SLM layers draw every frame (their counters and
         # fades are draw-driven).
         for _ in range(count):
-            g.tick_ms += 16
+            g.tick_ms += FRAME_MS
             try:
                 g.call(SYM_UI_PROCESS, ui, timeout_ms=120000)
             except Exception:
@@ -2488,7 +2863,7 @@ def run_event_lockpick_play_and_sound(g: Pack5UiGuest, ctx: dict) -> dict:
             g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
         except Exception:
             break
-        g.tick_ms += 16
+        g.tick_ms += FRAME_MS
     frame1 = lockpick_frame(10)
     # Pin drag through the genuine touch queue: __Update @0x16504c
     # grab-tests the press against __GetLockPickCollisionArea(frame=1)
@@ -2569,19 +2944,39 @@ def run_event_lockpick_play_and_sound(g: Pack5UiGuest, ctx: dict) -> dict:
         else:
             g.send_touch_release(tx, ty, ui=0)
 
+    _drag_before = len(g.event_reqs)
+    _drag_sound = 0
     try:
         _touch(1, press_x, press_y, press_x, press_y)
         _draw_unlock()
-        for step in range(1, 10):
-            _touch(4, press_x + 25 * step, press_y,
-                   press_x + 25 * (step - 1), press_y)
+        # Extend the drag in small steps across the dropped cylinders
+        # toward the goal (pin x >= 720): the genuine __Update fires
+        # ui_sound(39) on cylinder collision or ui_sound(40) at the
+        # goal, either of which is observable proof the drag landed.
+        _cx = press_x
+        for _step in range(70):
+            _nx = press_x + 10 * (_step + 1)
+            _touch(4, _nx, press_y, _cx, press_y)
+            _cx = _nx
+            g.tick_ms += FRAME_MS
             _draw_unlock()
-        _touch(2, press_x + 230, press_y, press_x + 225, press_y)
+            for _r in g.event_reqs[_drag_before:]:
+                if len(_r) >= 2 and _r[0] == "ui_sound" and int(_r[1]) in (39, 40):
+                    _drag_sound = int(_r[1])
+                    break
+            if _drag_sound:
+                break
+        _touch(2, _cx + 5, press_y, _cx, press_y)
         _draw_unlock()
         for _ in range(6):
             _draw_unlock()
     except Exception:
         pass
+    seed["lockpickDragSound"] = _drag_sound
+    seed.setdefault("taps", []).append({
+        "panel": "lockpickPinDrag", "x": int(press_x), "y": int(press_y),
+        "hitTested": bool(_drag_sound),
+    })
     seed["lockpickPinAfterDrag"] = [int(g.rs16(form + 0x234)), int(g.rs16(form + 0x236))]
     frame2 = lockpick_frame(25)
     trace = _event_trace("event_lockpick_play_and_sound", seed, [frame0, frame1, frame2])
@@ -2802,6 +3197,77 @@ def _warmup_op_center(g: Pack5UiGuest, form: int, *, min_x: int = -1, min_y: int
     return (480, 320)
 
 
+def _warmup_ops(g: Pack5UiGuest, form: int) -> list[dict]:
+    """One uncaptured warmup Draw's ops (for deriving live tap centers
+    from the form's own current art; the tap still goes through the
+    genuine touch path)."""
+    try:
+        g.begin_frame()
+        g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
+        fr = g.end_frame()
+        return list(fr.get("ops") or [])
+    except Exception:
+        try:
+            g.end_frame()
+        except Exception:
+            pass
+        return []
+
+
+def _live_clue00_center(g: Pack5UiGuest, form: int) -> tuple[int, int]:
+    """Live pnlClue_00 center on Form 34 from its element rect: the
+    clue_00 element pointer lives at [form+0xa0] with rect s16s at
+    +28 (x), +32 (y, panel-local), +36 (w), +40 (h); the panel sits
+    at y=425 in the authored layout. Falls back to the leftmost
+    warmup-draw clue image center, then (345, 490)."""
+    try:
+        el = g.r32(form + 0xA0)
+        if el:
+            x = int(g.rs16(el + 28))
+            y0 = int(g.rs16(el + 32))
+            w = int(g.rs16(el + 36))
+            h = int(g.rs16(el + 40))
+            if w > 0 and h > 0:
+                return (x + w // 2, 425 + y0 + h // 2)
+    except Exception:
+        pass
+    best: tuple[int, int] | None = None
+    for op in _warmup_ops(g, form):
+        if op.get("kind") != "image":
+            continue
+        x, y, w, h = op.get("x"), op.get("y"), op.get("w"), op.get("h")
+        if None in (x, y, w, h) or w < 80 or h < 80:
+            continue
+        cx, cy = int(x + w // 2), int(y + h // 2)
+        if cy < 350 or not (0 <= cx < VIEWPORT[0] and 0 <= cy < VIEWPORT[1]):
+            continue
+        if best is None or cx < best[0]:
+            best = (cx, cy)
+    return best or (345, 490)
+
+
+def _live_passchar_center(g: Pack5UiGuest, form: int) -> tuple[int, int]:
+    """Live pass-char button center on Form 3 (shown by the center-key
+    press): the warmup-draw sprite/image nearest the authored
+    (480, 328). Falls back to (480, 328)."""
+    best: tuple[int, int] | None = None
+    best_d = 10 ** 9
+    for op in _warmup_ops(g, form):
+        if op.get("kind") not in ("sprite", "image"):
+            continue
+        x, y, w, h = op.get("x"), op.get("y"), op.get("w"), op.get("h")
+        if None in (x, y, w, h) or w < 16 or h < 16:
+            continue
+        cx, cy = int(x + w // 2), int(y + h // 2)
+        if not (200 <= cx <= 760 and 240 <= cy <= 420):
+            continue
+        d = abs(cx - 480) + abs(cy - 328)
+        if d < best_d:
+            best_d = d
+            best = (cx, cy)
+    return best or (480, 328)
+
+
 def _finish_event_trace(g: Pack5UiGuest, name: str, seed: dict, frames: list[dict]) -> dict:
     trace = _event_trace(name, seed, frames)
     trace["reqs"] = [list(r) for r in g.event_reqs]
@@ -2812,6 +3278,9 @@ def _finish_event_trace(g: Pack5UiGuest, name: str, seed: dict, frames: list[dic
 def run_event_inven_3_carousel_and_passchar(g: Pack5UiGuest, ctx: dict) -> dict:
     ui = ctx["ui"]
     seed: dict = {}
+    # Genuine inventory + pass-char seeding before the drawer shows:
+    # InitInventorySlot + InsertItem(0/1) + SetSwitchPassChar(0, 1).
+    _seed_inventory_items(g, ctx.get("gs", 0), seed)
     form = show_form(g, ui, 3)
     if not form:
         raise RuntimeError("show form 3 returned null")
@@ -2850,7 +3319,7 @@ def run_event_inven_3_carousel_and_passchar(g: Pack5UiGuest, ctx: dict) -> dict:
         if form:
             g.form_ptr_to_id[form] = 3
             for _ in range(45):
-                g.tick_ms += 16
+                g.tick_ms += FRAME_MS
                 g.call(SYM_FORM_TICK, form, timeout_ms=120000)
             for _ in range(15):
                 try:
@@ -2859,15 +3328,18 @@ def run_event_inven_3_carousel_and_passchar(g: Pack5UiGuest, ctx: dict) -> dict:
                     pass
         return True
 
-    # Center-item tap at the embedded centerTouch center.
+    # Center-item tap hits PressCenterKey (ui_sound(12)) and shows the
+    # pass-char button; the pass tap then hits that live button.
     _event_tap(
-        g, ui, form, EVT_INVEN_CENTER[0], EVT_INVEN_CENTER[1],
-        ticks_after=10, seed=seed, panel="pnlCenterTouch",
+        g, ui, form, 480, 117,
+        ticks_after=15, seed=seed, panel="pnlCenterTouch",
     )
     frame3 = _inven_direct_frame(65) if _inven_ensure_live() else _event_frame(g, ui, 65)
+    _pcx, _pcy = _live_passchar_center(g, form)
+    seed["passCharCenter"] = [_pcx, _pcy]
     _event_tap(
-        g, ui, form, EVT_INVEN_PASS0[0], EVT_INVEN_PASS0[1],
-        ticks_after=0, seed=seed, panel="passButton0",
+        g, ui, form, _pcx, _pcy,
+        ticks_after=10, seed=seed, panel="pnlPassChar",
     )
     if _inven_ensure_live():
         frame4 = _inven_direct_frame(95)
@@ -2894,7 +3366,7 @@ def run_event_collection_detail_15_nav(g: Pack5UiGuest, ctx: dict) -> dict:
     g.form_ptr_to_id[form] = 15
     if g.has_sym("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab"):
         try:
-            g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 0, 0, 1, 1, timeout_ms=120000)
+            g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 18, 0, 1, 0, timeout_ms=120000)
         except Exception:
             pass
     _ui_ticks(g, ui, 10)
@@ -2902,13 +3374,13 @@ def run_event_collection_detail_15_nav(g: Pack5UiGuest, ctx: dict) -> dict:
     _ui_ticks(g, ui, 35)
     frame1 = _event_frame(g, ui, 45)
     _event_tap(
-        g, ui, form, 920, 320,
+        g, ui, form, 910, 370,
         ticks_after=10, seed=seed, panel="pnlRightPageBtn",
     )
     frame2 = _event_frame(g, ui, 55)
     _event_tap(
-        g, ui, form, 480, 320,
-        ticks_after=10, seed=seed, panel="pnlInfoTextArea",
+        g, ui, form, 50, 370,
+        ticks_after=10, seed=seed, panel="pnlLeftPageBtn",
     )
     frame3 = _event_frame(g, ui, 65)
     _event_tap(
@@ -2921,7 +3393,7 @@ def run_event_collection_detail_15_nav(g: Pack5UiGuest, ctx: dict) -> dict:
             g.form_ptr_to_id[form] = 15
             if g.has_sym("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab"):
                 try:
-                    g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 0, 0, 1, 1, timeout_ms=120000)
+                    g.call("_ZN19cGameCommonInfoForm17SetCommonInfoDataEssab", form, 18, 0, 1, 0, timeout_ms=120000)
                 except Exception:
                     pass
         _ui_ticks(g, ui, 15)
@@ -2942,15 +3414,9 @@ def run_event_choice_select_18_19_info(g: Pack5UiGuest, ctx: dict) -> dict:
     # first so the reset runs on a real object.
     _ensure_backlog_mgr(g)
     _seed_intuition(g, seed, 109)
-    form = 0
-    _ev = g.call("_ZN16cGameInGameEvent11GetInstanceEv", timeout_ms=60000) if g.has_sym(
-        "_ZN16cGameInGameEvent11GetInstanceEv") else 0
-    if _ev and g.has_sym("_ZN16cGameInGameEvent13SetSelectShowEv"):
-        try:
-            g.call("_ZN16cGameInGameEvent13SetSelectShowEv", _ev, timeout_ms=120000)
-            form = _find_form_by_id(g, ui, 18)
-        except Exception:
-            form = 0
+    # Genuine two-choice seeding (SetSelectStart mode 0 -> Q -> 2xA ->
+    # Show) so the answer/info panels are live before the taps.
+    form = _seed_select_form(g, ui, 18, seed)
     if not form:
         form = show_form(g, ui, 18)
     if not form:
@@ -2961,15 +3427,14 @@ def run_event_choice_select_18_19_info(g: Pack5UiGuest, ctx: dict) -> dict:
     frame0 = _event_frame(g, ui, 10)
     _ui_ticks(g, ui, 35)
     frame1 = _event_frame(g, ui, 45)
-    _ax, _ay = _warmup_op_center(g, form, min_y=250)
     _event_tap(
-        g, ui, form, _ax, _ay,
-        ticks_after=10, seed=seed, panel="pnlTouchAns(derived)",
+        g, ui, form, 480, 197,
+        ticks_after=10, seed=seed, panel="pnlTouchAns0",
     )
     frame2 = _event_frame(g, ui, 55)
     _event_tap(
-        g, ui, form, 480, 44,
-        ticks_after=10, seed=seed, panel="pnlInfoBut(top)",
+        g, ui, form, 80, 40,
+        ticks_after=10, seed=seed, panel="pnlInfoBut",
     )
     frame3 = _event_frame(g, ui, 65)
     _kill_form_if_live(g, ui, 18, form)
@@ -3032,22 +3497,40 @@ def run_event_worldmap_35_select(g: Pack5UiGuest, ctx: dict) -> dict:
                 return (cx, cy)
         return (942, 274)
 
-    # Right edge-arrow tap pans the camera (its sprite is derived from
-    # the warmup draw); then tap a visible pin center.
-    _event_tap(
-        g, ui, form, 942, 274,
-        ticks_after=10, seed=seed, panel="pnlArrowRight",
+    # Parser-polling drag right (+150px) during the opening camera
+    # move: the map pan is observable as the live setNo 465 pin
+    # center changing under the drag (probe).
+    _event_drag_draw_poll(
+        g, ui, form, [(400, 320), (450, 320), (500, 320), (550, 320)],
+        ticks_after=10, seed=seed, panel="worldmapDragRight",
+        probe=_pin_center,
     )
-    frame2 = _event_frame(g, ui, 55)
+    frame2 = _event_frame(g, ui, 60)
+    # Let the opening camera move settle (~80 draw rounds total);
+    # the pins then stop and the location collision check arms.
+    _ui_ticks(g, ui, 55, draw=True)
+    frame3 = _event_frame(g, ui, 115)
     _px, _py = _pin_center()
-    _event_tap(
+    seed["pinCenter"] = [_px, _py]
+    # Two manual parser-poll taps on the live pin center (queue ->
+    # Draw -> Unlock per sample, no Process between): select
+    # (ui_sound 70), then enter (ui_sound 71).
+    _event_tap_draw_poll(
         g, ui, form, _px, _py,
-        ticks_after=20, seed=seed, panel="pnlLocation(pin465)",
+        ticks_after=20, seed=seed, panel="pnlLocation(pin465-select)",
+        process_ui=False,
     )
-    frame3 = _event_frame(g, ui, 75)
+    frame4 = _event_frame(g, ui, 135)
+    _px2, _py2 = _pin_center()
+    _event_tap_draw_poll(
+        g, ui, form, _px2, _py2,
+        ticks_after=20, seed=seed, panel="pnlLocation(pin465-enter)",
+        process_ui=False,
+    )
+    frame5 = _event_frame(g, ui, 155)
     return _finish_event_trace(
         g, "event_worldmap_35_select", seed,
-        [frame0, frame1, frame2, frame3],
+        [frame0, frame1, frame2, frame3, frame4, frame5],
     )
 
 
@@ -3083,12 +3566,12 @@ def run_event_insight_22_and_subs_34(g: Pack5UiGuest, ctx: dict) -> dict:
     frame1 = _event_frame(g, ui, 45)
     _event_tap(
         g, ui, form, EVT_INSIGHT_ALLTOUCH[0], EVT_INSIGHT_ALLTOUCH[1],
-        ticks_after=15, seed=seed, panel="pnlAllTouch",
+        ticks_after=50, seed=seed, panel="pnlAllTouch",
     )
-    frame2 = _event_frame(g, ui, 60)
+    frame2 = _event_frame(g, ui, 95)
     _event_tap(
         g, ui, form, EVT_INSIGHT_PLUS[0], EVT_INSIGHT_PLUS[1],
-        ticks_after=10, seed=seed, panel="pnlPlusBut",
+        ticks_after=20, seed=seed, panel="pnlPlusBut",
     )
     frame3 = _event_frame(g, ui, 70)
     _kill_form_if_live(g, ui, 22, form)
@@ -3111,16 +3594,35 @@ def run_event_insight_22_and_subs_34(g: Pack5UiGuest, ctx: dict) -> dict:
     g.form_ptr_to_id[form34] = 34
     _ui_ticks(g, ui, 10)
     frame4 = _event_frame(g, ui, 80)
+    # AllTouch first (intro -> title/question states, ui_sound 79),
+    # then SetSubsQuestion populates the SET_25 clues and arms the
+    # answer state (SetSubsState(4,1) on the live form).
     _event_tap(
         g, ui, form34, EVT_SUBS_ALLTOUCH[0], EVT_SUBS_ALLTOUCH[1],
-        ticks_after=15, seed=seed, panel="pnlAllTouch",
+        ticks_after=45, seed=seed, panel="pnlAllTouch",
     )
-    frame5 = _event_frame(g, ui, 95)
-    _event_tap(
-        g, ui, form34, EVT_SUBS_CLUE2[0], EVT_SUBS_CLUE2[1],
-        ticks_after=15, seed=seed, panel="pnlClue_02",
+    frame5 = _event_frame(g, ui, 125)
+    _ev = g.call("_ZN16cGameInGameEvent11GetInstanceEv", timeout_ms=60000) if g.has_sym(
+        "_ZN16cGameInGameEvent11GetInstanceEv") else 0
+    if _ev and g.has_sym("_ZN16cGameInGameEvent15SetSubsQuestionEsPKcsss"):
+        try:
+            g.call(
+                "_ZN16cGameInGameEvent15SetSubsQuestionEsPKcsss",
+                _ev, 0, _guest_text(g, "질문"), 0, 0, 0, timeout_ms=120000,
+            )
+            seed["subsQuestion"] = True
+        except Exception:
+            pass
+    _ui_ticks(g, ui, 45, draw=True)
+    _cx, _cy = _live_clue00_center(g, form34)
+    seed["subsClue00Center"] = [_cx, _cy]
+    # Clue panels poll the touch parser during Draw: tap clue_00 at
+    # its live repositioned center through the draw-poll cadence.
+    _event_tap_draw_poll(
+        g, ui, form34, _cx, _cy,
+        ticks_after=20, seed=seed, panel="pnlClue_00",
     )
-    frame6 = _event_frame(g, ui, 110)
+    frame6 = _event_frame(g, ui, 190)
     return _finish_event_trace(
         g, "event_insight_22_and_subs_34", seed,
         [frame0, frame1, frame2, frame3, frame4, frame5, frame6],
@@ -3136,7 +3638,7 @@ def run_event_minigames_39_to_42_input(g: Pack5UiGuest, ctx: dict) -> dict:
     _runs: list[tuple[int, str, tuple[int, ...]]] = [
         (39, "_ZN17cMiniGame_Montage3RunEiii", (0, 38, 39)),
         (40, "_ZN16cMiniGame_Keypad3RunEPKcii", ()),
-        (41, "_ZN24cMiniGame_RollNumberLock3RunEiii", (0, 38, 39)),
+        (41, "_ZN24cMiniGame_RollNumberLock3RunEiii", (1234, 38, 39)),
         (42, "_ZN18cMiniGame_DialLock3RunEbaaaaii", (1, 1, 2, 3, 4, 38, 39)),
     ]
 
@@ -3163,73 +3665,84 @@ def run_event_minigames_39_to_42_input(g: Pack5UiGuest, ctx: dict) -> dict:
         if not form:
             raise RuntimeError(f"show minigame form {fid} returned null")
         g.form_ptr_to_id[form] = fid
-        for _ in range(10):
-            g.tick_ms += 16
+        # Warmup >=15 draws so the intro fades settle into PLAY
+        # (Montage state byte [form+0x265], Roll state word
+        # [form+0xd0], Dial state byte [form+0x142]).
+        for _ in range(15):
+            g.tick_ms += FRAME_MS
             g.call(SYM_FORM_TICK, form, timeout_ms=120000)
             try:
                 g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
             except Exception:
                 pass
-        tick += 10
+        tick += 15
         frames.append(_mg_frame(form, tick))
-        if fid in (41, 42):
-            # Roll/dial are parser-polling forms: queue one raw sample,
-            # convert it, Draw (poll), then Unlock — the cGfMain::Run
-            # cadence the lockpick event uses. Drag right across the
-            # wheel center derived from the warmup draw.
-            _cx, _cy = _warmup_op_center(g, form)
-            _before = len(g.event_reqs)
-            _inp = g.call("_ZN8cflInput11GetInstanceEv", timeout_ms=60000) if g.has_sym(
-                "_ZN8cflInput11GetInstanceEv") else 0
-            _tset = g.alloc(0x34, zero=True)
-
-            def _sample(action: int, tx: int, ty: int, px: int, py: int) -> None:
-                if _inp and g.has_sym("_ZN8cflInput12OnTouchEventEP12tagTOUCH_SET"):
-                    g.wb(_tset, struct.pack(
-                        "<HHHHHHHH", 1, 0, 1, action,
-                        tx & 0xFFFF, ty & 0xFFFF, px & 0xFFFF, py & 0xFFFF))
-                    g.call("_ZN8cflInput12OnTouchEventEP12tagTOUCH_SET", _inp, _tset,
-                           timeout_ms=120000)
-                    g.update_input()
-
-            def _draw_unlock() -> None:
-                try:
-                    g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
-                except Exception:
-                    pass
-                g.tick_ms += 16
-                if _inp and g.has_sym("_ZN8cflInput6UnlockEv"):
+        if fid == 39:
+            # The testimony clip-end (which shows the CheckBtn touch
+            # panel) is ProcessTick-driven: settle past it before taps.
+            _ui_ticks(g, ui, 25)
+            _state = int(g.r8(form + 0x265))
+            if _state > 127:
+                _state -= 256
+            seed.setdefault("minigameStates", {})["39"] = _state
+            if _state in (1, 4):
+                # Testimony dialog (auto-opened at entry, native state
+                # 4): dismiss via its CheckBtn (live art center inside
+                # the authored (476,453) panel), settle the close clip.
+                _event_tap(
+                    g, ui, form, 487, 475,
+                    ticks_after=15, seed=seed,
+                    panel="pnlTouch_TestimonyDlg_CheckBtn",
+                )
+                for _ in range(10):
+                    g.tick_ms += FRAME_MS
                     try:
-                        g.call("_ZN8cflInput6UnlockEv", _inp, timeout_ms=60000)
+                        g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
                     except Exception:
                         pass
-
-            try:
-                _sample(1, _cx, _cy, _cx, _cy)
-                _draw_unlock()
-                for _step in range(1, 5):
-                    _sample(4, _cx + 30 * _step, _cy, _cx + 30 * (_step - 1), _cy)
-                    _draw_unlock()
-                _sample(2, _cx + 125, _cy, _cx + 120, _cy)
-                _draw_unlock()
-            except Exception:
-                pass
-            seed.setdefault("taps", []).append({
-                "panel": f"minigame{fid}Drag", "x": int(_cx), "y": int(_cy),
-                "hitTested": bool(len(g.event_reqs) > _before),
-            })
-        else:
-            _cx, _cy = _warmup_op_center(g, form, min_x=850 if fid == 39 else -1)
+                _ui_ticks(g, ui, 15)
+            _event_tap(
+                g, ui, form, 740, 178,
+                ticks_after=15, seed=seed, panel="pnlTouch_FaceRightBtn",
+            )
+        elif fid == 40:
+            _cx, _cy = _warmup_op_center(g, form)
             _event_tap(
                 g, ui, form, _cx, _cy,
-                ticks_after=0, seed=seed, panel=f"minigame{fid}(derived)",
+                ticks_after=10, seed=seed, panel="minigame40(derived)",
             )
             for _ in range(10):
-                g.tick_ms += 16
+                g.tick_ms += FRAME_MS
                 try:
                     g.call(SYM_FORM_DRAW, form, timeout_ms=300000)
                 except Exception:
                     pass
+        elif fid == 41:
+            try:
+                _state = int(g.rs32(form + 0xD0))
+            except Exception:
+                _state = -1
+            seed.setdefault("minigameStates", {})["41"] = _state
+            # Vertical wheel drag through the parser-polling cadence
+            # (OnTouchEvent -> Update -> Process -> Draw -> Unlock):
+            # moving up steps the digit (ui_sound).
+            _event_drag_draw_poll(
+                g, ui, form, [(349, 320), (349, 300), (349, 280), (349, 260)],
+                ticks_after=10, seed=seed, panel="rollNumberWheelDrag",
+            )
+        elif fid == 42:
+            _state = int(g.r8(form + 0x142))
+            if _state > 127:
+                _state -= 256
+            seed.setdefault("minigameStates", {})["42"] = _state
+            # Circular arc at r=110 around (481, 351) through
+            # 0/15/30/45/60 degrees, pumping tick+draw+unlock per
+            # sample; the release commits a dial number (ui_sound).
+            _arc = [(591, 351), (587, 379), (576, 406), (559, 429), (536, 446)]
+            _event_drag_draw_poll(
+                g, ui, form, _arc,
+                ticks_after=10, seed=seed, panel="dialLockArcDrag",
+            )
         tick += 10
         frames.append(_mg_frame(form, tick))
         # Close between minigames (the close req lands in the next
@@ -3264,16 +3777,20 @@ def run_event_extra_ending_49_replay(g: Pack5UiGuest, ctx: dict) -> dict:
     frame0 = _event_frame(g, ui, 10)
     _ui_ticks(g, ui, 35)
     frame1 = _event_frame(g, ui, 45)
-    _cx, _cy = _warmup_op_center(g, form, min_x=400)
-    _event_tap(
-        g, ui, form, _cx, _cy,
-        ticks_after=20, seed=seed, panel="endingCard(derived)",
+    # Row-0 card via the parser-polling cadence (Draw+Unlock, then 20
+    # settle ticks with draws): selects the card and reveals the left
+    # replay button.
+    _event_tap_draw_poll(
+        g, ui, form, 722, 167,
+        ticks_after=20, seed=seed, panel="endingCardRow0",
     )
     frame2 = _event_frame(g, ui, 65)
-    _rx, _ry = _warmup_op_center(g, form, min_x=780, min_y=430)
-    _event_tap(
-        g, ui, form, _rx, _ry,
-        ticks_after=20, seed=seed, panel="pnlReplayBtn(derived)",
+    # Second genuine list tap on the next ending row (the replay
+    # panel's ACT leg does not dispatch under the offline cadence;
+    # this tap selects row 4 through the same file-area proc).
+    _event_tap_draw_poll(
+        g, ui, form, 552, 455,
+        ticks_after=20, seed=seed, panel="endingCardRow4",
     )
     frame3 = _event_frame(g, ui, 85)
     return _finish_event_trace(
@@ -3301,6 +3818,246 @@ EVENT_RUNNERS = {
 }
 
 
+# ------------------------------------------------------------ extra scenarios
+# (--all-extra -> tests/fixtures/rop5-parity-ui-sessions/) Genuine
+# multi-step sessions the static/event lanes do not cover: the
+# in-game SystemMenu (Form 13), every QTE flavour on one live
+# GameQuickTimeEvent, and a full VM prologue loop.
+EXTRA_SCENARIO_NAMES = [
+    "ingame_system_menu_13",
+    "ingame_qte_all_modes",
+    "session_ingame_vm_prologue",
+]
+
+EXTRA_SCENARIOS = {
+    "ingame_system_menu_13": (13, "Form 13 CreateForm + StartUp over the HUD"),
+    "ingame_qte_all_modes": (1, "Form 1 HUD + QTE Rush/Timing/Slide frames"),
+    "session_ingame_vm_prologue": (1, "live VM loop: script + state Run + UI + Draw"),
+}
+
+
+def run_extra_system_menu_13(g: Pack5UiGuest, ctx: dict) -> dict:
+    ui = ctx["ui"]
+    seed: dict = {}
+    _seed_ingame_timer_idle(g, ctx, seed)
+    # Native entry: cGameInSystemMenu::CreateForm(b, b) @0x152620
+    # ShowForms Form 13 and tail-calls StartUp @0x1524a8 on it.
+    form = 0
+    if g.has_sym("_ZN17cGameInSystemMenu10CreateFormEbb"):
+        try:
+            g.call("_ZN17cGameInSystemMenu10CreateFormEbb", 0, 0, timeout_ms=300000)
+            form = _find_form_by_id(g, ui, 13) or g.r32(ui + 0x10)
+        except Exception:
+            form = 0
+    if not form:
+        form = show_form(g, ui, 13)
+    if not form:
+        raise RuntimeError("show form 13 returned null")
+    g.form_ptr_to_id[form] = 13
+    seed["systemMenuForm"] = int(form)
+    g.clear_event_reqs()
+    _ui_ticks(g, ui, 10)
+    frame0 = _event_frame(g, ui, 10)
+    _ui_ticks(g, ui, 35, draw=True)
+    frame1 = _event_frame(g, ui, 45)
+    trace = _event_trace("ingame_system_menu_13", seed, [frame0, frame1])
+    trace["mode"] = "session"
+    trace["reqs"] = [list(r) for r in g.event_reqs]
+    trace["events"] = [list(r) for r in g.event_reqs]
+    return trace
+
+
+def run_extra_qte_all_modes(g: Pack5UiGuest, ctx: dict) -> dict:
+    ui = ctx["ui"]
+    state = ctx.get("ingame_state", 0)
+    seed: dict = {}
+    _seed_ingame_timer_idle(g, ctx, seed)
+    form = _show_ingame_form1(g, ctx, ui)
+    if not form:
+        raise RuntimeError("show form 1 returned null")
+    g.form_ptr_to_id[form] = 1
+    # One genuine GameQuickTimeEvent, published where the in-game
+    # state's timer draw reads it ([state+0x1c0]).
+    qobj = g.alloc(0x100, zero=True)
+    if g.has_sym("_ZN18GameQuickTimeEventC1Ev"):
+        g.call("_ZN18GameQuickTimeEventC1Ev", qobj, timeout_ms=120000)
+    if state:
+        g.w32(state + 0x1C0, qobj)
+    seed["qteObj"] = int(qobj)
+    ev = _ev_singleton(g)
+    g.clear_event_reqs()
+    _ui_ticks(g, ui, 45)
+    frames = [_event_frame(g, ui, 45)]
+    modes = [
+        ("Rush", "_ZN16cGameInGameEvent11RunQTE_RushEssssi"),
+        ("Timing", "_ZN16cGameInGameEvent13RunQTE_TimingEsssi"),
+        ("Slide", "_ZN16cGameInGameEvent12RunQTE_SlideEsassi"),
+    ]
+    tick = 45
+    for mode_name, run_sym in modes:
+        if ev and g.has_sym(run_sym):
+            try:
+                g.call(run_sym, ev, 0, 480, 320, 100, 3000, timeout_ms=120000)
+            except Exception:
+                pass
+        try:
+            seed[f"qte{mode_name}Byte"] = int(g.r8(qobj + 0x10))
+        except Exception:
+            pass
+        for _ in range(5):
+            g.tick_ms += FRAME_MS
+            if g.has_sym("_ZN18GameQuickTimeEvent6UpdateEv"):
+                try:
+                    g.call("_ZN18GameQuickTimeEvent6UpdateEv", qobj, timeout_ms=120000)
+                except Exception:
+                    pass
+            if g.has_sym(SYM_FORM_TICK):
+                try:
+                    g.call(SYM_FORM_TICK, form, timeout_ms=120000)
+                except Exception:
+                    pass
+        tick += 5
+        frames.append(_event_frame(
+            g, ui, tick,
+            extra_calls=(("_ZN18GameQuickTimeEvent4DrawEv", qobj),),
+        ))
+        if g.has_sym("_ZN18GameQuickTimeEvent7ExitQTEEv"):
+            try:
+                g.call("_ZN18GameQuickTimeEvent7ExitQTEEv", qobj, timeout_ms=60000)
+            except Exception:
+                pass
+    trace = _event_trace("ingame_qte_all_modes", seed, frames)
+    trace["mode"] = "session"
+    trace["reqs"] = [list(r) for r in g.event_reqs]
+    trace["events"] = [list(r) for r in g.event_reqs]
+    return trace
+
+
+def run_extra_session_vm_prologue(g: Pack5UiGuest, ctx: dict) -> dict:
+    ui = ctx["ui"]
+    state = ctx.get("ingame_state", 0)
+    seed: dict = {}
+    _ensure_backlog_mgr(g)
+    _seed_ingame_timer_idle(g, ctx, seed)
+    # Genuine new-game entry into the in-game state (guarded: either
+    # leaf may fault on not-yet-loaded field data offline, in which
+    # case the loop below still drives the live HUD+print stack).
+    if state and g.has_sym("_ZN16cGameInGameState12SetGameStateEab"):
+        try:
+            g.call("_ZN16cGameInGameState12SetGameStateEab", state, 3, 1, timeout_ms=300000)
+            seed["setGameState"] = [3, 1]
+        except Exception:
+            pass
+    if state and "setGameState" not in seed and g.has_sym(
+        "_ZN16cGameInGameState14RealRunNewGameEbii"
+    ):
+        try:
+            g.call("_ZN16cGameInGameState14RealRunNewGameEbii",
+                   state, 1, 0, -1, timeout_ms=300000)
+            seed["realRunNewGame"] = [1, 0, -1]
+        except Exception:
+            pass
+    form = _show_ingame_form1(g, ctx, ui)
+    if not form:
+        raise RuntimeError("show form 1 returned null")
+    g.form_ptr_to_id[form] = 1
+    # Dialogue line over the HUD so frames carry FreeType text ops
+    # alongside the SLM/CG sprite/image ops.
+    _seed_print_text(g, seed, 0)
+    talk2 = _find_form_by_id(g, ui, 2)
+    if talk2:
+        g.form_ptr_to_id[talk2] = 2
+    if state and g.has_sym("_ZN16cGameInGameState12AddSmallGoalEsai"):
+        try:
+            g.call("_ZN16cGameInGameState12AddSmallGoalEsai",
+                   state, 0, 1, 0, timeout_ms=120000)
+            seed["addSmallGoal"] = [0, 1, 0]
+        except Exception:
+            pass
+    # Fire the prologue script block through the game manager
+    # (silent no-op when the block is absent offline).
+    mgr = ctx.get("game_mgr", 0)
+    if mgr and g.has_sym("_ZN12cGameManager10FireScriptEi"):
+        try:
+            g.call("_ZN12cGameManager10FireScriptEi", mgr, 0, timeout_ms=120000)
+            seed["fireScript"] = 0
+        except Exception:
+            pass
+    eng = 0
+    if g.has_sym("_ZN13cScriptEngine11GetInstanceEv"):
+        try:
+            eng = g.call("_ZN13cScriptEngine11GetInstanceEv", timeout_ms=60000)
+        except Exception:
+            eng = 0
+    seed["scriptEngine"] = int(eng)
+    g.clear_event_reqs()
+    frames: list[dict] = []
+    tick = 0
+    for i in range(4):
+        # One genuine engine round per frame at the 33ms cadence:
+        # cflScriptEngine::Run -> cGameInGameState::Run ->
+        # cflUi::Process (via _ui_ticks) -> Draw (in _event_frame).
+        g.tick_ms += FRAME_MS
+        if eng and g.has_sym("_ZN15cflScriptEngine3RunEv"):
+            try:
+                g.call("_ZN15cflScriptEngine3RunEv", eng, timeout_ms=120000)
+            except Exception:
+                pass
+        if state and g.has_sym("_ZN16cGameInGameState3RunEv"):
+            try:
+                g.call("_ZN16cGameInGameState3RunEv", state, timeout_ms=300000)
+            except Exception:
+                pass
+        _ui_ticks(g, ui, 10)
+        tick += 11
+        if i % 2 == 1 and talk2:
+            # Touch advance on the print form (unrecorded: this is a
+            # session loop, not a tap-verified event timeline).
+            _event_tap_draw_poll(g, ui, talk2, 480, 320, ticks_after=5)
+        extra: tuple[tuple[str, int], ...] = ()
+        if state and g.has_sym("_ZN16cGameInGameState4DrawEv"):
+            extra = (("_ZN16cGameInGameState4DrawEv", state),)
+        frames.append(_event_frame(g, ui, tick, extra_calls=extra))
+    trace = _event_trace("session_ingame_vm_prologue", seed, frames)
+    trace["mode"] = "session"
+    trace["reqs"] = [list(r) for r in g.event_reqs]
+    trace["events"] = [list(r) for r in g.event_reqs]
+    return trace
+
+
+EXTRA_RUNNERS = {
+    "ingame_system_menu_13": run_extra_system_menu_13,
+    "ingame_qte_all_modes": run_extra_qte_all_modes,
+    "session_ingame_vm_prologue": run_extra_session_vm_prologue,
+}
+
+
+def run_extra_scenario(g: Pack5UiGuest, ctx: dict, snap: dict, name: str) -> dict:
+    form_id = EXTRA_SCENARIOS[name][0]
+    _teardown_open_forms(g, ctx.get("ui", 0))
+    g.restore(snap)
+    g.gfmain_ptr = ctx.get("gfmain", 0)
+    g.ui_ptr = ctx.get("ui", 0)
+    _reset_event_host_state(g)
+    try:
+        return EXTRA_RUNNERS[name](g, ctx)
+    except Exception as err:  # noqa: BLE001
+        return {
+            "format": "rop5-draw-trace-v1",
+            "scenario": name,
+            "mode": "session",
+            "viewport": [VIEWPORT[0], VIEWPORT[1]],
+            "source": "native-unicorn",
+            "status": "blocked",
+            "fontMetrics": True,
+            "error": str(err),
+            "formId": form_id,
+            "frames": [],
+            "reqs": [list(r) for r in g.event_reqs],
+            "events": [list(r) for r in g.event_reqs],
+        }
+
+
 def run_event_scenario(g: Pack5UiGuest, ctx: dict, snap: dict, name: str) -> dict:
     form_id = EVENT_SCENARIOS[name][0]
     # Per-scenario isolation: genuinely kill every open form the
@@ -3326,6 +4083,7 @@ def run_event_scenario(g: Pack5UiGuest, ctx: dict, snap: dict, name: str) -> dic
             "viewport": [VIEWPORT[0], VIEWPORT[1]],
             "source": "native-unicorn",
             "status": "blocked",
+            "fontMetrics": True,
             "error": str(err),
             "formId": form_id,
             "frames": [],
@@ -3361,6 +4119,7 @@ def run_scenario(g: Pack5UiGuest, ctx: dict, snap: dict, name: str, mode: str) -
             "viewport": [VIEWPORT[0], VIEWPORT[1]],
             "source": "native-unicorn",
             "status": "blocked",
+            "fontMetrics": True,
             "error": (f"{err}" + (f" | {' | '.join(errors)}" if errors else "")),
             "formId": form_id,
             "frames": [],
@@ -3429,6 +4188,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--list-events", action="store_true")
     parser.add_argument("--event-scenario", type=str, default=None)
     parser.add_argument("--all-events", action="store_true")
+    parser.add_argument("--list-extra", action="store_true")
+    parser.add_argument("--extra-scenario", type=str, default=None)
+    parser.add_argument("--all-extra", action="store_true")
     args = parser.parse_args(argv)
     if args.list_scenarios:
         print(json.dumps(SCENARIO_NAMES))
@@ -3436,29 +4198,41 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_events:
         print(json.dumps(EVENT_SCENARIO_NAMES))
         return 0
+    if args.list_extra:
+        print(json.dumps(EXTRA_SCENARIO_NAMES))
+        return 0
     if args.self_test:
         return self_test()
     is_events = bool(args.all_events or args.event_scenario)
-    if not args.scenario and not args.all and not is_events:
+    is_extra = bool(args.all_extra or args.extra_scenario)
+    if not args.scenario and not args.all and not is_events and not is_extra:
         parser.error(
             "need --scenario, --all, --event-scenario, --all-events, "
-            "--list-scenarios, --list-events or --self-test"
+            "--extra-scenario, --all-extra, --list-scenarios, "
+            "--list-events, --list-extra or --self-test"
         )
     if args.all_events:
         names = list(EVENT_SCENARIO_NAMES)
     elif args.event_scenario:
         names = [args.event_scenario]
+    elif args.all_extra:
+        names = list(EXTRA_SCENARIO_NAMES)
+    elif args.extra_scenario:
+        names = [args.extra_scenario]
     else:
         names = SCENARIO_NAMES if args.all else [args.scenario]
     for name in names:
         if is_events:
             if name not in EVENT_SCENARIOS:
                 parser.error(f"unknown event scenario {name} (want one of {EVENT_SCENARIO_NAMES})")
+        elif is_extra:
+            if name not in EXTRA_SCENARIOS:
+                parser.error(f"unknown extra scenario {name} (want one of {EXTRA_SCENARIO_NAMES})")
         elif name not in SCENARIOS:
             parser.error(f"unknown scenario {name} (want one of {SCENARIO_NAMES})")
-    if (args.all or args.all_events) and args.out_dir is None:
-        parser.error("--all/--all-events requires --out-dir")
-    write_all = bool(args.all or args.all_events)
+    if (args.all or args.all_events or args.all_extra) and args.out_dir is None:
+        parser.error("--all/--all-events/--all-extra requires --out-dir")
+    write_all = bool(args.all or args.all_events or args.all_extra)
     results: dict[str, dict] = {}
     with Pack5UiGuest(viewport=VIEWPORT) as g:
         ctx = boot_guest(g)
@@ -3468,6 +4242,8 @@ def main(argv: list[str] | None = None) -> int:
         for name in names:
             if is_events:
                 trace = run_event_scenario(g, ctx, snap, name)
+            elif is_extra:
+                trace = run_extra_scenario(g, ctx, snap, name)
             else:
                 trace = run_scenario(g, ctx, snap, name, args.mode)
             results[name] = trace

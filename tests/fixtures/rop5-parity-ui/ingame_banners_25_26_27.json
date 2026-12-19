@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "clueObj": "GameEvSpClue storage at state+0x1c4"
   },
@@ -255,18 +256,31 @@
             480,
             277,
             960,
-            28
+            50
           ],
           "align": 10,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             282,
             960,
             66
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -447,18 +461,31 @@
             493,
             274,
             355,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffb400",
           "outlineColor": "#390200",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             316,
             253,
             355,
             43
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장"
+            }
           ]
         },
         {
@@ -529,14 +556,27 @@
           ],
           "align": 10,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#353535",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             328,
             302,
             355,
             30
+          ],
+          "wrappedLines": [
+            "서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "서대문구 북아현동"
+            }
           ]
         },
         {
@@ -774,18 +814,31 @@
             493,
             274,
             355,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffb400",
           "outlineColor": "#390200",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             316,
             253,
             355,
             43
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장"
+            }
           ]
         },
         {
@@ -856,14 +909,27 @@
           ],
           "align": 10,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#353535",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             328,
             302,
             355,
             30
+          ],
+          "wrappedLines": [
+            "서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "서대문구 북아현동"
+            }
           ]
         },
         {
@@ -1131,18 +1197,31 @@
             480,
             277,
             960,
-            28
+            50
           ],
           "align": 10,
           "fontSlot": 0,
-          "color": "#ffffff",
-          "outlineColor": "#353535",
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
+          "color": "#ffb400",
+          "outlineColor": "#390200",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             282,
             960,
             66
+          ],
+          "wrappedLines": [
+            "공사현장에서 나가라"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "공사현장에서 나가라"
+            }
           ]
         },
         {
@@ -1323,18 +1402,31 @@
             493,
             274,
             355,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffb400",
           "outlineColor": "#390200",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             316,
             253,
             355,
             43
+          ],
+          "wrappedLines": [
+            "폐쇄된 공사장"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "폐쇄된 공사장"
+            }
           ]
         },
         {
@@ -1405,14 +1497,27 @@
           ],
           "align": 10,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#353535",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             328,
             302,
             355,
             30
+          ],
+          "wrappedLines": [
+            "서대문구 북아현동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "서대문구 북아현동"
+            }
           ]
         },
         {

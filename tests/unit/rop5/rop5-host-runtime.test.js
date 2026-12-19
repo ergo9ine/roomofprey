@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ROP5_DESCRIPTOR, ROP5_PLUGIN, bootPack5 } from '../../../src/packs/rop5/index.js';
-import { ROP5_PLAY_ENTRY_BLOCK } from '../../../src/packs/rop5/host/boot.js';
+import { ROP5_PLAY_ENTRY_BLOCK, roP5UnreadCount } from '../../../src/packs/rop5/host/boot.js';
 import {
   createRoP5StorageErrorReporter,
   publishRoP5SaveFailure,
@@ -328,4 +328,61 @@ test('title Intro: RBB1 answers New Game through the offline menu policy', async
   assert.equal(typeof handle.play().phaseOf(), 'string', 'the play loop was asked for the New Game handoff');
   runtime.dispose();
   mock.dispose();
+});
+
+test('roP5UnreadCount: kind 3 (SET_18) skips -1 sentinel rows; kinds 0..2 and stub sheets count normally', () => {
+  const makeSet18Rows = (values, stride = 20) => {
+    const bytes = new Uint8Array(values.length * stride);
+    const view = new DataView(bytes.buffer);
+    values.forEach((value, idx) => view.setInt16(idx * stride, value, true));
+    return bytes;
+  };
+  const gameSwitchOf = (collByKind) => ({
+    getSwitchCollData: (kind, idx) => collByKind[kind]?.[idx] ?? 0,
+  });
+
+  // Kinds 0..2 count every collData === 1 row: 1 + 2 + 1.
+  // Kind 3: sentinel -1 rows (0xffff) with collData === 1 are skipped,
+  // valid 0/1/42 rows with collData === 1 count, collData !== 1 is ignored.
+  const gameSwitch = gameSwitchOf({
+    0: [1, 0],
+    1: [1, 1, 2],
+    2: [1],
+    3: [1, 1, 1, 1, 1, 0],
+  });
+  const tables = {
+    sheets: {
+      SET_17: { count: 2 },
+      SET_16: { count: 3 },
+      SET_19: { count: 1 },
+      SET_18: { count: 6, stride: 20, rows: makeSet18Rows([-1, 0, 1, 42, -1, 7]) },
+    },
+  };
+  // 4 from kinds 0..2 + 3 valid kind-3 rows (0, 1, 42); both -1 rows skipped.
+  assert.equal(roP5UnreadCount(gameSwitch, tables), 7);
+
+  // A rows view at a non-zero byteOffset must still be read through its own
+  // window, not from the start of the underlying buffer.
+  const backing = new Uint8Array(4 + 3 * 20);
+  const backingView = new DataView(backing.buffer);
+  [-1, 5, -1].forEach((value, idx) => backingView.setInt16(4 + idx * 20, value, true));
+  const offsetTables = {
+    sheets: {
+      SET_18: { count: 3, stride: 20, rows: backing.subarray(4, 4 + 3 * 20) },
+    },
+  };
+  const offsetSwitch = gameSwitchOf({ 3: [1, 1, 1] });
+  assert.equal(roP5UnreadCount(offsetSwitch, offsetTables), 1, 'offset SET_18 view: only the valid row counts');
+
+  // Stub SET_18 sheets without rows keep the plain collData === 1 behavior
+  // and must not throw.
+  const stubTables = {
+    sheets: {
+      SET_17: { count: 1 },
+      SET_18: { count: 2 },
+    },
+  };
+  const stubSwitch = gameSwitchOf({ 0: [1], 3: [1, 1] });
+  assert.doesNotThrow(() => roP5UnreadCount(stubSwitch, stubTables));
+  assert.equal(roP5UnreadCount(stubSwitch, stubTables), 3);
 });

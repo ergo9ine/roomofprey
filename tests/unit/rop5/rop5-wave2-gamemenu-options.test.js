@@ -1,27 +1,47 @@
-// Wave 2 Job 4 (`w2-gamemenu-options-paint`): native Form 4 (`1_3.bin`
-// GameMenu), Form 13 (`1_12.bin` SystemMenu), and Form 14 (`1_13.bin`
-// Options) art painters — hydrated native sprites, native OnDraw texts,
-// zero fake top bars and zero wireframe button plates.
+// Wave 6B Job 2: native Form 4 (`1_3.bin` GameMenu), Form 13 (`1_12.bin`
+// SystemMenu), and Form 14 (`1_13.bin` Options) tests migrated onto the
+// canonical `cfl-ui` adapters + `drawCflUiForm`, plus canonical `form-paint.js`
+// hydration/required-sets checks and Form 1 `ui/hud.js` tests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
-  ROP5_FORM4_HYDRATION,
-  ROP5_FORM13_HYDRATION,
-  ROP5_GAMEMENU_REQUIRED_SETS,
-  ROP5_SYSTEMMENU_REQUIRED_SETS,
-  paintRoP5GameMenu,
-  paintRoP5SystemMenu,
-} from '../../../src/packs/rop5/render/gamemenu-paint.js';
+  ROP5_FORM_HYDRATION,
+  ROP5_FORM_REQUIRED_SETS,
+} from '../../../src/packs/rop5/render/form-paint.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
 import {
-  ROP5_FORM14_HYDRATION,
-  ROP5_OPTIONS_REQUIRED_SETS,
-  rop5OptionsActiveRegs,
-  paintRoP5Options,
-} from '../../../src/packs/rop5/render/options-paint.js';
+  CFL_UI_EVENT,
+  CFL_UI_TOUCH_TYPE,
+  drawCflUiForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/index.js';
+import {
+  createCflUiGameMenuForm,
+  createCflUiOptionsForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
+import { createCflUiSystemMenuForm } from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
 import { roP5HudFormOps, roP5HudLayout } from '../../../src/packs/rop5/ui/hud.js';
 
-const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..', '..');
+const SURFACE = Object.freeze({ width: 960, height: 640 });
+const PRESS = CFL_UI_TOUCH_TYPE.PRESS;
+const RELEASE_IN = CFL_UI_TOUCH_TYPE.RELEASE_IN;
+
+/** Parse one real shipped gameui blob (`public/assets5/blobs/gameui.png/1_<id-1>.bin`). */
+function realParsedForm(formId) {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(
+    ROOT, 'public', 'assets5', 'blobs', 'gameui.png', `1_${formId - 1}.bin`,
+  )));
+  return parseRoP5Form(bytes, { formIndex: formId - 1 });
+}
+
+const PARSED_4 = realParsedForm(4);
+const PARSED_13 = realParsedForm(13);
+const PARSED_14 = realParsedForm(14);
 
 function recordingCtx() {
   const fills = [];
@@ -74,12 +94,15 @@ function recordingCtx() {
   return { ctx, fills, strokes, texts, draws };
 }
 
-/** Fake scene assets: records every (setNo, dataIdx) the scene painter resolves. */
-function recordingAssets(seen) {
+/** Fake sprite/image assets that record every resolved `(setNo, dataIdx)`. */
+function recordingAssets(seen = []) {
   return {
     spriteSet(setNo) {
       seen.push({ type: 'spriteSet', setNo });
-      const datas = Array.from({ length: 512 }, () => ({ cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }));
+      const datas = Array.from({ length: 512 }, () => ({
+        cuts: [{ frame: 0, dx: 0, dy: 0, duration: 0, link: 0 }],
+        cutCount: 1,
+      }));
       const proxied = new Proxy(datas, {
         get(target, prop, receiver) {
           if (typeof prop === 'string' && /^\d+$/.test(prop)) {
@@ -90,30 +113,41 @@ function recordingAssets(seen) {
       });
       return {
         frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
-        links: [{ flags: 0 }],
+        links: [{ flags: 0, index: 0 }],
         spriteDatas: proxied,
         datas: proxied,
       };
     },
-    spriteImage: (setNo, idx) => ({ setNo, idx }),
+    spriteImage: (setNo, idx) => ({ setNo, idx, width: 8, height: 8 }),
     imageSize: () => ({ w: 8, h: 8 }),
-    imageAt: () => null,
+    imageAt: () => ({ drawable: { width: 8, height: 8 }, w: 8, h: 8 }),
     measure: () => 8,
   };
+}
+
+function drawFormTrace(form, ctx, assets) {
+  const ops = [];
+  drawCflUiForm(ctx, form, assets, { traceSink: (op) => ops.push(op) });
+  return ops;
+}
+
+function hasSpriteOp(ops, setNo, dataIdx) {
+  return ops.some((op) => op.kind === 'sprite' && op.setNo === setNo && op.dataIdx === dataIdx);
 }
 
 function seenData(seen, setNo) {
   return seen.filter((entry) => entry.type === 'data' && entry.setNo === setNo).map((entry) => entry.dataIdx);
 }
 
-const spr = (setNo, dataIdx, x = 0, y = 0, panel = null) => ({
-  kind: 'sprite',
-  stage: 'uiForm',
-  x,
-  y,
-  ...(panel ? { panel, role: 'form-card' } : {}),
-  sprite: { setNo, dataIdx, cutIdx: 0 },
-});
+function fireKey(ctrl, touchType) {
+  return ctrl.fireEvent(CFL_UI_EVENT.KEYPRESS, { touchType });
+}
+
+function fireSpriteEnd(form, regs) {
+  for (const reg of regs) {
+    form.controlByReg(reg).fireEvent(CFL_UI_EVENT.SPRITE_END, {});
+  }
+}
 
 function assertNoWireframes(fills) {
   for (const fill of fills) {
@@ -127,7 +161,9 @@ function hydrationPairs(hydration) {
 }
 
 test('wave2-gamemenu: FORM4 hydration covers SET_4 + SET_10 panels + SET_263 cancel', () => {
-  const pairs = hydrationPairs(ROP5_FORM4_HYDRATION);
+  const form4Hydration = ROP5_FORM_HYDRATION[4];
+  const form4Sets = ROP5_FORM_REQUIRED_SETS[4];
+  const pairs = hydrationPairs(form4Hydration);
   for (const pair of ['4:0', '4:3', '4:7', '4:11', '4:15', '4:19', '4:22', '4:25', '4:28', '263:0', '10:0', '10:3', '10:12', '10:9']) {
     assert.ok(pairs.includes(pair), `missing ${pair}`);
   }
@@ -138,382 +174,463 @@ test('wave2-gamemenu: FORM4 hydration covers SET_4 + SET_10 panels + SET_263 can
   assert.ok(at('4:28') < at('4:3') && at('4:15') < at('263:0'), 'labels, circles, then cancel');
   assert.ok(at('263:0') < at('30:0') && at('30:2') < at('10:0'), 'badge after cancel, before panels');
   assert.ok(at('10:0') < at('10:3') && at('10:12') < at('10:9'), 'panel order 10:0,10:3,10:12,10:9');
-  const cancel = ROP5_FORM4_HYDRATION.sprites.find((sprite) => sprite.set === 263 && sprite.data === 0);
+  const cancel = form4Hydration.sprites.find((sprite) => sprite.set === 263 && sprite.data === 0);
   assert.equal(cancel.role, 'form-cancel');
   assert.equal(cancel.panel, 'CancelBut');
-  const mainGoal = ROP5_FORM4_HYDRATION.sprites.find((sprite) => sprite.set === 10 && sprite.data === 0);
+  const mainGoal = form4Hydration.sprites.find((sprite) => sprite.set === 10 && sprite.data === 0);
   assert.equal(mainGoal.role, 'form-panel');
   assert.equal(mainGoal.panel, 'MainGoalText');
-  const location = ROP5_FORM4_HYDRATION.sprites.find((sprite) => sprite.set === 10 && sprite.data === 12);
+  const location = form4Hydration.sprites.find((sprite) => sprite.set === 10 && sprite.data === 12);
   assert.equal(location.panel, 'LocationText');
-  assert.deepEqual([...ROP5_FORM4_HYDRATION.hideSets], [30]);
-  assert.deepEqual([...ROP5_GAMEMENU_REQUIRED_SETS], [4, 10, 263, 30]);
-  assert.ok(Object.isFrozen(ROP5_FORM4_HYDRATION));
-  assert.ok(Object.isFrozen(ROP5_GAMEMENU_REQUIRED_SETS));
+  assert.deepEqual([...form4Hydration.hideSets], [30]);
+  assert.deepEqual([...form4Sets], [4, 10, 263, 30]);
+  assert.ok(Object.isFrozen(form4Hydration));
+  assert.ok(Object.isFrozen(form4Sets));
 });
 
-test('wave2-gamemenu: paintRoP5GameMenu paints SET_4/SET_10/SET_263, pressed swap, goal/location texts', () => {
+test('wave2-gamemenu: cfl-ui Form 4 paints hydrated SET_4/SET_10/SET_263, pressed swaps, ABGR 38px/20px texts', () => {
+  const actions = [];
+  const closes = [];
+  const menu = createCflUiGameMenuForm(PARSED_4, {
+    surface: SURFACE,
+    mainGoal: '탑형 남자를 찾아라',
+    subGoals: ['단서 찾기', { text: '증거 수집', cleared: true }, '심문하기'],
+    location: ['회색도시', '사건 현장'],
+    unreadCount: 0,
+    onAction: (arg) => actions.push(arg),
+    onClose: (arg) => closes.push(arg),
+  });
+  assert.equal(menu.form.formId, 4);
+
+  // Stage-1 appear legs play before Stage-2 SET_10 panels enter.
+  const appearRec = recordingCtx();
+  const appearOps = drawFormTrace(menu.form, appearRec.ctx, recordingAssets());
+  for (const [setNo, dataIdx] of [[4, 1], [4, 4], [4, 8], [4, 12], [4, 16], [263, 1]]) {
+    assert.ok(hasSpriteOp(appearOps, setNo, dataIdx), `Stage-1 appear ${setNo}:${dataIdx}`);
+  }
+  assert.ok(!hasSpriteOp(appearOps, 10, 0) && !hasSpriteOp(appearOps, 10, 1), 'SET_10 stays hidden until 4:16 ends');
+
+  // Complete Stage-1 appear legs (`35` triggers Stage-2 SET_10 appear legs).
+  fireSpriteEnd(menu.form, [2, 17, 21, 25, 35, 39]);
+  assert.equal(closes.length, 0, 'appear-leg SPRITE_END hands off without closing');
+  const stage2Rec = recordingCtx();
+  const stage2Ops = drawFormTrace(menu.form, stage2Rec.ctx, recordingAssets());
+  for (const dataIdx of [1, 4, 13, 10]) {
+    assert.ok(hasSpriteOp(stage2Ops, 10, dataIdx), `Stage-2 appear 10:${dataIdx}`);
+  }
+
+  // Complete Stage-2 appear legs so every rest sprite is active.
+  fireSpriteEnd(menu.form, [44, 47, 52, 55]);
+
   const seen = [];
-  const { ctx, fills, texts } = recordingCtx();
-  const frame = {
-    screen: 'gameMenu',
-    formId: 4,
-    pressedPanel: 'SaveBut',
-    unreadCount: 3,
-    gameMenuMeta: {
-      mainGoal: '탑형 남자를 찾아라',
-      subGoals: ['단서 찾기', { text: '증거 수집', cleared: true }, '심문하기', '추가 목표', '다섯번째 목표'],
-      location: '회색도시 — 사건 현장',
-    },
-    buttons: [{ panel: 'CollBut', rect: { x: 652, y: 162, w: 189, h: 118 } }],
-    spriteOps: [
-      spr(4, 0, 513, -49),
-      spr(4, 3, 514, -39, 'SaveBut'),
-      spr(4, 7, 518, -40, 'StoryBut'),
-      spr(4, 11, 514, -44, 'CollBut'),
-      spr(4, 15, 516, -44, 'SystemBut'),
-      spr(263, 0, 851, 0, 'CancelBut'),
-      spr(10, 0, 0, 0),
-      spr(10, 3, 0, 30),
-      spr(10, 12, -159, 451),
-      spr(10, 9, 0, 540),
-    ],
-  };
-  const painted = paintRoP5GameMenu(ctx, frame, PLAN, recordingAssets(seen));
-  assert.ok(painted > 0, 'sprites + texts painted');
-  assert.ok(seenData(seen, 4).includes(5), 'SaveBut pressed variant 4:5');
-  assert.ok(!seenData(seen, 4).includes(3), 'SaveBut rest 4:3 swapped out');
-  for (const data of [7, 11, 15]) assert.ok(seenData(seen, 4).includes(data), `4:${data} painted`);
-  assert.ok(seenData(seen, 263).includes(0), '263:0 cancel painted');
-  for (const data of [0, 3, 12, 9]) assert.ok(seenData(seen, 10).includes(data), `10:${data} painted`);
-  const paintedTexts = texts.map((entry) => entry.text);
-  assert.ok(paintedTexts.includes('탑형 남자를 찾아라'), 'main goal text');
-  assert.ok(paintedTexts.includes('단서 찾기'));
-  assert.ok(paintedTexts.includes('증거 수집'));
-  assert.ok(paintedTexts.includes('심문하기'));
-  assert.ok(paintedTexts.includes('추가 목표'));
-  assert.ok(!paintedTexts.includes('다섯번째 목표'), 'sub-goals capped at 4');
-  assert.ok(paintedTexts.includes('회색도시 — 사건 현장'), 'location text');
-  // Headless mock has no IMG 32:1 strip, so the badge falls back to slot1 text.
-  assert.ok(paintedTexts.includes('3'), 'unread badge digits (headless text fallback)');
+  const restRec = recordingCtx();
+  const restOps = drawFormTrace(menu.form, restRec.ctx, recordingAssets(seen));
+  for (const [setNo, dataIdx] of [
+    [4, 0], [4, 19], [4, 22], [4, 25], [4, 28],
+    [4, 3], [4, 7], [4, 11], [4, 15],
+    [263, 0],
+    [10, 0], [10, 3], [10, 12], [10, 9],
+  ]) {
+    assert.ok(hasSpriteOp(restOps, setNo, dataIdx), `rest sprite ${setNo}:${dataIdx} emitted`);
+    assert.ok(seenData(seen, setNo).includes(dataIdx), `rest sprite ${setNo}:${dataIdx} resolved`);
+  }
+
+  const scrimOp = restOps.find((op) => op.kind === 'rect' && op.role === 'backdrop');
+  assert.ok(scrimOp, 'backdrop scrim rect emitted');
+  assert.equal(scrimOp.color, '#353c23');
+  assert.equal(scrimOp.alpha, 204);
+  assert.equal(scrimOp.alphaByte, 204);
+  assert.deepEqual(scrimOp.box, [0, 0, 960, 640]);
   assert.deepEqual(
-    fills.find((fill) => fill.style === '#353c23'),
+    restRec.fills.find((fill) => fill.style === '#353c23'),
     { x: 0, y: 0, w: 960, h: 640, style: '#353c23', alpha: 204 / 255 },
     'native #353c23 scrim at alpha 204 (FillFullAlphaRect 80%)',
   );
+  assertNoWireframes(restRec.fills);
+
+  const mainGoal = restOps.find((op) => op.kind === 'text' && op.panel === 'MainGoalText');
+  assert.ok(mainGoal, 'MainGoalText op emitted');
+  assert.equal(mainGoal.text, '탑형 남자를 찾아라');
+  assert.equal(mainGoal.fontSlot, 0);
+  assert.equal(mainGoal.fontSize, 38);
+  assert.equal(mainGoal.lineHeight, 50);
+  assert.equal(mainGoal.color, '#ffffff');
+  assert.equal(mainGoal.outlineColor, '#1d7fb7');
+  assert.equal(mainGoal.alpha, 255);
+  assert.equal(mainGoal.blend, 'source-over');
+
+  const subGoals = restOps.filter((op) => op.kind === 'text' && op.panel === 'SubGoalText');
+  assert.deepEqual(subGoals.map((op) => op.text), ['단서 찾기', '증거 수집', '심문하기']);
+  for (const op of subGoals) {
+    assert.equal(op.fontSlot, 1);
+    assert.equal(op.fontSize, 20);
+    assert.equal(op.color, '#ffffff');
+    assert.equal(op.outlineColor, '#000000');
+    assert.equal(op.alpha, 255);
+  }
+
+  const location = restOps.find((op) => op.kind === 'text' && op.panel === 'LocationText');
+  assert.ok(location, 'LocationText op emitted');
+  assert.equal(location.text, '회색도시/사건 현장');
+  assert.equal(location.fontSlot, 0);
+  assert.equal(location.fontSize, 38);
+  assert.equal(location.lineHeight, 50);
+  assert.equal(location.color, '#ffffff');
+  assert.equal(location.outlineColor, '#1d7fb7');
+
+  const paintedTexts = restRec.texts.map((entry) => entry.text);
+  for (const text of ['탑형 남자를 찾아라', '단서 찾기', '증거 수집', '심문하기', '회색도시/사건 현장']) {
+    assert.ok(paintedTexts.includes(text), `ctx.fillText painted ${text}`);
+  }
   assert.ok(!paintedTexts.includes('게임 메뉴'), 'no fake top bar title');
-  assert.equal(texts.find((entry) => entry.text === '증거 수집').style, '#8c96a0', 'cleared sub-goal colour');
-  assert.equal(texts.find((entry) => entry.text === '단서 찾기').style, '#ffffff', 'active sub-goal colour');
-  assert.equal(texts.find((entry) => entry.text === '탑형 남자를 찾아라').style, '#ffffff', 'main-goal colour');
-  assert.equal(texts.find((entry) => entry.text === '회색도시 — 사건 현장').style, '#ffffff', 'location colour');
-  assertNoWireframes(fills);
 
-  // CancelBut press swaps the SET_263 rest face to its pressed variant.
-  const seen2 = [];
-  const second = recordingCtx();
-  paintRoP5GameMenu(second.ctx, { ...frame, pressedPanel: 'CancelBut' }, PLAN, recordingAssets(seen2));
-  assert.ok(seenData(seen2, 263).includes(2), 'CancelBut pressed variant 263:2');
-  assert.ok(!seenData(seen2, 263).includes(0), '263:0 swapped out when pressed');
-  assertNoWireframes(second.fills);
+  // Pressed reg swaps (SaveBut panel 59 -> pressed reg 18 / 4:5, CancelBut panel 58 -> 40 / 263:2).
+  menu.setPressedReg(59);
+  assert.equal(menu.getPressedReg(), 18);
+  const savePressedRec = recordingCtx();
+  const savePressedOps = drawFormTrace(menu.form, savePressedRec.ctx, recordingAssets());
+  assert.ok(hasSpriteOp(savePressedOps, 4, 5), 'SaveBut pressed variant 4:5');
+  assert.ok(!hasSpriteOp(savePressedOps, 4, 3), 'SaveBut rest 4:3 swapped out');
+  assertNoWireframes(savePressedRec.fills);
+
+  menu.setPressedReg(58);
+  assert.equal(menu.getPressedReg(), 40);
+  const cancelPressedRec = recordingCtx();
+  const cancelPressedOps = drawFormTrace(menu.form, cancelPressedRec.ctx, recordingAssets());
+  assert.ok(hasSpriteOp(cancelPressedOps, 263, 2), 'CancelBut pressed variant 263:2');
+  assert.ok(!hasSpriteOp(cancelPressedOps, 263, 0), 'CancelBut rest 263:0 swapped out');
+  assert.ok(hasSpriteOp(cancelPressedOps, 4, 3), 'SaveBut rest 4:3 restored');
+  assertNoWireframes(cancelPressedRec.fills);
+
+  menu.setPressedReg(null);
+  assert.equal(menu.getPressedReg(), null);
+  const resetOps = drawFormTrace(menu.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(resetOps, 4, 3) && hasSpriteOp(resetOps, 263, 0), 'rest faces restored');
+  assert.ok(!hasSpriteOp(resetOps, 4, 5) && !hasSpriteOp(resetOps, 263, 2), 'pressed variants hidden');
+
+  // Release-inside keypresses fire actions; PRESS alone does not.
+  assert.equal(fireKey(menu.form.controlByReg(59), PRESS), false);
+  assert.equal(actions.length, 0);
+  for (const reg of [59, 60, 61, 62]) assert.equal(fireKey(menu.form.controlByReg(reg), RELEASE_IN), true);
+  assert.deepEqual(actions.map((arg) => arg.panel), ['SaveBut', 'StoryBut', 'CollBut', 'SystemBut']);
+  assert.equal(fireKey(menu.form.controlByReg(58), RELEASE_IN), true);
+  assert.deepEqual(closes, [{ reason: 'cancel' }]);
 });
 
-test('wave3-gamemenu: IMG 32:1 crops 11x16 digits inside SET_30 badge, no full strip or duplicate text', () => {
-  const strip = { tag: 'strip32' };
-  const liveAssets = (seen) => {
-    const assets = recordingAssets(seen);
-    assets.imageAt = (setNo, imgNo) => (setNo === 32 && imgNo === 1 ? { drawable: strip, w: 110, h: 16 } : null);
-    return assets;
-  };
-  const frame = {
-    screen: 'gameMenu',
-    formId: 4,
-    pressedPanel: null,
-    unreadCount: 3,
-    gameMenuMeta: { mainGoal: '목표', subGoals: [], location: '현장' },
-    buttons: [{ panel: 'CollBut', rect: { x: 652, y: 162, w: 189, h: 118 } }],
-    spriteOps: [spr(4, 0, 513, -49), spr(4, 11, 514, -44, 'CollBut')],
-  };
+test('wave3-gamemenu: cfl-ui Form 4 unread badge variants (0 hidden, 3->30:1, 12->30:0, 120->30:2)', () => {
+  const menu = createCflUiGameMenuForm(PARSED_4, {
+    surface: SURFACE,
+    mainGoal: '목표',
+    location: '현장',
+    unreadCount: 0,
+  });
 
-  const seen = [];
-  const live = recordingCtx();
-  paintRoP5GameMenu(live.ctx, frame, PLAN, liveAssets(seen));
-  const digitDraws = live.draws.filter((args) => args[0] === strip);
-  assert.deepEqual(
-    digitDraws,
-    [[strip, 33, 0, 11, 16, 813, 162, 11, 16]],
-    'digit 3 cropped at sx=33, centred in the 801,153 35x34 badge',
-  );
-  assert.ok(!live.texts.some((entry) => entry.text === '3'), 'no duplicate slot1 badge text when bitmap digits paint');
-  assert.ok(!digitDraws.some((args) => args.length === 4 && args[3] === 110), 'never the uncropped 110x16 strip');
-  assert.ok(seenData(seen, 30).includes(1), 'SET_30 1-digit badge variant painted');
+  const ops0 = drawFormTrace(menu.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(!ops0.some((op) => op.role === 'unread-badge'), 'unreadCount 0 hides badge');
 
-  const seen12 = [];
-  const twelve = recordingCtx();
-  paintRoP5GameMenu(twelve.ctx, { ...frame, unreadCount: 12 }, PLAN, liveAssets(seen12));
-  assert.deepEqual(
-    twelve.draws.filter((args) => args[0] === strip),
-    [
-      [strip, 11, 0, 11, 16, 808, 162, 11, 16],
-      [strip, 22, 0, 11, 16, 819, 162, 11, 16],
-    ],
-    'digits 1,2 cropped and centred in the 796,153 46x34 badge',
-  );
-  assert.ok(seenData(seen12, 30).includes(0), 'SET_30 2-digit badge variant painted');
+  const cases = [
+    { count: 3, dataIdx: 1, box: [801, 153, 35, 34] },
+    { count: 12, dataIdx: 0, box: [796, 153, 46, 34] },
+    { count: 120, dataIdx: 2, box: [790, 153, 57, 34] },
+  ];
+  for (const { count, dataIdx, box } of cases) {
+    menu.setMeta({ unreadCount: count });
+    const rec = recordingCtx();
+    const seen = [];
+    const ops = drawFormTrace(menu.form, rec.ctx, recordingAssets(seen));
+    const spriteIdx = ops.findIndex((op) => op.kind === 'sprite' && op.role === 'unread-badge');
+    const textIdx = ops.findIndex((op) => op.kind === 'text' && op.role === 'unread-badge');
+    assert.ok(spriteIdx >= 0 && textIdx > spriteIdx, `count ${count}: badge sprite emitted before count text`);
+    const badgeSprite = ops[spriteIdx];
+    const badgeText = ops[textIdx];
+    assert.equal(badgeSprite.setNo, 30);
+    assert.equal(badgeSprite.dataIdx, dataIdx);
+    assert.equal(badgeSprite.panel, 'CollBut');
+    assert.ok(seenData(seen, 30).includes(dataIdx), `SET_30:${dataIdx} resolved`);
+    assert.equal(badgeText.text, String(count));
+    assert.equal(badgeText.count, count);
+    assert.equal(badgeText.setNo, 30);
+    assert.equal(badgeText.dataIdx, dataIdx);
+    assert.equal(badgeText.fontSlot, 1);
+    assert.equal(badgeText.fontSize, 20);
+    assert.equal(badgeText.color, '#ffffff');
+    assert.equal(badgeText.outlineColor, '#000000');
+    assert.deepEqual(badgeText.box, box);
+    assert.ok(rec.texts.some((entry) => entry.text === String(count)), `ctx.fillText drew ${count}`);
+  }
 
-  const zeroAlpha = recordingCtx();
-  paintRoP5GameMenu(zeroAlpha.ctx, { ...frame, scrimAlpha: 0 }, PLAN, liveAssets([]));
-  assert.equal(
-    zeroAlpha.fills.find((fill) => fill.style === '#353c23')?.alpha,
-    0,
-    'explicit scrimAlpha 0 paints the scrim at alpha 0 (native probe trace)',
-  );
-
-  const headless = recordingCtx();
-  paintRoP5GameMenu(headless.ctx, frame, PLAN, null);
-  assert.ok(!headless.fills.some((fill) => fill.style === '#353c23'), 'no scrim without live assets');
-  assert.ok(headless.texts.some((entry) => entry.text === '3'), 'headless fallback keeps the badge count as text');
-  assert.ok(!headless.draws.some((args) => args[0] === strip), 'headless paints no digit strip');
+  menu.setMeta({ unreadCount: 0 });
+  const opsReset = drawFormTrace(menu.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(!opsReset.some((op) => op.role === 'unread-badge'), 'resetting unreadCount to 0 hides badge');
 });
 
-test('wave2-systemmenu: FORM13 hydration and paintRoP5SystemMenu (SET_18/21/263, pressed swap)', () => {
-  const pairs = hydrationPairs(ROP5_FORM13_HYDRATION);
+test('wave2-systemmenu: FORM13 hydration and cfl-ui Form 13 (SET_17/18/21/263, pressed swaps, appear)', () => {
+  const form13Hydration = ROP5_FORM_HYDRATION[13];
+  const form13Sets = ROP5_FORM_REQUIRED_SETS[13];
+  const pairs = hydrationPairs(form13Hydration);
   for (const pair of ['21:23', '17:23', '21:0', '21:3', '18:0', '18:3', '18:16', '18:20', '18:23', '18:26', '18:30', '18:33', '18:36', '18:40', '18:43', '263:0']) {
     assert.ok(pairs.includes(pair), `missing ${pair}`);
   }
-  const cancel = ROP5_FORM13_HYDRATION.sprites.find((sprite) => sprite.set === 263);
+  const cancel = form13Hydration.sprites.find((sprite) => sprite.set === 263);
   assert.equal(cancel.panel, 'CancelBtn');
   assert.equal(cancel.role, 'form-cancel');
-  assert.deepEqual([...ROP5_FORM13_HYDRATION.hideSets], []);
-  assert.deepEqual([...ROP5_SYSTEMMENU_REQUIRED_SETS], [17, 18, 21, 263]);
+  assert.deepEqual([...form13Hydration.hideSets], []);
+  assert.deepEqual([...form13Sets], [17, 18, 21, 263]);
+  assert.ok(Object.isFrozen(form13Hydration));
+  assert.ok(Object.isFrozen(form13Sets));
+
+  const hits = [];
+  const sys = createCflUiSystemMenuForm(PARSED_13, {
+    surface: SURFACE,
+    noneAppearTicks: 2,
+    onOption: (e) => hits.push(e.panel),
+    onHelp: (e) => hits.push(e.panel),
+    onMainMenu: (e) => hits.push(e.panel),
+    onClose: (e) => hits.push(e.panel),
+  });
+  assert.equal(sys.form.formId, 13);
 
   const seen = [];
-  const { ctx, fills, strokes, texts } = recordingCtx();
-  const frame = {
-    screen: 'menu',
-    formId: 13,
-    pressedPanel: 'HelpBtn',
-    buttons: [{ panel: 'HelpBtn', rect: { x: 423, y: 264, w: 140, h: 140 } }],
-    spriteOps: [
-      spr(21, 23, -159, -79),
-      spr(17, 23, -159, -79),
-      spr(21, 0, 0, 0),
-      spr(21, 3, 349, 548),
-      spr(18, 0, 0, 0),
-      spr(18, 3, -17, 3),
-      spr(18, 16, 223, 264, 'OptionBtn'),
-      spr(18, 26, 423, 264, 'HelpBtn'),
-      spr(18, 36, 623, 264, 'MainMenuBtn'),
-      spr(263, 0, 851, 0, 'CancelBtn'),
-    ],
-  };
-  const painted = paintRoP5SystemMenu(ctx, frame, PLAN, recordingAssets(seen));
-  assert.ok(painted > 0);
-  assert.ok(seenData(seen, 18).includes(28), 'HelpBtn pressed variant 18:28');
-  assert.ok(!seenData(seen, 18).includes(26), 'HelpBtn rest 18:26 swapped out');
-  assert.ok(seenData(seen, 18).includes(16), '18:16 OptionBtn rest painted');
-  assert.ok(seenData(seen, 18).includes(36), '18:36 MainMenuBtn rest painted');
-  for (const data of [23, 0, 3]) assert.ok(seenData(seen, 21).includes(data), `21:${data} painted`);
-  assert.ok(seenData(seen, 17).includes(23), '17:23 painted');
-  assert.ok(seenData(seen, 263).includes(0), '263:0 cancel painted');
-  assert.ok(!texts.some((entry) => entry.text === '시스템 메뉴'), 'no fake header bar');
-  assert.equal(strokes.length, 0, 'native sprite swap owns press; no synthetic strokeRect border');
-  assertNoWireframes(fills);
-});
+  const rec = recordingCtx();
+  const ops = drawFormTrace(sys.form, rec.ctx, recordingAssets(seen));
+  for (const [setNo, dataIdx] of [
+    [21, 23], [17, 23], [21, 0], [21, 3],
+    [18, 0], [18, 3], [18, 16], [18, 20], [18, 23],
+    [18, 26], [18, 30], [18, 33], [18, 36], [18, 40], [18, 43],
+    [263, 0],
+  ]) {
+    assert.ok(hasSpriteOp(ops, setNo, dataIdx), `rest sprite ${setNo}:${dataIdx} emitted`);
+    assert.ok(seenData(seen, setNo).includes(dataIdx), `rest sprite ${setNo}:${dataIdx} resolved`);
+  }
+  assert.ok(ops.some((op) => op.kind === 'rect' && op.color === '#000000' && op.alpha === 255), 'NoneAppearDirection cover active at tick 0');
+  assert.ok(!rec.texts.some((entry) => entry.text === '시스템 메뉴'), 'no fake header bar');
+  assert.equal(rec.strokes.length, 0, 'native sprite swap owns press; no synthetic strokeRect border');
+  assertNoWireframes(rec.fills);
 
-test('wave2-options: rop5OptionsActiveRegs gameplay vs sound and pressed swaps', () => {
-  const gameplay = rop5OptionsActiveRegs('gameplay');
-  const sound = rop5OptionsActiveRegs('sound');
-  for (const reg of [4, 7, 109, 112, 115, 118, 121, 125]) {
-    assert.ok(gameplay.has(reg), `gameplay chrome ${reg}`);
-    assert.ok(sound.has(reg), `sound chrome ${reg}`);
-  }
-  for (const reg of [133, 136, 13, 17, 21, 27, 31, 35, 41, 44, 49, 53]) {
-    assert.ok(gameplay.has(reg), `gameplay reg ${reg}`);
-    assert.ok(!sound.has(reg), `sound excludes gameplay reg ${reg}`);
-  }
-  for (const reg of [129, 140, 64, 68, 72, 78, 82, 86, 92, 96, 100, 106]) {
-    assert.ok(sound.has(reg), `sound reg ${reg}`);
-    assert.ok(!gameplay.has(reg), `gameplay excludes sound reg ${reg}`);
-  }
-  assert.deepEqual([...rop5OptionsActiveRegs()].sort((a, b) => a - b), [...gameplay].sort((a, b) => a - b));
+  // Advance past noneAppearTicks to dismiss the entry cover.
+  sys.form.processTick(null);
+  sys.form.processTick(null);
+  const settledOps = drawFormTrace(sys.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(!settledOps.some((op) => op.kind === 'rect' && op.color === '#000000'), 'NoneAppearDirection hides after noneAppearTicks');
 
-  const cancelPressed = rop5OptionsActiveRegs('gameplay', 'CancelBtn');
-  assert.ok(cancelPressed.has(122) && !cancelPressed.has(121), 'CancelBtn 121->122 (263:1)');
-  const defaultPressed = rop5OptionsActiveRegs('sound', 'DefaultBtn');
-  assert.ok(defaultPressed.has(126) && !defaultPressed.has(125), 'DefaultBtn 125->126 (28:20)');
-  const stepPressed = rop5OptionsActiveRegs('gameplay', 'GamePlay_Line1_LBtn');
-  assert.ok(stepPressed.has(14) && !stepPressed.has(13), 'L step 13->14 (28:1)');
-  const rightPressed = rop5OptionsActiveRegs('sound', 'Sound_Line3_RBtn');
-  assert.ok(rightPressed.has(101) && !rightPressed.has(100), 'R step 100->101 (28:5)');
-  const accountPressed = rop5OptionsActiveRegs('gameplay', 'Touch_CustomerCenterBtn');
-  assert.ok(accountPressed.has(55) && !accountPressed.has(53), 'account 53->55 (28:59)');
+  // Pressed swaps: HelpBtn panel reg 53 -> 16 (18:28), CancelBtn panel reg 55 -> 49 (263:2).
+  sys.setPressedReg(53);
+  assert.equal(sys.getPressedReg(), 16);
+  const helpRec = recordingCtx();
+  const helpOps = drawFormTrace(sys.form, helpRec.ctx, recordingAssets());
+  assert.ok(hasSpriteOp(helpOps, 18, 28), 'HelpBtn pressed variant 18:28');
+  assert.ok(!hasSpriteOp(helpOps, 18, 26), 'HelpBtn rest 18:26 swapped out');
+  assert.ok(hasSpriteOp(helpOps, 18, 16) && hasSpriteOp(helpOps, 18, 36) && hasSpriteOp(helpOps, 263, 0));
+  assertNoWireframes(helpRec.fills);
+
+  sys.setPressedReg(55);
+  assert.equal(sys.getPressedReg(), 49);
+  const cancelOps = drawFormTrace(sys.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(cancelOps, 263, 2), 'CancelBtn pressed variant 263:2');
+  assert.ok(!hasSpriteOp(cancelOps, 263, 0), 'CancelBtn rest 263:0 swapped out');
+  assert.ok(hasSpriteOp(cancelOps, 18, 26), 'HelpBtn rest 18:26 restored');
+
+  sys.setPressedReg(null);
+  assert.equal(sys.getPressedReg(), null);
+  const restAgain = drawFormTrace(sys.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(restAgain, 18, 26) && hasSpriteOp(restAgain, 263, 0));
+
+  // Appear mode: Stage-1 `17:24` (reg 2) triggers Stage-2 appear legs via SPRITE_END.
+  const appearSys = createCflUiSystemMenuForm(PARSED_13, { surface: SURFACE, appear: true });
+  const a0 = drawFormTrace(appearSys.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(a0, 17, 24) && hasSpriteOp(a0, 263, 1), 'Stage-1 appear legs active');
+  assert.ok(!hasSpriteOp(a0, 18, 17) && !hasSpriteOp(a0, 18, 16), 'Stage-2 hidden before 17:24 ends');
+  fireSpriteEnd(appearSys.form, [2]);
+  const a1 = drawFormTrace(appearSys.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(a1, 17, 23) && hasSpriteOp(a1, 18, 17) && hasSpriteOp(a1, 21, 1), 'Stage-2 appear legs start on 17:24 SPRITE_END');
+
+  // Release-inside button keypresses only.
+  for (const reg of [52, 53, 54, 55]) assert.equal(fireKey(sys.form.controlByReg(reg), PRESS), false);
+  assert.deepEqual(hits, []);
+  for (const reg of [52, 53, 54, 55]) assert.equal(fireKey(sys.form.controlByReg(reg), RELEASE_IN), true);
+  assert.deepEqual(hits, ['OptionBtn', 'HelpBtn', 'MainMenuBtn', 'CancelBtn']);
 });
 
 test('wave2-options: FORM14 hydration covers chrome + tabs + rows and required sets', () => {
-  const pairs = hydrationPairs(ROP5_FORM14_HYDRATION);
+  const form14Hydration = ROP5_FORM_HYDRATION[14];
+  const form14Sets = ROP5_FORM_REQUIRED_SETS[14];
+  const pairs = hydrationPairs(form14Hydration);
   for (const pair of ['21:23', '17:23', '17:15', '21:0', '21:3', '28:23', '28:26', '263:0', '28:19', '28:29', '28:33', '28:36', '28:40', '28:0', '28:8', '28:4']) {
     assert.ok(pairs.includes(pair), `missing ${pair}`);
   }
   for (const pair of ['470:0', '28:30', '28:34', '28:37', '28:41']) {
     assert.ok(!pairs.includes(pair), `native rest hydration has no ghost ${pair}`);
   }
-  assert.deepEqual([...ROP5_OPTIONS_REQUIRED_SETS], [21, 17, 28, 263]);
-  assert.ok(Object.isFrozen(ROP5_OPTIONS_REQUIRED_SETS));
+  assert.deepEqual([...form14Sets], [21, 17, 28, 263]);
+  assert.ok(Object.isFrozen(form14Hydration));
+  assert.ok(Object.isFrozen(form14Sets));
 });
 
-test('wave2-options: paintRoP5Options supplements coarse ops (gameplay labels/values, no wireframes)', () => {
-  const seen = [];
-  const { ctx, fills, texts } = recordingCtx();
-  const frame = {
-    screen: 'options',
-    formId: 14,
-    pressedPanel: null,
-    spriteOps: [spr(470, 0, -159, -79), spr(21, 23, -159, -79), spr(17, 23, -159, -79)],
-    optionRows: [
-      { tab: 'gameplay', title: '텍스트 속도', value: '5' },
-      { tab: 'gameplay', title: '진동', value: 'OFF' },
-      { tab: 'gameplay', title: '게임 알림', value: 'OFF' },
-    ],
-    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
-  };
-  const painted = paintRoP5Options(ctx, frame, PLAN, recordingAssets(seen));
-  assert.ok(painted > 0);
-  assert.ok(!seenData(seen, 470).includes(0), '470:0 is not native Options rest background');
-  assert.ok(seenData(seen, 21).includes(23), '21:23 native background painted');
-  assert.ok(seenData(seen, 263).includes(0), '263:0 CancelBtn supplemented');
-  for (const data of [33, 36, 0, 8, 4, 19]) assert.ok(seenData(seen, 28).includes(data), `28:${data} painted`);
-  assert.ok(!seenData(seen, 28).includes(29) && !seenData(seen, 28).includes(40), 'sound-active tab sprites not on gameplay page');
-  for (const data of [30, 34, 37, 41]) assert.ok(!seenData(seen, 28).includes(data), `ghost tab-transition 28:${data} not leaked`);
-  const paintedTexts = texts.map((entry) => entry.text);
-  for (const text of ['텍스트 속도', '진동', '게임 알림', '5', 'OFF']) {
-    assert.ok(paintedTexts.includes(text), `painted text ${text}`);
-  }
-  for (const text of ['푸시 알림', '켜짐', '꺼짐']) {
-    assert.ok(!paintedTexts.includes(text), `legacy toggle text ${text} not painted`);
-  }
-  for (const text of ['게임 플레이', '사운드', '기본값']) {
-    assert.ok(!paintedTexts.includes(text), `baked sprite label ${text} not repainted`);
-  }
-  assert.ok(!paintedTexts.includes('환경 설정'), 'no fake header bar');
-  assertNoWireframes(fills);
-});
+test('wave2-options: cfl-ui Form 14 gameplay vs sound tabs, ABGR 38px/20px texts, and pressed regs', () => {
+  const opt = createCflUiOptionsForm(PARSED_14, {
+    surface: SURFACE,
+    fromMainMenu: false,
+    initialOptions: { memberNo: '777', version: '2.1.0' },
+  });
+  assert.equal(opt.form.formId, 14);
+  assert.equal(opt.getTab(), 'gameplay');
+  assert.deepEqual(opt.getBackdropSets(), [21, 17]);
 
-test('wave2-options: paintRoP5Options filters form-tree ops to the sound tab and swaps pressed cancel', () => {
-  const seen = [];
-  const { ctx, fills, texts } = recordingCtx();
-  const frame = {
-    screen: 'options',
-    formId: 14,
-    pressedPanel: 'CancelBtn',
-    spriteOps: [
-      spr(470, 0, -159, -79),
-      spr(28, 29, 0, 430, 'GamePlayBtnA'),
-      spr(28, 40, 0, 525, 'SoundBtnA'),
-      spr(28, 33, 0, 430, 'GamePlayBtnA'),
-      spr(28, 36, 0, 525, 'SoundBtnA'),
-      spr(28, 0, 448, 198, 'GamePlay_Line1_LBtn'),
-      spr(28, 0, 448, 233, 'Sound_Line1_LBtn'),
-      spr(263, 0, 851, 0, 'CancelBtn'),
-    ],
-    optionRows: [
-      { tab: 'sound', title: '배경음', value: '40%' },
-      { tab: 'sound', title: '효과음', value: '60%' },
-      { tab: 'sound', title: '음성', value: '100%' },
-    ],
-    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
-  };
-  const painted = paintRoP5Options(ctx, frame, PLAN, recordingAssets(seen));
-  assert.ok(painted > 0);
-  assert.ok(seenData(seen, 28).includes(29), 'inactive GamePlay tab 28:29');
-  assert.ok(seenData(seen, 28).includes(40), 'active Sound tab 28:40');
-  assert.ok(!seenData(seen, 28).includes(33), 'gameplay-active tab filtered out');
-  assert.ok(!seenData(seen, 28).includes(36), 'sound-inactive tab filtered out');
-  assert.ok(seenData(seen, 263).includes(1), 'CancelBtn pressed variant 263:1');
-  assert.ok(!seenData(seen, 263).includes(0), '263:0 swapped out when pressed');
-  const paintedTexts = texts.map((entry) => entry.text);
-  for (const text of ['배경음', '효과음', '음성', '40%', '60%', '100%']) {
-    assert.ok(paintedTexts.includes(text), `painted text ${text}`);
-  }
-  for (const text of ['게임 플레이', '사운드', '기본값']) {
-    assert.ok(!paintedTexts.includes(text), `baked sprite label ${text} not repainted`);
-  }
-  assertNoWireframes(fills);
-});
+  // Complete appear-leg handoffs (`17:24`, `21:4`, `28:24`, `28:27`, `263:1`, `28:37`).
+  fireSpriteEnd(opt.form, [5, 110, 116, 119, 122, 137]);
 
-test('wave2-options: live sprites suppress baked tab/default labels, headless keeps them', () => {
-  const frame = {
-    screen: 'options',
-    formId: 14,
-    pressedPanel: null,
-    spriteOps: [spr(470, 0, -159, -79)],
-    optionRows: [
-      { tab: 'gameplay', title: '진동', value: 'OFF' },
-      { tab: 'gameplay', title: '게임 알림', value: 'OFF' },
-    ],
-    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
-  };
-  const liveSeen = [];
-  const live = recordingCtx();
-  paintRoP5Options(live.ctx, frame, PLAN, recordingAssets(liveSeen));
-  const liveTexts = live.texts.map((entry) => entry.text);
-  for (const text of ['게임 플레이', '사운드', '기본값']) {
-    assert.ok(!liveTexts.includes(text), `live sprites own baked label ${text}`);
+  const gSeen = [];
+  const gRec = recordingCtx();
+  const gOps = drawFormTrace(opt.form, gRec.ctx, recordingAssets(gSeen));
+  assert.ok(hasSpriteOp(gOps, 21, 23), 'in-game backdrop 21:23 emitted');
+  assert.ok(!hasSpriteOp(gOps, 470, 0), '470:0 absent for in-game Options');
+  for (const [setNo, dataIdx] of [
+    [17, 23], [17, 15], [21, 0], [21, 3],
+    [28, 23], [28, 26], [263, 0], [28, 19],
+    [28, 33], [28, 36], [28, 0], [28, 8], [28, 4],
+    [28, 46], [28, 49], [28, 53], [28, 57],
+  ]) {
+    assert.ok(hasSpriteOp(gOps, setNo, dataIdx), `gameplay sprite ${setNo}:${dataIdx} emitted`);
+    assert.ok(seenData(gSeen, setNo).includes(dataIdx), `gameplay sprite ${setNo}:${dataIdx} resolved`);
   }
+  assert.ok(!hasSpriteOp(gOps, 28, 29) && !hasSpriteOp(gOps, 28, 40), 'sound-active tab sprites absent on gameplay tab');
+  for (const dataIdx of [30, 34, 37, 41]) {
+    assert.ok(!hasSpriteOp(gOps, 28, dataIdx), `settled gameplay tab leaks no ghost 28:${dataIdx}`);
+  }
+  assert.equal(opt.form.controlByReg(10).isHidden(), false, 'gameplay container reg 10 visible');
+  assert.equal(opt.form.controlByReg(60).isHidden(), true, 'sound container reg 60 hidden');
+
+  const gTextOps = gOps.filter((op) => op.kind === 'text');
+  assert.equal(gTextOps.length, 5, 'gameplay tab emits 5 text ops (2 titles, 2 values, footer)');
   for (const text of ['진동', '게임 알림', 'OFF']) {
-    assert.ok(liveTexts.includes(text), `live row text ${text} still painted`);
+    const op = gTextOps.find((entry) => entry.text === text);
+    assert.ok(op, `gameplay text ${text}`);
+    assert.equal(op.fontSlot, 0);
+    assert.equal(op.fontSize, 38);
+    assert.equal(op.lineHeight, 50);
+    assert.equal(op.color, '#f6ffc1');
+    assert.equal(op.outlineColor, '#616509');
+    assert.equal(op.alpha, 255);
   }
-  for (const text of ['푸시 알림', '켜짐', '꺼짐']) {
-    assert.ok(!liveTexts.includes(text), `legacy toggle text ${text} not painted`);
-  }
-  assert.ok(!seenData(liveSeen, 470).includes(0), '470:0 frame op dropped from native rest paint');
+  const footer = gTextOps.find((entry) => entry.panel === 'IDVersionText');
+  assert.ok(footer, 'footer text op emitted');
+  assert.equal(footer.text, '카카오 회원번호 : 777\n현재 버전 : 2.1.0');
+  assert.equal(footer.fontSlot, 1);
+  assert.equal(footer.fontSize, 20);
+  assert.equal(footer.color, '#a8a333');
+  assert.equal(footer.outlineColor, '#2e2c01');
 
-  const headless = recordingCtx();
-  paintRoP5Options(headless.ctx, frame, PLAN, null);
-  const headlessTexts = headless.texts.map((entry) => entry.text);
-  for (const text of ['게임 플레이', '사운드', '기본값', '진동', '게임 알림', 'OFF']) {
-    assert.ok(headlessTexts.includes(text), `headless fallback text ${text}`);
+  const gPaintedTexts = gRec.texts.map((entry) => entry.text);
+  for (const banned of ['환경 설정', '게임 플레이', '사운드', '기본값', '푸시 알림', '켜짐', '꺼짐']) {
+    assert.ok(!gPaintedTexts.includes(banned), `gameplay never paints ${banned}`);
+  }
+  assertNoWireframes(gRec.fills);
+
+  // Switch to sound tab via SoundBtnA (reg 147).
+  assert.equal(fireKey(opt.form.controlByReg(147), RELEASE_IN), true);
+  assert.equal(opt.getTab(), 'sound');
+  assert.equal(opt.form.controlByReg(10).isHidden(), true, 'gameplay container reg 10 hidden on sound tab');
+  assert.equal(opt.form.controlByReg(60).isHidden(), false, 'sound container reg 60 visible on sound tab');
+
+  const sRec = recordingCtx();
+  const sOps = drawFormTrace(opt.form, sRec.ctx, recordingAssets());
+  assert.ok(hasSpriteOp(sOps, 28, 29), 'inactive GamePlay tab 28:29');
+  assert.ok(hasSpriteOp(sOps, 28, 40), 'active Sound tab 28:40');
+  assert.ok(!hasSpriteOp(sOps, 28, 33) && !hasSpriteOp(sOps, 28, 36), 'gameplay-tab pair hidden on sound tab');
+  const sTextOps = sOps.filter((op) => op.kind === 'text');
+  assert.equal(sTextOps.length, 6, 'sound tab emits 6 text ops (3 titles, 3 values)');
+  for (const label of ['배경음', '효과음', '음성', '5']) {
+    const op = sTextOps.find((entry) => entry.text === label);
+    assert.ok(op, `sound text ${label}`);
+    assert.equal(op.fontSize, 38);
+    assert.equal(op.color, '#f6ffc1');
+    assert.equal(op.outlineColor, '#616509');
+  }
+  assert.ok(!sTextOps.some((op) => op.panel === 'IDVersionText' || op.text === '진동'), 'gameplay copy absent on sound tab');
+
+  // Step Sound_Line3_RBtn pressed swap (100 -> 101 / 28:5), CancelBtn (121 -> 122 / 263:1), DefaultBtn (125 -> 126 / 28:20).
+  opt.setPressedReg(100);
+  assert.equal(opt.getPressedReg(), 101);
+  assert.ok(hasSpriteOp(drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets()), 28, 5), 'Sound_Line3_RBtn pressed 28:5');
+  opt.setPressedReg(121);
+  assert.equal(opt.getPressedReg(), 122);
+  const cOps = drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(cOps, 263, 1) && !hasSpriteOp(cOps, 263, 0), 'CancelBtn pressed 263:1 swaps out 263:0');
+  opt.setPressedReg(125);
+  assert.equal(opt.getPressedReg(), 126);
+  const dOps = drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(dOps, 28, 20) && !hasSpriteOp(dOps, 28, 19), 'DefaultBtn pressed 28:20 swaps out 28:19');
+
+  // Switch back to gameplay tab and verify GamePlay_Line1_LBtn (13 -> 14 / 28:1) and CustomerCenter (53 -> 55 / 28:59).
+  assert.equal(fireKey(opt.form.controlByReg(145), RELEASE_IN), true);
+  assert.equal(opt.getTab(), 'gameplay');
+  opt.setPressedReg(13);
+  assert.equal(opt.getPressedReg(), 14);
+  assert.ok(hasSpriteOp(drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets()), 28, 1), 'GamePlay_Line1_LBtn pressed 28:1');
+  opt.setPressedReg(53);
+  assert.equal(opt.getPressedReg(), 55);
+  const aOps = drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(aOps, 28, 59) && !hasSpriteOp(aOps, 28, 57), 'Touch_CustomerCenterBtn pressed 28:59 swaps out 28:57');
+  opt.setPressedReg(null);
+  assert.equal(opt.getPressedReg(), null);
+  const restoredOps = drawFormTrace(opt.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(restoredOps, 263, 0) && hasSpriteOp(restoredOps, 28, 19) && hasSpriteOp(restoredOps, 28, 57));
+  assertNoWireframes(sRec.fills);
+});
+
+test('wave3-options: cfl-ui Form 14 fromMainMenu backdrop, appear handoff, and zero ghost transitions at rest', () => {
+  const mainOpt = createCflUiOptionsForm(PARSED_14, { surface: SURFACE, fromMainMenu: true });
+  assert.deepEqual(mainOpt.getBackdropSets(), [72, 470]);
+  const mainOps = drawFormTrace(mainOpt.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(mainOps, 72, 0) && hasSpriteOp(mainOps, 470, 0), 'fromMainMenu paints 72:0 + 470:0 backdrop');
+  assert.ok(!hasSpriteOp(mainOps, 21, 23) && !hasSpriteOp(mainOps, 17, 23) && !hasSpriteOp(mainOps, 17, 24), 'in-game backdrop suppressed on fromMainMenu');
+
+  // In-game appear leg `17:24` hands off to `17:23`, and `28:37` hands off to `28:36`.
+  const inGame = createCflUiOptionsForm(PARSED_14, { surface: SURFACE, fromMainMenu: false });
+  const initialOps = drawFormTrace(inGame.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(initialOps, 17, 24) && hasSpriteOp(initialOps, 28, 37), 'appear legs start active at tick 0');
+  fireSpriteEnd(inGame.form, [5, 110, 116, 119, 122, 137]);
+  const restOps = drawFormTrace(inGame.form, recordingCtx().ctx, recordingAssets());
+  assert.ok(hasSpriteOp(restOps, 17, 23) && hasSpriteOp(restOps, 28, 36), 'idle legs replace appear legs');
+  for (const dataIdx of [30, 34, 37, 41]) {
+    assert.ok(!hasSpriteOp(restOps, 28, dataIdx), `settled rest leaks no ghost transition 28:${dataIdx}`);
   }
 });
 
-test('wave3-options: default gameplay rows are 게임 알림/OFF and rest hydration leaks no ghost transitions', () => {
-  const seen = [];
-  const { ctx, texts } = recordingCtx();
-  const frame = {
-    screen: 'options',
-    formId: 14,
-    pressedPanel: null,
-    spriteOps: [
-      spr(28, 30, 0, 430, 'GamePlayBtnA'),
-      spr(28, 34, 0, 430, 'GamePlayBtnA'),
-      spr(28, 37, 0, 525, 'SoundBtnA'),
-      spr(28, 41, 0, 525, 'SoundBtnA'),
-    ],
-    optionRows: [],
-    buttons: [{ panel: 'DefaultBtn', rect: { x: 784, y: 571, w: 213, h: 75 } }],
-  };
-  paintRoP5Options(ctx, frame, PLAN, recordingAssets(seen));
-  const paintedTexts = texts.map((entry) => entry.text);
-  for (const text of ['진동', '게임 알림', 'OFF']) {
-    assert.ok(paintedTexts.includes(text), `default painted text ${text}`);
-  }
-  for (const text of ['푸시 알림', '켜짐', '꺼짐']) {
-    assert.ok(!paintedTexts.includes(text), `legacy default text ${text} not painted`);
-  }
-  for (const data of [30, 34, 37, 41]) {
-    assert.ok(!seenData(seen, 28).includes(data), `rest ghost transition 28:${data} not painted`);
-  }
-  assert.ok(seenData(seen, 28).includes(33), 'gameplay-active tab 28:33 supplemented');
-  assert.ok(seenData(seen, 28).includes(36), 'sound-inactive tab 28:36 supplemented');
+test('cfl-ui minimal-ctx safety: GameMenu, SystemMenu, and Options draw cleanly on stub ctx and null assets', () => {
+  // Minimal text-and-rect stub (no save/restore/beginPath/rect/clip/translate/scale/drawImage/measureText).
+  // `paintRop5TextBlock` requires `strokeText` alongside `fillText` when an outline is set.
+  const minimalCtx = { fillRect() {}, fillText() {}, strokeText() {} };
+  const bareCtx = {};
+  const adapters = [
+    createCflUiGameMenuForm(PARSED_4, {
+      surface: SURFACE,
+      mainGoal: '목표',
+      subGoals: ['세부 목표'],
+      location: ['회색도시', '현장'],
+      unreadCount: 5,
+    }),
+    createCflUiSystemMenuForm(PARSED_13, { surface: SURFACE }),
+    createCflUiOptionsForm(PARSED_14, { surface: SURFACE, fromMainMenu: false }),
+    createCflUiOptionsForm(PARSED_14, { surface: SURFACE, fromMainMenu: true }),
+  ];
 
-  // An explicitly live tab-transition op is the only unmatched transition allowed through.
-  const liveSeen = [];
-  const live = recordingCtx();
-  const liveFrame = {
-    ...frame,
-    spriteOps: [{ ...spr(28, 30, 0, 430, 'GamePlayBtnA'), role: 'tab-transition', sprite: { setNo: 28, dataIdx: 30, cutIdx: 2 } }],
-  };
-  paintRoP5Options(live.ctx, liveFrame, PLAN, recordingAssets(liveSeen));
-  assert.ok(seenData(liveSeen, 28).includes(30), 'live tab-transition 28:30 paints');
+  for (const adapter of adapters) {
+    const sprite = adapter.form.regOrder.find((ctrl) => ctrl.anim !== null);
+    assert.ok(sprite, `form ${adapter.form.formId} carries animated sprite controls`);
+    const before = { tick: sprite.anim.tick, cutIdx: sprite.anim.cutIdx, idWord: sprite.idWord };
+    for (const ctx of [minimalCtx, bareCtx, null]) {
+      assert.doesNotThrow(() => {
+        const ops = drawFormTrace(adapter.form, ctx, null);
+        assert.ok(Array.isArray(ops), `form ${adapter.form.formId} emits trace array with null assets`);
+      });
+    }
+    assert.deepEqual(
+      { tick: sprite.anim.tick, cutIdx: sprite.anim.cutIdx, idWord: sprite.idWord },
+      before,
+      `form ${adapter.form.formId} draw never mutates animation or visibility state`,
+    );
+  }
 });
 
 test('wave3-hud: Form 1 bottom buttons at native coordinates, pass panel hidden, badge digits are 11x16', () => {

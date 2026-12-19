@@ -69,28 +69,32 @@ function traceReqCount(trace) {
   );
 }
 
-/** @type {ReturnType<typeof runAllWebScenarios> | null} */
+/** @type {Promise<Awaited<ReturnType<typeof runAllWebScenarios>>> | null} */
 let cachedWebTraces = null;
 
 /**
  * Run the web headless scenarios once and cache the in-memory traces.
- * @returns {ReturnType<typeof runAllWebScenarios>}
+ * The cached promise (not just the resolved value) is retained so
+ * concurrent callers share the single run.
+ * @returns {Promise<Awaited<ReturnType<typeof runAllWebScenarios>>>}
  */
 function webTracesOnce() {
   if (!cachedWebTraces) cachedWebTraces = runAllWebScenarios();
   return cachedWebTraces;
 }
 
-/** @type {Map<string, ReturnType<typeof runAllWebScenarios>[number]> | null} */
+/** @type {Promise<Map<string, Awaited<ReturnType<typeof runAllWebScenarios>>[number]>> | null} */
 let cachedWebByScenario = null;
 
 /**
  * Web traces indexed by scenario, built from the single cached run.
- * @returns {Map<string, ReturnType<typeof runAllWebScenarios>[number]>}
+ * @returns {Promise<Map<string, Awaited<ReturnType<typeof runAllWebScenarios>>[number]>>}
  */
 function webByScenarioOnce() {
   if (!cachedWebByScenario) {
-    cachedWebByScenario = new Map(webTracesOnce().map((trace) => [trace.scenario, trace]));
+    cachedWebByScenario = webTracesOnce().then(
+      (traces) => new Map(traces.map((trace) => [trace.scenario, trace])),
+    );
   }
   return cachedWebByScenario;
 }
@@ -144,8 +148,8 @@ test('golden fixtures: exactly 46 well-formed native traces, no host paths', () 
   assert.equal(scenarios.size, 46, 'all 46 golden scenarios are distinct');
 });
 
-test('web headless runner: one in-memory run covers exactly the golden set', () => {
-  const webTraces = webTracesOnce();
+test('web headless runner: one in-memory run covers exactly the golden set', async () => {
+  const webTraces = await webTracesOnce();
   assert.equal(webTraces.length, 46, `expected 46 web scenarios, found ${webTraces.length}`);
 
   const goldenScenarios = GOLDENS.map((golden) => golden.scenario).sort();
@@ -165,11 +169,11 @@ test('web headless runner: one in-memory run covers exactly the golden set', () 
 });
 
 for (const golden of GOLDENS) {
-  test(`${golden.scenario}: web trace matches the native golden frame`, () => {
-    const webTrace = webByScenarioOnce().get(golden.scenario);
+  test(`${golden.scenario}: web trace matches the native golden frame`, async () => {
+    const webTrace = (await webByScenarioOnce()).get(golden.scenario);
     assert.ok(webTrace, `${golden.scenario}: web trace present`);
 
-    const result = compareTraces(golden.trace, webTrace);
+    const result = compareTraces(golden.trace, webTrace, { strict: true });
     const { summary } = result;
     const where = diagnosticExcerpt(result);
 
@@ -214,8 +218,10 @@ test('event golden fixtures: exactly the 15 native event traces, well-formed', (
   }
 });
 
-test('event parity: live web event traces match native goldens (strict, requireEvents)', async () => {
+test('event web runner: one in-memory run covers exactly the 15 event scenarios', async () => {
   const webTraces = await webEventTracesOnce();
+  assert.equal(webTraces.length, 15,
+    `expected 15 web event scenarios, found ${webTraces.length}`);
   assert.equal(webTraces.length, EVENT_SCENARIO_NAMES.length,
     `expected ${EVENT_SCENARIO_NAMES.length} web event scenarios, found ${webTraces.length}`);
   assert.equal(new Set(webTraces.map((trace) => trace.scenario)).size, webTraces.length,
@@ -224,8 +230,15 @@ test('event parity: live web event traces match native goldens (strict, requireE
   const webByScenario = new Map(webTraces.map((trace) => [trace.scenario, trace]));
   assert.deepEqual([...webByScenario.keys()].sort(), [...EVENT_SCENARIO_NAMES].sort(),
     'live web event run covers every EVENT_SCENARIO_NAMES entry');
+  assert.deepEqual([...webByScenario.keys()].sort(),
+    EVENT_GOLDENS.map((golden) => golden.scenario).sort(),
+    'live web event run covers every EVENT_GOLDENS entry');
+});
 
-  for (const golden of EVENT_GOLDENS) {
+for (const golden of EVENT_GOLDENS) {
+  test(`${golden.scenario}: event trace matches native golden (strict, requireEvents)`, async () => {
+    const webTraces = await webEventTracesOnce();
+    const webByScenario = new Map(webTraces.map((trace) => [trace.scenario, trace]));
     const webTrace = webByScenario.get(golden.scenario);
     assert.ok(webTrace, `${golden.scenario}: web event trace present`);
     assert.equal(webTrace.format, GOLDEN_FORMAT, `${golden.scenario}: web format`);
@@ -281,18 +294,16 @@ test('event parity: live web event traces match native goldens (strict, requireE
       `${golden.scenario}: observableReqsWeb > 0`);
     assert.ok(result.summary.matchedOps > 0,
       `${golden.scenario}: matchedOps > 0 (got ${result.summary.matchedOps})`);
-  }
-});
+  });
+}
 
-test('comparator canary: all 20 synthetic mutations are detected', () => {
+test('comparator canary: all 30 synthetic mutations are detected', () => {
   const canary = runCanary();
   const names = (canary.results ?? []).map((entry) => entry.name).join(', ');
 
   assert.equal(canary.baselineOk, true, 'canary baseline compares clean');
-  assert.equal(canary.total, 20, `canary total (got ${canary.total}: ${names})`);
-  assert.equal(canary.passed, 20,
-    `canary detected ${canary.passed}/${canary.total} mutations (got ${canary.passed}/${canary.total}: ${names})`);
-  assert.equal(canary.passed, canary.total,
+  assert.equal(canary.total, 30, `canary total (got ${canary.total}: ${names})`);
+  assert.equal(canary.passed, 30,
     `canary detected ${canary.passed}/${canary.total} mutations (got ${canary.passed}/${canary.total}: ${names})`);
   assert.equal(canary.ok, true, 'canary ok');
   assert.ok((canary.results ?? []).every((entry) => entry.detected && entry.ok),

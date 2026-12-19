@@ -8,7 +8,13 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
-  "seed": {},
+  "fontMetrics": true,
+  "seed": {
+    "infoPopup29": [
+      1,
+      0
+    ]
+  },
   "frames": [
     {
       "forms": [
@@ -219,18 +225,31 @@
             310,
             252,
             530,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ecba22",
           "outlineColor": "#321c14",
           "alpha": 26,
+          "blend": "source-over",
           "clip": [
             310,
             225,
             530,
             55
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -241,18 +260,31 @@
             310,
             294,
             530,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#eb7410",
           "outlineColor": "#321c14",
           "alpha": 26,
+          "blend": "source-over",
           "clip": [
             310,
             267,
             530,
             55
+          ],
+          "wrappedLines": [
+            "없당"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "없당"
+            }
           ]
         },
         {
@@ -515,18 +547,31 @@
             240,
             247,
             600,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#eb7410",
           "outlineColor": "#321c14",
           "alpha": 26,
+          "blend": "source-over",
           "clip": [
             240,
             220,
             600,
             55
+          ],
+          "wrappedLines": [
+            "인물 정보가 컬렉션에 추가되었습니다."
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "인물 정보가 컬렉션에 추가되었습니다."
+            }
           ]
         },
         {
@@ -537,18 +582,31 @@
             240,
             290,
             600,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ecba22",
           "outlineColor": "#321c14",
           "alpha": 26,
+          "blend": "source-over",
           "clip": [
             240,
             263,
             600,
             55
+          ],
+          "wrappedLines": [
+            "양시백 - 채무"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "양시백 - 채무"
+            }
           ]
         },
         {
@@ -811,18 +869,31 @@
             310,
             252,
             530,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ecba22",
           "outlineColor": "#321c14",
           "alpha": 51,
+          "blend": "source-over",
           "clip": [
             310,
             225,
             530,
             55
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -833,18 +904,31 @@
             310,
             294,
             530,
-            28
+            50
           ],
           "align": 17,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#eb7410",
           "outlineColor": "#321c14",
           "alpha": 51,
+          "blend": "source-over",
           "clip": [
             310,
             267,
             530,
             55
+          ],
+          "wrappedLines": [
+            "없당"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "없당"
+            }
           ]
         },
         {

@@ -69,7 +69,7 @@ export const ROP5_BACKLOG_IMG = Object.freeze({ // staged image headers (pinned 
 
 const P = (offset, reg, idWord, x, y, w, h, s8a, m1, m2, children = []) => Object.freeze({
   offset, reg, kind: 8, idWord, x, y, w, h,
-  tail: Object.freeze({ UNKNOWN_HEAD_S8: s8a, UNKNOWN_HEAD_U16B: m1, UNKNOWN_HEAD_U16C: m2 }),
+  tail: Object.freeze({ anchorMode: s8a, marginX: m1, marginY: m2 }),
   children: Object.freeze(children),
 });
 const S = (offset, reg, idWord, w, h, dataIdx) => Object.freeze({

@@ -487,9 +487,8 @@ test('runner loads all 209 tracked cases with no schema errors under the new rul
   // 275 = 273 + rop6-mobile-costume-buy-touch + rop6-mobile-inven-drag-touch
   // (P6-AX round 10 step b fold-in: P6-AM buy at price 0 + P6-CH drag lane).
   // 283 = 275 + the eight tracked cases the series chooser (4) and the pack-4 collection screens (4) added.
-  // 311 = 284 + the 27 pack-2 ending canvas cases (fresh-chain-rop2-ending0..26, fd787ac3e).
-  // 284 = 283 + rop3-shell2-front-net (P3-SB-19, the front/NetMenu live proof). A move back means that proof was lost.
-  assert.equal(all.length, 311);
+  // 245 tracked + 20 pack-4 + 6 pack-5 + 27 pack-6 = 298 (245 tracked = 218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e; 218 = 217 + rop3-shell2-front-net, P3-SB-19, the front/NetMenu live proof; 6 pack-5 = the remaining browser-live lane after the 13 pure-Node seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js).
+  assert.equal(all.length, 298);
   for (const c of rop5MobileCases) {
     assert.equal(typeof c.id, 'string');
     assert.equal(typeof c.title, 'string');
@@ -530,28 +529,22 @@ test('runner loads all 209 tracked cases with no schema errors under the new rul
     ...rop5MobileCases.map((c) => c.id),
     ...rop6MobileCases.map((c) => c.id),
   ];
-  // 245 tracked + 20 pack-4 lane + 19 pack-5 lane + 27 pack-6 lane = 311
-  // combined (245 = 218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e;
+  // 245 tracked + 20 pack-4 + 6 pack-5 + 27 pack-6 = 298
+  // combined (6 pack-5 = the remaining browser-live lane after the 13 pure-Node seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js; 245 = 218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e;
   // 218 = 217 + rop3-shell2-front-net, P3-SB-19; P6-AX §15: +4; the live pack-1 choice proof: +1 tracked;
   // P6-AX round 10: + side-unlock; step b fold-in: + costume-buy, inven-drag).
   // The pack-6 lane is the rop6-mobile.mjs phone module; the pack-6 desktop
   // and pages lanes stay out (loaded via QA_HEADLESS_CASES, not cases.mjs).
-  assert.equal(expectedIds.length, 311);
+  assert.equal(expectedIds.length, 298);
   assert.deepEqual([...all.map((c) => c.id)].sort(), [...expectedIds].sort());
   // The lane-owned ids are hand-guarded here (cases.mjs ids deliberately are
   // NOT pinned): a rename or a dropped mobile case fails this, never the count.
   assert.ok(expectedIds.includes('rop5-mobile-worldmap-cross'), 'the world-map crossing browser case is registered');
-  assert.ok(expectedIds.includes('rop5-mobile-worldmap-cross-seam'), 'the world-map crossing seam case is registered');
   assert.deepEqual(
     rop5MobileCases.map((c) => c.id),
     [
       'rop5-mobile-boot-fit', 'rop5-mobile-title-touch', 'rop5-mobile-scene-touch',
-      'rop5-mobile-save-reload', 'rop5-mobile-choice-touch-gap', 'rop5-mobile-choice-touch',
-      'rop5-mobile-router-touch', 'rop5-mobile-save-touch', 'rop5-mobile-collection-touch',
-      'rop5-mobile-options-volume-audio', 'rop5-mobile-inquiry-touch', 'rop5-mobile-subs-touch',
-      'rop5-mobile-insight-touch', 'rop5-mobile-popup-char-touch', 'rop5-mobile-printpopup-touch',
-      'rop5-mobile-inquiry-host-close', 'rop5-mobile-gameover-touch',
-      'rop5-mobile-worldmap-cross', 'rop5-mobile-worldmap-cross-seam',
+      'rop5-mobile-save-reload', 'rop5-mobile-gameover-touch', 'rop5-mobile-worldmap-cross',
     ],
     'the pack-5 mobile lane registry, in order',
   );
@@ -690,13 +683,13 @@ test('default regression plan: 247 cases, ordinary 300s, long 900s/1800s/2100s/2
     // declared value, else the seam's fallback - never a flattened 300s.
     ...rop6MobileCases.map((c) => ({ id: c.id, runBudgetMs: c.timeoutMs ?? 300_000 })),
   ];
-  // 311 = 245 tracked (218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e;
-  // 218 = 217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + 4 chooser + 4 pack-4 collection) + 20 pack-4 + 19 pack-5 + 27 pack-6 lane cases
+  // 245 tracked + 20 pack-4 + 6 pack-5 + 27 pack-6 = 298 (245 tracked = 218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e;
+  // 218 = 217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + 4 chooser + 4 pack-4 collection; 6 pack-5 = the remaining browser-live lane after the 13 pure-Node seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js)
   // (275 = 209 tracked + the same lanes) (P6-AX §15: +4;
   // the live pack-1 choice proof: +1 tracked; P6-AX round 10: + side-unlock;
   // step b fold-in: + costume-buy, inven-drag).
   // (247 before the pack-6 phone lane [P6-AI]; 241 before the world-map pair, etc.)
-  assert.equal(combined.length, 311);
+  assert.equal(combined.length, 298);
   const budget = Object.fromEntries(combined.map((b) => [b.id, b.runBudgetMs]));
   assert.equal(budget['first-chapter-minigame0'], 900_000);
   assert.equal(budget['fresh-ending1-native'], 1_800_000);
@@ -1053,7 +1046,7 @@ test('low-override arithmetic: workers1 covers all envelopes, parallel keeps the
     ...rop5MobileCases.map(() => 5_000),
     ...rop6MobileCases.map(() => 5_000),
   ];
-  // Per-case envelope 5000 + 3*45000 + 30000 = 170000; 311 cases = 52870000
+  // Per-case envelope 5000 + 3*45000 + 30000 = 170000; 298 cases = 50660000 (the 13 pure-Node pack-5 seam cases moved to tests/unit/rop5/rop5-mobile-seam.test.js: net -13 x 170000 = -2210000 from the former combined envelope)
   // (the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e: net +27 x 170000 over 284 = 4590000)
   // (284 = 48280000; rop3-shell2-front-net, P3-SB-19: net +1 x 170000 over 283 = 48110000)
   // (the four chooser + four pack-4 collection cases: net +8 x 170000 over 275 = 46750000)
@@ -1090,17 +1083,17 @@ test('low-override arithmetic: workers1 covers all envelopes, parallel keeps the
   const outer1 = computeHeadlessOuterMs({ budgets, workers: 1 });
   // Additive base 245 (218 + the 27 pack-2 ending canvas cases fresh-chain-rop2-ending0..26, fd787ac3e;
   // 218 = 217 + rop3-shell2-front-net, P3-SB-19; 217 was 209 + 4 chooser + 4 pack-4 collection) +
-  // 20 pack-4 + 19 pack-5 + 27 pack-6 = 311 cases; re-pin if cases.mjs moves.
+  // 20 pack-4 + 6 pack-5 + 27 pack-6 = 298 cases (245 tracked + 20 pack-4 + 6 pack-5 + 27 pack-6 = 298; the 13 pure-Node pack-5 seam cases now live in tests/unit/rop5/rop5-mobile-seam.test.js, not here); re-pin if cases.mjs moves.
   // (P6-AM's 120000-ms costume-catalogue case rides the same 170_000 tier: +170_000;
   // P6-AP adds three more 170_000-tier cases: +510_000; P6-AX nets one more: +170_000;
   // P6-AX adds the surface-router case: +170_000; P6-AX §12 the screenrate first-run: +170_000;
   // P6-AX §15 backlog + hud + inven + mission: +680_000; rop1-choice-touch-live: +170_000;
   // P6-AX round 10 the side-unlock case: +170_000; step b fold-in: +340_000.)
-  assert.equal(outer1, 600_000 + 52_870_000 + 170_000);
+  assert.equal(outer1, 600_000 + 50_660_000 + 170_000);
   const outer4 = computeHeadlessOuterMs({ budgets, workers: 4 });
-  // ceil(52870000/4) + 170000 + 600000: past the fixed floor, so the
+  // ceil(50660000/4) + 170000 + 600000: past the fixed floor, so the
   // packing math itself holds - and still covers the parallel need.
-  assert.equal(outer4, 600_000 + Math.ceil(52_870_000 / 4) + 170_000);
+  assert.equal(outer4, 600_000 + Math.ceil(50_660_000 / 4) + 170_000);
   assert.ok(outer4 >= STAGE_TIMEOUTS.headless);
   assert.ok(Math.ceil(30_600_000 / 4) + 170_000 + 600_000 >= STAGE_TIMEOUTS.headless);
 });

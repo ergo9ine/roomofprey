@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "intuition": 109
   },
@@ -128,18 +129,31 @@
             481,
             322,
             800,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ff7800",
           "outlineColor": "#080908",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             81,
             264,
             800,
             117
+          ],
+          "wrappedLines": [
+            "이 실마리를 대입하시겠습니까?"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "\n이 실마리를 대입하시겠습니까?"
+            }
           ]
         },
         {
@@ -206,18 +220,31 @@
             324,
             442,
             190,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#b96e35",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             229,
             423,
             190,
             48
+          ],
+          "wrappedLines": [
+            "예"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "예"
+            }
           ]
         },
         {
@@ -256,18 +283,31 @@
             664,
             442,
             190,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#ffffff",
           "outlineColor": "#8a3929",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             569,
             423,
             190,
             48
+          ],
+          "wrappedLines": [
+            "아니오"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "아니오"
+            }
           ]
         },
         {

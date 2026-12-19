@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "extraUnlocked": {
       "0": [
@@ -573,18 +574,31 @@
             580,
             167,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "빗나간 추궁"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "빗나간 추궁"
+            }
           ]
         },
         {
@@ -643,18 +657,31 @@
             580,
             239,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "잃어버린 표적"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "잃어버린 표적"
+            }
           ]
         },
         {
@@ -713,18 +740,31 @@
             580,
             311,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -783,18 +823,31 @@
             580,
             383,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -853,18 +906,31 @@
             580,
             455,
             350,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             485,
             123,
             475,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {

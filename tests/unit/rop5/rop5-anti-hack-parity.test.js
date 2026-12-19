@@ -9,9 +9,14 @@
 //   the selected character are marked read.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+
+import {
+  collectMissedInputs, compareTraces, parseCliArgs, runCli,
+} from '../../../tools/diff-harness/rop5_ui_diff.mjs';
 
 import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { rop5RouterForms } from '../../../src/packs/rop5/host/boot.js';
@@ -152,6 +157,22 @@ function mockScratchCanvasClass(srcRgba) {
 function spriteAssets({ datas, links = [{ flags: 0 }] }) {
   const parsed = {
     frames: [{ parts: [{ image: 0, dx: 0, dy: 0, link: 0, flip: 0 }], linkIdx: 0 }],
+    links,
+    spriteDatas: datas,
+    datas,
+  };
+  return {
+    spriteSet: () => parsed,
+    spriteImage: (setNo, idx) => ({ setNo, idx, w: 8, h: 8 }),
+    imageSize: () => ({ w: 8, h: 8 }),
+    imageAt: () => null,
+    measure: () => 8,
+  };
+}
+
+function spriteAssetsWithParts(parts, { datas, links = [{ flags: 0 }] }) {
+  const parsed = {
+    frames: [{ parts, linkIdx: 0 }],
     links,
     spriteDatas: datas,
     datas,
@@ -314,6 +335,81 @@ test('anti-hack: flashback and negative screen-fx paint their native rects', () 
   });
   assert.equal(negativeFade.fills[0].composite, 'difference');
   assert.ok(Math.abs(negativeFade.fills[0].alpha - 64 / 255) < 1e-9);
+});
+
+test('anti-hack: alpha 0 parts invoke onZeroAlphaPart once, issue no drawImage for them, and are never lifted to epsilon alpha', () => {
+  const runScene = (op, assets) => {
+    const rec = recordingCtx();
+    const zeroCalls = [];
+    rec.ctx.onZeroAlphaPart = (part, drawable) => { zeroCalls.push({ part, drawable }); };
+    const painted = paintRoP5Scene(rec.ctx, { ops: [op], viewW: 960, viewH: 640 }, assets);
+    return { ...rec, painted, zeroCalls };
+  };
+  const baseOp = {
+    kind: 'sprite', stage: 'uiOverlay', x: 10, y: 20,
+    sprite: { setNo: 999, dataIdx: 0, cutIdx: 0 },
+  };
+
+  // Single zero-alpha part via a cut link whose amount is 0.
+  const viaLink = runScene(baseOp, spriteAssets({
+    datas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 1 }] }],
+    links: [{ flags: 0 }, { flags: 0, amount: 0, index: 1 }],
+  }));
+  assert.equal(viaLink.zeroCalls.length, 1,
+    `link alpha 0: onZeroAlphaPart must fire exactly once (got ${viaLink.zeroCalls.length})`);
+  assert.equal(viaLink.zeroCalls[0].part.fx.alpha, 0,
+    `link alpha 0: callback part alpha must stay 0 (got ${viaLink.zeroCalls[0].part.fx.alpha})`);
+  assert.equal(viaLink.zeroCalls[0].drawable.idx, 0,
+    'link alpha 0: callback must receive the part drawable');
+  assert.equal(viaLink.draws.length, 0,
+    `link alpha 0: zero drawImage calls expected (got ${viaLink.draws.length})`);
+  assert.equal(viaLink.painted, 0,
+    `link alpha 0: paintRoP5Scene must return 0 painted parts (got ${viaLink.painted})`);
+
+  // Single zero-alpha part via op.alpha = 0.
+  const viaOp = runScene({ ...baseOp, alpha: 0 }, spriteAssets({
+    datas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }],
+  }));
+  assert.equal(viaOp.zeroCalls.length, 1,
+    `op alpha 0: onZeroAlphaPart must fire exactly once (got ${viaOp.zeroCalls.length})`);
+  assert.equal(viaOp.zeroCalls[0].part.fx.alpha, 0,
+    `op alpha 0: callback part alpha must stay 0 (got ${viaOp.zeroCalls[0].part.fx.alpha})`);
+  assert.equal(viaOp.zeroCalls[0].drawable.idx, 0,
+    'op alpha 0: callback must receive the part drawable');
+  assert.equal(viaOp.draws.length, 0,
+    `op alpha 0: zero drawImage calls expected (got ${viaOp.draws.length})`);
+  assert.equal(viaOp.painted, 0,
+    `op alpha 0: paintRoP5Scene must return 0 painted parts (got ${viaOp.painted})`);
+
+  // Mixed frame: one alpha 0 part + one alpha 100 part in the same frame.
+  const mixed = runScene(baseOp, spriteAssetsWithParts(
+    [
+      { image: 0, dx: 0, dy: 0, link: 1, flip: 0 },
+      { image: 1, dx: 8, dy: 0, link: 0, flip: 0 },
+    ],
+    {
+      datas: [{ unknown1: 0, cuts: [{ frame: 0, dx: 0, dy: 0, link: 0 }] }],
+      links: [{ flags: 0 }, { flags: 0, amount: 0, index: 1 }],
+    },
+  ));
+  assert.equal(mixed.zeroCalls.length, 1,
+    `mixed: onZeroAlphaPart must fire exactly once for the zero part (got ${mixed.zeroCalls.length})`);
+  assert.equal(mixed.zeroCalls[0].part.image, 0,
+    `mixed: callback must name the zero-alpha part image 0 (got ${mixed.zeroCalls[0].part.image})`);
+  assert.equal(mixed.zeroCalls[0].part.fx.alpha, 0,
+    `mixed: callback part alpha must stay 0 (got ${mixed.zeroCalls[0].part.fx.alpha})`);
+  assert.equal(mixed.zeroCalls[0].drawable.idx, 0,
+    'mixed: callback must receive the zero part drawable');
+  assert.equal(mixed.draws.length, 1,
+    `mixed: exactly one drawImage for the visible part (got ${mixed.draws.length})`);
+  assert.equal(mixed.draws[0].args[0].idx, 1,
+    'mixed: the single blit must be the visible part (image 1)');
+  assert.equal(mixed.painted, 1,
+    `mixed: paintRoP5Scene must return 1 painted part (got ${mixed.painted})`);
+  assert.ok(mixed.zeroCalls.every((c) => c.part.fx.alpha !== 0.01),
+    'mixed: zero-alpha part must never be lifted to epsilon alpha');
+  assert.ok(mixed.draws.every((d) => d.alpha !== 0.01),
+    'mixed: no blit may carry epsilon alpha');
 });
 
 /* ---------------- HUD pressed clip + pnlQuestBut / 201:16 ---------------- */
@@ -496,4 +592,288 @@ test('anti-hack: leaving Form 56 marks only the 2 top visible unlocked notes rea
   assert.ok(frame?.readNotes instanceof Set, 'live frame carries the read-note set');
   assert.deepEqual([...frame.readNotes].sort(), ['0:13', '0:14']);
   assert.equal(unreadNoteCount(frame.readNotes), 46, 'unread Category 0 drops 48 -> 46');
+});
+
+/* ---------------- Wave 0 architectural anti-hack static guards ---------------- */
+
+function wave0JsFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...wave0JsFiles(full));
+    else if (entry.isFile() && entry.name.endsWith('.js')) out.push(full);
+  }
+  return out.sort();
+}
+
+function wave0RelativeForward(base, file) {
+  return path.relative(base, file).split(path.sep).join('/');
+}
+
+function wave0MatchedFiles(baseDir, pattern) {
+  return wave0JsFiles(baseDir)
+    .filter((file) => pattern.test(fs.readFileSync(file, 'utf8')))
+    .map((file) => wave0RelativeForward(baseDir, file))
+    .sort();
+}
+
+test('anti-hack (wave0): rop5_ui_diff defaults to strict, alphaTol=0, and non-zero exit on mismatch', async () => {
+  const parsed = parseCliArgs(['--all']);
+  assert.equal(parsed.strict, true,
+    `parseCliArgs(['--all']).strict must default to true (got ${parsed.strict})`);
+  assert.equal(parsed.alphaTol, 0,
+    `parseCliArgs(['--all']).alphaTol must default to 0 (got ${parsed.alphaTol})`);
+  assert.equal(parseCliArgs(['--all-events']).rejectMissedInputs, true,
+    `parseCliArgs(['--all-events']).rejectMissedInputs must default to true (got ${parseCliArgs(['--all-events']).rejectMissedInputs})`);
+  assert.equal(parseCliArgs(['--all']).rejectMissedInputs, true,
+    `parseCliArgs(['--all']).rejectMissedInputs must default to true (got ${parseCliArgs(['--all']).rejectMissedInputs})`);
+
+  const makeTrace = (alpha) => ({
+    format: 'rop5-draw-trace-v1',
+    scenario: 'title_b_idle',
+    status: 'ok',
+    viewport: [960, 640],
+    frames: [{
+      tick: 0,
+      forms: [53],
+      ops: [{
+        kind: 'sprite', formId: 53, setNo: 777, dataIdx: 0, cutIdx: 0,
+        x: 10, y: 20, w: 100, h: 50, alpha, blend: 'source-over', flip: false, clip: null,
+      }],
+      reqs: [],
+    }],
+  });
+
+  const mismatch = compareTraces(makeTrace(255), makeTrace(253), {});
+  assert.equal(mismatch.ok, false,
+    `compareTraces default {} must reject alpha 255 vs 253 (got ok=${mismatch.ok}: ${JSON.stringify(mismatch.diagnostics)})`);
+  assert.ok(mismatch.diagnostics.some((d) => d.field === 'alpha'),
+    `compareTraces default {} mismatch must report field 'alpha' (got ${JSON.stringify(mismatch.diagnostics.map((d) => d.field))})`);
+
+  // Wave 1B lock: missed-input rejection is ON by default, with no flags
+  // and with an empty options object alike.
+  assert.equal(compareTraces(makeTrace(255), makeTrace(255)).summary.rejectMissedInputs, true,
+    'compareTraces(makeTrace(255), makeTrace(255)) without options must default summary.rejectMissedInputs to true');
+  assert.equal(compareTraces(makeTrace(255), makeTrace(255), {}).summary.rejectMissedInputs, true,
+    'compareTraces with {} must default summary.rejectMissedInputs to true');
+
+  const missedNative = {
+    ...makeTrace(255),
+    seed: { taps: [{ tick: 1, x: 10, y: 20, hitTested: false }] },
+  };
+  const missedRejectedNoOpts = compareTraces(missedNative, makeTrace(255));
+  assert.equal(missedRejectedNoOpts.summary.rejectMissedInputs, true,
+    'compareTraces without options must reject missed inputs by default');
+  assert.equal(missedRejectedNoOpts.ok, false,
+    `compareTraces with a seed.taps hitTested:false entry and no options must not be ok (got ok=${missedRejectedNoOpts.ok})`);
+  assert.ok(missedRejectedNoOpts.diagnostics.some((d) => d.category === 'missed_input'),
+    `compareTraces with a seed.taps hitTested:false entry and no options must report category 'missed_input' (got ${JSON.stringify(missedRejectedNoOpts.diagnostics.map((d) => d.category))})`);
+  const missedRejectedEmptyOpts = compareTraces(missedNative, makeTrace(255), {});
+  assert.equal(missedRejectedEmptyOpts.ok, false,
+    `compareTraces with a seed.taps hitTested:false entry and {} must not be ok (got ok=${missedRejectedEmptyOpts.ok})`);
+  assert.ok(missedRejectedEmptyOpts.diagnostics.some((d) => d.category === 'missed_input'),
+    `compareTraces with a seed.taps hitTested:false entry and {} must report category 'missed_input' (got ${JSON.stringify(missedRejectedEmptyOpts.diagnostics.map((d) => d.category))})`);
+
+  const tmpRoot = fs.mkdtempSync(path.join(tmpdir(), 'rop5-wave0-anti-hack-'));
+  const originalLog = console.log;
+  try {
+    const nativeDir = path.join(tmpRoot, 'native');
+    const webDir = path.join(tmpRoot, 'web');
+    fs.mkdirSync(nativeDir, { recursive: true });
+    fs.mkdirSync(webDir, { recursive: true });
+    fs.writeFileSync(path.join(nativeDir, 'title_b_idle.json'), JSON.stringify(makeTrace(255)));
+    fs.writeFileSync(path.join(webDir, 'title_b_idle.json'), JSON.stringify(makeTrace(253)));
+    console.log = () => {};
+    let result;
+    try {
+      result = await runCli([
+        '--scenario', 'title_b_idle',
+        '--native-dir', nativeDir,
+        '--web-dir', webDir,
+        '--out', path.join(tmpRoot, 'report.json'),
+      ]);
+    } finally {
+      console.log = originalLog;
+    }
+    assert.ok(result.code !== 0,
+      `runCli must exit non-zero on a strict mismatch (got code=${result.code})`);
+    assert.equal(result.code, 1,
+      `runCli must exit with code 1 on a strict mismatch (got code=${result.code})`);
+  } finally {
+    console.log = originalLog;
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('anti-hack (wave0): render/** WeakMap and draw-mutation ratchet', () => {
+  // Frozen Wave-0 baseline (exact equality, monotonic): scene.js/sprite.js
+  // are pixel/view caches and form-paint.js/tree-painter.js are the remaining
+  // legacy stateful painter files (investigation-paint.js and worldmap-paint.js
+  // were deleted in Wave 6B). ZERO new files may match; when a later wave
+  // removes a baseline file, tighten this list in the same change.
+  const renderDir = path.join(ROOT, 'src', 'packs', 'rop5', 'render');
+  const pattern = /(?:new\s+WeakMap\b|\.draws\s*\+=|\.drawCount\s*(?:\+\+|=\s*[^;\n]*drawCount\s*\+\s*1)|\.timelineDrawCount\s*(?:\+\+|=\s*[^;\n]*timelineDrawCount\s*\+\s*1))/;
+  const actual = wave0MatchedFiles(renderDir, pattern);
+  const expected = [
+    'form-paint.js', 'scene.js', 'sprite.js', 'tree-painter.js',
+  ];
+  assert.deepEqual(actual, expected,
+    `render WeakMap/draw-mutation ratchet drifted: actual=${JSON.stringify(actual)} `
+    + `expected=${JSON.stringify(expected)} (zero new files; tighten on removal)`);
+});
+
+test('anti-hack (wave0): alpha: 0.01 ghost-part ratchet', () => {
+  // Zero epsilon-alpha ghost-part lifts anywhere under src/packs/rop5/:
+  // zero-alpha parts are reported via ctx.onZeroAlphaPart, never drawn.
+  const rop5Dir = path.join(ROOT, 'src', 'packs', 'rop5');
+  const actual = wave0MatchedFiles(rop5Dir, /alpha:\s*0\.01\b/);
+  assert.deepEqual(actual, [],
+    `alpha: 0.01 ghost-part ratchet drifted: actual=${JSON.stringify(actual)} expected=[]`);
+});
+
+test('anti-hack (wave0): canvas.dataset.rop5State/Popup read ratchet', () => {
+  // Wave 3 demotes dataset.rop5State/rop5Popup to write-only telemetry;
+  // no other file may touch those dataset attributes.
+  const rop5Dir = path.join(ROOT, 'src', 'packs', 'rop5');
+  const actual = wave0MatchedFiles(rop5Dir, /dataset\.rop5(?:State|Popup)\b/);
+  assert.deepEqual(actual, ['host/session.js'],
+    `dataset.rop5State/Popup ratchet drifted: actual=${JSON.stringify(actual)} expected=["host/session.js"]`);
+});
+
+test('anti-hack (wave0): rop5_web_trace.mjs state-surgery ratchet', () => {
+  // Wave 1B rewrite lock: rop5_web_trace.mjs boots the real runtime via
+  // bootPack5 and performs ZERO state surgery / painter-internal imports.
+  // Exact-zero counts (not upper bounds): any surgery site or forbidden
+  // import reintroduced here fails this test.
+  const tracePath = path.join(ROOT, 'tools', 'diff-harness', 'rop5_web_trace.mjs');
+  const content = fs.readFileSync(tracePath, 'utf8');
+  const countOf = (pattern) => (content.match(pattern) || []).length;
+  const openTickCount = countOf(/openTick\s*-=/g);
+  const camXCount = countOf(/camX\s*-=/g);
+  const camYCount = countOf(/camY\s*\+=/g);
+  const extraBgmStartedCount = countOf(/extraBgmStarted\s*=\s*false/g);
+  const reqsSpliceCount = countOf(/reqs\.splice/g);
+  const keypadCutIdxOfCount = countOf(/keypadCutIdxOf/g);
+  const charAdvancePxCount = countOf(/charAdvancePx/g);
+  assert.equal(openTickCount, 0,
+    `rop5_web_trace.mjs openTick -= count is ${openTickCount}, Wave 1B lock is exactly 0`);
+  assert.equal(camXCount, 0,
+    `rop5_web_trace.mjs camX -= count is ${camXCount}, Wave 1B lock is exactly 0`);
+  assert.equal(camYCount, 0,
+    `rop5_web_trace.mjs camY += count is ${camYCount}, Wave 1B lock is exactly 0`);
+  assert.equal(extraBgmStartedCount, 0,
+    `rop5_web_trace.mjs extraBgmStarted = false count is ${extraBgmStartedCount}, Wave 1B lock is exactly 0`);
+  assert.equal(reqsSpliceCount, 0,
+    `rop5_web_trace.mjs reqs.splice count is ${reqsSpliceCount}, Wave 1B lock is exactly 0`);
+  assert.equal(keypadCutIdxOfCount, 0,
+    `rop5_web_trace.mjs keypadCutIdxOf count is ${keypadCutIdxOfCount}, Wave 1B lock is exactly 0`);
+  assert.equal(charAdvancePxCount, 0,
+    `rop5_web_trace.mjs charAdvancePx count is ${charAdvancePxCount}, Wave 1B lock is exactly 0`);
+
+  assert.ok(/import\s*\{[^}]*\bbootPack5\b[^}]*\}\s*from\s*['"][^'"]*src\/packs\/rop5\/index\.js['"]/.test(content),
+    'rop5_web_trace.mjs must import bootPack5 from src/packs/rop5/index.js');
+
+  // Zero static (from '...') or dynamic (import('...')) imports of any
+  // legacy painter / scene / field / staff / cutin / inventory module:
+  // render/*-paint.js (title-paint, route-paint, options-paint,
+  // popup-paint, collection-paint, extra-paint, form-paint,
+  // gamemenu-paint, worldmap-paint, backlog-paint, qte-paint,
+  // investigation-paint), render/tree-painter.js, render/scene.js,
+  // render/field.js, render/staff.js, render/cutin.js, ui/inven.js.
+  const importSpecifiers = [...content.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g)]
+    .map((match) => match[1]);
+  const forbiddenImportPattern = /(?:^|\/)render\/(?:[^/]+-paint\.js|tree-painter\.js|scene\.js|field\.js|staff\.js|cutin\.js)$|(?:^|\/)ui\/inven\.js$/;
+  const forbiddenImports = importSpecifiers.filter((specifier) => forbiddenImportPattern.test(specifier));
+  assert.equal(forbiddenImports.length, 0,
+    `rop5_web_trace.mjs must have zero forbidden render/ui imports (got ${JSON.stringify(forbiddenImports)} from specifiers ${JSON.stringify(importSpecifiers)})`);
+});
+
+test('anti-hack (wave1b): collectMissedInputs detects synthetic seed.taps misses and event fixtures have zero missed inputs', () => {
+  // Permanent synthetic guard for the `seed.taps` contract: stays valid
+  // even after Wave 1 replaces the legacy fixtures with 0 missed taps.
+  const synthetic = collectMissedInputs({
+    seed: {
+      taps: [
+        { tick: 1, x: 10, y: 20, hitTested: false },
+        { tick: 2, x: 30, y: 40, hitTested: true },
+      ],
+    },
+  });
+  assert.equal(synthetic.length, 1,
+    `collectMissedInputs synthetic seed.taps must return exactly 1 miss (got ${synthetic.length})`);
+  assert.equal(synthetic[0].scope, 'seed',
+    `synthetic miss scope must be 'seed' (got ${synthetic[0].scope})`);
+  assert.equal(synthetic[0].hitTested, false,
+    `synthetic miss hitTested must be false (got ${synthetic[0].hitTested})`);
+
+  // Wave 1B lock: zero missed seed.taps across all 15 event fixtures.
+  // Exact equality (not an upper bound): any missed input fails here.
+  const legacyEventDir = path.join(ROOT, 'tests', 'fixtures', 'rop5-parity-ui-events');
+  const files = fs.readdirSync(legacyEventDir)
+    .filter((file) => file.endsWith('.json'))
+    .sort();
+  assert.equal(files.length, 15,
+    `expected 15 event fixtures, found ${files.length}: ${files.join(', ')}`);
+  const totalMissed = files.reduce((sum, file) => {
+    const trace = JSON.parse(fs.readFileSync(path.join(legacyEventDir, file), 'utf8'));
+    return sum + collectMissedInputs(trace).length;
+  }, 0);
+  assert.equal(totalMissed, 0,
+    `event fixtures seed.taps missed-input count is ${totalMissed}, Wave 1B lock is exactly 0`);
+
+  // Explicit spot-check of the insight fixture (already covered by the
+  // total above, locked independently at exactly zero).
+  const insightPath = path.join(legacyEventDir, 'event_insight_22_and_subs_34.json');
+  assert.ok(fs.existsSync(insightPath),
+    `expected insight fixture at ${insightPath}`);
+  const insightTrace = JSON.parse(fs.readFileSync(insightPath, 'utf8'));
+  const insightMissed = collectMissedInputs(insightTrace).length;
+  assert.equal(insightMissed, 0,
+    `event_insight_22_and_subs_34.json missed inputs is ${insightMissed}, Wave 1B lock is exactly 0`);
+});
+
+/* ---------------- Wave 1B golden fixture integrity lock ---------------- */
+
+test('anti-hack (wave1b): golden fixtures across all 3 parity directories are intact', () => {
+  const fixtureDirs = [
+    { rel: 'tests/fixtures/rop5-parity-ui', expectedFiles: 46 },
+    { rel: 'tests/fixtures/rop5-parity-ui-events', expectedFiles: 15 },
+    { rel: 'tests/fixtures/rop5-parity-ui-sessions', expectedFiles: 3 },
+  ];
+  const hostPathPattern = /[A-Za-z]:[\\/]|\/Users\//;
+  let totalFiles = 0;
+  for (const { rel, expectedFiles } of fixtureDirs) {
+    const dir = path.join(ROOT, rel);
+    const files = fs.readdirSync(dir)
+      .filter((file) => file.endsWith('.json'))
+      .sort();
+    assert.equal(files.length, expectedFiles,
+      `expected ${expectedFiles} fixtures in ${rel}, found ${files.length}: ${files.join(', ')}`);
+    for (const file of files) {
+      totalFiles += 1;
+      const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+      const trace = JSON.parse(raw);
+      assert.equal(trace.fontMetrics, true,
+        `${rel}/${file} trace.fontMetrics must be true (got ${trace.fontMetrics})`);
+      assert.equal(hostPathPattern.test(raw), false,
+        `${rel}/${file} must contain zero absolute host paths matching ${hostPathPattern}`);
+      let unresolvedOps = 0;
+      const frames = Array.isArray(trace.frames) ? trace.frames : [];
+      for (const frame of frames) {
+        const ops = Array.isArray(frame?.ops) ? frame.ops : [];
+        for (const op of ops) {
+          if (!op || (op.kind !== 'sprite' && op.kind !== 'image')) continue;
+          const setNo = op.setNo ?? op.sprite?.setNo;
+          const imgNo = op.imgNo ?? op.sprite?.imgNo;
+          if ((typeof setNo === 'number' && setNo < 0) || (typeof imgNo === 'number' && imgNo < 0)) {
+            unresolvedOps += 1;
+          }
+        }
+      }
+      assert.equal(unresolvedOps, 0,
+        `${rel}/${file} must have zero sprite/image ops with setNo < 0 (zero -1/-1 unresolved ops), got ${unresolvedOps}`);
+    }
+  }
+  assert.equal(totalFiles, 64,
+    `expected 64 golden fixtures across all 3 parity directories (46 + 15 + 3), found ${totalFiles}`);
 });

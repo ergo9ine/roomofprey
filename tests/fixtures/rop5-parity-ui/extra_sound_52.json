@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "initOptionData": true,
     "bgVolByte": "GameSwitch+0x2c1c1 (InitOptionData default 40)",
@@ -387,14 +388,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffe700",
           "outlineColor": "#b97000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "BGM"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "BGM"
+            }
           ]
         },
         {
@@ -505,14 +519,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#b2b810",
           "outlineColor": "#321e00",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             166,
             112,
             162,
             394
+          ],
+          "wrappedLines": [
+            "보너스"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "보너스"
+            }
           ]
         },
         {
@@ -753,18 +780,31 @@
             510,
             167,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "Twilight City"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "Twilight City"
+            }
           ]
         },
         {
@@ -823,18 +863,31 @@
             510,
             239,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#01c2ee",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "방황"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "방황"
+            }
           ]
         },
         {
@@ -893,18 +946,31 @@
             510,
             311,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -963,18 +1029,31 @@
             510,
             383,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {
@@ -1033,18 +1112,31 @@
             510,
             455,
             420,
-            28
+            50
           ],
           "align": 16,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#7d7d7d",
           "outlineColor": "#0b2236",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             415,
             123,
             545,
             360
+          ],
+          "wrappedLines": [
+            "??????"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "??????"
+            }
           ]
         },
         {

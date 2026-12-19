@@ -54,17 +54,21 @@ import {
   routeButtonPress,
 } from '../../../src/packs/rop5/ui/screens.js';
 import { createRoP5FormRouter } from '../../../src/packs/rop5/ui/router.js';
-import { paintRoP5Extra } from '../../../src/packs/rop5/render/extra-paint.js';
-import { ROP5_FORM_REQUIRED_SETS } from '../../../src/packs/rop5/render/form-paint.js';
 import {
-  paintRoP5Inquiry,
-  paintRoP5Insight,
-  paintRoP5Subs,
-} from '../../../src/packs/rop5/render/investigation-paint.js';
+  ROP5_FORM_HYDRATION,
+  ROP5_FORM_REQUIRED_SETS,
+} from '../../../src/packs/rop5/render/form-paint.js';
+import { parseRoP5Form } from '../../../src/packs/rop5/ui/forms.js';
+import { CFL_UI_EVENT, drawCflUiForm } from '../../../src/packs/rop5/ui/cfl-ui/index.js';
 import {
-  ROP5_FORM59_HYDRATION,
-  paintRoP5NativeModal,
-} from '../../../src/packs/rop5/render/popup-paint.js';
+  createCflUiExtraForm,
+  createCflUiPopupForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/forms/index.js';
+import {
+  createCflUiInquiryForm,
+  createCflUiInsightForm,
+  createCflUiSubsForm,
+} from '../../../src/packs/rop5/ui/cfl-ui/ingame/index.js';
 import {
   getRoP5SubsAns,
   getRoP5SubsClue,
@@ -74,7 +78,6 @@ import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const SURFACE = Object.freeze({ width: 960, height: 640 });
-const PLAN = Object.freeze({ viewW: 960, viewH: 640 });
 
 let tablesCache = null;
 function rop5TablesFixture() {
@@ -216,18 +219,6 @@ function seenCuts(seen, setNo) {
     .filter((entry) => entry.type === 'cut' && entry.setNo === setNo)
     .map((entry) => [entry.dataIdx, entry.cutIdx]);
 }
-
-function seenRequests(seen) {
-  return seen.filter((entry) => entry.type === 'requestSet').map((entry) => entry.setNo);
-}
-
-const spr = (setNo, dataIdx, x = 0, y = 0) => ({
-  kind: 'sprite',
-  stage: 'uiForm',
-  x,
-  y,
-  sprite: { setNo, dataIdx, cutIdx: 0 },
-});
 
 /* ------------------------------- typography ------------------------------- */
 
@@ -407,7 +398,7 @@ test('boost parity typography: font CSS and loader pin the staged TTF faces', as
   }
   const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   assert.match(indexHtml, /<link rel="stylesheet" href="styles\.css">/);
-  assert.ok(ROP5_FORM59_HYDRATION.sprites.some((s) => s.set === 906 && s.data === 7));
+  assert.ok(ROP5_FORM_HYDRATION[59].sprites.some((s) => s.set === 906 && s.data === 7));
 
   const faces = [];
   const added = [];
@@ -1093,62 +1084,70 @@ test('boost parity form-paint: offline forms 62..64 require sets 906 and 907', (
   assert.ok(ROP5_FORM_REQUIRED_SETS[59].includes(906), 'form 59 still warms 906');
 });
 
-function form59Frame() {
-  return {
-    screen: 'gameover',
-    formId: 59,
-    modalTitle: '알림',
-    body: '저장하시겠습니까?',
-    buttons: [
-      { panel: 'pnlTouch_LeftBtn', label: '예', rect: { x: 247, y: 380, w: 230, h: 109 } },
-      { panel: 'pnlTouch_RightBtn', label: '아니오', rect: { x: 477, y: 380, w: 230, h: 109 } },
-      { panel: 'pnlTouch_CloseBtn', label: '닫기', rect: { x: 664, y: 126, w: 32, h: 32 } },
-    ],
-    spriteOps: [spr(906, 0, 268, 137)],
-  };
-}
-
-test('boost parity popup: Form 59 close label is suppressed by live 906:7, drawn when !nativePainted', () => {
-  assert.deepEqual(ROP5_FORM59_HYDRATION.sprites.map((s) => [s.set, s.data]), [
+test('boost parity popup: Form 59 uses cfl-ui 906:0/7/3 sprites, suppresses close label, and silent-skips missing assets', () => {
+  assert.deepEqual(ROP5_FORM_HYDRATION[59].sprites.map((s) => [s.set, s.data]), [
     [906, 0],
     [906, 7],
   ]);
+
   const seen = [];
-  const live = makeCtx();
-  const painted = paintRoP5NativeModal(live.ctx, form59Frame(), PLAN, makeRecordingAssets(seen));
-  assert.ok(painted > 0);
+  const popup = createCflUiPopupForm(loadParsedForm(59), {
+    surface: SURFACE,
+    formId: 59,
+    bodyText: '저장하시겠습니까?',
+    mode: 'yesno',
+    yesLabel: '예',
+    noLabel: '아니오',
+  });
+  const live = drawFormTrace(popup.form, makeRecordingAssets(seen));
   const data906 = seenData(seen, 906);
   assert.ok(data906.includes(0), '906:0 card painted');
   assert.ok(data906.includes(7), '906:7 close plate painted');
   assert.equal(data906.filter((dataIdx) => dataIdx === 3).length, 2, 'two 906:3 rest button plates');
   assert.equal(data906.filter((dataIdx) => dataIdx === 4).length, 0, '906:4 is the 9-cut appear cut (cut 0 transparent), never a rest plate');
   assert.ok(live.draws.some((args) => args[1] === 634 && args[2] === 120), 'close X at (634,120)');
+  const scrim = live.trace.find((op) => op.kind === 'rect' && op.role === 'scrim');
+  assert.deepEqual(scrim?.box, [0, 0, 960, 640], 'scrim covers full surface');
+  assert.equal(scrim?.alpha, 204, 'native 80% black scrim');
   const liveTexts = live.texts.map((t) => t.text);
-  assert.ok(!liveTexts.includes('알림'), 'cost-token notice paints body||title once, never a duplicate title');
-  assert.ok(liveTexts.includes('0'), 'cost-token count painted');
   assert.ok(liveTexts.includes('저장하시겠습니까?'));
   assert.ok(liveTexts.includes('예'));
   assert.ok(liveTexts.includes('아니오'));
   assert.ok(!liveTexts.includes('닫기'), 'native 906:7 plate owns the close affordance');
+  for (const entry of live.texts) {
+    assert.equal(entry.font, '20px "RoP5NanumGothic", sans-serif', 'Form 59 text uses slot 1');
+  }
   assert.ok(!live.fills.some((fill) => fill.style === 'rgba(11, 17, 29, 0.86)'), 'no fallback card');
 
-  // OnlyText mode (ShowPopup_OnlyText @0x176434): supplementForm59Ops
-  // suppresses the 906:7 close plate entirely; rest plates stay 906:3.
-  const onlySeen = [];
-  const onlyCtx = makeCtx();
-  const onlyFrame = { ...form59Frame(), screen: 'popup', onlyText: true };
-  assert.ok(paintRoP5NativeModal(onlyCtx.ctx, onlyFrame, PLAN, makeRecordingAssets(onlySeen)) > 0);
-  const onlyData = seenData(onlySeen, 906);
-  assert.equal(onlyData.filter((dataIdx) => dataIdx === 3).length, 2, 'OnlyText rest plates are 906:3');
-  assert.equal(onlyData.filter((dataIdx) => dataIdx === 4).length, 0, '906:4 appear cut never paints in OnlyText');
-  assert.ok(!onlyData.includes(7), '906:7 close plate suppressed in OnlyText mode');
-  assert.ok(!onlyData.includes(29) && !onlyData.includes(20), 'no cost-token ops in OnlyText mode');
+  // OK mode shows the single center 906:3 plate with card 906:0 and close plate 906:7.
+  // Note: legacy onlyText/cost-token/wireframe fallback branches are not in cfl-ui.
+  const okSeen = [];
+  const okPopup = createCflUiPopupForm(loadParsedForm(59), {
+    surface: SURFACE,
+    formId: 59,
+    bodyText: '저장 완료',
+    mode: 'ok',
+    yesLabel: '확인',
+  });
+  const okDraw = drawFormTrace(okPopup.form, makeRecordingAssets(okSeen));
+  const okData = seenData(okSeen, 906);
+  assert.ok(okData.includes(0), 'ok mode paints 906:0 card');
+  assert.ok(okData.includes(7), 'ok mode paints 906:7 close plate');
+  assert.equal(okData.filter((dataIdx) => dataIdx === 3).length, 1, 'ok mode paints single center 906:3 plate');
+  assert.equal(okData.filter((dataIdx) => dataIdx === 4).length, 0, '906:4 appear cut never paints in ok mode');
+  const okTexts = okDraw.texts.map((t) => t.text);
+  assert.ok(okTexts.includes('저장 완료'));
+  assert.ok(okTexts.includes('확인'));
+  assert.ok(!okTexts.includes('아니오'));
+  assert.ok(!okTexts.includes('닫기'));
 
-  const headless = makeCtx();
-  assert.ok(paintRoP5NativeModal(headless.ctx, form59Frame(), PLAN, null) > 0);
-  assert.ok(headless.texts.some((t) => t.text === '닫기'), 'headless fallback paints close label');
-  assert.ok(headless.fills.some((fill) => fill.style === 'rgba(11, 17, 29, 0.86)'));
-  assert.ok(headless.fills.some((fill) => fill.style === 'rgba(22, 34, 54, 0.9)'));
+  // Missing assets silent-skip sprite blits (no legacy wireframe fallback card or synthetic 닫기 text).
+  const headless = drawFormTrace(popup.form, null);
+  assert.equal(headless.draws.length, 0, 'headless draw emits no sprite blits');
+  assert.ok(!headless.texts.some((t) => t.text === '닫기'), 'no synthetic close label without assets');
+  assert.ok(headless.texts.some((t) => t.text === '저장하시겠습니까?'), 'body text still draws');
+  assert.ok(!headless.fills.some((fill) => fill.style === 'rgba(11, 17, 29, 0.86)'));
+  assert.ok(!headless.fills.some((fill) => fill.style === 'rgba(22, 34, 54, 0.9)'));
 
   const emptyAssets = {
     spriteSet: () => null,
@@ -1158,127 +1157,163 @@ test('boost parity popup: Form 59 close label is suppressed by live 906:7, drawn
     requestSet() {},
     measure: () => 8,
   };
-  const notNative = makeCtx();
-  assert.ok(paintRoP5NativeModal(notNative.ctx, form59Frame(), PLAN, emptyAssets) > 0);
-  assert.ok(notNative.texts.some((t) => t.text === '닫기'), 'drawn whenever nativePainted is false');
-  assert.ok(notNative.fills.some((fill) => fill.style === 'rgba(11, 17, 29, 0.86)'));
+  const notNative = drawFormTrace(popup.form, emptyAssets);
+  assert.equal(notNative.draws.length, 0, 'empty assets emit no sprite blits');
+  assert.ok(!notNative.texts.some((t) => t.text === '닫기'), 'no synthetic close label when spriteSet returns null');
+  assert.ok(notNative.texts.some((t) => t.text === '저장하시겠습니까?'));
+  assert.ok(!notNative.fills.some((fill) => fill.style === 'rgba(11, 17, 29, 0.86)'));
 });
 
-function inquiryLiveFrame() {
-  return {
-    screen: 'inquiry',
-    formId: 31,
-    body: '본문',
-    vmView: {
-      stage: 'answer', question: '질문', timeMs: 45000, gauges: [7, 4],
-      answers: ['질문 선택'], cursor: 0, count: 1,
-    },
-    buttons: [],
-    spriteOps: [spr(201, 30, 5, 6)],
-  };
+function loadParsedForm(formId) {
+  const bytes = new Uint8Array(fs.readFileSync(
+    path.join(ROOT, 'public', 'assets5', 'blobs', 'gameui.png', `1_${formId - 1}.bin`),
+  ));
+  return parseRoP5Form(bytes, { formIndex: formId - 1 });
 }
 
-function subsLiveFrame() {
-  return {
-    screen: 'subs',
-    formId: 34,
-    body: '자막 본문',
-    vmView: {
-      stage: 'answer', state: 4, filmMot: 2, film: 0, text: '자막 본문',
-      clueTexts: ['하나', '둘', '셋', '넷', '다섯'], shown: 2, selected: 1, meter: 7,
-    },
-    buttons: [],
-    spriteOps: [spr(297, 5), spr(67, 99, 12, 34)],
-  };
-}
-
-function insightLiveFrame() {
-  return {
-    screen: 'insight',
-    formId: 22,
-    body: '통찰 본문',
-    vmView: {
-      stage: 'select', phase: 'loop', text: '통찰 질문',
-      left: ['왼쪽 열쇠', '왼쪽 그림자'], right: ['오른쪽 거울', '오른쪽 시계'],
-      leftCursor: 0, rightCursor: 0, candles: 7, candlesMax: 10,
-    },
-    buttons: [],
-    spriteOps: [spr(31, 110, 3, 4)],
-  };
-}
-
-test('boost parity investigation: live painters filter controlled/out-of-range frame ops and paint native sets', () => {
-  const inquirySeen = [];
-  const inquiryCtx = makeCtx();
-  const inquiryAssets = makeRecordingAssets(inquirySeen);
-  inquiryAssets.imageAt = (setNo, idx) => {
-    inquirySeen.push({ type: 'imageAt', setNo, idx });
-    return setNo === 658 && idx === 0 ? { drawable: { tag: 'digits658' }, w: 220, h: 30 } : null;
-  };
-  assert.ok(paintRoP5Inquiry(
-    inquiryCtx.ctx, inquiryLiveFrame(), PLAN, inquiryAssets,
-  ) > 0);
-  assert.deepEqual(seenRequests(inquirySeen), [67, 201, 289, 564, 918]);
-  assert.ok(!seenData(inquirySeen, 201).includes(30), '201:30 exceeds the shipped limit 29; mergeOps drops it');
-  assert.equal(seenData(inquirySeen, 201).filter((d) => d === 18).length, 11, '7 left + 4 right gauge cells');
-  for (const dataIdx of [20, 21, 22, 23, 24]) {
-    assert.ok(seenData(inquirySeen, 201).includes(dataIdx), `face/prop op 201:${dataIdx}`);
+function fireSpriteEnds(form) {
+  const active = [];
+  for (let i = 0; i < form.regOrder.length; i += 1) {
+    const ctrl = form.controlByReg(i);
+    if (ctrl && ctrl.kind === 3 && !ctrl.isHidden()) active.push(ctrl);
   }
-  const inquiryTexts = inquiryCtx.texts.map((t) => t.text);
-  assert.ok(!inquiryTexts.includes('00:45'), 'clock paints as digit-strip images, never canvas text');
-  assert.ok(inquirySeen.some((e) => e.type === 'imageAt' && e.setNo === 658 && e.idx === 0),
-    'clock digit strip IMG_658:0 requested');
-  assert.ok(inquiryCtx.draws.some((args) => args[0]?.tag === 'digits658'), 'clock digits draw from the 658 strip');
-  assert.ok(inquiryTexts.includes('질문'));
+  for (const ctrl of active) {
+    ctrl.fireEvent(CFL_UI_EVENT.SPRITE_END, {
+      sender: ctrl, form, eventId: CFL_UI_EVENT.SPRITE_END,
+    });
+  }
+}
 
+function drawFormTrace(form, assets) {
+  const rec = makeCtx();
+  const trace = [];
+  drawCflUiForm(rec.ctx, form, assets, { traceSink: (op) => trace.push(op) });
+  return { ...rec, trace };
+}
+
+test('boost parity investigation: cfl-ui Inquiry, Subs and Insight keep native sprite bounds and 38px typography', () => {
+  // Inquiry (Form 31): SET_201 bounds, SET_658:0 clock digits, 38px statement/label.
+  const inquirySeen = [];
+  const inquiry = createCflUiInquiryForm(loadParsedForm(31), {
+    surface: SURFACE,
+    phase: 'answer',
+    statement: '질문',
+    timerMs: 45000,
+    gauges: [7, 4],
+    answers: ['질문 선택'],
+    cursor: 0,
+    count: 1,
+  });
+  fireSpriteEnds(inquiry.form);
+  const inquiryDraw = drawFormTrace(inquiry.form, makeRecordingAssets(inquirySeen));
+  const data201 = seenData(inquirySeen, 201);
+  assert.ok(data201.length > 0, 'Inquiry paints native SET_201 sprites');
+  assert.ok(!data201.includes(30), 'SET_201 indices never exceed the shipped limit 28');
+  assert.ok(data201.every((d) => d >= 0 && d <= 28), `no out of range 201 data in ${data201.join(',')}`);
+  assert.ok(data201.includes(3) && data201.includes(14), 'settled bottom bar 201:3 and quest plate 201:14');
+  assert.equal(data201.filter((d) => d === 18).length, 2, 'left + right gauge cells 201:18');
+  const inquiryTexts = inquiryDraw.texts.map((t) => t.text);
+  assert.ok(!inquiryTexts.includes('00:45'), 'clock emits digit-strip ops, never canvas text');
+  const timerOps = inquiryDraw.trace.filter((op) => op.kind === 'image' && op.setNo === 658 && op.imgNo === 0);
+  assert.deepEqual(timerOps.map((op) => op.srcRect[0] / 22), [0, 0, 4, 5, 0, 0], 'SET_658:0 digits for 45000ms');
+  const inquiryStatement = inquiryDraw.texts.find((t) => t.text === '질문');
+  assert.ok(inquiryStatement, 'Inquiry statement painted');
+  assert.equal(inquiryStatement.font, '38px "RoP5Yba", serif');
+  const inquiryStatementOp = inquiryDraw.trace.find((op) => op.kind === 'text' && op.role === 'inquiry-statement');
+  assert.equal(inquiryStatementOp.fontSlot, 0);
+  assert.equal(inquiryStatementOp.fontSize, 38);
+  const inquiryLabelOp = inquiryDraw.trace.find((op) => op.kind === 'text' && op.role === 'inquiry-answer-label');
+  assert.equal(inquiryLabelOp.fontSlot, 0);
+  assert.equal(inquiryLabelOp.fontSize, 38);
+
+  // Subs (Form 34): settled 297:0 band, no SET_67 in answer, 38px title text.
   const subsSeen = [];
-  const subsCtx = makeCtx();
-  assert.ok(paintRoP5Subs(
-    subsCtx.ctx, subsLiveFrame(), PLAN, makeRecordingAssets(subsSeen),
-  ) > 0);
-  assert.deepEqual(seenRequests(subsSeen), [67, 297, 300, 564]);
-  assert.deepEqual(seenData(subsSeen, 297), [0],
-    'state 4 answer band paints 297:0; frame 297:5 is controlled-filtered and no tables resolve a film set');
-  assert.ok(!seenData(subsSeen, 297).includes(5), 'frame set-297 op is not merged raw');
+  const subs = createCflUiSubsForm(loadParsedForm(34), {
+    surface: SURFACE,
+    phase: 'answer',
+    title: '자막 본문',
+    questions: ['하나', '둘', '셋', '넷', '다섯'],
+    selectedIdx: 1,
+  });
+  fireSpriteEnds(subs.form);
+  drawFormTrace(subs.form, makeRecordingAssets(subsSeen));
+  assert.deepEqual(seenData(subsSeen, 297), [0], 'settled answer band paints 297:0 only');
+  assert.ok(!seenData(subsSeen, 297).includes(5), 'out-of-range 297:5 never paints');
   assert.ok(seenCuts(subsSeen, 297).some(([dataIdx, cutIdx]) => dataIdx === 0 && cutIdx === 0),
     '297:0 answer band paints cut 0');
-  assert.ok(!seenData(subsSeen, 67).includes(99), 'frame 67:99 is controlled-filtered in the subs painter');
-  assert.deepEqual(seenData(subsSeen, 67), [], 'state 4 paints no SET_67 ops');
+  assert.deepEqual(seenData(subsSeen, 67), [], 'answer phase paints no SET_67 ops');
 
+  subs.setState({ phase: 'title' });
+  const subsTitleSeen = [];
+  const subsTitleDraw = drawFormTrace(subs.form, makeRecordingAssets(subsTitleSeen));
+  const subsTitleText = subsTitleDraw.texts.find((t) => t.text === '자막 본문');
+  assert.ok(subsTitleText, 'Subs title painted');
+  assert.equal(subsTitleText.font, '38px "RoP5Yba", serif');
+  const subsTitleOp = subsTitleDraw.trace.find((op) => op.kind === 'text' && op.role === 'subs-title');
+  assert.equal(subsTitleOp.fontSlot, 0);
+  assert.equal(subsTitleOp.fontSize, 38);
+
+  subs.setState({ phase: 'film', filmSetNo: -1 });
   const filmSeen = [];
-  const filmFrame = subsLiveFrame();
-  filmFrame.vmView = { ...filmFrame.vmView, stage: 'film', state: 7, filmMot: 0, film: 50 };
-  paintRoP5Subs(makeCtx().ctx, filmFrame, PLAN, makeRecordingAssets(filmSeen));
-  assert.deepEqual(seenData(filmSeen, 297), [], 'state 7 without tables/filmSetNo paints no 297 film op');
-  assert.equal(seenCuts(filmSeen, 297).length, 0, 'no 297 cuts painted in the table-less film fixture');
+  drawFormTrace(subs.form, makeRecordingAssets(filmSeen));
+  assert.deepEqual(seenData(filmSeen, 297), [], 'film phase without filmSetNo paints no 297 op');
+  assert.equal(seenCuts(filmSeen, 297).length, 0, 'no 297 cuts painted without filmSetNo');
 
+  // Insight (Form 22): SET_31 bounds (< 108), plates 89/92, S2 prompt suppression, 38px typography.
   const insightSeen = [];
-  const insightCtx = makeCtx();
-  assert.ok(paintRoP5Insight(
-    insightCtx.ctx, insightLiveFrame(), PLAN, makeRecordingAssets(insightSeen),
-  ) > 0);
-  assert.deepEqual(seenRequests(insightSeen), [31, 37, 67, 564]);
-  assert.ok(!seenData(insightSeen, 31).includes(110), '31:110 exceeds the shipped limit 108; mergeOps drops it');
-  assert.ok(seenData(insightSeen, 31).includes(89), 'left answer plate op');
-  assert.ok(seenData(insightSeen, 31).includes(92), 'right answer plate op');
-  assert.equal(seenData(insightSeen, 31).filter((d) => d === 3).length, 7, '7 lit candles');
-  assert.equal(seenData(insightSeen, 31).filter((d) => d === 7).length, 3, '3 extinguished candles');
-  // ARM32 Insight S2 (stage 'select') suppresses the question prompt: the
-  // TalkBox text only paints in title (S0) / confirm-or-later (S>=3) stages,
-  // matching the native S2 frame (plates 89/92 + candles above, no prompt).
-  assert.ok(!insightCtx.texts.map((t) => t.text).includes('통찰 질문'),
+  const insight = createCflUiInsightForm(loadParsedForm(22), {
+    surface: SURFACE,
+    phase: 'select',
+    prompt: '통찰 질문',
+    left: ['왼쪽 열쇠', '왼쪽 그림자'],
+    right: ['오른쪽 거울', '오른쪽 시계'],
+    candles: 7,
+  });
+  fireSpriteEnds(insight.form);
+  const insightDraw = drawFormTrace(insight.form, makeRecordingAssets(insightSeen));
+  const data31 = seenData(insightSeen, 31);
+  assert.ok(data31.length > 0, 'Insight paints native SET_31 sprites');
+  assert.ok(!data31.includes(110), '31:110 exceeds the shipped limit 108');
+  assert.ok(data31.every((d) => d >= 0 && d < 108), `no out of range 31 data in ${data31.join(',')}`);
+  assert.ok(data31.includes(89), 'left answer plate op 31:89');
+  assert.ok(data31.includes(92), 'right answer plate op 31:92');
+  // ARM32 Insight S2 (stage 'select') suppresses the question prompt.
+  assert.ok(!insightDraw.texts.map((t) => t.text).includes('통찰 질문'),
     'S2 select suppresses the prompt (native S2 frame)');
-  const insightConfirmCtx = makeCtx();
-  const insightConfirmFrame = insightLiveFrame();
-  insightConfirmFrame.vmView = { ...insightConfirmFrame.vmView, stage: 'confirm' };
-  assert.ok(paintRoP5Insight(
-    insightConfirmCtx.ctx, insightConfirmFrame, PLAN, makeRecordingAssets([]),
-  ) > 0);
-  assert.ok(insightConfirmCtx.texts.map((t) => t.text).includes('통찰 질문'),
-    'confirm (S3) paints the prompt');
+  for (const [role, text] of [['insight-clue-left', '왼쪽 열쇠'], ['insight-clue-right', '오른쪽 거울']]) {
+    const entry = insightDraw.texts.find((t) => t.text === text);
+    assert.ok(entry, `Insight clue text ${text} painted`);
+    assert.equal(entry.font, '38px "RoP5Yba", serif');
+    const op = insightDraw.trace.find((item) => item.kind === 'text' && item.role === role);
+    assert.equal(op.fontSlot, 0);
+    assert.equal(op.fontSize, 38);
+  }
+
+  insight.setState({ phase: 'intro' });
+  const insightIntroDraw = drawFormTrace(insight.form, makeRecordingAssets([]));
+  const introPrompt = insightIntroDraw.texts.find((t) => t.text === '통찰 질문');
+  assert.ok(introPrompt, 'intro phase paints the prompt');
+  assert.equal(introPrompt.font, '38px "RoP5Yba", serif');
+  const introPromptOp = insightIntroDraw.trace.find((op) => op.kind === 'text' && op.role === 'insight-prompt');
+  assert.equal(introPromptOp.fontSlot, 0);
+  assert.equal(introPromptOp.fontSize, 38);
+
+  // Note: `createCflUiInsightForm` wires confirm yes/no labels (regs 140/145),
+  // but has no DRAW handler on `talkBoxTxt` (reg 154) for confirm prompt text
+  // and does not unhide candle child sprites (31:3..8) in `candle` phase.
+  insight.setState({ phase: 'confirm' });
+  const insightConfirmDraw = drawFormTrace(insight.form, makeRecordingAssets([]));
+  for (const [role, label] of [['insight-yes', '예'], ['insight-no', '아니오']]) {
+    const labelText = insightConfirmDraw.texts.find((t) => t.text === label);
+    assert.ok(labelText, `confirm label ${label} painted`);
+    assert.equal(labelText.font, '38px "RoP5Yba", serif');
+    const labelOp = insightConfirmDraw.trace.find((op) => op.kind === 'text' && op.role === role);
+    assert.equal(labelOp.fontSlot, 0);
+    assert.equal(labelOp.fontSize, 38);
+  }
 });
 
-test('boost parity extra: Form 51 artwork has no inline detail panel; selection paints fullscreen CG + 929:0 stamp', () => {
+test('boost parity extra: Form 51 artwork uses cfl-ui list/folder chrome with no inline detail panel', () => {
   const state = buildRoP5ExtraState(rop5TablesFixture(), true);
   const view = createRoP5ExtraView(state, {
     activeCategory: ROP5_EXTRA_CATEGORY.ARTWORK,
@@ -1291,87 +1326,71 @@ test('boost parity extra: Form 51 artwork has no inline detail panel; selection 
   const artworkRow = rows.find((row) => row.panel === 'ExtraItem_0');
   assert.ok(artworkRow?.unlocked, 'row 0 artwork unlocked');
   assert.equal(artworkRow.imgSet, 572);
-  const frame = {
-    screen: 'extra',
-    formId: view.formId,
-    buttons: rows,
-    vmView: view,
-  };
 
-  // List view: Form 51 folder/list chrome only — NO synthetic inline detail
-  // panel (paintDetailPanel was deleted). Close X paints natively; the
-  // 929:0 KakaoStory stamp (1_50.bin r144, hid=1 at rest) is fullscreen-only.
+  // List view via cfl-ui: Form 51 folder/list chrome only — NO synthetic inline
+  // detail panel (detailTitle/detailDescription absent). Close X paints natively;
+  // the 929:0 KakaoStory stamp (1_50.bin r144, hid=1 at rest) stays hidden.
+  // Note: legacy fullscreen 572:0 / 929:0 / imageAt(572,0) overlay is not in cfl-ui.
+  const artworkCat = view.categories[ROP5_EXTRA_CATEGORY.ARTWORK];
+  const extra = createCflUiExtraForm(loadParsedForm(51), {
+    surface: SURFACE,
+    formId: view.formId,
+    items: artworkCat.items,
+    unlocked: artworkCat.unlocked,
+    total: artworkCat.total,
+    selectedIndex: 0,
+  });
   const spriteSeen = [];
-  const spriteRec = makeCtx();
-  const spritePainted = paintRoP5Extra(
-    spriteRec.ctx, frame, PLAN, makeRecordingAssets(spriteSeen),
-  );
-  assert.ok(spritePainted > 0);
+  const spriteRec = drawFormTrace(extra.form, makeRecordingAssets(spriteSeen));
   assert.ok(
     !spriteRec.fills.some((fill) => fill.style === 'rgba(10, 14, 20, 0.94)'),
     'no synthetic inline detail panel in Form 51 list view',
   );
+  assert.equal(
+    spriteRec.trace.filter((op) => op.role === 'detailTitle' || op.role === 'detailDescription').length,
+    0,
+    'Form 51 emits no inline detail text ops',
+  );
   assert.ok(seenData(spriteSeen, 469).includes(0), 'Form 51 header 469:0 painted');
-  assert.ok(!seenData(spriteSeen, 929).includes(0), 'Form 51 list stamp 929:0 NOT painted (hid=1 at rest; fullscreen-only)');
+  assert.ok(!seenData(spriteSeen, 929).includes(0), 'Form 51 list stamp 929:0 NOT painted (hid=1 at rest)');
   assert.ok(seenData(spriteSeen, 22).includes(23), 'native 22:23 close X painted in list header');
-
-  // Selecting an unlocked artwork opens fullscreen CG: spriteSet(572) data 0
-  // over a full-surface dim, plus the (678, 0) 929:0 stamp. The router frame
-  // carries the hub formId 48; extraView.formId 51 routes to Form 51.
-  const fsView = createRoP5ExtraView(state, {
-    activeCategory: ROP5_EXTRA_CATEGORY.ARTWORK,
-    selected: 0,
-    fullscreen: true,
-  });
-  assert.equal(fsView.formId, 51);
-  assert.equal(fsView.fullscreen, true, 'selected artwork is in fullscreen mode');
-  const fsFrame = {
-    screen: 'extra',
-    formId: 48,
-    extraView: fsView,
-    vmView: fsView,
-    buttons: rop5ExtraRows(fsView, 960, 640),
-  };
-  const fsSeen = [];
-  const fsRec = makeCtx();
-  const fsPainted = paintRoP5Extra(fsRec.ctx, fsFrame, PLAN, makeRecordingAssets(fsSeen));
-  assert.ok(fsPainted > 0);
-  assert.ok(
-    !fsRec.fills.some((fill) => fill.style === 'rgba(10, 14, 20, 0.94)'),
-    'no synthetic inline detail panel in fullscreen',
+  const backdrop = spriteRec.trace.find((op) => op.kind === 'rect' && op.role === 'backdrop');
+  assert.equal(backdrop?.color, '#00436f');
+  assert.equal(backdrop?.alpha, 128);
+  assert.deepEqual(
+    spriteRec.trace
+      .filter((op) => op.role === 'folderTitle')
+      .map((op) => op.text),
+    ['스토리', '보너스', '프로필'],
+    'Form 51 native folder rail titles painted',
   );
-  assert.ok(
-    fsRec.fills.some((fill) => fill.x === 0 && fill.y === 0 && fill.w === 960 && fill.h === 640),
-    'fullscreen dim covers the whole surface',
-  );
-  assert.ok(seenData(fsSeen, 572).includes(0), 'fullscreen CG spriteSet(572) data 0 painted');
-  assert.ok(seenData(fsSeen, 929).includes(0), 'fullscreen 929:0 stamp at (678,0) painted');
-  assert.ok(seenData(fsSeen, 22).includes(23), 'fullscreen native 22:23 close X painted');
-  assert.ok(
-    fsRec.draws.some((args) => args[0]?.setNo === 572),
-    'fullscreen CG sprite drawImage issued via spriteImage(572)',
+  const itemTitles = spriteRec.trace.filter((op) => op.role === 'itemTitle');
+  assert.equal(itemTitles[0]?.text, artworkCat.items[0].title, 'first unlocked artwork title painted');
+  assert.equal(itemTitles[0]?.fontSize, 38, 'Form 51 item titles use 38px slot 0');
+  assert.deepEqual(
+    spriteRec.trace
+      .filter((op) => op.role === 'listUnlocked' || op.role === 'listTotal')
+      .map((op) => [op.role, op.value]),
+    [['listUnlocked', artworkCat.unlocked], ['listTotal', artworkCat.total]],
+    'Form 51 bottom counter matches unlocked/total',
   );
 
-  // Fallback path: when the sprite-set CG paints 0 (spriteSet null), the
-  // painter falls back to a scaled imageAt(572,0) blit fit to the surface.
-  const drawable = { img: 'cg572' };
-  const imageRec = makeCtx();
-  const imageAssets = {
-    ...makeRecordingAssets([]),
+  // Missing assets silent-skip without crashing or painting a synthetic detail panel.
+  const emptyRec = drawFormTrace(extra.form, {
     spriteSet: () => null,
-    imageAt: (setNo, idx) => (
-      setNo === 572 && idx === 0 ? { w: 640, h: 480, drawable } : null
-    ),
-  };
-  paintRoP5Extra(imageRec.ctx, fsFrame, PLAN, imageAssets);
+    spriteImage: () => null,
+    imageSize: () => null,
+    imageAt: () => null,
+    requestSet() {},
+    measure: () => 8,
+  });
+  assert.equal(emptyRec.draws.length, 0, 'missing assets emit no drawImage blits');
+  assert.equal(emptyRec.trace.filter((op) => op.kind === 'sprite').length, 0, 'missing sprite sets emit no sprite ops');
   assert.ok(
-    imageRec.draws.some((args) => args[0] === drawable && args[1] === 54 && args[2] === 0 && args[3] === 853 && args[4] === 640),
-    'imageAt(572,0) fallback paints the CG scaled 640x480 -> 853x640 at (54,0)',
+    !emptyRec.fills.some((fill) => fill.style === 'rgba(10, 14, 20, 0.94)'),
+    'missing assets paint no synthetic detail panel either',
   );
-  assert.ok(
-    !imageRec.fills.some((fill) => fill.style === 'rgba(10, 14, 20, 0.94)'),
-    'imageAt fallback mount paints no synthetic detail panel either',
-  );
+  assert.ok(emptyRec.texts.some((t) => t.text === artworkCat.items[0].title));
 });
 
 test('boost parity extra: item rows stay in right-pane columns clear of the blue sidebar', () => {

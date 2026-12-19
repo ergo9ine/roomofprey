@@ -8,7 +8,16 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
+    "inventoryItems": [
+      0,
+      1
+    ],
+    "passChar": [
+      0,
+      1
+    ],
     "taps": [
       {
         "panel": "pnlRArrowTouch",
@@ -19,15 +28,19 @@
       {
         "panel": "pnlCenterTouch",
         "x": 480,
-        "y": 112,
-        "hitTested": false
+        "y": 117,
+        "hitTested": true
       },
       {
-        "panel": "passButton0",
-        "x": 161,
-        "y": 316,
+        "panel": "pnlPassChar",
+        "x": 480,
+        "y": 328,
         "hitTested": true
       }
+    ],
+    "passCharCenter": [
+      480,
+      328
     ]
   },
   "frames": [
@@ -319,17 +332,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 125,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 154,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -373,7 +386,7 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
+          "setNo": 982,
           "imgNo": 0,
           "x": 420,
           "y": 57,
@@ -399,17 +412,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 593,
-          "y": 69,
-          "w": 108,
-          "h": 108,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 630,
+          "y": 107,
+          "w": 24,
+          "h": 23,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 179,
           "blend": "source-over",
@@ -426,17 +439,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 765,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 794,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -454,7 +467,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 3,
+          "imgNo": 4,
           "x": 348,
           "y": 197,
           "w": 24,
@@ -480,7 +493,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 3,
           "x": 364,
           "y": 197,
           "w": 24,
@@ -506,7 +519,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 380,
           "y": 197,
           "w": 24,
@@ -532,7 +545,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 396,
           "y": 197,
           "w": 24,
@@ -558,7 +571,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 412,
           "y": 197,
           "w": 24,
@@ -584,7 +597,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 428,
           "y": 197,
           "w": 24,
@@ -610,7 +623,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 444,
           "y": 197,
           "w": 24,
@@ -636,7 +649,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 460,
           "y": 197,
           "w": 24,
@@ -662,7 +675,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 476,
           "y": 197,
           "w": 24,
@@ -688,7 +701,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 492,
           "y": 197,
           "w": 24,
@@ -714,7 +727,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 508,
           "y": 197,
           "w": 24,
@@ -740,7 +753,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 524,
           "y": 197,
           "w": 24,
@@ -766,7 +779,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 540,
           "y": 197,
           "w": 24,
@@ -792,7 +805,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 556,
           "y": 197,
           "w": 24,
@@ -818,7 +831,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 572,
           "y": 197,
           "w": 24,
@@ -845,28 +858,6 @@
           "formId": 3,
           "text": "none",
           "box": [
-            160,
-            33,
-            160,
-            24
-          ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
             320,
             33,
             160,
@@ -874,20 +865,33 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "none",
+          "text": "노루발못뽑이",
           "box": [
             480,
             33,
@@ -896,80 +900,62 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            640,
-            33,
-            160,
-            24
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 179,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            800,
-            33,
-            160,
-            24
+          "wrappedLines": [
+            "노루발못뽑이"
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "노루발못뽑이"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "없당",
+          "text": "부식된 금속 지렛대. 속칭 \"빠루\"",
           "box": [
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "부식된 금속 지렛대. 속칭 \"빠루\""
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "부식된 금속 지렛대. 속칭 \"빠루\""
+            }
           ]
         }
       ],
@@ -1264,17 +1250,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 125,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 154,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -1318,7 +1304,7 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
+          "setNo": 982,
           "imgNo": 0,
           "x": 420,
           "y": 57,
@@ -1344,17 +1330,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 593,
-          "y": 69,
-          "w": 108,
-          "h": 108,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 630,
+          "y": 107,
+          "w": 24,
+          "h": 23,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 179,
           "blend": "source-over",
@@ -1371,17 +1357,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 765,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 794,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -1399,7 +1385,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 3,
+          "imgNo": 4,
           "x": 348,
           "y": 197,
           "w": 24,
@@ -1425,7 +1411,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 3,
           "x": 364,
           "y": 197,
           "w": 24,
@@ -1451,7 +1437,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 380,
           "y": 197,
           "w": 24,
@@ -1477,7 +1463,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 396,
           "y": 197,
           "w": 24,
@@ -1503,7 +1489,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 412,
           "y": 197,
           "w": 24,
@@ -1529,7 +1515,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 428,
           "y": 197,
           "w": 24,
@@ -1555,7 +1541,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 444,
           "y": 197,
           "w": 24,
@@ -1581,7 +1567,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 460,
           "y": 197,
           "w": 24,
@@ -1607,7 +1593,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 476,
           "y": 197,
           "w": 24,
@@ -1633,7 +1619,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 492,
           "y": 197,
           "w": 24,
@@ -1659,7 +1645,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 508,
           "y": 197,
           "w": 24,
@@ -1685,7 +1671,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 524,
           "y": 197,
           "w": 24,
@@ -1711,7 +1697,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 540,
           "y": 197,
           "w": 24,
@@ -1737,7 +1723,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 556,
           "y": 197,
           "w": 24,
@@ -1763,7 +1749,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 572,
           "y": 197,
           "w": 24,
@@ -1790,28 +1776,6 @@
           "formId": 3,
           "text": "none",
           "box": [
-            160,
-            33,
-            160,
-            24
-          ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
             320,
             33,
             160,
@@ -1819,20 +1783,33 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "none",
+          "text": "노루발못뽑이",
           "box": [
             480,
             33,
@@ -1841,80 +1818,62 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            640,
-            33,
-            160,
-            24
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 179,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            800,
-            33,
-            160,
-            24
+          "wrappedLines": [
+            "노루발못뽑이"
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "노루발못뽑이"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "없당",
+          "text": "부식된 금속 지렛대. 속칭 \"빠루\"",
           "box": [
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "부식된 금속 지렛대. 속칭 \"빠루\""
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "부식된 금속 지렛대. 속칭 \"빠루\""
+            }
           ]
         }
       ],
@@ -2238,17 +2197,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 125,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 154,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -2292,7 +2251,7 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
+          "setNo": 982,
           "imgNo": 0,
           "x": 420,
           "y": 57,
@@ -2318,17 +2277,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 593,
-          "y": 69,
-          "w": 108,
-          "h": 108,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 630,
+          "y": 107,
+          "w": 24,
+          "h": 23,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 179,
           "blend": "source-over",
@@ -2345,17 +2304,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 765,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 794,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -2373,7 +2332,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 3,
+          "imgNo": 4,
           "x": 348,
           "y": 197,
           "w": 24,
@@ -2399,7 +2358,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 3,
           "x": 364,
           "y": 197,
           "w": 24,
@@ -2425,7 +2384,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 380,
           "y": 197,
           "w": 24,
@@ -2451,7 +2410,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 396,
           "y": 197,
           "w": 24,
@@ -2477,7 +2436,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 412,
           "y": 197,
           "w": 24,
@@ -2503,7 +2462,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 428,
           "y": 197,
           "w": 24,
@@ -2529,7 +2488,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 444,
           "y": 197,
           "w": 24,
@@ -2555,7 +2514,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 460,
           "y": 197,
           "w": 24,
@@ -2581,7 +2540,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 476,
           "y": 197,
           "w": 24,
@@ -2607,7 +2566,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 492,
           "y": 197,
           "w": 24,
@@ -2633,7 +2592,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 508,
           "y": 197,
           "w": 24,
@@ -2659,7 +2618,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 524,
           "y": 197,
           "w": 24,
@@ -2685,7 +2644,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 540,
           "y": 197,
           "w": 24,
@@ -2711,7 +2670,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 556,
           "y": 197,
           "w": 24,
@@ -2737,7 +2696,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 572,
           "y": 197,
           "w": 24,
@@ -2764,28 +2723,6 @@
           "formId": 3,
           "text": "none",
           "box": [
-            160,
-            33,
-            160,
-            24
-          ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
             320,
             33,
             160,
@@ -2793,20 +2730,33 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "none",
+          "text": "노루발못뽑이",
           "box": [
             480,
             33,
@@ -2815,80 +2765,62 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            640,
-            33,
-            160,
-            24
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 179,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            800,
-            33,
-            160,
-            24
+          "wrappedLines": [
+            "노루발못뽑이"
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "노루발못뽑이"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "없당",
+          "text": "부식된 금속 지렛대. 속칭 \"빠루\"",
           "box": [
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "부식된 금속 지렛대. 속칭 \"빠루\""
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "부식된 금속 지렛대. 속칭 \"빠루\""
+            }
           ]
         }
       ],
@@ -3188,17 +3120,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 125,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 154,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -3242,7 +3174,7 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
+          "setNo": 982,
           "imgNo": 0,
           "x": 420,
           "y": 57,
@@ -3268,17 +3200,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 593,
-          "y": 69,
-          "w": 108,
-          "h": 108,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 630,
+          "y": 107,
+          "w": 24,
+          "h": 23,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 179,
           "blend": "source-over",
@@ -3295,17 +3227,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 765,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 794,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -3323,7 +3255,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 3,
+          "imgNo": 4,
           "x": 348,
           "y": 197,
           "w": 24,
@@ -3349,7 +3281,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 3,
           "x": 364,
           "y": 197,
           "w": 24,
@@ -3375,7 +3307,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 380,
           "y": 197,
           "w": 24,
@@ -3401,7 +3333,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 396,
           "y": 197,
           "w": 24,
@@ -3427,7 +3359,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 412,
           "y": 197,
           "w": 24,
@@ -3453,7 +3385,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 428,
           "y": 197,
           "w": 24,
@@ -3479,7 +3411,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 444,
           "y": 197,
           "w": 24,
@@ -3505,7 +3437,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 460,
           "y": 197,
           "w": 24,
@@ -3531,7 +3463,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 476,
           "y": 197,
           "w": 24,
@@ -3557,7 +3489,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 492,
           "y": 197,
           "w": 24,
@@ -3583,7 +3515,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 508,
           "y": 197,
           "w": 24,
@@ -3609,7 +3541,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 524,
           "y": 197,
           "w": 24,
@@ -3635,7 +3567,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 540,
           "y": 197,
           "w": 24,
@@ -3661,7 +3593,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 556,
           "y": 197,
           "w": 24,
@@ -3687,7 +3619,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 572,
           "y": 197,
           "w": 24,
@@ -3714,28 +3646,6 @@
           "formId": 3,
           "text": "none",
           "box": [
-            160,
-            33,
-            160,
-            24
-          ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
             320,
             33,
             160,
@@ -3743,20 +3653,33 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "none",
+          "text": "노루발못뽑이",
           "box": [
             480,
             33,
@@ -3765,80 +3688,62 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            640,
-            33,
-            160,
-            24
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 179,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            800,
-            33,
-            160,
-            24
+          "wrappedLines": [
+            "노루발못뽑이"
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "노루발못뽑이"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "없당",
+          "text": "부식된 금속 지렛대. 속칭 \"빠루\"",
           "box": [
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "부식된 금속 지렛대. 속칭 \"빠루\""
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "부식된 금속 지렛대. 속칭 \"빠루\""
+            }
           ]
         }
       ],
@@ -4142,17 +4047,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 125,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 154,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -4196,7 +4101,7 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
+          "setNo": 982,
           "imgNo": 0,
           "x": 420,
           "y": 57,
@@ -4222,17 +4127,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 593,
-          "y": 69,
-          "w": 108,
-          "h": 108,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 630,
+          "y": 107,
+          "w": 24,
+          "h": 23,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 179,
           "blend": "source-over",
@@ -4249,17 +4154,17 @@
         {
           "kind": "image",
           "formId": 3,
-          "setNo": 981,
-          "imgNo": 0,
-          "x": 765,
-          "y": 81,
-          "w": 96,
-          "h": 96,
+          "setNo": 230,
+          "imgNo": 2,
+          "x": 794,
+          "y": 110,
+          "w": 22,
+          "h": 21,
           "srcRect": [
             0,
             0,
-            120,
-            120
+            27,
+            26
           ],
           "alpha": 102,
           "blend": "source-over",
@@ -4277,7 +4182,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 3,
+          "imgNo": 4,
           "x": 348,
           "y": 197,
           "w": 24,
@@ -4303,7 +4208,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 3,
           "x": 364,
           "y": 197,
           "w": 24,
@@ -4329,7 +4234,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 380,
           "y": 197,
           "w": 24,
@@ -4355,7 +4260,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 396,
           "y": 197,
           "w": 24,
@@ -4381,7 +4286,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 412,
           "y": 197,
           "w": 24,
@@ -4407,7 +4312,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 428,
           "y": 197,
           "w": 24,
@@ -4433,7 +4338,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 444,
           "y": 197,
           "w": 24,
@@ -4459,7 +4364,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 460,
           "y": 197,
           "w": 24,
@@ -4485,7 +4390,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 476,
           "y": 197,
           "w": 24,
@@ -4511,7 +4416,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 492,
           "y": 197,
           "w": 24,
@@ -4537,7 +4442,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 508,
           "y": 197,
           "w": 24,
@@ -4563,7 +4468,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 524,
           "y": 197,
           "w": 24,
@@ -4589,7 +4494,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 540,
           "y": 197,
           "w": 24,
@@ -4615,7 +4520,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 556,
           "y": 197,
           "w": 24,
@@ -4641,7 +4546,7 @@
           "kind": "image",
           "formId": 3,
           "setNo": 230,
-          "imgNo": 4,
+          "imgNo": 5,
           "x": 572,
           "y": 197,
           "w": 24,
@@ -4668,28 +4573,6 @@
           "formId": 3,
           "text": "none",
           "box": [
-            160,
-            33,
-            160,
-            24
-          ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
             320,
             33,
             160,
@@ -4697,20 +4580,33 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "none",
+          "text": "노루발못뽑이",
           "box": [
             480,
             33,
@@ -4719,80 +4615,62 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            640,
-            33,
-            160,
-            24
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 179,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 3,
-          "text": "none",
-          "box": [
-            800,
-            33,
-            160,
-            24
+          "wrappedLines": [
+            "노루발못뽑이"
           ],
-          "align": 18,
-          "fontSlot": 1,
-          "color": "#ffffff",
-          "outlineColor": "#000000",
-          "alpha": 102,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "노루발못뽑이"
+            }
           ]
         },
         {
           "kind": "text",
           "formId": 3,
-          "text": "없당",
+          "text": "부식된 금속 지렛대. 속칭 \"빠루\"",
           "box": [
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "부식된 금속 지렛대. 속칭 \"빠루\""
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "부식된 금속 지렛대. 속칭 \"빠루\""
+            }
           ]
         }
       ],

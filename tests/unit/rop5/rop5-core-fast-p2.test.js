@@ -265,7 +265,7 @@ describe('form-40 authored geometry == ROP5_KEYPAD_KEYS (staged gameui)', () => 
       const node = form.regOrder[k.reg];
       assert.ok(node, `reg ${k.reg}`);
       assert.deepEqual([node.x, node.y, node.w, node.h], [...k.rect], `${k.key} rect`);
-      assert.equal(node.tail.UNKNOWN_HEAD_S8, k.anchor === 'center' ? 68 : -128, `${k.key} anchor`);
+      assert.equal(node.tail.anchorMode, k.anchor === 'center' ? 68 : -128, `${k.key} anchor`);
     }
     assert.equal(byReg.size, 15);
     const display = form.regOrder[1];

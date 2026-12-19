@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -46,58 +47,31 @@
           ],
           "align": 10,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#989898",
           "outlineColor": "#1d1d1d",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 72,
-          "text": "\u00072Level/Network Design\u000b\n",
-          "box": [
-            480,
-            595,
-            900,
-            24
           ],
-          "align": 10,
-          "fontSlot": 1,
-          "color": "#989898",
-          "outlineColor": "#1d1d1d",
-          "alpha": 255,
-          "clip": [
-            0,
-            0,
-            960,
-            640
-          ]
-        },
-        {
-          "kind": "text",
-          "formId": 72,
-          "text": "정태준\n\n\n\n\n",
-          "box": [
-            480,
-            620,
-            900,
-            24
+          "wrappedLines": [
+            "[TEAM ALTAIR]"
           ],
-          "align": 10,
-          "fontSlot": 1,
-          "color": "#989898",
-          "outlineColor": "#1d1d1d",
-          "alpha": 255,
-          "clip": [
-            0,
-            0,
-            960,
-            640
+          "styledRuns": [
+            {
+              "colorIndex": 4,
+              "text": "[TEAM ALTAIR]"
+            },
+            {
+              "colorIndex": null,
+              "text": "\n\n"
+            }
           ]
         }
       ],

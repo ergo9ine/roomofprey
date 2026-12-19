@@ -16,12 +16,15 @@
  * Usage:
  *   node tools/diff-harness/rop5_ui_diff.mjs --canary
  *   node tools/diff-harness/rop5_ui_diff.mjs --all [--out <report.json>] [--strict]
- *       [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 2]
- *       [--require-events]
+ *       [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]
+ *       [--require-events] [--reject-missed-inputs]
  *   node tools/diff-harness/rop5_ui_diff.mjs --all-events [--out <report.json>] [--strict]
- *       [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 2]
+ *       [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]
+ *   node tools/diff-harness/rop5_ui_diff.mjs --all-sessions [--out <report.json>] [--strict]
+ *       [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]
+ *       [--reject-missed-inputs]
  *   node tools/diff-harness/rop5_ui_diff.mjs --scenario <name> [--out <report.json>] [--strict]
- *       [--require-events]
+ *       [--require-events] [--reject-missed-inputs]
  *
  * When `--native-dir` / `--web-dir` are omitted the sibling generators are
  * invoked (`pack5_ui_oracle.py` via `scripts/run-python.mjs`,
@@ -117,6 +120,21 @@ export function isEventScenario(scenario) {
   return typeof scenario === 'string' && EVENT_SCENARIO_SET.has(scenario);
 }
 
+/**
+ * Multi-step session scenarios (`--all-sessions` / `--scenario <name>`),
+ * exactly the 3 native-oracle extra scenarios whose goldens live in
+ * `tests/fixtures/rop5-parity-ui-sessions/` (`pack5_ui_oracle.py`
+ * `--extra-scenario` / `--all-extra`).
+ */
+export const SESSION_SCENARIO_NAMES = Object.freeze(['ingame_qte_all_modes', 'ingame_system_menu_13', 'session_ingame_vm_prologue']);
+
+const SESSION_SCENARIO_SET = new Set(SESSION_SCENARIO_NAMES);
+
+/** Whether a scenario name is one of the 3 session scenarios. */
+export function isSessionScenario(scenario) {
+  return typeof scenario === 'string' && SESSION_SCENARIO_SET.has(scenario);
+}
+
 const R_TITLE = 'src/packs/rop5/render/title-paint.js';
 const R_ROUTE = 'src/packs/rop5/render/route-paint.js';
 const R_SCREENS = 'src/packs/rop5/ui/screens.js';
@@ -198,6 +216,9 @@ export const SCENARIO_MODULES = Object.freeze({
   event_insight_22_and_subs_34: Object.freeze(['src/packs/rop5/render/investigation-paint.js', 'src/packs/rop5/ui/inquiry.js']),
   event_minigames_39_to_42_input: Object.freeze(['src/packs/rop5/core/minigames/']),
   event_extra_ending_49_replay: Object.freeze([R_EXTRA]),
+  ingame_qte_all_modes: Object.freeze(['src/packs/rop5/render/qte-paint.js', 'src/packs/rop5/core/minigames/']),
+  ingame_system_menu_13: Object.freeze(['src/packs/rop5/render/gamemenu-paint.js', 'src/packs/rop5/render/popup-paint.js']),
+  session_ingame_vm_prologue: Object.freeze([R_SCENE, 'src/packs/rop5/ui/dialogue.js']),
 });
 
 /** FormId -> owning module(s), for the form ids named by canonical scenarios. */
@@ -285,7 +306,7 @@ const COORD_FIELDS = new Set(['x', 'y', 'w', 'h']);
  * `number` op when both sides emit one).
  */
 export const OP_FIELDS = Object.freeze({
-  sprite: Object.freeze(['setNo', 'dataIdx', 'cutIdx', 'x', 'y', 'w', 'h', 'alpha', 'blend', 'flip', 'clip']),
+  sprite: Object.freeze(['setNo', 'dataIdx', 'cutIdx', 'x', 'y', 'w', 'h', 'alpha', 'blend', 'flip', 'clip', 'tint', 'rotation']),
   // Native DrawImg already resolved `align` into the top-left (x, y), so
   // image ops carry no comparable align. Text `align` is likewise NOT
   // compared raw: `paintRop5TextBlock` pre-computes the horizontal `x`
@@ -295,7 +316,7 @@ export const OP_FIELDS = Object.freeze({
   // inside `textBoxMismatch` (anchor-point comparison).
   image: Object.freeze(['setNo', 'imgNo', 'x', 'y', 'w', 'h', 'srcRect', 'alpha', 'blend', 'flip', 'clip']),
   text: Object.freeze(['text', 'box', 'color', 'outlineColor', 'fontSlot', 'alpha', 'blend', 'clip']),
-  rect: Object.freeze(['box', 'color', 'alpha', 'blend', 'clip']),
+  rect: Object.freeze(['box', 'color', 'alpha', 'blend', 'clip', 'gradient']),
   number: Object.freeze(['setNo', 'baseImg', 'value', 'digits', 'align', 'leadingZero', 'box', 'clip']),
 });
 
@@ -333,6 +354,137 @@ export function stripInlineColorTags(value) {
 /** Alias for stripInlineColorTags. */
 export function normalizeInlineColorTags(value) {
   return stripInlineColorTags(value);
+}
+
+/**
+ * Normalize a styled-run colour index: numeric strings become numbers,
+ * everything else (including `null`) is preserved.
+ * @param {unknown} value
+ * @returns {number | string | null}
+ */
+function normalizeStyledRunColorIndex(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) return Number(value);
+  return value;
+}
+
+/**
+ * Normalized styled runs of a text op: an explicit `styledRuns` array when
+ * present, otherwise the `\x07<digit>` / `\x0b` inline colour tags parsed
+ * out of `text` (base `colorIndex: null`, `\x07<d>` pushes the current
+ * index and sets `Number(d)`, `\x0b` pops; empty spans dropped and
+ * consecutive spans with the same `colorIndex` merged).
+ * @param {any} op
+ * @returns {Array<{colorIndex: number | string | null, text: string}>}
+ */
+export function extractStyledRuns(op) {
+  if (Array.isArray(op?.styledRuns)) {
+    /** @type {Array<{colorIndex: number | string | null, text: string}>} */
+    const out = [];
+    for (const entry of op.styledRuns) {
+      const colorIndex = isPlainObject(entry)
+        ? normalizeStyledRunColorIndex(entry.colorIndex ?? null)
+        : null;
+      const text = isPlainObject(entry) ? String(entry.text ?? '') : String(entry ?? '');
+      if (text === '') continue;
+      const last = out[out.length - 1];
+      if (last && last.colorIndex === colorIndex) last.text += text;
+      else out.push({ colorIndex, text });
+    }
+    return out;
+  }
+  const raw = String(op?.text ?? '');
+  /** @type {Array<{colorIndex: number | string | null, text: string}>} */
+  const out = [];
+  /** @type {Array<number | string | null>} */
+  const stack = [];
+  /** @type {number | string | null} */
+  let colorIndex = null;
+  let cur = '';
+  const flush = () => {
+    if (cur === '') return;
+    const last = out[out.length - 1];
+    if (last && last.colorIndex === colorIndex) last.text += cur;
+    else out.push({ colorIndex, text: cur });
+    cur = '';
+  };
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (ch === '\x07') {
+      const d = raw[i + 1];
+      if (d !== undefined && d >= '0' && d <= '9') {
+        flush();
+        stack.push(colorIndex);
+        colorIndex = Number(d);
+        i += 1;
+      }
+      continue;
+    }
+    if (ch === '\x0b') {
+      flush();
+      colorIndex = stack.length > 0 ? (stack.pop() ?? null) : null;
+      continue;
+    }
+    cur += ch;
+  }
+  flush();
+  return out;
+}
+
+/**
+ * Normalize `wrappedLines` entries to tag-stripped strings.
+ * @param {unknown} value
+ * @returns {string[] | null} null when `value` is not an array
+ */
+function normalizeWrappedLines(value) {
+  if (!Array.isArray(value)) return null;
+  return value.map((entry) => {
+    if (typeof entry === 'string') return stripInlineColorTags(entry);
+    if (isPlainObject(entry)) return stripInlineColorTags(entry.text ?? '');
+    return stripInlineColorTags(entry ?? '');
+  });
+}
+
+/**
+ * Collect every input entry that was never hit-tested
+ * (`hitTested === false`) from a trace's optional top-level
+ * `inputs`/`taps` arrays, its `seed.inputs`/`seed.taps` arrays, and
+ * its per-frame `inputs`/`taps` arrays.
+ * @param {any} trace
+ * @returns {Array<{tick: any, x: any, y: any, hitTested: boolean, scope: string}>}
+ */
+export function collectMissedInputs(trace) {
+  /** @type {Array<{tick: any, x: any, y: any, hitTested: boolean, scope: string}>} */
+  const out = [];
+  /**
+   * @param {unknown} arr
+   * @param {string} scope
+   * @param {any} frameTick
+   */
+  const visit = (arr, scope, frameTick) => {
+    if (!Array.isArray(arr)) return;
+    for (const entry of arr) {
+      if (isPlainObject(entry) && entry.hitTested === false) {
+        out.push({
+          tick: entry.tick ?? frameTick ?? null,
+          x: entry.x ?? null,
+          y: entry.y ?? null,
+          hitTested: false,
+          scope,
+        });
+      }
+    }
+  };
+  visit(trace?.inputs, 'trace', null);
+  visit(trace?.taps, 'trace', null);
+  visit(trace?.seed?.inputs, 'seed', null);
+  visit(trace?.seed?.taps, 'seed', null);
+  const frames = Array.isArray(trace?.frames) ? trace.frames : [];
+  for (const frame of frames) {
+    visit(frame?.inputs, 'frame', frame?.tick ?? null);
+    visit(frame?.taps, 'frame', frame?.tick ?? null);
+  }
+  return out;
 }
 
 /** Strong identity key: two ops with the same key are the same draw. */
@@ -560,7 +712,7 @@ function textHorizOf(nOp) {
   return normalizeTextAlign(nOp?.align);
 }
 
-function textBoxMismatch(nOp, wOp, coordTol) {
+function textBoxMismatch(nOp, wOp, coordTol, strict = false) {
   const nb = nOp?.box;
   const wb = wOp?.box;
   if (!Array.isArray(nb) || !Array.isArray(wb) || nb.length < 2 || wb.length < 2) {
@@ -575,9 +727,10 @@ function textBoxMismatch(nOp, wOp, coordTol) {
   // `Math.max(coordTol, 2)` slack applies ONLY to computed centre/right
   // anchors (and the VCENTRE computed anchor), whose web side derives
   // from a measured glyph width/height that can round by a pixel
-  // (61.5 vs 61, 302 vs 301). LEFT/TOP anchors stay exact at coordTol,
-  // and a genuine 4px shift still exceeds the 2px slack and flags.
-  const xTol = horiz === 'left' ? tol : Math.max(tol, 2);
+  // (61.5 vs 61, 302 vs 301); strict mode tightens that computed-anchor
+  // slack to `Math.max(coordTol, 1)`. LEFT/TOP anchors stay exact at
+  // coordTol, and a genuine 4px shift still exceeds the slack and flags.
+  const xTol = horiz === 'left' ? tol : (strict ? Math.max(tol, 1) : Math.max(tol, 2));
   const nativeAnchorX = Number(nb[0]);
   const webW = Number(wb[2]) || 0;
   const webAnchorX = horiz === 'center' ? Number(wb[0]) + webW / 2
@@ -585,7 +738,7 @@ function textBoxMismatch(nOp, wOp, coordTol) {
     : Number(wb[0]);
   if (Math.abs(nativeAnchorX - webAnchorX) > xTol) return 'box[0]';
   const vcentre = bits !== null && (bits & 0x10) !== 0;
-  const yTol = vcentre ? Math.max(tol, 2) : tol;
+  const yTol = vcentre ? (strict ? Math.max(tol, 1) : Math.max(tol, 2)) : tol;
   const webH = Number(wb[3]) || 0;
   const webAnchorY = vcentre ? Number(wb[1]) + webH / 2 : Number(wb[1]);
   if (Math.abs(Number(nb[1]) - webAnchorY) > yTol) return 'box[1]';
@@ -614,12 +767,14 @@ function textBoxMismatch(nOp, wOp, coordTol) {
  * tops must strictly descend (>= prev + 4) within the paragraph bounds.
  * @returns {string | null} mismatch path or null when every line is clean
  */
-function multilineLineMismatch(nOp, wOps, coordTol) {
+function multilineLineMismatch(nOp, wOps, coordTol, strict = false) {
   const tol = Number.isFinite(coordTol) ? coordTol : 0;
   const nb = nOp?.box;
   const horiz = textHorizOf(nOp);
-  const margin = Math.max(tol, 4);
-  const anchorTol = horiz === 'left' ? tol : Math.max(tol, 2);
+  // Strict mode tightens the panel-span margin to `Math.max(tol, 1)` and
+  // the computed centre/right anchor tolerance likewise.
+  const margin = strict ? Math.max(tol, 1) : Math.max(tol, 4);
+  const anchorTol = horiz === 'left' ? tol : (strict ? Math.max(tol, 1) : Math.max(tol, 2));
   const nbOk = Array.isArray(nb) && nb.length >= 2 && Number.isFinite(Number(nb[0]));
   const panelW = nbOk ? Number(nb[2]) || 0 : 0;
   const spanLo = !nbOk || !(panelW > 0) ? null
@@ -647,11 +802,11 @@ function multilineLineMismatch(nOp, wOps, coordTol) {
   return null;
 }
 
-function textBoxMismatchMultiline(nOp, wOps, coordTol) {
+function textBoxMismatchMultiline(nOp, wOps, coordTol, strict = false) {
   const first = wOps?.[0];
-  const hit = textBoxMismatch(nOp, first, coordTol);
+  const hit = textBoxMismatch(nOp, first, coordTol, strict);
   if (!Array.isArray(wOps) || wOps.length < 2) return hit;
-  const lineHit = multilineLineMismatch(nOp, wOps, coordTol);
+  const lineHit = multilineLineMismatch(nOp, wOps, coordTol, strict);
   if (lineHit !== null) return lineHit;
   const bits = textAlignBits(nOp?.align);
   const vcentre = bits !== null && (bits & 0x10) !== 0;
@@ -665,7 +820,7 @@ function textBoxMismatchMultiline(nOp, wOps, coordTol) {
   }
   const tol = Number.isFinite(coordTol) ? coordTol : 0;
   const blockCentreY = (Number(firstBox[1]) + Number(lastBox[1]) + (Number(lastBox[3]) || 0)) / 2;
-  if (Math.abs(Number(nb[1]) - blockCentreY) > Math.max(tol, 2)) return 'box[1]';
+  if (Math.abs(Number(nb[1]) - blockCentreY) > (strict ? Math.max(tol, 1) : Math.max(tol, 2))) return 'box[1]';
   return hit === 'box[1]' ? null : hit;
 }
 
@@ -1181,9 +1336,13 @@ function pushDigitSizeChecks(args) {
  * or a vertically-centred position inside a taller ref cell (some
  * native counters centre digits inside a 70px cell box), each within
  * `coordTol + 6` (or exactly `coordTol` under `strict`, with no +6px
- * padding); the axes are judged independently because fixtures
- * mix box/clip conventions per axis. A +40px/+40px shift matches no
- * candidate on either axis and always flags.
+ * padding). Non-strict mode judges the axes independently because
+ * fixtures mix box/clip conventions per axis. Strict mode eliminates
+ * that cross-rect mixing: a SINGLE `(ref, start, expY)` candidate must
+ * satisfy `dx <= tolBand && dy <= tolBand` jointly; when no single
+ * candidate matches jointly, the best candidate (minimizing `dx + dy`,
+ * tie-break earlier ref/start) flags `x` and/or `y`. A +40px/+40px
+ * shift matches no candidate on either axis and always flags.
  */
 function pushDigitGeometryCheck(args) {
   const { sink, baseDiag, sideValues, numberOp, imgOp, k, coordTol, layout, strict } = args;
@@ -1197,6 +1356,41 @@ function pushDigitGeometryCheck(args) {
     ? (Number.isFinite(coordTol) ? Math.max(0, coordTol) : 0)
     : (Number.isFinite(coordTol) ? Math.max(0, coordTol) : 0) + 6;
   const digitH = Number(imgOp?.h) || 0;
+  const expected = refs.map((ref, ri) => `[${startsList[ri].map((s) => s + prefixes[k]).join('/')},${ref[1]}]`).join(' or ');
+  if (strict) {
+    // Joint candidate: one (ref, start, expY) triple must satisfy BOTH
+    // axes within tolBand — never X from one ref rect and Y from another.
+    // Deterministic selection: minimize dx + dy, tie-break earlier
+    // ref/start (iteration order, only strictly-smaller sums replace).
+    let best = null;
+    refs.forEach((ref, ri) => {
+      for (const start of startsList[ri]) {
+        const expX = start + prefixes[k];
+        const dx = Math.abs(Number(imgOp.x) - expX);
+        for (const expY of [ref[1], ref[1] + ref[3] / 2 - digitH / 2]) {
+          const dy = Math.abs(Number(imgOp.y) - expY);
+          const sum = dx + dy;
+          if (best === null || sum < best.sum) best = { expX, expY, dx, dy, sum };
+        }
+      }
+    });
+    if (best && best.dx <= tolBand && best.dy <= tolBand) return;
+    if (best && best.dx > tolBand) {
+      sink.push({
+        ...baseDiag, category: 'field_mismatch', field: 'x', path: `number.digits[${k}].x`,
+        ...sideValues(best.expX, Number(imgOp.x)),
+        message: `number digit[${k}] x=${String(imgOp.x)} shifted from expected digit band position ${expected} (box=${JSON.stringify(numberOp?.box ?? null)} clip=${JSON.stringify(numberOp?.clip ?? null)} align=${String(numberOp?.align ?? null)})`,
+      });
+    }
+    if (best && best.dy > tolBand) {
+      sink.push({
+        ...baseDiag, category: 'field_mismatch', field: 'y', path: `number.digits[${k}].y`,
+        ...sideValues(best.expY, Number(imgOp.y)),
+        message: `number digit[${k}] y=${String(imgOp.y)} shifted from expected digit band top ${expected} (box=${JSON.stringify(numberOp?.box ?? null)} clip=${JSON.stringify(numberOp?.clip ?? null)} align=${String(numberOp?.align ?? null)})`,
+      });
+    }
+    return;
+  }
   let minDx = Infinity;
   let minDy = Infinity;
   let bestExpX = startsList[0][0] + prefixes[k];
@@ -1212,7 +1406,6 @@ function pushDigitGeometryCheck(args) {
       if (dy < minDy) { minDy = dy; bestExpY = expY; }
     }
   });
-  const expected = refs.map((ref, ri) => `[${startsList[ri].map((s) => s + prefixes[k]).join('/')},${ref[1]}]`).join(' or ');
   if (minDx > tolBand) {
     sink.push({
       ...baseDiag, category: 'field_mismatch', field: 'x', path: `number.digits[${k}].x`,
@@ -1539,11 +1732,18 @@ function matchMultilineText(args) {
   pushField('color', deepFieldMismatch('color', nOp?.color ?? null, first?.color ?? null, coordTol, 0, 'color'), nOp?.color ?? null, first?.color ?? null);
   pushField('outlineColor', deepFieldMismatch('outlineColor', nOp?.outlineColor ?? null, first?.outlineColor ?? null, coordTol, 0, 'outlineColor'), nOp?.outlineColor ?? null, first?.outlineColor ?? null);
   const matchedLines = wOps.slice(wStart, wStart + count);
+  if (Array.isArray(nOp?.wrappedLines)) {
+    const expectedWrapped = normalizeWrappedLines(nOp.wrappedLines);
+    const actualWrapped = matchedLines.map((l) => stripInlineColorTags(l?.text ?? ''));
+    if (stableJson(expectedWrapped ?? null) !== stableJson(actualWrapped)) {
+      pushField('wrappedLines', 'wrappedLines', expectedWrapped, actualWrapped);
+    }
+  }
   pushMultilineStyleChecks(nOp, matchedLines, alphaTol, pushField);
   if (!explicitBreaksAligned(nOp, matchedLines)) {
     pushField('text', 'text', nOp?.text ?? null, first?.text ?? null, ' (explicit line-break paragraphs misaligned)');
   }
-  const multiBoxHit = textBoxMismatchMultiline(nOp, matchedLines, coordTol);
+  const multiBoxHit = textBoxMismatchMultiline(nOp, matchedLines, coordTol, Boolean(strict));
   pushField('box', multiBoxHit, nOp?.box ?? null, first?.box ?? null, ' (multiline anchor)');
   // Clip: both predicates are judged against the union of the web
   // lines' glyph rects (the rendered paragraph). The native panel
@@ -1614,7 +1814,7 @@ class DiagSink {
  * Compare one aligned op pair field by field.
  * @param {any} nOp native op
  * @param {any} wOp web op
- * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, strict?: boolean, sink: DiagSink}} ctx
+ * @param {{tick: any, nativeIndex: number, webIndex: number, coordTol: number, alphaTol: number, strict?: boolean, fontMetrics?: boolean, sink: DiagSink}} ctx
  */
 function compareOpPair(nOp, wOp, ctx) {
   const before = ctx.sink.total;
@@ -1652,7 +1852,7 @@ function compareOpPair(nOp, wOp, ctx) {
     // Raw `align` is not a compared field (Web always paints 'left').
     let hit;
     if (kind === 'text' && field === 'box') {
-      hit = textBoxMismatch(nOp, wOp, ctx.coordTol);
+      hit = textBoxMismatch(nOp, wOp, ctx.coordTol, Boolean(ctx.strict));
     } else if (kind === 'text' && field === 'text') {
       hit = stripInlineColorTags(a ?? '') === stripInlineColorTags(b ?? '') ? null : field;
     } else if (field === 'clip') {
@@ -1679,9 +1879,13 @@ function compareOpPair(nOp, wOp, ctx) {
       ctx.sink.push(diag);
     }
   }
-  // Font size: compared only when BOTH sides supply a size (explicit
-  // `fontSize` or a `<n>px` token in `font`); native traces that omit
-  // the font string entirely never false-flag against a web px size.
+  // Font size: compared whenever BOTH sides supply a size (explicit
+  // `fontSize` or a `<n>px` token in `font`). When either op carries
+  // `fontMetrics: true` (or a trace-level `fontMetrics: true` reaches
+  // this pair via ctx, or both sides declare `fontSize`), a size
+  // supplied on only one side is itself a mismatch. Legacy native
+  // traces that omit `fontSize` and never set `fontMetrics: true`
+  // never false-flag against a web px size.
   if (kind === 'text') {
     const nSize = fontSizePxOf(nOp);
     const wSize = fontSizePxOf(wOp);
@@ -1691,6 +1895,48 @@ function compareOpPair(nOp, wOp, ctx) {
         nativeValue: nSize, webValue: wSize,
         message: `text op field fontSize mismatch: native=${JSON.stringify(nOp?.font ?? nOp?.fontSize ?? null)} (${nSize}px) web=${JSON.stringify(wOp?.font ?? wOp?.fontSize ?? null)} (${wSize}px)`,
       });
+    } else if ((nSize === null) !== (wSize === null)) {
+      const fontMetrics = nOp?.fontMetrics === true || wOp?.fontMetrics === true
+        || ctx.fontMetrics === true
+        || (nOp?.fontSize !== undefined && wOp?.fontSize !== undefined);
+      if (fontMetrics) {
+        ctx.sink.push({
+          ...base, category: 'field_mismatch', field: 'fontSize', path: 'fontSize',
+          nativeValue: nSize, webValue: wSize,
+          message: `text op field fontSize mismatch: native=${JSON.stringify(nOp?.font ?? nOp?.fontSize ?? null)} (${nSize === null ? 'missing' : `${nSize}px`}) web=${JSON.stringify(wOp?.font ?? wOp?.fontSize ?? null)} (${wSize === null ? 'missing' : `${wSize}px`}) (fontMetrics declared but fontSize missing on one side)`,
+        });
+      }
+    }
+    // Styled runs: explicit `styledRuns` or inline colour tags on either
+    // side make the colour-span structure a compared field (the stripped
+    // `text` comparison above cannot see a dropped/changed tag).
+    const hasStyledRuns = nOp?.styledRuns !== undefined || wOp?.styledRuns !== undefined
+      || String(nOp?.text ?? '').includes('\x07') || String(nOp?.text ?? '').includes('\x0b')
+      || String(wOp?.text ?? '').includes('\x07') || String(wOp?.text ?? '').includes('\x0b');
+    if (hasStyledRuns) {
+      const nRuns = extractStyledRuns(nOp);
+      const wRuns = extractStyledRuns(wOp);
+      if (stableJson(nRuns) !== stableJson(wRuns)) {
+        ctx.sink.push({
+          ...base, category: 'field_mismatch', field: 'styledRuns', path: 'styledRuns',
+          nativeValue: nRuns, webValue: wRuns,
+          message: `text op field styledRuns mismatch: native=${JSON.stringify(nRuns)} web=${JSON.stringify(wRuns)}`,
+        });
+      }
+    }
+    // Wrapped lines: an explicit break list on either side is compared
+    // strictly (tag-stripped), so soft wrap-break drift flags here even
+    // when the joined text is identical.
+    if (Array.isArray(nOp?.wrappedLines) || Array.isArray(wOp?.wrappedLines)) {
+      const nWrapped = normalizeWrappedLines(nOp?.wrappedLines);
+      const wWrapped = normalizeWrappedLines(wOp?.wrappedLines);
+      if (stableJson(nWrapped ?? null) !== stableJson(wWrapped ?? null)) {
+        ctx.sink.push({
+          ...base, category: 'field_mismatch', field: 'wrappedLines', path: 'wrappedLines',
+          nativeValue: nWrapped, webValue: wWrapped,
+          message: `text op field wrappedLines mismatch: native=${JSON.stringify(nWrapped)} web=${JSON.stringify(wWrapped)}`,
+        });
+      }
     }
   }
   return ctx.sink.total === before;
@@ -1699,7 +1945,7 @@ function compareOpPair(nOp, wOp, ctx) {
 /**
  * Align and compare one frame's op lists in strict draw (Z) order.
  * @param {any[]} nOps @param {any[]} wOps
- * @param {{tick: any, coordTol: number, alphaTol: number, strict?: boolean, sink: DiagSink, summary: Record<string, number>}} ctx
+ * @param {{tick: any, coordTol: number, alphaTol: number, strict?: boolean, fontMetrics?: boolean, sink: DiagSink, summary: Record<string, number>}} ctx
  */
 function compareOps(nOps, wOps, ctx) {
   const n = nOps.length;
@@ -1721,6 +1967,20 @@ function compareOps(nOps, wOps, ctx) {
       && strongIdentity(nOps[ni + 1]) === strongIdentity(wOps[wi])
       && strongIdentity(nOps[ni]) !== strongIdentity(wOps[wi]),
   });
+  // Missing/extra candidates are collected locally during the scan (never
+  // emitted immediately) so a non-adjacent reordering — the same op drawn
+  // at a distant Z position — can be paired by strong identity after the
+  // loop and reported as a z_order_swap instead of missing_op + extra_op.
+  /** @type {Array<any>} */
+  const deferredUnpaired = [];
+  /** @param {number} ni */
+  const deferMissing = (ni) => {
+    deferredUnpaired.push({ side: 'native', nativeIndex: ni, webIndex: null, op: nOps[ni], paired: false });
+  };
+  /** @param {number} wi */
+  const deferExtra = (wi) => {
+    deferredUnpaired.push({ side: 'web', nativeIndex: null, webIndex: wi, op: wOps[wi], paired: false });
+  };
 
   while (i < n || j < m) {
     // `number` expansion: a native DrawImageNumber op matches a run of
@@ -1885,57 +2145,86 @@ function compareOps(nOps, wOps, ctx) {
         continue;
       }
     }
-    // Web-only op before the next match -> extra_op.
+    // Web-only op before the next match -> extra_op candidate.
     if (j < m && (i >= n || looselyCompatible(nOps[i], wOps[j + 1]))) {
-      ctx.sink.push({
-        category: 'extra_op', tick: ctx.tick, kind: wOps[j]?.kind ?? null, formId: wOps[j]?.formId ?? null,
-        nativeIndex: null, webIndex: j, nativeValue: null, webValue: wOps[j],
-        message: `extra web op at [${j}] (${wOps[j]?.kind}, form ${String(wOps[j]?.formId)}): no matching native op`,
-      });
+      deferExtra(j);
       j += 1;
       continue;
     }
-    // Native-only op before the next match -> missing_op.
+    // Native-only op before the next match -> missing_op candidate.
     if (i < n && (j >= m || looselyCompatible(nOps[i + 1], wOps[j]))) {
-      ctx.sink.push({
-        category: 'missing_op', tick: ctx.tick, kind: nOps[i]?.kind ?? null, formId: nOps[i]?.formId ?? null,
-        nativeIndex: i, webIndex: null, nativeValue: nOps[i], webValue: null,
-        message: `missing native op at [${i}] (${nOps[i]?.kind}, form ${String(nOps[i]?.formId)}): not drawn by web`,
-      });
+      deferMissing(i);
       i += 1;
       continue;
     }
-    // No lookahead match on either side: report both and resync positionally.
+    // No lookahead match on either side: defer both and resync positionally.
     if (i < n && j < m) {
-      ctx.sink.push({
-        category: 'missing_op', tick: ctx.tick, kind: nOps[i]?.kind ?? null, formId: nOps[i]?.formId ?? null,
-        nativeIndex: i, webIndex: null, nativeValue: nOps[i], webValue: null,
-        message: `missing native op at [${i}] (${nOps[i]?.kind}, form ${String(nOps[i]?.formId)}): not drawn by web`,
-      });
-      ctx.sink.push({
-        category: 'extra_op', tick: ctx.tick, kind: wOps[j]?.kind ?? null, formId: wOps[j]?.formId ?? null,
-        nativeIndex: null, webIndex: j, nativeValue: null, webValue: wOps[j],
-        message: `extra web op at [${j}] (${wOps[j]?.kind}, form ${String(wOps[j]?.formId)}): no matching native op`,
-      });
+      deferMissing(i);
+      deferExtra(j);
       i += 1;
       j += 1;
       continue;
     }
     if (i < n) {
-      ctx.sink.push({
-        category: 'missing_op', tick: ctx.tick, kind: nOps[i]?.kind ?? null, formId: nOps[i]?.formId ?? null,
-        nativeIndex: i, webIndex: null, nativeValue: nOps[i], webValue: null,
-        message: `missing native op at [${i}] (${nOps[i]?.kind}, form ${String(nOps[i]?.formId)}): not drawn by web`,
-      });
+      deferMissing(i);
       i += 1;
       continue;
     }
-    ctx.sink.push({
-      category: 'extra_op', tick: ctx.tick, kind: wOps[j]?.kind ?? null, formId: wOps[j]?.formId ?? null,
-      nativeIndex: null, webIndex: j, nativeValue: null, webValue: wOps[j],
-      message: `extra web op at [${j}] (${wOps[j]?.kind}, form ${String(wOps[j]?.formId)}): no matching native op`,
-    });
+    deferExtra(j);
     j += 1;
+  }
+
+  // Non-adjacent Z-order pairing: a deferred missing op and a deferred
+  // extra op sharing the exact same strong identity are the same draw at
+  // different Z positions (FIFO per identity, 1-to-1). Report the
+  // inversion as z_order_swap and still compare the pair field-by-field
+  // so diffs inside the reordered op are caught. Anything unpaired keeps
+  // its original missing_op / extra_op diagnostic, in scan order.
+  /** @type {Map<string, Array<any>>} */
+  const extraByIdentity = new Map();
+  for (const entry of deferredUnpaired) {
+    if (entry.side !== 'web') continue;
+    const identity = strongIdentity(entry.op);
+    const queue = extraByIdentity.get(identity);
+    if (queue) queue.push(entry);
+    else extraByIdentity.set(identity, [entry]);
+  }
+  for (const entry of deferredUnpaired) {
+    if (entry.side !== 'native') continue;
+    const identity = strongIdentity(entry.op);
+    const queue = extraByIdentity.get(identity);
+    if (!queue || queue.length === 0) continue;
+    const extra = queue.shift();
+    entry.paired = true;
+    extra.paired = true;
+    ctx.sink.push({
+      category: 'z_order_swap',
+      tick: ctx.tick,
+      kind: entry.op?.kind ?? extra.op?.kind ?? null,
+      formId: entry.op?.formId ?? extra.op?.formId ?? null,
+      nativeIndex: entry.nativeIndex,
+      webIndex: extra.webIndex,
+      nativeValue: { index: entry.nativeIndex, identity },
+      webValue: { index: extra.webIndex, identity },
+      message: `non-adjacent z-order inversion: op '${identity}' at native[${entry.nativeIndex}] appears at web[${extra.webIndex}] (non-adjacent z-order swap)`,
+    });
+    pair(entry.nativeIndex, extra.webIndex);
+  }
+  for (const entry of deferredUnpaired) {
+    if (entry.paired) continue;
+    if (entry.side === 'native') {
+      ctx.sink.push({
+        category: 'missing_op', tick: ctx.tick, kind: entry.op?.kind ?? null, formId: entry.op?.formId ?? null,
+        nativeIndex: entry.nativeIndex, webIndex: null, nativeValue: entry.op, webValue: null,
+        message: `missing native op at [${entry.nativeIndex}] (${entry.op?.kind}, form ${String(entry.op?.formId)}): not drawn by web`,
+      });
+    } else {
+      ctx.sink.push({
+        category: 'extra_op', tick: ctx.tick, kind: entry.op?.kind ?? null, formId: entry.op?.formId ?? null,
+        nativeIndex: null, webIndex: entry.webIndex, nativeValue: null, webValue: entry.op,
+        message: `extra web op at [${entry.webIndex}] (${entry.op?.kind}, form ${String(entry.op?.formId)}): no matching native op`,
+      });
+    }
   }
 }
 
@@ -1960,6 +2249,12 @@ export const OBSERVABLE_REQ_KINDS = Object.freeze([
   'form_close',
   'screenfx_state',
   'state_change',
+  'save_write',
+  'save_read',
+  'switch_set',
+  'vm_branch',
+  'timer_set',
+  'net_req',
 ]);
 
 export const OBSERVABLE_REQ_SET = new Set(OBSERVABLE_REQ_KINDS);
@@ -1989,6 +2284,12 @@ export const OBSERVABLE_REQ_ALIASES = Object.freeze({
   screenfx: 'screenfx_state',
   statechange: 'state_change',
   changestate: 'state_change',
+  savewrite: 'save_write',
+  saveread: 'save_read',
+  switchset: 'switch_set',
+  vmbranch: 'vm_branch',
+  timerset: 'timer_set',
+  netreq: 'net_req',
 });
 
 /** @param {unknown} req @returns {string | null} normalized req kind. */
@@ -2129,7 +2430,7 @@ function comparePairedFrame(nf, wf, tick, ctx) {
   ctx.summary.framesCompared += 1;
   const nOps = Array.isArray(nf?.ops) ? nf.ops : [];
   const wOps = Array.isArray(wf?.ops) ? wf.ops : [];
-  compareOps(nOps, wOps, { tick, coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), sink: ctx.sink, summary: ctx.summary });
+  compareOps(nOps, wOps, { tick, coordTol: ctx.coordTol, alphaTol: ctx.alphaTol, strict: Boolean(ctx.strict), fontMetrics: Boolean(ctx.fontMetrics), sink: ctx.sink, summary: ctx.summary });
   compareFrameForms(nf, wf, tick, ctx.sink);
   compareFrameReqs(nf, wf, tick, ctx.sink, ctx.requireEvents);
   checkEmptyPairedFrame(nOps, wOps, tick, ctx.sink, ctx.requireEvents);
@@ -2178,18 +2479,22 @@ function checkTraceLevelReqs(nativeTrace, webTrace, nFrames, wFrames, requireEve
  *
  * @param {any} nativeTrace
  * @param {any} webTrace
- * @param {{coordTol?: number, alphaTol?: number, maxDiagnostics?: number, requireEvents?: boolean, strict?: boolean}} [opts]
+ * @param {{coordTol?: number, alphaTol?: number, maxDiagnostics?: number, requireEvents?: boolean, strict?: boolean, rejectMissedInputs?: boolean}} [opts]
  * @returns {{ok: boolean, scenario: string | null, blocked: boolean,
  *   summary: Record<string, unknown>, diagnostics: any[], diagnosticsTruncated: boolean}}
  */
 export function compareTraces(nativeTrace, webTrace, opts = {}) {
   const coordTol = Number.isFinite(opts.coordTol) ? Math.max(0, opts.coordTol) : 0;
-  const strict = Boolean(opts.strict);
+  // Strict is ON by default; only an explicit `{ strict: false }` disables it.
+  const strict = opts.strict !== false;
   // Strict mode with no explicitly supplied alpha tolerance means exact
-  // alpha (0); non-strict callers keep the historical default of 2.
+  // alpha (0); explicitly non-strict callers keep the historical default of 2.
   const alphaTol = Number.isFinite(opts.alphaTol) ? Math.max(0, opts.alphaTol) : (strict ? 0 : 2);
   const maxDiagnostics = Number.isInteger(opts.maxDiagnostics) && opts.maxDiagnostics > 0 ? opts.maxDiagnostics : 500;
   const requireEvents = Boolean(opts.requireEvents);
+  // Rejecting missed inputs is ON by default; only explicit `false` opts out.
+  const rejectMissedInputs = opts.rejectMissedInputs !== false;
+  const traceFontMetrics = nativeTrace?.fontMetrics === true || webTrace?.fontMetrics === true;
   const sink = new DiagSink(maxDiagnostics);
   const scenario = nativeTrace?.scenario ?? webTrace?.scenario ?? null;
   /** @type {Record<string, any>} */
@@ -2210,6 +2515,9 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
     numberOpsMatched: 0,
     requireEvents,
     strict,
+    rejectMissedInputs,
+    missedInputsNative: 0,
+    missedInputsWeb: 0,
     observableReqsNative: 0,
     observableReqsWeb: 0,
     missingEvents: 0,
@@ -2250,6 +2558,26 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
   for (const f of wFrames) summary.opsWeb += Array.isArray(f?.ops) ? f.ops.length : 0;
   summary.observableReqsNative = countObservableReqs(nFrames);
   summary.observableReqsWeb = countObservableReqs(wFrames);
+  // Missed inputs are always counted (0 when absent) so Wave 0 can measure
+  // native goldens; they only become diagnostics under rejectMissedInputs.
+  const missedNative = collectMissedInputs(nativeTrace);
+  const missedWeb = collectMissedInputs(webTrace);
+  summary.missedInputsNative = missedNative.length;
+  summary.missedInputsWeb = missedWeb.length;
+  if (rejectMissedInputs) {
+    for (const [side, missed] of [['native', missedNative], ['web', missedWeb]]) {
+      for (const entry of missed) {
+        sink.push({
+          category: 'missed_input', tick: entry.tick ?? null, kind: null, formId: null,
+          nativeIndex: null, webIndex: null,
+          field: 'hitTested', path: 'inputs', scope: entry.scope,
+          nativeValue: side === 'native' ? entry : null,
+          webValue: side === 'web' ? entry : null,
+          message: `missed input (${side} trace, scope=${entry.scope}): input at tick ${String(entry.tick ?? null)} x=${String(entry.x ?? null)} y=${String(entry.y ?? null)} was not hit-tested (hitTested=false)`,
+        });
+      }
+    }
+  }
 
   if (nFrames.length !== wFrames.length) {
     sink.push({
@@ -2281,7 +2609,7 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
     }
   }
 
-  const frameCtx = { coordTol, alphaTol, strict, sink, summary, requireEvents };
+  const frameCtx = { coordTol, alphaTol, strict, fontMetrics: traceFontMetrics, sink, summary, requireEvents };
   // Single settled frame on both sides (native may settle at tick 45
   // while web settles at tick 0): pair positionally and ignore the tick
   // number. Multi-frame traces are strictly temporal: frames pair
@@ -2343,6 +2671,7 @@ export function compareTraces(nativeTrace, webTrace, opts = {}) {
   summary.frameTimingMismatches = sink.counts.frame_timing_mismatch || 0;
   summary.reqMismatches = sink.counts.req_mismatch || 0;
   summary.missingEvents = sink.counts.missing_events || 0;
+  summary.missedInputs = sink.counts.missed_input || 0;
   summary.topDiffSamples = sink.list.slice(0, 3);
   summary.diffSamples = summary.topDiffSamples;
 
@@ -2368,21 +2697,22 @@ function buildCanaryBaseline() {
     viewport: [960, 640],
     source: 'native-unicorn',
     status: 'ok',
+    inputs: [{ tick: 0, x: 480, y: 320, hitTested: true }],
     frames: [
       {
         tick: 0,
         forms: [56],
         ops: [
-          { kind: 'rect', formId: null, box: [0, 0, 960, 640], color: '#000000', alpha: 180, clip: null },
+          { kind: 'rect', formId: null, box: [0, 0, 960, 640], color: '#000000', alpha: 180, clip: null, gradient: { from: '#000000', to: '#111111' } },
           { kind: 'sprite', formId: 56, setNo: 1128, dataIdx: 1, cutIdx: 0, x: 204, y: 396, w: 439, h: 179, alpha: 255, blend: 0, flip: 0, clip: null },
-          { kind: 'image', formId: 43, setNo: 1183, imgNo: 10, x: 120, y: 24, w: 16, h: 22, srcRect: null, alpha: 255, blend: 'source-over', flip: false, align: 0, clip: null },
-          { kind: 'text', formId: 31, text: '회색도시', box: [376, 5, 65, 140], align: 0, fontSlot: 2, color: '#f2fa18', outlineColor: '#000000', alpha: 255, clip: null },
+          { kind: 'image', formId: 43, setNo: 1183, imgNo: 10, x: 120, y: 24, w: 16, h: 22, srcRect: [0, 0, 16, 22], alpha: 255, blend: 'source-over', flip: false, align: 0, clip: null },
+          { kind: 'text', formId: 31, text: '회색\x072도시\x0b', box: [376, 5, 65, 140], align: 0, fontSlot: 2, color: '#f2fa18', outlineColor: '#000000', alpha: 255, clip: null, fontSize: 38 },
           { kind: 'number', formId: 43, setNo: 999, baseImg: 10, value: 42, digits: 2, align: 1, leadingZero: false, box: [400, 100, 24, 20], clip: [400, 100, 24, 20], alpha: 255, blend: 'source-over', flip: false },
           { kind: 'image', formId: 43, setNo: 999, imgNo: 14, x: 400, y: 100, w: 12, h: 20, srcRect: [48, 0, 12, 20], alpha: 255, blend: 'source-over', flip: false, align: 0, clip: null },
           { kind: 'image', formId: 43, setNo: 999, imgNo: 12, x: 412, y: 100, w: 12, h: 20, srcRect: [24, 0, 12, 20], alpha: 255, blend: 'source-over', flip: false, align: 0, clip: null },
-          { kind: 'text', formId: 31, text: 'First line\nSecond line', box: [100, 200, 300, 28], align: 0, fontSlot: 1, color: '#ffffff', outlineColor: '#000000', alpha: 255, blend: 'source-over', clip: null },
+          { kind: 'text', formId: 31, text: 'First line\nSecond line', box: [100, 200, 300, 28], align: 0, fontSlot: 1, color: '#ffffff', outlineColor: '#000000', alpha: 255, blend: 'source-over', clip: null, fontSize: 20, wrappedLines: ['First line', 'Second line'] },
         ],
-        reqs: [['bgm_play', 1], ['ui_sound', 98]],
+        reqs: [['bgm_play', 1], ['ui_sound', 98], ['save_write', 0], ['switch_set', 42, 1]],
       },
       {
         tick: 137,
@@ -2397,7 +2727,7 @@ function buildCanaryBaseline() {
         forms: [56],
         ops: [
           { kind: 'sprite', formId: 56, setNo: 1128, dataIdx: 1, cutIdx: 2, x: 200, y: 380, w: 439, h: 179, alpha: 250, blend: 0, flip: 0, clip: null },
-          { kind: 'text', formId: 31, text: 'staging', box: [10, 10, 200, 30], align: 0, fontSlot: 1, color: '#ffffff', outlineColor: '#000000', alpha: 255, clip: null },
+          { kind: 'text', formId: 31, text: 'staging', box: [10, 10, 200, 30], align: 0, fontSlot: 1, color: '#ffffff', outlineColor: '#000000', alpha: 255, clip: null, fontSize: 20 },
         ],
         reqs: [{ kind: 'audio', id: 'staging-sting' }, ['vib_play', 100]],
       },
@@ -2435,21 +2765,21 @@ function splitCanaryMultiline(web) {
   const line1 = {
     kind: 'text', formId: base.formId, text: 'First line', box: [100, 200, 150, 28],
     align: 'left', fontSlot: base.fontSlot, color: base.color, outlineColor: base.outlineColor,
-    alpha: 255, blend: 'source-over', clip: null,
+    alpha: 255, blend: 'source-over', clip: null, fontSize: base.fontSize,
   };
   const line2 = {
     kind: 'text', formId: base.formId, text: 'Second line', box: [100, 228, 160, 28],
     align: 'left', fontSlot: base.fontSlot, color: base.color, outlineColor: base.outlineColor,
-    alpha: 255, blend: 'source-over', clip: null,
+    alpha: 255, blend: 'source-over', clip: null, fontSize: base.fontSize,
   };
   hit.frame.ops.splice(hit.idx, 1, line1, line2);
   return { line1, line2 };
 }
 
-/** Run the 20 mandatory synthetic fault injections; every one MUST be caught. */
+/** Run the 30 mandatory synthetic fault injections; every one MUST be caught. */
 export function runCanary() {
   const native = buildCanaryBaseline();
-  const baseline = compareTraces(native, structuredClone(native), { strict: true });
+  const baseline = compareTraces(native, structuredClone(native));
   const cases = [
     {
       name: 'sprite_data_idx_off_by_one',
@@ -2595,7 +2925,7 @@ export function runCanary() {
       expectedCategory: 'field_mismatch',
       expectedField: 'clip',
       inject(web) {
-        const hit = findCanaryOp(web, (op) => op.kind === 'text' && op.text === '회색도시');
+        const hit = findCanaryOp(web, (op) => op.kind === 'text' && stripInlineColorTags(op.text ?? '') === '회색도시');
         if (!hit) throw new Error('canary setup: text op not found');
         hit.op.clip = [hit.op.box[0], hit.op.box[1], hit.op.box[2], 1];
       },
@@ -2604,7 +2934,6 @@ export function runCanary() {
       name: 'strict_alpha_off_by_two',
       expectedCategory: 'field_mismatch',
       expectedField: 'alpha',
-      compareOpts: { strict: true },
       inject(web) {
         const hit = findCanaryOp(web, (op) => op.kind === 'sprite' && op.setNo === 1128 && op.alpha === 255);
         if (!hit) throw new Error('canary setup: sprite 1128 alpha=255 not found');
@@ -2644,7 +2973,6 @@ export function runCanary() {
       name: 'strict_digit_shift_5px',
       expectedCategory: 'field_mismatch',
       expectedField: 'x',
-      compareOpts: { strict: true },
       inject(web) {
         const frame = web.frames.find((f) => f.tick === 0);
         if (!frame) throw new Error('canary setup: tick 0 frame not found');
@@ -2663,13 +2991,111 @@ export function runCanary() {
       name: 'strict_text_clip_bottom_6px',
       expectedCategory: 'field_mismatch',
       expectedField: 'clip',
-      compareOpts: { strict: true },
       inject(web) {
         const hit = findCanaryOp(web, (op) => op.kind === 'text' && op.text === 'staging');
         if (!hit) throw new Error('canary setup: staging text op not found');
         const box = hit.op.box;
         if (!Array.isArray(box) || box.length < 4) throw new Error('canary setup: staging text box not found');
         hit.op.clip = [box[0], box[1], box[2], box[3] - 6];
+      },
+    },
+    {
+      name: 'strict_font_size_mismatch',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'fontSize',
+      inject(web) {
+        const hit = findCanaryOp(web, (op) => op.kind === 'text' && stripInlineColorTags(op.text ?? '') === '회색도시');
+        if (!hit) throw new Error('canary setup: text op not found');
+        hit.op.fontSize = 39;
+      },
+    },
+    {
+      name: 'strict_wrap_break_mismatch',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'wrappedLines',
+      inject(web) {
+        const { line1, line2 } = splitCanaryMultiline(web);
+        line1.text = 'First';
+        line2.text = 'line Second line';
+      },
+    },
+    {
+      name: 'strict_inline_color_tag_mismatch',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'styledRuns',
+      inject(web) {
+        const hit = findCanaryOp(web, (op) => op.kind === 'text' && stripInlineColorTags(op.text ?? '') === '회색도시');
+        if (!hit) throw new Error('canary setup: text op not found');
+        hit.op.text = String(hit.op.text).replace('\x072', '\x073');
+      },
+    },
+    {
+      name: 'strict_image_src_rect_mismatch',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'srcRect',
+      inject(web) {
+        const hit = findCanaryOp(web, (op) => op.kind === 'image' && op.setNo === 1183 && op.imgNo === 10);
+        if (!hit) throw new Error('canary setup: image 1183:10 not found');
+        hit.op.srcRect = [0, 0, 16, 21];
+      },
+    },
+    {
+      name: 'strict_rect_gradient_mismatch',
+      expectedCategory: 'field_mismatch',
+      expectedField: 'gradient',
+      inject(web) {
+        const hit = findCanaryOp(web, (op) => op.kind === 'rect');
+        if (!hit) throw new Error('canary setup: rect op not found');
+        hit.op.gradient = { from: '#000000', to: '#222222' };
+      },
+    },
+    {
+      name: 'strict_non_adjacent_z_swap',
+      expectedCategory: 'z_order_swap',
+      expectedField: null,
+      inject(web) {
+        const frame = web.frames.find((f) => f.tick === 0);
+        if (!frame || frame.ops.length < 4) throw new Error('canary setup: tick 0 frame not found');
+        const tmp = frame.ops[1];
+        frame.ops[1] = frame.ops[3];
+        frame.ops[3] = tmp;
+      },
+    },
+    {
+      name: 'strict_vib_duration_mismatch',
+      expectedCategory: 'req_mismatch',
+      expectedField: 'reqs',
+      inject(web) {
+        const hit = findCanaryReq(web, (req) => Array.isArray(req) && req[0] === 'vib_play' && req[1] === 100);
+        if (!hit) throw new Error('canary setup: ["vib_play",100] req not found');
+        hit.req[1] = 250;
+      },
+    },
+    {
+      name: 'strict_save_switch_req_drop',
+      expectedCategory: 'req_mismatch',
+      expectedField: 'reqs',
+      inject(web) {
+        const frame = web.frames.find((f) => f.tick === 0);
+        if (!frame || !Array.isArray(frame.reqs)) throw new Error('canary setup: tick 0 frame reqs not found');
+        frame.reqs = frame.reqs.filter((req) => !(Array.isArray(req) && (req[0] === 'save_write' || req[0] === 'switch_set')));
+      },
+    },
+    {
+      name: 'strict_missed_input_rejected',
+      expectedCategory: 'missed_input',
+      expectedField: 'hitTested',
+      inject(web) {
+        if (!Array.isArray(web.inputs) || web.inputs.length === 0) throw new Error('canary setup: trace inputs not found');
+        web.inputs[0].hitTested = false;
+      },
+    },
+    {
+      name: 'strict_seed_missed_input_rejected',
+      expectedCategory: 'missed_input',
+      expectedField: 'hitTested',
+      inject(web) {
+        web.seed = { taps: [{ tick: 10, x: 100, y: 200, hitTested: false }] };
       },
     },
   ];
@@ -2950,22 +3376,34 @@ function loadSideTrace(side, scenario, opts, genAllCache, tmpDirs) {
     return { trace: null, source: 'generator', error: `sibling generator missing: ${gen.label} (${scriptPath})` };
   }
   // Per-scenario invocation first: the contract says `--scenario` emits JSON
-  // (event timelines use the sibling generators' `--event-scenario`).
+  // (event timelines use the sibling generators' `--event-scenario`; native
+  // session timelines use the oracle's `--extra-scenario` / `--all-extra`,
+  // the web side `--scenario` / `--all-sessions` -- until the web generator
+  // supports sessions that lane reports blocked cleanly, never crashes).
   const eventScenario = isEventScenario(scenario);
-  const singleFlag = eventScenario ? '--event-scenario' : '--scenario';
-  const bulkFlag = eventScenario ? '--all-events' : '--all';
+  const sessionScenario = isSessionScenario(scenario);
+  let singleFlag = '--scenario';
+  let bulkFlag = '--all';
+  if (sessionScenario) {
+    singleFlag = side === 'native' ? '--extra-scenario' : '--scenario';
+    bulkFlag = side === 'native' ? '--all-extra' : '--all-sessions';
+  } else if (eventScenario) {
+    singleFlag = '--event-scenario';
+    bulkFlag = '--all-events';
+  }
+  const cacheKey = side + (sessionScenario ? ':sessions' : eventScenario ? ':events' : ':static');
   const single = runGenerator(gen.command, [gen.script, ...gen.scriptArgs, singleFlag, scenario], opts);
   const parsed = single.stdout ? parseTraceJson(single.stdout) : null;
   if (parsed) return { trace: parsed, source: `generator:${gen.label} ${singleFlag} ${scenario}` };
-  // Fallback: one bulk run (`--all` / `--all-events --out-dir`), memoized.
-  if (!genAllCache[side + (eventScenario ? ':events' : ':static')]) {
-    const cacheKey = side + (eventScenario ? ':events' : ':static');
+  // Fallback: one bulk run (`--all` / `--all-events` / `--all-extra` /
+  // `--all-sessions --out-dir`), memoized.
+  if (!genAllCache[cacheKey]) {
     const outDir = mkdtempSync(join(tmpdir(), `rop5-ui-diff-${side}-`));
     tmpDirs.push(outDir);
     const bulk = runGenerator(gen.command, [gen.script, ...gen.scriptArgs, bulkFlag, '--out-dir', outDir], opts);
     genAllCache[cacheKey] = { outDir, error: bulk.status === 0 ? null : generatorFailure(gen.command, [gen.script, ...gen.scriptArgs, bulkFlag], bulk) };
   }
-  const cached = genAllCache[side + (eventScenario ? ':events' : ':static')];
+  const cached = genAllCache[cacheKey];
   const loaded = loadTraceFromDir(cached.outDir, scenario);
   if (loaded.trace) return { trace: loaded.trace, source: `generator:${gen.label} ${bulkFlag}` };
   return {
@@ -2984,19 +3422,27 @@ const USAGE = [
   'Usage:',
   '  node tools/diff-harness/rop5_ui_diff.mjs --canary [--out <file>]',
   '  node tools/diff-harness/rop5_ui_diff.mjs --all [--out <report.json>] [--strict]',
-  '      [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 2] [--require-events]',
+  '      [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]',
+  '      [--require-events] [--reject-missed-inputs]',
   '  node tools/diff-harness/rop5_ui_diff.mjs --all-events [--out <report.json>] [--strict]',
-  '      [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 2]',
+  '      [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]',
+  '      [--reject-missed-inputs]',
+  '  node tools/diff-harness/rop5_ui_diff.mjs --all-sessions [--out <report.json>] [--strict]',
+  '      [--native-dir <dir>] [--web-dir <dir>] [--coord-tol 0] [--alpha-tol 0]',
+  '      [--reject-missed-inputs]',
   '  node tools/diff-harness/rop5_ui_diff.mjs --scenario <name> [--out <report.json>] [--strict]',
   '      [--require-events] [--native-dir <dir>] [--web-dir <dir>]',
-  '      [--coord-tol 0] [--alpha-tol 2]',
+  '      [--coord-tol 0] [--alpha-tol 0] [--reject-missed-inputs]',
   '',
   `Scenarios (${CANONICAL_SCENARIOS.length}): ${CANONICAL_SCENARIOS.join(', ')}`,
   `Event scenarios (${EVENT_SCENARIO_NAMES.length}, via --all-events or --scenario): ${EVENT_SCENARIO_NAMES.join(', ')}`,
+  `Session scenarios (${SESSION_SCENARIO_NAMES.length}, via --all-sessions or --scenario): ${SESSION_SCENARIO_NAMES.join(', ')}`,
   'Without --native-dir/--web-dir the sibling generators',
   '`pack5_ui_oracle.py` / `rop5_web_trace.mjs` are invoked.',
-  '--strict exits 0 iff 0 mismatches and 0 blocked scenarios.',
+  'Strict comparison is on by default (--strict is accepted idempotently; alpha tolerance defaults to 0).',
+  'Comparing traces exits 0 iff 0 mismatches and 0 blocked scenarios (fail-closed).',
   '--require-events requires >= 2 frames and > 0 observable reqs on both sides.',
+  'Missed inputs are rejected by default (--reject-missed-inputs is accepted idempotently); they are always counted in the summary.',
   '--all-events implies --require-events for the 15 event scenarios.',
 ].join('\n');
 
@@ -3006,14 +3452,16 @@ export function parseCliArgs(argv) {
     canary: false,
     all: false,
     allEvents: false,
+    allSessions: false,
     scenario: null,
     out: null,
-    strict: false,
+    strict: true,
     requireEvents: false,
+    rejectMissedInputs: true,
     nativeDir: null,
     webDir: null,
     coordTol: 0,
-    alphaTol: 2,
+    alphaTol: 0,
     alphaTolExplicit: false,
     timeoutMs: 300000,
     help: false,
@@ -3029,10 +3477,12 @@ export function parseCliArgs(argv) {
     if (arg === '--canary') opts.canary = true;
     else if (arg === '--all') opts.all = true;
     else if (arg === '--all-events') opts.allEvents = true;
+    else if (arg === '--all-sessions') opts.allSessions = true;
     else if (arg === '--scenario') opts.scenario = readValue('--scenario');
     else if (arg === '--out') opts.out = readValue('--out');
     else if (arg === '--strict') opts.strict = true;
     else if (arg === '--require-events') opts.requireEvents = true;
+    else if (arg === '--reject-missed-inputs') opts.rejectMissedInputs = true;
     else if (arg === '--native-dir') opts.nativeDir = resolve(process.cwd(), readValue('--native-dir'));
     else if (arg === '--web-dir') opts.webDir = resolve(process.cwd(), readValue('--web-dir'));
     else if (arg === '--coord-tol') {
@@ -3053,13 +3503,16 @@ export function parseCliArgs(argv) {
     i = opts._i;
   }
   delete opts._i;
-  if (opts.canary && (opts.all || opts.allEvents || opts.scenario)) throw new RangeError('--canary cannot be combined with --all/--all-events/--scenario');
+  if (opts.canary && (opts.all || opts.allEvents || opts.allSessions || opts.scenario)) throw new RangeError('--canary cannot be combined with --all/--all-events/--all-sessions/--scenario');
   if (opts.all && opts.allEvents) throw new RangeError('Choose --all or --all-events, not both');
+  if (opts.all && opts.allSessions) throw new RangeError('Choose --all or --all-sessions, not both');
+  if (opts.allEvents && opts.allSessions) throw new RangeError('Choose --all-events or --all-sessions, not both');
   if (opts.all && opts.scenario) throw new RangeError('Choose --all or --scenario, not both');
   if (opts.allEvents && opts.scenario) throw new RangeError('Choose --all-events or --scenario, not both');
-  if (!opts.canary && !opts.all && !opts.allEvents && !opts.scenario) throw new RangeError(`expected --canary, --all, --all-events, or --scenario <name>\n${USAGE}`);
-  if (opts.scenario && !CANONICAL_SCENARIOS.includes(opts.scenario) && !EVENT_SCENARIO_SET.has(opts.scenario)) {
-    throw new RangeError(`unknown scenario '${opts.scenario}'; canonical scenarios:\n${CANONICAL_SCENARIOS.join(', ')}\nevent scenarios:\n${EVENT_SCENARIO_NAMES.join(', ')}`);
+  if (opts.allSessions && opts.scenario) throw new RangeError('Choose --all-sessions or --scenario, not both');
+  if (!opts.canary && !opts.all && !opts.allEvents && !opts.allSessions && !opts.scenario) throw new RangeError(`expected --canary, --all, --all-events, --all-sessions, or --scenario <name>\n${USAGE}`);
+  if (opts.scenario && !CANONICAL_SCENARIOS.includes(opts.scenario) && !EVENT_SCENARIO_SET.has(opts.scenario) && !SESSION_SCENARIO_SET.has(opts.scenario)) {
+    throw new RangeError(`unknown scenario '${opts.scenario}'; canonical scenarios:\n${CANONICAL_SCENARIOS.join(', ')}\nevent scenarios:\n${EVENT_SCENARIO_NAMES.join(', ')}\nsession scenarios:\n${SESSION_SCENARIO_NAMES.join(', ')}`);
   }
   if (opts.out) opts.out = resolve(process.cwd(), opts.out);
   return opts;
@@ -3082,14 +3535,17 @@ export function scenarioRequireEvents(opts, scenario) {
 export function buildReport(opts) {
   const scenarios = opts.scenario
     ? [opts.scenario]
-    : (opts.allEvents ? [...EVENT_SCENARIO_NAMES] : [...CANONICAL_SCENARIOS]);
+    : (opts.allSessions ? [...SESSION_SCENARIO_NAMES]
+      : (opts.allEvents ? [...EVENT_SCENARIO_NAMES] : [...CANONICAL_SCENARIOS]));
   // Report-level flag: true when every selected scenario is event-forced.
   const reportRequireEvents = Boolean(opts.requireEvents) || Boolean(opts.allEvents);
-  // --strict without an explicit --alpha-tol means exact alpha (0); the
-  // report must state that effective tolerance, not the CLI default (2).
-  const effectiveAlphaTol = Boolean(opts.strict) && opts.alphaTolExplicit !== true
-    ? 0
-    : (Number.isFinite(opts.alphaTol) ? Math.max(0, opts.alphaTol) : 2);
+  // Strict is the default (only an explicit `strict: false` disables it),
+  // and strict without an explicit --alpha-tol means exact alpha (0); the
+  // report must state that effective tolerance.
+  const effectiveStrict = opts.strict !== false;
+  const effectiveAlphaTol = Number.isFinite(opts.alphaTol)
+    ? Math.max(0, opts.alphaTol)
+    : (effectiveStrict ? 0 : 2);
   const genAllCache = Object.create(null);
   const tmpDirs = [];
   const results = [];
@@ -3135,8 +3591,9 @@ export function buildReport(opts) {
       const cmp = compareTraces(native.trace, web.trace, {
         coordTol: opts.coordTol,
         alphaTol: effectiveAlphaTol,
-        strict: Boolean(opts.strict),
+        strict: effectiveStrict,
         requireEvents: scenarioRequireEvents(opts, scenario),
+        rejectMissedInputs: opts.rejectMissedInputs !== false,
       });
       results.push({
         scenario,
@@ -3173,6 +3630,8 @@ export function buildReport(opts) {
   let missingNativeOps = 0;
   let extraWebOps = 0;
   let zOrderSwaps = 0;
+  let missedInputsNative = 0;
+  let missedInputsWeb = 0;
   for (const r of results) {
     if (r.ok) okCount += 1;
     if (r.blocked) blockedCount += 1;
@@ -3183,6 +3642,8 @@ export function buildReport(opts) {
     missingNativeOps += r.summary?.missingNativeOps ?? 0;
     extraWebOps += r.summary?.extraWebOps ?? 0;
     zOrderSwaps += r.summary?.zOrderSwaps ?? 0;
+    missedInputsNative += r.summary?.missedInputsNative ?? 0;
+    missedInputsWeb += r.summary?.missedInputsWeb ?? 0;
     for (const [cat, n] of Object.entries(r.summary?.byCategory || {})) {
       byCategory[cat] = (byCategory[cat] || 0) + n;
     }
@@ -3193,8 +3654,10 @@ export function buildReport(opts) {
     format: REPORT_FORMAT,
     traceFormat: TRACE_FORMAT,
     generatedAt: new Date().toISOString(),
-    strict: Boolean(opts.strict),
+    strict: effectiveStrict,
+    rejectMissedInputs: opts.rejectMissedInputs !== false,
     allEvents: Boolean(opts.allEvents),
+    allSessions: Boolean(opts.allSessions),
     requireEvents: reportRequireEvents,
     coordTol: opts.coordTol,
     alphaTol: effectiveAlphaTol,
@@ -3210,6 +3673,8 @@ export function buildReport(opts) {
       missingNativeOps,
       extraWebOps,
       zOrderSwaps,
+      missedInputsNative,
+      missedInputsWeb,
       byCategory,
     },
     summaryTable,
@@ -3257,7 +3722,9 @@ export async function runCli(argv = process.argv.slice(2)) {
   } else {
     console.log(JSON.stringify(report, null, 2));
   }
-  return { code: opts.strict ? (strictOk ? 0 : 1) : 0, report };
+  // Fail-closed: any diagnostic or blocked scenario is a nonzero exit,
+  // never a silent 0 (strict comparison is the default).
+  return { code: strictOk ? 0 : 1, report };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {},
   "frames": [
     {
@@ -831,14 +832,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 102,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -853,14 +867,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -875,14 +902,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -897,14 +937,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
-          "alpha": 179,
+          "alpha": 178,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -919,14 +972,27 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#ffffff",
           "outlineColor": "#000000",
           "alpha": 102,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "none"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "none"
+            }
           ]
         },
         {
@@ -937,18 +1003,31 @@
             481,
             606,
             1350,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#949494",
           "outlineColor": "#000000",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             0,
             0,
             960,
             640
+          ],
+          "wrappedLines": [
+            "없당"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "없당"
+            }
           ]
         }
       ],

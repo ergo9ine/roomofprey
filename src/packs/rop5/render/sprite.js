@@ -615,10 +615,18 @@ export function paintRoP5Frame(ctx, plan, assets) {
   if (parts.length > 1 && visible.length > 1 && isScaledOrRotatedTransform(ctx)) {
     const bounds = computeFramePartBounds(visible);
     if (bounds && visible.every((entry) => canCompositePart(entry.part))) {
+      // Zero-alpha parts are excluded from the scratch composite (and thus
+      // from both canvases); notify them here, in original part order,
+      // exactly once. The fallback below receives only `visible`, so
+      // paintRoP5Part cannot notify them a second time.
+      notifyZeroAlphaFrameParts(ctx, entries);
       const painted = paintFrameViaScratch(ctx, visible, bounds);
       if (painted !== null) return painted;
+      return paintFrameEntriesDirectly(ctx, visible);
     }
   }
+  // Direct path: paintRoP5Part notifies zero-alpha parts (and draws none
+  // of them) in original part order.
   return paintFrameEntriesDirectly(ctx, entries);
 }
 
@@ -854,7 +862,10 @@ function tintDrawable(drawable, w, h, tintColor, ctx) {
 
 function paintRoP5Part(ctx, part, drawable) {
   const fx = part.fx;
-  if (fx.alpha <= 0) return 0; // BlitBlendComplex @0x1ae806: alpha 0 skips blit
+  if (fx.alpha <= 0) {
+    if (typeof ctx?.onZeroAlphaPart === 'function') ctx.onZeroAlphaPart(part, drawable);
+    return 0; // BlitBlendComplex @0x1ae806: alpha 0 skips blit
+  }
   ctx.save();
   try {
     ctx.globalAlpha = Math.min(1, Math.max(0, fx.alpha / 100));
@@ -933,6 +944,18 @@ function resolveFramePartEntries(parts, assets) {
 
 function isVisibleFramePart(entry) {
   return !entry.part.fx || entry.part.fx.alpha > 0;
+}
+
+function isZeroAlphaFramePart(entry) {
+  return Boolean(entry.part.fx) && entry.part.fx.alpha <= 0;
+}
+
+/** Notify zero-alpha entries in original part order; never draws them. */
+function notifyZeroAlphaFrameParts(ctx, entries) {
+  if (typeof ctx?.onZeroAlphaPart !== 'function') return;
+  for (const entry of entries) {
+    if (isZeroAlphaFramePart(entry)) ctx.onZeroAlphaPart(entry.part, entry.drawable);
+  }
 }
 
 function computeFramePartBounds(entries) {

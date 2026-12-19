@@ -3871,14 +3871,37 @@ const ROP5_HUD_COLL_SHEETS = Object.freeze([
   [0, 'SET_17'], [1, 'SET_16'], [2, 'SET_19'], [3, 'SET_18'],
 ]);
 
-function roP5UnreadCount(gameSwitch, tables) {
+/**
+ * HUD unread collection count, matching GameSwitch::GetCollUpdateCount
+ * (0x11aa24): rows count only when getSwitchCollData(kind, i) is 1, and
+ * for kind 3 (SET_18) a row whose signed int16 at offset 0 is -1 is a
+ * sentinel/dummy row that does not increment the count.
+ */
+export function roP5UnreadCount(gameSwitch, tables) {
   if (!gameSwitch || !tables?.sheets) return 0;
   let total = 0;
   for (const [kind, name] of ROP5_HUD_COLL_SHEETS) {
     const sh = tables.sheets[name];
     if (!sh) continue;
+    let set18View = null;
+    if (kind === 3 && sh.rows && Number.isInteger(sh.stride) && sh.stride >= 2) {
+      try {
+        if (ArrayBuffer.isView(sh.rows)) {
+          set18View = new DataView(sh.rows.buffer, sh.rows.byteOffset, sh.rows.byteLength);
+        } else if (sh.rows instanceof ArrayBuffer) {
+          set18View = new DataView(sh.rows);
+        }
+      } catch {
+        set18View = null;
+      }
+    }
     for (let i = 0; i < sh.count; i += 1) {
-      if (gameSwitch.getSwitchCollData(kind, i) === 1) total += 1;
+      if (gameSwitch.getSwitchCollData(kind, i) !== 1) continue;
+      if (set18View) {
+        const offset = i * sh.stride;
+        if (offset + 2 <= set18View.byteLength && set18View.getInt16(offset, true) === -1) continue;
+      }
+      total += 1;
     }
   }
   return total;
@@ -5164,7 +5187,7 @@ rt.playPatchPolicy = rt.opts?.patchPolicy ?? null;
 }
 
 function rop5InitPlayOptsB(rt) {
-({scratchGeometry: rt.scratchGeometry = null, rollGeometry: rt.rollGeometry = null, keypadGeometry: rt.keypadGeometry = null, montageGeometry: rt.montageGeometry = null, dialCenter: rt.dialCenter = null, mapEdge: rt.mapEdge = null, loadField: rt.loadField = null, jigsowBoard: rt.jigsowBoard = null, hudForm: rt.hudForm = null, invenForm: rt.invenForm = null, fetchBytes: rt.fetchBytes = null, mount: rt.sharedMount = null, passChars: rt.passChars = null, onSaveFailure: rt.onSaveFailure = null} = rt.opts);
+({scratchGeometry: rt.scratchGeometry = null, rollGeometry: rt.rollGeometry = null, keypadGeometry: rt.keypadGeometry = null, montageGeometry: rt.montageGeometry = null, dialCenter: rt.dialCenter = null, mapEdge: rt.mapEdge = null, loadField: rt.loadField = null, jigsowBoard: rt.jigsowBoard = null, hudForm: rt.hudForm = null, invenForm: rt.invenForm = null, fetchBytes: rt.fetchBytes = null, mount: rt.sharedMount = null, passChars: rt.passChars = null, onSaveFailure: rt.onSaveFailure = null, cflUiBridge: rt.cflUiBridge = null} = rt.opts);
 }
 
 function rop5InitPlayValidate(rt) {
@@ -5781,6 +5804,7 @@ function paintSceneFrame(rt, { repaint = false } = {}) {
             unreadCount: rt.rop5UnreadCount(rt.gameSwitch, rt.tables),
             gameMenuMeta: rop5PlayGameMenuMeta(rt),
             artMount: rt.mount ?? null,
+            cflUiBridge: rt.cflUiBridge ?? null,
           });
           if (split.latePlan) painted += paintRoP5Scene(ctx2d, split.latePlan, assets);
           const chapterClear = rop5PlayChapterClearPaintTarget(view, rt);

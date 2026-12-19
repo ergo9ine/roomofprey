@@ -8,6 +8,7 @@
   ],
   "source": "native-unicorn",
   "status": "ok",
+  "fontMetrics": true,
   "seed": {
     "taps": [
       {
@@ -670,18 +671,31 @@
             424,
             224,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             189,
             224,
             76
+          ],
+          "wrappedLines": [
+            "진동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "진동"
+            }
           ]
         },
         {
@@ -692,18 +706,31 @@
             424,
             285,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             250,
             224,
             76
+          ],
+          "wrappedLines": [
+            "게임 알림"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "게임 알림"
+            }
           ]
         },
         {
@@ -770,18 +797,31 @@
             652,
             224,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             209,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -876,18 +916,31 @@
             652,
             285,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             270,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -986,14 +1039,28 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#a8a333",
           "outlineColor": "#2e2c01",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             266,
             407,
             589,
             54
+          ],
+          "wrappedLines": [
+            "카카오 회원번호 : 0",
+            "현재 버전 : 1.0.0"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "카카오 회원번호 : 0\n현재 버전 : 1.0.0"
+            }
           ]
         },
         {
@@ -1998,18 +2065,31 @@
             424,
             224,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             189,
             224,
             76
+          ],
+          "wrappedLines": [
+            "진동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "진동"
+            }
           ]
         },
         {
@@ -2020,18 +2100,31 @@
             424,
             285,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             250,
             224,
             76
+          ],
+          "wrappedLines": [
+            "게임 알림"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "게임 알림"
+            }
           ]
         },
         {
@@ -2098,18 +2191,31 @@
             652,
             224,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             209,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -2204,18 +2310,31 @@
             652,
             285,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             270,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -2314,14 +2433,28 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#a8a333",
           "outlineColor": "#2e2c01",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             266,
             407,
             589,
             54
+          ],
+          "wrappedLines": [
+            "카카오 회원번호 : 0",
+            "현재 버전 : 1.0.0"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "카카오 회원번호 : 0\n현재 버전 : 1.0.0"
+            }
           ]
         },
         {
@@ -3354,18 +3487,31 @@
             424,
             224,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             189,
             224,
             76
+          ],
+          "wrappedLines": [
+            "진동"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "진동"
+            }
           ]
         },
         {
@@ -3376,18 +3522,31 @@
             424,
             285,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             250,
             224,
             76
+          ],
+          "wrappedLines": [
+            "게임 알림"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "게임 알림"
+            }
           ]
         },
         {
@@ -3454,18 +3613,31 @@
             652,
             224,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             209,
             250,
             36
+          ],
+          "wrappedLines": [
+            "ON"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "ON"
+            }
           ]
         },
         {
@@ -3560,18 +3732,31 @@
             652,
             285,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             270,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -3670,14 +3855,28 @@
           ],
           "align": 18,
           "fontSlot": 1,
+          "fontSize": 20,
+          "lineHeight": 24,
+          "baselineOffset": 19,
           "color": "#a8a333",
           "outlineColor": "#2e2c01",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             266,
             407,
             589,
             54
+          ],
+          "wrappedLines": [
+            "카카오 회원번호 : 0",
+            "현재 버전 : 1.0.0"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "카카오 회원번호 : 0\n현재 버전 : 1.0.0"
+            }
           ]
         },
         {
@@ -4686,18 +4885,31 @@
             424,
             259,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             224,
             224,
             76
+          ],
+          "wrappedLines": [
+            "배경음"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "배경음"
+            }
           ]
         },
         {
@@ -4708,18 +4920,31 @@
             424,
             320,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             285,
             224,
             76
+          ],
+          "wrappedLines": [
+            "효과음"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "효과음"
+            }
           ]
         },
         {
@@ -4730,18 +4955,31 @@
             424,
             381,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             346,
             224,
             76
+          ],
+          "wrappedLines": [
+            "음성"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "음성"
+            }
           ]
         },
         {
@@ -4808,18 +5046,31 @@
             652,
             259,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             244,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -4914,18 +5165,31 @@
             652,
             320,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             305,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -5020,18 +5284,31 @@
             652,
             381,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             366,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -6013,18 +6290,31 @@
             424,
             259,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             224,
             224,
             76
+          ],
+          "wrappedLines": [
+            "배경음"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "배경음"
+            }
           ]
         },
         {
@@ -6035,18 +6325,31 @@
             424,
             320,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             285,
             224,
             76
+          ],
+          "wrappedLines": [
+            "효과음"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "효과음"
+            }
           ]
         },
         {
@@ -6057,18 +6360,31 @@
             424,
             381,
             224,
-            28
+            50
           ],
           "align": 20,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             200,
             346,
             224,
             76
+          ],
+          "wrappedLines": [
+            "음성"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "음성"
+            }
           ]
         },
         {
@@ -6135,18 +6451,31 @@
             652,
             259,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             244,
             250,
             36
+          ],
+          "wrappedLines": [
+            "1"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "1"
+            }
           ]
         },
         {
@@ -6241,18 +6570,31 @@
             652,
             320,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             305,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
@@ -6347,18 +6689,31 @@
             652,
             381,
             250,
-            28
+            50
           ],
           "align": 18,
           "fontSlot": 0,
+          "fontSize": 38,
+          "lineHeight": 50,
+          "baselineOffset": 40,
           "color": "#f6ffc1",
           "outlineColor": "#616509",
           "alpha": 255,
+          "blend": "source-over",
           "clip": [
             527,
             366,
             250,
             36
+          ],
+          "wrappedLines": [
+            "OFF"
+          ],
+          "styledRuns": [
+            {
+              "colorIndex": null,
+              "text": "OFF"
+            }
           ]
         },
         {
